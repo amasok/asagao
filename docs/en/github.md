@@ -1,6 +1,6 @@
 # GitHub PRs
 
-asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`.
+asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`. To read the pairs of a PR and a task all at once, use the CLI's `pr links` and MCP's `list_pull_request_links`.
 
 - **PRs are read only.** asagao does not reply to reviews or merge. The only things asagao writes to GitHub are the fields of [Projects](#projects) Items, and the drafts and Issues made from local-only tasks.
 - **Nothing changes for those who do not use it.** If you are not logged in to GitHub and do not have `[github] token = "gh"`, asagao does not ask GitHub anything, and the screens and the CLI and MCP output are the same as before GitHub was used.

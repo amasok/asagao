@@ -50,6 +50,8 @@ var (
 	tPullNoLink             = i18n.New("この PR とタスクの結び付けはありません", "this pull request and the task are not linked")
 	tGitHubUnreachableToken = i18n.New("%v (GitHub がトークンを受け付けません。%s)", "%v (GitHub does not accept the token; %s)")
 	tGitHubUnreachableLimit = i18n.New("%v (GitHub の上限のため %s まで休みます)", "%v (resting until %s for GitHub's limit)")
+	tPullLinkRepoForm       = i18n.New("リポジトリは owner/name の形で指定してください", "give a repository as owner/name")
+	tPullLinkRepoCount      = i18n.New("リポジトリは %d 個までです", "at most %d repositories can be given")
 	tPullNotKept            = i18n.New("この PR は asagao が取っていません。`asagao pr link` で結び付けてください", "asagao did not fetch this pull request; link it with `asagao pr link`")
 
 	tGitHubLoginHelp     = i18n.New("asagao auth login --provider github でログインし直してください", "log in again with asagao auth login --provider github")

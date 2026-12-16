@@ -40,7 +40,7 @@ var (
 		"duplicate_project", "duplicate_task", "get_agent_chat", "get_approval", "get_attachment", "get_context", "get_goal",
 		"get_local_thread", "get_portfolio", "get_project", "get_project_brief", "get_pull_request_reviews",
 		"get_task", "link_pull_request", "list_approvals", "list_goals", "list_inbox", "list_my_sections",
-		"list_agent_chats", "list_portfolios", "list_project_templates", "list_projects", "list_saved_searches", "list_tags",
+		"list_agent_chats", "list_portfolios", "list_project_templates", "list_projects", "list_pull_request_links", "list_saved_searches", "list_tags",
 		"list_task_templates", "list_tasks", "list_time_entries", "list_users", "list_views",
 		"mark_notifications", "move_section", "move_task", "rename_section", "resolve_outbox",
 		"run_saved_search", "save_view", "search_tasks", "send_comment_to_asana", "send_to_asana",

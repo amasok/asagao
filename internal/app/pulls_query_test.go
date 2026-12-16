@@ -22,6 +22,14 @@ type fakePullQuery struct {
 	fields     map[string]readmodel.PRFieldValue
 	kept       map[string]bool
 	fieldAsked []string
+	// pairs are what PullLinkIndex gives; reposAsked the repositories it was asked for.
+	pairs      []readmodel.PullLinkPair
+	reposAsked [][]string
+}
+
+func (f *fakePullQuery) PullLinkIndex(_ context.Context, repos []string) ([]readmodel.PullLinkPair, error) {
+	f.reposAsked = append(f.reposAsked, repos)
+	return f.pairs, nil
 }
 
 func (f *fakePullQuery) PRFieldValues(_ context.Context, gids []string, field string) (map[string]readmodel.PRFieldValue, error) {

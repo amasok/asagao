@@ -229,3 +229,13 @@ var (
 	tPRLoginChanged = i18n.New("GitHub のログインが変わりました", "the GitHub login changed")
 	tPRUnreachable  = i18n.New("GitHub につながりません", "cannot reach GitHub")
 )
+
+// pr links (pr_links.go, Issue #266).
+var (
+	tPRLinksNone      = i18n.New("結び付けはありません", "no links")
+	tPRLinksPending   = i18n.New("(未取得)", "(not fetched)")
+	tPRLinksMissing   = i18n.New("(見つからない)", "(not found)")
+	tPRLinksRemoved   = i18n.New("外した", "removed")
+	tPRLinksRepoForm  = i18n.New("--repo は owner/name の形で指定してください", "give --repo as owner/name")
+	tPRLinksRepoCount = i18n.New("--repo は %d 個までです", "at most %d --repo can be given")
+)

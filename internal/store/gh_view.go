@@ -135,12 +135,11 @@ func (s *Store) TaskPulls(ctx context.Context, taskGIDs []string) (map[string][]
 		for i, g := range part {
 			args[i] = g
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT l.dst_id, l.src_id, MAX(l.origin = 'manual'),
-			COALESCE(MAX(CASE WHEN l.origin = 'manual' THEN l.actor END), ''), `+pullColumns+`
-			FROM item_links l LEFT JOIN gh_pulls p ON p.id = l.src_id
-			WHERE l.dst_place IN ('asana', 'desk') AND l.dst_id IN (?`+strings.Repeat(",?", len(part)-1)+`) AND `+shownLink+`
-			GROUP BY l.dst_id, l.src_id
-			ORDER BY l.dst_id, COALESCE(p.updated_at, '') DESC, l.src_id`, args...)
+		rows, err := s.db.QueryContext(ctx, `SELECT x.task, x.pull, x.manual, x.actor, `+pullColumns+`
+			FROM (`+linkPairsSQL(`l.dst_id IN (?`+strings.Repeat(",?", len(part)-1)+`)`)+`) x
+			LEFT JOIN gh_pulls p ON p.id = x.pull
+			WHERE x.removed = 0
+			ORDER BY x.task, COALESCE(p.updated_at, '') DESC, x.pull`, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -228,6 +227,51 @@ func (s *Store) KeptPulls(ctx context.Context, keys []readmodel.PullSpec) (map[s
 		}
 	}
 	return out, nil
+}
+
+// PullLinkIndex is every pair of a pull request and a task in the cache (Issue #266, design
+// 2.1, linkPairsSQL), removed ones too: by repository (compared in lower case), number and
+// task, those whose pull request is not kept (no repository) last by its id. With repos
+// (lower case), only the pull requests of those.
+func (s *Store) PullLinkIndex(ctx context.Context, repos []string) ([]readmodel.PullLinkPair, error) {
+	viewer, err := s.viewerLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	filter := ""
+	args := make([]any, len(repos))
+	if len(repos) > 0 {
+		filter = "WHERE lower(p.repo) IN (?" + strings.Repeat(",?", len(repos)-1) + ")"
+		for i, r := range repos {
+			args[i] = r
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+pullColumns+`, x.pull, x.task, x.manual, x.removed, x.actor
+		FROM (`+linkPairsSQL("1")+`) x LEFT JOIN gh_pulls p ON p.id = x.pull
+		`+filter+`
+		ORDER BY COALESCE(p.repo, '') = '', lower(COALESCE(p.repo, '')), COALESCE(p.number, 0), x.pull, x.task`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []readmodel.PullLinkPair{}
+	for rows.Next() {
+		b := readmodel.PullSummary{Viewer: viewer}
+		var pair readmodel.PullLinkPair
+		var manual, removed int
+		if err := scanPull(rows, &b, &b.ID, &pair.Task, &manual, &removed, &pair.Actor); err != nil {
+			return nil, err
+		}
+		pair.Link = "text"
+		if manual == 1 || removed == 1 {
+			pair.Link = "manual"
+		}
+		pair.Removed = removed == 1
+		pair.Pull = readmodel.PullLinkPull{ID: b.ID, Repo: b.Repo, Number: b.Number, Title: b.Title, URL: b.URL,
+			State: b.State, Author: b.Author, External: b.External, Missing: b.Missing, Pending: b.Pending}
+		out = append(out, pair)
+	}
+	return out, rows.Err()
 }
 
 // PullsRemovedByAI are the pull requests an agent (MCP, the CLI) removed from task taskGID
