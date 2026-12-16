@@ -45,6 +45,9 @@ func filterLimit(limit, def int) int {
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
 	var where app.Where
 	var err error
+	if in.AwaitingReply { // Issue #282
+		return s.listAwaiting(ctx, in)
+	}
 	if in.View != "" { // a saved view's conditions and where (Issues #242, #270)
 		if where, err = s.viewInput(ctx, &in); err != nil {
 			return nil, TasksOutput{}, err
@@ -151,6 +154,8 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		tasks, note = res.Tasks, addNote(note, unappliedNote(s.Lang, res.Unapplied))
 	} else if tasks, err = s.query().ListTasks(ctx, f); err != nil {
 		return nil, TasksOutput{}, err
+	} else if err = s.query().FillAwaitingReply(ctx, tasks); err != nil { // (ListTasksNoted marks them: Issue #282)
+		return nil, TasksOutput{}, err
 	}
 	if len(tasks) > limit {
 		tasks = tasks[:limit]
@@ -164,6 +169,50 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 		return nil, TasksOutput{}, err
 	}
 	return nil, TasksOutput{Count: len(tasks), Groups: groups, Note: note, Fetched: fetched}, nil
+}
+
+// listAwaiting is list_tasks with awaiting_reply (Issue #282, design 5.2): the tasks whose
+// local conversation awaits the user's reply, the newest question first. Without where,
+// Asana's and the local-only tasks; without an assignee, anyone's.
+func (s *Server) listAwaiting(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
+	for _, w := range []struct {
+		set  bool
+		name string
+	}{{in.View != "", "view"}, {in.GroupBy != "", "group_by"}, {in.IncludeSubtasks, "include_subtasks"}, {in.ModifiedWithinDays != 0, "modified_within_days"}} {
+		if w.set {
+			return nil, TasksOutput{}, i18n.Errorf(tErrAwaitingWith, w.name)
+		}
+	}
+	where, err := app.ParseWhere(in.Where, app.WhereWritable)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	subtype, err := readmodel.ParseTaskType(in.Type)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	list, err := s.filter(ctx, in.TaskFilterInput, where, "any", ptr(false))
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	list.Filter.Subtype, list.Filter.AwaitingReply = subtype, true
+	if in.Out != "" { // into a file, not the conversation: more (#163)
+		list.Filter.Limit = outLimit(in.Limit) + 1 // one more, to tell when the file lacks some
+	}
+	res, err := s.query().ListTasksNoted(ctx, list)
+	if err != nil {
+		return nil, TasksOutput{}, err
+	}
+	tasks, note := res.Tasks, unappliedNote(s.Lang, res.Unapplied)
+	if in.Out != "" && len(tasks) > outLimit(in.Limit) {
+		n := outLimit(in.Limit)
+		tasks = tasks[:n]
+		note = addNote(note, tNoteOutCut.N(s.Lang, n, n))
+	}
+	if err := s.query().FillPRFieldMismatch(ctx, tasks); err != nil {
+		return nil, TasksOutput{}, err
+	}
+	return nil, TasksOutput{Tasks: tasks, Count: len(tasks), Note: note}, nil
 }
 
 func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {

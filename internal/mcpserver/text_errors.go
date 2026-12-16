@@ -30,6 +30,7 @@ var (
 	tErrViewWhere          = i18n.New(`view と where は一緒に使えません: どのタスクかはビューの where のものです (変えるには、ほかの条件もすべて付けて save_view の where と overwrite: true で保存し直します)`, `view cannot be used with where: the view's where says whose tasks (to change it, save the view again with save_view, all its conditions, where and overwrite: true)`)
 	tErrViewOverwrite      = i18n.New("%w (置き換えるには overwrite: true)", "%w (overwrite: true replaces it)")
 	tErrQueryRequired      = i18n.New("query を渡してください", "query is required")
+	tErrAwaitingWith       = i18n.New("awaiting_reply は %s と一緒には使えません", "awaiting_reply cannot be used with %s")
 	tErrSubtasksGroupBy    = i18n.New("include_subtasks は group_by と一緒には使えません", "include_subtasks cannot be used with group_by")
 	tErrSubtasksWhere      = i18n.New(`include_subtasks で挙げるのは Asana のタスクだけです: where を外してください (または "asana")`, `include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
 	tErrSubtasksNotAsana   = i18n.New("include_subtasks で挙げるのは Asana のタスクだけです。ローカルだけや GitHub のプロジェクトのものは挙げません", "include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")

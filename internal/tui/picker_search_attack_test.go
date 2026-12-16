@@ -95,7 +95,7 @@ func TestPickerSearchAttackNoMatchSelectsNothing(t *testing.T) {
 
 func TestPickerSearchAttackCursorAfterToggle(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("h", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "l")
 	h.run(h.m.openAssigneeFilterPicker())
 	pickAt(t, h, "me")
 	pickAt(t, h, "u2")
@@ -445,7 +445,7 @@ func TestPickerSearchAttackConfirmationWithBody(t *testing.T) {
 
 func TestPickerSearchAttackTagEditorReload(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("h", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "l")
 	task := h.m.actionTask()
 	if task == nil {
 		t.Fatal("no task selected")

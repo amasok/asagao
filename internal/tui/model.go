@@ -195,12 +195,15 @@ const (
 	// scopeDeskMissing ⌂ 置き場所が見つからない: those no longer in the cache (anchor.go).
 	scopeDeskProgress
 	scopeDeskMissing
+	// scopeDeskAwaiting is ⌂ 返事待ち: the local conversations awaiting the user's reply
+	// (Issue #282, awaiting.go).
+	scopeDeskAwaiting
 )
 
 // deskList reports whether k is a list of the local-only data that is not of tasks
-// (手元の動き, 進み具合, 置き場所が見つからない): no task's operation there.
+// (手元の動き, 進み具合, 置き場所が見つからない, 返事待ち): no task's operation there.
 func (k scopeKind) deskList() bool {
-	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing
+	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing || k == scopeDeskAwaiting
 }
 
 type scope struct {
@@ -246,13 +249,18 @@ type row struct {
 	// local-only hangs on; anchorText: the line under it (its newest comment), not selectable
 	anchor     *readmodel.DeskAnchorSummary
 	anchorText bool
+	// awaiting is a row of 返事待ち (awaiting.go): a task whose local conversation awaits
+	// the user's reply; awaitingText: the line under it (the agent's comment), not selectable
+	awaiting     *awaitingItem
+	awaitingText bool
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
 // expanded again), empty sections (so they can be renamed, moved or deleted) and the
 // headers of the first of two axes (design 3.1).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty || r.parent
+	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText) ||
+		r.collapsed || r.empty || r.parent
 }
 
 // indent is the space before a row of two axes of grouping: 2 per level.
@@ -260,7 +268,7 @@ func (r row) indent() string { return strings.Repeat("  ", r.level) }
 
 // isHeader reports whether r is a group header (or a note).
 func (r row) isHeader() bool {
-	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil
+	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil && r.awaiting == nil
 }
 
 // id identifies a row for keeping the selection across reloads: an inbox row by its
@@ -273,6 +281,8 @@ func (r row) id() string {
 		return fmt.Sprintf("activity:%d", r.act.ID)
 	case r.anchor != nil && !r.anchorText:
 		return "anchor:" + r.anchor.TaskGID
+	case r.awaiting != nil && !r.awaitingText:
+		return "awaiting:" + r.awaiting.task.GID
 	case r.task != nil:
 		return r.task.GID
 	}
@@ -467,6 +477,7 @@ type (
 		acts         []readmodel.DeskActivity
 		rev          int64
 		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
+		awaiting     []readmodel.AwaitingReply     // the conversations awaiting the user's reply (awaiting.go)
 		placed       map[string]int                // incomplete local-only tasks in each Asana project
 		deskDefault  string                        // the local default project's name ("": not read)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
@@ -545,6 +556,11 @@ func (m *Model) loadScopes() tea.Cmd {
 				return msg
 			}
 			if msg.anchors, msg.err = q.AnchorSummaries(m.ctx); msg.err != nil {
+				return msg
+			}
+			// (read with the anchors: after a sync too, when a thread's Asana task was
+			// completed without changing the desk's revision)
+			if msg.awaiting, msg.err = q.AwaitingReplies(m.ctx); msg.err != nil {
 				return msg
 			}
 			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
@@ -948,6 +964,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	m.inbox, m.inboxUnread = msg.inbox, msg.unread
 	m.ghView = msg.ghView
 	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
+	m.desk.awaiting = msg.awaiting
 	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
@@ -1280,6 +1297,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if a := m.selectedAnchorRow(); a != nil { // 進み具合, 見つからない (anchor.go)
 				return m, m.openAnchor(a.TaskGID, a.Name)
 			}
+			if a := m.selectedAwaitingRow(); a != nil { // 返事待ち (awaiting.go)
+				return m, m.openAwaiting(a)
+			}
 			if t := m.selectedTask(); t != nil && t.SendingTo != "" {
 				return m, m.openTaskDetail(t.SendingTo) // the Asana task it is being sent as
 			}
@@ -1392,6 +1412,8 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
+		// (always, under 手元の動き: a line that came and went would move the cursor)
+		scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
 		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
@@ -1454,7 +1476,8 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 		prev = t.GID
 	}
 	prevRow := prev
-	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].notif != nil {
+	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) &&
+		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil) {
 		prevRow = m.list.rows[m.list.cursor].id()
 	}
 	// When a reload of the same scope drops the selected task (completed, moved away), keep

@@ -95,6 +95,16 @@ asagao task list --project 新居 --view 担当者別 --json
 - テキストでは行頭に `⌂` を付けます。ローカルのサブタスクには、入っているローカルのプロジェクトの名前を出します。
 - `--json` では `local_only: true`・`changed_by`・`changed_at` が付き、ローカルのサブタスクには `project_name`（ローカルのプロジェクトの名前）が付きます。
 
+`task list --awaiting-reply` は、ローカルの会話が[返事待ち](local.md#返事待ち)（AI が聞いたことに、まだ返事していない）のタスクだけを、AI の最後の発言の新しい順に出します。
+
+- `--where` を省くと Asana のタスク（の会話）とローカルのタスクの両方、`--assignee` を省くと担当者で絞りません。`--project` を省いても `.asana.json` のプロジェクトでは絞らず、返事待ちを全部出します。ほかの絞り込みとは両方に当てはまるものだけ。`--limit` は両方を合わせて並べてから切ります。
+- `--where github`・`--view`・`--group-by`・`--include-subtasks`・`--modified-within` とは一緒に使えません（エラー）。
+- `--json` では、返事待ちの行に `awaiting_reply: true`・`awaiting_reply_at`（AI の最後の発言の時刻）・`awaiting_reply_by`（聞いた書き手）が付きます。`--awaiting-reply` を付けない `task list`・`task show`・`search`・`searches run` の行にも、返事待ちなら同じ項目が付きます。
+
+```sh
+asagao task list --awaiting-reply --json   # エージェントが、聞いたことに返事が来たかを確かめる
+```
+
 ```sh
 asagao task list --where local --json      # ローカルのタスクを全部（AI が compact の後で見つけ直すとき）
 asagao search 手順 --where local

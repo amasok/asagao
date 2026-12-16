@@ -95,6 +95,16 @@ Local-only tasks are shown with `--where local` or `all`.
 - In text, rows start with `⌂`. Local subtasks show the name of the local project they are in.
 - In `--json`, they have `local_only: true`, `changed_by` and `changed_at`, and local subtasks have `project_name` (the local project's name).
 
+`task list --awaiting-reply` lists only the tasks whose local conversation [awaits your reply](local.md#awaiting-reply) (AI asked something and you have not replied yet), AI's last comment newest first.
+
+- Without `--where`, both Asana's tasks (their threads) and the local tasks; without `--assignee`, anyone's. Without `--project`, it does not narrow to `.asana.json`'s project either: all the tasks awaiting a reply are listed. Other filters keep those that match them. `--limit` cuts after both are put in order.
+- Not with `--where github`, `--view`, `--group-by`, `--include-subtasks` nor `--modified-within` (an error).
+- In `--json`, the rows awaiting a reply have `awaiting_reply: true`, `awaiting_reply_at` (when AI's last comment was written) and `awaiting_reply_by` (who asked). The rows of `task list` without `--awaiting-reply`, `task show`, `search` and `searches run` have them too when they await a reply.
+
+```sh
+asagao task list --awaiting-reply --json   # an agent checks whether its questions were answered
+```
+
 ```sh
 asagao task list --where local --json      # all local tasks (for an AI finding them again after a compact)
 asagao search steps --where local

@@ -231,7 +231,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write(false),
 			Description: "Add a comment to a task. dry_run: true writes nothing and returns the comment as it would be sent " +
 				"(html_text, each link's text and href, mentions) and a confirm token; show it to the user, then call again " +
-				"with the same arguments and confirm to write it only as shown (one token adds one comment). " + agentFooterDesc + commentNote}, s.addComment)
+				"with the same arguments and confirm to write it only as shown (one token adds one comment). " +
+				"On a local-only task (desk:), your comment last in its conversation marks it as awaiting the user's reply: " +
+				"comment there only to ask or tell the user something (notes that need no reply go in the task's notes). " + agentFooterDesc + commentNote}, s.addComment)
 		addTool(s, srv, &mcp.Tool{Name: "update_comment", Annotations: write(true),
 			Description: "Rewrite one of my own comments (gid from get_task comments, where mine is true). The new Markdown text replaces the whole comment. " +
 				"Comments by other people cannot be changed. dry_run and confirm work as add_comment's: written only while the comment is still what the dry run showed. " + agentFooterDesc + commentNote}, s.updateComment)

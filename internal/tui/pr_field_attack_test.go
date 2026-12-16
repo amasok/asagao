@@ -169,7 +169,7 @@ func TestTUIFieldMismatchNarrow(t *testing.T) {
 	for _, w := range []int{30, 50, 80} {
 		st := pfTUIStore(t, "o/r#13 \x1b[31m\x1b]0;x\x07")
 		h := deskHarness(t, st, w, 70)
-		h.key("h", "j", "j", "j", "l")
+		h.key("h", "j", "j", "j", "j", "l")
 		h.key("enter")
 		h.m.detail.pulls.FieldMismatch = &readmodel.PRFieldMismatch{Field: "PR",
 			OnlyLinked:  []string{"https://github.com/o/r/pull/7\x1b[2J"},

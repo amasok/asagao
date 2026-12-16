@@ -211,6 +211,10 @@ func (a *app) searchesRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// (the rows awaiting the user's reply are marked, as task list marks them, Issue #282)
+			if err := st.App.Query().FillAwaitingReply(ctx, tasks); err != nil {
+				return err
+			}
 			if a.json {
 				return a.printJSON(tasks)
 			}

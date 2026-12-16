@@ -61,7 +61,7 @@ func keepTUIPull(t *testing.T, st *store.Store) {
 func pullHarness(t *testing.T, st *store.Store) *harness {
 	t.Helper()
 	h := deskHarness(t, st, 140, 70)
-	h.key("h", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "l")
 	return h
 }
 

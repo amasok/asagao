@@ -44,6 +44,8 @@ type ListTasksInput struct {
 	IncludeSubtasks bool   `json:"include_subtasks,omitempty" jsonschema:"also list, right after each task, the subtasks under it (and theirs, depth first, in Asana's order), as rows of the same shape with custom_fields, memberships and ancestors. The other filters choose the tasks only; completion applies to the subtasks too. limit counts the subtasks. Asana's tasks only (not with where local/github/all, nor group_by)"`
 	// Issue #242
 	View string `json:"view,omitempty" jsonschema:"the name of a saved view of project (list_views; requires project): its status, tags, fields, assignees, group_by (none: a flat list) and where (none: Asana's and the local-only tasks). Not with those filters, include_subtasks, or where"`
+	// Issue #282
+	AwaitingReply bool `json:"awaiting_reply,omitempty" jsonschema:"only the tasks whose local conversation ends with an agent's comment and no reply after it (awaiting the user's reply), the newest question first; each row has awaiting_reply_at and awaiting_reply_by (who asked: pick your own). Without where: Asana's tasks (their local thread) and the local-only tasks; without assignee: anyone's. Not with view, group_by, include_subtasks or modified_within_days"`
 }
 
 type SearchInput struct {

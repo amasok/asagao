@@ -30,7 +30,7 @@ func TestLongDueAttack(t *testing.T) {
 // Collapsing every section of a project that has tasks must not say the list is empty.
 func TestCollapsedSectionsDoNotSayEmpty(t *testing.T) {
 	h := newHarness(t, 140, 30)
-	h.key("h", "j", "j", "j", "enter")
+	h.key("h", "j", "j", "j", "j", "enter")
 	if h.m.listOnlyHeaders() {
 		t.Fatal("fixture project has no task")
 	}
@@ -52,7 +52,7 @@ func TestEmptySectionsShortWindow(t *testing.T) {
 		for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 			h := newHarness(t, 100, hgt)
 			h.m.lang = lang
-			h.key("h", "j", "j", "j", "enter")
+			h.key("h", "j", "j", "j", "j", "enter")
 			h.m.list.filter = filterCompleted
 			h.run(h.m.loadTasks())
 			if !h.m.listOnlyHeaders() {
