@@ -209,6 +209,9 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 		if err := replaceLocalTaskGID(ctx, tx, local, real); err != nil {
 			return err
 		}
+		if err := markSent(ctx, tx, real); err != nil { // (Issue #279)
+			return err
+		}
 		if move == nil || move.Section == "" {
 			return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 		}
@@ -243,7 +246,12 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 
 // CompleteComment records the comment Asana created for entry id.
 func (s *Store) CompleteComment(ctx context.Context, id int64, localGID, taskGID string, st model.Story) error {
-	return s.completeOp(ctx, id, func(tx *sql.Tx) error { return replaceLocalStory(ctx, tx, localGID, taskGID, st) })
+	return s.completeOp(ctx, id, func(tx *sql.Tx) error {
+		if err := markSent(ctx, tx, taskGID); err != nil { // (Issue #279)
+			return err
+		}
+		return replaceLocalStory(ctx, tx, localGID, taskGID, st)
+	})
 }
 
 // CompleteUpload records the attachment Asana created for entry id.

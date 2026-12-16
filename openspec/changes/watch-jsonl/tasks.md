@@ -13,12 +13,12 @@
 
 ## 2. 段 2a: Asana の変更の記録 (design-asana.md 2・3 章)
 
-- [ ] 2.1 `internal/store/schema.go`: 移行 (`asana_changes`、`tasks.local_sent_at`・`tasks.pulled_at`)
-- [ ] 2.2 `internal/store/asana_changes.go` (新): 記録・古い行を消す・`AsanaChangesAfter` (`gap` は `MIN(id) - 1`)。`write.go` の `UpsertPulledTasks` (前後の比べ方・比べる項目・跳ね返りの抑え、design-asana.md 3 章)。`discard.go` の `recordDiscard` から `write_dropped` (外すもの)。`DeleteGoneTasks` から `task_removed`。`SetMeGID` で me が変わったら空に
-- [ ] 2.3 `internal/store/outbox.go`・`outbox_send.go`: `CompleteOp`・`CompleteComment`・`CompleteCreate` と同じトランザクションで `local_sent_at`
-- [ ] 2.4 `internal/sync`: `Puller.run` の中の取り込み (`lazy.go` の `upsert`・`events.go` の `applyEvents`) だけを `UpsertPulledTasks` に。`OpenProject`・`FetchCompleted` も `Puller.upsert` を通るので、記録するかを `pull` (`pl`) に持たせ、`run` の分だけ記録する。錠は変えない
-- [ ] 2.5 `internal/app`: `Query.AsanaChanges` と型
-- [ ] 2.6 テスト: design-asana.md 10 章の 1〜8
+- [x] 2.1 `internal/store/schema.go`: 移行 (`asana_changes`、`tasks.local_sent_at`・`tasks.pulled_at`)
+- [x] 2.2 `internal/store/asana_changes.go` (新): 記録・古い行を消す・`AsanaChangesAfter` (`gap` は `MIN(id) - 1`)。`write.go` の `UpsertPulledTasks` (前後の比べ方・比べる項目・跳ね返りの抑え、design-asana.md 3 章)。`discard.go` の `recordDiscard` から `write_dropped` (外すもの)。`DeleteGoneTasks` から `task_removed`。`SetMeGID` で me が変わったら空に
+- [x] 2.3 `internal/store/outbox.go`・`outbox_send.go`: `CompleteOp`・`CompleteComment`・`CompleteCreate` と同じトランザクションで `local_sent_at`
+- [x] 2.4 `internal/sync`: `Puller.run` の中の取り込み (`lazy.go` の `upsert`・`events.go` の `applyEvents`) だけを `UpsertPulledTasks` に。`OpenProject`・`FetchCompleted` も `Puller.upsert` を通るので、記録するかを `pull` (`pl`) に持たせ、`run` の分だけ記録する。錠は変えない
+- [x] 2.5 `internal/app`: `Query.AsanaChanges` と型
+- [x] 2.6 テスト: design-asana.md 10 章の 1〜8
 
 ## 3. 段 2b: 入り口と文書 (design-asana.md 3.1・3.2・4・6 章)
 

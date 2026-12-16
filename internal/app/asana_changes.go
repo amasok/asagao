@@ -1,0 +1,109 @@
+package app
+
+import (
+	"context"
+	"slices"
+
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Reading the record of the changes to my Asana tasks from outside (Issue #279,
+// openspec/changes/watch-jsonl design-asana.md 3.1・6 章): what a sync found changed in my
+// tasks and the Asana writes dropped, by seq, so that a watcher passing next_after back
+// reads every row once. The entry points (watch, task changes, list_task_changes) return
+// AsanaChangesPage as it is.
+
+// The limits of a read of the record.
+const (
+	AsanaChangesDefaultLimit = 100
+	AsanaChangesMaxLimit     = 500
+)
+
+// AsanaChangesInput is what to read: the rows after a seq (After), or, without it, the
+// newest Limit rows. Limit is 1 to AsanaChangesMaxLimit (the entry points default it to
+// AsanaChangesDefaultLimit).
+type AsanaChangesInput struct {
+	After *int64
+	Limit int
+}
+
+// AsanaChangeItem is a row of the record as read from outside (3.1 章): gids, times and
+// fixed names only. ProjectGIDs and Changed are of task_added・task_changed; WriteKind and
+// DiscardID of write_dropped (the discard's id in outbox discarded).
+type AsanaChangeItem struct {
+	Seq         int64    `json:"seq"`
+	At          string   `json:"at"`
+	Op          string   `json:"op"`
+	TaskGID     string   `json:"task_gid,omitempty"`
+	ProjectGIDs []string `json:"project_gids,omitempty"`
+	Changed     []string `json:"changed,omitempty"`
+	ModifiedAt  string   `json:"modified_at,omitempty"`
+	WriteKind   string   `json:"write_kind,omitempty"`
+	DiscardID   int64    `json:"discard_id,omitempty"`
+}
+
+// AsanaChangesPage is a read of the record, in the form of LocalActivityPage: Items newest
+// first, NextAfter to pass as the next After, HasMore when rows after those follow, Gap
+// when rows after the After given were dropped before they were read (more than
+// store.AsanaChangesKept, another account, or the store made again).
+type AsanaChangesPage struct {
+	Items     []AsanaChangeItem `json:"items"`
+	NextAfter int64             `json:"next_after"`
+	HasMore   bool              `json:"has_more"`
+	Gap       bool              `json:"gap"`
+}
+
+// Check refuses what AsanaChanges cannot read: a limit out of 1 to AsanaChangesMaxLimit, a
+// negative after. The entry points may call it before they open the store.
+func (in AsanaChangesInput) Check() error {
+	switch {
+	case in.Limit < 1 || in.Limit > AsanaChangesMaxLimit:
+		return i18n.Errorf(tActivityLimit, AsanaChangesMaxLimit, in.Limit)
+	case in.After != nil && *in.After < 0:
+		return i18n.Errorf(tActivityAfterNeg, *in.After)
+	}
+	return nil
+}
+
+// AsanaChanges reads the record as in says. Nothing is read when in is wrong.
+func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaChangesPage, error) {
+	out := AsanaChangesPage{Items: []AsanaChangeItem{}}
+	if err := in.Check(); err != nil {
+		return out, err
+	}
+	var rows []readmodel.AsanaChange
+	if in.After != nil {
+		after := *in.After
+		page, err := q.AsanaChangesAfter(ctx, after, in.Limit)
+		if err != nil {
+			return out, err
+		}
+		if after > page.MaxID { // the store was made again: from its start
+			after, out.Gap = 0, true
+			if page, err = q.AsanaChangesAfter(ctx, 0, in.Limit); err != nil {
+				return out, err
+			}
+		} else {
+			out.Gap = after < page.Dropped
+		}
+		rows, out.HasMore, out.NextAfter = page.Rows, page.HasMore, after
+		if len(rows) > 0 {
+			out.NextAfter = rows[len(rows)-1].ID
+		}
+	} else {
+		// the newest rows and where to go on from
+		page, err := q.AsanaChangesAfter(ctx, 0, 0)
+		if err != nil {
+			return out, err
+		}
+		rows = page.Rows[max(0, len(page.Rows)-in.Limit):]
+		out.NextAfter = page.MaxID
+	}
+	for _, c := range slices.Backward(rows) {
+		out.Items = append(out.Items, AsanaChangeItem{Seq: c.ID, At: c.At, Op: c.Op, TaskGID: c.TaskGID,
+			ProjectGIDs: c.ProjectGIDs, Changed: c.Changed, ModifiedAt: c.ModifiedAt, WriteKind: c.WriteKind,
+			DiscardID: c.DiscardID})
+	}
+	return out, nil
+}

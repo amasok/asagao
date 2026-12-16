@@ -296,6 +296,8 @@ type PullStore interface {
 	UpsertProjects(ctx context.Context, workspaceGID string, ps []model.Project, meGID string) error
 	UpsertTags(ctx context.Context, tags []model.Tag) error
 	UpsertTasks(ctx context.Context, tasks []model.Task) error
+	// UpsertPulledTasks is UpsertTasks recording the changes to my tasks (Run's pull only).
+	UpsertPulledTasks(ctx context.Context, tasks []model.Task, me string, since time.Time) error
 	UpsertUser(ctx context.Context, u model.User) error
 	UpsertUsers(ctx context.Context, users []model.User) error
 	UpsertWorkspaces(ctx context.Context, ws []model.Workspace) error
