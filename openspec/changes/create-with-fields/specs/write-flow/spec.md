@@ -83,8 +83,8 @@
 - **THEN** 名前は「調べる type:バグ」のままで、ステータス行に読まなかったことが出る
 
 ### Requirement: クイック追加の種類を読まないとき
-ローカルだけのタスクの作成では `type:` を読まずに名前に残し、ステータス行に種類を持たないことを出さなければならない (MUST)。CLI の `--quick` で `type:` と `--type` を一緒に渡したら、何も書かずに断る。
-根拠: app/quickadd.go (ParseQuickAddDates); tui/quickadd.go (quickCreateOnDesk); cli/quickadd.go (readQuickAdd); TestParseQuickAddDatesType, TestCreateTaskQuickAddTypeOnDesk, TestCreateQuickTypeAndFlag
+ローカルだけのタスクの作成 (TUI のローカルの追加、CLI の `--quick` と `--local-only` か `desk:` の親・プロジェクト・セクション) では、期日だけを読み、`type:` (と `@`・`#`) を名前に残して、種類 (と担当・タグ) を持たないことを出さなければならない (MUST)。CLI の `--quick` で `type:` と `--type` を一緒に渡したら、何も書かずに断る。
+根拠: app/quickadd.go (ParseQuickAddDates); tui/quickadd.go (quickCreateOnDesk); cli/quickadd.go (readQuickAddLocal); TestParseQuickAddDatesType, TestCreateTaskQuickAddTypeOnDesk, TestCreateQuickLocalKeepsMarks, TestCreateQuickTypeAndFlag
 
 #### Scenario: ローカルのタスクの type:
 - **WHEN** ローカルのプロジェクトで `メモ 明日 type:milestone` と入力する

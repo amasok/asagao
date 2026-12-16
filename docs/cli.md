@@ -106,7 +106,7 @@ asagao search 手順 --where local
 |----------|------|
 | `task complete <gid>...` / `task reopen <gid>...` | 完了にする / 未完了に戻す |
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
-| `task create --quick <名前 @担当 期日 #タグ type:種類>` | 名前の末尾の担当・期日・タグ・種類を読んで作成（[クイック追加](tui.md#クイック追加)）。カスタムタイプの名前は `--project`（か `.asana.json`）のプロジェクトのものを読む。`--json` の `quick` に、読んだ種類（`resource_subtype`・`custom_type_gid`）も出る |
+| `task create --quick <名前 @担当 期日 #タグ type:種類>` | 名前の末尾の担当・期日・タグ・種類を読んで作成（[クイック追加](tui.md#クイック追加)）。カスタムタイプの名前は `--project`（か `.asana.json`）のプロジェクトのものを読む。`--json` の `quick` に、読んだ種類（`resource_subtype`・`custom_type_gid`）も出る。ローカルだけのタスク（`--local-only` など）では TUI と同じく期日だけを読み、`@`・`#`・`type:` は名前に残す |
 | `task create <名前> --project <プロジェクト> [--type <種類>] [--field <名前>=<値>]...` | 種類（`default_task`・`milestone`・`approval`、またはプロジェクトのカスタムタイプ）とプロジェクトのカスタムフィールドを決めて作成。`--field` は何回でも書け、最初の `=` で分ける（名前に `=` を含むフィールドは gid で）。複数選択と人はカンマ区切り（`--field タグ=A,B`）。値の空・同じ名前の 2 回は断る。マイルストーンに `--start` は付けない。`--quick`・`--dry-run` と一緒に使える（[MCP の `create_task`](mcp.md#create_task-の種類とカスタムフィールド) と同じ決まり） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
 | `task create <名前> --local-only [--project <ローカル>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[ローカルだけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` はローカルのプロジェクトから先に探し、無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらない）にローカルのまま置く（[Asana のプロジェクトに置く](local.md#asana-のプロジェクトに置く)）。省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` がローカルのタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付くローカルのサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |

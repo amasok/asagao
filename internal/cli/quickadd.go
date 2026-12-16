@@ -41,6 +41,10 @@ func newQuickAddJSON(l i18n.Lang, q usecase.QuickAddResult) *quickAddJSON {
 // or one that does not resolve, reads the three task types only; Create says why the
 // project does not resolve).
 func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) (*usecase.QuickAddResult, error) {
+	if o.localOnly || usecase.LocalOnly(o.parent) || usecase.LocalOnly(o.project) || usecase.LocalOnly(o.section) {
+		// a local-only task has no type: type: stays in the name, as in the TUI (Issue #280)
+		return readQuickAddLocal(o, now)
+	}
 	var project string
 	if o.project != "" && o.parent == "" && !o.localOnly {
 		project, _ = st.App.Query().ResolveProject(ctx, o.project)
@@ -80,6 +84,22 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 	return &q, nil
 }
 
+// readQuickAddLocal is readQuickAdd for a local-only task (--local-only, or a desk: parent,
+// project or section): as the TUI's, only the due date is read (app.ParseQuickAddDates);
+// @name, #tag and type:… stay in the name (a local-only task has none of them), and
+// MarksKept and TypeKept say so.
+func readQuickAddLocal(o *createOpts, now time.Time) (*usecase.QuickAddResult, error) {
+	q, _ := usecase.ParseQuickAddDates(o.name, now)
+	if q.Due != "" && o.due != "" {
+		return nil, i18n.Errorf(tQuickDue)
+	}
+	o.name = q.Name
+	if q.Due != "" {
+		o.due = q.Due
+	}
+	return &q, nil
+}
+
 // printQuickAdd says what --quick read, and which token it did not read and why.
 func printQuickAdd(w io.Writer, l i18n.Lang, q usecase.QuickAddResult) {
 	if s := q.Read(l); s != "" {
@@ -87,6 +107,12 @@ func printQuickAdd(w io.Writer, l i18n.Lang, q usecase.QuickAddResult) {
 	}
 	if s := q.Problem(l); s != "" {
 		fmt.Fprintln(w, s)
+	}
+	if q.MarksKept {
+		fmt.Fprintln(w, tQuickMarksKept.In(l))
+	}
+	if q.TypeKept {
+		fmt.Fprintln(w, tQuickTypeKept.In(l))
 	}
 }
 

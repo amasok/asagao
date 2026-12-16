@@ -87,6 +87,39 @@ func TestCreateQuickTypeNotRead(t *testing.T) {
 	}
 }
 
+// A subtask is in no project: with --parent, --project does not make type: read its
+// custom types.
+func TestCreateQuickTypeSubtaskNoCustom(t *testing.T) {
+	path := writeCLIEnv(t)
+	addCustomTypes(t, path)
+	out, err := runCLI(t, "task", "create", "--parent", "t1", "--project", "新居", "--quick", "調べる type:バグ")
+	if err != nil || !strings.Contains(out, "「type:バグ」は読めませんでした") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, op := range cliOps(t, path) {
+		if op.Payload["resource_subtype"] != nil || op.Payload["custom_type"] != nil {
+			t.Errorf("a type was set: %v", op.Payload)
+		}
+	}
+}
+
+// A local-only task keeps @, # and type: in its name, as the TUI does, and says so.
+func TestCreateQuickLocalKeepsMarks(t *testing.T) {
+	path := writeCLIEnv(t)
+	out, err := runCLI(t, "task", "create", "--local-only", "--quick", "メモ @me #急ぎ 2026-12-25 type:milestone")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"読み取り: 期日: 2026-12-25", "@ と # は名前に残しました", "type: は名前に残しました"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output should say %q:\n%s", want, out)
+		}
+	}
+	if ops := cliOps(t, path); len(ops) != 0 {
+		t.Errorf("a local-only task queued %v", opKinds(ops))
+	}
+}
+
 // type: and --type together are refused, as the due date and --due are.
 func TestCreateQuickTypeAndFlag(t *testing.T) {
 	path := writeCLIEnv(t)

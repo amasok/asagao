@@ -79,8 +79,9 @@ type QuickAddResult struct {
 	MidDue bool
 
 	// TypeKept is set by ParseQuickAddDates when a type:… was left in the name (a
-	// local-only task has no type).
-	TypeKept bool
+	// local-only task has no type), and MarksKept when an @name or #tag was (it has no
+	// assignee nor tags).
+	TypeKept, MarksKept bool
 }
 
 // minPrefix is the shortest "@name" matched as the start of a name ("@a" is not).
@@ -325,7 +326,7 @@ func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool
 	for end > 1 {
 		w := halfWidthSign(line[words[end-1][0]:words[end-1][1]])
 		if len(w) > 1 && (w[0] == '@' || w[0] == '#') {
-			kept = true
+			kept, r.MarksKept = true, true
 			end--
 			continue
 		}
