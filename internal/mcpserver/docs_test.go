@@ -145,5 +145,9 @@ func TestDocsHaveInstructions(t *testing.T) {
 		if !strings.Contains(section, "```text\n"+instructions+"\n```") {
 			t.Errorf("%s's ## %s does not have the server's instructions as they are (copy them from internal/mcpserver/server.go)", d.path, d.instructions)
 		}
+		// and those of --pull-only, all of them (Issue #272, design.md 3.4)
+		if !strings.Contains(section, "```text\n"+pullOnlyInstructions(instructions)+"\n```") {
+			t.Errorf("%s's ## %s does not have the --pull-only server's instructions as they are", d.path, d.instructions)
+		}
 	}
 }

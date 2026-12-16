@@ -35,6 +35,9 @@ type app struct {
 	cfg     settings.Config
 	json    bool
 	offline bool
+	// startProject, startView, startTask are the root's --project, --view and --task: where
+	// the TUI starts (Issue #281, tui.go startArgs)
+	startProject, startView, startTask string
 	// dryRun (--dry-run of a write command) makes openStore return a throwaway copy of the
 	// store and reportWrite show what would be queued instead of sending it (dryrun.go).
 	dryRun bool
@@ -61,6 +64,8 @@ type app struct {
 	// approval, as [write] approval = "required" does (Issue #250, audit.go).
 	requireApproval    bool
 	envRequireApproval bool
+	// watch replaces the waits and the clock of watch (tests; nil: the real ones).
+	watch *watchHooks
 }
 
 // decideLang decides the display language from the environment and the
@@ -102,7 +107,7 @@ func newRoot(a *app) *cobra.Command {
 		Use:           "asagao",
 		Short:         "A TUI, CLI and MCP server for Asana in the terminal (with no arguments, starts the TUI)",
 		Args:          a.rootArgs,
-		RunE:          func(cmd *cobra.Command, _ []string) error { return a.runTUI(cmd.Context()) },
+		RunE:          func(cmd *cobra.Command, _ []string) error { return a.runTUI(cmd) },
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       currentBuild().String(),
@@ -143,11 +148,14 @@ func newRoot(a *app) *cobra.Command {
 	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
 	root.PersistentFlags().BoolVar(&a.requireApproval, "require-approval", false, `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`)
 	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
+	root.Flags().StringVar(&a.startProject, "project", "", "Start the TUI at this project: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
+	root.Flags().StringVar(&a.startView, "view", "", "Apply this named view of the project the TUI starts at (with --project or --task)")
+	root.Flags().StringVar(&a.startTask, "task", "", "Start the TUI at this task, in its project: a gid, an Asana task URL, desk:… or gh:PVTI_…")
 	// Every help ends with where the documents are (docs-english, design.md 4.2).
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd())
 	// The words typed first (Issue #232): tasks is task list, show is task show.
 	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).

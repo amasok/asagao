@@ -107,6 +107,9 @@ func (s *Server) pushGitHub(ctx context.Context, gid string) WriteOutput {
 	if s.awaitingPush(ctx) { // its writes wait for approval (Issue #246)
 		return WriteOutput{TaskGID: gid}
 	}
+	if s.PullOnly { // queued only: the user's sync sends it (Issue #272, design.md 3.3)
+		return s.queuedOutput(app.PushTarget{TaskGIDs: []string{gid}})
+	}
 	rep := s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
 	out := WriteOutput{TaskGID: gid, Sent: rep.GitHubAllSent()}
 	if rep.Result != nil {

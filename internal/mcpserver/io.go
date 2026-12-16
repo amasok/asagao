@@ -44,6 +44,8 @@ type ListTasksInput struct {
 	IncludeSubtasks bool   `json:"include_subtasks,omitempty" jsonschema:"also list, right after each task, the subtasks under it (and theirs, depth first, in Asana's order), as rows of the same shape with custom_fields, memberships and ancestors. The other filters choose the tasks only; completion applies to the subtasks too. limit counts the subtasks. Asana's tasks only (not with where local/github/all, nor group_by)"`
 	// Issue #242
 	View string `json:"view,omitempty" jsonschema:"the name of a saved view of project (list_views; requires project): its status, tags, fields, assignees, group_by (none: a flat list) and where (none: Asana's and the local-only tasks). Not with those filters, include_subtasks, or where"`
+	// Issue #282
+	AwaitingReply bool `json:"awaiting_reply,omitempty" jsonschema:"only the tasks whose local conversation ends with an agent's comment and no reply after it (awaiting the user's reply), the newest question first; each row has awaiting_reply_at and awaiting_reply_by (who asked: pick your own). Without where: Asana's tasks (their local thread) and the local-only tasks; without assignee: anyone's. Not with view, group_by, include_subtasks or modified_within_days"`
 }
 
 type SearchInput struct {
@@ -246,7 +248,8 @@ type ProjectsOutput struct {
 }
 
 type SyncInput struct {
-	Full bool `json:"full,omitempty" jsonschema:"re-fetch everything and remove tasks deleted in Asana"`
+	Full     bool `json:"full,omitempty" jsonschema:"re-fetch everything and remove tasks deleted in Asana"`
+	PullOnly bool `json:"pull_only,omitempty" jsonschema:"Only pull: queued local changes (also those the user made in the TUI or the CLI) are not sent and stay queued."`
 }
 
 type SyncStatusOutput struct {
@@ -286,6 +289,9 @@ type CreateTaskInput struct {
 	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
 	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; assignee and tags are not taken"`
+	// The task's type and custom fields, set in the same call (Issue #280).
+	ResourceSubtype string         `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name or gid of a custom type of project (set right after the create). A milestone cannot have start_on. Not for a local-only task"`
+	CustomFields    map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields of project to set, by field name or gid: an option name for enum, a list of option names for multi_enum, a number, text (1 KiB), a date (YYYY-MM-DD, +7d), user names or gids for people, as update_task takes them; null and empty values are refused. Needs project (not for a subtask nor My Tasks); with local_only, the local values of the fields of the Asana project the task is placed in"`
 }
 
 type UpdateTaskInput struct {

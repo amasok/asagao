@@ -146,7 +146,17 @@ func (s *Store) AsanaOutboxCounts(ctx context.Context) (pending, conflict, faile
 // CompleteOp removes a sent entry.
 func (s *Store) CompleteOp(ctx context.Context, id int64) error {
 	// an approval's entry is kept, sent, until its approval is done (approvals_send.go)
-	return s.tx(ctx, func(tx *sql.Tx) error { return finishSentTx(ctx, tx, id) })
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		// the sync's pull that follows does not record the send's echo (Issue #279)
+		var task string
+		if err := tx.QueryRowContext(ctx, "SELECT task_gid FROM outbox WHERE id = ?", id).Scan(&task); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := markSent(ctx, tx, task); err != nil {
+			return err
+		}
+		return finishSentTx(ctx, tx, id)
+	})
 }
 
 func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]any) error {
@@ -205,6 +215,9 @@ func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
 		if err := saveOp(audit.Internal(ctx), tx, op); err != nil {
 			return err
 		}
+		if err := bumpAsanaRev(ctx, tx); err != nil {
+			return err
+		}
 		return requeuedLine(ctx, tx, op)
 	})
 }
@@ -232,6 +245,9 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 			return err
 		}
 		op.Attempts = 0
+		if err := bumpAsanaRev(ctx, tx); err != nil {
+			return err
+		}
 		return requeuedLine(ctx, tx, op)
 	})
 }
@@ -261,7 +277,7 @@ func discardOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	return dropQueued(ctx, tx, op.ID)
+	return dropQueued(ctx, tx, op.ID) // (raises Asana's revision)
 }
 
 // discardLocalTask removes a task that was never sent, its local subtasks, and every
@@ -506,14 +522,15 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 		line.finish(tx, op)
-		return nil
+		return bumpAsanaRevUnlessInternal(ctx, tx)
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE outbox SET payload = ?, base = ?, base_modified_at = ?, state = ?, conflict = ?, last_error = ?
 		WHERE id = ?`, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.LastError, op.ID); err != nil {
 		return err
 	}
 	line.finish(tx, op)
-	return nil
+	// (a running TUI reads the cache again: Asana's revision, desk_asana_rev.go)
+	return bumpAsanaRevUnlessInternal(ctx, tx)
 }
 
 // savePayload sets the payload of op to p, its kind's struct (outbox.SetPayload: the whole

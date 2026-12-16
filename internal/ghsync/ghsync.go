@@ -94,6 +94,7 @@ type Store interface {
 
 	// GitHub's entries of the outbox (Issue #106).
 	PendingGitHubOps(ctx context.Context) ([]outbox.Op, error)
+	GitHubOutboxRemaining(ctx context.Context) (int, error)
 	RealGitHubID(ctx context.Context, placeholder string) (string, error)
 	// The approvals of the agents' writes (Issue #246 段 4).
 	GitHubApprovalRecord(ctx context.Context, id string) (readmodel.ApprovalRecord, error)
@@ -298,16 +299,25 @@ func (p *Provider) sync(ctx context.Context, o readmodel.SyncOptions, res *readm
 		return readmodel.ErrGitHubGeneration
 	}
 	// GitHub's changes go first, then again after the fetch for those queued meanwhile
-	// (Issue #106, design 5 章), within one budget.
-	budget := &pushBudget{}
-	if err := p.pushInSync(ctx, o, budget, res); err != nil {
-		return err
-	}
-	defer func() {
-		if err == nil && res.Push != nil && res.Push.Held == "" {
-			err = p.pushInSync(ctx, o, budget, res)
+	// (Issue #106, design 5 章), within one budget. A pull-only sync sends nothing and
+	// tidies nothing of the sending: it only says how many wait (Issue #272).
+	if o.PullOnly {
+		n, err := p.st.GitHubOutboxRemaining(ctx)
+		if err != nil {
+			return err
 		}
-	}()
+		res.Push = &readmodel.PushResult{Remaining: n}
+	} else {
+		budget := &pushBudget{}
+		if err := p.pushInSync(ctx, o, budget, res); err != nil {
+			return err
+		}
+		defer func() {
+			if err == nil && res.Push != nil && res.Push.Held == "" {
+				err = p.pushInSync(ctx, o, budget, res)
+			}
+		}()
+	}
 	state, err := p.st.GitHubState(ctx)
 	if err != nil {
 		return err

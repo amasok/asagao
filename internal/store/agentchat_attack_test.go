@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -335,7 +337,11 @@ func TestAgentChatAttackReopenAndRollback(t *testing.T) {
 	if err != nil || len(ch.TurnList) != 1 || ch.TurnList[0].Question != "質問" {
 		t.Fatalf("after reopen: %+v %v", ch, err)
 	}
-	idx := len(migrations) - 1
+	// back to before the agent chat's migration (not the last one any more)
+	idx := slices.IndexFunc(migrations, func(m string) bool { return strings.Contains(m, "CREATE TABLE agent_chats") })
+	if idx < 0 {
+		t.Fatal("no migration of the agent chat")
+	}
 	rollbackTo(t, st.db, idx)
 	st.Close()
 	st, err = Open(ctx, path)

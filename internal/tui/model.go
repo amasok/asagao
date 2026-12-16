@@ -92,6 +92,9 @@ type Deps struct {
 	OpenLoopback func(url string) error
 	// WebSettle is how long after the browser was opened y is not taken (0: webSettle).
 	WebSettle time.Duration
+	// Start is where the TUI starts (asagao --project, --view, --task; start.go, Issue
+	// #281). The zero value: My Tasks.
+	Start StartAt
 }
 
 type pane int
@@ -160,7 +163,7 @@ func whereOf(name string) listWhere {
 }
 
 // mixedProject reports whether sc is an Asana project, whose list holds the local-only
-// tasks placed in it too (as viewsProject says).
+// tasks placed in it too.
 func mixedProject(sc scope) bool {
 	return sc.kind == scopeProject && !sc.local && sc.gh == nil && !app.LocalOnly(sc.project) && !app.OnGitHub(sc.project)
 }
@@ -195,12 +198,15 @@ const (
 	// scopeDeskMissing ⌂ 置き場所が見つからない: those no longer in the cache (anchor.go).
 	scopeDeskProgress
 	scopeDeskMissing
+	// scopeDeskAwaiting is ⌂ 返事待ち: the local conversations awaiting the user's reply
+	// (Issue #282, awaiting.go).
+	scopeDeskAwaiting
 )
 
 // deskList reports whether k is a list of the local-only data that is not of tasks
-// (手元の動き, 進み具合, 置き場所が見つからない): no task's operation there.
+// (手元の動き, 進み具合, 置き場所が見つからない, 返事待ち): no task's operation there.
 func (k scopeKind) deskList() bool {
-	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing
+	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing || k == scopeDeskAwaiting
 }
 
 type scope struct {
@@ -246,13 +252,18 @@ type row struct {
 	// local-only hangs on; anchorText: the line under it (its newest comment), not selectable
 	anchor     *readmodel.DeskAnchorSummary
 	anchorText bool
+	// awaiting is a row of 返事待ち (awaiting.go): a task whose local conversation awaits
+	// the user's reply; awaitingText: the line under it (the agent's comment), not selectable
+	awaiting     *awaitingItem
+	awaitingText bool
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
 // expanded again), empty sections (so they can be renamed, moved or deleted) and the
 // headers of the first of two axes (design 3.1).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || r.collapsed || r.empty || r.parent
+	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText) ||
+		r.collapsed || r.empty || r.parent
 }
 
 // indent is the space before a row of two axes of grouping: 2 per level.
@@ -260,7 +271,7 @@ func (r row) indent() string { return strings.Repeat("  ", r.level) }
 
 // isHeader reports whether r is a group header (or a note).
 func (r row) isHeader() bool {
-	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil
+	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil && r.awaiting == nil
 }
 
 // id identifies a row for keeping the selection across reloads: an inbox row by its
@@ -273,6 +284,8 @@ func (r row) id() string {
 		return fmt.Sprintf("activity:%d", r.act.ID)
 	case r.anchor != nil && !r.anchorText:
 		return "anchor:" + r.anchor.TaskGID
+	case r.awaiting != nil && !r.awaitingText:
+		return "awaiting:" + r.awaiting.task.GID
 	case r.task != nil:
 		return r.task.GID
 	}
@@ -369,6 +382,7 @@ type Model struct {
 	// writes
 	desk               deskState // the local-only data (desk.go)
 	selectProjectAfter string    // a project created: select it when the projects load
+	start              *startRun // where to start (Deps.Start, start.go): nil once decided
 
 	// what only Asana has: its sync, outbox, inbox, plan, templates and custom fields
 	asanaState
@@ -438,6 +452,7 @@ func New(ctx context.Context, deps Deps) *Model {
 	if c := KeyConflicts(m.lang, deps.KeyBindings); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
+	m.start = newStart(deps.Start, m.status)
 	return m
 }
 
@@ -467,6 +482,7 @@ type (
 		acts         []readmodel.DeskActivity
 		rev          int64
 		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
+		awaiting     []readmodel.AwaitingReply     // the conversations awaiting the user's reply (awaiting.go)
 		placed       map[string]int                // incomplete local-only tasks in each Asana project
 		deskDefault  string                        // the local default project's name ("": not read)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
@@ -522,7 +538,7 @@ type (
 
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, m.loadLayout(), m.loadScopes(), m.loadTasks(), m.loadOutbox(), m.startSync(),
-		m.settleOffline(), m.deskTick())
+		m.settleOffline(), m.deskTick(), m.startInit())
 }
 
 // --- commands ---
@@ -545,6 +561,11 @@ func (m *Model) loadScopes() tea.Cmd {
 				return msg
 			}
 			if msg.anchors, msg.err = q.AnchorSummaries(m.ctx); msg.err != nil {
+				return msg
+			}
+			// (read with the anchors: after a sync too, when a thread's Asana task was
+			// completed without changing the desk's revision)
+			if msg.awaiting, msg.err = q.AwaitingReplies(m.ctx); msg.err != nil {
 				return msg
 			}
 			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
@@ -765,6 +786,7 @@ func (m *Model) openURL(url string) tea.Cmd {
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.picker
+	m.startStop(msg) // a key or a click before the start is decided drops it
 	model, cmd := m.update(msg)
 	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
 		// A confirmation (a picker with a body) is painted from a clear screen: the
@@ -902,9 +924,19 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case scopesLoadedMsg:
-		return m.onScopesLoaded(msg), true
+		cmd := m.onScopesLoaded(msg)
+		if msg.seq == m.scopesSeq && msg.err == nil {
+			cmd = tea.Batch(cmd, m.startOnScopes(msg.seq)) // where to start (start.go)
+		}
+		return cmd, true
 	case tasksLoadedMsg:
-		return m.onTasksLoaded(msg), true
+		cmd := m.onTasksLoaded(msg)
+		if msg.seq == m.list.seq {
+			cmd = tea.Batch(cmd, m.startOnTasks(msg.seq))
+		}
+		return cmd, true
+	case startTaskReadMsg:
+		return m.onStartTaskRead(msg), true
 	case detailLoadedMsg:
 		return m.onDetailLoaded(msg), true
 	case detailLoadSoonMsg:
@@ -948,6 +980,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	m.inbox, m.inboxUnread = msg.inbox, msg.unread
 	m.ghView = msg.ghView
 	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
+	m.desk.awaiting = msg.awaiting
 	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
@@ -1081,7 +1114,7 @@ func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 		m.syncState.again = false // the retry covers a sync requested meanwhile
 		delay := busyRetryDelay(m.syncState.busyRetries)
 		m.syncState.busyRetries++
-		return tea.Batch(m.retrySyncAfter(delay), m.loadOutbox())
+		return tea.Batch(m.retrySyncAfter(delay), m.loadOutbox(), m.startOnSync(msg.err, true))
 	}
 	m.syncState.busyRetries = 0
 	m.syncState.err = msg.err
@@ -1107,13 +1140,16 @@ func (m *Model) onSyncDone(msg syncDoneMsg) tea.Cmd {
 		if gid := m.detailGID(); gid != "" {
 			cmds = append(cmds, m.loadDetail(gid), m.debounceDetail(gid))
 		}
-	} else if githubSynced(msg.res) {
-		// Asana could not be reached, GitHub could: its marks and section are new.
-		cmds = append(cmds, m.loadTasks())
+	} else {
+		// A failed sync may have written part of the cache before it stopped, and GitHub
+		// may have been synced when Asana could not be reached (Issue #283): read it again.
+		cmds = append(cmds, m.loadScopes(), m.loadTasks())
 		if gid := m.detailGID(); gid != "" {
 			cmds = append(cmds, m.loadDetail(gid))
 		}
 	}
+	// where to start, when it waited for this sync (start.go; after loadScopes above)
+	cmds = append(cmds, m.startOnSync(msg.err, false))
 	return tea.Batch(cmds...)
 }
 
@@ -1280,6 +1316,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if a := m.selectedAnchorRow(); a != nil { // 進み具合, 見つからない (anchor.go)
 				return m, m.openAnchor(a.TaskGID, a.Name)
 			}
+			if a := m.selectedAwaitingRow(); a != nil { // 返事待ち (awaiting.go)
+				return m, m.openAwaiting(a)
+			}
 			if t := m.selectedTask(); t != nil && t.SendingTo != "" {
 				return m, m.openTaskDetail(t.SendingTo) // the Asana task it is being sent as
 			}
@@ -1392,6 +1431,8 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
+		// (always, under 手元の動き: a line that came and went would move the cursor)
+		scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
 		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
@@ -1454,7 +1495,8 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 		prev = t.GID
 	}
 	prevRow := prev
-	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].notif != nil {
+	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) &&
+		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil) {
 		prevRow = m.list.rows[m.list.cursor].id()
 	}
 	// When a reload of the same scope drops the selected task (completed, moved away), keep

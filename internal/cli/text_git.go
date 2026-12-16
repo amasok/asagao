@@ -11,7 +11,7 @@ var (
 	tGitQueued        = i18n.New("（outbox に積みました。次の sync で送ります）", "(queued in the outbox; the next sync sends it)")
 	tGitAccount       = i18n.New("（まだ送っていません）\n%s", "(not sent yet)\n%s")
 	tGitLater         = i18n.New("（すぐには送れなかったため、次の sync で送ります）", "(could not send it right away; the next sync sends it)")
-	tGitBusy          = i18n.New("（別の asagao が送信中です。この変更もそちらで送られます）", "(another asagao is sending; it sends this change too)")
+	tGitBusy          = i18n.New("（別の asagao が同期中です。取り込むだけの同期なら送られないので、少し後の sync で送ります）", "(another asagao is syncing; if that sync only pulls it does not send this change, so a sync in a moment sends it)")
 	tGitOffline       = i18n.New("（オフラインのため未送信。次の sync で送ります: %s）", "(not sent, as it is offline; the next sync sends it: %s)")
 	tGitUnsent        = i18n.New("（送信できなかった変更があります。`asagao outbox list` で確認してください）", "(some changes could not be sent; see `asagao outbox list`)")
 	tGitSent          = i18n.New("（Asana に送信しました）", "(sent to Asana)")

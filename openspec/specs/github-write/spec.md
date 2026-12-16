@@ -15,8 +15,8 @@ GitHub の outbox (`place = 'github'` の行) が空のとき、asagao は GitHu
 - **THEN** 偽の GitHub に mutation と `nodes` の先読みが届かない
 
 ### Requirement: Item のフィールドを outbox を通して変える
-asagao は、書ける Project (設定にあり、`missing` でなく、`can_update` が真) のキャッシュにある Item の、定義にある単一選択・Iteration・日付・数値・テキストのフィールドの値を変える・消す操作を、`place = 'github'` の `github.set_field` として outbox に積み、キャッシュの値をすぐ変える (MUST)。つながっていればすぐ送り、つながらなければ次の同期で送る。同期で Item を書き直すときは、送っていない・送っている途中・競合の `github.set_field` の値を残す。
-根拠: 実装で書く (design.md 3・4 章)
+asagao は、書ける Project (設定にあり、`missing` でなく、`can_update` が真) のキャッシュにある Item の、定義にある単一選択・Iteration・日付・数値・テキストのフィールドの値を変える・消す操作を、`place = 'github'` の `github.set_field` として outbox に積み、キャッシュの値をすぐ変える (MUST)。つながっていればすぐ送り、つながらなければ次の同期で送る。ただし送らない MCP サーバー (`--pull-only`) では積むだけで、取り込むだけの同期 (`PullOnly`) でも送らない。同期で Item を書き直すときは、送っていない・送っている途中・競合の `github.set_field` の値を残す。
+根拠: 実装で書く (design.md 3・4 章)、Issue #272 (design.md 1.2・3.1)
 
 #### Scenario: オフラインで Status を変える
 - **WHEN** つながらない状態で Item の Status を In Progress にし、そのあとつながって同期する
@@ -29,6 +29,10 @@ asagao は、書ける Project (設定にあり、`missing` でなく、`can_upd
 #### Scenario: 書けない Project
 - **WHEN** `viewerCanUpdate` が偽の Project の Item の Status を CLI で変える
 - **THEN** 「この Project を変える権利がありません」で断り、outbox に何も積まない
+
+#### Scenario: 送らないサーバーで Status を変える
+- **WHEN** `--pull-only` の MCP サーバーで、つながった状態で Item の Status を変える
+- **THEN** 一覧の Item はすぐ変わり、偽の GitHub に mutation は届かず、`github.set_field` が outbox に残る
 
 ### Requirement: Asana と GitHub の outbox が混ざらない
 store は、操作の種類の置き場所と行の `place` が違う行を積まない (MUST)。Asana の行には `gh:` の id を、GitHub の行には GitHub の形でない id を積まない。Asana の送信・照合・初期化は `place = 'asana'` の行だけに、GitHub の送信は `place = 'github'` の行だけに触る。`ResetGitHub` は Asana の行に触らない。

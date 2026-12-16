@@ -15,7 +15,7 @@ var (
 	tGitHubFieldNotKind  = i18n.New("このフィールドは変えられません (GitHub で変えてください)", "this field cannot be changed here (change it in GitHub)")
 	tGitHubPickFrom      = i18n.New("%w: %s (選べるもの: %s)", "%w: %s (one of: %s)")
 
-	tGitHubPushBusy          = i18n.New("別の asagao が GitHub に送信中です。この変更もそちらで送られます", "another asagao is sending to GitHub; this change is sent by it too")
+	tGitHubPushBusy          = i18n.New("別の asagao が GitHub と同期中です。取り込むだけの同期なら送られないので、少し後の同期で送ります", "another asagao is syncing GitHub; if that sync only pulls it does not send this change, so a sync in a moment sends it")
 	tGitHubQueuedOffline     = i18n.New("積みました。GitHub につながらないため、次の同期で送ります", "queued; GitHub cannot be reached, so it is sent at the next sync")
 	tGitHubQueuedOfflineHelp = i18n.New("積みました。GitHub につながらないため、次の同期で送ります (%s)", "queued; GitHub cannot be reached, so it is sent at the next sync (%s)")
 	tGitHubHeldKept          = i18n.New("%s。変更は積んだままです", "%s; the change stays queued")

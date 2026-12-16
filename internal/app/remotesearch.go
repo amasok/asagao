@@ -52,11 +52,13 @@ func SearchWithAsana(ctx context.Context, q Query, find TaskFinder, f readmodel.
 	out.Tasks = local
 	if remoteErr != nil {
 		out.RemoteErr = remoteErr
-		return out, nil
+		return out, q.FillAwaitingReply(ctx, out.Tasks)
 	}
 	out.Found, out.ByName = len(res.GIDs), res.ByName
-	out.Tasks, err = WithFound(ctx, q, f, local, res.GIDs)
-	return out, err
+	if out.Tasks, err = WithFound(ctx, q, f, local, res.GIDs); err != nil {
+		return out, err
+	}
+	return out, q.FillAwaitingReply(ctx, out.Tasks)
 }
 
 // WithFound adds to local (the cache's matches for f) the tasks found in Asana (gids,

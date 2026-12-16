@@ -38,6 +38,9 @@ type DeskStore interface {
 	DeskCheckDeleteSection(ctx context.Context, g string) (readmodel.SectionOf, error)
 
 	DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, now time.Time) (string, error)
+	// With the local values of the fields of where it is placed (Issue #280).
+	DeskCreateTaskFields(ctx context.Context, nt desk.NewTask, sets []readmodel.DeskFieldSet, by string, now time.Time) (string, error)
+	DeskResolvePlacedField(ctx context.Context, nt desk.NewTask, arg string) (readmodel.CustomFieldView, error)
 	DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges, by string, now time.Time,
 		keep func(readmodel.DeskTaskRow) error) (*readmodel.DeskTaskRow, error)
 	DeskMoveTask(ctx context.Context, g, project, section string, pos model.Position, by string, now time.Time) error
@@ -505,6 +508,19 @@ func (d *Desk) CreateTask(ctx context.Context, nt desk.NewTask) (string, error) 
 		return "", err
 	}
 	return d.Store.DeskCreateTask(ctx, nt, d.By, d.Clock())
+}
+
+// CreateTaskFields is CreateTask with the local values fields (resolved for where the task
+// is placed, Issue #280), written with the task: both, or neither.
+func (d *Desk) CreateTaskFields(ctx context.Context, nt desk.NewTask, fields []FieldValue) (string, error) {
+	if len(fields) == 0 {
+		return d.CreateTask(ctx, nt)
+	}
+	sets, err := d.fieldSets(fields)
+	if err != nil {
+		return "", err
+	}
+	return d.Store.DeskCreateTaskFields(ctx, nt, sets, d.By, d.Clock())
 }
 
 // DeskSaved is what UpdateTask did beyond saving: Overwritten when the task had changed

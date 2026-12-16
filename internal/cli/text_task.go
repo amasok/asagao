@@ -24,6 +24,7 @@ var (
 	tGitHubUnapplied     = i18n.New("注意: GitHub の Item には %s の絞り込みが効かないので出していません", "note: GitHub Items are left out, as the %s filter does not apply to them")
 	tSectionNeedsProject = i18n.New("--section は --project と一緒に指定してください", "--section goes with --project")
 	tTypeWhich           = i18n.New("--type には milestone・approval・task のどれかを指定してください", "--type takes milestone, approval or task")
+	tAwaitingWith        = i18n.New("--awaiting-reply と %s は一緒に使えません", "--awaiting-reply cannot be used with %s")
 	tSubtasksGroupBy     = i18n.New("--include-subtasks と --group-by は一緒に使えません", "--include-subtasks and --group-by cannot be used together")
 	tSubtasksAsanaWhere  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（--where は asana か省く）", "--include-subtasks works on Asana tasks only (--where asana, or leave it out)")
 	tSubtasksAsanaPlace  = i18n.New("--include-subtasks は Asana のタスクだけで使えます（ローカルのプロジェクト・GitHub の Project には使えません）", "--include-subtasks works on Asana tasks only (not on a local project or a GitHub Project)")
@@ -96,7 +97,12 @@ var (
 
 // The writes of write.go.
 var (
-	tTasksUpdated      = i18n.NewN("%d 件を更新しました", "Updated %d task", "Updated %d tasks")
+	tTasksUpdated = i18n.NewN("%d 件を更新しました", "Updated %d task", "Updated %d tasks")
+	// --field of task create (Issue #280)
+	tFieldFlagForm  = i18n.New("--field %q: 名前=値 の形で書いてください（名前に = を含むフィールドは gid で指定します）", "--field %q: write it as name=value (give a field whose name has a = by its gid)")
+	tFieldFlagEmpty = i18n.New("--field %s: 値がありません（作るタスクには、消す値はありません）", "--field %s: no value (a task being created has no value to clear)")
+	tFieldFlagTwice = i18n.New("--field %s が 2 回指定されています", "--field %s is given twice")
+
 	tCreateDeskProject = i18n.New("--project: %q はローカルだけのプロジェクトです。そこにローカルのタスクを作るには --local-only を付けてください", "--project: %q is a local-only project. To create a local task in it, add --local-only")
 	tTaskCreated       = i18n.New("タスクを作成しました: %s", "Created the task: %s")
 	tTagsChanged       = i18n.New("タグを変更しました", "Changed the tags")
@@ -134,6 +140,10 @@ var (
 	tStartCleared      = i18n.New("開始日を外しました", "Cleared the start date")
 	tWithDueCleared    = i18n.New("%s（期日も外しました）", "%s (and cleared the due date)")
 	tWithDue           = i18n.New("%s（期日 %s）", "%s (due %s)")
+	tDueSet            = i18n.New("期日を %s にしました", "Set the due date to %s")
+	tDueCleared        = i18n.New("期日を外しました", "Cleared the due date")
+	tWithStartCleared  = i18n.New("%s（開始日も外しました）", "%s (and cleared the start date)")
+	tWithStart         = i18n.New("%s（開始日 %s）", "%s (start %s)")
 )
 
 // What confirmDelete deletes, and its refusals.
@@ -156,7 +166,7 @@ var (
 	tResolveRefused = i18n.New("#%d: Asana が受け付けなかったため、元に戻しました\n%s", "#%d: Asana refused it, so it was put back\n%s")
 	tResolveAccount = i18n.New("#%d: まだ送っていません。%v", "#%d: not sent yet. %v")
 	tResolveDropped = i18n.New("#%d: 対象が Asana で削除されていたため、破棄しました", "#%d: discarded, as its target was deleted in Asana")
-	tResolveBusy    = i18n.New("#%d: 別の asagao が送信中です。そちらで送られます", "#%d: another asagao is sending; it sends this too")
+	tResolveBusy    = i18n.New("#%d: 別の asagao が同期中です。取り込むだけの同期なら送られないので、少し後の sync で送ります", "#%d: another asagao is syncing; if that sync only pulls it does not send this, so a sync in a moment sends it")
 	tResolveLogin   = i18n.New("#%d: ログインが必要なため未送信。ログインしたあとの sync で送ります: %s", "#%d: not sent, as a login is needed; the sync after logging in sends it: %s")
 	tResolveOffline = i18n.New("#%d: 次の sync で送ります（オフライン: %v）", "#%d: the next sync sends it (offline: %v)")
 	tResolveUnsent  = i18n.New("#%d: 送信できなかった変更があります。`asagao outbox list` で確認してください", "#%d: some changes could not be sent; see `asagao outbox list`")
@@ -173,8 +183,9 @@ var (
 	tPushRefused   = i18n.New("%s。ただし Asana が受け付けなかったため、元に戻しました\n%s", "%s, but Asana refused it, so it was put back\n%s")
 	tPushAccount   = i18n.New("%s（まだ送っていません）\n%v", "%s (not sent yet)\n%v")
 	tPushBefore    = i18n.New("%s。ただし確かめたあとで Asana の値が変わっていたため、送らずに破棄しました", "%s, but Asana's value changed after it was checked, so it was discarded without sending")
+	tPushWithdrawn = i18n.New("%s。ただし変更の一部は、上の理由で取りやめました", "%s, but a part of the change was withdrawn, for the reason above")
 	tPushDropped   = i18n.New("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", "%s, but the task was deleted in Asana, so the change was discarded")
-	tPushBusy      = i18n.New("%s（別の asagao が送信中です。この変更もそちらで送られます）", "%s (another asagao is sending; it sends this change too)")
+	tPushBusy      = i18n.New("%s（別の asagao が同期中です。取り込むだけの同期なら送られないので、少し後の sync で送ります）", "%s (another asagao is syncing; if that sync only pulls it does not send this change, so a sync in a moment sends it)")
 	tPushLogin     = i18n.New("%s（ログインが必要なため未送信。ログインしたあとの sync で送ります: %s）", "%s (not sent, as a login is needed; the sync after logging in sends it: %s)")
 	tPushOffline   = i18n.New("%s（オフラインのため未送信。次の sync で送ります: %v）", "%s (not sent, as it is offline; the next sync sends it: %v)")
 	tPushUnsent    = i18n.New("%s（送信できなかった変更があります。`asagao outbox list` で確認してください）", "%s (some changes could not be sent; see `asagao outbox list`)")

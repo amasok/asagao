@@ -128,6 +128,12 @@ func SetTaskWriteSlicesForTest(slice, yield time.Duration) (restore func()) {
 // pull that failed is simply done again; what a sync records of its progress (events
 // tokens, the last sync, pruning by what it fetched) waits until all tasks are written.
 func (s *Store) UpsertTasks(ctx context.Context, tasks []model.Task) error {
+	return s.upsertTasks(ctx, tasks, nil)
+}
+
+// upsertTasks is UpsertTasks, recording the changes to my tasks as rec says (nil: none;
+// UpsertPulledTasks) in the transaction of each task.
+func (s *Store) upsertTasks(ctx context.Context, tasks []model.Task, rec *pullRecord) error {
 	for len(tasks) > 0 {
 		err := s.tx(ctx, func(tx *sql.Tx) error {
 			start := time.Now()
@@ -136,7 +142,13 @@ func (s *Store) UpsertTasks(ctx context.Context, tasks []model.Task) error {
 					tasks = tasks[i:]
 					return nil
 				}
-				if err := upsertTaskTx(ctx, tx, t); err != nil {
+				var err error
+				if rec != nil {
+					err = upsertPulledTaskTx(ctx, tx, t, rec)
+				} else {
+					err = upsertTaskTx(ctx, tx, t)
+				}
+				if err != nil {
 					return err
 				}
 			}
@@ -569,6 +581,15 @@ func (s *Store) DeleteGoneTasks(ctx context.Context, gids []string) (int64, erro
 			SELECT gid, name, completed, resource_subtype FROM tasks
 			WHERE gid IN (SELECT gid FROM sub) AND gid NOT IN (SELECT task_gid FROM outbox)
 			  AND (gid IN (SELECT dependency_gid FROM task_dependencies) OR gid IN (SELECT task_gid FROM task_dependencies))`, string(b)); err != nil {
+			return err
+		}
+		// the tasks of mine that go are recorded (task_removed, Issue #279)
+		goneGIDs, err := queryStrings(ctx, tx, sub+`SELECT gid FROM tasks
+			WHERE gid IN (SELECT gid FROM sub) AND gid NOT IN (SELECT task_gid FROM outbox)`, string(b))
+		if err != nil {
+			return err
+		}
+		if err := noteRemoved(ctx, tx, goneGIDs); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, sub+`DELETE FROM tasks

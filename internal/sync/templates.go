@@ -194,6 +194,8 @@ func (s *Templates) InstantiateTask(ctx context.Context, tmpl model.TaskTemplate
 	}
 	started := s.clock()
 	job, err := s.API.InstantiateTask(ctx, tmpl.GID, name)
+	// What it made (or found) is stored below: once at the end (Issue #283).
+	defer bumpAsanaRev(ctx, s.Store)
 	if err != nil {
 		ws := ""
 		if tmpl.Project != nil {
@@ -341,6 +343,8 @@ func (s *Templates) makeProject(ctx context.Context, name, feature string, start
 	}
 	started := s.clock()
 	job, err := start()
+	// What it made (or found) is stored below: once at the end (Issue #283).
+	defer bumpAsanaRev(ctx, s.Store)
 	if err != nil {
 		if feature != "" {
 			err = s.noteTemplatePlan(ctx, feature, ws, err)

@@ -260,7 +260,10 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if out.Kept == nil {
 		out.Kept = []string{}
 	}
-	rep := s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
+	var rep app.PushReport
+	if !s.PullOnly { // --pull-only: queued only, the user's sync sends it (Issue #272)
+		rep = s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
+	}
 	out.TaskGID = d.GitHubSentAs(ctx, out.TaskGID)
 	for k := range out.Moved {
 		out.Moved[k].To = d.GitHubSentAs(ctx, out.Moved[k].To)
@@ -275,6 +278,8 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	if out.Sent {
 		note = append(note, tNoteSentGitHubAs.F(s.Lang, out.TaskGID, in.GID))
+	} else if s.PullOnly {
+		note = append(note, tNoteQueuedPullOnly.In(s.Lang))
 	} else {
 		note = append(note, app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH()))
 	}

@@ -90,6 +90,9 @@ func (s *Pusher) Push(ctx context.Context) (res PushResult, err error) {
 		return res, err
 	}
 	defer unlock()
+	// Once, at the end, under the lock: also after an error, as part may have been sent
+	// or marked to be checked (Issue #283).
+	defer bumpAsanaRev(ctx, s.Store)
 	if err := s.checkPushAccount(ctx); err != nil {
 		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(context.WithoutCancel(ctx))
 		return res, err
@@ -433,6 +436,10 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		var w *customTypeWithdrawn
 		errors.As(err, &w)
 		return s.withdrawCustomType(ctx, op, w, res)
+	case errors.As(err, new(*fieldsWithdrawn)): // Asana did not take the create's custom fields (#280)
+		var w *fieldsWithdrawn
+		errors.As(err, &w)
+		return s.withdrawCreateFields(ctx, op, w, res)
 	case errors.As(err, new(*startOnIgnored)): // done, but Asana did not keep the start date (#62)
 		var w *startOnIgnored
 		errors.As(err, &w)
@@ -794,7 +801,7 @@ func (s *Pusher) dropGone(ctx context.Context, op outbox.Op, cause error, st *dr
 		res.Failed++
 		return err // stop: every other change would hit the same problem
 	}
-	reason := kept(tDeletedInAsana, cause.Error())
+	reason := readmodel.DiscardReasonDeletedInAsana(i18n.Default(), cause.Error())
 	now := s.clock()
 	var discards []readmodel.Discard
 	var err error

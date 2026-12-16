@@ -30,6 +30,7 @@ var (
 	tErrViewWhere          = i18n.New(`view と where は一緒に使えません: どのタスクかはビューの where のものです (変えるには、ほかの条件もすべて付けて save_view の where と overwrite: true で保存し直します)`, `view cannot be used with where: the view's where says whose tasks (to change it, save the view again with save_view, all its conditions, where and overwrite: true)`)
 	tErrViewOverwrite      = i18n.New("%w (置き換えるには overwrite: true)", "%w (overwrite: true replaces it)")
 	tErrQueryRequired      = i18n.New("query を渡してください", "query is required")
+	tErrAwaitingWith       = i18n.New("awaiting_reply は %s と一緒には使えません", "awaiting_reply cannot be used with %s")
 	tErrSubtasksGroupBy    = i18n.New("include_subtasks は group_by と一緒には使えません", "include_subtasks cannot be used with group_by")
 	tErrSubtasksWhere      = i18n.New(`include_subtasks で挙げるのは Asana のタスクだけです: where を外してください (または "asana")`, `include_subtasks lists Asana's tasks only: leave where out (or "asana")`)
 	tErrSubtasksNotAsana   = i18n.New("include_subtasks で挙げるのは Asana のタスクだけです。ローカルだけや GitHub のプロジェクトのものは挙げません", "include_subtasks lists Asana's tasks only, not a local-only or GitHub project's")
@@ -110,10 +111,20 @@ var (
 // `asagao mcp --allow-write` (Issue #188, allow.go): the values it refuses when the server
 // starts, and the refusal of a write it does not allow.
 var (
-	tErrAllowEmpty      = i18n.New("--allow-write %q: 空です。書き込みの道具の名前を書いてください", "--allow-write %q: empty; write the name of a write tool")
-	tErrAllowNotWrite   = i18n.New("--allow-write %q: 書き込みの道具ではありません。書ける道具: %s (%d 個)", "--allow-write %q: not a write tool. Write tools: %s (%d)")
-	tErrAllowRead       = i18n.New("--allow-write %q: 読み取りの道具です。読み取りの道具は許さなくても使えます", "--allow-write %q: a read tool; read tools can be used without being allowed")
-	tErrAllowSync       = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます", "--allow-write %q: sync (sending and fetching) can be used without being allowed")
+	tErrAllowEmpty    = i18n.New("--allow-write %q: 空です。書き込みの道具の名前を書いてください", "--allow-write %q: empty; write the name of a write tool")
+	tErrAllowNotWrite = i18n.New("--allow-write %q: 書き込みの道具ではありません。書ける道具: %s (%d 個)", "--allow-write %q: not a write tool. Write tools: %s (%d)")
+	tErrAllowRead     = i18n.New("--allow-write %q: 読み取りの道具です。読み取りの道具は許さなくても使えます", "--allow-write %q: a read tool; read tools can be used without being allowed")
+	tErrAllowSync     = i18n.New("--allow-write %q: sync (送るのと取り込むの) は許さなくても使えます。何も送らせないなら --pull-only で起動してください (呼ぶたびに決めるなら sync の引数 pull_only)",
+		"--allow-write %q: sync (sending and fetching) can be used without being allowed; to send nothing, start the server with --pull-only (or give sync pull_only on each call)")
+	// --pull-only (Issue #272, design.md 3.2)
+	tErrAllowPullOnlyHidden = i18n.New("--allow-write %q: %s は --pull-only では使えません (outbox を通らずにすぐ Asana に書くため)",
+		"--allow-write %q: %s cannot be used with --pull-only (it writes Asana at once, not through the outbox)")
+	tErrPullOnlyHidden = i18n.New(
+		"この MCP サーバー (--pull-only) では %s を使えません。outbox を通らずにすぐ Asana に書く道具で、このサーバーは何も送らないためです。何も書いていません。この変更が要るなら、利用者に頼んでください。",
+		"%s cannot be used on this server (--pull-only): it writes Asana at once, not through the outbox, and this server sends nothing. Nothing was written. Ask the user if this change is needed.")
+	tErrPullOnlyDrop = i18n.New(
+		"この MCP サーバー (--pull-only) では resolve_outbox の %s を使えません。積まれた変更を送らずに捨てるためです。何も変えていません。捨てるかどうかは、利用者が TUI か `asagao outbox` で決めます。",
+		"resolve_outbox's %s cannot be used on this server (--pull-only): it drops a queued change without sending it. Nothing was changed. The user decides whether to drop it, in the TUI or with `asagao outbox`.")
 	tErrAllowGitHubOnly = i18n.New("--allow-write %q: GitHub の Item の欄 (gh:) を書けるのは custom_fields だけです",
 		"--allow-write %q: a GitHub item's field (gh:) can be given to custom_fields only")
 	tErrAllowUnknownArg = i18n.New("--allow-write %q: update_task に %q という引数はありません。指定できる引数: %s",

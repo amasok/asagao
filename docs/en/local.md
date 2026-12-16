@@ -114,6 +114,9 @@ All the marks and colors are in [the TUI's marks and colors](tui.md#marks-and-co
 | `checking Asana` (dimmed) | The right of the list (on a board card, `checking` after the name) | Waiting to be matched. The reason shows at the top of the detail too |
 | `⌂ Local activity 13` | The sidebar | The number of AI changes not looked at yet. Gone when opened |
 | `⌂ 2/4 AI·2m`, `⌂ thread 3` (blue) | After the name of an Asana task's row | The local subtasks (completed / all) or thread attached to that task. Different from the `⌂` at the start of a row (a local task itself) |
+| `? AI·2m` (blue) | The right of a local task's row (` ?` after the name when the list has no right column, or shows the columns) | [Awaiting reply](#awaiting-reply): AI asked something in the conversation and you have not replied yet. The time is AI's last comment's |
+| `⌂ thread 3 ? AI·2m` (blue) | After the name of an Asana task's row | The task's local thread awaits your reply |
+| `⌂ Awaiting reply 2` | The sidebar (under "⌂ Local activity") | How many tasks await your reply (local tasks and Asana tasks' threads together). The line stays at 0 |
 | `⌂ Progress 2`, `⌂ Not found 1` | The sidebar | Asana tasks with local things attached / those of them not in the cache |
 | `⌂ AI 2m` (AI, 2 min ago) | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
 
@@ -157,7 +160,7 @@ Local writes from any entry point return `local_only: true`. `sent: false` means
 - With `--local-only`, `--project` (`project`) looks in the local projects first. If there is none locally, the task is placed, still local, in the Asana project (a gid, or the exact name) ([Placing in an Asana project](#placing-in-an-asana-project); not sent to Asana). Part of a name does not match an Asana project; it is an error. If a local project and an Asana project have the same name, the task is created in the local one. The CLI does not use `.asana.json`'s project for local tasks either.
 - If the parent (`--parent`, `parent`) is a local task, the task becomes a local subtask even without `--local-only`. Under an Asana task, a local subtask can be created only with `--local-only` (`local_only: true`) ([Attaching to an Asana task, below](#attaching-to-an-asana-task)).
 - In the TUI's My Tasks, inbox and recent changes, `a` then `tab` creates the task in "Work notes" (created on the spot if missing; the same place as the CLI's `--local-only` without a project; [Adding tasks in the TUI](tui.md#adding-tasks)).
-- Quick add (`a`) in the TUI reads only the due date for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown.
+- Quick add (`a`) in the TUI and the CLI's `task create --quick` read only the due date for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. They have no type either, so `type:…` stays in the name too.
 - There are length limits. Names (of projects, sections and tasks) up to 1,024 characters; descriptions and comments up to 65,000 characters. They match what can be sent to Asana. Over the limit, it is refused with a message that says which is too long, and nothing is written.
 
 ### Attaching to an Asana task
@@ -207,6 +210,7 @@ Local-only tasks can be placed inside an Asana project. They line up in the same
 Local tasks placed in an Asana project, and local subtasks attached to an Asana task, can hold values for the custom fields of where they are placed or attached. The values stay only on this computer and are not sent to Asana (no options are added to fields either).
 
 - **Fields that can be used**: for those placed in an Asana project (and the subtasks under them), that project's fields. For those attached to an Asana task (and those under them), the fields the task has (the task's own fields and the fields of the task's projects). Tasks in local projects have none.
+- **Writing when creating**: `task create <name> --local-only --project <Asana project> --field <name>=<value>` (MCP: `create_task` with `local_only: true` and `custom_fields`). They are written with the task as the values of the fields of where it is placed (if one is wrong, nothing is created; nothing is queued for Asana). Creating in a local project with them is refused. A type (`--type`, `resource_subtype`) is refused: a local-only task has none.
 - **Writing**: `task field <desk:…> <field> <value>` (`--clear` to empty it), `custom_fields` of MCP's `update_task`, and the field rows of the TUI's detail (`enter`) and `space $`. How values are written and checked is the same as for Asana tasks (only options that can be used now, only people in the cache, read-only fields cannot be written). `--add-option` (`add_missing_options`) is refused.
 - Limits: text up to 1,024 characters, multi-select and people up to 50 (without repeats), and a value up to 16 KiB as JSON.
 - **TUI**: in grouping (`|`), field filters and board columns, they go into the same groups and columns as the Asana tasks. Moving a column with `H` / `L` on the board changes the local value. When you mark Asana and local tasks and change them with `space $`, the confirmation says "(Asana: 1, sent; local: 1, not sent)"; the Asana tasks are sent and the local tasks are changed locally (assignees and tags apply only to the Asana tasks).
@@ -229,6 +233,7 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - Sending twice creates only one in Asana (the second time returns the result of the first).
 - Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "Send it with its N comments" in the confirmation.
 - Local comments are created in Asana as comments by you, at the time they are sent.
+- A local project's [named views](features.md#views-of-a-local-project) do not move to the Asana project it became (`views list` shows "(sent to Asana)"): a local view has few conditions, and in an Asana project it would mean "Asana's and the local ones". Save them again there if you need them.
 - Sending only a subtask leaves the parent local.
 - Its linked PRs move to the Asana task it became once it is sent (with who linked them, and what was unlinked). When it comes back unsent, they stay on the local-only task. While it is being sent, PRs cannot be linked to it or unlinked.
 
@@ -289,6 +294,7 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 - The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter restores)`; pressing `enter` asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
 - Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
+- A local project's [named views](features.md#views-of-a-local-project) are kept when it is deleted. Restored, it has the same gid, so they work as before. While it is deleted, `views list` shows "(not found)", and `views rm --project desk:… <name>` deletes them.
 
 ### Reading the local activity from outside
 
@@ -316,6 +322,41 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 - `--limit` is 1 to 500 (default 100).
 - **`op`** is the kind of record as it is. For threads: `add_comment` (wrote), `edit_comment` (edited), `delete_comment` (deleted), `delete_anchored` (everything placed on an Asana task deleted at once), `send_comment` (sent to Asana as the user confirmed), `send_comment_auto` (an agent sent it by itself). For tasks: `create_task`, `update_task`, `complete_task`, `reopen_task`, `move_task`, `set_parent`, `delete_task`; and others such as `create_project`, `create_section`, `restore`, `send`, `return`.
 - **`by`** is `tui` (the user in the TUI), `cli`, `cli:agent`, `mcp`, `mcp:<client name>` or `system`. `mcp:<name>` is the name an MCP client gave itself (cut at 64 characters), not checked. Use it to tell the user (`tui`) from agents, not as a proof of which agent it was. To notice the user's writes, pick the rows whose `by` is `tui`.
+
+#### Watching with watch
+
+`asagao watch` prints a line each time the local-only data changes, until Ctrl-C. Every 2 seconds (`--interval`, 1 second to 1 minute) it reads the local revision, and reads the record only when it changed. The changes a sync found to my Asana tasks (lines with `source: "asana"`, [The record of the changes to my tasks](sync.md#the-record-of-the-changes-to-my-tasks)) come out the same way. `--source local` or `--source asana` prints one of them only (both by default). It reaches Asana only with `--sync <dur>` (a sync that only fetches, every 5 minutes to 24 hours; [`watch --sync` and sends delayed](sync.md#watch---sync-and-sends-delayed)).
+
+```sh
+# The watcher (keep it running, in a herdr workspace for example)
+asagao watch --jsonl --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl
+
+# The agent wakes on a new line, leaving out its own writes
+tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | select(.by != "mcp:claude-code")'
+```
+
+```jsonl
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui"}
+{"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
+```
+
+- A line of `--jsonl` is an item of `local activity --json` with `source: "local"` added (no names nor bodies), oldest first. Without `--jsonl`, the lines are in the same words as `local activity`.
+- **Where it starts**: after `--after <seq>` (local) or `--after-asana <seq>` (Asana) when given, after the seq in the `--state` file when there is one, and otherwise from now (older rows are not printed). `--once` stops once it has caught up (for cron, or to check).
+- **At least once**: where to go on from is written to the `--state` file after the lines are out. If watch stops halfway, the next run may print the same lines again (none is missed). Drop the repeats by `source` and `seq`. `fromjson? // empty` skips a line written halfway. When the standard output cannot be written (its reader is gone), watch stops with a code other than 0 without writing where it was.
+- **A line with `op: "gap"`** says changes not read were dropped (more than 500 changes) or the store was made again; `after` is the seq it had then. Read again the tasks you watch.
+- **When the store is made again**, a running `watch` notices it within a minute and stops with a code other than 0. Started again, it begins with a `gap` line. It also stops after 30 failed reads in a row. Have the watcher start it again.
+- **The `--state` file** is JSON, `{"local": 1045, "asana": 19}` (the seq of a source not watched with `--source` is left as it is; a file with a bare number is read too; keys it does not know are kept). It is written 0600, replaced from a temporary file. A symbolic link, what is not a regular file, a file over 4 KiB, or contents it cannot read (another JSON file, say) are refused (it does not start from 0 silently; remove the file to start from now). It takes a lock on `<file>.lock`, so that two `watch` do not use the same file. Given with `--after` (`--after-asana`), the file's `local` (`asana`) seq is replaced by it.
+- `events.jsonl` keeps growing. When you rotate it (`mv` it and start a new one), `tail -F` follows the name again.
+
+### Awaiting reply
+
+What an agent asked in a local conversation that you have not replied to yet is marked `?`. Both local tasks' conversations and the local threads of Asana tasks count.
+
+- **The rule**: the last comment of the conversation (not counting `system`'s comments and those copied from Asana) is by AI, and the task is not completed. An Asana task's thread counts only when the task is in the cache and not completed. AI's comment that you checked and sent to Asana counts as yours (one an agent sent by itself stays AI's).
+- **How it goes away**: reply in the conversation, complete the task, or delete AI's comment. Opening it does not take it away. Editing a comment does not change it.
+- **TUI**: open "⌂ Awaiting reply" in the sidebar: the tasks, AI's last comment newest first, each with the first line of the question under it. `enter` opens a local task's detail, or an Asana task's `;` screen. The heading of the conversation in the detail says "? Awaiting reply — c to reply" too (`;` for an Asana task). Once you reply, it leaves the list within 2 seconds.
+- **CLI and MCP**: `asagao task list --awaiting-reply --json` (MCP: `list_tasks` with `awaiting_reply: true`). The rows carry `awaiting_reply`, `awaiting_reply_at` (when AI's last comment was written) and `awaiting_reply_by` (who asked). See [CLI](cli.md) and [MCP](mcp.md).
+- **What agents are told**: if notes that need no reply go into conversations, they all await a reply. Agents are told to write in a conversation only to ask or tell you something, and to put notes in a local task's description (for an Asana task, a local subtask's attached to it, never the Asana task's description) ([Using asagao from AI agents](agents.md)). Complete the task, or reply briefly, to take away a comment that needs no reply.
 
 ## Keeping data safe
 

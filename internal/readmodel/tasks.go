@@ -112,6 +112,12 @@ type TaskSummary struct {
 	// GitHub is, for an item of a GitHub Project (Place gid.PlaceGitHub, Issue #105), what
 	// the Asana fields do not hold; nil for the other tasks.
 	GitHub *GitHubItem `json:"github,omitempty"`
+	// AwaitingReply: the task's local conversation awaits the user's reply (Issue #282):
+	// an agent's comment (AwaitingReplyBy, at AwaitingReplyAt) has no reply after it. Set
+	// by the reads that show it (app.Query), not by the store's lists.
+	AwaitingReply   bool   `json:"awaiting_reply,omitempty"`
+	AwaitingReplyAt string `json:"awaiting_reply_at,omitempty"`
+	AwaitingReplyBy string `json:"awaiting_reply_by,omitempty"`
 }
 
 type StoryView struct {
@@ -222,6 +228,9 @@ type TaskFilter struct {
 	// set for one read, never saved.
 	ParentGIDs []string `json:",omitempty"`
 	Limit      int
+	// AwaitingReply keeps the tasks awaiting the user's reply (Issue #282), newest
+	// question first: app.Query decides it (the store does not look at it). Never saved.
+	AwaitingReply bool `json:"-"`
 }
 
 // FieldMatch keeps tasks whose custom field Field (its gid or name) has one of Values (its

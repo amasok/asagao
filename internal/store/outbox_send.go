@@ -193,6 +193,14 @@ func (s *Store) completeOp(ctx context.Context, id int64, fn func(*sql.Tx) error
 		if err := fn(tx); err != nil {
 			return err
 		}
+		// what the send moves in Asana (modified_at) is not recorded as a change (Issue #279)
+		var task string
+		if err := tx.QueryRowContext(ctx, "SELECT task_gid FROM outbox WHERE id = ?", id).Scan(&task); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := markSent(ctx, tx, task); err != nil {
+			return err
+		}
 		return finishSentTx(ctx, tx, id) // an approval's is kept, sent
 	})
 }
@@ -207,6 +215,9 @@ type MoveTarget = outbox.MoveTarget
 func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string, move *MoveTarget) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := replaceLocalTaskGID(ctx, tx, local, real); err != nil {
+			return err
+		}
+		if err := markSent(ctx, tx, real); err != nil { // (Issue #279)
 			return err
 		}
 		if move == nil || move.Section == "" {
@@ -243,7 +254,12 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 
 // CompleteComment records the comment Asana created for entry id.
 func (s *Store) CompleteComment(ctx context.Context, id int64, localGID, taskGID string, st model.Story) error {
-	return s.completeOp(ctx, id, func(tx *sql.Tx) error { return replaceLocalStory(ctx, tx, localGID, taskGID, st) })
+	return s.completeOp(ctx, id, func(tx *sql.Tx) error {
+		if err := markSent(ctx, tx, taskGID); err != nil { // (Issue #279)
+			return err
+		}
+		return replaceLocalStory(ctx, tx, localGID, taskGID, st)
+	})
 }
 
 // CompleteUpload records the attachment Asana created for entry id.

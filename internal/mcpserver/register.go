@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,6 +35,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	text, fieldsNote, commentNote := instructions, "", ""
 	if required {
 		text, fieldsNote, commentNote = instructions+requiredInstructions, requiredFieldsDesc, requiredToolDesc
+	}
+	if s.PullOnly && !s.ReadOnly {
+		text = pullOnlyInstructions(text) // Issue #272: this server never sends
 	}
 	if !s.ReadOnly {
 		text += s.AllowWrite.allowInstructions() // Issue #188: what --allow-write allows
@@ -106,7 +111,8 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			" An Asana task's local-only subtasks and local thread (kept on this computer, never in Asana) are apart: local_subtasks, " +
 			"local_thread (the newest 10; get_local_thread reads all) and local_thread_total." + outNote}, s.getTaskTool)
 	s.addThreadTools(srv)
-	s.addActivityTool(srv) // (read only: also with --read-only, Issue #267)
+	s.addActivityTool(srv)    // (read only: also with --read-only, Issue #267)
+	s.addTaskChangesTool(srv) // (read only: also with --read-only, Issue #279)
 	addTool(s, srv, &mcp.Tool{Name: "get_attachment", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
 			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
@@ -132,10 +138,17 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, those that came back)."}, s.syncStatus)
 	s.addApprovalReadTools(srv) // (read only: also with --read-only, Issue #246)
 	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
-		"(incremental; full=true re-fetches everything and removes deleted tasks)."
-	if s.ReadOnly {
+		"(incremental; full=true re-fetches everything and removes deleted tasks). " +
+		"pull_only=true only pulls: queued local changes, also the user's, are left for the user to send."
+	switch {
+	case s.ReadOnly:
 		syncDesc = "Pull changes from Asana into the cache (incremental; full=true re-fetches everything and removes deleted tasks). " +
-			"This server is read-only: queued local changes are not sent (the TUI or `asagao sync` sends them)."
+			"This server is read-only: queued local changes are not sent (the TUI or `asagao sync` sends them). " +
+			"pull_only has no effect: this server never sends."
+	case s.PullOnly: // Issue #272 (design.md 3.4)
+		syncDesc = "Pull changes from Asana into the cache (incremental; full=true re-fetches everything and removes deleted tasks). " +
+			"This server does not send: queued local changes, also those this server's writes queued, are not sent " +
+			"(the TUI or `asagao sync` sends them). pull_only has no effect: this server never sends."
 	}
 	addTool(s, srv, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: ptr(true)},
 		Description: syncDesc}, s.sync)
@@ -209,14 +222,19 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 			Description: "Change a project's description (Markdown), owner, start / due dates or color (queued, sent now if Asana is reachable); " +
 				"archive / unarchive it or add / remove its members (needs Asana to be reachable). Ask before archiving. " +
 				"A local-only project takes name, notes, color and archived (changed on this computer only)."}, s.updateProject)
-		addTool(s, srv, &mcp.Tool{Name: "resolve_outbox", Annotations: write(true),
-			Description: "Resolve a local change that could not be sent (see sync_status.outbox): keep_local overwrites " +
-				"Asana with the local value, keep_remote drops the local change, retry resends a failed entry, discard drops it. " +
-				"Ask the user before choosing for a conflict."}, s.resolveOutbox)
+		resolveDesc := "Resolve a local change that could not be sent (see sync_status.outbox): keep_local overwrites " +
+			"Asana with the local value, keep_remote drops the local change, retry resends a failed entry, discard drops it. " +
+			"Ask the user before choosing for a conflict."
+		if s.PullOnly { // Issue #272: an agent does not drop a queued change unsent
+			resolveDesc += " On this server (--pull-only) keep_remote and discard are refused: the user decides them."
+		}
+		addTool(s, srv, &mcp.Tool{Name: "resolve_outbox", Annotations: write(true), Description: resolveDesc}, s.resolveOutbox)
 		addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write(false),
 			Description: "Add a comment to a task. dry_run: true writes nothing and returns the comment as it would be sent " +
 				"(html_text, each link's text and href, mentions) and a confirm token; show it to the user, then call again " +
-				"with the same arguments and confirm to write it only as shown (one token adds one comment). " + agentFooterDesc + commentNote}, s.addComment)
+				"with the same arguments and confirm to write it only as shown (one token adds one comment). " +
+				"On a local-only task (desk:), your comment last in its conversation marks it as awaiting the user's reply: " +
+				"comment there only to ask or tell the user something (notes that need no reply go in the task's notes). " + agentFooterDesc + commentNote}, s.addComment)
 		addTool(s, srv, &mcp.Tool{Name: "update_comment", Annotations: write(true),
 			Description: "Rewrite one of my own comments (gid from get_task comments, where mine is true). The new Markdown text replaces the whole comment. " +
 				"Comments by other people cannot be changed. dry_run and confirm work as add_comment's: written only while the comment is still what the dry run showed. " + agentFooterDesc + commentNote}, s.updateComment)
@@ -234,6 +252,11 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		// refuses them by name)
 		if s.AllowWrite != nil {
 			srv.RemoveTools(s.AllowWrite.refusedTools()...)
+		}
+		// Issue #272: the tools that write Asana at once are not listed (receive refuses
+		// them by name)
+		if s.PullOnly {
+			srv.RemoveTools(slices.Sorted(maps.Keys(pullOnlyHidden))...)
 		}
 	}
 	return srv

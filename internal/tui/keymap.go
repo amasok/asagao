@@ -678,6 +678,9 @@ func (m *Model) footerHints() [][2]string {
 	if k := m.currentScope().kind; k == scopeDeskProgress || k == scopeDeskMissing { // (anchor.go)
 		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpenLocal.In(l)}, {"space Z", tFootDeleteAll.In(l)}, {"f", tFootFilter.In(l)}}, common...)
 	}
+	if m.currentScope().kind == scopeDeskAwaiting { // (awaiting.go)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpen.In(l)}}, common...)
+	}
 	if m.currentScope().kind == scopeDeskActivity { // no task's operation here (desk.go)
 		enter := tFootToTask.In(l)
 		if a := m.selectedDeskActivity(); a != nil && deskRestorable(a.Action) {

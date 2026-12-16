@@ -26,7 +26,7 @@ func (a *app) taskCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "task", Short: "List, show, create and complete tasks"}
 	cmd.AddCommand(a.taskListCmd(), a.taskShowCmd(), a.taskCreateCmd(),
 		a.taskCompleteCmd("complete", true), a.taskCompleteCmd("reopen", false), a.taskMoveCmd(), a.taskAssignCmd(), a.taskTagCmd(),
-		a.taskRemoveCmd(), a.taskParentCmd(), a.taskSendCmd(), a.taskCopyLocalCmd(), a.taskAskCmd())
+		a.taskRemoveCmd(), a.taskParentCmd(), a.taskSendCmd(), a.taskCopyLocalCmd(), a.taskAskCmd(), a.taskChangesCmd())
 	cmd.AddCommand(a.taskExtraCmds()...)
 	return cmd
 }
@@ -160,7 +160,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	var f listFlags
 	var offline bool
 	var groupBy, whereArg, typeArg, output string
-	var subtasks bool
+	var subtasks, awaiting bool
 	var viewName string
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -185,11 +185,20 @@ func (a *app) taskListCmd() *cobra.Command {
   asagao task list --project Home --group-by Status
   asagao task list --project Home --group-by assignee,Status
   asagao task list --where local --json
+  asagao task list --awaiting-reply --json
   asagao task list --where github --project amasok/1 --group-by Status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			where, err := whereFlag(whereArg, usecase.ListWhere)
 			if err != nil {
 				return err
+			}
+			if awaiting {
+				if err := checkAwaitingFlags(cmd); err != nil {
+					return err
+				}
+				if !cmd.Flags().Changed("where") { // Asana's threads and the local-only tasks
+					where = usecase.WhereWritable
+				}
 			}
 			subtype, err := readmodel.ParseTaskType(typeArg)
 			if err != nil {
@@ -215,7 +224,8 @@ func (a *app) taskListCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			if viewName == "" && !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) { // .asana.json names an Asana project
+			// .asana.json names an Asana project (not for the questions awaiting a reply: all of them)
+			if viewName == "" && !awaiting && !cmd.Flags().Changed("project") && where.Has(idgid.PlaceAsana) {
 				c, err := a.repoContext()
 				if err != nil {
 					return err
@@ -232,9 +242,14 @@ func (a *app) taskListCmd() *cobra.Command {
 				}
 			} else {
 				open := false
-				if list, err = f.filter(ctx, st, cmd, where, "me", &open, time.Now()); err != nil {
+				assignee := "me"
+				if awaiting { // anyone's: a thread is not only on my tasks
+					assignee = "any"
+				}
+				if list, err = f.filter(ctx, st, cmd, where, assignee, &open, time.Now()); err != nil {
 					return err
 				}
+				list.Filter.AwaitingReply = awaiting
 			}
 			rd, err := a.redactor(ctx, st)
 			if err != nil {
@@ -341,6 +356,7 @@ func (a *app) taskListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&typeArg, "type", "", "Narrow by type: milestone, approval or task (an ordinary task)")
 	cmd.Flags().BoolVar(&subtasks, "include-subtasks", false, "List each task's subtasks (all the way down) right after it (Asana tasks only)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Write the same JSON as --json to this file (created 0600 and replaced whole; - for stdout)")
+	cmd.Flags().BoolVar(&awaiting, "awaiting-reply", false, "Tasks whose local conversation ends with an agent's comment and no reply after it, newest first")
 	cmd.Flags().StringVar(&viewName, "view", "", "List as the project's saved view of this name does (asagao views; with --project, not with the filter flags or --where): its status, conditions, grouping and where")
 	a.registerRedact(cmd)
 	return cmd
@@ -370,6 +386,17 @@ func checkViewFlags(cmd *cobra.Command, subtasks bool) error {
 		return i18n.Errorf(tViewWhere)
 	case !cmd.Flags().Changed("project"):
 		return i18n.Errorf(tViewNeedProject)
+	}
+	return nil
+}
+
+// checkAwaitingFlags refuses what does not go with --awaiting-reply (Issue #282): a view,
+// a grouping, the subtasks, and a change time (it lists by the time of the question).
+func checkAwaitingFlags(cmd *cobra.Command) error {
+	for _, name := range []string{"view", "group-by", "include-subtasks", "modified-within"} {
+		if cmd.Flags().Changed(name) {
+			return i18n.Errorf(tAwaitingWith, "--"+name)
+		}
 	}
 	return nil
 }

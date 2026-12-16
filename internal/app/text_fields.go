@@ -27,7 +27,16 @@ var (
 	tNoCustomTypes       = i18n.New("カスタムタイプ %q が見つかりません（このタスクのプロジェクトにはカスタムタイプがありません。同期すると取得します）", "custom type %q is not found (the task's projects have no custom type; a sync fetches them)")
 	tNoCustomType        = i18n.New("カスタムタイプ %q が見つかりません。%s のどれかを指定してください", "custom type %q is not found; give one of %s")
 	tNoCustomStatuses    = i18n.New("ステータス %q が見つかりません（この種類のステータスがまだ取得されていません。同期すると取得します）", "status %q is not found (the statuses of this type are not fetched yet; a sync fetches them)")
-	tNoCustomStatus      = i18n.New("ステータス %q はこの種類にありません。%s のどれかを指定してください", "this type has no status %q; give one of %s")
+	// the type and fields of a task to create (create_fields.go, Issue #280)
+	tCreateCustomNeedsPrj = i18n.New("%w（カスタムタイプはプロジェクトに作るときだけ使えます）", "%w (a custom type can be used only when creating in a project)")
+	tCreateTypesUnread    = i18n.New("%w（このプロジェクトのカスタムタイプはまだ読んでいません。sync してからもう一度試してください）", "%w (the custom types of this project have not been read yet; sync, then try again)")
+	tCreateMilestoneStart = i18n.New("マイルストーンには開始日を付けられません。start_on を外してください: %w", "a milestone cannot have a start date; leave out start_on: %w")
+	tCreateFieldsSubtask  = i18n.New("カスタムフィールドは project に作るときだけ使えます。サブタスクは Asana でプロジェクトに入っていないと値を持てません", "custom fields can be used only when creating in a project; a subtask cannot have values in Asana unless it is in a project")
+	tCreateFieldsNoPrj    = i18n.New("カスタムフィールドは project に作るときだけ使えます", "custom fields can be used only when creating in a project")
+	tCreateFieldTwice     = i18n.New("同じフィールド「%s」が 2 回指定されています（%q と %q）", "the same field \"%s\" is given twice (%q and %q)")
+	tApvCreateType        = i18n.New("種類", "type")
+	tCreateFieldNoValue   = i18n.New("カスタムフィールド「%s」に値がありません（作るタスクには、消す値はありません）", "custom field \"%s\" has no value (a task being created has no value to clear)")
+	tNoCustomStatus       = i18n.New("ステータス %q はこの種類にありません。%s のどれかを指定してください", "this type has no status %q; give one of %s")
 
 	// templates, goals, projects, sections, briefs, the desk's lists
 	tTemplateNone       = i18n.New("テンプレートが指定されていません", "no template is given")
@@ -42,6 +51,9 @@ var (
 	tBriefEmpty         = i18n.New("ブリーフのタイトルも本文も空です", "the brief's title and body are both empty")
 	tBriefNone          = i18n.New("このプロジェクトにはブリーフがありません", "this project has no brief")
 	tWhereOneOf         = i18n.New("asana, local, github, all のどれかです: %q", "one of asana, local, github, all: %q")
+	// awaiting reply (desk_awaiting.go, Issue #282)
+	tAwaitingGitHub   = i18n.New("返事待ちはローカルの会話だけで分かります", "awaiting reply is known only from local conversations")
+	tAwaitingModified = i18n.New("返事待ちは会話の時刻で並ぶので、--modified-within とは一緒に使えません", "--awaiting-reply cannot be used with --modified-within")
 
 	// the outbox (outbox.go)
 	tNotConflict = i18n.New("#%d は競合している変更ではありません（状態: %s）。%s は競合している変更にだけ使えます", "#%d is not a conflicting change (state: %s); %s works only on conflicting changes")

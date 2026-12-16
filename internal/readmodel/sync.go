@@ -91,6 +91,19 @@ type SyncResult struct {
 	Providers []PlaceSyncResult `json:"providers,omitempty"`
 }
 
+// Remaining is how many changes the sync left queued, of every place: Asana's
+// (Push.Remaining) and the other places' (Providers[].Push.Remaining). A sync that only
+// pulls says with it what it did not send (Issue #272).
+func (r SyncResult) Remaining() int {
+	n := r.Push.Remaining
+	for _, p := range r.Providers {
+		if p.Push != nil {
+			n += p.Push.Remaining
+		}
+	}
+	return n
+}
+
 // Why a sync skipped a project (SkippedProject.Reason).
 const (
 	SkipForbidden   = "forbidden"    // 403: not ours to see any more

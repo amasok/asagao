@@ -78,6 +78,9 @@ func (m *Model) anchorMark(a readmodel.DeskAnchorSummary) string {
 	if a.Subtasks > 0 {
 		text = fmt.Sprintf("%s %d/%d", markLocal, a.Done, a.Subtasks)
 	}
+	if a.AwaitingReply { // its thread awaits the user's reply: "? AI·2分", when the agent asked (Issue #282)
+		return text + " " + m.awaitingAgo(a.AwaitingAt)
+	}
 	if who, _ := deskWho(m.lang, &readmodel.TaskSummary{ChangedBy: a.LastBy, ChangedAt: a.LastAt}, m.deps.Now()); who != "" {
 		text += " " + who
 	}
@@ -135,6 +138,9 @@ func (m *Model) anchoredThreadSection(a readmodel.DeskAnchored, w int) string {
 	}
 	var b strings.Builder
 	b.WriteString("\n" + m.anchorHeading(tAnchorThread.In(m.lang), tAnchorThreadOpen.F(m.lang, a.CommentsTotal, m.actionKey("local_thread")), w))
+	if d := m.detail.task; d != nil && d.AwaitingReply { // the agent's question awaits a reply (Issue #282)
+		b.WriteString(m.st.localText.Render(ansi.Truncate(tAwaitingHead.F(m.lang, m.actionKey("local_thread")), max(1, w), "…")) + "\n")
+	}
 	if older := a.CommentsTotal - len(a.Comments); older > 0 {
 		b.WriteString(m.st.dim.Render(tAnchorOlder.F(m.lang, older)) + "\n")
 	}
@@ -411,7 +417,11 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 		at = append(at, len(lines))
 		lines = append(lines, m.anchorSubtaskLine(s, w, i == v.cursor, true))
 	}
-	lines = append(lines, "", m.st.sectionHeader.Render(tAnchorThreadHead.N(l, d.CommentsTotal, d.CommentsTotal)))
+	head := m.st.sectionHeader.Render(tAnchorThreadHead.N(l, d.CommentsTotal, d.CommentsTotal))
+	if m.awaitsReply(v.gid) { // the agent's question awaits a reply (Issue #282)
+		head += "  " + m.st.localText.Render(tAwaitingHead.F(l, "c"))
+	}
+	lines = append(lines, "", head)
 	if len(d.Comments) == 0 {
 		lines = append(lines, m.st.dim.Render(tAnchorNoThread.In(l)))
 	}

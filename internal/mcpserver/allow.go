@@ -43,6 +43,66 @@ var writeTools = map[string]bool{
 	"apply_agent_chat_proposals": true, // the desk, from a saved conversation's proposals (Issue #262)
 }
 
+// pullOnlyHidden are the write tools `asagao mcp --pull-only` hides (Issue #272, design.md
+// 3.2): they write Asana at once, not through the outbox, so the app layer refuses them
+// (readmodel.ErrPullOnly). They are not listed and are refused by name, writing nothing.
+var pullOnlyHidden = map[string]bool{
+	"create_task_from_template": true, "create_project_from_template": true, "duplicate_project": true,
+}
+
+// PullOnlyError is a call of a tool --pull-only hides (pullOnlyHidden): nothing was
+// written. It is readmodel.ErrPullOnly (RefusalCode: pull_only).
+type PullOnlyError struct{ Tool string }
+
+func (e *PullOnlyError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize is the error in l.
+func (e *PullOnlyError) Localize(l i18n.Lang) string { return tErrPullOnlyHidden.F(l, e.Tool) }
+
+func (e *PullOnlyError) Unwrap() error { return readmodel.ErrPullOnly }
+
+// PullOnlyDropError is resolve_outbox's discard or keep_remote on a --pull-only server:
+// they would drop a queued change (maybe the user's) unsent, so the user decides them.
+// Nothing was changed. It is readmodel.ErrPullOnly (RefusalCode: pull_only).
+type PullOnlyDropError struct{ Action app.ResolveAction }
+
+func (e *PullOnlyDropError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *PullOnlyDropError) Localize(l i18n.Lang) string { return tErrPullOnlyDrop.F(l, e.Action) }
+
+func (e *PullOnlyDropError) Unwrap() error { return readmodel.ErrPullOnly }
+
+// CheckPullOnlyAllow refuses --allow-write values that name a tool --pull-only hides
+// (values as given): allowed, it still could not be used (design.md 3.1).
+func CheckPullOnlyAllow(values []string) error {
+	for _, raw := range values {
+		tool, _, _ := strings.Cut(strings.TrimSpace(raw), ":")
+		if tool = strings.TrimSpace(tool); pullOnlyHidden[tool] {
+			return i18n.Errorf(tErrAllowPullOnlyHidden, raw, tool)
+		}
+	}
+	return nil
+}
+
+// refusePullOnly is the answer to a call of a tool --pull-only hides, by name (design.md
+// 3.2): nothing is written, and its refused line has reason.code pull_only. nil: the call
+// goes on.
+func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) *mcp.CallToolResult {
+	if !s.PullOnly || s.ReadOnly || call.Params == nil || !pullOnlyHidden[call.Params.Name] {
+		return nil
+	}
+	tool := call.Params.Name
+	err := &PullOnlyError{Tool: tool}
+	notes := &auditNotes{}
+	ctx = s.auditCall(ctx, tool, notes)
+	text := err.Localize(s.Lang)
+	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
+		text += "\n" + note
+	}
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+}
+
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
 // name the task or say how to write, not what changes.
 var updateTaskAlways = []string{"gid", "dry_run", "confirm"}
@@ -209,6 +269,7 @@ var readTools = map[string]bool{
 	"list_saved_searches": true, "run_saved_search": true, "get_context": true, "list_time_entries": true,
 	"list_task_templates": true, "list_project_templates": true, "list_approvals": true, "get_approval": true,
 	"list_views": true, "list_agent_chats": true, "get_agent_chat": true, "list_local_activity": true,
+	"list_task_changes": true,
 }
 
 // AllowsTool reports whether a allows a call of the write tool name at all (update_task:
@@ -453,6 +514,36 @@ func (a *WriteAllow) fieldValuesAllowed(set, adds []app.FieldValue) error {
 		return err
 	}
 	return a.checkFields("append_custom_fields", false, view(adds))
+}
+
+// createAllowed checks the type and custom fields a create_task call resolved (Issue #280,
+// design.md 1.4): allowing create_task does not allow more than update_task's same
+// arguments. A type needs resource_subtype allowed (a custom type, custom_type too); each
+// field needs to be one custom_fields allows. A nil a allows every write.
+func (a *WriteAllow) createAllowed(kind app.CreateKind, fields []app.FieldValue) error {
+	if a == nil || a.tools["update_task"] {
+		return nil
+	}
+	if kind.Subtype != "" {
+		var refused []string
+		for _, arg := range []string{"resource_subtype", "custom_type"} {
+			if arg == "custom_type" && kind.CustomType == "" {
+				continue
+			}
+			if a.args[arg] == nil {
+				refused = append(refused, arg)
+			}
+		}
+		if len(refused) > 0 {
+			return &WriteNotAllowedError{Tool: "create_task", Allow: a, Args: refused}
+		}
+	}
+	for _, f := range fields {
+		if !a.allowsField("custom_fields", false, allowField{GID: f.Field.GID, Name: f.Field.Name}) {
+			return &WriteNotAllowedError{Tool: "create_task", Allow: a, Arg: "custom_fields", Field: f.Field.Name, FieldID: f.Field.GID}
+		}
+	}
+	return nil
 }
 
 // onThisServer is the sentence update_task's description ends with when a narrows it to

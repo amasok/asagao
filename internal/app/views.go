@@ -57,27 +57,30 @@ var (
 	ErrViewExists    = i18n.Errorf(tViewExists)
 	ErrTooManyViews  = i18n.Errorf(tTooManyViews, MaxViewsPerProject, MaxViews)
 	ErrViewsTooLarge = readmodel.ErrViewsTooLarge
-	// ErrViewNotAsana: a view is of an Asana project only (not a local-only project, not a
-	// GitHub Project).
-	ErrViewNotAsana = i18n.Errorf(tViewNotAsana)
+	// ErrViewOnGitHub: a view is of an Asana project or a local-only project (Issue #284),
+	// not of a GitHub Project.
+	ErrViewOnGitHub = i18n.Errorf(tViewOnGitHub)
 )
 
 var (
 	tViewNotFound  = i18n.New("そのビューはありません", "no such view")
 	tViewExists    = i18n.New("同じ名前のビューがあります", "a view with this name exists")
 	tTooManyViews  = i18n.New("ビューは 1 つのプロジェクトに %d 個、全部で %d 個までです", "at most %d views per project and %d in all")
-	tViewNotAsana  = i18n.New("ビューは Asana のプロジェクトだけに作れます", "views are for Asana projects only")
+	tViewOnGitHub  = i18n.New("GitHub の Project にはビューを作れません (ビューは Asana のプロジェクトとローカルのプロジェクトに作れます)", "a GitHub Project cannot have views (views are for Asana projects and local projects)")
+	tViewDeskOnly  = i18n.New("ローカルのプロジェクトのビューには書けません (使えるのは mode・status・columns の due と none)", "cannot be set in a local project's view (it takes mode, status, and columns due or none)")
+	tViewDeskWhere = i18n.New("ローカルのプロジェクトのビューは、いつもローカルのタスクだけです (where は書かないか local)", "a local project's view always shows the local tasks (where: none or local)")
+	tViewDeskGone  = i18n.New("そのローカルのプロジェクトはありません (消したか、Asana に上げました)", "no such local project (deleted, or sent to Asana)")
 	tViewNameRule  = i18n.New("空にしたり、前後に空白を付けたりできません", "must not be empty or start or end with a space")
 	tViewControl   = i18n.New("制御文字や見えない文字を含められません", "must not contain control or invisible characters")
 	tViewNameLong  = i18n.New("%d 文字までです", "must be at most %d characters")
-	tViewProject   = i18n.New("Asana のプロジェクトの gid (数字) にしてください", "must be an Asana project's gid (digits)")
+	tViewProject   = i18n.New("Asana のプロジェクトの gid (数字) か、ローカルのプロジェクトの desk:… (16 桁の 16 進数) にしてください", "must be an Asana project's gid (digits) or a local project's desk:… (16 hex digits)")
 	tViewOneOf     = i18n.New("%s のどれかにしてください (%q)", "must be one of %s (got %q)")
 	tViewTooLarge  = i18n.New("1 つのビューは %d バイトまでです", "a view is at most %d bytes")
 	tViewNameTwice = i18n.New("同じプロジェクトに同じ名前が 2 つあります", "the name is used twice in the project")
 	tViewAmbiguous = i18n.New("%q という名前が %d 個あります。gid で指定してください (%s)", "%[2]d have the name %[1]q; give the gid of one (%[3]s)")
 	tGroupByForm   = i18n.New("%q は section・assignee・field:<gid> のどれかを , で 2 つまで並べてください (セクションだけなら空)", "%q: give up to two of section, assignee and field:<gid>, joined by , (empty for sections alone)")
 	tGroupByRepeat = i18n.New("%q は同じものを 2 回書いています", "%q names the same grouping twice")
-	tViewWhere     = i18n.New("ビューは Asana のプロジェクトのものなので、all・local・asana のどれかにしてください (%q)", "views are for Asana projects: all, local or asana (got %q)")
+	tViewWhere     = i18n.New("all・local・asana のどれかにしてください (%q)", "must be all, local or asana (got %q)")
 
 	tViewColumnsMany    = i18n.New("列は %d 個まで (フィールドは %d 個まで) です", "at most %d columns (%d fields)")
 	tViewColumnLong     = i18n.New("列の名前は %d バイトまでです", "a column is at most %d bytes")
@@ -104,7 +107,8 @@ func (e *ViewError) Error() string { return e.Localize(i18n.Default()) }
 
 // Localize writes the error in l (the error inside it too).
 func (e *ViewError) Localize(l i18n.Lang) string {
-	name, project := termsafe.String(e.Name), termsafe.String(e.Project)
+	// (the project as given may be long: a gid is at most 64 bytes)
+	name, project := termsafe.String(e.Name), termsafe.String(cutBytes(e.Project, maxViewWhereEcho))
 	if e.Field == "" {
 		return fmt.Sprintf("view %q of project %q: %s", name, project, i18n.Message(l, e.Err))
 	}
@@ -374,8 +378,13 @@ func validateView(v readmodel.SavedView, kept bool) error {
 		return bad("name", i18n.Errorf(tViewControl))
 	case utf8.RuneCountInString(v.Name) > MaxViewNameLen:
 		return bad("name", i18n.Errorf(tViewNameLong, MaxViewNameLen))
-	case !isNumericGID(v.Project):
+	case !isNumericGID(v.Project) && !isDeskViewGID(v.Project):
 		return bad("project", i18n.Errorf(tViewProject))
+	}
+	if isDeskViewGID(v.Project) {
+		if field, err := checkDeskView(v); err != nil {
+			return bad(field, err)
+		}
 	}
 	if err := checkViewColumns(v.Columns, unsafe); err != nil {
 		return bad("columns", err)
@@ -599,6 +608,53 @@ func viewSize(v readmodel.SavedView) int {
 	return len(b)
 }
 
+// deskViewGIDLen is the hex digits of a local project's gid after "desk:" (the store's
+// newDeskGID).
+const deskViewGIDLen = 16
+
+// isDeskViewGID reports whether s is a local project's gid as a view keeps it (Issue #284
+// design.md 1.2): "desk:" and exactly 16 lower-case hex digits, as the store makes them.
+func isDeskViewGID(s string) bool {
+	hex, ok := strings.CutPrefix(s, gid.DeskPrefix)
+	if !ok || len(hex) != deskViewGIDLen {
+		return false
+	}
+	for i := 0; i < len(hex); i++ {
+		if c := hex[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// checkDeskView checks what a local project's view may not have (Issue #284 design.md 1.3,
+// 2 章): no tags, tag_match, assignees, fields or group_by (a local project's tasks have
+// none), where "" or "local" (its tasks are local-only), columns "due" or "none" only. It
+// returns the key (as views.toml names it) and the error. Hand-written defaults
+// (tag_match = "any", assignees = ["any"]) are refused too.
+func checkDeskView(v readmodel.SavedView) (string, error) {
+	switch {
+	case len(v.Tags) > 0:
+		return "tags", i18n.Errorf(tViewDeskOnly)
+	case v.TagMatch != "":
+		return "tag_match", i18n.Errorf(tViewDeskOnly)
+	case len(v.Assignees) > 0:
+		return "assignees", i18n.Errorf(tViewDeskOnly)
+	case len(v.Fields) > 0:
+		return "fields", i18n.Errorf(tViewDeskOnly)
+	case v.GroupBy != "":
+		return "group_by", i18n.Errorf(tViewDeskOnly)
+	case v.Where != "" && v.Where != "local":
+		return "where", i18n.Errorf(tViewDeskWhere)
+	}
+	for _, c := range v.Columns {
+		if c != "due" && c != viewColumnNone {
+			return "columns", i18n.Errorf(tViewDeskOnly)
+		}
+	}
+	return "", nil
+}
+
 // isNumericGID reports whether s is an Asana gid: digits only (at most 64 of them).
 func isNumericGID(s string) bool {
 	if s == "" || len(s) > 64 {
@@ -639,8 +695,9 @@ func CheckStoredGroupBy(raw string) error {
 }
 
 // ResolveView is in (from the CLI or MCP: names allowed) as it is saved (design.md 4 章):
-// its project an Asana project of the cache (by gid or name; a local-only project or a
-// GitHub Project is ErrViewNotAsana), its tags, custom fields and people by gid ("me" stays
+// its project an Asana project of the cache or a local project of the store (by gid or
+// name; a GitHub Project is ErrViewOnGitHub; a local project's view is resolveDeskView's,
+// Issue #284), its tags, custom fields and people by gid ("me" stays
 // "me"; "any" or "all" is everyone, no condition), checked as a task list checks them
 // (Issue #240: an unknown tag is an error naming the near ones), and groupBy (the CLI's
 // --group-by, MCP's group_by; in.GroupBy is not read) read as ParseGroupings reads it and
@@ -670,12 +727,18 @@ func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy 
 		}
 		return in, err
 	}
+	if isDesk(in.Project) && !isDeskViewGID(in.Project) { // (not looked for)
+		return in, bad("project", i18n.Errorf(tViewProject))
+	}
 	pg, place, err := q.ResolveProjectAny(ctx, in.Project)
 	if err != nil {
 		return in, bad("project", err)
 	}
+	if place == gid.PlaceDesk {
+		return q.resolveDeskView(ctx, in, pg, groupBy)
+	}
 	if place != gid.PlaceAsana || isGitHubID(pg) || isDesk(pg) {
-		return in, bad("project", ErrViewNotAsana)
+		return in, bad("project", ErrViewOnGitHub)
 	}
 	out := in.Compact()
 	out.Project = pg
@@ -709,6 +772,52 @@ func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy 
 	}
 	out = out.Compact()
 	return out, ValidateView(out)
+}
+
+// resolveDeskView is ResolveView of in (its where and columns read, checked as ValidateView
+// checks them) for local project pg (Issue #284 design.md 4 章): pg must be in the store
+// and not sent to Asana (tViewDeskGone: so that no view is saved for a project that is
+// not there), and in must not have what a local project's view cannot (checkDeskView, with
+// groupBy as its group_by: a grouping given is refused, not dropped). where "local" is not
+// written (it is what a local project's view always shows). No tag, field or person is
+// looked for.
+func (q Query) resolveDeskView(ctx context.Context, in readmodel.SavedView, pg, groupBy string) (readmodel.SavedView, error) {
+	bad := func(field string, err error) error {
+		return &ViewError{Project: pg, Name: in.Name, Field: field, Err: err}
+	}
+	if !isDeskViewGID(pg) {
+		return in, bad("project", i18n.Errorf(tViewProject))
+	}
+	if err := q.checkDeskViewProject(ctx, pg); err != nil {
+		return in, bad("project", err)
+	}
+	check := in
+	check.GroupBy = strings.TrimSpace(groupBy)
+	if field, err := checkDeskView(check); err != nil {
+		return in, bad(field, err)
+	}
+	out := in.Compact()
+	out.Project, out.Where = pg, ""
+	out = out.Compact()
+	return out, ValidateView(out)
+}
+
+// checkDeskViewProject reports whether local project g can have a view saved: it is in
+// the store and not sent to Asana (else tViewDeskGone; other errors as they are).
+func (q Query) checkDeskViewProject(ctx context.Context, g string) error {
+	if q.Desk == nil {
+		return i18n.Errorf(tViewDeskGone)
+	}
+	p, err := q.Desk.DeskProject(ctx, g)
+	switch {
+	case errors.Is(err, readmodel.ErrNotFound):
+		return i18n.Errorf(tViewDeskGone)
+	case err != nil:
+		return err
+	case p.Sent:
+		return i18n.Errorf(tViewDeskGone)
+	}
+	return nil
 }
 
 // viewTagGIDs are tags (gids or exact names, checked by BuildFilter) as gids. A name that
@@ -825,19 +934,29 @@ func GroupByArg(stored string) string {
 }
 
 // ViewProject is the gid of the project arg names, as the views keep it (design.md 4 章):
-// digits are taken as they are (a project the cache no longer has too, so that its views
-// can be listed and removed); anything else is the Asana project of the cache it names (a
-// local-only project or a GitHub Project is ErrViewNotAsana).
+// digits and a local project's gid ("desk:" and 16 hex digits, Issue #284) are taken as
+// they are (a project the cache or the store no longer has too, so that its views can be
+// listed and removed); another "desk:" is tViewProject, not looked for; anything else is
+// the Asana project of the cache or the local project of the store it names (Asana's
+// first, as ResolveProjectAny; a GitHub Project is ErrViewOnGitHub).
 func (q Query) ViewProject(ctx context.Context, arg string) (string, error) {
-	if isNumericGID(arg) {
+	if isNumericGID(arg) || isDeskViewGID(arg) {
 		return arg, nil
+	}
+	if isDesk(arg) {
+		return "", i18n.Errorf(tViewProject)
 	}
 	pg, place, err := q.ResolveProjectAny(ctx, arg)
 	if err != nil {
 		return "", err
 	}
-	if place != gid.PlaceAsana || isGitHubID(pg) || isDesk(pg) {
-		return "", ErrViewNotAsana
+	switch {
+	case place == gid.PlaceDesk && isDeskViewGID(pg):
+		return pg, nil
+	case place == gid.PlaceDesk:
+		return "", i18n.Errorf(tViewProject)
+	case place != gid.PlaceAsana || isGitHubID(pg) || isDesk(pg):
+		return "", ErrViewOnGitHub
 	}
 	return pg, nil
 }
@@ -884,16 +1003,21 @@ func parseViewWhere(s string) (string, error) {
 
 // ViewListing is a view as list_views and `views list` show it: views.toml's keys, the
 // project's name (empty, and Missing, when the cache does not have the project) and its
-// number among the project's views (1 for the first: the TUI's key).
+// number among the project's views (1 for the first: the TUI's key). Local is a local
+// project's view (Issue #284); Sent, with Missing, one of a local project sent to Asana.
 type ViewListing struct {
 	readmodel.SavedView
 	ProjectName string `json:"project_name"`
 	Missing     bool   `json:"missing,omitempty"`
+	Local       bool   `json:"local,omitempty"`
+	Sent        bool   `json:"sent,omitempty"`
 	Number      int    `json:"number"`
 }
 
 // ListViews lists the views of project (a gid; "" for all), in the file's order, with
-// their project's name from the cache.
+// their project's name from the cache, or from the store for a local project's (Missing,
+// and Sent, when it was sent to Asana; Missing when the store does not have it or cannot
+// be read: the list is not an error).
 func (q Query) ListViews(ctx context.Context, views Views, project string) ([]ViewListing, error) {
 	vs, err := views.List(project)
 	if err != nil {
@@ -909,12 +1033,23 @@ func (q Query) ListViews(ctx context.Context, views Views, project string) ([]Vi
 	}
 	names := make(map[string]string, len(ps))
 	for _, p := range ps {
-		names[p.GID] = p.Name
+		if !isDesk(p.GID) {
+			names[p.GID] = p.Name
+		}
 	}
 	// An archived project is not listed, but is in the cache: its name, not missing.
-	missing := map[string]bool{}
+	missing, sent := map[string]bool{}, map[string]bool{}
 	for _, v := range vs {
 		if _, ok := names[v.Project]; ok || missing[v.Project] {
+			continue
+		}
+		if isDeskViewGID(v.Project) {
+			name, gone, wasSent := q.deskViewProjectName(ctx, v.Project)
+			if gone {
+				missing[v.Project], sent[v.Project] = true, wasSent
+			} else {
+				names[v.Project] = name
+			}
 			continue
 		}
 		o, err := q.ProjectOverview(ctx, v.Project)
@@ -930,9 +1065,26 @@ func (q Query) ListViews(ctx context.Context, views Views, project string) ([]Vi
 	count := map[string]int{}
 	for _, v := range vs {
 		count[v.Project]++
-		out = append(out, ViewListing{SavedView: v, ProjectName: names[v.Project], Missing: missing[v.Project], Number: count[v.Project]})
+		out = append(out, ViewListing{SavedView: v, ProjectName: names[v.Project], Missing: missing[v.Project],
+			Local: isDeskViewGID(v.Project), Sent: sent[v.Project], Number: count[v.Project]})
 	}
 	return out, nil
+}
+
+// deskViewProjectName is the name of local project g for ListViews; gone when the store
+// does not have it, cannot be read (or there is no store), or it was sent to Asana (sent).
+func (q Query) deskViewProjectName(ctx context.Context, g string) (name string, gone, sent bool) {
+	if q.Desk == nil {
+		return "", true, false
+	}
+	p, err := q.Desk.DeskProject(ctx, g)
+	switch {
+	case err != nil:
+		return "", true, false
+	case p.Sent:
+		return "", true, true
+	}
+	return p.Name, false, false
 }
 
 // asciiFold is s with ASCII letters in lower case, as SQLite's COLLATE NOCASE compares.

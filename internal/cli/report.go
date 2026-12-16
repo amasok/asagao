@@ -235,6 +235,8 @@ func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, d
 		return tPushBefore.F(a.lang, done)
 	case rep.Dropped:
 		return tPushDropped.F(a.lang, done)
+	case rep.Withdrawn: // the parts and their reasons are printed above (takeDiscards)
+		return tPushWithdrawn.F(a.lang, done)
 	case rep.Outcome == usecase.PushBusy:
 		return tPushBusy.F(a.lang, done)
 	case rep.Outcome == usecase.PushNotLoggedIn || rep.Outcome == usecase.PushLoginRejected:

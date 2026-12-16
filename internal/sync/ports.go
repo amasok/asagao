@@ -115,6 +115,7 @@ type PushAPI interface {
 type PushStore interface {
 	ProjectSaver
 	BriefStore
+	RevStore
 
 	ApplySectionName(ctx context.Context, gid string, name string) error
 	ApplyStory(ctx context.Context, gid string, text string, htmlText string) error
@@ -197,6 +198,10 @@ type PushStore interface {
 	WithdrawMilestone(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
 	// WithdrawStartOn takes a start date the plan lacks out of an entry (#57).
 	WithdrawStartOn(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
+	// CreateFieldsRefused and WithdrawCreateFields find and take out the custom fields of a
+	// create Asana refused (Issue #280).
+	CreateFieldsRefused(ctx context.Context, op outbox.Op, cause string, all bool) ([]readmodel.RefusedField, error)
+	WithdrawCreateFields(ctx context.Context, id int64, fields []string, reason string, now time.Time) (*outbox.Op, []readmodel.Discard, error)
 	// RecordStartOnIgnored records a start date Asana answered without keeping (#62).
 	RecordStartOnIgnored(ctx context.Context, taskGID, start, reason string, now time.Time) (readmodel.Discard, error)
 
@@ -238,6 +243,7 @@ type PullAPI interface {
 // PullStore is the part of the cache Puller writes what it fetches to.
 type PullStore interface {
 	PlanStore
+	RevStore
 
 	DeleteGoneTasks(ctx context.Context, gids []string) (int64, error)
 	EventsToken(ctx context.Context, projectGID string) (string, error)
@@ -296,6 +302,8 @@ type PullStore interface {
 	UpsertProjects(ctx context.Context, workspaceGID string, ps []model.Project, meGID string) error
 	UpsertTags(ctx context.Context, tags []model.Tag) error
 	UpsertTasks(ctx context.Context, tasks []model.Task) error
+	// UpsertPulledTasks is UpsertTasks recording the changes to my tasks (Run's pull only).
+	UpsertPulledTasks(ctx context.Context, tasks []model.Task, me string, since time.Time) error
 	UpsertUser(ctx context.Context, u model.User) error
 	UpsertUsers(ctx context.Context, users []model.User) error
 	UpsertWorkspaces(ctx context.Context, ws []model.Workspace) error
@@ -386,6 +394,7 @@ type TemplatesAPI interface {
 type TemplatesStore interface {
 	ProjectSaver
 	PlanStore
+	RevStore
 
 	DefaultWorkspace(ctx context.Context) (string, error)
 	ProjectWorkspace(ctx context.Context, projectGID string) (string, error)
@@ -438,11 +447,25 @@ type ProjectsAPI interface {
 // ProjectsStore is the part of the cache Projects uses.
 type ProjectsStore interface {
 	ProjectSaver
+	RevStore
 	DefaultWorkspace(ctx context.Context) (string, error)
 	ReplaceSections(ctx context.Context, projectGID string, secs []model.Section) error
 	SetProjectArchivedLocal(ctx context.Context, projectGID string, archived bool) error
 	SetProjectTaskState(ctx context.Context, projectGID string, state string) error
 	SyncedMeGID(ctx context.Context) (string, error)
+}
+
+// RevStore raises Asana's revision (Issue #283): a running TUI of another process reads
+// the cache again when it goes up. A sync or a send raises it once at its end, what makes
+// something in Asana once it stored it.
+type RevStore interface {
+	BumpAsanaRev(ctx context.Context) error
+}
+
+// bumpAsanaRev raises Asana's revision once, even when ctx was cancelled (what was written
+// before is shown). Its error is dropped: the next raise has the TUIs read it all again.
+func bumpAsanaRev(ctx context.Context, st RevStore) {
+	_ = st.BumpAsanaRev(context.WithoutCancel(ctx))
 }
 
 // BriefAPI reads a project's brief (Pusher and Details, see briefs).

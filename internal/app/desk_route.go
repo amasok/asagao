@@ -106,8 +106,11 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if len(in.Tags) > 0 {
 		unsupported, flags = append(unsupported, "tags"), append(flags, tFlagTag)
 	}
+	if in.Subtype != "" { // a local-only task has no type (Issue #280)
+		unsupported, flags = append(unsupported, "resource_subtype"), append(flags, tFlagType)
+	}
 	if len(unsupported) > 0 {
-		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); create it in Asana, or send_to_asana it first",
+		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
 			joinFields(unsupported)),
 			CLI: i18n.Errorf(tCreateLocalFields, textList(flags))}
 	}
@@ -144,7 +147,22 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 		}
 		nt.SectionGID = in.Section // an Asana one (Issue #157): placed in its project, as task move does
 	}
-	g, err := d.CreateTask(ctx, nt)
+	// The local values of the fields of where it is placed in Asana (Issue #280, design.md
+	// 4.1), resolved before anything is written and written with the task.
+	fields, err := resolveNewFields(in.Fields, func(name string) (readmodel.CustomFieldView, error) {
+		return d.Store.DeskResolvePlacedField(ctx, nt, name)
+	}, func(f readmodel.CustomFieldView, input any) (any, error) {
+		return t.Store.ParseCustomFieldValue(ctx, f.GID, input, now)
+	})
+	if err != nil {
+		return "", err
+	}
+	if in.Allow != nil && len(fields) > 0 {
+		if err := in.Allow(CreateKind{}, fields); err != nil {
+			return "", err
+		}
+	}
+	g, err := d.CreateTaskFields(ctx, nt, fields)
 	if err != nil && in.Project == "" && in.Section != "" && !isDesk(in.Section) && errors.Is(err, readmodel.ErrNotFound) {
 		// not a section the cache has: maybe a name, which needs the project
 		return "", worded(err, i18n.Errorf(tCreateSectionNotGID, in.Section),
@@ -275,6 +293,9 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 	}
 	if len(in.Tags) > 0 {
 		unsupported = append(unsupported, "tags")
+	}
+	if in.Subtype != "" || in.CustomType != "" { // a local-only task has no type (Issue #280)
+		unsupported = append(unsupported, "resource_subtype")
 	}
 	if len(unsupported) > 0 {
 		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first",

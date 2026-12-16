@@ -18,7 +18,7 @@ import (
 )
 
 func (a *app) mcpCmd() *cobra.Command {
-	var readOnly, requireConfirm bool
+	var readOnly, pullOnly, requireConfirm bool
 	var outDir, toolPrefix string
 	var allowWrite []string
 	cmd := &cobra.Command{
@@ -29,6 +29,7 @@ func (a *app) mcpCmd() *cobra.Command {
 To register it (Claude Code):
   claude mcp add asana -- asagao mcp
   claude mcp add asana -- asagao mcp --read-only   # no write tools (sync only fetches)
+  claude mcp add -s user asana -- asagao mcp --pull-only   # writes are queued, never sent (you send them with asagao sync)
   claude mcp add -s user asana -- asagao mcp --require-confirm   # custom fields and comments need a dry run's confirm token
   claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR' --allow-write add_comment
 
@@ -36,8 +37,14 @@ With --allow-write (any number of times), only the writes named are allowed; the
 and are refused. Each value is a write tool (add_comment), update_task:<argument> (update_task:completed), or
 update_task:custom_fields=<field>,<field> / update_task:append_custom_fields=<field> (by name or gid; gh:<field>
 for a GitHub item's field, custom_fields only). Reads and sync need no allowance; sync still sends the whole outbox
-(use --read-only to send nothing). It cannot be used with --read-only. Register it with -s user, where an agent
-cannot change it.
+(use --pull-only, or --read-only, to send nothing). It cannot be used with --read-only. Register it with -s user,
+where an agent cannot change it.
+
+With --pull-only, the server sends nothing to Asana or GitHub: the writes are applied to the local data and queued
+(also the send tools: send_to_asana, send_to_github, send_comment_to_asana), and sync only fetches. The changes
+are sent when you sync (the TUI or asagao sync), yours and the agent's alike. The tools that write Asana at once
+(create_task_from_template, create_project_from_template, duplicate_project) are not listed and are refused.
+It can be used with --allow-write, but not with --read-only (which sends nothing either, and has no write tools).
 
 With --require-confirm (or [write] require_confirm = true in config.toml, which the CLI follows too),
 update_task's custom_fields / append_custom_fields of an Asana task and add_comment / update_comment / delete_comment
@@ -51,7 +58,8 @@ of a call waits for the user's approval in the TUI and is not sent until then; t
 are the writes that would go to Asana at once (project creation and the like).
 
 Reads come from the local store, so they are fast and work offline.
-Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online.
+Writes go through the outbox (changes not sent yet), as in the TUI, and are sent to Asana at once when online
+(not with --pull-only).
 
 upload_attachment can send only files in the folder it was started in (except /, the home folder and hidden folders in it),
 ~/Downloads, ~/Desktop, and the folders listed in [mcp] upload_dirs of config.toml.
@@ -69,8 +77,16 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 			if err != nil {
 				return err
 			}
+			if readOnly && pullOnly { // --read-only already sends nothing (Issue #272)
+				return i18n.Errorf(tMCPReadOnlyPullOnly)
+			}
 			if readOnly && len(allowWrite) > 0 {
 				return i18n.Errorf(tMCPReadOnlyAllowWrite)
+			}
+			if pullOnly { // a tool --pull-only hides cannot be used even if allowed
+				if err := mcpserver.CheckPullOnlyAllow(allowWrite); err != nil {
+					return err
+				}
 			}
 			allow, err := mcpserver.ParseAllowWrite(allowWrite)
 			if err != nil {
@@ -87,7 +103,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				return err
 			}
 			defer st.Close()
-			s := a.mcpServer(mcpOptions{readOnly: readOnly, requireConfirm: requireConfirm, allow: allow, out: out, toolPrefix: prefix})
+			s := a.mcpServer(mcpOptions{readOnly: readOnly, pullOnly: pullOnly, requireConfirm: requireConfirm, allow: allow, out: out, toolPrefix: prefix})
 			s.App = st.App
 			// The connection outlives the tool call that makes it, so it lives with the
 			// server's context, not the request's (token refresh may write to 1Password).
@@ -108,7 +124,8 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 		},
 	}
 	cmd.Flags().StringVar(&outDir, "out-dir", "", "Folder that out of list_tasks and get_task writes to (a folder only for this; without it, out cannot be used)")
-	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Disable the write tools (create_task / update_task / add_comment and others) and make sync only fetch (changes not sent yet are not sent)")
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Disable the write tools (create_task / update_task / add_comment and others) and make sync only fetch (changes not sent yet are not sent; see also --pull-only)")
+	cmd.Flags().BoolVar(&pullOnly, "pull-only", false, "Send nothing to Asana or GitHub: the writes are only queued (you send them with asagao sync or the TUI) and sync only fetches; the tools that write Asana at once are hidden")
 	// StringArray, not StringSlice: a value's commas separate fields, not values
 	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
 	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "Start the names of the tools and prompts the client sees with this (a-z, 0-9 and _, at most 16 characters; e.g. asagao_). --allow-write and the record of the writes keep the names without it")
@@ -119,10 +136,10 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 
 // mcpOptions are asagao mcp's own flags, for mcpServer.
 type mcpOptions struct {
-	readOnly, requireConfirm bool
-	allow                    *mcpserver.WriteAllow
-	out                      *privfile.Dir
-	toolPrefix               mcpserver.ToolPrefix
+	readOnly, pullOnly, requireConfirm bool
+	allow                              *mcpserver.WriteAllow
+	out                                *privfile.Dir
+	toolPrefix                         mcpserver.ToolPrefix
 }
 
 // allowWritePrefixed is err of ParseAllowWrite, with a sentence when a value is a tool
@@ -155,6 +172,8 @@ func (a *app) mcpServer(o mcpOptions) *mcpserver.Server {
 		ContextDir: contextDir,
 		Upload:     upload,
 		ReadOnly:   o.readOnly,
+		// nothing is sent, the writes are queued (Issue #272)
+		PullOnly: o.pullOnly,
 		// goals and portfolios are listed only once Asana told the plan offers them (Issue #239)
 		ProbePlan: true,
 		// a confirm token for custom fields and comments (Issue #189)

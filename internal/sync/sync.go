@@ -128,6 +128,9 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 		return res, err
 	}
 	defer unlock()
+	// Once, at the end, under the lock: also after a failure or a cancel, which may have
+	// written part of it (Issue #283).
+	defer bumpAsanaRev(ctx, s.Store)
 	var lastSent int64
 	drops := &dropState{} // one account check and one drop limit for the whole sync
 	if s.PullOnly {
@@ -139,6 +142,11 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	mode := s.Cfg.newMode(stamp)
 	mode.full, mode.poll, mode.modifiedSince = res.Full, res.Poll, modifiedSince
 	pl := newPull(&res)
+	// What this pull finds changed in my tasks is recorded, but not on the first sync (or
+	// after a reset): everything would look new (Issue #279, design-asana.md 1 章).
+	if !lastSync.IsZero() {
+		pl.record = &pullRecord{me: me.GID, since: lastSync.Add(-modifiedSinceMargin)}
+	}
 	upsert := func(tasks []model.Task) error { return s.upsert(ctx, pl, tasks) }
 
 	if err := s.Store.UpsertUser(ctx, *me); err != nil {

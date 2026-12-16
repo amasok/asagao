@@ -47,6 +47,16 @@ type CreateTaskInput struct {
 	Name, Parent, Project, Section, Due, Start, Assignee, Notes string
 	Tags                                                        []string // names or gids to add
 	LocalOnly                                                   bool
+
+	// Subtype is the task's type (Issue #280): default_task, milestone, approval, or the
+	// name or gid of a custom type of Project (set after the create). Fields are custom
+	// fields of Project by name or gid, with their values as update_task reads them
+	// (null or "" is refused). A local-only task takes no Subtype, and Fields as the
+	// local values of the fields of where it is placed (design.md 4.1).
+	Subtype string
+	Fields  map[string]any
+	// Allow checks the type and fields resolved, before anything is written (nil: all).
+	Allow CreateAllow
 }
 
 // Create resolves all of its input and then creates the task locally, queued in the
@@ -152,6 +162,9 @@ func (t *Tasks) createInAsana(ctx context.Context, in CreateTaskInput, now time.
 	if nt.AssigneeGID, err = t.resolveUser(ctx, assignee); err != nil {
 		return "", &FieldError{Field: "assignee", Err: err}
 	}
+	if err := t.createKindAndFields(ctx, in, &nt, now); err != nil {
+		return "", err
+	}
 	tags, err := t.Store.ResolveTagEdit(ctx, in.Tags, nil)
 	if err != nil {
 		return "", err
@@ -180,6 +193,11 @@ type CreateHereInput struct {
 	Assignee *string
 	Tags     []task.TagRef
 
+	// Subtype is the type, as quick add's type: read it (Issue #280): "" (the default),
+	// default_task, milestone, approval, or task.SubtypeCustom with CustomType (the gid of
+	// a custom type of Project). A local-only task takes none.
+	Subtype, CustomType string
+
 	// Local makes a local-only task where the user is (Issue #151 段 2, the TUI's `a` / `S`
 	// switched with tab): in Asana project Project (and Section), or under Asana task
 	// Parent; never sent to Asana.
@@ -204,7 +222,7 @@ func (t *Tasks) CreateHere(ctx context.Context, in CreateHereInput) (string, err
 		return g, err
 	}
 	now := t.Clock()
-	nt := task.NewTask{Name: in.Name, DueOn: in.Due, ParentGID: in.Parent}
+	nt := task.NewTask{Name: in.Name, DueOn: in.Due, ParentGID: in.Parent, Subtype: in.Subtype, CustomType: in.CustomType}
 	var err error
 	switch {
 	case in.Parent != "":

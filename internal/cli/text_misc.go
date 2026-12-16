@@ -9,7 +9,9 @@ import "github.com/amasok/asagao/internal/i18n"
 // mcp.go: --allow-write (Issue #188)
 var (
 	tMCPReadOnlyAllowWrite = i18n.New("--read-only と --allow-write は一緒に使えません", "--read-only and --allow-write cannot be used together")
-	tMCPUnknownFields      = i18n.New("注意: --allow-write の欄 %s は、キャッシュのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
+	tMCPReadOnlyPullOnly   = i18n.New("--read-only と --pull-only は一緒に使えません。--read-only も何も送りません。書き込みの道具が要るなら --pull-only だけを、要らないなら --read-only だけを付けてください",
+		"--read-only and --pull-only cannot be used together: --read-only sends nothing either. Give --pull-only alone to keep the write tools, or --read-only alone to have none")
+	tMCPUnknownFields = i18n.New("注意: --allow-write の欄 %s は、キャッシュのどのプロジェクトにもありません (名前の書き間違いかもしれません。まだ取り込んでいないだけなら、そのままで構いません)",
 		"warning: --allow-write names fields no project in the local data has: %s (a typo? if they are just not synced yet, this is fine)")
 	// --tool-prefix (Issue #258, design.md 1): said once when the server starts with it
 	tMCPToolPrefixNotice = i18n.New("asagao mcp: 道具の名前は %[1]s<道具> です (例: %[1]sadd_comment)。許可の決まり (allow・deny・ask) をこの名前に書き直し、asagao hook allow-local-only にも --tool-prefix を渡してください。",
@@ -119,6 +121,9 @@ var (
 	tViewNone         = i18n.New("ビューはありません（asagao views save <名前> --project <プロジェクト> で保存）", "No views (asagao views save <name> --project <project> saves one)")
 	tViewNoCond       = i18n.New("（条件なし: 未完了のタスクをセクションごとに）", "(no conditions: open tasks by section)")
 	tViewMissing      = i18n.New("(キャッシュに無い)", "(not in the cache)")
+	tViewLocal        = i18n.New("(ローカル)", "(local)")
+	tViewDeskMissing  = i18n.New("(ありません)", "(not found)")
+	tViewDeskSent     = i18n.New("(上げました)", "(sent to Asana)")
 	tViewNeedProject  = i18n.New("--project を指定してください（ビューはプロジェクトごと）", "give --project (views belong to a project)")
 	tViewWithFilters  = i18n.New("--view は %s と一緒に使えません（条件はビューのもの）", "--view cannot be used with %s (the view has the conditions)")
 	tViewSubtasks     = i18n.New("--view と --include-subtasks は一緒に使えません", "--view and --include-subtasks cannot be used together")
@@ -162,6 +167,9 @@ var (
 	tRedactWith     = i18n.New("--redact は --json か --output と一緒に使ってください", "--redact goes with --json or --output")
 	tQuickDue       = i18n.New("--quick: 期日が --due と名前の両方で指定されています", "--quick: the due date is given both by --due and in the name")
 	tQuickAssignee  = i18n.New("--quick: 担当が --assignee と名前の両方で指定されています", "--quick: the assignee is given both by --assignee and in the name")
+	tQuickMarksKept = i18n.New("ローカルのタスクには担当とタグを付けられないので、@ と # は名前に残しました", "a local task has no assignee or tags, so the @ and # words were kept in its name")
+	tQuickTypeKept  = i18n.New("ローカルのタスクは種類を持たないので、type: は名前に残しました", "a local task has no type, so type: was kept in its name")
+	tQuickType      = i18n.New("--quick: 種類が --type と名前の両方で指定されています", "--quick: the type is given both by --type and in the name")
 	tQuickRead      = i18n.New("読み取り: %s", "Read: %s")
 	tPRLinked       = i18n.New("PR をタスクに結び付けました", "Linked the PR to the task")
 	tPRUnlinked     = i18n.New("PR とタスクの結び付けを外しました", "Unlinked the PR from the task")

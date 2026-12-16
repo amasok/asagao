@@ -69,6 +69,9 @@ type ProjectView struct {
 	ChangedBy string    `json:"changed_by,omitempty"`
 	ChangedAt string    `json:"changed_at,omitempty"`
 	OpenTasks int       `json:"open_tasks,omitempty"`
+	// Sent: a local-only project that was sent to Asana (its desk gid is only the mark of
+	// that send now; Issue #284). Not in the JSON.
+	Sent bool `json:"-"`
 	// GitHub is, for a GitHub Project (Place gid.PlaceGitHub, Issue #105), its owner,
 	// number, URL and state; nil for the other projects.
 	GitHub *GitHubProjectInfo `json:"github,omitempty"`

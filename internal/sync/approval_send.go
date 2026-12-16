@@ -164,9 +164,12 @@ func isApprovalStop(err error) (string, bool) {
 	var so *startOnWithdrawn
 	var fw fieldWaits
 	var fb *fieldBeforeChanged
+	var cf *fieldsWithdrawn
 	switch {
 	case errors.As(err, &held):
 		return held.reason, true
+	case errors.As(err, &cf): // (a 402 was recorded already: createFieldsRefused)
+		return kept(tApvCreateFields, cf.names(), cf.answer), true
 	case errors.As(err, &ct), errors.As(err, &ms), errors.As(err, &so), errors.As(err, &fb):
 		return kept(tApvPartly, err.Error()), true
 	case errors.As(err, &fw):

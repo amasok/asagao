@@ -14,8 +14,13 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
+// syncBusyLine is what sync says when another asagao holds the sync: that one may be a
+// sync that only pulls, so the changes not sent yet may wait (Issue #272).
+const syncBusyLine = "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing." +
+	" If that sync only pulls, the changes not sent yet are not sent: try again in a moment"
+
 func (a *app) syncCmd() *cobra.Command {
-	var full bool
+	var full, pullOnly bool
 	cmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Sync Asana's data into the local store (the changes since last time; everything every 24 hours)",
@@ -26,7 +31,7 @@ func (a *app) syncCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			opts := readmodel.SyncOptions{ForceFull: full, Interactive: true}
+			opts := readmodel.SyncOptions{ForceFull: full, PullOnly: pullOnly, Interactive: true}
 			if !a.json {
 				opts.Progress = func(f string, args ...any) { fmt.Fprintf(cmd.ErrOrStderr(), "  "+f+"\n", args...) }
 			}
@@ -44,7 +49,7 @@ func (a *app) syncCmd() *cobra.Command {
 				if a.json {
 					return a.printJSON(res)
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), "Another asagao (the TUI, an MCP server, ...) is syncing, so this run did nothing. That process sends the changes not sent yet")
+				fmt.Fprintln(cmd.OutOrStdout(), syncBusyLine)
 				return nil
 			}
 			if err != nil {
@@ -65,6 +70,9 @@ func (a *app) syncCmd() *cobra.Command {
 				}
 				_ = st.App.Outbox().MarkDiscardsNotified(ctx, ids)
 				return a.printJSON(res)
+			}
+			if n := res.Remaining(); pullOnly && n > 0 { // (the first line, design.md 2 章)
+				fmt.Fprintf(cmd.OutOrStdout(), "Pull only: %d change(s) not sent yet were left as they are (send them with `asagao sync`)\n", n)
 			}
 			a.takeDiscards(ctx, st, cmd.OutOrStdout(), true)
 			kind := "changes"
@@ -92,6 +100,7 @@ func (a *app) syncCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&full, "full", false, "Sync everything (tasks deleted in Asana are removed locally too)")
+	cmd.Flags().BoolVar(&pullOnly, "pull-only", false, "Only fetch: the changes not sent yet (Asana's and GitHub's) are not sent and stay queued")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "status",
 		Short: "Show the state of the local store",

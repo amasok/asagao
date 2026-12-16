@@ -296,7 +296,7 @@ $ asagao task field gh:PVTI_lADOAbc 締め切り --clear
 
 #### 送り方
 
-- 変更は、いったん未送信の変更（outbox）に積み、キャッシュにもすぐ書きます。CLI・MCP はその場で送って、送れたか（`sent`）を返します。TUI は裏で送り、下の行で知らせます。送れなければ、次の同期（`asagao sync`・TUI・MCP の `sync`）で、取る前と取った後に送ります。同期の取り直しで、積んだ値が GitHub の古い値に戻ることはありません。送れた直後の値は、GitHub がまだ古い値を返すことがあるので 10 分のあいだ見せ続けますが、そのあいだに GitHub で Item が変わっていれば（Item の `updatedAt` が送った時刻より新しければ）、GitHub の値を出します。失敗した変更（権利が無い、など）の値は重ねず、GitHub の値を出します。
+- 変更は、いったん未送信の変更（outbox）に積み、キャッシュにもすぐ書きます。CLI・MCP はその場で送って、送れたか（`sent`）を返します。TUI は裏で送り、下の行で知らせます。送れなければ、次の同期（`asagao sync`・TUI・MCP の `sync`）で、取る前と取った後に送ります。取り込むだけの同期（`asagao sync --pull-only`、MCP の `sync` の `pull_only`、`--read-only` の MCP サーバーの `sync`）では送りません。同期の取り直しで、積んだ値が GitHub の古い値に戻ることはありません。送れた直後の値は、GitHub がまだ古い値を返すことがあるので 10 分のあいだ見せ続けますが、そのあいだに GitHub で Item が変わっていれば（Item の `updatedAt` が送った時刻より新しければ）、GitHub の値を出します。失敗した変更（権利が無い、など）の値は重ねず、GitHub の値を出します。
 - 送る前に Item の今の値を GitHub から読み（1 本で 50 Item まで）、次のように決めます。
 
 | GitHub の今の値 | 扱い |

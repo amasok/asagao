@@ -264,6 +264,19 @@ type DeskAnchorSummary struct {
 	LastBy, LastAt string
 	// LastText is the text of the newest comment ("" for none), as kept: cut it to a line.
 	LastText string
+	// AwaitingReply: its thread awaits the user's reply (Issue #282), since AwaitingAt
+	// (the agent's last comment, RFC 3339).
+	AwaitingReply bool
+	AwaitingAt    string
+}
+
+// AwaitingReply is a task (local-only, or an Asana task's thread) that awaits the user's
+// reply (Issue #282, design 2 章): its last counted comment is an agent's.
+type AwaitingReply struct {
+	TaskGID string // desk:… or the Asana task's gid
+	At      string // when the agent's last comment was written
+	By      string // who it counts as (who sent it to Asana, else who wrote it), cut to a line of 64 characters
+	Text    string // its text, at most 400 characters (cut it to a line to show it)
 }
 
 // Empty reports whether nothing hangs on the task.
@@ -357,6 +370,16 @@ func (e *DeskSentError) Error() string {
 }
 
 func (e *DeskSentError) Unwrap() error { return ErrDeskSent }
+
+// Revs are the store's revisions, read in one statement (Issue #283): the desk's
+// (desk_meta.rev) and Asana's cache's (desk_meta.asana_rev). AsanaMine says the process
+// that last started raising Asana's is this one, from revision AsanaStart.
+type Revs struct {
+	Desk       int64
+	Asana      int64
+	AsanaMine  bool
+	AsanaStart int64
+}
 
 // DeskCounts is how much is on the desk (sync_status): the local-only projects and tasks
 // (Tasks, OpenTasks: not being sent), and the tasks being sent to Asana (Sending: queued

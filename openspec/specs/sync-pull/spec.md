@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune) を書く。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。読む入り口は agent-support) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
 ### Requirement: 同期は送ってから取り込む
-`Syncer.Run` は、Asana のアカウントを確かめ、push の排他ロックを取り、未送信の操作を送ってから取り込む (MUST)。送るのに失敗したら、取り込まずに止める。取り込みのあと、その間にほかのプロセスが積んだ操作をもう一度送る (catch-up)。読み取り専用の MCP サーバー (`ReadOnly`) が使う `PullOnly` では送らず、未送信の数だけを数える。
-根拠: internal/sync/sync.go:110-182, :397-401; internal/mcpserver/server.go:793; TestRunSendsChangesQueuedDuringPull
+`Syncer.Run` は、Asana のアカウントを確かめ、push の排他ロックを取り、未送信の操作を送ってから取り込む (MUST)。送るのに失敗したら、取り込まずに止める。取り込みのあと、その間にほかのプロセスが積んだ操作をもう一度送る (catch-up)。取り込むだけの同期 (`PullOnly`。読み取り専用の MCP サーバー、`--pull-only` の MCP サーバー、MCP の `sync` の `pull_only`、`asagao sync --pull-only`) では送らず、未送信の数だけを数える。
+根拠: internal/sync/sync.go:110-182, :397-401; internal/mcpserver/server.go:793; TestRunSendsChangesQueuedDuringPull; Issue #272 (design.md 1・2 章)
 
 #### Scenario: 送れなかった
 - **WHEN** 同期の最初の push が失敗する
@@ -388,6 +388,78 @@ sync の入口 (`FetchDetails`・`OpenProject`・`WantProject` など) は、`gi
 #### Scenario: TUI でローカルのプロジェクトを開く
 - **WHEN** オンラインの TUI でローカルのプロジェクトとタスクを開く
 - **THEN** 偽の Asana サーバーへのリクエストのどの URL にも `desk:` が出ず、`sync_state` に `desk:` のキーが増えない
+
+### Requirement: 取り込むだけの同期は GitHub にも送らない
+取り込むだけの同期 (`SyncOptions.PullOnly`、`--read-only` の MCP サーバーの同期を含む) は、Asana の未送信に加えて GitHub の未送信 (`github.set_field`・`github.create_*`) も送ってはならない (MUST NOT)。GitHub の未送信の数は `providers[].push.remaining` に出す。`--read-only` のサーバーでは、Asana につながらないときも GitHub に送らない。GitHub からの取り込みは今と同じに行う。
+根拠: 実装で書く (design.md 1.2)
+
+#### Scenario: read-only の sync で GitHub の欄の変更を送らない
+- **WHEN** TUI で GitHub の Item の欄を変えた未送信の変更があり、`--read-only` の MCP サーバーで `sync` を呼ぶ
+- **THEN** GitHub に書き込みの要求は届かず、変更は outbox に残り、`providers[].push.remaining` が 1 になる
+
+### Requirement: CLI の取り込むだけの同期
+`asagao sync --pull-only` は取り込むだけの同期をしなければならない (MUST)。Asana と GitHub の未送信の変更は送らずに outbox に残し、残った数が 1 つ以上なら、送らずに残したことと数を 1 行で出す。`--json` では `push.remaining` に出す。`--full` と一緒に使える。
+根拠: 実装で書く (design.md 2 章)
+
+#### Scenario: 取り込むだけ
+- **WHEN** 未送信の変更が 2 つある状態で `asagao sync --pull-only` を動かす
+- **THEN** 変更は送られずに残り、送らずに残した 2 つのことを 1 行で出し、Asana の変更は取り込まれる
+
+### Requirement: TUI はほかのプロセスの Asana の変更に気づく
+同期・送信・積む書き込み・Asana に直に作る操作・初期化が Asana のキャッシュを変えたら、store の Asana の版数 (`desk_meta.asana_rev`) を処理ごとに上げ (錠を取れた同期と送信は、失敗しても終わりに上げる)、上げたプロセスを同じトランザクションで残さなければならない (MUST)。TUI は 2 秒ごとにローカルの版数と一緒に 1 回で読み、前に見たあとにほかのプロセスが上げていたら、Asana につながずにサイドバー・一覧・開いている詳細・未送信の数を読み直す。自分のプロセスだけが上げた分では読み直さない (起動の最初の読みでは 1 回読み直す)。詳細を開いたときの 1 件の取得・リモート検索・GitHub の同期では上げない。
+根拠: Issue #283 (design.md 2〜4 章)
+
+#### Scenario: もう片方の TUI の同期
+- **WHEN** 同じ store を開いた TUI A が同期し、Asana で期日が変わったタスクを取り込む
+- **THEN** 同期していない TUI B の一覧に、2 秒ほどで新しい期日が出る
+
+#### Scenario: 自分の同期では二重に読まない
+- **WHEN** TUI A が自分で同期し、そのあいだにほかのプロセスが版数を上げない
+- **THEN** TUI A は同期の終わりの読み直しだけをし、2 秒後の読みでは読み直さない
+
+#### Scenario: MCP がオフラインで積んだ
+- **WHEN** オフラインで、MCP の `update_task` がタスクを完了にして outbox に積む
+- **THEN** TUI の一覧に 2 秒ほどで完了の印が出る
+
+#### Scenario: ほかの同期が錠で飛ばされた
+- **WHEN** 同期がほかのプロセスの錠のため何もせずに終わる
+- **THEN** 版数は上がらない
+
+### Requirement: 取り込みで変わった自分のタスクを記録する
+同期の取り込み (`Puller.run`) で、担当が変わる前か後で自分のタスクの手元の行・所属・タグ・カスタムフィールドが変わったとき、または新しく入ったとき、取り込みと同じトランザクションで `asana_changes` に 1 行 (`task_changed`・`task_added`、変わった項目の名前) を残す (MUST)。担当が自分のタスクを Asana が無い・見せないと答えて手元から消したときは `task_removed` を残す。未送信の手元の変更があるだけ、送信のあとの読み直し、検索・1 件の取得・プロジェクトを開いた時の取得・完了済みの取り込み、全件の取り直しの片付けでは残さない。初めての同期では残さず、`task_added` は Asana の `modified_at` が前の同期より後のものだけ残す。名前・本文など Asana から来た文字列は持たない。残すのは新しい 1000 行で、番号は使い回さない。
+根拠: Issue #279 (design-asana.md 2・3 章)
+
+#### Scenario: ほかの人が自分のタスクの期日を変えた
+- **WHEN** Asana で自分のタスクの期日が変わり、取り込むだけの同期をする
+- **THEN** `asana_changes` に `op: "task_changed"`・`changed: ["due"]` の行が 1 行でき、もう一度同期しても増えない
+
+#### Scenario: 自分の送信の跳ね返り
+- **WHEN** 手元で期日を変えて送り、送信がその答えで手元を読み直してから取り込む
+- **THEN** `asana_changes` に行はできない
+
+### Requirement: 取りやめになった書き込みを記録する
+Asana への書き込みが取りやめになって破棄の記録 (`discarded_changes`) に入るとき、同じトランザクションで `asana_changes` に `op: "write_dropped"` (`task_gid`・`write_kind`・`discard_id`) を残す (MUST)。初期化で消したもの・GitHub の分・アカウントの変更で一度に捨てたものは残さない。理由の文は持たない。
+根拠: Issue #279 (design-asana.md 3 章)
+
+#### Scenario: マイルストーンへの付け替えを取りやめた
+- **WHEN** 開始日のあるタスクをマイルストーンにする変更を送り、Asana 側に開始日があるため種類の変更が取りやめになる
+- **THEN** `write_dropped` の行ができ、その `discard_id` は `asagao outbox discarded --json` の `id` と同じ
+
+### Requirement: 自分の送信を Asana の変更として記録しない
+送信が手元の記録を終えるときと同じトランザクションで、そのタスクに手元の時刻 (`local_sent_at`) を残す (MUST)。取り込みで変わったのが Asana の `modified_at` だけで、前の取り込みのあとに自分が送っていたタスクは、`asana_changes` に記録しない。
+根拠: Issue #279 (design-asana.md 2・3 章)
+
+#### Scenario: 自分のコメントの跳ね返り
+- **WHEN** MCP の `add_comment` で自分のタスクにコメントを送り、そのあと同期で取り込む
+- **THEN** `asana_changes` に行はできない
+
+### Requirement: アカウントが変わったら変更の記録を消す
+同期で前と違うアカウントを記録するとき、`asana_changes` の行を全部消す (MUST)。番号は続け、前の番号で読むと `gap` になる。
+根拠: Issue #279 (design-asana.md 2 章)
+
+#### Scenario: 別のアカウントでログインし直す
+- **WHEN** 別のアカウントでログインし直して同期し、前の `next_after` で `asagao task changes` を呼ぶ
+- **THEN** 前のアカウントのタスクの gid は返らず、`gap: true` が返る
 
 ## 未確認
 

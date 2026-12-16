@@ -8,12 +8,23 @@ import "github.com/amasok/asagao/internal/i18n"
 // Sync and how a write was pushed (server.go).
 var (
 	tNoteSyncBusy = i18n.New(
-		"ほかの asagao (TUI・CLI・ほかの MCP サーバー) が同期しているところなので、何もしていません。積んである変更はそちらが送ります。新しいデータが要るなら、少し待ってからやり直してください。",
-		"another asagao process (the TUI, the CLI or another MCP server) is syncing right now, so nothing was done; queued changes are sent by that process. Try again in a moment if you need fresh data.")
+		"ほかの asagao (TUI・CLI・ほかの MCP サーバー) が同期しているところなので、何もしていません。そちらが取り込むだけの同期なら、積んである変更は送られません。少し待ってからやり直してください。",
+		"another asagao process (the TUI, the CLI or another MCP server) is syncing right now, so nothing was done; queued changes may not be sent if that sync only pulls. Try again in a moment.")
+	tNoteSyncPullOnly = i18n.New(
+		"取り込むだけ: 積んである変更 %d 件は送っていません (TUI か `asagao sync` が送ります)。",
+		"pull only: %d queued change(s) were not sent (the TUI or `asagao sync` sends them).")
+	// a create with a custom type (Issue #280, design.md 1.1)
+	tNoteCustomTypeAfter    = i18n.New("カスタムタイプは作成のあとに付けます。", "the custom type is set right after the create.")
+	tNoteCustomTypeAwaiting = i18n.New("カスタムタイプは作成のあとに付けます (同じ承認待ちに入っています)。", "the custom type is set right after the create (in the same approval).")
+	// a write on a server started with --pull-only (Issue #272, design.md 3.3)
+	tNoteQueuedPullOnly = i18n.New(
+		"積みました。このサーバーは送りません: 利用者が同期したとき (TUI か `asagao sync`) に送られます。",
+		"queued; this server does not send: it is sent when the user syncs (the TUI or `asagao sync`).")
 	tNoteAccountChanged = i18n.New(
 		"いまログインしている Asana のアカウントは、キャッシュを同期したアカウントと違うので、同期を止めています (前のアカウントの未送信の変更が %d 件)。利用者に伝えて、選んでもらってください: 変更を送るなら前のアカウントでログインし直す (`asagao auth login`)、新しいアカウントを使うならキャッシュを初期化する (`asagao reset`、または TUI のメニューの %q。未送信の変更は先に JSON ファイルに控えます)。この MCP サーバーはリセットできません。(%s)",
 		"the Asana account now logged in is not the one this local data was synced with, so syncing is stopped (%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous account (`asagao auth login`) to send the changes, or reset the local data to use the new account (`asagao reset`, or %q in the TUI menu; unsent changes are backed up to a JSON file first). This MCP server cannot reset. (%s)")
 	tNoteDiscardedDeleted   = i18n.New("Asana で消された項目への変更 %d 件を捨てました; ", "%d change(s) to items deleted in Asana were discarded; ")
+	tNoteDiscardedWithdrawn = i18n.New("変更の一部 %d 件を取りやめました (タスクは消えていません。理由は discarded の reason); ", "%d part(s) of changes were withdrawn (nothing was deleted; the reason is in discarded's reason); ")
 	tNoteDiscardedConfirmed = i18n.New("確かめたカスタムフィールドの変更 %d 件を捨てました: 下見のあとで Asana の値が変わりました; ", "%d confirmed custom field change(s) were discarded: the value in Asana changed after the dry run; ")
 	tNotePushNotLoggedIn    = i18n.New(
 		"保存しましたが、送っていません: Asana にログインしていません。ログインするよう利用者に伝えてください (ターミナルで)。変更はそのあとの次の同期で送ります: %s",
@@ -23,7 +34,7 @@ var (
 	tNotePushLoginRejected = i18n.New(
 		"保存しましたが、送っていません: Asana がログインのトークンを受け付けませんでした。ログインし直すよう利用者に伝えてください (ターミナルで)。変更はそのあとの次の同期で送ります: %s",
 		"saved locally but NOT sent: Asana rejected the login token. Tell the user to log in again (in a terminal); the change is sent by the next sync after that: %s")
-	tNotePushBusy          = i18n.New("保存しました。ほかの asagao がいま outbox を送っているところで、この変更もそちらが送ります", "saved locally; another asagao process is sending the outbox right now and will send this change too")
+	tNotePushBusy          = i18n.New("保存しました。ほかの asagao がいま同期しているところです。そちらが取り込むだけの同期なら、この変更は送られないので、少し後の同期で送ります", "saved locally; another asagao process is syncing right now and may not send this change if that sync only pulls; a sync in a moment sends it")
 	tNotePushOffline       = i18n.New("保存しました。Asana につながらないので、次の同期で Asana に送ります (%s)", "saved locally; Asana could not be reached, will be sent to Asana on the next sync (%s)")
 	tNotePushInboxReadOnly = i18n.New("Asana が通知の既読・未読の変更を断ったので、変更を戻しました: %s", "Asana refused to mark notifications read / unread, so the change was undone: %s")
 	tNotePushConflicts     = i18n.New("outbox に競合が %d 件、失敗が %d 件あります。sync_status を見てください", "%d conflict(s) / %d failure(s) in the outbox; see sync_status")

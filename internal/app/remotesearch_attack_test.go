@@ -114,6 +114,9 @@ func (q *qaStore) ListUserContacts(context.Context) ([]readmodel.UserContact, er
 	return q.users, nil
 }
 func (q *qaStore) ListTags(context.Context) ([]readmodel.TagCount, error) { return q.tags, nil }
+func (q *qaStore) CustomTypes(context.Context, []string) ([]readmodel.CustomTypeView, error) {
+	return nil, nil
+}
 
 type countingFinder struct {
 	st        *qaStore

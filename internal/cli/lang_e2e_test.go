@@ -195,6 +195,7 @@ func e2eTUI(t *testing.T) {
 	for i, place := range []struct{ name, header string }{
 		{"recent updates", " asagao  Recent updates "},
 		{"local activity", " asagao  ⌂ Local activity "}, // (under the title ⌂ Local)
+		{"awaiting reply", " asagao  ⌂ Awaiting reply "}, // (always under local activity, #282)
 		{"progress", " asagao  ⌂ Progress "},
 		{"project Home", " asagao  Home "},
 	} {

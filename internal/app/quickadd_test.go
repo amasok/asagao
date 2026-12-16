@@ -174,6 +174,20 @@ func TestQuickAddSummary(t *testing.T) {
 type quickStore struct {
 	me              string
 	meErr, usersErr error
+	types           map[string][]readmodel.CustomTypeView // by project gid
+	typesErr        error
+	typesAsked      *[]string // the projects whose types were read (nil: not recorded)
+}
+
+func (s quickStore) CustomTypes(_ context.Context, projects []string) ([]readmodel.CustomTypeView, error) {
+	if s.typesAsked != nil {
+		*s.typesAsked = append(*s.typesAsked, projects...)
+	}
+	var out []readmodel.CustomTypeView
+	for _, p := range projects {
+		out = append(out, s.types[p]...)
+	}
+	return out, s.typesErr
 }
 
 func (s quickStore) MeGID(context.Context) (string, error) { return s.me, s.meErr }

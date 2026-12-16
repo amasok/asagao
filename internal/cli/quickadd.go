@@ -16,12 +16,15 @@ type quickAddJSON struct {
 	Due          string   `json:"due_on,omitempty"`
 	Assignee     string   `json:"assignee_gid,omitempty"`
 	Tags         []string `json:"tag_gids,omitempty"`
+	Subtype      string   `json:"resource_subtype,omitempty"`
+	CustomType   string   `json:"custom_type_gid,omitempty"`
 	Unread       string   `json:"unread,omitempty"`
 	UnreadReason string   `json:"unread_reason,omitempty"`
 }
 
 func newQuickAddJSON(l i18n.Lang, q usecase.QuickAddResult) *quickAddJSON {
-	j := &quickAddJSON{Name: q.Name, Due: q.Due, Unread: q.Unread, UnreadReason: q.UnreadReason(l)}
+	j := &quickAddJSON{Name: q.Name, Due: q.Due, Subtype: q.Subtype, CustomType: q.CustomType,
+		Unread: q.Unread, UnreadReason: q.UnreadReason(l)}
 	if q.Assignee != nil {
 		j.Assignee = q.Assignee.GID
 	}
@@ -32,10 +35,21 @@ func newQuickAddJSON(l i18n.Lang, q usecase.QuickAddResult) *quickAddJSON {
 }
 
 // readQuickAdd reads the quick-add tokens at the end of o.name (app.ParseQuickAdd) into o:
-// the name loses them, and the assignee, due date and tags are set. A token that names
-// what a flag also gives (--due, --assignee) is an error, before anything is written.
+// the name loses them, and the assignee, due date, tags and type are set. A token that
+// names what a flag also gives (--due, --assignee, --type) is an error, before anything is
+// written. type: reads the custom types of --project (resolved first; a task in no project,
+// or one that does not resolve, reads the three task types only; Create says why the
+// project does not resolve).
 func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) (*usecase.QuickAddResult, error) {
-	q, err := st.App.QuickAdd().ReadFinding(ctx, o.names, o.name, now)
+	if o.localOnly || usecase.LocalOnly(o.parent) || usecase.LocalOnly(o.project) || usecase.LocalOnly(o.section) {
+		// a local-only task has no type: type: stays in the name, as in the TUI (Issue #280)
+		return readQuickAddLocal(o, now)
+	}
+	var project string
+	if o.project != "" && o.parent == "" && !o.localOnly {
+		project, _ = st.App.Query().ResolveProject(ctx, o.project)
+	}
+	q, err := st.App.QuickAdd().In(project).ReadFinding(ctx, o.names, o.name, now)
 	if err != nil {
 		return nil, err
 	}
@@ -45,9 +59,18 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 	if q.Assignee != nil && o.assignee != "" {
 		return nil, i18n.Errorf(tQuickAssignee)
 	}
+	if q.Subtype != "" && o.subtype != "" {
+		return nil, i18n.Errorf(tQuickType)
+	}
 	o.name = q.Name
 	if q.Due != "" {
 		o.due = q.Due
+	}
+	switch {
+	case q.CustomType != "": // by its gid: Create finds it among the project's again
+		o.subtype = q.CustomType
+	case q.Subtype != "":
+		o.subtype = q.Subtype
 	}
 	switch {
 	case q.AssigneeIsMe:
@@ -61,6 +84,22 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 	return &q, nil
 }
 
+// readQuickAddLocal is readQuickAdd for a local-only task (--local-only, or a desk: parent,
+// project or section): as the TUI's, only the due date is read (app.ParseQuickAddDates);
+// @name, #tag and type:… stay in the name (a local-only task has none of them), and
+// MarksKept and TypeKept say so.
+func readQuickAddLocal(o *createOpts, now time.Time) (*usecase.QuickAddResult, error) {
+	q, _ := usecase.ParseQuickAddDates(o.name, now)
+	if q.Due != "" && o.due != "" {
+		return nil, i18n.Errorf(tQuickDue)
+	}
+	o.name = q.Name
+	if q.Due != "" {
+		o.due = q.Due
+	}
+	return &q, nil
+}
+
 // printQuickAdd says what --quick read, and which token it did not read and why.
 func printQuickAdd(w io.Writer, l i18n.Lang, q usecase.QuickAddResult) {
 	if s := q.Read(l); s != "" {
@@ -68,6 +107,12 @@ func printQuickAdd(w io.Writer, l i18n.Lang, q usecase.QuickAddResult) {
 	}
 	if s := q.Problem(l); s != "" {
 		fmt.Fprintln(w, s)
+	}
+	if q.MarksKept {
+		fmt.Fprintln(w, tQuickMarksKept.In(l))
+	}
+	if q.TypeKept {
+		fmt.Fprintln(w, tQuickTypeKept.In(l))
 	}
 }
 

@@ -242,6 +242,14 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **WHEN** push が、Asana で消えたタスクへの変更を捨てる
 - **THEN** 次に入り口が結果を出すとき、捨てたことを 1 回だけ知らせる
 
+### Requirement: 取りやめた変更は削除と分けて理由付きで知らせる
+送る前に変更の一部を取りやめたもの (Asana に開始日があるのでマイルストーンにしない・プランや期日のために開始日を外す・Asana が受け付けないカスタムタイプを外す・Asana が開始日を付けなかった) は、「Asana で削除されたもの」とは別の見出しで知らせ、行に理由を出す (MUST, #285)。`outbox discarded` の文の出力と MCP の note でも、削除と分ける。見分けは、payload が開始日だけ、または種類とカスタムタイプだけの `update_task`・`update_project` で、理由がコードでも削除の文でもないこと。
+根拠: readmodel/discard.go (Withdrawn、DeletedInAsana); ui/format/format.go (DiscardGroup、DiscardLine); mcpserver/server.go; TestDiscardWithdrawnHeadingAndReason, TestDiscardWithdrawnExcludes
+
+#### Scenario: マイルストーンへの変更を取りやめた
+- **WHEN** Asana でタスクに開始日が付いていたので、push がマイルストーンへの変更を送らずに取りやめる
+- **THEN** sync のあとの知らせは取りやめの見出しの下に出し、行のかっこに理由を出す。「Asana で削除されたもの」の見出しには出さない
+
 ### Requirement: 捨てた理由と要約には表示の文言を保存しない
 捨てた理由は、初期化で消したものはコード `reset` (`readmodel.DiscardReasonReset`)、それ以外は Asana の応答を述べる文で保存する (MUST)。表示の文言は保存せず、#82 より前の日本語の文はマイグレーションで `reset` にする。CLI と MCP は `reason` を保存したまま返す。要約は `Store.SetDescribeChange` で渡された説明で記録し、なければ空にして、表示のときに種類と payload から作る。
 根拠: store/schema.go (最後のマイグレーション); readmodel/discard.go (DiscardReasonReset、IsReset); TestMigrateResetReasonToCode, TestResetDiscardReasonAndSummary, TestOpenStoreDescribesDroppedChanges
@@ -693,6 +701,26 @@ outbox に積む共通の入口 (`saveOp`・`savePayload`) は、操作の `task
 #### Scenario: 区切りの違う 2 つの追記を畳み込む
 - **WHEN** オフラインで「PR」に空白区切りで `B`、続けて改行区切りで `C` を追記する
 - **THEN** 1 つの操作になり、送るときに Asana の値に `B` を空白で、`C` を改行で、この順に足す
+
+### Requirement: 作成のカスタムフィールドを断られたらフィールドだけを取りやめる
+カスタムフィールドを持つ作成を Asana が 402 で断ったときは全部のフィールドを、400・403・422 でフィールドか選択肢の gid を名指しして断ったときは名指しされたフィールドだけを、理由付きで取りやめ、残りの作成をすぐに送り直さなければならない (MUST)。取りやめたフィールドは取りやめた変更として 1 件ずつ記録し、送った結果に出し、キャッシュの値からも外す。402 のときは、そのワークスペースにカスタムフィールドの断りを記録する。名指しの無い 4xx は今どおり失敗として残す。開始日もある作成の 402 は、フィールドを先に取りやめる。ローカルだけのタスクを送る作成 (`send_to_asana`) には使わず、今どおり手元に戻す。承認待ちの行では書き換えずに承認を保留にし、402 なら断りを記録する。
+根拠: 実装で書く (design.md 3 章・3.1)
+
+#### Scenario: プランにカスタムフィールドが無い
+- **WHEN** フィールド付きの作成を送り、Asana が 402 で答える
+- **THEN** フィールドを外した作成を送り直してタスクが作られ、フィールドは理由付きで取りやめた変更として出て、ワークスペースに断りが記録される
+
+#### Scenario: 名指しの無い 400
+- **WHEN** フィールド付きの作成を送り、Asana がフィールドを名指ししない 400 で答える
+- **THEN** フィールドを外さず、作成は失敗として残る
+
+#### Scenario: 承認待ちの作成の 402
+- **WHEN** 承認したフィールド付きの作成を送り、Asana が 402 で答える
+- **THEN** 行の中身は変えずに承認を保留にし、ワークスペースに断りを記録する
+
+#### Scenario: ローカルのタスクの送り
+- **WHEN** `send_to_asana` で手元の値付きのタスクを送り、Asana が名指しの 400 で答える
+- **THEN** フィールドだけを外して作ることはせず、今どおり手元に戻す
 
 ## 未確認
 

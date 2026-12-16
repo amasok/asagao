@@ -22,6 +22,8 @@ import (
 //	@name      the assignee: @me, or a known user whose name or email matches uniquely
 //	#name      a tag: an existing tag whose name matches uniquely (no new tags are made)
 //	a date     as ParseDue reads it (明日, tomorrow, +3d, 2026-12-01, …), or due:<date>
+//	type:<種類> the task's type: task.ParseSubtype's (milestone, マイルストーン, approval,
+//	           承認, task), or a custom type of the project the task goes to (Issue #280)
 //
 // So a word in the middle of the name ("明日の準備をする", "#12 の件") is never read.
 // A token that does not resolve (no match, several matches, a second assignee or due
@@ -36,6 +38,7 @@ type QuickAddStore interface {
 	MeGID(ctx context.Context) (string, error)
 	ListUserContacts(ctx context.Context) ([]readmodel.UserContact, error)
 	ListTags(ctx context.Context) ([]readmodel.TagCount, error)
+	CustomTypes(ctx context.Context, projectGIDs []string) ([]readmodel.CustomTypeView, error)
 }
 
 // QuickAddCandidates are what the tokens are matched against.
@@ -43,6 +46,9 @@ type QuickAddCandidates struct {
 	MeGID string // "" before the first sync: @me does not resolve
 	Users []readmodel.UserContact
 	Tags  []readmodel.TagCount
+	// Types are the custom types of the project the task goes to (none without a
+	// project: type: then reads the three task types only).
+	Types []readmodel.CustomTypeView
 }
 
 // QuickAddResult is what quick add read from a line.
@@ -56,6 +62,11 @@ type QuickAddResult struct {
 	AssigneeIsMe bool
 	// Tags are the existing tags read from "#name", in the order they were written.
 	Tags []task.TagRef
+	// Subtype is the type read from "type:<種類>" ("": none was read): default_task,
+	// milestone, approval, or task.SubtypeCustom with CustomType (its gid) and
+	// CustomTypeName.
+	Subtype                    string
+	CustomType, CustomTypeName string
 
 	// Unread is the token that stopped the reading because it did not resolve, and why
 	// says why (UnreadReason; the zero reason both when reading stopped at an ordinary
@@ -66,6 +77,11 @@ type QuickAddResult struct {
 	// MidDue is set when the name has a due:<date> word that was not read because it is
 	// not at the end (the TUI used to read it anywhere).
 	MidDue bool
+
+	// TypeKept is set by ParseQuickAddDates when a type:… was left in the name (a
+	// local-only task has no type), and MarksKept when an @name or #tag was (it has no
+	// assignee nor tags).
+	TypeKept, MarksKept bool
 }
 
 // minPrefix is the shortest "@name" matched as the start of a name ("@a" is not).
@@ -84,6 +100,12 @@ func halfWidthSign(w string) string {
 // LoadQuickAddCandidates reads the users, tags and the logged-in user from the cache.
 // A cache that has not been synced yet (no "me") is not an error: @me then does not resolve.
 func LoadQuickAddCandidates(ctx context.Context, st QuickAddStore) (QuickAddCandidates, error) {
+	return loadQuickAddCandidates(ctx, st, "")
+}
+
+// loadQuickAddCandidates is LoadQuickAddCandidates with the custom types of project (an
+// Asana project's gid, or "": none) for type:.
+func loadQuickAddCandidates(ctx context.Context, st QuickAddStore, project string) (QuickAddCandidates, error) {
 	var c QuickAddCandidates
 	var err error
 	c.MeGID, _ = st.MeGID(ctx)
@@ -93,13 +115,22 @@ func LoadQuickAddCandidates(ctx context.Context, st QuickAddStore) (QuickAddCand
 	if c.Tags, err = st.ListTags(ctx); err != nil {
 		return c, err
 	}
+	if project != "" && !LocalOnly(project) && !OnGitHub(project) {
+		if c.Types, err = st.CustomTypes(ctx, []string{project}); err != nil {
+			return c, err
+		}
+	}
 	return c, nil
 }
 
 // ReadQuickAdd reads the line with the candidates in the cache (LoadQuickAddCandidates and
 // ParseQuickAdd). Relative dates are relative to now.
 func ReadQuickAdd(ctx context.Context, st QuickAddStore, line string, now time.Time) (QuickAddResult, error) {
-	c, err := LoadQuickAddCandidates(ctx, st)
+	return readQuickAdd(ctx, st, "", line, now)
+}
+
+func readQuickAdd(ctx context.Context, st QuickAddStore, project, line string, now time.Time) (QuickAddResult, error) {
+	c, err := loadQuickAddCandidates(ctx, st, project)
 	if err != nil {
 		return QuickAddResult{}, err
 	}
@@ -148,9 +179,13 @@ type NameFinder interface {
 // found. Each token is looked up once. With find nil, or when Asana cannot be reached
 // (offline) or finds nothing new, the line is read with the cache only.
 func ReadQuickAddFinding(ctx context.Context, st QuickAddStore, find NameFinder, line string, now time.Time) (QuickAddResult, error) {
+	return readQuickAddFinding(ctx, st, find, "", line, now)
+}
+
+func readQuickAddFinding(ctx context.Context, st QuickAddStore, find NameFinder, project, line string, now time.Time) (QuickAddResult, error) {
 	asked := map[string]bool{}
 	for {
-		r, err := ReadQuickAdd(ctx, st, line, now)
+		r, err := readQuickAdd(ctx, st, project, line, now)
 		if err != nil || find == nil || r.Unread == "" || asked[r.Unread] {
 			return r, err
 		}
@@ -205,6 +240,18 @@ scan:
 				tags = append(tags, tag)
 			}
 			end--
+		case strings.HasPrefix(w, "type:"):
+			if r.Subtype != "" {
+				r.Unread, r.why = w, reason{t: tQuickOneType}
+				break scan
+			}
+			k, ok := matchType(w[len("type:"):], c.Types)
+			if !ok {
+				r.Unread, r.why = w, reason{t: tQuickNotType, args: []any{typeNames(c.Types)}}
+				break scan
+			}
+			r.Subtype, r.CustomType, r.CustomTypeName = k.Subtype, k.CustomType, k.CustomTypeName
+			end--
 		default:
 			v, explicit := strings.CutPrefix(w, "due:")
 			due, err := ParseDue(v, now)
@@ -242,9 +289,36 @@ scan:
 	return r
 }
 
-// ParseQuickAddDates reads line for a local-only task, which has no assignee nor tags:
-// only the due date among the tokens at its end. "@name" and "#tag" there are left in the
-// name, and kept says so (the caller tells the user).
+// matchType reads the value of "type:<v>": a task type (task.ParseSubtype), or one of
+// types (a custom type of the project, by name or gid). ok is false when it is neither.
+func matchType(v string, types []readmodel.CustomTypeView) (k CreateKind, ok bool) {
+	if v == "" {
+		return k, false
+	}
+	if s, err := task.ParseSubtype(v); err == nil {
+		return CreateKind{Subtype: s}, true
+	}
+	if c, found := findCustomType(types, v); found {
+		return CreateKind{Subtype: task.SubtypeCustom, CustomType: c.GID, CustomTypeName: c.Name}, true
+	}
+	return k, false
+}
+
+// typeNames are the values type: reads, for the reason a type: was not read.
+func typeNames(types []readmodel.CustomTypeView) string {
+	names := []string{"task", "milestone", "approval"}
+	for _, c := range types {
+		if !strings.ContainsFunc(c.Name, unicode.IsSpace) { // a name with spaces cannot be typed
+			names = append(names, termsafe.String(c.Name))
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// ParseQuickAddDates reads line for a local-only task, which has no assignee, tags nor
+// type: only the due date among the tokens at its end. "@name", "#tag" and "type:…" there
+// are left in the name; kept says so for the first two, and r.TypeKept for type: (the
+// caller tells the user).
 func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool) {
 	words := fieldSpans(line)
 	end := len(words)
@@ -252,7 +326,12 @@ func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool
 	for end > 1 {
 		w := halfWidthSign(line[words[end-1][0]:words[end-1][1]])
 		if len(w) > 1 && (w[0] == '@' || w[0] == '#') {
-			kept = true
+			kept, r.MarksKept = true, true
+			end--
+			continue
+		}
+		if strings.HasPrefix(w, "type:") {
+			r.TypeKept = true
 			end--
 			continue
 		}
@@ -431,6 +510,13 @@ func (r QuickAddResult) Read(l i18n.Lang) string {
 			names[i] = "#" + termsafe.String(t.Name)
 		}
 		parts = append(parts, tQuickTags.F(l, strings.Join(names, " ")))
+	}
+	if r.Subtype != "" {
+		name := task.SubtypeLabel(l, r.Subtype)
+		if r.Subtype == task.SubtypeCustom && r.CustomTypeName != "" {
+			name = termsafe.String(r.CustomTypeName)
+		}
+		parts = append(parts, tQuickType.F(l, name))
 	}
 	return strings.Join(parts, " / ")
 }

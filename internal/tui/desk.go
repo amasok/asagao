@@ -58,12 +58,19 @@ type deskState struct {
 	on       bool  // the desk can be read here: its section is shown
 	rev      int64 // its revision when last read (DeskRev)
 	revKnown bool
-	acts     []readmodel.DeskActivity // its activity, newest first (as kept)
+	// asanaRev is Asana's cache's revision when last read (Query.Revs, Issue #283): when
+	// another process raised it since, the cache is read again (reloadAsana).
+	asanaRev      int64
+	asanaRevKnown bool
+	acts          []readmodel.DeskActivity // its activity, newest first (as kept)
 	// defaultName is the local default project's name (作業メモ) as last read: the task
 	// prompt's guide line says it ("": not read, the default name)
 	defaultName string
 	// anchors: what hangs on each Asana task, newest change first (anchor.go)
 	anchors []readmodel.DeskAnchorSummary
+	// awaiting: the tasks whose local conversation awaits the user's reply, the newest
+	// question first (awaiting.go)
+	awaiting []readmodel.AwaitingReply
 	// seen is the newest activity seen in 手元の動き (kept with the layout): what is newer
 	// and by an agent is counted as unread in the sidebar.
 	seen int64
@@ -77,9 +84,9 @@ type deskState struct {
 
 type (
 	deskTickMsg struct{}
-	deskRevMsg  struct {
-		rev int64
-		err error
+	revsMsg     struct {
+		revs readmodel.Revs
+		err  error
 	}
 	// deskTargetMsg: where an activity row of 手元の動き leads (enter).
 	deskTargetMsg struct {
@@ -99,11 +106,12 @@ func (m *Model) deskTick() tea.Cmd {
 	return tea.Tick(m.deps.DeskPoll, func(time.Time) tea.Msg { return deskTickMsg{} })
 }
 
-func (m *Model) readDeskRev() tea.Cmd {
+// readRevs reads the desk's revision and Asana's cache's, in one statement.
+func (m *Model) readRevs() tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
-		rev, err := st.Query().DeskRev(m.ctx)
-		return deskRevMsg{rev: rev, err: err}
+		revs, err := st.Query().Revs(m.ctx)
+		return revsMsg{revs: revs, err: err}
 	}
 }
 
@@ -130,17 +138,49 @@ func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
 	case deskTickMsg:
 		m.expireDeskNotice()
 		// (the approvals an agent queued meanwhile are counted too: approval.go)
-		return tea.Batch(m.readDeskRev(), m.loadApprovals(), m.deskTick()), true
-	case deskRevMsg:
-		if msg.err != nil || (m.desk.revKnown && msg.rev == m.desk.rev) {
-			return nil, true // (an error: tried again at the next tick)
-		}
-		m.desk.rev, m.desk.revKnown = msg.rev, true
-		return m.reloadDesk(), true
+		return tea.Batch(m.readRevs(), m.loadApprovals(), m.deskTick()), true
+	case revsMsg:
+		return m.onRevs(msg), true
 	case deskTargetMsg:
 		return m.goToDeskTarget(msg), true
 	}
 	return nil, false
+}
+
+// onRevs takes the revisions just read: what another process changed is read again, the
+// desk's (reloadDesk) or Asana's cache's (reloadAsana), each once when both changed.
+func (m *Model) onRevs(msg revsMsg) tea.Cmd {
+	if msg.err != nil {
+		return nil // tried again at the next tick
+	}
+	desk := !m.desk.revKnown || msg.revs.Desk != m.desk.rev
+	m.desk.rev, m.desk.revKnown = msg.revs.Desk, true
+	asana := app.AsanaChangedElsewhere(m.desk.asanaRev, m.desk.asanaRevKnown, msg.revs)
+	m.desk.asanaRev, m.desk.asanaRevKnown = msg.revs.Asana, true
+	switch {
+	case asana && desk:
+		cmd := m.reloadAsana()
+		if m.showing(overlayAnchor) { // the rest of reloadDesk
+			cmd = tea.Batch(cmd, m.loadAnchor(m.anchorView.gid))
+		}
+		return cmd
+	case asana:
+		return m.reloadAsana()
+	case desk:
+		return m.reloadDesk()
+	}
+	return nil
+}
+
+// reloadAsana reads Asana's cache again after another process changed it (Issue #283), as
+// a sync's end does: the sidebar, the list, the open detail and the unsent count. Nothing
+// is asked of Asana, and nothing is said in the footer.
+func (m *Model) reloadAsana() tea.Cmd {
+	cmds := []tea.Cmd{m.loadScopes(), m.loadTasks(), m.loadOutbox()}
+	if g := m.detailGID(); g != "" {
+		cmds = append(cmds, m.loadDetail(g))
+	}
+	return tea.Batch(cmds...)
 }
 
 // reloadDesk reads again what shows the desk: the sidebar (with the activity), the list
@@ -670,18 +710,12 @@ func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	case app.DeskKindProject:
 		return m.selectProjectScope(msg.act.TargetGID, "")
 	case app.DeskKindTask:
-		r := msg.read
-		switch {
-		case r.MovedTo != "": // sent to Asana: the Asana task it became
+		if r := msg.read; r.MovedTo != "" { // sent to Asana: the Asana task it became
 			return m.openTaskDetail(r.MovedTo)
-		case r.Task == nil:
-		case r.Task.ParentGID == "" && len(r.Task.Memberships) > 0:
-			if cmd, ok := m.selectProjectScopeOK(r.Task.Memberships[0].ProjectGID, r.Task.GID); ok {
-				return cmd
-			}
-			return m.openTaskDetail(r.Task.GID)
-		default: // a subtask
-			return m.openTaskDetail(r.Task.GID)
+		}
+		// (where the TUI starts at a task opens it the same way: start.go)
+		if cmd, ok := m.openTaskAt(msg.read); ok {
+			return cmd
 		}
 	}
 	if msg.act.ProjectGID != "" {
@@ -691,6 +725,22 @@ func (m *Model) goToDeskTarget(msg deskTargetMsg) tea.Cmd {
 	}
 	m.status = tDeskGoneNamed.F(m.lang, msg.act.Name)
 	return nil
+}
+
+// openTaskAt opens the task read where taskPlace says: selected in its project, else full
+// screen (false: nothing known to open).
+func (m *Model) openTaskAt(r app.TaskRead) (tea.Cmd, bool) {
+	target, project, detailOnly := taskPlace(r)
+	switch {
+	case target == "":
+		return nil, false
+	case detailOnly || project == "":
+		return m.openTaskDetail(target), true
+	}
+	if cmd, ok := m.selectProjectScopeOK(project, target); ok {
+		return cmd, true
+	}
+	return m.openTaskDetail(target), true
 }
 
 // selectProjectScope opens project (a scope of the sidebar) in the list, selecting task
@@ -759,23 +809,28 @@ func sendingDestinations(ctx context.Context, l i18n.Lang, st *app.UseCases, row
 
 // deskTaskRight is what a local-only task's row shows on its right, before the due date:
 // that it is being looked for in Asana, or who last changed it (deskWho), styled, and its
-// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth).
-func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (string, int) {
+// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth). With reply,
+// a task awaiting the user's reply shows "? AI·2分" (when the agent asked, Issue #282),
+// always in the local color; marked says it did.
+func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected, reply bool) (text string, width int, marked bool) {
 	if !t.Place.IsDesk() || w < deskWhoMinWidth || t.SendingTo != "" {
-		return "", 0
+		return "", 0, false
 	}
-	text, recent := "", false
-	if t.MaybeInAsana {
+	recent := false
+	switch {
+	case t.MaybeInAsana:
 		text = tDeskMaybeRow.In(m.lang)
-	} else if t.MaybeOnGitHub {
+	case t.MaybeOnGitHub:
 		text = tDeskMaybeGitHubRow.In(m.lang)
-	} else {
+	case reply && t.AwaitingReply:
+		text, recent, marked = m.awaitingAgo(t.AwaitingReplyAt), true, true
+	default:
 		text, recent = deskWho(m.lang, t, m.deps.Now())
 	}
 	if text == "" {
-		return "", 0
+		return "", 0, false
 	}
-	width := ansi.StringWidth(text)
+	width = ansi.StringWidth(text)
 	switch {
 	case selected:
 	case recent:
@@ -783,7 +838,7 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected bool) (s
 	default:
 		text = m.st.dim.Render(text)
 	}
-	return text, width
+	return text, width, marked
 }
 
 // deskDetailHead is the top of the detail of a local-only task: that it stays on this

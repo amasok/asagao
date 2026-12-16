@@ -55,6 +55,9 @@ var (
 	// The start of the reason of a confirmed custom field change dropped because Asana's
 	// value changed after it was confirmed (stored: both languages are read back).
 	tBeforeChanged = i18n.New("確かめたあとで", "After it was confirmed,")
+	// The reason of a change dropped because what it changes was deleted in Asana (stored:
+	// both languages are read back, Discard.DeletedInAsana).
+	tDeletedInAsana = i18n.New("Asana で削除されています (%s)", "deleted in Asana (%s)")
 
 	tAttachments  = i18n.New("添付ファイルを取得できませんでした: %w", "could not fetch the attachments: %w")
 	tTemplatePlan = i18n.New("このワークスペースのプランでは、%sを API で使えません (Asana が 402 を返しました)",

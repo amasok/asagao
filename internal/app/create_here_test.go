@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -33,6 +34,16 @@ func TestCreateHere(t *testing.T) {
 		{"a subtask ignores the project", CreateHereInput{Parent: "123", Project: "p1", Section: "s9"},
 			[]string{"CreateTaskLocal"},
 			task.NewTask{ParentGID: "123"}},
+		// the type quick add read (Issue #280 段 2)
+		{"a milestone", CreateHereInput{Project: "p9", Section: "s9", Subtype: "milestone"},
+			[]string{"CreateTaskLocal"},
+			task.NewTask{ProjectGID: "p9", SectionGID: "s9", Subtype: "milestone"}},
+		{"a custom type", CreateHereInput{Project: "p9", Section: "s9", Subtype: task.SubtypeCustom, CustomType: "ct1"},
+			[]string{"CreateTaskLocal"},
+			task.NewTask{ProjectGID: "p9", SectionGID: "s9", Subtype: task.SubtypeCustom, CustomType: "ct1"}},
+		{"an approval subtask", CreateHereInput{Parent: "123", Subtype: "approval"},
+			[]string{"CreateTaskLocal"},
+			task.NewTask{ParentGID: "123", Subtype: "approval"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, text := newFake(), &fakeText{}
@@ -45,7 +56,7 @@ func TestCreateHere(t *testing.T) {
 				t.Errorf("calls %q, want %q", st.calls, tc.calls)
 			}
 			tc.want.Name, tc.want.DueOn = "牛乳を買う", "2026-11-17"
-			if st.created[0] != tc.want {
+			if !reflect.DeepEqual(st.created[0], tc.want) {
 				t.Errorf("created %+v, want %+v", st.created[0], tc.want)
 			}
 			if !st.createdAt[0].Equal(now) {

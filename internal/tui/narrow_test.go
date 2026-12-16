@@ -40,7 +40,7 @@ func pickAt(t *testing.T, h *harness, v string) {
 
 func TestNarrowTagsToggleOpenAndMatch(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("h", "j", "j", "j", "l") // the project: everyone's tasks
+	h.key("h", "j", "j", "j", "j", "l") // the project: everyone's tasks
 	h.key("T")
 	pickAt(t, h, "g1") // #買い物: t1
 	if h.m.picker == nil {
@@ -101,7 +101,7 @@ func TestNarrowTagPickerChosenFirst(t *testing.T) {
 
 func TestNarrowAssigneesInProject(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("h", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "l")
 	h.run(h.m.openAssigneeFilterPicker())
 	if h.m.picker == nil || h.m.picker.kind != pickAssigneeFilter {
 		t.Fatalf("assignee chooser: %q", h.m.status)
@@ -144,7 +144,7 @@ func TestNarrowAssigneesNotOnMyTasks(t *testing.T) {
 	if got := listGIDs(h); len(got) == 0 || strings.Contains(h.screen(), "@Partner") {
 		t.Fatalf("My Tasks ignores the assignees: %v\n%s", got, h.screen())
 	}
-	h.key("h", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "l")
 	if got := listGIDs(h); !reflect.DeepEqual(got, []string{"t4"}) || !strings.Contains(h.screen(), "@Partner") {
 		t.Fatalf("they apply again in the project: %v", got)
 	}
@@ -260,7 +260,7 @@ func TestNarrowBadges(t *testing.T) {
 
 func TestNarrowEmptyListSaysAssignee(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("h", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "l")
 	h.m.list.assigneeFilters = []namedGID{{gid: "nobody", name: "誰か"}}
 	h.run(h.m.loadTasks())
 	if s := h.screen(); !strings.Contains(s, "担当者で絞り込んでいます") {

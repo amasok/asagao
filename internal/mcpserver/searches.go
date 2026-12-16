@@ -65,5 +65,8 @@ func (s *Server) runSavedSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, RunSavedSearchOutput{}, err
 	}
 	tasks, err := s.query().ListTasks(ctx, f)
+	if err == nil { // (the rows awaiting the user's reply are marked, as list_tasks marks them, Issue #282)
+		err = s.query().FillAwaitingReply(ctx, tasks)
+	}
 	return nil, RunSavedSearchOutput{Search: x, TasksOutput: TasksOutput{Tasks: tasks, Count: len(tasks)}}, err
 }

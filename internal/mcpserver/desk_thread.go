@@ -20,9 +20,10 @@ import (
 func (s *Server) addThreadWriteTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "add_local_comment", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)},
 		Description: "Write in the local thread of an Asana task (gid: the Asana task's): a comment kept on this computer only, " +
-			"never sent to Asana and notifying no one. Use it for your progress notes, findings and questions to the user while you " +
+			"never sent to Asana and notifying no one. Use it for your questions and reports to the user while you " +
 			"work on the task (add_comment posts to Asana, where its members see it). get_task shows the thread as local_thread; " +
-			"update_comment / delete_comment change or delete your own comments of it."}, s.addLocalComment)
+			"update_comment / delete_comment change or delete your own comments of it. Your comment last in the thread marks it as " +
+			"awaiting the user's reply (list_tasks awaiting_reply): put notes that need no reply in a local subtask's notes instead."}, s.addLocalComment)
 	addTool(s, srv, &mcp.Tool{Name: "send_comment_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Send one of your own comments of an Asana task's local thread (gid: its desk: gid) to that task as an Asana comment, " +
 			"posted as the logged-in user with a line at the end saying an agent sent it (the user's [write] agent_comment_footer, " +

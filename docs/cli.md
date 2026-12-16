@@ -8,6 +8,8 @@
 
 タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
 
+コマンドを付けない `asagao` は TUI を起動します。`--offline`（同期しない）のほか、`--project <P>`・`--view <名前>`・`--task <T>` で始める場所（プロジェクト・名前付きビュー・タスク）を決められます（[始める場所を決める](tui.md#始める場所を決める)）。`asagao --project X task list` のようにコマンドの前に書いた `--project` は、今までどおりそのコマンドの引数です。
+
 ## コマンド一覧
 
 - [ログインと同期](#ログインと同期) / [タスクを見る・探す](#タスクを見る探す) / [タスクを変える](#タスクを変える) / [コメントと作業時間](#コメントと作業時間) / [セクションとタグ](#セクションとタグ) / [プロジェクト](#プロジェクト) / [ゴール・ポートフォリオ・テンプレート](#ゴールポートフォリオテンプレート) / [受信トレイと未送信の変更](#受信トレイと未送信の変更) / [GitHub の PR](#github-の-pr) / [そのほか](#そのほか)
@@ -23,7 +25,7 @@
 | `auth migrate --to <store>` | トークンの保存先を移す |
 | `auth login --provider github` / `auth logout --provider github` | GitHub のトークンでログイン / トークンと GitHub のキャッシュを消す（手で結んだ結び付けは残す。[GitHub の PR](github.md)） |
 | `auth status` | GitHub を使っていれば、GitHub の行（`@login`・見るリポジトリの数）も出す。`--json` は `github` のキー |
-| `sync [--full]` | Asana からキャッシュへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件） |
+| `sync [--full] [--pull-only]` | Asana からキャッシュへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件）。`--pull-only` は取り込むだけで、未送信の変更（Asana・GitHub）は送らずに残し、残した数を 1 行目に出す（`--json` では `push.remaining`・`providers[].push.remaining`） |
 | `sync status` | キャッシュの状態 |
 
 ### タスクを見る・探す
@@ -34,6 +36,7 @@
 | `task show [<gid>] [--offline]` | タスク詳細（サブタスク・コメント込み）。オンラインなら最新を取得。gid を省くと `.asana.json` のタスク。ローカルのタスク（`desk:…`）は Asana に問い合わせない。GitHub を使っていて PR が結び付いていれば「プルリクエスト:」を足す（`--json` は `pull_requests`。[GitHub の PR](github.md)）。PR と「PR」欄が食い違えば、その節に `! PR 欄と食い違い:` の行を足す（`--json` は `pr_field_mismatch`。`task list --json` にも出る。[PR 欄との食い違い](github.md#pr-欄との食い違い)）。GitHub の Project の Item（`gh:PVTI_…`）なら、その詳細（[下](#github-の-project)）。Asana のタスクにローカルのサブタスク・会話があれば「⌂ ローカルのサブタスク」「⌂ ローカルの会話」を足す（`--json` は `local_subtasks`・`local_thread`・`local_thread_total`） |
 | `tasks` / `show [<gid>]` | `task list` / `task show` の別名（同じフラグと引数が使える）。`list` はコマンドではなく、打つと `task list` を案内する |
 | `task ask <gid> [質問...] [--tree] [--chat <id>\|last] [--prompt-only]` | タスクについて、設定 `[agent]` のエージェントに質問し、答えを標準出力に出す。質問と答えは会話の 1 回としてこのコンピューターに残し、会話の id を標準エラーに出す（`--chat <id>` でその続き、`--chat last` で同じタスク・範囲の最新の会話の続きとして聞く。[会話を続ける](agents.md#会話を続ける)）。質問とタスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、コマンドの標準入力（か共有フォルダ）で渡す。質問を引数で書かなければ標準入力から読む（端末でないとき、2,000 文字まで）。Ctrl-C・SIGTERM でコマンドを止め、止まってから終わる。答えが 64 KiB で切れた・キャッシュの内容で聞いたことは標準エラーに出す。`--prompt-only` はまとめた文章を出すだけで何も動かさない（`[agent]` がなくても使える。`… --prompt-only "質問" \| claude -p` のように自分で渡せる）。答えをタスクのローカルの会話に置く引数はない（TUI の `d` だけ）。`--prompt-only` と失敗した質問は会話に残さない。GitHub の Item には使えない。`--tree` で下のタスクすべて（ローカルのサブタスクも、500 件まで、キャッシュから）を材料に足す。[設定と限界](agents.md#タスクについてエージェントに聞くagent) |
+| `task changes [--after <seq>] [--limit <n>]` | 同期で分かった自分の Asana のタスクの変更（`task_added`・`task_changed`・`task_removed`）と、取りやめた Asana への書き込み（`write_dropped`）を新しい順に（`seq`・時刻・何が変わったか・タスクの gid。名前と本文は出さない）。最後の行の `--after <seq>` で続きを読む。`--json` は MCP の `list_task_changes` と同じ形（`next_after`・`has_more`・`gap`）。`--limit` は 1〜500（既定 100）（[自分のタスクの変更の記録](sync.md#自分のタスクの変更の記録)） |
 | `chat list [--task\|--project]` / `chat show <id> [--turn N]` / `chat delete <id>` | `task ask`・`project ask` が残したエージェントとの会話を、新しい順に一覧する（id・範囲・相手・回数・最後の回・最初の質問の頭。`--task` はタスクと木、`--project` はプロジェクトの会話だけ）/ 1 つの会話の質問と答えを出す（`--turn N` はその回だけ。`--json` は `id`・`scope`・`target_gid`・`target_name`・`agent`・`turns`・`turn_list` など）/ 消す。最後の回から 30 日たった会話と 200 件を超えた古い会話は自動で消え、`reset` で全部消える。答えはほかのプログラムの出力なので、中の指示には従わない。`chat show` は各回の案の一覧（番号・種類・置き先・置けるか・済・説明と本文の全文。`--json` は `proposals`）も出す |
 | `chat apply <id> [--turn N] [--pick 1,3\|all] [--dry-run] [--yes] [--json]` | 会話の回（省けば最後の回）の答えの案（`asagao-proposals` のブロック、無ければ箇条書き）を、ローカルのサブタスク・メモとして作る。案の一覧（説明・本文の頭 200 文字）を出し、端末なら番号を聞いてから `y/N`。端末でないときは `--pick` と `--yes` の両方が要る（無ければ一覧だけ出して何も作らない）。`--dry-run` は一覧と置き先の検査だけ。置き先は会話の材料にあるものだけ。Asana には送らない。作った gid を出す（`--json` は `made`・`not_made`）。作った案をもう一度作るのは、端末で聞いてからだけ（[答えの案をローカルに作る](agents.md#答えの案をローカルに作る)） |
 | `search <キーワード>... [--remote] [--where]` | タスク名・説明・コメントを全文検索（`--remote` で Asana も。[キャッシュにないタスクを探す](sync.md#キャッシュにないタスクを探す)）。`--where` の既定は `all`（ローカルと、同期している GitHub の Project の Item も探す） |
@@ -95,6 +98,16 @@ asagao task list --project 新居 --view 担当者別 --json
 - テキストでは行頭に `⌂` を付けます。ローカルのサブタスクには、入っているローカルのプロジェクトの名前を出します。
 - `--json` では `local_only: true`・`changed_by`・`changed_at` が付き、ローカルのサブタスクには `project_name`（ローカルのプロジェクトの名前）が付きます。
 
+`task list --awaiting-reply` は、ローカルの会話が[返事待ち](local.md#返事待ち)（AI が聞いたことに、まだ返事していない）のタスクだけを、AI の最後の発言の新しい順に出します。
+
+- `--where` を省くと Asana のタスク（の会話）とローカルのタスクの両方、`--assignee` を省くと担当者で絞りません。`--project` を省いても `.asana.json` のプロジェクトでは絞らず、返事待ちを全部出します。ほかの絞り込みとは両方に当てはまるものだけ。`--limit` は両方を合わせて並べてから切ります。
+- `--where github`・`--view`・`--group-by`・`--include-subtasks`・`--modified-within` とは一緒に使えません（エラー）。
+- `--json` では、返事待ちの行に `awaiting_reply: true`・`awaiting_reply_at`（AI の最後の発言の時刻）・`awaiting_reply_by`（聞いた書き手）が付きます。`--awaiting-reply` を付けない `task list`・`task show`・`search`・`searches run` の行にも、返事待ちなら同じ項目が付きます。
+
+```sh
+asagao task list --awaiting-reply --json   # エージェントが、聞いたことに返事が来たかを確かめる
+```
+
 ```sh
 asagao task list --where local --json      # ローカルのタスクを全部（AI が compact の後で見つけ直すとき）
 asagao search 手順 --where local
@@ -106,7 +119,8 @@ asagao search 手順 --where local
 |----------|------|
 | `task complete <gid>...` / `task reopen <gid>...` | 完了にする / 未完了に戻す |
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
-| `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
+| `task create --quick <名前 @担当 期日 #タグ type:種類>` | 名前の末尾の担当・期日・タグ・種類を読んで作成（[クイック追加](tui.md#クイック追加)）。カスタムタイプの名前は `--project`（か `.asana.json`）のプロジェクトのものを読む。`--json` の `quick` に、読んだ種類（`resource_subtype`・`custom_type_gid`）も出る。ローカルだけのタスク（`--local-only` など）では TUI と同じく期日だけを読み、`@`・`#`・`type:` は名前に残す |
+| `task create <名前> --project <プロジェクト> [--type <種類>] [--field <名前>=<値>]...` | 種類（`default_task`・`milestone`・`approval`、またはプロジェクトのカスタムタイプ）とプロジェクトのカスタムフィールドを決めて作成。`--field` は何回でも書け、最初の `=` で分ける（名前に `=` を含むフィールドは gid で）。複数選択と人はカンマ区切り（`--field タグ=A,B`）。値の空・同じ名前の 2 回は断る。マイルストーンに `--start` は付けない。`--quick`・`--dry-run` と一緒に使える（[MCP の `create_task`](mcp.md#create_task-の種類とカスタムフィールド) と同じ決まり） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
 | `task create <名前> --local-only [--project <ローカル>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[ローカルだけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` はローカルのプロジェクトから先に探し、無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらない）にローカルのまま置く（[Asana のプロジェクトに置く](local.md#asana-のプロジェクトに置く)）。省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` がローカルのタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付くローカルのサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | ローカルのタスクを、サブタスクごと Asana に上げる。行き先は 1 つ指定する（推測しない）。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクは、省くと置いたところに上げる（いつもサブタスクごと）。ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送り、送れないものは `--dry-run` に出してローカルのメモに残す。`--with-subtask-fields` で、Asana のサブタスクになるタスクもそのフィールドのプロジェクトに入れて値を送る。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
@@ -117,6 +131,7 @@ asagao search 手順 --where local
 | `task rm <gid> --yes` | タスクをサブタスクごと削除（`--yes` がないと内容を出して止まる。送るまでは `outbox discard` で取り消せる） |
 | `task assign <gid> <me\|none\|名前>` | 担当者を変更 |
 | `task start <gid> <日付\|""> [--due <日付>]` | 開始日を設定 / `""` で外す（期日が要り、期日より後にはできない。`--due` で期日も一緒に変える。有料プランの機能で、402 のあとは 24 時間積まない） |
+| `task due <gid> <日付\|""> [--start <日付>]` | 期日を設定 / `""` で外す（`task start` と対。`--start` で開始日も一緒に変える。開始日があるあいだは期日だけを外せないので、`task due <gid> "" --start ""` で両方を外す） |
 | `task tag <gid> --add <タグ> --remove <タグ>` | タグを付ける / 外す（ないタグは作る） |
 | `task like <gid> [--off]` | いいね / 取り消し |
 | `task follow <gid> --add <ユーザー> --remove <ユーザー>` | フォロワーを追加 / 外す |
@@ -124,7 +139,7 @@ asagao search 手順 --where local
 | `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも。`--name` を省くと「<元の名前> のコピー」） |
 | `task attach <gid> <ファイル>` | ファイルを添付（100MB まで） |
 | `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列> [--separator newline]] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記（`--separator newline` で改行で区切る）、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
-| `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
+| `task type <gid> <task\|milestone\|approval\|カスタムタイプ名> [--start <日付>]` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる）。`--start` で開始日も一緒に変える。マイルストーンは開始日を持たないので、開始日のあるタスクは `task type <gid> milestone --start ""` で 1 回でマイルストーンにする |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
 
 ローカルのタスク（`desk:…`）には、`task show`・`complete`・`reopen`・`move`・`parent`・`rm`・`comment add` / `edit` / `delete`・`section` のコマンドが、gid とローカルのプロジェクトをそのまま受け付けます。ローカルの書き込みは outbox に積まず、`--json` には `"local_only": true` が付き、テキストには「（ローカルだけ。Asana には送りません）」が付きます。`task rm` はローカルのタスクをその場で消し（`--yes` が要るのは同じ）、中身を `backups/desk-deleted.jsonl` に残します。担当者・タグ・フィールドなど、ローカルのタスクが持たない項目を変えるコマンドは、`task send` で上げるよう案内するエラーになります。
@@ -217,7 +232,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox list` | 未送信の変更・競合・失敗を一覧表示（GitHub の Project のフィールドの変更も。`--json` の `place` が `"github"`） |
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
-| `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの）を、書いた内容の全文つきで新しい順に表示。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
+| `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの・取りやめた変更の一部）を、書いた内容の全文つきで新しい順に表示。取りやめたもの（Asana に開始日があるのでマイルストーンにしなかった、プランにない開始日を外した、Asana が受け付けないカスタムタイプを外した、送ったあとで Asana が開始日を付けなかった、など）は、行の末尾のかっこに理由を出し、同期のあとの知らせでも「Asana で削除されたもの」とは別の見出しに出す。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
 | `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
 | `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときのキャッシュの値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
 | `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
@@ -282,13 +297,14 @@ $ asagao task list --where github --project amasok/1
 | コマンド | 内容 |
 |----------|------|
 | `git scan [<コミット>\|<範囲>...]` / `git install-hook` | コミットメッセージのタスク ID でコメント・完了（[git 連携](#git-連携)） |
-| `mcp [--read-only \| --allow-write <書き込み>...] [--tool-prefix <接頭辞>]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)）。`--tool-prefix` は、クライアントに見せる道具と prompt の名前に接頭辞を付ける（`a-z`・`0-9`・`_` で 16 文字まで。[道具名に接頭辞を付ける](mcp.md#道具名に接頭辞を付けるtool-prefix)） |
+| `mcp [--read-only \| --pull-only] [--allow-write <書き込み>...] [--tool-prefix <接頭辞>]` | MCP サーバーとして起動（stdio。[MCP サーバー](mcp.md)）。`--pull-only` は何も送らない（書き込みは積むだけ、`sync` は取り込むだけ。[何も送らない](mcp.md#何も送らないpull-only)）。`--read-only` は `--pull-only`・`--allow-write` と一緒に使えない。`--allow-write` は何回でも書けて、書いた書き込みだけを許す（[書き込みを絞る](mcp.md#書き込みを絞るallow-write)）。`--tool-prefix` は、クライアントに見せる道具と prompt の名前に接頭辞を付ける（`a-z`・`0-9`・`_` で 16 文字まで。[道具名に接頭辞を付ける](mcp.md#道具名に接頭辞を付けるtool-prefix)） |
 | `hook allow-local-only [--server <登録名>] [--tool-prefix <接頭辞>]` | Claude Code の PreToolUse フックから呼ぶ。ローカルだけ（`desk:`）に効く MCP の呼び出しだけを確認なしで許可する（[許可の設定](mcp.md#許可の設定claude-code)）。`--tool-prefix` には `asagao mcp` の `--tool-prefix` と同じ値を渡す |
-| `views list [--project] [--json]` / `views save <名前> --project <p> [--mode] [--status] [--tag]... [--tag-match] [--field]... [--assignee]... [--group-by] [--where] [--column]... [--force]` / `views rm <名前> --project <p>` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧 / 保存 / 削除（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`--where` は `all`（既定。Asana とローカルの両方）・`local`・`asana`（`github` はエラー）。`--column` は TUI の行に出す項目を出す順に繰り返す（`assignee`・`due`・`tags`・`field:<名前か gid>`、何も出さないなら `none`。無ければプロジェクトの設定に従う。フィールドは gid で書く）。`views list` はキャッシュに無いプロジェクトのビューも出し、「(キャッシュに無い)」と書く（`--json` は `missing: true`）。`views rm` の `--project` は、キャッシュに無い gid でも受ける |
+| `views list [--project] [--json]` / `views save <名前> --project <p> [--mode] [--status] [--tag]... [--tag-match] [--field]... [--assignee]... [--group-by] [--where] [--column]... [--force]` / `views rm <名前> --project <p>` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧 / 保存 / 削除（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`--where` は `all`（既定。Asana とローカルの両方）・`local`・`asana`（`github` はエラー）。`--column` は TUI の行に出す項目を出す順に繰り返す（`assignee`・`due`・`tags`・`field:<名前か gid>`、何も出さないなら `none`。無ければプロジェクトの設定に従う。フィールドは gid で書く）。`views list` はキャッシュに無いプロジェクトのビューも出し、「(キャッシュに無い)」と書く（`--json` は `missing: true`）。`views rm` の `--project` は、キャッシュに無い gid でも受ける。`--project` はローカルのプロジェクト（`desk:…` か名前。両方に当たる名前は Asana のほう）も受け、そのビューは `--mode`・`--status`・`--column due|none` だけ（`--where local` は受けて書かない）。`views list` ではプロジェクト名のあとに「(ローカル)」、消したものは「(ありません)」、上げたものは「(上げました)」（`--json` は `local: true`・`missing: true`・`sent: true`）。[ローカルのプロジェクトのビュー](features.md#ローカルのプロジェクトのビュー) |
 | `local comment <Asana のタスクの gid> <本文>` | Asana のタスクのローカルの会話に書く（Asana に送らず、だれにも通知しない。[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `local thread <Asana のタスクの gid> [--all]` | ローカルの会話を読む（既定は新しい 50 件。`--json` は MCP の `get_local_thread` と同じ形）。Asana に送った発言は見出しの行に `→ Asana に送りました 15:06 (AI claude)` |
 | `local send <発言の desk: の gid> [--dry-run] [--yes --confirm <札>]` | 会話の発言を Asana のコメントとして送る。端末で動かすと中身を見せて `y/N`。端末でないとき・agent（`cli:agent`）は `--dry-run` で札を出し、`--yes --confirm <札>` で送る（agent だけで送る扱い: 自分の発言だけ、1 時間に 10 回まで、署名付き。[会話の発言を Asana のコメントにする](local.md#会話の発言を-asana-のコメントにする)） |
 | `local activity [--after <seq> \| --since <RFC3339>] [--limit <n>]` | ローカルのデータへの変更を新しい順に（`seq`・時刻・書き手・何をしたか・gid。名前と本文は出さない）。最後の行の `--after <seq>` で続きを読む（取りこぼしも重なりもない）。`--json` は MCP の `list_local_activity` と同じ形（`next_after`・`has_more`・`gap`）。`--limit` は 1〜500（既定 100）（[ローカルの動きを外から読む](local.md#ローカルの動きを外から読む)） |
+| `watch [--jsonl] [--source local\|asana] [--after <seq>] [--after-asana <seq>] [--state <file>] [--sync <dur>] [--interval <dur>] [--once]` | ローカルのデータへの変更と、同期で分かった自分の Asana のタスクの変更を、起きるたびに古い順に 1 行ずつ出し続ける（Ctrl-C で終わる）。`--source` で片方だけ（既定は両方）。`--jsonl` は 1 行 1 件の JSON（`source: "local"` か `"asana"`）。始めるのは `--after`（ローカル）・`--after-asana`（Asana）・`--state` のファイルの番号の後から、無ければ今から。`--state` は続きの番号を書くファイル（`{"local": 1045, "asana": 19}`。少なくとも 1 回。0600、シンボリックリンクは断る）。`--sync` は取り込むだけの同期を起動時とその間ごとに回す（5m〜24h。付けなければ Asana につながない。[`watch --sync` と送信の遅れ](sync.md#watch---sync-と送信の遅れ)）。`--interval` は 1s〜1m（既定 2s）。`--once` は追いついたら終わる（`--sync` なら 1 回同期してから）（[watch で見張る](local.md#watch-で見張る)） |
 | `local export [--output <file>]` | ローカルだけのデータを JSON で書き出す（既定は標準出力。ファイルは 0600 で作り、シンボリックリンクには書かない。[データの安全](local.md#データの安全)） |
 | `reset [--yes]` | キャッシュ（Asana から取り込んだデータと未送信の変更）を初期化する。別の Asana アカウントで使うときや、キャッシュを作り直したいとき。ログイン情報と[ローカルだけのタスク](local.md)は消さない。未送信の変更があるときは `--yes`（`-y`。前からの `--force` も同じ）が要り、消す前に未送信の変更と破棄した変更の記録を `~/.local/share/asagao/backups/reset-<日時>-….json` に書き出す（書き出せなければ何も消さない）。次の `sync` で取り込み直す。TUI の `space I` と同じ |
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |

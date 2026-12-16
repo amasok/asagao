@@ -42,6 +42,16 @@ type pull struct {
 	unansweredInARow int
 	unanswered       error
 	res              *Result
+	// record: the changes to my tasks are recorded as the tasks are stored (Issue #279,
+	// design-asana.md 3 章); only Run's pull sets it, not OpenProject's nor
+	// FetchCompleted's. nil records nothing.
+	record *pullRecord
+}
+
+// pullRecord is what a pull records the changes to my tasks with (store.UpsertPulledTasks).
+type pullRecord struct {
+	me    string
+	since time.Time
 }
 
 func newPull(res *Result) *pull {
@@ -87,6 +97,9 @@ func (s *Puller) upsert(ctx context.Context, pl *pull, tasks []model.Task) error
 		}
 	}
 	pl.res.Tasks += len(tasks)
+	if pl.record != nil {
+		return s.Store.UpsertPulledTasks(ctx, tasks, pl.record.me, pl.record.since)
+	}
 	return s.Store.UpsertTasks(ctx, tasks)
 }
 
@@ -693,6 +706,9 @@ func (s *Puller) OpenProject(ctx context.Context, projectGID string, withComplet
 	}
 	pl := newPull(&res)
 	mode := s.Cfg.newMode(s.serverNow())
+	if (st != readmodel.TasksOpen && st != readmodel.TasksAll) || withCompleted {
+		defer bumpAsanaRev(ctx, s.Store) // it writes the cache (Issue #283)
+	}
 	if st != readmodel.TasksOpen && st != readmodel.TasksAll {
 		s.progress("Project %s", ref.Name)
 		if err := s.pullProject(ctx, pl, projectRef{ref.GID, ref.Name, ref.WorkspaceGID}, st, mode); err != nil {
@@ -731,6 +747,7 @@ func (s *Puller) FetchCompleted(ctx context.Context) (res Result, err error) {
 		return res, err
 	}
 	pl := newPull(&res)
+	defer bumpAsanaRev(ctx, s.Store) // it writes the cache (Issue #283)
 	err = s.pullCompleted(ctx, pl, s.Cfg.newMode(s.serverNow()), "")
 	res.Duration = s.clock().Sub(started)
 	return res, err

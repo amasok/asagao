@@ -42,7 +42,7 @@ func msgsOf(cmd tea.Cmd) []tea.Msg {
 	}
 }
 
-func narrowOpenProject(h *harness) { h.key("h", "j", "j", "j", "l") }
+func narrowOpenProject(h *harness) { h.key("h", "j", "j", "j", "j", "l") }
 
 // A toggle never writes into the slices a running load was given, even with spare room.
 func TestNarrowAttackToggleDoesNotWriteIntoLoadsSlice(t *testing.T) {

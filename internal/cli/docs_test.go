@@ -61,6 +61,8 @@ var englishDocsJapanese = map[string]string{
 	"明日":                  "a relative date quick add reads in either language (input)",
 	"明後日":                 "a relative date quick add reads in either language (input)",
 	"昨日":                  "a relative date quick add reads in either language (input)",
+	"`マイルストーン`":           "a task type quick add's type: reads in either language (input)",
+	"`承認`":                "a task type quick add's type: reads in either language (input)",
 	"`＠`":                 "the full-width sign quick add reads (input)",
 	"`＃`":                 "the full-width sign quick add reads (input)",
 	"⌂ ローカルの会話":           "agent-guide's text, which names the screens' words in both languages (quoteBoth)",

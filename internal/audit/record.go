@@ -67,6 +67,7 @@ const (
 	ReasonPlan            = "plan"
 	ReasonOffline         = "offline"
 	ReasonNotAllowed      = "not_allowed" // asagao mcp --allow-write does not allow it (Issue #188)
+	ReasonPullOnly        = "pull_only"   // asagao mcp --pull-only sends nothing (Issue #272)
 	ReasonOther           = "other"
 )
 
