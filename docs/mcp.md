@@ -499,10 +499,12 @@ claude mcp add -s user asana -- asagao mcp --pull-only --allow-write add_local_c
 - 書き込みの道具は今までどおり出し、キャッシュと未送信の変更に積むだけにします。返事は `sent: false` と、利用者が同期したとき（TUI か `asagao sync`）に送られる、という `note` です。`send_to_asana`（タスク）・`send_to_github`・`send_comment_to_asana` も積むだけで、送るのは利用者の同期です。
 - `sync` は、`pull_only` を付けなくても取り込むだけです。利用者が TUI・CLI で積んだ変更も、このサーバーの書き込みも送りません。残した数は `note` に出ます。
 - 未送信の変更を通らずにすぐ Asana に書く道具（`create_task_from_template`・`create_project_from_template`・`duplicate_project`）は一覧に出さず、名前で呼ばれても何も書かずに断ります（記録の `reason.code` は `pull_only`）。ほかにもすぐ Asana に書く操作（ローカルのプロジェクトを送る `send_to_asana`、プロジェクトのアーカイブ・メンバーの変更、プロジェクトの作成）は、呼べても断ります。
+- `resolve_outbox` の `retry`・`keep_local` は積み直すだけなので使えます。積まれた変更を送らずに捨てる `discard`・`keep_remote` は、利用者の変更を消してしまうので断ります（記録の `reason.code` は `pull_only`）。捨てるかどうかは、利用者が TUI か `asagao outbox` で決めます。
 - 送らない守りは、Asana・GitHub への接続の側に置いています。返事を作る所の分かれ道を忘れても送られません。
 - `--allow-write` と一緒に使えます。`--allow-write` で上の 3 つを名指しすると、起動のときに断ります（許しても使えないため）。`--read-only` と一緒には使えません（`--read-only` も何も送りません。書き込みの道具が要らなければ `--read-only` だけを付けます）。
 - エージェントの指示（instructions）と `sync` の説明は、このサーバーが送らないことを書いた形になります（[instructions](#instructions)）。
 - 書いたものは、利用者の同期で送られるまで Asana に届きません。**TUI を開いている間は、TUI の裏の同期（5 分ごと）と、TUI で書くたびの同期でも送られます。** 確かめてから送るなら、TUI を閉じて `asagao outbox list` で中身を見てから `asagao sync` します。1 件ずつ承認してから送りたいときは、`--require-approval` と一緒に使います（[承認待ち](#承認待ちwrite-approval)）。
+- **守るのは MCP の道具だけです。** エージェントにシェルを許していると、`asagao sync`・`asagao outbox`・書き込みのコマンドで送れてしまいます。Claude Code なら settings.json の `permissions.deny` に `Bash(asagao sync*)` などを入れてください（`Bash(asagao *)` ごと deny にすると確かです）。`--read-only` も同じです。
 
 ## 道具名に接頭辞を付ける（`--tool-prefix`）
 
