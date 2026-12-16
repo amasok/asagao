@@ -169,6 +169,36 @@ func TestWhereAddedNotShownSaysSo(t *testing.T) {
 	}
 }
 
+// In a local project searched, a task added is a local-only one: never "added to Asana",
+// and not shown under "Asana only" (Issue #274).
+func TestWhereAddedInLocalProjectSearch(t *testing.T) {
+	st := fixtureStore(t)
+	w := newDeskWriter(t, st, desk.ByCLI, testNow.Add(-time.Hour))
+	memo := w.project("作業メモ")
+	w.task(desk.NewTask{ProjectGID: memo, Name: "メモを書く"})
+	h := deskHarness(t, st, 140, 30)
+	h.openDeskProject("作業メモ")
+	h.key("/")
+	h.typeText("メモ")
+	h.key("enter")
+
+	h.chooseWhere(whereLocal)
+	h.key("a")
+	h.typeText("メモの続き")
+	h.key("enter")
+	if strings.Contains(h.m.status, "Asana に追加しました") || len(h.ops()) != 0 {
+		t.Errorf("local only: %q, %d ops", h.m.status, len(h.ops()))
+	}
+
+	h.chooseWhere(whereAsana)
+	h.key("a")
+	h.typeText("メモの三つめ")
+	h.key("enter")
+	if !strings.Contains(h.m.status, "今の表示では見えません") || strings.Contains(h.m.status, "Asana に追加しました") || len(h.ops()) != 0 {
+		t.Errorf("Asana only: %q, %d ops", h.m.status, len(h.ops()))
+	}
+}
+
 func TestWhereNotOnMyTasksOrLocalProject(t *testing.T) {
 	h, _ := whereHarness(t)
 	h.chooseWhere(whereLocal)
