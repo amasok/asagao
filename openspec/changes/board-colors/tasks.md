@@ -13,7 +13,7 @@
 
 ## 2. 一覧の行とボードの 1 行の表示 (design.md 6 章)
 
-- [ ] 2.1 tui (`internal/tui/view.go` `taskLine`): 名前の頭に金の `◆ `、後ろの `◆` を外す、承認の印を紫、期日を `m.dueStyle`。選んでいる行も `◆` を頭に
-- [ ] 2.2 tui (`internal/tui/board.go` `cardLine`): 部分ごとに描く形に組み直し、2.1 と同じ色 (design.md 6 章)
-- [ ] 2.3 テスト: design.md 10 章の「一覧」。今のリストの行のテストの期待 (名前の後ろの `◆`、灰の期日) を直す
-- [ ] 2.4 docs: docs/tui.md・docs/en/tui.md の印の表 (`◆`・`[承認待ち]`)
+- [x] 2.1 tui (`internal/tui/view.go` `taskLine`): 名前の頭に金の `◆ `、後ろの `◆` を外す、承認の印を紫、期日を `m.dueStyle`。選んでいる行も `◆` を頭に
+- [x] 2.2 tui (`internal/tui/board.go` `cardLine`): 部分ごとに描く形に組み直し、2.1 と同じ色 (design.md 6 章)
+- [x] 2.3 テスト: design.md 10 章の「一覧」。今のリストの行のテストの期待 (名前の後ろの `◆`、灰の期日) を直す
+- [x] 2.4 docs: docs/tui.md・docs/en/tui.md の印の表 (`◆`・`[承認待ち]`)

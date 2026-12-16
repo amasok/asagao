@@ -83,8 +83,8 @@ Some marks mean different things depending on where they appear (`●` and other
 | `↑` | There are changes not sent to Asana yet (never on local tasks) |
 | `⏳` | An agent's change awaits your approval (approve or discard it under "Awaiting approval" in `!`; in the detail, on the fields it changes) |
 | `↳3` / `▾3` | The number of subtasks. Closed / opened below |
-| `◆` | A milestone |
-| `[Pending]` (waiting for approval), `[Bug: In progress]` | The approval state / the custom type and its status |
+| `◆` (gold) | A milestone (before the name) |
+| `[Pending]` (waiting for approval, purple), `[Bug: In progress]` | The approval state / the custom type and its status |
 | `[waits 2]` | The number of incomplete tasks it is waiting on (dependencies) |
 | `[High]` | The value of an important custom field (single or multi select) |
 | `[PR Changes 2 CI failed]`, `[PR In review +1]` | Of the linked GitHub PRs, the one that most needs attention ([GitHub PRs](github.md)). The state is `Changes` (changes requested; red), `Approved` (green), `In review` (yellow), `Open`, `Draft`, `Merged` (dim). The number is unresolved threads, `CI failed` is red, ` ext` is a PR by an outside person, `+1` is other PRs. All dim if the information was fetched more than an hour ago |

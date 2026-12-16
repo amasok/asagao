@@ -75,6 +75,7 @@ const (
 	spanLocal     spanRole = iota // ⌂, a local task among Asana's
 	spanMilestone                 // ◆ before a milestone's name
 	spanApproval                  // an approval's mark ([承認待ち] …)
+	spanMuted                     // the marks and fields after a one-line card's name (cardLine)
 )
 
 // span is a part of a name line's text, bytes [start, end), drawn in its role's color.
@@ -506,6 +507,8 @@ func (m *Model) renderSpans(text string, spans []span, content lipgloss.Style, f
 		switch {
 		case sp.role == spanLocal:
 			style = m.st.localText
+		case sp.role == spanMuted:
+			style = m.st.dim
 		case faded:
 		case sp.role == spanMilestone:
 			style = lipgloss.NewStyle().Foreground(m.st.milestone)

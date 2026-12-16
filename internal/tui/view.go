@@ -883,8 +883,24 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	}
 	due := shortDue(m.lang, t.DueOn, m.deps.Now())
 	extra := fieldBadges(t)
+	// A milestone's ◆ is at the head of its name, in gold; an approval's mark, the first of
+	// its badges, is purple: bytes [apStart, apEnd) of extra (Issue #268 design 6 章).
+	ms := ""
+	milestone := t.GitHub == nil && t.ResourceSubtype == "milestone"
+	if milestone {
+		ms = markMilestone + " "
+	}
+	apStart, apEnd := 0, 0
 	if badges := format.TaskBadges(m.lang, *t); badges != "" {
-		extra = " " + badges + extra
+		if milestone {
+			badges = strings.TrimSpace(strings.TrimPrefix(badges, markMilestone))
+		}
+		if i := strings.Index(badges, "]"); t.ResourceSubtype == "approval" && strings.HasPrefix(badges, "[") && i > 0 {
+			apStart, apEnd = 1, 1+i+1
+		}
+		if badges != "" {
+			extra = " " + badges + extra
+		}
 	}
 	extra += ghExtra
 	// The mark of the pull requests (design 7 章「印」), in its colors: extra is dim but it.
@@ -947,11 +963,11 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if rightW > 0 {
 		rightCol = rightW + 1
 	}
-	nameW := max(4, w-checkW-1-ansi.StringWidth(local)-dueW-1-rightCol)
+	nameW := max(4, w-checkW-1-ansi.StringWidth(local)-ansi.StringWidth(ms)-dueW-1-rightCol)
 	name := ansi.Truncate(t.Name+extra, nameW, "…")
 
 	if selected {
-		plain := check + " " + local + padRight(name, nameW) + " "
+		plain := check + " " + local + ms + padRight(name, nameW) + " "
 		if rightW > 0 {
 			plain += right + " "
 		}
@@ -965,41 +981,54 @@ func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, s
 	if sending {
 		nameStyle = m.st.dim
 	}
-	dueStyle := m.st.dim
-	switch {
-	case t.DueOn != "" && t.DueOn < today && !t.Completed:
-		dueStyle = m.st.overdue
-	case t.DueOn == today:
-		dueStyle = m.st.today
-	}
+	faded := t.Completed || sending
 	if sending {
 		check = m.st.dim.Render(check)
 	}
 	if local != "" {
 		local = m.st.localText.Render(markLocal) + " "
 	}
+	if ms != "" {
+		msStyle := lipgloss.NewStyle().Foreground(m.st.milestone)
+		if faded {
+			msStyle = nameStyle
+		}
+		ms = msStyle.Render(markMilestone) + " "
+	}
 	// Style the task name and project separately so the project reads as secondary.
 	styledName := nameStyle.Render(ansi.Truncate(t.Name, nameW, "…"))
 	if rest := nameW - ansi.StringWidth(t.Name); rest > 0 && extra != "" {
 		base := extra[:len(extra)-len(anchor)]
-		styled := m.st.dim.Render(base)
-		if hasPR {
-			after := base[prAt+1+len(pr.Text()):]
-			styled = m.st.dim.Render(base[:prAt]+" ") + m.prBadge(pr)
-			if after != "" {
-				styled += m.st.dim.Render(after)
+		// base is muted, but the approval's mark and the pull requests' mark.
+		var b strings.Builder
+		at := 0
+		put := func(from, to int, s string) {
+			if from > at {
+				b.WriteString(m.st.dim.Render(base[at:from]))
 			}
+			b.WriteString(s)
+			at = to
 		}
+		if apEnd > apStart && !faded {
+			put(apStart, apEnd, m.st.approval.Render(base[apStart:apEnd]))
+		}
+		if hasPR {
+			put(prAt+1, prAt+1+len(pr.Text()), m.prBadge(pr))
+		}
+		if at < len(base) {
+			b.WriteString(m.st.dim.Render(base[at:]))
+		}
+		styled := b.String()
 		if anchor != "" {
 			styled += m.st.localText.Render(anchor)
 		}
 		styledName += ansi.Truncate(styled, rest, "…")
 	}
-	line := check + " " + local + padRight(styledName, nameW) + " "
+	line := check + " " + local + ms + padRight(styledName, nameW) + " "
 	if rightW > 0 {
 		line += right + " "
 	}
-	return line + dueStyle.Render(padLeft(due, dueW))
+	return line + m.dueStyle(t, today).Render(padLeft(due, dueW))
 }
 
 func (m *Model) highlight(s string, w int, selected, focused bool) string {
