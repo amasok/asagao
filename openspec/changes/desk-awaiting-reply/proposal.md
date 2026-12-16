@@ -11,13 +11,13 @@
 
 ## 何を変えるか
 
-- **返事待ちの決まり** (design.md 2 章): タスクの会話の、数える発言 (Asana から写した発言と `system` の発言を除く) のうち最後のものが AI (`cli:agent`・`mcp`・`mcp:*`) なら「返事待ち」。人 (`tui`・`cli`) がそのあとに書けば外れる。完了したタスクは返事待ちにしない。状態は持たず、読むたびに会話から求める。
+- **返事待ちの決まり** (design.md 2 章): タスクの会話の、数える発言 (Asana から写した発言と `system` の発言を除く) のうち最後のものが AI (`cli:agent`・`mcp`・`mcp:*`) なら「返事待ち」。人 (`tui`・`cli`) がそのあとに書けば外れる。完了したタスクは返事待ちにしない。エージェントには「会話は人に聞くとき、メモは説明に」と案内する (design.md 2.1)。状態は持たず、読むたびに会話から求める。
 - **同じ決まりを 2 つに使う**: ローカルのタスク (`desk:`) の会話と、Asana のタスクに付けたローカルの会話 (#151 の `⌂ 会話`)。
 - **TUI** (design.md 4 章):
   - ローカルのタスクの行の右に `? AI·2分` (青)。Asana のタスクの行の `⌂ 会話 3` を `⌂ 会話 3 ? AI·2分` に。
   - サイドバーの「⌂ ローカル」の節に「⌂ 返事待ち N」。選ぶと、返事待ちのタスクを新しい質問の順に、質問の 1 行目を添えて並べる。
   - 詳細の会話の見出しに「? 返事待ち」。
-- **CLI・MCP** (design.md 5 章): `task list --json` と `list_tasks` の行、`task show --json` と `get_task` に `awaiting_reply` (と `awaiting_reply_at`)。絞り込みの `task list --awaiting-reply` と `list_tasks {awaiting_reply: true}`。
+- **CLI・MCP** (design.md 5 章): `task list --json` と `list_tasks` の行、`task show --json` と `get_task` に `awaiting_reply` (と `awaiting_reply_at`・`awaiting_reply_by`。エージェントは自分の聞いたものだけを選べる)。絞り込みの `task list --awaiting-reply` と `list_tasks {awaiting_reply: true}`。
 - **文書** (design.md 7 章): `docs/local.md`・`docs/tui.md`・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と英語版。
 
 ## 変えないこと
@@ -30,5 +30,5 @@
 
 - タスクを開いただけで返事待ちを消すこと (決めること 2)。消すのは、返事する・タスクを完了する・AI の発言を消す、のどれか。
 - ビュー (`views.toml`) の条件と並べ替えの鍵 (決めること 4)。
-- `search_tasks` の絞り込みと行の `awaiting_reply`。
+- `search_tasks`・`task search` の絞り込み (行には `awaiting_reply` が付く)。
 - Asana のコメント (Asana に送った会話) を数えること。数えるのはローカルの会話だけ。

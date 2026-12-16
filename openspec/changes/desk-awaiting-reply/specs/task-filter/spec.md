@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 返事待ちで絞る
-`asagao task list --awaiting-reply` と MCP の `list_tasks {awaiting_reply: true}` は、返事待ち (local-tasks の「返事待ちの決まり」) のタスクだけを、最後の AI の発言の新しい順に返す (MUST)。`where` を渡さないときは Asana のタスクとローカルのタスクの両方を読み、担当者を渡さないときは担当者で絞らない。ほかの絞り込みとは AND で効く。`where` が `github` だけのときと、`view`・`group_by`・`include_subtasks` と一緒のときは断る。絞り込みはビューに保存しない。
+`asagao task list --awaiting-reply` と MCP の `list_tasks {awaiting_reply: true}` は、返事待ち (local-tasks の「返事待ちの決まり」) のタスクだけを、最後の AI の発言の新しい順に返す (MUST)。`where` を渡さないときは Asana のタスクとローカルのタスクの両方を読み、担当者を渡さないときは担当者で絞らない。ほかの絞り込みとは AND で効く。`limit` は、両方の置き場所の行を合わせて並べたあとに切る。`where` が `github` だけのときと、`view`・`group_by`・`include_subtasks`・`modified_within_days` (`--modified-within`) と一緒のときは断る。絞り込みはビューに保存しない。
 根拠: Issue #282 (design.md 5.2)
 
 #### Scenario: 既定で両方を読む
@@ -13,9 +13,13 @@
 - **THEN** エラーで終わる
 
 ### Requirement: 行に返事待ちを付ける
-`task list --json`・`list_tasks` の行と、`task show --json`・`get_task` は、返事待ちのタスクにだけ `awaiting_reply: true` と `awaiting_reply_at` (最後の AI の発言の時刻、RFC 3339) を付ける (MUST)。返事待ちでないタスクには、どちらも出さない。一覧は返事待ちを 1 回の読み出しで求め、行ごとに読み直さない。
+`task list --json`・`list_tasks` の行と、`task show --json`・`get_task` は、返事待ちのタスクにだけ `awaiting_reply: true`・`awaiting_reply_at` (最後の AI の発言の時刻、RFC 3339)・`awaiting_reply_by` (その書き手) を付ける (MUST)。返事待ちでないタスクには、どれも出さない。一覧は返事待ちを 1 回の読み出しで求め、行ごとに読み直さない。
 根拠: Issue #282 (design.md 5.1・5.3)
 
 #### Scenario: 返事待ちでない行
 - **WHEN** 会話の最後が人の発言のタスクを `task list --where local --json` で読む
-- **THEN** その行に `awaiting_reply` も `awaiting_reply_at` も無い
+- **THEN** その行に `awaiting_reply`・`awaiting_reply_at`・`awaiting_reply_by` のどれも無い
+
+#### Scenario: limit より多い返事待ち
+- **WHEN** 返事待ちが Asana のタスクに 3 件、ローカルのタスクに 3 件あり、`list_tasks {awaiting_reply: true, limit: 2}` を呼ぶ
+- **THEN** 置き場所にかかわらず、最後の AI の発言の新しい 2 件が返る
