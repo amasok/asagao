@@ -17,8 +17,8 @@ columns = ["tags", "field:1209876543210"]   # 担当者と期日は出さない
 - 中身は design.md 2 章の項目の名前 (`assignee`・`due`・`tags`・`field:<gid>`) を出す順に並べたもの。手で書いたファイルと CLI・MCP の入力では `field:<名前>` も書ける (使うときに gid にする。3 章)。
 - 鍵が無い (nil) = ビューは列を決めない (プロジェクトの設定、無ければ最初の表示を使う)。
 - 何も出さないときは `columns = ["none"]` (TOML の `omitempty` は空の配列を書かないため)。`none` は 1 つだけで書く。
-- `ViewColumnWords = []string{"assignee", "due", "tags", "none"}`、`MaxViewColumns = 33` (3 + フィールド 30)。
-- `Compact` は `Columns` を変えない (順に意味があるので並べ替えも重なりの取り除きもしない。重なりは検査で断る)。
+- `ViewColumnWords = []string{"assignee", "due", "tags", "none"}`、`MaxViewColumns = 33` (3 + フィールド 30)。`field:` は 30 個まで (`maxCardFields` と同じ。TUI の ☑ を外す操作が上限で断られないため)。
+- `Compact` は `Columns` の順と中身を変えない (重なりは検査で断る)。長さ 0 (手で書いた `columns = []`) だけは nil にする (書き戻すと `omitempty` で消えるので、読んだときから「列を決めない」と同じにする)。
 - `Same` は `Columns` を順も含めて比べる (`slices.Equal`。nil と nil は同じ、nil と `["due"]` は違う)。
 - `Conditions` に `columns=tags,field:1209876543210` を足す (`views list` の表と `list_views`)。
 
@@ -32,7 +32,7 @@ CLI・MCP から来る列の名前と、手で書いた `views.toml` は信用�
 
 | 検査 | エラー |
 |---|---|
-| `len(Columns) > MaxViewColumns` | 「列は %d 個までです」 |
+| `len(Columns) > MaxViewColumns`、または `field:` が 30 個を超える | 「列は %d 個まで (フィールドは %d 個まで) です」 |
 | 項目の文字列が 120 バイトを超える | 「列の名前は %d バイトまでです」 |
 | 制御文字・タブ・改行・壊れた UTF-8 (今の `unsafe`) | `tViewControl` |
 | `ViewColumnWords` でも `field:` で始まるものでもない | 「列は assignee・due・tags・none・field:<名前か gid> のどれかにしてください (%q)」 |
@@ -55,7 +55,7 @@ CLI・MCP から来る列の名前と、手で書いた `views.toml` は信用�
 
 | 鍵 | 日本語 | 英語 |
 |---|---|---|
-| `tViewColumnsMany` | 列は %d 個までです | at most %d columns |
+| `tViewColumnsMany` | 列は %d 個まで (フィールドは %d 個まで) です | at most %d columns (%d fields) |
 | `tViewColumnLong` | 列の名前は %d バイトまでです | a column is at most %d bytes |
 | `tViewColumnForm` | 列は assignee・due・tags・none・field:<名前か gid> のどれかにしてください (%q) | a column is assignee, due, tags, none or field:<name or gid> (got %q) |
 | `tViewColumnNone` | none はほかの列と一緒に書けません | none cannot be given with other columns |
@@ -66,36 +66,43 @@ CLI・MCP から来る列の名前と、手で書いた `views.toml` は信用�
 
 ### 3.1 読み込み (`flowViews`)
 
-- `flow.Columns` に、`field:<名前>` をプロジェクトのフィールド (`CardFieldChoices`) の gid にしたものを入れる。見つからないものは `missing.columns` に入れて除く (`missingValues.count` に足し、`missingSummary` で「列 n」として知らせる)。`none` はそのまま。
+- `flow.Columns` に、`field:<名前>` をプロジェクトのフィールド (`CardFieldChoices`) の gid にしたものを入れる。見つからないものは `missing.columns` に入れて除く (`missingValues.count` に足し、`missingSummary` で「列 n」として知らせる)。gid にしたあとの重なり (手で書いた名前と gid の両方) は後ろを除く。`none` は `["none"]` のまま。
+- 列が全部見つからなかったとき (`none` でない列があったのに 1 つも残らない) は `flow.Columns = nil` にする (ビューはプロジェクトの表示に従って見え、`*` は付かない。覚えた値は 3.4 で残す)。
 - `#270` の `Where` と同じく、読み込みで `Columns` を写す (`readmodel.SavedView{…, Where: v.Where, Columns: …}`)。
 
 ### 3.2 状態
 
 ```go
-// viewColumns are the items the open view shows (design-views.md 3.2): set when a view
-// with columns was chosen, or " changed them while a view is chosen; not stored until
+// viewColumns are the items the chosen view shows (design-views.md 3.2), not stored until
 // the view is overwritten.
 type viewColumns struct {
-	project string
-	items   []string // empty: none
-	set     bool
+	project, view string // the project and the view chosen when they were set
+	items         []string // empty: none
+	set           bool
 }
 ```
 
-- `m.list.viewCols` に持つ。プロジェクトを移ったとき (`project` が開いているプロジェクトと違えば使わない) と、列を決めないビューを選んだときは `set = false`。
-- `applyView`: `lv.flow.Columns != nil` なら `set = true`・`items` (`none` は空)、nil なら `set = false`。
-- `shownItems` (design.md 2 章) は `set` なら `items` を使う。
+- 「ビューを選んでいる」は、`m.vw.chosen[project]` が今あるビューを指していること (`chosenView() (loadedView, bool)`)。`activeView` の自動の一致 (選んでいないのに中身が同じビュー) は使わない。
+- `shownItems` (design.md 2 章) が `viewCols.items` を使うのは、`set` で、`viewCols.project`・`viewCols.view` が開いているプロジェクトと `chosenView` の名前に合うときだけ。合わなければ使わない (プロジェクトを移った・別のビューを選んだ・選んだビューが消えた)。
+- `applyView`: `lv.flow.Columns != nil` なら `set = true`・`items` (`["none"]` は空)、nil なら `set = false`。
+- 選んだビューを消したとき (`onViewSaved` の削除で `chosen` が消える) は `set = false`。
 
 ### 3.3 `"` で変えたとき
 
-- **ビューを選んでいるとき** (`activeView` が `-1` でない): 変えた項目は `m.list.viewCols` に入れ (`set = true`)、store には書かない。ビューのタブに `*` が付き (`Same` が `Columns` で違う)、今の「上書き」で保存する。`"` の一覧の題は「表示する項目 · ビュー「<名前>」」(design-picker.md 1 章)。
-- **選んでいないとき**: 今と同じくプロジェクトの設定 (`ui:card_fields:<project>`) を書く。
+| 状態 | `"` で変えるもの | 一覧の先頭の行 |
+|---|---|---|
+| ビューを選んでいない | プロジェクトの設定 (今と同じ) | 「最初の表示に戻す」(変えているとき) |
+| ビューを選んでいて `set = false` (列を決めないビュー) | プロジェクトの設定 (ビューはプロジェクトに従うので、画面と保存先が合う) | 「このビューだけの表示にする」(`set = true`、`items` は今の `shownItems`) |
+| ビューを選んでいて `set = true` | `m.list.viewCols` (store には書かない) | 「プロジェクトの表示に従う」(`set = false`) |
 
-### 3.4 保存 (`currentView`・`viewToWrite`・`overwriteView`・`viewSummary`)
+- `viewCols` を変えると、ビューのタブに `*` が付き (`Same` が `Columns` で違う)、今の「上書き」で保存する。
+- 一覧の題は、`set = true` のとき「表示する項目 · ビュー「<名前>」」、ほかは「表示する項目 · <プロジェクト>」(ビューを選んでいれば後ろに「· ビュー「<名前>」はプロジェクトに従う」)。名前は `termsafe.String` を通す。
 
-- `currentView`: `set` なら `Columns = items` (空なら `["none"]`)、そうでなければ nil。
-- `overwriteView`: 見つからなかった列 (`missing.columns`) を後ろに足して戻す (`appendMissing`。消さないため)。`Columns` が nil (ビューの列を使わず、プロジェクトの表示に従う) なら足さない。
-- `saveNewView` は `currentView` のまま。
+### 3.4 保存 (`currentView`・`viewToWrite`・`overwriteView`・`saveNewView`・`viewSummary`)
+
+- `currentView`: 3.2 の条件で `viewCols` を使うときは `Columns = items` (空なら `["none"]`)、そうでなければ nil。
+- `overwriteView` (`GroupBy` と同じ形): `slices.Equal(v.Columns, lv.flow.Columns)` (`"` で変えていない) なら `v.Columns = lv.saved.Columns` (見つからない列も名前もそのまま)。変えていて `v.Columns` が nil でなければ、見つからなかった列 (`missing.columns`) を後ろに足す (`appendMissing`)。足したあと `none` がほかと一緒なら `none` を除き、上限 (2.1 の数・フィールド 30) を超える分は足さない。`v.Columns` が nil (プロジェクトに従う) なら足さない。
+- `saveNewView` は `currentView` のまま (ビューの列を使っていなければ `columns` の無いビュー = プロジェクトに従う)。
 - `viewSummary`: ビューが列を決めているとき「列 n」(n は項目の数、`none` は 0) を足す。
 
 ## 4. CLI・MCP
@@ -127,4 +134,4 @@ asagao views save bare --project Home --column none
 - `config`: `columns = ["none"]` を書いて読める、`columns` の無い古いファイルが読める。
 - `cli`: `views save --column due --column tags` → `views list` に `columns=due,tags`、`--column foo` でエラー。
 - `mcpserver`: `save_view` の `columns`、`list_views` に `columns`、知らない名前でエラー、`[]` で鍵が書かれない。
-- `tui`: 列を決めたビューを選ぶとカードとリストがその項目になる、列を決めないビューではプロジェクトの設定、ビューを選んで `"` で変えると `*` が付き store に書かれない、上書きで `columns` が入る、見つからない列が上書きで残る、ビューを選んでいないときの `"` はプロジェクトの設定に書く。
+- `tui`: 全部見つからないビューを選んでも `*` が付かず上書きで `field:999` が残る、`["due","field:999"]` で期日を外して上書きすると `["field:999"]` (none が残らない)、自動の一致しかないときの `"` はプロジェクトの設定に書く、列を決めないビューを選んでいるときの `"` はプロジェクトの設定に書く、「このビューだけの表示にする」で `*`、選んだビューを消すと `viewCols` を使わない、手で書いた名前と gid の重なりが 1 列になる、列を決めたビューを選ぶとカードとリストがその項目になる、列を決めないビューではプロジェクトの設定、ビューを選んで `"` で変えると `*` が付き store に書かれない、上書きで `columns` が入る、見つからない列が上書きで残る、ビューを選んでいないときの `"` はプロジェクトの設定に書く。

@@ -24,7 +24,7 @@
 
 開いているプロジェクトで使う表示する項目は、次の順で決める (`(m *Model) shownItems() []string`)。
 
-1. 名前付きビューを選んでいて、そのビューが `columns` を持つ (または `"` で変えた) とき: そのビューの項目 (design-views.md 3 章)。
+1. 名前付きビューを選んでいて (`m.vw.chosen` が今あるビューを指す。中身の一致だけでは選んだことにしない)、そのビューが `columns` を持つ (または `"` で変えた) とき: そのビューの項目 (design-views.md 3.2)。
 2. そうでなく、プロジェクトの設定 (`ui:card_fields:<project>`) があるとき: その項目。
 3. どちらも無いとき (最初の表示): `assignee`・`due`・`tags`、続けてプロジェクトの重要な単一・複数選択のフィールド (`app.CardFieldDefault` に当たるもの、プロジェクトの順。GitHub の Project では無し)。
 
@@ -44,7 +44,7 @@
 - `fields` は前の版のための写し (`columns` の `field:` の id を同じ順で)。新しい版は `columns` があれば `fields` を読まない。
 - 前の版の値 `{"fields":["1201","1202"]}` (`columns` が無い) は、`["assignee","due","tags","field:1201","field:1202"]` と読む (前の版のカードは 3 つをいつも出していた)。
 - 鍵が無い = 最初の表示。「最初の表示に戻す」は鍵ごと消す (`ClearCardFields`、今と同じ)。
-- 読む検査 (`parseCardFields`): 値は `maxCardFieldsRaw` (8 KiB) まで。`columns` の中の知らない名前・形の合わない id (`cardFieldIDValid`)・重なりは捨て (残りは使う)、`maxCardColumns` (33 = 3 + `maxCardFields`) 個まで。`columns` が配列でない (型違い) ときは `columns` を無かったものとして `fields` を読む。`json.RawMessage` で受けて別々に解く。
+- 読む検査 (`parseCardFields`): 値は `maxCardFieldsRaw` (8 KiB) まで。`columns` の中の知らない名前・形の合わない id (`cardFieldIDValid`)・重なりは捨て (残りは使う)、`maxCardColumns` (33 = 3 + `maxCardFields`) 個まで。要素があったのに全部捨てたとき (のちの版の知らない項目だけなど) は、`columns` を無かったものとして `fields` を読む (`fields` も無ければ最初の表示)。`[]` (要素なし) だけが「何も出さない」。`columns` が配列でない (型違い) ときは `columns` を無かったものとして `fields` を読む。`json.RawMessage` で受けて別々に解く。
 - 前の版との行き来: 前の版は `columns` を知らずに `fields` を読むので、選んだフィールドは前の版のカードにも出る (順と、外した 3 つの項目は前の版では効かない)。前の版で `"` を使うと `columns` の無い値を書くので、新しい版では 3 つの項目が先頭に戻る。スキーマは変えない。
 
 TUI の中の持ち方 (`cardfields.go`):
