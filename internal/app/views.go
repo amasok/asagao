@@ -727,7 +727,7 @@ func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy 
 		}
 		return in, err
 	}
-	if gid.IsDesk(in.Project) && !isDeskViewGID(in.Project) { // (not looked for)
+	if isDesk(in.Project) && !isDeskViewGID(in.Project) { // (not looked for)
 		return in, bad("project", i18n.Errorf(tViewProject))
 	}
 	pg, place, err := q.ResolveProjectAny(ctx, in.Project)
@@ -943,7 +943,7 @@ func (q Query) ViewProject(ctx context.Context, arg string) (string, error) {
 	if isNumericGID(arg) || isDeskViewGID(arg) {
 		return arg, nil
 	}
-	if gid.IsDesk(arg) {
+	if isDesk(arg) {
 		return "", i18n.Errorf(tViewProject)
 	}
 	pg, place, err := q.ResolveProjectAny(ctx, arg)
