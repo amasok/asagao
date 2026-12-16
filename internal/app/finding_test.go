@@ -22,6 +22,9 @@ func (s *growingStore) ListUserContacts(context.Context) ([]readmodel.UserContac
 	return s.users, nil
 }
 func (s *growingStore) ListTags(context.Context) ([]readmodel.TagCount, error) { return s.tags, nil }
+func (s *growingStore) CustomTypes(context.Context, []string) ([]readmodel.CustomTypeView, error) {
+	return nil, nil
+}
 
 // fakeFinder adds what Asana knows (users and tags by query) to the store.
 type fakeFinder struct {

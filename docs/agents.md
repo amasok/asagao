@@ -210,6 +210,7 @@ sequenceDiagram
 | ローカルだけ（`desk:`）のタスク・コメント | Asana に送らない |
 | GitHub の Item のフィールド | `dry_run` が無い。送る前に GitHub の値で決める |
 | 名前・説明・期日・完了など、ほかの変更 | 対象を広げるのは別の Issue |
+| `create_task`・`task create` の `custom_fields`（`--field`） | 作るタスクには前の値が無い。作成は承認待ち（`[write] approval`）で守る |
 | `git scan` のコメント、`send_to_asana`（`task send`）で上げるローカルの値とコメント | 同上 |
 | TUI | 人が画面で前を見て書く |
 
@@ -252,6 +253,7 @@ asagao task list --project 試作 --assignee any --redact --output tasks.json
 - 承認・却下・捨てる道具とコマンドはありません。エージェントが読めるのは `asagao approval list|show`（[コマンド](cli.md#受信トレイと未送信の変更)）と MCP の `list_approvals`・`get_approval` だけです。`confirm`・`dry_run` の札で承認待ちは飛ばせず、必須のあいだは `resolve_outbox`・`outbox resolve|retry|discard`・`asagao api` の書き込み・プロジェクトやテンプレートの作成と複製を断ります。
 - 承認するときに前の値を Asana から読み直し、送る直前にもう一度比べます。承認の後に Asana の値が変わっていれば送らずに保留にします。承認した中身と違う行・署名の合わない行・取り消した承認の行は送りません。
 - 同じ欄を先に積んだ承認待ちが決まるまで、後のものは承認できません。
+- 種類やカスタムフィールドを付けてタスクを作るときは、`create_task` の `resource_subtype`・`custom_fields`（CLI は `task create --type`・`--field`）で 1 回で渡します。1 件の承認待ちにまとまり、承認すると 1 回で作られます（カスタムタイプは同じ承認待ちの 2 行目）。作ってから `update_task` で足そうとすると、作成がまだ承認待ちのあいだは断られます。たとえばマイルストーンは `create_task {"name": "β版リリース", "project": "開発", "due_on": "2026-12-25", "resource_subtype": "milestone"}` で作ります（`start_on` は付けません）。
 - `get_approval` の `signature_checked` はいつも `false` です。読む道は署名を確かめないので、承認の証として扱わないでください。
 - 利用者は TUI のほかに、ブラウザの [asagao web](web.md) でも passkey（Touch ID など）で承認できます。web は人の入口で、承認には利用者の指が要ります。エージェントには passkey の登録・承認・鍵を消す道はありません。一覧の `web_path` は、利用者が `asagao web open <id>` で開くための目印です。自分で始めていない Touch ID の画面には触れないよう、利用者に伝えてください。
 

@@ -376,6 +376,25 @@ func (s *Store) fillCustomFields(ctx context.Context, idx map[string]*TaskSummar
 // taskCustomFields returns every custom field of a task: the ones it has values for, then
 // the fields of its projects it has no row for yet (e.g. a task created offline).
 func (s *Store) taskCustomFields(ctx context.Context, gid string) ([]CustomFieldView, error) {
+	return s.customFieldViews(ctx, `SELECT field_gid, value, display FROM (
+			SELECT field_gid, value, display, 0 AS grp, position, '' AS project FROM task_custom_fields WHERE task_gid = ?1
+			UNION ALL
+			SELECT pf.field_gid, 'null', '', 1, pf.position, pf.project_gid FROM project_custom_fields pf
+			JOIN task_memberships m ON m.project_gid = pf.project_gid AND m.task_gid = ?1
+			WHERE pf.field_gid NOT IN (SELECT field_gid FROM task_custom_fields WHERE task_gid = ?1))
+		ORDER BY grp, project, position`, gid)
+}
+
+// projectCustomFields returns the custom fields of project projectGID, without values: the
+// fields a task created in it can have (Issue #280).
+func (s *Store) projectCustomFields(ctx context.Context, projectGID string) ([]CustomFieldView, error) {
+	return s.customFieldViews(ctx, `SELECT field_gid, 'null', '' FROM project_custom_fields
+		WHERE project_gid = ?1 ORDER BY position`, projectGID)
+}
+
+// customFieldViews reads the fields query (field_gid, value, display) gives with arg, each
+// once, in its order; a field whose definition is not cached is left out.
+func (s *Store) customFieldViews(ctx context.Context, query, arg string) ([]CustomFieldView, error) {
 	defs, err := loadFieldDefs(ctx, s.db)
 	if err != nil || len(defs) == 0 {
 		return nil, err
@@ -384,13 +403,7 @@ func (s *Store) taskCustomFields(ctx context.Context, gid string) ([]CustomField
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT field_gid, value, display FROM (
-			SELECT field_gid, value, display, 0 AS grp, position, '' AS project FROM task_custom_fields WHERE task_gid = ?1
-			UNION ALL
-			SELECT pf.field_gid, 'null', '', 1, pf.position, pf.project_gid FROM project_custom_fields pf
-			JOIN task_memberships m ON m.project_gid = pf.project_gid AND m.task_gid = ?1
-			WHERE pf.field_gid NOT IN (SELECT field_gid FROM task_custom_fields WHERE task_gid = ?1))
-		ORDER BY grp, project, position`, gid)
+	rows, err := s.db.QueryContext(ctx, query, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -536,10 +549,58 @@ func (s *Store) ResolveCustomField(ctx context.Context, taskGID, arg string) (Cu
 		return CustomFieldView{}, err
 	}
 	arg = strings.TrimSpace(arg)
+	f, names, err := pickCustomField(fields, arg)
+	switch {
+	case err != nil || f.GID != "":
+		return f, err
+	case len(names) == 0:
+		return CustomFieldView{}, i18n.Errorf(tFieldNoneOnTask, arg, ErrNotFound)
+	}
+	return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
+}
+
+// ResolveProjectCustomField finds a custom field of project projectGID by gid or name, as
+// ResolveCustomField finds a task's: the fields a task created in the project can have
+// (Issue #280). A name not found says why: the project's fields were not read from Asana
+// yet (sync), Asana refused them (the plan), or the project does not have it.
+func (s *Store) ResolveProjectCustomField(ctx context.Context, projectGID, arg string) (CustomFieldView, error) {
+	fields, err := s.projectCustomFields(ctx, projectGID)
+	if err != nil {
+		return CustomFieldView{}, err
+	}
+	arg = strings.TrimSpace(arg)
+	f, names, err := pickCustomField(fields, arg)
+	if err != nil || f.GID != "" {
+		return f, err
+	}
+	var project string
+	if err := s.db.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", projectGID).Scan(&project); err != nil {
+		return CustomFieldView{}, notFound(err, "project "+projectGID)
+	}
+	if refused, err := s.ProjectCustomFieldsRefused(ctx, projectGID); err != nil {
+		return CustomFieldView{}, err
+	} else if refused {
+		return CustomFieldView{}, i18n.Errorf(tProjectFieldsRefused, arg, project, ErrNotFound)
+	}
+	if at, err := s.ProjectCustomFieldsFetchedAt(ctx, projectGID); err != nil {
+		return CustomFieldView{}, err
+	} else if at == "" {
+		return CustomFieldView{}, i18n.Errorf(tProjectFieldsUnread, arg, project, ErrNotFound)
+	}
+	if len(names) == 0 {
+		return CustomFieldView{}, i18n.Errorf(tProjectFieldsNone, arg, project, ErrNotFound)
+	}
+	return CustomFieldView{}, i18n.Errorf(tProjectFieldNotIn, arg, project, strings.Join(names, ", "), ErrNoSuchName)
+}
+
+// pickCustomField finds arg (trimmed) among fields: by gid or name (ignoring case), else a
+// unique part of a name. Several parts are an error naming them; none is the zero view and
+// the names of fields (to say which there are).
+func pickCustomField(fields []CustomFieldView, arg string) (CustomFieldView, []string, error) {
 	var partial []CustomFieldView
 	for _, f := range fields {
 		if f.GID == arg || strings.EqualFold(f.Name, arg) {
-			return f, nil
+			return f, nil, nil
 		}
 		if strings.Contains(strings.ToLower(f.Name), strings.ToLower(arg)) {
 			partial = append(partial, f)
@@ -547,22 +608,19 @@ func (s *Store) ResolveCustomField(ctx context.Context, taskGID, arg string) (Cu
 	}
 	switch len(partial) {
 	case 1:
-		return partial[0], nil
+		return partial[0], nil, nil
 	case 0:
 		var names []string
 		for _, f := range fields {
 			names = append(names, f.Name)
 		}
-		if len(names) == 0 {
-			return CustomFieldView{}, i18n.Errorf(tFieldNoneOnTask, arg, ErrNotFound)
-		}
-		return CustomFieldView{}, i18n.Errorf(tFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
+		return CustomFieldView{}, names, nil
 	}
 	var names []string
 	for _, f := range partial {
 		names = append(names, f.Name)
 	}
-	return CustomFieldView{}, i18n.Errorf(tFieldAmbiguous, arg, strings.Join(names, ", "), ErrAmbiguous)
+	return CustomFieldView{}, nil, i18n.Errorf(tFieldAmbiguous, arg, strings.Join(names, ", "), ErrAmbiguous)
 }
 
 // ParseCustomFieldValue turns user input into a value of field fieldGID. input is a string

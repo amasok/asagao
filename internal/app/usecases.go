@@ -310,19 +310,28 @@ func (u *UseCases) QuickAdd() QuickAdd { return QuickAdd{Store: u.ports.QuickAdd
 // QuickAdd reads quick-add lines (ReadQuickAdd and the functions next to it) against Store.
 type QuickAdd struct {
 	Store QuickAddStore
+	// Project is the gid of the Asana project the task goes to ("": none, as for My Tasks
+	// and subtasks): type: then also reads its custom types (Issue #280).
+	Project string
+}
+
+// In is q reading the custom types of project too.
+func (q QuickAdd) In(project string) QuickAdd {
+	q.Project = project
+	return q
 }
 
 // Candidates: see LoadQuickAddCandidates.
 func (q QuickAdd) Candidates(ctx context.Context) (QuickAddCandidates, error) {
-	return LoadQuickAddCandidates(ctx, q.Store)
+	return loadQuickAddCandidates(ctx, q.Store, q.Project)
 }
 
 // Read: see ReadQuickAdd.
 func (q QuickAdd) Read(ctx context.Context, line string, now time.Time) (QuickAddResult, error) {
-	return ReadQuickAdd(ctx, q.Store, line, now)
+	return readQuickAdd(ctx, q.Store, q.Project, line, now)
 }
 
 // ReadFinding: see ReadQuickAddFinding.
 func (q QuickAdd) ReadFinding(ctx context.Context, find NameFinder, line string, now time.Time) (QuickAddResult, error) {
-	return ReadQuickAddFinding(ctx, q.Store, find, line, now)
+	return readQuickAddFinding(ctx, q.Store, find, q.Project, line, now)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
@@ -438,7 +439,8 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	r, err := tasks.Create(ctx, app.CreateTaskInput{
 		Name: in.Name, Parent: in.Parent, Project: in.Project, Section: in.Section,
 		Due: in.DueOn, Start: in.StartOn, Assignee: in.Assignee, Notes: in.Notes, Tags: in.Tags,
-		LocalOnly: in.LocalOnly,
+		LocalOnly: in.LocalOnly, Subtype: in.ResourceSubtype, Fields: in.CustomFields,
+		Allow: s.AllowWrite.createAllowed,
 	})
 	var fe *app.FieldError
 	if errors.As(err, &fe) {
@@ -447,6 +449,8 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 			return nil, WriteOutput{}, fmt.Errorf("due_on: %w", fe.Err)
 		case "start_on":
 			return nil, WriteOutput{}, fmt.Errorf("start_on: %w", fe.Err)
+		case "resource_subtype", "custom_fields": // "custom_fields: …" (Issue #280)
+			return nil, WriteOutput{}, fe
 		}
 		return nil, WriteOutput{}, fe.Err // the assignee's error is reported as the store gives it
 	}
@@ -457,7 +461,27 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	if r.Placed != nil { // where a local-only task went (Issue #151 段 2)
 		out.Note += "; " + r.Placed.Note(s.Lang)
 	}
+	if customType(in.ResourceSubtype) && !r.LocalOnly() { // set right after the create (#59, #280)
+		note := tNoteCustomTypeAfter.In(s.Lang)
+		if s.awaitingPush(ctx) {
+			note = tNoteCustomTypeAwaiting.In(s.Lang)
+		}
+		if out.Note != "" {
+			out.Note += "; "
+		}
+		out.Note += note
+	}
 	return nil, out, nil
+}
+
+// customType reports whether a create's resource_subtype names a custom type (not one of
+// the types task.ParseSubtype reads).
+func customType(subtype string) bool {
+	if strings.TrimSpace(subtype) == "" {
+		return false
+	}
+	_, err := task.ParseSubtype(subtype)
+	return err != nil
 }
 
 // refuseUnsupported refuses, all at once, the arguments of update_task that the task's

@@ -106,7 +106,8 @@ asagao search 手順 --where local
 |----------|------|
 | `task complete <gid>...` / `task reopen <gid>...` | 完了にする / 未完了に戻す |
 | `task create <名前> [--project] [--section] [--due] [--start] [--assignee] [--notes]` | タスクを作成（プロジェクト未指定なら `.asana.json` のプロジェクト、それもなければ自分に割り当て。`--start` は開始日で、`--due` が要る） |
-| `task create --quick <名前 @担当 期日 #タグ>` | 名前の末尾の担当・期日・タグを読んで作成（[クイック追加](tui.md#クイック追加)） |
+| `task create --quick <名前 @担当 期日 #タグ type:種類>` | 名前の末尾の担当・期日・タグ・種類を読んで作成（[クイック追加](tui.md#クイック追加)）。カスタムタイプの名前は `--project`（か `.asana.json`）のプロジェクトのものを読む。`--json` の `quick` に、読んだ種類（`resource_subtype`・`custom_type_gid`）も出る。ローカルだけのタスク（`--local-only` など）では TUI と同じく期日だけを読み、`@`・`#`・`type:` は名前に残す |
+| `task create <名前> --project <プロジェクト> [--type <種類>] [--field <名前>=<値>]...` | 種類（`default_task`・`milestone`・`approval`、またはプロジェクトのカスタムタイプ）とプロジェクトのカスタムフィールドを決めて作成。`--field` は何回でも書け、最初の `=` で分ける（名前に `=` を含むフィールドは gid で）。複数選択と人はカンマ区切り（`--field タグ=A,B`）。値の空・同じ名前の 2 回は断る。マイルストーンに `--start` は付けない。`--quick`・`--dry-run` と一緒に使える（[MCP の `create_task`](mcp.md#create_task-の種類とカスタムフィールド) と同じ決まり） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
 | `task create <名前> --local-only [--project <ローカル>] [--section] [--parent desk:…] [--due] [--start] [--notes]` | Asana に送らない[ローカルだけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--project` はローカルのプロジェクトから先に探し、無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらない）にローカルのまま置く（[Asana のプロジェクトに置く](local.md#asana-のプロジェクトに置く)）。省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` がローカルのタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付くローカルのサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
 | `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | ローカルのタスクを、サブタスクごと Asana に上げる。行き先は 1 つ指定する（推測しない）。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクは、省くと置いたところに上げる（いつもサブタスクごと）。ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送り、送れないものは `--dry-run` に出してローカルのメモに残す。`--with-subtask-fields` で、Asana のサブタスクになるタスクもそのフィールドのプロジェクトに入れて値を送る。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
@@ -117,6 +118,7 @@ asagao search 手順 --where local
 | `task rm <gid> --yes` | タスクをサブタスクごと削除（`--yes` がないと内容を出して止まる。送るまでは `outbox discard` で取り消せる） |
 | `task assign <gid> <me\|none\|名前>` | 担当者を変更 |
 | `task start <gid> <日付\|""> [--due <日付>]` | 開始日を設定 / `""` で外す（期日が要り、期日より後にはできない。`--due` で期日も一緒に変える。有料プランの機能で、402 のあとは 24 時間積まない） |
+| `task due <gid> <日付\|""> [--start <日付>]` | 期日を設定 / `""` で外す（`task start` と対。`--start` で開始日も一緒に変える。開始日があるあいだは期日だけを外せないので、`task due <gid> "" --start ""` で両方を外す） |
 | `task tag <gid> --add <タグ> --remove <タグ>` | タグを付ける / 外す（ないタグは作る） |
 | `task like <gid> [--off]` | いいね / 取り消し |
 | `task follow <gid> --add <ユーザー> --remove <ユーザー>` | フォロワーを追加 / 外す |
@@ -124,7 +126,7 @@ asagao search 手順 --where local
 | `task duplicate <gid> [--name]` | 複製（サブタスク・添付・フォロワーも。`--name` を省くと「<元の名前> のコピー」） |
 | `task attach <gid> <ファイル>` | ファイルを添付（100MB まで） |
 | `task field <gid> <フィールド> [値] [--clear] [--add-option] [--append <文字列> [--separator newline]] [--dry-run] [--confirm <札>]` | カスタムフィールドを設定（`--add-option` は、選択式に無い選択肢なら足して設定する。名前が完全に一致しないものは足す）。`--append` はテキストのフィールドに追記（`--separator newline` で改行で区切る）、`--dry-run` は前・後と確認札を出し、`--confirm` は前と後が確かめたときのままのときだけ書く（[追記と確認札](#追記と確認札task-field)） |
-| `task type <gid> <task\|milestone\|approval\|カスタムタイプ名>` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる） |
+| `task type <gid> <task\|milestone\|approval\|カスタムタイプ名> [--start <日付>]` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる）。`--start` で開始日も一緒に変える。マイルストーンは開始日を持たないので、開始日のあるタスクは `task type <gid> milestone --start ""` で 1 回でマイルストーンにする |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
 
 ローカルのタスク（`desk:…`）には、`task show`・`complete`・`reopen`・`move`・`parent`・`rm`・`comment add` / `edit` / `delete`・`section` のコマンドが、gid とローカルのプロジェクトをそのまま受け付けます。ローカルの書き込みは outbox に積まず、`--json` には `"local_only": true` が付き、テキストには「（ローカルだけ。Asana には送りません）」が付きます。`task rm` はローカルのタスクをその場で消し（`--yes` が要るのは同じ）、中身を `backups/desk-deleted.jsonl` に残します。担当者・タグ・フィールドなど、ローカルのタスクが持たない項目を変えるコマンドは、`task send` で上げるよう案内するエラーになります。

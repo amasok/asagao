@@ -24,12 +24,17 @@ func (m *Model) quickCreate(line string, now time.Time, in app.CreateHereInput, 
 	if in.Local || app.LocalOnly(in.Project) || app.LocalOnly(in.Parent) || app.LocalOnly(in.Section) {
 		return m.quickCreateOnDesk(line, now, in, defaultDue, done, keep)
 	}
+	project := in.Project // type: reads its custom types; a subtask has none (Issue #280)
+	if in.Parent != "" {
+		project = ""
+	}
 	return func() tea.Msg {
-		q, err := st.QuickAdd().ReadFinding(ctx, find, line, now)
+		q, err := st.QuickAdd().In(project).ReadFinding(ctx, find, line, now)
 		if err != nil {
 			return writeDoneMsg{err: err}
 		}
 		in.Name, in.Due, in.Tags = q.Name, q.Due, q.Tags
+		in.Subtype, in.CustomType = q.Subtype, q.CustomType
 		if in.Due == "" {
 			in.Due = defaultDue
 		}
@@ -70,6 +75,9 @@ func (m *Model) quickCreateOnDesk(line string, now time.Time, in app.CreateHereI
 		status := done + termsafe.String(q.Name) + q.Summary(l)
 		if kept {
 			status += tQuickKept.F(l, tDeskMarksKept.In(l))
+		}
+		if q.TypeKept {
+			status += tQuickKept.F(l, tDeskTypeKept.In(l))
 		}
 		if keep {
 			gid = ""

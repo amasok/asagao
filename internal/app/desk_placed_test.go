@@ -116,6 +116,9 @@ func TestDeskPlacedHere(t *testing.T) {
 	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Assignee: &me}); err == nil {
 		t.Error("an assignee on a local-only task: no error")
 	}
+	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Subtype: "milestone"}); err == nil {
+		t.Error("a type on a local-only task: no error") // (Issue #280)
+	}
 	e.noOutbox()
 
 	// A section made offline: refused, saying it is not in Asana yet.

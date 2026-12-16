@@ -319,14 +319,64 @@ func restorePosition(ctx context.Context, tx *sql.Tx, gid, projectGID string, ba
 }
 
 // CreateTaskLocal inserts a task with a temporary "local:" gid and queues its creation.
+// Its type and custom fields (Issue #280) are written in the same transaction: the fields
+// fold into the create, a custom type is an update sent after it (#59). Any error writes
+// nothing.
 func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) (string, error) {
 	var gid string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
-		gid, err = createTaskTx(ctx, tx, nt, false, now)
-		return err
+		if gid, err = createTaskTx(ctx, tx, nt, false, now); err != nil {
+			return err
+		}
+		for _, f := range nt.Fields {
+			if f.Value == nil {
+				return i18n.Errorf(tCreateFieldEmpty, f.FieldGID)
+			}
+			if _, err := s.setCustomFieldTx(ctx, tx, gid, readmodel.FieldWrite{FieldGID: f.FieldGID, Value: f.Value}, now); err != nil {
+				return err
+			}
+		}
+		if nt.CustomType != "" {
+			return updateTaskLocal(ctx, tx, gid, map[string]any{"resource_subtype": task.SubtypeCustom, "custom_type": nt.CustomType}, now)
+		}
+		return nil
 	})
-	return gid, err
+	if err != nil {
+		return "", err
+	}
+	return gid, nil
+}
+
+// createSubtype checks the type nt is created with: "" or default_task (not sent),
+// milestone or approval (sent with the create), or custom with a custom type (set after
+// it), and that a milestone has no start date. It returns the type to send ("": none).
+func createSubtype(nt NewTask) (string, error) {
+	switch nt.Subtype {
+	case "", "default_task":
+		if nt.CustomType != "" {
+			return "", i18n.Errorf(tCreateTypeBad, task.SubtypeCustom)
+		}
+		return "", nil
+	case task.SubtypeCustom:
+		if nt.CustomType == "" {
+			return "", i18n.Errorf(tCreateTypeBad, nt.Subtype)
+		}
+		return "", nil // set after the create, with the custom type
+	case task.SubtypeMilestone, "approval":
+		if nt.CustomType != "" {
+			return "", i18n.Errorf(tCreateTypeBad, nt.Subtype)
+		}
+		changes := map[string]any{"resource_subtype": nt.Subtype}
+		if nt.StartOn != "" {
+			changes["start_on"] = nt.StartOn
+		}
+		if err := task.CheckMilestoneStart("default_task", "", changes); err != nil {
+			return "", err
+		}
+		return nt.Subtype, nil
+	}
+	return "", i18n.Errorf(tCreateTypeBad, nt.Subtype)
 }
 
 // createTaskTx is CreateTaskLocal within tx; completed creates the task completed (a
@@ -366,24 +416,32 @@ func createTaskTx(ctx context.Context, tx *sql.Tx, nt NewTask, completed bool, n
 			return "", err
 		}
 	}
+	subtype, err := createSubtype(nt)
+	if err != nil {
+		return "", err
+	}
 	gid := newLocalGID()
 	payload := outbox.CreateTask{Workspace: nt.WorkspaceGID, Name: nt.Name,
 		Parent: nt.ParentGID, Project: nt.ProjectGID, Section: nonEmpty(nt.SectionGID),
 		Notes: nonEmpty(nt.Notes), HTMLNotes: nonEmpty(nt.HTMLNotes), DueOn: nonEmpty(nt.DueOn),
-		StartOn: nonEmpty(nt.StartOn), Assignee: nonEmpty(nt.AssigneeGID)}
+		StartOn: nonEmpty(nt.StartOn), Assignee: nonEmpty(nt.AssigneeGID), ResourceSubtype: nonEmpty(subtype)}
+	cachedType := "default_task" // (as the column's default)
+	if subtype != "" {
+		cachedType = subtype
+	}
 	var completedAt any // NULL, as a task made not completed
 	if completed {
 		payload.Completed = &completed
 		completedAt = formatTime(now)
 	}
-	err := func() error {
+	err = func() error {
 		ts := formatTime(now)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks
 			(gid, workspace_gid, name, notes, html_notes, due_on, start_on, assignee_gid, parent_gid, created_at, modified_at,
-				completed, completed_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				completed, completed_at, resource_subtype)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			gid, nt.WorkspaceGID, nt.Name, nt.Notes, nt.HTMLNotes, nt.DueOn, nt.StartOn, nt.AssigneeGID, nt.ParentGID, ts, ts,
-			completed, completedAt); err != nil {
+			completed, completedAt, cachedType); err != nil {
 			return err
 		}
 		if nt.ParentGID != "" {

@@ -1033,8 +1033,19 @@ func (m *Model) genericLines(op outbox.Op) []string {
 		}
 		out = append(out, tApvAttachment.F(l, one(p.Source), one(p.Size), one(sha)))
 	}
+	var people map[string]string
+	if v := m.apv.screen; v != nil {
+		people = v.people
+	}
+	created := app.ApprovalCreateItems(l, op, people) // a create's type and custom fields by name (#280)
+	for _, it := range created {
+		out = append(out, "  "+one(it.Name)+": "+one(it.Value))
+	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {
+		if created != nil && slices.Contains(app.CreateApprovalKeys, k) {
+			continue
+		}
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)

@@ -136,7 +136,7 @@ func (s *Store) TaskKind(ctx context.Context, gid string) (readmodel.TaskKind, e
 	if err := rows.Err(); err != nil {
 		return k, err
 	}
-	if k.Choices, err = s.CustomTypes(ctx, projects); err != nil {
+	if k, err = s.kindIn(ctx, k, projects); err != nil {
 		return k, err
 	}
 	if k.Subtype != task.SubtypeCustom || typ == "" {
@@ -162,6 +162,19 @@ func (s *Store) TaskKind(ctx context.Context, gid string) (readmodel.TaskKind, e
 		k.Status = &v
 	}
 	return k, nil
+}
+
+// ProjectKind is the type a task created in project projectGID can be given (Issue #280):
+// the custom types the project offers (Subtype "", as the task does not exist yet).
+func (s *Store) ProjectKind(ctx context.Context, projectGID string) (readmodel.TaskKind, error) {
+	return s.kindIn(ctx, readmodel.TaskKind{}, []string{projectGID})
+}
+
+// kindIn is k with the custom types projects offer as its choices (TaskKind, ProjectKind).
+func (s *Store) kindIn(ctx context.Context, k readmodel.TaskKind, projects []string) (readmodel.TaskKind, error) {
+	var err error
+	k.Choices, err = s.CustomTypes(ctx, projects)
+	return k, err
 }
 
 // customTypeKeys are the update_task fields of a custom type change.

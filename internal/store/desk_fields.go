@@ -419,6 +419,39 @@ func (s *Store) DeskResolveField(ctx context.Context, g, arg string) (CustomFiel
 	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
 }
 
+// DeskResolvePlacedField finds, by gid or name (as DeskResolveField does), a custom field
+// local-only task nt would have once created where it says (Issue #280, design.md 4.1):
+// the fields of the Asana project it is placed in (by project, or an Asana section), or of
+// the Asana task it hangs on (directly, or under a local-only task that does). A task in a
+// local project has none.
+func (s *Store) DeskResolvePlacedField(ctx context.Context, nt desk.NewTask, arg string) (CustomFieldView, error) {
+	var fields []CustomFieldView
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		row := readmodel.DeskTaskRow{ProjectGID: nt.ProjectGID, ParentGID: nt.ParentGID}
+		if row.ParentGID == "" && row.ProjectGID == "" && desk.IsAnchor(nt.SectionGID) {
+			err := tx.QueryRowContext(ctx, "SELECT project_gid FROM sections WHERE gid = ?", nt.SectionGID).Scan(&row.ProjectGID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		var err error
+		fields, _, err = deskTaskFields(ctx, tx, row, false)
+		return err
+	})
+	if err != nil {
+		return CustomFieldView{}, err
+	}
+	arg = strings.TrimSpace(arg)
+	f, names, err := pickCustomField(fields, arg)
+	switch {
+	case err != nil || f.GID != "":
+		return f, err
+	case len(names) == 0:
+		return CustomFieldView{}, i18n.Errorf(tDeskFieldNone, arg, ErrNotFound)
+	}
+	return CustomFieldView{}, i18n.Errorf(tDeskFieldNotOnTask, arg, strings.Join(names, ", "), ErrNoSuchName)
+}
+
 // DeskSetField sets the local value of custom field fieldGID on local-only task g (value
 // in the stored form, as ParseCustomFieldValue makes it; nil clears it), never queued in
 // the outbox. It checks the value as for an Asana task (the field's type, its options

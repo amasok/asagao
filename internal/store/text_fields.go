@@ -28,6 +28,11 @@ var (
 	tFieldInProject       = i18n.New("カスタムフィールド「%s」はすでにこのプロジェクトにあります", "custom field \"%s\" is already in this project")
 	tFieldNotInThisProj   = i18n.New("カスタムフィールド「%s」はこのプロジェクトにありません", "custom field \"%s\" is not in this project")
 	tWorkspaceFieldsUnset = i18n.New("カスタムフィールド %q: このワークスペースのカスタムフィールドがまだ取得されていません（オンラインで同期してください）: %w", "custom field %q: the custom fields of this workspace have not been fetched yet (sync online): %w")
+	// The fields of a project a task is created in (Issue #280).
+	tProjectFieldsUnread  = i18n.New("カスタムフィールド %q: プロジェクト「%s」のフィールドをまだ Asana から読んでいません。sync してからもう一度試してください: %w", "custom field %q: the fields of project \"%s\" have not been read from Asana yet; sync, then try again: %w")
+	tProjectFieldsRefused = i18n.New("カスタムフィールド %q: プロジェクト「%s」のフィールドは、このワークスペースのプランでは使えません: %w", "custom field %q: the fields of project \"%s\" are not available on this workspace's plan: %w")
+	tProjectFieldsNone    = i18n.New("カスタムフィールド %q: プロジェクト「%s」にはカスタムフィールドがありません: %w", "custom field %q: project \"%s\" has no custom fields: %w")
+	tProjectFieldNotIn    = i18n.New("プロジェクト「%[2]s」にカスタムフィールド %[1]q はありません（あるもの: %[3]s）: %[4]w", "project \"%[2]s\" has no custom field %[1]q (it has: %[3]s): %[4]w")
 	tFieldArg             = i18n.New("カスタムフィールド %q: %w", "custom field %q: %w")
 
 	// Local-only tasks' values (desk_fields.go, desk_send_fields.go).

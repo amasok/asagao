@@ -80,6 +80,7 @@ var (
 	tDeskSendVisible = i18n.New("上げると Asana のメンバーに見え、ローカルからは外れます。", "Once sent, the Asana members see it, and it leaves here.")
 	// tDeskDeleteKept's argument is where it can be put back (⌂ ローカルの動き).
 	tDeskDeleteKept    = i18n.New("Asana には残っていません。消したものは「%s」から戻せます", "It is not in Asana. What is deleted can be put back from \"%s\"")
+	tDeskTypeKept      = i18n.New("ローカルのタスクは種類を持たないので、type: は名前に残しました", "a local task has no type, so type: was kept in its name")
 	tDeskMarksKept     = i18n.New("ローカルのタスクには担当とタグを付けられないので、名前に残しました", "a local task has no assignee or tags, so they were kept in its name")
 	tDeskPlacedSub     = i18n.New("「%s」のサブタスク", "subtask of \"%s\"")
 	tDeskSendDestTitle = i18n.New("「%s」を上げる先", "Send \"%s\" to")

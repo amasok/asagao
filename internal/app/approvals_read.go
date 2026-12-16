@@ -209,6 +209,9 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 			v.Readback = res.Readback
 		}
 		named = append(named, str(op.Payload, "user"), str(op.Payload, "assignee"), str(op.Payload, "workspace"))
+		if op.Kind == outbox.KindCreateTask { // its custom fields, their options and people (#280)
+			named = append(named, createFieldGIDs(op)...)
+		}
 		for _, k := range []string{"html_notes", "html_text"} {
 			_, mentions := commentLinks(str(op.Payload, k))
 			for _, m := range mentions {

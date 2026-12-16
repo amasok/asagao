@@ -515,6 +515,36 @@ func (a *WriteAllow) fieldValuesAllowed(set, adds []app.FieldValue) error {
 	return a.checkFields("append_custom_fields", false, view(adds))
 }
 
+// createAllowed checks the type and custom fields a create_task call resolved (Issue #280,
+// design.md 1.4): allowing create_task does not allow more than update_task's same
+// arguments. A type needs resource_subtype allowed (a custom type, custom_type too); each
+// field needs to be one custom_fields allows. A nil a allows every write.
+func (a *WriteAllow) createAllowed(kind app.CreateKind, fields []app.FieldValue) error {
+	if a == nil || a.tools["update_task"] {
+		return nil
+	}
+	if kind.Subtype != "" {
+		var refused []string
+		for _, arg := range []string{"resource_subtype", "custom_type"} {
+			if arg == "custom_type" && kind.CustomType == "" {
+				continue
+			}
+			if a.args[arg] == nil {
+				refused = append(refused, arg)
+			}
+		}
+		if len(refused) > 0 {
+			return &WriteNotAllowedError{Tool: "create_task", Allow: a, Args: refused}
+		}
+	}
+	for _, f := range fields {
+		if !a.allowsField("custom_fields", false, allowField{GID: f.Field.GID, Name: f.Field.Name}) {
+			return &WriteNotAllowedError{Tool: "create_task", Allow: a, Arg: "custom_fields", Field: f.Field.Name, FieldID: f.Field.GID}
+		}
+	}
+	return nil
+}
+
 // onThisServer is the sentence update_task's description ends with when a narrows it to
 // some arguments (design.md 3.5); none otherwise.
 func (a *WriteAllow) onThisServer() string {

@@ -95,7 +95,7 @@ None of these is available with `--read-only`.
 
 | Tool | What it does |
 |--------|------|
-| `create_task` | Creates a task (`start_on` for a start date too; it needs `due_on`). `local_only: true` for a local-only task ([Where tasks are created](#where-tasks-are-created)) |
+| `create_task` | Creates a task (`start_on` for a start date too; it needs `due_on`). `resource_subtype` (its type) and `custom_fields` (the project's custom fields) can be given in the same call ([Type and custom fields of `create_task`](#type-and-custom-fields-of-create_task)). `local_only: true` for a local-only task ([Where tasks are created](#where-tasks-are-created)) |
 | `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`. For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
 | `duplicate_task` / `upload_attachment` | Duplicates a task / attaches a file (the folders it can send from are [below](#upload-folders)) |
 | `delete_attachment` | Deletes an attachment (cannot be undone once sent; show the attachment with `dry_run` and ask the user first. [`dry_run` of the deletes](#dry_run-of-the-deletes)) |
@@ -166,6 +166,23 @@ With `update_task`, you can append to a text field, and check the value before a
 - Refused combinations: both `dry_run` and `confirm`; an empty `confirm` (`""` or only spaces); `dry_run` or `confirm` with other arguments (`name`, `completed` and so on; only `custom_fields`, `append_custom_fields`, `append_separator` and `add_missing_options` may come with them); `dry_run`, `confirm` or `append_custom_fields` on a GitHub item (`gh:PVTI_…`).
 - The confirm token is a hash (20 characters) of the before and after, the task and the account. It does not expire, and is kept neither on the server nor in the store. It is not proof that the user approved ([why](agents.md#append-to-custom-fields-and-check-before-and-after-writing)). It means something different from `send_to_github`'s token (random, expires in 10 minutes, required).
 - **Making it required**: with `asagao mcp --require-confirm` or the setting `[write] require_confirm = true`, a call without a token is refused, writing nothing, for `custom_fields` and `append_custom_fields` of Asana tasks and for comments on Asana (`add_comment`, `update_comment`, `delete_comment`). When `update_task` gets fields together with other arguments, the other arguments are not written either. What is covered and what is not is in [Require the confirm token](agents.md#require-the-confirm-token-write-require_confirm).
+
+### Type and custom fields of `create_task`
+
+```json
+{"name": "create_task", "arguments": {
+  "name": "Beta release", "project": "Development", "due_on": "2026-12-25",
+  "resource_subtype": "milestone",
+  "custom_fields": {"Priority": "High", "Estimate": 3}
+}}
+```
+
+- `resource_subtype`: `default_task`, `milestone`, `approval`, or the name or gid of a [custom type](features.md#custom-types) of `project`. A custom type is set right after the create (`note` says "the custom type is set right after the create"). A milestone cannot have `start_on`. A custom type needs `project`. A custom type named like a built-in type ("approval", "milestone" and so on) is given by its gid.
+- `custom_fields`: custom fields of `project` by name or gid. Values are written as for `update_task` (an option name for enum, a list of option names for multi_enum, a number, text (up to 1 KiB), a date, people). `null` and empty values are refused (a task being created has no value to clear). An option the field lacks is refused with the ones it has (there is no `add_missing_options`). Not for a subtask (`parent`) nor My Tasks. When the project's fields have not been read by a sync yet, it is refused with "sync, then try again".
+- If the type or a field is wrong, nothing is written. The type and the fields are one write with the create, so [awaiting approval](#awaiting-approval-write-approval) they make one approval (with a custom type, that approval has two entries: the create and the custom type). A type or fields cannot be added by another call to a create awaiting approval.
+- No [confirm token](#appending-to-custom-fields-and-confirm-tokens) is needed (even with `require_confirm`, the fields of a create are not covered).
+- When Asana refuses the fields as it is sent (a 402 for a plan without them: all of them; a 400, 403 or 422 naming a field or an option: that field only), the task is created without them, and what was taken out is kept as a dropped change. For a while after a 402, a create with fields is refused before it is queued. A create awaiting approval is held instead of sent: discard it and create the task again without the fields.
+- With `local_only: true`, `resource_subtype` is refused, and `custom_fields` is taken only when the task is placed in an Asana project or task: it becomes the local values of the fields of where it is placed ([local-only tasks](local.md#custom-field-values)).
 
 ### The record of the writes
 
@@ -426,6 +443,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - It can be given any number of times, and the allowances add up. `update_task` together with `update_task:completed` allows all of `update_task`; `custom_fields=PR` together with `custom_fields` allows any field.
 - Only `update_task` can be narrowed to arguments. Other tools are allowed whole; a tool allowed can write everything it writes in one call (`duplicate_project` and so on).
 - `gid`, `dry_run` and `confirm` come with any allowance of `update_task`. `append_separator` comes with `append_custom_fields`. `add_missing_options` (adds options to a field, which changes the project's field definition) does not come with `custom_fields`: only `update_task:add_missing_options` allows it.
+- Allowing `create_task` does not allow more than `update_task`'s same arguments: its `resource_subtype` and `custom_fields` follow them (all of them when `update_task` is allowed as a tool). `resource_subtype` needs `update_task:resource_subtype` (and `update_task:custom_type` for a custom type), a field needs `update_task:custom_fields=<field>`. Otherwise nothing is created and the call is refused with `create_task: …`.
 - `custom_fields` and `append_custom_fields` are allowed separately. With only `append_custom_fields=PR`, text can be added to the PR field, but it cannot be overwritten or cleared.
 - Fields are given by name or gid, separated by commas (spaces around them are trimmed). Give a field whose name has a comma by its gid. The value of `--allow-write` itself is not split at commas (one allowance per value).
 - Fields are compared after they are resolved, not as the strings passed: a field is allowed when its gid or its name (spaces around trimmed, case ignored) equals a value allowed. A gid or a part of a name cannot point at another field to get through.

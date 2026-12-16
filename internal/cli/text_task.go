@@ -96,7 +96,12 @@ var (
 
 // The writes of write.go.
 var (
-	tTasksUpdated      = i18n.NewN("%d 件を更新しました", "Updated %d task", "Updated %d tasks")
+	tTasksUpdated = i18n.NewN("%d 件を更新しました", "Updated %d task", "Updated %d tasks")
+	// --field of task create (Issue #280)
+	tFieldFlagForm  = i18n.New("--field %q: 名前=値 の形で書いてください（名前に = を含むフィールドは gid で指定します）", "--field %q: write it as name=value (give a field whose name has a = by its gid)")
+	tFieldFlagEmpty = i18n.New("--field %s: 値がありません（作るタスクには、消す値はありません）", "--field %s: no value (a task being created has no value to clear)")
+	tFieldFlagTwice = i18n.New("--field %s が 2 回指定されています", "--field %s is given twice")
+
 	tCreateDeskProject = i18n.New("--project: %q はローカルだけのプロジェクトです。そこにローカルのタスクを作るには --local-only を付けてください", "--project: %q is a local-only project. To create a local task in it, add --local-only")
 	tTaskCreated       = i18n.New("タスクを作成しました: %s", "Created the task: %s")
 	tTagsChanged       = i18n.New("タグを変更しました", "Changed the tags")
@@ -134,6 +139,10 @@ var (
 	tStartCleared      = i18n.New("開始日を外しました", "Cleared the start date")
 	tWithDueCleared    = i18n.New("%s（期日も外しました）", "%s (and cleared the due date)")
 	tWithDue           = i18n.New("%s（期日 %s）", "%s (due %s)")
+	tDueSet            = i18n.New("期日を %s にしました", "Set the due date to %s")
+	tDueCleared        = i18n.New("期日を外しました", "Cleared the due date")
+	tWithStartCleared  = i18n.New("%s（開始日も外しました）", "%s (and cleared the start date)")
+	tWithStart         = i18n.New("%s（開始日 %s）", "%s (start %s)")
 )
 
 // What confirmDelete deletes, and its refusals.

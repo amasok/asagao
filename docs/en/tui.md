@@ -1164,7 +1164,7 @@ Opened with `space Q` (goals) / `space l` (portfolios). They are read-only.
 
 ## Quick add
 
-When adding a task (`a`, subtasks `S`), you can write the assignee, due date and tags at the end of the name. In the CLI, they are read with `asagao task create --quick "<name> @assignee due #tag"`.
+When adding a task (`a`, subtasks `S`), you can write the assignee, due date, tags and type at the end of the name. In the CLI, they are read with `asagao task create --quick "<name> @assignee due #tag type:type"`.
 
 ```
 Buy milk @hanako tomorrow #groceries
@@ -1177,14 +1177,16 @@ Buy milk @hanako tomorrow #groceries
 | `@name` | The assignee. `@me` is you | `@hanako`, `@me` |
 | Due date | A relative or absolute date | `today`, `tomorrow`, `+3d`, `-1d`, `2026-12-01`, `due:tomorrow` (the Japanese words `今日` (today), `明日` (tomorrow), `明後日` (the day after tomorrow) and `昨日` (yesterday) are read too) |
 | `#name` | An existing tag (new tags are not created). Any number | `#groceries` |
+| `type:type` | The task type: `task`, `milestone` or `approval` (the Japanese names `マイルストーン` and `承認` are read too), or the name of a [custom type](features.md#custom-types) of the project you are looking at (one without spaces) | `type:milestone`, `type:Bug` |
 
 - `@name` matches a person whose name (the whole name without spaces, or one space-separated word) or the part of their email before `@` matches (with 2 or more characters, a match at the start too). When it does not narrow down to one person, it is not read.
 - It is read from the end, and stops at any other word. Words in the middle of the name, as in "tomorrow's meeting notes" or "#12 follow-up", are not read.
 - When something cannot be read (no match, several matches and so on), it stops there, leaves it in the name, and shows the reason on the status line (in the CLI, in the output).
 - Full-width `＠` and `＃` are read the same. Writing `\@` or `\#` puts the symbol into the name as it is.
+- A `type:` whose value cannot be read, or a second one (the one nearer the end is used), stops the reading there and stays in the name; the status line lists the values that can be used. Outside a project (My Tasks, subtasks with `S`), the names of custom types are not read, only the three task types. The type read is shown on the status line, as "type: Milestone". In the CLI, `type:` and `--type` cannot be used together.
 - `due:tomorrow` in the middle of the name is not read (write it at the end; the status line says it was not read).
 - Online, Asana is asked by name only when the cache has no matching person or tag ([Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)).
-- In [local projects](#local-projects), only the due date is read. Local tasks cannot have assignees or tags, so `@name` and `#name` are left as part of the name, and "a local task has no assignee or tags, so they were kept in its name" is shown.
+- In [local projects](#local-projects), only the due date is read. Local tasks cannot have assignees or tags, so `@name` and `#name` are left as part of the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. Local tasks have no type either, so `type:…` is left in the name too, and "a local task has no type, so type: was kept in its name" is shown.
 
 ## Editing in an editor
 

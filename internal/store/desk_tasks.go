@@ -40,11 +40,51 @@ func (w *deskWrite) writableTask(g string) (readmodel.DeskTaskRow, error) {
 // section when ""), after the others there; with neither, to the default project (作業メモ,
 // created in the same transaction when there is none).
 func (s *Store) DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, now time.Time) (string, error) {
+	return s.DeskCreateTaskFields(ctx, nt, nil, by, now)
+}
+
+// DeskCreateTaskFields is DeskCreateTask with the local values sets of the custom fields
+// of where the task is placed (Issue #280, design.md 4.1), checked as DeskSetFields checks
+// them and written in the same transaction: the task and its values, or nothing.
+func (s *Store) DeskCreateTaskFields(ctx context.Context, nt desk.NewTask, sets []readmodel.DeskFieldSet, by string, now time.Time) (string, error) {
 	if err := nt.Check(); err != nil {
 		return "", err
 	}
 	g := newDeskGID()
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		if err := w.createTask(g, nt); err != nil {
+			return err
+		}
+		if len(sets) == 0 {
+			return nil
+		}
+		t, err := deskTaskRow(w.ctx, w.tx, g)
+		if err != nil {
+			return err
+		}
+		usable, err := deskFieldsOf(w.ctx, w.tx, t)
+		if err != nil {
+			return err
+		}
+		for _, f := range sets {
+			if f.Value == nil || f.Append != "" || f.Check {
+				return fmt.Errorf("custom field %s: a task being created takes a value only", f.FieldGID)
+			}
+			if _, _, err := w.setField(g, usable, f.FieldGID, normalizeCFValue(f.Value)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return g, nil
+}
+
+// createTask is DeskCreateTask's write of task g within w.
+func (w *deskWrite) createTask(g string, nt desk.NewTask) error {
+	{
 		project, section, parent := nt.ProjectGID, nt.SectionGID, nt.ParentGID
 		anchor := "" // the Asana task the new task hangs on (Issue #151)
 		var parentRow readmodel.DeskTaskRow
@@ -121,11 +161,7 @@ func (s *Store) DeskCreateTask(ctx context.Context, nt desk.NewTask, by string, 
 			return err
 		}
 		return w.log(desk.ActionCreateTask, g, project, nt.Name)
-	})
-	if err != nil {
-		return "", err
 	}
-	return g, nil
 }
 
 // sectionOf checks that section is one of project's, or returns the project's first

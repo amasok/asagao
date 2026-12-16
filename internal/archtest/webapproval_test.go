@@ -81,6 +81,8 @@ var webuiAppNames = []string{
 	"ErrApprovalNotReady", "ErrApprovalNotHuman", "Clock", "ApprovalLinks", "Remote",
 	"WebRegistrar", "WebRegistration", "ErrWebRegistrationInterrupted", "ErrWebRegistrationTimeout",
 	"WebRegistrationHold",
+	// a create's type and custom fields, shown as the TUI shows them (#280, design.md 4.4)
+	"ApprovalCreateItems", "CreateApprovalKeys",
 }
 
 // webApprovalUses are the uses in f (a file of package pkg, at path rel) that break the

@@ -44,6 +44,8 @@ var (
 	tAnchorNotInSection = i18n.New("位置の目印 %s は、移動先のセクションにあるほかのタスクを指定してください", "the position anchor %s must be another task in the section moved to")
 	tTaskNotInProject   = i18n.New("タスク %s はこのプロジェクトに入っていません", "task %s is not in this project")
 	tTaskNameEmpty      = i18n.New("タスク名が空です", "the task name is empty")
+	tCreateTypeBad      = i18n.New("作るタスクの種類 %q は使えません（default_task・milestone・approval、またはカスタムタイプ）", "a task cannot be created with type %q (default_task, milestone, approval, or a custom type)")
+	tCreateFieldEmpty   = i18n.New("作るタスクのカスタムフィールド %s に値がありません", "custom field %s of the task to create has no value")
 	tNoWorkspace        = i18n.New("ワークスペースが決まりません（--project または --workspace を指定してください）", "the workspace is not known (give --project or --workspace)")
 	tStartOnFormat      = i18n.New("start_on は YYYY-MM-DD で書いてください: %q", "write start_on as YYYY-MM-DD: %q")
 	tNoFit              = i18n.New("送り待ちのコメントと status update を今の形に直す変換が渡されていません (Syncer.RichText)", "no conversion was given to bring the waiting comments and status updates to the current form (Syncer.RichText)")
