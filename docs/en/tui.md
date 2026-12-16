@@ -537,13 +537,14 @@ A card shows the assignee and the due date under the name, the tags, and a line 
 │ ☑ Tags                                              │
 │ ☐ Estimate                    Number                │
 │ ☐ Team                        Text                  │
-│ J/K or shift+↑↓ to reorder                          │
+│ J/K or shift+↑↓ to reorder · or drag                │
 ╰─────────────────────────────────────────────────────╯
 ```
 
 - The items shown (`☑`) come first in the order they are shown, then the items not shown (`☐`) in a fixed order (assignee, due date, tags, then the project's fields in its order). The dim text on the right is a field's type, and "important" for those the default shows.
 - `enter` / `space` shows an item or takes it off. An item shown goes last. The chooser stays open and the screen behind it is drawn again at once. `esc` closes it.
 - **`K` / `shift+↑`** moves the item under the cursor one up, **`J` / `shift+↓`** one down. Only the items shown can be moved ("Only the shown items can be reordered" on another). While the chooser is searched with `/`, it says "Clear the search to reorder" and nothing moves. While you type after `/`, `J` and `K` are letters.
+- **The mouse** reorders too: press a shown item's row, move up or down, and let go on the row to put it at; it moves there and is written once. While you drag, the help line says "Release to put it here · esc to cancel", and `esc` puts the order back (the chooser stays open). Pressing an item not shown only moves the cursor, and letting go where you pressed changes nothing. Nothing moves while the chooser is searched with `/`. The mouse is taken only while this chooser is open: elsewhere the terminal's own selection of text works as usual.
 - The fields are shown when they have a value, whatever their type, in the line of fields in their order: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). Up to 30 fields can be shown.
 - "Back to the default" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only on the board when you chose a width with `{` / `}`.
 - In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has the assignee, the due date and the tags only. A field no longer in the project is not shown, and goes from the choice the next time you change it.

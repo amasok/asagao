@@ -783,6 +783,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if cmd, ok := m.updateCardFieldsMouse(msg); ok { // (the mouse is on only for it: view.go)
+		return m, cmd
+	}
 	if cmd, ok := m.updateEdit(msg); ok {
 		return m, cmd
 	}

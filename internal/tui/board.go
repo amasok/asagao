@@ -659,6 +659,10 @@ type picker struct {
 	// cardfields.go)
 	cardChoices []readmodel.CardFieldChoice
 	cardState   app.CardFieldsState
+	// drag: the shown item dragged with the mouse (pickCardFields; cardfields_mouse.go);
+	// area: where renderPicker drew the item rows on the screen, for the mouse
+	drag *cardFieldsDrag
+	area pickerArea
 	// search: the words the items are narrowed by (pickersearch.go)
 	search pickerSearch
 }
@@ -730,6 +734,13 @@ func (m *Model) openSectionPicker() {
 
 func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := m.picker
+	if p.drag != nil { // while an item is dragged only esc, which puts it back (cardfields.go)
+		if msg.String() == "esc" {
+			m.endCardFieldsDrag(p)
+			m.refreshCardFields(p)
+		}
+		return m, nil
+	}
 	if p.search.typing && m.handlePickerTyping(p, msg) {
 		return m, nil
 	}
@@ -950,7 +961,8 @@ func (m *Model) renderPicker(w, h int) string {
 	p := m.picker
 	lines := m.pickerHead(w, h)
 	head := len(lines)
-	row := -1 // the cursor's row below the head
+	row := -1                            // the cursor's row below the head
+	at := slices.Repeat([]int{-1}, head) // the item on each line (-1: not an item)
 	for i, it := range p.items {
 		if !p.shown(i) {
 			continue
@@ -958,6 +970,7 @@ func (m *Model) renderPicker(w, h int) string {
 		if i == p.cursor {
 			row = len(lines) - head
 		}
+		at = append(at, i)
 		switch {
 		case it.header:
 			lines = append(lines, m.st.paneTitle.Render(it.label))
@@ -985,11 +998,17 @@ func (m *Model) renderPicker(w, h int) string {
 	}
 	if p.search.query != "" && !p.matched() {
 		lines = append(lines, m.st.dim.Render("  "+tPickerNoMatch.In(m.lang)))
+		at = append(at, -1)
 	}
 	// keep the cursor visible
 	if extra := row - pickerItemRows(h, head); row >= 0 && extra > 0 && head+extra <= len(lines) {
 		lines = append(lines[:head], lines[head+extra:]...)
+		at = append(at[:head], at[head+extra:]...)
 	}
+	// where the lines are on the screen, for the mouse (design-picker.md 3.1): below the
+	// pane's top border and title, inside its border and padding (render adds the rows
+	// above the body)
+	p.area = pickerArea{top: 2, left: 2, right: w - 3, rows: at[:min(len(at), max(0, h-3))]}
 	return m.pane(p.title, lines, w, h, true)
 }
 

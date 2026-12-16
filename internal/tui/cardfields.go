@@ -444,10 +444,14 @@ func (m *Model) showCardFields(msg cardFieldsMsg) {
 	p.cursor = nextChoosable(p.items, 0, 1)
 }
 
-// cardFieldsShown are the items project's cards show now (shownItems).
+// cardFieldsShown are the items project's cards show now (shownItems), or while an item
+// is dragged the order it is dragged to (not written until it is let go).
 func (m *Model) cardFieldsShown(p *picker) []string {
 	if p.project != m.currentProject() {
 		return nil
+	}
+	if p.drag != nil {
+		return p.drag.order
 	}
 	return m.shownItems()
 }
@@ -709,4 +713,120 @@ func (m *Model) updateCardFields(msg tea.Msg) (tea.Cmd, bool) {
 		return m.onCardFieldsSaved(msg), true
 	}
 	return nil, false
+}
+
+// pickerArea is where renderPicker drew the chooser's lines on the screen: rows[k] is the
+// item on the screen's row top+k (-1: not an item), between the columns left and right.
+type pickerArea struct {
+	top, left, right int
+	rows             []int
+}
+
+// at is the item at the screen's cell (x, y), or -1.
+func (a pickerArea) at(x, y int) int {
+	k := y - a.top
+	if x < a.left || x > a.right || k < 0 || k >= len(a.rows) {
+		return -1
+	}
+	return a.rows[k]
+}
+
+// cardFieldsDrag is a shown item dragged with the mouse (design-picker.md 3.2): the order
+// when it was pressed, and the order it is dragged to.
+type cardFieldsDrag struct {
+	item         string
+	start, order []string
+}
+
+// updateCardFieldsMouse handles the mouse while the chooser of what is shown is open
+// (design-picker.md 3): pressing a shown item starts dragging it, moving puts it at the
+// shown row under the mouse, letting go writes the order once when it changed. Anything
+// else (another button, the wheel, outside the items) does nothing.
+func (m *Model) updateCardFieldsMouse(msg tea.Msg) (tea.Cmd, bool) {
+	mm, ok := msg.(tea.MouseMsg)
+	if !ok || m.picker == nil || m.picker.kind != pickCardFields {
+		return nil, false
+	}
+	p := m.picker
+	if p.project != m.currentProject() { // moved to another project: the drag is dropped
+		m.picker = nil
+		return nil, true
+	}
+	mouse := mm.Mouse()
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		if mouse.Button != tea.MouseLeft || p.drag != nil {
+			return nil, true
+		}
+		i := p.area.at(mouse.X, mouse.Y)
+		if !p.selectable(i) {
+			return nil, true
+		}
+		p.cursor = i
+		if !p.items[i].checked {
+			return nil, true
+		}
+		if p.search.query != "" {
+			m.status = tCardFieldsOrderSearch.In(m.lang)
+			return nil, true
+		}
+		shown := m.cardFieldsShown(p)
+		if !shows(shown, p.items[i].value) {
+			return nil, true
+		}
+		p.drag = &cardFieldsDrag{item: p.items[i].value, start: slices.Clone(shown), order: slices.Clone(shown)}
+		p.note = tCardFieldsDragging.In(m.lang)
+	case tea.MouseMotionMsg:
+		if p.drag != nil {
+			m.cardFieldsDragTo(p, mouse.Y)
+		}
+	case tea.MouseReleaseMsg:
+		d := p.drag
+		if d == nil {
+			return nil, true
+		}
+		m.cardFieldsDragTo(p, mouse.Y)
+		m.endCardFieldsDrag(p)
+		var cmd tea.Cmd
+		if !slices.Equal(d.order, d.start) {
+			cmd = m.writeShownItems(p, d.order)
+		}
+		m.refreshCardFields(p)
+		return cmd, true
+	}
+	return nil, true
+}
+
+// cardFieldsDragTo puts the dragged item at the shown row on the screen's row y: the
+// first or the last one drawn when y is above or below them.
+func (m *Model) cardFieldsDragTo(p *picker, y int) {
+	first, last := -1, -1 // the screen rows (below p.area.top) of the shown items drawn
+	for k, i := range p.area.rows {
+		if i >= 0 && i < len(p.items) && p.items[i].checked {
+			if first < 0 {
+				first = k
+			}
+			last = k
+		}
+	}
+	if first < 0 {
+		return
+	}
+	i := p.area.rows[clamp(y-p.area.top, first, last)]
+	if i < 0 || !p.items[i].checked {
+		return
+	}
+	d := p.drag
+	from, to := slices.Index(d.order, d.item), slices.Index(d.order, p.items[i].value)
+	if from < 0 || to < 0 || from == to {
+		return
+	}
+	d.order = slices.Insert(slices.Delete(slices.Clone(d.order), from, from+1), to, d.item)
+	m.refreshCardFields(p)
+}
+
+// endCardFieldsDrag ends the drag (the caller writes or not) and puts back the note.
+func (m *Model) endCardFieldsDrag(p *picker) {
+	p.drag = nil
+	p.note = tCardFieldsOrderKeys.In(m.lang)
 }

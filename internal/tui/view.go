@@ -27,6 +27,11 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "asagao"
+	// The mouse only while the chooser of what is shown is open (design-picker.md 3.1): a
+	// drag reorders its items. Elsewhere the terminal keeps its own selection of text.
+	if m.picker != nil && m.picker.kind == pickCardFields {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 
@@ -40,6 +45,9 @@ func (m *Model) render() string {
 	}
 	footer := m.renderFooter()
 	bodyH := m.bodyHeightWith(footer)
+	if m.picker != nil {
+		m.picker.area = pickerArea{} // (set again when the chooser is drawn)
+	}
 	var body string
 	switch {
 	case m.showing(overlayHelp):
@@ -64,6 +72,7 @@ func (m *Model) render() string {
 		body = m.renderGoals(m.width, bodyH)
 	case m.picker != nil:
 		body = m.renderPicker(m.width, bodyH)
+		m.picker.area.top += lipgloss.Height(header) // (the rows above the body)
 	case m.showing(overlayMenu):
 		body = m.renderMenuPane(bodyH)
 	default:
