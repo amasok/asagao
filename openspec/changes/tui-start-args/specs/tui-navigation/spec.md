@@ -45,7 +45,7 @@
 - **THEN** ローカルのプロジェクトがビューなしで開き、下の行で名前付きビューを当てられないことを知らせる
 
 ### Requirement: 始める場所の引数の形を確かめる
-TUI を開く前に、`--project`・`--view`・`--task` の値の形を確かめ、外れたら TUI を開かずにエラーで終わらなければならない (MUST)。空・256 バイトを超える・端末の制御文字 (termsafe が取り除くもの)・改行・タブを含む値、gid・`desk:…`・Asana のタスクの URL のどれでもない `--task`、`local:…` の `--task`、`--project` も `--task` も無い `--view` が対象。エラーの文には渡された値を出さない。
+TUI を開く前に、`--project`・`--view`・`--task` の値の形を確かめ、外れたら TUI を開かずにエラーで終わらなければならない (MUST)。空・256 バイトを超える・端末の制御文字 (termsafe が取り除くもの)・改行・タブを含む値、gid・`desk:…`・GitHub の Project の Item の `gh:PVTI_…`・Asana のタスクの URL のどれでもない `--task`、`local:…` の `--task`、`--project` も `--task` も無い `--view` が対象。エラーの文には渡された値を出さない。
 根拠: 実装で書く (design.md 1.3)
 
 #### Scenario: ビューだけ

@@ -91,12 +91,14 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		switch {
 		case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
 			// Another asagao is syncing: the project is recorded, a sync soon fetches it.
+			// (where to start waits for that sync: startOnSync)
 			return m, m.retrySyncAfter(busyRetryMin), true
 		case msg.err != nil:
 			m.status = tProjectFetchFailed.F(m.lang, i18n.Message(m.lang, msg.err))
-			return m, nil, true
+			return m, m.startOnOpened(msg), true
 		}
-		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}
+		// where to start: the task is looked for in the list read after the fetch (start.go)
+		cmds := []tea.Cmd{m.startOnOpened(msg), m.loadScopes(), m.loadTasks()}
 		if msg.res.State == readmodel.TasksOpen && !msg.completed && m.asana() != nil {
 			cmds = append(cmds, m.openProject(msg.gid, true)) // the incomplete ones are shown first
 		}

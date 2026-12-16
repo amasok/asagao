@@ -48,7 +48,7 @@ TUI を開く前 (`runTUI` の頭、store を開く前) に、値の形だけを
 | 空、または空白だけ | `--project が空です` / `--project is empty` |
 | 256 バイトを超える | `--project が長すぎます (256 バイトまで)` / `--project is too long (256 bytes at most)` |
 | `termsafe.Safe` が偽 (制御文字・双方向の制御など、termsafe が取り除くもの)、または改行・タブを含む | `--project に使えない文字があります` / `--project has characters that cannot be used` |
-| `--task` が gid (数字・英小文字・`-`・`_`、`gid.IsServer`)・`desk:…` のどれでもない (名前を書いた、タスクでない URL (プロジェクトの URL など) で `asanaURLArgs` が直さなかった、`gh:PVTI_…` など) | `--task には gid か desk:… か Asana のタスクの URL を書いてください (名前で探すには、開いてから / で検索します)` |
+| `--task` が gid (`gid.IsServer`)・`desk:…`・`gh:…` (`gid.IsGitHub`) のどれでもない (名前、プロジェクトの URL など) | `--task には gid か desk:… か gh:PVTI_… か Asana のタスクの URL を書いてください (…)` |
 | `--task` が `local:…` (オフラインで作った、送ると変わる仮の gid) | `--task の local:… は送ると変わる仮の gid です。送ったあとの gid を書いてください` |
 | `--view` に `--project` も `--task` も無い | `--view には --project か --task を付けてください (ビューはプロジェクトごとにあります)` |
 

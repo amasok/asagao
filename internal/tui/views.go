@@ -114,6 +114,8 @@ const (
 	viewsJustLoad viewsThen = iota
 	viewsThenDigit
 	viewsThenPicker
+	// viewsThenName applies the view named by --view where the TUI starts (start.go)
+	viewsThenName
 )
 
 type viewsLoadedMsg struct {
@@ -462,6 +464,9 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 		m.vw.loading = ""
 	}
 	if msg.project != m.viewsProject() { // moved to another project meanwhile
+		if msg.then == viewsThenName {
+			return m.startOnViews(msg) // (the start goes on without the view)
+		}
 		return nil
 	}
 	m.vw.project, m.vw.views, m.vw.err = msg.project, msg.views, msg.err
@@ -469,6 +474,9 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 		m.vw.me = msg.me
 	} else {
 		m.vw.views = nil
+	}
+	if msg.then == viewsThenName {
+		return m.startOnViews(msg)
 	}
 	if msg.err != nil && msg.then != viewsJustLoad {
 		m.status = tViewsLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
