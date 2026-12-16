@@ -27,4 +27,4 @@
 - [x] 3.3 `internal/mcpserver`: `list_task_changes` (`readTools`・`toolnames.go`・`hook_prefix_test.go`・instructions に 1 行。`LocalOnlyHookRules` には足さない)
 - [x] 3.4 文書: `docs/sync.md` (記録・漏れる場合・送信の遅れ)・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md` と `docs/en/`
 - [x] 3.5 テスト: design-asana.md 10 章の 9・10
-- [ ] 3.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive watch-jsonl -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 3.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive watch-jsonl -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

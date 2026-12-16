@@ -14,7 +14,7 @@ import (
 )
 
 // The record of the changes a sync found to my Asana tasks, and of the Asana writes
-// dropped (Issue #279, openspec/changes/watch-jsonl design-asana.md 2・3 章): asana_changes,
+// dropped (Issue #279, openspec/changes/archive/2026-12-16-watch-jsonl design-asana.md 2・3 章): asana_changes,
 // read by seq (AsanaChangesAfter). A row is written in the transaction of what it records
 // (the pull of the task, its delete, the discard), so a write rolled back leaves no row.
 // It holds gids, times and fixed names only, no string that came from Asana.

@@ -935,7 +935,7 @@ CREATE TABLE agent_chat_turns (
 );
 `,
 	// 38: the changes the sync found to my Asana tasks and the Asana writes dropped (Issue
-	// #279, openspec/changes/watch-jsonl design-asana.md 2 章), read by seq (id, never used
+	// #279, openspec/changes/archive/2026-12-16-watch-jsonl design-asana.md 2 章), read by seq (id, never used
 	// again: AUTOINCREMENT). A reset keeps them; another account empties them, which
 	// asana_changes_meta.me tells (sync_state, where the account is, goes with a reset).
 	// On tasks: when a send to the task was recorded (local_sent_at) and when a sync's pull

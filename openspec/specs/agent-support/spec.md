@@ -1,7 +1,7 @@
 # agent-support Specification
 
 ## Purpose
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272) を書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279) を書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 ## Requirements
 
@@ -380,3 +380,27 @@ MCP の `sync` は引数 `pull_only` (既定 `false`) を持たなければな�
 #### Scenario: 積まれた変更を捨てさせない
 - **WHEN** `--pull-only` のサーバーで、失敗した outbox の行に `resolve_outbox` の `discard` を呼ぶ
 - **THEN** 行は残り、断った記録の `reason.code` は `pull_only`。同じ行への `retry` は通り、積み直すだけで送らない
+
+### Requirement: watch で Asana の変更の記録を流す
+`asagao watch` は `asana_changes` の行を `source: "asana"` の行 (`seq`・`at`・`op`・`task_gid`・`project_gids`・`changed`・`modified_at`、`write_dropped` は `write_kind`・`discard_id`) として流す (MUST)。`--source local|asana` で片方に絞り、`--state` は出所ごとの続き (`{"local":…,"asana":…}`) を持ち、`--after` はローカルだけ、`--after-asana` は Asana だけの始めを決める。
+根拠: Issue #279 (design-asana.md 3 章)
+
+#### Scenario: 自分のタスクの変更でエージェントが起きる
+- **WHEN** `asagao watch --jsonl --sync 5m --state s.json >> events.jsonl` が動いていて、ほかの人が自分のタスクを完了にする
+- **THEN** 次の取り込みのあと、`events.jsonl` に `{"source":"asana","op":"task_changed","changed":["completed"],…}` の行が足される
+
+### Requirement: watch の取り込むだけの同期
+`watch --sync <dur>` (5 分〜24 時間) は、取り込むだけの同期を起動時と間ごとに回す (MUST)。失敗とほかが同期中は標準エラーに 1 行出して次の間に試し、標準出力には出さない。アカウントが変わっていたら終わる。
+根拠: Issue #279 (design-asana.md 4 章)
+
+#### Scenario: オフラインの同期
+- **WHEN** `--sync` の同期がオフラインで失敗する
+- **THEN** 標準エラーに 1 行が出て、標準出力には何も足されず、ローカルの行は流れ続ける
+
+### Requirement: Asana の変更の記録を CLI と MCP で読む
+CLI `asagao task changes [--after] [--limit] [--json]` と MCP `list_task_changes` (`after`・`limit`) は、`asana_changes` を `local activity` と同じ形 (`items`・`next_after`・`has_more`・`gap`) で返す (MUST)。`list_task_changes` は `--read-only` でも出し、`asagao hook allow-local-only` では許さない。
+根拠: Issue #279 (design-asana.md 6 章)
+
+#### Scenario: 続きを読む
+- **WHEN** 前に受け取った `next_after` で `list_task_changes` を呼ぶ
+- **THEN** それより後の記録だけが返り、どの行も 1 回ずつ

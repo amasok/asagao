@@ -10,7 +10,7 @@ import (
 )
 
 // Reading the record of the changes to my Asana tasks from outside (Issue #279,
-// openspec/changes/watch-jsonl design-asana.md 3.1・6 章): what a sync found changed in my
+// openspec/changes/archive/2026-12-16-watch-jsonl design-asana.md 3.1・6 章): what a sync found changed in my
 // tasks and the Asana writes dropped, by seq, so that a watcher passing next_after back
 // reads every row once. The entry points (watch, task changes, list_task_changes) return
 // AsanaChangesPage as it is.
