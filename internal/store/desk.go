@@ -40,6 +40,8 @@ var ErrNotDesk = errors.New("not a local-only (desk:) gid")
 const (
 	deskMetaRev            = "rev"
 	deskMetaDefaultProject = "default_project"
+	// deskMetaActivityDropped is the newest id of the activity rows dropped (desk.ActivityKept).
+	deskMetaActivityDropped = "activity_dropped"
 )
 
 // deskTime formats a time for the desk tables: RFC 3339 in UTC, with nanoseconds.
@@ -82,9 +84,19 @@ func (w *deskWrite) log(action desk.Action, target, project, name string) error 
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
 	now, _ := time.Parse(time.RFC3339Nano, w.at)
-	if _, err := w.exec(`DELETE FROM desk_activity WHERE id <=
-		(SELECT id FROM desk_activity ORDER BY id DESC LIMIT 1 OFFSET ?) AND NOT (action = ? AND at >= ?)`,
-		desk.ActivityKept, string(desk.ActionSendCommentAuto), deskTime(now.Add(-time.Hour-time.Second))); err != nil {
+	const dropped = `desk_activity WHERE id <=
+		(SELECT id FROM desk_activity ORDER BY id DESC LIMIT 1 OFFSET ?) AND NOT (action = ? AND at >= ?)`
+	args := []any{desk.ActivityKept, string(desk.ActionSendCommentAuto), deskTime(now.Add(-time.Hour - time.Second))}
+	// The newest id dropped (activity_dropped, never lowered) tells a reader after an id
+	// whether rows it has not read are gone (Issue #267, design 2.3).
+	if _, err := w.exec(`INSERT INTO desk_meta(key, value)
+		SELECT ?, CAST(m AS TEXT) FROM (SELECT MAX(id) AS m FROM `+dropped+`) WHERE m IS NOT NULL
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+		WHERE CAST(excluded.value AS INTEGER) > CAST(desk_meta.value AS INTEGER)`,
+		append([]any{deskMetaActivityDropped}, args...)...); err != nil {
+		return err
+	}
+	if _, err := w.exec(`DELETE FROM `+dropped, args...); err != nil {
 		return err
 	}
 	return w.bumpRev()
@@ -145,6 +157,56 @@ func (s *Store) DeskActivity(ctx context.Context, afterID int64, limit int) ([]r
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// DeskActivityAfter reads, as one state of the store (a read-only transaction), the
+// activity rows after id after, oldest first, at most limit of them (limit <= 0: all that
+// are kept, unlike DeskActivity), whether more follow, the newest id there is and the
+// newest id dropped (Issue #267, design 5.2).
+func (s *Store) DeskActivityAfter(ctx context.Context, after int64, limit int) (readmodel.DeskActivityPage, error) {
+	var out readmodel.DeskActivityPage
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		q := `SELECT id, at, by, action, target_gid, project_gid, name
+			FROM desk_activity WHERE id > ? ORDER BY id ASC`
+		args := []any{after}
+		if limit > 0 {
+			q += " LIMIT ?"
+			args = append(args, limit+1)
+		}
+		rows, err := tx.QueryContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var a readmodel.DeskActivity
+			if err := rows.Scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name); err != nil {
+				return err
+			}
+			out.Rows = append(out.Rows, a)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if limit > 0 && len(out.Rows) > limit {
+			out.Rows, out.HasMore = out.Rows[:limit], true
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(id), 0) FROM desk_activity").Scan(&out.MaxID); err != nil {
+			return err
+		}
+		var v string
+		err = tx.QueryRowContext(ctx, "SELECT value FROM desk_meta WHERE key = ?", deskMetaActivityDropped).Scan(&v)
+		if err == nil {
+			out.Dropped, err = strconv.ParseInt(v, 10, 64)
+			return err
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		// (a store from before the key: about what was dropped, but the sends kept)
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(id) - 1, 0) FROM desk_activity WHERE action != ?`,
+			string(desk.ActionSendCommentAuto)).Scan(&out.Dropped)
+	})
+	return out, err
 }
 
 // DeskDefaultProject returns the gid of the default local project (作業メモ), creating it

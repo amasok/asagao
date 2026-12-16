@@ -191,6 +191,32 @@ const (
 	ActionSendCommentAuto Action = "send_comment_auto"
 )
 
+// What an activity row is about (ActivityTarget): the field its target_gid goes in when the
+// row is read from outside (Issue #267, design 5.1).
+const (
+	TargetTask    = "task"
+	TargetSection = "section"
+	TargetProject = "project"
+)
+
+// ActivityTarget says what an activity row of action on target (in project) is about: a
+// project (its own rows, and a project put back), a section, or else a task (a task, a
+// thread's comment on a local task or on an Asana task, a send, a copy). An action this
+// version does not know (written by a newer one) is a task's.
+func ActivityTarget(action Action, target, project string) string {
+	switch action {
+	case ActionCreateProject, ActionUpdateProject, ActionDeleteProject, ActionSendProject:
+		return TargetProject
+	case ActionCreateSection, ActionRenameSection, ActionMoveSection, ActionDeleteSection:
+		return TargetSection
+	case ActionRestore:
+		if target != "" && target == project {
+			return TargetProject
+		}
+	}
+	return TargetTask
+}
+
 // BySystem is who writes what asagao does to the desk by itself: re-pointing what was
 // sent, returning what came back (the activity shows it as システム).
 const BySystem = "system"

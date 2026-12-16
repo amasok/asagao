@@ -293,6 +293,16 @@ type DeskActivity struct {
 	Name       string `json:"name"`
 }
 
+// DeskActivityPage is a read of the activity rows after an id (store.DeskActivityAfter):
+// Rows oldest first, HasMore when more follow them, MaxID the newest id there is (0: none),
+// Dropped the newest id of the rows no longer kept (0: none).
+type DeskActivityPage struct {
+	Rows    []DeskActivity
+	HasMore bool
+	MaxID   int64
+	Dropped int64
+}
+
 // ErrDeskSending reports a delete of local-only data refused because something it would
 // remove is being sent to Asana (it waits for the sync).
 var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")

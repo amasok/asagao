@@ -89,7 +89,7 @@ func (a *app) localThreadCmds() []*cobra.Command {
 		},
 	}
 	thread.Flags().BoolVar(&all, "all", false, "Show all the posts")
-	return []*cobra.Command{comment, thread, a.localSendCmd()}
+	return []*cobra.Command{comment, thread, a.localSendCmd(), a.localActivityCmd()}
 }
 
 // errSendNeedsTerminal refuses `local send` without a terminal nor --yes.

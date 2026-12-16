@@ -1,0 +1,116 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/mattn/go-runewidth"
+	"github.com/spf13/cobra"
+
+	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
+)
+
+// localActivityCmd is `local activity` (Issue #267, design 3 章): what was done to the
+// local-only data, by seq, for a watcher outside asagao (Query.LocalActivity).
+func (a *app) localActivityCmd() *cobra.Command {
+	var after int64
+	var since string
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "activity [--after <seq> | --since <RFC3339>] [--limit <n>]",
+		Short: "List what was done to the local-only data, newest first (for watching it)",
+		Long: "List the changes to the local-only data (who did what to which gid), newest first, as the TUI's Local activity does. No names nor text.\n" +
+			"Each line has its seq. Pass next_after (the last line says it) as --after to read on: rows come once each, none missed. " +
+			"Without --after nor --since, the newest rows and where to go on from. --since <RFC3339> is for the first read only.\n" +
+			"gap: true (--json) says rows not read yet were dropped (only the newest 500 are kept): read again the tasks you watch.",
+		Example: "  asagao local activity --json\n  asagao local activity --after 1042 --json",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			in := usecase.LocalActivityInput{Limit: limit}
+			if cmd.Flags().Changed("after") { // (0 is not the same as none)
+				in.After = &after
+			}
+			if cmd.Flags().Changed("since") {
+				t, err := usecase.ParseLocalActivitySince(since)
+				if err != nil {
+					return err
+				}
+				in.Since = &t
+			}
+			ctx := cmd.Context()
+			st, err := a.openStore(ctx)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			page, err := st.App.Query().LocalActivity(ctx, in)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return a.printJSON(page)
+			}
+			printLocalActivity(termsafe.Writer(cmd.OutOrStdout()), a.lang, page, time.Local)
+			return nil
+		},
+	}
+	cmd.Flags().Int64Var(&after, "after", 0, "Read the rows after this seq (next_after of the last read)")
+	cmd.Flags().StringVar(&since, "since", "", "Read the rows written after this time (RFC 3339; the first read only)")
+	cmd.Flags().IntVar(&limit, "limit", usecase.LocalActivityDefaultLimit, fmt.Sprintf("At most this many rows (1 to %d)", usecase.LocalActivityMaxLimit))
+	return cmd
+}
+
+// printLocalActivity writes page as lines (design 3.2): when (in loc), seq, who and what in
+// the TUI's words, the gid; then where to go on from.
+func printLocalActivity(w io.Writer, l i18n.Lang, page usecase.LocalActivityPage, loc *time.Location) {
+	if page.Gap {
+		fmt.Fprintln(w, tActivityGap.F(l, desk.ActivityKept))
+	}
+	if len(page.Items) == 0 {
+		fmt.Fprintln(w, tActivityNone.F(l, page.NextAfter))
+		return
+	}
+	type line struct{ when, seq, who, what, gid string }
+	lines := make([]line, len(page.Items))
+	var widths [4]int
+	for i, it := range page.Items {
+		when := it.At
+		if t, err := time.Parse(time.RFC3339Nano, it.At); err == nil {
+			when = t.In(loc).Format("01-02 15:04")
+		}
+		verb, note := format.DeskActivityVerb(l, it.Op)
+		if note != "" {
+			verb += " " + note
+		}
+		g := it.TaskGID
+		if g == "" {
+			g = it.SectionGID
+		}
+		if g == "" {
+			g = it.ProjectGID
+		}
+		lines[i] = line{when, fmt.Sprintf("#%d", it.Seq), format.DeskActor(l, it.By), verb, g}
+		for j, c := range []string{lines[i].when, lines[i].seq, lines[i].who, lines[i].what} {
+			widths[j] = max(widths[j], runewidth.StringWidth(c))
+		}
+	}
+	for _, ln := range lines {
+		var b strings.Builder
+		for j, c := range []string{ln.when, ln.seq, ln.who, ln.what} {
+			b.WriteString(c + strings.Repeat(" ", widths[j]-runewidth.StringWidth(c)+2))
+		}
+		b.WriteString(ln.gid)
+		fmt.Fprintln(w, b.String())
+	}
+	if page.HasMore {
+		fmt.Fprintln(w, tActivityMore.F(l, page.NextAfter))
+	} else {
+		fmt.Fprintln(w, tActivityNext.F(l, page.NextAfter))
+	}
+}
