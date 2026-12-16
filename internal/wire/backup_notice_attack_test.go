@@ -104,6 +104,12 @@ var undoNewestMigration = map[int][]string{
 		"DROP INDEX agent_chats_target",
 		"DROP TABLE agent_chats",
 	},
+	38: { // the changes the sync found to my Asana tasks (Issue #279)
+		"DROP TABLE asana_changes",
+		"DROP TABLE asana_changes_meta",
+		"ALTER TABLE tasks DROP COLUMN local_sent_at",
+		"ALTER TABLE tasks DROP COLUMN pulled_at",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the
