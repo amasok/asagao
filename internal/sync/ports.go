@@ -197,6 +197,10 @@ type PushStore interface {
 	WithdrawMilestone(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
 	// WithdrawStartOn takes a start date the plan lacks out of an entry (#57).
 	WithdrawStartOn(ctx context.Context, id int64, reason string, now time.Time) (*outbox.Op, readmodel.Discard, error)
+	// CreateFieldsRefused and WithdrawCreateFields find and take out the custom fields of a
+	// create Asana refused (Issue #280).
+	CreateFieldsRefused(ctx context.Context, op outbox.Op, cause string, all bool) ([]readmodel.RefusedField, error)
+	WithdrawCreateFields(ctx context.Context, id int64, fields []string, reason string, now time.Time) (*outbox.Op, []readmodel.Discard, error)
 	// RecordStartOnIgnored records a start date Asana answered without keeping (#62).
 	RecordStartOnIgnored(ctx context.Context, taskGID, start, reason string, now time.Time) (readmodel.Discard, error)
 

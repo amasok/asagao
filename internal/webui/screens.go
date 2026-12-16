@@ -435,6 +435,13 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 			a, _ := outbox.BestEffortPayload[outbox.UploadAttachment](op)
 			out.Attached = tAttachment.F(p.lang, one(a.Source), one(a.Size), one(a.SHA256))
 		}
+		if op.Kind == outbox.KindCreateTask { // its type and custom fields by name (#280)
+			for _, it := range app.ApprovalCreateItems(p.lang, op, p.names) {
+				out.Items = append(out.Items, screenItem{Key: one(it.Name), Value: one(it.Value)})
+			}
+			out.Items = append(out.Items, p.items(op, app.CreateApprovalKeys)...)
+			break
+		}
 		out.Items = p.items(op, nil)
 	}
 	return out

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestCreateHere(t *testing.T) {
 				t.Errorf("calls %q, want %q", st.calls, tc.calls)
 			}
 			tc.want.Name, tc.want.DueOn = "牛乳を買う", "2026-11-17"
-			if st.created[0] != tc.want {
+			if !reflect.DeepEqual(st.created[0], tc.want) {
 				t.Errorf("created %+v, want %+v", st.created[0], tc.want)
 			}
 			if !st.createdAt[0].Equal(now) {

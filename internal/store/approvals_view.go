@@ -57,8 +57,12 @@ func (s *Store) nameScopes(ctx context.Context, items []readmodel.ApprovalItem) 
 // ApprovalNames returns the cached names of the people and workspaces gids (an approval's
 // entries name them by gid: an assignee, a mention, a workspace); a gid not cached is left
 // out. The names are cleaned with termsafe (an agent may have put them in the cache).
+//
+// A create's custom fields (Issue #280) are named too: a gid of a custom field is its
+// name, a gid of an option of one the option's name.
 func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]string, error) {
 	out := map[string]string{}
+	var fieldNames map[string]string // custom fields and their options (read once, when needed)
 	for _, g := range gids {
 		if _, done := out[g]; done || g == "" {
 			continue
@@ -71,6 +75,25 @@ func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]st
 		}
 		if name.Valid {
 			out[g] = termsafe.String(name.String)
+			continue
+		}
+		if fieldNames == nil {
+			defs, err := loadFieldDefs(ctx, s.db)
+			if err != nil {
+				return nil, err
+			}
+			fieldNames = map[string]string{}
+			for _, d := range defs {
+				for _, o := range d.Options {
+					fieldNames[o.GID] = o.Name
+				}
+			}
+			for fg, d := range defs { // (a field's own gid first)
+				fieldNames[fg] = d.Name
+			}
+		}
+		if n, ok := fieldNames[g]; ok && n != "" {
+			out[g] = termsafe.String(n)
 		}
 	}
 	return out, nil

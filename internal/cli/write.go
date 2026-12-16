@@ -55,6 +55,10 @@ func (a *app) taskCompleteCmd(use string, completed bool) *cobra.Command {
 type createOpts struct {
 	name, project, section, due, start, assignee, notes, parent string
 	tags                                                        []string
+	// subtype (--type) and fields (--field name=value, repeatable) are the task's type and
+	// custom fields (Issue #280).
+	subtype string
+	fields  []string
 	// localOnly creates a local-only (desk:) task (--local-only): never sent to Asana.
 	localOnly bool
 	// names looks an assignee or (with --quick) a tag the cache lacks up in Asana (nil:
@@ -65,17 +69,22 @@ type createOpts struct {
 // createTask resolves every option and then creates the task locally. Nothing is written
 // when an option is invalid.
 func createTask(ctx context.Context, st *Local, o createOpts, now time.Time) (usecase.WriteResult, error) {
+	fields, err := parseFieldFlags(o.fields)
+	if err != nil {
+		return usecase.WriteResult{}, err
+	}
 	tasks := st.App.Tasks(func() time.Time { return now }, o.names)
 	res, err := tasks.Create(ctx, usecase.CreateTaskInput{
 		Name: o.name, Parent: o.parent, Project: o.project, Section: o.section,
 		Due: o.due, Start: o.start, Assignee: o.assignee, Notes: o.notes, Tags: o.tags,
-		LocalOnly: o.localOnly,
+		LocalOnly: o.localOnly, Subtype: o.subtype, Fields: fields,
 	})
 	var fe *usecase.FieldError
 	if errors.As(err, &fe) {
-		flag := fe.Field // the field names are the flag names, but for the start date
-		if flag == "start_on" {
-			flag = "start"
+		// the field names are the flag names, but for the start date, the type and the fields
+		flag := map[string]string{"start_on": "start", "resource_subtype": "type", "custom_fields": "field"}[fe.Field]
+		if flag == "" {
+			flag = fe.Field
 		}
 		return res, fmt.Errorf("--%s: %w", flag, fe.Err)
 	}
@@ -85,6 +94,33 @@ func createTask(ctx context.Context, st *Local, o createOpts, now time.Time) (us
 		return res, &reworded{say: func(l i18n.Lang) string { return tCreateDeskProject.F(l, project) }, err: err}
 	}
 	return res, err
+}
+
+// parseFieldFlags reads the values of --field (name=value, split at the first "="; a
+// field whose name has a "=" is given by its gid) into custom_fields, the values as text
+// (a multi_enum's options and people separated by commas, as task field reads them). A
+// value without "=", with an empty name or value, or a name given twice (spaces around
+// aside) is refused.
+func parseFieldFlags(values []string) (map[string]any, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := map[string]any{}
+	for _, raw := range values {
+		name, value, ok := strings.Cut(raw, "=")
+		name = strings.TrimSpace(name)
+		switch {
+		case !ok || name == "":
+			return nil, i18n.Errorf(tFieldFlagForm, raw)
+		case strings.TrimSpace(value) == "":
+			return nil, i18n.Errorf(tFieldFlagEmpty, name)
+		}
+		if _, dup := out[name]; dup {
+			return nil, i18n.Errorf(tFieldFlagTwice, name)
+		}
+		out[name] = value
+	}
+	return out, nil
 }
 
 // reworded is err said in the CLI's words (its flags), still matching what err matches:
@@ -220,6 +256,8 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.assignee, "assignee", "", `Assignee ("me", "none", or a user's gid or name; me when no project is given)`)
 	cmd.Flags().StringVar(&o.notes, "notes", "", "Description (Markdown)")
 	cmd.Flags().StringVar(&o.parent, "parent", "", "Parent task gid (create it as a subtask)")
+	cmd.Flags().StringVar(&o.subtype, "type", "", "Task type: default_task, milestone, approval, or a custom type of --project (by name or gid)")
+	cmd.Flags().StringArrayVar(&o.fields, "field", nil, "Custom field of --project to set, as name=value (repeatable; options and people of several separated by commas)")
 	cmd.Flags().BoolVar(&quick, "quick", false, "Read @assignee, a due date and #tags at the end of the name (e.g. Buy milk @me tomorrow #shopping)")
 	cmd.Flags().BoolVar(&o.localOnly, "local-only", false, "Create a local-only task that is never sent to Asana (--project looks in the local projects first, or else keeps it local in an Asana project, by gid or exact name; \"作業メモ\" or \"Work notes\" when omitted)")
 	return a.addDryRunFlag(cmd)

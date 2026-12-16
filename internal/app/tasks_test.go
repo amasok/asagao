@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ var errNotFound = readmodel.ErrNotFound
 
 // fakeStore records the calls Create makes, in order, and resolves names from its maps.
 type fakeStore struct {
+	CreateFieldStore // (not called: no create here has a type or fields)
+
 	calls      []string
 	projects   map[string]string // arg -> gid
 	sections   map[string]string // projectGID+"/"+arg -> gid
@@ -233,7 +236,7 @@ func TestCreateResolvesInOrder(t *testing.T) {
 			if !slices.Equal(st.calls, tc.calls) {
 				t.Errorf("calls\n got %q\nwant %q", st.calls, tc.calls)
 			}
-			if st.created[0] != tc.want {
+			if !reflect.DeepEqual(st.created[0], tc.want) {
 				t.Errorf("created\n got %+v\nwant %+v", st.created[0], tc.want)
 			}
 		})

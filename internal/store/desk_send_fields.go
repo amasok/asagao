@@ -264,32 +264,8 @@ func rejectedFields(ctx context.Context, q dbQuerier, op *Op, cause string) stri
 		return ""
 	}
 	var names []string
-	for f, v := range p.CustomFields {
-		d, err := getFieldDef(ctx, q, f)
-		named := hasToken(cause, f)
-		// an option's gid, for an enum: never a text's words (they may be anything)
-		if err == nil && (d.Type == CFEnum || d.Type == CFMultiEnum) {
-			var opts []any
-			switch v := v.(type) {
-			case string:
-				opts = []any{v}
-			case []any:
-				opts = v
-			}
-			for _, o := range opts {
-				if s, ok := o.(string); ok && hasToken(cause, s) {
-					named = true
-				}
-			}
-		}
-		if !named {
-			continue
-		}
-		name := f
-		if err == nil {
-			name = d.Name
-		}
-		names = append(names, name)
+	for _, f := range namedFields(ctx, q, p.CustomFields, cause) {
+		names = append(names, f.Name)
 	}
 	l := i18n.Default() // (kept with the send: in the language of the moment)
 	if len(names) == 0 {

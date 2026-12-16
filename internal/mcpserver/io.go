@@ -287,6 +287,9 @@ type CreateTaskInput struct {
 	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
 	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; assignee and tags are not taken"`
+	// The task's type and custom fields, set in the same call (Issue #280).
+	ResourceSubtype string         `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name or gid of a custom type of project (set right after the create). A milestone cannot have start_on. Not for a local-only task"`
+	CustomFields    map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields of project to set, by field name or gid: an option name for enum, a list of option names for multi_enum, a number, text (1 KiB), a date (YYYY-MM-DD, +7d), user names or gids for people, as update_task takes them; null and empty values are refused. Needs project (not for a subtask nor My Tasks); with local_only, the local values of the fields of the Asana project the task is placed in"`
 }
 
 type UpdateTaskInput struct {

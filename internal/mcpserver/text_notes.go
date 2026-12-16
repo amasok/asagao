@@ -13,6 +13,9 @@ var (
 	tNoteSyncPullOnly = i18n.New(
 		"取り込むだけ: 積んである変更 %d 件は送っていません (TUI か `asagao sync` が送ります)。",
 		"pull only: %d queued change(s) were not sent (the TUI or `asagao sync` sends them).")
+	// a create with a custom type (Issue #280, design.md 1.1)
+	tNoteCustomTypeAfter    = i18n.New("カスタムタイプは作成のあとに付けます。", "the custom type is set right after the create.")
+	tNoteCustomTypeAwaiting = i18n.New("カスタムタイプは作成のあとに付けます (同じ承認待ちに入っています)。", "the custom type is set right after the create (in the same approval).")
 	// a write on a server started with --pull-only (Issue #272, design.md 3.3)
 	tNoteQueuedPullOnly = i18n.New(
 		"積みました。このサーバーは送りません: 利用者が同期したとき (TUI か `asagao sync`) に送られます。",

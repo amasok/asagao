@@ -433,6 +433,10 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		var w *customTypeWithdrawn
 		errors.As(err, &w)
 		return s.withdrawCustomType(ctx, op, w, res)
+	case errors.As(err, new(*fieldsWithdrawn)): // Asana did not take the create's custom fields (#280)
+		var w *fieldsWithdrawn
+		errors.As(err, &w)
+		return s.withdrawCreateFields(ctx, op, w, res)
 	case errors.As(err, new(*startOnIgnored)): // done, but Asana did not keep the start date (#62)
 		var w *startOnIgnored
 		errors.As(err, &w)

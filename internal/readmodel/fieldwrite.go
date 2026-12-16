@@ -7,6 +7,12 @@ import "github.com/amasok/asagao/internal/i18n"
 // is written.
 var ErrFieldConfirm = i18n.Errorf(tFieldConfirm)
 
+// RefusedField is a custom field of a create that Asana refused (Issue #280): its gid, and
+// its name (the gid when its definition is not cached).
+type RefusedField struct {
+	GID, Name string
+}
+
 // FieldWrite is one custom field change of a task, for SetCustomFieldsLocal (Issue #165).
 type FieldWrite struct {
 	FieldGID string

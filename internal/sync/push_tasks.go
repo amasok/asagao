@@ -244,7 +244,7 @@ func (s *Pusher) pushCreate(ctx context.Context, op outbox.Op, p outbox.CreateTa
 		t, err = s.API.CreateTask(ctx, fields)
 	}
 	if err != nil {
-		return sent, err
+		return sent, s.createFieldsRefused(ctx, op, p, err) // its custom fields refused: taken out (#280)
 	}
 	// Moving the task into its section is a separate request: the entry becomes a move,
 	// sent right after (and retried later if it fails), so the create is never repeated.
