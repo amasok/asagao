@@ -33,7 +33,7 @@ func TestSyncPullOnlyLeavesQueued(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync --pull-only: %v\n%s%s", err, out, errOut)
 	}
-	if first, _, _ := strings.Cut(out, "\n"); first != "Pull only: 1 changes not sent yet were left as they are (send them with `asagao sync`)" {
+	if first, _, _ := strings.Cut(out, "\n"); first != "Pull only: 1 change(s) not sent yet were left as they are (send them with `asagao sync`)" {
 		t.Errorf("first line = %q\n%s", first, out)
 	}
 	out, _, err = run("--json", "sync", "--pull-only")

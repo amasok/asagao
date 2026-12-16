@@ -71,13 +71,13 @@ func (a *app) syncCmd() *cobra.Command {
 				_ = st.App.Outbox().MarkDiscardsNotified(ctx, ids)
 				return a.printJSON(res)
 			}
+			if n := res.Remaining(); pullOnly && n > 0 { // (the first line, design.md 2 章)
+				fmt.Fprintf(cmd.OutOrStdout(), "Pull only: %d change(s) not sent yet were left as they are (send them with `asagao sync`)\n", n)
+			}
 			a.takeDiscards(ctx, st, cmd.OutOrStdout(), true)
 			kind := "changes"
 			if res.Full {
 				kind = "full"
-			}
-			if n := res.Remaining(); pullOnly && n > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "Pull only: %d changes not sent yet were left as they are (send them with `asagao sync`)\n", n)
 			}
 			if p := res.Push; p.Sent+p.Conflicts+p.Failed > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "Changes not sent yet: sent %d / conflicts %d / failed %d\n", p.Sent, p.Conflicts, p.Failed)

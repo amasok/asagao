@@ -483,7 +483,7 @@ A refused call that would write to Asana or GitHub gets a `refused` line (`reaso
 | Prompts and instructions | Suggest only | Unchanged, written for writing; one paragraph says what is allowed ([instructions](#instructions)) |
 
 - They cannot be used together. Without `--allow-write`, every write is allowed as before.
-- **Sending is the same as when everything is allowed.** `sync` and the send right after a write send every change not sent yet, including the ones the user queued in the TUI or the CLI (the agent cannot choose what they are; `resolve_outbox`, which overwrites conflicts, is not listed unless allowed). Even when only local tools (`add_local_comment` and so on) are allowed, `sync` sends the changes not sent yet. To keep the user's changes from being sent, give `sync` `pull_only: true`, or use `--read-only`.
+- **Sending is the same as when everything is allowed.** `sync` and the send right after a write send every change not sent yet, including the ones the user queued in the TUI or the CLI (the agent cannot choose what they are; `resolve_outbox`, which overwrites conflicts, is not listed unless allowed). Even when only local tools (`add_local_comment` and so on) are allowed, `sync` sends the changes not sent yet. `sync`'s `pull_only: true` is an argument the agent chooses to give, so it guards nothing (the send right after a write still sends every change not sent yet). To keep the user's changes from being sent, use `--read-only`.
 - The CLI (the `asagao` commands) has nothing like this. Give an agent you want to narrow only the MCP server ([Using asagao from AI agents](agents.md#handing-it-to-an-agent-in-a-container)).
 
 ## Prefixing the tool names (`--tool-prefix`)

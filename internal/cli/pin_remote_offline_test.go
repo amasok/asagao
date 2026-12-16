@@ -122,7 +122,7 @@ func TestPinBusyWhileAnotherProcessSends(t *testing.T) {
 }
 `)
 	out, errOut, err = run("task", "complete", "t1")
-	if err != nil || errOut != "" || out != "1 件を更新しました（別の asagao が送信中です。この変更もそちらで送られます）\n" {
+	if err != nil || errOut != "" || out != "1 件を更新しました（別の asagao が同期中です。取り込むだけの同期なら送られないので、少し後の sync で送ります）\n" {
 		t.Errorf("task complete: %v\nstdout %q stderr %q", err, out, errOut)
 	}
 	if ops := cliOps(t, path); len(ops) != 1 {
