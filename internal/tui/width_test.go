@@ -112,7 +112,7 @@ func TestTUIEnglishScreensFit(t *testing.T) {
 			open(hs)
 			s := hs.screen()
 			checkScreen(t, name, s, w)
-			if f := footerOf(s); strings.Contains(f, "…") || !strings.Contains(f, "space menu  ? help") {
+			if f := footerOf(s); strings.Contains(f, "…") || !strings.Contains(f, "space menu • ? help") {
 				t.Errorf("%s: the footer is cut or lost its end: %q", name, f)
 			}
 		})

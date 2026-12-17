@@ -450,8 +450,11 @@ func (m *Model) renderFooter() string {
 	for _, k := range keys {
 		parts = append(parts, m.st.footerKey.Render(k[0])+" "+m.st.footer.Render(k[1]))
 	}
-	return ansi.Truncate(" "+strings.Join(fitFooter(parts, m.width-1), "  "), m.width, "…")
+	return ansi.Truncate(" "+strings.Join(fitFooter(parts, m.width-1), m.st.footer.Render(footerSep)), m.width, "…")
 }
+
+// footerSep separates the hints of the footer (openspec tui-charm design-2.md 5 章).
+const footerSep = " • "
 
 // footerKept is how many hints at the end of the footer stay when it is too wide (the
 // menu and the help, or the last ones).
@@ -461,7 +464,7 @@ const footerKept = 2
 // the hints joined fit w; a hint is not cut in the middle (#184: the English ones are
 // longer). When even the kept ones are too wide, renderFooter cuts them.
 func fitFooter(parts []string, w int) []string {
-	width := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, "  ")) }
+	width := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, footerSep)) }
 	for width(parts) > w && len(parts) > footerKept {
 		i := len(parts) - footerKept - 1
 		parts = append(parts[:i:i], parts[i+1:]...)

@@ -1,0 +1,173 @@
+package tui
+
+import (
+	"image/color"
+	"strconv"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// One item of a list drawn as a block: a bar on its left and a background over it all
+// (openspec tui-charm design.md 1 章). Stage 1 uses it for the approvals above the
+// preview; stages 2 and 3 for the list and the other screens.
+
+// itemState is how an item is drawn: chosen or not, in a pane with the focus or not.
+type itemState int
+
+const (
+	itemPlain        itemState = iota // the thin bar, the item's background
+	itemSelected                      // the thick bar in the accent, the chosen background
+	itemSelectedBlur                  // the thick bar, muted, in a pane without the focus
+	itemBare                          // the thin bar and no background (the one-line form)
+)
+
+// renderItem draws lines (each at most w-2 wide; colored is fine) with a bar on the left
+// and a background over the whole of w. The number of lines is kept: a line too wide is
+// cut (…), never wrapped. The blank lines between items are the caller's (no background).
+func (m *Model) renderItem(lines []string, w int, st itemState) []string {
+	inner := max(1, w-2)
+	if m.noColor { // the bar is a character and stays; the chosen one is thick and bold
+		out := make([]string, len(lines))
+		for i, l := range lines {
+			l = ansi.Truncate(l, inner, "…")
+			bar := "│"
+			if st == itemSelected || st == itemSelectedBlur {
+				bar = "┃"
+				if i == 0 {
+					l = lipgloss.NewStyle().Bold(true).Render(l)
+				}
+			}
+			out[i] = bar + " " + l + strings.Repeat(" ", max(0, inner-ansi.StringWidth(l)))
+		}
+		return out
+	}
+	border, barColor, bg := lipgloss.NormalBorder(), m.st.itemBar, m.st.itemBg
+	switch st {
+	case itemSelected:
+		border, barColor, bg = lipgloss.ThickBorder(), m.st.accent, m.st.itemSelBg
+	case itemSelectedBlur:
+		border, barColor, bg = lipgloss.ThickBorder(), m.st.muted, m.st.itemBlurBg
+	case itemBare:
+		bg = nil
+	}
+	style := lipgloss.NewStyle().Border(border, false, false, false, true).BorderForeground(barColor).
+		PaddingLeft(1).Width(w)
+	if bg != nil {
+		style = style.Background(bg).BorderBackground(bg)
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		l = ansi.Truncate(l, inner, "…")
+		if bg != nil {
+			l = refillBackground(l, bg)
+		}
+		out[i] = style.Render(l)
+	}
+	return out
+}
+
+// bgSGR is the escape sequence that sets the background to c.
+func bgSGR(c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return "\x1b[48;2;" + strconv.Itoa(int(r>>8)) + ";" + strconv.Itoa(int(g>>8)) + ";" + strconv.Itoa(int(b>>8)) + "m"
+}
+
+// refillBackground puts the background bg back after every SGR in s that takes the
+// background away (no parameters, a 0, or a 49): the colors a line already has (a due
+// date in red, a chip's background) are kept, and the item's background goes on after
+// them. Only SGR sequences are read; the rest of s is left as it is.
+func refillBackground(s string, bg color.Color) string {
+	set := bgSGR(bg)
+	var sb strings.Builder
+	sb.WriteString(set)
+	for i := 0; i < len(s); {
+		if s[i] != 0x1b || i+1 >= len(s) || s[i+1] != '[' {
+			sb.WriteByte(s[i])
+			i++
+			continue
+		}
+		j := i + 2
+		for j < len(s) && (s[j] >= '0' && s[j] <= '9' || s[j] == ';' || s[j] == ':') {
+			j++
+		}
+		if j >= len(s) {
+			sb.WriteString(s[i:])
+			break
+		}
+		seq := s[i : j+1]
+		sb.WriteString(seq)
+		if s[j] == 'm' && clearsBackground(s[i+2:j]) {
+			sb.WriteString(set)
+		}
+		i = j + 1
+	}
+	return sb.String()
+}
+
+// clearsBackground reports whether the SGR parameters params take the background away.
+func clearsBackground(params string) bool {
+	if params == "" {
+		return true
+	}
+	ps := strings.Split(params, ";")
+	for i := 0; i < len(ps); i++ {
+		p := ps[i]
+		if c := strings.IndexByte(p, ':'); c >= 0 { // 38:2:r:g:b and such: one parameter
+			p = p[:c]
+			if p == "38" || p == "48" || p == "58" {
+				continue
+			}
+		}
+		switch p {
+		case "", "0", "49":
+			return true
+		case "38", "48", "58": // a color: 5;n or 2;r;g;b follow
+			if i+1 < len(ps) {
+				switch ps[i+1] {
+				case "5":
+					i += 2
+				case "2":
+					i += 4
+				}
+			}
+		}
+	}
+	return false
+}
+
+// chipKind is the color of a chip (design.md 1.2).
+type chipKind int
+
+const (
+	chipApprove chipKind = iota // needs the user's approval: purple
+	chipPending                 // Asana's approval not decided yet: purple text
+	chipDanger                  // held, failed, a PR to fix: red
+	chipWarn                    // a conflict, awaiting a reply: yellow
+	chipMuted                   // unsent: gray
+	chipDim                     // sent: faint text, no background
+)
+
+// chip is a short word with a background (" 保留 "); without colors, in brackets.
+func (m *Model) chip(text string, kind chipKind) string {
+	if m.noColor {
+		return "[" + text + "]"
+	}
+	st := lipgloss.NewStyle()
+	switch kind {
+	case chipApprove:
+		st = st.Background(m.st.approvalColor).Foreground(m.st.chipFg.light)
+	case chipPending:
+		st = m.st.approval
+	case chipDanger:
+		st = st.Background(m.st.chipDanger).Foreground(m.st.chipFg.light)
+	case chipWarn:
+		st = st.Background(m.st.chipWarn).Foreground(m.st.chipFg.dark)
+	case chipMuted:
+		st = m.st.chipGray
+	case chipDim:
+		return m.st.dim.Render(text)
+	}
+	return st.Render(" " + text + " ")
+}

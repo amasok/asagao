@@ -35,6 +35,13 @@ type styles struct {
 	localText, localHead              lipgloss.Style
 	githubText, githubHead            lipgloss.Style
 	border                            lipgloss.Border
+
+	// The items of a list (item.go, openspec tui-charm design.md 1.1): their backgrounds
+	// and bar, and the backgrounds of a difference (approvaldiff.go).
+	itemBg, itemSelBg, itemBlurBg, itemBar  color.Color
+	diffDelLine, diffDelWord                color.Color
+	diffAddLine, diffAddWord                color.Color
+	chipText, chipDanger, chipWarn, chipDim color.Color
 }
 
 func newStyles(dark bool, accent string) styles {
@@ -84,5 +91,16 @@ func newStyles(dark bool, accent string) styles {
 	s.due = lipgloss.NewStyle().Foreground(s.ok)
 	s.approval = lipgloss.NewStyle().Foreground(s.approvalColor)
 	s.chipGray = lipgloss.NewStyle().Foreground(fg).Background(ld(lipgloss.Color("#e0e0e0"), lipgloss.Color("#3a3a3a")))
+
+	s.itemBg = ld(lipgloss.Color("#f6f4f9"), lipgloss.Color("#1f1c25"))
+	s.itemSelBg = ld(lipgloss.Color("#ebe2f7"), lipgloss.Color("#34284a"))
+	s.itemBlurBg = ld(lipgloss.Color("#efedf2"), lipgloss.Color("#28252e"))
+	s.itemBar = ld(lipgloss.Color("#c9c6cf"), lipgloss.Color("#4a4652"))
+	s.diffDelLine = ld(lipgloss.Color("#fde9e9"), lipgloss.Color("#3b1f23"))
+	s.diffDelWord = ld(lipgloss.Color("#f5b3b3"), lipgloss.Color("#7d2c34"))
+	s.diffAddLine = ld(lipgloss.Color("#e7f6e9"), lipgloss.Color("#1c3323"))
+	s.diffAddWord = ld(lipgloss.Color("#a9dfb0"), lipgloss.Color("#2f6b3c"))
+	s.chipText = fg
+	s.chipDanger, s.chipWarn, s.chipDim = s.danger, s.warn, s.muted
 	return s
 }

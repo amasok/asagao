@@ -676,6 +676,9 @@ func (m *Model) footerHints() [][2]string {
 	if m.showing(overlayProposals) { // the proposals: only their keys work (proposals.go)
 		return m.proposalsFooter()
 	}
+	if m.showing(overlayOutbox) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil && m.showApprovals() {
+		return m.approvalFooter() // (approvalsplit.go)
+	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
 	}

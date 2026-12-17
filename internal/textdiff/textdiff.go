@@ -238,6 +238,10 @@ func wholeLines(la, lb []string) []Line {
 	return out
 }
 
+// Graphemes is s split into graphemes (for drawing a difference: lines are wrapped
+// between graphemes, never inside one).
+func Graphemes(s string) []string { return splitGraphemes(s, len(s)+1) }
+
 // splitGraphemes splits s into graphemes, stopping after max of them.
 func splitGraphemes(s string, max int) []string {
 	var out []string

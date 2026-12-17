@@ -35,7 +35,7 @@ func TestApprovalScreenNamesPeople(t *testing.T) {
 	if h.m.apv.screen == nil || h.m.apv.screen.loading || h.m.apv.screen.err != nil {
 		t.Fatalf("enter does not show the approval: %+v", h.m.apv.screen)
 	}
-	s := strings.Join(h.m.approvalScreenLines(h.m.apv.screen.sc, "", 130), "\n")
+	s := strings.Join(h.m.approvalScreenLines(h.m.apv.screen, 130), "\n")
 	for _, want := range []string{"Partner (u2)", "Carol (u3)", "わが家 (w1)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the screen lacks %q:\n%s", want, s)

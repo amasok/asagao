@@ -505,7 +505,9 @@ func (m *Model) writeKey(key string) tea.Cmd {
 		m.outboxView.top = 0
 		// the approvals first, when there are (approval.go)
 		m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = sectionApprovals, nil, nil, nil
-		return m.loadOutbox()
+		m.forgetPreviews()
+		m.apv.listTop = 0
+		return tea.Batch(m.loadOutbox(), m.chooseApproval()) // (opening chooses the cursor's)
 	}
 	return nil
 }
@@ -778,7 +780,7 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	if key == "tab" && len(m.apv.items) > 0 {
 		m.apv.section = sectionApprovals
 		m.outboxView.top = 0
-		return m, nil
+		return m, m.chooseApproval()
 	}
 	var op *outbox.Op
 	if m.outboxView.cursor < len(m.outboxView.ops) {
@@ -907,6 +909,11 @@ func (m *Model) renderOutbox(w, h int) string {
 	if m.apv.screen != nil {
 		return m.renderApprovalScreen(w, h)
 	}
+	if m.showApprovals() { // split: the approvals above, what one holds below (approvalsplit.go)
+		if topH, per, split := approvalSplit(m.height, h, len(m.apv.items)); split {
+			return m.renderApprovalSplit(w, h, topH, per)
+		}
+	}
 	lines := m.outboxLines(w - 4)
 	visible := max(1, h-3)
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
@@ -916,8 +923,8 @@ func (m *Model) renderOutbox(w, h int) string {
 // outboxLines are all the lines of the outbox overlay for an inner width.
 func (m *Model) outboxLines(inner int) []string {
 	if m.showApprovals() { // the approvals' section (approval.go)
-		list, _ := m.approvalListLines(inner)
-		return append([]string{m.st.dim.Render(tApvListKeys.In(m.lang)), "", m.approvalTabs(), ""}, list...)
+		list, _ := m.approvalListLines(inner) // (its keys are in the footer)
+		return append([]string{m.approvalTabs(), ""}, list...)
 	}
 	lines := []string{
 		m.st.dim.Render(tOutboxKeys.In(m.lang)),

@@ -1,0 +1,287 @@
+package tui
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/textdiff"
+)
+
+// The values before and after of an approval drawn as a difference (openspec tui-charm
+// design-diff.md 4.4): a short field as "before → after" on one line with the changed
+// characters marked, a long one as the lines it removes and adds.
+//
+// The values are visible (format.Visible) before they are compared, and textdiff returns
+// only text of its input: no control of the terminal comes out of a difference. The
+// difference is worked out once, when the approval is read (diffChanges, in the command
+// of Prepare), never while drawing.
+
+// fieldChange is one field an entry changes: its label, its values before and after as
+// they are shown ("" when there is none), and their difference.
+type fieldChange struct {
+	label, before, after string
+	diff                 []textdiff.Line
+	whole                bool // too big to compare: every line before removed, every line after added
+	diffed               bool
+}
+
+// diffChanges works out the differences of cs, drawing on bud.
+func diffChanges(bud *textdiff.Budget, cs []fieldChange) {
+	for i := range cs {
+		var ok bool
+		cs[i].diff, ok = textdiff.LinesIn(bud, cs[i].before, cs[i].after)
+		cs[i].whole, cs[i].diffed = !ok, true
+	}
+}
+
+// The marks of a difference on a terminal without colors.
+const (
+	delOpen, delClose = "[-", "-]"
+	insOpen, insClose = "{+", "+}"
+)
+
+// hasDiffMark reports whether s holds one of the marks of a difference: an agent's value
+// with them is not marked (it could make what does not change look changed).
+func hasDiffMark(s string) bool {
+	for _, mk := range []string{delOpen, delClose, insOpen, insClose} {
+		if strings.Contains(s, mk) {
+			return true
+		}
+	}
+	return false
+}
+
+// diffLabelWidth is the column of the fields' names: 8, or 6 in a narrow pane.
+func diffLabelWidth(inner int) int {
+	if inner < 90 {
+		return 6
+	}
+	return 8
+}
+
+// changeLines are the lines of the fields cs, none wider than inner.
+func (m *Model) changeLines(cs []fieldChange, inner int) []string {
+	labelW := diffLabelWidth(inner)
+	valW := max(8, inner-labelW)
+	indent := strings.Repeat(" ", labelW)
+	var out []string
+	for _, c := range cs {
+		if !c.diffed { // (not read through Prepare: worked out here, once)
+			c.diff, c.whole, c.diffed = nil, false, true
+			var ok bool
+			c.diff, ok = textdiff.Lines(c.before, c.after)
+			c.whole = !ok
+		}
+		prefix := padRight(c.label, labelW)
+		if ansi.StringWidth(c.label) > labelW-2 { // a long name: on its own line
+			out = append(out, c.label)
+			prefix = indent
+		}
+		if s, ok := m.shortChange(c, valW); ok {
+			out = append(out, prefix+s)
+			continue
+		}
+		del, ins := textdiff.Count(c.diff)
+		out = append(out, prefix+m.st.dim.Render(tApvLineCounts.F(m.lang, del, ins)))
+		if c.whole {
+			for _, s := range wrapLines(tApvTooBig.In(m.lang), valW) {
+				out = append(out, indent+m.st.today.Render(s))
+			}
+		}
+		for _, row := range m.diffRows(c.diff, valW) {
+			out = append(out, indent+row)
+		}
+	}
+	return out
+}
+
+// emptyValue is the value shown for none.
+func (m *Model) emptyValue(s string) string {
+	if s == "" {
+		return tApvEmptyValue.In(m.lang)
+	}
+	return s
+}
+
+// shortChange is c as "before → after" on one line valW wide, when it is short: no line
+// break, no → of its own (it could not be told from the one between), and it fits.
+func (m *Model) shortChange(c fieldChange, valW int) (string, bool) {
+	if c.whole || strings.Contains(c.before+c.after, "\n") || strings.Contains(c.before+c.after, "→") {
+		return "", false
+	}
+	before, after := m.emptyValue(c.before), m.emptyValue(c.after)
+	var del, ins []textdiff.Span
+	if c.before != "" && c.after != "" && len(c.diff) == 2 && c.diff[0].Op == textdiff.Delete && c.diff[1].Op == textdiff.Insert {
+		del, ins = c.diff[0].Spans, c.diff[1].Spans
+	}
+	marks := !hasDiffMark(c.before) && !hasDiffMark(c.after)
+	changed := c.before != c.after && c.before != "" && c.after != "" // ((なし) → a value is told by the arrow)
+	b := m.spansText(before, del, textdiff.Delete, marks, changed)
+	a := m.spansText(after, ins, textdiff.Insert, marks, changed)
+	s := b + " → " + a
+	if ansi.StringWidth(s) > valW {
+		return "", false
+	}
+	return s, true
+}
+
+// spansText is a value of a short field with its changed characters marked (the whole
+// value when it was not compared by characters).
+func (m *Model) spansText(text string, spans []textdiff.Span, op textdiff.Op, marks, changed bool) string {
+	word := lipgloss.NewStyle().Foreground(m.st.chipText).Background(m.st.diffDelWord)
+	open, cl := delOpen, delClose
+	if op == textdiff.Insert {
+		word = word.Background(m.st.diffAddWord)
+		open, cl = insOpen, insClose
+	}
+	if !changed {
+		return text
+	}
+	if spans == nil {
+		spans = []textdiff.Span{{Op: op, Text: text}}
+	}
+	var sb strings.Builder
+	for _, s := range spans {
+		switch {
+		case s.Op == textdiff.Equal:
+			sb.WriteString(s.Text)
+		case m.noColor && marks:
+			sb.WriteString(open + s.Text + cl)
+		case m.noColor:
+			sb.WriteString(s.Text)
+		default:
+			sb.WriteString(word.Render(s.Text))
+		}
+	}
+	return sb.String()
+}
+
+// seg is a piece of a line of a difference: changed or not.
+type seg struct {
+	text    string
+	changed bool
+}
+
+// diffRows are the lines of a line difference, valW wide: each starts with its mark
+// ("- ", "+ ", or two spaces), wrapped between graphemes before it is colored, and the
+// lines it wraps to start with the same mark and keep the line's background.
+func (m *Model) diffRows(lines []textdiff.Line, valW int) []string {
+	plain := unmarkedPairs(lines)
+	textW := max(4, valW-2)
+	var out []string
+	for i, l := range lines {
+		mark, base, word := "  ", m.st.dim, lipgloss.NewStyle()
+		open, cl := "", ""
+		switch l.Op {
+		case textdiff.Delete:
+			mark = "- "
+			base = lipgloss.NewStyle().Background(m.st.diffDelLine)
+			word = lipgloss.NewStyle().Foreground(m.st.chipText).Background(m.st.diffDelWord)
+			open, cl = delOpen, delClose
+		case textdiff.Insert:
+			mark = "+ "
+			base = lipgloss.NewStyle().Background(m.st.diffAddLine)
+			word = lipgloss.NewStyle().Foreground(m.st.chipText).Background(m.st.diffAddWord)
+			open, cl = insOpen, insClose
+		}
+		segs := []seg{{text: l.Text}}
+		if l.Spans != nil {
+			segs = segs[:0]
+			for _, s := range l.Spans {
+				switch {
+				case s.Op == textdiff.Equal:
+					segs = append(segs, seg{text: s.Text})
+				case m.noColor && !plain[i]:
+					segs = append(segs, seg{text: open + s.Text + cl})
+				case m.noColor:
+					segs = append(segs, seg{text: s.Text})
+				default:
+					segs = append(segs, seg{text: s.Text, changed: true})
+				}
+			}
+		}
+		for _, row := range wrapSegs(segs, textW) {
+			var sb strings.Builder
+			sb.WriteString(base.Render(mark))
+			w := 0
+			for _, s := range row {
+				w += ansi.StringWidth(s.text)
+				if s.changed {
+					sb.WriteString(word.Render(s.text))
+				} else {
+					sb.WriteString(base.Render(s.text))
+				}
+			}
+			if l.Op != textdiff.Equal && !m.noColor { // the line's background to the edge
+				sb.WriteString(base.Render(strings.Repeat(" ", max(0, textW-w))))
+			}
+			out = append(out, sb.String())
+		}
+	}
+	return out
+}
+
+// unmarkedPairs are the lines (by index) whose pair holds a mark of a difference: neither
+// line of the pair is marked (design-diff.md 4.4). The pairs are as textdiff makes them:
+// in a run of changes, the removed lines with the added ones, in order.
+func unmarkedPairs(lines []textdiff.Line) map[int]bool {
+	plain := map[int]bool{}
+	for i := 0; i < len(lines); {
+		if lines[i].Op != textdiff.Delete {
+			if hasDiffMark(lines[i].Text) {
+				plain[i] = true
+			}
+			i++
+			continue
+		}
+		d := i
+		for i < len(lines) && lines[i].Op == textdiff.Delete {
+			i++
+		}
+		in := i
+		for i < len(lines) && lines[i].Op == textdiff.Insert {
+			i++
+		}
+		for k := d; k < i; k++ {
+			if hasDiffMark(lines[k].Text) {
+				plain[k] = true
+			}
+		}
+		for k := 0; k < in-d && in+k < i; k++ {
+			if plain[d+k] || plain[in+k] {
+				plain[d+k], plain[in+k] = true, true
+			}
+		}
+	}
+	return plain
+}
+
+// wrapSegs wraps segs at width columns, between graphemes (never inside one). A line with
+// nothing on it is one empty row.
+func wrapSegs(segs []seg, width int) [][]seg {
+	rows := [][]seg{nil}
+	w := 0
+	for _, s := range segs {
+		var cur strings.Builder
+		flush := func() {
+			if cur.Len() > 0 {
+				rows[len(rows)-1] = append(rows[len(rows)-1], seg{text: cur.String(), changed: s.changed})
+				cur.Reset()
+			}
+		}
+		for _, g := range textdiff.Graphemes(s.text) {
+			gw := ansi.StringWidth(g)
+			if w+gw > width && w > 0 {
+				flush()
+				rows = append(rows, nil)
+				w = 0
+			}
+			cur.WriteString(g)
+			w += gw
+		}
+		flush()
+	}
+	return rows
+}

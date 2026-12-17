@@ -153,7 +153,7 @@ func TestApprovalScreenLongBodyNotCut(t *testing.T) {
 		t.Errorf("does not say that lines are left below:\n%s", h.screen())
 	}
 	v := h.m.apv.screen
-	lines := h.m.approvalScreenLines(v.sc, v.readAt, 96)
+	lines := h.m.approvalScreenLines(v, 96)
 	all := ansi.Strip(strings.Join(lines, "\n"))
 	for i := range 80 {
 		if !strings.Contains(all, fmt.Sprintf("行%03d", i)) {
@@ -227,28 +227,27 @@ func TestApprovalApproveOnce(t *testing.T) {
 	syncer, f := fakeApvAsana(t, st)
 	goOnline(h.m, syncer)
 	h.openApprovals()
-	if !strings.Contains(h.screen(), markAwaiting+" 承認待ち 1") {
-		t.Errorf("the header does not count it:\n%s", h.screen())
-	}
-	h.key("a") // the screen first
-	v := h.m.apv.screen
-	if v == nil || v.loading || v.err != nil || v.id != tuiApvID {
-		t.Fatalf("a on the list does not show the approval first: %+v", v)
-	}
+	h.key("a") // what it holds is drawn first (the preview below the list)
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved before it was shown: %s", got)
 	}
+	if !strings.Contains(h.m.status, "中身を確かめてから承認します") {
+		t.Errorf("status = %q", h.m.status)
+	}
 	s := h.screen()
+	if !strings.Contains(s, markAwaiting+" 承認待ち 1") {
+		t.Errorf("the header does not count it:\n%s", s)
+	}
 	for _, want := range []string{"期日", "2026-11-20", "2026-12-24", "前 (Asana "} {
 		if !strings.Contains(s, want) {
-			t.Errorf("the screen lacks %q:\n%s", want, s)
+			t.Errorf("the preview lacks %q:\n%s", want, s)
 		}
 	}
 	key := tea.KeyPressMsg{Code: 'a', Text: "a"}
 	_, first := h.m.Update(key)
 	_, second := h.m.Update(key)
 	if first == nil {
-		t.Fatal("a on the screen does not approve")
+		t.Fatal("a on the list does not approve what the preview showed")
 	}
 	if second != nil {
 		t.Error("a second a while approving does something")
@@ -258,7 +257,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 		t.Fatalf("state after a = %s", got)
 	}
 	if h.m.apv.screen != nil {
-		t.Error("the screen stays open after approving")
+		t.Error("a screen is open after approving")
 	}
 	if _, err := syncer.Push(context.Background()); err != nil {
 		t.Fatal(err)
@@ -336,7 +335,7 @@ func TestApprovalBodyShowsEverything(t *testing.T) {
 	h := newHarness(t, 120, 40)
 	status := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindCreateStatus, TaskGID: "p1", Payload: map[string]any{
 		"status": "off_track", "status_type": "off_track", "title": "週報", "text": "遅れています"}}}
-	s := ansi.Strip(strings.Join(h.m.bodyLines(status, 100), "\n"))
+	s := ansi.Strip(strings.Join(h.m.bodyLines(&approvalView{}, 0, status, 100), "\n"))
 	for _, want := range []string{"status: off_track", "status_type: off_track", "週報", "遅れています"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("create_status lacks %q:\n%s", want, s)
@@ -344,7 +343,7 @@ func TestApprovalBodyShowsEverything(t *testing.T) {
 	}
 	story := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindUpdateStory, TaskGID: "t1", Payload: map[string]any{
 		"story": "st1", "text": "反対です"}}, Before: map[string]any{"text": "賛成です"}}
-	s = ansi.Strip(strings.Join(h.m.bodyLines(story, 100), "\n"))
+	s = ansi.Strip(strings.Join(h.m.bodyLines(&approvalView{}, 0, story, 100), "\n"))
 	for _, want := range []string{"賛成です", "反対です", "story: st1"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("update_story lacks %q:\n%s", want, s)
@@ -353,22 +352,23 @@ func TestApprovalBodyShowsEverything(t *testing.T) {
 }
 
 // A value shown in full under its field cannot make up another field: its lines start
-// with a bar, while a field's name starts at the left edge (an agent's notes with lines
-// indented like a field's name and its before and after).
+// under the values' column with their mark (+ here), while a field's name starts at the
+// left edge (an agent's notes with lines indented like a field's name and its values).
 func TestApprovalFieldValueNotAField(t *testing.T) {
 	h := newHarness(t, 120, 40)
 	fake := "ok\n期日\n  前\n    2026-01-01\n  後\n    2026-12-31"
 	e := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{
 		"notes": fake}}, Before: map[string]any{"notes": "x"}}
-	lines := h.m.fieldLines(e, false, "", 100)
+	lines := h.m.changeLines(h.m.fieldChanges(&approvalView{}, e), 100)
+	indent := strings.Repeat(" ", diffLabelWidth(100))
 	var inValue int
 	for _, ln := range lines {
 		s := ansi.Strip(ln)
 		for _, part := range []string{"期日", "2026-01-01", "2026-12-31", "ok"} {
 			if strings.Contains(s, part) {
 				inValue++
-				if !strings.HasPrefix(s, "  │ ") {
-					t.Errorf("a value's line %q does not start with the bar:\n%s", s, ansi.Strip(strings.Join(lines, "\n")))
+				if !strings.HasPrefix(s, indent+"+ ") {
+					t.Errorf("a value's line %q does not start with its mark:\n%s", s, ansi.Strip(strings.Join(lines, "\n")))
 				}
 			}
 		}
