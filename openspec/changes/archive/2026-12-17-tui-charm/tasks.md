@@ -47,4 +47,4 @@
 - [x] 3.5 `internal/tui/keymap.go`: 未送信の段の `footerHints`
 - [x] 3.6 文書: `docs/tui.md`・`docs/en/tui.md` (design-3.md 3 章)。同じコミットで両方
 - [x] 3.7 テスト: 未送信・送っている途中・競合 (Asana と GitHub)・失敗・照合中の件、競合の値の色分けと色の無い端末、捨てた変更、カーソルの行とスクロール、受信トレイ・返事待ち・ローカルの動き・進み具合・会話の一覧の選んだ行、`ConflictLines` の出力が変わらないこと、文書と実装の照合のテスト
-- [ ] 3.8 archive (asagao-coder の進め方 6.): `openspec archive tui-charm -y`、触った領域 (`tui-layout`・`write-approval`) の Purpose の見直し、`npm run spec:index`
+- [x] 3.8 archive (asagao-coder の進め方 6.): `openspec archive tui-charm -y`、触った領域 (`tui-layout`・`write-approval`) の Purpose の見直し、`npm run spec:index`
