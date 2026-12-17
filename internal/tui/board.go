@@ -570,6 +570,7 @@ const (
 	pickDeleteView       // confirm deleting it
 	// cardfields.go
 	pickCardFields // the fields the board's cards show: toggles
+	pickCopy       // copy the task's URL, link or gid (copy.go, Issue #287)
 )
 
 type pickerItem struct {
@@ -665,6 +666,8 @@ type picker struct {
 	area pickerArea
 	// search: the words the items are narrowed by (pickersearch.go)
 	search pickerSearch
+	// copy: what the copy menu copies, as it was when y was pressed (pickCopy; copy.go)
+	copy *copyTarget
 }
 
 type tagsLoadedMsg struct {
@@ -743,6 +746,11 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if p.search.typing && m.handlePickerTyping(p, msg) {
 		return m, nil
+	}
+	if p.kind == pickCopy { // u / m / g / y first; no g, G nor / (copy.go)
+		if cmd, ok := m.handleCopyKey(p, msg.String()); ok {
+			return m, cmd
+		}
 	}
 	switch key := msg.String(); key {
 	case "/":
@@ -923,7 +931,7 @@ func (m *Model) pickerHead(w, h int) []string {
 	p := m.picker
 	help := tPickerKeys.In(m.lang)
 	switch {
-	case p.drag != nil: // (only esc while dragging: the note says it)
+	case p.drag != nil, p.kind == pickCopy: // (only esc while dragging; copy: no narrowing)
 		help = p.note
 	case p.note != "":
 		help = p.note + tPickerEsc.In(m.lang)

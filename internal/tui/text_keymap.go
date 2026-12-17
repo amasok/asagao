@@ -40,6 +40,7 @@ var (
 	tActAttach        = i18n.New("ファイルを添付", "Attach a file")
 	tActImages        = i18n.New("画像を全画面で見る", "View images full screen")
 	tActBrowser       = i18n.New("ブラウザで開く", "Open in the browser")
+	tActCopy          = i18n.New("コピー (URL・リンク・gid)", "Copy (URL, link, gid)")
 	tActFilter        = i18n.New("絞り込み（状態・表示するタスク）", "Filter (status, tasks shown)")
 	tActTagFilter     = i18n.New("タグで絞り込む", "Filter by tag")
 	tActSearchAsana   = i18n.New("Asana でも検索（キャッシュにないタスク。/ で語を入れてから）", "Search Asana too (type words with / first)")

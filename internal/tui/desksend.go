@@ -264,7 +264,7 @@ func (m *Model) deskSendingRefuses(a action) bool {
 		return false
 	}
 	switch a.id {
-	case "send_to_asana", "images", "browser":
+	case "send_to_asana", "images", "browser", "copy_link":
 		return false
 	}
 	t := m.deskSelected()

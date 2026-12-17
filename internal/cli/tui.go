@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/agentask"
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/browser"
+	"github.com/amasok/asagao/internal/clipboard"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
@@ -110,7 +111,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
 		Searches: a.wiring.Searches, Views: a.wiring.Views, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit,
-		Start: start}
+		Start: start, CopyText: copyText, RemoteSession: remoteSession(os.Getenv)}
 	a.wiring.Audit.SetEntry(desk.ByTUI) // the process is the TUI (its push's lines, Issue #190)
 	// The connection outlives the call that makes it: it lives with the TUI's context.
 	deps.Remote = a.remote(ctx, st)
@@ -123,6 +124,19 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
 	return err
+}
+
+// copyText is the TUI's y (Issue #287): text on the system clipboard with the OS's command,
+// told by its name.
+func copyText(ctx context.Context, text string) (string, error) {
+	res, err := clipboard.Copy(ctx, text)
+	return res.Command, err
+}
+
+// remoteSession reports whether asagao runs on the far side of SSH, where the OS's
+// clipboard command would fill that computer's clipboard, not the user's.
+func remoteSession(getenv func(string) string) bool {
+	return getenv("SSH_CONNECTION") != "" || getenv("SSH_TTY") != ""
 }
 
 // tuiWeb gives the TUI the passkeys of asagao web (P, Issue #247): whether

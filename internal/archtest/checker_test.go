@@ -322,7 +322,9 @@ func TestCheckerAllowsTheRules(t *testing.T) {
 	m["internal/app"] = append(m["internal/app"], "internal/asana/model", "internal/readmodel", "internal/termsafe", "internal/domain/outbox")
 	m["internal/sync"] = append(m["internal/sync"], "internal/domain/outbox", "internal/asana/model")
 	m["internal/store"] = append(m["internal/store"], "internal/readmodel", "internal/asana/model")
-	m["internal/tui"] = append(m["internal/tui"], "internal/app", "internal/readmodel", "internal/browser", "internal/termsafe")
+	m["internal/tui"] = append(m["internal/tui"], "internal/app", "internal/readmodel", "internal/browser", "internal/termsafe", "internal/clipboard")
+	m["internal/clipboard"] = []string{"os/exec", "internal/i18n"}
+	m["internal/cli"] = append(m["internal/cli"], "internal/clipboard")
 	if got := failures(fakeGraph(m, sampleMods)); len(got) != 0 {
 		t.Fatalf("allowed imports fail:\n%s", strings.Join(got, "\n"))
 	}

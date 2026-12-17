@@ -40,7 +40,13 @@ type Deps struct {
 	// SyncInterval is how often to sync in the background (0 = only on start and on "r").
 	SyncInterval time.Duration
 	OpenURL      func(url string) error
-	Now          func() time.Time
+	// CopyText puts text on the system clipboard with the OS's command and says which
+	// (clipboard.Copy, copy.go; Issue #287). nil: only the terminal's OSC 52.
+	CopyText func(ctx context.Context, text string) (string, error)
+	// RemoteSession: the TUI runs on the far side of SSH (SSH_CONNECTION or SSH_TTY set),
+	// where the OS's command would fill that computer's clipboard: only OSC 52 is sent.
+	RemoteSession bool
+	Now           func() time.Time
 	// ViewImages shows image files (e.g. by running the image viewer with tea.ExecProcess).
 	ViewImages func(paths []string) tea.Cmd
 	// InlineImages draws images inside the detail pane with kitty Unicode placeholders.
@@ -219,6 +225,8 @@ type scope struct {
 	notice   string // scopeRecent: why the inbox is not shown (inbox.go)
 	fetched  bool   // scopeProject: its tasks are cached (lazy.go)
 	local    bool   // scopeProject: a local-only project (desk.go)
+	// permalink: an Asana project's permalink_url, as cached (copy.go)
+	permalink string
 	// a local-only project: how many of its tasks are incomplete; an Asana project: how many
 	// of the local-only tasks placed in it are (Issue #151 段 2, the sidebar's ⌂3)
 	open int
@@ -366,6 +374,8 @@ type Model struct {
 	// bulkDeskSkipped: the local-only tasks an Asana-only bulk change left out, until its
 	// confirmation takes it (desksend.go)
 	bulkDeskSkipped int
+	// copySeq numbers the copies (copy.go): only the last one's result is told.
+	copySeq int
 	// githubHeld is why GitHub's changes wait, as the last send said (ghwrite.go).
 	githubHeld struct{ held, until string }
 	// githubPush is the TUI's send of GitHub's changes (ghwrite.go): one running at a time,
@@ -836,6 +846,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if cmd, ok := m.updateAnchor(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateCopy(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateAsk(msg); ok {
@@ -1446,7 +1459,7 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	}
 	for _, p := range ps {
 		scopes = append(scopes, scope{kind: scopeProject, name: p.Name, project: p.GID, sections: p.Sections, status: p.Status,
-			group: format.ProjectGroup(m.lang, p), fetched: !p.Unfetched})
+			group: format.ProjectGroup(m.lang, p), fetched: !p.Unfetched, permalink: p.PermalinkURL})
 	}
 	for _, p := range ghPs {
 		scopes = append(scopes, githubScope(p))
