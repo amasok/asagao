@@ -87,11 +87,13 @@ func TestConflictRowsMarksAndHugeValue(t *testing.T) {
 	huge := strings.Repeat("ab\n", 2<<20)
 	op.Payload, op.Conflict = map[string]any{"notes": huge}, map[string]any{"notes": huge + "z"}
 	start := time.Now()
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 3; i++ {
 		h.m.conflictRows(op, 90, textdiff.NewBudget(textdiff.ApprovalSteps))
 	}
-	if d := time.Since(start); d > 10*time.Second {
-		t.Errorf("20 huge conflicts took %v", d)
+	// (the screen draws them every frame: format.ConflictValues reads the whole value
+	// before the screen cuts it to conflictValueMax)
+	if d := time.Since(start) / 3; d > 100*time.Millisecond {
+		t.Errorf("a conflict of 6 MB values takes %v a frame", d)
 	}
 }
 
