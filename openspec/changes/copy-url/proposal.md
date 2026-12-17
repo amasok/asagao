@@ -16,7 +16,7 @@
 - 対象は `o` (ブラウザで開く) と同じタスク (`actionTask`)。一覧・ボード・タイムライン・詳細・受信トレイ・検索の結果、GitHub の Project の Item で使える。カレンダーでは日を開いて選んだタスクの詳細で使う (design.md 1 章)。
 - サイドバーでプロジェクトを選んでいるときは、そのプロジェクトをコピーする (design.md 1.2)。
 - ローカルのタスク・プロジェクト (`desk:`) は URL と Markdown を灰色にして「まだ Asana にありません」と出し、gid だけを選べるようにする (design.md 2.2)。
-- space メニューには記号の `:` で載せる (`space y` はタグの管理のまま)。ヘルプ・docs/tui.md にも載せる。`[keys]` の操作名は `copy` (design.md 3 章)。
+- space メニューには記号の `:` で載せる (`space y` はタグの管理のまま)。ヘルプ・docs/tui.md にも載せる。`[keys]` の操作名は `copy_link` (design.md 3 章)。
 - コピーは、端末の OSC 52 (Bubble Tea の `tea.SetClipboard`) と OS のコマンド (pbcopy・wl-copy・xclip・xsel) の両方で入れる。OS のコマンドを動かすのは新しいパッケージ `internal/clipboard` (design.md 4 章)。
 - Asana・GitHub から来た名前と URL は、形を確かめてからコピーする (制御文字を除く・改行を空白に・`\` `[` `]` をエスケープ・長さの上限・URL は https と決まったホストだけ) (design.md 5 章)。
 
