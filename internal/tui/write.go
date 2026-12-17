@@ -863,10 +863,6 @@ func (m *Model) actionKey(id string) string {
 	return "space"
 }
 
-// conflictValueMax is how much of a conflicting value the outbox shows and compares
-// (runes): more than a line holds.
-const conflictValueMax = 512
-
 // recentDiscards is how many dropped changes the outbox overlay lists.
 const recentDiscards = 20
 
@@ -1066,10 +1062,19 @@ func (m *Model) opItemLines(op outbox.Op, selected bool, inner int, bud *textdif
 
 // conflictRows are the lines of op's conflicting values, cw wide: "こちら … Asana …" and
 // the keys that settle it on one line, or here and there each on its own line when they do
-// not fit (cut then, as an item's lines are). A field is named when there are several.
+// not fit. Values too wide for their line are shown from a little before where they first
+// differ (… before), so that the difference is on the screen; what is still too wide is cut,
+// as an item's lines are. A field is named when there are several.
 func (m *Model) conflictRows(op outbox.Op, cw int, bud *textdiff.Budget) []string {
 	l := m.lang
-	vs := format.ConflictValues(l, op)
+	vs := format.ConflictValues(l, op) // (cut at format.ConflictValueMax runes)
+	// the marks of a difference without colors ({+…+}, [-…-]) take room the plain widths
+	// do not count: room for two of each (the same whether worked out or not, so that the
+	// lines are as many when the cursor's line is counted)
+	marksW := 0
+	if m.noColor {
+		marksW = 8
+	}
 	var out []string
 	keysShown := false
 	for _, v := range vs {
@@ -1078,18 +1083,11 @@ func (m *Model) conflictRows(op outbox.Op, cw int, bud *textdiff.Budget) []strin
 			continue
 		}
 		// (invisible characters shown, so that values that differ do not look the same)
-		mine, theirs := visible(clipValue(v.Mine, conflictValueMax)), visible(clipValue(v.Theirs, conflictValueMax))
-		mineS, theirsS := m.emptyValue(mine), m.emptyValue(theirs)
-		plainW := ansi.StringWidth(mineS) + ansi.StringWidth(theirsS)
-		if bud != nil {
-			mineS, theirsS = m.conflictLine(mine, theirs, bud)
-		}
+		mine, theirs := visible(v.Mine), visible(v.Theirs)
 		prefix := ""
 		if len(vs) > 1 {
 			prefix = one(v.Label) + "  "
 		}
-		here := m.st.dim.Render(tOutboxHere.In(l)) + " " + mineS
-		there := m.st.dim.Render(v.Where) + " " + theirsS
 		keys := ""
 		if !keysShown {
 			keys = m.st.dim.Render(tOutboxConflictKeys.F(l, v.Where))
@@ -1103,26 +1101,49 @@ func (m *Model) conflictRows(op outbox.Op, cw int, bud *textdiff.Budget) []strin
 			}
 			return s
 		}
-		if w := hereW + 3 + thereW + plainW; w <= cw {
-			out = append(out, withKeys(prefix+here+"   "+there, w))
+		plainW := ansi.StringWidth(m.emptyValue(mine)) + ansi.StringWidth(m.emptyValue(theirs)) + marksW
+		oneLine := hereW+3+thereW+plainW <= cw
+		indentW := ansi.StringWidth(prefix)
+		if !oneLine {
+			mine, theirs = aroundDifference(mine, theirs, cw-max(hereW, indentW+thereW)-marksW/2)
+		}
+		mineS, theirsS := m.emptyValue(mine), m.emptyValue(theirs)
+		if bud != nil {
+			mineS, theirsS = m.conflictLine(mine, theirs, bud)
+		}
+		here := m.st.dim.Render(tOutboxHere.In(l)) + " " + mineS
+		there := m.st.dim.Render(v.Where) + " " + theirsS
+		if oneLine {
+			out = append(out, withKeys(prefix+here+"   "+there, hereW+3+thereW+plainW))
 			continue
 		}
-		indent := strings.Repeat(" ", ansi.StringWidth(prefix))
-		out = append(out, prefix+here, withKeys(indent+there, ansi.StringWidth(indent)+thereW+ansi.StringWidth(m.emptyValue(theirs))))
+		out = append(out, prefix+here, withKeys(strings.Repeat(" ", indentW)+there,
+			indentW+thereW+ansi.StringWidth(m.emptyValue(theirs))+marksW/2))
 	}
 	return out
 }
 
-// clipValue is s cut at n runes (… after), reading no more of it.
-func clipValue(s string, n int) string {
-	i := 0
-	for k := range s {
-		if i == n {
-			return s[:k] + "…"
-		}
-		i++
+// conflictContext is how many characters before where two values first differ
+// aroundDifference keeps.
+const conflictContext = 8
+
+// aroundDifference are a and b from a little before where they first differ (with … before
+// them), when that is past the middle of w columns and either is wider than w; else a and b
+// as they are.
+func aroundDifference(a, b string, w int) (string, string) {
+	if ansi.StringWidth(a) <= w && ansi.StringWidth(b) <= w {
+		return a, b
 	}
-	return s
+	ra, rb := []rune(a), []rune(b)
+	p := 0
+	for p < len(ra) && p < len(rb) && ra[p] == rb[p] {
+		p++
+	}
+	if p <= conflictContext || ansi.StringWidth(string(ra[:p])) <= w/2 {
+		return a, b
+	}
+	start := p - conflictContext
+	return "…" + string(ra[start:]), "…" + string(rb[start:])
 }
 
 // shortTime formats an RFC 3339 time as local "01/02 15:04" ("" if it does not parse).

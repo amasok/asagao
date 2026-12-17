@@ -187,8 +187,9 @@ func (m *Model) notificationLines(n *readmodel.Notification, w int, oneLine bool
 	if t, err := time.Parse(time.RFC3339, n.CreatedAt); err == nil {
 		when = t.In(m.deps.Now().Location()).Format("15:04")
 	}
-	who := strings.TrimSpace(n.ActorName + " " + readmodel.NotificationLabel(m.lang, n.Subtype))
-	body := n.TargetName
+	// (names on one line: a line break would make the item higher than its two lines)
+	who := strings.TrimSpace(one(n.ActorName) + " " + readmodel.NotificationLabel(m.lang, n.Subtype))
+	body := one(n.TargetName)
 	if text := oneline.String(n.Text); text != "" {
 		if body != "" {
 			body += " · "

@@ -102,3 +102,26 @@ func TestConflictValues(t *testing.T) {
 		t.Errorf("brief same = %+v", same)
 	}
 }
+
+// A long value is cut at ConflictValueMax runes with … after; ConflictLines (the CLI and
+// MCP) still gives the whole value.
+func TestConflictValuesCutLong(t *testing.T) {
+	long := strings.Repeat("あ", ConflictValueMax+100)
+	op := outbox.Op{Kind: outbox.KindUpdateTask, State: outbox.StateConflict,
+		Payload: map[string]any{"notes": long}, Conflict: map[string]any{"notes": long + "z"}}
+	vs := ConflictValues(i18n.Ja, op)
+	if len(vs) != 1 {
+		t.Fatalf("values: %+v", vs)
+	}
+	want := strings.Repeat("あ", ConflictValueMax) + "…"
+	if vs[0].Mine != want || vs[0].Theirs != want {
+		t.Errorf("not cut at %d runes: %d / %d runes", ConflictValueMax,
+			len([]rune(vs[0].Mine)), len([]rune(vs[0].Theirs)))
+	}
+	if lines := ConflictLines(i18n.Ja, op); len(lines) != 1 || !strings.Contains(lines[0], long+"z") {
+		t.Errorf("ConflictLines cut the value")
+	}
+	if op.Payload["notes"] != long {
+		t.Errorf("the entry's payload changed")
+	}
+}

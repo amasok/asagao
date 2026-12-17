@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/textdiff"
 )
@@ -159,5 +160,40 @@ func TestInboxRowsAsItems(t *testing.T) {
 	h.m.noColor = true
 	if s := h.screen(); !strings.Contains(s, "┃ ● Partner コメント") {
 		t.Errorf("the chosen notification:\n%s", s)
+	}
+}
+
+// Values too long for their line are shown from a little before where they first differ,
+// so that a difference near the end is on the screen; the lines are as many and fit.
+func TestConflictRowsShowDifference(t *testing.T) {
+	for _, nc := range []bool{false, true} {
+		h := newHarness(t, 100, 30)
+		h.m.noColor = nc
+		head := strings.Repeat("同じ前置き", 30)
+		op := outbox.Op{Kind: outbox.KindUpdateTask, State: outbox.StateConflict, TaskName: "t",
+			Payload: map[string]any{"notes": head + "こちらの末尾"}, Conflict: map[string]any{"notes": head + "Asanaの末尾"}}
+		rows := h.m.conflictRows(op, 80, textdiff.NewBudget(textdiff.ApprovalSteps))
+		if len(rows) != 2 {
+			t.Fatalf("noColor %v: %d lines: %q", nc, len(rows), rows)
+		}
+		plain := h.m.conflictRows(op, 80, nil)
+		if len(plain) != len(rows) {
+			t.Errorf("noColor %v: %d lines counted, %d drawn", nc, len(plain), len(rows))
+		}
+		for i, want := range []string{"こちらの末尾", "Asanaの末尾"} {
+			line := ansi.Strip(rows[i])
+			cut := ansi.Truncate(line, 78, "")
+			if !strings.Contains(strings.NewReplacer("{+", "", "+}", "", "[-", "", "-]", "").Replace(cut), want) {
+				t.Errorf("noColor %v: the difference is not on the line: %q", nc, cut)
+			}
+			if !strings.Contains(line, "…") {
+				t.Errorf("noColor %v: no … before the shown part: %q", nc, line)
+			}
+		}
+	}
+	// a value that differs early is shown from its start
+	a, b := aroundDifference("abcdefghij"+strings.Repeat("x", 200), "abcdefghiZ"+strings.Repeat("x", 200), 40)
+	if strings.HasPrefix(a, "…") || strings.HasPrefix(b, "…") {
+		t.Errorf("cut though the difference is near the start: %q", a)
 	}
 }

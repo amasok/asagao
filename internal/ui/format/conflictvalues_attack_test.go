@@ -68,7 +68,11 @@ func TestConflictValuesHugeValue(t *testing.T) {
 		ConflictValues(i18n.Ja, op)
 		ConflictLines(i18n.Ja, op)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	limit := 5 * time.Second
+	if raceEnabled { // (ConflictLines reads the whole 8 MB: the CLI and MCP show it all)
+		limit *= 12
+	}
+	if d := time.Since(start); d > limit {
 		t.Errorf("took %v", d)
 	}
 	for _, v := range ConflictValues(i18n.Ja, ops[2]) {

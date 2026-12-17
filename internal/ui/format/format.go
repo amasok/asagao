@@ -265,10 +265,19 @@ const (
 	WhereGitHub = "GitHub"
 )
 
+// ConflictValueMax is how many runes of a conflicting value ConflictValues gives (more
+// than a line of a screen holds): a screen draws them every frame, and a value (a task's
+// notes) can be megabytes long.
+const ConflictValueMax = 512
+
 // ConflictValues are the conflicting fields of an entry in conflict (what ConflictLines
-// says, field by field), for a screen that draws the values itself: each without the
-// terminal's control characters and on one line (a newline as ⏎).
+// says, field by field), for a screen that draws the values itself: each cut at
+// ConflictValueMax runes (… after), without the terminal's control characters and on one
+// line (a newline as ⏎).
 func ConflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
+	// (the text values cut first: a payload is decoded to be read, and a value of megabytes
+	// would cost that every frame)
+	op.Payload, op.Conflict = clipStrings(op.Payload), clipStrings(op.Conflict)
 	vs := conflictValues(l, op)
 	for i, v := range vs {
 		vs[i] = ConflictValue{Label: safeLine(v.Label), Mine: safeLine(v.Mine), Theirs: safeLine(v.Theirs),
@@ -277,7 +286,48 @@ func ConflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
 	return vs
 }
 
-func safeLine(s string) string { return termsafe.String(OneLineValue(s)) }
+// clipStrings is m (a copy when it changes) with its text values longer than
+// ConflictValueMax runes cut one rune past it, so that safeLine still sees them as cut.
+func clipStrings(m map[string]any) map[string]any {
+	var out map[string]any
+	for k, v := range m {
+		s, ok := v.(string)
+		if !ok {
+			continue
+		}
+		if c := clipRunes(s, ConflictValueMax+1); len(c) < len(s) {
+			if out == nil {
+				out = maps.Clone(m)
+			}
+			out[k] = c
+		}
+	}
+	if out == nil {
+		return m
+	}
+	return out
+}
+
+// clipRunes is s cut at n runes, reading no more of it.
+func clipRunes(s string, n int) string {
+	i := 0
+	for k := range s {
+		if i == n {
+			return s[:k]
+		}
+		i++
+	}
+	return s
+}
+
+// safeLine is s cut at ConflictValueMax runes (… after; reading no more of it), on one line
+// and safe for the terminal.
+func safeLine(s string) string {
+	if c := clipRunes(s, ConflictValueMax); len(c) < len(s) {
+		s = c + "…"
+	}
+	return termsafe.String(OneLineValue(s))
+}
 
 // ConflictLines describes the conflicting fields of an entry in conflict, one per line:
 // "label: こちら=local / Asana=server".

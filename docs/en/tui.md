@@ -835,7 +835,8 @@ Each change is an item of two or three lines (the same bar and background as the
 | `Checking` (gray) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again (the third line says, dim, that nothing needs doing) |
 
 - The values of a conflict have their changed characters colored (yours green, Asana's red; without colors `{+…+}` and `[-…-]`). When they do not fit on one line, "here" and "Asana" go on a line each. A value longer than 512 characters is shown and compared up to there. When more than one field is in conflict, each gets a line with its name.
-- Control characters are never shown. Invisible characters and those that change the direction of text are shown as their code, such as `⟨U+202E⟩`, so that different values do not look the same.
+- Control characters and characters that change the direction of text are never shown. Invisible characters (a zero-width space and the like) are shown as their code, such as `⟨U+200B⟩`, so that different values do not look the same.
+- A value that does not fit even on a line of its own is shown from a little before where the two first differ (with `…` before it).
 - Recently discarded changes are listed under the items, dim, with neither background nor bar.
 
 | Key | Action |
