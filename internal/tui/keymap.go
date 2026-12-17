@@ -128,6 +128,8 @@ func (m *Model) actions() []action {
 		{id: "attach", key: "A", group: groupTask, label: tActAttach.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAttach},
 		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: tActImages.In(l), ctx: ctxTask, needTask: true, run: (*Model).viewImages},
 		{id: "browser", key: "o", shortcut: []string{"o"}, group: groupTask, label: tActBrowser.In(l), ctx: ctxTask, needTask: true, run: (*Model).openInBrowser},
+		// : (y directly): copy the task's (in the sidebar, the project's) URL, link or gid (copy.go, Issue #287)
+		{id: "copy_link", key: ":", shortcut: []string{"y"}, group: groupTask, label: tActCopy.In(l), ctx: ctxTask | ctxSidebar, needTask: true, noTask: (*Model).copyReadyInSidebar, ready: (*Model).copyReady, run: (*Model).openCopyMenu},
 		// view
 		{id: "filter", key: "f", shortcut: []string{"f"}, group: groupView, label: tActFilter.In(l), ctx: ctxAll, run: (*Model).openFilterPicker},
 		{id: "tag_filter", key: "T", shortcut: []string{"T"}, group: groupView, label: tActTagFilter.In(l), ctx: ctxAll, run: (*Model).openTagPicker},
@@ -196,7 +198,26 @@ func (m *Model) withBindings(actions []action) []action {
 			actions[i].shortcut = keys
 		}
 	}
+	// y came with copy_link (Issue #287): one who had already bound y to another action
+	// keeps it there, and copy_link loses its default y (unless it is rebound itself).
+	if _, ok := m.deps.KeyBindings["copy_link"]; !ok && m.yBoundElsewhere() {
+		for i, a := range actions {
+			if a.id == "copy_link" {
+				actions[i].shortcut = slices.DeleteFunc(slices.Clone(a.shortcut), func(k string) bool { return k == "y" })
+			}
+		}
+	}
 	return actions
+}
+
+// yBoundElsewhere reports whether the user's [keys] bind y to an action but copy_link.
+func (m *Model) yBoundElsewhere() bool {
+	for id, keys := range m.deps.KeyBindings {
+		if id != "copy_link" && slices.Contains(keys, "y") {
+			return true
+		}
+	}
+	return false
 }
 
 // ActionIDs lists the names that can be used in config.toml [keys].

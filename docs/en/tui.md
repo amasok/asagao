@@ -262,6 +262,7 @@ The keys in the "Direct key" column work as they are, without pressing `space`.
 | `D` / `A` | Duplicate / attach a file | |
 | `h` | See / record time worked ([Time tracking](features.md#time-tracking); not shown when the plan does not have it) | |
 | `i` / `o` | See images full screen / open in the browser | `i` / `o` |
+| `:` | Copy (choose the URL, a Markdown link or the gid; in the sidebar on a project, the project's. [See below](#copying)) | `y` |
 
 ※ Deleting is queued after you confirm. Until sent, it can be undone from "[changes not sent yet](#changes-not-sent-yet-and-conflicts)". A local task is gone at once, and can be restored from "[local activity](#local-activity)".
 
@@ -935,6 +936,26 @@ Send it as an Asana comment?
 - When the Asana task it is attached to is not in the cache, it is refused with "the Asana task is not found, so this cannot be sent".
 - When AI sent it itself (MCP's `send_comment_to_asana`), the bottom line shows "AI claude sent an Asana comment on "Buy a sofa"" for 5 seconds, and a `sent (AI alone)` row stays in "⌂ Local activity".
 - When the task it is attached to is not in the cache, reading, fixing, moving and deleting work, but adding new things does not.
+
+### Copying
+
+Select a task and press `y` (`space :`) to open a menu of what to copy. It acts on the same task as `o`: the detail's task while the detail has the focus. In the sidebar on a project, it copies the project.
+
+```
+╭─ Copy: Send the estimate ─────────────────────────────────────╮
+│ › u  URL            https://app.asana.com/0/120998…/12105…    │
+│   m  Markdown link  [Send the estimate](https://app.asana.co… │
+│   g  gid            1210512345678901                          │
+╰───────────────────────────────────────────────────────────────╯
+```
+
+- `u` / `m` / `g` copy that row at once. `enter` and `y` copy the cursor's row, so `y` `y` copies the URL. `esc` cancels.
+- The Markdown link is `[name](URL)`. Line breaks in the name become spaces, and `[` `]` `<` `>` `` ` `` `*` `_` `|` `!` `&` `\` get a `\` before them (so that they do not become a link or emphasis where it is pasted). A name over 200 characters is cut.
+- A local task or project has no URL, so only its gid (`desk:…`) can be copied. A GitHub Issue or PR gives its URL; a draft item only its gid.
+- A URL is used only when it starts with `https://app.asana.com/` (`https://github.com/` for GitHub's). Otherwise the row says "The URL is not well formed" and cannot be chosen.
+- What is copied goes both to the terminal (OSC 52) and to the OS's command: `pbcopy` on macOS, one of `wl-copy`, `xclip` or `xsel` on Linux (it has to be installed). With none of them, or on the far side of SSH, it goes to the terminal only (a terminal that ignores OSC 52 does not take it).
+- Inside tmux, OSC 52 needs `set -g set-clipboard on` in tmux's settings.
+- The action's name for `[keys]` is `copy_link`. If you have already bound `y` to another action in `[keys]`, that one wins.
 
 ### Asking an agent
 

@@ -29,6 +29,7 @@ import (
 	_ "github.com/amasok/asagao/internal/auth/tokenstore"
 	_ "github.com/amasok/asagao/internal/browser"
 	_ "github.com/amasok/asagao/internal/cli"
+	_ "github.com/amasok/asagao/internal/clipboard"
 	_ "github.com/amasok/asagao/internal/config"
 	_ "github.com/amasok/asagao/internal/dates"
 	_ "github.com/amasok/asagao/internal/domain/approval"
@@ -126,6 +127,8 @@ var noJapanesePackages = []string{
 	"internal/cli", "internal/mcpserver",
 	// made with pairs from the start: the passkeys' checks (#247)
 	"internal/webauthn",
+	// made with pairs from the start: the clipboard's commands (#287)
+	"internal/clipboard",
 	// made with pairs from the start: the browser's entry point (#247)
 	"internal/webui",
 	// made with pairs from the start: asagao web's socket and lock (#247)

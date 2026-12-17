@@ -62,6 +62,9 @@ var layers = map[string]layer{
 	"internal/gitrepo":         layerAdapter,
 	// The agent's command of [agent] (#173): the entry points ask through it, not os/exec.
 	"internal/agentask": layerAdapter,
+	// The clipboard's commands (pbcopy, wl-copy, xclip, xsel; #287): the TUI copies through
+	// it, not os/exec.
+	"internal/clipboard": layerAdapter,
 	// GitHub's GraphQL client and `gh auth token` (#104): left to the wiring, not imported
 	// by the entry points (it is not in entryAdapters).
 	"internal/github": layerAdapter,
@@ -124,7 +127,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/webctl"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and

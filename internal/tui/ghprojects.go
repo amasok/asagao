@@ -435,7 +435,7 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 	switch a.group {
 	case groupTask:
 		switch a.id {
-		case "browser", "manage_tags": // (Asana's tags, not the item's)
+		case "browser", "manage_tags", "copy_link": // (Asana's tags, not the item's)
 			return false
 		case "edit_fields": // an item's fields (ghwrite.go), unless its Project is only read
 			if !on || m.githubWritable() {
