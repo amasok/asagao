@@ -24,6 +24,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/termsafe` | 端末の制御文字を取り除く |
 | `internal/imageview` | インライン画像 (kitty プレースホルダ)、添付を開く |
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/asagao/config.toml`) の読み書きと、設定の型 |
+| `internal/textdiff` | 文字 (書記素、`uax29`) と行の差分 (Myers と近い編集のまとめ)。編集の数と歩数の予算 (`Budget`) で打ち切る。TUI の承認待ちの画面が使う |
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ) |
 | `internal/repoctx` | フォルダとプロジェクトを結び付ける `.asana.json` を読む |
 | `internal/dates` | 相対・絶対の日付の解釈 (CLI・TUI・MCP 共通) |

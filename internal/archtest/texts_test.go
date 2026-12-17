@@ -133,6 +133,8 @@ var noJapanesePackages = []string{
 	"internal/webui",
 	// made with pairs from the start: asagao web's socket and lock (#247)
 	"internal/webctl",
+	// made with no text of its own: the approval diff (#290)
+	"internal/textdiff",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
 	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
 	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",
