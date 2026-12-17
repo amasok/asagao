@@ -277,35 +277,13 @@ const ConflictValueMax = 512
 func ConflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
 	// (the text values cut first: a payload is decoded to be read, and a value of megabytes
 	// would cost that every frame)
-	op.Payload, op.Conflict = clipStrings(op.Payload), clipStrings(op.Conflict)
-	vs := conflictValues(l, op)
+	// (cut one rune past the limit, so that safeLine still sees them as cut)
+	vs := conflictValues(l, outbox.ClipTexts(op, ConflictValueMax+1))
 	for i, v := range vs {
 		vs[i] = ConflictValue{Label: safeLine(v.Label), Mine: safeLine(v.Mine), Theirs: safeLine(v.Theirs),
 			Where: v.Where, Note: safeLine(v.Note)}
 	}
 	return vs
-}
-
-// clipStrings is m (a copy when it changes) with its text values longer than
-// ConflictValueMax runes cut one rune past it, so that safeLine still sees them as cut.
-func clipStrings(m map[string]any) map[string]any {
-	var out map[string]any
-	for k, v := range m {
-		s, ok := v.(string)
-		if !ok {
-			continue
-		}
-		if c := clipRunes(s, ConflictValueMax+1); len(c) < len(s) {
-			if out == nil {
-				out = maps.Clone(m)
-			}
-			out[k] = c
-		}
-	}
-	if out == nil {
-		return m
-	}
-	return out
 }
 
 // clipRunes is s cut at n runes, reading no more of it.
