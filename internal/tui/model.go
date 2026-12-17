@@ -924,6 +924,7 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		m.width, m.height = msg.Width, msg.Height
 		m.fixDetailFocus() // moved to the detail on a narrow terminal, then widened
 		m.layoutDetail()
+		m.ensureListVisible()             // (lower or higher: one line or two, fewer or more items)
 		return m.wantPreview(false), true // (high enough now to split the approvals)
 	case statusMsg:
 		m.status = string(msg)

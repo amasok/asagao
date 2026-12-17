@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -23,6 +24,19 @@ const listChipNameMin = 10
 // taskLine is t's one-line row in a list without columns: its due date on the right.
 func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string) string {
 	return m.taskLineCols(t, depth, w, today, nil)
+}
+
+// onelineTask is t with its name, its parent's and its first project's on one line (a line
+// break or a tab from Asana would make the item higher than its two lines, as the board's
+// cards do).
+func onelineTask(t *readmodel.TaskSummary) *readmodel.TaskSummary {
+	c := *t
+	c.Name, c.ParentName = oneline.String(t.Name), oneline.String(t.ParentName)
+	if len(t.Memberships) > 0 {
+		c.Memberships = slices.Clone(t.Memberships)
+		c.Memberships[0].ProjectName = oneline.String(c.Memberships[0].ProjectName)
+	}
+	return &c
 }
 
 // taskCheck is what comes before a task's name: ☐, ☑, or ⇡ for a local-only task being sent
@@ -145,14 +159,14 @@ func (m *Model) listDueStyle(t *readmodel.TaskSummary, today string) lipgloss.St
 // deskNotes are what a local-only task's second line says of it (design-2.md 2.2 の 4'):
 // who changed it last and when (in the local color when recent), and that it is being looked
 // for in Asana or may be on GitHub.
-func (m *Model) deskNotes(t *readmodel.TaskSummary) []string {
+func (m *Model) deskNotes(t *readmodel.TaskSummary, faded bool) []string {
 	if !t.Place.IsDesk() || t.SendingTo != "" {
 		return nil
 	}
 	var out []string
 	if who, recent := deskWho(m.lang, t, m.deps.Now()); who != "" {
 		st := m.st.dim
-		if recent {
+		if recent && !faded {
 			st = m.st.localText
 		}
 		out = append(out, st.Render(who))
@@ -198,6 +212,7 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 // other chips, the due date, where it is, the items shown (cols, a project's list), who
 // changed a local-only task, its states, its subtasks, its pull requests and where it is sent.
 func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) []string {
+	t = onelineTask(t)
 	var ghParts []string
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title
 		item := *t
@@ -257,7 +272,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	if cols != nil {
 		parts = append(parts, m.colParts(t, cols, faded)...)
 	}
-	parts = append(parts, m.deskNotes(t)...)
+	parts = append(parts, m.deskNotes(t, faded)...)
 	for _, b := range m.taskBadgeWords(t, cols) {
 		word(b, dim)
 	}
@@ -276,6 +291,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 // marks and states, the first chip, then the columns cols (listcols.go, #271 design.md 4 章)
 // or the due date when cols is nil. The colors stay on the chosen item's background.
 func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) string {
+	t = onelineTask(t)
 	ghExtra := ""
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title (ghprojects.go)
 		item := *t

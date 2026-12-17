@@ -1108,6 +1108,7 @@ func (m *Model) viewKey(key string) tea.Cmd {
 			m.mode = viewBoard
 		}
 		m.focus = paneList
+		m.ensureListVisible() // (the timeline is one line, the list two: the rows' heights changed)
 		if selected != nil {
 			if m.boardActive() {
 				m.selectInBoard(selected.GID)

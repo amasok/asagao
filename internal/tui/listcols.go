@@ -47,11 +47,15 @@ type listColsCache struct {
 // two-line form (openspec tui-charm design-2.md 2.2) they are the second line's items, in
 // the same order: none is left out for the width.
 func (m *Model) listColumns(w int) *listCols {
+	return m.listColumnsIn(w, m.listOneLine())
+}
+
+// listColumnsIn is listColumns for the one-line form or the two-line one.
+func (m *Model) listColumnsIn(w int, oneLine bool) *listCols {
 	if m.currentScope().kind != scopeProject || m.list.saved != nil || m.search.query != "" || m.timelineActive() {
 		return nil
 	}
 	items := m.shownItems()
-	oneLine := m.listOneLine()
 	key := listColsCache{all: m.list.all, items: strings.Join(items, "\x00"), w: w, noColor: m.noColor, lang: m.lang, oneLine: oneLine}
 	if c := m.list.colsCache; c != nil && sameRows(c.all, key.all) && c.items == key.items && c.w == w && c.noColor == key.noColor && c.lang == key.lang && c.oneLine == oneLine {
 		return c.cols

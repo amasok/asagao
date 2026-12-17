@@ -954,7 +954,8 @@ func (m *Model) listLines(w, h int) []string {
 		h--
 	}
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:min(len(m.list.rows), m.list.offset+h)])
-	cols := m.listColumns(w) // (#271: the same for every row, so they line up)
+	// (#271: the same for every row, so they line up; w less the item's bar)
+	cols := m.listColumnsIn(w-2, oneLine)
 	used, i := 0, m.list.offset
 	for ; i < len(m.list.rows); i++ {
 		n := m.rowLinesIn(i, i == m.list.offset, oneLine)

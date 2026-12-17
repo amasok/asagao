@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -79,7 +81,7 @@ func TestListChosenItem(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.m.selectInList("t4")
 	today := testNow.Format("2006-01-02")
-	cols := h.m.listColumns(98)
+	cols := h.m.listColumns(96) // (the list 98 wide less the bar)
 	task := listTask(h, "t4")
 	want := h.m.renderItem(h.m.taskItemLines(task, 0, 96, today, cols), 98, itemSelected)
 	lines := h.m.listLines(98, 26)
@@ -288,6 +290,62 @@ func TestListLinesToggle(t *testing.T) {
 	h.key("v") // the timeline: one line, its bars line up with the rows
 	if !h.m.timelineActive() || !h.m.listOneLine() {
 		t.Fatalf("timeline %v one line %v", h.m.timelineActive(), h.m.listOneLine())
+	}
+}
+
+// A resize from one line (low) to two lines keeps the chosen item on the screen, whole.
+func TestListResizeKeepsChosenItem(t *testing.T) {
+	h := newHarness(t, 100, 30)
+	extra := 30 - h.m.listHeight()
+	rows := []row{{header: "今日", key: "today"}}
+	for i := range 20 {
+		rows = append(rows, row{task: &readmodel.TaskSummary{GID: fmt.Sprintf("x%02d", i), Name: fmt.Sprintf("task %02d", i)}})
+	}
+	h.m.list.rows, h.m.list.all = rows, rows
+	h.m.focus = paneList
+	h.send(tea.WindowSizeMsg{Width: 100, Height: 11 + extra}) // one line
+	h.m.list.cursor = 10
+	h.m.ensureListVisible()
+	h.send(tea.WindowSizeMsg{Width: 100, Height: 14 + extra}) // two lines
+	if h.m.listOneLine() {
+		t.Fatal("14 high is two lines")
+	}
+	lines := h.m.listLines(60, h.m.listHeight())
+	if i := rowIndex(lines, "task 09"); i < 0 || i+1 >= len(lines) || !strings.Contains(ansi.Strip(lines[i+1]), "┃") {
+		t.Fatalf("the chosen item is not on the screen after the resize: %q", lines)
+	}
+}
+
+// A line break or a tab in a name from Asana does not make the item higher (as the board's
+// cards: one line).
+func TestListNameLineBreak(t *testing.T) {
+	_, m := cardModel(t)
+	task := &readmodel.TaskSummary{GID: "n1", Name: "一行目\n二行目\tタブ", ParentName: "親\n名前", DueOn: cardToday}
+	for _, l := range append(m.taskItemLines(task, 0, 60, cardToday, nil), m.taskLine(task, 0, 60, cardToday)) {
+		if strings.ContainsAny(ansi.Strip(l), "\n\t") {
+			t.Fatalf("a line break in the item: %q", l)
+		}
+	}
+	if got := len(strings.Split(strings.Join(m.renderItem(m.taskItemLines(task, 0, 60, cardToday, nil), 62, itemPlain), "\n"), "\n")); got != 2 {
+		t.Fatalf("the item is %d lines", got)
+	}
+}
+
+// A done local-only task changed a moment ago: who changed it is muted too.
+func TestListDoneLocalTaskMuted(t *testing.T) {
+	_, m := cardModel(t)
+	at := testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)
+	task := &readmodel.TaskSummary{GID: "desk:00000000000000c1", Name: "手順", Place: gid.PlaceDesk, ChangedBy: "mcp:claude-code", ChangedAt: at}
+	who, recent := deskWho(m.lang, task, testNow)
+	if who == "" || !recent {
+		t.Fatalf("deskWho %q %v", who, recent)
+	}
+	if second := m.taskItemLines(task, 0, 60, cardToday, nil)[1]; !strings.Contains(second, m.st.localText.Render(who)) {
+		t.Fatalf("open: not in the local color: %q", second)
+	}
+	task.Completed = true
+	if second := m.taskItemLines(task, 0, 60, cardToday, nil)[1]; !strings.Contains(second, m.st.dim.Render(who)) {
+		t.Fatalf("done: not muted: %q", second)
 	}
 }
 
