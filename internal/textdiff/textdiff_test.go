@@ -297,6 +297,35 @@ func TestStepsWithinBudget(t *testing.T) {
 	}
 }
 
+// Security review of #290 (L5): the steps of the line difference draw on the budget too:
+// with no more than them, the lines are colored whole; with more, by characters.
+func TestBudgetCountsLineSteps(t *testing.T) {
+	a, b := "a\nkeep x\nb\nc", "a\nkeep y\nb\nd"
+	free := NewBudget(ApprovalSteps)
+	LinesIn(free, a, b)
+	lineSteps := free.Steps() - free.CharSteps()
+	if lineSteps == 0 || free.CharSteps() == 0 {
+		t.Fatalf("steps: line %d char %d", lineSteps, free.CharSteps())
+	}
+	spans := func(lines []Line) bool {
+		for _, l := range lines {
+			if l.Spans != nil {
+				return true
+			}
+		}
+		return false
+	}
+	bud := NewBudget(lineSteps)
+	lines, ok := LinesIn(bud, a, b)
+	if !ok || spans(lines) || bud.Left() != 0 {
+		t.Errorf("budget of the line steps only: ok=%v spans=%v left=%d", ok, spans(lines), bud.Left())
+	}
+	bud = NewBudget(lineSteps + free.CharSteps())
+	if lines, _ := LinesIn(bud, a, b); !spans(lines) {
+		t.Errorf("budget enough for both: no spans")
+	}
+}
+
 func TestBudgetStopsChars(t *testing.T) {
 	bud := NewBudget(10)
 	if _, ok := CharsIn(bud, "axbxcxdxex", "aybycydyey"); ok {

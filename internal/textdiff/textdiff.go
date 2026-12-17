@@ -61,9 +61,10 @@ const (
 	ratioDen = 10
 )
 
-// Budget counts the steps (cells Myers visits) of the character differences, and stops
-// them when the limit is spent. The steps of the line differences are counted too (in
-// Steps), but they are bounded by MaxLineEdits and do not draw on the limit.
+// Budget counts the steps (cells Myers visits) of the character and line differences, and
+// stops the character differences when the limit is spent. The line differences are
+// bounded by MaxLineEdits and are not stopped, but their steps draw on the limit: what is
+// left after them colors the characters, and past it the lines are colored whole.
 // A nil *Budget has no limit.
 type Budget struct {
 	limit     int
@@ -90,15 +91,16 @@ func (b *Budget) CharSteps() int {
 	return b.charSteps
 }
 
-// Left is the steps left for the character differences.
+// Left is the steps left for the character differences (the limit less every step taken,
+// of the line differences too).
 func (b *Budget) Left() int {
 	if b == nil {
 		return int(^uint(0) >> 1)
 	}
-	if b.charSteps >= b.limit {
-		return 0
+	if used := b.charSteps + b.lineSteps; used < b.limit {
+		return b.limit - used
 	}
-	return b.limit - b.charSteps
+	return 0
 }
 
 // Chars is the difference of a and b by graphemes. ok is false when they had better not be
