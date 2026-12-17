@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/clipboard"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -248,7 +249,7 @@ func (m *Model) copyTargetNow() (copyTarget, bool) {
 	t := copyTarget{gid: task.GID, name: task.Name, url: task.PermalinkURL, place: task.Place}
 	if task.GitHub != nil || app.OnGitHub(task.GID) {
 		t.place = localgid.PlaceGitHub
-		t.draft = task.GitHub != nil && task.GitHub.Type == "draft"
+		t.draft = task.GitHub != nil && task.GitHub.Type == ghmodel.ItemDraft
 	}
 	return t, true
 }

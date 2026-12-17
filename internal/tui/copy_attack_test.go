@@ -226,10 +226,15 @@ func TestCopyAttackGitHubItems(t *testing.T) {
 	h.key("esc")
 	// a draft
 	tk.GitHub = &readmodel.GitHubItem{Type: "draft"}
-	tk.PermalinkURL = ""
+	// (a draft's PermalinkURL is its Project's, which passes copyURLOK: app.itemURL)
+	tk.PermalinkURL = "https://github.com/orgs/o/projects/1"
 	h.key("y")
-	if !copyMenuOpen(h) || !h.m.picker.items[0].disabled || h.m.picker.items[2].disabled {
+	if !copyMenuOpen(h) || !h.m.picker.items[0].disabled || !h.m.picker.items[1].disabled || h.m.picker.items[2].disabled {
 		t.Fatalf("draft item: %+v", h.m.picker)
+	}
+	h.key("u", "m")
+	if got := fc.texts(); len(got) != 1 {
+		t.Fatalf("the Project's URL was copied for a draft: %q", got)
 	}
 }
 

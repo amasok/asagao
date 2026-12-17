@@ -386,6 +386,9 @@ func TestCopySidebarProjects(t *testing.T) {
 	for i := 0; i < 10 && h.m.currentScope().project != "p1"; i++ {
 		h.key("j")
 	}
+	if got := h.m.currentScope().permalink; got != "https://app.asana.com/0/p1x" {
+		t.Fatalf("the project's permalink_url is not in its scope: %q", got)
+	}
 	h.m.scopes[h.m.scopeCursor].permalink = "https://app.asana.com/0/1209"
 	h.key("y")
 	p := h.m.picker
