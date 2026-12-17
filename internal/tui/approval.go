@@ -67,7 +67,8 @@ type approvalUI struct {
 	// overlay); armed is chosen once its preview was drawn. a on the list approves only the
 	// armed one: never one the cursor landed on when the list was read again.
 	chosen, armed string
-	listTop       int // the first approval shown above (it scrolls)
+	openPending   bool // ! opened it: the first read of the list chooses the cursor's
+	listTop       int  // the first approval shown above (it scrolls)
 }
 
 // approvalView is the screen of one approval, or its preview below the list.
@@ -267,7 +268,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 
 // onApprovalsLoaded keeps what was read, and tells what happened to those approved here.
 func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
-	prevID, wasEmpty := m.cursorApprovalID(), len(m.apv.items) == 0
+	prevID := m.cursorApprovalID()
 	var list []readmodel.ApprovalItem
 	for _, it := range items {
 		active := slices.Contains([]string{approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed}, it.State)
@@ -303,12 +304,16 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 		m.apv.cursor = i
 	}
 	m.apv.cursor = clamp(m.apv.cursor, 0, max(0, len(list)-1))
-	if id := m.cursorApprovalID(); id != prevID { // not moved by a key: not armed
-		m.apv.armed = ""
-		m.apv.chosen = ""
-		if wasEmpty {
-			m.apv.chosen = id // (the first read after the overlay opened on an empty list)
+	id := m.cursorApprovalID()
+	switch {
+	case m.apv.openPending: // the first read after ! opened it: opening chose the cursor's
+		m.apv.openPending = false
+		if id != m.apv.chosen {
+			m.apv.armed = ""
 		}
+		m.apv.chosen = id
+	case id != prevID: // not moved by a key: not chosen, not armed
+		m.apv.armed, m.apv.chosen = "", ""
 	}
 	for id := range m.apv.picked {
 		if i := m.approvalIndex(id); i < 0 || !choosable(list[i]) {
@@ -319,6 +324,9 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 		i := m.approvalIndex(id)
 		if i < 0 || (!p.loading && (p.listFP != list[i].Fingerprint || p.listState != list[i].State)) {
 			m.forgetPreview(id)
+			if m.apv.chosen == id { // what it holds changed: chosen again with a key
+				m.apv.chosen = ""
+			}
 		}
 	}
 }
@@ -429,7 +437,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
 			return m, nil
 		}
-		if p := m.cursorPreview(); split && m.previewReady(p) { // what was read, not read again
+		if p := m.cursorPreview(); split && m.previewReady(p) && !m.previewStale(p) { // what was read, not read again
 			v := *p
 			v.top, v.approving = 0, false
 			m.apv.screen = &v

@@ -68,8 +68,7 @@ func (m *Model) changeLines(cs []fieldChange, inner int) []string {
 	indent := strings.Repeat(" ", labelW)
 	var out []string
 	for _, c := range cs {
-		if !c.diffed { // (not read through Prepare: worked out here, once)
-			c.diff, c.whole, c.diffed = nil, false, true
+		if !c.diffed { // (not read through Prepare, as in a test: worked out here, bounded by Lines' own limits)
 			var ok bool
 			c.diff, ok = textdiff.Lines(c.before, c.after)
 			c.whole = !ok

@@ -506,7 +506,7 @@ func (m *Model) writeKey(key string) tea.Cmd {
 		// the approvals first, when there are (approval.go)
 		m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = sectionApprovals, nil, nil, nil
 		m.forgetPreviews()
-		m.apv.listTop = 0
+		m.apv.listTop, m.apv.openPending = 0, true
 		return tea.Batch(m.loadOutbox(), m.chooseApproval()) // (opening chooses the cursor's)
 	}
 	return nil
