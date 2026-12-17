@@ -250,9 +250,59 @@ func FieldLabel(l i18n.Lang, k string) string {
 	return ""
 }
 
+// ConflictValue is one conflicting field of an entry in conflict: its name, its value here
+// and in Asana or GitHub (Where). Note is set instead of the values when the conflict has
+// none to show (a brief changed in Asana too, to what it is here).
+type ConflictValue struct {
+	Label, Mine, Theirs string
+	Where               string // "Asana" or "GitHub"
+	Note                string
+}
+
+// Where a conflicting value is.
+const (
+	WhereAsana  = "Asana"
+	WhereGitHub = "GitHub"
+)
+
+// ConflictValues are the conflicting fields of an entry in conflict (what ConflictLines
+// says, field by field), for a screen that draws the values itself: each without the
+// terminal's control characters and on one line (a newline as ⏎).
+func ConflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
+	vs := conflictValues(l, op)
+	for i, v := range vs {
+		vs[i] = ConflictValue{Label: safeLine(v.Label), Mine: safeLine(v.Mine), Theirs: safeLine(v.Theirs),
+			Where: v.Where, Note: safeLine(v.Note)}
+	}
+	return vs
+}
+
+func safeLine(s string) string { return termsafe.String(OneLineValue(s)) }
+
 // ConflictLines describes the conflicting fields of an entry in conflict, one per line:
 // "label: こちら=local / Asana=server".
 func ConflictLines(l i18n.Lang, op outbox.Op) []string {
+	vs := conflictValues(l, op)
+	lines := make([]string, 0, len(vs))
+	for _, v := range vs {
+		lines = append(lines, conflictLine(l, v))
+	}
+	return lines
+}
+
+// conflictLine is v as ConflictLines says it.
+func conflictLine(l i18n.Lang, v ConflictValue) string {
+	switch {
+	case v.Note != "":
+		return termsafe.String(v.Note)
+	case v.Where == WhereGitHub:
+		return termsafe.String(tConflictGitHub.F(l, v.Label, v.Mine, v.Theirs))
+	}
+	return termsafe.String(tConflict.F(l, v.Label, v.Mine, v.Theirs))
+}
+
+// conflictValues are the conflicting fields of op as they are written (before termsafe).
+func conflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
 	if op.Kind == outbox.KindGitHubSetField { // "Status: こちら=Done / GitHub=In Progress"
 		p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](op)
 		mine := p.Display
@@ -266,7 +316,7 @@ func ConflictLines(l i18n.Lang, op outbox.Op) []string {
 		case theirs == "":
 			theirs = fmt.Sprint(v)
 		}
-		return []string{termsafe.String(tConflictGitHub.F(l, p.FieldName, mine, theirs))}
+		return []ConflictValue{{Label: p.FieldName, Mine: mine, Theirs: theirs, Where: WhereGitHub}}
 	}
 	if op.Kind == outbox.KindSetCustomField {
 		text := func(display string, value any) string {
@@ -280,11 +330,11 @@ func ConflictLines(l i18n.Lang, op outbox.Op) []string {
 		}
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
 		display, _ := op.Conflict["display"].(string)
-		return []string{termsafe.String(tConflict.F(l, p.FieldName,
-			text(p.Display, p.Value), text(display, op.Conflict["value"])))}
+		return []ConflictValue{{Label: p.FieldName, Mine: text(p.Display, p.Value),
+			Theirs: text(display, op.Conflict["value"]), Where: WhereAsana}}
 	}
 	if op.Kind == outbox.KindUpdateProjectBrief {
-		return BriefConflictLines(l, op)
+		return briefConflictValues(l, op)
 	}
 	label := func(k string) string { return FieldLabel(l, k) }
 	if op.Kind == outbox.KindUpdateProject {
@@ -298,11 +348,11 @@ func ConflictLines(l i18n.Lang, op outbox.Op) []string {
 		return op.Payload[k]
 	}
 	keys := slices.Sorted(maps.Keys(op.Conflict))
-	lines := make([]string, 0, len(keys))
+	vs := make([]ConflictValue, 0, len(keys))
 	for _, k := range keys {
-		lines = append(lines, termsafe.String(tConflict.F(l, label(k), value(k), op.Conflict[k])))
+		vs = append(vs, ConflictValue{Label: label(k), Mine: fmt.Sprint(value(k)), Theirs: fmt.Sprint(op.Conflict[k]), Where: WhereAsana})
 	}
-	return lines
+	return vs
 }
 
 // DescribeOp is a one-line description of an outbox entry: "task: what it changes"
@@ -550,6 +600,16 @@ func intOf(v any) int {
 // in Asana, one line for the title and one for the text (or that it was deleted or made
 // there). The conflict holds Asana's brief as the base does: state, title, text.
 func BriefConflictLines(l i18n.Lang, op outbox.Op) []string {
+	vs := briefConflictValues(l, op)
+	lines := make([]string, 0, len(vs))
+	for _, v := range vs {
+		lines = append(lines, conflictLine(l, v))
+	}
+	return lines
+}
+
+// briefConflictValues are the fields of BriefConflictLines.
+func briefConflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
 	str := func(m map[string]any, k string) string { v, _ := m[k].(string); return v }
 	p, _ := outbox.BestEffortPayload[outbox.UpdateProjectBrief](op)
 	del := p.Delete
@@ -560,18 +620,18 @@ func BriefConflictLines(l i18n.Lang, op outbox.Op) []string {
 		return clip(outbox.Str(v), 60)
 	}
 	if str(op.Conflict, "state") != readmodel.BriefAvailable {
-		return []string{termsafe.String(tBriefGone.F(l, local(p.Title)))}
+		return []ConflictValue{{Label: tBriefLabel.In(l), Mine: local(p.Title), Theirs: tBriefGoneThere.In(l), Where: WhereAsana}}
 	}
-	var lines []string
+	var vs []ConflictValue
 	// a change sends only what it changes (nil: not changed)
 	if del || p.Title != nil && *p.Title != str(op.Conflict, "title") {
-		lines = append(lines, termsafe.String(tBriefTitleDiff.F(l, local(p.Title), clip(str(op.Conflict, "title"), 60))))
+		vs = append(vs, ConflictValue{Label: tBriefTitleLabel.In(l), Mine: local(p.Title), Theirs: clip(str(op.Conflict, "title"), 60), Where: WhereAsana})
 	}
 	if del || p.Text != nil && *p.Text != str(op.Conflict, "text") {
-		lines = append(lines, termsafe.String(tBriefTextDiff.F(l, local(p.Text), clip(str(op.Conflict, "text"), 60))))
+		vs = append(vs, ConflictValue{Label: tBriefLabel.In(l), Mine: local(p.Text), Theirs: clip(str(op.Conflict, "text"), 60), Where: WhereAsana})
 	}
-	if len(lines) == 0 {
-		lines = append(lines, tBriefBothDiffer.In(l))
+	if len(vs) == 0 {
+		vs = append(vs, ConflictValue{Note: tBriefBothDiffer.In(l), Where: WhereAsana})
 	}
-	return lines
+	return vs
 }

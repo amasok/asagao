@@ -40,9 +40,9 @@ var (
 	tConflictGitHub  = i18n.New("%s: こちら=%s / GitHub=%s", "%s: here=%s / GitHub=%s")
 	tEmpty           = i18n.New("（空）", "(empty)")
 	tBriefDeleted    = i18n.New("（削除）", "(deleted)")
-	tBriefGone       = i18n.New("ブリーフ: こちら=%s / Asana=（ブリーフがありません。削除されています）", "Brief: here=%s / Asana=(no brief: it was deleted)")
-	tBriefTitleDiff  = i18n.New("ブリーフのタイトル: こちら=%s / Asana=%s", "Brief title: here=%s / Asana=%s")
-	tBriefTextDiff   = i18n.New("ブリーフ: こちら=%s / Asana=%s", "Brief: here=%s / Asana=%s")
+	tBriefLabel      = i18n.New("ブリーフ", "Brief")
+	tBriefTitleLabel = i18n.New("ブリーフのタイトル", "Brief title")
+	tBriefGoneThere  = i18n.New("（ブリーフがありません。削除されています）", "(no brief: it was deleted)")
 	tBriefBothDiffer = i18n.New("ブリーフ: Asana でも変更されています", "Brief: it was changed in Asana too")
 	tAccountChanged  = i18n.New("ログイン中の Asana アカウントが、キャッシュを同期したアカウントと違うため、同期を止めています"+
 		"（前のアカウントの未送信の変更: %d 件）。前のアカウントでログインし直せば、そのまま送られます（asagao auth login）。"+
