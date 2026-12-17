@@ -14,7 +14,10 @@ type listState struct {
 	// colsCache: the columns last made for all (listcols.go, Issue #271)
 	colsCache *listColsCache
 	offset    int
-	seq       int // drops stale task loads
+	// lines draws one line per task (', list_lines, remembered as layoutState.ListLines);
+	// false: two lines per task, the default (openspec tui-charm design-2.md 4 章)
+	lines bool
+	seq   int // drops stale task loads
 	// scope is the scope whose tasks are in all (to tell a reload from a switch).
 	scope string
 

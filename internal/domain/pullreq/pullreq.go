@@ -228,6 +228,9 @@ type Badge struct {
 	Segments []Segment
 	// Stale is a mark from a fetch older than StaleAfter: shown faint whole.
 	Stale bool
+	// NeedsFix says the pull request shown asks the user for a fix: changes were requested
+	// or its CI failed (the TUI's "PR 要修正" chip, openspec tui-charm design.md 1.2).
+	NeedsFix bool
 }
 
 // Text is the mark as plain text.
@@ -272,7 +275,8 @@ func BadgeOf(l i18n.Lang, pulls []Pull, now time.Time) (Badge, bool) {
 		segs = append(segs, Segment{Text: " +" + strconv.Itoa(others), Tone: Faint})
 	}
 	segs = append(segs, Segment{Text: "]", Tone: Faint})
-	return Badge{Segments: segs, Stale: !p.FetchedAt.IsZero() && now.Sub(p.FetchedAt) > StaleAfter}, true
+	return Badge{Segments: segs, Stale: !p.FetchedAt.IsZero() && now.Sub(p.FetchedAt) > StaleAfter,
+		NeedsFix: st == ChangesRequestedStatus || CIFailed(p)}, true
 }
 
 // Count is a number of unresolved threads as shown ("100+" past a hundred).

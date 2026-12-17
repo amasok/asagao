@@ -7,6 +7,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // One item of a list drawn as a block: a bar on its left and a background over it all
@@ -148,6 +150,33 @@ const (
 	chipMuted                   // unsent: gray
 	chipDim                     // sent: faint text, no background
 )
+
+// taskChip is a chip of what the user should do about a task.
+type taskChip struct {
+	text string
+	kind chipKind
+}
+
+// taskChips are t's chips in their order (design.md 1.2): 要承認 (an agent's change awaits
+// the user's approval), 承認待ち (an Asana approval not decided yet), PR 要修正 (a linked
+// pull request asks for changes or its CI failed), 返事待ち (an agent awaits the user's
+// reply on a local-only task). The list shows the first on the right of the first line.
+func (m *Model) taskChips(t *readmodel.TaskSummary) []taskChip {
+	var out []taskChip
+	if t.AwaitingApproval {
+		out = append(out, taskChip{tChipApprove.In(m.lang), chipApprove})
+	}
+	if t.GitHub == nil && t.ResourceSubtype == "approval" && !t.Completed && approvalUndecided(t) {
+		out = append(out, taskChip{tChipPending.In(m.lang), chipPending})
+	}
+	if pr, ok := m.list.pulls[t.GID]; ok && pr.NeedsFix {
+		out = append(out, taskChip{tChipPRFix.In(m.lang), chipDanger})
+	}
+	if t.AwaitingReply && t.Place.IsDesk() {
+		out = append(out, taskChip{tChipReply.In(m.lang), chipWarn})
+	}
+	return out
+}
 
 // chip is a short word with a background (" 保留 "); without colors, in brackets.
 func (m *Model) chip(text string, kind chipKind) string {

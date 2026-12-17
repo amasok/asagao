@@ -209,15 +209,7 @@ func TestDeskPaneTitleAndWhoChangedIt(t *testing.T) {
 	if !strings.Contains(s, "⌂ 作業メモ — Asana には送りません (3)") {
 		t.Fatalf("the list's title should say it stays local:\n%s", s)
 	}
-	line := func(name string) string {
-		for _, l := range strings.Split(s, "\n") {
-			if strings.Contains(l, name) {
-				return l
-			}
-		}
-		t.Fatalf("no row %q:\n%s", name, s)
-		return ""
-	}
+	line := func(name string) string { return itemOf(t, s, name) } // (who is on the second line)
 	if l := line("AI が書いた手順"); !strings.Contains(l, "AI·2分") || !strings.Contains(l, "今日") {
 		t.Errorf("an agent's task shows AI and when: %q", l)
 	}
@@ -256,14 +248,20 @@ func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	memo := ai.project("作業メモ")
 	ai.task(desk.NewTask{ProjectGID: memo, Name: "手順"})
-	h := deskHarness(t, st, 100, 30)
+	// (who on the right of the one-line form, by the width inside the item's bar (2); the
+	// two-line form has room for it on the second line)
+	h := deskHarness(t, st, 106, 30)
+	h.m.list.lines = true
 	h.openDeskProject("作業メモ")
+	if _, lw, _ := h.m.paneWidths(); lw-6 < deskWhoMinWidth {
+		t.Fatalf("the items should be %d wide inside: %d", deskWhoMinWidth, lw-6)
+	}
 	if s := h.screen(); !strings.Contains(s, "AI·2分") {
 		t.Fatalf("a list 40 wide inside shows who:\n%s", s)
 	}
 	h.key(">") // the detail wider: the list less than 40 inside
-	if _, lw, _ := h.m.paneWidths(); lw-4 >= deskWhoMinWidth {
-		t.Fatalf("the list should be narrower than %d inside: %d", deskWhoMinWidth, lw-4)
+	if _, lw, _ := h.m.paneWidths(); lw-6 >= deskWhoMinWidth {
+		t.Fatalf("the items should be narrower than %d inside: %d", deskWhoMinWidth, lw-6)
 	}
 	s := h.screen()
 	if strings.Contains(s, "AI·") {
@@ -326,7 +324,7 @@ func TestDeskSendingAndMaybeInAsana(t *testing.T) {
 	h := deskHarness(t, st, 140, 30)
 	h.openDeskProject("作業メモ")
 	s := h.screen()
-	if !strings.Contains(s, "⇡ API の移行案 → 新居プロジェクト (上げています)") {
+	if l := norm(itemOf(t, s, "API の移行案")); !strings.Contains(l, "⇡ API の移行案") || !strings.Contains(l, "→ 新居プロジェクト (上げています)") {
 		t.Fatalf("a task being sent shows where it goes:\n%s", s)
 	}
 	// It can be selected; enter goes to the Asana task it is sent as.

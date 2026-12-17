@@ -33,15 +33,16 @@ func (f fieldFilter) matches() []readmodel.FieldMatch {
 	return []readmodel.FieldMatch{{Field: f.field, Values: []string{f.value}}}
 }
 
-// fieldBadges is the short text of a task's important enum values, e.g. " [高]".
-func fieldBadges(t *readmodel.TaskSummary) string {
-	var b strings.Builder
+// fieldBadgeParts are a task's important enum values, e.g. "高" (the list shows them
+// without brackets, openspec tui-charm design-2.md 2.2).
+func fieldBadgeParts(t *readmodel.TaskSummary) []string {
+	var out []string
 	for _, f := range t.CustomFields {
 		if f.Important && f.Display != "" && (f.Type == readmodel.CFEnum || f.Type == readmodel.CFMultiEnum) {
-			b.WriteString(" [" + f.Display + "]")
+			out = append(out, f.Display)
 		}
 	}
-	return b.String()
+	return out
 }
 
 // editCustomField starts changing field f of task t.

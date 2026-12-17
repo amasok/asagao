@@ -28,7 +28,7 @@ func TestDeskTaskPulls(t *testing.T) {
 	if b, ok := h.m.list.pulls[g]; !ok || !strings.HasPrefix(b.Text(), markPull+" 要修正") {
 		t.Fatalf("no mark on the local-only row: %+v\n%s", b, h.screen())
 	}
-	if s := h.screen(); !strings.Contains(s, "[PR 要修正") {
+	if s := h.screen(); !strings.Contains(s, "PR 要修正") { // (no brackets, Issue #290)
 		t.Fatalf("the mark is not drawn:\n%s", s)
 	}
 	h.key("tab")

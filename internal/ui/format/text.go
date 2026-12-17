@@ -104,6 +104,8 @@ var (
 var (
 	tBadgeWaits    = i18n.New("[待ち%d]", "[waits %d]")
 	tBadgeType     = i18n.New("[%s: %s]", "[%s: %s]")
+	tPartWaits     = i18n.New("待ち %d", "waits %d")
+	tPartType      = i18n.New("%s: %s", "%s: %s")
 	tGroupFavorite = i18n.New("★ お気に入り", "★ Favorites")
 	tGroupNoTeam   = i18n.New("チームなし", "No team")
 	tOpOn          = i18n.New("%s: %s", "%s: %s")

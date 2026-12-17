@@ -85,7 +85,7 @@ func TestTaskPulls(t *testing.T) {
 	keepTUIPull(t, st)
 	h := pullHarness(t, st)
 	raw := h.m.render()
-	if s := h.screen(); !strings.Contains(s, "[PR 要修正 外 4 CI失敗]") {
+	if s := h.screen(); !strings.Contains(s, "PR 要修正 外 4 CI失敗") || strings.Contains(s, "[PR") { // (no brackets, Issue #290)
 		t.Fatalf("no mark in the list:\n%s", s)
 	}
 	h.key("enter")

@@ -809,12 +809,11 @@ func sendingDestinations(ctx context.Context, l i18n.Lang, st *app.UseCases, row
 
 // deskTaskRight is what a local-only task's row shows on its right, before the due date:
 // that it is being looked for in Asana, or who last changed it (deskWho), styled, and its
-// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth). With reply,
-// a task awaiting the user's reply shows "? AI·2分" (when the agent asked, Issue #282),
-// always in the local color; marked says it did.
-func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected, reply bool) (text string, width int, marked bool) {
+// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth): the list's
+// one-line form (a task awaiting the user's reply has the chip 返事待ち, taskChips).
+func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int) (text string, width int) {
 	if !t.Place.IsDesk() || w < deskWhoMinWidth || t.SendingTo != "" {
-		return "", 0, false
+		return "", 0
 	}
 	recent := false
 	switch {
@@ -822,23 +821,17 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, selected, reply b
 		text = tDeskMaybeRow.In(m.lang)
 	case t.MaybeOnGitHub:
 		text = tDeskMaybeGitHubRow.In(m.lang)
-	case reply && t.AwaitingReply:
-		text, recent, marked = m.awaitingAgo(t.AwaitingReplyAt), true, true
 	default:
 		text, recent = deskWho(m.lang, t, m.deps.Now())
 	}
 	if text == "" {
-		return "", 0, false
+		return "", 0
 	}
 	width = ansi.StringWidth(text)
-	switch {
-	case selected:
-	case recent:
-		text = m.st.localText.Render(text)
-	default:
-		text = m.st.dim.Render(text)
+	if recent {
+		return m.st.localText.Render(text), width
 	}
-	return text, width, marked
+	return m.st.dim.Render(text), width
 }
 
 // deskDetailHead is the top of the detail of a local-only task: that it stays on this

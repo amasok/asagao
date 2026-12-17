@@ -36,20 +36,24 @@ type listColsCache struct {
 	w       int
 	noColor bool
 	lang    i18n.Lang
+	oneLine bool // the form: one line (columns that fit w) or two (every item shown)
 	cols    *listCols
 }
 
 // listColumns are the columns of the list rows w wide (design.md 4 章): only in a
 // project's list (not a saved search, a search's words or the timeline). Their widths are
 // from every task row of the list (folded ones too), a column no row has a value for is
-// left out, and the last ones are left out until the name keeps listColNameMin.
+// left out, and the last ones are left out until the name keeps listColNameMin. In the
+// two-line form (openspec tui-charm design-2.md 2.2) they are the second line's items, in
+// the same order: none is left out for the width.
 func (m *Model) listColumns(w int) *listCols {
 	if m.currentScope().kind != scopeProject || m.list.saved != nil || m.search.query != "" || m.timelineActive() {
 		return nil
 	}
 	items := m.shownItems()
-	key := listColsCache{all: m.list.all, items: strings.Join(items, "\x00"), w: w, noColor: m.noColor, lang: m.lang}
-	if c := m.list.colsCache; c != nil && sameRows(c.all, key.all) && c.items == key.items && c.w == w && c.noColor == key.noColor && c.lang == key.lang {
+	oneLine := m.listOneLine()
+	key := listColsCache{all: m.list.all, items: strings.Join(items, "\x00"), w: w, noColor: m.noColor, lang: m.lang, oneLine: oneLine}
+	if c := m.list.colsCache; c != nil && sameRows(c.all, key.all) && c.items == key.items && c.w == w && c.noColor == key.noColor && c.lang == key.lang && c.oneLine == oneLine {
 		return c.cols
 	}
 	now := m.deps.Now()
@@ -81,7 +85,7 @@ func (m *Model) listColumns(w int) *listCols {
 		cols.width += listColGap + width
 	}
 	avail := w - 2 - listColNameMin // (the check and its space, the name)
-	for n := len(cols.items); n > 0 && cols.width > avail; n-- {
+	for n := len(cols.items); oneLine && n > 0 && cols.width > avail; n-- {
 		cols.width -= listColGap + cols.widths[n-1]
 		cols.items, cols.widths = cols.items[:n-1], cols.widths[:n-1]
 	}
@@ -120,9 +124,38 @@ func (m *Model) colText(t *readmodel.TaskSummary, item string, now time.Time) st
 	return m.cardFieldTextOf(t, []string{item})
 }
 
+// colParts are t's values of the items cols shows but the due date (the second line puts it
+// first), in their colors, without gaps or widths (openspec tui-charm design-2.md 2.2): the
+// assignee, the tags as chips, the fields' values; muted when faded. None for no value.
+func (m *Model) colParts(t *readmodel.TaskSummary, cols *listCols, faded bool) []string {
+	now := m.deps.Now()
+	var out []string
+	for _, it := range cols.items {
+		switch it {
+		case cardItemDue:
+			continue
+		case cardItemTags:
+			if rows := m.cardTags(t, listColTagsMax, 1); len(rows) > 0 {
+				out = append(out, m.renderChips(rows[0], listColTagsMax, faded))
+			}
+			continue
+		}
+		text := m.colText(t, it, now)
+		if text == "" {
+			continue
+		}
+		style := m.st.dim
+		if it == cardItemAssignee && !faded {
+			style = m.st.who
+		}
+		out = append(out, style.Render(ansi.Truncate(text, listColFieldMax, "…")))
+	}
+	return out
+}
+
 // colCells are t's columns (each after its gap), in their colors (design.md 5 章): muted
-// when faded (done, or being sent), plain when selected (the row is drawn reversed).
-func (m *Model) colCells(t *readmodel.TaskSummary, cols *listCols, faded, selected bool) string {
+// when faded (done, or being sent). The colors stay on the chosen item's background.
+func (m *Model) colCells(t *readmodel.TaskSummary, cols *listCols, faded bool) string {
 	now := m.deps.Now()
 	today := now.Format(time.DateOnly)
 	var b strings.Builder
@@ -135,8 +168,6 @@ func (m *Model) colCells(t *readmodel.TaskSummary, cols *listCols, faded, select
 			switch {
 			case len(rows) == 0:
 				b.WriteString(strings.Repeat(" ", w))
-			case selected:
-				b.WriteString(padRight(rows[0].text, w))
 			default:
 				b.WriteString(m.renderChips(rows[0], w, faded))
 			}
@@ -148,14 +179,10 @@ func (m *Model) colCells(t *readmodel.TaskSummary, cols *listCols, faded, select
 		} else {
 			text = padRight(text, w)
 		}
-		if selected {
-			b.WriteString(text)
-			continue
-		}
 		style := m.st.dim
 		switch {
 		case it == cardItemDue:
-			style = m.dueStyle(t, today)
+			style = m.listDueStyle(t, today)
 		case it == cardItemAssignee && !faded:
 			style = m.st.who
 		}

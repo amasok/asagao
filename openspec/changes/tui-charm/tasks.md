@@ -28,15 +28,15 @@
 
 ## 2. 一覧の件の見た目 (design.md 1.2・2 章・3 章、design-2.md)
 
-- [ ] 2.1 `internal/ui/format/format.go`: `TaskBadgeParts(l, t) []string` (角括弧なし)。`TaskBadges` は CLI のために今のまま (design-2.md 7 章)
-- [ ] 2.2 `internal/tui/item.go`: `taskChips(t)` (`chip` は段階 1 で作った) (要承認・承認待ち・PR 要修正・返事待ちの順。色の無い端末は角括弧) (design.md 1.2)
-- [ ] 2.3 `internal/tui/view.go`: `taskItemLines` (1 行目と 2 行目、design-2.md 2 章)、`taskLineCols` (1 行の表示) と名前の後の印の組み立てを共通に、`listLines` (2 行の件・見出しの前の空行・「↓ あと N 件」・入りきらない件を描かない)、`rowLines`・`listRowsFit`・`listBodyHeight`・`ensureListVisible` (`listHeight` は変えない)、`deskTaskRight` と注記を 2 行目に、タイムラインと高さ 12 行未満は 1 行の表示、タスクの件で `highlight` を使わない (design-2.md 3 章)
-- [ ] 2.4 `internal/tui/listcols.go`: 2 行目の並びに使う値の列、`listColsCache` の鍵に表示の形
-- [ ] 2.5 `internal/tui/marks.go`: 一覧の `⏳` をやめる (ほかで使っていれば残す)
-- [ ] 2.6 `internal/tui/model.go`: ページ送りを `listRowsFit` に
-- [ ] 2.7 `internal/tui/layout.go`・`keymap.go`: `layoutState.ListLines`、`list_lines` の操作 (`'`、ctxList)、space メニューの「表示」と docs/tui.md・docs/en/tui.md の space メニューの表 (`TestSpaceMenuInDocs`)、一覧の `footerHints` に `' 1 行にする`/`' 2 行にする` (design-2.md 4 章)
-- [ ] 2.8 文言 (`text_view.go` ほか): 「↓ あと N 件」・「1 行にする」「2 行にする」と知らせ・札の言葉
-- [ ] 2.9 テスト: マイタスク・プロジェクト (列のある・無い)・検索・GitHub の Project の Item・ローカルのタスクの 2 行、選んだ件とフォーカスの無いときの縦棒と背景 (明るい端末と暗い端末)、札の順と 2 つ目以降、期日の色 (今日・期限切れ・明日)、選んだ件の上の色、スクロール (件の途中で切れない・見出しの固定・ページ送り・件と見出しの間の空行が 1 つ)、期日を外したプロジェクトのリストで 2 行目に期日が出ない、`'` の切り替えと `layout.json`、ボードの `'` と別、タイムラインは 1 行、高さ 11 と 12、色の無い端末 (`│`/`┃`・太字・`[要承認]`)、幅 60 と 100、今の一覧の見た目のテスト (`boardcolors_list_test.go` など) を新しい形に直す
+- [x] 2.1 `internal/ui/format/format.go`: `TaskBadgeParts(l, t) []string` (角括弧なし)。`TaskBadges` は CLI のために今のまま (design-2.md 7 章)
+- [x] 2.2 `internal/tui/item.go`: `taskChips(t)` (`chip` は段階 1 で作った) (要承認・承認待ち・PR 要修正・返事待ちの順。色の無い端末は角括弧) (design.md 1.2)
+- [x] 2.3 `internal/tui/view.go`: `taskItemLines` (1 行目と 2 行目、design-2.md 2 章)、`taskLineCols` (1 行の表示) と名前の後の印の組み立てを共通に、`listLines` (2 行の件・見出しの前の空行・「↓ あと N 件」・入りきらない件を描かない)、`rowLines`・`listRowsFit`・`listBodyHeight`・`ensureListVisible` (`listHeight` は変えない)、`deskTaskRight` と注記を 2 行目に、タイムラインと高さ 12 行未満は 1 行の表示、タスクの件で `highlight` を使わない (design-2.md 3 章)
+- [x] 2.4 `internal/tui/listcols.go`: 2 行目の並びに使う値の列、`listColsCache` の鍵に表示の形
+- [x] 2.5 `internal/tui/marks.go`: 一覧の `⏳` をやめる (ほかで使っていれば残す)
+- [x] 2.6 `internal/tui/model.go`: ページ送りを `listRowsFit` に
+- [x] 2.7 `internal/tui/layout.go`・`keymap.go`: `layoutState.ListLines`、`list_lines` の操作 (`'`、ctxList)、space メニューの「表示」と docs/tui.md・docs/en/tui.md の space メニューの表 (`TestSpaceMenuInDocs`)、一覧の `footerHints` に `' 1 行にする`/`' 2 行にする` (design-2.md 4 章)
+- [x] 2.8 文言 (`text_view.go` ほか): 「↓ あと N 件」・「1 行にする」「2 行にする」と知らせ・札の言葉
+- [x] 2.9 テスト: マイタスク・プロジェクト (列のある・無い)・検索・GitHub の Project の Item・ローカルのタスクの 2 行、選んだ件とフォーカスの無いときの縦棒と背景 (明るい端末と暗い端末)、札の順と 2 つ目以降、期日の色 (今日・期限切れ・明日)、選んだ件の上の色、スクロール (件の途中で切れない・見出しの固定・ページ送り・件と見出しの間の空行が 1 つ)、期日を外したプロジェクトのリストで 2 行目に期日が出ない、`'` の切り替えと `layout.json`、ボードの `'` と別、タイムラインは 1 行、高さ 11 と 12、色の無い端末 (`│`/`┃`・太字・`[要承認]`)、幅 60 と 100、今の一覧の見た目のテスト (`boardcolors_list_test.go` など) を新しい形に直す
 
 ## 3. ほかの画面と文書 (design-3.md)
 

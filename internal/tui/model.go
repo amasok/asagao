@@ -1303,7 +1303,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
-		if d, ok := pageDelta(key, m.listHeight()/2, m.listHeight()); ok {
+		fit := m.listRowsFit() // (a page is the tasks shown, not the lines)
+		if d, ok := pageDelta(key, max(1, fit/2), fit); ok {
 			return m, m.moveList(d)
 		}
 		switch key {

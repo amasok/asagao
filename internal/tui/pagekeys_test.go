@@ -74,7 +74,7 @@ func TestListPageKeys(t *testing.T) {
 			if c := h.m.keyContext(); c != ctxList {
 				t.Fatalf("context %v, want the list", c)
 			}
-			page := h.m.listHeight()
+			page := h.m.listRowsFit() // (the tasks shown: two lines each, Issue #290)
 			h.send(keyMsg("ctrl+f"))
 			if h.m.list.cursor != page {
 				t.Fatalf("ctrl+f: cursor %d, want %d", h.m.list.cursor, page)
@@ -91,7 +91,7 @@ func TestListPageKeys(t *testing.T) {
 			if h.m.list.cursor != 0 {
 				t.Fatalf("ctrl+b past the top: cursor %d", h.m.list.cursor)
 			}
-			for range 10 {
+			for range 20 {
 				h.send(keyMsg("ctrl+f"))
 			}
 			if h.m.list.cursor != len(rows)-1 {

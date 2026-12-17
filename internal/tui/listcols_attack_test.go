@@ -54,14 +54,12 @@ func TestListColumnsAttackWidth(t *testing.T) {
 		}
 		for w := 24; w <= 140; w++ { // (below that the name's floor of 4 is wider than w, as before)
 			h.m.list.colsCache = nil
-			for _, sel := range []bool{false, true} {
-				for depth := 0; depth <= 3; depth++ {
-					cols := h.m.listColumns(w)
-					for _, task := range []*readmodel.TaskSummary{a, listTask(h, "503")} {
-						line := h.m.taskLineCols(task, depth, w, "2026-11-15", sel, cols)
-						if got := ansi.StringWidth(line); got > w {
-							t.Fatalf("w=%d depth=%d sel=%v marks=%v: %d wide: %q", w, depth, sel, marks, got, ansi.Strip(line))
-						}
+			for depth := 0; depth <= 3; depth++ {
+				cols := h.m.listColumns(w)
+				for _, task := range []*readmodel.TaskSummary{a, listTask(h, "503")} {
+					line := h.m.taskLineCols(task, depth, w, "2026-11-15", cols)
+					if got := ansi.StringWidth(line); got > w {
+						t.Fatalf("w=%d depth=%d marks=%v: %d wide: %q", w, depth, marks, got, ansi.Strip(line))
 					}
 				}
 			}
@@ -84,11 +82,9 @@ func TestListColumnsAttackSubtaskLonger(t *testing.T) {
 	cols := h.m.listColumns(100)
 	sub := &readmodel.TaskSummary{GID: "9001", Name: strings.Repeat("子", 40), DueOn: "2026-11-20",
 		Assignee: &readmodel.UserRef{Name: strings.Repeat("長", 40)}, Tags: []string{strings.Repeat("タ", 50)}}
-	for _, sel := range []bool{false, true} {
-		line := h.m.taskLineCols(sub, 2, 100, "2026-11-15", sel, cols)
-		if got := ansi.StringWidth(line); got != 100 {
-			t.Fatalf("sel=%v: %d wide: %q", sel, got, ansi.Strip(line))
-		}
+	line := h.m.taskLineCols(sub, 2, 100, "2026-11-15", cols)
+	if got := ansi.StringWidth(line); got != 100 {
+		t.Fatalf("%d wide: %q", got, ansi.Strip(line))
 	}
 }
 
@@ -104,13 +100,13 @@ func TestListColumnsAttackControls(t *testing.T) {
 	h.m.list.colsCache = nil
 	for _, nc := range []bool{false, true} {
 		h.m.noColor = nc
-		for _, sel := range []bool{false, true} {
-			cols := h.m.listColumns(120)
-			line := h.m.taskLineCols(a, 0, 120, "2026-11-15", sel, cols)
-			plain := ansi.Strip(line)
-			noControls(t, fmt.Sprintf("noColor=%v sel=%v", nc, sel), plain)
-			if !sel && strings.Contains(line, "\x07") || strings.Contains(line, "\x9b") {
-				t.Fatalf("raw control in %q", line)
+		cols := h.m.listColumns(120)
+		line := h.m.taskLineCols(a, 0, 120, "2026-11-15", cols)
+		two := h.m.taskItemLines(a, 0, 120, "2026-11-15", cols)
+		for _, l := range append([]string{line}, two...) {
+			noControls(t, fmt.Sprintf("noColor=%v", nc), ansi.Strip(l))
+			if strings.Contains(l, "\x07") || strings.Contains(l, "\x9b") {
+				t.Fatalf("raw control in %q", l)
 			}
 		}
 	}
@@ -128,9 +124,9 @@ func TestListColumnsAttackGitHubControls(t *testing.T) {
 	if cols == nil {
 		t.Fatal("no columns")
 	}
-	for _, sel := range []bool{false, true} {
-		line := h.m.taskLineCols(g, 0, 120, "2026-11-15", sel, cols)
-		noControls(t, "github", ansi.Strip(line))
+	noControls(t, "github", ansi.Strip(h.m.taskLineCols(g, 0, 120, "2026-11-15", cols)))
+	for _, l := range h.m.taskItemLines(g, 0, 120, "2026-11-15", cols) {
+		noControls(t, "github two lines", ansi.Strip(l))
 	}
 }
 

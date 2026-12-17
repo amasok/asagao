@@ -25,6 +25,9 @@ type layoutState struct {
 	// BoardLines draws the board's cards as one line (', boardcard.go); false or left out
 	// draws framed cards, the default.
 	BoardLines bool `json:"board_lines,omitempty"`
+	// ListLines draws the list one line per task (', listLines in view.go); false or left
+	// out draws two lines per task, the default. Apart from BoardLines.
+	ListLines bool `json:"list_lines,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -51,7 +54,9 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 	}
 	m.hideDetail = l.HideDetail
 	m.board.lines = l.BoardLines
-	m.fixDetailFocus() // moved to the detail before the layout arrived
+	m.list.lines = l.ListLines
+	m.ensureListVisible() // (the rows' heights changed)
+	m.fixDetailFocus()    // moved to the detail before the layout arrived
 }
 
 // detailPaneToggleable reports whether the screen has a detail pane next to the list that
@@ -72,8 +77,20 @@ func (m *Model) fixDetailFocus() {
 	}
 }
 
+// toggleListLines switches the list between two lines and one line per task (', list_lines,
+// openspec tui-charm design-2.md 4 章) and remembers it.
+func (m *Model) toggleListLines() tea.Cmd {
+	m.list.lines = !m.list.lines
+	m.status = tListShownTwo.In(m.lang)
+	if m.list.lines {
+		m.status = tListShownOne.In(m.lang)
+	}
+	m.ensureListVisible()
+	return m.saveLayout()
+}
+
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: m.board.lines})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: m.board.lines, ListLines: m.list.lines})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))

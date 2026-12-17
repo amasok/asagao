@@ -399,6 +399,35 @@ func TaskBadges(l i18n.Lang, t readmodel.TaskSummary) string {
 	return termsafe.String(strings.Join(parts, " "))
 }
 
+// TaskBadgeParts are TaskBadges' words without their brackets and without the milestone's
+// ◆ (the TUI puts it at the head of the name, openspec tui-charm design-2.md 2 章): an
+// approval task's status first (always, "pending" too), then the custom type and status,
+// then how many incomplete tasks it waits for ("待ち 1").
+func TaskBadgeParts(l i18n.Lang, t readmodel.TaskSummary) []string {
+	var parts []string
+	switch t.ResourceSubtype {
+	case "approval":
+		status := t.ApprovalStatus
+		if status == "" {
+			status = "pending"
+		}
+		parts = append(parts, task.ApprovalLabel(l, status))
+	case task.SubtypeCustom:
+		if label := KindLabel(l, t); t.CustomTypeStatus != nil && t.CustomTypeStatus.Name != "" {
+			parts = append(parts, tPartType.F(l, label, t.CustomTypeStatus.Name))
+		} else {
+			parts = append(parts, label)
+		}
+	}
+	if t.OpenDependencies > 0 && !t.Completed {
+		parts = append(parts, tPartWaits.F(l, t.OpenDependencies))
+	}
+	for i, p := range parts {
+		parts[i] = termsafe.String(p)
+	}
+	return parts
+}
+
 // ProjectGroup is the heading a project is listed under (ListProjects' order): ★ お気に入り,
 // its team, or チームなし.
 func ProjectGroup(l i18n.Lang, p readmodel.ProjectView) string {

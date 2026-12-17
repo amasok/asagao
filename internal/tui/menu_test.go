@@ -101,7 +101,7 @@ func menuFitsAndReaches(t *testing.T, h *harness, sz [2]int) {
 // with #243's \.)
 func TestTUIMenuOnePageWhenItFits(t *testing.T) {
 	h := openProjectList(t, fixtureStore(t))
-	h.send(tea.WindowSizeMsg{Width: 140, Height: 46})
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 47}) // (47: the view group has ' for the list too, Issue #290)
 	h.key("space")
 	s := h.screen()
 	if menuPageRe.MatchString(s) || !strings.Contains(s, "メニュー（キーを押す・esc で閉じる）") {

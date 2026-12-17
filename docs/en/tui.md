@@ -280,7 +280,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana and local projects; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
-| `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
+| `'` | Show the list as two lines / one line per task, the board as cards / one line per task (remembered apart for the list and the board; `shift+7` on a JIS keyboard) | `'` |
 | `"` | Choose and order [what is shown](#what-is-shown) on the cards and the list (with a project open; remembered per project or view; `shift+2` on a JIS keyboard) | `"` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |

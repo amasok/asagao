@@ -50,13 +50,19 @@ func TestListRowWidthSweep(t *testing.T) {
 	for name, task := range listAttackTasks() {
 		for _, depth := range []int{0, 1, 3} {
 			for w := 30; w <= 90; w++ {
-				for _, sel := range []bool{false, true} {
-					line := m.taskLine(task, depth, w, cardToday, sel)
-					if got := ansi.StringWidth(line); got != w {
-						t.Fatalf("%s depth=%d w=%d sel=%v: row is %d wide: %q", name, depth, w, sel, got, ansi.Strip(line))
+				line := m.taskLine(task, depth, w, cardToday)
+				if got := ansi.StringWidth(line); got != w {
+					t.Fatalf("%s depth=%d w=%d: row is %d wide: %q", name, depth, w, got, ansi.Strip(line))
+				}
+				if strings.ContainsAny(ansi.Strip(line), "\n\r\t") {
+					t.Fatalf("%s w=%d: line break in the row", name, w)
+				}
+				for i, l := range m.taskItemLines(task, depth, w, cardToday, nil) {
+					if got := ansi.StringWidth(l); got > w || i == 0 && got != w {
+						t.Fatalf("%s depth=%d w=%d: item line %d is %d wide: %q", name, depth, w, i, got, ansi.Strip(l))
 					}
-					if strings.ContainsAny(ansi.Strip(line), "\n\r\t") {
-						t.Fatalf("%s w=%d: line break in the row", name, w)
+					if strings.ContainsAny(ansi.Strip(l), "\n\r\t") {
+						t.Fatalf("%s w=%d: line break in item line %d", name, w, i)
 					}
 				}
 			}
@@ -90,16 +96,16 @@ func TestListRowApprovalPullAnchorColors(t *testing.T) {
 	pr := pullreq.Badge{Segments: []pullreq.Segment{{Text: "[PR 要修正]", Tone: pullreq.Red}}}
 	m.list.pulls = map[string]pullreq.Badge{"a1": pr}
 	m.list.anchors = map[string]readmodel.DeskAnchorSummary{"a1": {TaskGID: "a1", Found: true, Comments: 2}}
-	line := m.taskLine(task, 0, 100, cardToday, false)
+	line := m.taskLine(task, 0, 100, cardToday)
 	plain := ansi.Strip(line)
-	if !strings.Contains(line, m.st.approval.Render("[承認待ち]")) {
-		t.Errorf("approval mark not purple beside a PR mark: %q", line)
+	if !strings.Contains(line, m.chip(tChipPending.In(m.lang), chipPending)) {
+		t.Errorf("approval chip lost beside a PR mark: %q", line)
 	}
-	if !strings.Contains(line, m.prBadge(pr)) {
+	if !strings.Contains(line, m.prBadge(unbracketPR(pr))) {
 		t.Errorf("PR mark lost its colors: %q", line)
 	}
-	if !strings.Contains(plain, "[PR 要修正]") || strings.Index(plain, "[承認待ち]") > strings.Index(plain, "[PR 要修正]") {
-		t.Errorf("order of the marks: %q", plain)
+	if !strings.Contains(plain, "PR 要修正") || strings.Contains(plain, "[") {
+		t.Errorf("brackets of the marks: %q", plain)
 	}
 	if got := ansi.StringWidth(line); got != 100 {
 		t.Errorf("width %d", got)
@@ -108,13 +114,10 @@ func TestListRowApprovalPullAnchorColors(t *testing.T) {
 	if !strings.Contains(line, m.st.localText.Render("  "+m.anchorMark(m.list.anchors["a1"]))) {
 		t.Errorf("anchor not in the local color: %q", line)
 	}
-	// A done task: the approval mark is muted, the PR mark keeps its color.
+	// A done task: the PR mark keeps its color.
 	task.Completed = true
-	line = m.taskLine(task, 0, 100, cardToday, false)
-	if strings.Contains(line, m.st.approval.Render("[承認待ち]")) {
-		t.Errorf("done approval still purple: %q", line)
-	}
-	if !strings.Contains(line, m.prBadge(pr)) {
+	line = m.taskLine(task, 0, 100, cardToday)
+	if !strings.Contains(line, m.prBadge(unbracketPR(pr))) {
 		t.Errorf("PR mark lost on a done row: %q", line)
 	}
 }
@@ -125,7 +128,7 @@ func TestListRowApprovalCutInside(t *testing.T) {
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{GID: "a1", Name: "予算", ResourceSubtype: "approval"}
 	for w := 30; w <= 40; w++ {
-		line := m.taskLine(task, 0, w, cardToday, false)
+		line := m.taskLine(task, 0, w, cardToday)
 		plain := ansi.Strip(line)
 		if ansi.StringWidth(line) != w {
 			t.Fatalf("w=%d: %d wide: %q", w, ansi.StringWidth(line), plain)
@@ -149,7 +152,7 @@ func TestGitHubItemNotColored(t *testing.T) {
 	for _, sub := range []string{"milestone"} {
 		it := &readmodel.TaskSummary{GID: "g1", Name: "◆ [承認待ち]", Place: gid.PlaceGitHub, ResourceSubtype: sub,
 			GitHub: &readmodel.GitHubItem{Type: "issue", Repo: "o/r", Number: 1}}
-		for _, line := range []string{m.taskLine(it, 0, 70, cardToday, false), m.cardLine(it, 50, cardToday, false)} {
+		for _, line := range []string{m.taskLine(it, 0, 70, cardToday), m.cardLine(it, 50, cardToday, false)} {
 			if strings.Contains(line, gold) || strings.Contains(line, m.st.approval.Render("[承認待ち]")) {
 				t.Errorf("%s GitHub item colored: %q", sub, line)
 			}
@@ -166,16 +169,10 @@ func TestFadedRowsHaveNoGoldNorPurple(t *testing.T) {
 	gold := lipgloss.NewStyle().Foreground(m.st.milestone).Render(markMilestone)
 	for _, name := range []string{"done-milestone", "done-approval", "sending-approval"} {
 		task := listAttackTasks()[name]
-		for _, line := range []string{m.taskLine(task, 0, 70, cardToday, false), m.cardLine(task, 50, cardToday, false)} {
+		for _, line := range []string{m.taskLine(task, 0, 70, cardToday), m.cardLine(task, 50, cardToday, false)} {
 			if strings.Contains(line, gold) || strings.Contains(line, m.st.approval.Render("[承認待ち]")) {
 				t.Errorf("%s colored while faded: %q", name, line)
 			}
 		}
-	}
-	// A selected row has no color escapes but the reversal's.
-	ms := listAttackTasks()["milestone"]
-	sel := m.taskLine(ms, 0, 60, cardToday, true)
-	if strings.Contains(sel, gold) || strings.Count(ansi.Strip(sel), "◆") != 1 {
-		t.Errorf("selected milestone row: %q", sel)
 	}
 }

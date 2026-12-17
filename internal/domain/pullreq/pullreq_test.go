@@ -151,6 +151,26 @@ func TestBadgeStale(t *testing.T) {
 	}
 }
 
+// NeedsFix: changes requested, or a failed CI (open or draft), on the pull request shown
+// (the TUI's chip PR 要修正, Issue #290).
+func TestBadgeNeedsFix(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		p    Pull
+		want bool
+	}{
+		{"changes requested", Pull{State: StateOpen, ReviewDecision: ChangesRequested}, true},
+		{"CI failed", Pull{State: StateOpen, CI: CIFailure}, true},
+		{"draft CI failed", Pull{State: StateDraft, CI: CIFailure}, true},
+		{"open", Pull{State: StateOpen}, false},
+		{"merged CI failed", Pull{State: StateMerged, CI: CIFailure}, false},
+	} {
+		if b, ok := BadgeOf(i18n.Ja, []Pull{c.p}, now); !ok || b.NeedsFix != c.want {
+			t.Errorf("%s: NeedsFix %v (shown %v), want %v", c.name, b.NeedsFix, ok, c.want)
+		}
+	}
+}
+
 func TestBadgeTones(t *testing.T) {
 	b, _ := BadgeOf(i18n.Ja, []Pull{{State: StateOpen, ReviewDecision: ChangesRequested, CI: CIFailure, FetchedAt: now}}, now)
 	want := []Segment{{"[PR ", Faint}, {"要修正", Red}, {" CI失敗", Red}, {"]", Faint}}

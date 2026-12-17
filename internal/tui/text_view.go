@@ -57,6 +57,13 @@ var (
 	tEmptyFilter   = i18n.New("「%s」だけを表示しています (%s で変更)", "Showing only %q (%s to change)")
 	tEmptyAdd      = i18n.New("%s でタスクを追加", "%s to add a task")
 	tListSending   = i18n.New(" → %s (上げています)", " → %s (sending)")
+	// Under the list's two-line items: how many tasks are below (openspec tui-charm design-2.md 1 章).
+	tListMore = i18n.New("↓ あと %d 件", "↓ %d more")
+	// The chips of what the user should do (item.go taskChips, design.md 1.2).
+	tChipApprove = i18n.New("要承認", "Approve")
+	tChipPending = i18n.New("承認待ち", "Pending")
+	tChipPRFix   = i18n.New("PR 要修正", "PR to fix")
+	tChipReply   = i18n.New("返事待ち", "Reply")
 )
 
 // The detail.

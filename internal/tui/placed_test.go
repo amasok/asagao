@@ -50,7 +50,7 @@ func TestPlacedListedInAsanaProject(t *testing.T) {
 	if i, j := slices.Index(got, "t4"), slices.Index(got, mine); i < 0 || j != i+1 {
 		t.Errorf("手続き: %v", got)
 	}
-	if l := norm(h.lineOf("計測の手順を決める")); !strings.Contains(l, "☐ ⌂ 計測の手順を決める") || !strings.Contains(l, "AI") {
+	if l := norm(itemOf(t, h.screen(), "計測の手順を決める")); !strings.Contains(l, "☐ ⌂ 計測の手順を決める") || !strings.Contains(l, "AI") {
 		t.Errorf("the row: %q", l)
 	}
 	if l := h.lineOf("ソファを買う"); strings.Contains(l, "☐ ⌂") {
