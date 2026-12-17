@@ -121,6 +121,9 @@ func TestOutboxCursorMatchesDrawn(t *testing.T) {
 					t.Fatalf("%v cursor %d: line %d of the item is not thick: %q", size, c, k, lines[cl+k])
 				}
 			}
+			if cl+cn < len(lines) && strings.HasPrefix(ansi.Strip(lines[cl+cn]), "┃") {
+				t.Fatalf("%v cursor %d: the chosen item goes on past its %d lines", size, c, cn)
+			}
 			top := h.m.outboxView.top
 			if n <= h.m.outboxHeight() && (line < top || line+n > top+h.m.outboxHeight()) {
 				t.Fatalf("%v cursor %d: item %d+%d off the screen (top %d, height %d)", size, c, line, n, top, h.m.outboxHeight())
