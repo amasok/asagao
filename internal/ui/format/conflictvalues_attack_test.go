@@ -118,3 +118,18 @@ func TestConflictValuesEmpty(t *testing.T) {
 		}
 	}
 }
+
+// Security review of #290 (L3): the invisible characters and those that change the
+// direction of text are shown as their code in ConflictValues (as on the approvals'
+// screen), not left to hide or reorder a value.
+func TestConflictValuesVisible(t *testing.T) {
+	op := outbox.Op{Kind: outbox.KindUpdateTask, Payload: map[string]any{"name": "a​b‏c"},
+		Conflict: map[string]any{"name": "x‮y"}}
+	vs := ConflictValues(i18n.Ja, op)
+	if len(vs) != 1 {
+		t.Fatalf("values: %+v", vs)
+	}
+	if v := vs[0]; v.Mine != "a⟨U+200B⟩b⟨U+200F⟩c" || v.Theirs != "x⟨U+202E⟩y" {
+		t.Errorf("not visible: mine %q theirs %q", v.Mine, v.Theirs)
+	}
+}

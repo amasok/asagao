@@ -88,7 +88,7 @@ func TestConflictValues(t *testing.T) {
 	vs := ConflictValues(i18n.Ja, conflictCases()[0].op)
 	want := []ConflictValue{
 		{Label: "期日", Mine: "2026-12-19", Theirs: "2026-12-18", Where: "Asana"},
-		{Label: "名前", Mine: "新 ⏎ しい", Theirs: "古い[31m", Where: "Asana"},
+		{Label: "名前", Mine: "新 ⏎ しい", Theirs: "古い⟨U+001B⟩[31m", Where: "Asana"}, // (visible, #290)
 	}
 	if !slices.Equal(vs, want) {
 		t.Errorf("task fields = %+v, want %+v", vs, want)

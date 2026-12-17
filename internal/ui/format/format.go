@@ -321,12 +321,13 @@ func clipRunes(s string, n int) string {
 }
 
 // safeLine is s cut at ConflictValueMax runes (… after; reading no more of it), on one line
-// and safe for the terminal.
+// and visible (Visible: the invisible characters and those that change the direction of
+// text shown as their code), safe for the terminal.
 func safeLine(s string) string {
 	if c := clipRunes(s, ConflictValueMax); len(c) < len(s) {
 		s = c + "…"
 	}
-	return termsafe.String(OneLineValue(s))
+	return Visible(OneLineValue(s))
 }
 
 // ConflictLines describes the conflicting fields of an entry in conflict, one per line:
