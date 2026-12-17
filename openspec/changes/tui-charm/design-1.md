@@ -18,12 +18,12 @@
 │  │   cli:agent · 12/16 22:20                                                                     │
 │                                                                                                  │
 │  │ ヘッダーとフッターを組む                                                          保留        │
-│  │   cli:agent · 12/16 22:20                                                                     │
+│  │   cli:agent · 12/16 22:20 · Asana の期日が積んだ後に変わりました                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 変更の中身  ログイン画面の文言を直す                                           4 か所 · apv_k2m9 │
-│ cli:agent · 12/16 22:31 · update_task · 前は 22:40 に Asana から読んだ値                          │
-│                                                                                                  │
+│ cli:agent · 12/16 22:31 · update_task · ワークスペース 社内                                       │
+│ タスク  ログイン画面の文言を直す (1209876543210) · 前は 22:40 に Asana から読んだ値               │
 │ 名前    ボタンの文言を直す → ログイン画面の文言を直す                                            │
 │ 期日    12/18 (金) → 12/17 (木)                                                                  │
 │ 担当    @bob → @alice                                                                            │
@@ -39,9 +39,9 @@
 ```
 
 - 上の件の 1 行目は承認の要約 (`ApprovalItem.Summary`)、右に状態の札 (保留・失敗は赤、送った件は薄い字で「送信済み」)。中身を読んだ件は、右に「N か所」(変える欄の数) を足す。
-- 上の件の 2 行目は薄い字で 書き手 · 時刻 (今の `approvalListLines` の書き手・時刻)。保留・失敗の件は 3 行目にわけを赤で出す (今と同じく折り返す)。
+- 上の件の 2 行目は薄い字で 書き手 · 時刻 (今の `approvalListLines` の書き手・時刻)。保留・失敗の件は、その後ろに ` · ` とわけを赤で 1 行に切って (`…`) 出す。件はいつも 2 行 (高さを一定にする)。わけの全文は下の中身の頭に出る (今の `approvalScreenLines` の状態の行)。
 - `space` で選んだ件は、縦棒の右に `●` を付ける (一覧の印 `markGutter` と同じ)。今の `[ ]`・`[x]` はやめる。
-- 下の枠の 1 行目は「変更の中身」と上の件の要約、右に「N か所 · 短い ID」。2 行目は今の `tApvMeta` (書き手・時刻・種類・置き場所) と「前」をどこから読んだか (`beforeHead`)。
+- 下の枠の 1 行目は「変更の中身」と上の件の要約、右に「N か所 · 短い ID」。その下は**全画面と同じ行の並び** (今の `approvalScreenLines`): `tApvMeta` (書き手・時刻・種類・置き場所)、保留・失敗のわけ、オフラインの知らせ、積んだ後に Asana の値が変わった警告 (`changedSinceQueued`)、件ごとのタスク名と gid (`tApvTask`)、名前の変更が承認を待つ印 (`tApvRenamed`)、消す・通知が飛ぶの警告、前をどこから読んだか (`beforeHead`)、欄ごとの中身、指紋の行。違うのは枠と送る位置だけで、高さが足りなくても行は省かず送る (今の決まり「承認するものは全部見せる」と、仕様の「画面には書き手・タスク名と gid … を出す」を下の中身でも守る)。モックの指紋の行は「あと 5 行」の中にある。
 - 欄の名前の列は 8 マス (内側の幅が 90 未満なら 6 マス)。名前がその幅を超える欄 (英語の欄名、カスタムフィールド) は、名前を 1 行に出し、値をその下の行に字下げして出す。
 - 中身の色: 短い欄は「前 → 後」の 1 行で、前の変わった文字に `diffDelWord`、後の変わった文字に `diffAddWord` の背景。長い欄 (改行を含むか、1 行に入らない) は「N 行けずる · M 行足す」の後に行の差分。変わらない行は薄い字で頭に 2 マス、消える行は `- ` と `diffDelLine` の背景、足す行は `+ ` と `diffAddLine` の背景、その中の変わった文字は濃い背景 (4 章)。
 - 変わらない行も省かない (承認するものは全部見せる、今の画面と同じ決まり)。
@@ -73,12 +73,12 @@
  a 承認 • d 捨てる • J/K 中身を送る • enter 全画面 • tab 未送信
 ```
 
-- 上は 1 件 1 行 (要約と、右に 札 · N か所 · 時刻)。背景は選んだ件だけに敷く。保留・失敗のわけは出さない (下の中身の頭に出る)。
-- 下の 2 行目 (書き手・種類) は省く。高さが足りないため。全画面では出す。
+- 上は 1 件 1 行 (要約と、右に 札 · N か所 · 時刻)。背景は選んだ件だけに敷く。保留・失敗のわけは上には出さない (下の中身の頭に出る)。
+- 下の中身は 1.1 と同じ行の並び (モックは 2 行目から先を送った後の形)。行は省かない。
 
 ### 1.3 高さ 20 未満
 
-上下に分けず、今と同じく一覧だけ (1.2 の 1 件 1 行の形)。`enter` で全画面の中身を開く。下の案内は `a 承認 • enter 中身 • …`。
+上下に分けず、一覧だけ (1.1 の 1 件 2 行の形。保留・失敗のわけも 2 行目に出る)。`enter` で全画面の中身を開く。下の案内は `a 承認 • enter 中身 • …`。
 
 ## 2. 高さの割り振り
 
@@ -93,7 +93,7 @@
 
 - 件が枠より少ないときは、上の枠を件の数に合わせて縮め、下に回す (1 件なら 30 以上で 2 + 2 + 2 = 6)。0 件なら分けない (「承認待ちはありません」)。
 - 下の枠が 8 行に満たないときは、1 段小さい形 (40 以上の形 → 30 以上の形 → 1 行の形) にする。1 行の形でも 6 行に満たなければ分けない。
-- 上の枠に入りきらない件は、上の枠の中で送る (カーソルが見えるように、今の `showApprovalCursor` を件の高さで数え直す)。
+- 上の枠に入りきらない件は、上の枠の中で送る。送る位置は `approvalUI.listTop` (件の番号) に持ち、カーソルが入るように動かす (今の `showApprovalCursor` を件の高さで数え直す。件の高さは 1 行の形で 1、2 行の形で 3 (2 行と空行) と一定)。
 - 割り振りは純粋な関数 `approvalSplit(termH, overlayH, items int) (topH, perItem int, split bool)` にして、表をそのままテストする。
 
 ## 3. キーと中身の読み込み
@@ -105,12 +105,13 @@
 | `j`/`k`・`↓`/`↑` | 上の一覧を動く。下の中身はその件のものに替わり、先頭に戻る |
 | `J`/`K` | 下の中身を 1 行ずつ送る (この画面だけ。リストの `J`/`K` の割り当ては変えない) |
 | `ctrl+d`/`ctrl+u`・`pgdown`/`pgup`・`ctrl+f`/`ctrl+b` | 下の中身を半分 / 1 画面ずつ送る (今は重ね全体を送っている) |
-| `enter` | 全画面の中身 (今の 1 件の画面、`renderApprovalScreen`)。読んだ中身をそのまま使い、読み直さない |
+| `enter` | 全画面の中身 (今の 1 件の画面、`renderApprovalScreen`)。読んだ中身をそのまま使い、読み直さない (読んでから 5 分より古ければ読み直す) |
 | `a` | 3.3 |
 | `space`・`d`・`P`・`tab`・`esc`・`q`・`!` | 今のまま |
 
-- 分けていないとき (高さ 20 未満) の `J`/`K` は何もしない。全画面の中では `J`/`K` も `j`/`k` と同じく送る。
-- 今の重ねの頭の 1 行のキーの案内 (`tApvListKeys`) はやめ、下の案内の行 (`footerHints`) に出す (`a 承認 • d 捨てる • space 選ぶ • J/K 中身を送る • enter 全画面 • tab 未送信 • esc 閉じる`)。案内の区切りは ` • ` (design-2.md 4 章で全画面に広げる)。
+- 分けていないとき (高さ 20 未満) の `J`/`K` は何もしない。ページ送りは今と同じく一覧を送る。全画面の中では `J`/`K` も `j`/`k` と同じく送る。
+- 今の重ねの頭の 1 行のキーの案内 (`tApvListKeys`) はやめ、下の案内の行 (`footerHints`) に出す (`a 承認 • d 捨てる • space 選ぶ • J/K 中身を送る • enter 全画面 • P passkey • tab 未送信 • esc 閉じる`)。入らないときは今の `fitFooter` の決まりで後ろから省く。
+- 案内の区切りを ` • ` にする変更 (`renderFooter`・`fitFooter`、design-2.md 5 章) は、この段階で全部の画面に入れる (この画面だけ別にしない)。
 
 ### 3.2 下の中身の読み込み
 
@@ -118,7 +119,11 @@
 
 - カーソルが止まって 150 ミリ秒たってから読む (`tea.Tick` と通し番号 `m.apv.previewSeq`。古い番号の知らせは捨てる)。
 - 読むのは同時に 1 件だけ。読んでいる間に別の件に動いたら、読み終えてから最後の件を読む (その間の件は読まない)。
-- 読んだ結果は件の ID ごとに覚える (`m.apv.previews map[string]*approvalView`)。忘れるのは、重ねを閉じたとき、承認待ちを読み直して (`onApprovalsLoaded`) その件の状態か指紋が変わったとき、その件を承認・破棄したとき。
+- 読んだ結果は件の ID ごとに覚える (`m.apv.previews map[string]*approvalView`)。読んだときの一覧の `ApprovalItem.Fingerprint` と `State` も一緒に覚える (`Prepare` の `sc.Fingerprint` は Asana から読み直した前の値で作るので、一覧の指紋とは比べない)。
+- 忘れるのは、重ねを閉じたとき、承認待ちを読み直して (`onApprovalsLoaded`) その件の一覧の指紋か状態が、覚えた値と変わったとき、その件を承認・破棄したとき。
+- 読むきっかけ (カーソルの件の中身が覚えた中に無ければ、150 ミリ秒の後に読む): `j/k` などでカーソルが動いたとき、`!` を開いたとき、`tab` で承認待ちの段に戻ったとき、読み直しでカーソルの件が替わったか覚えた中身を忘れたとき、承認・破棄の後、中身が変わっていて承認できなかったとき、端末の高さが 20 未満から 20 以上になったとき。`m.apv.screen` (全画面) を開いている間は読まない。
+- 差分 (design-diff.md) は `Prepare` と同じ Cmd の中 (`Update`・`View` の外) で作り、`approvalPreparedMsg` に載せて覚える。描くたびには計算しない。
+- 中身の行を作る関数 (`approvalScreenLines`・`approvalEntryLines`・`fieldChanges`・`fieldLines`・`bodyLines`・`genericLines`・`person`・`personValue`・`payloadValue`) は、`m.apv.screen` を見ず、`*approvalView` を引数で受け取る。下の中身でも、全画面と同じく `asanaNames` の名前 (エージェントの改名がキャッシュに入れた名前でなく、Asana の名前) と `Names` の人の名前を使う。下の中身の `Prepare` の Cmd も、今の `openApproval` と同じく `asanaNames` と `Names` を読む。
 - 送った件 (`done`) は今の `openSent` と同じく `Approvals.Sent` で読み、`sentLines` を出す。
 - 読んでいる間は下の枠に「読んでいます…」。エラーは今の `tApvError` を折り返して出す。オフラインのときは今と同じく「前はキャッシュの値」と出す (`tApvOffline`)。
 - `approvalPreparedMsg` に `preview bool` を足し、下の中身宛てか全画面宛てかを分ける。
@@ -126,77 +131,27 @@
 ### 3.3 一覧の上の `a` (design.md 5 章「決めること」1)
 
 - `space` で選んだ件があるとき: 今と同じく、選んだ件の全画面を 1 件ずつ開き、全画面の `a` で承認する。
-- 選んだ件が無いとき: カーソルの件の下の中身が読めていれば、その中身 (`app.ShownOf(preview.sc)`) で承認する。全画面の `a` と同じ `Approvals.Approve` を通るので、指紋・署名・送る直前の確かめは変わらない。承認の後は今の `onApproved` と同じく送る。中身が変わっていて承認できなかったときは、下の中身を読み直し、下の行に今の「中身が変わりました」を出す。
+- カーソルは件の ID で追う。読み直しで同じ ID があればそこへ、無ければ今の番号のまま。
+- `a` を受けるのは、カーソルの件を利用者がキー (`j/k`・ページ送り・開いたとき) で選び、その件の下の中身を 1 回描いた後だけ (`m.apv.armed` にその ID を持つ)。読み直しでカーソルの件がキー以外で替わったとき、その件の中身を忘れたときは `armed` を消す。`armed` でない `a` は承認せず、下の行に「中身を確かめてから承認します」と出す。
+- 選んだ件が無いとき: カーソルの件の下の中身が読めていて `armed` なら、その中身 (`app.ShownOf(preview.sc)`) で承認する。全画面の `a` と同じ `Approvals.Approve` を通るので、指紋・署名・送る直前の確かめは変わらない。承認の後は今の `onApproved` と同じく送る。中身が変わっていて承認できなかったときは、下の中身を読み直し、下の行に今の「中身が変わりました」を出す。
+- 覚えた中身が読んでから 5 分より古いときは、`a` で承認せず読み直す (読み直した中身を描いた後の次の `a` で承認する)。
 - 下の中身がまだ読めていない (読み込み中・エラー・分けていない) ときの `a` は承認しない。分けていないときは今と同じく全画面を開く。読み込み中・エラーのときは下の行に「中身を読んでから承認します」と出す。
 - 1 回の `a` で送るのは 1 回だけ (今の `v.approving` と同じ印を下の中身にも持つ)。
 
-## 4. 差分の部品 `internal/textdiff`
+## 4. 差分の部品と描き方
 
-純粋な関数だけのパッケージ (`time`・`os`・端末に触らない)。`internal/tui` から使う (将来 CLI からも使える)。`archtest` の決まりに、入り口から使ってよいパッケージとして足す。
-
-### 4.1 型と関数
-
-```go
-type Op int // Equal, Delete, Insert
-
-type Span struct { Op Op; Text string } // 書記素の並びのまとまり
-
-// Chars は a と b の文字 (書記素) の差分。ok が false のときは、文字で比べない方がよい
-// (上限を超えた・変わった割合が大きい): 呼ぶ側は行ごと色を付ける。
-func Chars(a, b string) (spans []Span, ok bool)
-
-type Line struct {
-	Op    Op
-	Text  string
-	Spans []Span // Delete と Insert の行で、対になる行と文字で比べられたとき (nil: 行ごと)
-}
-
-// Lines は a と b の行の差分。消える行を先に、足す行を後に並べる。ok が false のときは
-// 上限を超えたので、a の行を全部 Delete、b の行を全部 Insert にした (中身は欠かさない)。
-func Lines(a, b string) (lines []Line, ok bool)
-
-func Count(lines []Line) (deleted, inserted int)
-```
-
-### 4.2 計算
-
-1. 書記素に分ける (`clipperhouse/uax29/v2/graphemes`)。行は `\n` で分ける (`\r` は前の段の `visible` が `⟨U+000D⟩` にしている)。
-2. 頭とお尻の同じ部分を先に除く (ほとんどの編集はこれだけで小さくなる)。
-3. 残りを Myers の差分 (O((N+M)·D)) で比べる。行は行の文字列を番号に置き換えてから比べる。
-4. 打ち切り: 編集の数 D が上限を超えたら、その時点で止めて `ok=false` を返す。打ち切りは時間でなく D で決める (同じ入力なら同じ結果、テストで再現できる)。
-5. 近い編集をまとめる (semantic cleanup): 編集にはさまれた `Equal` が、前の編集 (消す + 足す) の長さ以下で、かつ後の編集の長さ以下なら、その `Equal` を消す + 足すに置き換える。変わらなくなるまで繰り返し、隣り合う同じ種類をつなぐ。1 つの編集のまとまりの中では、消すを先、足すを後に並べる。例: 「送信」→「ログイン」は「[-送信-]{+ログイン+}」で、「送{+ログイ+}[-信-]{+ン+}」のように細切れにしない。
-6. 行の差分の中で、消える行が k 行、続いて足す行が n 行のまとまりは、先頭から min(k, n) 組を対にして `Chars` で比べ、`ok` なら `Spans` を付ける。
-7. 変わった割合: 消す + 足す書記素の数が、a と b の書記素の数の和の 6 割を超えたら `Chars` は `ok=false` (ほとんど別の文なので、文字の色分けはかえって読みにくい)。
-
-### 4.3 上限 (長い文章で重くならないように)
-
-| | 上限 | 超えたとき |
-|---|---|---|
-| `Chars` の 1 つの値 | 各 2,000 書記素、D 256 | `ok=false` (行ごとの色) |
-| `Lines` | 各 5,000 行・256 KiB、D 512 | `ok=false` (全部消す・全部足す、上に「差分が大きいため、前と後をそのまま出します」) |
-
-- Myers の途中の表は D² 程度 (D 512 で約 26 万の int、約 2 MiB)。最悪でも `Lines` 1 回は (N+M)·D ≒ 500 万歩で、数十ミリ秒に収まる。
-- 結果は承認ごとに 1 回だけ作り、下の中身 (`approvalView`) に覚える。描くたびには計算しない (View は何度も呼ばれる)。幅が変わったときは並べ直しだけをする。
-- テスト: 上限ちょうど・1 つ超え、10 万字の 1 行、5,000 行の全部違う文、ランダムな入力で「Equal と Delete をつなぐと a、Equal と Insert をつなぐと b」になること (性質のテスト)。上限の入力で 1 秒以内 (`testing.Short` でも回る大きさ)。
-
-### 4.4 描き方 (`internal/tui/approvaldiff.go`)
-
-- 差分は、端末に出せる文字にしてから取る。順番は、値 → `richText` (HTML をエディタの Markdown に) → `visible` (`format.Visible`: termsafe を通し、方向を変える文字・見えない文字・制御文字を `⟨U+202E⟩` のように見せる) → `textdiff`。`textdiff` は入力にある文字しか返さないので、端末の制御文字が差分の結果から出ることは無い。
-- 折り返しは、先に書記素の幅 (`ansi.StringWidth`) で行に割り、割った後で色を付ける (色の付いた文字列を `ansi.Wrap` で割らない)。折り返した続きの行は頭を 2 マス空け、同じ行の背景を続ける。
-- 色の無い端末 (`m.noColor`): 行の頭の `- `・`+ ` はそのまま。行の中の変わった文字は、消える行で `[-…-]`、足す行で `{+…+}` で囲む。短い欄は `[-ボタン-]の文言を直す → {+ログイン画面+}の文言を直す`。値にすでに `[-`・`-]`・`{+`・`+}` のどれかが入っているときは、囲みを付けず行の `-`・`+` だけにする (エージェントが印をまねて、変わっていない所を変わったように見せられないように)。
-- 前が空 (欄を新しく埋める) は `（なし） → 後`、後が空は `前 → （なし）`。
-- `formBody` のうち前のあるもの (`update_story`・`update_project_brief`) は、今の「前」「後」の 2 つの枠をやめ、行の差分にする。前の無いもの (コメントを足す・状況の報告) は今の枠のまま。リンク・メンションの一覧は今のまま。
-- `formGeneric` (添付など) は今のまま。
+design-diff.md に分けた (`internal/textdiff` と `internal/tui/approvaldiff.go`)。
 
 ## 5. 触るファイルと関数
 
 - `internal/textdiff/` (新): `textdiff.go` (`Chars`・`Lines`・`Count`)、`myers.go`、`cleanup.go`、テスト。
 - `go.mod`: `github.com/clipperhouse/uax29/v2` を直接の依存に上げる。
-- `internal/archtest`: `internal/textdiff` を入り口から使ってよいパッケージに足す (外部依存は uax29 だけ)。
-- `internal/tui/item.go` (新): `renderItem`・`itemState`・`refillBackground` (design.md 1 章)。
+- `internal/archtest/rules_test.go`: `internal/textdiff` は外のモジュールを使うのでアダプターの層。`layers` (layerAdapter)・`entryAdapters`・`external["github.com/clipperhouse/uax29/v2"]` に足す。docs/design/architecture.md の表と CLAUDE.md のパッケージの表にも 1 行足す。
+- `internal/tui/item.go` (新): `renderItem`・`itemState`・`refillBackground` (design.md 1 章)、札の `chip(text, kind)` (design.md 1.2。上の一覧の 保留・失敗・送信済み で使う。一覧の `taskChips` は段階 2)。
 - `internal/tui/styles.go`: `newStyles` に design.md 1.1 の色。
-- `internal/tui/approval.go`: `approvalUI` に `previews`・`previewSeq`・`previewLoading`、`handleApprovalKey` (`J`/`K`・ページ送り・`enter` で覚えた中身を使う・`a` の 3.3)、`approvalListLines` を A5 の件に、`showApprovalCursor` を件の高さで、`onApprovalsLoaded` で覚えた中身を忘れる、`onApproved` を下の中身からの承認に対応、`renderApprovalScreen` が新しい中身を使う。`fieldLines`・`bodyLines` は 4.4 の形に置き換える (`approvalScreenLines` の頭と終わりの行は残す)。
+- `internal/tui/approval.go`: `approvalUI` に `previews`・`previewSeq`・`previewLoading`・`armed`・`listTop`、中身の行の関数に `*approvalView` を渡す (3.2)、カーソルを ID で追う (3.3)、`handleApprovalKey` (`J`/`K`・ページ送り・`enter` で覚えた中身を使う・`a` の 3.3)、`approvalListLines` を A5 の件に、`showApprovalCursor` を件の高さで、`onApprovalsLoaded` で覚えた中身を忘れる、`onApproved` を下の中身からの承認に対応、`renderApprovalScreen` が新しい中身を使う。`fieldLines`・`bodyLines` は 4.4 の形に置き換える (`approvalScreenLines` の頭と終わりの行は残す)。
 - `internal/tui/approvaldiff.go` (新): 中身の行 (`changeLines`)、短い欄と長い欄、色と色の無い印、折り返し。
 - `internal/tui/write.go`: `renderOutbox` を `approvalSplit` で上下に分ける、`outboxLines` の承認待ちの段の頭の案内をやめる。
 - `internal/tui/keymap.go`: `footerHints` に承認待ちの段の案内 (3.1)。
-- `internal/tui/text_approval.go`: 新しい文言 (「変更の中身」「N か所」「N 行けずる · M 行足す」「↓ あと N 行  J/K で送る」「中身を読んでから承認します」「差分が大きいため…」「（なし）」「送信済み」)。日本語と英語の組で。
+- `internal/tui/view.go`: `renderFooter`・`fitFooter` の ` • ` 区切り (design-2.md 5 章)。
+- `internal/tui/text_approval.go`: 新しい文言 (「変更の中身」「N か所」「N 行けずる · M 行足す」「↓ あと N 行  J/K で送る」「中身を読んでから承認します」「中身を確かめてから承認します」「差分が大きいため…」「（なし）」「送信済み」)。日本語と英語の組で。

@@ -1,6 +1,6 @@
 # 設計 段階 3: ほかの画面を A5 にそろえる・文書
 
-共通の決まりは design.md、差分の部品と描き方は design-1.md 4 章、件の高さとスクロールは design-2.md 3 章。
+共通の決まりは design.md、差分の部品と描き方は design-diff.md 4 章、件の高さとスクロールは design-2.md 3 章。
 
 ## 1. 未送信の段 (`!` の `tab`)
 
@@ -32,7 +32,7 @@
 
 - 1 件は 2〜3 行の A5 の件 (`renderItem`)。1 行目はタスクの名前 (GitHub の変更は今の `◇` を頭に)、右に状態の札 (未送信 = 灰、送っている途中 = 灰、競合 = 黄、失敗 = 赤)。2 行目は薄い字で変更の説明 (`format.DescribeOp`)。
 - 3 行目: 競合は「こちら」と「Asana」(GitHub は「GitHub」) の値と、その場で使うキー (`l こちら • s Asana`)。失敗はわけ (`format.OpNote`) を赤で、`R 再送`。照合中などのわけは薄い字。
-- 競合の値は差分の部品 (`textdiff.Chars`) で色分けする: こちらの変わった文字に `diffAddWord`、Asana の変わった文字に `diffDelWord`。1 行に入らない値は、「こちら」「Asana」をそれぞれ 1 行にして折り返す。色の無い端末では design-1.md 4.4 の囲み。
+- 競合の値は差分の部品 (`textdiff.Chars`) で色分けする: こちらの変わった文字に `diffAddWord`、Asana の変わった文字に `diffDelWord`。1 行に入らない値は、「こちら」「Asana」をそれぞれ 1 行にして折り返す。色の無い端末では design-diff.md 4.4 の囲み。
 - 頭に件数の行 (`↑ 未送信 3 · 競合 1 · 失敗 1`)。今の頭のキーの案内 (`tOutboxKeys`) はやめ、下の案内の行に出す。
 - 最近捨てた変更は背景も縦棒も付けず、薄い字で下に分ける (今の `discardStatus`・`DiscardDetails` の中身はそのまま)。
 - 件の高さが変わるので、`outboxCursorLine`・`showOpCursor` を件の高さで数える。
