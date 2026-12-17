@@ -585,6 +585,9 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 	if slices.Contains(msg.res.Changed, msg.id) {
 		m.status = tApvChangedSince.In(m.lang)
 		m.forgetPreview(msg.id)
+		if m.apv.chosen == msg.id { // what it holds changed: chosen again with a key (as in the list's)
+			m.apv.chosen = ""
+		}
 		if !shown {
 			return tea.Batch(m.loadApprovals(), m.wantPreview(false))
 		}

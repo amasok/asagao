@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -73,5 +74,26 @@ func TestApprovalPreviewChangedNeedsKey(t *testing.T) {
 	h.key("a")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved a changed one without a key: %s", got)
+	}
+}
+
+// Security review of #290 (M1): an approval answered "what it holds changed" is chosen
+// again with a key: its preview read again and drawn does not arm it, and a does not
+// approve the new content.
+func TestApprovalPreviewChangedOnApproveNeedsKey(t *testing.T) {
+	h, st := splitHarness(t, 100, 32)
+	h.screen()
+	if h.m.apv.armed != tuiApvID || h.m.apv.chosen != tuiApvID {
+		t.Fatalf("armed %q chosen %q", h.m.apv.armed, h.m.apv.chosen)
+	}
+	h.send(approvalApprovedMsg{id: tuiApvID, res: app.ApproveResult{Changed: []string{tuiApvID}}, preview: true})
+	h.previewLoaded("read again")
+	h.screen()
+	if h.m.apv.armed == tuiApvID {
+		t.Fatalf("armed again without a key")
+	}
+	h.key("a")
+	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
+		t.Fatalf("approved what changed without a key: %s", got)
 	}
 }
