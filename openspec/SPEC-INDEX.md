@@ -27,11 +27,11 @@
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 10 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
-| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271)。ボードの列幅 (段階と自動)、枠付きのカードと … | 16 |
+| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290)。ボードの列幅 (段階と自動)、枠付きの… | 22 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 9 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 6 |
-| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 7 |
+| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 10 |
 | [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 54 |
 
 ## agent-support — agent-support Specification
@@ -605,7 +605,7 @@ TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタ
 
 ## tui-layout — tui-layout Specification
 
-TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードとプロジェクトのリストの行に出す項目の選択と並べ替え (`"` の一覧、キーとマウスのドラッグ、プロジェクトごと)、リストの行の列、リストの詳細ペインを隠すことと、それらを覚えることを担う。カードとリストの行の色分け (担当者・期日の色、タグの札、種類の枠、`◆`・承認の印の色、色の無い端末での出し方) もここで決める。タスクのデータそのものや、ビューに列を保存することは扱わない (project-views)。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`・`view.go` (`taskLine`)。
+TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードとプロジェクトのリストの行に出す項目の選択と並べ替え (`"` の一覧、キーとマウスのドラッグ、プロジェクトごと)、リストの行の列、リストの詳細ペインを隠すことと、それらを覚えることを担う。一覧の行を左の帯と札の付いた 2 行の項目で描くこと (`'` で 1 行に戻す)、送信待ち・受信箱・活動などの一覧の見せ方、カードとリストの行の色分け (担当者・期日の色、タグの札、種類の枠、`◆`・承認の印の色、色の無い端末での出し方) もここで決める。タスクのデータそのものや、ビューに列を保存すること (project-views)、承認待ちの中身の見せ方 (write-approval) は扱わない。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`・`view.go`・`write.go` (送信待ち)。
 
 - ボードの列幅を段階で変える
 - リストの詳細ペインを隠す
@@ -623,6 +623,12 @@ TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue
 - 表示する項目を並べ替える
 - プロジェクトのリストの行に表示する項目を列で出す
 - リストの列の色
+- 一覧の件を 2 行と縦棒と背景で出す
+- 自分が何かするべきものを札で出す
+- 一覧を 1 行の表示に切り替える
+- キーの案内を点で区切る
+- 色の無い端末で件と札を見分ける
+- ほかの一覧の画面を同じ見た目にする
 
 詳細: [specs/tui-layout/spec.md](specs/tui-layout/spec.md)
 
@@ -668,7 +674,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## write-approval — write-approval Specification
 
-エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。
+エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。
 
 - 承認の方針を決める
 - エージェントと CLI の書き込みを承認待ちに積む
@@ -677,6 +683,9 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - 承認の記録を読む
 - CLI の呼び出しを必ず承認待ちにする
 - フラグと環境変数が効く入口
+- TUI の承認待ちを一覧と変更の中身に分ける
+- 下に出した中身のまま承認する
+- 変更の中身で変わった文字を色分けする
 
 詳細: [specs/write-approval/spec.md](specs/write-approval/spec.md)
 

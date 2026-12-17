@@ -325,7 +325,7 @@ func TestCommentAndOutboxOverlay(t *testing.T) {
 	}
 	h.key("!")
 	s := h.screen()
-	if !strings.Contains(s, "未送信の変更") || !strings.Contains(s, "転居届を出す: コメント「区役所は9時から」") {
+	if !strings.Contains(s, "未送信の変更") || !strings.Contains(s, "転居届を出す") || !strings.Contains(s, "コメント「区役所は9時から」") {
 		t.Fatalf("outbox overlay:\n%s", s)
 	}
 	h.key("d") // discard
@@ -772,12 +772,16 @@ func TestSubtaskTree(t *testing.T) {
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil) // cursor on ソファを買う (t1)
-	if !strings.Contains(h.screen(), "ソファを買う ↳2") {
+	// (the count is on the item's second line, Issue #290)
+	if !strings.Contains(itemOf(t, h.screen(), "☐ ソファを買う"), "↳2") {
 		t.Fatalf("subtask count:\n%s", h.screen())
 	}
 	h.key("l") // expand
 	s := h.screen()
-	for _, want := range []string{"ソファを買う ▾2", "└ ☐ サイズを測る ↳1", "└ ☐ 予算を決める"} {
+	if !strings.Contains(itemOf(t, s, "☐ ソファを買う"), "▾2") || !strings.Contains(itemOf(t, s, "└ ☐ サイズを測る"), "↳1") {
+		t.Fatalf("expanded tree counts:\n%s", s)
+	}
+	for _, want := range []string{"└ ☐ サイズを測る", "└ ☐ 予算を決める"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("expanded tree missing %q:\n%s", want, s)
 		}
@@ -814,7 +818,7 @@ func TestSubtaskShownWithParentInMyTasks(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 30})
 	h.run(m.Init())
-	if !strings.Contains(h.screen(), "予算を決める  ⊂ ソファを買う") {
+	if !strings.Contains(itemOf(t, h.screen(), "☐ 予算を決める"), "⊂ ソファを買う") {
 		t.Fatalf("subtask in My Tasks should show its parent:\n%s", h.screen())
 	}
 }
@@ -830,7 +834,7 @@ func TestCreateSubtask(t *testing.T) {
 	h.typeText("配送日を決める due:明日")
 	h.key("enter")
 	s := h.screen()
-	if !strings.Contains(s, "ソファを買う ▾3") || !strings.Contains(s, "└ ☐ 配送日を決める ↑") {
+	if !strings.Contains(itemOf(t, s, "☐ ソファを買う"), "▾3") || !strings.Contains(s, "└ ☐ 配送日を決める ↑") {
 		t.Fatalf("new subtask should appear under its expanded parent:\n%s", s)
 	}
 	if got := h.m.selectedTask(); got == nil || got.Name != "配送日を決める" || got.DueOn != "2026-11-14" || got.ParentGID != "t1" {

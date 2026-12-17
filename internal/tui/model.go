@@ -924,7 +924,8 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		m.width, m.height = msg.Width, msg.Height
 		m.fixDetailFocus() // moved to the detail on a narrow terminal, then widened
 		m.layoutDetail()
-		return nil, true
+		m.ensureListVisible()             // (lower or higher: one line or two, fewer or more items)
+		return m.wantPreview(false), true // (high enough now to split the approvals)
 	case statusMsg:
 		m.status = string(msg)
 		return nil, true
@@ -1303,7 +1304,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
-		if d, ok := pageDelta(key, m.listHeight()/2, m.listHeight()); ok {
+		fit := m.listRowsFit() // (a page is the tasks shown, not the lines)
+		if d, ok := pageDelta(key, max(1, fit/2), fit); ok {
 			return m, m.moveList(d)
 		}
 		switch key {

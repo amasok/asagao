@@ -232,6 +232,34 @@ func TestTaskBadges(t *testing.T) {
 	}
 }
 
+// TaskBadgeParts: TaskBadges' words without brackets nor ◆ (the TUI's list, Issue #290),
+// cleaned of control characters; TaskBadges itself is unchanged (the CLI).
+func TestTaskBadgeParts(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		t    readmodel.TaskSummary
+		want []string
+	}{
+		{"plain", readmodel.TaskSummary{ResourceSubtype: "default_task"}, nil},
+		{"milestone", readmodel.TaskSummary{ResourceSubtype: "milestone"}, nil},
+		{"approval, no status", readmodel.TaskSummary{ResourceSubtype: "approval"}, []string{"承認待ち"}},
+		{"approval", readmodel.TaskSummary{ResourceSubtype: "approval", ApprovalStatus: "approved"}, []string{"承認済み"}},
+		{"milestone waiting", readmodel.TaskSummary{ResourceSubtype: "milestone", OpenDependencies: 1}, []string{"待ち 1"}},
+		{"waiting but done", readmodel.TaskSummary{OpenDependencies: 2, Completed: true}, nil},
+		{"custom", readmodel.TaskSummary{ResourceSubtype: "custom", CustomType: &readmodel.CustomTypeRef{Name: "バグ"},
+			CustomTypeStatus: &readmodel.CustomTypeStatusView{Name: "対応中\x1b]52;c;x\x07"}}, []string{"バグ: 対応中]52;c;x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TaskBadgeParts(i18n.Ja, tc.t); !slices.Equal(got, tc.want) {
+				t.Errorf("TaskBadgeParts = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if got := TaskBadges(i18n.Ja, readmodel.TaskSummary{ResourceSubtype: "approval"}); got != "[承認待ち]" {
+		t.Errorf("TaskBadges changed: %q", got)
+	}
+}
+
 func TestStatusLabel(t *testing.T) {
 	for _, tc := range []struct{ t, want string }{
 		{"on_track", "順調"}, {"at_risk", "要注意"}, {"off_track", "遅れ"}, {"on_hold", "保留"}, {"complete", "完了"},

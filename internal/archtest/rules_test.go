@@ -74,6 +74,9 @@ var layers = map[string]layer{
 	// asagao web's lock, its socket for `web open` and starting it in the background
 	// (#247): the only one that starts asagao itself with os/exec for asagao web.
 	"internal/webctl": layerAdapter,
+	// Character and line differences for the approval view (#290): pure, but splits text
+	// into graphemes with uax29, so it is an adapter the entry points may use.
+	"internal/textdiff": layerAdapter,
 
 	"internal/asana/model":  layerShared,
 	"internal/github/model": layerShared,
@@ -127,7 +130,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and
@@ -161,7 +164,8 @@ var external = map[string][]string{
 	"charm.land/lipgloss/v2":                {"internal/tui"},
 	"charm.land/glamour/v2":                 {"internal/tui"},
 	"github.com/charmbracelet/x/ansi":       {"internal/tui"},
-	"github.com/charmbracelet/colorprofile": {"internal/tui"}, // the terminal's color profile for card colors (#268)
+	"github.com/charmbracelet/colorprofile": {"internal/tui"},      // the terminal's color profile for card colors (#268)
+	"github.com/clipperhouse/uax29/v2":      {"internal/textdiff"}, // graphemes for the approval diff (#290)
 	"github.com/mattn/go-runewidth":         {"internal/cli"},
 	"github.com/spf13/cobra":                {"internal/cli"},
 

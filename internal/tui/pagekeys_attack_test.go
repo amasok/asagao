@@ -108,10 +108,10 @@ func pageOverlays() []pageOverlay {
 				return h
 			},
 			offset: func(h *harness) *int { return &h.m.outboxView.top }},
-		{name: "approvals",
+		{name: "approvals", // (not split: a terminal under 20 lines high, approvalsplit.go)
 			half: -1,
 			setup: func(t *testing.T) *harness {
-				h := newHarness(t, 100, 24)
+				h := newHarness(t, 100, 19)
 				h.key("!")
 				var items []readmodel.ApprovalItem
 				for i := range 200 {

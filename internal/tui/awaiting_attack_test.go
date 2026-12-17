@@ -320,38 +320,39 @@ func TestAwaitingAttackRowMarksWithSendingAndMaybe(t *testing.T) {
 	for _, w := range []int{20, 30, 39, 40, 60, 120} {
 		for name, tk := range map[string]readmodel.TaskSummary{"plain": base, "sending": sending, "maybe": maybe, "github": gh} {
 			tk := tk
-			line := ansi.Strip(h.m.taskLine(&tk, 0, w, today, false))
+			line := ansi.Strip(h.m.taskLine(&tk, 0, w, today))
 			if ansi.StringWidth(line) > w {
-				// (is it the awaiting mark, or the row's own width already?)
+				// (is it the awaiting chip, or the row's own width already?)
 				without := tk
 				without.AwaitingReply = false
-				if base := ansi.Strip(h.m.taskLine(&without, 0, w, today, false)); ansi.StringWidth(base) > w {
+				if base := ansi.Strip(h.m.taskLine(&without, 0, w, today)); ansi.StringWidth(base) > w {
 					t.Logf("%s w=%d: wider without the mark too (not this change): %q", name, w, base)
 				} else {
 					t.Errorf("%s w=%d: wider: %q", name, w, line)
 				}
 			}
-			if w >= 60 && !strings.Contains(line, "?") {
-				t.Errorf("%s w=%d: the row lost its ?: %q", name, w, line)
+			if w >= 60 && !strings.Contains(line, "返事待ち") {
+				t.Errorf("%s w=%d: the row lost its chip: %q", name, w, line)
 			}
 			if name == "maybe" && w >= 60 && !strings.Contains(line, "Asana にあるか確かめ中") {
 				t.Errorf("maybe w=%d: the check's note is gone: %q", w, line)
 			}
-			if name == "plain" && w >= 60 && !strings.Contains(line, "? AI·2分") {
-				t.Errorf("plain w=%d: %q", w, line)
+			two := h.m.taskItemLines(&tk, 0, w, today, nil)
+			if name == "maybe" && w >= 60 && !strings.Contains(ansi.Strip(two[1]), "Asana にあるか確かめ中") {
+				t.Errorf("maybe w=%d: the check's note is not on the second line: %q", w, two)
 			}
-			// selected rows draw the same mark
-			sel := ansi.Strip(h.m.taskLine(&tk, 0, w, today, true))
-			if ansi.StringWidth(sel) > w {
-				t.Errorf("%s w=%d selected: wider: %q", name, w, sel)
+			for _, l := range two {
+				if ansi.StringWidth(l) > w {
+					t.Errorf("%s w=%d two lines: wider: %q", name, w, ansi.Strip(l))
+				}
 			}
 		}
 	}
 	// A completed task is not marked (the store says so: AwaitingReply false), and a
-	// task that does not await has no ?.
+	// task that does not await has no chip.
 	plain := base
 	plain.AwaitingReply = false
-	if line := ansi.Strip(h.m.taskLine(&plain, 0, 120, today, false)); strings.Contains(line, "?") {
+	if line := ansi.Strip(h.m.taskLine(&plain, 0, 120, today)); strings.Contains(line, "返事待ち") {
 		t.Errorf("not awaiting but marked: %q", line)
 	}
 }

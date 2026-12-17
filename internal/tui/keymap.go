@@ -144,6 +144,8 @@ func (m *Model) actions() []action {
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
 		// ' : framed cards or one line on the board (boardcard.go, Issue #259)
 		{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards.In(l), ctx: ctxBoard, run: (*Model).toggleBoardCards},
+		// ' : two lines or one line per task in the list (view.go listLines, Issue #290)
+		{id: "list_lines", key: "'", shortcut: []string{"'"}, group: groupView, label: tActListLines.In(l), ctx: ctxList, run: (*Model).toggleListLines},
 		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openCardFields},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
@@ -676,6 +678,12 @@ func (m *Model) footerHints() [][2]string {
 	if m.showing(overlayProposals) { // the proposals: only their keys work (proposals.go)
 		return m.proposalsFooter()
 	}
+	if m.showing(overlayOutbox) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil && m.showApprovals() {
+		return m.approvalFooter() // (approvalsplit.go)
+	}
+	if m.showing(overlayOutbox) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil {
+		return m.outboxFooter()
+	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
 	}
@@ -720,7 +728,15 @@ func (m *Model) footerHints() [][2]string {
 	if m.deskReadyToSend() { // a local task (desksend.go)
 		hints = append(hints, [2]string{m.actionKey("send_to_asana"), tFootSendToAsana.In(l)})
 	}
-	return append(append(hints, [2]string{"/", tFootSearch.In(l)}, [2]string{m.markKeys(), tFootMark.In(l)}), common...)
+	lines := tFootOneLine.In(l)
+	if m.list.lines {
+		lines = tFootTwoLines.In(l)
+	}
+	hints = append(hints, [2]string{"/", tFootSearch.In(l)}, [2]string{m.markKeys(), tFootMark.In(l)})
+	if k := m.actionKey("list_lines"); !strings.HasPrefix(k, "space") { // (unbound: only in the menu)
+		hints = append(hints, [2]string{k, lines})
+	}
+	return append(hints, common...)
 }
 
 // markKeys are the keys that mark tasks, for the footer: "V/J/K".

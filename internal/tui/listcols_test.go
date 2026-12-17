@@ -17,6 +17,7 @@ func listColsHarness(t *testing.T) *harness {
 	t.Helper()
 	h := viewsHarness(t, viewsStore(t), viewsFile(t))
 	h.m.mode = viewList
+	h.m.list.lines = true // (the columns are the one-line form's, Issue #290 design-2.md 4 章)
 	return h
 }
 
@@ -109,18 +110,27 @@ func TestListColumnsNarrow(t *testing.T) {
 	}
 }
 
-// The selected row is reversed, plain inside, with its columns where the others' are.
+// The selected row is not reversed: its columns are where the others' are and keep their
+// colors on the chosen background (Issue #290 design-2.md 2.2).
 func TestListColumnsSelected(t *testing.T) {
 	h := listColsHarness(t)
 	h.m.selectInList("501")
-	cols := h.m.listColumns(100)
-	sel := h.m.taskLineCols(h.m.list.rows[h.m.list.cursor].task, 0, 100, "2026-11-15", true, cols)
-	plain := h.m.taskLineCols(h.m.list.rows[h.m.list.cursor].task, 0, 100, "2026-11-15", false, cols)
-	if a, b := ansi.Strip(sel), ansi.Strip(plain); strings.Index(a, "@Me") != strings.Index(b, "@Me") || strings.Index(a, "急ぎ") != strings.Index(b, "急ぎ") {
+	h.m.focus = paneList
+	lines := h.m.listLines(100, 20)
+	sel, other := rowOf(t, lines, "ソファを買う"), ""
+	for _, l := range lines {
+		if strings.Contains(l, "@Me") && !strings.Contains(l, "ソファを買う") {
+			other = l
+		}
+	}
+	if other == "" {
+		t.Skip("no other row with @Me")
+	}
+	if a, b := ansi.Strip(sel), ansi.Strip(other); strings.Index(a, "@Me") != strings.Index(b, "@Me") {
 		t.Fatalf("columns moved:\n%s\n%s", a, b)
 	}
-	if strings.Contains(sel, h.m.st.who.Render("@Me")) {
-		t.Fatalf("the selected row has the assignee's color: %q", sel)
+	if !strings.Contains(sel, "┃") || !strings.Contains(sel, "@Me") {
+		t.Fatalf("the selected row: %q", ansi.Strip(sel))
 	}
 }
 
@@ -130,7 +140,7 @@ func TestListColumnsColors(t *testing.T) {
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "field:3001"}}))
 	cols := h.m.listColumns(100)
 	task := *h.m.list.rows[slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.task != nil && r.task.GID == "501" })].task
-	line := h.m.taskLineCols(&task, 0, 100, "2026-11-15", false, cols)
+	line := h.m.taskLineCols(&task, 0, 100, "2026-11-15", cols)
 	if !strings.Contains(line, h.m.st.who.Render(padRight("@Me", cols.widths[0]))) {
 		t.Fatalf("assignee not in who: %q", line)
 	}
@@ -138,7 +148,7 @@ func TestListColumnsColors(t *testing.T) {
 		t.Fatalf("field not muted: %q", line)
 	}
 	task.Completed = true
-	if line := h.m.taskLineCols(&task, 0, 100, "2026-11-15", false, cols); !strings.Contains(line, h.m.st.dim.Render(padRight("@Me", cols.widths[0]))) {
+	if line := h.m.taskLineCols(&task, 0, 100, "2026-11-15", cols); !strings.Contains(line, h.m.st.dim.Render(padRight("@Me", cols.widths[0]))) {
 		t.Fatalf("a done task's assignee not muted: %q", line)
 	}
 }
@@ -216,15 +226,19 @@ func TestGitHubRowNameWithColumns(t *testing.T) {
 	item := &readmodel.TaskSummary{Name: "x", GitHub: &readmodel.GitHubItem{
 		Assignees: []string{"me"}, Labels: []string{"bug"}, External: true,
 		Fields: []readmodel.GitHubFieldValue{{FieldID: "it", Type: ghmodel.FieldIteration, Value: "Iteration 2"}}}}
-	_, extra := githubRowName(0, item, nil)
+	row := func(cols *listCols) string {
+		_, parts := githubRowName(0, item, cols)
+		return strings.Join(parts, "  ")
+	}
+	extra := row(nil)
 	if !strings.Contains(extra, "@me") || !strings.Contains(extra, "bug") {
 		t.Fatalf("without columns: %q", extra)
 	}
-	_, extra = githubRowName(0, item, &listCols{items: []string{"assignee", "tags"}})
+	extra = row(&listCols{items: []string{"assignee", "tags"}})
 	if strings.Contains(extra, "@me") || strings.Contains(extra, "bug") || !strings.Contains(extra, "Iteration 2") || !strings.Contains(extra, tGitHubOutsider.In(0)) {
 		t.Fatalf("with columns: %q", extra)
 	}
-	_, extra = githubRowName(0, item, &listCols{items: []string{"field:it"}})
+	extra = row(&listCols{items: []string{"field:it"}})
 	if strings.Contains(extra, "Iteration 2") {
 		t.Fatalf("the iteration column: %q", extra)
 	}

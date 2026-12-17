@@ -52,29 +52,33 @@ func TestAwaitingRowMarks(t *testing.T) {
 	h.openDeskProject("作業メモ")
 	today := testNow.Format(time.DateOnly)
 	tk := listTask(h, asked)
-	// Without the columns (a search, My Tasks): on the right, when the agent asked.
-	if line := ansi.Strip(h.m.taskLine(tk, 0, 120, today, false)); !strings.Contains(line, "? AI·2分") || strings.Contains(line, "移行案 ?") {
-		t.Errorf("a local-only task awaiting a reply shows ? and when the agent asked: %q", line)
+	// The chip 返事待ち instead of ? (Issue #290 design.md 1.2): one line and two, with the
+	// columns or not, on the screen.
+	reply := "返事待ち"
+	if line := ansi.Strip(h.m.taskLine(tk, 0, 120, today)); !strings.Contains(line, reply) || strings.Contains(line, "?") {
+		t.Errorf("a local-only task awaiting a reply has the chip: %q", line)
 	}
-	if line := ansi.Strip(h.m.taskLine(listTask(h, h.taskGIDNamed("手順")), 0, 120, today, false)); strings.Contains(line, "?") {
+	if line := ansi.Strip(h.m.taskLine(listTask(h, h.taskGIDNamed("手順")), 0, 120, today)); strings.Contains(line, reply) {
 		t.Errorf("a task without a question is not marked: %q", line)
 	}
-	// With the columns (a project's list, as on the screen): after the name, not on the right.
-	if l := screenRow(t, h.screen(), "API の移行案"); !strings.Contains(l, "API の移行案 ?") || strings.Contains(l, "? AI") {
-		t.Errorf("with the columns, ? follows the name: %q", l)
+	if l := screenRow(t, h.screen(), "API の移行案"); !strings.Contains(l, reply) || strings.Contains(l, "?") {
+		t.Errorf("on the screen, the chip: %q", l)
 	}
 	cols := &listCols{items: []string{"due"}, widths: []int{7}, width: 9}
-	if line := ansi.Strip(h.m.taskLineCols(tk, 0, 120, today, false, cols)); !strings.Contains(line, "API の移行案 ?") || strings.Contains(line, "? AI") {
-		t.Errorf("with the columns, ? follows the name: %q", line)
+	if line := ansi.Strip(h.m.taskLineCols(tk, 0, 120, today, cols)); !strings.Contains(line, reply) {
+		t.Errorf("with the columns, the chip: %q", line)
 	}
-	// Narrow (no right column): after the name.
-	if line := ansi.Strip(h.m.taskLine(tk, 0, deskWhoMinWidth-1, today, false)); !strings.Contains(line, "API の移行案 ?") || strings.Contains(line, "AI·") {
-		t.Errorf("narrow, ? follows the name: %q", line)
+	if lines := h.m.taskItemLines(tk, 0, 120, today, nil); !strings.Contains(ansi.Strip(lines[0]), reply) {
+		t.Errorf("two lines: the chip on the first: %q", lines)
+	}
+	// Narrow: the chip goes after the name in words when the name would keep too little.
+	if line := ansi.Strip(h.m.taskLine(tk, 0, 30, today)); !strings.Contains(line, "API の移行案") {
+		t.Errorf("narrow: %q", line)
 	}
 
 	// An Asana task whose thread awaits: ? and the time of the agent's question.
 	h2, _ := anchoredHarness(t)
-	if s := norm(h2.screen()); !strings.Contains(s, "ソファを買う 新居プロジェクト ⌂ 1/2 ? AI·2分") {
+	if s := norm(itemOf(t, h2.screen(), "☐ ソファを買う")); !strings.Contains(s, "ソファを買う ⌂ 1/2 ? AI·2分") || !strings.Contains(s, "新居プロジェクト") {
 		t.Errorf("the row of t1 lacks ?:\n%s", h2.screen())
 	}
 }
@@ -102,13 +106,13 @@ func TestAwaitingSidebarAndList(t *testing.T) {
 	}
 	h.openScopeKind(scopeDeskAwaiting)
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ 返事待ち (2)", "? API の移行案 ⌂ 作業メモ AI claude·2分", "│ 移行は 2 段に分けますか? それとも 1 回で",
-		"? ソファを買う 新居プロジェクト ⌂ 会話 AI claude·1時間", "│ 遅延の閾値を 200px にしてよいですか?"} {
+	for _, want := range []string{"⌂ 返事待ち (2)", "API の移行案 返事待ち", "AI claude 2分 · ⌂ 作業メモ · │ 移行は 2 段に分けますか? それとも 1 回で",
+		"ソファを買う 返事待ち", "AI claude 1時間 · 新居プロジェクト ⌂ 会話 · │ 遅延の閾値を 200px に"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("返事待ち lacks %q:\n%s", want, h.screen())
 		}
 	}
-	if strings.Index(s, "API の移行案") > strings.Index(s, "ソファを買う 新居") {
+	if strings.Index(s, "API の移行案") > strings.Index(s, "ソファを買う 返事待ち") {
 		t.Errorf("the newest question first:\n%s", h.screen())
 	}
 	for _, a := range h.m.available() {

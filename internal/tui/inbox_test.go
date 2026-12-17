@@ -48,7 +48,7 @@ func TestInboxListOpenAndMarkRead(t *testing.T) {
 		t.Fatalf("second scope = %+v", sc)
 	}
 	s := h.screen()
-	for _, want := range []string{"受信トレイ (2)", "今日", "Partner コメント: 電気の契約 — 見ておいて", "昨日", "ソファを買う"} {
+	for _, want := range []string{"受信トレイ (2)", "今日", "Partner コメント", "電気の契約 · 見ておいて", "昨日", "ソファを買う"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen missing %q:\n%s", want, s)
 		}

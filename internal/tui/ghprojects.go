@@ -291,11 +291,11 @@ func githubRef(l i18n.Lang, g *readmodel.GitHubItem) string {
 // githubRowName is an item's name in a list row (its kind, number and title) and what
 // follows it: its assignees (two, then +n), labels (two), iteration, and 外 for an outsider's
 // (in l). In a list with columns (cols, #271 design.md 4.2) the assignees and labels are
-// left to them, and the iteration too when its field is one of them.
-func githubRowName(l i18n.Lang, t *readmodel.TaskSummary, cols *listCols) (name, extra string) {
+// left to them, and the iteration too when its field is one of them. parts are what follows,
+// each its own (the one-line row joins them with two spaces, the second line with " · ").
+func githubRowName(l i18n.Lang, t *readmodel.TaskSummary, cols *listCols) (name string, parts []string) {
 	g := t.GitHub
 	name = githubRef(l, g) + oneline.String(t.Name)
-	var parts []string
 	if len(g.Assignees) > 0 && cols == nil {
 		var who []string
 		for i, a := range g.Assignees {
@@ -329,10 +329,7 @@ func githubRowName(l i18n.Lang, t *readmodel.TaskSummary, cols *listCols) (name,
 	if g.External {
 		parts = append(parts, tGitHubOutsider.In(l))
 	}
-	if len(parts) > 0 {
-		extra = "  " + strings.Join(parts, "  ")
-	}
-	return name, extra
+	return name, parts
 }
 
 // githubCardName is an item's card on the board: its kind, number, title and first assignee

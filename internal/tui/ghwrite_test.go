@@ -295,7 +295,9 @@ func TestGitHubOutboxEntries(t *testing.T) {
 	h.key("esc", "esc")
 	h.key("!")
 	s := h.screen()
-	for _, want := range []string{"[競合]", markGitHub + " ", "Status: こちら=Done / GitHub=In Progress", "GitHub に書く権限がありません"} {
+	// (the A5 item of openspec tui-charm design-3.md 1.1: the state's chip, the values here
+	// and there, the keys)
+	for _, want := range []string{"競合 ", markGitHub + " ", "こちら Done   GitHub In Progress", "l こちら • s GitHub", "GitHub に書く権限がありません"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the outbox lacks %q:\n%s", want, s)
 		}

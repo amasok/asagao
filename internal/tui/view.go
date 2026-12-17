@@ -157,7 +157,146 @@ func (m *Model) layoutDetail() {
 	m.refreshDetailView()
 }
 
+// listTwoLineMinHeight: a list lower than this inside its pane is drawn one line per task
+// whatever ' chose (openspec tui-charm design.md 3 章).
+const listTwoLineMinHeight = 12
+
+// listOneLine reports whether the list is drawn one line per task now: chosen with ' (list_lines),
+// on the timeline (its bars line up with the rows) or in a list too low.
+func (m *Model) listOneLine() bool {
+	return m.list.lines || m.timelineActive() || m.listHeight() < listTwoLineMinHeight
+}
+
+// listBodyHeight is the lines the list's rows may take: listHeight less the line of
+// "↓ あと N 件" under the two-line items (design-2.md 3 章).
+func (m *Model) listBodyHeight() int {
+	if m.listOneLine() {
+		return m.listHeight()
+	}
+	return max(1, m.listHeight()-1)
+}
+
+// listRowsFit is how many tasks the list shows at once: what a page (ctrl+f) moves.
+func (m *Model) listRowsFit() int {
+	if m.listOneLine() {
+		return m.listHeight()
+	}
+	return max(1, (m.listBodyHeight()+1)/3) // two lines and the blank one before each
+}
+
+// rowLines is the lines row i takes in the list (design-2.md 3 章, design-3.md 2 章): a
+// two-line item two in the two-line form (a task, a notification, a row of 進み具合 or
+// 返事待ち), the line of a comment's head under one of these none (it is the item's
+// second line then), any other row one; and the blank line before it unless first (drawn
+// on the top line): before every header and every two-line item but one right under a
+// header. The rows of the local activity keep one line and no blank. One line per row in
+// the one-line form.
+func (m *Model) rowLines(i int, first bool) int {
+	return m.rowLinesIn(i, first, m.listOneLine())
+}
+
+// rowLinesIn is rowLines in the one-line form or not.
+func (m *Model) rowLinesIn(i int, first, oneLine bool) int {
+	if oneLine {
+		return 1
+	}
+	r := m.list.rows[i]
+	if r.anchorText || r.awaitingText {
+		return 0
+	}
+	n := 1
+	if twoLineRow(r) {
+		n = 2
+	}
+	if !first && m.blankBefore(i) {
+		n++
+	}
+	return n
+}
+
+// twoLineRow reports whether r is drawn as an item of two lines in the two-line form.
+func twoLineRow(r row) bool {
+	return r.task != nil || r.notif != nil || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText)
+}
+
+// listItemRow reports whether r is an item of the list ("↓ あと N 件" counts them): a
+// task, a notification, a row of the local activity, 進み具合 or 返事待ち.
+func listItemRow(r row) bool { return twoLineRow(r) || r.act != nil }
+
+// blankBefore reports whether the two-line form puts a blank line before row i (not drawn
+// first): between two items, an item and a header, two headers; not under a header.
+func (m *Model) blankBefore(i int) bool {
+	if i <= 0 {
+		return false
+	}
+	r, p := m.list.rows[i], m.list.rows[i-1]
+	if r.anchorText || r.awaitingText {
+		return false
+	}
+	// (the line of a comment's head belongs to the item above it)
+	item := func(r row) bool { return twoLineRow(r) || r.anchorText || r.awaitingText || r.isHeader() }
+	return item(r) && item(p) && (r.isHeader() || !p.isHeader())
+}
+
+// fitFrom is the lines the list has for its rows when off is its top row: h less the line
+// of the header pinned above it (stickyParent).
+func (m *Model) fitFrom(off, h int) int {
+	if h > 1 && m.stickyParent(off) >= 0 {
+		return h - 1
+	}
+	return h
+}
+
 func (m *Model) ensureListVisible() {
+	if len(m.list.rows) == 0 {
+		m.list.offset = 0
+		return
+	}
+	if m.listOneLine() {
+		m.ensureListVisibleLines()
+		return
+	}
+	h, rows := m.listBodyHeight(), m.list.rows
+	cur := clamp(m.list.cursor, 0, len(rows)-1) // (-1: nothing selectable, the top)
+	m.list.offset = clamp(m.list.offset, 0, len(rows)-1)
+	if cur < m.list.offset {
+		m.list.offset = cur
+		if m.list.offset > 0 && rows[m.list.offset-1].isHeader() { // its group's header too
+			m.list.offset--
+		}
+	}
+	// the lowest top row from which the rows down to the cursor fit (whole items only)
+	best, acc := cur, 0
+	for off := cur; off >= m.list.offset; off-- {
+		if off < cur {
+			acc += m.rowLines(off+1, false)
+		}
+		if acc+m.rowLines(off, true) > m.fitFrom(off, h) {
+			break
+		}
+		best = off
+	}
+	m.list.offset = max(m.list.offset, best)
+	// no blank space under the last row while rows above the top would fit
+	low, acc := len(rows), 0
+	for off := len(rows) - 1; off >= 0; off-- {
+		if off < len(rows)-1 {
+			acc += m.rowLines(off+1, false)
+		}
+		if acc+m.rowLines(off, true) > m.fitFrom(off, h) {
+			break
+		}
+		low = off
+	}
+	m.list.offset = min(m.list.offset, low)
+	// not from a line of a comment's head, which takes no line (its item is above the top)
+	for m.list.offset < cur && m.rowLines(m.list.offset, true) == 0 {
+		m.list.offset++
+	}
+}
+
+// ensureListVisibleLines is ensureListVisible for one line per row.
+func (m *Model) ensureListVisibleLines() {
 	h := m.listHeight()
 	if m.list.cursor < m.list.offset {
 		m.list.offset = m.list.cursor
@@ -450,8 +589,11 @@ func (m *Model) renderFooter() string {
 	for _, k := range keys {
 		parts = append(parts, m.st.footerKey.Render(k[0])+" "+m.st.footer.Render(k[1]))
 	}
-	return ansi.Truncate(" "+strings.Join(fitFooter(parts, m.width-1), "  "), m.width, "…")
+	return ansi.Truncate(" "+strings.Join(fitFooter(parts, m.width-1), m.st.footer.Render(footerSep)), m.width, "…")
 }
+
+// footerSep separates the hints of the footer (openspec tui-charm design-2.md 5 章).
+const footerSep = " • "
 
 // footerKept is how many hints at the end of the footer stay when it is too wide (the
 // menu and the help, or the last ones).
@@ -461,7 +603,7 @@ const footerKept = 2
 // the hints joined fit w; a hint is not cut in the middle (#184: the English ones are
 // longer). When even the kept ones are too wide, renderFooter cuts them.
 func fitFooter(parts []string, w int) []string {
-	width := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, "  ")) }
+	width := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, footerSep)) }
 	for width(parts) > w && len(parts) > footerKept {
 		i := len(parts) - footerKept - 1
 		parts = append(parts[:i:i], parts[i+1:]...)
@@ -821,28 +963,61 @@ func (m *Model) listLines(w, h int) []string {
 		return m.emptyListLines()
 	}
 	today := m.deps.Now().Format(time.DateOnly)
+	// (one line too where the pane is lower than the screen says: under the space menu)
+	oneLine := m.listOneLine() || h < listTwoLineMinHeight
 	lines, full := make([]string, 0, h), h
+	if !oneLine { // the line of "↓ あと N 件" (design-2.md 1 章)
+		h = max(1, h-1)
+	}
 	// above the top row, the header of the first axis it is under when that is off the top
 	// (design 3.1)
 	if p := m.stickyParent(m.list.offset); p >= 0 && h > 1 {
 		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(headerText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
 		h--
 	}
-	end := min(len(m.list.rows), m.list.offset+h)
-	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:end])
-	cols := m.listColumns(w) // (#271: the same for every row, so they line up)
-	for i := m.list.offset; i < end; i++ {
+	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:min(len(m.list.rows), m.list.offset+h)])
+	// (#271: the same for every row, so they line up; w less the item's bar)
+	cols := m.listColumnsIn(w-2, oneLine)
+	used, i := 0, m.list.offset
+	for ; i < len(m.list.rows); i++ {
+		first := used == 0 // (a comment's head under an item above the top takes no line)
+		n := m.rowLinesIn(i, first, oneLine)
+		if used+n > h { // (an item that does not fit whole is not drawn)
+			break
+		}
+		used += n
+		if n == 0 {
+			continue
+		}
+		if !oneLine && !first && m.blankBefore(i) {
+			lines = append(lines, "")
+		}
 		r := m.list.rows[i]
-		if r.act != nil {
-			lines = append(lines, m.deskActivityLine(r, w, timeW, whoW, verbW, i == m.list.cursor))
+		state := itemPlain // the other items (design-3.md 2 章): the bar and the background
+		if i == m.list.cursor {
+			state = itemSelectedBlur
+			if m.focus == paneList {
+				state = itemSelected
+			}
+		}
+		if r.act != nil { // one line, its columns lined up
+			lines = append(lines, m.renderItem([]string{m.deskActivityLine(r, max(1, w-2), timeW, whoW, verbW)}, w, state)...)
+			continue
+		}
+		if r.anchorText || r.awaitingText { // (the one-line form: the line under the item)
+			if r.anchor != nil {
+				lines = append(lines, m.anchorLine(r, w))
+			} else {
+				lines = append(lines, m.awaitingLine(r, w))
+			}
 			continue
 		}
 		if r.anchor != nil { // 進み具合, 見つからない (anchor.go)
-			lines = append(lines, m.anchorLine(r, w, i == m.list.cursor))
+			lines = append(lines, m.renderItem(m.anchorRowLines(r, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
 		if r.awaiting != nil { // 返事待ち (awaiting.go)
-			lines = append(lines, m.awaitingLine(r, w, i == m.list.cursor))
+			lines = append(lines, m.renderItem(m.awaitingLines(r, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
 		if r.note {
@@ -850,7 +1025,7 @@ func (m *Model) listLines(w, h int) []string {
 			continue
 		}
 		if r.notif != nil {
-			lines = append(lines, m.notificationLine(r.notif, w, i == m.list.cursor))
+			lines = append(lines, m.renderItem(m.notificationLines(r.notif, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
 		if r.task == nil {
@@ -863,12 +1038,32 @@ func (m *Model) listLines(w, h int) []string {
 			continue
 		}
 		indent := r.indent() // under a header of the second of two axes
-		tw := max(1, w-len(indent))
-		if mark, ok := m.markGutter(r.task); ok {
-			lines = append(lines, indent+mark+m.taskLineCols(r.task, r.depth, tw-2, today, i == m.list.cursor, cols))
-			continue
+		tw := max(3, w-len(indent))
+		cw := tw - 2 // (the bar and its space)
+		mark, _ := m.markGutter(r.task)
+		cw -= ansi.StringWidth(mark)
+		var content []string
+		if oneLine {
+			content = []string{mark + m.taskLineCols(r.task, r.depth, max(1, cw), today, cols)}
+		} else {
+			content = m.taskItemLines(r.task, r.depth, max(1, cw), today, cols)
+			content[0] = mark + content[0]
+			content[1] = strings.Repeat(" ", ansi.StringWidth(mark)) + content[1]
 		}
-		lines = append(lines, indent+m.taskLineCols(r.task, r.depth, tw, today, i == m.list.cursor, cols))
+		for _, l := range m.renderItem(content, tw, state) {
+			lines = append(lines, indent+l)
+		}
+	}
+	if !oneLine { // how many items are below what is drawn (design-2.md 1 章)
+		n := 0
+		for ; i < len(m.list.rows); i++ {
+			if listItemRow(m.list.rows[i]) {
+				n++
+			}
+		}
+		if n > 0 {
+			lines = append(lines, m.st.dim.Render(ansi.Truncate("  "+tListMore.F(m.lang, n), w, "…")))
+		}
 	}
 	if m.listOnlyHeaders() { // a project's sections without a task: why, under them (#230)
 		lines = append(append(lines, ""), m.emptyListLines()...)
@@ -889,203 +1084,6 @@ func (m *Model) listOnlyHeaders() bool {
 		}
 	}
 	return true
-}
-
-// taskLine is t's row in a list without columns: its due date on the right.
-func (m *Model) taskLine(t *readmodel.TaskSummary, depth, w int, today string, selected bool) string {
-	return m.taskLineCols(t, depth, w, today, selected, nil)
-}
-
-// taskLineCols is t's row w wide: the check, the name and its marks, then the columns cols
-// (listcols.go, #271 design.md 4 章), or the due date when cols is nil.
-func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today string, selected bool, cols *listCols) string {
-	ghExtra := ""
-	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title (ghprojects.go)
-		item := *t
-		item.Name, ghExtra = githubRowName(m.lang, t, cols)
-		t = &item
-	}
-	check := markOpen
-	if t.Completed {
-		check = markDone
-	}
-	sending := t.SendingTo != "" // a local-only task being sent: dim, with where it goes
-	if sending {
-		check = markSending
-	}
-	if depth > 0 { // expanded subtask: indent under its parent
-		check = strings.Repeat("  ", depth-1) + markChild + " " + check
-	}
-	due := shortDue(m.lang, t.DueOn, m.deps.Now())
-	extra := ""
-	if cols == nil { // (with columns, the fields are in them)
-		extra = fieldBadges(t)
-	}
-	// A milestone's ◆ is at the head of its name, in gold; an approval's mark, the first of
-	// its badges, is purple: bytes [apStart, apEnd) of extra (Issue #268 design 6 章).
-	ms := ""
-	milestone := t.GitHub == nil && t.ResourceSubtype == "milestone"
-	if milestone {
-		ms = markMilestone + " "
-	}
-	apStart, apEnd := 0, 0
-	if badges := format.TaskBadges(m.lang, *t); badges != "" {
-		if milestone {
-			badges = strings.TrimSpace(strings.TrimPrefix(badges, markMilestone))
-		}
-		if i := strings.Index(badges, "]"); t.GitHub == nil && t.ResourceSubtype == "approval" && strings.HasPrefix(badges, "[") && i > 0 {
-			apStart, apEnd = 1, 1+i+1
-		}
-		if badges != "" {
-			extra = " " + badges + extra
-		}
-	}
-	extra += ghExtra
-	// The mark of the pull requests (design 7 章「印」), in its colors: extra is dim but it.
-	pr, hasPR := m.list.pulls[t.GID]
-	prAt := len(extra)
-	if hasPR {
-		extra += " " + pr.Text()
-	}
-	if t.Pending && !t.Place.IsDesk() { // (never on the local-only: ⌂ is never sent)
-		extra += " " + markPending
-	}
-	if t.AwaitingApproval { // an agent's change awaiting approval (approval.go)
-		extra += " " + markAwaiting
-	}
-	if t.NumSubtasks > 0 {
-		if m.list.expanded[t.GID] {
-			extra += fmt.Sprintf(" %s%d", markExpanded, t.NumSubtasks)
-		} else {
-			extra += fmt.Sprintf(" %s%d", markSubtasks, t.NumSubtasks)
-		}
-	}
-	if sending {
-		dest := m.list.dest[t.GID]
-		if dest == "" {
-			dest = "Asana"
-		}
-		extra += tListSending.F(m.lang, dest)
-	}
-	if depth == 0 && (m.currentScope().kind == scopeMyTasks || m.search.query != "") {
-		switch {
-		case t.ParentName != "":
-			extra += "  " + markParent + " " + t.ParentName // a subtask listed on its own
-		case t.GitHub != nil:
-			extra += "  " + markGitHub + " " + oneline.String(t.GitHub.Project.Spec)
-		case len(t.Memberships) > 0:
-			extra += "  " + t.Memberships[0].ProjectName
-		}
-	}
-	// What hangs on an Asana task on this computer (anchor.go), last, in the local color.
-	anchor := ""
-	if a, ok := m.list.anchors[t.GID]; ok && !t.Place.IsDesk() && t.GitHub == nil {
-		anchor = "  " + m.anchorMark(a)
-		extra += anchor
-	}
-	// In a list of more than the local-only tasks, they start with ⌂.
-	local := ""
-	if t.Place.IsDesk() && !m.currentScope().local {
-		local = markLocal + " "
-	}
-	// On the right: the due date (a space and 7), or the columns (each with its gap).
-	tailW := 1 + 7
-	if cols != nil {
-		tailW = cols.width
-	}
-	deskW := w // (who changed a local-only task is left out by the width the columns leave)
-	if cols != nil {
-		deskW -= cols.width
-	}
-	// (with the columns, a task awaiting the user's reply is marked after the name: Issue #282)
-	right, rightW, replied := m.deskTaskRight(t, deskW, selected, cols == nil)
-	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
-		extra += "  " + tDeskMaybeRow.In(m.lang)
-	}
-	if t.MaybeOnGitHub && rightW == 0 {
-		extra += "  " + tDeskMaybeGitHubRow.In(m.lang)
-	}
-	if t.AwaitingReply && t.Place.IsDesk() && !replied { // narrow, or the columns: after the name
-		anchor = " " + markReply // (last, in the local color, as the mark of an Asana task's thread)
-		extra += anchor
-	}
-	checkW := ansi.StringWidth(check)
-	rightCol := 0
-	if rightW > 0 {
-		rightCol = rightW + 1
-	}
-	nameW := max(4, w-checkW-1-ansi.StringWidth(local)-ansi.StringWidth(ms)-tailW-rightCol)
-	name := ansi.Truncate(t.Name+extra, nameW, "…")
-	faded := t.Completed || sending
-	tail := func(s lipgloss.Style) string {
-		if cols != nil {
-			return m.colCells(t, cols, faded, selected)
-		}
-		return " " + s.Render(padLeft(due, 7))
-	}
-
-	if selected {
-		plain := check + " " + local + ms + padRight(name, nameW)
-		if rightW > 0 {
-			plain += " " + right
-		}
-		plain += tail(lipgloss.NewStyle())
-		return m.highlight(plain, w, true, m.focus == paneList)
-	}
-	nameStyle := lipgloss.NewStyle()
-	if t.Completed {
-		nameStyle = m.st.done
-	}
-	if sending {
-		nameStyle = m.st.dim
-	}
-	if sending {
-		check = m.st.dim.Render(check)
-	}
-	if local != "" {
-		local = m.st.localText.Render(markLocal) + " "
-	}
-	if ms != "" {
-		msStyle := lipgloss.NewStyle().Foreground(m.st.milestone)
-		if faded {
-			msStyle = nameStyle
-		}
-		ms = msStyle.Render(markMilestone) + " "
-	}
-	// Style the task name and project separately so the project reads as secondary.
-	styledName := nameStyle.Render(ansi.Truncate(t.Name, nameW, "…"))
-	if rest := nameW - ansi.StringWidth(t.Name); rest > 0 && extra != "" {
-		base := extra[:len(extra)-len(anchor)]
-		// base is muted, but the approval's mark and the pull requests' mark.
-		var b strings.Builder
-		at := 0
-		put := func(from, to int, s string) {
-			if from > at {
-				b.WriteString(m.st.dim.Render(base[at:from]))
-			}
-			b.WriteString(s)
-			at = to
-		}
-		if apEnd > apStart && !faded {
-			put(apStart, apEnd, m.st.approval.Render(base[apStart:apEnd]))
-		}
-		if hasPR {
-			put(prAt+1, prAt+1+len(pr.Text()), m.prBadge(pr))
-		}
-		if at < len(base) {
-			b.WriteString(m.st.dim.Render(base[at:]))
-		}
-		styled := b.String()
-		if anchor != "" {
-			styled += m.st.localText.Render(anchor)
-		}
-		styledName += ansi.Truncate(styled, rest, "…")
-	}
-	line := check + " " + local + ms + padRight(styledName, nameW)
-	if rightW > 0 {
-		line += " " + right
-	}
-	return line + tail(m.dueStyle(t, today))
 }
 
 func (m *Model) highlight(s string, w int, selected, focused bool) string {

@@ -130,7 +130,7 @@ func TestGroupByNestedRows(t *testing.T) {
 		t.Fatalf("the cursor should start on the first task, on %d (%q)", h.m.list.cursor, h.selected())
 	}
 	s := h.screen()
-	for _, w := range []string{"[グループ: 担当者 › 作業ステータス]", "▾ Me", "  ▾ ● 未着手", "    ☐"} {
+	for _, w := range []string{"[グループ: 担当者 › 作業ステータス]", "▾ Me", "  ▾ ● 未着手", "    │ ☐"} { // (the item's bar after the indent, Issue #290)
 		if !strings.Contains(s, w) {
 			t.Fatalf("screen missing %q:\n%s", w, s)
 		}

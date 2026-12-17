@@ -174,7 +174,7 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 	}
 	open(scopeDeskProgress)
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ 進み具合 — ローカルのサブタスクと会話のある Asana のタスク (1)", "ソファを買う 新居プロジェクト ■□ 1/2 AI claude 2分", "│ 原因は"} {
+	for _, want := range []string{"⌂ 進み具合 — ローカルのサブタスクと会話のある Asana のタスク (1)", "ソファを買う ■□ 1/2", "新居プロジェクト · AI claude 2分 · │ 原因は"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("進み具合 lacks %q:\n%s", want, h.screen())
 		}

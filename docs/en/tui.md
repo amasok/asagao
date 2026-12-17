@@ -62,6 +62,25 @@ From the left, there are three panes: "projects / task list / detail". In termin
 - When the local part is there, the "Asana" heading is always shown before the Asana projects (even with one team).
 - The numbers in the sidebar are aligned to the right, and names are cut first. A local project's number is its incomplete tasks; the number of "⌂ Local activity" is the AI changes not looked at yet.
 
+Each task in the list takes two lines. The first has its name and, on the right, a chip (the first of `Approve`, `Pending`, `PR to fix` and `Reply`); the second has its due date, where it is, the [items shown](#what-is-shown) and so on, dim and joined by ` · `.
+
+```
+│ ▾ Overdue                                      │
+│ ┃ ☐ Submit the change of address ↑    Approve  │
+│ ┃   11/10 · New home                           │
+│                                                │
+│ ▾ Today                                        │
+│ │ ☐ Electricity contract                       │
+│ │   Today · New home                           │
+│   ↓ 3 more                                     │
+```
+
+- Each item has a bar on its left and a background over it all. The chosen item has a thick bar (`┃`) in the accent color and a purplish background; while another pane has the focus, a thick gray bar and a gray background.
+- A blank line goes between items, and between an item and a heading (none right under a heading). When there are more items below, `↓ N more` is shown at the bottom. It scrolls by whole items and never shows half of one.
+- `'` switches to one line per task (in "View" of the `space` menu; the list and the board each remember their own). One line still shows the chosen item by its bar and background, with no blank lines between items. The timeline, and a list lower than 12 lines inside, are always one line.
+- The inbox, awaiting reply and progress are two-line items too; the local activity and the list of conversations are one-line items (a bar and a background only). Board cards, the calendar, the detail, pickers and menus do not change.
+- On a terminal without colors (`NO_COLOR` and the like), the bars `│` / `┃` and the chosen item's name in bold tell them apart. Chips are in brackets, like `[Approve]`.
+
 `tab` moves between panes. At the top right are when AI last changed local data (`⌂ AI 2m`, AI, 2 min ago), the number of changes not sent yet (`↑ Unsent`, `⚠ conflicts`, `✗ failed`; `!` opens them), and the sync state (`● Synced 15:04`, `⟳ Syncing`, `○ Offline`). When the width is not enough, the local project's name (also in the pane title), `⌂ AI`, and the numbers such as not sent are left out in that order; the sync state and the filter (`[open]` and so on) stay.
 
 `v` switches the view as follows. The board and timeline are for projects only; in My Tasks, `v` goes to the calendar.
@@ -110,36 +129,42 @@ Some marks mean different things depending on where they appear (`●` and other
 | `▾` / `▸` | A section (group) heading. Open / collapsed (`▸` with the count) |
 | `●` (colored, before a heading) | The group's color (the color of the Asana project or option) |
 | `●` / `↑` (inbox) | Unread / a read or unread change not sent yet |
+| `│` / `┃` (the bar left of an item) | An item of the list / the chosen item (a thick bar and a purplish background; the bar's shape tells them apart without colors too) |
 
 ### After the name in the list
 
 | Mark | Meaning |
 |---|---|
 | `↑` | There are changes not sent to Asana yet (never on local tasks) |
-| `⏳` | An agent's change awaits your approval (approve or discard it under "Awaiting approval" in `!`; in the detail, on the fields it changes) |
+| `⏳` | In the detail, a field an agent's change awaiting your approval changes (in the list, the chip `Approve` on the right) |
 | `↳3` / `▾3` | The number of subtasks. Closed / opened below |
 | `◆` (gold) | A milestone (before the name) |
-| `[Pending]` (waiting for approval, purple), `[Bug: In progress]` | The approval state / the custom type and its status |
-| `[waits 2]` | The number of incomplete tasks it is waiting on (dependencies) |
-| `[High]` | The value of an important custom field (single or multi select) |
-| `[PR Changes 2 CI failed]`, `[PR In review +1]` | Of the linked GitHub PRs, the one that most needs attention ([GitHub PRs](github.md)). The state is `Changes` (changes requested; red), `Approved` (green), `In review` (yellow), `Open`, `Draft`, `Merged` (dim). The number is unresolved threads, `CI failed` is red, ` ext` is a PR by an outside person, `+1` is other PRs. All dim if the information was fetched more than an hour ago |
+| `Bug: In progress` (second line, dim) | The custom type and its status (without brackets on the second line in the two-line form; the approval state is a chip on the right) |
+| `waits 2` (second line) | The number of incomplete tasks it is waiting on (dependencies) |
+| `High` (second line) | The value of an important custom field (single or multi select) |
+| `PR Changes 2 CI failed`, `PR In review +1` (second line; in brackets on board cards, like `[PR Changes 2 CI failed]`) | Of the linked GitHub PRs, the one that most needs attention ([GitHub PRs](github.md)). The state is `Changes` (changes requested; red), `Approved` (green), `In review` (yellow), `Open`, `Draft`, `Merged` (dim). The number is unresolved threads, `CI failed` is red, ` ext` is a PR by an outside person, `+1` is other PRs. All dim if the information was fetched more than an hour ago |
 | `⊂ parent's name` | In My Tasks or search, the parent when only the subtask is shown |
 | A project name (dim) | In My Tasks or search, the task's project |
 | `◇ amasok/1` (dim) | In search, the Project of a GitHub Project Item |
 | `@amasok @bob +1  enhancement · Iteration 3  ext` | A GitHub Item's assignees (up to 2), labels (up to 2) and Iteration. `ext` is an Issue or PR by an outside person ([GitHub Projects](#github-projects)) |
 | `checking Asana` | When the width is narrow, shown here instead of in the right column (below) |
-| `?` (blue) | A local task's conversation [awaits your reply](#awaiting-reply). Put here when the list has no right column (narrower than 40 columns inside) or shows the columns (otherwise `? AI·2m` on the right, below) |
+| `?` (blue) | The mark of awaiting a reply: at the head of a row of [Awaiting reply](#awaiting-reply) in the one-line form (`'`), and on a thread attached to an Asana task (below). A task in the two-line form gets the chip `Reply` on the right |
 | `⌂ thread 3 ? AI·2m` (blue) | An Asana task's local thread awaits your reply. The time is AI's last comment's |
 | `⌂ 2/4 AI·2m`, `⌂ thread 3` (blue) | Local things attached to an Asana task ([Local-only tasks](local.md#attaching-to-an-asana-task)). Local subtasks (direct) completed / all; with no subtasks, the number of messages in the thread. When AI or the CLI wrote last, who and when |
 
 ### Right of the list
 
+In the two-line form, one chip goes on the right of the first line and the rest on the second line, dim. In the one-line form, the chip goes on the right and the rest after the name.
+
 | What you see | Meaning |
 |---|---|
-| `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. Not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
-| `? AI·2m` (blue) | A local task's conversation [awaits your reply](#awaiting-reply). The time is AI's last comment's; it stays blue after 10 minutes |
-| `checking Asana` (dim) | A local task whose last send has an unknown result, being checked in Asana on the next sync ([Local-only tasks](local.md#it-cannot-be-sent-checking-asana)) |
-| Due date (`Today`, `Tomorrow`, `Fri`, `12/10`) | Red is overdue, orange is today |
+| `Approve` (purple background) | An agent's change awaits your approval (look at it and approve or discard it under "[Awaiting approval](#awaiting-approval)" in `!`) |
+| `Pending` (purple text) | An Asana approval task not decided yet |
+| `PR to fix` (red background) | A linked PR has changes requested or its CI failed |
+| `Reply` (yellow background) | A local task's conversation [awaits your reply](#awaiting-reply). With more than one chip, the first in this order goes on the right and the others at the head of the second line. Without colors, in brackets like `[Approve]` |
+| `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday; second line) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. In the one-line form, not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
+| `checking Asana` (second line, dim) | A local task whose last send has an unknown result, being checked in Asana on the next sync ([Local-only tasks](local.md#it-cannot-be-sent-checking-asana)) |
+| Due date (`Today`, `Tomorrow`, `Fri`, `12/10`; at the head of the second line) | Red is overdue, orange is today, dim otherwise |
 
 ### Header (top right)
 
@@ -189,6 +214,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | Orange | `#b26a00` / `#ffb74d` | Due today, `↑ Unsent` |
 | Green | `#2e7d32` / `#81c784` | Tags, the timeline's `B` (before) and `A` (after) |
 | Light gray | `#8a8a8a` / `#6c6c6c` | Completed, notes, headings, rows being sent |
+| Difference red and green (backgrounds) | Removed characters `#f5b3b3` / `#7d2c34`, added ones `#a9dfb0` / `#2f6b3c` (the lines' backgrounds are lighter) | What an [approval](#awaiting-approval) changes, and the values of a conflict (yours changed characters green, Asana's or GitHub's red). Without colors, removed characters in `[-…-]` and added ones in `{+…+}` (no such marks on a pair whose values hold one of them) |
 
 ## Keys
 
@@ -280,7 +306,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `v` / `z` | Switch the view (list → board → timeline → calendar) / detail full screen | `v` / `z` |
 | `` ` `` | The project's [named views](#named-views) (switch, save what is shown, overwrite, delete; Asana and local projects; `shift+@` on a JIS keyboard) | `` ` `` |
 | `\|` | What to group by (section, a single-select custom field, assignee; up to two levels ([Two levels of grouping](#two-levels-of-grouping)); remembered per project; local projects by section only) | `\|` |
-| `'` | Show the board as cards / one line per task (board only; remembered; `shift+7` on a JIS keyboard) | `'` |
+| `'` | Show the list as two lines / one line per task, the board as cards / one line per task (remembered apart for the list and the board; `shift+7` on a JIS keyboard) | `'` |
 | `"` | Choose and order [what is shown](#what-is-shown) on the cards and the list (with a project open; remembered per project or view; `shift+2` on a JIS keyboard) | `"` |
 | `-` / `_` / `+` | Collapse or open this section / collapse all (with two levels, the second, then the first) / open all (`=` works for `+` too) | The same |
 | `b` / `<` / `>` | Hide the project list / narrow the detail / widen it | The same |
@@ -780,36 +806,106 @@ When you use [GitHub PRs](github.md), the part for linked PRs is shown between "
 
 `!` lists the changes not sent to Asana yet. How it works is in [Sync and offline](sync.md#offline-edits).
 
-| Mark | State |
+```
+╭─ Unsent changes ─────────────────────────────────────────────────────────────────────────────────╮
+│   ↑ Unsent 1 · Conflict 1 · Failed 1                                                             │
+│                                                                                                  │
+│ ┃ Buy a sofa                                                                           Conflict  │
+│ ┃ Change the due date to 2026-12-19                                                              │
+│ ┃ here 2026-12-19   Asana 2026-12-18      l mine • s Asana's                                     │
+│                                                                                                  │
+│ │ Release notes                                                                          Failed  │
+│ │ Rename to "Release notes"                                                                      │
+│ │ 403 You do not have permission to change this task      R resend                               │
+│                                                                                                  │
+│ │ Electricity contract                                                                   Unsent  │
+│ │ Change the due date to 2026-12-22                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ j/k move • l keep mine • s take Asana's • d cancel • R resend • P passkey • esc close
+```
+
+Each change is an item of two or three lines (the same bar and background as the list). The first line has the task it changes and, on the right, its state's chip; the second, what it changes, dim. The line at the top counts them by state.
+
+| Chip | State |
 |---|---|
-| `[Unsent]` | Sent on the next sync |
-| `[Conflict]` | The same field also changed in Asana. This side's and Asana's values are shown side by side |
-| `[Failed]` | Asana did not accept it. The reason is shown |
-| `[Sending]` | Being sent now. Keys have no effect meanwhile |
-| `[Checking]` (checked automatically) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again |
+| `Unsent` (gray) | Sent on the next sync |
+| `Conflict` (yellow) | The same field also changed in Asana. The third line shows this side's ("here") and Asana's values, and the keys that settle it |
+| `Failed` (red) | Asana did not accept it. The third line shows the reason in red, and `R resend` |
+| `Sending` (gray) | Being sent now. Keys have no effect meanwhile |
+| `Checking` (gray) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again (the third line says, dim, that nothing needs doing) |
+
+- The values of a conflict have their changed characters colored (yours green, Asana's red; without colors `{+…+}` and `[-…-]`). When they do not fit on one line, "here" and "Asana" go on a line each. A value longer than 512 characters is shown and compared up to there. When more than one field is in conflict, each gets a line with its name.
+- Control characters and characters that change the direction of text are never shown. Invisible characters (a zero-width space and the like) are shown as their code, such as `⟨U+200B⟩`, so that different values do not look the same.
+- A value that does not fit even on a line of its own is shown from a little before where the two first differ (with `…` before it).
+- Recently discarded changes are listed under the items, dim, with neither background nor bar.
 
 | Key | Action |
 |---|---|
+| `j` / `k` | Move between items (scrolling so that all the lines of the chosen one show) |
 | `l` | Overwrite with this side's value (conflict) |
 | `s` | Take Asana's value (GitHub's for GitHub rows) (conflict) |
 | `d` | Discard |
 | `R` | Send again (failure) |
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | Scroll a page / half a page |
+| `tab` | To the approvals' section (when there are approvals) |
 | `esc` | Close |
 
-Changes to GitHub Item fields are in the same list, with `◇` (for example, `[Conflict]  ◇ asagao#150: Set Status on GitHub to "Done"` with `Status: here=Done / GitHub=In Progress` below). The keys are the same as for Asana rows; rows put back with `l` or `R` are sent to GitHub at once. When sending to GitHub is stopped (no permission to write, resting because of limits, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
+The keys are shown on the line at the bottom (`s` says "take Asana's" or "take GitHub's" by where the chosen item goes).
+
+Changes to GitHub Item fields are in the same list, with `◇` before the name (for example, `◇ asagao#150 …` on the first line, `Set Status on GitHub to "Done"` on the second, `here Done   GitHub In Progress      l mine • s GitHub's` on the third). The keys are the same as for Asana rows; rows put back with `l` or `R` are sent to GitHub at once. When sending to GitHub is stopped (no permission to write, resting because of limits, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
 
 Sending a local task to Asana lists it as "Create task "…"". Discarding it with `d` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
 
 #### Awaiting approval
 
-When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, the CLI's `--require-approval`, `ASAGAO_REQUIRE_APPROVAL`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks and fields a change awaiting approval changes are marked `⏳`.
+When AI's writes must be approved before they are sent (`[write] approval = "required"`, `asagao mcp --require-approval`, the CLI's `--require-approval`, `ASAGAO_REQUIRE_APPROVAL`, [Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), AI's writes are not sent but queued awaiting approval. The status line at the bottom shows `⏳ awaiting approval 2` (with `· held 1` when some are held or failed), and `!` shows an "Awaiting approval" section above the others (`tab` switches to the "Unsent" section). The tasks a change awaiting approval changes get the chip `Approve` in the list, and the fields it changes `⏳` in the detail.
+
+When the terminal is 20 lines high or more, the approvals' section is split: the approvals above, and what the chosen one holds below (the same lines as the full screen of `enter`). `j` / `k` move between them, and what is below follows.
+
+```
+╭─ Unsent changes ─────────────────────────────────────────────────────────────────────────────────╮
+│ Awaiting approval (3)    Unsent (5)    [tab switches]                                            │
+│                                                                                                  │
+│ ┃ Fix the login screen's wording                                                      4 fields   │
+│ ┃   cli:agent · 12/16 22:31                                                                      │
+│                                                                                                  │
+│ │ Make the page load faster                                                                      │
+│ │   cli:agent · 12/16 22:20                                                                      │
+│                                                                                                  │
+│ │ Build the header and footer                                                       held         │
+│ │   cli:agent · 12/16 22:20 · Asana's due date changed after it was queued                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ What it changes  Fix the login screen's wording                             4 fields · apv_k2m9 │
+│ Name    Fix the button's wording → Fix the login screen's wording                                │
+│ Due     12/18 (Fri) → 12/17 (Thu)                                                                │
+│                                                                                                  │
+│ Notes   1 line removed · 2 added                                                                 │
+│           Make the login screen's wording consistent.                                            │
+│         - The button says "Send".                                                                │
+│         + The button says "Log in" instead of "Send".                                            │
+│         + The English screen says "Sign in".                                                     │
+│ ↓ 5 more lines  J/K scroll                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ a approve • d discard • space select • J/K scroll the change • enter full screen • P passkey • tab unsent • esc close
+```
+
+- The size of the upper pane follows the terminal's height: 5 approvals (two lines each) at 40 lines or more, 3 at 30 to 39, 3 of one line each at 20 to 29; the rest shows what one holds. When that is too low, the next smaller form is used; below 20 lines the section is not split, and shows the list alone (`enter` for the full screen).
+- An approval's first line has its summary and, on the right, its state's chip (held and failed in red, a sent one dim as "sent") and, once read, how many fields it changes (`4 fields`). The second line has who wrote it and when (and why it is held or failed, in red). One chosen with `space` gets `●`.
+- What is below is read again from Asana (the values before) once the cursor stops ("Reading…" meanwhile). No line is left out: what does not fit scrolls with `J` / `K` and `ctrl+d` / `ctrl+u`.
+- Differences: a short field is one line "before → after", the changed characters of before on red and of after on green. A long field (with line breaks, or too wide for a line) is "N lines removed · M added" and then the lines' difference: unchanged lines dim, removed lines with `- ` on red, added lines with `+ ` on green, the characters changed in them on a deeper color. An empty before is `(none) → after`.
+- On a terminal without colors, the `- ` and `+ ` at the head of the lines and the marks around changed characters (`[-…-]` removed, `{+…+}` added) tell them. When a value holds one of these marks, its pair is not marked (so that an agent cannot copy the marks to make what does not change look changed).
+- Working out a difference is bounded. When the values are too big to compare (a value over 5,000 lines or 256 KiB, too many changes and so on), it says "Too large to compare: the before and the after are shown as they are" and shows every line before as removed and every line after as added. Characters are colored by line only for long values (over 2,000 characters) and for the fields left when the work runs over its limit.
+- Unchanged lines are shown only within 3 lines of a change; the rest of a run of them is one line "… N lines unchanged" (so the changed lines come first).
+- The difference of one field is drawn in up to 2,000 lines (counted as wrapped); past them, only "… N more lines" is shown (N: the lines of the difference not shown). When a changed line is among those not shown, `a` on the list does not approve it and the bottom line says "Too large to show it all: not approved here. …". In the full screen (`enter`), a warning that does not scroll away is shown at the top, and `a` approves it. `asagao approval show <ID>` shows all of it.
 
 | Key | Action |
 |---|---|
+| `j` / `k` | Move between approvals (what is below follows) |
+| `J` / `K` | Scroll what is below a line at a time (only when split) |
 | `space` | Choose (with none chosen, the one under the cursor) |
-| `enter` | See what it holds. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent |
-| `a` | Look at the chosen ones one after the other and approve; an approved one is sent at once. One whose content changed while you looked is not approved, and is shown again |
+| `enter` | See what it holds on the full screen. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent. Once what is below has been read, that is used (read again when older than 5 minutes) |
+| `a` | Approve; an approved one is sent at once. With some chosen with `space`, look at them one after the other on the full screen and approve. With none chosen, approve the one under the cursor as shown below (only after you chose it with a key and what it holds was shown once; while it is being read, could not be read, or is older than 5 minutes, it is read again instead). One whose content changed while you looked is not approved, and is shown again |
 | `d` | Discard the chosen ones (asks `y`). The cache's view goes back too |
 | `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
 
@@ -827,6 +923,8 @@ The second item in the project list. Shows Asana's notifications (comments, assi
 |---|---|
 | `●` | Unread |
 | `↑` | A read or unread change not sent yet |
+
+Each notification takes two lines: who did what (bold when unread) with the time on the right, and under it, dim, its task and the head of the comment (one without a task, such as a reminder, has its text on the first line). In the one-line form (`'`), one line each as before.
 
 | Key | Action |
 |---|---|
@@ -870,7 +968,7 @@ Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-o
 
 ![Local activity. When, who (AI claude, You, System), what (changed, completed, commented, added, deleted, sending, returned, created), the task and the project are listed, newest first](../images/en/tui-local-activity.png)
 
-Opened with "⌂ Local activity" in the sidebar. Lists changes to local data, newest first (up to the newest 500).
+Opened with "⌂ Local activity" in the sidebar. Lists changes to local data, newest first (up to the newest 500). So that the columns line up, each stays one line (a bar and a background only), with no blank lines between them.
 
 | Column | What is in it |
 |---|---|
@@ -1082,7 +1180,7 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
  j/k move  enter open  x delete  tab this one/all  esc close
 ```
 
-- Newest first. Each line is the time of the last turn, the scope, the name of what was asked about, the number of turns and the head of the last question.
+- Newest first. Each line is the time of the last turn, the scope, the name of what was asked about, the number of turns and the head of the last question. The chosen line is shown by a thick bar and a background, as in the list.
 - `enter` opens it on the conversation screen (with its last turn open). `a` there goes on with it.
 - `x` asks "Delete this conversation (4 turns)? (y/n)" first. Deleted, it cannot be brought back (unlike local tasks, it is not shown in "⌂ Local activity").
 - A conversation 30 days old goes when a turn is next added, not when the list is opened.
@@ -1093,12 +1191,14 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 
 ```
 ⌂ Progress — Asana tasks with local subtasks or a thread (2)
-#123 Login crashes             Website redesign  ■■□□ 2/4  AI claude 2m
-  │ Added 3 tests.
-#124 Lazy-load images          Website redesign  thread 3  AI gemini 1h
+┃ #123 Login crashes                                        ■■□□ 2/4
+┃ Website redesign · AI claude 2m · │ Added 3 tests.
+
+│ #124 Lazy-load images                                     thread 3
+│ Website redesign · AI gemini 1h
 ```
 
-- Rows: the task's name, the project, the progress of local subtasks (`■□`; with no subtasks, the number of messages), who wrote last and when. The line below is the start of the newest message in the thread.
+- Two lines each: the task's name and, on the right, the progress of local subtasks (`■□`; with no subtasks, the number of messages); under it, dim, where it is (the project), who wrote last and when, and the start of the newest message in the thread. In the one-line form (`'`), one row as before, with the message's start on the line below.
 - The default filter is "open" (completed tasks are hidden). `f` changes it.
 - `enter` opens [the local screen](#the-local-screen). `space Z` removes the local subtasks and messages attached to that task together (with a confirmation; they can be restored together from the one row (`deleted all`) in "⌂ Local activity").
 
@@ -1110,13 +1210,14 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 
 ```
 ⌂ Awaiting reply (2)
-? API migration plan           ⌂ Work notes              AI claude·2m
-  │ Shall we split the migration in 2 steps? Or at once…
-? #124 Lazy-load images        Website redesign ⌂ thread  AI claude·1h
-  │ May the threshold be 200px?
+┃ API migration plan                                         Reply
+┃ AI claude 2m · ⌂ Work notes · │ Shall we split the migration in 2 steps? Or at once…
+
+│ #124 Lazy-load images                                      Reply
+│ AI claude 1h · Website redesign ⌂ thread · │ May the threshold be 200px?
 ```
 
-- Rows: the task's name, where it is (the local project, or the Asana project and `⌂ thread`), who asked and when. The line below is the first line of the question.
+- Two lines each: the task's name and the chip `Reply`; under it, dim, who asked and when, where it is (the local project, or the Asana project and `⌂ thread`) and the first line of the question. In the one-line form (`'`), one row starting with `?` as before, with the question on the line below.
 - `enter` opens a local task's detail, or [the local screen](#the-local-screen) of an Asana task. This list offers no task actions (`x`, `e` and so on): act where it opens.
 - Replying, completing the task or deleting AI's comment takes it off the list within 2 seconds (an Asana task completed in Asana or elsewhere: after the next sync). Opening it does not.
 - In a local task's detail, the conversation's heading says "? Awaiting reply — c to reply" on its right. In an Asana task's detail, "? Awaiting reply — ; to reply" is under the heading of "⌂ Local thread", and on the `;` screen "? Awaiting reply — c to reply" is on the right of the thread's heading.
