@@ -158,7 +158,34 @@ func (m *Model) loadPreview() tea.Cmd {
 	seq, sent := m.apv.previewLoadSeq, it.State == approval.StateDone
 	m.apv.previewLoading = it.ID
 	m.apv.previews[it.ID] = &approvalView{id: it.ID, loading: true, sent: sent, loadSeq: seq}
+	m.trimPreviews()
 	return m.prepareCmd(approvalPreparedMsg{id: it.ID, sent: sent, preview: true, listFP: it.Fingerprint, listState: it.State, loadSeq: seq})
+}
+
+// maxPreviews is the most previews kept while the overlay is open: each may hold a large
+// approval and its lines drawn.
+const maxPreviews = 16
+
+// trimPreviews forgets the previews farthest from the cursor (those of approvals no longer
+// listed first) until maxPreviews are left; the cursor's is kept.
+func (m *Model) trimPreviews() {
+	for len(m.apv.previews) > maxPreviews {
+		far, farD := "", -1
+		for id := range m.apv.previews {
+			i := m.approvalIndex(id)
+			d := len(m.apv.items) + 1 // not listed: the farthest
+			if i >= 0 {
+				d = abs(i - m.apv.cursor)
+			}
+			if d > farD || d == farD && id < far {
+				far, farD = id, d
+			}
+		}
+		if farD == 0 {
+			return
+		}
+		m.forgetPreview(far)
+	}
 }
 
 func (m *Model) onPreviewPrepared(msg approvalPreparedMsg) tea.Cmd {
