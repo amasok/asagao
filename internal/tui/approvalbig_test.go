@@ -31,21 +31,26 @@ func TestApprovalDiffRowsCap(t *testing.T) {
 		}
 		return out
 	}
-	rows := h.m.diffRows(ins(maxDiffRows, "x"), 60)
-	if len(rows) != maxDiffRows || strings.Contains(ansi.Strip(rows[len(rows)-1]), "残り") {
-		t.Errorf("exactly %d: %d rows, last %q", maxDiffRows, len(rows), ansi.Strip(rows[len(rows)-1]))
+	rows, cut := h.m.diffRows(ins(maxDiffRows, "x"), 60)
+	if len(rows) != maxDiffRows || cut || strings.Contains(ansi.Strip(rows[len(rows)-1]), "残り") {
+		t.Errorf("exactly %d: %d rows (cut %v), last %q", maxDiffRows, len(rows), cut, ansi.Strip(rows[len(rows)-1]))
 	}
-	rows = h.m.diffRows(ins(maxDiffRows+1, "x"), 60)
-	if len(rows) != maxDiffRows+1 || ansi.Strip(rows[maxDiffRows]) != "… 残り 1 行" {
-		t.Errorf("one over: %d rows, last %q", len(rows), ansi.Strip(rows[len(rows)-1]))
+	rows, cut = h.m.diffRows(ins(maxDiffRows+1, "x"), 60)
+	if len(rows) != maxDiffRows+1 || !cut || ansi.Strip(rows[maxDiffRows]) != "… 残り 1 行" {
+		t.Errorf("one over: %d rows (cut %v), last %q", len(rows), cut, ansi.Strip(rows[len(rows)-1]))
 	}
 	// one line wrapping to more rows than the limit: cut, and it is left out
-	rows = h.m.diffRows(ins(3, strings.Repeat("b", 6<<20)), 60)
-	if len(rows) != maxDiffRows+1 || ansi.Strip(rows[maxDiffRows]) != "… 残り 3 行" {
-		t.Errorf("a huge line: %d rows, last %q", len(rows), ansi.Strip(rows[len(rows)-1]))
+	rows, cut = h.m.diffRows(ins(3, strings.Repeat("b", 6<<20)), 60)
+	if len(rows) != maxDiffRows+1 || !cut || ansi.Strip(rows[maxDiffRows]) != "… 残り 3 行" {
+		t.Errorf("a huge line: %d rows (cut %v), last %q", len(rows), cut, ansi.Strip(rows[len(rows)-1]))
+	}
+	// only unchanged lines left out: nothing approved is unseen
+	tail := append(ins(maxDiffRows, "x"), make([]textdiff.Line, 1)...)
+	if rows, cut = h.m.diffRows(tail, 60); cut || len(rows) != maxDiffRows+1 {
+		t.Errorf("an unchanged line after the limit: %d rows, cut %v", len(rows), cut)
 	}
 	h.m.lang = i18n.En
-	rows = h.m.diffRows(ins(maxDiffRows+2, "x"), 60)
+	rows, _ = h.m.diffRows(ins(maxDiffRows+2, "x"), 60)
 	if got := ansi.Strip(rows[len(rows)-1]); got != "… 2 more lines" {
 		t.Errorf("en: %q", got)
 	}

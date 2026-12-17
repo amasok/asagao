@@ -253,6 +253,9 @@ func (m *Model) approveFromPreview() tea.Cmd {
 	case m.apv.armed != it.ID:
 		m.status = tApvLookFirst.In(m.lang)
 		return nil
+	case p.cut: // a changed line was left out of what was drawn: not approved unseen
+		m.status = tApvCutNoList.F(m.lang, one(it.ID))
+		return nil
 	case p.approving:
 		return nil // (once: a second a while it is approved sends nothing more)
 	}

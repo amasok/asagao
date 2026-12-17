@@ -100,6 +100,17 @@ type approvalView struct {
 	// width, the language, the colors or what it holds change (forgetLines).
 	lines    []string
 	linesKey viewLinesKey
+	// cut: drawing lines left out a changed line (maxDiffRows): not all that is approved
+	// is shown, so a on the list does not approve it.
+	cut bool
+}
+
+// viewChangeLines are changeLines of v's fields cs, marking v cut when a changed line was
+// left out.
+func (m *Model) viewChangeLines(v *approvalView, cs []fieldChange, inner int) []string {
+	out, cut := m.changeLinesCut(cs, inner)
+	v.cut = v.cut || cut
+	return out
 }
 
 // viewLinesKey is what the lines of an approval drawn depend on besides what it holds.
@@ -119,6 +130,7 @@ func (m *Model) viewLines(v *approvalView, inner int) []string {
 	if v.lines != nil && v.linesKey == key {
 		return v.lines
 	}
+	v.cut = false
 	if v.sent {
 		v.lines = m.sentLines(v, inner)
 	} else {
@@ -129,7 +141,7 @@ func (m *Model) viewLines(v *approvalView, inner int) []string {
 }
 
 // forgetLines forgets v's lines drawn (what it holds was read again).
-func (v *approvalView) forgetLines() { v.lines = nil }
+func (v *approvalView) forgetLines() { v.lines, v.cut = nil, false }
 
 // changesOf are the fields entry i of v changes.
 func (m *Model) changesOf(v *approvalView, i int, e readmodel.ApprovalEntry) []fieldChange {
@@ -889,11 +901,15 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	if v.sent {
 		keys = tApvSentKeys.In(m.lang)
 	}
-	bodyH := max(1, h-3-2)
+	var warn []string
+	if v.cut && !v.loading && v.err == nil { // stays above what scrolls: it is never scrolled away
+		warn = wrapLines(m.st.errorText.Render(tApvCutWarn.F(m.lang, one(v.id))), inner)
+	}
+	bodyH := max(1, h-3-2-len(warn))
 	v.top = clamp(v.top, 0, max(0, len(body)-bodyH))
 	shown := body[v.top:min(len(body), v.top+bodyH)]
-	lines := append([]string{}, shown...)
-	for len(lines) < bodyH {
+	lines := append(append([]string{}, warn...), shown...)
+	for len(lines) < len(warn)+bodyH {
 		lines = append(lines, "")
 	}
 	more := ""
@@ -1033,7 +1049,7 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 	}
 	switch formOf(op.Kind) {
 	case formFields:
-		out = append(out, m.changeLines(m.changesOf(v, i, e), inner)...)
+		out = append(out, m.viewChangeLines(v, m.changesOf(v, i, e), inner)...)
 	case formBody:
 		out = append(out, m.bodyLines(v, i, e, inner)...)
 	default:
@@ -1215,7 +1231,7 @@ func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inn
 		out = append(out, one(title))
 	}
 	if cs := m.changesOf(v, i, e); len(cs) > 0 { // a rewrite: the lines it removes and adds
-		out = append(out, m.changeLines(cs, inner)...)
+		out = append(out, m.viewChangeLines(v, cs, inner)...)
 	} else {
 		out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(body), inner)...)
 	}

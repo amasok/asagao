@@ -63,10 +63,16 @@ func diffLabelWidth(inner int) int {
 
 // changeLines are the lines of the fields cs, none wider than inner.
 func (m *Model) changeLines(cs []fieldChange, inner int) []string {
+	out, _ := m.changeLinesCut(cs, inner)
+	return out
+}
+
+// changeLinesCut is changeLines, and whether a changed line of a field was left out
+// (maxDiffRows): then not everything approved is shown.
+func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut bool) {
 	labelW := diffLabelWidth(inner)
 	valW := max(8, inner-labelW)
 	indent := strings.Repeat(" ", labelW)
-	var out []string
 	for _, c := range cs {
 		if !c.diffed { // (not read through Prepare, as in a test: worked out here, bounded by Lines' own limits)
 			var ok bool
@@ -89,11 +95,13 @@ func (m *Model) changeLines(cs []fieldChange, inner int) []string {
 				out = append(out, indent+m.st.today.Render(s))
 			}
 		}
-		for _, row := range m.diffRows(c.diff, valW) {
+		rows, rowsCut := m.diffRows(c.diff, valW)
+		cut = cut || rowsCut
+		for _, row := range rows {
 			out = append(out, indent+row)
 		}
 	}
-	return out
+	return out, cut
 }
 
 // emptyValue is the value shown for none.
@@ -194,18 +202,74 @@ type seg struct {
 // says how many lines of the difference are left out (a huge value is not walked whole).
 const maxDiffRows = 2000
 
+// diffContext is how many unchanged lines are kept before and after a change: the rest of
+// a run of unchanged lines is one line "… N 行同じ".
+const diffContext = 3
+
+// sameRuns are the runs of unchanged lines folded (by the index of their first line: how
+// many lines), so that the changed lines come first within maxDiffRows. A difference with
+// no change is not folded.
+func sameRuns(lines []textdiff.Line) map[int]int {
+	runs := map[int]int{}
+	if !changedFrom(lines, 0) {
+		return runs
+	}
+	for s := 0; s < len(lines); {
+		if lines[s].Op != textdiff.Equal {
+			s++
+			continue
+		}
+		e := s
+		for e < len(lines) && lines[e].Op == textdiff.Equal {
+			e++
+		}
+		head, tail := 0, 0
+		if s > 0 {
+			head = diffContext
+		}
+		if e < len(lines) {
+			tail = diffContext
+		}
+		if n := e - s - head - tail; n >= 2 {
+			runs[s+head] = n
+		}
+		s = e
+	}
+	return runs
+}
+
+// changedFrom reports whether lines[i:] removes or adds a line.
+func changedFrom(lines []textdiff.Line, i int) bool {
+	for _, l := range lines[i:] {
+		if l.Op != textdiff.Equal {
+			return true
+		}
+	}
+	return false
+}
+
 // diffRows are the lines of a line difference, valW wide: each starts with its mark
 // ("- ", "+ ", or two spaces), wrapped between graphemes before it is colored, and the
-// lines it wraps to start with the same mark and keep the line's background. At most
-// maxDiffRows of them, then the line of how many are left out.
-func (m *Model) diffRows(lines []textdiff.Line, valW int) []string {
+// lines it wraps to start with the same mark and keep the line's background. Unchanged
+// lines are kept only around a change (sameRuns). At most maxDiffRows of them, then the
+// line of how many are left out; cut is true when a changed line is not (fully) shown.
+func (m *Model) diffRows(lines []textdiff.Line, valW int) (out []string, cut bool) {
 	plain := unmarkedPairs(lines)
+	runs := sameRuns(lines)
 	textW := max(4, valW-2)
-	var out []string
-	for i, l := range lines {
-		if len(out) >= maxDiffRows { // the lines left are not drawn
-			return append(out, m.rowsLeft(len(lines)-i))
+	left := func(i int) ([]string, bool) { // lines[i:] are not drawn
+		return append(out, m.rowsLeft(len(lines)-i)), changedFrom(lines, i)
+	}
+	for i := 0; i < len(lines); i++ {
+		if len(out) >= maxDiffRows {
+			return left(i)
 		}
+		if n := runs[i]; n > 0 {
+			out = append(out, m.st.dim.Render("  "+tApvSameLines.N(m.lang, n, n)))
+			i += n - 1
+			continue
+		}
+		l := lines[i]
 		mark, base, word := "  ", m.st.dim, lipgloss.NewStyle()
 		open, cl := "", ""
 		switch l.Op {
@@ -255,10 +319,10 @@ func (m *Model) diffRows(lines []textdiff.Line, valW int) []string {
 			out = append(out, sb.String())
 		}
 		if !full { // line i was cut: it and the lines after are left out
-			return append(out, m.rowsLeft(len(lines)-i))
+			return left(i)
 		}
 	}
-	return out
+	return out, false
 }
 
 // rowsLeft is the line that says n lines of a difference are left out (maxDiffRows).
