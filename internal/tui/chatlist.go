@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -200,11 +199,11 @@ func (m *Model) renderChatList(w, h int) string {
 	}
 	v.top = clamp(v.top, 0, max(0, len(v.items)-1))
 	for i := v.top; i < len(v.items) && i < v.top+rows; i++ {
-		line := ansi.Truncate(m.chatListRow(v.items[i]), inner, "…")
+		state := itemPlain // the bar and the background (openspec tui-charm design-3.md 2 章)
 		if i == v.cursor {
-			line = m.st.selected.Render(line + strings.Repeat(" ", max(0, inner-ansi.StringWidth(line))))
+			state = itemSelected
 		}
-		body = append(body, line)
+		body = append(body, m.renderItem([]string{m.chatListRow(v.items[i])}, inner, state)...)
 	}
 	lines := append(append(head, body...), foot...)
 	return m.pane(title, lines, w, h, true)

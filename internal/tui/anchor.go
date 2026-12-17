@@ -1048,9 +1048,44 @@ func anchorBar(l i18n.Lang, a readmodel.DeskAnchorSummary) string {
 	return strings.Repeat("■", filled) + strings.Repeat("□", cells-filled) + fmt.Sprintf(" %d/%d", a.Done, a.Subtasks)
 }
 
-// anchorLine draws a row of 進み具合 or 見つからない: the task, its project, the bar, who
-// changed it last and when; or the line under it, its newest comment's head.
-func (m *Model) anchorLine(r row, w int, selected bool) string {
+// anchorRowLines are the lines of a row of 進み具合 or 見つからない, w wide (openspec
+// tui-charm design-3.md 2 章): the task and its bar; faint under it, where it is (its
+// project), who changed it last and when, and its newest comment's head (whose own row,
+// anchorText, takes no line then). One line in the one-line form (anchorLine).
+func (m *Model) anchorRowLines(r row, w int, oneLine bool) []string {
+	if oneLine {
+		return []string{m.anchorLine(r, w)}
+	}
+	a := r.anchor
+	name := desk.OneLine(a.Name)
+	if !a.Found {
+		name += " " + tAnchorMissingMark.In(m.lang)
+	}
+	bar := m.st.dim.Render(anchorBar(m.lang, *a))
+	bw := ansi.StringWidth(bar)
+	name = ansi.Truncate(name, max(1, w-bw-1), "…")
+	if a.Completed {
+		name = m.st.done.Render(name)
+	}
+	first := name + strings.Repeat(" ", max(1, w-ansi.StringWidth(name)-bw)) + bar
+	who := format.ThreadWho(m.lang, a.LastBy)
+	if at, err := time.Parse(time.RFC3339Nano, a.LastAt); err == nil {
+		who += " " + shortAgo(m.lang, at, m.deps.Now())
+	}
+	var parts []string
+	if a.Project != "" {
+		parts = append(parts, desk.OneLine(a.Project))
+	}
+	parts = append(parts, who)
+	if head := desk.OneLine(desk.CommentHead(a.LastText)); head != "" {
+		parts = append(parts, desk.TextBar+" "+head)
+	}
+	return []string{first, m.st.dim.Render(ansi.Truncate(strings.Join(parts, " · "), w, "…"))}
+}
+
+// anchorLine draws a row of 進み具合 or 見つからない on one line: the task, its project,
+// the bar, who changed it last and when; or the line under it, its newest comment's head.
+func (m *Model) anchorLine(r row, w int) string {
 	a := r.anchor
 	if r.anchorText {
 		head := desk.OneLine(desk.CommentHead(a.LastText))
@@ -1071,9 +1106,6 @@ func (m *Model) anchorLine(r row, w int, selected bool) string {
 	right = ansi.Truncate(right, max(1, w*2/3), "…")
 	nameW := max(4, w-ansi.StringWidth(right)-1)
 	left := padRight(ansi.Truncate(name, nameW, "…"), nameW)
-	if selected {
-		return m.highlight(left+" "+right, w, true, m.focus == paneList)
-	}
 	if a.Completed {
 		left = m.st.done.Render(left)
 	}

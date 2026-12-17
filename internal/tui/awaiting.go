@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -120,9 +121,33 @@ func (m *Model) awaitingWhere(t readmodel.TaskSummary) string {
 	return project + " " + thread
 }
 
-// awaitingLine draws a row of 返事待ち: ?, the task, where it is, who asked and when; or
-// the line under it, the head of the agent's comment.
-func (m *Model) awaitingLine(r row, w int, selected bool) string {
+// awaitingLines are the lines of a row of 返事待ち, w wide (openspec tui-charm design-3.md
+// 2 章): the task and the chip 返事待ち; faint under it, who asked and when, where the task
+// is and the head of the agent's comment (its own row, awaitingText, takes no line then).
+// One line in the one-line form (awaitingLine).
+func (m *Model) awaitingLines(r row, w int, oneLine bool) []string {
+	if oneLine {
+		return []string{m.awaitingLine(r, w)}
+	}
+	a := r.awaiting
+	chip := m.chip(tChipReply.In(m.lang), chipWarn)
+	cw := ansi.StringWidth(chip)
+	name := ansi.Truncate(desk.OneLine(a.task.Name), max(1, w-cw-1), "…")
+	first := name + strings.Repeat(" ", max(1, w-ansi.StringWidth(name)-cw)) + chip
+	who := format.ThreadWho(m.lang, a.reply.By)
+	if at, err := time.Parse(time.RFC3339Nano, a.reply.At); err == nil {
+		who += " " + shortAgo(m.lang, at, m.deps.Now())
+	}
+	parts := []string{who, m.awaitingWhere(a.task)}
+	if head := desk.OneLine(desk.CommentHead(a.reply.Text)); head != "" {
+		parts = append(parts, desk.TextBar+" "+head)
+	}
+	return []string{first, m.st.dim.Render(ansi.Truncate(strings.Join(parts, " · "), w, "…"))}
+}
+
+// awaitingLine draws a row of 返事待ち on one line: ?, the task, where it is, who asked
+// and when; or the line under it, the head of the agent's comment.
+func (m *Model) awaitingLine(r row, w int) string {
 	a := r.awaiting
 	if r.awaitingText {
 		head := desk.OneLine(desk.CommentHead(a.reply.Text))
@@ -136,9 +161,6 @@ func (m *Model) awaitingLine(r row, w int, selected bool) string {
 	mark := markReply + " "
 	nameW := max(4, w-ansi.StringWidth(mark)-ansi.StringWidth(right)-1)
 	left := padRight(ansi.Truncate(desk.OneLine(a.task.Name), nameW, "…"), nameW)
-	if selected {
-		return m.highlight(mark+left+" "+right, w, true, m.focus == paneList)
-	}
 	return m.st.localText.Render(markReply) + " " + left + " " + m.st.dim.Render(right)
 }
 

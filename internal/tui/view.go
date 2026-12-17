@@ -184,11 +184,13 @@ func (m *Model) listRowsFit() int {
 	return max(1, (m.listBodyHeight()+1)/3) // two lines and the blank one before each
 }
 
-// rowLines is the lines row i takes in the list (design-2.md 3 章): a task two in the
-// two-line form, any other row one, and the blank line before it unless first (drawn on the
-// top line): before every header and every task but one right under a header. Rows that are
-// neither a task nor a header (the local activity, the inbox...) keep one line and no blank.
-// One line per row in the one-line form.
+// rowLines is the lines row i takes in the list (design-2.md 3 章, design-3.md 2 章): a
+// two-line item two in the two-line form (a task, a notification, a row of 進み具合 or
+// 返事待ち), the line of a comment's head under one of these none (it is the item's
+// second line then), any other row one; and the blank line before it unless first (drawn
+// on the top line): before every header and every two-line item but one right under a
+// header. The rows of the local activity keep one line and no blank. One line per row in
+// the one-line form.
 func (m *Model) rowLines(i int, first bool) int {
 	return m.rowLinesIn(i, first, m.listOneLine())
 }
@@ -199,8 +201,11 @@ func (m *Model) rowLinesIn(i int, first, oneLine bool) int {
 		return 1
 	}
 	r := m.list.rows[i]
+	if r.anchorText || r.awaitingText {
+		return 0
+	}
 	n := 1
-	if r.task != nil {
+	if twoLineRow(r) {
 		n = 2
 	}
 	if !first && m.blankBefore(i) {
@@ -209,14 +214,27 @@ func (m *Model) rowLinesIn(i int, first, oneLine bool) int {
 	return n
 }
 
+// twoLineRow reports whether r is drawn as an item of two lines in the two-line form.
+func twoLineRow(r row) bool {
+	return r.task != nil || r.notif != nil || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText)
+}
+
+// listItemRow reports whether r is an item of the list ("↓ あと N 件" counts them): a
+// task, a notification, a row of the local activity, 進み具合 or 返事待ち.
+func listItemRow(r row) bool { return twoLineRow(r) || r.act != nil }
+
 // blankBefore reports whether the two-line form puts a blank line before row i (not drawn
-// first): between two items, a task and a header, two headers; not under a header.
+// first): between two items, an item and a header, two headers; not under a header.
 func (m *Model) blankBefore(i int) bool {
 	if i <= 0 {
 		return false
 	}
-	item := func(r row) bool { return r.task != nil || r.isHeader() }
 	r, p := m.list.rows[i], m.list.rows[i-1]
+	if r.anchorText || r.awaitingText {
+		return false
+	}
+	// (the line of a comment's head belongs to the item above it)
+	item := func(r row) bool { return twoLineRow(r) || r.anchorText || r.awaitingText || r.isHeader() }
 	return item(r) && item(p) && (r.isHeader() || !p.isHeader())
 }
 
@@ -271,6 +289,10 @@ func (m *Model) ensureListVisible() {
 		low = off
 	}
 	m.list.offset = min(m.list.offset, low)
+	// not from a line of a comment's head, which takes no line (its item is above the top)
+	for m.list.offset < cur && m.rowLines(m.list.offset, true) == 0 {
+		m.list.offset++
+	}
 }
 
 // ensureListVisibleLines is ensureListVisible for one line per row.
@@ -958,25 +980,44 @@ func (m *Model) listLines(w, h int) []string {
 	cols := m.listColumnsIn(w-2, oneLine)
 	used, i := 0, m.list.offset
 	for ; i < len(m.list.rows); i++ {
-		n := m.rowLinesIn(i, i == m.list.offset, oneLine)
+		first := used == 0 // (a comment's head under an item above the top takes no line)
+		n := m.rowLinesIn(i, first, oneLine)
 		if used+n > h { // (an item that does not fit whole is not drawn)
 			break
 		}
 		used += n
-		if !oneLine && i > m.list.offset && m.blankBefore(i) {
+		if n == 0 {
+			continue
+		}
+		if !oneLine && !first && m.blankBefore(i) {
 			lines = append(lines, "")
 		}
 		r := m.list.rows[i]
-		if r.act != nil {
-			lines = append(lines, m.deskActivityLine(r, w, timeW, whoW, verbW, i == m.list.cursor))
+		state := itemPlain // the other items (design-3.md 2 章): the bar and the background
+		if i == m.list.cursor {
+			state = itemSelectedBlur
+			if m.focus == paneList {
+				state = itemSelected
+			}
+		}
+		if r.act != nil { // one line, its columns lined up
+			lines = append(lines, m.renderItem([]string{m.deskActivityLine(r, max(1, w-2), timeW, whoW, verbW)}, w, state)...)
+			continue
+		}
+		if r.anchorText || r.awaitingText { // (the one-line form: the line under the item)
+			if r.anchor != nil {
+				lines = append(lines, m.anchorLine(r, w))
+			} else {
+				lines = append(lines, m.awaitingLine(r, w))
+			}
 			continue
 		}
 		if r.anchor != nil { // 進み具合, 見つからない (anchor.go)
-			lines = append(lines, m.anchorLine(r, w, i == m.list.cursor))
+			lines = append(lines, m.renderItem(m.anchorRowLines(r, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
 		if r.awaiting != nil { // 返事待ち (awaiting.go)
-			lines = append(lines, m.awaitingLine(r, w, i == m.list.cursor))
+			lines = append(lines, m.renderItem(m.awaitingLines(r, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
 		if r.note {
@@ -984,7 +1025,7 @@ func (m *Model) listLines(w, h int) []string {
 			continue
 		}
 		if r.notif != nil {
-			lines = append(lines, m.notificationLine(r.notif, w, i == m.list.cursor))
+			lines = append(lines, m.renderItem(m.notificationLines(r.notif, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
 		if r.task == nil {
@@ -1009,21 +1050,14 @@ func (m *Model) listLines(w, h int) []string {
 			content[0] = mark + content[0]
 			content[1] = strings.Repeat(" ", ansi.StringWidth(mark)) + content[1]
 		}
-		state := itemPlain
-		if i == m.list.cursor {
-			state = itemSelectedBlur
-			if m.focus == paneList {
-				state = itemSelected
-			}
-		}
 		for _, l := range m.renderItem(content, tw, state) {
 			lines = append(lines, indent+l)
 		}
 	}
-	if !oneLine { // how many tasks are below what is drawn (design-2.md 1 章)
+	if !oneLine { // how many items are below what is drawn (design-2.md 1 章)
 		n := 0
 		for ; i < len(m.list.rows); i++ {
-			if m.list.rows[i].task != nil {
+			if listItemRow(m.list.rows[i]) {
 				n++
 			}
 		}

@@ -40,11 +40,11 @@
 
 ## 3. ほかの画面と文書 (design-3.md)
 
-- [ ] 3.1 `internal/ui/format/format.go`: `ConflictValue`・`ConflictValues`、`ConflictLines` をそれで作る (出力は今と同じ) (design-3.md 1.2)
-- [ ] 3.2 `internal/tui/write.go`: `outboxLines` の未送信の段を A5 の件に (札・2 行目・競合と失敗の 3 行目・頭の件数の行・捨てた変更は背景なし)、`outboxCursorLine`・`showOpCursor` を件の高さで (design-3.md 1.1)
-- [ ] 3.3 `internal/tui/approvaldiff.go`: 競合の値の色分け `conflictLine` (design-3.md 1.1)
-- [ ] 3.4 `internal/tui/inbox.go` `notificationLine`・`awaiting.go` `awaitingLine`・`desk.go` `deskActivityLine`・`anchor.go` `anchorLine`・`chatlist.go` `renderChatList`、`view.go` `rowLines` (design-3.md 2 章)
-- [ ] 3.5 `internal/tui/keymap.go`: 未送信の段の `footerHints`
-- [ ] 3.6 文書: `docs/tui.md`・`docs/en/tui.md` (design-3.md 3 章)。同じコミットで両方
-- [ ] 3.7 テスト: 未送信・送っている途中・競合 (Asana と GitHub)・失敗・照合中の件、競合の値の色分けと色の無い端末、捨てた変更、カーソルの行とスクロール、受信トレイ・返事待ち・ローカルの動き・進み具合・会話の一覧の選んだ行、`ConflictLines` の出力が変わらないこと、文書と実装の照合のテスト
+- [x] 3.1 `internal/ui/format/format.go`: `ConflictValue`・`ConflictValues`、`ConflictLines` をそれで作る (出力は今と同じ) (design-3.md 1.2)
+- [x] 3.2 `internal/tui/write.go`: `outboxLines` の未送信の段を A5 の件に (札・2 行目・競合と失敗の 3 行目・頭の件数の行・捨てた変更は背景なし)、`outboxCursorLine`・`showOpCursor` を件の高さで (design-3.md 1.1)
+- [x] 3.3 `internal/tui/approvaldiff.go`: 競合の値の色分け `conflictLine` (design-3.md 1.1)
+- [x] 3.4 `internal/tui/inbox.go` `notificationLine`・`awaiting.go` `awaitingLine`・`desk.go` `deskActivityLine`・`anchor.go` `anchorLine`・`chatlist.go` `renderChatList`、`view.go` `rowLines` (design-3.md 2 章)
+- [x] 3.5 `internal/tui/keymap.go`: 未送信の段の `footerHints`
+- [x] 3.6 文書: `docs/tui.md`・`docs/en/tui.md` (design-3.md 3 章)。同じコミットで両方
+- [x] 3.7 テスト: 未送信・送っている途中・競合 (Asana と GitHub)・失敗・照合中の件、競合の値の色分けと色の無い端末、捨てた変更、カーソルの行とスクロール、受信トレイ・返事待ち・ローカルの動き・進み具合・会話の一覧の選んだ行、`ConflictLines` の出力が変わらないこと、文書と実装の照合のテスト
 - [ ] 3.8 archive (asagao-coder の進め方 6.): `openspec archive tui-charm -y`、触った領域 (`tui-layout`・`write-approval`) の Purpose の見直し、`npm run spec:index`

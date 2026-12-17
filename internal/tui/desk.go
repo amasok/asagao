@@ -608,8 +608,9 @@ func (m *Model) deskActivityCols(rows []row) (timeW, whoW, verbW int) {
 }
 
 // deskActivityLine draws an activity row in w columns: when, who (AI with its client),
-// what, which (and a note), and the project (when wide enough).
-func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool) string {
+// what, which (and a note), and the project (when wide enough). The list puts it in an
+// item of one line (openspec tui-charm design-3.md 2 章), which shows it chosen.
+func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int) string {
 	a := r.act
 	verb, note := deskActivityVerb(m.lang, *a)
 	when := padRight(deskActivityTime(m.lang, a.At, m.deps.Now()), timeW)
@@ -629,9 +630,6 @@ func (m *Model) deskActivityLine(r row, w, timeW, whoW, verbW int, selected bool
 	head := when + " " + who + " " + verb + " "
 	nameW := max(4, w-ansi.StringWidth(head)-ansi.StringWidth(project)-1)
 	name = ansi.Truncate(name, nameW, "…")
-	if selected {
-		return m.highlight(head+padRight(name, nameW)+" "+project, w, true, m.focus == paneList)
-	}
 	whoStyle := m.st.dim
 	if desk.IsAI(a.By) {
 		whoStyle = m.st.localText

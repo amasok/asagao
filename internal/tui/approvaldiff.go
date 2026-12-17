@@ -157,6 +157,33 @@ func (m *Model) spansText(text string, spans []textdiff.Span, op textdiff.Op, ma
 	return sb.String()
 }
 
+// conflictLine is a conflicting value here (mine) and there (theirs, in Asana or GitHub)
+// with their changed characters marked (openspec tui-charm design-3.md 1.1): mine's on
+// diffAddWord, theirs' on diffDelWord; without colors in {+…+} and [-…-], unless either
+// value holds such a mark (then neither is marked). The values are on one line and safe
+// for the terminal (format.ConflictValues); bud bounds the work, and a value too long for
+// it is marked whole. An empty value is shown as none and not marked.
+func (m *Model) conflictLine(mine, theirs string, bud *textdiff.Budget) (string, string) {
+	if mine == "" || theirs == "" || mine == theirs {
+		return m.emptyValue(mine), m.emptyValue(theirs)
+	}
+	var del, ins []textdiff.Span
+	if spans, ok := textdiff.CharsIn(bud, theirs, mine); ok {
+		for _, s := range spans {
+			switch s.Op {
+			case textdiff.Equal:
+				del, ins = append(del, s), append(ins, s)
+			case textdiff.Delete:
+				del = append(del, s)
+			case textdiff.Insert:
+				ins = append(ins, s)
+			}
+		}
+	}
+	marks := !hasDiffMark(mine) && !hasDiffMark(theirs)
+	return m.spansText(mine, ins, textdiff.Insert, marks, true), m.spansText(theirs, del, textdiff.Delete, marks, true)
+}
+
 // seg is a piece of a line of a difference: changed or not.
 type seg struct {
 	text    string

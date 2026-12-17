@@ -106,13 +106,13 @@ func TestAwaitingSidebarAndList(t *testing.T) {
 	}
 	h.openScopeKind(scopeDeskAwaiting)
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ 返事待ち (2)", "? API の移行案 ⌂ 作業メモ AI claude·2分", "│ 移行は 2 段に分けますか? それとも 1 回で",
-		"? ソファを買う 新居プロジェクト ⌂ 会話 AI claude·1時間", "│ 遅延の閾値を 200px にしてよいですか?"} {
+	for _, want := range []string{"⌂ 返事待ち (2)", "API の移行案 返事待ち", "AI claude 2分 · ⌂ 作業メモ · │ 移行は 2 段に分けますか? それとも 1 回で",
+		"ソファを買う 返事待ち", "AI claude 1時間 · 新居プロジェクト ⌂ 会話 · │ 遅延の閾値を 200px に"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("返事待ち lacks %q:\n%s", want, h.screen())
 		}
 	}
-	if strings.Index(s, "API の移行案") > strings.Index(s, "ソファを買う 新居") {
+	if strings.Index(s, "API の移行案") > strings.Index(s, "ソファを買う 返事待ち") {
 		t.Errorf("the newest question first:\n%s", h.screen())
 	}
 	for _, a := range h.m.available() {

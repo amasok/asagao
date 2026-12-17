@@ -117,7 +117,7 @@ func TestOutboxShowsSendingAndVerify(t *testing.T) {
 	}
 	h.key("!")
 	s := h.screen()
-	for _, want := range []string{"[送信中]", "[自動確認中]", "Asana への反映を待っています", "操作は不要です"} {
+	for _, want := range []string{"送信中  ", "自動確認中  ", "Asana への反映を待っています", "操作は不要です"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("outbox missing %q:\n%s", want, s)
 		}
@@ -135,7 +135,8 @@ func TestOutboxShowsSendingAndVerify(t *testing.T) {
 	}
 }
 
-// Detail lines (conflict values, notes) start where the entry's description starts.
+// Detail lines (conflict values, notes) start where the entry's description starts: inside
+// the item, after its bar (openspec tui-charm design-3.md 1.1).
 func TestOutboxDetailLinesAligned(t *testing.T) {
 	h := newHarness(t, 120, 24)
 	ctx, st := context.Background(), storeOf(h.m)
@@ -155,8 +156,8 @@ func TestOutboxDetailLinesAligned(t *testing.T) {
 		t.Fatalf("%q not on screen:\n%s", sub, h.screen())
 		return 0
 	}
-	desc := col("ローカル: 名前を「ローカル」に変更")
-	for _, detail := range []string{"名前: こちら=", "ローカル2: 名前を「ローカル2」に変更", "Asana への反映を待っています"} {
+	desc := col("名前を「ローカル」に変更")
+	for _, detail := range []string{"こちら ローカル   Asana サーバー", "名前を「ローカル2」に変更", "Asana への反映を待っています"} {
 		if got := col(detail); got != desc {
 			t.Errorf("%q starts at column %d, the description at %d", detail, got, desc)
 		}

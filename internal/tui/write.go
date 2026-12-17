@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/textdiff"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -861,11 +863,9 @@ func (m *Model) actionKey(id string) string {
 	return "space"
 }
 
-// opStateWidth fits the widest state label, "[自動確認中]"; detail lines under an entry
-// start where its description does.
-const opStateWidth = 12
-
-var opDetailIndent = strings.Repeat(" ", opStateWidth+1)
+// conflictValueMax is how much of a conflicting value the outbox shows and compares
+// (runes): more than a line holds.
+const conflictValueMax = 512
 
 // recentDiscards is how many dropped changes the outbox overlay lists.
 const recentDiscards = 20
@@ -873,33 +873,21 @@ const recentDiscards = 20
 // outboxHeight is the number of overlay lines on screen (see View and pane).
 func (m *Model) outboxHeight() int { return max(1, max(3, m.height-m.headerHeight()-1)-3) }
 
-// showOpCursor scrolls the overlay so that the selected entry is on screen.
+// showOpCursor scrolls the overlay so that the selected entry is on screen, all its lines.
 func (m *Model) showOpCursor() {
-	line := m.outboxCursorLine()
+	line, n := m.outboxCursorLine()
 	if line < m.outboxView.top {
 		m.outboxView.top = line
-	} else if line >= m.outboxView.top+m.outboxHeight() {
-		m.outboxView.top = line - m.outboxHeight() + 1
+	} else if line+n > m.outboxView.top+m.outboxHeight() {
+		m.outboxView.top = max(line, line+n-m.outboxHeight())
 	}
 }
 
-// outboxCursorLine is the overlay line of the selected entry (see outboxLines).
-func (m *Model) outboxCursorLine() int {
-	line := 2 // help, blank
-	if len(m.apv.items) > 0 {
-		line += 2 // the sections (approval.go), blank
-	}
-	if m.githubHeldShown() != "" {
-		line += 2 // why GitHub's changes wait, blank
-	}
-	for _, op := range m.outboxView.ops[:min(m.outboxView.cursor, len(m.outboxView.ops))] {
-		line++
-		line += len(format.ConflictLines(m.lang, op))
-		if _, text := format.OpNote(m.lang, op); text != "" {
-			line++
-		}
-	}
-	return line
+// outboxCursorLine is the overlay line of the selected entry and how many lines it takes
+// (see outboxLines; the overlay is the screen wide, renderOutbox).
+func (m *Model) outboxCursorLine() (line, n int) {
+	_, line, n = m.outboxLayout(max(10, m.width-4), nil)
+	return line, n
 }
 
 func (m *Model) renderOutbox(w, h int) string {
@@ -914,7 +902,7 @@ func (m *Model) renderOutbox(w, h int) string {
 			return m.renderApprovalSplit(w, h, topH, per)
 		}
 	}
-	lines := m.outboxLines(w - 4)
+	lines := m.outboxLines(max(10, w-4))
 	visible := max(1, h-3)
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
 	return m.pane(tOutboxTitle.In(m.lang), lines[m.outboxView.top:], w, h, true)
@@ -926,10 +914,15 @@ func (m *Model) outboxLines(inner int) []string {
 		list, _ := m.approvalListLines(inner) // (its keys are in the footer)
 		return append([]string{m.approvalTabs(), ""}, list...)
 	}
-	lines := []string{
-		m.st.dim.Render(tOutboxKeys.In(m.lang)),
-		"",
-	}
+	lines, _, _ := m.outboxLayout(inner, textdiff.NewBudget(textdiff.ApprovalSteps))
+	return lines
+}
+
+// outboxLayout are the lines of the section of unsent changes, inner wide (openspec
+// tui-charm design-3.md 1.1), with the line of the selected entry and how many it takes.
+// bud bounds the differences of the conflicting values; nil leaves them unmarked (the
+// lines are the same in number: to find the cursor's line).
+func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, cursor, n int) {
 	if len(m.apv.items) > 0 {
 		lines = append(lines, m.approvalTabs(), "")
 	}
@@ -938,33 +931,23 @@ func (m *Model) outboxLines(inner int) []string {
 	}
 	if len(m.outboxView.ops) == 0 {
 		lines = append(lines, tOutboxEmpty.In(m.lang))
+	} else {
+		lines = append(lines, m.st.dim.Render(ansi.Truncate("  "+m.outboxCounts(), inner, "…")), "")
 	}
 	for i, op := range m.outboxView.ops {
-		style := m.st.dim // pending, sending (Push has it; nothing to resolve)
-		switch op.State {
-		case outbox.StateConflict:
-			style = m.st.today
-		case outbox.StateFailed:
-			style = m.st.errorText
+		if i > 0 {
+			lines = append(lines, "")
 		}
-		what := format.DescribeOp(m.lang, op)
-		if op.Place == outbox.PlaceGitHub { // a change to GitHub (Issue #106)
-			what = m.st.githubText.Render(markGitHub) + " " + what
+		item := m.opItemLines(op, i == m.outboxView.cursor, inner, bud)
+		if i == m.outboxView.cursor {
+			cursor, n = len(lines), len(item)
 		}
-		line := style.Render(padRight("["+format.OpLabel(m.lang, op)+"]", opStateWidth)) + " " + what
-		lines = append(lines, m.highlight(line, inner, i == m.outboxView.cursor, true))
-		for _, c := range format.ConflictLines(m.lang, op) {
-			lines = append(lines, opDetailIndent+c)
-		}
-		if _, text := format.OpNote(m.lang, op); text != "" {
-			note := m.st.dim // e.g. being checked against Asana: nothing to do
-			if op.State == outbox.StateFailed {
-				note = m.st.errorText
-			}
-			lines = append(lines, note.Render(opDetailIndent+text))
-		}
+		lines = append(lines, item...)
 	}
-	if len(m.outboxView.discards) > 0 {
+	if bud == nil { // (the dropped changes are below every entry)
+		return lines, cursor, n
+	}
+	if len(m.outboxView.discards) > 0 { // faint, no bar nor background
 		lines = append(lines, "", m.st.dim.Render(tOutboxDiscards.In(m.lang)))
 		for _, d := range m.outboxView.discards {
 			mark := ""
@@ -980,7 +963,166 @@ func (m *Model) outboxLines(inner int) []string {
 			}
 		}
 	}
-	return lines
+	return lines, cursor, n
+}
+
+// outboxFooter are the keys of the section of unsent changes (design-3.md 1.1): s names
+// where the selected entry goes (Asana or GitHub).
+func (m *Model) outboxFooter() [][2]string {
+	l := m.lang
+	where := format.WhereAsana
+	if c := m.outboxView.cursor; c < len(m.outboxView.ops) && m.outboxView.ops[c].Place == outbox.PlaceGitHub {
+		where = format.WhereGitHub
+	}
+	hints := [][2]string{{"j/k", tFootMove.In(l)}, {"l", tFootOutboxMine.In(l)}, {"s", tFootOutboxTheirs.F(l, where)},
+		{"d", tFootOutboxCancel.In(l)}, {"R", tFootOutboxRetry.In(l)}}
+	if len(m.apv.items) > 0 {
+		hints = append(hints, [2]string{"tab", tFootOutboxApv.In(l)})
+	}
+	return append(hints, [2]string{"P", "passkey"}, [2]string{"esc", tFootClose.In(l)})
+}
+
+// outboxCounts is the line over the entries: "↑ 未送信 3 · 競合 1 · 失敗 1" (the unsent
+// count takes those being sent; the others only when there are some).
+func (m *Model) outboxCounts() string {
+	var unsent, conflict, failed int
+	for _, op := range m.outboxView.ops {
+		switch op.State {
+		case outbox.StateConflict:
+			conflict++
+		case outbox.StateFailed:
+			failed++
+		default:
+			unsent++
+		}
+	}
+	l := m.lang
+	parts := []string{format.OpStateLabel(l, outbox.StatePending) + " " + strconv.Itoa(unsent)}
+	if conflict > 0 {
+		parts = append(parts, format.OpStateLabel(l, outbox.StateConflict)+" "+strconv.Itoa(conflict))
+	}
+	if failed > 0 {
+		parts = append(parts, format.OpStateLabel(l, outbox.StateFailed)+" "+strconv.Itoa(failed))
+	}
+	return "↑ " + strings.Join(parts, " · ")
+}
+
+// opItemLines draws outbox entry op as an item inner wide (design-3.md 1.1): what it is
+// about (◇ before a change to GitHub) with its state's chip on the right; faint, what it
+// changes; then, in conflict, the values here and there with the keys that settle it, or
+// why it failed (in red, with R) or waits (faint). bud bounds the differences of the
+// values (nil: not marked).
+func (m *Model) opItemLines(op outbox.Op, selected bool, inner int, bud *textdiff.Budget) []string {
+	l := m.lang
+	cw := max(4, inner-2)
+	kind := chipMuted // unsent, being sent or checked: nothing to do
+	switch op.State {
+	case outbox.StateConflict:
+		kind = chipWarn
+	case outbox.StateFailed:
+		kind = chipDanger
+	}
+	chip := m.chip(format.OpLabel(l, op), kind)
+	what := format.DescribeChange(l, op)
+	name := op.TaskName
+	switch outbox.SubjectOf(op.Kind) {
+	case outbox.SubjectSection, outbox.SubjectTag, outbox.SubjectEnumOption: // (the change names it)
+	default:
+		if name == "" {
+			name = op.TaskGID
+		}
+	}
+	first, second := one(name), one(what)
+	if first == "" {
+		first, second = second, ""
+	}
+	if op.Place == outbox.PlaceGitHub { // a change to GitHub (Issue #106)
+		first = m.st.githubText.Render(markGitHub) + " " + first
+	}
+	rw := ansi.StringWidth(chip)
+	first = ansi.Truncate(first, max(1, cw-rw-1), "…")
+	lines := []string{first + strings.Repeat(" ", max(1, cw-ansi.StringWidth(first)-rw)) + chip}
+	if second != "" {
+		lines = append(lines, m.st.dim.Render(second))
+	}
+	if op.State == outbox.StateConflict {
+		lines = append(lines, m.conflictRows(op, cw, bud)...)
+	} else if _, text := format.OpNote(l, op); text != "" {
+		text = one(text)
+		if op.State == outbox.StateFailed {
+			key := m.st.dim.Render(tOutboxRetryKey.In(l))
+			text = ansi.Truncate(text, max(1, cw-ansi.StringWidth(key)-6), "…")
+			lines = append(lines, m.st.errorText.Render(text)+"      "+key)
+		} else { // e.g. being checked against Asana: nothing to do
+			lines = append(lines, m.st.dim.Render(text))
+		}
+	}
+	state := itemPlain
+	if selected {
+		state = itemSelected
+	}
+	return m.renderItem(lines, inner, state)
+}
+
+// conflictRows are the lines of op's conflicting values, cw wide: "こちら … Asana …" and
+// the keys that settle it on one line, or here and there each on its own line when they do
+// not fit (cut then, as an item's lines are). A field is named when there are several.
+func (m *Model) conflictRows(op outbox.Op, cw int, bud *textdiff.Budget) []string {
+	l := m.lang
+	vs := format.ConflictValues(l, op)
+	var out []string
+	keysShown := false
+	for _, v := range vs {
+		if v.Note != "" {
+			out = append(out, m.st.dim.Render(v.Note))
+			continue
+		}
+		// (invisible characters shown, so that values that differ do not look the same)
+		mine, theirs := visible(clipValue(v.Mine, conflictValueMax)), visible(clipValue(v.Theirs, conflictValueMax))
+		mineS, theirsS := m.emptyValue(mine), m.emptyValue(theirs)
+		plainW := ansi.StringWidth(mineS) + ansi.StringWidth(theirsS)
+		if bud != nil {
+			mineS, theirsS = m.conflictLine(mine, theirs, bud)
+		}
+		prefix := ""
+		if len(vs) > 1 {
+			prefix = one(v.Label) + "  "
+		}
+		here := m.st.dim.Render(tOutboxHere.In(l)) + " " + mineS
+		there := m.st.dim.Render(v.Where) + " " + theirsS
+		keys := ""
+		if !keysShown {
+			keys = m.st.dim.Render(tOutboxConflictKeys.F(l, v.Where))
+			keysShown = true
+		}
+		hereW := ansi.StringWidth(prefix+tOutboxHere.In(l)) + 1
+		thereW := ansi.StringWidth(v.Where) + 1
+		withKeys := func(s string, w int) string {
+			if keys != "" && w+6+ansi.StringWidth(keys) <= cw {
+				return s + "      " + keys
+			}
+			return s
+		}
+		if w := hereW + 3 + thereW + plainW; w <= cw {
+			out = append(out, withKeys(prefix+here+"   "+there, w))
+			continue
+		}
+		indent := strings.Repeat(" ", ansi.StringWidth(prefix))
+		out = append(out, prefix+here, withKeys(indent+there, ansi.StringWidth(indent)+thereW+ansi.StringWidth(m.emptyValue(theirs))))
+	}
+	return out
+}
+
+// clipValue is s cut at n runes (… after), reading no more of it.
+func clipValue(s string, n int) string {
+	i := 0
+	for k := range s {
+		if i == n {
+			return s[:k] + "…"
+		}
+		i++
+	}
+	return s
 }
 
 // shortTime formats an RFC 3339 time as local "01/02 15:04" ("" if it does not parse).

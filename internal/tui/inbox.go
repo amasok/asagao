@@ -167,8 +167,51 @@ func (m *Model) markNotifications(gids []string, read bool, status string) tea.C
 	}
 }
 
-// notificationLine draws one notification: unread mark, who, what, the task, and when.
-func (m *Model) notificationLine(n *readmodel.Notification, w int, selected bool) string {
+// notificationLines are the lines of a notification's item, w wide (openspec tui-charm
+// design-3.md 2 章): who did what (bold when unread) and when; faint under it, the task and
+// the story's text. One line in the one-line form (notificationLine).
+func (m *Model) notificationLines(n *readmodel.Notification, w int, oneLine bool) []string {
+	if oneLine {
+		return []string{m.notificationLine(n, w)}
+	}
+	mark := " "
+	if n.Pending { // the read / unread change is not sent yet
+		mark = "↑"
+	}
+	if !n.Read {
+		mark = "●" + mark
+	} else {
+		mark = " " + mark
+	}
+	when := ""
+	if t, err := time.Parse(time.RFC3339, n.CreatedAt); err == nil {
+		when = t.In(m.deps.Now().Location()).Format("15:04")
+	}
+	who := strings.TrimSpace(n.ActorName + " " + readmodel.NotificationLabel(m.lang, n.Subtype))
+	body := n.TargetName
+	if text := oneline.String(n.Text); text != "" {
+		if body != "" {
+			body += " · "
+		}
+		body += text
+	}
+	if who == "" { // (a reminder: its text is all there is, #228)
+		who, body = body, ""
+	}
+	whoW := max(4, w-ansi.StringWidth(mark)-1-5)
+	style := m.st.dim
+	if !n.Read {
+		style = lipgloss.NewStyle().Bold(true)
+		mark = m.st.header.Render(mark)
+	}
+	first := mark + style.Render(padRight(ansi.Truncate(who, whoW, "…"), whoW)) + " " + m.st.dim.Render(padLeft(when, 5))
+	second := strings.Repeat(" ", 2) + m.st.dim.Render(ansi.Truncate(body, max(1, w-2), "…"))
+	return []string{first, second}
+}
+
+// notificationLine draws one notification on one line: unread mark, who, what, the task,
+// and when.
+func (m *Model) notificationLine(n *readmodel.Notification, w int) string {
 	dot, sent := " ", " "
 	if !n.Read {
 		dot = "●"
@@ -198,9 +241,6 @@ func (m *Model) notificationLine(n *readmodel.Notification, w int, selected bool
 	timeW := 5
 	nameW := max(4, w-ansi.StringWidth(mark)-1-timeW)
 	text := ansi.Truncate(who+body, nameW, "…")
-	if selected {
-		return m.highlight(mark+padRight(text, nameW)+" "+padLeft(when, timeW), w, true, m.focus == paneList)
-	}
 	style := lipgloss.NewStyle()
 	if n.Read {
 		style = m.st.dim
