@@ -190,14 +190,22 @@ type seg struct {
 	changed bool
 }
 
+// maxDiffRows is the most rows the difference of one field is drawn in: past it, one line
+// says how many lines of the difference are left out (a huge value is not walked whole).
+const maxDiffRows = 2000
+
 // diffRows are the lines of a line difference, valW wide: each starts with its mark
 // ("- ", "+ ", or two spaces), wrapped between graphemes before it is colored, and the
-// lines it wraps to start with the same mark and keep the line's background.
+// lines it wraps to start with the same mark and keep the line's background. At most
+// maxDiffRows of them, then the line of how many are left out.
 func (m *Model) diffRows(lines []textdiff.Line, valW int) []string {
 	plain := unmarkedPairs(lines)
 	textW := max(4, valW-2)
 	var out []string
 	for i, l := range lines {
+		if len(out) >= maxDiffRows { // the lines left are not drawn
+			return append(out, m.rowsLeft(len(lines)-i))
+		}
 		mark, base, word := "  ", m.st.dim, lipgloss.NewStyle()
 		open, cl := "", ""
 		switch l.Op {
@@ -228,7 +236,8 @@ func (m *Model) diffRows(lines []textdiff.Line, valW int) []string {
 				}
 			}
 		}
-		for _, row := range wrapSegs(segs, textW) {
+		rows, full := wrapSegs(segs, textW, maxDiffRows-len(out))
+		for _, row := range rows {
 			var sb strings.Builder
 			sb.WriteString(base.Render(mark))
 			w := 0
@@ -245,8 +254,16 @@ func (m *Model) diffRows(lines []textdiff.Line, valW int) []string {
 			}
 			out = append(out, sb.String())
 		}
+		if !full { // line i was cut: it and the lines after are left out
+			return append(out, m.rowsLeft(len(lines)-i))
+		}
 	}
 	return out
+}
+
+// rowsLeft is the line that says n lines of a difference are left out (maxDiffRows).
+func (m *Model) rowsLeft(n int) string {
+	return m.st.today.Render(tApvRowsLeft.N(m.lang, n, n))
 }
 
 // unmarkedPairs are the lines (by index) whose pair holds a mark of a difference: neither
@@ -284,11 +301,13 @@ func unmarkedPairs(lines []textdiff.Line) map[int]bool {
 	return plain
 }
 
-// wrapSegs wraps segs at width columns, between graphemes (never inside one). A line with
-// nothing on it is one empty row.
-func wrapSegs(segs []seg, width int) [][]seg {
-	rows := [][]seg{nil}
+// wrapSegs wraps segs at width columns, between graphemes (never inside one), into at
+// most maxRows rows: the rest is not walked (a huge line costs only what is drawn). A line
+// with nothing on it is one empty row. full is false when it stopped at maxRows.
+func wrapSegs(segs []seg, width, maxRows int) (rows [][]seg, full bool) {
+	rows = [][]seg{nil}
 	w := 0
+	full = true
 	for _, s := range segs {
 		var cur strings.Builder
 		flush := func() {
@@ -297,17 +316,25 @@ func wrapSegs(segs []seg, width int) [][]seg {
 				cur.Reset()
 			}
 		}
-		for _, g := range textdiff.Graphemes(s.text) {
+		textdiff.EachGrapheme(s.text, func(g string) bool {
 			gw := ansi.StringWidth(g)
 			if w+gw > width && w > 0 {
 				flush()
+				if len(rows) >= maxRows {
+					full = false
+					return false
+				}
 				rows = append(rows, nil)
 				w = 0
 			}
 			cur.WriteString(g)
 			w += gw
-		}
+			return true
+		})
 		flush()
+		if !full {
+			return rows, false
+		}
 	}
-	return rows
+	return rows, true
 }

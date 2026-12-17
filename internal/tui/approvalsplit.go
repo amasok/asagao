@@ -175,6 +175,7 @@ func (m *Model) onPreviewPrepared(msg approvalPreparedMsg) tea.Cmd {
 			return m.wantPreview(false)
 		}
 		p.loading, p.sc, p.err, p.top = false, msg.sc, msg.err, 0
+		p.forgetLines()
 		p.names, p.people, p.sent, p.results, p.changes = msg.names, msg.people, msg.sent, msg.results, msg.changes
 		p.listFP, p.listState = msg.listFP, msg.listState
 		p.loadedAt = m.deps.Now()
@@ -305,10 +306,8 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 		body = []string{m.st.dim.Render(tApvLoading.In(l))}
 	case p.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(l, errText(l, p.err))), inner)
-	case p.sent:
-		body = m.sentLines(p, inner)
 	default:
-		body = m.approvalScreenLines(p, inner)
+		body = m.viewLines(p, inner)
 	}
 	bodyH := max(1, h-4) // the border, the heading, the line of what is left below
 	top := 0

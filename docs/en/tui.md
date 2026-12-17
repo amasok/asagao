@@ -896,6 +896,7 @@ When the terminal is 20 lines high or more, the approvals' section is split: the
 - Differences: a short field is one line "before → after", the changed characters of before on red and of after on green. A long field (with line breaks, or too wide for a line) is "N lines removed · M added" and then the lines' difference: unchanged lines dim, removed lines with `- ` on red, added lines with `+ ` on green, the characters changed in them on a deeper color. An empty before is `(none) → after`.
 - On a terminal without colors, the `- ` and `+ ` at the head of the lines and the marks around changed characters (`[-…-]` removed, `{+…+}` added) tell them. When a value holds one of these marks, its pair is not marked (so that an agent cannot copy the marks to make what does not change look changed).
 - Working out a difference is bounded. When the values are too big to compare (a value over 5,000 lines or 256 KiB, too many changes and so on), it says "Too large to compare: the before and the after are shown as they are" and shows every line before as removed and every line after as added. Characters are colored by line only for long values (over 2,000 characters) and for the fields left when the work runs over its limit.
+- The difference of one field is drawn in up to 2,000 lines (counted as wrapped); past them, only "… N more lines" is shown (N: the lines of the difference not shown).
 
 | Key | Action |
 |---|---|

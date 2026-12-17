@@ -242,6 +242,17 @@ func wholeLines(la, lb []string) []Line {
 // between graphemes, never inside one).
 func Graphemes(s string) []string { return splitGraphemes(s, len(s)+1) }
 
+// EachGrapheme calls f with each grapheme of s in order, until f returns false (so a
+// huge text need not be split whole to draw its beginning).
+func EachGrapheme(s string, f func(g string) bool) {
+	it := graphemes.FromString(s)
+	for it.Next() {
+		if !f(it.Value()) {
+			return
+		}
+	}
+}
+
 // splitGraphemes splits s into graphemes, stopping after max of them.
 func splitGraphemes(s string, max int) []string {
 	var out []string

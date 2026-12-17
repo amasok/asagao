@@ -95,7 +95,41 @@ type approvalView struct {
 	listFP, listState string
 	loadedAt          time.Time
 	loadSeq           int
+
+	// lines are its lines as last drawn, for linesKey (viewLines): drawn again only when the
+	// width, the language, the colors or what it holds change (forgetLines).
+	lines    []string
+	linesKey viewLinesKey
 }
+
+// viewLinesKey is what the lines of an approval drawn depend on besides what it holds.
+type viewLinesKey struct {
+	inner         int
+	lang          i18n.Lang
+	noColor, dark bool
+	state         string
+}
+
+// viewLines are the lines of v's screen (or of one done, what was read back), drawn once
+// for a width and kept: a huge value is not walked again at each frame.
+func (m *Model) viewLines(v *approvalView, inner int) []string {
+	rec := v.sc.Approval
+	key := viewLinesKey{inner: inner, lang: m.lang, noColor: m.noColor, dark: m.dark,
+		state: m.approvalStateWord(readmodel.ApprovalItem{ID: rec.ID, State: rec.State, Sealed: true})}
+	if v.lines != nil && v.linesKey == key {
+		return v.lines
+	}
+	if v.sent {
+		v.lines = m.sentLines(v, inner)
+	} else {
+		v.lines = m.approvalScreenLines(v, inner)
+	}
+	v.linesKey = key
+	return v.lines
+}
+
+// forgetLines forgets v's lines drawn (what it holds was read again).
+func (v *approvalView) forgetLines() { v.lines = nil }
 
 // changesOf are the fields entry i of v changes.
 func (m *Model) changesOf(v *approvalView, i int, e readmodel.ApprovalEntry) []fieldChange {
@@ -239,6 +273,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // closed meanwhile
 		}
 		v.loading, v.sc, v.err, v.top = false, msg.sc, msg.err, 0
+		v.forgetLines()
 		v.names, v.people, v.sent, v.results = msg.names, msg.people, msg.sent, msg.results
 		v.changes, v.loadedAt = msg.changes, m.deps.Now()
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
@@ -847,10 +882,8 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 		body = []string{m.st.dim.Render(tApvReading.In(m.lang))}
 	case v.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, errText(m.lang, v.err))), inner)
-	case v.sent:
-		body = m.sentLines(v, inner)
 	default:
-		body = m.approvalScreenLines(v, inner)
+		body = m.viewLines(v, inner)
 	}
 	keys := tApvKeys.In(m.lang)
 	if v.sent {

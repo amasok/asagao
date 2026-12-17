@@ -17,6 +17,7 @@ var (
 	tApvLoadFirst    = i18n.New("中身を読んでから承認します", "What it holds is read before it is approved")
 	tApvLookFirst    = i18n.New("中身を確かめてから承認します", "Look at what it holds before approving it")
 	tApvTooBig       = i18n.New("差分が大きいため、前と後をそのまま出します", "Too large to compare: the before and the after are shown as they are")
+	tApvRowsLeft     = i18n.NewN("… 残り %d 行", "… %d more line", "… %d more lines")
 	tApvEmptyValue   = i18n.New("（なし）", "(none)")
 	tApvSentChip     = i18n.New("送信済み", "sent")
 	tApvLoading      = i18n.New("読んでいます…", "Reading…")
