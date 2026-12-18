@@ -194,8 +194,10 @@ func answer(reply chan<- string, s string) {
 func (m *Model) arriveBefore(msg tea.Msg) (tea.Cmd, bool) {
 	now := m.deps.Now()
 	switch msg.(type) {
-	case tea.KeyPressMsg, tea.MouseClickMsg, tea.FocusMsg:
-		m.noteInput(now)
+	case tea.KeyPressMsg, tea.MouseClickMsg:
+		m.noteInput(now, true)
+	case tea.FocusMsg:
+		m.noteInput(now, false) // (bringing the tab to the front is not typing: a launcher does it just before open)
 	}
 	switch msg := msg.(type) {
 	case openArrivedMsg:
@@ -259,8 +261,11 @@ func (m *Model) arriveAfter() {
 
 // noteInput keeps when the user last pressed a key, clicked or brought the TUI to the
 // front, and writes it for the socket (Deps.LastInput, whole seconds: once a second).
-func (m *Model) noteInput(now time.Time) {
-	m.arrive.lastInput = now
+// Only typed (a key, a click) counts for the 2 seconds an open is held for (design.md 2.1).
+func (m *Model) noteInput(now time.Time, typed bool) {
+	if typed {
+		m.arrive.lastInput = now
+	}
 	if p := m.deps.LastInput; p != nil {
 		if s := now.Unix(); p.Load() != s {
 			p.Store(s)
@@ -304,8 +309,12 @@ func (m *Model) onArrived(msg openArrivedMsg) tea.Cmd {
 	return m.moveTo(a, false)
 }
 
-// openHeld moves to the place held (ctrl+o).
+// openHeld moves to the place held (ctrl+o). Not while something is being written: the
+// key can reach here through the shortcuts too (tasks marked, with no input open).
 func (m *Model) openHeld() tea.Cmd {
+	if m.composing() {
+		return nil
+	}
 	a := m.arrive.held
 	if a == nil || m.deps.Now().Sub(a.at) > arriveKeep {
 		m.arrive.held = nil

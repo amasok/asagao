@@ -122,11 +122,11 @@ func TestArriveAttackBoundaries(t *testing.T) {
 	if got := open(h, cliOpen(StartAt{Task: "601"})); got != OpenOpened {
 		t.Errorf("2s after a key: %q", got)
 	}
-	// a click and the focus count as input
+	// the focus is not typing (a launcher brings the tab to the front just before open)
 	h, c = arriveHarness(t, viewsStore(t))
 	h.send(tea.FocusMsg{})
 	c.add(time.Second)
-	if got := open(h, cliOpen(StartAt{Task: "601"})); got != OpenHeld {
+	if got := open(h, cliOpen(StartAt{Task: "601"})); got != OpenOpened {
 		t.Errorf("1s after focus: %q", got)
 	}
 	// again: 999ms holds, 1s opens

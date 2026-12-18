@@ -112,6 +112,38 @@ func TestArriveAgainWithinASecondHeld(t *testing.T) {
 	}
 }
 
+// With tasks marked (and no input open), ctrl+o reaches the shortcuts too: it does not
+// move, and the marks stay.
+func TestArriveCtrlOWhileMarked(t *testing.T) {
+	h, c := arriveHarness(t, viewsStore(t))
+	h.arrive(cliOpen(StartAt{Task: "601"}))
+	c.add(3 * time.Second)
+	h.m.list.marked = map[string]bool{"601": true}
+	if got := h.arrive(cliOpen(StartAt{Project: "1001"})); got != OpenHeld {
+		t.Fatalf("answer %q", got)
+	}
+	c.add(3 * time.Second)
+	h.send(ctrlO())
+	if h.m.currentProject() != "1002" || !h.m.list.marked["601"] || h.m.arrive.held == nil {
+		t.Fatalf("moved %q marked %v held %v", h.m.currentProject(), h.m.list.marked, h.m.arrive.held != nil)
+	}
+}
+
+// Bringing the tab to the front (a launcher does it just before open) is not typing: the
+// place opened right after it moves. It is still the TUI's last input for choosing it.
+func TestArriveAfterFocusMoves(t *testing.T) {
+	h, c := arriveHarness(t, viewsStore(t))
+	c.add(10 * time.Second)
+	h.send(tea.FocusMsg{})
+	c.add(100 * time.Millisecond)
+	if got := h.arrive(cliOpen(StartAt{Task: "601"})); got != OpenOpened {
+		t.Fatalf("answer %q", got)
+	}
+	if h.m.deps.LastInput != nil && h.m.deps.LastInput.Load() != c.now().Add(-100*time.Millisecond).Unix() {
+		t.Errorf("last input %d", h.m.deps.LastInput.Load())
+	}
+}
+
 // What an agent asks is held, the user not writing anything; ctrl+o moves, naming it.
 func TestArriveAgentHeld(t *testing.T) {
 	h, _ := arriveHarness(t, viewsStore(t))
