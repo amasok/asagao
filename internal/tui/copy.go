@@ -54,7 +54,7 @@ const (
 
 // copyURLOK reports whether u may be copied as the URL of a thing of place: https, no user
 // nor port, only the ASCII characters of design.md 5.1 (no space, control, parenthesis,
-// angle or square bracket, backslash nor quote), at most maxCopyURL bytes, and on Asana's
+// angle or square bracket, backslash, quote nor ; $ ! *: Issue #289), at most maxCopyURL bytes, and on Asana's
 // host (app.asana.com) or, for GitHub's, github.com.
 func copyURLOK(place localgid.Place, u string) bool {
 	if u == "" || len(u) > maxCopyURL {
@@ -82,7 +82,9 @@ func urlChar(c byte) bool {
 	case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
 		return true
 	}
-	return strings.IndexByte("-._~:/?#@!$&'*+,;=%", c) >= 0
+	// Not ; $ ! * ' (design.md 5.1 had them, Issue #289): a URL pasted into a shell without
+	// quotes would end a command there or expand. Asana's and GitHub's URLs need none.
+	return strings.IndexByte("-._~:/?#@&+,=%", c) >= 0
 }
 
 // asanaFallbackURL is the URL of Asana's task (or project) gid when its permalink_url is

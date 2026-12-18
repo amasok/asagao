@@ -44,6 +44,18 @@ func TestCopyURLOK(t *testing.T) {
 		{localgid.PlaceGitHub, "https://github.com/o/r/issues/1", true},
 		{localgid.PlaceGitHub, "https://app.asana.com/0/0/1", false},
 		{localgid.PlaceAsana, "", false},
+		// the shapes of Asana's and GitHub's real URLs still pass without ; $ ! * ' (#289)
+		{localgid.PlaceAsana, "https://app.asana.com/0/1209/1209", true},
+		{localgid.PlaceAsana, "https://app.asana.com/0/1209/1210512345678901/f", true},
+		{localgid.PlaceAsana, "https://app.asana.com/1/1201/project/1209/task/1210512345678901?focus=true", true},
+		{localgid.PlaceAsana, "https://app.asana.com/0/inbox/1201/1210/1211", true},
+		{localgid.PlaceAsana, "https://app.asana.com/0/search?q=a%20b&child=1210#x", true},
+		{localgid.PlaceGitHub, "https://github.com/my-org/my.repo_x/pull/12", true},
+		{localgid.PlaceGitHub, "https://github.com/o/r/pull/12#issuecomment-345", true},
+		{localgid.PlaceGitHub, "https://github.com/orgs/my-org/projects/3/views/1?pane=issue&itemId=123", true},
+		{localgid.PlaceGitHub, "https://github.com/users/me/projects/1", true},
+		{localgid.PlaceGitHub, "https://github.com/o/r/issues/1+x,y=z~w@v:u", true},
+		{localgid.PlaceAsana, "https://app.asana.com/0/0/1;curl$IFS-o$IFS/tmp/x", false},
 	} {
 		if got := copyURLOK(tt.place, tt.u); got != tt.ok {
 			t.Errorf("copyURLOK(%v, %q) = %v, want %v", tt.place, tt.u, got, tt.ok)

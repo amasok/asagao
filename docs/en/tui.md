@@ -1196,8 +1196,9 @@ Select a task and press `y` (`space :`) to open a menu of what to copy. It acts 
 - `u` / `m` / `g` copy that row at once. `enter` and `y` copy the cursor's row, so `y` `y` copies the URL. `esc` cancels.
 - The Markdown link is `[name](URL)`. Line breaks in the name become spaces, and `[` `]` `<` `>` `` ` `` `*` `_` `|` `!` `&` `\` get a `\` before them (so that they do not become a link or emphasis where it is pasted). A name over 200 characters is cut.
 - A local task or project has no URL, so only its gid (`desk:…`) can be copied. A GitHub Issue or PR gives its URL; a draft item only its gid.
-- A URL is used only when it starts with `https://app.asana.com/` (`https://github.com/` for GitHub's). Otherwise the row says "The URL is not well formed" and cannot be chosen.
+- A URL is used only when it starts with `https://app.asana.com/` (`https://github.com/` for GitHub's). Nor is one holding spaces, parentheses or characters such as `;` `$` `!` `*` `'` (so that it does not split a command in a shell it is pasted into). Otherwise the row says "The URL is not well formed" and cannot be chosen.
 - What is copied goes both to the terminal (OSC 52) and to the OS's command: `pbcopy` on macOS, one of `wl-copy`, `xclip` or `xsel` on Linux (it has to be installed). With none of them, or on the far side of SSH, it goes to the terminal only (a terminal that ignores OSC 52 does not take it).
+- Whether asagao runs on the far side of SSH is told by `SSH_CONNECTION` and `SSH_TTY` when it starts. In a tmux or screen started on the machine itself and reattached to later over SSH, they are not there, so what is copied goes to the clipboard of that machine (the one tmux or screen runs on) too (and so when `sudo` dropped the SSH variables).
 - Inside tmux, OSC 52 needs `set -g set-clipboard on` in tmux's settings.
 - The action's name for `[keys]` is `copy_link`. If you have already bound `y` to another action in `[keys]`, that one wins.
 

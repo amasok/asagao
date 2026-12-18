@@ -5,7 +5,8 @@
 // What is copied came from Asana or GitHub (a task's name, its URL), so it is never put on
 // a command line nor through a shell: it only goes to the command's standard input. The
 // command is one of a few fixed names (macOS's at a fixed path), gets only the environment
-// variables it needs (no token), and is stopped after Timeout.
+// variables it needs (no token), and is stopped after Timeout with its process group (what
+// it forked too; group_unix.go).
 package clipboard
 
 import (
@@ -135,6 +136,7 @@ func copyWith(ctx context.Context, text string, s system) (Result, error) {
 	// serve the text, which would hold a pipe open and keep Wait waiting.
 	cmd.Env = childEnv(s.environ, s.goos)
 	cmd.WaitDelay = WaitDelay
+	inGroup(cmd)
 	err = cmd.Run()
 	if err == nil {
 		return Result{Command: c.name}, nil
