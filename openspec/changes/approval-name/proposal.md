@@ -29,5 +29,5 @@
 
 - 承認の結果の出来事 (`watch --jsonl` の `approval_*`) に名前を載せること (エージェントは `approval_id` で待てる)。
 - 名前を `.asana.json` やフォルダから自動で決めること。
-- `asagao mcp --name` で `open_in_tui` の渡す先の TUI を変えること (design.md 9 章の「決めること」6)。
+- `asagao mcp --name` で `open_in_tui` の渡す先の TUI を変えること (design.md 9 章の 3)。
 - 名前を承認の後から書き換えること。
