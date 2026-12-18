@@ -46,7 +46,7 @@ design.md 1 章の「書き換え」「一部だけの承認」「記録」「�
  a 承認して送る  e 書き換え  x 外す  d 捨てる  j/k スクロール  esc 戻る
 ```
 
-- `e`: 書き換えられる変更 (2 章) が 1 件ならそれを、2 件以上なら下の行で番号を聞く (`書き換える変更の番号 (1・4・5): `)。数字と `enter`、`esc` でやめる。書き換えられない番号は「[2] (親を変える) は書き換えられません。外す (x) ことはできます」。
+- `e`: 書き換えられる行が 1 つならそれを、2 つ以上なら下の行で番号を聞く (`書き換える行の番号 (1〜5): `)。数字と `enter`、`esc` でやめる。行の欄の一覧 (書き換えの下書き、design-fields.md 5.1) を開く。書き換えられない行 (消す行・添付など、design-fields.md 1 章) は「[2] (タスクを消す) は書き換えられません。外す (x) ことはできます」。段 3 では欄の一覧に基本の欄 (2 章) だけが出て、段 4 で残りの欄が出る。
 - `x`: 同じく番号を聞き、3 章の確かめの 1 行を出す。
 - 送れた行 (`failed` のまとめ) は番号の横に `送った` を、送る途中で止まった行 (`verify`・`sent_at`・`attempts` のある行、3.1 の 1) は `送ったかもしれない` を出し、どちらも `e`・`x` の番号に入れない (「[3] は Asana に届いたかもしれないので、書き換え・外すことはできません」)。
 
@@ -71,14 +71,16 @@ design.md 1 章の「書き換え」「一部だけの承認」「記録」「�
 - 差分の色分け (前 → 後) は今の決まり (`textdiff`) のまま、後は書き換えた値。短い欄は下に薄く `AI の値 <値>` を 1 行。長い欄 (説明・本文) は `v` で「AI の文 → 書き換えた文」の行の差分を開く (同じ `textdiff`・予算・色の無い端末の印)。
 - 下の枠 (分けた画面) にも `✎` と AI の値を出す。下の枠の `a` は、今の決まりどおり、読み直した中身の指紋で承認する。
 
-## 2. 書き換えられる欄とエディタのファイル
+## 2. 基本の欄 (段 3) とエディタのファイル
+
+全部の欄 (ユーザーの決定) のうち、段 3 で入れる文と日付の欄。残りの欄 (人・プロジェクト・セクション・親・タグ・カスタムフィールドなど) と型ごとの確かめは design-fields.md (段 4)。
 
 | 変更の種類 | 書き換えられる欄 (エージェントが変えたものだけ) |
 |---|---|
 | `create_task` | `name`・`notes` (`html_notes`)・`due_on`・`start_on`・`completed` |
 | `update_task` | 同上 |
 | `add_comment`・`update_story` | 本文 (`html_text`・`text`) |
-| ほか (`set_parent`・`move_task`・タグ・フォロワー・カスタムフィールド・消すもの・GitHub) | なし (外すだけ) |
+| ほか | 段 4 (design-fields.md 2 章)。消す行・添付などは外すだけ |
 
 タスクの変更のファイル (今の TUI の `e` のタスクのファイルと同じ前付き + Markdown):
 
@@ -112,7 +114,7 @@ due_on: 2026-12-24
 
 `app.Approvals.Edit(ctx, shown Shown, seq int, doc EditDoc)` → store `EditApprovalEntry(ctx, readmodel.EditRequest{ID, Fingerprint, Before, Seq, Payload, By, At})`。
 
-- app: 人の入り口でなければ断る (`human(ctx)`、web も断る)。`EditDoc` を確かめる。
+- app: 人の入り口でなければ断る (`human(ctx)`。web は design-web-edit.md の `EditVerified` を通ったときだけ)。`EditDoc` を確かめる。
 - **変えた欄だけを差し替える**: エディタに出した文 (欄ごとの値、説明は `richtext` で Markdown にしたもの) を覚えておき、保存した文と欄ごとに比べる。同じ欄は payload の値をそのまま残す (HTML に戻さない。Markdown を通る往復で説明が 1 バイトでも変わらないように)。変わった欄だけ Markdown を `richtext` で HTML にし、payload のその鍵を差し替える。ほかの鍵は残す。変わった欄が 1 つも無ければ何もしない。
 - store (1 つのトランザクション):
   1. 承認が封をしてあり、組み立て中でなく、`awaiting_approval`・`held`・`failed` のどれかで、`seq` の行が**届いたかもしれない行でない**: `state = 'sent'`・`verify = 1`・`sent_at <> ''`・`attempts > 0` のどれかの行は断る (`findUnsentCreate` と同じ条件。送る途中で止まった行を書き換えると、照合で二重に作られうる)。そうでなければ `ErrApprovalNotReady`。
@@ -120,7 +122,7 @@ due_on: 2026-12-24
   3. 3.3 の積み重なりを確かめる。
   4. 変えた欄ごとに、初めてならその欄のエージェントの値を `edits.entries[seq].agent_after[<欄>]` に写す (2 回目からは写さない: AI の値は最初のもの。変えていない欄には付けない)。
   5. 行の `payload` を差し替え、キャッシュに当て直す (積んだときと同じ当て方)。そのあと、`DiscardApproval` と同じく対象のタスクの `reapplyUpdates`・`reapplyTagOps`・`reapplyCustomFieldOps`・`reapplyStoryOps`・`reapplyRelationOps`・`reapplyDependencyOps` を呼び、後に積んだ行 (利用者の行を含む) の値をキャッシュに当て直す。
-  6. `edited_by` (ctx から)・`edited_at` を書き、要約と指紋を作り直す (`finishQueueTx` と同じ関数。状態が `held`・`failed` でも作り直す)。理由は変えない。
+  6. `edited_by` (ctx から `user:tui` か `user:web`)・`edited_at` を書き、`edits.history` に `{by, at, seqs}` を足し、要約と指紋を作り直す (`finishQueueTx` と同じ関数。状態が `held`・`failed` でも作り直す)。理由は変えない。
 - 監査の記録 (#190) には、今の書き込みと同じく `queued` の行を `by: "tui"` で 1 行書く (変えた欄の前 = AI の値、後 = 人の値)。理由は書かない。
 
 ### 3.2 外す (`ExcludeApprovalEntries`)
@@ -160,7 +162,7 @@ ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 ```
 
 - `building` は `0` 組み終えた・`1` 組み立て中・`2` 組み立てに失敗した (design-batch.md 3 章の 3)。取り下げた承認は `state = 'abandoned'` で残す。
-- `edits` は `{"entries": {"4": {"agent_after": {"due_on": "2026-12-24"}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}]}`。読むときは `termsafe.Unmarshal`。行は最大 50 件・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
+- `edits` は `{"entries": {"4": {"agent_after": {"due_on": "2026-12-24"}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}], "history": [{"by": "user:web", "at": "…", "seqs": [4]}]}` (`history` は 100 回まで、超えたら古いものから落とす)。読むときは `termsafe.Unmarshal`。行は最大 50 件・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
 - `approvals.reason` (保留・失敗のわけ) とは別の列にする (今の JSON の `reason` と名前がぶつからないよう、理由は `rationale`)。
 - 初期化・アカウントの切り替えで承認が消えるときは、今どおり一緒に消える。
 
@@ -171,7 +173,7 @@ ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 ```json
 {
   "rationale": "v1.0 の作業をマイルストーンの下にまとめます。…",
-  "edited": {"by": "user:tui", "at": "2026-12-18T10:20:00Z",
+  "edited": {"by": "user:tui", "at": "2026-12-18T10:20:00Z", "history": [{"by": "user:tui", "at": "…", "seqs": [4]}],
              "excluded": [{"seq": 2, "op": "set_parent", "target": {"gid": "1209876543210"}}]},
   "ops": [{"seq": 4, "input_n": 4, "op": "update_task", "fields": [
       {"name": "due_on", "before": "2026-12-20", "after": "2026-12-26", "agent_after": "2026-12-24"}]}]
@@ -184,4 +186,4 @@ ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 
 ## 6. web
 
-承認の画面に、理由の枠 (design-batch.md 6 章)、変更の番号、`✎ 書き換え` と AI の値 (短い欄は値、長い欄は「AI の文」を畳んで)、外した変更の一覧を出す。書き換え・外すの操作は無い (「決めること」4)。TUI で書き換えると指紋が変わるので、開いていた web の画面での承認は今の決まりで外れ、「中身が変わりました」と出る。
+web の書き換え・外すは段 5 (design-web-edit.md)。段 3 では、web の承認の画面に、理由の枠・行の番号・`✎ 書き換え` と AI の値 (短い欄は値、長い欄は「AI の文」を畳んで)・外した行の一覧を出す。TUI で書き換えると指紋が変わるので、開いていた web の画面での承認は今の決まりで外れ、「中身が変わりました」と出る。

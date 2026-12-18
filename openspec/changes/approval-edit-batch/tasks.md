@@ -1,6 +1,6 @@
 # タスク
 
-設計のレビューと、利用者の確認の後に実装する。3 つの段に分け、段ごとに担当を替え、1 つの PR に入る大きさにする。どの段も、変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。新しい文言は `internal/i18n` の組で書く。store のテストは `storefile`、Asana は `fakeasana`。信用できない入力 (理由・まとめの引数・エディタの値) を扱うので、どの段もレビューにセキュリティの観点を入れる。
+設計のレビューと、利用者の確認の後に実装する。5 つの段に分け、段ごとに担当を替え、1 つの PR に入る大きさにする。どの段も、変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。新しい文言は `internal/i18n` の組で書く。store のテストは `storefile`、Asana は `fakeasana`。信用できない入力 (理由・まとめの引数・エディタと web の値) を扱うので、どの段もレビューにセキュリティの観点を入れる。
 
 ## 1. 記録とまとめの中身 (store・app。design.md 2・4 章、design-batch.md 2.3〜5 章、design-edit.md 4 章)
 
@@ -23,13 +23,29 @@
 - [ ] 2.6 `internal/cli/agentguide.go`: `write_batch`・`batch run` と `get_approval` の `edited` の案内、「`write_batch` を許すと 5 種類の書き込みをそれぞれの許可の範囲で使える」。文書: `docs/agents.md`・`docs/mcp.md`・`docs/cli.md`・`docs/tui.md` と `docs/en/`
 - [ ] 2.7 テスト: design.md 7 章の 1〜5 (2a を含む)・10 の入り口の分 (MCP と CLI の同じ入力で同じ承認、理由の枠、`--read-only`・`--pull-only`・`--allow-write`、`--reason-file` の FIFO と大きさ)
 
-## 3. 書き換えと外す (store・app・TUI・web・文書。design-edit.md)
+## 3. 書き換え (基本の欄) と外す (store・app・TUI・文書。design-edit.md)
 
-- [ ] 3.1 `internal/store/approvals_edit.go` (新): `EditApprovalEntry`・`ExcludeApprovalEntries` (人の入り口の ctx だけ、状態・封・組み立て中・指紋の確かめ、届いたかもしれない行 (`sent`・`verify`・`sent_at`・`attempts`) を断る、積み重なりの確かめを後の送っていない行すべて (利用者の行を含む) に、外す範囲を 1.3 の `entryClosureTx` で集めて承認の外が関われば断る、`edits` への欄ごとの写し、キャッシュの当て直しと戻しと `reapply*`、`op_count`、要約と指紋)。`approvals_stack.go` の `fieldKeys` を使う。監査の `queued` の行
+- [ ] 3.1 `internal/store/approvals_edit.go` (新): `EditApprovalEntry`・`ExcludeApprovalEntries` (人の入り口の ctx だけ (web の ctx は段 5 の `WebVerified` の印があるときだけ)、`edited_by` と `edits.history`、状態・封・組み立て中・指紋の確かめ、届いたかもしれない行 (`sent`・`verify`・`sent_at`・`attempts`) を断る、積み重なりの確かめを後の送っていない行すべて (利用者の行を含む) に、外す範囲を 1.3 の `entryClosureTx` で集めて承認の外が関われば断る、`edits` への欄ごとの写し、キャッシュの当て直しと戻しと `reapply*`、`op_count`、要約と指紋)。`approvals_stack.go` の `fieldKeys` を使う。監査の `queued` の行
 - [ ] 3.2 `internal/app/approvals_edit.go` (新): `Approvals.Edit`・`Exclude`・`ExcludeClosure` (外す行と承認の外のものを名前で返す)、`EditDoc` の確かめ (`richtext`、上限、`task.CheckMilestoneStart`、`internal/dates`)、出した文と欄ごとに比べて変わった欄だけを差し替える
-- [ ] 3.3 `internal/tui/approval_edit.go` (新): `e`・`x` の番号の問い、エディタのファイル (`edit.go` の `taskDoc`・`parseTaskDoc`・`writeTemp` を使う、256 KiB)、確かめの 1 行。`approval.go` の `handleApprovalScreenKey`・`handleApprovalKey` にキー、`onApproved` と同じく変わったときの読み直し
+- [ ] 3.3 `internal/tui/approval_edit.go` (新): `e`・`x` の番号の問い、行の欄の一覧 (書き換えの下書き、`s` で保存、`u` で欄を戻す。段 3 は基本の欄だけ)、エディタのファイル (`edit.go` の `taskDoc`・`parseTaskDoc`・`writeTemp` を使う、256 KiB)、確かめの 1 行。`approval.go` の `handleApprovalScreenKey`・`handleApprovalKey` にキー、`onApproved` と同じく変わったときの読み直し
 - [ ] 3.4 `internal/tui/approval.go`・`approvaldiff.go`・`approvalsplit.go`: `fieldChanges` に `✎` と AI の値 (全画面と下の枠)、`v` で「AI の文 → 書き換えた文」の差分、指紋の行の「書き換えで変わりました」、一覧の `✎`。`internal/cli/approval_read.go` の `printApproval` に `(AI: …)` と外した行
 - [ ] 3.5 `internal/webui/screens.go`・`assets`: `✎` と AI の値、外した変更
 - [ ] 3.6 文書: `docs/tui.md`・`docs/local.md` (`edited` の項目)・`docs/agents.md` と `docs/en/`
 - [ ] 3.7 テスト: design.md 7 章の 6〜9 (6a・8a・8b を含む。期日だけを変えたら `html_notes` が 1 バイトも変わらない、`attempts > 0` の行を断る、承認の外の手元のサブタスクがあれば外すのを断って何も消えない、後の利用者の行の値がキャッシュに残る)
-- [ ] 3.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-edit-batch -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+
+## 4. 書き換え (残りの欄) (app・store・TUI。design-fields.md)
+
+- [ ] 4.1 `internal/app/approvals_edit.go`: 行の種類ごとの欄の表 (design-fields.md 2 章) と型ごとの確かめ (3 章: 人・プロジェクト・セクション・タスク・タグ・フィールド・GitHub のフィールド・決まった値)。親と依存の輪 (キャッシュと送っていない `set_parent`・`create_task` を当ててたどる)、承認の外の仮の gid を断る、同じ承認の前の行を当てた日付の確かめ。表示用の鍵 (`*_name`・`display`) を引き直す
+- [ ] 4.2 `internal/store/approvals_edit.go`: 種類ごとのキャッシュの戻しと当て直し (タグ・フォロワー・所属・移動・親・依存・フィールド・プロジェクト・セクション・タグ・時間・GitHub のフィールド)、base に無い鍵をキャッシュから足す、前と後の両方の `fieldKeys` での積み重なり、同じ承認の後の行の base の作り直し、`entryClosureTx` の作り直し
+- [ ] 4.3 `internal/tui/approval_edit.go`: 欄の一覧に残りの欄、1 行の入力 (日付・数・短い文)、今の選ぶ画面 (`openTagPicker`・`openSectionPicker`・`openSubtypePicker`・`openCustomStatusPicker`・`openDependencyTargets`、担当・フォロワー・プロジェクト・フィールドの値の選ぶ画面) を承認の行の値を返す形で使う。候補に「この承認で作る」タスク。`E` で文の欄をまとめてエディタ
+- [ ] 4.4 文書: `docs/tui.md` と `docs/en/`
+- [ ] 4.5 テスト: design.md 7 章の 11・12 (無効な選択肢・ほかのワークスペースの人・自分を親・輪になる親・承認の外の仮の gid を断る、タグを T から T2 にしたときのキャッシュと積み重なり、`$ref` への付け替えと外すの範囲)
+
+## 5. web の書き換え (webui・app・store・文書。design-web-edit.md)
+
+- [ ] 5.1 `internal/domain/approval`: `WebVerified` の印。`internal/app/webapprove.go`: `EditVerified` (チャレンジの確かめ、画面の指紋、下書きの確かめ、`Edit`・`Exclude` を 1 つのトランザクションで)。`internal/store/approvals.go` の `webWrite` で印のある書き換え・外すの口だけを通す
+- [ ] 5.2 `internal/webui/server.go`・`guard.go`: `GET /api/edit/options`・`POST /api/edit/preview`・`/api/edit/begin`・`/api/edit/finish` (今の `/api/` の守り、本文 256 KiB、チャレンジの種類の印・2 分・1 度きり、下書きをセッションに)。`approve.go`・`screens.go`: 保存のあとに画面を作り直し、前の画面を使えなくする
+- [ ] 5.3 `internal/webui/assets` (`app.js`・`index.html`・`app.css`): 書き換えの欄 (入力・`textarea`・日付・チェックボックス・`select`・候補を引く入力)、「この変更を外す」、preview の確かめ、passkey での保存、`✎` と AI の値。`textContent` だけで入れる
+- [ ] 5.4 文書: `docs/web.md` と `docs/en/`
+- [ ] 5.5 テスト: design.md 7 章の 13〜15 (CSRF・Origin・大きさ・UV・チャレンジの使い回し、`WebVerified` の無い web の ctx、TUI と web が同時に)
+- [ ] 5.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-edit-batch -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
