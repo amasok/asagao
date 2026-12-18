@@ -109,14 +109,32 @@ func (a *Approvals) EditEntry(ctx context.Context, shown Shown, ch EntryChange) 
 	var remove []string
 	cf := map[string]any{}
 	fields := approval.DocFields(op)
+	agent := edits.Entries[strconv.Itoa(ch.Seq)]
 	for _, f := range ch.Revert {
-		agent := edits.Entries[strconv.Itoa(ch.Seq)]
+		if g, ok := strings.CutPrefix(f, approval.CustomFieldPrefix); ok { // one field of a create's map
+			was, _ := agent.AgentAfter["custom_fields"].(map[string]any)
+			v, had := was[g]
+			if slices.Contains(agent.Added, "custom_fields") || !had {
+				cf[g] = nil
+				continue
+			}
+			if m, ok := v.(map[string]any); ok { // (a date field's, as Asana takes it)
+				v = m["date"]
+			}
+			val, err := es.ParseCustomFieldValue(ctx, g, v, a.now())
+			if err != nil {
+				return false, err
+			}
+			cf[g] = val
+			continue
+		}
 		for _, k := range approval.PayloadKeys(f) {
+			v, had := agent.AgentAfter[k]
 			switch {
 			case slices.Contains(agent.Added, k):
 				remove = append(remove, k)
-			case agent.AgentAfter[k] != nil:
-				set[k] = agent.AgentAfter[k]
+			case had:
+				set[k] = v
 			}
 		}
 	}

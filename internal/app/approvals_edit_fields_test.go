@@ -5,9 +5,70 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/store"
 )
+
+// A create's custom fields, one changed and one added by a person: u on one puts back only
+// that one (the agent's value, or none for the one added), not the other.
+func TestApprovalEditRevertOneCreateField(t *testing.T) {
+	e := newApvEnv(t)
+	ctx := context.Background()
+	if err := e.st.UpsertProjects(ctx, "w1", []asana.Project{{GID: "p1", Name: "P1", Members: []asana.Ref{{GID: "me"}}}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	enum := func(gid, name string, opts ...string) asana.CustomFieldSetting {
+		f := asana.CustomFieldSetting{CustomField: asana.CustomField{GID: gid, Name: name, ResourceSubtype: "enum", Type: "enum"}}
+		for _, o := range opts {
+			f.CustomField.EnumOptions = append(f.CustomField.EnumOptions, asana.EnumOption{GID: o, Name: o})
+		}
+		return f
+	}
+	if err := e.st.ReplaceProjectCustomFields(ctx, "p1", []asana.CustomFieldSetting{enum("cf1", "優先度", "o1", "o2"), enum("cf2", "大きさ", "s1", "s2")}); err != nil {
+		t.Fatal(err)
+	}
+	e.queue(func(ctx context.Context) error {
+		_, err := e.st.CreateTaskLocal(ctx, store.NewTask{Name: "新しい", WorkspaceGID: "w1", ProjectGID: "p1",
+			Fields: []task.FieldSet{{FieldGID: "cf1", Value: "o1"}}}, e.now)
+		return err
+	})
+	sc, err := e.apv.Prepare(e.ctx, apvID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.apv.EditEntry(e.ctx, app.ShownOf(sc), app.EntryChange{Seq: 1,
+		After: app.EditDoc{"custom_fields.cf1": "o2", "custom_fields.cf2": "s1"}}); err != nil {
+		t.Fatal(err)
+	}
+	cf := func() map[string]any {
+		rec, _ := e.st.GetApprovalRecord(ctx, apvID)
+		m, _ := rec.Ops[0].Payload["custom_fields"].(map[string]any)
+		return m
+	}
+	if m := cf(); m["cf1"] != "o2" || m["cf2"] != "s1" {
+		t.Fatalf("custom_fields = %v", m)
+	}
+	sc, _ = e.apv.Prepare(e.ctx, apvID)
+	if _, err := e.apv.EditEntry(e.ctx, app.ShownOf(sc), app.EntryChange{Seq: 1, Revert: []string{"custom_fields.cf2"}}); err != nil {
+		t.Fatal(err)
+	}
+	if m := cf(); m["cf1"] != "o2" || m["cf2"] != nil {
+		t.Fatalf("after u on cf2: %v", m)
+	}
+	sc, _ = e.apv.Prepare(e.ctx, apvID)
+	if _, err := e.apv.EditEntry(e.ctx, app.ShownOf(sc), app.EntryChange{Seq: 1, Revert: []string{"custom_fields.cf1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if m := cf(); m["cf1"] != "o1" || len(m) != 1 {
+		t.Fatalf("after u on cf1: %v", m)
+	}
+	if rec, _ := e.st.GetApprovalRecord(ctx, apvID); rec.Edits.ChangedEntry(1) {
+		t.Errorf("edits = %+v", rec.Edits.Entries)
+	}
+}
 
 // Stage 4a of Issue #294 (design-fields.md 6 章): fields removed, put back at the agent's
 // value and added, as the read path shows them.

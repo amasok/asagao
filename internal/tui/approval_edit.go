@@ -889,14 +889,14 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 		case e.savedRemoved(f):
 			val = m.st.dim.Render(tApvRemovedBefore.In(l))
 		case !wasShown: // added in this draft
-			val = m.emptyValue("") + " → " + val + " " + m.st.today.Render("＋")
+			val = m.emptyValue("") + " → " + val + " " + m.st.today.Render(tApvAddedMark.In(l))
 		case e.draft[f] != e.shown[f]:
 			if !longField(f) {
 				val = one(shown) + " → " + val
 			}
 			val += " " + m.st.today.Render("✎")
 		case slices.ContainsFunc(approval.PayloadKeys(f), func(k string) bool { return slices.Contains(ee.Added, k) }):
-			val += " " + m.st.today.Render("＋") // added before
+			val += " " + m.st.today.Render(tApvAddedMark.In(l)) // added before
 		}
 		if slices.Contains(e.reselect, f) && !e.removed[f] {
 			val += " " + m.st.errorText.Render(tApvReselect.In(l))

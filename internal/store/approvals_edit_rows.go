@@ -21,7 +21,19 @@ import (
 // create, as they went: design-edit.md 3.2). Both as EditApprovalEntry: in one
 // transaction, from a human entry point, while the approval holds what was shown.
 
-var tRestoreKind = i18n.New("[%d] (%s) は戻せません", "[%d] (%s) cannot be put back")
+var (
+	tRestoreKind    = i18n.New("[%d] (%s) は戻せません", "[%d] (%s) cannot be put back")
+	tRestoreSeqUsed = i18n.New("[%d] の番号はほかの変更が使っているので戻せません", "[%d] cannot be put back: another change has its number")
+	tRowNeeds       = i18n.New("%s には %s が要ります", "%s needs %s")
+)
+
+// rowNeeds are the fields an entry of each kind a person adds must have.
+var rowNeeds = map[Kind][]string{
+	OpAddTag: {"tag"}, OpRemoveTag: {"tag"}, OpAddFollower: {"user"}, OpRemoveFollower: {"user"},
+	OpAddProject: {"project"}, OpRemoveProject: {"project"}, OpAddDependency: {"dependency"},
+	OpRemoveDependency: {"dependency"}, OpSetCustomField: {"field", "value"}, OpSetParent: {"parent"},
+	OpMoveTask: {"project", "section"},
+}
 
 // laterStackedTx is an approval.StackedError when an unsent entry of another approval or
 // the user's, queued after entry id from (the approval's first), changes on task g one of
@@ -88,9 +100,19 @@ func (s *Store) AddApprovalRows(ctx context.Context, r readmodel.AddRowsRequest)
 			return approval.ErrTooMany
 		}
 		from := a.firstID()
+		// the next number: after every one the approval has had (those taken out, to be
+		// put back, and those added and taken out among them), so none is used twice
 		seq := 0
 		for _, op := range a.ops {
 			seq = max(seq, op.ApprovalSeq)
+		}
+		for _, x := range a.edits.Excluded {
+			seq = max(seq, x.Seq)
+		}
+		for _, h := range a.edits.History {
+			for _, s := range append(slices.Clone(h.Seqs), h.Added...) {
+				seq = max(seq, s)
+			}
 		}
 		var added, tasks []string
 		var seqs []int
@@ -99,9 +121,15 @@ func (s *Store) AddApprovalRows(ctx context.Context, r readmodel.AddRowsRequest)
 			if !slices.Contains(approval.RowKinds, kind) {
 				return &approval.RowKindError{Kind: row.Kind}
 			}
-			if !slices.ContainsFunc(a.ops, func(op Op) bool { return op.TaskGID == row.Target && op.Place != outbox.PlaceGitHub }) ||
-				taskCacheStr(ctx, tx, row.Target, "gid") == "" {
+			if !slices.ContainsFunc(a.ops, func(op Op) bool {
+				return op.TaskGID == row.Target && op.Place != outbox.PlaceGitHub && op.Kind != OpDeleteTask
+			}) || taskCacheStr(ctx, tx, row.Target, "gid") == "" {
 				return &approval.NotOfApprovalError{Target: row.Target}
+			}
+			for _, k := range rowNeeds[kind] {
+				if _, ok := row.Fields[k]; !ok {
+					return i18n.Errorf(tRowNeeds, kind, k)
+				}
 			}
 			seq++
 			op, err := outbox.NewEntry(kind, row.Target, row.Fields)
@@ -240,6 +268,9 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 				State: outbox.StateAwaitingApproval, ApprovalID: r.ID, ApprovalSeq: x.Seq, CreatedAt: x.CreatedAt}
 			if !slices.Contains(restorable, op.Kind) {
 				return i18n.Errorf(tRestoreKind, x.Seq, x.Kind)
+			}
+			if slices.ContainsFunc(a.ops, func(o Op) bool { return o.ApprovalSeq == x.Seq }) { // (a number used again: never put two)
+				return i18n.Errorf(tRestoreSeqUsed, x.Seq)
 			}
 			if err := laterStackedTx(ctx, tx, r.ID, op.TaskGID, op.ID, editKeys(op)); err != nil {
 				return err

@@ -437,3 +437,32 @@ func TestRestoreExcludedStep(t *testing.T) {
 		t.Error("a step not taken out put back")
 	}
 }
+
+// A change added after the last one was taken out gets a number of its own: putting the
+// one taken out back never gives two changes one number.
+func TestAddedRowNumberAfterTakenOut(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	if _, err := exclude(s, shownNow(t, s), excludeRange(t, s, 3)); err != nil {
+		t.Fatal(err)
+	}
+	step := edits(t, s).Excluded[0].Step
+	if _, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s),
+		Rows: []readmodel.AddRow{{Kind: "add_tag", Target: "t1", Fields: map[string]any{"tag": "g2"}}}, At: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	if op := entryOf(t, s, 4); op.Kind != OpAddTag {
+		t.Fatalf("[4] = %+v", op)
+	}
+	if _, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Step: step, At: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	must(t, s.db.QueryRow("SELECT count(*) FROM outbox WHERE approval_id = ? AND approval_seq = 3", testApprovalID).Scan(&n))
+	if n != 1 {
+		t.Errorf("[3] is there %d times", n)
+	}
+	if e := edits(t, s); e.AddedRow(3) || !e.AddedRow(4) {
+		t.Errorf("added rows = %v", e.AddedRows)
+	}
+}
