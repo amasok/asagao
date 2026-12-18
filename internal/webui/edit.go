@@ -26,7 +26,7 @@ import (
 )
 
 // A person changes an approval in asagao web (Issue #294 段 5, openspec/changes/
-// approval-edit-batch design-web-edit.md): the screen says what each entry's fields are
+// archive/2026-12-18-approval-edit-batch design-web-edit.md): the screen says what each entry's fields are
 // (editSpec, made from the entries the screen was made of); GET /api/edit/options gives
 // the values to choose (the approval's workspace's only); POST /api/edit/preview reads a
 // draft (gids and texts only), makes it and puts it back (app.PreviewWebEdit) and keeps it

@@ -9,7 +9,7 @@ import (
 )
 
 // The fields a person changes, adds or removes of an entry of an approval (Issue #294,
-// openspec/changes/approval-edit-batch design-fields.md 2・6 章), by kind: as a person writes
+// openspec/changes/archive/2026-12-18-approval-edit-batch design-fields.md 2・6 章), by kind: as a person writes
 // them (a doc field: the description is one field, notes, whatever its payload holds), and
 // how (FieldType). Stage 4a has the entries of tasks, 4b those of projects, sections, tags,
 // status updates, time and GitHub; the others are taken out only.

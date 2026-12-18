@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/asagao/internal/i18n"
 
-// The texts of a batch's approval (Issue #294, openspec/changes/approval-edit-batch
+// The texts of a batch's approval (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch
 // design-batch.md 6・7 章): its reason, how many entries, what was sent, and a batch that
 // failed to be built.
 var (

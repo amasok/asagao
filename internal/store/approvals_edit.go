@@ -20,7 +20,7 @@ import (
 )
 
 // A person changes an approval before approving it (Issue #294, openspec/changes/
-// approval-edit-batch design-edit.md 3 章): EditApprovalEntry changes the values of one
+// archive/2026-12-18-approval-edit-batch design-edit.md 3 章): EditApprovalEntry changes the values of one
 // entry, ExcludeApprovalEntries takes entries out (with what goes with them: the entries
 // of the same groups and those that name a task they create). Both happen in one
 // transaction, only for a human entry point (editorOf), only while what the approval

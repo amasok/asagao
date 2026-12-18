@@ -10,7 +10,7 @@ import (
 )
 
 // A person changes an approval before approving it (Issue #294, openspec/changes/
-// approval-edit-batch design-edit.md): the values of an entry's fields (Edit), or entries
+// archive/2026-12-18-approval-edit-batch design-edit.md): the values of an entry's fields (Edit), or entries
 // taken out (Exclude), each with the fingerprint shown. These are the rules both the store
 // and the application keep.
 

@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 39 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 40 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -15,7 +15,7 @@
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 64 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 65 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 80 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 12 |
@@ -30,8 +30,8 @@
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290)。ボードの列幅 (段階と自動)、枠付きの… | 22 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 9 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
-| [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 6 |
-| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 10 |
+| [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 8 |
+| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 30 |
 | [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 54 |
 
 ## agent-support — agent-support Specification
@@ -77,6 +77,7 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - Asana の変更の記録を CLI と MCP で読む
 - Asana の変更の記録をプロジェクトで絞る
 - 承認の結果を watch で待てることを案内する
+- まとめと理由と人の書き換えを案内する
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
@@ -301,6 +302,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - ローカルのマイルストーンは開始日を持てない
 - 上げるときに種類を保つ
 - TUI でローカルのマイルストーンを示す
+- 承認の結果の行に人の書き換えを印で載せる
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
@@ -674,7 +676,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## web-approval — web-approval Specification
 
-承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localhost だけで待ち受け、TUI で登録した鍵での確かめを通った承認だけを `user:web` として記録する。web の入り口からは承認のほかの書き込みをさせない (Issue #247)。
+承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localhost だけで待ち受け、TUI で登録した鍵での確かめを通った承認だけを `user:web` として記録する。web の入り口からは、承認と、passkey で確かめた承認の書き換え (欄を変える・外す・足す。保存のあとは承認し直す、Issue #294) のほかは書かせない (Issue #247)。
 
 - asagao web を起動する条件
 - localhost の Web サーバーの守り
@@ -682,12 +684,14 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - web の入口は承認だけを書く
 - passkey の登録は TUI だけ
 - 直リンクを開く
+- web の承認の画面に理由と書き換えを見せる
+- web で書き換え・外す
 
 詳細: [specs/web-approval/spec.md](specs/web-approval/spec.md)
 
 ## write-approval — write-approval Specification
 
-エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。
+エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。エージェントがいくつかの書き込みを理由とともに 1 つの承認待ちにまとめること (`write_batch`・`batch run`) と、人が承認する前に TUI と web で中身を書き換える・外す・足すこと (書き手と AI の値を残し、指紋が変わって承認し直す) もここで決める (Issue #294)。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。
 
 - 承認の方針を決める
 - エージェントと CLI の書き込みを承認待ちに積む
@@ -699,6 +703,26 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - TUI の承認待ちを一覧と変更の中身に分ける
 - 下に出した中身のまま承認する
 - 変更の中身で変わった文字を色分けする
+- 複数の書き込みを 1 つの承認依頼にまとめる
+- まとめの件に外せない組を付ける
+- まとめの件と承認の行を結ぶ
+- write_batch は書き込みの許可に従う
+- まとめは書く前に確かめ、全部か無しかで積む
+- 組み立て中のまとめは承認できない
+- まとめの取り下げは承認の外のものを消さない
+- まとめが受けない引数と、承認が要らないとき
+- 承認依頼に理由のコメントを付ける
+- 理由のコメントを書き手の枠に出す
+- 承認の前に人が書き換える
+- 書き換えと外すを通す条件
+- 承認の中の変更を外す
+- 人が手を入れたことを記録する
+- まとめの送信の途中で断られたときを見せる
+- 全部の欄を書き換えられる
+- 人が欄と行を足す
+- 書き換えたあとの行の全部の欄をもう一度確かめる
+- 欄を消す・AI の値に戻す
+- GitHub の作成の行を書き換える
 
 詳細: [specs/write-approval/spec.md](specs/write-approval/spec.md)
 

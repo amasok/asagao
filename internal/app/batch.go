@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// A batch of an agent's writes (Issue #294, openspec/changes/approval-edit-batch
+// A batch of an agent's writes (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch
 // design-batch.md 2・3 章): MCP's write_batch and `asagao batch run` give up to
 // approval.MaxBatch writes to Asana tasks in one call. Every write is checked before any
 // is written; then they are written in order by the use cases one write uses

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// A batch's approval on its screen (Issue #294, openspec/changes/approval-edit-batch
+// A batch's approval on its screen (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch
 // design-batch.md 6・7 章): the reason the agent gave in a frame of its own, each entry's
 // number and whether it was (or may have been) sent, and what discarding takes with it.
 

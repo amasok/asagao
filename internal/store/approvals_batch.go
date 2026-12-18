@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// A batch's approval (Issue #294, openspec/changes/approval-edit-batch design-batch.md 3
+// A batch's approval (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch design-batch.md 3
 // 章): app.Batch writes its writes in one call whose approval is made being built
 // (approval.Decision.Building: building = 1), so that it is never approved half written.
 // FinishBatch ends it once every write was queued;

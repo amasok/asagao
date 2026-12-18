@@ -25,7 +25,7 @@ import (
 )
 
 // A person changes an approval before approving it (Issue #294, openspec/changes/
-// approval-edit-batch design-edit.md 3 章), from a human entry point (the TUI): Edit
+// archive/2026-12-18-approval-edit-batch design-edit.md 3 章), from a human entry point (the TUI): Edit
 // changes the values of one entry as the person wrote them (EditDoc), Exclude takes
 // entries out with what goes with them (ExcludeClosure says what that is first). Both are
 // done only while the approval holds what was shown (Shown); then its fingerprint

@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// `asagao batch run` (Issue #294, openspec/changes/approval-edit-batch design-batch.md
+// `asagao batch run` (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch design-batch.md
 // 2.2): an agent's writes to Asana tasks, all checked before any is written, given in a
 // file as MCP's write_batch takes them. When they wait for approval they are one approval,
 // with the reason the agent gives.

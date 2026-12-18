@@ -21,7 +21,7 @@ import (
 )
 
 // Changing an approval before approving it (Issue #294 段 3, openspec/changes/
-// approval-edit-batch design-edit.md 1・2 章): on an approval's screen, e asks which change
+// archive/2026-12-18-approval-edit-batch design-edit.md 1・2 章): on an approval's screen, e asks which change
 // (its number) and opens the list of its fields (a draft: enter changes one, E writes them
 // all in $EDITOR, u puts one back, s saves them all at once); x asks which change, says
 // what goes with it (the changes of its groups, those that name a task it creates) and

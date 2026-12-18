@@ -11,7 +11,7 @@ import (
 )
 
 // The batches of an agent's writes and their reason (Issue #294, openspec/changes/
-// approval-edit-batch design-batch.md): write_batch and `asagao batch run` give up to
+// archive/2026-12-18-approval-edit-batch design-batch.md): write_batch and `asagao batch run` give up to
 // MaxBatch writes in one call, which wait for approval as one approval, with a reason the
 // agent wrote (its rationale).
 

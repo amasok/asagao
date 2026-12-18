@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// write_batch (Issue #294, openspec/changes/approval-edit-batch design-batch.md 2.1): up to
+// write_batch (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch design-batch.md 2.1): up to
 // 50 writes to Asana tasks in one call. Every write is checked first (with what
 // --allow-write allows of its op's tool); when the writes wait for approval they are one
 // approval, with the reason the agent gives; else they are written in order up to the

@@ -63,4 +63,4 @@
 - [x] 5.3 `internal/webui/assets` (`app.js`・`index.html`・`app.css`): 書き換えの欄 (入力・`textarea`・日付・チェックボックス・`select`・候補を引く入力)、「＋ 欄・変更を足す」、「この変更を外す」、preview の確かめ、passkey での保存、`✎` と AI の値。`textContent` だけで入れる
 - [x] 5.4 文書: `docs/web.md` と `docs/en/`
 - [x] 5.5 テスト: design.md 7 章の 13〜15 (CSRF・Origin・大きさ・UV・チャレンジの使い回し、`WebVerified` の無い web の ctx、TUI と web が同時に、preview と finish のあいだにキャッシュが変わったとき、options がほかのワークスペースのものを返さない)
-- [ ] 5.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-edit-batch -y`)、触った領域の `## Purpose` を見直し (web-approval の「承認のほかの書き込みをさせない」を「承認と、passkey で確かめた承認の書き換えのほかは書かせない」に、write-approval に書き換え・まとめ・理由を)、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 5.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-edit-batch -y`)、触った領域の `## Purpose` を見直し (web-approval の「承認のほかの書き込みをさせない」を「承認と、passkey で確かめた承認の書き換えのほかは書かせない」に、write-approval に書き換え・まとめ・理由を)、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

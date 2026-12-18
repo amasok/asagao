@@ -25,7 +25,7 @@ import (
 )
 
 // A person changes an approval in asagao web (Issue #294 段 5, openspec/changes/
-// approval-edit-batch design-web-edit.md): the browser sends a draft (WebDraft: fields
+// archive/2026-12-18-approval-edit-batch design-web-edit.md): the browser sends a draft (WebDraft: fields
 // changed, entries taken out, entries added, gids and texts only), the server previews it
 // (PreviewWebEdit: made and put back, nothing kept), then the passkey signs the SHA-256 of
 // an EditChallengeInput naming the approval, the fingerprint shown, the draft's digest
