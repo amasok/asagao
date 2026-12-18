@@ -11,7 +11,8 @@ import (
 // The fields a person changes, adds or removes of an entry of an approval (Issue #294,
 // openspec/changes/approval-edit-batch design-fields.md 2・6 章), by kind: as a person writes
 // them (a doc field: the description is one field, notes, whatever its payload holds), and
-// how (FieldType). Stage 4a has the entries of tasks; the others are taken out only.
+// how (FieldType). Stage 4a has the entries of tasks, 4b those of projects, sections, tags,
+// status updates, time and GitHub; the others are taken out only.
 
 // FieldType is how a person writes a field (design-fields.md 3 章).
 type FieldType string
@@ -32,6 +33,15 @@ const (
 	TypeCustomType   FieldType = "custom_type"   // a custom type of the task's projects
 	TypeCustomStatus FieldType = "custom_status" // a status of the custom type
 	TypeFieldValue   FieldType = "field"         // a custom field's value, as its type
+
+	// Stage 4b (design-fields.md 2・3 章): the entries of projects, sections, tags, status
+	// updates, time and GitHub.
+	TypeColor       FieldType = "color"        // a project's or a tag's color
+	TypeStatusType  FieldType = "status_type"  // on_track, at_risk, …
+	TypeNumber      FieldType = "number"       // minutes of a time entry
+	TypeMySection   FieldType = "my_section"   // a section of My Tasks
+	TypeGitHubValue FieldType = "github_value" // a GitHub Projects field's value, as its type
+	TypeRepo        FieldType = "repo"         // a GitHub repository ("owner/name")
 )
 
 // CustomFieldPrefix is the doc field of one custom field of a create (custom_fields.<gid>).
@@ -62,7 +72,25 @@ var kindDoc = map[outbox.Kind][]string{
 	outbox.KindSetCustomField:   {"value"},
 	outbox.KindAddComment:       {"text"},
 	outbox.KindUpdateStory:      {"text"},
+	// stage 4b
+	outbox.KindCreateStatus:       {"title", "text", "status_type"},
+	outbox.KindUpdateProject:      projectDoc,
+	outbox.KindUpdateProjectBrief: {"title", "text"},
+	outbox.KindCreateSection:      {"name", "before", "after"},
+	outbox.KindRenameSection:      {"name"},
+	outbox.KindInsertSection:      {"before", "after"},
+	outbox.KindUpdateTag:          {"name", "color"},
+	outbox.KindCreateEnumOption:   {"name"},
+	outbox.KindMoveMySection:      {"section"},
+	outbox.KindAddTimeEntry:       {"duration_minutes", "entered_on"},
+	outbox.KindUpdateTimeEntry:    {"duration_minutes", "entered_on"},
+	outbox.KindGitHubSetField:     {"value"},
+	outbox.KindGitHubCreateDraft:  {"title", "body"},
+	outbox.KindGitHubCreateIssue:  {"title", "body", "repo"},
 }
+
+// projectDoc are the doc fields of a project's update.
+var projectDoc = []string{"notes", "owner", "start_on", "due_on", "color"}
 
 // optional are the doc fields of each kind a person may add when it lacks them, or remove
 // (design-fields.md 1・6.1 章). A kind not here has no field to add or remove.
@@ -72,30 +100,64 @@ var optional = map[outbox.Kind][]string{
 	outbox.KindMoveTask:   {"insert_before", "insert_after"},
 	outbox.KindSetParent:  {"insert_before", "insert_after"},
 	outbox.KindAddProject: {"section"},
+	// stage 4b
+	outbox.KindUpdateProject:     projectDoc,
+	outbox.KindUpdateTag:         {"name", "color"},
+	outbox.KindGitHubCreateIssue: {"body"},
 }
+
+// addOnly are the kinds whose optional fields a person adds but does not remove (the
+// others' are removed too: design-fields.md 1 章).
+var addOnly = []outbox.Kind{outbox.KindUpdateTag, outbox.KindGitHubCreateIssue}
 
 // RowKinds are the kinds of entry a person may add to an approval (design-fields.md 6.1).
 var RowKinds = []outbox.Kind{outbox.KindAddTag, outbox.KindRemoveTag, outbox.KindAddFollower, outbox.KindRemoveFollower,
 	outbox.KindAddProject, outbox.KindRemoveProject, outbox.KindAddDependency, outbox.KindRemoveDependency,
 	outbox.KindSetCustomField, outbox.KindSetParent, outbox.KindMoveTask}
 
+// notTask are the kinds of entry changed whose target is not a task (a project, a section,
+// a tag, an option): no change of a task is added next to them.
+var notTask = []outbox.Kind{outbox.KindCreateStatus, outbox.KindUpdateProject, outbox.KindUpdateProjectBrief,
+	outbox.KindCreateSection, outbox.KindRenameSection, outbox.KindInsertSection, outbox.KindUpdateTag,
+	outbox.KindCreateEnumOption}
+
+// TargetIsTask reports whether an entry of kind k is about a task (an Asana task: the
+// changes a person adds are of it).
+func TargetIsTask(k outbox.Kind) bool {
+	return !slices.Contains(notTask, k) && !strings.HasPrefix(string(k), "github.")
+}
+
 // TypeOf is the type of doc field f of an entry of kind k.
 func TypeOf(k outbox.Kind, f string) FieldType {
 	switch {
+	case k == outbox.KindGitHubSetField && f == "value":
+		return TypeGitHubValue
+	case k == outbox.KindMoveMySection && f == "section":
+		return TypeMySection
+	case (k == outbox.KindCreateSection || k == outbox.KindInsertSection) && (f == "before" || f == "after"):
+		return TypeSection
 	case strings.HasPrefix(f, CustomFieldPrefix), f == "value":
 		return TypeFieldValue
 	}
 	switch f {
-	case "name":
+	case "name", "title":
 		return TypeText
-	case "notes", "text":
+	case "notes", "text", "body":
 		return TypeLong
-	case "due_on", "start_on":
+	case "due_on", "start_on", "entered_on":
 		return TypeDate
 	case "completed", "liked":
 		return TypeBool
-	case "assignee", "user":
+	case "assignee", "user", "owner":
 		return TypePerson
+	case "color":
+		return TypeColor
+	case "status_type":
+		return TypeStatusType
+	case "duration_minutes":
+		return TypeNumber
+	case "repo":
+		return TypeRepo
 	case "project":
 		return TypeProject
 	case "section":
@@ -200,7 +262,7 @@ func Removable(op outbox.Op, f string) bool {
 	if op.Kind == outbox.KindCreateTask && strings.HasPrefix(f, CustomFieldPrefix) {
 		return has(op.Payload, f)
 	}
-	return slices.Contains(optional[op.Kind], f) && has(op.Payload, f)
+	return !slices.Contains(addOnly, op.Kind) && slices.Contains(optional[op.Kind], f) && has(op.Payload, f)
 }
 
 // EditableFields are the payload keys of entry op a person may change (those of its doc

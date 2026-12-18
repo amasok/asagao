@@ -60,6 +60,9 @@ func saveBaseTx(ctx context.Context, tx *sql.Tx, id int64, base map[string]any) 
 // editWorkspaceTx is the workspace of the task entry op changes (a create's own, or its
 // parent's): "" when it is not known (then a value is not refused for it).
 func editWorkspaceTx(ctx context.Context, tx *sql.Tx, op Op) (string, error) {
+	if ws := objectWorkspaceTx(ctx, tx, op); ws != "" {
+		return ws, nil
+	}
 	if op.Kind == OpCreateTask {
 		if ws := outbox.FieldStr(op, "workspace"); ws != "" {
 			return ws, nil
@@ -252,11 +255,21 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 			names[k] = v
 		}
 	}
+	if err := checkGitHubLoginTx(ctx, tx, op); err != nil {
+		return err
+	}
 	for _, k := range touched {
 		v, holds := outbox.Field(*next, k)
 		s, _ := v.(string)
 		if !holds {
 			continue
+		}
+		if isObjectKind(op.Kind) {
+			if handled, err := checkObjectFieldTx(ctx, tx, a, ws, op, next, k, v, names); err != nil {
+				return err
+			} else if handled {
+				continue
+			}
 		}
 		switch k {
 		case "assignee", "user":
@@ -621,6 +634,9 @@ func entryKeys(op Op) []string {
 	case OpSetParent:
 		return []string{"parent"}
 	}
+	if ks := objectKeys(op, slices.Sorted(maps.Keys(outbox.PayloadFields(op)))); ks != nil {
+		return ks
+	}
 	return fieldKeys(op)
 }
 
@@ -749,8 +765,11 @@ func zeroField(k string) any {
 // to none), next's done as it is queued (its base made again where its value decides it:
 // a field added, a move to another project), and what was queued later on the task done
 // again. next's Base is written here, not saved.
-func refreshEntryTx(ctx context.Context, tx *sql.Tx, op Op, next *Op, touched []string) error {
+func refreshEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
 	g := op.TaskGID
+	if isObjectKind(op.Kind) {
+		return refreshObjectTx(ctx, tx, a, op, next, touched)
+	}
 	switch op.Kind {
 	case OpAddComment, OpUpdateStory: // (applyEditTx)
 		return nil
@@ -761,8 +780,8 @@ func refreshEntryTx(ctx context.Context, tx *sql.Tx, op Op, next *Op, touched []
 		}
 		restore := map[string]any{}
 		for _, k := range touched {
-			if _, ok := next.Base[k]; !ok { // a field added: its before is the cache's now
-				next.Base[k] = cur[k]
+			if _, ok := next.Base[k]; !ok { // a field added: its before is what was before this entry
+				next.Base[k] = beforeValue(a, op, k, cur[k])
 			}
 			restore[k] = next.Base[k]
 			if _, holds := outbox.Field(*next, k); !holds {
@@ -893,7 +912,7 @@ func rebaseSameApprovalTx(ctx context.Context, tx *sql.Tx, a editedApproval, op,
 		}
 		changed := false
 		switch op.Kind {
-		case OpUpdateTask:
+		case OpUpdateTask, OpUpdateProject, OpUpdateTag:
 			for _, k := range touched {
 				if _, ok := outbox.Field(l, k); !ok {
 					continue
@@ -905,7 +924,7 @@ func rebaseSameApprovalTx(ctx context.Context, tx *sql.Tx, a editedApproval, op,
 				}
 				changed = true
 			}
-		case OpSetCustomField:
+		case OpSetCustomField, outbox.KindGitHubSetField:
 			if outbox.FieldStr(l, "field") == outbox.FieldStr(next, "field") {
 				base["value"], _ = outbox.Field(next, "value")
 				base["display"], _ = outbox.Field(next, "display")
@@ -923,5 +942,9 @@ func rebaseSameApprovalTx(ctx context.Context, tx *sql.Tx, a editedApproval, op,
 
 // nothingLeft reports whether entry next would send nothing (an update without a field).
 func nothingLeft(next Op) bool {
-	return next.Kind == OpUpdateTask && len(outbox.PayloadFields(next)) == 0
+	switch next.Kind {
+	case OpUpdateTask, OpUpdateProject, OpUpdateTag:
+		return len(approval.DocFields(next)) == 0
+	}
+	return false
 }

@@ -149,8 +149,14 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		}
 		var touched, drop []string
 		upd := map[string]any{}
+		agent := a.edits.Entries[strconv.Itoa(r.Seq)].AgentAfter
 		for _, k := range slices.Sorted(maps.Keys(set)) {
-			if set[k] == nil && !(op.Kind == OpSetCustomField && k == "value") { // (a field not sent is removed: Remove; a field's value none clears it)
+			agentNil := false
+			if v, ok := agent[k]; ok && v == nil { // (back at the agent's value: none)
+				agentNil = true
+			}
+			// (a field not sent is removed: Remove; a field's value none clears it)
+			if set[k] == nil && !agentNil && !((op.Kind == OpSetCustomField || op.Kind == outbox.KindGitHubSetField) && k == "value") {
 				return &approval.NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind), Field: k}
 			}
 			if old, ok := outbox.Field(op, k); ok && sameJSON(old, set[k]) {
@@ -207,7 +213,7 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		for _, k := range []string{"start_on", "due_on", "resource_subtype"} {
 			if slices.Contains(touched, k) {
 				v, ok := outbox.Field(next, k)
-				if !ok {
+				if !ok || v == nil { // (none: an agent's null, put back)
 					v = zeroField(k)
 				}
 				dates[k] = v
@@ -216,8 +222,15 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		if err := checkEditDatesTx(ctx, tx, op, dates); err != nil {
 			return err
 		}
+		if err := checkProjectDatesTx(ctx, tx, next, touched); err != nil {
+			return err
+		}
 		keys := touched
-		if op.Kind != OpUpdateTask && op.Kind != OpCreateTask {
+		switch {
+		case op.Kind == OpUpdateTask || op.Kind == OpCreateTask:
+		case objectKeys(op, touched) != nil:
+			keys = objectKeys(op, touched)
+		default:
 			keys = append(entryKeys(op), entryKeys(next)...)
 		}
 		if err := stackedLaterTx(ctx, tx, op, keys, nil); err != nil {
@@ -253,7 +266,7 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET payload = ? WHERE id = ?", string(b), op.ID); err != nil {
 			return err
 		}
-		if err := refreshEntryTx(ctx, tx, op, &next, touched); err != nil {
+		if err := refreshEntryTx(ctx, tx, a, op, &next, touched); err != nil {
 			return err
 		}
 		if err := saveBaseTx(ctx, tx, op.ID, next.Base); err != nil {

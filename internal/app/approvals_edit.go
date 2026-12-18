@@ -13,7 +13,11 @@ import (
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/domain/timetrack"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -35,6 +39,7 @@ type ApprovalEditStore interface {
 	ApprovalEditOptions(ctx context.Context, q readmodel.EditOptionsQuery) ([]readmodel.EditOption, error)
 	ResolveUser(ctx context.Context, arg string) (string, error)
 	ParseCustomFieldValue(ctx context.Context, fieldGID string, input any, now time.Time) (any, error)
+	GitHubFieldDef(ctx context.Context, projectID, field string) (ghmodel.ProjectField, error)
 }
 
 // EditDoc is an entry's fields as a person reads and writes them (approval.DocFields:
@@ -49,6 +54,8 @@ var (
 	tEditBadBool   = i18n.New("completed は true か false です: %s", "completed is true or false: %s")
 	tEditNoText    = i18n.New("承認の書き換えに使う文の変換がありません", "no text conversion to change an approval with")
 	tEditNeedValue = i18n.New("%s を選んでください (送らないなら消す d)", "choose the %s (or remove it with d)")
+	tEditBadChoice = i18n.New("%s に %s は使えません", "%[2]s cannot be the %[1]s")
+	tEditTitleLong = i18n.New("題は %d 文字までです (%d 文字あります)", "a title is up to %d characters (it has %d)")
 )
 
 // Edit changes entry seq of approval shown.ID, by the human entry point of ctx: the fields
@@ -271,10 +278,68 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 		if err != nil {
 			return err
 		}
-		if g == "" && f != "assignee" {
+		if g == "" && f != "assignee" && f != "owner" {
 			return i18n.Errorf(tEditNeedValue, f)
 		}
 		set[f] = g
+		return nil
+	case approval.TypeColor:
+		var c string
+		var err error
+		if op.Kind == outbox.KindUpdateTag {
+			c, err = tag.NormalizeColor(strings.TrimSpace(v))
+		} else {
+			c, err = project.NormalizeColor(strings.TrimSpace(v))
+		}
+		if err != nil {
+			return err
+		}
+		set[f] = c
+		return nil
+	case approval.TypeStatusType:
+		v = strings.TrimSpace(v)
+		if !project.IsStatusType(v) {
+			return i18n.Errorf(tEditBadChoice, f, v)
+		}
+		set[f] = v
+		return nil
+	case approval.TypeNumber: // a time entry's minutes
+		n, err := timetrack.ParseDuration(strings.TrimSpace(v))
+		if err != nil {
+			return err
+		}
+		set[f] = n
+		return nil
+	case approval.TypeRepo:
+		v = strings.ToLower(strings.TrimSpace(v))
+		if !outbox.ValidGitHubRepo(v) {
+			return i18n.Errorf(tEditBadChoice, f, v)
+		}
+		set[f] = v
+		return nil
+	case approval.TypeGitHubValue:
+		project, _ := op.Payload["project"].(string)
+		field, _ := op.Payload["field"].(string)
+		def, err := es.GitHubFieldDef(ctx, project, field)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(v) == "" { // none: the field is cleared
+			set["value"] = nil
+			return nil
+		}
+		val, _, err := fieldValue(def, v, a.now)
+		if err != nil {
+			return err
+		}
+		set["value"] = val
+		return nil
+	case approval.TypeMySection:
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return i18n.Errorf(tEditNeedValue, f)
+		}
+		set[f] = v
 		return nil
 	case approval.TypeProject, approval.TypeSection, approval.TypeTask, approval.TypeTag,
 		approval.TypeCustomType, approval.TypeCustomStatus:
@@ -307,6 +372,7 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 		set["value"] = val
 		return nil
 	}
+	github := op.Kind == outbox.KindGitHubCreateDraft || op.Kind == outbox.KindGitHubCreateIssue
 	switch f {
 	case "name":
 		v = strings.TrimSpace(v)
@@ -314,9 +380,29 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 			return err
 		}
 		set["name"] = v
-	case "due_on", "start_on":
+	case "title":
+		if github { // the markers taken out, one line (design-fields.md 3 章)
+			v = outbox.GitHubTitle(outbox.StripGitHubMarkers(v))
+			if err := outbox.CheckGitHubTitle(v); err != nil {
+				return err
+			}
+			set["title"] = v
+			return nil
+		}
+		v = strings.TrimSpace(v)
+		if n := utf8.RuneCountInString(v); n > desk.MaxNameLen {
+			return i18n.Errorf(tEditTitleLong, desk.MaxNameLen, n)
+		}
+		set["title"] = v
+	case "body": // a GitHub send's: the store puts its marker back last
+		v = strings.TrimSpace(outbox.StripGitHubMarkers(v))
+		if n := utf8.RuneCountInString(v); n > outbox.MaxGitHubBody {
+			return outbox.ErrGitHubBody
+		}
+		set["body"] = v
+	case "due_on", "start_on", "entered_on":
 		d, err := dates.Parse(strings.TrimSpace(v), a.now())
-		if err != nil {
+		if err != nil || f == "entered_on" && d == "" {
 			return i18n.Errorf(tEditBadDate, f, v)
 		}
 		set[f] = d
@@ -360,6 +446,20 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 				return i18n.Errorf(tEditNoText)
 			}
 			html, plain := a.Text.Comment(v)
+			switch op.Kind {
+			case outbox.KindCreateStatus:
+				html, plain = a.Text.StatusUpdate(v)
+			case outbox.KindUpdateProjectBrief: // (its tables and embeds as the agent's kept)
+				bt, ok := a.Text.(BriefText)
+				if !ok {
+					return i18n.Errorf(tEditNoText)
+				}
+				original, _ := op.Payload["html_text"].(string)
+				var err error
+				if html, plain, err = bt.ProjectBrief(v, original); err != nil {
+					return err
+				}
+			}
 			set["html_text"] = html
 			if has("text") {
 				set["text"] = plain

@@ -22,9 +22,29 @@ func (s *Store) ApprovalEditOptions(ctx context.Context, q readmodel.EditOptions
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
+	if ws == "" { // a project's entry (its owner)
+		_ = s.db.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", q.Target).Scan(&ws)
+	}
 	var query string
 	var args []any
 	switch approval.FieldType(q.Type) {
+	case approval.TypeMySection:
+		query, args = "SELECT gid, name FROM my_task_sections WHERE ? = '' OR workspace_gid = ? ORDER BY position", []any{ws, ws}
+	case approval.TypeRepo:
+		query = gitHubReposQuery
+	case approval.TypeGitHubValue:
+		f, _, err := githubFieldDefTx(ctx, s.db, q.Project, q.FieldGID)
+		if err != nil {
+			return nil, err
+		}
+		var out []readmodel.EditOption
+		for _, o := range f.Options {
+			out = append(out, readmodel.EditOption{GID: o.ID, Name: o.Name})
+		}
+		for _, it := range f.Iterations {
+			out = append(out, readmodel.EditOption{GID: it.ID, Name: it.Title})
+		}
+		return out, nil
 	case approval.TypePerson:
 		query = `SELECT u.gid, CASE WHEN u.name <> '' THEN u.name ELSE u.email END FROM users u
 			WHERE (u.name <> '' OR u.email <> '') AND (?1 = '' OR u.gid = COALESCE((SELECT value FROM sync_state WHERE key = ?2), '') OR

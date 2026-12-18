@@ -125,8 +125,11 @@ func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[
 	for _, e := range sc.Entries {
 		_, named := approvalOpView(e.Op, nil, nil)
 		gids = append(gids, named...)
-		for _, k := range []string{"assignee"} {
+		for _, k := range []string{"assignee", "owner"} {
 			if s, ok := e.Before[k].(string); ok {
+				gids = append(gids, s)
+			}
+			if s, ok := e.Op.Payload[k].(string); ok { // (the edit list names them too)
 				gids = append(gids, s)
 			}
 		}
@@ -262,12 +265,14 @@ func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits)
 		}
 	}
 	// the fields removed: not sent, the agent's value kept
-	for _, k := range e.Removed {
-		if op.Kind == outbox.KindUpdateTask || op.Kind == outbox.KindUpdateProject {
+	for _, k := range e.Removed { // (any kind's: a create's fields too)
+		if i := slices.IndexFunc(v.Fields, func(f readmodel.ApprovalFieldView) bool { return f.Name == k }); i >= 0 {
+			v.Fields[i].RemovedByHuman, v.Fields[i].AgentAfter = true, e.AgentAfter[k]
+		} else {
 			v.Fields = append(v.Fields, readmodel.ApprovalFieldView{Name: k, Before: approvalBefore(op)[k],
 				AgentAfter: e.AgentAfter[k], RemovedByHuman: true})
-			shown[k] = true
 		}
+		shown[k] = true
 	}
 	for _, k := range e.Added {
 		if !shown[k] {

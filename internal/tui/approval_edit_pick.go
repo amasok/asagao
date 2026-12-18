@@ -9,6 +9,8 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/domain/tag"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -108,7 +110,8 @@ func chosen(typ approval.FieldType) bool {
 	switch typ {
 	case approval.TypePerson, approval.TypeProject, approval.TypeSection, approval.TypeTask, approval.TypeTag,
 		approval.TypeCustomType, approval.TypeCustomStatus, approval.TypeSubtype, approval.TypeApproval,
-		approval.TypeFieldValue, "custom_field":
+		approval.TypeFieldValue, "custom_field", approval.TypeColor, approval.TypeStatusType, approval.TypeMySection,
+		approval.TypeGitHubValue, approval.TypeRepo:
 		return true
 	}
 	return false
@@ -118,9 +121,24 @@ func chosen(typ approval.FieldType) bool {
 // being added (e.row): the fixed ones at once, the others read from the cache.
 func (m *Model) openPick(v *approvalView, field string, typ approval.FieldType) tea.Cmd {
 	e := v.edit
-	p := &apvPick{field: field, typ: typ, none: e.row == nil && (field == "assignee" || field == "parent" || strings.HasPrefix(field, "insert_"))}
+	p := &apvPick{field: field, typ: typ, none: e.row == nil && (field == "assignee" || field == "parent" || field == "owner" ||
+		strings.HasPrefix(field, "insert_") || typ == approval.TypeGitHubValue)}
 	e.pick = p
 	switch typ {
+	case approval.TypeColor:
+		colors := project.Colors
+		if e.kind == outbox.KindUpdateTag {
+			colors = append(slices.Clone(tag.Colors), "none")
+		}
+		for _, c := range colors {
+			p.opts = append(p.opts, readmodel.EditOption{GID: c, Name: c})
+		}
+		return nil
+	case approval.TypeStatusType:
+		for _, s := range project.StatusTypes {
+			p.opts = append(p.opts, readmodel.EditOption{GID: s, Name: s})
+		}
+		return nil
 	case approval.TypeSubtype:
 		for _, s := range task.Subtypes {
 			p.opts = append(p.opts, readmodel.EditOption{GID: s, Name: s})
@@ -174,7 +192,7 @@ func (m *Model) onApvOptions(msg apvOptionsMsg) tea.Cmd {
 		return nil
 	}
 	p.opts = msg.opts
-	if len(p.opts) == 0 && p.typ == approval.TypeFieldValue { // typed, as its type reads it
+	if len(p.opts) == 0 && (p.typ == approval.TypeFieldValue || p.typ == approval.TypeGitHubValue) { // typed, as its type reads it
 		e.pick = nil
 		s := ""
 		if e.row == nil {
@@ -196,7 +214,10 @@ func (m *Model) openApvPlus(v *approvalView) tea.Cmd {
 			p.opts = append(p.opts, readmodel.EditOption{GID: "field:" + f, Name: fieldLabel(l, f) + "  " + tApvPlusField.In(l)})
 		}
 	}
-	if e.target != "" && e.op.Place != outbox.PlaceGitHub {
+	if e.kind == outbox.KindCreateTask { // a custom field of the task it creates (chosen, then its value)
+		p.opts = append(p.opts, readmodel.EditOption{GID: "cf:", Name: tApvPlusCustomField.In(l) + "  " + tApvPlusField.In(l)})
+	}
+	if e.target != "" && e.op.Place != outbox.PlaceGitHub && approval.TargetIsTask(e.kind) {
 		for _, k := range approval.RowKinds {
 			p.opts = append(p.opts, readmodel.EditOption{GID: "row:" + string(k),
 				Name: format.DescribeChange(l, outbox.Op{Kind: k}) + "  " + tApvPlusRow.In(l)})
@@ -256,6 +277,22 @@ func (m *Model) choose(v *approvalView, o readmodel.EditOption) tea.Cmd {
 	p := e.pick
 	e.pick = nil
 	switch {
+	case p.plus && o.GID == "cf:":
+		return m.openPick(v, plusCustomField, "custom_field")
+	case p.field == plusCustomField: // the custom field chosen: its value next
+		f := approval.CustomFieldPrefix + o.GID
+		if i := slices.Index(e.fields, f); i >= 0 {
+			e.cursor = i
+		} else {
+			e.fields = append(e.fields, f)
+			e.draft[f] = ""
+			e.cursor = len(e.fields) - 1
+		}
+		if e.fieldNames == nil {
+			e.fieldNames = map[string]string{}
+		}
+		e.fieldNames[f] = o.Name
+		return m.editField(v, f)
 	case p.plus:
 		if f, ok := strings.CutPrefix(o.GID, "field:"); ok {
 			e.fields = append(e.fields, f)

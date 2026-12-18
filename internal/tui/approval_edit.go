@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -53,7 +54,12 @@ type apvEdit struct {
 	reselect        []string
 	pick            *apvPick
 	row             *apvRow
+	// fieldNames are the names of the custom fields added to a create (+), by doc field.
+	fieldNames map[string]string
 }
+
+// plusCustomField is the list of the custom fields + adds to a create (its field).
+const plusCustomField = "+custom_field"
 
 // maxApvDoc is the largest file of a change read back from the editor.
 const maxApvDoc = 256 << 10
@@ -367,7 +373,7 @@ func (m *Model) pickSeq(v *approvalView, key string, seq int) tea.Cmd {
 		}
 	}
 	v.edit = &apvEdit{seq: seq, kind: op.Kind, target: op.TaskGID, op: op, fields: fields, shown: doc, draft: copyDoc(doc),
-		removed: map[string]bool{}, revert: map[string]bool{}, labels: labelsOf(op)}
+		removed: map[string]bool{}, revert: map[string]bool{}, labels: labelsOf(op), fieldNames: map[string]string{}}
 	m.status = ""
 	return nil
 }
@@ -391,7 +397,12 @@ func docOf(op outbox.Op) app.EditDoc {
 			doc[f] = str("text")
 			if h := str("html_text"); h != "" {
 				doc[f] = richtext.ToEditableMarkdown(h)
+				if op.Kind == outbox.KindUpdateProjectBrief { // (its tables and embeds kept as blocks)
+					doc[f] = richtext.BriefToEditableMarkdown(h, nil)
+				}
 			}
+		case "body": // a GitHub send's: without its marker (put back when it is saved)
+			doc[f] = outbox.GitHubEditableBody(str("body"), str("marker"))
 		default:
 			if g, ok := strings.CutPrefix(f, approval.CustomFieldPrefix); ok {
 				cf, _ := op.Payload["custom_fields"].(map[string]any)
@@ -456,7 +467,18 @@ func copyDoc(d app.EditDoc) app.EditDoc {
 }
 
 // longField reports whether field f is written in the editor only (a description, a text).
-func longField(f string) bool { return f == "notes" || f == "text" }
+func longField(f string) bool { return f == "notes" || f == "text" || f == "body" }
+
+// textOf is the text of fields written as the file's whole (a comment's, a status update's
+// or a brief's text, a GitHub send's body): "" when none is.
+func textOf(fields []string) string {
+	for _, f := range []string{"text", "body"} {
+		if slices.Contains(fields, f) {
+			return f
+		}
+	}
+	return ""
+}
 
 // handleApprovalEditKey is a key of the list of a change's fields.
 func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
@@ -593,7 +615,26 @@ func fieldLabel(l i18n.Lang, f string) string {
 	if s := format.FieldLabel(l, f); s != "" {
 		return s
 	}
+	if t, ok := tApvFieldLabels[f]; ok {
+		return t.In(l)
+	}
 	return f
+}
+
+// cachedName is the name the cache has of value g of field f of v's change (a person, a
+// task): "" when it has none. (Asana's strings: the store's reads take the terminal's
+// control characters out; the caller shows it through one.)
+func (v *approvalView) cachedName(kind outbox.Kind, f, g string) string {
+	if g == "" {
+		return ""
+	}
+	switch approval.TypeOf(kind, f) {
+	case approval.TypePerson:
+		return termsafe.String(v.people[g])
+	case approval.TypeTask:
+		return termsafe.String(v.names[g].name)
+	}
+	return ""
 }
 
 // savedRemoved reports whether f is a field a person removed before (listed to be put back).
@@ -713,9 +754,9 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
 	var b strings.Builder
 	fields := e.inEditor()
-	if slices.Contains(fields, "text") {
+	if tf := textOf(fields); tf != "" {
 		b.WriteString(tApvDocTextHead.F(l, shortID(id), e.seq, string(e.kind)))
-		b.WriteString(e.draft["text"])
+		b.WriteString(e.draft[tf])
 		b.WriteString("\n")
 		return b.String()
 	}
@@ -775,7 +816,7 @@ func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	doc := copyDoc(e.draft)
 	fields := e.inEditor()
-	if slices.Contains(fields, "text") {
+	if tf := textOf(fields); tf != "" {
 		// the head as it was written (in either language): its 2 lines, and only those
 		if first, rest, ok := strings.Cut(s, "\n"); ok && strings.HasPrefix(first, "# asagao:") {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
@@ -786,7 +827,7 @@ func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 				}
 			}
 		}
-		doc["text"] = strings.TrimSpace(s)
+		doc[tf] = strings.TrimSpace(s)
 		return doc, nil
 	}
 	lines := strings.Split(s, "\n")
@@ -868,8 +909,17 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 	labelW := 12
 	for i, f := range e.fields {
 		label := fieldLabel(l, f)
+		if n := e.fieldNames[f]; n != "" {
+			label = n
+		}
 		shown := e.shownText(f)
+		if n := v.cachedName(e.kind, f, e.shown[f]); n != "" && shown == e.shown[f] {
+			shown = n
+		}
 		val := e.valueText(f)
+		if n := v.cachedName(e.kind, f, e.draft[f]); n != "" && e.labels[f] == "" {
+			val = one(n)
+		}
 		if longField(f) {
 			n := strings.Count(e.draft[f], "\n") + 1
 			if e.draft[f] == "" {
