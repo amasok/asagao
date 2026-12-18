@@ -19,7 +19,7 @@
 ## ADDED Requirements
 
 ### Requirement: ローカルのマイルストーン
-ローカルのタスクは種類 `default_task` か `milestone` を持ち、MCP の `create_task` (`local_only` か `desk:` の置き先)・`update_task`、CLI の `task create --local-only --type`・`task update --type`、TUI のクイック追加の `type:<種類>` と詳細の「種類」で決められなければならない (MUST)。今あるローカルのタスクは `default_task` とする。`get_task`・`list_tasks`・`task show --json`・`task list --json` のローカルの行は、その種類を `resource_subtype` で返す。`--allow-write` で許可を絞ったサーバーでは、ローカルの作成の種類も `update_task` の `resource_subtype` の許可に従う。
+ローカルのタスクは種類 `default_task` か `milestone` を持ち、MCP の `create_task` (`local_only` か `desk:` の置き先)・`update_task`、CLI の `task create --local-only --type`・`task type`、TUI のクイック追加の `type:<種類>` と詳細の「種類」で決められなければならない (MUST)。今あるローカルのタスクは `default_task` とする。`get_task`・`list_tasks`・`task show --json`・`task list --json` のローカルの行は、その種類を `resource_subtype` で返す。`--allow-write` で許可を絞ったサーバーでは、ローカルの作成の種類も `update_task` の `resource_subtype` の許可に従う。
 根拠: Issue #293 (design.md 2・3・4 章)
 
 #### Scenario: ローカルにマイルストーンを作る
@@ -39,7 +39,7 @@
 - **THEN** 1 回目は何も変えずに断り、2 回目は開始日が消えてマイルストーンになる
 
 ### Requirement: 上げるときに種類を保つ
-`send_to_asana` (CLI の `task send`、TUI の `~`) は、上げるタスクとサブタスクのそれぞれを、ローカルの種類のまま Asana に作らなければならない (MUST)。マイルストーンは作成の 1 回の呼び出しで `resource_subtype: milestone` にし、作ったあとに変えない。`dry_run` は上げるタスクと残るサブタスクのそれぞれに `resource_subtype` を返す。上げたときの種類を送った記録に残し、上げられずにローカルに戻るときは、その間に変えた種類がタスクかマイルストーンなら書き戻し、それ以外なら上げたときの種類のまま残す。`copy_to_local` は Asana のマイルストーンをマイルストーンのまま写し、承認とカスタムタイプは普通のタスクとして写して `dropped` に `resource_subtype` を入れる。`send_to_github` は種類を運ばない。
+`send_to_asana` (CLI の `task send`、TUI の `~`) は、上げるタスクとサブタスクのそれぞれを、ローカルの種類のまま Asana に作らなければならない (MUST)。マイルストーンは作成の 1 回の呼び出しで `resource_subtype: milestone` にし、作ったあとに変えない。`dry_run` (タスクとプロジェクトを上げるときの両方) は上げるタスクと残るサブタスクのそれぞれに `resource_subtype` を返す。上げたときの種類を送った記録に残し、上げられずにローカルに戻るときは、その間に変えた種類がタスクかマイルストーンなら書き戻し、それ以外なら上げたときの種類のまま残す。`copy_to_local` は Asana のマイルストーンをマイルストーンのまま写し、承認とカスタムタイプは普通のタスクとして写して `dropped` に `resource_subtype` を入れる。`send_to_github` は種類を運ばない。
 根拠: Issue #293 (design.md 5 章)
 
 #### Scenario: マイルストーンをサブタスクごと上げる
@@ -55,7 +55,7 @@
 - **THEN** ローカルにマイルストーンとして写り、`dropped` に `resource_subtype` は入らない
 
 ### Requirement: TUI でローカルのマイルストーンを示す
-TUI は、ローカルのマイルストーンを、一覧・ボード・タイムラインで Asana のマイルストーンと同じく名前の頭の金色の `◆` で示し (Asana のタスクに混じるときは `⌂` のあと)、詳細に「種類」を出さなければならない (MUST)。詳細の「種類」の選び窓は、ローカルのタスクではタスクとマイルストーンだけを並べる。上げる確認は、マイルストーンのまま上げることと、サブタスクのうちのマイルストーンの数を書く。
+TUI は、ローカルのマイルストーンを、一覧・ボード (複数行と 1 行のカード)・タイムラインで Asana のマイルストーンと同じく名前の頭の金色の `◆` で示し (Asana のタスクに混じるときは、カードでも `⌂` のあと)、詳細に「種類」を出さなければならない (MUST)。詳細の「種類」の選び窓は、ローカルのタスクではタスクとマイルストーンだけを並べる。上げる確認は、マイルストーンのまま上げることと、サブタスクのうちのマイルストーンの数を書く。
 根拠: Issue #293 (design.md 6 章)
 
 #### Scenario: ローカルのプロジェクトの一覧

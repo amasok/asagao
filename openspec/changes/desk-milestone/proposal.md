@@ -11,7 +11,7 @@
 ## 何を変えるか
 
 - **ローカルのタスクに種類を持たせる** (design.md 2 章): `desk_tasks.resource_subtype` (`default_task` か `milestone`)。マイルストーンは Asana と同じく開始日を持てない。承認 (`approval`) とカスタムタイプは、今までどおりローカルでは断る。
-- **作る・変える** (design.md 3 章): MCP の `create_task(local_only: true, resource_subtype: "milestone")`、CLI の `task create --local-only --type milestone`、TUI のクイック追加の `type:milestone`。作ったあとの種類の変更 (`update_task`・`task update --type`・TUI の詳細の「種類」) もローカルで受ける。
+- **作る・変える** (design.md 3 章): MCP の `create_task(local_only: true, resource_subtype: "milestone")`、CLI の `task create --local-only --type milestone`、TUI のクイック追加の `type:milestone`。作ったあとの種類の変更 (`update_task`・`task type`・TUI の詳細の「種類」) もローカルで受ける。
 - **読む** (design.md 4 章): `get_task`・`list_tasks`・`task show`・`task list` のローカルの行の `resource_subtype` に本当の種類を返す (今は常に `default_task`)。種類での絞り込み (`resource_subtype: milestone`・`--type milestone`) にローカルの行も入れる。
 - **上げる** (design.md 5 章): `send_to_asana` は、上げるタスクとサブタスクのそれぞれの種類を保って Asana に作る。`dry_run` の各タスクに `resource_subtype` を出す。上げられずにローカルに戻るときと、Asana にあるか照合するときも種類を扱う。
 - **写す・移す** (design.md 5.4): `copy_to_local` で Asana のマイルストーンを写すと、マイルストーンのまま写す。
@@ -26,5 +26,5 @@
 
 ## やらないこと
 
-- 承認 (`approval`) の種類をローカルで持つこと (決めること 1)。承認の状態 (`approval_status`) をローカルで持つ必要があり、手元で「承認済み」を決めて上げる流れが Asana の承認の意味と合わないため。
+- 承認 (`approval`) の種類をローカルで持つこと (要望者と決めた。design.md 2.1)。承認の状態 (`approval_status`) をローカルで持つ必要があり、手元で「承認済み」を決めて上げる流れが Asana の承認の意味と合わないため。
 - カスタムタイプ (#59) をローカルで持つこと。プロジェクトに属すもので、ローカルのプロジェクトには無い。
