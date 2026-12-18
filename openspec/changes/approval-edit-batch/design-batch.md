@@ -40,21 +40,24 @@ design.md 1 章の「まとまりの作り方」「一部の失敗」「理由�
 {
   "sent": false, "awaiting_approval": true, "approval_id": "apv_k3m9…", "fingerprint": "3f9a1c0e7b2d",
   "writes": [
-    {"n": 1, "op": "create_task", "ref": "m1", "gid": "local:7c1d…"},
-    {"n": 2, "op": "set_parent", "gid": "1209876543210"},
-    {"n": 3, "op": "set_parent", "gid": "1209876543211"},
-    {"n": 4, "op": "update_task", "gid": "1209876543210"},
-    {"n": 5, "op": "add_comment", "gid": "1209876543210"}
+    {"n": 1, "op": "create_task", "ref": "m1", "gid": "local:7c1d…", "seqs": [1]},
+    {"n": 2, "op": "set_parent", "gid": "1209876543210", "seqs": [2]},
+    {"n": 3, "op": "set_parent", "gid": "1209876543211", "seqs": [3]},
+    {"n": 4, "op": "update_task", "gid": "1209876543210", "seqs": [4]},
+    {"n": 5, "op": "add_comment", "gid": "1209876543210", "seqs": [5]}
   ],
   "reason_kept": true,
   "note": "ユーザーが asagao の TUI で承認するまで待ちます。…"
 }
 ```
 
+- **言葉**: 「件」はエージェントが渡した書き込み 1 つ (`writes[]` の 1 つ、番号 `n`)。「行」は承認の中の outbox の行 (番号 `seq` = `approval_seq`)。1 件が 0〜複数の行になる (`update_task` のタグとフィールドは複数の行、前の件と同じ欄は前の行にまとまる)。答えの `seqs` はその件が入った行の番号、前の件の行にまとまったときは `folded_into: <seq>`、変える値が無かった件は `seqs: []`。`get_approval` の `ops[]` には、その行を作った件の番号 `input_n` (まとまった行は最初の件) を載せる。TUI の `[n]` は行の番号 (`seq`)。
 - `writes` は 1〜50 件。`op` は `create_task`・`update_task`・`move_task`・`set_parent`・`add_comment` だけ (どれもタスクへの書き込みで、マイルストーンは `create_task`・`update_task` の `resource_subtype`)。
 - `args` は同じ名前の道具の引数の一部 (2.3)。各道具の `dry_run`・`confirm`・`local_only` は `args` に書けない (書けば断る)。
 - `dry_run: true` は何も書かず、全部を確かめて、積む予定 (各件の種類・対象・変える欄) を返す。`[write] require_confirm` のとき、コメント・カスタムフィールドを含むまとめは、まとめの dry run が返す `confirm` (まとめ全体の中身から作る) を求める。
-- `--read-only` では出さない。道具の説明と案内に「承認が要るとき、全部が 1 つの承認になる」「人は承認の前に書き換え・外すことがある。結果は `get_approval` で読む」と書く。
+- `--read-only` では出さない。`--pull-only` では隠さない (outbox を通るので、ほかの書き込みと同じく積むだけで送らない)。
+- **許可 (`--allow-write`)**: `write_batch` を `internal/mcpserver/allow.go` の `writeTools` に足す。`--allow-write` のときは、`write_batch` を名前で許したときだけ出す (`*` か、5 種類の道具を許しただけでは出さない)。出したときも、中の各件を、その `op` の道具を呼んだときと同じ `WriteAllow` の確かめ (`AllowsTool(op)`・`checkUpdateArgs`・`createAllowed`・`fieldValuesAllowed`) で、前もっての確かめ (3 章の 1) の中で見る。許されない件があれば「n 件目の update_task (custom_fields) は許されていません」と答え、何も書かない。`app.Batch` は許可を知らず、`BatchInput.Allow func(n int, w BatchWrite) error` を mcpserver が渡す (CLI は `--allow-write` が無いので渡さない)。文書と案内に「`write_batch` を許すと、5 種類の書き込みを、それぞれの許可の範囲で使える」と書く。
+- 道具の説明と案内に「承認が要るとき、全部が 1 つの承認になる」「人は承認の前に書き換え・外すことがある。結果は `get_approval` で読む」と書く。
 
 ### 2.2 CLI `asagao batch run`
 
@@ -63,7 +66,7 @@ asagao batch run --file plan.json [--reason TEXT | --reason-file PATH|-] [--dry-
 asagao batch run --file - < plan.json
 ```
 
-- `plan.json` は `write_batch` の引数と同じ形 (`writes`・`reason`・`confirm`)。`--reason` は `reason` より先。`--file -` と `--reason-file -` は同時に使えない。読むのは 1 MiB まで (超えたら読まずに断る)。
+- `plan.json` は `write_batch` の引数と同じ形 (`writes`・`reason`・`confirm`)。`--reason` は `reason` より先。`--file -` と `--reason-file -` は同時に使えない。`--file` は 1 MiB + 1 バイトまで、`--reason-file` は 8 KiB + 1 バイトまでを `io.LimitReader` で読み、超えたら断る。`-` 以外は普通のファイルだけ (`Lstat` でシンボリックリンク・FIFO・デバイスを断る)。全体の大きさの上限 (1 MiB) は `app.Batch` が持ち、MCP の引数にも同じく効く (3 章の 1)。
 - `--dry-run` は全体のフラグと同じ (積む予定を出し、本物の store に何も足さない)。
 - 文字の出力:
 
@@ -99,11 +102,17 @@ asagao batch run --file - < plan.json
 
 `app.Batch.Run(ctx, in)` が MCP と CLI の共通の道 (`internal/app/batch.go`)。
 
-1. **前もって全部を確かめる** (何も書かない): 件数・`op`・項目・`ref` の定めと使い方・日付・対象がキャッシュにあるか・ワークスペース・名前や本文の上限 (今の書き込みの確かめと同じ関数)・理由 (5 章)。1 つでも誤りなら、`n` 番目と理由を返して何もしない。
+1. **前もって全部を確かめる** (何も書かない): 全体の大きさ (JSON で 1 MiB)・件数・`op`・項目・`ref` の定めと使い方・日付・対象がキャッシュにあるか・ワークスペース・名前や本文の上限 (今の書き込みの確かめと同じ関数)・許可 (`Allow`、2.1)・理由 (5 章)。1 つでも誤りなら、`n` 件目と理由を返して何もしない。
+   - **件どうしのつながり**: `ref` ごとに仮の状態 (ワークスペース・プロジェクト・種類 (`resource_subtype`)・親・期日と開始日) を持ち、あとの件はキャッシュのタスクと同じようにそれを見て確かめる (例: `$m1` を親にする件は `$m1` のワークスペースと同じか、マイルストーンの `$m1` に開始日を付ける件は断る)。キャッシュのタスクも、前の件が変えた値 (`update_task` の種類・日付、`set_parent` の親) を仮に当てて見る。
+   - **書くときにしか分からないもの** (前もっての確かめを通っても、2 で断られうる): その間に別のプロセスがキャッシュを変えた (タスクが消えた・同期で親が変わった)、store の決まり (人の未送信の行を打ち消せない、ほかの承認が同じ行を持つ、`ErrFold`)、親子が輪になる (`set_parent` の祖先の確かめは書くときにする)、ディスクと store のエラー。仕様にこの並びを書く。
 2. **順に書く**: 各件を今のユースケース (`CreateTask`・`UpdateTask`・`Move`・`SetParent`・`AddComment`) で、同じ ctx (同じ `approval.Decision`) で呼ぶ。`$ref` は、それまでの件が返した gid (`local:` の仮の gid) に置き換える。
-3. **承認が要るとき、全部か無しか**: 2 の途中で断られたら (1 で見つけられない理由: その間にキャッシュが変わった、など)、`Batch` は store の `AbandonApproval(ctx, id)` を呼ぶ。これは、その呼び出しの Queue の ctx で、封をしていない自分の承認だけを、捨てるのと同じく行を消してキャッシュを元に戻し、承認の行も消す。答えは「n 番目で断られました。何も積んでいません」。
-4. **承認が要らないとき** (`off`、「決めること」9): 1 を通ったら順に書き、途中で断られたらそこで止め、「1〜2 は書きました (送ります)。3 で断られ、4〜5 はしていません」と答える。理由は残さない (答えに `reason_kept: false`)。push はまとめの終わりに 1 回。
-5. 終わったら今と同じく `EndApproval` で封をする。理由は 2 が終わって封をする前に `approvals.rationale` に書く (store の `SetApprovalRationale`: その呼び出しの Queue の ctx で、封をしていない自分の承認だけ。積んだ行が無く承認ができていなければ書かない)。
+3. **承認が要るとき、全部か無しか**:
+   - `app.Batch` は `Decision` に `Building: true` と理由 (`Rationale`) を入れる。store の `createApprovalTx` は承認の行を作るときに `building = 1` と `rationale` を一緒に書く (理由を後から書く隙間を作らない。`SetApprovalRationale` は置かない)。
+   - 2 が全部通ったら、`Batch` が `FinishBatch(ctx, id)` (`building = 0`) を呼び、`EndApproval` で封をする。組み立て中 (`building = 1`) の承認は、封をしてあっても `Prepare`・`Approve`・web の一覧の承認の対象にしない (store の `approvable` の条件に足す)。
+   - 2 の途中で断られたら、`Batch` は `AbandonApproval(context.WithoutCancel(ctx), id)` を呼ぶ。これは、その呼び出しの Queue の ctx で、組み立て中の自分の承認だけを、捨てるのと同じく行を消してキャッシュを元に戻し、承認の行も消す。答えは「n 件目で断られました。何も積んでいません」。
+   - 取り下げが失敗したとき・プロセスが落ちたときは、承認は組み立て中のまま残り、承認できない。`SealStaleApprovals` は、`SealAfter` より古い組み立て中の承認を、封をせずに取り下げる (`AbandonApproval` と同じ道、書き手は `system`。#292 の `approval_rejected` は出さない: 承認依頼にならなかったもの)。
+4. **承認が要らないとき** (`off`、「決めること」9): 1 を通ったら順に書き、途中で断られたらそこで止め、答えの `writes[]` に書いた件 (`done: true`、作った件は `ref` と gid)、断られた件 (`error`)、していない件 (`done: false`) を載せる。作ったタスクの `ref` と gid の対応は必ず載せる (エージェントが続きを書き直せるよう)。理由は残さない (答えに `reason_kept: false`)。push はまとめの終わりに 1 回。
+5. 書き込みの記録 (#190): 行ごとの `queued` は今と同じ (件ではなく行の数だけ。`tool: "write_batch"`)。1 で断ったときは `refused` を 1 行 (`write_batch`、何件目か)。3 で取り下げたときは、書いた `queued` の行ごとに `result: "discarded"`・`reason.code: "batch_abandoned"` を書く。
 
 ## 4. 承認の要約と一覧
 
@@ -113,12 +122,12 @@ asagao batch run --file - < plan.json
 ## 5. 理由のコメント
 
 - **受ける形**: 文字列。前後の空白を落とし、空なら無いのと同じ。
-- **上限**: 2,000 文字 (rune) かつ 20 行 (改行の数 + 1)。バイトで先に見て (`len(s) > 4*2000` ならすぐ断る)、超えたら断る。切らない。
+- **上限**: 2,000 文字 (rune) かつ 20 行 (行の区切り `\n`・U+2028・U+2029 の数 + 1)。バイトで先に見て (`len(s) > 4*2000` ならすぐ断る)、超えたら断る。切らない。
 - **断る文字**: 正しくない UTF-8、C0 の制御文字 (改行 `\n` とタブを除く。`\r` も断る)、DEL、C1 (U+0080〜U+009F)。断りの文は何文字目の何 (`U+001B`) かを言う。
-- **残す文字**: 双方向の書式文字 (U+202A〜U+202E・U+2066〜U+2069)・見えない文字 (U+200B など) は残す。アラビア文字などの正しい文に要ることがあるため。出すときに見える形にする。
+- **残す文字**: 双方向の書式文字 (U+202A〜U+202E・U+2066〜U+2069)・見えない文字 (U+200B など)・タグ文字 (U+E0000〜U+E007F)・異体字セレクタ (U+FE00〜U+FE0F・U+E0100〜U+E01EF) は残す。アラビア文字・絵文字などの正しい文に要ることがあるため。出すときに見える形 (`⟨U+E0041⟩`) にする。`visible` がタグ文字と異体字セレクタをまだ見える形にしていなければ、この変更で足す (絵文字の直後の U+FE0F だけは残す)。U+2028・U+2029 は出すときに改行として扱い、行の頭に `│` を付ける。
 - **どこに出すか**: TUI の承認待ちの画面と下の枠、web の承認の画面、`approval show` (文字と `--json` の `rationale`)、`get_approval` の `rationale`。
 - **出さない所**: `approval list`・`list_approvals` (`has_rationale` だけ)、`desk_activity`・`watch --jsonl`・`list_local_activity`、書き込みの記録 (#190 の監査のファイル)、`asagao web` の一覧の要約。
-- **変えられない**: 封のあとは、エージェントも人も変えない (store が断る)。人の書き換えでも残す。
+- **変えられない**: 承認の行を作るときに一緒に書き (3 章の 3)、そのあとはエージェントも人も変えない (書く口を置かない)。人の書き換えでも残す。
 
 ## 6. 理由の見せ方
 
@@ -146,11 +155,11 @@ TUI (全画面と下の枠の先頭):
 
 ## 7. 送信の一部の失敗の見せ方
 
-送り方は変えない (design.md 1 章)。TUI の一覧と画面で、`failed`・`held` のまとめに送れた件数を出す。
+送り方は変えない (design.md 1 章)。TUI の一覧と画面で、`failed`・`held` のまとめに送れた行の数 (`送った 2/5` は 5 行のうち 2 行) を出す。
 
 ```
    [ ] apv_k3m9…  mcp:claude   12/18 10:02  5 件  v1.0 リリース ほか 2 件: 作る, 親, 期日
        失敗 (送った 2/5): 3 件目 set_parent: Asana が断りました (403)
 ```
 
-全画面では送れた件の見出しに `送った` を付け、その件は書き換え・外す対象にしない。`a` で残りを承認し直す (`Prepare` が送れた件は承認した写しの値で見せる、今の決まり)。
+全画面では送れた行の見出しに `送った`、送る途中で止まった行に `送ったかもしれない` を付け、どちらも書き換え・外す対象にしない (design-edit.md 3.1)。`a` で残りを承認し直す (`Prepare` が送れた件は承認した写しの値で見せる、今の決まり)。

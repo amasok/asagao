@@ -48,7 +48,7 @@ design.md 1 章の「書き換え」「一部だけの承認」「記録」「�
 
 - `e`: 書き換えられる変更 (2 章) が 1 件ならそれを、2 件以上なら下の行で番号を聞く (`書き換える変更の番号 (1・4・5): `)。数字と `enter`、`esc` でやめる。書き換えられない番号は「[2] (親を変える) は書き換えられません。外す (x) ことはできます」。
 - `x`: 同じく番号を聞き、3 章の確かめの 1 行を出す。
-- 送れた件 (`failed` のまとめ) は番号の横に `送った` を出し、`e`・`x` の番号に入れない。
+- 送れた行 (`failed` のまとめ) は番号の横に `送った` を、送る途中で止まった行 (`verify`・`sent_at`・`attempts` のある行、3.1 の 1) は `送ったかもしれない` を出し、どちらも `e`・`x` の番号に入れない (「[3] は Asana に届いたかもしれないので、書き換え・外すことはできません」)。
 
 書き換えたあと (指紋が変わったので、開き直した画面):
 
@@ -103,7 +103,7 @@ due_on: 2026-12-24
 マイルストーン v1.0 に入れました
 ```
 
-- AI のコメントの署名の行 (今の決まりで本文の終わりに足す行) も本文に含めて出す。人が消してもよい (送るのは人のアカウント)。
+- AI のコメントの署名の行 (#248 で本文の終わりに足す行) も本文に含めて出す。**人はこの行を消してもよい** (送るのは人のアカウントで、人が書き換えた本文になるため)。asagao は書き換えた本文に署名を足し直さない。`edits` に AI の本文が残るので、消したことはあとから分かる。
 - 本文を空にすると断る (外すなら `x`)。
 
 ## 3. store と app
@@ -112,13 +112,14 @@ due_on: 2026-12-24
 
 `app.Approvals.Edit(ctx, shown Shown, seq int, doc EditDoc)` → store `EditApprovalEntry(ctx, readmodel.EditRequest{ID, Fingerprint, Before, Seq, Payload, By, At})`。
 
-- app: 人の入り口でなければ断る (`human(ctx)`、web も断る)。`EditDoc` を確かめ、Markdown を `richtext` で HTML にし、変える欄だけの新しい payload を作る (エージェントの payload の、書き換えられる欄だけを差し替え。ほかの鍵は残す)。
+- app: 人の入り口でなければ断る (`human(ctx)`、web も断る)。`EditDoc` を確かめる。
+- **変えた欄だけを差し替える**: エディタに出した文 (欄ごとの値、説明は `richtext` で Markdown にしたもの) を覚えておき、保存した文と欄ごとに比べる。同じ欄は payload の値をそのまま残す (HTML に戻さない。Markdown を通る往復で説明が 1 バイトでも変わらないように)。変わった欄だけ Markdown を `richtext` で HTML にし、payload のその鍵を差し替える。ほかの鍵は残す。変わった欄が 1 つも無ければ何もしない。
 - store (1 つのトランザクション):
-  1. 承認が封をしてあり、`awaiting_approval`・`held`・`failed` のどれかで、`seq` の行が `sent` でない。そうでなければ `ErrApprovalNotReady`。
+  1. 承認が封をしてあり、組み立て中でなく、`awaiting_approval`・`held`・`failed` のどれかで、`seq` の行が**届いたかもしれない行でない**: `state = 'sent'`・`verify = 1`・`sent_at <> ''`・`attempts > 0` のどれかの行は断る (`findUnsentCreate` と同じ条件。送る途中で止まった行を書き換えると、照合で二重に作られうる)。そうでなければ `ErrApprovalNotReady`。
   2. `Shown` の before で作り直した指紋が `shown.Fingerprint` と同じ (違えば `changed`。何もしない。TUI は読み直す)。
   3. 3.3 の積み重なりを確かめる。
-  4. 初めての書き換えなら、その行のエージェントの payload を `edits.entries[seq].agent_after` に写す (2 回目からは写さない: AI の値は最初のもの)。
-  5. 行の `payload` を差し替え、キャッシュに当て直す (積んだときと同じ当て方。前の当て方は行の `base` から戻す)。
+  4. 変えた欄ごとに、初めてならその欄のエージェントの値を `edits.entries[seq].agent_after[<欄>]` に写す (2 回目からは写さない: AI の値は最初のもの。変えていない欄には付けない)。
+  5. 行の `payload` を差し替え、キャッシュに当て直す (積んだときと同じ当て方)。そのあと、`DiscardApproval` と同じく対象のタスクの `reapplyUpdates`・`reapplyTagOps`・`reapplyCustomFieldOps`・`reapplyStoryOps`・`reapplyRelationOps`・`reapplyDependencyOps` を呼び、後に積んだ行 (利用者の行を含む) の値をキャッシュに当て直す。
   6. `edited_by` (ctx から)・`edited_at` を書き、要約と指紋を作り直す (`finishQueueTx` と同じ関数。状態が `held`・`failed` でも作り直す)。理由は変えない。
 - 監査の記録 (#190) には、今の書き込みと同じく `queued` の行を `by: "tui"` で 1 行書く (変えた欄の前 = AI の値、後 = 人の値)。理由は書かない。
 
@@ -126,18 +127,20 @@ due_on: 2026-12-24
 
 `app.Approvals.Exclude(ctx, shown, seqs)` → store `ExcludeApprovalEntries`。
 
-- 外す行の集まりを広げる: 外す行が作るタスク (`create_task` の `local:` の仮の gid) を、`task_gid` か payload に持つほかの行も外す。広げた結果を TUI が先に聞く:
+- **広げる範囲** (store の 1 つのトランザクションで、推移的に): 外す行が作るタスク (`create_task` の `local:` の仮の gid) を、`task_gid` か payload (親・並びの位置・依存など) に持つ **outbox のすべての行**と、そのタスクを親に持つ**手元のサブタスク** (キャッシュの `local:` のタスク) とその行を集め、集めた中で作るタスクについて同じことをくり返す。
+- 集めた中に**この承認の外の行・タスク** (ほかの承認の行、利用者の未送信の行、`local:…` へのコメント、手元のサブタスク) があれば、外さずに断り、それを名前で出す:「[1] v1.0 リリース を外すと、承認の外の『手元のサブタスク: 文言の確認 (local:…)』も消えます。先にそれを動かすか消してください」。`discardLocalTask` (Managing の ctx で、そのタスクの行をまとめて消す) は、集めた行がすべてこの承認の中のときだけ使う。
+- 集めた行がすべてこの承認の中なら、TUI が先に聞く:
 
 ```
- [1] を外すと、[1] を指す [2] [3] も外れます。3 件を外しますか (残るのは 2 件)? y/n
+ [1] を外すと、[1] を指す [2] [3] も外れます。3 行を外しますか (残るのは 2 行)? y/n
 ```
 
 - 全部を外すことになるときは「全部の変更を外すことになります。この承認を捨てますか? y/n」と聞き、`y` で今の `Discard`。
-- トランザクション: 3.1 の 1〜3 と同じ確かめのあと、行を消してキャッシュを元に戻し (捨てるときと同じ `dropQueuedOp`)、`edits.excluded` に各行の `seq`・`kind`・対象・エージェントの payload を写し、`op_count` を減らし (`Prepare` の「行が欠けた」の確かめに当たらないよう)、`edited_by`・`edited_at`・要約・指紋を作り直す。残る行の `approval_seq` は変えない (番号は飛ぶ)。
+- トランザクション: 3.1 の 1〜3 と同じ確かめ (届いたかもしれない行は外せない) と広げる範囲の確かめのあと、行を消してキャッシュを元に戻し (捨てるときと同じ `dropQueuedOp`、作るタスクは `discardLocalTask`)、3.1 の 5 と同じ当て直しをし、`edits.excluded` に各行の `seq`・`kind`・対象・エージェントの payload を写し、`op_count` を減らし (`Prepare` の「行が欠けた」の確かめに当たらないよう)、`edited_by`・`edited_at`・要約・指紋を作り直す。残る行の `approval_seq` は変えない (番号は飛ぶ)。
 
 ### 3.3 積み重なり
 
-書き換える欄・外す行の欄を、後に積んだ決まっていない承認 B が base にしている (`approvals_stack.go` の `fieldKeys` が重なる) ときは断る:「後の承認待ち apv_… がこの欄を前の値にしています。先にそちらを捨ててください」。B の base を作り直すより、まれな場合を断るほうが確かめやすい。
+書き換える欄・外す行の欄を、**後に積んだ送っていない行** (決まっていない承認 B の行と、利用者の未送信の行のどちらも) が同じタスクの同じ欄で持っているとき (`approvals_stack.go` の `fieldKeys` が重なる) は断る:「後の承認待ち apv_… (または、あなたの未送信の変更) がこの欄を変えます。先にそちらを捨てるか送ってください」。後の行の base を作り直すより、まれな場合を断るほうが確かめやすい。
 
 ### 3.4 送信
 
@@ -152,10 +155,12 @@ ALTER TABLE approvals ADD COLUMN rationale  TEXT NOT NULL DEFAULT '';
 ALTER TABLE approvals ADD COLUMN edited_by  TEXT NOT NULL DEFAULT '';
 ALTER TABLE approvals ADD COLUMN edited_at  TEXT NOT NULL DEFAULT '';
 ALTER TABLE approvals ADD COLUMN edits      TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE approvals ADD COLUMN building   INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 ```
 
-- `edits` は `{"entries": {"4": {"agent_after": {...}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}]}`。読むときは `termsafe.Unmarshal`。行は最大 50 件・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
+- `building` は組み立て中のまとめ (design-batch.md 3 章の 3)。
+- `edits` は `{"entries": {"4": {"agent_after": {"due_on": "2026-12-24"}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}]}`。読むときは `termsafe.Unmarshal`。行は最大 50 件・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
 - `approvals.reason` (保留・失敗のわけ) とは別の列にする (今の JSON の `reason` と名前がぶつからないよう、理由は `rationale`)。
 - 初期化・アカウントの切り替えで承認が消えるときは、今どおり一緒に消える。
 
@@ -168,7 +173,7 @@ ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
   "rationale": "v1.0 の作業をマイルストーンの下にまとめます。…",
   "edited": {"by": "user:tui", "at": "2026-12-18T10:20:00Z",
              "excluded": [{"seq": 2, "op": "set_parent", "target": {"gid": "1209876543210"}}]},
-  "ops": [{"seq": 4, "op": "update_task", "fields": [
+  "ops": [{"seq": 4, "input_n": 4, "op": "update_task", "fields": [
       {"name": "due_on", "before": "2026-12-20", "after": "2026-12-26", "agent_after": "2026-12-24"}]}]
 }
 ```
