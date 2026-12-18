@@ -8,6 +8,10 @@
 - **WHEN** エージェントが `--require-approval` で積んだ `update_task` を、TUI で捨てたあと、見張る側が前の `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
 - **THEN** `{"op":"approval_rejected","approval_id":"apv_…","kind":"update_task","task_gid":"<タスクの gid>","by":"tui",…}` の行が 1 つ返り、要約も名前も出ない
 
+#### Scenario: 昇格の承認を捨てる
+- **WHEN** ローカルのプロジェクト `desk:0b1c…` のタスク `desk:8f3a…` を `send_to_asana` で積んだ承認を、TUI で捨てる
+- **THEN** `approval_rejected` の行の `task_gid` は `desk:8f3a…`、`project_gids` は `["desk:0b1c…"]`
+
 #### Scenario: 同じ失敗を 2 回知らせない
 - **WHEN** すでに `failed` の承認に、送信がもう一度失敗を伝える
 - **THEN** `approval_failed` の行は増えない
@@ -16,8 +20,16 @@
 - **WHEN** 承認を捨てるトランザクションが途中で失敗する
 - **THEN** `approval_rejected` の行は残らない
 
+### Requirement: 消える承認と捨てる承認の行
+初期化や GitHub のログアウトで承認待ち・保留の承認が消えるときは、消す前に `approval_rejected` (`by: "system"`) を同じトランザクションで足す (MUST)。捨てる行の `task_gid`・`project_gids` は、取り消しを始める前に決める。最後の状態は `approval_sent` と `approval_rejected` で、`approval_failed`・`approval_held` のあとには承認し直しで `approval_sent` が来うる。
+根拠: Issue #292 (design.md 2.2・3.2)
+
+#### Scenario: 初期化で承認待ちが消える
+- **WHEN** 承認待ちの承認がある store を `asagao reset` で初期化する
+- **THEN** 消える承認ごとに `approval_rejected` (`by: "system"`) の行が 1 つ出る
+
 ### Requirement: 送ったときの前と後の gid を載せる
-ローカルのタスクを Asana (または GitHub) に送ってできたとき、ローカルの動きの `sent` の行と、その送りの承認の `approval_sent` の行は、`task_gid` に送ったローカルのタスクの `desk:` の gid を、`sent_to` に作った先の gid を載せる (MUST)。ローカルのプロジェクトを上げた `send_project` の行は `sent_to` に作った Asana のプロジェクトの gid を載せる。
+ローカルのタスクを Asana (または GitHub) に送ってできたとき、ローカルの動きの `sent` の行と、その送りの承認の `approval_sent` の行は、`task_gid` に送ったローカルのタスクの `desk:` の gid を、`sent_to` に作った先の gid を載せる (MUST)。いちばん上のタスクが送れていれば、承認がそのあと失敗・保留・捨てられても、その行は `sent_to` を載せる。ローカルのプロジェクトを上げた `send_project` の行は `sent_to` に作った Asana のプロジェクトの gid を載せる。
 根拠: Issue #292 (design.md 3.2・4 章)
 
 #### Scenario: 承認した昇格が送れる
@@ -33,7 +45,7 @@
 - **THEN** その行の `project_gids` は `["1201111111111"]`
 
 ### Requirement: ローカルの動きをプロジェクトで絞る
-`asagao local activity` と `asagao watch` は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_local_activity` は `projects` を受け、`project_gids` に渡したどれかがある行と `op: "gap"` の行だけを出す (MUST)。名前は起動のときに Asana とローカルのプロジェクトから gid にし、見つからない・あいまいならエラーにして何も読まない。`--after` では、絞って出さなかった行の分も `next_after` を進める。
+`asagao local activity` と `asagao watch` は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_local_activity` は `projects` を受け、`project_gids` に渡したどれかがある行と `op: "gap"` の行だけを出す (MUST)。名前は起動のときに Asana とローカルのプロジェクトから gid にし、見つからない (`desk:` の gid もローカルのプロジェクトにあるかを確かめる) ならエラーにして何も読まない。値は 1 つ 256 バイトまで。`--after` では、絞って出さなかった行の分も `next_after` を進める。
 根拠: Issue #292 (design.md 6 章)
 
 #### Scenario: 1 つのプロジェクトだけ見張る

@@ -34,7 +34,7 @@
 | `awaiting`/`sending` → `held`、`sending` → `failed` | `stopApprovalTx` (`HoldApproval`・`FailApproval`、`SettleApprovals` の中) | Asana の送信 (`sync/approval_send.go`)、GitHub の送信 (`store/gh_approvals.go` の包み) |
 | `sending` → `done` | `SettleApprovals` | 送信の 1 巡の終わり (Asana・GitHub) |
 
-CLI・MCP は読むだけ (`approval list`・`show`、`list_approvals`)。承認も捨てることもできない。どの入り口も、どのプロセス (TUI・`asagao sync`・MCP の `sync`) の送信も、この 3 つを通るので、**記録はこの 3 つのトランザクションの中で行う** (3 章)。中身の無い承認を消す所 (`SealApproval`・`dropEmptyApprovalsTx`) は結果ではないので出さない。
+CLI・MCP は読むだけ (`approval list`・`show`、`list_approvals`)。承認も捨てることもできない。どの入り口も、どのプロセス (TUI・`asagao sync`・MCP の `sync`) の送信も、この 3 つを通るので、**記録はこの 3 つのトランザクションの中で行う** (3 章)。エージェントの呼び出しが中身を残さなかった承認を消す `SealApproval` は結果ではないので出さない。初期化 (`reset.go`) と GitHub のログアウト (`gh_outbox.go`) で `awaiting`・`held` の承認を消す `dropEmptyApprovalsTx` は、待つ側には結果なので、消す前に消える承認ごとに `approval_rejected` (`by: "system"`) を同じトランザクションで足す (`sending` の承認は次の `SettleApprovals` が `failed` にする)。
 
 ### 2.3 行に今あるプロジェクト
 
@@ -61,7 +61,9 @@ CLI・MCP は読むだけ (`approval list`・`show`、`list_approvals`)。承認
 
 - 項目: `approval_id`・`kind` (`approvals.kind`。`approval list --json` の `kind` と同じ。呼んだ道具・コマンドの名前)・`task_gid`・`sent_to` (あれば)・`project_gids`・`by`。`local activity --json` の `items` の 1 行も同じ (`source` が無いだけ)。
 - **出さないもの**: 承認の要約 (`summary`)・失敗の理由 (`reason`。Asana のエラーの文を含む)・タスクの名前・書き込みの中身。理由は `approval show <id>` で読む。
-- `by`: `approval_sent` は承認した人 (`approved_by` の `user:tui` → `tui`、`user:web` → `web`)。`approval_rejected` は `tui`。`approval_failed`・`approval_held` は `system`。
+- `by`: `approval_sent` は承認した人 (`approved_by` の `user:tui` → `tui`、`user:web` → `web`)。`approval_rejected` は `tui` (初期化・ログアウトで消えたときは `system`)。`approval_failed`・`approval_held` は `system`。`web` は `internal/domain/desk` に書き手 `ByWeb` として足す。
+- **最後の状態は `approval_sent` と `approval_rejected` だけ。** `approval_failed`・`approval_held` は途中の状態で、人が承認し直せばあとで `approval_sent` が来る。`approval_held` は人が何もしないうちに (送る前の確かめで) 出ることもある。
+- 承認の行は `project_gid` (1 つのほう) を持たない (`project_gids` だけ)。
 - 1 つの承認が `failed` → 承認し直し → `done` と進めば、`approval_failed` と `approval_sent` の 2 行が出る。待つ側は `approval_id` で結ぶ。
 - 送れたとき、`sent` (ローカルのタスクが Asana のタスクの印になった、`deskTaskSent`) の行が先、`approval_sent` (`SettleApprovals`) の行が後になる。
 
@@ -72,12 +74,14 @@ CLI・MCP は読むだけ (`approval list`・`show`、`list_approvals`)。承認
 | 場合 | `task_gid` | `sent_to` |
 |---|---|---|
 | ふつうの書き込み (Asana のタスクの更新など) | その gid (`local:` なら `resolveLocal` で Asana の gid。分からなければ空) | 無い |
-| `send_to_asana` で送れた | 送ったローカルのタスク (`desk:…`。`item_links` の `sent` の行から引く、`deskTasksSentAs`) | 作った Asana の gid |
-| `send_to_asana` を捨てた・失敗・止まった | `desk:…` | 無い |
+| `send_to_asana` で、1 番目の書き込み (いちばん上のタスクを作る) が送れた | 送ったローカルのタスク (`desk:…`。`item_links` の `sent` の行から引く、`deskTasksSentAs`) | 作った Asana の gid。**承認の結果に関係なく載せる** (上だけ送れてサブタスクやコメントで失敗・捨てた場合も、Asana にタスクはもうある) |
+| `send_to_asana` で 1 番目が送れていないまま捨てた・失敗・止まった | `desk:…` | 無い |
 | GitHub の書き込み | その gid (`gh:…`) | GitHub に送ったときは作った Item の gid (`resolveLocal` と同じ引き方) |
 | 1 番目の対象がプロジェクト (`update_project`) | 無い (`project_gids` にその gid) | 無い |
 
 `approval_sent` の行を書くのは、`SettleApprovals` が書き込みを消す (`DELETE FROM outbox … state = sent`) **前**。
+
+**捨てるときは、取り消しの前に決める。** `DiscardApproval` の取り消し (`discardOpTx` → `discardLocalTask` → `deskReturnSend`) は送りの結び付きと `local:` のタスクを消すので、そのあとでは `desk:` の gid もプロジェクトも引けない。`ops` を読んだ直後 (取り消しの前) に `task_gid`・`sent_to`・`project_gids` を決めておき、状態を書き換えるときにその値で `log` する。`dropEmptyApprovalsTx` も消す前に決める。
 
 ### 3.3 `--jsonl` なし (画面のモック)
 
@@ -122,6 +126,8 @@ $ asagao watch
 
 ### 5.3 承認の行
 
+所属が分からない (タスクがキャッシュに無い、親が無い) ときは `[]` にする。エラーを返すのは SQL の実行の失敗だけ (`SettleApprovals` は全部の承認をまとめて決めるので、1 つの引けないタスクで全体が `sending` のまま止まらないように)。
+
 承認の書き込み全部のタスクについて 5.1・5.2 と同じに決めたものを合わせる。`send_to_asana` は送ったローカルのタスクのプロジェクトと、送った先 (`target` の Asana のプロジェクト、または作ったタスクの所属) の両方。
 
 ## 6. `--project`
@@ -132,11 +138,11 @@ asagao local activity --after 1040 --project desk:0b1c2d3e4f5a6b7c --json
 asagao task changes --after 19 --project 1201111111111 --json
 ```
 
-- `--project <名前か gid>` を `watch`・`local activity`・`task changes` に足す。繰り返せる (最大 10)。起動のときに `Query.ResolveProjectWhere` (Asana とローカルのプロジェクト。GitHub の Projects は除く) で gid にし、見つからない・あいまいならエラーで終わる。
+- `--project <名前か gid>` を `watch`・`local activity`・`task changes` に足す。繰り返せる (最大 10)。起動のときに `Query.ResolveProjectWhere` (Asana とローカルのプロジェクト。GitHub の Projects は除く) で gid にし、見つからなければエラーで終わる。`desk:` の gid も、ローカルのプロジェクトにあるか (`Desk.ResolveProject`) を確かめる (今の `ResolveProjectWhere` は `desk:` を確かめずに返すため)。Asana に上げ済みのローカルのプロジェクトの gid も受ける (上げる前の行に当たる)。同じ名前が Asana とローカルの両方にあるときは、今の解決のとおり Asana のほうを選ぶ (gid で渡せば区別できる、と文書に書く)。1 つの値は 256 バイトまで。
 - MCP の `list_local_activity`・`list_task_changes` に `projects` (名前か gid の配列) を足す (TUI・CLI・MCP をそろえる)。
 - 出すのは、`project_gids` (5.1 の読み方) に渡した gid のどれかがある行と、`op: "gap"` の行。`project_gids` が空の行は出さない。
 - 読み方 (app の `Query.LocalActivity`・`Query.AsanaChanges`): 入力に `Projects []string` を足し、読んだ行を絞る。`--after` では、絞って残らなかった行も読んだものとして `next_after` を進める。1 回に返す行が `limit` より少なくても `has_more: true` がありうる (文書に書く)。`--since` と指定なしは、残る行を全部読んで絞ってから `limit` で切る。
-- `watch` の `--state` の中身は変えない (絞りは続きの番号に関係しない)。
+- `watch` の `--state` の中身は変えない (絞りは続きの番号に関係しない)。ただし、行を 1 つも出さなくても `NextAfter` が進んだら保存する (今は行か gap を出したときだけ書くので、絞って捨て続けると保存が進まず、起動し直したときに誤った gap が出る)。
 
 ## 7. 送ったとき、結んだ PR と会話は引き継がれるか (Issue の質問の答え)
 
@@ -156,7 +162,9 @@ asagao task changes --after 19 --project 1201111111111 --json
   - `approvals_send.go`: `noteApprovalTx(ctx, tx, id, action, by, now)` を足し、`DiscardApproval`・`stopApprovalTx` (状態を本当に変えたときだけ)・`SettleApprovals` (`done` で書き込みを消す前) から呼ぶ。`systemWrite` と同じ形の `deskWrite` で `log` を通す (500 行を残す決まり、`desk_meta.rev` を 1 つ上げる)。
   - `desk_return.go`・`desk_send.go`: `sent`・`send_project` の行に `sent_to`。
   - `asana_changes.go`: 所属の無いタスクは祖先をたどる。`noteDropped` に所属。
-  - 共通の `taskProjectsTx(ctx, q, gid)` (ローカル・Asana・`local:` を受ける、8 段まで)。
+  - 共通の `taskProjectsTx(ctx, q, gid)` (ローカル・Asana・`local:` を受ける、8 段まで)。desk の表を名指しする SQL は `desk*.go` に置く (archtest)。
+  - `approvals.go` の `dropEmptyApprovalsTx`: 消す前に `approval_rejected` (`by: "system"`)。
+  - `project_gids` の列を読むときは `termsafe.Unmarshal` を通す。
 - `internal/readmodel`: `DeskActivity` に `ProjectGIDs`・`SentTo`・`ApprovalID`・`ApprovalKind`。
 - `internal/app`: `LocalActivityItem` に `ProjectGIDs []string \`json:"project_gids,omitzero"\``・`SentTo`・`ApprovalID`・`Kind`。`LocalActivityInput`・`AsanaChangesInput` に `Projects`。`Check` で 10 個まで。
 - `internal/cli`: `watch.go` (`watchLine` に同じ項目、`--project`)・`desk_activity.go`・`task_changes.go`・`text_*.go` (3.3 の言葉)。
@@ -184,12 +192,13 @@ asagao task changes --after 19 --project 1201111111111 --json
 
 ## 12. 受け入れ条件 (テスト)
 
-1. 承認を TUI で捨てると、`approval_rejected` の行 (`approval_id`・`kind`・`task_gid`・`by: "tui"`) が 1 行、`local activity --after` で読める。
+1. 承認を TUI で捨てると、`approval_rejected` の行 (`approval_id`・`kind`・`task_gid`・`by: "tui"`) が 1 行、`local activity --after` で読める。`send_to_asana` の承認を捨てると、`task_gid` は `desk:…`、`project_gids` はそのローカルのプロジェクト。初期化・GitHub のログアウトで承認待ちが消えると、`approval_rejected` (`by: "system"`) が出る。
+1a. `send_to_asana` で上のタスクだけ送れてサブタスクで失敗すると、`approval_failed` に `task_gid` (`desk:…`) と `sent_to` (作った Asana の gid) が載る。
 2. 承認して送れると、`approval_sent` が 1 行。`send_to_asana` では `task_gid` が `desk:…`、`sent_to` が作った Asana の gid。その前に `sent` の行にも同じ 2 つが載る。
 3. Asana が断ると `approval_failed`、送る前の確かめで止まると `approval_held` が 1 行。状態が変わらない呼び出し (すでに `failed` のものへの `FailApproval`) では足さない。
 4. 承認の状態を変えるトランザクションが失敗すると、行も残らない。
 5. Asana のタスクの下のローカルのサブタスクの行に、その Asana のタスク (サブタスクなら祖先) のプロジェクトが載る。ローカルのプロジェクトのサブタスクには、そのプロジェクトが載る。
-6. `--project` で、そのプロジェクトのタスクとサブタスクの行と `gap` だけが出る。2 つ渡すとどちらかに当たる行が出る。`next_after` は絞って捨てた行の分も進む。
+6. `--project` で、そのプロジェクトのタスクとサブタスクの行と `gap` だけが出る。2 つ渡すとどちらかに当たる行が出る。`next_after` は絞って捨てた行の分も進み、`watch --state` も進む。無い `desk:` の gid・無い名前はエラー。
 7. JSON に名前・本文・承認の要約・理由が出ない。
 8. 移行より前の行は `project_gids` が `[project_gid]` で出る。
 
