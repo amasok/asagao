@@ -40,6 +40,10 @@
     plus: "＋ 欄・変更を足す", plusField: "(欄)", plusRow: "(行)", candidates: "候補", undo: "×",
     nothingToSave: "変えたところがありません", saving: "保存しています…",
     hiddenNote: "(見えない文字・制御文字を含むので、ここでは書き換えられません。TUI で書き換えてください)",
+    colLane: "レーン", lane: "レーン", laneAll: "(全部)", laneNone: "(レーンなし)", laneSeeAll: "全部を見る", lanePick: "レーンで絞る",
+    laneBand: (l, n) => "レーン " + l + " で絞っています (" + n + " 件)", laneBandNone: (n) => "レーンなしで絞っています (" + n + " 件)",
+    laneOthers: (n) => "ほかに " + n + " 件",
+    laneEmpty: "このレーンの承認待ちはありません。",
   } : {
     title: "asagao — awaiting approval",
     colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
@@ -73,6 +77,10 @@
     plus: "+ Add a field or a write", plusField: "(field)", plusRow: "(write)", candidates: "Options", undo: "×",
     nothingToSave: "Nothing was changed", saving: "Saving…",
     hiddenNote: "(holds invisible or control characters: change it in the TUI)",
+    colLane: "Lane", lane: "Lane", laneAll: "(all)", laneNone: "(no lane)", laneSeeAll: "See all", lanePick: "Filter by lane",
+    laneBand: (l, n) => "Filtered by lane " + l + " (" + n + ")", laneBandNone: (n) => "Filtered to those with no lane (" + n + ")",
+    laneOthers: (n) => n + " more not shown",
+    laneEmpty: "Nothing of this lane awaits approval.",
   };
   const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);
@@ -81,6 +89,23 @@
   let items = [];
   let current = null; // the approval shown
   let begun = null;
+  // The lane filter (Issue #303, design.md 7 章): null for all, "" for those with no lane,
+  // else a lane (/l/<lane>). The server lists all; the page hides the others and counts
+  // them. Lanes are a mark only, unchecked: they go in with textContent like the rest.
+  let lane = null;
+  const laneRE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  // listPath is the path of a filter: / for all and for no lane (which has no path of its
+  // own: history.state keeps it), /l/<lane> else.
+  function listPath(l) { return typeof l === "string" && l !== "" ? "/l/" + l : "/"; }
+  function shown(it) { return lane === null || (it.lane || "") === lane; }
+  // setLane changes the filter; what was chosen is let go when it changes (design.md 8 章:
+  // nothing hidden is approved together).
+  function setLane(l) {
+    if (l === lane) return;
+    lane = l;
+    picked.clear();
+    updateButton();
+  }
 
   function el(tag, text, cls) {
     const e = document.createElement(tag);
@@ -132,11 +157,48 @@
     renderList();
   }
 
+  // renderLane draws the lane's choice (when an approval has a lane, or a filter is set) and
+  // the band (when filtered): the lane, how many are shown, how many are hidden, "see all".
+  function renderLane(visible) {
+    const counts = new Map();
+    let none = 0;
+    for (const it of items) {
+      if (it.lane) counts.set(it.lane, (counts.get(it.lane) || 0) + 1); else none++;
+    }
+    if (typeof lane === "string" && lane !== "" && !counts.has(lane)) counts.set(lane, 0);
+    const box = $("lane-box");
+    box.hidden = counts.size === 0 && lane === null;
+    const sel = $("lane-pick");
+    clear(sel);
+    const add = (value, text) => { const o = el("option", text); o.value = value; sel.appendChild(o); };
+    add("all", W.laneAll + "  " + items.length);
+    for (const l of Array.from(counts.keys()).sort()) add("l:" + l, l + "  " + counts.get(l));
+    if (none > 0 || lane === "") add("none", W.laneNone + "  " + none);
+    sel.value = lane === null ? "all" : lane === "" ? "none" : "l:" + lane;
+    const band = $("lane-band");
+    band.hidden = lane === null;
+    $("lane-all").hidden = lane === null;
+    if (lane !== null) {
+      band.textContent = (lane === "" ? W.laneBandNone(visible.length) : W.laneBand(lane, visible.length)) +
+        " · " + W.laneOthers(items.length - visible.length);
+    }
+  }
+
+  // chooseLane is a filter chosen in the page: the path becomes the filter's.
+  function chooseLane(l) {
+    setLane(l);
+    history.pushState({ lane: l }, "", listPath(l));
+    renderList();
+  }
+
   function renderList() {
     const body = $("list-body");
     clear(body);
-    $("list-empty").hidden = items.length > 0;
-    for (const it of items) {
+    const visible = items.filter(shown);
+    renderLane(visible);
+    $("list-empty").hidden = visible.length > 0;
+    $("list-empty").textContent = lane === null ? W.empty : W.laneEmpty;
+    for (const it of visible) {
       const tr = el("tr");
       const td0 = el("td");
       const cb = el("input");
@@ -148,6 +210,7 @@
       tr.appendChild(td0);
       tr.appendChild(el("td", short(it.id), "mono"));
       tr.appendChild(el("td", it.state_word));
+      tr.appendChild(el("td", it.lane || "", "mono"));
       tr.appendChild(el("td", it.created_by));
       tr.appendChild(el("td", it.created_at));
       const sum = el("td", it.summary + "  (" + W.ops(it.ops || 0) + ")");
@@ -186,7 +249,7 @@
     const box = $("detail-body");
     clear(box);
     const meta = el("p");
-    meta.textContent = W.by + " " + sc.created_by + "   " + W.at + " " + sc.created_at + "   " + W.kind + " " + sc.kind +
+    meta.textContent = (sc.lane ? W.lane + " " + sc.lane + "   " : "") + W.by + " " + sc.created_by + "   " + W.at + " " + sc.created_at + "   " + W.kind + " " + sc.kind +
       "   " + W.scope + " " + sc.scope;
     box.appendChild(meta);
     box.appendChild(el("p", sc.state_word + (sc.reason ? ": " + sc.reason : ""), sc.reason ? "ng" : ""));
@@ -272,6 +335,7 @@
   // showScreen draws a screen the server made (and bound to this session) of approval id.
   function showScreen(id, j) {
     screens.set(id, j.screen);
+    $("detail-title").textContent = W.colID + " " + id + (j.content && j.content.lane ? "  ·  " + W.lane + " " + j.content.lane : "");
     renderContent(j.content, j.read || {}, j.fingerprint);
     specs = j.edit || [];
     closeEdit();
@@ -539,7 +603,7 @@
     closeEdit();
     $("detail").hidden = true;
     $("list-box").hidden = false;
-    if (push) history.pushState(null, "", "/");
+    if (push) history.pushState({ lane: lane }, "", listPath(lane));
     renderList();
   }
 
@@ -626,14 +690,26 @@
     }
   }
 
+  // route shows what the path names: an approval (/a/<ID>; the filter stays, so "back"
+  // returns to the list it came from), the list of a lane (/l/<lane>) or all (/; or those
+  // with no lane, when history.state says so).
   function route(push) {
     const m = /^\/a\/([A-Za-z0-9_]{1,64})$/.exec(location.pathname);
-    if (m) openDetail(m[1], push); else showList(push);
+    if (m) { openDetail(m[1], push); return; }
+    const l = /^\/l\/(.+)$/.exec(location.pathname);
+    if (l && laneRE.test(l[1])) setLane(l[1]);
+    else setLane(history.state && history.state.lane === "" ? "" : null);
+    showList(push);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     for (const e of document.querySelectorAll("[data-t]")) e.textContent = W[e.getAttribute("data-t")];
     $("back").addEventListener("click", () => showList(true));
+    $("lane-pick").addEventListener("change", () => {
+      const v = $("lane-pick").value;
+      chooseLane(v === "all" ? null : v === "none" ? "" : v.slice(2));
+    });
+    $("lane-all").addEventListener("click", () => chooseLane(null));
     $("detail-pick").addEventListener("change", () => { if (current) pick(current, $("detail-pick").checked); });
     $("approve").addEventListener("click", approve);
     $("confirm-cancel").addEventListener("click", cancel);

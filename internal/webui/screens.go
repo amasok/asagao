@@ -71,6 +71,15 @@ var (
 	tStateUnknown   = i18n.New("ありません", "none")
 )
 
+// laneOf is lane as the page is given it: "" unless it is of a lane's form (the store
+// reads them so already; this does not rely on it).
+func laneOf(lane string) string {
+	if !approval.ValidLane(lane) {
+		return ""
+	}
+	return lane
+}
+
 // stateWord is the word of an approval's state.
 func (s *Server) stateWord(state string) string {
 	t := tStateUnknown
@@ -103,6 +112,9 @@ type listItem struct {
 	State     string `json:"state"`
 	StateWord string `json:"state_word"`
 	CreatedBy string `json:"created_by"`
+	// Lane is the lane the agent gave ("" for none, Issue #303): a mark to filter by only,
+	// not checked; the page filters (all are listed, to count those hidden).
+	Lane      string `json:"lane"`
 	CreatedAt string `json:"created_at"`
 	Kind      string `json:"kind"`
 	Summary   string `json:"summary"`
@@ -148,7 +160,7 @@ func (s *Server) getApprovals(w http.ResponseWriter, r *http.Request, sess *sess
 			scope = one(it.ScopeName) + " (" + scope + ")"
 		}
 		out.Items = append(out.Items, listItem{ID: one(it.ID), State: it.State, StateWord: word, CreatedBy: one(it.CreatedBy),
-			CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(it.Summary), Scope: scope, Reason: one(it.Reason),
+			Lane: laneOf(it.Lane), CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(it.Summary), Scope: scope, Reason: one(it.Reason),
 			Ops: it.Ops, Approvable: approvable(it), Opened: opened[it.ID] && approvable(it)})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -272,13 +284,15 @@ type webScreen struct {
 	ID          string `json:"id"`
 	Fingerprint string `json:"fingerprint"`
 	CreatedBy   string `json:"created_by"`
-	CreatedAt   string `json:"created_at"`
-	Kind        string `json:"kind"`
-	Summary     string `json:"summary"`
-	Scope       string `json:"scope"`
-	State       string `json:"state"`
-	StateWord   string `json:"state_word"`
-	Reason      string `json:"reason,omitempty"`
+	// Lane is the approval's lane, shown in the heading ("" for none, Issue #303).
+	Lane      string `json:"lane,omitempty"`
+	CreatedAt string `json:"created_at"`
+	Kind      string `json:"kind"`
+	Summary   string `json:"summary"`
+	Scope     string `json:"scope"`
+	State     string `json:"state"`
+	StateWord string `json:"state_word"`
+	Reason    string `json:"reason,omitempty"`
 	// Rationale is the batch's reason, line by line, made visible (Issue #294): the page
 	// shows it in a frame of its own, as text (never markup).
 	Rationale []string `json:"rationale,omitempty"`
@@ -365,7 +379,7 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	// (the browser is given the fingerprint's head only, design.md 2.2; the whole is the
 	// bound's, compared at the begin)
 	out := webScreen{ID: one(rec.ID), Fingerprint: fpHead(one(sc.Fingerprint)), CreatedBy: one(rec.CreatedBy),
-		CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(rec.Summary), Scope: p.person(rec.Scope),
+		Lane: laneOf(rec.Lane), CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(rec.Summary), Scope: p.person(rec.Scope),
 		State: rec.State, StateWord: s.stateWord(rec.State), Warnings: []string{}, Entries: []screenEntry{}}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		out.Reason = one(rec.Reason)

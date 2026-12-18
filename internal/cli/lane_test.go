@@ -103,7 +103,8 @@ func TestLaneHumanEntryPoints(t *testing.T) {
 	if _, err := a.run("--name", "prj"); err == nil {
 		t.Fatal("the TUI's --name (now --lane) is still taken")
 	}
-	for _, args := range [][]string{{"web", "--lane", "prj"}, {"--lane", "prj", "web", "open"}} {
+	// (web open has a --lane of its own, the list to open: web_open_lane_test.go)
+	for _, args := range [][]string{{"web", "--lane", "prj"}} {
 		_, err := a.run(args...)
 		var ee *exitError
 		if !errors.As(err, &ee) || ee.code != 2 || !strings.Contains(err.Error(), "--lane") {
