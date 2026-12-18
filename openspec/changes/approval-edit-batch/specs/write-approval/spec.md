@@ -12,6 +12,22 @@ MCP の `write_batch` と CLI の `asagao batch run` は、1 回の呼び出し�
 - **WHEN** 同じ JSON を `write_batch` と `asagao batch run --file -` に渡す
 - **THEN** どちらも同じ行・同じ対象の承認が 1 つ積まれる
 
+### Requirement: まとめの件に外せない組を付ける
+`write_batch` と `asagao batch run` の各件は、任意の `group` (1〜64 文字の英数字と `-`・`_`・`.`) を持てなければならない (MUST)。ほかの文字の組は断り、何も書かない。組は 1 つのまとめの中だけで意味を持ち、承認の行ごとに保存し、承認の画面 (TUI・web・`approval show`) では組のある行に組の名前を出す。人が承認の前に 1 行を外すとき、同じ組の行もすべて一緒に外し (その行を指す行と合わせた範囲)、戻すときも組ごと戻す。
+根拠: Issue #294 (design-batch.md 2.3、design-edit.md 3.2)
+
+#### Scenario: 組の名前を出す
+- **WHEN** マイルストーンを作る件と、その下に入れる 2 件に `group: "v1"` を付けて `write_batch` を呼ぶ
+- **THEN** 承認待ちの画面と `approval show` の 3 つの行に「組 v1」が出て、`get_approval` のその行の `groups` は `["v1"]`
+
+#### Scenario: 正しくない組の名前
+- **WHEN** `group` に空白や制御文字を含む名前、または 65 文字の名前を渡す
+- **THEN** 何件目かを言って断り、outbox も承認も変わらない
+
+#### Scenario: 組ごと外す
+- **WHEN** 組 v1 の 3 行と組の無い 2 行の承認で、組 v1 の 1 行を `x` で外す
+- **THEN** 組 v1 の 3 行 (と、それを指す行) を外すかを聞き、`y` で外れ、`u` で組ごと戻る
+
 ### Requirement: まとめの件と承認の行を結ぶ
 まとめの答えは、件 (渡した書き込み、番号 `n`) ごとに、その件が入った承認の行の番号 `seqs` を、前の件の行にまとまったときは `folded_into` を載せなければならない (MUST)。`get_approval`・`approval show --json` の行には、その行を作った件の番号 `input_n` を載せる。
 根拠: Issue #294 (design-batch.md 2.1)
@@ -93,7 +109,7 @@ MCP の `--allow-write` で起動したとき、`write_batch` は名前で許し
 - **THEN** 1〜2 件目は書かれ、答えは 3 件目で止まり 4〜5 件目をしていないことと、1 件目で作ったタスクの `ref` と gid を言う
 
 ### Requirement: 承認依頼に理由のコメントを付ける
-`write_batch` の `reason` と `asagao batch run` の `--reason`・`--reason-file` は、承認が要るとき、その承認に理由のコメント (`rationale`) を残さなければならない (MUST)。理由は前後の空白を落として 2,000 文字・20 行 (U+2028・U+2029 も行の区切り) まで、正しくない UTF-8・C0 の制御文字 (改行とタブを除く)・DEL・C1 を含むものは断り (何も書かない)、切らない。承認の行を作るときに書き、そのあとは変えない。
+`write_batch` の `reason` と `asagao batch run` の `--reason`・`--reason-file` は、承認が要るとき、その承認に理由のコメント (`rationale`) を残さなければならない (MUST)。理由は前後の空白を落として 500 文字・20 行 (U+2028・U+2029 も行の区切り) まで、正しくない UTF-8・C0 の制御文字 (改行とタブを除く)・DEL・C1 を含むものは断り (何も書かない)、切らない。承認の行を作るときに書き、そのあとは変えない。
 根拠: Issue #294 (design-batch.md 5 章)
 
 #### Scenario: 理由を読む
