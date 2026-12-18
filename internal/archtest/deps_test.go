@@ -209,6 +209,9 @@ func importRule(from, to string) string {
 			return "an adapter imports only domain, shared types, termsafe and its own external modules (rule 3)"
 		}
 	case layerEntry:
+		if from == "internal/tui" && slices.Contains(tuiForbidden, to) {
+			return "the TUI does not import the sockets (tuictl, webctl): the cli joins them to it (#297)"
+		}
 		switch lt {
 		case layerAdapter:
 			if !slices.Contains(entryAdapters, to) {

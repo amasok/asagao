@@ -128,14 +128,16 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 		if subtype == desk.SubtypeMilestone {
 			startOn = ""
 		}
+		assignee, assigneeBy, assigneeAt := restoredAssignee(t)
 		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md, completed,
-			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for, resource_subtype)
+			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for, resource_subtype,
+			assignee, assignee_by, assignee_at)
 			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 				CASE WHEN ?11 > 0 THEN ?11 ELSE (SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks
 					WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4) END,
-				?12, ?13, ?14, ?15, ?16, ?17)`,
+				?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)`,
 			t.GID, project, section, parent, t.Name, t.NotesMD, t.Completed, t.CompletedAt, t.DueOn, startOn,
-			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.MemoFor, subtype); err != nil {
+			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.MemoFor, subtype, assignee, assigneeBy, assigneeAt); err != nil {
 			return err
 		}
 		if err := restoreSendTx(w.ctx, w.tx, deskRef(t.GID), deskTaskSentRow(t), w.at); err != nil {
@@ -145,6 +147,9 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 		out.Tasks = append(out.Tasks, t.GID)
 	}
 	if err := w.restoreFields(rows.Fields, out.Tasks); err != nil { // (Issue #151 段 3)
+		return err
+	}
+	if err := w.restoreDeps(rows.Deps, out); err != nil { // (Issue #296)
 		return err
 	}
 	for _, c := range rows.Comments {
@@ -354,7 +359,10 @@ func (s *Store) DeskExport(ctx context.Context) (readmodel.DeskRows, error) {
 		if err := exportPlacedProjects(ctx, tx, &out); err != nil {
 			return err
 		}
-		out.Fields, err = deskFieldRows(ctx, tx, taskGIDs(out.Tasks)) // (Issue #151 段 3)
+		if out.Fields, err = deskFieldRows(ctx, tx, taskGIDs(out.Tasks)); err != nil { // (Issue #151 段 3)
+			return err
+		}
+		out.Deps, err = deskDepRows(ctx, tx, taskGIDs(out.Tasks)) // (Issue #296)
 		return err
 	})
 	return out, err

@@ -688,8 +688,16 @@ func checkFieldSize(d fieldDef, v any) error {
 // keepRows hands rows to keep (nil: nothing kept) with the local field values of their
 // tasks, which deleteRows removes with them.
 func (w *deskWrite) keepRows(keep func(readmodel.DeskRows) error, rows *readmodel.DeskRows) error {
+	// Every delete comes here with what it deletes, before it is kept and deleted: an agent
+	// may not delete a task the user must check (Issue #296, design.md 4.2), nor with it.
+	if err := w.checkAgentWrites(rows.Tasks, desk.AgentWrite{Delete: true}); err != nil {
+		return err
+	}
 	var err error
 	if rows.Fields, err = deskFieldRows(w.ctx, w.tx, taskGIDs(rows.Tasks)); err != nil {
+		return err
+	}
+	if rows.Deps, err = deskDepRows(w.ctx, w.tx, taskGIDs(rows.Tasks)); err != nil { // (Issue #296)
 		return err
 	}
 	return keepRows(keep, *rows)

@@ -36,7 +36,10 @@ func (s *Server) addApprovalReadTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "get_approval", Annotations: readOnly,
 		Description: "Get one approval by its id: each change (ops) with the value before and after, what was read back " +
 			"from Asana after it was sent, when it was approved (recorded) and how it ended (result). " +
-			"Use it to see whether a write you made was approved and sent, instead of writing it again." + approvalReadCaution}, s.getApproval)
+			"Use it to see whether a write you made was approved and sent, instead of writing it again. " +
+			"A write_batch's approval has its reason (rationale) and, on each entry, input_n: the number of the write (writes[].n) that made it. " +
+			"edited (when a person changed it before approving) says who and what they changed; an entry a person added has no input_n." +
+			approvalReadCaution}, s.getApproval)
 }
 
 func (s *Server) listApprovals(ctx context.Context, _ *mcp.CallToolRequest, in ListApprovalsInput) (*mcp.CallToolResult, readmodel.ApprovalList, error) {

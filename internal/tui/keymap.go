@@ -186,6 +186,9 @@ func (m *Model) actions() []action {
 		{id: "sync", key: "r", shortcut: []string{"r"}, group: groupOther, label: tActSync.In(l), ctx: ctxAll, run: (*Model).syncNow},
 		{id: "reset", key: "I", group: groupOther, label: tActReset.In(l), ctx: ctxAll, run: (*Model).startReset},
 		{id: "outbox", key: "!", shortcut: []string{"!"}, group: groupOther, label: tActOutbox.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("!") }},
+		// ctrl+o: the place another process handed the TUI (arrive.go, Issue #297; taken in
+		// Update before the other keys, while nothing is being written)
+		{id: "open_arrived", shortcut: []string{"ctrl+o"}, group: groupOther, label: tActOpenArrived.In(l), ctx: ctxAll, run: (*Model).openHeld},
 		// , : the conversations with the agent kept on this computer (chatlist.go, Issue #262)
 		{id: "agent_chats", key: ",", group: groupOther, label: tActAgentChats.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.openChatList("", false) }},
 		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openHelp(); return nil }},

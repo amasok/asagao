@@ -110,6 +110,7 @@ func (m *Model) chooseApproval() tea.Cmd {
 		m.apv.armed = ""
 	}
 	m.apv.chosen = id
+	m.apv.want, m.apv.wantPending = "", false // (chosen by a key now: arrive.go)
 	if p := m.cursorPreview(); p != nil {
 		p.top = 0
 	}
@@ -155,11 +156,11 @@ func (m *Model) loadPreview() tea.Cmd {
 		m.apv.previews = map[string]*approvalView{}
 	}
 	m.apv.previewLoadSeq++
-	seq, sent := m.apv.previewLoadSeq, it.State == approval.StateDone
+	seq, sent, failed := m.apv.previewLoadSeq, it.State == approval.StateDone, buildFailed(it)
 	m.apv.previewLoading = it.ID
-	m.apv.previews[it.ID] = &approvalView{id: it.ID, loading: true, sent: sent, loadSeq: seq}
+	m.apv.previews[it.ID] = &approvalView{id: it.ID, loading: true, sent: sent, failed: failed, preview: true, loadSeq: seq}
 	m.trimPreviews()
-	return m.prepareCmd(approvalPreparedMsg{id: it.ID, sent: sent, preview: true, listFP: it.Fingerprint, listState: it.State, loadSeq: seq})
+	return m.prepareCmd(approvalPreparedMsg{id: it.ID, sent: sent, failed: failed, preview: true, listFP: it.Fingerprint, listState: it.State, loadSeq: seq})
 }
 
 // maxPreviews is the most previews kept while the overlay is open: each may hold a large
@@ -204,6 +205,7 @@ func (m *Model) onPreviewPrepared(msg approvalPreparedMsg) tea.Cmd {
 		p.loading, p.sc, p.err, p.top = false, msg.sc, msg.err, 0
 		p.forgetLines()
 		p.names, p.people, p.sent, p.results, p.changes = msg.names, msg.people, msg.sent, msg.results, msg.changes
+		p.failed, p.outside = msg.failed, msg.outside
 		p.listFP, p.listState = msg.listFP, msg.listState
 		p.loadedAt = m.deps.Now()
 		p.readAt = p.loadedAt.Local().Format("01/02 15:04")

@@ -132,6 +132,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				send = append(send, sub)
 			}
 		}
+		// an agent may not send a task the user must check (Issue #296, design.md 4.2):
+		// once in Asana, completing it there would end the wait without the user
+		if err := w.checkAgentWrites(send, desk.AgentWrite{Send: true}); err != nil {
+			return err
+		}
 		plan, err := planSendFields(w.ctx, w.tx, send, in.Target, in.WithSubtaskFields)
 		if err != nil {
 			return err
@@ -218,6 +223,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				return err
 			}
 			out.KeptLocal = append(out.KeptLocal, t.GID)
+		}
+		// the links between the tasks sent go as Asana's dependencies (Issue #296,
+		// design-send.md 6.2), after their creates
+		if out.DependenciesSent, err = w.queueSentDeps(localOf, nil, now); err != nil {
+			return err
 		}
 		out.TaskGID = localOf[root.GID]
 		return w.log(desk.ActionSend, root.GID, root.ProjectGID, root.Name)

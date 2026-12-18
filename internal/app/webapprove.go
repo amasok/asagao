@@ -225,38 +225,45 @@ func challengeLive(created, now time.Time) bool {
 // (WebCredentials.RaiseSignCount, under the file's lock): when that fails (it was removed
 // meanwhile, or another approval with the same count went first) there is no proof.
 func (a *Approvals) NewWebProof(result webauthn.Result, input ChallengeInput) (*WebProof, error) {
-	if !result.OK() {
-		return nil, ErrWebProof
-	}
 	b, err := input.JSON()
 	if err != nil {
 		return nil, err
 	}
-	if sum := sha256.Sum256(b); !bytes.Equal(sum[:], result.Challenge()) {
-		return nil, ErrWebProof
-	}
-	if a.WebCreds == nil {
-		return nil, ErrNoWebCredentials
-	}
-	// One proof a challenge: taken before anything else is read, whatever comes of it.
-	now := a.now()
-	if !challengeLive(input.created, now) || !takeChallenge(string(result.Challenge()), input.created, now) {
-		return nil, ErrWebProof
-	}
-	creds, err := a.WebCreds.Load()
-	if err != nil {
-		return nil, err
-	}
-	if len(creds) == 0 {
-		return nil, ErrNoWebCredentials
-	}
-	if !slices.ContainsFunc(creds, func(c webauthn.Credential) bool { return bytes.Equal(c.ID, result.CredentialID()) }) {
-		return nil, ErrWebCredentialGone
-	}
-	if err := a.WebCreds.RaiseSignCount(result.CredentialID(), result.SignCount()); err != nil {
+	if err := a.prove(result, b, input.created); err != nil {
 		return nil, err
 	}
 	return &WebProof{input: input, result: result, json: b, used: map[string]bool{}}, nil
+}
+
+// prove checks that result, an assertion webauthn.VerifyAssertion checked, signed the
+// SHA-256 of b (a challenge's input made at created), within WebChallengeTTL, once (taken
+// before anything else is read, whatever comes of it), with a passkey still registered,
+// whose sign count it saves.
+func (a *Approvals) prove(result webauthn.Result, b []byte, created time.Time) error {
+	if !result.OK() {
+		return ErrWebProof
+	}
+	if sum := sha256.Sum256(b); !bytes.Equal(sum[:], result.Challenge()) {
+		return ErrWebProof
+	}
+	if a.WebCreds == nil {
+		return ErrNoWebCredentials
+	}
+	now := a.now()
+	if !challengeLive(created, now) || !takeChallenge(string(result.Challenge()), created, now) {
+		return ErrWebProof
+	}
+	creds, err := a.WebCreds.Load()
+	if err != nil {
+		return err
+	}
+	if len(creds) == 0 {
+		return ErrNoWebCredentials
+	}
+	if !slices.ContainsFunc(creds, func(c webauthn.Credential) bool { return bytes.Equal(c.ID, result.CredentialID()) }) {
+		return ErrWebCredentialGone
+	}
+	return a.WebCreds.RaiseSignCount(result.CredentialID(), result.SignCount())
 }
 
 // take is the item of approval id in the proof's challenge, used up: a second take of it
@@ -332,4 +339,32 @@ func (a *Approvals) ApproveVerified(ctx context.Context, shown []Shown, proof *W
 		}
 	}
 	return res, nil
+}
+
+// EditVerified makes draft d of approval shown.ID (the screen kept by the server and the
+// draft it previewed: never what the browser sends) for asagao web's person, with proof
+// (Issue #294 段 5, design-web-edit.md 1・2 章): the proof's challenge must name this
+// approval, the fingerprint shown and d (its digest), and it is used up whatever comes of
+// it (ErrWebProof else, and nothing is changed). Then the draft is read again against the
+// entries as they are now and made in one transaction with every check of the TUI's own
+// changes (the store's ApplyApprovalEdits): changed, when the approval no longer holds what
+// was shown or more (or less) would be taken out than the preview said; nothing is kept
+// then, nor when one change is refused. The approval is not approved: its new screen is to
+// be looked at and approved again. Only asagao web's context may (ErrWebOnly); this is the
+// only place that marks a context as checked by a passkey (approval.WithWebVerified,
+// archtest).
+func (a *Approvals) EditVerified(ctx context.Context, shown Shown, d WebDraft, proof *WebEditProof) (changed bool, err error) {
+	es, err := a.webEditStore(ctx)
+	if err != nil {
+		return false, err
+	}
+	if err := proof.take(shown, d); err != nil {
+		return false, err
+	}
+	b, err := a.webBatch(ctx, es, shown, d)
+	if err != nil {
+		return false, err
+	}
+	res, err := es.ApplyApprovalEdits(approval.WithWebVerified(ctx), b)
+	return res.Changed, err
 }

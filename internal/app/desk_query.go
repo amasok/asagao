@@ -48,6 +48,8 @@ type DeskQueryStore interface {
 	// The tasks awaiting the user's reply, and whether one does (Issue #282).
 	DeskAwaitingReplies(ctx context.Context) ([]readmodel.AwaitingReply, error)
 	DeskAwaitingReplyOf(ctx context.Context, g string) (readmodel.AwaitingReply, bool, error)
+	// The names of the agents' tasks waiting on local-only tasks (Issue #296).
+	DeskAgentsWaitingOn(ctx context.Context, gids []string, per int) (map[string][]string, error)
 }
 
 // Where is the set of places whose tasks a list or a search reads: Asana's (the cache),
@@ -128,8 +130,9 @@ func ParseWhere(s string, def Where) (Where, error) {
 
 // TaskList is a list or a search of tasks: the filter (as the cache reads it), where, and
 // whether the filter's assignee is only the entry point's default (me), not one asked for.
-// The local-only tasks have no assignee: a default one does not filter them, one asked for
-// leaves them all out (as a tag or a custom field does).
+// The local-only tasks have an assignee of their own (me, agent or none; Issue #296): a
+// default one does not filter them, me, agent and none asked for do, and a person asked
+// for leaves them all out (as a tag or a custom field does).
 type TaskList struct {
 	Filter            readmodel.TaskFilter
 	Where             Where
@@ -137,6 +140,54 @@ type TaskList struct {
 	// unapplied are the filters asked for that the filter of a GitHub Project's items
 	// could not hold (a section).
 	unapplied []string
+}
+
+// WidenWhere is l read where a list reads when where was not given (whereGiven false):
+// with an assignee only local-only tasks have (agent, none), Asana's and the local-only
+// tasks (design.md 5.1), as ListWhere alone would find none of them.
+func (l TaskList) WidenWhere(whereGiven bool) TaskList {
+	if !whereGiven && l.Filter.LocalOnlyValues() && !l.Where.Has(gid.PlaceDesk) {
+		l.Where = WhereWritable
+	}
+	return l
+}
+
+// DepFilter is what a list keeps of the dependencies (Issue #296, design.md 5.2): the
+// tasks waiting on one not done (Blocked: Asana's and the local-only ones), the
+// local-only tasks an incomplete one waits on (Blocking), or an agent's (BlockingAgent).
+type DepFilter struct {
+	Blocked, Blocking, BlockingAgent bool
+}
+
+// Any reports whether d keeps anything.
+func (d DepFilter) Any() bool { return d.Blocked || d.Blocking || d.BlockingAgent }
+
+// CheckWith refuses d with what an entry point was also given that it does not go with
+// (design.md 5.2): with names them in its words (a view, group_by, include_subtasks,
+// awaiting_reply; "" for what was not given).
+func (d DepFilter) CheckWith(with ...string) error {
+	if !d.Any() {
+		return nil
+	}
+	for _, w := range with {
+		if w != "" {
+			return i18n.Errorf(tDepFilterWith, w)
+		}
+	}
+	return nil
+}
+
+// WithDeps is l keeping d (before WidenWhere: Blocking and BlockingAgent read the
+// local-only tasks without where). Blocking with BlockingAgent is refused.
+func (l TaskList) WithDeps(d DepFilter) (TaskList, error) {
+	if !d.Any() {
+		return l, nil
+	}
+	if d.Blocking && d.BlockingAgent {
+		return l, i18n.Errorf(tBlockingBoth)
+	}
+	l.Filter.Blocked, l.Filter.Blocking, l.Filter.BlockingAgent = d.Blocked, d.Blocking, d.BlockingAgent
+	return l, nil
 }
 
 // ListTasksWhere reads the tasks of in: the cache's (ListTasks), the desk's, or both (the
@@ -172,6 +223,16 @@ func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult,
 func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.AwaitingReply) (TaskListResult, error) {
 	var res TaskListResult
 	f, where := in.Filter, in.Where
+	if f.LocalOnlyValues() { // agent, none, blocking (Issue #296, design.md 5.1・5.2)
+		switch {
+		case where.IsZero():
+			where = WhereWritable // (Asana's are read for the others asked for: me, a person, blocked)
+		case !where.Has(gid.PlaceDesk) && f.AssigneeLocalValues:
+			return res, i18n.Errorf(tLocalAssigneeWhere, where.String())
+		case !where.Has(gid.PlaceDesk):
+			return res, i18n.Errorf(tBlockingWhere, where.String())
+		}
+	}
 	if where.IsZero() {
 		where = ListWhere
 	}
@@ -297,6 +358,29 @@ func (q Query) AwaitingReplies(ctx context.Context) ([]readmodel.AwaitingReply, 
 		return nil, nil
 	}
 	return q.Desk.DeskAwaitingReplies(ctx)
+}
+
+// WaitingAgentsList is what agents wait on the user for (Issue #296, design-tui.md 7.2):
+// the user's incomplete local-only tasks agents' tasks wait on, the most waited on first,
+// each with the names of at most per of the agents' tasks waiting on it.
+func (q Query) WaitingAgentsList(ctx context.Context, per int) ([]readmodel.TaskSummary, map[string][]string, error) {
+	if q.Desk == nil {
+		return nil, nil, nil
+	}
+	no := false
+	res, err := q.ListTasksNoted(ctx, TaskList{Where: WhereLocal, Filter: readmodel.TaskFilter{
+		LocalAssignees: []string{desk.AssigneeMe}, BlockingAgent: true, Completed: &no}})
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks := res.Tasks
+	slices.SortStableFunc(tasks, func(a, b readmodel.TaskSummary) int { return b.WaitingAgents - a.WaitingAgents })
+	gids := make([]string, len(tasks))
+	for i, t := range tasks {
+		gids[i] = t.GID
+	}
+	names, err := q.Desk.DeskAgentsWaitingOn(ctx, gids, per)
+	return tasks, names, err
 }
 
 // FillAwaitingReply marks, among tasks, those awaiting the user's reply (Issue #282):

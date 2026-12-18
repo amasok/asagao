@@ -35,8 +35,16 @@ var (
 	tCreateFieldsNoPrj    = i18n.New("カスタムフィールドは project に作るときだけ使えます", "custom fields can be used only when creating in a project")
 	tCreateFieldTwice     = i18n.New("同じフィールド「%s」が 2 回指定されています（%q と %q）", "the same field \"%s\" is given twice (%q and %q)")
 	tApvCreateType        = i18n.New("種類", "type")
-	tCreateFieldNoValue   = i18n.New("カスタムフィールド「%s」に値がありません（作るタスクには、消す値はありません）", "custom field \"%s\" has no value (a task being created has no value to clear)")
-	tNoCustomStatus       = i18n.New("ステータス %q はこの種類にありません。%s のどれかを指定してください", "this type has no status %q; give one of %s")
+	// a local-only task's own assignee and links on an approval's create (Issue #296)
+	tApvLocalAssignee   = i18n.New("担当", "assignee")
+	tApvLocalNotSent    = i18n.New("%s (Asana には送りません)", "%s (not sent to Asana)")
+	tApvLocalMe         = i18n.New("@自分", "@me")
+	tApvLocalMeAI       = i18n.New("@自分←AI", "@me←AI")
+	tApvLocalAgent      = i18n.New("@AI", "@AI")
+	tApvLocalDeps       = i18n.New("前提", "waits on")
+	tApvLocalDepsKept   = i18n.New("前提 (上げずに残す)", "waits on (kept local)")
+	tCreateFieldNoValue = i18n.New("カスタムフィールド「%s」に値がありません（作るタスクには、消す値はありません）", "custom field \"%s\" has no value (a task being created has no value to clear)")
+	tNoCustomStatus     = i18n.New("ステータス %q はこの種類にありません。%s のどれかを指定してください", "this type has no status %q; give one of %s")
 
 	// templates, goals, projects, sections, briefs, the desk's lists
 	tTemplateNone       = i18n.New("テンプレートが指定されていません", "no template is given")

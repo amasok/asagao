@@ -9,6 +9,25 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
+// A filter reads agent and none as a write does, in any case (Issue #296): "Agent" is
+// not a person's name looked up.
+func TestLocalAssigneeAnyCase(t *testing.T) {
+	for in, want := range map[string]string{"agent": "agent", "Agent": "agent", " AGENT ": "agent", "none": "", "None": "", "me": "me"} {
+		got, ok := LocalAssignee(in)
+		if !ok || got != want {
+			t.Errorf("LocalAssignee(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+		if only := LocalOnlyAssignee(in); only != (in != "me") {
+			t.Errorf("LocalOnlyAssignee(%q) = %v", in, only)
+		}
+	}
+	for _, in := range []string{"u2", "agents", "なし", ""} {
+		if _, ok := LocalAssignee(in); ok || LocalOnlyAssignee(in) {
+			t.Errorf("%q taken as a local assignee", in)
+		}
+	}
+}
+
 // Normalize drops empty values and keeps one of the same, without changing the caller's
 // lists; twice is once (Issue #240).
 func TestFilterSpecNormalize(t *testing.T) {
@@ -63,7 +82,6 @@ func TestFilterSpecChecks(t *testing.T) {
 		{"21 assignees", FilterSpec{Assignees: many(21)}, "assignee", ErrTooManyValues},
 		{"tag_match", FilterSpec{TagMatch: "Any"}, "tag_match", ErrTagMatch},
 		{"any mixed", FilterSpec{Assignees: []string{"me", "any"}}, "assignee", ErrAssigneeAnyMixed},
-		{"none", FilterSpec{Assignees: []string{"none"}}, "assignee", ErrAssigneeNone},
 		{"none and any: the mix first", FilterSpec{Assignees: []string{"none", "any"}}, "assignee", ErrAssigneeAnyMixed},
 		{"field name empty", FilterSpec{Fields: []string{"a", "=b"}}, "field", ErrFieldNameEmpty},
 	} {
@@ -78,6 +96,7 @@ func TestFilterSpecChecks(t *testing.T) {
 	}
 	for _, sp := range []FilterSpec{
 		{Tags: many(20), TagMatch: "all"}, {Assignees: []string{"any", "all", "any"}}, {Assignees: make([]string, 100)},
+		{Assignees: []string{"none"}}, {Assignees: []string{"me", "agent", "none"}}, // (Issue #296)
 		{TagMatch: "any"}, {Fields: []string{strings.Repeat("x", MaxFilterValueLen)}},
 	} {
 		if err := sp.CheckSize(); err != nil {

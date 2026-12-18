@@ -238,6 +238,8 @@ const (
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
 	promptViewName         // the name of a new named view of the project (views.go)
 	promptProposalName     // the name of a proposal to make (proposals.go)
+
+	promptEnd // (not an input: past the last one, for the test that sorts them all, arrive.go composing)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }
@@ -631,7 +633,7 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case promptDuplicateProject:
 			return m, m.duplicateProject(value)
 		case promptDepSearch:
-			return m, m.openDependencyTargets(m.prompt.depTask, m.prompt.depDependents, value)
+			return m, m.dependencyTargets(m.prompt.depTask, m.prompt.depDependents, value)
 		}
 		if m.prompt.commentGID != "" {
 			return m, m.addComment(m.prompt.commentGID, value)
@@ -889,6 +891,9 @@ func (m *Model) outboxCursorLine() (line, n int) {
 func (m *Model) renderOutbox(w, h int) string {
 	if m.wk != nil {
 		return m.renderWebKeys(w, h)
+	}
+	if m.apv.ask != nil && len(m.apv.askOutside) > 0 { // what discarding takes with it (Issue #294)
+		return m.pane(tApvDiscardWhat.In(m.lang), m.discardAskLines(m.apv.askOutside), w, h, true)
 	}
 	if m.apv.screen != nil {
 		return m.renderApprovalScreen(w, h)

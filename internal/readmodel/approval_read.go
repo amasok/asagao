@@ -25,7 +25,12 @@ type ApprovalShow struct {
 // and the result of sending it.
 type ApprovalDetail struct {
 	ApprovalItem
-	Ops []ApprovalOpView `json:"ops"`
+	// Rationale is the reason its batch gave ("" for none), as the agent wrote it.
+	Rationale string `json:"rationale,omitempty"`
+	// EditedBy is what a person changed before approving it (nil while no one did); it
+	// hides ApprovalItem's edited (a list's true or false).
+	EditedBy *ApprovalEdited  `json:"edited,omitempty"`
+	Ops      []ApprovalOpView `json:"ops"`
 	// Recorded is what the approval recorded (nil until it is approved).
 	Recorded *ApprovalRecorded `json:"recorded,omitempty"`
 	// Result is how sending it ended (nil until it is done).
@@ -35,7 +40,12 @@ type ApprovalDetail struct {
 // ApprovalOpView is one entry of an approval: the fields it changes (before, after and
 // what was read back), the text it writes, or every item of its payload.
 type ApprovalOpView struct {
-	Seq    int            `json:"seq"`
+	Seq int `json:"seq"`
+	// InputN is the number of the batch's write that made it (absent for an entry not of
+	// a batch's write, or one a person added).
+	InputN int `json:"input_n,omitempty"`
+	// Groups are the groups of the batch's writes that made it (taken out together).
+	Groups []string       `json:"groups,omitempty"`
 	Op     string         `json:"op"`
 	Place  string         `json:"place"`
 	Target ApprovalTarget `json:"target"`
@@ -52,6 +62,38 @@ type ApprovalOpView struct {
 	// Names are the cached names of the people and workspaces the entry names by gid
 	// (assignee, followers, mentions, workspace); a gid not cached is left out.
 	Names map[string]string `json:"names,omitempty"`
+	// AgentAfter are the agent's values of what a person changed that is not among Fields
+	// (a create's items, a comment's text), by the payload's key (absent when no one did).
+	AgentAfter map[string]any `json:"agent_after,omitempty"`
+	// AddedBy is who added the entry, when a person did (user:tui, user:web; Issue #294
+	// design-fields.md 6.3): no agent wrote it.
+	AddedBy string `json:"added_by,omitempty"`
+	// AddedFields are the payload keys a person added to it that are not among Fields.
+	AddedFields []string `json:"added_fields,omitempty"`
+	// Local is what a create of a local-only task leaves on the desk or brings (Issue
+	// #296): absent for the other entries.
+	Local *ApprovalLocalView `json:"local,omitempty"`
+}
+
+// ApprovalLocalView is what a create of a local-only task does with its own assignee and
+// prerequisites (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design-tui.md 7.6).
+type ApprovalLocalView struct {
+	// Assignee is its own assignee ("me", "agent"; "" for none): not sent to Asana.
+	// AssigneeBy is who set it.
+	Assignee   string `json:"assignee,omitempty"`
+	AssigneeBy string `json:"assignee_by,omitempty"`
+	// DependenciesSent are the prerequisites this approval makes Asana dependencies (its
+	// add_dependency entries), DependenciesKept how many stay on the desk.
+	DependenciesSent []ApprovalLocalDep `json:"dependencies_sent,omitempty"`
+	DependenciesKept int                `json:"dependencies_kept,omitempty"`
+}
+
+// ApprovalLocalDep is a prerequisite an approval sends: the entry that creates it (0 when
+// none of this approval does) and its name (one line, made visible, 80 characters at
+// most), or its gid.
+type ApprovalLocalDep struct {
+	Seq  int    `json:"seq,omitempty"`
+	Name string `json:"name"`
 }
 
 // ApprovalTarget is what an entry changes: its gid, and its name as Asana has it (not a
@@ -68,6 +110,38 @@ type ApprovalFieldView struct {
 	After  any    `json:"after"`
 	// Readback is the value read back after it was sent (absent before).
 	Readback any `json:"readback,omitempty"`
+	// AgentAfter is the agent's value of a field a person changed (absent when no one did).
+	AgentAfter any `json:"agent_after,omitempty"`
+	// AddedByHuman: a person added the field (the agent did not write it).
+	AddedByHuman bool `json:"added_by_human,omitempty"`
+	// RemovedByHuman: a person removed the field (it is not sent; AgentAfter is the agent's).
+	RemovedByHuman bool `json:"removed_by_human,omitempty"`
+}
+
+// ApprovalEdited is what a person changed of an approval before approving it (Issue #294,
+// design-edit.md 5 章): who last and when, each change, and the entries taken out.
+type ApprovalEdited struct {
+	By       string                 `json:"by"`
+	At       string                 `json:"at"`
+	History  []ApprovalEditStep     `json:"history"`
+	Excluded []ApprovalExcludedView `json:"excluded"`
+}
+
+// ApprovalEditStep is one change by a person.
+type ApprovalEditStep struct {
+	By   string `json:"by"`
+	At   string `json:"at"`
+	Seqs []int  `json:"seqs"`
+	// Added are the entries it added, AddedFields the fields ("seq:field").
+	Added       []int    `json:"added,omitempty"`
+	AddedFields []string `json:"added_fields,omitempty"`
+}
+
+// ApprovalExcludedView is an entry a person took out.
+type ApprovalExcludedView struct {
+	Seq    int            `json:"seq"`
+	Op     string         `json:"op"`
+	Target ApprovalTarget `json:"target"`
 }
 
 // ApprovalBody is a text an entry writes.

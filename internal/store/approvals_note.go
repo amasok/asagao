@@ -30,13 +30,17 @@ type approvalNote struct {
 	// that went (design 3.2), projects those of all its entries' (5.3).
 	taskGID, sentTo string
 	projects        []string
+	// edited is whether a person changed it before approving it (Issue #294): its row
+	// says so, never what was changed.
+	edited bool
 }
 
 // approvalNoteTx reads approval id as its row tells it (ok false when there is none). It
 // fails only when the SQL does: what cannot be found is left out (design 5.3).
 func approvalNoteTx(ctx context.Context, tx *sql.Tx, id string) (n approvalNote, ok bool, err error) {
 	n.id = id
-	err = tx.QueryRowContext(ctx, "SELECT kind, summary, approved_by FROM approvals WHERE id = ?", id).Scan(&n.kind, &n.summary, &n.approvedBy)
+	err = tx.QueryRowContext(ctx, "SELECT kind, summary, approved_by, edited_by <> '' FROM approvals WHERE id = ?", id).Scan(&n.kind, &n.summary,
+		&n.approvedBy, &n.edited)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, false, nil
 	} else if err != nil {
@@ -144,7 +148,7 @@ func logApprovalTx(ctx context.Context, tx *sql.Tx, n approvalNote, action desk.
 	w := systemWrite(ctx, tx, now)
 	w.by = by
 	return w.logRow(activityRow{action: action, target: n.taskGID, name: n.summary, projects: nonNilStrings(n.projects),
-		sentTo: n.sentTo, approvalID: n.id, approvalKind: n.kind})
+		sentTo: n.sentTo, approvalID: n.id, approvalKind: n.kind, approvalEdited: n.edited})
 }
 
 // noteApprovalTx writes the row of approval id as action, by by (approvalRowBy when ""),

@@ -343,6 +343,8 @@ var notGuideFields = map[string]bool{
 	// what Asana or GitHub said (an outbox row's last error, a provider's sync error, why
 	// an issue was closed), and why .asana.json's entry is not in the cache: no tool named
 	"last_error": true, "error": true, "state_reason": true,
+	// whether write_batch kept the agent's reason with its approval (a bool)
+	"reason_kept": true,
 }
 
 // Every field of a tool's result whose name looks like guidance is passed through Text,

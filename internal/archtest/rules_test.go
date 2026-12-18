@@ -74,6 +74,9 @@ var layers = map[string]layer{
 	// asagao web's lock, its socket for `web open` and starting it in the background
 	// (#247): the only one that starts asagao itself with os/exec for asagao web.
 	"internal/webctl": layerAdapter,
+	// The TUIs' sockets (#297): asagao open and MCP hand a running TUI a place to open. The
+	// cli joins it to the TUI; the TUI does not import it (tuiForbidden).
+	"internal/tuictl": layerAdapter,
 	// Character and line differences for the approval view (#290): pure, but splits text
 	// into graphemes with uax29, so it is an adapter the entry points may use.
 	"internal/textdiff": layerAdapter,
@@ -121,7 +124,14 @@ var layers = map[string]layer{
 var adapterExceptions = map[string][]string{
 	"internal/auth":            {"internal/auth/tokenstore", "internal/config", "internal/browser"},
 	"internal/auth/tokenstore": {"internal/config"},
+	// The TUIs' sockets use asagao web's private folder, stale socket and peer checks (#297).
+	"internal/tuictl": {"internal/webctl"},
 }
+
+// tuiForbidden are the adapters the TUI does not import, though other entry points may
+// (#297, design-socket.md 2.2): the cli joins the TUI's socket to the TUI by a function, so
+// the TUI's model holds no socket nor its folder.
+var tuiForbidden = []string{"internal/tuictl", "internal/webctl"}
 
 // displayOnly are the shared packages that hold only how the front ends word things. The
 // adapters do not import them (Issue #82): the store keeps values (readmodel's, domain's),
@@ -130,7 +140,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and
@@ -150,7 +160,7 @@ var entryToEntry = map[string][]string{
 // using a module, delete it here, so that the permission does not stay behind.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl"},
+	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
 	"golang.org/x/text":               {"internal/mcpserver"}, // file names compared as macOS does (#126)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},

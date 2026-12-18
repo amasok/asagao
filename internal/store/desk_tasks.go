@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -151,13 +152,24 @@ func (w *deskWrite) createTask(g string, nt desk.NewTask) error {
 		if nt.Completed {
 			completedAt = w.at
 		}
+		assignee := nt.AssigneeFor(w.by) // (Issue #296, design.md 2.2)
+		assigneeBy, assigneeAt := "", ""
+		if assignee != "" {
+			assigneeBy, assigneeAt = w.by, w.at
+		}
+		if assignee == desk.AssigneeMe && !nt.Completed {
+			if err := w.checkAgentAssignedMe(); err != nil {
+				return err
+			}
+		}
 		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md,
-			completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, resource_subtype)
+			completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, resource_subtype,
+			assignee, assignee_by, assignee_at)
 			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 				(SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4),
-				?11, ?12, ?11, ?12, ?13)`,
+				?11, ?12, ?11, ?12, ?13, ?14, ?15, ?16)`,
 			g, project, section, parent, nt.Name, nt.NotesMD, nt.Completed, completedAt, nt.DueOn, nt.StartOn,
-			w.at, w.by, desk.SubtypeOf(nt.Subtype)); err != nil {
+			w.at, w.by, desk.SubtypeOf(nt.Subtype), assignee, assigneeBy, assigneeAt); err != nil {
 			return err
 		}
 		return w.log(desk.ActionCreateTask, g, project, nt.Name)
@@ -204,6 +216,37 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 		if c.Empty() {
 			return nil
 		}
+		// an agent may not take a task off the user (Issue #296, design.md 4.2): the
+		// assignee and the completion together, before anything is written
+		var assignee *string
+		if c.Assignee != nil {
+			a, _ := desk.ParseAssignee(*c.Assignee) // (CheckText read it)
+			if a != t.Assignee {
+				assignee = &a
+			}
+		}
+		if err := w.checkAgentWrite(t, desk.AgentWrite{Assignee: assignee,
+			Complete: c.Completed != nil && *c.Completed}); err != nil {
+			return err
+		}
+		// one more incomplete task an agent made the user's (made so now, or reopened)
+		// is counted against desk.MaxAgentAssignedMe
+		countedAfter := func() bool {
+			a, by, done := t.Assignee, t.AssigneeBy, t.Completed
+			if assignee != nil {
+				a, by = *assignee, w.by
+			}
+			if c.Completed != nil {
+				done = *c.Completed
+			}
+			return a == desk.AssigneeMe && desk.IsAI(by) && !done
+		}
+		countedBefore := t.Assignee == desk.AssigneeMe && desk.IsAI(t.AssigneeBy) && !t.Completed
+		if countedAfter() && !countedBefore {
+			if err := w.checkAgentAssignedMe(); err != nil {
+				return err
+			}
+		}
 		if c.ReadChangedAt != "" && c.ReadChangedAt != t.ChangedAt {
 			before := t
 			overwritten = &before
@@ -230,6 +273,16 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 		if c.Subtype != nil {
 			set("resource_subtype", desk.SubtypeOf(*c.Subtype))
 		}
+		if assignee != nil {
+			set("assignee", *assignee)
+			if *assignee == "" {
+				set("assignee_by", "")
+				set("assignee_at", "")
+			} else {
+				set("assignee_by", w.by)
+				set("assignee_at", w.at)
+			}
+		}
 		if c.Completed != nil && *c.Completed != t.Completed {
 			set("completed", *c.Completed)
 			if *c.Completed {
@@ -237,14 +290,28 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 			} else {
 				set("completed_at", "")
 			}
-			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil {
+			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil && assignee == nil &&
+				!c.HasDeps() {
 				action = desk.ActionReopenTask
 				if *c.Completed {
 					action = desk.ActionCompleteTask
 				}
 			}
 		}
-		if len(sets) == 0 {
+		// its dependencies and dependents (Issue #296, design.md 3.4): in the same
+		// transaction, so that a link refused writes nothing of the fields either
+		waiting, err := w.applyDeps(t, c)
+		if err != nil {
+			return err
+		}
+		for _, wg := range waiting { // (the waiting tasks change; t itself below)
+			if wg != g {
+				if err := w.touchDepWaiting(wg); err != nil {
+					return err
+				}
+			}
+		}
+		if len(sets) == 0 && !slices.Contains(waiting, g) {
 			overwritten = nil
 			return nil // completed as it was: nothing changes
 		}
@@ -473,13 +540,15 @@ func (w *deskWrite) moveDescendants(g, project string) error {
 // DeskTasks returns the local-only tasks the filter selects, as the cache's ListTasks
 // does: by project and section (their top-level tasks), parent (its subtasks), completion,
 // due date, change time (ModifiedAfter, SortByModified), text (Query: name, notes and
-// comments) and gids. Local-only tasks have no assignee or tag: a filter on one of those
-// selects none; custom fields are their local values (each field, any of its values).
+// comments) and gids. Their assignee is LocalAssignees (Issue #296: me, agent, "" for
+// none); without it, a filter on an Asana assignee or a tag selects none; custom fields
+// are their local values (each field, any of its values).
 // WorkspaceGID is not looked at (the desk is in no workspace).
 // Without SortByModified they come in the desk's order: project, then its top-level
 // tasks by section and position, then the subtasks.
 func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmodel.TaskSummary, error) {
-	if len(f.AssigneeGIDs) > 0 || len(f.Tags) > 0 || (f.GIDs != nil && len(f.GIDs) == 0) {
+	if (len(f.AssigneeGIDs) > 0 && f.LocalAssignees == nil) || len(f.Tags) > 0 || (f.GIDs != nil && len(f.GIDs) == 0) ||
+		(f.LocalAssignees != nil && len(f.LocalAssignees) == 0) {
 		return nil, nil
 	}
 	for _, m := range f.Fields {
@@ -510,6 +579,21 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		add(cond, a...)
 	} else if f.ProjectGID != "" || f.SectionGID != "" {
 		add("t.parent_gid = ''")
+	}
+	if len(f.LocalAssignees) > 0 { // (Issue #296, design.md 5.3)
+		cond, a := inList("t.assignee", f.LocalAssignees)
+		add(cond, a...)
+	}
+	if f.Blocked { // (Issue #296, design.md 5.2)
+		add(deskOpenDependenciesOf("t") + " > 0")
+	}
+	// a task done no longer keeps anyone waiting, even when the list has completed ones
+	// (--all; design.md 5.2)
+	if f.Blocking {
+		add(deskOpenDependentsOf("t", false) + " > 0 AND NOT " + deskDepDone("t"))
+	}
+	if f.BlockingAgent {
+		add(deskOpenDependentsOf("t", true) + " > 0 AND NOT " + deskDepDone("t"))
 	}
 	if f.Subtype != "" { // a task or a milestone (Issue #293); another kind selects none
 		add("t.resource_subtype = ?", f.Subtype)
@@ -571,7 +655,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 				break
 			}
 		}
-		return nil
+		return fillDeskDepCounts(ctx, tx, out) // (Issue #296: one read for them all)
 	})
 	return out, err
 }
@@ -617,6 +701,17 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 			}
 			out.Subtasks = append(out.Subtasks, v)
 		}
+		one := []readmodel.TaskSummary{out.TaskSummary} // its links (Issue #296)
+		if err := fillDeskDepCounts(ctx, tx, one); err != nil {
+			return err
+		}
+		out.TaskSummary = one[0]
+		if err := fillDeskDepCounts(ctx, tx, out.Subtasks); err != nil {
+			return err
+		}
+		if out.Dependencies, out.Dependents, err = deskDependencies(ctx, tx, g); err != nil {
+			return err
+		}
 		cs, err := deskCommentsOf(ctx, tx, []string{g})
 		if err != nil {
 			return err
@@ -646,11 +741,18 @@ func (s *Store) deskTaskSummaries(ctx context.Context, gids []string, out map[st
 			if err != nil {
 				return err
 			}
+			var vs []readmodel.TaskSummary
 			for _, r := range rows {
 				v, err := deskTaskSummary(ctx, tx, r)
 				if err != nil {
 					return err
 				}
+				vs = append(vs, v)
+			}
+			if err := fillDeskDepCounts(ctx, tx, vs); err != nil { // (Issue #296)
+				return err
+			}
+			for _, v := range vs {
 				out[v.GID] = v
 			}
 		}
@@ -663,6 +765,7 @@ func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) 
 	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: desk.SubtypeOf(t.ResourceSubtype), Completed: t.Completed,
 		CompletedAt: t.CompletedAt, DueOn: t.DueOn, StartOn: t.StartOn, ParentGID: t.ParentGID, ModifiedAt: t.ChangedAt,
 		Place: gid.PlaceDesk, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
+		LocalAssignee: t.Assignee, LocalAssigneeBy: t.AssigneeBy, LocalAssigneeAt: t.AssigneeAt,
 		MaybeInAsana:  t.MaybeInAsanaSince != "" && t.MaybePlace != gid.PlaceGitHub.String(),
 		MaybeOnGitHub: t.MaybeInAsanaSince != "" && t.MaybePlace == gid.PlaceGitHub.String()}
 	if gid.IsLocal(t.SentTo) || gid.IsGitHubNew(t.SentTo) { // being sent to Asana, or to GitHub (Issue #106)

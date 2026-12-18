@@ -123,6 +123,9 @@ func TestTaskDeps(t *testing.T) {
 		{"an edit waits for its task", Op{Kind: KindUpdateTask, TaskGID: "local:a"}, []string{"local:a"}},
 		{"a new parent and the task", Op{Kind: KindSetParent, TaskGID: "t1", Payload: map[string]any{"parent": "local:p"}}, []string{"local:p", "t1"}},
 		{"to the top level: only the task", Op{Kind: KindSetParent, TaskGID: "t1", Payload: map[string]any{"parent": ""}}, []string{"t1"}},
+		// a dependency made with its local task waits for that create too (Issue #296)
+		{"a dependency and the task", Op{Kind: KindAddDependency, TaskGID: "local:w", Payload: map[string]any{"dependency": "local:d"}}, []string{"local:w", "local:d"}},
+		{"a removed dependency too", Op{Kind: KindRemoveDependency, TaskGID: "t1", Payload: map[string]any{"dependency": "local:d"}}, []string{"t1", "local:d"}},
 		{"a subtask waits for its parent", Op{Kind: KindCreateTask, TaskGID: "local:c", Payload: map[string]any{"parent": "local:p"}}, []string{"local:p"}},
 		{"a top-level create waits for nothing", Op{Kind: KindCreateTask, TaskGID: "local:c"}, nil},
 		{"a duplicate is its own create", Op{Kind: KindDuplicateTask, TaskGID: "local:c", Payload: map[string]any{"source": "t1"}}, nil},

@@ -165,6 +165,12 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 	}
 	p.items = append(p.items, pickerItem{label: tEditFieldsTask.In(l), header: true},
 		pickerItem{label: tGroupAssignee.In(l), value: editAssignee, hint: sum(func(t readmodel.TaskSummary) string {
+			if t.Place.IsDesk() { // its own (Issue #296)
+				if a := deskAssigneeMark(l, &t); a != "" {
+					return a
+				}
+				return tEditFieldsUnassigned.In(l)
+			}
 			if t.Assignee == nil {
 				return tEditFieldsUnassigned.In(l)
 			}
@@ -225,7 +231,8 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 		}
 	}
 	if msg.bulk == nil && msg.detail != nil && msg.detail.Place.IsDesk() { // what a local-only task has not
-		p.items = slices.DeleteFunc(p.items, func(it pickerItem) bool { return it.value == editAssignee || it.value == editTags })
+		// (its assignee is its own: me, an agent or none, Issue #296)
+		p.items = slices.DeleteFunc(p.items, func(it pickerItem) bool { return it.value == editTags })
 	}
 	// the values in a column
 	width := 0
@@ -365,6 +372,10 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	tasks := p.bulk
 	switch item.value {
 	case editAssignee, editTags: // Asana's only: the local-only tasks marked are left out (and told)
+		if item.value == editAssignee && allDesk(tasks) { // their own assignee (Issue #296)
+			m.showLocalAssigneePicker(nil, tasks)
+			return nil
+		}
 		asana := slices.DeleteFunc(slices.Clone(tasks), func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
 		if len(asana) == 0 {
 			m.status = tDeskKeyRefused.F(m.lang, m.actionKey("send_to_asana"))

@@ -52,7 +52,8 @@ func scanDeskSection(scan func(...any) error) (readmodel.DeskSectionRow, error) 
 }
 
 const deskTaskOwnColumns = `gid, project_gid, section_gid, parent_gid, name, notes_md, completed, completed_at,
-	due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for, resource_subtype`
+	due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for, resource_subtype,
+	assignee, assignee_by, assignee_at`
 
 // deskTaskColumnsOf is deskTaskColumns of the table named alias.
 func deskTaskColumnsOf(alias string) string {
@@ -62,7 +63,8 @@ func deskTaskColumnsOf(alias string) string {
 func scanDeskTask(scan func(...any) error) (readmodel.DeskTaskRow, error) {
 	var t readmodel.DeskTaskRow
 	err := scan(&t.GID, &t.ProjectGID, &t.SectionGID, &t.ParentGID, &t.Name, &t.NotesMD, &t.Completed, &t.CompletedAt,
-		&t.DueOn, &t.StartOn, &t.Position, &t.CreatedAt, &t.CreatedBy, &t.ChangedAt, &t.ChangedBy, &t.MemoFor, &t.ResourceSubtype, &t.SentTo, &t.SentAt,
+		&t.DueOn, &t.StartOn, &t.Position, &t.CreatedAt, &t.CreatedBy, &t.ChangedAt, &t.ChangedBy, &t.MemoFor, &t.ResourceSubtype,
+		&t.Assignee, &t.AssigneeBy, &t.AssigneeAt, &t.SentTo, &t.SentAt,
 		&t.SendTarget, &t.SentValues, &t.MaybeInAsanaSince, &t.ReturnedAt, &t.MaybePlace)
 	return t, err
 }

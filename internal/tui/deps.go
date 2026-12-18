@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
@@ -111,7 +112,7 @@ func (m *Model) updateTask(t readmodel.TaskSummary, u app.TaskUpdate, status str
 
 // openDependencyActions offers what can be done with a linked task.
 func (m *Model) openDependencyActions(t readmodel.TaskSummary, dep readmodel.DependencyView, dependents bool) tea.Cmd {
-	p := &picker{kind: pickDepAction, title: truncateRunes(dep.Name, 40), task: t, dependents: dependents}
+	p := &picker{kind: pickDepAction, title: truncateRunes(dependencyName(dep), 40), task: t, dependents: dependents}
 	p.items = []pickerItem{{label: tDepsOpen.In(m.lang), value: "open\x00" + dep.GID}}
 	remove := tDepsStopWaiting.In(m.lang)
 	if dependents {
@@ -133,6 +134,9 @@ func (m *Model) runDependencyAction(p *picker, value string) tea.Cmd {
 // setDependency links (or unlinks) task t and other: t waits for other, or with
 // dependents other waits for t.
 func (m *Model) setDependency(t readmodel.TaskSummary, other string, dependents, add bool) tea.Cmd {
+	if t.Place.IsDesk() { // a local-only task's are its own fields (Issue #296)
+		return m.setDeskDependency(t, other, dependents, add)
+	}
 	relations, l := m.relations(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		waiting, blocker := t.GID, other
@@ -279,13 +283,22 @@ func (m *Model) handleDepPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// dependencyName is d's name on one line: a local task's (a name an agent gave it) also
+// cut to 60 characters, as the CLI and the send's dry run say it (design.md 4.3).
+func dependencyName(d readmodel.DependencyView) string {
+	if desk.IsTaskGID(d.GID) || d.LocalAssignee != "" {
+		return desk.DepName(d.Name)
+	}
+	return desk.OneLine(d.Name)
+}
+
 // dependencyLine is a linked task in the detail view.
 func (m *Model) dependencyLine(d readmodel.DependencyView) string {
 	check := "☐"
 	if d.Completed {
 		check = "☑"
 	}
-	name := d.Name
+	name := dependencyName(d)
 	if name == "" {
 		name = m.st.dim.Render(tDepsNotFetched.F(m.lang, d.GID))
 	}
@@ -295,6 +308,17 @@ func (m *Model) dependencyLine(d readmodel.DependencyView) string {
 	}
 	if d.Pending {
 		text += " ↑"
+	}
+	// a local-only task's (Issue #296, design-tui.md 7.4): its assignee, and a dependency
+	// sent to an Asana task the cache does not have
+	switch d.LocalAssignee {
+	case "me":
+		text += "  " + m.st.dim.Render(tDeskAssigneeMe.In(m.lang))
+	case "agent":
+		text += "  " + m.st.dim.Render(tDeskAssigneeAgent.In(m.lang))
+	}
+	if d.NotInCache && !d.Completed {
+		text += "  " + m.st.dim.Render(tDeskDepUnknown.In(m.lang))
 	}
 	return text
 }

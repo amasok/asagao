@@ -31,6 +31,15 @@
     fingerprint: "指紋", offline: "Asana を読めませんでした。前の値はキャッシュのものです",
     unsafe: "⚠ http・https・mailto 以外",
     none: "(なし)",
+    why: (who) => "承認してほしい理由 (" + who + " が書いた文。asagao は中身を確かめていません)", ops: (n) => n + " 件", group: "組",
+    edited: "✎ 書き換え", agentValue: "AI の値", agentText: (f) => "AI の" + f + " (開く)",
+    editOpen: "書き換える", editTitle: "書き換え",
+    editHint: "値を変えた欄だけを送ります。人・プロジェクト・タスクなどは gid を入れるか「候補」から選びます。保存したあと、もう一度中身を見て承認してください。",
+    editCheck: "変更を確かめる", editConfirmTitle: "書き換える内容", editBack: "戻る", editSave: "passkey で保存する",
+    notEditable: "この変更は書き換えられません", drop: "送らない", excludeThis: "この変更を外す",
+    plus: "＋ 欄・変更を足す", plusField: "(欄)", plusRow: "(行)", candidates: "候補", undo: "×",
+    nothingToSave: "変えたところがありません", saving: "保存しています…",
+    hiddenNote: "(見えない文字・制御文字を含むので、ここでは書き換えられません。TUI で書き換えてください)",
   } : {
     title: "asagao — awaiting approval",
     colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
@@ -55,6 +64,15 @@
     fingerprint: "Fingerprint", offline: "Asana could not be read: the values before are the local ones",
     unsafe: "⚠ not http, https nor mailto",
     none: "(none)",
+    why: (who) => "Why approve these (written by " + who + "; asagao has not checked it)", ops: (n) => n + (n === 1 ? " write" : " writes"), group: "group",
+    edited: "✎ changed", agentValue: "AI value", agentText: (f) => "AI's " + f + " (open)",
+    editOpen: "Change", editTitle: "Change",
+    editHint: "Only the fields whose value you changed are sent. For a person, a project, a task and the like, type its gid or pick it from “Options”. Once saved, look at the content again and approve it.",
+    editCheck: "Check the changes", editConfirmTitle: "What changes", editBack: "Back", editSave: "Save with a passkey",
+    notEditable: "This write cannot be changed", drop: "Do not send", excludeThis: "Take this write out",
+    plus: "+ Add a field or a write", plusField: "(field)", plusRow: "(write)", candidates: "Options", undo: "×",
+    nothingToSave: "Nothing was changed", saving: "Saving…",
+    hiddenNote: "(holds invisible or control characters: change it in the TUI)",
   };
   const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);
@@ -132,7 +150,7 @@
       tr.appendChild(el("td", it.state_word));
       tr.appendChild(el("td", it.created_by));
       tr.appendChild(el("td", it.created_at));
-      const sum = el("td", it.summary);
+      const sum = el("td", it.summary + "  (" + W.ops(it.ops || 0) + ")");
       if (it.reason) sum.appendChild(el("div", W.reason + ": " + it.reason, "ng"));
       tr.appendChild(sum);
       const td = el("td");
@@ -172,11 +190,20 @@
       "   " + W.scope + " " + sc.scope;
     box.appendChild(meta);
     box.appendChild(el("p", sc.state_word + (sc.reason ? ": " + sc.reason : ""), sc.reason ? "ng" : ""));
+    if ((sc.rationale || []).length) { // the agent's words, in a frame of their own (text only)
+      const why = el("div", null, "why");
+      why.appendChild(el("p", W.why(sc.created_by), "dim"));
+      for (const line of sc.rationale) why.appendChild(el("p", line, "why-line"));
+      box.appendChild(why);
+    }
+    if (sc.edited) box.appendChild(el("p", sc.edited, "warn")); // a person changed it (Issue #294)
+    box.appendChild(el("p", W.ops(sc.ops || 0), "dim"));
     if (read.offline) box.appendChild(el("p", W.offline, "warn"));
     for (const w of sc.warnings || []) box.appendChild(el("p", w, "warn"));
     (sc.entries || []).forEach((e, i) => {
       const sec = el("section", null, "entry");
-      sec.appendChild(el("h3", e.target));
+      sec.appendChild(el("h3", "[" + e.seq + "] " + e.target + (e.edited ? "   " + W.edited : "")));
+      if (e.group) sec.appendChild(el("p", W.group + ": " + e.group, "dim"));
       sec.appendChild(el("p", e.what, e.deletes ? "ng" : ""));
       if (e.deletes) sec.appendChild(el("p", W.deletes, "ng"));
       if (e.notifies) sec.appendChild(el("p", W.notifies, "warn"));
@@ -206,8 +233,19 @@
         for (const it of e.items) row(t, [it.key, it.value]);
         sec.appendChild(t);
       }
+      for (const a of e.agent || []) { // the agent's values of what a person changed: a long one folded
+        if (a.value.length > 80 || a.value.includes("\n")) {
+          const d = el("details", null, "dim");
+          d.appendChild(el("summary", W.agentText(a.key)));
+          d.appendChild(el("pre", a.value, "box dim"));
+          sec.appendChild(d);
+        } else {
+          sec.appendChild(el("p", W.agentValue + " (" + a.key + "): " + a.value, "dim"));
+        }
+      }
       box.appendChild(sec);
     });
+    for (const x of sc.excluded || []) box.appendChild(el("p", x, "dim"));
     box.appendChild(el("p", W.fingerprint + " " + fp + "…", "mono"));
   }
 
@@ -217,24 +255,288 @@
     $("detail").hidden = false;
     $("detail-title").textContent = W.colID + " " + id;
     clear($("detail-body"));
+    closeEdit();
+    $("edit-open").hidden = true;
     $("detail-pick").disabled = true;
     if (push) history.pushState(null, "", "/a/" + id);
     status("");
     try {
       const j = await post("/api/screens", { approval: id });
       if (current !== id) return;
-      screens.set(id, j.screen);
-      renderContent(j.content, j.read || {}, j.fingerprint);
-      $("detail-pick").disabled = false;
-      picked.add(id); // opened directly: chosen
-      updateButton();
+      showScreen(id, j);
     } catch (e) {
       if (current === id) status(e.message, true);
     }
   }
 
+  // showScreen draws a screen the server made (and bound to this session) of approval id.
+  function showScreen(id, j) {
+    screens.set(id, j.screen);
+    renderContent(j.content, j.read || {}, j.fingerprint);
+    specs = j.edit || [];
+    closeEdit();
+    $("edit-open").hidden = !specs.some((s) => s.editable);
+    $("detail-pick").disabled = false;
+    picked.add(id); // opened directly: chosen
+    updateButton();
+    if (j.message) status(j.message);
+  }
+
+  // --- a person's change (Issue #294 段 5, design-web-edit.md) ---
+  // The inputs are made from the screen's specs; only the fields whose value changed are
+  // sent, as gids and texts. Every value goes in with textContent or .value.
+
+  let specs = []; // what each entry of the screen shown may change
+  let editRows = []; // the inputs of the change being written: {seq, collect()}
+  let editPreview = null; // the server's preview id
+  let editBegun = null;
+
+  function closeEdit() {
+    $("edit-box").hidden = true;
+    clear($("edit-body"));
+    editRows = [];
+  }
+
+  // optionsFor fetches the values to choose for field of entry seq (kind: of a write
+  // added), narrowed by what ctx() gives (project, custom type, field).
+  async function optionsFor(seq, field, kind, extra, q) {
+    const p = new URLSearchParams({ screen: screens.get(current) || "", seq: String(seq), field: field, q: q || "" });
+    if (kind) p.set("kind", kind);
+    for (const k of Object.keys(extra || {})) if (extra[k]) p.set(k, extra[k]);
+    const j = await call("GET", "/api/edit/options?" + p.toString());
+    return j.options || [];
+  }
+
+  // input makes the input of a field of type typ with value v: {node, get()}. A value to
+  // choose has a list filled from the options (its name shown next to it).
+  function input(seq, f, kind, v, name, extra) {
+    const wrap = el("span");
+    let node;
+    switch (f.type) {
+      case "long":
+        node = el("textarea"); node.rows = 6; node.cols = 60; node.value = v; break;
+      case "date":
+        node = el("input"); node.type = "date"; node.value = v; break;
+      case "bool":
+        node = el("input"); node.type = "checkbox"; node.checked = v === "true"; break;
+      case "text": case "number":
+        node = el("input"); node.type = "text"; node.size = 40; node.value = v; break;
+      default: { // a value to choose: its gid (or a fixed value)
+        node = el("input"); node.type = "text"; node.size = 24; node.value = v;
+        const shown = el("span", name || "", "dim");
+        const btn = el("button", W.candidates); btn.type = "button";
+        const sel = el("select"); sel.hidden = true;
+        btn.addEventListener("click", async () => {
+          try {
+            const opts = await optionsFor(seq, f.field, kind, extra ? extra() : {}, node.value === v ? "" : node.value);
+            clear(sel);
+            sel.appendChild(el("option", "—"));
+            for (const o of opts) {
+              const op = el("option", o.name + " (" + o.gid + ")");
+              op.value = o.gid;
+              sel.appendChild(op);
+            }
+            sel.hidden = false;
+          } catch (e) { status(e.message, true); }
+        });
+        sel.addEventListener("change", () => {
+          if (!sel.value || sel.selectedIndex === 0) return;
+          node.value = sel.value;
+          shown.textContent = sel.options[sel.selectedIndex].textContent;
+        });
+        wrap.appendChild(node); wrap.appendChild(document.createTextNode(" ")); wrap.appendChild(btn);
+        wrap.appendChild(document.createTextNode(" ")); wrap.appendChild(sel);
+        wrap.appendChild(document.createTextNode(" ")); wrap.appendChild(shown);
+        return { node: wrap, get: () => node.value };
+      }
+    }
+    wrap.appendChild(node);
+    return { node: wrap, get: () => (f.type === "bool" ? String(node.checked) : node.value) };
+  }
+
+  function openEdit() {
+    const box = $("edit-body");
+    clear(box);
+    editRows = [];
+    for (const sp of specs) {
+      const sec = el("section", null, "entry");
+      sec.appendChild(el("h3", "[" + sp.seq + "] " + sp.target));
+      if (!sp.editable) {
+        sec.appendChild(el("p", W.notEditable, "dim"));
+        box.appendChild(sec);
+        continue;
+      }
+      const t = el("table");
+      sec.appendChild(t);
+      const inputs = {}; // the inputs of the entry's fields, by field
+      const fieldRow = (f, v, name, plus, extra) => {
+        const tr = el("tr");
+        tr.appendChild(el("td", f.label + (plus ? " ＋" : "")));
+        // (a value holding invisible or control characters is shown in another form: not
+        // changed here, so that form is never sent; it may still be left out)
+        const inp = f.hidden ? { node: el("span", v + "  " + W.hiddenNote, "pre dim"), get: () => v }
+          : input(sp.seq, f, "", v, name, extra);
+        inputs[f.field] = inp;
+        const td = el("td");
+        td.appendChild(inp.node);
+        tr.appendChild(td);
+        const td2 = el("td");
+        let drop = null;
+        if (f.droppable) {
+          const lab = el("label");
+          drop = el("input"); drop.type = "checkbox";
+          lab.appendChild(drop); lab.appendChild(document.createTextNode(" " + W.drop));
+          td2.appendChild(lab);
+        }
+        if (plus) {
+          const x = el("button", W.undo); x.type = "button";
+          x.addEventListener("click", () => { tr.remove(); editRows = editRows.filter((r) => r !== row); });
+          td2.appendChild(x);
+        }
+        tr.appendChild(td2);
+        t.appendChild(tr);
+        const row = { seq: sp.seq, collect: (out) => {
+          const val = inp.get();
+          if (drop && drop.checked) out.changes.push({ seq: sp.seq, field: f.field, value: "", drop: true });
+          else if (plus || val !== v) out.changes.push({ seq: sp.seq, field: f.field, value: val, plus: !!plus });
+        } };
+        editRows.push(row);
+        return inp;
+      };
+      const project = () => (inputs.project ? inputs.project.get() : ""); // as written now (for its sections)
+      for (const f of sp.fields) fieldRow(f, f.value, f.name, false, () => ({ project: project() }));
+      // + a field it lacks, or a write next to it
+      const plus = el("select");
+      plus.appendChild(el("option", W.plus));
+      for (const f of sp.addable) { const o = el("option", f.label + "  " + W.plusField); o.value = "f:" + f.field; plus.appendChild(o); }
+      for (const r of sp.rows) { const o = el("option", r.label + "  " + W.plusRow); o.value = "r:" + r.kind; plus.appendChild(o); }
+      plus.hidden = !sp.addable.length && !sp.rows.length;
+      plus.addEventListener("change", () => {
+        const v = plus.value;
+        plus.selectedIndex = 0;
+        if (v.startsWith("f:")) {
+          const f = sp.addable.find((x) => x.field === v.slice(2));
+          if (!f) return;
+          if (f.type === "custom_field") { addCustomField(sp, t); return; }
+          fieldRow(f, "", "", true, () => ({ project: project() }));
+        } else if (v.startsWith("r:")) {
+          const r = sp.rows.find((x) => x.kind === v.slice(2));
+          if (r) addWrite(sp, r, t);
+        }
+      });
+      sec.appendChild(plus);
+      const lab = el("label");
+      const ex = el("input"); ex.type = "checkbox";
+      lab.appendChild(ex); lab.appendChild(document.createTextNode(" " + W.excludeThis));
+      sec.appendChild(el("p")).appendChild(lab);
+      editRows.push({ seq: sp.seq, collect: (out) => { if (ex.checked) out.exclude.push(sp.seq); } });
+      box.appendChild(sec);
+    }
+    $("edit-box").hidden = false;
+  }
+
+  // addCustomField adds a custom field to a create: the field chosen, then its value.
+  function addCustomField(sp, t) {
+    const tr = el("tr");
+    const fieldIn = input(sp.seq, { field: "custom_field", type: "custom_field" }, "", "", "", null);
+    const valueIn = el("input"); valueIn.type = "text"; valueIn.size = 24;
+    const td = el("td"); td.appendChild(fieldIn.node);
+    const td2 = el("td"); td2.appendChild(valueIn);
+    const x = el("button", W.undo); x.type = "button";
+    tr.appendChild(td); tr.appendChild(td2); tr.appendChild(el("td")).appendChild(x);
+    t.appendChild(tr);
+    const row = { seq: sp.seq, collect: (out) => {
+      const g = fieldIn.get().trim();
+      if (g) out.changes.push({ seq: sp.seq, field: "custom_fields." + g, value: valueIn.value, plus: true });
+    } };
+    x.addEventListener("click", () => { tr.remove(); editRows = editRows.filter((r) => r !== row); });
+    editRows.push(row);
+  }
+
+  // addWrite adds a write of kind r next to entry sp (to its task).
+  function addWrite(sp, r, t) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "＋ " + r.label));
+    const td = el("td");
+    const ins = {};
+    for (const f of r.fields) {
+      const extra = () => ({ project: ins.project ? ins.project.get() : "", field_gid: ins.field ? ins.field.get() : "" });
+      ins[f.field] = input(sp.seq, f, r.kind, "", "", extra);
+      td.appendChild(el("div", f.label)).appendChild(ins[f.field].node);
+    }
+    tr.appendChild(td);
+    const x = el("button", W.undo); x.type = "button";
+    tr.appendChild(el("td")).appendChild(x);
+    t.appendChild(tr);
+    const row = { seq: sp.seq, collect: (out) => {
+      const fields = {};
+      for (const k of Object.keys(ins)) fields[k] = ins[k].get();
+      out.add_rows.push({ kind: r.kind, target: sp.target, fields: fields });
+    } };
+    x.addEventListener("click", () => { tr.remove(); editRows = editRows.filter((q) => q !== row); });
+    editRows.push(row);
+  }
+
+  async function checkEdit() {
+    const id = current;
+    const out = { screen: screens.get(id) || "", changes: [], exclude: [], add_rows: [] };
+    for (const r of editRows) r.collect(out);
+    if (!out.changes.length && !out.exclude.length && !out.add_rows.length) { status(W.nothingToSave, true); return; }
+    try {
+      const j = await post("/api/edit/preview", out);
+      editPreview = j.preview;
+      const ul = $("edit-lines");
+      clear(ul);
+      for (const line of j.lines || []) ul.appendChild(el("li", line));
+      $("edit-note").textContent = j.note || "";
+      $("edit-confirm").showModal();
+    } catch (e) { status(e.message, true); }
+  }
+
+  async function saveEdit() {
+    const id = current;
+    if (!editPreview || !id) return;
+    if (!window.PublicKeyCredential || !navigator.credentials) { status(W.noPasskey, true); return; }
+    $("edit-save").disabled = true;
+    try {
+      const b = await post("/api/edit/begin", { preview: editPreview });
+      editBegun = b;
+      let cred;
+      try {
+        cred = await navigator.credentials.get({ publicKey: {
+          challenge: b64urlToBuf(b.challenge), rpId: b.rp_id, timeout: b.timeout_ms,
+          userVerification: "required",
+          allowCredentials: (b.allow || []).map((x) => ({ type: "public-key", id: b64urlToBuf(x) })),
+        } });
+      } catch (e) {
+        editBegun = null;
+        $("edit-confirm").close();
+        status(W.cancelled);
+        return;
+      }
+      $("edit-confirm").close();
+      status(W.saving);
+      const j = await post("/api/edit/finish", {
+        begin: b.begin, id: bufToB64url(cred.rawId),
+        clientDataJSON: bufToB64url(cred.response.clientDataJSON),
+        authenticatorData: bufToB64url(cred.response.authenticatorData),
+        signature: bufToB64url(cred.response.signature),
+      });
+      editBegun = null;
+      editPreview = null;
+      if (current === id) showScreen(id, j);
+      loadList();
+    } catch (e) {
+      if ($("edit-confirm").open) $("edit-confirm").close();
+      status(e.message, true);
+    } finally {
+      $("edit-save").disabled = false;
+    }
+  }
+
   function showList(push) {
     current = null;
+    closeEdit();
     $("detail").hidden = true;
     $("list-box").hidden = false;
     if (push) history.pushState(null, "", "/");
@@ -337,6 +639,11 @@
     $("confirm-cancel").addEventListener("click", cancel);
     $("confirm").addEventListener("cancel", (ev) => { ev.preventDefault(); cancel(); });
     $("confirm-ok").addEventListener("click", touch);
+    $("edit-open").addEventListener("click", openEdit);
+    $("edit-cancel").addEventListener("click", closeEdit);
+    $("edit-check").addEventListener("click", checkEdit);
+    $("edit-back").addEventListener("click", () => $("edit-confirm").close());
+    $("edit-save").addEventListener("click", saveEdit);
     window.addEventListener("popstate", () => route(false));
     updateButton();
     loadList();

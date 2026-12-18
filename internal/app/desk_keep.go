@@ -134,7 +134,20 @@ func (d *Desk) PlanDeleteTask(ctx context.Context, g string) (readmodel.DeskRows
 	if d == nil || d.Store == nil {
 		return readmodel.DeskRows{}, errNoDesk
 	}
-	return d.Store.DeskTaskDeletion(ctx, g)
+	rows, err := d.Store.DeskTaskDeletion(ctx, g)
+	return d.checkAgentDelete(ctx, rows, err)
+}
+
+// checkAgentDelete is rows, or why d's writer may not delete them (an agent, a task the
+// user must check; Issue #296): a dry run says what the delete would refuse.
+func (d *Desk) checkAgentDelete(ctx context.Context, rows readmodel.DeskRows, err error) (readmodel.DeskRows, error) {
+	if err != nil {
+		return rows, err
+	}
+	if err := d.Store.DeskCheckAgentDelete(ctx, d.By, rows.Tasks); err != nil {
+		return readmodel.DeskRows{}, err
+	}
+	return rows, nil
 }
 
 // DeleteTask deletes a local-only task with its subtasks and comments, after keeping them
@@ -156,7 +169,8 @@ func (d *Desk) PlanDeleteProject(ctx context.Context, g string) (readmodel.DeskR
 	if d == nil || d.Store == nil {
 		return readmodel.DeskRows{}, errNoDesk
 	}
-	return d.Store.DeskProjectDeletion(ctx, g)
+	rows, err := d.Store.DeskProjectDeletion(ctx, g)
+	return d.checkAgentDelete(ctx, rows, err)
 }
 
 // DeleteProject deletes a local-only project with its sections, tasks and comments, kept

@@ -218,7 +218,25 @@ func (a *app) printSendPreview(cmd *cobra.Command, p *usecase.DeskSendPreview, w
 		planned = append(planned, plannedChange{Kind: "add_to_project", TaskGID: sp.TaskGID, TaskName: sp.TaskName,
 			Description: termsafe.String(tPlanSubtaskProject.F(a.lang, sp.TaskName, sp.ProjectName))})
 	}
+	planned = append(planned, depsPlanned(a.lang, p.DeskSendDeps)...)
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
+}
+
+// depsPlanned are the lines of a send's dry run on the local assignees and links of its
+// tasks (Issue #296, design-send.md 6.3).
+func depsPlanned(l i18n.Lang, d usecase.DeskSendDeps) []plannedChange {
+	var out []plannedChange
+	if d.Assignee != "" {
+		out = append(out, plannedChange{Kind: "desk_keep_assignee", LocalOnly: true, Description: tPlanKeepAssignee.In(l)})
+	}
+	if n := len(d.DependenciesSent); n > 0 {
+		out = append(out, plannedChange{Kind: "add_dependency", Description: tPlanSendDeps.N(l, n, n)})
+	}
+	for _, k := range d.DependenciesKept {
+		out = append(out, plannedChange{Kind: "desk_keep_dependency", TaskGID: k.Task, LocalOnly: true,
+			Description: termsafe.String(tPlanKeepDep.F(l, k.Name))})
+	}
+	return out
 }
 
 // previewName is the name of a task of a send's dry run as its line says it: a milestone
@@ -499,6 +517,10 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 	if err != nil {
 		return err
 	}
+	// what the send would refuse (Issue #296): a task the user must check
+	if err := st.App.Desk(time.Now).CheckAgentSendProject(ctx, g); err != nil {
+		return err
+	}
 	tasks, err := st.App.Query().ListTasksWhere(ctx, usecase.TaskList{Filter: readmodel.TaskFilter{ProjectGID: g}, Where: usecase.WhereLocal})
 	if err != nil {
 		return err
@@ -512,6 +534,11 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 		planned = append(planned, plannedChange{Kind: "create_task", TaskGID: t.GID, TaskName: t.Name,
 			Description: tPlanCreateIn.F(a.lang, previewName(pt), v.Name)})
 	}
+	// the whole project is one send (Issue #296, design-send.md 6.3)
+	if p.DeskSendDeps, err = st.App.Desk(time.Now).ProjectSendDeps(ctx, g); err != nil {
+		return err
+	}
+	planned = append(planned, depsPlanned(a.lang, p.DeskSendDeps)...)
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }
 

@@ -263,7 +263,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
-		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+		return m.runEditor(msg.path, func(err error) tea.Msg {
 			return editDoneMsg{gid: msg.gid, path: msg.path, original: msg.original, changedAt: msg.changedAt, err: err}
 		}), true
 	case editDoneMsg:
@@ -273,7 +273,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
-		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+		return m.runEditor(msg.path, func(err error) tea.Msg {
 			return commentDoneMsg{gid: msg.gid, path: msg.path, story: msg.story, original: msg.original, err: err}
 		}), true
 	case commentDoneMsg:

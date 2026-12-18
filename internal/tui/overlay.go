@@ -27,6 +27,8 @@ const (
 	overlayAsk                     // a question to the agent: waiting, then the conversation (ask.go)
 	overlayChatList                // the conversations with the agent kept (chatlist.go)
 	overlayProposals               // the proposals of a turn, to pick and make (proposals.go)
+
+	overlayEnd // (not a screen: past the last one, for the test that sorts them all, arrive.go composing)
 )
 
 // showing reports whether k is the overlay open.

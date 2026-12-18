@@ -23,9 +23,11 @@ import (
 // asagao web (Issue #247, design.md 1・2 章, design-web.md 1・2・6 章, copied from yugao's
 // server.go): the list of the approvals (/), an approval's content (/a/<ID>, made by
 // Approvals.Prepare and bound to a random screen id), and the approval of the screens
-// chosen with a passkey (approve.go). It writes only through Approvals.ApproveVerified,
-// as asagao web's writer (audit.ByWeb); the push after it runs on the server's own
-// context, which has no writer.
+// chosen with a passkey (approve.go), and a person's change of an approval before it is
+// approved, with a passkey too (edit.go, Issue #294 段 5). It writes only through
+// Approvals.ApproveVerified and Approvals.EditVerified, as asagao web's writer
+// (audit.ByWeb); the push after an approval runs on the server's own context, which has
+// no writer.
 
 const (
 	// IdleTimeout is how long the server waits for a POST, a page's GET or a token
@@ -53,9 +55,17 @@ type Approver interface {
 	List(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
 	Prepare(ctx context.Context, id string) (readmodel.ApprovalScreen, error)
 	Names(ctx context.Context, sc readmodel.ApprovalScreen) map[string]string
+	// what the creates of local-only tasks do with their own assignee and links (#296)
+	LocalViews(ctx context.Context, sc readmodel.ApprovalScreen) map[string]*readmodel.ApprovalLocalView
 	NewChallenge(origin string, items []app.ChallengeItem) (app.ChallengeInput, error)
 	NewWebProof(result webauthn.Result, input app.ChallengeInput) (*app.WebProof, error)
 	ApproveVerified(ctx context.Context, shown []app.Shown, proof *app.WebProof) (app.ApproveResult, error)
+	// a person's change with a passkey (Issue #294 段 5)
+	WebEditOptions(ctx context.Context, q app.WebOptionsQuery) ([]readmodel.EditOption, error)
+	PreviewWebEdit(ctx context.Context, shown app.Shown, d app.WebDraft) (readmodel.EditBatchResult, error)
+	NewEditChallenge(origin, session string, shown app.Shown, d app.WebDraft) (app.EditChallengeInput, error)
+	NewWebEditProof(result webauthn.Result, input app.EditChallengeInput) (*app.WebEditProof, error)
+	EditVerified(ctx context.Context, shown app.Shown, d app.WebDraft, proof *app.WebEditProof) (bool, error)
 }
 
 var _ Approver = (*app.Approvals)(nil)
@@ -146,6 +156,9 @@ type Server struct {
 	pending   *begun // the challenge waiting for its passkey (one in the server)
 	busy      bool   // an approval with a passkey is running
 	stopped   bool
+	// editPending is the edit's challenge waiting for its passkey (one in the server,
+	// edit.go): never an approval's.
+	editPending *editBegun
 
 	beginMu sync.Mutex     // one begin reads at a time
 	work    sync.WaitGroup // the approvals and pushes running on ctx
@@ -153,8 +166,9 @@ type Server struct {
 
 // view is what a browser's session holds: the screens it opened and its results.
 type view struct {
-	screens []*bound
-	results []*outcome
+	screens  []*bound
+	results  []*outcome
+	previews []*editPreview // the changes previewed (edit.go)
 }
 
 // Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is
@@ -224,7 +238,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 		wg.Wait()
 		s.mu.Lock()
 		s.stopped = true
-		s.views, s.pending = nil, nil
+		s.views, s.pending, s.editPending = nil, nil, nil
 		s.mu.Unlock()
 		s.forget()
 		// An approval or a push still running (ctx done, it stops soon) ends first: the
@@ -383,6 +397,25 @@ func (s *Server) handler() http.Handler {
 				return
 			}
 			s.getResults(w, sess, strings.TrimPrefix(path, "/api/results/"))
+		case path == "/api/edit/options":
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			s.getEditOptions(w, r, sess)
+		case path == "/api/edit/preview", path == "/api/edit/begin", path == "/api/edit/finish":
+			if r.Method != http.MethodPost {
+				methodNotAllowed(w, http.MethodPost)
+				return
+			}
+			switch path {
+			case "/api/edit/preview":
+				s.postEditPreview(w, r, sess)
+			case "/api/edit/begin":
+				s.postEditBegin(w, r, sess)
+			default:
+				s.postEditFinish(w, r, sess)
+			}
 		case path == "/api/screens", path == "/api/approve/begin", path == "/api/approve/finish", path == "/api/approve/cancel":
 			if r.Method != http.MethodPost {
 				methodNotAllowed(w, http.MethodPost)

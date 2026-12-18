@@ -355,6 +355,7 @@ func TestPinSendToAsana(t *testing.T) {
 	}
 	pinEq(t, "send_to_asana dry_run", pinTool(t, cs, "send_to_asana", dry), `{
   "dry_run": {
+    "assignee": "not_sent",
     "comments": [
       {
         "gid": "desk:#1",

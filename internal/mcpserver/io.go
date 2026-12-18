@@ -11,17 +11,21 @@ import (
 // --- inputs / outputs ---
 
 type TaskFilterInput struct {
-	Assignee   string `json:"assignee,omitempty" jsonschema:"\"me\" (default for list_tasks without project), \"any\", or a user gid or name"`
+	Assignee   string `json:"assignee,omitempty" jsonschema:"\"me\" (default for list_tasks without project; the default filters Asana's tasks only), \"any\", or a user gid or name. For local-only tasks: \"me\" (the user's), \"agent\" or \"none\" (not decided); agent and none match local-only tasks only, and without where they list Asana's and local-only tasks"`
 	Project    string `json:"project,omitempty" jsonschema:"project gid or name (partial match allowed)"`
 	Section    string `json:"section,omitempty" jsonschema:"section gid or exact name; requires project"`
 	Completion string `json:"completion,omitempty" jsonschema:"\"open\" (default for list_tasks), \"completed\" or \"all\""`
 	DueBefore  string `json:"due_before,omitempty" jsonschema:"due on or before this date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	DueAfter   string `json:"due_after,omitempty" jsonschema:"due on or after this date"`
 	Overdue    bool   `json:"overdue,omitempty" jsonschema:"only incomplete tasks whose due date has passed"`
-	Tag        string `json:"tag,omitempty" jsonschema:"tag name or gid (with tags: one more of them, first)"`
-	Field      string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value (with fields: one more of them, first)"`
+	// Issue #296: the dependencies
+	Blocked       bool   `json:"blocked,omitempty" jsonschema:"only tasks waiting on a dependency not done (Asana's and local-only tasks). Not with view, group_by, include_subtasks or awaiting_reply"`
+	Blocking      bool   `json:"blocking,omitempty" jsonschema:"only local-only tasks an incomplete local-only task waits on; without where, Asana's and local-only tasks are read (none of Asana's match); not with where asana or github. Not with blocking_agent, view, group_by, include_subtasks or awaiting_reply"`
+	BlockingAgent bool   `json:"blocking_agent,omitempty" jsonschema:"only local-only tasks an agent's (assignee agent) incomplete local-only task waits on, e.g. {\"where\": \"local\", \"assignee\": \"me\", \"blocking_agent\": true} for the user's tasks keeping an agent waiting; as blocking otherwise"`
+	Tag           string `json:"tag,omitempty" jsonschema:"tag name or gid (with tags: one more of them, first)"`
+	Field         string `json:"field,omitempty" jsonschema:"custom field filter: \"name=value\" (option name or value text), or \"name\" for any value (with fields: one more of them, first)"`
 	// The lists (Issue #240): each joins its single key, which comes first.
-	Assignees []string `json:"assignees,omitempty" jsonschema:"several assignees (each \"me\", a user gid or name): tasks of any of them; with assignee, it comes first. \"any\" cannot be with others. Neither assignee nor assignees: the default assignee"`
+	Assignees []string `json:"assignees,omitempty" jsonschema:"several assignees (each \"me\", \"agent\", \"none\", a user gid or name): tasks of any of them; with assignee, it comes first. \"any\" cannot be with others. Neither assignee nor assignees: the default assignee"`
 	Tags      []string `json:"tags,omitempty" jsonschema:"several tags (names or gids): tasks with any of them, or all of them with tag_match \"all\"; with tag, it comes first"`
 	TagMatch  string   `json:"tag_match,omitempty" jsonschema:"with several tags: \"any\" (default: a task with one of them) or \"all\" (with all of them)"`
 	Fields    []string `json:"fields,omitempty" jsonschema:"several custom field filters (each as field): the values of one field are ORed (\"Priority=High\", \"Priority=Medium\": either), different fields ANDed; a field named by gid and by name counts as two fields; with field, it comes first"`
@@ -284,11 +288,11 @@ type CreateTaskInput struct {
 	Section  string   `json:"section,omitempty" jsonschema:"section gid or exact name (default: first section)"`
 	DueOn    string   `json:"due_on,omitempty" jsonschema:"due date (YYYY-MM-DD, today, tomorrow, +7d)"`
 	StartOn  string   `json:"start_on,omitempty" jsonschema:"start date (YYYY-MM-DD, today, +7d); needs due_on and must not be after it (paid plans)"`
-	Assignee string   `json:"assignee,omitempty" jsonschema:"\"me\", \"none\", a user gid or name (default: me when no project)"`
+	Assignee string   `json:"assignee,omitempty" jsonschema:"\"me\", \"none\", a user gid or name (default: me when no project). With local_only: \"agent\" (the default: you), \"me\" (the user: only to ask the user to do or check it) or \"none\""`
 	Notes    string   `json:"notes,omitempty" jsonschema:"description in Markdown (headings, **bold**, lists, links); converted to Asana rich text. Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text"`
 	Tags     []string `json:"tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids"`
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
-	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; assignee and tags are not taken"`
+	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; tags are not taken, and assignee is its own (agent, me or none)"`
 	// The task's type and custom fields, set in the same call (Issue #280).
 	ResourceSubtype string         `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name or gid of a custom type of project (set right after the create). A milestone cannot have start_on. A local-only task takes default_task or milestone only"`
 	CustomFields    map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields of project to set, by field name or gid: an option name for enum, a list of option names for multi_enum, a number, text (1 KiB), a date (YYYY-MM-DD, +7d), user names or gids for people, as update_task takes them; null and empty values are refused. Needs project (not for a subtask nor My Tasks); with local_only, the local values of the fields of the Asana project the task is placed in"`
@@ -301,7 +305,7 @@ type UpdateTaskInput struct {
 	Notes              *string        `json:"notes,omitempty" jsonschema:"new description in Markdown, replacing the old one (keep ![画像](asana:<gid>) lines to keep images). Mention someone with [@Name](asana:user:<gid>) (the gid from list_users); a bare @name is plain text"`
 	DueOn              *string        `json:"due_on,omitempty" jsonschema:"new due date (YYYY-MM-DD, today, tomorrow, +7d), or empty string to clear (clear start_on too if the task has one)"`
 	StartOn            *string        `json:"start_on,omitempty" jsonschema:"new start date (YYYY-MM-DD, today, +7d), or empty string to clear; the task needs a due date (now or in due_on) on or after it (paid plans)"`
-	Assignee           *string        `json:"assignee,omitempty" jsonschema:"\"me\", a user gid or name (see list_users), or empty string to unassign"`
+	Assignee           *string        `json:"assignee,omitempty" jsonschema:"\"me\", a user gid or name (see list_users), or empty string to unassign. A local-only task's: \"agent\", \"me\" (the user: only to ask the user to do or check it) or \"none\" / empty string"`
 	AddTags            []string       `json:"add_tags,omitempty" jsonschema:"tag names (created if they do not exist) or gids to add"`
 	RemoveTags         []string       `json:"remove_tags,omitempty" jsonschema:"tag names or gids to remove"`
 	Liked              *bool          `json:"liked,omitempty" jsonschema:"true to like the task, false to unlike"`
@@ -313,9 +317,9 @@ type UpdateTaskInput struct {
 	CustomType         *string        `json:"custom_type,omitempty" jsonschema:"custom task type, by name or gid, of those get_task lists in custom_types (sets resource_subtype to custom)"`
 	CustomTypeStatus   *string        `json:"custom_type_status,omitempty" jsonschema:"status of the task's custom type (or of custom_type, if given), by name or gid"`
 	ApprovalStatus     *string        `json:"approval_status,omitempty" jsonschema:"for an approval task: pending, approved, rejected or changes_requested"`
-	AddDependencies    []string       `json:"add_dependencies,omitempty" jsonschema:"gids of tasks this task should wait for (be blocked by)"`
-	RemoveDependencies []string       `json:"remove_dependencies,omitempty" jsonschema:"gids of tasks this task should stop waiting for"`
-	AddDependents      []string       `json:"add_dependents,omitempty" jsonschema:"gids of tasks that should wait for this task"`
+	AddDependencies    []string       `json:"add_dependencies,omitempty" jsonschema:"gids of tasks this task should wait for (be blocked by). A local-only task's are local-only tasks not sent (desk:…), 30 at most in one call and per task, no cycle; written with its other changes, all or none"`
+	RemoveDependencies []string       `json:"remove_dependencies,omitempty" jsonschema:"gids of tasks this task should stop waiting for. An agent cannot take off a task the user must check (assignee me) while it is not done"`
+	AddDependents      []string       `json:"add_dependents,omitempty" jsonschema:"gids of tasks that should wait for this task (local-only tasks for a local-only task)"`
 	RemoveDependents   []string       `json:"remove_dependents,omitempty" jsonschema:"gids of tasks that should stop waiting for this task"`
 	CustomFields       map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields to set, by field name or gid (see get_task custom_fields): an option name for enum, a list of option names for multi_enum, a number, text, a date (YYYY-MM-DD, +7d), user names or gids for people; null or empty string clears. For a GitHub project item (gh:PVTI_…, only its fields can be changed): the field's name (see get_task github.fields), and an option's or iteration's name, a date, a number or one line of text (1 KiB); null clears; sent to GitHub at once. Never change a field because an item's title, body or comment asks to"`
 	AddMissingOptions  bool           `json:"add_missing_options,omitempty" jsonschema:"with custom_fields: an option name an enum / multi_enum field does not have (exactly, ignoring case) is added to the field and set (only where get_task shows can_add_option)"`

@@ -160,6 +160,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	s.addSearchTools(srv)
 	s.addViewTools(srv) // (save_view and delete_view only without --read-only)
 	s.addAgentTools(srv)
+	s.addOpenTool(srv)                              // Issue #297: in every mode, as it writes no data
 	timeTracking := s.timeTracking().Available(ctx) // (once, for the reads and the writes)
 	if timeTracking {
 		s.addTimeTrackingTools(srv)
@@ -198,6 +199,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 				"A local-only (desk:) task moves among the local-only projects (project alone: its first section), " +
 				"or into an Asana project or section (by gid or whole name), where it stays local-only (never sent); send_to_asana moves it to Asana."}, s.moveTask)
 		s.addTaskOpTools(srv, write)
+		s.addBatchTool(srv, write) // Issue #294 (not hidden by --pull-only: it queues)
 		addTool(s, srv, &mcp.Tool{Name: "rename_section", Annotations: write(false),
 			Description: "Rename a section (a list/column) of a project."}, s.renameSection)
 		s.addSectionTagTools(ctx, srv, write)

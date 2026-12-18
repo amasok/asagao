@@ -24,6 +24,9 @@ var (
 	tPlanCreateTask    = i18n.New("Asana にタスク「%s」を作る（%s）", "create the task \"%s\" in Asana (%s)")
 	tPlanAddComment    = i18n.New("Asana にコメントを付ける: %s", "add a comment in Asana: %s")
 	tPlanKeepComment   = i18n.New("コメントはローカルに残す（--with-comments で上げる）: %s", "keep the comment here (--with-comments sends it): %s")
+	tPlanKeepAssignee  = i18n.New("担当 (自分 / AI) は Asana に上げません", "the local assignee (me / AI) is not sent to Asana")
+	tPlanSendDeps      = i18n.NewN("前提 %d 件は Asana の依存にします", "make %d dependency an Asana dependency", "make %d dependencies Asana dependencies")
+	tPlanKeepDep       = i18n.New("前提はローカルに残します: %s", "keep the dependency here: %s")
 	tPlanKeepSubtask   = i18n.New("サブタスク「%s」はローカルに残す", "keep the subtask \"%s\" here")
 	tPlanKeepField     = i18n.New("ローカルの値は送らずメモに残す: %s", "keep the local value in a note instead of sending it: %s")
 	tPlanKeepSubFields = i18n.NewN("サブタスク %d 件のローカルの値は送らず、メモに残します（--with-subtask-fields で送る）",

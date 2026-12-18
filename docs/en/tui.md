@@ -15,10 +15,10 @@ The same store can be used by two TUIs at once, or by the TUI with the CLI and t
 
 <sub>The projects, tasks and people's names on the screen are made up for explanation (made with [scripts/demodata](../../scripts/demodata/screenshot.sh)).</sub>
 
-- [Choosing where to start](#choosing-where-to-start)
+- [Choosing where to start](#choosing-where-to-start) / [Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open)
 - [Screen layout](#screen-layout) / [Marks and colors](#marks-and-colors)
 - [Keys](#keys)
-- [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
+- [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [Agents waiting](#agents-waiting) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
 - [Quick add](#quick-add) / [Editing in an editor](#editing-in-an-editor) / [Showing images](#showing-images) / [Appearance and key settings](#appearance-and-key-settings)
 
 ## Choosing where to start
@@ -47,6 +47,103 @@ With `--project`, `--view` and `--task` the TUI starts with that project, view a
 - A GitHub Project item (`gh:PVTI_…`) is selected in the list `--project` opens when it is there, else shown in the full-screen detail (its Project is not looked for).
 - An empty value, one over 256 bytes, one with control characters, a line break or a tab, a name given to `--task` (it takes a gid or a URL: to find a task by name, open the TUI and press `/`), or `local:…` or `gh:new:…` given to `--task` (a temporary gid that changes once sent) is an error: the TUI does not open. The error does not show the value given.
 - `.asana.json` does not choose where it starts (only the flags do).
+
+## Handing the running TUI a place to open
+
+From another terminal (an agent, a launcher, a script), the running TUI can be made to open a task, a project or an approval awaiting approval (`asagao open`; its arguments, output and exit codes are in [CLI](cli.md#asagao-open)).
+
+```sh
+asagao open --task 1203455468597469            # a task (an Asana URL, desk:… or gh:PVTI_… too)
+asagao open --project Renovation --view "This week"  # a project and a view
+asagao open --approval apv_k3m9x2b7q4h8d1w6c5ra # an approval awaiting approval
+asagao open --list                             # only list the running TUIs
+```
+
+What `--task`, `--project` and `--view` take, and how they go together, is as in [Choosing where to start](#choosing-where-to-start).
+
+### Naming a TUI and handing it places by its name
+
+When a TUI runs for each project, name it when it starts, and name it when handing it a place.
+
+```sh
+asagao --name prj-security --project "Security audit"  # start it with a name
+asagao open --name prj-security --task 1203455468597469  # hand it to that TUI only
+```
+
+- A name is 1 to 64 letters, digits, `-`, `_` and `.`. Upper and lower case make different names. It is not shown on the bottom line nor the header (`--list` shows it).
+- When no TUI of the name given with `--name` runs, it ends with exit code 3, and never hands it to another TUI.
+- When a TUI of the name runs already, `asagao --name <name>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --name …"). The name is let go when the TUI ends (even when it crashes).
+- A named TUI is never chosen by an `asagao open` without a name (only `--name` or `--to` reach it).
+
+A launcher that opens a project's tab by its name, as with herdr, can do this:
+
+```sh
+asagao open --name prj-security --task "$T"
+if [ $? -eq 3 ]; then
+  # only when none runs (3), start one in a new tab (with your own command for the tab)
+  asagao --name prj-security --task "$T"
+fi
+```
+
+Do not start another on exit code 2 (refused, or does not answer): the named TUI runs.
+
+### Which TUI is handed it
+
+Without `--name` and `--to`, it is chosen among the TUIs without a name, in this order:
+
+1. The only one, when one runs
+2. The one started in a folder that holds the folder it is called in (`--folder` changes it). A TUI's folder is the folder of the `.asana.json` where it started, else the root of the git repository, else the folder itself. When several match, the deepest
+3. The one where a key was last pressed, clicked or whose tab was last brought to the front
+
+`--to <pid>` names the TUI by its pid, or by the pid of its parent (its pane's shell).
+
+### Moving, or only holding it
+
+The TUI usually moves there at once, and the bottom line says "Opened from outside: …". In these cases it does not move but **only holds** the place, with `↪ a place to open arrived (ctrl+o)` on the right of the bottom line (`↪ (ctrl+o)` or `↪` when it is narrow):
+
+- Something is being written: an input on the bottom line (a comment, a name, a due date and so on), the search, a chooser, a y/n question, an editor, an approval being sent, the passkeys' screen, the screen of a question to the agent, the draft of an approval's change, tasks marked or approvals chosen
+- Within 2 seconds of the last key (a key being typed does not act on the screen that replaced the one it was meant for)
+- `--approval` while the list of the approvals or an approval's screen is open
+- A second one within a second of moving
+- From an agent (MCP's `open_in_tui`)
+- Received while an editor or the full-screen images ran
+
+`ctrl+o` moves to the place held at any time (not while something is being written; `open_arrived` in `[keys]` changes the key). One place is held: a newer one takes its place. It is dropped without a word after 10 minutes.
+
+What was held while something was being written (an editor too) is asked about on the bottom line once that closes:
+
+```
+ A place to open arrived: move to task 1203455468597469? (y/N)                          ↪ (ctrl+o)
+```
+
+- `y` moves. `n`, `esc` and any other key do not (that key does nothing else). The mark stays: `ctrl+o` moves later.
+- The keys in the first 0.4 seconds of the question are dropped (a key typed on after the `enter` that sent a comment is not the answer).
+- For 0.4 seconds after moving, keys and clicks are dropped.
+
+> [!NOTE]
+> What was handed may be replaced by what comes after it. When another place arrives after `asagao open` answered "handed" (`held`, `queued`), the TUI holds only the newer one.
+
+### Opening an approval awaiting approval
+
+`--approval` opens the list of the approvals with the cursor on it, but does not choose it.
+
+- `a` on the list only says "Look at it first (enter or j/k), then a approves". Read it full screen with `enter`, or choose it again with `j` and `k`; once its preview is drawn, `a` approves.
+- For a second after it opened, the keys that decide (`a`, `enter`, `d`, `x`, `e`, `y`, `space`) are not taken.
+- When it is not awaiting approval (approved, discarded, other data), the cursor stays at the top, and it says "Approval apv_k3m9… is not awaiting approval".
+
+### The socket and its safety
+
+- The TUI puts its socket (0600) in a folder only the user may use (`~/.local/state/asagao/tui/`, 0700), and takes requests only from the same OS user's processes. A TUI of other data (an asagao of another `XDG_DATA_HOME`) is not handed anything.
+- The TUI checks the values it receives again, and refuses those of the wrong form (control characters, values over 256 bytes and so on) without showing anything. What the bottom line shows has its control characters removed and is cut to 24 columns.
+- Past 10 `open`s in a minute, it refuses.
+- To take none, turn it off in the settings (`asagao open` ends with exit code 2):
+
+```toml
+[ui]
+remote_open = false   # true by default
+```
+
+- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--name` is refused.
 
 ## Screen layout
 
@@ -106,6 +203,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `⌂ Local` (a blue bold heading) | The part for local-only data ([Local-only tasks](local.md)) |
 | `⌂ Local activity 3` | The list of changes to local data. The number (blue) is the AI changes not looked at yet ([Local activity](#local-activity)) |
 | `⌂ Awaiting reply  2` | The tasks where AI asked something in a local conversation and you have not replied yet. The number is those tasks. The line stays at 0 ([Awaiting reply](#awaiting-reply)) |
+| `⌂ Agents waiting  1` | Your tasks (local tasks assigned to you) that keep an AI task waiting. The line stays at 0 ([Agents waiting](#agents-waiting)) |
 | `⌂ Progress  2` | The Asana tasks with local subtasks or a thread attached. The number is the incomplete tasks. Shown only when something is attached ([Progress](#progress-and-place-not-found)) |
 | `⌂ Not found  1` | Those whose Asana task is not in the cache. Shown only when there are some |
 | `⌂ Work notes  4` | A local project. The number on the right is its incomplete tasks |
@@ -163,6 +261,9 @@ In the two-line form, one chip goes on the right of the first line and the rest 
 | `PR to fix` (red background) | A linked PR has changes requested or its CI failed |
 | `Reply` (yellow background) | A local task's conversation [awaits your reply](#awaiting-reply). With more than one chip, the first in this order goes on the right and the others at the head of the second line. Without colors, in brackets like `[Approve]` |
 | `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday; second line) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. In the one-line form, not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
+| `@me`, `@AI`, `@me←AI` (second line) | A local task's [assignee](local.md#assignee-and-prerequisites). `@me←AI`: an agent asked you. In the one-line form, not shown when the inside of the list is narrower than 24 columns. In the assignee column when the list shows it |
+| `⧗AI 2` (second line, blue) | 2 incomplete AI tasks wait on your task. Shown even when narrow |
+| `waits 1` (second line) | A prerequisite (dependency) is not done |
 | `checking Asana` (second line, dim) | A local task whose last send has an unknown result, being checked in Asana on the next sync ([Local-only tasks](local.md#it-cannot-be-sent-checking-asana)) |
 | Due date (`Today`, `Tomorrow`, `Fri`, `12/10`; at the head of the second line) | Red is overdue, orange is today, dim otherwise |
 
@@ -194,6 +295,8 @@ In the two-line form, one chip goes on the right of the first line and the rest 
 
 | What you see | Meaning |
 |---|---|
+| `Assignee  me (decided by mcp:claude-code at 12/18 10:02)` | A local task's [assignee](local.md#assignee-and-prerequisites), and who set it when |
+| `Prerequisites (waiting on 1 / 2)`, `Waiting on it (1)` | A local task's prerequisites and the tasks waiting on it. Rows show `@me` or `@AI`; a prerequisite whose destination is not synced says "waiting in Asana (not synced, so not known; enter takes it off)". Add with `+ Add a prerequisite` and `+ Add a task waiting on it`, take off with `enter` on a row |
 | `⌂ Local only — not sent to Asana` (blue bold) | A local task. Below it, "Created by" and "Last changed by" (`AI claude`, `You`, `CLI`, and the time) |
 | `⇡ Sending to Asana: …` | Being sent. It cannot be changed until sending is done |
 | "The result of the last send is unknown, so …" | Checking whether it is in Asana (it is sent after checking) |
@@ -343,6 +446,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `Z` | (In "⌂ Progress" and "⌂ Not found") remove that task's local subtasks and thread together (with a confirmation; [Progress and place not found](#progress-and-place-not-found)) | |
 | `I` | Reset the local data (when using another account and so on). Local-only tasks are not removed (the confirmation says "The N local-only tasks stay."; those being sent go back to local) | |
 | `,` | The list of the conversations with the agent (kept locally on this computer; [the list of conversations](#the-list-of-conversations)) | |
+| | Move to the place handed from outside ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open)) | `ctrl+o` |
 | `?` / `q` | Help (all keys) / quit | `?` / `q` |
 
 ## Screen by screen
@@ -393,6 +497,17 @@ My Tasks is shown by due date, and projects by section.
 - While it applies, the header shows `[⌂ Local only]` (blue) or `[Asana only]`. An empty list says "Showing ⌂ Local only (f to change)".
 - An Asana project's calendar shows the local tasks placed in it too, with `⌂` (blue) (the day's list too).
 - With "⌂ Local only", `g` (search Asana too) does not search and says "Showing local tasks only (f to change)".
+
+Where local tasks are listed (local projects, Asana projects with local tasks placed in them, and searches), the `f` list has two more groups.
+
+| Group | Values |
+|---|---|
+| Assignee (local) | All / Me / AI / Not set |
+| Prerequisites | All / Waiting on a prerequisite / Waited on / Agents waiting |
+
+- They narrow by [assignee and prerequisites](local.md#assignee-and-prerequisites). On Asana tasks only "Waiting on a prerequisite" (a dependency not done) applies; with the other values Asana tasks are not shown.
+- Where no local task is listed (My Tasks, the inbox, …), they are dimmed with "only where local tasks are listed" and cannot be chosen.
+- While they apply, the header shows `[@AI]`, `[Agents waiting]` and the like.
 
 You can filter the list by tag (`T`), custom field (`space F`) and assignee (`space %`; it has no direct key). Each lets you choose several from a list.
 
@@ -488,7 +603,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 | `space $` | Edit fields (see below) |
 | `x` | Complete (if all are completed, mark them incomplete again) |
 | `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee; with two levels, first choose which level) |
-| `@` | Change the assignee |
+| `@` | Change the assignee. When only local tasks are marked, choose their own assignee (me / AI / not set). When mixed, it applies to the Asana tasks only, and the confirmation says the local ones were left out |
 | `space d` | Change the due date |
 
 - Tasks already in that state are not counted, and the confirmation adds, for example, "(1 already complete)".
@@ -907,8 +1022,38 @@ When the terminal is 20 lines high or more, the approvals' section is split: the
 | `enter` | See what it holds on the full screen. The values before are read again from Asana (when they cannot be, the cache's, and the heading says why). For one sent, the values read back after it was sent. Once what is below has been read, that is used (read again when older than 5 minutes) |
 | `a` | Approve; an approved one is sent at once. With some chosen with `space`, look at them one after the other on the full screen and approve. With none chosen, approve the one under the cursor as shown below (only after you chose it with a key and what it holds was shown once; while it is being read, could not be read, or is older than 5 minutes, it is read again instead). One whose content changed while you looked is not approved, and is shown again |
 | `d` | Discard the chosen ones (asks `y`). The cache's view goes back too |
+| `e` | Change one line before approving. Asks for its number `[n]` (at once when only one line can be changed) and shows the list of its fields ("Changing and taking out" below). On the list, it opens the full screen of the one under the cursor first |
+| `x` | Take lines out before approving. Asks for the number, says what goes out with it, and takes them out on `y`. When every line would go, it asks whether to discard the approval |
+| `u` | Put back lines taken out. Asks for the number (at once when only one was taken out) and puts back with it the lines taken out together |
+| `v` | On the full screen, show or hide the difference "AI's text → the text changed" of a changed description or comment |
 | `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
 
+##### Changing and taking out
+
+Before approving, you can change the values of an agent's changes, add fields and lines, or take out fields and lines you do not want (`e`, `x`). Both write only while the approval holds what was shown; when it changed while you looked, nothing is written and it is read again. After writing, it is read again and its fingerprint changes: look at it again, then approve with `a`.
+
+```
+ Changing [4] Update the task Fix the login bug   ✎ 2 fields changed
+ ───────────────────────────────────────────────
+ > Due          2026-12-24 → 2026-12-26 ✎
+   Notes        (3 lines) Every time you log in…
+   Completed    false
+   Assignee     (none) → Hanako Sato +
+ enter change   E all in the editor   d do not send   u put this field back   + add   s save   esc cancel
+```
+
+- What can be changed: the fields of a task's line (creating, updating, moving, changing the parent, projects, tags, followers, dependencies, custom fields), the text of a comment, and the fields of the lines of a project (description, owner, start and due dates, color), a brief (title, text), a status update (title, text, status), a section (name, position), a tag (name, color), a field option's name, a My Tasks section, a time entry (minutes, date) and GitHub (a field's value; a draft's or Issue's title, body and repository). `enter` changes a name, a date, a number or a short text on one line in place, a description or text in `$EDITOR`, and turns completed and the like. An assignee, a project, a section, a task, a tag, a type, an approval status, a custom type and its status, a field's option, a color, a status, a GitHub single select or iteration, and a repository are chosen from a list of what the cache has (colors and statuses are fixed lists; typing narrows it; the task list shows first the tasks this approval creates, as `[1] v1.0 (created by this approval)`). Minutes can be written as `1h30m` too. The marker at the end of a GitHub body (`<!-- asagao:send:… -->`) is not shown in the editor and is put back on saving (markers written in are dropped). GitHub lines cannot be changed once the gh login has changed. `E` writes the texts, dates and truth values all in the editor. `s` saves them all at once, `esc` leaves without saving. Dates take `tomorrow` or `+3d` too.
+- `d` makes the field under the cursor not sent (only a field the line can go without). `u` puts what you are typing back as it was when the list opened, and for a field changed, added or not sent before, puts the AI's value back with `s` (a field a person added goes).
+- `+` chooses a field the line may take (assignee, start date, …) or a change to the same task (add a tag, add a follower, add to a project, a custom field, …). A field added is shown with `+` and saved with `s`. A change added asks its values one by one and is added at once as the approval's last number (save the fields you are writing with `s` first). Only the tasks the approval changes or creates take them, and an approval holds 100 lines at most.
+- When fields no longer go together (a created task's project changed, and its section or custom field is not the new project's, …), saving is refused and the fields to choose again say "choose again": choose them again, or make them not sent with `d`, and save. A person of another workspace, the task itself or a cycle as the parent, a task created outside the approval, and an option that cannot be used are refused.
+- When the editor's file cannot be read (a field added or removed, not of its form, over 256 KiB), the file is kept and its place shown: open it again with `E` and fix it.
+- A changed line shows `✎ changed` and the AI's value of each field changed (for a description or text, only "the difference from AI's …"; `v` shows it). A field not sent shows "✎ … is not sent (AI's value …)", a field added "+ … was added by you", and a line added has "+ added by you" in its heading. The top says who changed it and when, the fingerprint line says "(changed by the change)", and the list's line has `✎`.
+- When taking out, it says apart the lines of the same group ("[4] of group v1") and the lines naming a task the line creates ("[2], which name it"). Changing and taking out are refused when something outside the approval is concerned (a local subtask, another approval's line, …), when a line may have reached Asana (`may have been sent`), or when a later change is stacked on the same field. The lines taken out are listed above the fingerprint as "Taken out".
+- Lines taken out are put back with `u`, together with those taken out with them (the same group, those naming it), with their values and changes as they were. A line a person added goes when taken out (it cannot be put back).
+
+- A batch's approval (an agent's `write_batch` or `batch run`) shows its reason first, in a frame headed by the writer's name ("Why approve these": the agent's words, not checked by asagao). Each line starts with `│`, invisible characters shown as `⟨U+…⟩`. The content below shows 3 lines of it; read the rest in the full screen (`enter`). The list's second line has the number of entries and, at 30 lines high or more, the reason's first line, faint.
+- Each change has its number in the approval (`[n]`) and, when it has one, its group (`group v1`: when the user takes one line out, the group's other lines go out too). A batch stopped on the way (failed or held) shows `sent 2/5` in the list and the full screen, `sent` on the lines sent, and `may have been sent` on those stopped while sent.
+- A batch that failed to be built (`build failed`, never approved) can only be discarded. When discarding it with `d` would also remove what is not the approval's (a local subtask, another approval's line, ...), those are named first and `y` confirms.
 - Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
 - While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
 - When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field (`+`).
@@ -1224,6 +1369,21 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 - In a local task's detail, the conversation's heading says "? Awaiting reply — c to reply" on its right. In an Asana task's detail, "? Awaiting reply — ; to reply" is under the heading of "⌂ Local thread", and on the `;` screen "? Awaiting reply — c to reply" is on the right of the thread's heading.
 - With none: "Nothing awaits your reply".
 
+### Agents waiting
+
+"⌂ Agents waiting" in the sidebar lists the local tasks assigned to you that an incomplete AI task (assigned to `agent`) waits on, the most waited on first ([Assignee and prerequisites](local.md#assignee-and-prerequisites)). The tasks an agent asked you to check show here.
+
+```
+⌂ Agents waiting (1)
+┃ ☐ Check the spec                                   @me←AI ⧗AI 2
+    ⧗ Fix the API, Add tests
+```
+
+- Under each row, up to 2 names of the AI tasks waiting, dim ("+1 more" for more).
+- The rows take the usual list actions (`x` completes, `enter` opens the detail). Once completed, it leaves the list within 2 seconds, and the waiting agent notices with `complete_task` in `watch --jsonl`.
+- A local task's assignee is changed with `@` (me / AI / not set; not sent to Asana).
+- With none: "No agent waits on your tasks".
+
 ### GitHub Projects
 
 Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These are the [GitHub Projects (v2)](github.md#projects) written in `[github] projects` of `config.toml`; asagao can change only Item fields (Status, Iteration, dates, numbers, text). When no Project is written, or GitHub is not in use, the whole part is not shown.
@@ -1441,6 +1601,7 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 theme = "auto"       # auto (follow the terminal's background) / dark / light
 accent = "#7aa2f7"   # the accent color (the default pink when left out)
 language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
+remote_open = true   # take places to open from asagao open ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
 
 [keys]               # change direct keys (check the action names with `asagao keys`)
 complete = "d"

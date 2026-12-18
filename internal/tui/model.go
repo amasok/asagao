@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
@@ -101,6 +102,14 @@ type Deps struct {
 	// Start is where the TUI starts (asagao --project, --view, --task; start.go, Issue
 	// #281). The zero value: My Tasks.
 	Start StartAt
+	// LastInput is where the TUI writes when the user last pressed a key, clicked or
+	// brought its tab to the front (Unix seconds; arrive.go, Issue #297): its socket answers
+	// it to asagao open. nil: not written (and focus is not reported).
+	LastInput *atomic.Int64
+	// RemoteNotice is what the status line says once at the start about the socket another
+	// process hands the TUI a place to open through ("" for nothing: it listens, or cannot
+	// on this system).
+	RemoteNotice string
 }
 
 type pane int
@@ -207,6 +216,9 @@ const (
 	// scopeDeskAwaiting is ⌂ 返事待ち: the local conversations awaiting the user's reply
 	// (Issue #282, awaiting.go).
 	scopeDeskAwaiting
+	// scopeDeskWaitingAgents is ⌂ AI が待っている: the user's local-only tasks agents' tasks
+	// wait on (Issue #296, deskassignee.go). A list of tasks: their operations work there.
+	scopeDeskWaitingAgents
 )
 
 // deskList reports whether k is a list of the local-only data that is not of tasks
@@ -214,6 +226,10 @@ const (
 func (k scopeKind) deskList() bool {
 	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing || k == scopeDeskAwaiting
 }
+
+// deskOnly reports whether k lists the local-only data only (a deskList, or ⌂ AI が待っている,
+// a list of local-only tasks): marked ⌂ in the header.
+func (k scopeKind) deskOnly() bool { return k.deskList() || k == scopeDeskWaitingAgents }
 
 type scope struct {
 	kind     scopeKind
@@ -264,6 +280,9 @@ type row struct {
 	// the user's reply; awaitingText: the line under it (the agent's comment), not selectable
 	awaiting     *awaitingItem
 	awaitingText bool
+	// under is a faint line under the task above it, not selectable (a note): the agents'
+	// tasks waiting on it in ⌂ AI が待っている (deskassignee.go).
+	under string
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
@@ -393,6 +412,11 @@ type Model struct {
 	desk               deskState // the local-only data (desk.go)
 	selectProjectAfter string    // a project created: select it when the projects load
 	start              *startRun // where to start (Deps.Start, start.go): nil once decided
+	// arrive is what another process asked the TUI to open (arrive.go, Issue #297), and
+	// editorOpen whether an editor runs (the TUI's loop stops meanwhile: what arrives then
+	// is held, and asked about once it closes).
+	arrive     arriveState
+	editorOpen bool
 
 	// what only Asana has: its sync, outbox, inbox, plan, templates and custom fields
 	asanaState
@@ -462,6 +486,12 @@ func New(ctx context.Context, deps Deps) *Model {
 	if c := KeyConflicts(m.lang, deps.KeyBindings); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
+	if n := termsafe.String(deps.RemoteNotice); n != "" { // (the socket could not be made: arrive.go)
+		if m.status != "" {
+			n = m.status + tStartAfterStatus.In(m.lang) + n
+		}
+		m.status = n
+	}
 	m.start = newStart(deps.Start, m.status)
 	return m
 }
@@ -487,14 +517,15 @@ type (
 		err      error
 		// the local-only data (desk.go): whether there is any here, its projects, its
 		// activity and the revision they were read at
-		deskOn       bool
-		deskProjects []readmodel.ProjectView
-		acts         []readmodel.DeskActivity
-		rev          int64
-		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
-		awaiting     []readmodel.AwaitingReply     // the conversations awaiting the user's reply (awaiting.go)
-		placed       map[string]int                // incomplete local-only tasks in each Asana project
-		deskDefault  string                        // the local default project's name ("": not read)
+		deskOn        bool
+		deskProjects  []readmodel.ProjectView
+		acts          []readmodel.DeskActivity
+		rev           int64
+		anchors       []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
+		awaiting      []readmodel.AwaitingReply     // the conversations awaiting the user's reply (awaiting.go)
+		waitingAgents int                           // the user's tasks agents wait on (deskassignee.go)
+		placed        map[string]int                // incomplete local-only tasks in each Asana project
+		deskDefault   string                        // the local default project's name ("": not read)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
 		// heading of their section
 		ghProjects []readmodel.ProjectView
@@ -578,6 +609,12 @@ func (m *Model) loadScopes() tea.Cmd {
 			if msg.awaiting, msg.err = q.AwaitingReplies(m.ctx); msg.err != nil {
 				return msg
 			}
+			// (with the anchors too: a sent dependency done in the cache ends a wait)
+			var waiting []readmodel.TaskSummary
+			if waiting, _, msg.err = q.WaitingAgentsList(m.ctx, 0); msg.err != nil {
+				return msg
+			}
+			msg.waitingAgents = len(waiting)
 			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
 				return msg
 			}
@@ -795,9 +832,20 @@ func (m *Model) openURL(url string) tea.Cmd {
 // Update handles a message, then keeps the detail pane's width in step with the layout and
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if e, ok := msg.(editorDoneMsg); ok { // (arrive.go: the editor closed)
+		m.editorOpen = false
+		msg = e.msg
+	}
+	// what another process asks to open, and the keys right after moving to it (before
+	// startStop: a key dropped there does not drop the start it made; arrive.go)
+	if cmd, done := m.arriveBefore(msg); done {
+		m.arriveAfter()
+		return m, cmd
+	}
 	before := m.picker
 	m.startStop(msg) // a key or a click before the start is decided drops it
 	model, cmd := m.update(msg)
+	m.arriveAfter() // (a held place is asked about once what was being written closes)
 	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
 		// A confirmation (a picker with a body) is painted from a clear screen: the
 		// renderer's diff from the screen before could leave a row of wide characters a
@@ -940,6 +988,7 @@ func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
 	case scopesLoadedMsg:
 		cmd := m.onScopesLoaded(msg)
 		if msg.seq == m.scopesSeq && msg.err == nil {
+			m.arrive.scopesRead = true                     // (a place to open that arrives now is looked for at once: arrive.go)
 			cmd = tea.Batch(cmd, m.startOnScopes(msg.seq)) // where to start (start.go)
 		}
 		return cmd, true
@@ -995,6 +1044,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	m.ghView = msg.ghView
 	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
 	m.desk.awaiting = msg.awaiting
+	m.desk.waitingAgents = msg.waitingAgents
 	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
@@ -1448,6 +1498,8 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
 		// (always, under 手元の動き: a line that came and went would move the cursor)
 		scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
+		// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
+		scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
 		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)

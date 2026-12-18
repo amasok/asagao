@@ -26,6 +26,12 @@ import (
 type DeskSendStore interface {
 	DeskSendTask(ctx context.Context, in readmodel.DeskSend, by string, now time.Time) (readmodel.DeskSendResult, error)
 	DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error)
+	// Whether an agent may send the tasks (Issue #296): not one the user must check.
+	DeskCheckAgentSend(ctx context.Context, by string, gids []string, subtasks bool, project string) error
+	// The links between local-only tasks (Issue #296): those of some tasks, and queuing
+	// those a project's send made both sides of.
+	DeskDepRows(ctx context.Context, gids []string) ([]readmodel.DeskDepRow, error)
+	DeskQueueSentDeps(ctx context.Context, gids []string, queued []readmodel.DeskDepRow, by string, now time.Time) ([]readmodel.DeskDepRow, error)
 	DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error)
 	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
 	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
@@ -134,6 +140,91 @@ type DeskSendPreview struct {
 	// SubtaskFieldsKept is how many subtasks keep their values in the memo (without
 	// WithSubtaskFields): they could be sent with it.
 	SubtaskFieldsKept int `json:"subtask_fields_kept,omitempty"`
+	DeskSendDeps
+}
+
+// DeskSendDeps is what a send to Asana does with the local assignees and links of the
+// tasks it sends (Issue #296, design-send.md 6.3): Assignee is "not_sent" when one of
+// them has one (it is not sent); the links whose two tasks are sent become Asana's
+// dependencies, the others stay on the desk (Name: the other task's, not sent).
+type DeskSendDeps struct {
+	Assignee         string           `json:"assignee,omitempty"`
+	DependenciesSent []DeskPreviewDep `json:"dependencies_sent,omitempty"`
+	DependenciesKept []DeskPreviewDep `json:"dependencies_kept,omitempty"`
+}
+
+// AssigneeNotSent is DeskSendDeps.Assignee when a task sent has a local assignee.
+const AssigneeNotSent = "not_sent"
+
+// DeskPreviewDep is a link of a send's dry run: Task waits on Dependency.
+type DeskPreviewDep struct {
+	Task       string `json:"task"`
+	Dependency string `json:"dependency"`
+	Name       string `json:"name,omitempty"`
+}
+
+// SendDeps is DeskSendDeps of a send of the local-only tasks tasks, together (one send:
+// a task with its subtasks, or a project's tasks).
+func (d *Desk) SendDeps(ctx context.Context, tasks []readmodel.DeskTaskRow) (DeskSendDeps, error) {
+	var out DeskSendDeps
+	st, err := d.sendStore()
+	if err != nil {
+		return out, err
+	}
+	in := map[string]bool{}
+	for _, t := range tasks {
+		in[t.GID] = true
+		if t.Assignee != "" {
+			out.Assignee = AssigneeNotSent
+		}
+	}
+	links, err := st.DeskDepRows(ctx, taskGIDsOf(tasks))
+	if err != nil {
+		return out, err
+	}
+	for _, l := range links {
+		p := DeskPreviewDep{Task: l.TaskGID, Dependency: l.DependencyGID}
+		if in[l.TaskGID] && in[l.DependencyGID] {
+			out.DependenciesSent = append(out.DependenciesSent, p)
+			continue
+		}
+		other := l.DependencyGID // the task left on the desk: its name is said
+		if in[other] {
+			other = l.TaskGID
+		}
+		t, err := d.Store.DeskTaskRecord(ctx, other)
+		if errors.Is(err, readmodel.ErrNotFound) {
+			continue // (gone: not counted)
+		}
+		if err != nil {
+			return out, err
+		}
+		p.Name = desk.DepName(t.Name)
+		out.DependenciesKept = append(out.DependenciesKept, p)
+	}
+	return out, nil
+}
+
+// ProjectSendDeps is SendDeps of local project g's send: every task of it still on the
+// desk.
+func (d *Desk) ProjectSendDeps(ctx context.Context, g string) (DeskSendDeps, error) {
+	st, err := d.sendStore()
+	if err != nil {
+		return DeskSendDeps{}, err
+	}
+	_, toSend, _, err := st.DeskProjectSendRows(ctx, g)
+	if err != nil {
+		return DeskSendDeps{}, err
+	}
+	var all []readmodel.DeskTaskRow
+	for _, t := range toSend {
+		rows, err := st.DeskSendRows(ctx, t.GID, true)
+		if err != nil {
+			return DeskSendDeps{}, err
+		}
+		all = append(all, rows.Tasks...)
+	}
+	return d.SendDeps(ctx, all)
 }
 
 // DeskPreviewTask is a task of a send's dry run.
@@ -357,6 +448,10 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
+	// a dry run says what the send would refuse (Issue #296, design.md 4.2)
+	if err := st.DeskCheckAgentSend(ctx, d.By, taskGIDsOf(rows.Tasks), false, ""); err != nil {
+		return DeskSendOutput{}, err
+	}
 	p := &DeskSendPreview{Tasks: []DeskPreviewTask{}, Comments: []DeskPreviewComment{}, CommentsSent: in.IncludeComments}
 	if p.DroppedFields, p.SubtaskProjects, err = st.DeskSendFields(ctx, send); err != nil {
 		return DeskSendOutput{}, err
@@ -373,6 +468,9 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 	}
 	for _, t := range rows.Tasks {
 		p.Tasks = append(p.Tasks, DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
+	}
+	if p.DeskSendDeps, err = d.SendDeps(ctx, rows.Tasks); err != nil { // (Issue #296)
+		return DeskSendOutput{}, err
 	}
 	for _, c := range rows.Comments {
 		p.Comments = append(p.Comments, DeskPreviewComment{GID: c.GID, TaskGID: c.TaskGID, Head: desk.CommentHead(c.TextMD)})
@@ -481,6 +579,8 @@ type DeskSendProjectOutput struct {
 	Moved      []readmodel.DeskMove `json:"moved"`
 	KeptLocal  []string             `json:"kept_local"`
 	Progress   string               `json:"progress"`
+	// DependenciesSent are the links between its tasks sent as Asana's dependencies.
+	DependenciesSent []readmodel.DeskDepRow `json:"dependencies_sent,omitempty"`
 }
 
 // ErrDeskProjectPending reports a local project whose creation in Asana has an unknown
@@ -490,6 +590,26 @@ var ErrDeskProjectPending = i18n.Errorf(tDeskPrjPending)
 
 // ErrDeskProjectSending reports a local project another call is sending right now.
 var ErrDeskProjectSending = i18n.Errorf(tDeskPrjSending)
+
+// CheckAgentSendProject reports whether d's writer may send local project g's tasks to
+// Asana (Issue #296): an agent may not send one the user must check. A dry run of the
+// project's send says it too.
+func (d *Desk) CheckAgentSendProject(ctx context.Context, g string) error {
+	st, err := d.sendStore()
+	if err != nil {
+		return err
+	}
+	return st.DeskCheckAgentSend(ctx, d.By, nil, false, g)
+}
+
+// taskGIDsOf is the gids of ts.
+func taskGIDsOf(ts []readmodel.DeskTaskRow) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.GID
+	}
+	return out
+}
 
 // SendProject sends local project in.GID to Asana (design.md 5 章 "手元のプロジェクトを上げる
 // 流れ"; online only, api): the right to create it is taken first (one call creates it, the
@@ -507,6 +627,11 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	}
 	if api == nil {
 		return out, errors.New("sending a local-only project needs Asana: offline")
+	}
+	// before the project is made in Asana: an agent may not send a task the user must
+	// check (Issue #296, design.md 4.2); each task's send checks it again
+	if err := d.CheckAgentSendProject(ctx, in.GID); err != nil {
+		return out, err
 	}
 	now := d.Clock()
 	claim, err := st.DeskClaimProjectSend(ctx, in.GID, d.By, now)
@@ -580,6 +705,8 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	}
 	var firstErr error
 	comment := d.sentComment()
+	var sent []string
+	var queued []readmodel.DeskDepRow
 	for _, t := range toSend {
 		res, err := st.DeskSendTask(ctx, readmodel.DeskSend{TaskGID: t.GID,
 			Target:          readmodel.DeskSendTarget{Project: real, Section: secs[nameOf[t.SectionGID]]},
@@ -593,7 +720,20 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		}
 		out.Moved = append(out.Moved, res.Moved...)
 		out.KeptLocal = append(out.KeptLocal, res.KeptLocal...)
+		if !res.Already {
+			for _, m := range res.Moved {
+				sent = append(sent, m.From)
+			}
+			queued = append(queued, res.DependenciesSent...)
+		}
 	}
+	// the links between tasks of this send that their own sends could not queue (the
+	// other side was not sent yet): Asana's dependencies too (Issue #296, design-send.md 6.2)
+	more, err := st.DeskQueueSentDeps(ctx, sent, queued, d.By, d.Clock())
+	if err != nil {
+		return out, err
+	}
+	out.DependenciesSent = append(queued, more...)
 	_, _, all, err := st.DeskProjectSendRows(ctx, in.GID)
 	if err != nil {
 		return out, err

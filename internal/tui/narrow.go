@@ -30,6 +30,8 @@ type narrowing struct {
 	tagsAll   bool
 	fields    []fieldFilter
 	assignees []namedGID
+	// a local-only task's own assignee and links (deskassignee.go, Issue #296)
+	deskAssignee, deskDeps string
 }
 
 // Values of the choosers' items that are not a tag, a field value or a person (gids and
@@ -45,6 +47,15 @@ func (m *Model) narrowing() narrowing {
 	n := narrowing{tags: m.list.tagFilters, tagsAll: m.list.tagsAll, fields: m.list.fieldFilters}
 	if !m.assigneeFilterOff() {
 		n.assignees = m.list.assigneeFilters
+	}
+	if m.deskFilterApplies() {
+		n.deskAssignee, n.deskDeps = m.list.deskAssignee, m.list.deskDeps
+		if m.shownWhere() == whereAsana { // (Asana's tasks only: what only local ones have is not asked)
+			n.deskAssignee = ""
+			if n.deskDeps != deskDepsBlocked {
+				n.deskDeps = ""
+			}
+		}
 	}
 	return n
 }
@@ -67,6 +78,7 @@ func (n narrowing) apply(f *readmodel.TaskFilter) {
 	if len(n.assignees) > 0 {
 		f.AssigneeGIDs = gidsOf(n.assignees)
 	}
+	applyDeskFilter(f, n.deskAssignee, n.deskDeps)
 }
 
 func gidsOf(xs []namedGID) []string {

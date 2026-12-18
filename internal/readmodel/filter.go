@@ -42,6 +42,9 @@ type FilterSpec struct {
 	// NamesLater leaves Tags and Fields unchecked against the cache: a search in Asana may
 	// bring the tasks that have them, so the caller checks them after it (Issue #237).
 	NamesLater bool
+	// MeLocalOnly: "me" among Assignees names the local-only tasks' assignee only (a list
+	// that does not read Asana): my Asana gid is not looked up (Issue #296, design.md 5.3).
+	MeLocalOnly bool `json:"-"`
 }
 
 // The limits of a filter's values (Issue #240): an agent's input cannot make the SQL
@@ -129,13 +132,12 @@ func CheckTagMatch(m string) error {
 	return &FilterError{Field: "tag_match", Err: ErrTagMatch}
 }
 
-// CheckAssignees refuses "none" and "any"/"all" (everyone) with other assignees.
+// CheckAssignees refuses "any"/"all" (everyone) with other assignees. "none" (a local-only
+// task with no assignee, Issue #296) is one of the others.
 func CheckAssignees(as []string) error {
-	everyone, other, none := false, false, false
+	everyone, other := false, false
 	for _, a := range as {
 		switch a {
-		case "none":
-			none = true
 		case "any", "all":
 			everyone = true
 		case "":
@@ -143,11 +145,45 @@ func CheckAssignees(as []string) error {
 			other = true
 		}
 	}
-	if everyone && (other || none) { // (design 2 章: the mix first, then none)
+	if everyone && other {
 		return &FilterError{Field: "assignee", Err: ErrAssigneeAnyMixed}
 	}
-	if none {
-		return &FilterError{Field: "assignee", Err: ErrAssigneeNone}
+	return nil
+}
+
+// The assignees that name a local-only task's own assignee (Issue #296, design.md 5.1):
+// "me" also names my Asana tasks; "agent" and "none" name local-only tasks only.
+const (
+	AssigneeAgent = "agent"
+	AssigneeNone  = "none"
+)
+
+// LocalAssignee is the local-only tasks' assignee value a filter's assignee a names ("me",
+// "agent", "" for "none"), and whether it names one. agent and none are read in any case,
+// as a write reads them (desk.ParseAssignee); me is as it always was.
+func LocalAssignee(a string) (string, bool) {
+	switch {
+	case a == "me":
+		return a, true
+	case strings.EqualFold(strings.TrimSpace(a), AssigneeAgent):
+		return AssigneeAgent, true
+	case strings.EqualFold(strings.TrimSpace(a), AssigneeNone):
+		return "", true
+	}
+	return "", false
+}
+
+// LocalOnlyAssignee reports whether a names local-only tasks only ("agent", "none"): no
+// Asana task (nor GitHub item) has it.
+func LocalOnlyAssignee(a string) bool { _, ok := LocalAssignee(a); return ok && a != "me" }
+
+// CheckAsanaAssignees refuses the assignees that name local-only tasks only (agent, none)
+// where only Asana's tasks are filtered (a view of an Asana project).
+func CheckAsanaAssignees(as []string) error {
+	for _, a := range as {
+		if LocalOnlyAssignee(a) {
+			return &FilterError{Field: "assignee", Err: ErrAssigneeLocalOnly}
+		}
 	}
 	return nil
 }
@@ -252,15 +288,18 @@ var (
 // The errors of a filter's values (Issue #240), in a FilterError.
 var (
 	ErrAssigneeAnyMixed = i18n.Errorf(tAssigneeAnyMixed)
-	ErrAssigneeNone     = errors.New(`filtering unassigned tasks is not supported; use "any"`)
-	ErrTooManyValues    = i18n.Errorf(tTooManyValues, MaxFilterValues)
-	ErrValueTooLong     = i18n.Errorf(tValueTooLong, MaxFilterValueLen)
-	ErrTagMatch         = i18n.Errorf(tTagMatch)
+	// ErrAssigneeLocalOnly: agent or none where only Asana's tasks are (Issue #296).
+	ErrAssigneeLocalOnly = i18n.Errorf(tAssigneeLocalOnly)
+	ErrTooManyValues     = i18n.Errorf(tTooManyValues, MaxFilterValues)
+	ErrValueTooLong      = i18n.Errorf(tValueTooLong, MaxFilterValueLen)
+	ErrTagMatch          = i18n.Errorf(tTagMatch)
 )
 
 var (
 	tAssigneeAnyMixed = i18n.New(`"any"（全員）はほかの担当者と一緒に書けません`,
 		`"any" (everyone) cannot be given with other assignees`)
+	tAssigneeLocalOnly = i18n.New("agent・none はローカルのタスクだけの担当で、Asana のタスクには使えません",
+		"agent and none are local-only tasks' assignees, not Asana tasks'")
 	tTooManyValues = i18n.New("値は %d 個までです", "at most %d values")
 	tValueTooLong  = i18n.New("値は %d バイトまでです", "a value is at most %d bytes")
 	tTagMatch      = i18n.New(`"any"（どれか）か "all"（すべて）を指定してください`, `use "any" or "all"`)

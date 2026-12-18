@@ -66,6 +66,13 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call ` + "`sync`" + ` for them.
+- A local-only task has its own assignee: "agent" (yours, the default when you create one),
+  "me" (the user's) or none, and may wait on other local-only tasks (update_task's
+  add_dependencies, up to 30). Pass assignee: "me" only to ask the user for something (a check,
+  a decision): create that task, then add it to add_dependencies of your own task. Only the user
+  completes, deletes, sends or reassigns such a task, or takes it off the task waiting on it;
+  you are refused, as you are for a task waiting on it. Find your tasks still waiting with
+  list_tasks {where: "local", assignee: "agent", blocked: true}.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.
@@ -167,6 +174,11 @@ type Server struct {
 	// ContextDir is the folder .asana.json is looked for from (get_context and the prompts);
 	// "" means none is used.
 	ContextDir string
+	// TUIDir is the folder of the running TUIs' sockets (open_in_tui, Issue #297); ""
+	// is tuictl.Dir(). TUIStore is the store's mark (tuictl.StoreMark): only a TUI over
+	// the same store is told. TUIFolder is the server's real folder, by which a TUI is
+	// chosen as asagao open chooses it ("" is /).
+	TUIDir, TUIStore, TUIFolder string
 	// Searches is searches.toml, the saved searches (read only; nil: none).
 	Searches app.SearchFile
 	// Views is views.toml, the projects' named views (Issue #242; nil: none).
@@ -203,7 +215,11 @@ type Server struct {
 	// publicTools are the tools as tools/list shows them with --tool-prefix, made once
 	// for each registered tool (publicNames, Issue #258).
 	publicToolsMu stdsync.Mutex
-	publicTools   map[*mcp.Tool]*mcp.Tool
+	// openTUIMu makes the calls of open_in_tui one at a time (Issue #297): a TUI takes
+	// only tuictl.MaxConns connections at once, and calls made together would find it
+	// not answering (not_running) instead of over its limit (too_many).
+	openTUIMu   stdsync.Mutex
+	publicTools map[*mcp.Tool]*mcp.Tool
 	// approvalNoted: the writes waited for approval when the server started, and the
 	// instructions and the write tools' descriptions say so (Issue #246).
 	approvalNoted bool

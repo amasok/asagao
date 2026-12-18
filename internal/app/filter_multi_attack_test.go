@@ -39,9 +39,14 @@ func TestAttackBuildFilterWhereEmptyAssignees(t *testing.T) {
 			t.Errorf("where %s: %+v", w, tl)
 		}
 	}
-	// one written assignee is asked for, whatever else is empty
+	// one written assignee is asked for, whatever else is empty: me of a local list is the
+	// local-only tasks' own (Issue #296), which needs no me; GitHub's still does
 	spec.Assignees = []string{"", "me"}
-	if _, err := q.BuildFilterWhere(e.ctx, spec, app.WhereLocal, e.now); err == nil {
+	if tl, err := q.BuildFilterWhere(e.ctx, spec, app.WhereLocal, e.now); err != nil || tl.AssigneeDefaulted ||
+		!slices.Equal(tl.Filter.LocalAssignees, []string{"me"}) {
+		t.Errorf("a local list of me: %+v, %v", tl, err)
+	}
+	if _, err := q.BuildFilterWhere(e.ctx, spec, app.WhereGitHub, e.now); err == nil {
 		t.Error("an assignee asked for without me passed")
 	}
 }
@@ -191,8 +196,10 @@ func TestAttackValidateSearchBoundaries(t *testing.T) {
 	bad("101 empty assignees", readmodel.SavedSearch{Name: "x", Assignees: make([]string, 101)}, "assignee", readmodel.ErrTooManyValues)
 	bad("101 empty with single", readmodel.SavedSearch{Name: "x", Assignee: "me", Assignees: make([]string, 100)}, "assignee", readmodel.ErrTooManyValues)
 	bad("tag_match", readmodel.SavedSearch{Name: "x", TagMatch: "ANY"}, "tag_match", readmodel.ErrTagMatch)
-	bad("none single", readmodel.SavedSearch{Name: "x", Assignee: "none"}, "assignee", nil)
-	bad("none in list", readmodel.SavedSearch{Name: "x", Assignees: []string{"none"}}, "assignee", nil)
+	// none and agent are the local-only tasks' own (Issue #296)
+	ok(readmodel.SavedSearch{Name: "x", Assignee: "none"})
+	ok(readmodel.SavedSearch{Name: "x", Assignees: []string{"none", "agent", "me"}})
+	bad("none with any", readmodel.SavedSearch{Name: "x", Assignees: []string{"none", "any"}}, "assignee", readmodel.ErrAssigneeAnyMixed)
 	bad("any single, another in list", readmodel.SavedSearch{Name: "x", Assignee: "any", Assignees: []string{"me"}}, "assignee", readmodel.ErrAssigneeAnyMixed)
 	bad("control char in the 20th", readmodel.SavedSearch{Name: "x", Tags: append(vals(19), "a\x1b[0m")}, "tag", nil)
 	bad("tab in a field", readmodel.SavedSearch{Name: "x", Fields: []string{"f=1", "g=\t"}}, "field", nil)

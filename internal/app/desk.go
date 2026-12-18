@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,6 +68,8 @@ type DeskStore interface {
 	DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
 	DeskProjectDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
 	DeskCommentDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
+	// Whether by may delete the tasks (Issue #296): not one the user must check.
+	DeskCheckAgentDelete(ctx context.Context, by string, tasks []readmodel.DeskTaskRow) error
 	DeskDeleteTask(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskDeleteProject(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
@@ -233,12 +236,14 @@ func cliFields(l i18n.Lang, k capability.Kind, fields []string) string {
 	if k == capability.Project {
 		words = cliProjectFields
 	}
-	out := make([]string, len(fields))
-	for i, f := range fields {
-		if w, ok := words[f]; ok {
-			out[i] = w.In(l)
-		} else {
-			out[i] = f
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		w := f
+		if t, ok := words[f]; ok {
+			w = t.In(l)
+		}
+		if !slices.Contains(out, w) { // dependencies and dependents are one command's
+			out = append(out, w)
 		}
 	}
 	return strings.Join(out, tListSep.In(l))

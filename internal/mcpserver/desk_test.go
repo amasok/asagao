@@ -278,7 +278,7 @@ func TestDeskCreateTarget(t *testing.T) {
 	}
 }
 
-// update_task on a local-only task: the fields it has, assignee "me" taken as nothing,
+// update_task on a local-only task: the fields it has, its own assignee (me, agent, none),
 // the rest refused at once.
 func TestDeskUpdateTask(t *testing.T) {
 	st := seed(t)
@@ -287,9 +287,13 @@ func TestDeskUpdateTask(t *testing.T) {
 	mustCall(t, cs, "create_task", map[string]any{"name": "メモ", "local_only": true}, &w)
 	g := w.TaskGID
 
+	// A local task's own assignee (Issue #296): me is set, and the note says it is the user.
 	mustCall(t, cs, "update_task", map[string]any{"gid": g, "assignee": "me"}, &w)
-	if !w.LocalOnly || !strings.Contains(w.Note, "assignee") {
+	if !w.LocalOnly || !strings.Contains(w.Note, "the assignee is now me (the user)") {
 		t.Errorf("assignee me = %+v", w)
+	}
+	if r, err := st.DeskTaskRecord(context.Background(), g); err != nil || r.Assignee != "me" || r.AssigneeBy != "mcp:test" {
+		t.Errorf("assignee me stored as %+v (%v)", r, err)
 	}
 	mustCall(t, cs, "update_task", map[string]any{"gid": g, "name": "メモ2", "notes": "**太字**", "due_on": "2026-11-20", "assignee": "me"}, &w)
 	var got GetTaskOutput
@@ -298,7 +302,8 @@ func TestDeskUpdateTask(t *testing.T) {
 		t.Errorf("after update: %+v %q", got.Task, got.DescriptionMarkdown)
 	}
 	wantError(t, cs, "update_task", map[string]any{"gid": g, "assignee": "u2", "add_tags": []string{"x"}, "name": "変えない"},
-		"assignee, tags cannot be set on a local-only task", "send_to_asana")
+		"tags cannot be set on a local-only task", "send_to_asana")
+	wantError(t, cs, "update_task", map[string]any{"gid": g, "assignee": "u2"}, "me, agent or none only", "send it to Asana first")
 	wantError(t, cs, "update_task", map[string]any{"gid": g, "custom_fields": map[string]any{"x": 1}}, "custom_fields")
 	wantError(t, cs, "update_task", map[string]any{"gid": g}, "nothing to update")
 	mustCall(t, cs, "get_task", map[string]any{"gid": g}, &got)

@@ -142,14 +142,20 @@ func (k Kind) Known() bool {
 func (k Kind) OnTask() bool { return specs[k].Subject == SubjectTask }
 
 // TaskDeps returns the tasks op needs in Asana before it can be sent: the task it changes,
-// a new parent, or the parent a task is created under. A task created offline among them
-// makes the entry wait for that create.
+// a new parent, the dependency it links (local tasks sent together, Issue #296), or the
+// parent a task is created under. A task created offline among them makes the entry wait
+// for that create.
 func TaskDeps(op Op) []string {
 	switch SubjectOf(op.Kind) {
 	case SubjectTask:
-		if op.Kind == KindSetParent {
+		switch op.Kind {
+		case KindSetParent:
 			if p, err := PayloadOf[SetParent](op); err == nil && p.Parent != "" {
 				return []string{p.Parent, op.TaskGID}
+			}
+		case KindAddDependency, KindRemoveDependency:
+			if p, err := PayloadOf[Dependency](op); err == nil && p.Dependency != "" {
+				return []string{op.TaskGID, p.Dependency}
 			}
 		}
 		return []string{op.TaskGID}

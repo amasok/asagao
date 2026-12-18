@@ -418,6 +418,9 @@ func validateView(v readmodel.SavedView, kept bool) error {
 	if err := spec.Normalize().CheckShape(); err != nil {
 		return viewFilterError(v, err)
 	}
+	if err := readmodel.CheckAsanaAssignees(spec.Assignees); err != nil { // (a view is of an Asana project)
+		return viewFilterError(v, err)
+	}
 	if err := CheckStoredGroupBy(v.GroupBy); err != nil {
 		return bad("group_by", err)
 	}

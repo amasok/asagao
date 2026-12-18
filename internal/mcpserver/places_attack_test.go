@@ -300,13 +300,12 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 	var d WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "手元", "project": p.ProjectGID}, &d)
 
-	const taskTail = " cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first"
+	const taskTail = " cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype, assignee, dependencies, dependents); send_to_asana it first"
 	const projTail = " cannot be set on a local-only project (supported: name, notes, color, archived); send_to_asana it first"
 	for _, tc := range []struct {
 		args map[string]any
 		want string
 	}{
-		{map[string]any{"assignee": "u2"}, "assignee"},
 		{map[string]any{"add_tags": []string{"a"}}, "tags"},
 		{map[string]any{"remove_tags": []string{"a"}}, "tags"},
 		{map[string]any{"add_followers": []string{"me"}}, "followers"},
@@ -315,16 +314,14 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 		{map[string]any{"custom_type": "x"}, "custom_type"},
 		{map[string]any{"custom_type_status": "x"}, "custom_type_status"},
 		{map[string]any{"approval_status": "approved"}, "approval_status"},
-		{map[string]any{"remove_dependencies": []string{"t1"}}, "dependencies"},
-		{map[string]any{"add_dependents": []string{"t1"}}, "dependents"},
 		{map[string]any{"custom_fields": map[string]any{"a": 1}}, "custom_fields"},
 		{map[string]any{"add_missing_options": true}, "custom_fields"},
-		{map[string]any{"name": "ok", "assignee": "u2", "liked": true, "add_missing_options": true}, "assignee, liked, custom_fields"},
+		{map[string]any{"name": "ok", "assignee": "u2", "liked": true, "add_missing_options": true}, "liked, custom_fields"},
 		{map[string]any{
 			"assignee": "u2", "add_tags": []string{"a"}, "add_followers": []string{"me"}, "liked": true, "add_projects": []string{"p1"},
 			"resource_subtype": "approval", "custom_type": "x", "custom_type_status": "x", "approval_status": "approved",
 			"add_dependencies": []string{"t1"}, "add_dependents": []string{"t1"}, "custom_fields": map[string]any{"a": 1},
-		}, "assignee, tags, followers, liked, projects, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields"},
+		}, "tags, followers, liked, projects, custom_type, custom_type_status, approval_status, custom_fields"},
 	} {
 		args := map[string]any{"gid": d.TaskGID}
 		for k, v := range tc.args {
@@ -333,6 +330,15 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 		got := wantError(t, cs, "update_task", args)
 		if want := "task " + d.TaskGID + ": " + tc.want + taskTail; got != want {
 			t.Errorf("update_task %v:\n got %q\nwant %q", tc.args, got, want)
+		}
+	}
+	// a local-only task has dependencies of its own (Issue #296): an Asana task is not one
+	for _, args := range []map[string]any{
+		{"gid": d.TaskGID, "remove_dependencies": []string{"t1"}},
+		{"gid": d.TaskGID, "add_dependents": []string{"t1"}},
+	} {
+		if got := wantError(t, cs, "update_task", args); !strings.Contains(got, "cannot be a local-only task's dependency") || strings.Contains(got, "t1") {
+			t.Errorf("update_task %v: %q", args, got)
 		}
 	}
 	for _, tc := range []struct {

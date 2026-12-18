@@ -203,7 +203,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = errText(m.lang, msg.err)
 			return nil, true
 		}
-		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+		return m.runEditor(msg.path, func(err error) tea.Msg {
 			return statusEditDoneMsg{project: msg.project, path: msg.path, err: err}
 		}), true
 	case statusEditDoneMsg:

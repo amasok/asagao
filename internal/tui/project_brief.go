@@ -190,7 +190,7 @@ func (m *Model) updateBrief(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = msg.err.Error()
 			return nil, true
 		}
-		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+		return m.runEditor(msg.path, func(err error) tea.Msg {
 			return briefEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, isNew: msg.isNew, err: err}
 		}), true
 	case briefEditDoneMsg:

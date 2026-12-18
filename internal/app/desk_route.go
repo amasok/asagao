@@ -98,20 +98,15 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if err != nil {
 		return "", err
 	}
-	var unsupported []string
-	var flags []i18n.Text // them as task create takes them
-	if in.Assignee != "" && in.Assignee != "me" {
-		unsupported, flags = append(unsupported, "assignee"), append(flags, tFlagAssignee)
-	}
 	if len(in.Tags) > 0 {
-		unsupported, flags = append(unsupported, "tags"), append(flags, tFlagTag)
+		return "", &DeskUnsupportedError{Msg: "tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), assignee (me, agent or none), and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
+			CLI: i18n.Errorf(tCreateLocalFields, textList([]i18n.Text{tFlagTag}))}
 	}
-	if len(unsupported) > 0 {
-		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
-			joinFields(unsupported)),
-			CLI: i18n.Errorf(tCreateLocalFields, textList(flags))}
+	// its own assignee (Issue #296, design.md 2.5): me, agent or none; a person is refused
+	if _, err := desk.ParseAssignee(in.Assignee); err != nil {
+		return "", &FieldError{Field: "assignee", Err: err}
 	}
-	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes}
+	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes, Assignee: in.Assignee}
 	if nt.Subtype, err = deskSubtype(in.Subtype); err != nil { // a task or a milestone (Issue #293)
 		return "", err
 	}
@@ -315,8 +310,13 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 		}
 	}
 	var unsupported []string
+	assignee := "" // (none given: who creates it decides, Issue #296)
 	if in.Assignee != nil && *in.Assignee != "" {
-		unsupported = append(unsupported, "assignee")
+		if _, err := desk.ParseAssignee(*in.Assignee); err != nil { // a person (a user's gid)
+			unsupported = append(unsupported, "assignee")
+		} else {
+			assignee = *in.Assignee
+		}
 	}
 	if len(in.Tags) > 0 {
 		unsupported = append(unsupported, "tags")
@@ -326,11 +326,11 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 		unsupported = append(unsupported, "resource_subtype")
 	}
 	if len(unsupported) > 0 {
-		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone)); send_to_asana it first",
+		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), assignee (me, agent or none)); send_to_asana it first",
 			joinFields(unsupported)),
 			TUI: i18n.Errorf(tHereLocalFields, fieldWords{capability.Task, unsupported})}
 	}
-	nt := desk.NewTask{Name: in.Name, DueOn: in.Due, Subtype: in.Subtype}
+	nt := desk.NewTask{Name: in.Name, DueOn: in.Due, Subtype: in.Subtype, Assignee: assignee}
 	if in.Parent != "" {
 		nt.ParentGID = in.Parent
 	} else {
@@ -369,13 +369,10 @@ func hereCross(tui error, format string, args ...any) error {
 // --- changing a task ---
 
 // resolveDeskUpdate is resolveUpdate for a local-only task: the fields it does not have
-// are refused all at once (nothing is written); assignee "me" (or "") is taken and does
-// nothing, as an agent may pass it out of habit.
+// are refused all at once (nothing is written). Its assignee is its own (Issue #296):
+// me, agent, or none / "" (not decided); a person is refused.
 func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, error) {
 	var unsupported []string
-	if in.Assignee != nil && *in.Assignee != "me" && *in.Assignee != "" {
-		unsupported = append(unsupported, "assignee")
-	}
 	for _, f := range []struct {
 		name string
 		set  bool
@@ -391,7 +388,17 @@ func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, err
 	if err := refuseFields(capability.Task, g, unsupported...); err != nil {
 		return TaskUpdate{}, err
 	}
-	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed}
+	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed, Deps: in.TaskDeps}
+	if err := deskDepChanges(in.TaskDeps).CheckDeps(); err != nil { // (Issue #296; the store checks the tasks)
+		return TaskUpdate{}, err
+	}
+	if in.Assignee != nil {
+		v, err := desk.ParseAssignee(*in.Assignee)
+		if err != nil {
+			return TaskUpdate{}, &FieldError{Field: "assignee", Err: err}
+		}
+		u.Assignee = &v
+	}
 	if in.Subtype != nil { // a task or a milestone (Issue #293)
 		v, err := deskSubtype(*in.Subtype)
 		if err != nil {
@@ -424,7 +431,7 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 		name string
 		set  bool
 	}{
-		{"assignee", u.Assignee != nil}, {"approval_status", u.Approval != nil},
+		{"approval_status", u.Approval != nil},
 		{"custom_type", u.CustomType != nil}, {"custom_type_status", u.CustomTypeStatus != nil}, {"liked", u.Liked != nil},
 	} {
 		if f.set {
@@ -439,12 +446,18 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 			return &FieldError{Field: "resource_subtype", Err: err}
 		}
 	}
+	if u.Assignee != nil { // me, agent or none (Issue #296); the store checks it again
+		if _, err := desk.ParseAssignee(*u.Assignee); err != nil {
+			return &FieldError{Field: "assignee", Err: err}
+		}
+	}
 	d, err := needDesk(t.Desk)
 	if err != nil {
 		return err
 	}
-	c := desk.TaskChanges{Name: u.Name, NotesMD: u.Notes, DueOn: u.Due, StartOn: u.Start, Completed: u.Completed,
-		Subtype: u.Subtype, ReadChangedAt: u.ReadChangedAt}
+	c := deskDepChanges(u.Deps)
+	c.Name, c.NotesMD, c.DueOn, c.StartOn, c.Completed = u.Name, u.Notes, u.Due, u.Start, u.Completed
+	c.Subtype, c.Assignee, c.ReadChangedAt = u.Subtype, u.Assignee, u.ReadChangedAt
 	if c.Empty() {
 		return nil
 	}
@@ -681,14 +694,20 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 		}{
 			{"tags", len(in.AddTags) + len(in.RemoveTags)}, {"followers", len(in.AddFollowers) + len(in.RemoveFollowers)},
 			{"projects", len(in.AddProjects) + len(in.RemoveProjects)},
-			{"dependencies", len(in.AddDependencies) + len(in.RemoveDependencies)},
-			{"dependents", len(in.AddDependents) + len(in.RemoveDependents)},
 		} {
 			if f.n > 0 {
 				fs = append(fs, f.name)
 			}
 		}
-		return refuseFields(capability.Task, taskGID, fs...)
+		if err := refuseFields(capability.Task, taskGID, fs...); err != nil {
+			return err
+		}
+		// A local-only task's dependencies are its fields (Issue #296): written with
+		// UpdateTaskInput (Tasks.UpdateHere), never here, so that none is dropped.
+		if len(in.AddDependencies)+len(in.RemoveDependencies)+len(in.AddDependents)+len(in.RemoveDependents) > 0 {
+			return errDeskDepsHere(taskGID)
+		}
+		return nil
 	}
 	for _, l := range [][]string{in.AddProjects, in.RemoveProjects} {
 		for _, p := range l {
@@ -707,6 +726,21 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 		}
 	}
 	return nil
+}
+
+// deskDepChanges is the change of a local-only task's dependencies d (Issue #296).
+func deskDepChanges(d TaskDeps) desk.TaskChanges {
+	return desk.TaskChanges{AddDeps: d.AddDependencies, RemoveDeps: d.RemoveDependencies,
+		AddDependents: d.AddDependents, RemoveDependents: d.RemoveDependents}
+}
+
+// errDeskDepsHere refuses changing the dependencies of local-only task g as an Asana
+// task's relations (Issue #296): they are its fields, changed with the task
+// (UpdateTaskInput's AddDependencies…), all of them or none.
+func errDeskDepsHere(g string) error {
+	return &DeskUnsupportedError{
+		Msg: fmt.Sprintf("the dependencies of local-only task %s are changed with update_task (add_dependencies, remove_dependencies, add_dependents, remove_dependents)", g),
+		CLI: i18n.Errorf(tDeskDepsHereCLI, g), TUI: i18n.Errorf(tDeskDepsHereTUI)}
 }
 
 // projectUpdateOnDesk is the change to local-only project g: owner and the dates are what

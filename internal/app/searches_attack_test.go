@@ -33,7 +33,7 @@ func TestValidateSearchAttack(t *testing.T) {
 		"negative limit":        {readmodel.SavedSearch{Name: "a", Limit: -1}, false},
 		"negative modified":     {readmodel.SavedSearch{Name: "a", ModifiedWithinDays: -1}, false},
 		"modified over max":     {readmodel.SavedSearch{Name: "a", ModifiedWithinDays: readmodel.MaxModifiedWithinDays + 1}, false},
-		"assignee none":         {readmodel.SavedSearch{Name: "a", Assignee: "none"}, false},
+		"assignee none":         {readmodel.SavedSearch{Name: "a", Assignee: "none"}, true}, // a local-only task's own (Issue #296)
 		"name with inner space": {readmodel.SavedSearch{Name: "a b"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {

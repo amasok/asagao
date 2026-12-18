@@ -357,7 +357,7 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = msg.err.Error()
 			return nil, true
 		}
-		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+		return m.runEditor(msg.path, func(err error) tea.Msg {
 			return projectEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, err: err}
 		}), true
 	case projectEditDoneMsg:

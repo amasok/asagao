@@ -54,6 +54,9 @@ type LocalActivityItem struct {
 	SectionGID  string   `json:"section_gid,omitempty"`
 	ProjectGID  string   `json:"project_gid,omitempty"`
 	ProjectGIDs []string `json:"project_gids,omitzero"`
+	// Edited: an approval's row, of an approval a person changed before approving it
+	// (Issue #294).
+	Edited bool `json:"edited,omitempty"`
 }
 
 // LocalActivityPage is a read of the local activity: Items newest first, NextAfter to pass
@@ -179,7 +182,7 @@ func activityProjects(a readmodel.DeskActivity) []string {
 // localActivityItem is activity row a as LocalActivity returns it.
 func localActivityItem(a readmodel.DeskActivity) LocalActivityItem {
 	it := LocalActivityItem{Seq: a.ID, At: a.At, By: cutRunes(a.By, localActivityByRunes), Op: a.Action,
-		ApprovalID: a.ApprovalID, Kind: a.ApprovalKind, SentTo: a.SentTo, ProjectGIDs: activityProjects(a)}
+		ApprovalID: a.ApprovalID, Kind: a.ApprovalKind, SentTo: a.SentTo, ProjectGIDs: activityProjects(a), Edited: a.Edited}
 	if a.ApprovalID != "" { // (an approval's row: its task, and its projects only, design 3.1)
 		it.TaskGID = a.TargetGID
 		return it

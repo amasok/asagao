@@ -52,6 +52,7 @@ import (
 	_ "github.com/amasok/asagao/internal/store"
 	_ "github.com/amasok/asagao/internal/sync"
 	_ "github.com/amasok/asagao/internal/tui"
+	_ "github.com/amasok/asagao/internal/tuictl"
 	_ "github.com/amasok/asagao/internal/ui/format"
 	_ "github.com/amasok/asagao/internal/webauthn"
 	_ "github.com/amasok/asagao/internal/webctl"
@@ -133,6 +134,8 @@ var noJapanesePackages = []string{
 	"internal/webui",
 	// made with pairs from the start: asagao web's socket and lock (#247)
 	"internal/webctl",
+	// made with pairs from the start: the TUIs' sockets (#297)
+	"internal/tuictl",
 	// made with no text of its own: the approval diff (#290)
 	"internal/textdiff",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)

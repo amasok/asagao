@@ -117,6 +117,7 @@ var (
 	tActSync                    = i18n.New("今すぐ同期", "Sync now")
 	tActReset                   = i18n.New("キャッシュを初期化（別のアカウントで使う）", "Reset local data (use another account)")
 	tActOutbox                  = i18n.New("未送信の変更・競合", "Unsent changes and conflicts")
+	tActOpenArrived             = i18n.New("外から届いた開く先へ移る", "Move to the place handed from outside")
 	tActHelp                    = i18n.New("ヘルプ（すべてのキー）", "Help (all keys)")
 	tActQuit                    = i18n.New("終了", "Quit")
 	tActAgentChats              = i18n.New("エージェントとの会話（このコンピューターに保存したもの）", "Conversations with the agent (kept locally)")

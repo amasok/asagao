@@ -174,6 +174,8 @@ var deskTools = map[string]bool{
 	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
 	// check its desk: gid. save_view and delete_view write views.toml only.
 	"list_views": true, "save_view": true, "delete_view": true,
+	// The TUI opens a desk: task or a local project as well (Issue #297); it writes nothing.
+	"open_in_tui": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a
@@ -393,6 +395,10 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectSubtasks)
 	}
 	if in.DryRun {
+		// what the send would refuse (Issue #296): a task the user must check
+		if err := s.usecases(ctx).Desk(s.Now).CheckAgentSendProject(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
 		tasks, err := s.query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: in.GID}, Where: app.WhereLocal})
 		if err != nil {
 			return nil, SendToAsanaOutput{}, err
@@ -400,6 +406,10 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		p := &app.DeskSendPreview{Tasks: []app.DeskPreviewTask{}, Comments: []app.DeskPreviewComment{}, CommentsSent: in.IncludeComments}
 		for _, t := range tasks {
 			p.Tasks = append(p.Tasks, app.DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
+		}
+		// the whole project is one send (Issue #296, design-send.md 6.3)
+		if p.DeskSendDeps, err = s.usecases(ctx).Desk(s.Now).ProjectSendDeps(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
 		}
 		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
 			Note: tNoteSendProjectDryRun.In(s.Lang)}, nil

@@ -39,7 +39,9 @@ type bulkPlan struct {
 	skipped int
 	// deskSkipped is how many local-only tasks marked were left out (an Asana-only change).
 	deskSkipped int
-	tasks       []readmodel.TaskSummary
+	// deskHint says how the local-only tasks left out can be changed ("" for nothing).
+	deskHint string
+	tasks    []readmodel.TaskSummary
 	// apply makes the change to one task; now is when y was pressed.
 	apply func(m *Model, now time.Time) func(ctx context.Context, t readmodel.TaskSummary) error
 	// whole, if set, makes the change to all the tasks at once instead (GitHub's items: one
@@ -383,7 +385,7 @@ func (m *Model) bulkFooter() (string, bool) {
 		s += tBulkNote.F(l, p.already(p.skipped))
 	}
 	if p.deskSkipped > 0 {
-		s += tBulkNote.F(l, tBulkDeskSkipped.N(l, p.deskSkipped, p.deskSkipped))
+		s += tBulkNote.F(l, tBulkDeskSkipped.N(l, p.deskSkipped, p.deskSkipped)+p.deskHint)
 	}
 	return s + mixedNote(l, p.tasks) + " (y/n)", true
 }
@@ -631,9 +633,13 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 			}
 		}
 		user := item.value
-		return m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, label),
+		cmd := m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, label),
 			done: counted(tBulkDidAssign, l, label), already: counted(tBulkAlreadyAssigned, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user})},
 			len(p.bulk), tBulkAllAssigned.F(l, label))
+		if m.bulkAsk != nil && m.bulkAsk.deskSkipped > 0 { // (how to change theirs: Issue #296)
+			m.bulkAsk.deskHint = tLocalAssigneeSkippedHint.In(l)
+		}
+		return cmd
 	case pickDue:
 		if item.value == "?" {
 			m.openPrompt(promptDue)

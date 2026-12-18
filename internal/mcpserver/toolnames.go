@@ -42,11 +42,11 @@ var (
 		"get_task", "link_pull_request", "list_approvals", "list_goals", "list_inbox", "list_my_sections",
 		"list_agent_chats", "list_local_activity", "list_portfolios", "list_project_templates", "list_projects", "list_pull_request_links", "list_saved_searches", "list_tags",
 		"list_task_changes", "list_task_templates", "list_tasks", "list_time_entries", "list_users", "list_views",
-		"mark_notifications", "move_section", "move_task", "rename_section", "resolve_outbox",
+		"mark_notifications", "move_section", "move_task", "open_in_tui", "rename_section", "resolve_outbox",
 		"run_saved_search", "save_view", "search_tasks", "send_comment_to_asana", "send_to_asana",
 		"send_to_github", "set_parent", "sync", "sync_status", "unlink_pull_request", "update_comment",
 		"update_project", "update_project_brief", "update_project_custom_fields", "update_tag",
-		"update_task", "update_time_entry", "upload_attachment",
+		"update_task", "update_time_entry", "upload_attachment", "write_batch",
 	}
 	promptNameList = []string{"ask_project", "ask_task", "standup", "triage_overdue", "weekly_review"}
 )

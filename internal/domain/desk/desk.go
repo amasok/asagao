@@ -467,7 +467,8 @@ const ProjectSectionsHold = 2 * time.Minute
 
 // TaskFields are the fields a local-only task has (as the MCP tools name them): what the
 // errors for the others list as supported.
-var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on", "resource_subtype"}
+var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on", "resource_subtype", "assignee",
+	"dependencies", "dependents"}
 
 // The kinds (resource_subtype) a local-only task can have (Issue #293, design.md 2.1): an
 // ordinary task and a milestone. An approval has a state Asana's approvers decide, and a
@@ -526,6 +527,9 @@ type NewTask struct {
 	StartOn    string
 	Completed  bool
 	Subtype    string // "" and default_task: an ordinary task; milestone (CheckSubtype)
+	// Assignee is me, agent or none (ParseAssignee); "" takes DefaultAssignee of who
+	// creates it (AssigneeFor).
+	Assignee string
 }
 
 // Check reports what is wrong with nt (its name, its notes, its kind, its dates: a
@@ -538,6 +542,9 @@ func (nt NewTask) Check() error {
 		return err
 	}
 	if err := CheckSubtype(nt.Subtype); err != nil {
+		return err
+	}
+	if _, err := ParseAssignee(nt.Assignee); err != nil {
 		return err
 	}
 	if err := task.CheckMilestoneStart(SubtypeDefault, "", map[string]any{"start_on": nt.StartOn, "resource_subtype": SubtypeOf(nt.Subtype)}); err != nil {
@@ -556,6 +563,13 @@ type TaskChanges struct {
 	StartOn   *string
 	Completed *bool
 	Subtype   *string // default_task or milestone (CheckSubtype; "" is default_task)
+	// Assignee is me, agent, or none / "" (not decided): ParseAssignee reads it.
+	Assignee *string
+	// The local-only tasks to add or remove as its dependencies (tasks it waits on) and
+	// as its dependents (tasks that wait on it), by gid (Issue #296, design.md 3.4):
+	// written with the fields, in the same transaction. CheckDeps reads them.
+	AddDeps, RemoveDeps             []string
+	AddDependents, RemoveDependents []string
 
 	ReadChangedAt string
 }
@@ -563,7 +577,12 @@ type TaskChanges struct {
 // Empty reports whether c changes nothing.
 func (c TaskChanges) Empty() bool {
 	return c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Completed == nil &&
-		c.Subtype == nil
+		c.Subtype == nil && c.Assignee == nil && !c.HasDeps()
+}
+
+// HasDeps reports whether c adds or removes a dependency or a dependent.
+func (c TaskChanges) HasDeps() bool {
+	return len(c.AddDeps)+len(c.RemoveDeps)+len(c.AddDependents)+len(c.RemoveDependents) > 0
 }
 
 // CheckText reports what is wrong with the name and notes of c. It needs no task, so
@@ -576,9 +595,16 @@ func (c TaskChanges) CheckText() error {
 		}
 	}
 	if c.NotesMD != nil {
-		return checkNotes(*c.NotesMD)
+		if err := checkNotes(*c.NotesMD); err != nil {
+			return err
+		}
 	}
-	return nil
+	if c.Assignee != nil {
+		if _, err := ParseAssignee(*c.Assignee); err != nil {
+			return err
+		}
+	}
+	return c.CheckDeps()
 }
 
 // Check reports what is wrong with c applied to a task whose dates are startOn and dueOn

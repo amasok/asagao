@@ -194,8 +194,9 @@ func setFields(fs ...given) []string {
 
 // RefuseUnsupported refuses, before anything is resolved or written, the fields of an
 // update of task g (in, its relations rel, and custom fields when customFields) that g's
-// place does not have, all at once. An assignee of "me" or "" is not counted: on the desk
-// it changes nothing, and an agent may pass it out of habit.
+// place does not have, all at once. An assignee of "me" or "" is not counted (a place
+// without assignees refuses it when it is read: the desk takes me, agent or none as its
+// own, Issue #296).
 func (t *Tasks) RefuseUnsupported(g string, in UpdateTaskInput, rel RelationsInput, customFields bool) error {
 	return refuseFields(capability.Task, g, setFields(
 		given{capability.FieldAssignee, in.Assignee != nil && *in.Assignee != "me" && *in.Assignee != ""},

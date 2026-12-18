@@ -68,6 +68,8 @@ type Ports struct {
 	GitHubWrites   GitHubWriteStore
 	// AgentChats keeps the conversations with the agent of [agent] (Issue #262).
 	AgentChats AgentChatStore
+	// Batches is what the batches of the agents' writes read and finish (Issue #294).
+	Batches BatchStore
 }
 
 // ProjectOpenStore records that a project was opened: from then on, a sync fetches its

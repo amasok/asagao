@@ -106,11 +106,18 @@ func WebPath(id, state string) string {
 
 // Decision is what an entry point decided for one call: Off (the writes go to the outbox
 // as before) or Queue (they wait for approval ID, written by By with Tool).
+//
+// Building marks the approval of a batch (Issue #294, design-batch.md 3 章): made being
+// built (building = 1), so that it cannot be approved until the batch finished it
+// (FinishBatch). Rationale is the batch's reason, written with the approval's row (it
+// never changes after).
 type Decision struct {
-	Queue bool
-	ID    string
-	By    string
-	Tool  string
+	Queue     bool
+	ID        string
+	By        string
+	Tool      string
+	Building  bool
+	Rationale string
 }
 
 // Off is the decision of a call whose writes are not held for approval.
@@ -148,6 +155,22 @@ func Managing(ctx context.Context) context.Context {
 // IsManaging reports whether ctx is marked by Managing.
 func IsManaging(ctx context.Context) bool {
 	b, _ := ctx.Value(managingKey{}).(bool)
+	return b
+}
+
+type webVerifiedKey struct{}
+
+// WithWebVerified returns ctx marked as asagao web's change of an approval whose passkey
+// was checked (Issue #294, design-web-edit.md 2 章): the store lets asagao web change an
+// approval's entries (edit, take out, add) only with it. Only app.Approvals.EditVerified
+// marks a context so (archtest).
+func WithWebVerified(ctx context.Context) context.Context {
+	return context.WithValue(ctx, webVerifiedKey{}, true)
+}
+
+// WebVerified reports whether ctx is marked by WithWebVerified.
+func WebVerified(ctx context.Context) bool {
+	b, _ := ctx.Value(webVerifiedKey{}).(bool)
 	return b
 }
 

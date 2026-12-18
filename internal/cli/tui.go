@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,14 +16,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/agentask"
-	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/clipboard"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
-	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/tui"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -35,51 +33,30 @@ const tuiSyncInterval = 5 * time.Minute
 var tRequireApprovalHuman = i18n.New("--require-approval は CLI と MCP の書き込みに効きます。TUI は利用者の入口なので付けられません",
 	"--require-approval is for the writes of the CLI and MCP; the TUI is the user's own entry point, so it cannot be given")
 
-// The checks of where the TUI starts (Issue #281, design.md 1.3): the value given is never
-// put in the error, only which flag it is.
-var (
-	tStartEmpty   = i18n.New("--%s が空です", "--%s is empty")
-	tStartLong    = i18n.New("--%s が長すぎます (%d バイトまで)", "--%s is too long (%d bytes at most)")
-	tStartChars   = i18n.New("--%s に使えない文字があります", "--%s has characters that cannot be used")
-	tStartTaskArg = i18n.New("--task には gid か desk:… か gh:PVTI_… か Asana のタスクの URL を書いてください (名前で探すには、開いてから / で検索します)",
-		"--task takes a gid, desk:…, gh:PVTI_… or the URL of an Asana task (to find one by its name, search with / once it is open)")
-	tStartTaskLocal = i18n.New("--task の local:…・gh:new:… は送ると変わる仮の gid です。送ったあとの gid を書いてください",
-		"--task's local:… or gh:new:… is a temporary gid that changes once it is sent: give the gid it has after it was sent")
-	tStartViewAlone = i18n.New("--view には --project か --task を付けてください (ビューはプロジェクトごとにあります)",
-		"--view needs --project or --task (views belong to a project)")
-)
+// tStartEmptyFlag is a flag of where to start given as empty (--task ""): said by the CLI,
+// which knows it was given (the TUI's CheckStart sees an empty value as none).
+var tStartEmptyFlag = i18n.New("--%s が空です", "--%s is empty")
 
-// startArgMax is the most bytes --project, --view and --task take.
-const startArgMax = 256
+// startFlags checks the flags --project, --view and --task of cmd, valued project, view and
+// task (their form only, tui.CheckStart: what they name is looked for in the TUI), and
+// gives them as where to start (or open).
+func startFlags(cmd *cobra.Command, project, view, task string) (tui.StartAt, error) {
+	for _, f := range []struct{ name, v string }{{"project", project}, {"view", view}, {"task", task}} {
+		if f.v == "" && cmd.Flags().Changed(f.name) {
+			return tui.StartAt{}, i18n.Errorf(tStartEmptyFlag, f.name)
+		}
+	}
+	s := tui.StartAt{Project: project, View: view, Task: task}
+	if err := tui.CheckStart(s); err != nil {
+		return tui.StartAt{}, err
+	}
+	return tui.TrimStart(s), nil
+}
 
-// startArgs checks the root's --project, --view and --task (their form only: what they
-// name is looked for in the TUI) and gives them as where the TUI starts.
+// startArgs checks the root's --project, --view and --task and gives them as where the TUI
+// starts.
 func (a *app) startArgs(cmd *cobra.Command) (tui.StartAt, error) {
-	for _, f := range []struct{ name, v string }{{"project", a.startProject}, {"view", a.startView}, {"task", a.startTask}} {
-		if f.v == "" && !cmd.Flags().Changed(f.name) {
-			continue
-		}
-		switch {
-		case strings.TrimSpace(f.v) == "":
-			return tui.StartAt{}, i18n.Errorf(tStartEmpty, f.name)
-		case len(f.v) > startArgMax:
-			return tui.StartAt{}, i18n.Errorf(tStartLong, f.name, startArgMax)
-		case !termsafe.Safe(f.v) || strings.ContainsAny(f.v, "\n\r\t"):
-			return tui.StartAt{}, i18n.Errorf(tStartChars, f.name)
-		}
-	}
-	task := strings.TrimSpace(a.startTask)
-	switch {
-	case task == "":
-	case gid.IsLocal(task) || gid.IsGitHubNew(task):
-		return tui.StartAt{}, i18n.Errorf(tStartTaskLocal)
-	case !gid.IsServer(task) && !usecase.LocalOnly(task) && !usecase.IsGitHubItemID(task):
-		return tui.StartAt{}, i18n.Errorf(tStartTaskArg)
-	}
-	if a.startView != "" && a.startProject == "" && a.startTask == "" {
-		return tui.StartAt{}, i18n.Errorf(tStartViewAlone)
-	}
-	return tui.StartAt{Project: strings.TrimSpace(a.startProject), View: strings.TrimSpace(a.startView), Task: task}, nil
+	return startFlags(cmd, a.startProject, a.startView, a.startTask)
 }
 
 func (a *app) runTUI(cmd *cobra.Command) error {
@@ -87,6 +64,13 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	start, err := a.startArgs(cmd)
 	if err != nil {
 		return err
+	}
+	lock, sockDir, err := a.tuiNameLock(cmd) // (--name: one TUI of a name, Issue #297)
+	if err != nil {
+		return err
+	}
+	if lock != nil {
+		defer lock.Release()
 	}
 	st, err := a.openStore(ctx)
 	if err != nil {
@@ -120,8 +104,19 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	}
 	deps.Agent = a.tuiAgent()
 	a.tuiWeb(&deps)
+	// the socket asagao open hands the TUI a place to open through (tuisock.go, Issue #297)
+	var last atomic.Int64
+	deps.LastInput = &last
+	sock, notice, err := a.listenTUI(lock, sockDir, &last)
+	if err != nil {
+		return err // (a named TUI no open can reach is not started: design-name.md 2.2)
+	}
+	defer sock.close()
+	deps.RemoteNotice = notice
 	m := tui.New(ctx, deps)
-	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	p := tea.NewProgram(m, tea.WithContext(ctx))
+	sock.setProgram(p)
+	_, err = p.Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
 	return err
 }

@@ -44,6 +44,21 @@ It opens the list of the approvals (`/`). Open their contents, choose the ones t
 - It stops after 15 minutes with nothing done (the list's refresh every 5 seconds does not count). When it stops, it drops every screen, challenge, token and cookie session.
 - It may run together with the TUI; what is sent goes one at a time.
 
+## Change it before approving
+
+Open an approval's content and press "Change": each write gets inputs for its fields (what the TUI's `e`, `x` and `+` do. Texts and dates are typed; for a person, a project, a section, a task, a tag or an option, type its gid or pick it from "Options").
+
+1. Change a field's value, mark a field "Do not send", add a field or a write with "+ Add a field or a write" (a tag, a follower, a project, a dependency, a custom field, a parent, a move), or take a write out with "Take this write out".
+2. "Check the changes" shows the fields that change (before → after) and the writes taken out (those of the same group, and those that name a task taken out, go with them). Nothing changes yet.
+3. "Save with a passkey" and your touch save all the changes at once. If one is refused, nothing changes.
+4. Once saved, the approval's screen is made again. **It is not approved yet.** Look at the new content (`✎` and the AI values) and approve it with a passkey as usual.
+
+- A change needs a passkey's answer with your touch (UV), as an approval does. The change's challenge is bound to the approval's screen, to what is changed and to this browser's session, and works once, for 2 minutes. An approval's challenge does not change anything, and a change's challenge does not approve.
+- The options are those of the approval's workspace only. A gid that is not among them is taken if it passes the checks.
+- If the TUI or an agent changes the same approval or the same task after you checked, saving is refused with "its content changed". Open the content again.
+- The record keeps the writer `user:web` (`edited_by` of `approval show`, and the history of the changes). A write that may have reached Asana cannot be changed.
+- A change's request is up to 256 KiB.
+
 ## `asagao web open`
 
 ```
@@ -51,7 +66,7 @@ $ asagao web open apv_k3m9x2b7q4h8d1w6c5ra --print-url
 http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 ```
 
-`asagao web open [<approval_id>]` opens the list of the running `asagao web` (or that approval, given its ID) and ends at once. When none runs, it starts one in the background first.
+`asagao web open [<approval_id>]` opens the list of the running `asagao web` (or that approval, given its ID) and ends at once. When none runs, it starts one in the background first. To open an approval in the running TUI, use `asagao open --approval <approval_id>` ([Handing the running TUI a place to open](tui.md#handing-the-running-tui-a-place-to-open)).
 
 - The URL works once, for 60 seconds, for that path only. The token is kept in memory only, never written to a file.
 - `--print-url` prints the URL on one line of the standard output instead of opening the browser.

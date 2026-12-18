@@ -33,7 +33,11 @@ type ApprovalDecisionStore interface {
 	TryLockPush() (unlock func(), err error)
 	TryLockGitHub() (unlock func(), err error)
 	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
+	ListBuildFailedApprovals(ctx context.Context) ([]readmodel.ApprovalItem, error)
+	ApprovalOutside(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error)
 	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
+	// The local-only tasks the creates send (Issue #296): their own assignee and links.
+	DeskSendSources(ctx context.Context, placeholders []string) (map[string]readmodel.DeskSendSource, error)
 }
 
 // Sent is approval id once it was sent (done): its record as approved (each entry with the
@@ -80,6 +84,79 @@ func (a *Approvals) List(ctx context.Context, all bool) ([]readmodel.ApprovalIte
 	return items, err
 }
 
+// BuildFailed lists the batches that failed to be built (Issue #294, design-batch.md 3
+// 章): the TUI shows them to be seen and discarded, never approved. Only a human entry
+// point reads them (the agents' lists leave them out without all).
+func (a *Approvals) BuildFailed(ctx context.Context) ([]readmodel.ApprovalItem, error) {
+	if _, err := human(ctx); err != nil {
+		return nil, err
+	}
+	if a.Store == nil {
+		return nil, nil
+	}
+	items, err := a.Store.ListBuildFailedApprovals(ctx)
+	for i := range items {
+		items[i].Sealed = true // (never approved: whether its call ended does not matter)
+	}
+	return items, err
+}
+
+// Failed is the screen of a batch that failed to be built: its entries with the cache's
+// before (Asana is not read: it is never approved), and what is not its own but would go
+// with it when it is discarded.
+func (a *Approvals) Failed(ctx context.Context, id string) (readmodel.ApprovalScreen, []readmodel.ApprovalOutside, error) {
+	var sc readmodel.ApprovalScreen
+	if _, err := human(ctx); err != nil {
+		return sc, nil, err
+	}
+	if a.Store == nil {
+		return sc, nil, approval.ErrNotHuman
+	}
+	rec, err := a.Store.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return sc, nil, err
+	}
+	if rec.Building != approval.BuildFailed || rec.State != approval.StateAwaiting {
+		return sc, nil, ErrApprovalNotReady
+	}
+	sc.Approval, sc.Fingerprint = rec, rec.Fingerprint
+	for _, op := range rec.Ops {
+		sc.Entries = append(sc.Entries, readmodel.ApprovalEntry{Op: op, Before: op.Base})
+	}
+	outside, err := a.Store.ApprovalOutside(ctx, id)
+	return sc, outside, err
+}
+
+// DiscardPreview is what discarding the approvals ids takes with it that is not theirs
+// (design-batch.md 3 章): the user's local subtasks and entries, other approvals' entries,
+// that name a task one of them creates, each once. The TUI names them before it asks.
+func (a *Approvals) DiscardPreview(ctx context.Context, ids []string) ([]readmodel.ApprovalOutside, error) {
+	if _, err := human(ctx); err != nil {
+		return nil, err
+	}
+	if a.Store == nil {
+		return nil, nil
+	}
+	var out []readmodel.ApprovalOutside
+	seen := map[string]bool{}
+	for _, id := range ids {
+		outside, err := a.Store.ApprovalOutside(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range outside {
+			if slices.Contains(ids, o.ApprovalID) { // discarded too: not outside them
+				continue
+			}
+			if key := o.Key(); !seen[key] {
+				seen[key] = true
+				out = append(out, o)
+			}
+		}
+	}
+	return out, nil
+}
+
 // ApprovalLinks are the links of an entry's rich text (html) and whom it mentions, as a
 // comment's dry run lists them (the approval's screen shows each link's text and where it
 // goes, design-tui.md 3 章).
@@ -106,6 +183,12 @@ type Approvals struct {
 	Clock  Clock
 	// WebCreds are the passkeys asagao web approves with (NewWebProof; nil: none).
 	WebCreds WebCredentials
+	// Text converts what a person writes when changing an approval (Edit; nil: no
+	// description nor text is changed).
+	Text RichText
+	// GitHub is the repositories watched, the ones a GitHub send's may be changed to (nil:
+	// none).
+	GitHub *GitHubScope
 }
 
 // ApprovalReaders gives the reader of the before in Asana (*Remote), or why it cannot be
@@ -118,7 +201,7 @@ type ApprovalReaders interface {
 // offline), with the key of the ports.
 func (u *UseCases) Approvals(r ApprovalReaders, clock Clock) *Approvals {
 	return &Approvals{Store: u.ports.ApprovalDecisions, Key: u.ports.ApprovalKey, Remote: r, Clock: clock,
-		WebCreds: u.ports.WebCredentials}
+		WebCreds: u.ports.WebCredentials, Text: u.text, GitHub: u.githubScope}
 }
 
 func (a *Approvals) now() time.Time {
@@ -160,7 +243,8 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 	if err != nil {
 		return sc, err
 	}
-	if rec.SealedAt == "" || !approvable(rec.State) {
+	// a batch being built, or that failed to be, is never shown for approving (Issue #294)
+	if rec.SealedAt == "" || rec.Building != approval.BuildDone || !approvable(rec.State) {
 		return sc, ErrApprovalNotReady
 	}
 	if len(rec.Ops) < rec.OpCount { // an entry was dropped: it would only fail when sent
@@ -313,6 +397,21 @@ func (a *Approvals) lockPushes() (held bool, unlock func()) {
 // not sent are discarded (the cache goes back), and their IDs are revoked. One sending is
 // discarded only while no push runs (the push lock is free); readmodel.ErrPushBusy else.
 func (a *Approvals) Discard(ctx context.Context, ids []string) error {
+	return a.discard(ctx, ids)
+}
+
+// DiscardShown discards ids as Discard does, when nothing more would go with them than
+// shown (DiscardPreview's, which the person saw before saying yes): else none of the rest
+// is discarded and approval.ErrOutsideChanged is returned (Issue #294).
+func (a *Approvals) DiscardShown(ctx context.Context, ids []string, shown []readmodel.ApprovalOutside) error {
+	s := approval.Shown{IDs: ids, Keys: map[string]bool{}}
+	for _, o := range shown {
+		s.Keys[o.Key()] = true
+	}
+	return a.discard(approval.WithShown(ctx, s), ids)
+}
+
+func (a *Approvals) discard(ctx context.Context, ids []string) error {
 	if _, err := human(ctx); err != nil {
 		return err
 	}

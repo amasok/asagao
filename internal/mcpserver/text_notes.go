@@ -122,7 +122,7 @@ var (
 		"Nothing was deleted. Deleting the attachment cannot be undone once sent: show this to the user, and call again without dry_run only if they agree.")
 	tNoteDeletedWithSubs = i18n.New("; サブタスクとコメントごと消しました (利用者は TUI で戻せます)", "; deleted with its subtasks and comments (the user can restore it in the TUI)")
 	tNoteNeverSent       = i18n.New("このタスクは Asana に送っていなかったので、キャッシュから取り除きました", "the task was never sent to Asana; it was removed locally")
-	tNoteAssigneeLocal   = i18n.New("; ローカルだけのタスクに担当者は付けられないので、何も変えていません", "; assignee does not apply to a local-only task, nothing was changed")
+	tNoteAssignedMe      = i18n.New("; 担当を自分 (利用者) にしました。利用者に頼むときだけ me にしてください (自分の作業は agent)", "; the assignee is now me (the user): use me only to ask the user; your own work is agent")
 	tNoteNoTemplates     = i18n.New("テンプレートがありません: プランにないか、まだ作られていません。今あるプロジェクトを写すなら duplicate_project を使えます", "no templates: the plan may lack them, or none were made. duplicate_project can copy an existing project instead")
 	tNoteTemplatePending = i18n.New("Asana がまだ中身を作っているところです。残りは次の同期で届きます (タスクのサブタスクは get_task で開いたとき)", "Asana is still filling it in; the rest arrives with the next sync (a task's subtasks: when get_task opens it)")
 	tNoteLocalThings     = i18n.New(

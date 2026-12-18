@@ -27,7 +27,13 @@
     <p><button id="back" type="button" data-t="back"></button></p>
     <h2 id="detail-title"></h2>
     <div id="detail-body"></div>
-    <p class="actions"><label><input id="detail-pick" type="checkbox"> <span data-t="pickThis"></span></label></p>
+    <p class="actions"><button id="edit-open" type="button" data-t="editOpen" hidden></button> <label><input id="detail-pick" type="checkbox"> <span data-t="pickThis"></span></label></p>
+    <section id="edit-box" hidden>
+      <h2 data-t="editTitle"></h2>
+      <p class="hint" data-t="editHint"></p>
+      <div id="edit-body"></div>
+      <p class="actions"><button id="edit-cancel" type="button" data-t="cancel"></button> <button id="edit-check" type="button" data-t="editCheck"></button></p>
+    </section>
   </section>
   <p class="actions"><button id="approve" type="button" disabled></button></p>
   <section id="results-box" hidden>
@@ -41,6 +47,13 @@
   <ul id="confirm-excluded" class="ng"></ul>
   <p data-t="ownTouch"></p>
   <p class="actions"><button id="confirm-cancel" type="button" data-t="cancel"></button> <button id="confirm-ok" type="button" data-t="touch"></button></p>
+</dialog>
+<dialog id="edit-confirm">
+  <h2 data-t="editConfirmTitle"></h2>
+  <ul id="edit-lines"></ul>
+  <p id="edit-note" class="warn"></p>
+  <p data-t="ownTouch"></p>
+  <p class="actions"><button id="edit-back" type="button" data-t="editBack"></button> <button id="edit-save" type="button" data-t="editSave"></button></p>
 </dialog>
 </body>
 </html>

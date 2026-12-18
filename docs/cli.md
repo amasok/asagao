@@ -8,7 +8,7 @@
 
 タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
 
-コマンドを付けない `asagao` は TUI を起動します。`--offline`（同期しない）のほか、`--project <P>`・`--view <名前>`・`--task <T>` で始める場所（プロジェクト・名前付きビュー・タスク）を決められます（[始める場所を決める](tui.md#始める場所を決める)）。`asagao --project X task list` のようにコマンドの前に書いた `--project` は、今までどおりそのコマンドの引数です。
+コマンドを付けない `asagao` は TUI を起動します。`--offline`（同期しない）のほか、`--project <P>`・`--view <名前>`・`--task <T>` で始める場所（プロジェクト・名前付きビュー・タスク）を決められます（[始める場所を決める](tui.md#始める場所を決める)）。`--name <名前>` は TUI に名前を付けます（[`asagao open`](#asagao-open) で名前で渡すため）。`asagao --project X task list` のようにコマンドの前に書いた `--project` は、今までどおりそのコマンドの引数です。
 
 ## コマンド一覧
 
@@ -94,9 +94,11 @@ asagao task list --project 新居 --view 担当者別 --json
 
 ローカルだけのタスクは、`--where local` か `all` のときに出ます。
 
-- ローカルのタスクには担当者がないので、`local` と `all` では担当者の既定（自分）を当てません（`--assignee` を指定すると、ローカルのタスクは出ません）。タグ・カスタムフィールドで絞ったときも出ません。
+- `local` と `all` では担当者の既定（自分）をローカルのタスクに当てません。`--assignee me`・`agent`・`none` はローカルのタスクの担当（[担当と前提](local.md#担当と前提)）に当たり、人の名前や gid だけを渡すとローカルのタスクは出ません。タグ・カスタムフィールドで絞ったときも出ません。
+- `--assignee agent`・`none`・`--blocking`・`--blocking-agent` を付けて `--where` を省くと、Asana とローカルの両方を読みます（`--where asana`・`github` とは一緒に使えません）。
+- `--blocked` は終わっていない前提（依存）があるタスク（Asana のタスクとローカルのタスク）、`--blocking` は未完了のローカルのタスクに待たれているローカルのタスク、`--blocking-agent` は担当 `agent` の未完了のローカルのタスクに待たれているものだけを出します（`--blocking` と `--blocking-agent` は一緒に使えません。`--view`・`--group-by`・`--include-subtasks`・`--awaiting-reply` とも使えません）。自分のタスクのうち AI を待たせているものは `asagao task list --where local --assignee me --blocking-agent` です。
 - テキストでは行頭に `⌂` を付けます。ローカルのサブタスクには、入っているローカルのプロジェクトの名前を出します。
-- `--json` では `local_only: true`・`changed_by`・`changed_at` が付き、ローカルのサブタスクには `project_name`（ローカルのプロジェクトの名前）が付きます。
+- `--json` では `local_only: true`・`changed_by`・`changed_at` が付き、ローカルのサブタスクには `project_name`（ローカルのプロジェクトの名前）が付きます。担当があれば `local_assignee`・`local_assignee_by`・`local_assignee_at`、前提があれば `open_dependencies`・`open_dependents`・`waiting_agents` も付きます。テキストでは名前のあとに `@自分`・`@AI`・`[待ち1]`・`[AI待ち2]` が付きます。
 
 `task list --awaiting-reply` は、ローカルの会話が[返事待ち](local.md#返事待ち)（AI が聞いたことに、まだ返事していない）のタスクだけを、AI の最後の発言の新しい順に出します。
 
@@ -123,13 +125,14 @@ asagao search 手順 --where local
 | `task create <名前> --project <プロジェクト> [--type <種類>] [--field <名前>=<値>]...` | 種類（`default_task`・`milestone`・`approval`、またはプロジェクトのカスタムタイプ）とプロジェクトのカスタムフィールドを決めて作成。`--field` は何回でも書け、最初の `=` で分ける（名前に `=` を含むフィールドは gid で）。複数選択と人はカンマ区切り（`--field タグ=A,B`）。値の空・同じ名前の 2 回は断る。マイルストーンに `--start` は付けない。`--quick`・`--dry-run` と一緒に使える（[MCP の `create_task`](mcp.md#create_task-の種類とカスタムフィールド) と同じ決まり） |
 | `task create <名前> --parent <gid>` | サブタスクを作成 |
 | `task create <名前> --local-only [--project <ローカル>] [--section] [--parent desk:…] [--due] [--start] [--notes] [--type task\|milestone]` | Asana に送らない[ローカルだけのタスク](local.md)を作る（gid は `desk:…`。オフラインでも、ログインしていなくても作れる）。`--type milestone` で[マイルストーン](local.md#マイルストーン)にする（`--start` とは一緒に使えない。承認とカスタムタイプは断る）。`--project` はローカルのプロジェクトから先に探し、無ければ Asana のプロジェクト（gid か名前そのまま。名前の一部では当たらない）にローカルのまま置く（[Asana のプロジェクトに置く](local.md#asana-のプロジェクトに置く)）。省くと「作業メモ」に作る（`.asana.json` のプロジェクトは使わない）。`--parent` がローカルのタスクなら `--local-only` は要らない。`--parent <Asana のタスクの gid>` なら、その Asana のタスクに付くローカルのサブタスク（[Asana のタスクに付ける](local.md#asana-のタスクに付ける)） |
-| `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | ローカルのタスクを、サブタスクごと Asana に上げる。行き先は 1 つ指定する（推測しない）。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクは、省くと置いたところに上げる（いつもサブタスクごと）。ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送り、送れないものは `--dry-run` に出してローカルのメモに残す。`--with-subtask-fields` で、Asana のサブタスクになるタスクもそのフィールドのプロジェクトに入れて値を送る。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる（マイルストーンは名前の頭に `◆`、`--json` では各タスクに `resource_subtype`）。種類はそのまま上げる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
+| `task send <desk:…> [--project <p> [--section <s>] \| --parent <gid> \| --my-tasks] [--no-subtasks] [--with-comments] [--with-subtask-fields]` | ローカルのタスクを、サブタスクごと Asana に上げる。行き先は 1 つ指定する（推測しない）。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクは、省くと置いたところに上げる（いつもサブタスクごと）。ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送り、送れないものは `--dry-run` に出してローカルのメモに残す。`--with-subtask-fields` で、Asana のサブタスクになるタスクもそのフィールドのプロジェクトに入れて値を送る。コメントは `--with-comments` のときだけ上げる。`--dry-run` で上げるタスクとコメントの先頭を確かめられる（マイルストーンは名前の頭に `◆`、`--json` では各タスクに `resource_subtype`）。ローカルの担当は送らず（`--json` の `assignee: "not_sent"`）、前提は両側を一緒に上げるものだけ Asana の依存にする（`dependencies_sent`・`dependencies_kept`）。種類はそのまま上げる。2 回実行しても 1 回だけ上げる。GitHub の Project に送るのは `--github-project`（[GitHub の Project](#github-の-project)） |
 | `task copy-local <gid> [--project <ローカル>] [--section] [--remove-from-asana --yes]` | Asana のタスクを、説明・サブタスク・コメントごとローカルに写す（省くと「作業メモ」）。写せないもの（担当者・タグ・添付など）は `dropped` に出る。`--remove-from-asana --yes` で、写したあと Asana のタスクを削除する（移す。オンラインで取り直せたときだけ） |
 | `task move <gid> --section <セクション> [--project]` | 別のセクションへ移動 |
 | `task move <gid> [--section <セクション>] --before\|--after <gid>` | セクションの中で、指定したタスクの前 / 後に置く（キャッシュの並びもすぐ変わる） |
 | `task parent <gid> <親の gid> [--before\|--after <gid>]` / `task parent <gid> --none` | 親タスクを付け替える / 親から外す |
 | `task rm <gid> --yes` | タスクをサブタスクごと削除（`--yes` がないと内容を出して止まる。送るまでは `outbox discard` で取り消せる） |
-| `task assign <gid> <me\|none\|名前>` | 担当者を変更 |
+| `task assign <gid> <me\|none\|名前>` | 担当者を変更。ローカルのタスクは `me`・`agent`・`none`（[担当と前提](local.md#担当と前提)） |
+| `task depend <gid> [--add <タスク>]... [--remove <タスク>]... [--add-dependent <タスク>]... [--remove-dependent <タスク>]...` | 依存（前提）を付ける / 外す。ローカルのタスクどうしでも使える（30 件まで、輪は断る、上げていないローカルのタスクだけ）。`task show` に前提と待っているタスクが出る |
 | `task start <gid> <日付\|""> [--due <日付>]` | 開始日を設定 / `""` で外す（期日が要り、期日より後にはできない。`--due` で期日も一緒に変える。有料プランの機能で、402 のあとは 24 時間積まない） |
 | `task due <gid> <日付\|""> [--start <日付>]` | 期日を設定 / `""` で外す（`task start` と対。`--start` で開始日も一緒に変える。開始日があるあいだは期日だけを外せないので、`task due <gid> "" --start ""` で両方を外す） |
 | `task tag <gid> --add <タグ> --remove <タグ>` | タグを付ける / 外す（ないタグは作る） |
@@ -142,7 +145,7 @@ asagao search 手順 --where local
 | `task type <gid> <task\|milestone\|approval\|カスタムタイプ名> [--start <日付>]` | 種類を変える（プロジェクトの[カスタムタイプ](features.md#カスタムタイプ)も名前で選べる）。`--start` で開始日も一緒に変える。マイルストーンは開始日を持たないので、開始日のあるタスクは `task type <gid> milestone --start ""` で 1 回でマイルストーンにする。ローカルのタスク（`desk:…`）では `task` と `milestone` だけを選べる |
 | `task status <gid> <ステータス>` | カスタムタイプのタスクのステータスを変える（選べるものは `task show` に出る） |
 
-ローカルのタスク（`desk:…`）には、`task show`・`complete`・`reopen`・`type`・`move`・`parent`・`rm`・`comment add` / `edit` / `delete`・`section` のコマンドが、gid とローカルのプロジェクトをそのまま受け付けます。ローカルの書き込みは outbox に積まず、`--json` には `"local_only": true` が付き、テキストには「（ローカルだけ。Asana には送りません）」が付きます。`task rm` はローカルのタスクをその場で消し（`--yes` が要るのは同じ）、中身を `backups/desk-deleted.jsonl` に残します。担当者・タグ・フィールドなど、ローカルのタスクが持たない項目を変えるコマンドは、`task send` で上げるよう案内するエラーになります。
+ローカルのタスク（`desk:…`）には、`task show`・`complete`・`reopen`・`type`・`move`・`parent`・`rm`・`comment add` / `edit` / `delete`・`section` のコマンドが、gid とローカルのプロジェクトをそのまま受け付けます。ローカルの書き込みは outbox に積まず、`--json` には `"local_only": true` が付き、テキストには「（ローカルだけ。Asana には送りません）」が付きます。`task rm` はローカルのタスクをその場で消し（`--yes` が要るのは同じ）、中身を `backups/desk-deleted.jsonl` に残します。`task assign`（`me`・`agent`・`none`）と `task depend`（ローカルのタスクどうし）も使えます。人の担当者・タグ・フィールドなど、ローカルのタスクが持たない項目を変えるコマンドは、`task send` で上げるよう案内するエラーになります。
 
 `--dry-run` はローカルの書き込みでも使えます。outbox の差では見えないので、`planned` に `{"kind": "desk_create_task", "local_only": true, …}` のように `desk_` で始まる種類で出します（[AI エージェントから使う](agents.md#--dry-run)）。
 
@@ -233,8 +236,9 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの・取りやめた変更の一部）を、書いた内容の全文つきで新しい順に表示。取りやめたもの（Asana に開始日があるのでマイルストーンにしなかった、プランにない開始日を外した、Asana が受け付けないカスタムタイプを外した、送ったあとで Asana が開始日を付けなかった、など）は、行の末尾のかっこに理由を出し、同期のあとの知らせでも「Asana で削除されたもの」とは別の見出しに出す。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
-| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
-| `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときのキャッシュの値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
+| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す（取り下げた・組み立てに失敗したまとめも）。文字の出力には件数の列がある。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
+| `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときのキャッシュの値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。まとめの承認は、書き手の名前の付いた枠に理由（`rationale`）を、行ごとに組の名前を出す（`--json` は `rationale`・`edited`・行の `input_n`・`groups`）。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
+| `batch run --file <plan.json\|-> [--reason <文> \| --reason-file <path\|->] [--dry-run]` | エージェントの複数の書き込み（`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task`）を 1 回で渡す。形は MCP の `write_batch` と同じ（[まとめて承認を頼む](mcp.md#まとめて承認を頼むwrite_batch)）。承認が要るときは全部で 1 つの承認になる。`--reason` は承認してほしい理由（500 文字・20 行まで。計画の承認ではない）で、ファイルの `reason` より先。各件の `group`（1〜64 文字の英数字と `-` `_` `.`）は、利用者が 1 行を外すと組ごと外れる印。`--file` は 1 MiB、`--reason-file` は 8 KiB まで、`-` 以外は普通のファイルだけ。`--file -` と `--reason-file -` は一緒に使えない。`--json` は `write_batch` の答えと同じ項目 |
 | `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
 | `web open [<approval_id>] [--print-url]` | 動いている asagao web の一覧（ID を渡せばその承認）を開いてすぐ終わる。動いていなければ裏で起動する。`--print-url` は URL を 1 行だけ出す |
 
@@ -310,7 +314,68 @@ $ asagao task list --where github --project amasok/1
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
+| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--name <名前> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
+
+### `asagao open`
+
+動いている TUI に、開く先（タスク・プロジェクトとビュー・承認待ち）を渡します。TUI の動き（移るか、届けるだけか）は [動いている TUI に開く先を渡す](tui.md#動いている-tui-に開く先を渡す) にあります。
+
+```
+asagao open --task <gid|Asana のタスクの URL|desk:…|gh:PVTI_…> [--project <P>] [--view <V>]
+asagao open --project <P> [--view <V>]
+asagao open --approval <apv_…>
+asagao open --list
+共通: [--name <名前> | --to <pid>] [--folder <F>] [--json]
+```
+
+| 引数 | 内容 |
+|---|---|
+| `--task`・`--project`・`--view` | 起動の引数と同じもの（[始める場所を決める](tui.md#始める場所を決める)）。Asana の URL は gid に直してから渡す |
+| `--approval <apv_…>` | 承認待ちの ID（`#` の付いた項目の ID は受けない）。ほかの 3 つとは一緒に使えない |
+| `--name <名前>` | `asagao --name <名前>` で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には渡さない |
+| `--to <pid>` | TUI の pid か、TUI の親（ペインのシェル）の pid で決める（親で当たる TUI が 2 つ以上なら 3）。`--name` とは一緒に使えない |
+| `--folder <F>` | このフォルダから呼んだものとして選ぶ（既定は今のフォルダ）。`--name` とは一緒に使えない |
+| `--list` | 動いている TUI を並べるだけで、何も渡さない。`▸` は、名前も `--to` も無い `open` が選ぶ TUI |
+
+```
+$ asagao open --name prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
+$ asagao open --name prj-billing --task 1203455468597469; echo $?
+error: 名前 prj-billing の asagao の TUI は動いていません
+3
+$ asagao open --list
+  名前          pid    起動したフォルダ  最後の操作
+  prj-security  48213  ~/prj/security    10:40
+▸ -             52230  ~/src/madoguchi   09:20
+```
+
+| とき | 終了コード |
+|---|---|
+| 渡して、TUI が移った・届けるだけにした | 0（標準エラーに「asagao (prj-security, pid 48213) に開きました」か「… に届けました。TUI で移るかを聞きます」の 1 行） |
+| 値の形の誤り・何も付けない・`--approval` と `--task` の両方・`--name` と `--to` の両方 | 1 |
+| TUI が断った（`[ui] remote_open = false` の `off`・1 分に 10 回を超えた `too_many`・形の誤り `bad_target`・名前の TUI が 2 つ答えた `ambiguous_name`）・名前の TUI が動いているのに答えない（`not_answering`） | 2 |
+| 動いている TUI が無い・`--name` の TUI が無い・`--to` の pid の TUI が無い・Windows | 3 |
+
+- 3 は「起動すれば済む」ときだけです。呼ぶ側は `asagao open --name X --task <T>` が 3 で終わったときだけ `asagao --name X --task <T>` を起動できます。2 のときに起動し直すと、`asagao --name X` は 4（同じ名前がもう動いている）で終わります。
+- 「届けました」は、TUI が届けるだけにした（`held`）か、1.5 秒のうちに答えなかった（`queued`。エディタの間など）ときです。届けたものは、後から来たものに置き換わることがあります。
+- `asagao open` は、エージェント（`CLAUDECODE` など）の中から呼んでも人の操作として渡します。MCP の `open_in_tui` から渡したものは、TUI はいつも届けるだけにします。
+
+`--json` は標準出力に次の形で出します（失敗のときも出し、エラーの JSON は標準エラーに出ます）。
+
+```json
+{"v": 1, "delivered": true, "state": "opened", "pid": 48213, "name": "prj-security",
+ "chosen_by": "name", "candidates": 1,
+ "tui": {"pid": 48213, "ppid": 48190, "name": "prj-security",
+         "started_at": "2026-12-18T09:12:03+09:00", "folder": "/Users/me/prj/security",
+         "last_input_at": "2026-12-18T10:40:11+09:00"}}
+```
+
+- `state`: `opened`（移った）・`held`（届けただけ）・`queued`（TUI が 1.5 秒のうちに答えなかった。届いてはいる）。
+- `chosen_by`: `name`・`to`・`only`（1 つだけ）・`folder`（フォルダが合った）・`recent`（最後に操作した）。`name` は名前の無い TUI なら `""`。
+- 届かないとき: `{"v": 1, "delivered": false, "reason": "not_running", "name": "prj-security", "candidates": 0}`。`reason` は `not_running`・`name_mismatch`・`other_store`（`--name` で、答えた TUI の名前・データが違った）・`off`・`too_many`・`bad_target`・`ambiguous_name`・`not_answering`・`refused`。
+- `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形>, …]}`（最後に操作した順。無ければ `[]` で終了コード 0）。
+
+起動の `asagao --name <名前>` は、同じ名前の TUI がもう動いていれば TUI を開かずに終了コード 4 で終わります（`--json` なら標準出力に `{"v": 1, "running": true, "name": "prj-security", "pid": 48213}`）。
 
 ### 削除のコマンドと確認（`rm` / `delete`・`--yes`）
 
@@ -351,6 +416,9 @@ $ asagao task list --where github --project amasok/1
 | 書けたが送れなかった | 結果の JSON（`"sent": false`・`"error": "…"`） | | 0 |
 | エラー（`--json`） | なし（それまでに出したものだけ） | 最後の行にエラーの JSON | 1 |
 | エラー（`--json` なし） | | `error: …` | 1 |
+| `asagao open` の TUI が断った・答えない | 結果の JSON（`--json`。`"delivered": false`） | エラー | 2 |
+| `asagao open` の渡す TUI が無い | 結果の JSON（`--json`。`"reason": "not_running"`） | エラー | 3 |
+| `asagao --name <名前>` の名前の TUI がもう動いている | `{"v": 1, "running": true, …}`（`--json`） | エラー | 4 |
 | `--dry-run` の途中で止めた（Ctrl-C など） | | | 130 |
 
 成功の JSON の `"error"`（保存はできて、送るのは次の同期）は、コマンドの失敗ではありません。

@@ -200,6 +200,13 @@ func TestPullOnlyEveryWriteToolSendsNothing(t *testing.T) {
 	do(queues, "update_task", map[string]any{"gid": "gh:PVTI_1", "custom_fields": map[string]any{"Status": "Done"}}, nil)
 	do(queues, "move_task", map[string]any{"gid": "t1", "section": "s2"}, nil)
 	do(queues, "set_parent", map[string]any{"gid": "t2", "parent": "t1"}, nil)
+	var wb WriteBatchOutput // Issue #294: queues only, like the writes it makes
+	do(queues, "write_batch", map[string]any{"writes": []any{
+		map[string]any{"op": "update_task", "args": map[string]any{"gid": "t1", "due_on": "2026-12-25"}},
+		map[string]any{"op": "update_task", "args": map[string]any{"gid": "t2", "name": "まとめて"}}}}, &wb)
+	if wb.Sent || len(wb.Writes) != 2 || !strings.Contains(wb.Note, "this server does not send") {
+		t.Errorf("write_batch: %+v", wb)
+	}
 	do(queues, "duplicate_task", map[string]any{"gid": "t1"}, nil)
 	do(queues, "delete_task", map[string]any{"gid": "t3"}, nil)
 	do(queues, "add_comment", map[string]any{"gid": "t1", "text": "確認しました"}, nil)

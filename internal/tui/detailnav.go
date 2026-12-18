@@ -238,9 +238,9 @@ func (m *Model) activateItem() tea.Cmd {
 			return m.openDependencyActions(d.TaskSummary, d.Dependents[it.sub], true)
 		}
 	case itemAddDependency:
-		return m.openDependencyTargets(d.TaskSummary, false, "")
+		return m.dependencyTargets(d.TaskSummary, false, "")
 	case itemAddDependent:
-		return m.openDependencyTargets(d.TaskSummary, true, "")
+		return m.dependencyTargets(d.TaskSummary, true, "")
 	case itemGitHubField:
 		if d.GitHub != nil && it.sub < len(d.GitHub.Fields) {
 			return m.editGitHubField([]readmodel.TaskSummary{d.TaskSummary}, d.GitHub.Fields[it.sub], false, 0)

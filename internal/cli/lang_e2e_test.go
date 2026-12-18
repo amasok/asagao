@@ -196,6 +196,7 @@ func e2eTUI(t *testing.T) {
 		{"recent updates", " asagao  Recent updates "},
 		{"local activity", " asagao  ⌂ Local activity "}, // (under the title ⌂ Local)
 		{"awaiting reply", " asagao  ⌂ Awaiting reply "}, // (always under local activity, #282)
+		{"agents waiting", " asagao  ⌂ Agents waiting "}, // (always under awaiting reply, #296)
 		{"progress", " asagao  ⌂ Progress "},
 		{"project Home", " asagao  Home "},
 	} {

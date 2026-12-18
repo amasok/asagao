@@ -28,6 +28,20 @@ type StartAt struct {
 
 func (s StartAt) empty() bool { return s == StartAt{} }
 
+// StartArgMax is the most bytes --project, --view and --task take (app.StartArgMax).
+const StartArgMax = app.StartArgMax
+
+// CheckStart checks the form of where to start (or open), as app.CheckStartAt does for
+// every entry point (MCP's open_in_tui too). The TUI checks what another process sends
+// with it again (the socket is written by other processes too). Values are checked as
+// they are, not trimmed: the caller trims (TrimStart).
+func CheckStart(s StartAt) error { return app.CheckStartAt(s.Project, s.View, s.Task) }
+
+// TrimStart is s with the spaces around its values taken off (after CheckStart).
+func TrimStart(s StartAt) StartAt {
+	return StartAt{Project: strings.TrimSpace(s.Project), View: strings.TrimSpace(s.View), Task: strings.TrimSpace(s.Task)}
+}
+
 // The texts of the status line once the start is decided (design.md 4 章).
 var (
 	tStartOpened     = i18n.New("%s を開きました", "Opened %s")
@@ -67,6 +81,7 @@ const (
 type startRun struct {
 	want   StartAt
 	prefix string // the status line before (the keys in conflict): kept in front
+	lead   string // before the start's own words: 外から開きました:  (a place another process asked to open, arrive.go)
 	// other is what the status line said meanwhile (a sync's login help, a fetch that
 	// failed): kept after; waitText is the start's own while it waits (not kept)
 	other, waitText string
@@ -109,6 +124,26 @@ func newStart(s StartAt, status string) *startRun {
 	return &startRun{want: s, prefix: status, readDone: s.Task == ""}
 }
 
+// newStartArrived starts moving to want, which another process asked to open (arrive.go,
+// design.md 2.3), in place of a start not decided yet (the one asked later is opened):
+// the task of --task is read, and once the sidebar was first read the start is tried at
+// once (before that, startOnScopes tries it). Its words begin with lead.
+func (m *Model) newStartArrived(want StartAt, lead string) tea.Cmd {
+	if t := m.start; t != nil && t.target != "" && m.list.selectAfter == t.target {
+		m.list.selectAfter = ""
+	}
+	m.start = &startRun{want: want, lead: lead, readDone: want.Task == ""}
+	var cmds []tea.Cmd
+	if want.Task != "" {
+		cmds = append(cmds, m.startReadTask())
+	}
+	if m.arrive.scopesRead {
+		m.start.scopesOK, m.start.scopesSeq = true, m.scopesSeq
+		cmds = append(cmds, m.startTry())
+	}
+	return tea.Batch(cmds...)
+}
+
 // startInit reads the task of --task (Init).
 func (m *Model) startInit() tea.Cmd {
 	if m.start == nil || m.start.want.Task == "" {
@@ -119,7 +154,8 @@ func (m *Model) startInit() tea.Cmd {
 
 func (m *Model) startReadTask() tea.Cmd {
 	s := m.start
-	s.readSeq++
+	m.arrive.readSeq++ // (counted across the starts: one that replaced another takes no read of the other's)
+	s.readSeq = m.arrive.readSeq
 	s.readDone = false
 	seq, task, st := s.readSeq, s.want.Task, m.deps.App
 	if gid.IsGitHub(task) { // an item of a GitHub Project is not read as a task (ReadTask)
@@ -468,6 +504,9 @@ func (m *Model) startStatus(text string) string {
 }
 
 func (s *startRun) join(text string, l i18n.Lang) string {
+	if text != "" {
+		text = s.lead + text
+	}
 	switch {
 	case s.prefix == "":
 		return text

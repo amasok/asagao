@@ -119,7 +119,7 @@ func (m *Model) colWidth(t *readmodel.TaskSummary, item string, now time.Time) i
 func (m *Model) colText(t *readmodel.TaskSummary, item string, now time.Time) string {
 	switch item {
 	case cardItemAssignee:
-		return cardWho(t)
+		return cardWho(m.lang, t)
 	case cardItemDue:
 		return shortDue(m.lang, t.DueOn, now)
 	case cardItemTags:

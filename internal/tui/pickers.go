@@ -134,6 +134,7 @@ func (m *Model) openFilterPicker() tea.Cmd {
 		}
 		p.items = append(p.items, item)
 	}
+	p.items = append(p.items, m.deskFilterItems()...) // (Issue #296)
 	m.picker = p
 	return nil
 }
@@ -146,6 +147,12 @@ const (
 
 // chooseFilter puts the item of f's chooser chosen into the list and reloads it.
 func (m *Model) chooseFilter(value string) tea.Cmd {
+	if ours, ok := m.chooseDeskFilter(value); ours {
+		if !ok {
+			return nil
+		}
+		return m.loadTasks()
+	}
 	if s, ok := strings.CutPrefix(value, filterValueWhere); ok {
 		i := slices.Index(readmodel.ViewWheres, s)
 		if i < 0 {

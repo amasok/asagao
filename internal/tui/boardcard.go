@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/oneline"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -189,7 +190,9 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 		s += githubCardTitle(m.lang, t)
 	} else {
 		s += oneline.String(t.Name)
-		badges := oneline.String(format.TaskBadges(m.lang, *t))
+		bt := *t
+		bt.WaitingAgents = 0 // (the user's to do is ⧗AI N under the name, cardWho; Issue #296)
+		badges := oneline.String(format.TaskBadges(m.lang, bt))
 		if kind == kindMilestone { // ◆ is at the head
 			badges = strings.TrimSpace(strings.TrimPrefix(badges, markMilestone))
 		}
@@ -236,10 +239,14 @@ func keptLen(orig, cut string) int {
 	return len(strings.TrimSuffix(cut, "…"))
 }
 
-// cardWho is a card's assignees as one plain line: @name, or every @login of a GitHub item.
-func cardWho(t *readmodel.TaskSummary) string {
+// cardWho is a card's assignees as one plain line: @name, every @login of a GitHub item, or
+// a local-only task's own assignee and the agents waiting on it ("@自分 ⧗AI 2", Issue #296).
+func cardWho(l i18n.Lang, t *readmodel.TaskSummary) string {
 	if t.GitHub != nil {
 		return githubCardAssignees(t)
+	}
+	if t.Place.IsDesk() {
+		return strings.TrimSpace(deskAssigneeMark(l, t) + " " + deskAgentsWaitMark(l, t))
 	}
 	if t.Assignee != nil && t.Assignee.Name != "" {
 		return "@" + oneline.String(t.Assignee.Name)
@@ -419,7 +426,7 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 		due = oneline.String(shortDue(m.lang, t.DueOn, m.deps.Now()))
 	}
 	if shows(items, cardItemAssignee) {
-		who = cardWho(t)
+		who = cardWho(m.lang, t)
 	}
 	if who != "" || due != "" {
 		dueW := ansi.StringWidth(due)

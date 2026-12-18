@@ -274,7 +274,9 @@ func TestOnlyDropQueuedDeletesFromTheOutbox(t *testing.T) {
 		"completeGitHubFieldTx": true, "completeGitHubSendTx": true, "finishSentTx": true,
 		// the entries of an approval already sent (their result lines were written when
 		// they were sent, #246): removed when the approval is done or thrown away
-		"SettleApprovals": true, "DiscardApproval": true,
+		// (DiscardApproval's undoing is undoApprovalOpsTx, which a batch's taking back
+		// shares: a batch's approval being built has none sent, Issue #294)
+		"SettleApprovals": true, "undoApprovalOpsTx": true,
 		// reset (its lines are app's, stage 3)
 		"ResetUpTo": true, "discardGitHubOpsTx": true,
 	}
