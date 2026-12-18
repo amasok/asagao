@@ -32,15 +32,27 @@ import (
 // apvEdit is the draft of one change of an approval: its fields as shown and as the person
 // wrote them (app.EditDoc), the field under the cursor, the line typed for it (nil: none),
 // and the editor's file kept when it could not be read.
+//
+// Stage 4a (design-fields.md 5・6 章): op is the change as read; removed are the fields
+// not to send (d), revert those put back at the agent's value (u), labels the names of the
+// values chosen, reselect the fields the store asks to choose again, pick the chooser open
+// (or the + list), row the entry being added (asked value by value).
 type apvEdit struct {
 	seq          int
 	kind         outbox.Kind
 	target       string
+	op           outbox.Op
 	fields       []string
 	shown, draft app.EditDoc
 	cursor       int
 	input        *string
 	path         string
+
+	removed, revert map[string]bool
+	labels          map[string]string
+	reselect        []string
+	pick            *apvPick
+	row             *apvRow
 }
 
 // maxApvDoc is the largest file of a change read back from the editor.
@@ -59,6 +71,8 @@ type (
 		id       string
 		changed  bool
 		excluded int
+		restored int // (changes put back)
+		added    int // (changes added)
 		err      error
 	}
 	// apvEditorDoneMsg: the editor of the file of change seq of approval id closed.
@@ -112,6 +126,10 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			m.status = tApvError.F(l, errText(l, msg.err))
 			return cmd
 		case msg.err != nil:
+			var re *approval.ReselectError
+			if v != nil && v.edit != nil && errors.As(msg.err, &re) { // marked on the draft, kept
+				v.edit.reselect = re.Fields
+			}
 			m.status = tApvError.F(l, errText(l, msg.err))
 			return nil
 		case msg.changed:
@@ -122,9 +140,16 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		}
 		m.forgetPreview(msg.id)
 		cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals(), m.reloadShown())
+		if v != nil && (msg.added > 0 || msg.restored > 0) {
+			v.edit = nil
+		}
 		switch {
 		case msg.excluded > 0:
 			m.status = tApvExcluded.N(l, msg.excluded, msg.excluded)
+		case msg.restored > 0:
+			m.status = tApvRestored.N(l, msg.restored, msg.restored)
+		case msg.added > 0:
+			m.status = tApvRowAdded.N(l, msg.added, msg.added)
 		case v != nil && v.edit == nil:
 			m.status = tApvEditNone.In(l)
 		default:
@@ -133,6 +158,8 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		return cmd
 	case apvEditorDoneMsg:
 		return m.onApvEditorDone(msg)
+	case apvOptionsMsg:
+		return m.onApvOptions(msg)
 	}
 	return nil
 }
@@ -184,6 +211,12 @@ func changeable(v *approvalView) bool {
 // changed (e), those that did not reach Asana (x).
 func apvCandidates(v *approvalView, key string) []int {
 	var out []int
+	if key == "u" { // those taken out, put back (a whole taking out at once)
+		for _, x := range v.sc.Approval.Edits.Excluded {
+			out = append(out, x.Seq)
+		}
+		return out
+	}
 	for _, e := range v.sc.Entries {
 		op := e.Op
 		if key == "e" && approval.Editable(op) || key == "x" && !approval.MaybeSent(op) {
@@ -191,6 +224,29 @@ func apvCandidates(v *approvalView, key string) []int {
 		}
 	}
 	return out
+}
+
+// restoreSeq puts back change seq of v, taken out, with all that was taken out with it.
+func (m *Model) restoreSeq(v *approvalView, seq int) tea.Cmd {
+	i := slices.IndexFunc(v.sc.Approval.Edits.Excluded, func(x approval.ExcludedEntry) bool { return x.Seq == seq })
+	if i < 0 {
+		m.status = errText(m.lang, &approval.NoEntryError{Seq: seq})
+		return nil
+	}
+	step := v.sc.Approval.Edits.Excluded[i].Step
+	v.busy = true
+	m.status = ""
+	apv, shown := m.approvals(), app.ShownOf(v.sc)
+	n := 0
+	for _, x := range v.sc.Approval.Edits.Excluded {
+		if x.Step == step {
+			n++
+		}
+	}
+	return func() tea.Msg {
+		changed, err := apv.Restore(m.ctx, shown, step)
+		return apvChangedMsg{id: shown.ID, changed: changed, restored: n, err: err}
+	}
 }
 
 // tApvSeqRange is the numbers of an approval's changes, from and to.
@@ -210,8 +266,11 @@ func seqRange(l i18n.Lang, v *approvalView) string {
 }
 
 func (m *Model) seqAskText(v *approvalView) string {
-	if v.ask == "x" {
+	switch v.ask {
+	case "x":
 		return tApvExclAsk.F(m.lang, seqRange(m.lang, v), v.typed)
+	case "u":
+		return tApvRestoreAsk.F(m.lang, approval.SeqList(apvCandidates(v, "u")), v.typed)
 	}
 	return tApvEditAsk.F(m.lang, seqRange(m.lang, v), v.typed)
 }
@@ -224,9 +283,12 @@ func (m *Model) startSeqAsk(v *approvalView, key string) tea.Cmd {
 	cands := apvCandidates(v, key)
 	switch len(cands) {
 	case 0:
-		if key == "e" {
+		switch key {
+		case "e":
 			m.status = tApvNoEdit.In(m.lang)
-		} else {
+		case "u":
+			m.status = tApvNoRestore.In(m.lang)
+		default:
 			m.status = tApvNoExcl.In(m.lang)
 		}
 		return nil
@@ -270,6 +332,9 @@ func (m *Model) handleSeqAskKey(v *approvalView, key string) tea.Cmd {
 // pickSeq acts with key (e or x) on change seq of v.
 func (m *Model) pickSeq(v *approvalView, key string, seq int) tea.Cmd {
 	l := m.lang
+	if key == "u" {
+		return m.restoreSeq(v, seq)
+	}
 	i := slices.IndexFunc(v.sc.Entries, func(e readmodel.ApprovalEntry) bool { return e.Op.ApprovalSeq == seq })
 	if i < 0 {
 		m.status = errText(l, &approval.NoEntryError{Seq: seq})
@@ -294,19 +359,27 @@ func (m *Model) pickSeq(v *approvalView, key string, seq int) tea.Cmd {
 		return nil
 	}
 	doc := docOf(op)
-	v.edit = &apvEdit{seq: seq, kind: op.Kind, target: op.TaskGID, fields: approval.DocFields(op), shown: doc, draft: copyDoc(doc)}
+	fields := approval.DocFields(op)
+	// the fields a person removed before: listed, to be put back (u)
+	for _, k := range v.sc.Approval.Edits.Entries[strconv.Itoa(seq)].Removed {
+		if f := approval.FieldKey(k); !slices.Contains(fields, f) {
+			fields = append(fields, f)
+		}
+	}
+	v.edit = &apvEdit{seq: seq, kind: op.Kind, target: op.TaskGID, op: op, fields: fields, shown: doc, draft: copyDoc(doc),
+		removed: map[string]bool{}, revert: map[string]bool{}, labels: labelsOf(op)}
 	m.status = ""
 	return nil
 }
 
 // docOf is change op's fields as a person reads them: the description and a comment's
-// text as editable Markdown (the rich text's, when it has one).
+// text as editable Markdown (the rich text's, when it has one), a value as it is written.
 func docOf(op outbox.Op) app.EditDoc {
 	doc := app.EditDoc{}
 	str := func(k string) string { s, _ := op.Payload[k].(string); return s }
 	for _, f := range approval.DocFields(op) {
 		switch f {
-		case "completed":
+		case "completed", "liked":
 			b, _ := op.Payload[f].(bool)
 			doc[f] = strconv.FormatBool(b)
 		case "notes":
@@ -320,10 +393,58 @@ func docOf(op outbox.Op) app.EditDoc {
 				doc[f] = richtext.ToEditableMarkdown(h)
 			}
 		default:
-			doc[f] = str(f)
+			if g, ok := strings.CutPrefix(f, approval.CustomFieldPrefix); ok {
+				cf, _ := op.Payload["custom_fields"].(map[string]any)
+				doc[f] = docValue(cf[g])
+				continue
+			}
+			doc[f] = docValue(op.Payload[f])
 		}
 	}
 	return doc
+}
+
+// docValue is a stored value as a person writes it: a number as it reads, a list joined
+// by commas (a multi-enum's, a people field's).
+func docValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(x)
+	case []any:
+		var parts []string
+		for _, e := range x {
+			parts = append(parts, docValue(e))
+		}
+		return strings.Join(parts, ",")
+	case map[string]any: // a date field's value
+		if d, ok := x["date"].(string); ok {
+			return d
+		}
+	}
+	return ""
+}
+
+// labelsOf are the names op's payload holds of its values (a tag's, a person's, a
+// project's …), by doc field.
+func labelsOf(op outbox.Op) map[string]string {
+	out := map[string]string{}
+	for _, f := range approval.DocFields(op) {
+		key := f + "_name"
+		switch f {
+		case "value":
+			key = "display"
+		case "user":
+			key = "user_name"
+		}
+		if s, _ := op.Payload[key].(string); s != "" {
+			out[f] = s
+		}
+	}
+	return out
 }
 
 func copyDoc(d app.EditDoc) app.EditDoc {
@@ -344,9 +465,14 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 	if e.input != nil { // the line typed for the field under the cursor
 		switch key {
 		case "esc":
-			e.input = nil
+			e.input, e.row = nil, nil
 		case "enter":
-			e.draft[e.fields[e.cursor]] = strings.TrimSpace(*e.input)
+			if e.row != nil { // a value of the entry being added
+				return m.rowValue(v, strings.TrimSpace(*e.input), "")
+			}
+			f := e.fields[e.cursor]
+			e.draft[f] = strings.TrimSpace(*e.input)
+			delete(e.labels, f)
 			e.input = nil
 		case "backspace":
 			if r := []rune(*e.input); len(r) > 0 {
@@ -361,7 +487,13 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 		}
 		return nil
 	}
+	if e.pick != nil { // a value chosen (approval_edit_pick.go)
+		return m.handleApvPickKey(v, key)
+	}
 	if v.busy {
+		return nil
+	}
+	if len(e.fields) == 0 && key != "+" && key != "esc" && key != "q" {
 		return nil
 	}
 	switch key {
@@ -376,47 +508,138 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 	case "k", "up":
 		e.cursor = max(0, e.cursor-1)
 	case "enter":
-		f := e.fields[e.cursor]
-		switch {
-		case f == "completed":
-			if e.draft[f] == "true" {
-				e.draft[f] = "false"
-			} else {
-				e.draft[f] = "true"
-			}
-		case longField(f):
-			return m.openApvEditor(v)
-		default:
-			s := e.draft[f]
-			e.input = &s
-		}
+		return m.editField(v, e.fields[e.cursor])
 	case "E":
 		return m.openApvEditor(v)
+	case "d": // not sent (a field it may go without)
+		f := e.fields[e.cursor]
+		_, wasShown := e.shown[f]
+		switch {
+		case !wasShown && !e.savedRemoved(f): // added in this draft: it goes
+			e.fields = slices.DeleteFunc(e.fields, func(s string) bool { return s == f })
+			delete(e.draft, f)
+			e.cursor = max(0, min(e.cursor, len(e.fields)-1))
+		case approval.Removable(e.op, f) && wasShown:
+			e.removed[f] = !e.removed[f]
+			delete(e.revert, f)
+		default:
+			m.status = tApvNotRemovable.F(l, one(fieldLabel(l, f)))
+		}
 	case "u":
 		f := e.fields[e.cursor]
-		e.draft[f] = e.shown[f]
+		_, wasShown := e.shown[f]
+		switch {
+		case e.removed[f]:
+			delete(e.removed, f)
+		case wasShown && e.draft[f] != e.shown[f]: // what was typed, undone
+			e.draft[f] = e.shown[f]
+			e.labels = labelsOf(e.op)
+		case !wasShown && !e.savedRemoved(f):
+			e.fields = slices.DeleteFunc(e.fields, func(s string) bool { return s == f })
+			delete(e.draft, f)
+			e.cursor = max(0, min(e.cursor, len(e.fields)-1))
+		case e.personTouched(v, f): // back at the agent's value (saved with s)
+			e.revert[f] = !e.revert[f]
+		}
+	case "+":
+		return m.openApvPlus(v)
 	case "s":
 		if changedFields(e) == 0 {
 			v.edit = nil
 			m.status = tApvEditNone.In(l)
 			return nil
 		}
+		if f := e.unchosen(); f != "" {
+			m.status = tApvReselectFirst.F(l, one(fieldLabel(l, f)))
+			return nil
+		}
 		v.busy = true
 		m.status = tApvEditSaving.In(l)
-		apv, shown, seq, before, after := m.approvals(), app.ShownOf(v.sc), e.seq, copyDoc(e.shown), copyDoc(e.draft)
+		apv, shown := m.approvals(), app.ShownOf(v.sc)
+		ch := app.EntryChange{Seq: e.seq, Before: copyDoc(e.shown), After: app.EditDoc{}}
+		for _, f := range e.fields {
+			if _, ok := e.draft[f]; ok {
+				ch.After[f] = e.draft[f]
+			}
+		}
+		for _, f := range sortedTrue(e.removed) {
+			ch.Remove = append(ch.Remove, f)
+		}
+		for _, f := range sortedTrue(e.revert) {
+			ch.Revert = append(ch.Revert, f)
+		}
 		return func() tea.Msg {
-			changed, err := apv.Edit(m.ctx, shown, seq, before, after)
+			changed, err := apv.EditEntry(m.ctx, shown, ch)
 			return apvChangedMsg{id: shown.ID, changed: changed, err: err}
 		}
 	}
 	return nil
 }
 
-// changedFields is how many fields of e's draft differ from what was shown.
+// sortedTrue are the keys of m set, in order.
+func sortedTrue(m map[string]bool) []string {
+	var out []string
+	for k, ok := range m {
+		if ok {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// fieldLabel is the name of doc field f shown to a person.
+func fieldLabel(l i18n.Lang, f string) string {
+	if s := format.FieldLabel(l, f); s != "" {
+		return s
+	}
+	return f
+}
+
+// savedRemoved reports whether f is a field a person removed before (listed to be put back).
+func (e *apvEdit) savedRemoved(f string) bool {
+	_, shown := e.shown[f]
+	return !shown && slices.Contains(e.fields, f) && !e.addedNow(f)
+}
+
+// addedNow reports whether f was added in this draft (+): not in what was shown, a value
+// written for it.
+func (e *apvEdit) addedNow(f string) bool {
+	_, shown := e.shown[f]
+	_, drafted := e.draft[f]
+	return !shown && drafted
+}
+
+// personTouched reports whether a person changed, added or removed f before (saved).
+func (e *apvEdit) personTouched(v *approvalView, f string) bool {
+	ee := v.sc.Approval.Edits.Entries[strconv.Itoa(e.seq)]
+	for _, k := range approval.PayloadKeys(f) {
+		if _, ok := ee.AgentAfter[k]; ok || slices.Contains(ee.Added, k) || slices.Contains(ee.Removed, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// unchosen is a field the store asked to choose again that is still as it was ("" when
+// none): saving would be refused again.
+func (e *apvEdit) unchosen() string {
+	for _, f := range e.reselect {
+		if e.draft[f] == e.shown[f] && !e.removed[f] {
+			return f
+		}
+	}
+	return ""
+}
+
+// changedFields is how many fields of e's draft differ from what was shown (removed and
+// put back among them).
 func changedFields(e *apvEdit) int {
 	n := 0
 	for _, f := range e.fields {
-		if e.draft[f] != e.shown[f] {
+		_, shown := e.shown[f]
+		_, drafted := e.draft[f]
+		if e.removed[f] || e.revert[f] || drafted && (!shown || e.draft[f] != e.shown[f]) {
 			n++
 		}
 	}
@@ -431,7 +654,11 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		return nil
 	}
 	e := v.edit
-	for _, f := range e.fields { // a line break would split the front matter's line
+	if len(e.inEditor()) == 0 {
+		m.status = tApvNoEditorFields.In(m.lang)
+		return nil
+	}
+	for _, f := range e.inEditor() { // a line break would split the front matter's line
 		if !longField(f) && strings.ContainsAny(e.draft[f], "\r\n") {
 			label := format.FieldLabel(m.lang, f)
 			if label == "" {
@@ -485,7 +712,8 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 // fields as front matter and its description below it; for a comment, its text.
 func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
 	var b strings.Builder
-	if slices.Contains(e.fields, "text") {
+	fields := e.inEditor()
+	if slices.Contains(fields, "text") {
 		b.WriteString(tApvDocTextHead.F(l, shortID(id), e.seq, string(e.kind)))
 		b.WriteString(e.draft["text"])
 		b.WriteString("\n")
@@ -493,13 +721,13 @@ func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
 	}
 	b.WriteString(tApvDocTaskHead.F(l, shortID(id), e.seq, string(e.kind)))
 	b.WriteString("---\n")
-	for _, f := range e.fields {
+	for _, f := range fields {
 		if f != "notes" {
 			b.WriteString(f + ": " + e.draft[f] + "\n")
 		}
 	}
 	b.WriteString("---\n")
-	if slices.Contains(e.fields, "notes") {
+	if slices.Contains(fields, "notes") {
 		b.WriteString(e.draft["notes"])
 		if e.draft["notes"] != "" {
 			b.WriteString("\n")
@@ -546,7 +774,8 @@ func parseApvDoc(s string, e *apvEdit) (app.EditDoc, error) {
 func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	doc := copyDoc(e.draft)
-	if slices.Contains(e.fields, "text") {
+	fields := e.inEditor()
+	if slices.Contains(fields, "text") {
 		// the head as it was written (in either language): its 2 lines, and only those
 		if first, rest, ok := strings.Cut(s, "\n"); ok && strings.HasPrefix(first, "# asagao:") {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
@@ -589,7 +818,7 @@ func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 			return nil, i18n.Errorf(tApvDocBadLine, one(line))
 		}
 		k = strings.TrimSpace(k)
-		if k == "notes" || !slices.Contains(e.fields, k) {
+		if k == "notes" || !slices.Contains(fields, k) {
 			return nil, i18n.Errorf(tApvDocBadKey, one(k))
 		}
 		if seen[k] {
@@ -598,14 +827,14 @@ func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 		seen[k] = true
 		doc[k] = strings.TrimSpace(val)
 	}
-	for _, f := range e.fields {
+	for _, f := range fields {
 		if f != "notes" && !seen[f] {
 			return nil, i18n.Errorf(tApvDocMissing, f)
 		}
 	}
 	body := strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
 	switch {
-	case slices.Contains(e.fields, "notes"):
+	case slices.Contains(fields, "notes"):
 		doc["notes"] = body
 	case body != "":
 		return nil, i18n.Errorf(tApvDocNoBody)
@@ -626,13 +855,21 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 		head += "   " + m.st.today.Render(tApvEditChanged.N(l, n, n))
 	}
 	out := []string{m.st.label.Render(head), strings.Repeat("─", inner)}
+	if e.pick != nil { // a value chosen, or what + adds
+		return append(out, m.pickLines(e)...)
+	}
+	if e.row != nil && e.input != nil { // a value of the entry added, typed
+		step := rowSteps(e.row.kind)[len(e.row.doc)]
+		out = append(out, m.st.label.Render(tApvRowHead.F(l, one(format.DescribeChange(l, outbox.Op{Kind: e.row.kind})))),
+			"> "+padRight(one(fieldLabel(l, step.key)), 12)+" "+one(*e.input)+"▏")
+		return out
+	}
+	ee := v.sc.Approval.Edits.Entries[strconv.Itoa(e.seq)]
 	labelW := 12
 	for i, f := range e.fields {
-		label := format.FieldLabel(l, f)
-		if label == "" {
-			label = f
-		}
-		val := one(e.draft[f])
+		label := fieldLabel(l, f)
+		shown := e.shownText(f)
+		val := e.valueText(f)
 		if longField(f) {
 			n := strings.Count(e.draft[f], "\n") + 1
 			if e.draft[f] == "" {
@@ -641,13 +878,28 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 			first, _, _ := strings.Cut(e.draft[f], "\n")
 			val = m.st.dim.Render(tApvEditLines.N(l, n, n)) + " " + one(first)
 		}
-		if i == e.cursor && e.input != nil {
+		_, wasShown := e.shown[f]
+		switch {
+		case i == e.cursor && e.input != nil:
 			val = one(*e.input) + "▏"
-		} else if e.draft[f] != e.shown[f] {
+		case e.removed[f]:
+			val = one(shown) + " " + m.st.today.Render(tApvNotSent.In(l))
+		case e.revert[f]:
+			val = one(shown) + " " + m.st.today.Render(tApvToAgent.In(l))
+		case e.savedRemoved(f):
+			val = m.st.dim.Render(tApvRemovedBefore.In(l))
+		case !wasShown: // added in this draft
+			val = m.emptyValue("") + " → " + val + " " + m.st.today.Render("＋")
+		case e.draft[f] != e.shown[f]:
 			if !longField(f) {
-				val = one(e.shown[f]) + " → " + val
+				val = one(shown) + " → " + val
 			}
 			val += " " + m.st.today.Render("✎")
+		case slices.ContainsFunc(approval.PayloadKeys(f), func(k string) bool { return slices.Contains(ee.Added, k) }):
+			val += " " + m.st.today.Render("＋") // added before
+		}
+		if slices.Contains(e.reselect, f) && !e.removed[f] {
+			val += " " + m.st.errorText.Render(tApvReselect.In(l))
 		}
 		cur := "  "
 		if i == e.cursor {
@@ -655,12 +907,50 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 		}
 		out = append(out, cur+padRight(one(label), labelW)+" "+val)
 	}
+	if len(e.fields) == 0 {
+		out = append(out, m.st.dim.Render("  "+tApvEditOnlyAdd.In(l)))
+	}
+	return out
+}
+
+// shownText is field f as shown, by the name of its value when the change holds it.
+func (e *apvEdit) shownText(f string) string {
+	if n := labelsOf(e.op)[f]; n != "" {
+		return n
+	}
+	return e.shown[f]
+}
+
+// valueText is field f of the draft, by the name of the value chosen when there is one.
+func (e *apvEdit) valueText(f string) string {
+	if n := e.labels[f]; n != "" {
+		return one(n)
+	}
+	return one(e.draft[f])
+}
+
+// inEditor are the fields of e written in the editor (E): its texts, dates and truth values
+// (those not removed).
+func (e *apvEdit) inEditor() []string {
+	var out []string
+	for _, f := range e.fields {
+		if _, ok := e.draft[f]; !ok || e.removed[f] {
+			continue
+		}
+		switch approval.TypeOf(e.kind, f) {
+		case approval.TypeText, approval.TypeLong, approval.TypeDate, approval.TypeBool:
+			out = append(out, f)
+		}
+	}
 	return out
 }
 
 // editKeys is the line of keys of the list of a change's fields.
 func (m *Model) editKeys(v *approvalView) string {
-	if v.edit.input != nil {
+	switch {
+	case v.edit.pick != nil:
+		return tApvPickKeys.In(m.lang)
+	case v.edit.input != nil:
 		return tApvEditInput.In(m.lang)
 	}
 	return tApvEditKeys.In(m.lang)
@@ -671,16 +961,21 @@ func (m *Model) editKeys(v *approvalView) string {
 func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int) []string {
 	l := m.lang
 	seq := e.Op.ApprovalSeq
-	agent := v.sc.Approval.Edits.Entries[strconv.Itoa(seq)].AgentAfter
-	if len(agent) == 0 {
-		return nil
+	ee := v.sc.Approval.Edits.Entries[strconv.Itoa(seq)]
+	agent := ee.AgentAfter
+	var out []string
+	for _, k := range ee.Added { // added by a person: the agent did not change them
+		f := approval.FieldKey(k)
+		if f != k && slices.Contains(ee.Added, f) {
+			continue
+		}
+		out = append(out, m.st.today.Render("  "+tApvAddedField.F(l, one(fieldLabel(l, f)))))
 	}
 	keys := make([]string, 0, len(agent))
 	for k := range agent {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	var out []string
 	for _, k := range keys {
 		f := approval.FieldKey(k)
 		if f != k {
@@ -688,9 +983,10 @@ func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int
 				continue
 			}
 		}
-		label := format.FieldLabel(l, f)
-		if label == "" {
-			label = f
+		label := fieldLabel(l, f)
+		if slices.Contains(ee.Removed, k) { // not sent: the agent's value kept
+			out = append(out, m.st.today.Render("  "+tApvRemovedField.F(l, one(label), one(m.emptyValue(m.diffValue(agent[k]))))))
+			continue
 		}
 		if !longField(f) {
 			out = append(out, m.st.dim.Render("  "+tApvAgentValue.F(l, one(label), one(m.emptyValue(m.diffValue(agent[k]))))))

@@ -346,7 +346,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case approvalApprovedMsg:
 		return m.onApproved(msg), true
-	case apvExcludeMsg, apvChangedMsg, apvEditorDoneMsg: // (approval_edit.go)
+	case apvExcludeMsg, apvChangedMsg, apvEditorDoneMsg, apvOptionsMsg: // (approval_edit.go)
 		return m.onApvEditMsg(msg), true
 	case approvalDiscardPreviewMsg:
 		m.apv.asking = false
@@ -736,7 +736,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 	}
 	page := max(1, m.approvalBodyHeight()/2)
 	switch key {
-	case "e", "x":
+	case "e", "x", "u": // (u: put back what was taken out)
 		return m.startSeqAsk(v, key)
 	case "v": // the agent's texts against the person's
 		v.showAgent = !v.showAgent
@@ -1255,7 +1255,9 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 		task += m.st.dim.Render(" · " + m.beforeHead(e, v.sc.Offline, v.readAt))
 	}
 	edited := v.sc.Approval.Edits.ChangedEntry(op.ApprovalSeq)
-	if edited { // a person changed it (approval_edit.go)
+	if v.sc.Approval.Edits.AddedRow(op.ApprovalSeq) { // a person added it (Issue #294 段 4a)
+		task += "   " + m.st.today.Render(tApvAddedRow.In(l))
+	} else if edited { // a person changed it (approval_edit.go)
 		task += "   " + m.st.today.Render(tApvEditedMark.In(l))
 	}
 	out = append(out, task)

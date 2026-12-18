@@ -13,8 +13,8 @@ var (
 
 	tApvEditHead    = i18n.New("[%d] %s %s の書き換え", "Changing [%d] %s %s")
 	tApvEditChanged = i18n.NewN("✎ %d か所を変えました", "✎ %d field changed", "✎ %d fields changed")
-	tApvEditKeys    = i18n.New("enter 書き換える   E エディタでまとめて   u この欄を戻す   s 保存   esc やめる",
-		"enter change   E all in the editor   u put this field back   s save   esc cancel")
+	tApvEditKeys    = i18n.New("enter 書き換える   E エディタでまとめて   d 送らない   u この欄を戻す   + 足す   s 保存   esc やめる",
+		"enter change   E all in the editor   d do not send   u put this field back   + add   s save   esc cancel")
 	tApvEditInput = i18n.New("enter 決める   esc やめる", "enter set   esc cancel")
 	tApvEditLines = i18n.NewN("(%d 行)", "(%d line)", "(%d lines)")
 	tApvEditSaved = i18n.New("書き換えました。中身を確かめてから a で承認してください",
@@ -48,6 +48,34 @@ var (
 	tApvAgentDiff  = i18n.New("AI の%s → 書き換えた%s", "AI's %s → the %s changed")
 	tApvFingerEdit = i18n.New(" (書き換えで変わりました)", " (changed by the change)")
 	tApvExcludedL  = i18n.New("外した変更: %s %s %s", "Taken out: %s %s %s")
+
+	// stage 4a (design-fields.md 5・6 章)
+	tApvRestoreAsk     = i18n.New("戻す行の番号 (%s): %s", "number of the change to put back (%s): %s")
+	tApvNoRestore      = i18n.New("外した変更はありません", "no change was taken out")
+	tApvRestored       = i18n.NewN("%d 行を戻しました。中身を確かめてから a で承認してください", "%d change put back. Look at what it holds before approving it with a", "%d changes put back. Look at what it holds before approving it with a")
+	tApvRowAdded       = i18n.NewN("%d 行を足しました。中身を確かめてから a で承認してください", "%d change added. Look at what it holds before approving it with a", "%d changes added. Look at what it holds before approving it with a")
+	tApvNotRemovable   = i18n.New("%s は消せません (この変更に欠かせない欄です)", "%s cannot be removed (the change needs it)")
+	tApvReselectFirst  = i18n.New("%s を選び直してから保存してください", "choose %s again before saving")
+	tApvReselect       = i18n.New("選び直してください", "choose again")
+	tApvNotSent        = i18n.New("✎ 送らない", "✎ not sent")
+	tApvToAgent        = i18n.New("↩ AI の値に戻す", "↩ back to AI's value")
+	tApvRemovedBefore  = i18n.New("(送らないことにした。u で AI の値に戻す)", "(not sent; u puts AI's value back)")
+	tApvEditOnlyAdd    = i18n.New("書き換える欄はありません。+ で足せます", "no field to change; + adds one")
+	tApvNoEditorFields = i18n.New("エディタで書く欄がありません", "no field is written in the editor")
+	tApvAddedField     = i18n.New("＋ %s はあなたが足した欄です (AI はこの欄を変えていません)", "＋ %s was added by you (AI did not change it)")
+	tApvRemovedField   = i18n.New("✎ %s は送らないことにした (AI の値 %s)", "✎ %s is not sent (AI's value %s)")
+	tApvAddedRow       = i18n.New("＋ あなたが足した変更", "＋ added by you")
+	tApvRowHead        = i18n.New("[新] %s", "[new] %s")
+	tApvPickKeys       = i18n.New("enter 選ぶ   文字で絞る   esc 戻る", "enter choose   type to filter   esc back")
+	tApvPickHead       = i18n.New("%s を選ぶ", "choose %s")
+	tApvPlusHead       = i18n.New("足す欄・変更を選ぶ", "choose a field or a change to add")
+	tApvPlusField      = i18n.New("(欄)", "(field)")
+	tApvPlusRow        = i18n.New("(行)", "(change)")
+	tApvPickNone       = i18n.New("(なし)", "(none)")
+	tApvPickLocal      = i18n.New("[%d] %s (この承認で作る)", "[%d] %s (created by this approval)")
+	tApvPickLoading    = i18n.New("読み込んでいます…", "Loading…")
+	tApvPickEmpty      = i18n.New("選べるものがありません", "nothing to choose")
+	tApvSaveFirst      = i18n.New("先に s で保存してから、変更を足してください", "save with s first, then add a change")
 
 	tApvDocTaskHead = i18n.New("# asagao: 承認待ち %s の [%d] (%s) を書き換えます。\n# 書いてある欄だけを変えられます (欄を足す・消すことはできません)。\n# 中身を変えずに閉じると、何も変えません。\n",
 		"# asagao: changing [%[2]d] (%[3]s) of approval %[1]s.\n# Only the fields written here can be changed (none added or removed).\n# Close it unchanged to change nothing.\n")
