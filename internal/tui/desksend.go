@@ -150,6 +150,10 @@ type need struct {
 	kind  capability.Kind
 	field string
 	op    capability.Op
+	// notDesk keeps the action off local-only data although the desk has the field: the
+	// action is Asana's (the people of the workspace), not the desk's own (Issue #296: a
+	// local task's assignee is me, agent or none).
+	notDesk bool
 }
 
 // can reports whether t has what n names.
@@ -166,7 +170,7 @@ func (n need) in(t capability.Table) bool {
 // everywhere.
 var actionNeeds = map[string]need{
 	// the task group
-	"assignee":     {kind: capability.Task, field: capability.FieldAssignee},
+	"assignee":     {kind: capability.Task, field: capability.FieldAssignee, notDesk: true},
 	"tags":         {kind: capability.Task, field: capability.FieldTags},
 	"manage_tags":  {kind: capability.Task, field: capability.FieldTags},
 	"edit_fields":  {kind: capability.Task, field: capability.FieldCustomFields},
@@ -195,7 +199,7 @@ var actionNeeds = map[string]need{
 // lacks reports whether the place p lacks what action id needs.
 func lacks(p localgid.Place, id string) bool {
 	n, ok := actionNeeds[id]
-	return ok && !n.in(app.Capabilities(p))
+	return ok && (!n.in(app.Capabilities(p)) || (n.notDesk && p == localgid.PlaceDesk))
 }
 
 // taskLacks reports whether task t lacks what action id needs: as its place says, except
@@ -306,6 +310,10 @@ func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd)
 	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
 		var have []readmodel.TaskSummary
 		for _, t := range tasks {
+			// (a local task's assignee is its own, not one of the people: Issue #296)
+			if field == capability.FieldAssignee && t.Place.IsDesk() {
+				continue
+			}
 			if app.Capabilities(t.Place).Has(capability.Task, field) || (field == capability.FieldCustomFields && hasDeskFields(t)) {
 				have = append(have, t)
 			}
