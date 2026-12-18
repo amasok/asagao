@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
@@ -111,7 +112,7 @@ func (m *Model) updateTask(t readmodel.TaskSummary, u app.TaskUpdate, status str
 
 // openDependencyActions offers what can be done with a linked task.
 func (m *Model) openDependencyActions(t readmodel.TaskSummary, dep readmodel.DependencyView, dependents bool) tea.Cmd {
-	p := &picker{kind: pickDepAction, title: truncateRunes(dep.Name, 40), task: t, dependents: dependents}
+	p := &picker{kind: pickDepAction, title: truncateRunes(dependencyName(dep), 40), task: t, dependents: dependents}
 	p.items = []pickerItem{{label: tDepsOpen.In(m.lang), value: "open\x00" + dep.GID}}
 	remove := tDepsStopWaiting.In(m.lang)
 	if dependents {
@@ -282,13 +283,22 @@ func (m *Model) handleDepPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// dependencyName is d's name on one line: a local task's (a name an agent gave it) also
+// cut to 60 characters, as the CLI and the send's dry run say it (design.md 4.3).
+func dependencyName(d readmodel.DependencyView) string {
+	if desk.IsTaskGID(d.GID) || d.LocalAssignee != "" {
+		return desk.DepName(d.Name)
+	}
+	return desk.OneLine(d.Name)
+}
+
 // dependencyLine is a linked task in the detail view.
 func (m *Model) dependencyLine(d readmodel.DependencyView) string {
 	check := "☐"
 	if d.Completed {
 		check = "☑"
 	}
-	name := d.Name
+	name := dependencyName(d)
 	if name == "" {
 		name = m.st.dim.Render(tDepsNotFetched.F(m.lang, d.GID))
 	}

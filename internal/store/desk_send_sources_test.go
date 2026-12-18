@@ -60,7 +60,8 @@ func TestDeskSendSources(t *testing.T) {
 	if !ok || len(got) != 1 {
 		t.Fatalf("sources %+v", got)
 	}
-	if v.GID != waiting || v.Assignee != desk.AssigneeMe || v.AssigneeBy != "mcp:claude-code" || v.DepsKept != 1 {
+	if v.GID != waiting || v.Assignee != desk.AssigneeMe || v.AssigneeBy != "mcp:claude-code" || v.Deps != 2 {
+		// (both: the approval tells the one it sends with it from the one being sent by another)
 		t.Errorf("source %+v", v)
 	}
 	if o := got[other.TaskGID]; o.GID != "" {

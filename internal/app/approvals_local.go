@@ -76,10 +76,12 @@ func ApprovalLocalOf(ops []outbox.Op, i int, src map[string]readmodel.DeskSendSo
 	if !ok || p == "" {
 		return nil
 	}
-	v := readmodel.ApprovalLocalView{DependenciesKept: s.DepsKept}
+	var v readmodel.ApprovalLocalView
 	if s.Assignee == desk.AssigneeMe || s.Assignee == desk.AssigneeAgent {
-		v.Assignee, v.AssigneeBy = s.Assignee, desk.OneLine(termsafe.String(s.AssigneeBy))
+		// (the writer's name, as an MCP client gave it: cut like a prerequisite's)
+		v.Assignee, v.AssigneeBy = s.Assignee, cutName(desk.OneLine(termsafe.String(s.AssigneeBy)), maxApprovalDepName)
 	}
+	sentHere := 0 // the prerequisites this approval creates along with it
 	for _, op := range ops {
 		if op.Kind != outbox.KindAddDependency || op.TaskGID != p {
 			continue
@@ -91,6 +93,7 @@ func ApprovalLocalOf(ops []outbox.Op, i int, src map[string]readmodel.DeskSendSo
 		}
 		for j, c := range ops {
 			if c.Kind == outbox.KindCreateTask && c.TaskGID == d.Dependency && d.Dependency != "" {
+				sentHere++
 				dep.Seq = c.ApprovalSeq
 				if dep.Seq == 0 {
 					dep.Seq = j + 1
@@ -106,6 +109,9 @@ func ApprovalLocalOf(ops []outbox.Op, i int, src map[string]readmodel.DeskSendSo
 		dep.Name = cutName(desk.OneLine(termsafe.String(dep.Name)), maxApprovalDepName)
 		v.DependenciesSent = append(v.DependenciesSent, dep)
 	}
+	// the rest stay on the desk: those not sent, sent before (design-send.md 6.2) or
+	// being sent by another approval, as the send's dry run counts them
+	v.DependenciesKept = max(s.Deps-sentHere, 0)
 	if v.Assignee == "" && len(v.DependenciesSent) == 0 && v.DependenciesKept == 0 {
 		return nil
 	}

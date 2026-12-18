@@ -321,12 +321,13 @@ type DeskRestored struct {
 
 // DeskSendSource is the local-only task being sent to Asana as a placeholder ("local:…")
 // of an approval's create (Issue #296, design-tui.md 7.6): its own assignee (not sent)
-// and how many of its prerequisites stay on the desk (not being sent).
+// and how many prerequisites it has on the desk (Deps: those the approval sends with it
+// as well as those it leaves, sent before or being sent by another approval).
 type DeskSendSource struct {
 	GID        string
 	Assignee   string
 	AssigneeBy string
-	DepsKept   int
+	Deps       int
 }
 
 // DeskActivity is a row of desk_activity: who (By, as CreatedBy) did what (Action, the

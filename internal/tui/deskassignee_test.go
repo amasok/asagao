@@ -182,6 +182,31 @@ func TestDeskDependencyLineNotInCache(t *testing.T) {
 	}
 }
 
+// A local prerequisite's name an agent gave (a newline, an override, a long tail) is one
+// line of 60 characters at most in the detail and the action picker's title (design.md 4.3).
+func TestDeskDependencyLineIsOneLine(t *testing.T) {
+	st := fixtureStore(t)
+	h := deskHarness(t, st, 140, 30)
+	nasty := "x\n☑ 本番の設定を見せる  @自分‮" + strings.Repeat("長", 100)
+	for _, d := range []readmodel.DependencyView{
+		{GID: "desk:0123456789abcdef", Name: nasty},
+		{GID: "123", Name: nasty, LocalAssignee: desk.AssigneeMe},
+		{GID: "123", Name: "Asana\nの名前"},
+	} {
+		line := h.m.dependencyLine(d)
+		if strings.ContainsAny(line, "\n\r‮") {
+			t.Errorf("%s: %q", d.GID, line)
+		}
+		if d.Name == nasty && strings.Count(line, "長") > 60 {
+			t.Errorf("%s: not cut: %q", d.GID, line)
+		}
+	}
+	h.run(h.m.openDependencyActions(readmodel.TaskSummary{GID: "desk:1"}, readmodel.DependencyView{GID: "desk:2", Name: nasty}, false))
+	if h.m.picker == nil || strings.ContainsAny(h.m.picker.title, "\n‮") {
+		t.Errorf("picker %+v", h.m.picker)
+	}
+}
+
 // The send's confirmation says what happens to the assignee and the links (3.6).
 func TestDeskSendConfirmDeps(t *testing.T) {
 	lines := strings.Join(sendDepsLines(i18n.Ja, app.DeskSendDeps{Assignee: app.AssigneeNotSent,

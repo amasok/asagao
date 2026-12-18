@@ -65,7 +65,7 @@ func waitingAgentRows(ctx context.Context, l i18n.Lang, st *app.UseCases) ([]row
 		rows = append(rows, row{task: t})
 		var ns []string
 		for _, n := range names[t.GID] {
-			ns = append(ns, desk.OneLine(termsafe.String(n)))
+			ns = append(ns, desk.DepName(termsafe.String(n)))
 		}
 		if len(ns) == 0 {
 			continue

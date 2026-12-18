@@ -23,12 +23,13 @@ func TestApprovalLocalItems(t *testing.T) {
 		{Kind: outbox.KindCreateTask, TaskGID: "local:c", ApprovalSeq: 5},
 	}
 	src := map[string]readmodel.DeskSendSource{
-		"local:a": {GID: "desk:a", Assignee: desk.AssigneeMe, AssigneeBy: "mcp:claude-code", DepsKept: 2},
+		"local:a": {GID: "desk:a", Assignee: desk.AssigneeMe, AssigneeBy: "mcp:claude-code", Deps: 2},
 		"local:b": {GID: "desk:b", Assignee: desk.AssigneeAgent, AssigneeBy: "tui"},
 		"local:c": {GID: "desk:c"},
 	}
 	v := app.ApprovalLocalOf(ops, 0, src)
-	if v == nil || v.Assignee != desk.AssigneeMe || v.DependenciesKept != 2 || len(v.DependenciesSent) != 2 {
+	if v == nil || v.Assignee != desk.AssigneeMe || v.DependenciesKept != 1 || len(v.DependenciesSent) != 2 {
+		// (2 on the desk: local:b goes with it, the other stays; "999" is Asana's)
 		t.Fatalf("a: %+v", v)
 	}
 	if d := v.DependenciesSent[0]; d.Seq != 2 || strings.ContainsAny(d.Name, "\x1b\n") || !strings.HasPrefix(d.Name, "テストを") ||
@@ -46,7 +47,7 @@ func TestApprovalLocalItems(t *testing.T) {
 		return strings.Join(out, "\n")
 	}
 	got := lines(v)
-	for _, want := range []string{"担当: @自分←AI (Asana には送りません)", "前提: → [2] テストを", "前提: → Asana の前提", "前提 (上げずに残す): 2"} {
+	for _, want := range []string{"担当: @自分←AI (Asana には送りません)", "前提: → [2] テストを", "前提: → Asana の前提", "前提 (上げずに残す): 1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %q:\n%s", want, got)
 		}
