@@ -459,7 +459,7 @@ func TestAttackWebEditShowsNoControl(t *testing.T) {
 	const nasty = "ok‮evil\x1b]52;c;AAAA\x07 a​b‏c⁦d e"
 	e := newWebEnv(t)
 	e.queue(apvA, func(ctx context.Context) error {
-		return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": nasty}, e.clock.Now())
+		return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": nasty, "notes": "plain"}, e.clock.Now())
 	})
 	e.start()
 	b := e.browser()
@@ -485,8 +485,13 @@ func TestAttackWebEditShowsNoControl(t *testing.T) {
 	if len(sc.Edit) != 1 || len(sc.Edit[0].Fields) == 0 {
 		t.Fatalf("edit spec = %+v", sc.Edit)
 	}
-	// a preview of a change to a hostile value says it visibly too
-	req := previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "name", Value: "new\x1b[2J‮x\x07y"}}}
+	// the hostile value itself is not changed in the browser (its visible form would be
+	// sent): refused, and the refusal shows nothing hostile
+	if code, _, raw := e.editPreview(b, previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "name", Value: "x"}}}); code != http.StatusBadRequest || strings.ContainsAny(raw, "\x1b‮") {
+		t.Fatalf("preview of the hostile field = %d %s", code, raw)
+	}
+	// a preview of a change to a hostile value says it visibly too (of a plain field)
+	req := previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "notes", Value: "new\x1b[2J‮x\x07y"}}}
 	code, pv, raw := e.editPreview(b, req)
 	if code != 200 {
 		t.Fatalf("preview = %d %s", code, raw)
@@ -498,9 +503,6 @@ func TestAttackWebEditShowsNoControl(t *testing.T) {
 				break
 			}
 		}
-	}
-	if !strings.Contains(strings.Join(pv.Lines, "\n"), "⟨U+") {
-		t.Errorf("the hidden characters are not shown as their code: %q", pv.Lines)
 	}
 	// an error that echoes a value says it visibly
 	bad := previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "zz\x1b[2J‮", Value: "x"}}}

@@ -58,6 +58,8 @@ var (
 	tPreviewDep    = i18n.New("外すタスクを指すので一緒に外れます: %s", "taken out as they name a task taken out: %s")
 	tPreviewFPNote = i18n.New("指紋は変わります。保存したあと、もう一度中身を見て承認してください", "the fingerprint changes; once saved, look at the content again and approve it")
 	tPreviewNone   = i18n.New("変わるものはありません", "nothing changes")
+	tHiddenChars   = i18n.New("[%d] の %s は見えない文字や制御文字を含むので、web では書き換えられません (TUI で書き換えるか、送らないにしてください)",
+		"the %[2]s of [%[1]d] holds invisible or control characters, so it cannot be changed in the browser (change it in the TUI, or do not send it)")
 )
 
 // editPreview is a draft the server made and put back (preview), kept for the session.
@@ -97,6 +99,9 @@ type editField struct {
 	Value     string `json:"value"`
 	Name      string `json:"name,omitempty"`
 	Droppable bool   `json:"droppable,omitempty"`
+	// Hidden: Value is the value in another form (it holds invisible or control characters,
+	// made visible): the page does not let it be changed (hiddenChanged).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // editRow is an entry a person may add next to an entry, with its fields.
@@ -143,8 +148,9 @@ func (s *Server) editSpecs(sc readmodel.ApprovalScreen) []editSpec {
 		}
 		doc := entryDoc(op)
 		for _, f := range approval.DocFields(op) {
+			v := format.Visible(doc[f])
 			sp.Fields = append(sp.Fields, editField{Field: f, Label: label(f), Type: fieldType(op.Kind, f),
-				Value: format.Visible(doc[f]), Name: one(nameOf(op, f)), Droppable: approval.Removable(op, f)})
+				Value: v, Name: one(nameOf(op, f)), Droppable: approval.Removable(op, f), Hidden: v != doc[f]})
 		}
 		for _, f := range approval.AddableFields(op) {
 			sp.Addable = append(sp.Addable, editField{Field: f, Label: label(f), Type: fieldType(op.Kind, f)})
@@ -372,6 +378,10 @@ func (s *Server) postEditPreview(w http.ResponseWriter, r *http.Request, sess *s
 		fail(w, http.StatusConflict, tChanged.In(s.lang))
 		return
 	}
+	if f, seq := hiddenChanged(res.Before, d.Changes); f != "" {
+		fail(w, http.StatusBadRequest, tHiddenChars.F(s.lang, seq, one(f)))
+		return
+	}
 	if len(d.Exclude) > 0 {
 		d.Range = res.Range.All
 	}
@@ -389,6 +399,27 @@ func (s *Server) postEditPreview(w http.ResponseWriter, r *http.Request, sess *s
 	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, previewResponse{Preview: p.id, Lines: s.previewLines(res), Note: tPreviewFPNote.In(s.lang)})
+}
+
+// hiddenChanged is the first change (its field and entry) of a field whose value holds what
+// the page shows in another form (format.Visible: a control or invisible character, a tab):
+// the page's input holds that form, so a change of it would send the form, not the value.
+// Such a field is changed in the TUI, or not sent (Drop).
+func hiddenChanged(ops []outbox.Op, changes []app.WebChange) (string, int) {
+	for _, c := range changes {
+		if c.Drop || c.Plus {
+			continue
+		}
+		for _, op := range ops {
+			if op.ApprovalSeq != c.Seq {
+				continue
+			}
+			if v, ok := entryDoc(op)[c.Field]; ok && format.Visible(v) != v {
+				return c.Field, c.Seq
+			}
+		}
+	}
+	return "", 0
 }
 
 // previewLines word what a preview changes: each field before and after, the entries

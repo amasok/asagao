@@ -39,6 +39,7 @@
     notEditable: "この変更は書き換えられません", drop: "送らない", excludeThis: "この変更を外す",
     plus: "＋ 欄・変更を足す", plusField: "(欄)", plusRow: "(行)", candidates: "候補", undo: "×",
     nothingToSave: "変えたところがありません", saving: "保存しています…",
+    hiddenNote: "(見えない文字・制御文字を含むので、ここでは書き換えられません。TUI で書き換えてください)",
   } : {
     title: "asagao — awaiting approval",
     colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
@@ -71,6 +72,7 @@
     notEditable: "This write cannot be changed", drop: "Do not send", excludeThis: "Take this write out",
     plus: "+ Add a field or a write", plusField: "(field)", plusRow: "(write)", candidates: "Options", undo: "×",
     nothingToSave: "Nothing was changed", saving: "Saving…",
+    hiddenNote: "(holds invisible or control characters: change it in the TUI)",
   };
   const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);
@@ -366,10 +368,15 @@
       }
       const t = el("table");
       sec.appendChild(t);
+      const inputs = {}; // the inputs of the entry's fields, by field
       const fieldRow = (f, v, name, plus, extra) => {
         const tr = el("tr");
         tr.appendChild(el("td", f.label + (plus ? " ＋" : "")));
-        const inp = input(sp.seq, f, "", v, name, extra);
+        // (a value holding invisible or control characters is shown in another form: not
+        // changed here, so that form is never sent; it may still be left out)
+        const inp = f.hidden ? { node: el("span", v + "  " + W.hiddenNote, "pre dim"), get: () => v }
+          : input(sp.seq, f, "", v, name, extra);
+        inputs[f.field] = inp;
         const td = el("td");
         td.appendChild(inp.node);
         tr.appendChild(td);
@@ -396,10 +403,7 @@
         editRows.push(row);
         return inp;
       };
-      const project = () => { // the entry's project as written (for its sections)
-        const p = sp.fields.find((x) => x.field === "project");
-        return p ? p.value : "";
-      };
+      const project = () => (inputs.project ? inputs.project.get() : ""); // as written now (for its sections)
       for (const f of sp.fields) fieldRow(f, f.value, f.name, false, () => ({ project: project() }));
       // + a field it lacks, or a write next to it
       const plus = el("select");

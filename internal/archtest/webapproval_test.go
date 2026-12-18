@@ -46,6 +46,8 @@ var approvalMethodCallers = map[approvalMethod][]string{
 	// the entry point and of the passkey come first)
 	{"ApproveApproval", 2}: {"internal/store"},
 	{"DiscardApproval", 4}: {"internal/store"},
+	// a person's changes in one transaction (Issue #294 段 5): only through app.Approvals
+	{"ApplyApprovalEdits", 2}: {"internal/store"},
 }
 
 // webuiForbiddenSelectors are what internal/webui may not select, so that it approves only
