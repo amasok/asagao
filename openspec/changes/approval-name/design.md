@@ -29,17 +29,19 @@
   - 起動の `--name` だけだと、`claude mcp add -s user` (利用者のどのプロジェクトでも同じ起動) では分けられない (docs/mcp.md の登録の例の多くがこれ)。1 回ごとの引数があれば、エージェントが自分のプロジェクトの名前を渡せる。
 - 承認が要らない呼び出し (`approval = off`) では名前は使わず、どこにも残さない。答えにも出さない。
 - `--read-only` でも引数は受ける (書き込みの道具が無いので出番がないだけ)。
+- **作り方**: `auditCall` は引数を受け取らないので、`schema.go` の `addTool` の中で呼び出しの引数から `approval_name` を読み、`ValidName` で確かめてから `auditCall` に名前を渡す。入力の型は `additionalProperties: false` なので、承認待ちに積みうる道具の入力の型に `ApprovalName` の項目を足す (共有の型を使う読む道具には出さないよう、書き込みの型にだけ埋め込む)。`write_batch` は全体の引数でだけ受け、1 件ごとの `args` には受けない (1 つの承認に名前は 1 つ)。
+- **`--allow-write`**: `approval_name` は許可の対象にしない。`allow.go` の `updateTaskAlways` に入れ、`--allow-write update_task:due_on` でも名前付きの `update_task` が通り、`update_task:approval_name` という許可は「知らない引数」として断る。
 
 ### 2.3 CLI
 
 - MCP と同じ考えで、既定は環境変数 `ASAGAO_APPROVAL_NAME` (エージェントの環境に 1 回置く。MCP の起動の `--name` に当たる)、呼び出しごとの上書きは全体のフラグ `--approval-name <名前>` (root の persistent。`asagao --name` は TUI の名前なので別の名前にする。MCP の `approval_name` に当たる)。フラグが勝つ。
-- `--require-approval`・`ASAGAO_REQUIRE_APPROVAL` と同じく、TUI と `asagao web` では断る (人の入口)。
-- 形が違えば、何も書かずに終了コード 1 (引数の誤り)。環境変数の誤りも同じ (黙って捨てると、利用者の絞りから漏れたことに気づけない)。
+- TUI と `asagao web` (人の入口) では、フラグ `--approval-name` だけを断る (`--require-approval` と同じ)。環境変数は読まずに捨てる (direnv で置いたフォルダでも TUI を開ける)。
+- 形の違う値で止めるのは、承認待ちに積みうるコマンド (書き込みのコマンドと `batch run`) だけ。何も書かずに終了コード 1 (黙って捨てると、利用者の絞りから漏れたことに気づけない)。ほかのコマンド (`approval list`・`sync` など) は、環境変数の誤りを stderr に 1 行出すだけで続ける。
 - `batch run` も同じ値を使う (別のフラグは足さない)。git のフック (`post-commit`) にはフラグが届かないので、環境変数を勧める (`ASAGAO_REQUIRE_APPROVAL` と同じ書き方)。
 
 ### 2.4 名前の形
 
-- `^[A-Za-z0-9._-]{1,64}$`。大文字と小文字は別。TUI の `tuictl.ValidName` と同じ決まりを、`internal/domain/approval` の `ValidName` に置き、`tuictl.ValidName` はそれを呼ぶ (決まりを 1 か所に)。
+- `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (最初の文字は英数字)。大文字と小文字は別。`.`・`..` はブラウザが URL のパスとして畳むので (`/n/..` → `/`)、web で絞れなくなるため断る。この決まりを `internal/domain/approval` の `ValidName` に置き、TUI の `tuictl.ValidName` もそれを呼ぶ (決まりを 1 か所に)。**TUI の `asagao --name` も、記号で始まる名前を断るようになる** (今まで通った `.x`・`-x`・`_x` は起動を断る。名前は起動のたびに渡すもので、保存されたものはない)。
 - 前後の空白も含め、正規化はしない (`" prj"` は断る)。空文字は「名前なし」。
 - この形なら制御文字・文字の向きを変える文字・見えない文字は入らない。読むとき (store から) も `ValidName` を通し、合わない値 (ストアを直に書き換えたもの) は「名前なし」として読み、画面には出さない。
 
@@ -59,7 +61,7 @@ ALTER TABLE approvals ADD COLUMN name TEXT NOT NULL DEFAULT '';
 
 - `approval.Decision` に `Name string` を足し、`DecideApproval(ctx, required, by, tool, name)` で入れる。
 - `createApprovalTx` が `name` を INSERT する。もう一度 `ValidName` で確かめ、合わなければ `approval.ErrBadName` (何も積まない)。
-- `checkOpen` (同じ呼び出しで 2 件目以降を足す) は名前も同じかを見る (`by` と同じ扱い)。違えば `ErrSealed`。
+- 同じ呼び出しで 2 件目以降を足すところ (`queueOp` の `by != d.By` と `checkOpen`) は、名前も同じかを見る (`by` と同じ扱い)。違えば `ErrSealed`。
 - 名前は指紋 (`fingerprint`) と署名に入れない。送る中身ではないため。指紋に入れないので、名前を変えても承認の中身は変わらない (名前は変えられないが、ストアを書ける者が変えても送る中身に効かない)。
 - 人の書き換え (`e`・`x`・web) は名前を変えない。
 
@@ -88,6 +90,8 @@ apv_z1x2c3v4                  ヘッダーとフッターを組む        cli:ag
 
 - 承認待ちの段に「絞り」を 1 つ持つ: `全部`・`名前なし`・`<名前>` のどれか。
 - 始まり: `asagao --name X` で起動した TUI は `X`、名前の無い TUI は `全部`。
+- 持ち方: 読んだ承認 (`m.apv.items`) は全部のまま持つ。見える件 (`visible`) を絞りから作る。カーソル・`space`・`a`・`d`・`e`・`x`・一覧の行・`enter` は `visible` を使い、状況の行の数 (`approvalCounts`)・結果の知らせ・外から開いた件を探すのは全部を使う。
+- 数えるもの: 見出しの `見えている数/全部` と「ほかに N 件」は、一覧に出る状態 (承認待ち・送信中・保留・失敗・組み立てに失敗) の件。
 - `n` (承認待ちの段のとき) で選ぶ画面を出す。今の承認待ち・保留・失敗にある名前を件数つきで並べ、先頭に `全部`、名前なしがあれば `名前なし`。
 
 ```
@@ -140,17 +144,18 @@ asagao open --name prj-security --approvals              # prj-security の TUI 
 asagao open --approval apv_k3m9… --approval-name prj-security   # 絞って、その件にカーソル
 ```
 
-- `--approvals` は新しい。`--approval-name` は `--approvals` か `--approval` と一緒のときだけ (`--task` などとは断る、終了コード 1)。`--approval-name` だけでも `--approvals` とみなす。
+- `--approvals` は新しい。`--approval-name` は単独でもよく (`--approvals` とみなす)、`--approvals` と一緒にも使える。`--task`・`--project`・`--view`・`--list` と、`--approval` とは断る (終了コード 1)。
 - `--name` (TUI を選ぶ) と `--approval-name` (絞る) は別の意味で、一緒に使える。
 - 名前の無い TUI に `--approvals` だけで開くと、絞りは今のまま。
-- `--approval <id>` の件が今の絞りで隠れるときは、絞りをその件の名前 (名前なしなら `全部`) に変えて、下の行に「絞りを prj-billing に変えました」。`--approval-name` と食い違うときも同じ (件を隠して開くことはしない)。
+- `--approval <id>` (1 件) は、今の絞りでその件が見えればそのまま、隠れるときは絞りをその件の名前 (名前なしなら `全部`) に変えて、下の行に「絞りを prj-billing に変えました」(件を隠して開くことはしない)。1 件を開くときに名前は渡さない。
 - 届けるだけのとき (書きかけ・エージェントから) は、`ctrl+o` で開くときに絞りを変える。届いた知らせ `↪` の名前の欄は「承認待ち (prj-security)」。
-- tuictl の `Request` に `Approvals bool`・`ApprovalName string` を足す。TUI は `ValidName` で確かめ直し、合わなければ断る (`bad_target`)。
+- tuictl の `Request` に `Approvals bool`・`ApprovalName string` を足す (`cli/tuisock.go` で `tui.OpenRequest` に移す)。TUI は `ValidName` で確かめ直し、合わなければ断る (`bad_target`)。
+- 前の版の TUI は知らない項目のある要求を断る (`DisallowUnknownFields`)。`--approvals` を前の版の TUI に送ると `refused` (`bad_target`) になり、`asagao open` は「TUI を新しい版で起動し直してください」と添える。
 
 ### 6.2 MCP の `open_in_tui`
 
 - `approvals: true` と `approval_name` を足す (`asagao open` と同じ組み合わせの決まり)。
-- `approval_name` を省いたときは、`approvals`・`approval` のときだけ起動の `asagao mcp --name` を使う (無ければ絞りを変えない)。
+- `approval_name` は `approvals` とだけ使える (`approval` の 1 件とは断る。1 件は 6.1 のとおりその件の名前で見せる)。`approvals: true` で `approval_name` を省いたときは、起動の `asagao mcp --name` を使う (無ければ絞りを変えない)。
 - 渡す TUI の選び方 (`name`・`to_pid`) は変えない。
 
 ### 6.3 `asagao web open`
@@ -167,7 +172,8 @@ http://localhost:53122/n/prj-security?t=Zk3…
 
 - 一覧のページは `/` (全部) と `/n/<名前>`。サーバーはどちらでも同じ `index.html` を返し、ページの JS がパスから絞りを読む。
 - `/api/approvals` の項目に `name` を足す。絞るのはページの側 (見えない数を出すため、サーバーは全部を返す)。
-- 絞っているときは一覧の上に帯を出す。名前の選び (その時の一覧にある名前) で切り替えられ、選ぶと `history.pushState` で `/n/<名前>` か `/` へ。
+- 名前の選び (その時の一覧にある名前と件数。`全部`・`名前なし` は括弧付きで、名前と見分ける) は、名前の付いた承認が 1 件でもあれば `/` にも出す (全部の一覧から絞り始められる。TUI の `n` に当たる)。選ぶと `history.pushState` で `/n/<名前>` か `/` へ。
+- 帯 (「名前 X で絞っています」「ほかに N 件」「全部を見る」) は、絞っているときだけ出す。
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -216,7 +222,7 @@ http://localhost:53122/n/prj-security?t=Zk3…
 | 層 | 変えるもの |
 |---|---|
 | `internal/domain/approval` | `ValidName`・`ErrBadName`、`Decision.Name` |
-| `internal/store` | 移行、`createApprovalTx`・`checkOpen`、一覧と 1 件の読み (`approvals_view.go`) に `name` |
+| `internal/store` | 移行、`createApprovalTx`・`queueOp`・`checkOpen`、一覧と 1 件の読み (`approvals_view.go`) に `name` |
 | `internal/readmodel` | `ApprovalItem.Name`、1 件の `Name` |
 | `internal/app` | `DecideApproval` に名前、`Approvals.List` の絞り、`ApprovalCall.Name` |
 | `internal/mcpserver` | `--name` の受け取り、`approval_name` の引数、答えの `approval_name`、`list_approvals`・`get_approval`、`open_in_tui` |
@@ -234,7 +240,7 @@ http://localhost:53122/n/prj-security?t=Zk3…
 ## 12. 受け入れ条件 (テスト)
 
 1. `asagao mcp --name prj-a` で積んだ承認の `name` が `prj-a`。`approval_name: "prj-b"` を渡すと `prj-b`。
-2. 形の違う名前 (`"a b"`・65 字・`"\x1b[31m"`・`"ｐｒｊ"`・`" prj"`) は、MCP・CLI・環境変数・tuictl・webctl のどれでも断り、承認待ちも未送信も増えない。
+2. 形の違う名前 (`"a b"`・65 字・`"\x1b[31m"`・`"ｐｒｊ"`・`" prj"`・`"."`・`".."`・`"-x"`) は、MCP・CLI・環境変数・tuictl・webctl のどれでも断り、承認待ちも未送信も増えない。
 3. 承認が要らないときに名前を渡しても、何も残らず、書き込みは今までどおり。
 4. 名前は指紋に入らない (名前だけ違う 2 つの承認の中身から作る指紋が同じ)。
 5. 移行の前の承認は `name == ""` で読め、`--name` の絞りに出ない。

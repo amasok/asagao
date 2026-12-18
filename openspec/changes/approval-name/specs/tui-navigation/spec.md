@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 外から承認待ちを名前で絞って開く
-`asagao open --approvals` は動いている TUI に承認待ちの一覧を開かせ、`--approval-name <名前>` (`--approvals` か `--approval` と一緒のときだけ。単独なら `--approvals` とみなす) はその名前で絞って開かせなければならない (MUST)。MCP の `open_in_tui` は `approvals`・`approval_name` で同じことをし、`approval_name` を省くと `approvals`・`approval` のときだけ起動の `asagao mcp --name` を使う。TUI を選ぶ `--name`・`name`・`to_pid` の意味と選び方は変えない。TUI は受けた名前を確かめ直し、形が違えば断る。
+`asagao open --approvals` は動いている TUI に承認待ちの一覧を開かせ、`--approval-name <名前>` (単独でもよく、`--approvals` とみなす。`--task`・`--project`・`--view`・`--list`・`--approval` とは断る) はその名前で絞って開かせなければならない (MUST)。MCP の `open_in_tui` は `approvals`・`approval_name` で同じことをし、`approvals` で `approval_name` を省くと起動の `asagao mcp --name` を使う。TUI を選ぶ `--name`・`name`・`to_pid` の意味と選び方は変えない。TUI は受けた名前を確かめ直し、形が違えば断る。
 根拠: Issue #303 (design.md 6.1・6.2 章)
 
 #### Scenario: 名前で絞って開く
