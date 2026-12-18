@@ -276,20 +276,20 @@ func TestEditStackedOnLaterApproval(t *testing.T) {
 	}
 }
 
-// A field a stage-3 change does not touch, or an entry whose kind is not changed, is
-// refused; so is a start date on a milestone.
+// A field the kind of an entry does not have is refused, and so is a value the cache does
+// not know (a person not cached).
 func TestEditRefusesFieldsAndKinds(t *testing.T) {
 	s := editStore(t)
 	editBatch(t, s)
 	fp := shownNow(t, s)
 	var ne *approval.NotEditableError
 	if _, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 2,
-		Set: map[string]any{"parent": "t2"}}); !errors.As(err, &ne) {
-		t.Errorf("set_parent = %v", err)
+		Set: map[string]any{"due_on": "2026-12-30"}}); !errors.As(err, &ne) {
+		t.Errorf("set_parent's due_on = %v", err)
 	}
 	if _, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 4,
-		Set: map[string]any{"assignee": "u9"}}); !errors.As(err, &ne) {
-		t.Errorf("assignee = %v", err)
+		Set: map[string]any{"assignee": "u9"}}); err == nil {
+		t.Error("a person not cached was taken")
 	}
 	if _, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 9,
 		Set: map[string]any{"name": "x"}}); err == nil {

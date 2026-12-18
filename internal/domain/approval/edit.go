@@ -2,7 +2,6 @@ package approval
 
 import (
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -113,54 +112,6 @@ func IsOutside(err error) bool {
 	return errors.As(err, &o)
 }
 
-// The fields a person changes of each kind of entry in stage 3 (design-edit.md 2 章):
-// the plain ones of a task and the text of a comment. The others are stage 4's.
-var editableFields = map[outbox.Kind][]string{
-	outbox.KindCreateTask:  {"name", "notes", "html_notes", "due_on", "start_on", "completed"},
-	outbox.KindUpdateTask:  {"name", "notes", "html_notes", "due_on", "start_on", "completed"},
-	outbox.KindAddComment:  {"text", "html_text"},
-	outbox.KindUpdateStory: {"text", "html_text"},
-}
-
-// EditableFields are the fields of entry op a person may change (those of its kind that
-// its payload holds, in a fixed order; none when its kind is not changed).
-func EditableFields(op outbox.Op) []string {
-	var out []string
-	for _, k := range editableFields[op.Kind] {
-		if _, ok := op.Payload[k]; ok {
-			out = append(out, k)
-		}
-	}
-	return out
-}
-
-// Editable reports whether entry op may be changed: of a kind whose fields are, holding
-// one of them, and not maybe sent.
-func Editable(op outbox.Op) bool { return len(EditableFields(op)) > 0 && !MaybeSent(op) }
-
-// CheckEdit checks that set (field → new value) changes only fields of entry op a person
-// may change (EditableFields): the first error found, else nil.
-func CheckEdit(op outbox.Op, set map[string]any) error {
-	if MaybeSent(op) {
-		return &MaybeSentError{Seq: op.ApprovalSeq}
-	}
-	fields := EditableFields(op)
-	if len(fields) == 0 {
-		return &NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind)}
-	}
-	keys := make([]string, 0, len(set))
-	for k := range set {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		if !slices.Contains(fields, k) {
-			return &NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind), Field: k}
-		}
-	}
-	return nil
-}
-
 // FieldKey is the field a stacked entry is compared on: notes and html_notes are one (the
 // description), text and html_text one (a comment's).
 func FieldKey(k string) string {
@@ -171,18 +122,6 @@ func FieldKey(k string) string {
 		return "text"
 	}
 	return k
-}
-
-// DocFields are the fields of entry op a person writes (EditableFields by FieldKey: name,
-// notes, due_on, start_on, completed, text), each once, in order.
-func DocFields(op outbox.Op) []string {
-	var out []string
-	for _, k := range EditableFields(op) {
-		if f := FieldKey(k); !slices.Contains(out, f) {
-			out = append(out, f)
-		}
-	}
-	return out
 }
 
 // SeqList is seqs as "[1] [2]".

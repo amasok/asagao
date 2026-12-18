@@ -40,7 +40,11 @@ var (
 	tApvAbandoned = i18n.New("取り下げ", "taken back")
 	tApvShowOp    = i18n.New("%d. %s — %s (%s)", "%d. %s — %s (%s)")
 	tApvShowGroup = i18n.New("[組 %s]", "[group %s]")
-	tApvShowFP    = i18n.New("指紋: %s", "Fingerprint: %s")
+	// what a person added or removed (Issue #294 段 4a)
+	tApvShowAddedBy = i18n.New("[%s が足した変更]", "[added by %s]")
+	tApvShowAddedF  = i18n.New(" (人が足した欄)", " (added by a person)")
+	tApvShowRemoved = i18n.New("   %s: 送らないことにした (AI: %s)", "   %s: not sent (AI: %s)")
+	tApvShowFP      = i18n.New("指紋: %s", "Fingerprint: %s")
 	// what a person changed before approving it (Issue #294 段 3)
 	tApvShowEdited = i18n.New("人が書き換えました (%s、%s)。AI の値は (AI: …) で示します", "Changed by a person (%s, %s). The agent's values are shown as (AI: …)")
 	tApvShowExcl   = i18n.New("外した変更: [%d] %s %s", "Taken out: [%d] %s %s")
@@ -193,6 +197,9 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		if len(op.Groups) > 0 { // taken out together (Issue #294)
 			head += "  " + tApvShowGroup.F(l, apvOne(strings.Join(op.Groups, ", ")))
 		}
+		if op.AddedBy != "" {
+			head += "  " + tApvShowAddedBy.F(l, apvOne(op.AddedBy))
+		}
 		fmt.Fprintln(w, head)
 		named := func(v any) string {
 			s := apvValue(v)
@@ -204,7 +211,14 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 			return s
 		}
 		for _, f := range op.Fields {
+			if f.RemovedByHuman {
+				fmt.Fprintln(w, tApvShowRemoved.F(l, apvOne(f.Name), named(f.AgentAfter)))
+				continue
+			}
 			line := fmt.Sprintf("   %s: %s → %s", apvOne(f.Name), named(f.Before), named(f.After))
+			if f.AddedByHuman {
+				line += tApvShowAddedF.In(l)
+			}
 			if f.Readback != nil {
 				line += " [readback " + named(f.Readback) + "]"
 			}

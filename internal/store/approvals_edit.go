@@ -48,6 +48,7 @@ func editorOf(ctx context.Context) (approval.ApprovedBy, error) {
 
 // editedApproval is what changing an approval reads of it.
 type editedApproval struct {
+	id      string
 	account string
 	edits   approval.Edits
 	ops     []Op // in their order in it
@@ -57,7 +58,7 @@ type editedApproval struct {
 // held or failed (ErrApprovalNotReady else), with all of its entries
 // (approval.ErrIncomplete when one is gone).
 func editableApprovalTx(ctx context.Context, tx *sql.Tx, id string) (editedApproval, error) {
-	var a editedApproval
+	a := editedApproval{id: id}
 	var state, sealed, raw string
 	var building, count int
 	err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, building, op_count, edits FROM approvals WHERE id = ?", id).
@@ -130,23 +131,96 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		if !ok {
 			return &approval.NoEntryError{Seq: r.Seq}
 		}
-		if err := approval.CheckEdit(op, r.Set); err != nil {
+		set := maps.Clone(r.Set)
+		cfSet, hasCF := set["custom_fields"].(map[string]any)
+		delete(set, "custom_fields")
+		if err := approval.CheckEdit(op, set, r.Remove...); err != nil {
 			return err
+		}
+		if hasCF && op.Kind != OpCreateTask {
+			return &approval.NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind), Field: "custom_fields"}
 		}
 		cur := outbox.PayloadFields(op) // (the values it had: read before it changes)
-		set := map[string]any{}
-		for k, v := range r.Set {
-			if !sameJSON(cur[k], v) {
-				set[k] = v
+		next := op
+		outbox.OwnPayload(&next)
+		next.Base = maps.Clone(op.Base)
+		if next.Base == nil {
+			next.Base = map[string]any{}
+		}
+		var touched, drop []string
+		upd := map[string]any{}
+		for _, k := range slices.Sorted(maps.Keys(set)) {
+			if set[k] == nil && !(op.Kind == OpSetCustomField && k == "value") { // (a field not sent is removed: Remove; a field's value none clears it)
+				return &approval.NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind), Field: k}
+			}
+			if old, ok := outbox.Field(op, k); ok && sameJSON(old, set[k]) {
+				continue
+			}
+			upd[k] = set[k]
+			touched = append(touched, k)
+		}
+		for _, k := range r.Remove {
+			if _, ok := outbox.Field(op, k); ok && !slices.Contains(touched, k) {
+				drop = append(drop, k)
+				touched = append(touched, k)
 			}
 		}
-		if len(set) == 0 {
-			return nil
+		if hasCF && len(cfSet) > 0 {
+			v, _ := outbox.Field(op, "custom_fields")
+			was, _ := v.(map[string]any)
+			project := outbox.FieldStr(op, "project")
+			if p, ok := upd["project"].(string); ok {
+				project = p
+			}
+			now, err := createFieldsTx(ctx, tx, project, was, cfSet)
+			if err != nil {
+				return err
+			}
+			if !sameJSON(was, now) {
+				if len(now) == 0 {
+					drop = append(drop, "custom_fields")
+				} else {
+					upd["custom_fields"] = now
+				}
+				touched = append(touched, "custom_fields")
+			}
 		}
-		if err := checkEditDatesTx(ctx, tx, op, set); err != nil {
+		if err := outbox.MergeFields(&next, upd); err != nil {
 			return err
 		}
-		if err := stackedLaterTx(ctx, tx, op, slices.Collect(maps.Keys(set)), nil); err != nil {
+		if err := outbox.DropFields(&next, drop...); err != nil {
+			return err
+		}
+		if len(touched) == 0 {
+			return nil
+		}
+		if nothingLeft(next) {
+			return &approval.NothingLeftError{Seq: op.ApprovalSeq}
+		}
+		if err := outbox.CheckFields(op.Kind, next.Payload); err != nil {
+			return err
+		}
+		if err := checkEntryTx(ctx, tx, a, op, &next, touched); err != nil {
+			return err
+		}
+		dates := map[string]any{}
+		for _, k := range []string{"start_on", "due_on", "resource_subtype"} {
+			if slices.Contains(touched, k) {
+				v, ok := outbox.Field(next, k)
+				if !ok {
+					v = zeroField(k)
+				}
+				dates[k] = v
+			}
+		}
+		if err := checkEditDatesTx(ctx, tx, op, dates); err != nil {
+			return err
+		}
+		keys := touched
+		if op.Kind != OpUpdateTask && op.Kind != OpCreateTask {
+			keys = append(entryKeys(op), entryKeys(next)...)
+		}
+		if err := stackedLaterTx(ctx, tx, op, keys, nil); err != nil {
 			return err
 		}
 		key := strconv.Itoa(r.Seq)
@@ -154,33 +228,48 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 			a.edits.Entries = map[string]approval.EntryEdit{}
 		}
 		ee := a.edits.Entries[key]
-		if ee.AgentAfter == nil {
-			ee.AgentAfter = map[string]any{}
-		}
-		for k := range set {
-			if _, kept := ee.AgentAfter[k]; !kept { // the agent's: the first value only
-				ee.AgentAfter[k] = cur[k]
+		var addedFields []string
+		for _, k := range touched {
+			had, has := outbox.Field(op, k)
+			to, holds := outbox.Field(next, k)
+			ee.Touch(k, had, has, to, holds, sameJSON)
+			if !has && holds && slices.Contains(ee.Added, k) {
+				addedFields = append(addedFields, key+":"+k)
 			}
 		}
-		a.edits.Entries[key] = ee
-		// (op is this transaction's own read: its payload changes in place, as its kind's
-		// struct takes the fields)
-		next := op
-		if err := outbox.MergeFields(&next, set); err != nil {
-			return err
+		if ee.Empty() {
+			delete(a.edits.Entries, key)
+		} else {
+			a.edits.Entries[key] = ee
+		}
+		if len(a.edits.Entries) == 0 {
+			a.edits.Entries = nil
 		}
 		b, err := json.Marshal(next.Payload)
 		if err != nil {
 			return err
 		}
+		// (the payload first: what is queued on the task is applied again from the outbox)
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET payload = ? WHERE id = ?", string(b), op.ID); err != nil {
 			return err
 		}
-		if err := applyEditTx(ctx, tx, op, next, set); err != nil {
+		if err := refreshEntryTx(ctx, tx, op, &next, touched); err != nil {
+			return err
+		}
+		if err := saveBaseTx(ctx, tx, op.ID, next.Base); err != nil {
+			return err
+		}
+		if op.Kind == OpAddComment || op.Kind == OpUpdateStory {
+			if err := applyEditTx(ctx, tx, op, next); err != nil {
+				return err
+			}
+		}
+		if err := rebaseSameApprovalTx(ctx, tx, a, op, next, touched); err != nil {
 			return err
 		}
 		recordEdit(who, tx, cur, op.Base, next)
-		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits, []int{r.Seq})
+		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits,
+			approval.EditStep{Seqs: []int{r.Seq}, AddedFields: addedFields})
 	})
 	return changed, err
 }
@@ -215,26 +304,10 @@ func checkEditDatesTx(ctx context.Context, tx *sql.Tx, op Op, set map[string]any
 	return task.CheckDates(start, due, cleared)
 }
 
-// applyEditTx shows in the cache what entry next (op changed: the fields set) does, and
-// applies again what was queued later on the same task.
-func applyEditTx(ctx context.Context, tx *sql.Tx, op, next Op, set map[string]any) error {
+// applyEditTx shows in the cache what a comment's entry next (op changed) does, and
+// applies again what was queued later on the same task (a task's entries: refreshEntryTx).
+func applyEditTx(ctx context.Context, tx *sql.Tx, op, next Op) error {
 	switch op.Kind {
-	case OpUpdateTask:
-		base := map[string]any{}
-		for k := range set {
-			if v, ok := op.Base[k]; ok {
-				base[k] = v
-			}
-		}
-		if err := applyFields(ctx, tx, op.TaskGID, base, time.Time{}); err != nil {
-			return err
-		}
-		return reapplyUpdates(ctx, tx, op.TaskGID)
-	case OpCreateTask:
-		if err := applyFields(ctx, tx, op.TaskGID, set, time.Time{}); err != nil {
-			return err
-		}
-		return reapplyUpdates(ctx, tx, op.TaskGID)
 	case OpAddComment:
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](next)
 		if p.StoryGID != "" {
@@ -262,12 +335,13 @@ func recordEdit(ctx context.Context, tx *sql.Tx, had, base map[string]any, next 
 	buf.lines = append(buf.lines, pendingLine{ctx, r})
 }
 
-// finishEditTx writes who changed approval id (by, at) and what (edits, with the step of
-// the entries seqs), and makes its summary and fingerprint again. The cache changed: a
-// running TUI reads it again (Asana's revision).
-func finishEditTx(ctx context.Context, tx *sql.Tx, id string, by approval.ApprovedBy, at time.Time, edits *approval.Edits, seqs []int) error {
+// finishEditTx writes who changed approval id (by, at) and what (edits, with step: the
+// entries changed and what was added), and makes its summary and fingerprint again. The
+// cache changed: a running TUI reads it again (Asana's revision).
+func finishEditTx(ctx context.Context, tx *sql.Tx, id string, by approval.ApprovedBy, at time.Time, edits *approval.Edits, step approval.EditStep) error {
 	t := formatTime(at)
-	edits.AddStep(approval.EditStep{By: string(by), At: t, Seqs: seqs})
+	step.By, step.At = string(by), t
+	edits.AddStep(step)
 	doc, err := edits.JSON()
 	if err != nil {
 		return err
@@ -354,17 +428,17 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 		}
 		return nil
 	}
-	later, err = opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ? AND "+stackedKindsIn,
-		append([]any{op.TaskGID, op.ID, outbox.StateSent, op.ApprovalID}, stackedKinds...)...)
+	later, err = opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ?",
+		op.TaskGID, op.ID, outbox.StateSent, op.ApprovalID)
 	if err != nil {
 		return err
 	}
 	slices.SortStableFunc(later, func(a, b Op) int { return int(a.ID - b.ID) })
 	for _, l := range later {
-		if skip[l.ID] {
+		if skip[l.ID] || l.Kind == OpCreateTask {
 			continue
 		}
-		for _, k := range fieldKeys(l) {
+		for _, k := range entryKeys(l) {
 			if want[approval.FieldKey(k)] {
 				return &approval.StackedError{ID: l.ApprovalID, Field: approval.FieldKey(k)}
 			}
@@ -382,7 +456,7 @@ func editKeys(op Op) []string {
 	case OpAddComment, OpUpdateStory:
 		return []string{"text"}
 	}
-	return fieldKeys(op)
+	return entryKeys(op)
 }
 
 // ApprovalExcludeRange is what taking entries seqs of approval id out takes with them
@@ -548,16 +622,20 @@ func (s *Store) ExcludeApprovalEntries(ctx context.Context, r readmodel.ExcludeR
 		}
 		step++
 		for _, op := range inside {
-			agent := outbox.PayloadFields(op) // (a map of its own)
-			if agent == nil {
-				agent = map[string]any{}
-			}
 			key := strconv.Itoa(op.ApprovalSeq)
-			maps.Copy(agent, a.edits.Entries[key].AgentAfter)
+			ee := a.edits.Entries[key]
 			delete(a.edits.Entries, key)
+			if a.edits.AddedRow(op.ApprovalSeq) { // a person's: gone, not kept (design-fields.md 6.2)
+				a.edits.AddedRows = slices.DeleteFunc(a.edits.AddedRows, func(s int) bool { return s == op.ApprovalSeq })
+				continue
+			}
+			agent := ee.AgentPayload(outbox.PayloadFields(op)) // (a map of its own)
 			a.edits.Excluded = append(a.edits.Excluded, approval.ExcludedEntry{Seq: op.ApprovalSeq, Kind: string(op.Kind),
 				Target: op.TaskGID, AgentAfter: agent, Step: step, OutboxID: op.ID, Place: op.Place, Base: op.Base,
-				Payload: op.Payload, CreatedAt: op.CreatedAt})
+				Payload: op.Payload, CreatedAt: op.CreatedAt, Edit: ee})
+		}
+		if len(a.edits.AddedRows) == 0 {
+			a.edits.AddedRows = nil
 		}
 		if len(a.edits.Entries) == 0 {
 			a.edits.Entries = nil
@@ -568,7 +646,7 @@ func (s *Store) ExcludeApprovalEntries(ctx context.Context, r readmodel.ExcludeR
 		if _, err := tx.ExecContext(ctx, "UPDATE approvals SET op_count = max(0, op_count - ?) WHERE id = ?", len(inside), r.ID); err != nil {
 			return err
 		}
-		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits, rng.All)
+		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits, approval.EditStep{Seqs: rng.All})
 	})
 	return changed, err
 }

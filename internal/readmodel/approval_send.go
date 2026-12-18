@@ -89,15 +89,64 @@ type ApproveRequest struct {
 
 // EditRequest is a person's change of entry Seq of approval ID (Issue #294,
 // design-edit.md 3.1): the fingerprint shown and the before of each entry it was made
-// with, and the fields changed with their new values (Set: keys of the entry's payload).
-// Who changes it is the store's to say (from the context).
+// with, and the fields changed with their new values (Set: keys of the entry's payload;
+// one it lacks is added) and those removed (Remove: not sent). Who changes it is the
+// store's to say (from the context).
 type EditRequest struct {
 	ID          string
 	Fingerprint string
 	Before      map[int]map[string]any
 	Seq         int
 	Set         map[string]any
+	Remove      []string
 	At          time.Time
+}
+
+// AddRow is an entry a person adds to an approval (design-fields.md 6 章): of Kind, for
+// task Target (one the approval changes or creates), with Fields (its kind's payload,
+// checked as its struct).
+type AddRow struct {
+	Kind   string
+	Target string
+	Fields map[string]any
+}
+
+// AddRowsRequest is a person's adding of entries Rows to approval ID, with what was shown.
+type AddRowsRequest struct {
+	ID          string
+	Fingerprint string
+	Before      map[int]map[string]any
+	Rows        []AddRow
+	At          time.Time
+}
+
+// RestoreRequest is a person's putting back of the entries of approval ID taken out at
+// step Step (one taking out: its entries come back together), with what was shown.
+type RestoreRequest struct {
+	ID          string
+	Fingerprint string
+	Before      map[int]map[string]any
+	Step        int
+	At          time.Time
+}
+
+// EditOptionsQuery asks for the values a person may choose for a field of type Type
+// (approval.FieldType, or "custom_field": the custom fields to add) of an entry of
+// approval ID for task Target: the sections of Project, the custom types of Project (else
+// the task's projects), the statuses of CustomType, the options of field FieldGID.
+type EditOptionsQuery struct {
+	ID, Target, Type              string
+	Project, CustomType, FieldGID string
+}
+
+// EditOption is a value a person may choose for a field of an approval's entry (a person,
+// a project, a section, a task, a tag, an option): its gid and name. Local is a task the
+// approval creates (its number Seq).
+type EditOption struct {
+	GID   string `json:"gid"`
+	Name  string `json:"name"`
+	Local bool   `json:"local,omitempty"`
+	Seq   int    `json:"seq,omitempty"`
 }
 
 // ExcludeRequest is a person's taking out of entries Seqs of approval ID (design-edit.md

@@ -65,6 +65,11 @@ type ApprovalOpView struct {
 	// AgentAfter are the agent's values of what a person changed that is not among Fields
 	// (a create's items, a comment's text), by the payload's key (absent when no one did).
 	AgentAfter map[string]any `json:"agent_after,omitempty"`
+	// AddedBy is who added the entry, when a person did (user:tui, user:web; Issue #294
+	// design-fields.md 6.3): no agent wrote it.
+	AddedBy string `json:"added_by,omitempty"`
+	// AddedFields are the payload keys a person added to it that are not among Fields.
+	AddedFields []string `json:"added_fields,omitempty"`
 }
 
 // ApprovalTarget is what an entry changes: its gid, and its name as Asana has it (not a
@@ -83,6 +88,10 @@ type ApprovalFieldView struct {
 	Readback any `json:"readback,omitempty"`
 	// AgentAfter is the agent's value of a field a person changed (absent when no one did).
 	AgentAfter any `json:"agent_after,omitempty"`
+	// AddedByHuman: a person added the field (the agent did not write it).
+	AddedByHuman bool `json:"added_by_human,omitempty"`
+	// RemovedByHuman: a person removed the field (it is not sent; AgentAfter is the agent's).
+	RemovedByHuman bool `json:"removed_by_human,omitempty"`
 }
 
 // ApprovalEdited is what a person changed of an approval before approving it (Issue #294,
@@ -99,6 +108,9 @@ type ApprovalEditStep struct {
 	By   string `json:"by"`
 	At   string `json:"at"`
 	Seqs []int  `json:"seqs"`
+	// Added are the entries it added, AddedFields the fields ("seq:field").
+	Added       []int    `json:"added,omitempty"`
+	AddedFields []string `json:"added_fields,omitempty"`
 }
 
 // ApprovalExcludedView is an entry a person took out.
