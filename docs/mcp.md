@@ -95,7 +95,7 @@ flowchart LR
 | ツール | 内容 |
 |--------|------|
 | `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`resource_subtype`（種類）と `custom_fields`（プロジェクトのカスタムフィールド）も 1 回で決められる（[`create_task` の種類とカスタムフィールド](#create_task-の種類とカスタムフィールド)）。`local_only: true` でローカルのタスク（[作り先](#作り先)） |
-| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on` だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
+| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`）だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。ローカルのタスクはローカルのプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
@@ -181,7 +181,7 @@ flowchart LR
 - 種類・フィールドのどれかが誤っていれば、何も書きません。種類とフィールドは作成と同じ 1 回の書き込みなので、[承認待ち](#承認待ちwrite-approval)では 1 件にまとまります（カスタムタイプを渡すと、その 1 件に作成とカスタムタイプの 2 行）。承認待ちの作成に、あとから別の呼び出しで種類やフィールドを足すことはできません。
 - [確認札](#カスタムフィールドの追記と確認札)は要りません（`require_confirm` が必須でも、作成のフィールドは対象外です）。
 - 送るときに Asana がフィールドを断ったら（プランに無い 402 なら全部、フィールドか選択肢を名指しした 400・403・422 ならそのフィールドだけ）、フィールドを外してタスクを作り、外したものを取りやめた変更として残します。402 のあとしばらくは、フィールド付きの作成を積む前に断ります。承認待ちの作成なら送らずに保留にするので、捨ててフィールドなしで作り直してください。
-- `local_only: true` では `resource_subtype` は断り、`custom_fields` は Asana のプロジェクトかタスクに置くときだけ、その置き先のフィールドのローカルの値として書きます（[ローカルのタスク](local.md#カスタムフィールドの値)）。
+- `local_only: true` では `resource_subtype` は `default_task` と `milestone` だけを受けます（承認とカスタムタイプは断ります。[ローカルのマイルストーン](local.md#マイルストーン)）。`custom_fields` は Asana のプロジェクトかタスクに置くときだけ、その置き先のフィールドのローカルの値として書きます（[ローカルのタスク](local.md#カスタムフィールドの値)）。
 
 ### 書き込みの記録
 
@@ -245,7 +245,7 @@ Asana に送らない[ローカルだけのタスク](local.md)を、MCP から�
 | ツール | `desk:` のとき |
 |---|---|
 | `create_task` | 上の作り先の表 |
-| `update_task` | `name`・`notes`・`completed`・`due_on`・`start_on` だけ（`assignee: "me"` は何もせず受け付ける）。ほかはエラー |
+| `update_task` | `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`。開始日のあるタスクをマイルストーンにするときは `start_on: ""` も）だけ（`assignee: "me"` は何もせず受け付ける）。ほかはエラー |
 | `delete_task` | サブタスクとコメントごとすぐ消す（outbox に積まない）。消したものは backups に残り、利用者が TUI から戻せる。`dry_run` も使える。**自分が作業メモとして作ったローカルのタスクは、聞かずに消してよい** |
 | `move_task` | ローカルの中で動かす（`section`・`project`・`insert_before` / `insert_after`）。Asana のプロジェクト・セクションへはエラーで `send_to_asana` を案内 |
 | `set_parent` | ローカルのタスクどうし、または Asana のタスクの下へ（`parent` を空にすると親から外す。Asana のタスクに付いたローカルのタスクは外せないので、`move_task` でローカルのプロジェクトへ） |
@@ -263,7 +263,7 @@ Asana に送らない[ローカルだけのタスク](local.md)を、MCP から�
 ローカルのタスクが持たない項目を渡すと、こう断ります:
 
 ```
-task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first
+task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first
 ```
 
 ### Asana のタスクに付けるローカルのサブタスクと会話
@@ -302,11 +302,12 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 | `include_subtasks` | bool | 既定 true。false のサブタスクはローカルに残す |
 | `include_comments` | bool | **既定 false**。ローカルのコメントには調べたことのメモやパスが入りやすいので、利用者が見ていないものを公開しない |
 | `with_subtask_fields` | bool | 既定 false。Asana のサブタスクになるタスクのローカルのカスタムフィールドの値も送る（そのフィールドのプロジェクトにも入れる）。false の値はメモのタスクに残す |
-| `dry_run` | bool | 上げるタスクと、コメントの数と各コメントの先頭だけを返す |
+| `dry_run` | bool | 上げるタスク（`gid`・`name`・種類の `resource_subtype`）と、コメントの数と各コメントの先頭だけを返す |
 
 - タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定します。`.asana.json` などからは推測しません。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクだけは、省くと置いたところ（プロジェクトとセクション、付けた先のタスク）に上げます。置いたタスクはいつもサブタスクごとです。
 - ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送ります。送らない値は `dropped_fields`（`dry_run` でも）に `reason`（`not_in_destination`・`option_not_usable`・`read_only`・`detached`・`subtask`・`other_project`）付きで返り、上げ終えるとメモのタスクに残ります。`with_subtask_fields` で入れたプロジェクトは `subtask_projects` に返ります。Asana が値のせいで断ると、タスクはローカルに戻ります。
 - 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`。オフラインなら `task_gid` は `local:…`・`sent: false` で、次の同期で送ります。`moved` はローカルの gid ごとの行き先（サブタスクも）、`kept_local` はローカルに残したもの（上げなかったサブタスクとコメント）。残したコメントは、上げ終えたときにローカルの「「<名前>」のメモ」に移ります。
+- 種類はそのまま上げます。マイルストーン（サブタスクも）は Asana でもマイルストーンとして作ります。`dry_run` の `tasks`（プロジェクトを上げるときも）の各タスクには、`default_task` も含めていつも `resource_subtype` が付きます。開始日のあるマイルストーンがあると、何も上げずに断ります（開始日を消してから上げ直します）。
 - 2 回呼んでも 1 回だけ上げます。2 回目は 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返します。
 - ローカルのプロジェクトを上げるのはオンラインのときだけです。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
 - 前に上げた結果が分からないタスク（Asana にあるか確かめ中）は、確かめるまで断ります。
@@ -321,7 +322,7 @@ Asana のタスクを、説明・サブタスク・コメントごとローカ�
 | `project` / `section` | string | 写し先のローカルのプロジェクト・セクション。省くと「作業メモ」 |
 | `include_subtasks` / `include_comments` | bool | 既定 true |
 
-返り値: `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`。`dropped` は写せなかったものです。MCP には「移す」（Asana から消す）はありません。消したいときは、このあと今の `delete_task`（確認の流れのまま）を呼びます。
+返り値: `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`。`dropped` は写せなかったものです。マイルストーンはマイルストーンのまま写し（開始日は写さない）、承認とカスタムタイプのタスクはふつうのタスクとして写して `dropped` に `resource_subtype` を入れます。MCP には「移す」（Asana から消す）はありません。消したいときは、このあと今の `delete_task`（確認の流れのまま）を呼びます。
 
 ### `delete_local_project`
 
@@ -443,7 +444,8 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - 何回でも書けて、足し合わせます。`update_task` と `update_task:completed` を両方書けば `update_task` を全部許し、`custom_fields=PR` と `custom_fields` を両方書けば欄を問わず許します。
 - 引数で絞れるのは `update_task` だけです。ほかの道具は道具ごとに許します。許した道具は、1 回で多くを書くもの（`duplicate_project` など）でも全部書けます。
 - `gid`・`dry_run`・`confirm` は、`update_task` を少しでも許せば使えます。`append_separator` は `append_custom_fields` を許せば使えます。`add_missing_options`（欄に選択肢を足す。プロジェクトの欄の定義を変える）は、`custom_fields` を許しただけでは使えず、`update_task:add_missing_options` と書いたときだけ使えます。
-- `create_task` を許しても、その `resource_subtype`・`custom_fields` は `update_task` の同じ引数の許可に従います（`update_task` を道具ごと許していれば全部）。`resource_subtype` には `update_task:resource_subtype`（カスタムタイプなら `update_task:custom_type` も）、フィールドには `update_task:custom_fields=<欄>` が要ります。許していなければ、何も作らずに `create_task: …` で断ります。
+- `create_task` を許しても、その `resource_subtype`・`custom_fields` は `update_task` の同じ引数の許可に従います（`update_task` を道具ごと許していれば全部）。`resource_subtype` には `update_task:resource_subtype`（カスタムタイプなら `update_task:custom_type` も）、フィールドには `update_task:custom_fields=<欄>` が要ります。許していなければ、何も作らずに `create_task: …` で断ります。ローカルのタスク（`local_only: true`）を種類付きで作るときも同じです。
+- `copy_to_local` と `send_to_asana` を許したサーバーでは、`resource_subtype` を許していなくても、Asana のマイルストーンを写して上げればマイルストーンを作れます（この 2 つは上げるもの・写すもの全部を任せる道具です。ローカルのカスタムフィールドの値を上げるのと同じ扱い）。
 - `custom_fields` と `append_custom_fields` は別々に許します。`append_custom_fields=PR` だけなら PR の欄に足せますが、上書きと消去はできません。
 - 欄は名前か gid で書き、カンマで区切ります（前後の空白は除きます）。名前にカンマを含む欄は gid で書きます。`--allow-write` の値そのものはカンマで割りません（1 つの値に 1 つの許可）。
 - 欄は、渡された文字列ではなく、解決した欄で比べます。解決した欄の gid か名前（前後の空白を除き、大文字小文字を区別しない）が許可の値と同じなら許します。gid や部分の名前で別の欄を指して抜けることはできません。

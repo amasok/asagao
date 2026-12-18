@@ -97,7 +97,7 @@ None of these is available with `--read-only`.
 | Tool | What it does |
 |--------|------|
 | `create_task` | Creates a task (`start_on` for a start date too; it needs `due_on`). `resource_subtype` (its type) and `custom_fields` (the project's custom fields) can be given in the same call ([Type and custom fields of `create_task`](#type-and-custom-fields-of-create_task)). `local_only: true` for a local-only task ([Where tasks are created](#where-tasks-are-created)) |
-| `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`. For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
+| `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`, `resource_subtype` (`default_task` or `milestone`). For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
 | `duplicate_task` / `upload_attachment` | Duplicates a task / attaches a file (the folders it can send from are [below](#upload-folders)) |
 | `delete_attachment` | Deletes an attachment (cannot be undone once sent; show the attachment with `dry_run` and ask the user first. [`dry_run` of the deletes](#dry_run-of-the-deletes)) |
 | `move_task` | Moves a task to another section, or reorders it in its section (`insert_before` / `insert_after`). A local-only task moves within local projects (with only `project`, to its first section) |
@@ -183,7 +183,7 @@ With `update_task`, you can append to a text field, and check the value before a
 - If the type or a field is wrong, nothing is written. The type and the fields are one write with the create, so [awaiting approval](#awaiting-approval-write-approval) they make one approval (with a custom type, that approval has two entries: the create and the custom type). A type or fields cannot be added by another call to a create awaiting approval.
 - No [confirm token](#appending-to-custom-fields-and-confirm-tokens) is needed (even with `require_confirm`, the fields of a create are not covered).
 - When Asana refuses the fields as it is sent (a 402 for a plan without them: all of them; a 400, 403 or 422 naming a field or an option: that field only), the task is created without them, and what was taken out is kept as a dropped change. For a while after a 402, a create with fields is refused before it is queued. A create awaiting approval is held instead of sent: discard it and create the task again without the fields.
-- With `local_only: true`, `resource_subtype` is refused, and `custom_fields` is taken only when the task is placed in an Asana project or task: it becomes the local values of the fields of where it is placed ([local-only tasks](local.md#custom-field-values)).
+- With `local_only: true`, `resource_subtype` takes `default_task` and `milestone` only (an approval and a custom type are refused; [local milestones](local.md#milestones)). `custom_fields` is taken only when the task is placed in an Asana project or task: it becomes the local values of the fields of where it is placed ([local-only tasks](local.md#custom-field-values)).
 
 ### The record of the writes
 
@@ -247,7 +247,7 @@ Names are resolved separately depending on `local_only` so that a partial match 
 | Tool | With `desk:` |
 |---|---|
 | `create_task` | The table above |
-| `update_task` | Only `name`, `notes`, `completed`, `due_on`, `start_on` (`assignee: "me"` is accepted and does nothing). Anything else is an error |
+| `update_task` | Only `name`, `notes`, `completed`, `due_on`, `start_on`, `resource_subtype` (`default_task` or `milestone`; to make a task with a start date a milestone, pass `start_on: ""` too) (`assignee: "me"` is accepted and does nothing). Anything else is an error |
 | `delete_task` | Deletes it at once with its subtasks and comments (nothing is queued in the outbox). What was deleted is kept in backups, and the user can bring it back from the TUI. `dry_run` works too. **You may delete, without asking, local-only tasks you created as working notes** |
 | `move_task` | Moves it within local (`section`, `project`, `insert_before` / `insert_after`). To an Asana project or section: an error pointing to `send_to_asana` |
 | `set_parent` | Under another local-only task, or under an Asana task (an empty `parent` takes it out of its parent. A local-only task on an Asana task cannot be taken out: `move_task` it to a local project) |
@@ -265,7 +265,7 @@ Names are resolved separately depending on `local_only` so that a partial match 
 A field a local-only task does not have is refused like this:
 
 ```
-task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); create it in Asana, or send_to_asana it first
+task desk:8f3a…: assignee, tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first
 ```
 
 ### Local subtasks and threads on Asana tasks
@@ -303,11 +303,12 @@ Sends a local-only task (with its subtasks) or a local project to Asana. Other p
 | `include_subtasks` | bool | Default true. When false, the subtasks stay local |
 | `include_comments` | bool | **Default false**. Local comments tend to hold notes on findings and paths; do not publish what the user has not seen |
 | `with_subtask_fields` | bool | Default false. Also sends the local custom field values of tasks that become Asana subtasks (adding them to those fields' projects). When false, the values stay in the memo task |
-| `dry_run` | bool | Returns the tasks to be sent, and the number of comments with the start of each |
+| `dry_run` | bool | Returns the tasks to be sent (`gid`, `name`, and the type in `resource_subtype`), and the number of comments with the start of each |
 
 - To send a task, give exactly one of `project`, `parent` or `my_tasks`. It is not guessed from `.asana.json` or anything else. Only a local-only task put in an Asana project or on an Asana task goes, without them, where it was put (the project and section, or the task it is on); such a task always goes with its subtasks.
 - Local custom field values are sent along where the destination can use them. Those not sent come back in `dropped_fields` (in `dry_run` too) with a `reason` (`not_in_destination`, `option_not_usable`, `read_only`, `detached`, `subtask`, `other_project`), and once sent they are kept in the memo task. The projects added by `with_subtask_fields` come back in `subtask_projects`. If Asana refuses because of a value, the task goes back to local.
 - Returns `{"task_gid": "<gid it was sent as>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`. Offline, `task_gid` is `local:…` and `sent: false`, and it is sent on the next sync. `moved` gives each local gid's destination (subtasks too); `kept_local` what stayed local (the subtasks and comments not sent). The comments kept are moved, once sending is done, into a local memo named after the task.
+- The type is kept. A milestone (a subtask too) is created as a milestone in Asana. Each task in `dry_run`'s `tasks` (when sending a project too) always has `resource_subtype`, `default_task` included. If there is a milestone with a start date, nothing is sent and it is refused (remove the start date and send it again).
 - Calling it twice sends once. The second call returns the first's `task_gid` and `moved` with `note: "already sent"`.
 - Local projects are sent only when online. Returns `{"project_gid": "...", "moved": [...], "progress": "12/12"}`.
 - A task whose earlier send has an unknown result (being checked against Asana) is refused until it is checked.
@@ -322,7 +323,7 @@ Copies an Asana task to local, with its description, subtasks and comments. Asan
 | `project` / `section` | string | The local project and section to copy into. Without them, "Work notes" (or "作業メモ") |
 | `include_subtasks` / `include_comments` | bool | Default true |
 
-Returns `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`. `dropped` is what could not be copied. MCP has no "move" (removing it from Asana). To remove it, call the usual `delete_task` afterwards (with its usual confirmation).
+Returns `{"task_gid": "desk:…", "local_only": true, "sent": false, "dropped": ["attachments: 2", "assignee", "tags", "custom_fields"]}`. `dropped` is what could not be copied. A milestone is copied as a milestone (without its start date); an approval or a custom type task is copied as a plain task, with `resource_subtype` in `dropped`. MCP has no "move" (removing it from Asana). To remove it, call the usual `delete_task` afterwards (with its usual confirmation).
 
 ### `delete_local_project`
 
@@ -444,7 +445,8 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - It can be given any number of times, and the allowances add up. `update_task` together with `update_task:completed` allows all of `update_task`; `custom_fields=PR` together with `custom_fields` allows any field.
 - Only `update_task` can be narrowed to arguments. Other tools are allowed whole; a tool allowed can write everything it writes in one call (`duplicate_project` and so on).
 - `gid`, `dry_run` and `confirm` come with any allowance of `update_task`. `append_separator` comes with `append_custom_fields`. `add_missing_options` (adds options to a field, which changes the project's field definition) does not come with `custom_fields`: only `update_task:add_missing_options` allows it.
-- Allowing `create_task` does not allow more than `update_task`'s same arguments: its `resource_subtype` and `custom_fields` follow them (all of them when `update_task` is allowed as a tool). `resource_subtype` needs `update_task:resource_subtype` (and `update_task:custom_type` for a custom type), a field needs `update_task:custom_fields=<field>`. Otherwise nothing is created and the call is refused with `create_task: …`.
+- Allowing `create_task` does not allow more than `update_task`'s same arguments: its `resource_subtype` and `custom_fields` follow them (all of them when `update_task` is allowed as a tool). `resource_subtype` needs `update_task:resource_subtype` (and `update_task:custom_type` for a custom type), a field needs `update_task:custom_fields=<field>`. Otherwise nothing is created and the call is refused with `create_task: …`. The same goes for creating a local-only task (`local_only: true`) with a type.
+- A server that allows `copy_to_local` and `send_to_asana` can make a milestone by copying an Asana milestone and sending it, even if `resource_subtype` is not allowed (these two tools are trusted with everything they copy or send, as with sending local custom field values).
 - `custom_fields` and `append_custom_fields` are allowed separately. With only `append_custom_fields=PR`, text can be added to the PR field, but it cannot be overwritten or cleared.
 - Fields are given by name or gid, separated by commas (spaces around them are trimmed). Give a field whose name has a comma by its gid. The value of `--allow-write` itself is not split at commas (one allowance per value).
 - Fields are compared after they are resolved, not as the strings passed: a field is allowed when its gid or its name (spaces around trimmed, case ignored) equals a value allowed. A gid or a part of a name cannot point at another field to get through.

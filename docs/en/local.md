@@ -18,9 +18,9 @@ Projects and tasks kept only on this computer, never sent to Asana. An AI agent'
 | Sent to Asana? | No. A sync does not take it there | Yes (offline, on the next sync) |
 | Mark | `⌂` (a house) and blue | None. `↑` on changes not sent yet |
 | Visible to others? | No. No one is notified | Yes |
-| Fields it can have | Name, description (Markdown), completed, due date, start date, subtasks, comments, sections, links to GitHub PRs | All |
+| Fields it can have | Name, description (Markdown), completed, due date, start date, type (task or milestone), subtasks, comments, sections, links to GitHub PRs | All |
 
-- It cannot have assignees, tags, followers, custom fields, attachments or dependencies. To add them, [send it](#sending-to-asana) to Asana first.
+- It cannot have assignees, tags, followers, custom fields, attachments or dependencies. Its type cannot be an approval or a [custom type](features.md#custom-types). To add them, [send it](#sending-to-asana) to Asana first.
 - It can be read and written offline, and without being logged in.
 - When you use GitHub, PRs can be linked to it (write `desk:<id>` in the PR's body, or link it by hand; see [GitHub](github.md#how-tasks-are-linked)). They show in the detail's "Pull requests" part, as the `[PR …]` mark in lists, and in `task show` and `get_task`.
 - It is not tied to a workspace or an account. When you send it, you choose the destination in the account you are logged in to at that time.
@@ -160,8 +160,23 @@ Local writes from any entry point return `local_only: true`. `sent: false` means
 - With `--local-only`, `--project` (`project`) looks in the local projects first. If there is none locally, the task is placed, still local, in the Asana project (a gid, or the exact name) ([Placing in an Asana project](#placing-in-an-asana-project); not sent to Asana). Part of a name does not match an Asana project; it is an error. If a local project and an Asana project have the same name, the task is created in the local one. The CLI does not use `.asana.json`'s project for local tasks either.
 - If the parent (`--parent`, `parent`) is a local task, the task becomes a local subtask even without `--local-only`. Under an Asana task, a local subtask can be created only with `--local-only` (`local_only: true`) ([Attaching to an Asana task, below](#attaching-to-an-asana-task)).
 - In the TUI's My Tasks, inbox and recent changes, `a` then `tab` creates the task in "Work notes" (created on the spot if missing; the same place as the CLI's `--local-only` without a project; [Adding tasks in the TUI](tui.md#adding-tasks)).
-- Quick add (`a`) in the TUI and the CLI's `task create --quick` read only the due date for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. They have no type either, so `type:…` stays in the name too.
+- Quick add (`a`) in the TUI and the CLI's `task create --quick` read only the due date and the type (`type:task`, `type:milestone`) for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. `type:approval` and custom type names stay in the name too, and "a local task can be a task or a milestone only, so type: was kept in its name" is shown.
 - There are length limits. Names (of projects, sections and tasks) up to 1,024 characters; descriptions and comments up to 65,000 characters. They match what can be sent to Asana. Over the limit, it is refused with a message that says which is too long, and nothing is written.
+
+### Milestones
+
+A local task can be a milestone, as in Asana. When you get a request, you can draft its tasks and milestones locally, check them, and then send them.
+
+| | TUI | CLI | MCP |
+|---|---|---|---|
+| Create | `type:milestone` at the end in quick add (`a`) | `task create <name> --local-only --type milestone` | `local_only: true` and `resource_subtype: "milestone"` in `create_task` |
+| Change | `enter` on "Type" in the details | `task type <desk:…> milestone` (`task` to change it back) | `resource_subtype` in `update_task` |
+
+- The type is a task (`default_task`) or a milestone (`milestone`) only. An approval or a [custom type](features.md#custom-types) is refused with "a local-only task is a task or a milestone only"; send the task to Asana first to give it one.
+- A milestone cannot have a start date (as in Asana). A milestone cannot be created with a start date, nor be given one. To make a task with a start date a milestone, remove the start date in the same call (`task type <desk:…> milestone --start ""`; in MCP, pass `start_on: ""` too). The TUI refuses it and changes nothing, so remove the start date first.
+- A milestone can have subtasks, and a subtask can be a milestone.
+- In the list, board and timeline, the name starts with a gold `◆`, as for Asana milestones. On the board, a card placed in an Asana project shows `⌂ ◆` with a gold border.
+- `resource_subtype` in `get_task` and `task show` has the type. `resource_subtype: "milestone"` in `list_tasks` and `task list --type milestone` return local milestones too, when `where` includes local tasks.
 
 ### Attaching to an Asana task
 
@@ -235,6 +250,8 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - Local comments are created in Asana as comments by you, at the time they are sent.
 - A local project's [named views](features.md#views-of-a-local-project) do not move to the Asana project it became (`views list` shows "(sent to Asana)"): a local view has few conditions, and in an Asana project it would mean "Asana's and the local ones". Save them again there if you need them.
 - Sending only a subtask leaves the parent local.
+- The type is kept. A milestone is created as a milestone in Asana (each subtask too). The TUI's confirmation says "◆ It is sent as a milestone." and "Its 3 subtasks are sent too (milestones: 1)." In `--dry-run` and `dry_run`, each task has `resource_subtype`, and the CLI's text puts `◆` before a milestone's name.
+- If a milestone with a start date is among them (restored from an old backup, for example), nothing is sent and it is refused. Remove the start date and send it again.
 - Its linked PRs move to the Asana task it became once it is sent (with who linked them, and what was unlinked). When it comes back unsent, they stay on the local-only task. While it is being sent, PRs cannot be linked to it or unlinked.
 
 #### The sending flow and matching
@@ -269,11 +286,12 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 - The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo `Notes on "<name>"`.
 - While being sent, it stays local as `⇡ … → ◇ owner/number`. Once sent, it leaves local and becomes an Item in the Project.
 - Its linked PRs are not carried over (the confirmation and `--dry-run`/`dry_run` say how many). Once it is sent, those links are no longer shown.
+- The type is not sent (GitHub drafts and issues have no type). A milestone becomes a plain draft or issue.
 - A task that came back without knowing the result is shown as "may be on GitHub". Sending it again to the same Project as before (the same repository for an Issue) looks in GitHub before sending. It cannot be sent to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).
 
 ### Copying and moving
 
-- **Copy**: creates an Asana task locally, with its description, subtasks and comments. Asana is not changed. For comments, the writer and the time are put at the start of the text. Assignees, tags, custom fields, attachments, followers and dependencies cannot be copied; they are shown in the confirmation and the result (`dropped`).
+- **Copy**: creates an Asana task locally, with its description, subtasks and comments. Asana is not changed. For comments, the writer and the time are put at the start of the text. Assignees, tags, custom fields, attachments, followers and dependencies cannot be copied; they are shown in the confirmation and the result (`dropped`). A milestone is copied as a milestone (without its start date). An approval or a custom type task is copied as a plain task, and `resource_subtype` is in `dropped`.
 - **Move**: after copying, deletes the Asana task (the deletion is queued in the outbox, and can be canceled with `!` before it is sent; canceling keeps the local copy). So that subtasks not in the cache are not deleted with it in Asana, moving works only when the task can be fetched again online. MCP has no move.
 - The TUI copies into the local project "Work notes" (or "作業メモ" when it was made in Japanese). With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
 
