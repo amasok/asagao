@@ -20,6 +20,13 @@ type TaskFinder interface {
 // limit of its own (Asana gives at most 100).
 const RemoteSearchLimit = 50
 
+// AsanaMayHave reports whether Asana may have tasks f selects, so that searching Asana
+// (SearchWithAsana) is worth it: not when f asks only for what local-only tasks have (an
+// assignee agent or none, blocking, blocking_agent; Issue #296).
+func AsanaMayHave(f readmodel.TaskFilter) bool {
+	return !f.OnlyLocal()
+}
+
 // SearchOutcome is what SearchWithAsana found.
 type SearchOutcome struct {
 	// Tasks are the cache's matches, then the other tasks Asana found that pass the rest of

@@ -47,6 +47,10 @@ var mayBeNil = map[string]string{
 	"app.Approvals.Remote": "nil on the read path (ApprovalReads), and offline: every before is the cache's",
 	// Issue #247: the read path neither checks nor approves with a passkey
 	"app.Approvals.WebCreds": "nil on the read path (ApprovalReads): NewWebProof refuses",
+	// Issue #294: the read path changes no approval (Edit is the decide path's)
+	"app.Approvals.Text": "nil on the read path (ApprovalReads): Edit changes no description nor text",
+	// Issue #294: the repositories watched are the entry point's settings (WithGitHubScope)
+	"app.Approvals.GitHub": "nil allows no GitHub repository: the entry point sets the settings' (UseCases.githubScope)",
 	// Issue #262: the error of the material last made (a cache, not a port)
 	"app.Proposals.matErr": "nil until a material fails to be made (the cache of the last material)",
 }

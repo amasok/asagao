@@ -509,7 +509,7 @@ func (a *app) searchCmd() *cobra.Command {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
 			// --remote searches Asana only; not for what only local tasks have (Issue #296)
-			if remote && !local && where.Has(idgid.PlaceAsana) && !tf.OnlyLocal() {
+			if remote && !local && where.Has(idgid.PlaceAsana) && usecase.AsanaMayHave(tf) {
 				return a.searchRemote(cmd, st, list, checkNames)
 			}
 			if err := checkNames(); err != nil {

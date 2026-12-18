@@ -19,14 +19,6 @@ import (
 // tasks not sent when the link is made; a link stays when one of them is sent (design-send.md
 // 6.2), and goes when one of them is deleted (deleteRows).
 
-// deskDepDone is the condition that the desk row alias, a dependency, is done (design.md
-// 3.3): completed here, or sent to Asana and completed in the cache (a task the cache does
-// not have is not done).
-func deskDepDone(alias string) string {
-	return "(" + alias + ".completed = 1 OR EXISTS (SELECT 1 FROM item_links sl JOIN tasks a ON a.gid = sl.dst_id WHERE " +
-		sentOf(alias) + " AND sl.dst_place = 'asana' AND sl.state = 'done' AND a.completed = 1))"
-}
-
 // deskOpenDependenciesOf counts the dependencies of the desk row alias not done (links whose
 // dependency is gone are not counted).
 func deskOpenDependenciesOf(alias string) string {

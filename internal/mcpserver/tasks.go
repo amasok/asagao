@@ -257,7 +257,7 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 		note, _ = s.openProject(ctx, f.ProjectGID)
 	}
 	// remote searches Asana only; not for what only local-only tasks have (Issue #296)
-	if !in.Remote || local || !where.Has(idgid.PlaceAsana) || f.OnlyLocal() {
+	if !in.Remote || local || !where.Has(idgid.PlaceAsana) || !app.AsanaMayHave(f) {
 		if err := checkNames(); err != nil {
 			return nil, SearchOutput{}, err
 		}

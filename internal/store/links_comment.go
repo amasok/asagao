@@ -8,6 +8,14 @@ import (
 // The send records of thread comments (Issue #151 段 4; item_links' SQL stays in links*.go,
 // ADR 0012, the desk tables' in desk*.go).
 
+// deskDepDone is the condition that the desk row alias, a dependency, is done (Issue #296,
+// desk-assignee design.md 3.3): completed here, or sent to Asana and completed in the cache
+// (a task the cache does not have is not done). desk_deps.go uses it.
+func deskDepDone(alias string) string {
+	return "(" + alias + ".completed = 1 OR EXISTS (SELECT 1 FROM item_links sl JOIN tasks a ON a.gid = sl.dst_id WHERE " +
+		sentOf(alias) + " AND sl.dst_place = 'asana' AND sl.state = 'done' AND a.completed = 1))"
+}
+
 // maybeInAsanaOf is the condition that the desk row alias was sent to Asana and may be
 // there (maybe).
 func maybeInAsanaOf(alias string) string {
