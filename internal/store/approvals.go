@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -302,8 +303,28 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account, rationale, building)
 		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account,
-		rationale, building)
+		encodeRationale(rationale), building)
 	return err
+}
+
+// encodeRationale is the reason r as the approvals keep it: quoted (strconv.Quote), so
+// the characters it may hold that every read strips (the bidi and tag characters, U+2028
+// and U+2029, termsafe) are kept as escapes, to be shown as what they are (Issue #294
+// design-batch.md 4 章). "" stays "".
+func encodeRationale(r string) string {
+	if r == "" {
+		return ""
+	}
+	return strconv.Quote(r)
+}
+
+// decodeRationale is the reason kept as encodeRationale keeps it (one that is not quoted
+// is kept as it is).
+func decodeRationale(s string) string {
+	if r, err := strconv.Unquote(s); err == nil && strings.HasPrefix(s, `"`) {
+		return r
+	}
+	return s
 }
 
 // approvalScopeTx is the Asana workspace of what op (an approval's first entry) changes:
@@ -422,10 +443,12 @@ func abandoning(ctx context.Context) context.Context {
 func (s *Store) SealStaleApprovals(ctx context.Context, now time.Time) error {
 	// the approvals' own: it changes the approvals table only (asagao web lists and shows
 	// them too, Issue #247 design.md 2.1), and a stale batch's entries
-	ctx = abandoning(ctx)
+	// (asagao's own doing, whoever runs the sweep)
+	ctx = abandoning(audit.WithWho(ctx, audit.Who{By: desk.BySystem}))
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		stale := formatTime(now.Add(-SealAfter))
-		building, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE sealed_at = '' AND building = 1 AND state = ? AND created_at < ?",
+		// sealed or not: a call whose taking back failed still seals it when it ends
+		building, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE building = 1 AND state = ? AND created_at < ?",
 			approval.StateAwaiting, stale)
 		if err != nil {
 			return err

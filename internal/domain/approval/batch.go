@@ -34,6 +34,14 @@ const (
 	BuildFailed   = 2 // its batch failed and what it wrote touches what is not its own
 )
 
+var tBatchLeft = i18n.New("まとめは承認できない状態で残りました。TUI で捨ててください",
+	"the batch is left, never to be approved: discard it in the TUI")
+
+// ErrBatchLeft: a batch found failed to be built (BuildFailed: the sweep found it stale
+// and could not take it back) when it was to be finished: it is left, never to be
+// approved, for the user to discard.
+var ErrBatchLeft = i18n.Errorf(tBatchLeft)
+
 var refPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,15}$`)
 
 // ValidRef reports whether s may name a task a batch creates (create_task's ref, used as

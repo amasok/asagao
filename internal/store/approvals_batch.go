@@ -18,20 +18,23 @@ import (
 // A batch's approval (Issue #294, openspec/changes/approval-edit-batch design-batch.md 3
 // 章): app.Batch writes its writes in one call whose approval is made being built
 // (approval.Decision.Building: building = 1), so that it is never approved half written.
-// FinishBatch ends it once every write was queued and every entry is still there;
+// FinishBatch ends it once every write was queued;
 // AbandonApproval takes it back when a write was refused. One left being built (the
 // process stopped) is taken back by SealStaleApprovals.
 
 var (
-	tBatchGone = i18n.New("まとめの途中の行が無くなりました。何も積んでいません",
-		"some entries of the batch are gone; nothing was queued")
+	tBatchGone = i18n.New("まとめは書いている途中で取り下げられました (時間が掛かりすぎました)。何も積んでいません",
+		"the batch was taken back while it was written (it took too long); nothing was queued")
 	tBatchNotOwn = i18n.New("組み立て中のこのまとめの承認待ちではありません",
 		"this is not the approval of this call's batch being built")
 )
 
-// ErrBatchGone: FinishBatch found an entry of the batch gone (it was taken back meanwhile,
-// by another process seeing it left being built): what was left was taken back too.
+// ErrBatchGone: FinishBatch found the batch gone (it was taken back meanwhile, by another
+// process seeing it left being built).
 var ErrBatchGone = i18n.Errorf(tBatchGone)
+
+// ErrBatchLeft is approval.ErrBatchLeft.
+var ErrBatchLeft = approval.ErrBatchLeft
 
 // errBatchNotOwn: FinishBatch or AbandonApproval called for an approval that is not the
 // one the call of the context builds.
@@ -60,10 +63,11 @@ func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state string, bui
 
 // FinishBatch ends the batch of approval id (the call of ctx's, being built): inputs are
 // the entries (their seqs) each write of the batch queued, in the order of the writes. In
-// one transaction, only when the approval is still being built and every one of those
-// entries is still in it, it is built (building = 0) and remembers which write made each
-// entry (approval.Edits.InputN). Else what is left of it is taken back (as AbandonApproval)
-// and ErrBatchGone is returned. An approval of no entry (no write queued any) is no error.
+// one transaction, only when the approval is still being built, it is built (building =
+// 0) and remembers which write made each entry still there (approval.Edits.InputN). When
+// it was taken back meanwhile (by another process seeing it stale) ErrBatchGone is
+// returned, and ErrBatchLeft when that process left it failed to be built. An approval of
+// no entry (no write queued any) is no error.
 func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) error {
 	gone := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -80,6 +84,9 @@ func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) erro
 			}
 			return nil
 		}
+		if state == approval.StateAwaiting && building == approval.BuildFailed {
+			return ErrBatchLeft // (another process found it stale and could not take it back)
+		}
 		if state != approval.StateAwaiting || building != approval.BuildBuilding {
 			gone = true
 			if state == approval.StateAwaiting && building == approval.BuildDone {
@@ -87,6 +94,10 @@ func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) erro
 			}
 			return nil
 		}
+		// An entry a write queued may be gone because a later write of the batch dropped
+		// it (set a field back, moved the task back, …): nobody else drops the entries of a
+		// call's approval (guardRows), and the sweep that takes it back changes its state.
+		// So what is gone is only left out of input_n.
 		have, err := queryStrings(ctx, tx, "SELECT CAST(approval_seq AS TEXT) FROM outbox WHERE approval_id = ?", id)
 		if err != nil {
 			return err
@@ -101,16 +112,12 @@ func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) erro
 			for _, seq := range seqs {
 				key := strconv.Itoa(seq)
 				if !slices.Contains(have, key) {
-					gone = true
+					continue
 				}
 				if _, ok := edits.InputN[key]; !ok {
 					edits.InputN[key] = i + 1
 				}
 			}
-		}
-		if gone {
-			_, err := abandonApprovalTx(abandoning(ctx), tx, id, time.Now())
-			return err
 		}
 		doc, err := edits.JSON()
 		if err != nil {
@@ -136,6 +143,11 @@ func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) erro
 func (s *Store) AbandonApproval(ctx context.Context, id string) (outside []readmodel.ApprovalOutside, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		state, building, err := batchOwnerTx(ctx, tx, id)
+		if err == nil && state == approval.StateAwaiting && building == approval.BuildFailed {
+			// another process found it stale and could not take it back: it is left
+			_, outside, err = entryClosureTx(ctx, tx, id, nil)
+			return err
+		}
 		if err != nil || state != approval.StateAwaiting || building != approval.BuildBuilding {
 			return err
 		}

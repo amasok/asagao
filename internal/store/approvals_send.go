@@ -61,6 +61,7 @@ func (s *Store) GetApprovalRecord(ctx context.Context, id string) (ApprovalRecor
 		&r.ApprovedBy, &at, &r.OpCount, &r.SealedAt, &r.CreatedBy, &r.CreatedAt, &r.Kind, &r.Summary, &r.Reason, &r.Scope,
 		&r.Building, &r.Rationale, &r.EditedBy, &r.EditedAt, &edits)
 	r.Edits = approval.ParseEdits(edits, termsafe.Unmarshal)
+	r.Rationale = decodeRationale(r.Rationale)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

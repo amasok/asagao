@@ -28,7 +28,36 @@ func tuiCtx() context.Context { return audit.WithWho(context.Background(), audit
 func approvalRow(t *testing.T, s *Store, id string) (state string, building int, rationale string) {
 	t.Helper()
 	must(t, s.db.QueryRow("SELECT state, building, rationale FROM approvals WHERE id = ?", id).Scan(&state, &building, &rationale))
-	return
+	return state, building, decodeRationale(rationale)
+}
+
+// A reason keeps the characters every read strips (bidi, U+2028, tag characters): the
+// screens show them as what they are (design-batch.md 4 章).
+func TestRationaleKeepsWhatReadsStrip(t *testing.T) {
+	s := approvalStore(t)
+	reason := "期日は‮ここ 次の行 \U000E0041 \"引用\" \\"
+	ctx := asBatch(testApprovalID, reason)
+	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, testNow))
+	rec, err := s.GetApprovalRecord(context.Background(), testApprovalID)
+	must(t, err)
+	if rec.Rationale != reason {
+		t.Fatalf("rationale = %q", rec.Rationale)
+	}
+}
+
+// The call ended (EndApproval sealed it) after taking it back failed: the sweep still
+// takes it back (design-batch.md 3 章).
+func TestSealedBatchLeftBeingBuiltIsTakenBack(t *testing.T) {
+	s := approvalStore(t)
+	buildBatch(t, s)
+	must(t, s.SealApproval(context.Background(), testApprovalID, testNow))
+	must(t, s.SealStaleApprovals(context.Background(), time.Now().Add(2*SealAfter)))
+	if state, _, _ := approvalRow(t, s, testApprovalID); state != approval.StateAbandoned {
+		t.Fatalf("state = %s", state)
+	}
+	if ops := allOps(t, s); len(ops) != 0 {
+		t.Fatalf("ops left = %+v", ops)
+	}
 }
 
 // a batch's create of a task, and a set_parent under it
@@ -72,11 +101,28 @@ func TestBatchApprovalIsNotApprovableWhileBuilt(t *testing.T) {
 	}
 }
 
-// FinishBatch finds an entry gone and takes the rest back (design.md 7 章 2e).
-func TestFinishBatchFindsAnEntryGone(t *testing.T) {
+// An entry a later write of the batch dropped (set the field back, moved the task back)
+// is only left out of input_n: the batch is finished.
+func TestFinishBatchLeavesOutWhatALaterWriteDropped(t *testing.T) {
+	s := approvalStore(t)
+	ctx, _ := buildBatch(t, s)
+	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}, {3}}))
+	if state, building, _ := approvalRow(t, s, testApprovalID); state != approval.StateAwaiting || building != approval.BuildDone {
+		t.Fatalf("row = %s %d", state, building)
+	}
+	rec, err := s.GetApprovalRecord(context.Background(), testApprovalID)
+	must(t, err)
+	if rec.Edits.InputOf(1) != 1 || rec.Edits.InputOf(2) != 2 || rec.Edits.InputOf(3) != 0 {
+		t.Fatalf("input_n = %v", rec.Edits.InputN)
+	}
+}
+
+// FinishBatch finds the batch taken back meanwhile (by the sweep, design.md 7 章 2e).
+func TestFinishBatchFindsTheBatchTakenBack(t *testing.T) {
 	s := approvalStore(t)
 	ctx, g := buildBatch(t, s)
-	err := s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}, {3}})
+	must(t, s.SealStaleApprovals(context.Background(), time.Now().Add(2*SealAfter)))
+	err := s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}})
 	if !errors.Is(err, ErrBatchGone) {
 		t.Fatalf("err = %v", err)
 	}
@@ -140,8 +186,21 @@ func TestAbandonLeavesWhatIsNotItsOwn(t *testing.T) {
 	if items, _ := s.ListApprovals(context.Background(), false); len(items) != 0 {
 		t.Fatalf("list = %+v", items)
 	}
+	// finishing it, or taking it back again, says it is left (another process may have
+	// marked it so)
+	if err := s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}}); !errors.Is(err, ErrBatchLeft) {
+		t.Fatalf("finish = %v", err)
+	}
+	if again, err := s.AbandonApproval(ctx, testApprovalID); err != nil || len(again) == 0 {
+		t.Fatalf("abandon again = %+v, %v", again, err)
+	}
 	// the user discards it, with the subtask
 	must(t, s.DiscardApproval(tuiCtx(), testApprovalID, testNow, false))
+	items, err = s.ListApprovals(context.Background(), true)
+	must(t, err)
+	if len(items) != 1 || items[0].State != approval.StateDiscarded {
+		t.Fatalf("list --all after discard = %+v", items)
+	}
 }
 
 // A batch left being built (the process stopped) is taken back once stale, not sealed,

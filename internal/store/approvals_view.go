@@ -24,7 +24,7 @@ const maxListedApprovals = 200
 // without all: neither may be approved (Issue #294, design-batch.md 3 章).
 func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
 	const cols = `id, scope, kind, summary, fingerprint, created_by, created_at,
-		CASE WHEN building = 2 THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
+		CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
 		max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> ''`
 	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) AND building = 0 ORDER BY created_at, id`,
 		approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
@@ -32,9 +32,9 @@ func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.Approv
 		return nil, err
 	}
 	if all {
-		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?) OR building = 2
+		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?) OR (building = 2 AND state = ?)
 			ORDER BY created_at DESC, id DESC LIMIT ?`,
-			approval.StateDone, approval.StateDiscarded, approval.StateAbandoned, maxListedApprovals)
+			approval.StateDone, approval.StateDiscarded, approval.StateAbandoned, approval.StateAwaiting, maxListedApprovals)
 		if err != nil {
 			return nil, err
 		}

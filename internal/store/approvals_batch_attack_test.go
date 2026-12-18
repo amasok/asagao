@@ -173,14 +173,15 @@ func TestBatchAttackAbandonKeepsWhatIsNotItsOwn(t *testing.T) {
 	}
 }
 
-// FinishBatch finding an entry gone, with something outside it, leaves it failed to be
-// built (never approvable) and still reports the batch gone.
+// FinishBatch finding the batch left failed to be built by the sweep (something outside
+// it) keeps it so (never approvable) and says it is left.
 func TestBatchAttackFinishGoneWithOutside(t *testing.T) {
 	s := approvalStore(t)
 	ctx, g := buildBatch(t, s)
 	_, err := s.CreateTaskLocal(tuiCtx(), NewTask{Name: "手元", ParentGID: g}, testNow)
 	must(t, err)
-	if err := s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}, {3}}); !errors.Is(err, ErrBatchGone) {
+	must(t, s.SealStaleApprovals(context.Background(), time.Now().Add(2*SealAfter)))
+	if err := s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}}); !errors.Is(err, ErrBatchLeft) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, building, _ := approvalRow(t, s, testApprovalID); building == approval.BuildDone {

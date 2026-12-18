@@ -177,6 +177,8 @@ var (
 	tBatchAbandoned = i18n.New("%d 件目 (%s) で断られました。何も積んでいません: %v", "write %d (%s) was refused; nothing was queued: %v")
 	tBatchLeft      = i18n.New("%d 件目 (%s) で断られました。積んだものは承認できない状態で残しました。TUI で捨ててください: %v",
 		"write %d (%s) was refused; what was queued is left, never to be approved: discard it in the TUI: %v")
+	tBatchStuck = i18n.New("%d 件目 (%s) で断られ、積んだものを取り下げられませんでした。承認はできず、しばらくすると自動で取り下げます: %v",
+		"write %d (%s) was refused and what was queued could not be taken back; it can never be approved and is taken back by itself after a while: %v")
 	tBatchPartly = i18n.New("%d 件目 (%s) で断られました。それより前の件は書きました: %v", "write %d (%s) was refused; the writes before it were written: %v")
 )
 
@@ -189,6 +191,7 @@ const (
 	batchAbandoned        // what was queued was taken back
 	batchLeft             // what was queued is left, never to be approved (building = 2)
 	batchPartly           // the writes before it were written (not waiting for approval)
+	batchStuck            // taking it back failed: left being built, taken back once stale
 )
 
 // BatchError is a batch refused at its write N (Op): why (Err), and what became of what
@@ -212,6 +215,8 @@ func (e *BatchError) Localize(l i18n.Lang) string {
 		t = tBatchLeft
 	case batchPartly:
 		t = tBatchPartly
+	case batchStuck:
+		t = tBatchStuck
 	}
 	return t.F(l, e.N, e.Op, i18n.Message(l, e.Err))
 }
@@ -366,7 +371,12 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		res.Writes = append(res.Writes, wr)
 	}
 	if queue {
-		if err := b.Store.FinishBatch(ctx, d.ID, inputs); err != nil {
+		// (in its own time: a cancelled call would leave it being built)
+		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID, inputs); err != nil {
+			if errors.Is(err, approval.ErrBatchLeft) { // left for the user to discard
+				res.Writes = nil
+				return res, err
+			}
 			if b.Key != nil {
 				_ = b.Key.Revoke(d.ID)
 			}
@@ -396,7 +406,7 @@ func (b *Batch) refused(ctx context.Context, res *BatchResult, steps []batchStep
 	outside, aerr := b.Store.AbandonApproval(context.WithoutCancel(ctx), d.ID)
 	switch {
 	case aerr != nil: // left being built: never approved, taken back once stale
-		be.end = batchLeft
+		be.end = batchStuck
 		be.Err = errors.Join(err, aerr)
 	case len(outside) > 0:
 		be.end = batchLeft

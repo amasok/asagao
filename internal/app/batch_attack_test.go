@@ -27,7 +27,7 @@ func agentID(id string) context.Context {
 type failingBatchStore struct {
 	*store.Store
 	failAbandon, failFinish bool
-	phantom                 bool
+	phantom, dropped        bool
 }
 
 func (f failingBatchStore) AbandonApproval(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error) {
@@ -41,7 +41,12 @@ func (f failingBatchStore) FinishBatch(ctx context.Context, id string, inputs []
 	if f.failFinish {
 		return errors.New("disk is gone")
 	}
-	if f.phantom {
+	if f.phantom { // another process finds it stale meanwhile
+		if err := f.Store.SealStaleApprovals(context.Background(), time.Now().Add(time.Hour)); err != nil {
+			return err
+		}
+	}
+	if f.dropped { // a later write of the batch dropped an entry an earlier one queued
 		inputs = append(inputs, []int{99})
 	}
 	return f.Store.FinishBatch(ctx, id, inputs)
@@ -90,11 +95,13 @@ func TestBatchAttackNothingApprovableLeft(t *testing.T) {
 		if err := e.st.SealStaleApprovals(context.Background(), time.Now().Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
+		// EndApproval seals the approval left being built (building = 1); the sweep still
+		// takes it back
 		if n := e.outboxCount(); n != 0 {
-			// BUG: EndApproval seals the approval left being built (building = 1), and
-			// SealStaleApprovals only takes back unsealed ones: what the batch queued stays
-			// in the cache and the outbox for good. Expected: taken back by the sweep.
-			t.Skipf("BUG: %d entries/tasks of a batch whose taking back failed are left for good once its call ended", n)
+			t.Errorf("%d entries/tasks of a batch whose taking back failed are left for good once its call ended", n)
+		}
+		if !strings.Contains(err.Error(), "自動で取り下げ") && !strings.Contains(err.Error(), "taken back by itself") {
+			t.Errorf("err = %v", err)
 		}
 	})
 	t.Run("finish fails", func(t *testing.T) {
@@ -105,7 +112,15 @@ func TestBatchAttackNothingApprovableLeft(t *testing.T) {
 		}
 		e.notApprovable(batchID)
 	})
-	t.Run("an entry is gone", func(t *testing.T) {
+	t.Run("an entry a later write dropped", func(t *testing.T) {
+		e := newBatchEnv(t)
+		b := e.batchWith(func(b *app.Batch) { b.Store = failingBatchStore{Store: e.st, dropped: true} })
+		res, err := b.Run(agent(true), app.BatchInput{Writes: fiveWrites(), Reason: "r"})
+		if err != nil || res.ApprovalID != batchID {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+	})
+	t.Run("taken back meanwhile", func(t *testing.T) {
 		e := newBatchEnv(t)
 		b := e.batchWith(func(b *app.Batch) { b.Store = failingBatchStore{Store: e.st, phantom: true} })
 		res, err := b.Run(agent(true), app.BatchInput{Writes: fiveWrites(), Reason: "r"})
