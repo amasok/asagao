@@ -971,7 +971,7 @@ ALTER TABLE desk_activity ADD COLUMN sent_to       TEXT NOT NULL DEFAULT '';
 ALTER TABLE desk_activity ADD COLUMN approval_id   TEXT NOT NULL DEFAULT '';
 ALTER TABLE desk_activity ADD COLUMN approval_kind TEXT NOT NULL DEFAULT '';
 `,
-	// 40: a local task's kind (Issue #293, openspec/changes/desk-milestone design.md 3.1):
+	// 40: a local task's kind (Issue #293, openspec/changes/archive/2026-12-18-desk-milestone design.md 3.1):
 	// default_task or milestone. No CHECK (the domain and the store check it), so a later
 	// kind needs no rebuild. The rows before it were all ordinary tasks.
 	`

@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// A local task's kind through the MCP tools (Issue #293, openspec/changes/desk-milestone
+// A local task's kind through the MCP tools (Issue #293, openspec/changes/archive/2026-12-18-desk-milestone
 // design.md 9 章 2・3・10・11).
 func TestDeskMilestoneMCP(t *testing.T) {
 	ctx := context.Background()

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// A local task's kind (Issue #293, openspec/changes/desk-milestone design.md 9 章).
+// A local task's kind (Issue #293, openspec/changes/archive/2026-12-18-desk-milestone design.md 9 章).
 
 // 9 章 1: the rows before the migration are ordinary tasks.
 func TestDeskMilestoneMigration(t *testing.T) {
