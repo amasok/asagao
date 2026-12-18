@@ -15,7 +15,7 @@ import (
 )
 
 // The rows of the local activity that say what became of an approval (Issue #292,
-// openspec/changes/approval-events design.md 3 章): written in the transaction that changes
+// openspec/changes/archive/2026-12-18-approval-events design.md 3 章): written in the transaction that changes
 // its state, only when it does change it, so that two processes deciding one approval
 // write one row. A row holds gids, the approval's id and kind, and who; never its summary
 // (that goes in the name, which only the TUI shows), its reason nor what it writes.

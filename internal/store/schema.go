@@ -963,7 +963,7 @@ ALTER TABLE tasks ADD COLUMN pulled_at     TEXT NOT NULL DEFAULT '';
 `,
 	// 39: on the local activity, the projects a row is of (a JSON list, decided when it is
 	// written), where a send went (sent_to) and the approval of an approval's row with its
-	// kind (Issue #292, openspec/changes/approval-events design.md 3〜5 章). A row from before
+	// kind (Issue #292, openspec/changes/archive/2026-12-18-approval-events design.md 3〜5 章). A row from before
 	// keeps '[]' and is read as of its project_gid.
 	`
 ALTER TABLE desk_activity ADD COLUMN project_gids  TEXT NOT NULL DEFAULT '[]';

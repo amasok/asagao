@@ -10,7 +10,7 @@ import (
 )
 
 // Narrowing the local activity and the record of the Asana changes to projects (Issue
-// #292, openspec/changes/approval-events design 6 章): the entry points take projects by
+// #292, openspec/changes/archive/2026-12-18-approval-events design 6 章): the entry points take projects by
 // name or gid (watch・local activity・task changes --project, list_local_activity・
 // list_task_changes projects), resolve them once with ResolveActivityProjects and pass the
 // gids as LocalActivityInput.Projects / AsanaChangesInput.Projects. A row is kept when one

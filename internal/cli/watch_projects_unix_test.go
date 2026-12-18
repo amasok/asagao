@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// Issue #292 (openspec/changes/approval-events design 6 章, 12 章の 6): watch, local
+// Issue #292 (openspec/changes/archive/2026-12-18-approval-events design 6 章, 12 章の 6): watch, local
 // activity and task changes narrowed by --project.
 
 func TestWatchProject(t *testing.T) {

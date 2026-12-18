@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #292 段 1 (openspec/changes/approval-events design.md 3〜5 章・12 章): what became of
+// Issue #292 段 1 (openspec/changes/archive/2026-12-18-approval-events design.md 3〜5 章・12 章): what became of
 // an approval is a row of the local activity, written once with the change of its state,
 // with the projects of its tasks; every activity row carries its projects.
 

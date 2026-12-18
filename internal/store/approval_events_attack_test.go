@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #292 段 1, the attacks (openspec/changes/approval-events design.md 3.2・5.2・10・12 章):
+// Issue #292 段 1, the attacks (openspec/changes/archive/2026-12-18-approval-events design.md 3.2・5.2・10・12 章):
 // the same approval decided by many at once, what a row must not hold, GitHub's logout, a
 // subtask's projects, every case of the table of 3.2, and the rows from before.
 

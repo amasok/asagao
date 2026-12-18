@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
-// Issue #292 (openspec/changes/approval-events design 6 章, 12 章の 6): the local activity
+// Issue #292 (openspec/changes/archive/2026-12-18-approval-events design 6 章, 12 章の 6): the local activity
 // and the record of the Asana changes narrowed to projects.
 
 // putIn adds an activity row of the projects given (project_gids as written), returning its

@@ -12,7 +12,7 @@ import (
 )
 
 // The projects a row of the local activity, or of the record of the Asana changes, is of
-// (Issue #292, openspec/changes/approval-events design.md 5 章): decided when the row is
+// (Issue #292, openspec/changes/archive/2026-12-18-approval-events design.md 5 章): decided when the row is
 // written, from the task's own project or, for a task in none (a subtask), from its
 // parents'. They are gids only.
 
