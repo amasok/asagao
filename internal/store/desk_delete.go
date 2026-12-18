@@ -50,6 +50,10 @@ func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now tim
 		if err != nil {
 			return err
 		}
+		projects, err := taskProjectsTx(w.ctx, w.tx, g) // (while it and its parents are there)
+		if err != nil {
+			return err
+		}
 		if anchor != "" || desk.IsAnchor(t.ProjectGID) { // (the Asana task, or project and section)
 			if out.Anchors, err = anchorsOfRows(w.ctx, w.tx, readmodel.DeskRows{Tasks: []readmodel.DeskTaskRow{t,
 				{ParentGID: anchor}}}); err != nil {
@@ -68,7 +72,7 @@ func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now tim
 		if err := w.touchAnchor(anchor); err != nil {
 			return err
 		}
-		return w.log(desk.ActionDeleteTask, g, t.ProjectGID, t.Name)
+		return w.logWith(desk.ActionDeleteTask, g, t.ProjectGID, t.Name, projects)
 	})
 	if err != nil {
 		return readmodel.DeskRows{}, err
@@ -251,6 +255,10 @@ func (s *Store) DeskDeleteAnchored(ctx context.Context, g string, by string, now
 		if err != nil {
 			return err
 		}
+		projects, err := taskProjectsTx(w.ctx, w.tx, g)
+		if err != nil {
+			return err
+		}
 		if err := w.keepRows(keep, &out); err != nil {
 			return err
 		}
@@ -260,7 +268,7 @@ func (s *Store) DeskDeleteAnchored(ctx context.Context, g string, by string, now
 		if err := w.touchAnchor(g); err != nil {
 			return err
 		}
-		return w.log(desk.ActionDeleteAnchored, g, "", name)
+		return w.logWith(desk.ActionDeleteAnchored, g, "", name, projects)
 	})
 	if err != nil {
 		return readmodel.DeskRows{}, err

@@ -436,9 +436,29 @@ func refuseWipe(ctx context.Context) error {
 }
 
 // dropEmptyApprovalsTx removes the approvals left with no entry once the user threw them
-// away with the rest (a reset, GitHub's logout).
-func dropEmptyApprovalsTx(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM approvals WHERE state IN (?, ?)
-		AND NOT EXISTS (SELECT 1 FROM outbox WHERE approval_id = approvals.id)`, approval.StateAwaiting, approval.StateHeld)
-	return err
+// away with the rest (a reset, GitHub's logout). Each is thrown away for whoever waits on
+// it: an activity row (approval_rejected, by the system) says so, as notes (read by
+// vanishingApprovalsTx before the cache and the outbox went) tell it (Issue #292, 2.2).
+func dropEmptyApprovalsTx(ctx context.Context, tx *sql.Tx, notes map[string]approvalNote, now time.Time) error {
+	ids, err := queryStrings(ctx, tx, `SELECT id FROM approvals WHERE state IN (?, ?)
+		AND NOT EXISTS (SELECT 1 FROM outbox WHERE approval_id = approvals.id) ORDER BY created_at, id`,
+		approval.StateAwaiting, approval.StateHeld)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		n, ok := notes[id]
+		if !ok { // (not read before: as it is now)
+			if n, _, err = approvalNoteTx(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM approvals WHERE id = ?", id); err != nil {
+			return err
+		}
+		if err := logApprovalTx(ctx, tx, n, desk.ActionApprovalRejected, desk.BySystem, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -262,7 +262,8 @@ func (w *deskWrite) markSentIn(t readmodel.DeskTaskRow, dst gid.Place, real stri
 			return err
 		}
 	}
-	return w.log(action, t.GID, t.ProjectGID, t.Name)
+	// (with where it went, and its projects there too: Issue #292, design 4 章・5.1)
+	return w.logRow(activityRow{action: action, target: t.GID, project: t.ProjectGID, name: t.Name, sentTo: real})
 }
 
 // deskCommentSent is called by replaceLocalStory, in its transaction: the desk comment

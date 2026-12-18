@@ -58,6 +58,11 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		if err := refuseWipe(ctx); err != nil {
 			return err
 		}
+		// the approvals that may go, as their rows tell them, before what tells it goes
+		vanishing, err := vanishingApprovalsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		var maxID int64
 		if err := tx.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE place = 'asana'").Scan(&unsent, &maxID); err != nil {
 			return err
@@ -160,7 +165,7 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		if _, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'asana'"); err != nil {
 			return err
 		}
-		return dropEmptyApprovalsTx(ctx, tx) // (Issue #246)
+		return dropEmptyApprovalsTx(ctx, tx, vanishing, now) // (Issue #246, #292)
 	})
 	if err != nil {
 		return unsent, err

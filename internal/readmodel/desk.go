@@ -304,6 +304,14 @@ type DeskActivity struct {
 	TargetGID  string `json:"target_gid"`
 	ProjectGID string `json:"project_gid,omitempty"`
 	Name       string `json:"name"`
+	// ProjectGIDs are the projects the row is of, decided when it was written (Issue #292,
+	// design 5.1): never nil once read; a row from before them has [ProjectGID] (or []).
+	ProjectGIDs []string `json:"project_gids"`
+	// SentTo is where a send went (the Asana or GitHub gid made), "" for none.
+	SentTo string `json:"sent_to,omitempty"`
+	// ApprovalID and ApprovalKind are an approval's row's (desk.ActionApprovalSent, …).
+	ApprovalID   string `json:"approval_id,omitempty"`
+	ApprovalKind string `json:"approval_kind,omitempty"`
 }
 
 // DeskActivityPage is a read of the activity rows after an id (store.DeskActivityAfter):

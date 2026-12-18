@@ -32,7 +32,9 @@ const (
 	ByCLI      = "cli"
 	ByCLIAgent = "cli:agent"
 	ByMCP      = "mcp"
-	mcpPrefix  = "mcp:"
+	// ByWeb is asagao web, as who approved an approval (its activity row, Issue #292).
+	ByWeb     = "web"
+	mcpPrefix = "mcp:"
 )
 
 // ByMCPClient is who an MCP client is, by the name it gave (ByMCP for none). The name is
@@ -204,6 +206,14 @@ const (
 	// as the user confirmed it, or by an agent by itself (counted: MaxAgentSendsPerHour).
 	ActionSendComment     Action = "send_comment"
 	ActionSendCommentAuto Action = "send_comment_auto"
+	// What became of an approval of an agent's writes (Issue #292, design 3 章): sent
+	// (done), thrown away (by the user, or by a reset or a logout), refused by the service
+	// (failed) or stopped by the check before sending (held). The row's target is the
+	// approval's first task.
+	ActionApprovalSent     Action = "approval_sent"
+	ActionApprovalRejected Action = "approval_rejected"
+	ActionApprovalFailed   Action = "approval_failed"
+	ActionApprovalHeld     Action = "approval_held"
 )
 
 // What an activity row is about (ActivityTarget): the field its target_gid goes in when the

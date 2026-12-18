@@ -35,15 +35,20 @@ type LocalActivityInput struct {
 
 // LocalActivityItem is an activity row as read from outside: its seq, when (as recorded),
 // who, what (the store's action as it is) and the one gid it is about (desk.ActivityTarget)
-// with its project. No name nor text.
+// with its project, the projects it is of (Issue #292, design 5.1), where a send went, and
+// an approval's id and kind. No name nor text (nor an approval's summary or reason).
 type LocalActivityItem struct {
-	Seq        int64  `json:"seq"`
-	At         string `json:"at,omitempty"`
-	By         string `json:"by,omitempty"`
-	Op         string `json:"op"`
-	TaskGID    string `json:"task_gid,omitempty"`
-	SectionGID string `json:"section_gid,omitempty"`
-	ProjectGID string `json:"project_gid,omitempty"`
+	Seq         int64    `json:"seq"`
+	At          string   `json:"at,omitempty"`
+	By          string   `json:"by,omitempty"`
+	Op          string   `json:"op"`
+	ApprovalID  string   `json:"approval_id,omitempty"`
+	Kind        string   `json:"kind,omitempty"`
+	TaskGID     string   `json:"task_gid,omitempty"`
+	SentTo      string   `json:"sent_to,omitempty"`
+	SectionGID  string   `json:"section_gid,omitempty"`
+	ProjectGID  string   `json:"project_gid,omitempty"`
+	ProjectGIDs []string `json:"project_gids,omitzero"`
 }
 
 // LocalActivityPage is a read of the local activity: Items newest first, NextAfter to pass
@@ -144,9 +149,26 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 	return out, nil
 }
 
+// activityProjects are the projects of activity row a, never nil: as written, or for a row
+// written before they were, its project (design 5.1).
+func activityProjects(a readmodel.DeskActivity) []string {
+	switch {
+	case len(a.ProjectGIDs) > 0:
+		return a.ProjectGIDs
+	case a.ProjectGID != "":
+		return []string{a.ProjectGID}
+	}
+	return []string{}
+}
+
 // localActivityItem is activity row a as LocalActivity returns it.
 func localActivityItem(a readmodel.DeskActivity) LocalActivityItem {
-	it := LocalActivityItem{Seq: a.ID, At: a.At, By: cutRunes(a.By, localActivityByRunes), Op: a.Action}
+	it := LocalActivityItem{Seq: a.ID, At: a.At, By: cutRunes(a.By, localActivityByRunes), Op: a.Action,
+		ApprovalID: a.ApprovalID, Kind: a.ApprovalKind, SentTo: a.SentTo, ProjectGIDs: activityProjects(a)}
+	if a.ApprovalID != "" { // (an approval's row: its task, and its projects only, design 3.1)
+		it.TaskGID = a.TargetGID
+		return it
+	}
 	switch desk.ActivityTarget(desk.Action(a.Action), a.TargetGID, a.ProjectGID) {
 	case desk.TargetProject:
 		it.ProjectGID = a.TargetGID

@@ -373,6 +373,10 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 	if err := refuseWipe(ctx); err != nil {
 		return 0, err
 	}
+	vanishing, err := vanishingApprovalsTx(ctx, tx) // (Issue #292: before the entries go)
+	if err != nil {
+		return 0, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' ORDER BY id`)
 	if err != nil {
 		return 0, err
@@ -407,7 +411,7 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'github'"); err != nil {
 		return 0, err
 	}
-	if err := dropEmptyApprovalsTx(ctx, tx); err != nil { // (Issue #246)
+	if err := dropEmptyApprovalsTx(ctx, tx, vanishing, now); err != nil { // (Issue #246, #292)
 		return 0, err
 	}
 	return len(ops), nil
