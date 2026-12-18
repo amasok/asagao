@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -39,7 +40,37 @@ func (w *deskWrite) checkAgentWrite(t readmodel.DeskTaskRow, aw desk.AgentWrite)
 	if err != nil {
 		return err
 	}
-	return desk.CheckAgentWrite(w.by, g, aw)
+	if err := desk.CheckAgentWrite(w.by, g, aw); err != nil {
+		return err
+	}
+	if aw.Delete || aw.Send || aw.Complete {
+		return w.checkAgentWaiting(t)
+	}
+	return nil
+}
+
+// waitsOnProtectedSQL names (one parameter: a local-only task's gid) the first of its
+// dependencies that is the user's, incomplete and still on the desk (not sent): a
+// protected task while it waits on it (desk.Protected, deskOpenDependentsOf).
+var waitsOnProtectedSQL = "SELECT db.name FROM desk_task_deps dd JOIN desk_tasks db ON db.gid = dd.dependency_gid WHERE dd.task_gid = ? AND db.assignee = '" +
+	desk.AssigneeMe + "' AND db.completed = 0 AND " + deskNotDone("db") + " ORDER BY dd.rowid LIMIT 1"
+
+// checkAgentWaiting refuses an agent's complete, delete or send of local-only task t while
+// it waits on the user's task not done (design.md 4.2): that would end the wait, and the
+// user's task would no longer be protected. A task done or sent waits on nothing.
+func (w *deskWrite) checkAgentWaiting(t readmodel.DeskTaskRow) error {
+	if t.Completed || t.SentTo != "" {
+		return nil
+	}
+	var name string
+	err := w.tx.QueryRowContext(w.ctx, waitsOnProtectedSQL, t.GID).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return desk.ErrWaitsOnProtected(name)
 }
 
 // checkAgentWrites is checkAgentWrite of each of tasks.

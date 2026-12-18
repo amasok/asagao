@@ -129,8 +129,12 @@ func TestDeskAssigneeProtectedUpdate(t *testing.T) {
 	must(t, err)
 	_, err = s.DeskUpdateTask(ctx, mine, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
 	must(t, err)
-	// Once the waiting task is done, the user's task is not waited on.
-	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
+	// Once the waiting task is done, the user's task is not waited on. (The agent may not
+	// end the wait itself, Issue #296 段 2: the user completes the waiting task.)
+	if _, err := s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil); !errors.Is(err, desk.ErrProtected) {
+		t.Errorf("the agent completed the task waiting on the user's: %v", err)
+	}
+	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, desk.ByTUI, testNow, nil)
 	must(t, err)
 	_, err = s.DeskUpdateTask(ctx, waited, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
 	must(t, err)

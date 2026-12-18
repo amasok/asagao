@@ -93,5 +93,12 @@ func ErrDepLimit(name string) error {
 	return i18n.Errorf(tDepLimit, ErrDependency, DepName(name), MaxDependencies)
 }
 
+// ErrWaitsOnProtected is the refusal of an agent's complete, delete or send of a task that
+// waits on the user's task named name, not done (design.md 4.2: that would end the wait
+// and take the user's task off its check). It wraps ErrProtected.
+func ErrWaitsOnProtected(name string) error {
+	return i18n.Errorf(tWaitsOnProtected, ErrProtected, DepName(name))
+}
+
 // ErrDepSent is the error for a link to a task sent to Asana (or being sent).
 func ErrDepSent(name string) error { return i18n.Errorf(tDepSent, ErrDependency, DepName(name)) }

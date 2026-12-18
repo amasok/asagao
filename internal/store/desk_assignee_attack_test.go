@@ -106,9 +106,12 @@ func TestAttackWaitedOnGuardFollowsTheWaiter(t *testing.T) {
 	if err := del(); !errors.Is(err, desk.ErrProtected) {
 		t.Fatalf("delete while waited on: %v", err)
 	}
-	// Reopening the waiter keeps it guarded; completing it frees it; the user reopening
-	// guards it again.
-	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
+	// Reopening the waiter keeps it guarded; completing it (the user: an agent may not end
+	// the wait, Issue #296 段 2) frees it; the user reopening guards it again.
+	if _, err := s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil); !errors.Is(err, desk.ErrProtected) {
+		t.Errorf("the agent completed the waiter: %v", err)
+	}
+	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, desk.ByTUI, testNow, nil)
 	must(t, err)
 	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(false)}, desk.ByTUI, testNow, nil)
 	must(t, err)

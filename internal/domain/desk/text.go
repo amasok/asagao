@@ -51,6 +51,8 @@ var (
 	tProtectedShort   = i18n.New("このタスクは利用者 (me) の確認待ちです", "this task waits for the user (me) to check it")
 	tProtected        = i18n.New("%w。完了・削除・担当の変更・前提の解除・上げるのは利用者だけができます。利用者に頼んでください (利用者は `asagao task list --where local --assignee me --blocking-agent` で見られます)",
 		"%w. Only the user can complete it, delete it, change its assignee, remove it as a dependency or send it to Asana. Ask the user (they see it with `asagao task list --where local --assignee me --blocking-agent`)")
+	tWaitsOnProtected = i18n.New("%w。このタスクは利用者のタスク「%s」を前提に待っています。それが済むまで、このタスクの完了・削除・上げるのは利用者だけができます。利用者に頼んでください",
+		"%w. This task waits on the user's task \"%s\": until that is done, only the user can complete, delete or send this one to Asana. Ask the user")
 	tDepShort    = i18n.New("ローカルのタスクの前提にできません", "it cannot be a local-only task's dependency")
 	tDepTooMany  = i18n.New("%w（1 回に指定できるのは %d 件までです。%d 件あります）", "%w (up to %d at a time; there are %d)")
 	tDepNotLocal = i18n.New("%w（前提と待つ側は、まだ上げていないローカルのタスク (desk:) だけです。Asana のタスクとは、上げてから依存を付けてください）",

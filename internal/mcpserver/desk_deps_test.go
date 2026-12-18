@@ -64,6 +64,10 @@ func TestDeskDepsMCP(t *testing.T) {
 	if deps, _, _ := st.DeskDependencies(ctx, waiting); len(deps) != 1 {
 		t.Fatalf("removed by the agent: %+v", deps)
 	}
+	// nor end the wait from its own side (complete, delete, send)
+	wantError(t, cs, "update_task", map[string]any{"gid": waiting, "completed": true}, `waits on the user's task "確かめて"`)
+	wantError(t, cs, "delete_task", map[string]any{"gid": waiting}, `waits on the user's task "確かめて"`)
+	wantError(t, cs, "send_to_asana", map[string]any{"gid": waiting, "project": "新居", "section": "家具", "dry_run": true}, `waits on the user's task "確かめて"`)
 	// a cycle is refused
 	wantError(t, cs, "update_task", map[string]any{"gid": mine, "add_dependencies": []string{waiting}}, "cycle")
 	// over the limit in one call

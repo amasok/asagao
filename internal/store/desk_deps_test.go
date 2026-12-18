@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -162,6 +163,89 @@ func TestDeskDepsProtected(t *testing.T) {
 	_, err = s.DeskUpdateTask(ctx, mine, desk.TaskChanges{Completed: ptr(false), AddDependents: []string{waiting}}, desk.ByTUI, testNow, nil)
 	must(t, err)
 	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{RemoveDeps: []string{mine}}, desk.ByTUI, testNow, nil)
+	must(t, err)
+}
+
+// An agent may not end the wait from the waiting side either: while its task waits on the
+// user's incomplete task, it may not complete, delete or send it (design.md 4.2). The
+// error names the dependency; the user may; once the user's task is done, the agent may.
+func TestDeskDepsWaiterHeldByProtected(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	waiting := depTask(t, s, "AI の作業", aiBy)
+	sub, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "AI の子", ParentGID: waiting}, aiBy, testNow)
+	must(t, err)
+	mine := depTask(t, s, "利用者の確認", desk.ByTUI)
+	other := depTask(t, s, "AI の前提", aiBy) // an agent's dependency holds nothing
+	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{AddDeps: []string{mine, other}}, aiBy, testNow, nil)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, sub, desk.TaskChanges{AddDeps: []string{mine}}, aiBy, testNow, nil)
+	must(t, err)
+	held := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, desk.ErrProtected) || !strings.Contains(err.Error(), "利用者の確認") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
+	held("complete", err)
+	_, err = s.DeskDeleteTask(ctx, waiting, aiBy, testNow, nil)
+	held("delete", err)
+	_, err = s.DeskSendTask(ctx, sendInput(waiting), aiBy, testNow)
+	held("send", err)
+	held("dry run", s.DeskCheckAgentSend(ctx, aiBy, []string{waiting}, true, ""))
+	_, err = s.DeskDeleteTask(ctx, sub, aiBy, testNow, nil)
+	held("delete the subtask", err)
+	// a parent not waiting: its delete and its send take the waiting subtask too
+	parent := depTask(t, s, "待たない親", aiBy)
+	child, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "待つ子", ParentGID: parent}, aiBy, testNow)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, child, desk.TaskChanges{AddDeps: []string{mine}}, aiBy, testNow, nil)
+	must(t, err)
+	_, err = s.DeskDeleteTask(ctx, parent, aiBy, testNow, nil)
+	held("delete the parent", err)
+	_, err = s.DeskSendTask(ctx, sendInput(parent), aiBy, testNow)
+	held("send the parent with its subtasks", err)
+	// waiting on an agent's task, or on the user's task done or sent, holds nothing
+	free := depTask(t, s, "AI だけを待つ", aiBy)
+	_, err = s.DeskUpdateTask(ctx, free, desk.TaskChanges{AddDeps: []string{other}}, aiBy, testNow, nil)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, free, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
+	must(t, err)
+	sentMine := depTask(t, s, "上げた利用者の", desk.ByTUI)
+	onSent := depTask(t, s, "上げたものを待つ", aiBy)
+	_, err = s.DeskUpdateTask(ctx, onSent, desk.TaskChanges{AddDeps: []string{sentMine}}, aiBy, testNow, nil)
+	must(t, err)
+	res, err := s.DeskSendTask(ctx, sendInput(sentMine), desk.ByTUI, testNow)
+	must(t, err)
+	_, err = s.db.ExecContext(ctx, "DELETE FROM outbox")
+	must(t, err)
+	must(t, recordResultDB(ctx, s, resultPrefixTask, res.TaskGID, "777"))
+	_, err = s.SettleDeskSends(ctx, testNow.Add(time.Hour))
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, onSent, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
+	must(t, err)
+	r, err := s.DeskTaskRecord(ctx, waiting)
+	must(t, err)
+	if r.Completed {
+		t.Fatal("completed by the agent")
+	}
+	// the user may; and once the user's task is done, so may the agent
+	_, err = s.DeskUpdateTask(ctx, mine, desk.TaskChanges{Completed: ptr(true)}, desk.ByTUI, testNow, nil)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{Completed: ptr(true)}, aiBy, testNow, nil)
+	must(t, err)
+	_, err = s.DeskDeleteTask(ctx, sub, aiBy, testNow, nil)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, mine, desk.TaskChanges{Completed: ptr(false)}, desk.ByTUI, testNow, nil)
+	must(t, err)
+	// a completed waiting task waits on nothing: the agent may delete it
+	_, err = s.DeskDeleteTask(ctx, waiting, aiBy, testNow, nil)
+	must(t, err)
+	w2 := depTask(t, s, "人の作業", desk.ByTUI)
+	_, err = s.DeskUpdateTask(ctx, w2, desk.TaskChanges{AddDeps: []string{mine}}, desk.ByTUI, testNow, nil)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, w2, desk.TaskChanges{Completed: ptr(true)}, desk.ByCLI, testNow, nil)
 	must(t, err)
 }
 
