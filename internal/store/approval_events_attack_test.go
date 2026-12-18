@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -119,6 +120,30 @@ func TestAttackApprovalSettleFailDiscardRace(t *testing.T) {
 		if len(rows) == 0 || len(rows) > 2 || (len(rows) == 2 && !seen[string(desk.ActionApprovalRejected)]) {
 			t.Fatalf("rows = %+v", rows)
 		}
+	}
+}
+
+// An approval approved by asagao web is sent by web (and one by the TUI by tui).
+func TestAttackApprovalSentByWeb(t *testing.T) {
+	s := textFieldStore(t)
+	ctx := context.Background()
+	must(t, s.UpdateTaskLocal(asQueue(apvA, "update_task"), "t1", map[string]any{"due_on": "2026-12-24"}, testNow))
+	sealed(t, s, apvA)
+	web := audit.WithWho(ctx, audit.Who{By: audit.ByWeb})
+	fp, err := s.ApprovalFingerprint(web, apvA, nil)
+	must(t, err)
+	r := approveReq(apvA)
+	r.By, r.Fingerprint = string(approval.ByWeb), fp
+	if changed, err := s.ApproveApproval(web, r); err != nil || changed {
+		t.Fatalf("approve: %v %v", changed, err)
+	}
+	for _, op := range approvalOpsOf(t, s, apvA) {
+		must(t, s.CompleteApprovedOp(ctx, op.ID))
+	}
+	_, err = s.SettleApprovals(ctx, testNow)
+	must(t, err)
+	if a := oneRow(t, approvalRows(t, s, apvA), desk.ActionApprovalSent); a.By != desk.ByWeb {
+		t.Fatalf("row = %+v", a)
 	}
 }
 
