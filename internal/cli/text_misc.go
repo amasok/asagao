@@ -168,7 +168,7 @@ var (
 	tQuickDue       = i18n.New("--quick: 期日が --due と名前の両方で指定されています", "--quick: the due date is given both by --due and in the name")
 	tQuickAssignee  = i18n.New("--quick: 担当が --assignee と名前の両方で指定されています", "--quick: the assignee is given both by --assignee and in the name")
 	tQuickMarksKept = i18n.New("ローカルのタスクには担当とタグを付けられないので、@ と # は名前に残しました", "a local task has no assignee or tags, so the @ and # words were kept in its name")
-	tQuickTypeKept  = i18n.New("ローカルのタスクは種類を持たないので、type: は名前に残しました", "a local task has no type, so type: was kept in its name")
+	tQuickTypeKept  = i18n.New("ローカルのタスクはタスクとマイルストーンだけを選べるので、type: は名前に残しました", "a local task can be a task or a milestone only, so type: was kept in its name")
 	tQuickType      = i18n.New("--quick: 種類が --type と名前の両方で指定されています", "--quick: the type is given both by --type and in the name")
 	tQuickRead      = i18n.New("読み取り: %s", "Read: %s")
 	tPRLinked       = i18n.New("PR をタスクに結び付けました", "Linked the PR to the task")

@@ -23,20 +23,28 @@ func quickJSON(t *testing.T, out string) quickAddJSON {
 	return r.Quick
 }
 
-// A local-only task has no type: type: must not make the create fail; it stays in the name.
+// A local-only task is a task or a milestone (Issue #293, design.md 3.3): type:milestone and
+// type:task are read and leave the name; any other type: must not make the create fail, and
+// stays in the name with a word that says so.
 func TestCreateQuickTypeLocalOnlyAttack(t *testing.T) {
-	for _, line := range []string{"メモ type:milestone", "メモ type:task", "メモ 2026-12-25 type:approval"} {
-		t.Run(line, func(t *testing.T) {
-			writeCLIEnv(t)
-			out, errOut, err := runCLISplit(t, "task", "create", "--local-only", "--quick", line)
+	for _, tc := range []struct{ line, name, subtype string }{
+		{"メモ type:milestone", "メモ", "milestone"},
+		{"メモ type:task", "メモ", "default_task"},
+		{"メモ 2026-12-25 type:approval", "メモ type:approval", "default_task"},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			path := writeCLIEnv(t)
+			out, errOut, err := runCLISplit(t, "task", "create", "--local-only", "--quick", tc.line)
 			if err != nil {
 				t.Fatalf("%v\n%s%s", err, out, errOut)
 			}
-			if !strings.Contains(out+errOut, "type:") {
-				t.Errorf("no word about type: kept\n%s%s", out, errOut)
+			kept := strings.Contains(tc.name, "type:")
+			if said := strings.Contains(out+errOut, "type: は名前に残しました"); said != kept {
+				t.Errorf("says type: kept = %v, want %v\n%s%s", said, kept, out, errOut)
 			}
-			if !strings.Contains(out+errOut, "ローカル") {
-				t.Errorf("does not say a local task has no type\n%s%s", out, errOut)
+			ds := deskTasks(t, path)
+			if len(ds) != 1 || ds[0].Name != tc.name || ds[0].ResourceSubtype != tc.subtype {
+				t.Errorf("want %q (%s), got %+v", tc.name, tc.subtype, ds)
 			}
 		})
 	}
