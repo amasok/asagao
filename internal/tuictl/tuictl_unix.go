@@ -635,15 +635,16 @@ func roundTrip(c *net.UnixConn, req Request, deadline time.Time) (Answer, error)
 	return ans, nil
 }
 
-// askInfo asks the socket at path for its info. peer is the other end's pid (0 where it
-// cannot be taken).
+// askInfo asks the socket at path for its info, within timeout in all. peer is the other
+// end's pid (0 where it cannot be taken).
 func askInfo(path string, timeout time.Duration) (Info, int, error) {
+	deadline := time.Now().Add(min(ConnTimeout, timeout))
 	c, peer, err := dial(path, timeout)
 	if err != nil {
 		return Info{}, 0, err
 	}
 	defer c.Close()
-	ans, err := roundTrip(c, Request{V: 1, Op: OpInfo}, time.Now().Add(min(ConnTimeout, timeout+DialTimeout)))
+	ans, err := roundTrip(c, Request{V: 1, Op: OpInfo}, deadline)
 	if err != nil {
 		return Info{}, 0, err
 	}

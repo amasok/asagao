@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -88,7 +89,7 @@ func OwnedByMe(fi fs.FileInfo) bool { return ownedByMe(fi) }
 // every time like Dir's (privateDir): an error when it is a symbolic link, not a folder,
 // not the user's own, or open to others (it is not made 0700: someone else made it so).
 func PrivateSubdir(dir, name string) (string, error) {
-	if name == "" || name == "." || name == ".." || name != filepath.Base(name) {
+	if name == "" || name == "." || name == ".." || strings.ContainsRune(name, filepath.Separator) {
 		return "", i18n.Errorf(tBadDir, name, i18n.Errorf(tNotDir))
 	}
 	real, err := filepath.EvalSymlinks(dir)
