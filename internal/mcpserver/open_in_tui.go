@@ -116,6 +116,8 @@ func (s *Server) openInTUI(ctx context.Context, _ *mcp.CallToolRequest, in OpenI
 	if !webctl.PeerCheckable() { // (Windows: no socket to reach)
 		return nil, tuictl.Result{V: 1, Reason: tuictl.ReasonNotRunning, Detail: "unsupported", Name: in.Name}, nil
 	}
+	s.openTUIMu.Lock() // (one at a time: the TUIs' sockets take a few connections at once)
+	defer s.openTUIMu.Unlock()
 	dir := s.TUIDir
 	if dir == "" {
 		if dir, err = tuictl.Dir(); err != nil {

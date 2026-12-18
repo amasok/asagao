@@ -215,7 +215,11 @@ type Server struct {
 	// publicTools are the tools as tools/list shows them with --tool-prefix, made once
 	// for each registered tool (publicNames, Issue #258).
 	publicToolsMu stdsync.Mutex
-	publicTools   map[*mcp.Tool]*mcp.Tool
+	// openTUIMu makes the calls of open_in_tui one at a time (Issue #297): a TUI takes
+	// only tuictl.MaxConns connections at once, and calls made together would find it
+	// not answering (not_running) instead of over its limit (too_many).
+	openTUIMu   stdsync.Mutex
+	publicTools map[*mcp.Tool]*mcp.Tool
 	// approvalNoted: the writes waited for approval when the server started, and the
 	// instructions and the write tools' descriptions say so (Issue #246).
 	approvalNoted bool
