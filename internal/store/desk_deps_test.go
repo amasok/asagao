@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -252,6 +253,89 @@ func TestDeskDepsRestoreDropsForeign(t *testing.T) {
 	must(t, s.db.QueryRowContext(ctx, "SELECT count(*) FROM desk_task_deps").Scan(&n))
 	if n != 1 {
 		t.Fatalf("%d links", n)
+	}
+}
+
+// A dependency sent to Asana is done when the cache has it completed; not in the cache, it
+// is not done and says so (design.md 3.3・5.4).
+func TestDeskDepsSentDependencyDoneInCache(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	waiting, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "待つ"}, desk.ByTUI, testNow)
+	must(t, err)
+	dep, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "上げる前提"}, desk.ByTUI, testNow)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, waiting, desk.TaskChanges{AddDeps: []string{dep}}, desk.ByTUI, testNow, nil)
+	must(t, err)
+	res, err := s.DeskSendTask(ctx, sendInput(dep), desk.ByTUI, testNow)
+	must(t, err)
+	if len(res.DependenciesSent) != 0 {
+		t.Fatalf("a one-sided link queued: %+v", res.DependenciesSent)
+	}
+	_, err = s.db.ExecContext(ctx, "DELETE FROM outbox")
+	must(t, err)
+	must(t, recordResultDB(ctx, s, resultPrefixTask, res.TaskGID, "12345"))
+	_, err = s.SettleDeskSends(ctx, testNow.Add(time.Hour))
+	must(t, err)
+	open := func() (int, readmodel.DependencyView) {
+		d, err := s.DeskTask(ctx, waiting)
+		must(t, err)
+		if len(d.Dependencies) != 1 {
+			t.Fatalf("deps %+v", d.Dependencies)
+		}
+		return d.OpenDependencies, d.Dependencies[0]
+	}
+	if n, v := open(); n != 1 || !v.NotInCache || v.SentTo != "12345" || v.Completed {
+		t.Fatalf("not in the cache: %d %+v", n, v)
+	}
+	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "12345", Name: "上げる前提"}}))
+	if n, v := open(); n != 1 || v.NotInCache || v.Completed {
+		t.Fatalf("incomplete in the cache: %d %+v", n, v)
+	}
+	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "12345", Name: "上げる前提", Completed: true}}))
+	if n, v := open(); n != 0 || !v.Completed {
+		t.Fatalf("completed in the cache: %d %+v", n, v)
+	}
+}
+
+// blocked narrows Asana's tasks too: those waiting on a dependency not completed.
+func TestDeskDepsBlockedAsana(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "待つ"}, {GID: "t2", Name: "前提"}, {GID: "t3", Name: "関係ない"}}))
+	must(t, s.SetDependencyLocal(ctx, "t1", "t2", true, testNow))
+	got, err := s.ListTasks(ctx, readmodel.TaskFilter{Blocked: true})
+	must(t, err)
+	if len(got) != 1 || got[0].GID != "t1" {
+		t.Fatalf("blocked %+v", got)
+	}
+	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "t2", Name: "前提", Completed: true}}))
+	got, err = s.ListTasks(ctx, readmodel.TaskFilter{Blocked: true})
+	must(t, err)
+	if len(got) != 0 {
+		t.Fatalf("blocked after done %+v", got)
+	}
+	for _, f := range []readmodel.TaskFilter{{Blocking: true}, {BlockingAgent: true}} {
+		if got, err := s.ListTasks(ctx, f); err != nil || len(got) != 0 {
+			t.Errorf("%+v listed Asana's %+v %v", f, got, err)
+		}
+	}
+}
+
+// A link moves the desk's rev on, as any write does (design.md 3.4).
+func TestDeskDepsMoveRev(t *testing.T) {
+	ctx := context.Background()
+	s := openDeskStore(t)
+	a := depTask(t, s, "A", desk.ByTUI)
+	b := depTask(t, s, "B", desk.ByTUI)
+	before, err := s.DeskRev(ctx)
+	must(t, err)
+	_, err = s.DeskUpdateTask(ctx, b, desk.TaskChanges{AddDependents: []string{a}}, desk.ByTUI, testNow, nil)
+	must(t, err)
+	after, err := s.DeskRev(ctx)
+	must(t, err)
+	if after <= before {
+		t.Fatalf("rev %d -> %d", before, after)
 	}
 }
 

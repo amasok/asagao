@@ -188,8 +188,8 @@ func (d *Desk) SendDeps(ctx context.Context, tasks []readmodel.DeskTaskRow) (Des
 			out.DependenciesSent = append(out.DependenciesSent, p)
 			continue
 		}
-		other := l.DependencyGID
-		if !in[other] {
+		other := l.DependencyGID // the task left on the desk: its name is said
+		if in[other] {
 			other = l.TaskGID
 		}
 		t, err := d.Store.DeskTaskRecord(ctx, other)

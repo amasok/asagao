@@ -76,3 +76,35 @@ func TestDeskDepsMCP(t *testing.T) {
 		t.Errorf("the store took 31: %v", err)
 	}
 }
+
+// The dry run of a send says what becomes an Asana dependency and what stays here
+// (design-send.md 6.3).
+func TestDeskDepsSendDryRunMCP(t *testing.T) {
+	st := seed(t)
+	cs := connectAsEn(t, deskServer(t, st), "test")
+	var w WriteOutput
+	mustCall(t, cs, "create_task", map[string]any{"name": "親", "local_only": true}, &w)
+	top := w.TaskGID
+	w = WriteOutput{}
+	mustCall(t, cs, "create_task", map[string]any{"name": "子", "parent": top, "local_only": true}, &w)
+	sub := w.TaskGID
+	w = WriteOutput{}
+	mustCall(t, cs, "create_task", map[string]any{"name": "残る", "local_only": true}, &w)
+	stay := w.TaskGID
+	mustCall(t, cs, "update_task", map[string]any{"gid": top, "add_dependencies": []string{sub, stay}}, nil)
+	var out SendToAsanaOutput
+	mustCall(t, cs, "send_to_asana", map[string]any{"gid": top, "project": "新居", "section": "家具", "dry_run": true}, &out)
+	p := out.DryRun
+	if p == nil || p.Assignee != "not_sent" {
+		t.Fatalf("dry run %+v", p)
+	}
+	if len(p.DependenciesSent) != 1 || p.DependenciesSent[0].Task != top || p.DependenciesSent[0].Dependency != sub {
+		t.Errorf("sent %+v", p.DependenciesSent)
+	}
+	if len(p.DependenciesKept) != 1 || p.DependenciesKept[0].Dependency != stay || p.DependenciesKept[0].Name != "残る" {
+		t.Errorf("kept %+v", p.DependenciesKept)
+	}
+	if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
+		t.Errorf("the dry run queued %d", len(ops))
+	}
+}
