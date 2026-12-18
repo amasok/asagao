@@ -43,6 +43,6 @@ var (
 	tNameLong        = i18n.New("名前が%w（%d 文字まで、%d 文字あります）", "the name is %w (up to %d characters, it has %d)")
 	tNotesLong       = i18n.New("説明が%w（%d 文字まで、%d 文字あります）", "the description is %w (up to %d characters, it has %d)")
 	tSubtypeNotLocal = i18n.New("ローカルのタスクの種類はタスクとマイルストーンだけです", "a local-only task is a task or a milestone only")
-	tSubtypeLocal    = i18n.New("%w（%q は使えません。承認やカスタムタイプは、send_to_asana で Asana に上げてから付けてください）", "%w (%q cannot be used; send it to Asana with send_to_asana first to make it an approval or a custom type)")
+	tSubtypeLocal    = i18n.New("%w（%q は使えません。承認やカスタムタイプは、Asana に上げてから付けてください）", "%w (%q cannot be used; send it to Asana first to make it an approval or a custom type)")
 	tDateFormat      = i18n.New("%s は YYYY-MM-DD で書いてください: %q", "write %s as YYYY-MM-DD: %q")
 )

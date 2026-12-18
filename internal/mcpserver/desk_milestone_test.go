@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/readmodel"
@@ -27,9 +29,14 @@ func TestDeskMilestoneMCP(t *testing.T) {
 	if kind() != "milestone" {
 		t.Fatalf("created as %q", kind())
 	}
-	ts, err := st.DeskTasks(ctx, readmodel.TaskFilter{Subtype: "milestone"})
-	if err != nil || len(ts) != 1 {
-		t.Fatalf("list %+v %v", ts, err)
+	// list_tasks by kind takes the local milestone in (9 章 4), and not for approval
+	for kind, want := range map[string]bool{"milestone": true, "approval": false} {
+		var out map[string]any
+		mustCall(t, cs, "list_tasks", map[string]any{"type": kind, "where": "all"}, &out)
+		b, _ := json.Marshal(out)
+		if strings.Contains(string(b), d.TaskGID) != want {
+			t.Errorf("list_tasks %s: %s", kind, b)
+		}
 	}
 	// an approval, a custom type and a milestone with a start date are refused: nothing made
 	wantError(t, cs, "create_task", map[string]any{"name": "x", "local_only": true, "resource_subtype": "approval"}, "resource_subtype", "task or a milestone")

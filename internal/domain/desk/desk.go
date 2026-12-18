@@ -473,8 +473,15 @@ func CheckSubtype(s string) error {
 	case "", SubtypeDefault, SubtypeMilestone:
 		return nil
 	}
+	// what was given comes from an agent: only its start is said back (%q quotes it)
+	if r := []rune(s); len(r) > maxSubtypeEcho {
+		s = string(r[:maxSubtypeEcho]) + "…"
+	}
 	return i18n.Errorf(tSubtypeLocal, ErrSubtype, s)
 }
+
+// maxSubtypeEcho is how many characters of a refused kind its error says back.
+const maxSubtypeEcho = 40
 
 // ErrSubtype is wrapped by the error for a kind a local-only task cannot have.
 var ErrSubtype = i18n.Errorf(tSubtypeNotLocal)
