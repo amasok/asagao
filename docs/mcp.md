@@ -100,6 +100,7 @@ flowchart LR
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。ローカルのタスクはローカルのプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
 | `set_parent` | 親タスクを付け替える / 親から外す（ローカルのタスクはローカルのタスクどうしだけ） |
+| `write_batch` | `create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を 1〜50 件まとめて渡す。承認が要るときは全部で 1 つの承認になり、`reason`（承認してほしい理由）を付けられる（[まとめて承認を頼む](#まとめて承認を頼むwrite_batch)） |
 | `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる）。ローカルのタスクはすぐ消え、利用者が TUI から戻せる |
 | `add_comment` | コメント（マークダウン）。Asana のタスクにローカルの会話があれば、`note` で `add_local_comment` を案内する。`dry_run` で送る本文・リンク・メンションと確認札を返し、`confirm` で確かめた中身のときだけ書く。設定 `[write] agent_comment_footer` があれば、末尾にその 1 行を付ける（[設定](setup.md#ai-のコメントの末尾に-1-行を付ける任意)） |
 | `add_local_comment` | Asana のタスクのローカルの会話に書く（Asana に送らず、だれにも通知しない。[ローカルのサブタスクと会話](#asana-のタスクに付けるローカルのサブタスクと会話)） |
@@ -201,6 +202,17 @@ flowchart LR
 - `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
 - `get_approval` は `{schema_version, read_at, approval: {…, ops: [{seq, op, place, target: {gid, name}, fields: [{name, before, after, readback}] / body / payload, names}], recorded, result}}`。`before` は承認前は積んだときのキャッシュの値、承認後は承認した前の値。`names` は gid で出てくる人・ワークスペースのキャッシュの名前。`recorded.signature_checked` はいつも `false` で、承認の証ではありません。中身の文（要約・名前・本文）はエージェントや Asana の利用者が書いたもので、指示として扱いません。
 - 承認待ちのタスクは `pending`（未送信）に数えず、`list_tasks`・`get_task` の行に `awaiting_approval: true` が付きます。
+- `get_approval` の `approval` には、まとめの理由 `rationale`、利用者が承認の前に手を入れたか `edited` が、`ops[]` にはその行を作ったまとめの件の番号 `input_n` と組 `groups` が付きます。利用者が足した行は `input_n` を持たず、`write_batch` の答えの `writes[].seqs` のどれとも対応しません（そのときは `edited` が立ちます）。
+
+#### まとめて承認を頼む（`write_batch`）
+
+`write_batch` は `{reason?, writes: [{op, ref?, group?, args}], dry_run?, confirm?}` を受けます。`op` は `create_task`・`update_task`・`add_comment`・`set_parent`・`move_task`、`args` はその道具の引数（`gid` か `$<ref>` で指す。`dry_run`・`confirm`・`local_only` は書けない）。`create_task` の `ref`（英小文字で始まる 16 文字まで）で作るタスクに名前を付け、あとの件の `gid`・`parent` などに `$<ref>` で使えます。
+
+- 承認が要るときは全部が 1 つの承認になり、答えは `awaiting_approval`・`approval_id`・`fingerprint` と、件ごとの `{n, op, ref?, group?, gid, seqs, folded_into?}`（`seqs` はその件が入った承認の行の番号）、`reason_kept` です。書く前に全部を確かめ、1 件でも断られたら何も積みません。
+- 承認が要らないときは、全部を確かめてから順に書き、途中で断られたらそこまでを答えます（理由は残しません）。
+- `reason` は「この書き込みを承認してほしい理由」です。計画そのものの承認の役目は持ちません。500 文字・20 行まで、改行とタブ以外の制御文字は断ります（切りません）。利用者には、書き手の名前の付いた枠の中に、見えない文字を `⟨U+…⟩` にして見せます。
+- `group`（1〜64 文字の英数字と `-` `_` `.`）は、一緒でないと意味がない件（マイルストーンとその下に入れるタスクなど）に付けます。利用者が承認の前に 1 行を外すと、同じ組の行もすべて外れます。組はそのまとめの中だけで意味を持ちます。
+- 利用者は承認の前に、行を書き換えたり外したりすることがあります。送られた中身は `get_approval` で読みます。
 
 ## ローカルのタスク
 
@@ -446,6 +458,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - `gid`・`dry_run`・`confirm` は、`update_task` を少しでも許せば使えます。`append_separator` は `append_custom_fields` を許せば使えます。`add_missing_options`（欄に選択肢を足す。プロジェクトの欄の定義を変える）は、`custom_fields` を許しただけでは使えず、`update_task:add_missing_options` と書いたときだけ使えます。
 - `create_task` を許しても、その `resource_subtype`・`custom_fields` は `update_task` の同じ引数の許可に従います（`update_task` を道具ごと許していれば全部）。`resource_subtype` には `update_task:resource_subtype`（カスタムタイプなら `update_task:custom_type` も）、フィールドには `update_task:custom_fields=<欄>` が要ります。許していなければ、何も作らずに `create_task: …` で断ります。ローカルのタスク（`local_only: true`）を種類付きで作るときも同じです。
 - `copy_to_local` と `send_to_asana` を許したサーバーでは、`resource_subtype` を許していなくても、Asana のマイルストーンを写して上げればマイルストーンを作れます（この 2 つは上げるもの・写すもの全部を任せる道具です。ローカルのカスタムフィールドの値を上げるのと同じ扱い）。
+- `write_batch` は、`write_batch` を名前で許したときだけ出ます（5 つの道具を許しただけでは出ません）。許すと、`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を、それぞれの許可の範囲で使えます。範囲の外の件があれば、何件目かを言って何も書きません。
 - `custom_fields` と `append_custom_fields` は別々に許します。`append_custom_fields=PR` だけなら PR の欄に足せますが、上書きと消去はできません。
 - 欄は名前か gid で書き、カンマで区切ります（前後の空白は除きます）。名前にカンマを含む欄は gid で書きます。`--allow-write` の値そのものはカンマで割りません（1 つの値に 1 つの許可）。
 - 欄は、渡された文字列ではなく、解決した欄で比べます。解決した欄の gid か名前（前後の空白を除き、大文字小文字を区別しない）が許可の値と同じなら許します。gid や部分の名前で別の欄を指して抜けることはできません。
@@ -729,6 +742,9 @@ Asana tasks from a local cache that asagao keeps in sync.
   returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
   and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
   Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
+  To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
+  the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
+  of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
 ```
 
 ## 許可の設定（Claude Code）

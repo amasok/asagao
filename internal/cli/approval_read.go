@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // `asagao approval list|show` (Issue #246 段 3, design-read.md 2・3 章): the approvals of
@@ -22,7 +23,7 @@ import (
 // command to approve or discard one: only the TUI does (design-send.md 4 章).
 
 var (
-	tApvListHead = i18n.New("ID\t状態\t書き手\t積んだ時刻\t要約", "ID\tSTATE\tWRITER\tQUEUED\tSUMMARY")
+	tApvListHead = i18n.New("ID\t状態\t書き手\t積んだ時刻\t件数\t要約", "ID\tSTATE\tWRITER\tQUEUED\tENTRIES\tSUMMARY")
 	tApvListNone = i18n.New("承認待ちはありません", "No approvals")
 	tApvAwaiting = i18n.New("承認待ち", "awaiting approval")
 	tApvSending  = i18n.New("送信中", "sending")
@@ -32,9 +33,22 @@ var (
 	tApvDropped  = i18n.New("捨てました", "discarded")
 	tApvShowHead = i18n.New("承認待ち %s — %s（%s、%s が %s に積みました）", "Approval %s — %s (%s, queued by %s at %s)")
 	tApvShowWhy  = i18n.New("理由: %s", "Reason: %s")
-	tApvShowOp   = i18n.New("%d. %s — %s (%s)", "%d. %s — %s (%s)")
-	tApvShowFP   = i18n.New("指紋: %s", "Fingerprint: %s")
-	tApvShowRec  = i18n.New("承認: %s (%s)。署名は確かめていません（承認の証として扱わないでください）",
+	tApvShowOps  = i18n.New("呼び出し %s、%d 件", "call %s, %d entries")
+	// the reason a batch gave: what the agent wrote, not checked by asagao (Issue #294)
+	tApvRationale = i18n.New("理由 (%s が書いた文。asagao は中身を確かめていません):", "Reason (written by %s; asagao has not checked it):")
+	tApvBuilding  = i18n.New("組み立てに失敗 (承認できません)", "build failed (cannot be approved)")
+	tApvAbandoned = i18n.New("取り下げ", "taken back")
+	tApvShowOp    = i18n.New("%d. %s — %s (%s)", "%d. %s — %s (%s)")
+	tApvShowGroup = i18n.New("[組 %s]", "[group %s]")
+	// what a person added or removed (Issue #294 段 4a)
+	tApvShowAddedBy = i18n.New("[%s が足した変更]", "[added by %s]")
+	tApvShowAddedF  = i18n.New(" (人が足した欄)", " (added by a person)")
+	tApvShowRemoved = i18n.New("   %s: 送らないことにした (AI: %s)", "   %s: not sent (AI: %s)")
+	tApvShowFP      = i18n.New("指紋: %s", "Fingerprint: %s")
+	// what a person changed before approving it (Issue #294 段 3)
+	tApvShowEdited = i18n.New("人が書き換えました (%s、%s)。AI の値は (AI: …) で示します", "Changed by a person (%s, %s). The agent's values are shown as (AI: …)")
+	tApvShowExcl   = i18n.New("外した変更: [%d] %s %s", "Taken out: [%d] %s %s")
+	tApvShowRec    = i18n.New("承認: %s (%s)。署名は確かめていません（承認の証として扱わないでください）",
 		"Approved: %s (%s). The signature is not checked (do not take this as proof of an approval)")
 	tApvShowEnd = i18n.New("結果: %s に終わりました%s", "Result: finished at %s%s")
 	tApvShowBad = i18n.New("（送った後に読み直した値が違います）", " (what was read back differs)")
@@ -100,7 +114,8 @@ func (a *app) approvalCmd() *cobra.Command {
 func (a *app) apvStateWord(state string) string {
 	t, ok := map[string]i18n.Text{approval.StateAwaiting: tApvAwaiting, approval.StateSending: tApvSending,
 		approval.StateHeld: tApvHeld, approval.StateFailed: tApvFailed, approval.StateDone: tApvDone,
-		approval.StateDiscarded: tApvDropped}[state]
+		approval.StateDiscarded: tApvDropped, approval.StateAbandoned: tApvAbandoned,
+		approval.StateBuildFailed: tApvBuilding}[state]
 	if !ok {
 		return apvOne(state)
 	}
@@ -134,7 +149,7 @@ func (a *app) printApprovalList(w io.Writer, items []readmodel.ApprovalItem) err
 		if it.Reason != "" {
 			summary += " (" + apvOne(it.Reason) + ")"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", apvOne(it.ID), a.apvStateWord(it.State), apvOne(it.CreatedBy), apvTime(it.CreatedAt), summary)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", apvOne(it.ID), a.apvStateWord(it.State), apvOne(it.CreatedBy), apvTime(it.CreatedAt), it.Ops, summary)
 	}
 	return tw.Flush()
 }
@@ -164,11 +179,28 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 	}
 	fmt.Fprintln(w, tApvShowHead.F(l, apvOne(d.ID), a.apvStateWord(d.State), apvOne(scope), apvOne(d.CreatedBy), apvTime(d.CreatedAt)))
 	fmt.Fprintln(w, "  "+apvOne(d.Summary))
+	fmt.Fprintln(w, "  "+tApvShowOps.F(l, apvOne(d.Tool), d.ApprovalItem.Ops))
 	if d.Reason != "" {
 		fmt.Fprintln(w, "  "+tApvShowWhy.F(l, apvOne(d.Reason)))
 	}
+	if d.Rationale != "" { // the agent's reason, in a frame of its own (Issue #294)
+		fmt.Fprintln(w, tApvRationale.F(l, apvOne(d.CreatedBy)))
+		for _, line := range approval.RationaleLines(d.Rationale) {
+			fmt.Fprintln(w, "  │ "+format.Visible(line))
+		}
+	}
+	if d.EditedBy != nil {
+		fmt.Fprintln(w, "  "+tApvShowEdited.F(l, apvOne(d.EditedBy.By), apvOne(d.EditedBy.At)))
+	}
 	for _, op := range d.Ops {
-		fmt.Fprintln(w, tApvShowOp.F(l, op.Seq, apvOne(op.Op), apvOne(op.Target.Name), apvOne(op.Target.GID)))
+		head := tApvShowOp.F(l, op.Seq, apvOne(op.Op), apvOne(op.Target.Name), apvOne(op.Target.GID))
+		if len(op.Groups) > 0 { // taken out together (Issue #294)
+			head += "  " + tApvShowGroup.F(l, apvOne(strings.Join(op.Groups, ", ")))
+		}
+		if op.AddedBy != "" {
+			head += "  " + tApvShowAddedBy.F(l, apvOne(op.AddedBy))
+		}
+		fmt.Fprintln(w, head)
 		named := func(v any) string {
 			s := apvValue(v)
 			if g, ok := v.(string); ok {
@@ -179,11 +211,24 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 			return s
 		}
 		for _, f := range op.Fields {
+			if f.RemovedByHuman {
+				fmt.Fprintln(w, tApvShowRemoved.F(l, apvOne(f.Name), named(f.AgentAfter)))
+				continue
+			}
 			line := fmt.Sprintf("   %s: %s → %s", apvOne(f.Name), named(f.Before), named(f.After))
+			if f.AddedByHuman {
+				line += tApvShowAddedF.In(l)
+			}
 			if f.Readback != nil {
 				line += " [readback " + named(f.Readback) + "]"
 			}
+			if f.AgentAfter != nil { // a person changed it: the agent's value
+				line += " (AI: " + named(f.AgentAfter) + ")"
+			}
 			fmt.Fprintln(w, line)
+		}
+		for _, k := range sortedKeys(op.AgentAfter) {
+			fmt.Fprintf(w, "   (AI) %s: %s\n", apvOne(k), apvValue(op.AgentAfter[k]))
 		}
 		if op.BodyBefore != nil {
 			fmt.Fprintln(w, "   before: "+apvOne(op.BodyBefore.Text))
@@ -202,6 +247,15 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		}
 		for _, g := range sortedKeys(op.Names) {
 			fmt.Fprintf(w, "   @%s = %s\n", apvOne(g), apvOne(op.Names[g]))
+		}
+	}
+	if d.EditedBy != nil {
+		for _, x := range d.EditedBy.Excluded {
+			name := apvOne(x.Target.GID)
+			if x.Target.Name != "" {
+				name = apvOne(x.Target.Name) + " (" + name + ")"
+			}
+			fmt.Fprintln(w, tApvShowExcl.F(l, x.Seq, apvOne(x.Op), name))
 		}
 	}
 	fmt.Fprintln(w, tApvShowFP.F(l, apvOne(d.Fingerprint)))

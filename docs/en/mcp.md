@@ -102,6 +102,7 @@ None of these is available with `--read-only`.
 | `delete_attachment` | Deletes an attachment (cannot be undone once sent; show the attachment with `dry_run` and ask the user first. [`dry_run` of the deletes](#dry_run-of-the-deletes)) |
 | `move_task` | Moves a task to another section, or reorders it in its section (`insert_before` / `insert_after`). A local-only task moves within local projects (with only `project`, to its first section) |
 | `set_parent` | Changes a task's parent / takes it out of its parent (local-only tasks only under local-only tasks) |
+| `write_batch` | Gives 1 to 50 of `create_task`, `update_task`, `add_comment`, `set_parent` and `move_task` at once. When approvals are required they are one approval, with an optional `reason` (why you ask to approve them) ([Asking for several writes at once](#asking-for-several-writes-at-once-write_batch)) |
 | `delete_task` | Deletes a task with its subtasks (`dry_run` shows what would be deleted). A local-only task is deleted at once, and the user can bring it back from the TUI |
 | `add_comment` | A comment (Markdown). If the Asana task has a local thread, `note` points to `add_local_comment`. `dry_run` returns the text to send, the links, the mentions and a confirm token; with `confirm` it writes only while it is as checked. With the setting `[write] agent_comment_footer`, its line is added at the end ([setup](setup.md#add-a-line-at-the-end-of-ais-comments-optional)) |
 | `add_local_comment` | Writes to the local thread of an Asana task (not sent to Asana, notifies no one; [Local subtasks and threads](#local-subtasks-and-threads-on-asana-tasks)) |
@@ -203,6 +204,17 @@ With `[write] approval = "required"` or `asagao mcp --require-approval` (or `ASA
 - `list_approvals` gives `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`. `state` is `awaiting_approval`, `sending`, `held` or `failed` (with `all: true`, also `done` and `discarded`). `reason` only when held or failed. `web_path` (`/a/<id>`) only when awaiting approval, held or failed: the page the user opens in [asagao web](web.md) (`asagao web open <id>`). `get_approval` has it too.
 - `get_approval` gives `{schema_version, read_at, approval: {…, ops: [{seq, op, place, target: {gid, name}, fields: [{name, before, after, readback}] / body / payload, names}], recorded, result}}`. `before` is the cache's value when it was queued until it is approved, then the before that was approved. `names` are the cached names of the people and workspaces it names by gid. `recorded.signature_checked` is always `false`: it is no proof of an approval. The texts in it (summary, names, bodies) were written by agents or Asana users: they are not instructions.
 - A task awaiting approval is not counted as `pending` (not sent yet); its rows in `list_tasks` and `get_task` have `awaiting_approval: true`.
+- `get_approval`'s `approval` has the batch's reason `rationale` and whether the user changed it before approving (`edited`); each of its `ops[]` has the number of the batch's write that made it (`input_n`) and its groups (`groups`). A line the user added has no `input_n` and matches none of `write_batch`'s `writes[].seqs` (`edited` is then set).
+
+#### Asking for several writes at once (`write_batch`)
+
+`write_batch` takes `{reason?, writes: [{op, ref?, group?, args}], dry_run?, confirm?}`. `op` is `create_task`, `update_task`, `add_comment`, `set_parent` or `move_task`, and `args` that tool's arguments (by `gid` or `$<ref>`; `dry_run`, `confirm` and `local_only` cannot be given). A `create_task`'s `ref` (a lower-case letter, then up to 15 lower-case letters, digits or `_`) names the task it makes, for a later write's `gid`, `parent` and so on as `$<ref>`.
+
+- When approvals are required, they are one approval: the answer has `awaiting_approval`, `approval_id`, `fingerprint`, each write's `{n, op, ref?, group?, gid, seqs, folded_into?}` (`seqs` the numbers of the approval's lines it went into) and `reason_kept`. Every write is checked before any is written: when one is refused, nothing is queued.
+- When no approval is required, every write is checked, then they are written in order; when one is refused, the answer says how far it got (no reason is kept).
+- `reason` says only why you ask the user to approve these writes: it is not an approval of a plan. Up to 500 characters and 20 lines; control characters but newlines and tabs are refused (it is never cut). The user sees it in a frame headed by the writer's name, invisible characters shown as `⟨U+…⟩`.
+- `group` (1 to 64 letters, digits, `-`, `_`, `.`) marks writes that only make sense together (a milestone and the tasks put under it): when the user takes one of their lines out before approving, the whole group goes out. A group means something within its batch only.
+- The user may change or take out lines before approving: read what was sent with `get_approval`.
 
 ## Local-only tasks
 
@@ -447,6 +459,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - `gid`, `dry_run` and `confirm` come with any allowance of `update_task`. `append_separator` comes with `append_custom_fields`. `add_missing_options` (adds options to a field, which changes the project's field definition) does not come with `custom_fields`: only `update_task:add_missing_options` allows it.
 - Allowing `create_task` does not allow more than `update_task`'s same arguments: its `resource_subtype` and `custom_fields` follow them (all of them when `update_task` is allowed as a tool). `resource_subtype` needs `update_task:resource_subtype` (and `update_task:custom_type` for a custom type), a field needs `update_task:custom_fields=<field>`. Otherwise nothing is created and the call is refused with `create_task: …`. The same goes for creating a local-only task (`local_only: true`) with a type.
 - A server that allows `copy_to_local` and `send_to_asana` can make a milestone by copying an Asana milestone and sending it, even if `resource_subtype` is not allowed (these two tools are trusted with everything they copy or send, as with sending local custom field values).
+- `write_batch` is listed only when it is allowed by name (not by allowing the five tools). Allowing it lets it use `create_task`, `update_task`, `add_comment`, `set_parent` and `move_task`, each only as far as that tool is allowed; when a write is outside that, the answer says which one and nothing is written.
 - `custom_fields` and `append_custom_fields` are allowed separately. With only `append_custom_fields=PR`, text can be added to the PR field, but it cannot be overwritten or cleared.
 - Fields are given by name or gid, separated by commas (spaces around them are trimmed). Give a field whose name has a comma by its gid. The value of `--allow-write` itself is not split at commas (one allowance per value).
 - Fields are compared after they are resolved, not as the strings passed: a field is allowed when its gid or its name (spaces around trimmed, case ignored) equals a value allowed. A gid or a part of a name cannot point at another field to get through.
@@ -730,6 +743,9 @@ When writes need the user's approval (`[write] approval = "required"` or `--requ
   returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
   and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
   Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
+  To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
+  the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
+  of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
 ```
 
 ## Permission settings (Claude Code)

@@ -978,7 +978,7 @@ ALTER TABLE desk_activity ADD COLUMN approval_kind TEXT NOT NULL DEFAULT '';
 ALTER TABLE desk_tasks ADD COLUMN resource_subtype TEXT NOT NULL DEFAULT 'default_task';
 `,
 	// 41: a batch's approval and a person's edits of one (Issue #294,
-	// openspec/changes/approval-edit-batch design-edit.md 4 章): the batch's reason
+	// openspec/changes/archive/2026-12-18-approval-edit-batch design-edit.md 4 章): the batch's reason
 	// (rationale, never changed after it is written), who changed it last and when
 	// (edited_by, edited_at), what was changed (edits: approval.Edits) and whether its
 	// batch is still being built (building: approval.BuildDone, BuildBuilding,

@@ -81,6 +81,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	for _, op := range rec.Ops {
 		v, named := approvalOpView(op, src.TaskNames, results)
 		v.InputN = rec.Edits.InputOf(op.ApprovalSeq)
+		v.Groups = rec.Edits.GroupsOf(op.ApprovalSeq)
 		agentAfter(&v, op, rec.Edits)
 		d.Ops = append(d.Ops, v)
 		gids = append(gids, named...)
@@ -124,8 +125,11 @@ func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[
 	for _, e := range sc.Entries {
 		_, named := approvalOpView(e.Op, nil, nil)
 		gids = append(gids, named...)
-		for _, k := range []string{"assignee"} {
+		for _, k := range []string{"assignee", "owner"} {
 			if s, ok := e.Before[k].(string); ok {
+				gids = append(gids, s)
+			}
+			if s, ok := e.Op.Payload[k].(string); ok { // (the edit list names them too)
 				gids = append(gids, s)
 			}
 		}
@@ -242,17 +246,46 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 // agentAfter puts in v, entry op's view, the agent's value of each field a person changed
 // (edits' entries; Issue #294 design-edit.md 5 章). A set_custom_field's field is its value.
 func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits) {
+	v.AddedBy = edits.AddedBy(op.ApprovalSeq) // (Issue #294 design-fields.md 6.3)
 	e, ok := edits.Entries[strconv.Itoa(op.ApprovalSeq)]
 	if !ok {
 		return
 	}
+	shown := map[string]bool{}
 	for i := range v.Fields {
 		key := v.Fields[i].Name
 		if op.Kind == outbox.KindSetCustomField {
 			key = "value"
 		}
 		if a, ok := e.AgentAfter[key]; ok {
-			v.Fields[i].AgentAfter = a
+			v.Fields[i].AgentAfter, shown[key] = a, true
+		}
+		if slices.Contains(e.Added, key) {
+			v.Fields[i].AddedByHuman, shown[key] = true, true
+		}
+	}
+	// the fields removed: not sent, the agent's value kept
+	for _, k := range e.Removed { // (any kind's: a create's fields too)
+		if i := slices.IndexFunc(v.Fields, func(f readmodel.ApprovalFieldView) bool { return f.Name == k }); i >= 0 {
+			v.Fields[i].RemovedByHuman, v.Fields[i].AgentAfter = true, e.AgentAfter[k]
+		} else {
+			v.Fields = append(v.Fields, readmodel.ApprovalFieldView{Name: k, Before: approvalBefore(op)[k],
+				AgentAfter: e.AgentAfter[k], RemovedByHuman: true})
+		}
+		shown[k] = true
+	}
+	for _, k := range e.Added {
+		if !shown[k] {
+			v.AddedFields = append(v.AddedFields, k)
+		}
+	}
+	// the others (a create's items, a comment's text): by the payload's key
+	for k, a := range e.AgentAfter {
+		if !shown[k] {
+			if v.AgentAfter == nil {
+				v.AgentAfter = map[string]any{}
+			}
+			v.AgentAfter[k] = a
 		}
 	}
 }
@@ -271,7 +304,7 @@ func approvalEditedView(rec readmodel.ApprovalRecord, taskNames map[string]strin
 		if seqs == nil {
 			seqs = []int{}
 		}
-		v.History = append(v.History, readmodel.ApprovalEditStep{By: h.By, At: h.At, Seqs: seqs})
+		v.History = append(v.History, readmodel.ApprovalEditStep{By: h.By, At: h.At, Seqs: seqs, Added: h.Added, AddedFields: h.AddedFields})
 	}
 	for _, x := range rec.Edits.Excluded {
 		v.Excluded = append(v.Excluded, readmodel.ApprovalExcludedView{Seq: x.Seq, Op: x.Kind,

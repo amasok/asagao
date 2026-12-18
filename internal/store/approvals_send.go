@@ -273,6 +273,17 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if state == approval.StateSending && !pushHeld {
 			return ErrPushBusy
 		}
+		if shown, ok := approval.ShownFrom(ctx); ok { // nothing more goes with it than was shown (Issue #294)
+			_, outside, err := entryClosureTx(ctx, tx, id, nil)
+			if err != nil {
+				return err
+			}
+			for _, o := range outside {
+				if !slices.Contains(shown.IDs, o.ApprovalID) && !shown.Keys[o.Key()] {
+					return approval.ErrOutsideChanged
+				}
+			}
+		}
 		ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
 		if err != nil {
 			return err

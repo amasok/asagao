@@ -225,8 +225,11 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request, sess *session
 }
 
 // live reports whether bg's challenge may still be answered (s.mu held).
-func (s *Server) live(bg *begun) bool {
-	age := s.opt.Now().Sub(bg.created)
+func (s *Server) live(bg *begun) bool { return s.liveAt(bg.created) }
+
+// liveAt reports whether a challenge made at created may still be answered.
+func (s *Server) liveAt(created time.Time) bool {
+	age := s.opt.Now().Sub(created)
 	return age >= 0 && age <= ChallengeTTL
 }
 

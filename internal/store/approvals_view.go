@@ -17,15 +17,20 @@ import (
 // maxListedApprovals is how many approvals done or discarded a list with all adds.
 const maxListedApprovals = 200
 
+// approvalListCols are the columns listApprovals reads: the item, how many of its entries
+// were sent (a failed one's) and its reason (only its first line is kept, for the TUI).
+const approvalListCols = `id, scope, kind, summary, fingerprint, created_by, created_at,
+	CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
+	max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> '',
+	(SELECT count(*) FROM outbox WHERE approval_id = approvals.id AND state = 'sent'), rationale`
+
 // ListApprovals returns the approvals awaiting the user, being sent, held or failed, the
 // oldest first; with all, also the last approvals done, discarded, taken back (abandoned)
 // or whose batch failed to be built (state approval.StateBuildFailed), the newest first,
 // up to 200. A batch's approval being built is never listed, nor one that failed to be
 // without all: neither may be approved (Issue #294, design-batch.md 3 章).
 func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
-	const cols = `id, scope, kind, summary, fingerprint, created_by, created_at,
-		CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
-		max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> ''`
+	const cols = approvalListCols
 	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) AND building = 0 ORDER BY created_at, id`,
 		approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
 	if err != nil {
@@ -41,6 +46,31 @@ func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.Approv
 		items = append(items, ended...)
 	}
 	return items, s.nameScopes(ctx, items)
+}
+
+// ListBuildFailedApprovals returns the batches' approvals that failed to be built (state
+// approval.StateBuildFailed), the oldest first: the TUI lists them for the user to see and
+// discard (Issue #294, design-batch.md 3 章). They are never approved.
+func (s *Store) ListBuildFailedApprovals(ctx context.Context) ([]readmodel.ApprovalItem, error) {
+	items, err := s.listApprovals(ctx, `SELECT `+approvalListCols+` FROM approvals WHERE building = ? AND state = ? ORDER BY created_at, id`,
+		approval.BuildFailed, approval.StateAwaiting)
+	if err != nil {
+		return nil, err
+	}
+	return items, s.nameScopes(ctx, items)
+}
+
+// ApprovalOutside returns what is not approval id's but would go with it when it is
+// discarded (entryClosureTx): other approvals' or the user's entries naming a task it
+// creates, local subtasks of one, each named as the cache has it.
+func (s *Store) ApprovalOutside(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error) {
+	var outside []readmodel.ApprovalOutside
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		_, outside, err = entryClosureTx(ctx, tx, id, nil)
+		return err
+	})
+	return outside, err
 }
 
 // nameScopes puts in items the cached name of their workspace.
@@ -147,9 +177,13 @@ func (s *Store) listApprovals(ctx context.Context, q string, args ...any) ([]rea
 	var items []readmodel.ApprovalItem
 	for rows.Next() {
 		it := readmodel.ApprovalItem{Tool: readmodel.ApprovalTool}
+		var rationale string
 		if err := rows.Scan(&it.ID, &it.Scope, &it.Kind, &it.Summary, &it.Fingerprint, &it.CreatedBy, &it.CreatedAt, &it.State,
-			&it.Reason, &it.Mismatch, &it.Sealed, &it.Ops, &it.HasRationale, &it.Edited); err != nil {
+			&it.Reason, &it.Mismatch, &it.Sealed, &it.Ops, &it.HasRationale, &it.Edited, &it.SentOps, &rationale); err != nil {
 			return nil, err
+		}
+		if lines := approval.RationaleLines(decodeRationale(rationale)); len(lines) > 0 {
+			it.RationaleHead = lines[0]
 		}
 		if it.State != approval.StateHeld && it.State != approval.StateFailed {
 			it.Reason = ""

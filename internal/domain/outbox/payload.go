@@ -312,6 +312,62 @@ func MergeFields(op *Op, fields map[string]any) error {
 	return nil
 }
 
+// DropFields takes keys, fields of op's kind's struct, out of the payload of op (a field
+// a person removed from an entry before approving it, Issue #294). A key the struct does
+// not have is an error, and nothing is taken out.
+func DropFields(op *Op, keys ...string) error {
+	check := map[string]any{}
+	for _, k := range keys {
+		check[k] = nil
+	}
+	if err := CheckFields(op.Kind, check); err != nil {
+		return err
+	}
+	if len(keys) > 0 {
+		op.Payload = maps.Clone(op.Payload)
+	}
+	for _, k := range keys {
+		delete(op.Payload, k)
+	}
+	return nil
+}
+
+// Field returns the value of key in the stored form of op, when op has it and it reads as
+// the field of its kind's struct (null included: a field cleared); ok is false otherwise.
+func Field(op Op, key string) (v any, ok bool) {
+	v, has := op.Payload[key]
+	if !has || CheckFields(op.Kind, map[string]any{key: v}) != nil {
+		return nil, false
+	}
+	return v, true
+}
+
+// FieldStr is the text of key in the payload of op ("" when it has none, or another type).
+func FieldStr(op Op, key string) string {
+	v, _ := Field(op, key)
+	s, _ := v.(string)
+	return s
+}
+
+// OwnPayload gives op a payload of its own (a copy of the stored form), so that changing
+// it leaves the entry it was copied from as it is.
+func OwnPayload(op *Op) {
+	op.Payload = maps.Clone(op.Payload)
+	if op.Payload == nil {
+		op.Payload = map[string]any{}
+	}
+}
+
+// NewEntry is an entry of kind k on task g with fields as its payload, which must read as
+// k's struct (CheckFields).
+func NewEntry(k Kind, g string, fields map[string]any) (Op, error) {
+	op := Op{Kind: k, TaskGID: g}
+	if err := MergeFields(&op, maps.Clone(fields)); err != nil {
+		return Op{}, err
+	}
+	return op, nil
+}
+
 // PayloadName returns the name the payload of op holds (the task, section, tag, file …
 // its kind's struct calls name), as far as it reads: "" when it has none. For a kind this
 // version does not know, it is the stored form's "name" if that is a string (what such an

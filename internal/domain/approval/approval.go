@@ -158,6 +158,22 @@ func IsManaging(ctx context.Context) bool {
 	return b
 }
 
+type webVerifiedKey struct{}
+
+// WithWebVerified returns ctx marked as asagao web's change of an approval whose passkey
+// was checked (Issue #294, design-web-edit.md 2 章): the store lets asagao web change an
+// approval's entries (edit, take out, add) only with it. Only app.Approvals.EditVerified
+// marks a context so (archtest).
+func WithWebVerified(ctx context.Context) context.Context {
+	return context.WithValue(ctx, webVerifiedKey{}, true)
+}
+
+// WebVerified reports whether ctx is marked by WithWebVerified.
+func WebVerified(ctx context.Context) bool {
+	b, _ := ctx.Value(webVerifiedKey{}).(bool)
+	return b
+}
+
 // FPRow is one entry in the fingerprint: its number in the approval, kind, place
 // ("asana" or "github"), target (the task_gid column), what it changes from (before, the
 // cached values) and what it sends (after: its payload as it is).

@@ -1,6 +1,7 @@
 package approval
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -10,7 +11,7 @@ import (
 )
 
 // The batches of an agent's writes and their reason (Issue #294, openspec/changes/
-// approval-edit-batch design-batch.md): write_batch and `asagao batch run` give up to
+// archive/2026-12-18-approval-edit-batch design-batch.md): write_batch and `asagao batch run` give up to
 // MaxBatch writes in one call, which wait for approval as one approval, with a reason the
 // agent wrote (its rationale).
 
@@ -48,9 +49,44 @@ var refPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,15}$`)
 // $<ref> by the writes after it).
 func ValidRef(s string) bool { return refPattern.MatchString(s) }
 
+var tOutsideChanged = i18n.New("捨てると一緒に消えるものが、確かめたあとに変わりました。もう一度確かめてください",
+	"what discarding takes with it changed after it was shown; check it again")
+
+// ErrOutsideChanged: a discard found more going with it (not the approvals' own) than the
+// person was shown before saying yes (Issue #294): nothing was discarded.
+var ErrOutsideChanged = i18n.Errorf(tOutsideChanged)
+
+// Shown is what a person was shown before discarding the approvals IDs: the keys
+// (readmodel.ApprovalOutside.Key) of what is not theirs and goes with them.
+type Shown struct {
+	IDs  []string
+	Keys map[string]bool
+}
+
+type shownKey struct{}
+
+// WithShown returns ctx carrying what the person was shown: discarding then refuses when
+// more would go with it.
+func WithShown(ctx context.Context, s Shown) context.Context {
+	return context.WithValue(ctx, shownKey{}, s)
+}
+
+// ShownFrom returns what ctx says the person was shown, if anything.
+func ShownFrom(ctx context.Context) (Shown, bool) {
+	s, ok := ctx.Value(shownKey{}).(Shown)
+	return s, ok
+}
+
+var groupPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// ValidGroup reports whether s may name a group of a batch's writes (Issue #294): 1 to 64
+// ASCII letters, digits, '-', '_' and '.'. A group means something within its batch only:
+// a person who takes one of its entries out of the approval takes all of them out.
+func ValidGroup(s string) bool { return groupPattern.MatchString(s) }
+
 // The bounds of a reason (design-batch.md 5 章).
 const (
-	MaxRationaleRunes = 2000
+	MaxRationaleRunes = 500
 	MaxRationaleLines = 20
 )
 
@@ -108,6 +144,23 @@ func CheckRationale(s string) (string, error) {
 		return "", i18n.Errorf(tRationaleLines, lines, MaxRationaleLines)
 	}
 	return s, nil
+}
+
+// RationaleLines are the lines of reason s as it is shown (design-batch.md 6 章): \n,
+// U+2028 and U+2029 each start a line (none for "").
+func RationaleLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var out []string
+	start := 0
+	for i, r := range s {
+		if r == '\n' || r == 0x2028 || r == 0x2029 {
+			out = append(out, s[start:i])
+			start = i + utf8.RuneLen(r)
+		}
+	}
+	return append(out, s[start:])
 }
 
 var tSummaryOthers = i18n.New("%s ほか %d 件", "%s and %d more")

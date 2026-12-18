@@ -211,6 +211,31 @@ func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (
 	return body, nil
 }
 
+// GitHubEditableBody is body (a send's, ending with the marker of r) as a person changes
+// it (Issue #294 design-fields.md 3 章): without its marker, and without any other one.
+func GitHubEditableBody(body, r string) string {
+	body = strings.TrimRight(body, " \t\r\n")
+	if gid.IsRandom22(r) {
+		body = strings.TrimSuffix(body, GitHubMarker(r))
+	}
+	return strings.TrimSpace(StripGitHubMarkers(body))
+}
+
+// GitHubMarkedBody is text, a body a person wrote, as it is sent: its markers and control
+// characters (but line breaks and tabs) taken out, the marker of r put back last; the
+// whole is at most MaxGitHubBody characters (ErrGitHubBody).
+func GitHubMarkedBody(text, r string) (string, error) {
+	text = strings.TrimSpace(StripGitHubMarkers(cleanNotes(text)))
+	body := GitHubMarker(r)
+	if text != "" {
+		body = text + "\n\n" + body
+	}
+	if utf8.RuneCountInString(body) > MaxGitHubBody || !utf8.ValidString(body) {
+		return "", ErrGitHubBody
+	}
+	return body, nil
+}
+
 // githubRepo is "owner/name" (settings.ValidGitHubRepo's form).
 var githubRepo = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$`)
 

@@ -2,8 +2,10 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"reflect"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 )
@@ -26,7 +28,10 @@ const approvalInstructions = `
 - This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and
   returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
   and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
-  Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.`
+  Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
+  To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
+  the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
+  of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.`
 
 // approvalToolNote is the sentence the write tools' descriptions end with then.
 const approvalToolNote = " With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval)."
@@ -74,6 +79,12 @@ func (s *Server) markAwaiting(ctx context.Context, out any) {
 // write them again. err as it is for a call that queued none.
 func (s *Server) awaitingErr(ctx context.Context, err error) error {
 	if s.App == nil {
+		return err
+	}
+	// a batch's error says itself what became of what it queued (taken back, or left
+	// never to be approved): its approval is not one waiting (Issue #294)
+	var be *app.BatchError
+	if errors.As(err, &be) || errors.Is(err, approval.ErrBatchLeft) {
 		return err
 	}
 	call, ok := s.App.ApprovalOf(ctx)

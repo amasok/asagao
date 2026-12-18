@@ -196,7 +196,8 @@ var remoteWrites = map[string]string{
 	"task start": "task", "task status": "task", "task tag": "task", "task type": "task",
 	"template new-project": "", "template new-task": "project",
 	"time add": "task", "time edit": "time_entry", "time delete": "time_entry",
-	"git scan": "", // comments and completions from commits (also run by the hook)
+	"git scan":  "", // comments and completions from commits (also run by the hook)
+	"batch run": "", // Issue #294: one refused line for the batch (the error says which write)
 }
 
 // githubWrites are those of remoteWrites that write to GitHub alone.

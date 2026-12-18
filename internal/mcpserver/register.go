@@ -198,6 +198,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 				"A local-only (desk:) task moves among the local-only projects (project alone: its first section), " +
 				"or into an Asana project or section (by gid or whole name), where it stays local-only (never sent); send_to_asana moves it to Asana."}, s.moveTask)
 		s.addTaskOpTools(srv, write)
+		s.addBatchTool(srv, write) // Issue #294 (not hidden by --pull-only: it queues)
 		addTool(s, srv, &mcp.Tool{Name: "rename_section", Annotations: write(false),
 			Description: "Rename a section (a list/column) of a project."}, s.renameSection)
 		s.addSectionTagTools(ctx, srv, write)

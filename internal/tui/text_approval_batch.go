@@ -1,0 +1,27 @@
+package tui
+
+import "github.com/amasok/asagao/internal/i18n"
+
+// The texts of a batch's approval (Issue #294, openspec/changes/archive/2026-12-18-approval-edit-batch
+// design-batch.md 6・7 章): its reason, how many entries, what was sent, and a batch that
+// failed to be built.
+var (
+	tApvOps         = i18n.NewN("%d 件", "%d entry", "%d entries")
+	tApvWhyHead     = i18n.New("承認してほしい理由 (%s が書いた文。asagao は中身を確かめていません)", "Why approve these (written by %s; asagao has not checked it)")
+	tApvWhyMore     = i18n.New("(理由はあと %d 行。enter で全画面)", "(%d more lines of the reason: enter for the full screen)")
+	tApvWhyList     = i18n.New("理由: %s", "reason: %s")
+	tApvSentOf      = i18n.New("送った %d/%d", "sent %d/%d")
+	tApvEntrySent   = i18n.New("送った", "sent")
+	tApvEntryMaybe  = i18n.New("送ったかもしれない", "may have been sent")
+	tApvStateBuild  = i18n.New("組み立てに失敗したまとめ (承認できません)", "batch that failed to be built (cannot be approved)")
+	tApvBuildChip   = i18n.New("組み立てに失敗", "build failed")
+	tApvBuildHelp   = i18n.New("このまとめは組み立ての途中で断られ、承認できません。d で捨ててください", "This batch was refused while it was built and cannot be approved: discard it with d")
+	tApvBuildKeys   = i18n.New("d 捨てる   j/k スクロール   esc 戻る", "d discard   j/k scroll   esc back")
+	tApvOutsideHead = i18n.New("捨てると、次のものも消えます:", "Discarding it removes these too:")
+	tApvOutTask     = i18n.New("手元のサブタスク「%s」(%s)  ― あなたが足したもの", "local subtask \"%s\" (%s)  ― one you added")
+	tApvOutEntry    = i18n.New("%s「%s」(%s)  ― あなたが書いたもの", "%s \"%s\" (%s)  ― one you wrote")
+	tApvOutOther    = i18n.New("%s「%s」(%s)  ― 承認待ち %s のもの", "%s \"%s\" (%s)  ― of approval %s")
+	tApvDiscardWhat = i18n.New("捨てる前に", "Before discarding")
+	tApvDiscardYN   = i18n.New("捨てますか? y/n", "Discard? y/n")
+	tApvGroup       = i18n.New("組 %s", "group %s")
+)
