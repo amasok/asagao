@@ -58,6 +58,7 @@ var (
 	tRefused      = i18n.New("asagao web が断りました: %s", "asagao web refused: %s")
 	tOtherUser    = i18n.New("ソケットの相手が別のユーザーです", "the socket's other end is another user")
 	tNoPeerCheck  = i18n.New("この OS ではソケットの相手を確かめられません", "the socket's other end cannot be checked on this system")
+	tNoPeerPID    = i18n.New("この OS ではソケットの相手の pid を取れません", "the pid of the socket's other end cannot be taken on this system")
 	tNoExecutable = i18n.New("asagao の実行ファイルが見つかりません: %w", "asagao's executable cannot be found: %w")
 )
 

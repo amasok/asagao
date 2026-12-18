@@ -147,7 +147,14 @@ type UIConfig struct {
 	// Language is the display language of the TUI, the CLI and MCP: "auto" (or "")
 	// follows the environment, "ja" or "en" (#184). ASAGAO_LANG overrides it.
 	Language string `toml:"language"`
+	// RemoteOpen lets another process (asagao open, MCP's open_in_tui) hand the running
+	// TUI a place to open (Issue #297). nil (not written) is on; false makes the TUI answer
+	// "off" to every open (it still answers info, and a named TUI still holds its name).
+	RemoteOpen *bool `toml:"remote_open"`
 }
+
+// RemoteOpenOn reports whether [ui] remote_open is on (on when it is not written).
+func (c UIConfig) RemoteOpenOn() bool { return c.RemoteOpen == nil || *c.RemoteOpen }
 
 type MCPConfig struct {
 	// UploadDirs are folders (besides the current folder, ~/Downloads and ~/Desktop) whose

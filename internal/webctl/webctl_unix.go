@@ -78,6 +78,77 @@ func ownedByMe(fi fs.FileInfo) bool {
 	return ok && int(st.Uid) == os.Getuid()
 }
 
+// OwnedByMe reports whether fi (of os.Lstat) is the user's own.
+func OwnedByMe(fi fs.FileInfo) bool { return ownedByMe(fi) }
+
+// PrivateSubdir is the folder name in dir, made 0700 when missing, for sockets only the
+// user may reach (the TUI's, Issue #297 design-socket.md 1.1). dir is made 0700 when
+// missing and taken where it really is (symbolic links on the way resolved); it must be a
+// folder of the user's own that others may not write to. The folder name itself is checked
+// every time like Dir's (privateDir): an error when it is a symbolic link, not a folder,
+// not the user's own, or open to others (it is not made 0700: someone else made it so).
+func PrivateSubdir(dir, name string) (string, error) {
+	if name == "" || name == "." || name == ".." || name != filepath.Base(name) {
+		return "", i18n.Errorf(tBadDir, name, i18n.Errorf(tNotDir))
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err = os.MkdirAll(dir, 0o700); err == nil {
+			real, err = filepath.EvalSymlinks(dir)
+		}
+	}
+	if err != nil {
+		return "", i18n.Errorf(tBadDir, dir, err)
+	}
+	fi, err := os.Stat(real)
+	switch {
+	case err != nil:
+		return "", i18n.Errorf(tBadDir, real, err)
+	case !fi.IsDir():
+		return "", i18n.Errorf(tBadDir, real, i18n.Errorf(tNotDir))
+	case !ownedByMe(fi):
+		return "", i18n.Errorf(tBadDir, real, i18n.Errorf(tNotOwn))
+	case fi.Mode().Perm()&0o022 != 0:
+		return "", i18n.Errorf(tBadDir, real, i18n.Errorf(tTooOpen))
+	}
+	sub := filepath.Join(real, name)
+	if err := os.Mkdir(sub, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return "", i18n.Errorf(tBadDir, sub, err)
+	}
+	if err := privateDir(sub); err != nil {
+		return "", i18n.Errorf(tBadDir, sub, err)
+	}
+	return sub, nil
+}
+
+// RemoveStaleSocket removes the socket at path left behind by a server that ended, before
+// a new one listens there: nothing when there is none, an error (and nothing removed) when
+// it is not a socket of the user's own (a file, a link, someone else's).
+func RemoveStaleSocket(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode().Type() != fs.ModeSocket || !ownedByMe(fi) {
+		return i18n.Errorf(tStaleSocket, path)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// PeerCheckable reports whether the uid of a socket's other end can be taken here (a
+// server does not listen where it cannot: anyone could ask it).
+func PeerCheckable() bool { return peerCheckable }
+
+// PeerPIDCheckable reports whether the pid of a socket's other end can be taken here
+// (Linux's SO_PEERCRED, macOS's LOCAL_PEERPID). Elsewhere a client checks the uid only.
+func PeerPIDCheckable() bool { return peerPIDCheckable }
+
 // peerOK reports whether uid, the other end of a socket, is the user (a test changes it
 // to see another uid refused).
 var peerOK = func(uid int) bool { return uid == os.Getuid() }
@@ -143,13 +214,8 @@ func Listen(dir string, issue func(path string) (string, error)) (*Listener, err
 	if !peerCheckable {
 		return nil, i18n.Errorf(tNoPeerCheck)
 	}
-	if fi, err := os.Lstat(path); err == nil {
-		if fi.Mode().Type() != fs.ModeSocket || !ownedByMe(fi) {
-			return nil, i18n.Errorf(tStaleSocket, path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
+	if err := RemoveStaleSocket(path); err != nil {
+		return nil, err
 	}
 	umaskMu.Lock()
 	old := unix.Umask(0o177)
@@ -220,16 +286,25 @@ func answerConn(c *net.UnixConn, issue func(string) (string, error)) {
 }
 
 // peerUID is the uid of the other end of c.
-func peerUID(c *net.UnixConn) (int, error) {
+func peerUID(c *net.UnixConn) (int, error) { return peerOf(c, peerUIDOf) }
+
+// PeerUID is the uid of the other end of c (an error where it cannot be taken).
+func PeerUID(c *net.UnixConn) (int, error) { return peerOf(c, peerUIDOf) }
+
+// PeerPID is the pid of the other end of c (an error where it cannot be taken:
+// PeerPIDCheckable is false).
+func PeerPID(c *net.UnixConn) (int, error) { return peerOf(c, peerPIDOf) }
+
+func peerOf(c *net.UnixConn, of func(int) (int, error)) (int, error) {
 	raw, err := c.SyscallConn()
 	if err != nil {
 		return -1, err
 	}
-	uid, uerr := -1, error(nil)
-	if err := raw.Control(func(fd uintptr) { uid, uerr = peerUIDOf(int(fd)) }); err != nil {
+	v, verr := -1, error(nil)
+	if err := raw.Control(func(fd uintptr) { v, verr = of(int(fd)) }); err != nil {
 		return -1, err
 	}
-	return uid, uerr
+	return v, verr
 }
 
 // RequestURL asks the asagao web whose socket is in dir (Dir) for a URL that opens path
