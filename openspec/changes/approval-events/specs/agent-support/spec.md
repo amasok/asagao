@@ -14,4 +14,4 @@ CLI `asagao task changes` と `asagao watch` の Asana の分は `--project <名
 
 #### Scenario: 案内を読む
 - **WHEN** エージェントが案内を読む
-- **THEN** `approval_sent`・`approval_discarded`・`approval_failed`・`approval_held` と `approval_id` で待つ方法が書いてある
+- **THEN** `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` と `approval_id` で待つ方法が書いてある

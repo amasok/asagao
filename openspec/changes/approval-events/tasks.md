@@ -5,7 +5,7 @@
 ## 1. 記録 (design.md 3〜5 章)
 
 - [ ] 1.1 `internal/store/schema.go`: 移行 (`desk_activity` に `project_gids`・`sent_to`・`approval_id`・`approval_kind`)。番号はリーダーに確かめる
-- [ ] 1.2 `internal/domain/desk`: `approval_sent`・`approval_discarded`・`approval_failed`・`approval_held` の Action
+- [ ] 1.2 `internal/domain/desk`: `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` の Action
 - [ ] 1.3 `internal/store`: `taskProjectsTx` (ローカル・Asana・`local:`、8 段まで)、`desk.go` の `log`・`logWith`・`DeskActivityAfter`、消す行は消す前に決める
 - [ ] 1.4 `internal/store/approvals_send.go`: `noteApprovalTx` を `DiscardApproval`・`stopApprovalTx` (変えたときだけ)・`SettleApprovals` (消す前) から。`task_gid`・`sent_to` の決め方 (3.2)
 - [ ] 1.5 `internal/store/desk_return.go`・`desk_send.go`: `sent`・`send_project` の行に `sent_to`

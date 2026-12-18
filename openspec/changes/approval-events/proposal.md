@@ -11,7 +11,7 @@
 
 ## 何を変えるか
 
-- **承認の結果の行** (design.md 3 章): 承認が `done`・`discarded`・`failed`・`held` に変わったとき、同じトランザクションで `desk_activity` に 1 行足す (`approval_sent`・`approval_discarded`・`approval_failed`・`approval_held`)。`local activity --after N --json` と `watch --jsonl` (`source: "local"`) の両方で、続きから読める。中身は時刻・種類・承認の id・承認の種類 (`kind`)・対象のタスクの gid・プロジェクトの gid・`by` だけ。
+- **承認の結果の行** (design.md 3 章): 承認が `done`・`discarded`・`failed`・`held` に変わったとき、同じトランザクションで `desk_activity` に 1 行足す (`approval_sent`・`approval_rejected`・`approval_failed`・`approval_held`)。`local activity --after N --json` と `watch --jsonl` (`source: "local"`) の両方で、続きから読める。中身は時刻・種類・承認の id・承認の種類 (`kind`)・対象のタスクの gid・プロジェクトの gid・`by` だけ。
 - **前と後の gid** (design.md 4 章): `send_to_asana` の承認の行と、ローカルの `sent` の行に、前の `desk:` の gid (`task_gid`) と移った先の gid (`sent_to`) を載せる。
 - **プロジェクトの gid** (design.md 5 章): ローカルの動きのどの行にも `project_gids` (ローカルのプロジェクトと Asana のプロジェクト) を足す。Asana のタスクの下のローカルのサブタスク・Asana のタスクの会話の行は、その Asana のタスク (サブタスクなら親をたどる) のプロジェクトを載せる。Asana の変更の記録では、サブタスクは親をたどったプロジェクトを、`write_dropped` は対象のタスクのプロジェクトを載せる。
 - **`--project`** (design.md 6 章): `watch`・`local activity`・`task changes` に `--project <名前か gid>` (繰り返せる)、MCP の `list_local_activity`・`list_task_changes` に `projects` を足す。どれかのプロジェクトが `project_gids` にある行と、`gap` の行だけを出す。
@@ -26,7 +26,7 @@
 
 ## やらないこと
 
-- 承認した時点 (送る前、`sending`) の行 (決めること 1)。
+- 承認した時点 (送る前、`sending`) の行。
 - TUI の「⌂ ローカルの動き」をプロジェクトで絞ること。
 - エージェントとの会話 (`agent_chats`) を、送った先の gid に付け替えること (design.md 7 章。別の Issue にする)。
 - `--project` に渡したローカルのプロジェクトが、見張っている間に Asana に上がって gid が変わったときに、新しい gid を追うこと (起動し直す)。

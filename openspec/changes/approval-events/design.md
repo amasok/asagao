@@ -2,11 +2,11 @@
 
 ## 1. 決めたこと
 
-| 問い | 決めたこと (要望者の確認待ちは「決めること n」) | 理由 |
+| 問い | 決めたこと | 理由 |
 |---|---|---|
 | どこに記録するか | **`desk_activity` に 1 行** (`source: "local"`)。承認の状態を変える store のトランザクションの中で足す | 受け入れ条件が `local activity --after N` と `watch --jsonl` の両方。`desk_activity` なら `seq`・`gap`・`--state` の仕組みがそのまま使える。承認の行は GitHub への書き込みにもあり、Asana の変更の記録 (`asana_changes`) は合わない |
-| どの変わり目で出すか | `done` → `approval_sent`、`discarded` → `approval_discarded`、`failed` → `approval_failed`、`held` → `approval_held` | `held` (送る前の確かめで止まった。人がもう一度承認するか捨てるまで待つ) を出さないと、待つ側は結果の来ない承認を待ち続ける。`failed` とは原因が違うので分ける |
-| 承認した時点 (`sending`) | **出さない** (決めること 1) | Issue の 3 つに入っていない。送れた gid が分かるのは `approval_sent` |
+| どの変わり目で出すか | `done` → `approval_sent`、`discarded` (人が捨てた) → `approval_rejected`、`failed` → `approval_failed`、`held` → `approval_held` | `held` (送る前の確かめで止まった。人がもう一度承認するか捨てるまで待つ) を出さないと、待つ側は結果の来ない承認を待ち続ける。`failed` とは原因が違うので分ける。名前は yugao の `events --jsonl` (`approval_sent`・`approval_rejected`・`approval_failed`) に合わせる |
+| 承認した時点 (`sending`) | **出さない** (要望者の確認済み) | 待つ側が知りたいのは結果と、送れた先の gid。それが分かるのは `approval_sent`。TUI はオンラインなら承認のすぐあとに送るので、遅れは数秒。承認しただけの行を足すと、同じ承認で行が 2 つになり、待つ側はどちらで起きるかを選ぶ必要が出る |
 | 1 つの承認に複数のタスク | `task_gid` は 1 番目の書き込みのタスク。`project_gids` は全部の書き込みのタスクのプロジェクトを合わせたもの | `send_to_asana` ではいちばん上のタスクが 1 番目。絞り込みは全部のタスクで効く |
 | 前と後の gid の名前 | `task_gid` = エージェントが渡した gid (`desk:…`)、`sent_to` = 移った先の Asana の gid | ローカルの `sent` の行の `task_gid` は今も `desk:` の gid。同じ形にそろえる |
 | プロジェクトの項目 | 今の `project_gid` (1 つ) は残し、どの行にも `project_gids` (配列) を足す | 今の形を壊さない。Asana の行の `project_gids` と同じ名前 |
@@ -54,14 +54,14 @@ CLI・MCP は読むだけ (`approval list`・`show`、`list_approvals`)。承認
 ```jsonl
 {"source":"local","seq":1050,"at":"2026-12-18T03:04:05.1Z","op":"sent","task_gid":"desk:8f3a1c0e5b7d2a94","sent_to":"1209876543210","project_gid":"desk:0b1c2d3e4f5a6b7c","project_gids":["desk:0b1c2d3e4f5a6b7c","1201111111111"],"by":"system"}
 {"source":"local","seq":1051,"at":"2026-12-18T03:04:05.2Z","op":"approval_sent","approval_id":"apv_abcdefghijklmnopqrst","kind":"send_to_asana","task_gid":"desk:8f3a1c0e5b7d2a94","sent_to":"1209876543210","project_gids":["desk:0b1c2d3e4f5a6b7c","1201111111111"],"by":"tui"}
-{"source":"local","seq":1052,"at":"2026-12-18T03:10:00Z","op":"approval_discarded","approval_id":"apv_…","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"by":"tui"}
+{"source":"local","seq":1052,"at":"2026-12-18T03:10:00Z","op":"approval_rejected","approval_id":"apv_…","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"by":"tui"}
 {"source":"local","seq":1053,"at":"2026-12-18T03:12:00Z","op":"approval_failed","approval_id":"apv_…","kind":"add_comment","task_gid":"1209876543212","project_gids":["1201111111111"],"by":"system"}
 {"source":"local","seq":1054,"at":"2026-12-18T03:13:00Z","op":"approval_held","approval_id":"apv_…","kind":"update_task","task_gid":"1209876543213","project_gids":[],"by":"system"}
 ```
 
 - 項目: `approval_id`・`kind` (`approvals.kind`。`approval list --json` の `kind` と同じ。呼んだ道具・コマンドの名前)・`task_gid`・`sent_to` (あれば)・`project_gids`・`by`。`local activity --json` の `items` の 1 行も同じ (`source` が無いだけ)。
 - **出さないもの**: 承認の要約 (`summary`)・失敗の理由 (`reason`。Asana のエラーの文を含む)・タスクの名前・書き込みの中身。理由は `approval show <id>` で読む。
-- `by`: `approval_sent` は承認した人 (`approved_by` の `user:tui` → `tui`、`user:web` → `web`)。`approval_discarded` は `tui`。`approval_failed`・`approval_held` は `system`。
+- `by`: `approval_sent` は承認した人 (`approved_by` の `user:tui` → `tui`、`user:web` → `web`)。`approval_rejected` は `tui`。`approval_failed`・`approval_held` は `system`。
 - 1 つの承認が `failed` → 承認し直し → `done` と進めば、`approval_failed` と `approval_sent` の 2 行が出る。待つ側は `approval_id` で結ぶ。
 - 送れたとき、`sent` (ローカルのタスクが Asana のタスクの印になった、`deskTaskSent`) の行が先、`approval_sent` (`SettleApprovals`) の行が後になる。
 
@@ -150,7 +150,7 @@ asagao task changes --after 19 --project 1201111111111 --json
 ## 8. 層ごとの変え方
 
 - **移行 39** (`internal/store/schema.go`): `desk_activity` に `project_gids TEXT NOT NULL DEFAULT '[]'`・`sent_to TEXT NOT NULL DEFAULT ''`・`approval_id TEXT NOT NULL DEFAULT ''`・`approval_kind TEXT NOT NULL DEFAULT ''` を足す。番号はリーダーが取り込む順で決める。
-- `internal/domain/desk`: `ActionApprovalSent`・`ActionApprovalDiscarded`・`ActionApprovalFailed`・`ActionApprovalHeld`。`ActivityTarget` は task。
+- `internal/domain/desk`: `ActionApprovalSent`・`ActionApprovalRejected`・`ActionApprovalFailed`・`ActionApprovalHeld`。`ActivityTarget` は task。
 - `internal/store`:
   - `desk.go`: `log` が `project_gids` を決めて書く (5.1)。`logWith` を足す。`DeskActivityAfter` が新しい列を読む。
   - `approvals_send.go`: `noteApprovalTx(ctx, tx, id, action, by, now)` を足し、`DiscardApproval`・`stopApprovalTx` (状態を本当に変えたときだけ)・`SettleApprovals` (`done` で書き込みを消す前) から呼ぶ。`systemWrite` と同じ形の `deskWrite` で `log` を通す (500 行を残す決まり、`desk_meta.rev` を 1 つ上げる)。
@@ -176,6 +176,7 @@ asagao task changes --after 19 --project 1201111111111 --json
 - 行に入るのは gid・決まった言葉・承認の id・`kind` (asagao が決めた道具の名前) だけ。承認の要約・理由は JSON に出さない。`name` 列 (TUI だけ) に入れる要約は、今の承認の一覧と同じく termsafe の driver を通る。
 - `--project`・`projects` は名前の解決にだけ使い、SQL には gid を引数で渡す。数は 10 まで、1 つ 256 バイトまで。
 - 記録は承認の状態を変えるのと同じトランザクションなので、取り消された変更の行は残らない。行を足せないと状態も変わらない (送信は次の巡で決め直す)。
+- 同時に動く複数のプロセス (TUI と `asagao sync`、MCP の `sync`) が同じ承認を決めても、行は 1 回だけ: store の書き込みは `_txlock=immediate` で 1 つずつ進み、行を足すのは、トランザクションの中で今の状態を読み直して本当に変えたときだけ (`DiscardApproval` は done・discarded を断る、`stopApprovalTx` は `from` に無ければ何もしない、`SettleApprovals` は `sending` のものだけ)。
 
 ## 11. 段階
 
@@ -183,7 +184,7 @@ asagao task changes --after 19 --project 1201111111111 --json
 
 ## 12. 受け入れ条件 (テスト)
 
-1. 承認を TUI で捨てると、`approval_discarded` の行 (`approval_id`・`kind`・`task_gid`・`by: "tui"`) が 1 行、`local activity --after` で読める。
+1. 承認を TUI で捨てると、`approval_rejected` の行 (`approval_id`・`kind`・`task_gid`・`by: "tui"`) が 1 行、`local activity --after` で読める。
 2. 承認して送れると、`approval_sent` が 1 行。`send_to_asana` では `task_gid` が `desk:…`、`sent_to` が作った Asana の gid。その前に `sent` の行にも同じ 2 つが載る。
 3. Asana が断ると `approval_failed`、送る前の確かめで止まると `approval_held` が 1 行。状態が変わらない呼び出し (すでに `failed` のものへの `FailApproval`) では足さない。
 4. 承認の状態を変えるトランザクションが失敗すると、行も残らない。
@@ -192,6 +193,3 @@ asagao task changes --after 19 --project 1201111111111 --json
 7. JSON に名前・本文・承認の要約・理由が出ない。
 8. 移行より前の行は `project_gids` が `[project_gid]` で出る。
 
-## 13. 決めること (要望者に聞く)
-
-1. **承認した時点 (送る前) の行も要るか。** 推す案: 要らない。`approval_sent` (送れて Asana の gid が分かった時点) で起きる。TUI はオンラインなら承認のすぐあとに送るので、遅れは数秒。オフラインのときは、送れるまで出ない。承認しただけで作業を始めたい使い方なら `approval_approved` を足す (同じ形で 1 行)。

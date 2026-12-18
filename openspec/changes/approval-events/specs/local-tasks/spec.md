@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: 承認の結果をローカルの動きに残す
-承認が送れた (`done`)・捨てられた (`discarded`)・失敗した (`failed`)・送る前の確かめで止まった (`held`) とき、状態を変えるのと同じトランザクションで、ローカルの動き (`desk_activity`) に `approval_sent`・`approval_discarded`・`approval_failed`・`approval_held` の行を 1 つ足す (MUST)。行の項目は `seq`・`at`・`op`・`approval_id`・`kind`・`task_gid`・`sent_to` (あれば)・`project_gids`・`by` だけで、承認の要約・失敗の理由・名前・本文は `local activity --json`・`watch --jsonl`・MCP の `list_local_activity` に出さない。状態が変わらない呼び出しでは足さない。`task_gid` に `local:` の仮の gid は出さない。
+承認が送れた (`done`)・捨てられた (`discarded`)・失敗した (`failed`)・送る前の確かめで止まった (`held`) とき、状態を変えるのと同じトランザクションで、ローカルの動き (`desk_activity`) に `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` の行を 1 つ足す (MUST)。行の項目は `seq`・`at`・`op`・`approval_id`・`kind`・`task_gid`・`sent_to` (あれば)・`project_gids`・`by` だけで、承認の要約・失敗の理由・名前・本文は `local activity --json`・`watch --jsonl`・MCP の `list_local_activity` に出さない。状態が変わらない呼び出しでは足さない。`task_gid` に `local:` の仮の gid は出さない。
 根拠: Issue #292 (design.md 3 章)
 
 #### Scenario: 承認待ちを捨てる
 - **WHEN** エージェントが `--require-approval` で積んだ `update_task` を、TUI で捨てたあと、見張る側が前の `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
-- **THEN** `{"op":"approval_discarded","approval_id":"apv_…","kind":"update_task","task_gid":"<タスクの gid>","by":"tui",…}` の行が 1 つ返り、要約も名前も出ない
+- **THEN** `{"op":"approval_rejected","approval_id":"apv_…","kind":"update_task","task_gid":"<タスクの gid>","by":"tui",…}` の行が 1 つ返り、要約も名前も出ない
 
 #### Scenario: 同じ失敗を 2 回知らせない
 - **WHEN** すでに `failed` の承認に、送信がもう一度失敗を伝える
@@ -14,7 +14,7 @@
 
 #### Scenario: 取り消された状態の変更
 - **WHEN** 承認を捨てるトランザクションが途中で失敗する
-- **THEN** `approval_discarded` の行は残らない
+- **THEN** `approval_rejected` の行は残らない
 
 ### Requirement: 送ったときの前と後の gid を載せる
 ローカルのタスクを Asana (または GitHub) に送ってできたとき、ローカルの動きの `sent` の行と、その送りの承認の `approval_sent` の行は、`task_gid` に送ったローカルのタスクの `desk:` の gid を、`sent_to` に作った先の gid を載せる (MUST)。ローカルのプロジェクトを上げた `send_project` の行は `sent_to` に作った Asana のプロジェクトの gid を載せる。
