@@ -174,6 +174,11 @@ type Server struct {
 	// ContextDir is the folder .asana.json is looked for from (get_context and the prompts);
 	// "" means none is used.
 	ContextDir string
+	// TUIDir is the folder of the running TUIs' sockets (open_in_tui, Issue #297); ""
+	// is tuictl.Dir(). TUIStore is the store's mark (tuictl.StoreMark): only a TUI over
+	// the same store is told. TUIFolder is the server's real folder, by which a TUI is
+	// chosen as asagao open chooses it ("" is /).
+	TUIDir, TUIStore, TUIFolder string
 	// Searches is searches.toml, the saved searches (read only; nil: none).
 	Searches app.SearchFile
 	// Views is views.toml, the projects' named views (Issue #242; nil: none).

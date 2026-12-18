@@ -84,34 +84,12 @@ func (a *app) openCmd() *cobra.Command {
 	return cmd
 }
 
-// openTUIJSON is a running TUI in --json.
-type openTUIJSON struct {
-	PID         int    `json:"pid"`
-	PPID        int    `json:"ppid"`
-	Name        string `json:"name"`
-	StartedAt   string `json:"started_at"`
-	Folder      string `json:"folder"`
-	LastInputAt string `json:"last_input_at"`
-}
-
-func tuiJSON(r tuictl.Running) *openTUIJSON {
-	in := r.Info
-	return &openTUIJSON{PID: in.PID, PPID: in.PPID, Name: in.Name, StartedAt: in.StartedAt.Format(time.RFC3339),
-		Folder: in.Folder, LastInputAt: in.LastInputAt.Format(time.RFC3339)}
-}
-
-// openJSON is asagao open --json (design.md 1.2).
-type openJSON struct {
-	V          int          `json:"v"`
-	Delivered  bool         `json:"delivered"`
-	State      string       `json:"state,omitempty"`
-	Reason     string       `json:"reason,omitempty"`
-	PID        int          `json:"pid,omitempty"`
-	Name       string       `json:"name"`
-	ChosenBy   string       `json:"chosen_by,omitempty"`
-	Candidates int          `json:"candidates"`
-	TUI        *openTUIJSON `json:"tui,omitempty"`
-}
+// openTUIJSON is a running TUI in --json, and openJSON asagao open --json (design.md 1.2):
+// the same as MCP's open_in_tui answers (tuictl).
+type (
+	openTUIJSON = tuictl.TUIJSON
+	openJSON    = tuictl.Result
+)
 
 // openTarget checks where to open (design.md 1.1): an approval's ID alone, or where to start
 // as asagao --task, --project and --view take it.
@@ -211,19 +189,10 @@ func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 // stdout) and the exit code.
 func (a *app) openResult(cmd *cobra.Command, f openFlags, out tuictl.Outcome, by string, n int) error {
 	l := a.lang
-	j := openJSON{V: 1, Delivered: out.Kind.Delivered(), Name: f.name, Candidates: n}
+	j := tuictl.MakeResult(out, f.name, by, n)
 	label := ""
 	if out.TUI != nil {
-		j.PID, j.Name, j.TUI = out.TUI.Info.PID, out.TUI.Info.Name, tuiJSON(*out.TUI)
 		label = tuiLabel(out.TUI.Info)
-	}
-	if j.Delivered {
-		j.State, j.ChosenBy = string(out.Kind), by
-	} else {
-		j.Reason = string(out.Kind)
-		if out.Kind == tuictl.KindNotRunning && out.Reason != "" && f.name != "" {
-			j.Reason = out.Reason
-		}
 	}
 	if a.json {
 		if err := a.printJSON(j); err != nil {
@@ -306,7 +275,7 @@ func (a *app) openList(cmd *cobra.Command, dir, store, caller, name string) erro
 	if a.json {
 		tuis := []*openTUIJSON{}
 		for _, r := range list {
-			tuis = append(tuis, tuiJSON(r))
+			tuis = append(tuis, r.JSON())
 		}
 		return a.printJSON(struct {
 			V    int            `json:"v"`

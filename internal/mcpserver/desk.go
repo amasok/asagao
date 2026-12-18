@@ -174,6 +174,8 @@ var deskTools = map[string]bool{
 	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
 	// check its desk: gid. save_view and delete_view write views.toml only.
 	"list_views": true, "save_view": true, "delete_view": true,
+	// The TUI opens a desk: task or a local project as well (Issue #297); it writes nothing.
+	"open_in_tui": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a

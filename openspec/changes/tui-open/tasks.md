@@ -36,6 +36,6 @@
 
 ## 5. MCP (段 2、ブランチ `tui-open-2`)
 
-- [ ] 5.1 `internal/mcpserver/open.go` (新): `open_in_tui` (`task`・`project`・`view`・`approval`・`name`・`to_pid`)、検査は `CheckStart` と `approval.ValidID`、書き手 `mcp:<名前>`、フォルダの鍵はサーバーのフォルダ、答えは `open --json` と同じ形、届かないときもエラーにせず `not_running`・`refused`・`not_answering` を分ける (design.md 4 章)
-- [ ] 5.2 文書: `docs/mcp.md`・`docs/en/mcp.md`
-- [ ] 5.3 テスト: 届けるだけになる (TUI が書きかけでなくても)、`not_running`、値の誤り
+- [x] 5.1 `internal/mcpserver/open_in_tui.go` (新。`open_unix.go` はファイルを開く別のもの): `open_in_tui` (`task`・`project`・`view`・`approval`・`name`・`to_pid`)、検査は `CheckStart` と `approval.ValidID`、書き手 `mcp:<名前>`、フォルダの鍵はサーバーのフォルダ、答えは `open --json` と同じ形、届かないときもエラーにせず `not_running`・`refused`・`not_answering` を分ける (design.md 4 章)
+- [x] 5.2 文書: `docs/mcp.md`・`docs/en/mcp.md`
+- [x] 5.3 テスト: 届けるだけになる (TUI が書きかけでなくても)、`not_running`、値の誤り

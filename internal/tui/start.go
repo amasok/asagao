@@ -28,55 +28,14 @@ type StartAt struct {
 
 func (s StartAt) empty() bool { return s == StartAt{} }
 
-// The checks of where the TUI starts or is asked to open (Issue #281 design.md 1.3, #297
-// design-socket.md 2.4): the value given is never put in the error, only which flag it is.
-var (
-	tStartEmpty   = i18n.New("--%s が空です", "--%s is empty")
-	tStartLong    = i18n.New("--%s が長すぎます (%d バイトまで)", "--%s is too long (%d bytes at most)")
-	tStartChars   = i18n.New("--%s に使えない文字があります", "--%s has characters that cannot be used")
-	tStartTaskArg = i18n.New("--task には gid か desk:… か gh:PVTI_… か Asana のタスクの URL を書いてください (名前で探すには、開いてから / で検索します)",
-		"--task takes a gid, desk:…, gh:PVTI_… or the URL of an Asana task (to find one by its name, search with / once it is open)")
-	tStartTaskLocal = i18n.New("--task の local:…・gh:new:… は送ると変わる仮の gid です。送ったあとの gid を書いてください",
-		"--task's local:… or gh:new:… is a temporary gid that changes once it is sent: give the gid it has after it was sent")
-	tStartViewAlone = i18n.New("--view には --project か --task を付けてください (ビューはプロジェクトごとにあります)",
-		"--view needs --project or --task (views belong to a project)")
-)
+// StartArgMax is the most bytes --project, --view and --task take (app.StartArgMax).
+const StartArgMax = app.StartArgMax
 
-// StartArgMax is the most bytes --project, --view and --task take.
-const StartArgMax = 256
-
-// CheckStart checks the form of where to start (or open): what it names is looked for in
-// the TUI. A value of only spaces is empty; each is at most StartArgMax bytes, with no
-// control characters, line breaks nor tabs; the task is a gid, desk:… or gh:PVTI_… (an
-// Asana URL is made a gid by the caller), not a temporary local:… or gh:new:…; a view
-// needs a project or a task. The TUI checks what another process sends with it again
-// (the socket is written by other processes too). Values are checked as they are, not
-// trimmed: the caller trims (TrimStart).
-func CheckStart(s StartAt) error {
-	for _, f := range []struct{ name, v string }{{"project", s.Project}, {"view", s.View}, {"task", s.Task}} {
-		switch {
-		case f.v == "":
-		case strings.TrimSpace(f.v) == "":
-			return i18n.Errorf(tStartEmpty, f.name)
-		case len(f.v) > StartArgMax:
-			return i18n.Errorf(tStartLong, f.name, StartArgMax)
-		case !termsafe.Safe(f.v) || strings.ContainsAny(f.v, "\n\r\t"):
-			return i18n.Errorf(tStartChars, f.name)
-		}
-	}
-	task := strings.TrimSpace(s.Task)
-	switch {
-	case task == "":
-	case gid.IsLocal(task) || gid.IsGitHubNew(task):
-		return i18n.Errorf(tStartTaskLocal)
-	case !gid.IsServer(task) && !app.LocalOnly(task) && !app.IsGitHubItemID(task):
-		return i18n.Errorf(tStartTaskArg)
-	}
-	if strings.TrimSpace(s.View) != "" && strings.TrimSpace(s.Project) == "" && task == "" {
-		return i18n.Errorf(tStartViewAlone)
-	}
-	return nil
-}
+// CheckStart checks the form of where to start (or open), as app.CheckStartAt does for
+// every entry point (MCP's open_in_tui too). The TUI checks what another process sends
+// with it again (the socket is written by other processes too). Values are checked as
+// they are, not trimmed: the caller trims (TrimStart).
+func CheckStart(s StartAt) error { return app.CheckStartAt(s.Project, s.View, s.Task) }
 
 // TrimStart is s with the spaces around its values taken off (after CheckStart).
 func TrimStart(s StartAt) StartAt {

@@ -273,6 +273,7 @@ var readTools = map[string]bool{
 	"list_task_templates": true, "list_project_templates": true, "list_approvals": true, "get_approval": true,
 	"list_views": true, "list_agent_chats": true, "get_agent_chat": true, "list_local_activity": true,
 	"list_task_changes": true,
+	"open_in_tui":       true, // tells the TUI a place to open; writes no data (Issue #297)
 }
 
 // AllowsTool reports whether a allows a call of the write tool name at all (update_task:

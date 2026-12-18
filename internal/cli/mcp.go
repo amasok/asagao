@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/mcpserver"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/tuictl"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -168,8 +169,14 @@ func (a *app) mcpServer(o mcpOptions) *mcpserver.Server {
 	if !a.noContext {
 		contextDir, _ = getwd()
 	}
+	tuiFolder := "/" // open_in_tui chooses the TUI by the server's folder (Issue #297)
+	if cwd != "" {
+		tuiFolder = tuictl.RealPath(cwd)
+	}
 	return &mcpserver.Server{
 		ContextDir: contextDir,
+		TUIStore:   tuictl.StoreMark(a.storePath()),
+		TUIFolder:  tuiFolder,
 		Upload:     upload,
 		ReadOnly:   o.readOnly,
 		// nothing is sent, the writes are queued (Issue #272)
