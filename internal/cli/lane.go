@@ -22,8 +22,8 @@ var (
 		"--lane labels the approvals of the CLI and MCP; it cannot be given to the TUI yet")
 	tLaneWeb = i18n.New("--lane は CLI と MCP の承認待ちに付ける目印です。asagao web は利用者の入口なので付けられません",
 		"--lane labels the approvals of the CLI and MCP; asagao web is the user's own entry point, so it cannot be given")
-	tLaneBad = i18n.New("%s %q はレーンではありません (英数字と - _ .、最初は英数字、64 文字まで)。何も書きませんでした",
-		"%s %q is not a lane (letters, digits and - _ ., starting with a letter or a digit, at most 64); nothing was written")
+	tLaneBad = i18n.New("%s %q はレーンではないので使えません (英数字と - _ .、最初は英数字、64 文字まで)",
+		"%s %q is not a lane, so it cannot be used (letters, digits and - _ ., starting with a letter or a digit, at most 64)")
 	tLaneBadIgnored = i18n.New("%s %q はレーンではないので使いません (英数字と - _ .、最初は英数字、64 文字まで)",
 		"%s %q is not a lane, so it is not used (letters, digits and - _ ., starting with a letter or a digit, at most 64)")
 )

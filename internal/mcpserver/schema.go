@@ -97,9 +97,8 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 // never show it; addTool adds it to their schemas and reads it from the call.
 const laneArg = "lane"
 
-const laneDesc = "optional: the lane of the approval this call may queue (letters, digits, - _ ., starting with a letter or a digit, at most 64), " +
-	"so that the user's TUI or web page of that lane shows it; it overrides the server's asagao mcp --lane. " +
-	"Only a label to filter by: it is not checked and changes nothing else. Kept nowhere when the write does not wait for approval"
+// laneDesc is short: it is on every write tool (the instructions say more).
+const laneDesc = "optional: the lane label of the approval this call may queue (overrides the server's)"
 
 // withLane is the input schema of In (sc, or the one the SDK makes) with the argument lane.
 func withLane[In any](sc any) *jsonschema.Schema {
