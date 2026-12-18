@@ -61,35 +61,36 @@ asagao open --list                             # only list the running TUIs
 
 What `--task`, `--project` and `--view` take, and how they go together, is as in [Choosing where to start](#choosing-where-to-start).
 
-### Naming a TUI and handing it places by its name
+### Giving a TUI a lane and handing it places by its lane
 
-When a TUI runs for each project, name it when it starts, and name it when handing it a place.
+When a TUI runs for each project, give it a lane when it starts, and name the lane when handing it a place. A lane is the same label the agents put on their approvals (`asagao mcp --lane <lane>` and `ASAGAO_LANE` in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval)).
 
 ```sh
-asagao --name prj-security --project "Security audit"  # start it with a name
-asagao open --name prj-security --task 1203455468597469  # hand it to that TUI only
+asagao --lane prj-security --project "Security audit"  # start it with a lane
+asagao open --lane prj-security --task 1203455468597469  # hand it to that TUI only
 ```
 
-- A name is 1 to 64 letters, digits, `-`, `_` and `.`, starting with a letter or a digit. Upper and lower case make different names. It is not shown on the bottom line nor the header (`--list` shows it).
-- When no TUI of the name given with `--name` runs, it ends with exit code 3, and never hands it to another TUI.
-- When a TUI of the name runs already, `asagao --name <name>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --name …"). The name is let go when the TUI ends (even when it crashes).
-- A named TUI is never chosen by an `asagao open` without a name (only `--name` or `--to` reach it).
+- A lane is 1 to 64 letters, digits, `-`, `_` and `.`, starting with a letter or a digit. Upper and lower case make different lanes. It is not shown on the bottom line (`--list` and the approvals' section show it).
+- When no TUI of the lane given with `--lane` runs, it ends with exit code 3, and never hands it to another TUI.
+- When a TUI of the lane runs already, `asagao --lane <lane>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --lane …"). The lane is let go when the TUI ends (even when it crashes).
+- A TUI with a lane is never chosen by an `asagao open` without a lane (only `--lane` or `--to` reach it).
+- The TUI's `--lane` does not read the environment variable `ASAGAO_LANE`.
 
-A launcher that opens a project's tab by its name, as with herdr, can do this:
+A launcher that opens a project's tab by its lane, as with herdr, can do this:
 
 ```sh
-asagao open --name prj-security --task "$T"
+asagao open --lane prj-security --task "$T"
 if [ $? -eq 3 ]; then
   # only when none runs (3), start one in a new tab (with your own command for the tab)
-  asagao --name prj-security --task "$T"
+  asagao --lane prj-security --task "$T"
 fi
 ```
 
-Do not start another on exit code 2 (refused, or does not answer): the named TUI runs.
+Do not start another on exit code 2 (refused, or does not answer): the TUI of the lane runs.
 
 ### Which TUI is handed it
 
-Without `--name` and `--to`, it is chosen among the TUIs without a name, in this order:
+Without `--lane` and `--to`, it is chosen among the TUIs without a lane, in this order:
 
 1. The only one, when one runs
 2. The one started in a folder that holds the folder it is called in (`--folder` changes it). A TUI's folder is the folder of the `.asana.json` where it started, else the root of the git repository, else the folder itself. When several match, the deepest
@@ -143,7 +144,7 @@ What was held while something was being written (an editor too) is asked about o
 remote_open = false   # true by default
 ```
 
-- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--name` is refused.
+- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--lane` is refused.
 
 ## Screen layout
 

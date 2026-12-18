@@ -18,8 +18,6 @@ import (
 const envLaneName = "ASAGAO_LANE"
 
 var (
-	tLaneHuman = i18n.New("--lane は CLI と MCP の承認待ちに付ける目印です。TUI にはまだ付けられません",
-		"--lane labels the approvals of the CLI and MCP; it cannot be given to the TUI yet")
 	tLaneWeb = i18n.New("--lane は CLI と MCP の承認待ちに付ける目印です。asagao web は利用者の入口なので付けられません",
 		"--lane labels the approvals of the CLI and MCP; asagao web is the user's own entry point, so it cannot be given")
 	tLaneBad = i18n.New("%s %q はレーンではないので使えません (英数字と - _ .、最初は英数字、64 文字まで)",
@@ -36,22 +34,25 @@ func laneQueues(cmd *cobra.Command) bool {
 }
 
 // decideLane decides a.lane once, at the start of cmd (design.md 2.3). The TUI and asagao
-// web (the user's own entry points) refuse --lane and never read ASAGAO_LANE. A value that
-// is not a lane stops a command that may queue an approval (exit code 1); any other
-// command says it on stderr in one line and goes on without it.
+// web (the user's own entry points) never read ASAGAO_LANE and queue no approval with a
+// lane: the TUI takes --lane as its own lane (tuisock.go, checked there; design.md 9 章の
+// 6), asagao web refuses it. A value that is not a lane stops a command that may queue an
+// approval (exit code 1); any other command says it on stderr in one line and goes on
+// without it.
 func (a *app) decideLane(cmd *cobra.Command) error {
 	a.lane = ""
-	// a command's own --lane (approval list's filter, which queues nothing) is not this
+	// a command's own --lane (approval list's filter, open's TUI, which queue nothing) is
+	// not this
 	own := cmd.LocalNonPersistentFlags().Lookup("lane") != nil
 	flag := cmd.Flags().Lookup("lane")
 	given := !own && flag != nil && flag.Changed
 	words := commandWords(cmd)
-	if words == "" || isWebCmd(cmd) {
+	if words == "" { // the TUI: its lane (tuiLaneLock)
+		return nil
+	}
+	if isWebCmd(cmd) {
 		if !given {
 			return nil
-		}
-		if words == "" {
-			return i18n.Errorf(tLaneHuman)
 		}
 		return webRefused(tLaneWeb)
 	}

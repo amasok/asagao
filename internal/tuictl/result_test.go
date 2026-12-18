@@ -24,14 +24,14 @@ func TestMCPResult(t *testing.T) {
 		{Outcome{Kind: KindOff, TUI: &r}, "", false, "", ReasonRefused, "off"},
 		{Outcome{Kind: KindTooMany, TUI: &r}, "", false, "", ReasonRefused, "too_many"},
 		{Outcome{Kind: KindBadTarget, TUI: &r}, "", false, "", ReasonRefused, "bad_target"},
-		{Outcome{Kind: KindAmbiguousName}, "prj", false, "", ReasonRefused, "ambiguous_name"},
+		{Outcome{Kind: KindAmbiguousLane}, "prj", false, "", ReasonRefused, "ambiguous_lane"},
 		{Outcome{Kind: KindRefused, TUI: &r}, "", false, "", ReasonRefused, ""},
 	} {
-		j := MCPResult(c.out, c.name, ChosenByName, 1)
+		j := MCPResult(c.out, c.name, ChosenByLane, 1)
 		if j.V != 1 || j.Delivered != c.delivered || j.State != c.state || j.Reason != c.reason || j.Detail != c.detail {
 			t.Errorf("%+v: %+v", c.out, j)
 		}
-		if c.out.TUI != nil && (j.TUI == nil || j.PID != 42 || j.Name != "prj") {
+		if c.out.TUI != nil && (j.TUI == nil || j.PID != 42 || j.Lane != "prj" || j.TUI.Lane != "prj") {
 			t.Errorf("%+v: the TUI: %+v", c.out, j)
 		}
 		if !c.delivered && j.ChosenBy != "" {

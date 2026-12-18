@@ -65,7 +65,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	lock, sockDir, err := a.tuiNameLock(cmd) // (--name: one TUI of a name, Issue #297)
+	lock, sockDir, err := a.tuiLaneLock(cmd) // (--lane: one TUI of a lane, Issue #297・#303)
 	if err != nil {
 		return err
 	}

@@ -144,23 +144,23 @@ const (
 	KindOff           Kind = "off"            // the TUI has [ui] remote_open = false
 	KindTooMany       Kind = "too_many"       // more than MaxOpensPerMinute
 	KindBadTarget     Kind = "bad_target"     // the TUI refused the values
-	KindAmbiguousName Kind = "ambiguous_name" // two TUIs answered with the name
+	KindAmbiguousLane Kind = "ambiguous_lane" // two TUIs answered with the lane
 	KindRefused       Kind = "refused"        // any other refusal
 )
 
 // Delivered reports whether the TUI has the place to open.
 func (k Kind) Delivered() bool { return k == KindOpened || k == KindHeld || k == KindQueued }
 
-// The reasons of KindNotRunning for a name (design-name.md 3 章 4).
+// The reasons of KindNotRunning for a lane (design-name.md 3 章 4).
 const (
 	ReasonNotRunning   = "not_running"
-	ReasonNameMismatch = "name_mismatch"
+	ReasonLaneMismatch = "lane_mismatch"
 	ReasonOtherStore   = "other_store"
 )
 
 // The ways a TUI was chosen.
 const (
-	ChosenByName   = "name"
+	ChosenByLane   = "lane"
 	ChosenByTo     = "to"
 	ChosenByOnly   = "only"
 	ChosenByFolder = "folder"
@@ -170,7 +170,7 @@ const (
 // Outcome is how handing a place to open to a TUI ended.
 type Outcome struct {
 	Kind   Kind
-	Reason string   // for KindNotRunning by name: ReasonNotRunning, ReasonNameMismatch, ReasonOtherStore
+	Reason string   // for KindNotRunning by lane: ReasonNotRunning, ReasonLaneMismatch, ReasonOtherStore
 	TUI    *Running // the TUI chosen (nil when there was none)
 }
 
@@ -188,17 +188,18 @@ var (
 	tNotUnix     = i18n.New("この OS では動いている TUI に渡せません", "a running TUI cannot be reached on this system")
 	tLongPath    = i18n.New("ソケットのパス %s が長すぎます (%d バイトまで)", "the socket's path %s is too long (at most %d bytes)")
 	tNoPeerCheck = i18n.New("この OS ではソケットの相手を確かめられません", "the socket's other end cannot be checked on this system")
-	tBadName     = i18n.New("TUI の名前に使えるのは英数字と - _ . だけです (最初は英数字、64 文字まで)", "a TUI's name may use only letters, digits and - _ . (starting with a letter or a digit, at most 64)")
+	tBadName     = i18n.New("TUI のレーンに使えるのは英数字と - _ . だけです (最初は英数字、64 文字まで)", "a TUI's lane may use only letters, digits and - _ . (starting with a letter or a digit, at most 64)")
 	tNoLock      = i18n.New("名前のロックを持っていません", "the name's lock is not held")
 	tBadDir      = i18n.New("TUI のソケットのフォルダ %s を使えません (自分だけが使えるフォルダにしてください)", "the folder of the TUIs' sockets %s cannot be used (make it a folder only the user may use)")
 	tBadLock     = i18n.New("名前のロック %s を使えません", "the name's lock %s cannot be used")
 	tBadInfo     = i18n.New("TUI の待ち受けの情報が正しくありません", "the TUI's information for its socket is not valid")
 )
 
-// ValidName reports whether name may name a TUI: the form of the approvals' lanes
-// (approval.ValidLane, Issue #303), 1 to 64 ASCII letters, digits, '-', '_' and '.',
-// starting with a letter or a digit. Names are compared exactly (Prj and prj are two names).
-func ValidName(name string) bool { return approval.ValidLane(name) }
+// ValidLane reports whether lane may be a TUI's lane (asagao --lane; the socket's name of
+// the TUI): the form of the approvals' lanes (approval.ValidLane, Issue #303), 1 to 64
+// ASCII letters, digits, '-', '_' and '.', starting with a letter or a digit. Lanes are
+// compared exactly (Prj and prj are two lanes).
+func ValidLane(lane string) bool { return approval.ValidLane(lane) }
 
 // NameKey is the key of name in its socket's and lock's file names: the first 16 bytes of
 // its SHA-256, in hex (32 characters). Not the name itself: a long name would pass the
@@ -296,7 +297,7 @@ func validInfo(in Info, base, store string, now time.Time) bool {
 		if in.PID != pid || in.Name != "" {
 			return false
 		}
-	} else if !ValidName(in.Name) || NameKey(in.Name) != key {
+	} else if !ValidLane(in.Name) || NameKey(in.Name) != key {
 		return false
 	}
 	if in.Store != store || store == "" {
@@ -451,7 +452,7 @@ func kindOf(a Answer) Kind {
 }
 
 // pickNamed is the TUI of name among those that answered (design-name.md 1.1): none is
-// KindNotRunning, two or more KindAmbiguousName (hand it to none of them).
+// KindNotRunning, two or more KindAmbiguousLane (hand it to none of them).
 func pickNamed(answered []Running, name string) (Running, Kind) {
 	var hit []Running
 	for _, r := range answered {
@@ -465,5 +466,5 @@ func pickNamed(answered []Running, name string) (Running, Kind) {
 	case 1:
 		return hit[0], ""
 	}
-	return Running{}, KindAmbiguousName
+	return Running{}, KindAmbiguousLane
 }

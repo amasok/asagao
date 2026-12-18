@@ -84,12 +84,24 @@ func TestLaneBad(t *testing.T) {
 	}
 }
 
-// The TUI and asagao web refuse --lane, and never read ASAGAO_LANE.
+// The TUI takes --lane as its own lane (it labels no approval: design.md 9 章の 6), asagao
+// web refuses it, and neither reads ASAGAO_LANE.
 func TestLaneHumanEntryPoints(t *testing.T) {
+	t.Setenv("ASAGAO_LANE", "prj-env")
+	{
+		a := &app{wiring: testWiring()}
+		cmd, err := parsed(t, a, "--lane", "prj")
+		if err == nil {
+			err = a.decideLane(cmd)
+		}
+		if err != nil || a.lane != "" || a.laneFlag != "prj" || commandWords(cmd) != "" {
+			t.Fatalf("TUI --lane: %v lane %q flag %q", err, a.lane, a.laneFlag)
+		}
+	}
 	t.Setenv("ASAGAO_LANE", "")
 	a := newApprovalCLI(t, offCfg, 0o600, "agent")
-	if _, err := a.run("--lane", "prj"); err == nil || !strings.Contains(err.Error(), "TUI") {
-		t.Fatalf("TUI: %v", err)
+	if _, err := a.run("--name", "prj"); err == nil {
+		t.Fatal("the TUI's --name (now --lane) is still taken")
 	}
 	for _, args := range [][]string{{"web", "--lane", "prj"}, {"--lane", "prj", "web", "open"}} {
 		_, err := a.run(args...)

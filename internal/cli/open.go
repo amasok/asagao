@@ -31,27 +31,27 @@ var (
 	tOpenNothing     = i18n.New("開く先を 1 つ書いてください (--task・--project・--approval)", "Give one place to open (--task, --project or --approval)")
 	tOpenApprovalAnd = i18n.New("--approval は --task・--project・--view と一緒に使えません", "--approval cannot be given with --task, --project or --view")
 	tOpenBadApproval = i18n.New("--approval には承認の ID (apv_…) を書いてください", "--approval takes an approval's ID (apv_…)")
-	tOpenNameAnd     = i18n.New("--name は --to・--folder と一緒に使えません", "--name cannot be given with --to or --folder")
+	tOpenLaneAnd     = i18n.New("--lane は --to・--folder と一緒に使えません", "--lane cannot be given with --to or --folder")
 	tOpenBadTo       = i18n.New("--to には pid (正の数) を書いてください", "--to takes a pid (a positive number)")
 	tOpenListAnd     = i18n.New("--list は開く先と一緒に使えません", "--list cannot be given with a place to open")
 	tOpenOpened      = i18n.New("asagao (%s) に開きました", "Opened in asagao (%s)")
 	tOpenHeld        = i18n.New("asagao (%s) に届けました。TUI で移るかを聞きます", "Handed to asagao (%s): the TUI asks whether to move to it")
 	tOpenRefused     = i18n.New("asagao (%s) が断りました: %s", "asagao (%s) refused: %s")
 	tOpenRefusedAny  = i18n.New("asagao の TUI が断りました: %s", "The asagao TUI refused: %s")
-	tOpenRefusedName = i18n.New("名前 %s の asagao の TUI が断りました: %s", "The asagao TUI named %s refused: %s")
-	tOpenNotAnswer   = i18n.New("名前 %s の asagao の TUI が答えません (動いていますが、外から開く先を受けられません)", "The asagao TUI named %s does not answer (it runs, but cannot take a place to open)")
-	tOpenAmbiguous   = i18n.New("名前 %s で答えた asagao の TUI が 2 つあるので、どちらにも渡しませんでした", "Two asagao TUIs answered as %s: it was handed to neither")
+	tOpenRefusedLane = i18n.New("レーン %s の asagao の TUI が断りました: %s", "The asagao TUI of the lane %s refused: %s")
+	tOpenNotAnswer   = i18n.New("レーン %s の asagao の TUI が答えません (動いていますが、外から開く先を受けられません)", "The asagao TUI of the lane %s does not answer (it runs, but cannot take a place to open)")
+	tOpenAmbiguous   = i18n.New("レーン %s で答えた asagao の TUI が 2 つあるので、どちらにも渡しませんでした", "Two asagao TUIs answered as the lane %s: it was handed to neither")
 	tOpenNoneRunning = i18n.New("動いている asagao の TUI がありません", "No asagao TUI is running")
 	tOpenNoPID       = i18n.New("pid %d の asagao の TUI は動いていません", "No asagao TUI of pid %d is running")
 	tOpenNotHere     = i18n.New("この OS では動いている TUI に渡せません", "A running TUI cannot be reached on this system")
-	tOpenListHead    = i18n.New("名前\tpid\t起動したフォルダ\t最後の操作", "name\tpid\tstarted in\tlast input")
+	tOpenListHead    = i18n.New("レーン\tpid\t起動したフォルダ\t最後の操作", "lane\tpid\tstarted in\tlast input")
 	tOpenListNone    = i18n.New("動いている asagao の TUI はありません", "No asagao TUI is running")
 )
 
 // openFlags are asagao open's flags.
 type openFlags struct {
 	task, project, view, approval string
-	name, folder                  string
+	lane, folder                  string
 	to                            int
 	list                          bool
 }
@@ -59,16 +59,16 @@ type openFlags struct {
 func (a *app) openCmd() *cobra.Command {
 	var f openFlags
 	cmd := &cobra.Command{
-		Use:   "open [--task <task>] [--project <project>] [--view <view>] [--approval <approval_id>] [--name <name> | --to <pid>] [--folder <dir>] [--list]",
+		Use:   "open [--task <task>] [--project <project>] [--view <view>] [--approval <approval_id>] [--lane <lane> | --to <pid>] [--folder <dir>] [--list]",
 		Short: "Hand the running TUI a place to open: a task, a project (and its view) or an approval",
 		Long: "Hands a running asagao TUI a place to open, through its socket. --task, --project and --view take what\n" +
 			"asagao --task, --project and --view take; --approval an approval awaiting approval. The TUI moves to it,\n" +
 			"or holds it while something is being written (its bottom line shows ↪; ctrl+o moves to it).\n\n" +
-			"Which TUI: --name, the TUI started with asagao --name (no other one is ever handed it); --to, the TUI\n" +
-			"of that pid or whose parent (its pane's shell) has it; else the only TUI without a name, the one started\n" +
+			"Which TUI: --lane, the TUI started with asagao --lane (no other one is ever handed it); --to, the TUI\n" +
+			"of that pid or whose parent (its pane's shell) has it; else the only TUI without a lane, the one started\n" +
 			"in the folder holding this one (--folder) or the one used last. --list lists them and hands nothing.\n\n" +
 			"Exit codes: 0 handed (opened, or held to be asked), 1 the arguments, 2 the TUI refused or does not answer,\n" +
-			"3 no TUI to hand it to (start one), 4 is asagao --name's for a name already running.",
+			"3 no TUI to hand it to (start one), 4 is asagao --lane's for a lane already running.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return a.runOpen(cmd, f) },
 	}
@@ -77,10 +77,10 @@ func (a *app) openCmd() *cobra.Command {
 	fl.StringVar(&f.project, "project", "", "The project to open: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
 	fl.StringVar(&f.view, "view", "", "The named view to apply (with --project or --task)")
 	fl.StringVar(&f.approval, "approval", "", "The approval awaiting approval to open (apv_…); it is not chosen: the user looks at it first")
-	fl.StringVar(&f.name, "name", "", "Hand it to the TUI started with asagao --name <name> only")
+	fl.StringVar(&f.lane, "lane", "", "Hand it to the TUI started with asagao --lane <lane> only")
 	fl.IntVar(&f.to, "to", 0, "Hand it to the TUI of this pid, or whose parent has this pid")
 	fl.StringVar(&f.folder, "folder", "", "Choose the TUI as if called in this folder (default: the current one)")
-	fl.BoolVar(&f.list, "list", false, "List the running TUIs (the one an open without --name or --to goes to is marked ▸)")
+	fl.BoolVar(&f.list, "list", false, "List the running TUIs (the one an open without --lane or --to goes to is marked ▸)")
 	return cmd
 }
 
@@ -122,11 +122,11 @@ func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 			return i18n.Errorf(tOpenListAnd)
 		}
 	}
-	if ch("name") && (ch("to") || ch("folder")) {
-		return i18n.Errorf(tOpenNameAnd)
+	if ch("lane") && (ch("to") || ch("folder")) {
+		return i18n.Errorf(tOpenLaneAnd)
 	}
-	if ch("name") && !tuictl.ValidName(f.name) {
-		return i18n.Errorf(tTUIBadName)
+	if ch("lane") && !tuictl.ValidLane(f.lane) {
+		return i18n.Errorf(tTUIBadLane)
 	}
 	if ch("to") && f.to <= 0 {
 		return i18n.Errorf(tOpenBadTo)
@@ -140,7 +140,7 @@ func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 	}
 	if !webctl.PeerCheckable() { // (Windows: no socket to reach)
 		if a.json && !f.list {
-			_ = a.printJSON(openJSON{V: 1, Reason: string(tuictl.KindNotRunning), Name: f.name})
+			_ = a.printJSON(openJSON{V: 1, Reason: string(tuictl.KindNotRunning), Lane: f.lane})
 		}
 		return &exitError{code: 3, err: i18n.Errorf(tOpenNotHere)}
 	}
@@ -157,10 +157,10 @@ func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 	}
 	caller = tuictl.RealPath(caller)
 	if f.list {
-		return a.openList(cmd, dir, store, caller, f.name)
+		return a.openList(cmd, dir, store, caller, f.lane)
 	}
-	if ch("name") {
-		out, err := tuictl.SendNamed(dir, f.name, store, req)
+	if ch("lane") {
+		out, err := tuictl.SendNamed(dir, f.lane, store, req)
 		if err != nil {
 			return err
 		}
@@ -168,7 +168,7 @@ func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 		if out.TUI != nil {
 			n = 1
 		}
-		return a.openResult(cmd, f, out, tuictl.ChosenByName, n)
+		return a.openResult(cmd, f, out, tuictl.ChosenByLane, n)
 	}
 	list, err := tuictl.List(dir, store)
 	if err != nil {
@@ -189,7 +189,7 @@ func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 // stdout) and the exit code.
 func (a *app) openResult(cmd *cobra.Command, f openFlags, out tuictl.Outcome, by string, n int) error {
 	l := a.lang
-	j := tuictl.MakeResult(out, f.name, by, n)
+	j := tuictl.MakeResult(out, f.lane, by, n)
 	label := ""
 	if out.TUI != nil {
 		label = tuiLabel(out.TUI.Info)
@@ -213,8 +213,8 @@ func (a *app) openResult(cmd *cobra.Command, f openFlags, out tuictl.Outcome, by
 		return nil
 	case out.Kind == tuictl.KindNotRunning:
 		switch {
-		case f.name != "":
-			err = i18n.Errorf(tTUINameNotFound, f.name)
+		case f.lane != "":
+			err = i18n.Errorf(tTUILaneNotFound, f.lane)
 		case f.to > 0:
 			err = i18n.Errorf(tOpenNoPID, f.to)
 		default:
@@ -222,13 +222,13 @@ func (a *app) openResult(cmd *cobra.Command, f openFlags, out tuictl.Outcome, by
 		}
 		return &exitError{code: 3, err: err}
 	case out.Kind == tuictl.KindNotAnswering:
-		err = i18n.Errorf(tOpenNotAnswer, f.name)
-	case out.Kind == tuictl.KindAmbiguousName:
-		err = i18n.Errorf(tOpenAmbiguous, f.name)
+		err = i18n.Errorf(tOpenNotAnswer, f.lane)
+	case out.Kind == tuictl.KindAmbiguousLane:
+		err = i18n.Errorf(tOpenAmbiguous, f.lane)
 	case label != "":
 		err = i18n.Errorf(tOpenRefused, label, string(out.Kind))
-	case f.name != "":
-		err = i18n.Errorf(tOpenRefusedName, f.name, string(out.Kind))
+	case f.lane != "":
+		err = i18n.Errorf(tOpenRefusedLane, f.lane, string(out.Kind))
 	default:
 		err = i18n.Errorf(tOpenRefusedAny, string(out.Kind))
 	}
@@ -236,7 +236,7 @@ func (a *app) openResult(cmd *cobra.Command, f openFlags, out tuictl.Outcome, by
 }
 
 // tuiLabel names a TUI in the lines of asagao open: prj-security, pid 48213; or for one
-// without a name pid 48213, ~/src/madoguchi.
+// without a lane pid 48213, ~/src/madoguchi.
 func tuiLabel(in tuictl.Info) string {
 	if in.Name != "" {
 		return in.Name + ", pid " + strconv.Itoa(in.PID)
@@ -257,16 +257,16 @@ func homeShort(dir string) string {
 }
 
 // openList is asagao open --list (design-name.md 6 章): the running TUIs, the last used
-// first; ▸ marks the one an open without --name or --to goes to.
-func (a *app) openList(cmd *cobra.Command, dir, store, caller, name string) error {
+// first; ▸ marks the one an open without --lane or --to goes to.
+func (a *app) openList(cmd *cobra.Command, dir, store, caller, lane string) error {
 	list, err := tuictl.List(dir, store)
 	if err != nil {
 		return err
 	}
-	if name != "" { // (--name: only that one, as it says itself)
+	if lane != "" { // (--lane: only that one, as it says itself)
 		var keep []tuictl.Running
 		for _, r := range list {
-			if r.Info.Name == name {
+			if r.Info.Name == lane {
 				keep = append(keep, r)
 			}
 		}

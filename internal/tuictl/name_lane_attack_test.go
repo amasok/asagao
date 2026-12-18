@@ -15,8 +15,8 @@ func TestNameIsLaneForm(t *testing.T) {
 	}
 	dir := shortDir(t)
 	for _, n := range []string{".x", "..", ".", "-x", "_x", "-", "_", "a\n", "x\x00"} {
-		if ValidName(n) {
-			t.Errorf("ValidName(%q)", n)
+		if ValidLane(n) {
+			t.Errorf("ValidLane(%q)", n)
 		}
 		if _, err := SendNamed(dir, n, testStore, openReq()); err == nil {
 			t.Errorf("SendNamed(%q)", n)
@@ -29,8 +29,8 @@ func TestNameIsLaneForm(t *testing.T) {
 		}
 	}
 	for _, n := range []string{"0", "a", "Z9", "a.b_c-d", "9-"} {
-		if !ValidName(n) || ValidName(n) != approval.ValidLane(n) {
-			t.Errorf("ValidName(%q)", n)
+		if !ValidLane(n) || ValidLane(n) != approval.ValidLane(n) {
+			t.Errorf("ValidLane(%q)", n)
 		}
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {

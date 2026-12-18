@@ -457,7 +457,7 @@ func TestSendNamedSocketOfAnotherName(t *testing.T) {
 	dir := shortDir(t)
 	other := testInfo("other")
 	fake(t, filepath.Join(dir, nameSockName("prj")), Answer{Info: &other})
-	if o, _ := SendNamed(dir, "prj", testStore, openReq()); o.Kind != KindNotRunning || o.Reason != ReasonNameMismatch {
+	if o, _ := SendNamed(dir, "prj", testStore, openReq()); o.Kind != KindNotRunning || o.Reason != ReasonLaneMismatch {
 		t.Errorf("another name: %+v", o)
 	}
 }
@@ -467,7 +467,7 @@ func TestSendNamedTwoAnswerAsTheName(t *testing.T) {
 	in := testInfo("prj")
 	p1 := fake(t, filepath.Join(d1, nameSockName("prj")), Answer{Info: &in})
 	p2 := fake(t, filepath.Join(d2, nameSockName("prj")), Answer{Info: &in})
-	if o := sendNamedAt(d1, []string{p1, p2}, "prj", testStore, openReq()); o.Kind != KindAmbiguousName {
+	if o := sendNamedAt(d1, []string{p1, p2}, "prj", testStore, openReq()); o.Kind != KindAmbiguousLane {
 		t.Errorf("two answer: %+v", o)
 	}
 }

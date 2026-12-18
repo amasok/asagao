@@ -110,10 +110,10 @@ func TestOpenArguments(t *testing.T) {
 		{"open", "--task", ""},
 		{"open", "--task", "local:1"},
 		{"open", "--view", "v"},
-		{"open", "--task", "1", "--name", "a", "--to", "5"},
-		{"open", "--task", "1", "--name", "a", "--folder", "/"},
-		{"open", "--task", "1", "--name", "a/b"},
-		{"open", "--task", "1", "--name", strings.Repeat("a", 65)},
+		{"open", "--task", "1", "--lane", "a", "--to", "5"},
+		{"open", "--task", "1", "--lane", "a", "--folder", "/"},
+		{"open", "--task", "1", "--lane", "a/b"},
+		{"open", "--task", "1", "--lane", strings.Repeat("a", 65)},
 		{"open", "--task", "1", "--to", "-1"},
 		{"open", "--list", "--task", "1"},
 	} {
@@ -164,7 +164,7 @@ func TestOpenNamed(t *testing.T) {
 	dir, store := openEnv(t)
 	unnamed := runFakeTUI(t, dir, store, "", "/", true)
 	named := runFakeTUI(t, dir, store, "prj-a", "/", true)
-	if _, errOut, code := runSplit(t, testWiring(), "open", "--name", "prj-a", "--task", "1203455468597469"); code != 0 ||
+	if _, errOut, code := runSplit(t, testWiring(), "open", "--lane", "prj-a", "--task", "1203455468597469"); code != 0 ||
 		!strings.Contains(errOut, "prj-a, pid") {
 		t.Fatalf("code %d %q", code, errOut)
 	}
@@ -173,8 +173,8 @@ func TestOpenNamed(t *testing.T) {
 	}
 	// a name of another case, or none running: 3, handed to no other
 	for _, n := range []string{"PRJ-A", "prj-b"} {
-		if _, errOut, code := runSplit(t, testWiring(), "open", "--name", n, "--task", "1203455468597469"); code != 3 ||
-			!strings.Contains(errOut, "名前 "+n+" の asagao の TUI は動いていません") {
+		if _, errOut, code := runSplit(t, testWiring(), "open", "--lane", n, "--task", "1203455468597469"); code != 3 ||
+			!strings.Contains(errOut, "レーン "+n+" の asagao の TUI は動いていません") {
 			t.Errorf("%s: code %d %q", n, code, errOut)
 		}
 	}
@@ -205,11 +205,11 @@ func TestOpenNamed(t *testing.T) {
 func TestRootNameRunning(t *testing.T) {
 	dir, store := openEnv(t)
 	runFakeTUI(t, dir, store, "prj-a", "/", true)
-	out, errOut, code := runSplit(t, testWiring(), "--name", "prj-a", "--json")
-	if code != exitNameRunning || !strings.Contains(out, `"running": true`) || !strings.Contains(out, `"name": "prj-a"`) {
+	out, errOut, code := runSplit(t, testWiring(), "--lane", "prj-a", "--json")
+	if code != exitLaneRunning || !strings.Contains(out, `"running": true`) || !strings.Contains(out, `"lane": "prj-a"`) {
 		t.Fatalf("code %d out %q err %q", code, out, errOut)
 	}
-	if _, errOut, code := runSplit(t, testWiring(), "--name", "a b"); code != 1 || !strings.Contains(errOut, "--name") {
+	if _, errOut, code := runSplit(t, testWiring(), "--lane", "a b"); code != 1 || !strings.Contains(errOut, "--lane") {
 		t.Errorf("bad name: %d %q", code, errOut)
 	}
 }
