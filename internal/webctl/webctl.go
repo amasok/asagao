@@ -64,11 +64,15 @@ var (
 	tNoExecutable = i18n.New("asagao の実行ファイルが見つかりません: %w", "asagao's executable cannot be found: %w")
 )
 
-// ValidPath reports whether path is a page a URL may be asked for: / or /a/<approval ID>
-// (not an entry's ID with #). Whether the approval exists is left to the page.
+// ValidPath reports whether path is a page a URL may be asked for: /, /l/<lane> (the list
+// filtered by a lane, approval.ValidLane) or /a/<approval ID> (not an entry's ID with #).
+// Whether the approval exists is left to the page.
 func ValidPath(path string) bool {
 	if path == "/" {
 		return true
+	}
+	if lane, ok := strings.CutPrefix(path, "/l/"); ok {
+		return approval.ValidLane(lane)
 	}
 	id, ok := strings.CutPrefix(path, "/a/")
 	return ok && approval.ValidID(id) && !strings.Contains(id, "#")

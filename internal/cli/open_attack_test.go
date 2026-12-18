@@ -52,8 +52,8 @@ func TestOpenAttackBadValuesNeverHanded(t *testing.T) {
 		{"open", "--approval", "apv_abcdefghijklmnopqrst", "--view", "x"},
 		{"open", "--approval", "apv_abcdefghijklmnopqrst", "--project", ""},
 		{"open", "--list", "--approval", "apv_abcdefghijklmnopqrst"},
-		{"open", "--name", "", "--task", "1"},
-		{"open", "--name", "a b", "--task", "1"},
+		{"open", "--lane", "", "--task", "1"},
+		{"open", "--lane", "a b", "--task", "1"},
 		{"open", "--to", "0", "--task", "1"},
 	} {
 		out, _, code := runSplit(t, testWiring(), args...)
@@ -96,14 +96,14 @@ func TestOpenAttackFromAlwaysCLI(t *testing.T) {
 // asagao --name of a name that runs ends 4 whatever the JSON flag.
 func TestOpenAttackNamedNotRunningJSON(t *testing.T) {
 	dir, store := openEnv(t)
-	out, _, code := runSplit(t, testWiring(), "open", "--name", "nobody", "--task", "1203455468597469", "--json")
+	out, _, code := runSplit(t, testWiring(), "open", "--lane", "nobody", "--task", "1203455468597469", "--json")
 	var j openJSON
-	if err := json.Unmarshal([]byte(out), &j); err != nil || code != 3 || j.Delivered || j.Name != "nobody" || j.Reason == "" {
+	if err := json.Unmarshal([]byte(out), &j); err != nil || code != 3 || j.Delivered || j.Lane != "nobody" || j.Reason == "" {
 		t.Fatalf("%q code %d %+v", out, code, j)
 	}
 	runFakeTUI(t, dir, store, "prj-a", "/", true)
-	for _, args := range [][]string{{"--name", "prj-a"}, {"--name", "prj-a", "--json"}} {
-		if _, _, code := runSplit(t, testWiring(), args...); code != exitNameRunning {
+	for _, args := range [][]string{{"--lane", "prj-a"}, {"--lane", "prj-a", "--json"}} {
+		if _, _, code := runSplit(t, testWiring(), args...); code != exitLaneRunning {
 			t.Errorf("%v: %d", args, code)
 		}
 	}
@@ -114,7 +114,7 @@ func TestOpenAttackNamedNotRunningJSON(t *testing.T) {
 func TestOpenAttackNamedOff(t *testing.T) {
 	dir, store := openEnv(t)
 	runFakeTUI(t, dir, store, "prj-a", "/", false)
-	if _, _, code := runSplit(t, testWiring(), "open", "--name", "prj-a", "--task", "1203455468597469"); code != 2 {
+	if _, _, code := runSplit(t, testWiring(), "open", "--lane", "prj-a", "--task", "1203455468597469"); code != 2 {
 		t.Errorf("code %d", code)
 	}
 }

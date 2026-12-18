@@ -20,11 +20,13 @@ type ApprovalRecord struct {
 	OpCount     int
 	SealedAt    string
 	CreatedBy   string
-	CreatedAt   string
-	Kind        string
-	Summary     string
-	Reason      string
-	Scope       string
+	// Lane is its lane (Issue #303): "" for none, or approval.ValidLane.
+	Lane      string
+	CreatedAt string
+	Kind      string
+	Summary   string
+	Reason    string
+	Scope     string
 	// Building is whether it is a batch's being built or that failed to be
 	// (approval.BuildBuilding, BuildFailed: never approved), or built (BuildDone).
 	Building int

@@ -61,7 +61,7 @@ func (a *app) startAudit(cmd *cobra.Command) {
 	// 3.1): decided for every command, whoever says they run it (cli or cli:agent is
 	// what the environment says, #204). A dry run writes to a copy thrown away, and shows
 	// what the command would queue.
-	ctx = usecase.DecideApproval(ctx, a.approvalRequired() && !a.dryRun, by, words)
+	ctx = usecase.DecideApproval(ctx, a.approvalRequired() && !a.dryRun, by, words, a.lane)
 	ctx = audit.WithNotify(ctx, func(err error) { a.tellAudit(cmd, err) })
 	cmd.SetContext(ctx)
 	if cmd.Annotations[annWrite] != "remote" {

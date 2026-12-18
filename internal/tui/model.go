@@ -18,6 +18,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/pullreq"
@@ -110,6 +111,9 @@ type Deps struct {
 	// process hands the TUI a place to open through ("" for nothing: it listens, or cannot
 	// on this system).
 	RemoteNotice string
+	// Lane is the TUI's lane (asagao --lane, Issue #303; "" for none, checked by the CLI):
+	// its approvals start filtered by it (approvallane.go).
+	Lane string
 }
 
 type pane int
@@ -493,6 +497,11 @@ func New(ctx context.Context, deps Deps) *Model {
 		m.status = n
 	}
 	m.start = newStart(deps.Start, m.status)
+	if approval.ValidLane(deps.Lane) { // (the approvals start filtered by the TUI's lane)
+		m.apv.filter = laneFilter{on: true, lane: deps.Lane}
+	} else {
+		m.deps.Lane = ""
+	}
 	return m
 }
 
@@ -1230,6 +1239,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleBulkKey(key)
 	case m.prompt.mode != promptNone:
 		return m.handlePromptKey(msg)
+	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
+		return m.handlePickerKey(msg)
 	case m.showing(overlayOutbox):
 		return m.handleOutboxKey(key)
 	case m.showing(overlayStatuses):

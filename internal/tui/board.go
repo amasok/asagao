@@ -573,6 +573,7 @@ const (
 	pickCopy       // copy the task's URL, link or gid (copy.go, Issue #287)
 	// deskassignee.go
 	pickLocalAssignee // a local-only task's own assignee: me, an agent or none (Issue #296)
+	pickApprovalLane  // the approvals' filter by lane (approvallane.go, Issue #303)
 )
 
 type pickerItem struct {
@@ -835,6 +836,9 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.picker = nil
+		if cmd, ok := m.handleLanePicker(p, item); ok {
+			return m, cmd
+		}
 		if cmd, ok := m.handleDeskPicker(p, item); ok {
 			return m, cmd
 		}

@@ -143,9 +143,9 @@ func TestOpenInTUIBadValues(t *testing.T) {
 		{"approval": "apv_abcdefghijklmnopqrst", "task": "1203455468597469"},
 		{"approval": "apv_abcdefghijklmnopqrst#1"},
 		{"approval": "nope"},
-		{"task": "1203455468597469", "name": "a/b"},
-		{"task": "1203455468597469", "name": strings.Repeat("a", 65)},
-		{"task": "1203455468597469", "name": "prj", "to_pid": 1},
+		{"task": "1203455468597469", "lane": "a/b"},
+		{"task": "1203455468597469", "lane": strings.Repeat("a", 65)},
+		{"task": "1203455468597469", "lane": "prj", "to_pid": 1},
 		{"task": "1203455468597469", "to_pid": -1},
 	} {
 		res := call(t, cs, "open_in_tui", args, nil)
@@ -164,7 +164,7 @@ func TestOpenInTUINotRunning(t *testing.T) {
 	cs := connect(t, openServer(t, tuiSockDir(t)))
 	for _, args := range []map[string]any{
 		{"task": "1203455468597469"},
-		{"task": "1203455468597469", "name": "prj"},
+		{"task": "1203455468597469", "lane": "prj"},
 		{"task": "1203455468597469", "to_pid": 999999},
 	} {
 		var out tuictl.Result
@@ -193,16 +193,16 @@ func TestOpenInTUINamed(t *testing.T) {
 
 	unnamed := fakeTUI(t, dir, "", true, tuictl.StateHeld)
 	out = tuictl.Result{}
-	call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "name": "other"}, &out)
-	if out.Delivered || out.Reason != "not_running" || out.Name != "other" {
+	call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": "other"}, &out)
+	if out.Delivered || out.Reason != "not_running" || out.Lane != "other" {
 		t.Fatalf("another name: %+v", out)
 	}
 	nothingReceived(t, named)
 	nothingReceived(t, unnamed)
 
 	out = tuictl.Result{}
-	call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "name": "prj"}, &out)
-	if !out.Delivered || out.ChosenBy != "name" || out.Name != "prj" || out.Candidates != 1 {
+	call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": "prj"}, &out)
+	if !out.Delivered || out.ChosenBy != "lane" || out.Lane != "prj" || out.Candidates != 1 {
 		t.Fatalf("by name: %+v", out)
 	}
 	if r := received(t, named); r.Task != "1203455468597469" {

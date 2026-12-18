@@ -56,40 +56,42 @@ From another terminal (an agent, a launcher, a script), the running TUI can be m
 asagao open --task 1203455468597469            # a task (an Asana URL, desk:… or gh:PVTI_… too)
 asagao open --project Renovation --view "This week"  # a project and a view
 asagao open --approval apv_k3m9x2b7q4h8d1w6c5ra # an approval awaiting approval
+asagao open --approvals --approvals-lane prj-a  # the approvals, filtered by a lane
 asagao open --list                             # only list the running TUIs
 ```
 
 What `--task`, `--project` and `--view` take, and how they go together, is as in [Choosing where to start](#choosing-where-to-start).
 
-### Naming a TUI and handing it places by its name
+### Giving a TUI a lane and handing it places by its lane
 
-When a TUI runs for each project, name it when it starts, and name it when handing it a place.
+When a TUI runs for each project, give it a lane when it starts, and name the lane when handing it a place. A lane is the same label the agents put on their approvals (`asagao mcp --lane <lane>` and `ASAGAO_LANE` in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval)).
 
 ```sh
-asagao --name prj-security --project "Security audit"  # start it with a name
-asagao open --name prj-security --task 1203455468597469  # hand it to that TUI only
+asagao --lane prj-security --project "Security audit"  # start it with a lane
+asagao open --lane prj-security --task 1203455468597469  # hand it to that TUI only
 ```
 
-- A name is 1 to 64 letters, digits, `-`, `_` and `.`. Upper and lower case make different names. It is not shown on the bottom line nor the header (`--list` shows it).
-- When no TUI of the name given with `--name` runs, it ends with exit code 3, and never hands it to another TUI.
-- When a TUI of the name runs already, `asagao --name <name>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --name …"). The name is let go when the TUI ends (even when it crashes).
-- A named TUI is never chosen by an `asagao open` without a name (only `--name` or `--to` reach it).
+- A lane is 1 to 64 letters, digits, `-`, `_` and `.`, starting with a letter or a digit. Upper and lower case make different lanes. It is not shown on the bottom line (`--list` and the approvals' section show it).
+- When no TUI of the lane given with `--lane` runs, it ends with exit code 3, and never hands it to another TUI.
+- When a TUI of the lane runs already, `asagao --lane <lane>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --lane …"). The lane is let go when the TUI ends (even when it crashes).
+- A TUI with a lane is never chosen by an `asagao open` without a lane (only `--lane` or `--to` reach it).
+- The TUI's `--lane` does not read the environment variable `ASAGAO_LANE`.
 
-A launcher that opens a project's tab by its name, as with herdr, can do this:
+A launcher that opens a project's tab by its lane, as with herdr, can do this:
 
 ```sh
-asagao open --name prj-security --task "$T"
+asagao open --lane prj-security --task "$T"
 if [ $? -eq 3 ]; then
   # only when none runs (3), start one in a new tab (with your own command for the tab)
-  asagao --name prj-security --task "$T"
+  asagao --lane prj-security --task "$T"
 fi
 ```
 
-Do not start another on exit code 2 (refused, or does not answer): the named TUI runs.
+Do not start another on exit code 2 (refused, or does not answer): the TUI of the lane runs.
 
 ### Which TUI is handed it
 
-Without `--name` and `--to`, it is chosen among the TUIs without a name, in this order:
+Without `--lane` and `--to`, it is chosen among the TUIs without a lane, in this order:
 
 1. The only one, when one runs
 2. The one started in a folder that holds the folder it is called in (`--folder` changes it). A TUI's folder is the folder of the `.asana.json` where it started, else the root of the git repository, else the folder itself. When several match, the deepest
@@ -143,7 +145,7 @@ What was held while something was being written (an editor too) is asked about o
 remote_open = false   # true by default
 ```
 
-- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--name` is refused.
+- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--lane` is refused.
 
 ## Screen layout
 
@@ -1027,6 +1029,19 @@ When the terminal is 20 lines high or more, the approvals' section is split: the
 | `u` | Put back lines taken out. Asks for the number (at once when only one was taken out) and puts back with it the lines taken out together |
 | `v` | On the full screen, show or hide the difference "AI's text → the text changed" of a changed description or comment |
 | `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
+| `n` | Filter by lane (below, "Filtering the approvals by lane") |
+
+##### Filtering the approvals by lane
+
+Agents can give the approvals they queue a lane ([Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval): `asagao mcp --lane <lane>`, `ASAGAO_LANE`). The second line of each approval in the list starts with its lane (`prj-a · mcp:claude · 12/16 22:31`), and the change's heading shows `Lane prj-a` too.
+
+- A [TUI given a lane](#giving-a-tui-a-lane-and-handing-it-places-by-its-lane) (`asagao --lane prj-a`) shows the approvals of `!` filtered by its lane. The heading says how many are shown, of all, and how many are hidden: `Awaiting approval (2/5)    Unsent (3)    lane prj-a only · 3 more  n switches`. A TUI without a lane shows all of them.
+- `n` opens a chooser: `All`, this TUI's lane, the other lanes (by name) and `no lane`, each with how many.
+- Changing the filter takes off what you chose with `space` (no hidden approval is approved or discarded with them).
+- The status line's `⏳ awaiting approval 5 (prj-a 2)` counts all of them whatever the filter, with this TUI's lane's beside.
+- When an approval cannot be approved because one queued earlier must be decided first, its ID and lane are named, with "n shows all" when the filter hides it.
+- `asagao open --approval <ID>` of an approval the filter hides changes the filter to its lane (`All` when it has none), and the bottom line says "The filter is now prj-b". `asagao open --approvals [--approvals-lane <lane>]` opens the list filtered by `--approvals-lane`, else by this TUI's lane (a TUI without a lane keeps its filter).
+- A lane is what the agent says of itself, unchecked. The filter only changes what is shown, never what may be approved.
 
 ##### Changing and taking out
 

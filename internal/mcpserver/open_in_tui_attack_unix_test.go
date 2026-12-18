@@ -86,7 +86,7 @@ func TestAttackOpenInTUIOtherStore(t *testing.T) {
 	cs := connect(t, s)
 	for _, args := range []map[string]any{
 		{"task": "1203455468597469"},
-		{"task": "1203455468597469", "name": "prj"},
+		{"task": "1203455468597469", "lane": "prj"},
 		{"task": "1203455468597469", "to_pid": os.Getpid()},
 	} {
 		var out tuictl.Result
@@ -110,7 +110,7 @@ func TestAttackOpenInTUINameLookalikes(t *testing.T) {
 	cs := connectEn(t, openServer(t, dir))
 	for _, name := range []string{"PRJ", "pr", "prj2", "prj.", "prj-", " prj", "prj ", "prj\n", "../prj", "prj/../prj", "", "*"} {
 		var out tuictl.Result
-		res := call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "name": name}, &out)
+		res := call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": name}, &out)
 		if !res.IsError && out.Delivered {
 			t.Errorf("name %q reached the TUI: %+v", name, out)
 		}
@@ -168,16 +168,16 @@ func TestAttackOpenInTUIValuesBlocked(t *testing.T) {
 		{"approval": "apv_" + strings.Repeat("a", 5000)},
 		{"approval": "apv_abcdefghijklmnopqrst", "project": "x"},
 		{"approval": "apv_abcdefghijklmnopqrst", "view": "x"},
-		{"approval": "apv_abcdefghijklmnopqrst#1", "name": "prj"},
+		{"approval": "apv_abcdefghijklmnopqrst#1", "lane": "prj"},
 		{"approval": "#1"},
 		{"approval": " apv_abcdefghijklmnopqrst#"},
-		{"task": "1203455468597469", "name": "prj\n"},
-		{"task": "1203455468597469", "name": "pr j"},
-		{"task": "1203455468597469", "name": "\x1b"},
-		{"task": "1203455468597469", "name": "日本語"},
-		{"task": "1203455468597469", "name": strings.Repeat("a", 4096)},
+		{"task": "1203455468597469", "lane": "prj\n"},
+		{"task": "1203455468597469", "lane": "pr j"},
+		{"task": "1203455468597469", "lane": "\x1b"},
+		{"task": "1203455468597469", "lane": "日本語"},
+		{"task": "1203455468597469", "lane": strings.Repeat("a", 4096)},
 		{"task": "1203455468597469", "to_pid": -1 << 40},
-		{"task": "1203455468597469", "name": "x", "to_pid": 1},
+		{"task": "1203455468597469", "lane": "x", "to_pid": 1},
 	} {
 		res := call(t, cs, "open_in_tui", args, nil)
 		if !res.IsError {
@@ -198,7 +198,7 @@ func TestAttackOpenInTUIEdgeValuesPass(t *testing.T) {
 	cs := connect(t, openServer(t, dir))
 	for _, args := range []map[string]any{
 		{"project": strings.Repeat("a", 256)},
-		{"task": "1203455468597469", "name": strings.Repeat("a", 64)},
+		{"task": "1203455468597469", "lane": strings.Repeat("a", 64)},
 	} {
 		var out tuictl.Result
 		res := call(t, cs, "open_in_tui", args, &out)
@@ -218,7 +218,7 @@ func TestAttackOpenInTUITooManyNamed(t *testing.T) {
 	cs := connect(t, openServer(t, dir))
 	for i := range tuictl.MaxOpensPerMinute {
 		var out tuictl.Result
-		call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "name": "prj"}, &out)
+		call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": "prj"}, &out)
 		if !out.Delivered {
 			t.Fatalf("call %d: %+v", i+1, out)
 		}
@@ -227,11 +227,11 @@ func TestAttackOpenInTUITooManyNamed(t *testing.T) {
 	// another client session shares the same limit
 	cs2 := connectAs(t, openServer(t, dir), "other")
 	var out tuictl.Result
-	res := call(t, cs2, "open_in_tui", map[string]any{"task": "1203455468597469", "name": "prj"}, &out)
+	res := call(t, cs2, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": "prj"}, &out)
 	if res.IsError {
 		t.Fatal(toolError(res))
 	}
-	if out.Delivered || out.Reason != "refused" || out.Detail != "too_many" || out.Name != "prj" || out.TUI == nil {
+	if out.Delivered || out.Reason != "refused" || out.Detail != "too_many" || out.Lane != "prj" || out.TUI == nil {
 		t.Fatalf("%+v", out)
 	}
 	nothingReceived(t, got)
@@ -283,11 +283,11 @@ func TestAttackOpenInTUINotAnswering(t *testing.T) {
 	cs := connect(t, openServer(t, dir))
 	start := time.Now()
 	var out tuictl.Result
-	res := call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "name": "prj"}, &out)
+	res := call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": "prj"}, &out)
 	if res.IsError {
 		t.Fatal(toolError(res))
 	}
-	if out.Delivered || out.Reason != "not_answering" || out.Detail != "" || out.V != 1 || out.Name != "prj" {
+	if out.Delivered || out.Reason != "not_answering" || out.Detail != "" || out.V != 1 || out.Lane != "prj" {
 		t.Fatalf("%+v", out)
 	}
 	if time.Since(start) > 5*time.Second {
@@ -307,7 +307,7 @@ func TestAttackOpenInTUINameMismatchDetail(t *testing.T) {
 	}
 	cs := connect(t, openServer(t, dir))
 	var out tuictl.Result
-	call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "name": "prj"}, &out)
+	call(t, cs, "open_in_tui", map[string]any{"task": "1203455468597469", "lane": "prj"}, &out)
 	if out.Delivered {
 		t.Fatalf("handed to a TUI of another name: %+v", out)
 	}

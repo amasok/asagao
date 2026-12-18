@@ -28,7 +28,7 @@ import (
 
 // WebServer is a running asagao web (*webui.Server).
 type WebServer interface {
-	// IssueURL is a URL that opens path (/ or /a/<ID>) once, with a one-time token.
+	// IssueURL is a URL that opens path (/, /l/<lane> or /a/<ID>) once, with a one-time token.
 	IssueURL(path string) (string, error)
 	// Done is closed once it stopped (15 minutes idle, the store's version changed).
 	Done() <-chan struct{}
@@ -74,6 +74,10 @@ var (
 	tRequireApprovalWeb = i18n.New("--require-approval は CLI と MCP の書き込みに効きます。asagao web は利用者の入口なので付けられません",
 		"--require-approval is for the writes of the CLI and MCP; asagao web is the user's own entry point, so it cannot be given")
 	tWebOpenBadID = i18n.New("承認の ID ではありません: %q", "not an approval ID: %q")
+	// web open --lane (Issue #303, design.md 6.3)
+	tWebOpenLaneAnd = i18n.New("--lane は承認の ID と一緒に使えません (1 件のページは絞りと関係ありません)", "--lane cannot be given with an approval ID (one approval's page is not filtered)")
+	tWebOpenBadLane = i18n.New("--lane %q はレーンではないので使えません (英数字と - _ .、最初は英数字、64 文字まで)",
+		"--lane %q is not a lane, so it cannot be used (letters, digits and - _ ., starting with a letter or a digit, at most 64)")
 )
 
 // exitError is an error with an exit code of its own (runApp).
@@ -120,14 +124,25 @@ func (a *app) webCmd() *cobra.Command {
 
 func (a *app) webOpenCmd() *cobra.Command {
 	var printURL bool
+	var lane string
 	cmd := &cobra.Command{
 		Use:   "open [<approval_id>]",
 		Short: "Open the list of the approvals, or one approval, in the running asagao web (started if it is not)",
 		Long: "Opens the list of the approvals (or the approval <approval_id>) of the asagao web that runs, with a URL\n" +
-			"that works once. When none runs, it starts one in the background first. It ends at once.",
+			"that works once. When none runs, it starts one in the background first. It ends at once.\n" +
+			"With --lane, the list opens filtered by that lane (/l/<lane>).",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "/"
+			if cmd.Flags().Changed("lane") { // the list of a lane (Issue #303, design.md 6.3)
+				if len(args) == 1 {
+					return i18n.Errorf(tWebOpenLaneAnd)
+				}
+				path = "/l/" + lane
+				if !webctl.ValidPath(path) {
+					return i18n.Errorf(tWebOpenBadLane, lane)
+				}
+			}
 			if len(args) == 1 {
 				path = "/a/" + args[0]
 				if !webctl.ValidPath(path) {
@@ -155,6 +170,7 @@ func (a *app) webOpenCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&printURL, "print-url", false, "Print the URL (one use, 60 seconds) instead of opening the browser")
+	cmd.Flags().StringVar(&lane, "lane", "", "Open the list filtered by this lane (not with <approval_id>); the page can show all again")
 	return cmd
 }
 

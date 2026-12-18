@@ -22,7 +22,17 @@ const maxListedApprovals = 200
 const approvalListCols = `id, scope, kind, summary, fingerprint, created_by, created_at,
 	CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
 	max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> '',
-	(SELECT count(*) FROM outbox WHERE approval_id = approvals.id AND state = 'sent'), rationale`
+	(SELECT count(*) FROM outbox WHERE approval_id = approvals.id AND state = 'sent'), rationale, lane`
+
+// readLane is an approval's lane as the store keeps it, read back: one that is not
+// approval.ValidLane (the store written to directly) is read as no lane (Issue #303
+// design.md 2.4), never shown.
+func readLane(lane string) string {
+	if !approval.ValidLane(lane) {
+		return ""
+	}
+	return lane
+}
 
 // ListApprovals returns the approvals awaiting the user, being sent, held or failed, the
 // oldest first; with all, also the last approvals done, discarded, taken back (abandoned)
@@ -179,9 +189,10 @@ func (s *Store) listApprovals(ctx context.Context, q string, args ...any) ([]rea
 		it := readmodel.ApprovalItem{Tool: readmodel.ApprovalTool}
 		var rationale string
 		if err := rows.Scan(&it.ID, &it.Scope, &it.Kind, &it.Summary, &it.Fingerprint, &it.CreatedBy, &it.CreatedAt, &it.State,
-			&it.Reason, &it.Mismatch, &it.Sealed, &it.Ops, &it.HasRationale, &it.Edited, &it.SentOps, &rationale); err != nil {
+			&it.Reason, &it.Mismatch, &it.Sealed, &it.Ops, &it.HasRationale, &it.Edited, &it.SentOps, &rationale, &it.Lane); err != nil {
 			return nil, err
 		}
+		it.Lane = readLane(it.Lane)
 		if lines := approval.RationaleLines(decodeRationale(rationale)); len(lines) > 0 {
 			it.RationaleHead = lines[0]
 		}

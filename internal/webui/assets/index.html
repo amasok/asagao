@@ -16,8 +16,12 @@
 <main>
   <p id="status" role="status"></p>
   <section id="list-box">
+    <div id="lane-box" hidden>
+      <p id="lane-band" role="status" hidden></p>
+      <p><label><span data-t="lanePick"></span> <select id="lane-pick"></select></label> <button id="lane-all" type="button" data-t="laneSeeAll" hidden></button></p>
+    </div>
     <table id="list">
-      <thead><tr><th></th><th data-t="colID"></th><th data-t="colState"></th><th data-t="colBy"></th><th data-t="colAt"></th><th data-t="colSummary"></th><th></th></tr></thead>
+      <thead><tr><th></th><th data-t="colID"></th><th data-t="colState"></th><th data-t="colLane"></th><th data-t="colBy"></th><th data-t="colAt"></th><th data-t="colSummary"></th><th></th></tr></thead>
       <tbody id="list-body"></tbody>
     </table>
     <p id="list-empty" data-t="empty" hidden></p>

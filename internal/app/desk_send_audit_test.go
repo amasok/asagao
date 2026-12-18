@@ -26,7 +26,7 @@ func auditedSend(e *sendEnv) (app.DeskProjectAPI, func() []map[string]any) {
 		return settings.AuditConfig{File: path}, nil
 	}))
 	// as the CLI's startAudit: who, and the call's approval decided (off, Issue #246)
-	e.ctx = app.DecideApproval(audit.WithWho(e.ctx, audit.Who{By: "cli", Tool: "project send"}), false, "cli", "project send")
+	e.ctx = app.DecideApproval(audit.WithWho(e.ctx, audit.Who{By: "cli", Tool: "project send"}), false, "cli", "project send", "")
 	p, err := wire.AuditedPort(e.syncer.API, e.st, config.Default(), "")
 	e.must(err)
 	return p, func() []map[string]any {

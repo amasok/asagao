@@ -44,6 +44,15 @@ It opens the list of the approvals (`/`). Open their contents, choose the ones t
 - It stops after 15 minutes with nothing done (the list's refresh every 5 seconds does not count). When it stops, it drops every screen, challenge, token and cookie session.
 - It may run together with the TUI; what is sent goes one at a time.
 
+### Filter by lane
+
+When agents labelled their approvals with a lane (`asagao mcp --lane <lane>`, `ASAGAO_LANE`, `--lane`), the list's rows show the lane, and "Filter by lane" above the list shows that lane's approvals only (`/l/<lane>`). `(no lane)` shows those with no lane only.
+
+- While filtered, "Filtered by lane X (2) · 3 more not shown" and "See all" are shown. "See all" always shows the hidden ones again.
+- Changing the filter lets go of the approvals you chose (checked), so that none you did not look at is approved together.
+- An approval's screen shows its lane in its heading too. "← List" goes back to the list you came from (`/l/<lane>` or `/`).
+- A lane is a mark the agent gives itself; asagao does not check it, and it does not prove where a request came from. Approving (the passkey) is the same whatever the filter.
+
 ## Change it before approving
 
 Open an approval's content and press "Change": each write gets inputs for its fields (what the TUI's `e`, `x` and `+` do. Texts and dates are typed; for a person, a project, a section, a task, a tag or an option, type its gid or pick it from "Options").
@@ -72,6 +81,12 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 - `--print-url` prints the URL on one line of the standard output instead of opening the browser.
 - It talks to the running `asagao web` over a UNIX socket only you can use (`$XDG_RUNTIME_DIR/asagao/web.sock`, else `~/.local/state/asagao/web.sock`; the folder is 0700, the socket 0600). The other end must be the same user. A folder that is a symbolic link, someone else's, or open to others is not used.
 - It starts on the same conditions as `asagao web` (exit code 2 otherwise).
+- `--lane <lane>` opens the list filtered by that lane (`/l/<lane>`). It cannot be given with an approval ID. A value not of a lane's form (a letter or a digit first, then letters, digits, `-`, `_` and `.`, at most 64) makes no URL and ends with exit code 1.
+
+```
+$ asagao web open --lane prj-security --print-url
+http://localhost:53122/l/prj-security?t=Zk3…
+```
 
 ## From a dashboard
 

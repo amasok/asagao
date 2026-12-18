@@ -8,15 +8,15 @@ import (
 
 // The pure parts: names, keys, the checks of an answer, Choose (Issue #297).
 
-func TestValidName(t *testing.T) {
+func TestValidLane(t *testing.T) {
 	for _, n := range []string{"a", "prj-security", "A.b_c-9", strings.Repeat("x", 64)} {
-		if !ValidName(n) {
-			t.Errorf("ValidName(%q) = false", n)
+		if !ValidLane(n) {
+			t.Errorf("ValidLane(%q) = false", n)
 		}
 	}
 	for _, n := range []string{"", strings.Repeat("x", 65), "a b", " a", "a/b", "a\x1bb", "a\nb", "日本", "a:b"} {
-		if ValidName(n) {
-			t.Errorf("ValidName(%q) = true", n)
+		if ValidLane(n) {
+			t.Errorf("ValidLane(%q) = true", n)
 		}
 	}
 }

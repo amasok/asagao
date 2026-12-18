@@ -60,11 +60,13 @@ var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "proj
 // It also decides, at every call whatever the tool, whether the call's writes wait for
 // the user's approval (Issue #246, design.md 3.1): the settings are read again each time,
 // and what cannot be read makes them wait.
-func (s *Server) auditCall(ctx context.Context, tool string, notes *auditNotes) context.Context {
+//
+// lane is the lane an approval it queues takes (Issue #303: "" for none, checked already).
+func (s *Server) auditCall(ctx context.Context, tool, lane string, notes *auditNotes) context.Context {
 	by := s.actor(ctx)
 	ctx = audit.WithWho(ctx, audit.Who{By: by, Tool: tool})
 	ctx = audit.WithCall(ctx)
-	ctx = app.DecideApproval(ctx, s.approvalRequired(), by, tool)
+	ctx = app.DecideApproval(ctx, s.approvalRequired(), by, tool, lane)
 	return audit.WithNotify(ctx, notes.add)
 }
 

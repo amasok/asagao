@@ -6,9 +6,11 @@ Every command prints JSON with `--json`. Commands that write show only the chang
 
 With `--require-approval` (or the environment variable `ASAGAO_REQUIRE_APPROVAL=1`), the call's writes to Asana and GitHub are queued awaiting approval whatever the settings say (as with `[write] approval = "required"`). It cannot turn the setting's `required` off. The TUI and `asagao web` refuse it ([Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval)).
 
+With `--lane <lane>` (or the environment variable `ASAGAO_LANE`; the flag wins), the approvals the call queues carry the lane (a label to filter by: starting with a letter or a digit; letters, digits, `-`, `_` and `.`, at most 64), and `--json` answers have `lane`. It is an unchecked claim. One not well formed stops the commands that write to Asana or GitHub and `batch run` with exit code 1, writing nothing; any other command says so in one line on stderr and goes on. When approval is not required it is not used. The TUI's `--lane` (`asagao` without a command) is the TUI's own lane (below and [`asagao open`](#asagao-open)). `asagao web` refuses the flag. The TUI and `asagao web` do not read the variable.
+
 Arguments that name a task (`<gid>`, `--parent` and so on) or a project (`<project>`, `--project`) take the Asana URL opened in the browser as it is (`https://app.asana.com/0/<project>/<task>` and so on; `asagao task show https://app.asana.com/0/0/1204567890123456`). Only an argument that is wholly a URL of app.asana.com is read as its gid; names and the text of comments are kept as they are.
 
-`asagao` without a command starts the TUI. Besides `--offline` (no sync), `--project <P>`, `--view <name>` and `--task <T>` choose where it starts (a project, a named view, a task; [Choosing where to start](tui.md#choosing-where-to-start)). `--name <name>` names the TUI (to hand it places by its name with [`asagao open`](#asagao-open)). A `--project` written before a command (`asagao --project X task list`) is the command's, as before.
+`asagao` without a command starts the TUI. Besides `--offline` (no sync), `--project <P>`, `--view <name>` and `--task <T>` choose where it starts (a project, a named view, a task; [Choosing where to start](tui.md#choosing-where-to-start)). `--lane <lane>` gives the TUI a lane (to hand it places by its lane with [`asagao open`](#asagao-open), and to show its approvals filtered by the lane). A `--project` written before a command (`asagao --project X task list`) is the command's, as before.
 
 ## Commands
 
@@ -237,7 +239,7 @@ Added to "PR": https://github.com/o/r/pull/1 https://github.com/o/r/pull/2 (sent
 | `outbox resolve <id> --keep local\|remote` | Resolve a conflict (overwrite with this side's value / take Asana's value) |
 | `outbox retry <id>` / `outbox discard <id>` | Send a failed change again / discard a change |
 | `outbox discarded [--limit N]` | Discarded changes (those already deleted in Asana, those removed by a reset, and parts of changes withdrawn), newest first, with the full text of what was written. A withdrawn part (not made a milestone because the task has a start date in Asana, a start date the plan does not offer, a custom type Asana does not take, a start date Asana did not set after it was sent, and so on) shows its reason in parentheses at the end of the line, and the notice after a sync lists it under its own heading, apart from the changes to things deleted in Asana. The newest 500 are kept (those not reported yet are kept even when older). `reason` in `--json` is `"reset"` for those removed by a reset, and otherwise a sentence describing Asana's response (the same in the `--json` of writing commands and in MCP's `discarded`) |
-| `approval list [--all]` | AI's writes awaiting approval (`[write] approval = "required"`, or `--require-approval` or `ASAGAO_REQUIRE_APPROVAL`), oldest first. By default those awaiting, being sent, held and failed; `--all` adds the last 200 sent or discarded, newest first (batches taken back or failed to be built too). The text has a column of the number of entries. `--json` gives `schema_version`, `read_at` and `approvals` (`tool`, `scope`, `id`, `kind`, `summary`, `fingerprint`, `created_by`, `created_at`, `state`, `reason` only when held or failed, and asagao web's page `web_path` (`/a/<id>`) only when awaiting approval, held or failed) |
+| `approval list [--all] [--lane <lane>]` | AI's writes awaiting approval (`[write] approval = "required"`, or `--require-approval` or `ASAGAO_REQUIRE_APPROVAL`), oldest first. By default those awaiting, being sent, held and failed; `--all` adds the last 200 sent or discarded, newest first (batches taken back or failed to be built too). The text has a column of the number of entries. `--json` gives `schema_version`, `read_at` and `approvals` (`tool`, `scope`, `id`, `kind`, `summary`, `fingerprint`, `created_by`, `lane` (`""` for none), `created_at`, `state`, `reason` only when held or failed, and asagao web's page `web_path` (`/a/<id>`) only when awaiting approval, held or failed). `--lane` lists only that lane's approvals (exactly). In the text, a row with a lane has `[lane]` before its summary |
 | `approval show <id>` | What one approval holds: for each change (`ops`), each field's value before (before approval, the cache's value when it was queued; after, the before that was approved) and after, the value read back from Asana after it was sent (`readback`), and the people and workspaces it names (`names`). Once approved, `recorded` (`signature_checked` is always `false`: the signature is not checked, and it is no proof of an approval); once sent, `result`. A batch's approval shows its reason (`rationale`) in a frame headed by the writer's name, and each line's group (`--json`: `rationale`, `edited`, and each line's `input_n` and `groups`). An unknown ID, or an argument that is not an ID, gives `approval not found` (exit code 1) |
 | `batch run --file <plan.json\|-> [--reason <text> \| --reason-file <path\|->] [--dry-run]` | Gives an agent's writes (`create_task`, `update_task`, `add_comment`, `set_parent`, `move_task`) at once, in the form of MCP's `write_batch` ([Asking for several writes at once](mcp.md#asking-for-several-writes-at-once-write_batch)). When approvals are required they are one approval. `--reason` says why the user is asked to approve them (500 characters and 20 lines; not an approval of a plan), before the file's `reason`. A write's `group` (1 to 64 letters, digits, `-` `_` `.`) makes the user's taking out one of its lines take out the whole group. `--file` up to 1 MiB, `--reason-file` up to 8 KiB, regular files only but `-`; `--file -` and `--reason-file -` cannot go together. `--json` has the fields of `write_batch`'s answer |
 | `web [--print-url]` | Run [asagao web](web.md), where AI's writes awaiting approval are approved in the browser with a passkey (Touch ID and the like), and open its list (it needs `[web_approval] enabled = true` and a passkey registered in the TUI; else exit code 2). `--print-url` prints a URL that works once for 60 seconds. When one runs, it opens that one and ends |
@@ -315,7 +317,7 @@ $ asagao task list --where github --project amasok/1
 | `keys` | The action names you can use in the key settings (`[keys]` in `config.toml`). Warns when a key you set overlaps another action ([Appearance and key settings](tui.md#appearance-and-key-settings)) |
 | `context` | Show this folder's `.asana.json` (the project, section and task you are working on) |
 | `agent-guide` | Show the usage for AI agents (the block to paste into CLAUDE.md) |
-| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--name <name> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
+| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <lane>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
 
 ### `asagao open`
@@ -326,26 +328,29 @@ Hands the running TUI a place to open (a task, a project and its view, an approv
 asagao open --task <gid|an Asana task URL|desk:…|gh:PVTI_…> [--project <P>] [--view <V>]
 asagao open --project <P> [--view <V>]
 asagao open --approval <apv_…>
+asagao open --approvals [--approvals-lane <lane>]
 asagao open --list
-common: [--name <name> | --to <pid>] [--folder <F>] [--json]
+common: [--lane <lane> | --to <pid>] [--folder <F>] [--json]
 ```
 
 | Flag | What it does |
 |---|---|
 | `--task`, `--project`, `--view` | What starting the TUI takes ([Choosing where to start](tui.md#choosing-where-to-start)). An Asana URL is made its gid first |
 | `--approval <apv_…>` | The ID of an approval awaiting approval (not an entry's ID with `#`). Not with the three others |
-| `--name <name>` | Hand it only to the TUI started with `asagao --name <name>`. When none runs, 3, and no other TUI is handed it |
-| `--to <pid>` | Name the TUI by its pid, or its parent's (its pane's shell; 3 when two TUIs have that parent). Not with `--name` |
-| `--folder <F>` | Choose as if called in this folder (the current one by default). Not with `--name` |
-| `--list` | Only list the running TUIs, handing nothing. `▸` marks the TUI an `open` without `--name` and `--to` chooses |
+| `--approvals` | Opens the list of the approvals: filtered by the TUI's lane when it has one, else as it is ([Filtering the approvals by lane](tui.md#filtering-the-approvals-by-lane)) |
+| `--approvals-lane <lane>` | Opens the list of the approvals filtered by this lane (the lane agents gave the approvals). It may be given alone (taken as `--approvals`). Not with `--task`, `--project`, `--view`, `--approval` or `--list`. Not the `--lane` that chooses the TUI: both may be given |
+| `--lane <lane>` | Hand it only to the TUI started with `asagao --lane <lane>`. When none runs, 3, and no other TUI is handed it (not the lane approvals are labeled with) |
+| `--to <pid>` | Name the TUI by its pid, or its parent's (its pane's shell; 3 when two TUIs have that parent). Not with `--lane` |
+| `--folder <F>` | Choose as if called in this folder (the current one by default). Not with `--lane` |
+| `--list` | Only list the running TUIs, handing nothing. `▸` marks the TUI an `open` without `--lane` and `--to` chooses |
 
 ```
-$ asagao open --name prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
-$ asagao open --name prj-billing --task 1203455468597469; echo $?
-error: No asagao TUI named prj-billing is running
+$ asagao open --lane prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
+$ asagao open --lane prj-billing --task 1203455468597469; echo $?
+error: No asagao TUI of the lane prj-billing is running
 3
 $ asagao open --list
-  name          pid    started in       last input
+  lane          pid    started in       last input
   prj-security  48213  ~/prj/security   10:40
 ▸ -             52230  ~/src/madoguchi  09:20
 ```
@@ -353,30 +358,31 @@ $ asagao open --list
 | When | Exit code |
 |---|---|
 | Handed: the TUI moved, or holds it | 0 (a line on stderr: "Opened in asagao (prj-security, pid 48213)" or "Handed to asagao (…): the TUI asks whether to move to it") |
-| A value of the wrong form, nothing given, both `--approval` and `--task`, both `--name` and `--to` | 1 |
-| The TUI refused (`off` for `[ui] remote_open = false`, `too_many` past 10 in a minute, `bad_target` for the wrong form, `ambiguous_name` when two TUIs answered as the name), or the named TUI runs but does not answer (`not_answering`) | 2 |
-| No TUI runs, no TUI of the `--name`, no TUI of the `--to` pid, Windows | 3 |
+| A value of the wrong form, nothing given, both `--approval` and `--task`, `--approvals` with another place, both `--lane` and `--to` | 1 |
+| The TUI refused (`off` for `[ui] remote_open = false`, `too_many` past 10 in a minute, `bad_target` for the wrong form, `ambiguous_lane` when two TUIs answered as the lane), or the TUI of the lane runs but does not answer (`not_answering`) | 2 |
+| No TUI runs, no TUI of the `--lane`, no TUI of the `--to` pid, Windows | 3 |
 
-- 3 is only for "starting one will do". A caller can start `asagao --name X --task <T>` only when `asagao open --name X --task <T>` ended with 3. Starting one on 2 ends `asagao --name X` with 4 (the name runs already).
+- A TUI of an earlier version refuses `--approvals` (2); then it adds "start the TUI again with the new version".
+- 3 is only for "starting one will do". A caller can start `asagao --lane X --task <T>` only when `asagao open --lane X --task <T>` ended with 3. Starting one on 2 ends `asagao --lane X` with 4 (the lane runs already).
 - "Handed" is when the TUI only held it (`held`), or did not answer within 1.5 seconds (`queued`; while an editor runs, say). What was handed may be replaced by what comes after it.
 - `asagao open` hands it as the user's own even when called from inside an agent (`CLAUDECODE` and so on). What MCP's `open_in_tui` hands is always only held by the TUI.
 
 `--json` prints this on stdout (on a failure too; the error's JSON goes to stderr):
 
 ```json
-{"v": 1, "delivered": true, "state": "opened", "pid": 48213, "name": "prj-security",
- "chosen_by": "name", "candidates": 1,
- "tui": {"pid": 48213, "ppid": 48190, "name": "prj-security",
+{"v": 1, "delivered": true, "state": "opened", "pid": 48213, "lane": "prj-security",
+ "chosen_by": "lane", "candidates": 1,
+ "tui": {"pid": 48213, "ppid": 48190, "lane": "prj-security",
          "started_at": "2026-12-18T09:12:03+09:00", "folder": "/Users/me/prj/security",
          "last_input_at": "2026-12-18T10:40:11+09:00"}}
 ```
 
 - `state`: `opened` (moved), `held` (only held), `queued` (the TUI did not answer within 1.5 seconds; it has it).
-- `chosen_by`: `name`, `to`, `only` (the only one), `folder` (its folder matched), `recent` (used last). `name` is `""` for a TUI without a name.
-- When it was not handed: `{"v": 1, "delivered": false, "reason": "not_running", "name": "prj-security", "candidates": 0}`. `reason` is `not_running`, `name_mismatch` or `other_store` (with `--name`: the TUI that answered had another name or other data), `off`, `too_many`, `bad_target`, `ambiguous_name`, `not_answering` or `refused`.
+- `chosen_by`: `lane`, `to`, `only` (the only one), `folder` (its folder matched), `recent` (used last). `lane` is `""` for a TUI without a lane.
+- When it was not handed: `{"v": 1, "delivered": false, "reason": "not_running", "lane": "prj-security", "candidates": 0}`. `reason` is `not_running`, `lane_mismatch` or `other_store` (with `--lane`: the TUI that answered had another lane or other data), `off`, `too_many`, `bad_target`, `ambiguous_lane`, `not_answering` or `refused`.
 - `--list --json`: `{"v": 1, "tuis": [<as tui above>, …]}` (the one used last first; `[]` and exit code 0 when none).
 
-Starting the TUI with `asagao --name <name>` ends with exit code 4 without opening it when a TUI of the name runs already (with `--json`, `{"v": 1, "running": true, "name": "prj-security", "pid": 48213}` on stdout).
+Starting the TUI with `asagao --lane <lane>` ends with exit code 4 without opening it when a TUI of the lane runs already (with `--json`, `{"v": 1, "running": true, "lane": "prj-security", "pid": 48213}` on stdout).
 
 ### Delete commands and confirmation (`rm` / `delete`, `--yes`)
 
@@ -419,7 +425,7 @@ When a command with `--json` fails, it writes the error as one line of JSON as *
 | Error (without `--json`) | | `error: …` | 1 |
 | `asagao open`: the TUI refused or does not answer | The result's JSON (`--json`; `"delivered": false`) | The error | 2 |
 | `asagao open`: no TUI to hand it to | The result's JSON (`--json`; `"reason": "not_running"`) | The error | 3 |
-| `asagao --name <name>`: a TUI of the name runs already | `{"v": 1, "running": true, …}` (`--json`) | The error | 4 |
+| `asagao --lane <lane>`: a TUI of the lane runs already | `{"v": 1, "running": true, …}` (`--json`) | The error | 4 |
 | Stopped during `--dry-run` (Ctrl-C and so on) | | | 130 |
 
 The `"error"` in a successful JSON (written locally, to be sent by the next sync) is not a failure of the command.
