@@ -363,7 +363,6 @@ func TestDeskUnsupportedCommands(t *testing.T) {
 		{"task", "project", g, "--add", "新居"},
 		{"task", "field", g, "優先度", "高"},
 		{"task", "depend", g, "--add", "t1"},
-		{"task", "type", g, "milestone"},
 		{"task", "approve", g},
 		{"task", "duplicate", g},
 		{"task", "move", g, "--section", "今日やる", "--my-tasks"},
