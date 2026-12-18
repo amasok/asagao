@@ -169,12 +169,21 @@
     const box = $("lane-box");
     box.hidden = counts.size === 0 && lane === null;
     const sel = $("lane-pick");
-    clear(sel);
-    const add = (value, text) => { const o = el("option", text); o.value = value; sel.appendChild(o); };
-    add("all", W.laneAll + "  " + items.length);
-    for (const l of Array.from(counts.keys()).sort()) add("l:" + l, l + "  " + counts.get(l));
-    if (none > 0 || lane === "") add("none", W.laneNone + "  " + none);
-    sel.value = lane === null ? "all" : lane === "" ? "none" : "l:" + lane;
+    const opts = [["all", W.laneAll + "  " + items.length]];
+    for (const l of Array.from(counts.keys()).sort()) opts.push(["l:" + l, l + "  " + counts.get(l)]);
+    if (none > 0 || lane === "") opts.push(["none", W.laneNone + "  " + none]);
+    const want = lane === null ? "all" : lane === "" ? "none" : "l:" + lane;
+    // the choice is made again only when what it lists changed (the list is read every 5
+    // seconds: a choice being made is not closed under the hand)
+    const key = JSON.stringify(opts);
+    if (sel.dataset.key !== key) {
+      clear(sel);
+      for (const [value, text] of opts) { const o = el("option", text); o.value = value; sel.appendChild(o); }
+      sel.dataset.key = key;
+      sel.value = want;
+    } else if (document.activeElement !== sel) {
+      sel.value = want;
+    }
     const band = $("lane-band");
     band.hidden = lane === null;
     $("lane-all").hidden = lane === null;
@@ -604,6 +613,10 @@
     $("detail").hidden = true;
     $("list-box").hidden = false;
     if (push) history.pushState({ lane: lane }, "", listPath(lane));
+    // what the filter hides is not kept chosen (an approval opened by its path, then the
+    // list of another lane)
+    for (const it of items) if (!shown(it)) picked.delete(it.id);
+    updateButton();
     renderList();
   }
 

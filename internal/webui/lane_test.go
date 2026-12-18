@@ -114,4 +114,14 @@ func TestWebLanePageScript(t *testing.T) {
 	if bytes.Contains(js, []byte("innerHTML")) || bytes.Contains(js, []byte("outerHTML")) {
 		t.Error("app.js draws HTML from text")
 	}
+	show := regexp.MustCompile(`(?s)function showList\(push\) \{.*?\n  \}`).Find(js)
+	if show == nil || !bytes.Contains(show, []byte("if (!shown(it)) picked.delete(it.id)")) {
+		t.Errorf("the list keeps chosen what its filter hides: %s", show)
+	}
+	// the connecting page moves to /l/<lane> (the URL of web open --lane goes through it)
+	_, cjs, _ := b.do("GET", "/connect.js", nil)
+	safe := regexp.MustCompile(`const safePath = .*`).Find(cjs)
+	if !bytes.Contains(safe, []byte(`/^\/l\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`)) {
+		t.Errorf("connect.js does not move to /l/<lane>: %s", safe)
+	}
 }
