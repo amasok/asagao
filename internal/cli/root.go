@@ -38,6 +38,9 @@ type app struct {
 	// startProject, startView, startTask are the root's --project, --view and --task: where
 	// the TUI starts (Issue #281, tui.go startArgs)
 	startProject, startView, startTask string
+	// tuiName is the root's --name: the name of the TUI, which asagao open --name hands
+	// places to open (Issue #297, tuisock.go)
+	tuiName string
 	// dryRun (--dry-run of a write command) makes openStore return a throwaway copy of the
 	// store and reportWrite show what would be queued instead of sending it (dryrun.go).
 	dryRun bool
@@ -151,11 +154,12 @@ func newRoot(a *app) *cobra.Command {
 	root.Flags().StringVar(&a.startProject, "project", "", "Start the TUI at this project: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
 	root.Flags().StringVar(&a.startView, "view", "", "Apply this named view of the project the TUI starts at (with --project or --task)")
 	root.Flags().StringVar(&a.startTask, "task", "", "Start the TUI at this task, in its project: a gid, an Asana task URL, desk:… or gh:PVTI_…")
+	root.Flags().StringVar(&a.tuiName, "name", "", "Name the TUI (letters, digits and - _ .; at most 64), for asagao open --name to hand it places to open; exit code 4 when a TUI of the name runs already")
 	// Every help ends with where the documents are (docs-english, design.md 4.2).
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd(), a.batchCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd(), a.batchCmd(), a.openCmd())
 	// The words typed first (Issue #232): tasks is task list, show is task show.
 	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
