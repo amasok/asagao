@@ -60,4 +60,7 @@ var (
 	tApvDocMissing = i18n.New("欄 %s がありません (欄を消すことはできません)", "the field %s is missing (none can be removed)")
 	tApvDocNoBody  = i18n.New("この変更には説明がありません。--- の下には何も書けません", "this change has no description; nothing can be written below ---")
 	tApvDocTooBig  = i18n.New("ファイルが大きすぎます (%d KiB まで)", "the file is too big (up to %d KiB)")
+	tApvDocTwice   = i18n.New("欄 %s が 2 回あります", "the field %s is there twice")
+	tApvDocNoLines = i18n.New("%s に改行があるので、エディタでは書き換えられません。enter で書き換えてください",
+		"%s has a line break, so it cannot be changed in the editor: change it with enter")
 )

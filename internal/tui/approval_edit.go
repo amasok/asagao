@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"io"
 	"os"
 	"slices"
@@ -81,6 +82,10 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		v.busy = false
 		rng := msg.rng
 		switch {
+		case stale(msg.err): // decided, gone or changed meanwhile: read it again
+			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
+			m.status = tApvError.F(l, errText(l, msg.err))
+			return cmd
 		case msg.err != nil:
 			m.status = tApvError.F(l, errText(l, msg.err))
 		case len(rng.Outside) > 0:
@@ -101,6 +106,11 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			v.busy = false
 		}
 		switch {
+		case stale(msg.err): // decided (on the web, …), gone or changed meanwhile: nothing was written
+			m.forgetPreview(msg.id)
+			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
+			m.status = tApvError.F(l, errText(l, msg.err))
+			return cmd
 		case msg.err != nil:
 			m.status = tApvError.F(l, errText(l, msg.err))
 			return nil
@@ -125,6 +135,14 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		return m.onApvEditorDone(msg)
 	}
 	return nil
+}
+
+// stale reports whether err says the approval is no longer what was shown (decided,
+// gone, an entry missing): the screen is read again, the draft dropped.
+func stale(err error) bool {
+	var noEntry *approval.NoEntryError
+	return err != nil && (errors.Is(err, approval.ErrNotReady) || errors.Is(err, approval.ErrNotFound) ||
+		errors.Is(err, readmodel.ErrNotFound) || errors.Is(err, approval.ErrIncomplete) || errors.As(err, &noEntry))
 }
 
 // excludeQuestion asks whether to take out what rng says (design-edit.md 3.2): the changes
@@ -272,7 +290,7 @@ func (m *Model) pickSeq(v *approvalView, key string, seq int) tea.Cmd {
 		}
 	}
 	if !approval.Editable(op) {
-		m.status = errText(l, &approval.NotEditableError{Seq: seq, Kind: string(op.Kind)})
+		m.status = errText(l, &approval.NotEditableError{Seq: seq, Kind: one(format.DescribeChange(l, outbox.Op{Kind: op.Kind}))})
 		return nil
 	}
 	doc := docOf(op)
@@ -348,6 +366,9 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 	}
 	switch key {
 	case "esc", "q":
+		if e.path != "" { // the file kept (the agent's text in it) goes with the draft
+			_ = os.Remove(e.path)
+		}
 		v.edit = nil
 		m.status = tApvEditCanceled.In(l)
 	case "j", "down":
@@ -410,6 +431,16 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		return nil
 	}
 	e := v.edit
+	for _, f := range e.fields { // a line break would split the front matter's line
+		if !longField(f) && strings.ContainsAny(e.draft[f], "\r\n") {
+			label := format.FieldLabel(m.lang, f)
+			if label == "" {
+				label = f
+			}
+			m.status = tApvDocNoLines.F(m.lang, one(label))
+			return nil
+		}
+	}
 	path := e.path
 	if path == "" {
 		p, err := writeTemp("asagao-approval-*.md", apvDocText(m.lang, v.id, e))
@@ -495,8 +526,24 @@ func readApvDoc(path string, e *apvEdit) (app.EditDoc, error) {
 }
 
 // parseApvDoc reads the text of a change's file back (apvDocText's form): its # head is
-// left out; a task's change must keep every field it has, and none more.
+// left out; a task's change must keep every field it has, and none more. A field read as
+// it was written but for the spaces and line ends the file loses (around it, CRLF) keeps
+// the value shown: opening the file and closing it changes nothing.
 func parseApvDoc(s string, e *apvEdit) (app.EditDoc, error) {
+	doc, err := readApvFields(s, e)
+	if err != nil {
+		return nil, err
+	}
+	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	for _, f := range e.fields {
+		if shown, ok := e.shown[f]; ok && norm(doc[f]) == norm(shown) {
+			doc[f] = shown
+		}
+	}
+	return doc, nil
+}
+
+func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	doc := copyDoc(e.draft)
 	if slices.Contains(e.fields, "text") {
@@ -545,6 +592,9 @@ func parseApvDoc(s string, e *apvEdit) (app.EditDoc, error) {
 		if k == "notes" || !slices.Contains(e.fields, k) {
 			return nil, i18n.Errorf(tApvDocBadKey, one(k))
 		}
+		if seen[k] {
+			return nil, i18n.Errorf(tApvDocTwice, one(k))
+		}
 		seen[k] = true
 		doc[k] = strings.TrimSpace(val)
 	}
@@ -592,7 +642,7 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 			val = m.st.dim.Render(tApvEditLines.N(l, n, n)) + " " + one(first)
 		}
 		if i == e.cursor && e.input != nil {
-			val = *e.input + "▏"
+			val = one(*e.input) + "▏"
 		} else if e.draft[f] != e.shown[f] {
 			if !longField(f) {
 				val = one(e.shown[f]) + " → " + val

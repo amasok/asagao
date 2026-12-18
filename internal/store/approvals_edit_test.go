@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -225,6 +226,41 @@ func TestEditStackedOnUsersLaterChange(t *testing.T) {
 	must(t, s.db.QueryRow("SELECT notes, due_on FROM tasks WHERE gid = 't1'").Scan(&notes, &due))
 	if notes != "利用者の説明" || due != "2027-01-05" {
 		t.Errorf("t1 = %q %q", notes, due)
+	}
+}
+
+// 8b: changing a field the user's later change does not touch puts it in the cache under
+// the user's: t1's due date is the person's change, its description stays the user's.
+func TestEditKeepsUsersLaterChange(t *testing.T) {
+	s := editStore(t)
+	editBatch(t, s)
+	must(t, s.UpdateTaskLocal(tuiCtx(), "t1", map[string]any{"notes": "利用者の説明"}, testNow))
+	_, err := editDue(s, tuiCtx(), shownNow(t, s), "2026-12-26")
+	must(t, err)
+	var notes, due string
+	must(t, s.db.QueryRow("SELECT notes, due_on FROM tasks WHERE gid = 't1'").Scan(&notes, &due))
+	if notes != "利用者の説明" || due != "2026-12-26" {
+		t.Errorf("t1 = %q %q", notes, due)
+	}
+}
+
+// An approval decided meanwhile (approved on the web: sending) is not changed nor taken
+// out of: refused as not ready, its entry as it was.
+func TestEditRefusesDecided(t *testing.T) {
+	s := editStore(t)
+	editBatch(t, s)
+	fp := shownNow(t, s)
+	before := entryOf(t, s, 4)
+	_, err := s.db.Exec("UPDATE approvals SET state = ? WHERE id = ?", approval.StateSending, testApprovalID)
+	must(t, err)
+	if _, err := editDue(s, tuiCtx(), fp, "2026-12-26"); !errors.Is(err, ErrApprovalNotReady) {
+		t.Errorf("edit = %v", err)
+	}
+	if _, err := s.ExcludeApprovalEntries(tuiCtx(), readmodel.ExcludeRequest{ID: testApprovalID, Fingerprint: fp, Seqs: []int{5}, Range: []int{5}, At: testNow}); !errors.Is(err, ErrApprovalNotReady) {
+		t.Errorf("exclude = %v", err)
+	}
+	if after := entryOf(t, s, 4); !reflect.DeepEqual(after.Payload, before.Payload) {
+		t.Errorf("payload %v -> %v", before.Payload, after.Payload)
 	}
 }
 

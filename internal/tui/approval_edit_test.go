@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
@@ -127,6 +128,30 @@ func TestApprovalEditPutBackAndCancel(t *testing.T) {
 	h.key("enter", "Y", "enter", "esc")
 	if v.edit != nil || entryPayload(t, st, 2)["name"] != "転居届を出す (AI)" {
 		t.Errorf("esc saved: %+v", entryPayload(t, st, 2))
+	}
+}
+
+// 7: decided elsewhere while the draft is open (here discarded): s writes nothing, and the
+// screen is read again without the draft.
+func TestApprovalEditDecidedMeanwhile(t *testing.T) {
+	st := fixtureStore(t)
+	twoChanges(t, st)
+	h := storeHarness(t, st, 140, 50)
+	h.openApprovals()
+	h.key("enter", "e", "2", "enter", "enter", "X", "enter")
+	if v := h.m.apv.screen; v == nil || v.edit == nil || v.edit.draft["name"] != "転居届を出す (AI)X" {
+		t.Fatalf("draft = %+v", v)
+	}
+	tui := audit.WithWho(context.Background(), audit.Who{By: "tui"})
+	if err := st.DiscardApproval(tui, editApvID, testNow, false); err != nil {
+		t.Fatal(err)
+	}
+	h.key("s")
+	if v := h.m.apv.screen; v != nil && v.edit != nil {
+		t.Errorf("the draft stays after a refusal: %+v", v.edit)
+	}
+	if !strings.Contains(h.m.status, errText(h.m.lang, approval.ErrNotReady)) {
+		t.Errorf("status = %q", h.m.status)
 	}
 }
 
