@@ -30,7 +30,7 @@
 - 承認が要らない呼び出し (`approval = off`) では名前は使わず、どこにも残さない。答えにも出さない。
 - `--read-only` でも引数は受ける (書き込みの道具が無いので出番がないだけ)。
 - **作り方**: `auditCall` は引数を受け取らないので、`schema.go` の `addTool` の中で呼び出しの引数から `approval_name` を読み、`ValidName` で確かめてから `auditCall` に名前を渡す。入力の型は `additionalProperties: false` なので、承認待ちに積みうる道具の入力の型に `ApprovalName` の項目を足す (共有の型を使う読む道具には出さないよう、書き込みの型にだけ埋め込む)。`write_batch` は全体の引数でだけ受け、1 件ごとの `args` には受けない (1 つの承認に名前は 1 つ)。
-- **`--allow-write`**: `approval_name` は許可の対象にしない。`allow.go` の `updateTaskAlways` に入れ、`--allow-write update_task:due_on` でも名前付きの `update_task` が通り、`update_task:approval_name` という許可は「知らない引数」として断る。
+- **`--allow-write`**: `approval_name` は許可の対象にしない。`allow.go` の `updateTaskAlways` に入れ、`--allow-write update_task:due_on` でも名前付きの `update_task` が通り、`update_task:approval_name` という許可は、いつも許す引数として断る (`tErrAllowAlways`)。
 
 ### 2.3 CLI
 
