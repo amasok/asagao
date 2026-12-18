@@ -18,9 +18,9 @@ Projects and tasks kept only on this computer, never sent to Asana. An AI agent'
 | Sent to Asana? | No. A sync does not take it there | Yes (offline, on the next sync) |
 | Mark | `⌂` (a house) and blue | None. `↑` on changes not sent yet |
 | Visible to others? | No. No one is notified | Yes |
-| Fields it can have | Name, description (Markdown), completed, due date, start date, type (task or milestone), subtasks, comments, sections, links to GitHub PRs | All |
+| Fields it can have | Name, description (Markdown), completed, due date, start date, type (task or milestone), assignee (me, AI, not set), prerequisites among other local tasks, subtasks, comments, sections, links to GitHub PRs | All |
 
-- It cannot have assignees, tags, followers, custom fields, attachments or dependencies. Its type cannot be an approval or a [custom type](features.md#custom-types). To add them, [send it](#sending-to-asana) to Asana first.
+- It cannot have people as assignees, tags, followers, custom fields, attachments or dependencies on Asana tasks (its assignee and prerequisites are [its own](#assignee-and-prerequisites)). Its type cannot be an approval or a [custom type](features.md#custom-types). To add them, [send it](#sending-to-asana) to Asana first.
 - It can be read and written offline, and without being logged in.
 - When you use GitHub, PRs can be linked to it (write `desk:<id>` in the PR's body, or link it by hand; see [GitHub](github.md#how-tasks-are-linked)). They show in the detail's "Pull requests" part, as the `[PR …]` mark in lists, and in `task show` and `get_task`.
 - It is not tied to a workspace or an account. When you send it, you choose the destination in the account you are logged in to at that time.
@@ -118,6 +118,10 @@ All the marks and colors are in [the TUI's marks and colors](tui.md#marks-and-co
 | `⌂ thread 3 ? AI·2m` (blue) | After the name of an Asana task's row | The task's local thread awaits your reply |
 | `⌂ Awaiting reply 2` | The sidebar (under "⌂ Local activity") | How many tasks await your reply (local tasks and Asana tasks' threads together). The line stays at 0 |
 | `⌂ Progress 2`, `⌂ Not found 1` | The sidebar | Asana tasks with local things attached / those of them not in the cache |
+| `@me`, `@AI`, `@me←AI` | The right of a local task's row (left out when narrow; in the assignee column when there is one) | The [assignee](#assignee-and-prerequisites). `@me←AI`: an agent asked you |
+| `⧗AI 2` (blue) | The right of the list, board cards | 2 incomplete AI tasks wait on your task |
+| `waits 1` | The right of the list | 1 prerequisite is not done |
+| `⌂ Agents waiting 2` | The sidebar (under "⌂ Awaiting reply") | How many of your tasks keep an agent waiting. Open it: they come most waited on first, each with up to 2 names of the agents' tasks under it. The line stays at 0 |
 | `⌂ AI 2m` (AI, 2 min ago) | The right of the header | When AI last changed local data. Blue within 10 minutes, dimmed within 24 hours |
 
 How they differ from `↑`:
@@ -236,6 +240,24 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - If Asana refuses because of a value, the task comes back to local with "Asana refused the local values (Priority)." ("Asana refused one of the local values." if it is not known which field). Fix or delete the value and send again.
 - Deleting a local task deletes its values with it, and restoring it restores them. In an export they are in `field_values` of each item of `placed` (values left by tasks moved from an Asana project to a local project are in `field_values` of each item of `projects`).
 
+### Assignee and prerequisites
+
+A local task can have its own assignee (me, AI, not set), apart from Asana's assignee, and prerequisites among other local tasks. An agent uses them to ask you to check something and wait until you have.
+
+| Assignee | On screen | Default when created |
+|---|---|---|
+| Me (`me`) | `@me`; `@me←AI` when an agent set it | Made in the TUI or CLI |
+| AI (`agent`) | `@AI` | Made by an agent (MCP, `cli:agent`) |
+| Not set (`none`) | Nothing | The notes tasks asagao makes, tasks from before |
+
+- **Changing it**: in the TUI, `@` (a list of me / AI / not set; for several marked local tasks too); in the CLI, `asagao task assign <desk:…> me|agent|none`; in MCP, `update_task`'s `assignee`. A person's name cannot be set.
+- **Prerequisites** ("A cannot go on until B is done"): in the TUI, add them with `+ Add a prerequisite` in the detail's "Prerequisites" part and `+ Add a task waiting on it` in its "Waiting on it" part, and take one off with `enter` on its row. In the CLI, `asagao task depend <desk:…> --add <desk:…>` (`--remove`, `--add-dependent`, `--remove-dependent`); in MCP, `update_task`'s `add_dependencies` and the like. Only between local tasks not sent yet; the task itself and loops are refused. A task's prerequisites and the tasks waiting on it are 30 at most together.
+- **A prerequisite done**: one completed, or one sent whose Asana task is completed in the cache. While where it went is not synced, it says "waiting in Asana (not synced, so not known)" and counts as not done (you can take it off).
+- **How an agent asks you**: when it needs your check or decision, an agent creates a local task assigned to `me` (`@me←AI`) and makes it a prerequisite of its own task. Your list shows `⧗AI 1`, and the sidebar's "⌂ Agents waiting" lists it. Once you check it and complete it, the agent notices with `complete_task` in `watch --jsonl` and goes on.
+- **Protected tasks**: a task assigned to me that an incomplete task waits on, or that an agent assigned to me, cannot be completed, deleted, reassigned, taken off as a prerequisite while incomplete, or sent by an agent (the refusal tells it to ask you). A task with such a task as an incomplete prerequisite cannot be completed, deleted or sent by an agent either. You can do all of it from the TUI and CLI as before. A task a person made that nothing waits on can still be tidied up by agents. Agents may assign at most 200 incomplete tasks to you.
+- **Limits**: the entry point decides the writer ([the writer](agents.md#the-writer-asagao_actor)). The CLI writes as a person (`cli`) unless it has an agent's mark (`ASAGAO_ACTOR=agent`, `CLAUDECODE`, `GEMINI_CLI`), so an agent that removes the mark can write as a person. The protection is against slips, not against a hostile agent.
+- **Narrowing**: the TUI's `f` ("Assignee (local)", "Prerequisites"), the CLI's `--assignee me|agent|none`, `--blocked`, `--blocking`, `--blocking-agent`, and MCP's arguments of the same names ([CLI](cli.md), [MCP](mcp.md#assignee-and-prerequisites)). Your tasks keeping an agent waiting: `asagao task list --where local --assignee me --blocking-agent`.
+
 ### Sending (to Asana)
 
 ![The send confirmation. "Steps to fix #123" → Hiring 2027, listing that the 3 subtasks are sent too, that 1 comment stays local, and that once sent it is visible to Asana members, with the choices: Cancel, Send, Send it with its 1 comment](../images/en/tui-send.png)
@@ -253,6 +275,9 @@ Local tasks placed in an Asana project, and local subtasks attached to an Asana 
 - The type is kept. A milestone is created as a milestone in Asana (each subtask too). The TUI's confirmation says "◆ It is sent as a milestone." and "Its 3 subtasks are sent too (milestones: 1)." In `--dry-run` and `dry_run`, each task has `resource_subtype`, and the CLI's text puts `◆` before a milestone's name.
 - If a milestone with a start date is among them (restored from an old backup, for example), nothing is sent and it is refused. Remove the start date and send it again.
 - Its linked PRs move to the Asana task it became once it is sent (with who linked them, and what was unlinked). When it comes back unsent, they stay on the local-only task. While it is being sent, PRs cannot be linked to it or unlinked.
+- The [assignee](#assignee-and-prerequisites) (me, AI) is not sent to Asana. The confirmation says "The assignee (me / AI) is not sent to Asana".
+- A prerequisite becomes an Asana dependency only between tasks sent together in one send (subtasks; for a project, all its tasks). One with only one side sent stays local, and whether the sent one is done is decided by its Asana task's completion. In a project sent again, links to tasks sent in an earlier run do not become Asana dependencies. The confirmation says "1 prerequisite becomes an Asana dependency" and "1 prerequisite not sent with it stays local".
+- Your tasks keeping an agent waiting, and the tasks waiting on them, cannot be sent by an agent (you can send them).
 
 #### The sending flow and matching
 

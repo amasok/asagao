@@ -66,6 +66,13 @@ const instructions = `Asana tasks from a local cache that asagao keeps in sync.
   list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call ` + "`sync`" + ` for them.
+- A local-only task has its own assignee: "agent" (yours, the default when you create one),
+  "me" (the user's) or none, and may wait on other local-only tasks (update_task's
+  add_dependencies, up to 30). Pass assignee: "me" only to ask the user for something (a check,
+  a decision): create that task, then add it to add_dependencies of your own task. Only the user
+  completes, deletes, sends or reassigns such a task, or takes it off the task waiting on it;
+  you are refused, as you are for a task waiting on it. Find your tasks still waiting with
+  list_tasks {where: "local", assignee: "agent", blocked: true}.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.

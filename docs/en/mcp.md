@@ -85,7 +85,10 @@ The filters of `list_tasks`, `search_tasks` and `run_saved_search` make an error
 | `tags` | array of strings | Tag names or gids. By default "with any of them" |
 | `tag_match` | string | `"any"` (the default) or `"all"` (with all of them) |
 | `fields` | array of strings | `"name=value"` or `"name"`. Values of one field: any of them; different fields: all |
-| `assignees` | array of strings | `"me"`, gids, names: any of these people. The default assignee (`list_tasks`: you; everyone with `project`) applies only when there is neither `assignee` nor `assignees` |
+| `assignees` | array of strings | `"me"`, gids, names: any of these people. The default assignee (`list_tasks`: you; everyone with `project`) applies only when there is neither `assignee` nor `assignees`. A local-only task's own `"agent"` and `"none"` can be mixed in ([Assignee and prerequisites](#assignee-and-prerequisites)) |
+| `blocked` | boolean | Only tasks with a prerequisite (dependency) not done. Works on Asana tasks and local-only tasks |
+| `blocking` | boolean | Only local-only tasks an incomplete local-only task waits on |
+| `blocking_agent` | boolean | Only local-only tasks an incomplete local-only task assigned to `agent` waits on (not together with `blocking`) |
 
 - At most 20 values of each kind (`fields`: all field and value pairs together), 100 before merging, and 1KB a value; more is an error before the cache is read. `"any"` cannot be given with other assignees.
 - When a value in a list is wrong, the error still names the single key (`tag:`, `field:`, `assignee:`).
@@ -97,7 +100,7 @@ None of these is available with `--read-only`.
 | Tool | What it does |
 |--------|------|
 | `create_task` | Creates a task (`start_on` for a start date too; it needs `due_on`). `resource_subtype` (its type) and `custom_fields` (the project's custom fields) can be given in the same call ([Type and custom fields of `create_task`](#type-and-custom-fields-of-create_task)). `local_only: true` for a local-only task ([Where tasks are created](#where-tasks-are-created)) |
-| `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`, `resource_subtype` (`default_task` or `milestone`). For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
+| `update_task` | Changes complete / incomplete, name, description (Markdown), due date, start date (`start_on`; needs a due date, and cannot be after it), assignee, tags, followers, likes, projects, custom fields and type ([Custom types](features.md#custom-types), and its status) (`add_missing_options` adds an option a select field lacks and sets it; `append_custom_fields` appends to a text field; `dry_run` and `confirm` check before and after first: [Appending to custom fields, and confirm tokens](#appending-to-custom-fields-and-confirm-tokens)). For a local-only task, only `name`, `notes`, `completed`, `due_on`, `start_on`, `resource_subtype` (`default_task` or `milestone`), `assignee` (`me`, `agent`, `""`) and prerequisites (`add_dependencies` and the like, between local-only tasks). For a GitHub Project item (`gh:PVTI_…`), only `custom_fields` (the Project's fields; [GitHub Projects](#github-projects)) |
 | `duplicate_task` / `upload_attachment` | Duplicates a task / attaches a file (the folders it can send from are [below](#upload-folders)) |
 | `delete_attachment` | Deletes an attachment (cannot be undone once sent; show the attachment with `dry_run` and ask the user first. [`dry_run` of the deletes](#dry_run-of-the-deletes)) |
 | `move_task` | Moves a task to another section, or reorders it in its section (`insert_before` / `insert_after`). A local-only task moves within local projects (with only `project`, to its first section) |
@@ -259,14 +262,14 @@ Names are resolved separately depending on `local_only` so that a partial match 
 | Tool | With `desk:` |
 |---|---|
 | `create_task` | The table above |
-| `update_task` | Only `name`, `notes`, `completed`, `due_on`, `start_on`, `resource_subtype` (`default_task` or `milestone`; to make a task with a start date a milestone, pass `start_on: ""` too) (`assignee: "me"` is accepted and does nothing). Anything else is an error |
+| `update_task` | Only `name`, `notes`, `completed`, `due_on`, `start_on`, `resource_subtype` (`default_task` or `milestone`; to make a task with a start date a milestone, pass `start_on: ""` too), `assignee` (`me`, `agent`, `""`), `add_dependencies`, `remove_dependencies`, `add_dependents`, `remove_dependents` (between local-only tasks). Anything else is an error ([Assignee and prerequisites](#assignee-and-prerequisites)) |
 | `delete_task` | Deletes it at once with its subtasks and comments (nothing is queued in the outbox). What was deleted is kept in backups, and the user can bring it back from the TUI. `dry_run` works too. **You may delete, without asking, local-only tasks you created as working notes** |
 | `move_task` | Moves it within local (`section`, `project`, `insert_before` / `insert_after`). To an Asana project or section: an error pointing to `send_to_asana` |
 | `set_parent` | Under another local-only task, or under an Asana task (an empty `parent` takes it out of its parent. A local-only task on an Asana task cannot be taken out: `move_task` it to a local project) |
 | `add_comment`, `update_comment`, `delete_comment` | Work on local-only tasks and comments. A message in a local thread can be rewritten only by its writer, and deleted only by its writer and the TUI user |
 | `create_section`, `rename_section`, `move_section`, `delete_section` | Work on local projects (`delete_section` only when the section is empty) |
 | `get_task` | The local details. Asana is not asked, even online. With GitHub in use, its linked PRs in `pull_requests` too |
-| `list_tasks`, `search_tasks` | `where: "local"` or `"all"` includes local-only tasks (`list_tasks` defaults to `"asana"`, `search_tasks` to `"all"`). Local-only tasks have no assignee, so the default assignee (`me`) does not apply |
+| `list_tasks`, `search_tasks` | `where: "local"` or `"all"` includes local-only tasks (`list_tasks` defaults to `"asana"`, `search_tasks` to `"all"`). The default assignee (`me`) does not apply to local-only tasks. `assignee` `me`, `agent` and `none` match a local-only task's own assignee ([Assignee and prerequisites](#assignee-and-prerequisites)) |
 | `list_projects`, `get_project` | Return local projects too (`local_only: true`) |
 | `create_project`, `update_project` | `local_only: true` for a local project / for a local one, `name`, `notes`, `color`, `archived` |
 | `sync_status` | The local counts in `local_only` |
@@ -292,6 +295,23 @@ When working on an Asana task, the detailed steps and notes along the way can st
 - An `add_comment` on a task with a thread is sent to Asana as a comment, and its `note` points to `add_local_comment` (a guard against using the wrong one).
 - Each message carries whether it was sent to Asana: `sent_to_asana` (`sending` being sent, `done` sent, `maybe` checking whether it reached Asana, `returned` could not be sent), with `sent_at` and `sent_by`.
 
+### Assignee and prerequisites
+
+A local-only task has its own assignee and prerequisites, apart from Asana's assignee.
+
+| Assignee | Meaning | Default when created |
+|---|---|---|
+| `agent` | An agent does it | Made by an agent (MCP, `cli:agent`) |
+| `me` | The user does it | Made by the user (TUI, CLI) |
+| none (`none`; `""` to change it) | Not decided | The notes tasks asagao makes, and tasks from before |
+
+- `create_task {local_only: true, assignee: "me" | "agent" | "none"}`, `update_task {gid, assignee: "me" | "agent" | ""}`. A person's name or gid is refused.
+- A prerequisite ("A cannot go on until B is done") is added and removed with `update_task`'s `add_dependencies`, `remove_dependencies`, `add_dependents` and `remove_dependents`. Only between local-only tasks (`desk:`, not sent yet); the task itself and loops are refused. A task's prerequisites and the tasks waiting on it are 30 at most together, and one call takes 30 gids at most. Given with other changes (a name, …), they are applied as one change: if one is refused, nothing changes.
+- The rows (`list_tasks`, `get_task`, …) have `local_assignee`, `local_assignee_by` (the writer who set it), `local_assignee_at`, `open_dependencies` (prerequisites not done), `open_dependents` (incomplete tasks waiting on it) and `waiting_agents` (those of them assigned to `agent`). `get_task` also gives `dependencies` and `dependents`. A prerequisite that was sent counts as not done while where it went is not synced.
+- **Asking the user**: when you need the user's check or decision, create a local-only task with `assignee: "me"` and put it in `add_dependencies` of your own task. The user completes it (`complete_task` in `watch --jsonl` wakes you). `list_tasks {where: "local", assignee: "agent", blocked: true}` lists your tasks still waiting.
+- **Protected tasks**: a task assigned to `me` that an incomplete task waits on, or that an agent assigned to `me`, cannot be completed, deleted, reassigned, taken off as a prerequisite, or sent by an agent (refused with `dry_run` too). A task with such a task as an incomplete prerequisite cannot be completed, deleted or sent by an agent either (the refusal names the prerequisite). The user can do all of it as before. Agents may assign at most 200 incomplete tasks to `me`.
+- `assignee` `me`, `agent`, `none` and `blocked`, `blocking`, `blocking_agent` narrow the list. With `agent`, `none`, `blocking` or `blocking_agent` and no `where`, both Asana and local-only tasks are read (not with `where: "asana"` or `"github"`). `blocked`, `blocking` and `blocking_agent` cannot be used with `view`, `group_by`, `include_subtasks` or `awaiting_reply`.
+
 ### `send_comment_to_asana`
 
 Sends **your own message** in a local thread to its Asana task, as a comment by the logged-in user. Asana's members are notified, and it cannot be taken back.
@@ -315,7 +335,7 @@ Sends a local-only task (with its subtasks) or a local project to Asana. Other p
 | `include_subtasks` | bool | Default true. When false, the subtasks stay local |
 | `include_comments` | bool | **Default false**. Local comments tend to hold notes on findings and paths; do not publish what the user has not seen |
 | `with_subtask_fields` | bool | Default false. Also sends the local custom field values of tasks that become Asana subtasks (adding them to those fields' projects). When false, the values stay in the memo task |
-| `dry_run` | bool | Returns the tasks to be sent (`gid`, `name`, and the type in `resource_subtype`), and the number of comments with the start of each |
+| `dry_run` | bool | Returns the tasks to be sent (`gid`, `name`, and the type in `resource_subtype`), and the number of comments with the start of each. Also what becomes of the assignee and prerequisites (`assignee`, `dependencies_sent`, `dependencies_kept`) |
 
 - To send a task, give exactly one of `project`, `parent` or `my_tasks`. It is not guessed from `.asana.json` or anything else. Only a local-only task put in an Asana project or on an Asana task goes, without them, where it was put (the project and section, or the task it is on); such a task always goes with its subtasks.
 - Local custom field values are sent along where the destination can use them. Those not sent come back in `dropped_fields` (in `dry_run` too) with a `reason` (`not_in_destination`, `option_not_usable`, `read_only`, `detached`, `subtask`, `other_project`), and once sent they are kept in the memo task. The projects added by `with_subtask_fields` come back in `subtask_projects`. If Asana refuses because of a value, the task goes back to local.
@@ -324,6 +344,16 @@ Sends a local-only task (with its subtasks) or a local project to Asana. Other p
 - Calling it twice sends once. The second call returns the first's `task_gid` and `moved` with `note: "already sent"`.
 - Local projects are sent only when online. Returns `{"project_gid": "...", "moved": [...], "progress": "12/12"}`.
 - A task whose earlier send has an unknown result (being checked against Asana) is refused until it is checked.
+- A local-only task's own assignee (`me`, `agent`) is not sent (Asana's assignee is decided as before: you for My Tasks, none elsewhere). When a task being sent has one, the `dry_run` has `"assignee": "not_sent"`.
+- A prerequisite becomes an Asana dependency only when both tasks are sent in the same send (the task and its subtasks; for a project, all its tasks): `dependencies_sent` in the `dry_run`. One with only one side sent stays local (`dependencies_kept`, with the prerequisite's name). In a project sent again, links to tasks sent in an earlier run do not become Asana dependencies.
+- When the tasks an agent sends include a task waiting for the user's check, or a task waiting on one, it is refused, also with `dry_run` ([Assignee and prerequisites](#assignee-and-prerequisites)).
+
+```json
+{"tasks": [{"gid": "desk:a…", "name": "Fix the API", "resource_subtype": "default_task"}],
+ "assignee": "not_sent",
+ "dependencies_sent": [{"task": "desk:a…", "dependency": "desk:b…"}],
+ "dependencies_kept": [{"task": "desk:a…", "dependency": "desk:c…", "name": "Check the spec"}]}
+```
 
 ### `copy_to_local`
 
@@ -602,6 +632,13 @@ Asana tasks from a local cache that asagao keeps in sync.
   list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call `sync` for them.
+- A local-only task has its own assignee: "agent" (yours, the default when you create one),
+  "me" (the user's) or none, and may wait on other local-only tasks (update_task's
+  add_dependencies, up to 30). Pass assignee: "me" only to ask the user for something (a check,
+  a decision): create that task, then add it to add_dependencies of your own task. Only the user
+  completes, deletes, sends or reassigns such a task, or takes it off the task waiting on it;
+  you are refused, as you are for a task waiting on it. Find your tasks still waiting with
+  list_tasks {where: "local", assignee: "agent", blocked: true}.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.
@@ -690,6 +727,13 @@ Asana tasks from a local cache that asagao keeps in sync.
   list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call `sync` for them.
+- A local-only task has its own assignee: "agent" (yours, the default when you create one),
+  "me" (the user's) or none, and may wait on other local-only tasks (update_task's
+  add_dependencies, up to 30). Pass assignee: "me" only to ask the user for something (a check,
+  a decision): create that task, then add it to add_dependencies of your own task. Only the user
+  completes, deletes, sends or reassigns such a task, or takes it off the task waiting on it;
+  you are refused, as you are for a task waiting on it. Find your tasks still waiting with
+  list_tasks {where: "local", assignee: "agent", blocked: true}.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.

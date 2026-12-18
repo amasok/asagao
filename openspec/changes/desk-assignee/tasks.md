@@ -29,19 +29,19 @@
 
 approval-edit-batch を main に取り込んでから、その上で始める。
 
-- [ ] 3.1 `internal/tui/desk.go` (`deskWho` の近く): 一覧の右の `@自分`・`@AI`・`@自分←AI`・`⧗AI N` と狭い幅の削り方。`internal/ui/format` の `TaskBadgeParts` はローカルの行の `OpenDependencies` で `待ち N` を出す。`internal/tui/boardcard.go`: カードの札
-- [ ] 3.2 サイドバー「⌂ AI が待っている N」: `scopeDeskAwaiting` (`internal/tui/data.go`・`awaiting.go`) と同じ作りで `scopeDeskWaitingAgents` と `waitingAgentRows`、サイドバーの行と数 (場所は scout で確かめる)
-- [ ] 3.3 `@` (`keymap.go` の `openAssigneePicker`): ローカルだけの印なら自分 / AI / 未設定の一覧、混ざれば今のまま Asana だけと飛ばした件数の文。`cardfields.go`・`edit.go` の今の断りを外す
-- [ ] 3.4 詳細の担当と前提の節 (`internal/tui/deps.go` に `openDeskDependencyTargets` を新しく足し、今の `openDependencyTargets` は変えない。`dependencyLine` の形、`setDependency` をローカルに回す、「Asana で待ち」の行)
-- [ ] 3.5 `f` の「担当 (ローカル)」「前提」(前提待ち・待たれている・AI が待っている) の組と見出しの札 (「表示するタスク」の組の作りに合わせる)
-- [ ] 3.6 上げる確認の説明の行 (担当を上げない・前提を依存にする数・残す前提)
-- [ ] 3.6b 承認の画面 (web の `internal/webui`・TUI の承認待ち・`approval show`) で、ローカルのタスクを上げる承認に担当と前提を出す (design-tui.md 7.6)。仕様は specs/web-approval に ADDED で足す (#294 の変更を取り込んだあとの形に合わせる)
-- [ ] 3.7 `internal/cli/agentguide.go` と文書: `docs/local.md`・`docs/mcp.md`・`docs/cli.md`・`docs/tui.md`・`docs/agents.md` と `docs/en/` の同じファイル (design.md 8 章)
+- [x] 3.1 `internal/tui/desk.go` (`deskWho` の近く): 一覧の右の `@自分`・`@AI`・`@自分←AI`・`⧗AI N` と狭い幅の削り方。`internal/ui/format` の `TaskBadgeParts` はローカルの行の `OpenDependencies` で `待ち N` を出す。`internal/tui/boardcard.go`: カードの札
+- [x] 3.2 サイドバー「⌂ AI が待っている N」: `scopeDeskAwaiting` (`internal/tui/data.go`・`awaiting.go`) と同じ作りで `scopeDeskWaitingAgents` と `waitingAgentRows`、サイドバーの行と数 (場所は scout で確かめる)
+- [x] 3.3 `@` (`keymap.go` の `openAssigneePicker`): ローカルだけの印なら自分 / AI / 未設定の一覧、混ざれば今のまま Asana だけと飛ばした件数の文。`cardfields.go`・`edit.go` の今の断りを外す
+- [x] 3.4 詳細の担当と前提の節 (`internal/tui/deps.go` に `openDeskDependencyTargets` を新しく足し、今の `openDependencyTargets` は変えない。`dependencyLine` の形、`setDependency` をローカルに回す、「Asana で待ち」の行)
+- [x] 3.5 `f` の「担当 (ローカル)」「前提」(前提待ち・待たれている・AI が待っている) の組と見出しの札 (「表示するタスク」の組の作りに合わせる)
+- [x] 3.6 上げる確認の説明の行 (担当を上げない・前提を依存にする数・残す前提)
+- [x] 3.6b 承認の画面 (web の `internal/webui`・TUI の承認待ち・`approval show`) で、ローカルのタスクを上げる承認に担当と前提を出す (design-tui.md 7.6)。仕様は specs/web-approval に ADDED で足す (#294 の変更を取り込んだあとの形に合わせる)
+- [x] 3.7 `internal/cli/agentguide.go` と文書: `docs/local.md`・`docs/mcp.md`・`docs/cli.md`・`docs/tui.md`・`docs/agents.md` と `docs/en/` の同じファイル (design.md 8 章)
   - 段 1 からの申し送り: 1.7 の MCP の instructions の一文 (「人に頼むときだけ `me`」、守るタスクの断り) は、ここで `internal/mcpserver/server.go` の instructions と `docs/mcp.md`・`docs/en/mcp.md` の「## instructions」を同じコミットで足す (一字一句そろえるテスト `TestDocsHaveInstructions` があるため、段 1 では入れていない)
   - 段 2 からの申し送り: MCP の instructions と `docs/mcp.md`・`docs/en/mcp.md`・`docs/cli.md` などに、`list_tasks`・`search_tasks` の `blocked`・`blocking`・`blocking_agent`、CLI の `--blocked`・`--blocking`・`--blocking-agent`、`update_task` の依存の引数がローカルどうしにも使えること (30 件、輪、上げていないローカルだけ、守るタスクは利用者だけが外せる)、`task depend` がローカルのタスクでも使えること、上げる dry_run の `assignee: "not_sent"`・`dependencies_sent`・`dependencies_kept` を書く (段 2 では文書を変えていない。文書と引数の照合のテストが落ちたら、ここで直す)
   - 段 2 からの申し送り (M1 の決定): agent は、利用者のタスク (担当 me) が未完了の前提として残っている間、その待つ側のタスクを完了・削除・上げることもできない (`desk.ErrWaitsOnProtected`、どの前提が理由かを言う)。人は今までどおりできる。docs/local.md・docs/agents.md と英語版の守るタスクの節に書く
   - 段 2 からの申し送り: TUI の依存の付け外し (`app.Relations.SetDependency`) はローカルのタスクをまだ `errDeskDepsHere` (`tDeskDepsHereTUI`) で断る。3.4 でローカルは `UpdateTaskInput.TaskDeps` (`Tasks.UpdateHere`) に回す
   - 段 2 からの申し送り: 戻したときの捨てた前提の数 (`readmodel.DeskRestored.DepsDropped`) は TUI の戻す道 (`internal/tui/desksend.go` の `RestoreActivity`) でまだ見せていない。3.4 か 3.6 で知らせの文に足す
   - 段 1 からの申し送り: TUI は段 1 で、ローカルのタスクに Asana の担当者の選択を出さないようにだけした (`internal/tui/desksend.go` の `notDesk`・`withField`)。3.3 で自分 / AI / 未設定の一覧に置き換える
-- [ ] 3.8 テスト: design.md 10 章の 10
+- [x] 3.8 テスト: design.md 10 章の 10
 - [ ] 3.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-assignee -y`)、触った領域 (local-tasks・task-filter・agent-support) の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

@@ -18,7 +18,7 @@ The same store can be used by two TUIs at once, or by the TUI with the CLI and t
 - [Choosing where to start](#choosing-where-to-start)
 - [Screen layout](#screen-layout) / [Marks and colors](#marks-and-colors)
 - [Keys](#keys)
-- [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
+- [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [Agents waiting](#agents-waiting) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
 - [Quick add](#quick-add) / [Editing in an editor](#editing-in-an-editor) / [Showing images](#showing-images) / [Appearance and key settings](#appearance-and-key-settings)
 
 ## Choosing where to start
@@ -106,6 +106,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `⌂ Local` (a blue bold heading) | The part for local-only data ([Local-only tasks](local.md)) |
 | `⌂ Local activity 3` | The list of changes to local data. The number (blue) is the AI changes not looked at yet ([Local activity](#local-activity)) |
 | `⌂ Awaiting reply  2` | The tasks where AI asked something in a local conversation and you have not replied yet. The number is those tasks. The line stays at 0 ([Awaiting reply](#awaiting-reply)) |
+| `⌂ Agents waiting  1` | Your tasks (local tasks assigned to you) that keep an AI task waiting. The line stays at 0 ([Agents waiting](#agents-waiting)) |
 | `⌂ Progress  2` | The Asana tasks with local subtasks or a thread attached. The number is the incomplete tasks. Shown only when something is attached ([Progress](#progress-and-place-not-found)) |
 | `⌂ Not found  1` | Those whose Asana task is not in the cache. Shown only when there are some |
 | `⌂ Work notes  4` | A local project. The number on the right is its incomplete tasks |
@@ -163,6 +164,9 @@ In the two-line form, one chip goes on the right of the first line and the rest 
 | `PR to fix` (red background) | A linked PR has changes requested or its CI failed |
 | `Reply` (yellow background) | A local task's conversation [awaits your reply](#awaiting-reply). With more than one chip, the first in this order goes on the right and the others at the head of the second line. Without colors, in brackets like `[Approve]` |
 | `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday; second line) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. In the one-line form, not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
+| `@me`, `@AI`, `@me←AI` (second line) | A local task's [assignee](local.md#assignee-and-prerequisites). `@me←AI`: an agent asked you. In the one-line form, not shown when the inside of the list is narrower than 24 columns. In the assignee column when the list shows it |
+| `⧗AI 2` (second line, blue) | 2 incomplete AI tasks wait on your task. Shown even when narrow |
+| `waits 1` (second line) | A prerequisite (dependency) is not done |
 | `checking Asana` (second line, dim) | A local task whose last send has an unknown result, being checked in Asana on the next sync ([Local-only tasks](local.md#it-cannot-be-sent-checking-asana)) |
 | Due date (`Today`, `Tomorrow`, `Fri`, `12/10`; at the head of the second line) | Red is overdue, orange is today, dim otherwise |
 
@@ -194,6 +198,8 @@ In the two-line form, one chip goes on the right of the first line and the rest 
 
 | What you see | Meaning |
 |---|---|
+| `Assignee  me (decided by mcp:claude-code at 12/18 10:02)` | A local task's [assignee](local.md#assignee-and-prerequisites), and who set it when |
+| `Prerequisites (waiting on 1 / 2)`, `Waiting on it (1)` | A local task's prerequisites and the tasks waiting on it. Rows show `@me` or `@AI`; a prerequisite whose destination is not synced says "waiting in Asana (not synced, so not known; enter takes it off)". Add with `+ Add a prerequisite` and `+ Add a task waiting on it`, take off with `enter` on a row |
 | `⌂ Local only — not sent to Asana` (blue bold) | A local task. Below it, "Created by" and "Last changed by" (`AI claude`, `You`, `CLI`, and the time) |
 | `⇡ Sending to Asana: …` | Being sent. It cannot be changed until sending is done |
 | "The result of the last send is unknown, so …" | Checking whether it is in Asana (it is sent after checking) |
@@ -394,6 +400,17 @@ My Tasks is shown by due date, and projects by section.
 - An Asana project's calendar shows the local tasks placed in it too, with `⌂` (blue) (the day's list too).
 - With "⌂ Local only", `g` (search Asana too) does not search and says "Showing local tasks only (f to change)".
 
+Where local tasks are listed (local projects, Asana projects with local tasks placed in them, and searches), the `f` list has two more groups.
+
+| Group | Values |
+|---|---|
+| Assignee (local) | All / Me / AI / Not set |
+| Prerequisites | All / Waiting on a prerequisite / Waited on / Agents waiting |
+
+- They narrow by [assignee and prerequisites](local.md#assignee-and-prerequisites). On Asana tasks only "Waiting on a prerequisite" (a dependency not done) applies; with the other values Asana tasks are not shown.
+- Where no local task is listed (My Tasks, the inbox, …), they are dimmed with "only where local tasks are listed" and cannot be chosen.
+- While they apply, the header shows `[@AI]`, `[Agents waiting]` and the like.
+
 You can filter the list by tag (`T`), custom field (`space F`) and assignee (`space %`; it has no direct key). Each lets you choose several from a list.
 
 ```
@@ -488,7 +505,7 @@ In the task list (and the timeline), you can apply the same action to several ta
 | `space $` | Edit fields (see below) |
 | `x` | Complete (if all are completed, mark them incomplete again) |
 | `m` | Move to another section (when grouped by a custom field with `\|`, changes that value; when grouped by assignee, changes the assignee; with two levels, first choose which level) |
-| `@` | Change the assignee |
+| `@` | Change the assignee. When only local tasks are marked, choose their own assignee (me / AI / not set). When mixed, it applies to the Asana tasks only, and the confirmation says the local ones were left out |
 | `space d` | Change the due date |
 
 - Tasks already in that state are not counted, and the confirmation adds, for example, "(1 already complete)".
@@ -1253,6 +1270,21 @@ Opened with `l` on the conversation screen (that one's conversations; `tab` for 
 - Replying, completing the task or deleting AI's comment takes it off the list within 2 seconds (an Asana task completed in Asana or elsewhere: after the next sync). Opening it does not.
 - In a local task's detail, the conversation's heading says "? Awaiting reply — c to reply" on its right. In an Asana task's detail, "? Awaiting reply — ; to reply" is under the heading of "⌂ Local thread", and on the `;` screen "? Awaiting reply — c to reply" is on the right of the thread's heading.
 - With none: "Nothing awaits your reply".
+
+### Agents waiting
+
+"⌂ Agents waiting" in the sidebar lists the local tasks assigned to you that an incomplete AI task (assigned to `agent`) waits on, the most waited on first ([Assignee and prerequisites](local.md#assignee-and-prerequisites)). The tasks an agent asked you to check show here.
+
+```
+⌂ Agents waiting (1)
+┃ ☐ Check the spec                                   @me←AI ⧗AI 2
+    ⧗ Fix the API, Add tests
+```
+
+- Under each row, up to 2 names of the AI tasks waiting, dim ("+1 more" for more).
+- The rows take the usual list actions (`x` completes, `enter` opens the detail). Once completed, it leaves the list within 2 seconds, and the waiting agent notices with `complete_task` in `watch --jsonl`.
+- A local task's assignee is changed with `@` (me / AI / not set; not sent to Asana).
+- With none: "No agent waits on your tasks".
 
 ### GitHub Projects
 

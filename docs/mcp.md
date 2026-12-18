@@ -83,7 +83,10 @@ flowchart LR
 | `tags` | 文字列の配列 | タグ名か gid。既定は「どれかが付いている」 |
 | `tag_match` | 文字列 | `"any"`（既定）か `"all"`（すべて付いている） |
 | `fields` | 文字列の配列 | `"名前=値"` か `"名前"`。同じ項目の値はどれか、違う項目はすべて |
-| `assignees` | 文字列の配列 | `"me"`・gid・名前。どれかの人。`assignee` も `assignees` も無いときだけ、担当者の既定（`list_tasks` は自分、`project` ありなら全員）がかかる |
+| `assignees` | 文字列の配列 | `"me"`・gid・名前。どれかの人。`assignee` も `assignees` も無いときだけ、担当者の既定（`list_tasks` は自分、`project` ありなら全員）がかかる。ローカルのタスクの担当の `"agent"`・`"none"` も混ぜられる（[担当と前提](#担当と前提)） |
+| `blocked` | 真偽値 | 終わっていない前提（依存）があるタスクだけ。Asana のタスクとローカルのタスクの両方に効く |
+| `blocking` | 真偽値 | 未完了のローカルのタスクに待たれているローカルのタスクだけ |
+| `blocking_agent` | 真偽値 | 担当 `agent` の未完了のローカルのタスクに待たれているローカルのタスクだけ（`blocking` とは一緒に使えない） |
 
 - 値は種類ごとに 20 個まで（`fields` は項目と値の組の合計）、まとめる前は 100 個まで、1 つの値は 1KB まで。超えるとキャッシュを読む前にエラーになります。`"any"` はほかの担当者と一緒に書けません。
 - 並びの値が誤っていても、エラーは単数の名前（`tag:`・`field:`・`assignee:`）で返ります。
@@ -95,7 +98,7 @@ flowchart LR
 | ツール | 内容 |
 |--------|------|
 | `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`resource_subtype`（種類）と `custom_fields`（プロジェクトのカスタムフィールド）も 1 回で決められる（[`create_task` の種類とカスタムフィールド](#create_task-の種類とカスタムフィールド)）。`local_only: true` でローカルのタスク（[作り先](#作り先)） |
-| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`）だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
+| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`）・`assignee`（`me`・`agent`・`""`）・前提（`add_dependencies` など、ローカルのタスクどうし）だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)） |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。ローカルのタスクはローカルのプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
@@ -257,14 +260,14 @@ Asana に送らない[ローカルだけのタスク](local.md)を、MCP から�
 | ツール | `desk:` のとき |
 |---|---|
 | `create_task` | 上の作り先の表 |
-| `update_task` | `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`。開始日のあるタスクをマイルストーンにするときは `start_on: ""` も）だけ（`assignee: "me"` は何もせず受け付ける）。ほかはエラー |
+| `update_task` | `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`。開始日のあるタスクをマイルストーンにするときは `start_on: ""` も）・`assignee`（`me`・`agent`・`""`）・`add_dependencies`・`remove_dependencies`・`add_dependents`・`remove_dependents`（ローカルのタスクどうし）だけ。ほかはエラー（[担当と前提](#担当と前提)） |
 | `delete_task` | サブタスクとコメントごとすぐ消す（outbox に積まない）。消したものは backups に残り、利用者が TUI から戻せる。`dry_run` も使える。**自分が作業メモとして作ったローカルのタスクは、聞かずに消してよい** |
 | `move_task` | ローカルの中で動かす（`section`・`project`・`insert_before` / `insert_after`）。Asana のプロジェクト・セクションへはエラーで `send_to_asana` を案内 |
 | `set_parent` | ローカルのタスクどうし、または Asana のタスクの下へ（`parent` を空にすると親から外す。Asana のタスクに付いたローカルのタスクは外せないので、`move_task` でローカルのプロジェクトへ） |
 | `add_comment`・`update_comment`・`delete_comment` | ローカルのタスク・コメントに使える。ローカルの会話の発言を直せるのは書いた本人だけ、消せるのは本人と TUI の利用者だけ |
 | `create_section`・`rename_section`・`move_section`・`delete_section` | ローカルのプロジェクトに使える（`delete_section` は空のときだけ） |
 | `get_task` | ローカルの詳細。オンラインでも Asana に問い合わせない。GitHub を使っていれば、結び付いた PR も `pull_requests` に |
-| `list_tasks`・`search_tasks` | `where: "local"` か `"all"` でローカルも出る（`list_tasks` の既定は `"asana"`、`search_tasks` は `"all"`）。ローカルには担当者がないので、担当者の既定（`me`）を当てない |
+| `list_tasks`・`search_tasks` | `where: "local"` か `"all"` でローカルも出る（`list_tasks` の既定は `"asana"`、`search_tasks` は `"all"`）。担当者の既定（`me`）はローカルに当てない。`assignee` の `me`・`agent`・`none` はローカルのタスクの担当に当たる（[担当と前提](#担当と前提)） |
 | `list_projects`・`get_project` | ローカルのプロジェクトも返す（`local_only: true`） |
 | `create_project`・`update_project` | `local_only: true` でローカルのプロジェクト / ローカルなら `name`・`notes`・`color`・`archived` |
 | `sync_status` | `local_only` にローカルの数 |
@@ -290,6 +293,23 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 - 会話のあるタスクに `add_comment` で書くと、Asana のコメントとして送ったうえで、結果の `note` で `add_local_comment` を案内します（付け忘れの手すり）。
 - 発言には、Asana に送ったかが `sent_to_asana`（`sending` 送っている途中・`done` 送った・`maybe` Asana に届いたか確かめ中・`returned` 送れなかった）と `sent_at`・`sent_by` で付きます。
 
+### 担当と前提
+
+ローカルのタスクは、Asana の担当者とは別に、自分の担当と前提を持ちます。
+
+| 担当 | 意味 | 作るときの既定 |
+|---|---|---|
+| `agent` | エージェントがやる | エージェント（MCP・`cli:agent`）が作ったとき |
+| `me` | 利用者がやる | 利用者（TUI・CLI）が作ったとき |
+| 未設定（`none`、変えるときは `""`） | 決めていない | asagao が作るメモのタスク、前からあるタスク |
+
+- `create_task {local_only: true, assignee: "me" | "agent" | "none"}`、`update_task {gid, assignee: "me" | "agent" | ""}`。人の名前や gid は断ります。
+- 前提（「A は B が終わるまで進められない」）は `update_task` の `add_dependencies`・`remove_dependencies`・`add_dependents`・`remove_dependents` で付け外しします。ローカルのタスクどうし（まだ上げていない `desk:`）だけで、自分自身と輪は断ります。1 つのタスクの前提と待つ側は合わせて 30 件まで、1 回に渡せる gid も 30 件までです。名前などの変更と一緒に渡すと 1 つの変更として当て、1 つでも断れば何も変えません。
+- 行（`list_tasks`・`get_task` など）には `local_assignee`・`local_assignee_by`（担当を決めた書き手）・`local_assignee_at`、`open_dependencies`（終わっていない前提の数）・`open_dependents`（待っている未完了のタスクの数）・`waiting_agents`（そのうち担当 `agent` の数）が付きます。`get_task` には `dependencies`・`dependents` も出ます。前提が上げたタスクで、上げた先をまだ同期していなければ、終わっていない扱いです。
+- **人に確認を頼む**: 利用者の確認・判断が要るときは、`assignee: "me"` のローカルのタスクを作り、自分のタスクの `add_dependencies` に入れます。完了は利用者がします（`watch --jsonl` の `complete_task` で起きられます）。`list_tasks {where: "local", assignee: "agent", blocked: true}` で、まだ待っている自分のタスクが分かります。
+- **守るタスク**: 担当 `me` で、未完了のタスクに待たれているか、エージェントが `me` にしたタスクは、エージェントからは完了・削除・担当の変更・前提から外す・上げるができません（`dry_run` でも断ります）。そのタスクを未完了の前提に持つタスクも、エージェントからは完了・削除・上げるができません（どの前提が理由かを返します）。利用者は今までどおりできます。エージェントが `me` にした未完了のタスクは 200 件までです。
+- `assignee` の `me`・`agent`・`none` と `blocked`・`blocking`・`blocking_agent` で絞れます。`agent`・`none`・`blocking`・`blocking_agent` を渡して `where` を省くと、Asana とローカルの両方を読みます（`where: "asana"`・`"github"` とは一緒に使えません）。`blocked`・`blocking`・`blocking_agent` は `view`・`group_by`・`include_subtasks`・`awaiting_reply` とは一緒に使えません。
+
 ### `send_comment_to_asana`
 
 ローカルの会話の**自分の発言**を、その Asana のタスクに、ログインしている利用者のコメントとして送ります。Asana のメンバーに通知が飛び、取り消せません。
@@ -314,7 +334,7 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 | `include_subtasks` | bool | 既定 true。false のサブタスクはローカルに残す |
 | `include_comments` | bool | **既定 false**。ローカルのコメントには調べたことのメモやパスが入りやすいので、利用者が見ていないものを公開しない |
 | `with_subtask_fields` | bool | 既定 false。Asana のサブタスクになるタスクのローカルのカスタムフィールドの値も送る（そのフィールドのプロジェクトにも入れる）。false の値はメモのタスクに残す |
-| `dry_run` | bool | 上げるタスク（`gid`・`name`・種類の `resource_subtype`）と、コメントの数と各コメントの先頭だけを返す |
+| `dry_run` | bool | 上げるタスク（`gid`・`name`・種類の `resource_subtype`）と、コメントの数と各コメントの先頭だけを返す。担当と前提の扱い（`assignee`・`dependencies_sent`・`dependencies_kept`）も返す |
 
 - タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定します。`.asana.json` などからは推測しません。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクだけは、省くと置いたところ（プロジェクトとセクション、付けた先のタスク）に上げます。置いたタスクはいつもサブタスクごとです。
 - ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送ります。送らない値は `dropped_fields`（`dry_run` でも）に `reason`（`not_in_destination`・`option_not_usable`・`read_only`・`detached`・`subtask`・`other_project`）付きで返り、上げ終えるとメモのタスクに残ります。`with_subtask_fields` で入れたプロジェクトは `subtask_projects` に返ります。Asana が値のせいで断ると、タスクはローカルに戻ります。
@@ -323,6 +343,16 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 - 2 回呼んでも 1 回だけ上げます。2 回目は 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返します。
 - ローカルのプロジェクトを上げるのはオンラインのときだけです。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
 - 前に上げた結果が分からないタスク（Asana にあるか確かめ中）は、確かめるまで断ります。
+- ローカルの担当（`me`・`agent`）は Asana に送りません（Asana の担当は今までどおり、マイタスクなら自分、ほかは空）。上げるタスクのどれかに担当があると、`dry_run` に `"assignee": "not_sent"` が出ます。
+- 前提は、上げる 1 回（タスクとサブタスク、プロジェクトなら中のタスク全部）の中で両側が上がるものだけ Asana の依存にします（`dry_run` の `dependencies_sent`）。片側だけのものはローカルに残ります（`dependencies_kept`、前提の名前付き）。上げ直したプロジェクトでは、前の回に上げたタスクとの前提は Asana の依存にしません。
+- エージェントが上げる組に、利用者の確認待ちのタスクや、それを待つタスクが入っていると、`dry_run` でも断ります（[担当と前提](#担当と前提)）。
+
+```json
+{"tasks": [{"gid": "desk:a…", "name": "API を直す", "resource_subtype": "default_task"}],
+ "assignee": "not_sent",
+ "dependencies_sent": [{"task": "desk:a…", "dependency": "desk:b…"}],
+ "dependencies_kept": [{"task": "desk:a…", "dependency": "desk:c…", "name": "仕様を確かめる"}]}
+```
 
 ### `copy_to_local`
 
@@ -601,6 +631,13 @@ Asana tasks from a local cache that asagao keeps in sync.
   list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call `sync` for them.
+- A local-only task has its own assignee: "agent" (yours, the default when you create one),
+  "me" (the user's) or none, and may wait on other local-only tasks (update_task's
+  add_dependencies, up to 30). Pass assignee: "me" only to ask the user for something (a check,
+  a decision): create that task, then add it to add_dependencies of your own task. Only the user
+  completes, deletes, sends or reassigns such a task, or takes it off the task waiting on it;
+  you are refused, as you are for a task waiting on it. Find your tasks still waiting with
+  list_tasks {where: "local", assignee: "agent", blocked: true}.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.
@@ -689,6 +726,13 @@ Asana tasks from a local cache that asagao keeps in sync.
   list_task_changes does the same for what the syncs found changed in my Asana tasks.
 - Writes to local-only tasks return local_only: true and sent: false; there is nothing to
   send, so do not retry or call `sync` for them.
+- A local-only task has its own assignee: "agent" (yours, the default when you create one),
+  "me" (the user's) or none, and may wait on other local-only tasks (update_task's
+  add_dependencies, up to 30). Pass assignee: "me" only to ask the user for something (a check,
+  a decision): create that task, then add it to add_dependencies of your own task. Only the user
+  completes, deletes, sends or reassigns such a task, or takes it off the task waiting on it;
+  you are refused, as you are for a task waiting on it. Find your tasks still waiting with
+  list_tasks {where: "local", assignee: "agent", blocked: true}.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
   moves a local-only task to Asana; show the user its dry_run first, and never send drafts
   on your own. Comments stay local unless include_comments is true.
