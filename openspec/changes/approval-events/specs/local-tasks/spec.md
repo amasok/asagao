@@ -21,12 +21,12 @@
 - **THEN** `approval_rejected` の行は残らない
 
 ### Requirement: 消える承認と捨てる承認の行
-初期化や GitHub のログアウトで承認待ち・保留の承認が消えるときは、消す前に `approval_rejected` (`by: "system"`) を同じトランザクションで足す (MUST)。捨てる行の `task_gid`・`project_gids` は、取り消しを始める前に決める。最後の状態は `approval_sent` と `approval_rejected` で、`approval_failed`・`approval_held` のあとには承認し直しで `approval_sent` が来うる。
+初期化や GitHub のログアウトで承認待ち・保留の承認が消えるときは、`approval_rejected` (`by: "system"`) を同じトランザクションで足す (MUST)。その `task_gid`・`project_gids` は、キャッシュの表や outbox を消す前に集めたものにする。捨てる行の `task_gid`・`project_gids` は、取り消しを始める前に決める。最後の状態は `approval_sent` と `approval_rejected` で、`approval_failed`・`approval_held` のあとには承認し直しで `approval_sent` が来うる。
 根拠: Issue #292 (design.md 2.2・3.2)
 
 #### Scenario: 初期化で承認待ちが消える
 - **WHEN** 承認待ちの承認がある store を `asagao reset` で初期化する
-- **THEN** 消える承認ごとに `approval_rejected` (`by: "system"`) の行が 1 つ出る
+- **THEN** 消える承認ごとに `approval_rejected` (`by: "system"`) の行が 1 つ出る、`project_gids` は消える前のタスクのプロジェクト
 
 ### Requirement: 送ったときの前と後の gid を載せる
 ローカルのタスクを Asana (または GitHub) に送ってできたとき、ローカルの動きの `sent` の行と、その送りの承認の `approval_sent` の行は、`task_gid` に送ったローカルのタスクの `desk:` の gid を、`sent_to` に作った先の gid を載せる (MUST)。いちばん上のタスクが送れていれば、承認がそのあと失敗・保留・捨てられても、その行は `sent_to` を載せる。ローカルのプロジェクトを上げた `send_project` の行は `sent_to` に作った Asana のプロジェクトの gid を載せる。
