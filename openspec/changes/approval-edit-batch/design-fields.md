@@ -52,9 +52,19 @@
 | タスク (親・依存・並び) | キャッシュにあるタスクか、**この承認の中の** `create_task` の仮の gid (`local:`)。自分自身は断る。親は輪にならない (キャッシュの親と、この承認と利用者の送っていない `set_parent`・`create_task` の親を当ててたどる)。依存は自分と、相手からの依存の輪を断る。承認の外の仮の gid (利用者の送っていない作成) は断る (外す・取り下げの範囲が承認をまたがないよう) |
 | タグ | 同じワークスペースのタグ。この承認か利用者の送っていない `update_tag`・作成のタグも当てて見る |
 | フィールド | フィールドの型のとおり: 文・数・日付 (上の決まり)、単一選択はフィールドの有効な選択肢の gid、複数選択は有効な選択肢の gid の重ならない並び、人はメンバーの gid の並び。カスタムタイプの状態はそのカスタムタイプの選択肢。足りない選択肢を作る (`add_missing_options`) ことは書き換えではしない |
-| GitHub のフィールド | キャッシュの Projects の定義の型どおり。単一選択・イテレーションは定義にある id だけ。リポジトリはキャッシュにあるもの |
+| GitHub のフィールド | キャッシュの Projects の定義の型どおり。単一選択・イテレーションは定義にある id だけ |
+| GitHub の作成 (`github.create_draft`・`github.create_issue`) | 書き換えるのは照合の印 (`<!-- asagao:send:… -->`) を除いた題と本文。エディタ・web に出す前と保存のときに `outbox.StripGitHubMarkers` をかけ (人が印を書き足しても消える)、保存のあとに行の `marker` から印を付け直す。上限は `outbox.MaxGitHubTitle`・`MaxGitHubBody` (印を付け直した後の本文で数える)。`repo` は、キャッシュにあり、ログインの世代 (`gh_state.generation`) が行を積んだときと同じリポジトリだけ (世代が変わっていたら、行ごと書き換えられない) |
 
 すべての型で、`MCP の --allow-write` の許可は見ない (人の書き換えのため)。
+
+### 3.1 欄どうしの組み合わせ
+
+書き換え・足す・消すのあと、**行の全部の欄**を、今の作成・更新の確かめにもう一度通す (write-flow の「作成の種類とフィールドは書く前に確かめる」と同じ関数: `internal/app/create_fields.go` の `createKind`・`resolveNewFields`、更新は `Relations.ResolveFields`)。1 つの欄だけを見ない。
+
+- **プロジェクトを変えたとき** (`create_task` の `project`、`move_task`・`add_project` の `project`): 前のプロジェクトにしか無いものに依存する欄 (`section`、`custom_fields` のうち新しいプロジェクトに無いフィールド、`custom_type`・`custom_type_status_option`) を、欄の一覧で「選び直してください」の印にして、保存できなくする。人が選び直すか、その欄を消す (6.3 の記録) まで保存は断る。自動で消さない。
+- **種類を変えたとき** (`resource_subtype`): 承認でない種類の `approval_status`、マイルストーンの `start_on` を同じく「選び直してください」にする。
+- **カスタムタイプを変えたとき**: `custom_type_status_option` をそのタイプの選択肢から選び直させる。そのタイプが無いプロジェクトの `custom_type` は断る。
+- web も同じく、preview がこれらの欄を「選び直してください」として返し、finish は断る。
 
 ## 4. 件どうしのつながり
 
@@ -108,6 +118,12 @@ design-web-edit.md 2 章。欄の型ごとに `<input type="text">`・`<textarea
 
 ### 6.3 記録と差分
 
+**消す・AI の値に戻す**:
+- 欄を消す (その欄を送らないことにする): `edits.entries[seq].removed: ["due_on"]` に足し、AI の値は `agent_after` に残す。キャッシュのその欄は base に戻す。読む道では `{"name": "due_on", "removed_by_human": true, "agent_after": "2026-12-24"}`、差分には `✎ 送らないことにした (AI の値 2026-12-24)` を出す。
+- `u` (web は「AI の値に戻す」) で AI の値に戻した欄は、`edits.entries[seq]` からその欄を外し (`agent_after`・`removed`・`added` のどれからも)、payload を AI の値に戻し、キャッシュに当て直して指紋を作り直す。人が足した欄を `u` で戻すと、欄ごと消える (AI の値が無いため)。`entries[seq]` が空になれば消す。行のどこにも人の手が残らなければ `edited_by` は残したまま (履歴に残る)。
+
+**足したもの**:
+
 - `edits.entries[seq].added: ["assignee"]` (足した欄。AI の値は無い)、`edits.added_rows: [6, 7]` (足した行)、`edits.history` の 1 回に `added` を入れる。
 - 読む道 (`approval show --json`・`get_approval`): 足した欄は `"added_by_human": true` で `agent_after` を持たない。足した行は `"added_by": "user:tui"` (か `user:web`) で `input_n` を持たない。#292 の行の `edited: true` は足したときも立つ。
 - 差分: 足した欄は `前 → 後` に `＋ あなたが足した欄 (AI はこの欄を変えていません)`、足した行は見出しに `＋ あなたが足した変更` を付ける。
@@ -140,4 +156,4 @@ web は行ごとに「＋ 欄・変更を足す」の `<select>` (足せる欄�
 
 ## 7. 段階
 
-段 3 は基本の欄 (design-edit.md 2 章) と外す、段 4 がこの文書の残りの欄と足すこと (TUI と app の確かめ)、段 5 が web (design-web-edit.md)。
+段 3 は基本の欄 (design-edit.md 2 章) と外す。段 4a はタスクの行 (`create_task`・`update_task`・`set_custom_field`・タグ・フォロワー・所属・親・依存・移動) の欄と、欄どうしの組み合わせ (3.1)、足す・消す・戻す (6 章)。段 4b は残りの行 (プロジェクト・セクション・タグ・状況・時間・GitHub)。段 5 が web (design-web-edit.md)。

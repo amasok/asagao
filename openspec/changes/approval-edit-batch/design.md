@@ -68,13 +68,14 @@ write-approval の「TUI で承認し、署名して送る」は、MCP と CLI �
 
 ## 5. 段階
 
-5 つの段に分け、段ごとに 1 つの PR に入る大きさにする (tasks.md)。ユーザーの決定 (web・全部の欄) で、書き換えを 3 つの段に分けた。
+6 つの段に分け、段ごとに 1 つの PR に入る大きさにする (tasks.md)。ユーザーの決定 (web・全部の欄・足す) で、書き換えを 4 つの段に分けた。
 
 1. **段 1 — 記録とまとめの中身** (store・app): 移行 (`approvals.rationale`・`edited_by`・`edited_at`・`edits`・`building`、`desk_activity.approval_edited`)、理由の確かめ、`app.Batch` (引数の読み方・`ref` の仮の状態・前もっての確かめ・組み立て中と取り下げ)、要約、読む道の項目。
 2. **段 2 — エージェントの入り口と見せ方** (MCP・CLI・TUI と web の表示・文書): `write_batch`・`batch run`、理由と件数を TUI の一覧と画面・web・`approval show` に出す、案内と文書。
 3. **段 3 — 書き換え (基本の欄) と外す** (store・app・TUI・文書): `EditApprovalEntry`・`ExcludeApprovalEntries`、TUI の `e` (欄の一覧とエディタ)・`x`、`✎` と AI の値、web の印、`edited` の行、文書。
-4. **段 4 — 書き換え (残りの欄)** (app・store・TUI): design-fields.md の欄と型ごとの確かめ、件どうしのつながり、キャッシュの当て直し、TUI の選ぶ画面の使い回し。
-5. **段 5 — web の書き換え** (webui・app・store): design-web-edit.md の口・チャレンジ・画面、`user:web` と `edits.history`。
+4. **段 4a — 書き換え (タスクの行) と足す** (app・store・TUI): `create_task`・`update_task`・`set_custom_field`・タグ・フォロワー・所属・親・依存・移動の行の欄、欄どうしの組み合わせ、欄と行を足す・消す・戻す、キャッシュの当て直し、TUI の選ぶ画面の使い回し。
+5. **段 4b — 書き換え (残りの行)** (app・store・TUI): プロジェクト・セクション・タグ・状況・時間・GitHub の行。
+6. **段 5 — web の書き換え** (webui・app・store): design-web-edit.md の口・チャレンジ・画面、`user:web` と `edits.history`。
 
 ## 6. 決めたこと (ユーザーの決定、2026-12-18)
 
@@ -114,6 +115,9 @@ write-approval の「TUI で承認し、署名して送る」は、MCP と CLI �
 10. 送る途中で 3 件目が断られると、承認は `failed` で 1〜2 件目は送れたまま、画面に「送った 2/5」が出て、残りを承認し直せる。
 11. TUI で、`update_task` の担当を選ぶ画面で別の人に、`add_tag` のタグを別のタグに、`set_custom_field` の単一選択を別の選択肢に書き換えて承認すると、その値が送られ、キャッシュも当て直される。無効な選択肢・ほかのワークスペースの人・自分を親にする・輪になる親・承認の外の仮の gid は断る。
 12. `set_parent` の親を、この承認の中で作る `[1]` に書き換えると、`[1]` を外すときにその行も一緒に外れる。
+12b. `create_task` の `project` を別のプロジェクトに書き換えると、前のプロジェクトにしか無いカスタムフィールドと `custom_type` が「選び直してください」になり、選び直すか消すまで保存できない。承認でない種類に `approval_status` を足すと断る。
+12c. `github.create_issue` の本文を書き換えると、エディタに照合の印は出ず、人が印を書き足しても消え、保存した本文の終わりに行の印が付け直される。ログインの世代が変わった行は書き換えられない。
+12d. 期日を消すと `removed` に入り差分に「送らないことにした」が出て、キャッシュは base に戻る。`u` で戻すと `entries` から外れ、指紋は書き換える前と同じになる。
 12a. `update_task` の行に担当を足すと、base にキャッシュの担当が入り、差分に `＋` が出て、`get_approval` のその欄は `added_by_human: true` で `agent_after` が無い。同じタスクにカスタムフィールドの値を足すと `set_custom_field` の行が最後の番号で増え、`added_by` を持つ。承認の外のタスクを対象にした行と、100 行を超える足し方は断る。
 13. web で期日を書き換え、passkey で保存すると、`edited_by: user:web` と `edits.history` が残り、新しい画面で差分を見てもう一度 passkey で承認すると送られる。書き換えのチャレンジで承認はできず、承認のチャレンジで書き換えはできない。
 14. web の書き換えの要求で、CSRF のトークン違い・`Origin` 違い・256 KiB を超える本文・UV の無い assertion・使い終わったチャレンジは、何も変えない。web の ctx で `WebVerified` の印の無い書き換えの口の呼び出しは store が断る。

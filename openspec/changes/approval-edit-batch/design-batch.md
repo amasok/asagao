@@ -57,7 +57,7 @@ design.md 1 章の「まとまりの作り方」「一部の失敗」「理由�
 - `dry_run: true` は何も書かず、全部を確かめて、積む予定 (各件の種類・対象・変える欄) を返す。`[write] require_confirm` のとき、コメント・カスタムフィールドを含むまとめは、まとめの dry run が返す `confirm` (まとめ全体の中身から作る) を求める。
 - `--read-only` では出さない。`--pull-only` では隠さない (outbox を通るので、ほかの書き込みと同じく積むだけで送らない)。
 - **許可 (`--allow-write`)**: `write_batch` を `internal/mcpserver/allow.go` の `writeTools` に足す。`--allow-write` のときは、`write_batch` を名前で許したときだけ出す (`*` か、5 種類の道具を許しただけでは出さない)。出したときも、中の各件を、その `op` の道具を呼んだときと同じ `WriteAllow` の確かめ (`AllowsTool(op)`・`checkUpdateArgs`・`createAllowed`・`fieldValuesAllowed`) で、前もっての確かめ (3 章の 1) の中で見る。許されない件があれば「n 件目の update_task (custom_fields) は許されていません」と答え、何も書かない。`app.Batch` は許可を知らず、`BatchInput.Allow func(n int, w BatchWrite) error` を mcpserver が渡す (CLI は `--allow-write` が無いので渡さない)。文書と案内に「`write_batch` を許すと、5 種類の書き込みを、それぞれの許可の範囲で使える」と書く。
-- 道具の説明と案内に「承認が要るとき、全部が 1 つの承認になる」「人は承認の前に書き換え・外すことがある。結果は `get_approval` で読む」と書く。
+- 道具の説明と案内に「承認が要るとき、全部が 1 つの承認になる」「人は承認の前に書き換え・外す・欄や行を足すことがある。結果は `get_approval` で読む」「人が足した行は `input_n` を持たず、答えの `writes[].seqs` のどれとも対応しない。そのときは `edited: true` が立つ」と書く。
 
 ### 2.2 CLI `asagao batch run`
 

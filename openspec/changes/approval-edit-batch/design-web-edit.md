@@ -19,13 +19,17 @@
 ## 2. 流れと口
 
 1. 承認の画面で「書き換える」を押すと、行ごとの書き換えの欄が開く (下のモック)。
-2. `GET /api/edit/options?screen=<id>&seq=<n>&field=<欄>&q=<文字>`: 人・プロジェクト・セクション・タスク・タグ・選択肢の候補 (gid と名前、50 件まで)。
+2. `GET /api/edit/options?screen=<id>&seq=<n>&field=<欄>&q=<文字>`: 人・プロジェクト・セクション・タスク・タグ・選択肢の候補 (gid と名前、50 件まで)。候補はその承認のワークスペース (`scope`) のものだけ。GET でも、今の `/api/` の決まりどおり CSRF のヘッダーと `Sec-Fetch-Site: same-origin` を求める (候補はキャッシュの名前を返すので、ほかのページから読ませない)。`q` は 200 文字まで。
 3. `POST /api/edit/preview` `{"screen": "...", "changes": [{"seq": 4, "field": "due_on", "value": "2026-12-26"}], "exclude": [2], "add_rows": []}` (欄を足すときは `"add": true`、行を足すときは `add_rows`。design-fields.md 6.4): 確かめて、変わる欄 (前 → 後)・外す範囲 (承認の外のものが関われば名前を出して断る)・新しい指紋をつくる予定を返す。何も書かない。下書きはセッションに覚え、`preview` の id を返す。
 4. `POST /api/edit/begin` `{"preview": "..."}`: チャレンジを返す。
 5. `POST /api/edit/finish` `{"preview": "...", "assertion": {...}}`: assertion を確かめ (origin・RP ID `localhost`・UV・登録した鍵・チャレンジ)、`Approvals.EditVerified` で書き換えと外すを 1 つのトランザクションで行う。成功したら新しい画面を作って返す。前の画面 (この承認の) は使えなくする。
 6. 人は新しい画面の差分を見て、今の承認の道 (`/api/approve/begin`・`finish`) で承認する。
 
-store の書き手の決まり: 今の `webWrite` は web の ctx の書き込みを承認の口のほかは断る。書き換え・外すの口 (`EditApprovalEntry`・`ExcludeApprovalEntries`) は、web の ctx では「確かめを通った」印 (`approval.WebVerified(ctx)`、`EditVerified` だけが付ける) があるときだけ通す。
+store の書き手の決まり: 今の `webWrite` は web の ctx の書き込みを承認の口のほかは断る。書き換え・外すの口 (`EditApprovalEntry`・`ExcludeApprovalEntries`・`AddApprovalRows`) は、web の ctx では「確かめを通った」印 (`approval.WebVerified(ctx)`) があるときだけ通す。
+
+- 印を付けられるのは `internal/app/webapprove.go` の `EditVerified` だけ。`approval.WithWebVerified` を呼ぶ場所がそこだけであることを `archtest` で確かめる (承認の `ApproveVerified` と同じやり方)。
+- store の口は、まず ctx の書き手と印を確かめ (web で印が無ければ断る)、そのあとで `approval.Managing` の ctx に切り替えて行を書き換える (印の確かめの前に `Managing` にしない)。
+- **preview と finish のあいだにキャッシュが変わったとき**: preview の確かめは見せるためのもの。finish の store のトランザクションの中で、design-fields.md 3 章 (と 3.1) の確かめ、指紋、届いたかもしれない行、積み重なり、外す範囲をもう一度すべて通す。どれかが合わなければ何も変えず、preview を作り直させる。
 
 ## 3. 画面のモック
 

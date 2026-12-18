@@ -31,3 +31,18 @@
 #### Scenario: その間に TUI が書き換えた
 - **WHEN** web で preview を作ったあとに TUI が同じ承認を書き換え、web で finish を送る
 - **THEN** 何も変えず、中身が変わったと出る
+
+## MODIFIED Requirements
+
+### Requirement: web の入口は承認だけを書く
+web の入口の書き手 (`web`) は、本人確認の証を受け取る承認の口と、passkey で確かめた書き換え・外す・足すの口 (`approval.WebVerified` の印のある ctx) からだけ書け、ほかの書き込み (捨てる・outbox の解決・タスクの書き込み) は store が断る (MUST)。印を付けられるのは web の確かめの口だけで、store は印を確かめてから承認の書き換えに切り替える。TUI の承認の口は web から、web の承認の口は TUI から呼べない。
+根拠: Issue #247 (design.md 2.1)、Issue #294 (design-web-edit.md 2 章)
+
+#### Scenario: web の ctx で書く
+- **WHEN** 書き手が `web` の ctx でタスクの書き込みか承認を捨てる道を呼ぶ
+- **THEN** 断り、outbox もキャッシュも変わらない
+
+#### Scenario: 印の無い web の ctx で書き換える
+- **WHEN** passkey の確かめの印の無い `web` の ctx で、store の承認の書き換え・外す・足すの口を呼ぶ
+- **THEN** 断り、承認も outbox もキャッシュも変わらない
+
