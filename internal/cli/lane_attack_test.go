@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Attacks on the CLI's lane (Issue #303, openspec/changes/approval-name design.md 2.3・12 章).
+// Attacks on the CLI's lane (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 2.3・12 章).
 
 // laneOfComment queues a comment (a second task complete of the same task would clash)
 // and returns the lane of its answer.

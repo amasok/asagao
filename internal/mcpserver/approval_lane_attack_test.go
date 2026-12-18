@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Attacks on the lane of the approvals (Issue #303, openspec/changes/approval-name design.md 2.2・12 章).
+// Attacks on the lane of the approvals (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 2.2・12 章).
 
 func laneCount(t *testing.T, cs *mcp.ClientSession) (total int, byLane map[string]int) {
 	t.Helper()

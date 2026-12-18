@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The lane of the approvals the CLI and MCP queue (Issue #303, openspec/changes/approval-name
+// The lane of the approvals the CLI and MCP queue (Issue #303, openspec/changes/archive/2026-12-19-approval-name
 // design.md 2.2・2.3): ASAGAO_LANE by default (an agent's environment), --lane for one call
 // (the flag wins). Only a label to filter the approvals by: it is not checked.
 

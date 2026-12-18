@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The lane of the approvals (Issue #303, openspec/changes/approval-name design.md 2.2・4 章).
+// The lane of the approvals (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 2.2・4 章).
 
 func TestApprovalLaneFromServerAndCall(t *testing.T) {
 	s, _, writes := approvalServer(t)

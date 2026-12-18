@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The approvals filtered by lane (Issue #303, openspec/changes/approval-name design.md 5 章).
+// The approvals filtered by lane (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 5 章).
 // What was read is kept whole (m.apv.all); the list shows those the filter lets through
 // (m.apv.items), and its cursor, space, a, d, e, x and enter work on those. The status
 // line's counts, what happened to those approved here and the approval another process

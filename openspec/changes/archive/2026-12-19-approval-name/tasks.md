@@ -35,4 +35,4 @@
 - [x] 3.4 `internal/cli/web.go`: `web open --lane` (ID と一緒は断る)
 - [x] 3.5 文書: `docs/web.md` と `docs/en/web.md`
 - [x] 3.6 テスト: design.md 12 章の 10
-- [ ] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-name -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-name -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

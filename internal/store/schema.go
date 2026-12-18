@@ -1009,7 +1009,7 @@ CREATE TABLE desk_task_deps (
 );
 CREATE INDEX desk_task_deps_dependency ON desk_task_deps(dependency_gid);
 `,
-	// 43: an approval's lane (Issue #303, openspec/changes/approval-name design.md 3.1): a
+	// 43: an approval's lane (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 3.1): a
 	// label the agent gave when it asked (approval.ValidLane), only to filter the approvals;
 	// '' is no lane, as every approval from before. Not in the fingerprint. No index (the
 	// list is filtered after it is read).

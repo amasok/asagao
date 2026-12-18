@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/store"
 )
 
-// Attacks on the approvals filtered by lane (Issue #303, openspec/changes/approval-name
+// Attacks on the approvals filtered by lane (Issue #303, openspec/changes/archive/2026-12-19-approval-name
 // design.md 5・6 章).
 
 func apvStateOf(t *testing.T, st *store.Store, id string) string {

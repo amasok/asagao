@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/store"
 )
 
-// The approvals filtered by lane (Issue #303, openspec/changes/approval-name design.md 5・6
+// The approvals filtered by lane (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 5・6
 // 章, 12 章の 7〜9).
 
 const (

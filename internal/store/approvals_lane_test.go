@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/approval"
 )
 
-// The lane of an approval (Issue #303, openspec/changes/approval-name design.md 3 章).
+// The lane of an approval (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 3 章).
 
 // asQueueLane is asQueue with the approval's lane.
 func asQueueLane(id, tool, lane string) context.Context {

@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The lane of an approval (Issue #303, openspec/changes/approval-name): a label the agent
+// The lane of an approval (Issue #303, openspec/changes/archive/2026-12-19-approval-name): a label the agent
 // gives when it asks (asagao mcp --lane, the tools' lane, ASAGAO_LANE, --lane) so that a
 // TUI or a web page may show only its own. It is only a filter: it never changes whether
 // an approval may be approved, what it sends, its fingerprint, its signature or its order.

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The lane of the CLI's approvals (Issue #303, openspec/changes/approval-name design.md 2.3).
+// The lane of the CLI's approvals (Issue #303, openspec/changes/archive/2026-12-19-approval-name design.md 2.3).
 
 // laneOf runs task complete 1001 --json with args and returns the answer's lane, failing
 // unless it was queued awaiting approval.
