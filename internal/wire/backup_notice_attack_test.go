@@ -119,6 +119,14 @@ var undoNewestMigration = map[int][]string{
 	40: { // a local task's kind (Issue #293)
 		"ALTER TABLE desk_tasks DROP COLUMN resource_subtype",
 	},
+	41: { // a batch's approval and a person's edits of one (Issue #294)
+		"ALTER TABLE approvals DROP COLUMN rationale",
+		"ALTER TABLE approvals DROP COLUMN edited_by",
+		"ALTER TABLE approvals DROP COLUMN edited_at",
+		"ALTER TABLE approvals DROP COLUMN edits",
+		"ALTER TABLE approvals DROP COLUMN building",
+		"ALTER TABLE desk_activity DROP COLUMN approval_edited",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

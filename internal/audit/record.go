@@ -58,6 +58,9 @@ const (
 	ReasonInboxReadOnly = "inbox_read_only"
 	ReasonUserDiscarded = "user_discarded"
 	ReasonReset         = "reset"
+	// ReasonBatchAbandoned: an entry of a batch taken back, as one of its writes was
+	// refused or it was left being built (Issue #294, design-batch.md 3 章).
+	ReasonBatchAbandoned = "batch_abandoned"
 
 	ReasonInvalidArgument = "invalid_argument"
 	ReasonTooLarge        = "too_large"

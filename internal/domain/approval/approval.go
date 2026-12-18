@@ -106,11 +106,18 @@ func WebPath(id, state string) string {
 
 // Decision is what an entry point decided for one call: Off (the writes go to the outbox
 // as before) or Queue (they wait for approval ID, written by By with Tool).
+//
+// Building marks the approval of a batch (Issue #294, design-batch.md 3 章): made being
+// built (building = 1), so that it cannot be approved until the batch finished it
+// (FinishBatch). Rationale is the batch's reason, written with the approval's row (it
+// never changes after).
 type Decision struct {
-	Queue bool
-	ID    string
-	By    string
-	Tool  string
+	Queue     bool
+	ID        string
+	By        string
+	Tool      string
+	Building  bool
+	Rationale string
 }
 
 // Off is the decision of a call whose writes are not held for approval.

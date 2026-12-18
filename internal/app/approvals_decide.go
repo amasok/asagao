@@ -160,7 +160,8 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 	if err != nil {
 		return sc, err
 	}
-	if rec.SealedAt == "" || !approvable(rec.State) {
+	// a batch being built, or that failed to be, is never shown for approving (Issue #294)
+	if rec.SealedAt == "" || rec.Building != approval.BuildDone || !approvable(rec.State) {
 		return sc, ErrApprovalNotReady
 	}
 	if len(rec.Ops) < rec.OpCount { // an entry was dropped: it would only fail when sent
