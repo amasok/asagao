@@ -19,6 +19,8 @@ type ListLocalActivityInput struct {
 	After *int64  `json:"after,omitempty" jsonschema:"read the rows after this seq: next_after of the last call (0: from the oldest kept). Leave it out on the first call"`
 	Since *string `json:"since,omitempty" jsonschema:"the first call only: the rows written after this time (RFC 3339), not with after"`
 	Limit *int    `json:"limit,omitempty" jsonschema:"at most this many rows (1 to 500, default 100)"`
+	// Projects narrows the rows (Issue #292, design 6 章).
+	Projects []string `json:"projects,omitempty" jsonschema:"only the rows of these projects (names or gids, Asana's or local-only; at most 10): their tasks and subtasks. With after, next_after goes past the rows left out (a call may return fewer than limit and has_more)"`
 }
 
 // addActivityTool registers list_local_activity.
@@ -30,7 +32,9 @@ func (s *Server) addActivityTool(srv *mcp.Server) {
 			"Pass next_after as after on the next call to read on: every row comes once, none missed. Start without after nor since "+
 			"(the newest rows and the next_after to go on from); since is for the first call only. has_more: call again with next_after "+
 			"(items[0] is then not the newest row of all). gap: rows after your after were dropped before you read them (only the newest %d are kept): "+
-			"read again the tasks you watch.", app.LocalActivityMaxLimit)}, s.listLocalActivity)
+			"read again the tasks you watch. Each item has project_gids (the projects of its task, a subtask's too); projects narrows to them. "+
+			"An approval's outcome is a row too: op approval_sent (sent; with sent_to, the Asana gid a local task went to), approval_rejected (discarded), "+
+			"approval_failed or approval_held (not sent yet: the user may approve it again), with approval_id and kind.", app.LocalActivityMaxLimit)}, s.listLocalActivity)
 }
 
 func (s *Server) listLocalActivity(ctx context.Context, _ *mcp.CallToolRequest, in ListLocalActivityInput) (*mcp.CallToolResult, app.LocalActivityPage, error) {
@@ -45,7 +49,16 @@ func (s *Server) listLocalActivity(ctx context.Context, _ *mcp.CallToolRequest, 
 		}
 		q.Since = &t
 	}
-	page, err := s.query().LocalActivity(ctx, q)
+	if err := q.Check(); err != nil {
+		return nil, app.LocalActivityPage{}, err
+	}
+	query := s.query()
+	ps, err := query.ResolveActivityProjects(ctx, in.Projects)
+	if err != nil {
+		return nil, app.LocalActivityPage{}, err
+	}
+	q.Projects = ps
+	page, err := query.LocalActivity(ctx, q)
 	if err != nil {
 		return nil, app.LocalActivityPage{}, err
 	}

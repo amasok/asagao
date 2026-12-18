@@ -75,15 +75,19 @@ type asanaWatchSource interface {
 // watchLine is a line of watch --jsonl (design 3.1): a LocalActivityItem with its source,
 // or a gap of either source (Op "gap", After where it was).
 type watchLine struct {
-	Source     string `json:"source"`
-	Seq        int64  `json:"seq,omitempty"`
-	At         string `json:"at,omitempty"`
-	Op         string `json:"op"`
-	TaskGID    string `json:"task_gid,omitempty"`
-	SectionGID string `json:"section_gid,omitempty"`
-	ProjectGID string `json:"project_gid,omitempty"`
-	By         string `json:"by,omitempty"`
-	After      *int64 `json:"after,omitempty"`
+	Source      string   `json:"source"`
+	Seq         int64    `json:"seq,omitempty"`
+	At          string   `json:"at,omitempty"`
+	Op          string   `json:"op"`
+	ApprovalID  string   `json:"approval_id,omitempty"`
+	Kind        string   `json:"kind,omitempty"`
+	TaskGID     string   `json:"task_gid,omitempty"`
+	SentTo      string   `json:"sent_to,omitempty"`
+	SectionGID  string   `json:"section_gid,omitempty"`
+	ProjectGID  string   `json:"project_gid,omitempty"`
+	ProjectGIDs []string `json:"project_gids,omitzero"` // (Issue #292: on every row, none on a gap)
+	By          string   `json:"by,omitempty"`
+	After       *int64   `json:"after,omitempty"`
 }
 
 // watchAsanaLine is a line of watch --jsonl for a change to my Asana tasks
@@ -97,9 +101,10 @@ func (a *app) watchCmd() *cobra.Command {
 	var jsonl, once bool
 	var after, afterAsana int64
 	var statePath, source string
+	var projects []string
 	var interval, syncEvery time.Duration
 	cmd := &cobra.Command{
-		Use:   "watch [--jsonl] [--source local|asana] [--after <seq>] [--after-asana <seq>] [--state <file>] [--sync <dur>] [--interval <dur>] [--once]",
+		Use:   "watch [--jsonl] [--source local|asana] [--after <seq>] [--after-asana <seq>] [--state <file>] [--sync <dur>] [--interval <dur>] [--once] [--project <name|gid>]...",
 		Short: "Print the changes to the local-only data and to my Asana tasks as they happen, oldest first",
 		Long: "Print each change to the local-only data (who did what to which gid), as local activity does, and each change a sync found to my Asana tasks, " +
 			"as task changes does, oldest first, until Ctrl-C. Names and texts are not shown. " +
@@ -107,7 +112,9 @@ func (a *app) watchCmd() *cobra.Command {
 			"--source local or asana prints one of them only (both by default). Each starts from now, from --after <seq> (local) / --after-asana <seq>, or from where the --state file says.\n" +
 			"With --jsonl, each change is a line of JSON with source \"local\" or \"asana\" and its seq; op \"gap\" says changes not read were dropped (only the newest " +
 			fmt.Sprint(desk.ActivityKept) + " local ones are kept) or the store was made again: read again the tasks you watch.\n" +
-			"--state <file> keeps where to go on from ({\"local\": 1045, \"asana\": 19}; written after the lines are out: a line may come twice, never missed). One watch at a time uses a file.",
+			"--state <file> keeps where to go on from ({\"local\": 1045, \"asana\": 19}; written after the lines are out: a line may come twice, never missed). One watch at a time uses a file.\n" +
+			"--project <name or gid> (repeat it, at most 10) prints only the changes of those projects (their tasks and subtasks) and the gaps; a name both Asana and " +
+			"the local-only data have is Asana's (give the gid for the other). An approval's outcome is a local line too (approval_sent, approval_rejected, approval_failed, approval_held, with approval_id).",
 		Example: "  asagao watch\n  asagao watch --jsonl --sync 5m --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -133,6 +140,9 @@ func (a *app) watchCmd() *cobra.Command {
 				return i18n.Errorf(tWatchSyncRange, watchSyncMin, watchSyncMax, syncEvery)
 			case cmd.Flags().Changed("sync") && !watchAsana: // (it would hold the sync's lock for nothing)
 				return i18n.Errorf(tWatchAfterSource, "--sync", watchSourceLocal)
+			}
+			if err := usecase.CheckActivityProjects(projects); err != nil {
+				return err
 			}
 			w := &watcher{
 				jsonl: jsonl, once: once, interval: interval, syncEvery: syncEvery,
@@ -167,6 +177,9 @@ func (a *app) watchCmd() *cobra.Command {
 			}
 			defer st.Close()
 			q := st.App.Query()
+			if w.projects, err = q.ResolveActivityProjects(ctx, projects); err != nil {
+				return err
+			}
 			if watchLocal {
 				w.src = watchSource(q)
 				if a.watch != nil && a.watch.source != nil {
@@ -209,6 +222,7 @@ func (a *app) watchCmd() *cobra.Command {
 	cmd.Flags().DurationVar(&syncEvery, "sync", 0, "Pull from Asana at start and then every this long (5m to 24h; nothing is sent). Without it, Asana is not reached")
 	cmd.Flags().DurationVar(&interval, "interval", watchIntervalDefault, "How often to look for changes (1s to 1m)")
 	cmd.Flags().BoolVar(&once, "once", false, "Print the changes up to now and stop, without waiting (with --sync, after one sync)")
+	cmd.Flags().StringArrayVar(&projects, "project", nil, projectFlagUsage)
 	return cmd
 }
 
@@ -235,6 +249,8 @@ type watcher struct {
 	cursor      int64
 	asanaCursor int64
 	asanaFound  bool
+	// projects are the gids of --project (nil: every row).
+	projects []string
 	// moved says the store's file was replaced (nil: not checked).
 	moved func() error
 	// sync is a sync that pulls only (nil: no --sync); accountChanged explains
@@ -464,7 +480,7 @@ func (w *watcher) catchUpLocal(ctx context.Context, rev *int64) error {
 	}
 	for {
 		before := w.cursor
-		page, err := w.src.LocalActivity(ctx, usecase.LocalActivityInput{After: &before, Limit: usecase.LocalActivityMaxLimit})
+		page, err := w.src.LocalActivity(ctx, usecase.LocalActivityInput{After: &before, Limit: usecase.LocalActivityMaxLimit, Projects: w.projects})
 		if err != nil {
 			return err
 		}
@@ -472,7 +488,8 @@ func (w *watcher) catchUpLocal(ctx context.Context, rev *int64) error {
 			return writeError{err}
 		}
 		w.cursor = page.NextAfter
-		if page.Gap || len(page.Items) > 0 {
+		// (also when --project left every row out: the rows read are not read again, Issue #292)
+		if page.Gap || len(page.Items) > 0 || page.NextAfter != before {
 			if err := w.saveState(); err != nil {
 				return writeError{err}
 			}
@@ -497,7 +514,7 @@ func (w *watcher) catchUpAsana(ctx context.Context, rev *int64) error {
 	}
 	for {
 		before := w.asanaCursor
-		page, err := w.asana.AsanaChanges(ctx, usecase.AsanaChangesInput{After: &before, Limit: usecase.AsanaChangesMaxLimit})
+		page, err := w.asana.AsanaChanges(ctx, usecase.AsanaChangesInput{After: &before, Limit: usecase.AsanaChangesMaxLimit, Projects: w.projects})
 		if err != nil {
 			return err
 		}
@@ -505,7 +522,7 @@ func (w *watcher) catchUpAsana(ctx context.Context, rev *int64) error {
 			return writeError{err}
 		}
 		w.asanaCursor = page.NextAfter
-		if page.Gap || len(page.Items) > 0 {
+		if page.Gap || len(page.Items) > 0 || page.NextAfter != before {
 			if err := w.saveState(); err != nil {
 				return writeError{err}
 			}
@@ -555,8 +572,9 @@ func (w *watcher) print(page usecase.LocalActivityPage, after int64) error {
 	}
 	for _, it := range items {
 		if err := w.writeJSONLine(watchLine{
-			Source: watchSourceLocal, Seq: it.Seq, At: it.At, Op: it.Op,
-			TaskGID: it.TaskGID, SectionGID: it.SectionGID, ProjectGID: it.ProjectGID, By: it.By,
+			Source: watchSourceLocal, Seq: it.Seq, At: it.At, Op: it.Op, ApprovalID: it.ApprovalID, Kind: it.Kind,
+			TaskGID: it.TaskGID, SentTo: it.SentTo, SectionGID: it.SectionGID, ProjectGID: it.ProjectGID,
+			ProjectGIDs: it.ProjectGIDs, By: it.By,
 		}); err != nil {
 			return err
 		}

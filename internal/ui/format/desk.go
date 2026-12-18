@@ -44,6 +44,11 @@ var deskActions = map[desk.Action]i18n.Text{
 	desk.ActionMaybeCleared:    tDeskMaybeCleared,
 	desk.ActionSendComment:     tDeskSendComment,
 	desk.ActionSendCommentAuto: tDeskSendCommentAuto,
+	// an approval's outcome (Issue #292)
+	desk.ActionApprovalSent:     tDeskApprovalSent,
+	desk.ActionApprovalRejected: tDeskApprovalRejected,
+	desk.ActionApprovalFailed:   tDeskApprovalFailed,
+	desk.ActionApprovalHeld:     tDeskApprovalHeld,
 }
 
 // DescribeDeskActivity says what activity row a did, in l: "ローカルのタスクを作る: 手順".
@@ -96,6 +101,11 @@ var deskVerbs = map[desk.Action]struct{ verb, note i18n.Text }{
 	desk.ActionMaybeCleared:    {tVerbChecked, tNoteNotInAsana},
 	desk.ActionSendComment:     {tVerbSendComment, tNoteAsComment},
 	desk.ActionSendCommentAuto: {tVerbSendAuto, tNoteAsComment},
+	// an approval's outcome (Issue #292, design 3.3)
+	desk.ActionApprovalSent:     {tVerbApprovalSent, noNote},
+	desk.ActionApprovalRejected: {tVerbApprovalRejected, noNote},
+	desk.ActionApprovalFailed:   {tVerbApprovalFailed, noNote},
+	desk.ActionApprovalHeld:     {tVerbApprovalHeld, noNote},
 }
 
 // DeskActivityVerb says in a word or two, in l, what an activity row did (its action), for
@@ -123,6 +133,8 @@ func DeskActor(l i18n.Lang, by string) string {
 		return "AI CLI"
 	case by == desk.BySystem:
 		return tActorSystem.In(l)
+	case by == desk.ByWeb: // (an approval approved in the web page, Issue #292)
+		return "Web"
 	case by == desk.ByMCP:
 		return "AI"
 	case desk.IsAI(by):

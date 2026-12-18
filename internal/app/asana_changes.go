@@ -23,10 +23,12 @@ const (
 
 // AsanaChangesInput is what to read: the rows after a seq (After), or, without it, the
 // newest Limit rows. Limit is 1 to AsanaChangesMaxLimit (the entry points default it to
-// AsanaChangesDefaultLimit).
+// AsanaChangesDefaultLimit). Projects (gids) keeps only the rows of one of them, as
+// LocalActivityInput.Projects does (Issue #292).
 type AsanaChangesInput struct {
-	After *int64
-	Limit int
+	After    *int64
+	Limit    int
+	Projects []string
 }
 
 // AsanaChangeItem is a row of the record as read from outside (3.1 章): gids, times and
@@ -64,7 +66,7 @@ func (in AsanaChangesInput) Check() error {
 	case in.After != nil && *in.After < 0:
 		return i18n.Errorf(tActivityAfterNeg, *in.After)
 	}
-	return nil
+	return CheckActivityProjects(in.Projects)
 }
 
 // AsanaChanges reads the record as in says. Nothing is read when in is wrong.
@@ -88,9 +90,14 @@ func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaCha
 		} else {
 			out.Gap = after < page.Dropped
 		}
-		rows, out.HasMore, out.NextAfter = page.Rows, page.HasMore, after
-		if len(rows) > 0 {
-			out.NextAfter = rows[len(rows)-1].ID
+		out.HasMore, out.NextAfter = page.HasMore, after
+		if len(page.Rows) > 0 { // (past the rows not kept too)
+			out.NextAfter = page.Rows[len(page.Rows)-1].ID
+		}
+		for _, c := range page.Rows {
+			if inProjects(c.ProjectGIDs, in.Projects) {
+				rows = append(rows, c)
+			}
 		}
 	} else {
 		// the newest rows and where to go on from
@@ -98,7 +105,12 @@ func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaCha
 		if err != nil {
 			return out, err
 		}
-		rows = page.Rows[max(0, len(page.Rows)-in.Limit):]
+		for _, c := range page.Rows {
+			if inProjects(c.ProjectGIDs, in.Projects) {
+				rows = append(rows, c)
+			}
+		}
+		rows = rows[max(0, len(rows)-in.Limit):]
 		out.NextAfter = page.MaxID
 	}
 	for _, c := range slices.Backward(rows) {

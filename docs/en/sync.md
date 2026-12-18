@@ -160,6 +160,7 @@ Read the record with `asagao task changes --json` (MCP: `list_task_changes`); to
 {"source":"asana","seq":19,"at":"2026-12-16T09:10:00Z","op":"write_dropped","task_gid":"1209876543210","write_kind":"update_task","discard_id":42}
 ```
 
+- **`project_gids`**: the projects the task is in. For a subtask in none, those of the first ancestor in one, up to 8 parents up. A `write_dropped` row has those of its task too (none when not known). `--project <name or gid>` (MCP: `projects`) keeps only the rows with it (repeat it, at most 10; `next_after` goes past the rows left out).
 - **`op`**: `task_added` (a task of mine that was not here came in; `project_gids`), `task_changed` (`changed` names what changed), `task_removed` (Asana said the task is gone or not shown to me, and it was removed here), `write_dropped` (a write to Asana was dropped; `write_kind`, and `discard_id`, the same as the `id` of `asagao outbox discarded`).
 - **The names in `changed`**: `name`, `notes`, `completed`, `assignee`, `due`, `start_on`, `resource_subtype`, `parent`, `projects` (projects and sections), `tags`, `custom_fields`, `other` (only Asana's `modified_at` moved: a comment, an attachment, ...). Followers, likes and dependencies are not compared.
 - The record has no names nor texts (gids, times and fixed names only). Read a task with `asagao task show <gid> --json` (`get_task`). Who changed it is not known. `at` is when it was recorded here, not Asana's `modified_at`.

@@ -22,14 +22,15 @@ func (a *app) localActivityCmd() *cobra.Command {
 	var after int64
 	var since string
 	var limit int
+	var projects []string
 	cmd := &cobra.Command{
-		Use:   "activity [--after <seq> | --since <RFC3339>] [--limit <n>]",
+		Use:   "activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--project <name|gid>]...",
 		Short: "List the changes to the local-only data, newest first",
 		Long: "Show the changes to the local-only data (who did what to which gid), newest first, as " + quoteBoth(tHelpLocalActivity) + " in the TUI does. Names and texts are not shown.\n" +
 			"To watch it, run it first without --after nor --since, then pass the --after <seq> the last line gives (next_after with --json): " +
 			"each change comes once, none missed. --since <RFC3339> is for the first read only.\n" +
 			fmt.Sprintf("With --json, gap: true says changes not read yet were dropped (only the newest %d are kept): read again the tasks you watch. "+
-				"Read a thread's text with local thread.", desk.ActivityKept),
+				"Read a thread's text with local thread.\n", desk.ActivityKept) + projectFlagLong,
 		Example: "  asagao local activity --json\n  asagao local activity --after 1042 --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -47,13 +48,20 @@ func (a *app) localActivityCmd() *cobra.Command {
 			if err := in.Check(); err != nil { // (before the store is opened)
 				return err
 			}
+			if err := usecase.CheckActivityProjects(projects); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
 			if err != nil {
 				return err
 			}
 			defer st.Close()
-			page, err := st.App.Query().LocalActivity(ctx, in)
+			q := st.App.Query()
+			if in.Projects, err = q.ResolveActivityProjects(ctx, projects); err != nil {
+				return err
+			}
+			page, err := q.LocalActivity(ctx, in)
 			if err != nil {
 				return err
 			}
@@ -67,6 +75,7 @@ func (a *app) localActivityCmd() *cobra.Command {
 	cmd.Flags().Int64Var(&after, "after", 0, "Show the changes after this seq (next_after of the last read)")
 	cmd.Flags().StringVar(&since, "since", "", "Show the changes made after this time (RFC 3339; the first read only)")
 	cmd.Flags().IntVar(&limit, "limit", usecase.LocalActivityDefaultLimit, fmt.Sprintf("At most this many changes (1 to %d)", usecase.LocalActivityMaxLimit))
+	cmd.Flags().StringArrayVar(&projects, "project", nil, projectFlagUsage)
 	return cmd
 }
 
@@ -108,8 +117,23 @@ func activityLine(l i18n.Lang, it usecase.LocalActivityItem, loc *time.Location)
 	if g == "" {
 		g = it.ProjectGID
 	}
-	return activityCells{when, fmt.Sprintf("#%d", it.Seq), format.DeskActor(l, it.By), verb, g}
+	// (where a send went, and an approval's id, Issue #292 design 3.3)
+	if it.SentTo != "" {
+		g += " → " + it.SentTo
+	}
+	if it.ApprovalID != "" {
+		g = strings.TrimSpace(g + "  " + it.ApprovalID)
+	}
+	return activityCells{when, fmt.Sprintf("#%d", it.Seq), format.DeskActor(l, it.By), verb, oneLine(g)}
 }
+
+// The --project flag of local activity, task changes and watch (Issue #292, design 6 章).
+const (
+	projectFlagUsage = "Show only the changes of this project (name or gid; Asana's or a local-only one); repeat it for any of several (at most 10)"
+	projectFlagLong  = "--project <name or gid> (repeat it, at most 10) shows only the changes of those projects (their tasks and subtasks); a name both Asana and " +
+		"the local-only data have is Asana's (give the gid for the other). With --after, next_after goes past the changes left out: " +
+		"a read may show fewer than --limit and still have more."
+)
 
 // writeActivityLines writes items as lines, in their order, the columns as wide as the
 // widest of them (local activity, and each read of watch, Issue #279).

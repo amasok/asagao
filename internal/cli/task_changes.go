@@ -20,15 +20,16 @@ import (
 func (a *app) taskChangesCmd() *cobra.Command {
 	var after int64
 	var limit int
+	var projects []string
 	cmd := &cobra.Command{
-		Use:   "changes [--after <seq>] [--limit <n>]",
+		Use:   "changes [--after <seq>] [--limit <n>] [--project <name|gid>]...",
 		Short: "List the changes a sync found to my Asana tasks, newest first",
 		Long: "Show what the syncs found changed in my Asana tasks (task_added, task_changed with the names of what changed, task_removed) " +
 			"and the writes to Asana that were dropped (write_dropped, with its id in outbox discarded), newest first. Only gids, times and names of fields are shown: " +
 			"read a task with task show <gid>.\n" +
 			"To watch it, run it first without --after, then pass the --after <seq> the last line gives (next_after with --json): each change comes once, none missed. " +
 			"With --json, gap: true says changes not read yet were dropped: read again the tasks you watch. " +
-			"Changes are recorded by any sync (the TUI's, asagao sync, MCP's sync); asagao watch --sync 5m prints them as they come.",
+			"Changes are recorded by any sync (the TUI's, asagao sync, MCP's sync); asagao watch --sync 5m prints them as they come.\n" + projectFlagLong,
 		Example: "  asagao task changes --json\n  asagao task changes --after 17 --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -39,13 +40,20 @@ func (a *app) taskChangesCmd() *cobra.Command {
 			if err := in.Check(); err != nil { // (before the store is opened)
 				return err
 			}
+			if err := usecase.CheckActivityProjects(projects); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)
 			if err != nil {
 				return err
 			}
 			defer st.Close()
-			page, err := st.App.Query().AsanaChanges(ctx, in)
+			q := st.App.Query()
+			if in.Projects, err = q.ResolveActivityProjects(ctx, projects); err != nil {
+				return err
+			}
+			page, err := q.AsanaChanges(ctx, in)
 			if err != nil {
 				return err
 			}
@@ -58,6 +66,7 @@ func (a *app) taskChangesCmd() *cobra.Command {
 	}
 	cmd.Flags().Int64Var(&after, "after", 0, "Show the changes after this seq (next_after of the last read)")
 	cmd.Flags().IntVar(&limit, "limit", usecase.AsanaChangesDefaultLimit, fmt.Sprintf("At most this many changes (1 to %d)", usecase.AsanaChangesMaxLimit))
+	cmd.Flags().StringArrayVar(&projects, "project", nil, projectFlagUsage)
 	return cmd
 }
 

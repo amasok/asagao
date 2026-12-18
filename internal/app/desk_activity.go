@@ -27,10 +27,15 @@ const (
 // LocalActivityInput is what to read: after a seq (After), the rows written after a time
 // (Since, for the first read only), or, with neither, the newest Limit rows. Limit is 1 to
 // LocalActivityMaxLimit (the entry points default it to LocalActivityDefaultLimit).
+// Projects (gids, from ResolveActivityProjects) keeps only the rows of one of them (Issue
+// #292, design 6 章): with After, the rows read and not kept count as read (next_after
+// goes past them, so a page may have fewer than Limit items and has_more); with Since or
+// neither, the rows kept are cut to Limit.
 type LocalActivityInput struct {
-	After *int64
-	Since *time.Time
-	Limit int
+	After    *int64
+	Since    *time.Time
+	Limit    int
+	Projects []string
 }
 
 // LocalActivityItem is an activity row as read from outside: its seq, when (as recorded),
@@ -76,7 +81,7 @@ func (in LocalActivityInput) Check() error {
 	case in.After != nil && *in.After < 0:
 		return i18n.Errorf(tActivityAfterNeg, *in.After)
 	}
-	return nil
+	return CheckActivityProjects(in.Projects)
 }
 
 // ParseLocalActivitySince reads since as LocalActivityInput.Since takes it: an RFC 3339 time.
@@ -114,9 +119,14 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 		} else {
 			out.Gap = after < page.Dropped
 		}
-		rows, out.HasMore, out.NextAfter = page.Rows, page.HasMore, after
-		if len(rows) > 0 {
-			out.NextAfter = rows[len(rows)-1].ID
+		out.HasMore, out.NextAfter = page.HasMore, after
+		if len(page.Rows) > 0 { // (past the rows not kept too, Issue #292 design 6 章)
+			out.NextAfter = page.Rows[len(page.Rows)-1].ID
+		}
+		for _, a := range page.Rows {
+			if inProjects(activityProjects(a), in.Projects) {
+				rows = append(rows, a)
+			}
 		}
 	case in.Since != nil:
 		// every row kept, those written after since by their time (design 2.2)
@@ -125,7 +135,7 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 			return out, err
 		}
 		for _, a := range page.Rows {
-			if at, err := time.Parse(time.RFC3339Nano, a.At); err == nil && at.After(*in.Since) {
+			if at, err := time.Parse(time.RFC3339Nano, a.At); err == nil && at.After(*in.Since) && inProjects(activityProjects(a), in.Projects) {
 				rows = append(rows, a)
 			}
 		}
@@ -140,7 +150,12 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 		if err != nil {
 			return out, err
 		}
-		rows = page.Rows[max(0, len(page.Rows)-in.Limit):]
+		for _, a := range page.Rows {
+			if inProjects(activityProjects(a), in.Projects) {
+				rows = append(rows, a)
+			}
+		}
+		rows = rows[max(0, len(rows)-in.Limit):]
 		out.NextAfter = page.MaxID
 	}
 	for _, a := range slices.Backward(rows) {
