@@ -61,7 +61,7 @@ TUI は、`[ui] remote_open = false` で `--name` が無いときは待ち受け
 - **THEN** TUI は開かず、終了コード 4 で、動いている TUI の pid と `asagao open --name` の案内を出す
 
 #### Scenario: 動いているのに答えない
-- **WHEN** `prj-security` のロックを持った TUI が、エディタの最中などで答えない状態で `asagao open --name prj-security --task <gid>` を動かす
+- **WHEN** `prj-security` のロックを持った TUI が、ソケットを作り直している途中でつながらない状態で `asagao open --name prj-security --task <gid>` を動かす
 - **THEN** 終了コード 2 (`not_answering`) で終わり、名前のソケットは消されない
 
 #### Scenario: 名前なしの open
