@@ -171,6 +171,9 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 				touched = append(touched, k)
 			}
 		}
+		if op.Kind == OpCreateSection || op.Kind == OpInsertSection {
+			upd, drop, touched = onePosition(op, upd, drop, touched)
+		}
 		if hasCF && len(cfSet) > 0 {
 			v, _ := outbox.Field(op, "custom_fields")
 			was, _ := v.(map[string]any)
@@ -206,6 +209,9 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		if err := outbox.CheckFields(op.Kind, next.Payload); err != nil {
 			return err
 		}
+		if op.Kind == OpInsertSection && outbox.FieldStr(next, "before") == "" && outbox.FieldStr(next, "after") == "" {
+			return editErr(tEditNeedPos)
+		}
 		if err := checkEntryTx(ctx, tx, a, op, &next, touched); err != nil {
 			return err
 		}
@@ -222,7 +228,7 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		if err := checkEditDatesTx(ctx, tx, op, dates); err != nil {
 			return err
 		}
-		if err := checkProjectDatesTx(ctx, tx, next, touched); err != nil {
+		if err := checkProjectDatesTx(ctx, tx, op, next, touched); err != nil {
 			return err
 		}
 		keys := touched

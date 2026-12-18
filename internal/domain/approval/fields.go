@@ -104,11 +104,14 @@ var optional = map[outbox.Kind][]string{
 	outbox.KindUpdateProject:     projectDoc,
 	outbox.KindUpdateTag:         {"name", "color"},
 	outbox.KindGitHubCreateIssue: {"body"},
+	// a section's position: one of them (the other goes); a create's none (at the end)
+	outbox.KindCreateSection: {"before", "after"},
+	outbox.KindInsertSection: {"before", "after"},
 }
 
 // addOnly are the kinds whose optional fields a person adds but does not remove (the
 // others' are removed too: design-fields.md 1 章).
-var addOnly = []outbox.Kind{outbox.KindUpdateTag, outbox.KindGitHubCreateIssue}
+var addOnly = []outbox.Kind{outbox.KindUpdateTag, outbox.KindGitHubCreateIssue, outbox.KindInsertSection}
 
 // RowKinds are the kinds of entry a person may add to an approval (design-fields.md 6.1).
 var RowKinds = []outbox.Kind{outbox.KindAddTag, outbox.KindRemoveTag, outbox.KindAddFollower, outbox.KindRemoveFollower,

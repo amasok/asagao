@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // A person changes an approval before approving it (Issue #294, openspec/changes/
@@ -265,7 +267,12 @@ func (a *Approvals) EditOptions(ctx context.Context, q readmodel.EditOptionsQuer
 	if err != nil {
 		return nil, err
 	}
-	return es.ApprovalEditOptions(ctx, q)
+	opts, err := es.ApprovalEditOptions(ctx, q)
+	if err != nil || approval.FieldType(q.Type) != approval.TypeRepo {
+		return opts, err
+	}
+	watched := a.GitHub.Repos() // (only the repositories a send may go to)
+	return slices.DeleteFunc(opts, func(o readmodel.EditOption) bool { return !slices.Contains(watched, o.GID) }), nil
 }
 
 // editField puts in set the payload's values of doc field f of entry op written as v,
@@ -315,6 +322,10 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 		if !outbox.ValidGitHubRepo(v) {
 			return i18n.Errorf(tEditBadChoice, f, v)
 		}
+		// (as a send is queued: only a repository the settings watch)
+		if !settings.ValidGitHubRepo(v) || !slices.Contains(a.GitHub.Repos(), v) {
+			return fmt.Errorf("%w: %s", ErrGitHubRepoNotWatched, v)
+		}
 		set[f] = v
 		return nil
 	case approval.TypeGitHubValue:
@@ -344,7 +355,8 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 	case approval.TypeProject, approval.TypeSection, approval.TypeTask, approval.TypeTag,
 		approval.TypeCustomType, approval.TypeCustomStatus:
 		v = strings.TrimSpace(v)
-		if v == "" && f != "parent" && !strings.HasPrefix(f, "insert_") {
+		sectionPos := (op.Kind == outbox.KindCreateSection || op.Kind == outbox.KindInsertSection) && (f == "before" || f == "after")
+		if v == "" && f != "parent" && !strings.HasPrefix(f, "insert_") && !sectionPos {
 			return i18n.Errorf(tEditNeedValue, f)
 		}
 		set[f] = v

@@ -37,6 +37,7 @@ var (
 	tEditNoRepo  = i18n.New("リポジトリ %s はキャッシュにありません", "repository %s is not in the cache")
 	tEditNoGHFld = i18n.New("GitHub のフィールド %s はキャッシュのプロジェクトにありません", "GitHub's field %s is not in the cached project")
 	tEditBothPos = i18n.New("前と後の両方は指定できません", "before and after cannot both be given")
+	tEditNeedPos = i18n.New("セクションを移す先 (前か後) を 1 つ選んでください", "choose where the section goes (before or after one)")
 )
 
 // objectKeys are the keys entry op changes of a thing that is not a task (approval.FieldKey'd,
@@ -116,6 +117,38 @@ func isObjectKind(k Kind) bool {
 	return false
 }
 
+// onePosition makes a section's entry op hold at most one position: before or after set
+// (upd) puts the other away, and one set empty is put away (a section created at the end).
+// It returns upd, drop and touched as they become.
+func onePosition(op Op, upd map[string]any, drop, touched []string) (map[string]any, []string, []string) {
+	away := func(k string) {
+		delete(upd, k)
+		touched = slices.DeleteFunc(touched, func(t string) bool { return t == k })
+		if outbox.FieldStr(op, k) != "" {
+			if !slices.Contains(drop, k) {
+				drop = append(drop, k)
+			}
+			touched = append(touched, k)
+		}
+	}
+	b, _ := upd["before"].(string)
+	if a, _ := upd["after"].(string); b != "" && a != "" {
+		return upd, drop, touched // (both: refused when checked)
+	}
+	for _, pair := range [][2]string{{"before", "after"}, {"after", "before"}} {
+		v, set := upd[pair[0]]
+		s, ok := v.(string)
+		switch {
+		case !set || !ok: // (another type: refused when checked)
+		case s == "":
+			away(pair[0])
+		default:
+			away(pair[1])
+		}
+	}
+	return upd, drop, touched
+}
+
 // checkObjectFieldTx checks payload key k (value v, its text s) of entry next (op changed)
 // of a thing that is not a task, writing in names the names it shows of it; handled: k is
 // one of those (else checkEntryTx checks it).
@@ -125,6 +158,11 @@ func checkObjectFieldTx(ctx context.Context, tx *sql.Tx, a editedApproval, ws st
 	sectionKind := op.Kind == OpCreateSection || op.Kind == OpInsertSection
 	gh := op.Kind == outbox.KindGitHubCreateDraft || op.Kind == outbox.KindGitHubCreateIssue
 	switch {
+	case op.Kind == OpUpdateProject && (k == "start_on" || k == "due_on"):
+		if v == nil {
+			return true, nil
+		}
+		return true, project.ValidateFields(map[string]any{k: v})
 	case k == "owner":
 		if s == "" {
 			return true, nil
@@ -416,8 +454,9 @@ func renameLocalOptionTx(ctx context.Context, tx *sql.Tx, field, local, name str
 }
 
 // checkProjectDatesTx checks the dates of update_project entry next (start ≦ due), the
-// cache's for those it does not set.
-func checkProjectDatesTx(ctx context.Context, tx *sql.Tx, next Op, touched []string) error {
+// cache's for those it does not set (for one entry op set and next no longer does, the
+// value before op: the cache still has op's).
+func checkProjectDatesTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) error {
 	if next.Kind != OpUpdateProject || !slices.ContainsFunc(touched, func(k string) bool { return k == "start_on" || k == "due_on" }) {
 		return nil
 	}
@@ -425,12 +464,17 @@ func checkProjectDatesTx(ctx context.Context, tx *sql.Tx, next Op, touched []str
 	if err != nil {
 		return err
 	}
-	start, due := cur["start_on"].(string), cur["due_on"].(string)
-	if v, ok := outbox.Field(next, "start_on"); ok {
-		start, _ = v.(string)
+	date := func(k string) string {
+		if v, ok := outbox.Field(next, k); ok {
+			s, _ := v.(string)
+			return s
+		}
+		if _, had := outbox.Field(op, k); had {
+			s, _ := op.Base[k].(string)
+			return s
+		}
+		s, _ := cur[k].(string)
+		return s
 	}
-	if v, ok := outbox.Field(next, "due_on"); ok {
-		due, _ = v.(string)
-	}
-	return project.CheckDates(start, due)
+	return project.CheckDates(date("start_on"), date("due_on"))
 }

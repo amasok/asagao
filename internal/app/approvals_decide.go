@@ -184,6 +184,9 @@ type Approvals struct {
 	// Text converts what a person writes when changing an approval (Edit; nil: no
 	// description nor text is changed).
 	Text RichText
+	// GitHub is the repositories watched, the ones a GitHub send's may be changed to (nil:
+	// none).
+	GitHub *GitHubScope
 }
 
 // ApprovalReaders gives the reader of the before in Asana (*Remote), or why it cannot be
@@ -196,7 +199,7 @@ type ApprovalReaders interface {
 // offline), with the key of the ports.
 func (u *UseCases) Approvals(r ApprovalReaders, clock Clock) *Approvals {
 	return &Approvals{Store: u.ports.ApprovalDecisions, Key: u.ports.ApprovalKey, Remote: r, Clock: clock,
-		WebCreds: u.ports.WebCredentials, Text: u.text}
+		WebCreds: u.ports.WebCredentials, Text: u.text, GitHub: u.githubScope}
 }
 
 func (a *Approvals) now() time.Time {

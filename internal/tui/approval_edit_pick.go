@@ -122,7 +122,8 @@ func chosen(typ approval.FieldType) bool {
 func (m *Model) openPick(v *approvalView, field string, typ approval.FieldType) tea.Cmd {
 	e := v.edit
 	p := &apvPick{field: field, typ: typ, none: e.row == nil && (field == "assignee" || field == "parent" || field == "owner" ||
-		strings.HasPrefix(field, "insert_") || typ == approval.TypeGitHubValue)}
+		strings.HasPrefix(field, "insert_") || typ == approval.TypeGitHubValue ||
+		e.kind == outbox.KindCreateSection && (field == "before" || field == "after"))}
 	e.pick = p
 	switch typ {
 	case approval.TypeColor:
