@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -110,6 +111,22 @@ func TestDeskMilestoneSendConfirm(t *testing.T) {
 				t.Errorf("a task's confirm says milestone: %q", p.body)
 			}
 		})
+	}
+}
+
+// The English line reads well whatever the counts are.
+func TestDeskMilestoneSendConfirmEnglish(t *testing.T) {
+	for _, c := range []struct {
+		subs, milestones int
+		want             string
+	}{
+		{1, 1, "Its 1 subtask is sent too (milestones: 1)."},
+		{3, 1, "Its 3 subtasks are sent too (milestones: 1)."},
+		{3, 2, "Its 3 subtasks are sent too (milestones: 2)."},
+	} {
+		if got := tDeskAlsoMilestones.N(i18n.En, c.subs, c.subs, c.milestones); got != c.want {
+			t.Errorf("%d/%d: %q", c.subs, c.milestones, got)
+		}
 	}
 }
 
