@@ -494,10 +494,24 @@ func (a *app) runTaskField(cmd *cobra.Command, st *Local, args []string) (writeR
 
 func (a *app) taskDependCmd() *cobra.Command {
 	depend := a.writeCommand("depend <gid> [--add <task>]... [--remove <task>]... [--add-dependent <task>]... [--remove-dependent <task>]...",
-		"Add or remove dependencies (tasks this one waits on, and tasks that wait on it, by gid)", cobra.ExactArgs(1),
+		"Add or remove dependencies (tasks this one waits on, and tasks that wait on it, by gid; a local task's are local tasks not sent, 30 at most, all or none)", cobra.ExactArgs(1),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			ctx := cmd.Context()
 			gids := func(flag string) []string { v, _ := cmd.Flags().GetStringSlice(flag); return v }
+			if usecase.LocalOnly(args[0]) { // its own fields, all or none (Issue #296, design.md 3.4)
+				deps := usecase.TaskDeps{AddDependencies: gids("add"), RemoveDependencies: gids("remove"),
+					AddDependents: gids("add-dependent"), RemoveDependents: gids("remove-dependent")}
+				if deps.Empty() {
+					return writeResult{}, "", i18n.Errorf(tDependNone)
+				}
+				tasks := taskUseCases(st)
+				u, err := tasks.ResolveUpdateFor(ctx, args[0], usecase.UpdateTaskInput{TaskDeps: deps})
+				if err != nil {
+					return writeResult{}, "", fieldErr(err)
+				}
+				res, err := tasks.UpdateHere(ctx, args[0], u)
+				return taskWrite(args[0], res), tDependChanged.In(a.lang), err
+			}
 			relations := relationUseCases(st)
 			edit, err := relations.Resolve(ctx, args[0], usecase.RelationsInput{
 				AddDependencies: gids("add"), RemoveDependencies: gids("remove"),

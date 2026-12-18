@@ -91,6 +91,9 @@ type AgentWrite struct {
 	Complete bool
 	Delete   bool
 	Send     bool
+	// Unblock: a task that waits on it stops waiting (remove_dependencies of the waiting
+	// task, or remove_dependents of this one).
+	Unblock bool
 }
 
 // ErrProtected is wrapped by the error for an agent's write refused on a task the user
@@ -98,16 +101,18 @@ type AgentWrite struct {
 var ErrProtected = i18n.Errorf(tProtectedShort)
 
 // CheckAgentWrite reports whether by may do w to task t (design.md 4.2): an agent may not
-// change the assignee of, complete, delete, nor send a Protected task. The user may do
-// anything, and so may an agent to a task that is not protected. Making a protected task
-// the user's again (me) changes nothing and passes.
+// change the assignee of, complete, delete, nor send a Protected task, nor take it off a
+// task that waits on it while it is not done. The user may do anything, and so may an
+// agent to a task that is not protected. Making a protected task the user's again (me)
+// changes nothing and passes.
 func CheckAgentWrite(by string, t Guarded, w AgentWrite) error {
 	if !IsAI(by) || !Protected(t) {
 		return nil
 	}
 	refused := w.Delete || w.Send ||
 		(w.Assignee != nil && *w.Assignee != AssigneeMe) ||
-		(w.Complete && !t.Completed)
+		(w.Complete && !t.Completed) ||
+		(w.Unblock && !t.Completed)
 	if !refused {
 		return nil
 	}

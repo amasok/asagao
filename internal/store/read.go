@@ -74,12 +74,17 @@ const taskColumns = `t.gid, t.name, t.resource_subtype, t.completed, COALESCE(t.
 const customStatusJoin = " LEFT JOIN custom_type_status_options cs ON cs.gid = t.custom_type_status_gid"
 
 func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, error) {
-	if f.OnlyLocalAssignees() { // agent, none: no Asana task has them (Issue #296)
+	if f.OnlyLocal() { // agent, none, blocking: no Asana task has them (Issue #296)
 		return nil, nil
 	}
 	var where []string
 	var args []any
 	add := func(cond string, a ...any) { where = append(where, cond); args = append(args, a...) }
+	if f.Blocked { // waiting on a dependency not done (Issue #296, design.md 5.2)
+		add(`EXISTS (SELECT 1 FROM task_dependencies dp LEFT JOIN tasks bt ON bt.gid = dp.dependency_gid
+			LEFT JOIN task_refs br ON br.gid = dp.dependency_gid
+			WHERE dp.task_gid = t.gid AND COALESCE(bt.completed, br.completed) = 0)`)
+	}
 
 	if f.WorkspaceGID != "" {
 		add("t.workspace_gid = ?", f.WorkspaceGID)

@@ -365,7 +365,6 @@ func TestDeskUnsupportedCommands(t *testing.T) {
 		{"task", "follow", g, "--add", "Partner"},
 		{"task", "project", g, "--add", "新居"},
 		{"task", "field", g, "優先度", "高"},
-		{"task", "depend", g, "--add", "t1"},
 		{"task", "approve", g},
 		{"task", "duplicate", g},
 		{"task", "move", g, "--section", "今日やる", "--my-tasks"},
@@ -376,8 +375,56 @@ func TestDeskUnsupportedCommands(t *testing.T) {
 			t.Errorf("%v: %v, want ErrDeskUnsupported", args, err)
 		}
 	}
+	// an Asana task is not a local task's dependency (Issue #296)
+	if _, _, err := runCLISplit(t, "task", "depend", g, "--add", "t1"); !errors.Is(err, desk.ErrDependency) {
+		t.Errorf("task depend --add t1: %v, want desk.ErrDependency", err)
+	}
 	if ops := cliOps(t, path); len(ops) != 0 {
 		t.Errorf("refused commands queued %v", opKinds(ops))
+	}
+}
+
+// task depend links local tasks; the list marks and selects them, task show says them
+// (Issue #296, design.md 5.2・5.4).
+func TestDeskDependCLI(t *testing.T) {
+	path := deskCLIEnv(t)
+	out, _ := mustRun(t, "--json", "task", "create", "組み立てる", "--local-only")
+	a := decode[writeResult](t, out).TaskGID
+	out, _ = mustRun(t, "--json", "task", "create", "部品を買う", "--local-only")
+	b := decode[writeResult](t, out).TaskGID
+	mustRun(t, "task", "depend", a, "--add", b)
+	out, _ = mustRun(t, "task", "list", "--where", "local", "--assignee", "any")
+	if !strings.Contains(out, "[待ち1]") {
+		t.Errorf("list has no mark:\n%s", out)
+	}
+	out, _ = mustRun(t, "--json", "task", "list", "--where", "local", "--assignee", "any", "--blocked")
+	if ts := decode[[]readmodel.TaskSummary](t, out); len(ts) != 1 || ts[0].GID != a {
+		t.Errorf("--blocked %+v", ts)
+	}
+	out, _ = mustRun(t, "--json", "task", "list", "--assignee", "any", "--blocking")
+	if ts := decode[[]readmodel.TaskSummary](t, out); len(ts) != 1 || ts[0].GID != b {
+		t.Errorf("--blocking %+v", ts)
+	}
+	for _, args := range [][]string{
+		{"task", "list", "--blocking", "--blocking-agent"},
+		{"task", "list", "--blocking", "--where", "asana"},
+		{"task", "list", "--blocked", "--awaiting-reply"},
+	} {
+		if _, _, err := runCLISplit(t, args...); err == nil {
+			t.Errorf("%v: no error", args)
+		}
+	}
+	out, _ = mustRun(t, "task", "show", a)
+	if !strings.Contains(out, "部品を買う ("+b+")") {
+		t.Errorf("show:\n%s", out)
+	}
+	mustRun(t, "task", "depend", b, "--remove-dependent", a)
+	out, _ = mustRun(t, "--json", "task", "list", "--where", "local", "--assignee", "any", "--blocked")
+	if ts := decode[[]readmodel.TaskSummary](t, out); len(ts) != 0 {
+		t.Errorf("still blocked %+v", ts)
+	}
+	if ops := cliOps(t, path); len(ops) != 0 {
+		t.Errorf("a local link queued %v", opKinds(ops))
 	}
 }
 

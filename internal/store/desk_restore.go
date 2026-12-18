@@ -149,6 +149,9 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 	if err := w.restoreFields(rows.Fields, out.Tasks); err != nil { // (Issue #151 段 3)
 		return err
 	}
+	if err := w.restoreDeps(rows.Deps, out); err != nil { // (Issue #296)
+		return err
+	}
 	for _, c := range rows.Comments {
 		if err := checkDeskGID("comment", c.GID); err != nil {
 			return err
@@ -356,7 +359,10 @@ func (s *Store) DeskExport(ctx context.Context) (readmodel.DeskRows, error) {
 		if err := exportPlacedProjects(ctx, tx, &out); err != nil {
 			return err
 		}
-		out.Fields, err = deskFieldRows(ctx, tx, taskGIDs(out.Tasks)) // (Issue #151 段 3)
+		if out.Fields, err = deskFieldRows(ctx, tx, taskGIDs(out.Tasks)); err != nil { // (Issue #151 段 3)
+			return err
+		}
+		out.Deps, err = deskDepRows(ctx, tx, taskGIDs(out.Tasks)) // (Issue #296)
 		return err
 	})
 	return out, err

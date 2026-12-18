@@ -697,6 +697,9 @@ func (w *deskWrite) keepRows(keep func(readmodel.DeskRows) error, rows *readmode
 	if rows.Fields, err = deskFieldRows(w.ctx, w.tx, taskGIDs(rows.Tasks)); err != nil {
 		return err
 	}
+	if rows.Deps, err = deskDepRows(w.ctx, w.tx, taskGIDs(rows.Tasks)); err != nil { // (Issue #296)
+		return err
+	}
 	return keepRows(keep, *rows)
 }
 

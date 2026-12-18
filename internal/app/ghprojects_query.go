@@ -187,7 +187,7 @@ func (q Query) githubItems(ctx context.Context, in TaskList) (out []readmodel.Ta
 	if len(specs) == 0 || f.ProjectGID != "" && !isGitHubID(f.ProjectGID) {
 		return nil, nil, nil
 	}
-	if f.OnlyLocalAssignees() { // agent, none: no item has them (Issue #296, design.md 5.1; not unapplied)
+	if f.OnlyLocal() || f.Blocked { // agent, none, dependencies: no item has them (Issue #296, design.md 5.1; not unapplied)
 		return nil, nil, nil
 	}
 	rows, err := q.GitHub.GitHubItemRows(ctx, specs)

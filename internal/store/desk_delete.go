@@ -324,6 +324,10 @@ func (w *deskWrite) deleteRows(rows readmodel.DeskRows) error {
 		if _, err := w.exec("DELETE FROM desk_field_values WHERE task_gid = ?", rows.Tasks[i].GID); err != nil {
 			return err
 		}
+		// its links, on either side (Issue #296, design.md 3.5): rows.Deps keeps them
+		if _, err := w.exec("DELETE FROM desk_task_deps WHERE task_gid = ?1 OR dependency_gid = ?1", rows.Tasks[i].GID); err != nil {
+			return err
+		}
 		if err := dropSendTx(w.ctx, w.tx, deskRef(rows.Tasks[i].GID)); err != nil {
 			return err
 		}

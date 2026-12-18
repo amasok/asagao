@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -289,14 +290,28 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 			} else {
 				set("completed_at", "")
 			}
-			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil && assignee == nil {
+			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil && assignee == nil &&
+				!c.HasDeps() {
 				action = desk.ActionReopenTask
 				if *c.Completed {
 					action = desk.ActionCompleteTask
 				}
 			}
 		}
-		if len(sets) == 0 {
+		// its dependencies and dependents (Issue #296, design.md 3.4): in the same
+		// transaction, so that a link refused writes nothing of the fields either
+		waiting, err := w.applyDeps(t, c)
+		if err != nil {
+			return err
+		}
+		for _, wg := range waiting { // (the waiting tasks change; t itself below)
+			if wg != g {
+				if err := w.touchDepWaiting(wg); err != nil {
+					return err
+				}
+			}
+		}
+		if len(sets) == 0 && !slices.Contains(waiting, g) {
 			overwritten = nil
 			return nil // completed as it was: nothing changes
 		}
@@ -569,6 +584,15 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 		cond, a := inList("t.assignee", f.LocalAssignees)
 		add(cond, a...)
 	}
+	if f.Blocked { // (Issue #296, design.md 5.2)
+		add(deskOpenDependenciesOf("t") + " > 0")
+	}
+	if f.Blocking {
+		add(deskOpenDependentsOf("t", false) + " > 0")
+	}
+	if f.BlockingAgent {
+		add(deskOpenDependentsOf("t", true) + " > 0")
+	}
 	if f.Subtype != "" { // a task or a milestone (Issue #293); another kind selects none
 		add("t.resource_subtype = ?", f.Subtype)
 	}
@@ -629,7 +653,7 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 				break
 			}
 		}
-		return nil
+		return fillDeskDepCounts(ctx, tx, out) // (Issue #296: one read for them all)
 	})
 	return out, err
 }
@@ -675,6 +699,17 @@ func (s *Store) DeskTask(ctx context.Context, g string) (readmodel.TaskDetail, e
 			}
 			out.Subtasks = append(out.Subtasks, v)
 		}
+		one := []readmodel.TaskSummary{out.TaskSummary} // its links (Issue #296)
+		if err := fillDeskDepCounts(ctx, tx, one); err != nil {
+			return err
+		}
+		out.TaskSummary = one[0]
+		if err := fillDeskDepCounts(ctx, tx, out.Subtasks); err != nil {
+			return err
+		}
+		if out.Dependencies, out.Dependents, err = deskDependencies(ctx, tx, g); err != nil {
+			return err
+		}
 		cs, err := deskCommentsOf(ctx, tx, []string{g})
 		if err != nil {
 			return err
@@ -704,11 +739,18 @@ func (s *Store) deskTaskSummaries(ctx context.Context, gids []string, out map[st
 			if err != nil {
 				return err
 			}
+			var vs []readmodel.TaskSummary
 			for _, r := range rows {
 				v, err := deskTaskSummary(ctx, tx, r)
 				if err != nil {
 					return err
 				}
+				vs = append(vs, v)
+			}
+			if err := fillDeskDepCounts(ctx, tx, vs); err != nil { // (Issue #296)
+				return err
+			}
+			for _, v := range vs {
 				out[v.GID] = v
 			}
 		}

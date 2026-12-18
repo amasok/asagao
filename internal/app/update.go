@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
@@ -26,6 +27,22 @@ type UpdateTaskInput struct {
 	Name, Notes, Due, Start, Assignee, Subtype, Approval *string
 	CustomType, CustomTypeStatus                         *string
 	Completed, Liked                                     *bool
+	// The dependencies and dependents of a local-only task to add or remove, by gid
+	// (Issue #296): written with its fields, all or none. An Asana task's are its
+	// relations (RelationsInput); given here for one, they are refused.
+	TaskDeps
+}
+
+// TaskDeps are the dependencies (tasks waited on) and dependents (tasks waiting) to add
+// and remove of a local-only task, by gid (Issue #296).
+type TaskDeps struct {
+	AddDependencies, RemoveDependencies []string
+	AddDependents, RemoveDependents     []string
+}
+
+// Empty reports whether d adds or removes nothing.
+func (d TaskDeps) Empty() bool {
+	return len(d.AddDependencies)+len(d.RemoveDependencies)+len(d.AddDependents)+len(d.RemoveDependents) == 0
 }
 
 // TaskUpdate is a change to a task's fields with every value already resolved: Due and
@@ -43,6 +60,10 @@ type TaskUpdate struct {
 
 	CustomTypeName, CustomTypeStatusName string
 
+	// Deps are a local-only task's dependencies to change (Issue #296); each list given
+	// counts as one field.
+	Deps TaskDeps
+
 	// ReadChangedAt is, for a local-only task, its ChangedAt when the user read it (the
 	// TUI's editor): a task another process changed since is still saved, and what it
 	// overwrote is kept (Desk.UpdateTask). Not counted, not sent.
@@ -59,6 +80,11 @@ func (u TaskUpdate) Count() int {
 	}
 	for _, b := range []*bool{u.Completed, u.Liked} {
 		if b != nil {
+			n++
+		}
+	}
+	for _, l := range [][]string{u.Deps.AddDependencies, u.Deps.RemoveDependencies, u.Deps.AddDependents, u.Deps.RemoveDependents} {
+		if len(l) > 0 {
 			n++
 		}
 	}
@@ -90,6 +116,9 @@ func (t *Tasks) resolveUpdate(ctx context.Context, gid string, in UpdateTaskInpu
 // resolveAsanaUpdate is resolveUpdate for an Asana task.
 func (t *Tasks) resolveAsanaUpdate(ctx context.Context, gid string, in UpdateTaskInput) (TaskUpdate, error) {
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed, Liked: in.Liked}
+	if !in.TaskDeps.Empty() { // (an Asana task's are relations: RelationsInput)
+		return TaskUpdate{}, errors.New("the dependencies of an Asana task are changed as its relations")
+	}
 	if err := t.resolveKind(ctx, gid, in, &u); err != nil {
 		return TaskUpdate{}, err
 	}
@@ -139,6 +168,9 @@ func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) (Write
 
 // updateInAsana is UpdateHere for an Asana task.
 func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) error {
+	if !u.Deps.Empty() { // (an Asana task's are relations: Relations.Apply)
+		return errors.New("the dependencies of an Asana task are changed as its relations")
+	}
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"name": u.Name, "due_on": u.Due, "start_on": u.Start, "assignee": u.Assignee,
 		"resource_subtype": u.Subtype, "approval_status": u.Approval,

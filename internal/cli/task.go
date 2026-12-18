@@ -63,6 +63,28 @@ func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
 	cmd.Flags().IntVar(&f.modifiedWithin, "modified-within", 0, "Tasks modified in the last N days, newest first (recent changes)")
 }
 
+// depFlags are the flags of task list and search on the dependencies (Issue #296,
+// design.md 5.2): never saved with a search.
+type depFlags struct{ blocked, blocking, blockingAgent bool }
+
+func (d *depFlags) register(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&d.blocked, "blocked", false, "Tasks waiting on a dependency not done (Asana's and local tasks)")
+	cmd.Flags().BoolVar(&d.blocking, "blocking", false, "Local tasks an incomplete local task waits on (without --where, Asana's and local tasks are read; not with --where asana/github)")
+	cmd.Flags().BoolVar(&d.blockingAgent, "blocking-agent", false, "Local tasks an agent's incomplete local task waits on (e.g. --where local --assignee me --blocking-agent: yours keeping an agent waiting)")
+}
+
+func (d depFlags) filter() usecase.DepFilter {
+	return usecase.DepFilter{Blocked: d.blocked, Blocking: d.blocking, BlockingAgent: d.blockingAgent}
+}
+
+// changedFlag is "--name" when cmd was given flag name, else "".
+func changedFlag(cmd *cobra.Command, name string) string {
+	if cmd.Flags().Changed(name) {
+		return "--" + name
+	}
+	return ""
+}
+
 // spec converts flags to a filter spec. The default assignee (defaultAssignee) applies when
 // --assignee is not given; with --project it is everyone. defaultCompleted applies when
 // neither --completed nor --all is given.
@@ -158,6 +180,7 @@ func (f *listFlags) filter(ctx context.Context, st *Local, cmd *cobra.Command, w
 
 func (a *app) taskListCmd() *cobra.Command {
 	var f listFlags
+	var deps depFlags
 	var offline bool
 	var groupBy, whereArg, typeArg, output string
 	var subtasks, awaiting bool
@@ -193,6 +216,10 @@ func (a *app) taskListCmd() *cobra.Command {
 			where, err := whereFlag(whereArg, usecase.ListWhere)
 			if err != nil {
 				return err
+			}
+			if err := deps.filter().CheckWith(changedFlag(cmd, "view"), changedFlag(cmd, "group-by"),
+				changedFlag(cmd, "include-subtasks"), changedFlag(cmd, "awaiting-reply")); err != nil {
+				return err // (Issue #296, design.md 5.2)
 			}
 			if awaiting {
 				if err := checkAwaitingFlags(cmd); err != nil {
@@ -251,7 +278,10 @@ func (a *app) taskListCmd() *cobra.Command {
 				if list, err = f.filter(ctx, st, cmd, where, assignee, &open, time.Now()); err != nil {
 					return err
 				}
-				list = list.WidenWhere(cmd.Flags().Changed("where")) // agent, none (Issue #296)
+				if list, err = list.WithDeps(deps.filter()); err != nil { // (Issue #296)
+					return err
+				}
+				list = list.WidenWhere(cmd.Flags().Changed("where")) // agent, none, blocking (Issue #296)
 				list.Filter.AwaitingReply = awaiting
 			}
 			rd, err := a.redactor(ctx, st)
@@ -353,6 +383,7 @@ func (a *app) taskListCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "me")
+	deps.register(cmd)
 	cmd.Flags().StringVar(&whereArg, "where", usecase.ListWhere.String(), whereHelp)
 	cmd.Flags().StringVar(&groupBy, "group-by", "", `Group the project's tasks: "section", "assignee", or a single-select custom field (name or gid; with --project); two joined by "," group in two levels (assignee,Status). In a GitHub Project, a single-select or Iteration field (one level only)`)
 	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana (not even for a project whose tasks have not been fetched yet)")
@@ -423,6 +454,7 @@ func (a *app) viewList(cmd *cobra.Command, st *Local, f listFlags, name string) 
 
 func (a *app) searchCmd() *cobra.Command {
 	var f listFlags
+	var deps depFlags
 	var remote, offline bool
 	var whereArg string
 	cmd := &cobra.Command{
@@ -458,6 +490,9 @@ func (a *app) searchCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if list, err = list.WithDeps(deps.filter()); err != nil { // (Issue #296)
+				return err
+			}
 			checkNames := func() error {
 				if !f.namesLater {
 					return nil
@@ -473,7 +508,8 @@ func (a *app) searchCmd() *cobra.Command {
 			if tf.ProjectGID != "" && !local {
 				a.openProject(cmd, st, tf.ProjectGID, offline)
 			}
-			if remote && !local && where.Has(idgid.PlaceAsana) { // --remote searches Asana only
+			// --remote searches Asana only; not for what only local tasks have (Issue #296)
+			if remote && !local && where.Has(idgid.PlaceAsana) && !tf.OnlyLocal() {
 				return a.searchRemote(cmd, st, list, checkNames)
 			}
 			if err := checkNames(); err != nil {
@@ -501,6 +537,7 @@ func (a *app) searchCmd() *cobra.Command {
 		},
 	}
 	f.register(cmd, "any")
+	deps.register(cmd)
 	cmd.Flags().StringVar(&whereArg, "where", usecase.SearchWhere.String(), whereHelp)
 	cmd.Flags().BoolVar(&remote, "remote", false, "Search Asana too (the tasks found go into the cache)")
 	a.registerRedact(cmd)
@@ -1000,9 +1037,19 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 			if i == 0 {
 				label = list.label.In(l)
 			}
-			v := checkbox(dep.Completed) + " " + dep.Name + " (" + dep.GID + ")"
+			name := dep.Name
+			if d.Place.IsDesk() { // a local-only task's: written by agents (Issue #296)
+				name = desk.DepName(name)
+			}
+			v := checkbox(dep.Completed) + " " + name + " (" + dep.GID + ")"
 			if dep.Pending {
 				v += " ↑"
+			}
+			switch { // sent to Asana: done there (Issue #296, design-send.md 6.2)
+			case dep.NotInCache:
+				v += "  " + tRowDepAsanaUnknown.F(l, d.GID, dep.GID)
+			case dep.SentTo != "":
+				v += "  " + tRowDepAsana.In(l)
 			}
 			row(label, v)
 		}

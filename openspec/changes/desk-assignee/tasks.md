@@ -16,14 +16,14 @@
 
 ## 2. 前提 (store・app・CLI・MCP・上げる。design.md 3・4・5.2・5.4 章、design-send.md)
 
-- [ ] 2.0 段 1 からの申し送り: `desk.TaskFields` の `dependencies` は段 1 では足していない (書く道が無いまま足すと、`add_dependencies` を黙って受けて捨てる)。前提を書く道と一緒にここで足す。守るタスクの待たれている数は段 1 の `openDependentsSQL` (`internal/store/desk_assignee.go`) が数えているので、`deskDepCounts` と数え方をそろえるか置き換える
-- [ ] 2.1 `internal/domain/desk/desk.go`: `TaskChanges` に `AddDeps`・`RemoveDeps`・`AddDependents`・`RemoveDependents`、`CheckAgentWrite` に前提の外し (守るタスクを未完了のまま外すのを断る)
-- [ ] 2.2 `internal/store/desk_deps.go` (新): `DeskUpdateTask` から呼ぶ `applyDeps` (同じトランザクション、gid の形、上げていないローカルだけ、自分自身、30 件 (`MaxDependencies`)、輪の再帰 CTE と 10,000 の打ち切り、待つ側の `changed_at`・`changed_by`・`rev`)。`deskDepCounts` (`open_dependencies`・`open_dependents`・`waiting_agents` を `desk_tasks` と JOIN して 1 回の読み出しで。上げた前提はキャッシュの完了)。`DeskDependencies(ctx, gid)` (`DependencyView` の前提と待つ側、キャッシュに無い上げた前提の印)
-- [ ] 2.3 `internal/readmodel/desk.go`: `DeskRows.Deps []DeskDepRow`。`internal/store/desk_delete.go`: 消す行を集めるときに辺を入れ、`deleteRows` で消す。`desk_restore.go`: `DeskExport` で書き出し、`DeskRestore` で形・30 件を確かめて相手があれば戻し、捨てた数を `note` に
-- [ ] 2.4 `internal/store/desk_tasks.go`: `DeskTasks` に `blocked`・`blocking`・`blocking_agent` の絞り込みと数の項目。`internal/app`: `resolveDeskUpdate` で依存の引数を `TaskChanges` に写す (`relations.go` の `SetDependency` は Asana と `local:` のまま)。`desk_query.go` の `listNoted` で `blocked` (Asana の行は `open_dependencies`)・`blocking`・`blocking_agent` と断りの組み合わせ、`where` の広げ方 (1.6 と同じ)。`get_task` のローカルの `dependencies`・`dependents`
-- [ ] 2.5 `internal/store/desk_send.go`: `DeskSendTask` で組の中の辺に `add_dependency` を積む (payload の前提は `local:`、作成と同じキューと承認、送る側は `RealGID` で引き直すので変えない)。プロジェクトを上げる道 (`internal/app/desk_send.go` の `Desk.SendProject` と store の口) で、ループのあとにこの回で両側が上がった辺の分を積む。`desk_return.go`: 作成が断られて戻るときに依存の行も捨てる。`internal/app/desk_send.go`: `DeskSendPreview` に `Assignee`・`DependenciesSent`・`DependenciesKept` (omitempty)、`internal/cli/desk.go` の `printSendPreview`・`projectSendPreview`、`internal/mcpserver/desk.go` の dry_run
-- [ ] 2.6 `internal/mcpserver/io.go`: `ListTasksInput`・`SearchInput` に `blocked`・`blocking`・`blocking_agent`、`UpdateTaskInput` の依存の説明 (ローカルどうしも)。`internal/cli/task.go`: `--blocked`・`--blocking`・`--blocking-agent`、`write.go` の `task depend` の説明。テキストの一覧の `[待ち1]`・`[AI待ち2]`、`task show` の「Asana で待ち」の行
-- [ ] 2.7 テスト: design.md 10 章の 4 (前提の外しと上げるの分)・5〜9・11 (前提の分)
+- [x] 2.0 段 1 からの申し送り: `desk.TaskFields` の `dependencies` は段 1 では足していない (書く道が無いまま足すと、`add_dependencies` を黙って受けて捨てる)。前提を書く道と一緒にここで足す。守るタスクの待たれている数は段 1 の `openDependentsSQL` (`internal/store/desk_assignee.go`) が数えているので、`deskDepCounts` と数え方をそろえるか置き換える
+- [x] 2.1 `internal/domain/desk/desk.go`: `TaskChanges` に `AddDeps`・`RemoveDeps`・`AddDependents`・`RemoveDependents`、`CheckAgentWrite` に前提の外し (守るタスクを未完了のまま外すのを断る)
+- [x] 2.2 `internal/store/desk_deps.go` (新): `DeskUpdateTask` から呼ぶ `applyDeps` (同じトランザクション、gid の形、上げていないローカルだけ、自分自身、30 件 (`MaxDependencies`)、輪の再帰 CTE と 10,000 の打ち切り、待つ側の `changed_at`・`changed_by`・`rev`)。`deskDepCounts` (`open_dependencies`・`open_dependents`・`waiting_agents` を `desk_tasks` と JOIN して 1 回の読み出しで。上げた前提はキャッシュの完了)。`DeskDependencies(ctx, gid)` (`DependencyView` の前提と待つ側、キャッシュに無い上げた前提の印)
+- [x] 2.3 `internal/readmodel/desk.go`: `DeskRows.Deps []DeskDepRow`。`internal/store/desk_delete.go`: 消す行を集めるときに辺を入れ、`deleteRows` で消す。`desk_restore.go`: `DeskExport` で書き出し、`DeskRestore` で形・30 件を確かめて相手があれば戻し、捨てた数を `note` に
+- [x] 2.4 `internal/store/desk_tasks.go`: `DeskTasks` に `blocked`・`blocking`・`blocking_agent` の絞り込みと数の項目。`internal/app`: `resolveDeskUpdate` で依存の引数を `TaskChanges` に写す (`relations.go` の `SetDependency` は Asana と `local:` のまま)。`desk_query.go` の `listNoted` で `blocked` (Asana の行は `open_dependencies`)・`blocking`・`blocking_agent` と断りの組み合わせ、`where` の広げ方 (1.6 と同じ)。`get_task` のローカルの `dependencies`・`dependents`
+- [x] 2.5 `internal/store/desk_send.go`: `DeskSendTask` で組の中の辺に `add_dependency` を積む (payload の前提は `local:`、作成と同じキューと承認、送る側は `RealGID` で引き直すので変えない)。プロジェクトを上げる道 (`internal/app/desk_send.go` の `Desk.SendProject` と store の口) で、ループのあとにこの回で両側が上がった辺の分を積む。`desk_return.go`: 作成が断られて戻るときに依存の行も捨てる。`internal/app/desk_send.go`: `DeskSendPreview` に `Assignee`・`DependenciesSent`・`DependenciesKept` (omitempty)、`internal/cli/desk.go` の `printSendPreview`・`projectSendPreview`、`internal/mcpserver/desk.go` の dry_run
+- [x] 2.6 `internal/mcpserver/io.go`: `ListTasksInput`・`SearchInput` に `blocked`・`blocking`・`blocking_agent`、`UpdateTaskInput` の依存の説明 (ローカルどうしも)。`internal/cli/task.go`: `--blocked`・`--blocking`・`--blocking-agent`、`write.go` の `task depend` の説明。テキストの一覧の `[待ち1]`・`[AI待ち2]`、`task show` の「Asana で待ち」の行
+- [x] 2.7 テスト: design.md 10 章の 4 (前提の外しと上げるの分)・5〜9・11 (前提の分)
 
 ## 3. TUI と文書 (design-tui.md、design.md 8 章)
 
@@ -38,6 +38,9 @@ approval-edit-batch を main に取り込んでから、その上で始める。
 - [ ] 3.6b 承認の画面 (web の `internal/webui`・TUI の承認待ち・`approval show`) で、ローカルのタスクを上げる承認に担当と前提を出す (design-tui.md 7.6)。仕様は specs/web-approval に ADDED で足す (#294 の変更を取り込んだあとの形に合わせる)
 - [ ] 3.7 `internal/cli/agentguide.go` と文書: `docs/local.md`・`docs/mcp.md`・`docs/cli.md`・`docs/tui.md`・`docs/agents.md` と `docs/en/` の同じファイル (design.md 8 章)
   - 段 1 からの申し送り: 1.7 の MCP の instructions の一文 (「人に頼むときだけ `me`」、守るタスクの断り) は、ここで `internal/mcpserver/server.go` の instructions と `docs/mcp.md`・`docs/en/mcp.md` の「## instructions」を同じコミットで足す (一字一句そろえるテスト `TestDocsHaveInstructions` があるため、段 1 では入れていない)
+  - 段 2 からの申し送り: MCP の instructions と `docs/mcp.md`・`docs/en/mcp.md`・`docs/cli.md` などに、`list_tasks`・`search_tasks` の `blocked`・`blocking`・`blocking_agent`、CLI の `--blocked`・`--blocking`・`--blocking-agent`、`update_task` の依存の引数がローカルどうしにも使えること (30 件、輪、上げていないローカルだけ、守るタスクは利用者だけが外せる)、`task depend` がローカルのタスクでも使えること、上げる dry_run の `assignee: "not_sent"`・`dependencies_sent`・`dependencies_kept` を書く (段 2 では文書を変えていない。文書と引数の照合のテストが落ちたら、ここで直す)
+  - 段 2 からの申し送り: TUI の依存の付け外し (`app.Relations.SetDependency`) はローカルのタスクをまだ `errDeskDepsHere` (`tDeskDepsHereTUI`) で断る。3.4 でローカルは `UpdateTaskInput.TaskDeps` (`Tasks.UpdateHere`) に回す
+  - 段 2 からの申し送り: 戻したときの捨てた前提の数 (`readmodel.DeskRestored.DepsDropped`) は TUI の戻す道 (`internal/tui/desksend.go` の `RestoreActivity`) でまだ見せていない。3.4 か 3.6 で知らせの文に足す
   - 段 1 からの申し送り: TUI は段 1 で、ローカルのタスクに Asana の担当者の選択を出さないようにだけした (`internal/tui/desksend.go` の `notDesk`・`withField`)。3.3 で自分 / AI / 未設定の一覧に置き換える
 - [ ] 3.8 テスト: design.md 10 章の 10
 - [ ] 3.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-assignee -y`)、触った領域 (local-tasks・task-filter・agent-support) の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

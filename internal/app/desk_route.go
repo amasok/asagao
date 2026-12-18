@@ -388,7 +388,10 @@ func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, err
 	if err := refuseFields(capability.Task, g, unsupported...); err != nil {
 		return TaskUpdate{}, err
 	}
-	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed}
+	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed, Deps: in.TaskDeps}
+	if err := deskDepChanges(in.TaskDeps).CheckDeps(); err != nil { // (Issue #296; the store checks the tasks)
+		return TaskUpdate{}, err
+	}
 	if in.Assignee != nil {
 		v, err := desk.ParseAssignee(*in.Assignee)
 		if err != nil {
@@ -452,8 +455,9 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 	if err != nil {
 		return err
 	}
-	c := desk.TaskChanges{Name: u.Name, NotesMD: u.Notes, DueOn: u.Due, StartOn: u.Start, Completed: u.Completed,
-		Subtype: u.Subtype, Assignee: u.Assignee, ReadChangedAt: u.ReadChangedAt}
+	c := deskDepChanges(u.Deps)
+	c.Name, c.NotesMD, c.DueOn, c.StartOn, c.Completed = u.Name, u.Notes, u.Due, u.Start, u.Completed
+	c.Subtype, c.Assignee, c.ReadChangedAt = u.Subtype, u.Assignee, u.ReadChangedAt
 	if c.Empty() {
 		return nil
 	}
@@ -690,14 +694,20 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 		}{
 			{"tags", len(in.AddTags) + len(in.RemoveTags)}, {"followers", len(in.AddFollowers) + len(in.RemoveFollowers)},
 			{"projects", len(in.AddProjects) + len(in.RemoveProjects)},
-			{"dependencies", len(in.AddDependencies) + len(in.RemoveDependencies)},
-			{"dependents", len(in.AddDependents) + len(in.RemoveDependents)},
 		} {
 			if f.n > 0 {
 				fs = append(fs, f.name)
 			}
 		}
-		return refuseFields(capability.Task, taskGID, fs...)
+		if err := refuseFields(capability.Task, taskGID, fs...); err != nil {
+			return err
+		}
+		// A local-only task's dependencies are its fields (Issue #296): written with
+		// UpdateTaskInput (Tasks.UpdateHere), never here, so that none is dropped.
+		if len(in.AddDependencies)+len(in.RemoveDependencies)+len(in.AddDependents)+len(in.RemoveDependents) > 0 {
+			return errDeskDepsHere(taskGID)
+		}
+		return nil
 	}
 	for _, l := range [][]string{in.AddProjects, in.RemoveProjects} {
 		for _, p := range l {
@@ -716,6 +726,21 @@ func relationsOnDesk(taskGID string, in RelationsInput) error {
 		}
 	}
 	return nil
+}
+
+// deskDepChanges is the change of a local-only task's dependencies d (Issue #296).
+func deskDepChanges(d TaskDeps) desk.TaskChanges {
+	return desk.TaskChanges{AddDeps: d.AddDependencies, RemoveDeps: d.RemoveDependencies,
+		AddDependents: d.AddDependents, RemoveDependents: d.RemoveDependents}
+}
+
+// errDeskDepsHere refuses changing the dependencies of local-only task g as an Asana
+// task's relations (Issue #296): they are its fields, changed with the task
+// (UpdateTaskInput's AddDependencies…), all of them or none.
+func errDeskDepsHere(g string) error {
+	return &DeskUnsupportedError{
+		Msg: fmt.Sprintf("the dependencies of local-only task %s are changed with update_task (add_dependencies, remove_dependencies, add_dependents, remove_dependents)", g),
+		CLI: i18n.Errorf(tDeskDepsHereCLI, g), TUI: i18n.Errorf(tDeskDepsHereTUI)}
 }
 
 // projectUpdateOnDesk is the change to local-only project g: owner and the dates are what

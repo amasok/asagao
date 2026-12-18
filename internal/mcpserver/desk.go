@@ -405,6 +405,10 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		for _, t := range tasks {
 			p.Tasks = append(p.Tasks, app.DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
 		}
+		// the whole project is one send (Issue #296, design-send.md 6.3)
+		if p.DeskSendDeps, err = s.usecases(ctx).Desk(s.Now).ProjectSendDeps(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
 		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
 			Note: tNoteSendProjectDryRun.In(s.Lang)}, nil
 	}

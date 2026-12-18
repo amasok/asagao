@@ -123,6 +123,9 @@ type DeskSendResult struct {
 	// Asana); SubtaskProjects the projects subtasks were put in to have theirs.
 	DroppedFields   []DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// DependenciesSent are the links between local-only tasks (Issue #296) both sent in
+	// this send, queued as Asana's dependencies (by their desk gids).
+	DependenciesSent []DeskDepRow `json:"dependencies_sent,omitempty"`
 }
 
 // ErrDeskMoveWhole refuses to move an Asana task to the desk without its subtasks or its

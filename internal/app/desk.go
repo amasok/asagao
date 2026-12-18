@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -233,12 +234,14 @@ func cliFields(l i18n.Lang, k capability.Kind, fields []string) string {
 	if k == capability.Project {
 		words = cliProjectFields
 	}
-	out := make([]string, len(fields))
-	for i, f := range fields {
-		if w, ok := words[f]; ok {
-			out[i] = w.In(l)
-		} else {
-			out[i] = f
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		w := f
+		if t, ok := words[f]; ok {
+			w = t.In(l)
+		}
+		if !slices.Contains(out, w) { // dependencies and dependents are one command's
+			out = append(out, w)
 		}
 	}
 	return strings.Join(out, tListSep.In(l))

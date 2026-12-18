@@ -144,10 +144,48 @@ type TaskList struct {
 // with an assignee only local-only tasks have (agent, none), Asana's and the local-only
 // tasks (design.md 5.1), as ListWhere alone would find none of them.
 func (l TaskList) WidenWhere(whereGiven bool) TaskList {
-	if !whereGiven && l.Filter.AssigneeLocalValues && !l.Where.Has(gid.PlaceDesk) {
+	if !whereGiven && l.Filter.LocalOnlyValues() && !l.Where.Has(gid.PlaceDesk) {
 		l.Where = WhereWritable
 	}
 	return l
+}
+
+// DepFilter is what a list keeps of the dependencies (Issue #296, design.md 5.2): the
+// tasks waiting on one not done (Blocked: Asana's and the local-only ones), the
+// local-only tasks an incomplete one waits on (Blocking), or an agent's (BlockingAgent).
+type DepFilter struct {
+	Blocked, Blocking, BlockingAgent bool
+}
+
+// Any reports whether d keeps anything.
+func (d DepFilter) Any() bool { return d.Blocked || d.Blocking || d.BlockingAgent }
+
+// CheckWith refuses d with what an entry point was also given that it does not go with
+// (design.md 5.2): with names them in its words (a view, group_by, include_subtasks,
+// awaiting_reply; "" for what was not given).
+func (d DepFilter) CheckWith(with ...string) error {
+	if !d.Any() {
+		return nil
+	}
+	for _, w := range with {
+		if w != "" {
+			return i18n.Errorf(tDepFilterWith, w)
+		}
+	}
+	return nil
+}
+
+// WithDeps is l keeping d (before WidenWhere: Blocking and BlockingAgent read the
+// local-only tasks without where). Blocking with BlockingAgent is refused.
+func (l TaskList) WithDeps(d DepFilter) (TaskList, error) {
+	if !d.Any() {
+		return l, nil
+	}
+	if d.Blocking && d.BlockingAgent {
+		return l, i18n.Errorf(tBlockingBoth)
+	}
+	l.Filter.Blocked, l.Filter.Blocking, l.Filter.BlockingAgent = d.Blocked, d.Blocking, d.BlockingAgent
+	return l, nil
 }
 
 // ListTasksWhere reads the tasks of in: the cache's (ListTasks), the desk's, or both (the
@@ -183,12 +221,14 @@ func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult,
 func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.AwaitingReply) (TaskListResult, error) {
 	var res TaskListResult
 	f, where := in.Filter, in.Where
-	if f.AssigneeLocalValues { // agent, none (Issue #296, design.md 5.1)
+	if f.LocalOnlyValues() { // agent, none, blocking (Issue #296, design.md 5.1・5.2)
 		switch {
 		case where.IsZero():
-			where = WhereWritable // (Asana's are read for the others asked for: me, a person)
-		case !where.Has(gid.PlaceDesk):
+			where = WhereWritable // (Asana's are read for the others asked for: me, a person, blocked)
+		case !where.Has(gid.PlaceDesk) && f.AssigneeLocalValues:
 			return res, i18n.Errorf(tLocalAssigneeWhere, where.String())
+		case !where.Has(gid.PlaceDesk):
+			return res, i18n.Errorf(tBlockingWhere, where.String())
 		}
 	}
 	if where.IsZero() {

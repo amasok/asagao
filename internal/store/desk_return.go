@@ -441,6 +441,18 @@ func deskReturnSend(ctx context.Context, tx *sql.Tx, local string, action desk.A
 	if err != nil || len(rows) == 0 {
 		return err
 	}
+	// The links queued with its send on the tasks that wait on it (Issue #296,
+	// design-send.md 6.2) go with it: it will not be made. Those queued on it go with
+	// its own entries; the links stay on the desk (desk_task_deps).
+	deps, err := opsWhere(ctx, tx, dependencyIs(local), "kind = ?", OpAddDependency)
+	if err != nil {
+		return err
+	}
+	for i := range deps {
+		if err := discardOpTx(ctx, tx, &deps[i]); err != nil {
+			return err
+		}
+	}
 	w := systemWrite(ctx, tx, now)
 	maybeSince := ""
 	var sentAt string

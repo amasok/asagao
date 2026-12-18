@@ -20,11 +20,6 @@ func deskAssignedByAI(alias string) string {
 		alias + ".assignee_by LIKE 'mcp:%')"
 }
 
-// openDependentsSQL counts the incomplete local-only tasks on the desk that wait on the
-// task its one parameter names (edges whose waiting task is gone are not counted).
-var openDependentsSQL = `SELECT COUNT(*) FROM desk_task_deps d JOIN desk_tasks wt ON wt.gid = d.task_gid
-	WHERE d.dependency_gid = ? AND wt.completed = 0 AND ` + deskNotDone("wt")
-
 // guarded is what desk.CheckAgentWrite looks at of t.
 func (w *deskWrite) guarded(t readmodel.DeskTaskRow) (desk.Guarded, error) {
 	g := desk.Guarded{Assignee: t.Assignee, AssigneeBy: t.AssigneeBy, Completed: t.Completed}

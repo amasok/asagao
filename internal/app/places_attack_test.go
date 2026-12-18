@@ -217,8 +217,8 @@ func TestRefuseUnsupportedWords(t *testing.T) {
 		AddTags: []string{"a"}, AddFollowers: []string{"u"}, AddProjects: []string{"p"}, AddDependencies: []string{"t"}, AddDependents: []string{"t"},
 	}
 	err := e.tasks().RefuseUnsupported(dg, all, rel, true)
-	want := "task " + dg + ": tags, followers, liked, projects, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields" +
-		" cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype, assignee); send_to_asana it first"
+	want := "task " + dg + ": tags, followers, liked, projects, custom_type, custom_type_status, approval_status, custom_fields" +
+		" cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype, assignee, dependencies, dependents); send_to_asana it first"
 	if err == nil || err.Error() != want || !errors.Is(err, app.ErrDeskUnsupported) {
 		t.Errorf("task:\n got %v\nwant %s", err, want)
 	}
@@ -235,7 +235,7 @@ func TestRefuseUnsupportedWords(t *testing.T) {
 		t.Errorf("assignee u2 on the desk: %v", err)
 	}
 	for _, rel := range []app.RelationsInput{
-		{RemoveTags: []string{"a"}}, {RemoveFollowers: []string{"a"}}, {RemoveProjects: []string{"a"}}, {RemoveDependencies: []string{"a"}}, {RemoveDependents: []string{"a"}},
+		{RemoveTags: []string{"a"}}, {RemoveFollowers: []string{"a"}}, {RemoveProjects: []string{"a"}},
 	} {
 		if err := e.tasks().RefuseUnsupported(dg, app.UpdateTaskInput{}, rel, false); err == nil {
 			t.Errorf("a removal %+v passed", rel)

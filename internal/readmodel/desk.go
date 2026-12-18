@@ -198,6 +198,18 @@ type DeskRows struct {
 	Anchors  []DeskAnchorRow  `json:"anchors,omitempty"`
 	// Fields are the tasks' local values of Asana's custom fields (Issue #151 段 3).
 	Fields []DeskFieldRow `json:"fields,omitempty"`
+	// Deps are the dependencies between local-only tasks (Issue #296) of the tasks: each
+	// link where one of them waits or is waited on.
+	Deps []DeskDepRow `json:"deps,omitempty"`
+}
+
+// DeskDepRow is a row of desk_task_deps (Issue #296): local-only task TaskGID waits on
+// DependencyGID.
+type DeskDepRow struct {
+	TaskGID       string `json:"task_gid"`
+	DependencyGID string `json:"dependency_gid"`
+	CreatedAt     string `json:"created_at,omitempty"`
+	CreatedBy     string `json:"created_by,omitempty"`
 }
 
 // DeskFieldSet is a local value to set (Issue #151 段 3): Value in the stored form, nil
@@ -301,6 +313,10 @@ type DeskRestored struct {
 	// Moved: tasks put in the default project (作業メモ) or the first section, or made
 	// top-level, since where they were is gone.
 	Moved []string `json:"moved,omitempty"`
+	// DepsDropped is how many links between local-only tasks (Issue #296) were not put
+	// back: the other task is gone or sent, the gids are not of local-only tasks, or a
+	// task would have more than desk.MaxDependencies.
+	DepsDropped int `json:"deps_dropped,omitempty"`
 }
 
 // DeskActivity is a row of desk_activity: who (By, as CreatedBy) did what (Action, the

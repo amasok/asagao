@@ -475,6 +475,9 @@ func TaskBadges(l i18n.Lang, t readmodel.TaskSummary) string {
 	if t.OpenDependencies > 0 && !t.Completed {
 		parts = append(parts, tBadgeWaits.F(l, t.OpenDependencies))
 	}
+	if t.WaitingAgents > 0 && !t.Completed { // a local-only task agents wait on (Issue #296)
+		parts = append(parts, tBadgeAgentWaits.F(l, t.WaitingAgents))
+	}
 	return termsafe.String(strings.Join(parts, " "))
 }
 

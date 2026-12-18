@@ -105,7 +105,7 @@ func TestDeskRefusalsInEnglish(t *testing.T) {
 		t.Errorf("hereCross: %v", err)
 	}
 	u := &DeskUnsupportedError{What: "task", GID: "desk:1", Fields: []string{capability.FieldTags}}
-	if got := u.CLIText(i18n.Ja); got != "ローカルのタスク desk:1 には タグ を設定できません（使えるのは 名前、--notes、完了 (complete / reopen)、--due、--start、種類、担当者）。先に task send で Asana に上げてください" {
+	if got := u.CLIText(i18n.Ja); got != "ローカルのタスク desk:1 には タグ を設定できません（使えるのは 名前、--notes、完了 (complete / reopen)、--due、--start、種類、担当者、前提 (task depend)）。先に task send で Asana に上げてください" {
 		t.Errorf("ja: %q", got)
 	}
 }

@@ -344,6 +344,14 @@ func (r *Relations) SetDependency(ctx context.Context, waitingGID, blockerGID st
 	if err := refuseFields(capability.Task, blockerGID, capability.FieldDependents); err != nil {
 		return err
 	}
+	// Asana's (and local:) only: a local-only task's are its own fields (Issue #296,
+	// UpdateTaskInput); an Asana task does not wait on one
+	if isDesk(waitingGID) {
+		return errDeskDepsHere(waitingGID)
+	}
+	if isDesk(blockerGID) {
+		return errDeskDepsHere(blockerGID)
+	}
 	return r.Store.SetDependencyLocal(ctx, waitingGID, blockerGID, add, r.Clock())
 }
 

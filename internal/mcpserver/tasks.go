@@ -46,6 +46,16 @@ func filterLimit(limit, def int) int {
 func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.CallToolResult, TasksOutput, error) {
 	var where app.Where
 	var err error
+	name := func(n string, set bool) string {
+		if set {
+			return n
+		}
+		return ""
+	}
+	if err := depFilter(in.TaskFilterInput).CheckWith(name("view", in.View != ""), name("group_by", in.GroupBy != ""),
+		name("include_subtasks", in.IncludeSubtasks), name("awaiting_reply", in.AwaitingReply)); err != nil {
+		return nil, TasksOutput{}, err // (Issue #296, design.md 5.2)
+	}
 	if in.AwaitingReply { // Issue #282
 		return s.listAwaiting(ctx, in)
 	}
@@ -246,7 +256,8 @@ func (s *Server) searchTasksAsIs(ctx context.Context, in SearchInput) (*mcp.Call
 	if f.ProjectGID != "" && !local {
 		note, _ = s.openProject(ctx, f.ProjectGID)
 	}
-	if !in.Remote || local || !where.Has(idgid.PlaceAsana) { // remote searches Asana only
+	// remote searches Asana only; not for what only local-only tasks have (Issue #296)
+	if !in.Remote || local || !where.Has(idgid.PlaceAsana) || f.OnlyLocal() {
 		if err := checkNames(); err != nil {
 			return nil, SearchOutput{}, err
 		}
@@ -338,6 +349,19 @@ func (s *Server) filter(ctx context.Context, in TaskFilterInput, where app.Where
 // filterNames is filter; namesLater leaves the tag and the field unchecked against the
 // cache (readmodel.FilterSpec.NamesLater).
 func (s *Server) filterNames(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
+	list, err := s.buildFilter(ctx, in, where, defaultAssignee, defaultCompleted, namesLater)
+	if err != nil {
+		return list, err
+	}
+	return list.WithDeps(depFilter(in)) // (Issue #296)
+}
+
+// depFilter is what in keeps of the dependencies (Issue #296).
+func depFilter(in TaskFilterInput) app.DepFilter {
+	return app.DepFilter{Blocked: in.Blocked, Blocking: in.Blocking, BlockingAgent: in.BlockingAgent}
+}
+
+func (s *Server) buildFilter(ctx context.Context, in TaskFilterInput, where app.Where, defaultAssignee string, defaultCompleted *bool, namesLater bool) (app.TaskList, error) {
 	return s.query().BuildFilterWhere(ctx, readmodel.FilterSpec{
 		NamesLater: namesLater,
 		Assignees:  withSingle(in.Assignee, in.Assignees), DefaultAssignee: defaultAssignee,
@@ -574,6 +598,9 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Completed: in.Completed,
 		Subtype:  in.ResourceSubtype, // a task or a milestone (Issue #293)
 		Assignee: in.Assignee,        // its own: me, agent or none (Issue #296)
+		TaskDeps: app.TaskDeps{ // with the fields, all or none (Issue #296)
+			AddDependencies: in.AddDependencies, RemoveDependencies: in.RemoveDependencies,
+			AddDependents: in.AddDependents, RemoveDependents: in.RemoveDependents},
 	})
 	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && (fe.Field == "due" || fe.Field == "resource_subtype" || fe.Field == "assignee") {
 		name := fe.Field

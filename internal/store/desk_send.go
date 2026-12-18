@@ -224,6 +224,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			}
 			out.KeptLocal = append(out.KeptLocal, t.GID)
 		}
+		// the links between the tasks sent go as Asana's dependencies (Issue #296,
+		// design-send.md 6.2), after their creates
+		if out.DependenciesSent, err = w.queueSentDeps(localOf, nil, now); err != nil {
+			return err
+		}
 		out.TaskGID = localOf[root.GID]
 		return w.log(desk.ActionSend, root.GID, root.ProjectGID, root.Name)
 	})

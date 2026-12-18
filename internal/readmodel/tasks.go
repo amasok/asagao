@@ -76,6 +76,11 @@ type TaskSummary struct {
 	MySection *SectionView `json:"my_section,omitempty"`
 	// OpenDependencies is how many incomplete tasks this task waits for.
 	OpenDependencies int `json:"open_dependencies,omitempty"`
+	// OpenDependents is, for a local-only task (Issue #296), how many incomplete
+	// local-only tasks not sent wait on it; WaitingAgents how many of them are an agent's
+	// (assignee agent).
+	OpenDependents int `json:"open_dependents,omitempty"`
+	WaitingAgents  int `json:"waiting_agents,omitempty"`
 	// CustomFields: in lists, the fields that have a value; in a task's detail, every field
 	// of the task (and of its projects), with the choices of enum fields.
 	CustomFields []CustomFieldView `json:"custom_fields,omitempty"`
@@ -245,12 +250,32 @@ type TaskFilter struct {
 	// AwaitingReply keeps the tasks awaiting the user's reply (Issue #282), newest
 	// question first: app.Query decides it (the store does not look at it). Never saved.
 	AwaitingReply bool `json:"-"`
+	// Blocked keeps the tasks that wait on a dependency not done (Issue #296, design.md
+	// 5.2): Asana's (OpenDependencies) and the local-only ones. Blocking keeps the
+	// local-only tasks an incomplete local-only task waits on, BlockingAgent those an
+	// agent's (assignee agent) waits on; no Asana task nor GitHub item. Never saved.
+	Blocked       bool `json:"-"`
+	Blocking      bool `json:"-"`
+	BlockingAgent bool `json:"-"`
 }
 
 // OnlyLocalAssignees reports whether f's assignees name local-only tasks only, so that it
 // selects no Asana task nor GitHub item (Issue #296).
 func (f TaskFilter) OnlyLocalAssignees() bool {
 	return f.AssigneeLocalValues && len(f.AssigneeGIDs) == 0
+}
+
+// OnlyLocal reports whether f selects local-only tasks only (Issue #296): its assignees
+// are local-only ones, or it keeps the tasks others wait on (Blocking, BlockingAgent).
+func (f TaskFilter) OnlyLocal() bool {
+	return f.OnlyLocalAssignees() || f.Blocking || f.BlockingAgent
+}
+
+// LocalOnlyValues reports whether f asks for something only local-only tasks have (an
+// assignee agent or none, Blocking, BlockingAgent): a list without where then reads the
+// local-only tasks too, and one of Asana's or GitHub's only is refused (design.md 5.1).
+func (f TaskFilter) LocalOnlyValues() bool {
+	return f.AssigneeLocalValues || f.Blocking || f.BlockingAgent
 }
 
 // FieldMatch keeps tasks whose custom field Field (its gid or name) has one of Values (its
@@ -328,6 +353,11 @@ type DependencyView struct {
 	ResourceSubtype string `json:"resource_subtype,omitempty"`
 	// Pending: the link was added here and not sent yet.
 	Pending bool `json:"pending,omitempty"`
+	// SentTo is, for a local-only task's dependency sent to Asana (Issue #296), the
+	// Asana task it was sent as: whether it is done is that task's in the cache, and
+	// NotInCache says the cache does not have it (not synced: taken as not done).
+	SentTo     string `json:"sent_to,omitempty"`
+	NotInCache bool   `json:"not_in_cache,omitempty"`
 }
 
 // FieldOption is a choice of an enum / multi_enum field that tasks in the store use, for

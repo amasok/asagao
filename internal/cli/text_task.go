@@ -87,6 +87,10 @@ var (
 	tRowApproval     = i18n.New("承認", "Approval")
 	tRowWaitingOn    = i18n.New("待っている", "Waiting on")
 	tRowBlocking     = i18n.New("待たれている", "Blocking")
+	// a local-only task's dependency sent to Asana (Issue #296)
+	tRowDepAsana        = i18n.New("Asana で待ち", "waiting in Asana")
+	tRowDepAsanaUnknown = i18n.New("Asana で待ち (同期していないので分かりません。asagao task depend %s --remove %s で外せます)",
+		"waiting in Asana (not synced, so not known; asagao task depend %s --remove %s takes it off)")
 	tRowDetached     = i18n.New("%s (使えなくなったフィールド。消せるだけ)", "%s (a field it can no longer have; it can only be cleared)")
 	tShowSubtasks    = i18n.New("サブタスク (%d)", "Subtasks (%d)")
 	tShowComments    = i18n.New("コメント (%d)", "Comments (%d)")
