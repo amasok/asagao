@@ -112,6 +112,9 @@ func PrivateSubdir(dir, name string) (string, error) {
 	case fi.Mode().Perm()&0o022 != 0:
 		return "", i18n.Errorf(tBadDir, real, i18n.Errorf(tTooOpen))
 	}
+	if err := safeAncestors(real); err != nil {
+		return "", err
+	}
 	sub := filepath.Join(real, name)
 	if err := os.Mkdir(sub, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", i18n.Errorf(tBadDir, sub, err)
@@ -120,6 +123,24 @@ func PrivateSubdir(dir, name string) (string, error) {
 		return "", i18n.Errorf(tBadDir, sub, err)
 	}
 	return sub, nil
+}
+
+// safeAncestors checks the folders above real (a path with no symbolic links): none may
+// be written to by others without the sticky bit (like /tmp's), else someone else could
+// rename real, or a folder on the way, and put their own in its place (Issue #299).
+func safeAncestors(real string) error {
+	for d := filepath.Dir(real); ; d = filepath.Dir(d) {
+		fi, err := os.Stat(d)
+		if err != nil {
+			return i18n.Errorf(tBadDir, d, err)
+		}
+		if fi.Mode().Perm()&0o022 != 0 && fi.Mode()&fs.ModeSticky == 0 {
+			return i18n.Errorf(tBadDir, d, i18n.Errorf(tOpenParent))
+		}
+		if p := filepath.Dir(d); p == d {
+			return nil
+		}
+	}
 }
 
 // RemoveStaleSocket removes the socket at path left behind by a server that ended, before

@@ -865,6 +865,57 @@ func TestAttackNamedSocketPathBecomesAFolder(t *testing.T) {
 	}
 }
 
+// A file or a symbolic link put at the socket's path is not removed: the TUI gives up at
+// once, as Listen does not remove them either (Issue #299).
+func TestAttackNamedSocketPathBecomesAFileOrLink(t *testing.T) {
+	setVar(t, &WatchEvery, 20*time.Millisecond)
+	setVar(t, &RemakeEvery, time.Second)
+	for _, kind := range []string{"file", "link"} {
+		dir := shortDir(t)
+		events := make(chan Event, 4)
+		l, lock := startNamed(t, dir, events)
+		p := l.Path()
+		tmp := filepath.Join(dir, "x.tmp")
+		target := filepath.Join(shortDir(t), "theirs")
+		if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if kind == "file" {
+			if err := os.WriteFile(tmp, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.Symlink(target, tmp); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if err := os.Rename(tmp, p); err != nil { // in one step: never missing
+			t.Fatal(err)
+		}
+		select {
+		case e := <-events:
+			if e != EventGaveUp {
+				t.Fatalf("%s: event %v", kind, e)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: did not give up", kind)
+		}
+		if d := time.Since(start); d >= RemakeEvery {
+			t.Errorf("%s: gave up after %v: tried again", kind, d)
+		}
+		if fi, err := os.Lstat(p); err != nil {
+			t.Errorf("%s: removed: %v", kind, err)
+		} else if (kind == "link") != (fi.Mode()&os.ModeSymlink != 0) {
+			t.Errorf("%s: replaced: %v", kind, fi.Mode())
+		}
+		if b, err := os.ReadFile(target); err != nil || string(b) != "keep" {
+			t.Errorf("%s: the link's target changed: %q %v", kind, b, err)
+		}
+		if lock.held() {
+			t.Errorf("%s: the lock is still held", kind)
+		}
+	}
+}
+
 func TestAttackCloseKeepsAReplacedSocket(t *testing.T) {
 	for _, named := range []bool{false, true} {
 		dir := shortDir(t)

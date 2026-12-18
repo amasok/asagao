@@ -545,6 +545,9 @@ func (l *Listener) verify() bool {
 			l.event(EventRemade)
 			return true
 		}
+		if errors.As(err, new(errNotOurs)) {
+			break // what is there is not removed: no use trying again
+		}
 	}
 	l.lnMu.Lock()
 	if l.closed {
@@ -579,14 +582,19 @@ func (l *Listener) remake() (closed bool, err error) {
 	if err := checkDir(l.o.Dir); err != nil {
 		return false, err
 	}
-	if fi, err := os.Lstat(l.path); err == nil && fi.IsDir() {
-		return false, i18n.Errorf(tBadInfo)
-	}
-	if err := os.Remove(l.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, err
+	// Only a socket of the user's own is removed, like Listen's (Issue #299): anything
+	// else (a file, a link, a folder, someone else's) is not made again over.
+	if err := webctl.RemoveStaleSocket(l.path); err != nil {
+		return false, errNotOurs{err}
 	}
 	return false, l.listen()
 }
+
+// errNotOurs is remake's error when what is at the socket's path is not a socket of the
+// user's own: it is left as it is and the TUI gives up.
+type errNotOurs struct{ error }
+
+func (e errNotOurs) Unwrap() error { return e.error }
 
 func (l *Listener) event(e Event) {
 	if l.o.OnEvent != nil {
