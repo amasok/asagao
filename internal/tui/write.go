@@ -238,6 +238,8 @@ const (
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
 	promptViewName         // the name of a new named view of the project (views.go)
 	promptProposalName     // the name of a proposal to make (proposals.go)
+
+	promptEnd // (not an input: past the last one, for the test that sorts them all, arrive.go composing)
 )
 
 type outboxCounts struct{ pending, conflict, failed int }

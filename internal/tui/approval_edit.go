@@ -719,7 +719,7 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		path = p
 	}
 	id, seq := v.id, e.seq
-	return m.deps.RunEditor(path, func(err error) tea.Msg { return apvEditorDoneMsg{id: id, seq: seq, path: path, err: err} })
+	return m.runEditor(path, func(err error) tea.Msg { return apvEditorDoneMsg{id: id, seq: seq, path: path, err: err} })
 }
 
 // onApvEditorDone reads the file of a change back into its draft. One that cannot be read

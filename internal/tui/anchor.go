@@ -742,7 +742,7 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tAnchorEditFailed.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
-		return m.deps.RunEditor(msg.path, func(err error) tea.Msg {
+		return m.runEditor(msg.path, func(err error) tea.Msg {
 			return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, send: msg.send, err: err}
 		}), true
 	case anchorEditDoneMsg:

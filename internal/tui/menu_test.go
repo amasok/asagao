@@ -87,6 +87,9 @@ func menuFitsAndReaches(t *testing.T, h *harness, sz [2]int) {
 	}
 	all := strings.Join(screens, "\n")
 	for _, a := range entries {
+		if a.key == "" {
+			continue // (a key of its own only, not in the menu: mark_down, open_arrived)
+		}
 		if !strings.Contains(all, menuEntry(a)) {
 			t.Errorf("%q (%s) is on no page of the menu", a.label, a.key)
 		}

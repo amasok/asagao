@@ -73,7 +73,19 @@ type approvalUI struct {
 	chosen, armed string
 	openPending   bool // ! opened it: the first read of the list chooses the cursor's
 	listTop       int  // the first approval shown above (it scrolls)
+
+	// want is the approval another process asked to open (asagao open --approval; arrive.go,
+	// Issue #297 design.md 2.3): the first read of the list (wantPending) puts the cursor on
+	// it, but it is not chosen (a on the list only says to look first) until a key chooses.
+	// Until settleUntil the keys that decide (approvalSettleKeys) are not taken.
+	want        string
+	wantPending bool
+	settleUntil time.Time
 }
+
+// approvalSettleKeys are the keys not taken right after another process opened the
+// approvals (a key being typed does not decide on the screen that replaced it).
+var approvalSettleKeys = []string{"a", "enter", "d", "x", "e", "y", "space"}
 
 // approvalView is the screen of one approval, or its preview below the list.
 type approvalView struct {
@@ -427,6 +439,17 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 	case id != prevID: // not moved by a key: not chosen, not armed
 		m.apv.armed, m.apv.chosen = "", ""
 	}
+	if m.apv.wantPending { // (opened by another process: arrive.go)
+		m.apv.wantPending = false
+		if i := m.approvalIndex(m.apv.want); i >= 0 {
+			m.apv.cursor = i
+			m.showApprovalCursor()
+		} else {
+			m.status = tArriveNoApproval.F(m.lang, shortApproval(m.apv.want))
+			m.apv.want = ""
+		}
+		m.apv.chosen, m.apv.armed = "", ""
+	}
 	for id := range m.apv.picked {
 		if i := m.approvalIndex(id); i < 0 || !choosable(list[i]) {
 			delete(m.apv.picked, id)
@@ -475,6 +498,9 @@ func (m *Model) chosenApprovals() []string {
 // handleApprovalKey is a key of the outbox overlay while it shows the approvals (or the
 // screen of one, or asks whether to discard).
 func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
+	if m.deps.Now().Before(m.apv.settleUntil) && slices.Contains(approvalSettleKeys, key) {
+		return m, nil // (just opened by another process: a key being typed decides nothing)
+	}
 	if m.apv.asking {
 		return m, nil // (what d would discard is being read)
 	}
@@ -549,6 +575,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		it := m.apv.items[m.apv.cursor]
+		m.apv.want = "" // (opened to be read: chosen by the key)
 		m.apv.queue, m.apv.pos, m.apv.total = nil, 1, 1
 		if buildFailed(it) { // to see what it holds and discard it (Issue #294)
 			return m, m.openFailed(it.ID)
@@ -569,6 +596,11 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		}
 		return m, m.openApproval(it.ID)
 	case "a":
+		if w := m.apv.want; w != "" && w == m.cursorApprovalID() && !m.anyPicked() {
+			// opened by another process: not approved before the user chose it (arrive.go)
+			m.status = tArriveApprovalLook.In(m.lang)
+			return m, nil
+		}
 		if split && !m.anyPicked() { // the one whose preview is shown, at once
 			return m, m.approveFromPreview()
 		}

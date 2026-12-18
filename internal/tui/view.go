@@ -27,6 +27,8 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "asagao"
+	// the tab brought to the front counts as the user's input (arrive.go, Issue #297)
+	v.ReportFocus = m.deps.LastInput != nil
 	// The mouse only while the chooser of what is shown is open (design-picker.md 3.1): a
 	// drag reorders its items. Elsewhere the terminal keeps its own selection of text.
 	if m.picker != nil && m.picker.kind == pickCardFields {
@@ -555,7 +557,19 @@ func (m *Model) renderHeader() string {
 	return ansi.Truncate(s, m.width, "")
 }
 
+// renderFooter is the bottom line, with the mark of a place another process handed the TUI
+// on its right, or the question whether to move to it (arrive.go).
 func (m *Model) renderFooter() string {
+	s := m.renderFooterLines()
+	if m.arrive.held == nil && m.arrive.askFor == nil {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	lines[len(lines)-1] = m.arriveFooter(lines[len(lines)-1])
+	return strings.Join(lines, "\n")
+}
+
+func (m *Model) renderFooterLines() string {
 	if m.prompt.mode != promptNone {
 		// the width of what is typed: the line less the prompt before it
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
@@ -582,6 +596,9 @@ func (m *Model) renderFooter() string {
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+	}
+	if n := m.arrive.notice; n != "" { // the name was let go (arrive.go): said until restarted
+		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
 	if m.showing(overlayMenu) {
 		hint := tMenuFooter.In(m.lang)

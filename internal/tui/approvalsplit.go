@@ -110,6 +110,7 @@ func (m *Model) chooseApproval() tea.Cmd {
 		m.apv.armed = ""
 	}
 	m.apv.chosen = id
+	m.apv.want, m.apv.wantPending = "", false // (chosen by a key now: arrive.go)
 	if p := m.cursorPreview(); p != nil {
 		p.top = 0
 	}
