@@ -20,8 +20,8 @@ import (
 // program (tui.Arrived). A TUI started with --name holds the name's lock while it runs.
 
 var (
-	tTUIBadName = i18n.New("--name に使えるのは英数字と - _ . だけです (64 文字まで)",
-		"--name may use only letters, digits and - _ . (at most 64)")
+	tTUIBadName = i18n.New("--name に使えるのは英数字と - _ . だけです (最初は英数字、64 文字まで)",
+		"--name may use only letters, digits and - _ . (starting with a letter or a digit, at most 64)")
 	tTUINameRunning = i18n.New("名前 %[1]s の asagao はもう動いています (pid %[2]d)。そちらに開くには asagao open --name %[1]s --task …",
 		"asagao named %[1]s is already running (pid %[2]d): to open in it, asagao open --name %[1]s --task …")
 	tTUINameRunningNoPID = i18n.New("名前 %[1]s の asagao はもう動いています。そちらに開くには asagao open --name %[1]s --task …",

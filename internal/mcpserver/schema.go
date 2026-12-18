@@ -2,11 +2,13 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -45,13 +47,30 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 	if _, remote := remoteWriteTools[name]; remote && s.PullOnly && !s.ReadOnly {
 		t.Description += pullOnlyToolNote.In(i18n.En) // Issue #272: "sent at once" above does not hold here
 	}
+	_, laned := remoteWriteTools[name]
+	if laned {
+		t.InputSchema = withLane[In](t.InputSchema) // Issue #303
+	}
 	t.OutputSchema = nil
 	// Out is given to the SDK as any, so that it makes no schema of it (mcp.AddTool).
 	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		// The record of the writes (audit.go): who calls, one call, and its note.
+		// The record of the writes (audit.go): who calls, one call, and its note. The lane
+		// of a tool that may queue an approval (Issue #303): the call's, else the server's;
+		// one not well formed writes nothing, whether approval is required or not.
 		notes := &auditNotes{}
-		ctx = s.auditCall(ctx, name, notes)
-		res, out, err := h(ctx, req, in)
+		lane, laneErr := s.Lane, error(nil)
+		if laned {
+			lane, laneErr = s.callLane(req)
+		}
+		ctx = s.auditCall(ctx, name, lane, notes)
+		var res *mcp.CallToolResult
+		var out Out
+		var err error
+		if laneErr != nil {
+			err = laneErr
+		} else {
+			res, out, err = h(ctx, req, in)
+		}
 		// The call ended: its writes awaiting approval are said, and their approval sealed
 		// (Issue #246).
 		if err == nil {
@@ -71,6 +90,58 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 		}
 		return res, out, err
 	})
+}
+
+// laneArg is the argument lane of the tools that may queue an approval (Issue #303,
+// design.md 2.2): not a field of their inputs, so that the read tools sharing a type
+// never show it; addTool adds it to their schemas and reads it from the call.
+const laneArg = "lane"
+
+const laneDesc = "optional: the lane of the approval this call may queue (letters, digits, - _ ., starting with a letter or a digit, at most 64), " +
+	"so that the user's TUI or web page of that lane shows it; it overrides the server's asagao mcp --lane. " +
+	"Only a label to filter by: it is not checked and changes nothing else. Kept nowhere when the write does not wait for approval"
+
+// withLane is the input schema of In (sc, or the one the SDK makes) with the argument lane.
+func withLane[In any](sc any) *jsonschema.Schema {
+	var s *jsonschema.Schema
+	switch v := sc.(type) {
+	case nil:
+		var err error
+		if s, err = jsonschema.For[In](&jsonschema.ForOptions{}); err != nil {
+			panic("mcpserver: input schema: " + err.Error())
+		}
+	case *jsonschema.Schema:
+		s = v
+	default:
+		panic("mcpserver: input schema of a write tool is not a *jsonschema.Schema")
+	}
+	if _, ok := s.Properties[laneArg]; ok {
+		panic("mcpserver: input already has " + laneArg)
+	}
+	if s.Properties == nil {
+		s.Properties = map[string]*jsonschema.Schema{}
+	}
+	n := 64
+	s.Properties[laneArg] = &jsonschema.Schema{Type: "string", MaxLength: &n, Description: laneDesc}
+	return s
+}
+
+// callLane is the lane of the call req: its argument lane when given (not ""), else the
+// server's (--lane). approval.ErrBadLane when the argument is not a lane.
+func (s *Server) callLane(req *mcp.CallToolRequest) (string, error) {
+	if req == nil || req.Params == nil || len(req.Params.Arguments) == 0 {
+		return s.Lane, nil
+	}
+	var args struct {
+		Lane *string `json:"lane"`
+	}
+	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil || args.Lane == nil || *args.Lane == "" {
+		return s.Lane, nil // (the SDK checked the arguments against the schema already)
+	}
+	if !approval.ValidLane(*args.Lane) {
+		return "", approval.ErrBadLane
+	}
+	return *args.Lane, nil
 }
 
 // cleanNote drops the terminal control characters from the Note of *out, a struct or a

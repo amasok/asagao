@@ -67,6 +67,9 @@ type app struct {
 	// approval, as [write] approval = "required" does (Issue #250, audit.go).
 	requireApproval    bool
 	envRequireApproval bool
+	// laneFlag is --lane; lane the lane the call's approvals take, decided once by
+	// decideLane from it and ASAGAO_LANE (Issue #303, lane.go; "" for none).
+	laneFlag, lane string
 	// watch replaces the waits and the clock of watch (tests; nil: the real ones).
 	watch *watchHooks
 }
@@ -143,6 +146,9 @@ func newRoot(a *app) *cobra.Command {
 			if err := a.decideRequireApproval(cmd); err != nil {
 				return err
 			}
+			if err := a.decideLane(cmd); err != nil {
+				return err
+			}
 			a.startAudit(cmd)
 			return nil
 		},
@@ -150,6 +156,7 @@ func newRoot(a *app) *cobra.Command {
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "Print the result as JSON")
 	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
 	root.PersistentFlags().BoolVar(&a.requireApproval, "require-approval", false, `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`)
+	root.PersistentFlags().StringVar(&a.laneFlag, "lane", "", "Label the approvals this call queues with this lane (letters, digits and - _ ., starting with a letter or a digit; at most 64), so that the user may see them by lane; also ASAGAO_LANE (the flag wins). Only a label: it is not checked. CLI and MCP only (asagao mcp --lane is the server's)")
 	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
 	root.Flags().StringVar(&a.startProject, "project", "", "Start the TUI at this project: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
 	root.Flags().StringVar(&a.startView, "view", "", "Apply this named view of the project the TUI starts at (with --project or --task)")

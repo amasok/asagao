@@ -20,6 +20,8 @@ type approvalFields struct {
 	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
 	ApprovalID       string `json:"approval_id,omitempty"`
 	Fingerprint      string `json:"fingerprint,omitempty"`
+	// Lane is the approval's lane (Issue #303; absent for none).
+	Lane string `json:"lane,omitempty"`
 }
 
 // awaiting reports whether the command (ctx) queued its writes awaiting approval: its
@@ -33,6 +35,6 @@ func (a *app) awaiting(ctx context.Context, st *Local, done string) (approvalFie
 		return approvalFields{}, "", false
 	}
 	fp := approval.ShortFingerprint(call.Fingerprint)
-	return approvalFields{AwaitingApproval: true, ApprovalID: call.ID, Fingerprint: fp},
+	return approvalFields{AwaitingApproval: true, ApprovalID: call.ID, Fingerprint: fp, Lane: call.Lane},
 		tAwaitingApproval.F(a.lang, done, call.ID, fp), true
 }

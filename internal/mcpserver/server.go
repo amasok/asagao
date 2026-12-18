@@ -161,6 +161,9 @@ type Server struct {
 	// RequireApproval is `asagao mcp --require-approval` (Issue #246): the writes wait for
 	// the user's approval whatever [write] approval says (which also makes them wait).
 	RequireApproval bool
+	// Lane is `asagao mcp --lane` or ASAGAO_LANE (Issue #303): the lane of the approvals
+	// the calls queue when they give none ("" for none; the entry point checked it).
+	Lane string
 	// AllowWrite is `asagao mcp --allow-write` (Issue #188, allow.go): the writes allowed;
 	// nil allows every write. The write tools it does not allow are not listed and are
 	// refused by name.

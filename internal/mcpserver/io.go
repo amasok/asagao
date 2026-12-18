@@ -206,6 +206,8 @@ type SendCommentToAsanaOutput struct {
 	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
 	ApprovalID       string `json:"approval_id,omitempty"`
 	Fingerprint      string `json:"fingerprint,omitempty"`
+	// Lane is the lane of the approval (Issue #303; absent for none).
+	Lane string `json:"lane,omitempty"`
 }
 
 type AddLocalCommentInput struct {
@@ -458,6 +460,8 @@ type WriteOutput struct {
 	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
 	ApprovalID       string `json:"approval_id,omitempty"`
 	Fingerprint      string `json:"fingerprint,omitempty"`
+	// Lane is the lane of the approval (Issue #303; absent for none).
+	Lane string `json:"lane,omitempty"`
 }
 
 type UsersOutput struct {

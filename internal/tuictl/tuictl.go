@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/repoctx"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -187,18 +188,17 @@ var (
 	tNotUnix     = i18n.New("この OS では動いている TUI に渡せません", "a running TUI cannot be reached on this system")
 	tLongPath    = i18n.New("ソケットのパス %s が長すぎます (%d バイトまで)", "the socket's path %s is too long (at most %d bytes)")
 	tNoPeerCheck = i18n.New("この OS ではソケットの相手を確かめられません", "the socket's other end cannot be checked on this system")
-	tBadName     = i18n.New("TUI の名前に使えるのは英数字と - _ . だけです (64 文字まで)", "a TUI's name may use only letters, digits and - _ . (at most 64)")
+	tBadName     = i18n.New("TUI の名前に使えるのは英数字と - _ . だけです (最初は英数字、64 文字まで)", "a TUI's name may use only letters, digits and - _ . (starting with a letter or a digit, at most 64)")
 	tNoLock      = i18n.New("名前のロックを持っていません", "the name's lock is not held")
 	tBadDir      = i18n.New("TUI のソケットのフォルダ %s を使えません (自分だけが使えるフォルダにしてください)", "the folder of the TUIs' sockets %s cannot be used (make it a folder only the user may use)")
 	tBadLock     = i18n.New("名前のロック %s を使えません", "the name's lock %s cannot be used")
 	tBadInfo     = i18n.New("TUI の待ち受けの情報が正しくありません", "the TUI's information for its socket is not valid")
 )
 
-var nameRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
-
-// ValidName reports whether name may name a TUI: 1 to 64 ASCII letters, digits, '-', '_'
-// and '.'. Names are compared exactly (Prj and prj are two names).
-func ValidName(name string) bool { return nameRE.MatchString(name) }
+// ValidName reports whether name may name a TUI: the form of the approvals' lanes
+// (approval.ValidLane, Issue #303), 1 to 64 ASCII letters, digits, '-', '_' and '.',
+// starting with a letter or a digit. Names are compared exactly (Prj and prj are two names).
+func ValidName(name string) bool { return approval.ValidLane(name) }
 
 // NameKey is the key of name in its socket's and lock's file names: the first 16 bytes of
 // its SHA-256, in hex (32 characters). Not the name itself: a long name would pass the

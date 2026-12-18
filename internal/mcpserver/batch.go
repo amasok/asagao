@@ -39,6 +39,7 @@ type WriteBatchOutput struct {
 	AwaitingApproval bool                   `json:"awaiting_approval,omitempty"`
 	ApprovalID       string                 `json:"approval_id,omitempty"`
 	Fingerprint      string                 `json:"fingerprint,omitempty"`
+	Lane             string                 `json:"lane,omitempty"`
 	DryRun           bool                   `json:"dry_run,omitempty"`
 	Confirm          string                 `json:"confirm,omitempty"`
 	Writes           []app.BatchWriteResult `json:"writes"`

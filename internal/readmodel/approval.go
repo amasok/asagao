@@ -10,8 +10,11 @@ type ApprovalItem struct {
 	Summary     string `json:"summary"`
 	Fingerprint string `json:"fingerprint"`
 	CreatedBy   string `json:"created_by"`
-	CreatedAt   string `json:"created_at"`
-	State       string `json:"state"`
+	// Lane is the lane the agent gave when it asked (Issue #303: "" for none, always in
+	// the JSON): only a label to filter by, never checked, never who asked.
+	Lane      string `json:"lane"`
+	CreatedAt string `json:"created_at"`
+	State     string `json:"state"`
 	// ScopeName is the name of the workspace Scope is in the cache ("" when it is not).
 	ScopeName string `json:"scope_name,omitempty"`
 	// Reason is why it is held or failed ("" in the other states).

@@ -141,6 +141,7 @@ type SendToGitHubOutput struct {
 	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
 	ApprovalID       string `json:"approval_id,omitempty"`
 	Fingerprint      string `json:"fingerprint,omitempty"`
+	Lane             string `json:"lane,omitempty"`
 }
 
 func (s *Server) addGitHubSendTool(srv *mcp.Server) {

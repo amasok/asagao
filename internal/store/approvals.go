@@ -238,9 +238,9 @@ func inFoldScope(ctx context.Context, op Op) bool {
 // queueOp prepares the new entry op of a Queue context (decision d): it joins its
 // approval (made with its first entry), waits for approval, and gets the next number.
 func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error {
-	var sealed, state, by string
+	var sealed, state, by, lane string
 	var building int
-	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building)
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building, lane FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building, &lane)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := createApprovalTx(ctx, tx, d, op); err != nil {
@@ -248,7 +248,7 @@ func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error
 		}
 	case err != nil:
 		return err
-	case sealed != "" || state != approval.StateAwaiting || by != d.By || building == approval.BuildFailed:
+	case sealed != "" || state != approval.StateAwaiting || by != d.By || lane != d.Lane || building == approval.BuildFailed:
 		return approval.ErrSealed
 	}
 	var seq int
@@ -263,10 +263,10 @@ func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error
 // checkOpen refuses a change of the entries of approval d once it is sealed or no longer
 // awaiting (approval.ErrSealed).
 func checkOpen(ctx context.Context, tx *sql.Tx, d approval.Decision) error {
-	var sealed, state, by string
+	var sealed, state, by, lane string
 	var building int
-	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By || building == approval.BuildFailed) {
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building, lane FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building, &lane)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By || lane != d.Lane || building == approval.BuildFailed) {
 		return approval.ErrSealed
 	}
 	return err
@@ -289,6 +289,11 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 	if err != nil {
 		return err
 	}
+	// the lane is the agent's, checked by the entry point already: checked again, so that
+	// the column holds only "" or approval.ValidLane whatever calls this (design.md 3.2)
+	if err := approval.CheckLane(d.Lane); err != nil {
+		return err
+	}
 	building := approval.BuildDone
 	if d.Building {
 		building = approval.BuildBuilding
@@ -301,9 +306,9 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 		scope = approvalScopeTx(ctx, tx, op)
 		_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&account)
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account, rationale, building)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account,
-		encodeRationale(rationale), building)
+	_, err = tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account, rationale, building, lane)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account,
+		encodeRationale(rationale), building, d.Lane)
 	return err
 }
 

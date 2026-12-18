@@ -107,13 +107,13 @@ func TestAuditMCPNoRefusedAfterAWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	s := auditServer(t, path)
 	notes := &auditNotes{}
-	ctx := s.auditCall(context.Background(), "update_task", notes)
+	ctx := s.auditCall(context.Background(), "update_task", "", notes)
 	_ = (*audit.Log)(nil).Write(ctx, audit.Record{Event: audit.EventQueued}) // a line of the call
 	s.auditDone(ctx, "update_task", nil, nil, errors.New("failed after"), notes)
 	if ls := auditLines(t, path); len(ls) != 0 {
 		t.Fatalf("lines = %v", ls)
 	}
-	ctx = s.auditCall(context.Background(), "update_task", notes)
+	ctx = s.auditCall(context.Background(), "update_task", "", notes)
 	s.auditDone(ctx, "update_task", nil, nil, errors.New("failed before"), notes)
 	if ls := auditLines(t, path); len(ls) != 1 || ls[0]["event"] != "refused" {
 		t.Fatalf("lines = %v", ls)

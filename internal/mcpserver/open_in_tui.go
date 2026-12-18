@@ -27,7 +27,7 @@ var (
 	tOpenApprovalAnd = i18n.New("approval は task・project・view と一緒に使えません", "approval cannot be given with task, project or view")
 	tOpenBadApproval = i18n.New("approval には承認の ID (apv_…) を渡してください", "approval takes an approval's ID (apv_…)")
 	tOpenNameAndTo   = i18n.New("name と to_pid は一緒に使えません", "name cannot be given with to_pid")
-	tOpenBadName     = i18n.New("name は asagao --name で付けた名前 (英数字と . _ -、64 文字まで) です", "name is the name given with asagao --name (letters, digits, . _ -, at most 64)")
+	tOpenBadName     = i18n.New("name は asagao --name で付けた名前 (英数字と . _ -、最初は英数字、64 文字まで) です", "name is the name given with asagao --name (letters, digits, . _ -, starting with a letter or a digit, at most 64)")
 	tOpenBadPID      = i18n.New("to_pid には pid (正の数) を渡してください", "to_pid takes a pid (a positive number)")
 )
 

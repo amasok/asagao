@@ -70,7 +70,7 @@ asagao --name prj-security --project "Security audit"  # start it with a name
 asagao open --name prj-security --task 1203455468597469  # hand it to that TUI only
 ```
 
-- A name is 1 to 64 letters, digits, `-`, `_` and `.`. Upper and lower case make different names. It is not shown on the bottom line nor the header (`--list` shows it).
+- A name is 1 to 64 letters, digits, `-`, `_` and `.`, starting with a letter or a digit. Upper and lower case make different names. It is not shown on the bottom line nor the header (`--list` shows it).
 - When no TUI of the name given with `--name` runs, it ends with exit code 3, and never hands it to another TUI.
 - When a TUI of the name runs already, `asagao --name <name>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --name …"). The name is let go when the TUI ends (even when it crashes).
 - A named TUI is never chosen by an `asagao open` without a name (only `--name` or `--to` reach it).

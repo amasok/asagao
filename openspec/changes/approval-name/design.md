@@ -29,7 +29,7 @@
   - 起動の `--lane` だけだと、`claude mcp add -s user` (利用者のどのプロジェクトでも同じ起動) では分けられない (docs/mcp.md の登録の例の多くがこれ)。1 回ごとの引数があれば、エージェントが自分のプロジェクトのレーンを渡せる。
 - 承認が要らない呼び出し (`approval = off`) ではレーンは使わず、どこにも残さない。答えにも出さない。
 - `--read-only` でも引数は受ける (書き込みの道具が無いので出番がないだけ)。
-- **作り方**: `auditCall` は引数を受け取らないので、`schema.go` の `addTool` の中で呼び出しの引数から `lane` を読み、`ValidLane` で確かめてから `auditCall` にレーンを渡す。入力の型は `additionalProperties: false` なので、承認待ちに積みうる道具の入力の型に `Lane` の項目を足す (共有の型を使う読む道具には出さないよう、書き込みの型にだけ埋め込む)。`write_batch` は全体の引数でだけ受け、1 件ごとの `args` には受けない (1 つの承認にレーンは 1 つ)。
+- **作り方**: `auditCall` は引数を受け取らないので、`schema.go` の `addTool` の中で呼び出しの引数から `lane` を読み、`ValidLane` で確かめてから `auditCall` にレーンを渡す。入力の型は `additionalProperties: false` なので、`addTool` が承認待ちに積みうる道具の入力の schema に `lane` を足す (入力の型には足さないので、型を共有する読む道具には出ない)。`write_batch` は全体の引数でだけ受け、1 件ごとの `args` には受けない (1 つの承認にレーンは 1 つ)。
 - **`--allow-write`**: `lane` は許可の対象にしない。`allow.go` の `updateTaskAlways` に入れ、`--allow-write update_task:due_on` でもレーン付きの `update_task` が通り、`update_task:lane` という許可は、いつも許す引数として断る (`tErrAllowAlways`)。
 
 ### 2.3 CLI

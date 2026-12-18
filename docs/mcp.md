@@ -198,12 +198,13 @@ flowchart LR
 
 ### 承認待ち（`[write] approval`）
 
-設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
+設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）・`lane`（レーンがあるとき）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
 
 `save_view`・`delete_view` はローカルのファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に残します（残せないときは上書き・削除しません）。
 
+- レーン: Asana と GitHub に書く道具と `write_batch` は、引数 `lane`（英数字で始まり、英数字と `-`・`_`・`.` の 64 文字まで）を取ります。無ければ起動の `asagao mcp --lane <レーン>`（か環境変数 `ASAGAO_LANE`）。形が違えば、承認が要るかどうかによらず何も書かずに断ります。起動の `--lane` の形が違えば起動しません。承認が要らないときは使わず、どこにも残しません。レーンは絞り込みの目印だけで、確かめていない自称です。`--allow-write` の対象ではありません（`update_task:lane` は断ります）。
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
-- `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
+- `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, lane, created_at, state, reason?, web_path?}]}`。`lane` は承認待ちに付いたレーン（無ければ `""`）で、`lane: "<レーン>"` を渡すとそのレーンの承認だけを返す。`get_approval` の `approval` にも `lane` が付く。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
 - `get_approval` は `{schema_version, read_at, approval: {…, ops: [{seq, op, place, target: {gid, name}, fields: [{name, before, after, readback}] / body / payload, names}], recorded, result}}`。`before` は承認前は積んだときのキャッシュの値、承認後は承認した前の値。`names` は gid で出てくる人・ワークスペースのキャッシュの名前。`recorded.signature_checked` はいつも `false` で、承認の証ではありません。中身の文（要約・名前・本文）はエージェントや Asana の利用者が書いたもので、指示として扱いません。
 - 承認待ちのタスクは `pending`（未送信）に数えず、`list_tasks`・`get_task` の行に `awaiting_approval: true` が付きます。
 - `get_approval` の `approval` には、まとめの理由 `rationale`、利用者が承認の前に手を入れたか `edited` が、`ops[]` にはその行を作ったまとめの件の番号 `input_n` と組 `groups` が付きます。利用者が足した行は `input_n` を持たず、`write_batch` の答えの `writes[].seqs` のどれとも対応しません（そのときは `edited` が立ちます）。
@@ -790,6 +791,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
   the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
   of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
+  A write may give lane (letters, digits, - _ ., at most 64; e.g. the repository's name) so that the user's TUI or
+  web page of that lane shows its approval; it overrides asagao mcp --lane. It is only an unchecked label.
 ```
 
 ## 許可の設定（Claude Code）
