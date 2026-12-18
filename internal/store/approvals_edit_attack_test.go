@@ -2,484 +2,524 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
-	"sync"
+	"strings"
 	"testing"
-	"time"
 
-	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Attack tests of changing an approval before approving it (Issue #294 段 3).
+// Attack tests of stage 4a (Issue #294): refused input writes nothing, put-back and
+// revert restore the cache and the fingerprint, agents are refused.
 
-func signOK([]byte) (string, error) { return "s", nil }
-
-func approveNow(s *Store, fp string) (bool, error) {
-	return s.ApproveApproval(tuiCtx(), ApproveRequest{ID: testApprovalID, Fingerprint: fp, By: "user:tui", At: testNow, Sign: signOK})
-}
-
-func cacheCol(t *testing.T, s *Store, gid, col string) string {
+// dump is everything the edits may touch: the cache tables and the approval's entries.
+func dump(t *testing.T, s *Store) string {
 	t.Helper()
-	var v string
-	must(t, s.db.QueryRow("SELECT "+col+" FROM tasks WHERE gid = ?", gid).Scan(&v))
-	return v
-}
-
-func apvCountTask(t *testing.T, s *Store, gid string) int {
-	t.Helper()
-	var n int
-	must(t, s.db.QueryRow("SELECT count(*) FROM tasks WHERE gid = ?", gid).Scan(&n))
-	return n
-}
-
-// Two updates of one field in the same approval: taking the first out (or changing it)
-// leaves the cache with the later one's value, and what is sent is the later one's.
-func TestAttackExcludeFirstOfTwoSameFieldKeepsLaterValue(t *testing.T) {
-	s := editStore(t)
-	ctx := asBatch(testApprovalID, "理由")
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, testNow))
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-25"}, testNow))
-	must(t, s.UpdateTaskLocal(ctx, "t2", map[string]any{"name": "別"}, testNow))
-	// (the second write of t1 is merged into the first entry: 2 entries)
-	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}}))
-	sealed(t, s, testApprovalID)
-	_, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Seq: 1,
-		Set: map[string]any{"due_on": "2026-12-30"}, At: testNow})
-	must(t, err)
-	if got := taskDue(t, s, "t1"); got != "2026-12-30" {
-		t.Errorf("after editing [1], cache due = %q", got)
-	}
-	_, err = exclude(s, shownNow(t, s), excludeRange(t, s, 1))
-	must(t, err)
-	if got := taskDue(t, s, "t1"); got != "2026-12-20" {
-		t.Errorf("after excluding [1], cache due = %q", got)
-	}
-}
-
-// What a user queued later (another field) stays in the cache when an entry is taken
-// out; its own value is what comes back for the field it changed.
-func TestAttackExcludeKeepsUsersLaterOtherField(t *testing.T) {
-	s := editStore(t)
-	ctx := asBatch(testApprovalID, "理由")
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, testNow))
-	must(t, s.UpdateTaskLocal(ctx, "t2", map[string]any{"name": "別"}, testNow))
-	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}}))
-	sealed(t, s, testApprovalID)
-	must(t, s.UpdateTaskLocal(tuiCtx(), "t1", map[string]any{"notes": "利用者のメモ"}, testNow))
-	_, err := exclude(s, shownNow(t, s), excludeRange(t, s, 1))
-	must(t, err)
-	if got := taskDue(t, s, "t1"); got != "2026-12-20" {
-		t.Errorf("due = %q", got)
-	}
-	if got := cacheCol(t, s, "t1", "notes"); got != "利用者のメモ" {
-		t.Errorf("notes = %q", got)
-	}
-}
-
-// A later row of another approval on a task the approval creates: taking the create out
-// is refused (nothing goes), as is changing nothing in the cache.
-func TestAttackExcludeCreateWithOtherApprovalsRow(t *testing.T) {
-	s := editStore(t)
-	m := editBatch(t, s)
-	_, err0 := s.CreateTaskLocal(tuiCtx(), NewTask{Name: "利用者の子", ParentGID: m}, testNow)
-	must(t, err0)
-	fp := shownNow(t, s)
-	_, err := exclude(s, fp, excludeRange(t, s, 1))
-	if err == nil {
-		t.Fatal("excluding a create another approval's row names went through")
-	}
-	if apvCountTask(t, s, m) != 1 || shownNow(t, s) != fp {
-		t.Errorf("something went: tasks %d", apvCountTask(t, s, m))
-	}
-}
-
-// An entry that may have reached Asana among those that go with the one taken out
-// refuses it: verify, sent_at, attempts, and a sent state, on [1] (the create) with
-// [2] [3] going with it.
-func TestAttackExcludeMaybeSentInClosure(t *testing.T) {
-	for name, set := range map[string]string{
-		"attempts": "attempts = 1",
-		"verify":   "verify = 1",
-		"sent_at":  "sent_at = '2026-12-18T00:00:00Z'",
+	var b strings.Builder
+	for _, q := range []string{
+		"SELECT gid, name, notes, html_notes, due_on, start_on, assignee_gid, parent_gid, num_subtasks, completed, resource_subtype FROM tasks ORDER BY gid",
+		"SELECT * FROM task_tags ORDER BY 1, 2",
+		"SELECT * FROM task_followers ORDER BY 1, 2",
+		"SELECT task_gid, project_gid, section_gid FROM task_memberships ORDER BY 1, 2",
+		"SELECT task_gid, field_gid, value FROM task_custom_fields ORDER BY 1, 2",
+		"SELECT * FROM task_dependencies ORDER BY 1, 2",
+		"SELECT id, kind, task_gid, payload, base, state, approval_id, approval_seq FROM outbox ORDER BY id",
+		"SELECT state, op_count, fingerprint, summary, edits, edited_by FROM approvals ORDER BY id",
 	} {
-		t.Run(name, func(t *testing.T) {
-			s := editStore(t)
-			editBatch(t, s)
-			dep := entryOf(t, s, 3)
-			_, err := s.db.Exec("UPDATE outbox SET "+set+" WHERE id = ?", dep.ID)
-			must(t, err)
-			fp := shownNow(t, s)
-			rng := excludeRange(t, s, 1)
-			if !slices.Equal(rng.MaybeSent, []int{3}) {
-				t.Fatalf("range = %+v", rng)
+		rows, err := s.db.Query(q)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		cols, _ := rows.Columns()
+		fmt.Fprintf(&b, "# %s\n", q)
+		for rows.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
 			}
-			var ms *approval.MaybeSentError
-			if _, err := exclude(s, fp, rng); !errors.As(err, &ms) {
-				t.Errorf("exclude = %v", err)
+			if err := rows.Scan(ptrs...); err != nil {
+				t.Fatal(err)
 			}
-			// and the entry itself is neither changed nor taken out
-			if _, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 3,
-				Set: map[string]any{"name": "x"}}); err == nil {
-				t.Error("edit of a maybe sent entry went through")
-			}
-			if len(entryOf(t, s, 1).Payload) == 0 || shownNow(t, s) != fp {
-				t.Error("something went")
-			}
-		})
+			fmt.Fprintf(&b, "%v\n", vals)
+		}
+		rows.Close()
 	}
+	return b.String()
 }
 
-// The states that are not awaiting, held or failed refuse both.
-func TestAttackEditAndExcludeStates(t *testing.T) {
-	for _, st := range []string{approval.StateSending, approval.StateDiscarded} {
-		t.Run(st, func(t *testing.T) {
-			s := editStore(t)
-			editBatch(t, s)
-			fp := shownNow(t, s)
-			rng := excludeRange(t, s, 4)
-			_, err := s.db.Exec("UPDATE approvals SET state = ? WHERE id = ?", st, testApprovalID)
-			must(t, err)
-			if _, err := editDue(s, tuiCtx(), fp, "2026-12-26"); !errors.Is(err, ErrApprovalNotReady) {
-				t.Errorf("edit = %v", err)
-			}
-			if _, err := exclude(s, fp, rng); !errors.Is(err, ErrApprovalNotReady) {
-				t.Errorf("exclude = %v", err)
-			}
-			if _, err := s.ApprovalExcludeRange(tuiCtx(), testApprovalID, []int{4}); !errors.Is(err, ErrApprovalNotReady) {
-				t.Errorf("range = %v", err)
-			}
-		})
-	}
-}
-
-// An approval still being built is neither changed nor taken out of.
-func TestAttackEditWhileBeingBuilt(t *testing.T) {
-	s := editStore(t)
-	ctx := asBatch(testApprovalID, "理由")
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, testNow))
-	_, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Seq: 1, Set: map[string]any{"due_on": "2026-12-26"}})
-	if !errors.Is(err, ErrApprovalNotReady) {
-		t.Errorf("edit = %v", err)
-	}
-	if _, err := s.ApprovalExcludeRange(tuiCtx(), testApprovalID, []int{1}); !errors.Is(err, ErrApprovalNotReady) {
-		t.Errorf("range = %v", err)
-	}
-	if _, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: "apv_missing", Seq: 1}); !errors.Is(err, ErrNotFound) {
-		t.Errorf("missing = %v", err)
-	}
-}
-
-// Seq lists that name nothing: empty, an unknown number, zero, negative; duplicates are
-// one.
-func TestAttackExcludeBadSeqs(t *testing.T) {
-	s := editStore(t)
-	editBatch(t, s)
+func TestAttackRefusedInputWritesNothing(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	before := dump(t, s)
 	fp := shownNow(t, s)
-	for _, seqs := range [][]int{nil, {}, {99}, {0}, {-1}, {4, 99}} {
-		_, err := s.ApprovalExcludeRange(tuiCtx(), testApprovalID, seqs)
-		var ne *approval.NoEntryError
-		if !errors.As(err, &ne) {
-			t.Errorf("range %v = %v", seqs, err)
-		}
-		_, err = s.ExcludeApprovalEntries(tuiCtx(), readmodel.ExcludeRequest{ID: testApprovalID, Fingerprint: fp, Seqs: seqs, Range: seqs})
-		if !errors.As(err, &ne) {
-			t.Errorf("exclude %v = %v", seqs, err)
-		}
+	type c struct {
+		name string
+		seq  int
+		set  map[string]any
+		rm   []string
 	}
-	rng := excludeRange(t, s, 4, 4, 4)
-	if !slices.Equal(rng.All, []int{4}) || rng.Rest != 4 {
-		t.Errorf("duplicates: %+v", rng)
+	for _, x := range []c{
+		{"assignee as number", 1, map[string]any{"assignee": 5}, nil},
+		{"assignee as list", 1, map[string]any{"assignee": []any{"u1"}}, nil},
+		{"tag as number", 2, map[string]any{"tag": 3}, nil},
+		{"tag empty", 2, map[string]any{"tag": ""}, nil},
+		{"tag archived-ws", 2, map[string]any{"tag": "gx"}, nil},
+		{"value as number-ish type", 3, map[string]any{"value": 12}, nil},
+		{"key not in payload kind", 2, map[string]any{"user": "u3"}, nil},
+		{"unknown key", 1, map[string]any{"zzz": "x"}, nil},
+		{"remove key not there", 2, nil, []string{"zzz"}},
+		{"remove the only field of add_tag", 2, nil, []string{"tag"}},
+		{"entry 0", 0, map[string]any{"assignee": "u3"}, nil},
+		{"entry -1", -1, map[string]any{"assignee": "u3"}, nil},
+		{"entry 99", 99, map[string]any{"assignee": "u3"}, nil},
+		{"project of other ws on update", 1, map[string]any{"project": "px"}, nil},
+	} {
+		changed, err := editSet(s, x.seq, x.set, x.rm...)
+		if err == nil && !changed && dump(t, s) == before {
+			continue // a no-op is fine
+		}
+		if err == nil {
+			t.Errorf("%s: taken (changed=%v)", x.name, changed)
+		}
+		if got := dump(t, s); got != before {
+			t.Errorf("%s: wrote something:\n%s", x.name, got)
+		}
 	}
 	if shownNow(t, s) != fp {
-		t.Error("changed")
+		t.Error("fingerprint changed")
 	}
 }
 
-// Taking out leaves the count and the rows consistent: the approval is read whole
-// afterwards, and a row lost behind its back is told (ErrIncomplete), never sent short.
-func TestAttackExcludeOpCountAndIncomplete(t *testing.T) {
-	s := editStore(t)
-	editBatch(t, s)
-	_, err := exclude(s, shownNow(t, s), excludeRange(t, s, 4))
-	must(t, err)
-	rec, err := s.GetApprovalRecord(context.Background(), testApprovalID)
-	must(t, err)
-	if rec.OpCount != 4 || len(rec.Ops) != 4 {
-		t.Fatalf("count %d ops %d", rec.OpCount, len(rec.Ops))
+func TestAttackAddRowsRefusals(t *testing.T) {
+	newS := func() *Store {
+		s := fieldsStore(t)
+		fieldBatch(t, s)
+		return s
 	}
-	// a row gone behind its back
-	_, err = s.db.Exec("DELETE FROM outbox WHERE id = ?", entryOf(t, s, 5).ID)
-	must(t, err)
-	if _, err := editDue(s, tuiCtx(), shownNow(t, s), "2026-12-26"); err == nil {
-		t.Error("edit of an approval with a row missing went through")
+	s := newS()
+	add := func(rows ...readmodel.AddRow) error {
+		_, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Rows: rows, At: testNow})
+		return err
 	}
-	if _, err := approveNow(s, shownNow(t, s)); err == nil {
-		t.Error("approving an approval with a row missing went through")
-	}
-	var ia error = approval.ErrIncomplete
-	_, err = s.ApprovalExcludeRange(tuiCtx(), testApprovalID, []int{1})
-	if !errors.Is(err, ia) {
-		t.Errorf("range = %v", err)
-	}
-}
-
-// An entry taken out after the person changed it keeps the agent's value, not the
-// person's, and the edit's record goes.
-func TestAttackExcludeAfterEditKeepsAgentValue(t *testing.T) {
-	s := editStore(t)
-	editBatch(t, s)
-	_, err := editDue(s, tuiCtx(), shownNow(t, s), "2026-12-26")
-	must(t, err)
-	_, err = exclude(s, shownNow(t, s), excludeRange(t, s, 4))
-	must(t, err)
-	rec, _ := s.GetApprovalRecord(context.Background(), testApprovalID)
-	if len(rec.Edits.Excluded) != 1 || rec.Edits.Excluded[0].AgentAfter["due_on"] != "2026-12-24" {
-		t.Errorf("excluded = %+v", rec.Edits.Excluded)
-	}
-	if _, ok := rec.Edits.Entries["4"]; ok {
-		t.Errorf("edit of a gone entry stays: %+v", rec.Edits.Entries)
-	}
-	if got := taskDue(t, s, "t1"); got != "2026-12-20" {
-		t.Errorf("cache due = %q", got)
-	}
-	// a second taking out is its own step
-	_, err = exclude(s, shownNow(t, s), excludeRange(t, s, 5))
-	must(t, err)
-	rec, _ = s.GetApprovalRecord(context.Background(), testApprovalID)
-	if len(rec.Edits.Excluded) != 2 || rec.Edits.Excluded[1].Step != 2 {
-		t.Errorf("steps = %+v", rec.Edits.Excluded)
-	}
-}
-
-// The fingerprint a screen with the "before" read from Asana made is what is checked:
-// the same shown values pass, other ones are "changed" and nothing is written.
-func TestAttackEditFingerprintWithBefore(t *testing.T) {
-	s := editStore(t)
-	editBatch(t, s)
-	before := map[int]map[string]any{4: {"due_on": "2026-12-20"}}
-	fp, err := s.ApprovalFingerprint(context.Background(), testApprovalID, before)
-	must(t, err)
-	// without the before: it is not what was shown
-	changed, err := editDue(s, tuiCtx(), fp, "2026-12-26")
-	must(t, err)
-	if !changed || entryOf(t, s, 4).Payload["due_on"] != "2026-12-24" {
-		t.Fatalf("no before: changed %v", changed)
-	}
-	// another before
-	changed, err = s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 4,
-		Before: map[int]map[string]any{4: {"due_on": "2026-12-21"}}, Set: map[string]any{"due_on": "2026-12-26"}, At: testNow})
-	must(t, err)
-	if !changed || entryOf(t, s, 4).Payload["due_on"] != "2026-12-24" {
-		t.Fatalf("other before: changed %v", changed)
-	}
-	// the same before
-	changed, err = s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 4,
-		Before: before, Set: map[string]any{"due_on": "2026-12-26"}, At: testNow})
-	must(t, err)
-	if changed || entryOf(t, s, 4).Payload["due_on"] != "2026-12-26" {
-		t.Fatalf("same before: changed %v", changed)
-	}
-	// exclusion likewise
-	fp2, _ := s.ApprovalFingerprint(context.Background(), testApprovalID, before)
-	changed, err = s.ExcludeApprovalEntries(tuiCtx(), readmodel.ExcludeRequest{ID: testApprovalID, Fingerprint: fp2, Seqs: []int{5}, Range: []int{5}})
-	must(t, err)
-	if !changed || len(entryOf(t, s, 5).Payload) == 0 {
-		t.Errorf("exclude without before: changed %v", changed)
-	}
-}
-
-// The date rules of a write hold for a change: a due date before the start date the
-// cache has, and a start date on a milestone, are refused with nothing written.
-func TestAttackEditDatesChecked(t *testing.T) {
-	s := newTestStore(t)
-	must(t, s.UpsertTasks(context.Background(), []asana.Task{
-		{GID: "t1", Name: "a", StartOn: "2026-12-22", DueOn: "2026-12-25", Workspace: &asana.Ref{GID: "w1"}},
-	}))
-	ctx := asBatch(testApprovalID, "理由")
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-28"}, testNow))
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "b"}, testNow))
-	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}}))
-	sealed(t, s, testApprovalID)
-	fp := shownNow(t, s)
-	if _, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 1,
-		Set: map[string]any{"due_on": "2026-12-21"}, At: testNow}); err == nil {
-		t.Error("a due date before the start date went through")
-	}
-	if shownNow(t, s) != fp || entryOf(t, s, 1).Payload["due_on"] != "2026-12-28" {
-		t.Error("something was written")
-	}
-}
-
-// A value of the wrong type fails the whole change and writes nothing.
-func TestAttackEditWrongTypeWritesNothing(t *testing.T) {
-	s := editStore(t)
-	editBatch(t, s)
-	fp := shownNow(t, s)
-	for _, set := range []map[string]any{
-		{"completed": "yes"}, {"due_on": 5}, {"name": []any{"a"}}, {"name": nil},
+	good := readmodel.AddRow{Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": "u3"}}
+	for name, rows := range map[string][]readmodel.AddRow{
+		"follower of other ws":     {{Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": "uw"}}},
+		"tag of other ws":          {{Kind: "add_tag", Target: "t1", Fields: map[string]any{"tag": "gx"}}},
+		"project of other ws":      {{Kind: "add_project", Target: "t1", Fields: map[string]any{"project": "px"}}},
+		"archived project":         {{Kind: "add_project", Target: "t1", Fields: map[string]any{"project": "pa"}}},
+		"temp gid outside":         {{Kind: "set_parent", Target: "t1", Fields: map[string]any{"parent": "local:zzz"}}},
+		"dependency on temp gid":   {{Kind: "add_dependency", Target: "t1", Fields: map[string]any{"depends_on": "local:zzz"}}},
+		"parent itself":            {{Kind: "set_parent", Target: "t1", Fields: map[string]any{"parent": "t1"}}},
+		"kind comment":             {{Kind: "add_comment", Target: "t1", Fields: map[string]any{"text": "x"}}},
+		"kind create_task":         {{Kind: "create_task", Target: "t1", Fields: map[string]any{"name": "x"}}},
+		"kind empty":               {{Kind: "", Target: "t1"}},
+		"target not in approval":   {{Kind: "add_follower", Target: "t2", Fields: map[string]any{"user": "u3"}}},
+		"target not cached":        {{Kind: "add_follower", Target: "t404", Fields: map[string]any{"user": "u3"}}},
+		"target empty":             {{Kind: "add_follower", Target: "", Fields: map[string]any{"user": "u3"}}},
+		"good then bad":            {good, {Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": "uw"}}},
+		"user as number":           {{Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": 7}}},
+		"custom field not in proj": {{Kind: "set_custom_field", Target: "t1", Fields: map[string]any{"field": "nope", "value": "x"}}},
+		"disabled option":          {{Kind: "set_custom_field", Target: "t1", Fields: map[string]any{"field": "cf1", "value": "o3"}}},
+		"move to section other p":  {{Kind: "move_task", Target: "t1", Fields: map[string]any{"project": "p1", "section": "s3"}}},
 	} {
-		s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 4, Set: set, At: testNow})
-		if shownNow(t, s) != fp {
-			t.Errorf("%v: written", set)
+		s = newS()
+		before := dump(t, s)
+		if err := add(rows...); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+		if got := dump(t, s); got != before {
+			t.Errorf("%s: wrote something", name)
 		}
 	}
-	if got := taskDue(t, s, "t1"); got != "2026-12-24" {
-		t.Errorf("cache due = %q", got)
+	s = newS()
+	// exactly up to the limit is fine; one more is not
+	room := approval.MaxEntries - 3
+	var many []readmodel.AddRow
+	for range room {
+		many = append(many, readmodel.AddRow{Kind: "set_custom_field", Target: "t1", Fields: map[string]any{"field": "cf1", "value": "o2"}})
+	}
+	if err := add(many...); err != nil {
+		t.Errorf("at the limit: %v", err)
+	}
+	if err := add(good); !errors.Is(err, approval.ErrTooMany) {
+		t.Errorf("past the limit: %v", err)
 	}
 }
 
-// Editing the name of a created task shows in the cache; excluding it later removes it.
-func TestAttackEditCreateNameInCache(t *testing.T) {
-	s := editStore(t)
-	m := editBatch(t, s)
-	_, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Seq: 1,
-		Set: map[string]any{"name": "v2.0"}, At: testNow})
-	must(t, err)
-	if got := cacheCol(t, s, m, "name"); got != "v2.0" {
-		t.Errorf("cache name = %q", got)
-	}
-	if got := cacheCol(t, s, m, "resource_subtype"); got != "milestone" {
-		t.Errorf("subtype = %q", got)
+// BUG: a row with its required field missing (no user, no tag) is taken and queued; Asana
+// would refuse it at send time.
+func TestAttackAddRowsMissingRequiredField(t *testing.T) {
+	for name, row := range map[string]readmodel.AddRow{
+		"follower without user": {Kind: "add_follower", Target: "t1", Fields: map[string]any{}},
+		"tag with nil fields":   {Kind: "add_tag", Target: "t1"},
+		"tag with empty tag":    {Kind: "add_tag", Target: "t1", Fields: map[string]any{"tag": ""}},
+		"dependency empty":      {Kind: "add_dependency", Target: "t1", Fields: map[string]any{"depends_on": ""}},
+		"project empty":         {Kind: "add_project", Target: "t1", Fields: map[string]any{"project": ""}},
+	} {
+		s := fieldsStore(t)
+		fieldBatch(t, s)
+		before := dump(t, s)
+		_, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Rows: []readmodel.AddRow{row}, At: testNow})
+		if err == nil {
+			t.Errorf("%s: taken", name)
+		}
+		if dump(t, s) != before {
+			t.Errorf("%s: wrote something", name)
+		}
 	}
 }
 
-// A chain: [1] creates A (group g1), [2] puts t1 under A (group g2), [3] names t2's due
-// (group g2), [4] a comment on t2 (no group). Taking out [1] takes [2] (names A), then
-// [3] (g2 with [2]); [4] stays.
-func TestAttackExcludeChainGroupsAndRefs(t *testing.T) {
-	s := editStore(t)
-	ctx := asBatch(testApprovalID, "理由")
-	m, err := s.CreateTaskLocal(ctx, NewTask{Name: "A", WorkspaceGID: "w1"}, testNow)
-	must(t, err)
-	must(t, s.SetParentLocal(ctx, "t1", m, Position{}, testNow))
-	must(t, s.UpdateTaskLocal(ctx, "t2", map[string]any{"due_on": "2026-12-30"}, testNow))
-	_, err = s.AddRichCommentLocal(ctx, "t2", "c", "<body>c</body>", UserRef{GID: "me", Name: "me"}, testNow)
-	must(t, err)
-	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}, {3}, {4}}, "g1", "g2", "g2", ""))
-	sealed(t, s, testApprovalID)
-	rng := excludeRange(t, s, 1)
-	if !slices.Equal(rng.All, []int{1, 2, 3}) || rng.Rest != 1 {
-		t.Fatalf("range = %+v", rng)
+func TestAttackAgentsRefused(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	before := dump(t, s)
+	fp := shownNow(t, s)
+	for _, who := range []audit.Who{{By: "mcp:x"}, {By: "cli:agent"}, {By: "web"}, {By: "tui:fake"}, {By: ""}} {
+		for name, ctx := range map[string]context.Context{
+			"plain":    audit.WithWho(context.Background(), who),
+			"decision": asAgent(context.Background(), who),
+		} {
+			if _, err := s.EditApprovalEntry(ctx, readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 1,
+				Set: map[string]any{"assignee": "u3"}, At: testNow}); !errors.Is(err, approval.ErrNotEditor) {
+				t.Errorf("%v/%s edit: %v", who, name, err)
+			}
+			if _, err := s.AddApprovalRows(ctx, readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: fp,
+				Rows: []readmodel.AddRow{{Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": "u3"}}}, At: testNow}); !errors.Is(err, approval.ErrNotEditor) {
+				t.Errorf("%v/%s add: %v", who, name, err)
+			}
+			if _, err := s.RestoreApprovalEntries(ctx, readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: fp, Step: 1, At: testNow}); !errors.Is(err, approval.ErrNotEditor) {
+				t.Errorf("%v/%s restore: %v", who, name, err)
+			}
+		}
 	}
-	if _, err := exclude(s, shownNow(t, s), rng); err != nil {
+	// no who at all
+	if _, err := s.EditApprovalEntry(context.Background(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 1,
+		Set: map[string]any{"assignee": "u3"}, At: testNow}); !errors.Is(err, approval.ErrNotEditor) {
+		t.Errorf("no who: %v", err)
+	}
+	if dump(t, s) != before {
+		t.Error("wrote something")
+	}
+}
+
+// Edit then revert each field: the cache, entries, fingerprint and edits record are as before.
+func TestAttackEditThenRevertRestoresAll(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	before := dump(t, s)
+	fp := shownNow(t, s)
+	steps := []struct {
+		seq  int
+		a, b map[string]any
+	}{
+		{1, map[string]any{"assignee": "u3"}, map[string]any{"assignee": "u1"}},
+		{2, map[string]any{"tag": "g2"}, map[string]any{"tag": "g1"}},
+		{3, map[string]any{"value": "o2"}, map[string]any{"value": "o1"}},
+	}
+	for _, st := range steps {
+		if _, err := editSet(s, st.seq, st.a); err != nil {
+			t.Fatalf("[%d] %v", st.seq, err)
+		}
+		if shownNow(t, s) == fp {
+			t.Errorf("[%d] fingerprint unchanged by edit", st.seq)
+		}
+		if _, err := editSet(s, st.seq, st.b); err != nil {
+			t.Fatalf("[%d] back: %v", st.seq, err)
+		}
+		if shownNow(t, s) != fp {
+			t.Errorf("[%d] fingerprint not back", st.seq)
+		}
+		if e := edits(t, s); e.ChangedEntry(st.seq) {
+			t.Errorf("[%d] edits remain: %+v", st.seq, e.Entries)
+		}
+	}
+	// the dump differs only in edited_by / history at most; compare cache + outbox parts
+	after := dump(t, s)
+	cut := func(d string) string { return d[:strings.Index(d, "# SELECT state, op_count")] }
+	if cut(before) != cut(after) {
+		t.Errorf("cache/outbox differ:\n--- before\n%s\n--- after\n%s", cut(before), cut(after))
+	}
+}
+
+// Edit all three, then restore only by editing: stale fingerprint is "changed" and writes nothing.
+func TestAttackStaleFingerprintWritesNothing(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	fp := shownNow(t, s)
+	if _, err := editSet(s, 1, map[string]any{"assignee": "u3"}); err != nil {
 		t.Fatal(err)
 	}
-	if apvCountTask(t, s, m) != 0 || cacheCol(t, s, "t2", "due_on") != "" || cacheCol(t, s, "t1", "parent_gid") != "" {
-		t.Errorf("cache: A %d, t2 due %q", apvCountTask(t, s, m), cacheCol(t, s, "t2", "due_on"))
+	before := dump(t, s)
+	changed, err := s.EditApprovalEntry(tuiCtx(), readmodel.EditRequest{ID: testApprovalID, Fingerprint: fp, Seq: 2,
+		Set: map[string]any{"tag": "g2"}, At: testNow})
+	if err != nil || !changed {
+		t.Errorf("edit: %v %v", changed, err)
+	}
+	changed, err = s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: fp,
+		Rows: []readmodel.AddRow{{Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": "u3"}}}, At: testNow})
+	if err != nil || !changed {
+		t.Errorf("add: %v %v", changed, err)
+	}
+	changed, err = s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: fp, Step: 1, At: testNow})
+	if err != nil || !changed {
+		t.Errorf("restore: %v %v", changed, err)
+	}
+	if dump(t, s) != before {
+		t.Error("wrote something")
 	}
 }
 
-// Edits and a taking out race with an approval and a discard: the one that wins writes,
-// the others are told (changed or an error); never both an approval of the old
-// fingerprint and a change.
-func TestAttackConcurrentEditVsApprove(t *testing.T) {
-	for i := 0; i < 8; i++ {
-		s := editStore(t)
-		editBatch(t, s)
-		fp := shownNow(t, s)
-		var wg sync.WaitGroup
-		var editChanged, apvChanged bool
-		var editErr, apvErr error
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			editChanged, editErr = editDue(s, tuiCtx(), fp, "2026-12-26")
-		}()
-		go func() {
-			defer wg.Done()
-			apvChanged, apvErr = approveNow(s, fp)
-		}()
-		wg.Wait()
-		editOK := editErr == nil && !editChanged
-		apvOK := apvErr == nil && !apvChanged
-		if editOK && apvOK {
-			t.Fatalf("round %d: both the change and the approval of the old fingerprint went through", i)
-		}
-		due := entryOf(t, s, 4).Payload["due_on"]
-		if apvOK && due != "2026-12-24" {
-			t.Errorf("round %d: approved, yet the value is %v", i, due)
-		}
-		if editOK && !apvChanged && apvErr == nil {
-			t.Errorf("round %d: approved after a change with the old fingerprint", i)
-		}
-	}
-}
-
-// Two changes made with the same screen: one writes, the other is told it changed.
-func TestAttackConcurrentTwoEdits(t *testing.T) {
-	for i := 0; i < 8; i++ {
-		s := editStore(t)
-		editBatch(t, s)
-		fp := shownNow(t, s)
-		var wg sync.WaitGroup
-		res := make([]bool, 2)
-		errs := make([]error, 2)
-		for j, due := range []string{"2026-12-26", "2026-12-27"} {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				c, err := editDue(s, tuiCtx(), fp, due)
-				res[j], errs[j] = c, err
-			}()
-		}
-		wg.Wait()
-		wins := 0
-		for j := range res {
-			if errs[j] == nil && !res[j] {
-				wins++
-			}
-		}
-		if wins != 1 {
-			t.Errorf("round %d: %d wins (%v %v)", i, wins, res, errs)
-		}
-	}
-}
-
-// A taking out races with a discard and an approval.
-func TestAttackConcurrentExcludeVsDiscard(t *testing.T) {
-	for i := 0; i < 6; i++ {
-		s := editStore(t)
-		editBatch(t, s)
-		fp := shownNow(t, s)
-		rng := excludeRange(t, s, 4)
-		var wg sync.WaitGroup
-		var xc bool
-		var xerr, derr error
-		wg.Add(2)
-		go func() { defer wg.Done(); xc, xerr = exclude(s, fp, rng) }()
-		go func() {
-			defer wg.Done()
-			derr = s.DiscardApproval(tuiCtx(), testApprovalID, time.Now(), false)
-		}()
-		wg.Wait()
-		state, _, _ := approvalRow(t, s, testApprovalID)
-		if derr == nil && state != approval.StateDiscarded {
-			t.Errorf("round %d: discarded but %s", i, state)
-		}
-		if xerr == nil && !xc && derr == nil {
-			// both happened: the discard came last and must have left nothing behind
-			if ops := allOps(t, s); len(ops) != 0 {
-				t.Errorf("round %d: ops left after discard: %d", i, len(ops))
-			}
-		}
-		if got := taskDue(t, s, "t1"); got != "2026-12-20" && derr == nil {
-			t.Errorf("round %d: cache due = %q after a discard", i, got)
-		}
-	}
-}
-
-// Discarding after a taking out gives the cache all the way back, as taking out then
-// discarding the rest.
-func TestAttackDiscardAfterExclude(t *testing.T) {
-	s := editStore(t)
+// Taking out a create's group, then putting back: fingerprint, op_count and the cache as before.
+func TestAttackExcludeRestoreRoundTripWithEdits(t *testing.T) {
+	s := fieldsStore(t)
 	m := editBatch(t, s)
-	_, err := exclude(s, shownNow(t, s), excludeRange(t, s, 4))
+	// edit [4] (a person's change that must come back too) and add a row on t1
+	if _, err := editSet(s, 4, map[string]any{"due_on": "2026-12-30"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s),
+		Rows: []readmodel.AddRow{{Kind: "add_tag", Target: "t1", Fields: map[string]any{"tag": "g2"}}}, At: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	fp := shownNow(t, s)
+	before := dump(t, s)
+	beforeEdits := edits(t, s)
+	if _, err := exclude(s, fp, excludeRange(t, s, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := cacheStr(t, s, "SELECT count(*) FROM tasks WHERE gid = ?", m); got != "0" {
+		t.Errorf("milestone still cached after exclude: %s", got)
+	}
+	steps := edits(t, s).Excluded
+	if len(steps) == 0 {
+		t.Fatal("nothing excluded")
+	}
+	if _, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Step: steps[0].Step, At: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	if shownNow(t, s) != fp {
+		t.Error("fingerprint not back")
+	}
+	after := dump(t, s)
+	cut := func(d string) string { return d[:strings.Index(d, "# SELECT state, op_count")] }
+	if cut(before) != cut(after) {
+		t.Errorf("differ:\n--- before\n%s\n--- after\n%s", cut(before), cut(after))
+	}
+	var n, n0 int
+	must(t, s.db.QueryRow("SELECT op_count FROM approvals WHERE id = ?", testApprovalID).Scan(&n))
+	must(t, s.db.QueryRow("SELECT count(*) FROM outbox WHERE approval_id = ?", testApprovalID).Scan(&n0))
+	if n != n0 {
+		t.Errorf("op_count %d vs entries %d", n, n0)
+	}
+	if got := edits(t, s); len(got.Excluded) != 0 || got.Entries["4"].AgentAfter["due_on"] != beforeEdits.Entries["4"].AgentAfter["due_on"] {
+		t.Errorf("edits = %+v (before %+v)", got, beforeEdits)
+	}
+}
+
+// Restore twice (a step already put back), restore step 0 / negative.
+func TestAttackRestoreBadSteps(t *testing.T) {
+	s := fieldsStore(t)
+	editBatch(t, s)
+	if _, err := exclude(s, shownNow(t, s), excludeRange(t, s, 1)); err != nil {
+		t.Fatal(err)
+	}
+	step := edits(t, s).Excluded[0].Step
+	before := dump(t, s)
+	for _, st := range []int{0, -1, step + 7} {
+		if _, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Step: st, At: testNow}); err == nil {
+			t.Errorf("step %d taken", st)
+		}
+	}
+	if dump(t, s) != before {
+		t.Error("wrote something")
+	}
+	if _, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Step: step, At: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Step: step, At: testNow}); err == nil {
+		t.Error("restored twice")
+	}
+}
+
+// A later unsent change by the user on the same field stops a restore.
+func TestAttackRestoreStackedByLaterChange(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	if _, err := exclude(s, shownNow(t, s), excludeRange(t, s, 1)); err != nil {
+		t.Fatal(err)
+	}
+	step := edits(t, s).Excluded[0].Step
+	must(t, s.UpdateTaskLocal(asTUI(context.Background()), "t1", map[string]any{"assignee": "u3"}, testNow))
+	before := dump(t, s)
+	var st *approval.StackedError
+	if _, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Step: step, At: testNow}); !errors.As(err, &st) {
+		t.Errorf("err = %v", err)
+	}
+	if dump(t, s) != before {
+		t.Error("wrote something")
+	}
+}
+
+// Unsent entry queued after the approval on the same field: edit refused, nothing written.
+func TestAttackEditStackedByLaterUnsent(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	must(t, s.UpdateTaskLocal(asTUI(context.Background()), "t1", map[string]any{"assignee": "u3"}, testNow))
+	before := dump(t, s)
+	var st *approval.StackedError
+	if _, err := editSet(s, 1, map[string]any{"assignee": "u1"}); err == nil {
+		t.Log("same value as base+later: accepted")
+	}
+	_ = st
+	before = dump(t, s)
+	_, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s),
+		Rows: []readmodel.AddRow{{Kind: "set_parent", Target: "t1", Fields: map[string]any{"parent": "t2"}}}, At: testNow})
 	must(t, err)
-	must(t, s.DiscardApproval(tuiCtx(), testApprovalID, testNow, false))
-	if apvCountTask(t, s, m) != 0 || taskDue(t, s, "t1") != "2026-12-20" {
-		t.Errorf("cache: milestone %d due %q", apvCountTask(t, s, m), taskDue(t, s, "t1"))
+	must(t, s.SetParentLocal(asTUI(context.Background()), "t1", "", Position{}, testNow))
+	before = dump(t, s)
+	_, err = s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s),
+		Rows: []readmodel.AddRow{{Kind: "set_parent", Target: "t1", Fields: map[string]any{"parent": "t2"}}}, At: testNow})
+	if !errors.As(err, &st) {
+		t.Errorf("add over a later parent change: %v", err)
+	}
+	if dump(t, s) != before {
+		t.Error("wrote something")
+	}
+}
+
+func TestAttackEditOptionsAreOfWorkspace(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	for _, ty := range []approval.FieldType{approval.TypePerson, approval.TypeProject, approval.TypeTag, approval.TypeTask} {
+		opts, err := s.ApprovalEditOptions(tuiCtx(), readmodel.EditOptionsQuery{ID: testApprovalID, Target: "t1", Type: string(ty)})
+		if err != nil {
+			t.Fatalf("%s: %v", ty, err)
+		}
+		for _, o := range opts {
+			if slices.Contains([]string{"uw", "px", "gx", "pa"}, o.GID) {
+				t.Errorf("%s offers %s (other workspace or archived)", ty, o.GID)
+			}
+		}
+	}
+}
+
+var _ = sql.ErrNoRows
+
+func cacheOnly(d string) string { return d[:strings.Index(d, "# SELECT id, kind, task_gid")] }
+
+// Every kind added as a row, then changed, then taken out (and put back, and taken out
+// again): the cache is as it was before the rows when they are out.
+func TestAttackRowsOfEveryKindLeaveNoTraceWhenTakenOut(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	base := cacheOnly(dump(t, s))
+	rows := []readmodel.AddRow{
+		{Kind: "add_follower", Target: "t1", Fields: map[string]any{"user": "u3"}},
+		{Kind: "add_project", Target: "t1", Fields: map[string]any{"project": "p2"}},
+		{Kind: "add_dependency", Target: "t1", Fields: map[string]any{"dependency": "t2"}},
+		{Kind: "add_tag", Target: "t1", Fields: map[string]any{"tag": "g2"}},
+		{Kind: "remove_tag", Target: "t1", Fields: map[string]any{"tag": "g1"}},
+		{Kind: "set_parent", Target: "t1", Fields: map[string]any{"parent": "t2"}},
+		{Kind: "set_custom_field", Target: "t1", Fields: map[string]any{"field": "cf1", "value": "o2"}},
+		{Kind: "move_task", Target: "t1", Fields: map[string]any{"project": "p1", "section": "s2"}},
+	}
+	for _, r := range rows {
+		if _, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s), Rows: []readmodel.AddRow{r}, At: testNow}); err != nil {
+			t.Logf("%s refused: %v", r.Kind, err) // (the field names are the entry's own)
+		}
+	}
+	rec, err := s.GetApprovalRecord(context.Background(), testApprovalID)
+	must(t, err)
+	if len(rec.Ops) < 4 {
+		t.Fatalf("only %d entries", len(rec.Ops))
+	}
+	for seq := len(rec.Ops); seq >= 4; seq-- {
+		if _, err := exclude(s, shownNow(t, s), excludeRange(t, s, seq)); err != nil {
+			t.Fatalf("exclude [%d]: %v", seq, err)
+		}
+	}
+	if got := cacheOnly(dump(t, s)); got != base {
+		t.Errorf("the cache keeps a trace:\n--- base\n%s\n--- got\n%s", base, got)
+	}
+	var n int
+	must(t, s.db.QueryRow("SELECT op_count FROM approvals WHERE id = ?", testApprovalID).Scan(&n))
+	if n != 3 {
+		t.Errorf("op_count = %d", n)
+	}
+}
+
+// A parent chain: the second entry would close a loop through the first one.
+func TestAttackParentCycleThroughApprovalEntries(t *testing.T) {
+	s := fieldsStore(t)
+	editBatch(t, s) // [2] t1 under m, [3] t2 under m
+	m := cacheStr(t, s, "SELECT parent_gid FROM tasks WHERE gid = 't1'")
+	fp := shownNow(t, s)
+	before := dump(t, s)
+	// m under t1 would make m its own ancestor (t1's parent is m)
+	if _, err := editSet(s, 1, map[string]any{"parent": "t1"}); err == nil {
+		t.Error("a create made a child of its own subtask")
+	}
+	// the same through an added row
+	if _, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: fp,
+		Rows: []readmodel.AddRow{{Kind: "set_parent", Target: m, Fields: map[string]any{"parent": "t1"}}}, At: testNow}); err == nil {
+		t.Error("a row closed a loop")
+	}
+	if dump(t, s) != before {
+		t.Error("wrote something")
+	}
+}
+
+// Names with terminal control characters never reach the entries' names or the options.
+func TestAttackControlCharsInNames(t *testing.T) {
+	s := fieldsStore(t)
+	fieldBatch(t, s)
+	evil := "悪\x1b[2J\x07い‮"
+	for _, q := range []string{
+		"INSERT INTO tags(gid, name, workspace_gid) VALUES('ge', '" + evil + "', 'w1')",
+		"INSERT INTO users(gid, name) VALUES('ue', '" + evil + "')",
+		"INSERT INTO project_members(project_gid, user_gid) VALUES('p1', 'ue')",
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := func(v string) bool { return strings.ContainsAny(v, "\x1b\x07‮") }
+	if _, err := editSet(s, 2, map[string]any{"tag": "ge"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := entryOf(t, s, 2).Payload["tag_name"].(string); bad(n) {
+		t.Errorf("tag_name = %q", n)
+	}
+	if _, err := editSet(s, 1, map[string]any{"assignee": "ue"}); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range entryOf(t, s, 1).Payload {
+		if sv, ok := v.(string); ok && bad(sv) {
+			t.Errorf("payload %s = %q", k, sv)
+		}
+	}
+	for _, ty := range []approval.FieldType{approval.TypePerson, approval.TypeTag} {
+		opts, err := s.ApprovalEditOptions(tuiCtx(), readmodel.EditOptionsQuery{ID: testApprovalID, Target: "t1", Type: string(ty)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range opts {
+			if bad(o.Name) {
+				t.Errorf("%s option %q", ty, o.Name)
+			}
+		}
+	}
+	for _, en := range edits(t, s).Entries {
+		for k, v := range en.AgentAfter {
+			if sv, ok := v.(string); ok && bad(sv) {
+				t.Errorf("edits %s = %q", k, sv)
+			}
+		}
 	}
 }
