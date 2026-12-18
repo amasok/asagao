@@ -37,10 +37,22 @@ func TestChecks(t *testing.T) {
 		{"start without due", NewTask{Name: "a", StartOn: "2026-12-01"}.Check(), true},
 		{"start after due", NewTask{Name: "a", StartOn: "2026-12-03", DueOn: "2026-12-02"}.Check(), true},
 		{"not a date", NewTask{Name: "a", DueOn: "明日"}.Check(), true},
-		{"change name", TaskChanges{Name: s("b")}.Check("", ""), false},
-		{"blank new name", TaskChanges{Name: s("")}.Check("", ""), true},
-		{"clear due under a start", TaskChanges{DueOn: s("")}.Check("2026-12-01", "2026-12-02"), true},
-		{"clear both", TaskChanges{DueOn: s(""), StartOn: s("")}.Check("2026-12-01", "2026-12-02"), false},
+		{"change name", TaskChanges{Name: s("b")}.Check("", "", ""), false},
+		{"blank new name", TaskChanges{Name: s("")}.Check("", "", ""), true},
+		{"clear due under a start", TaskChanges{DueOn: s("")}.Check("2026-12-01", "2026-12-02", ""), true},
+		{"clear both", TaskChanges{DueOn: s(""), StartOn: s("")}.Check("2026-12-01", "2026-12-02", ""), false},
+		// Issue #293: a local task is a task or a milestone, and a milestone has no start date.
+		{"milestone", NewTask{Name: "a", Subtype: "milestone", DueOn: "2026-12-02"}.Check(), false},
+		{"default_task", NewTask{Name: "a", Subtype: "default_task"}.Check(), false},
+		{"approval", NewTask{Name: "a", Subtype: "approval"}.Check(), true},
+		{"custom", NewTask{Name: "a", Subtype: "custom"}.Check(), true},
+		{"milestone with a start", NewTask{Name: "a", Subtype: "milestone", StartOn: "2026-12-01", DueOn: "2026-12-02"}.Check(), true},
+		{"make a milestone", TaskChanges{Subtype: s("milestone")}.Check("", "2026-12-02", "default_task"), false},
+		{"make an approval", TaskChanges{Subtype: s("approval")}.Check("", "", "default_task"), true},
+		{"start on a milestone", TaskChanges{StartOn: s("2026-12-01")}.Check("", "2026-12-02", "milestone"), true},
+		{"milestone of a task with a start", TaskChanges{Subtype: s("milestone")}.Check("2026-12-01", "2026-12-02", "default_task"), true},
+		{"milestone, start cleared", TaskChanges{Subtype: s("milestone"), StartOn: s("")}.Check("2026-12-01", "2026-12-02", "default_task"), false},
+		{"rename a milestone", TaskChanges{Name: s("b")}.Check("", "", "milestone"), false},
 		{"project", NewProject{Name: "p"}.Check(), false},
 		{"blank project", NewProject{}.Check(), true},
 		{"rename project", ProjectChanges{Name: s("")}.Check(), true},
@@ -50,7 +62,8 @@ func TestChecks(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, tc.err)
 		}
 	}
-	if !(TaskChanges{ReadChangedAt: "x"}).Empty() || (TaskChanges{Completed: new(bool)}).Empty() {
+	if !(TaskChanges{ReadChangedAt: "x"}).Empty() || (TaskChanges{Completed: new(bool)}).Empty() ||
+		(TaskChanges{Subtype: s("milestone")}).Empty() {
 		t.Error("Empty")
 	}
 }
@@ -70,8 +83,8 @@ func TestChecksLimits(t *testing.T) {
 		{"task name over", NewTask{Name: longName}.Check(), true},
 		{"task notes at the limit", NewTask{Name: "a", NotesMD: text}.Check(), false},
 		{"task notes over", NewTask{Name: "a", NotesMD: longText}.Check(), true},
-		{"renamed task over", TaskChanges{Name: s(longName)}.Check("", ""), true},
-		{"task notes changed over", TaskChanges{NotesMD: s(longText)}.Check("", ""), true},
+		{"renamed task over", TaskChanges{Name: s(longName)}.Check("", "", ""), true},
+		{"task notes changed over", TaskChanges{NotesMD: s(longText)}.Check("", "", ""), true},
 		{"CheckText name over", TaskChanges{Name: s(longName)}.CheckText(), true},
 		{"CheckText notes over", TaskChanges{NotesMD: s(longText)}.CheckText(), true},
 		{"CheckText at the limits", TaskChanges{Name: s(name), NotesMD: s(text)}.CheckText(), false},
@@ -131,6 +144,16 @@ func TestKeptNotes(t *testing.T) {
 	k = same
 	k.NotesMD, k.StartOn = "", "2026-11-30"
 	if got := KeptNotes(i18n.Ja, k); !strings.Contains(got, "ローカルでは消しました") || !strings.Contains(got, "開始日: 2026-11-30（Asana: なし）") {
+		t.Errorf("KeptNotes = %q", got)
+	}
+	// the kind (Issue #293): a record sent before kinds ("") is an ordinary task
+	k = same
+	k.Subtype = "default_task"
+	if k.Changed() {
+		t.Error("an old record's kind changed")
+	}
+	k.Subtype = "milestone"
+	if got := KeptNotes(i18n.Ja, k); !k.Changed() || !strings.Contains(got, "種類: マイルストーン（Asana: タスク）") {
 		t.Errorf("KeptNotes = %q", got)
 	}
 }

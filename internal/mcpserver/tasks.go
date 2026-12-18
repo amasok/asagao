@@ -565,9 +565,14 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	}
 	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
 		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Completed: in.Completed,
+		Subtype: in.ResourceSubtype, // a task or a milestone (Issue #293)
 	})
-	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && fe.Field == "due" {
-		return nil, WriteOutput{}, fmt.Errorf("due_on: %w", fe.Err)
+	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && (fe.Field == "due" || fe.Field == "resource_subtype") {
+		name := fe.Field
+		if name == "due" {
+			name = "due_on"
+		}
+		return nil, WriteOutput{}, fmt.Errorf("%s: %w", name, fe.Err)
 	}
 	if err != nil {
 		return nil, WriteOutput{}, err

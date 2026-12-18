@@ -35,6 +35,9 @@ type DeskSentValues struct {
 	Completed bool   `json:"completed"`
 	DueOn     string `json:"due_on"`
 	StartOn   string `json:"start_on"`
+	// ResourceSubtype is the kind it was sent as (Issue #293); "" in a send recorded
+	// before the desk had kinds, which is an ordinary task (desk.SubtypeOf).
+	ResourceSubtype string `json:"resource_subtype,omitempty"`
 	// NotesMD is the desk's description as it was sent (Markdown): a task found in Asana
 	// after it came back keeps what the desk changed since (desk.KeptNotes).
 	NotesMD string `json:"notes_md,omitempty"`

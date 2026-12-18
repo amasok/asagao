@@ -66,6 +66,9 @@ type DeskTaskRow struct {
 	MaybeInAsanaSince string `json:"maybe_in_asana_since"`
 	ReturnedAt        string `json:"returned_at"`
 	MemoFor           string `json:"memo_for"`
+	// ResourceSubtype is the task's kind: default_task or milestone (Issue #293). A backup
+	// written before it has none, which restores as default_task.
+	ResourceSubtype string `json:"resource_subtype"`
 	// MaybePlace is where it may be ("asana", "github") while MaybeInAsanaSince is set: read
 	// from its send's record, not written to a backup (the record's target says it).
 	MaybePlace string `json:"-"`

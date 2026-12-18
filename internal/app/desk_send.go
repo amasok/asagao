@@ -140,6 +140,15 @@ type DeskSendPreview struct {
 type DeskPreviewTask struct {
 	GID  string `json:"gid"`
 	Name string `json:"name"`
+	// ResourceSubtype is the kind it is created as in Asana (Issue #293): default_task or
+	// milestone, always set by DeskPreviewOf; "" (left out) on a GitHub checklist.
+	ResourceSubtype string `json:"resource_subtype,omitempty"`
+}
+
+// DeskPreviewOf is a local-only task (gid g, name, kind subtype) as a dry run of a send
+// to Asana shows it: every path that sends to Asana makes its rows with it.
+func DeskPreviewOf(g, name, subtype string) DeskPreviewTask {
+	return DeskPreviewTask{GID: g, Name: name, ResourceSubtype: desk.SubtypeOf(subtype)}
 }
 
 // DeskPreviewComment is a comment of a send's dry run: its first characters
@@ -363,7 +372,7 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 		in.IncludeSubtasks = true // (the store sends a placed task with its subtasks)
 	}
 	for _, t := range rows.Tasks {
-		p.Tasks = append(p.Tasks, DeskPreviewTask{GID: t.GID, Name: t.Name})
+		p.Tasks = append(p.Tasks, DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
 	}
 	for _, c := range rows.Comments {
 		p.Comments = append(p.Comments, DeskPreviewComment{GID: c.GID, TaskGID: c.TaskGID, Head: desk.CommentHead(c.TextMD)})
@@ -375,7 +384,7 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 		}
 		for _, t := range subs.Tasks[1:] {
 			if t.ParentGID == in.GID {
-				p.KeptSubtasks = append(p.KeptSubtasks, DeskPreviewTask{GID: t.GID, Name: t.Name})
+				p.KeptSubtasks = append(p.KeptSubtasks, DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
 			}
 		}
 	}

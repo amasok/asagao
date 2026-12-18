@@ -152,12 +152,12 @@ func (w *deskWrite) createTask(g string, nt desk.NewTask) error {
 			completedAt = w.at
 		}
 		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md,
-			completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by)
+			completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, resource_subtype)
 			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 				(SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4),
-				?11, ?12, ?11, ?12)`,
+				?11, ?12, ?11, ?12, ?13)`,
 			g, project, section, parent, nt.Name, nt.NotesMD, nt.Completed, completedAt, nt.DueOn, nt.StartOn,
-			w.at, w.by); err != nil {
+			w.at, w.by, desk.SubtypeOf(nt.Subtype)); err != nil {
 			return err
 		}
 		return w.log(desk.ActionCreateTask, g, project, nt.Name)
@@ -198,7 +198,7 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 		if err != nil {
 			return err
 		}
-		if err := c.Check(t.StartOn, t.DueOn); err != nil {
+		if err := c.Check(t.StartOn, t.DueOn, t.ResourceSubtype); err != nil {
 			return err
 		}
 		if c.Empty() {
@@ -227,6 +227,9 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 		if c.StartOn != nil {
 			set("start_on", *c.StartOn)
 		}
+		if c.Subtype != nil {
+			set("resource_subtype", desk.SubtypeOf(*c.Subtype))
+		}
 		if c.Completed != nil && *c.Completed != t.Completed {
 			set("completed", *c.Completed)
 			if *c.Completed {
@@ -234,7 +237,7 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 			} else {
 				set("completed_at", "")
 			}
-			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil {
+			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil {
 				action = desk.ActionReopenTask
 				if *c.Completed {
 					action = desk.ActionCompleteTask
@@ -508,6 +511,9 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 	} else if f.ProjectGID != "" || f.SectionGID != "" {
 		add("t.parent_gid = ''")
 	}
+	if f.Subtype != "" { // a task or a milestone (Issue #293); another kind selects none
+		add("t.resource_subtype = ?", f.Subtype)
+	}
 	if f.Completed != nil {
 		add("t.completed = ?", *f.Completed)
 	}
@@ -654,7 +660,7 @@ func (s *Store) deskTaskSummaries(ctx context.Context, gids []string, out map[st
 
 // deskTaskSummary is the list view of task row t.
 func deskTaskSummary(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow) (readmodel.TaskSummary, error) {
-	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: "default_task", Completed: t.Completed,
+	v := readmodel.TaskSummary{GID: t.GID, Name: t.Name, ResourceSubtype: desk.SubtypeOf(t.ResourceSubtype), Completed: t.Completed,
 		CompletedAt: t.CompletedAt, DueOn: t.DueOn, StartOn: t.StartOn, ParentGID: t.ParentGID, ModifiedAt: t.ChangedAt,
 		Place: gid.PlaceDesk, CreatedBy: t.CreatedBy, ChangedBy: t.ChangedBy, ChangedAt: t.ChangedAt,
 		MaybeInAsana:  t.MaybeInAsanaSince != "" && t.MaybePlace != gid.PlaceGitHub.String(),

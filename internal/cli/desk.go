@@ -191,7 +191,7 @@ func (a *app) printSendPreview(cmd *cobra.Command, p *usecase.DeskSendPreview, w
 	var planned []plannedChange
 	for _, t := range p.Tasks {
 		planned = append(planned, plannedChange{Kind: "create_task", TaskGID: t.GID, TaskName: t.Name,
-			Description: tPlanCreateTask.F(a.lang, t.Name, where)})
+			Description: tPlanCreateTask.F(a.lang, previewName(t), where)})
 	}
 	for _, c := range p.Comments {
 		if p.CommentsSent {
@@ -219,6 +219,15 @@ func (a *app) printSendPreview(cmd *cobra.Command, p *usecase.DeskSendPreview, w
 			Description: termsafe.String(tPlanSubtaskProject.F(a.lang, sp.TaskName, sp.ProjectName))})
 	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
+}
+
+// previewName is the name of a task of a send's dry run as its line says it: a milestone
+// with ◆ in front, as the TUI marks one (Issue #293).
+func previewName(t usecase.DeskPreviewTask) string {
+	if t.ResourceSubtype == desk.SubtypeMilestone {
+		return "◆ " + t.Name
+	}
+	return t.Name
 }
 
 // printSend prints a send's result: out as JSON, or text.
@@ -498,9 +507,10 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 		Description: tPlanCreateProject.F(a.lang, v.Name)}}
 	p := &usecase.DeskSendPreview{Tasks: []usecase.DeskPreviewTask{}, Comments: []usecase.DeskPreviewComment{}, CommentsSent: withComments}
 	for _, t := range tasks {
-		p.Tasks = append(p.Tasks, usecase.DeskPreviewTask{GID: t.GID, Name: t.Name})
+		pt := usecase.DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype)
+		p.Tasks = append(p.Tasks, pt)
 		planned = append(planned, plannedChange{Kind: "create_task", TaskGID: t.GID, TaskName: t.Name,
-			Description: tPlanCreateIn.F(a.lang, t.Name, v.Name)})
+			Description: tPlanCreateIn.F(a.lang, previewName(pt), v.Name)})
 	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }

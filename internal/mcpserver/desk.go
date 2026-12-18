@@ -399,7 +399,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		}
 		p := &app.DeskSendPreview{Tasks: []app.DeskPreviewTask{}, Comments: []app.DeskPreviewComment{}, CommentsSent: in.IncludeComments}
 		for _, t := range tasks {
-			p.Tasks = append(p.Tasks, app.DeskPreviewTask{GID: t.GID, Name: t.Name})
+			p.Tasks = append(p.Tasks, app.DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
 		}
 		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
 			Note: tNoteSendProjectDryRun.In(s.Lang)}, nil
