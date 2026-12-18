@@ -86,7 +86,7 @@ design.md 1 章の「書き換え」「一部だけの承認」「記録」「�
 
 ```
 # asagao: 承認待ち apv_k3m9… の [4] (update_task) を書き換えます。
-# 書いてある欄だけを変えられます。欄を足す・消すことはできません。
+# 書いてある欄だけを変えられます。欄を足すのは欄の一覧の + で (design-fields.md 6 章)。
 # 中身を変えずに閉じると、何も変えません。
 ---
 due_on: 2026-12-24
@@ -94,7 +94,7 @@ due_on: 2026-12-24
 ```
 
 - 前付きに出すのは、その変更が持つ書き換えられる欄だけ。`notes` を持つときは、`---` の下が説明 (`richtext` で Markdown にしたもの)。持たないときは `---` の下に何か書くと断る。
-- 前付きにない欄を書く・欄を消すと断り、ファイルを残して開き直せるようにする (今の TUI の編集と同じ、`desk.ErrTooLong` の扱い)。
+- 前付きにない欄を書く・欄を消すと断り (足すのは欄の一覧の `+`)、ファイルを残して開き直せるようにする (今の TUI の編集と同じ、`desk.ErrTooLong` の扱い)。
 - 値の確かめは今の書き込みと同じ: 名前は空にできず 1,024 文字まで、説明 65,000 文字まで、日付は `YYYY-MM-DD` か空 (`internal/dates` の相対の書き方も受け、絶対に直す)、`completed` は `true`/`false`、マイルストーンに開始日は付けられない (`task.CheckMilestoneStart`)。読むファイルは 256 KiB まで。
 
 コメントのファイル:
@@ -162,7 +162,7 @@ ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 ```
 
 - `building` は `0` 組み終えた・`1` 組み立て中・`2` 組み立てに失敗した (design-batch.md 3 章の 3)。取り下げた承認は `state = 'abandoned'` で残す。
-- `edits` は `{"entries": {"4": {"agent_after": {"due_on": "2026-12-24"}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}], "history": [{"by": "user:web", "at": "…", "seqs": [4]}]}` (`history` は 100 回まで、超えたら古いものから落とす)。読むときは `termsafe.Unmarshal`。行は最大 50 件・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
+- `edits` は `{"entries": {"4": {"agent_after": {"due_on": "2026-12-24"}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}], "history": [{"by": "user:web", "at": "…", "seqs": [4]}]}` (`history` は 100 回まで、超えたら古いものから落とす)。読むときは `termsafe.Unmarshal`。行は最大 100 行 (人が足した行を含む、design-fields.md 6.1)・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
 - `approvals.reason` (保留・失敗のわけ) とは別の列にする (今の JSON の `reason` と名前がぶつからないよう、理由は `rationale`)。
 - 初期化・アカウントの切り替えで承認が消えるときは、今どおり一緒に消える。
 

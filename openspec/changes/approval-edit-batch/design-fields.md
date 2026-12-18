@@ -5,7 +5,7 @@
 ## 1. 決めたこと
 
 - **書き換えるのは「値」で、行の「対象」は変えない**。`update_task` の対象のタスク、`set_custom_field` のフィールド、`add_comment` を書くタスクは変えない (別のものを変えたいなら、外して自分で書く)。行の値が別のものを指すとき (タグを足す行のタグ、フォロワーの人、移す先のプロジェクト・セクション、親、依存の相手) は、その値を書き換えられる。
-- **エージェントが書いた欄だけ** を書き換える (欄を足さない)。足したいなら、承認のあとに自分で書く (「決めること」で確かめる)。消す (その欄を変えないことにする) のは、`update_task`・`create_task`・`update_project` の任意の欄だけ (行に欄が 1 つも残らないなら外すを勧めて断る)。
+- **欄を足せる** (ユーザーの決定、2026-12-18): エージェントが書いていない欄も、その行の種類で Asana に送れる欄なら人が足せる (6 章)。行の種類と対象は変えない。消す (その欄を変えないことにする) のは、`update_task`・`create_task`・`update_project` の任意の欄だけ (行に欄が 1 つも残らないなら外すを勧めて断る)。
 - **書き換えられない行** (外すだけ): 消す行 (`delete_task`・`delete_story`・`delete_section`・`delete_tag`・`delete_attachment`・`delete_time_entry`)、`upload_attachment` (ファイルの中身)、`mark_notification`、`add_field_setting`・`remove_field_setting`、`duplicate_task` の元、`github.add_to_project`。どれも値が「どれを」だけで、変えると別の書き込みになるため。
 
 ## 2. 行の種類ごとの欄
@@ -64,7 +64,7 @@
 - **後に積んだ行との積み重なり**: 書き換え前と後の両方の欄の鍵 (`fieldKeys`。タグを足す行なら `tag:<前の gid>` と `tag:<後の gid>`、移す行ならプロジェクトの所属) について、後に積んだ送っていない行 (ほかの承認・利用者) を見て、重なれば断る。
 - **キャッシュへの当て直し**: 行の前の値の当て方を base から戻し (足したタグを外す、移したプロジェクトから戻す、など。捨てるときと同じ道)、新しい値を積んだときと同じ当て方で当て、`reapply*` で後の行を当て直す。base に無い鍵 (タグを T から T2 に変えた、など) は、当て直しの前にキャッシュから読んで base に足す。
 
-## 5. 入れ方
+## 5. 入れ方 (書き換え)
 
 ### 5.1 TUI
 
@@ -90,6 +90,54 @@
 
 design-web-edit.md 2 章。欄の型ごとに `<input type="text">`・`<textarea>` (Markdown)・`<input type="date">`・チェックボックス・`<select>` (決まった値・選択肢・セクション)・候補を引く入力 (人・プロジェクト・タスク・タグ。候補は `/api/edit/options` からキャッシュの gid と名前だけ)。ブラウザは gid と文を送るだけで、サーバーが 3 章の確かめをする。
 
-## 6. 段階
+## 6. 欄と行を足す
 
-段 3 は基本の欄 (design-edit.md 2 章) と外す、段 4 がこの文書の残りの欄 (TUI と app の確かめ)、段 5 が web (design-web-edit.md)。
+### 6.1 足せる範囲
+
+- **同じ行に欄を足す**: 行の種類の payload で Asana に送れる欄のうち、まだ無いもの。`update_task` は `name`・`notes`・`due_on`・`start_on`・`completed`・`liked`・`assignee`・`resource_subtype`・`approval_status`・`custom_type`・`custom_type_status_option`、`create_task` はそれと `project`・`section`・`parent`・`custom_fields` (フィールドごと)、`update_project` は `notes`・`owner`・`start_on`・`due_on`・`color`、`create_status` は `title`・`text`・`status_type`、`move_task`・`set_parent` は `insert_before`・`insert_after`、`add_project` は `section`、`update_tag` は `name`・`color`、`github.create_issue` は `body`。値が 1 つだけの行 (タグ・フォロワー・依存など) には足す欄が無い。
+- **行を足す** (1 つの欄が別の行になるもの): Asana で別の要求になる変更 (既にあるタスクのタグ・フォロワー・プロジェクトの所属・依存・カスタムフィールド、マイルストーンの下に入れるなど) は、欄でなく**行**として、同じ承認に人が足す。足せる行の種類は `add_tag`・`remove_tag`・`add_follower`・`remove_follower`・`add_project`・`remove_project`・`add_dependency`・`remove_dependency`・`set_custom_field`・`set_parent`・`move_task` で、対象はこの承認の行がすでに変える (か作る) タスクに限る (承認の対象を新しいタスクに広げない)。`update_task` の行に `custom_fields` を足そうとしたときも、`set_custom_field` の行を足す (今の書き込みと同じ形にする)。
+- 足した行は `approval_seq` の続きの番号 (最大の番号 + 1) で、送る順はいちばん後。作るタスクを対象にした行は、作る行の後なので送れる。
+- 1 つの承認の行は 100 行まで (エージェントの 50 件から増える分を含む)。超える足し方は断る。
+
+### 6.2 前の値・確かめ・当て直し
+
+- **前の値 (base)**: 欄を足すとき・行を足すときに、キャッシュの対象の今の値を読んで base に入れる (積むときと同じ読み方)。ほかの承認待ちの値が当たっている欄なら、今の積み重なりの決まり (後の承認は先の承認が決まるまで待つ) に入る。作るタスクの欄は base が空。
+- **確かめ**: 欄ごとの確かめは書き換えと同じ (3・4 章)。足した行は、その種類の今の書き込みの確かめ (`AddTag` などのユースケースの確かめ) も通す。後に積んだ送っていない行 (ほかの承認・利用者) が同じ欄を持つときは断る。
+- **当て直し**: 足した欄・行は積んだときと同じ当て方でキャッシュに当て、`reapply*` で後の行を当て直す。
+- **外す**: 足した行も `x` で外せる (AI の行ではないので `edits.excluded` に入れず、`edits.added_rows` から消す)。足した欄は欄の一覧の `u` で戻す。
+
+### 6.3 記録と差分
+
+- `edits.entries[seq].added: ["assignee"]` (足した欄。AI の値は無い)、`edits.added_rows: [6, 7]` (足した行)、`edits.history` の 1 回に `added` を入れる。
+- 読む道 (`approval show --json`・`get_approval`): 足した欄は `"added_by_human": true` で `agent_after` を持たない。足した行は `"added_by": "user:tui"` (か `user:web`) で `input_n` を持たない。#292 の行の `edited: true` は足したときも立つ。
+- 差分: 足した欄は `前 → 後` に `＋ あなたが足した欄 (AI はこの欄を変えていません)`、足した行は見出しに `＋ あなたが足した変更` を付ける。
+
+### 6.4 入れ方
+
+TUI の欄の一覧で `+` を押すと、足せる欄と行を選ぶ:
+
+```
+ [4] タスク ログイン画面を直す (1209876543210) に足す
+ > 担当              (欄)
+   開始日            (欄)
+   種類              (欄)
+   タグを足す        (行)
+   フォロワーを足す  (行)
+   プロジェクトに入れる (行)
+   カスタムフィールド (行)  優先度・見積・締切…
+ enter 選ぶ  esc 戻る
+```
+
+選ぶと、その型の入れ方 (5.1) で値を入れ、欄の一覧に `＋` の付いた行で出る:
+
+```
+   期日          2026-12-24 → 2026-12-26 ✎                       日付
+   担当          なし → 佐藤 花子 ＋                              人: 選ぶ
+   [新] タグを足す  急ぎ ＋                                       タグ: 選ぶ
+```
+
+web は行ごとに「＋ 欄・変更を足す」の `<select>` (足せる欄と行) を出し、選ぶと入力が足される (design-web-edit.md 3 章)。preview の `changes` に `{"seq": 4, "field": "assignee", "value": "…", "add": true}`、`add_rows` に `{"kind": "add_tag", "target": "1209876543210", "value": "…"}` を送る。
+
+## 7. 段階
+
+段 3 は基本の欄 (design-edit.md 2 章) と外す、段 4 がこの文書の残りの欄と足すこと (TUI と app の確かめ)、段 5 が web (design-web-edit.md)。
