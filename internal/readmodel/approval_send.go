@@ -24,6 +24,15 @@ type ApprovalRecord struct {
 	Summary     string
 	Reason      string
 	Scope       string
+	// Building is whether it is a batch's being built or that failed to be
+	// (approval.BuildBuilding, BuildFailed: never approved), or built (BuildDone).
+	Building int
+	// Rationale is the reason its batch gave ("" for none).
+	Rationale string
+	// EditedBy and EditedAt are who changed it last and when ("" while no one did); Edits
+	// is what was changed, and which write of a batch made each entry.
+	EditedBy, EditedAt string
+	Edits              approval.Edits
 	// Ops are its entries, in their order in it (with their copies and signatures).
 	Ops []outbox.Op
 }
@@ -33,6 +42,32 @@ func (r ApprovalRecord) Checked() approval.Record {
 	return approval.Record{ID: r.ID, State: r.State, Account: r.Account, Fingerprint: r.Fingerprint,
 		ApprovedBy: r.ApprovedBy, ApprovedAt: r.ApprovedAt, OpCount: r.OpCount, Ops: r.Ops}
 }
+
+// ApprovalOutside is what is not of an approval but would go with some of its entries (a
+// task they create, Issue #294 design-batch.md 3 章): an entry of the outbox (Kind
+// "entry": another approval's, ApprovalID and Seq, or the user's, ApprovalID ""), or a
+// local subtask (Kind "local_task") of a task the approval creates. Name is the cached
+// name of its task ("" when there is none).
+type ApprovalOutside struct {
+	Kind       string `json:"kind"`
+	GID        string `json:"gid"`
+	Name       string `json:"name"`
+	Op         string `json:"op,omitempty"`
+	ApprovalID string `json:"approval_id,omitempty"`
+	Seq        int    `json:"seq,omitempty"`
+}
+
+// BatchTask is what a batch checks of a cached task before it writes (Issue #294): its
+// workspace, type, parent and dates.
+type BatchTask struct {
+	GID, WorkspaceGID, Subtype, ParentGID, DueOn, StartOn string
+}
+
+// The kinds of ApprovalOutside.
+const (
+	OutsideEntry     = "entry"
+	OutsideLocalTask = "local_task"
+)
 
 // ApproveRequest is what the user approved of one approval: its ID, the fingerprint the
 // screen showed and the before of each entry (seq → values) it was made with, who

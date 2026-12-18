@@ -18,18 +18,23 @@ import (
 const maxListedApprovals = 200
 
 // ListApprovals returns the approvals awaiting the user, being sent, held or failed, the
-// oldest first; with all, also the last approvals done or discarded (the newest first, up
-// to 200).
+// oldest first; with all, also the last approvals done, discarded, taken back (abandoned)
+// or whose batch failed to be built (state approval.StateBuildFailed), the newest first,
+// up to 200. A batch's approval being built is never listed, nor one that failed to be
+// without all: neither may be approved (Issue #294, design-batch.md 3 章).
 func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
-	const cols = `id, scope, kind, summary, fingerprint, created_by, created_at, state, reason, mismatch, sealed_at <> ''`
-	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) ORDER BY created_at, id`,
+	const cols = `id, scope, kind, summary, fingerprint, created_by, created_at,
+		CASE WHEN building = 2 THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
+		max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> ''`
+	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) AND building = 0 ORDER BY created_at, id`,
 		approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
 	if err != nil {
 		return nil, err
 	}
 	if all {
-		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?`,
-			approval.StateDone, approval.StateDiscarded, maxListedApprovals)
+		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?) OR building = 2
+			ORDER BY created_at DESC, id DESC LIMIT ?`,
+			approval.StateDone, approval.StateDiscarded, approval.StateAbandoned, maxListedApprovals)
 		if err != nil {
 			return nil, err
 		}
@@ -143,7 +148,7 @@ func (s *Store) listApprovals(ctx context.Context, q string, args ...any) ([]rea
 	for rows.Next() {
 		it := readmodel.ApprovalItem{Tool: readmodel.ApprovalTool}
 		if err := rows.Scan(&it.ID, &it.Scope, &it.Kind, &it.Summary, &it.Fingerprint, &it.CreatedBy, &it.CreatedAt, &it.State,
-			&it.Reason, &it.Mismatch, &it.Sealed); err != nil {
+			&it.Reason, &it.Mismatch, &it.Sealed, &it.Ops, &it.HasRationale, &it.Edited); err != nil {
 			return nil, err
 		}
 		if it.State != approval.StateHeld && it.State != approval.StateFailed {

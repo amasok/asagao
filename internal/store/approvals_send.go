@@ -54,10 +54,13 @@ type ApprovalResult = readmodel.ApprovalResult
 // GetApprovalRecord returns approval id with its entries (ErrNotFound when there is none).
 func (s *Store) GetApprovalRecord(ctx context.Context, id string) (ApprovalRecord, error) {
 	var r ApprovalRecord
-	var at string
+	var at, edits string
 	err := s.db.QueryRowContext(ctx, `SELECT id, state, account, fingerprint, approved_by, approved_at, op_count, sealed_at,
-		created_by, created_at, kind, summary, reason, scope FROM approvals WHERE id = ?`, id).Scan(&r.ID, &r.State, &r.Account, &r.Fingerprint,
-		&r.ApprovedBy, &at, &r.OpCount, &r.SealedAt, &r.CreatedBy, &r.CreatedAt, &r.Kind, &r.Summary, &r.Reason, &r.Scope)
+		created_by, created_at, kind, summary, reason, scope, building, rationale, edited_by, edited_at, edits
+		FROM approvals WHERE id = ?`, id).Scan(&r.ID, &r.State, &r.Account, &r.Fingerprint,
+		&r.ApprovedBy, &at, &r.OpCount, &r.SealedAt, &r.CreatedBy, &r.CreatedAt, &r.Kind, &r.Summary, &r.Reason, &r.Scope,
+		&r.Building, &r.Rationale, &r.EditedBy, &r.EditedAt, &edits)
+	r.Edits = approval.ParseEdits(edits, termsafe.Unmarshal)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -167,15 +170,17 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var state, sealed, account string
-		var count int
-		err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, op_count FROM approvals WHERE id = ?", r.ID).Scan(&state, &sealed, &account, &count)
+		var count, building int
+		err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, op_count, building FROM approvals WHERE id = ?", r.ID).Scan(&state, &sealed, &account, &count, &building)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if sealed == "" || !slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state) {
+		// a batch's approval being built, or that failed to be, is never approved (Issue #294)
+		if sealed == "" || building != approval.BuildDone ||
+			!slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state) {
 			return ErrApprovalNotReady
 		}
 		ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", r.ID)
@@ -261,7 +266,7 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if err != nil {
 			return err
 		}
-		if state == approval.StateDone || state == approval.StateDiscarded {
+		if state == approval.StateDone || state == approval.StateDiscarded || state == approval.StateAbandoned {
 			return ErrApprovalCannotDiscard
 		}
 		if state == approval.StateSending && !pushHeld {
@@ -276,47 +281,8 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if err != nil {
 			return err
 		}
-		// the last first: what a later entry did is undone before what an earlier one did
-		slices.SortStableFunc(ops, func(a, b Op) int { return b.ApprovalSeq - a.ApprovalSeq })
-		var tasks []string
-		for i := range ops {
-			op := &ops[i]
-			if !slices.Contains(tasks, op.TaskGID) {
-				tasks = append(tasks, op.TaskGID)
-			}
-			if _, err := getOpTx(ctx, tx, op.ID); err != nil {
-				continue // dropped with an earlier one (a local task's entries)
-			}
-			if op.State == outbox.StateSent {
-				if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
-					return err
-				}
-				continue
-			}
-			op.State = OpPending // undone as an entry not sent
-			if err := discardOpTx(ctx, tx, op); err != nil {
-				return err
-			}
-		}
-		if err := rebaseLaterTx(ctx, tx, ops); err != nil {
+		if err := undoApprovalOpsTx(ctx, tx, ops); err != nil {
 			return err
-		}
-		for _, gid := range tasks {
-			if err := reapplyUpdates(ctx, tx, gid); err != nil {
-				return err
-			}
-			if err := reapplyTagOps(ctx, tx, gid); err != nil {
-				return err
-			}
-			// the user's entries of the same task left (a custom field, a comment's edit, a
-			// relation) are applied again: the user's value stays shown (design-tui.md 6 章)
-			for _, reapply := range []func(context.Context, *sql.Tx, string) error{
-				reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps, reapplyGitHubFieldOps,
-			} {
-				if err := reapply(ctx, tx, gid); err != nil {
-					return err
-				}
-			}
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
 			approval.StateDiscarded, formatTime(now), id); err != nil {
@@ -324,6 +290,57 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		}
 		return logApprovalTx(ctx, tx, note, desk.ActionApprovalRejected, desk.ByTUI, now)
 	})
+}
+
+// undoApprovalOpsTx removes the entries ops of an approval (those sent as they are, the
+// others undone as the user's discard of an entry undoes it: the cache goes back), gives
+// the entries of other approvals queued later on the same fields their base
+// (rebaseLaterTx) and applies again what is left queued for the same tasks. It is what
+// discarding an approval and taking a batch back (AbandonApproval) share.
+func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
+	// the last first: what a later entry did is undone before what an earlier one did
+	slices.SortStableFunc(ops, func(a, b Op) int { return b.ApprovalSeq - a.ApprovalSeq })
+	var tasks []string
+	for i := range ops {
+		op := &ops[i]
+		if !slices.Contains(tasks, op.TaskGID) {
+			tasks = append(tasks, op.TaskGID)
+		}
+		if _, err := getOpTx(ctx, tx, op.ID); err != nil {
+			continue // dropped with an earlier one (a local task's entries)
+		}
+		if op.State == outbox.StateSent {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", op.ID); err != nil {
+				return err
+			}
+			continue
+		}
+		op.State = OpPending // undone as an entry not sent
+		if err := discardOpTx(ctx, tx, op); err != nil {
+			return err
+		}
+	}
+	if err := rebaseLaterTx(ctx, tx, ops); err != nil {
+		return err
+	}
+	for _, gid := range tasks {
+		if err := reapplyUpdates(ctx, tx, gid); err != nil {
+			return err
+		}
+		if err := reapplyTagOps(ctx, tx, gid); err != nil {
+			return err
+		}
+		// the user's entries of the same task left (a custom field, a comment's edit, a
+		// relation) are applied again: the user's value stays shown (design-tui.md 6 章)
+		for _, reapply := range []func(context.Context, *sql.Tx, string) error{
+			reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps, reapplyGitHubFieldOps,
+		} {
+			if err := reapply(ctx, tx, gid); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // stopApprovalTx puts the entries of approval id not sent back awaiting approval and

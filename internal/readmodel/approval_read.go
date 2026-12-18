@@ -25,7 +25,12 @@ type ApprovalShow struct {
 // and the result of sending it.
 type ApprovalDetail struct {
 	ApprovalItem
-	Ops []ApprovalOpView `json:"ops"`
+	// Rationale is the reason its batch gave ("" for none), as the agent wrote it.
+	Rationale string `json:"rationale,omitempty"`
+	// EditedBy is what a person changed before approving it (nil while no one did); it
+	// hides ApprovalItem's edited (a list's true or false).
+	EditedBy *ApprovalEdited  `json:"edited,omitempty"`
+	Ops      []ApprovalOpView `json:"ops"`
 	// Recorded is what the approval recorded (nil until it is approved).
 	Recorded *ApprovalRecorded `json:"recorded,omitempty"`
 	// Result is how sending it ended (nil until it is done).
@@ -35,7 +40,10 @@ type ApprovalDetail struct {
 // ApprovalOpView is one entry of an approval: the fields it changes (before, after and
 // what was read back), the text it writes, or every item of its payload.
 type ApprovalOpView struct {
-	Seq    int            `json:"seq"`
+	Seq int `json:"seq"`
+	// InputN is the number of the batch's write that made it (absent for an entry not of
+	// a batch's write, or one a person added).
+	InputN int            `json:"input_n,omitempty"`
 	Op     string         `json:"op"`
 	Place  string         `json:"place"`
 	Target ApprovalTarget `json:"target"`
@@ -68,6 +76,31 @@ type ApprovalFieldView struct {
 	After  any    `json:"after"`
 	// Readback is the value read back after it was sent (absent before).
 	Readback any `json:"readback,omitempty"`
+	// AgentAfter is the agent's value of a field a person changed (absent when no one did).
+	AgentAfter any `json:"agent_after,omitempty"`
+}
+
+// ApprovalEdited is what a person changed of an approval before approving it (Issue #294,
+// design-edit.md 5 章): who last and when, each change, and the entries taken out.
+type ApprovalEdited struct {
+	By       string                 `json:"by"`
+	At       string                 `json:"at"`
+	History  []ApprovalEditStep     `json:"history"`
+	Excluded []ApprovalExcludedView `json:"excluded"`
+}
+
+// ApprovalEditStep is one change by a person.
+type ApprovalEditStep struct {
+	By   string `json:"by"`
+	At   string `json:"at"`
+	Seqs []int  `json:"seqs"`
+}
+
+// ApprovalExcludedView is an entry a person took out.
+type ApprovalExcludedView struct {
+	Seq    int            `json:"seq"`
+	Op     string         `json:"op"`
+	Target ApprovalTarget `json:"target"`
 }
 
 // ApprovalBody is a text an entry writes.

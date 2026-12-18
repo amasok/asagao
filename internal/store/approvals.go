@@ -238,7 +238,8 @@ func inFoldScope(ctx context.Context, op Op) bool {
 // approval (made with its first entry), waits for approval, and gets the next number.
 func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error {
 	var sealed, state, by string
-	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by)
+	var building int
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := createApprovalTx(ctx, tx, d, op); err != nil {
@@ -246,7 +247,7 @@ func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error
 		}
 	case err != nil:
 		return err
-	case sealed != "" || state != approval.StateAwaiting || by != d.By:
+	case sealed != "" || state != approval.StateAwaiting || by != d.By || building == approval.BuildFailed:
 		return approval.ErrSealed
 	}
 	var seq int
@@ -262,8 +263,9 @@ func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error
 // awaiting (approval.ErrSealed).
 func checkOpen(ctx context.Context, tx *sql.Tx, d approval.Decision) error {
 	var sealed, state, by string
-	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By) {
+	var building int
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By || building == approval.BuildFailed) {
 		return approval.ErrSealed
 	}
 	return err
@@ -274,6 +276,22 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 	if !approval.ValidID(d.ID) || strings.Contains(d.ID, "#") {
 		return approval.ErrUndecided
 	}
+	// an ID is made once: one taken back (abandoned) or gone with another is never made
+	// again (design-batch.md 3 章)
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM approvals WHERE id = ?", d.ID).Scan(&n); err != nil {
+		return err
+	} else if n > 0 {
+		return approval.ErrSealed
+	}
+	rationale, err := approval.CheckRationale(d.Rationale)
+	if err != nil {
+		return err
+	}
+	building := approval.BuildDone
+	if d.Building {
+		building = approval.BuildBuilding
+	}
 	scope, account := "", ""
 	if op.Place == outbox.PlaceGitHub {
 		scope = outbox.PlaceGitHub
@@ -282,8 +300,9 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 		scope = approvalScopeTx(ctx, tx, op)
 		_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&account)
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account)
-		VALUES(?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account)
+	_, err = tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account, rationale, building)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account,
+		rationale, building)
 	return err
 }
 
@@ -324,7 +343,7 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 	}
 	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
 	rows := make([]approval.FPRow, 0, len(ops))
-	var changes []string
+	var changes, targets []string
 	name := ""
 	for _, op := range ops {
 		rows = append(rows, approval.FPRow{Seq: op.ApprovalSeq, Kind: string(op.Kind), Place: placeColumn(&op),
@@ -332,14 +351,18 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 		if name == "" {
 			name = targetName(ctx, tx, op)
 		}
+		if !slices.Contains(targets, op.TaskGID) {
+			targets = append(targets, op.TaskGID)
+		}
 		changes = append(changes, changeWords(op))
 	}
 	fp, err := approval.Fingerprint(account, rows)
 	if err != nil {
 		return err
 	}
+	// the targets other than the first are counted (design-batch.md 4 章); never the reason
 	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?",
-		approval.Summary(name, slices.Compact(changes)), fp, id)
+		approval.SummaryOf(name, max(0, len(targets)-1), slices.Compact(changes)), fp, id)
 	return err
 }
 
@@ -384,14 +407,35 @@ func sealApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time) e
 	return err
 }
 
+// abandoning is ctx as the approvals' own taking back a batch's approval
+// (abandonApprovalTx, once its owner or the stale sweep checked it may): the entries it
+// drops are recorded as batch_abandoned (Issue #294).
+func abandoning(ctx context.Context) context.Context {
+	return withDropWhy(approval.Managing(ctx), audit.ReasonBatchAbandoned)
+}
+
 // SealStaleApprovals seals the approvals left unsealed for SealAfter (their call never
-// ended: the process stopped).
+// ended: the process stopped). A batch's approval left being built is not sealed: it is
+// taken back as AbandonApproval takes it back (or marked as failed to be built when that
+// would take what is not its own), with no activity row (it never was a request, Issue
+// #294 design-batch.md 3 章).
 func (s *Store) SealStaleApprovals(ctx context.Context, now time.Time) error {
 	// the approvals' own: it changes the approvals table only (asagao web lists and shows
-	// them too, Issue #247 design.md 2.1)
-	ctx = approval.Managing(ctx)
+	// them too, Issue #247 design.md 2.1), and a stale batch's entries
+	ctx = abandoning(ctx)
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		ids, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE sealed_at = '' AND created_at < ?", formatTime(now.Add(-SealAfter)))
+		stale := formatTime(now.Add(-SealAfter))
+		building, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE sealed_at = '' AND building = 1 AND state = ? AND created_at < ?",
+			approval.StateAwaiting, stale)
+		if err != nil {
+			return err
+		}
+		for _, id := range building {
+			if _, err := abandonApprovalTx(ctx, tx, id, now); err != nil {
+				return err
+			}
+		}
+		ids, err := queryStrings(ctx, tx, "SELECT id FROM approvals WHERE sealed_at = '' AND building <> 1 AND created_at < ?", stale)
 		if err != nil {
 			return err
 		}
@@ -407,7 +451,8 @@ func (s *Store) SealStaleApprovals(ctx context.Context, now time.Time) error {
 // ApprovalCounts returns how many approvals await the user (sealed or not) and how many
 // are held (a check before sending stopped them).
 func (s *Store) ApprovalCounts(ctx context.Context) (awaiting, held int, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(state = ?), 0), COALESCE(SUM(state = ?), 0) FROM approvals`,
+	// (a batch being built, or that failed to be, is never approved: not counted, Issue #294)
+	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(state = ?), 0), COALESCE(SUM(state = ?), 0) FROM approvals WHERE building = 0`,
 		approval.StateAwaiting, approval.StateHeld).Scan(&awaiting, &held)
 	return
 }

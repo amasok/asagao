@@ -84,8 +84,10 @@ type activityRow struct {
 	// projects, when not nil, are the projects of the row as decided by the caller (before
 	// what tells them goes: a delete, an approval's entries); nil decides them (rowProjects).
 	projects []string
-	// sentTo is where a send went; approvalID and approvalKind are an approval's.
+	// sentTo is where a send went; approvalID and approvalKind are an approval's, and
+	// approvalEdited whether a person changed it before approving it (Issue #294).
 	sentTo, approvalID, approvalKind string
+	approvalEdited                   bool
 }
 
 // log records a change: an activity row (keeping the newest desk.ActivityKept) and one
@@ -114,8 +116,8 @@ func (w *deskWrite) logRow(r activityRow) error {
 		return err
 	}
 	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, sent_to,
-		approval_id, approval_kind) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
-		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind); err != nil {
+		approval_id, approval_kind, approval_edited) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
+		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
@@ -173,7 +175,8 @@ func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
 }
 
 // deskActivityColumns are the columns of an activity row, as scanDeskActivity reads them.
-const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind`
+const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind,
+	approval_edited`
 
 // scanDeskActivity reads an activity row (deskActivityColumns). A row from before its
 // projects were kept is of its project_gid (design 5.1).
@@ -181,7 +184,7 @@ func scanDeskActivity(scan func(...any) error) (readmodel.DeskActivity, error) {
 	var a readmodel.DeskActivity
 	var projects string
 	if err := scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name, &projects, &a.SentTo,
-		&a.ApprovalID, &a.ApprovalKind); err != nil {
+		&a.ApprovalID, &a.ApprovalKind, &a.Edited); err != nil {
 		return a, err
 	}
 	if err := termsafe.Unmarshal([]byte(projects), &a.ProjectGIDs); err != nil {

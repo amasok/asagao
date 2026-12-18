@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,12 +73,19 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		results[r.Seq] = r
 	}
 	gids := []string{rec.Scope}
+	d.Rationale = rec.Rationale
+	d.EditedBy = approvalEditedView(rec, src.TaskNames)
+	d.Edited = d.EditedBy != nil
+	d.HasRationale = rec.Rationale != ""
 	d.Ops = []readmodel.ApprovalOpView{}
 	for _, op := range rec.Ops {
 		v, named := approvalOpView(op, src.TaskNames, results)
+		v.InputN = rec.Edits.InputOf(op.ApprovalSeq)
+		agentAfter(&v, op, rec.Edits)
 		d.Ops = append(d.Ops, v)
 		gids = append(gids, named...)
 	}
+	d.ApprovalItem.Ops = max(rec.OpCount, len(rec.Ops))
 	names, err := a.Store.ApprovalNames(ctx, gids)
 	if err != nil {
 		return d, err
@@ -229,6 +237,47 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 		v.Items = rest
 	}
 	return v, slices.DeleteFunc(named, func(s string) bool { return s == "" })
+}
+
+// agentAfter puts in v, entry op's view, the agent's value of each field a person changed
+// (edits' entries; Issue #294 design-edit.md 5 章). A set_custom_field's field is its value.
+func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits) {
+	e, ok := edits.Entries[strconv.Itoa(op.ApprovalSeq)]
+	if !ok {
+		return
+	}
+	for i := range v.Fields {
+		key := v.Fields[i].Name
+		if op.Kind == outbox.KindSetCustomField {
+			key = "value"
+		}
+		if a, ok := e.AgentAfter[key]; ok {
+			v.Fields[i].AgentAfter = a
+		}
+	}
+}
+
+// approvalEditedView is what a person changed of approval rec (nil while no one did):
+// who last and when, each change, and the entries taken out (named as taskNames, else by
+// gid).
+func approvalEditedView(rec readmodel.ApprovalRecord, taskNames map[string]string) *readmodel.ApprovalEdited {
+	if rec.EditedBy == "" && !rec.Edits.Edited() {
+		return nil
+	}
+	v := &readmodel.ApprovalEdited{By: rec.EditedBy, At: rec.EditedAt, History: []readmodel.ApprovalEditStep{},
+		Excluded: []readmodel.ApprovalExcludedView{}}
+	for _, h := range rec.Edits.History {
+		seqs := h.Seqs
+		if seqs == nil {
+			seqs = []int{}
+		}
+		v.History = append(v.History, readmodel.ApprovalEditStep{By: h.By, At: h.At, Seqs: seqs})
+	}
+	for _, x := range rec.Edits.Excluded {
+		v.Excluded = append(v.Excluded, readmodel.ApprovalExcludedView{Seq: x.Seq, Op: x.Kind,
+			Target: readmodel.ApprovalTarget{GID: x.Target, Name: taskNames[x.Target]}})
+	}
+	return v
 }
 
 // copyItems is a copy of the items of a payload, to show (the entry is not changed).

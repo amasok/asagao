@@ -315,6 +315,9 @@ type DeskActivity struct {
 	// ApprovalID and ApprovalKind are an approval's row's (desk.ActionApprovalSent, …).
 	ApprovalID   string `json:"approval_id,omitempty"`
 	ApprovalKind string `json:"approval_kind,omitempty"`
+	// Edited: an approval's row, of an approval a person changed before approving it
+	// (Issue #294); never its values nor its reason.
+	Edited bool `json:"edited,omitempty"`
 }
 
 // DeskActivityPage is a read of the activity rows after an id (store.DeskActivityAfter):

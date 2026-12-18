@@ -977,4 +977,19 @@ ALTER TABLE desk_activity ADD COLUMN approval_kind TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE desk_tasks ADD COLUMN resource_subtype TEXT NOT NULL DEFAULT 'default_task';
 `,
+	// 41: a batch's approval and a person's edits of one (Issue #294,
+	// openspec/changes/approval-edit-batch design-edit.md 4 章): the batch's reason
+	// (rationale, never changed after it is written), who changed it last and when
+	// (edited_by, edited_at), what was changed (edits: approval.Edits) and whether its
+	// batch is still being built (building: approval.BuildDone, BuildBuilding,
+	// BuildFailed). An approval's activity row says whether it was changed
+	// (approval_edited). The approvals before it were never batches nor changed.
+	`
+ALTER TABLE approvals ADD COLUMN rationale TEXT NOT NULL DEFAULT '';
+ALTER TABLE approvals ADD COLUMN edited_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE approvals ADD COLUMN edited_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE approvals ADD COLUMN edits     TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE approvals ADD COLUMN building  INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
+`,
 }
