@@ -2,26 +2,34 @@
 
 design.md の 1・2 章が使う下の作り。`asagao web` のソケット (`internal/webctl`、#247) の部品を使い回す。
 
+## 0. 今の作り (design.md から移した)
+
+- 起動の引数 `--project`・`--view`・`--task` (#281): `internal/cli/tui.go` の `startArgs` が形を確かめ (空・256 バイト・`termsafe.Safe` と改行・タブ・`--task` の形・`local:`・`--view` だけ)、`tui.StartAt` で渡す。TUI の `start.go` の `startRun` が、サイドバーの並びから探し (`findStartScope`)、タスクを読み (`startReadTask`)、開いて (`startTry`)、下の行で知らせる (`startStatus`)。見つからなければ同期のあとにもう一度。待つ間にキー・クリックが来たらやめる (`startStop`)。
+- `asagao web open [<approval_id>]` (#247): `internal/webctl` が本人だけのフォルダ (`Dir`) にソケット `web.sock` を置き、`--print-url` の URL を一度きりのトークンで返す。動いていなければ裏で起動する。終了コードは条件が欠ければ 2。
+- TUI の承認待ち (`!`、`approval.go`): `!` で outbox の重ね画面の「承認待ち」の段を開き、最初の読み込みでカーソルの件を「選んだ」(`apv.chosen`) にし、中身の下見が描けたら `armed`。一覧の `a` は armed の 1 件だけを承認する (読み直しでカーソルが乗っただけの件は承認しない)。
+- TUI は `tea.NewProgram(m).Run()` (`runTUI`) で動き、外から `Model` に知らせる口は無い。
+
 ## 1. 置き場所と権限
 
 ### 1.1 フォルダとファイル
 
 - フォルダ: いつも `$XDG_STATE_HOME/asagao/tui/` (`~/.local/state/asagao/tui/`)。無ければ 0700 で作る。`webctl.Dir()` のように `$XDG_RUNTIME_DIR` を先に使うと、TUI とランチャーで `XDG_RUNTIME_DIR` の有無が違うときに別のフォルダを見て「TUI が無い」(3) になり、ランチャーが TUI を二重に起動するため。
 - 使うたびに (TUI の待ち受け・`open` の読み) `privateDir` と同じ確かめをする: シンボリックリンク・フォルダでない・自分の持ち物でない・ほかの人も使える (0077 のどれか) なら使わない。0700 に直すこともしない (ほかの誰かがそうしたため)。
-- ソケット: `tui/<pid>.sock` (TUI のプロセスの pid)。TUI ごとに 1 つ。パスが 104 バイト (`webctl.MaxSockPath`) を超えるなら待ち受けない。
-- 名前の決まり: `^[1-9][0-9]{0,9}\.sock$`。ほかの名前のファイルは読まず、消さない。
+- ソケット: 名前の無い TUI は `tui/<pid>.sock` (TUI のプロセスの pid)、名前のある TUI は `tui/n-<鍵>.sock` と `tui/n-<鍵>.lock` (design-name.md 2 章)。TUI ごとに 1 つ。パスが 104 バイト (`webctl.MaxSockPath`) を超えるなら待ち受けない。
+- ファイル名の決まり: `^[1-9][0-9]{0,9}\.sock$` と `^n-[0-9a-f]{32}\.(sock|lock)$`。ほかの名前のファイルは読まず、消さない。
 
 ### 1.2 TUI の待ち受け
 
-1. 設定 `[ui] remote_open` が偽、Windows、ソケットの相手の uid を確かめられない OS (`peerCheckable` が偽) → 待ち受けない。黙って (下の行にも出さない) 普通に動く。
-2. `tui/<pid>.sock` がもうある (前に同じ pid の TUI が落ちた) → `Lstat` で、ソケットで自分の持ち物なら消す。そうでなければ待ち受けない。
+1. 設定 `[ui] remote_open` が偽で `--name` が無い、Windows、ソケットの相手の uid を確かめられない OS (`peerCheckable` が偽) → 待ち受けない。黙って (下の行にも出さない) 普通に動く。
+2. `tui/<pid>.sock` がもうある (前に同じ pid の TUI が落ちた) → `Lstat` で、ソケットで自分の持ち物なら消す。そうでなければ待ち受けない。名前のある TUI は、先に名前のロックを取る (取れなければ起動を断る、design-name.md 1.1)。
+   - Windows などで待ち受けられないのに `--name` を付けたときは、起動を断る (終了コード 1。名前で届かない TUI を作らない)。
 3. `net.ListenUnix` のあとすぐ `chmod 0600`。`umask` は変えない (TUI は動いている間にほかの goroutine がファイルやフォルダを作るので、プロセス全体の umask を変えると、その間に作られたフォルダが 0600 になりうる)。bind から chmod までの間も、親の `tui/` が 0700 なのでほかのユーザーは届かない。
 4. 待ち受けに失敗したら、TUI は普通に動き、下の行に 1 回だけ「外から開く口を作れません: <理由>」を出す (`asagao open` は 3 で終わる)。
 5. TUI が終わるとき (`Run` が返ったあと) に閉じて消す。
 
 ### 1.3 古いソケットの掃除
 
-TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・MCP) が読むときに片付ける。
+TUI が落ちると `tui/<pid>.sock` (か `tui/n-<鍵>.sock`) が残る。`asagao open` (と `--list`・MCP) が読むときに片付ける。名前のソケットは「つながらず、名前のロックが持たれていない」ときに消す (design-name.md 3 章)。
 
 - `Lstat` で、ソケットでない・自分の持ち物でない → 触らない (読まない)。
 - つなぐ (待つのは 1 つ 300 ミリ秒) → `ECONNREFUSED` か `ENOENT` で、しかも **その pid のプロセスが無い** (`kill(pid, 0)` が `ESRCH`) ときだけ消す。プロセスがあるとき (待ち受けを作っている途中・別のプログラムが同じ pid) は消さず、飛ばす。
@@ -45,12 +53,12 @@ TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・M
 答え:
 
 ```json
-{"info": {"pid": 48213, "started_at": "…", "folder": "/Users/me/src/madoguchi", "tty": "/dev/ttys004", "pane": {"TMUX_PANE": "%3"}, "last_input_at": "…"}}
-{"state": "moved"}            // または "held"・"queued"
-{"error": "bad request"}      // または "bad target"
+{"info": {"pid": 48213, "ppid": 48190, "name": "prj-security", "store": "9f2c41d07ab35e68", "started_at": "…", "folder": "/Users/me/prj/security", "last_input_at": "…"}}
+{"state": "opened"}           // または "held"・"queued"
+{"error": "bad request"}      // または "bad target"・"too many"
 ```
 
-- `error` は決まった短い印だけ (`bad request`・`bad target`)。受けた値を答えに入れない。
+- `error` は決まった短い印だけ (`bad request`・`bad target`・`too many`)。`too many` は 1 分に 10 回を超えた `open` (`info` は数えない)。受けた値を答えに入れない。
 - `queued`: TUI の `Update` が 1.5 秒のうちに答えなかった (重い処理の最中)。開く先は届いていて、TUI はあとで 2.1 の決まりで移るか届けるだけにする。CLI は「届けました」と同じに出し、`--json` の `state` は `queued`。
 
 ### 2.2 TUI の中へ
@@ -65,13 +73,14 @@ TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・M
 | 項目 | 中身 |
 |---|---|
 | `pid` | TUI の pid |
+| `ppid` | TUI の親の pid (ペインのシェル。`--to` が親の pid でも当たるように) |
+| `name` | 起動の `--name` (無ければ `""`) |
+| `store` | store.db の実際のパスの SHA-256 の先頭 8 バイトの 16 進 (別のデータの asagao に渡さないため、design-name.md 2.1) |
 | `started_at` | TUI を起動した時刻 (RFC 3339) |
 | `folder` | 起動したときのフォルダの鍵 (3.1) の実際のパス |
-| `tty` | TUI の端末 (`/dev/ttys004`・`/dev/pts/3`)。起動のときに 1 回、標準入力の端末の `Rdev` と同じ文字デバイスを `/dev/ttys*`・`/dev/pts/*` から探す。分からなければ空 |
-| `pane` | 端末の多重化ツール・端末の環境変数のうち決めた名前のものだけ: `TMUX_PANE`・`WEZTERM_PANE`・`KITTY_WINDOW_ID`・`ZELLIJ_SESSION_NAME`・`ZELLIJ_PANE_ID`・`ITERM_SESSION_ID`・`TERM_SESSION_ID`・`WT_SESSION` と、`HERDR_` で始まる名前 (herdr がペインに渡す名前を実装の前に確かめ、分かれば表に書き足す。分からなくても前置きで通す)。名前は `[A-Z0-9_]` で 64 バイトまで、値は表示できる ASCII で 128 バイトまで、全部で 16 個まで |
 | `last_input_at` | 最後にキーを押した・クリックした時刻 (無ければ `started_at`) |
 
-- 環境変数のほか (トークン・ほかの変数) は入れない。
+- tty・端末の環境変数は入れない (yugao#217 の 4-A と同じ。前に出すのは呼ぶ側が名前か pid で行う)。
 
 ### 2.4 受ける値の検査
 
@@ -92,9 +101,10 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 
 `info` の答えは、ほかのプロセスが作ったソケットかもしれないものとして確かめる。
 
-- 4 KiB まで、`DisallowUnknownFields`。`pid` はファイル名と同じ。
+- 4 KiB まで、`DisallowUnknownFields`。名前の無いソケットは `pid` がファイル名と同じ。名前のソケットは `name` が名指しした名前と完全一致で、`n-<鍵>` が `name` から作った鍵と同じ。`store` が自分の store の印と同じ (違えば飛ばす)。
+- `name` は 1 章の形 (英数字と `-`・`_`・`.` の 1〜64 文字) か空。`ppid` は正の数。
 - `started_at`・`last_input_at` が今より 1 分以上先なら飛ばす (偽のソケットが「最後に操作した」でいつも選ばれないように)。
-- `folder` は絶対パスで 1024 バイトまで、`termsafe.Safe` で改行・タブ無し。`tty` は `/dev/` で始まる表示できる ASCII で 64 バイトまで。`pane` の名前は 2.3 の表のものだけ、値は表示できる ASCII で 128 バイトまで。時刻は RFC 3339。
+- `folder` は絶対パスで 1024 バイトまで、`termsafe.Safe` で改行・タブ無し。時刻は RFC 3339。
 - どれかが外れたら、その TUI は無いものとして飛ばす (出力しない)。端末に出すときも `termsafe.String` を通す。
 
 ## 3. 選び方
@@ -126,9 +136,17 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 | `internal/webctl` | 今の `privateDir`・`ownedByMe`・`peerUID` と古いソケットの確かめを、名前を出して共通にする: `PrivateSubdir(dir, name)`・`RemoveStaleSocket(path)`・`PeerUID`・`PeerPID` (新、`peer_linux.go`・`peer_darwin.go`、ほかは取れない)。`web.sock` の `Listen` (umask を使う) と振る舞いは変えない |
 | `internal/repoctx` | `repoRoot` を `RepoRoot` として出す |
 | `internal/tuictl` (新) | やりとりの型 (`Request`・`Answer`・`Info`)、`Listen(dir, info, open)`、`List(dir) []Running` (掃除を含む)、`Choose(list, key, to)`、`Send(r Running, req)`、`FolderKey(dir)`、答えの検査。unix だけで、ほかは断る (`tuictl_other.go`) |
-| `internal/tui` | `CheckStart`、`Arrived`・`openArrivedMsg`、`m.composing()`、`m.arrived` と `ctrl+o`、外から開いた承認 (`apv.want`)、移った直後のキーを捨てる、`Deps.LastInput` |
+| `internal/tui` | `CheckStart`、`Arrived`・`openArrivedMsg`、`m.composing()`、`m.arrived` と `ctrl+o`・閉じたときの y/N、外から開いた承認 (`apv.want`)、移った直後のキーを捨てる、`Deps.LastInput` |
 | `internal/cli` | `open` のコマンド (`open.go`)、`runTUI` で待ち受けてつなぐ、`startArgs` を `CheckStart` に寄せる、`asanaURLArgs` の対象に `open` |
 | `internal/settings` | `[ui] remote_open` (`*bool`、空は有効) |
 | `internal/mcpserver` | `open_in_tui` (段 2) |
 
 - `archtest`: `tui` は `tuictl`・`webctl` を import しない、を足す。
+
+## 5. 選ばなかった形 (design.md から移した)
+
+- **`asagao --task` を、動いている TUI があればそこへ渡す形にする**: 起動のつもりで書いたものが別の tab に飛ぶ。起動と渡すは別のコマンドにする (Issue の仮の名前どおり)。
+- **`asagao tui open` (yugao と同じ名前)**: asagao には `tui` のサブコマンドが無く、ルートのコマンドが TUI。`asagao open` にする。yugao には名前ではなく、引数・終了コード・`--json` の形をそろえる。
+- **ソケットを 1 つにして、TUI どうしで取り合う**: 複数の TUI を選べない。TUI ごとに 1 つにして、呼ぶ側が選ぶ (design-socket.md 1 章)。
+- **書きかけがあるときも移り、書きかけを下書きに残す**: 入力欄・選ぶ画面・y/n・エディタの全部に「残して戻す」を作ることになる。移らずに印を出すほうが壊れない。
+- **書きかけを閉じたら自分で移る**: 閉じてすぐ次の操作をすると、そのキーが新しい画面に効く。`ctrl+o` で移る。

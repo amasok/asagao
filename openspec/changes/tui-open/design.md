@@ -2,59 +2,62 @@
 
 ソケット・やりとりの形・選び方・値の検査は design-socket.md。ここは使う側 (CLI・TUI・MCP) の振る舞いと画面。
 
-## 0. 今の作り
+## 0. 今の作り・選ばなかった形
 
-- 起動の引数 `--project`・`--view`・`--task` (#281): `internal/cli/tui.go` の `startArgs` が形を確かめ (空・256 バイト・`termsafe.Safe` と改行・タブ・`--task` の形・`local:`・`--view` だけ)、`tui.StartAt` で渡す。TUI の `start.go` の `startRun` が、サイドバーの並びから探し (`findStartScope`)、タスクを読み (`startReadTask`)、開いて (`startTry`)、下の行で知らせる (`startStatus`)。見つからなければ同期のあとにもう一度。待つ間にキー・クリックが来たらやめる (`startStop`)。
-- `asagao web open [<approval_id>]` (#247): `internal/webctl` が本人だけのフォルダ (`Dir`) にソケット `web.sock` を置き、`--print-url` の URL を一度きりのトークンで返す。動いていなければ裏で起動する。終了コードは条件が欠ければ 2。
-- TUI の承認待ち (`!`、`approval.go`): `!` で outbox の重ね画面の「承認待ち」の段を開き、最初の読み込みでカーソルの件を「選んだ」(`apv.chosen`) にし、中身の下見が描けたら `armed`。一覧の `a` は armed の 1 件だけを承認する (読み直しでカーソルが乗っただけの件は承認しない)。
-- TUI は `tea.NewProgram(m).Run()` (`runTUI`) で動き、外から `Model` に知らせる口は無い。
+design-socket.md の 0 章・5 章に置く (大きさのため)。
 
 ## 1. `asagao open`
 
 ### 1.1 形
 
 ```
+asagao --name <名前> [起動のほかの引数]            # 名前を付けて TUI を起動する (design-name.md)
 asagao open --task <gid|Asana のタスクの URL|desk:…|gh:PVTI_…> [--project <P>] [--view <V>]
 asagao open --project <P> [--view <V>]
 asagao open --approval <apv_…>
 asagao open --list
-共通: [--to <pid>] [--json]
+共通: [--name <名前> | --to <pid>] [--folder <F>] [--json]
 ```
 
 - `--task`・`--project`・`--view` の受け取るものと組み合わせは起動の引数 (docs/tui.md「始める場所を決める」) と同じ。形の検査も同じ `startArgs` を通す (URL を gid に直す `asanaURLArgs` も、`open` のコマンドを対象に足す)。
 - `--approval` は `approval.ValidID` を通り `#` を含まない ID (`webctl.ValidPath` と同じ決まり)。ほかの 3 つとは一緒に使えない (使うと終了コード 1)。
 - 何も付けない `asagao open` は終了コード 1 (「開く先を 1 つ書いてください」)。
-- `--to <pid>`: 渡す TUI を pid で決める (`--list` で見たもの)。
+- `--name <名前>`: その名前で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には決してつながない (design-name.md 3 章)。
+- `--to <pid>`: 渡す TUI を pid で決める。TUI の pid か、TUI の親 (ペインのシェル) の pid のどちらでも当たる (親で当たる TUI が 2 つ以上なら 3)。多重化ツールのペインが知っている pid はシェルのもので TUI のものと違うことがあるので、決まった TUI に渡すには `--name` を使う。`--name` とは一緒に使えない。
 - `--list`: 動いている TUI を並べるだけで、何も渡さない。
 
 ### 1.2 出力と終了コード
 
+終了コードは yugao#217 (決めること 3-A) と同じ並び。
+
 | とき | 終了コード | 出力 (`--json` なしは標準エラーに 1 行、ありは標準出力に JSON) |
 |---|---|---|
-| 渡して、TUI が移った | 0 | `asagao (pid 48213, /Users/me/src/madoguchi) に開きました` |
-| 渡したが、TUI に書きかけがある・エージェントからなので届けただけ | 0 | `asagao (pid 48213, …) に届けました。TUI で ctrl+o を押すと移ります` |
-| 動いている TUI が無い (`--to` の pid が無いも) | **3** | `動いている asagao の TUI がありません` |
-| 値の形の誤り・`--approval` と `--task` の両方 | 1 | 今の引数のエラーと同じ |
-| TUI が断った (形が合わない) | 1 | `asagao (pid 48213) が断りました: <理由の短い印>` |
+| 渡して、TUI が移った | 0 | `asagao (prj-security, pid 48213) に開きました` |
+| 渡したが、TUI が届けるだけにした (2.1) | 0 | `asagao (prj-security, pid 48213) に届けました。TUI で移るかを聞きます` |
+| TUI が断った (形が合わない・1 分に 10 回を超えた) | 2 | `asagao (prj-security, pid 48213) が断りました: <理由の短い印>` |
+| 動いている TUI が無い・`--name` の TUI が無い・`--to` の pid が無い | **3** | `名前 prj-security の asagao の TUI は動いていません` / `動いている asagao の TUI がありません` |
+| 値の形の誤り・`--approval` と `--task` の両方・`--name` と `--to` の両方 | 1 | 今の引数のエラーと同じ |
 | Windows | 3 | `この OS では動いている TUI に渡せません` |
 
-- 3 は「起動すれば済む」ときだけに使う。呼ぶ側は `asagao open … || <TUI を起動する>` と書ける (起動するなら `asagao --task …` で同じ先から始められる)。
+- 3 は「起動すれば済む」ときだけに使う。呼ぶ側は `asagao open --name X … || <asagao --name X --task … を新しい tab で起動する>` と書ける。
 - 移ったか・届けただけかは、TUI が受けたときに決めた結果 (2 章)。開く先が見つかったかどうかは含まない (TUI は同期を待って探すことがあるので、`open` はそれを待たない)。
+- 名前の無い TUI は、出力の名前の所を `pid 48213, ~/src/madoguchi` にする。
 
-`--json` (yugao#217 でもこの形にそろえる):
+`--json` (yugao#217 の 4-A の `{"v":1,"pid":…,"state":…}` に、asagao の項目を足した形):
 
 ```json
-{"delivered": true, "state": "moved", "chosen_by": "folder",
- "tui": {"pid": 48213, "started_at": "2026-12-18T09:12:03+09:00",
-         "folder": "/Users/me/src/madoguchi", "tty": "/dev/ttys004",
-         "pane": {"TMUX_PANE": "%3"}, "last_input_at": "2026-12-18T10:40:11+09:00"},
- "candidates": 2}
+{"v": 1, "delivered": true, "state": "opened", "pid": 48213, "name": "prj-security",
+ "chosen_by": "name", "candidates": 1,
+ "tui": {"pid": 48213, "ppid": 48190, "name": "prj-security",
+         "started_at": "2026-12-18T09:12:03+09:00", "folder": "/Users/me/prj/security",
+         "last_input_at": "2026-12-18T10:40:11+09:00"}}
 ```
 
-- `state`: `moved` (移った) / `held` (届けただけ)。`chosen_by`: `to` (`--to`) / `folder` (フォルダの鍵が合った) / `recent` (最後にキーを押した) / `only` (1 つだけ)。
-- 届かないとき: 終了コード 3 で `{"delivered": false, "reason": "no_tui", "candidates": 0}`。今のエラーの JSON (`{"error","hint"}`) は標準エラーに出す (ほかのコマンドと同じ)。
-- `--list --json`: `{"tuis": [<上の tui と同じ形>, …]}`、最後にキーを押した順。無ければ `{"tuis": []}` で終了コード 0 (並べるだけなので)。
-- `tty`・`pane` は TUI が分かったときだけ。`pane` は端末の多重化ツールの環境変数のうち決めた名前のものだけ (design-socket.md 2.3)。
+- `state`: `opened` (移った) / `held` (届けただけ) / `queued` (TUI が 1.5 秒のうちに答えなかった。届いてはいて、TUI はあとで届けるだけにする。yugao には無い。asagao の TUI はエディタの間にループが止まるため、design-socket.md 2.2)。
+- `name`: 名前の無い TUI は `""`。`chosen_by`: `name` (`--name`) / `to` (`--to`) / `only` (1 つだけ) / `folder` (フォルダの鍵が合った) / `recent` (最後に操作した)。
+- 届かないとき: 終了コード 3 で `{"v": 1, "delivered": false, "reason": "not_running", "name": "prj-security", "candidates": 0}`。今のエラーの JSON (`{"error","hint"}`) は標準エラーに出す (ほかのコマンドと同じ)。
+- `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形>, …]}`、最後に操作した順。無ければ `"tuis": []` で終了コード 0 (並べるだけなので)。
+- tty・ペインの環境変数は返さない (yugao#217 の 4-A と同じ。前に出す操作は呼ぶ側が名前か pid で行う。tty は macOS では取るのに手間がかかる)。
 
 ## 2. 受けた TUI の動き
 
@@ -62,14 +65,21 @@ asagao open --list
 
 `Model` に `openArrivedMsg{want StartAt, approval string, from string, reply chan openResult}` が届く (design-socket.md 2.2)。`Update` が次の順に決め、`reply` に答える。
 
-1. 受ける口を切ってある (`[ui] remote_open = false`) → TUI は待ち受けないので届かない (ここには来ない)。
+1. 受ける口を切ってある (`[ui] remote_open = false` で `--name` 無し) → TUI は待ち受けないので届かない (ここには来ない)。1 分に 10 回を超えた `open` は断る (`too many`、終了コード 2。yugao#217 の 6 と同じ)。
 2. 答えの期限 (1.5 秒、design-socket.md 2.2) を過ぎてから `Update` に届いた (エディタ・画像の画面の間は Bubble Tea のループが止まるため) → **届けるだけ**。エディタを閉じた知らせと先後が決まらず、閉じた途端に勝手に移るのを防ぐ。`openArrivedMsg` に受けた時刻を持たせて比べる。
 3. エージェントから (`from` が `mcp:<名前>` か `cli:agent`) → **届けるだけ** (決めること 3)。`from` は呼ぶ側の自己申告で、守りの境ではない (礼儀の決まり)。
 4. 書きかけがある (`m.composing()`、2.2) → **届けるだけ**。
 5. 利用者が操作している最中: 最後のキー (`LastInput`) から 2 秒以内、または `--approval` が届いたときに承認待ちの一覧か承認の全画面が開いている → **届けるだけ**。打っている途中のキー (`enter`・`a`・`c`) が、差し替わった画面の別の件に効かないように。
 6. ほかは → **移る** (2.3)。
 
-届けるだけのとき: `m.arrived` (1 つだけ。新しく届いたら置き換える) に覚え、下の行の右に印を出す (3.2)。`ctrl+o` (キーの設定の `open_arrived`) で移り、印を消す。10 分たつと黙って捨てる (古い開く先に跳ばない)。書きかけを閉じたときに、自分で移ることはしない (続けて別の操作をするかもしれないため)。代わりに 1 回だけ下の行に「開く先が届いています (ctrl+o で移る)」を出す。
+届けるだけのとき: `m.arrived` (1 つだけ。新しく届いたら置き換える) に覚え、下の行の右に印を出す (3.2)。`ctrl+o` (キーの設定の `open_arrived`) でいつでも移り、印を消す。10 分たつと黙って捨てる (古い開く先に跳ばない)。
+
+書きかけ (4) で届けたものは、書きかけが閉じたとき (`m.composing()` が真から偽になったとき) に、下の行で「開く先が届いています: <開く先> へ移りますか (y/N)」と聞く (yugao#217 の 5-A と同じ。決めること 10)。
+
+- 聞き始めて 0.4 秒はキーを捨てる (コメントを送った `enter` に続けて打ったキーが答えにならないように)。
+- `y` で移る。`n`・`esc`・ほかのキーは「移らない」で、そのキーはほかの操作に使わない (今の y/n の問いと同じ)。印は残り、あとで `ctrl+o` で移れる。
+- 聞いている間は y/n の問いなので書きかけに当たり、新しく届いたものは印を置き換えるだけ (問いの文は今のまま)。
+- 2・3・5 で届けたもの (閉じる操作が無い) は聞かず、印と `ctrl+o` だけ。勝手に問いを出すと、打っている途中のキーが答えに吸われるため。
 
 ### 2.2 書きかけ (`m.composing()`)
 
@@ -93,10 +103,11 @@ asagao open --list
 - `--task`・`--project`・`--view`: 重ね画面を閉じ、`m.start = newStartArrived(want)` を作る。`--task` があれば `startReadTask()` で読み (`newStart` は `--task` のとき `readDone` を偽で始め、読み終わるまで `startTry` は何もしないため)、最初のサイドバーの読み込みが済んでいれば `scopesOK` を立てて `startTry` を呼ぶ。済んでいなければ (起動の直後に届いた) `startOnScopes` に任せる。起動の引数の `m.start` がまだ決まっていないときに届いたら、それを置き換える (後に頼まれたほうを開く)。探し方・同期を待つ・あいまいなときの候補・見つからないときの文は、起動の引数と同じ (#281 design 2・4 章)。待つ間に利用者がキーやクリックを使ったらやめるのも同じ (`startStop`)。
   - 文の頭を「外から開きました: 」にする (起動のときは無し)。エージェントから届いた開く先を `ctrl+o` で移ったときは「claude から: 」のように書き手を付ける。
 - `--approval`: 重ね画面を閉じ、`!` と同じく承認待ちの段を開く。ただし `openPending` ではなく `apv.want = id` を置き、最初の一覧の読み込みでカーソルをその件に置く。
+  - 画面が替わってから 1 秒は、確定のキー (`a`・`enter`・`d`・`x`・`e`・`y`・`space`) を受けない (yugao#217 の 5 と同じ。打ちかけのキーが承認の画面に入らないように)。
   - `chosen`・`armed` は空のまま (外から開いた件は「選んだ」にしない、決めること 7)。`apv.want` の件では、一覧の `a` は分割の画面でも狭い画面 (`a` がカーソルの件の全画面を開く形) でも「中身を見てから (enter か j/k) a で承認します」と出して何もしない。利用者が `enter` で全画面を開くか、`j`・`k` で選び直し (端で押しても `chooseApproval` が選び直す)、下見が描けたら今までどおり `a` が効く。キーで選んだら `apv.want` を消す。
   - その件が一覧に無い (承認済み・捨てた・別のストア) → 一覧の先頭のまま、「承認 apv_k3m9… は承認待ちにありません」。
 - 移った直後 0.4 秒 (`openSettle`) は、キーとマウスのクリック・ホイールを捨てる (下の行に何も出さない)。`Update` の頭で、`startStop` より前に見る (捨てたキーで移る途中の start を止めない)。2.1 の 5 で操作の最中は移らないので、これは念のための守り。
-- 端末のベルや前に出す操作はしない (呼ぶ側が `--json` の `pane`・`tty` で出す)。
+- 端末のベルや前に出す操作はしない (呼ぶ側が名前か pid で tab を前に出す)。
 
 ### 2.4 最後にキーを押した時刻
 
@@ -129,7 +140,7 @@ asagao open --list
 コメントを送った (または esc で閉じた) あと:
 
 ```
- コメントを送りました · 開く先が届いています: タスク 1203455468597469 (ctrl+o で移る)  ↪ (ctrl+o)
+ 開く先が届いています: タスク 1203455468597469 へ移りますか (y/N)                       ↪ (ctrl+o)
 ```
 
 - 印 `↪ (ctrl+o)` は、届けた開く先を持っている間ずっと右端に出す (下の行の文が長いときも消さない。幅が足りなければ `↪` だけ)。
@@ -153,51 +164,44 @@ asagao open --list
 ### 3.4 CLI
 
 ```
-$ asagao open --task desk:5c27e8b9014fa3d6
-asagao (pid 48213, ~/src/madoguchi) に開きました
-$ asagao open --approval apv_k3m9x2b7q4h8d1w6c5ra
-asagao (pid 48213, ~/src/madoguchi) に届けました。TUI で ctrl+o を押すと移ります
-$ asagao open --task 1203455468597469; echo $?
-動いている asagao の TUI がありません
+$ asagao open --name prj-security --task desk:5c27e8b9014fa3d6
+asagao (prj-security, pid 48213) に開きました
+$ asagao open --name prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
+asagao (prj-security, pid 48213) に届けました。TUI で移るかを聞きます
+$ asagao open --name prj-billing --task 1203455468597469; echo $?
+名前 prj-billing の asagao の TUI は動いていません
 3
 $ asagao open --list
-  pid    起動したフォルダ          tty           最後の操作
-▸ 48213  ~/src/madoguchi           /dev/ttys004  10:40
-  51022  ~/src/billing             /dev/ttys007  09:55
+  名前           pid    起動したフォルダ     最後の操作
+  prj-security   48213  ~/prj/security       10:40
+  prj-billing    51022  ~/prj/billing        09:55
+▸ -              52230  ~/src/madoguchi      09:20
 ```
 
-- `--list` の `▸` は、今 `open` したら選ばれる TUI。フォルダは家のフォルダを `~` に縮めて出す。
+- `--list` の `▸` は、今名前なしで `open` したら選ばれる TUI (名前のある TUI は選ばれない、決めること 9)。フォルダは家のフォルダを `~` に縮めて出す。名前とフォルダは `termsafe.String` を通す。
 
 ## 4. MCP の `open_in_tui`
 
-- 引数: `task`・`project`・`view`・`approval`・`to_pid` (どれも任意。`task`/`project` と `approval` のどちらかが要る)。検査は CLI と同じ関数。
-- 答え: `asagao open --json` と同じ形 (`delivered`・`state`・`chosen_by`・`tui`・`candidates`)。届かないときもエラーにせず `{"delivered": false, "reason": "no_tui"}` (エージェントが「TUI を開いてください」と言えるように)。
+- 引数: `task`・`project`・`view`・`approval`・`name`・`to_pid` (どれも任意。`task`/`project` と `approval` のどちらかが要る。`name` と `to_pid` は一緒に使えない)。検査は CLI と同じ関数。`name` を渡したときの決まりは `--name` と同じ (ほかの TUI にはつながない)。
+- 答え: `asagao open --json` と同じ形 (`v`・`delivered`・`state`・`pid`・`name`・`chosen_by`・`tui`・`candidates`)。届かないときもエラーにせず `{"v": 1, "delivered": false, "reason": "not_running"}` (エージェントが「TUI を開いてください」と言えるように)。
 - 書き手は `mcp:<名前>` で渡し、TUI はいつも届けるだけにする (2.1 の 3)。データを書かないので `--read-only`・`--pull-only`・`--allow-write` には左右されない (TUI の画面を動かさないので、利用者の操作を奪わない)。
 - 道具の説明に「利用者の TUI に開く先を知らせる。画面は利用者が ctrl+o を押したときだけ移る」と書く。
-- `--list` に当たる道具は足さない (エージェントが pid を選ぶ理由が無い。`to_pid` は利用者に言われたときのため)。
+- `--list` に当たる道具は足さない (エージェントが pid・名前を選ぶ理由が無い。`name`・`to_pid` は利用者に言われたときのため)。
 
 ## 5. 設定
 
 ```toml
 [ui]
-remote_open = true   # false: TUI は待ち受けない (asagao open は 3 で終わる)
+remote_open = true   # false: TUI は待ち受けない (asagao open は 3 で終わる)。--name を付けて起動したときは待ち受ける
 ```
 
 - 既定は有効 (決めること 4)。受ける口は本人だけが使えるソケットなので、同じ OS のユーザーのプロセスのほかは届かない。同じユーザーのプロセスは、今でも TUI の store や設定を書けるので、守りの外 (docs/web.md の「残るもの」と同じ)。
 
 ## 6. 文書
 
-- `docs/tui.md`: 「始める場所を決める」の後ろに「動いている TUI に開く先を渡す」の節 (例・選び方・書きかけのとき・`ctrl+o`・承認待ちを開いたときの `a`・herdr の例)。キーの表に `ctrl+o`。
-- `docs/cli.md`: `asagao open` (引数・出力・終了コード・`--json`)。`docs/mcp.md`: `open_in_tui`。`docs/web.md` の「asagao web open」に、TUI には `asagao open` と 1 行。
-- 英語版 (`docs/en/` の同じ 4 つ)。`asagao open --help`。
+tasks.md 3.4・5.2。
 
-## 7. 選ばなかった形
-
-- **`asagao --task` を、動いている TUI があればそこへ渡す形にする**: 起動のつもりで書いたものが別の tab に飛ぶ。起動と渡すは別のコマンドにする (Issue の仮の名前どおり)。
-- **`asagao tui open` (yugao と同じ名前)**: asagao には `tui` のサブコマンドが無く、ルートのコマンドが TUI。`asagao open` にする。yugao には名前ではなく、引数・終了コード・`--json` の形をそろえる。
-- **ソケットを 1 つにして、TUI どうしで取り合う**: 複数の TUI を選べない。TUI ごとに 1 つにして、呼ぶ側が選ぶ (design-socket.md 1 章)。
-- **書きかけがあるときも移り、書きかけを下書きに残す**: 入力欄・選ぶ画面・y/n・エディタの全部に「残して戻す」を作ることになる。移らずに印を出すほうが壊れない。
-- **書きかけを閉じたら自分で移る**: 閉じてすぐ次の操作をすると、そのキーが新しい画面に効く。`ctrl+o` で移る。
+## 7. (選ばなかった形は design-socket.md 5 章)
 
 ## 8. 決めること (利用者に聞く)
 
@@ -205,13 +209,19 @@ remote_open = true   # false: TUI は待ち受けない (asagao open は 3 で�
 2. 渡せる先: **A 起動の引数と同じ `--task`・`--project`・`--view` と `--approval` (おすすめ。探す処理をそのまま使える)** / B Issue のとおり `--task` と `--approval` だけ。
 3. エージェント (MCP・`cli:agent`) から届いたとき: **A いつも届けるだけで、利用者が `ctrl+o` で移る (おすすめ。作業中の画面を勝手に動かさない)** / B 人の CLI と同じく、書きかけが無ければ移る。
 4. 受ける口の既定: **A 有効、`[ui] remote_open = false` で切る (おすすめ)** / B 既定は切っておき、使う人が有効にする。
-5. 届けたものに移るキー: **A `ctrl+o` (おすすめ。空いている。文字のキーと記号はふさがっていて、`@` は担当の別キー。`[keys]` の `open_arrived` で変えられる)** / B `@` を担当の別キーから外して使う。
+5. 届けたものに (いつでも) 移るキー: **A `ctrl+o` (おすすめ。空いている。文字のキーと記号はふさがっていて、`@` は担当の別キー。`[keys]` の `open_arrived` で変えられる)** / B `@` を担当の別キーから外して使う。
 6. MCP に出すか: **A `open_in_tui` を出す (おすすめ。TUI・CLI・MCP をそろえる。届けるだけなので画面は奪わない)** / B 出さない (エージェントは `asagao open` を CLI で呼べるので足りる)。
-7. 外から開いた承認待ちの扱い: **A その件にカーソルを置くが「選んだ」にはせず、`enter` (全画面) か `j`/`k` (端でも効く) で選び直してから `a` で承認する (おすすめ。Issue の「その 1 件を選んだ状態にする」より 1 手多いが、外から開いた画面をすぐの `a` で承認させない)** / B Issue のとおり選んだ状態にする (`!` と同じく下見が描けたら `a` が効く)。
+7. 外から開いた承認待ちの扱い: **A その件にカーソルを置くが「選んだ」にはせず、`enter` (全画面) か `j`/`k` (端でも効く) で選び直してから `a` で承認する (おすすめ。Issue の「その 1 件を選んだ状態にする」より 1 手多いが、外から開いた画面をすぐの `a` で承認させない)** / B Issue のとおり選んだ状態にする (`!` と同じく下見が描けたら `a` が効く)。どちらでも、画面が替わって 1 秒は確定のキーを受けない (yugao#217 と同じ)。
+8. 同じ名前の TUI がもう動いているときの `asagao --name`: **A 起動を断り、終了コード 4 で動いている pid と `asagao open --name` を案内する (おすすめ。二重に起動したことに気づける)** / B 後から起動したほうが名前を取る / C 名前なしで起動して知らせる (design-name.md 1.1)。
+9. 名前のある TUI に、名前なしの `asagao open` (と MCP) を渡すか: **A 渡さない。名前のある TUI には `--name` (かその pid の `--to`) でだけ届く (おすすめ。別の prj の TUI が替わる困りごとを残さない)** / B 名前なしの選び方 (フォルダ・最後に操作) にも入れる (design-name.md 4 章)。
+10. 書きかけで届けたあと、閉じたときの移り方: **A yugao と同じく閉じたら y/N で聞き、加えて `ctrl+o` でもいつでも移れる (おすすめ。閉じる操作の無い保留 (エージェントから・操作の最中) は `ctrl+o` だけ)** / B y/N だけ (yugao と同じ。閉じる操作の無い保留は、次に書きかけを閉じたときまで聞けない) / C `ctrl+o` だけ (前の案)。
 
 設計で決めたこと (聞かない):
 - 動いていないときは終了コード 3 で、起動しない。
-- 複数のときは `--to` → フォルダの鍵 → 最後にキーを押した順で、あいまいでもエラーにしない (最後に使った TUI に渡す)。
+- `--name` で名指ししたら、その名前の TUI だけに渡し、無ければ 3 (ほかの TUI にはつながない)。名前の形は英数字と `-`・`_`・`.` の 1〜64 文字、大文字と小文字は区別する。
+- 名指しが無いときは `--to` → 1 つだけ → フォルダの鍵 → 最後に操作した順で、あいまいでもエラーにしない (yugao#217 の「名指しが無いときは A のまま」と同じ)。
+- `--to` は TUI の pid か、その親 (ペインのシェル) の pid で当たる。ペインの pid はシェルのものになることがあるので、決まった TUI には `--name` を使う。
+- `--json` は `v: 1` を持ち、`name` を返す。tty・ペインの環境変数は返さない (yugao#217 の 4-A)。終了コードは 0・1・2 (断られた)・3 (動いていない) で yugao と同じ。
 - 移った直後 0.4 秒はキーを捨てる。最後のキーから 2 秒以内に届いたもの・承認待ちを見ている最中に届いた `--approval` は届けるだけ (2.1)。
 
 ## 9. 段階
