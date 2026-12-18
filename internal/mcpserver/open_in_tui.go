@@ -48,7 +48,7 @@ func (s *Server) addOpenTool(srv *mcp.Server) {
 		Description: "Tell the user's running asagao TUI a place to open: a task, a project (and its view) or an approval awaiting approval. " +
 			"The TUI only shows it (↪ on its bottom line); its screen moves only when the user presses ctrl+o. " +
 			"task or project (view with either), or approval alone. name or to_pid pick a TUI only when the user says which; " +
-			"without them the TUI started in or above this server's folder, else the one used last, is told (a TUI started with a name is told only through name or to_pid)." +
+			"without them the TUI started in or above this server's folder, else the one used last, is told (a TUI started with a name is told only through name or to_pid). " +
 			"Answers {v, delivered, state (opened, held or queued), pid, name, chosen_by, candidates, tui}; " +
 			"when it was not delivered, delivered false and reason: not_running (no TUI, or none of that name: start one), " +
 			"refused (detail: off, too_many, bad_target or ambiguous_name) or not_answering. Writes no data."},
