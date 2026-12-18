@@ -42,6 +42,7 @@ type ApprovalEditStore interface {
 	ResolveUser(ctx context.Context, arg string) (string, error)
 	ParseCustomFieldValue(ctx context.Context, fieldGID string, input any, now time.Time) (any, error)
 	GitHubFieldDef(ctx context.Context, projectID, field string) (ghmodel.ProjectField, error)
+	ApplyApprovalEdits(ctx context.Context, b readmodel.EditBatch) (readmodel.EditBatchResult, error)
 }
 
 // EditDoc is an entry's fields as a person reads and writes them (approval.DocFields:
@@ -114,6 +115,18 @@ func (a *Approvals) EditEntry(ctx context.Context, shown Shown, ch EntryChange) 
 	if err != nil {
 		return false, err
 	}
+	req, err := a.entryRequest(ctx, es, op, edits, ch)
+	if err != nil || req == nil {
+		return false, err
+	}
+	req.ID, req.Fingerprint, req.Before = shown.ID, shown.Fingerprint, shown.Before
+	return es.EditApprovalEntry(ctx, *req)
+}
+
+// entryRequest is the store's request of a person's change ch of entry op (with what
+// people changed of its approval before, edits): each value read as its type takes it.
+// nil: nothing changes.
+func (a *Approvals) entryRequest(ctx context.Context, es ApprovalEditStore, op outbox.Op, edits approval.Edits, ch EntryChange) (*readmodel.EditRequest, error) {
 	set := map[string]any{}
 	var remove []string
 	cf := map[string]any{}
@@ -132,7 +145,7 @@ func (a *Approvals) EditEntry(ctx context.Context, shown Shown, ch EntryChange) 
 			}
 			val, err := es.ParseCustomFieldValue(ctx, g, v, a.now())
 			if err != nil {
-				return false, err
+				return nil, err
 			}
 			cf[g] = val
 			continue
@@ -157,18 +170,18 @@ func (a *Approvals) EditEntry(ctx context.Context, shown Shown, ch EntryChange) 
 		}
 		if !slices.Contains(fields, f) && !slices.Contains(approval.AddableFields(op), f) &&
 			!(op.Kind == outbox.KindCreateTask && strings.HasPrefix(f, approval.CustomFieldPrefix)) {
-			return false, &approval.NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind), Field: f}
+			return nil, &approval.NotEditableError{Seq: op.ApprovalSeq, Kind: string(op.Kind), Field: f}
 		}
 		if g, ok := strings.CutPrefix(f, approval.CustomFieldPrefix); ok {
 			val, err := a.fieldValue(ctx, es, g, v)
 			if err != nil {
-				return false, err
+				return nil, err
 			}
 			cf[g] = val
 			continue
 		}
 		if err := a.editField(ctx, es, op, f, v, set); err != nil {
-			return false, err
+			return nil, err
 		}
 	}
 	for _, f := range ch.Remove {
@@ -186,10 +199,9 @@ func (a *Approvals) EditEntry(ctx context.Context, shown Shown, ch EntryChange) 
 		set["custom_fields"] = cf
 	}
 	if len(set) == 0 && len(remove) == 0 {
-		return false, nil
+		return nil, nil
 	}
-	return es.EditApprovalEntry(ctx, readmodel.EditRequest{ID: shown.ID, Fingerprint: shown.Fingerprint,
-		Before: shown.Before, Seq: ch.Seq, Set: set, Remove: remove, At: a.now()})
+	return &readmodel.EditRequest{Seq: ch.Seq, Set: set, Remove: remove, At: a.now()}, nil
 }
 
 // fieldValue reads v, written for custom field g, as the field's type takes it (the stored
@@ -215,10 +227,21 @@ func (a *Approvals) AddRows(ctx context.Context, shown Shown, rows []RowInput) (
 	if err != nil {
 		return false, err
 	}
+	out, err := a.rowRequests(ctx, es, rows)
+	if err != nil {
+		return false, err
+	}
+	return es.AddApprovalRows(ctx, readmodel.AddRowsRequest{ID: shown.ID, Fingerprint: shown.Fingerprint,
+		Before: shown.Before, Rows: out, At: a.now()})
+}
+
+// rowRequests are the store's entries of rows a person adds: each value read as its type
+// takes it.
+func (a *Approvals) rowRequests(ctx context.Context, es ApprovalEditStore, rows []RowInput) ([]readmodel.AddRow, error) {
 	var out []readmodel.AddRow
 	for _, r := range rows {
 		if !slices.Contains(approval.RowKinds, r.Kind) {
-			return false, &approval.RowKindError{Kind: string(r.Kind)}
+			return nil, &approval.RowKindError{Kind: string(r.Kind)}
 		}
 		p := map[string]any{}
 		op := outbox.Op{Kind: r.Kind}
@@ -230,7 +253,7 @@ func (a *Approvals) AddRows(ctx context.Context, shown Shown, rows []RowInput) (
 			case "value":
 				val, err := a.fieldValue(ctx, es, strings.TrimSpace(r.Doc["field"]), v)
 				if err != nil {
-					return false, err
+					return nil, err
 				}
 				p["value"] = val
 			default:
@@ -238,14 +261,13 @@ func (a *Approvals) AddRows(ctx context.Context, shown Shown, rows []RowInput) (
 					continue
 				}
 				if err := a.editField(ctx, es, op, f, v, p); err != nil {
-					return false, err
+					return nil, err
 				}
 			}
 		}
 		out = append(out, readmodel.AddRow{Kind: string(r.Kind), Target: r.Target, Fields: p})
 	}
-	return es.AddApprovalRows(ctx, readmodel.AddRowsRequest{ID: shown.ID, Fingerprint: shown.Fingerprint,
-		Before: shown.Before, Rows: out, At: a.now()})
+	return out, nil
 }
 
 // Restore puts back the entries of approval shown.ID taken out at step (one taking out:

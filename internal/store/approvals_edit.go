@@ -29,9 +29,12 @@ import (
 // changes the same field. The cache follows (what was queued later applied again), and
 // who changed it, when, and the agent's values are kept (approval.Edits).
 
-// editorOf is who changes an approval in ctx: the TUI (approval.ByTUI). Anything else (an
-// agent's entry point, asagao web until it checks the passkey, the push, the approvals'
-// own) is approval.ErrNotEditor.
+// editorOf is who changes an approval in ctx: the TUI (approval.ByTUI), or asagao web once
+// its passkey was checked (approval.ByWeb: a context marked approval.WebVerified, Issue
+// #294 段 5, design-web-edit.md 2 章). Anything else (an agent's entry point, asagao web
+// without the mark, the push, the approvals' own) is approval.ErrNotEditor. The mark is
+// looked at here, before the context is made the approvals' own (approval.Managing):
+// webWrite still refuses every other write of asagao web's.
 func editorOf(ctx context.Context) (approval.ApprovedBy, error) {
 	w, ok := audit.WhoFrom(ctx)
 	if !ok || audit.IsInternal(ctx) || approval.IsManaging(ctx) {
@@ -40,8 +43,11 @@ func editorOf(ctx context.Context) (approval.ApprovedBy, error) {
 	if _, decided := approval.DecisionFrom(ctx); decided {
 		return "", approval.ErrNotEditor
 	}
-	if w.By == desk.ByTUI {
+	switch {
+	case w.By == desk.ByTUI:
 		return approval.ByTUI, nil
+	case w.By == audit.ByWeb && approval.WebVerified(ctx):
+		return approval.ByWeb, nil
 	}
 	return "", approval.ErrNotEditor
 }
@@ -119,14 +125,30 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 	r.Before = cleanBefore(r.Before)
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		a, err := editableApprovalTx(ctx, tx, r.ID)
-		if err != nil {
-			return err
-		}
+		changed, err = editEntryTx(ctx, tx, who, by, r, true)
+		return err
+	})
+	return changed, err
+}
+
+// editEntryTx is EditApprovalEntry's change in tx (ctx the approvals' own, who the
+// person's): with shown, only when the approval holds what was shown (changed else).
+func editEntryTx(ctx context.Context, tx *sql.Tx, who context.Context, by approval.ApprovedBy, r readmodel.EditRequest, shown bool) (changed bool, err error) {
+	a, err := editableApprovalTx(ctx, tx, r.ID)
+	if err != nil {
+		return false, err
+	}
+	if shown {
 		if same, err := a.sameShown(r.Fingerprint, r.Before); err != nil || !same {
-			changed = err == nil
-			return err
+			return err == nil, err
 		}
+	}
+	return false, editEntryBodyTx(ctx, tx, who, by, r, a)
+}
+
+// editEntryBodyTx changes entry r.Seq of a (read in tx) as EditApprovalEntry says.
+func editEntryBodyTx(ctx context.Context, tx *sql.Tx, who context.Context, by approval.ApprovedBy, r readmodel.EditRequest, a editedApproval) error {
+	{
 		op, ok := a.entry(r.Seq)
 		if !ok {
 			return &approval.NoEntryError{Seq: r.Seq}
@@ -289,8 +311,7 @@ func (s *Store) EditApprovalEntry(ctx context.Context, r readmodel.EditRequest) 
 		recordEdit(who, tx, cur, op.Base, next)
 		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits,
 			approval.EditStep{Seqs: []int{r.Seq}, AddedFields: addedFields})
-	})
-	return changed, err
+	}
 }
 
 // checkEditDatesTx checks the dates a person sets on a task's entry op (set) as a write
@@ -603,29 +624,45 @@ func (s *Store) ExcludeApprovalEntries(ctx context.Context, r readmodel.ExcludeR
 	r.Before = cleanBefore(r.Before)
 	ctx = withDropWhy(approval.Managing(ctx), audit.ReasonUserDiscarded)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		a, err := editableApprovalTx(ctx, tx, r.ID)
-		if err != nil {
-			return err
-		}
+		changed, err = excludeEntriesTx(ctx, tx, by, r, true)
+		return err
+	})
+	return changed, err
+}
+
+// excludeEntriesTx is ExcludeApprovalEntries' taking out in tx (ctx the approvals' own,
+// with why the entries are dropped): with shown, only when the approval holds what was
+// shown (changed else).
+func excludeEntriesTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r readmodel.ExcludeRequest, shown bool) (changed bool, err error) {
+	a, err := editableApprovalTx(ctx, tx, r.ID)
+	if err != nil {
+		return false, err
+	}
+	if shown {
 		if same, err := a.sameShown(r.Fingerprint, r.Before); err != nil || !same {
-			changed = err == nil
-			return err
+			return err == nil, err
 		}
-		rng, inside, err := excludeRangeTx(ctx, tx, r.ID, a, r.Seqs)
-		if err != nil {
-			return err
-		}
-		switch {
-		case len(rng.Outside) > 0:
-			return &approval.OutsideError{Names: outsideNames(rng.Outside)}
-		case len(rng.MaybeSent) > 0:
-			return &approval.MaybeSentError{Seq: rng.MaybeSent[0]}
-		case !slices.Equal(rng.All, sortedSeqs(r.Range)):
-			changed = true // more (or less) goes than the person was told
-			return nil
-		case rng.Rest == 0:
-			return approval.ErrExcludeAll
-		}
+	}
+	rng, inside, err := excludeRangeTx(ctx, tx, r.ID, a, r.Seqs)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case len(rng.Outside) > 0:
+		return false, &approval.OutsideError{Names: outsideNames(rng.Outside)}
+	case len(rng.MaybeSent) > 0:
+		return false, &approval.MaybeSentError{Seq: rng.MaybeSent[0]}
+	case !slices.Equal(rng.All, sortedSeqs(r.Range)):
+		return true, nil // more (or less) goes than the person was told
+	case rng.Rest == 0:
+		return false, approval.ErrExcludeAll
+	}
+	return false, excludeBodyTx(ctx, tx, by, r, a, rng, inside)
+}
+
+// excludeBodyTx takes the entries inside (rng) out of a (read in tx).
+func excludeBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r readmodel.ExcludeRequest, a editedApproval, rng readmodel.ExcludeRange, inside []Op) error {
+	{
 		ids := map[int64]bool{}
 		for _, op := range inside {
 			ids[op.ID] = true
@@ -666,6 +703,5 @@ func (s *Store) ExcludeApprovalEntries(ctx context.Context, r readmodel.ExcludeR
 			return err
 		}
 		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits, approval.EditStep{Seqs: rng.All})
-	})
-	return changed, err
+	}
 }

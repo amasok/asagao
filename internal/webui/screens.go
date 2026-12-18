@@ -165,6 +165,11 @@ type screenResponse struct {
 	Fingerprint string     `json:"fingerprint"`
 	Content     webScreen  `json:"content"`
 	Read        screenRead `json:"read"`
+	// Edit is what a person may change of each entry (Issue #294 段 5): made from the same
+	// entries as Content, it is not in the screen's digest.
+	Edit []editSpec `json:"edit"`
+	// Message is said once the screen was made again after a change.
+	Message string `json:"message,omitempty"`
 }
 
 // postScreen makes the screen of an approval (Prepare), at most screensPerSecond a
@@ -195,6 +200,17 @@ func (s *Server) postScreen(w http.ResponseWriter, r *http.Request, sess *sessio
 		s.refuseScreen(w, ctx, req.Approval, err)
 		return
 	}
+	resp, ok := s.bind(sess, sc, ctx)
+	if !ok {
+		fail(w, http.StatusServiceUnavailable, tStopped.In(s.lang))
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// bind binds screen sc to the session under a new id, and is what the page is told of it
+// (false: the server stopped).
+func (s *Server) bind(sess *session, sc readmodel.ApprovalScreen, ctx context.Context) (screenResponse, bool) {
 	content, read := s.webScreenOf(ctx, sc)
 	b := &bound{id: s.newID(16), approval: sc.Approval.ID, fingerprint: sc.Fingerprint, digest: webScreenDigest(content),
 		state: sc.Approval.State, summary: content.Summary, shown: app.ShownOf(sc)}
@@ -202,15 +218,15 @@ func (s *Server) postScreen(w http.ResponseWriter, r *http.Request, sess *sessio
 	v := s.viewOf(sess)
 	if v == nil {
 		s.mu.Unlock()
-		fail(w, http.StatusServiceUnavailable, tStopped.In(s.lang))
-		return
+		return screenResponse{}, false
 	}
 	v.screens = append(v.screens, b)
 	if len(v.screens) > maxScreens {
 		v.screens = slices.Clone(v.screens[len(v.screens)-maxScreens:])
 	}
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, screenResponse{Screen: b.id, Fingerprint: fpHead(sc.Fingerprint), Content: content, Read: read})
+	return screenResponse{Screen: b.id, Fingerprint: fpHead(sc.Fingerprint), Content: content, Read: read,
+		Edit: s.editSpecs(sc)}, true
 }
 
 // refuseScreen answers a screen that could not be made: one not to approve says its state.

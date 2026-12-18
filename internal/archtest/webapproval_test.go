@@ -36,6 +36,12 @@ var approvalMethodCallers = map[approvalMethod][]string{
 	{"ApproveVerified", 3}: {"internal/webui"},
 	{"NewWebProof", 2}:     {"internal/webui"},
 	{"NewChallenge", 2}:    {"internal/webui"},
+	// a person's change in asagao web, with a passkey (Issue #294 段 5)
+	{"EditVerified", 4}:     {"internal/webui"},
+	{"NewWebEditProof", 2}:  {"internal/webui"},
+	{"NewEditChallenge", 4}: {"internal/webui"},
+	{"PreviewWebEdit", 3}:   {"internal/webui"},
+	{"WebEditOptions", 2}:   {"internal/webui"},
 	// the store's approving and discarding: only through app.Approvals (whose checks of
 	// the entry point and of the passkey come first)
 	{"ApproveApproval", 2}: {"internal/store"},
@@ -66,6 +72,7 @@ var managingFiles = []string{
 	"internal/store/approvals.go",
 	"internal/store/approvals_edit.go",
 	"internal/store/approvals_edit_rows.go",
+	"internal/store/approvals_edit_web.go", // asagao web's (段 5): after editorOf or previewerOf
 	"internal/store/approvals_send.go",
 	"internal/store/outbox_send.go",
 }
@@ -87,6 +94,92 @@ var webuiAppNames = []string{
 	"WebRegistrationHold",
 	// a create's type and custom fields, shown as the TUI shows them (#280, design.md 4.4)
 	"ApprovalCreateItems", "CreateApprovalKeys",
+	// a person's change with a passkey (Issue #294 段 5, design-web-edit.md)
+	"WebDraft", "WebChange", "RowInput", "EditDoc", "EditChallengeInput", "WebEditProof", "WebOptionsQuery",
+	"MaxWebOptionQuery",
+}
+
+// webVerifiedFile and webVerifiedFunc are the only place that marks a context as checked
+// by a passkey (approval.WithWebVerified, Issue #294 段 5): the store lets asagao web change
+// an approval only with that mark.
+const (
+	webVerifiedFile = "internal/app/webapprove.go"
+	webVerifiedFunc = "EditVerified"
+)
+
+// webVerifiedUses are the calls of approval.WithWebVerified in f (at path rel) outside
+// webVerifiedFunc of webVerifiedFile.
+func webVerifiedUses(fset *token.FileSet, f *ast.File, rel string) []string {
+	var bad []string
+	var walk func(n ast.Node, in string)
+	walk = func(n ast.Node, in string) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			if fd, ok := n.(*ast.FuncDecl); ok && n != nil {
+				if fd.Body != nil {
+					name := fd.Name.Name
+					if fd.Recv == nil {
+						name = "" // (a function, not the method)
+					}
+					walk(fd.Body, name)
+				}
+				return false
+			}
+			x, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := x.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "WithWebVerified" {
+				return true
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "approval" && (rel != webVerifiedFile || in != webVerifiedFunc) {
+				bad = append(bad, fset.Position(x.Pos()).String()+": approval.WithWebVerified(…) outside "+webVerifiedFile+" "+webVerifiedFunc)
+			}
+			return true
+		})
+	}
+	walk(f, "")
+	return bad
+}
+
+func TestWebVerifiedCallers(t *testing.T) {
+	g := loadModule(t)
+	var bad []string
+	for _, path := range g.packages() {
+		p := g.pkgs[path]
+		fset := token.NewFileSet()
+		for _, name := range append(slices.Clone(p.files), p.tagged...) {
+			f, err := parser.ParseFile(fset, filepath.Join(p.dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bad = append(bad, webVerifiedUses(fset, f, path+"/"+name)...)
+		}
+	}
+	sort.Strings(bad)
+	if len(bad) > 0 {
+		t.Errorf("a context marked as checked by a passkey outside EditVerified (design-web-edit.md 2 章):\n\t%s", strings.Join(bad, "\n\t"))
+	}
+}
+
+// The check finds a mark outside EditVerified, and lets the one inside it be.
+func TestWebVerifiedCallersFind(t *testing.T) {
+	src := `package app
+func (a *Approvals) EditVerified(ctx context.Context) { _ = approval.WithWebVerified(ctx) }
+func (a *Approvals) Other(ctx context.Context) { _ = approval.WithWebVerified(ctx) }
+func EditVerified(ctx context.Context) { _ = approval.WithWebVerified(ctx) }
+var x = func() { _ = approval.WithWebVerified(nil) }`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := webVerifiedUses(fset, f, webVerifiedFile); len(got) != 3 {
+		t.Errorf("in %s: found %d:\n%s", webVerifiedFile, len(got), strings.Join(got, "\n"))
+	}
+	if got := webVerifiedUses(fset, f, "internal/app/other.go"); len(got) != 4 {
+		t.Errorf("in another file: found %d:\n%s", len(got), strings.Join(got, "\n"))
+	}
 }
 
 // webApprovalUses are the uses in f (a file of package pkg, at path rel) that break the

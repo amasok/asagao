@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -24,6 +25,15 @@ func (s *Store) ApprovalEditOptions(ctx context.Context, q readmodel.EditOptions
 	}
 	if ws == "" { // a project's entry (its owner)
 		_ = s.db.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", q.Target).Scan(&ws)
+	}
+	if q.Workspace != "" { // asagao web's: the approval's workspace only (design-web-edit.md 2 章)
+		if ws != "" && ws != q.Workspace {
+			return nil, nil
+		}
+		ws = q.Workspace
+		if ok, err := s.ofWorkspace(ctx, q, ws); err != nil || !ok {
+			return nil, err
+		}
 	}
 	var query string
 	var args []any
@@ -105,6 +115,43 @@ func scanEditOptions(rows *sql.Rows) ([]readmodel.EditOption, error) {
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// ofWorkspace reports whether q's project, custom type and custom field (those set) are
+// of workspace ws: a project of it, a custom type or a field of one of its projects (a
+// field an entry of approval q.ID sets is too). A GitHub field's are not Asana's: they
+// are the entry's own (asagao web takes them from it).
+func (s *Store) ofWorkspace(ctx context.Context, q readmodel.EditOptionsQuery, ws string) (bool, error) {
+	switch approval.FieldType(q.Type) {
+	case approval.TypeGitHubValue, approval.TypeRepo:
+		return true, nil
+	}
+	check := func(query string, args ...any) (bool, error) {
+		var n int
+		err := s.db.QueryRowContext(ctx, query, args...).Scan(&n)
+		return n > 0, err
+	}
+	if q.Project != "" {
+		if ok, err := check("SELECT count(*) FROM projects WHERE gid = ? AND workspace_gid = ?", q.Project, ws); err != nil || !ok {
+			return false, err
+		}
+	}
+	if q.CustomType != "" {
+		if ok, err := check(`SELECT count(*) FROM project_custom_types pt JOIN projects p ON p.gid = pt.project_gid
+			WHERE pt.custom_type_gid = ? AND p.workspace_gid = ?`, q.CustomType, ws); err != nil || !ok {
+			return false, err
+		}
+	}
+	if q.FieldGID != "" {
+		if ok, err := check(`SELECT count(*) FROM project_custom_fields pf JOIN projects p ON p.gid = pf.project_gid
+			WHERE pf.field_gid = ?1 AND p.workspace_gid = ?2`, q.FieldGID, ws); err != nil || ok {
+			return ok, err
+		}
+		ops, err := opsWhere(ctx, s.db, func(op Op) bool { return outbox.FieldStr(op, "field") == q.FieldGID },
+			"approval_id = ? AND kind = ?", q.ID, OpSetCustomField)
+		return len(ops) > 0, err
+	}
+	return true, nil
 }
 
 // editTaskOptions are the tasks ApprovalEditOptions offers for q (workspace ws).

@@ -137,6 +137,35 @@ type RestoreRequest struct {
 type EditOptionsQuery struct {
 	ID, Target, Type              string
 	Project, CustomType, FieldGID string
+	// Workspace, when set (asagao web's, Issue #294 段 5), is the approval's workspace: only
+	// its values are offered, and a Project, CustomType or FieldGID not of it gives none.
+	Workspace string
+}
+
+// EditBatch is a person's changes of approval ID in asagao web (design-web-edit.md 2 章),
+// made in one transaction against what was shown (Fingerprint, Before): Edits (their
+// Seq, Set and Remove; the rest of each is the batch's), then Rows added, then entries
+// Exclude taken out (Range: all that the person was told go with them). DryRun makes
+// them and puts everything back (the preview).
+type EditBatch struct {
+	ID          string
+	Fingerprint string
+	Before      map[int]map[string]any
+	Edits       []EditRequest
+	Rows        []AddRow
+	Exclude     []int
+	Range       []int
+	At          time.Time
+	DryRun      bool
+}
+
+// EditBatchResult is what an EditBatch did (or, a DryRun, would do): Changed, what the
+// approval holds changed since it was shown (nothing was done); the approval's entries
+// before and after; what taking out Exclude takes with them.
+type EditBatchResult struct {
+	Changed       bool
+	Before, After []outbox.Op
+	Range         ExcludeRange
 }
 
 // EditOption is a value a person may choose for a field of an approval's entry (a person,

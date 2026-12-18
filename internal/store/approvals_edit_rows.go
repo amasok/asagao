@@ -85,17 +85,33 @@ func (s *Store) AddApprovalRows(ctx context.Context, r readmodel.AddRowsRequest)
 	r.Before = cleanBefore(r.Before)
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		a, err := editableApprovalTx(ctx, tx, r.ID)
-		if err != nil {
-			return err
-		}
+		changed, err = addRowsTx(ctx, tx, by, r, true)
+		return err
+	})
+	return changed, err
+}
+
+// addRowsTx is AddApprovalRows' adding in tx (ctx the approvals' own): with shown, only
+// when the approval holds what was shown (changed else).
+func addRowsTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r readmodel.AddRowsRequest, shown bool) (changed bool, err error) {
+	a, err := editableApprovalTx(ctx, tx, r.ID)
+	if err != nil {
+		return false, err
+	}
+	if shown {
 		if same, err := a.sameShown(r.Fingerprint, r.Before); err != nil || !same {
-			changed = err == nil
-			return err
+			return err == nil, err
 		}
-		if len(r.Rows) == 0 {
-			return nil
-		}
+	}
+	if len(r.Rows) == 0 {
+		return false, nil
+	}
+	return false, addRowsBodyTx(ctx, tx, by, r, a)
+}
+
+// addRowsBodyTx adds r.Rows to a (read in tx).
+func addRowsBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r readmodel.AddRowsRequest, a editedApproval) error {
+	{
 		if len(a.ops)+len(r.Rows) > approval.MaxEntries {
 			return approval.ErrTooMany
 		}
@@ -172,8 +188,7 @@ func (s *Store) AddApprovalRows(ctx context.Context, r readmodel.AddRowsRequest)
 		}
 		a.edits.AddedRows = append(a.edits.AddedRows, seqs...)
 		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits, approval.EditStep{Seqs: seqs, Added: seqs})
-	})
-	return changed, err
+	}
 }
 
 // rowBaseTx gives entry op, added by a person, its base as its kind's write would (the
@@ -234,6 +249,9 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 	by, err := editorOf(ctx)
 	if err != nil {
 		return false, err
+	}
+	if by != approval.ByTUI { // (asagao web edits, takes out and adds only: design-web-edit.md 2 章)
+		return false, approval.ErrNotEditor
 	}
 	r.Before = cleanBefore(r.Before)
 	ctx = approval.Managing(ctx)
