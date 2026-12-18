@@ -6,7 +6,7 @@ MCP の道具 `open_in_tui` は、`task`・`project`・`view` か `approval` (�
 
 #### Scenario: 届けるだけ
 - **WHEN** 書きかけの無い TUI が動いている状態で、エージェントが `open_in_tui` に `task` を渡す
-- **THEN** 答えは `delivered: true`・`state: "held"` で、TUI の画面は移らず、利用者が `@` を押すと移る
+- **THEN** 答えは `delivered: true`・`state: "held"` で、TUI の画面は移らず、利用者が `ctrl+o` を押すと移る
 
 #### Scenario: TUI が無い
 - **WHEN** TUI が動いていない状態で `open_in_tui` を呼ぶ

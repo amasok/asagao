@@ -6,7 +6,7 @@ design.md の 1・2 章が使う下の作り。`asagao web` のソケット (`in
 
 ### 1.1 フォルダとファイル
 
-- フォルダ: `webctl.Dir()` (`$XDG_RUNTIME_DIR/asagao`、使えなければ `$XDG_STATE_HOME/asagao` = `~/.local/state/asagao`) の下の `tui/`。無ければ 0700 で作る。
+- フォルダ: いつも `$XDG_STATE_HOME/asagao/tui/` (`~/.local/state/asagao/tui/`)。無ければ 0700 で作る。`webctl.Dir()` のように `$XDG_RUNTIME_DIR` を先に使うと、TUI とランチャーで `XDG_RUNTIME_DIR` の有無が違うときに別のフォルダを見て「TUI が無い」(3) になり、ランチャーが TUI を二重に起動するため。
 - 使うたびに (TUI の待ち受け・`open` の読み) `privateDir` と同じ確かめをする: シンボリックリンク・フォルダでない・自分の持ち物でない・ほかの人も使える (0077 のどれか) なら使わない。0700 に直すこともしない (ほかの誰かがそうしたため)。
 - ソケット: `tui/<pid>.sock` (TUI のプロセスの pid)。TUI ごとに 1 つ。パスが 104 バイト (`webctl.MaxSockPath`) を超えるなら待ち受けない。
 - 名前の決まり: `^[1-9][0-9]{0,9}\.sock$`。ほかの名前のファイルは読まず、消さない。
@@ -15,7 +15,7 @@ design.md の 1・2 章が使う下の作り。`asagao web` のソケット (`in
 
 1. 設定 `[ui] remote_open` が偽、Windows、ソケットの相手の uid を確かめられない OS (`peerCheckable` が偽) → 待ち受けない。黙って (下の行にも出さない) 普通に動く。
 2. `tui/<pid>.sock` がもうある (前に同じ pid の TUI が落ちた) → `Lstat` で、ソケットで自分の持ち物なら消す。そうでなければ待ち受けない。
-3. `umask 0177` の下で `net.ListenUnix`、そのあと `chmod 0600` (`webctl.Listen` と同じ手順。`umaskMu` も共通)。
+3. `net.ListenUnix` のあとすぐ `chmod 0600`。`umask` は変えない (TUI は動いている間にほかの goroutine がファイルやフォルダを作るので、プロセス全体の umask を変えると、その間に作られたフォルダが 0600 になりうる)。bind から chmod までの間も、親の `tui/` が 0700 なのでほかのユーザーは届かない。
 4. 待ち受けに失敗したら、TUI は普通に動き、下の行に 1 回だけ「外から開く口を作れません: <理由>」を出す (`asagao open` は 3 で終わる)。
 5. TUI が終わるとき (`Run` が返ったあと) に閉じて消す。
 
@@ -25,7 +25,7 @@ TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・M
 
 - `Lstat` で、ソケットでない・自分の持ち物でない → 触らない (読まない)。
 - つなぐ (待つのは 1 つ 300 ミリ秒) → `ECONNREFUSED` か `ENOENT` で、しかも **その pid のプロセスが無い** (`kill(pid, 0)` が `ESRCH`) ときだけ消す。プロセスがあるとき (待ち受けを作っている途中・別のプログラムが同じ pid) は消さず、飛ばす。
-- 一度に見るのは 32 個まで (名前の順)。つなぐのは並べて行い、全部で 1 秒まで。
+- 名前の合うものを 128 個まで読み、生きている (答えた) TUI を 32 個まで使う。消せない古いソケット (pid が別のプログラムに使い回された) が並んでも、その後ろの TUI が見えなくならないように。つなぐのは 8 本ずつ並べて行い、全部で 1 秒まで。
 
 ## 2. やりとり
 
@@ -34,7 +34,7 @@ TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・M
 1 つの接続で 1 回だけ、JSON を 1 つ送り、1 つ受ける。`webctl` と同じく:
 
 - 相手の uid が自分と違えば、答えずに閉じる (TUI の側)。つないだ側も相手の uid を確かめる (`peerUID`)。
-- 相手の pid が取れる OS (Linux の `SO_PEERCRED`、macOS の `LOCAL_PEERPID`) では、つないだ側は相手の pid がファイル名の pid と同じかも確かめ、違えば飛ばす。
+- 相手の pid が取れる OS (Linux の `SO_PEERCRED`、macOS の `LOCAL_PEERPID`。`LOCAL_PEERPID` は darwin だけなので build タグを `peer_bsd.go` と分ける) では、つないだ側は相手の pid がファイル名の pid と同じかも確かめ、違えば飛ばす。FreeBSD などでは pid を確かめずに通す (uid は確かめる)。
 - 接続の全体は 2 秒まで (`ConnTimeout`)。読むのは `io.LimitReader` で **4 KiB** まで (`tuictl.MaxRequest`。3 つの 256 バイトの値と、エスケープされた文字があっても入る大きさ)。`DisallowUnknownFields`、`v` は 1。
 
 ```json
@@ -55,7 +55,8 @@ TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・M
 
 ### 2.2 TUI の中へ
 
-- `runTUI` は `tea.NewProgram` の `p` を作ってから待ち受け、受けた `open` を `tui.Arrived(req, reply)` (`openArrivedMsg`) にして別の goroutine から `p.Send` する。`reply` は大きさ 1 の chan。待ち受けの側は 1.5 秒だけ待つ。
+- `runTUI` は `tea.NewProgram` の `p` を作ってから待ち受け、受けた `open` を `tui.Arrived(req, at, reply)` (`openArrivedMsg`、`at` は受けた時刻) にして別の goroutine から `p.Send` する。`reply` は大きさ 1 の chan。待ち受けの側は 1.5 秒だけ待ち、過ぎたら `queued` を答える。`Update` は `at` から 1.5 秒を過ぎて届いた `openArrivedMsg` を、いつも届けるだけにする (design.md 2.1 の 2。エディタ・画像の画面の間は Bubble Tea のループが止まり、`p.Send` も止まるため)。
+- 同時に答える接続は 4 本まで。それを超えた接続は答えずに閉じる (エディタの間に `p.Send` を待つ goroutine がたまらないように)。`open` の `p.Send` を待っているものは 1 つだけにし、2 つ目からは `p.Send` せずに前のものを置き換える (最後に頼まれた開く先だけが届く)。
 - TUI の外 (`internal/tuictl`) は `tui` を import せず、`tui` も `tuictl` を import しない (`cli` がつなぐ)。最後にキーを押した時刻は `Deps.LastInput` (`*atomic.Int64`、Unix 秒) で受け渡す。
 - 続けて届いたとき: 移ってから 1 秒以内に届いた `open` は、移らずに届けるだけにする (呼ぶ側が繰り返しても画面がちらつかない)。`info` はいつでも答える。
 
@@ -67,14 +68,14 @@ TUI が落ちると `tui/<pid>.sock` が残る。`asagao open` (と `--list`・M
 | `started_at` | TUI を起動した時刻 (RFC 3339) |
 | `folder` | 起動したときのフォルダの鍵 (3.1) の実際のパス |
 | `tty` | TUI の端末 (`/dev/ttys004`・`/dev/pts/3`)。起動のときに 1 回、標準入力の端末の `Rdev` と同じ文字デバイスを `/dev/ttys*`・`/dev/pts/*` から探す。分からなければ空 |
-| `pane` | 端末の多重化ツール・端末の環境変数のうち決めた名前のものだけ: `TMUX_PANE`・`WEZTERM_PANE`・`KITTY_WINDOW_ID`・`ZELLIJ_SESSION_NAME`・`ZELLIJ_PANE_ID`・`ITERM_SESSION_ID`・`TERM_SESSION_ID`・`WT_SESSION` (herdr の印が分かれば足す)。値は表示できる ASCII で 128 バイトまでのものだけ |
+| `pane` | 端末の多重化ツール・端末の環境変数のうち決めた名前のものだけ: `TMUX_PANE`・`WEZTERM_PANE`・`KITTY_WINDOW_ID`・`ZELLIJ_SESSION_NAME`・`ZELLIJ_PANE_ID`・`ITERM_SESSION_ID`・`TERM_SESSION_ID`・`WT_SESSION` と、`HERDR_` で始まる名前 (herdr がペインに渡す名前を実装の前に確かめ、分かれば表に書き足す。分からなくても前置きで通す)。名前は `[A-Z0-9_]` で 64 バイトまで、値は表示できる ASCII で 128 バイトまで、全部で 16 個まで |
 | `last_input_at` | 最後にキーを押した・クリックした時刻 (無ければ `started_at`) |
 
 - 環境変数のほか (トークン・ほかの変数) は入れない。
 
 ### 2.4 受ける値の検査
 
-TUI は、CLI が確かめた値でもう一度確かめる (ソケットにはほかのプロセスも書けるため)。同じ関数 `tui.CheckStart(StartAt)` を CLI の `startArgs` からも使う (今 `startArgs` にある形の検査をここへ移す)。
+TUI は、CLI が確かめた値でもう一度確かめる (ソケットにはほかのプロセスも書けるため)。同じ関数 `tui.CheckStart(StartAt)` を CLI の `startArgs` からも使う (今 `startArgs` にある形の検査をここへ移す)。ただし「`--task ""` のように空を明示した」の確かめ (`cmd.Flags().Changed`) は CLI に残す (#281 の「`--task` が空です」の文を変えない)。
 
 | 値 | 決まり |
 |---|---|
@@ -83,6 +84,7 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 | 組み合わせ | `approval` と、ほかの 3 つのどれかの両方は断る。全部空も断る |
 | `from` | `cli`・`cli:agent`・`mcp:<名前>` (名前は `desk` の書き手の名前の決まり) のどれか。ほかは断る |
 
+- `from` は呼ぶ側の自己申告で、守りの境ではない (同じユーザーのプロセスは何とでも名乗れる)。表示と「届けるだけ」の判断にだけ使う。承認の安全は「外から開いた承認は選んだにしない」(design.md 2.3) と「操作の最中は移らない」(design.md 2.1 の 5) で守る。
 - 断ったら `{"error": "bad target"}`。TUI の画面には何も出さない (ほかのプロセスが壊れた値を送り続けても、利用者の下の行を埋めない)。
 - 下の行に出すとき (design.md 3 章) は、値を `termsafe.String` に通し、表示の幅 24 桁で切る (gid と承認の ID は ASCII なので切らずに出せる長さ)。書き手の名前は 16 桁。
 
@@ -91,6 +93,7 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 `info` の答えは、ほかのプロセスが作ったソケットかもしれないものとして確かめる。
 
 - 4 KiB まで、`DisallowUnknownFields`。`pid` はファイル名と同じ。
+- `started_at`・`last_input_at` が今より 1 分以上先なら飛ばす (偽のソケットが「最後に操作した」でいつも選ばれないように)。
 - `folder` は絶対パスで 1024 バイトまで、`termsafe.Safe` で改行・タブ無し。`tty` は `/dev/` で始まる表示できる ASCII で 64 バイトまで。`pane` の名前は 2.3 の表のものだけ、値は表示できる ASCII で 128 バイトまで。時刻は RFC 3339。
 - どれかが外れたら、その TUI は無いものとして飛ばす (出力しない)。端末に出すときも `termsafe.String` を通す。
 
@@ -98,7 +101,9 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 
 ### 3.1 フォルダの鍵
 
-フォルダ F の鍵は、`repoctx.Find(F)` が見つけた `.asana.json` のフォルダ、無ければ F の git のルート (`repoctx` の `repoRoot` と同じ見つけ方)、無ければ F。どれも実際のパス (`filepath.EvalSymlinks`)。
+フォルダ F の鍵は、`repoctx.Find(F)` が見つけた `.asana.json` のフォルダ、無ければ F の git のルート (`repoctx` の `repoRoot` を `RepoRoot` として出す。`.git` がファイルの worktree もルートになる)、無ければ F。どれも実際のパス (`filepath.EvalSymlinks`)。
+
+合うかどうかは「呼んだ側のフォルダ (鍵ではなくそのもの) が、TUI の鍵のフォルダの中 (同じか下)」で見る。いくつも合えば、鍵がいちばん深い TUI を選ぶ (`~/src/a` と `~/src/a/.worktrees/x` の TUI があり、`~/src/a/.worktrees/x/sub` から呼べば後者)。`.asana.json` を置いたサブフォルダから呼んだときも合う。
 
 - TUI は起動したときのフォルダで 1 回だけ決める (あとで `cd` することは無い)。`.asana.json` が読めない・誤りでもエラーにせず、git のルートか F を使う。
 - `asagao open` は、`--folder <F>` があればそれ、無ければ自分のフォルダで決める。ランチャーが自分のフォルダで動くときのために `--folder` を置く。MCP は MCP のサーバーのフォルダ (`get_context` と同じ)。
@@ -107,7 +112,7 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 
 1. `--to <pid>`: その pid の TUI。無ければ終了コード 3 (ほかには渡さない)。`chosen_by: "to"`。
 2. 動いている TUI が 1 つだけ → それ。`only`。
-3. フォルダの鍵が同じ TUI がある → その中で `last_input_at` が新しいもの。`folder`。
+3. フォルダが合う TUI がある (3.1) → 鍵のいちばん深いもの、その中で `last_input_at` が新しいもの。`folder`。
 4. ほか → 全部の中で `last_input_at` が新しいもの。`recent`。
 5. 同じ時刻なら `started_at` が新しいもの、それも同じなら pid の大きいもの。
 
@@ -118,9 +123,10 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 
 | パッケージ | 足すもの |
 |---|---|
-| `internal/webctl` | 今の `privateDir`・`ownedByMe`・`peerUID`・`Listen` の待ち受けの手順を、名前を出して共通にする: `PrivateSubdir(dir, name)`・`ListenPrivate(path)` (古いソケットの確かめ・umask・chmod)・`PeerUID`・`PeerPID` (新、`peer_linux.go`・`peer_bsd.go`)。`web.sock` の振る舞いは変えない |
+| `internal/webctl` | 今の `privateDir`・`ownedByMe`・`peerUID` と古いソケットの確かめを、名前を出して共通にする: `PrivateSubdir(dir, name)`・`RemoveStaleSocket(path)`・`PeerUID`・`PeerPID` (新、`peer_linux.go`・`peer_darwin.go`、ほかは取れない)。`web.sock` の `Listen` (umask を使う) と振る舞いは変えない |
+| `internal/repoctx` | `repoRoot` を `RepoRoot` として出す |
 | `internal/tuictl` (新) | やりとりの型 (`Request`・`Answer`・`Info`)、`Listen(dir, info, open)`、`List(dir) []Running` (掃除を含む)、`Choose(list, key, to)`、`Send(r Running, req)`、`FolderKey(dir)`、答えの検査。unix だけで、ほかは断る (`tuictl_other.go`) |
-| `internal/tui` | `CheckStart`、`Arrived`・`openArrivedMsg`、`m.composing()`、`m.arrived` と `@`、外から開いた承認 (`apv.want`)、移った直後のキーを捨てる、`Deps.LastInput` |
+| `internal/tui` | `CheckStart`、`Arrived`・`openArrivedMsg`、`m.composing()`、`m.arrived` と `ctrl+o`、外から開いた承認 (`apv.want`)、移った直後のキーを捨てる、`Deps.LastInput` |
 | `internal/cli` | `open` のコマンド (`open.go`)、`runTUI` で待ち受けてつなぐ、`startArgs` を `CheckStart` に寄せる、`asanaURLArgs` の対象に `open` |
 | `internal/settings` | `[ui] remote_open` (`*bool`、空は有効) |
 | `internal/mcpserver` | `open_in_tui` (段 2) |
