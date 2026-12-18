@@ -41,7 +41,10 @@ var (
 	tApvShowOp    = i18n.New("%d. %s — %s (%s)", "%d. %s — %s (%s)")
 	tApvShowGroup = i18n.New("[組 %s]", "[group %s]")
 	tApvShowFP    = i18n.New("指紋: %s", "Fingerprint: %s")
-	tApvShowRec   = i18n.New("承認: %s (%s)。署名は確かめていません（承認の証として扱わないでください）",
+	// what a person changed before approving it (Issue #294 段 3)
+	tApvShowEdited = i18n.New("人が書き換えました (%s、%s)。AI の値は (AI: …) で示します", "Changed by a person (%s, %s). The agent's values are shown as (AI: …)")
+	tApvShowExcl   = i18n.New("外した変更: [%d] %s %s", "Taken out: [%d] %s %s")
+	tApvShowRec    = i18n.New("承認: %s (%s)。署名は確かめていません（承認の証として扱わないでください）",
 		"Approved: %s (%s). The signature is not checked (do not take this as proof of an approval)")
 	tApvShowEnd = i18n.New("結果: %s に終わりました%s", "Result: finished at %s%s")
 	tApvShowBad = i18n.New("（送った後に読み直した値が違います）", " (what was read back differs)")
@@ -182,6 +185,9 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 			fmt.Fprintln(w, "  │ "+format.Visible(line))
 		}
 	}
+	if d.EditedBy != nil {
+		fmt.Fprintln(w, "  "+tApvShowEdited.F(l, apvOne(d.EditedBy.By), apvOne(d.EditedBy.At)))
+	}
 	for _, op := range d.Ops {
 		head := tApvShowOp.F(l, op.Seq, apvOne(op.Op), apvOne(op.Target.Name), apvOne(op.Target.GID))
 		if len(op.Groups) > 0 { // taken out together (Issue #294)
@@ -202,7 +208,13 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 			if f.Readback != nil {
 				line += " [readback " + named(f.Readback) + "]"
 			}
+			if f.AgentAfter != nil { // a person changed it: the agent's value
+				line += " (AI: " + named(f.AgentAfter) + ")"
+			}
 			fmt.Fprintln(w, line)
+		}
+		for _, k := range sortedKeys(op.AgentAfter) {
+			fmt.Fprintf(w, "   (AI) %s: %s\n", apvOne(k), apvValue(op.AgentAfter[k]))
 		}
 		if op.BodyBefore != nil {
 			fmt.Fprintln(w, "   before: "+apvOne(op.BodyBefore.Text))
@@ -221,6 +233,15 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		}
 		for _, g := range sortedKeys(op.Names) {
 			fmt.Fprintf(w, "   @%s = %s\n", apvOne(g), apvOne(op.Names[g]))
+		}
+	}
+	if d.EditedBy != nil {
+		for _, x := range d.EditedBy.Excluded {
+			name := apvOne(x.Target.GID)
+			if x.Target.Name != "" {
+				name = apvOne(x.Target.Name) + " (" + name + ")"
+			}
+			fmt.Fprintln(w, tApvShowExcl.F(l, x.Seq, apvOne(x.Op), name))
 		}
 	}
 	fmt.Fprintln(w, tApvShowFP.F(l, apvOne(d.Fingerprint)))

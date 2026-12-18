@@ -32,6 +32,7 @@
     unsafe: "⚠ http・https・mailto 以外",
     none: "(なし)",
     why: (who) => "承認してほしい理由 (" + who + " が書いた文。asagao は中身を確かめていません)", ops: (n) => n + " 件", group: "組",
+    edited: "✎ 書き換え", agentValue: "AI の値", agentText: (f) => "AI の" + f + " (開く)",
   } : {
     title: "asagao — awaiting approval",
     colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
@@ -57,6 +58,7 @@
     unsafe: "⚠ not http, https nor mailto",
     none: "(none)",
     why: (who) => "Why approve these (written by " + who + "; asagao has not checked it)", ops: (n) => n + (n === 1 ? " write" : " writes"), group: "group",
+    edited: "✎ changed", agentValue: "AI value", agentText: (f) => "AI's " + f + " (open)",
   };
   const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);
@@ -180,12 +182,13 @@
       for (const line of sc.rationale) why.appendChild(el("p", line, "why-line"));
       box.appendChild(why);
     }
+    if (sc.edited) box.appendChild(el("p", sc.edited, "warn")); // a person changed it (Issue #294)
     box.appendChild(el("p", W.ops(sc.ops || 0), "dim"));
     if (read.offline) box.appendChild(el("p", W.offline, "warn"));
     for (const w of sc.warnings || []) box.appendChild(el("p", w, "warn"));
     (sc.entries || []).forEach((e, i) => {
       const sec = el("section", null, "entry");
-      sec.appendChild(el("h3", "[" + e.seq + "] " + e.target));
+      sec.appendChild(el("h3", "[" + e.seq + "] " + e.target + (e.edited ? "   " + W.edited : "")));
       if (e.group) sec.appendChild(el("p", W.group + ": " + e.group, "dim"));
       sec.appendChild(el("p", e.what, e.deletes ? "ng" : ""));
       if (e.deletes) sec.appendChild(el("p", W.deletes, "ng"));
@@ -216,8 +219,19 @@
         for (const it of e.items) row(t, [it.key, it.value]);
         sec.appendChild(t);
       }
+      for (const a of e.agent || []) { // the agent's values of what a person changed: a long one folded
+        if (a.value.length > 80 || a.value.includes("\n")) {
+          const d = el("details", null, "dim");
+          d.appendChild(el("summary", W.agentText(a.key)));
+          d.appendChild(el("pre", a.value, "box dim"));
+          sec.appendChild(d);
+        } else {
+          sec.appendChild(el("p", W.agentValue + " (" + a.key + "): " + a.value, "dim"));
+        }
+      }
       box.appendChild(sec);
     });
+    for (const x of sc.excluded || []) box.appendChild(el("p", x, "dim"));
     box.appendChild(el("p", W.fingerprint + " " + fp + "…", "mono"));
   }
 

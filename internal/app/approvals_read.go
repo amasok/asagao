@@ -247,13 +247,23 @@ func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits)
 	if !ok {
 		return
 	}
+	shown := map[string]bool{}
 	for i := range v.Fields {
 		key := v.Fields[i].Name
 		if op.Kind == outbox.KindSetCustomField {
 			key = "value"
 		}
 		if a, ok := e.AgentAfter[key]; ok {
-			v.Fields[i].AgentAfter = a
+			v.Fields[i].AgentAfter, shown[key] = a, true
+		}
+	}
+	// the others (a create's items, a comment's text): by the payload's key
+	for k, a := range e.AgentAfter {
+		if !shown[k] {
+			if v.AgentAfter == nil {
+				v.AgentAfter = map[string]any{}
+			}
+			v.AgentAfter[k] = a
 		}
 	}
 }

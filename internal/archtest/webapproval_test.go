@@ -59,9 +59,11 @@ var qualifiedUsers = map[string][]string{
 }
 
 // managingFiles are the files that may mark a context as the approvals' own
-// (approval.Managing): the store's approving, discarding and settling of the approvals.
+// (approval.Managing): the store's approving, discarding and settling of the approvals,
+// and a person's changing them before approving (Issue #294 段 3: only after editorOf).
 var managingFiles = []string{
 	"internal/store/approvals.go",
+	"internal/store/approvals_edit.go",
 	"internal/store/approvals_send.go",
 	"internal/store/outbox_send.go",
 }

@@ -380,7 +380,7 @@ tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | sel
 | `approval_failed` | 承認したが、送り先が断った（承認し直せば、あとで `approval_sent` が来る） | `system` |
 | `approval_held` | 送る前の確かめで止まった（承認し直すか捨てるまで待つ） | `system` |
 
-- 行の項目は `approval_id`（`approval list --json` の id）・`kind`（呼んだ道具・コマンドの名前）・`task_gid`（1 番目の書き込みの対象。ローカルのタスクを上げたときは `desk:…`）・`sent_to`（Asana にタスクができていれば、その gid）・`project_gids`。承認の要約・失敗の理由・本文は出しません（`asagao approval show <id>` で読む）。
+- 行の項目は `approval_id`（`approval list --json` の id）・`kind`（呼んだ道具・コマンドの名前）・`task_gid`（1 番目の書き込みの対象。ローカルのタスクを上げたときは `desk:…`）・`sent_to`（Asana にタスクができていれば、その gid）・`project_gids`。利用者が承認の前に書き換えた・行を外した承認なら `edited: true`（無ければ項目を出しません。値は出しません）。承認の要約・失敗の理由・本文は出しません（`asagao approval show <id>` で読む）。
 - 1 つの承認が `approval_failed` → 承認し直し → `approval_sent` と進めば、2 行出ます。待つ側は `approval_id` で結びます。上げたときは、`sent`（ローカルのタスクが Asana のタスクの印になった）の行が先、`approval_sent` が後です。
 
 ```sh

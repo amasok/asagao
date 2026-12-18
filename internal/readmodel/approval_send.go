@@ -87,6 +87,45 @@ type ApproveRequest struct {
 	Sign        func(msg []byte) (string, error)
 }
 
+// EditRequest is a person's change of entry Seq of approval ID (Issue #294,
+// design-edit.md 3.1): the fingerprint shown and the before of each entry it was made
+// with, and the fields changed with their new values (Set: keys of the entry's payload).
+// Who changes it is the store's to say (from the context).
+type EditRequest struct {
+	ID          string
+	Fingerprint string
+	Before      map[int]map[string]any
+	Seq         int
+	Set         map[string]any
+	At          time.Time
+}
+
+// ExcludeRequest is a person's taking out of entries Seqs of approval ID (design-edit.md
+// 3.2): the fingerprint shown and its before, and the entries the person was told go with
+// them (Range: all of them, Seqs included; what goes must be no more than that).
+type ExcludeRequest struct {
+	ID          string
+	Fingerprint string
+	Before      map[int]map[string]any
+	Seqs        []int
+	Range       []int
+	At          time.Time
+}
+
+// ExcludeRange is what taking entries Seqs of an approval out takes with them: Grouped are
+// the entries of the same groups (Groups, their names), Dependent those that name a task
+// one of them creates (and so on, the groups of those too), each once and in order; All
+// their union with Seqs. Outside is what is not the approval's but would go too (then it
+// is not taken out); MaybeSent the entries among them that may have reached Asana (then it
+// is not either); Rest how many entries the approval keeps.
+type ExcludeRange struct {
+	Seqs, Grouped, Dependent, All []int
+	Groups                        []string
+	Outside                       []ApprovalOutside
+	MaybeSent                     []int
+	Rest                          int
+}
+
 // ApprovalResult is what was read back after an entry of an approval was sent.
 type ApprovalResult struct {
 	Seq      int            `json:"seq"`

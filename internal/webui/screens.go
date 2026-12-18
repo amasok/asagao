@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -44,12 +45,15 @@ const fpLen = 12
 
 // The words of the screens (the page's own words are in app.js).
 var (
-	tBadRequest     = i18n.New("要求の形が違います", "the request is not of its form")
-	tTooManyScreen  = i18n.New("中身を作るのは 1 秒に 2 回までです。少し待ってください", "contents are made at most twice a second; wait a little")
-	tNotApprovable  = i18n.New("この承認は承認待ちではありません (状態: %s)", "this approval is not awaiting approval (state: %s)")
-	tNoScreen       = i18n.New("中身を作れません: %s", "the content cannot be made: %s")
-	tNoList         = i18n.New("一覧を読めません: %s", "the list cannot be read: %s")
-	tNone           = i18n.New("(なし)", "(none)")
+	tBadRequest    = i18n.New("要求の形が違います", "the request is not of its form")
+	tTooManyScreen = i18n.New("中身を作るのは 1 秒に 2 回までです。少し待ってください", "contents are made at most twice a second; wait a little")
+	tNotApprovable = i18n.New("この承認は承認待ちではありません (状態: %s)", "this approval is not awaiting approval (state: %s)")
+	tNoScreen      = i18n.New("中身を作れません: %s", "the content cannot be made: %s")
+	tNoList        = i18n.New("一覧を読めません: %s", "the list cannot be read: %s")
+	tNone          = i18n.New("(なし)", "(none)")
+	// what a person changed before approving it (Issue #294 段 3, design-edit.md 6 章)
+	tEditedBy       = i18n.New("✎ %s が %s に書き換えました。各行の AI の値は、エージェントが積んだときの値です", "✎ Changed by %s at %s. The AI values are what the agent queued")
+	tExcludedL      = i18n.New("外した変更: [%d] %s %s", "taken out: [%d] %s %s")
 	tYes            = i18n.New("はい", "yes")
 	tNo             = i18n.New("いいえ", "no")
 	tBeforeRead     = i18n.New("前 (Asana %s に読んだ値)", "before (Asana's, read at %s)")
@@ -254,6 +258,10 @@ type webScreen struct {
 	// Rationale is the batch's reason, line by line, made visible (Issue #294): the page
 	// shows it in a frame of its own, as text (never markup).
 	Rationale []string `json:"rationale,omitempty"`
+	// Edited says a person changed it (who, when); Excluded names the entries a person took
+	// out (Issue #294 段 3).
+	Edited   string   `json:"edited,omitempty"`
+	Excluded []string `json:"excluded,omitempty"`
 	// Ops is how many entries it has.
 	Ops      int           `json:"ops"`
 	Warnings []string      `json:"warnings"`
@@ -282,6 +290,10 @@ type screenEntry struct {
 	Mentions []string      `json:"mentions,omitempty"`
 	Items    []screenItem  `json:"items,omitempty"`
 	Attached string        `json:"attached,omitempty"`
+	// Edited: a person changed it; Agent are the agent's values of what was changed (the
+	// page folds a long one).
+	Edited bool         `json:"edited,omitempty"`
+	Agent  []screenItem `json:"agent,omitempty"`
 }
 
 type screenField struct {
@@ -338,12 +350,21 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	for _, line := range approval.RationaleLines(rec.Rationale) {
 		out.Rationale = append(out.Rationale, format.Visible(line))
 	}
+	if rec.EditedBy != "" {
+		out.Edited = tEditedBy.F(l, one(rec.EditedBy), one(rec.EditedAt))
+	}
+	for _, x := range rec.Edits.Excluded {
+		out.Excluded = append(out.Excluded, tExcludedL.F(l, x.Seq, one(x.Kind), p.taskRef(x.Target, sc)))
+	}
 	read := screenRead{Offline: sc.Offline, Before: []string{}}
 	for _, e := range sc.Entries {
 		out.Warnings = append(out.Warnings, p.changedSinceQueued(e)...)
 		se := p.entry(e)
 		se.Seq = e.Op.ApprovalSeq
 		se.Group = one(strings.Join(rec.Edits.GroupsOf(e.Op.ApprovalSeq), ", "))
+		if rec.Edits.ChangedEntry(e.Op.ApprovalSeq) {
+			se.Edited, se.Agent = true, p.agent(rec.Edits.Entries[strconv.Itoa(e.Op.ApprovalSeq)].AgentAfter)
+		}
 		out.Entries = append(out.Entries, se)
 		switch {
 		case e.BeforeRead:
@@ -367,6 +388,38 @@ type painter struct {
 // one is a value that must stay on one line (a name, a link, who wrote it): visible, its
 // line breaks as ⏎.
 func one(s string) string { return strings.ReplaceAll(format.Visible(s), "\n", "⏎") }
+
+// agent words the agent's values of the fields a person changed (keys of a payload): a
+// rich text as its text, a description's plain twin left out when its rich one is there.
+func (p painter) agent(after map[string]any) []screenItem {
+	out := []screenItem{}
+	for _, k := range slices.Sorted(maps.Keys(after)) {
+		f := approval.FieldKey(k)
+		if _, rich := after["html_"+k]; rich {
+			continue
+		}
+		label := format.FieldLabel(p.lang, f)
+		if label == "" {
+			label = f
+		}
+		v := p.value(after[k])
+		if strings.HasPrefix(k, "html_") {
+			v = p.richText(after[k])
+		}
+		out = append(out, screenItem{Key: one(label), Value: v})
+	}
+	return out
+}
+
+// taskRef is task gid by its name in screen sc when it has one there: "name (gid)".
+func (p painter) taskRef(gid string, sc readmodel.ApprovalScreen) string {
+	for _, e := range sc.Entries {
+		if e.Op.TaskGID == gid && e.Op.TaskName != "" {
+			return one(e.Op.TaskName) + " (" + one(gid) + ")"
+		}
+	}
+	return one(gid)
+}
 
 // person is a person or a workspace by gid: "name (gid)", or the gid alone.
 func (p painter) person(g string) string {

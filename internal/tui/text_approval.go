@@ -67,7 +67,7 @@ var (
 	tApvAttachment = i18n.New("元の場所 %s   大きさ %s   SHA-256 %s…", "From %s   size %s   SHA-256 %s…")
 	tApvFinger     = i18n.New("指紋 %s…", "Fingerprint %s…")
 	tApvMore       = i18n.New("(下にあと %d 行)", "(%d more lines below)")
-	tApvKeys       = i18n.New("a 承認して送る   d 捨てる   j/k スクロール   esc 戻る", "a approve and send   d discard   j/k scroll   esc back")
+	tApvKeys       = i18n.New("a 承認して送る   e 書き換え   x 外す   d 捨てる   j/k スクロール   esc 戻る", "a approve and send   e change   x take out   d discard   j/k scroll   esc back")
 
 	tApvSentKeys    = i18n.New("j/k スクロール   esc 戻る", "j/k scroll   esc back")
 	tApvSentSeq     = i18n.New("行 %d", "Entry %d")

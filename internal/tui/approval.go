@@ -113,6 +113,18 @@ type approvalView struct {
 	// cut: drawing lines left out a changed line (maxDiffRows): not all that is approved
 	// is shown, so a on the list does not approve it.
 	cut bool
+
+	// Changing it (approval_edit.go, Issue #294 段 3): then is e or x pressed on the list
+	// (done once it is read); ask is the key waiting for an entry's number (typed so far);
+	// edit the entry being changed; exclude what x takes out (asked y/n), excludeAll when
+	// that is every change (asked whether to discard it); busy while one is written;
+	// showAgent: v shows the agent's texts against the person's.
+	then, ask, typed string
+	edit             *apvEdit
+	exclude          *readmodel.ExcludeRange
+	excludeAll       bool
+	busy             bool
+	showAgent        bool
 }
 
 // viewChangeLines are changeLines of v's fields cs, marking v cut when a changed line was
@@ -327,9 +339,15 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.err != nil {
 			m.status = tApvError.F(m.lang, errText(m.lang, msg.err))
 		}
+		if then := v.then; then != "" && msg.err == nil { // e or x pressed on the list
+			v.then = ""
+			return m.startSeqAsk(v, then), true
+		}
 		return nil, true
 	case approvalApprovedMsg:
 		return m.onApproved(msg), true
+	case apvExcludeMsg, apvChangedMsg, apvEditorDoneMsg: // (approval_edit.go)
+		return m.onApvEditMsg(msg), true
 	case approvalDiscardPreviewMsg:
 		m.apv.asking = false
 		if msg.err != nil {
@@ -564,6 +582,23 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.askDiscard(ids)
+	case "e", "x": // the screen of the one under the cursor first: nothing changed unseen (approval_edit.go)
+		if m.anyPicked() {
+			m.status = tApvOneOnly.In(m.lang)
+			return m, nil
+		}
+		if m.apv.cursor >= len(m.apv.items) {
+			return m, nil
+		}
+		it := m.apv.items[m.apv.cursor]
+		if !choosable(it) {
+			m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
+			return m, nil
+		}
+		m.apv.queue, m.apv.pos, m.apv.total = nil, 1, 1
+		cmd := m.openApproval(it.ID)
+		m.apv.screen.then = key
+		return m, cmd
 	}
 	return m, nil
 }
@@ -670,8 +705,43 @@ func (m *Model) asanaNames(st *app.UseCases, sc readmodel.ApprovalScreen) map[st
 }
 
 func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
+	// changing it (approval_edit.go): the list of a change's fields, the number asked, y/n
+	switch {
+	case v.edit != nil:
+		return m.handleApprovalEditKey(v, key)
+	case v.ask != "":
+		return m.handleSeqAskKey(v, key)
+	case v.exclude != nil:
+		rng := *v.exclude
+		v.exclude = nil
+		if key != "y" {
+			m.status = tApvExcludeKept.In(m.lang)
+			return nil
+		}
+		v.busy = true
+		apv, shown := m.approvals(), app.ShownOf(v.sc)
+		return func() tea.Msg {
+			changed, err := apv.Exclude(m.ctx, shown, rng)
+			return apvChangedMsg{id: shown.ID, changed: changed, excluded: len(rng.All), err: err}
+		}
+	case v.excludeAll:
+		v.excludeAll = false
+		if key != "y" {
+			m.status = tApvExcludeKept.In(m.lang)
+			return nil
+		}
+		apv, ids := m.approvals(), []string{v.id}
+		// nothing is shown going with it: discarding refuses if something would
+		return func() tea.Msg { return approvalDiscardedMsg{ids: ids, err: apv.DiscardShown(m.ctx, ids, nil)} }
+	}
 	page := max(1, m.approvalBodyHeight()/2)
 	switch key {
+	case "e", "x":
+		return m.startSeqAsk(v, key)
+	case "v": // the agent's texts against the person's
+		v.showAgent = !v.showAgent
+		v.forgetLines()
+		return nil
 	case "esc", "q":
 		m.apv.screen, m.apv.queue = nil, nil
 	case "!":
@@ -924,6 +994,9 @@ func (m *Model) approvalItemLines(it readmodel.ApprovalItem, i, inner, per int) 
 		}
 		right = append(right, m.st.dim.Render(tApvOps.N(m.lang, it.Ops, it.Ops)), m.st.dim.Render(when))
 	}
+	if it.Edited { // a person changed it (approval_edit.go)
+		right = append(right, m.st.today.Render("✎"))
+	}
 	r := strings.Join(right, m.st.dim.Render(" · "))
 	left := one(it.Summary)
 	if m.apv.picked[it.ID] {
@@ -1003,6 +1076,8 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 		body = []string{m.st.dim.Render(tApvReading.In(m.lang))}
 	case v.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, errText(m.lang, v.err))), inner)
+	case v.edit != nil: // the list of a change's fields (approval_edit.go)
+		body = m.editLines(v, inner)
 	default:
 		body = m.viewLines(v, inner)
 	}
@@ -1012,10 +1087,15 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 		keys = tApvSentKeys.In(m.lang)
 	case v.failed:
 		keys = tApvBuildKeys.In(m.lang)
+	case v.edit != nil:
+		keys = m.editKeys(v)
 	}
 	var warn []string
-	if v.cut && !v.loading && v.err == nil { // stays above what scrolls: it is never scrolled away
+	if v.cut && !v.loading && v.err == nil && v.edit == nil { // stays above what scrolls: it is never scrolled away
 		warn = wrapLines(m.st.errorText.Render(tApvCutWarn.F(m.lang, one(v.id))), inner)
+	}
+	if q := m.apvQuestion(v); q != "" { // what e or x asks, above what scrolls
+		warn = append(warn, wrapLines(m.st.today.Render(q), inner)...)
 	}
 	bodyH := max(1, h-3-2-len(warn))
 	v.top = clamp(v.top, 0, max(0, len(body)-bodyH))
@@ -1096,6 +1176,9 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 	if v.failed { // a batch that failed to be built: never approved (Issue #294)
 		add(m.st.errorText.Render(tApvBuildHelp.In(l)))
 	}
+	if b := m.editedBanner(v); b != "" { // a person changed it (approval_edit.go)
+		add(b)
+	}
 	out = append(out, m.rationaleLines(v, inner)...) // (already wrapped)
 	if len(v.outside) > 0 {
 		add(m.st.errorText.Render(tApvOutsideHead.In(l)))
@@ -1118,12 +1201,20 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 		}
 		add(m.approvalEntryLines(v, i, e, inner)...)
 	}
+	if x := m.excludedLines(v); len(x) > 0 { // what a person took out
+		add("")
+		add(x...)
+	}
 	add(strings.Repeat("─", inner))
 	fp := rec.Fingerprint
 	if sc.Fingerprint != "" {
 		fp = sc.Fingerprint
 	}
-	add(tApvFinger.F(l, visible(string([]rune(fp)[:min(12, utf8.RuneCountInString(fp))]))))
+	finger := tApvFinger.F(l, visible(string([]rune(fp)[:min(12, utf8.RuneCountInString(fp))])))
+	if rec.EditedBy != "" {
+		finger += m.st.today.Render(tApvFingerEdit.In(l))
+	}
+	add(finger)
 	var lines []string
 	for _, s := range out {
 		lines = append(lines, wrapLines(s, inner)...)
@@ -1163,6 +1254,10 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 	if formOf(op.Kind) == formFields { // where the values before were read
 		task += m.st.dim.Render(" · " + m.beforeHead(e, v.sc.Offline, v.readAt))
 	}
+	edited := v.sc.Approval.Edits.ChangedEntry(op.ApprovalSeq)
+	if edited { // a person changed it (approval_edit.go)
+		task += "   " + m.st.today.Render(tApvEditedMark.In(l))
+	}
 	out = append(out, task)
 	if name.renamed != "" {
 		out = append(out, m.st.today.Render(tApvRenamed.F(l, shortID(name.renamed), one(op.TaskName))))
@@ -1181,6 +1276,9 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 		out = append(out, m.bodyLines(v, i, e, inner)...)
 	default:
 		out = append(out, m.genericLines(v, op)...)
+	}
+	if edited { // the agent's values of what was changed
+		out = append(out, m.agentLines(v, e, inner)...)
 	}
 	return out
 }

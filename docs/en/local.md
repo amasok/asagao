@@ -384,7 +384,7 @@ A write queued for the user's approval (the setting `[write] approval = "require
 | `approval_failed` | approved, but where it was sent refused it (approved again, `approval_sent` comes later) | `system` |
 | `approval_held` | held by the check before sending (it waits until approved again or discarded) | `system` |
 
-- A row has `approval_id` (the id of `approval list --json`), `kind` (the name of the tool or command), `task_gid` (what the first write is about; `desk:…` for a local-only task sent), `sent_to` (the gid of the task made in Asana, when there is one) and `project_gids`. Not the approval's summary, the reason of a failure, nor any text (read them with `asagao approval show <id>`).
+- A row has `approval_id` (the id of `approval list --json`), `kind` (the name of the tool or command), `task_gid` (what the first write is about; `desk:…` for a local-only task sent), `sent_to` (the gid of the task made in Asana, when there is one) and `project_gids`; `edited: true` when the user changed the approval or took lines out of it before approving (absent otherwise; the values are not given). Not the approval's summary, the reason of a failure, nor any text (read them with `asagao approval show <id>`).
 - When an approval goes `approval_failed`, approved again, `approval_sent`, there are two rows: tie them by `approval_id`. For a send, the `sent` row (the local task became a mark of the Asana task) comes first, `approval_sent` after it.
 
 ```sh

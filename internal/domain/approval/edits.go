@@ -33,12 +33,22 @@ type EntryEdit struct {
 	AgentAfter map[string]any `json:"agent_after,omitempty"`
 }
 
-// ExcludedEntry is an entry a person took out of an approval, as the agent wrote it.
+// ExcludedEntry is an entry a person took out of an approval, as the agent wrote it
+// (AgentAfter: its payload with the agent's values of the fields a person changed). Step
+// is the number (from 1) of the taking out it went with (the entries of one go, and come
+// back, together); OutboxID, Place, Base, Payload and CreatedAt are the entry as it was
+// when it was taken out (to put it back).
 type ExcludedEntry struct {
 	Seq        int            `json:"seq"`
 	Kind       string         `json:"kind"`
 	Target     string         `json:"target"`
 	AgentAfter map[string]any `json:"agent_after,omitempty"`
+	Step       int            `json:"step,omitempty"`
+	OutboxID   int64          `json:"outbox_id,omitempty"`
+	Place      string         `json:"place,omitempty"`
+	Base       map[string]any `json:"base,omitempty"`
+	Payload    map[string]any `json:"payload,omitempty"`
+	CreatedAt  string         `json:"created_at,omitempty"`
 }
 
 // EditStep is one change by a person (ApprovedBy's value) at At, of the entries Seqs.
@@ -51,6 +61,33 @@ type EditStep struct {
 // Edited reports whether a person changed the approval (its entries, or took some out).
 func (e Edits) Edited() bool {
 	return len(e.Entries) > 0 || len(e.Excluded) > 0 || len(e.History) > 0
+}
+
+// AgentValue is the agent's value of field k of entry seq whose payload is now payload:
+// the one kept when a person changed it, else payload's.
+func (e Edits) AgentValue(seq int, k string, payload map[string]any) (any, bool) {
+	if v, ok := e.Entries[strconv.Itoa(seq)].AgentAfter[k]; ok {
+		return v, true
+	}
+	v, ok := payload[k]
+	return v, ok
+}
+
+// Changed reports whether a person changed field k of entry seq.
+func (e Edits) Changed(seq int, k string) bool {
+	_, ok := e.Entries[strconv.Itoa(seq)].AgentAfter[k]
+	return ok
+}
+
+// ChangedEntry reports whether a person changed a field of entry seq.
+func (e Edits) ChangedEntry(seq int) bool { return len(e.Entries[strconv.Itoa(seq)].AgentAfter) > 0 }
+
+// AddStep adds a person's change to History (the oldest dropped past MaxEditHistory).
+func (e *Edits) AddStep(s EditStep) {
+	e.History = append(e.History, s)
+	if n := len(e.History) - MaxEditHistory; n > 0 {
+		e.History = append([]EditStep(nil), e.History[n:]...)
+	}
 }
 
 // InputOf is the number of the batch's write that made entry seq (0: none, an entry not of
