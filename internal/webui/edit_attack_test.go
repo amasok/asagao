@@ -263,6 +263,7 @@ func TestAttackWebEditOptionsOtherWorkspace(t *testing.T) {
 		"seq=1&field=dependency&kind=add_dependency",
 		"seq=1&field=parent&kind=set_parent",
 	} {
+		e.clock.add(time.Second) // two reads a second (#300)
 		code, body, _ := b.do("GET", "/api/edit/options?screen="+sc.Screen+"&"+u, nil)
 		if code != 200 && code != http.StatusBadRequest {
 			t.Errorf("%s = %d", u, code)
@@ -323,6 +324,7 @@ func TestAttackWebEditOptionsQuery(t *testing.T) {
 		"seq of none":  "/api/edit/options?screen=" + sc.Screen + "&seq=77&field=project",
 		"bad kind":     "/api/edit/options?screen=" + sc.Screen + "&seq=1&field=project&kind=delete_task",
 	} {
+		e.clock.add(time.Second) // two reads a second (#300)
 		if code, _, _ := b.do("GET", u, nil); code != http.StatusBadRequest {
 			t.Errorf("%s = %d", name, code)
 		}

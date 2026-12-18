@@ -112,6 +112,9 @@ func PrivateSubdir(dir, name string) (string, error) {
 	case fi.Mode().Perm()&0o022 != 0:
 		return "", i18n.Errorf(tBadDir, real, i18n.Errorf(tTooOpen))
 	}
+	if err := safeAncestors(real); err != nil {
+		return "", err
+	}
 	sub := filepath.Join(real, name)
 	if err := os.Mkdir(sub, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", i18n.Errorf(tBadDir, sub, err)
@@ -121,6 +124,33 @@ func PrivateSubdir(dir, name string) (string, error) {
 	}
 	return sub, nil
 }
+
+// safeAncestors checks the folders above real (a path with no symbolic links): none may
+// be written to by others without the sticky bit (like /tmp's), else someone else could
+// rename real, or a folder on the way, and put their own in its place (Issue #299). Each
+// must also be the user's own or root's: its owner may rename what is in it, sticky or not.
+func safeAncestors(real string) error {
+	for d := filepath.Dir(real); ; d = filepath.Dir(d) {
+		fi, err := os.Stat(d)
+		if err != nil {
+			return i18n.Errorf(tBadDir, d, err)
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || !ancestorOwnerOK(int(st.Uid)) {
+			return i18n.Errorf(tBadDir, d, i18n.Errorf(tNotOwnParent))
+		}
+		if fi.Mode().Perm()&0o022 != 0 && fi.Mode()&fs.ModeSticky == 0 {
+			return i18n.Errorf(tBadDir, d, i18n.Errorf(tOpenParent))
+		}
+		if p := filepath.Dir(d); p == d {
+			return nil
+		}
+	}
+}
+
+// ancestorOwnerOK reports whether uid may own a folder above PrivateSubdir's (a test
+// changes it to see another owner refused: it cannot make one).
+var ancestorOwnerOK = func(uid int) bool { return uid == 0 || uid == os.Getuid() }
 
 // RemoveStaleSocket removes the socket at path left behind by a server that ended, before
 // a new one listens there: nothing when there is none, an error (and nothing removed) when

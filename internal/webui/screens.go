@@ -172,6 +172,24 @@ type screenResponse struct {
 	Message string `json:"message,omitempty"`
 }
 
+// allow counts one more of what *made counts (when the last ones were), unless n were
+// already in the last second (false: refuse it). It takes s.mu.
+func (s *Server) allow(made *[]time.Time, n int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.opt.Now()
+	if len(*made) >= n {
+		if d := now.Sub((*made)[len(*made)-n]); d >= 0 && d < time.Second {
+			return false
+		}
+	}
+	*made = append(*made, now)
+	if len(*made) > n {
+		*made = slices.Clone((*made)[len(*made)-n:])
+	}
+	return true
+}
+
 // postScreen makes the screen of an approval (Prepare), at most screensPerSecond a
 // second, and binds it to the session.
 func (s *Server) postScreen(w http.ResponseWriter, r *http.Request, sess *session) {
@@ -180,20 +198,10 @@ func (s *Server) postScreen(w http.ResponseWriter, r *http.Request, sess *sessio
 		fail(w, http.StatusBadRequest, tBadRequest.In(s.lang))
 		return
 	}
-	s.mu.Lock()
-	now := s.opt.Now()
-	if len(s.made) >= screensPerSecond {
-		if d := now.Sub(s.made[len(s.made)-screensPerSecond]); d >= 0 && d < time.Second {
-			s.mu.Unlock()
-			fail(w, http.StatusTooManyRequests, tTooManyScreen.In(s.lang))
-			return
-		}
+	if !s.allow(&s.made, screensPerSecond) {
+		fail(w, http.StatusTooManyRequests, tTooManyScreen.In(s.lang))
+		return
 	}
-	s.made = append(s.made, now)
-	if len(s.made) > screensPerSecond {
-		s.made = s.made[len(s.made)-screensPerSecond:]
-	}
-	s.mu.Unlock()
 	ctx := webCtx(r.Context())
 	sc, err := s.opt.Approvals.Prepare(ctx, req.Approval)
 	if err != nil {

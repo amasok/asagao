@@ -34,6 +34,52 @@ func TestAttackPrivateSubdirParentOpenToOthers(t *testing.T) {
 	}
 }
 
+// A folder above dir that others may write to, without the sticky bit, is refused: they
+// could rename dir and put their own in its place (Issue #299). A sticky one (/tmp's) is
+// fine, and so is the test's own temporary folder (macOS's /private/var/folders/...).
+func TestAttackPrivateSubdirAncestorOpenToOthers(t *testing.T) {
+	for _, mode := range []os.FileMode{0o777, 0o770, 0o757} {
+		grand := shortDir(t)
+		parent := filepath.Join(grand, "a", "state")
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(grand, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := PrivateSubdir(parent, "tui"); err == nil {
+			t.Errorf("ancestor %o: taken", mode)
+		}
+		if _, err := os.Lstat(filepath.Join(parent, "tui")); err == nil {
+			t.Errorf("ancestor %o: a folder was made", mode)
+		}
+		if err := os.Chmod(grand, mode|os.ModeSticky); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := PrivateSubdir(parent, "tui"); err != nil {
+			t.Errorf("sticky ancestor %o refused: %v", mode, err)
+		}
+	}
+	if _, err := PrivateSubdir(filepath.Join(t.TempDir(), "state"), "tui"); err != nil {
+		t.Errorf("the temporary folder refused: %v", err)
+	}
+}
+
+// A folder above dir owned by someone else (not root) is refused, even when only its
+// owner may write to it: the owner may rename what is in it (Issue #299).
+func TestAttackPrivateSubdirAncestorOfAnother(t *testing.T) {
+	old := ancestorOwnerOK
+	ancestorOwnerOK = func(uid int) bool { return uid == 0 } // the user's own folders play another's
+	t.Cleanup(func() { ancestorOwnerOK = old })
+	parent := filepath.Join(shortDir(t), "state")
+	if _, err := PrivateSubdir(parent, "tui"); err == nil {
+		t.Error("a folder of another above was taken")
+	}
+	if _, err := os.Lstat(filepath.Join(parent, "tui")); err == nil {
+		t.Error("a folder was made")
+	}
+}
+
 func TestAttackPrivateSubdirParentIsAFile(t *testing.T) {
 	f := filepath.Join(shortDir(t), "f")
 	if err := os.WriteFile(f, nil, 0o600); err != nil {

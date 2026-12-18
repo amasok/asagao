@@ -297,7 +297,11 @@ func TestCopyAttackURLBoundaries(t *testing.T) {
 		{"exactly 2048", base + strings.Repeat("1", 2048-len(base)), true},
 		{"2049", base + strings.Repeat("1", 2049-len(base)), false},
 		{"percent", base + "1%20x", true},
-		{"quote", base + "1'", true},
+		{"quote", base + "1'", false}, // the shell's separators and expansions (#289)
+		{"semicolon", base + "1;curl$IFS-o$IFS/tmp/x", false},
+		{"dollar", base + "1$x", false},
+		{"bang", base + "1!x", false},
+		{"star", base + "1*", false},
 		{"double quote", base + `1"`, false},
 		{"backtick", base + "1`", false},
 		{"pipe", base + "1|x", false},
@@ -324,7 +328,7 @@ func TestCopyAttackURLBoundaries(t *testing.T) {
 		{"opaque", "https:app.asana.com/0/0/1", false},
 		{"mixed slashes", "https:/\\app.asana.com", false},
 		{"markdown paren via pct", base + "1%29", true}, // %29 is text in a destination, not a ")"
-		{"ampersand entity", base + "1&#41;", true},     // an entity is decoded after the destination ends
+		{"ampersand entity", base + "1&#41;", false},    // an entity needs ; (#289)
 	} {
 		if got := copyURLOK(localgid.PlaceAsana, tt.u); got != tt.ok {
 			t.Errorf("%s: copyURLOK(%q...) = %v, want %v", tt.name, tt.u[:min(len(tt.u), 60)], got, tt.ok)
