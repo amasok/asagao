@@ -50,7 +50,7 @@ func TestCreateQuickTypeLocalOnlyAttack(t *testing.T) {
 	}
 }
 
-// A local-only task in an Asana project (--project with --local-only) has no type either.
+// A local-only task in an Asana project (--project with --local-only) has no custom type either.
 func TestCreateQuickTypeLocalOnlyInProjectAttack(t *testing.T) {
 	path := writeCLIEnv(t)
 	addCustomTypes(t, path)
