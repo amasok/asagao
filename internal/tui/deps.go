@@ -26,14 +26,19 @@ import (
 func (m *Model) openSubtypePicker(d readmodel.TaskDetail) tea.Cmd {
 	t := d.TaskSummary
 	p := &picker{kind: pickSubtype, title: tDepsKindTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
-	for i, v := range task.Subtypes {
+	subtypes, customs := task.Subtypes, d.CustomTypes
+	if t.Place.IsDesk() { // a local task is a task or a milestone (Issue #293, design.md 6.3)
+		subtypes, customs = []string{"default_task", task.SubtypeMilestone}, nil
+		p.note = tDeskKindsLocal.In(m.lang)
+	}
+	for i, v := range subtypes {
 		item := pickerItem{label: task.SubtypeLabel(m.lang, v), value: v}
 		if v == t.ResourceSubtype || (t.ResourceSubtype == "" && v == "default_task") {
 			item.hint, p.cursor = tCurrent.In(m.lang), i
 		}
 		p.items = append(p.items, item)
 	}
-	for _, c := range d.CustomTypes {
+	for _, c := range customs {
 		item := pickerItem{label: c.Name, value: task.SubtypeCustom + "\x00" + c.GID, hint: tDepsCustomType.In(m.lang)}
 		if t.CustomType != nil && t.CustomType.GID == c.GID {
 			item.hint, p.cursor = tCurrent.In(m.lang), len(p.items)

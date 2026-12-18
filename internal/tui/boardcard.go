@@ -174,10 +174,13 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 		s += text
 	}
 	kind := m.cardKind(t)
-	switch kind {
-	case kindLocal:
+	// ⌂ first among Asana's tasks, even on a milestone's (gold) card: as taskName puts them
+	// (Issue #293, design.md 6.1).
+	if t.GitHub == nil && t.Place.IsDesk() && !m.currentScope().local {
 		mark(markLocal, spanLocal)
 		s += " "
+	}
+	switch kind {
 	case kindMilestone:
 		mark(markMilestone, spanMilestone)
 		s += " "

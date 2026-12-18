@@ -88,10 +88,16 @@ var (
 	tDeskSectionsTitle = i18n.New("「%s」のセクション", "Section of \"%s\"")
 	tDeskArrow         = i18n.New("「%s」→ %s", "\"%s\" → %s")
 	tDeskAlsoSubtasks  = i18n.NewN("サブタスク %d 件も上げます。", "Its %d subtask is sent too.", "Its %d subtasks are sent too.")
-	tDeskCommentsStay  = i18n.NewN("コメント %d 件はローカルに残ります。", "Its %d comment stays here.", "Its %d comments stay here.")
-	tDeskTwoSentences  = i18n.New("%s%s", "%s %s")
-	tDeskSend          = i18n.New("上げる", "Send")
-	tDeskSendComments  = i18n.NewN("コメント %d 件も上げる", "Send it with its %d comment", "Send it with its %d comments")
+	// tDeskAlsoMilestones is tDeskAlsoSubtasks when some subtasks are milestones (Issue #293).
+	tDeskAlsoMilestones = i18n.NewN("サブタスク %[1]d 件（うちマイルストーン %[2]d 件）も上げます。",
+		"Its %[1]d subtask is sent too (%[2]d milestone).", "Its %[1]d subtasks are sent too (%[2]d of them milestones).")
+	tDeskSendMilestone = i18n.New("◆ マイルストーンのまま上げます。", "◆ It is sent as a milestone.")
+	// tDeskKindsLocal is the help line of the type chooser of a local task (Issue #293).
+	tDeskKindsLocal   = i18n.New("ローカルのタスクは、タスクとマイルストーンだけを選べます", "A local task can be a task or a milestone only")
+	tDeskCommentsStay = i18n.NewN("コメント %d 件はローカルに残ります。", "Its %d comment stays here.", "Its %d comments stay here.")
+	tDeskTwoSentences = i18n.New("%s%s", "%s %s")
+	tDeskSend         = i18n.New("上げる", "Send")
+	tDeskSendComments = i18n.NewN("コメント %d 件も上げる", "Send it with its %d comment", "Send it with its %d comments")
 	// tDeskSendFields' argument is the projects the subtasks go in (tDeskQuoteJoin between).
 	tDeskSendFields         = i18n.New("値も送る（サブタスクを「%s」にも入れる）", "Send the values too (put the subtasks in \"%s\" too)")
 	tDeskSendCommentsFields = i18n.NewN("コメント %[1]d 件と値も送る（サブタスクを「%[2]s」にも入れる）",
