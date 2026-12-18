@@ -31,7 +31,7 @@
     fingerprint: "指紋", offline: "Asana を読めませんでした。前の値はキャッシュのものです",
     unsafe: "⚠ http・https・mailto 以外",
     none: "(なし)",
-    why: (who) => who + " がこの書き込みを承認してほしい理由", ops: (n) => n + " 件", group: "組",
+    why: (who) => "承認してほしい理由 (" + who + " が書いた文。asagao は中身を確かめていません)", ops: (n) => n + " 件", group: "組",
   } : {
     title: "asagao — awaiting approval",
     colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
@@ -56,7 +56,7 @@
     fingerprint: "Fingerprint", offline: "Asana could not be read: the values before are the local ones",
     unsafe: "⚠ not http, https nor mailto",
     none: "(none)",
-    why: (who) => "Why " + who + " asks you to approve these writes", ops: (n) => n + (n === 1 ? " write" : " writes"), group: "group",
+    why: (who) => "Why approve these (written by " + who + "; asagao has not checked it)", ops: (n) => n + (n === 1 ? " write" : " writes"), group: "group",
   };
   const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);

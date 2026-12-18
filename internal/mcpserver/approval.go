@@ -84,7 +84,7 @@ func (s *Server) awaitingErr(ctx context.Context, err error) error {
 	// a batch's error says itself what became of what it queued (taken back, or left
 	// never to be approved): its approval is not one waiting (Issue #294)
 	var be *app.BatchError
-	if errors.As(err, &be) {
+	if errors.As(err, &be) || errors.Is(err, approval.ErrBatchLeft) {
 		return err
 	}
 	call, ok := s.App.ApprovalOf(ctx)

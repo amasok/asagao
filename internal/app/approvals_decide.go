@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/amasok/asagao/internal/audit"
@@ -147,8 +146,7 @@ func (a *Approvals) DiscardPreview(ctx context.Context, ids []string) ([]readmod
 			if slices.Contains(ids, o.ApprovalID) { // discarded too: not outside them
 				continue
 			}
-			key := o.Kind + "\x00" + o.GID + "\x00" + o.ApprovalID + "\x00" + strconv.Itoa(o.Seq) + "\x00" + o.Op
-			if !seen[key] {
+			if key := o.Key(); !seen[key] {
 				seen[key] = true
 				out = append(out, o)
 			}
@@ -391,6 +389,21 @@ func (a *Approvals) lockPushes() (held bool, unlock func()) {
 // not sent are discarded (the cache goes back), and their IDs are revoked. One sending is
 // discarded only while no push runs (the push lock is free); readmodel.ErrPushBusy else.
 func (a *Approvals) Discard(ctx context.Context, ids []string) error {
+	return a.discard(ctx, ids)
+}
+
+// DiscardShown discards ids as Discard does, when nothing more would go with them than
+// shown (DiscardPreview's, which the person saw before saying yes): else none of the rest
+// is discarded and approval.ErrOutsideChanged is returned (Issue #294).
+func (a *Approvals) DiscardShown(ctx context.Context, ids []string, shown []readmodel.ApprovalOutside) error {
+	s := approval.Shown{IDs: ids, Keys: map[string]bool{}}
+	for _, o := range shown {
+		s.Keys[o.Key()] = true
+	}
+	return a.discard(approval.WithShown(ctx, s), ids)
+}
+
+func (a *Approvals) discard(ctx context.Context, ids []string) error {
 	if _, err := human(ctx); err != nil {
 		return err
 	}

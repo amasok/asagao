@@ -44,12 +44,27 @@ func TestApprovalRationaleFrame(t *testing.T) {
 		t.Errorf("hidden characters as they are: %q", s)
 	}
 	v.preview = true
-	pre := h.m.rationaleLines(v, 60)
+	pre := h.m.rationaleLines(v, 110) // (the heading on one line)
 	if len(pre) != 1+previewRationaleLines+1+1 {
 		t.Fatalf("preview = %d lines: %q", len(pre), pre)
 	}
 	if !strings.Contains(ansi.Strip(pre[len(pre)-2]), "more lines") && !strings.Contains(ansi.Strip(pre[len(pre)-2]), "あと") {
 		t.Errorf("preview does not say what is left: %q", pre)
+	}
+	// a writer's long name never pushes out that asagao has not checked the reason
+	v.preview = false
+	v.sc.Approval.CreatedBy = "mcp:" + strings.Repeat("n", 60)
+	for _, width := range []int{40, 60, 80} {
+		s := ansi.Strip(strings.Join(h.m.rationaleLines(v, width), "\n"))
+		s = strings.ReplaceAll(strings.ReplaceAll(s, "\n│ ", ""), " ", "")
+		if !strings.Contains(s, "hasnotcheckedit") && !strings.Contains(s, "確かめていません") {
+			t.Errorf("width %d: the heading lost its words:\n%s", width, s)
+		}
+		for _, l := range h.m.rationaleLines(v, width) {
+			if ansi.StringWidth(l) > width {
+				t.Errorf("width %d: too wide: %q", width, ansi.Strip(l))
+			}
+		}
 	}
 	v.sc.Approval.Rationale = ""
 	if got := h.m.rationaleLines(v, 60); got != nil {

@@ -3,12 +3,16 @@ package app_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/approvalkey"
+	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/store"
 )
 
 // A batch's groups (Issue #294 段 2): checked before anything is written, kept by the
@@ -58,6 +62,50 @@ func TestBatchGroupsOfAFoldedWrite(t *testing.T) {
 	}
 	if len(d.Ops) != 1 || !slices.Equal(d.Ops[0].Groups, []string{"a", "b"}) {
 		t.Errorf("ops = %+v", d.Ops)
+	}
+}
+
+// What discarding takes with it is checked again when it is discarded: more than the person
+// was shown (added after DiscardPreview) refuses it, discarding nothing (review M3).
+func TestDiscardShownRefusesWhatWasNotShown(t *testing.T) {
+	e := newBatchEnv(t)
+	res, err := e.run(agent(true), app.BatchInput{Writes: fiveWrites(), Reason: "r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SealApproval(context.Background(), batchID, e.now); err != nil {
+		t.Fatal(err)
+	}
+	apv := &app.Approvals{Store: e.st, Key: approvalkey.New(filepath.Join(t.TempDir(), "asagao", approvalkey.FileName)),
+		Clock: func() time.Time { return e.now }}
+	shown, err := apv.DiscardPreview(tuiUser(), []string{batchID})
+	if err != nil || len(shown) != 0 {
+		t.Fatalf("shown = %+v, %v", shown, err)
+	}
+	// meanwhile a comment goes on the task the batch makes
+	if _, err := e.st.AddCommentLocal(tuiUser(), res.Writes[0].GID, "手元のコメント", store.UserRef{GID: "me"}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	before := e.outboxCount()
+	if err := apv.DiscardShown(tuiUser(), []string{batchID}, shown); !errors.Is(err, approval.ErrOutsideChanged) {
+		t.Fatalf("err = %v, want ErrOutsideChanged", err)
+	}
+	if e.outboxCount() != before {
+		t.Fatal("something was discarded")
+	}
+	if rec, err := e.st.GetApprovalRecord(context.Background(), batchID); err != nil || rec.State != approval.StateAwaiting {
+		t.Fatalf("record = %+v, %v", rec.State, err)
+	}
+	// shown again, it is discarded with what was named
+	shown, err = apv.DiscardPreview(tuiUser(), []string{batchID})
+	if err != nil || len(shown) != 1 {
+		t.Fatalf("shown = %+v, %v", shown, err)
+	}
+	if err := apv.DiscardShown(tuiUser(), []string{batchID}, shown); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := e.st.GetApprovalRecord(context.Background(), batchID); err != nil || rec.State != approval.StateDiscarded {
+		t.Fatalf("record = %+v, %v", rec.State, err)
 	}
 }
 

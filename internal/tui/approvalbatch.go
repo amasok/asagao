@@ -29,9 +29,16 @@ func (m *Model) rationaleLines(v *approvalView, inner int) []string {
 		return nil
 	}
 	l := m.lang
-	head := "┌ " + tApvWhyHead.F(l, one(v.sc.Approval.CreatedBy)) + " "
-	head = ansi.Truncate(head, inner, "…")
-	head += strings.Repeat("─", max(0, inner-ansi.StringWidth(head)))
+	// The heading is wrapped, never cut: a long writer's name cannot push out the words
+	// that asagao has not checked the reason.
+	var heads []string
+	for i, w := range wrapLines(tApvWhyHead.F(l, one(v.sc.Approval.CreatedBy)), max(1, inner-2)) {
+		if i == 0 {
+			heads = append(heads, m.st.dim.Render("┌ "+w))
+		} else {
+			heads = append(heads, m.st.dim.Render("│ "+w))
+		}
+	}
 	var body []string
 	for _, line := range approval.RationaleLines(r) {
 		text := visible(line)
@@ -45,10 +52,10 @@ func (m *Model) rationaleLines(v *approvalView, inner int) []string {
 	}
 	if v.preview && len(body) > previewRationaleLines {
 		rest := len(body) - previewRationaleLines
-		body = append(body[:previewRationaleLines:previewRationaleLines], m.st.dim.Render(tApvWhyMore.F(l, rest)))
+		more := ansi.Truncate(tApvWhyMore.F(l, rest), max(1, inner), "…")
+		body = append(body[:previewRationaleLines:previewRationaleLines], m.st.dim.Render(more))
 	}
-	out := []string{m.st.dim.Render(head)}
-	out = append(out, body...)
+	out := append(heads, body...)
 	return append(out, m.st.dim.Render("└"+strings.Repeat("─", max(0, inner-1))))
 }
 

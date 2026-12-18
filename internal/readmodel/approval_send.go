@@ -1,6 +1,7 @@
 package readmodel
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -55,6 +56,11 @@ type ApprovalOutside struct {
 	Op         string `json:"op,omitempty"`
 	ApprovalID string `json:"approval_id,omitempty"`
 	Seq        int    `json:"seq,omitempty"`
+}
+
+// Key tells o from another of what goes with an approval (the same thing named once).
+func (o ApprovalOutside) Key() string {
+	return o.Kind + "\x00" + o.GID + "\x00" + o.ApprovalID + "\x00" + strconv.Itoa(o.Seq) + "\x00" + o.Op
 }
 
 // BatchTask is what a batch checks of a cached task before it writes (Issue #294): its

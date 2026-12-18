@@ -1,6 +1,7 @@
 package approval
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -47,6 +48,34 @@ var refPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,15}$`)
 // ValidRef reports whether s may name a task a batch creates (create_task's ref, used as
 // $<ref> by the writes after it).
 func ValidRef(s string) bool { return refPattern.MatchString(s) }
+
+var tOutsideChanged = i18n.New("捨てると一緒に消えるものが、確かめたあとに変わりました。もう一度確かめてください",
+	"what discarding takes with it changed after it was shown; check it again")
+
+// ErrOutsideChanged: a discard found more going with it (not the approvals' own) than the
+// person was shown before saying yes (Issue #294): nothing was discarded.
+var ErrOutsideChanged = i18n.Errorf(tOutsideChanged)
+
+// Shown is what a person was shown before discarding the approvals IDs: the keys
+// (readmodel.ApprovalOutside.Key) of what is not theirs and goes with them.
+type Shown struct {
+	IDs  []string
+	Keys map[string]bool
+}
+
+type shownKey struct{}
+
+// WithShown returns ctx carrying what the person was shown: discarding then refuses when
+// more would go with it.
+func WithShown(ctx context.Context, s Shown) context.Context {
+	return context.WithValue(ctx, shownKey{}, s)
+}
+
+// ShownFrom returns what ctx says the person was shown, if anything.
+func ShownFrom(ctx context.Context) (Shown, bool) {
+	s, ok := ctx.Value(shownKey{}).(Shown)
+	return s, ok
+}
 
 var groupPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 

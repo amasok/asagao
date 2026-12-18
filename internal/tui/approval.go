@@ -456,13 +456,15 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil // (what d would discard is being read)
 	}
 	if ids := m.apv.ask; ids != nil {
+		shown := m.apv.askOutside
 		m.apv.ask, m.apv.askOutside = nil, nil
 		if key != "y" {
 			m.status = tApvKept.In(m.lang)
 			return m, nil
 		}
 		apv := m.approvals()
-		return m, func() tea.Msg { return approvalDiscardedMsg{ids: ids, err: apv.Discard(m.ctx, ids)} }
+		// nothing more than was shown goes with them (Issue #294)
+		return m, func() tea.Msg { return approvalDiscardedMsg{ids: ids, err: apv.DiscardShown(m.ctx, ids, shown)} }
 	}
 	if v := m.apv.screen; v != nil {
 		return m, m.handleApprovalScreenKey(v, key)
