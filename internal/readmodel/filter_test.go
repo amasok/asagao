@@ -63,7 +63,6 @@ func TestFilterSpecChecks(t *testing.T) {
 		{"21 assignees", FilterSpec{Assignees: many(21)}, "assignee", ErrTooManyValues},
 		{"tag_match", FilterSpec{TagMatch: "Any"}, "tag_match", ErrTagMatch},
 		{"any mixed", FilterSpec{Assignees: []string{"me", "any"}}, "assignee", ErrAssigneeAnyMixed},
-		{"none", FilterSpec{Assignees: []string{"none"}}, "assignee", ErrAssigneeNone},
 		{"none and any: the mix first", FilterSpec{Assignees: []string{"none", "any"}}, "assignee", ErrAssigneeAnyMixed},
 		{"field name empty", FilterSpec{Fields: []string{"a", "=b"}}, "field", ErrFieldNameEmpty},
 	} {
@@ -78,6 +77,7 @@ func TestFilterSpecChecks(t *testing.T) {
 	}
 	for _, sp := range []FilterSpec{
 		{Tags: many(20), TagMatch: "all"}, {Assignees: []string{"any", "all", "any"}}, {Assignees: make([]string, 100)},
+		{Assignees: []string{"none"}}, {Assignees: []string{"me", "agent", "none"}}, // (Issue #296)
 		{TagMatch: "any"}, {Fields: []string{strings.Repeat("x", MaxFilterValueLen)}},
 	} {
 		if err := sp.CheckSize(); err != nil {

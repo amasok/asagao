@@ -83,14 +83,24 @@ func (w *deskWrite) insertTask(t readmodel.DeskTaskRow) (string, error) {
 	if t.Completed {
 		completedAt = w.at
 	}
+	// the assignee of who makes it (Issue #296, design.md 2.2): copying a task takes who
+	// copied it, a memo asagao makes has none
+	assignee := t.Assignee
+	if assignee == "" {
+		assignee = desk.DefaultAssignee(w.by)
+	}
+	assigneeBy, assigneeAt := "", ""
+	if assignee != "" {
+		assigneeBy, assigneeAt = w.by, w.at
+	}
 	_, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md,
 		completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for,
-		resource_subtype)
+		resource_subtype, assignee, assignee_by, assignee_at)
 		VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 			(SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4),
-			?11, ?12, ?11, ?12, ?13, ?14)`,
+			?11, ?12, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
 		g, t.ProjectGID, t.SectionGID, t.ParentGID, t.Name, t.NotesMD, t.Completed, completedAt, t.DueOn, t.StartOn,
-		w.at, w.by, t.MemoFor, desk.SubtypeOf(t.ResourceSubtype))
+		w.at, w.by, t.MemoFor, desk.SubtypeOf(t.ResourceSubtype), assignee, assigneeBy, assigneeAt)
 	return g, err
 }
 

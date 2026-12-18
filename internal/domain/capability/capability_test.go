@@ -16,7 +16,8 @@ func TestDeskTableIsTheDeskFields(t *testing.T) {
 	if got := d.Fields(Project); !slices.Equal(got, desk.ProjectFields) {
 		t.Errorf("desk project fields = %v, want %v", got, desk.ProjectFields)
 	}
-	if got := d.Unsupported(Task, FieldName, FieldAssignee, FieldDueOn, FieldTags); !slices.Equal(got, []string{FieldAssignee, FieldTags}) {
+	// a local-only task has an assignee of its own (Issue #296); its dependencies come in 段 2
+	if got := d.Unsupported(Task, FieldName, FieldAssignee, FieldDueOn, FieldTags, FieldDependencies); !slices.Equal(got, []string{FieldTags, FieldDependencies}) {
 		t.Errorf("Unsupported keeps the given order and drops what the desk has: %v", got)
 	}
 	if got := d.Unsupported(Project, FieldOwner, FieldColor, FieldMembers); !slices.Equal(got, []string{FieldOwner, FieldMembers}) {

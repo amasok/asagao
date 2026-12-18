@@ -499,6 +499,10 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 	if err != nil {
 		return err
 	}
+	// what the send would refuse (Issue #296): a task the user must check
+	if err := st.App.Desk(time.Now).CheckAgentSendProject(ctx, g); err != nil {
+		return err
+	}
 	tasks, err := st.App.Query().ListTasksWhere(ctx, usecase.TaskList{Filter: readmodel.TaskFilter{ProjectGID: g}, Where: usecase.WhereLocal})
 	if err != nil {
 		return err

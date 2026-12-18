@@ -48,7 +48,7 @@ func (f *listFlags) register(cmd *cobra.Command, defaultAssignee string) {
 	if defaultAssignee != "" {
 		def = []string{defaultAssignee}
 	}
-	cmd.Flags().StringArrayVar(&f.assignees, "assignee", def, `Assignee: "me", "any" (everyone), or a user's gid or name; repeat for any of several people`)
+	cmd.Flags().StringArrayVar(&f.assignees, "assignee", def, `Assignee: "me", "any" (everyone), or a user's gid or name; repeat for any of several people. Local tasks' own: "me", "agent", "none" (agent and none match local tasks only; without --where they list Asana's and local tasks)`)
 	cmd.Flags().StringVar(&f.project, "project", "", "Project (gid or name; part of the name is enough)")
 	cmd.Flags().StringVar(&f.section, "section", "", "Section (gid or name; with --project)")
 	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "Tag (name or gid); repeat for more (any of them, or all with --tag-match all)")
@@ -167,7 +167,9 @@ func (a *app) taskListCmd() *cobra.Command {
 		Short: "List tasks (from the local store; by default your incomplete tasks; with .asana.json, that project's incomplete tasks)",
 		Long: "List the tasks in the local store.\n\n" +
 			"--where chooses Asana tasks (asana, the default), local-only tasks (local), Items of GitHub Projects (github) or all of them (all).\n" +
-			"Local-only tasks have no assignee, so local and all do not apply the default assignee (you); with --assignee they are not listed.\n" +
+			"Local-only tasks have their own assignee (me, agent or none): local and all do not apply the default assignee (you) to them;\n" +
+			"--assignee me, agent or none narrow them (agent and none without --where list Asana's and local tasks; not with --where asana or github),\n" +
+			"and --assignee with only other people leaves them out.\n" +
 			"GitHub Items do not get the default assignee either (only --assignee me narrows them to the Items assigned to you).\n" +
 			"The filters that work on GitHub Items are completion, due date (only in Projects with a date field), --assignee me (also with others: then your Items) and modified date.\n" +
 			"With other filters (--tag, --section, --field, --assignee without you) GitHub Items are left out, and stderr says so.\n" +
@@ -249,6 +251,7 @@ func (a *app) taskListCmd() *cobra.Command {
 				if list, err = f.filter(ctx, st, cmd, where, assignee, &open, time.Now()); err != nil {
 					return err
 				}
+				list = list.WidenWhere(cmd.Flags().Changed("where")) // agent, none (Issue #296)
 				list.Filter.AwaitingReply = awaiting
 			}
 			rd, err := a.redactor(ctx, st)
@@ -884,6 +887,9 @@ func taskRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 			}
 		}
 		name := t.Name
+		if b := format.LocalAssigneeBadge(l, t); b != "" { // a local-only task's own (Issue #296)
+			name += " " + b
+		}
 		if b := format.TaskBadges(l, t); b != "" {
 			name += " " + b
 		}
@@ -943,6 +949,7 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 	if d.Assignee != nil {
 		tr(tRowAssignee, d.Assignee.Name)
 	}
+	tr(tRowAssignee, format.LocalAssigneeLine(l, d.TaskSummary, time.Local)) // a local-only task's own (Issue #296)
 	tr(tRowDue, formatDue(l, d.TaskSummary))
 	tr(tRowStart, formatDay(l, d.StartOn))
 	tr(tRowProjects, membershipLabel(d.Memberships))

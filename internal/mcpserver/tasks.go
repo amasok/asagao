@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -69,6 +70,7 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	if err != nil {
 		return nil, TasksOutput{}, err
 	}
+	list = list.WidenWhere(in.View != "" || strings.TrimSpace(in.Where) != "") // agent, none (Issue #296)
 	list.Filter.Subtype = subtype
 	if in.Out != "" { // into a file, not the conversation: more (#163)
 		list.Filter.Limit = outLimit(in.Limit)
@@ -510,6 +512,11 @@ func (s *Server) createTask(ctx context.Context, _ *mcp.CallToolRequest, in Crea
 	if r.Placed != nil { // where a local-only task went (Issue #151 段 2)
 		out.Note += "; " + r.Placed.Note(s.Lang)
 	}
+	if r.LocalOnly() { // its own assignee (Issue #296): "me" is the user
+		if a, err := desk.ParseAssignee(in.Assignee); err == nil {
+			s.noteAssignedMe(&out, &a)
+		}
+	}
 	if customType(in.ResourceSubtype) && !r.LocalOnly() { // set right after the create (#59, #280)
 		note := tNoteCustomTypeAfter.In(s.Lang)
 		if s.awaitingPush(ctx) {
@@ -565,12 +572,16 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	}
 	changes, err := tasks.ResolveUpdateFor(ctx, in.GID, app.UpdateTaskInput{
 		Name: in.Name, Notes: in.Notes, Due: in.DueOn, Start: in.StartOn, Completed: in.Completed,
-		Subtype: in.ResourceSubtype, // a task or a milestone (Issue #293)
+		Subtype:  in.ResourceSubtype, // a task or a milestone (Issue #293)
+		Assignee: in.Assignee,        // its own: me, agent or none (Issue #296)
 	})
-	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && (fe.Field == "due" || fe.Field == "resource_subtype") {
+	if fe := (*app.FieldError)(nil); errors.As(err, &fe) && (fe.Field == "due" || fe.Field == "resource_subtype" || fe.Field == "assignee") {
 		name := fe.Field
-		if name == "due" {
+		switch name {
+		case "due":
 			name = "due_on"
+		case "assignee": // in the server's language (its words are the pair's)
+			return nil, WriteOutput{}, fe
 		}
 		return nil, WriteOutput{}, fmt.Errorf("%s: %w", name, fe.Err)
 	}
@@ -602,24 +613,29 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 		if changes.Count() == 0 {
 			return nil, s.localOnlyOutput(in.GID), nil
 		}
-		return nil, s.written(ctx, r, in.GID), nil
+		out := s.written(ctx, r, in.GID)
+		s.noteAssignedMe(&out, changes.Assignee)
+		return nil, out, nil
 	}
 	if changes.Count() == 0 {
-		if in.Assignee == nil {
-			return nil, WriteOutput{}, i18n.Errorf(tErrTaskNothing)
-		}
-		if _, err := s.query().ReadTask(ctx, in.GID); err != nil { // a gid that is not there is still an error
-			return nil, WriteOutput{}, err
-		}
-		out := s.localOnlyOutput(in.GID)
-		out.Note += tNoteAssigneeLocal.In(s.Lang)
-		return nil, out, nil
+		return nil, WriteOutput{}, i18n.Errorf(tErrTaskNothing)
 	}
 	r, err := tasks.UpdateHere(ctx, in.GID, changes)
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
-	return nil, s.written(ctx, r, in.GID), nil
+	out := s.written(ctx, r, in.GID)
+	s.noteAssignedMe(&out, changes.Assignee)
+	return nil, out, nil
+}
+
+// noteAssignedMe says, when a local-only task was made the user's (assignee "me"), that
+// it was: an agent may pass "me" out of habit, and the task is then the user's to finish
+// (Issue #296, design.md 2.5).
+func (s *Server) noteAssignedMe(out *WriteOutput, assignee *string) {
+	if assignee != nil && *assignee == desk.AssigneeMe {
+		out.Note += tNoteAssignedMe.In(s.Lang)
+	}
 }
 
 // updateTask resolves and checks all of its input before writing anything, so that a bad

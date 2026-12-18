@@ -1,0 +1,137 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// Who does a local-only task (Issue #296, openspec/changes/desk-assignee design.md 2・4 章):
+// the guard that keeps agents from taking the user's tasks off them (desk.CheckAgentWrite),
+// and the limit of the tasks agents make the user's (desk.MaxAgentAssignedMe).
+
+// deskAssignedByAI is the condition that the assignee of the desk task alias was decided
+// by an agent (desk.IsAI in SQL).
+func deskAssignedByAI(alias string) string {
+	return "(" + alias + ".assignee_by IN ('" + desk.ByCLIAgent + "', '" + desk.ByMCP + "') OR " +
+		alias + ".assignee_by LIKE 'mcp:%')"
+}
+
+// openDependentsSQL counts the incomplete local-only tasks on the desk that wait on the
+// task its one parameter names (edges whose waiting task is gone are not counted).
+var openDependentsSQL = `SELECT COUNT(*) FROM desk_task_deps d JOIN desk_tasks wt ON wt.gid = d.task_gid
+	WHERE d.dependency_gid = ? AND wt.completed = 0 AND ` + deskNotDone("wt")
+
+// guarded is what desk.CheckAgentWrite looks at of t.
+func (w *deskWrite) guarded(t readmodel.DeskTaskRow) (desk.Guarded, error) {
+	g := desk.Guarded{Assignee: t.Assignee, AssigneeBy: t.AssigneeBy, Completed: t.Completed}
+	if t.Assignee != desk.AssigneeMe { // (only the user's tasks are protected)
+		return g, nil
+	}
+	err := w.tx.QueryRowContext(w.ctx, openDependentsSQL, t.GID).Scan(&g.OpenDependents)
+	return g, err
+}
+
+// checkAgentWrite reports whether w's writer may do aw to t (desk.CheckAgentWrite).
+func (w *deskWrite) checkAgentWrite(t readmodel.DeskTaskRow, aw desk.AgentWrite) error {
+	if !desk.IsAI(w.by) {
+		return nil
+	}
+	g, err := w.guarded(t)
+	if err != nil {
+		return err
+	}
+	return desk.CheckAgentWrite(w.by, g, aw)
+}
+
+// checkAgentWrites is checkAgentWrite of each of tasks.
+func (w *deskWrite) checkAgentWrites(tasks []readmodel.DeskTaskRow, aw desk.AgentWrite) error {
+	if !desk.IsAI(w.by) {
+		return nil
+	}
+	for _, t := range tasks {
+		if err := w.checkAgentWrite(t, aw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeskCheckAgentSend reports, without writing, whether by may send local-only tasks to
+// Asana (design.md 4.2): the tasks gids, with their subtasks when subtasks, or (project
+// set) every task of local project project still on the desk. It is what a dry run says,
+// and what a project's send checks before the project is made in Asana; DeskSendTask
+// checks again what it sends.
+func (s *Store) DeskCheckAgentSend(ctx context.Context, by string, gids []string, subtasks bool, project string) error {
+	if !desk.IsAI(by) {
+		return nil
+	}
+	return s.deskRead(ctx, func(tx *sql.Tx) error {
+		w := &deskWrite{ctx: ctx, tx: tx, by: by}
+		var tasks []readmodel.DeskTaskRow
+		if project != "" {
+			rows, err := deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+" FROM desk_tasks t WHERE t.project_gid = ? AND "+
+				deskTaskShown, project)
+			if err != nil {
+				return err
+			}
+			tasks = rows
+		}
+		for _, g := range gids {
+			t, err := deskTaskRow(ctx, tx, g)
+			if err != nil {
+				return err
+			}
+			tasks = append(tasks, t)
+			if subtasks {
+				subs, err := deskDescendants(ctx, tx, g)
+				if err != nil {
+					return err
+				}
+				tasks = append(tasks, subs...)
+			}
+		}
+		tasks = slices.DeleteFunc(tasks, func(t readmodel.DeskTaskRow) bool { return t.SentTo != "" }) // (gone, or going)
+		return w.checkAgentWrites(tasks, desk.AgentWrite{Send: true})
+	})
+}
+
+// maxRestoredAssigneeBy is how many characters of who decided an assignee a restore keeps.
+const maxRestoredAssigneeBy = 64
+
+// restoredAssignee is the assignee a restore puts back of t (design.md 2.7): a backup is a
+// file one may have edited, so an assignee that is not me nor agent is none, and who
+// decided it is put on one line and cut. A restore is not counted against
+// desk.MaxAgentAssignedMe (it puts back what was there).
+func restoredAssignee(t readmodel.DeskTaskRow) (assignee, by, at string) {
+	a, err := desk.ParseAssignee(t.Assignee)
+	if err != nil || a == "" {
+		return "", "", ""
+	}
+	by = desk.OneLine(t.AssigneeBy)
+	if r := []rune(by); len(r) > maxRestoredAssigneeBy {
+		by = string(r[:maxRestoredAssigneeBy])
+	}
+	at = desk.OneLine(t.AssigneeAt)
+	if r := []rune(at); len(r) > maxRestoredAssigneeBy {
+		at = string(r[:maxRestoredAssigneeBy])
+	}
+	return a, by, at
+}
+
+// checkAgentAssignedMe reports whether w's writer may make one more incomplete task the
+// user's (desk.CheckAgentAssignedMe): only an agent's write is counted.
+func (w *deskWrite) checkAgentAssignedMe() error {
+	if !desk.IsAI(w.by) {
+		return nil
+	}
+	var n int
+	if err := w.tx.QueryRowContext(w.ctx, `SELECT COUNT(*) FROM desk_tasks t
+		WHERE t.assignee = 'me' AND t.completed = 0 AND `+deskAssignedByAI("t")+` AND `+deskNotDone("t")).Scan(&n); err != nil {
+		return err
+	}
+	return desk.CheckAgentAssignedMe(w.by, n)
+}

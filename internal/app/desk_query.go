@@ -128,8 +128,9 @@ func ParseWhere(s string, def Where) (Where, error) {
 
 // TaskList is a list or a search of tasks: the filter (as the cache reads it), where, and
 // whether the filter's assignee is only the entry point's default (me), not one asked for.
-// The local-only tasks have no assignee: a default one does not filter them, one asked for
-// leaves them all out (as a tag or a custom field does).
+// The local-only tasks have an assignee of their own (me, agent or none; Issue #296): a
+// default one does not filter them, me, agent and none asked for do, and a person asked
+// for leaves them all out (as a tag or a custom field does).
 type TaskList struct {
 	Filter            readmodel.TaskFilter
 	Where             Where
@@ -137,6 +138,16 @@ type TaskList struct {
 	// unapplied are the filters asked for that the filter of a GitHub Project's items
 	// could not hold (a section).
 	unapplied []string
+}
+
+// WidenWhere is l read where a list reads when where was not given (whereGiven false):
+// with an assignee only local-only tasks have (agent, none), Asana's and the local-only
+// tasks (design.md 5.1), as ListWhere alone would find none of them.
+func (l TaskList) WidenWhere(whereGiven bool) TaskList {
+	if !whereGiven && l.Filter.AssigneeLocalValues && !l.Where.Has(gid.PlaceDesk) {
+		l.Where = WhereWritable
+	}
+	return l
 }
 
 // ListTasksWhere reads the tasks of in: the cache's (ListTasks), the desk's, or both (the
@@ -172,6 +183,14 @@ func (q Query) ListTasksNoted(ctx context.Context, in TaskList) (TaskListResult,
 func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.AwaitingReply) (TaskListResult, error) {
 	var res TaskListResult
 	f, where := in.Filter, in.Where
+	if f.AssigneeLocalValues { // agent, none (Issue #296, design.md 5.1)
+		switch {
+		case where.IsZero():
+			where = WhereWritable // (Asana's are read for the others asked for: me, a person)
+		case !where.Has(gid.PlaceDesk):
+			return res, i18n.Errorf(tLocalAssigneeWhere, where.String())
+		}
+	}
 	if where.IsZero() {
 		where = ListWhere
 	}

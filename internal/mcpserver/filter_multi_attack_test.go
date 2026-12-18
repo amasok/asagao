@@ -214,8 +214,8 @@ func TestFilterAssigneesAnyMixedAttack(t *testing.T) {
 		{"assignees": []string{"田中", "any"}},
 		{"assignee": "田中", "assignees": []string{"any"}},
 		{"assignees": []string{"all", "me"}},
-		{"assignees": []string{"none", "me"}},
-		{"assignee": "none", "assignees": []string{"me"}},
+		{"assignees": []string{"none", "any"}},
+		{"assignee": "none", "assignees": []string{"any"}},
 	} {
 		if msg := toolError(call(t, cs, "list_tasks", args, nil)); msg == "" || !strings.Contains(msg, "assignee") {
 			t.Errorf("%v: %q", args, msg)
@@ -335,8 +335,8 @@ func TestSavedSearchSizeBeforeCacheAttack(t *testing.T) {
 	}
 }
 
-// Local-only tasks have no assignee and no tag: one condition of either leaves none, as a
-// single one did.
+// Local-only tasks have their own assignee (me, agent or none; Issue #296) and no tag: a
+// person or a tag leaves none, as a single one did; me lists the user's.
 func TestFilterListLocalAssigneesAndTagsAttack(t *testing.T) {
 	s, st := projectsServer(t, &ghProvider{})
 	cs := connectEn(t, s)
@@ -358,10 +358,21 @@ func TestFilterListLocalAssigneesAndTagsAttack(t *testing.T) {
 	if got := shown(nil); !slices.Equal(got, both) {
 		t.Fatalf("where local: %v", got)
 	}
+	// both were made in the TUI: the user's (me)
 	for _, args := range []map[string]any{
 		{"assignees": []string{"me"}},
 		{"assignees": []string{"me", "u2"}},
 		{"assignee": "me", "assignees": []string{"u2"}},
+		{"assignees": []string{"me", "agent", "none"}},
+	} {
+		if got := shown(args); !slices.Equal(got, both) {
+			t.Errorf("where local %v: %v", args, got)
+		}
+	}
+	for _, args := range []map[string]any{
+		{"assignees": []string{"u2"}},
+		{"assignee": "agent"},
+		{"assignees": []string{"none", "agent"}},
 		{"tags": []string{"日用品"}},
 		{"tags": []string{"日用品", "日用品"}, "tag_match": "all"},
 		{"tag": "日用品", "tags": []string{"日用品"}},

@@ -112,9 +112,15 @@ func TestDeskPlacedHere(t *testing.T) {
 	if rec := e.record(sub); rec.ParentGID != "t1" || rec.ProjectGID != "" {
 		t.Errorf("under t1: %+v", rec)
 	}
-	me := "me"
-	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Assignee: &me}); err == nil {
-		t.Error("an assignee on a local-only task: no error")
+	person := "u2" // a local-only task's assignee is me, agent or none (Issue #296)
+	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Assignee: &person}); err == nil {
+		t.Error("a person as a local-only task's assignee: no error")
+	}
+	agent := "agent"
+	if g, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Assignee: &agent}); err != nil {
+		t.Errorf("agent as a local-only task's assignee: %v", err)
+	} else if rec := e.record(g); rec.Assignee != "agent" {
+		t.Errorf("agent: %+v", rec)
 	}
 	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Subtype: "approval"}); err == nil {
 		t.Error("an approval on a local-only task: no error") // a task or a milestone only (Issue #293)

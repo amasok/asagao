@@ -253,7 +253,7 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.section, "section", "", "Section (gid or name; the first section when omitted)")
 	cmd.Flags().StringVar(&o.due, "due", "", "Due date (YYYY-MM-DD / today / tomorrow / +Nd)")
 	cmd.Flags().StringVar(&o.start, "start", "", "Start date (with --due; not after the due date; a paid plan feature)")
-	cmd.Flags().StringVar(&o.assignee, "assignee", "", `Assignee ("me", "none", or a user's gid or name; me when no project is given)`)
+	cmd.Flags().StringVar(&o.assignee, "assignee", "", `Assignee ("me", "none", or a user's gid or name; me when no project is given). With --local-only: "me" (you), "agent" or "none"; who creates it when omitted (you, or the agent running the CLI)`)
 	cmd.Flags().StringVar(&o.notes, "notes", "", "Description (Markdown)")
 	cmd.Flags().StringVar(&o.parent, "parent", "", "Parent task gid (create it as a subtask)")
 	cmd.Flags().StringVar(&o.subtype, "type", "", "Task type: default_task, milestone, approval, or a custom type of --project (by name or gid)")
@@ -641,8 +641,11 @@ func (a *app) taskApproveCmd() *cobra.Command {
 func (a *app) taskAssignCmd() *cobra.Command {
 	return a.addDryRunFlag(&cobra.Command{
 		Use:   "assign <gid> <me|none|user-gid-or-name>",
-		Short: "Change the assignee (none to unassign)",
-		Args:  cobra.ExactArgs(2),
+		Short: "Change the assignee (none to unassign; a local task's is me, agent or none)",
+		Long: "Change a task's assignee: me, a user's gid or name, or none to unassign.\n" +
+			"A local task (desk:…) has its own assignee: me (you), agent, or none (not decided).\n" +
+			"An agent cannot take a local task off you: one it made yours, or one an open task waits on.",
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			st, err := a.openStore(ctx)

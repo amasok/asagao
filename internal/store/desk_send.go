@@ -132,6 +132,11 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				send = append(send, sub)
 			}
 		}
+		// an agent may not send a task the user must check (Issue #296, design.md 4.2):
+		// once in Asana, completing it there would end the wait without the user
+		if err := w.checkAgentWrites(send, desk.AgentWrite{Send: true}); err != nil {
+			return err
+		}
 		plan, err := planSendFields(w.ctx, w.tx, send, in.Target, in.WithSubtaskFields)
 		if err != nil {
 			return err

@@ -45,4 +45,12 @@ var (
 	tSubtypeNotLocal = i18n.New("ローカルのタスクの種類はタスクとマイルストーンだけです", "a local-only task is a task or a milestone only")
 	tSubtypeLocal    = i18n.New("%w（%q は使えません。承認やカスタムタイプは、Asana に上げてから付けてください）", "%w (%q cannot be used; send it to Asana first to make it an approval or a custom type)")
 	tDateFormat      = i18n.New("%s は YYYY-MM-DD で書いてください: %q", "write %s as YYYY-MM-DD: %q")
+
+	tAssigneeNotLocal = i18n.New("ローカルのタスクの担当は me・agent・none だけです", "a local-only task's assignee is me, agent or none only")
+	tAssigneeLocal    = i18n.New("%w（%q は使えません。人に割り当てるのは Asana に上げてからです）", "%w (%q cannot be used; send it to Asana first to assign it to a person)")
+	tProtectedShort   = i18n.New("このタスクは利用者 (me) の確認待ちです", "this task waits for the user (me) to check it")
+	tProtected        = i18n.New("%w。完了・削除・担当の変更・前提の解除・上げるのは利用者だけができます。利用者に頼んでください (利用者は `asagao task list --where local --assignee me --blocking-agent` で見られます)",
+		"%w. Only the user can complete it, delete it, change its assignee, remove it as a dependency or send it to Asana. Ask the user (they see it with `asagao task list --where local --assignee me --blocking-agent`)")
+	tAgentAssignedMeShort = i18n.New("エージェントが利用者に割り当てた未完了のタスクが多すぎます", "agents have assigned too many incomplete tasks to the user")
+	tAgentAssignedMe      = i18n.New("%w（%d 件まで）。利用者に片付けてもらうか、担当を agent にしてください", "%w (up to %d). Ask the user to clear some, or make the assignee agent")
 )

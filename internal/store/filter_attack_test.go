@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
-	"github.com/amasok/asagao/internal/readmodel"
 )
 
 func mfNames(n int, prefix string) []string {
@@ -37,7 +36,7 @@ func TestAttackBuildFilterErrorOrder(t *testing.T) {
 		{"count before tag_match", FilterSpec{Tags: mfNames(21, "t"), TagMatch: "both"}, "tag", ErrTooManyValues, ""},
 		{"tag_match before unknown tag", FilterSpec{Tags: []string{"nope"}, TagMatch: "both"}, "tag_match", ErrTagMatch, ""},
 		{"any mixed before unknown tag", FilterSpec{Tags: []string{"nope"}, Assignees: []string{"me", "any"}}, "assignee", ErrAssigneeAnyMixed, ""},
-		{"none before unknown tag", FilterSpec{Tags: []string{"nope"}, Assignees: []string{"none"}}, "assignee", readmodel.ErrAssigneeNone, ""},
+		{"none is no error: the unknown tag is", FilterSpec{Tags: []string{"nope"}, Assignees: []string{"none"}}, "tag", nil, "nope"},
 		{"empty field name before unknown tag", FilterSpec{Tags: []string{"nope"}, Fields: []string{"=x"}}, "field", ErrFieldNameEmpty, ""},
 		{"tag before field", FilterSpec{Tags: []string{"tagx"}, Fields: []string{"fieldx=1"}, Assignees: []string{"userx"}}, "tag", nil, "tagx"},
 		{"field before assignee", FilterSpec{Fields: []string{"fieldx=1"}, Assignees: []string{"userx"}}, "field", nil, "fieldx"},

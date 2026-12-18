@@ -93,6 +93,12 @@ type TaskSummary struct {
 	CreatedBy string    `json:"created_by,omitempty"`
 	ChangedBy string    `json:"changed_by,omitempty"`
 	ChangedAt string    `json:"changed_at,omitempty"`
+	// LocalAssignee is who does a local-only task (Issue #296): "me" (the user) or
+	// "agent"; "" when not decided, and for the other tasks (their Assignee is a person).
+	// LocalAssigneeBy is the writer who decided it, LocalAssigneeAt when.
+	LocalAssignee   string `json:"local_assignee,omitempty"`
+	LocalAssigneeBy string `json:"local_assignee_by,omitempty"`
+	LocalAssigneeAt string `json:"local_assignee_at,omitempty"`
 	// SendingTo is, for a local-only task being sent to Asana, the Asana task it is queued
 	// as (a "local:" gid until the sync creates it), or, being sent to GitHub, the item it
 	// is queued as ("gh:new:…"); "" otherwise.
@@ -198,9 +204,17 @@ type TaskFilter struct {
 	WorkspaceGID string
 	// AssigneeGIDs keep tasks assigned to any of them (none: anyone's).
 	AssigneeGIDs []string
-	ProjectGID   string
-	SectionGID   string
-	ParentGID    string
+	// LocalAssignees keep the local-only tasks whose assignee (Issue #296) is any of them:
+	// "me", "agent", or "" (not decided). nil: the local-only tasks are not filtered by
+	// their assignee. Never saved (the search's own words are).
+	LocalAssignees []string `json:"-"`
+	// AssigneeLocalValues: the assignees asked for include one that names local-only tasks
+	// only (agent, none: readmodel.LocalOnlyAssignee). With no AssigneeGIDs besides, no
+	// Asana task (nor GitHub item) matches (design.md 5.1・5.3). Never saved.
+	AssigneeLocalValues bool `json:"-"`
+	ProjectGID          string
+	SectionGID          string
+	ParentGID           string
 	// Completed: nil = both, true = completed only, false = incomplete only.
 	Completed *bool
 	DueBefore string // inclusive, YYYY-MM-DD
@@ -231,6 +245,12 @@ type TaskFilter struct {
 	// AwaitingReply keeps the tasks awaiting the user's reply (Issue #282), newest
 	// question first: app.Query decides it (the store does not look at it). Never saved.
 	AwaitingReply bool `json:"-"`
+}
+
+// OnlyLocalAssignees reports whether f's assignees name local-only tasks only, so that it
+// selects no Asana task nor GitHub item (Issue #296).
+func (f TaskFilter) OnlyLocalAssignees() bool {
+	return f.AssigneeLocalValues && len(f.AssigneeGIDs) == 0
 }
 
 // FieldMatch keeps tasks whose custom field Field (its gid or name) has one of Values (its

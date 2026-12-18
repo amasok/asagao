@@ -127,6 +127,13 @@ var undoNewestMigration = map[int][]string{
 		"ALTER TABLE approvals DROP COLUMN building",
 		"ALTER TABLE desk_activity DROP COLUMN approval_edited",
 	},
+	42: { // a local task's assignee and the tasks it waits on (Issue #296)
+		"DROP INDEX desk_task_deps_dependency",
+		"DROP TABLE desk_task_deps",
+		"ALTER TABLE desk_tasks DROP COLUMN assignee",
+		"ALTER TABLE desk_tasks DROP COLUMN assignee_by",
+		"ALTER TABLE desk_tasks DROP COLUMN assignee_at",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

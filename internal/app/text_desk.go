@@ -32,7 +32,10 @@ var (
 	tFlagDue               = i18n.New("--due", "--due")
 	tFlagStart             = i18n.New("--start", "--start")
 	tFlagTag               = i18n.New("#タグ", "#tag")
-	tFlagAssignee          = i18n.New("--assignee", "--assignee")
+
+	// the local-only tasks' own assignee (Issue #296)
+	tLocalAssigneeWhere = i18n.New("担当の agent・none はローカルのタスクだけの値で、where: %s とは一緒に使えません（where を外すか local・all にしてください）",
+		"the assignees agent and none are local-only tasks' own, and cannot be used with where: %s (leave where out, or use local or all)")
 
 	tDeskTaskFields    = i18n.New("ローカルのタスク %s には %s を設定できません（使えるのは %s）。先に task send で Asana に上げてください", "local-only task %s cannot have %s (it can have %s); send it to Asana with task send first")
 	tDeskProjectFields = i18n.New("ローカルのプロジェクト %s には %s を設定できません（使えるのは %s）。先に project send で Asana に上げてください", "local-only project %s cannot have %s (it can have %s); send it to Asana with project send first")
@@ -51,7 +54,7 @@ var (
 	tCreateParentNoLocal   = i18n.New("--parent %s にはローカルのサブタスクを付けられません（付けられるのは、同期した Asana のタスクだけです）", "--parent %s cannot take a local-only subtask (only an Asana task that was synced can)")
 	tCreateLocalSubPlace   = i18n.New("--parent %s のローカルのサブタスクには --project・--section を付けません", "a local-only subtask of --parent %s takes no --project nor --section")
 	tCreateSectionProject  = i18n.New("--section %s はローカルのセクションで、--project %s は Asana のプロジェクトです。両方には入れられません", "--section %s is local-only and --project %s is in Asana; a task cannot be in both")
-	tCreateLocalFields     = i18n.New("ローカルのタスクには %s を設定できません（使えるのは 名前、--notes、--due、--start、--type (タスクかマイルストーン) と、Asana のプロジェクトかタスクに置くときの --field）。Asana に作るか、作ってから task send で Asana に上げてください", "a local-only task cannot have %s (it can have a name, --notes, --due, --start, --type (task or milestone), and --field when placed in an Asana project or task); create it in Asana, or send it there with task send")
+	tCreateLocalFields     = i18n.New("ローカルのタスクには %s を設定できません（使えるのは 名前、--notes、--due、--start、--type (タスクかマイルストーン)、--assignee (me・agent・none) と、Asana のプロジェクトかタスクに置くときの --field）。Asana に作るか、作ってから task send で Asana に上げてください", "a local-only task cannot have %s (it can have a name, --notes, --due, --start, --type (task or milestone), --assignee (me, agent or none), and --field when placed in an Asana project or task); create it in Asana, or send it there with task send")
 	tCreateSectionNeedsPrj = i18n.New("--section には --project を付けてください（ローカルのセクションや、同期した Asana のセクションの gid なら不要です）", "--section needs --project (unless it is the gid of a local-only section or of a synced Asana section)")
 	tCreateSectionNotGID   = i18n.New("--section %q は同期した Asana のセクションの gid ではありません。セクションの名前なら --project を付けてください", "--section %q is not the gid of a synced Asana section; a section name needs --project")
 	tCreatePartOfName      = i18n.New("--project: %q に当たるローカルのプロジェクトがありません。Asana のプロジェクトの名前の一部にだけ当たります。Asana のプロジェクトに置くなら、名前をそのまま書くか gid で指定してください", "--project: no local-only project matches %q, and it is only a part of an Asana project's name; give the Asana project's whole name or gid to place the task there")

@@ -355,8 +355,11 @@ func TestDeskUnsupportedCommands(t *testing.T) {
 	path := deskCLIEnv(t)
 	out, _ := mustRun(t, "--json", "task", "create", "手順", "--local-only")
 	g := decode[writeResult](t, out).TaskGID
+	// A local task's own assignee is me, agent or none (Issue #296): a person is not one.
+	if _, _, err := runCLISplit(t, "task", "assign", g, "Partner"); !errors.Is(err, desk.ErrAssignee) {
+		t.Errorf("task assign Partner: %v, want desk.ErrAssignee", err)
+	}
 	for _, args := range [][]string{
-		{"task", "assign", g, "Partner"},
 		{"task", "tag", g, "--add", "急ぎ"},
 		{"task", "like", g},
 		{"task", "follow", g, "--add", "Partner"},

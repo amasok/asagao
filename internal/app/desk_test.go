@@ -195,7 +195,7 @@ func TestDeskCreateDestinations(t *testing.T) {
 		{name: "local_only with tags", in: app.CreateTaskInput{LocalOnly: true, Tags: []string{"急ぎ"}},
 			wantErr: app.ErrDeskUnsupported, errHas: "tags cannot be set"},
 		{name: "local_only with someone else", in: app.CreateTaskInput{LocalOnly: true, Assignee: "hanako"},
-			wantErr: app.ErrDeskUnsupported, errHas: "assignee"},
+			wantErr: desk.ErrAssignee, errHas: "hanako"},
 		{name: "local_only with a local section by name", in: app.CreateTaskInput{LocalOnly: true, Project: blog, Section: desk.FirstSectionName(i18n.Ja)},
 			wantProject: blog},
 	} {
@@ -305,13 +305,14 @@ func TestDeskRouting(t *testing.T) {
 		t.Errorf("notes kept as %q; want the Markdown as it is", r.NotesMD)
 	}
 
-	// Update: the fields a local task has, and assignee "me" taken and ignored.
-	u, _, err := e.tasks().Update(e.ctx, child, app.UpdateTaskInput{Name: ptr("子 2"), Completed: ptr(true), Due: ptr("2026-12-25"), Assignee: ptr("me")})
+	// Update: the fields a local task has, and its own assignee (Issue #296): me is set.
+	u, _, err := e.tasks().Update(e.ctx, child, app.UpdateTaskInput{Name: ptr("子 2"), Completed: ptr(true), Due: ptr("2026-12-25"), Assignee: ptr("none")})
 	e.must(err)
-	if u.Assignee != nil {
-		t.Errorf("assignee me resolved to %v; want nothing", *u.Assignee)
+	// (none, not me: a task an agent made the user's is the user's to delete, with its parent)
+	if u.Assignee == nil || *u.Assignee != "" {
+		t.Errorf("assignee none resolved to %v; want \"\"", u.Assignee)
 	}
-	if r := e.record(child); r.Name != "子 2" || !r.Completed || r.DueOn != "2026-12-25" || r.ChangedBy != deskBy {
+	if r := e.record(child); r.Name != "子 2" || !r.Completed || r.DueOn != "2026-12-25" || r.ChangedBy != deskBy || r.Assignee != "" {
 		t.Errorf("after Update: %+v", r)
 	}
 
@@ -423,8 +424,9 @@ func TestDeskUnsupported(t *testing.T) {
 	}
 	// a milestone is a local-only task's own (Issue #293); an approval is not
 	_, err := e.tasks().ResolveUpdateFor(e.ctx, g, app.UpdateTaskInput{Subtype: ptr("milestone"), Approval: ptr("approved"), Assignee: ptr("hanako"), Liked: ptr(true)})
-	add("subtype, approval, assignee, liked", err, "task "+g+": assignee, approval_status, liked cannot be set on a local-only task",
-		"supported: name, notes, completed, due_on, start_on, resource_subtype", "send_to_asana")
+	// (a local-only task has an assignee of its own, Issue #296: a person is refused apart)
+	add("subtype, approval, assignee, liked", err, "task "+g+": approval_status, liked cannot be set on a local-only task",
+		"supported: name, notes, completed, due_on, start_on, resource_subtype, assignee", "send_to_asana")
 	_, err = e.relations().Resolve(e.ctx, g, app.RelationsInput{AddTags: []string{"急ぎ"}, AddFollowers: []string{"me"}})
 	add("tags and followers", err, "tags, followers cannot be set on a local-only task")
 	_, err = e.relations().ResolveFields(e.ctx, g, map[string]any{"優先度": "高"})
@@ -595,11 +597,15 @@ func TestBuildFilterWhereWithoutMe(t *testing.T) {
 			t.Errorf("where %q without me passed", w)
 		}
 	}
-	// An assignee asked for is still resolved, whatever where says.
+	// An assignee asked for is still resolved where Asana (or GitHub) is read; a local
+	// list's me is the local-only tasks' own (Issue #296), which needs no me.
 	asked := spec
 	asked.Assignees = []string{"me"}
-	if _, err := q.BuildFilterWhere(e.ctx, asked, app.WhereLocal, e.now); err == nil {
+	if _, err := q.BuildFilterWhere(e.ctx, asked, app.WhereAll, e.now); err == nil {
 		t.Error("an assignee of me asked for without me passed")
+	}
+	if _, err := q.BuildFilterWhere(e.ctx, asked, app.WhereLocal, e.now); err != nil {
+		t.Errorf("a local list of me without me: %v", err)
 	}
 	// The values' shape is checked before the project's name is looked for (#240).
 	bad := readmodel.FilterSpec{Project: "存在しないプロジェクト", TagMatch: "both"}

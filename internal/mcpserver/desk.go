@@ -393,6 +393,10 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectSubtasks)
 	}
 	if in.DryRun {
+		// what the send would refuse (Issue #296): a task the user must check
+		if err := s.usecases(ctx).Desk(s.Now).CheckAgentSendProject(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
 		tasks, err := s.query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: in.GID}, Where: app.WhereLocal})
 		if err != nil {
 			return nil, SendToAsanaOutput{}, err

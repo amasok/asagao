@@ -98,20 +98,15 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if err != nil {
 		return "", err
 	}
-	var unsupported []string
-	var flags []i18n.Text // them as task create takes them
-	if in.Assignee != "" && in.Assignee != "me" {
-		unsupported, flags = append(unsupported, "assignee"), append(flags, tFlagAssignee)
-	}
 	if len(in.Tags) > 0 {
-		unsupported, flags = append(unsupported, "tags"), append(flags, tFlagTag)
+		return "", &DeskUnsupportedError{Msg: "tags cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), assignee (me, agent or none), and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
+			CLI: i18n.Errorf(tCreateLocalFields, textList([]i18n.Text{tFlagTag}))}
 	}
-	if len(unsupported) > 0 {
-		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
-			joinFields(unsupported)),
-			CLI: i18n.Errorf(tCreateLocalFields, textList(flags))}
+	// its own assignee (Issue #296, design.md 2.5): me, agent or none; a person is refused
+	if _, err := desk.ParseAssignee(in.Assignee); err != nil {
+		return "", &FieldError{Field: "assignee", Err: err}
 	}
-	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes}
+	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes, Assignee: in.Assignee}
 	if nt.Subtype, err = deskSubtype(in.Subtype); err != nil { // a task or a milestone (Issue #293)
 		return "", err
 	}
@@ -315,8 +310,13 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 		}
 	}
 	var unsupported []string
+	assignee := "" // (none given: who creates it decides, Issue #296)
 	if in.Assignee != nil && *in.Assignee != "" {
-		unsupported = append(unsupported, "assignee")
+		if _, err := desk.ParseAssignee(*in.Assignee); err != nil { // a person (a user's gid)
+			unsupported = append(unsupported, "assignee")
+		} else {
+			assignee = *in.Assignee
+		}
 	}
 	if len(in.Tags) > 0 {
 		unsupported = append(unsupported, "tags")
@@ -326,11 +326,11 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 		unsupported = append(unsupported, "resource_subtype")
 	}
 	if len(unsupported) > 0 {
-		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone)); send_to_asana it first",
+		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), assignee (me, agent or none)); send_to_asana it first",
 			joinFields(unsupported)),
 			TUI: i18n.Errorf(tHereLocalFields, fieldWords{capability.Task, unsupported})}
 	}
-	nt := desk.NewTask{Name: in.Name, DueOn: in.Due, Subtype: in.Subtype}
+	nt := desk.NewTask{Name: in.Name, DueOn: in.Due, Subtype: in.Subtype, Assignee: assignee}
 	if in.Parent != "" {
 		nt.ParentGID = in.Parent
 	} else {
@@ -369,13 +369,10 @@ func hereCross(tui error, format string, args ...any) error {
 // --- changing a task ---
 
 // resolveDeskUpdate is resolveUpdate for a local-only task: the fields it does not have
-// are refused all at once (nothing is written); assignee "me" (or "") is taken and does
-// nothing, as an agent may pass it out of habit.
+// are refused all at once (nothing is written). Its assignee is its own (Issue #296):
+// me, agent, or none / "" (not decided); a person is refused.
 func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, error) {
 	var unsupported []string
-	if in.Assignee != nil && *in.Assignee != "me" && *in.Assignee != "" {
-		unsupported = append(unsupported, "assignee")
-	}
 	for _, f := range []struct {
 		name string
 		set  bool
@@ -392,6 +389,13 @@ func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, err
 		return TaskUpdate{}, err
 	}
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed}
+	if in.Assignee != nil {
+		v, err := desk.ParseAssignee(*in.Assignee)
+		if err != nil {
+			return TaskUpdate{}, &FieldError{Field: "assignee", Err: err}
+		}
+		u.Assignee = &v
+	}
 	if in.Subtype != nil { // a task or a milestone (Issue #293)
 		v, err := deskSubtype(*in.Subtype)
 		if err != nil {
@@ -424,7 +428,7 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 		name string
 		set  bool
 	}{
-		{"assignee", u.Assignee != nil}, {"approval_status", u.Approval != nil},
+		{"approval_status", u.Approval != nil},
 		{"custom_type", u.CustomType != nil}, {"custom_type_status", u.CustomTypeStatus != nil}, {"liked", u.Liked != nil},
 	} {
 		if f.set {
@@ -439,12 +443,17 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 			return &FieldError{Field: "resource_subtype", Err: err}
 		}
 	}
+	if u.Assignee != nil { // me, agent or none (Issue #296); the store checks it again
+		if _, err := desk.ParseAssignee(*u.Assignee); err != nil {
+			return &FieldError{Field: "assignee", Err: err}
+		}
+	}
 	d, err := needDesk(t.Desk)
 	if err != nil {
 		return err
 	}
 	c := desk.TaskChanges{Name: u.Name, NotesMD: u.Notes, DueOn: u.Due, StartOn: u.Start, Completed: u.Completed,
-		Subtype: u.Subtype, ReadChangedAt: u.ReadChangedAt}
+		Subtype: u.Subtype, Assignee: u.Assignee, ReadChangedAt: u.ReadChangedAt}
 	if c.Empty() {
 		return nil
 	}

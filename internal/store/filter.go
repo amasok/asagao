@@ -82,8 +82,19 @@ func (s *Store) BuildFilter(ctx context.Context, spec FilterSpec, now time.Time)
 		}
 	}
 	if !readmodel.Everyone(assignees) {
+		// The local-only tasks' own assignees (Issue #296, design.md 5.3), only when asked
+		// for (the default me filters Asana's tasks only): taken out before the people are
+		// looked up. "me" names my Asana tasks too, unless the list does not read Asana.
+		for _, a := range spec.Assignees {
+			if v, ok := readmodel.LocalAssignee(a); ok {
+				if !slices.Contains(f.LocalAssignees, v) {
+					f.LocalAssignees = append(f.LocalAssignees, v)
+				}
+				f.AssigneeLocalValues = f.AssigneeLocalValues || readmodel.LocalOnlyAssignee(a)
+			}
+		}
 		for _, a := range assignees {
-			if a == "" {
+			if a == "" || readmodel.LocalOnlyAssignee(a) || (a == "me" && spec.MeLocalOnly) {
 				continue
 			}
 			gid, err := s.ResolveUser(ctx, a)

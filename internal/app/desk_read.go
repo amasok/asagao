@@ -41,6 +41,9 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 		// read Asana needs no me: it lists without an Asana login (Issue #144).
 		spec.DefaultAssignee = "any"
 	}
+	// "me" of a list that reads the desk only is the local-only tasks' assignee only: my
+	// Asana gid is not looked up, so it lists without a login (Issue #296, design.md 5.3).
+	spec.MeLocalOnly = reads == WhereLocal
 	if spec.Project == "" {
 		f, err := q.BuildFilter(ctx, spec, now)
 		out.Filter = f
@@ -69,6 +72,7 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 	}
 	section := spec.Section
 	spec.Project, spec.Section = "", ""
+	spec.MeLocalOnly = true // (only the desk's tasks are read)
 	if len(spec.Assignees) == 0 {
 		spec.Assignees = []string{"any"} // a project's tasks are everyone's, as BuildFilter has it
 	}

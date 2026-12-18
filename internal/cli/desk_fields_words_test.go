@@ -19,9 +19,8 @@ func TestDeskFieldsInCLIWords(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"task", "assign", g, "Partner"}, []string{"担当者", "--due", "--start", "--notes"}},
-		{[]string{"task", "field", g, "作業ステータス", "未着手"}, []string{"カスタムフィールド", "--due"}},
-		{[]string{"task", "create", "x", "--local-only", "--assignee", "Partner"}, []string{"--assignee", "--due", "--start"}},
+		// (an assignee is not refused as a field now: a local task has its own, Issue #296)
+		{[]string{"task", "field", g, "作業ステータス", "未着手"}, []string{"カスタムフィールド", "--due", "担当者）"}},
 		{[]string{"project", "edit", lp, "--owner", "me"}, []string{"--owner", "--name", "--color"}},
 	} {
 		_, _, err := runCLISplit(t, c.args...)

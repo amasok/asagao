@@ -217,8 +217,8 @@ func TestRefuseUnsupportedWords(t *testing.T) {
 		AddTags: []string{"a"}, AddFollowers: []string{"u"}, AddProjects: []string{"p"}, AddDependencies: []string{"t"}, AddDependents: []string{"t"},
 	}
 	err := e.tasks().RefuseUnsupported(dg, all, rel, true)
-	want := "task " + dg + ": assignee, tags, followers, liked, projects, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields" +
-		" cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first"
+	want := "task " + dg + ": tags, followers, liked, projects, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields" +
+		" cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype, assignee); send_to_asana it first"
 	if err == nil || err.Error() != want || !errors.Is(err, app.ErrDeskUnsupported) {
 		t.Errorf("task:\n got %v\nwant %s", err, want)
 	}
@@ -229,8 +229,10 @@ func TestRefuseUnsupportedWords(t *testing.T) {
 	if err := e.tasks().RefuseUnsupported(dg, app.UpdateTaskInput{Assignee: str("")}, app.RelationsInput{}, false); err != nil {
 		t.Errorf("assignee empty: %v", err)
 	}
-	if err := e.tasks().RefuseUnsupported(dg, app.UpdateTaskInput{Assignee: str(" me")}, app.RelationsInput{}, false); err == nil {
-		t.Error("assignee ' me' (with a space) is a name, not me")
+	// a local-only task's assignee is its own (Issue #296): a person is refused when it is
+	// read (desk.ErrAssignee), not as a field the desk lacks
+	if err := e.tasks().RefuseUnsupported(dg, app.UpdateTaskInput{Assignee: str("u2")}, app.RelationsInput{}, false); err != nil {
+		t.Errorf("assignee u2 on the desk: %v", err)
 	}
 	for _, rel := range []app.RelationsInput{
 		{RemoveTags: []string{"a"}}, {RemoveFollowers: []string{"a"}}, {RemoveProjects: []string{"a"}}, {RemoveDependencies: []string{"a"}}, {RemoveDependents: []string{"a"}},
@@ -293,8 +295,8 @@ func TestCapabilityTables(t *testing.T) {
 		t.Error("Fields returned Asana's own slice")
 	}
 	// Unsupported keeps the given order, repeats and unknown names
-	got := dk.Unsupported(capability.Task, "tags", "name", "bogus", "assignee", "tags")
-	if !slices.Equal(got, []string{"tags", "bogus", "assignee", "tags"}) {
+	got := dk.Unsupported(capability.Task, "tags", "name", "bogus", "followers", "tags")
+	if !slices.Equal(got, []string{"tags", "bogus", "followers", "tags"}) {
 		t.Errorf("Unsupported = %v", got)
 	}
 	if as.Unsupported(capability.Task, "name") != nil {

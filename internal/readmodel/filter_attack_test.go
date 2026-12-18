@@ -107,8 +107,9 @@ func TestAttackCheckShapeOrder(t *testing.T) {
 		{"tag_match before any mixed", FilterSpec{TagMatch: "both", Assignees: []string{"me", "any"}}, "tag_match", ErrTagMatch},
 		{"tag_match before none", FilterSpec{TagMatch: "both", Assignees: []string{"none"}}, "tag_match", ErrTagMatch},
 		{"any, none and another is an error", FilterSpec{Assignees: []string{"me", "any", "none"}}, "assignee", nil},
-		{"none before an empty field name", FilterSpec{Assignees: []string{"none"}, Fields: []string{"=x"}}, "assignee", ErrAssigneeNone},
-		{"none among others", FilterSpec{Assignees: []string{"me", "none"}}, "assignee", ErrAssigneeNone},
+		// none is a local-only task's own (Issue #296): no error of its own
+		{"none with an empty field name", FilterSpec{Assignees: []string{"none"}, Fields: []string{"=x"}}, "field", ErrFieldNameEmpty},
+		{"none among others", FilterSpec{Assignees: []string{"me", "none", "agent"}}, "", nil},
 		{"any and all", FilterSpec{Assignees: []string{"any", "all"}}, "", nil},
 		{"any with empty", FilterSpec{Assignees: []string{"any", ""}}, "", nil},
 		{"field count before name", FilterSpec{Fields: append(distinct(20, "f="), "=x")}, "field", ErrTooManyValues},

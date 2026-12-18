@@ -69,6 +69,12 @@ type DeskTaskRow struct {
 	// ResourceSubtype is the task's kind: default_task or milestone (Issue #293). A backup
 	// written before it has none, which restores as default_task.
 	ResourceSubtype string `json:"resource_subtype"`
+	// Assignee is who does the task (Issue #296): "me" (the user), "agent", or "" (not
+	// decided). AssigneeBy is the writer who decided it (desk.IsAI tells an agent's),
+	// AssigneeAt when (RFC 3339). A backup written before it has none: not decided.
+	Assignee   string `json:"assignee,omitempty"`
+	AssigneeBy string `json:"assignee_by,omitempty"`
+	AssigneeAt string `json:"assignee_at,omitempty"`
 	// MaybePlace is where it may be ("asana", "github") while MaybeInAsanaSince is set: read
 	// from its send's record, not written to a backup (the record's target says it).
 	MaybePlace string `json:"-"`

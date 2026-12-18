@@ -26,6 +26,8 @@ import (
 type DeskSendStore interface {
 	DeskSendTask(ctx context.Context, in readmodel.DeskSend, by string, now time.Time) (readmodel.DeskSendResult, error)
 	DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error)
+	// Whether an agent may send the tasks (Issue #296): not one the user must check.
+	DeskCheckAgentSend(ctx context.Context, by string, gids []string, subtasks bool, project string) error
 	DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error)
 	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
 	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
@@ -357,6 +359,10 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
+	// a dry run says what the send would refuse (Issue #296, design.md 4.2)
+	if err := st.DeskCheckAgentSend(ctx, d.By, taskGIDsOf(rows.Tasks), false, ""); err != nil {
+		return DeskSendOutput{}, err
+	}
 	p := &DeskSendPreview{Tasks: []DeskPreviewTask{}, Comments: []DeskPreviewComment{}, CommentsSent: in.IncludeComments}
 	if p.DroppedFields, p.SubtaskProjects, err = st.DeskSendFields(ctx, send); err != nil {
 		return DeskSendOutput{}, err
@@ -491,6 +497,26 @@ var ErrDeskProjectPending = i18n.Errorf(tDeskPrjPending)
 // ErrDeskProjectSending reports a local project another call is sending right now.
 var ErrDeskProjectSending = i18n.Errorf(tDeskPrjSending)
 
+// CheckAgentSendProject reports whether d's writer may send local project g's tasks to
+// Asana (Issue #296): an agent may not send one the user must check. A dry run of the
+// project's send says it too.
+func (d *Desk) CheckAgentSendProject(ctx context.Context, g string) error {
+	st, err := d.sendStore()
+	if err != nil {
+		return err
+	}
+	return st.DeskCheckAgentSend(ctx, d.By, nil, false, g)
+}
+
+// taskGIDsOf is the gids of ts.
+func taskGIDsOf(ts []readmodel.DeskTaskRow) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.GID
+	}
+	return out
+}
+
 // SendProject sends local project in.GID to Asana (design.md 5 章 "手元のプロジェクトを上げる
 // 流れ"; online only, api): the right to create it is taken first (one call creates it, the
 // others are told it is in progress), it is created (looked for, when the answer was
@@ -507,6 +533,11 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	}
 	if api == nil {
 		return out, errors.New("sending a local-only project needs Asana: offline")
+	}
+	// before the project is made in Asana: an agent may not send a task the user must
+	// check (Issue #296, design.md 4.2); each task's send checks it again
+	if err := d.CheckAgentSendProject(ctx, in.GID); err != nil {
+		return out, err
 	}
 	now := d.Clock()
 	claim, err := st.DeskClaimProjectSend(ctx, in.GID, d.By, now)

@@ -74,6 +74,9 @@ const taskColumns = `t.gid, t.name, t.resource_subtype, t.completed, COALESCE(t.
 const customStatusJoin = " LEFT JOIN custom_type_status_options cs ON cs.gid = t.custom_type_status_gid"
 
 func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]TaskSummary, error) {
+	if f.OnlyLocalAssignees() { // agent, none: no Asana task has them (Issue #296)
+		return nil, nil
+	}
 	var where []string
 	var args []any
 	add := func(cond string, a ...any) { where = append(where, cond); args = append(args, a...) }
