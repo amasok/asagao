@@ -273,7 +273,8 @@ func (m *Model) approveFromPreview() tea.Cmd {
 // leaves out the last ones that do not fit.
 func (m *Model) approvalFooter() [][2]string {
 	l := m.lang
-	hints := [][2]string{{"a", tApvFootApprove.In(l)}, {"d", tApvFootDiscard.In(l)}, {"space", tApvFootPick.In(l)}}
+	hints := [][2]string{{"a", tApvFootApprove.In(l)}, {"d", tApvFootDiscard.In(l)}, {"space", tApvFootPick.In(l)},
+		{"n", tApvFootLane.In(l)}}
 	if _, _, split := m.approvalSplitNow(); split {
 		hints = append(hints, [2]string{"J/K", tApvFootScroll.In(l)}, [2]string{"enter", tApvFootFull.In(l)})
 	} else {
@@ -337,7 +338,7 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 	case p == nil || p.loading:
 		body = []string{m.st.dim.Render(tApvLoading.In(l))}
 	case p.err != nil:
-		body = wrapLines(m.st.errorText.Render(tApvError.F(l, errText(l, p.err))), inner)
+		body = wrapLines(m.st.errorText.Render(tApvError.F(l, m.apvErrText(p.err))), inner)
 	default:
 		body = m.viewLines(p, inner)
 	}

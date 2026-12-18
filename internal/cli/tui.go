@@ -113,6 +113,9 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	}
 	defer sock.close()
 	deps.RemoteNotice = notice
+	if lock != nil { // the approvals start filtered by the TUI's lane (Issue #303)
+		deps.Lane = lock.Name()
+	}
 	m := tui.New(ctx, deps)
 	p := tea.NewProgram(m, tea.WithContext(ctx))
 	sock.setProgram(p)

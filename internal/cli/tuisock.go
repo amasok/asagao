@@ -136,6 +136,7 @@ func (a *app) listenTUI(lock *tuictl.NameLock, dir string, last *atomic.Int64) (
 		Deliver: func(req tuictl.Request, at time.Time, reply chan<- string) {
 			if p := s.program(); p != nil {
 				p.Send(tui.Arrived(tui.OpenRequest{From: req.From, Approval: req.Approval, At: at,
+					Approvals: req.Approvals, ApprovalsLane: req.ApprovalsLane,
 					StartAt: tui.StartAt{Task: req.Task, Project: req.Project, View: req.View}}, reply))
 			}
 		},

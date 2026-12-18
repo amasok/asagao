@@ -781,7 +781,7 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	if m.showApprovals() || m.apv.screen != nil || m.apv.ask != nil {
 		return m.handleApprovalKey(key)
 	}
-	if key == "tab" && len(m.apv.items) > 0 {
+	if key == "tab" && m.anyApprovals() {
 		m.apv.section = sectionApprovals
 		m.outboxView.top = 0
 		return m, m.chooseApproval()
@@ -924,7 +924,7 @@ func (m *Model) outboxLines(inner int) []string {
 // bud bounds the differences of the conflicting values; nil leaves them unmarked (the
 // lines are the same in number: to find the cursor's line).
 func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, cursor, n int) {
-	if len(m.apv.items) > 0 {
+	if m.anyApprovals() {
 		lines = append(lines, m.approvalTabs(), "")
 	}
 	if held := m.githubHeldShown(); held != "" {
@@ -977,7 +977,7 @@ func (m *Model) outboxFooter() [][2]string {
 	}
 	hints := [][2]string{{"j/k", tFootMove.In(l)}, {"l", tFootOutboxMine.In(l)}, {"s", tFootOutboxTheirs.F(l, where)},
 		{"d", tFootOutboxCancel.In(l)}, {"R", tFootOutboxRetry.In(l)}}
-	if len(m.apv.items) > 0 {
+	if m.anyApprovals() {
 		hints = append(hints, [2]string{"tab", tFootOutboxApv.In(l)})
 	}
 	return append(hints, [2]string{"P", "passkey"}, [2]string{"esc", tFootClose.In(l)})

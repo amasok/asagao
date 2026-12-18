@@ -56,6 +56,7 @@ From another terminal (an agent, a launcher, a script), the running TUI can be m
 asagao open --task 1203455468597469            # a task (an Asana URL, desk:… or gh:PVTI_… too)
 asagao open --project Renovation --view "This week"  # a project and a view
 asagao open --approval apv_k3m9x2b7q4h8d1w6c5ra # an approval awaiting approval
+asagao open --approvals --approvals-lane prj-a  # the approvals, filtered by a lane
 asagao open --list                             # only list the running TUIs
 ```
 
@@ -1028,6 +1029,19 @@ When the terminal is 20 lines high or more, the approvals' section is split: the
 | `u` | Put back lines taken out. Asks for the number (at once when only one was taken out) and puts back with it the lines taken out together |
 | `v` | On the full screen, show or hide the difference "AI's text → the text changed" of a changed description or comment |
 | `P` | The passkey screen (also from the "Unsent" section): `a` registers a key for approving in [asagao web](web.md), `x` removes one. With `[web_approval]` off it only says so |
+| `n` | Filter by lane (below, "Filtering the approvals by lane") |
+
+##### Filtering the approvals by lane
+
+Agents can give the approvals they queue a lane ([Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval): `asagao mcp --lane <lane>`, `ASAGAO_LANE`). The second line of each approval in the list starts with its lane (`prj-a · mcp:claude · 12/16 22:31`), and the change's heading shows `Lane prj-a` too.
+
+- A [TUI given a lane](#giving-a-tui-a-lane-and-handing-it-places-by-its-lane) (`asagao --lane prj-a`) shows the approvals of `!` filtered by its lane. The heading says how many are shown, of all, and how many are hidden: `Awaiting approval (2/5)    Unsent (3)    lane prj-a only · 3 more  n switches`. A TUI without a lane shows all of them.
+- `n` opens a chooser: `All`, this TUI's lane, the other lanes (by name) and `no lane`, each with how many.
+- Changing the filter takes off what you chose with `space` (no hidden approval is approved or discarded with them).
+- The status line's `⏳ awaiting approval 5 (prj-a 2)` counts all of them whatever the filter, with this TUI's lane's beside.
+- When an approval cannot be approved because one queued earlier must be decided first, its ID and lane are named, with "n shows all" when the filter hides it.
+- `asagao open --approval <ID>` of an approval the filter hides changes the filter to its lane (`All` when it has none), and the bottom line says "The filter is now prj-b". `asagao open --approvals [--approvals-lane <lane>]` opens the list filtered by `--approvals-lane`, else by this TUI's lane (a TUI without a lane keeps its filter).
+- A lane is what the agent says of itself, unchecked. The filter only changes what is shown, never what may be approved.
 
 ##### Changing and taking out
 

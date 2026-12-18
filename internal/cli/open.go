@@ -28,7 +28,12 @@ import (
 // to hand it to (start one).
 
 var (
-	tOpenNothing     = i18n.New("開く先を 1 つ書いてください (--task・--project・--approval)", "Give one place to open (--task, --project or --approval)")
+	tOpenNothing      = i18n.New("開く先を 1 つ書いてください (--task・--project・--approval・--approvals)", "Give one place to open (--task, --project, --approval or --approvals)")
+	tOpenApprovalsAnd = i18n.New("--approvals・--approvals-lane は --task・--project・--view・--approval・--list と一緒に使えません",
+		"--approvals and --approvals-lane cannot be given with --task, --project, --view, --approval or --list")
+	tOpenBadApprovalsLane = i18n.New("--approvals-lane に使えるのは英数字と - _ . だけです (最初は英数字、64 文字まで)",
+		"--approvals-lane may use only letters, digits and - _ . (starting with a letter or a digit, at most 64)")
+	tOpenRestartTUI  = i18n.New("%s (TUI を新しい版で起動し直してください)", "%s (start the TUI again with the new version)")
 	tOpenApprovalAnd = i18n.New("--approval は --task・--project・--view と一緒に使えません", "--approval cannot be given with --task, --project or --view")
 	tOpenBadApproval = i18n.New("--approval には承認の ID (apv_…) を書いてください", "--approval takes an approval's ID (apv_…)")
 	tOpenLaneAnd     = i18n.New("--lane は --to・--folder と一緒に使えません", "--lane cannot be given with --to or --folder")
@@ -54,16 +59,28 @@ type openFlags struct {
 	lane, folder                  string
 	to                            int
 	list                          bool
+	// approvals: --approvals; approvalsLane: --approvals-lane, the lane the list is
+	// filtered by (not the TUI's: --lane chooses the TUI)
+	approvals     bool
+	approvalsLane string
+}
+
+// approvalsMode reports whether the list of the approvals is opened: --approvals, or
+// --approvals-lane alone (taken as --approvals too).
+func (f openFlags) approvalsMode(cmd *cobra.Command) bool {
+	return f.approvals || cmd.Flags().Changed("approvals-lane")
 }
 
 func (a *app) openCmd() *cobra.Command {
 	var f openFlags
 	cmd := &cobra.Command{
-		Use:   "open [--task <task>] [--project <project>] [--view <view>] [--approval <approval_id>] [--lane <lane> | --to <pid>] [--folder <dir>] [--list]",
+		Use:   "open [--task <task>] [--project <project>] [--view <view>] [--approval <approval_id>] [--approvals] [--approvals-lane <lane>] [--lane <lane> | --to <pid>] [--folder <dir>] [--list]",
 		Short: "Hand the running TUI a place to open: a task, a project (and its view) or an approval",
 		Long: "Hands a running asagao TUI a place to open, through its socket. --task, --project and --view take what\n" +
 			"asagao --task, --project and --view take; --approval an approval awaiting approval. The TUI moves to it,\n" +
-			"or holds it while something is being written (its bottom line shows ↪; ctrl+o moves to it).\n\n" +
+			"or holds it while something is being written (its bottom line shows ↪; ctrl+o moves to it).\n" +
+			"--approvals opens the list of the approvals; --approvals-lane <lane> filters it by the lane the approvals\n" +
+			"are labeled with (not the TUI's: --lane chooses the TUI).\n\n" +
 			"Which TUI: --lane, the TUI started with asagao --lane (no other one is ever handed it); --to, the TUI\n" +
 			"of that pid or whose parent (its pane's shell) has it; else the only TUI without a lane, the one started\n" +
 			"in the folder holding this one (--folder) or the one used last. --list lists them and hands nothing.\n\n" +
@@ -77,6 +94,8 @@ func (a *app) openCmd() *cobra.Command {
 	fl.StringVar(&f.project, "project", "", "The project to open: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
 	fl.StringVar(&f.view, "view", "", "The named view to apply (with --project or --task)")
 	fl.StringVar(&f.approval, "approval", "", "The approval awaiting approval to open (apv_…); it is not chosen: the user looks at it first")
+	fl.BoolVar(&f.approvals, "approvals", false, "Open the list of the approvals (as the TUI's filter has it, or its own lane's)")
+	fl.StringVar(&f.approvalsLane, "approvals-lane", "", "Open the list of the approvals filtered by this lane (the lane the approvals are labeled with; --approvals is implied)")
 	fl.StringVar(&f.lane, "lane", "", "Hand it to the TUI started with asagao --lane <lane> only")
 	fl.IntVar(&f.to, "to", 0, "Hand it to the TUI of this pid, or whose parent has this pid")
 	fl.StringVar(&f.folder, "folder", "", "Choose the TUI as if called in this folder (default: the current one)")
@@ -95,6 +114,15 @@ type (
 // as asagao --task, --project and --view take it.
 func openTarget(cmd *cobra.Command, f openFlags) (tuictl.Request, error) {
 	ch := cmd.Flags().Changed
+	if f.approvalsMode(cmd) { // the list of the approvals, filtered by a lane (Issue #303)
+		if f.task != "" || f.project != "" || f.view != "" || f.approval != "" || ch("task") || ch("project") || ch("view") || ch("approval") {
+			return tuictl.Request{}, i18n.Errorf(tOpenApprovalsAnd)
+		}
+		if ch("approvals-lane") && !approval.ValidLane(f.approvalsLane) {
+			return tuictl.Request{}, i18n.Errorf(tOpenBadApprovalsLane)
+		}
+		return tuictl.Request{From: desk.ByCLI, Approvals: true, ApprovalsLane: f.approvalsLane}, nil
+	}
 	if ch("approval") {
 		if f.task != "" || f.project != "" || f.view != "" || ch("task") || ch("project") || ch("view") {
 			return tuictl.Request{}, i18n.Errorf(tOpenApprovalAnd)
@@ -118,7 +146,7 @@ func openTarget(cmd *cobra.Command, f openFlags) (tuictl.Request, error) {
 func (a *app) runOpen(cmd *cobra.Command, f openFlags) error {
 	ch := cmd.Flags().Changed
 	if f.list {
-		if ch("task") || ch("project") || ch("view") || ch("approval") || ch("to") {
+		if ch("task") || ch("project") || ch("view") || ch("approval") || ch("to") || f.approvalsMode(cmd) {
 			return i18n.Errorf(tOpenListAnd)
 		}
 	}
@@ -231,6 +259,10 @@ func (a *app) openResult(cmd *cobra.Command, f openFlags, out tuictl.Outcome, by
 		err = i18n.Errorf(tOpenRefusedLane, f.lane, string(out.Kind))
 	default:
 		err = i18n.Errorf(tOpenRefusedAny, string(out.Kind))
+	}
+	if f.approvalsMode(cmd) && (out.Kind == tuictl.KindRefused || out.Kind == tuictl.KindBadTarget) {
+		// a TUI before --approvals refuses a request it does not know (design.md 6.1)
+		err = i18n.Errorf(tOpenRestartTUI, i18n.Message(l, err))
 	}
 	return &exitError{code: 2, err: err}
 }

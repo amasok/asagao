@@ -104,6 +104,11 @@ type Request struct {
 	Project  string `json:"project,omitempty"`
 	View     string `json:"view,omitempty"`
 	Approval string `json:"approval,omitempty"`
+	// Approvals opens the list of the approvals; ApprovalsLane (with it only) filters it by
+	// that lane (Issue #303 design.md 6.1). A TUI before them refuses the request (it takes
+	// no unknown field): they are left out when not set.
+	Approvals     bool   `json:"approvals,omitempty"`
+	ApprovalsLane string `json:"approvals_lane,omitempty"`
 }
 
 // Info is what a TUI says of itself (design-socket.md 2.3).

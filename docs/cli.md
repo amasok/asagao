@@ -316,7 +316,7 @@ $ asagao task list --where github --project amasok/1
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
-| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
+| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
 
 ### `asagao open`
@@ -327,6 +327,7 @@ $ asagao task list --where github --project amasok/1
 asagao open --task <gid|Asana のタスクの URL|desk:…|gh:PVTI_…> [--project <P>] [--view <V>]
 asagao open --project <P> [--view <V>]
 asagao open --approval <apv_…>
+asagao open --approvals [--approvals-lane <レーン>]
 asagao open --list
 共通: [--lane <レーン> | --to <pid>] [--folder <F>] [--json]
 ```
@@ -335,6 +336,8 @@ asagao open --list
 |---|---|
 | `--task`・`--project`・`--view` | 起動の引数と同じもの（[始める場所を決める](tui.md#始める場所を決める)）。Asana の URL は gid に直してから渡す |
 | `--approval <apv_…>` | 承認待ちの ID（`#` の付いた項目の ID は受けない）。ほかの 3 つとは一緒に使えない |
+| `--approvals` | 承認待ちの一覧を開く。絞りは、レーンを付けた TUI ならそのレーン、無い TUI なら今のまま（[承認待ちをレーンで絞る](tui.md#承認待ちをレーンで絞る)） |
+| `--approvals-lane <レーン>` | 承認待ちの一覧を、このレーン（エージェントが承認待ちに付けたもの）で絞って開く。単独でもよい（`--approvals` とみなす）。`--task`・`--project`・`--view`・`--approval`・`--list` とは一緒に使えない。TUI を選ぶ `--lane` とは別のもので、一緒に使える |
 | `--lane <レーン>` | `asagao --lane <レーン>` で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には渡さない（承認待ちに付けるレーンではない） |
 | `--to <pid>` | TUI の pid か、TUI の親（ペインのシェル）の pid で決める（親で当たる TUI が 2 つ以上なら 3）。`--lane` とは一緒に使えない |
 | `--folder <F>` | このフォルダから呼んだものとして選ぶ（既定は今のフォルダ）。`--lane` とは一緒に使えない |
@@ -354,10 +357,11 @@ $ asagao open --list
 | とき | 終了コード |
 |---|---|
 | 渡して、TUI が移った・届けるだけにした | 0（標準エラーに「asagao (prj-security, pid 48213) に開きました」か「… に届けました。TUI で移るかを聞きます」の 1 行） |
-| 値の形の誤り・何も付けない・`--approval` と `--task` の両方・`--lane` と `--to` の両方 | 1 |
+| 値の形の誤り・何も付けない・`--approval` と `--task` の両方・`--approvals` とほかの開く先の両方・`--lane` と `--to` の両方 | 1 |
 | TUI が断った（`[ui] remote_open = false` の `off`・1 分に 10 回を超えた `too_many`・形の誤り `bad_target`・そのレーンの TUI が 2 つ答えた `ambiguous_lane`）・そのレーンの TUI が動いているのに答えない（`not_answering`） | 2 |
 | 動いている TUI が無い・`--lane` の TUI が無い・`--to` の pid の TUI が無い・Windows | 3 |
 
+- `--approvals` を前の版の TUI に渡すと断られます（2）。そのときは「TUI を新しい版で起動し直してください」と添えます。
 - 3 は「起動すれば済む」ときだけです。呼ぶ側は `asagao open --lane X --task <T>` が 3 で終わったときだけ `asagao --lane X --task <T>` を起動できます。2 のときに起動し直すと、`asagao --lane X` は 4（同じレーンがもう動いている）で終わります。
 - 「届けました」は、TUI が届けるだけにした（`held`）か、1.5 秒のうちに答えなかった（`queued`。エディタの間など）ときです。届けたものは、後から来たものに置き換わることがあります。
 - `asagao open` は、エージェント（`CLAUDECODE` など）の中から呼んでも人の操作として渡します。MCP の `open_in_tui` から渡したものは、TUI はいつも届けるだけにします。

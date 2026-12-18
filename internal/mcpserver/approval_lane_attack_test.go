@@ -275,13 +275,14 @@ func TestLaneAttackSchemas(t *testing.T) {
 		_, has := props["lane"]
 		_, remote := remoteWriteTools[tool.Name]
 		want := remote
-		if tool.Name == "list_approvals" {
-			want = true // its own: a filter
+		own := tool.Name == "list_approvals" || tool.Name == "open_in_tui"
+		if own {
+			want = true // its own: a filter, or the TUI to hand it to (Issue #303 2.0)
 		}
 		if has != want {
 			t.Errorf("%s: has lane %v, want %v", tool.Name, has, want)
 		}
-		if has && tool.Name != "list_approvals" {
+		if has && !own {
 			p, _ := props["lane"].(map[string]any)
 			if p["type"] != "string" || p["maxLength"] != float64(64) {
 				t.Errorf("%s: lane schema %v", tool.Name, p)

@@ -317,7 +317,7 @@ $ asagao task list --where github --project amasok/1
 | `keys` | The action names you can use in the key settings (`[keys]` in `config.toml`). Warns when a key you set overlaps another action ([Appearance and key settings](tui.md#appearance-and-key-settings)) |
 | `context` | Show this folder's `.asana.json` (the project, section and task you are working on) |
 | `agent-guide` | Show the usage for AI agents (the block to paste into CLAUDE.md) |
-| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
+| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <lane>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
 
 ### `asagao open`
@@ -328,6 +328,7 @@ Hands the running TUI a place to open (a task, a project and its view, an approv
 asagao open --task <gid|an Asana task URL|desk:…|gh:PVTI_…> [--project <P>] [--view <V>]
 asagao open --project <P> [--view <V>]
 asagao open --approval <apv_…>
+asagao open --approvals [--approvals-lane <lane>]
 asagao open --list
 common: [--lane <lane> | --to <pid>] [--folder <F>] [--json]
 ```
@@ -336,6 +337,8 @@ common: [--lane <lane> | --to <pid>] [--folder <F>] [--json]
 |---|---|
 | `--task`, `--project`, `--view` | What starting the TUI takes ([Choosing where to start](tui.md#choosing-where-to-start)). An Asana URL is made its gid first |
 | `--approval <apv_…>` | The ID of an approval awaiting approval (not an entry's ID with `#`). Not with the three others |
+| `--approvals` | Opens the list of the approvals: filtered by the TUI's lane when it has one, else as it is ([Filtering the approvals by lane](tui.md#filtering-the-approvals-by-lane)) |
+| `--approvals-lane <lane>` | Opens the list of the approvals filtered by this lane (the lane agents gave the approvals). It may be given alone (taken as `--approvals`). Not with `--task`, `--project`, `--view`, `--approval` or `--list`. Not the `--lane` that chooses the TUI: both may be given |
 | `--lane <lane>` | Hand it only to the TUI started with `asagao --lane <lane>`. When none runs, 3, and no other TUI is handed it (not the lane approvals are labeled with) |
 | `--to <pid>` | Name the TUI by its pid, or its parent's (its pane's shell; 3 when two TUIs have that parent). Not with `--lane` |
 | `--folder <F>` | Choose as if called in this folder (the current one by default). Not with `--lane` |
@@ -355,10 +358,11 @@ $ asagao open --list
 | When | Exit code |
 |---|---|
 | Handed: the TUI moved, or holds it | 0 (a line on stderr: "Opened in asagao (prj-security, pid 48213)" or "Handed to asagao (…): the TUI asks whether to move to it") |
-| A value of the wrong form, nothing given, both `--approval` and `--task`, both `--lane` and `--to` | 1 |
+| A value of the wrong form, nothing given, both `--approval` and `--task`, `--approvals` with another place, both `--lane` and `--to` | 1 |
 | The TUI refused (`off` for `[ui] remote_open = false`, `too_many` past 10 in a minute, `bad_target` for the wrong form, `ambiguous_lane` when two TUIs answered as the lane), or the TUI of the lane runs but does not answer (`not_answering`) | 2 |
 | No TUI runs, no TUI of the `--lane`, no TUI of the `--to` pid, Windows | 3 |
 
+- A TUI of an earlier version refuses `--approvals` (2); then it adds "start the TUI again with the new version".
 - 3 is only for "starting one will do". A caller can start `asagao --lane X --task <T>` only when `asagao open --lane X --task <T>` ended with 3. Starting one on 2 ends `asagao --lane X` with 4 (the lane runs already).
 - "Handed" is when the TUI only held it (`held`), or did not answer within 1.5 seconds (`queued`; while an editor runs, say). What was handed may be replaced by what comes after it.
 - `asagao open` hands it as the user's own even when called from inside an agent (`CLAUDECODE` and so on). What MCP's `open_in_tui` hands is always only held by the TUI.
