@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 41 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 42 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -28,7 +28,7 @@
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290)。ボードの列幅 (段階と自動)、枠付きの… | 22 |
-| [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 9 |
+| [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 16 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 9 |
 | [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 30 |
@@ -36,7 +36,7 @@
 
 ## agent-support — agent-support Specification
 
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292)、MCP の instructions と `agent-guide` でローカルのタスクの担当と前提の使い方 (人に頼むときは担当を自分にする、など。Issue #296) を伝えることを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292)、MCP の instructions と `agent-guide` でローカルのタスクの担当と前提の使い方 (人に頼むときは担当を自分にする、など。Issue #296) を伝えること、MCP の `open_in_tui` で利用者の動いている TUI に開く先を知らせる (届けるだけで、画面は利用者が移す。Issue #297) ことを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 - .asana.json を探す
 - .asana.json の検査
@@ -79,6 +79,7 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - 承認の結果を watch で待てることを案内する
 - まとめと理由と人の書き換えを案内する
 - ローカルの担当と前提の使い方を案内する
+- MCP の open_in_tui
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
@@ -660,7 +661,7 @@ TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue
 
 ## tui-navigation — tui-navigation Specification
 
-TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。選んでいるタスクやプロジェクトの URL・Markdown のリンク・gid を `y` でクリップボードに写す (Issue #287)。キーの割り当ての変更 (`[keys]`) やビューの中身そのものは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go`・`copy.go`、`internal/clipboard`、`internal/cli/tui.go` の `startArgs`。
+TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。選んでいるタスクやプロジェクトの URL・Markdown のリンク・gid を `y` でクリップボードに写す (Issue #287)。動いている TUI が、別のプロセス (`asagao open`・MCP の `open_in_tui`) から開く先を受け、移るか届けるだけにして `ctrl+o` で移ることと、`asagao --name` で名前を付けた TUI だけに渡すことを決める (Issue #297)。キーの割り当ての変更 (`[keys]`)・ビューの中身そのもの・ソケットの作りは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go`・`arrive.go`・`copy.go`、`internal/clipboard`、`internal/tuictl`、`internal/cli/tui.go`・`open.go`。
 
 - ページ移動のキーはどの画面でも同じ
 - ボードで最初と最後の列へ移る
@@ -671,6 +672,13 @@ TUI の中をどう動くかの決まり。ページ移動のキーをどの画�
 - 始める場所の引数の形を確かめる
 - 選んでいるタスクの URL・リンク・gid をコピーする
 - コピーする名前と URL の形を確かめる
+- 動いている TUI に開く先を渡す
+- TUI の受ける口は本人だけが使える
+- 受ける口の回数と相手のデータ
+- 名前で TUI を名指しする
+- 複数の TUI から渡す先を選ぶ
+- 書きかけがある TUI は移らずに知らせる
+- 外から開いた承認待ちは選んだことにしない
 
 詳細: [specs/tui-navigation/spec.md](specs/tui-navigation/spec.md)
 

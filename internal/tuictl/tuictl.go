@@ -1,5 +1,5 @@
 // Package tuictl is how another process (asagao open, MCP's open_in_tui) hands a running
-// TUI a place to open (Issue #297, openspec/changes/tui-open design-socket.md and
+// TUI a place to open (Issue #297, openspec/changes/archive/2026-12-19-tui-open design-socket.md and
 // design-name.md): the folder of the TUIs' sockets ($XDG_STATE_HOME/asagao/tui), a socket
 // per TUI (<pid>.sock, or n-<key>.sock and the lock n-<key>.lock for a named TUI), the
 // requests over it (info, open), reading the running TUIs and choosing one.

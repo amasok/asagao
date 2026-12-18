@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/webctl"
 )
 
-// asagao open (Issue #297, openspec/changes/tui-open design.md 1 章, design-name.md 3・6 章):
+// asagao open (Issue #297, openspec/changes/archive/2026-12-19-tui-open design.md 1 章, design-name.md 3・6 章):
 // hands the running TUI a place to open, through its socket (internal/tuictl). The TUI
 // moves to it or holds it (its bottom line shows ↪, ctrl+o moves). The exit codes: 0 it
 // has it, 1 the arguments, 2 the TUI refused (or the named one does not answer), 3 no TUI

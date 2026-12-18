@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/webctl"
 )
 
-// open_in_tui (Issue #297, openspec/changes/tui-open design.md 4 章): tells the user's
+// open_in_tui (Issue #297, openspec/changes/archive/2026-12-19-tui-open design.md 4 章): tells the user's
 // running TUI a place to open, through its socket (internal/tuictl), as asagao open does.
 // It is handed as mcp:<the client's name>, so the TUI always holds it: its bottom line
 // shows ↪, and only the user's ctrl+o moves the screen. It writes no data, so

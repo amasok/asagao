@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/webctl"
 )
 
-// The TUI's socket (Issue #297, openspec/changes/tui-open design-socket.md 1.2・2.2,
+// The TUI's socket (Issue #297, openspec/changes/archive/2026-12-19-tui-open design-socket.md 1.2・2.2,
 // design-name.md 1・2 章): the TUI listens for asagao open, whose requests go into its
 // program (tui.Arrived). A TUI started with --name holds the name's lock while it runs.
 

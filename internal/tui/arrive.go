@@ -15,7 +15,7 @@ import (
 )
 
 // A place to open that another process hands the running TUI (asagao open, MCP's
-// open_in_tui; Issue #297, openspec/changes/tui-open design.md 2 章). The socket is the
+// open_in_tui; Issue #297, openspec/changes/archive/2026-12-19-tui-open design.md 2 章). The socket is the
 // CLI's (internal/tuictl): it sends what it received here as Arrived, and answers the asker
 // with what Update decided. The TUI moves to it, or only holds it (the mark ↪ on the
 // bottom line; ctrl+o moves) when moving would take something from the user: what is

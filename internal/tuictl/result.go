@@ -3,7 +3,7 @@ package tuictl
 import "time"
 
 // The answer of handing a place to open, as asagao open --json and MCP's open_in_tui give
-// it (openspec/changes/tui-open design.md 1.2・4 章).
+// it (openspec/changes/archive/2026-12-19-tui-open design.md 1.2・4 章).
 
 // TUIJSON is a running TUI in the answer.
 type TUIJSON struct {
