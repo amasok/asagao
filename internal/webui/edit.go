@@ -407,7 +407,7 @@ func (s *Server) postEditPreview(w http.ResponseWriter, r *http.Request, sess *s
 // Such a field is changed in the TUI, or not sent (Drop).
 func hiddenChanged(ops []outbox.Op, changes []app.WebChange) (string, int) {
 	for _, c := range changes {
-		if c.Drop || c.Plus {
+		if c.Drop { // (a field added is not in the entry's doc: nothing to look at)
 			continue
 		}
 		for _, op := range ops {

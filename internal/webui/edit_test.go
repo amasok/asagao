@@ -258,6 +258,10 @@ func TestAttackWebEditHiddenCharsNotSent(t *testing.T) {
 	if code, _, body := e.editPreview(b, req); code != http.StatusBadRequest {
 		t.Fatalf("preview of a hidden field = %d %s", code, body)
 	}
+	req.Changes[0].Plus = true // (said to be added: the same field all the same)
+	if code, _, body := e.editPreview(b, req); code != http.StatusBadRequest {
+		t.Fatalf("preview of a hidden field said added = %d %s", code, body)
+	}
 	if rec := e.record(apvA); rec.Ops[0].Payload["name"] != "ログイン​の不具合" {
 		t.Fatalf("name = %q", rec.Ops[0].Payload["name"])
 	}

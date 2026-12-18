@@ -58,9 +58,9 @@
 
 ## 5. web の書き換え (webui・app・store・文書。design-web-edit.md)
 
-- [ ] 5.1 `internal/domain/approval`: `WebVerified` の印 (`WithWebVerified`)。`internal/archtest`: `WithWebVerified` を呼ぶのが `internal/app/webapprove.go` の `EditVerified` だけであることを確かめる。`internal/app/webapprove.go`: `EditVerified` (チャレンジの確かめ、画面の指紋、下書きの確かめ、`Edit`・`Exclude` を 1 つのトランザクションで)。`internal/store/approvals.go` の `webWrite` で印のある書き換え・外す・足すの口だけを通し、印を確かめてから `Managing` に切り替える。finish のトランザクションで design-fields.md 3 章・3.1 の確かめ・指紋・届いたかもしれない行・積み重なり・外す範囲をもう一度通す
-- [ ] 5.2 `internal/webui/server.go`・`guard.go`: `GET /api/edit/options` (その承認のワークスペースだけ、GET にも CSRF のヘッダーと `Sec-Fetch-Site`、`q` は 200 文字まで)・`POST /api/edit/preview`・`/api/edit/begin`・`/api/edit/finish` (今の `/api/` の守り、本文 256 KiB、チャレンジの種類の印・2 分・1 度きり、下書きをセッションに)。`approve.go`・`screens.go`: 保存のあとに画面を作り直し、前の画面を使えなくする
-- [ ] 5.3 `internal/webui/assets` (`app.js`・`index.html`・`app.css`): 書き換えの欄 (入力・`textarea`・日付・チェックボックス・`select`・候補を引く入力)、「＋ 欄・変更を足す」、「この変更を外す」、preview の確かめ、passkey での保存、`✎` と AI の値。`textContent` だけで入れる
-- [ ] 5.4 文書: `docs/web.md` と `docs/en/`
-- [ ] 5.5 テスト: design.md 7 章の 13〜15 (CSRF・Origin・大きさ・UV・チャレンジの使い回し、`WebVerified` の無い web の ctx、TUI と web が同時に、preview と finish のあいだにキャッシュが変わったとき、options がほかのワークスペースのものを返さない)
+- [x] 5.1 `internal/domain/approval`: `WebVerified` の印 (`WithWebVerified`)。`internal/archtest`: `WithWebVerified` を呼ぶのが `internal/app/webapprove.go` の `EditVerified` だけであることを確かめる。`internal/app/webapprove.go`: `EditVerified` (チャレンジの確かめ、画面の指紋、下書きの確かめ、`Edit`・`Exclude` を 1 つのトランザクションで)。`internal/store/approvals.go` の `webWrite` で印のある書き換え・外す・足すの口だけを通し、印を確かめてから `Managing` に切り替える。finish のトランザクションで design-fields.md 3 章・3.1 の確かめ・指紋・届いたかもしれない行・積み重なり・外す範囲をもう一度通す
+- [x] 5.2 `internal/webui/server.go`・`guard.go`: `GET /api/edit/options` (その承認のワークスペースだけ、GET にも CSRF のヘッダーと `Sec-Fetch-Site`、`q` は 200 文字まで)・`POST /api/edit/preview`・`/api/edit/begin`・`/api/edit/finish` (今の `/api/` の守り、本文 256 KiB、チャレンジの種類の印・2 分・1 度きり、下書きをセッションに)。`approve.go`・`screens.go`: 保存のあとに画面を作り直し、前の画面を使えなくする
+- [x] 5.3 `internal/webui/assets` (`app.js`・`index.html`・`app.css`): 書き換えの欄 (入力・`textarea`・日付・チェックボックス・`select`・候補を引く入力)、「＋ 欄・変更を足す」、「この変更を外す」、preview の確かめ、passkey での保存、`✎` と AI の値。`textContent` だけで入れる
+- [x] 5.4 文書: `docs/web.md` と `docs/en/`
+- [x] 5.5 テスト: design.md 7 章の 13〜15 (CSRF・Origin・大きさ・UV・チャレンジの使い回し、`WebVerified` の無い web の ctx、TUI と web が同時に、preview と finish のあいだにキャッシュが変わったとき、options がほかのワークスペースのものを返さない)
 - [ ] 5.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-edit-batch -y`)、触った領域の `## Purpose` を見直し (web-approval の「承認のほかの書き込みをさせない」を「承認と、passkey で確かめた承認の書き換えのほかは書かせない」に、write-approval に書き換え・まとめ・理由を)、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
