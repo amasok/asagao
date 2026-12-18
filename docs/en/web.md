@@ -66,7 +66,7 @@ $ asagao web open apv_k3m9x2b7q4h8d1w6c5ra --print-url
 http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 ```
 
-`asagao web open [<approval_id>]` opens the list of the running `asagao web` (or that approval, given its ID) and ends at once. When none runs, it starts one in the background first.
+`asagao web open [<approval_id>]` opens the list of the running `asagao web` (or that approval, given its ID) and ends at once. When none runs, it starts one in the background first. To open an approval in the running TUI, use `asagao open --approval <approval_id>` ([Handing the running TUI a place to open](tui.md#handing-the-running-tui-a-place-to-open)).
 
 - The URL works once, for 60 seconds, for that path only. The token is kept in memory only, never written to a file.
 - `--print-url` prints the URL on one line of the standard output instead of opening the browser.

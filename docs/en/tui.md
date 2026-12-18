@@ -15,7 +15,7 @@ The same store can be used by two TUIs at once, or by the TUI with the CLI and t
 
 <sub>The projects, tasks and people's names on the screen are made up for explanation (made with [scripts/demodata](../../scripts/demodata/screenshot.sh)).</sub>
 
-- [Choosing where to start](#choosing-where-to-start)
+- [Choosing where to start](#choosing-where-to-start) / [Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open)
 - [Screen layout](#screen-layout) / [Marks and colors](#marks-and-colors)
 - [Keys](#keys)
 - [Screen by screen](#screen-by-screen): [Task list](#task-list) / [Bulk actions](#bulk-actions) / [Adding tasks](#adding-tasks) / [Board](#board) / [Timeline](#timeline) / [Calendar](#calendar) / [Detail](#detail) / [Changes not sent yet and conflicts](#changes-not-sent-yet-and-conflicts) / [Inbox](#inbox) / [Recent changes](#recent-changes) / [Local projects](#local-projects) / [Local activity](#local-activity) / [The local screen](#the-local-screen) / [Progress and place not found](#progress-and-place-not-found) / [Awaiting reply](#awaiting-reply) / [Agents waiting](#agents-waiting) / [GitHub Projects](#github-projects) / [Confirming send, copy and move](#confirming-send-copy-and-move) / [Project overview and brief](#project-overview-and-brief) / [Goals and portfolios](#goals-and-portfolios)
@@ -47,6 +47,103 @@ With `--project`, `--view` and `--task` the TUI starts with that project, view a
 - A GitHub Project item (`gh:PVTI_…`) is selected in the list `--project` opens when it is there, else shown in the full-screen detail (its Project is not looked for).
 - An empty value, one over 256 bytes, one with control characters, a line break or a tab, a name given to `--task` (it takes a gid or a URL: to find a task by name, open the TUI and press `/`), or `local:…` or `gh:new:…` given to `--task` (a temporary gid that changes once sent) is an error: the TUI does not open. The error does not show the value given.
 - `.asana.json` does not choose where it starts (only the flags do).
+
+## Handing the running TUI a place to open
+
+From another terminal (an agent, a launcher, a script), the running TUI can be made to open a task, a project or an approval awaiting approval (`asagao open`; its arguments, output and exit codes are in [CLI](cli.md#asagao-open)).
+
+```sh
+asagao open --task 1203455468597469            # a task (an Asana URL, desk:… or gh:PVTI_… too)
+asagao open --project Renovation --view "This week"  # a project and a view
+asagao open --approval apv_k3m9x2b7q4h8d1w6c5ra # an approval awaiting approval
+asagao open --list                             # only list the running TUIs
+```
+
+What `--task`, `--project` and `--view` take, and how they go together, is as in [Choosing where to start](#choosing-where-to-start).
+
+### Naming a TUI and handing it places by its name
+
+When a TUI runs for each project, name it when it starts, and name it when handing it a place.
+
+```sh
+asagao --name prj-security --project "Security audit"  # start it with a name
+asagao open --name prj-security --task 1203455468597469  # hand it to that TUI only
+```
+
+- A name is 1 to 64 letters, digits, `-`, `_` and `.`. Upper and lower case make different names. It is not shown on the bottom line nor the header (`--list` shows it).
+- When no TUI of the name given with `--name` runs, it ends with exit code 3, and never hands it to another TUI.
+- When a TUI of the name runs already, `asagao --name <name>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --name …"). The name is let go when the TUI ends (even when it crashes).
+- A named TUI is never chosen by an `asagao open` without a name (only `--name` or `--to` reach it).
+
+A launcher that opens a project's tab by its name, as with herdr, can do this:
+
+```sh
+asagao open --name prj-security --task "$T"
+if [ $? -eq 3 ]; then
+  # only when none runs (3), start one in a new tab (with your own command for the tab)
+  asagao --name prj-security --task "$T"
+fi
+```
+
+Do not start another on exit code 2 (refused, or does not answer): the named TUI runs.
+
+### Which TUI is handed it
+
+Without `--name` and `--to`, it is chosen among the TUIs without a name, in this order:
+
+1. The only one, when one runs
+2. The one started in a folder that holds the folder it is called in (`--folder` changes it). A TUI's folder is the folder of the `.asana.json` where it started, else the root of the git repository, else the folder itself. When several match, the deepest
+3. The one where a key was last pressed, clicked or whose tab was last brought to the front
+
+`--to <pid>` names the TUI by its pid, or by the pid of its parent (its pane's shell).
+
+### Moving, or only holding it
+
+The TUI usually moves there at once, and the bottom line says "Opened from outside: …". In these cases it does not move but **only holds** the place, with `↪ a place to open arrived (ctrl+o)` on the right of the bottom line (`↪ (ctrl+o)` or `↪` when it is narrow):
+
+- Something is being written: an input on the bottom line (a comment, a name, a due date and so on), the search, a chooser, a y/n question, an editor, an approval being sent, the passkeys' screen, the screen of a question to the agent, the draft of an approval's change, tasks marked or approvals chosen
+- Within 2 seconds of the last key (a key being typed does not act on the screen that replaced the one it was meant for)
+- `--approval` while the list of the approvals or an approval's screen is open
+- A second one within a second of moving
+- From an agent (MCP's `open_in_tui`)
+- Received while an editor or the full-screen images ran
+
+`ctrl+o` moves to the place held at any time (not while something is being written; `open_arrived` in `[keys]` changes the key). One place is held: a newer one takes its place. It is dropped without a word after 10 minutes.
+
+What was held while something was being written (an editor too) is asked about on the bottom line once that closes:
+
+```
+ A place to open arrived: move to task 1203455468597469? (y/N)                          ↪ (ctrl+o)
+```
+
+- `y` moves. `n`, `esc` and any other key do not (that key does nothing else). The mark stays: `ctrl+o` moves later.
+- The keys in the first 0.4 seconds of the question are dropped (a key typed on after the `enter` that sent a comment is not the answer).
+- For 0.4 seconds after moving, keys and clicks are dropped.
+
+> [!NOTE]
+> What was handed may be replaced by what comes after it. When another place arrives after `asagao open` answered "handed" (`held`, `queued`), the TUI holds only the newer one.
+
+### Opening an approval awaiting approval
+
+`--approval` opens the list of the approvals with the cursor on it, but does not choose it.
+
+- `a` on the list only says "Look at it first (enter or j/k), then a approves". Read it full screen with `enter`, or choose it again with `j` and `k`; once its preview is drawn, `a` approves.
+- For a second after it opened, the keys that decide (`a`, `enter`, `d`, `x`, `e`, `y`, `space`) are not taken.
+- When it is not awaiting approval (approved, discarded, other data), the cursor stays at the top, and it says "Approval apv_k3m9… is not awaiting approval".
+
+### The socket and its safety
+
+- The TUI puts its socket (0600) in a folder only the user may use (`~/.local/state/asagao/tui/`, 0700), and takes requests only from the same OS user's processes. A TUI of other data (an asagao of another `XDG_DATA_HOME`) is not handed anything.
+- The TUI checks the values it receives again, and refuses those of the wrong form (control characters, values over 256 bytes and so on) without showing anything. What the bottom line shows has its control characters removed and is cut to 24 columns.
+- Past 10 `open`s in a minute, it refuses.
+- To take none, turn it off in the settings (`asagao open` ends with exit code 2):
+
+```toml
+[ui]
+remote_open = false   # true by default
+```
+
+- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--name` is refused.
 
 ## Screen layout
 
@@ -349,6 +446,7 @@ The letters of the `space` menu are all taken, so send and copy use the symbol `
 | `Z` | (In "⌂ Progress" and "⌂ Not found") remove that task's local subtasks and thread together (with a confirmation; [Progress and place not found](#progress-and-place-not-found)) | |
 | `I` | Reset the local data (when using another account and so on). Local-only tasks are not removed (the confirmation says "The N local-only tasks stay."; those being sent go back to local) | |
 | `,` | The list of the conversations with the agent (kept locally on this computer; [the list of conversations](#the-list-of-conversations)) | |
+| | Move to the place handed from outside ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open)) | `ctrl+o` |
 | `?` / `q` | Help (all keys) / quit | `?` / `q` |
 
 ## Screen by screen
@@ -1503,6 +1601,7 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 theme = "auto"       # auto (follow the terminal's background) / dark / light
 accent = "#7aa2f7"   # the accent color (the default pink when left out)
 language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
+remote_open = true   # take places to open from asagao open ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
 
 [keys]               # change direct keys (check the action names with `asagao keys`)
 complete = "d"
