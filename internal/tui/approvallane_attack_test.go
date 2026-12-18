@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -461,6 +462,62 @@ func TestApprovalLaneAttackChooserOwnLaneFirstEvenEmpty(t *testing.T) {
 	}
 	if h.m.picker.cursor != 1 {
 		t.Errorf("cursor %d", h.m.picker.cursor)
+	}
+}
+
+// The cursor stays in range when the shown list shrinks under it, and follows its approval
+// when another comes before it.
+func TestApprovalLaneAttackCursorFollowsAndClamps(t *testing.T) {
+	st := laneStore(t)
+	h := laneHarness(t, st, "prj-b")
+	h.openApprovals()
+	h.key("j")
+	last := h.m.cursorApprovalID()
+	if h.m.apv.cursor != 1 {
+		t.Fatalf("cursor %d", h.m.apv.cursor)
+	}
+	newer := h.m.apv.all[0]
+	newer.ID = "apv_lanenewbbbbbbbbbbbb2"
+	newer.Lane = "prj-b"
+	h.send(approvalsLoadedMsg{items: append([]readmodel.ApprovalItem{newer}, h.m.apv.all...)})
+	if h.m.cursorApprovalID() != last || h.m.apv.cursor != 2 {
+		t.Errorf("cursor %d on %q (want %q)", h.m.apv.cursor, h.m.cursorApprovalID(), last)
+	}
+	// the list shrinks to one under the cursor
+	h.send(approvalsLoadedMsg{items: h.m.apv.items[:1]})
+	if h.m.apv.cursor != 0 {
+		t.Errorf("cursor %d of %d", h.m.apv.cursor, len(h.m.apv.items))
+	}
+}
+
+// The status line counts only those of the TUI's lane that await (not the held).
+func TestApprovalLaneAttackOwnLaneCountsAwaitingOnly(t *testing.T) {
+	st := laneStore(t)
+	db, err := sql.Open("sqlite", st.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(context.Background(), `UPDATE approvals SET state = ? WHERE id = ?`, approval.StateHeld, laneApvA2); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	h := laneHarness(t, st, "prj-a")
+	h.openApprovals()
+	if s := norm(h.screen()); !strings.Contains(s, "(prj-a 1)") {
+		t.Errorf("the held one is counted as awaiting:\n%s", h.screen())
+	}
+}
+
+// A setLaneFilter that changes which approval is under the cursor takes off chosen and
+// armed (what the preview of the one before showed is not the new one's).
+func TestApprovalLaneAttackSetFilterDisarms(t *testing.T) {
+	h := laneHarness(t, laneStore(t), "")
+	h.openApprovals()
+	cur := h.m.cursorApprovalID()
+	h.m.apv.chosen, h.m.apv.armed = cur, cur
+	h.m.setLaneFilter(laneFilter{on: true, lane: "prj-zzz"})
+	if h.m.apv.chosen != "" || h.m.apv.armed != "" {
+		t.Errorf("chosen %q armed %q", h.m.apv.chosen, h.m.apv.armed)
 	}
 }
 
