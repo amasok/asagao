@@ -29,10 +29,10 @@
 
 ## 3. web (design.md 6.3・7 章)
 
-- [ ] 3.1 `internal/webctl/webctl.go`: `ValidPath` に `/l/<レーン>`
-- [ ] 3.2 `internal/webui/server.go`・`screens.go`: `/l/<レーン>` で `index.html`、`getApprovals` の項目に `lane`、承認の画面の見出しにレーン
-- [ ] 3.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: パスから絞りを読む、レーンの選び (`/` にも)・帯・「全部を見る」、切り替えで選んだものを外す、`/a/<id>` から戻る先、レーンは `textContent`
-- [ ] 3.4 `internal/cli/web.go`: `web open --lane` (ID と一緒は断る)
-- [ ] 3.5 文書: `docs/web.md` と `docs/en/web.md`
-- [ ] 3.6 テスト: design.md 12 章の 10
+- [x] 3.1 `internal/webctl/webctl.go`: `ValidPath` に `/l/<レーン>`
+- [x] 3.2 `internal/webui/server.go`・`screens.go`: `/l/<レーン>` で `index.html`、`getApprovals` の項目に `lane`、承認の画面の見出しにレーン
+- [x] 3.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: パスから絞りを読む、レーンの選び (`/` にも)・帯・「全部を見る」、切り替えで選んだものを外す、`/a/<id>` から戻る先、レーンは `textContent`
+- [x] 3.4 `internal/cli/web.go`: `web open --lane` (ID と一緒は断る)
+- [x] 3.5 文書: `docs/web.md` と `docs/en/web.md`
+- [x] 3.6 テスト: design.md 12 章の 10
 - [ ] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-name -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
