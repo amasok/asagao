@@ -121,6 +121,18 @@ func TestCheckerCatches(t *testing.T) {
 	}{
 		// A new import into a stdOnly layer also reports the external modules it brings in
 		// ("X reaches M: ..."). Cases that are not about that ignore those lines.
+		{"the TUI imports the TUIs' sockets (#297)",
+			func(m map[string][]string) {
+				m["internal/tuictl"] = []string{"internal/i18n"}
+				m["internal/tui"] = append(m["internal/tui"], "internal/tuictl")
+			},
+			[]string{"internal/tui → internal/tuictl: the TUI does not import the sockets"}},
+		{"the TUI imports asagao web's socket (#297)",
+			func(m map[string][]string) {
+				m["internal/webctl"] = []string{"internal/i18n"}
+				m["internal/tui"] = append(m["internal/tui"], "internal/webctl")
+			},
+			[]string{"internal/tui → internal/webctl: the TUI does not import the sockets"}},
 		{"a package imports testguard outside its tests",
 			func(m map[string][]string) { m["internal/store"] = append(m["internal/store"], "internal/testguard") },
 			[]string{"internal/store → internal/testguard: only tests import test support"}},

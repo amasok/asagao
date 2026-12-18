@@ -81,6 +81,11 @@ func Find(dir string) (*Context, error) {
 	}
 }
 
+// RepoRoot is the root of the repository dir (an absolute path) is in: the nearest folder
+// from dir up that has a .git (a folder, or a worktree's file), not above the home folder.
+// ok is false when there is none.
+func RepoRoot(dir string) (root string, ok bool) { return repoRoot(dir) }
+
 // repoRoot is the root of the repository dir is in: the nearest folder from dir up that
 // has a .git, not above the home folder.
 func repoRoot(dir string) (string, bool) {
