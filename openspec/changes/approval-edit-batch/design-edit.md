@@ -127,7 +127,7 @@ due_on: 2026-12-24
 
 `app.Approvals.Exclude(ctx, shown, seqs)` → store `ExcludeApprovalEntries`。
 
-- **広げる範囲** (store の 1 つのトランザクションで、推移的に): 外す行が作るタスク (`create_task` の `local:` の仮の gid) を、`task_gid` か payload (親・並びの位置・依存など) に持つ **outbox のすべての行**と、そのタスクを親に持つ**手元のサブタスク** (キャッシュの `local:` のタスク) とその行を集め、集めた中で作るタスクについて同じことをくり返す。
+- **広げる範囲** (store の `entryClosureTx`、段 1 でまとめの取り下げのために作るものを使う。1 つのトランザクションで、推移的に): 外す行が作るタスク (`create_task` の `local:` の仮の gid) を、`task_gid` か payload (親・並びの位置・依存など) に持つ **outbox のすべての行**と、そのタスクを親に持つ**手元のサブタスク** (キャッシュの `local:` のタスク) とその行を集め、集めた中で作るタスクについて同じことをくり返す。
 - 集めた中に**この承認の外の行・タスク** (ほかの承認の行、利用者の未送信の行、`local:…` へのコメント、手元のサブタスク) があれば、外さずに断り、それを名前で出す:「[1] v1.0 リリース を外すと、承認の外の『手元のサブタスク: 文言の確認 (local:…)』も消えます。先にそれを動かすか消してください」。`discardLocalTask` (Managing の ctx で、そのタスクの行をまとめて消す) は、集めた行がすべてこの承認の中のときだけ使う。
 - 集めた行がすべてこの承認の中なら、TUI が先に聞く:
 
@@ -159,7 +159,7 @@ ALTER TABLE approvals ADD COLUMN building   INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 ```
 
-- `building` は組み立て中のまとめ (design-batch.md 3 章の 3)。
+- `building` は `0` 組み終えた・`1` 組み立て中・`2` 組み立てに失敗した (design-batch.md 3 章の 3)。取り下げた承認は `state = 'abandoned'` で残す。
 - `edits` は `{"entries": {"4": {"agent_after": {"due_on": "2026-12-24"}}}, "excluded": [{"seq": 2, "kind": "set_parent", "target": "…", "agent_after": {...}}]}`。読むときは `termsafe.Unmarshal`。行は最大 50 件・各値は書き込みの上限までなので、大きさは承認の行と同じ程度。
 - `approvals.reason` (保留・失敗のわけ) とは別の列にする (今の JSON の `reason` と名前がぶつからないよう、理由は `rationale`)。
 - 初期化・アカウントの切り替えで承認が消えるときは、今どおり一緒に消える。

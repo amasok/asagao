@@ -108,9 +108,23 @@ asagao batch run --file - < plan.json
 2. **順に書く**: 各件を今のユースケース (`CreateTask`・`UpdateTask`・`Move`・`SetParent`・`AddComment`) で、同じ ctx (同じ `approval.Decision`) で呼ぶ。`$ref` は、それまでの件が返した gid (`local:` の仮の gid) に置き換える。
 3. **承認が要るとき、全部か無しか**:
    - `app.Batch` は `Decision` に `Building: true` と理由 (`Rationale`) を入れる。store の `createApprovalTx` は承認の行を作るときに `building = 1` と `rationale` を一緒に書く (理由を後から書く隙間を作らない。`SetApprovalRationale` は置かない)。
-   - 2 が全部通ったら、`Batch` が `FinishBatch(ctx, id)` (`building = 0`) を呼び、`EndApproval` で封をする。組み立て中 (`building = 1`) の承認は、封をしてあっても `Prepare`・`Approve`・web の一覧の承認の対象にしない (store の `approvable` の条件に足す)。
-   - 2 の途中で断られたら、`Batch` は `AbandonApproval(context.WithoutCancel(ctx), id)` を呼ぶ。これは、その呼び出しの Queue の ctx で、組み立て中の自分の承認だけを、捨てるのと同じく行を消してキャッシュを元に戻し、承認の行も消す。答えは「n 件目で断られました。何も積んでいません」。
-   - 取り下げが失敗したとき・プロセスが落ちたときは、承認は組み立て中のまま残り、承認できない。`SealStaleApprovals` は、`SealAfter` より古い組み立て中の承認を、封をせずに取り下げる (`AbandonApproval` と同じ道、書き手は `system`。#292 の `approval_rejected` は出さない: 承認依頼にならなかったもの)。
+   - `building` は 3 つの値を持つ: `0` 組み終えた (普通の承認)、`1` 組み立て中、`2` 組み立てに失敗した (自動では消せなかった)。`1`・`2` の承認は、封をしてあっても `Prepare`・`Approve`・web の一覧の承認の対象にしない (store の `approvable` の条件に `building = 0` を足す)。
+   - 2 が全部通ったら、`Batch` が `FinishBatch(ctx, id, seqs)` を呼ぶ。`seqs` は 2 で各件が返した行の番号 (まとまった件は `folded_into` の行) のすべて。store は 1 つのトランザクションで、承認が `building = 1` で、`seqs` の行が全部この承認に残っていることを確かめてから `building = 0` にする。欠けていれば (途中で別のプロセスに取り下げられた、など) `building = 0` にせず、残りを取り下げ (次の項) てエラーにする (「まとめの途中の行が無くなりました。何も積んでいません」)。そのあと `EndApproval` で封をする。
+   - **取り下げ** (`AbandonApproval(context.WithoutCancel(ctx), id)`、2 の途中で断られたとき・`FinishBatch` で欠けていたとき): その呼び出しの Queue の ctx で、組み立て中の自分の承認だけを扱う。まず外す (design-edit.md 3.2) のと同じ `entryClosureTx` で、承認の行が作るタスクを指す outbox のすべての行と手元のサブタスクを推移的に集める。
+     - 集めたものがすべてこの承認の中なら、捨てるのと同じく行を消してキャッシュを元に戻す。承認の行は消さず、`state = 'abandoned'`・`building = 0` にして残す (id を覚えておくため。次の項)。答えは「n 件目で断られました。何も積んでいません」。
+     - **承認の外が関わるなら** (そのあいだに利用者が手元のサブタスクやコメントを足した、など) 自動では消さない。`building = 2` にして残し、答えは「n 件目で断られました。積んだものは承認できない状態で残しました。TUI で捨ててください」。
+   - **同じ id を作り直さない**: 取り下げた承認の行は `abandoned` で残るので、同じ id の続きの書き込みは `queueOp` の今の確かめ (`state <> awaiting_approval` → `approval.ErrSealed`) で断られ、`createApprovalTx` は同じ id の行を作らない。`createApprovalTx` は念のため、同じ id の行があれば (状態によらず) 断る。`abandoned` の承認は `approval list --all` に「取り下げ」として出し、`discarded` と同じく片付ける。取り下げの id は取り消しの一覧 (`approval.key` の隣) にも書く。
+   - プロセスが落ちたとき・取り下げの書き込みが失敗したときは、承認は `building = 1` のまま残り、承認できない。`SealStaleApprovals` は、`SealAfter` より古い `building = 1` の承認を、封をせずに上の取り下げと同じ道で扱う (書き手は `system`)。承認の外が関われば `building = 2` にする。#292 の `approval_rejected` は出さない (承認依頼にならなかったもの)。
+   - **組み立てに失敗したまとめ** (`building = 2`): TUI の承認待ちの一覧に `組み立てに失敗したまとめ (承認できません)` として出し、`enter` で中身 (行と、関わる承認の外のもの) を見て、`d` で捨てる。捨てる前に、消えるものを名前で並べて確かめる:
+
+```
+ このまとめを捨てると、次のものも消えます:
+   手元のサブタスク「文言の確認」(local:…)  ― あなたが足したもの
+   コメント「確認お願いします」(local:… へ)  ― あなたが書いたもの
+ 捨てますか? y/n
+```
+
+     `y` で今の `Discard` (承認の外のものも `discardLocalTask` で消す)。web・CLI・MCP には出さない (`approval list --all` には状態 `build_failed` で出す)。
 4. **承認が要らないとき** (`off`、「決めること」9): 1 を通ったら順に書き、途中で断られたらそこで止め、答えの `writes[]` に書いた件 (`done: true`、作った件は `ref` と gid)、断られた件 (`error`)、していない件 (`done: false`) を載せる。作ったタスクの `ref` と gid の対応は必ず載せる (エージェントが続きを書き直せるよう)。理由は残さない (答えに `reason_kept: false`)。push はまとめの終わりに 1 回。
 5. 書き込みの記録 (#190): 行ごとの `queued` は今と同じ (件ではなく行の数だけ。`tool: "write_batch"`)。1 で断ったときは `refused` を 1 行 (`write_batch`、何件目か)。3 で取り下げたときは、書いた `queued` の行ごとに `result: "discarded"`・`reason.code: "batch_abandoned"` を書く。
 
