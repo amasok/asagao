@@ -80,7 +80,7 @@ var (
 	tDeskSendVisible = i18n.New("上げると Asana のメンバーに見え、ローカルからは外れます。", "Once sent, the Asana members see it, and it leaves here.")
 	// tDeskDeleteKept's argument is where it can be put back (⌂ ローカルの動き).
 	tDeskDeleteKept    = i18n.New("Asana には残っていません。消したものは「%s」から戻せます", "It is not in Asana. What is deleted can be put back from \"%s\"")
-	tDeskTypeKept      = i18n.New("ローカルのタスクは種類を持たないので、type: は名前に残しました", "a local task has no type, so type: was kept in its name")
+	tDeskTypeKept      = i18n.New("ローカルのタスクはタスクとマイルストーンだけを選べるので、type: は名前に残しました", "a local task can be a task or a milestone only, so type: was kept in its name")
 	tDeskMarksKept     = i18n.New("ローカルのタスクには担当とタグを付けられないので、名前に残しました", "a local task has no assignee or tags, so they were kept in its name")
 	tDeskPlacedSub     = i18n.New("「%s」のサブタスク", "subtask of \"%s\"")
 	tDeskSendDestTitle = i18n.New("「%s」を上げる先", "Send \"%s\" to")
@@ -88,10 +88,16 @@ var (
 	tDeskSectionsTitle = i18n.New("「%s」のセクション", "Section of \"%s\"")
 	tDeskArrow         = i18n.New("「%s」→ %s", "\"%s\" → %s")
 	tDeskAlsoSubtasks  = i18n.NewN("サブタスク %d 件も上げます。", "Its %d subtask is sent too.", "Its %d subtasks are sent too.")
-	tDeskCommentsStay  = i18n.NewN("コメント %d 件はローカルに残ります。", "Its %d comment stays here.", "Its %d comments stay here.")
-	tDeskTwoSentences  = i18n.New("%s%s", "%s %s")
-	tDeskSend          = i18n.New("上げる", "Send")
-	tDeskSendComments  = i18n.NewN("コメント %d 件も上げる", "Send it with its %d comment", "Send it with its %d comments")
+	// tDeskAlsoMilestones is tDeskAlsoSubtasks when some subtasks are milestones (Issue #293).
+	tDeskAlsoMilestones = i18n.NewN("サブタスク %[1]d 件（うちマイルストーン %[2]d 件）も上げます。",
+		"Its %[1]d subtask is sent too (milestones: %[2]d).", "Its %[1]d subtasks are sent too (milestones: %[2]d).")
+	tDeskSendMilestone = i18n.New("◆ マイルストーンのまま上げます。", "◆ It is sent as a milestone.")
+	// tDeskKindsLocal is the help line of the type chooser of a local task (Issue #293).
+	tDeskKindsLocal   = i18n.New("ローカルのタスクは、タスクとマイルストーンだけを選べます", "A local task can be a task or a milestone only")
+	tDeskCommentsStay = i18n.NewN("コメント %d 件はローカルに残ります。", "Its %d comment stays here.", "Its %d comments stay here.")
+	tDeskTwoSentences = i18n.New("%s%s", "%s %s")
+	tDeskSend         = i18n.New("上げる", "Send")
+	tDeskSendComments = i18n.NewN("コメント %d 件も上げる", "Send it with its %d comment", "Send it with its %d comments")
 	// tDeskSendFields' argument is the projects the subtasks go in (tDeskQuoteJoin between).
 	tDeskSendFields         = i18n.New("値も送る（サブタスクを「%s」にも入れる）", "Send the values too (put the subtasks in \"%s\" too)")
 	tDeskSendCommentsFields = i18n.NewN("コメント %[1]d 件と値も送る（サブタスクを「%[2]s」にも入れる）",

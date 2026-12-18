@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -79,8 +80,8 @@ type QuickAddResult struct {
 	MidDue bool
 
 	// TypeKept is set by ParseQuickAddDates when a type:… was left in the name (a
-	// local-only task has no type), and MarksKept when an @name or #tag was (it has no
-	// assignee nor tags).
+	// local-only task is a task or a milestone only, Issue #293), and MarksKept when an
+	// @name or #tag was (it has no assignee nor tags).
 	TypeKept, MarksKept bool
 }
 
@@ -315,14 +316,15 @@ func typeNames(types []readmodel.CustomTypeView) string {
 	return strings.Join(names, ", ")
 }
 
-// ParseQuickAddDates reads line for a local-only task, which has no assignee, tags nor
-// type: only the due date among the tokens at its end. "@name", "#tag" and "type:…" there
-// are left in the name; kept says so for the first two, and r.TypeKept for type: (the
-// caller tells the user).
+// ParseQuickAddDates reads line for a local-only task, which has no assignee nor tags:
+// the due date and the type among the tokens at its end, a type: being a task or a
+// milestone (Issue #293, design.md 3.3). "@name", "#tag" and any other "type:…" there are
+// left in the name; kept says so for the first two, and r.TypeKept for type: (the caller
+// tells the user).
 func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool) {
 	words := fieldSpans(line)
 	end := len(words)
-	dueAt := -1
+	dueAt, typeAt := -1, -1
 	for end > 1 {
 		w := halfWidthSign(line[words[end-1][0]:words[end-1][1]])
 		if len(w) > 1 && (w[0] == '@' || w[0] == '#') {
@@ -330,8 +332,12 @@ func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool
 			end--
 			continue
 		}
-		if strings.HasPrefix(w, "type:") {
-			r.TypeKept = true
+		if v, ok := strings.CutPrefix(w, "type:"); ok {
+			if s, err := task.ParseSubtype(v); err == nil && r.Subtype == "" && desk.CheckSubtype(s) == nil {
+				r.Subtype, typeAt = s, end-1
+			} else {
+				r.TypeKept = true
+			}
 			end--
 			continue
 		}
@@ -350,9 +356,13 @@ func ParseQuickAddDates(line string, now time.Time) (r QuickAddResult, kept bool
 		r.Due, dueAt = due, end-1
 		end--
 	}
+	// the words read (the date, the type), each with the space before it: the later one
+	// first, so that the earlier one's offsets still hold
 	name := line
-	if dueAt > 0 { // the date word, with the space before it
-		name = line[:words[dueAt-1][1]] + line[words[dueAt][1]:]
+	for _, at := range []int{max(dueAt, typeAt), min(dueAt, typeAt)} {
+		if at > 0 {
+			name = name[:words[at-1][1]] + name[words[at][1]:]
+		}
 	}
 	r.Name = strings.NewReplacer(`\@`, "@", `\#`, "#", `\＠`, "＠", `\＃`, "＃").Replace(strings.TrimSpace(name))
 	return r, kept

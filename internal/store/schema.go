@@ -961,4 +961,20 @@ INSERT INTO asana_changes_meta(key, value) SELECT 'me', value FROM sync_state WH
 ALTER TABLE tasks ADD COLUMN local_sent_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE tasks ADD COLUMN pulled_at     TEXT NOT NULL DEFAULT '';
 `,
+	// 39: on the local activity, the projects a row is of (a JSON list, decided when it is
+	// written), where a send went (sent_to) and the approval of an approval's row with its
+	// kind (Issue #292, openspec/changes/archive/2026-12-18-approval-events design.md 3〜5 章). A row from before
+	// keeps '[]' and is read as of its project_gid.
+	`
+ALTER TABLE desk_activity ADD COLUMN project_gids  TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE desk_activity ADD COLUMN sent_to       TEXT NOT NULL DEFAULT '';
+ALTER TABLE desk_activity ADD COLUMN approval_id   TEXT NOT NULL DEFAULT '';
+ALTER TABLE desk_activity ADD COLUMN approval_kind TEXT NOT NULL DEFAULT '';
+`,
+	// 40: a local task's kind (Issue #293, openspec/changes/archive/2026-12-18-desk-milestone design.md 3.1):
+	// default_task or milestone. No CHECK (the domain and the store check it), so a later
+	// kind needs no rebuild. The rows before it were all ordinary tasks.
+	`
+ALTER TABLE desk_tasks ADD COLUMN resource_subtype TEXT NOT NULL DEFAULT 'default_task';
+`,
 }

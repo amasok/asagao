@@ -1137,7 +1137,7 @@ func (m *Model) renderDetail(w int) string {
 	m.renderDetailHead(&b, d, w, local, item, row)
 	m.renderDetailFields(&b, d, active, local, item, row)
 	m.renderDetailCustomFields(&b, d, active, item, row)
-	m.renderDetailKind(&b, d, active, local, item, row)
+	m.renderDetailKind(&b, d, active, item, row)
 	imageNo := m.renderDetailNotes(&b, d, w, active, local, item, row)
 	if !local {
 		m.renderDetailAttachments(&b, d, w, active, item, row)
@@ -1299,7 +1299,7 @@ func (m *Model) renderDetailCustomFields(b *strings.Builder, d *readmodel.TaskDe
 
 // renderDetailKind draws the state, the type, the approval, the custom type's status and
 // the parent.
-func (m *Model) renderDetailKind(b *strings.Builder, d *readmodel.TaskDetail, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
+func (m *Model) renderDetailKind(b *strings.Builder, d *readmodel.TaskDetail, active bool, item func(itemKind, int) bool, row func(bool, string)) {
 	l := m.lang
 	none := tDetailNone2.In(l)
 	field := m.detailField(active, item, row)
@@ -1310,7 +1310,7 @@ func (m *Model) renderDetailKind(b *strings.Builder, d *readmodel.TaskDetail, ac
 		}
 		field(itemCompleted, tDetailState.In(l), done, "")
 	}
-	if subtype := d.ResourceSubtype; !local && (active || (subtype != "" && subtype != "default_task")) {
+	if subtype := d.ResourceSubtype; active || (subtype != "" && subtype != "default_task") { // a local task's too (Issue #293)
 		label := format.KindLabel(l, d.TaskSummary)
 		if subtype == "milestone" {
 			label = "◆ " + label

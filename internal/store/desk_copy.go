@@ -19,7 +19,14 @@ import (
 // cachedTask is a task of the cache as a copy reads it.
 type cachedTask struct {
 	gid, parent, name, notes, html, dueOn, startOn, assignee string
+	subtype                                                  string // resource_subtype
 	completed                                                bool
+}
+
+// deskKind reports whether the desk keeps t's kind (Issue #293): an ordinary task or a
+// milestone. An approval or a custom type is copied as an ordinary task.
+func (t cachedTask) deskKind() bool {
+	return t.subtype == "" || t.subtype == desk.SubtypeDefault || t.subtype == desk.SubtypeMilestone
 }
 
 // DeskCopyTask copies Asana task in.TaskGID (as the cache has it) to the desk, in one
@@ -72,7 +79,10 @@ func (s *Store) DeskCopyTask(ctx context.Context, in readmodel.DeskCopy, by stri
 		deskOf := map[string]string{}
 		for i, t := range tasks {
 			row := readmodel.DeskTaskRow{ProjectGID: project, Name: t.name, Completed: t.completed,
-				DueOn: t.dueOn, StartOn: t.startOn}
+				DueOn: t.dueOn, StartOn: t.startOn, ResourceSubtype: desk.SubtypeOf(t.subtype)}
+			if row.ResourceSubtype == desk.SubtypeMilestone { // as Asana keeps it: no start date
+				row.StartOn = ""
+			}
 			row.NotesMD = t.notes
 			if strings.TrimSpace(t.html) != "" {
 				if md := toMD(t.html); md != "" {
@@ -146,10 +156,10 @@ func IsDeskGID(g string) bool { return checkDeskGID("", g) == nil }
 // first. A task whose delete is queued is left out.
 func (w *deskWrite) cachedTree(g string, subs bool) ([]cachedTask, error) {
 	q := `SELECT gid, COALESCE(parent_gid, ''), name, COALESCE(notes, ''), COALESCE(html_notes, ''), COALESCE(due_on, ''),
-		COALESCE(start_on, ''), COALESCE(assignee_gid, ''), completed FROM tasks WHERE gid = ?`
+		COALESCE(start_on, ''), COALESCE(assignee_gid, ''), completed, COALESCE(resource_subtype, '') FROM tasks WHERE gid = ?`
 	scan := func(sc func(...any) error) (cachedTask, error) {
 		var t cachedTask
-		err := sc(&t.gid, &t.parent, &t.name, &t.notes, &t.html, &t.dueOn, &t.startOn, &t.assignee, &t.completed)
+		err := sc(&t.gid, &t.parent, &t.name, &t.notes, &t.html, &t.dueOn, &t.startOn, &t.assignee, &t.completed, &t.subtype)
 		return t, err
 	}
 	root, err := scan(w.tx.QueryRowContext(w.ctx, q, g).Scan)
@@ -162,7 +172,7 @@ func (w *deskWrite) cachedTree(g string, subs bool) ([]cachedTask, error) {
 	}
 	for i := 0; i < len(out) && i < 10000; i++ {
 		rows, err := w.tx.QueryContext(w.ctx, `SELECT gid, COALESCE(parent_gid, ''), name, COALESCE(notes, ''), COALESCE(html_notes, ''),
-			COALESCE(due_on, ''), COALESCE(start_on, ''), COALESCE(assignee_gid, ''), completed FROM tasks
+			COALESCE(due_on, ''), COALESCE(start_on, ''), COALESCE(assignee_gid, ''), completed, COALESCE(resource_subtype, '') FROM tasks
 			WHERE parent_gid = ? AND gid NOT IN `+deletedTasks+` ORDER BY COALESCE(subtask_position, 0), created_at, gid`, out[i].gid)
 		if err != nil {
 			return nil, err
@@ -236,16 +246,18 @@ func (w *deskWrite) copyComments(from, to string, toMD func(string) string) (int
 }
 
 // droppedOf lists what the desk cannot hold of the copied tasks: their attachments (how
-// many), assignees, tags, custom fields, followers and dependencies.
+// many), assignees, a kind other than a task or a milestone (resource_subtype), tags,
+// custom fields, followers and dependencies.
 func (w *deskWrite) droppedOf(tasks []cachedTask) ([]string, error) {
 	out := []string{}
 	var gids []any
 	marks := make([]string, len(tasks))
-	assignee := false
+	assignee, kind := false, false
 	for i, t := range tasks {
 		gids = append(gids, t.gid)
 		marks[i] = "?"
 		assignee = assignee || t.assignee != ""
+		kind = kind || !t.deskKind()
 	}
 	in := "(" + strings.Join(marks, ", ") + ")"
 	count := func(q string) (int, error) {
@@ -262,6 +274,9 @@ func (w *deskWrite) droppedOf(tasks []cachedTask) ([]string, error) {
 	}
 	if assignee {
 		out = append(out, "assignee")
+	}
+	if kind { // an approval or a custom type, copied as an ordinary task
+		out = append(out, "resource_subtype")
 	}
 	for _, c := range []struct{ name, q string }{
 		{"tags", "SELECT count(*) FROM task_tags WHERE task_gid IN " + in + " OR task_gid IN " + in},

@@ -366,11 +366,13 @@ func TestPinSendToAsana(t *testing.T) {
     "tasks": [
       {
         "gid": "desk:#2",
-        "name": "家具を選ぶ"
+        "name": "家具を選ぶ",
+        "resource_subtype": "default_task"
       },
       {
         "gid": "desk:#3",
-        "name": "寸法を測る"
+        "name": "寸法を測る",
+        "resource_subtype": "default_task"
       }
     ]
   },

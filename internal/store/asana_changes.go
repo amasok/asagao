@@ -162,8 +162,12 @@ func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pull
 	}
 	if !before.exists {
 		if after.assignee == rec.me && t.ModifiedAt.After(rec.since) {
+			projects, err := projectsOrParents(ctx, tx, t.GID, after.projects)
+			if err != nil {
+				return err
+			}
 			if err := noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: now, Op: readmodel.AsanaChangeTaskAdded,
-				TaskGID: t.GID, ProjectGIDs: after.projects, ModifiedAt: after.modifiedAt}); err != nil {
+				TaskGID: t.GID, ProjectGIDs: projects, ModifiedAt: after.modifiedAt}); err != nil {
 				return err
 			}
 		}
@@ -180,6 +184,10 @@ func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pull
 		projects := after.projects
 		if len(projects) == 0 {
 			projects = before.projects
+		}
+		projects, err := projectsOrParents(ctx, tx, t.GID, projects)
+		if err != nil {
+			return err
 		}
 		if err := noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: now, Op: readmodel.AsanaChangeTaskChanged,
 			TaskGID: t.GID, ProjectGIDs: projects, Changed: changed, ModifiedAt: after.modifiedAt}); err != nil {
@@ -268,7 +276,7 @@ func noteRemoved(ctx context.Context, tx *sql.Tx, gids []string) error {
 		} else if err != nil {
 			return err
 		}
-		projects, err := queryStrings(ctx, tx, "SELECT project_gid FROM task_memberships WHERE task_gid = ? ORDER BY project_gid", gid)
+		projects, err := taskProjectsTx(ctx, tx, gid) // (a subtask: its parents', design 5.2)
 		if err != nil {
 			return err
 		}
@@ -286,8 +294,22 @@ func noteDropped(ctx context.Context, tx *sql.Tx, d Discard, place string) error
 	if place != placeAsana || d.IsReset() {
 		return nil
 	}
+	// the projects of what it was to change, as for a task's row (Issue #292, design 5.2)
+	projects, err := subjectProjectsTx(ctx, tx, d.Kind, d.TaskGID)
+	if err != nil {
+		return err
+	}
 	return noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: recordStamp(), Op: readmodel.AsanaChangeWriteDropped,
-		TaskGID: d.TaskGID, WriteKind: string(d.Kind), DiscardID: d.ID})
+		TaskGID: d.TaskGID, ProjectGIDs: projects, WriteKind: string(d.Kind), DiscardID: d.ID})
+}
+
+// projectsOrParents is projects, or when there are none (a subtask: no membership of its
+// own) those of task g's parents (taskProjectsTx, design 5.2).
+func projectsOrParents(ctx context.Context, tx *sql.Tx, g string, projects []string) ([]string, error) {
+	if len(projects) > 0 {
+		return projects, nil
+	}
+	return taskProjectsTx(ctx, tx, g)
 }
 
 // setChangesAccountTx empties asana_changes when me is not the account its rows are of

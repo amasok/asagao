@@ -290,7 +290,7 @@ type CreateTaskInput struct {
 	// LocalOnly creates a local-only (desk:) task (Issue #99).
 	LocalOnly bool `json:"local_only,omitempty" jsonschema:"create a local-only task, kept on this computer and never sent to Asana (for your own notes): project is then a local-only project (looked for first), or an Asana project by its gid or whole name, where the task shows beside the Asana tasks but is never sent (note says where it went); default \"作業メモ\" or \"Work notes\"; assignee and tags are not taken"`
 	// The task's type and custom fields, set in the same call (Issue #280).
-	ResourceSubtype string         `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name or gid of a custom type of project (set right after the create). A milestone cannot have start_on. Not for a local-only task"`
+	ResourceSubtype string         `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name or gid of a custom type of project (set right after the create). A milestone cannot have start_on. A local-only task takes default_task or milestone only"`
 	CustomFields    map[string]any `json:"custom_fields,omitempty" jsonschema:"custom fields of project to set, by field name or gid: an option name for enum, a list of option names for multi_enum, a number, text (1 KiB), a date (YYYY-MM-DD, +7d), user names or gids for people, as update_task takes them; null and empty values are refused. Needs project (not for a subtask nor My Tasks); with local_only, the local values of the fields of the Asana project the task is placed in"`
 }
 
@@ -309,7 +309,7 @@ type UpdateTaskInput struct {
 	RemoveFollowers    []string       `json:"remove_followers,omitempty" jsonschema:"\"me\", user names or gids to remove from followers"`
 	AddProjects        []string       `json:"add_projects,omitempty" jsonschema:"project names or gids to also put the task in (first section)"`
 	RemoveProjects     []string       `json:"remove_projects,omitempty" jsonschema:"project names or gids to take the task out of"`
-	ResourceSubtype    *string        `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name of a custom type (see get_task custom_types)"`
+	ResourceSubtype    *string        `json:"resource_subtype,omitempty" jsonschema:"task type: default_task, milestone or approval, or the name of a custom type (see get_task custom_types). A local-only task takes default_task or milestone only"`
 	CustomType         *string        `json:"custom_type,omitempty" jsonschema:"custom task type, by name or gid, of those get_task lists in custom_types (sets resource_subtype to custom)"`
 	CustomTypeStatus   *string        `json:"custom_type_status,omitempty" jsonschema:"status of the task's custom type (or of custom_type, if given), by name or gid"`
 	ApprovalStatus     *string        `json:"approval_status,omitempty" jsonschema:"for an approval task: pending, approved, rejected or changes_requested"`

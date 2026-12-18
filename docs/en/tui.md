@@ -564,7 +564,7 @@ Card colors:
 | Due date | Green ahead, orange today, red when overdue |
 | Fields (`[High] Estimate:3`) | Gray |
 | Tags | Chips on the tag's Asana color (` urgent `). Tags without a color and GitHub labels are gray chips |
-| Border | Gold for a milestone (`◆` before the name), purple for an approval task (its `[Pending]` mark too), blue for a local task among Asana tasks (`⌂` before the name), gray for others (GitHub items included) |
+| Border | Gold for a milestone (`◆` before the name), purple for an approval task (its `[Pending]` mark too), blue for a local task among Asana tasks (`⌂` before the name; gold with `⌂ ◆` for a local milestone), gray for others (GitHub items included) |
 
 - Completed tasks (`☑`) and tasks being sent (`⇡`) are dimmed (the assignee, due date, `◆` and approval mark are gray, and tags are gray chips). The border keeps its kind's color.
 - The selected card's bold border is in its kind's color. Only gray cards turn to the accent color when the board has the focus.
@@ -722,7 +722,7 @@ Pressing `enter` in the list or board opens the task's detail full screen. Choos
 | Assignee, due date, start date, section, tags | Choose from a list (due and start dates can also be typed freely with "Type a date…") |
 | Projects, followers, likes, state, parent task | Change it |
 | Name, description | Edit in the editor ([Editing in an editor](#editing-in-an-editor)) |
-| Type | Choose from task, milestone, approval, and the project's [custom types](features.md#custom-types) |
+| Type | Choose from task, milestone, approval, and the project's [custom types](features.md#custom-types) (only task and milestone for a local task) |
 | Status (only tasks with a custom type) | Choose from that type's statuses |
 | Custom fields | Change the value (see "Custom fields" below) |
 | Attachments | Open them (see "Attachments" below) |
@@ -956,6 +956,7 @@ Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-o
 - Grouping (`|`) is by section only (local tasks have no assignees or custom fields). Local tasks placed in an Asana project can have local values for that project's fields ([Custom field values](local.md#custom-field-values)). They can be changed on the field rows of the detail, with `space $`, and in board columns, and are not sent to Asana.
 - Descriptions and comments are kept as Markdown, and drawn as Markdown in the detail. Comments can be rewritten or deleted with `enter`, whoever wrote them (deleted comments can be restored from "[local activity](#local-activity)"). When a rewrite or comment cannot be saved because, for example, AI deleted the task meanwhile, what you wrote is kept in a file and its location is shown.
 - The editor (`e`) does not show the assignee line.
+- A local task can be a [milestone](local.md#milestones) too. Its name starts with a gold `◆`. Put `type:milestone` at the end in quick add to create one, or press `enter` on "Type" in the details to change it later. The chooser has "Task" and "Milestone" only, and the line below says "A local task can be a task or a milestone only". Trying to make a task with a start date a milestone is refused and changes nothing (remove the start date first).
 - `~` sends it to Asana ([Confirming send, copy and move](#confirming-send-copy-and-move)).
 - Actions that cannot be used locally (assignee, tags, followers, likes, other projects, fields, duplicate, attach, time tracking, status updates, members, overview, templates, filtering by tag or field, and so on) are not shown in the menu, the help or the bottom line. Only when you press a direct key (such as `@`) is "Not available for a local task. Send it to Asana with ~ first" shown. The detail does not show the assignee, tags, followers, custom fields, attachments or dependencies. Local tasks placed in an Asana project are different: fields and filtering by field can be used, and the detail shows custom fields too.
 - When the marked tasks mix local and Asana tasks, actions apply only to those they can. `@` (assignee) applies only to Asana tasks and shows "2 local tasks skipped". `space $` (edit fields) applies to local tasks placed in an Asana project as local values, and the confirmation says "(Asana: 3, sent; local: 2, not sent)" (tasks of local projects are skipped).
@@ -1268,6 +1269,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 | An Asana task | Fetch it from Asana again (when online) → "Copy it here?" | Cancel / Copy it here (keep it in Asana) / Move it here (delete it from Asana) |
 
 - The send confirmation shows the destination, the number of subtasks sent along (for a project, the number of tasks), the number of comments that stay local, and "Once sent, the Asana members see it, and it leaves here." "Send it with its N comments" can be chosen only when there are comments.
+- If the task is a milestone, "◆ It is sent as a milestone." is shown; if some subtasks are milestones, "Its 3 subtasks are sent too (milestones: 1)." The type is kept in Asana.
 - Local custom field values that are not sent (the destination does not have them, the options cannot be used and so on) are shown under "Local values not sent (kept in the notes)", and subtasks' values as "The local values of N subtasks are not sent but kept in their notes." Choosing "Send the values too (put the subtasks in "X" too)" adds the subtasks to that project too and sends the values.
 - When the terminal is not tall enough, the confirmation's explanation is cut with "…", and the choices are kept.
 - When some tasks of a local project could not be sent, `~` again continues from where it stopped (if you changed the key, the message names that key).
@@ -1366,7 +1368,7 @@ Buy milk @hanako tomorrow #groceries
 - A `type:` whose value cannot be read, or a second one (the one nearer the end is used), stops the reading there and stays in the name; the status line lists the values that can be used. Outside a project (My Tasks, subtasks with `S`), the names of custom types are not read, only the three task types. The type read is shown on the status line, as "type: Milestone". In the CLI, `type:` and `--type` cannot be used together.
 - `due:tomorrow` in the middle of the name is not read (write it at the end; the status line says it was not read).
 - Online, Asana is asked by name only when the cache has no matching person or tag ([Finding tasks the cache lacks](sync.md#finding-tasks-the-cache-lacks)).
-- In [local projects](#local-projects), only the due date is read. Local tasks cannot have assignees or tags, so `@name` and `#name` are left as part of the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. Local tasks have no type either, so `type:…` is left in the name too, and "a local task has no type, so type: was kept in its name" is shown.
+- In [local projects](#local-projects), only the due date and the type are read. Local tasks cannot have assignees or tags, so `@name` and `#name` are left as part of the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. A local task is a task or a milestone only, so `type:milestone` (`type:task`) is read, while `type:approval` and custom type names are left in the name, and "a local task can be a task or a milestone only, so type: was kept in its name" is shown.
 
 ## Editing in an editor
 

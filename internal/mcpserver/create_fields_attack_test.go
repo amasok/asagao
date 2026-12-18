@@ -142,15 +142,19 @@ func TestAttackCreateFieldsAllowWriteLoopholes(t *testing.T) {
 	}
 }
 
-// local_only: a type is refused; fields only where the task is placed in an Asana project
-// (or under an Asana task); in a local project they are refused and nothing is written.
+// local_only: a type other than a task or a milestone is refused (Issue #293); fields only
+// where the task is placed in an Asana project (or under an Asana task); in a local project
+// they are refused and nothing is written.
 func TestAttackCreateFieldsLocalOnly(t *testing.T) {
 	st := seedFields(t)
 	cs := connect(t, &Server{App: wire.UseCases(st)})
-	// type: refused
-	res := call(t, cs, "create_task", map[string]any{"name": "L", "project": "p1", "local_only": true, "resource_subtype": "milestone"}, nil)
-	if msg := toolError(res); !strings.Contains(msg, "resource_subtype") {
+	// an approval: refused, nothing written
+	res := call(t, cs, "create_task", map[string]any{"name": "L", "project": "p1", "local_only": true, "resource_subtype": "approval"}, nil)
+	if msg := toolError(res); !strings.Contains(msg, "resource_subtype") || !strings.Contains(msg, `"approval"`) {
 		t.Fatalf("want a refusal of the type: %q", msg)
+	}
+	if n := localTaskCount(t, st); n != 0 {
+		t.Fatalf("refused but %d local tasks written", n)
 	}
 	// fields with an Asana project: the local value is kept, nothing is queued
 	var w WriteOutput

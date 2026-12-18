@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -352,13 +353,14 @@ func TestLocalActivityItems(t *testing.T) {
 	exec(ins, actAt, "cli", "update_project", "desk:p", "desk:p")
 	exec(ins, actAt, "system", "made_up", "desk:x", "desk:p")
 	p := e.read(app.LocalActivityInput{})
+	// (rows written as before migration 39: their projects are [project_gid], design 12 章 8)
 	want := []app.LocalActivityItem{
-		{Seq: 4, At: actAt, By: "system", Op: "made_up", TaskGID: "desk:x", ProjectGID: "desk:p"},
-		{Seq: 3, At: actAt, By: "cli", Op: "update_project", ProjectGID: "desk:p"},
-		{Seq: 2, At: actAt, By: "tui", Op: "create_section", SectionGID: "desk:s", ProjectGID: "desk:p"},
-		{Seq: 1, At: actAt, By: string([]rune(long)[:64]), Op: "add_comment", TaskGID: "1209876543210"},
+		{Seq: 4, At: actAt, By: "system", Op: "made_up", TaskGID: "desk:x", ProjectGID: "desk:p", ProjectGIDs: []string{"desk:p"}},
+		{Seq: 3, At: actAt, By: "cli", Op: "update_project", ProjectGID: "desk:p", ProjectGIDs: []string{"desk:p"}},
+		{Seq: 2, At: actAt, By: "tui", Op: "create_section", SectionGID: "desk:s", ProjectGID: "desk:p", ProjectGIDs: []string{"desk:p"}},
+		{Seq: 1, At: actAt, By: string([]rune(long)[:64]), Op: "add_comment", TaskGID: "1209876543210", ProjectGIDs: []string{}},
 	}
-	if !slices.Equal(p.Items, want) {
+	if !reflect.DeepEqual(p.Items, want) {
 		t.Fatalf("items\n%+v\nwant\n%+v", p.Items, want)
 	}
 	if n := utf8.RuneCountInString(p.Items[3].By); n != 64 || !utf8.ValidString(p.Items[3].By) {
@@ -368,7 +370,28 @@ func TestLocalActivityItems(t *testing.T) {
 	if strings.Contains(string(b), "NAME-MARK") || strings.Contains(string(b), `"name"`) {
 		t.Fatalf("the name is out: %s", b)
 	}
-	if !strings.Contains(string(b), `"seq":2,"at":"`+actAt+`","by":"tui","op":"create_section","section_gid":"desk:s","project_gid":"desk:p"`) {
+	if !strings.Contains(string(b), `"seq":2,"at":"`+actAt+`","by":"tui","op":"create_section","section_gid":"desk:s","project_gid":"desk:p","project_gids":["desk:p"]`) {
+		t.Fatalf("json: %s", b)
+	}
+}
+
+// Issue #292 (design 3.1・12 章 7): an approval's row gives its id, kind, task, where it
+// went and its projects; not its summary (the name) nor any project_gid.
+func TestLocalActivityApprovalItem(t *testing.T) {
+	e := newActEnv(t)
+	if _, err := e.db.Exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, sent_to,
+		approval_id, approval_kind) VALUES(?, 'tui', 'approval_sent', 'desk:t', '', 'SUMMARY-MARK', '["desk:p","1201"]', '777',
+		'apv_abcdefghijklmnopqrst', 'send_to_asana')`, actAt); err != nil {
+		t.Fatal(err)
+	}
+	p := e.read(app.LocalActivityInput{})
+	want := []app.LocalActivityItem{{Seq: 1, At: actAt, By: "tui", Op: "approval_sent", ApprovalID: "apv_abcdefghijklmnopqrst",
+		Kind: "send_to_asana", TaskGID: "desk:t", SentTo: "777", ProjectGIDs: []string{"desk:p", "1201"}}}
+	if !reflect.DeepEqual(p.Items, want) {
+		t.Fatalf("items\n%+v\nwant\n%+v", p.Items, want)
+	}
+	b, _ := json.Marshal(p)
+	if strings.Contains(string(b), "SUMMARY-MARK") || strings.Contains(string(b), `"project_gid"`) {
 		t.Fatalf("json: %s", b)
 	}
 }

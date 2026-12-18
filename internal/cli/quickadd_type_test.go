@@ -103,10 +103,11 @@ func TestCreateQuickTypeSubtaskNoCustom(t *testing.T) {
 	}
 }
 
-// A local-only task keeps @, # and type: in its name, as the TUI does, and says so.
+// A local-only task keeps @, # and a type: other than a task or a milestone (Issue #293) in
+// its name, as the TUI does, and says so.
 func TestCreateQuickLocalKeepsMarks(t *testing.T) {
 	path := writeCLIEnv(t)
-	out, err := runCLI(t, "task", "create", "--local-only", "--quick", "メモ @me #急ぎ 2026-12-25 type:milestone")
+	out, err := runCLI(t, "task", "create", "--local-only", "--quick", "メモ @me #急ぎ 2026-12-25 type:approval")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

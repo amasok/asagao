@@ -11,8 +11,18 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
+
+// subtypeToSend is the type a desk task of kind s is created with in Asana: "" (Asana's
+// default) for an ordinary task, milestone for a milestone.
+func subtypeToSend(s string) string {
+	if desk.SubtypeOf(s) == desk.SubtypeMilestone {
+		return desk.SubtypeMilestone
+	}
+	return ""
+}
 
 // Sending local-only tasks and projects to Asana (Issue #99, design.md 5 章 "上げる流れ",
 // "手元のプロジェクトを上げる流れ").
@@ -129,7 +139,8 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 		out.DroppedFields, out.SubtaskProjects = plan.dropped, plan.subProj
 		localOf := map[string]string{}
 		for i, t := range send {
-			nt := task.NewTask{Name: t.Name, DueOn: t.DueOn, StartOn: t.StartOn}
+			// its kind goes with it (Issue #293): a milestone is created as one in Asana
+			nt := task.NewTask{Name: t.Name, DueOn: t.DueOn, StartOn: t.StartOn, Subtype: subtypeToSend(t.ResourceSubtype)}
 			if t.NotesMD != "" {
 				nt.HTMLNotes, nt.Notes = in.TaskNotes(t.NotesMD)
 			}
@@ -144,6 +155,9 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				nt.ParentGID = localOf[t.ParentGID]
 			}
 			local, err := createTaskTx(w.ctx, w.tx, nt, t.Completed, now)
+			if errors.Is(err, task.ErrMilestoneStart) { // (only from a backup restored as it was)
+				return i18n.Errorf(tSendMilestoneStart, t.GID, t.Name, err)
+			}
 			if err != nil {
 				return fmt.Errorf("task %s (%s): %w", t.GID, t.Name, err)
 			}
@@ -156,7 +170,8 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			}
 			vj, err := json.Marshal(readmodel.DeskSentValues{Name: nt.Name, HTMLNotes: nt.HTMLNotes, Notes: nt.Notes,
 				Completed: t.Completed, DueOn: nt.DueOn, StartOn: nt.StartOn, NotesMD: t.NotesMD,
-				Fields: plan.sentFields(t.GID), KeptFields: plan.kept[t.GID]})
+				ResourceSubtype: desk.SubtypeOf(t.ResourceSubtype),
+				Fields:          plan.sentFields(t.GID), KeptFields: plan.kept[t.GID]})
 			if err != nil {
 				return err
 			}
@@ -430,7 +445,7 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 		if err := repointSendTx(w.ctx, w.tx, deskRef(g), gid.PlaceAsana, real, w.at); err != nil {
 			return err
 		}
-		if err := w.log(desk.ActionSendProject, g, g, p.Name); err != nil {
+		if err := w.logRow(activityRow{action: desk.ActionSendProject, target: g, project: g, name: p.Name, sentTo: real}); err != nil {
 			return err
 		}
 		return w.moveMemosOut(g)

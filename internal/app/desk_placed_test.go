@@ -116,8 +116,8 @@ func TestDeskPlacedHere(t *testing.T) {
 	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Assignee: &me}); err == nil {
 		t.Error("an assignee on a local-only task: no error")
 	}
-	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Subtype: "milestone"}); err == nil {
-		t.Error("a type on a local-only task: no error") // (Issue #280)
+	if _, err := e.tasks().CreateHere(e.ctx, app.CreateHereInput{Name: "x", Project: "p1", Local: true, Subtype: "approval"}); err == nil {
+		t.Error("an approval on a local-only task: no error") // a task or a milestone only (Issue #293)
 	}
 	e.noOutbox()
 

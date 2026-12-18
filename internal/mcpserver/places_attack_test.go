@@ -300,7 +300,7 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 	var d WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "手元", "project": p.ProjectGID}, &d)
 
-	const taskTail = " cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first"
+	const taskTail = " cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first"
 	const projTail = " cannot be set on a local-only project (supported: name, notes, color, archived); send_to_asana it first"
 	for _, tc := range []struct {
 		args map[string]any
@@ -312,7 +312,6 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 		{map[string]any{"add_followers": []string{"me"}}, "followers"},
 		{map[string]any{"liked": false}, "liked"},
 		{map[string]any{"remove_projects": []string{"p1"}}, "projects"},
-		{map[string]any{"resource_subtype": "milestone"}, "resource_subtype"},
 		{map[string]any{"custom_type": "x"}, "custom_type"},
 		{map[string]any{"custom_type_status": "x"}, "custom_type_status"},
 		{map[string]any{"approval_status": "approved"}, "approval_status"},
@@ -325,7 +324,7 @@ func TestPlacesMCPUnsupportedWords(t *testing.T) {
 			"assignee": "u2", "add_tags": []string{"a"}, "add_followers": []string{"me"}, "liked": true, "add_projects": []string{"p1"},
 			"resource_subtype": "approval", "custom_type": "x", "custom_type_status": "x", "approval_status": "approved",
 			"add_dependencies": []string{"t1"}, "add_dependents": []string{"t1"}, "custom_fields": map[string]any{"a": 1},
-		}, "assignee, tags, followers, liked, projects, resource_subtype, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields"},
+		}, "assignee, tags, followers, liked, projects, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields"},
 	} {
 		args := map[string]any{"gid": d.TaskGID}
 		for k, v := range tc.args {

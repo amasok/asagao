@@ -45,7 +45,7 @@ func TestRefuseUnsupportedTask(t *testing.T) {
 	if !errors.As(err, &de) || !errors.Is(err, ErrDeskUnsupported) {
 		t.Fatalf("want DeskUnsupportedError, got %v", err)
 	}
-	want := "task desk:1: assignee, tags, dependents, custom_fields cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first"
+	want := "task desk:1: assignee, tags, dependents, custom_fields cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first"
 	if err.Error() != want {
 		t.Errorf("got  %q\nwant %q", err.Error(), want)
 	}

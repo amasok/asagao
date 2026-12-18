@@ -471,9 +471,28 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
 	}
 	l := m.lang
 	body := []string{tDeskArrow.F(l, c.task.Name, c.deskDestination())}
-	what := ""
-	if subs > 0 {
+	// A milestone stays one, and the subtasks that are milestones are counted (Issue #293,
+	// design.md 6.4); the first of p.Tasks is the task itself.
+	what, milestones := "", 0
+	if p != nil {
+		for _, t := range p.Tasks[min(1, len(p.Tasks)):] {
+			if t.ResourceSubtype == desk.SubtypeMilestone {
+				milestones++
+			}
+		}
+	}
+	switch {
+	case milestones > 0:
+		what = tDeskAlsoMilestones.N(l, subs, subs, milestones)
+	case subs > 0:
 		what = tDeskAlsoSubtasks.N(l, subs, subs)
+	}
+	if p != nil && len(p.Tasks) > 0 && p.Tasks[0].ResourceSubtype == desk.SubtypeMilestone {
+		if what == "" {
+			what = tDeskSendMilestone.In(l)
+		} else {
+			what = tDeskTwoSentences.F(l, tDeskSendMilestone.In(l), what)
+		}
 	}
 	if comments > 0 {
 		stay := tDeskCommentsStay.N(l, comments, comments)

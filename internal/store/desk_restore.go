@@ -121,14 +121,21 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 			position = 0 // last, below
 			out.Moved = append(out.Moved, t.GID)
 		}
+		// Its kind (Issue #293, design.md 4 章): a backup written before the desk had kinds
+		// has none, and one edited by hand may have any: a task unless it is a milestone,
+		// and a milestone without a start date (as Asana keeps one).
+		subtype, startOn := desk.SubtypeOf(t.ResourceSubtype), t.StartOn
+		if subtype == desk.SubtypeMilestone {
+			startOn = ""
+		}
 		if _, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md, completed,
-			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for)
+			completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for, resource_subtype)
 			VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 				CASE WHEN ?11 > 0 THEN ?11 ELSE (SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks
 					WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4) END,
-				?12, ?13, ?14, ?15, ?16)`,
-			t.GID, project, section, parent, t.Name, t.NotesMD, t.Completed, t.CompletedAt, t.DueOn, t.StartOn,
-			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.MemoFor); err != nil {
+				?12, ?13, ?14, ?15, ?16, ?17)`,
+			t.GID, project, section, parent, t.Name, t.NotesMD, t.Completed, t.CompletedAt, t.DueOn, startOn,
+			position, t.CreatedAt, t.CreatedBy, w.at, w.by, t.MemoFor, subtype); err != nil {
 			return err
 		}
 		if err := restoreSendTx(w.ctx, w.tx, deskRef(t.GID), deskTaskSentRow(t), w.at); err != nil {

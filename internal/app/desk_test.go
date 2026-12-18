@@ -421,9 +421,10 @@ func TestDeskUnsupported(t *testing.T) {
 			errHas []string
 		}{name, err, has})
 	}
-	_, err := e.tasks().ResolveUpdateFor(e.ctx, g, app.UpdateTaskInput{Subtype: ptr("milestone"), Assignee: ptr("hanako"), Liked: ptr(true)})
-	add("subtype, assignee, liked", err, "task "+g+": assignee, resource_subtype, liked cannot be set on a local-only task",
-		"supported: name, notes, completed, due_on, start_on", "send_to_asana")
+	// a milestone is a local-only task's own (Issue #293); an approval is not
+	_, err := e.tasks().ResolveUpdateFor(e.ctx, g, app.UpdateTaskInput{Subtype: ptr("milestone"), Approval: ptr("approved"), Assignee: ptr("hanako"), Liked: ptr(true)})
+	add("subtype, approval, assignee, liked", err, "task "+g+": assignee, approval_status, liked cannot be set on a local-only task",
+		"supported: name, notes, completed, due_on, start_on, resource_subtype", "send_to_asana")
 	_, err = e.relations().Resolve(e.ctx, g, app.RelationsInput{AddTags: []string{"急ぎ"}, AddFollowers: []string{"me"}})
 	add("tags and followers", err, "tags, followers cannot be set on a local-only task")
 	_, err = e.relations().ResolveFields(e.ctx, g, map[string]any{"優先度": "高"})

@@ -124,13 +124,25 @@ func TestQuickAddInProject(t *testing.T) {
 	}
 }
 
-// A local-only task has no type: type: stays in the name, and TypeKept says so.
+// A local-only task is a task or a milestone (Issue #293, design.md 3.3): type: of one of
+// them is read and taken out of the name; any other type: stays in it, and TypeKept says so.
 func TestParseQuickAddDatesType(t *testing.T) {
-	r, kept := ParseQuickAddDates("メモ type:milestone 明日", now)
-	if r.Name != "メモ type:milestone" || r.Due != "2026-11-17" || !r.TypeKept || kept || r.Subtype != "" {
-		t.Errorf("%+v kept %v", r, kept)
-	}
-	if r, _ := ParseQuickAddDates("メモ 明日", now); r.TypeKept {
-		t.Errorf("%+v", r)
+	for _, tc := range []struct {
+		line, name, due, subtype string
+		typeKept                 bool
+	}{
+		{"メモ type:milestone 明日", "メモ", "2026-11-17", "milestone", false},
+		{"設計の合意 2026-12-20 type:milestone", "設計の合意", "2026-12-20", "milestone", false},
+		{"メモ type:マイルストーン", "メモ", "", "milestone", false},
+		{"メモ type:task", "メモ", "", "default_task", false},
+		{"メモ type:approval 明日", "メモ type:approval", "2026-11-17", "", true},
+		{"メモ type:バグ", "メモ type:バグ", "", "", true},
+		{"メモ type:task type:milestone", "メモ type:task", "", "milestone", true},
+		{"メモ 明日", "メモ", "2026-11-17", "", false},
+	} {
+		r, kept := ParseQuickAddDates(tc.line, now)
+		if r.Name != tc.name || r.Due != tc.due || r.Subtype != tc.subtype || r.TypeKept != tc.typeKept || kept {
+			t.Errorf("%q: %+v kept %v", tc.line, r, kept)
+		}
 	}
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と承認の結果の行 (`approval_sent` など、Issue #292)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 ## Requirements
 
@@ -27,8 +27,8 @@
 - **THEN** どちらも成功し、`task list --where local` に出る
 
 ### Requirement: ローカルのタスクで使える項目
-ローカルのタスクは名前・説明 (Markdown)・完了・期日・開始日・親・セクション・並び・コメントを持つ (MUST)。それ以外 (担当者・タグ・フォロワー・カスタムフィールド・依存・添付・作業時間・いいね・承認・カスタムタイプ・複製・テンプレート) をローカルに使おうとしたら、使える項目と `send_to_asana` を挙げたエラーにし、何も変えない。MCP の `assignee: "me"` だけは何もせずに受け付ける。
-根拠: 実装で書く
+ローカルのタスクは名前・説明 (Markdown)・完了・期日・開始日・種類 (タスクかマイルストーン)・親・セクション・並び・コメントを持つ (MUST)。それ以外 (担当者・タグ・フォロワー・カスタムフィールド・依存・添付・作業時間・いいね・承認・カスタムタイプ・複製・テンプレート) をローカルに使おうとしたら、使える項目と `send_to_asana` を挙げたエラーにし、何も変えない。MCP の `assignee: "me"` だけは何もせずに受け付ける。
+根拠: 実装で書く。種類は Issue #293 (design.md 2 章)
 
 #### Scenario: タグを付けようとする
 - **WHEN** MCP の `update_task` にローカルのタスクの gid と `add_tags` を渡す
@@ -37,6 +37,10 @@
 #### Scenario: ローカルのタスクを複製しようとする
 - **WHEN** MCP の `duplicate_task` にローカルのタスクの gid を渡す
 - **THEN** 「works on Asana only」を含むエラーになり、Asana に問い合わせない
+
+#### Scenario: ローカルに承認のタスクを作ろうとする
+- **WHEN** MCP の `create_task` を `local_only: true`・`resource_subtype: "approval"` で呼ぶ
+- **THEN** ローカルのタスクはタスクとマイルストーンだけだというエラーになり、何も作らない
 
 ### Requirement: 作り先の決め方
 タスクの作成は、親がローカルならローカルに作る (MUST)。`local_only` (CLI は `--local-only`) を指定したら、プロジェクトの名前をローカルのプロジェクトの中だけから解決し、省いたら「作業メモ」(`desk_meta` に覚えた gid。無ければ同じトランザクションで作る) に作る。`local_only` を指定しないときは、プロジェクトの名前を Asana のプロジェクトの中だけから解決し、今までどおり Asana に作る (ローカルのプロジェクトの `desk:` の gid を渡したときだけローカル)。`local_only` と Asana の親を一緒に指定したらエラーにする。
@@ -689,3 +693,107 @@ MCP から書いた発言の書き手は、クライアントの名乗りにか�
 #### Scenario: 止めている間に 600 回変わった
 - **WHEN** `watch` を止めている間にローカルへの変更が 600 回あり、同じ `--state` で起動する
 - **THEN** 先頭に `{"source":"local","op":"gap",…}` が出て、続けて残っている行がどれも 1 回ずつ出る
+
+### Requirement: 承認の結果をローカルの動きに残す
+承認が送れた (`done`)・捨てられた (`discarded`)・失敗した (`failed`)・送る前の確かめで止まった (`held`) とき、状態を変えるのと同じトランザクションで、ローカルの動き (`desk_activity`) に `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` の行を 1 つ足す (MUST)。行の項目は `seq`・`at`・`op`・`approval_id`・`kind`・`task_gid`・`sent_to` (あれば)・`project_gids`・`by` だけで、承認の要約・失敗の理由・名前・本文は `local activity --json`・`watch --jsonl`・MCP の `list_local_activity` に出さない。状態が変わらない呼び出しでは足さない。`task_gid` に `local:` の仮の gid は出さない。
+根拠: Issue #292 (design.md 3 章)
+
+#### Scenario: 承認待ちを捨てる
+- **WHEN** エージェントが `--require-approval` で積んだ `update_task` を、TUI で捨てたあと、見張る側が前の `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
+- **THEN** `{"op":"approval_rejected","approval_id":"apv_…","kind":"update_task","task_gid":"<タスクの gid>","by":"tui",…}` の行が 1 つ返り、要約も名前も出ない
+
+#### Scenario: 昇格の承認を捨てる
+- **WHEN** ローカルのプロジェクト `desk:0b1c…` のタスク `desk:8f3a…` を `send_to_asana` で積んだ承認を、TUI で捨てる
+- **THEN** `approval_rejected` の行の `task_gid` は `desk:8f3a…`、`project_gids` は `["desk:0b1c…"]`
+
+#### Scenario: 同じ失敗を 2 回知らせない
+- **WHEN** すでに `failed` の承認に、送信がもう一度失敗を伝える
+- **THEN** `approval_failed` の行は増えない
+
+#### Scenario: 取り消された状態の変更
+- **WHEN** 承認を捨てるトランザクションが途中で失敗する
+- **THEN** `approval_rejected` の行は残らない
+
+### Requirement: 消える承認と捨てる承認の行
+初期化や GitHub のログアウトで承認待ち・保留の承認が消えるときは、`approval_rejected` (`by: "system"`) を同じトランザクションで足す (MUST)。その `task_gid`・`project_gids` は、キャッシュの表や outbox を消す前に集めたものにする。捨てる行の `task_gid`・`project_gids` は、取り消しを始める前に決める。最後の状態は `approval_sent` と `approval_rejected` で、`approval_failed`・`approval_held` のあとには承認し直しで `approval_sent` が来うる。
+根拠: Issue #292 (design.md 2.2・3.2)
+
+#### Scenario: 初期化で承認待ちが消える
+- **WHEN** 承認待ちの承認がある store を `asagao reset` で初期化する
+- **THEN** 消える承認ごとに `approval_rejected` (`by: "system"`) の行が 1 つ出る、`project_gids` は消える前のタスクのプロジェクト
+
+### Requirement: 送ったときの前と後の gid を載せる
+ローカルのタスクを Asana (または GitHub) に送ってできたとき、ローカルの動きの `sent` の行と、その送りの承認の `approval_sent` の行は、`task_gid` に送ったローカルのタスクの `desk:` の gid を、`sent_to` に作った先の gid を載せる (MUST)。いちばん上のタスクが送れていれば、承認がそのあと失敗・保留・捨てられても、その行は `sent_to` を載せる。ローカルのプロジェクトを上げた `send_project` の行は `sent_to` に作った Asana のプロジェクトの gid を載せる。
+根拠: Issue #292 (design.md 3.2・4 章)
+
+#### Scenario: 承認した昇格が送れる
+- **WHEN** エージェントが `send_to_asana` で `desk:8f3a…` を承認待ちに積み、人が TUI で承認して送れる
+- **THEN** `watch --jsonl` に `op: "sent"` と `op: "approval_sent"` の行がこの順に出て、どちらも `task_gid: "desk:8f3a…"` と、作った Asana の gid の `sent_to` を持つ
+
+### Requirement: ローカルの動きの行にプロジェクトの gid を載せる
+ローカルの動きのどの行にも `project_gids` (書いた時点で、その行の対象が属するローカルと Asana のプロジェクトの gid) を載せる (MUST)。プロジェクトを持たないローカルのタスク (Asana のタスクの下に付けたもの) と Asana のタスクの会話の行は、親をたどって着いた Asana のタスクの所属を載せる。消す行は消す前に決める。この変更より前の行は、`project_gid` があれば `[project_gid]` として返す。今の `project_gid` の項目は変えない。
+根拠: Issue #292 (design.md 5.1)
+
+#### Scenario: Asana のタスクの下のローカルのサブタスク
+- **WHEN** Asana のプロジェクト `1201111111111` のタスクの下に付けたローカルのタスクの下のサブタスクを完了にする
+- **THEN** その行の `project_gids` は `["1201111111111"]`
+
+### Requirement: ローカルの動きをプロジェクトで絞る
+`asagao local activity` と `asagao watch` は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_local_activity` は `projects` を受け、`project_gids` に渡したどれかがある行と `op: "gap"` の行だけを出す (MUST)。名前は起動のときに Asana とローカルのプロジェクトから gid にし、見つからない (`desk:` の gid もローカルのプロジェクトにあるかを確かめる) ならエラーにして何も読まない。値は 1 つ 256 バイトまで。`--after` では、絞って出さなかった行の分も `next_after` を進める。
+根拠: Issue #292 (design.md 6 章)
+
+#### Scenario: 1 つのプロジェクトだけ見張る
+- **WHEN** `asagao watch --jsonl --project desk:0b1c…` が動いている間に、そのプロジェクトのタスクのサブタスクと、ほかのプロジェクトのタスクに書く
+- **THEN** サブタスクの行だけが出る
+
+#### Scenario: 当たる行が無い読み
+- **WHEN** `--after 1040 --limit 10 --project <gid>` で読み、1041〜1060 のどれもそのプロジェクトに当たらない
+- **THEN** `items` は空、`next_after` は 1050、`has_more: true`
+
+### Requirement: ローカルのマイルストーン
+ローカルのタスクは種類 `default_task` か `milestone` を持ち、MCP の `create_task` (`local_only` か `desk:` の置き先)・`update_task`、CLI の `task create --local-only --type`・`task type`、TUI のクイック追加の `type:<種類>` と詳細の「種類」で決められなければならない (MUST)。今あるローカルのタスクは `default_task` とする。`get_task`・`list_tasks`・`task show --json`・`task list --json` のローカルの行は、その種類を `resource_subtype` で返す。`--allow-write` で許可を絞ったサーバーでは、ローカルの作成の種類も `update_task` の `resource_subtype` の許可に従う。
+根拠: Issue #293 (design.md 2・3・4 章)
+
+#### Scenario: ローカルにマイルストーンを作る
+- **WHEN** MCP の `create_task` を `local_only: true`・`resource_subtype: "milestone"`・`due_on: "2026-12-20"` で呼ぶ
+- **THEN** ローカルにマイルストーンができ、`get_task` はその gid に `resource_subtype: "milestone"` を返し、Asana には何も積まない
+
+### Requirement: ローカルのマイルストーンは開始日を持てない
+ローカルのマイルストーンは、Asana と同じく開始日を持ってはならない (MUST NOT)。開始日付きのマイルストーンの作成、マイルストーンへの開始日の設定、開始日のあるタスクのマイルストーンへの変更 (同じ呼び出しで開始日を消すときを除く) は、何も変えずに断る。期日は要らない。
+根拠: Issue #293 (design.md 2.2)
+
+#### Scenario: 開始日付きで作ろうとする
+- **WHEN** `asagao task create 設計の合意 --local-only --type milestone --start 12/18 --due 12/20` を実行する
+- **THEN** マイルストーンは開始日を持てないというエラーで終わり、何も作らない
+
+#### Scenario: 開始日のあるタスクをマイルストーンにする
+- **WHEN** 開始日のあるローカルのタスクに `update_task {resource_subtype: "milestone"}` を呼び、次に `update_task {resource_subtype: "milestone", start_on: ""}` を呼ぶ
+- **THEN** 1 回目は何も変えずに断り、2 回目は開始日が消えてマイルストーンになる
+
+### Requirement: 上げるときに種類を保つ
+`send_to_asana` (CLI の `task send`、TUI の `~`) は、上げるタスクとサブタスクのそれぞれを、ローカルの種類のまま Asana に作らなければならない (MUST)。マイルストーンは作成の 1 回の呼び出しで `resource_subtype: milestone` にし、作ったあとに変えない。`dry_run` (タスクとプロジェクトを上げるときの両方) は上げるタスクと残るサブタスクのそれぞれに `resource_subtype` を返す。上げたときの種類を送った記録に残し、上げられずにローカルに戻るときは、その間に変えた種類がタスクかマイルストーンなら書き戻し、それ以外なら上げたときの種類のまま残す。`copy_to_local` は Asana のマイルストーンをマイルストーンのまま写し、承認とカスタムタイプは普通のタスクとして写して `dropped` に `resource_subtype` を入れる。`send_to_github` は種類を運ばない。
+根拠: Issue #293 (design.md 5 章)
+
+#### Scenario: マイルストーンをサブタスクごと上げる
+- **WHEN** サブタスク 2 件 (うち 1 件がマイルストーン) を持つローカルのマイルストーンを `send_to_asana {"gid": "desk:…", "project": "API 移行"}` で上げる
+- **THEN** Asana への 3 件の作成のうち、根とそのサブタスクの 2 件が `resource_subtype: milestone` で作られ、もう 1 件には種類が付かない
+
+#### Scenario: 下見に種類が出る
+- **WHEN** ローカルのマイルストーンに `send_to_asana` を `dry_run: true` で呼ぶ
+- **THEN** 何も積まずに、`dry_run.tasks` のそのタスクに `resource_subtype: "milestone"` が出る
+
+#### Scenario: Asana のマイルストーンを写す
+- **WHEN** Asana のマイルストーンに `copy_to_local` を呼ぶ
+- **THEN** ローカルにマイルストーンとして写り、`dropped` に `resource_subtype` は入らない
+
+### Requirement: TUI でローカルのマイルストーンを示す
+TUI は、ローカルのマイルストーンを、一覧・ボード (複数行と 1 行のカード)・タイムラインで Asana のマイルストーンと同じく名前の頭の金色の `◆` で示し (Asana のタスクに混じるときは、カードでも `⌂` のあと)、詳細に「種類」を出さなければならない (MUST)。詳細の「種類」の選び窓は、ローカルのタスクではタスクとマイルストーンだけを並べる。上げる確認は、マイルストーンのまま上げることと、サブタスクのうちのマイルストーンの数を書く。
+根拠: Issue #293 (design.md 6 章)
+
+#### Scenario: ローカルのプロジェクトの一覧
+- **WHEN** ローカルのマイルストーンと普通のタスクがあるローカルのプロジェクトを開く
+- **THEN** マイルストーンの行だけ、名前の頭に `◆` が付く
+
+#### Scenario: 種類を選ぶ
+- **WHEN** ローカルのタスクの詳細で「種類」に `enter` を押す
+- **THEN** 選び窓には「タスク」と「マイルストーン」だけが出る

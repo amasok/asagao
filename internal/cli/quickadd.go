@@ -42,7 +42,7 @@ func newQuickAddJSON(l i18n.Lang, q usecase.QuickAddResult) *quickAddJSON {
 // project does not resolve).
 func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) (*usecase.QuickAddResult, error) {
 	if o.localOnly || usecase.LocalOnly(o.parent) || usecase.LocalOnly(o.project) || usecase.LocalOnly(o.section) {
-		// a local-only task has no type: type: stays in the name, as in the TUI (Issue #280)
+		// a local-only task is a task or a milestone: any other type: stays in the name, as in the TUI (Issue #293)
 		return readQuickAddLocal(o, now)
 	}
 	var project string
@@ -85,17 +85,23 @@ func readQuickAdd(ctx context.Context, st *Local, o *createOpts, now time.Time) 
 }
 
 // readQuickAddLocal is readQuickAdd for a local-only task (--local-only, or a desk: parent,
-// project or section): as the TUI's, only the due date is read (app.ParseQuickAddDates);
-// @name, #tag and type:… stay in the name (a local-only task has none of them), and
-// MarksKept and TypeKept say so.
+// project or section): as the TUI's, the due date and a type: of a task or a milestone are
+// read (app.ParseQuickAddDates, Issue #293); @name, #tag and any other type:… stay in the
+// name (a local-only task has none of them), and MarksKept and TypeKept say so.
 func readQuickAddLocal(o *createOpts, now time.Time) (*usecase.QuickAddResult, error) {
 	q, _ := usecase.ParseQuickAddDates(o.name, now)
 	if q.Due != "" && o.due != "" {
 		return nil, i18n.Errorf(tQuickDue)
 	}
+	if q.Subtype != "" && o.subtype != "" {
+		return nil, i18n.Errorf(tQuickType)
+	}
 	o.name = q.Name
 	if q.Due != "" {
 		o.due = q.Due
+	}
+	if q.Subtype != "" {
+		o.subtype = q.Subtype
 	}
 	return &q, nil
 }

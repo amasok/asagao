@@ -57,7 +57,7 @@ func TestCreateTaskWithFieldsRefusals(t *testing.T) {
 		{"fields on a subtask", map[string]any{"project": "", "parent": "t1", "custom_fields": map[string]any{"優先度": "高"}}, "custom_fields"},
 		{"custom type without a project", map[string]any{"project": "", "resource_subtype": "バグ"}, "resource_subtype"},
 		{"too long a text", map[string]any{"custom_fields": map[string]any{"メモ": strings.Repeat("a", 1025)}}, "custom_fields"},
-		{"type of a local-only task", map[string]any{"project": "", "local_only": true, "resource_subtype": "milestone"}, "resource_subtype"},
+		{"an approval on a local-only task", map[string]any{"project": "", "local_only": true, "resource_subtype": "approval"}, `resource_subtype: `}, // a task or a milestone only (Issue #293)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := seedFields(t)

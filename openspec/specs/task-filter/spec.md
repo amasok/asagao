@@ -2,7 +2,7 @@
 
 ## Purpose
 
-タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えること (Issue #270) と、CLI・MCP で返事待ちのタスクだけに絞ること (`--awaiting-reply`・`awaiting_reply`、Issue #282) もここで決める。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
+タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えること (Issue #270) と、CLI・MCP で返事待ちのタスクだけに絞ること (`--awaiting-reply`・`awaiting_reply`、Issue #282) もここで決める。種類での絞り込みにローカルのマイルストーンを入れること (Issue #293) もここ。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
 
 ## Requirements
 
@@ -157,3 +157,11 @@ TUI の状態の絞り込み (`f`) の一覧は、状態とは別の組として
 #### Scenario: limit より多い返事待ち
 - **WHEN** 返事待ちが Asana のタスクに 3 件、ローカルのタスクに 3 件あり、`list_tasks {awaiting_reply: true, limit: 2}` を呼ぶ
 - **THEN** 置き場所にかかわらず、最後の AI の発言の新しい 2 件が返る
+
+### Requirement: 種類で絞るとローカルのマイルストーンも入る
+MCP の `list_tasks {resource_subtype: …}`・CLI の `task list --type`・ビューの種類の条件で `milestone` か `default_task` を選んだときは、ローカルのタスクも、その種類のものを返さなければならない (MUST)。`approval` とカスタムタイプで絞るときは、ローカルのタスクを読まない (ローカルはその種類を持たない)。
+根拠: Issue #293 (design.md 4 章)
+
+#### Scenario: マイルストーンで絞る
+- **WHEN** Asana のマイルストーンとローカルのマイルストーンと、ローカルの普通のタスクがあるときに `list_tasks {resource_subtype: "milestone"}` を呼ぶ
+- **THEN** 2 つのマイルストーンが返り、ローカルの普通のタスクは返らない

@@ -32,7 +32,9 @@ const (
 	ByCLI      = "cli"
 	ByCLIAgent = "cli:agent"
 	ByMCP      = "mcp"
-	mcpPrefix  = "mcp:"
+	// ByWeb is asagao web, as who approved an approval (its activity row, Issue #292).
+	ByWeb     = "web"
+	mcpPrefix = "mcp:"
 )
 
 // ByMCPClient is who an MCP client is, by the name it gave (ByMCP for none). The name is
@@ -204,6 +206,14 @@ const (
 	// as the user confirmed it, or by an agent by itself (counted: MaxAgentSendsPerHour).
 	ActionSendComment     Action = "send_comment"
 	ActionSendCommentAuto Action = "send_comment_auto"
+	// What became of an approval of an agent's writes (Issue #292, design 3 章): sent
+	// (done), thrown away (by the user, or by a reset or a logout), refused by the service
+	// (failed) or stopped by the check before sending (held). The row's target is the
+	// approval's first task.
+	ActionApprovalSent     Action = "approval_sent"
+	ActionApprovalRejected Action = "approval_rejected"
+	ActionApprovalFailed   Action = "approval_failed"
+	ActionApprovalHeld     Action = "approval_held"
 )
 
 // What an activity row is about (ActivityTarget): the field its target_gid goes in when the
@@ -328,13 +338,18 @@ type Kept struct {
 	SentDueOn, DueOn         string
 	SentStartOn, StartOn     string
 	SentCompleted, Completed bool
+	// The kinds (resource_subtype): a send recorded before the desk had kinds has "",
+	// which is an ordinary task (SubtypeOf).
+	SentSubtype, Subtype string
 }
 
 // Changed reports whether the desk has anything the Asana task does not.
 func (k Kept) Changed() bool {
 	return k.SentName != k.Name || k.SentNotesMD != k.NotesMD || k.SentDueOn != k.DueOn ||
-		k.SentStartOn != k.StartOn || k.SentCompleted != k.Completed
+		k.SentStartOn != k.StartOn || k.SentCompleted != k.Completed || k.subtypeChanged()
 }
+
+func (k Kept) subtypeChanged() bool { return SubtypeOf(k.SentSubtype) != SubtypeOf(k.Subtype) }
 
 // KeptNotes is what the memo task keeps of k: the description written on the desk, and a
 // list of the other values the desk changed, in l ("" when nothing changed).
@@ -369,6 +384,9 @@ func KeptNotes(l i18n.Lang, k Kept) string {
 	}
 	if k.SentCompleted != k.Completed {
 		lines = append(lines, tKeptCompleted.F(l, done(k.Completed), done(k.SentCompleted)))
+	}
+	if k.subtypeChanged() {
+		lines = append(lines, tKeptSubtype.F(l, task.SubtypeLabel(l, SubtypeOf(k.Subtype)), task.SubtypeLabel(l, SubtypeOf(k.SentSubtype))))
 	}
 	var parts []string
 	if k.SentNotesMD != k.NotesMD && strings.TrimSpace(k.NotesMD) != "" {
@@ -449,7 +467,44 @@ const ProjectSectionsHold = 2 * time.Minute
 
 // TaskFields are the fields a local-only task has (as the MCP tools name them): what the
 // errors for the others list as supported.
-var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on"}
+var TaskFields = []string{"name", "notes", "completed", "due_on", "start_on", "resource_subtype"}
+
+// The kinds (resource_subtype) a local-only task can have (Issue #293, design.md 2.1): an
+// ordinary task and a milestone. An approval has a state Asana's approvers decide, and a
+// custom type belongs to an Asana project, so neither is kept on the desk.
+const (
+	SubtypeDefault   = "default_task"
+	SubtypeMilestone = task.SubtypeMilestone
+)
+
+// CheckSubtype reports whether s can be a local-only task's kind ("" is an ordinary task).
+func CheckSubtype(s string) error {
+	switch s {
+	case "", SubtypeDefault, SubtypeMilestone:
+		return nil
+	}
+	// what was given comes from an agent: only its start is said back (%q quotes it)
+	if r := []rune(s); len(r) > maxSubtypeEcho {
+		s = string(r[:maxSubtypeEcho]) + "…"
+	}
+	return i18n.Errorf(tSubtypeLocal, ErrSubtype, s)
+}
+
+// maxSubtypeEcho is how many characters of a refused kind its error says back.
+const maxSubtypeEcho = 40
+
+// ErrSubtype is wrapped by the error for a kind a local-only task cannot have.
+var ErrSubtype = i18n.Errorf(tSubtypeNotLocal)
+
+// SubtypeOf is the kind a local-only task keeps for s: a milestone, or else an ordinary
+// task ("" from a send recorded before the desk had kinds, and a value written by hand
+// in a backup file, read as one).
+func SubtypeOf(s string) string {
+	if s == SubtypeMilestone {
+		return SubtypeMilestone
+	}
+	return SubtypeDefault
+}
 
 // ProjectFields are the fields of a local-only project that can be changed.
 var ProjectFields = []string{"name", "notes", "color", "archived"}
@@ -470,14 +525,22 @@ type NewTask struct {
 	DueOn      string
 	StartOn    string
 	Completed  bool
+	Subtype    string // "" and default_task: an ordinary task; milestone (CheckSubtype)
 }
 
-// Check reports what is wrong with nt (its name, its notes, its dates).
+// Check reports what is wrong with nt (its name, its notes, its kind, its dates: a
+// milestone has no start date, as in Asana).
 func (nt NewTask) Check() error {
 	if err := checkName(nt.Name); err != nil {
 		return err
 	}
 	if err := checkNotes(nt.NotesMD); err != nil {
+		return err
+	}
+	if err := CheckSubtype(nt.Subtype); err != nil {
+		return err
+	}
+	if err := task.CheckMilestoneStart(SubtypeDefault, "", map[string]any{"start_on": nt.StartOn, "resource_subtype": SubtypeOf(nt.Subtype)}); err != nil {
 		return err
 	}
 	return checkDates(nt.StartOn, nt.DueOn, false)
@@ -492,13 +555,15 @@ type TaskChanges struct {
 	DueOn     *string
 	StartOn   *string
 	Completed *bool
+	Subtype   *string // default_task or milestone (CheckSubtype; "" is default_task)
 
 	ReadChangedAt string
 }
 
 // Empty reports whether c changes nothing.
 func (c TaskChanges) Empty() bool {
-	return c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Completed == nil
+	return c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Completed == nil &&
+		c.Subtype == nil
 }
 
 // CheckText reports what is wrong with the name and notes of c. It needs no task, so
@@ -516,9 +581,24 @@ func (c TaskChanges) CheckText() error {
 	return nil
 }
 
-// Check reports what is wrong with c applied to a task whose dates are startOn and dueOn.
-func (c TaskChanges) Check(startOn, dueOn string) error {
+// Check reports what is wrong with c applied to a task whose dates are startOn and dueOn
+// and whose kind is subtype: a milestone has no start date (task.CheckMilestoneStart, the
+// same rule as for an Asana task).
+func (c TaskChanges) Check(startOn, dueOn, subtype string) error {
 	if err := c.CheckText(); err != nil {
+		return err
+	}
+	changes := map[string]any{}
+	if c.Subtype != nil {
+		if err := CheckSubtype(*c.Subtype); err != nil {
+			return err
+		}
+		changes["resource_subtype"] = SubtypeOf(*c.Subtype)
+	}
+	if c.StartOn != nil {
+		changes["start_on"] = *c.StartOn
+	}
+	if err := task.CheckMilestoneStart(SubtypeOf(subtype), startOn, changes); err != nil {
 		return err
 	}
 	if c.StartOn != nil {

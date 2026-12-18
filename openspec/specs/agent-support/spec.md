@@ -1,7 +1,7 @@
 # agent-support Specification
 
 ## Purpose
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279) を書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292) を書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 ## Requirements
 
@@ -436,3 +436,19 @@ CLI `asagao task changes [--after] [--limit] [--json]` と MCP `list_task_change
 #### Scenario: 続きを読む
 - **WHEN** 前に受け取った `next_after` で `list_task_changes` を呼ぶ
 - **THEN** それより後の記録だけが返り、どの行も 1 回ずつ
+
+### Requirement: Asana の変更の記録をプロジェクトで絞る
+CLI `asagao task changes` と `asagao watch` の Asana の分は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_task_changes` は `projects` を受け、`project_gids` に渡したどれかがある行と `op: "gap"` の行だけを返す (MUST)。続きの番号の進め方は `local activity` の `--project` と同じ。
+根拠: Issue #292 (design.md 6 章)
+
+#### Scenario: 別のプロジェクトのタスクの変更
+- **WHEN** `asagao task changes --after 19 --project 1201111111111 --json` で読み、20 の行は別のプロジェクトのタスクの `task_changed`
+- **THEN** 20 の行は返らず、`next_after` は 20 以上になる
+
+### Requirement: 承認の結果を watch で待てることを案内する
+エージェント向けの案内 (`asagao agent-guide` など) は、承認待ちに積んだ書き込みの結果を `asagao watch --jsonl` の `approval_*` の行 (`approval_id` で結ぶ) で待てることを書く (MUST)。
+根拠: Issue #292 (design.md 8 章)
+
+#### Scenario: 案内を読む
+- **WHEN** エージェントが案内を読む
+- **THEN** `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` と `approval_id` で待つ方法が書いてある

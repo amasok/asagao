@@ -377,5 +377,6 @@ func keptOf(t readmodel.DeskTaskRow) string {
 		SentDueOn: sv.DueOn, DueOn: t.DueOn,
 		SentStartOn: sv.StartOn, StartOn: t.StartOn,
 		SentCompleted: sv.Completed, Completed: t.Completed,
+		SentSubtype: sv.ResourceSubtype, Subtype: t.ResourceSubtype,
 	})
 }

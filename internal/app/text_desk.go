@@ -33,7 +33,6 @@ var (
 	tFlagStart             = i18n.New("--start", "--start")
 	tFlagTag               = i18n.New("#タグ", "#tag")
 	tFlagAssignee          = i18n.New("--assignee", "--assignee")
-	tFlagType              = i18n.New("--type", "--type")
 
 	tDeskTaskFields    = i18n.New("ローカルのタスク %s には %s を設定できません（使えるのは %s）。先に task send で Asana に上げてください", "local-only task %s cannot have %s (it can have %s); send it to Asana with task send first")
 	tDeskProjectFields = i18n.New("ローカルのプロジェクト %s には %s を設定できません（使えるのは %s）。先に project send で Asana に上げてください", "local-only project %s cannot have %s (it can have %s); send it to Asana with project send first")
@@ -52,7 +51,7 @@ var (
 	tCreateParentNoLocal   = i18n.New("--parent %s にはローカルのサブタスクを付けられません（付けられるのは、同期した Asana のタスクだけです）", "--parent %s cannot take a local-only subtask (only an Asana task that was synced can)")
 	tCreateLocalSubPlace   = i18n.New("--parent %s のローカルのサブタスクには --project・--section を付けません", "a local-only subtask of --parent %s takes no --project nor --section")
 	tCreateSectionProject  = i18n.New("--section %s はローカルのセクションで、--project %s は Asana のプロジェクトです。両方には入れられません", "--section %s is local-only and --project %s is in Asana; a task cannot be in both")
-	tCreateLocalFields     = i18n.New("ローカルのタスクには %s を設定できません（使えるのは 名前、--notes、--due、--start と、Asana のプロジェクトかタスクに置くときの --field）。Asana に作るか、作ってから task send で Asana に上げてください", "a local-only task cannot have %s (it can have a name, --notes, --due, --start, and --field when placed in an Asana project or task); create it in Asana, or send it there with task send")
+	tCreateLocalFields     = i18n.New("ローカルのタスクには %s を設定できません（使えるのは 名前、--notes、--due、--start、--type (タスクかマイルストーン) と、Asana のプロジェクトかタスクに置くときの --field）。Asana に作るか、作ってから task send で Asana に上げてください", "a local-only task cannot have %s (it can have a name, --notes, --due, --start, --type (task or milestone), and --field when placed in an Asana project or task); create it in Asana, or send it there with task send")
 	tCreateSectionNeedsPrj = i18n.New("--section には --project を付けてください（ローカルのセクションや、同期した Asana のセクションの gid なら不要です）", "--section needs --project (unless it is the gid of a local-only section or of a synced Asana section)")
 	tCreateSectionNotGID   = i18n.New("--section %q は同期した Asana のセクションの gid ではありません。セクションの名前なら --project を付けてください", "--section %q is not the gid of a synced Asana section; a section name needs --project")
 	tCreatePartOfName      = i18n.New("--project: %q に当たるローカルのプロジェクトがありません。Asana のプロジェクトの名前の一部にだけ当たります。Asana のプロジェクトに置くなら、名前をそのまま書くか gid で指定してください", "--project: no local-only project matches %q, and it is only a part of an Asana project's name; give the Asana project's whole name or gid to place the task there")
@@ -133,6 +132,12 @@ var (
 	tActivityAfterNeg = i18n.New("after は 0 以上で指定してください: %d", "after is 0 or more: %d")
 	tActivityBoth     = i18n.New("after と since は一緒に指定できません (since は最初の 1 回だけ、続きは after で読みます)", "after and since cannot go together (since is for the first read only; after reads on)")
 	tActivitySinceBad = i18n.New("since は RFC 3339 の時刻で指定してください (例: 2026-12-15T09:00:00+09:00): %q", "since is an RFC 3339 time (e.g. 2026-12-15T09:00:00+09:00): %q")
+
+	// the projects to narrow to (activity_projects.go, Issue #292)
+	tActivityProjectsMany = i18n.New("プロジェクトは %d 個まで指定できます: %d 個", "at most %d projects can be given: %d")
+	tActivityProjectEmpty = i18n.New("プロジェクトの名前か gid が空です", "a project's name or gid is empty")
+	tActivityProjectLong  = i18n.New("プロジェクトの名前か gid は %d バイトまでです: %d バイト", "a project's name or gid is at most %d bytes: %d")
+	tActivityProjectBad   = i18n.New("プロジェクトの名前か gid に、制御文字か UTF-8 でない文字があります", "a project's name or gid has a control character or is not UTF-8")
 )
 
 // What MCP's notes say of a new local-only task and of a local thread (#184 段 13).

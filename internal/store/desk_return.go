@@ -84,12 +84,13 @@ func (w *deskWrite) insertTask(t readmodel.DeskTaskRow) (string, error) {
 		completedAt = w.at
 	}
 	_, err := w.exec(`INSERT INTO desk_tasks(gid, project_gid, section_gid, parent_gid, name, notes_md,
-		completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for)
+		completed, completed_at, due_on, start_on, position, created_at, created_by, changed_at, changed_by, memo_for,
+		resource_subtype)
 		VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 			(SELECT COALESCE(max(position), 0) + 1 FROM desk_tasks WHERE project_gid = ?2 AND section_gid = ?3 AND parent_gid = ?4),
-			?11, ?12, ?11, ?12, ?13)`,
+			?11, ?12, ?11, ?12, ?13, ?14)`,
 		g, t.ProjectGID, t.SectionGID, t.ParentGID, t.Name, t.NotesMD, t.Completed, completedAt, t.DueOn, t.StartOn,
-		w.at, w.by, t.MemoFor)
+		w.at, w.by, t.MemoFor, desk.SubtypeOf(t.ResourceSubtype))
 	return g, err
 }
 
@@ -262,7 +263,8 @@ func (w *deskWrite) markSentIn(t readmodel.DeskTaskRow, dst gid.Place, real stri
 			return err
 		}
 	}
-	return w.log(action, t.GID, t.ProjectGID, t.Name)
+	// (with where it went, and its projects there too: Issue #292, design 4 章・5.1)
+	return w.logRow(activityRow{action: action, target: t.GID, project: t.ProjectGID, name: t.Name, sentTo: real})
 }
 
 // deskCommentSent is called by replaceLocalStory, in its transaction: the desk comment
@@ -355,6 +357,7 @@ func deskSendOf(ctx context.Context, tx *sql.Tx, op *Op) (bool, error) {
 // cachedValues are a cache task's values that a send of a desk task may have changed.
 type cachedValues struct {
 	name, html, notes, dueOn, startOn string
+	subtype                           string // resource_subtype
 	completed                         bool
 	fields                            map[string][2]string // field gid: value (JSON), display
 }
@@ -453,8 +456,8 @@ func deskReturnSend(ctx context.Context, tx *sql.Tx, local string, action desk.A
 	var cache *cachedValues
 	var c cachedValues
 	err = tx.QueryRowContext(ctx, `SELECT name, COALESCE(html_notes, ''), COALESCE(notes, ''), completed,
-		COALESCE(due_on, ''), COALESCE(start_on, '') FROM tasks WHERE gid = ?`, local).
-		Scan(&c.name, &c.html, &c.notes, &c.completed, &c.dueOn, &c.startOn)
+		COALESCE(due_on, ''), COALESCE(start_on, ''), COALESCE(resource_subtype, '') FROM tasks WHERE gid = ?`, local).
+		Scan(&c.name, &c.html, &c.notes, &c.completed, &c.dueOn, &c.startOn, &c.subtype)
 	if err == nil {
 		cache = &c
 		if c.fields, err = cachedFields(ctx, tx, local); err != nil {
@@ -525,9 +528,27 @@ func (w *deskWrite) returnTask(t readmodel.DeskTaskRow, cache *cachedValues, may
 				set("due_on", cache.dueOn)
 				changed = true
 			}
+			startOn, subtype := t.StartOn, desk.SubtypeOf(t.ResourceSubtype)
 			if cache.startOn != sv.StartOn {
-				set("start_on", cache.startOn)
+				startOn = cache.startOn
 				changed = true
+			}
+			// The kind changed in the cache while it was being sent (Issue #293, design.md
+			// 5.3): written back when the desk can have it; an approval or a custom type is
+			// not, and the kind it was sent as stays. A send recorded before the desk had
+			// kinds has none: an ordinary task.
+			if (cache.subtype == desk.SubtypeDefault || cache.subtype == desk.SubtypeMilestone) &&
+				cache.subtype != desk.SubtypeOf(sv.ResourceSubtype) {
+				subtype = cache.subtype
+				set("resource_subtype", subtype)
+				changed = true
+			}
+			if subtype == desk.SubtypeMilestone && startOn != "" { // a milestone has no start date
+				startOn = ""
+				changed = true
+			}
+			if startOn != t.StartOn {
+				set("start_on", startOn)
 			}
 			if err := w.returnFields(t.GID, cache.fields, sv.Fields); err != nil {
 				return err

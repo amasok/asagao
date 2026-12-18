@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -180,8 +181,11 @@ func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.Awaiti
 	if isGitHubID(f.ProjectGID) {
 		where = WhereGitHub
 	}
-	if f.Subtype != "" && f.Subtype != "default_task" { // only Asana has milestones and approvals (#166)
-		where = where.Without(WhereLocal).Without(WhereGitHub)
+	if f.Subtype != "" && f.Subtype != desk.SubtypeDefault { // GitHub has no kinds (#166)
+		where = where.Without(WhereGitHub)
+		if desk.CheckSubtype(f.Subtype) != nil { // the desk has milestones, not approvals (Issue #293)
+			where = where.Without(WhereLocal)
+		}
 	}
 	var asana, local, items []readmodel.TaskSummary
 	var err error

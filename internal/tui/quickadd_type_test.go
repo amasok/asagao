@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // The create prompt reads type:<種類> (Issue #280 段 2): a task type anywhere, a custom type
@@ -64,7 +65,8 @@ func TestCreateTaskQuickAddCustomType(t *testing.T) {
 	}
 }
 
-// A local-only task has no type: type: stays in the name, and the status line says so.
+// A local-only task is a task or a milestone (Issue #293): type:milestone makes one;
+// type:approval stays in the name, and the status line says so.
 func TestCreateTaskQuickAddTypeOnDesk(t *testing.T) {
 	st := fixtureStore(t)
 	deskNotes(t, st)
@@ -73,7 +75,17 @@ func TestCreateTaskQuickAddTypeOnDesk(t *testing.T) {
 	h.key("a")
 	h.typeText("メモ 明日 type:milestone")
 	h.key("enter")
-	if !strings.Contains(h.m.status, "メモ type:milestone") || !strings.Contains(h.m.status, "種類を持たないので、type: は名前に残しました") {
+	if !strings.Contains(h.m.status, "種類: マイルストーン") || strings.Contains(h.m.status, "type:") {
+		t.Errorf("status %q", h.m.status)
+	}
+	ts, err := st.DeskTasks(context.Background(), readmodel.TaskFilter{Subtype: "milestone"})
+	if err != nil || len(ts) != 1 || ts[0].Name != "メモ" {
+		t.Fatalf("milestones %+v %v", ts, err)
+	}
+	h.key("a")
+	h.typeText("承認 type:approval")
+	h.key("enter")
+	if !strings.Contains(h.m.status, "承認 type:approval") || !strings.Contains(h.m.status, "タスクとマイルストーンだけを選べるので、type: は名前に残しました") {
 		t.Errorf("status %q", h.m.status)
 	}
 }

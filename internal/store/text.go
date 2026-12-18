@@ -45,6 +45,7 @@ var (
 	tTaskNotInProject   = i18n.New("タスク %s はこのプロジェクトに入っていません", "task %s is not in this project")
 	tTaskNameEmpty      = i18n.New("タスク名が空です", "the task name is empty")
 	tCreateTypeBad      = i18n.New("作るタスクの種類 %q は使えません（default_task・milestone・approval、またはカスタムタイプ）", "a task cannot be created with type %q (default_task, milestone, approval, or a custom type)")
+	tSendMilestoneStart = i18n.New("ローカルのタスク %s (%s) は開始日のあるマイルストーンです。開始日を消してから上げ直してください: %w", "local task %s (%s) is a milestone with a start date; remove the start date and send it again: %w")
 	tCreateFieldEmpty   = i18n.New("作るタスクのカスタムフィールド %s に値がありません", "custom field %s of the task to create has no value")
 	tNoWorkspace        = i18n.New("ワークスペースが決まりません（--project または --workspace を指定してください）", "the workspace is not known (give --project or --workspace)")
 	tStartOnFormat      = i18n.New("start_on は YYYY-MM-DD で書いてください: %q", "write start_on as YYYY-MM-DD: %q")

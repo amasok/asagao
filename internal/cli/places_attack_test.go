@@ -222,7 +222,7 @@ func TestPlacesCLIUnsupportedWords(t *testing.T) {
 	}
 	pg := decode[projectWriteResult](t, out).ProjectGID
 
-	const taskTail = " cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first"
+	const taskTail = " cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first"
 	const projTail = " cannot be set on a local-only project (supported: name, notes, color, archived); send_to_asana it first"
 	for _, tc := range []struct {
 		args  []string
@@ -240,7 +240,6 @@ func TestPlacesCLIUnsupportedWords(t *testing.T) {
 		{[]string{"task", "project", d, "--add", "p1"}, "projects"},
 		{[]string{"task", "depend", d, "--add", "t1"}, "dependencies"},
 		{[]string{"task", "depend", d, "--add-dependent", "t1"}, "dependents"},
-		{[]string{"task", "type", d, "milestone"}, "resource_subtype"},
 		{[]string{"task", "approve", d}, "approval_status"},
 	} {
 		_, _, err := run(append([]string{"--json"}, tc.args...)...)

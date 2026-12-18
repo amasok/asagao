@@ -579,16 +579,20 @@ MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachme
 - **THEN** 承認待ちは 1 件で、その中に `create_task` と、カスタムタイプを付ける `update_task` の 2 行がある
 
 ### Requirement: ローカルだけのタスクの作成の種類とフィールド
-ローカルだけのタスクを作るとき、種類は断らなければならない (MUST)。カスタムフィールドは、置いた先が Asana のプロジェクトか Asana のタスクの下なら、その先のフィールドのローカルの値として作成と同じトランザクションで書き、置いた先がローカルのプロジェクトなら断る。どちらも Asana には積まない。
+ローカルだけのタスクを作るとき、種類はタスク (`default_task`) とマイルストーン (`milestone`) だけを受け、承認 (`approval`) とカスタムタイプは断らなければならない (MUST) (#293)。カスタムフィールドは、置いた先が Asana のプロジェクトか Asana のタスクの下なら、その先のフィールドのローカルの値として作成と同じトランザクションで書き、置いた先がローカルのプロジェクトなら断る。どちらも Asana には積まない。
 根拠: 実装で書く (design.md 4.1)
 
 #### Scenario: Asana のプロジェクトに置いたローカルのタスク
 - **WHEN** `create_task` を `local_only: true`・Asana のプロジェクト・`custom_fields` で呼ぶ
 - **THEN** タスクはローカルに作られ、フィールドはローカルの値になり、outbox には何も積まれない
 
-#### Scenario: ローカルのタスクに種類
+#### Scenario: ローカルのタスクをマイルストーンで作る
 - **WHEN** `create_task` を `local_only: true` と `resource_subtype: "milestone"` で呼ぶ
-- **THEN** ローカルだけのタスクは種類を持たないと断り、何も書かない
+- **THEN** ローカルのマイルストーンが作られ、outbox には何も積まれない
+
+#### Scenario: ローカルのタスクに承認の種類
+- **WHEN** `create_task` を `local_only: true` と `resource_subtype: "approval"` で呼ぶ
+- **THEN** ローカルのタスクはタスクとマイルストーンだけを選べると断り、何も書かない
 
 ### Requirement: 承認の画面に作成の種類とフィールドを出す
 承認待ちの作成の行の詳細は、種類と、カスタムフィールドの名前と値の表示 (gid ではなく選択肢・人の名前) を出さなければならない (MUST)。名前と値は端末の制御文字を取り除いて出す。
@@ -611,12 +615,16 @@ MCP の `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachme
 - **THEN** 名前は「調べる type:バグ」のままで、ステータス行に読まなかったことが出る
 
 ### Requirement: クイック追加の種類を読まないとき
-ローカルだけのタスクの作成 (TUI のローカルの追加、CLI の `--quick` と `--local-only` か `desk:` の親・プロジェクト・セクション) では、期日だけを読み、`type:` (と `@`・`#`) を名前に残して、種類 (と担当・タグ) を持たないことを出さなければならない (MUST)。CLI の `--quick` で `type:` と `--type` を一緒に渡したら、何も書かずに断る。
+ローカルだけのタスクの作成 (TUI のローカルの追加、CLI の `--quick` と `--local-only` か `desk:` の親・プロジェクト・セクション) では、期日と `type:task`・`type:milestone` だけを読み、ほかの `type:` と `@`・`#` は名前に残して、そのことを出さなければならない (MUST)。CLI の `--quick` で `type:` と `--type` を一緒に渡したら、何も書かずに断る。
 根拠: app/quickadd.go (ParseQuickAddDates); tui/quickadd.go (quickCreateOnDesk); cli/quickadd.go (readQuickAddLocal); TestParseQuickAddDatesType, TestCreateTaskQuickAddTypeOnDesk, TestCreateQuickLocalKeepsMarks, TestCreateQuickTypeAndFlag
 
 #### Scenario: ローカルのタスクの type:
 - **WHEN** ローカルのプロジェクトで `メモ 明日 type:milestone` と入力する
-- **THEN** 名前は「メモ type:milestone」、期日は明日になり、ステータス行に種類を持たないので名前に残したことが出る
+- **THEN** 名前は「メモ」、期日は明日、種類はマイルストーンで作られる
+
+#### Scenario: ローカルのタスクの type:approval
+- **WHEN** ローカルのプロジェクトで `メモ type:approval` と入力する
+- **THEN** 名前は「メモ type:approval」のままで、ステータス行にタスクとマイルストーンだけを選べるので名前に残したことが出る
 
 #### Scenario: CLI の type: と --type
 - **WHEN** `task create --quick "β版 type:milestone" --type approval` を実行する

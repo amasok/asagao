@@ -65,6 +65,7 @@ func (m *Model) quickCreateOnDesk(line string, now time.Time, in app.CreateHereI
 	return func() tea.Msg {
 		q, kept := app.ParseQuickAddDates(line, now)
 		in.Name, in.Due, in.Tags, in.Assignee = q.Name, q.Due, nil, nil
+		in.Subtype, in.CustomType = q.Subtype, "" // a task or a milestone (Issue #293)
 		if in.Due == "" {
 			in.Due = defaultDue
 		}

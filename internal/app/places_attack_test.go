@@ -217,8 +217,8 @@ func TestRefuseUnsupportedWords(t *testing.T) {
 		AddTags: []string{"a"}, AddFollowers: []string{"u"}, AddProjects: []string{"p"}, AddDependencies: []string{"t"}, AddDependents: []string{"t"},
 	}
 	err := e.tasks().RefuseUnsupported(dg, all, rel, true)
-	want := "task " + dg + ": assignee, tags, followers, liked, projects, resource_subtype, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields" +
-		" cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first"
+	want := "task " + dg + ": assignee, tags, followers, liked, projects, custom_type, custom_type_status, approval_status, dependencies, dependents, custom_fields" +
+		" cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype); send_to_asana it first"
 	if err == nil || err.Error() != want || !errors.Is(err, app.ErrDeskUnsupported) {
 		t.Errorf("task:\n got %v\nwant %s", err, want)
 	}

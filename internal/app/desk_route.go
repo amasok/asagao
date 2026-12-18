@@ -106,15 +106,15 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if len(in.Tags) > 0 {
 		unsupported, flags = append(unsupported, "tags"), append(flags, tFlagTag)
 	}
-	if in.Subtype != "" { // a local-only task has no type (Issue #280)
-		unsupported, flags = append(unsupported, "resource_subtype"), append(flags, tFlagType)
-	}
 	if len(unsupported) > 0 {
-		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
+		return "", &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone), and custom_fields when placed in an Asana project or task); create it in Asana, or send_to_asana it first",
 			joinFields(unsupported)),
 			CLI: i18n.Errorf(tCreateLocalFields, textList(flags))}
 	}
 	nt := desk.NewTask{Name: in.Name, NotesMD: in.Notes}
+	if nt.Subtype, err = deskSubtype(in.Subtype); err != nil { // a task or a milestone (Issue #293)
+		return "", err
+	}
 	if nt.DueOn, err = ParseDue(in.Due, now); err != nil {
 		return "", &FieldError{Field: "due", Err: err}
 	}
@@ -122,6 +122,10 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 		return "", &FieldError{Field: "start_on", Err: err}
 	}
 	if err := task.CheckDates(nt.StartOn, nt.DueOn, false); err != nil {
+		return "", &FieldError{Field: "start_on", Err: err}
+	}
+	if err := task.CheckMilestoneStart(desk.SubtypeDefault, "", map[string]any{"resource_subtype": desk.SubtypeOf(nt.Subtype), "start_on": nt.StartOn}); err != nil {
+		// a milestone has no start date: refused before anything is resolved (the store checks it again)
 		return "", &FieldError{Field: "start_on", Err: err}
 	}
 	switch {
@@ -157,8 +161,14 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 	if err != nil {
 		return "", err
 	}
-	if in.Allow != nil && len(fields) > 0 {
-		if err := in.Allow(CreateKind{}, fields); err != nil {
+	// A type given is allowed as for a task created in Asana (update_task's resource_subtype
+	// on a server with --allow-write), as are the fields.
+	if in.Allow != nil && (len(fields) > 0 || in.Subtype != "") {
+		kind := CreateKind{}
+		if in.Subtype != "" {
+			kind.Subtype = desk.SubtypeOf(nt.Subtype)
+		}
+		if err := in.Allow(kind, fields); err != nil {
 			return "", err
 		}
 	}
@@ -172,6 +182,23 @@ func (t *Tasks) createOnDesk(ctx context.Context, in CreateTaskInput, now time.T
 }
 
 func joinFields(fs []string) string { return strings.Join(fs, ", ") }
+
+// deskSubtype reads the type arg of a local-only task (Issue #293, design.md 2.1) as Asana
+// names it (task.ParseSubtype): "" (none given), default_task or milestone. An approval,
+// a custom type or anything else is refused, in the desk's words.
+func deskSubtype(arg string) (string, error) {
+	if strings.TrimSpace(arg) == "" {
+		return "", nil
+	}
+	v, err := task.ParseSubtype(arg)
+	if err != nil {
+		v = arg
+	}
+	if err := desk.CheckSubtype(v); err != nil {
+		return "", &FieldError{Field: "resource_subtype", Err: err}
+	}
+	return v, nil
+}
 
 // localOnlyProject resolves a project for local_only: a local-only project first, else an
 // Asana project in the cache (Issue #151 段 2: the task is placed there, still local-only,
@@ -294,15 +321,16 @@ func (t *Tasks) createHereLocal(ctx context.Context, in CreateHereInput) (string
 	if len(in.Tags) > 0 {
 		unsupported = append(unsupported, "tags")
 	}
-	if in.Subtype != "" || in.CustomType != "" { // a local-only task has no type (Issue #280)
+	// a task or a milestone (Issue #293): an approval or a custom type is refused below
+	if in.CustomType != "" || (in.Subtype != "" && desk.CheckSubtype(in.Subtype) != nil) {
 		unsupported = append(unsupported, "resource_subtype")
 	}
 	if len(unsupported) > 0 {
-		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on); send_to_asana it first",
+		return "", true, &DeskUnsupportedError{Msg: fmt.Sprintf("%s cannot be set on a local-only task (supported: name, notes, completed, due_on, start_on, resource_subtype (default_task or milestone)); send_to_asana it first",
 			joinFields(unsupported)),
 			TUI: i18n.Errorf(tHereLocalFields, fieldWords{capability.Task, unsupported})}
 	}
-	nt := desk.NewTask{Name: in.Name, DueOn: in.Due}
+	nt := desk.NewTask{Name: in.Name, DueOn: in.Due, Subtype: in.Subtype}
 	if in.Parent != "" {
 		nt.ParentGID = in.Parent
 	} else {
@@ -352,7 +380,7 @@ func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, err
 		name string
 		set  bool
 	}{
-		{"resource_subtype", in.Subtype != nil}, {"approval_status", in.Approval != nil},
+		{"approval_status", in.Approval != nil},
 		{"custom_type", in.CustomType != nil}, {"custom_type_status", in.CustomTypeStatus != nil},
 		{"liked", in.Liked != nil},
 	} {
@@ -364,6 +392,14 @@ func (t *Tasks) resolveDeskUpdate(g string, in UpdateTaskInput) (TaskUpdate, err
 		return TaskUpdate{}, err
 	}
 	u := TaskUpdate{Name: in.Name, Notes: in.Notes, Completed: in.Completed}
+	if in.Subtype != nil { // a task or a milestone (Issue #293)
+		v, err := deskSubtype(*in.Subtype)
+		if err != nil {
+			return TaskUpdate{}, err
+		}
+		v = desk.SubtypeOf(v)
+		u.Subtype = &v
+	}
 	if in.Due != nil {
 		v, err := ParseDue(*in.Due, t.Clock())
 		if err != nil {
@@ -388,7 +424,7 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 		name string
 		set  bool
 	}{
-		{"assignee", u.Assignee != nil}, {"resource_subtype", u.Subtype != nil}, {"approval_status", u.Approval != nil},
+		{"assignee", u.Assignee != nil}, {"approval_status", u.Approval != nil},
 		{"custom_type", u.CustomType != nil}, {"custom_type_status", u.CustomTypeStatus != nil}, {"liked", u.Liked != nil},
 	} {
 		if f.set {
@@ -398,12 +434,17 @@ func (t *Tasks) updateOnDesk(ctx context.Context, g string, u TaskUpdate) error 
 	if err := refuseFields(capability.Task, g, unsupported...); err != nil {
 		return err
 	}
+	if u.Subtype != nil { // a task or a milestone (Issue #293); the store checks it again
+		if err := desk.CheckSubtype(*u.Subtype); err != nil {
+			return &FieldError{Field: "resource_subtype", Err: err}
+		}
+	}
 	d, err := needDesk(t.Desk)
 	if err != nil {
 		return err
 	}
 	c := desk.TaskChanges{Name: u.Name, NotesMD: u.Notes, DueOn: u.Due, StartOn: u.Start, Completed: u.Completed,
-		ReadChangedAt: u.ReadChangedAt}
+		Subtype: u.Subtype, ReadChangedAt: u.ReadChangedAt}
 	if c.Empty() {
 		return nil
 	}
