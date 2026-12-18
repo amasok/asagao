@@ -890,6 +890,9 @@ func (m *Model) renderOutbox(w, h int) string {
 	if m.wk != nil {
 		return m.renderWebKeys(w, h)
 	}
+	if m.apv.ask != nil && len(m.apv.askOutside) > 0 { // what discarding takes with it (Issue #294)
+		return m.pane(tApvDiscardWhat.In(m.lang), m.discardAskLines(m.apv.askOutside), w, h, true)
+	}
 	if m.apv.screen != nil {
 		return m.renderApprovalScreen(w, h)
 	}

@@ -223,7 +223,7 @@ func TestBatchBounds(t *testing.T) {
 	if _, err := e.run(agent(true), app.BatchInput{Writes: many}); err == nil {
 		t.Error("51 writes were taken")
 	}
-	for _, r := range []string{strings.Repeat("あ", 2001), strings.Repeat("a\n", 20) + "a", "a\x1bb", "a\u0085b", "a\xffb"} {
+	for _, r := range []string{strings.Repeat("あ", 501), strings.Repeat("a\n", 20) + "a", "a\x1bb", "a\u0085b", "a\xffb"} {
 		if _, err := e.run(agent(true), app.BatchInput{Writes: fiveWrites(), Reason: r}); err == nil {
 			t.Errorf("reason %q was taken", r)
 		}

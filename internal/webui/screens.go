@@ -104,6 +104,8 @@ type listItem struct {
 	Summary   string `json:"summary"`
 	Scope     string `json:"scope"`
 	Reason    string `json:"reason,omitempty"`
+	// Ops is how many entries it has (Issue #294).
+	Ops int `json:"ops"`
 	// Approvable: it may be approved; Opened: this session made its screen (only then may
 	// it be chosen).
 	Approvable bool `json:"approvable"`
@@ -143,7 +145,7 @@ func (s *Server) getApprovals(w http.ResponseWriter, r *http.Request, sess *sess
 		}
 		out.Items = append(out.Items, listItem{ID: one(it.ID), State: it.State, StateWord: word, CreatedBy: one(it.CreatedBy),
 			CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(it.Summary), Scope: scope, Reason: one(it.Reason),
-			Approvable: approvable(it), Opened: opened[it.ID] && approvable(it)})
+			Ops: it.Ops, Approvable: approvable(it), Opened: opened[it.ID] && approvable(it)})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -239,24 +241,33 @@ func fpHead(fp string) string {
 // webScreen is what the content of an approval shows: all of it goes in its digest
 // (webScreenDigest). Every string is already as format.Visible makes it.
 type webScreen struct {
-	ID          string        `json:"id"`
-	Fingerprint string        `json:"fingerprint"`
-	CreatedBy   string        `json:"created_by"`
-	CreatedAt   string        `json:"created_at"`
-	Kind        string        `json:"kind"`
-	Summary     string        `json:"summary"`
-	Scope       string        `json:"scope"`
-	State       string        `json:"state"`
-	StateWord   string        `json:"state_word"`
-	Reason      string        `json:"reason,omitempty"`
-	Warnings    []string      `json:"warnings"`
-	Entries     []screenEntry `json:"entries"`
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
+	CreatedBy   string `json:"created_by"`
+	CreatedAt   string `json:"created_at"`
+	Kind        string `json:"kind"`
+	Summary     string `json:"summary"`
+	Scope       string `json:"scope"`
+	State       string `json:"state"`
+	StateWord   string `json:"state_word"`
+	Reason      string `json:"reason,omitempty"`
+	// Rationale is the batch's reason, line by line, made visible (Issue #294): the page
+	// shows it in a frame of its own, as text (never markup).
+	Rationale []string `json:"rationale,omitempty"`
+	// Ops is how many entries it has.
+	Ops      int           `json:"ops"`
+	Warnings []string      `json:"warnings"`
+	Entries  []screenEntry `json:"entries"`
 }
 
 // screenEntry is one entry: its target, what it does, and its values in one of three
 // forms (fields: before and after; body: a text in full with its links; generic: every
 // item of its payload).
 type screenEntry struct {
+	// Seq is its number in the approval; Group the groups of the batch's writes that made
+	// it (taken out together, Issue #294).
+	Seq      int           `json:"seq"`
+	Group    string        `json:"group,omitempty"`
 	Kind     string        `json:"kind"`
 	What     string        `json:"what"`
 	Target   string        `json:"target"`
@@ -323,10 +334,17 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		out.Reason = one(rec.Reason)
 	}
+	out.Ops = len(rec.Ops)
+	for _, line := range approval.RationaleLines(rec.Rationale) {
+		out.Rationale = append(out.Rationale, format.Visible(line))
+	}
 	read := screenRead{Offline: sc.Offline, Before: []string{}}
 	for _, e := range sc.Entries {
 		out.Warnings = append(out.Warnings, p.changedSinceQueued(e)...)
-		out.Entries = append(out.Entries, p.entry(e))
+		se := p.entry(e)
+		se.Seq = e.Op.ApprovalSeq
+		se.Group = one(strings.Join(rec.Edits.GroupsOf(e.Op.ApprovalSeq), ", "))
+		out.Entries = append(out.Entries, se)
 		switch {
 		case e.BeforeRead:
 			read.Before = append(read.Before, tBeforeRead.F(l, s.opt.Now().Local().Format("15:04")))

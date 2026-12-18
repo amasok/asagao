@@ -46,7 +46,7 @@ var (
 		"run_saved_search", "save_view", "search_tasks", "send_comment_to_asana", "send_to_asana",
 		"send_to_github", "set_parent", "sync", "sync_status", "unlink_pull_request", "update_comment",
 		"update_project", "update_project_brief", "update_project_custom_fields", "update_tag",
-		"update_task", "update_time_entry", "upload_attachment",
+		"update_task", "update_time_entry", "upload_attachment", "write_batch",
 	}
 	promptNameList = []string{"ask_project", "ask_task", "standup", "triage_overdue", "weekly_review"}
 )

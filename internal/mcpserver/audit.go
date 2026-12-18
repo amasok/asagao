@@ -38,6 +38,7 @@ var remoteWriteTools = map[string]string{
 	"update_project_custom_fields": "project", "create_status_update": "project", "duplicate_project": "project",
 	"create_task_from_template": "project", "create_project_from_template": "",
 	"send_to_asana": "task", "send_comment_to_asana": "comment", "send_to_github": "task",
+	"write_batch": "", // Issue #294: one refused line for the batch (the error says which write)
 }
 
 // dryRunTools are the tools of remoteWriteTools that have dry_run: only their dry run
@@ -47,6 +48,7 @@ var dryRunTools = map[string]bool{
 	"update_task": true, "delete_task": true, "add_comment": true, "update_comment": true, "delete_comment": true,
 	"send_to_asana": true, "send_comment_to_asana": true, "send_to_github": true,
 	"delete_tag": true, "delete_section": true, "delete_time_entry": true, "delete_attachment": true,
+	"write_batch": true,
 }
 
 // auditTargetKeys are the arguments that name a tool's target, the first given wins.

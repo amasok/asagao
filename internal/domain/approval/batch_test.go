@@ -12,7 +12,7 @@ func TestCheckRationale(t *testing.T) {
 	ok := map[string]string{
 		"":                              "",
 		"  理由です\n2 行目\t。  ":             "理由です\n2 行目\t。",
-		strings.Repeat("あ", 2000):       strings.Repeat("あ", 2000),
+		strings.Repeat("あ", 500):        strings.Repeat("あ", 500),
 		strings.Repeat("a\n", 19) + "a": strings.Repeat("a\n", 19) + "a",
 		"‮逆向き\U000E0041タグ️":             "‮逆向き\U000E0041タグ️", // kept, shown visible
 	}
@@ -23,7 +23,7 @@ func TestCheckRationale(t *testing.T) {
 		}
 	}
 	refused := []string{
-		strings.Repeat("あ", 2001),
+		strings.Repeat("あ", 501),
 		strings.Repeat("a\n", 20) + "a",
 		strings.Repeat("a ", 20) + "a",
 		strings.Repeat("a ", 20) + "a",

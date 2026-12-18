@@ -31,6 +31,7 @@
     fingerprint: "指紋", offline: "Asana を読めませんでした。前の値はキャッシュのものです",
     unsafe: "⚠ http・https・mailto 以外",
     none: "(なし)",
+    why: (who) => who + " がこの書き込みを承認してほしい理由", ops: (n) => n + " 件", group: "組",
   } : {
     title: "asagao — awaiting approval",
     colID: "Approval", colState: "State", colBy: "Writer", colAt: "Queued", colSummary: "What",
@@ -55,6 +56,7 @@
     fingerprint: "Fingerprint", offline: "Asana could not be read: the values before are the local ones",
     unsafe: "⚠ not http, https nor mailto",
     none: "(none)",
+    why: (who) => "Why " + who + " asks you to approve these writes", ops: (n) => n + (n === 1 ? " write" : " writes"), group: "group",
   };
   const csrf = document.querySelector('meta[name="asagao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);
@@ -132,7 +134,7 @@
       tr.appendChild(el("td", it.state_word));
       tr.appendChild(el("td", it.created_by));
       tr.appendChild(el("td", it.created_at));
-      const sum = el("td", it.summary);
+      const sum = el("td", it.summary + "  (" + W.ops(it.ops || 0) + ")");
       if (it.reason) sum.appendChild(el("div", W.reason + ": " + it.reason, "ng"));
       tr.appendChild(sum);
       const td = el("td");
@@ -172,11 +174,19 @@
       "   " + W.scope + " " + sc.scope;
     box.appendChild(meta);
     box.appendChild(el("p", sc.state_word + (sc.reason ? ": " + sc.reason : ""), sc.reason ? "ng" : ""));
+    if ((sc.rationale || []).length) { // the agent's words, in a frame of their own (text only)
+      const why = el("div", null, "why");
+      why.appendChild(el("p", W.why(sc.created_by), "dim"));
+      for (const line of sc.rationale) why.appendChild(el("p", line, "why-line"));
+      box.appendChild(why);
+    }
+    box.appendChild(el("p", W.ops(sc.ops || 0), "dim"));
     if (read.offline) box.appendChild(el("p", W.offline, "warn"));
     for (const w of sc.warnings || []) box.appendChild(el("p", w, "warn"));
     (sc.entries || []).forEach((e, i) => {
       const sec = el("section", null, "entry");
-      sec.appendChild(el("h3", e.target));
+      sec.appendChild(el("h3", "[" + e.seq + "] " + e.target));
+      if (e.group) sec.appendChild(el("p", W.group + ": " + e.group, "dim"));
       sec.appendChild(el("p", e.what, e.deletes ? "ng" : ""));
       if (e.deletes) sec.appendChild(el("p", W.deletes, "ng"));
       if (e.notifies) sec.appendChild(el("p", W.notifies, "warn"));

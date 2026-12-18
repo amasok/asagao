@@ -81,6 +81,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	for _, op := range rec.Ops {
 		v, named := approvalOpView(op, src.TaskNames, results)
 		v.InputN = rec.Edits.InputOf(op.ApprovalSeq)
+		v.Groups = rec.Edits.GroupsOf(op.ApprovalSeq)
 		agentAfter(&v, op, rec.Edits)
 		d.Ops = append(d.Ops, v)
 		gids = append(gids, named...)

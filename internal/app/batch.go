@@ -37,7 +37,7 @@ type BatchStore interface {
 	BatchTask(ctx context.Context, gid string) (readmodel.BatchTask, error)
 	BatchSection(ctx context.Context, gid string) (string, error)
 	ApprovalSeqs(ctx context.Context, id string) (map[int]string, error)
-	FinishBatch(ctx context.Context, id string, inputs [][]int) error
+	FinishBatch(ctx context.Context, id string, inputs [][]int, groups ...string) error
 	AbandonApproval(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error)
 }
 
@@ -63,6 +63,10 @@ type BatchWrite struct {
 	Op   string         `json:"op"`
 	Ref  string         `json:"ref,omitempty"`
 	Args map[string]any `json:"args"`
+	// Group names the writes that only make sense together (approval.ValidGroup, within
+	// the batch only): a person who takes one of their entries out of the approval takes
+	// all of them out ("" for none).
+	Group string `json:"group,omitempty"`
 }
 
 // BatchCheck is one write of a batch once it is read, for the entry point to check it is
@@ -97,6 +101,7 @@ type BatchWriteResult struct {
 	N          int      `json:"n"`
 	Op         string   `json:"op"`
 	Ref        string   `json:"ref,omitempty"`
+	Group      string   `json:"group,omitempty"`
 	GID        string   `json:"gid,omitempty"`
 	Seqs       []int    `json:"seqs"`
 	FoldedInto int      `json:"folded_into,omitempty"`
@@ -155,6 +160,7 @@ var (
 	tBatchArgs       = i18n.New("args を読めません: %v", "cannot read args: %v")
 	tBatchRefOnly    = i18n.New("ref は create_task だけに付けられます", "only create_task takes a ref")
 	tBatchRefBad     = i18n.New("ref %q は使えません (英小文字で始まる、英小文字・数字・_ の 16 文字まで)", "ref %q is not valid (a lower-case letter, then up to 15 lower-case letters, digits or _)")
+	tBatchGroupBad   = i18n.New("group は 1〜64 文字の英数字と - _ . で書いてください", "group is 1 to 64 letters, digits, - _ or .")
 	tBatchRefTwice   = i18n.New("ref %q はもう使われています", "ref %q is used already")
 	tBatchRefUnknown = i18n.New("%s: $%s は前の件で定めた ref ではありません", "%s: $%s is not a ref an earlier write made")
 	tBatchRefHere    = i18n.New("%s には $ref を書けません", "%s cannot be a $ref")
@@ -322,7 +328,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	if in.DryRun {
 		res.DryRun, res.Confirm = true, token
 		for _, s := range steps {
-			res.Writes = append(res.Writes, BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, GID: s.target, Seqs: []int{}, Fields: s.fields})
+			res.Writes = append(res.Writes, BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: s.target, Seqs: []int{}, Fields: s.fields})
 		}
 		return res, nil
 	}
@@ -352,7 +358,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		if s.w.Ref != "" {
 			made[s.w.Ref] = g
 		}
-		wr := BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, GID: g, Seqs: []int{}}
+		wr := BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: g, Seqs: []int{}}
 		if queue {
 			after, err := b.Store.ApprovalSeqs(ctx, d.ID)
 			if err != nil {
@@ -372,7 +378,11 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	}
 	if queue {
 		// (in its own time: a cancelled call would leave it being built)
-		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID, inputs); err != nil {
+		groups := make([]string, len(steps))
+		for i, s := range steps {
+			groups[i] = s.w.Group
+		}
+		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID, inputs, groups...); err != nil {
 			if errors.Is(err, approval.ErrBatchLeft) { // left for the user to discard
 				res.Writes = nil
 				return res, err
@@ -585,6 +595,9 @@ func (c *batchCheck) step(n int, w BatchWrite) (checkedStep, error) {
 		if _, ok := w.Args[k]; ok {
 			return s, i18n.Errorf(tBatchArgOwn, k)
 		}
+	}
+	if w.Group != "" && !approval.ValidGroup(w.Group) {
+		return s, i18n.Errorf(tBatchGroupBad)
 	}
 	if w.Ref != "" {
 		if w.Op != BatchCreateTask {

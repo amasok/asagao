@@ -41,6 +41,9 @@ var writeTools = map[string]bool{
 	"link_pull_request": true, "unlink_pull_request": true, "mark_notifications": true,
 	"save_view": true, "delete_view": true, // views.toml (Issue #242)
 	"apply_agent_chat_proposals": true, // the desk, from a saved conversation's proposals (Issue #262)
+	// Issue #294: allowed by its own name only (not by the five tools it makes, nor all of
+	// them); each of its writes is checked as that tool (batchAllow)
+	"write_batch": true,
 }
 
 // pullOnlyHidden are the write tools `asagao mcp --pull-only` hides (Issue #272, design.md

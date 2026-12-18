@@ -37,7 +37,7 @@ func (f failingBatchStore) AbandonApproval(ctx context.Context, id string) ([]re
 	return f.Store.AbandonApproval(ctx, id)
 }
 
-func (f failingBatchStore) FinishBatch(ctx context.Context, id string, inputs [][]int) error {
+func (f failingBatchStore) FinishBatch(ctx context.Context, id string, inputs [][]int, groups ...string) error {
 	if f.failFinish {
 		return errors.New("disk is gone")
 	}
@@ -49,7 +49,7 @@ func (f failingBatchStore) FinishBatch(ctx context.Context, id string, inputs []
 	if f.dropped { // a later write of the batch dropped an entry an earlier one queued
 		inputs = append(inputs, []int{99})
 	}
-	return f.Store.FinishBatch(ctx, id, inputs)
+	return f.Store.FinishBatch(ctx, id, inputs, groups...)
 }
 
 func (e *batchEnv) batchWith(wrap func(*app.Batch)) *app.Batch {
@@ -196,9 +196,9 @@ func (h *hookBatchStore) ApprovalSeqs(ctx context.Context, id string) (map[int]s
 
 // The reason's bounds, at and past them.
 func TestBatchAttackReasonBounds(t *testing.T) {
-	good := []string{strings.Repeat("あ", 2000), strings.Repeat("a\n", 19) + "a", strings.Repeat("a ", 19) + "a"}
-	bad := []string{strings.Repeat("あ", 2001), strings.Repeat("a\n", 20) + "a", strings.Repeat("a ", 20) + "a",
-		strings.Repeat("a ", 20) + "a", "a\x1bb", "a\u0085b", "a\xffb", strings.Repeat("a", 4*2000+1), strings.Repeat("\xff", 4*2000+1)}
+	good := []string{strings.Repeat("あ", 500), strings.Repeat("a\n", 19) + "a", strings.Repeat("a ", 19) + "a"}
+	bad := []string{strings.Repeat("あ", 501), strings.Repeat("a\n", 20) + "a", strings.Repeat("a ", 20) + "a",
+		strings.Repeat("a ", 20) + "a", "a\x1bb", "a\u0085b", "a\xffb", strings.Repeat("a", 4*500+1), strings.Repeat("\xff", 4*500+1)}
 	for i, r := range good {
 		e := newBatchEnv(t)
 		if _, err := e.run(agent(true), app.BatchInput{Writes: fiveWrites(), Reason: r}); err != nil {
@@ -256,7 +256,7 @@ func TestBatchAttackRefsAndArgs(t *testing.T) {
 			e := newBatchEnv(t)
 			in := app.BatchInput{Writes: ws}
 			if name == "over 1 MiB in reason" {
-				in.Reason = strings.Repeat("a", 2000)
+				in.Reason = strings.Repeat("a", 500)
 				in.Writes = []app.BatchWrite{w("add_comment", "", map[string]any{"gid": "t1", "text": strings.Repeat("y", 1<<20)})}
 			}
 			res, err := e.run(agent(true), in)

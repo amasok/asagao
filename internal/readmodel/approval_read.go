@@ -43,7 +43,9 @@ type ApprovalOpView struct {
 	Seq int `json:"seq"`
 	// InputN is the number of the batch's write that made it (absent for an entry not of
 	// a batch's write, or one a person added).
-	InputN int            `json:"input_n,omitempty"`
+	InputN int `json:"input_n,omitempty"`
+	// Groups are the groups of the batch's writes that made it (taken out together).
+	Groups []string       `json:"groups,omitempty"`
 	Op     string         `json:"op"`
 	Place  string         `json:"place"`
 	Target ApprovalTarget `json:"target"`

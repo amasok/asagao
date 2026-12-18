@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // `asagao approval list|show` (Issue #246 段 3, design-read.md 2・3 章): the approvals of
@@ -22,7 +23,7 @@ import (
 // command to approve or discard one: only the TUI does (design-send.md 4 章).
 
 var (
-	tApvListHead = i18n.New("ID\t状態\t書き手\t積んだ時刻\t要約", "ID\tSTATE\tWRITER\tQUEUED\tSUMMARY")
+	tApvListHead = i18n.New("ID\t状態\t書き手\t積んだ時刻\t件数\t要約", "ID\tSTATE\tWRITER\tQUEUED\tENTRIES\tSUMMARY")
 	tApvListNone = i18n.New("承認待ちはありません", "No approvals")
 	tApvAwaiting = i18n.New("承認待ち", "awaiting approval")
 	tApvSending  = i18n.New("送信中", "sending")
@@ -32,9 +33,15 @@ var (
 	tApvDropped  = i18n.New("捨てました", "discarded")
 	tApvShowHead = i18n.New("承認待ち %s — %s（%s、%s が %s に積みました）", "Approval %s — %s (%s, queued by %s at %s)")
 	tApvShowWhy  = i18n.New("理由: %s", "Reason: %s")
-	tApvShowOp   = i18n.New("%d. %s — %s (%s)", "%d. %s — %s (%s)")
-	tApvShowFP   = i18n.New("指紋: %s", "Fingerprint: %s")
-	tApvShowRec  = i18n.New("承認: %s (%s)。署名は確かめていません（承認の証として扱わないでください）",
+	tApvShowOps  = i18n.New("呼び出し %s、%d 件", "call %s, %d entries")
+	// the reason a batch gave: what the agent wrote, not checked by asagao (Issue #294)
+	tApvRationale = i18n.New("理由 (%s が書いた文。asagao は中身を確かめていません):", "Reason (written by %s; asagao has not checked it):")
+	tApvBuilding  = i18n.New("組み立てに失敗 (承認できません)", "build failed (cannot be approved)")
+	tApvAbandoned = i18n.New("取り下げ", "taken back")
+	tApvShowOp    = i18n.New("%d. %s — %s (%s)", "%d. %s — %s (%s)")
+	tApvShowGroup = i18n.New("[組 %s]", "[group %s]")
+	tApvShowFP    = i18n.New("指紋: %s", "Fingerprint: %s")
+	tApvShowRec   = i18n.New("承認: %s (%s)。署名は確かめていません（承認の証として扱わないでください）",
 		"Approved: %s (%s). The signature is not checked (do not take this as proof of an approval)")
 	tApvShowEnd = i18n.New("結果: %s に終わりました%s", "Result: finished at %s%s")
 	tApvShowBad = i18n.New("（送った後に読み直した値が違います）", " (what was read back differs)")
@@ -100,7 +107,8 @@ func (a *app) approvalCmd() *cobra.Command {
 func (a *app) apvStateWord(state string) string {
 	t, ok := map[string]i18n.Text{approval.StateAwaiting: tApvAwaiting, approval.StateSending: tApvSending,
 		approval.StateHeld: tApvHeld, approval.StateFailed: tApvFailed, approval.StateDone: tApvDone,
-		approval.StateDiscarded: tApvDropped}[state]
+		approval.StateDiscarded: tApvDropped, approval.StateAbandoned: tApvAbandoned,
+		approval.StateBuildFailed: tApvBuilding}[state]
 	if !ok {
 		return apvOne(state)
 	}
@@ -134,7 +142,7 @@ func (a *app) printApprovalList(w io.Writer, items []readmodel.ApprovalItem) err
 		if it.Reason != "" {
 			summary += " (" + apvOne(it.Reason) + ")"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", apvOne(it.ID), a.apvStateWord(it.State), apvOne(it.CreatedBy), apvTime(it.CreatedAt), summary)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", apvOne(it.ID), a.apvStateWord(it.State), apvOne(it.CreatedBy), apvTime(it.CreatedAt), it.Ops, summary)
 	}
 	return tw.Flush()
 }
@@ -164,11 +172,22 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 	}
 	fmt.Fprintln(w, tApvShowHead.F(l, apvOne(d.ID), a.apvStateWord(d.State), apvOne(scope), apvOne(d.CreatedBy), apvTime(d.CreatedAt)))
 	fmt.Fprintln(w, "  "+apvOne(d.Summary))
+	fmt.Fprintln(w, "  "+tApvShowOps.F(l, apvOne(d.Tool), d.ApprovalItem.Ops))
 	if d.Reason != "" {
 		fmt.Fprintln(w, "  "+tApvShowWhy.F(l, apvOne(d.Reason)))
 	}
+	if d.Rationale != "" { // the agent's reason, in a frame of its own (Issue #294)
+		fmt.Fprintln(w, tApvRationale.F(l, apvOne(d.CreatedBy)))
+		for _, line := range approval.RationaleLines(d.Rationale) {
+			fmt.Fprintln(w, "  │ "+format.Visible(line))
+		}
+	}
 	for _, op := range d.Ops {
-		fmt.Fprintln(w, tApvShowOp.F(l, op.Seq, apvOne(op.Op), apvOne(op.Target.Name), apvOne(op.Target.GID)))
+		head := tApvShowOp.F(l, op.Seq, apvOne(op.Op), apvOne(op.Target.Name), apvOne(op.Target.GID))
+		if len(op.Groups) > 0 { // taken out together (Issue #294)
+			head += "  " + tApvShowGroup.F(l, apvOne(strings.Join(op.Groups, ", ")))
+		}
+		fmt.Fprintln(w, head)
 		named := func(v any) string {
 			s := apvValue(v)
 			if g, ok := v.(string); ok {

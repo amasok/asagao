@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/amasok/asagao/internal/audit"
@@ -33,6 +34,8 @@ type ApprovalDecisionStore interface {
 	TryLockPush() (unlock func(), err error)
 	TryLockGitHub() (unlock func(), err error)
 	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
+	ListBuildFailedApprovals(ctx context.Context) ([]readmodel.ApprovalItem, error)
+	ApprovalOutside(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error)
 	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
 }
 
@@ -78,6 +81,80 @@ func (a *Approvals) List(ctx context.Context, all bool) ([]readmodel.ApprovalIte
 		items[i].WebPath = approval.WebPath(items[i].ID, items[i].State)
 	}
 	return items, err
+}
+
+// BuildFailed lists the batches that failed to be built (Issue #294, design-batch.md 3
+// 章): the TUI shows them to be seen and discarded, never approved. Only a human entry
+// point reads them (the agents' lists leave them out without all).
+func (a *Approvals) BuildFailed(ctx context.Context) ([]readmodel.ApprovalItem, error) {
+	if _, err := human(ctx); err != nil {
+		return nil, err
+	}
+	if a.Store == nil {
+		return nil, nil
+	}
+	items, err := a.Store.ListBuildFailedApprovals(ctx)
+	for i := range items {
+		items[i].Sealed = true // (never approved: whether its call ended does not matter)
+	}
+	return items, err
+}
+
+// Failed is the screen of a batch that failed to be built: its entries with the cache's
+// before (Asana is not read: it is never approved), and what is not its own but would go
+// with it when it is discarded.
+func (a *Approvals) Failed(ctx context.Context, id string) (readmodel.ApprovalScreen, []readmodel.ApprovalOutside, error) {
+	var sc readmodel.ApprovalScreen
+	if _, err := human(ctx); err != nil {
+		return sc, nil, err
+	}
+	if a.Store == nil {
+		return sc, nil, approval.ErrNotHuman
+	}
+	rec, err := a.Store.GetApprovalRecord(ctx, id)
+	if err != nil {
+		return sc, nil, err
+	}
+	if rec.Building != approval.BuildFailed || rec.State != approval.StateAwaiting {
+		return sc, nil, ErrApprovalNotReady
+	}
+	sc.Approval, sc.Fingerprint = rec, rec.Fingerprint
+	for _, op := range rec.Ops {
+		sc.Entries = append(sc.Entries, readmodel.ApprovalEntry{Op: op, Before: op.Base})
+	}
+	outside, err := a.Store.ApprovalOutside(ctx, id)
+	return sc, outside, err
+}
+
+// DiscardPreview is what discarding the approvals ids takes with it that is not theirs
+// (design-batch.md 3 章): the user's local subtasks and entries, other approvals' entries,
+// that name a task one of them creates, each once. The TUI names them before it asks.
+func (a *Approvals) DiscardPreview(ctx context.Context, ids []string) ([]readmodel.ApprovalOutside, error) {
+	if _, err := human(ctx); err != nil {
+		return nil, err
+	}
+	if a.Store == nil {
+		return nil, nil
+	}
+	var out []readmodel.ApprovalOutside
+	seen := map[string]bool{}
+	for _, id := range ids {
+		outside, err := a.Store.ApprovalOutside(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range outside {
+			if slices.Contains(ids, o.ApprovalID) { // discarded too: not outside them
+				continue
+			}
+			key := o.Kind + "\x00" + o.GID + "\x00" + o.ApprovalID + "\x00" + strconv.Itoa(o.Seq) + "\x00" + o.Op
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, o)
+			}
+		}
+	}
+	return out, nil
 }
 
 // ApprovalLinks are the links of an entry's rich text (html) and whom it mentions, as a

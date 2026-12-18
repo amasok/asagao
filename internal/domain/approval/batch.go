@@ -48,9 +48,16 @@ var refPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,15}$`)
 // $<ref> by the writes after it).
 func ValidRef(s string) bool { return refPattern.MatchString(s) }
 
+var groupPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// ValidGroup reports whether s may name a group of a batch's writes (Issue #294): 1 to 64
+// ASCII letters, digits, '-', '_' and '.'. A group means something within its batch only:
+// a person who takes one of its entries out of the approval takes all of them out.
+func ValidGroup(s string) bool { return groupPattern.MatchString(s) }
+
 // The bounds of a reason (design-batch.md 5 章).
 const (
-	MaxRationaleRunes = 2000
+	MaxRationaleRunes = 500
 	MaxRationaleLines = 20
 )
 
@@ -108,6 +115,23 @@ func CheckRationale(s string) (string, error) {
 		return "", i18n.Errorf(tRationaleLines, lines, MaxRationaleLines)
 	}
 	return s, nil
+}
+
+// RationaleLines are the lines of reason s as it is shown (design-batch.md 6 章): \n,
+// U+2028 and U+2029 each start a line (none for "").
+func RationaleLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var out []string
+	start := 0
+	for i, r := range s {
+		if r == '\n' || r == 0x2028 || r == 0x2029 {
+			out = append(out, s[start:i])
+			start = i + utf8.RuneLen(r)
+		}
+	}
+	return append(out, s[start:])
 }
 
 var tSummaryOthers = i18n.New("%s ほか %d 件", "%s and %d more")

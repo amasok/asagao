@@ -40,6 +40,12 @@ var ErrBatchLeft = approval.ErrBatchLeft
 // one the call of the context builds.
 var errBatchNotOwn = i18n.Errorf(tBatchNotOwn)
 
+var tBatchBadGroup = i18n.New("組の名前が正しくありません", "a group's name is not valid")
+
+// errBadGroup: FinishBatch given a group's name approval.ValidGroup refuses (the entry
+// point checks them first: this keeps the column right whatever calls it).
+var errBadGroup = i18n.Errorf(tBatchBadGroup)
+
 // batchOwnerTx checks that approval id is the one ctx's call (a Queue decision) builds, by
 // the same writer, and returns its state and building ("" when there is no such approval).
 func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state string, building int, err error) {
@@ -68,7 +74,11 @@ func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state string, bui
 // it was taken back meanwhile (by another process seeing it stale) ErrBatchGone is
 // returned, and ErrBatchLeft when that process left it failed to be built. An approval of
 // no entry (no write queued any) is no error.
-func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) error {
+//
+// groups are the writes' groups (approval.ValidGroup), in the order of inputs ("" for a
+// write of none; none at all: no groups): each entry still there keeps the groups of the
+// writes that queued it or folded into it (approval.Edits.Groups).
+func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int, groups ...string) error {
 	gone := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		state, building, err := batchOwnerTx(ctx, tx, id)
@@ -116,6 +126,18 @@ func (s *Store) FinishBatch(ctx context.Context, id string, inputs [][]int) erro
 				}
 				if _, ok := edits.InputN[key]; !ok {
 					edits.InputN[key] = i + 1
+				}
+				if i < len(groups) && groups[i] != "" {
+					if !approval.ValidGroup(groups[i]) {
+						return errBadGroup
+					}
+					if edits.Groups == nil {
+						edits.Groups = map[string][]string{}
+					}
+					if !slices.Contains(edits.Groups[key], groups[i]) {
+						edits.Groups[key] = append(edits.Groups[key], groups[i])
+						slices.Sort(edits.Groups[key])
+					}
 				}
 			}
 		}

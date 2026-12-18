@@ -29,6 +29,11 @@ type ApprovalItem struct {
 	Edited       bool `json:"edited"`
 	// Sealed: its call ended (one not sealed is still being written: not shown for approving).
 	Sealed bool `json:"-"`
+	// SentOps is how many of its entries were sent (a failed one shows "送った n/m", Issue
+	// #294 design-batch.md 7 章); RationaleHead the first line of its batch's reason, as
+	// the agent wrote it (only the TUI's list shows it, faint: never in a list's JSON).
+	SentOps       int    `json:"-"`
+	RationaleHead string `json:"-"`
 }
 
 // ApprovalTool is ApprovalItem.Tool of asagao's approvals.

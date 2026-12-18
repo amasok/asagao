@@ -13,6 +13,9 @@ type Edits struct {
 	// InputN is, by an entry's seq (as text, JSON's keys), the number (from 1) of the
 	// batch's write that made it (the first one, when later writes folded into it).
 	InputN map[string]int `json:"input_n,omitempty"`
+	// Groups are, by an entry's seq, the groups (ValidGroup) of the batch's writes that
+	// made it (sorted, each once): taking one entry of a group out takes the group out.
+	Groups map[string][]string `json:"groups,omitempty"`
 	// Entries are, by seq, the agent's values of the fields a person changed.
 	Entries map[string]EntryEdit `json:"entries,omitempty"`
 	// Excluded are the entries a person took out, as the agent wrote them.
@@ -53,6 +56,18 @@ func (e Edits) Edited() bool {
 // InputOf is the number of the batch's write that made entry seq (0: none, an entry not of
 // a batch's write).
 func (e Edits) InputOf(seq int) int { return e.InputN[strconv.Itoa(seq)] }
+
+// GroupsOf are the groups of entry seq (none when its writes had none). Only the names
+// ValidGroup takes are returned: the column is read back as it is.
+func (e Edits) GroupsOf(seq int) []string {
+	var out []string
+	for _, g := range e.Groups[strconv.Itoa(seq)] {
+		if ValidGroup(g) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
 
 // ParseEdits reads the edits column with unmarshal (termsafe's); what cannot be read is
 // none.
