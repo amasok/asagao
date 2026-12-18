@@ -51,6 +51,7 @@ var (
 	tNotOwn       = i18n.New("自分の持ち物ではありません", "it is not the user's own")
 	tTooOpen      = i18n.New("ほかの人が使えます (0700 にしてください)", "others can use it (make it 0700)")
 	tOpenParent   = i18n.New("ほかの人が書けるフォルダです (sticky でもありません)。その下に置かないでください", "others can write to it (and it is not sticky); do not put it under it")
+	tNotOwnParent = i18n.New("自分のものでも root のものでもないフォルダです。その下に置かないでください", "it is neither the user's own nor root's; do not put it under it")
 	tLongPath     = i18n.New("ソケットのパス %s が長すぎます (%d バイトまで)", "the socket's path %s is too long (at most %d bytes)")
 	tStaleSocket  = i18n.New("%s が自分のソケットではないので消しません", "%s is not the user's own socket; it is not removed")
 	tBadPath      = i18n.New("開けるのは / か /a/<承認の ID> だけです: %q", "only / or /a/<approval ID> can be opened: %q")

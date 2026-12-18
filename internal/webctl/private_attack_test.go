@@ -65,6 +65,21 @@ func TestAttackPrivateSubdirAncestorOpenToOthers(t *testing.T) {
 	}
 }
 
+// A folder above dir owned by someone else (not root) is refused, even when only its
+// owner may write to it: the owner may rename what is in it (Issue #299).
+func TestAttackPrivateSubdirAncestorOfAnother(t *testing.T) {
+	old := ancestorOwnerOK
+	ancestorOwnerOK = func(uid int) bool { return uid == 0 } // the user's own folders play another's
+	t.Cleanup(func() { ancestorOwnerOK = old })
+	parent := filepath.Join(shortDir(t), "state")
+	if _, err := PrivateSubdir(parent, "tui"); err == nil {
+		t.Error("a folder of another above was taken")
+	}
+	if _, err := os.Lstat(filepath.Join(parent, "tui")); err == nil {
+		t.Error("a folder was made")
+	}
+}
+
 func TestAttackPrivateSubdirParentIsAFile(t *testing.T) {
 	f := filepath.Join(shortDir(t), "f")
 	if err := os.WriteFile(f, nil, 0o600); err != nil {

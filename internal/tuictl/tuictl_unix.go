@@ -583,9 +583,15 @@ func (l *Listener) remake() (closed bool, err error) {
 		return false, err
 	}
 	// Only a socket of the user's own is removed, like Listen's (Issue #299): anything
-	// else (a file, a link, a folder, someone else's) is not made again over.
+	// else (a file, a link, a folder, someone else's) is not made again over, and trying
+	// again would not change that. Other errors (Lstat's, Remove's) are tried again.
+	fi, err := os.Lstat(l.path)
+	notOurs := err == nil && (fi.Mode().Type() != fs.ModeSocket || !webctl.OwnedByMe(fi))
 	if err := webctl.RemoveStaleSocket(l.path); err != nil {
-		return false, errNotOurs{err}
+		if notOurs {
+			return false, errNotOurs{err}
+		}
+		return false, err
 	}
 	return false, l.listen()
 }
