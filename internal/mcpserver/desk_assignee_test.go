@@ -70,6 +70,7 @@ func TestDeskAssigneeMCP(t *testing.T) {
 		{"update_task", map[string]any{"gid": asked, "assignee": "agent"}},
 		{"update_task", map[string]any{"gid": asked, "assignee": ""}},
 		{"delete_task", map[string]any{"gid": asked}},
+		{"delete_task", map[string]any{"gid": asked, "dry_run": true}}, // (the dry run says so too)
 		{"send_to_asana", map[string]any{"gid": asked, "project": "p1", "dry_run": true}},
 		{"send_to_asana", map[string]any{"gid": asked, "project": "p1"}},
 	} {

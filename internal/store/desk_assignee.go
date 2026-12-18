@@ -125,6 +125,19 @@ func (s *Store) DeskCheckAgentSend(ctx context.Context, by string, gids []string
 	})
 }
 
+// DeskCheckAgentDelete reports, without writing, whether by may delete tasks (what a
+// delete's plan, DeskTaskDeletion or DeskProjectDeletion, says it removes): what a dry run
+// says (design.md 4.2). The delete checks again (keepRows).
+func (s *Store) DeskCheckAgentDelete(ctx context.Context, by string, tasks []readmodel.DeskTaskRow) error {
+	if !desk.IsAI(by) {
+		return nil
+	}
+	return s.deskRead(ctx, func(tx *sql.Tx) error {
+		w := &deskWrite{ctx: ctx, tx: tx, by: by}
+		return w.checkAgentWrites(tasks, desk.AgentWrite{Delete: true})
+	})
+}
+
 // checkAgentGitHubSend reports whether by may send plan's tasks to GitHub: a send there
 // takes them off the desk as a send to Asana does (design.md 4.2), and its confirm is the
 // agent's own dry run's, not the user's word.

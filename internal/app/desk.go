@@ -68,6 +68,8 @@ type DeskStore interface {
 	DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
 	DeskProjectDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
 	DeskCommentDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
+	// Whether by may delete the tasks (Issue #296): not one the user must check.
+	DeskCheckAgentDelete(ctx context.Context, by string, tasks []readmodel.DeskTaskRow) error
 	DeskDeleteTask(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskDeleteProject(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)

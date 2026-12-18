@@ -282,6 +282,15 @@ func TestDeskDepsFilters(t *testing.T) {
 	if got := names(readmodel.TaskFilter{BlockingAgent: true}); !slices.Equal(got, []string{dep1}) {
 		t.Errorf("blocking_agent %v", got)
 	}
+	// A done dependency keeps no one waiting, even in a list with the completed (--all).
+	_, err = s.DeskUpdateTask(ctx, dep1, desk.TaskChanges{Completed: ptr(true)}, desk.ByTUI, testNow, nil)
+	must(t, err)
+	if got := names(readmodel.TaskFilter{Blocking: true}); !slices.Equal(got, []string{dep2}) { // (Completed nil: all)
+		t.Errorf("blocking after dep1 done: %v", got)
+	}
+	if got := names(readmodel.TaskFilter{BlockingAgent: true}); len(got) != 0 {
+		t.Errorf("blocking_agent after dep1 done: %v", got)
+	}
 	_ = free
 }
 

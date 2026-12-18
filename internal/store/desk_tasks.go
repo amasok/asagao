@@ -587,11 +587,13 @@ func (s *Store) DeskTasks(ctx context.Context, f readmodel.TaskFilter) ([]readmo
 	if f.Blocked { // (Issue #296, design.md 5.2)
 		add(deskOpenDependenciesOf("t") + " > 0")
 	}
+	// a task done no longer keeps anyone waiting, even when the list has completed ones
+	// (--all; design.md 5.2)
 	if f.Blocking {
-		add(deskOpenDependentsOf("t", false) + " > 0")
+		add(deskOpenDependentsOf("t", false) + " > 0 AND NOT " + deskDepDone("t"))
 	}
 	if f.BlockingAgent {
-		add(deskOpenDependentsOf("t", true) + " > 0")
+		add(deskOpenDependentsOf("t", true) + " > 0 AND NOT " + deskDepDone("t"))
 	}
 	if f.Subtype != "" { // a task or a milestone (Issue #293); another kind selects none
 		add("t.resource_subtype = ?", f.Subtype)
