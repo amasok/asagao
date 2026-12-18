@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
@@ -288,5 +289,35 @@ func TestWebEditOptions(t *testing.T) {
 	}
 	if code, _, _ := b.do("GET", "/api/edit/options?screen="+sc.Screen+"&seq=1&field=project&q="+strings.Repeat("あ", 201), nil); code != http.StatusBadRequest {
 		t.Errorf("long q = %d", code)
+	}
+}
+
+// At most two previews, and two reads of the options, are made a second, each its own
+// count (Issue #300): a preview holds the store's write lock while it makes the draft.
+func TestWebEditRate(t *testing.T) {
+	e := newWebEnv(t)
+	e.queueTwo()
+	e.start()
+	b := e.browser()
+	sc := e.screen(b, apvA)
+	opts := "/api/edit/options?screen=" + sc.Screen + "&seq=1&field=project&kind=add_project"
+	for i := range 3 {
+		want := 200
+		if i == 2 {
+			want = http.StatusTooManyRequests
+		}
+		if code, _, body := e.editPreview(b, dueChange(sc.Screen)); code != want {
+			t.Errorf("preview %d = %d %s", i, code, body)
+		}
+		if code, body, _ := b.do("GET", opts, nil); code != want {
+			t.Errorf("options %d = %d %s", i, code, body)
+		}
+	}
+	e.clock.add(time.Second)
+	if code, _, body := e.editPreview(b, dueChange(sc.Screen)); code != 200 {
+		t.Errorf("preview a second later = %d %s", code, body)
+	}
+	if code, body, _ := b.do("GET", opts, nil); code != 200 {
+		t.Errorf("options a second later = %d %s", code, body)
 	}
 }

@@ -57,6 +57,7 @@ var (
 	tPreviewGroup  = i18n.New("組 (%s) で一緒に外れます: %s", "taken out with their group (%s): %s")
 	tPreviewDep    = i18n.New("外すタスクを指すので一緒に外れます: %s", "taken out as they name a task taken out: %s")
 	tPreviewFPNote = i18n.New("指紋は変わります。保存したあと、もう一度中身を見て承認してください", "the fingerprint changes; once saved, look at the content again and approve it")
+	tTooManyEdit   = i18n.New("確かめるのと候補を読むのは、それぞれ 1 秒に 2 回までです。少し待ってください", "changes are checked, and choices read, at most twice a second each; wait a little")
 	tPreviewNone   = i18n.New("変わるものはありません", "nothing changes")
 	tHiddenChars   = i18n.New("[%d] の %s は見えない文字や制御文字を含むので、web では書き換えられません (TUI で書き換えるか、送らないにしてください)",
 		"the %[2]s of [%[1]d] holds invisible or control characters, so it cannot be changed in the browser (change it in the TUI, or do not send it)")
@@ -316,6 +317,10 @@ func (s *Server) getEditOptions(w http.ResponseWriter, r *http.Request, sess *se
 		fail(w, http.StatusBadRequest, tNotOpened.In(s.lang))
 		return
 	}
+	if !s.allow(&s.optioned, editsPerSecond) {
+		fail(w, http.StatusTooManyRequests, tTooManyEdit.In(s.lang))
+		return
+	}
 	opts, err := s.opt.Approvals.WebEditOptions(webCtx(r.Context()), app.WebOptionsQuery{ID: b.approval, Seq: seq,
 		Field: q.Get("field"), RowKind: q.Get("kind"), Project: q.Get("project"), CustomType: q.Get("custom_type"),
 		FieldGID: q.Get("field_gid"), Text: text})
@@ -367,6 +372,10 @@ func (s *Server) postEditPreview(w http.ResponseWriter, r *http.Request, sess *s
 	d := app.WebDraft{Changes: req.Changes, Exclude: req.Exclude}
 	for _, row := range req.AddRows {
 		d.Rows = append(d.Rows, app.RowInput{Kind: outbox.Kind(row.Kind), Target: row.Target, Doc: app.EditDoc(row.Fields)})
+	}
+	if !s.allow(&s.previewed, editsPerSecond) {
+		fail(w, http.StatusTooManyRequests, tTooManyEdit.In(s.lang))
+		return
 	}
 	res, err := s.opt.Approvals.PreviewWebEdit(webCtx(r.Context()), b.shown, d)
 	switch {

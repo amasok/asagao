@@ -45,6 +45,10 @@ const (
 	maxResults = 16
 	// screensPerSecond is how many screens are made in a second (each reads Asana).
 	screensPerSecond = 2
+	// editsPerSecond is how many previews of an edit (each holds the store's write lock
+	// while it makes the draft and puts it back), and how many reads of the options, are
+	// made in a second: each its own count.
+	editsPerSecond = 2
 	// idlePoll is how often the idle stop is looked at.
 	idlePoll = time.Second
 )
@@ -152,6 +156,8 @@ type Server struct {
 	mu        sync.Mutex
 	lastTouch time.Time
 	made      []time.Time // when the last screens were made (at most screensPerSecond)
+	previewed []time.Time // when the last edits were previewed (at most editsPerSecond)
+	optioned  []time.Time // when the last edit options were read (at most editsPerSecond)
 	views     map[*session]*view
 	pending   *begun // the challenge waiting for its passkey (one in the server)
 	busy      bool   // an approval with a passkey is running
