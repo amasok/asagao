@@ -51,7 +51,7 @@ TUI の `~` (space メニューは `^`) は、ローカルのタスクなら「A
 - **THEN** その行に `local_assignee` は無い
 
 ### Requirement: ローカルのタスクの前提
-ローカルのタスクどうしに前提 (待つ側が前提の完了を待つ、Asana の依存と同じ向き) を付け外しでき、MCP の `update_task` の `add_dependencies`・`remove_dependencies`・`add_dependents`・`remove_dependents` と CLI の `task depend` で受ける (MUST)。両側とも上げていないローカルのタスクでなければならず、自分自身、輪になるもの、1 つのタスクの前提と待つ側の合計が 30 件を超えるもの、`desk:` と 16 桁の 16 進数でない gid は断る。1 回の呼び出しは 1 つのトランザクションで、1 つでも断れば何も変えない。
+ローカルのタスクどうしに前提 (待つ側が前提の完了を待つ、Asana の依存と同じ向き) を付け外しでき、MCP の `update_task` の `add_dependencies`・`remove_dependencies`・`add_dependents`・`remove_dependents` と CLI の `task depend` で受ける (MUST)。両側とも上げていないローカルのタスクでなければならず、自分自身、輪になるもの、1 つのタスクの前提と待つ側の合計が 30 件を超えるもの、`desk:` と 16 桁の 16 進数でない gid は断る。1 回の呼び出しは、同じ呼び出しのほかの項目 (名前・完了・担当など) と一緒に 1 つのトランザクションで当て、1 つでも断れば何も変えない。付け外しは待つ側の `changed_at` と変更の番号を進める。
 根拠: Issue #296 (design.md 3 章)
 
 #### Scenario: 輪を作ろうとする
@@ -63,8 +63,8 @@ TUI の `~` (space メニューは `^`) は、ローカルのタスクなら「A
 - **THEN** `send_to_asana` を案内するエラーになり、outbox は変わらない
 
 #### Scenario: 1 つが断られる
-- **WHEN** 1 回の `update_task` の `add_dependencies` に、正しいローカルの gid と形の悪い gid を渡す
-- **THEN** どちらの前提も付かない
+- **WHEN** 1 回の `update_task` に、新しい名前と、`add_dependencies` に正しいローカルの gid と形の悪い gid を渡す
+- **THEN** どちらの前提も付かず、名前も変わらない
 
 ### Requirement: 前提が終わったかの決め方
 前提は、完了したとき、または上げたあとにキャッシュの Asana のタスクが完了したときに終わったとし、キャッシュに無い上げた前提は終わっていないとする (MUST)。消したタスクに関わる前提は一緒に消える。行の `open_dependencies` は終わっていない前提の数、`open_dependents` はそのタスクを待つ未完了で上げていないタスクの数、`waiting_agents` はそのうち担当が `agent` のものの数で、一覧は 1 回の読み出しで求める。
@@ -75,43 +75,59 @@ TUI の `~` (space メニューは `^`) は、ローカルのタスクなら「A
 - **THEN** A の `open_dependencies` が無くなり、B の `waiting_agents` も無くなる
 
 ### Requirement: エージェントは人のタスクを片付けられない
-エージェントの書き手 (`desk.IsAI`) は、担当が `me` のタスクの担当を変えること、完了すること、消すこと (親やプロジェクトと一緒に消すことも)、未完了の `me` のタスクをどちら側からでも前提から外すことを断られ、何も変わらない (MUST)。`me` のタスクを作る・前提に足す・名前と説明と期日を変える・コメントを書く・`agent` を `me` にすることはできる。エージェントが担当を `me` にした未完了のタスクは全部で 200 件までで、超える作成と変更を断る。
+エージェントの書き手 (`desk.IsAI`) は、守るタスク (担当が `me` で、未完了のタスクに待たれているか、エージェントが担当を `me` にしたもの) について、担当を変えること、完了すること、消すこと (親・プロジェクト・Asana のタスクに付けたものと一緒に消すことも)、未完了のままどちら側からでも前提から外すこと、Asana に上げること (`send_to_asana`・`task send`・プロジェクトを上げることの組に入っているとき。dry_run も) を断られ、何も変わらない (MUST)。断りの文は、利用者に頼むことと、利用者が見る方法 (`--blocking-agent`) を書く。守るタスクを作る・前提に足す・名前と説明と期日を変える・コメントを書く・`agent` を `me` にすることはできる。エージェントが担当を `me` にした未完了のタスクは全部で 200 件までで、超える作成と変更を断る (書き残しから戻すときは数えない)。
 根拠: Issue #296 (design.md 4 章)
 
 #### Scenario: AI が自分の確認待ちを完了しようとする
 - **WHEN** MCP から作った担当 `me` のタスクを、MCP の `update_task {completed: true}` で完了しようとする
-- **THEN** 人だけが完了できるというエラーになり、タスクは未完了のまま
+- **THEN** 利用者に頼むよう書いたエラーになり、タスクは未完了のまま
 
 #### Scenario: AI が前提を外そうとする
 - **WHEN** 担当 `agent` の A が未完了の担当 `me` の B を待つときに、MCP から A の `remove_dependencies` に B を渡す
 - **THEN** 断られ、A は B を待ったまま
 
+#### Scenario: 上げてから完了しようとする
+- **WHEN** 担当 `agent` の A に待たれている担当 `me` の B を、MCP の `send_to_asana` で上げようとする
+- **THEN** 断られ、outbox は変わらず、B はローカルのまま
+
+#### Scenario: プロジェクトごと消そうとする
+- **WHEN** 守るタスクを含むローカルのプロジェクトを、MCP の `delete_project` で消そうとする
+- **THEN** 断られ、プロジェクトもタスクも残る
+
+#### Scenario: 人が作った待たれていないタスク
+- **WHEN** TUI で作った担当 `me` のタスクで、誰にも待たれていないものを、MCP の `update_task {completed: true}` で完了する
+- **THEN** 完了になる (今までどおり)
+
 #### Scenario: 人は外せる
-- **WHEN** 同じ状態で、TUI から A の前提の B を外す
+- **WHEN** 担当 `agent` の A が未完了の担当 `me` の B を待つときに、TUI から A の前提の B を外す
 - **THEN** 外れる
 
 ### Requirement: 担当と前提を出す
 `task list --json`・`list_tasks`・`search_tasks` のローカルの行と `task show --json`・`get_task` は、担当があれば `local_assignee`・`local_assignee_by`・`local_assignee_at` を、数が 0 でなければ `open_dependencies`・`open_dependents`・`waiting_agents` を付ける (MUST)。`get_task` と `task show` は、前提と待つ側を Asana の依存と同じ形 (`dependencies`・`dependents`) で返す。前提の相手の名前を画面・CLI のテキスト・エラーに出すときは、1 行にして端末の制御文字を除く。
-根拠: Issue #296 (design.md 5.3)
+根拠: Issue #296 (design.md 5.4)
 
 #### Scenario: 待たれている自分のタスク
 - **WHEN** 担当 `me` の B を、担当 `agent` の 2 件が待つときに `get_task` で B を読む
 - **THEN** `local_assignee: "me"`・`open_dependents: 2`・`waiting_agents: 2` と、`dependents` に 2 件が返る
 
 ### Requirement: 上げるときの担当と前提
-`send_to_asana` (CLI は `task send`、TUI は `~`) は、ローカルの担当を Asana に上げない (MUST)。前提は、待つ側と前提の両方が同じ呼び出しで上がるときだけ Asana の依存として outbox に積み、片側だけのときはローカルに残す。`dry_run` は、担当のあるタスクがあれば `assignee: "not_sent"` を、Asana の依存にする前提を `dependencies_sent` に、ローカルに残す前提を `dependencies_kept` に出す。上げる作成が断られてローカルに戻ったら、積んだ依存の行も捨てる。
+`send_to_asana` (CLI は `task send`、TUI は `~`) は、ローカルの担当を Asana に上げない (MUST)。前提は、待つ側と前提の両方が同じ 1 回 (タスクを上げる 1 回、またはプロジェクトを上げる 1 回全体) で上がるときだけ Asana の依存として、作成と同じキューと承認に outbox で積み、片側だけのときはローカルに残す。`dry_run` は、担当のあるタスクがあれば `assignee: "not_sent"` を、Asana の依存にする前提を `dependencies_sent` に、ローカルに残す前提を `dependencies_kept` に出す。上げる作成が断られてローカルに戻ったら、積んだ依存の行も捨てる。
 根拠: Issue #296 (design.md 6 章)
 
 #### Scenario: サブタスクどうしの前提ごと上げる
 - **WHEN** サブタスク A が サブタスク B を待つ親を、サブタスクごと上げる
 - **THEN** Asana で A が B に依存し、Asana の担当は付かない
 
+#### Scenario: プロジェクトごと上げる
+- **WHEN** A が B を待つローカルのプロジェクトを上げる
+- **THEN** Asana で A が B に依存する
+
 #### Scenario: 片側だけ上げる
 - **WHEN** ローカルの C を待つ A だけを上げる dry_run をする
 - **THEN** `dependencies_kept` に C が出て、上げたあとも上げた印の A と C の前提はローカルに残る
 
 ### Requirement: 消したタスクの前提を書き残す
-ローカルのタスクを消すときは、そのタスクとサブタスクに関わる前提を書き残し (`desk-deleted.jsonl`) に入れ、戻すときに相手がまだあって上げていなければ戻し、戻せなかった数を知らせる (MUST)。書き残しから読む前提は 1 行 60 件までで、形の悪い gid は捨てる。
+ローカルのタスクを消すときは、そのタスクとサブタスクに関わる前提を書き残し (`desk-deleted.jsonl`) に入れ、戻すときに相手がまだあって上げていなければ戻し、戻せなかった数を知らせる (MUST)。前提は書き残しと書き出し (`DeskRows` の `deps`) に入る。戻す前提は 1 つのタスクに 30 件までで、形の悪い gid と超えた分は捨てて数を知らせる。
 根拠: Issue #296 (design.md 3.5)
 
 #### Scenario: 消して戻す

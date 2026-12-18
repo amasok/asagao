@@ -35,7 +35,7 @@
 |---|---|
 | `tui`・`cli` | `me` |
 | `mcp`・`mcp:<名前>`・`cli:agent` (`desk.IsAI`) | `agent` |
-| `system` (写す・移すの中で asagao が作るもの以外) | `""` |
+| `system` (asagao が自分で作るタスク。上げたときに残したコメントを移す「<名前> のメモ」など) | 未設定 |
 
 - 写す・移す (`copy_to_local`・TUI の `u`) で作るタスクも、その操作をした書き手で決める (写した Asana の担当は写さない。今の `dropped` に `assignee` が出るのはそのまま)。
 - サブタスクも同じ決まり。親の担当は引き継がない。
@@ -63,12 +63,16 @@ type TaskChanges struct { …; Assignee *string }  // Empty() にも入れる
 | CLI | `task create --local-only --assignee me\|agent\|none` | `task assign <gid> me\|agent\|none` |
 | TUI | 作った人で決まる (`me`)。クイック追加の `@…` は今までどおり名前に残す | `@` (7.3) |
 
-- 今の「`assignee: "me"` は何もせず受ける」は無くなり、`me` を本当に付ける。エージェントが習慣で `me` を渡すと人のタスクになるので、答えの `note` に「担当を自分 (利用者) にしました」と書き、instructions とガイドに「人に頼むときだけ `me`」と書く。
+- 今の「`assignee: "me"` は何もせず受ける」は無くなり、`me` を本当に付ける。エージェントが習慣で `me` を渡すと人のタスクになるので、段 1 で、答えの `note` に「担当を自分 (利用者) にしました」と書き、MCP の instructions と `create_task`・`update_task` の説明に「人に頼むときだけ `me`」と書く (`agent-guide` と文書は段 3)。
 - 人の名前・gid は今までどおり断る (使える値を挙げる)。
 
 ### 2.6 項目の表
 
-`desk.TaskFields` に `assignee` を足す (`capability.Of(PlaceDesk)` が読む。足さないと `RefuseUnsupported` が先に断る)。`dependencies` は 3.4 の道で受ける。
+`desk.TaskFields` に `assignee` と `dependencies` を足す (`capability.Of(PlaceDesk)` が読む。足さないと `RefuseUnsupported` が先に断る)。
+
+### 2.7 戻すときの値
+
+書き残しから戻すとき (`DeskRestore`)、`assignee` は `ParseAssignee` に通し、読めなければ未設定にする。`assignee_by` は `desk.OneLine` をかけて 64 文字で切る。4 章の 200 件の上限は戻す道では数えない (前にあったものを戻すだけで、増やす道ではないため)。
 
 ## 3. 前提 (決めること 3: 案 1 を採る)
 
@@ -119,37 +123,55 @@ Asana と同じ引数と名前にそろえる:
 | CLI | `task depend <gid> --add … --add-dependent …` | `--remove …` / `--remove-dependent …` |
 | TUI | 詳細の「前提」の節で `+` (7.4) | 行で `x` |
 
-- `app` では `Tasks.Update` が `desk:` の gid のときに `Desk.SetDependencies(ctx, by, gid, add, remove, addDependents, removeDependents)` に回す (`relations.go` の `SetDependency` は Asana のまま)。CLI の `task depend` も同じ `UpdateTaskInput` を使う (`write.go` の今の道)。
-- 1 回の呼び出しは 1 つのトランザクション。1 つでも断れば何も変えない。すでにある辺を足す・無い辺を外すのは何もしない。
-- 輪の確かめは `checkNewDependency` と同じ再帰 CTE を `desk_task_deps` に当てる。たどる数を 10,000 で打ち切り、超えたら断る (壊れた表で止まらないように)。
+- **項目と同じ 1 つの変更にする**: `desk.TaskChanges` に `AddDeps`・`RemoveDeps`・`AddDependents`・`RemoveDependents` (gid の並び) を持たせ、`DeskUpdateTask` の 1 つのトランザクションで、名前・完了・担当などと一緒に当てる。`update_task` に項目と前提を一緒に渡しても、途中まで書かれることは無い。1 つでも断れば何も変えない。`app` では `resolveDeskUpdate` が依存の引数を `TaskChanges` に写す (`relations.go` の `SetDependency` は Asana と `local:` のまま)。CLI の `task depend` も同じ `UpdateTaskInput` を使う (`write.go` の今の道)。
+- すでにある辺を足す・無い辺を外すのは何もしない。
+- 輪の確かめは `checkNewDependency` と同じ形の再帰 CTE を `desk_task_deps` に当てる (`dependencies.go` は変えず、desk の側に書く)。たどる数を 10,000 で打ち切り、超えたら断る (壊れた表で止まらないように)。
+- 付け外しは、待つ側の `changed_at`・`changed_by` と `desk_meta.rev` を進める (TUI が 2 秒ごとの読み直しで気づき、同時の編集の確かめにも入る)。前提の側は変えない。
 - 活動の記録は今の `update_task` の行 (対象は待つ側)。新しい活動の種類は作らない (`store/desk.go` の `logRow` に触らない。#294 が触る)。
+- エージェントが人のタスク (担当 `me`) に前提を足して「待ち」にするのは許す。人に「この AI の作業が終わるまで待って」と知らせる使い方 (人のデプロイが AI のテストを待つ、など) で、表示だけの印なので害が無く、人はいつでも外せる。
 
 ### 3.5 消す・戻す・写す
 
-- タスクを消すと、そのタスクとサブタスクに関わる辺を消し、書き残し (`desk-deleted.jsonl` の行) に `deps` として入れる。戻すとき、相手がまだあって上げていなければ辺を戻す。戻せない辺は戻した結果の `note` に数を出す。
-- 書き残しの `deps` は 1 行 60 件まで読む (多ければ捨てて数を出す)。gid の形 (`desk:` と 16 桁) でないものは捨てる。
+- 前提は `readmodel.DeskRows.Deps []DeskDepRow` (`task_gid`・`dependency_gid`・`created_at`・`created_by`) に入れる。消す行を集めるときに、消すタスクに関わる辺 (どちら側でも) を入れ、`deleteRows` で消す。書き残し (`desk-deleted.jsonl`) と書き出し (`DeskExport`) にも同じ形で入る。
+- 戻す (`DeskRestore`): 辺ごとに両側の gid の形 (`desk:` と 16 桁) を確かめ、両側があって上げていなければ戻す。1 つのタスクに戻す辺は 30 件まで、1 行の辺は戻すタスクの数 × 30 件までで、超えた分と戻せない辺は捨てて、その数を戻した結果の `note` に出す。
+- 数 (`open_dependents` など) は `desk_task_deps` を `desk_tasks` と JOIN して数え、残った辺 (相手の無いもの) は数えない。
 - 写す・移すで、Asana の依存は写さない (今と同じ。`dropped` に `dependencies`)。
 
 ## 4. 人のタスクを守る (書き手の詐称)
 
-書き手は入り口が決める (`tui`・`cli`・`cli:agent`・`mcp:<名前>`)。引数では変えられない。エージェントの書き手 (`desk.IsAI`) には次を断る (`desk.CheckAgentWrite(by, task, change)`、store も同じ関数で確かめ直す):
+書き手は入り口が決める (`tui`・`cli`・`cli:agent`・`mcp:<名前>`)。引数では変えられない。エージェントの書き手 (`desk.IsAI`) には、**守るタスク**について次を断る。
+
+### 4.1 守るタスク (新しい決めること: 範囲)
+
+| 案 | 守るタスク |
+|---|---|
+| A (今の広さ) | 担当が `me` のタスク全部 |
+| **B (推し)** | 担当が `me` で、未完了のタスクに待たれている (`open_dependents > 0`) か、AI が `me` にした (`assignee_by` が AI) もの |
+
+B を推す理由: 今は、人が TUI で作ったローカルのタスクをエージェントが完了にする使い方ができる (「この手順を進めて、終わったら完了にして」)。移行のあと人の作ったタスクは初期値が `me` になるので、A だとこれが全部断られる。守りたいのは「AI が人に頼んだ確認」と「AI が待っている人のタスク」で、B はその両方を含む。人が作って誰にも待たれていないタスクは、今と同じく AI が片付けられる。
+
+### 4.2 断ること (守るタスクについて)
 
 | 断ること | 理由 |
 |---|---|
-| 担当が `me` のタスクの担当を変える (`me` → `agent`・未設定) | 人の仕事を AI が取り上げない |
-| 担当が `me` のタスクを完了する・消す (サブタスクとして一緒に消す・親を消すことも) | 確認待ちを AI が自分で片付けて、人が見ないまま進むのを防ぐ |
-| 未完了の `me` のタスクを前提から外す (`remove_dependencies`・`remove_dependents` のどちら側からも) | 同上 |
+| 担当を変える (`me` → `agent`・未設定) | 人の仕事・人への頼みを AI が取り下げない |
+| 完了する | 確認待ちを AI が自分で片付けて、人が見ないまま進むのを防ぐ |
+| 消す (サブタスク・親・プロジェクト・Asana のタスクに付けたものをまとめて消すことも) | 同上 |
+| 未完了のまま前提から外す (`remove_dependencies`・`remove_dependents` のどちら側からも) | 同上 |
+| Asana に上げる (`send_to_asana`・`task send`・`local send <project>` で、上げる組に入っている) | 上げたあとの Asana の gid に `update_task {completed: true}` を送れば、人の確認なしに前提が終わる |
 
-- 許すこと: `me` のタスクを作る・前提に足す (人に確認を頼む本来の使い方)、`me` のタスクの名前・説明・期日を変える、コメントを書く、`agent` → `me` にする。
-- 断りの文は「担当が自分 (me) のタスクは、人だけが完了・削除・担当の変更・前提の解除をできます」。何も変えない。
+- 確かめは `desk.CheckAgentWrite(by, task, change)` の 1 か所。store では、消す道は消す行を集めたあと `deleteRows` の前 (`DeskDeleteTask`・`DeskDeleteProject`・`DeskDeleteAnchored` が通る共通の所) で、上げる道は `DeskSendTask` とプロジェクトを上げる道が組を決めたあとで、変える道は `DeskUpdateTask` で、変更をまとめて (担当・完了・前提の外しを一度に) 確かめる。
+- 許すこと: `me` のタスクを作る・前提に足す (人に確認を頼む本来の使い方)、名前・説明・期日を変える、コメントを書く、`agent` → `me` にする。
+- 断りの文は次にすることを書く: 「このタスクは利用者 (me) の確認待ちです。完了・削除・担当の変更・前提の解除・上げるのは利用者だけができます。利用者に頼んでください (利用者は `asagao task list --where local --assignee me --blocking-agent` で見られます)」。何も変えない。
 - エージェントが人に割り当てた未完了のタスク (`assignee = 'me'` で `assignee_by` が AI) は全部で 200 件まで。超えたら作成・担当の変更を断る (人の一覧を埋め尽くさないように)。
 - 限り: CLI はエージェントの印 (`ASAGAO_ACTOR=agent`・`CLAUDECODE`・`GEMINI_CLI`) が無ければ `cli` (人) になる。印を消したエージェントは人として書ける。これは今の書き手の決まりと同じ限りで、この変更では広げない (docs/local.md に書く)。
 
-### 4.1 大きさと文字
+### 4.3 大きさと文字
 
 - `assignee` は決まった値だけ。断りの文に返す値は `desk.OneLine` をかけて 40 文字まで。
 - 前提の gid は `desk:` と 16 桁の 16 進数のときだけ受け、違えば値を返さずに断る。
 - 前提の相手の名前 (エージェントが書いた文字列) を画面・CLI のテキスト・断りの文に出すときは `desk.OneLine` と `termsafe` を通し、60 文字で切る (今のローカルの名前と同じ道)。
+- `assignee_by` (書き手の名前) を画面・CLI のテキストに出すときも `termsafe` を通し、`desk.SignatureName` の名前を 40 文字で切る。
 
 ## 5. 絞る・読む (決めること 4: 案 1 を採る)
 
@@ -164,7 +186,7 @@ Asana と同じ引数と名前にそろえる:
 | `any` | 全員 (今と同じ) | 全部 |
 
 - 担当の既定 (`list_tasks` の `me`) は今までどおりローカルに当てない。
-- `agent`・`none` は ローカルだけの値。`where` を渡さず `agent`・`none` だけを渡したら、ローカルだけを読む (`awaiting_reply` と同じく、聞いた人が欲しいものを返す)。`where: "asana"`・`"github"` と一緒なら断る。`where: "all"` では Asana と GitHub の分は当たらない (`unapplied` には出さない。値の意味どおり 0 件)。
+- `agent`・`none` は ローカルだけの値。ローカルだけの値 (`agent`・`none`・5.2 の `blocking`・`blocking_agent`) があって `where` を渡さなければ、Asana とローカルの両方 (`WhereWritable`) を読む (`list_tasks` の既定の `asana` から広げる。Asana の分は 5.3 で 0 件になるか、`blocked`・`me` なら当たる)。`where: "asana"`・`"github"` と一緒なら断る。`where: "all"` では GitHub の分は当たらない (`unapplied` には出さない。値の意味どおり 0 件)。
 - `assignees` (#240) に混ぜられる (`["me", "agent"]` = 自分かエージェント)。`any` は今と同じくほかと混ぜられない。
 - これで task-filter「ローカルだけのタスクと GitHub の Item」の「担当者の条件があればローカルを出さない」を変える (spec の MODIFIED)。
 
@@ -177,10 +199,17 @@ Asana と同じ引数と名前にそろえる:
 | `blocking_agent: true` | `--blocking-agent` | 担当 `agent` の未完了のタスクに待たれている | ローカルだけ |
 
 - 「自分のタスクのうち AI を待たせているもの」は `{"where": "local", "assignee": "me", "blocking_agent": true}` / `asagao task list --where local --assignee me --blocking-agent`。
-- `blocking`・`blocking_agent` は `where` が無ければローカルだけを読み、`where: "asana"`・`"github"` なら断る。`blocking` と `blocking_agent` は一緒に渡せない。
+- `blocking`・`blocking_agent` は Asana のタスクには当たらない。`where` の扱いは 5.1 と同じ (無ければ `WhereWritable`、`asana`・`github` なら断る)。`blocking` と `blocking_agent` は一緒に渡せない。
 - `view`・`group_by`・`include_subtasks`・`awaiting_reply` とは一緒に渡せない (断る)。並びは今の一覧と同じ。
 
-### 5.3 出す項目
+### 5.3 担当の値の解き方
+
+- `BuildFilterWhere` (`app/desk_read.go`) と store の `BuildFilter` で、人の名前を引く `ResolveUsers` の前に、ローカルの値 (`me`・`agent`・`none`) を取り分けて `readmodel.TaskFilter.LocalAssignees` に入れる。`me` は両方に入る (Asana の分は今どおり自分の gid)。
+- 取り分けたあと Asana の担当 (`AssigneeGIDs`) が空になったら (`agent`・`none` だけ)、Asana の分は 0 件にする (担当で絞らない、にしない)。
+- ローカルの `me` はログインしていなくても解ける。Asana を読まないとき (`where: local`) は、自分の gid を引かない。
+- `DeskTasks` は `LocalAssignees` で絞る (空なら担当で絞らない。人の gid だけのときは今どおり全部外す)。
+
+### 5.4 出す項目
 
 `task list --json`・`list_tasks`・`search_tasks` のローカルの行と、`task show --json`・`get_task`:
 
@@ -196,128 +225,52 @@ Asana と同じ引数と名前にそろえる:
 
 ## 6. 上げる (決めること 5: おすすめのまま)
 
-### 6.1 担当
-
-上げない。Asana の担当は今と同じ決め方 (行き先がマイタスクなら自分、ほかは空)。ローカルの `me`・`agent` は Asana の担当とは別のもの。送った記録 (`sent_values`) に担当は入れない。
-
-### 6.2 前提
-
-`DeskSendTask` が上げるタスクの組 (本人と、上げるサブタスク) の中で:
-
-- 両側が組の中にある辺: 作成のあと、待つ側の `local:` の gid に `add_dependency` を outbox に積む (`payload.dependency` は前提の `local:` の gid)。
-  - 今の `SetDependencyLocal` は `local:` を断る (`tLocalDependency`)。上げる道では断りを通らずに積み、送るときに `RealGID` で前提の本物の gid に引き直す。送る側 (`internal/sync` の依存の op) が payload の `local:` を引き直さないなら段 2 で足す。前提の作成が断られて戻ったら、この行も一緒に捨てる (今の「上げられなかったらローカルに戻す」の道に入れる)。
-- 片側だけが組の中にある辺: ローカルに残す。上げたほうは「上げた印」になり、3.3 のとおりキャッシュの完了で終わったかを決める。
-- 辺は消さない (戻ったときにそのまま元に戻る)。
-
-### 6.3 dry_run
-
-```json
-{"tasks": [{"gid": "desk:a…", "name": "API を直す", "resource_subtype": "default_task"}],
- "assignee": "not_sent",
- "dependencies_sent": [{"task": "desk:a…", "dependency": "desk:b…"}],
- "dependencies_kept": [{"task": "desk:a…", "dependency": "desk:c…", "name": "仕様を確かめる"}]}
-```
-
-- `assignee: "not_sent"` は、上げるタスクのどれかに担当があるときだけ出す。
-- CLI の `printSendPreview` と TUI の上げる確認にも同じことを 1 行ずつ: 「担当 (自分 / AI) は Asana に上げません」「前提 1 件は Asana の依存にします」「前提 1 件はローカルに残します: 仕様を確かめる」。
+design-send.md に分けた (6.1 担当・6.2 前提・6.3 dry_run)。担当は上げず、前提は上げる 1 回の中で両側が上がるときだけ Asana の依存にする。
 
 ## 7. TUI
 
-### 7.1 一覧
-
-```
- ⌂ 作業メモ — Asana には送りません (5)
- ☐ 仕様を確かめる                    @自分 ⧗AI 2   AI·3分
- ☐ 本番の設定を見せる                @自分 ⧗AI 1   AI·5分
- ☐ API を直す                         @AI 待ち 2   AI·1分
- ☐ テストを足す                       @AI 待ち 1   AI·1分
- ☐ 自分のメモ                         @自分
-```
-
-- `@自分`・`@AI` は担当 (未設定は出さない)。`待ち N` は今の Asana の `待ち N` と同じ文言と場所 (`TaskBadgeParts` が `OpenDependencies` を読むので、ローカルの行にも値を入れれば出る)。
-- `⧗AI N` (`local` の色) は、担当が `me` で `waiting_agents > 0` のとき。担当が `me` でないときは出さない (人がやることだけを目立たせる)。
-- 狭いとき (内側 40 桁未満) は `⧗AI N` → `待ち N` → `@…` の順で残し、`AI·3分` を先に削る。
-- 担当が `me` で `assignee_by` が AI のタスクは `@自分` を `@自分←AI` にする (AI が頼んだ)。
-- ボードのカードは名前の下の行に同じ札。
-
-### 7.2 サイドバー
-
-```
- ⌂ ローカル
-   ⌂ ローカルの動き 3
-   ⌂ 返事待ち 1
-   ⌂ AI が待っている 2
-   ⌂ 作業メモ
-```
-
-- 「⌂ AI が待っている N」は「返事待ち」の下にいつも出す (N は 0 のとき出さない)。選ぶと、担当 `me` で `waiting_agents > 0` の未完了のタスクを、待っている AI のタスクの数の多い順に並べ、各行の下に待っている AI のタスクの名前を 2 件まで薄い字で出す。
-- 案 2 (「自分のやること」の別画面) は作らない。サイドバーの行は「返事待ち」(#282) と同じ作りの絞った一覧で、画面を増やさずに一目で見られる。Issue のおすすめ (一覧の印と絞り込み) に、この 1 行を足す。
-
-### 7.3 担当を変える (`@`)
-
-ローカルのタスクで `@` (今は「ローカルのタスクには使えません」で断る) を押すと:
-
-```
- 担当 (ローカル。Asana には送りません)
- > 自分
-   AI (エージェント)
-   未設定
-```
-
-- 印を付けたタスクがローカルだけならこの一覧で全部に当てる。Asana と混ざったら、今と同じく Asana の人の一覧を出して Asana にだけ当て、「ローカルの 2 件は飛ばしました (ローカルだけに印を付けて @ で変えられます)」と出す。
-
-### 7.4 詳細
-
-```
- ⌂ ローカルだけ — Asana には送りません
- 担当   自分 (AI claude-code が 12/18 10:02 に依頼)
- 前提   待ち 1 / 2
-   ☐ 仕様を確かめる  @自分
-   ☑ ログを集める    @AI
- 待っているタスク 2
-   ☐ API を直す      @AI
-   ☐ テストを足す    @AI
-```
-
-- 前提・待っているタスクの節は Asana の依存の節 (`dependencyLine`) と同じ形。`enter` で開く、`+` で足す (候補はローカルの上げていないタスクだけ。`openDependencyTargets` に置き場所の口を足す)、`x` で外す。
-- 4 章の断りは TUI では起きない (TUI は人)。
-
-### 7.5 絞り込み (`f`)
-
-ローカルのプロジェクトと、ローカルの行が混ざる一覧 (Asana のプロジェクト・検索) の `f` に組を足す:
-
-```
- 担当 (ローカル)      すべて / 自分 / AI / 未設定
- 前提                 すべて / 前提待ち / AI が待っている
-```
-
-マイタスク・受信トレイなど、ローカルの行が出ない画面では選べない (理由を添える。今の「表示するタスク」と同じ)。見出しに `[@AI]`・`[AI が待っている]`。
-
-### 7.6 web
-
-`asagao web` は承認の画面だけで、タスクの一覧を持たない。この変更では足さない。承認の画面にローカルの担当・前提を出すのは #294 とつなぐ別の Issue で決める (9 章)。
+design-tui.md に分けた (7.1 一覧・7.2 サイドバー・7.3 `@`・7.4 詳細・7.5 `f`・7.6 web)。
 
 ## 8. 文書と案内
 
-- `docs/local.md`: 「持てる項目」に担当と前提、「画面での見分け方」の表に `@自分`・`@AI`・`⧗AI N`・「⌂ AI が待っている」、新しい節「担当と前提」(人に確認を頼む流れ、4 章の守りと限り)、上げるときの扱い。英語版も。
-- `docs/mcp.md`・`docs/cli.md`・`docs/tui.md` と英語版: 5 章の引数・フラグ・キー。
-- `asagao agent-guide`・MCP の instructions・docs/agents.md: 「人の確認・判断が要るときは、`assignee: "me"` のローカルのタスクを作り、自分のタスクの `add_dependencies` に入れる。完了は人がする。`watch --jsonl` の `complete_task` で起きる」。
+- 段 1: 答えの `note` と、MCP の instructions・`create_task`・`update_task`・`list_tasks` の説明 (「人に頼むときだけ `me`」、`agent`・`none`、守るタスクの断り)。
+- 段 3 (approval-edit-batch を取り込んでから書く): `docs/local.md` (「持てる項目」、「画面での見分け方」の `@自分`・`@AI`・`⧗AI N`・「⌂ AI が待っている」、新しい節「担当と前提」(人に確認を頼む流れ、4 章の守りと限り)、上げるときの扱い)、`docs/mcp.md`・`docs/cli.md`・`docs/tui.md`・`docs/agents.md`、`asagao agent-guide` (`internal/cli/agentguide.go`): 「人の確認・判断が要るときは、`assignee: "me"` のローカルのタスクを作り、自分のタスクの `add_dependencies` に入れる。完了は人がする。`watch --jsonl` の `complete_task` で起きる」。どれも英語版も。
 
 ## 9. #294 との関係と移行の番号
 
-- この変更は #294 に依存しない。触るファイルが重なるのは `internal/store/schema.go` (末尾に足すだけ) と `internal/readmodel/desk.go` (別の型: こちらは `DeskTaskRow`、#294 は `DeskActivity`)。`store/desk.go`・`app/desk_activity.go`・承認の画面には触らない。
-- 表示のつなぎ (承認のまとめの中のタスクが `me` の前提に見える、承認されたら前提が終わる) は、両方が入ってから別の Issue にする。
+この変更は #294 (approval-edit-batch) に依存しない。重なりは次のとおりで、それぞれの扱いを決める。
+
+| 重なるもの | 扱い |
+|---|---|
+| `internal/store/schema.go` | 末尾に移行 42 を足すだけ (#294 は 41) |
+| `internal/readmodel/desk.go` | 別の型 (こちらは `DeskTaskRow`・`DeskRows`、#294 は `DeskActivity`) |
+| 文書 (`agentguide.go`、`docs/agents.md`・`mcp.md`・`cli.md`・`tui.md` と `docs/en/`) | #294 の段 2〜4 も書く。この変更の段 3 は、approval-edit-batch を main に取り込んでから、その上で書く (同じ文書を並行して書き換えない) |
+| `internal/tui/deps.go` の `openDependencyTargets` | 今の形で残し、ローカル用の `openDeskDependencyTargets` を別に足す |
+| `internal/store/dependencies.go` | 変えない。上げる道の `add_dependency` は `desk_send.go` の中で積む (design-send.md 6.2) |
+| `store/desk.go`・`app/desk_activity.go`・承認の画面 | 触らない |
+
+表示のつなぎ (承認のまとめの中のタスクが `me` の前提に見える、承認されたら前提が終わる) は、両方が入ってから別の Issue にする。
 
 ## 10. テスト
 
 1. 移行 42: 既存のタスクの担当が `""`、表ができる (`storefile`)。
-2. 初期値: MCP・`cli:agent` は `agent`、TUI・CLI は `me`、写すは操作した書き手。
-3. 担当の値: `me`・`agent`・`none` を受け、ほか (人の名前、1 KiB の文字列、制御文字) を断り何も変えない。
-4. 4 章: AI が `me` のタスクの担当を変える・完了・消す・親ごと消す・前提を外す → 断る。`agent` → `me`・名前の変更・前提を足すは通る。TUI は全部通る。200 件目の次を断る。
-5. 前提: 自分自身・輪 (3 段)・31 件目・Asana の gid・`local:`・上げたタスク・形の悪い gid を断る。1 つ断れば同じ呼び出しのほかも入らない。
-6. 終わっているか: 完了・上げた先のキャッシュの完了・キャッシュに無い。`open_dependencies`・`open_dependents`・`waiting_agents` を 1 回の読み出しで (N+1 にならない)。
-7. 絞り込み: 5.1 の表の全部の組と `where` の断り、`blocked` が Asana の行にも効く、`blocking_agent`。
-8. 消す・戻す: 辺が書き残しに入り、相手があれば戻り、無ければ数が出る。書き残しの 61 件目と形の悪い gid を捨てる。
-9. 上げる: 両側が組の中 → `add_dependency` が積まれ、送るときに本物の gid になる (`fakeasana`)。片側 → 残る。担当は送らない。dry_run の 3 項目。作成が断られて戻ると依存の行も消える。
-10. TUI: 7.1 の札・狭い幅、サイドバーの数、`@` の一覧と混ざった印、詳細の節と `+`・`x`、`f` の組。
+2. 初期値: MCP・`cli:agent` は `agent`、TUI・CLI は `me`、写すは操作した書き手、メモのタスクは未設定。
+3. 担当の値: `me`・`agent`・`none` を受け、ほか (人の名前、1 KiB の文字列、制御文字) を断り何も変えない。戻すときの読めない値は未設定。
+4. 4 章: 守るタスクで、AI が担当を変える・完了・消す (タスク・親ごと・`DeskDeleteProject`・`DeskDeleteAnchored`)・前提を外す・上げる (`send_to_asana` と dry_run、`local send <project>`) → 断る。守らないタスク (4.1 の案 B で、人が作って待たれていない `me`) は AI が完了できる。`agent` → `me`・名前の変更・前提を足すは通る。TUI は全部通る。200 件目の次を断る。
+5. 前提: 自分自身・輪 (3 段)・31 件目・Asana の gid・`local:`・上げたタスク・形の悪い gid を断る。`update_task` に名前と前提を一緒に渡し、前提が断られたら名前も変わらない。付け外しで待つ側の `changed_at` と `rev` が進む。
+6. 終わっているか: 完了・上げた先のキャッシュの完了・キャッシュに無い。`open_dependencies`・`open_dependents`・`waiting_agents` を 1 回の読み出しで (N+1 にならない)。相手の無い辺を数えない。
+7. 絞り込み: 5.1 の表の全部の組、`where` 無しで `agent`・`blocking_agent` を渡すと両方を読む、`where: asana` の断り、`agent` だけで Asana が 0 件、ログインなしでローカルの `me`、`blocked` が Asana の行にも効く。
+8. 消す・戻す: 辺が `DeskRows.Deps` に入り、書き出しに出て、相手があれば戻り、無ければ数が出る。31 件目と形の悪い gid を捨てる。
+9. 上げる: 1 回の中で両側 → `add_dependency` が積まれ、送るときに本物の gid になる (`fakeasana`)。プロジェクトを上げる 1 回でも同じ。片側 → 残る。担当は送らない。dry_run の 3 項目 (プロジェクトも)。承認待ちの回では同じ承認に入る。作成が断られて戻ると依存の行も消える。
+10. TUI: 7.1 の札・狭い幅、サイドバーの数、`@` の一覧と混ざった印、詳細の節と `+`・`x`、「Asana で待ち」の行、`f` の組。
 11. MCP と CLI の同じ入力で同じ結果 (担当・前提・絞り込み)。
+
+## 11. 決めること (この設計で出たもの)
+
+| | 選択肢 | 推し |
+|---|---|---|
+| a | 守るタスクの範囲: A 担当 `me` 全部 / B 待たれているか AI が `me` にしたもの | B (4.1) |
+| b | AI が `me` にした未完了の上限: 200 件 / 無し | 200 件 |
+| c | 行の担当の名前: `local_assignee` / `assignee` | `local_assignee` (5.4) |
+| d | `assignee: "me"` を本当に付ける (note と案内で知らせる) / ローカルでは受けない | 付ける |
+| e | web: 足さない (タスクの一覧が無い) / 承認の画面に出す | 足さない (#294 とつなぐ別の Issue で) |

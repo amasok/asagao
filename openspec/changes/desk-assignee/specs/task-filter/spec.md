@@ -15,24 +15,32 @@
 ## ADDED Requirements
 
 ### Requirement: ローカルだけの担当の値
-`list_tasks`・`search_tasks` の `assignee`・`assignees` と CLI の `task list`・`search` の `--assignee` は、`agent` と `none` を受け、Asana のタスクと GitHub の Item には当てない (MUST)。`where` を渡さずに `agent`・`none` だけを渡したらローカルだけを読み、`where` が `asana` か `github` なら断る。`me`・`agent`・`none` は混ぜられ (どれかに当たるもの)、`any` は今と同じくほかと混ぜられない。
+`list_tasks`・`search_tasks` の `assignee`・`assignees` と CLI の `task list`・`search` の `--assignee` は、`agent` と `none` を受け、Asana のタスクと GitHub の Item には当てない (MUST)。`where` を渡さずにローカルだけの値 (`agent`・`none`・`blocking`・`blocking_agent`) を渡したら Asana とローカルの両方を読み、`where` が `asana` か `github` なら断る。`agent`・`none` だけのときは Asana のタスクを返さない。ローカルの `me` はログインしていなくても使える。`me`・`agent`・`none` は混ぜられ (どれかに当たるもの)、`any` は今と同じくほかと混ぜられない。
 根拠: Issue #296 (design.md 5.1)
 
 #### Scenario: エージェントの持っているもの
 - **WHEN** `asagao task list --assignee agent` を実行する
 - **THEN** 担当 `agent` のローカルのタスクだけが出る
 
+#### Scenario: where を省いて list_tasks で agent
+- **WHEN** 担当 `agent` のローカルのタスクと Asana のタスクがあるときに `list_tasks {"assignee": "agent"}` を呼ぶ
+- **THEN** 担当 `agent` のローカルのタスクだけが返る
+
 #### Scenario: Asana だけで agent
 - **WHEN** `list_tasks {"where": "asana", "assignee": "agent"}` を呼ぶ
 - **THEN** `agent` はローカルのタスクだけの値だというエラーになる
 
 ### Requirement: 前提で絞る
-`list_tasks`・`search_tasks` の `blocked`・`blocking`・`blocking_agent` (CLI は `--blocked`・`--blocking`・`--blocking-agent`) は、終わっていない前提のあるタスク、未完了のタスクに待たれているタスク、担当 `agent` の未完了のタスクに待たれているタスクだけを返す (MUST)。`blocked` は Asana のタスク (キャッシュの未完了の依存) とローカルのタスクに効き、`blocking`・`blocking_agent` はローカルのタスクだけに効いて、`where` を渡さなければローカルだけを読み、`asana`・`github` なら断る。`blocking` と `blocking_agent` は一緒に渡せず、`view`・`group_by`・`include_subtasks`・`awaiting_reply` とも一緒に渡せない。
+`list_tasks`・`search_tasks` の `blocked`・`blocking`・`blocking_agent` (CLI は `--blocked`・`--blocking`・`--blocking-agent`) は、終わっていない前提のあるタスク、未完了のタスクに待たれているタスク、担当 `agent` の未完了のタスクに待たれているタスクだけを返す (MUST)。`blocked` は Asana のタスク (キャッシュの未完了の依存) とローカルのタスクに効き、`blocking`・`blocking_agent` は Asana のタスクには当たらない。`blocking` と `blocking_agent` は一緒に渡せず、`view`・`group_by`・`include_subtasks`・`awaiting_reply` とも一緒に渡せない。
 根拠: Issue #296 (design.md 5.2)
 
 #### Scenario: AI を待たせている自分のタスク
 - **WHEN** 担当 `me` の B を担当 `agent` の A が待ち、担当 `me` の C を担当 `me` の D が待つときに `asagao task list --where local --assignee me --blocking-agent` を実行する
 - **THEN** B だけが出る
+
+#### Scenario: where を省いて前提待ち
+- **WHEN** 未完了の依存のある Asana のタスクと、前提待ちのローカルのタスクがあるときに `list_tasks {"assignee": "any", "blocked": true}` を呼ぶ
+- **THEN** Asana のタスクだけが返る (`blocked` はローカルだけの値ではないので、`where` は既定の `asana` のまま)
 
 #### Scenario: 前提待ち
 - **WHEN** 同じ状態で `list_tasks {"where": "local", "blocked": true}` を呼ぶ
