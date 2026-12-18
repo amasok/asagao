@@ -34,6 +34,7 @@ approval-edit-batch を main に取り込んでから、その上で始める。
 - [ ] 3.4 詳細の担当と前提の節 (`internal/tui/deps.go` に `openDeskDependencyTargets` を新しく足し、今の `openDependencyTargets` は変えない。`dependencyLine` の形、`setDependency` をローカルに回す、「Asana で待ち」の行)
 - [ ] 3.5 `f` の「担当 (ローカル)」「前提」(前提待ち・待たれている・AI が待っている) の組と見出しの札 (「表示するタスク」の組の作りに合わせる)
 - [ ] 3.6 上げる確認の説明の行 (担当を上げない・前提を依存にする数・残す前提)
+- [ ] 3.6b 承認の画面 (web の `internal/webui`・TUI の承認待ち・`approval show`) で、ローカルのタスクを上げる承認に担当と前提を出す (design-tui.md 7.6)。仕様は specs/web-approval に ADDED で足す (#294 の変更を取り込んだあとの形に合わせる)
 - [ ] 3.7 `internal/cli/agentguide.go` と文書: `docs/local.md`・`docs/mcp.md`・`docs/cli.md`・`docs/tui.md`・`docs/agents.md` と `docs/en/` の同じファイル (design.md 8 章)
 - [ ] 3.8 テスト: design.md 10 章の 10
 - [ ] 3.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-assignee -y`)、触った領域 (local-tasks・task-filter・agent-support) の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
