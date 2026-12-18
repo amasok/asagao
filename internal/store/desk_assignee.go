@@ -99,6 +99,21 @@ func (s *Store) DeskCheckAgentSend(ctx context.Context, by string, gids []string
 	})
 }
 
+// checkAgentGitHubSend reports whether by may send plan's tasks to GitHub: a send there
+// takes them off the desk as a send to Asana does (design.md 4.2), and its confirm is the
+// agent's own dry run's, not the user's word.
+func checkAgentGitHubSend(ctx context.Context, tx *sql.Tx, by string, plan readmodel.GitHubSendPlan) error {
+	if !desk.IsAI(by) || plan.Already {
+		return nil
+	}
+	w := &deskWrite{ctx: ctx, tx: tx, by: by}
+	tasks := []readmodel.DeskTaskRow{plan.Root}
+	for _, s := range plan.Subtasks {
+		tasks = append(tasks, s.DeskTaskRow)
+	}
+	return w.checkAgentWrites(tasks, desk.AgentWrite{Send: true})
+}
+
 // maxRestoredAssigneeBy is how many characters of who decided an assignee a restore keeps.
 const maxRestoredAssigneeBy = 64
 

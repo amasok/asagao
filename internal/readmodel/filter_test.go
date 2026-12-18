@@ -9,6 +9,25 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
+// A filter reads agent and none as a write does, in any case (Issue #296): "Agent" is
+// not a person's name looked up.
+func TestLocalAssigneeAnyCase(t *testing.T) {
+	for in, want := range map[string]string{"agent": "agent", "Agent": "agent", " AGENT ": "agent", "none": "", "None": "", "me": "me"} {
+		got, ok := LocalAssignee(in)
+		if !ok || got != want {
+			t.Errorf("LocalAssignee(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+		if only := LocalOnlyAssignee(in); only != (in != "me") {
+			t.Errorf("LocalOnlyAssignee(%q) = %v", in, only)
+		}
+	}
+	for _, in := range []string{"u2", "agents", "なし", ""} {
+		if _, ok := LocalAssignee(in); ok || LocalOnlyAssignee(in) {
+			t.Errorf("%q taken as a local assignee", in)
+		}
+	}
+}
+
 // Normalize drops empty values and keeps one of the same, without changing the caller's
 // lists; twice is once (Issue #240).
 func TestFilterSpecNormalize(t *testing.T) {

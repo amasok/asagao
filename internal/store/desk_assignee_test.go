@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -310,6 +311,46 @@ func TestDeskTasksByLocalAssignee(t *testing.T) {
 	if len(ts) != 1 || ts[0].LocalAssignee != "agent" || ts[0].LocalAssigneeBy != aiBy || ts[0].LocalAssigneeAt == "" {
 		t.Errorf("summary: %+v", ts)
 	}
+}
+
+// A send to GitHub takes the task off the desk as a send to Asana does: an agent may not
+// send the user's task there either (alone or as a subtask), nor see it as sendable in the
+// dry run; the user may.
+func TestDeskAssigneeProtectedGitHubSend(t *testing.T) {
+	ctx := context.Background()
+	st := openGH(t)
+	projectWithStatus(t, st, "", testNow)
+	parent, err := st.DeskCreateTask(ctx, desk.NewTask{Name: "親"}, aiBy, testNow)
+	must(t, err)
+	asked, err := st.DeskCreateTask(ctx, desk.NewTask{Name: "確認して", ParentGID: parent, Assignee: "me"}, aiBy, testNow)
+	must(t, err)
+	send := func(g, by string) readmodel.GitHubSend {
+		return readmodel.GitHubSend{TaskGID: g, Project: "gh:PVT_1", Viewer: "U_1", By: by,
+			Build: func(root readmodel.DeskTaskRow, _ []readmodel.DeskSubtask, marker string) (string, string, error) {
+				body, err := outbox.GitHubBody(root.NotesMD, nil, "", marker)
+				return root.Name, body, err
+			}}
+	}
+	for _, g := range []string{asked, parent} {
+		if _, err := st.PlanGitHubSend(ctx, send(g, aiBy)); !errors.Is(err, desk.ErrProtected) {
+			t.Errorf("dry run of %s: %v", g, err)
+		}
+		if _, err := st.QueueGitHubSend(ctx, send(g, aiBy), testNow); !errors.Is(err, desk.ErrProtected) {
+			t.Errorf("send of %s: %v", g, err)
+		}
+	}
+	ops, err := st.PendingGitHubOps(ctx)
+	must(t, err)
+	if len(ops) != 0 {
+		t.Fatalf("a refused send queued %+v", ops)
+	}
+	if r, _ := st.DeskTaskRecord(ctx, asked); r.SentTo != "" {
+		t.Errorf("a refused send took it: %+v", r)
+	}
+	_, err = st.PlanGitHubSend(ctx, send(parent, desk.ByTUI))
+	must(t, err)
+	_, err = st.QueueGitHubSend(ctx, send(parent, desk.ByTUI), testNow)
+	must(t, err)
 }
 
 // 10 章 11: a restored backup keeps the assignee, on one line, and drops one it cannot have.

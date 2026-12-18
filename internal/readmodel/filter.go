@@ -159,12 +159,15 @@ const (
 )
 
 // LocalAssignee is the local-only tasks' assignee value a filter's assignee a names ("me",
-// "agent", "" for "none"), and whether it names one.
+// "agent", "" for "none"), and whether it names one. agent and none are read in any case,
+// as a write reads them (desk.ParseAssignee); me is as it always was.
 func LocalAssignee(a string) (string, bool) {
-	switch a {
-	case "me", AssigneeAgent:
+	switch {
+	case a == "me":
 		return a, true
-	case AssigneeNone:
+	case strings.EqualFold(strings.TrimSpace(a), AssigneeAgent):
+		return AssigneeAgent, true
+	case strings.EqualFold(strings.TrimSpace(a), AssigneeNone):
 		return "", true
 	}
 	return "", false
@@ -172,7 +175,7 @@ func LocalAssignee(a string) (string, bool) {
 
 // LocalOnlyAssignee reports whether a names local-only tasks only ("agent", "none"): no
 // Asana task (nor GitHub item) has it.
-func LocalOnlyAssignee(a string) bool { return a == AssigneeAgent || a == AssigneeNone }
+func LocalOnlyAssignee(a string) bool { _, ok := LocalAssignee(a); return ok && a != "me" }
 
 // CheckAsanaAssignees refuses the assignees that name local-only tasks only (agent, none)
 // where only Asana's tasks are filtered (a view of an Asana project).

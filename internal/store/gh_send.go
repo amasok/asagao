@@ -66,6 +66,10 @@ func (s *Store) QueueGitHubSend(ctx context.Context, in readmodel.GitHubSend, no
 			return err
 		}
 		root, subs, target, maybe := plan.Root, plan.Subtasks, plan.target, plan.maybe
+		// the user's tasks an agent may not send (Issue #296)
+		if err := checkAgentGitHubSend(w.ctx, w.tx, in.By, plan.GitHubSendPlan); err != nil {
+			return err
+		}
 		if plan.Already { // nothing is sent: the send before is given back
 			out, err = previousSend(w.ctx, w.tx, root)
 			return err
@@ -186,6 +190,9 @@ func (s *Store) PlanGitHubSend(ctx context.Context, in readmodel.GitHubSend) (re
 		var err error
 		plan, err = githubSendPlanTx(ctx, tx, in)
 		if err != nil || plan.Already {
+			return err
+		}
+		if err := checkAgentGitHubSend(ctx, tx, in.By, plan.GitHubSendPlan); err != nil { // Issue #296
 			return err
 		}
 		// The pull requests linked are not carried to GitHub (Issue #263, design 5.3).
