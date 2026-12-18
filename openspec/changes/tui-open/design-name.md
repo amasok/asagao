@@ -12,7 +12,7 @@ asagao --name prj-security --project セキュリティ診断 --view 今週
 - 名前の形: 1〜64 文字で、英数字 (ASCII) と `-`・`_`・`.` だけ (`^[A-Za-z0-9._-]{1,64}$`)。外れたら TUI を開かずに終了コード 1 (`--name に使えるのは英数字と - _ . だけです (64 文字まで)`。値は出さない。#281 の決まりと同じ)。
 - 大文字と小文字は別の名前 (`Prj` と `prj` は別)。比べるのは完全一致だけ (前後の空白も落とさない。形の検査で空白は入らない)。
 - 名前は、その TUI の受ける口の名前になる (2 章)。表示はしない (下の行・見出しには出さない)。`asagao open --list` と `--json` に出る。
-- `[ui] remote_open = false` でも、`--name` を付けて起動したら待ち受ける (引数で明示したほうを採る)。
+- `[ui] remote_open = false` のときは、名前があってもソケットは作って `open` を断る (`off`、`asagao open` は 2)。名前のロックは持つ (同じ名前の二重の起動は防ぐ)。
 
 ### 1.1 同じ名前の TUI がもう動いているとき (決めること 8)
 
@@ -26,6 +26,8 @@ error: 名前 prj-security の asagao はもう動いています (pid 48213)。
 - `--json` なら `{"error": …, "hint": …}` (今のエラーの形) に加えて、標準出力に `{"v": 1, "running": true, "name": "prj-security", "pid": 48213}`。
 - 4 にするのは、呼ぶ側が「もう動いているので、起動せずに `open` すればよい」をほかの失敗と分けられるように。
 - B (後から起動したほうが名前を取る。前の TUI は受けなくなり、下の行で知らせる) は、二重に起動したことに気づかず、前の TUI の画面が古いまま残る。C (名前なしで起動して下の行で知らせる) は、呼ぶ側が名前で渡せず 3 になり、さらに起動を重ねうる。
+
+2 つ動いたときの備え (yugao にも当てはまる形): `open --name` は、その名前で答えた TUI が 2 つ以上なら、どれにも渡さずに終了コード 2 (`ambiguous_name`) で終わる。asagao はロックと名前のソケットが 1 つなので起きないはずだが、yugao のように名前をソケットのファイル名に入れない作り (`tui-<pid>.sock` と `info` の `name`) では、全部の `info` を聞いて名前を比べ、この決まりで断る。
 
 確かめ方: 名前ごとのロックファイル `tui/n-<鍵>.lock` を `flock` (`webctl.TryLock` と同じ、`O_NOFOLLOW`・0600) で TUI が動いている間ずっと持つ。取れなければ「動いている」。ロックはプロセスが終われば (落ちても) OS が外すので、古いロックで起動できなくなることは無い。pid はソケットに `info` で聞いて出す (答えなければ pid なしの文)。
 
@@ -92,3 +94,22 @@ error: 名前 prj-security の asagao はもう動いています (pid 48213)。
 | 1 回の大きさ | 1 KiB | 4 KiB | asagao の開く先は 3 つの値 (256 バイトずつ) を持つ |
 | 回数 | 1 分に 10 回 | 同じ (超えたら 2) | — |
 | 画面に出す長さ | 80 字 | 24 桁 (名前は 16 桁) | 下の行の右に印と並べて出すため |
+
+## 6. CLI の画面 (design.md 3.4 から移した)
+
+```
+$ asagao open --name prj-security --task desk:5c27e8b9014fa3d6
+asagao (prj-security, pid 48213) に開きました
+$ asagao open --name prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
+asagao (prj-security, pid 48213) に届けました。TUI で移るかを聞きます
+$ asagao open --name prj-billing --task 1203455468597469; echo $?
+名前 prj-billing の asagao の TUI は動いていません
+3
+$ asagao open --list
+  名前           pid    起動したフォルダ     最後の操作
+  prj-security   48213  ~/prj/security       10:40
+  prj-billing    51022  ~/prj/billing        09:55
+▸ -              52230  ~/src/madoguchi      09:20
+```
+
+- `--list` の `▸` は、今名前なしで `open` したら選ばれる TUI (名前のある TUI は選ばれない、決めること 9)。フォルダは家のフォルダを `~` に縮めて出す。名前とフォルダは `termsafe.String` を通す。

@@ -20,7 +20,7 @@ design.md の 1・2 章が使う下の作り。`asagao web` のソケット (`in
 
 ### 1.2 TUI の待ち受け
 
-1. 設定 `[ui] remote_open` が偽で `--name` が無い、Windows、ソケットの相手の uid を確かめられない OS (`peerCheckable` が偽) → 待ち受けない。黙って (下の行にも出さない) 普通に動く。
+1. 設定 `[ui] remote_open` が偽 → 待ち受けるが、`open` には `{"error": "off"}` を答える (`info` は答え、`accepts: false` を入れる。`asagao open` が 3 と分けて 2 にできるように)。Windows、ソケットの相手の uid を確かめられない OS (`peerCheckable` が偽) → 待ち受けない。黙って (下の行にも出さない) 普通に動く。
 2. `tui/<pid>.sock` がもうある (前に同じ pid の TUI が落ちた) → `Lstat` で、ソケットで自分の持ち物なら消す。そうでなければ待ち受けない。名前のある TUI は、先に名前のロックを取る (取れなければ起動を断る、design-name.md 1.1)。
    - Windows などで待ち受けられないのに `--name` を付けたときは、起動を断る (終了コード 1。名前で届かない TUI を作らない)。
 3. `net.ListenUnix` のあとすぐ `chmod 0600`。`umask` は変えない (TUI は動いている間にほかの goroutine がファイルやフォルダを作るので、プロセス全体の umask を変えると、その間に作られたフォルダが 0600 になりうる)。bind から chmod までの間も、親の `tui/` が 0700 なのでほかのユーザーは届かない。
@@ -55,7 +55,7 @@ TUI が落ちると `tui/<pid>.sock` (か `tui/n-<鍵>.sock`) が残る。`asaga
 ```json
 {"info": {"pid": 48213, "ppid": 48190, "name": "prj-security", "store": "9f2c41d07ab35e68", "started_at": "…", "folder": "/Users/me/prj/security", "last_input_at": "…"}}
 {"state": "opened"}           // または "held"・"queued"
-{"error": "bad request"}      // または "bad target"・"too many"
+{"error": "bad request"}      // または "bad target"・"too many"・"off"
 ```
 
 - `error` は決まった短い印だけ (`bad request`・`bad target`・`too many`)。`too many` は 1 分に 10 回を超えた `open` (`info` は数えない)。受けた値を答えに入れない。
@@ -75,6 +75,7 @@ TUI が落ちると `tui/<pid>.sock` (か `tui/n-<鍵>.sock`) が残る。`asaga
 | `pid` | TUI の pid |
 | `ppid` | TUI の親の pid (ペインのシェル。`--to` が親の pid でも当たるように) |
 | `name` | 起動の `--name` (無ければ `""`) |
+| `accepts` | `open` を受けるか (`remote_open = false` なら偽) |
 | `store` | store.db の実際のパスの SHA-256 の先頭 8 バイトの 16 進 (別のデータの asagao に渡さないため、design-name.md 2.1) |
 | `started_at` | TUI を起動した時刻 (RFC 3339) |
 | `folder` | 起動したときのフォルダの鍵 (3.1) の実際のパス |
@@ -91,7 +92,7 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 | `task`・`project`・`view` | #281 の 1.3 と同じ: 空でなければ、256 バイトまで、`termsafe.Safe`、改行・タブ無し。`task` は gid・`desk:…`・`gh:PVTI_…` (URL は CLI が gid に直してから送る。TUI は URL を受けない)、`local:`・`gh:new:` は断る。`view` だけは断る |
 | `approval` | `approval.ValidID` で `#` を含まない (`webctl.ValidPath` と同じ) |
 | 組み合わせ | `approval` と、ほかの 3 つのどれかの両方は断る。全部空も断る |
-| `from` | `cli`・`cli:agent`・`mcp:<名前>` (名前は `desk` の書き手の名前の決まり) のどれか。ほかは断る |
+| `from` | `cli`・`mcp:<名前>` (名前は `desk` の書き手の名前の決まり) のどちらか。ほかは断る。CLI は環境変数によらず `cli` を送る (design.md 2.1 の 3) |
 
 - `from` は呼ぶ側の自己申告で、守りの境ではない (同じユーザーのプロセスは何とでも名乗れる)。表示と「届けるだけ」の判断にだけ使う。承認の安全は「外から開いた承認は選んだにしない」(design.md 2.3) と「操作の最中は移らない」(design.md 2.1 の 5) で守る。
 - 断ったら `{"error": "bad target"}`。TUI の画面には何も出さない (ほかのプロセスが壊れた値を送り続けても、利用者の下の行を埋めない)。
@@ -125,6 +126,8 @@ TUI は、CLI が確かめた値でもう一度確かめる (ソケットには�
 3. フォルダが合う TUI がある (3.1) → 鍵のいちばん深いもの、その中で `last_input_at` が新しいもの。`folder`。
 4. ほか → 全部の中で `last_input_at` が新しいもの。`recent`。
 5. 同じ時刻なら `started_at` が新しいもの、それも同じなら pid の大きいもの。
+
+- `accepts` が偽 (`remote_open = false`) の TUI は、名前なしの選び方から外す。外したために渡す先が無く、外した TUI があれば、3 ではなく 2 (`off`) で終わる (動いているが切ってあることを、呼ぶ側が分けられるように)。
 
 - あいまいでもエラーにしない (yugao#217 の「無ければ最後に操作したもの」)。`candidates` に読めた TUI の数を返すので、呼ぶ側は 2 以上のとき `--list` で確かめられる。
 - フォルダの鍵がどれとも合わないとき、`--strict-folder` のような「合わなければ渡さない」は足さない (要るなら `--to` を使う)。
