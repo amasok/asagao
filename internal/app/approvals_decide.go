@@ -36,6 +36,8 @@ type ApprovalDecisionStore interface {
 	ListBuildFailedApprovals(ctx context.Context) ([]readmodel.ApprovalItem, error)
 	ApprovalOutside(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error)
 	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
+	// The local-only tasks the creates send (Issue #296): their own assignee and links.
+	DeskSendSources(ctx context.Context, placeholders []string) (map[string]readmodel.DeskSendSource, error)
 }
 
 // Sent is approval id once it was sent (done): its record as approved (each entry with the

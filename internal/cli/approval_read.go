@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -241,6 +242,9 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		}
 		for _, k := range sortedKeys(op.Items) {
 			fmt.Fprintf(w, "   %s: %s\n", apvOne(k), named(op.Items[k]))
+		}
+		for _, it := range usecase.ApprovalLocalItems(l, op.Local) { // a local-only task's own (#296)
+			fmt.Fprintf(w, "   %s: %s\n", apvOne(it.Name), apvOne(it.Value))
 		}
 		for _, k := range sortedKeys(op.Readback) {
 			fmt.Fprintf(w, "   readback %s: %s\n", apvOne(k), apvValue(op.Readback[k]))

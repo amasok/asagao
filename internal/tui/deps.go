@@ -133,6 +133,9 @@ func (m *Model) runDependencyAction(p *picker, value string) tea.Cmd {
 // setDependency links (or unlinks) task t and other: t waits for other, or with
 // dependents other waits for t.
 func (m *Model) setDependency(t readmodel.TaskSummary, other string, dependents, add bool) tea.Cmd {
+	if t.Place.IsDesk() { // a local-only task's are its own fields (Issue #296)
+		return m.setDeskDependency(t, other, dependents, add)
+	}
 	relations, l := m.relations(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		waiting, blocker := t.GID, other
@@ -295,6 +298,17 @@ func (m *Model) dependencyLine(d readmodel.DependencyView) string {
 	}
 	if d.Pending {
 		text += " ↑"
+	}
+	// a local-only task's (Issue #296, design-tui.md 7.4): its assignee, and a dependency
+	// sent to an Asana task the cache does not have
+	switch d.LocalAssignee {
+	case "me":
+		text += "  " + m.st.dim.Render(tDeskAssigneeMe.In(m.lang))
+	case "agent":
+		text += "  " + m.st.dim.Render(tDeskAssigneeAgent.In(m.lang))
+	}
+	if d.NotInCache && !d.Completed {
+		text += "  " + m.st.dim.Render(tDeskDepUnknown.In(m.lang))
 	}
 	return text
 }

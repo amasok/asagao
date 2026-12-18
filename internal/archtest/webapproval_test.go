@@ -96,6 +96,8 @@ var webuiAppNames = []string{
 	"WebRegistrationHold",
 	// a create's type and custom fields, shown as the TUI shows them (#280, design.md 4.4)
 	"ApprovalCreateItems", "CreateApprovalKeys",
+	// a local-only task's own assignee and links on its create (#296, design-tui.md 7.6)
+	"ApprovalLocalItems",
 	// a person's change with a passkey (Issue #294 段 5, design-web-edit.md)
 	"WebDraft", "WebChange", "RowInput", "EditDoc", "EditChallengeInput", "WebEditProof", "WebOptionsQuery",
 	"MaxWebOptionQuery",

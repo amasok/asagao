@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
@@ -71,6 +72,8 @@ type deskState struct {
 	// awaiting: the tasks whose local conversation awaits the user's reply, the newest
 	// question first (awaiting.go)
 	awaiting []readmodel.AwaitingReply
+	// waitingAgents: how many of the user's tasks agents' tasks wait on (deskassignee.go)
+	waitingAgents int
 	// seen is the newest activity seen in 手元の動き (kept with the layout): what is newer
 	// and by an agent is counted as unread in the sidebar.
 	seen int64
@@ -205,7 +208,7 @@ func (m *Model) reloadDesk() tea.Cmd {
 // deskListShown reports whether the list may show something of the desk.
 func (m *Model) deskListShown() bool {
 	sc := m.currentScope()
-	if sc.local || sc.kind.deskList() || m.search.query != "" {
+	if sc.local || sc.kind.deskOnly() || m.search.query != "" {
 		return true
 	}
 	if sc.kind == scopeProject && sc.gh == nil { // an Asana project: local-only tasks may be placed in it
@@ -806,30 +809,55 @@ func sendingDestinations(ctx context.Context, l i18n.Lang, st *app.UseCases, row
 }
 
 // deskTaskRight is what a local-only task's row shows on its right, before the due date:
-// that it is being looked for in Asana, or who last changed it (deskWho), styled, and its
-// width ("" and 0 for nothing, and in a list narrower than deskWhoMinWidth): the list's
-// one-line form (a task awaiting the user's reply has the chip 返事待ち, taskChips).
-func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int) (text string, width int) {
-	if !t.Place.IsDesk() || w < deskWhoMinWidth || t.SendingTo != "" {
+// what agents wait on it the user is to do (⧗AI N, in the local color), its assignee, and
+// that it is being looked for in Asana or who last changed it (deskWho), styled, and its
+// width ("" and 0 for nothing): the list's one-line form (a task awaiting the user's reply
+// has the chip 返事待ち, taskChips). A narrow list leaves out who first (deskWhoMinWidth),
+// then the assignee (deskAssigneeMinWidth; design-tui.md 7.1).
+func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, cols *listCols) (text string, width int) {
+	if !t.Place.IsDesk() || t.SendingTo != "" {
 		return "", 0
 	}
-	recent := false
+	inCol := colsShowAssignee(cols) // (the column shows them both: cardWho)
+	var parts []string
+	add := func(s string, st lipgloss.Style) {
+		if s == "" {
+			return
+		}
+		if width > 0 {
+			width++
+		}
+		width += ansi.StringWidth(s)
+		parts = append(parts, st.Render(s))
+	}
+	if !inCol {
+		if w >= deskAssigneeMinWidth {
+			add(deskAssigneeMark(m.lang, t), m.st.dim)
+		}
+		add(deskAgentsWaitMark(m.lang, t), m.st.localText)
+	}
+	if w < deskWhoMinWidth {
+		return strings.Join(parts, " "), width
+	}
+	who, recent := "", false
 	switch {
 	case t.MaybeInAsana:
-		text = tDeskMaybeRow.In(m.lang)
+		who = tDeskMaybeRow.In(m.lang)
 	case t.MaybeOnGitHub:
-		text = tDeskMaybeGitHubRow.In(m.lang)
+		who = tDeskMaybeGitHubRow.In(m.lang)
 	default:
-		text, recent = deskWho(m.lang, t, m.deps.Now())
+		who, recent = deskWho(m.lang, t, m.deps.Now())
 	}
-	if text == "" {
-		return "", 0
+	if who != "" && width > 0 {
+		width++ // (two spaces before who)
+		parts = append(parts, "")
 	}
-	width = ansi.StringWidth(text)
 	if recent {
-		return m.st.localText.Render(text), width
+		add(who, m.st.localText)
+	} else {
+		add(who, m.st.dim)
 	}
-	return m.st.dim.Render(text), width
+	return strings.Join(parts, " "), width
 }
 
 // deskDetailHead is the top of the detail of a local-only task: that it stays on this

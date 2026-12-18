@@ -94,7 +94,7 @@ func TestEmptyListOnScreen(t *testing.T) {
 	h.key("esc")
 
 	// the project's timeline, showing only the completed (none in the project)
-	h.key("h", "j", "j", "j", "j", "enter")
+	h.key("h", "j", "j", "j", "j", "j", "enter")
 	h.m.mode = viewTimeline
 	h.m.list.filter = filterCompleted
 	h.run(h.m.loadTasks())
@@ -111,7 +111,7 @@ func TestEmptyListOnScreen(t *testing.T) {
 // sections, in the list and in the timeline.
 func TestEmptySectionsSayWhy(t *testing.T) {
 	h := newHarness(t, 140, 30)
-	h.key("h", "j", "j", "j", "j", "enter") // 新居プロジェクト: its sections 家具, 手続き
+	h.key("h", "j", "j", "j", "j", "j", "enter") // 新居プロジェクト: its sections 家具, 手続き
 	h.m.list.filter = filterCompleted
 	h.run(h.m.loadTasks())
 	if len(h.m.list.rows) == 0 || !h.m.listOnlyHeaders() {

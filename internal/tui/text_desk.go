@@ -161,7 +161,7 @@ var (
 	tDeskNewWhere       = i18n.New("新しいプロジェクトを作る場所", "Where to make the new project")
 	tDeskProjectMade    = i18n.New("ローカルのプロジェクトを作りました: %s", "Made the local project: %s")
 	tDeskProjectName    = i18n.New("プロジェクト名（ローカルだけ。Asana には送りません）", "Project name (local only: not sent to Asana)")
-	tDeskNoAssignee     = i18n.New("ローカルのタスクには担当者を付けられません。~ で Asana に上げてから設定してください", "a local task has no assignee: send it to Asana with ~ first")
+	tDeskNoAssignee     = i18n.New("ローカルのタスクの担当 (自分 / AI / 未設定) は @ で変えます", "a local task's assignee (me / AI / not set) is changed with @")
 	tDeskSectionNotKept = i18n.New("セクションを変えられませんでした (%s)。内容は %s に残しました", "Could not change the section (%s). It is kept in %s")
 	tDeskOverwrote      = i18n.New("。AI の変更を上書きしました (backups に残しました)", ". Overwrote the AI's change (kept in backups)")
 )

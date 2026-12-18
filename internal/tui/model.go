@@ -207,6 +207,9 @@ const (
 	// scopeDeskAwaiting is ⌂ 返事待ち: the local conversations awaiting the user's reply
 	// (Issue #282, awaiting.go).
 	scopeDeskAwaiting
+	// scopeDeskWaitingAgents is ⌂ AI が待っている: the user's local-only tasks agents' tasks
+	// wait on (Issue #296, deskassignee.go). A list of tasks: their operations work there.
+	scopeDeskWaitingAgents
 )
 
 // deskList reports whether k is a list of the local-only data that is not of tasks
@@ -214,6 +217,10 @@ const (
 func (k scopeKind) deskList() bool {
 	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing || k == scopeDeskAwaiting
 }
+
+// deskOnly reports whether k lists the local-only data only (a deskList, or ⌂ AI が待っている,
+// a list of local-only tasks): marked ⌂ in the header.
+func (k scopeKind) deskOnly() bool { return k.deskList() || k == scopeDeskWaitingAgents }
 
 type scope struct {
 	kind     scopeKind
@@ -264,6 +271,9 @@ type row struct {
 	// the user's reply; awaitingText: the line under it (the agent's comment), not selectable
 	awaiting     *awaitingItem
 	awaitingText bool
+	// under is a faint line under the task above it, not selectable (a note): the agents'
+	// tasks waiting on it in ⌂ AI が待っている (deskassignee.go).
+	under string
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
@@ -487,14 +497,15 @@ type (
 		err      error
 		// the local-only data (desk.go): whether there is any here, its projects, its
 		// activity and the revision they were read at
-		deskOn       bool
-		deskProjects []readmodel.ProjectView
-		acts         []readmodel.DeskActivity
-		rev          int64
-		anchors      []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
-		awaiting     []readmodel.AwaitingReply     // the conversations awaiting the user's reply (awaiting.go)
-		placed       map[string]int                // incomplete local-only tasks in each Asana project
-		deskDefault  string                        // the local default project's name ("": not read)
+		deskOn        bool
+		deskProjects  []readmodel.ProjectView
+		acts          []readmodel.DeskActivity
+		rev           int64
+		anchors       []readmodel.DeskAnchorSummary // what hangs on Asana tasks (anchor.go)
+		awaiting      []readmodel.AwaitingReply     // the conversations awaiting the user's reply (awaiting.go)
+		waitingAgents int                           // the user's tasks agents wait on (deskassignee.go)
+		placed        map[string]int                // incomplete local-only tasks in each Asana project
+		deskDefault   string                        // the local default project's name ("": not read)
 		// GitHub's Projects of the settings (ghprojects.go) and GitHub's state for the
 		// heading of their section
 		ghProjects []readmodel.ProjectView
@@ -578,6 +589,12 @@ func (m *Model) loadScopes() tea.Cmd {
 			if msg.awaiting, msg.err = q.AwaitingReplies(m.ctx); msg.err != nil {
 				return msg
 			}
+			// (with the anchors too: a sent dependency done in the cache ends a wait)
+			var waiting []readmodel.TaskSummary
+			if waiting, _, msg.err = q.WaitingAgentsList(m.ctx, 0); msg.err != nil {
+				return msg
+			}
+			msg.waitingAgents = len(waiting)
 			if msg.placed, msg.err = q.DeskPlacedOpen(m.ctx); msg.err != nil {
 				return msg
 			}
@@ -995,6 +1012,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	m.ghView = msg.ghView
 	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
 	m.desk.awaiting = msg.awaiting
+	m.desk.waitingAgents = msg.waitingAgents
 	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
@@ -1448,6 +1466,8 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
 		// (always, under 手元の動き: a line that came and went would move the cursor)
 		scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
+		// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
+		scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
 		scopes = append(scopes, m.anchorScopes()...)
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)

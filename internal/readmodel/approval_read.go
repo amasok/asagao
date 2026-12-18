@@ -70,6 +70,30 @@ type ApprovalOpView struct {
 	AddedBy string `json:"added_by,omitempty"`
 	// AddedFields are the payload keys a person added to it that are not among Fields.
 	AddedFields []string `json:"added_fields,omitempty"`
+	// Local is what a create of a local-only task leaves on the desk or brings (Issue
+	// #296): absent for the other entries.
+	Local *ApprovalLocalView `json:"local,omitempty"`
+}
+
+// ApprovalLocalView is what a create of a local-only task does with its own assignee and
+// prerequisites (Issue #296, openspec/changes/desk-assignee design-tui.md 7.6).
+type ApprovalLocalView struct {
+	// Assignee is its own assignee ("me", "agent"; "" for none): not sent to Asana.
+	// AssigneeBy is who set it.
+	Assignee   string `json:"assignee,omitempty"`
+	AssigneeBy string `json:"assignee_by,omitempty"`
+	// DependenciesSent are the prerequisites this approval makes Asana dependencies (its
+	// add_dependency entries), DependenciesKept how many stay on the desk.
+	DependenciesSent []ApprovalLocalDep `json:"dependencies_sent,omitempty"`
+	DependenciesKept int                `json:"dependencies_kept,omitempty"`
+}
+
+// ApprovalLocalDep is a prerequisite an approval sends: the entry that creates it (0 when
+// none of this approval does) and its name (one line, made visible, 80 characters at
+// most), or its gid.
+type ApprovalLocalDep struct {
+	Seq  int    `json:"seq,omitempty"`
+	Name string `json:"name"`
 }
 
 // ApprovalTarget is what an entry changes: its gid, and its name as Asana has it (not a

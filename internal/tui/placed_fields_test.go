@@ -109,7 +109,8 @@ func TestPlacedFieldsDetailAndEdit(t *testing.T) {
 		t.Fatalf("$ on a placed local task: %q", h.m.status)
 	}
 	labels := strings.Join(h.pickerLabels(), "|")
-	if strings.Contains(labels, "担当者") || strings.Contains(labels, "タグ") || !strings.Contains(labels, "優先度") {
+	// (担当者 is its own assignee, Issue #296; Asana's tags are not offered)
+	if strings.Contains(labels, "タグ") || !strings.Contains(labels, "優先度") {
 		t.Errorf("the field list: %s", labels)
 	}
 	h.pickLabel("優先度")

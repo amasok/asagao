@@ -319,6 +319,16 @@ type DeskRestored struct {
 	DepsDropped int `json:"deps_dropped,omitempty"`
 }
 
+// DeskSendSource is the local-only task being sent to Asana as a placeholder ("local:…")
+// of an approval's create (Issue #296, design-tui.md 7.6): its own assignee (not sent)
+// and how many of its prerequisites stay on the desk (not being sent).
+type DeskSendSource struct {
+	GID        string
+	Assignee   string
+	AssigneeBy string
+	DepsKept   int
+}
+
 // DeskActivity is a row of desk_activity: who (By, as CreatedBy) did what (Action, the
 // store's desk.Action) to which (TargetGID, named Name then) in which project.
 type DeskActivity struct {

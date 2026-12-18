@@ -80,6 +80,41 @@ func fillDeskDepCounts(ctx context.Context, q dbQuerier, tasks []readmodel.TaskS
 	return rows.Err()
 }
 
+// DeskAgentsWaitingOn returns, for each of the local-only tasks gids, the names of the
+// agents' tasks (assignee agent, incomplete, not sent) that wait on it, the oldest link
+// first, at most per of them (design-tui.md 7.2: the sidebar's ⌂ AI が待っている), from
+// one read of them all. A task none waits on is not in it.
+func (s *Store) DeskAgentsWaitingOn(ctx context.Context, gids []string, per int) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(gids) == 0 || per <= 0 {
+		return out, nil
+	}
+	js, err := json.Marshal(gids)
+	if err != nil {
+		return nil, err
+	}
+	err = s.deskRead(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT g, name FROM (SELECT de.dependency_gid AS g, dw.name AS name,
+			row_number() OVER (PARTITION BY de.dependency_gid ORDER BY de.created_at, de.rowid) AS n
+			FROM desk_task_deps de JOIN desk_tasks dw ON dw.gid = de.task_gid
+			WHERE de.dependency_gid IN (SELECT value FROM json_each(?)) AND dw.assignee = '`+desk.AssigneeAgent+`'
+			AND dw.completed = 0 AND `+deskNotDone("dw")+`) WHERE n <= ? ORDER BY g, n`, string(js), per)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var g, name string
+			if err := rows.Scan(&g, &name); err != nil {
+				return err
+			}
+			out[g] = append(out[g], name)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // depEdge is a link: waiting waits on dependency.
 type depEdge struct{ waiting, dependency string }
 
@@ -287,7 +322,8 @@ func deskDependencyView(ctx context.Context, q dbQuerier, g string) (readmodel.D
 	if err != nil {
 		return readmodel.DependencyView{}, false, err
 	}
-	v := readmodel.DependencyView{GID: t.GID, Name: t.Name, Completed: t.Completed, ResourceSubtype: desk.SubtypeOf(t.ResourceSubtype)}
+	v := readmodel.DependencyView{GID: t.GID, Name: t.Name, Completed: t.Completed, ResourceSubtype: desk.SubtypeOf(t.ResourceSubtype),
+		LocalAssignee: t.Assignee}
 	if t.SentTo != "" && !gid.IsLocal(t.SentTo) && desk.IsAnchor(t.SentTo) { // sent to Asana: done there
 		v.SentTo = t.SentTo
 		var done bool

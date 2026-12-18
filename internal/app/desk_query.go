@@ -48,6 +48,8 @@ type DeskQueryStore interface {
 	// The tasks awaiting the user's reply, and whether one does (Issue #282).
 	DeskAwaitingReplies(ctx context.Context) ([]readmodel.AwaitingReply, error)
 	DeskAwaitingReplyOf(ctx context.Context, g string) (readmodel.AwaitingReply, bool, error)
+	// The names of the agents' tasks waiting on local-only tasks (Issue #296).
+	DeskAgentsWaitingOn(ctx context.Context, gids []string, per int) (map[string][]string, error)
 }
 
 // Where is the set of places whose tasks a list or a search reads: Asana's (the cache),
@@ -356,6 +358,29 @@ func (q Query) AwaitingReplies(ctx context.Context) ([]readmodel.AwaitingReply, 
 		return nil, nil
 	}
 	return q.Desk.DeskAwaitingReplies(ctx)
+}
+
+// WaitingAgentsList is what agents wait on the user for (Issue #296, design-tui.md 7.2):
+// the user's incomplete local-only tasks agents' tasks wait on, the most waited on first,
+// each with the names of at most per of the agents' tasks waiting on it.
+func (q Query) WaitingAgentsList(ctx context.Context, per int) ([]readmodel.TaskSummary, map[string][]string, error) {
+	if q.Desk == nil {
+		return nil, nil, nil
+	}
+	no := false
+	res, err := q.ListTasksNoted(ctx, TaskList{Where: WhereLocal, Filter: readmodel.TaskFilter{
+		LocalAssignees: []string{desk.AssigneeMe}, BlockingAgent: true, Completed: &no}})
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks := res.Tasks
+	slices.SortStableFunc(tasks, func(a, b readmodel.TaskSummary) int { return b.WaitingAgents - a.WaitingAgents })
+	gids := make([]string, len(tasks))
+	for i, t := range tasks {
+		gids[i] = t.GID
+	}
+	names, err := q.Desk.DeskAgentsWaitingOn(ctx, gids, per)
+	return tasks, names, err
 }
 
 // FillAwaitingReply marks, among tasks, those awaiting the user's reply (Issue #282):

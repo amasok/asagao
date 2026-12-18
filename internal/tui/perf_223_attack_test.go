@@ -221,7 +221,7 @@ func TestAttack223StaleWaitForSameRowAfterBounce(t *testing.T) {
 // Moving the board cursor also waits.
 func TestAttack223BoardMoveWaits(t *testing.T) {
 	h := newHarnessWithExtras(t, 140, 30)
-	h.key("h", "j", "j", "j", "j", "l", "v")
+	h.key("h", "j", "j", "j", "j", "j", "l", "v")
 	if !h.m.boardActive() {
 		t.Skip("board not active")
 	}

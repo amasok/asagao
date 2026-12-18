@@ -194,7 +194,12 @@ type usersLoadedMsg struct {
 }
 
 func (m *Model) openAssigneePicker() tea.Cmd {
-	if m.actionTask() == nil || m.focus == paneSidebar {
+	t := m.actionTask()
+	if t == nil || m.focus == paneSidebar {
+		return nil
+	}
+	if t.Place.IsDesk() { // its own assignee: me, an agent or none (Issue #296)
+		m.showLocalAssigneePicker(t, nil)
 		return nil
 	}
 	st := m.deps.App

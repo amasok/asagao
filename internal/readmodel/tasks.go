@@ -358,6 +358,9 @@ type DependencyView struct {
 	// NotInCache says the cache does not have it (not synced: taken as not done).
 	SentTo     string `json:"sent_to,omitempty"`
 	NotInCache bool   `json:"not_in_cache,omitempty"`
+	// LocalAssignee is, for a local-only task, its own assignee (me, agent; "" not
+	// decided): the TUI's detail shows it by the link.
+	LocalAssignee string `json:"local_assignee,omitempty"`
 }
 
 // FieldOption is a choice of an enum / multi_enum field that tasks in the store use, for

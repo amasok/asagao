@@ -247,7 +247,8 @@ func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	memo := ai.project("作業メモ")
-	ai.task(desk.NewTask{ProjectGID: memo, Name: "手順"})
+	// (no assignee: its column would take the width this test is about; Issue #296)
+	ai.task(desk.NewTask{ProjectGID: memo, Name: "手順", Assignee: desk.AssigneeNone})
 	// (who on the right of the one-line form, by the width inside the item's bar (2); the
 	// two-line form has room for it on the second line)
 	h := deskHarness(t, st, 106, 30)
@@ -285,7 +286,11 @@ func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
 	if !strings.Contains(s, "⌂ ローカルだけ — Asana には送りません") || !strings.Contains(s, "期日") {
 		t.Fatalf("the detail of a local-only task:\n%s", s)
 	}
-	for _, no := range []string{"担当", "タグ", "フォロワー", "添付ファイル", "待つタスク", "いいね", "＋ プロジェクトに追加", "未取得"} {
+	// its own assignee and prerequisites (Issue #296), not Asana's
+	if !strings.Contains(s, "担当") || !strings.Contains(s, "前提を足す (ローカルのタスク)") {
+		t.Errorf("a local-only task's own assignee and prerequisites:\n%s", s)
+	}
+	for _, no := range []string{"タグ", "フォロワー", "添付ファイル", "いいね", "＋ プロジェクトに追加", "未取得"} {
 		if strings.Contains(s, no) {
 			t.Errorf("a local-only task's detail should not have %q:\n%s", no, s)
 		}

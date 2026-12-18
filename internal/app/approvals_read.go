@@ -87,6 +87,11 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		gids = append(gids, named...)
 	}
 	d.ApprovalItem.Ops = max(rec.OpCount, len(rec.Ops))
+	if local := a.LocalSources(ctx, rec.Ops); local != nil { // (Issue #296)
+		for i := range rec.Ops {
+			d.Ops[i].Local = ApprovalLocalOf(rec.Ops, i, local)
+		}
+	}
 	names, err := a.Store.ApprovalNames(ctx, gids)
 	if err != nil {
 		return d, err

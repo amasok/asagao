@@ -63,6 +63,7 @@ type deskChoice struct {
 	act              readmodel.DeskActivity // the delete put back
 	isProject        bool                   // deleting a project (not a task)
 	comments         int                    // the comments of the local project sent
+	sendDeps         app.DeskSendDeps       // its assignees and links, as the send treats them (Issue #296)
 	gh               *deskGitHubChoice      // a send to GitHub (desksend_github.go)
 	// placed: a task placed on Asana sent where it is placed (Issue #151 段 4);
 	// withSubtaskFields sends its subtasks' local values too, putting them in subProjects.
@@ -150,10 +151,6 @@ type need struct {
 	kind  capability.Kind
 	field string
 	op    capability.Op
-	// notDesk keeps the action off local-only data although the desk has the field: the
-	// action is Asana's (the people of the workspace), not the desk's own (Issue #296: a
-	// local task's assignee is me, agent or none).
-	notDesk bool
 }
 
 // can reports whether t has what n names.
@@ -170,7 +167,7 @@ func (n need) in(t capability.Table) bool {
 // everywhere.
 var actionNeeds = map[string]need{
 	// the task group
-	"assignee":     {kind: capability.Task, field: capability.FieldAssignee, notDesk: true},
+	"assignee":     {kind: capability.Task, field: capability.FieldAssignee},
 	"tags":         {kind: capability.Task, field: capability.FieldTags},
 	"manage_tags":  {kind: capability.Task, field: capability.FieldTags},
 	"edit_fields":  {kind: capability.Task, field: capability.FieldCustomFields},
@@ -199,7 +196,7 @@ var actionNeeds = map[string]need{
 // lacks reports whether the place p lacks what action id needs.
 func lacks(p localgid.Place, id string) bool {
 	n, ok := actionNeeds[id]
-	return ok && (!n.in(app.Capabilities(p)) || (n.notDesk && p == localgid.PlaceDesk))
+	return ok && !n.in(app.Capabilities(p))
 }
 
 // taskLacks reports whether task t lacks what action id needs: as its place says, except
@@ -309,6 +306,10 @@ func (m *Model) deskReadyToCopy() bool {
 func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd) func(*Model, []readmodel.TaskSummary) tea.Cmd {
 	return func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd {
 		var have []readmodel.TaskSummary
+		if field == capability.FieldAssignee && allDesk(tasks) { // their own assignee (Issue #296)
+			m.showLocalAssigneePicker(nil, tasks)
+			return nil
+		}
 		for _, t := range tasks {
 			// (a local task's assignee is its own, not one of the people: Issue #296)
 			if field == capability.FieldAssignee && t.Place.IsDesk() {
@@ -515,6 +516,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
 	}
 	if p != nil {
 		body = append(body, droppedSummary(l, p.DroppedFields)...)
+		body = append(body, sendDepsLines(l, p.DeskSendDeps)...)
 	}
 	body = append(body, tDeskSendVisible.In(l))
 	c.kind = deskChoiceSend
@@ -693,6 +695,9 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 			return deskTeamsMsg{err: err}
 		}
 		msg := deskTeamsMsg{c: c, tasks: len(tasks), comments: comments}
+		if msg.c.sendDeps, err = d.ProjectSendDeps(m.ctx, c.local); err != nil { // (Issue #296)
+			return deskTeamsMsg{err: err}
+		}
 		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
 			msg.team = ""
@@ -731,7 +736,9 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 		what = tDeskTwoSentences.F(l, what, tDeskCommentsStay.N(l, c.comments, c.comments))
 		items = append(items, pickerItem{label: tDeskSendComments.N(l, c.comments, c.comments), value: deskSendComments})
 	}
-	body := []string{markLocal + " " + c.localName + " → " + dest, what, tDeskSendVisible.In(l)}
+	body := []string{markLocal + " " + c.localName + " → " + dest, what}
+	body = append(body, sendDepsLines(l, c.sendDeps)...)
+	body = append(body, tDeskSendVisible.In(l))
 	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
 }
 
@@ -903,10 +910,15 @@ func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
 func (m *Model) deskRestore(c deskChoice) tea.Cmd {
 	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	return func() tea.Msg {
-		if _, err := d.RestoreActivity(m.ctx, c.act); err != nil {
+		r, err := d.RestoreActivity(m.ctx, c.act)
+		if err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: tDeskRestored.F(l, termsafe.String(c.act.Name))}
+		status := tDeskRestored.F(l, termsafe.String(c.act.Name))
+		if r.DepsDropped > 0 { // (the links whose other task is gone; Issue #296)
+			status += tDeskRestoredDepsDropped.F(l, r.DepsDropped)
+		}
+		return writeDoneMsg{status: status}
 	}
 }
 

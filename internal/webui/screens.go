@@ -352,7 +352,7 @@ func webScreenDigest(sc webScreen) [32]byte {
 func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (webScreen, screenRead) {
 	l := s.lang
 	names := s.opt.Approvals.Names(ctx, sc)
-	p := painter{lang: l, names: names}
+	p := painter{lang: l, names: names, local: s.opt.Approvals.LocalViews(ctx, sc)}
 	rec := sc.Approval
 	// (the browser is given the fingerprint's head only, design.md 2.2; the whole is the
 	// bound's, compared at the begin)
@@ -399,6 +399,9 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 type painter struct {
 	lang  i18n.Lang
 	names map[string]string
+	// local: what the creates of local-only tasks do with their own assignee and
+	// prerequisites (Issue #296), by the placeholder they create.
+	local map[string]*readmodel.ApprovalLocalView
 }
 
 // one is a value that must stay on one line (a name, a link, who wrote it): visible, its
@@ -527,6 +530,9 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 				out.Items = append(out.Items, screenItem{Key: one(it.Name), Value: one(it.Value)})
 			}
 			out.Items = append(out.Items, p.items(op, app.CreateApprovalKeys)...)
+			for _, it := range app.ApprovalLocalItems(p.lang, p.local[op.TaskGID]) { // its own, not sent (#296)
+				out.Items = append(out.Items, screenItem{Key: one(it.Name), Value: one(it.Value)})
+			}
 			break
 		}
 		out.Items = p.items(op, nil)

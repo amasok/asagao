@@ -159,6 +159,7 @@ func TestDeskSendConfirm(t *testing.T) {
 				t.Fatalf("no confirm; status %q", h.m.status)
 			}
 			want := []string{"「#123 を直す手順」→ 新居プロジェクト / 手続き", "サブタスク 2 件も上げます。コメント 2 件はローカルに残ります。",
+				"担当 (自分 / AI) は Asana に送りません", // (Issue #296: its own assignee stays)
 				"上げると Asana のメンバーに見え、ローカルからは外れます。"}
 			if p == nil || p.title != "Asana に上げますか？" || !slices.Equal(p.body, want) || p.cursor != 0 {
 				t.Fatalf("confirm = %+v", p)
@@ -207,7 +208,8 @@ func TestDeskSendConfirm(t *testing.T) {
 	h.selectTaskNamed("来週の発表")
 	h.key("~")
 	h.choose("★ マイタスク")
-	if p := h.m.picker; p == nil || len(p.items) != 2 || p.body[0] != "「来週の発表」→ マイタスク" || len(p.body) != 2 {
+	if p := h.m.picker; p == nil || len(p.items) != 2 || p.body[0] != "「来週の発表」→ マイタスク" || len(p.body) != 3 ||
+		p.body[1] != "担当 (自分 / AI) は Asana に送りません" {
 		t.Fatalf("confirm = %+v (status %q)", p, h.m.status)
 	}
 	h.key("enter") // やめる
@@ -430,25 +432,31 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("来週の発表")
 	ids := h.availableIDs()
-	for _, hidden := range []string{"assignee", "tags", "edit_fields", "like", "followers", "projects", "duplicate", "attach", "images",
+	for _, hidden := range []string{"tags", "edit_fields", "like", "followers", "projects", "duplicate", "attach", "images",
 		"browser", "statuses", "write_status", "members", "project_fields", "overview", "duplicate_project", "tag_filter"} {
 		if slices.Contains(ids, hidden) {
 			t.Errorf("%s offered on a local task", hidden)
 		}
 	}
 	for _, shown := range []string{"add_task", "add_subtask", "complete", "edit", "due", "move", "comment", "comment_editor",
-		"set_parent", "delete_task", "send_to_asana", "filter", "view", "zoom", "mark", "rename_section", "new_section", "archive"} {
+		"set_parent", "delete_task", "send_to_asana", "filter", "view", "zoom", "mark", "rename_section", "new_section", "archive",
+		"assignee"} { // (Issue #296: its own assignee)
 		if !slices.Contains(ids, shown) {
 			t.Errorf("%s not offered on a local task", shown)
 		}
 	}
 	h.key(" ")
-	if s := h.screen(); strings.Contains(s, "担当者を変更") || strings.Contains(s, "タグを付ける") {
+	if s := h.screen(); strings.Contains(s, "タグを付ける") {
 		t.Errorf("the menu offers Asana's actions:\n%s", s)
 	}
 	h.key("esc")
 	before := len(h.ops())
-	for _, k := range []string{"@", "o", "i"} {
+	h.key("@") // its own assignee: me / AI / none, not Asana's people
+	if h.m.picker == nil || h.m.picker.kind != pickLocalAssignee {
+		t.Errorf("@: status %q picker %+v", h.m.status, h.m.picker)
+	}
+	h.key("esc")
+	for _, k := range []string{"o", "i"} {
 		h.key(k)
 		if h.m.status != "ローカルのタスクには使えません。~ で Asana に上げてから設定してください" || h.m.picker != nil {
 			t.Errorf("%s: status %q picker %+v", k, h.m.status, h.m.picker)
@@ -702,7 +710,8 @@ func TestDeskSendProject(t *testing.T) {
 	h.choose("開発")
 	p := h.m.picker
 	if p == nil || p.title != "Asana に上げますか？" || p.cursor != 0 || len(p.items) != 3 ||
-		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)}) {
+		!slices.Equal(p.body, []string{"⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）", "タスク 2 件を上げます。コメント 2 件はローカルに残ります。",
+			"担当 (自分 / AI) は Asana に送りません", tDeskSendVisible.In(i18n.Ja)}) {
 		t.Fatalf("confirm = %+v", p)
 	}
 	if l := p.items[2].label; l != "コメント 2 件も上げる" {

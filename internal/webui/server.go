@@ -55,6 +55,8 @@ type Approver interface {
 	List(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
 	Prepare(ctx context.Context, id string) (readmodel.ApprovalScreen, error)
 	Names(ctx context.Context, sc readmodel.ApprovalScreen) map[string]string
+	// what the creates of local-only tasks do with their own assignee and links (#296)
+	LocalViews(ctx context.Context, sc readmodel.ApprovalScreen) map[string]*readmodel.ApprovalLocalView
 	NewChallenge(origin string, items []app.ChallengeItem) (app.ChallengeInput, error)
 	NewWebProof(result webauthn.Result, input app.ChallengeInput) (*app.WebProof, error)
 	ApproveVerified(ctx context.Context, shown []app.Shown, proof *app.WebProof) (app.ApproveResult, error)

@@ -379,7 +379,8 @@ func TestDeskAttackOwnChangesAreNotAI(t *testing.T) {
 	cli.project("CLI の")
 	h.tick()
 	h.tick()
-	if s := h.screen(); strings.Contains(s, "AI が") || strings.Contains(h.m.status, "AI が") {
+	// (the sidebar's ⌂ AI が待っている is a list's name, not a notice)
+	if s := strings.ReplaceAll(h.screen(), "AI が待っている", ""); strings.Contains(s, "AI が") || strings.Contains(h.m.status, "AI が") {
 		t.Errorf("own changes were told as the AI's:\n%s\nstatus %q", s, h.m.status)
 	}
 	agent := newDeskWriter(t, st, "mcp:claude-code", testNow)

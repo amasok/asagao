@@ -159,11 +159,24 @@ func (m *Model) listDueStyle(t *readmodel.TaskSummary, today string) lipgloss.St
 // deskNotes are what a local-only task's second line says of it (design-2.md 2.2 の 4'):
 // who changed it last and when (in the local color when recent), and that it is being looked
 // for in Asana or may be on GitHub.
-func (m *Model) deskNotes(t *readmodel.TaskSummary, faded bool) []string {
+func (m *Model) deskNotes(t *readmodel.TaskSummary, faded bool, cols *listCols) []string {
 	if !t.Place.IsDesk() || t.SendingTo != "" {
 		return nil
 	}
 	var out []string
+	// its assignee (unless a column shows it) and the agents it keeps waiting (Issue #296,
+	// design-tui.md 7.1)
+	inCol := colsShowAssignee(cols) // (the column shows them both: cardWho)
+	if a := deskAssigneeMark(m.lang, t); a != "" && !inCol {
+		out = append(out, m.st.dim.Render(a))
+	}
+	if wait := deskAgentsWaitMark(m.lang, t); wait != "" && !inCol {
+		st := m.st.localText
+		if faded {
+			st = m.st.dim
+		}
+		out = append(out, st.Render(wait))
+	}
 	if who, recent := deskWho(m.lang, t, m.deps.Now()); who != "" {
 		st := m.st.dim
 		if recent && !faded {
@@ -272,7 +285,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	if cols != nil {
 		parts = append(parts, m.colParts(t, cols, faded)...)
 	}
-	parts = append(parts, m.deskNotes(t, faded)...)
+	parts = append(parts, m.deskNotes(t, faded, cols)...)
 	for _, b := range m.taskBadgeWords(t, cols) {
 		word(b, dim)
 	}
@@ -314,7 +327,7 @@ func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today strin
 	if cols != nil {
 		deskW -= cols.width
 	}
-	right, rightW := m.deskTaskRight(t, deskW)
+	right, rightW := m.deskTaskRight(t, deskW, cols)
 	rightCol := 0
 	if rightW > 0 {
 		rightCol = rightW + 1
@@ -360,10 +373,11 @@ func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today strin
 	if ctx := m.taskContext(t, depth); ctx != "" {
 		extra += "  " + ctx
 	}
-	if t.MaybeInAsana && rightW == 0 { // narrow: after the name
+	narrow := deskW < deskWhoMinWidth || t.SendingTo != "" // (deskTaskRight leaves it out)
+	if t.MaybeInAsana && narrow {                          // narrow: after the name
 		extra += "  " + tDeskMaybeRow.In(m.lang)
 	}
-	if t.MaybeOnGitHub && rightW == 0 {
+	if t.MaybeOnGitHub && narrow {
 		extra += "  " + tDeskMaybeGitHubRow.In(m.lang)
 	}
 	anchor := ""

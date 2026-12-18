@@ -86,6 +86,9 @@ type approvalView struct {
 	top       int
 	names     map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
 	people    map[string]string   // the cached names of the people and workspaces named by gid
+	// local: what the creates of local-only tasks do with their own assignee and
+	// prerequisites (Issue #296), by the placeholder they create.
+	local map[string]*readmodel.ApprovalLocalView
 	// sent: an approval done, shown to read what was read back after it was sent (results);
 	// nothing is approved nor discarded there.
 	sent    bool
@@ -224,6 +227,7 @@ type (
 		sc      readmodel.ApprovalScreen
 		names   map[string]taskName
 		people  map[string]string
+		local   map[string]*readmodel.ApprovalLocalView
 		sent    bool
 		results []readmodel.ApprovalResult
 		err     error
@@ -330,6 +334,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		v.loading, v.sc, v.err, v.top = false, msg.sc, msg.err, 0
 		v.forgetLines()
 		v.names, v.people, v.sent, v.results = msg.names, msg.people, msg.sent, msg.results
+		v.local = msg.local
 		v.failed, v.outside = msg.failed, msg.outside
 		v.changes, v.loadedAt = msg.changes, m.deps.Now()
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
@@ -674,6 +679,7 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 		}
 		msg.sc, msg.err = apv.Prepare(m.ctx, msg.id)
 		msg.names, msg.people = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc)
+		msg.local = apv.LocalViews(m.ctx, msg.sc) // (Issue #296)
 		if msg.err == nil {
 			msg.changes = m.entryChanges(&approvalView{sc: msg.sc, people: msg.people})
 		}
@@ -1516,6 +1522,11 @@ func (m *Model) genericLines(v *approvalView, op outbox.Op) []string {
 	created := app.ApprovalCreateItems(l, op, v.people) // a create's type and custom fields by name (#280)
 	for _, it := range created {
 		out = append(out, "  "+one(it.Name)+": "+one(it.Value))
+	}
+	if op.Kind == outbox.KindCreateTask { // a local-only task's own assignee and prerequisites (#296)
+		for _, it := range app.ApprovalLocalItems(l, v.local[op.TaskGID]) {
+			out = append(out, "  "+m.st.localHead.Render(one(it.Name)+": "+one(it.Value)))
+		}
 	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {

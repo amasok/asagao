@@ -24,7 +24,7 @@ func shownValues(p *picker) []string {
 
 func TestPickerSearchAssigneeKeepsChosenAndClear(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("h", "j", "j", "j", "j", "l")
+	h.key("h", "j", "j", "j", "j", "j", "l")
 	h.run(h.m.openAssigneeFilterPicker())
 	pickAt(t, h, "me") // chosen: stays whatever is typed
 	h.key("/", "P", "A", "R")

@@ -65,7 +65,7 @@ func openList(t *testing.T, l i18n.Lang, w, h int) *harness {
 	hs := &harness{t: t, m: m}
 	hs.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	hs.run(m.Init())
-	hs.key("h", "j", "j", "j", "j", "l")
+	hs.key("h", "j", "j", "j", "j", "j", "l")
 	if hs.m.currentProject() != "p1" || hs.selected() != "t1" {
 		t.Fatalf("not on t1 in p1: project %q, selected %q\n%s", hs.m.currentProject(), hs.selected(), hs.screen())
 	}

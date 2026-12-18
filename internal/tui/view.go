@@ -230,8 +230,11 @@ func (m *Model) blankBefore(i int) bool {
 		return false
 	}
 	r, p := m.list.rows[i], m.list.rows[i-1]
-	if r.anchorText || r.awaitingText {
+	if r.anchorText || r.awaitingText || r.under != "" {
 		return false
+	}
+	if p.under != "" { // (it ends the item above it)
+		p = row{task: &readmodel.TaskSummary{}}
 	}
 	// (the line of a comment's head belongs to the item above it)
 	item := func(r row) bool { return twoLineRow(r) || r.anchorText || r.awaitingText || r.isHeader() }
@@ -439,7 +442,7 @@ func (m *Model) renderHeader() string {
 	sc := m.currentScope()
 	brand := m.st.header.Render(" asagao ")
 	// A local project's name, or 手元の動き, is the pane's title too (marked ⌂ there).
-	local := sc.local || sc.kind.deskList()
+	local := sc.local || sc.kind.deskOnly()
 	scopeName := " " + m.st.headerScope.Render(sc.name)
 	if local {
 		scopeName = " " + m.st.localHead.Render(markLocal+" "+sc.name)
@@ -461,6 +464,9 @@ func (m *Model) renderHeader() string {
 	}
 	for _, b := range m.narrowing().badges(m.width) { // (none of the assignees on My Tasks)
 		left += "  " + m.st.tag.Render(b)
+	}
+	for _, b := range m.deskFilterBadges() { // (Issue #296)
+		left += "  " + m.st.localHead.Render(b)
 	}
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
@@ -751,7 +757,7 @@ func (m *Model) sidebarLines(w, h int) []string {
 		case s.kind == scopeDeskActivity:
 			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), false, w, selected))
 			continue
-		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing || s.kind == scopeDeskAwaiting:
+		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing || s.kind == scopeDeskAwaiting || s.kind == scopeDeskWaitingAgents:
 			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
 			continue
 		case s.local:
@@ -860,6 +866,9 @@ func (m *Model) listTitle() string {
 	}
 	if t := m.awaitingListTitle(); t != "" {
 		return t
+	}
+	if t := m.waitingAgentsListTitle(n); t != "" {
+		return t + marked
 	}
 	if t := m.deskPaneTitle(); t != "" {
 		return fmt.Sprintf("%s (%d)", t, n) + marked
@@ -1020,6 +1029,10 @@ func (m *Model) listLines(w, h int) []string {
 			lines = append(lines, m.renderItem(m.awaitingLines(r, max(1, w-2), oneLine), w, state)...)
 			continue
 		}
+		if r.under != "" { // (the line under the task above it)
+			lines = append(lines, "    "+m.st.dim.Render(ansi.Truncate(r.under, max(1, w-4), "…")))
+			continue
+		}
 		if r.note {
 			lines = append(lines, m.st.dim.Render(ansi.Truncate(r.header, w, "…")))
 			continue
@@ -1149,9 +1162,7 @@ func (m *Model) renderDetail(w int) string {
 	if anchored != nil {
 		b.WriteString(m.anchoredSubtasksSection(*anchored, w))
 	}
-	if !local {
-		m.renderDetailDependencies(&b, d, w, active, item, row)
-	}
+	m.renderDetailDependencies(&b, d, w, active, item, row) // (a local-only task's own too, Issue #296)
 	// A local-only task's pull requests too (Issue #263); one being sent cannot have one
 	// linked: no "＋ PR を結び付ける" (the only use of active there).
 	m.renderPulls(&b, w, active && d.SendingTo == "", item, row)
@@ -1218,6 +1229,8 @@ func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, 
 	// a field an agent's change awaiting approval changes is marked ⏳ (approval.go)
 	if !local {
 		field(itemAssignee, tDetailAssignee.In(l)+awaitingMark(d, "assignee"), assignee, tDetailUnassigned.In(l))
+	} else { // its own: me, an agent, and who decided it when (Issue #296, design-tui.md 7.4)
+		field(itemAssignee, tDetailDeskAssignee.In(l), format.LocalAssigneeLine(l, d.TaskSummary, time.Local), tDetailUnassigned.In(l))
 	}
 	field(itemDue, tDetailDue.In(l)+awaitingMark(d, "due_on", "due_at"), longDue(l, d.DueOn, d.DueAt), none)
 	if m.detail.startOffered {
@@ -1445,17 +1458,25 @@ func (m *Model) renderDetailDependencies(b *strings.Builder, d *readmodel.TaskDe
 	if len(d.Dependencies)+len(d.Dependents) > 0 || active {
 		b.WriteString("\n")
 	}
-	for _, sec := range []struct {
+	type section struct {
 		title     string
 		deps      []readmodel.DependencyView
 		kind, add itemKind
 		addLabel  string
-	}{
-		{tDetailWaitingOn.In(l), d.Dependencies, itemDependency, itemAddDependency, tDetailAddWaitingOn.In(l)},
-		{tDetailWaitedBy.In(l), d.Dependents, itemDependent, itemAddDependent, tDetailAddWaitedBy.In(l)},
-	} {
+	}
+	sections := []section{
+		{fmt.Sprintf("%s (%d)", tDetailWaitingOn.In(l), len(d.Dependencies)), d.Dependencies, itemDependency, itemAddDependency, tDetailAddWaitingOn.In(l)},
+		{fmt.Sprintf("%s (%d)", tDetailWaitedBy.In(l), len(d.Dependents)), d.Dependents, itemDependent, itemAddDependent, tDetailAddWaitedBy.In(l)},
+	}
+	if d.Place.IsDesk() { // a local-only task's own (Issue #296, design-tui.md 7.4)
+		sections = []section{
+			{tDetailDeskDeps.F(l, openDeskDependencies(d.Dependencies), len(d.Dependencies)), d.Dependencies, itemDependency, itemAddDependency, tDetailDeskAddDep.In(l)},
+			{tDetailDeskDependents.F(l, len(d.Dependents)), d.Dependents, itemDependent, itemAddDependent, tDetailDeskAddWaiting.In(l)},
+		}
+	}
+	for _, sec := range sections {
 		if len(sec.deps) > 0 {
-			b.WriteString(m.st.sectionHeader.Render(fmt.Sprintf("%s (%d)", sec.title, len(sec.deps))) + "\n")
+			b.WriteString(m.st.sectionHeader.Render(sec.title) + "\n")
 		}
 		for i, dep := range sec.deps {
 			row(item(sec.kind, i), ansi.Truncate(m.dependencyLine(dep), w, "…"))

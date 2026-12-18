@@ -571,6 +571,8 @@ const (
 	// cardfields.go
 	pickCardFields // the fields the board's cards show: toggles
 	pickCopy       // copy the task's URL, link or gid (copy.go, Issue #287)
+	// deskassignee.go
+	pickLocalAssignee // a local-only task's own assignee: me, an agent or none (Issue #296)
 )
 
 type pickerItem struct {
@@ -834,6 +836,9 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.picker = nil
 		if cmd, ok := m.handleDeskPicker(p, item); ok {
+			return m, cmd
+		}
+		if cmd, ok := m.handleLocalAssigneePicker(p, item); ok {
 			return m, cmd
 		}
 		if cmd, ok := m.handleAnchorPicker(p, item); ok {

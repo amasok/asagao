@@ -36,12 +36,16 @@ type listState struct {
 
 	// what narrows the list
 	// (narrow.go: several of each, Issue #240; the tags and the assignees by gid)
-	filter          filterMode
-	where           listWhere // whose tasks: only where they mix (whereApplies, Issue #270)
-	tagFilters      []namedGID
-	tagsAll         bool // the tags all on a task, not any of them
-	fieldFilters    []fieldFilter
-	assigneeFilters []namedGID             // not used on My Tasks
-	saved           *readmodel.SavedSearch // the saved search shown (searches.go)
-	viewCols        map[string]viewColumns // by project: what its chosen view shows (views.go, Issue #271)
+	filter filterMode
+	where  listWhere // whose tasks: only where they mix (whereApplies, Issue #270)
+	// deskAssignee and deskDeps narrow the local-only tasks by their own assignee ("me",
+	// "agent", "none"; "" all) and their links ("blocked", "blocking", "blocking_agent"),
+	// where local-only tasks are listed (deskFilterApplies, Issue #296)
+	deskAssignee, deskDeps string
+	tagFilters             []namedGID
+	tagsAll                bool // the tags all on a task, not any of them
+	fieldFilters           []fieldFilter
+	assigneeFilters        []namedGID             // not used on My Tasks
+	saved                  *readmodel.SavedSearch // the saved search shown (searches.go)
+	viewCols               map[string]viewColumns // by project: what its chosen view shows (views.go, Issue #271)
 }

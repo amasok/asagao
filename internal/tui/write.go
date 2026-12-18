@@ -631,7 +631,7 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case promptDuplicateProject:
 			return m, m.duplicateProject(value)
 		case promptDepSearch:
-			return m, m.openDependencyTargets(m.prompt.depTask, m.prompt.depDependents, value)
+			return m, m.dependencyTargets(m.prompt.depTask, m.prompt.depDependents, value)
 		}
 		if m.prompt.commentGID != "" {
 			return m, m.addComment(m.prompt.commentGID, value)
