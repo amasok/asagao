@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -270,6 +271,11 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if err != nil {
 			return err
 		}
+		// what its row says, before the undoing takes the local tasks back (Issue #292, 3.2)
+		note, _, err := approvalNoteTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		// the last first: what a later entry did is undone before what an earlier one did
 		slices.SortStableFunc(ops, func(a, b Op) int { return b.ApprovalSeq - a.ApprovalSeq })
 		var tasks []string
@@ -312,9 +318,11 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 				}
 			}
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
-			approval.StateDiscarded, formatTime(now), id)
-		return err
+		if _, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
+			approval.StateDiscarded, formatTime(now), id); err != nil {
+			return err
+		}
+		return logApprovalTx(ctx, tx, note, desk.ActionApprovalRejected, desk.ByTUI, now)
 	})
 }
 
@@ -333,8 +341,15 @@ func stopApprovalTx(ctx context.Context, tx *sql.Tx, id, state, reason string, f
 		outbox.StateAwaitingApproval, id, outbox.StateSent); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, reason = ? WHERE id = ?", state, reason, id)
-	return err
+	if _, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, reason = ? WHERE id = ?", state, reason, id); err != nil {
+		return err
+	}
+	// its row, only now that its state changed (Issue #292, design 10 章); the reason stays out
+	action := desk.ActionApprovalFailed
+	if state == approval.StateHeld {
+		action = desk.ActionApprovalHeld
+	}
+	return noteApprovalTx(ctx, tx, id, action, desk.BySystem, time.Time{})
 }
 
 // HoldApproval stops approval id with reason (a check before sending did not pass, or
@@ -527,12 +542,20 @@ func (s *Store) SettleApprovals(ctx context.Context, now time.Time) (done []stri
 				if ops, err = opsWhere(ctx, tx, nil, "approval_id = ? AND state = ?", a.id, outbox.StateSent); err != nil {
 					return err
 				}
+				// its row says what it sent, read before the entries go (Issue #292, 3.2)
+				var note approvalNote
+				if note, _, err = approvalNoteTx(ctx, tx, a.id); err != nil {
+					return err
+				}
 				if err = snapEntriesTx(ctx, tx, a.id, ops); err != nil {
 					return err
 				}
 				if _, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE approval_id = ? AND state = ?", a.id, outbox.StateSent); err == nil {
 					_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
 						approval.StateDone, formatTime(now), a.id)
+				}
+				if err == nil {
+					err = logApprovalTx(ctx, tx, note, desk.ActionApprovalSent, approvalRowBy(note.approvedBy), now)
 				}
 				done = append(done, a.id)
 			}

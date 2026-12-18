@@ -445,7 +445,7 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 		if err := repointSendTx(w.ctx, w.tx, deskRef(g), gid.PlaceAsana, real, w.at); err != nil {
 			return err
 		}
-		if err := w.log(desk.ActionSendProject, g, g, p.Name); err != nil {
+		if err := w.logRow(activityRow{action: desk.ActionSendProject, target: g, project: g, name: p.Name, sentTo: real}); err != nil {
 			return err
 		}
 		return w.moveMemosOut(g)

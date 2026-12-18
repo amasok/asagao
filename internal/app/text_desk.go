@@ -132,6 +132,12 @@ var (
 	tActivityAfterNeg = i18n.New("after は 0 以上で指定してください: %d", "after is 0 or more: %d")
 	tActivityBoth     = i18n.New("after と since は一緒に指定できません (since は最初の 1 回だけ、続きは after で読みます)", "after and since cannot go together (since is for the first read only; after reads on)")
 	tActivitySinceBad = i18n.New("since は RFC 3339 の時刻で指定してください (例: 2026-12-15T09:00:00+09:00): %q", "since is an RFC 3339 time (e.g. 2026-12-15T09:00:00+09:00): %q")
+
+	// the projects to narrow to (activity_projects.go, Issue #292)
+	tActivityProjectsMany = i18n.New("プロジェクトは %d 個まで指定できます: %d 個", "at most %d projects can be given: %d")
+	tActivityProjectEmpty = i18n.New("プロジェクトの名前か gid が空です", "a project's name or gid is empty")
+	tActivityProjectLong  = i18n.New("プロジェクトの名前か gid は %d バイトまでです: %d バイト", "a project's name or gid is at most %d bytes: %d")
+	tActivityProjectBad   = i18n.New("プロジェクトの名前か gid に、制御文字か UTF-8 でない文字があります", "a project's name or gid has a control character or is not UTF-8")
 )
 
 // What MCP's notes say of a new local-only task and of a local thread (#184 段 13).

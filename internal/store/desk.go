@@ -17,6 +17,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -26,6 +27,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // ErrDeskSent is readmodel.ErrDeskSent: a write to a local-only task, comment or project
@@ -75,11 +77,45 @@ func (w *deskWrite) exec(q string, args ...any) (sql.Result, error) {
 	return w.tx.ExecContext(w.ctx, q, args...)
 }
 
+// activityRow is an activity row to write (deskWrite.logRow).
+type activityRow struct {
+	action                desk.Action
+	target, project, name string
+	// projects, when not nil, are the projects of the row as decided by the caller (before
+	// what tells them goes: a delete, an approval's entries); nil decides them (rowProjects).
+	projects []string
+	// sentTo is where a send went; approvalID and approvalKind are an approval's.
+	sentTo, approvalID, approvalKind string
+}
+
 // log records a change: an activity row (keeping the newest desk.ActivityKept) and one
 // more on desk_meta.rev. Every write calls it once or more, in its transaction.
 func (w *deskWrite) log(action desk.Action, target, project, name string) error {
-	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name)
-		VALUES(?, ?, ?, ?, ?, ?)`, w.at, w.by, string(action), target, project, name); err != nil {
+	return w.logRow(activityRow{action: action, target: target, project: project, name: name})
+}
+
+// logWith is log with the row's projects decided by the caller (design 5.1: a row of what
+// is deleted, decided before the delete).
+func (w *deskWrite) logWith(action desk.Action, target, project, name string, projects []string) error {
+	return w.logRow(activityRow{action: action, target: target, project: project, name: name, projects: nonNilStrings(projects)})
+}
+
+// logRow is log of row r.
+func (w *deskWrite) logRow(r activityRow) error {
+	projects := r.projects
+	if projects == nil {
+		var err error
+		if projects, err = rowProjects(w.ctx, w.tx, r.action, r.target, r.project, r.sentTo); err != nil {
+			return err
+		}
+	}
+	pj, err := json.Marshal(nonNilStrings(projects))
+	if err != nil {
+		return err
+	}
+	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, sent_to,
+		approval_id, approval_kind) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
+		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
@@ -136,13 +172,37 @@ func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
 	return name, err
 }
 
+// deskActivityColumns are the columns of an activity row, as scanDeskActivity reads them.
+const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind`
+
+// scanDeskActivity reads an activity row (deskActivityColumns). A row from before its
+// projects were kept is of its project_gid (design 5.1).
+func scanDeskActivity(scan func(...any) error) (readmodel.DeskActivity, error) {
+	var a readmodel.DeskActivity
+	var projects string
+	if err := scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name, &projects, &a.SentTo,
+		&a.ApprovalID, &a.ApprovalKind); err != nil {
+		return a, err
+	}
+	if err := termsafe.Unmarshal([]byte(projects), &a.ProjectGIDs); err != nil {
+		a.ProjectGIDs = nil // (unreadable: as a row from before)
+	}
+	if len(a.ProjectGIDs) == 0 {
+		a.ProjectGIDs = []string{}
+		if a.ProjectGID != "" {
+			a.ProjectGIDs = []string{a.ProjectGID}
+		}
+	}
+	return a, nil
+}
+
 // DeskActivity returns the activity rows after afterID (0: all), newest first, at most
 // limit (0: all that are kept).
 func (s *Store) DeskActivity(ctx context.Context, afterID int64, limit int) ([]readmodel.DeskActivity, error) {
 	if limit <= 0 {
 		limit = desk.ActivityKept
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, at, by, action, target_gid, project_gid, name
+	rows, err := s.db.QueryContext(ctx, `SELECT `+deskActivityColumns+`
 		FROM desk_activity WHERE id > ? ORDER BY id DESC LIMIT ?`, afterID, limit)
 	if err != nil {
 		return nil, err
@@ -150,8 +210,8 @@ func (s *Store) DeskActivity(ctx context.Context, afterID int64, limit int) ([]r
 	defer rows.Close()
 	var out []readmodel.DeskActivity
 	for rows.Next() {
-		var a readmodel.DeskActivity
-		if err := rows.Scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name); err != nil {
+		a, err := scanDeskActivity(rows.Scan)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -166,7 +226,7 @@ func (s *Store) DeskActivity(ctx context.Context, afterID int64, limit int) ([]r
 func (s *Store) DeskActivityAfter(ctx context.Context, after int64, limit int) (readmodel.DeskActivityPage, error) {
 	var out readmodel.DeskActivityPage
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
-		q := `SELECT id, at, by, action, target_gid, project_gid, name
+		q := `SELECT ` + deskActivityColumns + `
 			FROM desk_activity WHERE id > ? ORDER BY id ASC`
 		args := []any{after}
 		if limit > 0 {
@@ -179,8 +239,8 @@ func (s *Store) DeskActivityAfter(ctx context.Context, after int64, limit int) (
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var a readmodel.DeskActivity
-			if err := rows.Scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name); err != nil {
+			a, err := scanDeskActivity(rows.Scan)
+			if err != nil {
 				return err
 			}
 			out.Rows = append(out.Rows, a)

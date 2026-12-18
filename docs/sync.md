@@ -160,6 +160,7 @@ flowchart LR
 {"source":"asana","seq":19,"at":"2026-12-16T09:10:00Z","op":"write_dropped","task_gid":"1209876543210","write_kind":"update_task","discard_id":42}
 ```
 
+- **`project_gids`**: タスクの所属するプロジェクト。所属の無いサブタスクは、親を 8 段までたどって最初に所属を持つ祖先のもの。`write_dropped` にも対象のタスクのものが付きます（分からなければ付きません）。`--project <名前か gid>`（MCP は `projects`）で、これに当たる行だけに絞れます（繰り返せる、10 個まで。絞って捨てた行の分も `next_after` は進みます）。
 - **`op`**: `task_added`（手元に無かった自分のタスクが入った。`project_gids`）・`task_changed`（`changed` に変わった項目の名前）・`task_removed`（Asana が「無い・見せない」と答えて手元から消した）・`write_dropped`（Asana への書き込みを取りやめた。`write_kind` と、`asagao outbox discarded` の `id` と同じ `discard_id`）。
 - **`changed`** の名前: `name`・`notes`・`completed`・`assignee`・`due`・`start_on`・`resource_subtype`・`parent`・`projects`（所属・セクション）・`tags`・`custom_fields`・`other`（Asana の `modified_at` だけが動いた。コメント・添付など）。フォロワー・いいね・依存は比べません。
 - 名前や本文は持ちません（gid・時刻・決まった名前だけ）。中身は `asagao task show <gid> --json`（`get_task`）で読みます。誰が変えたかは分かりません。`at` は手元で記録した時刻で、Asana の `modified_at` とは違います。

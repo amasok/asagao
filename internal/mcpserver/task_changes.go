@@ -19,6 +19,8 @@ type ListTaskChangesInput struct {
 	// refuses it.
 	After *int64 `json:"after,omitempty" jsonschema:"read the rows after this seq: next_after of the last call (0: from the oldest kept). Leave it out on the first call"`
 	Limit *int   `json:"limit,omitempty" jsonschema:"at most this many rows (1 to 500, default 100)"`
+	// Projects narrows the rows (Issue #292, design 6 章).
+	Projects []string `json:"projects,omitempty" jsonschema:"only the rows of these projects (names or gids; at most 10): their tasks and subtasks. With after, next_after goes past the rows left out (a call may return fewer than limit and has_more)"`
 }
 
 // addTaskChangesTool registers list_task_changes.
@@ -39,7 +41,16 @@ func (s *Server) listTaskChanges(ctx context.Context, _ *mcp.CallToolRequest, in
 	if in.Limit != nil {
 		q.Limit = *in.Limit
 	}
-	page, err := s.query().AsanaChanges(ctx, q)
+	if err := q.Check(); err != nil {
+		return nil, app.AsanaChangesPage{}, err
+	}
+	query := s.query()
+	ps, err := query.ResolveActivityProjects(ctx, in.Projects)
+	if err != nil {
+		return nil, app.AsanaChangesPage{}, err
+	}
+	q.Projects = ps
+	page, err := query.AsanaChanges(ctx, q)
 	if err != nil {
 		return nil, app.AsanaChangesPage{}, err
 	}
