@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 40 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 41 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -15,7 +15,7 @@
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 65 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 73 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 80 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 12 |
@@ -24,19 +24,19 @@
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
 | [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 49 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
-| [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 11 |
+| [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 13 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290)。ボードの列幅 (段階と自動)、枠付きの… | 22 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 9 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
-| [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 8 |
+| [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 9 |
 | [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 30 |
 | [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 54 |
 
 ## agent-support — agent-support Specification
 
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292) を書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292)、MCP の instructions と `agent-guide` でローカルのタスクの担当と前提の使い方 (人に頼むときは担当を自分にする、など。Issue #296) を伝えることを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 - .asana.json を探す
 - .asana.json の検査
@@ -78,6 +78,7 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - Asana の変更の記録をプロジェクトで絞る
 - 承認の結果を watch で待てることを案内する
 - まとめと理由と人の書き換えを案内する
+- ローカルの担当と前提の使い方を案内する
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
@@ -236,7 +237,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 
 ## local-tasks — local-tasks (ローカルだけのプロジェクトとタスク)
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と承認の結果の行 (`approval_sent` など、Issue #292)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と承認の結果の行 (`approval_sent` など、Issue #292)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 - ローカルのデータの置き場所と ID
 - ローカルはオフラインでもログインなしでも使える
@@ -303,6 +304,14 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - 上げるときに種類を保つ
 - TUI でローカルのマイルストーンを示す
 - 承認の結果の行に人の書き換えを印で載せる
+- ローカルのタスクの担当
+- ローカルのタスクの前提
+- 前提が終わったかの決め方
+- エージェントは人のタスクを片付けられない
+- 担当と前提を出す
+- 上げるときの担当と前提
+- 消したタスクの前提を書き残す
+- TUI で担当と AI が待っている自分のタスクを示す
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
@@ -575,7 +584,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 
 ## task-filter — task-filter Specification
 
-タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えること (Issue #270) と、CLI・MCP で返事待ちのタスクだけに絞ること (`--awaiting-reply`・`awaiting_reply`、Issue #282) もここで決める。種類での絞り込みにローカルのマイルストーンを入れること (Issue #293) もここ。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
+タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えること (Issue #270) と、CLI・MCP で返事待ちのタスクだけに絞ること (`--awaiting-reply`・`awaiting_reply`、Issue #282) もここで決める。種類での絞り込みにローカルのマイルストーンを入れること (Issue #293)、ローカルのタスクを担当と前提 (待っている・止めている) で絞ること (CLI・MCP の `--where` の項目と TUI の `f`、Issue #296) もここ。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
 
 - 同じ軸の複数の値は OR、違う軸は AND
 - タグは「すべて付いている」も選べる
@@ -588,6 +597,8 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 - 返事待ちで絞る
 - 行に返事待ちを付ける
 - 種類で絞るとローカルのマイルストーンも入る
+- ローカルだけの担当の値
+- 前提で絞る
 
 詳細: [specs/task-filter/spec.md](specs/task-filter/spec.md)
 
@@ -676,7 +687,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## web-approval — web-approval Specification
 
-承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localhost だけで待ち受け、TUI で登録した鍵での確かめを通った承認だけを `user:web` として記録する。web の入り口からは、承認と、passkey で確かめた承認の書き換え (欄を変える・外す・足す。保存のあとは承認し直す、Issue #294) のほかは書かせない (Issue #247)。
+承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localhost だけで待ち受け、TUI で登録した鍵での確かめを通った承認だけを `user:web` として記録する。web の入り口からは、承認と、passkey で確かめた承認の書き換え (欄を変える・外す・足す。保存のあとは承認し直す、Issue #294) のほかは書かせない (Issue #247)。ローカルのタスクを上げる承認では、Asana に送らない担当と前提も見せる (Issue #296)。
 
 - asagao web を起動する条件
 - localhost の Web サーバーの守り
@@ -686,6 +697,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - 直リンクを開く
 - web の承認の画面に理由と書き換えを見せる
 - web で書き換え・外す
+- ローカルのタスクを上げる承認に担当と前提を見せる
 
 詳細: [specs/web-approval/spec.md](specs/web-approval/spec.md)
 

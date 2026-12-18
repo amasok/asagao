@@ -13,7 +13,7 @@ import (
 )
 
 // What an approval's screens show of a create that sends a local-only task (Issue #296,
-// openspec/changes/desk-assignee design-tui.md 7.6): its own assignee, which is not sent,
+// openspec/changes/archive/2026-12-18-desk-assignee design-tui.md 7.6): its own assignee, which is not sent,
 // and its prerequisites, those this approval makes Asana dependencies and those that stay
 // on the desk. Shown only: none of it is a value the approval writes or edits.
 

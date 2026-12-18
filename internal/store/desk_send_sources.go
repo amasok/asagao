@@ -9,7 +9,7 @@ import (
 )
 
 // The local-only tasks an approval's creates send (Issue #296, openspec/changes/
-// desk-assignee design-tui.md 7.6): the screens show their own assignee and the
+// archive/2026-12-18-desk-assignee design-tui.md 7.6): the screens show their own assignee and the
 // prerequisites they leave on the desk. (item_links is read through links_send.go's
 // conditions and columns, ADR 0012.)
 

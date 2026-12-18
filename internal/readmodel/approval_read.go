@@ -76,7 +76,7 @@ type ApprovalOpView struct {
 }
 
 // ApprovalLocalView is what a create of a local-only task does with its own assignee and
-// prerequisites (Issue #296, openspec/changes/desk-assignee design-tui.md 7.6).
+// prerequisites (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design-tui.md 7.6).
 type ApprovalLocalView struct {
 	// Assignee is its own assignee ("me", "agent"; "" for none): not sent to Asana.
 	// AssigneeBy is who set it.

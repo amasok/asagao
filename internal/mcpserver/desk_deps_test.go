@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
-// A local task's dependencies through MCP (Issue #296, openspec/changes/desk-assignee
+// A local task's dependencies through MCP (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee
 // design.md 3 章・5.2・10 章 5〜7).
 func TestDeskDepsMCP(t *testing.T) {
 	st := seed(t)

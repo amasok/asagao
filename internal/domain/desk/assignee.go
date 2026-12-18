@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// Who does a local-only task (Issue #296, openspec/changes/desk-assignee design.md 2 章):
+// Who does a local-only task (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md 2 章):
 // the user (AssigneeMe) or an agent (AssigneeAgent); "" is not decided. It is not an
 // Asana user: the desk does not depend on the workspace's people.
 const (

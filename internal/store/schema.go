@@ -992,7 +992,7 @@ ALTER TABLE approvals ADD COLUMN edits     TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE approvals ADD COLUMN building  INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE desk_activity ADD COLUMN approval_edited INTEGER NOT NULL DEFAULT 0;
 `,
-	// 42: who does a local task (Issue #296, openspec/changes/desk-assignee design.md 2・3.2
+	// 42: who does a local task (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md 2・3.2
 	// 章): its assignee (me, agent, or '' for not decided, as every task from before),
 	// who decided it and when; and the tasks a local task waits on (task_gid waits on
 	// dependency_gid). No foreign keys (the desk's rows are deleted together by the store).

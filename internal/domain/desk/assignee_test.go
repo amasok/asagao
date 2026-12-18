@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// Issue #296 (openspec/changes/desk-assignee design.md 10 章 1・3): a local task's own
+// Issue #296 (openspec/changes/archive/2026-12-18-desk-assignee design.md 10 章 1・3): a local task's own
 // assignee, read from what the front ends give.
 func TestParseAssignee(t *testing.T) {
 	for in, want := range map[string]string{

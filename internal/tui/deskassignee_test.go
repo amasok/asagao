@@ -18,7 +18,7 @@ import (
 )
 
 // A local-only task's own assignee and prerequisites in the TUI (Issue #296,
-// openspec/changes/desk-assignee design-tui.md 7 章, design.md 10 章 10).
+// openspec/changes/archive/2026-12-18-desk-assignee design-tui.md 7 章, design.md 10 章 10).
 
 // assigneeDesk makes 調べもの: 仕様を確かめる (the user's, asked by an agent), API を直す
 // (the agent's, waiting on it) and 自分のメモ (the user's own); it returns their gids.

@@ -15,7 +15,7 @@ import (
 )
 
 // Who does a local-only task, and what waits on it (Issue #296, openspec/changes/
-// desk-assignee design-tui.md 7.1): the marks a row and a card show of it.
+// archive/2026-12-18-desk-assignee design-tui.md 7.1): the marks a row and a card show of it.
 
 var (
 	tDeskAssigneeMe    = i18n.New("@自分", "@me")

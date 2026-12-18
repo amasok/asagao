@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Who does a local-only task (Issue #296, openspec/changes/desk-assignee design.md 2・4 章):
+// Who does a local-only task (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md 2・4 章):
 // the guard that keeps agents from taking the user's tasks off them (desk.CheckAgentWrite),
 // and the limit of the tasks agents make the user's (desk.MaxAgentAssignedMe).
 

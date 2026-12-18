@@ -11,7 +11,7 @@ import (
 )
 
 // The dependencies of local-only tasks in the detail (Issue #296, openspec/changes/
-// desk-assignee design-tui.md 7.4): what a local task waits on (前提) and what waits on
+// archive/2026-12-18-desk-assignee design-tui.md 7.4): what a local task waits on (前提) and what waits on
 // it, changed as its own fields (Tasks.UpdateHere), never as Asana's relations.
 
 var (

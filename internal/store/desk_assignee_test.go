@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Who does a local task (Issue #296, openspec/changes/desk-assignee design.md 10 章 1〜4).
+// Who does a local task (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md 10 章 1〜4).
 
 const aiBy = "mcp:claude-code"
 

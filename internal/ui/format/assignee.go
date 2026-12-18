@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// A local-only task's own assignee (Issue #296, openspec/changes/desk-assignee design.md
+// A local-only task's own assignee (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md
 // 5.4): the CLI's text lists put it after the name ("@自分", "@AI"); task show says who
 // decided it and when.
 

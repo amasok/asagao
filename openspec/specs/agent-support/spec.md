@@ -1,7 +1,7 @@
 # agent-support Specification
 
 ## Purpose
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292) を書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292)、MCP の instructions と `agent-guide` でローカルのタスクの担当と前提の使い方 (人に頼むときは担当を自分にする、など。Issue #296) を伝えることを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
 
 ## Requirements
 
@@ -460,3 +460,11 @@ CLI `asagao task changes` と `asagao watch` の Asana の分は `--project <名
 #### Scenario: 案内を読む
 - **WHEN** エージェントが `asagao agent-guide` を読む
 - **THEN** `write_batch`・`batch run`・`reason` と、`get_approval` の `edited` で人の書き換えを確かめる方法が書いてある
+
+### Requirement: ローカルの担当と前提の使い方を案内する
+エージェント向けの案内 (`asagao agent-guide`・MCP の instructions と `create_task`・`update_task`・`list_tasks` の説明・docs/agents.md) は、ローカルのタスクはエージェントが作ると担当が `agent` になること、人の確認・判断が要るときだけ `assignee: "me"` のローカルのタスクを作って自分のタスクの `add_dependencies` に入れること、`me` のタスクの完了・削除・担当の変更・前提の解除は人だけができること、待っている前提が終わったことは `watch --jsonl` の `complete_task` の行か `list_tasks {"where": "local", "blocked": true}` で分かることを書かなければならない (MUST)。
+根拠: Issue #296 (design.md 8 章)
+
+#### Scenario: 案内を読む
+- **WHEN** エージェントが `asagao agent-guide` を読む
+- **THEN** `assignee: "me"` で人に頼むこと、`add_dependencies` で待つこと、人だけが完了できること、`watch --jsonl` で待てることが書いてある

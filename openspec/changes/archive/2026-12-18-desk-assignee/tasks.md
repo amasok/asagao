@@ -44,4 +44,4 @@ approval-edit-batch を main に取り込んでから、その上で始める。
   - 段 2 からの申し送り: 戻したときの捨てた前提の数 (`readmodel.DeskRestored.DepsDropped`) は TUI の戻す道 (`internal/tui/desksend.go` の `RestoreActivity`) でまだ見せていない。3.4 か 3.6 で知らせの文に足す
   - 段 1 からの申し送り: TUI は段 1 で、ローカルのタスクに Asana の担当者の選択を出さないようにだけした (`internal/tui/desksend.go` の `notDesk`・`withField`)。3.3 で自分 / AI / 未設定の一覧に置き換える
 - [x] 3.8 テスト: design.md 10 章の 10
-- [ ] 3.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-assignee -y`)、触った領域 (local-tasks・task-filter・agent-support) の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 3.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-assignee -y`)、触った領域 (local-tasks・task-filter・agent-support) の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

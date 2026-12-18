@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A local task's own assignee through MCP (Issue #296, openspec/changes/desk-assignee
+// A local task's own assignee through MCP (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee
 // design.md 10 章 2・4・7).
 
 func TestDeskAssigneeMCP(t *testing.T) {

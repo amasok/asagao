@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// f's groups for the local-only tasks (Issue #296, openspec/changes/desk-assignee
+// f's groups for the local-only tasks (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee
 // design-tui.md 7.5): their own assignee, and their links (前提). Offered where local-only
 // tasks are listed: a local project, an Asana project and a search (where they mix);
 // elsewhere disabled with why, as 表示するタスク is.

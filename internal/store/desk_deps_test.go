@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The dependencies of local-only tasks (Issue #296, openspec/changes/desk-assignee design.md
+// The dependencies of local-only tasks (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md
 // 3 章, 10 章 5〜9).
 
 func depTask(t *testing.T, s *Store, name, by string) string {

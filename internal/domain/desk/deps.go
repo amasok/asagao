@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The dependencies of local-only tasks (Issue #296, openspec/changes/desk-assignee
+// The dependencies of local-only tasks (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee
 // design.md 3 章): "A depends on B" is A waits until B is done, as in Asana. Both are
 // local-only tasks not sent to Asana; the store keeps them in desk_task_deps.
 

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The dependencies of local-only tasks (Issue #296, openspec/changes/desk-assignee design.md
+// The dependencies of local-only tasks (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee design.md
 // 3 章): a row of desk_task_deps says task_gid waits on dependency_gid. Both are local-only
 // tasks not sent when the link is made; a link stays when one of them is sent (design-send.md
 // 6.2), and goes when one of them is deleted (deleteRows).

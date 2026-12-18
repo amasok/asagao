@@ -2,7 +2,7 @@
 
 ## Purpose
 
-タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えること (Issue #270) と、CLI・MCP で返事待ちのタスクだけに絞ること (`--awaiting-reply`・`awaiting_reply`、Issue #282) もここで決める。種類での絞り込みにローカルのマイルストーンを入れること (Issue #293) もここ。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
+タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、CLI・MCP・保存した検索・TUI で同じに扱い、値の 1 つずつを検査する。TUI で Asana とローカルが混ざる画面 (Asana のプロジェクトと検索) を、ローカルだけ / Asana だけに切り替えること (Issue #270) と、CLI・MCP で返事待ちのタスクだけに絞ること (`--awaiting-reply`・`awaiting_reply`、Issue #282) もここで決める。種類での絞り込みにローカルのマイルストーンを入れること (Issue #293)、ローカルのタスクを担当と前提 (待っている・止めている) で絞ること (CLI・MCP の `--where` の項目と TUI の `f`、Issue #296) もここ。CLI・MCP の `--where` の読み方そのものは local-tasks が受け持つ。今の実装は `internal/readmodel/filter.go`、`internal/store/filter.go`、`internal/app/searches.go`。
 
 ## Requirements
 
@@ -95,16 +95,16 @@ TUI のタグ・カスタムフィールド・担当者の絞り込みのピッ�
 - **THEN** ピッカーは開かず、マイタスクでは担当者で絞れないと出る
 
 ### Requirement: ローカルだけのタスクと GitHub の Item
-ローカルだけのタスクは、担当者かタグの条件が 1 つでもあれば出さず、カスタムフィールドの条件はローカルの値で同じ決まり (項目ごとに AND、値は OR) で見なければならない (MUST)。GitHub の Item は、タグ・カスタムフィールドの条件があれば出さず、`unapplied` にその条件の名前を出す。担当者の条件に自分が入っていれば、ほかの人と一緒でも自分の Item を出し、自分が入っていなければ出さずに `unapplied` に `assignee` を出す。
-根拠: 実装で書く (design.md 7 章)
+ローカルだけのタスクは、担当者の条件をローカルの担当で見て (`me` は担当 `me`、`agent` は担当 `agent`、`none` は未設定、`any` は全部、人の gid か名前には当たらない)、タグの条件が 1 つでもあれば出さず、カスタムフィールドの条件はローカルの値で同じ決まり (項目ごとに AND、値は OR) で見なければならない (MUST)。担当の既定 (`list_tasks` の `me`) はローカルに当てない。GitHub の Item は、タグ・カスタムフィールドの条件があれば出さず、`unapplied` にその条件の名前を出す。担当者の条件に自分が入っていれば、ほかの人と一緒でも自分の Item を出し、自分が入っていなければ出さずに `unapplied` に `assignee` を出す (`agent`・`none` だけのときは、どの Item にも当たらないので出さず、`unapplied` にも出さない)。
+根拠: 実装で書く (design.md 7 章)。ローカルの担当は Issue #296 (design.md 5.1)
 
 #### Scenario: 自分と他人
 - **WHEN** `where: "all"` で担当者に自分と田中さんを指定する
-- **THEN** 自分の GitHub の Item が出る
+- **THEN** 自分の GitHub の Item と、担当 `me` のローカルのタスクが出る
 
 #### Scenario: 他人だけ
 - **WHEN** `where: "all"` で担当者に田中さんだけを指定する
-- **THEN** GitHub の Item は出ず、`unapplied` に `assignee` が出る
+- **THEN** GitHub の Item とローカルのタスクは出ず、`unapplied` に `assignee` が出る
 
 ### Requirement: TUI で表示するタスクの置き場所を切り替える
 TUI の状態の絞り込み (`f`) の一覧は、状態とは別の組として「すべて」「ローカルだけ」「Asana だけ」を持たなければならない (MUST)。状態とは AND で掛かり、既定は「すべて」で、TUI を起動するたびに「すべて」に戻る。効くのは Asana のプロジェクトの一覧・ボード・タイムライン・カレンダーと検索だけで、マイタスク・受信トレイ・最近の変更・保存した検索・ローカルのプロジェクト・GitHub の Project では選べず (理由を添えて出す) 中身を変えない。検索の「Asana だけ」は GitHub の Item を出さず、「すべて」は今と同じく Asana・ローカル・GitHub の Item を出す。「すべて」以外で効く画面にいるときは、見出しに今の切り替えを出す。
@@ -165,3 +165,35 @@ MCP の `list_tasks {resource_subtype: …}`・CLI の `task list --type`・ビ�
 #### Scenario: マイルストーンで絞る
 - **WHEN** Asana のマイルストーンとローカルのマイルストーンと、ローカルの普通のタスクがあるときに `list_tasks {resource_subtype: "milestone"}` を呼ぶ
 - **THEN** 2 つのマイルストーンが返り、ローカルの普通のタスクは返らない
+
+### Requirement: ローカルだけの担当の値
+`list_tasks`・`search_tasks` の `assignee`・`assignees` と CLI の `task list`・`search` の `--assignee` は、`agent` と `none` を受け、Asana のタスクと GitHub の Item には当てない (MUST)。`where` を渡さずにローカルだけの値 (`agent`・`none`・`blocking`・`blocking_agent`) を渡したら Asana とローカルの両方を読み、`where` が `asana` か `github` なら断る。`agent`・`none` だけのときは Asana のタスクを返さない。ローカルの `me` はログインしていなくても使える。`me`・`agent`・`none` は混ぜられ (どれかに当たるもの)、`any` は今と同じくほかと混ぜられない。
+根拠: Issue #296 (design.md 5.1)
+
+#### Scenario: エージェントの持っているもの
+- **WHEN** `asagao task list --assignee agent` を実行する
+- **THEN** 担当 `agent` のローカルのタスクだけが出る
+
+#### Scenario: where を省いて list_tasks で agent
+- **WHEN** 担当 `agent` のローカルのタスクと Asana のタスクがあるときに `list_tasks {"assignee": "agent"}` を呼ぶ
+- **THEN** 担当 `agent` のローカルのタスクだけが返る
+
+#### Scenario: Asana だけで agent
+- **WHEN** `list_tasks {"where": "asana", "assignee": "agent"}` を呼ぶ
+- **THEN** `agent` はローカルのタスクだけの値だというエラーになる
+
+### Requirement: 前提で絞る
+`list_tasks`・`search_tasks` の `blocked`・`blocking`・`blocking_agent` (CLI は `--blocked`・`--blocking`・`--blocking-agent`) は、終わっていない前提のあるタスク、未完了のタスクに待たれているタスク、担当 `agent` の未完了のタスクに待たれているタスクだけを返す (MUST)。`blocked` は Asana のタスク (キャッシュの未完了の依存) とローカルのタスクに効き、`blocking`・`blocking_agent` は Asana のタスクには当たらない。`blocking` と `blocking_agent` は一緒に渡せず、`view`・`group_by`・`include_subtasks`・`awaiting_reply` とも一緒に渡せない。
+根拠: Issue #296 (design.md 5.2)
+
+#### Scenario: AI を待たせている自分のタスク
+- **WHEN** 担当 `me` の B を担当 `agent` の A が待ち、担当 `me` の C を担当 `me` の D が待つときに `asagao task list --where local --assignee me --blocking-agent` を実行する
+- **THEN** B だけが出る
+
+#### Scenario: where を省いて前提待ち
+- **WHEN** 未完了の依存のある Asana のタスクと、前提待ちのローカルのタスクがあるときに `list_tasks {"assignee": "any", "blocked": true}` を呼ぶ
+- **THEN** Asana のタスクだけが返る (`blocked` はローカルだけの値ではないので、`where` は既定の `asana` のまま)
+
+#### Scenario: 前提待ち
+- **WHEN** 同じ状態で `list_tasks {"where": "local", "blocked": true}` を呼ぶ
+- **THEN** A と D が出る

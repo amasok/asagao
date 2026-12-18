@@ -13,7 +13,7 @@ import (
 )
 
 // Attacks on the assignee and the guard of the user's tasks (Issue #296, stage 1,
-// openspec/changes/desk-assignee design.md 4・10 章).
+// openspec/changes/archive/2026-12-18-desk-assignee design.md 4・10 章).
 
 // A change that moves the assignee and completes the task at once is looked at as a
 // whole, in any spelling of the assignee, and writes nothing when refused.

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// A local task's own assignee in the CLI (Issue #296, openspec/changes/desk-assignee
+// A local task's own assignee in the CLI (Issue #296, openspec/changes/archive/2026-12-18-desk-assignee
 // design.md 10 章 2・4・7): the same as MCP's, by who runs it.
 func TestDeskAssigneeCLI(t *testing.T) {
 	path := deskCLIEnv(t)
