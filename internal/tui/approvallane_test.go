@@ -220,6 +220,45 @@ func TestArriveApprovals(t *testing.T) {
 	}
 }
 
+// A TUI without a lane keeps its filter when asked for the approvals without a lane.
+func TestArriveApprovalsKeepsFilterWithoutLane(t *testing.T) {
+	h := laneHarness(t, laneStore(t), "")
+	c := &arriveClock{t: testNow.Add(time.Minute)}
+	h.m.deps.Now = c.now
+	h.m.apv.filter = laneFilter{on: true, lane: "prj-b"}
+	if got := h.arrive(OpenRequest{From: "cli", Approvals: true}); got != OpenOpened {
+		t.Fatalf("answer %q", got)
+	}
+	if h.m.apv.filter != (laneFilter{on: true, lane: "prj-b"}) {
+		t.Errorf("filter %+v", h.m.apv.filter)
+	}
+}
+
+// a on the list, of an approval waiting for one the filter hides, names it and its lane.
+func TestApprovalLaneWaitsForHiddenOnA(t *testing.T) {
+	st := fixtureStore(t)
+	agentCallLane(t, st, laneApvB1, "prj-b", func(ctx context.Context) error {
+		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, testNow)
+	})
+	agentCallLane(t, st, laneApvA1, "prj-a", func(ctx context.Context) error {
+		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-31"}, testNow)
+	})
+	h := laneHarness(t, st, "prj-a")
+	h.openApprovals()
+	h.space()
+	h.key("a")
+	h.key("a")
+	if approvalState(t, st, laneApvA1) != approval.StateAwaiting {
+		t.Fatal("approved before the one queued earlier")
+	}
+	said := norm(strings.ReplaceAll(h.m.status+" "+h.screen(), "│", "")) // (the screen wraps it)
+	for _, want := range []string{laneApvB1, "レーン prj-b", "n で全部を出す"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("not said %q:\n%s", want, said)
+		}
+	}
+}
+
 func TestCheckOpenApprovals(t *testing.T) {
 	for _, c := range []struct {
 		r  OpenRequest

@@ -18,14 +18,14 @@
 
 ## 2. TUI と外から開く (design.md 5・6.1・6.2 章)
 
-- [ ] 2.0 呼び名をそろえる (9 章の 6、段階 1 から回した): TUI の `asagao --name` を root の persistent `--lane` (段階 1 で足した) に替える (`cli/root.go`・`cli/tuisock.go`、段階 1 の TUI での `--lane` の断りを外す)。`asagao open --name`・`open_in_tui` の `name` を `--lane`・`lane` に、答えの `name`・`chosen_by: "name"`・`ambiguous_name` もそろえる (`tuictl`・`cli/open.go`・`mcpserver/open_in_tui.go`)。別名は残さない。文言の「名前」を「レーン」に。`docs/tui.md`・`docs/cli.md`・`docs/mcp.md`・`docs/features.md` と `docs/en/`
-- [ ] 2.1 `internal/tuictl/tuictl.go`: `Request` に `Approvals`・`ApprovalsLane`、`internal/cli/tuisock.go` (`tui.OpenRequest` に移す所)、`internal/tui/arrive.go` の `OpenRequest`・`checkOpen`・`openArrivedApproval`・`arrivalName`
-- [ ] 2.2 `internal/tui/approval.go`: 絞りの状態 (`m.apv` に)、始まり (TUI のレーン)、`m.apv.items` は全部のまま持ち、見える件 (`visible`) を作る (カーソル・`chosenApprovals`・`chosenToDiscard`・`showApprovalCursor` などは `visible`、`approvalCounts`・結果の知らせ・`approvalIndex` の外から開いた件探しは全部)、`approvalListLines`・`approvalItemLines` にレーン、`approvalTabs` の帯、`handleApprovalKey` の `n`、絞りの切り替えで選んだものを外す、`approvalCounts` と状況の行
-- [ ] 2.3 `internal/tui`: `n` の選ぶ画面 (今の選ぶ画面の部品を使う)、先に決める承認の断りにレーン、全画面と下の中身の見出しにレーン。文言は `text_approval.go`
-- [ ] 2.4 `internal/cli/open.go`: `--approvals`・`--approvals-lane` と組み合わせの確かめ
-- [ ] 2.5 `internal/mcpserver/open_in_tui.go`: `approvals`・`approvals_lane`、起動のレーンを既定に (`openRequest`)
-- [ ] 2.6 文書: `docs/tui.md`・`docs/cli.md` (open)・`docs/mcp.md` (open_in_tui) と `docs/en/`
-- [ ] 2.7 テスト: design.md 12 章の 7〜9
+- [x] 2.0 呼び名をそろえる (9 章の 6、段階 1 から回した): TUI の `asagao --name` を root の persistent `--lane` (段階 1 で足した) に替える (`cli/root.go`・`cli/tuisock.go`、段階 1 の TUI での `--lane` の断りを外す)。`asagao open --name`・`open_in_tui` の `name` を `--lane`・`lane` に、答えの `name`・`chosen_by: "name"`・`ambiguous_name` もそろえる (`tuictl`・`cli/open.go`・`mcpserver/open_in_tui.go`)。別名は残さない。文言の「名前」を「レーン」に。`docs/tui.md`・`docs/cli.md`・`docs/mcp.md`・`docs/features.md` と `docs/en/`
+- [x] 2.1 `internal/tuictl/tuictl.go`: `Request` に `Approvals`・`ApprovalsLane`、`internal/cli/tuisock.go` (`tui.OpenRequest` に移す所)、`internal/tui/arrive.go` の `OpenRequest`・`checkOpen`・`openArrivedApproval`・`arrivalName`
+- [x] 2.2 `internal/tui/approval.go`: 絞りの状態 (`m.apv` に)、始まり (TUI のレーン)、`m.apv.items` は全部のまま持ち、見える件 (`visible`) を作る (カーソル・`chosenApprovals`・`chosenToDiscard`・`showApprovalCursor` などは `visible`、`approvalCounts`・結果の知らせ・`approvalIndex` の外から開いた件探しは全部)、`approvalListLines`・`approvalItemLines` にレーン、`approvalTabs` の帯、`handleApprovalKey` の `n`、絞りの切り替えで選んだものを外す、`approvalCounts` と状況の行
+- [x] 2.3 `internal/tui`: `n` の選ぶ画面 (今の選ぶ画面の部品を使う)、先に決める承認の断りにレーン、全画面と下の中身の見出しにレーン。文言は `text_approval.go`
+- [x] 2.4 `internal/cli/open.go`: `--approvals`・`--approvals-lane` と組み合わせの確かめ
+- [x] 2.5 `internal/mcpserver/open_in_tui.go`: `approvals`・`approvals_lane`、起動のレーンを既定に (`openRequest`)
+- [x] 2.6 文書: `docs/tui.md`・`docs/cli.md` (open)・`docs/mcp.md` (open_in_tui) と `docs/en/`
+- [x] 2.7 テスト: design.md 12 章の 7〜9
 
 ## 3. web (design.md 6.3・7 章)
 
