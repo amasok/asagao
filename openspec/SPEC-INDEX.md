@@ -28,10 +28,10 @@
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290)。ボードの列幅 (段階と自動)、枠付きの… | 22 |
-| [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 16 |
+| [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 18 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
-| [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 9 |
-| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 30 |
+| [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 10 |
+| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 35 |
 | [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 54 |
 
 ## agent-support — agent-support Specification
@@ -661,7 +661,7 @@ TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue
 
 ## tui-navigation — tui-navigation Specification
 
-TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。選んでいるタスクやプロジェクトの URL・Markdown のリンク・gid を `y` でクリップボードに写す (Issue #287)。動いている TUI が、別のプロセス (`asagao open`・MCP の `open_in_tui`) から開く先を受け、移るか届けるだけにして `ctrl+o` で移ることと、`asagao --name` で名前を付けた TUI だけに渡すことを決める (Issue #297)。キーの割り当ての変更 (`[keys]`)・ビューの中身そのもの・ソケットの作りは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go`・`arrive.go`・`copy.go`、`internal/clipboard`、`internal/tuictl`、`internal/cli/tui.go`・`open.go`。
+TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。選んでいるタスクやプロジェクトの URL・Markdown のリンク・gid を `y` でクリップボードに写す (Issue #287)。動いている TUI が、別のプロセス (`asagao open`・MCP の `open_in_tui`) から開く先を受け、移るか届けるだけにして `ctrl+o` で移ることと、`asagao --lane` でレーンを付けた TUI だけに渡すこと (Issue #297)、レーンを付けた TUI の承認待ちをそのレーンで絞って始めることを決める (Issue #303)。キーの割り当ての変更 (`[keys]`)・ビューの中身そのもの・ソケットの作りは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go`・`arrive.go`・`copy.go`、`internal/clipboard`、`internal/tuictl`、`internal/cli/tui.go`・`open.go`。
 
 - ページ移動のキーはどの画面でも同じ
 - ボードで最初と最後の列へ移る
@@ -679,6 +679,8 @@ TUI の中をどう動くかの決まり。ページ移動のキーをどの画�
 - 複数の TUI から渡す先を選ぶ
 - 書きかけがある TUI は移らずに知らせる
 - 外から開いた承認待ちは選んだことにしない
+- 外から承認待ちをレーンで絞って開く
+- 外から開いた承認を絞りで隠さない
 
 詳細: [specs/tui-navigation/spec.md](specs/tui-navigation/spec.md)
 
@@ -695,7 +697,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## web-approval — web-approval Specification
 
-承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localhost だけで待ち受け、TUI で登録した鍵での確かめを通った承認だけを `user:web` として記録する。web の入り口からは、承認と、passkey で確かめた承認の書き換え (欄を変える・外す・足す。保存のあとは承認し直す、Issue #294) のほかは書かせない (Issue #247)。ローカルのタスクを上げる承認では、Asana に送らない担当と前提も見せる (Issue #296)。
+承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localhost だけで待ち受け、TUI で登録した鍵での確かめを通った承認だけを `user:web` として記録する。web の入り口からは、承認と、passkey で確かめた承認の書き換え (欄を変える・外す・足す。保存のあとは承認し直す、Issue #294) のほかは書かせない (Issue #247)。ローカルのタスクを上げる承認では、Asana に送らない担当と前提も見せる (Issue #296)。一覧は `/l/<レーン>` で承認のレーンに絞って開けるが、絞りは見せ方だけで、承認の確かめには効かない (Issue #303)。
 
 - asagao web を起動する条件
 - localhost の Web サーバーの守り
@@ -706,12 +708,13 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - web の承認の画面に理由と書き換えを見せる
 - web で書き換え・外す
 - ローカルのタスクを上げる承認に担当と前提を見せる
+- web の一覧をレーンで絞る
 
 詳細: [specs/web-approval/spec.md](specs/web-approval/spec.md)
 
 ## write-approval — write-approval Specification
 
-エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。エージェントがいくつかの書き込みを理由とともに 1 つの承認待ちにまとめること (`write_batch`・`batch run`) と、人が承認する前に TUI と web で中身を書き換える・外す・足すこと (書き手と AI の値を残し、指紋が変わって承認し直す) もここで決める (Issue #294)。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。
+エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。エージェントがいくつかの書き込みを理由とともに 1 つの承認待ちにまとめること (`write_batch`・`batch run`) と、人が承認する前に TUI と web で中身を書き換える・外す・足すこと (書き手と AI の値を残し、指紋が変わって承認し直す) もここで決める (Issue #294)。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。承認待ちに付けるレーン (エージェントが名乗る、確かめていない絞りの目印。指紋・署名・承認の可否には入れない) もここで決める (Issue #303)。
 
 - 承認の方針を決める
 - エージェントと CLI の書き込みを承認待ちに積む
@@ -743,6 +746,11 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - 書き換えたあとの行の全部の欄をもう一度確かめる
 - 欄を消す・AI の値に戻す
 - GitHub の作成の行を書き換える
+- 承認依頼にレーンを付ける
+- 承認のレーンの形と決まる時
+- 承認のレーンは絞り込みの目印だけ
+- 承認のレーンを読み、レーンで絞る
+- TUI の承認待ちをレーンで絞る
 
 詳細: [specs/write-approval/spec.md](specs/write-approval/spec.md)
 

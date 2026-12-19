@@ -38,9 +38,6 @@ type app struct {
 	// startProject, startView, startTask are the root's --project, --view and --task: where
 	// the TUI starts (Issue #281, tui.go startArgs)
 	startProject, startView, startTask string
-	// tuiName is the root's --name: the name of the TUI, which asagao open --name hands
-	// places to open (Issue #297, tuisock.go)
-	tuiName string
 	// dryRun (--dry-run of a write command) makes openStore return a throwaway copy of the
 	// store and reportWrite show what would be queued instead of sending it (dryrun.go).
 	dryRun bool
@@ -67,6 +64,11 @@ type app struct {
 	// approval, as [write] approval = "required" does (Issue #250, audit.go).
 	requireApproval    bool
 	envRequireApproval bool
+	// laneFlag is --lane; lane the lane the call's approvals take, decided once by
+	// decideLane from it and ASAGAO_LANE (Issue #303, lane.go; "" for none). The TUI takes
+	// --lane as its own lane (tuisock.go): asagao open --lane hands it places to open, and
+	// its approvals start filtered by it.
+	laneFlag, lane string
 	// watch replaces the waits and the clock of watch (tests; nil: the real ones).
 	watch *watchHooks
 }
@@ -143,6 +145,9 @@ func newRoot(a *app) *cobra.Command {
 			if err := a.decideRequireApproval(cmd); err != nil {
 				return err
 			}
+			if err := a.decideLane(cmd); err != nil {
+				return err
+			}
 			a.startAudit(cmd)
 			return nil
 		},
@@ -150,11 +155,11 @@ func newRoot(a *app) *cobra.Command {
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "Print the result as JSON")
 	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
 	root.PersistentFlags().BoolVar(&a.requireApproval, "require-approval", false, `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`)
+	root.PersistentFlags().StringVar(&a.laneFlag, "lane", "", "Label the approvals this call queues with this lane (letters, digits and - _ ., starting with a letter or a digit; at most 64), so that the user may see them by lane; also ASAGAO_LANE (the flag wins). Only a label: it is not checked. asagao mcp --lane is the server's; the TUI's (asagao --lane) is its own lane: asagao open --lane hands it places to open, its approvals start filtered by it, and exit code 4 when a TUI of the lane runs already")
 	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
 	root.Flags().StringVar(&a.startProject, "project", "", "Start the TUI at this project: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
 	root.Flags().StringVar(&a.startView, "view", "", "Apply this named view of the project the TUI starts at (with --project or --task)")
 	root.Flags().StringVar(&a.startTask, "task", "", "Start the TUI at this task, in its project: a gid, an Asana task URL, desk:… or gh:PVTI_…")
-	root.Flags().StringVar(&a.tuiName, "name", "", "Name the TUI (letters, digits and - _ .; at most 64), for asagao open --name to hand it places to open; exit code 4 when a TUI of the name runs already")
 	// Every help ends with where the documents are (docs-english, design.md 4.2).
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())

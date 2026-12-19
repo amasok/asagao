@@ -118,6 +118,9 @@ type Decision struct {
 	Tool      string
 	Building  bool
 	Rationale string
+	// Lane is the approval's lane (lane.go): "" or ValidLane. Only a filter: it is not
+	// in the fingerprint nor the signature.
+	Lane string
 }
 
 // Off is the decision of a call whose writes are not held for approval.

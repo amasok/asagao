@@ -27,9 +27,17 @@ func (u *UseCases) ApprovalReads(clock Clock) *Approvals {
 	return &Approvals{Store: u.ports.ApprovalDecisions, Clock: clock}
 }
 
-// ListView is List as the read path gives it (schema_version, read_at).
-func (a *Approvals) ListView(ctx context.Context, all bool) (readmodel.ApprovalList, error) {
+// ListView is List as the read path gives it (schema_version, read_at). With lane (Issue
+// #303), only the approvals of that lane (exactly); approval.ErrBadLane, reading nothing,
+// when lane is not one.
+func (a *Approvals) ListView(ctx context.Context, all bool, lane string) (readmodel.ApprovalList, error) {
+	if err := approval.CheckLane(lane); err != nil {
+		return readmodel.ApprovalList{}, err
+	}
 	items, err := a.List(ctx, all)
+	if lane != "" {
+		items = slices.DeleteFunc(items, func(it readmodel.ApprovalItem) bool { return it.Lane != lane })
+	}
 	if items == nil {
 		items = []readmodel.ApprovalItem{}
 	}
@@ -63,7 +71,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	}
 	rec := src.Record
 	d.ApprovalItem = readmodel.ApprovalItem{Tool: readmodel.ApprovalTool, Scope: rec.Scope, ID: rec.ID, Kind: rec.Kind,
-		Summary: rec.Summary, Fingerprint: rec.Fingerprint, CreatedBy: rec.CreatedBy, CreatedAt: rec.CreatedAt,
+		Summary: rec.Summary, Fingerprint: rec.Fingerprint, CreatedBy: rec.CreatedBy, Lane: rec.Lane, CreatedAt: rec.CreatedAt,
 		State: rec.State, WebPath: approval.WebPath(rec.ID, rec.State), Mismatch: src.Mismatch, Sealed: approval.Sealed(rec.SealedAt, rec.CreatedAt, a.now())}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		d.Reason = rec.Reason

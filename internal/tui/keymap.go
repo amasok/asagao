@@ -681,6 +681,9 @@ func (m *Model) footerHints() [][2]string {
 	if m.showing(overlayProposals) { // the proposals: only their keys work (proposals.go)
 		return m.proposalsFooter()
 	}
+	if m.lanePickerOpen() { // n's chooser over the approvals (approvallane.go)
+		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootClose.In(l)}}
+	}
 	if m.showing(overlayOutbox) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil && m.showApprovals() {
 		return m.approvalFooter() // (approvalsplit.go)
 	}

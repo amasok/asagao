@@ -67,7 +67,7 @@ flowchart LR
 | `list_inbox` | 受信トレイ（Asana の通知）。取得できないときは理由と最近の更新を返す |
 | `list_time_entries` | タスクに記録した作業時間と合計（[タイムトラッキング](features.md#タイムトラッキング)。プランで使えなければ出さない） |
 | `get_context` | 起動したフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）。gid と名前を引いて返す |
-| `open_in_tui` | 利用者の動いている TUI に、開く先（`task`・`project` と `view`、または `approval` だけ）を知らせる。TUI は届けるだけで（下の行に `↪`）、画面は利用者が `ctrl+o` を押したときだけ移る。値の形は `asagao open` と同じ（`task` は gid・Asana の URL・`desk:…`・`gh:PVTI_…`、`approval` は `apv_…`）。渡す TUI は `asagao open` と同じ選び方で、サーバーのフォルダを使う（名前を付けた TUI には、`name` か `to_pid` を渡したときだけ届く）。利用者に言われたときだけ `name`（`asagao --name <名前>` の名前。その TUI が無ければほかには渡さない）か `to_pid`（TUI か、その親の pid）を渡す。答えは `asagao open --json` と同じ形（`v`・`delivered`・`state`・`pid`・`name`・`chosen_by`・`candidates`・`tui`）。届かなくてもエラーにせず `delivered: false` と `reason`（`not_running`: 動いていない・その名前の TUI が無い（`detail` に `name_mismatch`・`other_store`・この OS では渡せない `unsupported` が付くことがある） / `refused`: `detail` に `off`・`too_many`・`bad_target`・`ambiguous_name` / `not_answering`）を返す。1 分に 10 回の上限は TUI ごとに `asagao open` と合わせて数える。データを書かないので `--read-only`・`--pull-only`・`--allow-write` に左右されない（[動いている TUI に開く先を渡す](tui.md#動いている-tui-に開く先を渡す)） |
+| `open_in_tui` | 利用者の動いている TUI に、開く先（`task`・`project` と `view`、`approval` だけ、または承認待ちの一覧の `approvals` だけ）を知らせる。`approvals_lane` は一覧をそのレーンで絞る（単独でもよく `approvals` とみなす。省くと `asagao mcp --lane <レーン>` のレーン。`approval` とは一緒に使えない）。TUI は届けるだけで（下の行に `↪`）、画面は利用者が `ctrl+o` を押したときだけ移る。値の形は `asagao open` と同じ（`task` は gid・Asana の URL・`desk:…`・`gh:PVTI_…`、`approval` は `apv_…`）。渡す TUI は `asagao open` と同じ選び方で、サーバーのフォルダを使う（レーンを付けた TUI には、`lane` か `to_pid` を渡したときだけ届く）。利用者に言われたときだけ `lane`（`asagao --lane <レーン>` のレーン。その TUI が無ければほかには渡さない）か `to_pid`（TUI か、その親の pid）を渡す。答えは `asagao open --json` と同じ形（`v`・`delivered`・`state`・`pid`・`lane`・`chosen_by`・`candidates`・`tui`）。届かなくてもエラーにせず `delivered: false` と `reason`（`not_running`: 動いていない・そのレーンの TUI が無い（`detail` に `lane_mismatch`・`other_store`・この OS では渡せない `unsupported` が付くことがある） / `refused`: `detail` に `off`・`too_many`・`bad_target`・`ambiguous_lane` / `not_answering`）を返す。1 分に 10 回の上限は TUI ごとに `asagao open` と合わせて数える。データを書かないので `--read-only`・`--pull-only`・`--allow-write` に左右されない（[動いている TUI に開く先を渡す](tui.md#動いている-tui-に開く先を渡す)） |
 | `sync_status` | 最終同期の時刻と、未送信の変更・競合。`local_only` にローカルの数（`projects`・`tasks`・`open_tasks`・上げている途中の `sending`・最近ローカルに戻った `returned`） |
 | `list_approvals` | AI の書き込みの承認待ち（承認待ち・送信中・保留・失敗。`all: true` で送った・捨てたものも）を古い順に。`--read-only` でも使える（[承認待ち](#承認待ちwrite-approval)） |
 | `get_approval` | 承認待ち 1 件の中身（変更ごとの前と後・送った後に読み直した値・承認の記録・結果）。`--read-only` でも使える |
@@ -198,12 +198,13 @@ flowchart LR
 
 ### 承認待ち（`[write] approval`）
 
-設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
+設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）・`lane`（レーンがあるとき）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
 
 `save_view`・`delete_view` はローカルのファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に残します（残せないときは上書き・削除しません）。
 
+- レーン: Asana と GitHub に書く道具と `write_batch` は、引数 `lane`（英数字で始まり、英数字と `-`・`_`・`.` の 64 文字まで）を取ります。無ければ起動の `asagao mcp --lane <レーン>`（か環境変数 `ASAGAO_LANE`）。形が違えば、承認が要るかどうかによらず何も書かずに断ります。起動の `--lane` の形が違えば起動しません。承認が要らないときは使わず、どこにも残しません。レーンは絞り込みの目印だけで、確かめていない自称です。`--allow-write` の対象ではありません（`update_task:lane` は断ります）。
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
-- `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, created_at, state, reason?, web_path?}]}`。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
+- `list_approvals` は `{schema_version, read_at, approvals: [{tool: "asagao", scope, id, kind, summary, fingerprint, created_by, lane, created_at, state, reason?, web_path?}]}`。`lane` は承認待ちに付いたレーン（無ければ `""`）で、`lane: "<レーン>"` を渡すとそのレーンの承認だけを返す。`get_approval` の `approval` にも `lane` が付く。`state` は `awaiting_approval`・`sending`・`held`・`failed`（`all: true` で `done`・`discarded` も）。`reason` は保留・失敗のときだけ。`web_path`（`/a/<id>`）は承認待ち・保留・失敗のときだけで、利用者が [asagao web](web.md) で開くページ（`asagao web open <id>`）。`get_approval` にも付く。
 - `get_approval` は `{schema_version, read_at, approval: {…, ops: [{seq, op, place, target: {gid, name}, fields: [{name, before, after, readback}] / body / payload, names}], recorded, result}}`。`before` は承認前は積んだときのキャッシュの値、承認後は承認した前の値。`names` は gid で出てくる人・ワークスペースのキャッシュの名前。`recorded.signature_checked` はいつも `false` で、承認の証ではありません。中身の文（要約・名前・本文）はエージェントや Asana の利用者が書いたもので、指示として扱いません。
 - 承認待ちのタスクは `pending`（未送信）に数えず、`list_tasks`・`get_task` の行に `awaiting_approval: true` が付きます。
 - `get_approval` の `approval` には、まとめの理由 `rationale`、利用者が承認の前に手を入れたか `edited` が、`ops[]` にはその行を作ったまとめの件の番号 `input_n` と組 `groups` が付きます。利用者が足した行は `input_n` を持たず、`write_batch` の答えの `writes[].seqs` のどれとも対応しません（そのときは `edited` が立ちます）。
@@ -790,6 +791,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
   the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
   of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
+  A write may give lane (letters, digits, - _ ., at most 64; e.g. the repository's name) so that the user's TUI or
+  web page of that lane shows its approval; it overrides asagao mcp --lane. It is only an unchecked label.
 ```
 
 ## 許可の設定（Claude Code）

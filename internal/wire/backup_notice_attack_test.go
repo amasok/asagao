@@ -134,6 +134,9 @@ var undoNewestMigration = map[int][]string{
 		"ALTER TABLE desk_tasks DROP COLUMN assignee_by",
 		"ALTER TABLE desk_tasks DROP COLUMN assignee_at",
 	},
+	43: { // an approval's lane (Issue #303)
+		"ALTER TABLE approvals DROP COLUMN lane",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

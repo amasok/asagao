@@ -31,7 +31,9 @@ const approvalInstructions = `
   Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
   To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
   the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
-  of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.`
+  of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
+  A write may give lane (letters, digits, - _ ., at most 64; e.g. the repository's name) so that the user's TUI or
+  web page of that lane shows its approval; it overrides asagao mcp --lane. It is only an unchecked label.`
 
 // approvalToolNote is the sentence the write tools' descriptions end with then.
 const approvalToolNote = " With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval)."
@@ -66,6 +68,7 @@ func (s *Server) markAwaiting(ctx context.Context, out any) {
 	}
 	set("ApprovalID", call.ID)
 	set("Fingerprint", approval.ShortFingerprint(call.Fingerprint))
+	set("Lane", call.Lane) // Issue #303 ("" for none: not in the JSON)
 	if g := v.FieldByName("Sent"); g.IsValid() && g.CanSet() && g.Kind() == reflect.Bool {
 		g.SetBool(false)
 	}

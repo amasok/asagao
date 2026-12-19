@@ -6,9 +6,11 @@
 
 `--require-approval` を付ける（か環境変数 `ASAGAO_REQUIRE_APPROVAL=1` を置く）と、設定によらず、その呼び出しが Asana と GitHub に書く変更を承認待ちに積みます（設定の `[write] approval = "required"` と同じ振る舞い）。設定の `required` を切ることはできません。TUI と `asagao web` には付けられません（[書き込みを承認してから送る](agents.md#書き込みを承認してから送るwrite-approval)）。
 
+`--lane <レーン>` を付ける（か環境変数 `ASAGAO_LANE` を置く。フラグが勝つ）と、その呼び出しが積む承認待ちにレーン（絞り込みの目印。英数字で始まり、英数字と `-`・`_`・`.` の 64 文字まで）が付き、`--json` の答えに `lane` が出ます。確かめていない自称です。形が違えば、Asana と GitHub に書くコマンドと `batch run` は何も書かずに終了コード 1、ほかのコマンドは stderr に 1 行出して続けます。承認が要らないときは使いません。TUI（コマンドを付けない `asagao`）の `--lane` は、その TUI のレーンです（下と [`asagao open`](#asagao-open)）。`asagao web` には付けられません。TUI と `asagao web` は環境変数を読みません。
+
 タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
 
-コマンドを付けない `asagao` は TUI を起動します。`--offline`（同期しない）のほか、`--project <P>`・`--view <名前>`・`--task <T>` で始める場所（プロジェクト・名前付きビュー・タスク）を決められます（[始める場所を決める](tui.md#始める場所を決める)）。`--name <名前>` は TUI に名前を付けます（[`asagao open`](#asagao-open) で名前で渡すため）。`asagao --project X task list` のようにコマンドの前に書いた `--project` は、今までどおりそのコマンドの引数です。
+コマンドを付けない `asagao` は TUI を起動します。`--offline`（同期しない）のほか、`--project <P>`・`--view <名前>`・`--task <T>` で始める場所（プロジェクト・名前付きビュー・タスク）を決められます（[始める場所を決める](tui.md#始める場所を決める)）。`--lane <レーン>` は TUI にレーンを付けます（[`asagao open`](#asagao-open) でレーンで渡すためと、承認待ちをそのレーンで絞って出すため）。`asagao --project X task list` のようにコマンドの前に書いた `--project` は、今までどおりそのコマンドの引数です。
 
 ## コマンド一覧
 
@@ -236,7 +238,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの・取りやめた変更の一部）を、書いた内容の全文つきで新しい順に表示。取りやめたもの（Asana に開始日があるのでマイルストーンにしなかった、プランにない開始日を外した、Asana が受け付けないカスタムタイプを外した、送ったあとで Asana が開始日を付けなかった、など）は、行の末尾のかっこに理由を出し、同期のあとの知らせでも「Asana で削除されたもの」とは別の見出しに出す。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
-| `approval list [--all]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す（取り下げた・組み立てに失敗したまとめも）。文字の出力には件数の列がある。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）） |
+| `approval list [--all] [--lane <レーン>]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す（取り下げた・組み立てに失敗したまとめも）。文字の出力には件数の列がある。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`lane`（無ければ `""`）・`created_at`・`state`、保留・失敗のときだけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`））。`--lane` はそのレーンの承認だけ（完全一致）。文字の出力では、レーンのある行の要約の頭に `[レーン]` |
 | `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときのキャッシュの値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。まとめの承認は、書き手の名前の付いた枠に理由（`rationale`）を、行ごとに組の名前を出す（`--json` は `rationale`・`edited`・行の `input_n`・`groups`）。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
 | `batch run --file <plan.json\|-> [--reason <文> \| --reason-file <path\|->] [--dry-run]` | エージェントの複数の書き込み（`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task`）を 1 回で渡す。形は MCP の `write_batch` と同じ（[まとめて承認を頼む](mcp.md#まとめて承認を頼むwrite_batch)）。承認が要るときは全部で 1 つの承認になる。`--reason` は承認してほしい理由（500 文字・20 行まで。計画の承認ではない）で、ファイルの `reason` より先。各件の `group`（1〜64 文字の英数字と `-` `_` `.`）は、利用者が 1 行を外すと組ごと外れる印。`--file` は 1 MiB、`--reason-file` は 8 KiB まで、`-` 以外は普通のファイルだけ。`--file -` と `--reason-file -` は一緒に使えない。`--json` は `write_batch` の答えと同じ項目 |
 | `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
@@ -314,7 +316,7 @@ $ asagao task list --where github --project amasok/1
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
-| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--name <名前> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
+| `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
 
 ### `asagao open`
@@ -325,26 +327,29 @@ $ asagao task list --where github --project amasok/1
 asagao open --task <gid|Asana のタスクの URL|desk:…|gh:PVTI_…> [--project <P>] [--view <V>]
 asagao open --project <P> [--view <V>]
 asagao open --approval <apv_…>
+asagao open --approvals [--approvals-lane <レーン>]
 asagao open --list
-共通: [--name <名前> | --to <pid>] [--folder <F>] [--json]
+共通: [--lane <レーン> | --to <pid>] [--folder <F>] [--json]
 ```
 
 | 引数 | 内容 |
 |---|---|
 | `--task`・`--project`・`--view` | 起動の引数と同じもの（[始める場所を決める](tui.md#始める場所を決める)）。Asana の URL は gid に直してから渡す |
 | `--approval <apv_…>` | 承認待ちの ID（`#` の付いた項目の ID は受けない）。ほかの 3 つとは一緒に使えない |
-| `--name <名前>` | `asagao --name <名前>` で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には渡さない |
-| `--to <pid>` | TUI の pid か、TUI の親（ペインのシェル）の pid で決める（親で当たる TUI が 2 つ以上なら 3）。`--name` とは一緒に使えない |
-| `--folder <F>` | このフォルダから呼んだものとして選ぶ（既定は今のフォルダ）。`--name` とは一緒に使えない |
-| `--list` | 動いている TUI を並べるだけで、何も渡さない。`▸` は、名前も `--to` も無い `open` が選ぶ TUI |
+| `--approvals` | 承認待ちの一覧を開く。絞りは、レーンを付けた TUI ならそのレーン、無い TUI なら今のまま（[承認待ちをレーンで絞る](tui.md#承認待ちをレーンで絞る)） |
+| `--approvals-lane <レーン>` | 承認待ちの一覧を、このレーン（エージェントが承認待ちに付けたもの）で絞って開く。単独でもよい（`--approvals` とみなす）。`--task`・`--project`・`--view`・`--approval`・`--list` とは一緒に使えない。TUI を選ぶ `--lane` とは別のもので、一緒に使える |
+| `--lane <レーン>` | `asagao --lane <レーン>` で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には渡さない（承認待ちに付けるレーンではない） |
+| `--to <pid>` | TUI の pid か、TUI の親（ペインのシェル）の pid で決める（親で当たる TUI が 2 つ以上なら 3）。`--lane` とは一緒に使えない |
+| `--folder <F>` | このフォルダから呼んだものとして選ぶ（既定は今のフォルダ）。`--lane` とは一緒に使えない |
+| `--list` | 動いている TUI を並べるだけで、何も渡さない。`▸` は、`--lane` も `--to` も無い `open` が選ぶ TUI |
 
 ```
-$ asagao open --name prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
-$ asagao open --name prj-billing --task 1203455468597469; echo $?
-error: 名前 prj-billing の asagao の TUI は動いていません
+$ asagao open --lane prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
+$ asagao open --lane prj-billing --task 1203455468597469; echo $?
+error: レーン prj-billing の asagao の TUI は動いていません
 3
 $ asagao open --list
-  名前          pid    起動したフォルダ  最後の操作
+  レーン        pid    起動したフォルダ  最後の操作
   prj-security  48213  ~/prj/security    10:40
 ▸ -             52230  ~/src/madoguchi   09:20
 ```
@@ -352,30 +357,31 @@ $ asagao open --list
 | とき | 終了コード |
 |---|---|
 | 渡して、TUI が移った・届けるだけにした | 0（標準エラーに「asagao (prj-security, pid 48213) に開きました」か「… に届けました。TUI で移るかを聞きます」の 1 行） |
-| 値の形の誤り・何も付けない・`--approval` と `--task` の両方・`--name` と `--to` の両方 | 1 |
-| TUI が断った（`[ui] remote_open = false` の `off`・1 分に 10 回を超えた `too_many`・形の誤り `bad_target`・名前の TUI が 2 つ答えた `ambiguous_name`）・名前の TUI が動いているのに答えない（`not_answering`） | 2 |
-| 動いている TUI が無い・`--name` の TUI が無い・`--to` の pid の TUI が無い・Windows | 3 |
+| 値の形の誤り・何も付けない・`--approval` と `--task` の両方・`--approvals` とほかの開く先の両方・`--lane` と `--to` の両方 | 1 |
+| TUI が断った（`[ui] remote_open = false` の `off`・1 分に 10 回を超えた `too_many`・形の誤り `bad_target`・そのレーンの TUI が 2 つ答えた `ambiguous_lane`）・そのレーンの TUI が動いているのに答えない（`not_answering`） | 2 |
+| 動いている TUI が無い・`--lane` の TUI が無い・`--to` の pid の TUI が無い・Windows | 3 |
 
-- 3 は「起動すれば済む」ときだけです。呼ぶ側は `asagao open --name X --task <T>` が 3 で終わったときだけ `asagao --name X --task <T>` を起動できます。2 のときに起動し直すと、`asagao --name X` は 4（同じ名前がもう動いている）で終わります。
+- `--approvals` を前の版の TUI に渡すと断られます（2）。そのときは「TUI を新しい版で起動し直してください」と添えます。
+- 3 は「起動すれば済む」ときだけです。呼ぶ側は `asagao open --lane X --task <T>` が 3 で終わったときだけ `asagao --lane X --task <T>` を起動できます。2 のときに起動し直すと、`asagao --lane X` は 4（同じレーンがもう動いている）で終わります。
 - 「届けました」は、TUI が届けるだけにした（`held`）か、1.5 秒のうちに答えなかった（`queued`。エディタの間など）ときです。届けたものは、後から来たものに置き換わることがあります。
 - `asagao open` は、エージェント（`CLAUDECODE` など）の中から呼んでも人の操作として渡します。MCP の `open_in_tui` から渡したものは、TUI はいつも届けるだけにします。
 
 `--json` は標準出力に次の形で出します（失敗のときも出し、エラーの JSON は標準エラーに出ます）。
 
 ```json
-{"v": 1, "delivered": true, "state": "opened", "pid": 48213, "name": "prj-security",
- "chosen_by": "name", "candidates": 1,
- "tui": {"pid": 48213, "ppid": 48190, "name": "prj-security",
+{"v": 1, "delivered": true, "state": "opened", "pid": 48213, "lane": "prj-security",
+ "chosen_by": "lane", "candidates": 1,
+ "tui": {"pid": 48213, "ppid": 48190, "lane": "prj-security",
          "started_at": "2026-12-18T09:12:03+09:00", "folder": "/Users/me/prj/security",
          "last_input_at": "2026-12-18T10:40:11+09:00"}}
 ```
 
 - `state`: `opened`（移った）・`held`（届けただけ）・`queued`（TUI が 1.5 秒のうちに答えなかった。届いてはいる）。
-- `chosen_by`: `name`・`to`・`only`（1 つだけ）・`folder`（フォルダが合った）・`recent`（最後に操作した）。`name` は名前の無い TUI なら `""`。
-- 届かないとき: `{"v": 1, "delivered": false, "reason": "not_running", "name": "prj-security", "candidates": 0}`。`reason` は `not_running`・`name_mismatch`・`other_store`（`--name` で、答えた TUI の名前・データが違った）・`off`・`too_many`・`bad_target`・`ambiguous_name`・`not_answering`・`refused`。
+- `chosen_by`: `lane`・`to`・`only`（1 つだけ）・`folder`（フォルダが合った）・`recent`（最後に操作した）。`lane` はレーンの無い TUI なら `""`。
+- 届かないとき: `{"v": 1, "delivered": false, "reason": "not_running", "lane": "prj-security", "candidates": 0}`。`reason` は `not_running`・`lane_mismatch`・`other_store`（`--lane` で、答えた TUI のレーン・データが違った）・`off`・`too_many`・`bad_target`・`ambiguous_lane`・`not_answering`・`refused`。
 - `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形>, …]}`（最後に操作した順。無ければ `[]` で終了コード 0）。
 
-起動の `asagao --name <名前>` は、同じ名前の TUI がもう動いていれば TUI を開かずに終了コード 4 で終わります（`--json` なら標準出力に `{"v": 1, "running": true, "name": "prj-security", "pid": 48213}`）。
+起動の `asagao --lane <レーン>` は、同じレーンの TUI がもう動いていれば TUI を開かずに終了コード 4 で終わります（`--json` なら標準出力に `{"v": 1, "running": true, "lane": "prj-security", "pid": 48213}`）。
 
 ### 削除のコマンドと確認（`rm` / `delete`・`--yes`）
 
@@ -418,7 +424,7 @@ $ asagao open --list
 | エラー（`--json` なし） | | `error: …` | 1 |
 | `asagao open` の TUI が断った・答えない | 結果の JSON（`--json`。`"delivered": false`） | エラー | 2 |
 | `asagao open` の渡す TUI が無い | 結果の JSON（`--json`。`"reason": "not_running"`） | エラー | 3 |
-| `asagao --name <名前>` の名前の TUI がもう動いている | `{"v": 1, "running": true, …}`（`--json`） | エラー | 4 |
+| `asagao --lane <レーン>` のレーンの TUI がもう動いている | `{"v": 1, "running": true, …}`（`--json`） | エラー | 4 |
 | `--dry-run` の途中で止めた（Ctrl-C など） | | | 130 |
 
 成功の JSON の `"error"`（保存はできて、送るのは次の同期）は、コマンドの失敗ではありません。

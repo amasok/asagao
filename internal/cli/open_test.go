@@ -110,10 +110,10 @@ func TestOpenArguments(t *testing.T) {
 		{"open", "--task", ""},
 		{"open", "--task", "local:1"},
 		{"open", "--view", "v"},
-		{"open", "--task", "1", "--name", "a", "--to", "5"},
-		{"open", "--task", "1", "--name", "a", "--folder", "/"},
-		{"open", "--task", "1", "--name", "a/b"},
-		{"open", "--task", "1", "--name", strings.Repeat("a", 65)},
+		{"open", "--task", "1", "--lane", "a", "--to", "5"},
+		{"open", "--task", "1", "--lane", "a", "--folder", "/"},
+		{"open", "--task", "1", "--lane", "a/b"},
+		{"open", "--task", "1", "--lane", strings.Repeat("a", 65)},
 		{"open", "--task", "1", "--to", "-1"},
 		{"open", "--list", "--task", "1"},
 	} {
@@ -164,7 +164,7 @@ func TestOpenNamed(t *testing.T) {
 	dir, store := openEnv(t)
 	unnamed := runFakeTUI(t, dir, store, "", "/", true)
 	named := runFakeTUI(t, dir, store, "prj-a", "/", true)
-	if _, errOut, code := runSplit(t, testWiring(), "open", "--name", "prj-a", "--task", "1203455468597469"); code != 0 ||
+	if _, errOut, code := runSplit(t, testWiring(), "open", "--lane", "prj-a", "--task", "1203455468597469"); code != 0 ||
 		!strings.Contains(errOut, "prj-a, pid") {
 		t.Fatalf("code %d %q", code, errOut)
 	}
@@ -173,8 +173,8 @@ func TestOpenNamed(t *testing.T) {
 	}
 	// a name of another case, or none running: 3, handed to no other
 	for _, n := range []string{"PRJ-A", "prj-b"} {
-		if _, errOut, code := runSplit(t, testWiring(), "open", "--name", n, "--task", "1203455468597469"); code != 3 ||
-			!strings.Contains(errOut, "名前 "+n+" の asagao の TUI は動いていません") {
+		if _, errOut, code := runSplit(t, testWiring(), "open", "--lane", n, "--task", "1203455468597469"); code != 3 ||
+			!strings.Contains(errOut, "レーン "+n+" の asagao の TUI は動いていません") {
 			t.Errorf("%s: code %d %q", n, code, errOut)
 		}
 	}
@@ -205,11 +205,11 @@ func TestOpenNamed(t *testing.T) {
 func TestRootNameRunning(t *testing.T) {
 	dir, store := openEnv(t)
 	runFakeTUI(t, dir, store, "prj-a", "/", true)
-	out, errOut, code := runSplit(t, testWiring(), "--name", "prj-a", "--json")
-	if code != exitNameRunning || !strings.Contains(out, `"running": true`) || !strings.Contains(out, `"name": "prj-a"`) {
+	out, errOut, code := runSplit(t, testWiring(), "--lane", "prj-a", "--json")
+	if code != exitLaneRunning || !strings.Contains(out, `"running": true`) || !strings.Contains(out, `"lane": "prj-a"`) {
 		t.Fatalf("code %d out %q err %q", code, out, errOut)
 	}
-	if _, errOut, code := runSplit(t, testWiring(), "--name", "a b"); code != 1 || !strings.Contains(errOut, "--name") {
+	if _, errOut, code := runSplit(t, testWiring(), "--lane", "a b"); code != 1 || !strings.Contains(errOut, "--lane") {
 		t.Errorf("bad name: %d %q", code, errOut)
 	}
 }
@@ -234,6 +234,46 @@ func TestOpenFolder(t *testing.T) {
 }
 
 // The TUI's answers are the socket's states.
+// asagao open --approvals [--approvals-lane] (Issue #303 design.md 6.1): the list of the
+// approvals, filtered by a lane; alone.
+func TestOpenApprovals(t *testing.T) {
+	dir, store := openEnv(t)
+	for _, args := range [][]string{
+		{"open", "--approvals", "--task", "1"},
+		{"open", "--approvals", "--project", "p"},
+		{"open", "--approvals-lane", "a", "--view", "v"},
+		{"open", "--approvals", "--approval", "apv_abcdefghijklmnopqrst"},
+		{"open", "--approvals", "--list"},
+		{"open", "--approvals-lane", "a/b"},
+		{"open", "--approvals-lane", "a\x1b[31m"},
+		{"open", "--approvals-lane", strings.Repeat("a", 65)},
+		{"open", "--approvals-lane", ""},
+	} {
+		if _, errOut, code := runSplit(t, testWiring(), args...); code != 1 {
+			t.Errorf("%v: code %d %q", args, code, errOut)
+		}
+	}
+	f := runFakeTUI(t, dir, store, "", "/", true)
+	if _, errOut, code := runSplit(t, testWiring(), "open", "--approvals"); code != 0 {
+		t.Fatalf("code %d %q", code, errOut)
+	}
+	if _, errOut, code := runSplit(t, testWiring(), "open", "--approvals-lane", "prj-b"); code != 0 {
+		t.Fatalf("code %d %q", code, errOut)
+	}
+	got := f.requests()
+	if len(got) != 2 || !got[0].Approvals || got[0].ApprovalsLane != "" || !got[1].Approvals || got[1].ApprovalsLane != "prj-b" ||
+		got[1].Task != "" || got[1].Approval != "" {
+		t.Fatalf("handed %+v", got)
+	}
+	// a TUI before --approvals refuses what it does not know: start it again
+	f.mu.Lock()
+	f.state = tuictl.ErrBadTarget
+	f.mu.Unlock()
+	if _, errOut, code := runSplit(t, testWiring(), "open", "--approvals"); code != 2 || !strings.Contains(errOut, "新しい版で起動し直して") {
+		t.Errorf("code %d %q", code, errOut)
+	}
+}
+
 func TestOpenStatesAgree(t *testing.T) {
 	if tui.OpenOpened != tuictl.StateOpened || tui.OpenHeld != tuictl.StateHeld || tui.OpenBadTarget != tuictl.ErrBadTarget {
 		t.Fatal("the TUI's answers and the socket's states differ")

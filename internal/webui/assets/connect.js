@@ -13,8 +13,8 @@
       : "This link cannot be used (it was used or it expired). Open it again.",
   };
   const status = (text, bad) => { const s = document.getElementById("status"); s.textContent = text; s.className = bad ? "ng" : ""; };
-  // only "/" and "/a/<ID>" are moved to
-  const safePath = (p) => p === "/" || /^\/a\/[A-Za-z0-9_]{1,64}$/.test(p);
+  // only "/", "/a/<ID>" and "/l/<lane>" (Issue #303) are moved to
+  const safePath = (p) => p === "/" || /^\/a\/[A-Za-z0-9_]{1,64}$/.test(p) || /^\/l\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p);
 
   document.addEventListener("DOMContentLoaded", async () => {
     status(words.connecting);

@@ -21,7 +21,7 @@ import (
 )
 
 // asagao web (Issue #247, design.md 1・2 章, design-web.md 1・2・6 章, copied from yugao's
-// server.go): the list of the approvals (/), an approval's content (/a/<ID>, made by
+// server.go): the list of the approvals (/, or /l/<lane> filtered by a lane), an approval's content (/a/<ID>, made by
 // Approvals.Prepare and bound to a random screen id), and the approval of the screens
 // chosen with a passkey (approve.go), and a person's change of an approval before it is
 // approved, with a passkey too (edit.go, Issue #294 段 5). It writes only through
@@ -255,11 +255,12 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	return s, nil
 }
 
-// isPage reports whether path is a page a token may name: / or /a/<approval ID> (not an
-// entry's ID with #).
+// isPage reports whether path is a page a token may name: /, /l/<lane> (the list filtered
+// by a lane, Issue #303: the same index.html, the page reads the lane from its path) or
+// /a/<approval ID> (not an entry's ID with #).
 func isPage(path string) bool { return webctl.ValidPath(path) }
 
-// IssueURL is a URL that opens path (/ or /a/<ID>) once, within TokenTTL: its one-time
+// IssueURL is a URL that opens path (/, /l/<lane> or /a/<ID>) once, within TokenTTL: its one-time
 // token goes in the query. Issuing one counts as something done (the idle stop).
 func (s *Server) IssueURL(path string) (string, error) {
 	tok, err := s.issueToken(path)

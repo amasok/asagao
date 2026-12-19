@@ -22,7 +22,7 @@ func TestAuditMCPOfflineBeforeConnectingAttack(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "audit.log")
 			s := auditServer(t, path)
 			notes := &auditNotes{}
-			ctx := s.auditCall(context.Background(), "update_task", notes)
+			ctx := s.auditCall(context.Background(), "update_task", "", notes)
 			s.auditDone(ctx, "update_task", nil, nil, err, notes)
 			ls := auditLines(t, path)
 			if len(ls) != 1 {

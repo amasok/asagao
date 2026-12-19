@@ -39,13 +39,13 @@ func (f *fakeApprovals) SealStaleApprovals(context.Context, time.Time) error {
 }
 
 func TestApprovalAttackDecideApproval(t *testing.T) {
-	d, ok := approval.DecisionFrom(DecideApproval(context.Background(), false, "mcp:x", "update_task"))
+	d, ok := approval.DecisionFrom(DecideApproval(context.Background(), false, "mcp:x", "update_task", ""))
 	if !ok || d.Queue {
 		t.Fatalf("not required: %+v %v", d, ok)
 	}
 	seen := map[string]bool{}
 	for i := 0; i < 50; i++ {
-		ctx := DecideApproval(context.Background(), true, "mcp:x", "update_task")
+		ctx := DecideApproval(context.Background(), true, "mcp:x", "update_task", "")
 		q, ok := approval.QueueFrom(ctx)
 		if !ok || !approval.ValidID(q.ID) || q.By != "mcp:x" || q.Tool != "update_task" || seen[q.ID] {
 			t.Fatalf("decision %+v (seen %v)", q, seen[q.ID])
@@ -58,13 +58,13 @@ func TestApprovalAttackDecideApproval(t *testing.T) {
 	if err := RefuseWhenApproving(context.Background()); err != nil {
 		t.Fatalf("no decision: %v", err)
 	}
-	if err := RefuseWhenApproving(DecideApproval(context.Background(), false, "cli", "x")); err != nil {
+	if err := RefuseWhenApproving(DecideApproval(context.Background(), false, "cli", "x", "")); err != nil {
 		t.Fatalf("off: %v", err)
 	}
 }
 
 func TestApprovalAttackApprovalOf(t *testing.T) {
-	ctx := DecideApproval(context.Background(), true, "cli", "task complete")
+	ctx := DecideApproval(context.Background(), true, "cli", "task complete", "")
 	for name, f := range map[string]*fakeApprovals{
 		"no row":       {state: approval.StateAwaiting, ops: 0},
 		"sending":      {state: approval.StateSending, ops: 1},
@@ -88,7 +88,7 @@ func TestApprovalAttackApprovalOf(t *testing.T) {
 	if _, ok := u.ApprovalOf(context.Background()); ok {
 		t.Error("no decision")
 	}
-	if _, ok := u.ApprovalOf(DecideApproval(context.Background(), false, "cli", "x")); ok {
+	if _, ok := u.ApprovalOf(DecideApproval(context.Background(), false, "cli", "x", "")); ok {
 		t.Error("off")
 	}
 	if _, ok := NewUseCases(Ports{}, nil).ApprovalOf(ctx); ok {
@@ -101,7 +101,7 @@ func TestApprovalAttackApprovalOf(t *testing.T) {
 func TestApprovalAttackEndApprovalSealsWithACancelledContext(t *testing.T) {
 	f := &fakeApprovals{}
 	u := NewUseCases(Ports{Approvals: f}, nil)
-	ctx, cancel := context.WithCancel(DecideApproval(context.Background(), true, "mcp:x", "update_task"))
+	ctx, cancel := context.WithCancel(DecideApproval(context.Background(), true, "mcp:x", "update_task", ""))
 	cancel()
 	if err := u.EndApproval(ctx, time.Now()); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestApprovalAttackEndApprovalSealsWithACancelledContext(t *testing.T) {
 	if len(f.sealed) != 1 || f.sealed[0] != q.ID || !f.sealCtxOK[0] {
 		t.Fatalf("sealed %v (ctx ok %v)", f.sealed, f.sealCtxOK)
 	}
-	for _, c := range []context.Context{context.Background(), DecideApproval(context.Background(), false, "cli", "x")} {
+	for _, c := range []context.Context{context.Background(), DecideApproval(context.Background(), false, "cli", "x", "")} {
 		if err := u.EndApproval(c, time.Now()); err != nil {
 			t.Fatal(err)
 		}

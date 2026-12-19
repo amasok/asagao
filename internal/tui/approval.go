@@ -44,10 +44,14 @@ const (
 
 // approvalUI is the state of the approvals in the TUI.
 type approvalUI struct {
-	items   []readmodel.ApprovalItem // listed: the active ones, then those approved here and done
-	tracked map[string]bool          // approved here, until their result is known
-	results map[string]string        // what happened to those approved here and done
-	section int                      // the section of the outbox overlay shown
+	// all is what was read: the active ones, then those approved here and done; items those
+	// of them the filter shows, as listed (approvallane.go, Issue #303)
+	all     []readmodel.ApprovalItem
+	items   []readmodel.ApprovalItem
+	filter  laneFilter
+	tracked map[string]bool   // approved here, until their result is known
+	results map[string]string // what happened to those approved here and done
+	section int               // the section of the outbox overlay shown
 	cursor  int
 	picked  map[string]bool
 	screen  *approvalView // the screen of one approval (nil: the list)
@@ -307,9 +311,10 @@ func choosable(it readmodel.ApprovalItem) bool {
 	return it.Sealed && slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, it.State)
 }
 
-// approvalCounts are how many approvals await the user, and how many are held or failed.
+// approvalCounts are how many approvals await the user, and how many are held or failed
+// (all of them: the filter hides none from the status line).
 func (m *Model) approvalCounts() (awaiting, held int) {
-	for _, it := range m.apv.items {
+	for _, it := range m.apv.all {
 		switch it.State {
 		case approval.StateAwaiting:
 			awaiting++
@@ -320,10 +325,14 @@ func (m *Model) approvalCounts() (awaiting, held int) {
 	return
 }
 
-// showApprovals reports whether the outbox overlay shows its section of the approvals.
+// showApprovals reports whether the outbox overlay shows its section of the approvals
+// (also when the filter shows none of them).
 func (m *Model) showApprovals() bool {
-	return m.apv.section == sectionApprovals && len(m.apv.items) > 0
+	return m.apv.section == sectionApprovals && m.anyApprovals()
 }
+
+// anyApprovals reports whether some approvals were read, shown or not.
+func (m *Model) anyApprovals() bool { return len(m.apv.all) > 0 || len(m.apv.items) > 0 }
 
 func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
@@ -354,7 +363,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = ""
 		}
 		if msg.err != nil {
-			m.status = tApvError.F(m.lang, errText(m.lang, msg.err))
+			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
 		}
 		if then := v.then; then != "" && msg.err == nil { // e or x pressed on the list
 			v.then = ""
@@ -368,7 +377,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 	case approvalDiscardPreviewMsg:
 		m.apv.asking = false
 		if msg.err != nil {
-			m.status = tApvError.F(m.lang, errText(m.lang, msg.err))
+			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
 			return nil, true
 		}
 		m.apv.ask, m.apv.askOutside = msg.ids, msg.outside
@@ -376,7 +385,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case approvalDiscardedMsg:
 		if msg.err != nil {
-			m.status = tApvError.F(m.lang, errText(m.lang, msg.err))
+			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
 			return m.loadApprovals(), true
 		}
 		m.status = tApvDiscarded.In(m.lang)
@@ -423,11 +432,8 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 			list = append(list, it)
 		}
 	}
-	m.apv.items = list
-	if i := m.approvalIndex(prevID); prevID != "" && i >= 0 { // the cursor follows its approval
-		m.apv.cursor = i
-	}
-	m.apv.cursor = clamp(m.apv.cursor, 0, max(0, len(list)-1))
+	m.apv.all = list
+	m.refilterApprovals(prevID) // (the cursor follows its approval)
 	id := m.cursorApprovalID()
 	switch {
 	case m.apv.openPending: // the first read after ! opened it: opening chose the cursor's
@@ -441,8 +447,8 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 	}
 	if m.apv.wantPending { // (opened by another process: arrive.go)
 		m.apv.wantPending = false
-		if i := m.approvalIndex(m.apv.want); i >= 0 {
-			m.apv.cursor = i
+		if m.showWanted(m.apv.want) { // (hidden by the filter: it moves to its lane)
+			m.apv.cursor = m.approvalIndex(m.apv.want)
 			m.showApprovalCursor()
 		} else {
 			m.status = tArriveNoApproval.F(m.lang, shortApproval(m.apv.want))
@@ -451,12 +457,12 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 		m.apv.chosen, m.apv.armed = "", ""
 	}
 	for id := range m.apv.picked {
-		if i := m.approvalIndex(id); i < 0 || !choosable(list[i]) {
+		if i := m.approvalIndex(id); i < 0 || !choosable(m.apv.items[i]) { // (and those hidden)
 			delete(m.apv.picked, id)
 		}
 	}
 	for id, p := range m.apv.previews { // what changed is read again
-		i := m.approvalIndex(id)
+		i := m.approvalIndexAll(id)
 		if i < 0 || (!p.loading && (p.listFP != list[i].Fingerprint || p.listState != list[i].State)) {
 			m.forgetPreview(id)
 			if m.apv.chosen == id { // what it holds changed: chosen again with a key
@@ -526,6 +532,8 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	case "tab":
 		m.apv.section = sectionUnsent
 		m.outboxView.top = 0
+	case "n": // the filter by lane (approvallane.go)
+		return m, m.openLanePicker()
 	case "j", "down", "k", "up":
 		d := 1
 		if key == "k" || key == "up" {
@@ -830,7 +838,7 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 		p.approving = false
 	}
 	if msg.err != nil {
-		m.status = tApvError.F(m.lang, errText(m.lang, msg.err))
+		m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
 		return m.loadApprovals()
 	}
 	if slices.Contains(msg.res.Changed, msg.id) {
@@ -999,7 +1007,11 @@ func (m *Model) approvalListLines(inner int) (lines []string, cursorLine int) {
 		lines = append(lines, m.approvalItemLines(it, i, inner, 3)...)
 	}
 	if len(m.apv.items) == 0 {
-		lines = append(lines, tApvEmpty.In(m.lang))
+		if m.apv.filter.on {
+			lines = append(lines, m.laneEmptyLine())
+		} else {
+			lines = append(lines, tApvEmpty.In(m.lang))
+		}
 	}
 	return lines, cursorLine
 }
@@ -1054,7 +1066,11 @@ func (m *Model) approvalItemLines(it readmodel.ApprovalItem, i, inner, per int) 
 		}
 		return m.renderItem(lines, inner, state)
 	}
-	second := "  " + m.st.dim.Render(one(it.CreatedBy)+" · "+when+" · "+tApvOps.N(m.lang, it.Ops, it.Ops))
+	by := one(it.CreatedBy)
+	if it.Lane != "" && approval.ValidLane(it.Lane) { // (its lane first, beside who wrote it: Issue #303)
+		by = one(it.Lane) + " · " + by
+	}
+	second := "  " + m.st.dim.Render(by+" · "+when+" · "+tApvOps.N(m.lang, it.Ops, it.Ops))
 	switch {
 	case buildFailed(it):
 		second += m.st.dim.Render(" · ") + m.st.errorText.Render(tApvStateBuild.In(m.lang))
@@ -1089,6 +1105,9 @@ func (m *Model) showApprovalCursor() {
 
 // approvalTabs is the line that names the two sections of the outbox overlay.
 func (m *Model) approvalTabs() string {
+	if m.apv.filter.on { // shown/all, the filter and how many it hides (approvallane.go)
+		return m.approvalLaneTabs()
+	}
 	awaiting := 0
 	for _, it := range m.apv.items {
 		if it.State != approval.StateDone {
@@ -1113,7 +1132,7 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	case v.loading:
 		body = []string{m.st.dim.Render(tApvReading.In(m.lang))}
 	case v.err != nil:
-		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, errText(m.lang, v.err))), inner)
+		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, m.apvErrText(v.err))), inner)
 	case v.edit != nil: // the list of a change's fields (approval_edit.go)
 		body = m.editLines(v, inner)
 	default:
@@ -1155,8 +1174,7 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 func (m *Model) sentLines(v *approvalView, inner int) []string {
 	l := m.lang
 	rec := v.sc.Approval
-	out := []string{m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), m.person(v, rec.Scope))),
-		one(rec.Summary), strings.Repeat("─", inner)}
+	out := []string{m.st.dim.Render(m.apvMeta(rec, v)), one(rec.Summary), strings.Repeat("─", inner)}
 	for _, r := range v.results {
 		out = append(out, m.st.label.Render(tApvSentSeq.F(l, r.Seq)))
 		if r.Readback == nil {
@@ -1202,8 +1220,7 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 	rec := sc.Approval
 	var out []string
 	add := func(s ...string) { out = append(out, s...) }
-	add(m.st.dim.Render(tApvMeta.F(l, one(rec.CreatedBy), shortTime(rec.CreatedAt), one(rec.Kind), m.person(v, rec.Scope)) +
-		"   " + tApvOps.N(l, len(rec.Ops), len(rec.Ops))))
+	add(m.st.dim.Render(m.apvMeta(rec, v) + "   " + tApvOps.N(l, len(rec.Ops), len(rec.Ops))))
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		why := m.approvalStateWord(readmodel.ApprovalItem{ID: rec.ID, State: rec.State, Sealed: true})
 		if sent := sentEntries(rec.Ops); sent > 0 { // design-batch.md 7 章

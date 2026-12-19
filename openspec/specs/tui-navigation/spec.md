@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。選んでいるタスクやプロジェクトの URL・Markdown のリンク・gid を `y` でクリップボードに写す (Issue #287)。動いている TUI が、別のプロセス (`asagao open`・MCP の `open_in_tui`) から開く先を受け、移るか届けるだけにして `ctrl+o` で移ることと、`asagao --name` で名前を付けた TUI だけに渡すことを決める (Issue #297)。キーの割り当ての変更 (`[keys]`)・ビューの中身そのもの・ソケットの作りは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go`・`arrive.go`・`copy.go`、`internal/clipboard`、`internal/tuictl`、`internal/cli/tui.go`・`open.go`。
+TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244)。起動の引数 `--project`・`--view`・`--task` で、始める場所 (プロジェクト・名前付きビュー・タスク) を決める (Issue #281)。選んでいるタスクやプロジェクトの URL・Markdown のリンク・gid を `y` でクリップボードに写す (Issue #287)。動いている TUI が、別のプロセス (`asagao open`・MCP の `open_in_tui`) から開く先を受け、移るか届けるだけにして `ctrl+o` で移ることと、`asagao --lane` でレーンを付けた TUI だけに渡すこと (Issue #297)、レーンを付けた TUI の承認待ちをそのレーンで絞って始めることを決める (Issue #303)。キーの割り当ての変更 (`[keys]`)・ビューの中身そのもの・ソケットの作りは担わない。今の実装は `internal/tui/pagekeys.go`・`keymap.go`・`start.go`・`arrive.go`・`copy.go`、`internal/clipboard`、`internal/tuictl`、`internal/cli/tui.go`・`open.go`。
 
 ## Requirements
 
@@ -285,3 +285,23 @@ TUI は、`[ui] remote_open = false` のとき `open` を受けてはならず (
 #### Scenario: 選び直して承認
 - **WHEN** 同じ状態で `enter` を押して中身を開き、`a` を押す
 - **THEN** その承認が承認されて送られる
+
+### Requirement: 外から承認待ちをレーンで絞って開く
+`asagao open --approvals` は動いている TUI に承認待ちの一覧を開かせ、`--approvals-lane <レーン>` (単独でもよく、`--approvals` とみなす。`--task`・`--project`・`--view`・`--list`・`--approval` とは断る) はそのレーンで絞って開かせなければならない (MUST)。MCP の `open_in_tui` は `approvals`・`approvals_lane` で同じことをし、`approvals` で `approvals_lane` を省くと起動の `asagao mcp --lane` を使う。TUI を選ぶ `--lane`・`lane` (もとの `--name`・`name`)・`to_pid` の選び方は変えない。TUI は受けたレーンを確かめ直し、形が違えば断る。
+根拠: Issue #303 (design.md 6.1・6.2 章)
+
+#### Scenario: レーンで絞って開く
+- **WHEN** レーンの無い TUI が動いている状態で `asagao open --approvals --approvals-lane prj-a` を動かす
+- **THEN** TUI は承認待ちの一覧を `prj-a` に絞って開く
+
+#### Scenario: 組み合わせの誤り
+- **WHEN** `asagao open --task <gid> --lane prj-a` を動かす
+- **THEN** 終了コード 1 で終わり、TUI には何も届かない
+
+### Requirement: 外から開いた承認を絞りで隠さない
+`--approval <id>` (`open_in_tui` の `approval`) の件が TUI の今の絞りで隠れるときは、件を隠したまま開いてはならず、絞りをその件のレーン (レーンなしなら `全部`) に変えて下の行で知らせる (MUST)。届けるだけのとき (書きかけ・エージェントから) は `ctrl+o` で開くときに絞りを変える。
+根拠: Issue #303 (design.md 6.1 章)
+
+#### Scenario: 絞りで隠れる件を開く
+- **WHEN** `prj-a` に絞った TUI に `asagao open --approval <prj-b の承認の id>` を動かす
+- **THEN** 絞りは `prj-b` に変わり、カーソルがその件に置かれ、下の行に絞りを変えたことが出る

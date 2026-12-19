@@ -53,15 +53,15 @@ func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state string, bui
 	if !ok || d.ID != id {
 		return "", 0, errBatchNotOwn
 	}
-	var by string
-	err = tx.QueryRowContext(ctx, "SELECT state, building, created_by FROM approvals WHERE id = ?", id).Scan(&state, &building, &by)
+	var by, lane string
+	err = tx.QueryRowContext(ctx, "SELECT state, building, created_by, lane FROM approvals WHERE id = ?", id).Scan(&state, &building, &by, &lane)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, nil
 	}
 	if err != nil {
 		return "", 0, err
 	}
-	if by != d.By {
+	if by != d.By || lane != d.Lane {
 		return "", 0, errBatchNotOwn
 	}
 	return state, building, nil

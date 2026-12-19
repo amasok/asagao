@@ -459,8 +459,8 @@ func TestAttackBadNames(t *testing.T) {
 	dir := shortDir(t)
 	for _, n := range []string{"", " ", "a b", "a/b", "../x", "a\x00", "a\n", "a\t", "\x1b[0m", "é", "日本", "a:b",
 		strings.Repeat("a", MaxName+1), strings.Repeat("a", 65)} {
-		if ValidName(n) {
-			t.Errorf("ValidName(%q)", n)
+		if ValidLane(n) {
+			t.Errorf("ValidLane(%q)", n)
 		}
 		if _, err := SendNamed(dir, n, testStore, openReq()); err == nil {
 			t.Errorf("SendNamed(%q)", n)
@@ -482,7 +482,7 @@ func TestAttackBadNames(t *testing.T) {
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
 		t.Errorf("files were made for bad names: %v", ents)
 	}
-	if !ValidName(strings.Repeat("a", MaxName)) || !ValidName("A_b-c.9") {
+	if !ValidLane(strings.Repeat("a", MaxName)) || !ValidLane("A_b-c.9") {
 		t.Error("a good name refused")
 	}
 	if NameKey("Prj") == NameKey("prj") {
@@ -501,7 +501,7 @@ func TestAttackSendNamedHandsNothingToWrongSockets(t *testing.T) {
 		in     Info
 		reason string
 	}{
-		"other name":  {otherName, ReasonNameMismatch},
+		"other name":  {otherName, ReasonLaneMismatch},
 		"other store": {otherStore, ReasonOtherStore},
 		"other pid":   {otherPID, ReasonNotRunning},
 	}

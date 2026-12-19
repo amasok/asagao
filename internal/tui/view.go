@@ -54,7 +54,7 @@ func (m *Model) render() string {
 	switch {
 	case m.showing(overlayHelp):
 		body = m.renderHelp(m.width, bodyH)
-	case m.showing(overlayOutbox):
+	case m.showing(overlayOutbox) && !m.lanePickerOpen(): // (n's chooser is drawn over it)
 		body = m.renderOutbox(m.width, bodyH)
 	case m.showing(overlayStatuses):
 		body = m.renderStatuses(m.width, bodyH)
@@ -503,6 +503,9 @@ func (m *Model) renderHeader() string {
 	var counts []string
 	if awaiting, held := m.approvalCounts(); awaiting+held > 0 { // (approval.go)
 		s := tApvHeadAwaiting.F(l, awaiting)
+		if own := m.ownLaneAwaiting(); own > 0 { // (always all of them; the TUI's own lane's beside: Issue #303)
+			s += tApvHeadLane.F(l, one(m.deps.Lane), own)
+		}
 		if held > 0 {
 			s += tApvHeadHeld.F(l, held)
 		}

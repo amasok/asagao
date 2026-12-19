@@ -116,7 +116,7 @@ func openLockFile(path string, flag int) (*os.File, error) {
 // its socket says (0 when it does not answer). It tries LockTries times, LockEvery apart:
 // open's check of the lock holds it for a moment.
 func TryLockName(dir, name string) (l *NameLock, holder int, err error) {
-	if !ValidName(name) {
+	if !ValidLane(name) {
 		return nil, 0, i18n.Errorf(tBadName)
 	}
 	if err := checkDir(dir); err != nil {
@@ -247,7 +247,7 @@ func Listen(o Options) (*Listener, error) {
 	if !webctl.PeerCheckable() {
 		return nil, i18n.Errorf(tNoPeerCheck)
 	}
-	if o.Info.PID <= 0 || o.Deliver == nil || (o.Info.Name != "" && !ValidName(o.Info.Name)) {
+	if o.Info.PID <= 0 || o.Deliver == nil || (o.Info.Name != "" && !ValidLane(o.Info.Name)) {
 		return nil, i18n.Errorf(tBadInfo)
 	}
 	name := pidSockName(o.Info.PID)
@@ -812,7 +812,7 @@ func Send(r Running, req Request) Kind {
 // else (after NotAnsweringTries more tries) KindNotAnswering. When its answer is not the
 // name's, the store's, or its pid the other end's: KindNotRunning with the Reason.
 func SendNamed(dir, name, store string, req Request) (Outcome, error) {
-	if !ValidName(name) {
+	if !ValidLane(name) {
 		return Outcome{}, i18n.Errorf(tBadName)
 	}
 	if err := checkDir(dir); err != nil {
@@ -822,7 +822,7 @@ func SendNamed(dir, name, store string, req Request) (Outcome, error) {
 }
 
 // sendNamedAt is SendNamed over the sockets at paths: asagao has one per name, but two that
-// answer as the name are refused (KindAmbiguousName) rather than one picked.
+// answer as the name are refused (KindAmbiguousLane) rather than one picked.
 func sendNamedAt(dir string, paths []string, name, store string, req Request) Outcome {
 	for try := 0; ; try++ {
 		answered, reason, unreached := probeNamed(paths, name, store)
@@ -863,7 +863,7 @@ func probeNamed(paths []string, name, store string) (answered []Running, reason 
 		}
 		switch {
 		case in.Name != name:
-			reason = ReasonNameMismatch
+			reason = ReasonLaneMismatch
 		case in.Store != store:
 			reason = ReasonOtherStore
 		case !validInfo(in, filepath.Base(path), store, time.Now()) || (peer > 0 && peer != in.PID):

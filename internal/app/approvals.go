@@ -26,13 +26,16 @@ type ApprovalCall struct {
 	ID          string
 	Fingerprint string
 	Ops         int
+	// Lane is the lane it was queued with ("" for none, Issue #303).
+	Lane string
 }
 
 // DecideApproval puts in ctx the decision of one call of an agent's entry point, by (its
-// writer) with tool: Queue, with a new approval ID, when required (the settings or the
-// entry point's flag force), else Off. When no ID can be made, no decision is put: the
-// store refuses the call's writes (approval.ErrUndecided).
-func DecideApproval(ctx context.Context, required bool, by, tool string) context.Context {
+// writer) with tool: Queue, with a new approval ID and lane (Issue #303: "" for none;
+// the entry point checked it), when required (the settings or the entry point's flag
+// force), else Off (the lane is kept nowhere). When no ID can be made, no decision is
+// put: the store refuses the call's writes (approval.ErrUndecided).
+func DecideApproval(ctx context.Context, required bool, by, tool, lane string) context.Context {
 	if !required {
 		return approval.WithDecision(ctx, approval.Off())
 	}
@@ -40,7 +43,9 @@ func DecideApproval(ctx context.Context, required bool, by, tool string) context
 	if err != nil {
 		return ctx
 	}
-	return approval.WithDecision(ctx, approval.Queue(id, by, tool))
+	d := approval.Queue(id, by, tool)
+	d.Lane = lane
+	return approval.WithDecision(ctx, d)
 }
 
 // RefuseWhenApproving is approval.ErrRequired for a call whose writes wait for approval:
@@ -70,7 +75,7 @@ func (u *UseCases) ApprovalOf(ctx context.Context) (ApprovalCall, bool) {
 	if err != nil || n == 0 || state != approval.StateAwaiting {
 		return ApprovalCall{}, false
 	}
-	return ApprovalCall{ID: d.ID, Fingerprint: fp, Ops: n}, true
+	return ApprovalCall{ID: d.ID, Fingerprint: fp, Ops: n, Lane: d.Lane}, true
 }
 
 // EndApproval seals the approval of the call of ctx, once it ended: nothing more is added

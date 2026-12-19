@@ -56,12 +56,13 @@ func (s *Store) GetApprovalRecord(ctx context.Context, id string) (ApprovalRecor
 	var r ApprovalRecord
 	var at, edits string
 	err := s.db.QueryRowContext(ctx, `SELECT id, state, account, fingerprint, approved_by, approved_at, op_count, sealed_at,
-		created_by, created_at, kind, summary, reason, scope, building, rationale, edited_by, edited_at, edits
+		created_by, created_at, kind, summary, reason, scope, building, rationale, edited_by, edited_at, edits, lane
 		FROM approvals WHERE id = ?`, id).Scan(&r.ID, &r.State, &r.Account, &r.Fingerprint,
 		&r.ApprovedBy, &at, &r.OpCount, &r.SealedAt, &r.CreatedBy, &r.CreatedAt, &r.Kind, &r.Summary, &r.Reason, &r.Scope,
-		&r.Building, &r.Rationale, &r.EditedBy, &r.EditedAt, &edits)
+		&r.Building, &r.Rationale, &r.EditedBy, &r.EditedAt, &edits, &r.Lane)
 	r.Edits = approval.ParseEdits(edits, termsafe.Unmarshal)
 	r.Rationale = decodeRationale(r.Rationale)
+	r.Lane = readLane(r.Lane)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

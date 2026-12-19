@@ -65,7 +65,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	lock, sockDir, err := a.tuiNameLock(cmd) // (--name: one TUI of a name, Issue #297)
+	lock, sockDir, err := a.tuiLaneLock(cmd) // (--lane: one TUI of a lane, Issue #297・#303)
 	if err != nil {
 		return err
 	}
@@ -113,6 +113,9 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	}
 	defer sock.close()
 	deps.RemoteNotice = notice
+	if lock != nil { // the approvals start filtered by the TUI's lane (Issue #303)
+		deps.Lane = lock.Name()
+	}
 	m := tui.New(ctx, deps)
 	p := tea.NewProgram(m, tea.WithContext(ctx))
 	sock.setProgram(p)

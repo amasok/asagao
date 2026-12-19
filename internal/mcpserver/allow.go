@@ -98,7 +98,7 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 	tool := call.Params.Name
 	err := &PullOnlyError{Tool: tool}
 	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, notes)
+	ctx = s.auditCall(ctx, tool, s.Lane, notes)
 	text := err.Localize(s.Lang)
 	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
 		text += "\n" + note
@@ -107,8 +107,9 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 }
 
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
-// name the task or say how to write, not what changes.
-var updateTaskAlways = []string{"gid", "dry_run", "confirm"}
+// name the task or say how to write, not what changes (lane, Issue #303: the approval's
+// label, which addTool takes).
+var updateTaskAlways = []string{"gid", "dry_run", "confirm", laneArg}
 
 // fieldArgs are the arguments of update_task that take fields after "=".
 var fieldArgs = []string{"custom_fields", "append_custom_fields"}
@@ -573,7 +574,7 @@ func (s *Server) refuseNotAllowed(ctx context.Context, call *mcp.CallToolRequest
 	}
 	err := &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}
 	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, notes)
+	ctx = s.auditCall(ctx, tool, s.Lane, notes)
 	text := err.Localize(s.Lang)
 	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
 		text += "\n" + note

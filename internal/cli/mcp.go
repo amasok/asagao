@@ -187,12 +187,14 @@ func (a *app) mcpServer(o mcpOptions) *mcpserver.Server {
 		RequireConfirm: o.requireConfirm,
 		// the writes wait for the user's approval (Issues #246, #250)
 		RequireApproval: a.requireApproval || a.envRequireApproval,
-		CacheDir:        filepath.Join(xdg.CacheDir(), "attachments"),
-		Version:         currentBuild().Version,
-		AuthScopes:      a.cfg.Auth.Scopes,
-		Searches:        a.wiring.Searches,
-		Views:           a.wiring.Views,
-		Lang:            a.lang,
+		// the lane of the approvals a call gives none to (Issue #303)
+		Lane:       a.lane,
+		CacheDir:   filepath.Join(xdg.CacheDir(), "attachments"),
+		Version:    currentBuild().Version,
+		AuthScopes: a.cfg.Auth.Scopes,
+		Searches:   a.wiring.Searches,
+		Views:      a.wiring.Views,
+		Lang:       a.lang,
 		// what is deleted or overwritten of the local-only data is kept there
 		BackupDir: backupDir(),
 		OutDir:    o.out,

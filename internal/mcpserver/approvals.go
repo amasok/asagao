@@ -19,7 +19,8 @@ const approvalReadCaution = " It only reads: approving or discarding is the user
 
 // ListApprovalsInput is list_approvals' arguments.
 type ListApprovalsInput struct {
-	All bool `json:"all,omitempty" jsonschema:"also the last 200 approvals done or discarded, newest first"`
+	All  bool   `json:"all,omitempty" jsonschema:"also the last 200 approvals done or discarded, newest first"`
+	Lane string `json:"lane,omitempty" jsonschema:"only the approvals of this lane (exactly)"`
 }
 
 // GetApprovalInput is get_approval's arguments.
@@ -32,7 +33,8 @@ func (s *Server) addApprovalReadTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_approvals", Annotations: readOnly,
 		Description: "List the writes waiting for the user's approval (state awaiting_approval), being sent (sending), " +
 			"held or failed (with reason), oldest first; all=true adds the last ones done or discarded. " +
-			"Each has its id (the approval_id a write returned), kind, summary, created_by and fingerprint." + approvalReadCaution}, s.listApprovals)
+			"Each has its id (the approval_id a write returned), kind, summary, created_by, lane (the label it was queued with, \"\" for none: not checked) and fingerprint; " +
+			"lane=<lane> lists only that lane's." + approvalReadCaution}, s.listApprovals)
 	addTool(s, srv, &mcp.Tool{Name: "get_approval", Annotations: readOnly,
 		Description: "Get one approval by its id: each change (ops) with the value before and after, what was read back " +
 			"from Asana after it was sent, when it was approved (recorded) and how it ended (result). " +
@@ -43,7 +45,7 @@ func (s *Server) addApprovalReadTools(srv *mcp.Server) {
 }
 
 func (s *Server) listApprovals(ctx context.Context, _ *mcp.CallToolRequest, in ListApprovalsInput) (*mcp.CallToolResult, readmodel.ApprovalList, error) {
-	out, err := s.App.ApprovalReads(s.Now).ListView(ctx, in.All)
+	out, err := s.App.ApprovalReads(s.Now).ListView(ctx, in.All, in.Lane)
 	return nil, out, err
 }
 

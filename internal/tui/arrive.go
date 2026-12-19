@@ -29,7 +29,11 @@ type OpenRequest struct {
 	From string
 	StartAt
 	Approval string
-	At       time.Time
+	// Approvals opens the list of the approvals, filtered by ApprovalsLane when it is set
+	// (Issue #303 design.md 6.1); else by the TUI's own lane, or as it is.
+	Approvals     bool
+	ApprovalsLane string
+	At            time.Time
 }
 
 // The answers Update gives an open request (the socket's states and error, which
@@ -80,6 +84,10 @@ var (
 	tArriveTask         = i18n.New("タスク %s", "task %s")
 	tArriveProject      = i18n.New("プロジェクト %s", "project %s")
 	tArriveApprovalName = i18n.New("承認 %s", "approval %s")
+	tArriveApprovals    = i18n.New("外から承認待ちを開きました", "Opened the approvals from outside")
+	tArriveApprovalsBy  = i18n.New("%s から: 承認待ちを開きました", "From %s: opened the approvals")
+	tArriveApprovalsAll = i18n.New("承認待ち", "the approvals")
+	tArriveApprovalsOf  = i18n.New("承認待ち (%s)", "the approvals (%s)")
 	tArriveRemade       = i18n.New("外から開く口 (%s) が置き換えられていたので作り直しました", "The socket to open from outside (%s) had been replaced: it was made again")
 	tArriveGaveUp       = i18n.New("外から開く口 (%s) を作れないので、名前を手放しました。開き直してください", "The socket to open from outside (%s) cannot be made: the name was let go. Start asagao again")
 )
@@ -117,12 +125,14 @@ func RemoteEventMsg(ev RemoteEvent, name string) tea.Msg { return remoteEventMsg
 
 // arrival is a place another process asked to open.
 type arrival struct {
-	want     StartAt
-	approval string
-	agent    string // the agent who asked ("" for the CLI; "mcp" when it gave no name)
-	isAgent  bool
-	at       time.Time // when it was held
-	ask      bool      // held while something was being written: asked about once it closes
+	want      StartAt
+	approval  string
+	approvals bool   // the list of the approvals
+	apvLane   string // filtered by this lane ("" for the TUI's default)
+	agent     string // the agent who asked ("" for the CLI; "mcp" when it gave no name)
+	isAgent   bool
+	at        time.Time // when it was held
+	ask       bool      // held while something was being written: asked about once it closes
 }
 
 // arriveState is Model.arrive.
@@ -170,8 +180,15 @@ func fromAgent(from string) (agent string, isAgent, ok bool) {
 }
 
 // checkOpen reports whether r's place is one to open (design-socket.md 2.4): an approval's
-// ID alone (not one of its entries), or where to start as CheckStart takes it.
+// ID alone (not one of its entries), the list of the approvals alone with a lane well
+// formed or none (Issue #303), or where to start as CheckStart takes it.
 func checkOpen(r OpenRequest) bool {
+	if r.Approvals {
+		return r.StartAt.empty() && r.Approval == "" && (r.ApprovalsLane == "" || approval.ValidLane(r.ApprovalsLane))
+	}
+	if r.ApprovalsLane != "" {
+		return false
+	}
 	if r.Approval != "" {
 		return r.StartAt.empty() && approval.ValidID(r.Approval) && !strings.Contains(r.Approval, "#")
 	}
@@ -282,7 +299,8 @@ func (m *Model) onArrived(msg openArrivedMsg) tea.Cmd {
 		answer(msg.reply, OpenBadTarget) // (nothing is shown: a bad sender does not fill the bottom line)
 		return nil
 	}
-	a := &arrival{want: TrimStart(r.StartAt), approval: r.Approval, agent: agent, isAgent: isAgent}
+	a := &arrival{want: TrimStart(r.StartAt), approval: r.Approval, approvals: r.Approvals, apvLane: r.ApprovalsLane,
+		agent: agent, isAgent: isAgent}
 	now := m.deps.Now()
 	composing := m.composing()
 	hold := func(ask bool) tea.Cmd {
@@ -300,7 +318,7 @@ func (m *Model) onArrived(msg openArrivedMsg) tea.Cmd {
 		return hold(true)
 	case !m.arrive.lastInput.IsZero() && now.Sub(m.arrive.lastInput) < arriveTyping:
 		return hold(false)
-	case a.approval != "" && m.showing(overlayOutbox) && m.apv.section == sectionApprovals:
+	case (a.approval != "" || a.approvals) && m.showing(overlayOutbox) && m.apv.section == sectionApprovals:
 		return hold(false)
 	case !m.arrive.movedAt.IsZero() && now.Sub(m.arrive.movedAt) < arriveAgain:
 		return hold(false)
@@ -346,6 +364,9 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 	if a.approval != "" {
 		return m.openArrivedApproval(a.approval, by)
 	}
+	if a.approvals {
+		return m.openArrivedApprovals(a.apvLane, by)
+	}
 	lead := tArriveLead.In(m.lang)
 	if by != "" {
 		lead = tArriveLeadBy.F(m.lang, by)
@@ -372,6 +393,33 @@ func (m *Model) openArrivedApproval(id, by string) tea.Cmd {
 	return m.loadOutbox()
 }
 
+// openArrivedApprovals opens the approvals as ! does (Issue #303 design.md 6.1), filtered
+// by lane, else by the TUI's own lane, else as they were; nothing chosen, the cursor on
+// the first, and the keys that decide not taken for a moment (as for one approval).
+func (m *Model) openArrivedApprovals(lane, by string) tea.Cmd {
+	m.openOverlay(overlayOutbox)
+	m.outboxView.top = 0
+	m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = sectionApprovals, nil, nil, nil
+	m.forgetPreviews()
+	m.apv.listTop, m.apv.openPending = 0, false
+	m.apv.want, m.apv.wantPending = "", false
+	switch {
+	case approval.ValidLane(lane):
+		m.setLaneFilter(laneFilter{on: true, lane: lane})
+	case m.deps.Lane != "":
+		m.setLaneFilter(laneFilter{on: true, lane: m.deps.Lane})
+	}
+	m.apv.cursor, m.apv.picked = 0, nil
+	m.apv.chosen, m.apv.armed = "", ""
+	m.apv.settleUntil = m.deps.Now().Add(approvalSettle)
+	if by != "" {
+		m.status = tArriveApprovalsBy.F(m.lang, by)
+	} else {
+		m.status = tArriveApprovals.In(m.lang)
+	}
+	return m.loadOutbox()
+}
+
 // shortApproval is an approval's ID as the bottom line names it: apv_k3m9….
 func shortApproval(id string) string {
 	return ansi.Truncate(termsafe.String(id), len(approval.IDPrefix)+5, "…")
@@ -383,6 +431,10 @@ func (m *Model) arrivalName(a *arrival) string {
 	switch {
 	case a.approval != "":
 		return tArriveApprovalName.F(m.lang, shortApproval(a.approval))
+	case a.approvals && a.apvLane != "":
+		return tArriveApprovalsOf.F(m.lang, cut(a.apvLane))
+	case a.approvals:
+		return tArriveApprovalsAll.In(m.lang)
 	case a.want.Task != "":
 		return tArriveTask.F(m.lang, cut(a.want.Task))
 	}
