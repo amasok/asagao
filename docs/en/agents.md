@@ -292,7 +292,7 @@ With `[write] approval = "required"` ([Setup](setup.md#approve-ais-writes-before
 - While an approval queued earlier on the same field is not decided, a later one cannot be approved.
 - To create a task with a type or custom fields, give them in the one call: `resource_subtype` and `custom_fields` of `create_task` (the CLI's `task create --type` and `--field`). They make one approval, and approving it creates the task at once (a custom type is the second entry of the same approval). Adding them afterwards with `update_task` is refused while the create awaits approval. For example, a milestone is `create_task {"name": "Beta release", "project": "Development", "due_on": "2026-12-25", "resource_subtype": "milestone"}` (without `start_on`).
 - Several writes given at once, with MCP's `write_batch` ([Asking for several writes at once](mcp.md#asking-for-several-writes-at-once-write_batch)) or the CLI's `asagao batch run --file <plan.json>`, make one approval. `reason` says only why the agent asks the user to approve these writes (up to 500 characters and 20 lines): it is not an approval of a plan. The user sees it in a frame headed by the writer's name. Give writes that only make sense together (a milestone and the tasks put under it) the same `group`: when the user takes one of their lines out before approving, the whole group goes out. The user may change or take out lines before approving: check what was sent with `get_approval` (`approval show --json`), its `edited` and its lines (a changed field has the agent's value in `agent_after`; lines taken out are in `edited.excluded`; agents cannot change nor take out lines).
-- An approval can carry a lane (`lane`), a label to filter by. MCP takes the server's `asagao mcp --lane <lane>` (or the environment variable `ASAGAO_LANE`) by default, and the argument `lane` of the write tools and `write_batch` for one call. The CLI takes `ASAGAO_LANE` by default, and the global flag `--lane` for one call. It starts with a letter or a digit and has letters, digits, `-`, `_` and `.`, at most 64 (else nothing is written). When approval is not required it is kept nowhere. A lane is **an unchecked label** the agent gives itself: it changes neither whether an approval may be approved, nor what is sent, nor the fingerprint. The user sees it next to the writer (`created_by`). `approval list --lane` and `list_approvals {lane}` filter by it.
+- An approval can carry a lane (`lane`), a label that tells which project asked for it (below, [Telling projects' approvals apart by lane](#telling-projects-approvals-apart-by-lane-lane)).
 - `signature_checked` in `get_approval` is always `false`. The read path does not check signatures: do not take it as proof of an approval.
 - Besides the TUI, the user can approve in the browser with [asagao web](web.md) and a passkey (Touch ID and the like). The web is a human entry point, and approving needs the user's touch. Agents have no way to register a passkey, approve or remove a key. `web_path` in the lists marks the page the user opens with `asagao web open <id>`. Tell the user not to touch a Touch ID dialog they did not start.
 
@@ -301,6 +301,43 @@ What it cannot guard (what runs as the same OS user outside the sandbox):
 1. A process running as the same OS user outside the sandbox is inside the boundary: it can write the store, the settings and the approval key. Run with another `XDG_CONFIG_HOME`, the settings and the key are elsewhere. Whoever can write the MCP server's launch settings (a project's `.mcp.json` and so on) can drop `--require-approval`. The flag `--require-approval` and the environment variable `ASAGAO_REQUIRE_APPROVAL` are against forgetting it, and the agent can drop them (by calling without the flag, by removing it from the environment of what it runs, or by changing a project's `.claude/` or `.mcp.json`). To always queue the writes, put `required` in a `config.toml` the agent cannot write. The asagao the git hook (`asagao git install-hook`) runs does not get the flag, so for an agent that also makes commits, set the environment variable instead. Outside unix, "settings others can write" is not detected.
 2. The TUI's writes are not signed. Whoever can write the store can have a change sent by adding a row that does not await approval. With Docker Sandboxes, the store is outside the workspace, and the agent is assumed unable to write it.
 3. A held or failed approval can be sent again by setting its state in the store back to "sending" (the signature matches). Only what the user approved is sent, and comparing the before, reconciling and revoking the rows keep it from being sent twice.
+
+### Telling projects' approvals apart by lane (`lane`)
+
+When agents work in several projects at once, their requests get mixed up in the approvals. A lane is a short label on an approval: it tells which project asked, and lets the TUI and the web page show only that lane's approvals.
+
+Usually you pick one name per project (the repository's name, say) and give the same name to the agent's side and to the TUI.
+
+```sh
+# The agent's side: give the MCP server a lane where it is started (the project's .mcp.json and so on)
+asagao mcp --lane prj-security
+# When the agent writes with the CLI, put it in the agent's environment
+export ASAGAO_LANE=prj-security
+
+# Your side: start a TUI with the same lane
+asagao --lane prj-security
+```
+
+That TUI's `!` then shows only the approvals queued by the prj-security agents.
+
+| Where | How to give it, how to use it |
+|---|---|
+| MCP | `asagao mcp --lane <lane>` (or `ASAGAO_LANE`) by default. The argument `lane` of the write tools and `write_batch` gives another lane for that one call |
+| CLI | `ASAGAO_LANE` by default. The global flag `--lane` gives another lane for that one call |
+| TUI | A TUI started with `asagao --lane <lane>` starts with the approvals filtered by that lane. `n` switches to `All`, another lane or `no lane` ([Filtering the approvals by lane](tui.md#filtering-the-approvals-by-lane)) |
+| Web | `/l/<lane>` lists that lane. `asagao web open --lane <lane>` opens it ([Filter by lane](web.md#filter-by-lane)) |
+| Opening from outside | `asagao open --approvals-lane <lane>` and MCP's `open_in_tui {approvals_lane}` have the TUI open the approvals filtered by that lane |
+| Reading | `approval list --lane <lane>` and `list_approvals {lane}`. What `--all` (`all: true`) adds, those sent or discarded, is filtered among the newest 200 |
+
+Keep in mind:
+
+- Only **the approvals list** is filtered. Projects, tasks, the inbox and the other screens show everything whatever the lane. A TUI without a lane shows all approvals too.
+- Approvals without a lane (queued without one) appear only when not filtering (`All`).
+- A lane is fixed when the approval is queued and never changes. Writes that need no approval get none, and it is kept nowhere.
+- A lane is **an unchecked label** the agent gives itself. It changes neither whether an approval may be approved, nor what is sent, nor the fingerprint. Look at it next to the writer (`created_by`).
+- It starts with a letter or a digit and has letters, digits, `-`, `_` and `.`, at most 64. Upper and lower case make different lanes. Anything else is refused and nothing is written. A wrong `ASAGAO_LANE` stops the writes the git hook runs too.
+- A TUI's `--lane` has one more role: it is also the name `asagao open --lane <lane>` picks the TUI by ([Giving a TUI a lane and handing it places by its lane](tui.md#giving-a-tui-a-lane-and-handing-it-places-by-its-lane)). `open --lane`, which picks the TUI, and `open --approvals-lane`, which filters the approvals, are different things.
+- The TUI and `asagao web` do not read `ASAGAO_LANE` (they open as usual in a folder where direnv sets it).
 
 ## Handing it to an agent in a container
 
