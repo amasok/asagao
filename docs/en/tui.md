@@ -64,7 +64,7 @@ What `--task`, `--project` and `--view` take, and how they go together, is as in
 
 ### Giving a TUI a lane and handing it places by its lane
 
-When a TUI runs for each project, give it a lane when it starts, and name the lane when handing it a place. A lane is the same label the agents put on their approvals (`asagao mcp --lane <lane>` and `ASAGAO_LANE` in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval)).
+When a TUI runs for each project, give it a lane when it starts, and name the lane when handing it a place. A lane is the same label the agents put on their approvals (`asagao mcp --lane <lane>` and `ASAGAO_LANE`). What lanes are, with the usual setup, is in [Telling projects' approvals apart by lane](agents.md#telling-projects-approvals-apart-by-lane-lane).
 
 ```sh
 asagao --lane prj-security --project "Security audit"  # start it with a lane
