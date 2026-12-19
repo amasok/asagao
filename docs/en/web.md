@@ -46,7 +46,7 @@ It opens the list of the approvals (`/`). Open their contents, choose the ones t
 
 ### Filter by lane
 
-When agents labelled their approvals with a lane (`asagao mcp --lane <lane>`, `ASAGAO_LANE`, `--lane`), the list's rows show the lane, and "Filter by lane" above the list shows that lane's approvals only (`/l/<lane>`). `(no lane)` shows those with no lane only.
+When agents labelled their approvals with a lane (`asagao mcp --lane <lane>`, `ASAGAO_LANE`, `--lane`), the list's rows show the lane, and "Filter by lane" above the list shows that lane's approvals only (`/l/<lane>`; what lanes are is in [Telling projects' approvals apart by lane](agents.md#telling-projects-approvals-apart-by-lane-lane)). `(no lane)` shows those with no lane only.
 
 - While filtered, "Filtered by lane X (2) · 3 more not shown" and "See all" are shown. "See all" always shows the hidden ones again.
 - Changing the filter lets go of the approvals you chose (checked), so that none you did not look at is approved together.
