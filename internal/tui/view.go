@@ -110,6 +110,9 @@ func (m *Model) paneWidths() (int, int, int) {
 		w[m.focus] = m.width
 		return w[0], w[1], w[2]
 	}
+	if m.listZoomed() { // Z: the list alone (layout.go); the board and the others too
+		return 0, m.width, 0
+	}
 	side := sidebarWidth
 	if m.hideSidebar {
 		side = 0
@@ -454,6 +457,10 @@ func (m *Model) renderHeader() string {
 	}
 	l := m.lang
 	left := "  " + m.st.headerFilter.Render("["+m.list.filter.Label(l)+"]")
+	// near the front: a long header is cut from the right (openspec list-zoom design.md 6 章)
+	if m.listZoomed() && !m.zoom {
+		left += "  " + m.st.headerFilter.Render(tHeadListZoom.F(l, m.listZoomBackKey()))
+	}
 	// whose tasks, only where it narrows them (Issue #270 design.md 3.1)
 	switch m.shownWhere() {
 	case whereLocal:
@@ -473,7 +480,7 @@ func (m *Model) renderHeader() string {
 	if m.boardActive() {
 		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
 	}
-	if m.detailHidden() {
+	if m.detailHidden() && !m.listZoomed() {
 		left += "  " + m.st.headerFilter.Render(tHeadNoDetail.In(l))
 	}
 	// two axes even when the first is sections ("セクション › 担当者"); the board, the first

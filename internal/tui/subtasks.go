@@ -141,6 +141,9 @@ func (m *Model) collapseOrUp() tea.Cmd {
 		}
 		return nil
 	}
+	if m.listZoomed() { // the list alone (Z): stay, and keep what is remembered
+		return nil
+	}
 	if m.hideSidebar {
 		m.hideSidebar = false
 		m.focus = paneSidebar

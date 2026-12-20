@@ -68,7 +68,51 @@ func (m *Model) detailPaneToggleable() bool {
 
 // detailHidden reports whether the detail pane next to the list is hidden now. Everything
 // that changes with \ (paneWidths, the header, tab, l, < / >) asks this.
-func (m *Model) detailHidden() bool { return m.hideDetail && m.detailPaneToggleable() }
+func (m *Model) detailHidden() bool {
+	return (m.hideDetail || m.listZoomed()) && m.detailPaneToggleable()
+}
+
+// listZoomed reports whether the list is shown alone on the whole screen now (Z, not
+// remembered). A narrow terminal shows one pane at a time anyway.
+func (m *Model) listZoomed() bool { return m.listZoom && !m.narrow() }
+
+// toggleListZoom shows the list alone on the whole screen, or goes back to the panes as
+// they were (Z, list_zoom; openspec list-zoom design.md 4.1, 7 章). Nothing remembered
+// changes: hideSidebar, hideDetail and detailRatio stay, and the layout is not saved.
+func (m *Model) toggleListZoom() tea.Cmd {
+	switch {
+	case m.listZoom && m.narrow():
+		m.listZoom = false
+		m.status = tListZoomEnded.In(m.lang)
+	case m.listZoom:
+		m.listZoom = false
+	case m.narrow():
+		m.status = tListZoomNarrow.In(m.lang)
+	default:
+		m.listZoom = true
+		m.focus = paneList
+	}
+	return nil
+}
+
+// fixListZoomFocus keeps the focus on the list while it is shown alone (the other panes
+// are not drawn).
+func (m *Model) fixListZoomFocus() {
+	if m.listZoomed() && !m.zoom && m.focus != paneList {
+		m.focus = paneList
+	}
+}
+
+// listZoomBackKey is the key the header tells to leave the list's full screen: list_zoom's
+// first direct key, or esc when it has none ([keys] took Z elsewhere or bound it to none).
+func (m *Model) listZoomBackKey() string {
+	for _, a := range m.withBindings(m.actions()) {
+		if a.id == "list_zoom" && len(a.shortcut) > 0 && a.shortcut[0] != "" {
+			return a.shortcut[0]
+		}
+	}
+	return "esc"
+}
 
 // fixDetailFocus leaves no focus on a detail pane that is not shown.
 func (m *Model) fixDetailFocus() {
@@ -108,6 +152,13 @@ func (m *Model) savedBoardColumn() int {
 }
 
 func (m *Model) layoutKey(key string) tea.Cmd {
+	// b, \, < and > leave the list's full screen and change nothing remembered (design.md
+	// 4.3); in the full-screen detail opened from it they work as ever
+	if m.listZoomed() && !m.zoom {
+		m.listZoom = false
+		m.status = tListZoomEnded.In(m.lang)
+		return nil
+	}
 	i := slices.Index(detailRatios, m.detailRatio)
 	if (key == "<" || key == ">") && m.detailHidden() {
 		m.hideDetail = false // show the hidden detail as it was, not wider or narrower

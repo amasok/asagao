@@ -155,6 +155,9 @@ func (m *Model) actions() []action {
 		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: tActNarrower.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
 		// ¥ too: the JIS keyboard's ¥ key sends ¥ (\ is option+¥); runMenuKey reads ¥ as \
 		{id: "hide_detail", key: "\\", shortcut: []string{"\\", "¥"}, group: groupView, label: tActHideDetail.In(l), ctx: ctxSidebar | ctxList | ctxDetail, ready: (*Model).detailPaneToggleable, run: func(m *Model) tea.Cmd { return m.layoutKey("\\") }},
+		// Z : the list alone on the whole screen, not remembered (layout.go, Issue #306); not
+		// in the menu, where Z deletes
+		{id: "list_zoom", shortcut: []string{"Z"}, group: groupView, label: tActListZoom.In(l), ctx: ctxSidebar | ctxList | ctxBoard | ctxCalendar | ctxDetail, ready: func(m *Model) bool { return !m.zoom }, run: (*Model).toggleListZoom},
 		{id: "mark", key: "V", shortcut: []string{"V"}, group: groupView, label: tActMark.In(l), ctx: ctxList, run: (*Model).toggleMark},
 		{id: "mark_down", shortcut: []string{"J", "shift+down"}, group: groupView, label: tActMarkDown.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(+1) }},
 		{id: "mark_up", shortcut: []string{"K", "shift+up"}, group: groupView, label: tActMarkUp.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.markStep(-1) }},
@@ -203,22 +206,29 @@ func (m *Model) withBindings(actions []action) []action {
 			actions[i].shortcut = keys
 		}
 	}
-	// y came with copy_link (Issue #287): one who had already bound y to another action
-	// keeps it there, and copy_link loses its default y (unless it is rebound itself).
-	if _, ok := m.deps.KeyBindings["copy_link"]; !ok && m.yBoundElsewhere() {
+	// Keys that came later with an action: one who had already bound the key to another
+	// action keeps it there, and the action loses its default key (unless it is rebound
+	// itself). y came with copy_link (Issue #287), Z with list_zoom (Issue #306).
+	for _, late := range lateDefaultKeys {
+		if _, ok := m.deps.KeyBindings[late.id]; ok || !m.boundElsewhere(late.id, late.key) {
+			continue
+		}
 		for i, a := range actions {
-			if a.id == "copy_link" {
-				actions[i].shortcut = slices.DeleteFunc(slices.Clone(a.shortcut), func(k string) bool { return k == "y" })
+			if a.id == late.id {
+				actions[i].shortcut = slices.DeleteFunc(slices.Clone(a.shortcut), func(k string) bool { return k == late.key })
 			}
 		}
 	}
 	return actions
 }
 
-// yBoundElsewhere reports whether the user's [keys] bind y to an action but copy_link.
-func (m *Model) yBoundElsewhere() bool {
-	for id, keys := range m.deps.KeyBindings {
-		if id != "copy_link" && slices.Contains(keys, "y") {
+// lateDefaultKeys are the default keys added after [keys] could already bind them elsewhere.
+var lateDefaultKeys = []struct{ id, key string }{{"copy_link", "y"}, {"list_zoom", "Z"}}
+
+// boundElsewhere reports whether the user's [keys] bind key to an action but id.
+func (m *Model) boundElsewhere(id, key string) bool {
+	for other, keys := range m.deps.KeyBindings {
+		if other != id && slices.Contains(keys, key) {
 			return true
 		}
 	}
@@ -294,7 +304,7 @@ func deskActivityAction(a action) bool {
 		return false
 	case groupView:
 		switch a.id {
-		case "sidebar", "wider", "narrower", "hide_detail":
+		case "sidebar", "wider", "narrower", "hide_detail", "list_zoom":
 			return true
 		}
 		return false
