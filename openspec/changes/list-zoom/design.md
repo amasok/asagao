@@ -7,6 +7,7 @@
 - `z` が「詳細を全画面 / 戻す」なので、その大文字の `Z` を「一覧を全画面 / 戻す」にすると対になって覚えやすい。Issue の案にもある。
 - `config.toml` の `[keys]` で付け替えられるように、action の id は `list_zoom` にする (ほかの action と同じ仕組み)。
 - `space` のメニューのキーにはしない (`key: ""`、`mark_down` と同じく直接のキーだけ)。メニューの `Z` は「タスクを削除」「ローカルのプロジェクトを削除」などに使っていて、メニューに空いているキーで意味の通るものが無いため。ヘルプ (`?`) と docs のキーの表には、メニューの欄を空けて出す。
+- `[keys]` で、利用者がすでに `Z` をほかの action に割り当てているとき (例: `delete_task = ["Z"]`) は、`copy_link` の `y` (#287、`keymap.go` の `withBindings`・`yBoundElsewhere`) と同じく、`list_zoom` を割り当て直していなければ既定の `Z` を外す。起動のたびに `KeyConflicts` の警告が出ることも、`Z` で削除の確認が出るのにヘッダーに「Z で戻る」と出ることも無くなる。そのとき `list_zoom` には直接のキーが無く、`esc` で戻る (6 章)。
 - 気をつけること: `space Z` (削除。確認あり) と `Z` (一覧の全画面) が並ぶ。`space` のあとの `Z` は削除の確認が出るだけなので、取り返しのつかないことは起きない。気になるなら決めること 1 で別のキーを選ぶ。
 
 ### 1.2 空いていることを確かめた方法
@@ -15,7 +16,8 @@ main (6fd6e601) で、次を確かめた。
 
 1. `internal/tui/keymap.go` の action の `shortcut` を全部並べた (`grep -o 'shortcut: \[\][^}]*}' keymap.go`)。`Z`・`w`・`W`・`M`・`ctrl+w`・`ctrl+l` は、どの action の直接のキーにも無い (`Z`・`w`・`W`・`M` はメニューのキーとしてだけ使う)。
 2. 一覧・サイドバー・ボード・カレンダー・タイムライン・詳細でキーを受ける所 (`model.go` の `handleKey`、`handleBoardKey`・`handleCalendarKey`・`handleTimelineKey`・`detailnav.go` の `handleDetailKey`) の `case "…"` を並べた。`"Z"` を受けるのは、重ね画面の `anchor.go` (「進み具合」の確認の中) だけで、そこは重ね画面が先にキーを取るのでぶつからない。
-3. 実装では、今ある `TestAttackMenuKeysUnique` (同じ文脈で直接のキーが重ならないこと) が、一覧・ボード・カレンダー・サイドバー・詳細のそれぞれの文脈で通ることを確かめる (tasks 1.6)。
+3. 今ある `TestAttackMenuKeysUnique` は、プロジェクトのリストの文脈の `available()` だけを見る。実装では、同じ確かめを一覧・ボード・カレンダー・サイドバー・詳細の文脈ごとに回すテストを足す (tasks 1.6)。`handle*Key` の `case` は 2 番の grep で確かめた。
+4. 「今どのキーも使っていない」は「直接押すキーとして、どの画面でも使っていない」と読んだ。`Z` はメニューのキー (`space Z`) と、重ね画面 (anchor.go) の中では使っている。この読み方でよいかは決めること 1 で確かめる。
 
 ## 2. 状態
 
@@ -83,11 +85,14 @@ if m.listZoomed() {
 ### 4.1 `Z` (action `list_zoom`)
 
 - 文脈: サイドバー・一覧 (リスト・タイムライン)・ボード・カレンダー・横の詳細ペイン (`ctxSidebar | ctxList | ctxBoard | ctxCalendar | ctxDetail`)。ただし詳細の全画面 (`m.zoom`) では使えない (`ready` で外す。押しても何も起きない)。
+- 手元の一覧 (ローカルの動き・進み具合・見つからない・返事待ち、`scopeKind.deskList()`) でも使えるように、`keymap.go` の `deskActivityAction` の `groupView` の許す id に `list_zoom` を足す (`\` などと同じ)。
 - 入るとき: `listZoom = true`、フォーカスを一覧 (`paneList`) に移す。下の行の知らせは出さない (ヘッダーの印で分かる)。
 - 出るとき: `listZoom = false`。フォーカスは一覧のまま (一覧で作業していたので)。
 - 狭い端末: 7 章。
 
 ### 4.2 `esc`・`backspace`・`q` (`model.go` の `back`)
+
+まとめ: `esc` は印と検索を、`backspace` は検索を消すのが先。`q` は検索も飛ばして全画面の一覧を終え、終了しない。
 
 今の `esc` の役目は、上から順に「印を外す → 詳細の中で開いたサブタスクを閉じる → 詳細の全画面を閉じる → 検索を消す (`q` を除く) → 横の詳細ペインから一覧へ戻る → (`q`) 終了」。全画面の一覧を終えるのは、**検索を消した後・詳細ペインから戻る前**に入れる。
 
@@ -110,15 +115,15 @@ case m.focus == paneDetail: …
 |---|---|
 | `b`・`\`・`<`・`>` | 全画面の一覧を終えるだけ。覚えている値は変えない (押す前の配置に戻る)。下の行に「一覧の全画面を終えました」 |
 | `tab` / `shift+tab` | 何もしない (隠れたペインへ移らない。詳細の全画面の `tab` と同じ) |
-| `h` / `←` (一覧のいちばん上の段で) | 何もしない。今はサイドバーを隠していると `hideSidebar` を下ろして覚えるが、全画面のあいだは覚えている値を変えない |
+| `h` / `←` (リストでサイドバーへ移る段: 開いていない親の段など。ボードではいちばん左の列・列が無いとき) | 何もしない (フォーカスは一覧のまま)。今はサイドバーを隠していると `collapseOrUp` が `hideSidebar` を下ろして覚えるが、全画面のあいだは覚えている値を変えない。ボードの `h` も `fixListZoomFocus` で一覧に戻る |
 | `l` / `→` (サブタスクの無いタスク) | 全画面の詳細を開く (`detailHidden()` が真なので、`\` で隠しているときと同じ) |
 | `v` | 表示を切り替える。全画面の一覧は続く (ボード・タイムライン・カレンダーでも全幅) |
 
-`b`・`\`・`<`・`>` は `layoutKey` の頭で「`listZoomed()` なら `listZoom = false` にして、`saveLayout` を呼ばずに返す」にする。`\` は `ready: detailPaneToggleable` なのでリストのときだけ出るが、全画面の一覧でも出るので、同じ扱いで終えられる。
+`b`・`\`・`<`・`>` は `layoutKey` の**いちばん頭** (今の `<`/`>` で `hideDetail` を下ろす処理より前) で「`listZoomed() && !m.zoom` なら `listZoom = false` にして、`saveLayout` を呼ばずに返す」にする。全画面の一覧から開いた詳細の全画面 (`m.zoom`) では、`b`・`<`・`>` は今のまま (覚えている値を変える) で、`listZoom` は続く (詳細の全画面を閉じると全画面の一覧に戻る)。`\` は `ready: detailPaneToggleable` なのでリストのときだけ出るが、全画面の一覧でも出るので、同じ扱いで終えられる。
 
 ### 4.4 フォーカスの決まり
 
-全画面のあいだ、フォーカスは一覧か詳細の全画面 (`m.zoom`) にしか置かない。外から開く先が届いて (`ctrl+o`、#297) フォーカスがサイドバーや横の詳細ペインへ移る道があっても、`Update` の終わりで `fixListZoomFocus()` が一覧に戻す (全画面は続ける)。
+全画面のあいだ、フォーカスは一覧か詳細の全画面 (`m.zoom`) にしか置かない。外から開く先が届いて (`ctrl+o`、#297) フォーカスがサイドバーや横の詳細ペインへ移る道があっても、`Update` の終わりで `fixListZoomFocus()` が一覧に戻す (全画面は続ける)。`Update` が `arriveBefore` で早く返る道でも呼ぶ (`arriveAfter` と同じく両方の道)。
 
 ```go
 // fixListZoomFocus keeps the focus on the list while it is shown alone (the other panes
@@ -143,7 +148,7 @@ func (m *Model) fixListZoomFocus() {
 
 ## 6. 印とヘルプ
 
-- ヘッダーの左に `[一覧だけ · Z で戻る]` (英語 `[List only · Z to go back]`) を `m.st.headerFilter` で出す。`Z` は `m.actionKey("list_zoom")` (`[keys]` で付け替えたキーを出す)。文言は `text_view.go` に `tHeadListZoom` (`i18n.New`、`%s` 付き) として足す。
+- ヘッダーの左の、絞り込みの札 (`[未完了]` など) のすぐ後ろ (ボード・タグ・グループ分けの札より前) に `[一覧だけ · Z で戻る]` (英語 `[List only · Z to go back]`) を `m.st.headerFilter` で出す。ヘッダーが長いと `renderHeader` の `ansi.Truncate` で右から削られるので、前のほうに置く。`Z` は `list_zoom` の直接のキーの先頭 (`[keys]` で付け替えたキー)。直接のキーが無いとき (1.1 で外したとき・空に割り当てたとき) は `esc` を出す (`actionKey` は `key: ""` の action に `"space "` を返すので使わない)。文言は `text_view.go` に `tHeadListZoom` (`i18n.New`、`%s` 付き) として足す。
 - 全画面の一覧のときは `[詳細なし]` を出さない (印が 2 つ並ばないように)。
 - ヘルプ (`?`) は keymap の action から作るので、`list_zoom` を足せば「表示」の組に `Z  一覧だけを全画面 / 戻す` (英語 `List full screen / back`) が出る。文言は `text_keymap.go` に `tActListZoom`。
 - 下の行のキーの案内 (`footerHints`) には足さない (幅が足りないため。ヘッダーの印に戻し方がある)。
@@ -166,7 +171,7 @@ func (m *Model) fixListZoomFocus() {
 ## 9. 決めてほしいこと
 
 1. **キー**
-   - A (おすすめ): `Z`。`z` (詳細の全画面) と対になる。`space Z` (削除、確認あり) と字が同じ点だけ気をつける。
+   - A (おすすめ): `Z`。`z` (詳細の全画面) と対になる。`space Z` (削除、確認あり) と字が同じ点だけ気をつける。直接のキーとしてはどの画面でも空いているが、メニューのキー (`space Z`) と重ね画面の中では使っている (1.2 の 4)。これを「空いている」と見てよいか。
    - B: `w` (wide)。どこにも当たっていないが、`z` との対は無い。`space w` は「フォロワー」。
    - C: `ctrl+w`。メニューのキーとまったく重ならないが、tmux・vim の利用者には窓の操作のキーとして手に馴染んでいて押し間違えやすい。
 2. **幅 100 桁未満で押したとき**
