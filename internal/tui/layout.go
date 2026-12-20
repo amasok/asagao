@@ -107,7 +107,7 @@ func (m *Model) fixListZoomFocus() {
 // first direct key, or esc when it has none ([keys] took Z elsewhere or bound it to none).
 func (m *Model) listZoomBackKey() string {
 	for _, a := range m.withBindings(m.actions()) {
-		if a.id == "list_zoom" && len(a.shortcut) > 0 {
+		if a.id == "list_zoom" && len(a.shortcut) > 0 && a.shortcut[0] != "" {
 			return a.shortcut[0]
 		}
 	}
