@@ -345,6 +345,7 @@ type Model struct {
 	detailRatio   int  // detail pane width in % of the area right of the sidebar (layout.go)
 	hideSidebar   bool
 	hideDetail    bool // \ hides the detail pane next to the list (layout.go detailHidden)
+	listZoom      bool // Z shows the list alone (layout.go listZoomed); not remembered
 
 	// the sidebar
 	scopes      []scope
@@ -849,12 +850,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// startStop: a key dropped there does not drop the start it made; arrive.go)
 	if cmd, done := m.arriveBefore(msg); done {
 		m.arriveAfter()
+		m.fixListZoomFocus()
 		return m, cmd
 	}
 	before := m.picker
 	m.startStop(msg) // a key or a click before the start is decided drops it
 	model, cmd := m.update(msg)
-	m.arriveAfter() // (a held place is asked about once what was being written closes)
+	m.arriveAfter()      // (a held place is asked about once what was being written closes)
+	m.fixListZoomFocus() // (nothing but the list is drawn while it is alone; layout.go)
 	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
 		// A confirmation (a picker with a body) is painted from a clear screen: the
 		// renderer's diff from the screen before could leave a row of wide characters a
@@ -1306,7 +1309,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.back(key)
 	case "tab", "shift+tab":
 		switch {
-		case m.zoom:
+		case m.zoom, m.listZoomed(): // (the list alone: no other pane to move to)
 		case m.timelineActive() || m.detailHidden(): // no detail pane next to the list
 			if m.focus == paneSidebar || (m.detailHidden() && m.hideSidebar) {
 				m.focus = paneList
@@ -1440,6 +1443,9 @@ func (m *Model) back(key string) tea.Cmd {
 		m.search.query = ""
 		m.search.input.Reset()
 		return m.loadTasks()
+	case m.listZoomed(): // after the search, before the detail pane; q does not quit
+		m.listZoom = false
+		return nil
 	case m.focus == paneDetail:
 		m.focus = paneList
 		return nil
