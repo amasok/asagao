@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -126,6 +128,17 @@ func (c Config) KeyBindings() (map[string][]string, error) {
 			}
 		default:
 			return nil, fmt.Errorf("keys.%s: want a string or a list of strings", action)
+		}
+		for _, k := range out[action] {
+			// A key is shown in the header, the footer and the help: a control character
+			// there would reach the terminal (#308). The key is quoted, not printed.
+			if strings.IndexFunc(k, unicode.IsControl) >= 0 {
+				name := action
+				if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+					name = strconv.Quote(name)
+				}
+				return nil, fmt.Errorf("keys.%s: key %q has a control character", name, k)
+			}
 		}
 	}
 	return out, nil
