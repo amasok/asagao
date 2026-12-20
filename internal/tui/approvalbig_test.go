@@ -92,18 +92,35 @@ func TestApprovalViewLinesKept(t *testing.T) {
 	}
 }
 
-// Through the overlay: a 6 MB note of an agent is read and drawn below the list, cut.
+// overLimitNotes is a note past every limit a value is compared and drawn within
+// (textdiff.MaxLines, textdiff.MaxLineBytes, maxDiffRows), in lines of 100 bytes: about
+// 0.6 MB. Reading a value through Prepare is linear in its size, but under -race and the
+// load of the whole go test it took over the harness's 5 s for 6 MB (#310); this one
+// takes the same paths in a tenth of the time.
+func overLimitNotes() string {
+	line := strings.Repeat("a", 99) + "\n"
+	n := max(textdiff.MaxLines, textdiff.MaxLineBytes/len(line), maxDiffRows) + 1000
+	return strings.Repeat(line, n)
+}
+
+// Through the overlay: a huge note of an agent is read and drawn below the list, cut.
 func TestApprovalPreviewHugeValue(t *testing.T) {
 	st := fixtureStore(t)
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
-		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"notes": bigNotes()}, testNow)
+		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"notes": overLimitNotes()}, testNow)
 	})
 	h := storeHarness(t, st, 100, 40)
 	h.openApprovals()
 	p := h.previewLoaded("open")
 	h.screen()
+	if len(p.changes) == 0 || len(p.changes[0]) == 0 || !p.changes[0][0].whole {
+		t.Fatalf("not too big to compare: %+v", p.changes)
+	}
 	if p.lines == nil || len(p.lines) > maxDiffRows+40 {
 		t.Fatalf("lines kept: %d", len(p.lines))
+	}
+	if s := ansi.Strip(strings.Join(p.lines, "\n")); !strings.Contains(s, "差分が大きいため") || !strings.Contains(s, "… 残り ") {
+		t.Fatalf("lacks why it is cut:\n%s", s[:min(len(s), 2000)])
 	}
 	kept := &p.lines[0]
 	h.screen()
