@@ -261,8 +261,9 @@ func TestListZoomDetailFullScreen(t *testing.T) {
 	}
 }
 
-// A narrow terminal: Z only tells why; narrowed while alone it shows one pane (no mark)
-// and widened again the list is alone again; Z while narrow ends it.
+// A narrow terminal: Z only tells why; narrowed while alone it ends the full screen and
+// shows one pane (no mark), and widened again the panes come back, not the list alone
+// (#308); Z while narrow only tells why again.
 func TestListZoomNarrow(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 30})
@@ -276,8 +277,8 @@ func TestListZoomNarrow(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	h.key("Z")
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 30})
-	if !h.m.listZoom || h.m.listZoomed() {
-		t.Fatalf("narrowed: listZoom %v zoomed %v", h.m.listZoom, h.m.listZoomed())
+	if h.m.listZoom || h.m.listZoomed() {
+		t.Fatalf("narrowed: listZoom %v zoomed %v, want ended", h.m.listZoom, h.m.listZoomed())
 	}
 	if got := paneW(h); got != (widths{0, 80, 0}) {
 		t.Errorf("narrow widths %+v, want one pane", got)
@@ -286,12 +287,18 @@ func TestListZoomNarrow(t *testing.T) {
 		t.Error("the mark on a narrow terminal")
 	}
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if got := paneW(h); got != (widths{0, 120, 0}) {
-		t.Errorf("widened: widths %+v, want the list alone", got)
+	if h.m.listZoom {
+		t.Error("widened: the list is alone again")
+	}
+	if got := paneW(h); got.side == 0 || got.list == 120 {
+		t.Errorf("widened: widths %+v, want the panes back", got)
+	}
+	if strings.Contains(h.screen(), "[一覧だけ") {
+		t.Error("widened: the mark is back")
 	}
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 30})
 	h.key("Z")
-	if h.m.listZoom || !strings.Contains(h.m.status, "一覧の全画面を終えました") {
+	if h.m.listZoom || !strings.Contains(h.m.status, "100 桁以上") {
 		t.Errorf("Z while narrow: listZoom %v status %q", h.m.listZoom, h.m.status)
 	}
 }
@@ -423,6 +430,22 @@ func TestListZoomKeys(t *testing.T) {
 	h.send(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
 	if h.m.listZoom {
 		t.Error("ctrl+w again did not go back")
+	}
+
+	// An empty key first: the header tells the first key that is not empty (#308).
+	h.m.deps.KeyBindings = map[string][]string{"list_zoom": {"", "ctrl+w"}}
+	h.send(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
+	if !h.m.listZoom {
+		t.Fatal("ctrl+w did not zoom")
+	}
+	if s := h.screen(); !strings.Contains(s, "[一覧だけ · ctrl+w で戻る]") {
+		t.Errorf("header with [\"\", \"ctrl+w\"]:\n%s", s)
+	}
+	h.send(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
+	h.m.deps.KeyBindings = map[string][]string{"list_zoom": {""}}
+	h.m.listZoom = true
+	if s := h.screen(); !strings.Contains(s, "[一覧だけ · esc で戻る]") {
+		t.Errorf("header with only an empty key:\n%s", s)
 	}
 }
 

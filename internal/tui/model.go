@@ -982,6 +982,9 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.listZoom && m.narrow() { // narrowed while the list was alone: end it (#308)
+			m.listZoom = false
+		}
 		m.fixDetailFocus() // moved to the detail on a narrow terminal, then widened
 		m.layoutDetail()
 		m.ensureListVisible()             // (lower or higher: one line or two, fewer or more items)

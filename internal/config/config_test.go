@@ -123,6 +123,14 @@ func TestValidate(t *testing.T) {
 		{"[ui]\nlanguage = \"JA\"\n", "ui.language"},
 		{"[keys]\ndue = [\"D\", 2]\n", "keys.due"},
 		{"[keys]\ndue = {a = \"b\"}\n", "keys.due"},
+		// A control character in a key reaches the terminal through the header and the help
+		// (#308): C0, DEL and C1, in a string or a list; the error quotes the key.
+		{"[keys]\nlist_zoom = \"\\u001b]0;x\\u0007\"\n", `keys.list_zoom: key "\x1b]0;x\a" has a control character`},
+		{"[keys]\ndue = [\"D\", \"a\\u007f\"]\n", `keys.due: key "a\x7f"`},
+		{"[keys]\ncomplete = \"\\u009b\"\n", `keys.complete: key "\u009b"`},
+		{"[keys]\ncomplete = \"\\t\"\n", "keys.complete"},
+		{"[keys]\n\"a\\u001bb\" = \"\\u001b\"\n", `keys."a\x1bb": key "\x1b"`},
+		{"[keys]\nlist_zoom = [\"\", \"ctrl+w\", \"あ\"]\n", ""},
 		{"[auth\n", "parse "},
 		// [github] (#104)
 		{"[github]\ntoken = \"gh\"\nrepos = [\"amasok/asagao\", \"a-b/c.d_e-f\"]\ninvolves = false\n", ""},
