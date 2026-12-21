@@ -2,7 +2,7 @@
 # land.sh: 作業ブランチを main に取り込み、確かめて、PR にする。
 #
 #   scripts/land.sh merge <branch>...
-#       main に各ブランチを --no-ff で取り込み、build / vet / test -race を回す。
+#       main に各ブランチを --no-ff で取り込み、build / vet を回す。全体のテストは PR の CI に任せる。
 #       通ったら、そのブランチの worktree (パスはブランチ名と違ってよい) とローカルのブランチを消す。
 #       push はしない。
 #   scripts/land.sh pr <pr-branch> <title> <body-file>
@@ -43,14 +43,6 @@ worktree_of() {
 check() {
 	echo "== build / vet"
 	go build ./... && go vet ./...
-	echo "== test -race"
-	local out
-	# -race で一番長い store・mcpserver はそれぞれ 4 分ほど (#146)。全パッケージを並べて
-	# 回すと遅くなるので、既定の 10 分より長めの上限を明示する。
-	if ! out=$(go test -race -timeout 20m ./... 2>&1); then
-		echo "$out" | grep -v '^ok\|no test files'
-		die "テストが失敗しました"
-	fi
 	echo "ok"
 }
 

@@ -19,4 +19,4 @@ rules:
     - 「やらないこと」を必ず書く
     - 構成だけを移す変更か、振る舞いを変える変更かを最初に書く
   tasks:
-    - 1 つの PR で go build ./... && go vet ./... && go test -race ./... が通る単位に分ける
+    - 1 つの PR で go build ./... && go vet ./... と CI の go test -race ./... が通る単位に分ける
