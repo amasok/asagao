@@ -249,8 +249,11 @@ func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.Awaiti
 	}
 	if isDesk(f.ProjectGID) || isDesk(f.SectionGID) || isDesk(f.ParentGID) {
 		// the references of a local project (Issue #313, design.md 4 章)
+		if in.IncludeLinks && in.WhereGiven && !where.Has(gid.PlaceAsana) && !where.Has(gid.PlaceDesk) {
+			return res, i18n.Errorf(tWhereLocalProject, where.String()) // (design.md 4 章: github)
+		}
 		if in.IncludeLinks && isDesk(f.ProjectGID) && f.ParentGID == "" && !f.OnlyLocal() && q.Desk != nil {
-			given := in.WhereGiven && (where.Has(gid.PlaceAsana) || where.Has(gid.PlaceDesk))
+			given := in.WhereGiven
 			readLinks = !given || where.Has(gid.PlaceAsana)
 			if given && !where.Has(gid.PlaceDesk) {
 				where = Where{} // the references only

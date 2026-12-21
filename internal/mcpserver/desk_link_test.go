@@ -114,6 +114,12 @@ func TestUpdateTaskLocalProjects(t *testing.T) {
 	if len(got.Task.LocalProjects) != 1 || got.Task.LocalProjects[0].GID != p || got.Task.LocalProjects[0].SectionName != "今週" {
 		t.Errorf("local_projects = %+v", got.Task.LocalProjects)
 	}
+	// listed there already: nothing added
+	mustCall(t, cs, "update_task", map[string]any{"gid": "t3", "add_local_projects": []string{"窓口"}}, &w)
+	if len(w.LocalProjectsAdded) != 0 {
+		t.Errorf("listed again = %+v", w)
+	}
+	wantError(t, cs, "list_tasks", map[string]any{"project": p, "where": "github"}, "local, asana or all")
 	// taken off
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t3", "remove_local_projects": []string{"窓口"}}, &w)
 	if !slices.Equal(w.LocalProjectsRemoved, []string{p}) {

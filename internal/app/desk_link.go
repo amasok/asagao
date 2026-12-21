@@ -26,6 +26,9 @@ const (
 // maxLinkEcho is how much of a place or a gid an agent gave an error repeats (bytes).
 const maxLinkEcho = 64
 
+// maxAmbiguousNames is how many of the local projects a name matches an error names.
+const maxAmbiguousNames = 5
+
 var (
 	tLinkLocalTask     = i18n.New("ローカルのタスクは並べられません (ローカルのタスクは task move で動かします)", "a local-only task cannot be listed (move it with task move)")
 	tLinkNotSent       = i18n.New("まだ Asana に送っていないタスクです。送ってから並べてください", "this task is not in Asana yet; list it once it is sent")
@@ -39,6 +42,7 @@ var (
 	tLinkNoSection     = i18n.New("ローカルのプロジェクト「%s」にセクション %s はありません", "local project %q has no section %s")
 	tLinkSectionTwice  = i18n.New("同じローカルのプロジェクト (%s) が 2 回あります", "the same local project (%s) is given twice")
 	tLinkSectionPlace  = i18n.New("外すところにはプロジェクトを指定してください (セクションは取りません): %s", "give local projects to take it off (not sections): %s")
+	tWhereLocalProject = i18n.New("ローカルのプロジェクトの一覧の where は local・asana・all のどれかです: %s", "where of a local project's list is local, asana or all: %s")
 	tLinkBoth          = i18n.New("同じローカルのプロジェクト (%s) を並べて外すことはできません", "the same local project (%s) cannot be both added and removed")
 )
 
@@ -57,7 +61,7 @@ func CheckLinkTask(g string) error {
 		return i18n.Errorf(tLinkNotSent)
 	case gid.IsGitHub(g) || gid.IsGitHubNew(g):
 		return i18n.Errorf(tLinkGitHub)
-	case !gid.IsServer(g):
+	case !gid.IsServer(g) || len(g) > maxLinkEcho:
 		return i18n.Errorf(tLinkNotTask)
 	}
 	return nil
@@ -111,10 +115,16 @@ func (d *Desk) LinkPlace(ctx context.Context, arg string) (project, section stri
 	case errors.Is(err, readmodel.ErrAmbiguous):
 		var names []string
 		low := strings.ToLower(arg)
+		n := 0
 		for _, p := range ps {
 			if strings.Contains(strings.ToLower(p.Name), low) {
-				names = append(names, p.Name)
+				if n++; n <= maxAmbiguousNames {
+					names = append(names, p.Name)
+				}
 			}
+		}
+		if n > maxAmbiguousNames {
+			names = append(names, "…")
 		}
 		return "", "", i18n.Errorf(tLinkAmbiguous, echoLink(arg), strings.Join(names, ", "))
 	case err != nil:

@@ -803,7 +803,9 @@ func (s *Server) writeLinks(ctx context.Context, d *app.Desk, e app.LinkEdit, ou
 	}
 	out.LocalProjectsAdded, out.LocalProjectsRemoved = []string{}, []string{}
 	for _, a := range added {
-		out.LocalProjectsAdded = append(out.LocalProjectsAdded, a.ProjectGID)
+		if len(a.Linked)+len(a.Moved) > 0 { // (listed there already: nothing added)
+			out.LocalProjectsAdded = append(out.LocalProjectsAdded, a.ProjectGID)
+		}
 	}
 	for _, r := range removed {
 		out.LocalProjectsRemoved = append(out.LocalProjectsRemoved, r.ProjectGID)
