@@ -20,7 +20,7 @@ type ListTaskChangesInput struct {
 	After *int64 `json:"after,omitempty" jsonschema:"read the rows after this seq: next_after of the last call (0: from the oldest kept). Leave it out on the first call"`
 	Limit *int   `json:"limit,omitempty" jsonschema:"at most this many rows (1 to 500, default 100)"`
 	// Projects narrows the rows (Issue #292, design 6 章).
-	Projects []string `json:"projects,omitempty" jsonschema:"only the rows of these projects (names or gids; at most 10): their tasks and subtasks. With after, next_after goes past the rows left out (a call may return fewer than limit and has_more)"`
+	Projects []string `json:"projects,omitempty" jsonschema:"only the rows of these projects' tasks and subtasks (names or gids; at most 10); next_after goes past the rows left out (fewer than limit may come, with has_more)"`
 }
 
 // addTaskChangesTool registers list_task_changes.
@@ -30,9 +30,8 @@ func (s *Server) addTaskChangesTool(srv *mcp.Server) {
 			"not Asana's modified_at), op and task_gid. op is task_added (a task of mine came in; project_gids), task_changed (changed: the names of "+
 			"what changed, e.g. due, completed, assignee, projects, tags, custom_fields; other: only Asana's modified_at, e.g. a comment), "+
 			"task_removed (gone from Asana or not shown to me) or write_dropped (a write to Asana was dropped: write_kind, and discard_id, "+
-			"its id in asagao outbox discarded). No names nor texts: read a task with get_task. Changes are recorded by any sync (the user's TUI, "+
-			"asagao sync, the sync tool). Pass next_after as after on the next call to read on: every row comes once, none missed. Start without after "+
-			"(the newest rows and the next_after to go on from). has_more: call again with next_after. gap: rows after your after were dropped "+
+			"its id in asagao outbox discarded). No names nor texts: read a task with get_task. Any sync (the TUI's, asagao sync, the sync tool) records them. "+
+			"Start without after, then pass next_after as after to read on: every row comes once, none missed. has_more: call again with next_after. gap: rows after your after were dropped "+
 			"before you read them: read again the tasks you watch. At most %d rows a call.", app.AsanaChangesMaxLimit)}, s.listTaskChanges)
 }
 

@@ -244,12 +244,11 @@ func stringArgs(v any) []string {
 func (s *Server) addDeskTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "send_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or send a local-only project " +
-			"as a new Asana project with all of its tasks (online only; team picks its team). Use it only when the user asks for it, " +
+			"as a new Asana project with all of its tasks (online only). Use it only when the user asks for it, " +
 			"and call it with dry_run first to show the user what would be sent. A task needs exactly one of project (with section), " +
-			"parent or my_tasks; nothing is guessed, except that a task placed in an Asana project or under an Asana task goes where it is " +
-			"placed when none is given. Its local custom field values go with it where the destination has those fields; the others " +
+			"parent or my_tasks; nothing is guessed, except that a task placed in an Asana project or under an Asana task goes there " +
+			"when none is given. Its local custom field values go with it where the destination has those fields; the others " +
 			"(dropped_fields) and, unless with_subtask_fields, those of tasks that become subtasks stay in its memo task. " +
-			"Comments stay on this computer unless include_comments is true. " +
 			"moved lists where each desk: gid went (use those Asana gids from then on); kept_local what stayed on this computer. " +
 			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
 	addTool(s, srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
@@ -274,7 +273,7 @@ type SendToAsanaInput struct {
 	IncludeComments bool   `json:"include_comments,omitempty" jsonschema:"send the comments too (default false: they stay on this computer)"`
 	DryRun          bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be sent (the tasks, the number of comments and how each starts); change nothing"`
 	// Issue #313: the Asana tasks listed in the local project by reference.
-	IncludeLinks bool `json:"include_links,omitempty" jsonschema:"for a local-only project: also put the Asana tasks listed in it by reference into the new Asana project, in the section of the same name (default false: they are only taken off the local project)"`
+	IncludeLinks bool `json:"include_links,omitempty" jsonschema:"for a local-only project: also put the Asana tasks it lists by reference into the new Asana project, in the section of the same name (default false: they are only taken off it)"`
 	// Issue #151 段 4: the local values of the tasks that go as Asana subtasks.
 	WithSubtaskFields bool `json:"with_subtask_fields,omitempty" jsonschema:"also send the local custom field values of the tasks that become Asana subtasks, putting them in the project of those fields too (default false: kept in the memo task)"`
 }

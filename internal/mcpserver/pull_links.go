@@ -43,13 +43,13 @@ func (s *Server) addPullLinkIndexTool(srv *mcp.Server) {
 			" (the folder asagao mcp --out-dir named; created 0600, replacing only a file written there before) and returns only total and path."
 	}
 	addTool(s, srv, &mcp.Tool{Name: "list_pull_request_links", Annotations: ann,
-		Description: "List every pair of a GitHub pull request and a task in the cache at once (Asana tasks, and local-only tasks desk:…), " +
-			"for an index of which pull request is linked to which task. Each pair: pull (id, repo, number, title, url, state, author, external, missing, " +
-			"pending when the pull request is not fetched yet), task (its gid), link (\"text\": read from the pull request; \"manual\": linked by hand), " +
+		Description: "List every pair of a GitHub pull request and a task (Asana's or desk:…) in the cache at once. " +
+			"Each pair: pull (id, repo, number, title, url, state, author, external, missing, " +
+			"pending: not fetched yet), task (its gid), link (\"text\": read from the pull request; \"manual\": linked by hand), " +
 			"actor (who linked or removed it by hand) and removed (true: removed by hand; get_task does not show it). " +
-			"repos narrows it to those repositories (owner/name; pairs of a pull request not fetched are then left out). " +
-			"Read from the cache only (never GitHub or Asana); none when GitHub is not in use. Ordered by repo, number and task. " +
-			"Without out, a result over 512KB is cut after the pairs that fit, with truncated: true, total and a note. " +
+			"With repos, pairs of a pull request not fetched are left out. " +
+			"From the cache only; none when GitHub is not in use. Ordered by repo, number and task. " +
+			"Without out, a result over 512KB is cut after the pairs that fit (truncated: true, total, note). " +
 			pullTextCaution + outNote}, s.listPullRequestLinks)
 }
 

@@ -16,10 +16,10 @@
 
 ## 2. 文を短くする・測る (段 2、ブランチ `mcp-tool-groups-2`)
 
-- [ ] 2.1 `internal/mcpserver/server.go`: `instructions` を `baseInstructions` と `groupInstructions` に分け、`register.go` の `New` で出している組の段落を足す。design-text.md 3 章の表のとおりに縮める
-- [ ] 2.2 `internal/mcpserver/register.go`: list_tasks・search_tasks の説明 (filterListsNote・GitHub Projects の文を list_tasks だけに)、search_tasks の `inputSchemaWith` の上書きで list_tasks と同じ引数の説明を短く。`tasks.go` の `ListInput`・`SearchInput`・`UpdateTaskInput`・`CreateTaskInput` の `jsonschema` タグ、`batch.go` の `writeBatchDesc` と `writes` の説明 (design-text.md 4 章)
-- [ ] 2.3 `internal/mcpserver/toolsize_test.go` (新): `TestToolListBudget` (design-text.md 5 章)。`instructions_test.go` (新): 安全の鍵と組の段落 (design-text.md 6 章)
-- [ ] 2.4 文書: `docs/mcp.md` の「## instructions」を既定の全文と組ごとの段落に、英語版。`TestDocsHaveInstructions` を直す
+- [x] 2.1 `internal/mcpserver/server.go`: `instructions` を `baseInstructions` と `groupInstructions` に分け、`register.go` の `New` で出している組の段落を足す。design-text.md 3 章の表のとおりに縮める
+- [x] 2.2 `internal/mcpserver/register.go`: list_tasks・search_tasks の説明 (filterListsNote・GitHub Projects の文を list_tasks だけに)、search_tasks の `inputSchemaWith` の上書きで list_tasks と同じ引数の説明を短く。`tasks.go` の `ListInput`・`SearchInput`・`UpdateTaskInput`・`CreateTaskInput` の `jsonschema` タグ、`batch.go` の `writeBatchDesc` と `writes` の説明 (design-text.md 4 章)
+- [x] 2.3 `internal/mcpserver/toolsize_test.go` (新): `TestToolListBudget` (design-text.md 5 章)。`instructions_test.go` (新): 安全の鍵と組の段落 (design-text.md 6 章)
+- [x] 2.4 文書: `docs/mcp.md` の「## instructions」を既定の全文と組ごとの段落に、英語版。`TestDocsHaveInstructions` を直す
 - [ ] 2.5 リリースノートの文案 (下) を、リーダーに報告で渡す
 
 ## リリースノートの文案 (v0.15.0、Changes の先頭)

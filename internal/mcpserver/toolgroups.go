@@ -136,6 +136,21 @@ func (t *ToolSet) Lists(tool string) bool {
 	return t == nil || t.tools[tool]
 }
 
+// listsGroup reports whether t lists any tool of the group g (a tool named alone, or
+// added by --allow-write, counts): the instructions then say g's paragraph. A nil t lists
+// every group.
+func (t *ToolSet) listsGroup(g string) bool {
+	if t == nil || t.groups[g] {
+		return true
+	}
+	for tool := range t.tools {
+		if toolGroups[tool] == g {
+			return true
+		}
+	}
+	return false
+}
+
 // HasCore reports whether the core group is named (all names it too).
 func (t *ToolSet) HasCore() bool { return t == nil || t.groups["core"] }
 

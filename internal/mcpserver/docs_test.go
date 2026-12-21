@@ -202,11 +202,32 @@ func TestDocsHaveInstructions(t *testing.T) {
 	}
 	for _, d := range mcpDocs {
 		section := docSection(readDoc(t, d.path), d.instructions)
-		if !strings.Contains(section, "```text\n"+instructions+"\n```") {
-			t.Errorf("%s's ## %s does not have the server's instructions as they are (copy them from internal/mcpserver/server.go)", d.path, d.instructions)
+		// the default server's (core only, Issue #314) in full
+		if !strings.Contains(section, "```text\n"+baseInstructions+"\n```") {
+			t.Errorf("%s's ## %s does not have the default server's instructions as they are (copy baseInstructions from internal/mcpserver/server.go)", d.path, d.instructions)
+		}
+		// each group's paragraph, under a heading naming the group
+		for _, g := range groupOrder {
+			p, ok := groupInstructions[g]
+			if !ok {
+				continue
+			}
+			heading := "### `" + g + "`"
+			at := strings.Index(section, heading)
+			if at < 0 {
+				t.Errorf("%s's ## %s has no heading %s for the group's paragraph", d.path, d.instructions, heading)
+				continue
+			}
+			rest := section[at+len(heading):]
+			if next := strings.Index(rest, "\n### "); next >= 0 {
+				rest = rest[:next]
+			}
+			if !strings.Contains(rest, "```text\n"+strings.TrimPrefix(p, "\n")+"\n```") {
+				t.Errorf("%s's %s does not have the group's paragraph as it is (groupInstructions in internal/mcpserver/server.go)", d.path, heading)
+			}
 		}
 		// and those of --pull-only, all of them (Issue #272, design.md 3.4)
-		if !strings.Contains(section, "```text\n"+pullOnlyInstructions(instructions)+"\n```") {
+		if !strings.Contains(section, "```text\n"+pullOnlyInstructions(baseInstructions)+"\n```") {
 			t.Errorf("%s's ## %s does not have the --pull-only server's instructions as they are", d.path, d.instructions)
 		}
 	}
