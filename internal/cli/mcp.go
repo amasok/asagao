@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,7 +22,7 @@ import (
 func (a *app) mcpCmd() *cobra.Command {
 	var readOnly, pullOnly, requireConfirm bool
 	var outDir, toolPrefix string
-	var allowWrite []string
+	var allowWrite, tools []string
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Run as an MCP server (stdio)",
@@ -33,6 +34,13 @@ To register it (Claude Code):
   claude mcp add -s user asana -- asagao mcp --pull-only   # writes are queued, never sent (you send them with asagao sync)
   claude mcp add -s user asana -- asagao mcp --require-confirm   # custom fields and comments need a dry run's confirm token
   claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR' --allow-write add_comment
+
+By default only the core tools are listed (27: reading and writing tasks, comments, the local
+thread, approvals, pull request links). --tools (or [mcp] tools in config.toml) picks the groups:
+  claude mcp add -s user asana -- asagao mcp --tools core,time,view
+Groups: core, project, local, template, time, tag, view, agent_chat, inbox, attachment,
+comment_edit, github, outbox, goal; a tool's name adds that tool; all lists every tool.
+A tool not listed is refused when called. --tools replaces [mcp] tools.
 
 With --allow-write (any number of times), only the writes named are allowed; the other write tools are not listed
 and are refused. Each value is a write tool (add_comment), update_task:<argument> (update_task:completed), or
@@ -93,6 +101,11 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 			if err != nil {
 				return allowWritePrefixed(err, prefix, allowWrite)
 			}
+			// --tools, else [mcp] tools, else core (Issue #314, design.md 2.1, 3.2)
+			toolSet, err := a.mcpToolSet(cmd.Flags().Changed("tools"), tools, allow, prefix, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
 			var out *privfile.Dir
 			if outDir != "" { // checked before anything starts: a wrong folder stops here
 				if out, err = privfile.OpenDir(outDir, xdg.OwnDirs()); err != nil {
@@ -104,7 +117,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 				return err
 			}
 			defer st.Close()
-			s := a.mcpServer(mcpOptions{readOnly: readOnly, pullOnly: pullOnly, requireConfirm: requireConfirm, allow: allow, out: out, toolPrefix: prefix})
+			s := a.mcpServer(mcpOptions{readOnly: readOnly, pullOnly: pullOnly, requireConfirm: requireConfirm, allow: allow, out: out, toolPrefix: prefix, tools: toolSet})
 			s.App = st.App
 			// The connection outlives the tool call that makes it, so it lives with the
 			// server's context, not the request's (token refresh may write to 1Password).
@@ -129,6 +142,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 	cmd.Flags().BoolVar(&pullOnly, "pull-only", false, "Send nothing to Asana or GitHub: the writes are only queued (you send them with asagao sync or the TUI) and sync only fetches; the tools that write Asana at once are hidden")
 	// StringArray, not StringSlice: a value's commas separate fields, not values
 	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
+	cmd.Flags().StringArrayVar(&tools, "tools", nil, "List only these groups of tools (repeatable, or joined by \",\"): core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal, a tool's name, or all (default: [mcp] tools, else core)")
 	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "Start the names of the tools and prompts the client sees with this (a-z, 0-9 and _, at most 16 characters; e.g. asagao_). --allow-write and the record of the writes keep the names without it")
 	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
 	// --require-approval is the root's flag (Issue #250): asagao mcp --require-approval reads it as before.
@@ -141,6 +155,49 @@ type mcpOptions struct {
 	allow                              *mcpserver.WriteAllow
 	out                                *privfile.Dir
 	toolPrefix                         mcpserver.ToolPrefix
+	tools                              *mcpserver.ToolSet // nil: every tool
+}
+
+// mcpToolSet is the tools asagao mcp lists (Issue #314, design.md 2.1): --tools when it is
+// given (flagSet; [mcp] tools is not read then), else [mcp] tools, else core. The write
+// tools --allow-write names are added whatever their group, each said on stderr, and a
+// set without core is said too (it does not stop the server).
+func (a *app) mcpToolSet(flagSet bool, flag []string, allow *mcpserver.WriteAllow, prefix mcpserver.ToolPrefix, stderr io.Writer) (*mcpserver.ToolSet, error) {
+	var set *mcpserver.ToolSet
+	var err error
+	switch {
+	case flagSet:
+		if set, err = mcpserver.ParseToolSet(flag); err != nil {
+			return nil, toolsPrefixed(err, prefix, flag)
+		}
+	case a.cfg.MCP.Tools != nil:
+		values := *a.cfg.MCP.Tools
+		if set, err = mcpserver.ParseToolSetConfig(values); err != nil {
+			return nil, toolsPrefixed(err, prefix, values)
+		}
+	default:
+		set, _ = mcpserver.ParseToolSet([]string{"core"})
+	}
+	for _, tool := range set.AddAllowed(allow) {
+		fmt.Fprintln(stderr, tMCPToolsAllowAdded.F(a.lang, tool, mcpserver.ToolGroup(tool)))
+	}
+	if !set.HasCore() {
+		fmt.Fprintln(stderr, tMCPToolsNoCore.In(a.lang))
+	}
+	return set, nil
+}
+
+// toolsPrefixed is err of ParseToolSet, or the error that a value is a tool by its name
+// with --tool-prefix (design.md 2.2): --tools takes the names without it.
+func toolsPrefixed(err error, prefix mcpserver.ToolPrefix, values []string) error {
+	for _, raw := range values {
+		for _, v := range strings.Split(raw, ",") {
+			if name, ok := prefix.InternalTool(strings.TrimSpace(v)); ok {
+				return i18n.Errorf(tMCPToolsPrefixed, name)
+			}
+		}
+	}
+	return err
 }
 
 // allowWritePrefixed is err of ParseAllowWrite, with a sentence when a value is a tool
@@ -205,5 +262,7 @@ func (a *app) mcpServer(o mcpOptions) *mcpserver.Server {
 		AllowWrite: o.allow,
 		// the names the client sees and calls (Issue #258)
 		ToolPrefix: o.toolPrefix,
+		// the groups of tools listed (Issue #314)
+		Tools: o.tools,
 	}
 }

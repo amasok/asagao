@@ -143,9 +143,9 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 | 見る | サイドバーの「⌂ ローカル」 | `task list --where local`、`search --where local` | `list_tasks` / `search_tasks` に `where: "local"` |
 | 変える | `x`・`e`・`space d`・`m`・`c`・`p` など | `task complete`・`task move`・`comment add` など（`desk:` の gid をそのまま） | `update_task`・`move_task`・`add_comment` など |
 | Asana に上げる | `~`（`space ^`） | `task send <desk:…> --project <p>`（`--dry-run` で確かめる） | `send_to_asana`（先に `dry_run: true`） |
-| GitHub に送る | `~`（`space ^`）で「◇ GitHub」の Project | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（先に `dry_run: true`、返った `confirm` を付ける） |
+| GitHub に送る | `~`（`space ^`）で「◇ GitHub」の Project | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（組 github。先に `dry_run: true`、返った `confirm` を付ける） |
 | ローカルのプロジェクトを上げる | サイドバーで `~` | `project send <ローカル> [--team]` | `send_to_asana` にプロジェクトの gid |
-| Asana のタスクを写す | Asana のタスクで `~` →「ローカルに写す」 | `task copy-local <gid>` | `copy_to_local` |
+| Asana のタスクを写す | Asana のタスクで `~` →「ローカルに写す」 | `task copy-local <gid>` | `copy_to_local`（組 local。[道具の組](mcp.md#道具の組tools)） |
 | Asana から移す | `~` →「ローカルに移す」（オンラインのみ） | `task copy-local <gid> --remove-from-asana --yes` | なし（`copy_to_local` のあと `delete_task`） |
 | Asana のタスクを並べる（参照） | Asana のタスクで `~` →「⌂ ローカルのプロジェクトに並べる」（印を付けたものもまとめて） | `task link <gid>... --project <ローカル> [--section]` | `update_task` に `add_local_projects` |
 | 並べたものを外す | 参照の行で `space Z`（または `~` →「この窓口から外す」） | `task unlink <gid>... [--project <ローカル>]` | `update_task` に `remove_local_projects` |

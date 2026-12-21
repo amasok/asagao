@@ -3,7 +3,8 @@
 Claude Code などの MCP クライアントから、キャッシュの検索や、タスクの作成・完了・コメントができます。
 
 ```sh
-claude mcp add asana -- asagao mcp               # 読み書き
+claude mcp add asana -- asagao mcp               # 読み書き（既定は core の組の道具だけ）
+claude mcp add -s user asana -- asagao mcp --tools core,time,view   # 使う組を足す（下の節）
 claude mcp add asana -- asagao mcp --read-only   # 読み取りだけ
 claude mcp add -s user asana -- asagao mcp --pull-only   # 書けるが送らない（送るのは利用者の同期）
 claude mcp add -s user asana -- asagao mcp --require-confirm   # カスタムフィールドとコメントに確認札を必須にする
@@ -28,7 +29,57 @@ flowchart LR
 - TUI でできる操作は、MCP でもすべてできます（表示の切り替えなど画面の操作と、Asana のタスクをローカルに「移す」を除く）。
 - エージェントの作業メモは、Asana に送らない[ローカルだけのタスク](local.md)（gid が `desk:…`）に置けます（[下の説明](#ローカルのタスク)）。
 
-目次: [ツール](#ツール) / [ローカルのタスク](#ローカルのタスク) / [書き込みを絞る](#書き込みを絞るallow-write) / [何も送らない](#何も送らないpull-only) / [道具名に接頭辞を付ける](#道具名に接頭辞を付けるtool-prefix) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
+目次: [道具の組](#道具の組tools) / [ツール](#ツール) / [ローカルのタスク](#ローカルのタスク) / [書き込みを絞る](#書き込みを絞るallow-write) / [何も送らない](#何も送らないpull-only) / [道具名に接頭辞を付ける](#道具名に接頭辞を付けるtool-prefix) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
+
+## 道具の組（`--tools`）
+
+道具の一覧（`tools/list`）は、エージェントが毎回読むので、大きいと会話の場所を取ります。そのため道具を組に分け、既定では **core の組（27 個）だけ**を出します。ほかの組は `--tools`（か config.toml の `[mcp] tools`）で足します。
+
+```sh
+claude mcp add -s user asana -- asagao mcp --tools core,time,view   # core と時間の記録とビュー
+claude mcp add -s user asana -- asagao mcp --tools all              # 全部（前の版と同じ）
+```
+
+```toml
+[mcp]
+tools = ["core", "view"]
+```
+
+| 組 | 道具 | 理由 |
+|---|---|---|
+| core | `list_tasks` `search_tasks` `get_task` `list_projects` `get_project` `list_users` `sync` `sync_status` `get_context` `get_attachment` `list_local_activity` `list_task_changes` `create_task` `update_task` `move_task` `add_comment` `add_local_comment` `get_local_thread` `send_comment_to_asana` `send_to_asana` `write_batch` `delete_task` `list_approvals` `get_approval` `open_in_tui` `link_pull_request` `list_pull_request_links` | タスクを読み書きする、コメント、ローカルの会話、承認、PR を結ぶ。ふだんの作業に要るもの |
+| project | `create_project` `update_project` `update_project_custom_fields` `update_project_brief` `create_status_update` `duplicate_project` `duplicate_task` `create_section` `rename_section` `move_section` `delete_section` `set_parent` | プロジェクトとセクション、タスクの組み立て |
+| local | `copy_to_local` `delete_local_project` | ローカルのプロジェクトを作る・消す |
+| template | `list_project_templates` `list_task_templates` `create_task_from_template` `create_project_from_template` | テンプレート |
+| time | `list_time_entries` `add_time_entry` `update_time_entry` `delete_time_entry` | 時間の記録（プランが出すときだけ） |
+| tag | `list_tags` `update_tag` `delete_tag` | タグ |
+| view | `list_views` `save_view` `delete_view` `list_saved_searches` `run_saved_search` `list_my_sections` | ビュー・保存した検索・My Tasks のセクション |
+| agent_chat | `list_agent_chats` `get_agent_chat` `apply_agent_chat_proposals` | TUI・CLI でエージェントに聞いた会話 |
+| inbox | `list_inbox` `mark_notifications` | 受信箱 |
+| attachment | `upload_attachment` `delete_attachment` | 添付を足す・消す（読むのは core の `get_attachment`） |
+| comment_edit | `update_comment` `delete_comment` | 自分のコメントを直す・消す |
+| github | `send_to_github` `get_pull_request_reviews` `unlink_pull_request` | GitHub に送る、PR のレビュー、組を外す |
+| outbox | `resolve_outbox` | 送れなかった変更の片付け（利用者がすることが多い） |
+| goal | `list_goals` `get_goal` `list_portfolios` `get_portfolio` | ゴールとポートフォリオ（プランが出すときだけ） |
+
+- 値は、組の名前・道具の名前・`all` です。`--tools` はくり返しても、`,` でつないでも書けます。書いた組の道具と、書いた道具を合わせて出します。`core` は自動では入りません（読むだけの道具に絞る使い方もあるため）。core を書かずに起動すると、標準エラーに 1 行出します（止めません）。
+- 決め方: `--tools` が 1 つでもあれば、それだけを使います（`[mcp] tools` は読みません）。無ければ `[mcp] tools`、それも無ければ core です。
+- 知らない名前・空の値・`[mcp] tools = []`・`--tool-prefix` の付いた名前（`asagao_list_tags`）・無くした道具の名前（`get_project_brief`）では起動しません（終了コード 1）。
+- 出していない道具を名前で呼ばれたら、何もせずに道具のエラーで断ります: `save_view is not on this server: its group "view" is not enabled. Nothing was done. If the user needs it, ask the user to add "view" to asagao mcp --tools (or [mcp] tools in config.toml) and restart the server; do not change the settings yourself.` Asana・GitHub に書く道具なら、[書き込みの記録](#書き込みの記録)に `reason.code` が `tool_not_listed` の `refused` の行を書きます。
+- `get_project_brief` は `get_project` の `brief` にまとめました。呼ぶと、`brief` を読むよう案内します。
+- ほかの絞り込みと重ねたときは、どれにも外されない道具だけを出します。呼ばれたときは、今までの断りを先に返し、組の断りは最後です。
+
+| 仕組み | 外すもの | 呼ばれたとき |
+|---|---|---|
+| `--read-only` | 書き込みの道具 | 知らない道具（SDK のエラー） |
+| `--pull-only` | すぐ Asana に書く 3 つ | `pull_only` |
+| 承認必須 | どの引数でも断られる 4 つ（[承認待ち](#承認待ちwrite-approval)） | 今までの承認の断り |
+| `--allow-write` | 許していない書き込み | 許していない（`not_allowed`） |
+| `--tools` | 出していない組の道具 | `tool_not_listed` |
+
+- `--allow-write` に書いた書き込みの道具は、組によらず一覧に足します（起動のときに標準エラーに 1 行）。`--allow-write save_view` で登録していれば、`--tools` を書かなくても `save_view` は使えます。
+- `write_batch`（core）の中の書き込みは、組では断りません（`set_parent` は project の組ですが、`write_batch` の中では使えます）。書き込みを許すかどうかは `--allow-write` が決めます。
+- `--tools` は起動の引数なので、`-s user`（利用者の設定）で登録すればエージェントは変えられません。config.toml はエージェントが書けることもあるので、境目にしたいならフラグで `-s user` に登録してください。
 
 ## ツール
 
@@ -54,8 +105,7 @@ flowchart LR
 | `list_pull_request_links` | キャッシュにある PR とタスクの組を 1 回で全部（手で外した組も `removed: true` で）。`repos`（`owner/name`、100 個まで）で絞る。GitHub・Asana に問い合わせない。`--read-only` でも使える（[GitHub の PR](#github-の-pr)） |
 | `get_attachment` | 添付ファイル。画像は画像として返すので、AI が中身を見られる |
 | `list_projects` | プロジェクトとセクション（お気に入り → チームの順。`team` で絞る。タスクをまだ取っていないものは `unfetched: true`）。ローカルのプロジェクトは Asana のあとに `local_only: true` と `open_tasks` 付きで、同期している GitHub の Project はその後に `github` 付きで出る |
-| `get_project` | プロジェクトの説明（マークダウン）・オーナー・期間・色・進み具合・ブリーフ・セクション・メンバー・ステータス更新・カスタムフィールド（`include_available_fields` で追加できるワークスペースのフィールドも）。ローカルのプロジェクトなら、名前・セクション・件数。GitHub の Project なら `github`（owner・番号・URL・フィールド・Item の数） |
-| `get_project_brief` | プロジェクトブリーフをマークダウンで取る |
+| `get_project` | プロジェクトの説明（マークダウン）・オーナー・期間・色・進み具合・ブリーフ（`brief`。`state` は `none`・`available`・`unavailable`・`empty`（まだ取っていない）、`pending` は未送信の変更。本文は `markdown` で、表などの ```` ```asana-html ```` の囲みは `update_project_brief` に渡すときそのまま残す）・セクション・メンバー・ステータス更新・カスタムフィールド（`include_available_fields` で追加できるワークスペースのフィールドも）。ローカルのプロジェクトなら、名前・セクション・件数。GitHub の Project なら `github`（owner・番号・URL・フィールド・Item の数） |
 | `list_my_sections` | My Tasks のセクション（今日・今週・あとで など）を順に。`move_task` の `my_tasks: true` で移すときに使う |
 | `list_tags` | タグとタスク数 |
 | `list_users` | ワークスペースのメンバー（担当者の指定に使う） |
@@ -193,12 +243,12 @@ flowchart LR
 設定 `[audit] file` を書くと、道具が Asana と GitHub に書いた変更を 1 行 1 件の JSON で記録します（[書き込みを記録する](setup.md#書き込みを記録する任意)）。行の `by` は `mcp:<クライアントの名前>`、`tool` は道具の名前です。記録を読む道具はありません（エージェントに記録を返さないため）。
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
-- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）と、積まれた変更を捨てる `resolve_outbox` の `discard`・`keep_remote` を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らないpull-only)）。
+- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）と、積まれた変更を捨てる `resolve_outbox` の `discard`・`keep_remote` を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らないpull-only)）。`--tools` で出していない組の道具を断ったときは、`reason.code` が `tool_not_listed` の行です（[道具の組](#道具の組tools)）。
 - `save_view`・`delete_view` は、保存・削除したときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。`--allow-write` で許していないときも含め、断ったときの行は書きません。
 
 ### 承認待ち（`[write] approval`）
 
-設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）・`lane`（レーンがあるとき）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。プロジェクト・テンプレートの作成、複製、`resolve_outbox` は断ります。
+設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）・`lane`（レーンがあるとき）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。どの引数でも断られる 4 つ（`resolve_outbox`・`create_task_from_template`・`create_project_from_template`・`duplicate_project`）は、起動のときに承認必須なら一覧に出さず（`--tools all` でも）、名前で呼ばれたら今までと同じ断りを返します（起動の後に承認必須が外れていたら、起動し直すと出ることを足します）。すぐ Asana に書くほかの操作（Asana のプロジェクトの作成・アーカイブ・メンバーの変更）は、一覧に残り、呼ぶと断ります。
 
 `save_view`・`delete_view` はローカルのファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に残します（残せないときは上書き・削除しません）。
 
@@ -464,7 +514,7 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 
 ## 書き込みを絞る（`--allow-write`）
 
-コンテナや sandbox の中のエージェントに渡すときなど、書ける範囲を決めておきたいときは、起動の引数 `--allow-write` で許す書き込みを並べます。書いたものだけを許し、ほかの書き込みの道具は一覧に出さず、名前で呼ばれても断ります。読み取りの道具と `sync` は、許さなくても使えます。
+コンテナや sandbox の中のエージェントに渡すときなど、書ける範囲を決めておきたいときは、起動の引数 `--allow-write` で許す書き込みを並べます。書いたものだけを許し、ほかの書き込みの道具は一覧に出さず、名前で呼ばれても断ります。読み取りの道具と `sync` は、許さなくても使えます。`--allow-write` に書いた書き込みの道具は、`--tools` で出していない組のものでも一覧に出します（[道具の組](#道具の組tools)）。
 
 ```sh
 # PR の欄への追記と、ステータスの欄の変更だけ
@@ -565,7 +615,7 @@ claude mcp add -s user asana -- asagao mcp --pull-only --allow-write add_local_c
 
 - 書き込みの道具は今までどおり出し、キャッシュと未送信の変更に積むだけにします。返事は `sent: false` と、利用者が同期したとき（TUI か `asagao sync`）に送られる、という `note` です。`send_to_asana`（タスク）・`send_to_github`・`send_comment_to_asana` も積むだけで、送るのは利用者の同期です。
 - `sync` は、`pull_only` を付けなくても取り込むだけです。利用者が TUI・CLI で積んだ変更も、このサーバーの書き込みも送りません。残した数は `note` に出ます。
-- 未送信の変更を通らずにすぐ Asana に書く道具（`create_task_from_template`・`create_project_from_template`・`duplicate_project`）は一覧に出さず、名前で呼ばれても何も書かずに断ります（記録の `reason.code` は `pull_only`）。ほかにもすぐ Asana に書く操作（ローカルのプロジェクトを送る `send_to_asana`、プロジェクトのアーカイブ・メンバーの変更、プロジェクトの作成）は、呼べても断ります。
+- 未送信の変更を通らずにすぐ Asana に書く道具（`create_task_from_template`・`create_project_from_template`・`duplicate_project`）は一覧に出さず、名前で呼ばれても何も書かずに断ります（記録の `reason.code` は `pull_only`）。`--tools` で組を出していても同じで、この断りが組の断りより先です。ほかにもすぐ Asana に書く操作（ローカルのプロジェクトを送る `send_to_asana`、プロジェクトのアーカイブ・メンバーの変更、プロジェクトの作成）は、呼べても断ります。
 - `resolve_outbox` の `retry`・`keep_local` は積み直すだけなので使えます。積まれた変更を送らずに捨てる `discard`・`keep_remote` は、利用者の変更を消してしまうので断ります（記録の `reason.code` は `pull_only`）。捨てるかどうかは、利用者が TUI か `asagao outbox discard`・`asagao outbox resolve` で決めます。
 - 送らない守りは、Asana・GitHub への接続の側に置いています。返事を作る所の分かれ道を忘れても送られません。
 - `--allow-write` と一緒に使えます。`--allow-write` で上の 3 つを名指しすると、起動のときに断ります（許しても使えないため）。`--read-only` と一緒には使えません（`--read-only` も何も送りません。書き込みの道具が要らなければ `--read-only` だけを付けます）。
@@ -788,7 +838,7 @@ Asana tasks from a local cache that asagao keeps in sync.
 - This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and
   returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
   and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
-  Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
+  Writes that go to Asana at once (creating an Asana project, archiving one, changing its members) are refused.
   To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
   the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
   of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.

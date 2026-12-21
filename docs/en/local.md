@@ -147,9 +147,9 @@ When AI changes a task, the TUI notices within 2 seconds, reads it again, and sh
 | See them | "⌂ Local" in the sidebar | `task list --where local`, `search --where local` | `where: "local"` in `list_tasks` / `search_tasks` |
 | Change them | `x`, `e`, `space d`, `m`, `c`, `p` and so on | `task complete`, `task move`, `comment add` and so on (with the `desk:` gid as it is) | `update_task`, `move_task`, `add_comment` and so on |
 | Send to Asana | `~` (`space ^`) | `task send <desk:…> --project <p>` (check with `--dry-run`) | `send_to_asana` (first with `dry_run: true`) |
-| Send to GitHub | A Project under "◇ GitHub" with `~` (`space ^`) | `task send <desk:…> --github-project <owner/number>` (check with `--dry-run`) | `send_to_github` (first with `dry_run: true`, then with the `confirm` returned) |
+| Send to GitHub | A Project under "◇ GitHub" with `~` (`space ^`) | `task send <desk:…> --github-project <owner/number>` (check with `--dry-run`) | `send_to_github` (group github; first with `dry_run: true`, then with the `confirm` returned) |
 | Send a local project | `~` in the sidebar | `project send <local> [--team]` | The project's gid in `send_to_asana` |
-| Copy an Asana task | `~` on an Asana task → "Copy it here (keep it in Asana)" | `task copy-local <gid>` | `copy_to_local` |
+| Copy an Asana task | `~` on an Asana task → "Copy it here (keep it in Asana)" | `task copy-local <gid>` | `copy_to_local` (group local; [Tool groups](mcp.md#tool-groups---tools)) |
 | Move from Asana | `~` → "Move it here (delete it from Asana)" (online only) | `task copy-local <gid> --remove-from-asana --yes` | None (`delete_task` after `copy_to_local`) |
 | List an Asana task (by reference) | `~` on an Asana task → "⌂ List in a local project" (the marked ones too) | `task link <gid>... --project <local> [--section]` | `update_task` with `add_local_projects` |
 | Take a listed task off | `space Z` on the reference's row (or `~` → "Take it off this project") | `task unlink <gid>... [--project <local>]` | `update_task` with `remove_local_projects` |

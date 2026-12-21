@@ -8,7 +8,7 @@ Features you can use from any of the TUI, the CLI and MCP. Custom types, time tr
 | [Time tracking](#time-tracking) | Paid (from Advanced) | `space h` | `time` | `*_time_entry` |
 | [Templates](#templates) | Depends on the plan | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [Saved searches](#saved-searches) | Any | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
-| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` / `list_tasks`' `view` |
+| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` (group view; [Tool groups](mcp.md#tool-groups---tools)) / `list_tasks`' `view` |
 
 ## Custom types
 

@@ -173,6 +173,10 @@ type MCPConfig struct {
 	// UploadDirs are folders (besides the current folder, ~/Downloads and ~/Desktop) whose
 	// files the MCP tool upload_attachment may send to Asana. "~/" is the home folder.
 	UploadDirs []string `toml:"upload_dirs"`
+	// Tools are the groups and tools asagao mcp lists (Issue #314) when --tools is not
+	// given: nil when [mcp] tools is not written (core then), an empty list when it is
+	// written empty (an error).
+	Tools *[]string `toml:"tools,omitempty"`
 }
 
 // ExpandedUploadDirs returns [mcp] upload_dirs with "~" replaced by the home folder.

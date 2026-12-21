@@ -8,7 +8,7 @@ TUI・CLI・MCP のどこからでも使える機能です。カスタムタイ�
 | [タイムトラッキング](#タイムトラッキング) | 有料（Advanced から） | `space h` | `time` | `*_time_entry` |
 | [テンプレート](#テンプレート) | プランによる | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [保存した検索](#保存した検索) | どれでも | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
-| [プロジェクトの名前付きビュー](#プロジェクトの名前付きビュー) | どれでも | タブの行（`1`〜`9`・`` ` ``） | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` / `list_tasks` の `view` |
+| [プロジェクトの名前付きビュー](#プロジェクトの名前付きビュー) | どれでも | タブの行（`1`〜`9`・`` ` ``） | `views` / `task list --view` | `list_views` / `save_view` / `delete_view`（組 view。[道具の組](mcp.md#道具の組tools)）/ `list_tasks` の `view` |
 
 ## カスタムタイプ
 

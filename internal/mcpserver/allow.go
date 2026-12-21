@@ -53,6 +53,47 @@ var pullOnlyHidden = map[string]bool{
 	"create_task_from_template": true, "create_project_from_template": true, "duplicate_project": true,
 }
 
+// approvalHidden are the write tools a server whose writes waited for approval when it
+// started does not list (Issue #314, design.md 4): with approvals required they are
+// refused whatever their arguments (resolve_outbox: app.RefuseWhenApproving; the others
+// write Asana at once, approval.ErrDirect). They are refused by name, writing nothing.
+var approvalHidden = map[string]bool{
+	"resolve_outbox": true, "create_task_from_template": true, "create_project_from_template": true,
+	"duplicate_project": true,
+}
+
+// refuseApprovalHidden is the answer to a call of a tool approvalHidden hides, by name
+// (design.md 4): the refusal the tool itself gives with approvals required, without
+// calling it, and its refused line as then. When the writes no longer wait for approval,
+// it adds that restarting the server lists the tool. nil: the call goes on.
+func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolRequest) *mcp.CallToolResult {
+	if !s.approvalNoted || call.Params == nil || !approvalHidden[call.Params.Name] {
+		return nil
+	}
+	tool := call.Params.Name
+	err := app.ErrApprovalDirect
+	if tool == "resolve_outbox" {
+		err = app.ErrApprovalRequired
+	}
+	notes := &auditNotes{}
+	ctx = s.auditCall(ctx, tool, s.Lane, notes)
+	text := localize(s.Lang, err).Error()
+	if !s.approvalRequired() {
+		text += " " + tNoteApprovalNoLonger.In(s.Lang)
+	}
+	if _, remote := remoteWriteTools[tool]; !remote {
+		// resolve_outbox: auditDone writes no line for it (as its --pull-only refusal)
+		s.refused(ctx, tool, "", call, err, nil)
+	}
+	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
+		text += "\n" + note
+	}
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+}
+
+var tNoteApprovalNoLonger = i18n.New("(承認必須でなくなったので、サーバーを起動し直すと出ます)",
+	"(Writes no longer require approval: restarting the server lists this tool.)")
+
 // PullOnlyError is a call of a tool --pull-only hides (pullOnlyHidden): nothing was
 // written. It is readmodel.ErrPullOnly (RefusalCode: pull_only).
 type PullOnlyError struct{ Tool string }
@@ -277,7 +318,7 @@ func allowableArgs() []string {
 // --allow-write does not take one (a test keeps it right).
 var readTools = map[string]bool{
 	"list_tasks": true, "search_tasks": true, "get_task": true, "get_local_thread": true, "get_attachment": true,
-	"list_projects": true, "list_users": true, "get_project": true, "get_project_brief": true,
+	"list_projects": true, "list_users": true, "get_project": true,
 	"list_my_sections": true, "list_tags": true, "sync_status": true, "get_pull_request_reviews": true, "list_pull_request_links": true,
 	"list_inbox": true, "list_goals": true, "get_goal": true, "list_portfolios": true, "get_portfolio": true,
 	"list_saved_searches": true, "run_saved_search": true, "get_context": true, "list_time_entries": true,

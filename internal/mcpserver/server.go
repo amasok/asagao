@@ -168,6 +168,10 @@ type Server struct {
 	// nil allows every write. The write tools it does not allow are not listed and are
 	// refused by name.
 	AllowWrite *WriteAllow
+	// Tools is `asagao mcp --tools` or [mcp] tools (Issue #314, toolgroups.go): the tools
+	// listed; the others registered are refused by name. nil lists every tool (asagao mcp
+	// gives core when neither is set).
+	Tools *ToolSet
 	// CacheDir is where files to upload are copied before sending.
 	CacheDir string
 	// Upload limits which files upload_attachment may send (nothing when empty).

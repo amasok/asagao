@@ -253,6 +253,29 @@ func TestMCPUploadDirs(t *testing.T) {
 	}
 }
 
+// [mcp] tools (Issue #314): not written is nil (core then), written empty is an empty list
+// (refused when the server starts), and the values are kept as written.
+func TestMCPTools(t *testing.T) {
+	for _, tc := range []struct {
+		toml string
+		want []string // nil: not set
+	}{
+		{"[mcp]\nupload_dirs = []\n", nil},
+		{"", nil},
+		{"[mcp]\ntools = []\n", []string{}},
+		{"[mcp]\ntools = [\"core\", \"time,view\"]\n", []string{"core", "time,view"}},
+	} {
+		cfg := Default()
+		if err := parse([]byte(tc.toml), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		got := cfg.MCP.Tools
+		if (got == nil) != (tc.want == nil) || got != nil && strings.Join(*got, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("%q: tools = %v, want %v", tc.toml, got, tc.want)
+		}
+	}
+}
+
 // The default 1Password item falls back to the one of the former name; an item set in
 // config.toml (whatever its name) does not.
 func TestOnePasswordLegacyItem(t *testing.T) {

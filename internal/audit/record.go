@@ -69,8 +69,9 @@ const (
 	ReasonConfirmMismatch = "confirm_mismatch"
 	ReasonPlan            = "plan"
 	ReasonOffline         = "offline"
-	ReasonNotAllowed      = "not_allowed" // asagao mcp --allow-write does not allow it (Issue #188)
-	ReasonPullOnly        = "pull_only"   // asagao mcp --pull-only sends nothing (Issue #272)
+	ReasonNotAllowed      = "not_allowed"     // asagao mcp --allow-write does not allow it (Issue #188)
+	ReasonPullOnly        = "pull_only"       // asagao mcp --pull-only sends nothing (Issue #272)
+	ReasonToolNotListed   = "tool_not_listed" // asagao mcp --tools does not list it (Issue #314)
 	ReasonOther           = "other"
 )
 

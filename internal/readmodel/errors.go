@@ -59,6 +59,9 @@ var (
 	// ErrPullOnly is returned by Push on a sync that only pulls, and by what writes Asana or
 	// GitHub on a server that sends nothing (`asagao mcp --read-only` or `--pull-only`).
 	ErrPullOnly = errors.New("this server sends nothing (--read-only or --pull-only): queued changes are not sent; the user's sync (the TUI or `asagao sync`) sends them")
+	// ErrToolNotListed is a call of a tool the MCP server does not list (its group is not
+	// enabled, `asagao mcp --tools`, Issue #314): nothing was done.
+	ErrToolNotListed = errors.New("this tool is not on this server (its group is not enabled: asagao mcp --tools)")
 	// ErrNotSettled reports that a task a send may have made was not found, but so soon
 	// after it was sent that Asana may not list it yet: look again later.
 	ErrNotSettled = i18n.Errorf(tNotSettled)

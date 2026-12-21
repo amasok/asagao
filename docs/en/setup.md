@@ -148,6 +148,21 @@ enabled = true   # false by default; settings that cannot be read, are wrong or 
 
 You register a passkey with `!` then `P` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
 
+## Choose the MCP tools (optional)
+
+The MCP server (`asagao mcp`) lists only the core group's tools by default (27: reading and writing tasks, comments, the local thread, approvals, linking pull requests). To use other groups, add them with the start argument `--tools` or in the settings (the groups are in [Tool groups](mcp.md#tool-groups---tools)).
+
+```toml
+[mcp]
+tools = ["core", "time", "view"]   # ["all"] for every tool; not used when the server starts with --tools
+```
+
+```sh
+claude mcp add -s user asana -- asagao mcp --tools core,time,view
+```
+
+With `tools = []` (empty) or an unknown name, the server does not start.
+
 ## Add a line at the end of AI's comments (optional)
 
 asagao adds a fixed line at the end of the Asana comments an AI (an MCP client or `cli:agent`) writes, so that readers can tell a person did not write them. Nothing is added by default.
@@ -210,7 +225,7 @@ There are three kinds of lines (`event`).
 | `target` | What was written (`kind`, `gid`, `name`). For `asagao api`, `kind` is `api` and `name` the method and the path (`PUT /tasks/123`; never the query after `?` nor the body) |
 | `changes` | Each field before and after (`{"due_on":{"before":"…","after":"…"}}`) |
 | `item` | What was added or removed (a tag, a follower, ...) |
-| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, `not_allowed` (not allowed by the MCP server's [`--allow-write`](mcp.md#narrowing-the-writes---allow-write)), ... |
+| `reason` | `code` and `message` (in English), for `failed`, `discarded` and `refused`. `code` is `gone`, `rejected`, `offline`, `user_discarded`, `not_allowed` (not allowed by the MCP server's [`--allow-write`](mcp.md#narrowing-the-writes---allow-write)), `tool_not_listed` (a tool of a group the MCP server's [`--tools`](mcp.md#tool-groups---tools) does not list), ... |
 | `note` | More about it (`changes_cut`, ...) |
 | `verified` | A change whose send was uncertain was found sent by the next sync |
 

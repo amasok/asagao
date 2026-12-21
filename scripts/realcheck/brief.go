@@ -121,10 +121,11 @@ func (c *Check) brief() {
 	c.syncClean("MCP で作る")
 	mg := c.briefGID()
 	c.Made.add(&c.Made.Briefs, mg)
-	var gb M
-	err = c.R.Tool(c.ctx, "get_project_brief", M{"project": c.p}, &gb)
-	c.Rep.check("MCP get_project_brief", err == nil && strings.Contains(str(gb, "markdown"), "From MCP") && str(gb, "title") == pre+" mcp",
-		errText(err)+show(gb))
+	var gp M // get_project_brief was merged into get_project's brief (Issue #314)
+	err = c.R.Tool(c.ctx, "get_project", M{"project": c.p}, &gp)
+	gb, _ := get(gp, "brief").(M)
+	c.Rep.check("MCP get_project の brief", err == nil && strings.Contains(str(gb, "markdown"), "From MCP") && str(gb, "title") == pre+" mcp",
+		errText(err)+show(gp))
 	var cli M
 	_ = c.R.JSON(c.ctx, &cli, "project", "brief", c.p, "--offline")
 	c.Rep.check("CLI と MCP で同じ本文", str(cli, "markdown") == str(gb, "markdown") && str(cli, "title") == str(gb, "title"),

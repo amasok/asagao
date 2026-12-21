@@ -55,10 +55,14 @@ type ProjectOutput struct {
 	Note                  string                       `json:"note,omitempty"`
 }
 
-// BriefOutput is a project's brief (update_project_brief changes it).
+// BriefOutput is a project's brief (update_project_brief changes it). State is none,
+// available, unavailable (Asana does not give it) or empty (not fetched yet); Pending: a
+// change to it is queued and not sent yet (Issue #314: get_project_brief's, merged here).
 type BriefOutput struct {
+	State    string `json:"state"`
 	Title    string `json:"title,omitempty"`
-	Markdown string `json:"markdown"`
+	Markdown string `json:"markdown,omitempty"`
+	Pending  bool   `json:"pending,omitempty"`
 }
 
 type StatusOutput struct {
@@ -104,7 +108,9 @@ func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in Proj
 	out.Markdown = editableMarkdown(o.HTMLNotes, o.Notes)
 	out.Owner, out.StartOn, out.DueOn, out.Color, out.Counts, out.Pending = o.Owner, o.StartOn, o.DueOn, o.Color, o.Counts, o.Pending
 	if o.Brief != nil {
-		out.Brief = &BriefOutput{Title: o.Brief.Title, Markdown: briefMarkdown(o.Brief.HTMLText, o.Brief.Text)}
+		out.Brief = briefOutput(o.BriefState, o.BriefPending, o.Brief.Title, o.Brief.HTMLText, o.Brief.Text, true)
+	} else {
+		out.Brief = briefOutput(o.BriefState, o.BriefPending, "", "", "", false)
 	}
 	projects, err := s.query().ListProjects(ctx, false)
 	if err != nil {

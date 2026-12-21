@@ -1,6 +1,6 @@
 # GitHub の PR
 
-Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews` に出ます。PR とタスクの組をまとめて読むには、CLI の `pr links`・MCP の `list_pull_request_links` を使います。
+Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews`（組 github。[道具の組](mcp.md#道具の組tools)）に出ます。PR とタスクの組をまとめて読むには、CLI の `pr links`・MCP の `list_pull_request_links` を使います。
 
 - **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、ローカルのタスクから作る下書き・Issue だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
@@ -365,7 +365,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 
 #### agent から送るとき
 
-- MCP の `send_to_github` は、先に `dry_run: true` で呼んで返った確認札（`confirm`）が要ります（10 分で切れ、1 回使えば消え、送る中身が変わると使えません）。1 つのサーバーで 1 時間に 10 回まで。[MCP](mcp.md#send_to_github)。
+- MCP の `send_to_github`（組 github）は、先に `dry_run: true` で呼んで返った確認札（`confirm`）が要ります（10 分で切れ、1 回使えば消え、送る中身が変わると使えません）。1 つのサーバーで 1 時間に 10 回まで。[MCP](mcp.md#send_to_github)。
 - CLI を agent が動かすとき（`cli:agent`）は、同じ引数の `--dry-run` を 10 分以内に先に実行していなければ断ります（dry-run は 1 回の送信に使えます）。[agent から使う](agents.md#github-に送る)。
 - CLI の dry run の決まりは、agent の誤操作を防ぐためのもので、守りではありません（書き手が `cli:agent` かは `CLAUDECODE` などの環境変数で決めるので、それを消せば外れます）。
 - どちらも、送るかどうかを確かめるのは Claude Code の許可（毎回の確認）です。`send_to_github` と `asagao task send` は許可リストに入れないでください。`asagao hook allow-local-only` も `send_to_github` を許可しません。

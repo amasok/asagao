@@ -126,8 +126,9 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		Description: "List workspace members (gid and name), e.g. to choose an assignee."}, s.listUsers)
 	addTool(s, srv, &mcp.Tool{Name: "get_project", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get a project: its description (Markdown), owner, start and due dates, color, progress (task counts), brief, sections, members and its status updates (Markdown, newest first). " +
+			"brief: the project's brief as Markdown (state: none, available, unavailable or empty; pending: a change to it is not sent yet); " +
+			"keep its ```asana-html blocks as they are when giving it to update_project_brief. " +
 			"A synced GitHub Project (gh: id, owner/number, or its name when no Asana project has it) gives its \"github\" key: owner, number, URL, fields and item counts."}, s.getProject)
-	s.addBriefTools(srv)
 	addTool(s, srv, &mcp.Tool{Name: "list_my_sections", Annotations: readOnly,
 		Description: "List the sections of my My Tasks list (e.g. Today / This week / Later), in order. " +
 			"Tasks show theirs as my_section; move_task with my_tasks=true moves between them."}, s.listMySections)
@@ -260,6 +261,22 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		if s.PullOnly {
 			srv.RemoveTools(slices.Sorted(maps.Keys(pullOnlyHidden))...)
 		}
+		// Issue #314: with approvals required they are refused whatever their arguments
+		// (receive refuses them by name)
+		if s.approvalNoted {
+			srv.RemoveTools(slices.Sorted(maps.Keys(approvalHidden))...)
+		}
+	}
+	// Issue #314: the tools of the groups not enabled are not listed (receive refuses them
+	// by name)
+	if s.Tools != nil {
+		var hidden []string
+		for _, name := range s.registered {
+			if !s.Tools.Lists(name) {
+				hidden = append(hidden, name)
+			}
+		}
+		srv.RemoveTools(hidden...)
 	}
 	return srv
 }

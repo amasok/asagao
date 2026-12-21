@@ -59,7 +59,7 @@ func TestProjectFieldsOffline(t *testing.T) {
 	cs := connectEn(t, &Server{App: wire.UseCases(st)})
 	var p ProjectOutput
 	call(t, cs, "get_project", map[string]any{"project": "新居"}, &p)
-	if p.Markdown != "**年内**" || p.Owner == nil || p.Owner.Name != "Me" || p.DueOn != "2026-12-31" || p.Brief != nil || p.Counts != nil {
+	if p.Markdown != "**年内**" || p.Owner == nil || p.Owner.Name != "Me" || p.DueOn != "2026-12-31" || p.Brief == nil || p.Brief.State != "empty" || p.Counts != nil {
 		t.Fatalf("get_project = %+v", p)
 	}
 
@@ -156,7 +156,7 @@ func TestProjectFieldsOnline(t *testing.T) {
 	}
 	var p ProjectOutput
 	call(t, cs, "get_project", map[string]any{"project": "新居"}, &p)
-	if p.Counts == nil || p.Counts.Tasks != 3 || p.Brief != nil || p.Note != "" || p.DueOn != "2027-03-31" {
+	if p.Counts == nil || p.Counts.Tasks != 3 || p.Brief == nil || p.Brief.State != "unavailable" || p.Brief.Markdown != "" || p.Note != "" || p.DueOn != "2027-03-31" {
 		t.Fatalf("get_project = %+v", p)
 	}
 	// Two teams: create_project needs one.

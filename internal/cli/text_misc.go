@@ -18,6 +18,11 @@ var (
 		"asagao mcp: tool names are %[1]s<tool> (e.g. %[1]sadd_comment). Rewrite the permission rules (allow, deny, ask) for them, and pass --tool-prefix to asagao hook allow-local-only.")
 	tMCPAllowWritePrefixed = i18n.New("%w (--allow-write には --tool-prefix を付けない名前を書きます: %s)",
 		"%w (--allow-write takes the name without --tool-prefix: %s)")
+	// --tools (Issue #314, design.md 2.2, 3.2)
+	tMCPToolsPrefixed   = i18n.New("--tools には接頭辞を付けない名前を書きます: %s", "--tools takes the name without --tool-prefix: %s")
+	tMCPToolsAllowAdded = i18n.New("asagao mcp: --allow-write の %s を一覧に足しました (組 %s)", "asagao mcp: listed %s, as --allow-write names it (group %s)")
+	tMCPToolsNoCore     = i18n.New("asagao mcp: core の組を出していません (list_tasks・update_task などが無いサーバーです)",
+		"asagao mcp: the core group is not listed (this server has no list_tasks, update_task and the like)")
 )
 
 // reset.go

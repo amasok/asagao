@@ -90,7 +90,13 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 		if res := s.refusePullOnly(ctx, call); res != nil { // Issue #272
 			return res, nil
 		}
+		if res := s.refuseApprovalHidden(ctx, call); res != nil { // Issue #314 (design.md 4)
+			return res, nil
+		}
 		if res := s.refuseNotAllowed(ctx, call); res != nil {
+			return res, nil
+		}
+		if res := s.refuseNotListed(ctx, call); res != nil { // Issue #314: last (design.md 3.2)
 			return res, nil
 		}
 		if err := s.refuseDesk(ctx, call.Params); err != nil {
