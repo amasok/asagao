@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 )
 
-// Issue #315 in MCP (openspec/changes/activity-lane design.md 10 章の 2): a call's local
+// Issue #315 in MCP (openspec/changes/archive/2026-12-22-activity-lane design.md 10 章の 2): a call's local
 // activity row carries the call's lane: the tool's argument lane, else the server's; a tool
 // that takes none, always the server's. list_local_activity returns it.
 func TestLocalActivityLaneOfTheCall(t *testing.T) {

@@ -3,7 +3,7 @@ package desk
 import "context"
 
 // The lane of the writes made under a context (Issue #315,
-// openspec/changes/activity-lane design.md 4.1): the TUI, the MCP server and the CLI put
+// openspec/changes/archive/2026-12-22-activity-lane design.md 4.1): the TUI, the MCP server and the CLI put
 // theirs in (asagao --lane, asagao mcp --lane or a tool's lane, ASAGAO_LANE), and the
 // store writes it on the activity rows of those writes. Like an approval's lane, it is an
 // unchecked label: any agent may give any lane. The store keeps only a lane that is

@@ -19,4 +19,4 @@
 - [x] 1.13 文書: `docs/local.md` (ローカルの動きを外から読む・watch で見張る の例と項目の説明に `lane`、証しではないこと)・`docs/agents.md` (見回りが lane で起こす先を選ぶ 1 段落、人の書き込みとして信じるのは `by: "tui"` の行だけ、承認の行の lane は頼んだ側の自称、送った結果は `task_gid` で結ぶ)・`docs/mcp.md` (`list_local_activity`) と `docs/en/` の同じ所
 - [x] 1.13a lane の役目の説明を広げる (design.md 8.1): `docs/agents.md`・`docs/mcp.md`・`docs/cli.md`・`docs/tui.md` と `docs/en/`、`internal/cli/root.go` の `--lane` のヘルプ、`internal/cli/lane.go`・`internal/mcpserver/server.go` の注釈、`internal/mcpserver/schema.go` の `laneDesc`、`internal/mcpserver/approval.go` の instructions、`internal/cli/agentguide.go` (写しの突き合わせのテストを通す)
 - [x] 1.14 テスト: design.md 10 章の 1〜9
-- [ ] 1.15 archive (`OPENSPEC_TELEMETRY=0 openspec archive activity-lane -y`)、`local-tasks`・`write-approval` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 1.15 archive (`OPENSPEC_TELEMETRY=0 openspec archive activity-lane -y`)、`local-tasks`・`write-approval` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

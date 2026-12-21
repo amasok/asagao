@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #315 (openspec/changes/activity-lane design.md 4・5・10 章): an activity row carries
+// Issue #315 (openspec/changes/archive/2026-12-22-activity-lane design.md 4・5・10 章): an activity row carries
 // the lane of the entry point that wrote it (desk.WithLane), an approval's row the
 // approval's; the system's rows none; a lane not approval.ValidLane is never written nor read.
 

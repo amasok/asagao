@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 )
 
-// Issue #315 (openspec/changes/activity-lane design.md 4.3・10 章の 5): the rows the settling
+// Issue #315 (openspec/changes/archive/2026-12-22-activity-lane design.md 4.3・10 章の 5): the rows the settling
 // after a sync writes carry no lane, even when the entry point that settles has one; the
 // entry point's own writes keep it.
 func TestDeskSettleRowsHaveNoLane(t *testing.T) {

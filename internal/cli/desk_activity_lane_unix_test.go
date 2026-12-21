@@ -11,7 +11,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 )
 
-// Issue #315 in the CLI (openspec/changes/activity-lane design.md 10 章の 3・7): a write's
+// Issue #315 in the CLI (openspec/changes/archive/2026-12-22-activity-lane design.md 10 章の 3・7): a write's
 // local activity row carries the call's lane (ASAGAO_LANE, --lane wins), in local activity
 // --json and watch --jsonl; none, no "lane" key.
 func TestDeskCLIActivityLane(t *testing.T) {

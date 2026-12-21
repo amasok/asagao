@@ -45,7 +45,7 @@ func TestTUIKeyWriteCarriesItsLane(t *testing.T) {
 	}
 }
 
-// Issue #315 in the TUI (openspec/changes/activity-lane design.md 10 章の 1): the writes made
+// Issue #315 in the TUI (openspec/changes/archive/2026-12-22-activity-lane design.md 10 章の 1): the writes made
 // under the TUI's context carry its lane (--lane, "" when not well formed).
 func TestTUIContextCarriesItsLane(t *testing.T) {
 	for _, c := range []struct{ lane, want string }{{"prj-a", "prj-a"}, {"", ""}, {"../x", ""}} {
