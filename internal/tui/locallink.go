@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
@@ -50,6 +51,7 @@ var (
 	tDelAsanaSubtask    = i18n.New("Asana から消します (この窓口に並べたものではなく、Asana のサブタスクです)", "It is deleted in Asana (an Asana subtask, not one listed in this project)")
 	tLinkRefetched      = i18n.New("Asana から取り直しました: %s", "Fetched again from Asana: %s")
 	tLinkStillMissing   = i18n.New("Asana に見つかりません: %s", "Not found in Asana: %s")
+	tLinkRefetchFailed  = i18n.New("「%s」を Asana から取り直せませんでした: %s", "Could not fetch \"%s\" again from Asana: %s")
 	tDetailLocal        = i18n.New("%s ローカル", "%s Local")
 	tDetailLocalNote    = i18n.New("(Asana には送りません)", "(not sent to Asana)")
 	tDeskLinksSkipped   = i18n.New(" (参照 %d 件は上限のため戻しませんでした)", " (%d reference(s) were not put back: over the limits)")
@@ -420,8 +422,13 @@ func (m *Model) refetchLink(t readmodel.TaskSummary) tea.Cmd {
 	}
 	l := m.lang
 	return func() tea.Msg {
-		if err := syncer.FetchDetails(m.ctx, t.GID); err != nil {
+		var attErr *readmodel.AttachmentsError // (only the attachments were not fetched: the task was)
+		switch err := syncer.FetchDetails(m.ctx, t.GID); {
+		case err == nil || errors.As(err, &attErr):
+		case model.IsNotFound(err):
 			return statusMsg(tLinkStillMissing.F(l, termsafe.String(t.Name)))
+		default: // Asana did not say whether it has it
+			return statusMsg(tLinkRefetchFailed.F(l, termsafe.String(t.Name), errText(l, err)))
 		}
 		return writeDoneMsg{status: tLinkRefetched.F(l, termsafe.String(t.Name)), gid: t.GID}
 	}
