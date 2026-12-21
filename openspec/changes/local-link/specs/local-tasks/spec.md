@@ -25,7 +25,7 @@ asagao は、キャッシュにある Asana のタスクを、上げていない
 - **THEN** 上限のエラーになり、何も変わらない
 
 ### Requirement: 参照を外す・セクションを移すのは手元だけ
-参照を外す (CLI の `task unlink`、MCP の `remove_local_projects`、TUI の参照の行の `space Z`) とセクションを移す (同じプロジェクトにもう一度並べる、TUI の `m`・`H`/`L`) は、`desk_links` だけを変え、Asana には何も送ってはならない (MUST NOT)。TUI の `space Z` は参照の行で元のタスクを消さず、「やめる」を既定にした「外す」の確認を出す。
+参照を外す (CLI の `task unlink`、MCP の `remove_local_projects`、TUI の参照の行の `space Z`) とセクションを移す (同じプロジェクトにもう一度並べる、TUI の `m`・`H`/`L`) は、`desk_links` だけを変え、Asana には何も送ってはならない (MUST NOT)。TUI の `space Z` は参照の行で元のタスクを消さず、「やめる」を既定にした「外す」の確認を出す。ローカルのプロジェクトの画面の `m`・`H`/`L`・`space Z` は行の種類で振り分け、参照の行の `~` には「移す」(Asana から消す) を出さない。
 根拠: Issue #313 (design.md 3・5 章)
 
 #### Scenario: TUI で外す
@@ -73,7 +73,7 @@ asagao は、キャッシュにある Asana のタスクを、上げていない
 - **THEN** 「Asana のタスクが見つかりません」と出て、outbox は増えない
 
 ### Requirement: 参照とほかのローカルの機能
-ローカルのプロジェクトを消すときは参照も `backups/desk-deleted.jsonl` に書いてから消し、「ローカルの動き」から戻すと参照も戻さなければならない (MUST)。参照のあるローカルのセクションは消せない。ローカルのプロジェクトを上げるときは参照のタスクについて Asana に何も送らず、確認と `dry_run` に参照の件数を出し、上げ終えたら参照を外す。ローカルの動きには `link_task`・`unlink_task`・`move_link` の行 (`task_gid` は Asana のタスク、`project_gids` はローカルのプロジェクト) を残す。`local export` は各プロジェクトに `links` を入れる。`project ask` の材料には参照のタスクを入れる。
+ローカルのプロジェクトを消すときは参照も `backups/desk-deleted.jsonl` に書いてから消し、「ローカルの動き」から戻すと参照も戻さなければならない (MUST)。参照のあるローカルのセクションは消せない。ローカルのプロジェクトを上げるときは参照のタスクについて Asana に何も送らず、確認と `dry_run` に参照の件数を出し、プロジェクトを上げた印にする書き込みの中で参照を外す (上げられずに戻れば残す)。ローカルの動きには `link_task`・`unlink_task`・`move_link` の行 (`task_gid` は Asana のタスク、`project_gids` はローカルのプロジェクト) を残す。`local export` は各プロジェクトに `links` を入れる。`project ask` の材料には参照のタスクを入れる。
 根拠: Issue #313 (design.md 8 章)
 
 #### Scenario: 消して戻す

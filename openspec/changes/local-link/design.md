@@ -28,6 +28,7 @@
 - 同じタスクを、複数のローカルのプロジェクトに並べられる。1 つのローカルのプロジェクトには 1 回だけ (2 回目はセクションを移すだけ。同じセクションなら何もしない)。
 - サブタスク: 並べたタスクのサブタスクは、今の Asana のタスクの行と同じく `↳ 3` で畳み、開ける。サブタスクを単独で並べたときは、親の名前を `⊂ 親` で添える (検索と同じ)。
 - 上限: 1 つのローカルのプロジェクトに参照 1,000 件、全部で 10,000 件、1 つのタスクを 20 のローカルのプロジェクトまで。
+- もう一度並べる: セクションを指定すればそこへ移す。省けば並べ済みなら何もしない (先頭へ動かさない)。MCP の 1 つの配列に同じプロジェクトが 2 回 (プロジェクトとそのセクション、2 つのセクション) 入ればエラー。
 
 ### 2.3 スキーマの移行 (44。取り込む順はリーダーが決める)
 
@@ -39,6 +40,8 @@ CREATE TABLE desk_links (
 	position    INTEGER NOT NULL DEFAULT 0,
 	created_at  TEXT NOT NULL DEFAULT '',
 	created_by  TEXT NOT NULL DEFAULT '',
+	asana_projects TEXT NOT NULL DEFAULT '[]', -- 最後に見た Asana の所属 (7 章)
+	checked_at  TEXT NOT NULL DEFAULT '',      -- 見つからないときに最後に取り直した時刻
 	PRIMARY KEY (task_gid, project_gid)
 );
 CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
@@ -69,7 +72,10 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 - `update_task` に `add_local_projects` (名前か `desk:` のプロジェクトかセクションの gid の配列、20 個まで) と `remove_local_projects` (同じく、セクションは取らない)。`gid` が Asana のタスクのときだけ受ける。ローカルのタスクに渡すと「use move_task for a local-only task」で断る。
 - ほかの項目と一緒のとき: まず全部を確かめ、どれかが誤っていれば何も変えない。参照は手元ですぐ書き (承認に積まない、送らない)、ほかの項目は今の道 (outbox・承認・`--allow-write`) を通る。結果に `local_projects_added`・`local_projects_removed` と `local_only` の説明を足す。
 - 説明文: "local-only projects (names or desk: gids; a desk: section gid places it in that section) to also list this Asana task in, on this computer only: never sent to Asana, Asana's projects unchanged"。
-- `--read-only` では断る (書き込み)。`--pull-only` では受ける (送らない)。`--allow-write` は、ローカルの書き込みと同じく絞りの外。
+- `--read-only` では断る (書き込み)。`--pull-only` では受ける (送らない)。
+- `--allow-write`: `internal/mcpserver/allow.go` の `checkUpdateArgs` で、この 2 つは `updateTaskAlways` と同じく数えない (送らないため。`--allow-write update_task:name` の下でも使える)。`--allow-write update_task:add_local_projects` と書くと「ローカルだけの引数は許可が要らない」のエラーで起動しない。
+- 参照だけの `update_task` は outbox を送らず (`s.push` を呼ばない)、`localOnlyOutput` で返す。フックで許した呼び出しが送信の引き金にならないため。`dry_run`・`confirm` とは一緒に使えない (今の `fieldsOnly` の検査で断る)。
+- エラーに出す名前 (エージェントが渡したもの) は 64 バイトで切り、termsafe を通す。
 
 ### 3.3 一覧の形
 
@@ -92,7 +98,7 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 
 | `where` | 返すもの |
 |---|---|
-| 省いたとき・`all` | ローカルのタスク、そのあとに参照 (セクションの順、セクションの中は `position`) |
+| 省いたとき・`all` | セクションの順に、各セクションの中でローカルのタスク、そのあとに参照 (`position` の順)。TUI と同じ並び。`all` は GitHub を含まない (ローカルのプロジェクトに GitHub の Item は無い) |
 | `local` | ローカルのタスクだけ (今と同じ) |
 | `asana` | 参照だけ |
 | `github` | エラー (今と同じ) |
@@ -100,6 +106,8 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 - 参照は、`desk_links` の gid を `TaskFilter.GIDs` にして `ListTasks` (キャッシュ) で読み、`link` を付ける。状態・期日・タグ・担当者・フィールドなどの条件はそのまま Asana のタスクに当てる。担当者の既定 (`me`) は当てない (ローカルのタスクと同じく、窓口の中は全員のものを見せる)。頼んだ担当者は当てる。
 - 見つからない参照は、条件が状態 (未完了・すべて) だけのときに出し、ほかの条件があれば出さない (中身が分からないため)。
 - `Filter.Limit` は合わせた数に当てる。
+- 参照を混ぜるのは `TaskList.IncludeLinks` を立てた読み手だけ。CLI と MCP は段 1 で、TUI は段 3 で立てる (段 3 の振り分けの前に TUI に参照の行が出て、`space Z` が Asana の削除を積むのを防ぐ)。
+- 変わり目: 今は `list_tasks {project: desk:…, where: "asana"}` でもローカルのタスクが返るが、これからは参照だけになる。`docs/mcp.md` に書く。
 - ローカルのプロジェクトを指定しない一覧 (`--where local` だけ、`search_tasks`) には参照を出さない (参照は Asana のタスクで、そちらの一覧には今までどおり出る)。
 
 ## 5. 編集
@@ -111,11 +119,14 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 | 完了・期日・名前・説明・担当者・タグ・フィールド・コメント・サブタスクを作る・親を変える | 元の Asana のタスク (outbox に積む。承認の要る書き手なら承認待ち。行に `↑`・`⏳`) |
 | `m`・ボードの `H`/`L` | 参照のセクションを移す (手元だけ、outbox に積まない) |
 | `space Z` | 参照を外す (確認あり、既定「やめる」。Asana は変えない)。元のタスクを消すことは、参照の行からはしない |
-| `~` | 「ローカルに写す・移す」に「ほかのローカルのプロジェクトにも並べる」「参照を外す」を足す |
+| `~` | 「ローカルに写す」「ほかのローカルのプロジェクトにも並べる」「参照を外す」。「移す」(Asana から消す) は参照の行では出さない (窓口の操作のつもりで Asana から消さないため) |
 | `;` (ローカルの画面) | 今の Asana のタスクと同じ (ローカルのサブタスク・会話) |
 | `P` (プロジェクト) | Asana のプロジェクトの所属 (送る)。ローカルの参照は変えない |
 
-- 印を付けた行に参照とローカルのタスクが混ざるとき、今の振り分け (gid で Asana とローカルに分ける) がそのまま効く。`m` で混ざったものを移すと、ローカルのタスクは移り、参照はセクションが変わる。
+- ローカルのプロジェクトの画面の振り分けは、gid ではなく**行の種類** (ローカルのタスク・参照・参照の下に開いた Asana のサブタスク) で決める。`m`・`H`/`L`・`space Z` は、ローカルのプロジェクトの画面では Asana の移動・削除の道を通さない。
+  - 印を付けた行が混ざるとき: `m` はローカルのタスクを移し、参照のセクションを変える。開いたサブタスクの印は「Asana のサブタスクは移せません」で除いて知らせる。
+  - 開いたサブタスクの行: `m`・`H`/`L` は断る。`space Z` は今の Asana の削除の確認で、文に「Asana から消します」を出す。
+- 完了・期日などは gid で今の道に渡す (参照も開いたサブタスクも Asana のタスク)。
 - 書き手 (`created_by`) は残すが、外す・移すのに権利の差は付けない (失うものが無い)。
 
 ## 6. 元が消えた・見えなくなったとき (おすすめ: 残す)
@@ -125,20 +136,21 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 - できること: 外す・セクションを移す・`enter` (オンラインなら取り直しを試し、取れれば元の行に戻る。取れなければ「Asana に見つかりません」)。ほかの操作は「Asana のタスクが見つかりません」で断る。
 - サイドバーの「⌂ 置き場所が見つからない」には入れない (そこはローカルのものの置き場所の話。参照は窓口の中で薄い字に見えれば足りる)。
 
-## 7. キャッシュを新しく保つ
+## 7. キャッシュを新しく保つ (段 1 と段 2 は同じリリースに入れる)
 
-- 同期するプロジェクト (sync-pull の「タスクを取るのは同期するプロジェクトだけ」) に、参照したタスクの Asana のプロジェクト (サブタスクは親をたどった最初の所属) を足す。並べた時点で、そのプロジェクトが未取得なら、次の同期から取る (オンラインなら並べた直後にそのプロジェクトを取り始める。今の「開いたときに取る」と同じ)。
-- これで、参照したタスクは差分の同期で新しくなり、全件の同期の片付け (`PruneTasks`) でも消えない。
-- 所属の無いタスク (自分の担当でもない) と、保つ期間 (`completed_days`) を過ぎた完了済みは片付けで消えることがある。そのときは 6 章の「見つからない」になり、`enter` で取り直せる。
-- 足すプロジェクトの数は参照の数で決まる。`asagao sync` の最後の行に「参照のために取るプロジェクト N」を足す。
-- 同期の部品が `desk_links` を直に読まないよう、store の `desk*.go` に「参照したタスクのプロジェクトの gid」を返す関数を置き、`sync` の `toSync` はそのポートを通す。
+- `desk_links.asana_projects` に、並べたときと、同期で見たときの Asana の所属 (サブタスクは親をたどった最初の所属) を残す。キャッシュから消えても (初期化・同期しないプロジェクトへの移動・片付け) 残るので、同期するプロジェクトを決め直せる。
+- 同期の部品は `desk_links` を直に読まない。store の `desk*.go` にポートを置き、`ProjectTaskStates` でお気に入りと同じく `TasksWanted` として足す (`internal/sync/lazy.go` の `toSync`)。これで参照したタスクは差分で新しくなり、全件の片付け (`PruneTasks`) でも消えない。同期で見たとき、`asana_projects` と `desk_anchors` の名前を直す (最後に見た名前が古くならないため)。
+- 上限: 参照のために足すプロジェクトは 50 まで (並べた参照の多い順)。超えた分は足さず、`asagao sync` の最後の行に「参照のために取るプロジェクト 50 (足せなかった 3)」と出す。足せなかったプロジェクトの参照は、キャッシュにあるあいだは出て、消えれば 6 章の「見つからない」になる。
+- 外す: 参照が無くなったプロジェクトは、開いた・お気に入りでなければ、次の同期で参照のための取得をやめる (参照のために足したかを store に覚えておき、それだけを外す)。
+- 見つからない参照の取り直し: オンラインの同期のたびに、`checked_at` の古い順に 20 件まで gid で取る (batch)。取れたらキャッシュに入れて元に戻し、404・403 なら `checked_at` だけ進める。
+- 自分が担当でも所属も無いタスクは足すプロジェクトが無いので、片付けで消えたら上の取り直しで戻る。
 
 ## 8. ほかの機能との関係
 
 | 機能 | 振る舞い |
 |---|---|
-| ローカルのプロジェクトを上げる (`project send`・`send_to_asana`・サイドバーの `~`) | 既定では参照を送らない。確認と `--dry-run` に「参照 N 件は Asana に送りません」と出す。上げ終えたら参照は外す (上げた印のプロジェクトには並べておけない。ローカルの動きに残す)。選ぶと送る案は「決めてほしいこと」1 |
-| ローカルのプロジェクトを消す | 参照もいっしょに消す。`backups/desk-deleted.jsonl` の記録に `links` を入れ、「ローカルの動き」から戻すと参照も戻る (元が見えなくても戻す) |
+| ローカルのプロジェクトを上げる (`project send`・`send_to_asana`・サイドバーの `~`) | 既定では参照を送らない。確認と `--dry-run` に「参照 N 件は Asana に送りません」と出す。参照を外すのは、プロジェクトが「上げた印」になる store の書き込み (`desk_send.go` の送れたときの処理) と同じトランザクション。上げられずに戻った (承認で断った・捨てた・初期化した、`deskReturnSend`) ときは参照を残す。外した参照はローカルの動きに残す。選ぶと送る案は「決めてほしいこと」1 |
+| ローカルのプロジェクトを消す | 参照もいっしょに消す。`backups/desk-deleted.jsonl` の記録に `links` を入れ、「ローカルの動き」から戻すと参照も戻る (元が見えなくても戻す)。戻すと上限を超える参照は飛ばし、「参照 N 件は上限のため戻しませんでした」と出す。戻す記録の `task_gid` は数字の gid だけを受ける。消す確認 (TUI のサイドバーの `space Z`・CLI の `project rm`) に参照の件数を出す |
 | ローカルのセクションを消す | 参照のあるセクションは、ローカルのタスクのあるときと同じく「空でない」で断る |
 | アーカイブ | 参照は残る |
 | 名前付きビュー | ローカルのプロジェクトのビューも `where` を持てる (`local`・`asana`、書かなければ両方)。今あるビュー (`where` を書いていない) は両方になるが、参照が無ければ今と同じ。タグ・担当者などの条件は今までどおり持てない |
@@ -146,8 +158,8 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 | `project ask` の材料 | ローカルのプロジェクトの材料に、参照のタスク (名前・状態・期日・所属) を「⇢ Asana のタスク (参照)」として足す。見つからないものは名前だけ |
 | ローカルの動き (`local activity`) | `op` に `link_task`・`unlink_task`・`move_link`。`task_gid` は Asana のタスク、`project_gid`・`project_gids` はローカルのプロジェクト。上げ終えて外したときは `by: system` の `unlink_task` |
 | 書き出し (`local export`) | 各プロジェクトに `links: [{"task_gid", "section_gid", "position", "name", "created_by", "created_at"}]` (`name` は最後に見た名前)。Asana のタスクの中身は書き出さない |
-| `hook allow-local-only` | `update_task` の入力の鍵が `gid` と `add_local_projects`・`remove_local_projects` だけのとき、gid が Asana のものでも許す。ほかの鍵が 1 つでもあれば今の判定 (`desk:` の gid だけ許す) |
-| 写す・移す | 変えない。移す (Asana から消す) と、参照は 6 章の「見つからない」になる |
+| `hook allow-local-only` | `update_task` の入力の鍵が `gid` と `add_local_projects`・`remove_local_projects` だけのとき、gid が Asana のものでも許す。ほかの鍵が 1 つでもあれば今の判定 (`desk:` の gid だけ許す)。判定は `internal/app/hook.go` の `LocalOnlyRule` に「この鍵だけ」の項目 (`OnlyKeys`) を足し、`internal/mcpserver/desk.go` の `LocalOnlyHookRules` に置く。同期のプロジェクトが増えるのは 7 章の上限で抑える |
+| 写す・移す | 変えない (参照の行の `~` には「移す」を出さない)。ほかの画面から移す (Asana から消す) と、参照は 6 章の「見つからない」になる |
 
 ## 9. TUI
 
@@ -202,25 +214,7 @@ Asana のタスクの詳細 (どこから開いても) に、並べたローカ�
 
 ## 11. テスト
 
-store は `storefile`、Asana は `fakeasana`。
-
-1. 並べる: キャッシュにあるタスクを並べると `desk_links` に 1 行、outbox は増えず、偽の Asana にリクエストが届かない。`desk_anchors` に名前が残る
-2. 断る: `desk:`・`local:`・`gh:`・キャッシュに無い gid・削除待ち・上げた (上げている途中の) ローカルのプロジェクト。何も書かない
-3. 2 回並べる: 同じプロジェクトはセクションが変わるだけ。別のプロジェクトにも並ぶ
-4. 上限: 1 つのプロジェクトに 1,000 件、1 つのタスクに 20 まで。同時に 2 つのプロセスが足しても超えない (書き込みのトランザクションで数える)
-5. 一覧: `where` 省略・`local`・`asana` の 3 通り。状態・担当者の条件が参照にも効く。担当者の既定は参照を絞らない。並びはセクション順でローカルのタスクのあと
-6. JSON の形: `linked`・`link`・`missing`、`get_task` の `local_projects`
-7. 見つからない: キャッシュから消すと薄い字の行と `missing: true`。外す・移すはでき、完了は断る。再び同期で入ると元に戻る
-8. MCP の `update_task`: `add_local_projects` と `name` を一緒に渡すと、参照はすぐ、名前は outbox に積まれる。どちらかが誤りなら何も変わらない。承認の要る書き手では名前が承認待ち、参照は書かれる。ローカルのタスクの gid は断る
-9. 同期: 参照したタスクの未取得のプロジェクトが同期するプロジェクトに入る。全件の同期で参照したタスクが消えない
-10. 消す・戻す: ローカルのプロジェクトを消して戻すと参照も戻る。参照のあるセクションは消せない
-11. 上げる: 参照のあるローカルのプロジェクトを上げると、確認に件数、Asana には参照のタスクについて何も送らない、上げ終えたら参照が外れて `unlink_task` (`by: system`)
-12. ビュー: ローカルのプロジェクトのビューに `where = "asana"` を保存・読み込み、`task list --view` が参照だけを返す。タグはまだ断る
-13. ローカルの動き: `link_task`・`unlink_task`・`move_link` の行と `project_gids`
-14. 書き出し: `links` の形
-15. フック: `{"gid": "1209…", "add_local_projects": ["窓口"]}` は許し、`name` も付くと許さない。鍵の重なり・大文字の鍵・文字列の配列でない値は許さない
-16. TUI: `⇢` の行、`m` でセクションが変わり outbox が増えない、`space Z` で外れて Asana に何も積まない、`x` で元のタスクが完了して `↑`
-17. `project ask` の材料に参照の行が入る
+[design-tests.md](design-tests.md) に分けた (25KB の上限のため)。
 
 ## 決まったこと
 
