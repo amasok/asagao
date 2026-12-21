@@ -89,6 +89,11 @@ const (
 	MaxProjectLinks = 1000
 	MaxLinks        = 10000
 	MaxTaskLinks    = 20
+	// MaxLinkSyncProjects is how many Asana projects a sync fetches for the references
+	// (design.md 7 章), and MaxLinkChecks how many references whose task left the cache
+	// it looks for again by gid.
+	MaxLinkSyncProjects = 50
+	MaxLinkChecks       = 20
 )
 
 // ThreadTextMax is how much of a thread comment's text MCP's get_task shows (the rest is

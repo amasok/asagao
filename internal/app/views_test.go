@@ -62,7 +62,7 @@ func TestValidateView(t *testing.T) {
 		"desk fields":      {readmodel.SavedView{Project: deskViewGID, Name: "x", Fields: []string{"1203"}}, "fields"},
 		"desk group_by":    {readmodel.SavedView{Project: deskViewGID, Name: "x", GroupBy: "assignee"}, "group_by"},
 		"desk where all":   {readmodel.SavedView{Project: deskViewGID, Name: "x", Where: "all"}, "where"},
-		"desk where asana": {readmodel.SavedView{Project: deskViewGID, Name: "x", Where: "asana"}, "where"},
+		"desk where gh":    {readmodel.SavedView{Project: deskViewGID, Name: "x", Where: "github"}, "where"},
 		"desk tags column": {readmodel.SavedView{Project: deskViewGID, Name: "x", Columns: []string{"tags"}}, "columns"},
 		"desk field col":   {readmodel.SavedView{Project: deskViewGID, Name: "x", Columns: []string{"due", "field:1"}}, "columns"},
 		"no project":       {readmodel.SavedView{Name: "x"}, "project"},

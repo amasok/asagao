@@ -165,6 +165,9 @@ func deskProjectDeletion(ctx context.Context, q dbQuerier, g string) (readmodel.
 	if out.Comments, err = deskCommentsOf(ctx, q, taskGIDs(out.Tasks)); err != nil {
 		return out, err
 	}
+	if out.Links, err = deskProjectLinks(ctx, q, g); err != nil { // (Issue #313)
+		return out, err
+	}
 	return out, checkNotSending(out)
 }
 
@@ -339,6 +342,10 @@ func (w *deskWrite) deleteRows(rows readmodel.DeskRows) error {
 	}
 	for _, p := range rows.Projects {
 		if _, err := w.exec("DELETE FROM desk_projects WHERE gid = ?", p.GID); err != nil {
+			return err
+		}
+		// the Asana tasks listed in it (Issue #313): rows.Links keeps them
+		if _, err := w.exec("DELETE FROM desk_links WHERE project_gid = ?", p.GID); err != nil {
 			return err
 		}
 		if err := dropSendTx(w.ctx, w.tx, deskRef(p.GID)); err != nil {

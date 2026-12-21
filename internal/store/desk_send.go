@@ -440,7 +440,15 @@ func (s *Store) DeskProjectSendFailed(ctx context.Context, g string, since time.
 // DeskProjectSent records that local project g was created in Asana as real: its tasks
 // are sent next, one by one (DeskSendTask); once all of them are, the project is a mark
 // (DeskProjects leaves it out). Its memo tasks, which are never sent, move to 作業メモ.
+// The Asana tasks listed in it by reference (Issue #313, design.md 8 章) are taken off in
+// the same transaction (by desk.BySystem); DeskProjectSentWith keeps them, for a send that
+// puts them in the Asana project too (DeskDropProjectLinks takes them off afterwards).
 func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, now time.Time) error {
+	return s.DeskProjectSentWith(ctx, g, real, false, by, now)
+}
+
+// DeskProjectSentWith is DeskProjectSent; keepLinks leaves the references of g as they are.
+func (s *Store) DeskProjectSentWith(ctx context.Context, g, real string, keepLinks bool, by string, now time.Time) error {
 	return s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		p, err := deskProjectRow(w.ctx, w.tx, g)
 		if err != nil {
@@ -458,8 +466,60 @@ func (s *Store) DeskProjectSent(ctx context.Context, g, real string, by string, 
 		if err := w.logRow(activityRow{action: desk.ActionSendProject, target: g, project: g, name: p.Name, sentTo: real}); err != nil {
 			return err
 		}
+		if !keepLinks {
+			if _, err := w.dropProjectLinks(g, nil); err != nil {
+				return err
+			}
+		}
 		return w.moveMemosOut(g)
 	})
+}
+
+// DeskDropProjectLinks takes the Asana tasks tasks (nil: every one) off local project g,
+// which was sent to Asana (DeskProjectSentWith kept them), by desk.BySystem; it returns
+// those taken off. A project not sent is refused (DeskUnlink takes them off one on the
+// desk).
+func (s *Store) DeskDropProjectLinks(ctx context.Context, g string, tasks []string, by string, now time.Time) ([]readmodel.DeskLinkRow, error) {
+	var out []readmodel.DeskLinkRow
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		p, err := deskProjectRow(w.ctx, w.tx, g)
+		if err != nil {
+			return err
+		}
+		if p.SentTo == "" || gid.IsLocal(p.SentTo) {
+			return fmt.Errorf("local project %s is not sent to Asana", g)
+		}
+		out, err = w.dropProjectLinks(g, tasks)
+		return err
+	})
+	return out, err
+}
+
+// dropProjectLinks takes the Asana tasks tasks (nil: every one) off local project g as
+// desk.BySystem (asagao does it, design.md 8 章: unlink_task by system).
+func (w *deskWrite) dropProjectLinks(g string, tasks []string) ([]readmodel.DeskLinkRow, error) {
+	if tasks == nil {
+		links, err := deskRows(w.ctx, w.tx, func(scan func(...any) error) (string, error) {
+			var t string
+			return t, scan(&t)
+		}, "SELECT task_gid FROM desk_links WHERE project_gid = ? ORDER BY rowid", g)
+		if err != nil {
+			return nil, err
+		}
+		tasks = links
+	}
+	by := w.by
+	w.by = desk.BySystem
+	defer func() { w.by = by }()
+	var out []readmodel.DeskLinkRow
+	for _, t := range tasks {
+		r, _, err := w.unlink(t, g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r...)
+	}
+	return out, nil
 }
 
 // moveMemosOut moves the memo tasks of local project g (sent to Asana now) with their

@@ -319,7 +319,9 @@ func deskDeletableSection(ctx context.Context, q dbQuerier, g string) (readmodel
 		return sec, err
 	}
 	var n int
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM desk_tasks WHERE section_gid = ?", g).Scan(&n); err != nil {
+	// an Asana task listed there by reference (Issue #313) counts as a task in it
+	if err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM desk_tasks WHERE section_gid = ?1)
+		+ (SELECT count(*) FROM desk_links WHERE section_gid = ?1)`, g).Scan(&n); err != nil {
 		return sec, err
 	}
 	if n > 0 {

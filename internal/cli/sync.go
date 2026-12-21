@@ -93,6 +93,10 @@ func (a *app) syncCmd() *cobra.Command {
 			if s := format.SkippedProjects(i18n.En, res.Skipped); s != "" { // sync's output stays English (#171)
 				fmt.Fprintln(termsafe.Writer(cmd.OutOrStdout()), s)
 			}
+			if res.LinkProjectsOver > 0 { // (Issue #313, design.md 7 章)
+				fmt.Fprintf(cmd.OutOrStdout(), "Projects fetched for the tasks listed in local projects: %d (%d more could not be added)\n",
+					res.LinkProjects, res.LinkProjectsOver)
+			}
 			if inbox, err := st.App.Query().InboxState(ctx); err == nil && !inbox.Available() {
 				fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), inboxUnavailableLine(inbox, a.cfg.Auth.Scopes))
 			}

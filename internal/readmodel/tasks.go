@@ -227,6 +227,10 @@ type DeskLinkRow struct {
 	CreatedBy   string `json:"created_by"`
 	CreatedAt   string `json:"created_at"`
 	Missing     bool   `json:"missing,omitempty"`
+	// AsanaProjects is the task's Asana projects as last seen (desk_links.asana_projects):
+	// only what a delete keeps of the reference has it (to sync them again when it is put
+	// back, design.md 7・8 章).
+	AsanaProjects []string `json:"asana_projects,omitempty"`
 }
 
 // LinkPlace is where to list an Asana task (Issue #313): a local project, and its section

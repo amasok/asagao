@@ -74,7 +74,9 @@ func TestDeskViewTaskListEndToEnd(t *testing.T) {
 	// by name, with a spelled-out where local, and the column as the user types it
 	must("views", "save", "今週", "--project", "調査メモ", "--mode", "calendar", "--status", "due_week", "--column", "Due", "--where", "local")
 	b := viewsFile(t)
-	if !strings.Contains(b, memo) || !strings.Contains(b, `"due"`) && !strings.Contains(b, `'due'`) || strings.Contains(b, "where") || strings.Contains(b, "Due") {
+	// (where local is kept: a local project's view may show its references too, Issue #313)
+	if !strings.Contains(b, memo) || !strings.Contains(b, `"due"`) && !strings.Contains(b, `'due'`) ||
+		!strings.Contains(b, `where = 'local'`) && !strings.Contains(b, `where = "local"`) || strings.Contains(b, "Due") {
 		t.Fatalf("views.toml:\n%s", b)
 	}
 	for _, proj := range []string{"調査メモ", memo} {
@@ -162,8 +164,7 @@ func TestDeskViewsSaveRefusals(t *testing.T) {
 		{[]string{"--assignee", "me"}, "assignees"},
 		{[]string{"--field", "Priority=高"}, "fields"},
 		{[]string{"--group-by", "assignee"}, "group_by"},
-		{[]string{"--where", "asana"}, "where"},
-		{[]string{"--where", "all"}, "where"},
+		{[]string{"--where", "github"}, "where"},
 		{[]string{"--column", "tags"}, "columns"},
 		{[]string{"--column", "assignee"}, "columns"},
 		{[]string{"--column", "field:Priority"}, "columns"},
@@ -240,7 +241,7 @@ func TestDeskViewsHandWrittenFile(t *testing.T) {
 		"assignees": `assignees = ["any"]`,
 		"fields":    `fields = ["1:2"]`,
 		"group_by":  `group_by = "assignee"`,
-		"where":     `where = "asana"`,
+		"where":     `where = "github"`,
 		"where all": `where = "all"`,
 		"columns":   `columns = ["tags"]`,
 	} {

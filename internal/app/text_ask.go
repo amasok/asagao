@@ -64,7 +64,11 @@ var (
 	tAskSectionNone     = i18n.New("### セクションなし (未完了 %d 件)\n", "### No section (%d incomplete)\n")
 	tAskCompletedHead   = i18n.New("### 完了 (最近 %d 日、%d 件)\n", "### Completed (last %d days, %d)\n")
 	tAskProjectLine     = i18n.New("- [%s] %s (gid %s, 担当 %s, 期日 %s%s)\n", "- [%s] %s (gid %s, assignee %s, due %s%s)\n")
-	tAskSubtaskCount    = i18n.New(", サブタスク %d", ", subtasks %d")
+	// the Asana tasks listed in a local project by reference (Issue #313)
+	tAskLinksHead    = i18n.New("### ⇢ Asana のタスク (参照、%d 件)\n", "### ⇢ Asana tasks (references, %d)\n")
+	tAskLinkLine     = i18n.New("- [%s] ⇢ %s (gid %s, Asana のタスク (参照), 担当 %s, 期日 %s, 所属 %s)\n", "- [%s] ⇢ %s (gid %s, Asana task (reference), assignee %s, due %s, in %s)\n")
+	tAskLinkMissing  = i18n.New("- ⇢ %s (gid %s, Asana のタスク (参照)。Asana に見つかりません)\n", "- ⇢ %s (gid %s, Asana task (reference); not found in Asana)\n")
+	tAskSubtaskCount = i18n.New(", サブタスク %d", ", subtasks %d")
 
 	// The conversation so far (Issue #262, design.md 2 章): a section of its own, between
 	// the question and the material (the %s after the question in the headings above).

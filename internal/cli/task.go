@@ -451,6 +451,9 @@ func (a *app) viewList(cmd *cobra.Command, st *Local, f listFlags, name string) 
 	if err != nil {
 		return list, "", fmt.Errorf("--view %q: %w", name, err)
 	}
+	// a local project's view reads its references as its where says (Issue #313: none
+	// both, asana the references only); a grouped view is an Asana project's
+	list.IncludeLinks, list.WhereGiven = groupBy == "", true
 	return list, groupBy, nil
 }
 

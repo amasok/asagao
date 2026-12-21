@@ -57,6 +57,11 @@ var (
 	tProjectSendOnline = i18n.New("ローカルのプロジェクトを上げるには Asana に接続する必要があります: %w", "sending a local project needs a connection to Asana: %w")
 	tProjectSent       = i18n.New("ローカルのプロジェクトを Asana に上げました: %s", "Sent the local project to Asana: %s")
 	tProjectSentPart   = i18n.New("%s（上げられなかったタスクがあります: %v。もう一度実行すると続きから上げます）", "%s (some tasks were not sent: %v; running it again sends the rest)")
+	// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
+	tPlanLinksNotSent  = i18n.New("参照 %d 件は Asana に送りません (上げ終えたらローカルのプロジェクトから外します。--include-links で新しいプロジェクトにも入れます)", "%d references are not sent to Asana (taken off the local project once it is sent; --include-links puts them in the new project too)")
+	tPlanLinksIncluded = i18n.New("参照 %d 件も新しいプロジェクト「%s」の同じ名前のセクションに入れます", "put the %d references in the new project \"%s\" too, in the sections of the same names")
+	tSentLinksAdded    = i18n.New("  参照 %d 件も新しいプロジェクトに入れました", "  Put %d references in the new project too")
+	tSentLinksDropped  = i18n.New("  参照 %d 件は Asana に見つからないため、入れずに外しました", "  %d references not found in Asana were taken off without being put in")
 	tPlanCreateProject = i18n.New("Asana にプロジェクト「%s」を作る", "create the project \"%s\" in Asana")
 	tPlanCreateIn      = i18n.New("Asana にタスク「%s」を作る（→ %s）", "create the task \"%s\" in Asana (→ %s)")
 	tProjectRmYes      = i18n.New("ローカルのプロジェクト%sを削除します", "this deletes the local project%s")
@@ -64,7 +69,10 @@ var (
 	tProjectRemoved    = i18n.New("ローカルのプロジェクト%sを削除しました%s", "Deleted the local project%s%s")
 	tProjectRmBackup   = i18n.New("  消したものは %s に残しました（TUI の「ローカルの動き」から戻せます）", "  What was deleted is kept in %s (Local activity in the TUI puts it back)")
 	tDeskRowsSummary   = i18n.New("「%s」（タスク %d 件・コメント %d 件）", " \"%s\" (tasks: %d, comments: %d)")
-	tDeskExported      = i18n.New("ローカルのデータを書き出しました: %s（プロジェクト %d 件・タスク %d 件・コメント %d 件）", "Exported the local data: %s (projects: %d, tasks: %d, comments: %d)")
+	// with the Asana tasks listed in it by reference (Issue #313): only they are taken off
+	tDeskRowsSummaryLinks = i18n.New("「%s」（タスク %d 件・コメント %d 件・参照 %d 件。参照の Asana のタスクは消えません）",
+		" \"%s\" (tasks: %d, comments: %d, references: %d; the Asana tasks referenced are not deleted)")
+	tDeskExported = i18n.New("ローカルのデータを書き出しました: %s（プロジェクト %d 件・タスク %d 件・コメント %d 件）", "Exported the local data: %s (projects: %d, tasks: %d, comments: %d)")
 )
 
 // local activity (desk_activity.go, Issue #267).

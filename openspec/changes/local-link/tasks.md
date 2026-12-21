@@ -16,14 +16,14 @@
 
 ## 2. ほかの機能との関係 (design.md 7・8 章)
 
-- [ ] 2.1 `internal/sync/lazy.go` の `toSync`: `desk_links.asana_projects` のプロジェクトを `TasksWanted` で足す (store のポート経由、50 まで、参照が無くなれば外す)。同期で見たときに `asana_projects` と `desk_anchors` の名前を直す。見つからない参照を 20 件ずつ取り直す。`asagao sync` の最後の行
-- [ ] 2.2 `internal/store/desk_delete.go`・`desk_restore.go`・`internal/app/desk_keep.go`: 消すときの `links`、戻す (上限を超える分は飛ばす)、セクションを消す断り、消す確認の件数
-- [ ] 2.3 `internal/app/desk_send.go` の `SendProject`: 確認・`dry_run` の件数。外すのは store の上げた印にする書き込み (`internal/store/desk_send.go`) の中、戻ったときは残す 。決めたこと 1 は (b): 確認で選ぶ「参照も入れる」(CLI `--include-links`・MCP `include_links`・TUI の確認の切り替え) で、参照のタスクを新しいプロジェクトの同じ名前のセクションに入れる (既定は入れない)
-- [ ] 2.4 `internal/app/views.go`・`internal/config/views.go`: ローカルのプロジェクトのビューの `where` (`local`・`asana`)
-- [ ] 2.5 `internal/app/ask_project.go`・`text_ask.go`: 材料に参照
-- [ ] 2.6 `internal/store/desk_restore.go` の `DeskExport`: `links`
-- [ ] 2.7 `internal/app/hook.go` の `LocalOnlyRule` に `OnlyKeys`、`internal/mcpserver/desk.go` の `LocalOnlyHookRules` に規則 (セキュリティの観点でレビュー)
-- [ ] 2.8 テスト: design-tests.md の 9〜12・14・15・17
+- [x] 2.1 `internal/sync/lazy.go` の `toSync`: `desk_links.asana_projects` のプロジェクトを `TasksWanted` で足す (store のポート経由、50 まで、参照が無くなれば外す)。同期で見たときに `asana_projects` と `desk_anchors` の名前を直す。見つからない参照を 20 件ずつ取り直す。`asagao sync` の最後の行
+- [x] 2.2 `internal/store/desk_delete.go`・`desk_restore.go`・`internal/app/desk_keep.go`: 消すときの `links`、戻す (上限を超える分は飛ばす)、セクションを消す断り、消す確認の件数
+- [x] 2.3 `internal/app/desk_send.go` の `SendProject`: 確認・`dry_run` の件数。外すのは store の上げた印にする書き込み (`internal/store/desk_send.go`) の中、戻ったときは残す 。決めたこと 1 は (b): 確認で選ぶ「参照も入れる」(CLI `--include-links`・MCP `include_links`・TUI の確認の切り替え) で、参照のタスクを新しいプロジェクトの同じ名前のセクションに入れる (既定は入れない)
+- [x] 2.4 `internal/app/views.go`・`internal/config/views.go`: ローカルのプロジェクトのビューの `where` (`local`・`asana`)
+- [x] 2.5 `internal/app/ask_project.go`・`text_ask.go`: 材料に参照
+- [x] 2.6 `internal/store/desk_restore.go` の `DeskExport`: `links`
+- [x] 2.7 `internal/app/hook.go` の `LocalOnlyRule` に `OnlyKeys`、`internal/mcpserver/desk.go` の `LocalOnlyHookRules` に規則 (セキュリティの観点でレビュー)
+- [x] 2.8 テスト: design-tests.md の 9〜12・14・15・17
 
 ## 3. TUI と文書 (design.md 9・10 章)
 

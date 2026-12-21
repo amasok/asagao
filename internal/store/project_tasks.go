@@ -93,6 +93,10 @@ func (s *Store) WantProject(ctx context.Context, projectGID string) (string, err
 	if gid.IsDesk(projectGID) {
 		return readmodel.TasksAll, nil // local-only: never synced, all of it is here (Issue #99)
 	}
+	// opened: synced from now on even when no reference needs it (Issue #313)
+	if err := forgetLinkProject(ctx, s.db, projectGID); err != nil {
+		return "", err
+	}
 	st, err := s.ProjectTaskState(ctx, projectGID)
 	if err != nil || st != "" {
 		return st, err

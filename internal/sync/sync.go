@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -168,6 +169,12 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 		}
 	}
 	res.Workspaces = len(workspaces)
+	// The projects of the Asana tasks listed in local projects by reference (Issue #313).
+	linkProjects, linkOver, err := s.Store.ReferencedProjects(ctx, desk.MaxLinkSyncProjects)
+	if err != nil {
+		return res, err
+	}
+	res.LinkProjects, res.LinkProjectsOver = len(linkProjects), linkOver
 
 	for _, w := range workspaces {
 		if res.Poll { // members and tags change rarely: fetched with the poll
@@ -217,6 +224,11 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 		if err != nil {
 			return res, err
 		}
+		for _, g := range linkProjects { // as a favorite is (Issue #313, design.md 7 章)
+			if _, ok := states[g]; !ok {
+				states[g] = readmodel.TasksWanted
+			}
+		}
 		for _, p := range projects {
 			if !s.toSync(p, me.GID, states) {
 				res.Listed++
@@ -249,6 +261,9 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 			return res, err
 		}
 	}
+	if err := s.refetchLinks(ctx, upsert); err != nil {
+		return res, err
+	}
 	// The subtasks, then the events tokens and the tasks states (see finishPull).
 	if err := s.finishPull(ctx, pl); err != nil {
 		return res, err
@@ -260,6 +275,10 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 			return res, err
 		}
 	} else if err := s.pullCompleted(ctx, pl, mode, ""); err != nil {
+		return res, err
+	}
+	// What was seen of the tasks listed in local projects (Issue #313): their projects and names.
+	if err := s.Store.RefreshReferencedTasks(ctx, pl.keep); err != nil {
 		return res, err
 	}
 

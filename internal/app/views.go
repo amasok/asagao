@@ -68,7 +68,7 @@ var (
 	tTooManyViews  = i18n.New("ビューは 1 つのプロジェクトに %d 個、全部で %d 個までです", "at most %d views per project and %d in all")
 	tViewOnGitHub  = i18n.New("GitHub の Project にはビューを作れません (ビューは Asana のプロジェクトとローカルのプロジェクトに作れます)", "a GitHub Project cannot have views (views are for Asana projects and local projects)")
 	tViewDeskOnly  = i18n.New("ローカルのプロジェクトのビューには書けません (使えるのは mode・status・columns の due と none)", "cannot be set in a local project's view (it takes mode, status, and columns due or none)")
-	tViewDeskWhere = i18n.New("ローカルのプロジェクトのビューは、いつもローカルのタスクだけです (where は書かないか local)", "a local project's view always shows the local tasks (where: none or local)")
+	tViewDeskWhere = i18n.New("ローカルのプロジェクトのビューの where は local (ローカルのタスク) か asana (参照で並べた Asana のタスク) です。書かなければ両方です", "a local project's view takes where local (its local tasks) or asana (the Asana tasks listed in it by reference); none shows both")
 	tViewDeskGone  = i18n.New("そのローカルのプロジェクトはありません (消したか、Asana に上げました)", "no such local project (deleted, or sent to Asana)")
 	tViewNameRule  = i18n.New("空にしたり、前後に空白を付けたりできません", "must not be empty or start or end with a space")
 	tViewControl   = i18n.New("制御文字や見えない文字を含められません", "must not contain control or invisible characters")
@@ -632,7 +632,8 @@ func isDeskViewGID(s string) bool {
 
 // checkDeskView checks what a local project's view may not have (Issue #284 design.md 1.3,
 // 2 章): no tags, tag_match, assignees, fields or group_by (a local project's tasks have
-// none), where "" or "local" (its tasks are local-only), columns "due" or "none" only. It
+// none), where "" (both), "local" (its local tasks) or "asana" (the Asana tasks listed in
+// it by reference, Issue #313; "all" is written as ""), columns "due" or "none" only. It
 // returns the key (as views.toml names it) and the error. Hand-written defaults
 // (tag_match = "any", assignees = ["any"]) are refused too.
 func checkDeskView(v readmodel.SavedView) (string, error) {
@@ -647,7 +648,7 @@ func checkDeskView(v readmodel.SavedView) (string, error) {
 		return "fields", i18n.Errorf(tViewDeskOnly)
 	case v.GroupBy != "":
 		return "group_by", i18n.Errorf(tViewDeskOnly)
-	case v.Where != "" && v.Where != "local":
+	case v.Where != "" && v.Where != "local" && v.Where != "asana": // (Issue #313: asana is its references)
 		return "where", i18n.Errorf(tViewDeskWhere)
 	}
 	for _, c := range v.Columns {
@@ -781,9 +782,9 @@ func (q Query) ResolveView(ctx context.Context, in readmodel.SavedView, groupBy 
 // checks them) for local project pg (Issue #284 design.md 4 章): pg must be in the store
 // and not sent to Asana (tViewDeskGone: so that no view is saved for a project that is
 // not there), and in must not have what a local project's view cannot (checkDeskView, with
-// groupBy as its group_by: a grouping given is refused, not dropped). where "local" is not
-// written (it is what a local project's view always shows). No tag, field or person is
-// looked for.
+// groupBy as its group_by: a grouping given is refused, not dropped). where is kept
+// ("local", "asana"; "all" is not written: both is what no where shows, Issue #313). No
+// tag, field or person is looked for.
 func (q Query) resolveDeskView(ctx context.Context, in readmodel.SavedView, pg, groupBy string) (readmodel.SavedView, error) {
 	bad := func(field string, err error) error {
 		return &ViewError{Project: pg, Name: in.Name, Field: field, Err: err}
@@ -794,13 +795,16 @@ func (q Query) resolveDeskView(ctx context.Context, in readmodel.SavedView, pg, 
 	if err := q.checkDeskViewProject(ctx, pg); err != nil {
 		return in, bad("project", err)
 	}
+	if in.Where == "all" { // both, as with none (Issue #313)
+		in.Where = ""
+	}
 	check := in
 	check.GroupBy = strings.TrimSpace(groupBy)
 	if field, err := checkDeskView(check); err != nil {
 		return in, bad(field, err)
 	}
 	out := in.Compact()
-	out.Project, out.Where = pg, ""
+	out.Project = pg
 	out = out.Compact()
 	return out, ValidateView(out)
 }

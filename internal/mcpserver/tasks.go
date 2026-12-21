@@ -82,8 +82,9 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	}
 	list = list.WidenWhere(in.View != "" || strings.TrimSpace(in.Where) != "") // agent, none (Issue #296)
 	list.Filter.Subtype = subtype
-	// a local project's references (Issue #313; not a view's nor grouped: their tasks are its local ones)
-	list.IncludeLinks, list.WhereGiven = in.View == "" && in.GroupBy == "", strings.TrimSpace(in.Where) != ""
+	// a local project's references (Issue #313; not grouped: the groups are its local
+	// tasks'): as where says, or a view's where (none in a view: both)
+	list.IncludeLinks, list.WhereGiven = in.GroupBy == "", in.View != "" || strings.TrimSpace(in.Where) != ""
 	if in.Out != "" { // into a file, not the conversation: more (#163)
 		list.Filter.Limit = outLimit(in.Limit)
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -41,6 +42,53 @@ type LocalOnlyRule struct {
 	// DryRun: a call with dry_run the JSON boolean true and no confirm writes nothing
 	// (Issue #189, design.md 9 章の 4), wherever it works.
 	DryRun bool
+	// OnlyKeys: a call with no key but these works on the desk only, whatever its target
+	// (update_task's local projects of an Asana task, Issue #313 design.md 8 章).
+	OnlyKeys LocalOnlyKeys
+}
+
+// LocalOnlyKeys is the input of a call that works on the desk only by its keys alone: Target
+// a non-empty string, at least one of Lists an array of strings (each of them given is),
+// and no other key. A key is matched exactly: one that differs from these in case is
+// another key, and the call is left to the other rules.
+type LocalOnlyKeys struct {
+	Target string
+	Lists  []string
+}
+
+// allows reports whether in is such a call (false for the zero LocalOnlyKeys).
+func (k LocalOnlyKeys) allows(in map[string]any) bool {
+	if k.Target == "" || len(k.Lists) == 0 {
+		return false
+	}
+	if s, ok := in[k.Target].(string); !ok || s == "" {
+		return false
+	}
+	lists := 0
+	for key, v := range in {
+		if key == k.Target {
+			continue
+		}
+		if !slices.Contains(k.Lists, key) || !stringArray(v) {
+			return false
+		}
+		lists++
+	}
+	return lists > 0
+}
+
+// stringArray reports whether v is a JSON array of strings (as encoding/json decodes one).
+func stringArray(v any) bool {
+	a, ok := v.([]any)
+	if !ok {
+		return false
+	}
+	for _, e := range a {
+		if _, ok := e.(string); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // allows reports whether the call with input works on the desk only (or, DryRun, writes
@@ -53,6 +101,9 @@ func (r LocalOnlyRule) allows(in map[string]any) bool {
 		return true
 	}
 	if r.Flag != "" && in[r.Flag] == true {
+		return true
+	}
+	if r.OnlyKeys.allows(in) {
 		return true
 	}
 	if len(r.Desk) == 0 {
