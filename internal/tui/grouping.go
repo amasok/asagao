@@ -415,6 +415,14 @@ func (m *Model) moveAlong(axis grouping) tea.Cmd {
 		m.status = tGitHubReadOnly.In(m.lang)
 		return nil
 	}
+	// In a local project an Asana subtask opened under a reference has no section there:
+	// refused at once (the detail's task is checked against the desk when moved, moveLink).
+	if _, local := m.localScope(); local && len(m.markedTasks()) == 0 && !m.inDetail() {
+		if t := m.actionTask(); t != nil && !t.Place.IsDesk() && !t.Linked {
+			m.status = tLinkSubtaskNoMove.In(m.lang)
+			return nil
+		}
+	}
 	return orMarked((*Model).bulkMove, func(m *Model) tea.Cmd { m.openSectionPicker(); return nil })(m)
 }
 

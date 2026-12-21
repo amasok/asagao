@@ -287,7 +287,7 @@ func (m *Model) available() []action {
 		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked) && !(a.noTask != nil && a.noTask(m))) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
-			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) {
+			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) || m.linkHides(a) {
 			continue
 		}
 		out = append(out, a)
@@ -324,6 +324,10 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 				return a.run(m), true
 			}
 		}
+	}
+	if msg := m.linkHiddenKey(key); msg != "" { // a reference not found (Issue #313)
+		m.status = msg
+		return nil, true
 	}
 	if msg := m.deskHiddenKey(key); msg != "" { // not for a local task: say why, change nothing
 		m.status = msg

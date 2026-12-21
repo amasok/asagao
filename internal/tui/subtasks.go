@@ -104,6 +104,9 @@ func (m *Model) expandOrOpen() tea.Cmd {
 		}
 		return nil
 	}
+	if t.Missing { // a reference not found: fetched again (Issue #313, design.md 6 章)
+		return m.refetchLink(*t)
+	}
 	if t.NumSubtasks == 0 || m.list.expanded[t.GID] {
 		if m.detailHidden() { // no detail pane next to the list: the full screen, as the timeline's l
 			return m.openDetail()

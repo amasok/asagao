@@ -47,6 +47,10 @@ type bulkPlan struct {
 	// whole, if set, makes the change to all the tasks at once instead (GitHub's items: one
 	// request of the use case, all or none; ghwrite.go).
 	whole func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd
+	// note is said after the question and the result ("" none); local: nothing of the
+	// change goes to Asana (a move in a local project, Issue #313), so no "sent" count.
+	note  string
+	local bool
 }
 
 // counted is text t said for n tasks in l: n is its first argument, then args.
@@ -387,6 +391,12 @@ func (m *Model) bulkFooter() (string, bool) {
 	if p.deskSkipped > 0 {
 		s += tBulkNote.F(l, tBulkDeskSkipped.N(l, p.deskSkipped, p.deskSkipped)+p.deskHint)
 	}
+	if p.note != "" {
+		s += tBulkNote.F(l, p.note)
+	}
+	if p.local {
+		return s + " (y/n)", true
+	}
 	return s + mixedNote(l, p.tasks) + " (y/n)", true
 }
 
@@ -441,6 +451,9 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 		s := bulkResult(l, plan.done(len(written)), reasons, failed)
 		if plan.deskSkipped > 0 {
 			s = tBulkResultDeskSkipped.N(l, plan.deskSkipped, s, plan.deskSkipped)
+		}
+		if plan.note != "" {
+			s += tBulkNote.F(l, plan.note)
 		}
 		// a change that joins an entry in conflict is not sent until it is resolved; a
 		// conflict of another entry of the task (one this change did not touch) is not counted
@@ -606,12 +619,36 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 	switch p.kind {
 	case pickSection:
 		var move []readmodel.TaskSummary
+		local, subtasks := app.LocalOnly(p.project), 0
 		for _, t := range p.bulk {
+			// In a local project the references move there (on this computer only); an
+			// Asana subtask opened under one cannot (Issue #313, design.md 5 章).
+			if local && !t.Place.IsDesk() && !t.Linked {
+				subtasks++
+				continue
+			}
 			if sectionIn(t, p.project) != item.value {
 				move = append(move, t)
 			}
 		}
 		project, section, l, name := p.project, item.value, m.lang, item.label
+		if local {
+			if subtasks == len(p.bulk) {
+				m.status = tLinkSubtaskNoMove.In(l)
+				return nil
+			}
+			d := m.deps.App.Desk(m.deps.Now)
+			plan := &bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name), local: true,
+				done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
+				apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
+					mv := moveInLocalProject(d, m.sections(now))
+					return func(ctx context.Context, t readmodel.TaskSummary) error { return mv(ctx, t, project, section) }
+				}}
+			if subtasks > 0 {
+				plan.note = tLinkSubtasksLeft.N(l, subtasks, subtasks)
+			}
+			return m.ask(plan, len(p.bulk)-subtasks, tBulkAllIn.F(l, name))
+		}
 		return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
 			done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
 			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
@@ -672,6 +709,9 @@ func (m *Model) askDue(tasks []readmodel.TaskSummary, due string) tea.Cmd {
 
 // sectionIn is the section of project that t is in ("" if none).
 func sectionIn(t readmodel.TaskSummary, project string) string {
+	if t.Link != nil && t.Link.ProjectGID == project { // a reference's (Issue #313)
+		return t.Link.SectionGID
+	}
 	for _, ms := range t.Memberships {
 		if ms.ProjectGID == project {
 			return ms.SectionGID

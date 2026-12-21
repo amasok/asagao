@@ -193,15 +193,26 @@ func (m *Model) whereApplies() bool {
 	if m.list.saved != nil || len(m.scopes) == 0 {
 		return false
 	}
-	return m.search.query != "" || mixedProject(m.currentScope())
+	sc := m.currentScope()
+	// (a local project's: its local tasks and the Asana ones listed by reference, Issue #313)
+	return m.search.query != "" || mixedProject(sc) || (sc.kind == scopeProject && sc.local)
 }
 
 // shownWhere is the where that narrows the list now (whereAll where it does not apply).
 func (m *Model) shownWhere() listWhere {
 	if m.whereApplies() {
-		return m.list.where
+		return *m.whereOfList()
 	}
 	return whereAll
+}
+
+// whereOfList is the where the list open keeps: a local project's (list.localWhere), or the
+// searches' and the Asana projects' (list.where).
+func (m *Model) whereOfList() *listWhere {
+	if sc := m.currentScope(); sc.kind == scopeProject && sc.local && m.search.query == "" {
+		return &m.list.localWhere
+	}
+	return &m.list.where
 }
 
 type scopeKind int

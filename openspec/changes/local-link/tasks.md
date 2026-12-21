@@ -27,10 +27,10 @@
 
 ## 3. TUI と文書 (design.md 9・10 章)
 
-- [ ] 3.1 `internal/tui/data.go` の `scopeProject`・`calendar.go` で `IncludeLinks` を立てる。`app.NestedGroups` で参照を `Link.SectionGID` で組み分ける。`internal/tui/marks.go`: `markLink` (`⇢`)。`listitem.go`・`board.go`・`boardcard.go`: 参照の行とカード、見つからない行
-- [ ] 3.2 `internal/tui/keymap.go` と `~` のメニュー: 並べる (印を付けたものも)・外す。プロジェクトとセクションの選び窓
-- [ ] 3.3 ローカルのプロジェクトの画面の `m`・`H`/`L`・`space Z` を行の種類で振り分ける (参照・開いたサブタスク・混ざった印)。参照の行の `~` に「移す」を出さない
-- [ ] 3.4 `internal/tui/view.go`: 詳細の「⌂ ローカル」の行。`f` の置き場所をローカルのプロジェクトでも効かせる
-- [ ] 3.5 文書: `docs/local.md`・`docs/cli.md`・`docs/mcp.md`・`docs/tui.md`・`docs/features.md`・`docs/sync.md` と `docs/en/` の同じファイル
-- [ ] 3.6 テスト: design-tests.md の 16
+- [x] 3.1 `internal/tui/data.go` の `scopeProject`・`calendar.go` で `IncludeLinks` を立てる。`app.NestedGroups` で参照を `Link.SectionGID` で組み分ける。`internal/tui/marks.go`: `markLink` (`⇢`)。`listitem.go`・`board.go`・`boardcard.go`: 参照の行とカード、見つからない行
+- [x] 3.2 `internal/tui/keymap.go` と `~` のメニュー: 並べる (印を付けたものも)・外す。プロジェクトとセクションの選び窓
+- [x] 3.3 ローカルのプロジェクトの画面の `m`・`H`/`L`・`space Z` を行の種類で振り分ける (参照・開いたサブタスク・混ざった印)。参照の行の `~` に「移す」を出さない
+- [x] 3.4 `internal/tui/view.go`: 詳細の「⌂ ローカル」の行。`f` の置き場所をローカルのプロジェクトでも効かせる
+- [x] 3.5 文書: `docs/local.md`・`docs/cli.md`・`docs/mcp.md`・`docs/tui.md`・`docs/features.md`・`docs/sync.md` と `docs/en/` の同じファイル
+- [x] 3.6 テスト: design-tests.md の 16
 - [ ] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive local-link -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

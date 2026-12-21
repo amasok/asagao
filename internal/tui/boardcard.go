@@ -169,6 +169,10 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 		check = markSending
 	}
 	s := check + " "
+	if t.Linked { // listed in this local project by reference (Issue #313, design.md 9.2)
+		s = markLink + " " + s
+	}
+	t = m.missingNamed(t)
 	var spans []span
 	mark := func(text string, role spanRole) {
 		spans = append(spans, span{start: len(s), end: len(s) + len(text), role: role})
