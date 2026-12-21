@@ -12,7 +12,7 @@
 
 - **組** (design.md 1 章): すべての道具を 14 の組 (core・project・local・template・time・tag・view・agent_chat・inbox・attachment・comment_edit・github・outbox・goal) のどれか 1 つに入れる。表は `internal/mcpserver/toolgroups.go` の 1 か所に置き、登録した道具が表に無いとテストが落ちる。
 - **選び方** (design.md 2 章): `asagao mcp --tools core,time` (くり返しても、`,` でつないでもよい) と、config.toml の `[mcp] tools = ["core", "time"]`。両方あればフラグだけを使う。どちらも無ければ `core` だけ。`all` で今と同じ全部。組の名前のほかに、道具の名前 1 つずつも書ける (`--tools core,list_tags`)。知らない名前は起動しない (終了コード 1)。
-- **断る** (design.md 3 章): 出していない道具を名前で呼ばれたら、何もせずに断る (`--allow-write` と同じ)。断りの文で、その道具の組と、利用者に `--tools` か `[mcp] tools` で足してもらえることを伝える。
+- **断る** (design.md 3 章): 出していない道具を名前で呼ばれたら、何もせずに断る (`--allow-write` と同じ)。断りの文で、その道具の組と、利用者に `--tools` か `[mcp] tools` で足してもらえることを伝える。今の断り (`--pull-only`・承認・`--allow-write`) が当たるものは今の文のまま。`--allow-write` に書いた道具は、組によらず一覧に出す。
 - **承認必須のとき** (design.md 4 章): 承認必須で起動したサーバーは、どの引数でも断られる道具 (resolve_outbox・create_task_from_template・create_project_from_template・duplicate_project) を一覧から外し、名前で呼ばれたら今と同じ理由で断る (`--pull-only` と同じ扱い)。
 - **まとめる** (design.md 3.4): get_project_brief を無くし、get_project の `brief` に `state` を足す。呼ばれたら get_project を案内して断る。unlink_pull_request と set_parent は残し、組 (github・project) で隠すだけにする。
 - **文を短くする** (design-text.md 3・4 章): instructions を、どの組でも言う部分と、組ごとの段落に分け、出している組の段落だけを言う。道具の説明と重なる文を削る。list_tasks と search_tasks で重なる文 (filterListsNote・GitHub Projects の説明) は list_tasks だけに置く。目安: 既定の instructions は 4,500 字以下 (今 7,135 字)、既定の一覧の説明とスキーマの合計は 47,000 字以下 (今の core 27 個で 53,242 字)。大きい 5 個にも上限 (design-text.md 2 章)。
@@ -39,5 +39,5 @@
 
 - 既定で一覧に出る道具が 72 → 27 個 (引数なしの起動で、説明とスキーマは 8.8 万字 → 4.7 万字以下、instructions は 7,135 → 4,500 字以下)。
 - アップグレードした利用者のエージェントは、core 以外の道具 (save_view・list_time_entries・create_section など) を使えなくなる。呼ぶと、組の名前と足し方が返る。リリースノートの「変わったこと」の先頭に書き、`--tools all` で元に戻せることを書く。
-- `--allow-write` に、出していない組の書き込みの道具を書くと起動しない (書いても使えないため)。今それを使っている利用者は、`--tools` も足す必要がある。起動のエラーに足す値を書く。
+- `--allow-write` に書いた書き込みの道具は、組によらず一覧に出す。今 `--allow-write` で core 以外の道具を許している利用者は、そのまま使える。
 - #313 (local-link) の後に取り込む。#313 が足す引数 (update_task の `add_local_projects`・`remove_local_projects`、send_to_asana の `include_links`) は core の道具の中なので、組の表は変わらない。字数の上限は #313 を取り込んだ後で測る。

@@ -45,7 +45,8 @@
 - 設定: config.toml の `[mcp] tools = ["core", "time"]` (`settings.MCPConfig.Tools []string`)。
 - 値は、組の名前・道具の内側の名前・`all` のどれか。集まりは、書いた組の道具と、書いた道具の和。`core` は自動では入らない (読むだけの道具に絞る使い方もあるため)。core を書かずに起動したら、標準エラーに 1 行「core の組を出していません」と書く (止めない)。
 - 決め方: フラグが 1 つでもあればフラグだけ。無ければ設定。設定に `tools` が無ければ `["core"]`。設定の `tools = []` (空) は誤り (何も出さないサーバーは使えない)。
-- `ParseToolSet(values []string) (*ToolSet, error)` (mcpserver) が形を確かめ、`Server.Tools *ToolSet` に渡す。nil は core だけと同じ (テストと、Server を直に作る呼び手のため)。
+- `ParseToolSet(values []string) (*ToolSet, error)` (mcpserver) が形を確かめ、`Server.Tools *ToolSet` に渡す。**nil は全部 (今と同じ)**。`Server{}` を直に作る今のテスト (core 以外の道具を呼ぶものが多い) を変えないため。既定を core にするのは `internal/cli/mcp.go` だけ (フラグも設定も無いとき `ParseToolSet(["core"])`)。
+- `--allow-write` に書いた書き込みの道具 (`update_task:…` は update_task) は、組に関係なく 1 つずつ一覧に足す (3.2)。
 
 ### 2.2 起動しないとき (終了コード 1、`--json` のエラーの形は今の `asagao mcp` と同じ)
 
@@ -55,7 +56,6 @@
 | 空の値・空の設定 | `--tools に組の名前を書いてください` (設定のときは `[mcp] tools が空です`) |
 | `--tool-prefix` の付いた名前 (`asagao_list_tags`) | `--tools には接頭辞を付けない名前を書きます: list_tags` (`allowWritePrefixed` と同じ) |
 | 無くした名前 (`get_project_brief`) | `get_project_brief は get_project にまとめました (brief)` |
-| `--allow-write` の道具が出ていない (3.2) | `--allow-write の "save_view" は出していない組 view の道具です。--tools に view を足してください` |
 
 `--read-only` と一緒に書き込みの道具の名前を書いても、誤りにはしない (`--read-only` が外す。組の中に読み書きが混ざるため)。
 
@@ -95,23 +95,27 @@ A tool not listed is refused when called. --tools replaces [mcp] tools.
   - en: `save_view is not on this server: its group "view" is not enabled. Nothing was done. If the user needs it, ask the user to add "view" to asagao mcp --tools (or [mcp] tools in config.toml) and restart the server; do not change the settings yourself.`
   - ja: `save_view はこのサーバーにありません (組 "view" を出していません)。何もしていません。必要なら、asagao mcp --tools (か config.toml の [mcp] tools) に "view" を足してサーバーを起動し直すよう、利用者に頼んでください。設定を自分で変えないでください。`
   - 道具の名前は `--tool-prefix` の見える名前で書く (今の断りと同じく `ToolPrefix.Text` を通す)。
-- 書き込みの道具なら、今の `refuseNotAllowed` と同じく書き込みの記録 (`auditCall`・`auditDone`) に refused の行を書く。読み取りの道具は書かない。
-- 無くした名前 (get_project_brief) は `retiredTools` (名前 → 代わりの案内) で同じ口から断る: `get_project_brief was merged into get_project: read its brief (brief.state, brief.title, brief.markdown).`
+- 答えるのは、登録した (`s.registered`) うえで組で外した道具だけ。`--read-only` で登録しない書き込みの道具と、プランが出さない time・goal の道具は今のまま SDK の知らない道具 (足しても出ないものに「組を足して」と言わないため)。
+- 記録: 今の `refuseNotAllowed` と同じく `auditCall`・`auditDone` を通す。refused の行が書かれるのは Asana・GitHub に書く道具 (`remoteWriteTools`) だけ (dry run やローカルだけの引数では書かない、今の決まりのまま)。reason のコードは `internal/audit/record.go` の `ReasonToolNotListed` と `internal/app/refusal.go` の `RefusalCode` に足し、`docs/mcp.md` の記録の節の reason.code の段落にも足す。
+- 無くした名前 (get_project_brief) は `retiredTools` (名前 → 代わりの案内) で同じ口から断る: `get_project_brief was merged into get_project: read its brief (brief.state, brief.title, brief.markdown).` `--tool-prefix` のとき `publicNames` (toolnames.go) は `s.registered` に無い名前を receive の前に断るので、`retiredTools` の名前も内側の名前に変えて通す (`asagao_get_project_brief` も案内に届く)。
 
 ### 3.2 ほかの絞り込みと重ねる
 
-出る条件は「どれも外さない」こと。断りの文は先に当たったもの。
+出る条件は「どれも外さない」こと。呼ばれたときは、今の断りを先に当て、組の断りは最後にする (今の要件「送らない MCP サーバーで隠す道具」の `pull_only`、「MCP の書き込みを起動の引数で絞る」の許可の文を変えないため。組の断りは、ほかでは止めていない道具にだけ「組を足せば使える」と言う)。
 
 | 仕組み | 外すもの | 呼ばれたとき | 当たる順 |
 |---|---|---|---|
 | `--read-only` | 書き込みの道具 | SDK の知らない道具 (今のまま) | 0 (登録しない) |
-| 組 (`--tools`) | 出していない組の道具 | `tool_not_listed` | 1 |
+| `--pull-only` | Asana にすぐ書く 3 個 | `pull_only` (今のまま) | 1 |
 | 承認必須 (4 章) | どの引数でも断られる 4 個 | 今の承認の断り | 2 |
-| `--pull-only` | Asana にすぐ書く 3 個 | `pull_only` (今のまま) | 3 |
-| `--allow-write` | 許していない書き込み | 許していない (今のまま) | 4 |
+| `--allow-write` | 許していない書き込み | 許していない (今のまま) | 3 |
+| 組 (`--tools`) | 出していない組の道具 | `tool_not_listed` | 4 |
 
-- `--allow-write` に、出していない組の書き込みの道具 (`update_task:…` も含む。組は道具の単位) を書いたら起動しない (2.2)。`CheckPullOnlyAllow` と同じ形の `CheckListedAllow(values, set)`。
-- `--allow-write write_batch` は今のまま。
+`--pull-only` を承認より先にするのは、両方に入る 3 個 (duplicate_project など) で今の要件の `pull_only` を守るため。
+
+- `--allow-write` に書いた書き込みの道具は、出していない組のものでも一覧に足す (利用者が許した書き込みは使える、と読めるため)。今 `--allow-write save_view` などで登録している利用者は、アップグレードしても起動でき、その道具も使える。足したときは標準エラーに 1 行 (`asagao mcp: --allow-write の save_view を一覧に足しました (組 view)`)。
+- `--allow-write write_batch` は今のまま。write_batch の中の set_parent を許すには今と同じく `--allow-write set_parent` が要り、それで set_parent も一覧に出る (3.3 と食い違わない)。
+- 起動の確かめの順: `ParseToolPrefix` → `CheckPullOnlyAllow` → `ParseAllowWrite` → `ParseToolSet` (今のシナリオ「`--pull-only --allow-write duplicate_project` は pull-only の文で止まる」を守る)。
 
 ### 3.3 write_batch の中の書き込み
 
@@ -119,9 +123,9 @@ write_batch (core) の 5 つの書き込みのうち set_parent は project の�
 
 ### 3.4 get_project_brief を get_project にまとめる
 
-- get_project の `brief` (`BriefOutput`) に `state` (`none`・`available`・`unavailable`・`empty`、get_project_brief と同じ) を足し、ブリーフが無いときも `brief: {state: "none"}` を返す。`markdown` の作り方 (`briefMarkdown`、asana-html の囲み) は get_project_brief と同じであることをテストで確かめる。
+- get_project の `brief` (`BriefOutput`) に `state` (`none`・`available`・`unavailable`・`empty`、get_project_brief と同じ) と `pending` (ブリーフの変更が未送信) を足し、ブリーフが無いときも `brief: {state: "none"}` を返す。`markdown` の作り方 (`briefMarkdown`、asana-html の囲み) は get_project_brief と同じであることをテストで確かめる。
 - get_project の説明に「brief: the project's brief as Markdown; keep its ```asana-html blocks as they are when giving it to update_project_brief」の 1 文を足す。
-- `addBriefTools` を消す。`readTools` から外す。`update_project_brief` の説明の「get_project_brief」を「get_project's brief」に。
+- `addBriefTools` を消す。`readTools` と、toolnames.go の `toolNameList` から外す。`toolNameList` は `toolGroups` のキーから作る形にして、手で持つ一覧を 1 つにする。`update_project_brief` の説明の「get_project_brief」を「get_project's brief」に。
 
 ### 3.5 asagao hook allow-local-only
 
@@ -130,7 +134,8 @@ write_batch (core) の 5 つの書き込みのうち set_parent は project の�
 ## 4. 承認必須のときに外す道具
 
 - `approvalHidden` (allow.go の `pullOnlyHidden` と並べる): resolve_outbox (`app.RefuseWhenApproving`)、create_task_from_template・create_project_from_template・duplicate_project (`remotePort.direct` を通る)。どの引数でも承認必須では断られるものだけ。create_project (`local_only: true` は通る)・update_project (アーカイブとメンバーだけ断る) は残す。duplicate_task・create_section などは outbox に積むので断られず、残す。
-- 外すのは、起動したときに承認必須 (今の `approvalsAtStart` が真) のとき。起動した後に承認必須が切り替わっても一覧は変えない。外した道具を呼ばれたら、今と同じ承認の断り (`approval.ErrRequired`・`ErrDirect` の文と RefusalCode) を、ハンドラを呼ばずに返す。起動のときは承認必須でなく、後で承認必須になった場合は、一覧に残り、呼べば今と同じく app 層で断られる。
+- 外すのは、起動したときに承認必須 (今の `approvalsAtStart` が真) のとき。起動した後に承認必須が切り替わっても一覧は変えない。外した道具を呼ばれたら、今と同じ承認の断り (`approval.ErrRequired`・`ErrDirect` の文と RefusalCode) を、ハンドラを呼ばずに返す。後で承認必須が外れていたら (呼ばれたときに `approvalRequired()` が偽)、文の後ろに「承認必須でなくなったので、サーバーを起動し直すと出ます」を足す。起動のときは承認必須でなく、後で承認必須になった場合は、一覧に残り、呼べば今と同じく app 層で断られる。
+- 記録: `refusePullOnly` と同じく `auditCall`・`auditDone` を通す (テンプレートの 2 個と duplicate_project は `remoteWriteTools` なので、今ハンドラが断るときと同じ refused の行が 1 行、reason も同じ)。resolve_outbox は `remoteWriteTools` に無いので、`server.go` の今の断り (`s.refused` を直に呼ぶところ) と同じ書き方にする。
 - instructions の承認の段落の「Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.」は、「Writes that go to Asana at once (creating an Asana project, archiving one, changing its members) are refused.」に縮める (外した道具は名前を言わない)。
 - 4 個は表のテストで、承認必須で呼ぶと断られ、偽 Asana へのリクエストが 0 であることを確かめる。今の `TestApprovalAttackDirectWritesAreRefused`・`TestApprovalRequiredRefusesOutboxAndDirectWrites` は、外した道具を呼ぶ形のまま通ること (断りの文と RefusalCode が同じ) を確かめる。
 
@@ -139,8 +144,9 @@ write_batch (core) の 5 つの書き込みのうち set_parent は project の�
 - `docs/mcp.md`: 「## 道具の組 (`--tools`)」の節を「## ツール」の前に。1.1 の表 (日本語の理由付き)、書き方、決め方、断りの文、3.2 の表、3.3、`--tools all` で元に戻すこと。各ツールの表に「組」の列は足さない (組の表から引ける)。`--allow-write`・`--pull-only` の節に 1 行ずつ。「承認待ち」の節に 4 章。get_project_brief の行を消し、get_project の行に `brief.state`。
 - 文書のテスト (`docs_test.go`): `docs/mcp.md` の組の表の行が `toolGroups` と等しい (組ごとの道具の集まり)。英語版も。今の `TestDocsListEveryTool` は `--tools all` で登録した道具で回す。
 - `docs/setup.md`・`docs/agents.md` (と英語版) の `claude mcp add` の例に、既定は core だけで、使う組を `--tools` で足すことを 1 行。
+- core 以外の道具を案内なしで挙げている文書に、組の名前を添える: `docs/features.md` (ビューの表の MCP の列)、`docs/local.md` (copy_to_local・send_to_github)、`docs/github.md`・`docs/agents.md` (get_pull_request_reviews・send_to_github)。英語版も。
 - 設定の表 (`docs/setup.md` の config.toml) に `[mcp] tools`。
-- リリースノート (v0.15.0、「Changes」の先頭。リーダーが書くので、tasks.md に文案を置く): 既定で出す道具が core の 27 個になったこと、ほかの組の道具は呼ぶと断られること、`--tools all` (か `[mcp] tools = ["all"]`) で元に戻ること、`--allow-write` に core 以外の書き込みを書いていると起動しないこと (`--tools` を足す)、get_project_brief が get_project にまとまったこと、承認必須では 4 個が一覧から消えること。
+- リリースノート (v0.15.0、「Changes」の先頭。リーダーが書くので、tasks.md に文案を置く): 既定で出す道具が core の 27 個になったこと、ほかの組の道具は呼ぶと断られること、`--tools all` (か `[mcp] tools = ["all"]`) で元に戻ること、`--allow-write` に書いた道具は組によらず出ること、get_project_brief が get_project にまとまったこと、承認必須では 4 個が一覧から消えること。
 
 ## 6. テスト
 
@@ -148,8 +154,8 @@ write_batch (core) の 5 つの書き込みのうち set_parent は project の�
 |---|---|
 | `toolgroups_test.go` | 1.2 の 4 つ |
 | `mcp_tools_test.go` (cli) | 2.2 の表の全部 (終了コード 1・文)、フラグが設定に勝つ、設定だけ、どちらも無い → core、`all`、`,` とくり返し、道具の名前、core 無しの標準エラーの 1 行 |
-| `tools_listed_test.go` | 既定の一覧が core の 27 個と等しい。`--tools core,time` で time が出る。出していない道具を呼ぶと `tool_not_listed`・ハンドラが呼ばれない・書き込みの道具なら記録に refused の行。接頭辞付きの名前で呼んでも同じ。get_project_brief の案内 |
+| `tools_listed_test.go` | `ParseToolSet(["core"])` の一覧が core の 27 個と等しい。`--tools core,time` で time が出る。出していない道具を呼ぶと `tool_not_listed`・ハンドラが呼ばれない・`remoteWriteTools` の道具 (update_comment) なら記録に refused の行。接頭辞付きの名前で呼んでも同じ。get_project_brief の案内 (接頭辞付きも)。`--read-only` で外れた書き込みの道具は今のまま知らない道具。`--pull-only` の duplicate_project と core の save_view (`--allow-write add_comment`) は今の断り (3.2 の順) |
 | `tools_listed_attack_test.go` | `--tools core` で、`tools/call` に save_view・resolve_outbox・update_comment・create_section を直に送っても何も書かれない (store・outbox・views.toml・偽 Asana へのリクエストが 0)。write_batch の set_parent は組で断られず、`--allow-write` では今のとおり断られる (3.3) |
-| `approval_hidden_test.go` | 承認必須で起動すると 4 個が一覧に無く、`--tools all` でも無い。呼ぶと今と同じ断りで、偽 Asana へのリクエストが 0。承認なしなら出る |
+| `approval_hidden_test.go` | 承認必須で起動すると 4 個が一覧に無く、`--tools all` でも無い。呼ぶと今と同じ断りで、偽 Asana へのリクエストが 0、記録の refused の行と reason が今と同じ。承認なしなら出る。起動の後に承認必須が外れたら、断りに起動し直しの文 |
 | `brief_test.go` (直す) | get_project の `brief.state` の 4 つ、markdown が今の get_project_brief と同じ |
-| `allow_test.go` (足す) | `--allow-write` に出していない組の道具を書くと起動しない、`--tools` に足せば起動する |
+| `mcp_allow_test.go` (cli、足す) | `--allow-write save_view` を `--tools` なしで起動すると save_view が一覧に出て呼べ、ほかの view の道具は出ない。標準エラーの 1 行。`--pull-only --allow-write duplicate_project` は今の pull-only の文で止まる |

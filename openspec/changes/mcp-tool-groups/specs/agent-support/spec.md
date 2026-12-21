@@ -21,16 +21,16 @@ MCP サーバーのすべての道具は、ちょうど 1 つの組 (core・proj
 - **THEN** テストが失敗する
 
 ### Requirement: 出していない道具を呼ばれたら断る
-MCP サーバーは、組で出していない道具を名前で呼ばれたら、何もせずに断らなければならない (MUST)。断りは道具のエラー (`tool_not_listed`) で、その道具の組と、利用者に `--tools` か `[mcp] tools` で足してもらえることを言い、エージェントが自分で設定を変えないよう書く。書き込みの道具なら書き込みの記録に断った行を書く。`write_batch` の中の書き込み (set_parent など) は組で断らない (許可は `--allow-write` が決める)。`--allow-write` に出していない組の書き込みの道具を書いたら起動しない。
+MCP サーバーは、登録したうえで組で出していない道具を名前で呼ばれたら、何もせずに断らなければならない (MUST)。`--pull-only`・承認必須・`--allow-write` の断りが当たる呼び出しは、今の断りを先に返す。組の断りは道具のエラー (`tool_not_listed`) で、その道具の組と、利用者に `--tools` か `[mcp] tools` で足してもらえることを言い、エージェントが自分で設定を変えないよう書く。Asana・GitHub に書く道具なら書き込みの記録に断った行を書く。`write_batch` の中の書き込み (set_parent など) は組で断らない (許可は `--allow-write` が決める)。`--allow-write` に書いた書き込みの道具は、組によらず一覧に出す。
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: 出していない書き込みの道具を呼ぶ
 - **WHEN** `--tools core` のサーバーで、エージェントが save_view を名前で呼ぶ
 - **THEN** 道具のエラーで組 "view" と足し方が返り、views.toml は変わらない
 
-#### Scenario: 許可と組がずれる
+#### Scenario: 許可した道具は組によらず出る
 - **WHEN** `asagao mcp --allow-write save_view` を `--tools` なしで起動する
-- **THEN** 終了コード 1 で、`--tools` に view を足すよう出し、サーバーは起動しない
+- **THEN** 一覧に save_view が出て呼べ、list_views は出ない
 
 #### Scenario: まとめた道具を呼ぶ
 - **WHEN** エージェントが get_project_brief を呼ぶ
