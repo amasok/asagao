@@ -2,9 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -107,6 +112,24 @@ func TestApprovalLaneAndAllowWrite(t *testing.T) {
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "due_on": "2026-12-24", "lane": "prj-a"}, &w)
 	if !w.AwaitingApproval || w.Lane != "prj-a" {
 		t.Fatalf("answer %+v", w)
+	}
+}
+
+// Arguments that cannot be read are refused, not taken as the server's lane.
+func TestCallLaneUnreadable(t *testing.T) {
+	s := &Server{Lane: "prj-a"}
+	for _, tc := range []struct {
+		args, want string
+		bad        bool
+	}{
+		{"", "prj-a", false}, {`{}`, "prj-a", false}, {`{"lane":""}`, "prj-a", false}, {`{"lane":"prj-b"}`, "prj-b", false},
+		{`{"lane":5}`, "", true}, {`{"lane":"prj-b"`, "", true}, {`["prj-b"]`, "", true}, {`{"lane":".."}`, "", true},
+	} {
+		req := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Arguments: json.RawMessage(tc.args)}}
+		lane, err := s.callLane(req)
+		if lane != tc.want || errors.Is(err, approval.ErrBadLane) != tc.bad || (err != nil) != tc.bad {
+			t.Errorf("%q: lane %q, %v", tc.args, lane, err)
+		}
 	}
 }
 
