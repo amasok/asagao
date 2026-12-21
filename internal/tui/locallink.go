@@ -229,7 +229,7 @@ func (m *Model) onOpenedSubtask() bool {
 	if m.inDetail() && len(m.detail.stack) > 0 {
 		return true
 	}
-	if m.boardActive() || m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
+	if m.boardActive() || m.calendarActive() || m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
 		return false
 	}
 	return m.list.rows[m.list.cursor].depth > 0
