@@ -281,7 +281,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 | `ASANA_CLIENT_ID` | Overrides `auth.client_id` |
 | `ASANA_CLIENT_SECRET` | Used at login instead of asking for the Client secret (for example, together with `op run`) |
 | `ASAGAO_ACTOR` | Decides who wrote [local-only tasks](local.md) from the CLI. `agent` (or `ai`) means AI (`cli:agent`); `cli` (or `human`, `user`) means a person (but inside Claude Code or Gemini CLI it stays AI). When left out, it is AI inside Claude Code (`CLAUDECODE`) or Gemini CLI (`GEMINI_CLI`), and a person otherwise ([The writer](agents.md#the-writer-asagao_actor)) |
-| `ASAGAO_LANE` | The lane the approvals the CLI and MCP queue carry (a label to filter by; `--lane` wins). The TUI and `asagao web` do not read it ([Telling projects' approvals apart by lane](agents.md#telling-projects-approvals-apart-by-lane-lane)) |
+| `ASAGAO_LANE` | The lane the approvals the CLI and MCP queue, and the local activity rows of what they write, carry (an unchecked label; `--lane` wins). The TUI and `asagao web` do not read it ([Telling projects' approvals apart by lane](agents.md#telling-projects-approvals-apart-by-lane-lane)) |
 | `ASAGAO_LANG` | The display language (`ja` / `en`), looked at before `[ui] language` and the locale ([Display language](#display-language)) |
 | `ASAGAO_SKIP_MIGRATION_BACKUP` | `1` moves the local store to a new version without keeping a copy from before the move ([Going back to an earlier version after updating](#going-back-to-an-earlier-version-after-updating)). Use it when there is no free space for the copy and starting stopped |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` | Where the config / data is kept |

@@ -514,6 +514,7 @@ func New(ctx context.Context, deps Deps) *Model {
 	} else {
 		m.deps.Lane = ""
 	}
+	m.ctx = desk.WithLane(m.ctx, m.deps.Lane) // its local activity rows' lane (Issue #315)
 	return m
 }
 

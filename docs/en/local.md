@@ -376,10 +376,10 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 ```json
 {
   "items": [
-    {"seq": 1043, "at": "2026-12-15T00:51:00Z", "by": "tui", "op": "approval_sent", "approval_id": "apv_abcdefghijklmnopqrst",
+    {"seq": 1043, "at": "2026-12-15T00:51:00Z", "by": "tui", "lane": "prj-b", "op": "approval_sent", "approval_id": "apv_abcdefghijklmnopqrst",
      "kind": "send_to_asana", "task_gid": "desk:8f3a1c0e5b7d2a94", "sent_to": "1209876543299",
      "project_gids": ["desk:0b1c2d3e4f5a6b7c", "1201111111111"]},
-    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "op": "add_comment", "task_gid": "1209876543210",
+    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "lane": "prj-a", "op": "add_comment", "task_gid": "1209876543210",
      "project_gids": ["1201111111111"]},
     {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
      "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c", "project_gids": ["desk:0b1c2d3e4f5a6b7c"]}
@@ -390,7 +390,7 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 }
 ```
 
-- Each row has `seq` (the record's number), `at` (when it was written, as recorded), `by` (who wrote), `op` (what was done), the gid it is about (one of `task_gid`, `section_gid`, `project_gid`) and `project_gid` when there is one. `project_gids`, on every row, are the gids of the row's projects (as they were when it was written: a subtask's are those found up its parents, what hangs on an Asana task has that task's, a sent row has those from before and after the send; `[]` for none; `[project_gid]` for a row from before this item). `sent_to`, on a sent row (`sent`, `send_project`) and an approval's row, is the gid made in Asana (an Item's, for a send to GitHub). **No names nor bodies.** Read a thread's text with `asagao local thread <gid>` (MCP: `get_local_thread`), and a local task with `task show` (`get_task`).
+- Each row has `seq` (the record's number), `at` (when it was written, as recorded), `by` (who wrote), `lane` when there is one (the lane of the entry point that wrote it; below), `op` (what was done), the gid it is about (one of `task_gid`, `section_gid`, `project_gid`) and `project_gid` when there is one. `project_gids`, on every row, are the gids of the row's projects (as they were when it was written: a subtask's are those found up its parents, what hangs on an Asana task has that task's, a sent row has those from before and after the send; `[]` for none; `[project_gid]` for a row from before this item). `sent_to`, on a sent row (`sent`, `send_project`) and an approval's row, is the gid made in Asana (an Item's, for a send to GitHub). **No names nor bodies.** Read a thread's text with `asagao local thread <gid>` (MCP: `get_local_thread`), and a local task with `task show` (`get_task`).
 - **Watching**: read first without `--after` nor `--since` (the newest rows and `next_after` to go on from). From then on, pass the last result's `next_after` as `--after`. Every row comes exactly once, none missed and none twice (`seq` grows in the order the writes finished; `at` is not used to go on, as two processes writing at once may record it in the other order).
 - **`has_more: true`**: read again at once with `next_after`. Within one read the rows are newest first, but the reads go on from the older side, so the first row is then not the newest of all.
 - **`gap: true`** says rows you had not read were dropped (only the newest 500 are kept). Read again the tasks you watch. With old data (a store that dropped rows before this feature), `gap` may be `true` even when no row was dropped (it is approximate).
@@ -400,6 +400,7 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 - **`--project <name or gid>`** (MCP: `projects`) returns only the rows of that project's tasks and subtasks (those with it in `project_gids`). Repeat it for the rows of any of them (at most 10, each at most 256 bytes). It takes Asana's projects and local-only ones, and the `desk:` gid of a local-only project already sent to Asana. A name both have is Asana's, so give the local one by its gid. One not found is an error. With `--after`, `next_after` goes past the rows left out, so a read may return fewer rows than `--limit` and still have `has_more: true`. `gap` is returned whatever the projects.
 - **`op`** is the kind of record as it is. For threads: `add_comment` (wrote), `edit_comment` (edited), `delete_comment` (deleted), `delete_anchored` (everything placed on an Asana task deleted at once), `send_comment` (sent to Asana as the user confirmed), `send_comment_auto` (an agent sent it by itself). For tasks: `create_task`, `update_task`, `complete_task`, `reopen_task`, `move_task`, `set_parent`, `delete_task`; and others such as `create_project`, `create_section`, `restore`, `send`, `return`. An approval's outcome ([Waiting for an approval's outcome](#waiting-for-an-approvals-outcome)) is `approval_sent`, `approval_rejected`, `approval_failed` or `approval_held`.
 - **`by`** is `tui` (the user in the TUI), `web` (the user in the approval web page), `cli`, `cli:agent`, `mcp`, `mcp:<client name>` or `system`. `mcp:<name>` is the name an MCP client gave itself (cut at 64 characters), not checked. Use it to tell the user (`tui`) from agents, not as a proof of which agent it was. To notice the user's writes, pick the rows whose `by` is `tui`.
+- **`lane`** is the lane of the TUI, MCP server or CLI that wrote the row (`asagao --lane <lane>`; `asagao mcp --lane <lane>` or a write tool's argument `lane`; the CLI's `--lane` or `ASAGAO_LANE`; see [Telling projects' approvals apart by lane](agents.md#telling-projects-approvals-apart-by-lane-lane)). An approval's row (`approval_*`) has the approval's lane, not that of the entry point that approved it. The rows of an entry point without a lane, those with `by: "system"`, those of the settling after a sync and those from before this item have none. A lane is **an unchecked label**: an agent may give any lane, so use it only to choose whom to wake, and tell the user's writes by `by` (only the rows with `by: "tui"` are the user's in the TUI; an approval's row's lane is the one the agent that asked gave).
 
 #### Watching with watch
 
@@ -414,12 +415,12 @@ tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | sel
 ```
 
 ```jsonl
-{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui"}
-{"source":"local","seq":1044,"at":"2026-12-16T09:01:00Z","op":"approval_rejected","approval_id":"apv_abcdefghijklmnopqrst","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"by":"tui"}
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui","lane":"prj-a"}
+{"source":"local","seq":1044,"at":"2026-12-16T09:01:00Z","op":"approval_rejected","approval_id":"apv_abcdefghijklmnopqrst","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"by":"tui","lane":"prj-b"}
 {"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
 ```
 
-- A line of `--jsonl` is an item of `local activity --json` with `source: "local"` added (no names nor bodies), oldest first. Without `--jsonl`, the lines are in the same words as `local activity`.
+- A line of `--jsonl` is an item of `local activity --json` with `source: "local"` added (no names nor bodies; `lane` too, only when there is one, never on a `gap` line nor a `source: "asana"` one), oldest first. Without `--jsonl`, the lines are in the same words as `local activity`.
 - **Where it starts**: after `--after <seq>` (local) or `--after-asana <seq>` (Asana) when given, after the seq in the `--state` file when there is one, and otherwise from now (older rows are not printed). `--once` stops once it has caught up (for cron, or to check).
 - **At least once**: where to go on from is written to the `--state` file after the lines are out. If watch stops halfway, the next run may print the same lines again (none is missed). Drop the repeats by `source` and `seq`. `fromjson? // empty` skips a line written halfway. When the standard output cannot be written (its reader is gone), watch stops with a code other than 0 without writing where it was.
 - **A line with `op: "gap"`** says changes not read were dropped (more than 500 changes) or the store was made again; `after` is the seq it had then. Read again the tasks you watch.
@@ -439,7 +440,7 @@ A write queued for the user's approval (the setting `[write] approval = "require
 | `approval_failed` | approved, but where it was sent refused it (approved again, `approval_sent` comes later) | `system` |
 | `approval_held` | held by the check before sending (it waits until approved again or discarded) | `system` |
 
-- A row has `approval_id` (the id of `approval list --json`), `kind` (the name of the tool or command), `task_gid` (what the first write is about; `desk:…` for a local-only task sent), `sent_to` (the gid of the task made in Asana, when there is one) and `project_gids`; `edited: true` when the user changed the approval or took lines out of it before approving (absent otherwise; the values are not given). Not the approval's summary, the reason of a failure, nor any text (read them with `asagao approval show <id>`).
+- A row has `lane` (the approval's lane, whoever approved it and on a `by: "system"` row too; absent for none), `approval_id` (the id of `approval list --json`), `kind` (the name of the tool or command), `task_gid` (what the first write is about; `desk:…` for a local-only task sent), `sent_to` (the gid of the task made in Asana, when there is one) and `project_gids`; `edited: true` when the user changed the approval or took lines out of it before approving (absent otherwise; the values are not given). Not the approval's summary, the reason of a failure, nor any text (read them with `asagao approval show <id>`).
 - When an approval goes `approval_failed`, approved again, `approval_sent`, there are two rows: tie them by `approval_id`. For a send, the `sent` row (the local task became a mark of the Asana task) comes first, `approval_sent` after it.
 
 ```sh

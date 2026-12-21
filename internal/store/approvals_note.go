@@ -33,19 +33,23 @@ type approvalNote struct {
 	// edited is whether a person changed it before approving it (Issue #294): its row
 	// says so, never what was changed.
 	edited bool
+	// lane is the approval's (approvals.lane, "" for none or one not approval.ValidLane):
+	// its rows carry it whoever approves (Issue #315, design 4.2).
+	lane string
 }
 
 // approvalNoteTx reads approval id as its row tells it (ok false when there is none). It
 // fails only when the SQL does: what cannot be found is left out (design 5.3).
 func approvalNoteTx(ctx context.Context, tx *sql.Tx, id string) (n approvalNote, ok bool, err error) {
 	n.id = id
-	err = tx.QueryRowContext(ctx, "SELECT kind, summary, approved_by, edited_by <> '' FROM approvals WHERE id = ?", id).Scan(&n.kind, &n.summary,
-		&n.approvedBy, &n.edited)
+	err = tx.QueryRowContext(ctx, "SELECT kind, summary, approved_by, edited_by <> '', lane FROM approvals WHERE id = ?", id).Scan(&n.kind, &n.summary,
+		&n.approvedBy, &n.edited, &n.lane)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, false, nil
 	} else if err != nil {
 		return n, false, err
 	}
+	n.lane = readLane(n.lane)
 	ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
 	if err != nil {
 		return n, false, err
@@ -147,6 +151,7 @@ func approvalRowBy(approvedBy string) string {
 func logApprovalTx(ctx context.Context, tx *sql.Tx, n approvalNote, action desk.Action, by string, now time.Time) error {
 	w := systemWrite(ctx, tx, now)
 	w.by = by
+	w.lane = n.lane // the approval's, never who approves it (Issue #315, design 4.2)
 	return w.logRow(activityRow{action: action, target: n.taskGID, name: n.summary, projects: nonNilStrings(n.projects),
 		sentTo: n.sentTo, approvalID: n.id, approvalKind: n.kind, approvalEdited: n.edited})
 }

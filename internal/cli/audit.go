@@ -11,6 +11,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -62,6 +63,7 @@ func (a *app) startAudit(cmd *cobra.Command) {
 	// what the environment says, #204). A dry run writes to a copy thrown away, and shows
 	// what the command would queue.
 	ctx = usecase.DecideApproval(ctx, a.approvalRequired() && !a.dryRun, by, words, a.lane)
+	ctx = desk.WithLane(ctx, a.lane) // its local activity rows' lane (Issue #315, design 4.1)
 	ctx = audit.WithNotify(ctx, func(err error) { a.tellAudit(cmd, err) })
 	cmd.SetContext(ctx)
 	if cmd.Annotations[annWrite] != "remote" {

@@ -141,6 +141,9 @@ var undoNewestMigration = map[int][]string{
 		"DROP INDEX desk_links_place",
 		"DROP TABLE desk_links",
 	},
+	45: { // the lane of who wrote an activity row (Issue #315)
+		"ALTER TABLE desk_activity DROP COLUMN lane",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

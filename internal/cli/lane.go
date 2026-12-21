@@ -12,7 +12,8 @@ import (
 
 // The lane of the approvals the CLI and MCP queue (Issue #303, openspec/changes/archive/2026-12-19-approval-name
 // design.md 2.2・2.3): ASAGAO_LANE by default (an agent's environment), --lane for one call
-// (the flag wins). Only a label to filter the approvals by: it is not checked.
+// (the flag wins). Only a label to filter the approvals by, which the local activity rows
+// of the call's writes carry too, approval required or not (Issue #315): it is not checked.
 
 // envLaneName is the environment variable of the lane.
 const envLaneName = "ASAGAO_LANE"

@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -67,6 +68,9 @@ func (s *Server) auditCall(ctx context.Context, tool, lane string, notes *auditN
 	ctx = audit.WithWho(ctx, audit.Who{By: by, Tool: tool})
 	ctx = audit.WithCall(ctx)
 	ctx = app.DecideApproval(ctx, s.approvalRequired(), by, tool, lane)
+	// the call's lane, on its local activity rows too, as on the approval it may queue
+	// (Issue #315, design 4.1)
+	ctx = desk.WithLane(ctx, lane)
 	return audit.WithNotify(ctx, notes.add)
 }
 

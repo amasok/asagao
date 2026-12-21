@@ -64,10 +64,11 @@ type app struct {
 	// approval, as [write] approval = "required" does (Issue #250, audit.go).
 	requireApproval    bool
 	envRequireApproval bool
-	// laneFlag is --lane; lane the lane the call's approvals take, decided once by
-	// decideLane from it and ASAGAO_LANE (Issue #303, lane.go; "" for none). The TUI takes
-	// --lane as its own lane (tuisock.go): asagao open --lane hands it places to open, and
-	// its approvals start filtered by it.
+	// laneFlag is --lane; lane the lane the call's approvals and local activity rows take
+	// (Issue #315), decided once by decideLane from it and ASAGAO_LANE (Issue #303,
+	// lane.go; "" for none). The TUI takes --lane as its own lane (tuisock.go): asagao open
+	// --lane hands it places to open, its approvals start filtered by it, and its local
+	// activity rows carry it.
 	laneFlag, lane string
 	// watch replaces the waits and the clock of watch (tests; nil: the real ones).
 	watch *watchHooks
@@ -155,7 +156,7 @@ func newRoot(a *app) *cobra.Command {
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "Print the result as JSON")
 	root.PersistentFlags().BoolVar(&a.noContext, "no-context", false, "Do not use .asana.json (the project and task being worked on)")
 	root.PersistentFlags().BoolVar(&a.requireApproval, "require-approval", false, `Queue every write to Asana and GitHub awaiting the user's approval, as [write] approval = "required" does (CLI and MCP only; refused by the TUI and web; also ASAGAO_REQUIRE_APPROVAL=1; it cannot turn the setting off)`)
-	root.PersistentFlags().StringVar(&a.laneFlag, "lane", "", "Label the approvals this call queues with this lane (letters, digits and - _ ., starting with a letter or a digit; at most 64), so that the user may see them by lane; also ASAGAO_LANE (the flag wins). Only a label: it is not checked. asagao mcp --lane is the server's; the TUI's (asagao --lane) is its own lane: asagao open --lane hands it places to open, its approvals start filtered by it, and exit code 4 when a TUI of the lane runs already")
+	root.PersistentFlags().StringVar(&a.laneFlag, "lane", "", "Label the approvals this call queues with this lane (letters, digits and - _ ., starting with a letter or a digit; at most 64), so that the user may see them by lane; the local activity rows of the call's writes carry it too, approval required or not; also ASAGAO_LANE (the flag wins). Only a label: it is not checked. asagao mcp --lane is the server's; the TUI's (asagao --lane) is its own lane: asagao open --lane hands it places to open, its approvals start filtered by it, its local activity rows carry it, and exit code 4 when a TUI of the lane runs already")
 	root.Flags().BoolVar(&a.offline, "offline", false, "Start the TUI on the local store alone, without syncing with Asana")
 	root.Flags().StringVar(&a.startProject, "project", "", "Start the TUI at this project: a gid, a name (or a part of it), an Asana URL, desk:…, gh:PVT_… or owner/number")
 	root.Flags().StringVar(&a.startView, "view", "", "Apply this named view of the project the TUI starts at (with --project or --task)")

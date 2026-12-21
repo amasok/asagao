@@ -359,6 +359,9 @@ type DeskActivity struct {
 	// Edited: an approval's row, of an approval a person changed before approving it
 	// (Issue #294); never its values nor its reason.
 	Edited bool `json:"edited,omitempty"`
+	// Lane is the lane of the TUI, MCP server or CLI that wrote it, an approval's row the
+	// approval's (Issue #315); "" for none. An unchecked label, always approval.ValidLane.
+	Lane string `json:"lane,omitempty"`
 }
 
 // DeskActivityPage is a read of the activity rows after an id (store.DeskActivityAfter):

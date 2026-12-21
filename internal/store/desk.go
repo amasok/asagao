@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
@@ -58,6 +59,9 @@ type deskWrite struct {
 	tx  *sql.Tx
 	at  string // deskTime of now
 	by  string
+	// lane is the lane of the entry point that writes (Issue #315, design 4.2): ctx's
+	// (desk.LaneFrom) when it is approval.ValidLane and by is not the system, else "".
+	lane string
 }
 
 // deskTx runs fn in a write transaction as a change to the desk made by by at now.
@@ -68,8 +72,12 @@ func (s *Store) deskTx(ctx context.Context, by string, now time.Time, fn func(w 
 	if now.IsZero() {
 		return errors.New("desk: the time of the write is not set")
 	}
+	lane := ""
+	if l := desk.LaneFrom(ctx); by != desk.BySystem && approval.ValidLane(l) {
+		lane = l
+	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		return fn(&deskWrite{ctx: ctx, tx: tx, at: deskTime(now), by: by})
+		return fn(&deskWrite{ctx: ctx, tx: tx, at: deskTime(now), by: by, lane: lane})
 	})
 }
 
@@ -115,9 +123,15 @@ func (w *deskWrite) logRow(r activityRow) error {
 	if err != nil {
 		return err
 	}
+	// the system's rows have no lane, whatever changed w.by on the way; an approval's has
+	// the approval's (Issue #315, design 4.2)
+	lane := readLane(w.lane)
+	if w.by == desk.BySystem && r.approvalID == "" {
+		lane = ""
+	}
 	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, sent_to,
-		approval_id, approval_kind, approval_edited) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
-		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited); err != nil {
+		approval_id, approval_kind, approval_edited, lane) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
+		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
@@ -176,17 +190,19 @@ func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
 
 // deskActivityColumns are the columns of an activity row, as scanDeskActivity reads them.
 const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind,
-	approval_edited`
+	approval_edited, lane`
 
 // scanDeskActivity reads an activity row (deskActivityColumns). A row from before its
-// projects were kept is of its project_gid (design 5.1).
+// projects were kept is of its project_gid (design 5.1); a lane that is not
+// approval.ValidLane is none (Issue #315).
 func scanDeskActivity(scan func(...any) error) (readmodel.DeskActivity, error) {
 	var a readmodel.DeskActivity
 	var projects string
 	if err := scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name, &projects, &a.SentTo,
-		&a.ApprovalID, &a.ApprovalKind, &a.Edited); err != nil {
+		&a.ApprovalID, &a.ApprovalKind, &a.Edited, &a.Lane); err != nil {
 		return a, err
 	}
+	a.Lane = readLane(a.Lane)
 	if err := termsafe.Unmarshal([]byte(projects), &a.ProjectGIDs); err != nil {
 		a.ProjectGIDs = nil // (unreadable: as a row from before)
 	}
