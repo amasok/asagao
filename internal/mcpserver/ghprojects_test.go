@@ -389,4 +389,7 @@ func TestProjectsGitHub(t *testing.T) {
 	if b, _ := json.Marshal(raw); !strings.Contains(string(b), `"Status"`) || !strings.Contains(string(b), "gh:PVT_1") {
 		t.Errorf("get_project %s", b)
 	}
+	if note, _ := raw["note"].(string); !strings.Contains(note, "no brief") && !strings.Contains(note, "ブリーフはありません") {
+		t.Errorf("get_project does not say why it has no brief: %q", note)
+	}
 }

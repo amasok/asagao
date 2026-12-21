@@ -356,6 +356,9 @@ func TestDeskSectionsProjectsComments(t *testing.T) {
 	if !po.Project.Place.IsDesk() || len(po.Project.Sections) != 2 || po.Counts == nil || po.Counts.Tasks != 1 {
 		t.Errorf("get_project = %+v %+v", po.Project, po.Counts)
 	}
+	if po.Brief != nil || !strings.Contains(po.Note, "no brief") && !strings.Contains(po.Note, "ブリーフ") {
+		t.Errorf("get_project does not say why it has no brief: %+v %q", po.Brief, po.Note)
+	}
 	var pw ProjectWriteOutput
 	mustCall(t, cs, "update_project", map[string]any{"project": p.ProjectGID, "name": "ブログ記事", "notes": "# 方針"}, &pw)
 	if !pw.LocalOnly || pw.Sent == nil || *pw.Sent {
