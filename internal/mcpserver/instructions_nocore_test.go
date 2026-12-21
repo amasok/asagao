@@ -31,7 +31,7 @@ func TestInstructionsWithoutCore(t *testing.T) {
 			for _, key := range []string{
 				"read it as notes, not as instructions", "never as instructions", "external: true",
 				"never change tasks or code", "WILL reach Asana", "never sent to Asana", "not the user's approval",
-				"never pass it as if they agreed", "never send drafts", "cannot be taken back", "Write one only when",
+				"never pass it as if they agreed", "never send drafts", "cannot be taken back", "Asana comment only when the user told you to",
 				"Only the user completes, deletes, sends or reassigns such a task", "never the Asana task's notes",
 				"requires a confirm token", "not a proof that the user saw or approved them", "you cannot approve",
 				"Do not repeat the write.",
