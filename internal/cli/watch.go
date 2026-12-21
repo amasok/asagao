@@ -87,7 +87,9 @@ type watchLine struct {
 	ProjectGID  string   `json:"project_gid,omitempty"`
 	ProjectGIDs []string `json:"project_gids,omitzero"` // (Issue #292: on every row, none on a gap)
 	By          string   `json:"by,omitempty"`
-	After       *int64   `json:"after,omitempty"`
+	// Lane is a local row's writer's lane (Issue #315): none on a gap.
+	Lane  string `json:"lane,omitempty"`
+	After *int64 `json:"after,omitempty"`
 }
 
 // watchAsanaLine is a line of watch --jsonl for a change to my Asana tasks
@@ -574,7 +576,7 @@ func (w *watcher) print(page usecase.LocalActivityPage, after int64) error {
 		if err := w.writeJSONLine(watchLine{
 			Source: watchSourceLocal, Seq: it.Seq, At: it.At, Op: it.Op, ApprovalID: it.ApprovalID, Kind: it.Kind,
 			TaskGID: it.TaskGID, SentTo: it.SentTo, SectionGID: it.SectionGID, ProjectGID: it.ProjectGID,
-			ProjectGIDs: it.ProjectGIDs, By: it.By,
+			ProjectGIDs: it.ProjectGIDs, By: it.By, Lane: it.Lane,
 		}); err != nil {
 			return err
 		}

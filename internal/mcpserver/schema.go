@@ -98,7 +98,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHan
 const laneArg = "lane"
 
 // laneDesc is short: it is on every write tool (the instructions say more).
-const laneDesc = "optional: the lane label of the approval this call may queue (overrides the server's)"
+const laneDesc = "optional: the lane label of the approval this call may queue and of its local activity rows (overrides the server's)"
 
 // withLane is the input schema of In (sc, or the one the SDK makes) with the argument lane.
 func withLane[In any](sc any) *jsonschema.Schema {

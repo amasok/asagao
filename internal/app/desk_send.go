@@ -522,11 +522,13 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 // check (online) each task that may be in Asana is looked for there, a subtask after its
 // parent: found, it becomes a mark of it (what changed on the desk since it came back moves
 // to its memo task); not found, it is simply local again; not known, it stays for the next
-// sync. It returns how many it settled.
+// sync. It returns how many it settled. Its rows have no lane (Issue #315, design 4.3):
+// it settles what any entry point sent before, not a write of the one that calls it.
 func (d *Desk) Settle(ctx context.Context, check DeskChecker) (int, error) {
 	if d == nil || d.Store == nil {
 		return 0, nil
 	}
+	ctx = desk.WithLane(ctx, "")
 	st := d.Store
 	by := d.By
 	if by == "" {

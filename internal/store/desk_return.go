@@ -65,6 +65,8 @@ func notesMarkdown(html, plain string) string {
 
 // systemWrite is a write to the desk that asagao does by itself (desk.BySystem), in tx, at
 // now (the time now when zero: the cache's functions that call it do not all take one).
+// Its rows have no lane (Issue #315, design 4.2): it never reads ctx's (desk.LaneFrom),
+// an approval's row sets the approval's (logApprovalTx).
 func systemWrite(ctx context.Context, tx *sql.Tx, now time.Time) *deskWrite {
 	if now.IsZero() {
 		now = time.Now()

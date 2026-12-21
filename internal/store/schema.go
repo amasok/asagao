@@ -1036,4 +1036,11 @@ CREATE TABLE desk_links (
 );
 CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 `,
+	// 45: the lane of who wrote an activity row (Issue #315, openspec/changes/activity-lane
+	// design.md 3 章): the TUI's, MCP server's or CLI's lane (approval.ValidLane), an
+	// approval's row the approval's; '' is none, as every row from before, the system's and
+	// the settling after a sync. An unchecked label. No index (nothing filters by it).
+	`
+ALTER TABLE desk_activity ADD COLUMN lane TEXT NOT NULL DEFAULT '';
+`,
 }

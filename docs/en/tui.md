@@ -72,6 +72,7 @@ asagao open --lane prj-security --task 1203455468597469  # hand it to that TUI o
 ```
 
 - A lane is 1 to 64 letters, digits, `-`, `_` and `.`, starting with a letter or a digit. Upper and lower case make different lanes. It is not shown on the bottom line (`--list` and the approvals' section show it).
+- The local activity rows of what is written in that TUI carry its lane (`lane` in `local activity --json` and `watch --jsonl`; [Reading the local activity from outside](local.md#reading-the-local-activity-from-outside)). The "⌂ Local activity" screen does not show it.
 - When no TUI of the lane given with `--lane` runs, it ends with exit code 3, and never hands it to another TUI.
 - When a TUI of the lane runs already, `asagao --lane <lane>` ends with exit code 4 without opening the TUI (it says "to open in it, asagao open --lane …"). The lane is let go when the TUI ends (even when it crashes).
 - A TUI with a lane is never chosen by an `asagao open` without a lane (only `--lane` or `--to` reach it).

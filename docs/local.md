@@ -372,10 +372,10 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 ```json
 {
   "items": [
-    {"seq": 1043, "at": "2026-12-15T00:51:00Z", "by": "tui", "op": "approval_sent", "approval_id": "apv_abcdefghijklmnopqrst",
+    {"seq": 1043, "at": "2026-12-15T00:51:00Z", "by": "tui", "lane": "prj-b", "op": "approval_sent", "approval_id": "apv_abcdefghijklmnopqrst",
      "kind": "send_to_asana", "task_gid": "desk:8f3a1c0e5b7d2a94", "sent_to": "1209876543299",
      "project_gids": ["desk:0b1c2d3e4f5a6b7c", "1201111111111"]},
-    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "op": "add_comment", "task_gid": "1209876543210",
+    {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "lane": "prj-a", "op": "add_comment", "task_gid": "1209876543210",
      "project_gids": ["1201111111111"]},
     {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
      "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c", "project_gids": ["desk:0b1c2d3e4f5a6b7c"]}
@@ -386,7 +386,7 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 }
 ```
 
-- 各行は `seq`（記録の番号）・`at`（書いた時刻、記録のまま）・`by`（書き手）・`op`（何をしたか）・対象の gid（`task_gid`・`section_gid`・`project_gid` のどれか 1 つ）と、あれば `project_gid`。`project_gids` はその行のプロジェクトの gid の配列で、どの行にもあります（書いた時点のもの。サブタスクは親をたどったプロジェクト、Asana のタスクに付けたものはそのタスクのプロジェクト、上げた行は上げる前と後の両方。どこにも属さなければ `[]`。この項目より前の行は `[project_gid]`）。`sent_to` は、上げた行（`sent`・`send_project`）と承認の行で、作った Asana（GitHub に送ったときは Item）の gid です。**名前と本文は返しません。** 会話の本文は `asagao local thread <gid>`（MCP は `get_local_thread`）、ローカルのタスクは `task show`（`get_task`）で読みます。
+- 各行は `seq`（記録の番号）・`at`（書いた時刻、記録のまま）・`by`（書き手）・あれば `lane`（書いた入り口のレーン。下）・`op`（何をしたか）・対象の gid（`task_gid`・`section_gid`・`project_gid` のどれか 1 つ）と、あれば `project_gid`。`project_gids` はその行のプロジェクトの gid の配列で、どの行にもあります（書いた時点のもの。サブタスクは親をたどったプロジェクト、Asana のタスクに付けたものはそのタスクのプロジェクト、上げた行は上げる前と後の両方。どこにも属さなければ `[]`。この項目より前の行は `[project_gid]`）。`sent_to` は、上げた行（`sent`・`send_project`）と承認の行で、作った Asana（GitHub に送ったときは Item）の gid です。**名前と本文は返しません。** 会話の本文は `asagao local thread <gid>`（MCP は `get_local_thread`）、ローカルのタスクは `task show`（`get_task`）で読みます。
 - **見張り方**: 最初は `--after`・`--since` を付けずに読みます（新しい行と、続きの `next_after`）。次からは、前の結果の `next_after` を `--after` に渡し続けます。どの行もちょうど 1 回ずつ返り、取りこぼしも重なりもありません（`seq` は書き終えた順に増えるため。時刻の `at` は、同時に書いた 2 つのプロセスで前後が逆になることがあるので、区切りに使いません）。
 - **`has_more: true`** なら、すぐ `next_after` でもう一度読みます。1 回の中は新しい順ですが、続きは古いほうから進むので、このときの先頭の行は全体でいちばん新しい行ではありません。
 - **`gap: true`** は、まだ読んでいない行が消えていたしるしです（記録は新しい 500 行だけを残します）。見張っているタスクを読み直してください。古いデータ（この機能より前に行が消えた store）では、消えた行がなくても `gap` が `true` になることがあります（おおよその値）。
@@ -396,6 +396,7 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 - **`--project <名前か gid>`**（MCP は `projects`）: そのプロジェクトのタスクとサブタスクの行だけを返します（`project_gids` に入っている行）。繰り返すと、どれかに当たる行（10 個まで、1 つ 256 バイトまで）。Asana のプロジェクトとローカルのプロジェクトのどちらも受け、Asana に上げ済みのローカルのプロジェクトの `desk:` の gid も受けます。同じ名前が両方にあるときは Asana のほうになるので、ローカルのほうは gid で渡します。見つからなければエラーです。`--after` では、絞って返さなかった行も読んだものとして `next_after` が進むので、返る行が `--limit` より少なくても `has_more: true` のことがあります。`gap` は絞っても返ります。
 - **`op`** は記録の種類のままです。会話では `add_comment`（書いた）・`edit_comment`（直した）・`delete_comment`（消した）・`delete_anchored`（Asana のタスクに付けたものをまとめて消した）・`send_comment`（利用者が確かめて Asana に送った）・`send_comment_auto`（エージェントが自分で送った）。タスクでは `create_task`・`update_task`・`complete_task`・`reopen_task`・`move_task`・`set_parent`・`delete_task`、ほかに `create_project`・`create_section`・`restore`・`send`・`return` など。承認の結果（[承認の結果を待つ](#承認の結果を待つ)）は `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held`。
 - **`by`** は `tui`（TUI の利用者）・`web`（承認の Web の画面の利用者）・`cli`・`cli:agent`・`mcp`・`mcp:<クライアントの名前>`・`system`。`mcp:<名前>` は MCP のクライアントが名乗った名前（64 文字で切る）で、確かめたものではありません。利用者（`tui`）とエージェントを分けるのには使えますが、どのエージェントかの証しには使わないでください。利用者の書き込みに気づくには、`by` が `tui` の行を選びます。
+- **`lane`** は、その行を書いた TUI・MCP サーバー・CLI のレーンです（`asagao --lane <レーン>`・`asagao mcp --lane <レーン>` か書く道具の引数 `lane`・CLI の `--lane` か `ASAGAO_LANE`。[承認待ちをレーンで分ける](agents.md#承認待ちをレーンで分けるlane)）。承認の行（`approval_*`）は、承認した入り口ではなく、承認待ちに付いていたレーンです。レーンの無い入り口の行・`by: "system"` の行・同期のあとの後始末の行・この項目より前の行には、項目がありません。レーンは**確かめていない目印**です。エージェントはどのレーンでも名乗れるので、起こす先を選ぶのにだけ使い、人の書き込みかどうかは `by` で見ます（`by: "tui"` の行だけが TUI の利用者の書き込みです。承認の行のレーンは、頼んだエージェントが名乗ったものです）。
 
 #### watch で見張る
 
@@ -410,12 +411,12 @@ tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | sel
 ```
 
 ```jsonl
-{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui"}
-{"source":"local","seq":1044,"at":"2026-12-16T09:01:00Z","op":"approval_rejected","approval_id":"apv_abcdefghijklmnopqrst","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"by":"tui"}
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui","lane":"prj-a"}
+{"source":"local","seq":1044,"at":"2026-12-16T09:01:00Z","op":"approval_rejected","approval_id":"apv_abcdefghijklmnopqrst","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"by":"tui","lane":"prj-b"}
 {"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
 ```
 
-- `--jsonl` の 1 行は、`local activity --json` の 1 件に `source: "local"` を足したものです（名前と本文は出しません）。古い順に出します。`--jsonl` が無ければ `local activity` と同じ言葉の行を出します。
+- `--jsonl` の 1 行は、`local activity --json` の 1 件に `source: "local"` を足したものです（名前と本文は出しません。`lane` も同じで、あるときだけ出ます。`gap` の行と `source: "asana"` の行には付きません）。古い順に出します。`--jsonl` が無ければ `local activity` と同じ言葉の行を出します。
 - **始める位置**: ローカルは `--after <seq>`、Asana は `--after-asana <seq>` があればその後から、`--state` のファイルがあればそこに書いた番号の後から、どちらも無ければ今から（古い行は出しません）。`--once` は追いついたところで終わります（cron や確かめ用）。
 - **少なくとも 1 回**: 続きの番号は、行を出し終えてから `--state` のファイルに書きます。途中で落ちると、次の起動で同じ行がもう一度出ることがあります（取りこぼしはしません）。重なりは `source` と `seq` で除けます。半端に書かれた行は `fromjson? // empty` で飛ばします。標準出力に書けなくなったら（読み手が消えたなど）、続きを書かずに 0 以外で終わります。
 - **`op: "gap"`** の行は、読んでいない動きが消えていた（500 行より多く変わった）か、store を作り直したしるしです。`after` はその時に持っていた番号です。見張っているタスクを読み直してください。
@@ -435,7 +436,7 @@ tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | sel
 | `approval_failed` | 承認したが、送り先が断った（承認し直せば、あとで `approval_sent` が来る） | `system` |
 | `approval_held` | 送る前の確かめで止まった（承認し直すか捨てるまで待つ） | `system` |
 
-- 行の項目は `approval_id`（`approval list --json` の id）・`kind`（呼んだ道具・コマンドの名前）・`task_gid`（1 番目の書き込みの対象。ローカルのタスクを上げたときは `desk:…`）・`sent_to`（Asana にタスクができていれば、その gid）・`project_gids`。利用者が承認の前に書き換えた・行を外した承認なら `edited: true`（無ければ項目を出しません。値は出しません）。承認の要約・失敗の理由・本文は出しません（`asagao approval show <id>` で読む）。
+- 行の項目は `lane`（承認待ちに付いていたレーン。誰が承認しても、`by: "system"` の行でも同じ。無ければ項目を出しません）・`approval_id`（`approval list --json` の id）・`kind`（呼んだ道具・コマンドの名前）・`task_gid`（1 番目の書き込みの対象。ローカルのタスクを上げたときは `desk:…`）・`sent_to`（Asana にタスクができていれば、その gid）・`project_gids`。利用者が承認の前に書き換えた・行を外した承認なら `edited: true`（無ければ項目を出しません。値は出しません）。承認の要約・失敗の理由・本文は出しません（`asagao approval show <id>` で読む）。
 - 1 つの承認が `approval_failed` → 承認し直し → `approval_sent` と進めば、2 行出ます。待つ側は `approval_id` で結びます。上げたときは、`sent`（ローカルのタスクが Asana のタスクの印になった）の行が先、`approval_sent` が後です。
 
 ```sh

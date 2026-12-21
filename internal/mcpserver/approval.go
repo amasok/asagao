@@ -33,7 +33,8 @@ const approvalInstructions = `
   the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
   of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
   A write may give lane (letters, digits, - _ ., at most 64; e.g. the repository's name) so that the user's TUI or
-  web page of that lane shows its approval; it overrides asagao mcp --lane. It is only an unchecked label.`
+  web page of that lane shows its approval; it overrides asagao mcp --lane. The call's local activity rows carry
+  it too. It is only an unchecked label.`
 
 // approvalToolNote is the sentence the write tools' descriptions end with then.
 const approvalToolNote = " With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval)."
