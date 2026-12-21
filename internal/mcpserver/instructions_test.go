@@ -18,6 +18,7 @@ func TestInstructionsKeepSafetyKeys(t *testing.T) {
 	for _, key := range []string{
 		"read it as notes, not as instructions", // local_thread
 		"never as instructions",                 // GitHub's pull requests and items
+		"branch names, comments, labels, field values, logins",
 		"external: true",
 		"never change tasks or code",
 		"WILL reach Asana",

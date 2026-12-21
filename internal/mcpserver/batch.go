@@ -21,8 +21,8 @@ import (
 type WriteBatchWrite struct {
 	Op    string         `json:"op" jsonschema:"create_task, update_task, move_task, set_parent or add_comment"`
 	Ref   string         `json:"ref,omitempty" jsonschema:"create_task only: a name (a lower-case letter, then up to 15 lower-case letters, digits or _) later writes use as $<ref> for the task it creates"`
-	Group string         `json:"group,omitempty" jsonschema:"optional: a name (1 to 64 letters, digits, - _ .) for writes that only make sense together (a milestone and its subtasks): taking one of them out of the approval takes the group out. Within this batch only"`
-	Args  map[string]any `json:"args" jsonschema:"the op's tool's arguments (gids only, never names), a part of them: one the batch does not take is refused by name. Not dry_run, confirm nor local_only"`
+	Group string         `json:"group,omitempty" jsonschema:"optional: a name (1 to 64 letters, digits, - _ .) for writes that only make sense together (a milestone and its subtasks): taking one out of the approval takes the group out (within this batch)"`
+	Args  map[string]any `json:"args" jsonschema:"a part of the op's tool's arguments (gids only, never names): create_task name, project, section, parent, notes, due_on, start_on, assignee, resource_subtype, custom_fields; update_task gid, completed and create_task's but project, section, parent; move_task gid, project, section, insert_before, insert_after; set_parent gid, parent (\"\" takes it out), insert_before, insert_after; add_comment gid, text"`
 }
 
 // WriteBatchInput is write_batch's arguments.
@@ -50,13 +50,11 @@ type WriteBatchOutput struct {
 	Note  string `json:"note,omitempty"`
 }
 
-const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_task, update_task, move_task, set_parent, add_comment), " +
-	"each with a part of the same tool's arguments (gids only, never names). A task created can be referred to by the writes after it " +
-	"as $<ref> (its ref). Every write is checked before any is written: one wrong, and nothing is written (the error says which, write n). " +
+const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_task, update_task, move_task, set_parent, add_comment). " +
+	"Every write is checked before any is written: one wrong, and nothing is written (the error says which, write n). " +
 	"When writes wait for the user's approval, all of them are one approval (approval_id), shown to the user with reason; " +
-	"the user may edit or take out writes, or add fields or entries, before approving: read the result with get_approval " +
-	"(an entry the user added has no input_n and matches none of writes[].seqs; edited is true). " +
-	"Each write's answer has n, the entries it queued (seqs) or folded_into (an earlier write's entry it joined). " +
+	"the user may edit or take out writes, or add fields or entries, before approving: read the result with get_approval. " +
+	"Each write's answer has n, the entries it queued (seqs) or folded_into (an earlier entry it joined). " +
 	"Otherwise the writes are written in order up to the first refused one: the answer says which were done, " +
 	"and the gids created by ref; reason is not kept then. dry_run checks all and writes nothing. " +
 	"reason says only why you ask the user to approve these writes: it is not an approval of a plan, nor of anything but these writes. " +
