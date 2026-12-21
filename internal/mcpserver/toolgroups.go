@@ -151,8 +151,25 @@ func (t *ToolSet) listsGroup(g string) bool {
 	return false
 }
 
-// HasCore reports whether the core group is named (all names it too).
-func (t *ToolSet) HasCore() bool { return t == nil || t.groups["core"] }
+// MissingCore are the core tools t does not list, those most missed (list_tasks,
+// update_task) first, then sorted; none when it lists them all, by the group's name, all,
+// each one's or --allow-write.
+func (t *ToolSet) MissingCore() []string {
+	first := []string{"list_tasks", "update_task"}
+	var out, rest []string
+	for _, n := range first {
+		if !t.Lists(n) {
+			out = append(out, n)
+		}
+	}
+	for n, g := range toolGroups {
+		if g == "core" && !t.Lists(n) && !slices.Contains(first, n) {
+			rest = append(rest, n)
+		}
+	}
+	slices.Sort(rest)
+	return append(out, rest...)
+}
 
 // AddAllowed lists the write tools a allows by name (--allow-write) whatever their group
 // (design.md 3.2), and returns those it added, sorted. A nil a (every write) adds none.
