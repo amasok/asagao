@@ -129,7 +129,7 @@ func (m *Model) openFilterPicker() tea.Cmd {
 		switch {
 		case !applies: // (why it cannot be chosen comes first: one hint)
 			item.disabled, item.hint = true, tWhereProjectsOnly.In(l)
-		case w == m.list.where:
+		case w == *m.whereOfList():
 			item.hint = tCurrent.In(l)
 		}
 		p.items = append(p.items, item)
@@ -158,7 +158,7 @@ func (m *Model) chooseFilter(value string) tea.Cmd {
 		if i < 0 {
 			return nil
 		}
-		m.list.where = listWhere(i)
+		*m.whereOfList() = listWhere(i)
 		return m.loadTasks()
 	}
 	var f int

@@ -60,10 +60,14 @@ var (
 
 // Local-only data: writes, sends and copies (desk.go, desk_github.go, desk_thread.go).
 var (
+	tNoteLinksLocal         = i18n.New("ローカルのプロジェクトの参照はこのコンピューターにだけ書きました (承認・送信はありません)", "the local projects' references were written on this computer only (no approval, nothing sent)")
 	tNoteLocalOnly          = i18n.New("ローカルだけ: このコンピューターに置きました。Asana に送るものはありません", "local-only: kept on this computer, nothing to send to Asana")
 	tNoteLocalOnlyProject   = i18n.New("ローカルだけのプロジェクト: このコンピューターにだけあります (メンバー・状況の報告・カスタムフィールドはありません)", "local-only project: kept on this computer only (it has no members, status updates nor custom fields)")
 	tNoteSendDryRun         = i18n.New("下見: 何も送っていません。送る前に、送るものを利用者に見せてください", "dry run: nothing was sent. Show the user what would be sent before sending it")
 	tNoteSendProjectDryRun  = i18n.New("下見: 何も送っていません。プロジェクトはこれらのタスク (とサブタスク) ごと Asana に作ります。送る前に利用者に見せてください", "dry run: nothing was sent. The project is made in Asana with these tasks (and their subtasks); show the user before sending it")
+	tNoteLinksNotSent       = i18n.New("。参照 %d 件は Asana に送りません (上げ終えたらローカルのプロジェクトから外します。include_links で新しいプロジェクトにも入れます)", "; %d references are not sent to Asana (taken off the local project once it is sent; include_links puts them in the new project too)")
+	tNoteLinksMissing       = i18n.New("。Asana に見つからない参照 %d 件は入れずに外します", "; %d references not found in Asana are taken off, not put in it")
+	tNoteLinksIncluded      = i18n.New("。参照 %d 件も新しいプロジェクトの同じ名前のセクションに入れます (Asana に送ります)", "; the %d references are put in the new project too, in the sections of the same names (sent to Asana)")
 	tNoteAlreadySentTask    = i18n.New("送り済みです: %s は Asana のタスク %s です。その gid を使ってください", "already sent: %s is Asana task %s; use that gid")
 	tNoteAlreadySent        = i18n.New("送り済みです", "already sent")
 	tNoteSentAsanaAs        = i18n.New("Asana に %[1]s として送りました。%[2]s はもうローカルだけのものではないので、これからは %[1]s を使ってください", "sent to Asana as %[1]s; %[2]s is no longer local-only, use %[1]s from now on")

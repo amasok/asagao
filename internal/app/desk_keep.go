@@ -352,6 +352,20 @@ type DeskExportProject struct {
 	// Fields are local values its tasks kept when they were moved here from an Asana
 	// project (fields they can no longer have, 段 3).
 	Fields []readmodel.DeskFieldRow `json:"field_values,omitempty"`
+	// Links are the Asana tasks listed in it by reference (Issue #313): where, and the name
+	// as last seen; nothing else of the Asana task.
+	Links []DeskExportLink `json:"links"`
+}
+
+// DeskExportLink is an Asana task listed in a local project by reference (Issue #313,
+// design.md 8 章).
+type DeskExportLink struct {
+	TaskGID    string `json:"task_gid"`
+	SectionGID string `json:"section_gid"`
+	Position   int    `json:"position"`
+	Name       string `json:"name"`
+	CreatedBy  string `json:"created_by"`
+	CreatedAt  string `json:"created_at"`
 }
 
 // Export returns everything on the desk as DeskExport, at the clock's time. It writes
@@ -369,7 +383,13 @@ func (d *Desk) Export(ctx context.Context) (DeskExport, error) {
 	for _, p := range rows.Projects {
 		at[p.GID] = len(out.Projects)
 		out.Projects = append(out.Projects, DeskExportProject{Project: p, Sections: []readmodel.DeskSectionRow{},
-			Tasks: []readmodel.DeskTaskRow{}, Comments: []readmodel.DeskCommentRow{}})
+			Tasks: []readmodel.DeskTaskRow{}, Comments: []readmodel.DeskCommentRow{}, Links: []DeskExportLink{}})
+	}
+	for _, l := range rows.Links {
+		if i, ok := at[l.ProjectGID]; ok {
+			out.Projects[i].Links = append(out.Projects[i].Links, DeskExportLink{TaskGID: l.TaskGID, SectionGID: l.SectionGID,
+				Position: l.Position, Name: l.Name, CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt})
+		}
 	}
 	taskProject := map[string]string{}
 	for _, s := range rows.Sections {

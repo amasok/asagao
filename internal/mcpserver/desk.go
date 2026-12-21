@@ -109,7 +109,9 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
 	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
-	"update_task":    {Desk: []string{"gid"}, DryRun: true},
+	// and an Asana task's local projects alone (Issue #313: never sent, design.md 8 章)
+	"update_task": {Desk: []string{"gid"}, DryRun: true,
+		OnlyKeys: app.LocalOnlyKeys{Target: "gid", Lists: []string{"add_local_projects", "remove_local_projects"}}},
 	"delete_task":    {Desk: []string{"gid"}},
 	"add_comment":    {Desk: []string{"gid"}, DryRun: true},
 	"update_comment": {Desk: []string{"gid"}, DryRun: true},
@@ -265,6 +267,8 @@ type SendToAsanaInput struct {
 	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"send the task's subtasks too (default true; false keeps them on this computer)"`
 	IncludeComments bool   `json:"include_comments,omitempty" jsonschema:"send the comments too (default false: they stay on this computer)"`
 	DryRun          bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be sent (the tasks, the number of comments and how each starts); change nothing"`
+	// Issue #313: the Asana tasks listed in the local project by reference.
+	IncludeLinks bool `json:"include_links,omitempty" jsonschema:"for a local-only project: also put the Asana tasks listed in it by reference into the new Asana project, in the section of the same name (default false: they are only taken off the local project)"`
 	// Issue #151 段 4: the local values of the tasks that go as Asana subtasks.
 	WithSubtaskFields bool `json:"with_subtask_fields,omitempty" jsonschema:"also send the local custom field values of the tasks that become Asana subtasks, putting them in the project of those fields too (default false: kept in the memo task)"`
 }
@@ -288,6 +292,11 @@ type SendToAsanaOutput struct {
 	// SubtaskProjects the projects subtasks were put in to have theirs.
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// LinksAdded are the Asana tasks listed in a local project by reference put in the
+	// Asana project too (include_links); LinksDropped how many were taken off without
+	// that, not being in the cache (Issue #313).
+	LinksAdded   []string `json:"links_added,omitempty"`
+	LinksDropped int      `json:"links_dropped,omitempty"`
 	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
 	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
 	ApprovalID       string `json:"approval_id,omitempty"`
@@ -357,6 +366,11 @@ func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from stri
 			slots = append(slots, &out.Moved[k].To)
 		}
 	}
+	// the Asana tasks a project's send put in it too (Issue #313): pushed with them, their
+	// gids as they are
+	for k := range out.LinksAdded {
+		slots = append(slots, &out.LinksAdded[k])
+	}
 	targets := make([]string, len(slots))
 	for i, p := range slots {
 		targets[i] = *p
@@ -412,8 +426,27 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		if p.DeskSendDeps, err = s.usecases(ctx).Desk(s.Now).ProjectSendDeps(ctx, in.GID); err != nil {
 			return nil, SendToAsanaOutput{}, err
 		}
+		note := tNoteSendProjectDryRun.In(s.Lang)
+		// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
+		var found int
+		if p.Links, found, err = s.usecases(ctx).Desk(s.Now).ProjectSendLinks(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
+		if p.Links > 0 {
+			p.LinksIncluded = in.IncludeLinks
+			if in.IncludeLinks { // those not found are taken off, not added
+				if found > 0 {
+					note += tNoteLinksIncluded.F(s.Lang, found)
+				}
+				if found < p.Links {
+					note += tNoteLinksMissing.F(s.Lang, p.Links-found)
+				}
+			} else {
+				note += tNoteLinksNotSent.F(s.Lang, p.Links)
+			}
+		}
 		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
-			Note: tNoteSendProjectDryRun.In(s.Lang)}, nil
+			Note: note}, nil
 	}
 	syncer, err := s.asana(ctx)
 	if err != nil {
@@ -423,12 +456,14 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 	if err != nil {
 		return nil, SendToAsanaOutput{}, fmt.Errorf("team: %w", err)
 	}
-	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team, IncludeComments: in.IncludeComments}, syncer)
+	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team, IncludeComments: in.IncludeComments,
+		IncludeLinks: in.IncludeLinks}, syncer)
 	if err != nil && res.ProjectGID == "" {
 		return nil, SendToAsanaOutput{}, err
 	}
-	out := SendToAsanaOutput{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true}
-	if len(out.Moved) > 0 {
+	out := SendToAsanaOutput{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true,
+		LinksAdded: res.LinksAdded, LinksDropped: res.LinksDropped}
+	if len(out.Moved)+len(out.LinksAdded) > 0 {
 		s.pushSent(ctx, &out, in.GID, false)
 	} else {
 		out.Note = tNoteProjectIs.F(s.Lang, res.ProjectGID)
@@ -496,6 +531,7 @@ type DeleteLocalProjectOutput struct {
 	Sections  int    `json:"sections"`
 	Tasks     int    `json:"tasks"`
 	Comments  int    `json:"comments"`
+	Links     int    `json:"links,omitempty"` // Asana tasks listed in it by reference (Issue #313): taken off, not deleted
 	LocalOnly bool   `json:"local_only"`
 	Sent      bool   `json:"sent"`
 	Note      string `json:"note,omitempty"`
@@ -525,7 +561,7 @@ func (s *Server) deleteLocalProject(ctx context.Context, _ *mcp.CallToolRequest,
 	if len(rows.Projects) > 0 {
 		out.Name = rows.Projects[0].Name
 	}
-	out.Sections, out.Tasks, out.Comments = len(rows.Sections), len(rows.Tasks), len(rows.Comments)
+	out.Sections, out.Tasks, out.Comments, out.Links = len(rows.Sections), len(rows.Tasks), len(rows.Comments), len(rows.Links)
 	return nil, out, nil
 }
 

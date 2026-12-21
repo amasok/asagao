@@ -1283,6 +1283,11 @@ func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, 
 		}
 		row(item(itemProjects, 0), m.st.label.Render(padRight(label, labelW))+" "+m.st.dim.Render(tDetailAddProject.In(l)))
 	}
+	// the local projects an Asana task is listed in by reference (Issue #313, design.md 9.3)
+	if line := localProjectsLine(l, d.LocalProjects); line != "" && !local {
+		b.WriteString(m.st.label.Render(padRight(tDetailLocal.F(l, markLocal), labelW)) + " " + m.st.localText.Render(line) +
+			"  " + m.st.dim.Render(tDetailLocalNote.In(l)) + "\n")
+	}
 	tags := ""
 	if len(d.Tags) > 0 {
 		tags = m.st.tag.Render("#" + strings.Join(d.Tags, " #"))

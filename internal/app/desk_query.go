@@ -50,6 +50,10 @@ type DeskQueryStore interface {
 	DeskAwaitingReplyOf(ctx context.Context, g string) (readmodel.AwaitingReply, bool, error)
 	// The names of the agents' tasks waiting on local-only tasks (Issue #296).
 	DeskAgentsWaitingOn(ctx context.Context, gids []string, per int) (map[string][]string, error)
+	// The Asana tasks listed in a local project by reference, and the local projects one
+	// is listed in (Issue #313).
+	DeskLinksOf(ctx context.Context, project string) ([]readmodel.DeskLinkRow, error)
+	DeskLinkedProjectsOf(ctx context.Context, task string) ([]readmodel.LocalProjectRef, error)
 }
 
 // Where is the set of places whose tasks a list or a search reads: Asana's (the cache),
@@ -137,6 +141,12 @@ type TaskList struct {
 	Filter            readmodel.TaskFilter
 	Where             Where
 	AssigneeDefaulted bool
+	// IncludeLinks: a list of a local project reads the Asana tasks listed in it by
+	// reference too (Issue #313, design.md 4 章), as WhereGiven says: where not given
+	// (or all) reads both, asana the references only, local the local tasks only. Only
+	// the entry points that show the references set it (the CLI and MCP).
+	IncludeLinks bool
+	WhereGiven   bool
 	// unapplied are the filters asked for that the filter of a GitHub Project's items
 	// could not hold (a section).
 	unapplied []string
@@ -233,11 +243,26 @@ func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.Awaiti
 			return res, i18n.Errorf(tBlockingWhere, where.String())
 		}
 	}
+	readLinks := false
 	if where.IsZero() {
 		where = ListWhere
 	}
 	if isDesk(f.ProjectGID) || isDesk(f.SectionGID) || isDesk(f.ParentGID) {
-		where = WhereLocal
+		// the references of a local project (Issue #313, design.md 4 章)
+		if in.IncludeLinks && in.WhereGiven && !where.Has(gid.PlaceAsana) && !where.Has(gid.PlaceDesk) {
+			return res, i18n.Errorf(tWhereLocalProject, where.String()) // (design.md 4 章: github)
+		}
+		if in.IncludeLinks && isDesk(f.ProjectGID) && f.ParentGID == "" && !f.OnlyLocal() && q.Desk != nil {
+			given := in.WhereGiven
+			readLinks = !given || where.Has(gid.PlaceAsana)
+			if given && !where.Has(gid.PlaceDesk) {
+				where = Where{} // the references only
+			} else {
+				where = WhereLocal
+			}
+		} else {
+			where = WhereLocal
+		}
 	}
 	if isGitHubID(f.ProjectGID) {
 		where = WhereGitHub
@@ -266,6 +291,11 @@ func (q Query) listNoted(ctx context.Context, in TaskList, aw []readmodel.Awaiti
 	}
 	if where.Has(gid.PlaceGitHub) {
 		if items, res.Unapplied, err = q.githubItems(ctx, in); err != nil {
+			return res, err
+		}
+	}
+	if readLinks {
+		if local, err = q.withLinks(ctx, in, local); err != nil {
 			return res, err
 		}
 	}
@@ -464,6 +494,9 @@ func (q Query) ReadTask(ctx context.Context, g string) (TaskRead, error) {
 	}
 	if ok {
 		setAwaiting(&r.Task.TaskSummary, a)
+	}
+	if err := q.FillLocalProjects(ctx, r.Task); err != nil {
+		return TaskRead{}, err
 	}
 	return r, nil
 }

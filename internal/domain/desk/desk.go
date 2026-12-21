@@ -84,6 +84,16 @@ const (
 	// in all, and to one Asana task in an hour.
 	MaxAgentSendsPerHour     = 10
 	MaxAgentSendsPerTaskHour = 3
+	// The most Asana tasks listed in local projects by reference (Issue #313, design.md
+	// 2.2): in one local project, in all, and the local projects one task is listed in.
+	MaxProjectLinks = 1000
+	MaxLinks        = 10000
+	MaxTaskLinks    = 20
+	// MaxLinkSyncProjects is how many Asana projects a sync fetches for the references
+	// (design.md 7 章), and MaxLinkChecks how many references whose task left the cache
+	// it looks for again by gid.
+	MaxLinkSyncProjects = 50
+	MaxLinkChecks       = 20
 )
 
 // ThreadTextMax is how much of a thread comment's text MCP's get_task shows (the rest is
@@ -184,6 +194,12 @@ const (
 	ActionDeleteAnchored Action = "delete_anchored"
 	// ActionRestore: something deleted was put back from backups/desk-deleted.jsonl.
 	ActionRestore Action = "restore"
+	// An Asana task listed in a local project by reference (Issue #313, design.md 8 章):
+	// listed, taken off, moved to another section of it. The row's target is the Asana
+	// task, its project the local project.
+	ActionLinkTask   Action = "link_task"
+	ActionUnlinkTask Action = "unlink_task"
+	ActionMoveLink   Action = "move_link"
 
 	// Sending to Asana and back (Issue #99, design.md 5 章).
 	ActionSend Action = "send" // queued to be sent to Asana

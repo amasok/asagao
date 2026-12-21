@@ -78,10 +78,11 @@ func TestDeskViewToolsEndToEnd(t *testing.T) {
 	var saved SaveViewOutput
 	mustCall(t, cs, "save_view", map[string]any{"project": "調査メモ", "name": "今週", "mode": "calendar",
 		"status": "due_week", "columns": []string{" Due "}, "where": "local"}, &saved)
-	if saved.View.Project != memo || len(saved.View.Columns) != 1 || saved.View.Columns[0] != "due" || saved.View.Where != "" {
+	if saved.View.Project != memo || len(saved.View.Columns) != 1 || saved.View.Columns[0] != "due" || saved.View.Where != "local" {
 		t.Fatalf("saved %+v", saved.View)
 	}
-	if b := fileOf(t, path); strings.Contains(b, "where") || strings.Contains(b, "Due") || !strings.Contains(b, memo) {
+	// (where local is kept: a local project's view may show its references too, Issue #313)
+	if b := fileOf(t, path); !strings.Contains(b, "where") || strings.Contains(b, "Due") || !strings.Contains(b, memo) {
 		t.Fatalf("views.toml:\n%s", b)
 	}
 	mustCall(t, cs, "save_view", map[string]any{"project": memo, "name": "なし", "columns": []string{"none"}}, &saved)
@@ -144,8 +145,7 @@ func TestDeskViewToolsRefusals(t *testing.T) {
 		{map[string]any{"fields": []string{"Priority=高"}}, "fields"},
 		{map[string]any{"group_by": "assignee"}, "group_by"},
 		{map[string]any{"group_by": "section"}, "group_by"},
-		{map[string]any{"where": "asana"}, "where"},
-		{map[string]any{"where": "all"}, "where"},
+		{map[string]any{"where": "github"}, "where"},
 		{map[string]any{"columns": []string{"tags"}}, "columns"},
 		{map[string]any{"columns": []string{"assignee"}}, "columns"},
 		{map[string]any{"columns": []string{"due", "field:Priority"}}, "columns"},

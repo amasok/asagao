@@ -45,6 +45,9 @@ const (
 	deskChoiceGitHubForm                         // a draft or an issue (desksend_github.go)
 	deskChoiceGitHubStatus                       // the Status of what is sent to GitHub
 	deskChoiceGitHubSend                         // send it to GitHub?
+	deskChoiceLinkProject                        // the local project to list Asana tasks in (locallink.go)
+	deskChoiceLinkSection                        // its section
+	deskChoiceUnlink                             // take a reference off the local project?
 )
 
 // deskChoice is what a pickDesk picker is about.
@@ -70,6 +73,16 @@ type deskChoice struct {
 	placed            bool
 	withSubtaskFields bool
 	subProjects       string
+	// listing Asana tasks in a local project (Issue #313, locallink.go): the tasks, the
+	// local projects, and those the one task is listed in (project → section)
+	linkTasks    []readmodel.TaskSummary
+	linkProjects []readmodel.ProjectView
+	linkedIn     map[string]string
+	// a local project sent: how many Asana tasks are listed in it by reference (links),
+	// how many of them are in the cache (linksFound), and whether they go in the new Asana
+	// project too (includeLinks, off by default)
+	links, linksFound int
+	includeLinks      bool
 }
 
 const (
@@ -98,6 +111,9 @@ type (
 		online bool
 		dest   string // the local project it goes to (its name as stored)
 		err    error
+		// inLocal: ~ was pressed in a local project (no move from Asana offered there);
+		// listedHere: the task is listed in it by reference (Issue #313)
+		inLocal, listedHere bool
 	}
 	// deskDeleteAskMsg: what deleting would remove.
 	deskDeleteAskMsg struct {
@@ -583,14 +599,34 @@ func (m *Model) startDeskCopy() tea.Cmd {
 		return nil
 	}
 	c := deskChoice{kind: deskChoiceCopy, task: *t}
-	st, syncer, l := m.deps.App, m.asana(), m.lang
+	sc, inLocal := m.localScope()
+	if t.Missing { // a reference not found (Issue #313, design.md 6 章): only taking it off
+		c.local, c.localName = sc.project, sc.name
+		l := m.lang
+		m.picker = &picker{kind: pickDesk, desk: &c, title: tLinkMissingTitle.F(l, truncateRunes(t.Name, 30)), body: []string{tUnlinkBody.In(l)},
+			items: []pickerItem{{label: tPickCancel.In(l)}, {label: tLinkMenuUnlink.F(l, markLink), value: deskUnlinkHere}}}
+		return nil
+	}
+	if inLocal {
+		c.local, c.localName = sc.project, sc.name
+	}
+	st, syncer, l, dk := m.deps.App, m.asana(), m.lang, m.deps.App.Desk(m.deps.Now)
 	return func() tea.Msg {
+		// In a local project: is it one listed there (a reference), or an Asana subtask
+		// opened under one? Read from the desk (Issue #313).
+		listedHere := false
+		if inLocal {
+			var err error
+			if listedHere, _, err = listedIn(m.ctx, dk, c.task.GID, c.local); err != nil {
+				return deskCopyAskMsg{c: c, err: err}
+			}
+		}
 		online := false
 		if syncer != nil && !localgid.IsLocal(c.task.GID) {
 			online = syncer.FetchDetails(m.ctx, c.task.GID) == nil
 		}
 		d, err := st.Query().GetTask(m.ctx, c.task.GID)
-		msg := deskCopyAskMsg{c: c, d: d, online: online, err: err}
+		msg := deskCopyAskMsg{c: c, d: d, online: online, err: err, inLocal: inLocal, listedHere: listedHere}
 		if err == nil {
 			msg.dest, msg.err = st.Query().DeskDefaultProjectName(m.ctx, l)
 		}
@@ -619,7 +655,11 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 		body = append(body, tDeskNotCopied.F(l, strings.Join(dropped, tGitHubListSep.In(l))))
 	}
 	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskCopyOnly.In(l), value: deskCopyOnly}}
-	if msg.online {
+	// In a local project no move (a delete in Asana) is offered: not for a reference, nor
+	// for an Asana subtask opened under one (Issue #313, design.md 5 章).
+	switch {
+	case msg.inLocal:
+	case msg.online:
 		var others []string
 		for _, ms := range d.Memberships {
 			if ms.ProjectGID != m.currentProject() && ms.ProjectName != "" {
@@ -632,9 +672,10 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 		}
 		body = append(body, move, tDeskUndoUntilSent.F(l, m.actionKey("outbox")))
 		items = append(items, pickerItem{label: tDeskMove.In(l), value: deskMoveFromAsana})
-	} else {
+	default:
 		body = append(body, tDeskMoveOffline.In(l))
 	}
+	items = append(items, m.linkItems(msg.listedHere)...) // (Issue #313)
 	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskCopyAsk.In(l), body: body, items: items}
 }
 
@@ -698,6 +739,9 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 		if msg.c.sendDeps, err = d.ProjectSendDeps(m.ctx, c.local); err != nil { // (Issue #296)
 			return deskTeamsMsg{err: err}
 		}
+		if msg.c.links, msg.c.linksFound, err = d.ProjectSendLinks(m.ctx, c.local); err != nil { // (Issue #313)
+			return deskTeamsMsg{err: err}
+		}
 		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
 			msg.team = ""
@@ -738,6 +782,19 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 	}
 	body := []string{markLocal + " " + c.localName + " → " + dest, what}
 	body = append(body, sendDepsLines(l, c.sendDeps)...)
+	if c.links > 0 { // the Asana tasks listed in it by reference (Issue #313, 決めたこと 1 (b))
+		toggle := pickerItem{label: tDeskSendLinksNo.In(l), value: deskToggleLinks}
+		line := tDeskSendLinksOff.N(l, c.links, c.links)
+		if c.includeLinks {
+			toggle.label = tDeskSendLinksYes.In(l)
+			line = tDeskSendLinksOn.N(l, c.links, c.links)
+			if gone := c.links - c.linksFound; gone > 0 {
+				line += tDeskSendLinksGone.N(l, gone, gone)
+			}
+		}
+		body = append(body, markLink+" "+line)
+		items = append(items, toggle)
+	}
 	body = append(body, tDeskSendVisible.In(l))
 	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
 }
@@ -752,7 +809,7 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	name, key, l := termsafe.String(c.localName), m.actionKey("send_to_asana"), m.lang
 	return func() tea.Msg {
-		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments}, syncer)
+		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments, IncludeLinks: c.includeLinks}, syncer)
 		if err != nil && res.ProjectGID == "" {
 			return writeDoneMsg{err: err}
 		}
@@ -807,7 +864,11 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 	case len(rows.Tasks) > 1:
 		what = tDeskAndSubtasks.N(l, len(rows.Tasks)-1, what, len(rows.Tasks)-1)
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tAnchorDeleteAsk.In(l), body: []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
+	body := []string{what, tDeskDeleteKept.F(l, deskActivity(l))}
+	if n := len(rows.Links); n > 0 { // (Issue #313)
+		body = append(body, markLink+" "+tDeskDeleteLinks.N(l, n, n))
+	}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: tAnchorDeleteAsk.In(l), body: body,
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
 }
 
@@ -918,6 +979,9 @@ func (m *Model) deskRestore(c deskChoice) tea.Cmd {
 		if r.DepsDropped > 0 { // (the links whose other task is gone; Issue #296)
 			status += tDeskRestoredDepsDropped.F(l, r.DepsDropped)
 		}
+		if r.LinksSkipped > 0 { // (over the limits of references, Issue #313)
+			status += tDeskLinksSkipped.F(l, r.LinksSkipped)
+		}
 		return writeDoneMsg{status: status}
 	}
 }
@@ -969,6 +1033,10 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		c.team, c.teamName = item.value, item.label
 		m.showProjectSendConfirm(c)
 		return nil, true
+	case deskChoiceLinkProject: // (locallink.go)
+		return m.linkProjectChosen(c, item), true
+	case deskChoiceLinkSection:
+		return m.link(c, item.value, item.label), true
 	case deskChoiceNewProject:
 		m.openPrompt(promptNewProject)
 		m.prompt.newProjectLocal = item.value == deskNewLocal
@@ -985,12 +1053,32 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		c.withSubtaskFields = strings.HasSuffix(item.value, deskSendFields)
 		return m.deskSend(c, strings.HasPrefix(item.value, deskSendComments)), true
 	case deskChoiceCopy:
-		return m.deskCopy(c, item.value == deskMoveFromAsana), true
+		switch item.value {
+		case deskLinkTo: // (Issue #313, locallink.go)
+			return m.startLink(c.task), true
+		case deskUnlinkHere:
+			m.confirmUnlink(c.task, c.local, c.localName)
+			return nil, true
+		}
+		// never a move (Asana's delete) from a local project's screen (design.md 5 章)
+		return m.deskCopy(c, item.value == deskMoveFromAsana && c.local == ""), true
+	case deskChoiceUnlink:
+		return m.unlink(c), true
 	case deskChoiceDelete:
 		return m.deskDelete(c), true
 	case deskChoiceRestore:
 		return m.deskRestore(c), true
 	case deskChoiceSendProject:
+		if item.value == deskToggleLinks { // (Issue #313: the cursor stays on it)
+			c.includeLinks = !c.includeLinks
+			m.showProjectSendConfirm(c)
+			for i, it := range m.picker.items {
+				if it.value == deskToggleLinks {
+					m.picker.cursor = i
+				}
+			}
+			return nil, true
+		}
 		return m.deskSendProject(c, item.value == deskSendComments), true
 	}
 	return nil, true
@@ -999,6 +1087,9 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 // updateDeskSend handles the messages of this file.
 func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 	if cmd, ok := m.updateDeskGitHub(msg); ok {
+		return cmd, true
+	}
+	if cmd, ok := m.updateLocalLink(msg); ok {
 		return cmd, true
 	}
 	switch msg := msg.(type) {

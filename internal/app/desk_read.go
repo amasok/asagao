@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -81,6 +82,13 @@ func (q Query) BuildFilterWhere(ctx context.Context, spec readmodel.FilterSpec, 
 		return out, err
 	}
 	f.ProjectGID = pg
+	// me asked for names my Asana tasks too, among the references of a local project
+	// (Issue #313, design.md 4 章), once a sync knows who I am
+	if isDesk(pg) && slices.Contains(f.LocalAssignees, "me") {
+		if me, err := q.SyncedMeGID(ctx); err == nil && me != "" && !slices.Contains(f.AssigneeGIDs, me) {
+			f.AssigneeGIDs = append(f.AssigneeGIDs, me)
+		}
+	}
 	switch {
 	case section == "":
 	case placed:

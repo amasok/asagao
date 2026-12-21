@@ -201,6 +201,9 @@ type DeskRows struct {
 	// Deps are the dependencies between local-only tasks (Issue #296) of the tasks: each
 	// link where one of them waits or is waited on.
 	Deps []DeskDepRow `json:"deps,omitempty"`
+	// Links are the Asana tasks listed in the projects by reference (Issue #313): a
+	// project's delete keeps them, and its restore puts them back.
+	Links []DeskLinkRow `json:"links,omitempty"`
 }
 
 // DeskDepRow is a row of desk_task_deps (Issue #296): local-only task TaskGID waits on
@@ -317,6 +320,11 @@ type DeskRestored struct {
 	// back: the other task is gone or sent, the gids are not of local-only tasks, or a
 	// task would have more than desk.MaxDependencies.
 	DepsDropped int `json:"deps_dropped,omitempty"`
+	// Links is how many Asana tasks listed by reference (Issue #313) were put back;
+	// LinksSkipped how many were not: over desk.MaxProjectLinks, MaxLinks or MaxTaskLinks,
+	// listed there already, or not an Asana task's gid (a backup is a file one may edit).
+	Links        int `json:"links,omitempty"`
+	LinksSkipped int `json:"links_skipped,omitempty"`
 }
 
 // DeskSendSource is the local-only task being sent to Asana as a placeholder ("local:…")

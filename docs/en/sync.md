@@ -37,6 +37,7 @@ Tasks are fetched for projects that match any of these.
 | A project opened once | Chosen in the TUI, or given to the CLI's `task list --project` or `search --project`, MCP's `list_tasks` and so on. After it is opened, each sync fetches the changes since last time |
 | A favorite project | |
 | A project synced by an earlier version | What you could see before stays after updating |
+| The projects of the Asana tasks [listed in local projects by reference](local.md#listing-asana-tasks-by-reference) | To keep the listed tasks fresh. Up to 50 projects are added (the projects opened and the favorites are not counted); they are dropped when no longer needed. Listed tasks gone from the cache are tried again, 20 at each sync |
 | With `all_projects = true` | Every project |
 
 ### Projects whose tasks are not fetched yet
@@ -144,7 +145,7 @@ For `@assignee` and `#tag` in quick add, `task assign` and `task create --assign
 
 ## Local-only data
 
-[Local-only tasks](local.md) (gid `desk:…`) are kept in separate tables of the same `store.db` and are cut off from syncing. A sync neither reads nor writes them, and resetting, switching accounts and logging out do not delete them. They are not sent to Asana. Only when you send one is it queued in the outbox as a `local:…` task, like a task created offline, and sent by the usual push.
+[Local-only tasks](local.md) (gid `desk:…`) are kept in separate tables of the same `store.db` and are cut off from syncing. A sync neither reads nor writes them (it only notes again the names and projects of the Asana tasks [listed by reference](local.md#listing-asana-tasks-by-reference)), and resetting, switching accounts and logging out do not delete them. They are not sent to Asana. Only when you send one is it queued in the outbox as a `local:…` task, like a task created offline, and sent by the usual push.
 
 The diagrams of how it works are in [How it works](local.md#how-it-works), the sending flow in [The sending flow and matching](local.md#the-sending-flow-and-matching), and backups and exporting in [Keeping data safe](local.md#keeping-data-safe).
 

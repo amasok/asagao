@@ -112,6 +112,7 @@ All the marks and colors are in [the TUI's marks and colors](tui.md#marks-and-co
 | `⇡ name → destination (sending)` (dimmed) | The list of a local project (on a board card, `⇡ name`) | Being sent. `enter` opens the Asana task it is being sent to. Trying to change it is refused, as it is being sent to Asana |
 | `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday) | The right of the list | Changed last by AI or the CLI. AI changes within 10 minutes are blue. Your changes (TUI) are not shown |
 | `checking Asana` (dimmed) | The right of the list (on a board card, `checking` after the name) | Waiting to be matched. The reason shows at the top of the detail too |
+| `⇢ ☐ name  project` | The list of a local project (board cards start with `⇢` too) | An Asana task [listed by reference](#listing-asana-tasks-by-reference), in Asana's colors. Dimmed with `(not found in Asana)`: a reference whose task cannot be seen |
 | `⌂ Local activity 13` | The sidebar | The number of AI changes not looked at yet. Gone when opened |
 | `⌂ 2/4 AI·2m`, `⌂ thread 3` (blue) | After the name of an Asana task's row | The local subtasks (completed / all) or thread attached to that task. Different from the `⌂` at the start of a row (a local task itself) |
 | `? AI·2m` (blue) | The right of a local task's row (` ?` after the name when the list has no right column, or shows the columns) | [Awaiting reply](#awaiting-reply): AI asked something in the conversation and you have not replied yet. The time is AI's last comment's |
@@ -150,6 +151,8 @@ When AI changes a task, the TUI notices within 2 seconds, reads it again, and sh
 | Send a local project | `~` in the sidebar | `project send <local> [--team]` | The project's gid in `send_to_asana` |
 | Copy an Asana task | `~` on an Asana task → "Copy it here (keep it in Asana)" | `task copy-local <gid>` | `copy_to_local` |
 | Move from Asana | `~` → "Move it here (delete it from Asana)" (online only) | `task copy-local <gid> --remove-from-asana --yes` | None (`delete_task` after `copy_to_local`) |
+| List an Asana task (by reference) | `~` on an Asana task → "⌂ List in a local project" (the marked ones too) | `task link <gid>... --project <local> [--section]` | `update_task` with `add_local_projects` |
+| Take a listed task off | `space Z` on the reference's row (or `~` → "Take it off this project") | `task unlink <gid>... [--project <local>]` | `update_task` with `remove_local_projects` |
 | Delete | `space Z` (for a project, `space Z` in the sidebar) | `task rm <desk:…> --yes`, `project rm <local> --yes` | `delete_task`, `delete_local_project` |
 | Restore what was deleted | `enter` on a delete line (`(enter restores)`) in "⌂ Local activity". Deleted comments can be restored too | None | None |
 | Archive a local project | `space X` (offline too) | `project archive <local> [--undo]` | `archived` in `update_project` |
@@ -319,6 +322,33 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 - **Copy**: creates an Asana task locally, with its description, subtasks and comments. Asana is not changed. For comments, the writer and the time are put at the start of the text. Assignees, tags, custom fields, attachments, followers and dependencies cannot be copied; they are shown in the confirmation and the result (`dropped`). A milestone is copied as a milestone (without its start date). An approval or a custom type task is copied as a plain task, and `resource_subtype` is in `dropped`.
 - **Move**: after copying, deletes the Asana task (the deletion is queued in the outbox, and can be canceled with `!` before it is sent; canceling keeps the local copy). So that subtasks not in the cache are not deleted with it in Asana, moving works only when the task can be fetched again online. MCP has no move.
 - The TUI copies into the local project "Work notes" (or "作業メモ" when it was made in Japanese). With the CLI's `--project` and MCP's `project`, you can copy into other local projects too.
+
+### Listing Asana tasks by reference
+
+An Asana task can be listed in a local project without copying it (a reference). A local project then works as a "front desk": its local tasks and tasks from several Asana projects, seen together. The listing stays on this computer; nothing about it is sent to Asana.
+
+```
+ ⌂ API desk — Not sent to Asana (5)
+ ▾ This week
+   ☐ Decide how to measure                      @AI  12/23
+   ⇢ ☐ Review the API spec           API move   ↑      12/24
+ ▾ Later
+   ⇢ ☐ List the old endpoints  (not found in Asana)
+```
+
+- Asana tasks in the cache can be listed (subtasks, milestones, approvals and completed ones too). Refused: local tasks (move them with `task move`), tasks not sent yet (`local:…`), tasks whose delete waits to be sent, GitHub items, and gids not in the cache (put them in first, with `search_tasks` and `remote: true` for example).
+- They go in a section of a local project not sent to Asana (its first one when none is given); archived ones too. In a section they come after the local tasks, in the order listed. A task listed already moves to the section given, or stays where it is without one.
+- One task can be listed in several local projects. The limits: 1,000 in a local project, 10,000 in all, and 20 local projects for one task.
+- `⇢` at the head of the row marks a reference; the Asana project's name follows the name. `↑`, `⏳`, `◆` and the other marks are as on Asana's rows.
+- **Edits go to the Asana task.** Completing, the due date, the name, the description, the assignee, tags, fields and comments are queued in the outbox and sent to Asana.
+- **In a local project, `m` and the board's `H`/`L` only move the reference's section** (on this computer; nothing is queued). `space Z` only takes the reference off; the Asana task does not change (the confirmation's default is Cancel). `~` on a reference offers no move (which deletes in Asana).
+- An Asana subtask opened under a reference is not listed in the project: `m` and `H`/`L` refuse, and `space Z` is Asana's delete, asked with "It is deleted in Asana".
+- When the Asana task is deleted or can no longer be seen, the reference stays: its row is dim with "(not found in Asana)", and it can only be taken off, moved to another section, or fetched again with `enter` (online).
+- The detail of a listed task has a "⌂ Local" line with the local projects and sections (`local_projects` in the CLI's `task show --json` and MCP's `get_task`).
+- A local project's list (the TUI, `task list --project <local>`, `list_tasks`) shows its local tasks and its references by default. `where` `local` shows the local tasks only, `asana` the references only (the TUI's `f` where, kept apart from the Asana projects' one). In `--json`, a reference's row has `linked: true` and `link` (`project_gid`, `section_gid`, `section_name`); one not found has `missing: true`.
+- Syncs fetch the Asana projects of the listed tasks too (up to 50 more).
+- Deleting a local project takes its references off; restoring it lists them again (those over the limits are not, and their number is told). A section with references cannot be deleted.
+- Sending a local project to Asana takes its references off by default. Switching "Put the references in too" in the confirmation (the CLI's `project send --include-links`, MCP's `send_to_asana` with `include_links: true`) puts the tasks in the new Asana project's sections of the same names too (sent to Asana); those not in the cache are taken off without it.
 
 ### Making them from the proposals of a conversation with the agent
 

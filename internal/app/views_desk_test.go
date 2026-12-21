@@ -15,8 +15,8 @@ import (
 // deskViewGID is a local project's gid of the form the store makes (Issue #284).
 const deskViewGID = "desk:8f3a1c0e5b7d2a94"
 
-// A local project's view (Issue #284 design.md 4 章): by gid or name, its where "local" not
-// written, its columns read as the CLI gives them; what it cannot have is refused before
+// A local project's view (Issue #284 design.md 4 章): by gid or name, its where "local" or
+// "asana" written (Issue #313), its columns read as the CLI gives them; what it cannot have is refused before
 // anything is written.
 func TestResolveViewDesk(t *testing.T) {
 	e := newViewEnv(t)
@@ -29,9 +29,16 @@ func TestResolveViewDesk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := readmodel.SavedView{Project: lp, Name: "今週", Mode: "calendar", Status: "due_week", Columns: []string{"due"}}
+	want := readmodel.SavedView{Project: lp, Name: "今週", Mode: "calendar", Status: "due_week", Where: "local", Columns: []string{"due"}}
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+	// where asana: its references (Issue #313); all is both, written as none
+	for in, want := range map[string]string{"ASANA": "asana", " all ": "", "": ""} {
+		got, err := e.q.ResolveView(e.ctx, readmodel.SavedView{Project: lp, Name: "x", Where: in}, "")
+		if err != nil || got.Where != want {
+			t.Errorf("where %q: %+v, %v; want where %q", in, got, err, want)
+		}
 	}
 	for name, tc := range map[string]struct {
 		in      readmodel.SavedView
@@ -46,8 +53,7 @@ func TestResolveViewDesk(t *testing.T) {
 		"everyone":        {readmodel.SavedView{Project: lp, Name: "x", Assignees: []string{"any"}}, "", "assignees", ""},
 		"group_by":        {readmodel.SavedView{Project: lp, Name: "x"}, "assignee", "group_by", ""},
 		"group_by sect.":  {readmodel.SavedView{Project: lp, Name: "x"}, "section", "group_by", ""},
-		"where all":       {readmodel.SavedView{Project: lp, Name: "x", Where: "all"}, "", "where", "local"},
-		"where asana":     {readmodel.SavedView{Project: lp, Name: "x", Where: "ASANA"}, "", "where", "local"},
+		"where github":    {readmodel.SavedView{Project: lp, Name: "x", Where: "github"}, "", "where", ""},
 		"tags column":     {readmodel.SavedView{Project: lp, Name: "x", Columns: []string{"Tags"}}, "", "columns", ""},
 		"field column":    {readmodel.SavedView{Project: lp, Name: "x", Columns: []string{"field:Priority"}}, "", "columns", ""},
 		"assignee column": {readmodel.SavedView{Project: lp, Name: "x", Columns: []string{"due", "assignee"}}, "", "columns", ""},

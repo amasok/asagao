@@ -68,6 +68,13 @@ func (m *Model) loadCalendar() tea.Cmd {
 	if mixedProject(sc) {
 		where = m.shownWhere().places(false)
 	}
+	// A local project's shows the Asana tasks listed in it by reference too, by their
+	// Asana due dates (Issue #313, design.md 9.2), narrowed by where.
+	in := app.TaskList{Where: where}
+	if sc.kind == scopeProject && sc.local {
+		w := m.shownWhere()
+		in.Where, in.IncludeLinks, in.WhereGiven = w.places(false), true, w != whereAll
+	}
 	return func() tea.Msg {
 		if sc.kind == scopeProject {
 			f.ProjectGID = sc.project
@@ -78,7 +85,8 @@ func (m *Model) loadCalendar() tea.Cmd {
 			}
 			f.AssigneeGIDs = []string{me}
 		}
-		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: f, Where: where}) // (a local project: the desk's)
+		in.Filter = f
+		tasks, err := st.Query().ListTasksWhere(m.ctx, in)
 		byDay := map[string][]readmodel.TaskSummary{}
 		for _, t := range tasks {
 			byDay[t.DueOn] = append(byDay[t.DueOn], t)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -143,19 +144,33 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 		return AskResult{}, err
 	}
 	recent(got)
-	over := len(open)+len(done) > AskProjectMax
+	// The Asana tasks listed in a local project by reference (Issue #313, design.md 8 章),
+	// within the limit: from the cache, or by the name last seen when it has them no more.
+	var links []readmodel.TaskSummary
+	var linksMissing []readmodel.DeskLinkRow
+	if place == gid.PlaceDesk && q.Desk != nil {
+		if links, linksMissing, err = q.askLinks(ctx, g, left); err != nil {
+			return AskResult{}, err
+		}
+	}
+	over := len(open)+len(done)+len(links)+len(linksMissing) > AskProjectMax
 	if over {
-		if len(open) > AskProjectMax {
-			open, done = open[:AskProjectMax], nil
-		} else {
-			done = done[:AskProjectMax-len(open)]
+		switch room := AskProjectMax - len(open) - len(done); {
+		case len(open) > AskProjectMax:
+			open, done, links, linksMissing = open[:AskProjectMax], nil, nil, nil
+		case room < 0:
+			done, links, linksMissing = done[:AskProjectMax-len(open)], nil, nil
+		case len(links) > room:
+			links, linksMissing = links[:room], nil
+		default:
+			linksMissing = linksMissing[:room-len(links)]
 		}
 	}
 
 	// The material's gids, and the descriptions.
 	res := AskResult{Target: g, TargetName: name, Material: AskMaterial{Names: map[string]string{}}}
 	var asana, local []string
-	for _, r := range append(append([]readmodel.TaskSummary{}, open...), done...) {
+	for _, r := range slices.Concat(open, done, links) {
 		res.Material.Tasks = append(res.Material.Tasks, r.GID)
 		res.Material.Names[r.GID] = r.Name
 		if isDesk(r.GID) {
@@ -228,6 +243,20 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 		}
 		group++
 	}
+	if len(links)+len(linksMissing) > 0 { // (Issue #313)
+		a.groups = append(a.groups, fmt.Sprintf(w.linksHead, len(links)+len(linksMissing)))
+		for _, r := range links {
+			l := line(r, group)
+			l.line = fmt.Sprintf(w.linkLine, askMark(r.Completed), oneline.String(r.Name), r.GID, askAssignee(r.Assignee, w),
+				askDue(r, w), askMemberships(r, w))
+			l.done = false // (cut with the incomplete lines: they are what the project lists)
+			a.lines = append(a.lines, l)
+		}
+		for _, m := range linksMissing {
+			a.lines = append(a.lines, askLine{line: fmt.Sprintf(w.linkMissing, oneline.String(m.Name), m.TaskGID), depth: 1, group: group})
+		}
+		group++
+	}
 	if len(done) > 0 {
 		a.groups = append(a.groups, fmt.Sprintf(w.completedHead, AskProjectDoneDays, len(done)))
 		for _, r := range done {
@@ -260,6 +289,69 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 	}
 	res.Text = head + body + tail
 	return res, nil
+}
+
+// askLinks reads the Asana tasks listed in local project g by reference (Issue #313), at
+// most left() of them: those in the cache (in the order of the sections and positions),
+// and those it has no more (by the name last seen).
+func (q Query) askLinks(ctx context.Context, g string, left func() int) ([]readmodel.TaskSummary, []readmodel.DeskLinkRow, error) {
+	rows, err := q.Desk.DeskLinksOf(ctx, g)
+	if err != nil || len(rows) == 0 || left() <= 0 {
+		return nil, nil, err
+	}
+	if len(rows) > left() {
+		rows = rows[:left()]
+	}
+	var gids []string
+	for _, r := range rows {
+		if !r.Missing {
+			gids = append(gids, r.TaskGID)
+		}
+	}
+	byGID := map[string]readmodel.TaskSummary{}
+	if len(gids) > 0 {
+		found, err := q.ListTasks(ctx, readmodel.TaskFilter{GIDs: gids})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, t := range found {
+			byGID[t.GID] = t
+		}
+	}
+	var links []readmodel.TaskSummary
+	var missing []readmodel.DeskLinkRow
+	for _, r := range rows {
+		if t, ok := byGID[r.TaskGID]; ok {
+			links = append(links, t)
+		} else {
+			missing = append(missing, r)
+		}
+	}
+	return links, missing, nil
+}
+
+// askMark is a task's mark in the material: x when it is completed.
+func askMark(completed bool) string {
+	if completed {
+		return "x"
+	}
+	return " "
+}
+
+// askMemberships names the Asana projects (and sections) task t is in, for the material.
+func askMemberships(t readmodel.TaskSummary, w askWords) string {
+	var parts []string
+	for _, m := range t.Memberships {
+		s := oneline.String(m.ProjectName)
+		if m.SectionName != "" {
+			s += " / " + oneline.String(m.SectionName)
+		}
+		parts = append(parts, s)
+	}
+	if len(parts) == 0 {
+		return w.none
+	}
+	return strings.Join(parts, w.listSep)
 }
 
 // askProjectHead is the first lines of a project's material: where it is, its description

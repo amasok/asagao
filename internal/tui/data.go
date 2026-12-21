@@ -98,7 +98,10 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		f.ProjectGID = sc.project
 		// An Asana project's tasks, then the local-only ones placed in it (Issue #151 段 2);
 		// a local project's: the desk's.
-		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: where.places(false)})
+		// A local project's: its local tasks and the Asana tasks listed in it by reference,
+		// narrowed by where (Issue #313, design.md 4・9 章).
+		tasks, err := st.Query().ListTasksWhere(ctx, app.TaskList{Filter: f, Where: where.places(false),
+			IncludeLinks: sc.local, WhereGiven: sc.local && where != whereAll})
 		if err != nil {
 			return nil, err
 		}

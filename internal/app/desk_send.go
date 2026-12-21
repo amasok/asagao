@@ -40,7 +40,12 @@ type DeskSendStore interface {
 	DeskClaimProjectSend(ctx context.Context, g string, by string, now time.Time) (readmodel.DeskProjectClaim, error)
 	DeskRetryProjectSend(ctx context.Context, g string, since time.Time, by string, now time.Time) (bool, error)
 	DeskProjectSendFailed(ctx context.Context, g string, since time.Time, unknown bool, by string, now time.Time) error
-	DeskProjectSent(ctx context.Context, g, real string, by string, now time.Time) error
+	DeskProjectSentWith(ctx context.Context, g, real string, keepLinks bool, by string, now time.Time) error
+	// The Asana tasks listed in a local project by reference (Issue #313): read, and taken
+	// off a project sent; one put in the Asana project too is added to it as any task is.
+	DeskLinksOf(ctx context.Context, project string) ([]readmodel.DeskLinkRow, error)
+	DeskDropProjectLinks(ctx context.Context, g string, tasks []string, by string, now time.Time) ([]readmodel.DeskLinkRow, error)
+	SetProjectLocal(ctx context.Context, taskGID, projectGID, sectionGID string, add bool, now time.Time) error
 	DeskClaimProjectSections(ctx context.Context, g string, by string, now time.Time) (token string, ok bool, err error)
 	DeskProjectSectionsDone(ctx context.Context, g, token string, by string, now time.Time) error
 	DeskProjectSendRows(ctx context.Context, g string) (sections []readmodel.DeskSectionRow, toSend, all []readmodel.DeskTaskRow, err error)
@@ -140,7 +145,28 @@ type DeskSendPreview struct {
 	// SubtaskFieldsKept is how many subtasks keep their values in the memo (without
 	// WithSubtaskFields): they could be sent with it.
 	SubtaskFieldsKept int `json:"subtask_fields_kept,omitempty"`
+	// Links is how many Asana tasks a local project's send finds listed in it by
+	// reference (Issue #313); LinksIncluded whether they go in the Asana project too
+	// (else they are only taken off, nothing of them sent).
+	Links         int  `json:"links,omitempty"`
+	LinksIncluded bool `json:"links_included,omitempty"`
 	DeskSendDeps
+}
+
+// ProjectSendLinks counts the Asana tasks listed in local project g by reference (Issue
+// #313), for the confirmation and the dry run of its send: all of them, and those the
+// cache has (the ones IncludeLinks adds to the new project; the others are taken off).
+func (d *Desk) ProjectSendLinks(ctx context.Context, g string) (all, found int, err error) {
+	if d == nil || d.Store == nil {
+		return 0, 0, errNoDesk
+	}
+	links, err := d.Store.DeskLinksOf(ctx, g)
+	for _, l := range links {
+		if !l.Missing {
+			found++
+		}
+	}
+	return len(links), found, err
 }
 
 // DeskSendDeps is what a send to Asana does with the local assignees and links of the
@@ -570,6 +596,10 @@ type DeskSendProjectInput struct {
 	GID             string
 	Team            string
 	IncludeComments bool
+	// IncludeLinks puts the Asana tasks listed in it by reference in the Asana project
+	// too, in the section of the same name (Issue #313, 決めたこと 1 (b)); otherwise they
+	// are only taken off.
+	IncludeLinks bool
 }
 
 // DeskSendProjectOutput is what SendProject did: the Asana project, where each task went,
@@ -581,6 +611,11 @@ type DeskSendProjectOutput struct {
 	Progress   string               `json:"progress"`
 	// DependenciesSent are the links between its tasks sent as Asana's dependencies.
 	DependenciesSent []readmodel.DeskDepRow `json:"dependencies_sent,omitempty"`
+	// LinksAdded are the Asana tasks listed in it by reference that were put in the Asana
+	// project (IncludeLinks; queued, to push with the moved tasks); LinksDropped how many
+	// were taken off without that, not being in the cache (Issue #313).
+	LinksAdded   []string `json:"links_added,omitempty"`
+	LinksDropped int      `json:"links_dropped,omitempty"`
 }
 
 // ErrDeskProjectPending reports a local project whose creation in Asana has an unknown
@@ -653,7 +688,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 			return out, fmt.Errorf("%w (%v)", ErrDeskProjectPending, err)
 		}
 		if p != nil {
-			if err := st.DeskProjectSent(ctx, in.GID, p.GID, d.By, d.Clock()); err != nil {
+			if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks, d.By, d.Clock()); err != nil {
 				return out, err
 			}
 			real = p.GID
@@ -734,6 +769,9 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		return out, err
 	}
 	out.DependenciesSent = append(queued, more...)
+	if err := d.sendLinks(ctx, st, in, real, secs, &out); err != nil && firstErr == nil {
+		firstErr = err
+	}
 	_, _, all, err := st.DeskProjectSendRows(ctx, in.GID)
 	if err != nil {
 		return out, err
@@ -746,6 +784,47 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	}
 	out.Progress = fmt.Sprintf("%d/%d", done, len(all))
 	return out, firstErr
+}
+
+// sendLinks settles the Asana tasks listed in local project in.GID by reference, now sent
+// as Asana project real (Issue #313, design.md 8 章): with in.IncludeLinks each one in the
+// cache is added to real, in the section of the same name (secs; the first one when it has
+// none), as any change to the task is (the outbox, or an approval); then they are taken off
+// the project. One that could not be added stays, for the send to be run again; one not in
+// the cache is taken off without being added (LinksDropped). Without in.IncludeLinks the
+// project's send took them off already (DeskProjectSentWith); any left from an earlier send
+// that kept them are taken off now.
+func (d *Desk) sendLinks(ctx context.Context, st DeskSendStore, in DeskSendProjectInput, real string, secs map[string]string,
+	out *DeskSendProjectOutput) error {
+	links, err := st.DeskLinksOf(ctx, in.GID)
+	if err != nil || len(links) == 0 {
+		return err
+	}
+	var off []string
+	var firstErr error
+	for _, l := range links {
+		if !in.IncludeLinks || l.Missing {
+			off = append(off, l.TaskGID)
+			if in.IncludeLinks {
+				out.LinksDropped++
+			}
+			continue
+		}
+		if err := st.SetProjectLocal(ctx, l.TaskGID, real, secs[l.SectionName], true, d.Clock()); err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("task %s (%s): %w", l.TaskGID, l.Name, err)
+			}
+			continue
+		}
+		off = append(off, l.TaskGID)
+		out.LinksAdded = append(out.LinksAdded, l.TaskGID)
+	}
+	if len(off) > 0 {
+		if _, err := st.DeskDropProjectLinks(ctx, in.GID, off, d.By, d.Clock()); err != nil {
+			return err
+		}
+	}
+	return firstErr
 }
 
 // ProjectSendComments counts the comments sending local project g with IncludeComments
@@ -845,7 +924,7 @@ func (d *Desk) createProject(ctx context.Context, st DeskSendStore, api DeskProj
 		}
 		return "", fmt.Errorf("sending a local-only project needs Asana: %w", err)
 	}
-	if err := st.DeskProjectSent(ctx, in.GID, p.GID, d.By, d.Clock()); err != nil {
+	if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks, d.By, d.Clock()); err != nil {
 		return "", err
 	}
 	return p.GID, nil

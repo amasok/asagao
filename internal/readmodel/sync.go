@@ -71,6 +71,11 @@ type SyncResult struct {
 	Projects   int        `json:"projects"` // projects whose tasks were synced
 	// Listed is the projects only listed: their tasks are fetched once opened (#54).
 	Listed int `json:"listed"`
+	// LinkProjects is the Asana projects synced for the tasks listed in local projects by
+	// reference; LinkProjectsOver how many more they would need, not synced (over the
+	// limit; Issue #313, design.md 7 章).
+	LinkProjects     int `json:"link_projects,omitempty"`
+	LinkProjectsOver int `json:"link_projects_over,omitempty"`
 	// CompletedPending: completed tasks of what was fetched for the first time are still to
 	// fetch (Syncer.DeferCompleted): call FetchCompleted.
 	CompletedPending bool `json:"completed_pending,omitempty"`

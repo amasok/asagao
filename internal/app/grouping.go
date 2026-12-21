@@ -435,6 +435,14 @@ func GroupTasks(l i18n.Lang, g Grouping, project string, sections []readmodel.Se
 		}
 	}
 	return groups, func(t readmodel.TaskSummary) int {
+		// an Asana task listed in local project project by reference: its section there
+		// (Issue #313, design.md 9.1), not its Asana one
+		if t.Link != nil && t.Link.ProjectGID == project {
+			if i, ok := index[t.Link.SectionGID]; ok {
+				return i
+			}
+			return other
+		}
 		for _, m := range t.Memberships {
 			if m.ProjectGID == project {
 				if i, ok := index[m.SectionGID]; ok {
