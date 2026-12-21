@@ -37,6 +37,7 @@ var (
 	tErrGroupByProject     = i18n.New("group_by には project が要ります", "group_by requires project")
 	tErrGroupByAsana       = i18n.New("group_by は Asana のプロジェクトにだけ使えます。%s はローカルだけのものです", "group_by works on Asana projects only; %s is local-only")
 	tErrRedactGroupBy      = i18n.New("redact は group_by assignee と一緒には使えません (2 段のどちらでも): まとまりに人の名前が付くためです", "redact cannot be used with group_by assignee (at either level): the groups would be named by people")
+	tErrLinkLocalTask      = i18n.New("add_local_projects・remove_local_projects は Asana のタスクのものです。ローカルのタスクは move_task で動かしてください", "add_local_projects and remove_local_projects are for an Asana task: use move_task for a local-only task")
 	tErrTaskNothing        = i18n.New("変えるものがありません: 変える項目を 1 つ以上渡してください", "nothing to update: pass at least one field to change")
 	tErrMyTasksProject     = i18n.New("my_tasks と project は一緒には使えません", "my_tasks and project cannot be used together")
 	tErrMyTasksInsert      = i18n.New("insert_before・insert_after は my_tasks と一緒には使えません", "insert_before / insert_after cannot be used with my_tasks")
@@ -135,6 +136,9 @@ var (
 		"--allow-write %q: only update_task can be narrowed to arguments; allow %s whole (--allow-write %s)")
 	tErrAllowAlways = i18n.New("--allow-write %q: gid・dry_run・confirm は update_task を許せばいつも使えます。変える引数を書いてください",
 		"--allow-write %q: gid, dry_run and confirm can always be used once update_task is allowed; write an argument that changes something")
+	// (Issue #313) the references in local projects are written on this computer only
+	tErrAllowLocalOnly = i18n.New("--allow-write %q: ローカルだけの引数 (add_local_projects・remove_local_projects) は許可が要りません。update_task のほかの引数を許せば使えます",
+		"--allow-write %q: the local-only arguments (add_local_projects, remove_local_projects) need no allowance; they can be used once any argument of update_task is allowed")
 	tErrAllowEmptyArg       = i18n.New(`--allow-write %q: ":" の後ろが空です`, `--allow-write %q: nothing after ":"`)
 	tErrAllowEmptyFields    = i18n.New(`--allow-write %q: "=" の後ろが空です`, `--allow-write %q: nothing after "="`)
 	tErrAllowEmptyField     = i18n.New("--allow-write %q: 空の欄の名前があります", "--allow-write %q: a field name is empty")

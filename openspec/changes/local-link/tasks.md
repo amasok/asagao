@@ -4,15 +4,15 @@
 
 ## 1. 移行・store・app・CLI・MCP (design.md 2〜6 章)
 
-- [ ] 1.1 `internal/store/schema.go`: 移行 44 (`desk_links`)。取り込むときにリーダーが番号を確かめ直す
-- [ ] 1.2 `internal/domain/desk`: 上限 (`MaxProjectLinks` 1,000・`MaxLinks` 10,000・`MaxTaskLinks` 20)、活動の種類 (`link_task`・`unlink_task`・`move_link`)
-- [ ] 1.3 `internal/store/desk_links_asana.go` (新しいファイル。`desk_links.go` は PR の結び付きなので別の名前): `DeskLink` (並べる・セクションを移す。`anchorTask`、上限、断り)・`DeskUnlink`・`DeskLinksOf(project)`・`DeskLinkedProjectsOf(task)`。書き込みは `deskWrite` のトランザクションで、`log` で活動を残す
-- [ ] 1.4 `internal/readmodel`: `TaskSummary.Linked`・`Link` (`omitempty`)・`Missing`、`LocalProjectRef`
-- [ ] 1.5 `internal/app/desk_query.go` の `listNoted`: `TaskList.IncludeLinks` (CLI と MCP だけが立てる)、`desk:` のプロジェクト・セクションで `where` の表 (4 章)、参照を `GIDs` で読む、見つからない参照、担当者の既定を当てない
-- [ ] 1.6 `internal/app`: 並べる・外すのユースケース (名前の解決はローカルのプロジェクトだけ)。`get_task` の `local_projects`
-- [ ] 1.7 `internal/cli`: `task link`・`task unlink` (`--json`)。`task show` の行
-- [ ] 1.8 `internal/mcpserver/io.go`: `update_task` の `add_local_projects`・`remove_local_projects` と説明。全部を確かめてから書く順、参照だけなら送らない (design.md 3.2)。`allow.go` の `checkUpdateArgs` で数えない
-- [ ] 1.9 テスト: design-tests.md の 1〜8・13・18
+- [x] 1.1 `internal/store/schema.go`: 移行 44 (`desk_links`)。取り込むときにリーダーが番号を確かめ直す
+- [x] 1.2 `internal/domain/desk`: 上限 (`MaxProjectLinks` 1,000・`MaxLinks` 10,000・`MaxTaskLinks` 20)、活動の種類 (`link_task`・`unlink_task`・`move_link`)
+- [x] 1.3 `internal/store/desk_links_asana.go` (新しいファイル。`desk_links.go` は PR の結び付きなので別の名前): `DeskLink` (並べる・セクションを移す。`anchorTask`、上限、断り)・`DeskUnlink`・`DeskLinksOf(project)`・`DeskLinkedProjectsOf(task)`。書き込みは `deskWrite` のトランザクションで、`log` で活動を残す
+- [x] 1.4 `internal/readmodel`: `TaskSummary.Linked`・`Link` (`omitempty`)・`Missing`、`LocalProjectRef`
+- [x] 1.5 `internal/app/desk_query.go` の `listNoted`: `TaskList.IncludeLinks` (CLI と MCP だけが立てる)、`desk:` のプロジェクト・セクションで `where` の表 (4 章)、参照を `GIDs` で読む、見つからない参照、担当者の既定を当てない
+- [x] 1.6 `internal/app`: 並べる・外すのユースケース (名前の解決はローカルのプロジェクトだけ)。`get_task` の `local_projects`
+- [x] 1.7 `internal/cli`: `task link`・`task unlink` (`--json`)。`task show` の行
+- [x] 1.8 `internal/mcpserver/io.go`: `update_task` の `add_local_projects`・`remove_local_projects` と説明。全部を確かめてから書く順、参照だけなら送らない (design.md 3.2)。`allow.go` の `checkUpdateArgs` で数えない
+- [x] 1.9 テスト: design-tests.md の 1〜8・13・18
 
 ## 2. ほかの機能との関係 (design.md 7・8 章)
 

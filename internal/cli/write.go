@@ -316,7 +316,7 @@ func (a *app) writeCommand(use, short string, args cobra.PositionalArgs, run fun
 func (a *app) taskExtraCmds() []*cobra.Command {
 	return []*cobra.Command{a.taskLikeCmd(), a.taskFollowCmd(), a.taskProjectCmd(), a.taskDuplicateCmd(),
 		a.taskAttachCmd(), a.taskDetachCmd(), a.taskFieldCmd(), a.taskDependCmd(), a.taskTypeCmd(),
-		a.taskStatusCmd(), a.taskApproveCmd(), a.taskStartCmd(), a.taskDueCmd()}
+		a.taskStatusCmd(), a.taskApproveCmd(), a.taskStartCmd(), a.taskDueCmd(), a.taskLinkCmd(), a.taskUnlinkCmd()}
 }
 
 func (a *app) taskLikeCmd() *cobra.Command {

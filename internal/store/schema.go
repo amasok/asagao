@@ -1016,4 +1016,24 @@ CREATE INDEX desk_task_deps_dependency ON desk_task_deps(dependency_gid);
 	`
 ALTER TABLE approvals ADD COLUMN lane TEXT NOT NULL DEFAULT '';
 `,
+	// 44: Asana tasks listed in local projects by reference (Issue #313,
+	// openspec/changes/local-link design.md 2.3): task_gid (an Asana task) shows in
+	// project_gid's section_gid (desk: gids), after its local tasks, by position. One row
+	// per task and local project. asana_projects are the task's Asana projects as last seen
+	// (what the sync fetches for it), checked_at when a missing one was last fetched again.
+	// No foreign keys (as the other desk_* tables); syncs, resets and logins leave it.
+	`
+CREATE TABLE desk_links (
+	task_gid       TEXT NOT NULL,
+	project_gid    TEXT NOT NULL,
+	section_gid    TEXT NOT NULL,
+	position       INTEGER NOT NULL DEFAULT 0,
+	created_at     TEXT NOT NULL DEFAULT '',
+	created_by     TEXT NOT NULL DEFAULT '',
+	asana_projects TEXT NOT NULL DEFAULT '[]',
+	checked_at     TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (task_gid, project_gid)
+);
+CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
+`,
 }

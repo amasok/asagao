@@ -120,6 +120,13 @@ type TaskSummary struct {
 	// ProjectName is, for a local-only subtask, the local-only project it is in (its
 	// parent's): its Memberships are empty, as an Asana subtask's are. "" otherwise.
 	ProjectName string `json:"project_name,omitempty"`
+	// Linked: an Asana task listed in a local project by reference (Issue #313, design.md
+	// 3.3), in a list of that local project; Link is where in it. Missing: the task is not
+	// in the cache (deleted in Asana, no access, not fetched): only its GID, its name as
+	// last seen and Link are set.
+	Linked  bool      `json:"linked,omitempty"`
+	Link    *TaskLink `json:"link,omitempty"`
+	Missing bool      `json:"missing,omitempty"`
 	// GitHub is, for an item of a GitHub Project (Place gid.PlaceGitHub, Issue #105), what
 	// the Asana fields do not hold; nil for the other tasks.
 	GitHub *GitHubItem `json:"github,omitempty"`
@@ -185,6 +192,57 @@ type TaskDetail struct {
 	// AwaitingFields are the fields an entry awaiting approval changes (Issue #246), by
 	// AwaitingKey: what the screens mark, and what a human edit of one starts from.
 	AwaitingFields map[string]AwaitingField `json:"-"`
+	// LocalProjects are the local projects an Asana task is listed in by reference (Issue
+	// #313, design.md 3.3), on this computer only; empty for the others.
+	LocalProjects []LocalProjectRef `json:"local_projects,omitempty"`
+}
+
+// TaskLink is where an Asana task listed in a local project by reference is (Issue #313):
+// the local project and its section (desk: gids).
+type TaskLink struct {
+	ProjectGID  string `json:"project_gid"`
+	SectionGID  string `json:"section_gid"`
+	SectionName string `json:"section_name"`
+}
+
+// LocalProjectRef is a local project an Asana task is listed in (Issue #313), and the
+// section of it.
+type LocalProjectRef struct {
+	GID         string `json:"gid"`
+	Name        string `json:"name"`
+	SectionGID  string `json:"section_gid"`
+	SectionName string `json:"section_name"`
+}
+
+// DeskLinkRow is a row of desk_links (Issue #313): Asana task TaskGID listed in local
+// project ProjectGID's section SectionGID (named SectionName), at Position; Name is the
+// task's name (the cache's, else as last seen). Missing: the task is not in the cache.
+type DeskLinkRow struct {
+	TaskGID     string `json:"task_gid"`
+	ProjectGID  string `json:"project_gid"`
+	SectionGID  string `json:"section_gid"`
+	SectionName string `json:"section_name"`
+	Position    int    `json:"position"`
+	Name        string `json:"name"`
+	CreatedBy   string `json:"created_by"`
+	CreatedAt   string `json:"created_at"`
+	Missing     bool   `json:"missing,omitempty"`
+}
+
+// LinkPlace is where to list an Asana task (Issue #313): a local project, and its section
+// ("": the first one for a new reference; an existing one stays).
+type LinkPlace struct{ ProjectGID, SectionGID string }
+
+// DeskLinkResult is what a listing of Asana tasks in a local project did (Issue #313):
+// the tasks listed or moved to the section (Linked), and those already there (Unchanged).
+type DeskLinkResult struct {
+	ProjectGID  string
+	ProjectName string
+	SectionGID  string
+	SectionName string
+	Linked      []string
+	Moved       []string
+	Unchanged   []string
 }
 
 type TaskRef struct {

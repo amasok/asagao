@@ -60,6 +60,7 @@ var (
 
 // Local-only data: writes, sends and copies (desk.go, desk_github.go, desk_thread.go).
 var (
+	tNoteLinksLocal         = i18n.New("ローカルのプロジェクトの参照はこのコンピューターにだけ書きました (承認・送信はありません)", "the local projects' references were written on this computer only (no approval, nothing sent)")
 	tNoteLocalOnly          = i18n.New("ローカルだけ: このコンピューターに置きました。Asana に送るものはありません", "local-only: kept on this computer, nothing to send to Asana")
 	tNoteLocalOnlyProject   = i18n.New("ローカルだけのプロジェクト: このコンピューターにだけあります (メンバー・状況の報告・カスタムフィールドはありません)", "local-only project: kept on this computer only (it has no members, status updates nor custom fields)")
 	tNoteSendDryRun         = i18n.New("下見: 何も送っていません。送る前に、送るものを利用者に見せてください", "dry run: nothing was sent. Show the user what would be sent before sending it")

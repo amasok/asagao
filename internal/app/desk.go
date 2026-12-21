@@ -77,6 +77,12 @@ type DeskStore interface {
 	DeskRestore(ctx context.Context, rows readmodel.DeskRows, by string, now time.Time) (readmodel.DeskRestored, error)
 	DeskExport(ctx context.Context) (readmodel.DeskRows, error)
 
+	// Asana tasks listed in local projects by reference (Issue #313).
+	DeskLink(ctx context.Context, tasks []string, project, section string, by string, now time.Time) (readmodel.DeskLinkResult, error)
+	DeskUnlink(ctx context.Context, tasks []string, project string, by string, now time.Time) ([]readmodel.DeskLinkRow, []string, error)
+	DeskEditLinks(ctx context.Context, task string, adds []readmodel.LinkPlace, removes []string, by string, now time.Time) ([]readmodel.DeskLinkResult, []readmodel.DeskLinkRow, error)
+	DeskLinkedProjectsOf(ctx context.Context, task string) ([]readmodel.LocalProjectRef, error)
+
 	// The backups (backups/desk-deleted.jsonl, desk-overwritten.jsonl): lines appended
 	// (0600, synced) and read back.
 	DeskAppendBackup(dir, name string, line []byte) (string, error)

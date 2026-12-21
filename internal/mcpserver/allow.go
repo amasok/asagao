@@ -111,6 +111,11 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 // label, which addTool takes).
 var updateTaskAlways = []string{"gid", "dry_run", "confirm", laneArg}
 
+// updateTaskLocalOnly are the arguments of update_task written on this computer only
+// (Issue #313, design.md 3.2): never sent, so any allowance of update_task brings them too,
+// and --allow-write does not name them.
+var updateTaskLocalOnly = []string{"add_local_projects", "remove_local_projects"}
+
 // fieldArgs are the arguments of update_task that take fields after "=".
 var fieldArgs = []string{"custom_fields", "append_custom_fields"}
 
@@ -175,6 +180,9 @@ func ParseAllowWrite(values []string) (*WriteAllow, error) {
 		}
 		if slices.Contains(updateTaskAlways, arg) {
 			return nil, i18n.Errorf(tErrAllowAlways, raw)
+		}
+		if slices.Contains(updateTaskLocalOnly, arg) {
+			return nil, i18n.Errorf(tErrAllowLocalOnly, raw)
 		}
 		if !slices.Contains(updateTaskArgs(), arg) {
 			return nil, i18n.Errorf(tErrAllowUnknownArg, raw, arg, strings.Join(allowableArgs(), ", "))
@@ -260,7 +268,9 @@ func checkAllowTool(raw, tool string) error {
 
 // allowableArgs are the arguments of update_task --allow-write may name.
 func allowableArgs() []string {
-	return slices.DeleteFunc(updateTaskArgs(), func(a string) bool { return slices.Contains(updateTaskAlways, a) })
+	return slices.DeleteFunc(updateTaskArgs(), func(a string) bool {
+		return slices.Contains(updateTaskAlways, a) || slices.Contains(updateTaskLocalOnly, a)
+	})
 }
 
 // readTools are the tools the read-only server registers, sync aside: only to say why
@@ -436,7 +446,8 @@ func (a *WriteAllow) checkUpdateArgs(in UpdateTaskInput) error {
 	var refused []string
 	for i := range t.NumField() {
 		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
-		if name == "" || name == "-" || v.Field(i).IsZero() || slices.Contains(updateTaskAlways, name) {
+		if name == "" || name == "-" || v.Field(i).IsZero() || slices.Contains(updateTaskAlways, name) ||
+			slices.Contains(updateTaskLocalOnly, name) {
 			continue
 		}
 		if a.args[name] != nil || name == "append_separator" && a.args["append_custom_fields"] != nil {

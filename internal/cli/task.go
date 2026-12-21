@@ -283,6 +283,8 @@ func (a *app) taskListCmd() *cobra.Command {
 				}
 				list = list.WidenWhere(cmd.Flags().Changed("where")) // agent, none, blocking (Issue #296)
 				list.Filter.AwaitingReply = awaiting
+				// a local project's references (Issue #313; not grouped: the groups are its local tasks')
+				list.IncludeLinks, list.WhereGiven = groupBy == "", cmd.Flags().Changed("where")
 			}
 			rd, err := a.redactor(ctx, st)
 			if err != nil {
@@ -685,6 +687,9 @@ func (a *app) taskShowCmd() *cobra.Command {
 				return err
 			}
 			d.PRFieldMismatch = pulls.FieldMismatch
+			if err := st.App.Query().FillLocalProjects(ctx, d); err != nil { // (Issue #313)
+				return err
+			}
 			if a.json {
 				rd, err := a.redactor(ctx, st)
 				if err != nil {
@@ -910,9 +915,12 @@ func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, 
 // output (the TUI's mark too).
 const localMark = "⌂"
 
+// linkMark marks an Asana task listed in a local project by reference (Issue #313).
+const linkMark = "⇢"
+
 func taskRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 	rows := make([][]string, 0, len(tasks))
-	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() })
+	marked := slices.ContainsFunc(tasks, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() || t.Linked })
 	for _, t := range tasks {
 		tags := ""
 		if len(t.Tags) > 0 {
@@ -937,11 +945,17 @@ func taskRows(l i18n.Lang, tasks []readmodel.TaskSummary) [][]string {
 		if t.GitHub != nil { // an item of a GitHub Project
 			name, where, tags = githubItemName(l, t), githubMark+" "+t.GitHub.Project.Spec, githubPeople(t.GitHub)
 		}
+		if t.Missing { // a reference whose Asana task is not in the cache (Issue #313)
+			name += " " + tLinkMissing.In(l)
+		}
 		row := []string{checkbox(t.Completed), formatDue(l, t), name, where, tags, t.GID}
 		if marked { // a column of its own, only when there are local-only tasks: Asana's lists are as they were
 			mark := ""
-			if t.Place.IsDesk() {
+			switch {
+			case t.Place.IsDesk():
 				mark = localMark
+			case t.Linked: // an Asana task listed in a local project (Issue #313)
+				mark = linkMark
 			}
 			row = append([]string{mark}, row...)
 		}
@@ -990,6 +1004,13 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 	tr(tRowDue, formatDue(l, d.TaskSummary))
 	tr(tRowStart, formatDay(l, d.StartOn))
 	tr(tRowProjects, membershipLabel(d.Memberships))
+	if len(d.LocalProjects) > 0 { // listed in local projects by reference (Issue #313)
+		var ps []string
+		for _, p := range d.LocalProjects {
+			ps = append(ps, p.Name+" / "+p.SectionName)
+		}
+		tr(tRowLocalProjects, localMark+" "+strings.Join(ps, ", "))
+	}
 	if len(d.Tags) > 0 {
 		tr(tRowTags, "#"+strings.Join(d.Tags, " #"))
 	}

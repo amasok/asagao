@@ -82,6 +82,8 @@ func (s *Server) listTasksAsIs(ctx context.Context, in ListTasksInput) (*mcp.Cal
 	}
 	list = list.WidenWhere(in.View != "" || strings.TrimSpace(in.Where) != "") // agent, none (Issue #296)
 	list.Filter.Subtype = subtype
+	// a local project's references (Issue #313; not a view's nor grouped: their tasks are its local ones)
+	list.IncludeLinks, list.WhereGiven = in.View == "" && in.GroupBy == "", strings.TrimSpace(in.Where) != ""
 	if in.Out != "" { // into a file, not the conversation: more (#163)
 		list.Filter.Limit = outLimit(in.Limit)
 	}
@@ -414,6 +416,9 @@ func (s *Server) getTaskAsIs(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 	if err != nil {
 		return nil, out, err
 	}
+	if err := s.query().FillLocalProjects(ctx, d); err != nil { // (Issue #313)
+		return nil, out, err
+	}
 	s.fillTask(ctx, &out, d)
 	if err := s.fillLocal(ctx, &out, in.GID); err != nil {
 		return nil, out, err
@@ -675,8 +680,15 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if _, err := appendSeparator(in); err != nil { // wherever the task is (Issue #187)
 		return nil, WriteOutput{}, err
 	}
+	links := len(in.AddLocalProjects)+len(in.RemoveLocalProjects) > 0 // (Issue #313)
+	if links && app.LocalOnly(in.GID) {
+		return nil, WriteOutput{}, i18n.Errorf(tErrLinkLocalTask)
+	}
 	if app.LocalOnly(in.GID) {
 		return s.updateDeskTask(ctx, in)
+	}
+	if links && app.OnGitHub(in.GID) {
+		return nil, WriteOutput{}, app.CheckLinkTask(in.GID)
 	}
 	if app.OnGitHub(in.GID) { // a GitHub project item's fields (#106)
 		return s.updateGitHubItem(ctx, in)
@@ -726,8 +738,20 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if err != nil {
 		return nil, WriteOutput{}, err // a *app.FieldError reads "add_followers: …", the argument's name
 	}
-	if changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 && len(in.AppendCustomFields) == 0 {
+	// the local projects it is listed in (Issue #313, design.md 3.2): checked with the rest
+	// before anything is written, then written here at once (never queued, nor sent)
+	dk := s.usecases(ctx).Desk(func() time.Time { return now })
+	linkEdit, err := dk.PlanLinkEdit(ctx, in.GID, in.AddLocalProjects, in.RemoveLocalProjects)
+	if err != nil {
+		return nil, WriteOutput{}, err
+	}
+	onlyLinks := changes.Count() == 0 && edit.Empty() && len(in.CustomFields) == 0 && len(in.AppendCustomFields) == 0
+	if onlyLinks && linkEdit.Empty() {
 		return nil, WriteOutput{}, i18n.Errorf(tErrTaskNothing)
+	}
+	if onlyLinks { // nothing to send: no push (a hook's allowance is not a send)
+		out, err := s.writeLinks(ctx, dk, linkEdit, s.localOnlyOutput(in.GID))
+		return nil, out, err
 	}
 	if len(in.CustomFields) > 0 || len(in.AppendCustomFields) > 0 { // before anything is written (Issue #189)
 		if err := relations.Required(); err != nil {
@@ -748,6 +772,12 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if err != nil {
 		return nil, WriteOutput{}, err // "custom_fields: …", "append_custom_fields: …"
 	}
+	var linked WriteOutput
+	if !linkEdit.Empty() { // first: a refusal of the store (a limit) leaves the rest unwritten
+		if linked, err = s.writeLinks(ctx, dk, linkEdit, WriteOutput{}); err != nil {
+			return nil, WriteOutput{}, err
+		}
+	}
 
 	r, err := tasks.UpdateHere(ctx, in.GID, changes)
 	if err != nil {
@@ -756,7 +786,29 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if err := relations.Apply(ctx, in.GID, edit, fields); err != nil {
 		return nil, WriteOutput{}, err
 	}
-	return nil, s.written(ctx, r, in.GID), nil
+	out := s.written(ctx, r, in.GID)
+	if !linkEdit.Empty() {
+		out.LocalProjectsAdded, out.LocalProjectsRemoved = linked.LocalProjectsAdded, linked.LocalProjectsRemoved
+		out.Note = addNote(out.Note, tNoteLinksLocal.In(s.Lang))
+	}
+	return nil, out, nil
+}
+
+// writeLinks writes e (the local projects an Asana task is listed in, Issue #313) and says
+// so in out.
+func (s *Server) writeLinks(ctx context.Context, d *app.Desk, e app.LinkEdit, out WriteOutput) (WriteOutput, error) {
+	added, removed, err := d.EditLinks(ctx, e)
+	if err != nil {
+		return WriteOutput{}, err
+	}
+	out.LocalProjectsAdded, out.LocalProjectsRemoved = []string{}, []string{}
+	for _, a := range added {
+		out.LocalProjectsAdded = append(out.LocalProjectsAdded, a.ProjectGID)
+	}
+	for _, r := range removed {
+		out.LocalProjectsRemoved = append(out.LocalProjectsRemoved, r.ProjectGID)
+	}
+	return out, nil
 }
 
 func (s *Server) moveTask(ctx context.Context, _ *mcp.CallToolRequest, in MoveTaskInput) (*mcp.CallToolResult, WriteOutput, error) {
