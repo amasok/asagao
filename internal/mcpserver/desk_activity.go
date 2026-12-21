@@ -28,7 +28,7 @@ func (s *Server) addActivityTool(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_local_activity", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: fmt.Sprintf("List the changes to the local-only data (kept on this computer only), newest first: each item has seq, at, "+
 			"by (who wrote: tui is the user in the TUI; mcp:<name> is the name an MCP client gave, not a proof), "+
-			"lane (the lane of the TUI, MCP server or CLI that wrote it; an approval's outcome, the approval's lane; absent for none; an unchecked label, any agent may give any lane), op, the gid it is about "+
+			"lane (the writer's lane, or an approval's for its outcome; absent for none; an unchecked label), op, the gid it is about "+
 			"(task_gid, section_gid or project_gid) and project_gids (its task's projects). No names nor texts: read a thread with get_local_thread, a local task with get_task. "+
 			"Start without after nor since, then pass next_after as after to read on: every row comes once, none missed. "+
 			"has_more: call again with next_after. gap: rows after your after were dropped before you read them (only the newest %d are kept): "+
