@@ -181,8 +181,8 @@ func (a *app) mcpToolSet(flagSet bool, flag []string, allow *mcpserver.WriteAllo
 	for _, tool := range set.AddAllowed(allow) {
 		fmt.Fprintln(stderr, tMCPToolsAllowAdded.F(a.lang, tool, mcpserver.ToolGroup(tool)))
 	}
-	if !set.HasCore() {
-		fmt.Fprintln(stderr, tMCPToolsNoCore.In(a.lang))
+	if missing := set.MissingCore(); len(missing) > 0 {
+		fmt.Fprintln(stderr, tMCPToolsNoCore.F(a.lang, strings.Join(missing[:min(2, len(missing))], tMCPToolsSep.In(a.lang))))
 	}
 	return set, nil
 }

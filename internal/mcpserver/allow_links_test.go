@@ -79,6 +79,10 @@ func TestAllowWriteIncludeLinksRefused(t *testing.T) {
 		if !isErr || !strings.Contains(text, "include_links") || !strings.Contains(text, "not allowed") {
 			t.Errorf("dry_run=%v: include_links was not refused: %q", dry, text)
 		}
+		// and says what would allow it
+		if !strings.Contains(text, `one of "move_task", "update_task:add_projects" or "update_task"`) {
+			t.Errorf("dry_run=%v: the refusal does not say what to allow: %q", dry, text)
+		}
 	}
 	refused := 0
 	for _, l := range auditLines(t, path) {

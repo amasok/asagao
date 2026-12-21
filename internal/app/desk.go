@@ -79,6 +79,7 @@ type DeskStore interface {
 
 	// Asana tasks listed in local projects by reference (Issue #313).
 	DeskLink(ctx context.Context, tasks []string, project, section string, by string, now time.Time) (readmodel.DeskLinkResult, error)
+	DeskMoveLink(ctx context.Context, task, project, section string, by string, now time.Time) (bool, error)
 	DeskUnlink(ctx context.Context, tasks []string, project string, by string, now time.Time) ([]readmodel.DeskLinkRow, []string, error)
 	DeskEditLinks(ctx context.Context, task string, adds []readmodel.LinkPlace, removes []string, by string, now time.Time) ([]readmodel.DeskLinkResult, []readmodel.DeskLinkRow, error)
 	DeskLinkedProjectsOf(ctx context.Context, task string) ([]readmodel.LocalProjectRef, error)

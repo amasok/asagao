@@ -58,10 +58,10 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	// Issue #314: the paragraphs of the groups it lists only
 	text, fieldsNote, commentNote := groupedInstructions(s.Tools), "", ""
 	if required {
-		text, fieldsNote, commentNote = text+requiredInstructions, requiredFieldsDesc, requiredToolDesc
+		text, fieldsNote, commentNote = text+partsText(requiredParts, s.Tools), requiredFieldsDesc, requiredToolDesc
 	}
 	if s.PullOnly && !s.ReadOnly {
-		text = pullOnlyInstructions(text) // Issue #272: this server never sends
+		text = pullOnlyInstructionsOf(s.Tools, text) // Issue #272: this server never sends
 	}
 	if !s.ReadOnly {
 		text += s.AllowWrite.allowInstructions() // Issue #188: what --allow-write allows
@@ -70,7 +70,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	// is said; each call decides again)
 	s.approvalNoted = !s.ReadOnly && s.approvalsAtStart()
 	if s.approvalNoted {
-		text += approvalInstructions
+		text += partsText(approvalParts, s.Tools)
 	}
 	// Issue #258: the text names the tools by their public names (design.md 3.2), all of
 	// it (--allow-write's and the approvals' parts too)

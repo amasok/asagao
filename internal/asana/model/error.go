@@ -51,6 +51,12 @@ func IsPaymentRequired(err error) bool {
 	return errors.As(err, &e) && e.Status == http.StatusPaymentRequired
 }
 
+// IsNotFound reports whether Asana has no such object, or none the user can see (404).
+func IsNotFound(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusNotFound
+}
+
 // SyncToken returns the new sync token of a 412 from GET /events (no token, or it expired).
 func SyncToken(err error) (string, bool) {
 	var e *Error

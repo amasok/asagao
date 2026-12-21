@@ -158,6 +158,11 @@ var (
 		"%s: この MCP サーバーでは %s を使えません (--allow-write で許されているのは %s)。何も書いていません。",
 		"%s: %s is not allowed on this server (--allow-write allows %s). Nothing was written.",
 		"%s: %s are not allowed on this server (--allow-write allows %s). Nothing was written.")
+	// After tErrArgsNotAllowed, for send_to_asana's include_links (checkIncludeLinks): the
+	// values in quotes are --allow-write's, which --tool-prefix does not rename.
+	tErrLinksNeed = i18n.New(
+		` include_links は並べた Asana のタスクを新しいプロジェクトに入れるので、--allow-write に "move_task"・"update_task:add_projects"・"update_task" のどれかも要ります。要るなら、利用者に頼んでください。`,
+		` include_links puts the listed Asana tasks in the new project, so --allow-write must also have one of "move_task", "update_task:add_projects" or "update_task". Ask the user if this is needed.`)
 	tErrFieldNotAllowed = i18n.New(
 		"%s: この MCP サーバーでは欄 %s (%s) に書けません (--allow-write で許されているのは %s)。何も書いていません。",
 		"%s: the custom field %s (%s) is not allowed on this server (--allow-write allows %s). Nothing was written.")

@@ -134,8 +134,13 @@ func (s *Server) callLane(req *mcp.CallToolRequest) (string, error) {
 	var args struct {
 		Lane *string `json:"lane"`
 	}
-	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil || args.Lane == nil || *args.Lane == "" {
-		return s.Lane, nil // (the SDK checked the arguments against the schema already)
+	// The SDK checked the arguments against the schema already; should they not be read here,
+	// the call must not go on under another lane than the one it may have given.
+	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+		return "", approval.ErrBadLane
+	}
+	if args.Lane == nil || *args.Lane == "" {
+		return s.Lane, nil
 	}
 	if !approval.ValidLane(*args.Lane) {
 		return "", approval.ErrBadLane

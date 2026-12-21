@@ -467,11 +467,14 @@ func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
 		return tErrFieldNotAllowed.F(l, e.Tool, strconv.Quote(termsafe.String(e.Field)), termsafe.String(e.FieldID),
 			e.Allow.argSummary(l, e.Arg))
 	case len(e.Args) > 0:
-		allowed := e.Allow.argsSummary(l)
+		allowed, need := e.Allow.argsSummary(l), ""
 		if e.Tool != "update_task" { // (send_to_asana's include_links)
 			allowed = e.Allow.Summary(l)
 		}
-		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), allowed)
+		if e.Tool == "send_to_asana" { // what would allow it is no argument of its own
+			need = tErrLinksNeed.In(l)
+		}
+		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), allowed) + need
 	}
 	return tErrWriteNotAllowed.F(l, e.Tool, e.Allow.Summary(l))
 }
