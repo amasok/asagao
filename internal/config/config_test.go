@@ -130,6 +130,11 @@ func TestValidate(t *testing.T) {
 		{"[keys]\ncomplete = \"\\u009b\"\n", `keys.complete: key "\u009b"`},
 		{"[keys]\ncomplete = \"\\t\"\n", "keys.complete"},
 		{"[keys]\n\"a\\u001bb\" = \"\\u001b\"\n", `keys."a\x1bb": key "\x1b"`},
+		// and what termsafe takes out besides: bidi controls, the line separators, tags
+		{"[keys]\ncomplete = \"a\\u202eb\"\n", `keys.complete: key "a\u202eb" has a control character`},
+		{"[keys]\ncomplete = [\"x\", \"\\u2028\"]\n", `keys.complete: key "\u2028"`},
+		{"[keys]\ncomplete = \"\\U000E0041\"\n", `keys.complete: key "\U000e0041"`},
+		{"[keys]\n\"a\\u202eb\" = \"x\\u2066\"\n", `keys."a\u202eb": key "x\u2066"`},
 		{"[keys]\nlist_zoom = [\"\", \"ctrl+w\", \"あ\"]\n", ""},
 		{"[auth\n", "parse "},
 		// [github] (#104)
