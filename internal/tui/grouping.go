@@ -417,8 +417,8 @@ func (m *Model) moveAlong(axis grouping) tea.Cmd {
 	}
 	// In a local project an Asana subtask opened under a reference has no section there:
 	// refused at once (the detail's task is checked against the desk when moved, moveLink).
-	if _, local := m.localScope(); local && len(m.markedTasks()) == 0 && !m.inDetail() {
-		if t := m.actionTask(); t != nil && !t.Place.IsDesk() && !t.Linked {
+	if _, local := m.localScope(); local && len(m.markedTasks()) == 0 && m.onOpenedSubtask() {
+		if t := m.actionTask(); t != nil && !t.Place.IsDesk() {
 			m.status = tLinkSubtaskNoMove.In(m.lang)
 			return nil
 		}

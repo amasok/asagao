@@ -271,12 +271,8 @@ func TestLinkAttackOpenedSubtaskMoveAndDelete(t *testing.T) {
 	}
 	h.key("enter")
 	h.key("m")
-	if h.m.picker != nil { // (design: m on an opened subtask is refused; here at least it must do nothing)
-		t.Logf("m in the subtask's detail opens a chooser (no refusal up front)")
-		h.pickLabel("今週")
-		if got := linkSectionOf(t, a.st, a.p, "t1b"); got != "" {
-			t.Fatalf("the subtask became a reference in %q", got)
-		}
+	if h.m.picker != nil || !strings.Contains(h.m.status, "Asana のサブタスクは移せません") { // (design 5 章: refused up front)
+		t.Fatalf("m in the subtask's detail: picker %v status %q", h.m.picker, h.m.status)
 	}
 	a.noOutbox(t, "subtask m")
 	h.key("esc")

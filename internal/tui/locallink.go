@@ -26,6 +26,7 @@ var (
 	tLinkMissingRefused = i18n.New("Asana のタスクが見つかりません (外す・セクションを移す・enter で取り直す ができます)", "The Asana task is not found (you can take it off, move it to another section, or press enter to fetch it again)")
 	tLinkSubtaskNoMove  = i18n.New("Asana のサブタスクは移せません", "An Asana subtask cannot be moved here")
 	tLinkSubtasksLeft   = i18n.NewN("Asana のサブタスク %d 件は移せないので除きました", "left out %d Asana subtask, which cannot be moved here", "left out %d Asana subtasks, which cannot be moved here")
+	tLinkNotListed      = i18n.New("「%s」はもうこの窓口に並べていません", "\"%s\" is no longer listed in this project")
 	tLinkMoved          = i18n.New("⇢ 「%s」を「%s」に移しました (Asana には送りません)", "⇢ Moved \"%s\" to %s (not sent to Asana)")
 	tLinkAlreadyThere   = i18n.New("「%s」はもう「%s」にあります", "\"%s\" is in %s already")
 	tLinkMenu           = i18n.New("%s ローカルのプロジェクトに並べる", "%s List in a local project")
@@ -103,7 +104,8 @@ func (m *Model) missingNamed(t *readmodel.TaskSummary) *readmodel.TaskSummary {
 // localScope is the local project open (its scope), ok false elsewhere.
 func (m *Model) localScope() (scope, bool) {
 	sc := m.currentScope()
-	return sc, sc.kind == scopeProject && sc.local && app.LocalOnly(sc.project)
+	// (a search, or a saved search, lists from everywhere: not the local project's screen)
+	return sc, sc.kind == scopeProject && sc.local && app.LocalOnly(sc.project) && m.search.query == "" && m.list.saved == nil
 }
 
 // listedIn reports whether Asana task g is listed in local project project, as the desk
@@ -207,15 +209,30 @@ func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope) tea.Cmd 
 		m.confirmUnlink(t, sc.project, sc.name)
 		return nil
 	}
-	d, ops := m.deps.App.Desk(m.deps.Now), m.taskOps(m.deps.Now())
+	d, ops, sub, l := m.deps.App.Desk(m.deps.Now), m.taskOps(m.deps.Now()), m.onOpenedSubtask(), m.lang
 	return func() tea.Msg {
 		msg := linkAskMsg{task: t, project: sc.project, name: sc.name}
 		if msg.listed, _, msg.err = listedIn(m.ctx, d, t.GID, sc.project); msg.err != nil || msg.listed {
 			return msg
 		}
+		if !sub { // a reference taken off meanwhile (another writer, ~): never Asana's delete
+			return writeDoneMsg{status: tLinkNotListed.F(l, termsafe.String(t.Name))}
+		}
 		msg.plan, msg.err = ops.PlanDelete(m.ctx, t.GID)
 		return msg
 	}
+}
+
+// onOpenedSubtask reports whether the task acted on is an Asana subtask opened under a row
+// of the list (└), or opened from the detail's subtasks: not a row of the project itself.
+func (m *Model) onOpenedSubtask() bool {
+	if m.inDetail() && len(m.detail.stack) > 0 {
+		return true
+	}
+	if m.boardActive() || m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
+		return false
+	}
+	return m.list.rows[m.list.cursor].depth > 0
 }
 
 // confirmUnlink asks before taking Asana task t off local project project (named name).

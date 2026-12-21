@@ -644,10 +644,12 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 					mv := moveInLocalProject(d, m.sections(now))
 					return func(ctx context.Context, t readmodel.TaskSummary) error { return mv(ctx, t, project, section) }
 				}}
+			unchanged := tBulkAllIn.F(l, name)
 			if subtasks > 0 {
 				plan.note = tLinkSubtasksLeft.N(l, subtasks, subtasks)
+				unchanged += tBulkNote.F(l, plan.note)
 			}
-			return m.ask(plan, len(p.bulk)-subtasks, tBulkAllIn.F(l, name))
+			return m.ask(plan, len(p.bulk)-subtasks, unchanged)
 		}
 		return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
 			done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),

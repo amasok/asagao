@@ -180,6 +180,64 @@ func TestLocalLinkOpenedSubtaskRefusesMoveAndDeletesInAsanaOnlyAsked(t *testing.
 	}
 }
 
+// Online (where the move is offered elsewhere), ~ on a reference and on an Asana subtask
+// opened under one never offers it (design.md 5 章).
+func TestLocalLinkTildeHasNoMoveOnline(t *testing.T) {
+	h, st, _, _ := linkHarness(t)
+	syncer, _ := fakeTaskAsana(t, st)
+	goOnline(h.m, syncer)
+	for _, name := range []string{"ソファを買う", "サイズを測る"} {
+		h.selectTaskNamed("ソファを買う")
+		if name != "ソファを買う" && !h.m.list.expanded["t1"] {
+			h.key("l")
+		}
+		h.selectTaskNamed(name)
+		h.key("~")
+		if h.m.picker == nil {
+			t.Fatalf("%s: ~ opened nothing (status %q)", name, h.m.status)
+		}
+		for _, it := range h.m.picker.items {
+			if it.value == deskMoveFromAsana {
+				t.Fatalf("%s: ~ offers the move online: %+v", name, h.m.picker.items)
+			}
+		}
+		h.key("esc")
+	}
+}
+
+// A reference taken off while its detail is open: space Z there says so, and never opens
+// Asana's delete.
+func TestLocalLinkSpaceZAfterUnlinkInDetail(t *testing.T) {
+	h, st, p, _ := linkHarness(t)
+	h.selectTaskNamed("転居届を出す")
+	h.key("enter")
+	if _, _, err := h.m.deps.App.Desk(h.m.deps.Now).UnlinkTasks(context.Background(), []string{"t2"}, p); err != nil {
+		t.Fatal(err)
+	}
+	before := opsCount(t, st)
+	h.space()
+	h.key("Z")
+	if s := h.screen(); strings.Contains(s, "Asana から消します") || (h.m.picker != nil && h.m.picker.kind == pickDeleteTask) {
+		t.Fatalf("Asana's delete offered for a reference taken off:\n%s", s)
+	}
+	if !strings.Contains(h.m.status, "もうこの窓口に並べていません") {
+		t.Errorf("status %q", h.m.status)
+	}
+	if n := opsCount(t, st); n != before {
+		t.Fatalf("queued %d entries", n-before)
+	}
+}
+
+// A search from a local project lists from everywhere: its keys are not the local
+// project's.
+func TestLocalLinkSearchIsNotTheLocalScreen(t *testing.T) {
+	h, _, _, _ := linkHarness(t)
+	h.m.search.query = "電気"
+	if _, ok := h.m.localScope(); ok {
+		t.Fatal("a search counts as the local project's screen")
+	}
+}
+
 func TestLocalLinkListFromAsanaProject(t *testing.T) {
 	h, st, p, secs := linkHarness(t)
 	h.openProject("p1")
