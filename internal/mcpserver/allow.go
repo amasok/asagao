@@ -67,7 +67,8 @@ var approvalHidden = map[string]bool{
 // calling it, and its refused line as then. When the writes no longer wait for approval,
 // it adds that restarting the server lists the tool. nil: the call goes on.
 func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolRequest) *mcp.CallToolResult {
-	if !s.approvalNoted || call.Params == nil || !approvalHidden[call.Params.Name] {
+	// a tool not registered (the plan's) stays unknown to the SDK, as before
+	if !s.approvalNoted || call.Params == nil || !approvalHidden[call.Params.Name] || !slices.Contains(s.registered, call.Params.Name) {
 		return nil
 	}
 	tool := call.Params.Name

@@ -31,7 +31,8 @@ func TestMCPToolsDefaultCore(t *testing.T) {
 		t.Errorf("--tools all: %v", all)
 	}
 	tools, stderr = runMCPStderr(t, "--tools", "tag,list_tasks")
-	if !slices.Equal(tools, []string{"delete_tag", "list_tags", "list_tasks", "update_tag"}) && len(tools) != 4 {
+	slices.Sort(tools)
+	if !slices.Equal(tools, []string{"delete_tag", "list_tags", "list_tasks", "update_tag"}) {
 		t.Errorf("--tools tag,list_tasks: %v", tools)
 	}
 	if strings.Count(stderr, "the core group is not listed") != 1 {

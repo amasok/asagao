@@ -143,16 +143,4 @@ func TestApprovalHiddenTools(t *testing.T) {
 	}
 }
 
-// write_batch's writes are not refused by their group (design.md 3.3): set_parent (project)
-// works inside it on a core server.
-func TestWriteBatchNotRefusedByGroup(t *testing.T) {
-	s := auditServer(t, filepath.Join(t.TempDir(), "audit.log"))
-	s.Tools = toolSet(t, "core")
-	cs := connectAsEn(t, s, "claude-code")
-	res := call(t, cs, "write_batch", map[string]any{"writes": []any{
-		map[string]any{"tool": "set_parent", "args": map[string]any{"gid": "1002", "parent": "1001"}},
-	}}, nil)
-	if msg := toolError(res); strings.Contains(msg, "not on this server") || strings.Contains(msg, "not enabled") {
-		t.Fatalf("write_batch: %s", msg)
-	}
-}
+// (write_batch's set_parent on a core server: TestToolsListedAttackWriteBatchSetParent)
