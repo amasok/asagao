@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/gid"
 )
 
 // Keeping the Asana tasks listed in local projects by reference fresh (Issue #313,
@@ -45,16 +44,6 @@ func (s *Store) ReferencedProjects(ctx context.Context, max int) (projects []str
 		if err != nil {
 			return err
 		}
-		for _, g := range ranked {
-			if !gid.IsServer(g) {
-				continue
-			}
-			if len(projects) >= max {
-				over++
-				continue
-			}
-			projects = append(projects, g)
-		}
 		var before string
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyLinkProjects).Scan(&before); err != nil &&
 			!errors.Is(err, sql.ErrNoRows) {
@@ -65,10 +54,43 @@ func (s *Store) ReferencedProjects(ctx context.Context, max int) (projects []str
 			err := tx.QueryRowContext(ctx, "SELECT count(*) FROM project_favorites WHERE project_gid = ?", g).Scan(&n)
 			return n > 0, err
 		}
-		var kept []string
-		for _, g := range strings.Fields(before) {
+		// synced: one with a tasks state or an events token, or a favorite (synced anyway)
+		synced := func(g string) (bool, error) {
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sync_state WHERE key IN (?, ?) AND value <> ''`,
+				keyProjectTasks+g, keyEvents+g).Scan(&n); err != nil {
+				return false, err
+			}
+			if n > 0 {
+				return true, nil
+			}
+			return favorite(g)
+		}
+		recorded := strings.Fields(before)
+		for _, g := range ranked {
+			if !asanaGID(g) {
+				continue
+			}
+			// one synced for itself (opened, a favorite) takes no room: only those fetched
+			// for the references count to max
+			if !slices.Contains(recorded, g) {
+				if s, err := synced(g); err != nil {
+					return err
+				} else if s {
+					continue
+				}
+			}
+			if len(projects) >= max {
+				over++
+				continue
+			}
+			projects = append(projects, g)
+		}
+		// those recorded that no reference needs any more (or past max) stop syncing; every
+		// one returned is either recorded already or not synced for itself: recorded
+		kept := projects
+		for _, g := range recorded {
 			if slices.Contains(projects, g) {
-				kept = append(kept, g)
 				continue
 			}
 			if fav, err := favorite(g); err != nil {
@@ -78,23 +100,6 @@ func (s *Store) ReferencedProjects(ctx context.Context, max int) (projects []str
 			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM sync_state WHERE key IN (?, ?)", keyProjectTasks+g, keyEvents+g); err != nil {
 				return err
-			}
-		}
-		for _, g := range projects {
-			if slices.Contains(kept, g) {
-				continue
-			}
-			var n int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sync_state WHERE key IN (?, ?) AND value <> ''`,
-				keyProjectTasks+g, keyEvents+g).Scan(&n); err != nil {
-				return err
-			}
-			fav, err := favorite(g)
-			if err != nil {
-				return err
-			}
-			if n == 0 && !fav {
-				kept = append(kept, g)
 			}
 		}
 		if after := strings.Join(kept, " "); after != before {
@@ -108,24 +113,16 @@ func (s *Store) ReferencedProjects(ctx context.Context, max int) (projects []str
 }
 
 // forgetLinkProject records that project g was opened: it is no longer one fetched for
-// the references only (ReferencedProjects does not drop it).
+// the references only (ReferencedProjects does not drop it). One statement: a sync that
+// records at the same time is not overwritten.
 func forgetLinkProject(ctx context.Context, db interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, g string) error {
-	var v string
-	if err := db.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyLinkProjects).Scan(&v); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	}
-	gs := strings.Fields(v)
-	if !slices.Contains(gs, g) {
+	if !asanaGID(g) {
 		return nil
 	}
-	gs = slices.DeleteFunc(gs, func(o string) bool { return o == g })
-	_, err := db.ExecContext(ctx, "UPDATE sync_state SET value = ? WHERE key = ?", strings.Join(gs, " "), keyLinkProjects)
+	_, err := db.ExecContext(ctx, `UPDATE sync_state SET value = trim(replace(' ' || value || ' ', ' ' || ?1 || ' ', ' '))
+		WHERE key = ?2 AND instr(' ' || value || ' ', ' ' || ?1 || ' ') > 0`, g, keyLinkProjects)
 	return err
 }
 
@@ -141,7 +138,7 @@ func (s *Store) MissingReferencedTasks(ctx context.Context, n int) ([]string, er
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(gids, func(g string) bool { return !desk.IsAnchor(g) }), nil
+	return slices.DeleteFunc(gids, func(g string) bool { return !asanaGID(g) }), nil
 }
 
 // ReferencedTasksChecked records that the Asana tasks gids were looked for at now (found or

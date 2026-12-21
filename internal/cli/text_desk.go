@@ -59,6 +59,7 @@ var (
 	tProjectSentPart   = i18n.New("%s（上げられなかったタスクがあります: %v。もう一度実行すると続きから上げます）", "%s (some tasks were not sent: %v; running it again sends the rest)")
 	// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
 	tPlanLinksNotSent  = i18n.New("参照 %d 件は Asana に送りません (上げ終えたらローカルのプロジェクトから外します。--include-links で新しいプロジェクトにも入れます)", "%d references are not sent to Asana (taken off the local project once it is sent; --include-links puts them in the new project too)")
+	tPlanLinksMissing  = i18n.New("Asana に見つからない参照 %d 件は入れずに外します", "%d references not found in Asana are taken off, not put in it")
 	tPlanLinksIncluded = i18n.New("参照 %d 件も新しいプロジェクト「%s」の同じ名前のセクションに入れます", "put the %d references in the new project \"%s\" too, in the sections of the same names")
 	tSentLinksAdded    = i18n.New("  参照 %d 件も新しいプロジェクトに入れました", "  Put %d references in the new project too")
 	tSentLinksDropped  = i18n.New("  参照 %d 件は Asana に見つからないため、入れずに外しました", "  %d references not found in Asana were taken off without being put in")

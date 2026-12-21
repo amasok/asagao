@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -180,20 +181,22 @@ func TestDeskLinksProjectSent(t *testing.T) {
 }
 
 // The projects a sync fetches for the references: by count, at most max, the others
-// counted; one added for them only is dropped again once nothing needs it, one opened
-// since is not (design-tests 9).
+// counted; one synced for itself (opened) takes no room even with the most references;
+// one added for them only is dropped again once nothing needs it, one opened since is not
+// (design-tests 9).
 func TestReferencedProjects(t *testing.T) {
 	ctx := context.Background()
 	s, p, _, _ := linkStore(t)
 	must(t, s.UpsertTasks(ctx, []model.Task{inProject("1401", "a", "9001"), inProject("1402", "b", "9001"),
-		inProject("1403", "c", "9002"), inProject("1404", "d", "9003")}))
-	_, err := s.DeskLink(ctx, []string{"1401", "1402", "1403", "1404"}, p, "", desk.ByTUI, testNow)
+		inProject("1403", "c", "9002"), inProject("1404", "d", "9003"), inProject("1405", "e", "9003"),
+		inProject("1406", "f", "9003"), inProject("1407", "g", "9004")}))
+	_, err := s.DeskLink(ctx, []string{"1401", "1402", "1403", "1404", "1405", "1406", "1407"}, p, "", desk.ByTUI, testNow)
 	must(t, err)
 	must(t, s.SetProjectTaskState(ctx, "9003", readmodel.TasksAll)) // opened before
 	got, over, err := s.ReferencedProjects(ctx, 2)
 	must(t, err)
 	if !slices.Equal(got, []string{"9001", "9002"}) || over != 1 {
-		t.Fatalf("projects %v over %d, want [9001 9002] over 1", got, over)
+		t.Fatalf("projects %v over %d, want [9001 9002] over 1 (9004)", got, over)
 	}
 	v, err := s.SyncState(ctx, keyLinkProjects)
 	must(t, err)
@@ -205,18 +208,52 @@ func TestReferencedProjects(t *testing.T) {
 	must(t, s.SetProjectTaskState(ctx, "9002", readmodel.TasksAll))
 	_, err = s.WantProject(ctx, "9002")
 	must(t, err)
-	// no reference needs them any more
+	// no reference needs them any more: 9004 gets the room
 	_, _, err = s.DeskUnlink(ctx, []string{"1401", "1402", "1403"}, "", desk.ByTUI, testNow)
 	must(t, err)
 	got, over, err = s.ReferencedProjects(ctx, 2)
 	must(t, err)
-	if !slices.Equal(got, []string{"9003"}) || over != 0 {
-		t.Fatalf("projects %v over %d, want [9003]", got, over)
+	if !slices.Equal(got, []string{"9004"}) || over != 0 {
+		t.Fatalf("projects %v over %d, want [9004]", got, over)
 	}
 	for g, want := range map[string]string{"9001": "", "9002": readmodel.TasksAll, "9003": readmodel.TasksAll} {
 		if st, err := s.ProjectTaskState(ctx, g); err != nil || st != want {
 			t.Errorf("state of %s = %q, %v; want %q", g, st, err, want)
 		}
+	}
+	if v, _ := s.SyncState(ctx, keyLinkProjects); v != "9004" {
+		t.Errorf("recorded %q, want 9004", v)
+	}
+}
+
+// A restore takes only an Asana gid of digits (at most 32) as a reference's task, and
+// only such gids as its projects (design.md 8 章: the file may be edited by hand).
+func TestDeskLinksRestoreOnlyAsanaGIDs(t *testing.T) {
+	ctx := context.Background()
+	s, p, _, _ := linkStore(t)
+	_, err := s.DeskLink(ctx, []string{"1301"}, p, "", desk.ByTUI, testNow)
+	must(t, err)
+	var kept readmodel.DeskRows
+	_, err = s.DeskDeleteProject(ctx, p, desk.ByTUI, testNow, func(r readmodel.DeskRows) error { kept = r; return nil })
+	must(t, err)
+	kept.Links[0].AsanaProjects = []string{"9001", "abc", "9001", "123456789012345678901234567890123"}
+	kept.Links = append(kept.Links,
+		readmodel.DeskLinkRow{TaskGID: "abcdef", ProjectGID: p},
+		readmodel.DeskLinkRow{TaskGID: "123456789012345678901234567890123", ProjectGID: p})
+	res, err := s.DeskRestore(ctx, kept, desk.ByTUI, testNow)
+	must(t, err)
+	if res.Links != 1 || res.LinksSkipped != 2 {
+		t.Fatalf("restored %+v, want 1 back and 2 skipped", res)
+	}
+	_, err = s.db.Exec("DELETE FROM tasks WHERE gid = '1301'")
+	must(t, err)
+	_, err = s.db.Exec("UPDATE desk_links SET asana_projects = '[]' WHERE task_gid = '1301'")
+	must(t, err)
+	// a row written before this check: a sync never sends it to Asana
+	_, err = s.db.Exec("INSERT INTO desk_links(task_gid, project_gid, section_gid) VALUES(?, ?, 'desk:s')", strings.Repeat("a", 33), p)
+	must(t, err)
+	if got, err := s.MissingReferencedTasks(ctx, 20); err != nil || !slices.Equal(got, []string{"1301"}) {
+		t.Errorf("missing = %v, %v", got, err)
 	}
 }
 

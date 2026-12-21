@@ -49,7 +49,7 @@ func linkProjectsOf(v string) []string {
 func linkProjects(pj []string) []string {
 	out := []string{}
 	for _, p := range pj {
-		if gid.IsServer(p) && !slices.Contains(out, p) {
+		if asanaGID(p) && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
@@ -57,6 +57,31 @@ func linkProjects(pj []string) []string {
 		out = out[:maxLinkTaskProjects]
 	}
 	return out
+}
+
+// maxGIDLen bounds a gid the references keep or a sync sends back to Asana (a real one is
+// some 16 digits).
+const maxGIDLen = 32
+
+// asanaGID reports whether g is a server gid of at most maxGIDLen characters: what the
+// references keep as an Asana project, and what a sync looks for again (design.md 7・8 章).
+func asanaGID(g string) bool {
+	return len(g) <= maxGIDLen && gid.IsServer(g)
+}
+
+// restoredTaskGID reports whether g, the task of a reference read from a restore's file
+// (one may edit it), is an Asana task's gid: digits only, at most maxGIDLen of them
+// (design.md 8 章).
+func restoredTaskGID(g string) bool {
+	if !asanaGID(g) {
+		return false
+	}
+	for i := 0; i < len(g); i++ {
+		if g[i] < '0' || g[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // restoreLinks puts back the references of the projects restored (out.Projects) as they
@@ -81,7 +106,7 @@ func (w *deskWrite) restoreLinks(links []readmodel.DeskLinkRow, out *readmodel.D
 
 // restoreLink is restoreLinks of one reference: false when it is skipped.
 func (w *deskWrite) restoreLink(l readmodel.DeskLinkRow, restored []string) (bool, error) {
-	if !desk.IsAnchor(l.TaskGID) || !slices.Contains(restored, l.ProjectGID) {
+	if !restoredTaskGID(l.TaskGID) || !slices.Contains(restored, l.ProjectGID) {
 		return false, nil
 	}
 	var inProject, all, ofTask, here int

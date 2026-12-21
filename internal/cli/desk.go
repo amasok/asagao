@@ -556,16 +556,23 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 	}
 	planned = append(planned, depsPlanned(a.lang, p.DeskSendDeps)...)
 	// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
-	if p.Links, err = st.App.Desk(time.Now).ProjectSendLinks(ctx, g); err != nil {
+	var found int
+	if p.Links, found, err = st.App.Desk(time.Now).ProjectSendLinks(ctx, g); err != nil {
 		return err
 	}
 	if p.Links > 0 {
 		p.LinksIncluded = withLinks
-		c := plannedChange{Kind: "desk_unlink_task", Description: tPlanLinksNotSent.F(a.lang, p.Links), LocalOnly: true}
-		if withLinks {
-			c = plannedChange{Kind: "add_project", Description: tPlanLinksIncluded.F(a.lang, p.Links, v.Name)}
+		switch {
+		case !withLinks:
+			planned = append(planned, plannedChange{Kind: "desk_unlink_task", Description: tPlanLinksNotSent.F(a.lang, p.Links), LocalOnly: true})
+		default: // those not found are taken off, not added
+			if found > 0 {
+				planned = append(planned, plannedChange{Kind: "add_project", Description: tPlanLinksIncluded.F(a.lang, found, v.Name)})
+			}
+			if found < p.Links {
+				planned = append(planned, plannedChange{Kind: "desk_unlink_task", Description: tPlanLinksMissing.F(a.lang, p.Links-found), LocalOnly: true})
+			}
 		}
-		planned = append(planned, c)
 	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }

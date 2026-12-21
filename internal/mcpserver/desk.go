@@ -428,13 +428,19 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		}
 		note := tNoteSendProjectDryRun.In(s.Lang)
 		// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
-		if p.Links, err = s.usecases(ctx).Desk(s.Now).ProjectSendLinks(ctx, in.GID); err != nil {
+		var found int
+		if p.Links, found, err = s.usecases(ctx).Desk(s.Now).ProjectSendLinks(ctx, in.GID); err != nil {
 			return nil, SendToAsanaOutput{}, err
 		}
 		if p.Links > 0 {
 			p.LinksIncluded = in.IncludeLinks
-			if in.IncludeLinks {
-				note += tNoteLinksIncluded.F(s.Lang, p.Links)
+			if in.IncludeLinks { // those not found are taken off, not added
+				if found > 0 {
+					note += tNoteLinksIncluded.F(s.Lang, found)
+				}
+				if found < p.Links {
+					note += tNoteLinksMissing.F(s.Lang, p.Links-found)
+				}
 			} else {
 				note += tNoteLinksNotSent.F(s.Lang, p.Links)
 			}

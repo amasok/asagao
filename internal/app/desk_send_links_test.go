@@ -31,10 +31,10 @@ func TestDeskSendProjectLinks(t *testing.T) {
 		_, err = e.st.DeleteGoneTasks(e.ctx, []string{"1302"}) // left the cache
 		e.must(err)
 
-		n, err := e.desk().ProjectSendLinks(e.ctx, p)
+		n, found, err := e.desk().ProjectSendLinks(e.ctx, p)
 		e.must(err)
-		if n != 2 {
-			t.Fatalf("include=%v: the confirmation counts %d references, want 2", include, n)
+		if n != 2 || found != 1 {
+			t.Fatalf("include=%v: the confirmation counts %d references (%d found), want 2 (1)", include, n, found)
 		}
 		out, err := e.desk().SendProject(e.ctx, app.DeskSendProjectInput{GID: p, IncludeLinks: include}, e.syncer)
 		e.must(err)
@@ -57,7 +57,13 @@ func TestDeskSendProjectLinks(t *testing.T) {
 			b, err := json.Marshal(op.Payload)
 			e.must(err)
 			e.must(json.Unmarshal(b, &m))
-			if m.Project != out.ProjectGID || m.Section == nil || *m.Section == "" {
+			var want string // the section of the same name (手続き) in the new project
+			for _, s := range e.fake.secs[out.ProjectGID] {
+				if s["name"] == "手続き" {
+					want, _ = s["gid"].(string)
+				}
+			}
+			if m.Project != out.ProjectGID || m.Section == nil || want == "" || *m.Section != want {
 				t.Errorf("include=%v: add_project %s", include, op.Payload)
 			}
 			added = append(added, op.TaskGID)

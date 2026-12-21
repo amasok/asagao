@@ -154,13 +154,19 @@ type DeskSendPreview struct {
 }
 
 // ProjectSendLinks counts the Asana tasks listed in local project g by reference (Issue
-// #313), for the confirmation and the dry run of its send.
-func (d *Desk) ProjectSendLinks(ctx context.Context, g string) (int, error) {
+// #313), for the confirmation and the dry run of its send: all of them, and those the
+// cache has (the ones IncludeLinks adds to the new project; the others are taken off).
+func (d *Desk) ProjectSendLinks(ctx context.Context, g string) (all, found int, err error) {
 	if d == nil || d.Store == nil {
-		return 0, errNoDesk
+		return 0, 0, errNoDesk
 	}
 	links, err := d.Store.DeskLinksOf(ctx, g)
-	return len(links), err
+	for _, l := range links {
+		if !l.Missing {
+			found++
+		}
+	}
+	return len(links), found, err
 }
 
 // DeskSendDeps is what a send to Asana does with the local assignees and links of the

@@ -26,7 +26,8 @@ func (s *Puller) refetchLinks(ctx context.Context, upsert func([]model.Task) err
 			return fmt.Errorf("fetch the tasks listed in local projects: %w", err)
 		}
 		s.progress("Could not fetch the tasks listed in local projects: %v", err)
-		return nil
+		// looked for all the same: the next sync looks for the others first
+		return s.Store.ReferencedTasksChecked(ctx, gids, s.clock())
 	}
 	if err := upsert(tasks); err != nil {
 		return err

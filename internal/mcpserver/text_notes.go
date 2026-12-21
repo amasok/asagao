@@ -66,6 +66,7 @@ var (
 	tNoteSendDryRun         = i18n.New("下見: 何も送っていません。送る前に、送るものを利用者に見せてください", "dry run: nothing was sent. Show the user what would be sent before sending it")
 	tNoteSendProjectDryRun  = i18n.New("下見: 何も送っていません。プロジェクトはこれらのタスク (とサブタスク) ごと Asana に作ります。送る前に利用者に見せてください", "dry run: nothing was sent. The project is made in Asana with these tasks (and their subtasks); show the user before sending it")
 	tNoteLinksNotSent       = i18n.New("。参照 %d 件は Asana に送りません (上げ終えたらローカルのプロジェクトから外します。include_links で新しいプロジェクトにも入れます)", "; %d references are not sent to Asana (taken off the local project once it is sent; include_links puts them in the new project too)")
+	tNoteLinksMissing       = i18n.New("。Asana に見つからない参照 %d 件は入れずに外します", "; %d references not found in Asana are taken off, not put in it")
 	tNoteLinksIncluded      = i18n.New("。参照 %d 件も新しいプロジェクトの同じ名前のセクションに入れます (Asana に送ります)", "; the %d references are put in the new project too, in the sections of the same names (sent to Asana)")
 	tNoteAlreadySentTask    = i18n.New("送り済みです: %s は Asana のタスク %s です。その gid を使ってください", "already sent: %s is Asana task %s; use that gid")
 	tNoteAlreadySent        = i18n.New("送り済みです", "already sent")
