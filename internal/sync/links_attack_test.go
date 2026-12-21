@@ -305,7 +305,7 @@ func TestSyncRunRefetchFailureKeepsReferences(t *testing.T) {
 	if err := dropTask(e, "8100"); err != nil {
 		t.Fatal(err)
 	}
-	fake.batchErr = http.StatusInternalServerError
+	fake.batchErr = http.StatusBadRequest // (a 5xx is retried with waits: 30 s; the client then reads them one by one)
 	e.s.Cfg.CompletedDays = 14
 	if _, err := e.s.Run(ctx, false); err != nil {
 		t.Logf("sync with a batch 500: %v (an error is acceptable, losing the reference is not)", err)
