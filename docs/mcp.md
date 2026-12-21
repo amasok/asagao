@@ -645,7 +645,7 @@ claude mcp add -s user asana -- asagao mcp --tool-prefix asagao_
 
 ## instructions
 
-MCP サーバーが initialize で返す instructions の全文です（エージェントはこれを読んで使い方を決めます）。既定（`core` の組だけ）のときは次のとおりです。ほかの組を出したときは、その組の段落（[下](#組ごとの段落)）が、この全文の後ろに足されます。
+MCP サーバーが initialize で返す instructions の全文です（エージェントはこれを読んで使い方を決めます）。既定（`core` の組だけ）のときは次のとおりです。ほかの組を出したときは、その組の段落（[下](#組ごとの段落)）が、この全文の後ろに足されます。core の道具を一部しか（または 1 つも）出していないサーバーでは、出していない core の道具に触れる文を、名前を書かない文に替えるか、省きます。
 
 ```text
 Asana tasks from a local cache that asagao keeps in sync.

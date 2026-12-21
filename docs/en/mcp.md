@@ -646,7 +646,7 @@ The names of the tools and prompts get a prefix, only as the client sees them (`
 
 ## instructions
 
-The full instructions the MCP server returns on initialize (the agent reads them to decide how to use it). By default (the `core` group only) they are as follows. When other groups are listed, their paragraphs ([below](#paragraphs-of-the-groups)) are added after this text.
+The full instructions the MCP server returns on initialize (the agent reads them to decide how to use it). By default (the `core` group only) they are as follows. When other groups are listed, their paragraphs ([below](#paragraphs-of-the-groups)) are added after this text. A server that lists only some of the core tools (or none) leaves out what names a core tool it does not list, or says it without the name.
 
 ```text
 Asana tasks from a local cache that asagao keeps in sync.
