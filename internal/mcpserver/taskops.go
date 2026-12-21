@@ -18,7 +18,7 @@ func (s *Server) addTaskOpTools(srv *mcp.Server, write func(destructive bool) *m
 		Description: "Delete a task with its subtasks (Asana keeps it in its trash for a while). " +
 			"Only delete a task the user asked to delete. Call it with dry_run first to see what goes with it " +
 			"(subtasks, unsent changes) and confirm with the user. Until the delete is sent the task is hidden, " +
-			"and the user can still undo it by discarding the outbox entry (resolve_outbox). " +
+			"and the user can still undo it by discarding the outbox entry. " +
 			"Exception: a local-only (desk:) task you created yourself as a working note may be deleted without asking " +
 			"(Asana is not affected; it is removed at once with its subtasks and comments, and the user can restore it in the TUI)."}, s.deleteTask)
 	addTool(s, srv, &mcp.Tool{Name: "set_parent", Annotations: write(false),

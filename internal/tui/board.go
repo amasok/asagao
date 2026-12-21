@@ -716,12 +716,7 @@ func (m *Model) openSectionPicker() {
 			sections, projectName = sc.sections, sc.name
 		}
 	}
-	current := ""
-	for _, ms := range t.Memberships {
-		if ms.ProjectGID == project {
-			current = ms.SectionGID
-		}
-	}
+	current := sectionIn(*t, project)
 	p := &picker{kind: pickSection, title: tMoveSectionTitle.F(m.lang, projectName), task: *t, project: project}
 	for i, s := range sections {
 		item := pickerItem{label: s.Name, value: s.GID}
@@ -1033,6 +1028,9 @@ func (m *Model) renderPicker(w, h int) string {
 }
 
 func (m *Model) moveTask(t readmodel.TaskSummary, project, section, sectionName string) tea.Cmd {
+	if app.LocalOnly(project) && !t.Place.IsDesk() { // a reference's section, never Asana's move (Issue #313)
+		return m.moveLink(t, project, section, sectionName)
+	}
 	sections, l := m.sections(m.deps.Now()), m.lang
 	placed := t.Place.IsDesk() && !app.LocalOnly(project) // a local-only task in an Asana project
 	return func() tea.Msg {

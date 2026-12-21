@@ -46,6 +46,11 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 	if app.Capabilities(t.Place).Can(capability.OpRestore) { // kept in a backup, put back from ローカルの動き (desksend.go)
 		return m.confirmDeskDelete(deskChoice{task: *t})
 	}
+	// In a local project: a reference is taken off, never deleted in Asana; an Asana
+	// subtask opened under one is Asana's delete, said so (Issue #313, design.md 5 章).
+	if sc, ok := m.localScope(); ok && !t.Place.IsDesk() {
+		return m.deleteInLocalProject(*t, sc)
+	}
 	task, ops := *t, m.taskOps(m.deps.Now())
 	return func() tea.Msg {
 		plan, err := ops.PlanDelete(m.ctx, task.GID)

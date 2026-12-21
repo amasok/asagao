@@ -130,6 +130,11 @@ func TestValidate(t *testing.T) {
 		{"[keys]\ncomplete = \"\\u009b\"\n", `keys.complete: key "\u009b"`},
 		{"[keys]\ncomplete = \"\\t\"\n", "keys.complete"},
 		{"[keys]\n\"a\\u001bb\" = \"\\u001b\"\n", `keys."a\x1bb": key "\x1b"`},
+		// and what termsafe takes out besides: bidi controls, the line separators, tags
+		{"[keys]\ncomplete = \"a\\u202eb\"\n", `keys.complete: key "a\u202eb" has a control character`},
+		{"[keys]\ncomplete = [\"x\", \"\\u2028\"]\n", `keys.complete: key "\u2028"`},
+		{"[keys]\ncomplete = \"\\U000E0041\"\n", `keys.complete: key "\U000e0041"`},
+		{"[keys]\n\"a\\u202eb\" = \"x\\u2066\"\n", `keys."a\u202eb": key "x\u2066"`},
 		{"[keys]\nlist_zoom = [\"\", \"ctrl+w\", \"あ\"]\n", ""},
 		{"[auth\n", "parse "},
 		// [github] (#104)
@@ -250,6 +255,29 @@ func TestMCPUploadDirs(t *testing.T) {
 	cfg.MCP.UploadDirs = []string{"Downloads"}
 	if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "mcp.upload_dirs") {
 		t.Fatalf("a relative folder should be refused: %v", err)
+	}
+}
+
+// [mcp] tools (Issue #314): not written is nil (core then), written empty is an empty list
+// (refused when the server starts), and the values are kept as written.
+func TestMCPTools(t *testing.T) {
+	for _, tc := range []struct {
+		toml string
+		want []string // nil: not set
+	}{
+		{"[mcp]\nupload_dirs = []\n", nil},
+		{"", nil},
+		{"[mcp]\ntools = []\n", []string{}},
+		{"[mcp]\ntools = [\"core\", \"time,view\"]\n", []string{"core", "time,view"}},
+	} {
+		cfg := Default()
+		if err := parse([]byte(tc.toml), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		got := cfg.MCP.Tools
+		if (got == nil) != (tc.want == nil) || got != nil && strings.Join(*got, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("%q: tools = %v, want %v", tc.toml, got, tc.want)
+		}
 	}
 }
 

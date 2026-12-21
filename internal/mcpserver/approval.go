@@ -28,7 +28,7 @@ const approvalInstructions = `
 - This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and
   returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
   and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
-  Creating projects, templates, duplicating and the outbox tools (resolve_outbox) are refused.
+  Writes that go to Asana at once (creating an Asana project, archiving one, changing its members) are refused.
   To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
   the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
   of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.

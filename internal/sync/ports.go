@@ -246,6 +246,13 @@ type PullStore interface {
 	RevStore
 
 	DeleteGoneTasks(ctx context.Context, gids []string) (int64, error)
+	// The Asana tasks listed in local projects by reference (Issue #313, design.md 7 章):
+	// the projects to sync for them, those to look for again, and what was seen of them.
+	// The store keeps them in its desk tables; the sync reads and writes them only so.
+	ReferencedProjects(ctx context.Context, max int) (projects []string, over int, err error)
+	MissingReferencedTasks(ctx context.Context, n int) ([]string, error)
+	ReferencedTasksChecked(ctx context.Context, gids []string, now time.Time) error
+	RefreshReferencedTasks(ctx context.Context, seen map[string]bool) error
 	EventsToken(ctx context.Context, projectGID string) (string, error)
 	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
 	InboxState(ctx context.Context) (readmodel.InboxState, error)

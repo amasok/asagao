@@ -1,6 +1,6 @@
 # GitHub PRs
 
-asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews`. To read the pairs of a PR and a task all at once, use the CLI's `pr links` and MCP's `list_pull_request_links`.
+asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews` (group github; [Tool groups](mcp.md#tool-groups---tools)). To read the pairs of a PR and a task all at once, use the CLI's `pr links` and MCP's `list_pull_request_links`.
 
 - **PRs are read only.** asagao does not reply to reviews or merge. The only things asagao writes to GitHub are the fields of [Projects](#projects) Items, and the drafts and Issues made from local-only tasks.
 - **Nothing changes for those who do not use it.** If you are not logged in to GitHub and do not have `[github] token = "gh"`, asagao does not ask GitHub anything, and the screens and the CLI and MCP output are the same as before GitHub was used.
@@ -367,7 +367,7 @@ When no answer came to a create request (timeout, lost connection, 5xx), asagao 
 
 #### Sending from an agent
 
-- MCP's `send_to_github` needs the confirm token (`confirm`) returned by first calling it with `dry_run: true` (it expires in 10 minutes, is gone once used, and cannot be used if what is sent changes). Up to 10 times an hour per server. [MCP](mcp.md#send_to_github).
+- MCP's `send_to_github` (group github) needs the confirm token (`confirm`) returned by first calling it with `dry_run: true` (it expires in 10 minutes, is gone once used, and cannot be used if what is sent changes). Up to 10 times an hour per server. [MCP](mcp.md#send_to_github).
 - When an agent runs the CLI (`cli:agent`), it is refused unless `--dry-run` with the same arguments was run within the last 10 minutes (one dry run can be used for one send). [Using asagao from AI agents](agents.md#sending-to-github).
 - The CLI's dry-run rule is to prevent an agent's mistakes, not a protection (whether the writer is `cli:agent` is decided by environment variables such as `CLAUDECODE`, so removing them lifts it).
 - In both, what checks whether to send is Claude Code's permission prompt (asked every time). Do not put `send_to_github` or `asagao task send` in the allow list. `asagao hook allow-local-only` does not allow `send_to_github` either.

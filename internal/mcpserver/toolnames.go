@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,25 +30,10 @@ var toolPrefixForm = regexp.MustCompile(`^[a-z0-9_]{1,16}$`)
 
 // toolNameList and promptNameList are every tool and prompt the server may register in
 // any mode (read-only, plans, --allow-write, --out-dir included), by their internal names.
-// They are kept by hand; TestToolNameListIsRegistered matches them with what New
-// registers, so a tool added without its name here fails it.
+// toolNameList is the keys of toolGroups (Issue #314), sorted; TestToolNameListIsRegistered
+// matches it with what New registers, so a tool added without its group fails it.
 var (
-	toolNameList = []string{
-		"add_comment", "add_local_comment", "add_time_entry", "apply_agent_chat_proposals", "copy_to_local", "create_project",
-		"create_project_from_template", "create_section", "create_status_update", "create_task",
-		"create_task_from_template", "delete_attachment", "delete_comment", "delete_local_project",
-		"delete_section", "delete_tag", "delete_task", "delete_time_entry", "delete_view",
-		"duplicate_project", "duplicate_task", "get_agent_chat", "get_approval", "get_attachment", "get_context", "get_goal",
-		"get_local_thread", "get_portfolio", "get_project", "get_project_brief", "get_pull_request_reviews",
-		"get_task", "link_pull_request", "list_approvals", "list_goals", "list_inbox", "list_my_sections",
-		"list_agent_chats", "list_local_activity", "list_portfolios", "list_project_templates", "list_projects", "list_pull_request_links", "list_saved_searches", "list_tags",
-		"list_task_changes", "list_task_templates", "list_tasks", "list_time_entries", "list_users", "list_views",
-		"mark_notifications", "move_section", "move_task", "open_in_tui", "rename_section", "resolve_outbox",
-		"run_saved_search", "save_view", "search_tasks", "send_comment_to_asana", "send_to_asana",
-		"send_to_github", "set_parent", "sync", "sync_status", "unlink_pull_request", "update_comment",
-		"update_project", "update_project_brief", "update_project_custom_fields", "update_tag",
-		"update_task", "update_time_entry", "upload_attachment", "write_batch",
-	}
+	toolNameList   = slices.Sorted(maps.Keys(toolGroups))
 	promptNameList = []string{"ask_project", "ask_task", "standup", "triage_overdue", "weekly_review"}
 )
 
@@ -60,7 +46,8 @@ const openQuote, closeQuote = '「', '」'
 // also plain words (design.md 3.1).
 var textWords, textQuoted = func() (words, quoted map[string]bool) {
 	words, quoted = map[string]bool{}, map[string]bool{}
-	for _, name := range slices.Concat(toolNameList, promptNameList) {
+	// the removed tools' names too: their answer names them (retiredTools)
+	for _, name := range slices.Concat(toolNameList, promptNameList, slices.Collect(maps.Keys(retiredTools))) {
 		if strings.Contains(name, "_") {
 			words[name] = true
 		} else {
@@ -305,7 +292,8 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 				break
 			}
 			name, ok := p.Internal(r.Params.Name)
-			if !ok || !slices.Contains(s.registered, name) {
+			// a removed tool goes on to its answer (receive, Issue #314)
+			if !ok || !slices.Contains(s.registered, name) && !isRetired(name) {
 				// as the SDK says it, with the name the client gave (not through Text)
 				return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("unknown tool %q", r.Params.Name)}
 			}

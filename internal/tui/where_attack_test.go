@@ -48,8 +48,9 @@ func TestWhereAttackKeptOnLocalProjectAndBack(t *testing.T) {
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.chooseWhere(whereAsana)
 	h.openDeskProject("作業メモ")
-	if h.m.whereApplies() {
-		t.Fatal("where applies on a local project")
+	// (a local project has its own where since Issue #313: Asana's is not carried there)
+	if h.m.shownWhere() != whereAll {
+		t.Fatal("the Asana projects' where narrows a local project")
 	}
 	if got := h.listedNames(); !hasName(got, "⌂ 局所タスク") {
 		t.Errorf("local project narrowed by the kept Asana only: %v", got)

@@ -25,6 +25,8 @@ func RefusalCode(err error) string {
 		return audit.ReasonNotAllowed
 	case errors.Is(err, readmodel.ErrPullOnly): // a server that sends nothing (Issue #272)
 		return audit.ReasonPullOnly
+	case errors.Is(err, readmodel.ErrToolNotListed): // asagao mcp --tools (Issue #314)
+		return audit.ReasonToolNotListed
 	case errors.Is(err, ErrAgentSendOff):
 		return audit.ReasonAgentSendOff
 	case errors.Is(err, ErrCommentConfirm), errors.Is(err, ErrFieldConfirm), errors.Is(err, ErrConfirmRequired),

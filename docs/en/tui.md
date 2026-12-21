@@ -246,6 +246,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `High` (second line) | The value of an important custom field (single or multi select) |
 | `PR Changes 2 CI failed`, `PR In review +1` (second line; in brackets on board cards, like `[PR Changes 2 CI failed]`) | Of the linked GitHub PRs, the one that most needs attention ([GitHub PRs](github.md)). The state is `Changes` (changes requested; red), `Approved` (green), `In review` (yellow), `Open`, `Draft`, `Merged` (dim). The number is unresolved threads, `CI failed` is red, ` ext` is a PR by an outside person, `+1` is other PRs. All dim if the information was fetched more than an hour ago |
 | `⊂ parent's name` | In My Tasks or search, the parent when only the subtask is shown |
+| `⇢` | An Asana task [listed in a local project by reference](local.md#listing-asana-tasks-by-reference) (at the head of the row and on board cards). Dimmed with `(not found in Asana)`: a reference whose task cannot be seen |
 | A project name (dim) | In My Tasks or search, the task's project |
 | `◇ amasok/1` (dim) | In search, the Project of a GitHub Project Item |
 | `@amasok @bob +1  enhancement · Iteration 3  ext` | A GitHub Item's assignees (up to 2), labels (up to 2) and Iteration. `ext` is an Issue or PR by an outside person ([GitHub Projects](#github-projects)) |
@@ -850,6 +851,8 @@ Pressing `enter` in the list or board opens the task's detail full screen. Choos
 | Pull requests (when GitHub is in use) | A list of actions (see "Pull requests" below) |
 | The "+ Add …" rows | Add one |
 
+An Asana task [listed in local projects by reference](local.md#listing-asana-tasks-by-reference) has, under its projects, the line "⌂ Local  API desk / This week, Release desk / Waiting  (not sent to Asana)" (not an item to choose; list or take off with `~`).
+
 Keys in the detail screen:
 
 | Key | Action |
@@ -1121,6 +1124,10 @@ Opened by choosing it in the "⌂ Local" part of the sidebar. These are [local-o
 - The editor (`e`) does not show the assignee line.
 - A local task can be a [milestone](local.md#milestones) too. Its name starts with a gold `◆`. Put `type:milestone` at the end in quick add to create one, or press `enter` on "Type" in the details to change it later. The chooser has "Task" and "Milestone" only, and the line below says "A local task can be a task or a milestone only". Trying to make a task with a start date a milestone is refused and changes nothing (remove the start date first).
 - `~` sends it to Asana ([Confirming send, copy and move](#confirming-send-copy-and-move)).
+- The Asana tasks [listed in it by reference](local.md#listing-asana-tasks-by-reference) follow the local tasks of each section, marked `⇢`. The calendar and the timeline show them by their Asana due dates. `f`'s "where" shows the local tasks only or the references only (kept apart from the Asana projects' where).
+- On a reference's row, `m` and the board's `H` / `L` only move its section (nothing is sent to Asana). `space Z` asks "Take "X" off this project? The Asana task does not change." and takes it off. Completing, the due date and the other edits go to the Asana task. With marked rows of both kinds, `m` moves the local tasks, changes the references' section, and tells that the Asana subtasks opened under them were left out.
+- On an Asana subtask opened under a reference, `m` and `H` / `L` refuse ("An Asana subtask cannot be moved here"); `space Z` is Asana's delete, asked with "It is deleted in Asana".
+- On a reference `(not found in Asana)`, only taking it off (`space Z`), moving its section (`m`) and `enter` (fetching it again, online) work; the other keys say "The Asana task is not found".
 - Actions that cannot be used locally (assignee, tags, followers, likes, other projects, fields, duplicate, attach, time tracking, status updates, members, overview, templates, filtering by tag or field, and so on) are not shown in the menu, the help or the bottom line. Only when you press a direct key (such as `@`) is "Not available for a local task. Send it to Asana with ~ first" shown. The detail does not show the assignee, tags, followers, custom fields, attachments or dependencies. Local tasks placed in an Asana project are different: fields and filtering by field can be used, and the detail shows custom fields too.
 - When the marked tasks mix local and Asana tasks, actions apply only to those they can. `@` (assignee) applies only to Asana tasks and shows "2 local tasks skipped". `space $` (edit fields) applies to local tasks placed in an Asana project as local values, and the confirmation says "(Asana: 3, sent; local: 2, not sent)" (tasks of local projects are skipped).
 - `enter` on a task being sent (`⇡`; also shown on board cards) opens the Asana task it is being sent to. `x`, `e`, the board's `H` / `L` and so on are refused, as it is being sent to Asana. Once sent, it leaves the list. If its detail is open when sending finishes, it switches to the Asana task it was sent to.
@@ -1444,8 +1451,9 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 | A local task | The destination (★ My Tasks or an Asana project) → the section (when there are 2 or more) → "Send it to Asana?" | Cancel / Send / Send it with its N comments |
 | A local task (placed in an Asana project, or attached to an Asana task) | "Send it to Asana?" without asking for the destination (to where it was placed, with its subtasks) | Cancel / Send / Send it with its N comments / Send the values too (put the subtasks in "X" too) |
 | A local task (destination: a GitHub Project) | The form (a draft, or an Issue in a repository of the `repos` setting; only when there is `repos`) → Status (when the Project has Status) → "Send it to GitHub?" | Cancel / Send |
-| A local project (sidebar) | The team (when there are 2 or more) → "Send it to Asana?" (online only) | Cancel / Send / Send it with its N comments |
-| An Asana task | Fetch it from Asana again (when online) → "Copy it here?" | Cancel / Copy it here (keep it in Asana) / Move it here (delete it from Asana) |
+| A local project (sidebar) | The team (when there are 2 or more) → "Send it to Asana?" (online only) | Cancel / Send / Send it with its N comments / Put the references in too (a switch; when Asana tasks are listed in it) |
+| An Asana task | Fetch it from Asana again (when online) → "Copy it here?" | Cancel / Copy it here (keep it in Asana) / Move it here (delete it from Asana) / ⌂ List in a local project |
+| A reference's row in a local project | "Copy it here?" (no move) | Cancel / Copy it here / ⌂ List in a local project / ⇢ Take it off this project |
 
 - The send confirmation shows the destination, the number of subtasks sent along (for a project, the number of tasks), the number of comments that stay local, and "Once sent, the Asana members see it, and it leaves here." "Send it with its N comments" can be chosen only when there are comments.
 - If the task is a milestone, "◆ It is sent as a milestone." is shown; if some subtasks are milestones, "Its 3 subtasks are sent too (milestones: 1)." The type is kept in Asana.
@@ -1455,6 +1463,9 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 - The copy confirmation shows what cannot be copied (attachments, assignee, tags, custom fields). It is copied to "⌂ Work notes" (to copy to another project, the CLI's `task copy-local --project`).
 - "Move it here (delete it from Asana)" is shown only when the task could be fetched again online (so as not to delete in Asana subtasks the cache lacks). For a task that is also in other projects, it adds that it disappears from those too. Before it is sent, the deletion can be undone with `!`.
 - Pressing `~` on a task in "checking Asana" shows that it cannot be sent until the check is done, and why.
+- "⌂ List in a local project" opens the chooser of the local project (those not sent; archived ones last; `✓` on those it is listed in), then of its section when it has 2 or more, and says "⇢ Listed "X" in desk / This week (not sent to Asana)". With Asana tasks marked, it lists them together. Choosing a project it is listed in moves it to the section ([listing by reference](local.md#listing-asana-tasks-by-reference)).
+- In a local project, `~` on an Asana task (a reference, or a subtask opened under one) does not offer "Move it here".
+- The confirmation of sending a local project shows how many Asana tasks are listed in it, and whether they go in the new project (by default they are taken off). Choosing "Put the references in too" switches it. The delete confirmation shows how many references are taken off, and restoring says how many could not be put back over the limits.
 - When GitHub Projects are synced, the list of destinations has the headings "Asana" and "◇ GitHub", and the Projects are listed under "◇ GitHub" as `◇ owner/number name`. Projects you have no right to change show "no permission to change it" and cannot be chosen ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)).
 
 ```

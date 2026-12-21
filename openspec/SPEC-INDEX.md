@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 42 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 46 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -15,14 +15,14 @@
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 73 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 83 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 80 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
-| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 12 |
+| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 13 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
-| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 49 |
+| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 50 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 13 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
@@ -36,7 +36,7 @@
 
 ## agent-support — agent-support Specification
 
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292)、MCP の instructions と `agent-guide` でローカルのタスクの担当と前提の使い方 (人に頼むときは担当を自分にする、など。Issue #296) を伝えること、MCP の `open_in_tui` で利用者の動いている TUI に開く先を知らせる (届けるだけで、画面は利用者が移す。Issue #297) ことを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`)、TUI に開く先を知らせる `open_in_tui`。 道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
 
 - .asana.json を探す
 - .asana.json の検査
@@ -80,6 +80,10 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - まとめと理由と人の書き換えを案内する
 - ローカルの担当と前提の使い方を案内する
 - MCP の open_in_tui
+- MCP の道具を組に分けて既定では core だけを出す
+- 出していない道具を呼ばれたら断る
+- 承認必須のサーバーはどの引数でも断る道具を出さない
+- 既定の道具の一覧と instructions の大きさに上限を置く
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
@@ -238,7 +242,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 
 ## local-tasks — local-tasks (ローカルだけのプロジェクトとタスク)
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と承認の結果の行 (`approval_sent` など、Issue #292)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と承認の結果の行 (`approval_sent` など、Issue #292)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 - ローカルのデータの置き場所と ID
 - ローカルはオフラインでもログインなしでも使える
@@ -313,6 +317,16 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - 上げるときの担当と前提
 - 消したタスクの前提を書き残す
 - TUI で担当と AI が待っている自分のタスクを示す
+- Asana のタスクをローカルのプロジェクトに参照で並べる
+- 参照の上限
+- 参照を外す・セクションを移すのは手元だけ
+- 参照の行での編集は元の Asana のタスクに効く
+- ローカルのプロジェクトの一覧に参照を出す
+- 元の Asana のタスクが見えなくなっても参照は残す
+- 参照とほかのローカルの機能
+- 参照も入れてプロジェクトを上げる
+- 参照だけの update_task をフックで許す
+- TUI で参照を示す
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
@@ -419,7 +433,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 
 ## project-views — project-views Specification
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ。ローカルのプロジェクトの `where` は、並べた Asana の参照を出すか (local / asana)、Issue #313) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 - ビューの中身と置き場所
 - ビューの決まり
@@ -433,6 +447,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 - ローカルのプロジェクトのビュー
 - ローカルのプロジェクトのビューと消す・上げる
 - ローカルのプロジェクトのビューを TUI と CLI・MCP で使う
+- ローカルのプロジェクトのビューの置き場所
 
 詳細: [specs/project-views/spec.md](specs/project-views/spec.md)
 
@@ -508,7 +523,7 @@ Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Mar
 
 ## sync-pull — sync-pull (同期: 取り込み)
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 - 同期は送ってから取り込む
 - アカウントが変わったら何もしない
@@ -559,6 +574,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 - 自分の送信を Asana の変更として記録しない
 - アカウントが変わったら変更の記録を消す
 - Asana の変更の記録のサブタスクにプロジェクトを載せる
+- 参照したタスクのプロジェクトも同期する
 
 詳細: [specs/sync-pull/spec.md](specs/sync-pull/spec.md)
 

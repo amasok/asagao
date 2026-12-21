@@ -59,7 +59,10 @@ func taskCheck(t *readmodel.TaskSummary, depth int) (check string, sending bool)
 // taskContext is where a task listed on My Tasks or in a search's results is: its parent
 // (⊂, a subtask listed on its own), its GitHub Project or its first project; "" elsewhere.
 func (m *Model) taskContext(t *readmodel.TaskSummary, depth int) string {
-	if depth != 0 || (m.currentScope().kind != scopeMyTasks && m.search.query == "") {
+	if depth != 0 || (m.currentScope().kind != scopeMyTasks && m.search.query == "" && !t.Linked) {
+		return ""
+	}
+	if t.Missing { // (its name says it is not found)
 		return ""
 	}
 	switch {
@@ -206,7 +209,14 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 	case t.Completed:
 		name = m.st.done
 	}
+	if t.Missing { // a reference whose Asana task is not found (Issue #313, design.md 6 章)
+		name, faded = m.st.dim, true
+		check = m.st.dim.Render(check)
+	}
 	head = check + " "
+	if t.Linked && depth == 0 { // listed in this local project by reference (Issue #313)
+		head = markLink + " " + head
+	}
 	if t.Place.IsDesk() && !m.currentScope().local { // in a list of more than the local-only
 		head += m.st.localText.Render(markLocal) + " "
 	}
@@ -225,7 +235,7 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 // other chips, the due date, where it is, the items shown (cols, a project's list), who
 // changed a local-only task, its states, its subtasks, its pull requests and where it is sent.
 func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) []string {
-	t = onelineTask(t)
+	t = m.missingNamed(onelineTask(t))
 	var ghParts []string
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title
 		item := *t
@@ -304,7 +314,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 // marks and states, the first chip, then the columns cols (listcols.go, #271 design.md 4 章)
 // or the due date when cols is nil. The colors stay on the chosen item's background.
 func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) string {
-	t = onelineTask(t)
+	t = m.missingNamed(onelineTask(t))
 	ghExtra := ""
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title (ghprojects.go)
 		item := *t

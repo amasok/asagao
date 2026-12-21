@@ -11,63 +11,33 @@ import (
 	"github.com/amasok/asagao/internal/richtext"
 )
 
-// A project's brief (#60): get_project_brief reads it as editable Markdown, whose tables
-// and embeds are asana-html blocks to keep as they are; update_project_brief creates,
-// replaces or deletes it through the outbox.
-
-func (s *Server) addBriefTools(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "get_project_brief", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Get a project's brief (its overview page): the title and the body as Markdown. Tables and embeds " +
-			"(external media, milestones, goals) are fenced ```asana-html blocks holding Asana's HTML: keep them as they " +
-			"are when the body is given back to update_project_brief (the text in a table's cells may be edited there). " +
-			"state is none (no brief), available, unavailable (Asana does not give it here) or empty (not fetched)."}, s.getBrief)
-}
+// A project's brief (#60): get_project's brief reads it as editable Markdown (Issue #314:
+// get_project_brief was merged into it), whose tables and embeds are asana-html blocks to
+// keep as they are; update_project_brief creates, replaces or deletes it through the outbox.
 
 func (s *Server) addBriefWriteTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
 	addTool(s, srv, &mcp.Tool{Name: "update_project_brief", Annotations: write(true),
-		Description: "Create or change a project's brief (title and/or the whole Markdown body, as get_project_brief gives it), " +
+		Description: "Create or change a project's brief (title and/or the whole Markdown body, as get_project's brief gives it), " +
 			"or delete it (delete: true; ask the user first, it cannot be undone once sent). Queued, sent now if Asana is " +
 			"reachable; a brief changed in Asana meanwhile becomes a conflict (sync_status.outbox, resolve_outbox)."}, s.updateBrief)
-}
-
-type BriefInput struct {
-	Project string `json:"project" jsonschema:"project gid or name"`
-}
-
-type BriefDetailOutput struct {
-	ProjectGID string `json:"project_gid"`
-	State      string `json:"state"`
-	Title      string `json:"title,omitempty"`
-	Markdown   string `json:"markdown,omitempty"`
-	// Pending: a change to the brief is queued and not sent yet.
-	Pending bool   `json:"pending,omitempty"`
-	Note    string `json:"note,omitempty"`
 }
 
 func (s *Server) briefs() *app.Briefs {
 	return s.App.Briefs(s.Now)
 }
 
-func (s *Server) getBrief(ctx context.Context, _ *mcp.CallToolRequest, in BriefInput) (*mcp.CallToolResult, BriefDetailOutput, error) {
-	var out BriefDetailOutput
-	gid, err := s.query().ResolveProject(ctx, in.Project)
-	if err != nil {
-		return nil, out, err
+// briefOutput is get_project's brief from the project's overview (Issue #314): its state
+// always (none when it has no brief, empty when it was not fetched yet), and the title
+// and body when it has one.
+func briefOutput(state string, pending bool, title, htmlText, text string, has bool) *BriefOutput {
+	if state == "" {
+		state = "empty"
 	}
-	if syncer, err := s.asana(ctx); err == nil {
-		if err := syncer.FetchProjectOverview(ctx, gid); err != nil {
-			out.Note = tNoteFromCache.F(s.Lang, i18n.Message(s.Lang, err))
-		}
+	b := &BriefOutput{State: state, Pending: pending}
+	if has {
+		b.Title, b.Markdown = title, briefMarkdown(htmlText, text)
 	}
-	o, err := s.query().ProjectOverview(ctx, gid)
-	if err != nil {
-		return nil, out, err
-	}
-	out.ProjectGID, out.State, out.Pending = gid, o.BriefState, o.BriefPending
-	if o.Brief != nil {
-		out.Title, out.Markdown = o.Brief.Title, briefMarkdown(o.Brief.HTMLText, o.Brief.Text)
-	}
-	return nil, out, nil
+	return b
 }
 
 // briefMarkdown is a brief's body as editable Markdown (asana-html blocks kept).
@@ -81,7 +51,7 @@ func briefMarkdown(htmlText, text string) string {
 type UpdateBriefInput struct {
 	Project  string  `json:"project" jsonschema:"project gid or name"`
 	Title    *string `json:"title,omitempty" jsonschema:"the brief's title"`
-	Markdown *string `json:"markdown,omitempty" jsonschema:"the whole body in Markdown (replaces it); keep the asana-html blocks of get_project_brief"`
+	Markdown *string `json:"markdown,omitempty" jsonschema:"the whole body in Markdown (replaces it); keep the asana-html blocks of get_project's brief"`
 	Delete   bool    `json:"delete,omitempty" jsonschema:"true deletes the brief (ask the user first)"`
 }
 

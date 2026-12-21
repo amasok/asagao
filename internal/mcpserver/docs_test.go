@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,8 +51,12 @@ func readDoc(t *testing.T, path string) string {
 func serverTools(t *testing.T) map[string]bool {
 	t.Helper()
 	tools := map[string]bool{}
+	all, err := ParseToolSet([]string{"all"}) // every group (Issue #314)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, readOnly := range []bool{false, true} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: readOnly, ContextDir: t.TempDir()})
+		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: readOnly, ContextDir: t.TempDir(), Tools: all})
 		res, err := cs.ListTools(context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -133,6 +138,61 @@ func TestDocsToolTableNames(t *testing.T) {
 	}
 }
 
+// docGroups are the groups of the table in the section of doc headed title: the rows whose
+// first cell is a group's name, with the tools (code spans) of their second cell.
+func docGroups(doc, title string) map[string][]string {
+	out := map[string][]string{}
+	for _, line := range strings.Split(docSection(doc, title), "\n") {
+		cells := strings.Split(line, "|")
+		if !strings.HasPrefix(line, "|") || len(cells) < 4 {
+			continue
+		}
+		g := strings.TrimSpace(cells[1])
+		if !slices.Contains(groupOrder, g) {
+			continue
+		}
+		var tools []string
+		for _, m := range codeSpan.FindAllStringSubmatch(cells[2], -1) {
+			tools = append(tools, m[1])
+		}
+		out[g] = append(out[g], tools...)
+	}
+	return out
+}
+
+// Issue #314 (design.md 5): the table of the groups in the documents is toolGroups, group
+// by group, in groupOrder's order.
+func TestDocsToolGroups(t *testing.T) {
+	want := map[string][]string{}
+	for tool, g := range toolGroups {
+		want[g] = append(want[g], tool)
+	}
+	for _, d := range []struct{ path, title string }{
+		{"docs/mcp.md", "道具の組（`--tools`）"},
+		{"docs/en/mcp.md", "Tool groups (`--tools`)"},
+	} {
+		doc := readDoc(t, d.path)
+		got := docGroups(doc, d.title)
+		if len(got) == 0 {
+			t.Fatalf("%s has no table of the groups under ## %s", d.path, d.title)
+		}
+		for _, g := range groupOrder {
+			if !slices.Equal(slices.Sorted(slices.Values(got[g])), slices.Sorted(slices.Values(want[g]))) {
+				t.Errorf("%s: group %s lists %v, want %v", d.path, g, got[g], want[g])
+			}
+		}
+		var order []string
+		for _, line := range strings.Split(docSection(doc, d.title), "\n") {
+			if cells := strings.Split(line, "|"); strings.HasPrefix(line, "|") && len(cells) > 2 && slices.Contains(groupOrder, strings.TrimSpace(cells[1])) {
+				order = append(order, strings.TrimSpace(cells[1]))
+			}
+		}
+		if !slices.Equal(order, groupOrder) {
+			t.Errorf("%s: the groups are in the order %v, want %v", d.path, order, groupOrder)
+		}
+	}
+}
+
 // The documents have the instructions the server gives, all of them, as they are.
 func TestDocsHaveInstructions(t *testing.T) {
 	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
@@ -142,11 +202,32 @@ func TestDocsHaveInstructions(t *testing.T) {
 	}
 	for _, d := range mcpDocs {
 		section := docSection(readDoc(t, d.path), d.instructions)
-		if !strings.Contains(section, "```text\n"+instructions+"\n```") {
-			t.Errorf("%s's ## %s does not have the server's instructions as they are (copy them from internal/mcpserver/server.go)", d.path, d.instructions)
+		// the default server's (core only, Issue #314) in full
+		if !strings.Contains(section, "```text\n"+baseInstructions+"\n```") {
+			t.Errorf("%s's ## %s does not have the default server's instructions as they are (copy baseInstructions from internal/mcpserver/server.go)", d.path, d.instructions)
+		}
+		// each group's paragraph, under a heading naming the group
+		for _, g := range groupOrder {
+			p, ok := groupInstructions[g]
+			if !ok {
+				continue
+			}
+			heading := "### `" + g + "`"
+			at := strings.Index(section, heading)
+			if at < 0 {
+				t.Errorf("%s's ## %s has no heading %s for the group's paragraph", d.path, d.instructions, heading)
+				continue
+			}
+			rest := section[at+len(heading):]
+			if next := strings.Index(rest, "\n### "); next >= 0 {
+				rest = rest[:next]
+			}
+			if !strings.Contains(rest, "```text\n"+strings.TrimPrefix(p, "\n")+"\n```") {
+				t.Errorf("%s's %s does not have the group's paragraph as it is (groupInstructions in internal/mcpserver/server.go)", d.path, heading)
+			}
 		}
 		// and those of --pull-only, all of them (Issue #272, design.md 3.4)
-		if !strings.Contains(section, "```text\n"+pullOnlyInstructions(instructions)+"\n```") {
+		if !strings.Contains(section, "```text\n"+pullOnlyInstructions(baseInstructions)+"\n```") {
 			t.Errorf("%s's ## %s does not have the --pull-only server's instructions as they are", d.path, d.instructions)
 		}
 	}

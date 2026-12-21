@@ -2,7 +2,7 @@
 
 ## Purpose
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ。ローカルのプロジェクトの `where` は、並べた Asana の参照を出すか (local / asana)、Issue #313) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 ## Requirements
 
@@ -167,12 +167,12 @@ CLI の `task list --view` と MCP の `list_tasks` の `view` は、指定し�
 - **THEN** キャッシュを読む前に、列は 33 個までのエラーになる
 
 ### Requirement: ローカルのプロジェクトのビュー
-ビューの `project` は、Asana のプロジェクトの数字の gid か、ローカルのプロジェクトの `desk:` と 16 桁の小文字の 16 進数の gid でなければならない (MUST)。ローカルのプロジェクトのビューが持てるのは、名前・表示形式 (4 つ)・状態 (5 つ)・列 (`due` か `["none"]`) だけで、タグ・一致の仕方・カスタムフィールド・担当者・グループ分け・`local` 以外の `where`・`due` と `none` 以外の列を書いたビューは、その鍵のエラーにする (手で書いたファイルなら、ファイル全体を読み込みのエラーにして保存も削除もしない)。`where` は書かず、いつもローカルのタスクだけを出す。数の上限は Asana のプロジェクトと同じに数える。保存は、store にあって上げていないローカルのプロジェクトにだけできる。
-根拠: Issue #284 (design.md 1・2 章)
+ビューの `project` は、Asana のプロジェクトの数字の gid か、ローカルのプロジェクトの `desk:` と 16 桁の小文字の 16 進数の gid でなければならない (MUST)。ローカルのプロジェクトのビューが持てるのは、名前・表示形式 (4 つ)・状態 (5 つ)・列 (`due` か `["none"]`)・`where` (`local` か `asana`) だけで、ほかの鍵を書いたビューは、その鍵のエラーにする (手で書いたファイルなら、ファイル全体を読み込みのエラーにして保存も削除もしない)。数の上限は Asana のプロジェクトと同じに数える。保存は、store にあって上げていないローカルのプロジェクトにだけできる。
+根拠: Issue #284 (design.md 1・2 章)、参照は Issue #313 (local-link の design.md 8 章)
 
 #### Scenario: ローカルのプロジェクトに保存する
 - **WHEN** `asagao views save 今週 --project desk:8f3a1c0e5b7d2a94 --mode calendar --status due_week --column Due --where local` を動かす
-- **THEN** `views.toml` に `project = "desk:8f3a1c0e5b7d2a94"`・`mode = "calendar"`・`status = "due_week"`・`columns = ["due"]` を持ち、`where` を持たない `[[view]]` が足される
+- **THEN** `views.toml` に `project = "desk:8f3a1c0e5b7d2a94"`・`mode = "calendar"`・`status = "due_week"`・`columns = ["due"]`・`where = "local"` を持つ `[[view]]` が足される
 
 #### Scenario: 無いローカルのプロジェクトに保存する
 - **WHEN** MCP の `save_view` に、store に無い `desk:0000000000000000` が渡る
@@ -187,8 +187,8 @@ CLI の `task list --view` と MCP の `list_tasks` の `view` は、指定し�
 - **THEN** `project` の欄のエラーで読み込めず、TUI はタブの行を出さず、保存も削除もしない
 
 #### Scenario: ビューで一覧を取る
-- **WHEN** `asagao task list --project 調査メモ --view 今週` を動かす
-- **THEN** ローカルのプロジェクト「調査メモ」の、今週が期日の未完了のタスクを返す
+- **WHEN** 参照の無いローカルのプロジェクト「調査メモ」で `asagao task list --project 調査メモ --view 今週` を動かす
+- **THEN** 「調査メモ」の、今週が期日の未完了のタスクを返す
 
 ### Requirement: ローカルのプロジェクトのビューと消す・上げる
 ローカルのプロジェクトを消しても、上げても (Asana に送っても)、そのビューは `views.toml` に残さなければならない (MUST)。`views list`・`list_views` はそれを `missing` (上げたものは `sent` も) として出し、`views rm --project desk:…`・`delete_view` は store に無い `desk:` の gid でも受けて消す。同じ gid で戻したローカルのプロジェクトでは、ビューをそのまま使える。上げた先の Asana のプロジェクトへビューを移さない。
@@ -213,3 +213,11 @@ CLI の `task list --view` と MCP の `list_tasks` の `view` は、指定し�
 #### Scenario: ローカルのビューは置き場所を変えない
 - **WHEN** Asana のプロジェクトで `f` から「ローカルだけ」を選び、ローカルのプロジェクトに移ってビューを当て、Asana のプロジェクトに戻る
 - **THEN** Asana のプロジェクトは「ローカルだけ」のまま
+
+### Requirement: ローカルのプロジェクトのビューの置き場所
+ローカルのプロジェクトのビューは、`where` の無いときローカルのタスクと参照で並べた Asana のタスクの両方を、`local` のときローカルのタスクだけを、`asana` のとき参照だけを出さなければならない (MUST)。
+根拠: Issue #313 (local-link の design.md 8 章)
+
+#### Scenario: 参照だけのビュー
+- **WHEN** `where = "asana"` のローカルのプロジェクトのビュー「Asana の分」で `asagao task list --project 調査メモ --view Asana の分` を動かす
+- **THEN** 調査メモに参照で並べた Asana のタスクだけを返す

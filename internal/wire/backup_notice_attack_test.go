@@ -137,6 +137,10 @@ var undoNewestMigration = map[int][]string{
 	43: { // an approval's lane (Issue #303)
 		"ALTER TABLE approvals DROP COLUMN lane",
 	},
+	44: { // Asana tasks listed in local projects by reference (Issue #313)
+		"DROP INDEX desk_links_place",
+		"DROP TABLE desk_links",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

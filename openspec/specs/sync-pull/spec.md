@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
@@ -468,6 +468,18 @@ Asana の変更の記録 (`asana_changes`) の `task_added`・`task_changed`・`
 #### Scenario: 自分のサブタスクが変わる
 - **WHEN** プロジェクト `1201111111111` のタスクの下の、自分が担当のサブタスクを、ほかの人が完了にする
 - **THEN** 次の取り込みで記録される `task_changed` の行の `project_gids` は `["1201111111111"]`
+
+### Requirement: 参照したタスクのプロジェクトも同期する
+同期するプロジェクトには、ローカルのプロジェクトに参照で並べた Asana のタスクの、最後に見た所属のプロジェクト (`desk_links.asana_projects`) を 50 まで入れなければならない (MUST)。キャッシュから消えても (初期化のあとも) 所属は残っているので取り直せる。参照が無くなり、開いた・お気に入りでないプロジェクトは外す。同期は `desk_links` を直に読まず、store のポートを通す。見つからない参照は同期のたびに 20 件まで gid で取り直す。
+根拠: Issue #313 (design.md 7 章)
+
+#### Scenario: 未取得のプロジェクトのタスクを並べる
+- **WHEN** 未取得のプロジェクト p1 のタスクをローカルのプロジェクトに並べてから同期する
+- **THEN** p1 のタスクを取り、次からは差分で取り込み、全件の同期の片付けでそのタスクを消さない
+
+#### Scenario: 初期化のあと
+- **WHEN** 参照のある store でキャッシュを初期化してから同期する
+- **THEN** 参照したタスクのプロジェクトを取り、参照は「見つからない」から元の行に戻る
 
 ## 未確認
 

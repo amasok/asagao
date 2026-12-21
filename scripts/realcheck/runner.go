@@ -208,7 +208,8 @@ type mcpClient struct {
 }
 
 func startMCP(ctx context.Context, r *Runner) (*mcpClient, error) {
-	cmd := r.command(context.Background(), "mcp") // not ctx: cleanup closes it itself
+	// not ctx: cleanup closes it itself; every group, as the checks use tools of all of them (Issue #314)
+	cmd := r.command(context.Background(), "mcp", "--tools", "all")
 	c := &mcpClient{cmd: cmd}
 	cmd.Stderr = &c.stder
 	in, err := cmd.StdinPipe()

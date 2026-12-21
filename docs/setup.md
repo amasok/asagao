@@ -148,6 +148,21 @@ enabled = true   # 既定は false。読めない設定・誤り・他人が書�
 
 passkey は TUI の `!` → `P` で登録します。使い方と守れないことは [asagao web](web.md) にあります。
 
+## MCP の道具を選ぶ（任意）
+
+MCP サーバー（`asagao mcp`）が出す道具は、既定では core の組（タスクを読み書きする・コメント・ローカルの会話・承認・PR を結ぶ、27 個）だけです。ほかの組を使うなら、登録の引数 `--tools` か、設定で足します（組の一覧は [道具の組](mcp.md#道具の組tools)）。
+
+```toml
+[mcp]
+tools = ["core", "time", "view"]   # ["all"] で全部。--tools を付けて起動すると、こちらは使わない
+```
+
+```sh
+claude mcp add -s user asana -- asagao mcp --tools core,time,view
+```
+
+`tools = []`（空）や知らない名前では、サーバーは起動しません。
+
 ## AI のコメントの末尾に 1 行を付ける（任意）
 
 AI（MCP のクライアントと `cli:agent`）が Asana に書くコメントの末尾に、決まった 1 行を付けます。読む人に「人が書いたものではない」と分かるようにするためです。既定では付けません。
@@ -210,7 +225,7 @@ text = "cut"   # 長い文（説明・コメント・本文）の書き方: cut�
 | `target` | 書いたもの（`kind`・`gid`・`name`）。`asagao api` は `kind` が `api`、`name` が方法とパス（`PUT /tasks/123`。`?` から後と本文は書かない） |
 | `changes` | 欄ごとの前と後（`{"due_on":{"before":"…","after":"…"}}`） |
 | `item` | 付けた・外したもの（タグ・フォロワーなど） |
-| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded`・`not_allowed`（MCP サーバーの [`--allow-write`](mcp.md#書き込みを絞るallow-write) で許していない）など |
+| `reason` | `code` と `message`（英語）。`failed`・`discarded`・`refused` のとき。`code` は `gone`・`rejected`・`offline`・`user_discarded`・`not_allowed`（MCP サーバーの [`--allow-write`](mcp.md#書き込みを絞るallow-write) で許していない）・`tool_not_listed`（MCP サーバーの [`--tools`](mcp.md#道具の組tools) で出していない組の道具）など |
 | `note` | 補い（`changes_cut` など） |
 | `verified` | 送れたか分からなかったものを、次の同期で照合して送れていたと確かめた |
 

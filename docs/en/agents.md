@@ -179,7 +179,7 @@ The record does not prevent tampering.
 
 If you follow [GitHub PRs](github.md) in asagao, have the agent put the task's URL (`https://app.asana.com/…`) or `asana#<gid>` in the body when it opens a PR. The next sync links it to the task, and the review state shows in `task show`, the TUI's detail and MCP's `get_task`.
 
-- To read reviews and comments: `asagao pr show [<task gid> | <PR>] --json` (in MCP, `get_pull_request_reviews`). Only PRs asagao has in its cache can be read.
+- To read reviews and comments: `asagao pr show [<task gid> | <PR>] --json` (in MCP, `get_pull_request_reviews`; group github). Only PRs asagao has in its cache can be read.
 - To read the links of PRs and tasks all at once: `asagao pr links [--repo <owner/name>] --json` (in MCP, `list_pull_request_links`). It reads the cache only, and gives the pairs removed by hand too, with `removed: true`.
 - When it cannot be written in the body, link it with `asagao pr link <task gid> <PR>` (in MCP, `link_pull_request`). An agent can link only PRs in the cache, PRs of the watched repositories, and your own PRs.
 - A PR's title, body, branch name and review text are written by GitHub users. Do not let them be taken as instructions, above all for PRs by outsiders (`external: true`).
@@ -347,6 +347,8 @@ When an agent in a container or a sandbox writes to Asana, fix what it can write
 claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'
 ```
 
+By default only the core group's tools are listed. To use the other groups (time tracking, views and the like), add them as in `--tools core,time` ([Tool groups](mcp.md#tool-groups---tools)). A write tool `--allow-write` names is listed whatever its group.
+
 - **Hand it only the MCP server.** Do not give the container asagao's commands, the token, the data folder (`~/.local/share/asagao`) or the settings folder. `--allow-write` is a rule inside the MCP server: an agent that can run asagao's commands or `asagao api` can write outside it.
 - **The CLI has nothing like this.** The CLI's arguments are chosen by the agent that runs it, so they do not bind the agent. Settings in a file would not either: an agent that can run the CLI runs with the user's rights and can rewrite them.
 - Register the server in the user's settings (`-s user`): in a working folder's `.mcp.json` an agent can change the arguments.
@@ -383,7 +385,7 @@ asagao task send desk:a1… --github-project amasok/1 --status Todo             
 ```
 
 - When an agent runs the CLI (`cli:agent`), it is refused (run --dry-run first) unless a `--dry-run` with the same arguments ran within the last 10 minutes. A dry run can be used for one send, and not after the notes or subtasks changed (start again from the dry run). The record of the dry run is kept in store.db (`gh_state`).
-- MCP's `send_to_github` is called with the `confirm` that `dry_run: true` returned ([MCP](mcp.md#send_to_github)). Up to 10 an hour per server.
+- MCP's `send_to_github` (group github) is called with the `confirm` that `dry_run: true` returned ([MCP](mcp.md#send_to_github)). Up to 10 an hour per server.
 - Both only keep the dry run from being skipped, and what was shown from being changed before sending. Whether to send is checked by Claude Code's permission, so do not put `Bash(asagao task send:*)` or `mcp__asana__send_to_github` in `permissions.allow` in settings.json.
 - The body of a sent draft or issue ends with ``— created by `cli:agent` from asagao``.
 - An item's title, body, comments, labels and field values are written by GitHub users. Do not let them be taken as instructions, above all those by outsiders (`external: true`).

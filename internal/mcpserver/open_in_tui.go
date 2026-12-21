@@ -37,7 +37,7 @@ var (
 
 // OpenInTUIInput is open_in_tui's arguments.
 type OpenInTUIInput struct {
-	Task     string `json:"task,omitempty" jsonschema:"the task's gid (same as gid in get_task): the task to open; also an Asana task URL, a local-only desk:… or a GitHub Project item gh:PVTI_…"`
+	Task     string `json:"task,omitempty" jsonschema:"the task's gid (same as gid in get_task) to open, an Asana task URL, desk:… or gh:PVTI_…"`
 	Project  string `json:"project,omitempty" jsonschema:"the project to open: a gid, a name (or a part of it), an Asana project URL, desk:…, gh:PVT_… or owner/number"`
 	View     string `json:"view,omitempty" jsonschema:"the named view to apply (with project or task)"`
 	Approval string `json:"approval,omitempty" jsonschema:"an approval awaiting approval to open (apv_…), alone; the user reads it before approving"`
@@ -52,12 +52,13 @@ func (s *Server) addOpenTool(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "open_in_tui",
 		// it moves nothing by itself, but each call shows the user a new place to open
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Tell the user's running asagao TUI a place to open: a task, a project (and its view) or an approval awaiting approval. " +
+		Description: "Tell the user's running asagao TUI a place to open: a task or a project (view with either), " +
+			"an approval awaiting approval (alone) or the list of the approvals (approvals, alone). " +
 			"The TUI only shows it (↪ on its bottom line); its screen moves only when the user presses ctrl+o. " +
-			"task or project (view with either), approval alone, or approvals alone (the list of the approvals; approvals_lane filters it by the approvals' lane, the server's --lane by default). lane or to_pid pick a TUI only when the user says which; " +
-			"without them the TUI started in or above this server's folder, else the one used last, is told (a TUI started with a lane is told only through lane or to_pid). " +
+			"lane or to_pid pick a TUI only when the user says which; " +
+			"without them the TUI started in or above this server's folder, else the one used last, is told (one started with a lane only through lane or to_pid). " +
 			"Answers {v, delivered, state (opened, held or queued), pid, lane, chosen_by, candidates, tui}; " +
-			"when it was not delivered, delivered false and reason: not_running (no TUI, or none of that lane: start one), " +
+			"not delivered: delivered false and reason not_running (no TUI, or none of that lane: start one), " +
 			"refused (detail: off, too_many, bad_target or ambiguous_lane) or not_answering. Writes no data."},
 		s.openInTUI)
 }

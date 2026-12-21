@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/xdg"
 )
 
@@ -111,6 +112,12 @@ func (c AgentConfig) ExpandedExchangeDir() string {
 	return filepath.Clean(d)
 }
 
+// keySafe reports whether s (a key or an action of [keys]) can be shown as it is: no
+// control character (a tab neither) and nothing else termsafe takes out.
+func keySafe(s string) bool {
+	return termsafe.Safe(s) && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
 // KeyBindings returns [keys] as action -> keys.
 func (c Config) KeyBindings() (map[string][]string, error) {
 	out := map[string][]string{}
@@ -131,10 +138,11 @@ func (c Config) KeyBindings() (map[string][]string, error) {
 		}
 		for _, k := range out[action] {
 			// A key is shown in the header, the footer and the help: a control character
-			// there would reach the terminal (#308). The key is quoted, not printed.
-			if strings.IndexFunc(k, unicode.IsControl) >= 0 {
+			// there would reach the terminal (#308), and so would what termsafe takes out
+			// besides (bidi controls, U+2028/2029, tag characters). The key is quoted, not printed.
+			if !keySafe(k) {
 				name := action
-				if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+				if !keySafe(name) {
 					name = strconv.Quote(name)
 				}
 				return nil, fmt.Errorf("keys.%s: key %q has a control character", name, k)
@@ -173,6 +181,10 @@ type MCPConfig struct {
 	// UploadDirs are folders (besides the current folder, ~/Downloads and ~/Desktop) whose
 	// files the MCP tool upload_attachment may send to Asana. "~/" is the home folder.
 	UploadDirs []string `toml:"upload_dirs"`
+	// Tools are the groups and tools asagao mcp lists (Issue #314) when --tools is not
+	// given: nil when [mcp] tools is not written (core then), an empty list when it is
+	// written empty (an error).
+	Tools *[]string `toml:"tools,omitempty"`
 }
 
 // ExpandedUploadDirs returns [mcp] upload_dirs with "~" replaced by the home folder.

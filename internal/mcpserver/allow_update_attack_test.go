@@ -48,6 +48,14 @@ func TestCheckUpdateArgsEveryField(t *testing.T) {
 		if name == "gid" || name == "dry_run" || name == "confirm" {
 			continue
 		}
+		if name == "add_local_projects" || name == "remove_local_projects" { // (Issue #313: never refused)
+			var in UpdateTaskInput
+			in.AddLocalProjects, in.RemoveLocalProjects = []string{"x"}, []string{"x"}
+			if err := mustAllow(t, "update_task:name").checkUpdateArgs(in); err != nil {
+				t.Errorf("%s under update_task:name: %v", name, err)
+			}
+			continue
+		}
 		var in UpdateTaskInput
 		for i := range rt.NumField() {
 			if n, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ","); n == name {

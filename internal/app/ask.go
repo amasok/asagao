@@ -472,6 +472,7 @@ type askWords struct {
 	tree, treeLine, deskLine, lineDesc, notFetchedBelow, deeper, overLimit              string
 	omitDone, omitOpen, project, projectDesk, projectDesc, projectDescCut               string
 	section0, sectionNone, completedHead, projectLine, subtaskCount                     string
+	linksHead, linkLine, linkMissing                                                    string // Issue #313
 
 	// The conversation so far (Issue #262).
 	historyNote, historyHead, historyOmitted, turnQuestion, turnAnswer, turnCut string
@@ -626,6 +627,7 @@ func askWordsIn(l i18n.Lang) askWords {
 		section0: tAskSection0.In(l), sectionNone: tAskSectionNone.In(l),
 		completedHead: tAskCompletedHead.In(l), projectLine: tAskProjectLine.In(l),
 		subtaskCount: tAskSubtaskCount.In(l),
+		linksHead:    tAskLinksHead.In(l), linkLine: tAskLinkLine.In(l), linkMissing: tAskLinkMissing.In(l),
 
 		historyNote: tAskHistoryNote.In(l), historyHead: tAskHistoryHead.In(l),
 		historyOmitted: tAskHistoryOmitted.In(l), turnQuestion: tAskTurnQuestion.In(l),

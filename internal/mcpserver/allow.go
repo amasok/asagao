@@ -53,6 +53,48 @@ var pullOnlyHidden = map[string]bool{
 	"create_task_from_template": true, "create_project_from_template": true, "duplicate_project": true,
 }
 
+// approvalHidden are the write tools a server whose writes waited for approval when it
+// started does not list (Issue #314, design.md 4): with approvals required they are
+// refused whatever their arguments (resolve_outbox: app.RefuseWhenApproving; the others
+// write Asana at once, approval.ErrDirect). They are refused by name, writing nothing.
+var approvalHidden = map[string]bool{
+	"resolve_outbox": true, "create_task_from_template": true, "create_project_from_template": true,
+	"duplicate_project": true,
+}
+
+// refuseApprovalHidden is the answer to a call of a tool approvalHidden hides, by name
+// (design.md 4): the refusal the tool itself gives with approvals required, without
+// calling it, and its refused line as then. When the writes no longer wait for approval,
+// it adds that restarting the server lists the tool. nil: the call goes on.
+func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolRequest) *mcp.CallToolResult {
+	// a tool not registered (the plan's) stays unknown to the SDK, as before
+	if !s.approvalNoted || call.Params == nil || !approvalHidden[call.Params.Name] || !slices.Contains(s.registered, call.Params.Name) {
+		return nil
+	}
+	tool := call.Params.Name
+	err := app.ErrApprovalDirect
+	if tool == "resolve_outbox" {
+		err = app.ErrApprovalRequired
+	}
+	notes := &auditNotes{}
+	ctx = s.auditCall(ctx, tool, s.Lane, notes)
+	text := localize(s.Lang, err).Error()
+	if !s.approvalRequired() {
+		text += " " + tNoteApprovalNoLonger.In(s.Lang)
+	}
+	if _, remote := remoteWriteTools[tool]; !remote {
+		// resolve_outbox: auditDone writes no line for it (as its --pull-only refusal)
+		s.refused(ctx, tool, "", call, err, nil)
+	}
+	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
+		text += "\n" + note
+	}
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+}
+
+var tNoteApprovalNoLonger = i18n.New("(承認必須でなくなったので、サーバーを起動し直すと出ます)",
+	"(Writes no longer require approval: restarting the server lists this tool.)")
+
 // PullOnlyError is a call of a tool --pull-only hides (pullOnlyHidden): nothing was
 // written. It is readmodel.ErrPullOnly (RefusalCode: pull_only).
 type PullOnlyError struct{ Tool string }
@@ -110,6 +152,11 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 // name the task or say how to write, not what changes (lane, Issue #303: the approval's
 // label, which addTool takes).
 var updateTaskAlways = []string{"gid", "dry_run", "confirm", laneArg}
+
+// updateTaskLocalOnly are the arguments of update_task written on this computer only
+// (Issue #313, design.md 3.2): never sent, so any allowance of update_task brings them too,
+// and --allow-write does not name them.
+var updateTaskLocalOnly = []string{"add_local_projects", "remove_local_projects"}
 
 // fieldArgs are the arguments of update_task that take fields after "=".
 var fieldArgs = []string{"custom_fields", "append_custom_fields"}
@@ -175,6 +222,9 @@ func ParseAllowWrite(values []string) (*WriteAllow, error) {
 		}
 		if slices.Contains(updateTaskAlways, arg) {
 			return nil, i18n.Errorf(tErrAllowAlways, raw)
+		}
+		if slices.Contains(updateTaskLocalOnly, arg) {
+			return nil, i18n.Errorf(tErrAllowLocalOnly, raw)
 		}
 		if !slices.Contains(updateTaskArgs(), arg) {
 			return nil, i18n.Errorf(tErrAllowUnknownArg, raw, arg, strings.Join(allowableArgs(), ", "))
@@ -260,14 +310,16 @@ func checkAllowTool(raw, tool string) error {
 
 // allowableArgs are the arguments of update_task --allow-write may name.
 func allowableArgs() []string {
-	return slices.DeleteFunc(updateTaskArgs(), func(a string) bool { return slices.Contains(updateTaskAlways, a) })
+	return slices.DeleteFunc(updateTaskArgs(), func(a string) bool {
+		return slices.Contains(updateTaskAlways, a) || slices.Contains(updateTaskLocalOnly, a)
+	})
 }
 
 // readTools are the tools the read-only server registers, sync aside: only to say why
 // --allow-write does not take one (a test keeps it right).
 var readTools = map[string]bool{
 	"list_tasks": true, "search_tasks": true, "get_task": true, "get_local_thread": true, "get_attachment": true,
-	"list_projects": true, "list_users": true, "get_project": true, "get_project_brief": true,
+	"list_projects": true, "list_users": true, "get_project": true,
 	"list_my_sections": true, "list_tags": true, "sync_status": true, "get_pull_request_reviews": true, "list_pull_request_links": true,
 	"list_inbox": true, "list_goals": true, "get_goal": true, "list_portfolios": true, "get_portfolio": true,
 	"list_saved_searches": true, "run_saved_search": true, "get_context": true, "list_time_entries": true,
@@ -415,7 +467,11 @@ func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
 		return tErrFieldNotAllowed.F(l, e.Tool, strconv.Quote(termsafe.String(e.Field)), termsafe.String(e.FieldID),
 			e.Allow.argSummary(l, e.Arg))
 	case len(e.Args) > 0:
-		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), e.Allow.argsSummary(l))
+		allowed := e.Allow.argsSummary(l)
+		if e.Tool != "update_task" { // (send_to_asana's include_links)
+			allowed = e.Allow.Summary(l)
+		}
+		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), allowed)
 	}
 	return tErrWriteNotAllowed.F(l, e.Tool, e.Allow.Summary(l))
 }
@@ -436,7 +492,8 @@ func (a *WriteAllow) checkUpdateArgs(in UpdateTaskInput) error {
 	var refused []string
 	for i := range t.NumField() {
 		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
-		if name == "" || name == "-" || v.Field(i).IsZero() || slices.Contains(updateTaskAlways, name) {
+		if name == "" || name == "-" || v.Field(i).IsZero() || slices.Contains(updateTaskAlways, name) ||
+			slices.Contains(updateTaskLocalOnly, name) {
 			continue
 		}
 		if a.args[name] != nil || name == "append_separator" && a.args["append_custom_fields"] != nil {
@@ -549,6 +606,18 @@ func (a *WriteAllow) createAllowed(kind app.CreateKind, fields []app.FieldValue)
 		}
 	}
 	return nil
+}
+
+// checkIncludeLinks refuses send_to_asana's include_links unless a allows putting an
+// existing Asana task in another project: move_task, or update_task's add_projects (or
+// all of update_task). The Asana tasks a local project lists by reference are put in the
+// new Asana project, which allowing send_to_asana alone does not allow (as batchAllow
+// checks each write as its own tool). A nil a allows it.
+func (a *WriteAllow) checkIncludeLinks(includeLinks bool) error {
+	if a == nil || !includeLinks || a.AllowsTool("move_task") || a.tools["update_task"] || a.args["add_projects"] != nil {
+		return nil
+	}
+	return &WriteNotAllowedError{Tool: "send_to_asana", Allow: a, Args: []string{"include_links"}}
 }
 
 // onThisServer is the sentence update_task's description ends with when a narrows it to

@@ -49,7 +49,7 @@ func (s *Server) comments(ctx context.Context) *app.Comments {
 // the server starts, as ReadOnly is). agentFooterDesc is said by add_comment and
 // update_comment whatever the settings (Issue #248).
 const (
-	agentFooterDesc      = "If the user's settings set a footer for agent comments ([write] agent_comment_footer), asagao adds it as the last line; do not write it yourself (it is not added twice)."
+	agentFooterDesc      = "asagao adds the user's footer for agent comments ([write] agent_comment_footer), if set, as the last line: do not write it yourself."
 	requiredInstructions = `
 - This server requires a confirm token for the custom fields of Asana tasks (update_task's custom_fields and append_custom_fields)
   and for comments on Asana (add_comment, update_comment, delete_comment): always call with dry_run: true first, show the user

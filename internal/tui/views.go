@@ -254,9 +254,6 @@ func flowViews(ctx context.Context, l i18n.Lang, st *app.UseCases, project strin
 	for _, v := range vs {
 		lv := loadedView{saved: v}
 		f := readmodel.SavedView{Project: v.Project, Name: v.Name, Mode: v.Mode, Status: v.Status, Where: v.Where}
-		if app.LocalOnly(project) { // (a local project's: always its local tasks, design.md 3.2)
-			f.Where = ""
-		}
 		f.Columns, lv.missing.columns = flowColumns(v.Columns, choices)
 		for _, t := range v.Tags {
 			g, name, ok := findTag(tags, t)
@@ -537,7 +534,7 @@ func (m *Model) currentView() readmodel.SavedView {
 		Fields:    fieldStrings(m.list.fieldFilters),
 		Assignees: gidsOf(m.list.assigneeFilters),
 		GroupBy:   m.list.grouping.Stored(),
-		Where:     m.list.where.name(), // (a view's project is one where it applies)
+		Where:     m.whereOfList().name(), // (a view's project is one where it applies)
 	}
 	if m.list.tagsAll && len(m.list.tagFilters) > 1 {
 		v.TagMatch = "all"
@@ -549,7 +546,10 @@ func (m *Model) currentView() readmodel.SavedView {
 		}
 	}
 	if m.deskViews() { // only what a local project's view can have (#284 design.md 3.2)
-		v.Tags, v.Fields, v.Assignees, v.TagMatch, v.GroupBy, v.Where = nil, nil, nil, "", "", ""
+		v.Tags, v.Fields, v.Assignees, v.TagMatch, v.GroupBy = nil, nil, nil, "", ""
+		if m.list.localWhere == whereAll { // (local or asana: its references, Issue #313)
+			v.Where = ""
+		}
 		if v.Columns != nil {
 			v.Columns = deskColumns(v.Columns)
 		}
@@ -612,7 +612,9 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	}
 	m.mode = viewMode(max(0, slices.Index(readmodel.ViewModes, orDefault(lv.flow.Mode, readmodel.ViewModes[0]))))
 	m.list.filter = filterMode(max(0, slices.Index(readmodel.ViewStatuses, orDefault(lv.flow.Status, readmodel.ViewStatuses[0]))))
-	if !app.LocalOnly(project) { // (a local project's view leaves the Asana projects' where as it is)
+	if app.LocalOnly(project) { // (its own: the Asana projects' stays as it is, Issue #313)
+		m.list.localWhere = whereOf(lv.flow.Where)
+	} else {
 		m.list.where = whereOf(lv.flow.Where)
 	}
 	m.list.tagFilters = slices.Clone(lv.narrow.tags)

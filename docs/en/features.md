@@ -8,7 +8,7 @@ Features you can use from any of the TUI, the CLI and MCP. Custom types, time tr
 | [Time tracking](#time-tracking) | Paid (from Advanced) | `space h` | `time` | `*_time_entry` |
 | [Templates](#templates) | Depends on the plan | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [Saved searches](#saved-searches) | Any | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
-| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` / `list_tasks`' `view` |
+| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` (group view; [Tool groups](mcp.md#tool-groups---tools)) / `list_tasks`' `view` |
 
 ## Custom types
 
@@ -150,8 +150,8 @@ columns = ["due"]
 ```
 
 - It takes `mode` (all four), `status` (all five) and `columns` `due` or `none` only. Local tasks have no assignees, tags or custom fields, so `tags`, `tag_match`, `assignees`, `fields` and `group_by` cannot be set (the CLI and MCP refuse them and write nothing).
-- It always shows the local tasks, so `where` is not written: the CLI's `--where local` and MCP's `where: "local"` are taken and not written; `all` and `asana` are errors.
-- A hand-written file whose local project's view has a key it cannot have, even a default (`tag_match = "any"`, `assignees = ["any"]`, `where = "all"`), is an error as a whole (the file is not rewritten). The error names the key, to fix by hand.
+- `where` is `local` (the local tasks only) or `asana` (only the Asana tasks [listed in it by reference](local.md#listing-asana-tasks-by-reference)); without it, both. The CLI's `--where all` and MCP's `where: "all"` are taken and not written; `github` is an error. The TUI chooses it in `f`'s where, kept apart from the Asana projects' one.
+- A hand-written file whose local project's view has a key it cannot have, even a default (`tag_match = "any"`, `assignees = ["any"]`), is an error as a whole (the file is not rewritten). The error names the key, to fix by hand.
 - A name that both an Asana project and a local project have is the Asana project's; give the local one by its `desk:…` gid.
 - A local project has at most 20 views too, counted in the file's 500.
 - Deleting a local project, or sending it to Asana, keeps its views ([Deleting and restoring](local.md#deleting-and-restoring), [Sending](local.md#sending-to-asana)). `views list` shows them as "(not found)" or "(sent to Asana)" (`--json`: `missing: true`, and `sent: true` for a sent one), and `views rm --project desk:… <name>` deletes them. A project that is not there, or was sent, takes no new view.

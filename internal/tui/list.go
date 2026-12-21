@@ -38,6 +38,9 @@ type listState struct {
 	// (narrow.go: several of each, Issue #240; the tags and the assignees by gid)
 	filter filterMode
 	where  listWhere // whose tasks: only where they mix (whereApplies, Issue #270)
+	// localWhere is where's of the local projects (their local tasks, the Asana ones listed
+	// by reference; Issue #313), kept apart: Asana's "Asana だけ" does not empty them
+	localWhere listWhere
 	// deskAssignee and deskDeps narrow the local-only tasks by their own assignee ("me",
 	// "agent", "none"; "" all) and their links ("blocked", "blocking", "blocking_agent"),
 	// where local-only tasks are listed (deskFilterApplies, Issue #296)

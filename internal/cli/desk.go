@@ -49,6 +49,11 @@ type sendResult struct {
 	// SubtaskProjects the projects subtasks were put in to have theirs (Issue #151 段 4).
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
 	SubtaskProjects []readmodel.DeskSubtaskProject `json:"subtask_projects,omitempty"`
+	// LinksAdded are the Asana tasks listed in a local project by reference put in the
+	// Asana project too (--include-links); LinksDropped how many were taken off without
+	// that, not being in the cache (Issue #313).
+	LinksAdded   []string `json:"links_added,omitempty"`
+	LinksDropped int      `json:"links_dropped,omitempty"`
 	// the send waits for the user's approval (Issue #246)
 	approvalFields
 }
@@ -270,6 +275,12 @@ func (a *app) printSend(cmd *cobra.Command, out sendResult, text string) error {
 	if len(out.Kept) > 0 {
 		fmt.Fprintln(w, tSentKept.F(a.lang, len(out.Kept)))
 	}
+	if len(out.LinksAdded) > 0 {
+		fmt.Fprintln(w, tSentLinksAdded.F(a.lang, len(out.LinksAdded)))
+	}
+	if out.LinksDropped > 0 {
+		fmt.Fprintln(w, tSentLinksDropped.F(a.lang, out.LinksDropped))
+	}
 	for _, sp := range out.SubtaskProjects {
 		fmt.Fprintln(w, termsafe.String(tSentSubtaskProject.F(a.lang, sp.TaskName, sp.ProjectName)))
 	}
@@ -293,6 +304,7 @@ func (a *app) pushSend(cmd *cobra.Command, st *Local, out sendResult, done strin
 	for _, m := range out.Moved {
 		targets = append(targets, m.To)
 	}
+	targets = append(targets, out.LinksAdded...)      // (after the moved: their gids stay)
 	if f, line, ok := a.awaiting(ctx, st, done); ok { // nothing of it can be sent (Issue #246)
 		out.approvalFields = f
 		return a.printSend(cmd, out, line)
@@ -455,9 +467,9 @@ func (a *app) reportCopy(cmd *cobra.Command, st *Local, from string, res readmod
 
 func (a *app) projectSendCmd() *cobra.Command {
 	var team string
-	var withComments bool
+	var withComments, withLinks bool
 	cmd := &cobra.Command{
-		Use:   "send <local-project> [--team <team>] [--with-comments]",
+		Use:   "send <local-project> [--team <team>] [--with-comments] [--include-links]",
 		Short: "Turn a local project, with its tasks, into an Asana project (online only; only when the user asks)",
 		Long: "Create a local-only project in Asana as a new project, and send its sections and tasks (with subtasks) up (online only).\n" +
 			"Comments go up only with --with-comments. If it stops halfway, running it again sends the rest.\n" +
@@ -478,7 +490,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 				return err
 			}
 			if a.dryRun {
-				return a.projectSendPreview(cmd, st, g, withComments)
+				return a.projectSendPreview(cmd, st, g, withComments, withLinks)
 			}
 			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
@@ -488,17 +500,19 @@ func (a *app) projectSendCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("--team: %w", err)
 			}
-			res, err := d.SendProject(ctx, usecase.DeskSendProjectInput{GID: g, Team: teamGID, IncludeComments: withComments}, s)
+			res, err := d.SendProject(ctx, usecase.DeskSendProjectInput{GID: g, Team: teamGID, IncludeComments: withComments,
+				IncludeLinks: withLinks}, s)
 			if err != nil && res.ProjectGID == "" {
 				return err
 			}
-			out := sendResult{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true}
+			out := sendResult{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true,
+				LinksAdded: res.LinksAdded, LinksDropped: res.LinksDropped}
 			done := tProjectSent.F(a.lang, res.ProjectGID)
 			if err != nil {
 				out.Note = tSendNotePartial.F(a.lang, i18n.Message(a.lang, err))
 				done = tProjectSentPart.F(a.lang, done, i18n.Message(a.lang, err))
 			}
-			if len(out.Moved) == 0 {
+			if len(out.Moved)+len(out.LinksAdded) == 0 {
 				return a.printSend(cmd, out, done)
 			}
 			return a.pushSend(cmd, st, out, done)
@@ -506,12 +520,14 @@ func (a *app) projectSendCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&team, "team", "", "Team to create the Asana project in (gid or name; part of the name is enough)")
 	cmd.Flags().BoolVar(&withComments, "with-comments", false, "Send the local comments too (kept local when omitted)")
+	cmd.Flags().BoolVar(&withLinks, "include-links", false,
+		"Also put the Asana tasks listed in it by reference into the new Asana project, in the section of the same name (only taken off when omitted)")
 	return a.addDryRunFlag(cmd)
 }
 
 // projectSendPreview is project send --dry-run: the project and its tasks, as they would
 // be made in Asana.
-func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withComments bool) error {
+func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withComments, withLinks bool) error {
 	ctx := cmd.Context()
 	v, _, err := st.App.Query().DeskProjectDetail(ctx, g)
 	if err != nil {
@@ -539,6 +555,25 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 		return err
 	}
 	planned = append(planned, depsPlanned(a.lang, p.DeskSendDeps)...)
+	// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
+	var found int
+	if p.Links, found, err = st.App.Desk(time.Now).ProjectSendLinks(ctx, g); err != nil {
+		return err
+	}
+	if p.Links > 0 {
+		p.LinksIncluded = withLinks
+		switch {
+		case !withLinks:
+			planned = append(planned, plannedChange{Kind: "desk_unlink_task", Description: tPlanLinksNotSent.F(a.lang, p.Links), LocalOnly: true})
+		default: // those not found are taken off, not added
+			if found > 0 {
+				planned = append(planned, plannedChange{Kind: "add_project", Description: tPlanLinksIncluded.F(a.lang, found, v.Name)})
+			}
+			if found < p.Links {
+				planned = append(planned, plannedChange{Kind: "desk_unlink_task", Description: tPlanLinksMissing.F(a.lang, p.Links-found), LocalOnly: true})
+			}
+		}
+	}
 	return a.printDryRun(cmd, dryRunResult{Planned: planned, Send: p})
 }
 
@@ -582,7 +617,7 @@ func (a *app) projectRmCmd() *cobra.Command {
 			}
 			if a.json {
 				return a.printJSON(projectDeleteResult{ProjectGID: g, Name: projectRowName(del.Rows), Sections: len(del.Rows.Sections),
-					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), LocalOnly: true, Backup: del.BackupPath, Note: tNoteLocalOnly.In(a.lang)})
+					Tasks: len(del.Rows.Tasks), Comments: len(del.Rows.Comments), Links: len(del.Rows.Links), LocalOnly: true, Backup: del.BackupPath, Note: tNoteLocalOnly.In(a.lang)})
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintln(w, tProjectRemoved.F(a.lang, deskRowsSummary(a.lang, del.Rows), tLocalOnlyDone.In(a.lang)))
@@ -601,6 +636,7 @@ type projectDeleteResult struct {
 	Sections   int    `json:"sections"`
 	Tasks      int    `json:"tasks"`
 	Comments   int    `json:"comments"`
+	Links      int    `json:"links,omitempty"` // Asana tasks listed in it by reference (Issue #313)
 	LocalOnly  bool   `json:"local_only"`
 	Sent       bool   `json:"sent"`
 	Backup     string `json:"backup"`
@@ -616,6 +652,9 @@ func projectRowName(rows readmodel.DeskRows) string {
 
 // deskRowsSummary says what a delete of a local project takes, in l: 「名前」（タスク 3 件・コメント 1 件）.
 func deskRowsSummary(l i18n.Lang, rows readmodel.DeskRows) string {
+	if len(rows.Links) > 0 {
+		return tDeskRowsSummaryLinks.F(l, projectRowName(rows), len(rows.Tasks), len(rows.Comments), len(rows.Links))
+	}
 	return tDeskRowsSummary.F(l, projectRowName(rows), len(rows.Tasks), len(rows.Comments))
 }
 

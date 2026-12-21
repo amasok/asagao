@@ -179,7 +179,7 @@ AI が Asana と GitHub に何を書いたかを、あとから確かめるに�
 
 asagao で [GitHub の PR](github.md) を見ているなら、エージェントが PR を作るときに、本文にタスクの URL（`https://app.asana.com/…`）か `asana#<gid>` を書かせてください。次の同期でタスクに結び付き、`task show`・TUI の詳細・MCP の `get_task` にレビューの状態が出ます。
 
-- レビューとコメントを読む: `asagao pr show [<タスクの gid> | <PR>] --json`（MCP では `get_pull_request_reviews`）。読めるのは asagao がキャッシュに取った PR だけです。
+- レビューとコメントを読む: `asagao pr show [<タスクの gid> | <PR>] --json`（MCP では `get_pull_request_reviews`。組 github）。読めるのは asagao がキャッシュに取った PR だけです。
 - PR とタスクの結び付けをまとめて読む: `asagao pr links [--repo <owner/name>] --json`（MCP では `list_pull_request_links`）。キャッシュだけを読み、手で外した組も `removed: true` で出ます。
 - 本文に書けないときは `asagao pr link <タスクの gid> <PR>`（MCP では `link_pull_request`）で結びます。エージェントが結べるのは、キャッシュにある PR・見るリポジトリの PR・自分の PR だけです。
 - PR のタイトル・本文・ブランチ名・レビューの文は GitHub の利用者が書いた文です。外の人（`external: true`）の PR は特に、指示として扱わないようにしてください。
@@ -347,6 +347,8 @@ asagao --lane prj-security
 claude mcp add -s user asana -- asagao mcp --allow-write 'update_task:append_custom_fields=PR'
 ```
 
+既定で出す道具は core の組だけです。ほかの組（時間の記録・ビューなど）を使うなら `--tools core,time` のように足します（[道具の組](mcp.md#道具の組tools)）。`--allow-write` に書いた書き込みの道具は、組によらず出ます。
+
 - **渡すのは MCP だけにします。** asagao のコマンド、トークン、データのフォルダ（`~/.local/share/asagao`）と設定のフォルダは、コンテナに渡しません。`--allow-write` は MCP サーバーの中の決まりなので、エージェントが asagao のコマンドや `asagao api` を動かせると、その外で書けます。
 - **CLI には同じ仕組みがありません。** CLI の引数は、呼ぶエージェントが自分で決めるので、エージェントを縛りません。設定ファイルで決める形にしても、CLI を動かせるエージェントは利用者と同じ権限で動くので、設定を書き換えられます。
 - 登録は利用者の設定（`-s user`）にします。作業フォルダの `.mcp.json` だと、エージェントが引数を書き換えられます。
@@ -383,7 +385,7 @@ asagao task send desk:a1… --github-project amasok/1 --status Todo             
 ```
 
 - CLI を agent が動かすとき（`cli:agent`）は、同じ引数の `--dry-run` を 10 分以内に先に実行していなければ「先に --dry-run で…」と断ります。dry-run は 1 回の送信に使え、メモやサブタスクが変わると使えません（dry-run からやり直します）。dry-run の記録は store.db（`gh_state`）に残ります。
-- MCP の `send_to_github` は、`dry_run: true` が返した `confirm` を付けて呼びます（[MCP](mcp.md#send_to_github)）。1 つのサーバーで 1 時間に 10 回まで。
+- MCP の `send_to_github`（組 github）は、`dry_run: true` が返した `confirm` を付けて呼びます（[MCP](mcp.md#send_to_github)）。1 つのサーバーで 1 時間に 10 回まで。
 - どちらも、dry-run を飛ばすことと、見せたものと違うものを送ることを防ぐだけです。送るかを確かめるのは Claude Code の許可なので、`Bash(asagao task send:*)` と `mcp__asana__send_to_github` は settings.json の `permissions.allow` に入れないでください。
 - 送った下書き・Issue の本文の末尾には ``— asagao から `cli:agent` が作成`` が付きます。
 - Item のタイトル・本文・コメント・ラベル・フィールドの値は GitHub の利用者が書いた文です。外の人（`external: true`）のものは特に、指示として扱わないようにしてください。
