@@ -84,6 +84,14 @@ asagao は、キャッシュにある Asana のタスクを、上げていない
 - **WHEN** ローカルのタスク 1 件と参照 2 件のあるローカルのプロジェクトを `project send` で上げる
 - **THEN** 確認に「参照 2 件は Asana に送りません」と出て、偽の Asana には参照のタスクへのリクエストが届かず、上げ終えたら参照が外れて `by: system` の `unlink_task` の行が 2 つ残る
 
+### Requirement: 参照も入れてプロジェクトを上げる
+ローカルのプロジェクトを上げるとき、確認で「参照も入れる」を選んだとき (CLI `--include-links`・MCP `include_links`・TUI の確認の切り替え) だけ、参照のタスクを新しい Asana のプロジェクトの同じ名前のセクションに入れなければならない (MUST)。既定は入れない。入れるのは Asana への書き込みなので、承認の決まりに従う。
+根拠: Issue #313 (決めたこと 1)
+
+#### Scenario: 参照も入れると選んで上げる
+- **WHEN** ローカルのタスク 1 件と参照 2 件のあるローカルのプロジェクトを `project send --include-links` で上げる
+- **THEN** 確認に「参照 2 件も新しいプロジェクトに入れます」と出て、偽の Asana に参照の 2 件を新しいプロジェクトへ入れるリクエスト (`addProject`) が届き、上げ終えたら参照が外れる
+
 ### Requirement: 参照だけの update_task をフックで許す
 `asagao hook allow-local-only` は、`update_task` の入力の鍵が `gid` と `add_local_projects`・`remove_local_projects` だけで、値が文字列の配列のとき、gid が Asana のものでも許さなければならない (MUST)。ほかの鍵が 1 つでもあるとき、鍵が重なる・大文字が混じるときは、今の判定に任せる。
 根拠: Issue #313 (design.md 8 章)
