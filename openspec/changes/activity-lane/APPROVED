@@ -1,0 +1,5 @@
+2026-12-22 ユーザー承認
+
+決めたこと:
+- MCP の行の lane は、道具の引数 lane を優先する (引数を取らない道具は起動の lane)
+- 承認の行 (sent・rejected・failed・held) すべてに、承認待ちの lane を付ける
