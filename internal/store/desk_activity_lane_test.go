@@ -65,6 +65,36 @@ func TestDeskActivityLaneNotOnSystemRows(t *testing.T) {
 	}
 }
 
+// 5: the unlink_task rows asagao writes by system while an entry point of a lane sends a
+// local project (dropProjectLinks turns w.by to the system) carry no lane.
+func TestDeskActivityLaneNotOnSystemUnlink(t *testing.T) {
+	ctx := desk.WithLane(context.Background(), "prj-c")
+	s, p, _, _ := linkStore(t)
+	_, err := s.DeskLink(ctx, []string{"1301", "1302"}, p, "", desk.ByTUI, testNow)
+	must(t, err)
+	_, err = s.DeskClaimProjectSend(ctx, p, desk.ByTUI, testNow)
+	must(t, err)
+	must(t, s.DeskProjectSentWith(ctx, p, "777", true, desk.ByTUI, testNow))
+	_, err = s.DeskDropProjectLinks(ctx, p, []string{"1301"}, desk.ByTUI, testNow)
+	must(t, err)
+	acts, err := s.DeskActivity(context.Background(), 0, 0)
+	must(t, err)
+	unlinks, laned := 0, 0
+	for _, a := range acts {
+		if a.Action == string(desk.ActionUnlinkTask) {
+			unlinks++
+			if a.By != desk.BySystem || a.Lane != "" {
+				t.Fatalf("unlink row = %+v", a)
+			}
+		} else if a.Lane == "prj-c" {
+			laned++ // (the entry point's own rows: the links, the send)
+		}
+	}
+	if unlinks == 0 || laned == 0 {
+		t.Fatalf("unlink_task rows %d, the entry point's %d: %+v", unlinks, laned, acts)
+	}
+}
+
 // 6: a row from before the column has none; a lane put in the column by hand that is not
 // a lane reads as none.
 func TestDeskActivityLaneRead(t *testing.T) {

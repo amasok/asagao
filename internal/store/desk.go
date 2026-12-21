@@ -123,9 +123,15 @@ func (w *deskWrite) logRow(r activityRow) error {
 	if err != nil {
 		return err
 	}
+	// the system's rows have no lane, whatever changed w.by on the way; an approval's has
+	// the approval's (Issue #315, design 4.2)
+	lane := readLane(w.lane)
+	if w.by == desk.BySystem && r.approvalID == "" {
+		lane = ""
+	}
 	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, sent_to,
 		approval_id, approval_kind, approval_edited, lane) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
-		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, readLane(w.lane)); err != nil {
+		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
