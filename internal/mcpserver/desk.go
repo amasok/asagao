@@ -414,6 +414,11 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 	if in.IncludeSubtasks != nil && !*in.IncludeSubtasks {
 		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectSubtasks)
 	}
+	// include_links puts existing Asana tasks in the new project: --allow-write must
+	// allow that too (a dry run is refused alike, as the send would be)
+	if err := s.AllowWrite.checkIncludeLinks(in.IncludeLinks); err != nil {
+		return nil, SendToAsanaOutput{}, err
+	}
 	if in.DryRun {
 		// what the send would refuse (Issue #296): a task the user must check
 		if err := s.usecases(ctx).Desk(s.Now).CheckAgentSendProject(ctx, in.GID); err != nil {

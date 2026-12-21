@@ -541,6 +541,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - `gid`・`dry_run`・`confirm` は、`update_task` を少しでも許せば使えます。`append_separator` は `append_custom_fields` を許せば使えます。`add_missing_options`（欄に選択肢を足す。プロジェクトの欄の定義を変える）は、`custom_fields` を許しただけでは使えず、`update_task:add_missing_options` と書いたときだけ使えます。
 - `create_task` を許しても、その `resource_subtype`・`custom_fields` は `update_task` の同じ引数の許可に従います（`update_task` を道具ごと許していれば全部）。`resource_subtype` には `update_task:resource_subtype`（カスタムタイプなら `update_task:custom_type` も）、フィールドには `update_task:custom_fields=<欄>` が要ります。許していなければ、何も作らずに `create_task: …` で断ります。ローカルのタスク（`local_only: true`）を種類付きで作るときも同じです。
 - `copy_to_local` と `send_to_asana` を許したサーバーでは、`resource_subtype` を許していなくても、Asana のマイルストーンを写して上げればマイルストーンを作れます（この 2 つは上げるもの・写すもの全部を任せる道具です。ローカルのカスタムフィールドの値を上げるのと同じ扱い）。
+- `send_to_asana` の `include_links`（ローカルのプロジェクトが参照で並べている Asana のタスクを、新しい Asana のプロジェクトに入れる）は、`move_task` か `update_task:add_projects`（か `update_task` 全部）も許したときだけ使えます。`send_to_asana` だけなら、`dry_run` でも `include_links` を挙げて断り、断ったことを記録に残します。
 - `write_batch` は、`write_batch` を名前で許したときだけ出ます（5 つの道具を許しただけでは出ません）。許すと、`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を、それぞれの許可の範囲で使えます。範囲の外の件があれば、何件目かを言って何も書きません。
 - `custom_fields` と `append_custom_fields` は別々に許します。`append_custom_fields=PR` だけなら PR の欄に足せますが、上書きと消去はできません。
 - 欄は名前か gid で書き、カンマで区切ります（前後の空白は除きます）。名前にカンマを含む欄は gid で書きます。`--allow-write` の値そのものはカンマで割りません（1 つの値に 1 つの許可）。

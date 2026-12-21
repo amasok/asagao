@@ -467,7 +467,11 @@ func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
 		return tErrFieldNotAllowed.F(l, e.Tool, strconv.Quote(termsafe.String(e.Field)), termsafe.String(e.FieldID),
 			e.Allow.argSummary(l, e.Arg))
 	case len(e.Args) > 0:
-		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), e.Allow.argsSummary(l))
+		allowed := e.Allow.argsSummary(l)
+		if e.Tool != "update_task" { // (send_to_asana's include_links)
+			allowed = e.Allow.Summary(l)
+		}
+		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), allowed)
 	}
 	return tErrWriteNotAllowed.F(l, e.Tool, e.Allow.Summary(l))
 }
@@ -602,6 +606,18 @@ func (a *WriteAllow) createAllowed(kind app.CreateKind, fields []app.FieldValue)
 		}
 	}
 	return nil
+}
+
+// checkIncludeLinks refuses send_to_asana's include_links unless a allows putting an
+// existing Asana task in another project: move_task, or update_task's add_projects (or
+// all of update_task). The Asana tasks a local project lists by reference are put in the
+// new Asana project, which allowing send_to_asana alone does not allow (as batchAllow
+// checks each write as its own tool). A nil a allows it.
+func (a *WriteAllow) checkIncludeLinks(includeLinks bool) error {
+	if a == nil || !includeLinks || a.AllowsTool("move_task") || a.tools["update_task"] || a.args["add_projects"] != nil {
+		return nil
+	}
+	return &WriteNotAllowedError{Tool: "send_to_asana", Allow: a, Args: []string{"include_links"}}
 }
 
 // onThisServer is the sentence update_task's description ends with when a narrows it to
