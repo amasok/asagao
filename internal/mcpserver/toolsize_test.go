@@ -27,10 +27,11 @@ const (
 // budgetTools are the limits of the largest tools (description and input schema).
 // update_task's is 9 tenths of what it was when stage 2 began (7,923, with #313's
 // add_local_projects and remove_local_projects), not design-text.md's first 6,500.
+// search_tasks' is as close to its size (2,594) as the others', not the first 3,500.
 var budgetTools = map[string]int{
 	"list_tasks":   7000,
 	"update_task":  7100,
-	"search_tasks": 3500,
+	"search_tasks": 2700,
 	"write_batch":  3000,
 	"create_task":  2800,
 }
