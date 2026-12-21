@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// Asana tasks listed in local projects by reference (Issue #313, openspec/changes/local-link
+// Asana tasks listed in local projects by reference (Issue #313, openspec/changes/archive/2026-12-21-local-link
 // design.md 5・6・9 章): the rows (⇢), listing them (~), taking them off, and keeping the keys
 // of a local project's screen (m, H / L, space Z) off the paths that move or delete in Asana.
 // Which way a key goes is decided by what the row is (a local task, a reference, an Asana

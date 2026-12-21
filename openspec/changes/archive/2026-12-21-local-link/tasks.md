@@ -33,4 +33,4 @@
 - [x] 3.4 `internal/tui/view.go`: 詳細の「⌂ ローカル」の行。`f` の置き場所をローカルのプロジェクトでも効かせる
 - [x] 3.5 文書: `docs/local.md`・`docs/cli.md`・`docs/mcp.md`・`docs/tui.md`・`docs/features.md`・`docs/sync.md` と `docs/en/` の同じファイル
 - [x] 3.6 テスト: design-tests.md の 16
-- [ ] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive local-link -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive local-link -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

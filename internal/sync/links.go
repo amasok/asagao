@@ -9,7 +9,7 @@ import (
 )
 
 // refetchLinks looks again for the Asana tasks listed in local projects by reference that
-// the cache no longer has (Issue #313, openspec/changes/local-link design.md 7 章): at
+// the cache no longer has (Issue #313, openspec/changes/archive/2026-12-21-local-link design.md 7 章): at
 // most desk.MaxLinkChecks of them each sync, those looked for longest ago first, by gid
 // (POST /batch). Those Asana gives are stored (and so listed again as they are); those it
 // does not (404, 403) stay missing, looked for again later. Offline, or without a valid

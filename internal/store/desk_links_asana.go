@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Asana tasks listed in local projects by reference (Issue #313, openspec/changes/local-link
+// Asana tasks listed in local projects by reference (Issue #313, openspec/changes/archive/2026-12-21-local-link
 // design.md 2 章): a row of desk_links shows an Asana task (in the cache when it is listed)
 // in a section of a local project, after the local tasks of that section, by position.
 // Nothing of it is sent to Asana. The task's name is kept in desk_anchors (anchorTask), so

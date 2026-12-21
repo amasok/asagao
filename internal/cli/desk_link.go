@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// task link / task unlink (Issue #313, openspec/changes/local-link design.md 3.1): list
+// task link / task unlink (Issue #313, openspec/changes/archive/2026-12-21-local-link design.md 3.1): list
 // Asana tasks in local projects by reference, on this computer only.
 
 var (

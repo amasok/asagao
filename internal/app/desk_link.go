@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// Listing Asana tasks in local projects by reference (Issue #313, openspec/changes/local-link
+// Listing Asana tasks in local projects by reference (Issue #313, openspec/changes/archive/2026-12-21-local-link
 // design.md 2・3 章): on this computer only, never sent to Asana (no outbox, no approval).
 
 // The most tasks one task link (or unlink) takes, and the most places one update_task's

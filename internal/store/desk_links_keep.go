@@ -12,7 +12,7 @@ import (
 )
 
 // What a delete of a local project keeps of the Asana tasks listed in it by reference,
-// and how a restore puts them back (Issue #313, openspec/changes/local-link design.md 8
+// and how a restore puts them back (Issue #313, openspec/changes/archive/2026-12-21-local-link design.md 8
 // 章); `asagao local export` writes them too.
 
 // deskLinksOrder orders the references of one local project: by section, then position.

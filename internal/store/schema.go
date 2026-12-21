@@ -1017,7 +1017,7 @@ CREATE INDEX desk_task_deps_dependency ON desk_task_deps(dependency_gid);
 ALTER TABLE approvals ADD COLUMN lane TEXT NOT NULL DEFAULT '';
 `,
 	// 44: Asana tasks listed in local projects by reference (Issue #313,
-	// openspec/changes/local-link design.md 2.3): task_gid (an Asana task) shows in
+	// openspec/changes/archive/2026-12-21-local-link design.md 2.3): task_gid (an Asana task) shows in
 	// project_gid's section_gid (desk: gids), after its local tasks, by position. One row
 	// per task and local project. asana_projects are the task's Asana projects as last seen
 	// (what the sync fetches for it), checked_at when a missing one was last fetched again.

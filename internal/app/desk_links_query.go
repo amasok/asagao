@@ -11,7 +11,7 @@ import (
 )
 
 // Reading the Asana tasks listed in local projects by reference (Issue #313,
-// openspec/changes/local-link design.md 4 章).
+// openspec/changes/archive/2026-12-21-local-link design.md 4 章).
 
 // withLinks adds to local (the local tasks of in's local project, as DeskTasks read them)
 // the Asana tasks listed in it by reference: read from the cache (ListTasks with their

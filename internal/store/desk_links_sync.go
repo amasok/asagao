@@ -13,7 +13,7 @@ import (
 )
 
 // Keeping the Asana tasks listed in local projects by reference fresh (Issue #313,
-// openspec/changes/local-link design.md 7 章): the sync reads desk_links through these
+// openspec/changes/archive/2026-12-21-local-link design.md 7 章): the sync reads desk_links through these
 // only. The Asana projects the referenced tasks were last seen in are synced (at most
 // desk.MaxLinkSyncProjects, those with the most references first), the references whose
 // task left the cache are fetched again by gid, and what the sync saw of the referenced
