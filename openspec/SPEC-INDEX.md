@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.js… | 42 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 46 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -36,7 +36,7 @@
 
 ## agent-support — agent-support Specification
 
-Claude Code などの AI エージェントに asagao を使わせるための振る舞いの基準 (Issue #3)。作業の文脈を書く `.asana.json` の探し方と使い方、書き込み系 CLI の `--dry-run` (ストアの写しの上で試す)、MCP の `get_context` と定型プロンプト、`agent-guide`、MCP の道具名に付ける接頭辞 (`--tool-prefix`、Issue #258) とフックでのその扱い、エージェントに何も送らせない形 (`sync` の `pull_only`、`asagao mcp --pull-only`、Issue #272)、同期で分かった自分の Asana のタスクの変更をエージェントが外から読み・待つ入り口 (`task changes`・`list_task_changes`・`watch` の `source: "asana"` と `--sync`、Issue #279)、承認待ちにした書き込みの結果をエージェントが `watch` で待つことと、読む行をプロジェクトで絞る `--project`・`projects` (Issue #292)、MCP の instructions と `agent-guide` でローカルのタスクの担当と前提の使い方 (人に頼むときは担当を自分にする、など。Issue #296) を伝えること、MCP の `open_in_tui` で利用者の動いている TUI に開く先を知らせる (届けるだけで、画面は利用者が移す。Issue #297) ことを書く。道具ごとの読み書きの中身や書き込みの許可 (`--allow-write`・承認) の細部はここでは扱わない。今の実装は `internal/repoctx`、`internal/app/workcontext.go`、`internal/cli` (dryrun.go、agentguide.go)、`internal/mcpserver/agent.go`・`toolnames.go`。
+Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`)、TUI に開く先を知らせる `open_in_tui`。 道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
 
 - .asana.json を探す
 - .asana.json の検査
@@ -80,6 +80,10 @@ Claude Code などの AI エージェントに asagao を使わせるための�
 - まとめと理由と人の書き換えを案内する
 - ローカルの担当と前提の使い方を案内する
 - MCP の open_in_tui
+- MCP の道具を組に分けて既定では core だけを出す
+- 出していない道具を呼ばれたら断る
+- 承認必須のサーバーはどの引数でも断る道具を出さない
+- 既定の道具の一覧と instructions の大きさに上限を置く
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 

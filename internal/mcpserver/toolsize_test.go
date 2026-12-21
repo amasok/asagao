@@ -16,7 +16,7 @@ import (
 )
 
 // The limits of what the default server (core only, no approval, no prefix, no --out-dir)
-// says (Issue #314, openspec/changes/mcp-tool-groups/design-text.md 2). A change that
+// says (Issue #314, openspec/changes/archive/2026-12-21-mcp-tool-groups/design-text.md 2). A change that
 // goes over one either shortens what it adds or raises the limit with the reason in its
 // design.
 const (

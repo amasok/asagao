@@ -20,7 +20,7 @@
 - [x] 2.2 `internal/mcpserver/register.go`: list_tasks・search_tasks の説明 (filterListsNote・GitHub Projects の文を list_tasks だけに)、search_tasks の `inputSchemaWith` の上書きで list_tasks と同じ引数の説明を短く。`tasks.go` の `ListInput`・`SearchInput`・`UpdateTaskInput`・`CreateTaskInput` の `jsonschema` タグ、`batch.go` の `writeBatchDesc` と `writes` の説明 (design-text.md 4 章)
 - [x] 2.3 `internal/mcpserver/toolsize_test.go` (新): `TestToolListBudget` (design-text.md 5 章)。`instructions_test.go` (新): 安全の鍵と組の段落 (design-text.md 6 章)
 - [x] 2.4 文書: `docs/mcp.md` の「## instructions」を既定の全文と組ごとの段落に、英語版。`TestDocsHaveInstructions` を直す
-- [ ] 2.5 リリースノートの文案 (下) を、リーダーに報告で渡す
+- [x] 2.5 リリースノートの文案 (下) を、リーダーに報告で渡す
 
 ## リリースノートの文案 (v0.15.0、Changes の先頭)
 
@@ -28,4 +28,4 @@
   - A write tool named by `--allow-write` is listed whatever its group, so servers registered with `--allow-write` keep the tools they allow.
   - get_project_brief is merged into get_project (`brief`, with `state`).
   - When writes require approval, resolve_outbox, create_task_from_template, create_project_from_template and duplicate_project are not listed (they were always refused there).
-  - The server instructions and the largest tool descriptions are shorter (by default about 4,500 characters of instructions instead of 7,100, and 47,000 characters of tool descriptions and schemas instead of 88,000).
+  - The server instructions and the largest tool descriptions are shorter (by default about 4,400 characters of instructions instead of 7,100, and 46,800 characters of tool descriptions and schemas instead of 88,000).

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The groups of the tools (Issue #314, openspec/changes/mcp-tool-groups/design.md 1, 2):
+// The groups of the tools (Issue #314, openspec/changes/archive/2026-12-21-mcp-tool-groups/design.md 1, 2):
 // every tool is in exactly one group, and `asagao mcp` lists only the groups (and tools)
 // --tools or [mcp] tools names; core alone by default. A tool not listed is refused by
 // name (refuseNotListed).
