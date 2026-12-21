@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: MCP の道具を組に分けて既定では core だけを出す
-MCP サーバーのすべての道具は、ちょうど 1 つの組 (core・project・local・template・time・tag・view・agent_chat・inbox・attachment・comment_edit・github・outbox・goal) に入らなければならない (MUST)。組の表は `internal/mcpserver` の 1 か所に置き、登録した道具が表に無ければテストが失敗する。`asagao mcp` は、`--tools` (くり返しても `,` でつないでもよい) か config.toml の `[mcp] tools` に書いた組と道具だけを一覧に出す。`--tools` があれば設定は使わない。どちらも無ければ core の組だけを出す。`all` はすべての組。知らない名前・空の値・`--tool-prefix` の付いた名前・無くした道具の名前では起動しない (終了コード 1)。
+MCP サーバーのすべての道具は、ちょうど 1 つの組 (core・project・local・template・time・tag・view・agent_chat・inbox・attachment・comment_edit・github・outbox・goal) に入らなければならない (MUST)。組の表は `internal/mcpserver` の 1 か所に置き、登録した道具が表に無ければテストが失敗する。`asagao mcp` は、`--tools` (くり返しても `,` でつないでもよい) か config.toml の `[mcp] tools` に書いた組と道具だけを一覧に出す (`--allow-write` に書いた書き込みの道具は組によらず足す)。`--tools` があれば設定は使わない。どちらも無ければ core の組だけを出す。`all` はすべての組。知らない名前・空の値・`--tool-prefix` の付いた名前・無くした道具の名前では起動しない (終了コード 1)。
 根拠: 実装で書く (design.md 1・2 章)
 
 #### Scenario: 何も書かずに起動する
@@ -37,7 +37,7 @@ MCP サーバーは、登録したうえで組で出していない道具を名�
 - **THEN** 道具のエラーで、get_project の `brief` を読むよう案内される
 
 ### Requirement: 承認必須のサーバーはどの引数でも断る道具を出さない
-書き込みが承認必須で起動した MCP サーバーは、承認必須ではどの引数でも断られる道具 (resolve_outbox・create_task_from_template・create_project_from_template・duplicate_project) を、`--tools all` でも一覧に出してはならない (MUST NOT)。名前で呼ばれたら、今と同じ承認の断りを、ハンドラを呼ばずに返す。
+書き込みが承認必須で起動した MCP サーバーは、承認必須ではどの引数でも断られる道具 (resolve_outbox・create_task_from_template・create_project_from_template・duplicate_project) を、`--tools all` でも一覧に出してはならない (MUST NOT)。名前で呼ばれたら、今と同じ承認の断りを、ハンドラを呼ばずに返す (`--pull-only` と重なる道具は、今どおり `pull_only` の断りを先に返す)。
 根拠: 実装で書く (design.md 4 章)
 
 #### Scenario: 承認必須で全部の組を出す
