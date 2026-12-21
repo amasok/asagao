@@ -1,10 +1,49 @@
 package tui
 
 import (
+	"context"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/domain/desk"
 )
+
+// 10 章の 1: a local task deleted with the keys (the real path through m.ctx) is a row of
+// the TUI's lane; a TUI without a lane writes none.
+func TestTUIKeyWriteCarriesItsLane(t *testing.T) {
+	for _, lane := range []string{"prj-a", ""} {
+		st := fixtureStore(t)
+		deskNotes(t, st)
+		d := onStore(st, Deps{Now: func() time.Time { return testNow }, Lane: lane})
+		d.App = d.App.WithDesk(desk.ByTUI, t.TempDir())
+		testStores.Store(d.App, st)
+		h := &harness{t: t, m: New(context.Background(), d)}
+		h.send(tea.WindowSizeMsg{Width: 160, Height: 40})
+		h.run(h.m.Init())
+		h.openDeskProject("作業メモ")
+		h.selectTaskNamed("来週の発表")
+		h.key(" ", "Z")
+		h.choose("消す")
+		acts, err := st.DeskActivity(context.Background(), 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, a := range acts {
+			if a.Action == string(desk.ActionDeleteTask) {
+				found = true
+				if a.By != desk.ByTUI || a.Lane != lane {
+					t.Errorf("lane %q: row = %+v", lane, a)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("lane %q: no delete row (status %q): %+v", lane, h.m.status, acts)
+		}
+	}
+}
 
 // Issue #315 in the TUI (openspec/changes/activity-lane design.md 10 章の 1): the writes made
 // under the TUI's context carry its lane (--lane, "" when not well formed).
