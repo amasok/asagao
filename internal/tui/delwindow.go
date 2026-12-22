@@ -395,6 +395,10 @@ func (m *Model) updateVerbWindows(msg tea.Msg) (tea.Cmd, bool) {
 		return m.onActLoaded(msg), true
 	case actStepMsg:
 		return m.onActStep(msg), true
+	case filterLoadedMsg:
+		m.onFilterLoaded(msg)
+	case fieldsOfMsg:
+		m.showFieldOf(msg)
 	case bulkDeleteMsg:
 		m.showBulkDelete(msg)
 	case bulkFollowersMsg:

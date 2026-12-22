@@ -123,6 +123,16 @@ func (m *Model) renderMenuPane(bodyH int) string {
 
 // --- layout ---
 
+// sidebarAway reports whether the sidebar is not drawn: hidden, or (verbs) the board, the
+// timeline or the calendar has the whole width until esc goes to the sidebar (boards 3-3,
+// 3-4 and 3-5). Only the first is remembered.
+func (m *Model) sidebarAway() bool { return m.hideSidebar || m.wideForm() && m.focus != paneSidebar }
+
+// wideForm reports whether a layout that takes the sidebar's place is shown (verbs).
+func (m *Model) wideForm() bool {
+	return m.verbs() && (m.boardActive() || m.timelineActive() || m.calendarActive())
+}
+
 // paneWidths returns the outer widths of sidebar, list and detail (0 = hidden).
 func (m *Model) paneWidths() (int, int, int) {
 	if m.zoom {
@@ -137,7 +147,7 @@ func (m *Model) paneWidths() (int, int, int) {
 		return 0, m.width, 0
 	}
 	side := sidebarWidth
-	if m.hideSidebar {
+	if m.sidebarAway() {
 		side = 0
 	}
 	rest := m.width - side
@@ -165,8 +175,8 @@ func (m *Model) bodyHeightWith(footer string) int {
 func (m *Model) sidebarRows() int { return max(1, m.bodyHeight()-3) }
 
 func (m *Model) listHeight() int {
-	h := m.height - m.headerHeight() - 1 - 3 // header (and tabs), footer, borders, title
-	if m.timelineActive() && !m.zoom {
+	h := m.height - m.headerHeight() - 1 - 3         // header (and tabs), footer, borders, title
+	if m.timelineActive() && !m.zoom && !m.verbs() { // (verbs: the days are the title's line)
 		h -= 2 // the timeline's month and day rows
 	}
 	return max(1, h)
@@ -360,6 +370,10 @@ func (m *Model) boardWidth() int {
 func (m *Model) renderBody(h int) string {
 	sw, lw, dw := m.paneWidths()
 	projects := tPaneProjects.In(m.lang)
+	if m.overviewPaneShown() && sw > 0 { // (overviewpane.go, whatever the form)
+		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, true)
+		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderOverviewPane(m.width-sw, h))
+	}
 	if m.calendarActive() && !m.zoom {
 		if m.narrow() {
 			if m.focus == paneSidebar {
@@ -456,11 +470,6 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // titledPane is dotPane with right, dim, on the right of the title where both fit whole.
 func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
-	borderColor := m.st.muted
-	if focused {
-		borderColor = m.st.accent
-	}
-	content := make([]string, 0, h-2)
 	titleStyle := m.st.paneTitle
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
 		titleStyle = m.st.localHead
@@ -469,6 +478,17 @@ func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h
 	if gap := inner - ansi.StringWidth(head) - ansi.StringWidth(right); right != "" && gap >= 2 {
 		head += strings.Repeat(" ", gap) + m.st.dim.Render(right)
 	}
+	return m.headedPane(head, lines, w, h, focused)
+}
+
+// headedPane is a bordered box of exactly w×h with head, already styled, as its first line.
+func (m *Model) headedPane(head string, lines []string, w, h int, focused bool) string {
+	inner := max(1, w-4)
+	borderColor := m.st.muted
+	if focused {
+		borderColor = m.st.accent
+	}
+	content := make([]string, 0, h-2)
 	content = append(content, head)
 	for i := 0; i < h-3; i++ {
 		line := ""
@@ -558,8 +578,11 @@ func (m *Model) renderHeader() string {
 	if m.search.query != "" {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
-	if n := len(m.list.marked); n > 0 && m.verbs() {
-		left += "  " + m.st.today.Render(tHeadMarked.N(l, n, n))
+	if m.verbs() { // (its own words: seeinghead.go)
+		scopeName, left = " "+m.headName(), "" // (its status is in the overview)
+		for _, s := range m.headWords() {
+			left += "  " + s
+		}
 	}
 	syncPart := m.headerStatus()
 	var counts []string
@@ -671,6 +694,13 @@ func (m *Model) renderFooterLines() string {
 	}
 	if m.search.active {
 		m.search.input.SetWidth(max(10, m.width-4))
+		if m.verbs() { // (what tab found, or its keys: seeinghead.go)
+			below := m.hintLine(m.searchHints(), windowHints, m.width)
+			if m.status != "" {
+				below = ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+			}
+			return m.search.input.View() + "\n" + below
+		}
 		return m.search.input.View()
 	}
 	if q, ok := m.bulkFooter(); ok && !m.verbs() {
@@ -1050,7 +1080,7 @@ func (m *Model) listLines(w, h int) []string {
 	// above the top row, the header of the first axis it is under when that is off the top
 	// (design 3.1)
 	if p := m.stickyParent(m.list.offset); p >= 0 && h > 1 {
-		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(headerText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
+		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(m.headingText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
 		h--
 	}
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:min(len(m.list.rows), m.list.offset+h)])

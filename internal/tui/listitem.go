@@ -240,6 +240,10 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title
 		item := *t
 		item.Name, ghParts = githubRowName(m.lang, t, cols)
+		if m.verbs() { // (board 8-4: which it is comes under its title)
+			item.Name = t.Name
+			ghParts = append([]string{strings.TrimSpace(githubRef(m.lang, t.GitHub))}, ghParts...)
+		}
 		t = &item
 	}
 	dim := m.st.dim
@@ -286,7 +290,11 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 		word(c.text, dim)
 	}
 	if cols == nil || shows(cols.items, cardItemDue) { // (a project's list: when it is shown)
-		word(shortDue(m.lang, t.DueOn, m.deps.Now()), m.listDueStyle(t, today))
+		due := shortDue(m.lang, t.DueOn, m.deps.Now())
+		if due == "" && m.verbs() && cols != nil && t.GitHub == nil && !t.Place.IsDesk() {
+			due = tDueNone.In(m.lang) // (board 2-1)
+		}
+		word(due, m.listDueStyle(t, today))
 	}
 	word(m.taskContext(t, depth), dim)
 	for _, p := range ghParts {

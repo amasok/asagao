@@ -628,7 +628,7 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	m.search.input.Reset()
 	m.focus = paneList
 	m.tl.follow = ""
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 	m.chooseView(project, lv.saved.Name)
 	vc := viewColumns{project: project, view: lv.saved.Name}
@@ -849,11 +849,13 @@ const (
 	viewSaveNew viewSaveKind = iota
 	viewSaveOverwrite
 	viewSaveDelete
+	viewSaveRename // (verbs: viewwindow.go)
 )
 
 type viewSavedMsg struct {
 	project string
 	name    string
+	to      string // viewSaveRename: its new name
 	kind    viewSaveKind
 	err     error
 }
@@ -979,6 +981,7 @@ func (m *Model) deleteView(name string) tea.Cmd {
 
 func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 	l, name := m.lang, termsafe.String(msg.name)
+	framed := m.onFrameSaved(msg)
 	if msg.err != nil {
 		switch {
 		case msg.kind != viewSaveNew && errors.Is(msg.err, app.ErrViewNotFound):
@@ -986,7 +989,7 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 		default:
 			m.status = tViewSaveFailed.F(l, termsafe.String(i18n.Message(l, msg.err)))
 		}
-		if msg.kind == viewSaveNew && msg.project == m.viewsProject() && m.prompt.mode == promptNone {
+		if msg.kind == viewSaveNew && !framed && msg.project == m.viewsProject() && m.prompt.mode == promptNone {
 			m.openPrompt(promptViewName) // the name again, to change it
 			m.prompt.input.SetValue(msg.name)
 			m.prompt.input.CursorEnd()
@@ -1006,6 +1009,15 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 			break
 		}
 		m.status = tViewOverwritten.F(l, name)
+	case viewSaveRename: // (chosen, and its own columns, under its new name)
+		if m.vw.chosen[msg.project] == msg.name {
+			m.chooseView(msg.project, msg.to)
+		}
+		if vc, ok := m.list.viewCols[msg.project]; ok && vc.view == msg.name {
+			vc.view = msg.to
+			m.setViewCols(vc)
+		}
+		m.status = tFrameRenamed.F(l, termsafe.String(msg.to))
 	case viewSaveDelete:
 		if m.vw.chosen[msg.project] == msg.name {
 			delete(m.vw.chosen, msg.project)
@@ -1021,7 +1033,21 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 // viewTabsShown reports whether the tabs' line is drawn under the header: the project open
 // has views and neither search words nor a saved search are shown.
 func (m *Model) viewTabsShown() bool {
-	return len(m.viewsHere()) > 0 && m.search.query == "" && m.list.saved == nil
+	return !m.verbs() && len(m.viewsHere()) > 0 && m.search.query == "" && m.list.saved == nil
+}
+
+// headView is the view shown, for the header of verbs, which has no tabs (board 3-2): its
+// digit and name, with * once something else than it is shown ("": none).
+func (m *Model) headView() string {
+	i, changed := m.activeView()
+	if i < 0 || m.search.query != "" {
+		return ""
+	}
+	s := viewTabName(i, one(m.viewsHere()[i].saved.Name), 24)
+	if changed {
+		s += "*"
+	}
+	return s
 }
 
 // headerHeight is the lines above the panes: the header, and the tabs when shown.

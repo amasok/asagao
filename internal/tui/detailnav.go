@@ -112,7 +112,7 @@ func (m *Model) inDetail() bool { return (m.focus == paneDetail || m.zoom) && m.
 // actionTask is the task that actions apply to: the task shown in the detail view while it
 // has focus, otherwise the list selection.
 func (m *Model) actionTask() *readmodel.TaskSummary {
-	if m.act != nil { // (what the window open is about, whatever the cursor is on now)
+	if m.act != nil && m.act.ofTask() { // (what the window open is about, whatever the cursor is on now)
 		return m.act.target()
 	}
 	if m.inDetail() {

@@ -474,6 +474,11 @@ func (m *Model) readTyped() tea.Cmd {
 func (m *Model) updateWriteWindow(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
+		if m.frameFocused() && m.act.show.frame.naming && !m.act.show.frame.saving { // (a view's name is a line)
+			m.status = ""
+			m.addViewName(one(strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.TrimSpace(msg.Content))))
+			return nil, true
+		}
 		if !m.writing() {
 			return nil, false
 		}

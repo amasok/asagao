@@ -74,7 +74,7 @@ func (m *Model) showSavedSearchPicker(ss []readmodel.SavedSearch) {
 // applySavedSearch shows the saved search named name (as it is in the file now), or leaves
 // the saved search for clearSavedSearch. The other narrowings start over.
 func (m *Model) applySavedSearch(name string) tea.Cmd {
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 	if name == clearSavedSearch {
 		m.list.saved = nil

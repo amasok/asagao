@@ -144,28 +144,28 @@ func (m *Model) actionTable() []action {
 		// : (y directly): copy the task's (in the sidebar, the project's) URL, link or gid (copy.go, Issue #287)
 		{id: "copy_link", key: ":", shortcut: []string{"y"}, group: groupTask, label: tActCopy.In(l), ctx: ctxTask | ctxSidebar, needTask: true, noTask: (*Model).copyReadyInSidebar, ready: (*Model).copyReady, run: (*Model).openCopyMenu},
 		// view
-		{id: "filter", key: "f", shortcut: []string{"f"}, group: groupView, label: tActFilter.In(l), ctx: ctxAll, run: (*Model).openFilterPicker},
-		{id: "tag_filter", key: "T", shortcut: []string{"T"}, group: groupView, label: tActTagFilter.In(l), ctx: ctxAll, run: (*Model).openTagPicker},
+		{id: "filter", key: "f", shortcut: []string{"f"}, group: groupView, label: tActFilter.In(l), ctx: ctxAll, run: openFilter(seeStatus, (*Model).openFilterPicker)},
+		{id: "tag_filter", key: "T", shortcut: []string{"T"}, group: groupView, label: tActTagFilter.In(l), ctx: ctxAll, run: openFilter(seeTags, (*Model).openTagPicker)},
 		{id: "search_asana", key: "g", group: groupView, label: tActSearchAsana.In(l), ctx: ctxAll, run: (*Model).searchAsana},
-		{id: "saved_search", key: "/", group: groupView, label: tActSavedSearch.In(l), ctx: ctxAll, run: (*Model).openSavedSearchPicker},
-		{id: "field_filter", key: "F", group: groupView, label: tActFieldFilter.In(l), ctx: ctxAll, run: (*Model).openFieldFilterPicker},
-		{id: "assignee_filter", key: "%", group: groupView, label: tActAssigneeFilter.In(l), ctx: ctxAll, run: (*Model).openAssigneeFilterPicker},
+		{id: "saved_search", key: "/", group: groupView, label: tActSavedSearch.In(l), ctx: ctxAll, run: openFilter(seeSaved, (*Model).openSavedSearchPicker)},
+		{id: "field_filter", key: "F", group: groupView, label: tActFieldFilter.In(l), ctx: ctxAll, run: openFilter(seeFields, (*Model).openFieldFilterPicker)},
+		{id: "assignee_filter", key: "%", group: groupView, label: tActAssigneeFilter.In(l), ctx: ctxAll, run: openFilter(seePeople, (*Model).openAssigneeFilterPicker)},
 		{id: "view", key: "v", shortcut: []string{"v"}, group: groupView, label: tActView.In(l), ctx: ctxList | ctxBoard | ctxCalendar, run: func(m *Model) tea.Cmd { return m.viewKey("v") }},
 		{id: "zoom", key: "z", shortcut: []string{"z"}, group: groupView, label: tActZoom.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.viewKey("z") }},
 		// ` : the project's named views (views.go, Issue #242); 1〜9 switch to one (handleKey)
-		{id: "views", key: "`", shortcut: []string{"`"}, group: groupView, label: tActViews.In(l), ctx: ctxList | ctxBoard | ctxCalendar | ctxSidebar, needProject: true, ready: (*Model).viewsReady, run: (*Model).openViewPicker},
+		{id: "views", key: "`", shortcut: []string{"`"}, group: groupView, label: tActViews.In(l), ctx: ctxList | ctxBoard | ctxCalendar | ctxSidebar, needProject: true, ready: (*Model).viewsReady, run: inWindow(func(m *Model) tea.Cmd { return m.openShow(showViews) }, (*Model).openViewPicker)},
 		{id: "group_by", key: "|", shortcut: []string{"|"}, group: groupView, label: tActGroupBy.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openGroupByPicker},
 		// ' : framed cards or one line on the board (boardcard.go, Issue #259)
 		{id: "board_cards", key: "'", shortcut: []string{"'"}, group: groupView, label: tActBoardCards.In(l), ctx: ctxBoard, run: (*Model).toggleBoardCards},
 		// ' : two lines or one line per task in the list (view.go listLines, Issue #290)
 		{id: "list_lines", key: "'", shortcut: []string{"'"}, group: groupView, label: tActListLines.In(l), ctx: ctxList, run: (*Model).toggleListLines},
-		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxList | ctxBoard, needProject: true, run: (*Model).openCardFields},
+		{id: "card_fields", key: `"`, shortcut: []string{`"`}, group: groupView, label: tActCardFields.In(l), ctx: ctxList | ctxBoard, needProject: true, run: inWindow((*Model).openShowFields, (*Model).openCardFields)},
 		{id: "collapse", key: "-", shortcut: []string{"-"}, group: groupView, label: tActCollapse.In(l), ctx: ctxList, run: (*Model).toggleGroup},
 		{id: "collapse_all", key: "_", shortcut: []string{"_"}, group: groupView, label: tActCollapseAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(true) }},
 		{id: "expand_all", key: "+", shortcut: []string{"+", "="}, group: groupView, label: tActExpandAll.In(l), ctx: ctxList, run: func(m *Model) tea.Cmd { return m.setAllGroups(false) }},
 		{id: "sidebar", key: "b", shortcut: []string{"b"}, group: groupView, label: tActSidebar.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("b") }},
-		{id: "wider", key: ">", shortcut: []string{">"}, group: groupView, label: tActWider.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey(">") }},
-		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: tActNarrower.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
+		{id: "wider", key: ">", shortcut: []string{">"}, group: groupView, label: tActWider.In(l), ctx: ctxAll, ready: (*Model).detailWidthKeys, run: func(m *Model) tea.Cmd { return m.layoutKey(">") }},
+		{id: "narrower", key: "<", shortcut: []string{"<"}, group: groupView, label: tActNarrower.In(l), ctx: ctxAll, ready: (*Model).detailWidthKeys, run: func(m *Model) tea.Cmd { return m.layoutKey("<") }},
 		// ¥ too: the JIS keyboard's ¥ key sends ¥ (\ is option+¥); runMenuKey reads ¥ as \
 		{id: "hide_detail", key: "\\", shortcut: []string{"\\", "¥"}, group: groupView, label: tActHideDetail.In(l), ctx: ctxSidebar | ctxList | ctxDetail, ready: (*Model).detailPaneToggleable, run: func(m *Model) tea.Cmd { return m.layoutKey("\\") }},
 		// Z : the list alone on the whole screen, not remembered (layout.go, Issue #306); not
@@ -220,6 +220,9 @@ func (m *Model) actionTable() []action {
 		{id: "change", group: groupVerb, label: tActChange.In(l), ctx: ctxTask, needTask: true, bulk: true, run: func(m *Model) tea.Cmd { return m.openAct(windowSet) }},
 		{id: "move_to", group: groupVerb, label: tActMoveTo.In(l), ctx: ctxTask | ctxSidebar | ctxCalendar, needTask: true, bulk: true, noTask: (*Model).moveToWithoutTask, run: (*Model).openMoveTo},
 		{id: "open_out", group: groupVerb, label: tActOpenOut.In(l), ctx: ctxTask | ctxSidebar, needTask: true, bulk: true, noTask: (*Model).copyReadyInSidebar, run: (*Model).openOut},
+		{id: "narrow", group: groupVerb, label: tActNarrow.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.openFilterWindow(seeStatus) }},
+		{id: "show_as", group: groupVerb, label: tActShow.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.openShow("") }},
+		{id: "write_project", group: groupVerb, label: tActWriteProject.In(l), ctx: ctxSidebar, needProject: true, run: (*Model).openWriteProject},
 		{id: "group_prev", group: groupVerb, label: tActGroupPrev.In(l), ctx: ctxList, ready: (*Model).headingsReady, run: func(m *Model) tea.Cmd { return m.jumpHeading(-1) }},
 		{id: "group_next", group: groupVerb, label: tActGroupNext.In(l), ctx: ctxList, ready: (*Model).headingsReady, run: func(m *Model) tea.Cmd { return m.jumpHeading(1) }},
 	}
@@ -361,6 +364,9 @@ func (m *Model) available() []action {
 // operation (x, a, …), nothing that narrows or arranges a list of tasks; the rest
 // (the layout, sync, the outbox, help, what works anywhere in the project group) stays.
 func deskActivityAction(a action) bool {
+	if a.id == "show_as" { // (the panes: its layouts say they are not for this list)
+		return true
+	}
 	switch a.home {
 	case groupTask:
 		return false

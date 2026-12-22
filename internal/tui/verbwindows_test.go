@@ -23,8 +23,13 @@ import (
 // and the GitHub Project acme/1.
 func verbStore(t *testing.T) *store.Store {
 	t.Helper()
+	return verbStoreOf(t, "web")
+}
+
+func verbStoreOf(t *testing.T, web string) *store.Store {
+	t.Helper()
 	ctx := context.Background()
-	st := boardStore(t)
+	st := boardStoreOf(t, web)
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -35,9 +40,12 @@ func verbStore(t *testing.T) *store.Store {
 		{GID: "high", Name: "高", Color: "red"}, {GID: "mid", Name: "中", Color: "yellow"}, {GID: "low", Name: "低", Color: "blue"}}}
 	size := asana.CustomField{GID: "cf-size", Name: "見積もり", ResourceSubtype: store.CFNumber}
 	team := asana.CustomField{GID: "cf-team", Name: "担当チーム", ResourceSubtype: store.CFText}
-	must(st.ReplaceProjectCustomFields(ctx, "web", []asana.CustomFieldSetting{{CustomField: level}, {CustomField: size}, {CustomField: team}}))
+	if web == seeWeb { // (what cards show and views.toml take digits only)
+		level.GID, size.GID, team.GID = "3001", "3002", "3003"
+	}
+	must(st.ReplaceProjectCustomFields(ctx, web, []asana.CustomFieldSetting{{CustomField: level}, {CustomField: size}, {CustomField: team}}))
 	three := 3.0
-	in := []asana.Membership{{Project: &asana.Ref{GID: "web"}, Section: &asana.Ref{GID: "doing"}}}
+	in := []asana.Membership{{Project: &asana.Ref{GID: web}, Section: &asana.Ref{GID: "doing"}}}
 	login := asana.Task{GID: "login", Name: "ログイン画面の文言を直す", DueOn: "2026-12-22", StartOn: "2026-12-21", Assignee: &asana.Ref{GID: "sato", Name: "佐藤 花子"},
 		PermalinkURL: "https://app.asana.com/0/web/login", Tags: []asana.Ref{{GID: "tag1", Name: "文言"}}, Memberships: in, NumSubtasks: 2,
 		Notes:     "ボタンの文言を「送信」から「ログイン」に直す。英語の画面は「Sign in」にそろえる。",
@@ -86,6 +94,7 @@ func verbStore(t *testing.T) *store.Store {
 			ContentID: "I_" + string(rune('1'+i)), Repo: "acme/web", Number: 10 + i, Title: name, State: "open", Author: "me",
 			Values: map[string]ghmodel.FieldValue{"F_S": {Option: "O_T"}}, UpdatedAt: boardNow}})
 	}
+	w.Items[0].Item.Assignees, w.Items[0].Item.Labels = []string{"sato-hanako"}, []ghmodel.Label{{Name: "enhancement"}}
 	_, err = st.SaveGitHub(ctx, gen, readmodel.GitHubSave{
 		State:    map[string]string{"viewer_login": "me", "viewer_id": "U_me", "fetched_at": boardNow.UTC().Format(time.RFC3339)},
 		Projects: &readmodel.GitHubProjectsSave{Specs: []string{"acme/1"}, Projects: []readmodel.GitHubProjectWrite{w}}}, boardNow)

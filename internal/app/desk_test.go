@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,6 +39,8 @@ type deskEnv struct {
 	uc     *app.UseCases
 	backup string
 	now    time.Time
+	// clockMu guards now in clock: some tests write at the same time.
+	clockMu sync.Mutex
 	// deskCheck is cacheDeskGIDs' own connection and query (made at its first check).
 	deskCheck *deskCheck
 }
@@ -79,6 +82,8 @@ func newDeskEnv(t *testing.T) *deskEnv {
 
 // clock moves a second forward at each reading, so that every write has its own time.
 func (e *deskEnv) clock() time.Time {
+	e.clockMu.Lock()
+	defer e.clockMu.Unlock()
 	e.now = e.now.Add(time.Second)
 	return e.now
 }

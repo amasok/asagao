@@ -157,13 +157,13 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 	}
 	prev := m.boardSelected()
 	switch cmd {
-	case "h", "left":
+	case "h", "left", cmdPrevious:
 		if m.board.col == 0 {
 			m.focus = paneSidebar
 			return m, nil
 		}
 		m.board.col--
-	case "l", "right":
+	case "l", "right", cmdNext:
 		m.board.col = min(m.board.col+1, len(cols)-1)
 	case cmdFirstColumn:
 		m.board.col = 0
@@ -205,6 +205,9 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		page := m.boardRows()
 		d, ok := pageDelta(key, page/2, page)
 		if !ok {
+			if msg := m.movedScreenKey(screenBoard, key); msg != "" {
+				m.status = msg
+			}
 			return m, nil
 		}
 		m.board.row += d
@@ -339,6 +342,27 @@ func (m *Model) renderBoardColumns(w, h int) string {
 			local = 0
 		}
 		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), col.Name, countWithLocal(len(col.tasks), local))
+		if m.verbs() { // (the count on the right, what is below under the cards: board 3-3)
+			title = col.Name
+			right := countWithLocal(len(col.tasks), local)
+			if above > 0 {
+				right += fmt.Sprintf(" ↑%d", above)
+			}
+			if below > 0 && len(lines) < rows {
+				lines = append(lines, m.st.dim.Render(tColBelow.F(m.lang, below)))
+			} else if below > 0 {
+				right += fmt.Sprintf(" ↓%d", below)
+			}
+			if i == m.board.colOffset+visible-1 && i < len(cols)-1 {
+				right += " ›"
+			}
+			if i == m.board.colOffset && i > 0 {
+				title = "‹ " + title
+			}
+			title = ansi.Truncate(title, max(1, inner-2-ansi.StringWidth(right)), "…")
+			panes = append(panes, m.titledPane(title, col.Color, right, lines, colW, h, m.focus == paneList && i == m.board.col))
+			continue
+		}
 		if above > 0 {
 			title += fmt.Sprintf(" ↑%d", above)
 		}
@@ -582,6 +606,7 @@ const (
 	pickAttachment         // the attachment to open (outwindow.go)
 	pickDayMove            // the task of the calendar's day to move to another (movewindow.go)
 	pickBulkDelete         // delete the marked tasks? (delwindow.go)
+	pickFieldOf            // the field whose values to narrow the list by (filterwindow.go)
 )
 
 type pickerItem struct {
@@ -692,6 +717,10 @@ type picker struct {
 	// again when some leave the list
 	del    *bulkDelete
 	rebody func(p *picker)
+	// options are the values of every field (pickFieldOf); only: the field whose values are
+	// listed (pickFieldFilter; "": every field's)
+	options []readmodel.FieldOption
+	only    string
 }
 
 type tagsLoadedMsg struct {
@@ -906,6 +935,9 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch p.kind {
 		case pickDayTask:
 			return m, m.openTaskDetail(item.value)
+		case pickFieldOf:
+			m.fieldOfChosen(p, item)
+			return m, nil
 		case pickDayMove:
 			return m, m.dayMoveChosen(item.value)
 		case pickAttachment:
@@ -1109,6 +1141,28 @@ func (m *Model) moveCard(t readmodel.TaskSummary, axis grouping, g taskGroup) te
 
 // --- keys that switch views ---
 
+// showMode shows the scope open in mode, the same task selected.
+func (m *Model) showMode(mode viewMode) tea.Cmd {
+	selected := m.selectedTask()
+	m.mode = mode
+	if mode == viewTimeline {
+		m.tl.follow = "" // show the selected task's bar
+	}
+	m.focus = paneList
+	m.ensureListVisible() // (the timeline is one line, the list two: the rows' heights changed)
+	if selected != nil {
+		if m.boardActive() {
+			m.selectInBoard(selected.GID)
+		} else {
+			m.selectInList(selected.GID)
+		}
+	}
+	if m.calendarActive() {
+		return m.loadCalendar()
+	}
+	return nil
+}
+
 func (m *Model) viewKey(key string) tea.Cmd {
 	switch key {
 	case "z":
@@ -1129,37 +1183,21 @@ func (m *Model) viewKey(key string) tea.Cmd {
 			m.status = tListOnly.F(m.lang, m.currentScope().name)
 			return nil
 		}
-		selected := m.selectedTask()
 		switch {
 		case m.currentScope().gh != nil: // a GitHub Project: list <-> board only
 			if m.mode == viewBoard {
-				m.mode = viewList
 				m.status = tGitHubListAndBoardOnly.In(m.lang)
-			} else {
-				m.mode = viewBoard
+				return m.showMode(viewList)
 			}
+			return m.showMode(viewBoard)
 		case m.mode == viewCalendar:
-			m.mode = viewList
+			return m.showMode(viewList)
 		case m.mode == viewTimeline || m.currentScope().kind != scopeProject:
-			m.mode = viewCalendar
+			return m.showMode(viewCalendar)
 		case m.mode == viewBoard:
-			m.mode = viewTimeline
-			m.tl.follow = "" // show the selected task's bar
-		default:
-			m.mode = viewBoard
+			return m.showMode(viewTimeline)
 		}
-		m.focus = paneList
-		m.ensureListVisible() // (the timeline is one line, the list two: the rows' heights changed)
-		if selected != nil {
-			if m.boardActive() {
-				m.selectInBoard(selected.GID)
-			} else {
-				m.selectInList(selected.GID)
-			}
-		}
-		if m.calendarActive() {
-			return m.loadCalendar()
-		}
+		return m.showMode(viewBoard)
 	case "t":
 		return m.openTagPicker()
 	case "m":

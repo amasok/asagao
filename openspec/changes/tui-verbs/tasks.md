@@ -70,19 +70,30 @@
 
 板: 3-1・3-2・3-3・3-4・3-5・3-6・8-1・8-3・8-4 (3-flow・8-flow も)
 
-- [ ] 3.1 `f` の窓: `filterwindow.go` (新規)。`narrow.go`・`deskfilter.go`・`searches.go` の選ぶ関数。`f f`、件数
-- [ ] 3.2 `/` の入力中の `tab` で Asana でも探す (`model.go` の検索と、今の `search_asana`)
-- [ ] 3.3 `v` の窓: `viewwindow.go` (新規)。`board.go` の `viewKey`、`grouping.go`、`layout.go` の `layoutKey`・`toggleListZoom`
-- [ ] 3.4 表示する項目とビューの枠: `cardfields.go`・`views.go`。`internal/app` の `Views` に `Rename`、上書きの確かめ
-- [ ] 3.5 頭の行の `[未完了]` を板のとおり括弧なしの `未完了` に。`[ ]` `{ }` と案内、カレンダーの題 (`timeline.go`・`calendar.go`・`board.go`・`view.go`)
-- [ ] 3.6 右の概要: `project_overview.go` の `loadOverview` を止まってから 1 回、`renderOverview`。`e` の窓、`space p o` `l`
-- [ ] 3.7 ゴールとポートフォリオのタブと `o` (`goals.go`)、GitHub の案内 (`ghprojects.go`)
-- [ ] 3.8 テスト: 絞り込みの結果が今のピッカーと同じ (全部の種類の組)、`f f` の後、隠れているタグを `/` で探す、名前の変更で重なり・41 文字・読めない `views.toml`、上書きの `y`、サイドバーを押し続けて Asana に 1 回、オフラインの概要、GitHub で `3` `4` が使えない、ゴールの URL の形
-- [ ] 3.9 板 3-1・3-2・3-3・3-4・3-5・3-6・8-1・8-3・8-4 と描いた画面の照合と差分表
+- [x] 3.1 `f` の窓: `filterwindow.go` (新規)。`narrow.go`・`deskfilter.go`・`searches.go` の選ぶ関数。`f f`、件数
+- [x] 3.2 `/` の入力中の `tab` で Asana でも探す (`model.go` の検索と、今の `search_asana`)
+- [x] 3.3 `v` の窓: `viewwindow.go` (新規)。`board.go` の `viewKey`、`grouping.go`、`layout.go` の `layoutKey`・`toggleListZoom`
+- [x] 3.4 表示する項目とビューの枠: `cardfields.go`・`views.go`。`internal/app` の `Views` に `Rename`、上書きの確かめ
+- [x] 3.5 頭の行の `[未完了]` を板のとおり括弧なしの `未完了` に。`[ ]` `{ }` と案内、カレンダーの題 (`timeline.go`・`calendar.go`・`board.go`・`view.go`)
+- [x] 3.6 右の概要: `project_overview.go` の `loadOverview` を止まってから 1 回、`renderOverview`。`e` の窓、`space p o` `l`
+- [x] 3.7 ゴールとポートフォリオのタブと `o` (`goals.go`)、GitHub の案内 (`ghprojects.go`)
+- [x] 3.8 テスト: 絞り込みの結果が今のピッカーと同じ (全部の種類の組)、`f f` の後、隠れているタグを `/` で探す、名前の変更で重なり・41 文字・読めない `views.toml`、上書きの `y`、サイドバーを押し続けて Asana に 1 回、オフラインの概要、GitHub で `3` `4` が使えない、ゴールの URL の形
+- [x] 3.9 板 3-1・3-2・3-3・3-4・3-5・3-6・8-1・8-3・8-4 と描いた画面の照合と差分表
 
 終わり: `verbs` で `f` `v` と概要が板のとおりに動き、絞り込み・ビュー・覚える表示のデータの形が変わっていない。
 
 ## 4. 詳細のタブと、待っているもの (design-4.md。約 3,500 行。大きければ 4.1〜4.3 と 4.4〜4.9 で担当を替える)
+
+**段 3 からの申し送り**
+
+- `f` と `v` の窓は `filterwindow.go`・`viewwindow.go`。条件もビューも自分では持たず、今の選ぶ関数を呼ぶ。`actWindow` の `turn` は `h` `l` で値を替える行、`open` は選んでも閉じない行
+- 頭の行は `seeinghead.go` の `headName`・`headWords`、画面ごとの案内は同じファイルの `formHints`。`verbs` ではビューのタブの行を出さず、ビューの名前を頭に出す
+- 右の概要は `overviewpane.go`。`followOverview` が `Update` のたびに見て、カーソルが 150 ミリ秒止まったら 1 回だけ聞く。サイドバーの行を隠すとき (4.5) は、行き先がプロジェクトかどうかだけを見ている
+- 絞り方を変えて先頭へ戻すときは `m.list.toTop()` (見出しでなくタスクに乗る)
+- 一覧の行とカードの担当・タグ・項目の値は `itemwords.go` (板の形にした)。要承認・返事待ちなどの札の言葉はまだ今のまま
+- ボード・タイムライン・カレンダーは `verbs` ではサイドバーを出さず、`esc` でサイドバーへ移ると出る (`view.go` の `sidebarAway`。覚える `hideSidebar` は変えない)
+- `verbs` のタイムラインの日付・帯・名前は `timelinedays.go`。行の並べ方は `timeline.go` のまま
+- テストの作り物は `seeing_test.go` の `seeStore`・`seeOn`
 
 板: 1-1・1-2・1-3・2-1 (詳細のタブ)・2-3・6-1・6-2・6-3・7-4 (1-flow・6-flow も)
 

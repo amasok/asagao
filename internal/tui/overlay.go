@@ -62,4 +62,5 @@ type statusScreen struct {
 type overviewScreen struct {
 	offset int
 	data   *readmodel.ProjectOverview
+	back   bool // opened from the goals and portfolios: esc goes back to them
 }

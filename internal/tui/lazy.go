@@ -44,7 +44,7 @@ type (
 // cursor rested on it for openDelay.
 func (m *Model) openProjectLater() tea.Cmd {
 	sc := m.currentScope()
-	if sc.kind != scopeProject || sc.fetched {
+	if sc.kind != scopeProject || sc.fetched || m.overviewPaneShown() { // (verbs: with the overview, askOverview)
 		return nil
 	}
 	gid := sc.project

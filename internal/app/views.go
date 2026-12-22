@@ -265,6 +265,36 @@ func (s Views) Replace(v readmodel.SavedView) error {
 	})
 }
 
+// Rename gives project's view named name the name to, in its place in the file; the rest of
+// it stays as it is. The new name is checked as Save's: a name another view of the project
+// has is ErrViewExists. A view that is not saved is ErrViewNotFound. An error changes
+// nothing.
+func (s Views) Rename(project, name, to string) error {
+	if !viewNameShape(project, name) {
+		return &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
+	}
+	return s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+		i := indexView(vs, project, name)
+		if i < 0 {
+			return nil, &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
+		}
+		if to != name && indexView(vs, project, to) >= 0 {
+			return nil, &ViewError{Project: project, Name: to, Err: ErrViewExists}
+		}
+		// (only the name is new: what the rest of a hand-written view has is not in question)
+		if err := ValidateView(readmodel.SavedView{Project: project, Name: to}); err != nil {
+			return nil, err
+		}
+		v := vs[i]
+		v.Name = to
+		if err := validateView(v, true); err != nil { // (its size, with the longer name)
+			return nil, err
+		}
+		vs[i] = v
+		return vs, nil
+	})
+}
+
 // Remove deletes project's view named name. A view that is not saved is ErrViewNotFound
 // (the file is left as it is).
 func (s Views) Remove(project, name string) error {

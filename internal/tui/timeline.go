@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/readmodel"
@@ -19,7 +20,8 @@ import (
 // ◆. The tasks the selected task waits for are marked 前 and the tasks waiting for it 後;
 // other tasks still waiting for something are marked 待. It is read only for now: the
 // keys of the list work as in the list, and [ ] scroll a week, { } change the width of a
-// day, . goes back to today.
+// day, . goes back to today. The verbs keymap draws the days, the bars and the names its own
+// way (timelinedays.go).
 
 const (
 	tlDefaultDayW = 2
@@ -52,6 +54,9 @@ func daysBetween(a, b time.Time) int { return int(b.Sub(a).Hours() / 24) }
 // tlOrigin is the first day shown.
 func (m *Model) tlOrigin() time.Time {
 	if m.tl.start.IsZero() {
+		if m.verbs() {
+			return dayOf(m.deps.Now()).AddDate(0, 0, -tlDaysLead)
+		}
 		return dayOf(m.deps.Now()).AddDate(0, 0, -tlLeadDays)
 	}
 	return m.tl.start
@@ -90,14 +95,26 @@ func isMilestone(t *readmodel.TaskSummary) bool { return t.ResourceSubtype == "m
 
 // handleTimelineKey handles the keys the timeline adds to (or changes in) the list.
 func (m *Model) handleTimelineKey(key string) (tea.Cmd, bool) {
-	switch m.commandFor(screenTimeline, key) {
+	step := 7
+	if m.verbs() { // (the days shown, then those before or after them)
+		step = m.tlShownDays()
+	}
+	switch cmd := m.commandFor(screenTimeline, key); cmd {
 	case cmdPrevious:
-		m.tl.start = m.tlOrigin().AddDate(0, 0, -7)
+		m.tl.start = m.tlOrigin().AddDate(0, 0, -step)
 	case cmdNext:
-		m.tl.start = m.tlOrigin().AddDate(0, 0, 7)
+		m.tl.start = m.tlOrigin().AddDate(0, 0, step)
 	case cmdNarrower:
+		if m.verbs() {
+			m.tlZoom(-1)
+			break
+		}
 		m.tl.dayW = max(1, m.tlDayWidth()-1)
 	case cmdWider:
+		if m.verbs() {
+			m.tlZoom(1)
+			break
+		}
 		m.tl.dayW = min(tlMaxDayW, m.tlDayWidth()+1)
 	case cmdToday:
 		m.tl.start = time.Time{}
@@ -179,7 +196,8 @@ func (m *Model) tlRelations() (before, after map[string]bool) {
 
 func (m *Model) renderTimeline(w, h int) string {
 	inner := max(1, w-4)
-	l := timelineLayout(inner, m.tlDayWidth())
+	verbs := m.verbs() // (its days, bars and names are timelinedays.go's)
+	l := m.tlLayoutOf(inner)
 	m.tlFollowSelection(l)
 	origin := m.tlOrigin()
 	today := dayOf(m.deps.Now())
@@ -198,18 +216,45 @@ func (m *Model) renderTimeline(w, h int) string {
 		title = t + "  " + title
 	}
 
+	pane := func(lines []string) string {
+		if verbs {
+			return m.headedPane(m.tlDateRow(l, origin, today), lines, w, h, focused)
+		}
+		return m.pane(title, lines, w, h, focused)
+	}
 	var lines []string
 	pad := strings.Repeat(" ", l.nameW+tlGutterW)
-	if l.ganttW > 0 {
+	if l.ganttW > 0 && !verbs {
 		lines = append(lines,
 			pad+m.st.dim.Render("│")+m.tlMonthLine(l, origin),
 			pad+m.st.dim.Render("│")+m.tlDayLine(l, origin, today))
 	}
 	if len(m.list.rows) == 0 {
-		return m.pane(title, append(lines, m.emptyListLines()...), w, h, focused)
+		return pane(append(lines, m.emptyListLines()...))
+	}
+	var odd []bool
+	if verbs {
+		odd = m.tlHeadings()
+	}
+	// chart is what is on the right of the names: row i's, or only today's line (-1)
+	chart := func(t *readmodel.TaskSummary, i int, hl bool) string {
+		if !verbs {
+			return m.st.dim.Render("│") + m.tlBar(t, l, origin, today, hl)
+		}
+		selected, base := i >= 0 && i == m.list.cursor, lipgloss.NewStyle()
+		if selected {
+			base = m.tlRowBg(focused)
+		}
+		return base.Render(" ") + m.tlDayRow(t, l, origin, today, base, selected, i >= 0 && odd[i])
 	}
 	before, after := m.tlRelations()
 	rowsH := max(1, h-3-len(lines))
+	noBar := ""
+	if n := m.tasksWithoutBar(); n > 0 && l.ganttW > 0 && rowsH > 2 { // (verbs: board 3-4)
+		noBar = m.st.dim.Render(tTlNoBar.N(m.lang, n, n))
+		rowsH--
+	}
+	bottom := len(lines) + rowsH
 	offset := m.list.offset
 	if m.list.cursor >= offset+rowsH { // e.g. the window got shorter
 		offset = m.list.cursor - rowsH + 1
@@ -223,9 +268,13 @@ func (m *Model) renderTimeline(w, h int) string {
 		}
 		if p := m.stickyParent(offset); p >= 0 {
 			r := m.list.rows[p]
-			line := withDot(m.st.sectionHeader, padRight(ansi.Truncate(headerText(r), l.nameW, "…"), l.nameW), r.color) + strings.Repeat(" ", tlGutterW)
+			line := withDot(m.st.sectionHeader, padRight(ansi.Truncate(headerText(r), l.nameW, "…"), l.nameW), r.color)
+			if verbs {
+				line = m.st.paneTitle.Render(padRight(ansi.Truncate(m.tlDayHeading(r), l.nameW, "…"), l.nameW))
+			}
+			line += strings.Repeat(" ", tlGutterW)
 			if l.ganttW > 0 {
-				line += m.st.dim.Render("│") + m.tlBar(nil, l, origin, today, false)
+				line += chart(nil, -1, false)
 			}
 			lines = append(lines, line)
 		} else {
@@ -243,10 +292,14 @@ func (m *Model) renderTimeline(w, h int) string {
 			t = r.task
 			indent := r.indent() // under a header of the second of two axes
 			nameW := max(1, l.nameW-len(indent))
+			cell := m.tlNameCell
+			if verbs {
+				cell = m.tlDayName
+			}
 			if mark, ok := m.markGutter(t); ok && nameW > 2 { // V: marked for a bulk action
-				name = indent + mark + m.tlNameCell(t, r.depth, nameW-2, selected, focused)
+				name = indent + mark + cell(t, r.depth, nameW-2, selected, focused)
 			} else {
-				name = indent + m.tlNameCell(t, r.depth, nameW, selected, focused)
+				name = indent + cell(t, r.depth, nameW, selected, focused)
 			}
 			switch {
 			case before[t.GID]:
@@ -257,24 +310,52 @@ func (m *Model) renderTimeline(w, h int) string {
 				gutter = m.st.dim.Render(tTlWaiting.In(m.lang))
 			}
 		case r.isHeader():
-			header := headerText(r)
+			header, style := headerText(r), m.st.sectionHeader
+			if verbs { // (board 3-4)
+				header, style = m.tlDayHeading(r), m.st.paneTitle
+			}
 			if selected {
 				name = m.highlight(header, l.nameW, true, focused)
 			} else {
-				name = withDot(m.st.sectionHeader, padRight(ansi.Truncate(header, l.nameW, "…"), l.nameW), r.color)
+				name = withDot(style, padRight(ansi.Truncate(header, l.nameW, "…"), l.nameW), r.color)
 			}
 		}
-		line := padRight(name, l.nameW) + padRight(gutter, tlGutterW)
+		gutter = padRight(gutter, tlGutterW)
+		if verbs && selected { // (the whole row is on the background)
+			gutter = m.tlRowBg(focused).Foreground(m.st.muted).Render(ansi.Strip(gutter))
+		}
+		line := padRight(name, l.nameW) + gutter
 		if l.ganttW > 0 {
-			hl := before[gidOf(t)] || after[gidOf(t)]
-			line += m.st.dim.Render("│") + m.tlBar(t, l, origin, today, hl)
+			line += chart(t, i, before[gidOf(t)] || after[gidOf(t)])
 		}
 		lines = append(lines, line)
 	}
 	if m.listOnlyHeaders() { // sections without a task: why, under them (#230)
 		lines = append(append(lines, ""), m.emptyListLines()...)
 	}
-	return m.pane(title, lines, w, h, focused)
+	if noBar != "" {
+		if nameW := l.nameW + tlGutterW; ansi.StringWidth(noBar) <= nameW { // (today's line goes down to it)
+			noBar = padRight(noBar, nameW) + chart(nil, -1, false)
+		}
+		lines = append(lines[:min(len(lines), bottom)], noBar)
+	}
+	return pane(lines)
+}
+
+// tasksWithoutBar is how many tasks of the timeline have no date to draw (verbs).
+func (m *Model) tasksWithoutBar() int {
+	if !m.verbs() {
+		return 0
+	}
+	n, loc := 0, m.deps.Now().Location()
+	for _, r := range m.list.all {
+		if r.task != nil && r.depth == 0 {
+			if _, _, ok := taskSpan(r.task, loc); !ok {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func gidOf(t *readmodel.TaskSummary) string {

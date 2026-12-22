@@ -51,7 +51,7 @@ func (m *Model) loadCalendar() tea.Cmd {
 		m.cal.day = m.deps.Now()
 	}
 	month := monthStart(m.cal.day)
-	start, end := calendarRange(month)
+	start, end := m.calendarRange(month)
 	f := readmodel.TaskFilter{DueAfter: start.Format(time.DateOnly), DueBefore: end.Format(time.DateOnly)}
 	m.narrowing().apply(&f) // (outside a project: my tasks, set below)
 	switch m.list.filter {
@@ -146,6 +146,10 @@ func (m *Model) handleCalendarKey(key string) (tea.Model, tea.Cmd) {
 		}
 	case "enter":
 		m.openDayPicker()
+	default:
+		if msg := m.movedScreenKey(screenCalendar, key); msg != "" {
+			m.status = msg
+		}
 	}
 	return m, nil
 }
@@ -201,8 +205,13 @@ func (m *Model) renderCalendar(w, h int) string {
 	if m.cal.day.IsZero() {
 		m.cal.day = m.deps.Now()
 	}
+	if m.verbs() { // (calendargrid.go)
+		if s, ok := m.renderCalendarGrid(w, h); ok {
+			return s
+		}
+	}
 	month := monthStart(m.cal.day)
-	start, end := calendarRange(month)
+	start, end := m.calendarRange(month)
 	weeks := int(end.Sub(start).Hours()/24+1) / 7
 	inner := w - 4
 	l := m.lang
@@ -216,15 +225,17 @@ func (m *Model) renderCalendar(w, h int) string {
 	sc := m.currentScope()
 
 	var lines []string
-	noDue := ""
-	lines = append(lines, m.st.dim.Render(tCalHint.In(l)+noDue))
+	if !m.verbs() { // (its keys are in the footer)
+		lines = append(lines, m.st.dim.Render(tCalHint.In(l)))
+	}
 	var head []string
 	for i := range 7 {
-		s := padRight(" "+i18n.Weekday(l, time.Weekday(i)), cellW)
-		switch i {
-		case 0:
+		day := (start.Weekday() + time.Weekday(i)) % 7
+		s := padRight(" "+i18n.Weekday(l, day), cellW)
+		switch day {
+		case time.Sunday:
 			s = m.st.overdue.Render(s)
-		case 6:
+		case time.Saturday:
 			s = m.st.tag.Render(s)
 		}
 		head = append(head, s)

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -150,7 +151,11 @@ func hasGID(xs []namedGID, gid string) bool {
 // badges are the header's labels of the narrowings, one per axis (a field is an
 // axis): "#急ぎ|#確認待ち", "#急ぎ&#確認待ち" (all), "優先度=高|中", "@自分|@田中". One wider
 // than a third of w is cut to its first value and how many more: "#急ぎ|…(+3)".
-func (n narrowing) badges(w int) []string {
+func (n narrowing) badges(w int) []string { return n.badgesJoined(w, "|", "&") }
+
+// badgesJoined are the badges with their values joined by or, and by and where all must
+// match (verbs puts spaces around them: board 3-1).
+func (n narrowing) badgesJoined(w int, or, and string) []string {
 	var out []string
 	// add puts one badge: prefix once, then the values joined by sep.
 	add := func(prefix string, values []string, sep string) {
@@ -168,9 +173,9 @@ func (n narrowing) badges(w int) []string {
 		return vs
 	}
 	if len(n.tags) > 0 {
-		sep := "|"
+		sep := or
 		if n.tagsAll && len(n.tags) > 1 {
-			sep = "&"
+			sep = and
 		}
 		add("", marked("#", n.tags), sep)
 	}
@@ -185,10 +190,10 @@ func (n narrowing) badges(w int) []string {
 		names[f.field] = f.fieldName
 	}
 	for _, gid := range fieldOrder {
-		add(termsafe.String(names[gid])+"=", byField[gid], "|")
+		add(termsafe.String(names[gid])+"=", byField[gid], or)
 	}
 	if len(n.assignees) > 0 {
-		add("", marked("@", n.assignees), "|")
+		add("", marked("@", n.assignees), or)
 	}
 	return out
 }
@@ -275,7 +280,7 @@ func (m *Model) pickTagFilter(p *picker, item pickerItem) tea.Cmd {
 		m.list.tagFilters = toggleNamed(m.list.tagFilters, namedGID{gid: item.value, name: item.name})
 	}
 	m.refreshTagPicker(p)
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	return m.loadTasks()
 }
 
@@ -302,17 +307,25 @@ func hasField(fs []fieldFilter, f fieldFilter) bool {
 }
 
 func (m *Model) showFieldFilterPicker(opts []readmodel.FieldOption) {
+	m.showFieldFilterPickerOf(opts, "")
+}
+
+// showFieldFilterPickerOf shows only the values of the field gid ("": of every field).
+func (m *Model) showFieldFilterPickerOf(opts []readmodel.FieldOption, only string) {
 	if len(opts) == 0 && len(m.list.fieldFilters) == 0 {
 		m.status = tFieldNoFilter.In(m.lang)
 		return
 	}
 	l := m.lang
-	p := &picker{kind: pickFieldFilter, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
+	p := &picker{kind: pickFieldFilter, only: only, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
 	hints := map[string]string{}
 	for _, o := range opts {
 		hints[fieldOptionValue(fieldFilter{field: o.FieldGID, fieldName: o.FieldName, value: o.Option})] = tFieldFilterOpen.F(l, o.Tasks)
 	}
 	for _, f := range m.list.fieldFilters {
+		if only != "" && f.field != only {
+			continue
+		}
 		v := fieldOptionValue(f)
 		p.items = append(p.items, pickerItem{value: v, name: f.label(), hint: hints[v]})
 	}
@@ -341,22 +354,29 @@ func (m *Model) refreshFieldPicker(p *picker) {
 // pickFieldFilter toggles the field value chosen (or clears them all) and reloads the list.
 func (m *Model) pickFieldFilter(p *picker, item pickerItem) tea.Cmd {
 	if item.value == narrowClear {
-		m.list.fieldFilters = nil
+		m.list.fieldFilters = slices.DeleteFunc(slices.Clone(m.list.fieldFilters), func(f fieldFilter) bool {
+			return p.only == "" || f.field == p.only
+		})
 	} else if f, ok := parseFieldOption(item.value); ok {
-		out := make([]fieldFilter, 0, len(m.list.fieldFilters)+1)
-		for _, x := range m.list.fieldFilters {
-			if x.field != f.field || x.value != f.value {
-				out = append(out, x)
-			}
-		}
-		if len(out) == len(m.list.fieldFilters) {
-			out = append(out, f)
-		}
-		m.list.fieldFilters = out
+		m.toggleFieldFilter(f)
 	}
 	m.refreshFieldPicker(p)
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	return m.loadTasks()
+}
+
+// toggleFieldFilter puts f among the field values the list is narrowed by, or takes it out.
+func (m *Model) toggleFieldFilter(f fieldFilter) {
+	out := make([]fieldFilter, 0, len(m.list.fieldFilters)+1)
+	for _, x := range m.list.fieldFilters {
+		if x.field != f.field || x.value != f.value {
+			out = append(out, x)
+		}
+	}
+	if len(out) == len(m.list.fieldFilters) {
+		out = append(out, f)
+	}
+	m.list.fieldFilters = out
 }
 
 // assigneeFilterMsg carries the people to narrow the list by.
@@ -455,7 +475,7 @@ func (m *Model) pickAssigneeFilter(p *picker, item pickerItem) tea.Cmd {
 		m.list.assigneeFilters = toggleNamed(m.list.assigneeFilters, namedGID{gid: item.value, name: item.name})
 	}
 	m.refreshAssigneePicker(p)
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	return m.loadTasks()
 }
 

@@ -92,9 +92,6 @@ func TestVerbKeysUnique(t *testing.T) {
 // #326 (openspec tui-verbs tasks.md) that gives them their place. Each stage takes its own
 // out as it adds them to verbHomes; at the end of stage 5 only keeps is left.
 var waitsFor = map[string]int{
-	"filter": 3, "tag_filter": 3, "field_filter": 3, "assignee_filter": 3, "saved_search": 3, "search_asana": 3,
-	"view": 3, "zoom": 3, "views": 3, "group_by": 3, "board_cards": 3, "list_lines": 3, "card_fields": 3, "sidebar": 3,
-	"hide_detail": 3, "list_zoom": 3, "wider": 3, "narrower": 3,
 	"edit": 4, "local_thread": 4, "inbox_read": 4, "inbox_read_all": 4, "outbox": 4, "delete_anchored": 4,
 }
 
@@ -132,7 +129,7 @@ func TestEveryOldKeyHasAHome(t *testing.T) {
 	// the screens' commands have a key in verbs
 	for s, keys := range screenKeys {
 		for _, k := range keys {
-			if len(k.keysIn(true)) == 0 {
+			if len(k.keysIn(true)) == 0 && k.moved == "" {
 				t.Errorf("screen %d: %s has no key in verbs", s, k.command)
 			}
 		}
@@ -207,8 +204,8 @@ func TestVerbsUserKeysWin(t *testing.T) {
 	}
 	h = verbsHarness(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{KeyBindings: map[string][]string{"inbox_read": {"R"}, "filter": {"F"}}})
 	h.key("F")
-	if h.m.picker == nil {
-		t.Error("filter = F: no chooser")
+	if h.m.act == nil || h.m.act.filter == nil {
+		t.Error("filter = F: no window")
 	}
 }
 
@@ -282,14 +279,14 @@ func TestVerbsEscGoesLeft(t *testing.T) {
 	if h.m.focus != paneSidebar {
 		t.Fatalf("esc on the sidebar: %v", h.m.focus)
 	}
-	h.key("enter", "b") // (the sidebar hidden)
+	h.key("enter", "v", "b", "esc") // (the sidebar hidden)
 	if h.m.hideSidebar {
 		h.key("esc")
 		if h.m.focus != paneList {
 			t.Errorf("esc with the sidebar hidden: %v", h.m.focus)
 		}
 	} else {
-		t.Error("b did not hide the sidebar")
+		t.Error("v b did not hide the sidebar")
 	}
 }
 
@@ -809,7 +806,7 @@ func TestVerbsWindowsHostileNames(t *testing.T) {
 		if ls := h.addLines(); keys[0] == "a" && !strings.Contains(ls[1], "› あ[31m⏎長") { // (one line, no escape)
 			t.Errorf("the place: %q", ls[1])
 		}
-		h.key("esc", "esc")
+		h.key("esc", "esc", "enter") // (the sidebar, and the list again)
 	}
 }
 
