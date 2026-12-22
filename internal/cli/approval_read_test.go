@@ -36,10 +36,16 @@ func TestApprovalListAndShow(t *testing.T) {
 		t.Fatalf("list = %s", out)
 	}
 	it := list.Approvals[0]
-	for _, k := range []string{"tool", "scope", "id", "kind", "summary", "fingerprint", "created_by", "created_at", "state"} {
+	for _, k := range []string{"tool", "scope", "id", "kind", "summary", "fingerprint", "created_by", "created_at", "state",
+		"target_gids", "changes"} {
 		if _, ok := it[k]; !ok {
 			t.Errorf("no %s in %v", k, it)
 		}
+	}
+	// what it changes (Issue #338)
+	if b, _ := json.Marshal([]any{it["target_gids"], it["changes"]}); string(b) !=
+		`[["1001"],[{"fields":[{"after":true,"before":false,"name":"completed"}],"op":"update_task","seq":1,"target_gid":"1001"}]]` {
+		t.Errorf("changes = %s", b)
 	}
 	if _, ok := it["reason"]; ok {
 		t.Errorf("reason in %v (omitted until it has a value)", it)

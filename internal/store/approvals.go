@@ -369,27 +369,34 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 	}
 	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
 	rows := make([]approval.FPRow, 0, len(ops))
-	var changes, targets []string
-	name := ""
 	for _, op := range ops {
 		rows = append(rows, approval.FPRow{Seq: op.ApprovalSeq, Kind: string(op.Kind), Place: placeColumn(&op),
 			Target: op.TaskGID, Before: op.Base, After: op.Payload})
-		if name == "" {
-			name = targetName(ctx, tx, op)
-		}
-		if !slices.Contains(targets, op.TaskGID) {
-			targets = append(targets, op.TaskGID)
-		}
-		changes = append(changes, changeWords(op))
 	}
 	fp, err := approval.Fingerprint(account, rows)
 	if err != nil {
 		return err
 	}
-	// the targets other than the first are counted (design-batch.md 4 章); never the reason
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?",
-		approval.SummaryOf(name, max(0, len(targets)-1), slices.Compact(changes)), fp, id)
+	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summaryOfOps(ctx, tx, ops), fp, id)
 	return err
+}
+
+// summaryOfOps is the summary of an approval whose entries are ops (in order): the fields
+// they change, the first name there is of what they change, and how many targets there are
+// besides the first (design-batch.md 4 章); never the reason.
+func summaryOfOps(ctx context.Context, q dbQuerier, ops []Op) string {
+	var fields, targets []string
+	name := ""
+	for _, op := range ops {
+		if name == "" {
+			name = targetName(ctx, q, op)
+		}
+		if !slices.Contains(targets, op.TaskGID) {
+			targets = append(targets, op.TaskGID)
+		}
+		fields = append(fields, approval.SummaryWords(op)...)
+	}
+	return approval.SummaryOf(name, max(0, len(targets)-1), fields)
 }
 
 // targetName is the name of what op changes, as the outbox list shows it ("" if unknown).
@@ -398,21 +405,6 @@ func targetName(ctx context.Context, q dbQuerier, op Op) string {
 	_ = q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
 		(SELECT name FROM projects WHERE gid = ?1))`, op.TaskGID).Scan(&name)
 	return name.String
-}
-
-// changeWords is what op changes, in a few words: its kind, and the fields of a task's
-// update.
-func changeWords(op Op) string {
-	if op.Kind != OpUpdateTask {
-		return string(op.Kind)
-	}
-	fields := outbox.PayloadFields(op)
-	keys := make([]string, 0, len(fields))
-	for k := range fields {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return strings.Join(keys, " ")
 }
 
 // SealApproval closes approval id once its call ended: nothing more is added to it, and

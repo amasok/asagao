@@ -15,15 +15,15 @@
 
 ## 2. 承認の一覧と要約 (#338、design.md 3・4・7・8 章)
 
-- [ ] 2.1 `internal/domain/approval`: `SummaryOf` を欄が先の形に (4 章の長さの決まり)。欄の言葉を返す関数
-- [ ] 2.2 `internal/store/approvals.go`・`approvals_edit.go`: `finishQueueTx` と `summarizeApprovalTx` の要約の計算を 1 つの関数に。`changeWords` を欄の名前の一覧に
-- [ ] 2.3 `internal/readmodel/approval_read.go`: `ApprovalListItem`・`ApprovalChange`・`ApprovalChangeField`。`ApprovalList.Approvals` の型を替える (`ApprovalItem` には足さない)。`before` の「省く」と `null` を分ける (`any` の `omitempty` は `null` も消すので、`*any` など)。MCP の出力の型でも通ることを確かめる
-- [ ] 2.4 `internal/store/approvals_list.go` (新規): `ApprovalListOps` (outbox を 1 回、無いものの `result` を 1 回) と、カスタムフィールド・セクション・親の名前をそれぞれ 1 回で引く関数。`internal/app/approvals_decide.go` のポートに足す
-- [ ] 2.5 `internal/app/approvals_list.go` (新規): `changes`・`target_gids` を作る (3.2 の表。値は payload と `approvalBefore` から)。`approvals_read.go` の `ListView` から呼ぶ
-- [ ] 2.6 `internal/cli/approval_read.go`: `printApprovalList` の型。`list_approvals` の説明 (7 章の段 2)
-- [ ] 2.7 要約の並びを見ている今のテスト (tui・webui・cli・mcpserver・store) を直す
-- [ ] 2.8 文書: 8 章の `mcp.md`・`cli.md` の一覧の所と `docs/en/`
-- [ ] 2.9 テスト: design.md 9 章の 6〜9
+- [x] 2.1 `internal/domain/approval`: `SummaryOf` を欄が先の形に (4 章の長さの決まり)。欄の言葉を返す関数
+- [x] 2.2 `internal/store/approvals.go`・`approvals_edit.go`: `finishQueueTx` と `summarizeApprovalTx` の要約の計算を 1 つの関数に。`changeWords` を欄の名前の一覧に
+- [x] 2.3 `internal/readmodel/approval_read.go`: `ApprovalListItem`・`ApprovalChange`・`ApprovalChangeField`。`ApprovalList.Approvals` の型を替える (`ApprovalItem` には足さない)。`before` の「省く」と `null` を分ける (`any` の `omitempty` は `null` も消すので、`*any` など)。MCP の出力の型でも通ることを確かめる
+- [x] 2.4 `internal/store/approvals_list.go` (新規): `ApprovalListOps` (outbox を 1 回、無いものの `result` を 1 回) と、カスタムフィールド・セクション・親の名前をそれぞれ 1 回で引く関数。`internal/app/approvals_decide.go` のポートに足す
+- [x] 2.5 `internal/app/approvals_list.go` (新規): `changes`・`target_gids` を作る (3.2 の表。値は payload と `approvalBefore` から)。`approvals_read.go` の `ListView` から呼ぶ
+- [x] 2.6 `internal/cli/approval_read.go`: `printApprovalList` の型。`list_approvals` の説明 (7 章の段 2)
+- [x] 2.7 要約の並びを見ている今のテスト (tui・webui・cli・mcpserver・store) を直す
+- [x] 2.8 文書: 8 章の `mcp.md`・`cli.md` の一覧の所と `docs/en/`
+- [x] 2.9 テスト: design.md 9 章の 6〜9
 
 ## 3. 同期の新しさ (#339、design-sync.md、design.md 7・8 章)
 
