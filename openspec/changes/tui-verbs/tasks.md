@@ -65,7 +65,7 @@
 - [ ] 3.2 `/` の入力中の `tab` で Asana でも探す (`model.go` の検索と、今の `search_asana`)
 - [ ] 3.3 `v` の窓: `viewwindow.go` (新規)。`board.go` の `viewKey`、`grouping.go`、`layout.go` の `layoutKey`・`toggleListZoom`
 - [ ] 3.4 表示する項目とビューの枠: `cardfields.go`・`views.go`。`internal/app` の `Views` に `Rename`、上書きの確かめ
-- [ ] 3.5 `[ ]` `{ }` と案内、カレンダーの題 (`timeline.go`・`calendar.go`・`board.go`・`view.go`)
+- [ ] 3.5 頭の行の `[未完了]` を板のとおり括弧なしの `未完了` に。`[ ]` `{ }` と案内、カレンダーの題 (`timeline.go`・`calendar.go`・`board.go`・`view.go`)
 - [ ] 3.6 右の概要: `project_overview.go` の `loadOverview` を止まってから 1 回、`renderOverview`。`e` の窓、`space p o` `l`
 - [ ] 3.7 ゴールとポートフォリオのタブと `o` (`goals.go`)、GitHub の案内 (`ghprojects.go`)
 - [ ] 3.8 テスト: 絞り込みの結果が今のピッカーと同じ (全部の種類の組)、`f f` の後、隠れているタグを `/` で探す、名前の変更で重なり・41 文字・読めない `views.toml`、上書きの `y`、サイドバーを押し続けて Asana に 1 回、オフラインの概要、GitHub で `3` `4` が使えない、ゴールの URL の形
@@ -77,7 +77,7 @@
 
 板: 1-1・1-2・1-3・2-1 (詳細のタブ)・2-3・6-1・6-2・6-3・7-4 (1-flow・6-flow も)
 
-- [ ] 4.1 詳細のタブ: `view.go` の `renderDetail*`、`detailnav.go`。3 ペインと全画面、ローカル・GitHub・参照
+- [ ] 4.1 狭い端末 (100 桁未満) の詳細の頭の行は、板 9-4 の 3 枚目のとおりタスクの名前に (段 1 ではプロジェクトの名前のまま)。詳細のタブ: `view.go` の `renderDetail*`、`detailnav.go`。3 ペインと全画面、ローカル・GitHub・参照
 - [ ] 4.2 ⌂ のタブ: `anchor.go` の `handleAnchorKey`・`renderAnchor` を詳細のタブへ。`overlayAnchor` をなくす。元のタスクがキャッシュに無いとき。コメントを送ったあと、書いた発言を選ぶ (design-1.md 5 章。タブができるまで段 1 では入れていない)
 - [ ] 4.3 発言・添付・PR の行の `e` `d` `a` `m` (design-screens.md 3 章)
 - [ ] 4.4 移行 1 つ: `internal/store/schema.go` の末尾に `desk_comments.reply_waived_at` (番号はリーダーに確かめる)。`desk_awaiting.go` の `awaitingQuery`、`Desk.WaiveReply`、消して戻す・書き出し、本文を直したら印を空に。前の版へ戻すテスト (`undoNewestMigration`) も
