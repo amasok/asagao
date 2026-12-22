@@ -387,16 +387,19 @@ func (m *Model) handlePullPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 
 // linkPull links the pull request typed in the prompt to the task shown.
 func (m *Model) linkPull(value string) tea.Cmd {
-	d := m.detail.task
-	if d == nil {
-		return nil
+	gid := m.prompt.pullTask // (from the space window: the task selected)
+	if gid == "" {
+		if m.detail.task == nil {
+			return nil
+		}
+		gid = m.detail.task.GID
 	}
 	spec, err := app.ParsePullSpec(value, false)
 	if err != nil {
 		m.status = errText(m.lang, err)
 		return nil
 	}
-	return m.linkPullSpec(d.GID, spec, tPullLinked.F(m.lang, spec.Repo, spec.Number))
+	return m.linkPullSpec(gid, spec, tPullLinked.F(m.lang, spec.Repo, spec.Number))
 }
 
 func (m *Model) linkPullSpec(task string, spec readmodel.PullSpec, done string) tea.Cmd {

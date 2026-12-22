@@ -137,7 +137,7 @@ func TestWhereAddedNotShownSaysSo(t *testing.T) {
 	h.chooseWhere(whereLocal)
 	before := h.m.selectedTask()
 	h.key("a")
-	if ls := h.promptLines(); !strings.Contains(ls[0], "tab ⇄ ⌂ ローカルに切り替え") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
 		t.Fatalf("a in an Asana project: %q", ls)
 	}
 	h.typeText("Asana に足す")

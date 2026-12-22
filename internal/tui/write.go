@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,12 +69,15 @@ type promptState struct {
 	// promptProposalName: the number of the proposal renamed (proposals.go)
 	proposalN int
 	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
-	// 段 2): tab switches between Asana (the default, every time) and the desk (local);
-	// base is the prompt after the switch's head.
+	// 段 2): tab switches between Asana (the default, every time) and the desk (local).
 	canLocal, local bool
-	base            string
-	// localTo is where tab puts the task (Issue #269): the guide line above the input says it
+	// localTo is where tab puts the task (Issue #269): the window says it
 	localTo localTarget
+	// pullTask is the task of promptAddPull ("": the one the detail shows)
+	pullTask string
+	// writeState is the rest of the window that adds a task or writes a comment
+	// (writewindow.go)
+	writeState
 	// openScope is the screen promptCreate was opened on: a task is made only there (Issue #269)
 	openScope scopeKey
 	scoped    bool // openScope was set (a opened the prompt)
@@ -111,26 +113,7 @@ func keyOf(sc scope) scopeKey {
 
 // offerLocal lets tab switch the open task prompt to the desk, to t; it starts on Asana.
 func (m *Model) offerLocal(t localTarget) {
-	m.prompt.canLocal, m.prompt.local, m.prompt.base = true, false, m.prompt.input.Prompt
-	m.prompt.localTo = t
-	m.setCreateHead()
-}
-
-// setCreateHead puts the head of where the task goes before the prompt.
-func (m *Model) setCreateHead() {
-	if m.prompt.local {
-		m.prompt.input.Prompt = m.st.localText.Render(markLocal+" "+tCreateHeadLocal.In(m.lang)) + m.prompt.base
-		m.prompt.input.Placeholder = tCreateHintLocal.In(m.lang)
-		return
-	}
-	m.prompt.input.Prompt = tCreateHeadAsana.In(m.lang) + m.prompt.base
-	m.prompt.input.Placeholder = tCreateHintAsana.In(m.lang)
-}
-
-// setLocalOnlyHead is the head in a local project: only local, no switch.
-func (m *Model) setLocalOnlyHead() {
-	m.prompt.input.Prompt = m.st.localText.Render(markLocal+" "+tCreateHeadLocal.In(m.lang)) + m.prompt.input.Prompt
-	m.prompt.input.Placeholder = tCreateHintLocal.In(m.lang)
+	m.prompt.canLocal, m.prompt.local, m.prompt.localTo = true, false, t
 }
 
 // localPlace is where a local-only task made with `a` and tab goes from the screen open
@@ -143,7 +126,7 @@ func (m *Model) localPlace() localTarget {
 	sc := m.currentScope()
 	switch {
 	case sc.kind == scopeProject && sc.local:
-		return localNone // (only local there: setLocalOnlyHead)
+		return localNone // (only local there: setAddTabs)
 	case sc.kind == scopeProject && sc.gh == nil:
 		// (one made offline, local:…, is not in Asana yet: nothing is placed in it until it is)
 		if placeable(sc.project) {
@@ -156,39 +139,14 @@ func (m *Model) localPlace() localTarget {
 	return localNone
 }
 
-// openCreate opens the task prompt (a) for the screen open.
+// openCreate opens the window that adds a task (a) for the screen open.
 func (m *Model) openCreate() {
 	m.openPrompt(promptCreate)
-	sc := m.currentScope()
-	m.prompt.openScope, m.prompt.scoped = keyOf(sc), true
+	m.prompt.openScope, m.prompt.scoped = keyOf(m.currentScope()), true
 	if t := m.localPlace(); t != localNone {
 		m.offerLocal(t)
-	} else if m.desk.on && sc.kind == scopeProject && sc.local {
-		m.setLocalOnlyHead()
 	}
-}
-
-// createGuide is the line above the task prompt when tab switches it (Issue #269).
-func (m *Model) createGuide() string {
-	name := m.deskDefaultName()
-	var s string
-	switch {
-	case m.prompt.local && m.prompt.localTo == localDefault:
-		s = tCreateGuideBackDefault.F(m.lang, name)
-	case m.prompt.local:
-		s = tCreateGuideBack.In(m.lang)
-	case m.prompt.localTo == localDefault:
-		s = tCreateGuideDefault.F(m.lang, name)
-	case m.prompt.localTo == localUnder:
-		s = tCreateGuideUnder.In(m.lang)
-	default:
-		s = tCreateGuideHere.In(m.lang)
-	}
-	rest, ok := strings.CutPrefix(s, "tab")
-	if !ok {
-		return m.st.localText.Render(s)
-	}
-	return m.st.localText.Bold(true).Render("tab") + m.st.localText.Render(rest)
+	m.setAddTabs()
 }
 
 // deskDefaultName is the local default project's name as last read, made one short line
@@ -259,6 +217,11 @@ type (
 		gid     string // task to select afterwards
 		refresh string // task to fetch again from Asana (after dropping a local change)
 		err     error
+		// typed is the line of the add window that could not be made, typedIn the window it
+		// was typed in (writeState.id) and typedLocal whether it was for this computer only
+		typed      string
+		typedIn    int
+		typedLocal bool
 	}
 )
 
@@ -459,7 +422,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case writeDoneMsg:
 		if msg.err != nil {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return m, nil, true
+			return m, m.keepTyped(msg), true
 		}
 		m.status = msg.status
 		if msg.gid != "" {
@@ -501,9 +464,7 @@ func (m *Model) writeKey(key string) tea.Cmd {
 		if t == nil || m.focus == paneSidebar {
 			return nil
 		}
-		m.openPrompt(promptComment)
-		m.prompt.commentGID = t.GID
-		return m.prompt.input.Focus()
+		return m.openComment(*t)
 	case "!":
 		m.openOverlay(overlayOutbox)
 		m.outboxView.top = 0
@@ -534,25 +495,26 @@ func (m *Model) openPrompt(kind promptKind) {
 		}
 	}
 	switch kind {
-	case promptAnchorSubtask, promptAnchorComment:
-		m.prompt.input.Prompt = markLocal + " " + m.prompt.input.Prompt
+	case promptCreate, promptSubtask, promptAnchorSubtask:
+		m.prompt.input.Prompt, m.prompt.input.Placeholder = "", ""
+		m.windowSeq++
+		m.prompt.id = m.windowSeq
+	case promptComment, promptAnchorComment:
+		m.prompt.area, m.prompt.followers = newArea(), -1
 	case promptAsk:
 		m.prompt.input.Placeholder = tPromptAskHint.F(m.lang, m.agentName())
 	}
 }
 
 func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.writing() { // (the windows: writewindow.go)
+		return m.handleWriteKey(msg)
+	}
 	switch msg.String() {
 	case "esc":
-		m.prompt.input.Blur()
-		m.prompt = promptState{input: m.prompt.input} // a bulk date prompt is cancelled too
+		m.closePrompt() // a bulk date prompt is cancelled too
 		return m, nil
 	case "tab":
-		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
-			m.prompt.local = !m.prompt.local
-			m.setCreateHead()
-			return m, nil
-		}
 		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
 			m.switchAppendSeparator()
 			return m, nil
@@ -588,8 +550,6 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		switch kind {
-		case promptCreate:
-			return m, m.createTask(value)
 		case promptRenameSection:
 			return m, m.renameSection(m.prompt.renameGID, value)
 		case promptNewSection:
@@ -598,8 +558,6 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.submitTagName(value)
 		case promptTimeAdd, promptTimeEdit:
 			return m, m.submitTime(kind, value)
-		case promptSubtask:
-			return m, m.createSubtask(m.prompt.subtaskParent, value)
 		case promptNewTag:
 			return m, m.submitNewTag(value)
 		case promptFieldOption:
@@ -612,10 +570,6 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.attach(value)
 		case promptAddPull:
 			return m, m.linkPull(value)
-		case promptAnchorSubtask:
-			return m, m.addAnchorSubtask(m.prompt.anchorGID, value)
-		case promptAnchorComment:
-			return m, m.addAnchorComment(m.prompt.anchorGID, value)
 		case promptAsk:
 			return m, m.startAsk(m.prompt.ask, value)
 		case promptProposalName:
@@ -635,9 +589,6 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case promptDepSearch:
 			return m, m.dependencyTargets(m.prompt.depTask, m.prompt.depDependents, value)
 		}
-		if m.prompt.commentGID != "" {
-			return m, m.addComment(m.prompt.commentGID, value)
-		}
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -645,112 +596,49 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// createTask creates a task in the current context: the selected project (and the section
-// of the selected task), or — in My Tasks — the default workspace, assigned to me. The
-// assignee, due date and tags may be at the end of input (quick add, see quickCreate).
+// createTask creates a task where planCreate says (the place the add window was opened on).
+// The assignee, due date and tags may be at the end of input (quick add, see quickCreate).
 func (m *Model) createTask(input string) tea.Cmd {
-	now := m.deps.Now()
-	var defaultDue string
-	if m.calendarActive() {
-		defaultDue = m.cal.day.Format(time.DateOnly) // the day selected in the calendar
-	}
-	sc := m.currentScope()
-	if m.prompt.scoped && keyOf(sc) != m.prompt.openScope {
-		// The screen changed while typing (a local project removed by another process, say):
-		// nothing is made, not even in Asana; what was typed is kept (Issue #269).
+	p, ok := m.planCreate()
+	if !ok {
 		return m.reopenCreate(input)
 	}
-	if m.prompt.mustLocal && !m.prompt.canLocal && (sc.kind != scopeProject || !sc.local) {
-		// typed as local, and no local place here: not made in Asana either (Issue #269)
-		cmd := m.reopenCreate(input)
-		m.prompt.notice = tLocalNoPlace.In(m.lang)
+	cmd := m.quickCreate(input, m.deps.Now(), p.in, p.due, p.done, p.keep)
+	if !p.deskDefault {
 		return cmd
 	}
-	var in app.CreateHereInput
-	if sc.kind == scopeProject {
-		in.Project = sc.project
-		if t := m.selectedTask(); t != nil {
-			for _, ms := range t.Memberships {
-				// (a local-only task's: one of the project's, not the section that is not
-				// found, Issue #151 段 2)
-				if ms.ProjectGID == sc.project && (!t.Place.IsDesk() || slices.ContainsFunc(sc.sections, func(s readmodel.SectionView) bool { return s.GID == ms.SectionGID })) {
-					in.Section = ms.SectionGID
-				}
-			}
-		}
-	}
-	if m.prompt.canLocal && m.prompt.local && m.prompt.localTo == localDefault { // tab: in 作業メモ
-		return m.createInDeskDefault(input, now, defaultDue)
-	}
-	if m.prompt.canLocal && m.prompt.local { // tab: on the desk, in this Asana project
-		in.Local = true
-		if !placeable(in.Section) { // a section made offline is not a place yet: the first one
-			in.Section = ""
-		}
-		if m.calendarActive() { // (the calendar shows Asana's only)
-			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedHidden.In(m.lang), true)
-		}
-		if m.shownWhere() == whereAsana { // (not shown: say so, the selection stays, Issue #274)
-			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedWhereHidden.In(m.lang), true)
-		}
-		if m.search.query != "" { // (shown if it matches the search: the selection stays)
-			return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), true)
-		}
-		return m.quickCreate(input, now, in, defaultDue, m.deskAddedHere(), false)
-	}
-	// Not shown by the where (a search's, too): say so, the selection stays (Issue #274).
-	// In a local project the task is a local-only one; in a GitHub Project, not Asana's.
-	switch where := m.shownWhere(); {
-	case app.LocalOnly(in.Project) || app.LocalOnly(in.Section):
-		if where == whereAsana {
-			return m.quickCreate(input, now, in, defaultDue, markLocal+" "+tDeskAddedWhereHidden.In(m.lang), true)
-		}
-	case where == whereLocal && sc.gh == nil && !app.OnGitHub(in.Project):
-		return m.quickCreate(input, now, in, defaultDue, tWriteCreatedWhereHidden.In(m.lang), true)
-	}
-	return m.quickCreate(input, now, in, defaultDue, tWriteCreated.In(m.lang), false)
-}
-
-// createInDeskDefault makes a local-only task in the local default project (作業メモ, made
-// when there is none), from My Tasks and the like; the status line names it, read again
-// after the task is made, and the selection stays (the task is not on this screen).
-func (m *Model) createInDeskDefault(input string, now time.Time, defaultDue string) tea.Cmd {
-	cmd := m.quickCreateOnDesk(input, now, app.CreateHereInput{Local: true}, defaultDue, "", true)
-	ctx, st, l := m.ctx, m.deps.App, m.lang
 	return func() tea.Msg {
 		msg := cmd()
-		d, ok := msg.(writeDoneMsg)
-		if !ok || d.err != nil {
-			return msg
+		if d, ok := msg.(writeDoneMsg); ok && d.err == nil {
+			return m.nameDeskDefault(d)
 		}
-		name, err := st.Query().DeskDefaultProjectName(ctx, l)
-		if err != nil || name == "" {
-			name = desk.DefaultProjectName(l)
-		}
-		d.status = markLocal + " " + tDeskAddedDefault.F(l, safeDeskName(name)) + d.status
-		return d
+		return msg
 	}
 }
 
-// reopenCreate opens the task prompt again for the screen now open, with what was typed,
+// reopenCreate opens the add window again for the screen now open, with what was typed,
 // and says the place changed.
 func (m *Model) reopenCreate(typed string) tea.Cmd {
 	// typed as local: tab chosen, opened in a local project, or so before
 	wasLocal := m.prompt.local || m.prompt.openScope.local || m.prompt.mustLocal
+	notice := tPlaceChanged
+	if m.prompt.mustLocal && m.prompt.scoped && keyOf(m.currentScope()) == m.prompt.openScope {
+		notice = tLocalNoPlace // (the same screen: it has no local place)
+	}
 	m.openCreate()
 	if wasLocal {
 		sc := m.currentScope()
 		switch {
 		case m.prompt.canLocal: // (still local, as it was chosen)
-			m.prompt.local = true
-			m.setCreateHead()
+			m.switchWriteTab(len(m.prompt.tabs) - 1)
 		case sc.kind != scopeProject || !sc.local: // no local place here: not made in Asana
 			m.prompt.mustLocal = true
+			m.prompt.tabs = m.prompt.tabs[:1] // (nor as a subtask of an Asana task)
 		}
 	}
 	m.prompt.input.SetValue(typed)
 	m.prompt.input.CursorEnd()
-	m.prompt.notice = tPlaceChanged.In(m.lang)
+	m.prompt.notice = notice.In(m.lang)
 	return m.prompt.input.Focus()
 }
 
@@ -775,13 +663,14 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	if m.wk != nil { // the passkeys' screen (webkeys.go)
 		return m.handleWebKeysKey(key)
 	}
-	if key == "P" && m.apv.screen == nil && m.apv.ask == nil {
+	cmd := m.commandFor(screenOutbox, key)
+	if cmd == cmdPasskeys && m.apv.screen == nil && m.apv.ask == nil {
 		return m, m.openWebKeys()
 	}
 	if m.showApprovals() || m.apv.screen != nil || m.apv.ask != nil {
 		return m.handleApprovalKey(key)
 	}
-	if key == "tab" && m.anyApprovals() {
+	if cmd == cmdOtherTab && m.anyApprovals() {
 		m.apv.section = sectionApprovals
 		m.outboxView.top = 0
 		return m, m.chooseApproval()
@@ -818,8 +707,8 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 			return writeDoneMsg{status: status, refresh: r.RefreshGID}
 		}
 	}
-	switch key {
-	case "esc", "q", "!":
+	switch cmd {
+	case "esc", "q", cmdCloseScreen:
 		m.closeOverlay(overlayOutbox)
 	case "j", "down":
 		m.outboxView.cursor = clamp(m.outboxView.cursor+1, 0, max(0, len(m.outboxView.ops)-1))
@@ -830,13 +719,13 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup": // scroll, e.g. through the full text of dropped changes
 		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
 		m.outboxView.top = max(0, m.outboxView.top+d)
-	case "l":
+	case cmdKeepMine:
 		return m, resolve(app.KeepLocal, tOutboxKeptLocal.In(m.lang))
-	case "s":
+	case cmdTakeAsana:
 		return m, resolve(app.KeepRemote, tOutboxKeptAsana.In(m.lang))
-	case "d":
+	case cmdDiscard:
 		return m, resolve(app.Discard, tCancelled.In(m.lang))
-	case "R":
+	case cmdRetry:
 		return m, resolve(app.Retry, tOutboxRetry.In(m.lang))
 	}
 	return m, nil
@@ -859,7 +748,7 @@ func (m *Model) actionKey(id string) string {
 			if len(a.shortcut) > 0 {
 				return a.shortcut[0]
 			}
-			return "space " + a.key
+			return a.menuPath(m.verbs())
 		}
 	}
 	return "space"

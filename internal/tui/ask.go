@@ -686,7 +686,7 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	if v.placing { // (the answer is being put: told how it went, then closed)
 		return m, nil
 	}
-	switch key {
+	switch m.commandFor(screenAsk, key) {
 	case "esc", "q":
 		m.closeAsk()
 	case "j", "down":
@@ -695,35 +695,35 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 		v.offset = max(0, v.offset-1)
 	case "g", "home":
 		v.offset = 0
-	case "space":
+	case cmdPageDown:
 		v.offset += 10
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		d, _ := pageDelta(key, 10, m.overlayHeight())
 		v.offset = max(0, v.offset+d)
-	case "[":
+	case cmdPrevious:
 		if v.open > 0 {
 			v.open--
 			v.jump = true
 		}
-	case "]":
+	case cmdNext:
 		if v.open < len(v.turns)-1 {
 			v.open++
 			v.jump = true
 		}
-	case "d":
+	case cmdPutLocal:
 		if m.askCanPlace() {
 			return m, m.placeAnswer(false)
 		}
-	case "p":
+	case cmdProposals:
 		return m, m.openProposals()
-	case "a":
+	case cmdAskOn:
 		return m, m.askOn()
-	case "n":
+	case cmdNewChat:
 		t := v.target
 		t.chat, t.turn = "", 0
 		t.fixed = t.task == ""           // (a project from the sidebar, or its conversation: its scope stays)
 		return m, m.openAskPrompt(t, "") // (Esc on the prompt goes back to the conversation)
-	case "l":
+	case cmdChats:
 		return m, m.openChatList(v.target.gid(), true)
 	}
 	return m, nil

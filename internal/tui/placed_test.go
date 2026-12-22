@@ -123,11 +123,11 @@ func TestPlacedAddWithTab(t *testing.T) {
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う") // (in 家具)
 	h.key("a")
-	if !strings.Contains(h.screen(), "Asana に追加 ▸") {
+	if !strings.Contains(h.addLines()[0], "[タスク]  ⌂ ローカル") {
 		t.Fatalf("a:\n%s", h.screen())
 	}
 	h.key("tab")
-	if !strings.Contains(h.screen(), "⌂ ローカルに追加 ▸") {
+	if !strings.Contains(h.addLines()[0], "タスク  [⌂ ローカル]") {
 		t.Fatalf("tab:\n%s", h.screen())
 	}
 	h.typeText("見積もりの下書き 明日")
@@ -144,8 +144,8 @@ func TestPlacedAddWithTab(t *testing.T) {
 	}
 	// Not remembered: Asana again.
 	h.key("a")
-	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") || strings.Contains(s, "ローカルに追加 ▸") {
-		t.Fatalf("a again:\n%s", s)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+		t.Fatalf("a again: %q", ls)
 	}
 	h.typeText("Asana のタスク")
 	h.key("enter")
@@ -223,9 +223,9 @@ func TestPlacedNoSwitchInLocalProject(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("メモ帳")
 	h.key("a")
-	// (the head says local since Issue #269; no switch)
-	if s := h.screen(); !strings.Contains(s, "⌂ ローカルに追加 ▸") || strings.Contains(s, "Asana に追加") {
-		t.Errorf("a in a local project:\n%s", s)
+	// (local, and no other tab)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[⌂ タスク] ") || strings.Contains(ls[0], "⌂ ローカル") {
+		t.Errorf("a in a local project: %q", ls)
 	}
 }
 

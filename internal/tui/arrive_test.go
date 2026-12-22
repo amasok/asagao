@@ -237,8 +237,8 @@ func TestArriveWhileCommenting(t *testing.T) {
 	if got := h.arrive(cliOpen(StartAt{Task: "601"})); got != OpenHeld {
 		t.Fatalf("answer %q", got)
 	}
-	if h.m.prompt.mode != promptComment || h.m.prompt.input.Value() != "途中" {
-		t.Fatalf("the comment was not kept: %v %q", h.m.prompt.mode, h.m.prompt.input.Value())
+	if h.m.prompt.mode != promptComment || h.m.prompt.area.Value() != "途中" {
+		t.Fatalf("the comment was not kept: %v %q", h.m.prompt.mode, h.m.prompt.area.Value())
 	}
 	if !strings.Contains(h.footer(), "↪") {
 		t.Errorf("no mark: %q", h.footer())

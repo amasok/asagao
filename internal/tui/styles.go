@@ -32,6 +32,7 @@ type styles struct {
 	dim, overdue, today, done, tag    lipgloss.Style
 	footer, footerKey, errorText      lipgloss.Style
 	label                             lipgloss.Style
+	keyCap                            lipgloss.Style // a key, drawn as a key cap (window.go)
 	localText, localHead              lipgloss.Style
 	githubText, githubHead            lipgloss.Style
 	border                            lipgloss.Border
@@ -87,6 +88,7 @@ func newStyles(dark bool, accent string) styles {
 	s.milestone = ld(lipgloss.Color("#7a6a00"), lipgloss.Color("#f5d742"))
 	s.approvalColor = ld(lipgloss.Color("#8e24aa"), lipgloss.Color("#ce93d8"))
 	s.chipFg.dark, s.chipFg.light = lipgloss.Color("#1a1a1a"), lipgloss.Color("#ffffff")
+	s.keyCap = lipgloss.NewStyle().Bold(true).Foreground(ld(s.chipFg.light, s.chipFg.dark)).Background(s.accent)
 	s.who = lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#00838f"), lipgloss.Color("#4dd0e1")))
 	s.due = lipgloss.NewStyle().Foreground(s.ok)
 	s.approval = lipgloss.NewStyle().Foreground(s.approvalColor)

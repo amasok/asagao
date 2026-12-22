@@ -525,14 +525,15 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.handleApprovalScreenKey(v, key)
 	}
 	_, _, split := m.approvalSplitNow()
-	switch key {
-	case "esc", "q", "!":
+	cmd := m.commandFor(screenApprovals, key)
+	switch cmd {
+	case "esc", "q", cmdCloseScreen:
 		m.closeOverlay(overlayOutbox)
 		m.forgetPreviews()
-	case "tab":
+	case cmdOtherTab:
 		m.apv.section = sectionUnsent
 		m.outboxView.top = 0
-	case "n": // the filter by lane (approvallane.go)
+	case cmdLane: // the filter by lane (approvallane.go)
 		return m, m.openLanePicker()
 	case "j", "down", "k", "up":
 		d := 1
@@ -542,9 +543,9 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		m.apv.cursor = clamp(m.apv.cursor+d, 0, max(0, len(m.apv.items)-1))
 		m.showApprovalCursor()
 		return m, m.chooseApproval()
-	case "J", "K":
+	case cmdPreviewDown, cmdPreviewUp:
 		if p := m.cursorPreview(); split && p != nil {
-			if key == "J" {
+			if cmd == cmdPreviewDown {
 				p.top++
 			} else {
 				p.top = max(0, p.top-1)
@@ -561,7 +562,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		}
 		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
 		m.outboxView.top = max(0, m.outboxView.top+d)
-	case "space":
+	case cmdPick:
 		if m.apv.cursor >= len(m.apv.items) {
 			return m, nil
 		}
@@ -603,7 +604,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.openSent(it.ID)
 		}
 		return m, m.openApproval(it.ID)
-	case "a":
+	case cmdApprove:
 		if w := m.apv.want; w != "" && w == m.cursorApprovalID() && !m.anyPicked() {
 			// opened by another process: not approved before the user chose it (arrive.go)
 			m.status = tArriveApprovalLook.In(m.lang)
@@ -620,14 +621,14 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		}
 		m.apv.queue, m.apv.pos, m.apv.total = ids[1:], 1, len(ids)
 		return m, m.openApproval(ids[0])
-	case "d":
+	case cmdDiscard:
 		ids := m.chosenToDiscard()
 		if len(ids) == 0 {
 			m.status = tApvNoneChosen.In(m.lang)
 			return m, nil
 		}
 		return m, m.askDiscard(ids)
-	case "e", "x": // the screen of the one under the cursor first: nothing changed unseen (approval_edit.go)
+	case cmdEdit, cmdExclude: // the screen of the one under the cursor first: nothing changed unseen (approval_edit.go)
 		if m.anyPicked() {
 			m.status = tApvOneOnly.In(m.lang)
 			return m, nil
@@ -641,9 +642,12 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.apv.queue, m.apv.pos, m.apv.total = nil, 1, 1
-		cmd := m.openApproval(it.ID)
-		m.apv.screen.then = key
-		return m, cmd
+		open := m.openApproval(it.ID)
+		m.apv.screen.then = "e" // (the keys of the screen it opens, handleApprovalScreenKey)
+		if cmd == cmdExclude {
+			m.apv.screen.then = "x"
+		}
+		return m, open
 	}
 	return m, nil
 }

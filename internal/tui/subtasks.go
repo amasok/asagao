@@ -164,12 +164,12 @@ func (m *Model) startSubtask() tea.Cmd {
 		return nil
 	}
 	m.openPrompt(promptSubtask)
-	m.prompt.input.Prompt = tSubtaskPrompt.F(m.lang, truncateRunes(t.Name, 20))
-	m.prompt.subtaskParent = t.GID
+	m.prompt.subtaskParent, m.prompt.parentName = t.GID, t.Name
 	// Under an Asana task, tab makes it a local-only subtask (Issue #151 段 2).
 	if m.desk.on && !t.Place.IsDesk() && t.GitHub == nil && placeable(t.GID) {
 		m.offerLocal(localUnder)
 	}
+	m.setAddTabs()
 	return m.prompt.input.Focus()
 }
 
@@ -177,12 +177,9 @@ func (m *Model) createSubtask(parent, input string) tea.Cmd {
 	if m.list.expanded == nil {
 		m.list.expanded = map[string]bool{}
 	}
-	m.list.expanded[parent] = true           // show the new subtask under its parent
-	keep := m.inDetail()                     // in the detail view, stay on the parent
-	if m.prompt.canLocal && m.prompt.local { // tab: a local-only subtask of the Asana task
-		return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent, Local: true}, "", m.deskAddedHere(), true)
-	}
-	return m.quickCreate(input, m.deps.Now(), app.CreateHereInput{Parent: parent}, "", tSubtaskAdded.In(m.lang), keep)
+	m.list.expanded[parent] = true // show the new subtask under its parent
+	p := m.planSubtask(parent)
+	return m.quickCreate(input, m.deps.Now(), p.in, "", p.done, p.keep)
 }
 
 func truncateRunes(s string, n int) string {

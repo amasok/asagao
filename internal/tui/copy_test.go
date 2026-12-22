@@ -17,6 +17,7 @@ import (
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 func TestCopyURLOK(t *testing.T) {
@@ -374,7 +375,7 @@ func TestCopyKeysRebound(t *testing.T) {
 	if !slices.Equal(onY, []string{"complete"}) {
 		t.Fatalf("y is bound to %v, want only complete", onY)
 	}
-	if KeyConflicts(i18n.Ja, map[string][]string{"complete": {"y"}}) != nil {
+	if KeyConflicts(i18n.Ja, settings.KeymapClassic, map[string][]string{"complete": {"y"}}) != nil {
 		t.Errorf("a conflict was told for y")
 	}
 	h = copyHarness(t, Deps{KeyBindings: map[string][]string{"copy_link": {"Y"}}})

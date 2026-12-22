@@ -25,6 +25,9 @@ const (
 	itemBare                          // the thin bar and no background (the one-line form)
 )
 
+// selectedBar is the thick bar of the item selected.
+const selectedBar = "┃"
+
 // renderItem draws lines (each at most w-2 wide; colored is fine) with a bar on the left
 // and a background over the whole of w. The number of lines is kept: a line too wide is
 // cut (…), never wrapped. The blank lines between items are the caller's (no background).
@@ -36,7 +39,7 @@ func (m *Model) renderItem(lines []string, w int, st itemState) []string {
 			l = ansi.Truncate(l, inner, "…")
 			bar := "│"
 			if st == itemSelected || st == itemSelectedBlur {
-				bar = "┃"
+				bar = selectedBar
 				if i == 0 {
 					l = lipgloss.NewStyle().Bold(true).Render(l)
 				}

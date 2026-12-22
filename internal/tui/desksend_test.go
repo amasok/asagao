@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/testsupport/fakeasana"
@@ -125,10 +126,10 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 	}
 	// The default keys share ~ only between these two; a [keys] that makes two actions
 	// answer the same key is told.
-	if c := KeyConflicts(i18n.Ja, nil); len(c) != 0 {
+	if c := KeyConflicts(i18n.Ja, settings.KeymapClassic, nil); len(c) != 0 {
 		t.Errorf("default keys conflict: %v", c)
 	}
-	c := KeyConflicts(i18n.Ja, map[string][]string{"complete": {"~"}})
+	c := KeyConflicts(i18n.Ja, settings.KeymapClassic, map[string][]string{"complete": {"~"}})
 	if len(c) != 2 || !strings.Contains(c[0], "complete と send_to_asana が同じキー「~」") {
 		t.Errorf("conflicts = %q", c)
 	}

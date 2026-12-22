@@ -138,9 +138,10 @@ func (m *Model) selectInBoard(gid string) {
 }
 
 func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
-	switch key {
-	case "{", "}": // the columns' width: the selected column stays (the drawing keeps it on screen)
-		if key == "{" {
+	cmd := m.commandFor(screenBoard, key)
+	switch cmd {
+	case cmdNarrower, cmdWider: // the columns' width: the selected column stays (the drawing keeps it on screen)
+		if cmd == cmdNarrower {
 			m.stepBoardColumn(-1)
 		} else {
 			m.stepBoardColumn(+1)
@@ -155,7 +156,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	prev := m.boardSelected()
-	switch key {
+	switch cmd {
 	case "h", "left":
 		if m.board.col == 0 {
 			m.focus = paneSidebar
@@ -164,9 +165,9 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		m.board.col--
 	case "l", "right":
 		m.board.col = min(m.board.col+1, len(cols)-1)
-	case "0":
+	case cmdFirstColumn:
 		m.board.col = 0
-	case "$":
+	case cmdLastColumn:
 		m.board.col = len(cols) - 1
 	case "j", "down":
 		m.board.row++
@@ -176,7 +177,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		m.board.row = 0
 	case "G", "end":
 		m.board.row = len(cols[m.board.col].tasks) - 1
-	case "H", "L":
+	case cmdCardLeft, cmdCardRight:
 		t := m.boardSelected()
 		if t == nil {
 			return m, nil
@@ -186,7 +187,7 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		step := -1
-		if key == "L" {
+		if cmd == cmdCardRight {
 			step = 1
 		}
 		target := m.board.col + step

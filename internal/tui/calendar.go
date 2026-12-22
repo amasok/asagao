@@ -125,7 +125,7 @@ func (m *Model) moveCalendar(days, months int) tea.Cmd {
 }
 
 func (m *Model) handleCalendarKey(key string) (tea.Model, tea.Cmd) {
-	switch key {
+	switch m.commandFor(screenCalendar, key) {
 	case "h", "left":
 		return m, m.moveCalendar(-1, 0)
 	case "l", "right":
@@ -134,11 +134,11 @@ func (m *Model) handleCalendarKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.moveCalendar(7, 0)
 	case "k", "up":
 		return m, m.moveCalendar(-7, 0)
-	case "n", "]":
+	case cmdNext:
 		return m, m.moveCalendar(0, 1)
-	case "p", "[":
+	case cmdPrevious:
 		return m, m.moveCalendar(0, -1)
-	case ".":
+	case cmdToday:
 		before := monthStart(m.cal.day)
 		m.cal.day = m.deps.Now()
 		if !monthStart(m.cal.day).Equal(before) {

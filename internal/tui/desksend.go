@@ -239,7 +239,7 @@ func (m *Model) deskHides(a action, hasMarked bool) bool {
 	switch {
 	case a.id == "copy_to_local", a.id == "local_thread":
 		return false // its own ready says when
-	case a.group == groupTask:
+	case a.home == groupTask:
 		if a.bulk && hasMarked {
 			return false
 		}
@@ -277,7 +277,7 @@ func (m *Model) deskHiddenKey(key string) string {
 // deskSendingRefuses reports (and says) that a changes a local task being sent to Asana,
 // which waits until it is sent.
 func (m *Model) deskSendingRefuses(a action) bool {
-	if a.group != groupTask || !a.needTask || len(m.markedTasks()) > 0 {
+	if a.home != groupTask || !a.needTask || len(m.markedTasks()) > 0 {
 		return false
 	}
 	switch a.id {

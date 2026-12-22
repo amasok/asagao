@@ -251,16 +251,13 @@ func TestHelpPageKeysCtrlF(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 80, 24)
 	h.key("?")
-	if _, _, n := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); n < 2 {
-		t.Fatalf("the help is one page")
-	}
 	h.send(keyMsg("ctrl+f"))
-	if !h.m.showing(overlayHelp) || h.m.helpPage != 1 {
-		t.Fatalf("ctrl+f: open %v, page %d", h.m.showing(overlayHelp), h.m.helpPage)
+	if !h.m.showing(overlayHelp) || h.m.help.top == 0 {
+		t.Fatalf("ctrl+f: open %v, line %d", h.m.showing(overlayHelp), h.m.help.top)
 	}
 	h.send(keyMsg("ctrl+b"))
-	if !h.m.showing(overlayHelp) || h.m.helpPage != 0 {
-		t.Fatalf("ctrl+b: open %v, page %d", h.m.showing(overlayHelp), h.m.helpPage)
+	if !h.m.showing(overlayHelp) || h.m.help.top != 0 {
+		t.Fatalf("ctrl+b: open %v, line %d", h.m.showing(overlayHelp), h.m.help.top)
 	}
 }
 

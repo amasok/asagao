@@ -67,6 +67,11 @@ type action struct {
 	// (its run says in the status line why it does nothing there)
 	noTask func(m *Model) bool
 	run    func(m *Model) tea.Cmd
+
+	// The keys in each set of keys (verbkeys.go): key, shortcut and group above are those in
+	// force. home is the group in classic: what kind of action it is, in both sets.
+	classic, verbs keySet
+	home           string
 }
 
 // The menu's groups: ids, whose names are groupTitle's.
@@ -92,7 +97,11 @@ func groupTitle(l i18n.Lang, g string) string {
 	return tGroupOther.In(l)
 }
 
-func (m *Model) actions() []action {
+// actions is every action, with the keys of the TUI's set of keys ([ui] keymap).
+func (m *Model) actions() []action { return m.actionsFor(m.keymap()) }
+
+// actionTable is every action with its keys in classic (those in verbs: verbHomes).
+func (m *Model) actionTable() []action {
 	l := m.lang
 	return []action{
 		// task
@@ -196,6 +205,13 @@ func (m *Model) actions() []action {
 		{id: "agent_chats", key: ",", group: groupOther, label: tActAgentChats.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.openChatList("", false) }},
 		{id: "help", key: "?", group: groupOther, label: tActHelp.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { m.openHelp(); return nil }},
 		{id: "quit", key: "q", group: groupOther, label: tActQuit.In(l), ctx: ctxAll, run: func(*Model) tea.Cmd { return tea.Quit }},
+		// in the space window of verbs; classic has them elsewhere (the sidebar, the detail's
+		// rows, the outbox overlay), so no key there (one can be given in [keys])
+		{id: "key_settings", group: groupOther, label: tActKeySettings.In(l), ctx: ctxAll, run: (*Model).openKeySettings},
+		{id: "passkeys", group: groupOther, label: tActPasskeys.In(l), ctx: ctxAll, run: (*Model).openPasskeys},
+		{id: "link_pull", group: groupTask, label: tActLinkPull.In(l), ctx: ctxTask, needTask: true, ready: (*Model).linkPullReady, run: (*Model).startLinkPull},
+		{id: "local_activity", group: groupOther, label: deskActivity(l), ctx: ctxAll, ready: func(m *Model) bool { return m.scopeIndex(scopeDeskActivity) >= 0 }, run: func(m *Model) tea.Cmd { return m.goScope(scopeDeskActivity) }},
+		{id: "local_progress", group: groupOther, label: markLocal + " " + tAnchorProgress.In(l), ctx: ctxAll, ready: func(m *Model) bool { return m.scopeIndex(scopeDeskProgress) >= 0 }, run: func(m *Model) tea.Cmd { return m.goScope(scopeDeskProgress) }},
 	}
 }
 
@@ -205,6 +221,9 @@ func (m *Model) withBindings(actions []action) []action {
 		if keys, ok := m.deps.KeyBindings[a.id]; ok {
 			actions[i].shortcut = keys
 		}
+	}
+	if m.verbs() {
+		return m.yieldDefaults(actions)
 	}
 	// Keys that came later with an action: one who had already bound the key to another
 	// action keeps it there, and the action loses its default key (unless it is rebound
@@ -222,7 +241,8 @@ func (m *Model) withBindings(actions []action) []action {
 	return actions
 }
 
-// lateDefaultKeys are the default keys added after [keys] could already bind them elsewhere.
+// lateDefaultKeys are the default keys of classic added after [keys] could already bind them
+// elsewhere (verbs does the same with every default key, yieldDefaults).
 var lateDefaultKeys = []struct{ id, key string }{{"copy_link", "y"}, {"list_zoom", "Z"}}
 
 // boundElsewhere reports whether the user's [keys] bind key to an action but id.
@@ -244,24 +264,56 @@ func ActionIDs() []string {
 	return ids
 }
 
+// ActionKeys are the default keys of an action in both sets of keys, as they are pressed
+// ("x", "space d"; "space /": only found by its name).
+type ActionKeys struct{ ID, Verbs, Classic string }
+
+// DefaultKeys lists every action (ActionIDs) with its default keys, for asagao keys.
+func DefaultKeys() []ActionKeys {
+	keys := func(id string, k keySet, verbs bool) string {
+		switch id { // (their direct keys are fixed: handleKey)
+		case "help":
+			return "?"
+		case "quit":
+			return "q"
+		}
+		a := action{id: id, shortcut: k.direct, group: k.group, key: k.menu}
+		if len(a.shortcut) > 0 {
+			return strings.Join(a.shortcut, " ")
+		}
+		if a.key == "" && !verbs {
+			return "-"
+		}
+		return a.menuPath(verbs)
+	}
+	var out []ActionKeys
+	for _, a := range (&Model{}).actions() {
+		out = append(out, ActionKeys{ID: a.id, Verbs: keys(a.id, a.verbs, true), Classic: keys(a.id, a.classic, false)})
+	}
+	return out
+}
+
 // keysShared are the actions that share their keys on purpose: ready offers one of them
 // at a time (send_to_asana for a local task, copy_to_local for an Asana one).
 var keysShared = [][2]string{{"send_to_asana", "copy_to_local"}}
 
+func sharesKeys(a, b string) bool {
+	return slices.Contains(keysShared, [2]string{a, b}) || slices.Contains(keysShared, [2]string{b, a})
+}
+
 // KeyConflicts says which of the user's [keys] (bindings) make an action answer the same
-// key as another that may be offered at the same place, in l: "[keys] complete and due have
-// the same key "d" …". The default keys have none; only the pairs with an action bindings
-// rebinds are told.
-func KeyConflicts(l i18n.Lang, bindings map[string][]string) []string {
-	m := &Model{deps: Deps{KeyBindings: bindings}, lang: l}
+// key of keymap as another that may be offered at the same place, in l: "[keys] complete
+// and due have the same key "d" …". The default keys have none; only the pairs with an
+// action bindings rebinds are told.
+func KeyConflicts(l i18n.Lang, keymap string, bindings map[string][]string) []string {
+	m := &Model{deps: Deps{KeyBindings: bindings, Keymap: keymap}, lang: l}
 	acts := m.withBindings(m.actions())
 	var out []string
 	for i, a := range acts {
 		for _, b := range acts[i+1:] {
 			_, ra := bindings[a.id]
 			_, rb := bindings[b.id]
-			if (!ra && !rb) || a.ctx&b.ctx == 0 || a.needInbox != b.needInbox ||
-				slices.Contains(keysShared, [2]string{a.id, b.id}) || slices.Contains(keysShared, [2]string{b.id, a.id}) {
+			if (!ra && !rb) || a.ctx&b.ctx == 0 || a.needInbox != b.needInbox || sharesKeys(a.id, b.id) {
 				continue
 			}
 			for _, k := range a.shortcut {
@@ -299,7 +351,7 @@ func (m *Model) available() []action {
 // operation (x, a, …), nothing that narrows or arranges a list of tasks; the rest
 // (the layout, sync, the outbox, help, what works anywhere in the project group) stays.
 func deskActivityAction(a action) bool {
-	switch a.group {
+	switch a.home {
 	case groupTask:
 		return false
 	case groupView:
@@ -314,15 +366,17 @@ func deskActivityAction(a action) bool {
 
 // runShortcut runs the action bound directly to key in this context, if any.
 func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
-	for _, a := range m.available() {
-		for _, s := range a.shortcut {
-			if s == key {
-				if m.deskSendingRefuses(a) {
-					return nil, true
-				}
-				m.bulkDeskSkipped = 0
-				return a.run(m), true
-			}
+	offered := m.available()
+	if m.verbs() { // what the user's [keys] bind first (design.md 3.1)
+		slices.SortStableFunc(offered, func(a, b action) int {
+			_, ba := m.deps.KeyBindings[a.id]
+			_, bb := m.deps.KeyBindings[b.id]
+			return btoi(bb) - btoi(ba)
+		})
+	}
+	for _, a := range offered {
+		if slices.Contains(a.shortcut, key) {
+			return m.runAction(a), true
 		}
 	}
 	if msg := m.linkHiddenKey(key); msg != "" { // a reference not found (Issue #313)
@@ -337,7 +391,20 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 		m.status = msg
 		return nil, true
 	}
+	if msg := m.movedKey(key); msg != "" { // a key of classic that verbs moved (verbkeys.go)
+		m.status = msg
+		return nil, true
+	}
 	return nil, false
+}
+
+// runAction runs a, one of those available, unless the task is being sent to Asana.
+func (m *Model) runAction(a action) tea.Cmd {
+	if m.deskSendingRefuses(a) {
+		return nil
+	}
+	m.bulkDeskSkipped = 0
+	return a.run(m)
 }
 
 // runMenuKey runs the menu entry for key (after space).
@@ -350,11 +417,7 @@ func (m *Model) runMenuKey(key string) tea.Cmd {
 	}
 	for _, a := range m.available() {
 		if a.key == key {
-			if m.deskSendingRefuses(a) {
-				return nil
-			}
-			m.bulkDeskSkipped = 0
-			return a.run(m)
+			return m.runAction(a)
 		}
 	}
 	if msg := m.githubHiddenKey(key, true); msg != "" {
@@ -552,22 +615,6 @@ func (m *Model) turnMenuPage(d int) {
 	_, p, n, _ := m.currentMenuPage()
 	m.menuPage = ((p+d)%n + n) % n
 }
-
-// openHelp shows the help from its first page.
-func (m *Model) openHelp() {
-	m.openOverlay(overlayHelp)
-	m.helpPage = 0
-}
-
-// turnHelpPage moves to the next (+1) or previous (-1) page of the help, round.
-func (m *Model) turnHelpPage(d int) {
-	_, p, n := m.currentHelpPage(m.width, m.helpBodyHeight())
-	m.helpPage = ((p+d)%n + n) % n
-}
-
-// helpClose are the keys that close the help; the others (but the pages' keys) do nothing
-// there (Issue #232).
-var helpClose = []string{"esc", "q", "?"}
 
 // menuNext and menuPrev turn the menu's pages; none of them is a menu key.
 var (

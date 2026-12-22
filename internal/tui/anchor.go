@@ -506,7 +506,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		return nil
 	}
 	s, c := m.anchorItem(v.cursor)
-	switch key {
+	switch m.commandFor(screenAnchor, key) {
 	case "enter":
 		switch {
 		case c != nil && v.full == c.GID:
@@ -514,7 +514,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		case c != nil:
 			v.full = c.GID
 		}
-	case "esc", "q", "backspace", ";":
+	case "esc", "q", "backspace", cmdCloseScreen:
 		m.closeOverlay(overlayAnchor)
 		return m.reloadShown() // (the row's mark, the detail)
 	case "j", "down":
@@ -525,23 +525,19 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		move(0)
 	case "G", "end":
 		move(n - 1)
-	case "space":
+	case cmdMore:
 		v.space = true
-	case "a":
-		m.openPrompt(promptAnchorSubtask)
-		m.prompt.anchorGID = v.gid
-		return m.prompt.input.Focus()
-	case "c":
-		m.openPrompt(promptAnchorComment)
-		m.prompt.anchorGID = v.gid
-		return m.prompt.input.Focus()
-	case "C":
+	case cmdAddSubtask:
+		return m.openAnchorAdd(v.gid, v.name)
+	case cmdComment:
+		return m.openAnchorComment(v.gid, v.name)
+	case cmdCommentEditor:
 		return m.editAnchorComment(v.gid, nil)
-	case "x":
+	case cmdComplete:
 		if s != nil {
 			return m.toggleAnchorSubtask(*s)
 		}
-	case "e":
+	case cmdEdit:
 		switch {
 		case s != nil:
 			return m.editTask(s.GID) // (the editor of a local-only task)
@@ -550,11 +546,11 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		case c != nil:
 			return m.editAnchorComment(v.gid, c)
 		}
-	case "m":
+	case cmdMove:
 		if s != nil {
 			m.openAnchorMove(*s)
 		}
-	case "~": // (as on the task: send_to_asana's key, Issue #232)
+	case cmdSendToAsana: // (as on the task: send_to_asana's key, Issue #232)
 		if c != nil {
 			return m.startCommentSend(*c)
 		}

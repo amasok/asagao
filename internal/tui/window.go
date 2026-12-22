@@ -1,0 +1,270 @@
+package tui
+
+import (
+	"image/color"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// A window is a frame drawn over the panes, which stay seen behind it (Issue #326,
+// design.md 4 章): the space window (spacewindow.go), the write windows (writewindow.go).
+// The panes behind take no key while one is open. On a small terminal it takes the whole
+// body (windowSize).
+
+type windowKind int
+
+const (
+	windowNone windowKind = iota
+	windowMore            // space: every other action (spacewindow.go)
+)
+
+// window is a window of rows to choose from.
+type window struct {
+	kind   windowKind
+	group  string // windowMore: the group opened ("": all of them)
+	cursor int    // the row the cursor is on (-1: none yet)
+	top    int    // the first line shown, when they do not fit
+	search pickerSearch
+}
+
+// windowRow is a row of a window: its key, name and value, and what choosing it does. One
+// that cannot be used here is drawn dim with why.
+type windowRow struct {
+	key, label, value string
+	why               string // not usable: why ("": usable)
+	act               func(m *Model) tea.Cmd
+}
+
+// windowRowLine draws row r w wide: its key and name on the left (keys in a column keyW
+// wide), its value on the right.
+func (m *Model) windowRowLine(r windowRow, keyW, w int, selected bool) string {
+	left := ""
+	if keyW > 0 {
+		left = strings.Repeat(" ", keyW)
+		if r.key != "" {
+			left = m.st.keyCap.Render(r.key) + strings.Repeat(" ", max(0, keyW-ansi.StringWidth(r.key)))
+		}
+		left += "  "
+	}
+	right, label := r.value, r.label
+	if r.why != "" {
+		right, label = r.why, m.st.dim.Render(r.label)
+	}
+	room := w - ansi.StringWidth(left)
+	if right != "" {
+		// the name is whole and the value cut (design.md 4 章)
+		right = ansi.Truncate(right, max(0, room-ansi.StringWidth(label)-2), "…")
+	}
+	label = ansi.Truncate(label, room, "…")
+	s := left + label + strings.Repeat(" ", max(0, room-ansi.StringWidth(label)-ansi.StringWidth(right))) + m.st.dim.Render(right)
+	if selected {
+		return m.st.selected.Render(ansi.Strip(padRight(s, w)))
+	}
+	return s
+}
+
+// The sizes at which a window changes how it is drawn (design.md 4.3).
+const (
+	windowOverWidth  = 60 // narrower: alone in the body
+	windowOverHeight = 14 // a body lower than this: alone in it
+	windowTop        = 2  // the row of the body a window starts on
+)
+
+// windowRect is where a window is drawn in the body.
+type windowRect struct {
+	x, y, w int
+	maxH    int  // the most lines it can have, its frame's too
+	alone   bool // it takes the whole body, w×maxH
+}
+
+// windowSize is where a window that wants to be want columns wide goes in a body bodyH
+// high: one column into the list's pane, the third row from the top.
+func (m *Model) windowSize(want, bodyH int) windowRect {
+	if m.width < windowOverWidth || bodyH < windowOverHeight {
+		return windowRect{w: m.width, maxH: bodyH, alone: true}
+	}
+	r := windowRect{y: windowTop, w: m.width, maxH: bodyH - windowTop}
+	if !m.narrow() {
+		r.w = min(want, m.width-4)
+		side := sidebarWidth
+		if m.hideSidebar || m.listZoomed() {
+			side = 0
+		}
+		r.x = max(0, min(side+1, m.width-r.w-1))
+	}
+	return r
+}
+
+// layWindow draws box over back, a body bodyH high, at r: alone in the body when r says so,
+// moved up when it would go past the bottom.
+func (m *Model) layWindow(back, box string, r windowRect, bodyH int) string {
+	if r.alone {
+		return box
+	}
+	h := lipgloss.Height(box)
+	y := max(0, min(r.y, bodyH-h))
+	return lipgloss.NewCompositor(
+		lipgloss.NewLayer(withoutImages(back)),
+		lipgloss.NewLayer(box).X(r.x).Y(y).Z(1),
+	).Render()
+}
+
+// imageCell is a cell of an inline image (imageview.PlaceholderLines) with its marks of row
+// and column.
+var imageCell = regexp.MustCompile(`\x{10EEEE}\p{M}*`)
+
+// withoutImages blanks the inline images of s: an image behind a window would show through
+// what covers a part of it.
+func withoutImages(s string) string { return imageCell.ReplaceAllString(s, " ") }
+
+// box draws lines in a frame w wide and h high (h 0: as high as the lines), its title and
+// what is on the right in the frame's top line, in color edge. lines are cut to fit.
+func (m *Model) box(title, right string, lines []string, w, h int, edge color.Color) string {
+	inner := max(1, w-4)
+	if h == 0 {
+		h = len(lines) + 2
+	}
+	line := lipgloss.NewStyle().Foreground(edge)
+	b := m.st.border
+	top := line.Render(b.TopLeft)
+	used := 1
+	if title != "" {
+		title = ansi.Truncate(title, max(1, w-6), "…")
+		top += " " + line.Bold(true).Render(title) + " "
+		used += ansi.StringWidth(title) + 2
+	}
+	if rw := ansi.StringWidth(right); right != "" && used+rw+5 <= w {
+		top += line.Render(strings.Repeat(b.Top, w-used-rw-4)) + " " + right + " " + line.Render(b.Top)
+		used = w - 1
+	}
+	top += line.Render(strings.Repeat(b.Top, max(0, w-used-1)) + b.TopRight)
+	out := []string{top}
+	for i := range max(0, h-2) {
+		s := ""
+		if i < len(lines) {
+			s = ansi.Truncate(lines[i], inner, "…")
+		}
+		out = append(out, line.Render(b.Left)+" "+padRight(s, inner)+" "+line.Render(b.Right))
+	}
+	out = append(out, line.Render(b.BottomLeft+strings.Repeat(b.Bottom, max(0, w-2))+b.BottomRight))
+	return strings.Join(out, "\n")
+}
+
+// scrolled is the part of lines, room high, that starts at top and shows line keep (-1:
+// none), and the top it settled on. When lines are left below, the last one says how many.
+func (m *Model) scrolled(lines []string, top, keep, room int) ([]string, int) {
+	room = max(1, room)
+	if len(lines) <= room {
+		return lines, 0
+	}
+	body := max(1, room-1) // (the last line says what is left)
+	if keep >= 0 {
+		top = clamp(top, keep-body+1, keep)
+	}
+	top = clamp(top, 0, len(lines)-body)
+	out := slices.Clone(lines[top : top+body])
+	if left := len(lines) - top - body; left > 0 && room > 1 {
+		out = append(out, m.st.dim.Render(tMoreMore.F(m.lang, left)))
+	}
+	return out, top
+}
+
+// tabLine draws tabs, the one on in brackets; off are those that cannot be used here.
+func (m *Model) tabLine(names []string, on int, off map[int]bool, local bool) string {
+	sel := m.st.keyCap // (as the keys of the footer: the boards draw both alike)
+	if local {
+		sel = lipgloss.NewStyle().Bold(true).Foreground(m.st.chipFg.dark).Background(m.st.local)
+	}
+	var out []string
+	for i, n := range names {
+		switch {
+		case i == on:
+			out = append(out, sel.Render("["+n+"]"))
+		case off[i]:
+			out = append(out, m.st.dim.Faint(true).Render(" "+n+" "))
+		default:
+			out = append(out, m.st.dim.Render(" "+n+" "))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// hintLine is the hints of a footer in one line w wide, as they are drawn in verbs: at most
+// n of them, the keys as key caps. When they do not fit, the last ones are left out but the
+// last one when it is "?" or "esc".
+func (m *Model) hintLine(hints [][2]string, n, w int) string {
+	last := len(hints) - 1
+	help := last >= 0 && (hints[last][0] == "?" || hints[last][0] == "esc")
+	if len(hints) > n {
+		if help {
+			hints = append(slices.Clone(hints[:n-1]), hints[last])
+		} else {
+			hints = hints[:n]
+		}
+	}
+	for {
+		parts := make([]string, len(hints))
+		for i, k := range hints {
+			parts[i] = m.st.keyCap.Render(k[0])
+			if k[1] != "" {
+				parts[i] += " " + m.st.footer.Render(k[1])
+			}
+		}
+		s := " " + strings.Join(parts, "   ")
+		if ansi.StringWidth(s) <= w || len(hints) <= 1 {
+			return ansi.Truncate(s, w, "…")
+		}
+		cut := len(hints) - 1
+		if help && cut > 0 {
+			cut--
+		}
+		hints = slices.Delete(slices.Clone(hints), cut, cut+1)
+	}
+}
+
+// --- a confirmation just opened ---
+
+// confirmSettle is how long after a confirmation opened the keys that answer it are
+// dropped (design.md 6.2): enter pressed in a row to choose a value does not go through the
+// question that follows it.
+const confirmSettle = 400 * time.Millisecond
+
+// confirmKeys are the keys that answer a confirmation.
+var confirmKeys = []string{"enter", "y", "Y", "space"}
+
+// confirming is the confirmation open, to tell a new one from it (nil: none).
+func (m *Model) confirming() any {
+	switch {
+	case m.bulkAsk != nil:
+		return m.bulkAsk
+	case m.picker != nil:
+		cancel := tPickCancel.In(m.lang) // (every confirmation has it among its rows)
+		if len(m.picker.body) > 0 || slices.ContainsFunc(m.picker.items, func(it pickerItem) bool { return it.label == cancel }) {
+			return m.picker
+		}
+	}
+	return nil
+}
+
+// noteConfirm remembers when the confirmation open was opened; before is confirming()
+// before what was just handled.
+func (m *Model) noteConfirm(before any) {
+	if now := m.confirming(); now != nil && now != before {
+		m.confirmAt = m.deps.Now()
+	}
+}
+
+// tooSoon reports whether key answers a confirmation that was only just opened (verbs).
+func (m *Model) tooSoon(key string) bool {
+	if !m.verbs() || m.confirming() == nil || !slices.Contains(confirmKeys, key) {
+		return false
+	}
+	d := m.deps.Now().Sub(m.confirmAt)
+	return d >= 0 && d < confirmSettle
+}

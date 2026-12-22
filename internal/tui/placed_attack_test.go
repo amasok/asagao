@@ -128,21 +128,21 @@ func TestPlacedAttackEscResetsToAsana(t *testing.T) {
 	h.key("a")
 	h.key("tab")
 	h.key("tab")
-	if !strings.Contains(h.screen(), "Asana に追加 ▸") {
+	if !strings.Contains(h.addLines()[0], "[タスク]  ⌂ ローカル") {
 		t.Errorf("two tabs:\n%s", h.screen())
 	}
 	h.key("tab")
 	h.key("esc")
 	h.key("a")
-	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") || strings.Contains(s, "ローカルに追加 ▸") {
-		t.Errorf("reopened:\n%s", s)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+		t.Errorf("reopened: %q", ls)
 	}
-	// Heads do not pile up.
+	// One tab is chosen at a time.
 	h.key("tab")
 	h.key("tab")
 	h.key("tab")
-	if n := strings.Count(h.screen(), "▸"); n != 1 {
-		t.Errorf("heads: %d\n%s", n, h.screen())
+	if ls := h.addLines(); !strings.Contains(ls[0], "タスク  [⌂ ローカル]") {
+		t.Errorf("three tabs: %q", ls)
 	}
 }
 
@@ -155,8 +155,8 @@ func TestPlacedAttackSubtaskEscResets(t *testing.T) {
 	h.key("tab")
 	h.key("esc")
 	h.key("S")
-	if s := h.screen(); strings.Contains(s, "ローカルに追加 ▸") || !strings.Contains(s, "Asana に追加 ▸") {
-		t.Errorf("S again:\n%s", s)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]  ⌂ ローカル") {
+		t.Errorf("S again: %q", ls)
 	}
 }
 
@@ -166,16 +166,16 @@ func TestPlacedAttackNoSwitchElsewhere(t *testing.T) {
 	h, _, plan, _ := placedHarness(t)
 	h.m.selectInList(plan)
 	h.key("S")
-	if s := h.screen(); strings.Contains(s, "▸") {
-		t.Errorf("S on a local-only task:\n%s", s)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[⌂ サブタスク]") || strings.Contains(ls[0], "⌂ ローカル") {
+		t.Errorf("S on a local-only task: %q", ls)
 	}
 	h.key("esc")
 	h.key("/")
 	h.typeText("ソファ")
 	h.key("enter")
 	h.key("a")
-	if s := h.screen(); !strings.Contains(s, "Asana に追加 ▸") {
-		t.Errorf("a while searching:\n%s", s)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+		t.Errorf("a while searching: %q", ls)
 	}
 	h.key("tab")
 	h.key("esc")

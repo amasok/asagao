@@ -90,16 +90,16 @@ func isMilestone(t *readmodel.TaskSummary) bool { return t.ResourceSubtype == "m
 
 // handleTimelineKey handles the keys the timeline adds to (or changes in) the list.
 func (m *Model) handleTimelineKey(key string) (tea.Cmd, bool) {
-	switch key {
-	case "[":
+	switch m.commandFor(screenTimeline, key) {
+	case cmdPrevious:
 		m.tl.start = m.tlOrigin().AddDate(0, 0, -7)
-	case "]":
+	case cmdNext:
 		m.tl.start = m.tlOrigin().AddDate(0, 0, 7)
-	case "{":
+	case cmdNarrower:
 		m.tl.dayW = max(1, m.tlDayWidth()-1)
-	case "}":
+	case cmdWider:
 		m.tl.dayW = min(tlMaxDayW, m.tlDayWidth()+1)
-	case ".":
+	case cmdToday:
 		m.tl.start = time.Time{}
 	case "l", "right":
 		// The detail pane is hidden: open it full screen when there is nothing to expand.

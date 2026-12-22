@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -388,7 +389,7 @@ func TestListZoomDeskList(t *testing.T) {
 // esc; list_zoom rebound is told in the header.
 func TestListZoomKeys(t *testing.T) {
 	b := map[string][]string{"delete_task": {"Z"}}
-	if c := KeyConflicts(i18n.Ja, b); len(c) != 0 {
+	if c := KeyConflicts(i18n.Ja, settings.KeymapClassic, b); len(c) != 0 {
 		t.Errorf("delete_task = Z conflicts: %v", c)
 	}
 	h := projectHarness(t, fixtureStore(t), nil)
