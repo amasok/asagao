@@ -94,7 +94,7 @@ func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut b
 			continue
 		}
 		del, ins := textdiff.Count(c.diff)
-		out = append(out, prefix+m.st.dim.Render(tApvLineCounts.F(m.lang, del, ins)))
+		out = append(out, prefix+m.st.dim.Render(tApvLineCounts.N(m.lang, del, del, ins)))
 		if c.whole {
 			for _, s := range wrapLines(tApvTooBig.In(m.lang), valW) {
 				out = append(out, indent+m.st.today.Render(s))
@@ -112,7 +112,7 @@ func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut b
 // emptyValue is the value shown for none.
 func (m *Model) emptyValue(s string) string {
 	if s == "" {
-		return tApvEmptyValue.In(m.lang)
+		return tApvNone.In(m.lang)
 	}
 	return s
 }

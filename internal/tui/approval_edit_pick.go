@@ -382,7 +382,7 @@ func (m *Model) pickLines(e *apvEdit) []string {
 		name := one(o.Name)
 		switch {
 		case o.GID == "" && !p.plus:
-			name = m.st.dim.Render(tApvPickNone.In(l))
+			name = m.st.dim.Render(tApvNone.In(l))
 		case o.Local:
 			name = tApvPickLocal.F(l, o.Seq, one(o.Name))
 		}

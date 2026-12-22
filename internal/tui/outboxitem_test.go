@@ -44,7 +44,7 @@ func TestConflictLineMarks(t *testing.T) {
 		t.Errorf("a value with marks is marked: %q %q", mine, theirs)
 	}
 	mine, theirs = h.m.conflictLine("", "x", bud)
-	if mine != tApvEmptyValue.In(h.m.lang) || theirs != "x" {
+	if mine != tApvNone.In(h.m.lang) || theirs != "x" {
 		t.Errorf("empty: %q %q", mine, theirs)
 	}
 }

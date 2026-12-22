@@ -103,6 +103,29 @@ func TestConflictValues(t *testing.T) {
 	}
 }
 
+// ConflictValuesApart starts a little before where two long values differ, and gives the
+// others as ConflictValues does.
+func TestConflictValuesApart(t *testing.T) {
+	for _, c := range conflictCases() {
+		if got, want := ConflictValuesApart(i18n.Ja, c.op), ConflictValues(i18n.Ja, c.op); !slices.Equal(got, want) {
+			t.Errorf("%s = %+v, want %+v", c.name, got, want)
+		}
+	}
+	for _, same := range []int{ConflictValueMax/2 + 1, ConflictValueMax, 3 * ConflictValueMax} {
+		head := strings.Repeat("あ", same)
+		op := outbox.Op{Kind: outbox.KindUpdateTask, State: outbox.StateConflict,
+			Payload: map[string]any{"notes": head + "い\x1b[31m"}, Conflict: map[string]any{"notes": head}}
+		vs := ConflictValuesApart(i18n.Ja, op)
+		if len(vs) != 1 {
+			t.Fatalf("values: %+v", vs)
+		}
+		kept := "…" + strings.Repeat("あ", conflictBefore)
+		if vs[0].Theirs != kept || vs[0].Mine != kept+"い⟨U+001B⟩[31m" {
+			t.Errorf("%d the same: %q / %q", same, vs[0].Mine, vs[0].Theirs)
+		}
+	}
+}
+
 // A long value is cut at ConflictValueMax runes with … after; ConflictLines (the CLI and
 // MCP) still gives the whole value.
 func TestConflictValuesCutLong(t *testing.T) {
