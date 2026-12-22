@@ -2,7 +2,7 @@
 
 ## Purpose
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と、参照で並べた先のローカルのプロジェクト (`local_project_gids`、Issue #319) と、承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と、参照で並べた先のローカルのプロジェクト (`local_project_gids`、Issue #319) と、承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、コメントの行が指すローカルのコメント (`comment_gid`)、ローカルのコメントと会話の発言を直せる人・消せる人 (書いた本人と TUI。うっかりを防ぐもので、名乗った名前は確かめない。Issue #324)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 ## Requirements
 
@@ -363,8 +363,8 @@ Asana に置いたローカルのもの (プロジェクトのローカルのタ
 - **THEN** 前のローカルの値が元のとおりに出る
 
 ### Requirement: 書き手と直す権利
-Asana に置いたローカルのものの書き手は入り口が決め (TUI は `tui`、CLI は `cli` か `cli:agent`、MCP は `mcp:<clientInfo の名前>`)、引数では変えられない (MUST)。書き手の名前は改行・`│`・制御文字を除いて 1 行にする。画面で「あなた」と出るのは `tui` だけ。会話の発言を直せるのは書いた本人だけで、消せるのは書いた本人と `tui`。画面と CLI のテキストの出力は、発言の本文の行の頭に `│` を付け、見出し (書き手・時刻) の行と分ける。
-根拠: 実装で書く (design.md 6 章)
+ローカルのものの書き手は入り口が決め (TUI は `tui`、CLI は `cli` か `cli:agent`、MCP は `mcp:<clientInfo の名前>`)、引数では変えられない (MUST)。書き手の名前は改行・`│`・制御文字を除いて 1 行にする。画面で「あなた」と出るのは `tui` だけ。会話の発言とローカルのタスクのコメントを直せるのは書いた本人 (`created_by` と同じ書き手) だけで、消せるのは書いた本人と `tui`。dry run と確認札を付けた書き込みも、同じ理由で断る。画面と CLI のテキストの出力は、発言の本文の行の頭に `│` を付け、見出し (書き手・時刻) の行と分ける。
+根拠: 実装で書く (design.md 6 章)、ローカルのタスクのコメントは Issue #324 (desk-comment-author の design.md 2 章)
 
 #### Scenario: MCP のクライアントが tui と名乗る
 - **WHEN** clientInfo の名前が `tui` の MCP クライアントが会話に書く
@@ -372,7 +372,7 @@ Asana に置いたローカルのものの書き手は入り口が決め (TUI �
 
 #### Scenario: ほかの agent の発言を直す
 - **WHEN** `mcp:claude-code` が書いた発言を、`mcp:gemini` が `update_comment` で直す
-- **THEN** 「ほかの書き手 (AI claude-code) の発言は直せません」で断り、本文は変わらない
+- **THEN** `mcp:claude-code` が書いたものだと知らせて断り、本文は変わらない
 
 #### Scenario: 利用者が AI の発言を片付ける
 - **WHEN** TUI で AI の発言を消し、そのあと別の AI の発言を直そうとする
@@ -381,6 +381,10 @@ Asana に置いたローカルのものの書き手は入り口が決め (TUI �
 #### Scenario: 本文で見出しを装う
 - **WHEN** 本文が「あなた  12/03 15:05」の発言を agent が書き、`asagao task show` で付け先を見る
 - **THEN** その行は `│` で始まる本文として出る
+
+#### Scenario: ほかの書き手が承認のコメントを書き換える
+- **WHEN** ローカルのタスクに TUI で書いた「承認します」を、`mcp:claude-code` が `update_comment` で直す (`dry_run` でも)
+- **THEN** 書き手が違うと断り、本文も `local activity` の行も変わらず、確認札も返らない
 
 ### Requirement: Asana に置いたローカルのものの大きさの上限
 発言は 1 つ 65,000 文字、1 つの付け先の発言は 500 件、すべての付け先の発言の合計は 20,000 件、1 つの付け先のローカルのサブタスク (直下) は 200 件、1 つのプロジェクトのローカルのタスクは 1,000 件までとし、超える書き込みと戻すは何も書かずに断る (MUST)。件数は store が書くトランザクションの中で数え、同時に書いても超えない。MCP の `get_task` は発言を新しい 10 件、1 件 2,000 文字まで返し、切ったら `truncated` を付ける。`get_local_thread` は 1 回で 50 件・本文の合計 200,000 文字まで返す。
@@ -531,12 +535,12 @@ agent だけで送るときの末尾の 1 行は、書き手がエージェン�
 - **THEN** `pull_requests` は出るが、`pr_field_mismatch` は出ない
 
 ### Requirement: ローカルの動きを外から読む
-`asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]` と MCP の `list_local_activity` (`after`・`since`・`limit`) は、TUI の「⌂ ローカルの動き」と同じ `desk_activity` の行を、同じ app の読み出し (`Query.LocalActivity`) で新しい順に返す (MUST)。1 行は `seq` (`desk_activity.id`)・`at`・`by`・`lane`・`local_project_gids` (あるときだけ)・`op` (記録した操作の名前のまま)・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの) だけで、本文とタスク・プロジェクト・セクションの名前は返さない。
-根拠: Issue #267 (design.md 3・5 章)・#315 (activity-lane)・#319
+`asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]` と MCP の `list_local_activity` (`after`・`since`・`limit`) は、TUI の「⌂ ローカルの動き」と同じ `desk_activity` の行を、同じ読み出し (`Query.LocalActivity`) で新しい順に返す (MUST)。1 行は `seq` (`desk_activity.id`)・`at`・`by`・`lane`・`local_project_gids`・`comment_gid` (あるときだけ)・`op` (操作の名前のまま)・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの) だけで、本文とタスク・プロジェクト・セクションの名前は返さない。
+根拠: Issue #267 (design.md 3・5 章)・#315 (activity-lane)・#319・#324
 
 #### Scenario: 人が会話に書いたことに気づく
 - **WHEN** TUI で Asana のタスク `1209876543210` のローカルの会話に書いたあと、見張る側が前に受け取った `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
-- **THEN** `{"by": "tui", "op": "add_comment", "task_gid": "1209876543210"}` を含む行が返り、本文もタスクの名前も出ない
+- **THEN** `{"by": "tui", "op": "add_comment", "task_gid": "1209876543210", "comment_gid": "desk:…"}` を含む行が返り、本文もタスクの名前も出ない
 
 ### Requirement: ローカルの動きの読み方の指定
 `limit` は 1〜500 (既定 100) とする (MUST)。`after` と `since` を両方渡す、`after` が負、`since` が RFC3339 として読めない、`limit` が範囲の外、はエラーにして何も読まない。どちらも渡さなければ、新しい `limit` 行と、`next_after` に読んだ時点の最大の `seq` を、`has_more: false`・`gap: false` で返す。`after` を省いたのと `after: 0` は分けて扱う。
@@ -667,12 +671,12 @@ MCP から書いた発言の書き手は、クライアントの名乗りにか�
 - **THEN** 書き手は `mcp:tui` になり、タスクは返事待ちのまま
 
 ### Requirement: ローカルの動きを流し続ける
-`asagao watch` は、ローカルの動き (`desk_activity`) を続きの `seq` から読み、新しい出来事を古い順に 1 行ずつ標準出力に出し、そのまま待ち続ける (MUST)。`--jsonl` の 1 行は `source: "local"`・`seq`・`at`・`op`・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの)・`by`・`lane`・`local_project_gids` (あるときだけ) だけで、本文と名前は出さない。待つ間は `desk_meta.rev` を `--interval` (既定 2 秒、1 秒〜1 分) ごとに読み、変わったときだけ中身を読む。Asana にはつながない。
-根拠: Issue #279 (design.md 2・3・5 章)、`lane` は Issue #315 (activity-lane の design.md 5 章)、Issue #319
+`asagao watch` は、ローカルの動き (`desk_activity`) を続きの `seq` から読み、新しい出来事を古い順に 1 行ずつ標準出力に出し、そのまま待ち続ける (MUST)。`--jsonl` の 1 行は `source: "local"`・`seq`・`at`・`op`・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの)・`by`・`lane`・`local_project_gids` (あるときだけ)・`comment_gid` (コメントの行だけ) だけで、本文と名前は出さない。待つ間は `desk_meta.rev` を `--interval` (既定 2 秒、1 秒〜1 分) ごとに読み、変わったときだけ中身を読む。Asana にはつながない。
+根拠: Issue #279 (design.md 2・3・5 章)、`lane` は Issue #315 (activity-lane の design.md 5 章)、Issue #319・#324
 
 #### Scenario: 人が会話に書いた行が流れる
 - **WHEN** `asagao watch --jsonl` が動いている間に、TUI でローカルのタスクの会話に書く
-- **THEN** 数秒のうちに `{"source":"local","op":"add_comment","task_gid":"desk:…","by":"tui"}` を含む 1 行が出て、本文は出ない
+- **THEN** 数秒のうちに `{"source":"local","op":"add_comment","task_gid":"desk:…","comment_gid":"desk:…","by":"tui"}` を含む 1 行が出て、本文は出ない
 
 #### Scenario: 版数が変わらない間は読まない
 - **WHEN** ローカルへの変更が無いまま 10 秒待つ
@@ -1093,3 +1097,43 @@ TUI は、ローカルのプロジェクトの一覧とボードで、参照の�
 #### Scenario: 並べる行
 - **WHEN** Asana のタスクを `desk:0b1c…` に並べる
 - **THEN** `link_task` の行の `project_gids` は `["desk:0b1c…"]` で、`local_project_gids` は無い
+
+### Requirement: ローカルのタスクのコメントの書き手は変わらない
+ローカルのタスクのコメントの `created_by` は、足したときに決まり、上げられずに戻る・「メモ」のタスクに移る・消して戻すのどれでも変わらない (MUST)。Asana から写したコメントは、写した入り口が書き手になる。書き手が空のコメントはだれも直せず、`tui` だけが消せる。タスク・プロジェクトごとの削除と、上げる・戻す・照合するなど asagao 自身の処理は、コメントの書き手を確かめない。
+根拠: Issue #324 (desk-comment-author の design.md 5 章)
+
+#### Scenario: AI のコメントを戻す
+- **WHEN** `mcp:claude-code` のコメントを TUI で消し、「ローカルの動き」から戻したあと、`mcp:claude-code` が直す
+- **THEN** 同じ gid で戻っていて、直せる
+
+#### Scenario: ほかの書き手のコメントがあるタスクを消す
+- **WHEN** `mcp:gemini` のコメントが付いたローカルのタスクを、`mcp:claude-code` が `delete_task` で消す
+- **THEN** コメントごと消える
+
+### Requirement: TUI は直せないコメントに書き直しを出さない
+TUI のローカルのタスクの詳細は、ほかの書き手のコメントの案内を「（enter で削除）」にし、`enter` の選び窓には直せない理由と「削除する…」だけを出し、エディタを開かない (MUST)。自分 (`tui`) のコメントには、書き直しと削除の両方を出す。
+根拠: Issue #324 (desk-comment-author の design.md 4 章)
+
+#### Scenario: AI のコメントで enter を押す
+- **WHEN** ローカルのタスクの詳細で `mcp:claude-code` のコメントを選んで `enter` を押す
+- **THEN** 「ほかの書き手 (AI claude) のコメントは直せません。新しいコメントとして書いてください」と「削除する…」が出て、「書き直す（エディタ）」は出ない
+
+### Requirement: MCP の mine は自分のコメントだけ
+MCP の `get_task` は、ローカルのタスクのコメントの `mine` を、呼んだ書き手 (`mcp:<名前>`) が書いたものだけ `true` にする (MUST)。
+根拠: Issue #324 (desk-comment-author の design.md 3.3)
+
+#### Scenario: 利用者のコメントを読む
+- **WHEN** TUI と `mcp:claude-code` が 1 件ずつコメントしたローカルのタスクを、`mcp:claude-code` が `get_task` で読む
+- **THEN** 自分のコメントだけに `mine: true` があり、TUI のコメントには `mine` が無い
+
+### Requirement: コメントの行にコメントの gid を載せる
+ローカルの動きの `add_comment`・`edit_comment`・`delete_comment`・`send_comment`・`send_comment_auto` の行は、ローカルのタスクのコメントでも会話の発言でも、そのローカルのコメントの gid (`desk:…`) を `comment_gid` に持つ (MUST)。送った行も、Asana のコメントの gid ではなくローカルの gid にする。ほかの行と、この変更より前の行には項目を出さない。
+根拠: Issue #324 (desk-comment-author の design.md 6 章)
+
+#### Scenario: どのコメントが直されたかを見る
+- **WHEN** コメントが 2 件あるローカルのタスクで、`mcp:claude-code` が自分の `desk:5c1e…` を直し、見張る側が `asagao local activity --after <前の next_after> --json` を呼ぶ
+- **THEN** `edit_comment` の行の `comment_gid` は `desk:5c1e…` で、本文は出ない
+
+#### Scenario: 更新する前の行
+- **WHEN** この変更より前に書かれた `add_comment` の行を読む
+- **THEN** `comment_gid` の項目が無く、ほかの項目は今までと同じ

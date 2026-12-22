@@ -23,4 +23,4 @@
 
 - [x] 3.1 文書: design.md 8 章の表
 - [x] 3.2 テスト: design.md 9 章の 1〜11 と、今のテスト 3 つの直し
-- [ ] 3.3 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-comment-author -y`)、`local-tasks` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 3.3 archive (`OPENSPEC_TELEMETRY=0 openspec archive desk-comment-author -y`)、`local-tasks` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
