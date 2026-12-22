@@ -307,6 +307,42 @@ func TestApprovalTableChangedMeanwhile(t *testing.T) {
 	}
 }
 
+// asagao open --approval, and an agent's open_in_tui: a, pressed right after or later, does
+// not approve what the user did not choose, in either set of keys; nor from the table.
+func TestArrivedApprovalIsNotApprovedByA(t *testing.T) {
+	t.Parallel()
+	for _, keymap := range bothKeymaps {
+		for _, from := range []string{"cli", "mcp:claude-code"} {
+			for _, keys := range [][]string{{"a"}, {"a", "a", "a"}, {"e", "a"}} {
+				h, st, c := waitingHand(t, keymap, 160, 40)
+				c.at = c.at.Add(time.Minute)
+				open := func() {
+					t.Helper()
+					if s := h.arrive(OpenRequest{From: from, Approval: boardApvLogin}); s == OpenHeld {
+						h.send(ctrlO()) // (an agent's is held until then)
+					}
+					if !strings.Contains(h.screen(), "文言") || !h.m.showing(overlayWaiting) {
+						t.Fatalf("%s, %s: not opened:\n%s", keymap, from, h.screen())
+					}
+				}
+				open()
+				h.key(keys...) // (at once)
+				if approvedCount(t, st) != 0 {
+					t.Errorf("%s, %s, %v: approved at once", keymap, from, keys)
+				}
+				h, st, c = waitingHand(t, keymap, 160, 40)
+				c.at = c.at.Add(time.Minute)
+				open()
+				c.at = c.at.Add(time.Minute)
+				h.key("a")
+				if approvedCount(t, st) != 0 {
+					t.Errorf("%s, %s: the first a, later, approved", keymap, from)
+				}
+			}
+		}
+	}
+}
+
 // In either keymap, nothing is approved while it is read, after 5 minutes, when its content
 // changed since it was shown, or by the a of one opened from outside.
 func TestApprovalGuardsInBothKeymaps(t *testing.T) {
