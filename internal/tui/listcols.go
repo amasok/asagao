@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -133,7 +134,11 @@ func (m *Model) colText(t *readmodel.TaskSummary, item string, now time.Time) st
 // assignee, the tags as chips, the fields' values; muted when faded. None for no value.
 func (m *Model) colParts(t *readmodel.TaskSummary, cols *listCols, faded bool) []string {
 	if m.verbs() {
-		return m.rowWords(t, m.shownItems())
+		items := m.shownItems()
+		if m.narrow() { // (board 9-4: when and who)
+			items = slices.DeleteFunc(slices.Clone(items), func(it string) bool { return it != cardItemAssignee })
+		}
+		return m.rowWords(t, items)
 	}
 	now := m.deps.Now()
 	var out []string

@@ -965,7 +965,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if msg, ok := msg.(tea.KeyPressMsg); ok {
-		return m.handleKey(msg)
+		model, cmd := m.handleKey(msg)
+		if follow := m.letGoDetail(); follow != nil {
+			cmd = tea.Batch(cmd, follow)
+		}
+		return model, cmd
 	}
 	if model, cmd, ok := m.updateLazy(msg); ok {
 		return model, cmd
@@ -1178,6 +1182,10 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 		m.detail.bare = false
 		if !keepScroll { // another task: 項目 first
 			m.detail.tab, m.detail.follow = tabFields, 0
+			if m.detail.backGID == msg.gid { // (but the tab ; was pressed on)
+				m.detail.tab = m.detail.backTab
+			}
+			m.detail.backGID = ""
 		}
 		m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
 		m.detail.meGID = msg.me
@@ -1680,7 +1688,9 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	// When a reload of the same scope drops the selected task (completed, moved away), keep
 	// the cursor where it was instead of going back to the top.
 	near, heading := 0, ""
-	if key := m.scopeKey(); m.list.scope == key {
+	key := m.scopeKey()
+	sameScope := m.list.scope == key
+	if sameScope {
 		near = m.list.cursor
 		if r := m.headingRow(); r != nil && !(m.list.top && near == 0) {
 			heading = r.key
@@ -1707,7 +1717,10 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if m.boardActive() {
 		m.selectInBoard(target)
 	}
-	if m.detail.pinned && m.zoom && len(m.detail.stack) > 0 { // (opened over the list, whatever is selected in it: openAnchor)
+	if sameScope {
+		m.holdLocal()
+	}
+	if m.detail.pinned && (m.zoom || m.localFocused()) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdLocal)
 		return m.loadDetail(m.detailGID())
 	}
 	if t := m.selectedTask(); t == nil || t.GID != prev {

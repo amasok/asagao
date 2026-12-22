@@ -6,13 +6,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	asana "github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -259,23 +259,141 @@ func TestTalkTabKeepsWhoseItIs(t *testing.T) {
 	h, _ := detailJa(t, 160, 40)
 	h.key("enter", "tab")
 	before := len(h.ops())
-	for _, k := range []string{"e", "d", "x"} {
-		h.key(k)
-		if k == "x" {
-			continue
-		}
-		if h.m.picker != nil || h.m.writing() || h.m.act != nil {
-			for _, s := range h.m.detail.task.Stories {
-				if it := h.m.currentItem(); it != nil && it.kind == itemComment && h.m.detail.task.Stories[it.sub].GID == s.GID && !h.m.canEditComment(s) {
-					t.Errorf("%s on %q opened something", k, s.Text)
-				}
+	on := func(gid string) {
+		t.Helper()
+		for i := range h.m.detail.items {
+			h.m.detail.cursor = i
+			if it := h.m.currentItem(); it.kind == itemComment && h.m.detail.task.Stories[it.sub].GID == gid {
+				return
 			}
-			h.key("esc")
+		}
+		t.Fatalf("%s cannot be chosen:\n%s", gid, h.screen())
+	}
+	opened := func() bool { return h.m.picker != nil || h.m.writing() || h.m.act != nil }
+	for gid, mine := range map[string]bool{"c1": true, "c2": false} { // (佐藤 花子 is me)
+		for _, k := range []string{"e", "d"} {
+			on(gid)
+			h.key(k)
+			if k == "e" && mine { // ($EDITOR, which the tests do not have)
+				if h.m.status == tTalkNotYours.In(i18n.Ja) || h.m.status == tTalkChooseEdit.In(i18n.Ja) {
+					t.Errorf("e on %s: status %q", gid, h.m.status)
+				}
+			} else if opened() != mine {
+				t.Errorf("%s on %s: opened %v, status %q", k, gid, opened(), h.m.status)
+			}
+			if !mine && h.m.status == "" {
+				t.Errorf("%s on %s: not said why", k, gid)
+			}
+			if opened() {
+				h.key("esc")
+			}
 		}
 	}
-	for _, op := range h.ops()[before:] {
-		if op.Kind != outbox.KindUpdateTask {
-			t.Errorf("queued %+v", op)
+	if ops := h.ops()[before:]; len(ops) != 0 {
+		t.Errorf("queued %+v", ops)
+	}
+}
+
+// ; on another task's ⌂ and back: the tab it was pressed on.
+func TestLocalTabGoesBackToItsTab(t *testing.T) {
+	t.Parallel()
+	h, _ := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
+	h.key("enter")
+	h.showTab(tabTalk)
+	h.run(h.m.openAnchor("lazy", "画像の遅延読み込み"))
+	if !h.m.localFocused() || h.m.detail.task.GID != "lazy" {
+		t.Fatalf("not on the ⌂ of lazy:\n%s", h.screen())
+	}
+	h.key(";")
+	if h.m.detail.task.GID != "login" || h.m.shownTab() != tabTalk {
+		t.Errorf("back on %s, tab %d", h.m.detail.task.GID, h.m.shownTab())
+	}
+}
+
+// Held beside the list on a task that left it, the detail follows the list again once the
+// keys go back to the list.
+func TestLocalTabHeldBesideTheList(t *testing.T) {
+	t.Parallel()
+	for _, leave := range []string{"esc", "tab"} {
+		h, st := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
+		h.key("tab", "]", "]")
+		login := verbLogin(seeWeb)
+		login.Completed, login.ModifiedAt = true, boardNow.Add(time.Minute)
+		if err := st.UpsertTasks(context.Background(), []asana.Task{login}); err != nil {
+			t.Fatal(err)
+		}
+		h.run(h.m.reloadShown())
+		h.run(h.m.reloadShown()) // (and again: still held)
+		if !h.m.localFocused() || h.m.detail.task.GID != "login" {
+			t.Fatalf("not held:\n%s", h.screen())
+		}
+		h.key(leave)
+		if s := h.m.selectedTask(); h.m.inDetail() || s == nil || s.GID == "login" || h.m.detail.task.GID != s.GID {
+			t.Errorf("%s: the list is on %+v, the detail on %s", leave, s, h.m.detail.task.GID)
+		}
+	}
+}
+
+// Only the tab's own keys, its turning and the panes work on the ⌂ tab in classic, as on its
+// own screen before.
+func TestLocalTabClassicKeys(t *testing.T) {
+	t.Parallel()
+	h, _ := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
+	h.key(";")
+	for _, k := range []string{"?", "!", "r"} {
+		h.key(k)
+		if h.m.overlay != overlayNone || h.m.picker != nil || h.m.syncState.running || !h.m.localFocused() {
+			t.Errorf("%s did something:\n%s", k, h.screen())
+		}
+	}
+}
+
+// A pull request that is not known is only unlinked: o says why it does not open.
+func TestPullTabUnknownPull(t *testing.T) {
+	t.Parallel()
+	h, _ := detailJa(t, 160, 40)
+	h.key("enter")
+	h.showTab(tabPulls)
+	for want, set := range map[string]func(p *readmodel.PullDetail){
+		tPullFetching.In(i18n.Ja): func(p *readmodel.PullDetail) { p.Pending, p.Missing = true, false },
+		tPullMissing.In(i18n.Ja):  func(p *readmodel.PullDetail) { p.Pending, p.Missing = false, true },
+	} {
+		set(&h.m.detail.pulls.Pulls[0])
+		h.key("o")
+		if h.m.act != nil || h.m.status != want {
+			t.Errorf("window %v, status %q, want %q", h.m.act != nil, h.m.status, want)
+			h.m.act = nil
+		}
+	}
+}
+
+// Under a name in a narrow terminal (board 9-4) nothing is cut, and the pull request and
+// what is not sent stay.
+func TestNarrowRowsAreNotCut(t *testing.T) {
+	t.Parallel()
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		h, _ := detailOn(t, l, settings.KeymapVerbs, 60, 40, Deps{})
+		rows := 0
+		for _, r := range h.m.list.rows {
+			if r.task == nil {
+				continue
+			}
+			rows++
+			task := *r.task
+			task.Pending, task.NumSubtasks = true, 12
+			b := h.m.list.pulls["login"]
+			h.m.list.pulls[task.GID] = b
+			second := ansi.Strip(h.m.taskItemLines(&task, 0, 56, "2026-12-22", h.m.listColumns(56))[1])
+			if strings.Contains(second, "…") || strings.Contains(second, "#") || !strings.HasSuffix(second, tRowUnsent.F(l, markPending)) ||
+				!h.m.chipSaysPull(&task) && !strings.Contains(second, unbracketPR(b).Text()) {
+				t.Errorf("%s: %q", l, second)
+			}
+		}
+		if rows == 0 {
+			t.Fatal("no rows")
+		}
+		if s := h.screen(); strings.Contains(s, "PR In…") {
+			t.Errorf("%s:\n%s", l, s)
 		}
 	}
 }

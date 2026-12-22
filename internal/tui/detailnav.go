@@ -39,10 +39,13 @@ type detailState struct {
 	// bare: only the task's name is known (it is not read yet, or not in the cache): the ⌂
 	// tab alone is there (openAnchor)
 	bare bool
-	// pinned: opened over the list whatever is selected there (openAnchor)
+	// pinned: shown whatever is selected in the list (openAnchor, holdLocal)
 	pinned bool
-	follow int // the newest comment is selected once there are this many (0: no)
-	rows   int // the lines of the pane under its title (fitDetail)
+	// backTab is the tab to turn to when the task backGID is read (leaveLocal)
+	backGID string
+	backTab detailTab
+	follow  int // the newest comment is selected once there are this many (0: no)
+	rows    int // the lines of the pane under its title (fitDetail)
 
 	stack          []string     // tasks opened from the detail view (subtasks); top is shown
 	cursor         int          // selected item in the detail view

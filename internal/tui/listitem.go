@@ -237,6 +237,7 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 // marks and the first chip on the right; under the name, in muted words joined by " · ", the
 // other chips, the due date, where it is, the items shown (cols, a project's list), who
 // changed a local-only task, its states, its subtasks, its pull requests and where it is sent.
+// In verbs a narrow terminal leaves out what does not fit (fitRow).
 func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) []string {
 	t = m.missingNamed(onelineTask(t))
 	var ghParts []string
@@ -284,7 +285,13 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 		first += " " + chip
 	}
 
-	var parts []string
+	var parts []rowPart
+	rank := 0 // of the parts being added (fitRow)
+	put := func(ss ...string) {
+		for _, s := range ss {
+			parts = append(parts, rowPart{s, rank})
+		}
+	}
 	word := func(s string, st lipgloss.Style) {
 		if s = strings.TrimSpace(s); s == "" {
 			return
@@ -292,7 +299,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 		if faded {
 			st = dim
 		}
-		parts = append(parts, st.Render(s))
+		put(st.Render(s))
 	}
 	for _, c := range chips { // the chips after the first (design.md 1.2)
 		word(c.text, dim)
@@ -304,20 +311,27 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 		}
 		word(due, m.listDueStyle(t, today))
 	}
+	rank = 4
 	word(m.taskContext(t, depth), dim)
-	for _, p := range ghParts {
+	for i, p := range ghParts {
+		rank = min(i, 1) * 3 // (the first says which item it is)
 		word(p, dim)
 	}
+	rank = 1
 	if cols != nil {
-		parts = append(parts, m.colParts(t, cols, faded)...)
+		put(m.colParts(t, cols, faded)...)
 	}
-	parts = append(parts, m.deskNotes(t, faded, cols)...)
+	rank = 2
+	put(m.deskNotes(t, faded, cols)...)
+	rank = 6
 	for _, b := range m.taskBadgeWords(t, cols) {
 		word(b, dim)
 	}
+	rank = 5
 	word(m.subtaskCount(t), dim)
+	rank = 0
 	if pr, ok := m.list.pulls[t.GID]; ok && !m.chipSaysPull(t) {
-		parts = append(parts, m.prBadge(unbracketPR(pr)))
+		put(m.prBadge(unbracketPR(pr)))
 	}
 	if sending {
 		word(m.sendingTo(t), dim)
@@ -325,8 +339,40 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	if pending != "" && m.verbs() {
 		word(tRowUnsent.F(m.lang, pending), m.st.today)
 	}
-	second := strings.Repeat(" ", ansi.StringWidth(check)+1) + strings.Join(parts, dim.Render(" · "))
+	indent := ansi.StringWidth(check) + 1
+	if m.verbs() && m.narrow() { // (board 9-4: no word is cut)
+		parts = fitRow(parts, w-indent)
+	}
+	words := make([]string, len(parts))
+	for i, p := range parts {
+		words[i] = p.text
+	}
+	second := strings.Repeat(" ", indent) + strings.Join(words, dim.Render(" · "))
 	return []string{first, ansi.Truncate(second, w, "…")}
+}
+
+// rowPart is one thing said under a task's name. rank says how soon it is left out when
+// there is no room: the highest first, 0 never.
+type rowPart struct {
+	text string
+	rank int
+}
+
+// fitRow leaves out of parts, joined by " · ", what does not fit in w.
+func fitRow(parts []rowPart, w int) []rowPart {
+	for {
+		width, worst := -3, -1
+		for i, p := range parts {
+			width += 3 + ansi.StringWidth(p.text)
+			if p.rank > 0 && (worst < 0 || p.rank >= parts[worst].rank) {
+				worst = i
+			}
+		}
+		if width <= w || worst < 0 {
+			return parts
+		}
+		parts = slices.Delete(parts, worst, worst+1)
+	}
 }
 
 // taskLineCols is t's one-line row w wide (design-2.md 4 章): the check, the name and its

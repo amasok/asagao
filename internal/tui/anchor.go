@@ -220,6 +220,7 @@ func textHead(s string, lines, runes int) (string, bool) {
 
 // anchorBack is what was shown when ; opened the ⌂ tab over the whole screen.
 type anchorBack struct {
+	gid    string // the task shown ("": none)
 	tab    detailTab
 	cursor int
 	zoom   bool
@@ -281,6 +282,9 @@ func (m *Model) localFocused() bool { return m.inDetail() && m.localShown() }
 func (m *Model) openAnchor(g, name string) tea.Cmd {
 	m.overlay = overlayNone
 	back := &anchorBack{tab: m.detail.tab, cursor: m.detail.cursor, zoom: m.zoom, focus: m.focus, stack: m.detail.stack, pinned: m.detail.pinned}
+	if m.detail.task != nil {
+		back.gid = m.detail.task.GID
+	}
 	if m.localShown() && m.anchorView.back != nil {
 		back = m.anchorView.back
 	}
@@ -321,9 +325,43 @@ func (m *Model) leaveLocal(key string) tea.Cmd {
 	m.anchorView.back = nil
 	if m.detailGID() != was {
 		m.detail.task = nil // (read again below)
+		if b.gid == m.detailGID() && b.tab != tabLocal {
+			m.detail.backGID, m.detail.backTab = b.gid, b.tab
+		}
 	}
 	m.refreshDetailView()
 	return m.reloadShown() // (the row's mark, the detail)
+}
+
+// holdLocal keeps the detail on the task whose ⌂ tab has the keys when the list, read again,
+// no longer selects it (someone else completed it): the next key must not reach another task.
+func (m *Model) holdLocal() {
+	if !m.localFocused() {
+		return
+	}
+	g := m.detail.task.GID
+	if t := m.selectedTask(); t != nil && t.GID == g && len(m.detail.stack) == 0 {
+		return
+	}
+	if len(m.detail.stack) == 0 {
+		m.detail.stack = []string{g}
+	}
+	m.detail.pinned = true
+}
+
+// letGoDetail has the detail beside the list follow it again, once the keys left the task it
+// was held on (holdLocal).
+func (m *Model) letGoDetail() tea.Cmd {
+	if !m.detail.pinned || m.zoom || m.focus == paneDetail {
+		return nil
+	}
+	m.resetDetailNav()
+	if t := m.selectedTask(); t != nil {
+		return m.loadDetail(t.GID)
+	}
+	m.detail.task, m.detail.bare = nil, false
+	m.refreshDetailView()
+	return nil
 }
 
 // anchorAddRefused reports whether nothing can be added: the task is not in the cache.
@@ -690,7 +728,7 @@ func (m *Model) localTakes(key string) bool {
 	}
 	if !m.verbs() {
 		switch key {
-		case "[", "]", "tab", "shift+tab", "?", "!", "r":
+		case "[", "]", "tab", "shift+tab":
 			return false
 		case "z":
 			return m.anchorView.back != nil

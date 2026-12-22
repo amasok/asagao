@@ -306,7 +306,14 @@ func (m *Model) tabVerb(id string) (tea.Cmd, bool) {
 			return nil, true
 		case "open_out":
 			p, ok := m.selectedPull()
-			if !ok || p.URL == "" {
+			switch {
+			case ok && p.Pending: // (only unlinked, as in classic: openPullActions)
+				m.status = tPullFetching.In(l)
+				return nil, true
+			case ok && p.Missing:
+				m.status = tPullMissing.In(l)
+				return nil, true
+			case !ok || p.URL == "":
 				return nil, false
 			}
 			cmd := m.openOut()
