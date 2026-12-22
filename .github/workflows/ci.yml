@@ -45,14 +45,17 @@ jobs:
       fail-fast: false
       matrix:
         # 重いパッケージを分けて、同時に走らせる。分け方は scripts/ci/test_packages.sh。
-        group: [tui-1/3, tui-2/3, tui-3/3, store, mcp, cli, rest]
+        group: [tui-1/3, tui-2/3, tui-3/3, store-1/3, store-2/3, store-3/3, mcp-1/2, mcp-2/2, cli-1/2, cli-2/2, app, rest]
         os: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
-    # 全体のテストは手元では回さず、ここだけで確かめる。-race だと internal/tui が一番長いので、
-    # テストを 3 つに分ける (#312)。
+    # 全体のテストは手元では回さず、ここだけで確かめる。-race だと長いパッケージは、テストを
+    # いくつかに分ける (#312)。
     timeout-minutes: 45
     env:
-      RACE: ${{ matrix.os == 'ubuntu-latest' && '-race' || '' }} # macOS は遅いので付けない
+      # macOS は遅いので -race を付けない。PR と push では、SQLite の本体 (C から変換したコード) と
+      # その libc を -race の検査から外す。時間のほとんどがここの検査で、外すと約 3 倍速い。asagao の
+      # コードと DB のドライバ (modernc.org/sqlite) は検査する。週 1 回と手動の回は、全部を検査する。
+      RACE: ${{ matrix.os == 'ubuntu-latest' && (contains(fromJSON('["pull_request", "push"]'), github.event_name) && '-race -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc=-race=false' || '-race') || '' }}
       # 週 1 回と手動の回は、前の結果を使わずに全部を走らせる (キャッシュで見落としたものに気づくため)。
       FRESH: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '-count=1' || '' }}
     steps:
