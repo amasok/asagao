@@ -41,7 +41,7 @@ func (m *Model) renderBulkAsk(back string, bodyH int) string {
 	if r.alone {
 		h = r.maxH
 	}
-	return m.layWindow(back, m.box(title, "", lines, r.w, h, m.st.warn), r, bodyH)
+	return m.layWindow(back, m.box(title, "", lines, r.w, h, m.st.accent), r, bodyH)
 }
 
 // bulkAskLines are the title and all the lines of the confirmation in a window at r.
