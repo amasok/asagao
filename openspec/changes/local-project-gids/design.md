@@ -207,7 +207,7 @@ SELECT DISTINCT l.project_gid FROM up JOIN desk_links l ON l.task_gid = up.gid O
 
 | 文書 | 直す所 |
 |---|---|
-| `docs/sync.md` | 「自分のタスクの変更の記録」: 見出しと固定リンクは残し、最初の段落に並べたタスクも記録すること、例の行、`project_gids` の次に `local_project_gids`、`op` (`task_added` は自分だけ)、1000 行の一言、「記録に出ない変更」に 5.3 の表と例外、跳ね返りの 2 分の決まり。「ローカルだけのデータ」に、変更の記録に並べた先の gid を残すこと (Asana には送らない) |
+| `docs/sync.md` | 「自分のタスクの変更の記録」: 見出しと固定リンクは残し、最初の段落に並べたタスクも記録すること、例の行、`project_gids` の次に `local_project_gids`、`op` (`task_added` は自分だけ)、1000 行の一言、「記録に出ない変更」に 5.3 の表と例外、跳ね返りの 2 分の決まり (手元の時計が 2 分を超えて遅れていると、自分のコメントも出る)。「ローカルだけのデータ」に、変更の記録に並べた先の gid を残すこと (Asana には送らない) |
 | `docs/local.md` | 「参照」に窓口の見張り方を 1 項目。「参照の下に開いた Asana のサブタスクは、窓口に並べたものではありません」に、変更の記録ではサブタスクの行にも窓口の gid が付くことを書き分ける。「外から読む」の例・項目・`--project`。「watch で見張る」の例と `--project`。「承認の結果を待つ」の項目 |
 | `docs/mcp.md` | `list_local_activity`・`list_task_changes` の行 |
 | `docs/cli.md` | `task changes`・`local activity`・`watch` の行 |
