@@ -107,6 +107,14 @@ func TestUnsentMovesOut(t *testing.T) {
 				t.Errorf("shown under %q, want t3 (the change left)", got)
 			}
 		}, []string{"サイズを測る"}},
+		{"an agent's move out, then one back into the tree that failed", func(t *testing.T, s *Store) {
+			ctx := context.Background()
+			const id = "apv_abcdefghijklmnopqrst"
+			agent := approval.WithDecision(audit.WithWho(ctx, audit.Who{By: "mcp:x", Tool: "t"}), approval.Queue(id, "mcp:x", "t"))
+			must(t, s.SetParentLocal(agent, "t1a", "", Position{}, now))
+			must(t, s.SealApproval(ctx, id, now))
+			must(t, s.MarkOpFailed(ctx, moveTo(t, s, "t1a", "t1b"), failed))
+		}, []string{"サイズを測る"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := newMovesStore(t)
@@ -156,6 +164,28 @@ func TestDiscardedMoveOutWithdrawsTheDelete(t *testing.T) {
 	}
 	if got := listed(t, s, TaskFilter{ParentGID: "t1a"}); !slices.Equal(got, []string{"t1c"}) {
 		t.Errorf("subtasks of t1a = %v", got)
+	}
+}
+
+// Editing an agent's move out so that it goes into the tree to delete is refused: the
+// delete would stop waiting, and take the subtask with it.
+func TestApprovedMoveNotEditedIntoADeletedTree(t *testing.T) {
+	s := newMovesStore(t)
+	ctx := asBatch(testApprovalID, "理由")
+	must(t, s.SetParentLocal(ctx, "t1a", "t2", Position{}, now))
+	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}}))
+	sealed(t, s, testApprovalID)
+	deleteIt(t, s, "t1")
+	for _, parent := range []string{"t1", "t1b"} {
+		if _, err := editSet(s, 1, map[string]any{"parent": parent}); err == nil {
+			t.Errorf("moved under %s, which is to be deleted", parent)
+		}
+	}
+	if got := movesOut(t, s, "t1"); len(got) != 1 {
+		t.Errorf("moves out = %q", got)
+	}
+	if _, err := editSet(s, 1, map[string]any{"parent": "t3"}); err != nil {
+		t.Errorf("another parent: %v", err)
 	}
 }
 

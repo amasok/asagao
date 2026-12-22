@@ -19,12 +19,15 @@ import (
 // when one of them is dropped, which puts the subtask back under the task (dropSetParent).
 
 // parentMoves are the parent changes not in Asana yet, whatever keeps them (waiting to be
-// sent, failed, awaiting approval, held, their new parent not created), by task.
+// sent, failed, awaiting approval, held, their new parent not created), by task. A task may
+// have several, and a pull shows Asana's parent over a failed one, so which parent Asana
+// has, and which one the user sees, is not one entry's to say: every parent an entry names
+// counts, and the cache's too.
 type parentMoves struct {
-	tasks []string          // in the order of their first change
-	from  map[string]string // the parent Asana has: the base of the first change
-	to    map[string]string // the parent the last change gives
-	up    map[string]string // the cache's parents read so far
+	tasks []string            // in the order of their first change
+	from  map[string][]string // the parents Asana may have: the changes' bases
+	to    map[string][]string // the parents the changes give
+	up    map[string]string   // the cache's parents read so far
 }
 
 // unsentSetParents are the set_parent entries where (more conditions) selects that are not
@@ -38,20 +41,23 @@ func readParentMoves(ctx context.Context, q dbQuerier) (*parentMoves, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &parentMoves{from: map[string]string{}, to: map[string]string{}, up: map[string]string{}}
+	m := &parentMoves{from: map[string][]string{}, to: map[string][]string{}, up: map[string]string{}}
 	for _, op := range ops {
 		if !slices.Contains(m.tasks, op.TaskGID) {
 			m.tasks = append(m.tasks, op.TaskGID)
-			if parent, ok := op.Base["parent"].(string); ok {
-				if m.from[op.TaskGID], err = realTaskGID(ctx, q, parent); err != nil {
-					return nil, err
-				}
+		}
+		if parent, ok := op.Base["parent"].(string); ok {
+			if parent, err = realTaskGID(ctx, q, parent); err != nil {
+				return nil, err
 			}
+			m.from[op.TaskGID] = append(m.from[op.TaskGID], parent)
 		}
 		p, _ := outbox.BestEffortPayload[outbox.SetParent](op)
-		if m.to[op.TaskGID], err = realTaskGID(ctx, q, p.Parent); err != nil {
+		parent, err := realTaskGID(ctx, q, p.Parent)
+		if err != nil {
 			return nil, err
 		}
+		m.to[op.TaskGID] = append(m.to[op.TaskGID], parent)
 	}
 	return m, nil
 }
@@ -70,46 +76,61 @@ func realTaskGID(ctx context.Context, q dbQuerier, gid string) (string, error) {
 	return real, err
 }
 
-// under reports whether task gid is under root, by the parents moved says (from or to) and
-// the cache's for the tasks it has none for.
-func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string]string, gid, root string) (bool, error) {
-	seen := map[string]bool{}
-	for g := gid; g != "" && !seen[g]; {
-		seen[g] = true
-		parent, ok := moved[g]
-		if !ok {
-			if parent, ok = m.up[g]; !ok {
-				err := q.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", g).Scan(&parent)
-				if err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return false, err
-				}
-				m.up[g] = parent
-			}
+// cached is the parent the cache shows task g under ("" none, or g is not cached).
+func (m *parentMoves) cached(ctx context.Context, q dbQuerier, g string) (string, error) {
+	parent, ok := m.up[g]
+	if !ok {
+		err := q.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", g).Scan(&parent)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
 		}
-		if parent == root {
-			return true, nil
-		}
-		g = parent
+		m.up[g] = parent
 	}
-	return false, nil
+	return parent, nil
 }
 
-// out are the tasks moved out of the tree of task root here that are still in it in Asana.
-// (A task without a change of its own goes with the one above it that has one.)
+// under follows every parent moved says (from or to), and the cache's, up from task gid:
+// in is whether one of the ways leads to root, out whether one leads to the top without it.
+func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string][]string, gid, root string) (in, out bool, err error) {
+	seen := map[string]bool{gid: true}
+	for next := []string{gid}; len(next) > 0; {
+		g := next[0]
+		next = next[1:]
+		shown, err := m.cached(ctx, q, g)
+		if err != nil {
+			return false, false, err
+		}
+		for _, parent := range append([]string{shown}, moved[g]...) {
+			switch {
+			case parent == root:
+				in = true
+			case parent == "":
+				out = true
+			case !seen[parent]:
+				seen[parent] = true
+				next = append(next, parent)
+			}
+		}
+	}
+	return in, out, nil
+}
+
+// out are the tasks moved out of the tree of task root here that may still be in it in
+// Asana. (A task without a change of its own goes with the one above it that has one.)
 func (m *parentMoves) out(ctx context.Context, q dbQuerier, root string) ([]string, error) {
 	var out []string
 	for _, g := range m.tasks {
 		if g == root {
 			continue
 		}
-		if in, err := m.under(ctx, q, m.from, g, root); err != nil {
+		if in, _, err := m.under(ctx, q, m.from, g, root); err != nil {
 			return nil, err
 		} else if !in {
 			continue
 		}
-		if in, err := m.under(ctx, q, m.to, g, root); err != nil {
+		if _, left, err := m.under(ctx, q, m.to, g, root); err != nil {
 			return nil, err
-		} else if !in {
+		} else if left {
 			out = append(out, g)
 		}
 	}
@@ -160,8 +181,20 @@ func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 			}
 		}
 	}
-	if err := undoers[OpSetParent](ctx, tx, op); err != nil {
-		return err
+	// A pull showed Asana's parent over a failed change: the cache keeps it, not the parent
+	// the change started from, which may be older.
+	pulled := false
+	if p, err := outbox.PayloadOf[outbox.SetParent](*op); err == nil {
+		gave, err := realTaskGID(ctx, tx, p.Parent)
+		if err != nil {
+			return err
+		}
+		pulled = taskCacheStr(ctx, tx, op.TaskGID, "parent_gid") != gave
+	}
+	if !pulled {
+		if err := undoers[OpSetParent](ctx, tx, op); err != nil {
+			return err
+		}
 	}
 	if err := dropQueued(ctx, tx, op.ID); err != nil {
 		return err
@@ -185,7 +218,7 @@ func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 			if slices.Contains(out, g) {
 				continue
 			}
-			back, err := m.under(ctx, tx, m.from, g, d.TaskGID)
+			back, _, err := m.under(ctx, tx, m.from, g, d.TaskGID)
 			if err != nil {
 				return err
 			}
@@ -242,10 +275,12 @@ func rebaseNextSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 
 // setParentSent records, once set_parent entry op is in Asana, that the other unsent
 // parent changes of its task (one failed or awaiting approval before it) start from the
-// parent it gave.
+// parent it gave. The cache shows it under that parent (or the one a change left gives, as
+// reapplySetParent does): a pull may have shown it under the old one while op was failed,
+// and the delete of the old one, sent next, removes what is under it here.
 func setParentSent(ctx context.Context, tx *sql.Tx, op *Op) error {
 	others, err := unsentSetParents(ctx, tx, " AND task_gid = ? AND id <> ?", op.TaskGID, op.ID)
-	if err != nil || len(others) == 0 {
+	if err != nil {
 		return err
 	}
 	p, err := outbox.PayloadOf[outbox.SetParent](*op)
@@ -256,7 +291,14 @@ func setParentSent(ctx context.Context, tx *sql.Tx, op *Op) error {
 	if err != nil {
 		return err
 	}
+	shown, place := parent, p
 	for _, o := range others {
+		if o.State != OpFailed {
+			place, _ = outbox.BestEffortPayload[outbox.SetParent](o)
+			if shown, err = realTaskGID(ctx, tx, place.Parent); err != nil {
+				return err
+			}
+		}
 		from, _ := o.Base["parent"].(string)
 		if from, err = realTaskGID(ctx, tx, from); err != nil {
 			return err
@@ -268,7 +310,30 @@ func setParentSent(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	return nil
+	if taskCacheStr(ctx, tx, op.TaskGID, "parent_gid") == shown {
+		return nil
+	}
+	if err := setParent(ctx, tx, op.TaskGID, shown); err != nil {
+		return err
+	}
+	return placeSubtask(ctx, tx, op.TaskGID, shown, insertPosition(place.InsertBefore, place.InsertAfter))
+}
+
+// withdrawnDeletesTx are the deletes taken back (withdrawDelete) by what tx dropped since
+// the dropped change numbered after.
+func withdrawnDeletesTx(ctx context.Context, tx *sql.Tx, after int64) ([]Discard, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+discardColumns+` FROM discarded_changes WHERE id > ? AND kind = ? ORDER BY id`, after, OpDeleteTask)
+	if err != nil {
+		return nil, err
+	}
+	ds, err := scanDiscards(rows)
+	return slices.DeleteFunc(ds, func(d Discard) bool { return !d.Withdrawn() }), err
+}
+
+// lastDiscardTx is the number of the last dropped change.
+func lastDiscardTx(ctx context.Context, tx *sql.Tx) (id int64, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT COALESCE(max(id), 0) FROM discarded_changes").Scan(&id)
+	return id, err
 }
 
 // saveSetParentBase gives entry op another base; the approval it awaits gets its

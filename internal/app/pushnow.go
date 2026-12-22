@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -231,8 +232,12 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 		}
 		if mine && d.Withdrawn() {
 			// a part taken out with its reason (#285): nothing was deleted, and the rest
-			// of the change (if any) went as the push says
+			// of the change (if any) went as the push says. A delete has no rest: it was
+			// taken back whole, and the task is still in Asana (#341).
 			r.Withdrawn = true
+			if d.Kind == outbox.KindDeleteTask {
+				r.Sent = false
+			}
 			continue
 		}
 		if mine {

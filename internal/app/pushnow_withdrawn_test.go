@@ -21,6 +21,14 @@ func TestPushNowDropWithdrawnIsNotDeleted(t *testing.T) {
 	if rep.Dropped || !rep.Withdrawn || rep.Sent != sent {
 		t.Fatalf("withdrawn: %+v (sent before %v)", rep, sent)
 	}
+	// a delete taken back (#341) did not reach Asana at all
+	p.res.Discarded = []readmodel.Discard{{TaskGID: "t1", Kind: outbox.KindDeleteTask,
+		Reason: "a subtask is under it again", Payload: map[string]any{"name": "親"}}}
+	rep = newPushNow(&pushStore{}).Run(context.Background(), connectTo(p), PushTarget{TaskGIDs: []string{"t1"}})
+	if rep.Dropped || !rep.Withdrawn || rep.Sent {
+		t.Fatalf("withdrawn delete: %+v", rep)
+	}
+	p.res.Discarded = nil
 	// the same shape deleted in Asana is a drop
 	rep = newPushNow(&pushStore{}).Run(context.Background(), connectTo(p), PushTarget{TaskGIDs: []string{"t1"}})
 	rep.Drop([]readmodel.Discard{{TaskGID: "t1", Kind: outbox.KindUpdateTask,

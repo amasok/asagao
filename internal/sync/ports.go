@@ -139,7 +139,7 @@ type PushStore interface {
 	// DeleteGoneTasks forgets tasks Asana answered 404 for (a thread's task looked in).
 	DeleteGoneTasks(ctx context.Context, gids []string) (int64, error)
 	DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error)
-	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error)
+	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) ([]readmodel.Discard, error)
 	// DiscardChangedFieldOp drops a confirmed custom field change whose value in Asana is
 	// no longer the one confirmed; the field's local value becomes Asana's (Issue #165).
 	DiscardChangedFieldOp(ctx context.Context, id int64, reason string, value any, display string, now time.Time) (readmodel.Discard, error)

@@ -314,6 +314,14 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **WHEN** 外へ移す `set_parent` が失敗し、元の親の `delete_task` が待っているときに、`set_parent` を取り消す
 - **THEN** サブタスクは元の親の下に戻り、`delete_task` は理由付きで取りやめになり、`DELETE` は送られない
 
+### Requirement: 食い違う付け替えと削除の待ち
+同じタスクや途中の親に、届いていない `set_parent` がいくつかあるときは、どれかの元の親かキャッシュの親が消すタスクの木の中で、どれかの移動先かキャッシュの親が木の外なら、`delete_task` は待つ (MUST)。承認の中の `set_parent` の移動先を、消す予定の木の中に直すことは断る。取りやめた `delete_task` は、送信の結果で「送れた」と数えない。
+根拠: store/parent_moves.go (parentMoves); TestPushDeleteWaitsWhenAnOldMoveStartedElsewhere, TestApprovedMoveNotEditedIntoADeletedTree
+
+#### Scenario: 新しい親の、木の中への移動が失敗している
+- **WHEN** t3 を t1 の下へ移す `set_parent` が失敗し、取り込みで t3 が最上位に戻ったあと、t1 の子の t2 を t3 の下へ移して t1 を削除し、t2 の `setParent` にも 400 が返る
+- **THEN** t1 の `DELETE` は送られない
+
 ### Requirement: 親タスクの付け替え
 親タスクの付け替えは `set_parent` を積む (MUST)。payload に `parent` (空なら親から外す)・`parent_name`、任意で `insert_before` / `insert_after` (新しい親のほかのサブタスク) を、base に元の親を持つ。同じタスクの続けての付け替えは 1 つにまとめ、元の親に位置なしで戻したら操作を消す。自分自身と自分のサブタスクの下には移さない。送るまでは、取り込みで親が上書きされても積んだ親に戻す。取り消すと元の親に戻す。
 根拠: store/taskops.go (SetParentLocal, reapplySetParent); store/outbox.go (discardOpTx); sync/push_tasks.go (pushSetParent); TestSetParentLocal, TestSetParentLocalRefuses, TestPushSetParent

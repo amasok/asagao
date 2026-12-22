@@ -28,15 +28,22 @@ const DiscardsKept = 500
 
 // DiscardDeletedTask drops a task that no longer exists in Asana: every queued change to
 // it or to its subtasks (including subtasks created offline), and its rows in the store.
-// Each dropped change is recorded (see PendingDiscards).
+// Each dropped change is recorded (see PendingDiscards). The deletes it takes back
+// (withdrawDelete) are returned with them.
 func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, now time.Time) ([]Discard, error) {
 	var out []Discard
 	var files []string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		last, err := lastDiscardTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		// tasks moved under it, or under its subtasks, go back to their parents, not away
 		// with it
-		err := undoSetParentsInto(ctx, tx, taskGID)
-		if err != nil {
+		if err := undoSetParentsInto(ctx, tx, taskGID); err != nil {
+			return err
+		}
+		if out, err = withdrawnDeletesTx(ctx, tx, last); err != nil {
 			return err
 		}
 		if files, err = taskTreeFiles(ctx, tx, taskGID, false); err != nil {
@@ -104,20 +111,27 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 
 // DiscardGoneOp drops one entry whose target other than its task (a section, project,
 // tag, ...) was deleted in Asana, undoing its local change like DiscardOp. It may be
-// "sending" (Push calls it while handling the entry).
-func (s *Store) DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (Discard, error) {
-	var d Discard
+// "sending" (Push calls it while handling the entry). It returns the entry's record, then
+// those of the deletes it takes back (withdrawDelete).
+func (s *Store) DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) ([]Discard, error) {
+	var out []Discard
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if d, err = s.recordDiscard(ctx, tx, op, reason, now); err != nil {
+		d, err := s.recordDiscard(ctx, tx, op, reason, now)
+		if err != nil {
 			return err
 		}
-		return discardOpTx(ctx, tx, op)
+		if err := discardOpTx(ctx, tx, op); err != nil {
+			return err
+		}
+		withdrawn, err := withdrawnDeletesTx(ctx, tx, d.ID)
+		out = append([]Discard{d}, withdrawn...)
+		return err
 	})
-	return d, err
+	return out, err
 }
 
 // DiscardChangedFieldOp drops the set_custom_field entry id, written with a confirm token,
