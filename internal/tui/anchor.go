@@ -323,6 +323,9 @@ func (m *Model) leaveLocal(key string) tea.Cmd {
 	m.zoom, m.focus, m.detail.stack, m.detail.pinned = b.zoom, b.focus, b.stack, b.pinned
 	m.detail.tab, m.detail.cursor, m.detail.bare = b.tab, b.cursor, false
 	m.anchorView.back = nil
+	if b.gid != "" && b.gid != m.detailGID() && (b.zoom || b.focus == paneDetail) { // (it left the list meanwhile: holdLocal)
+		m.detail.stack, m.detail.pinned = []string{b.gid}, true
+	}
 	if m.detailGID() != was {
 		m.detail.task = nil // (read again below)
 		if b.gid == m.detailGID() && b.tab != tabLocal {
@@ -347,6 +350,30 @@ func (m *Model) holdLocal() {
 		m.detail.stack = []string{g}
 	}
 	m.detail.pinned = true
+}
+
+// dropLocal closes the ⌂ tab, and lets go of the task the detail was held on, before moving
+// to another place (moveTo): the detail is the list's again.
+func (m *Model) dropLocal() tea.Cmd {
+	local := m.localShown()
+	if !local && !m.detail.pinned {
+		return nil
+	}
+	if b := m.anchorView.back; local && b != nil {
+		m.zoom, m.focus = b.zoom, b.focus
+	}
+	m.anchorView.back = nil
+	m.resetDetailNav()
+	m.detail.tab = tabFields
+	var cmd tea.Cmd
+	if g := m.detailGID(); m.detail.task != nil && m.detail.task.GID != g {
+		m.detail.task, m.detail.bare = nil, false
+		if g != "" {
+			cmd = m.loadDetail(g)
+		}
+	}
+	m.refreshDetailView()
+	return cmd
 }
 
 // letGoDetail has the detail beside the list follow it again, once the keys left the task it

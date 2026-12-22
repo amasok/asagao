@@ -334,6 +334,56 @@ func TestLocalTabHeldBesideTheList(t *testing.T) {
 	}
 }
 
+// A place another process opens (asagao open) is moved to from the ⌂ tab, held on a task that
+// left the list or not.
+func TestLocalTabLetsGoForAPlaceToOpen(t *testing.T) {
+	t.Parallel()
+	for _, w := range []struct {
+		name, keymap string
+		keys         []string
+	}{
+		{"classic ;", settings.KeymapClassic, []string{";"}},
+		{"classic ]", settings.KeymapClassic, []string{"enter", "]", "]"}},
+		{"verbs ]", settings.KeymapVerbs, []string{"enter", "]", "]"}},
+		{"verbs beside the list", settings.KeymapVerbs, []string{"tab", "]", "]"}},
+	} {
+		for _, held := range []bool{false, true} {
+			for _, project := range []bool{false, true} {
+				c := &arriveClock{t: boardNow}
+				h, st := detailOn(t, i18n.Ja, w.keymap, 160, 40, Deps{Now: c.now})
+				h.key(w.keys...)
+				if held {
+					login := verbLogin(seeWeb)
+					login.Completed, login.ModifiedAt = true, boardNow.Add(time.Minute)
+					if err := st.UpsertTasks(context.Background(), []asana.Task{login}); err != nil {
+						t.Fatal(err)
+					}
+					h.run(h.m.reloadShown())
+				}
+				if !h.m.localFocused() || h.m.detail.task.GID != "login" {
+					t.Fatalf("%s: not on the ⌂ tab of login", w.name)
+				}
+				want := StartAt{Task: "lazy"}
+				if project {
+					i := slices.IndexFunc(h.m.scopes, func(s scope) bool { return s.kind == scopeProject && s.project != seeWeb })
+					want = StartAt{Project: h.m.scopes[i].project}
+				}
+				c.add(time.Minute)
+				if s := h.arrive(cliOpen(want)); s != OpenOpened {
+					t.Fatalf("%s: %s", w.name, s)
+				}
+				d := h.m.detail.task
+				if h.m.localShown() || h.m.detail.pinned || d != nil && d.GID == "login" || !project && (d == nil || d.GID != "lazy" || !h.m.inDetail()) {
+					t.Errorf("%s, held %v, %+v: still on the ⌂ tab, or not there:\n%s", w.name, held, want, h.screen())
+				}
+				if s := h.m.currentScope(); project && s.project != want.Project {
+					t.Errorf("%s, held %v: on project %s", w.name, held, s.project)
+				}
+			}
+		}
+	}
+}
+
 // Only the tab's own keys, its turning and the panes work on the ⌂ tab in classic, as on its
 // own screen before.
 func TestLocalTabClassicKeys(t *testing.T) {

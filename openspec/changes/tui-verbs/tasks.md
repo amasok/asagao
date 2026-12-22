@@ -109,7 +109,7 @@
 - 「返事は不要」(`x`) は 4.4 の移行が要るので入れていない。AI の発言の上の `x` は今は「済みにできるのはサブタスクだけです」と言うだけで、⌂ のタブの案内にも出していない。4.4 のあとに `localVerb` の `complete` と `tabHints`、`openspec` の板 7-4 の案内を足す
 - 返事待ちの行の `会話 5` (板 5-1) は、`awaitingQuery` を変える 4.4 で件数も読むと出せる (`listitem.go` の `deskNotes`)
 - 返事待ち・進み具合から `enter` で開くと ⌂ のタブ (`openAnchor`)。戻る先は `anchorView.back`。`!` のタブから開くときも同じ関数でよい
-- 見ているタスクが一覧から外れても、⌂ のタブはそのタスクに留まる (`holdLocal`・`letGoDetail`)。項目・会話のタブは今までどおり隣のタスクに移る
+- 見ているタスクが一覧から外れても、⌂ のタブはそのタスクに留まる (`holdLocal`・`letGoDetail`。ほかの場所へ移すときは `dropLocal`)。項目・会話のタブは今までどおり隣のタスクに移る
 - 行の 2 行目に語を足すときは `taskItemLines` の `rank` を決める (狭いときに省く順。0 は省かない)
 - テストの作り物は `detail_board_test.go` の `detailStore` (要承認・PR・返事待ち・⌂ のサブタスクと発言・添付・GitHub の Item) と `detailBoards` (照合の画面)
 

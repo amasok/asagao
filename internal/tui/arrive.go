@@ -371,7 +371,7 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 	if by != "" {
 		lead = tArriveLeadBy.F(m.lang, by)
 	}
-	return m.newStartArrived(a.want, lead)
+	return tea.Batch(m.dropLocal(), m.newStartArrived(a.want, lead))
 }
 
 // openArrivedApproval opens the approvals as ! does, the cursor to go on id once they are

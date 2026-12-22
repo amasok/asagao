@@ -1720,7 +1720,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if sameScope {
 		m.holdLocal()
 	}
-	if m.detail.pinned && (m.zoom || m.localFocused()) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdLocal)
+	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdLocal)
 		return m.loadDetail(m.detailGID())
 	}
 	if t := m.selectedTask(); t == nil || t.GID != prev {
