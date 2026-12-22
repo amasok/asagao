@@ -575,6 +575,13 @@ const (
 	// deskassignee.go
 	pickLocalAssignee // a local-only task's own assignee: me, an agent or none (Issue #296)
 	pickApprovalLane  // the approvals' filter by lane (approvallane.go, Issue #303)
+
+	// the windows of verbs (Issue #326)
+	pickBulkFollower       // someone to add to, or take off, the marked tasks (setwindow.go)
+	pickBulkFollowerAction // which of the two
+	pickAttachment         // the attachment to open (outwindow.go)
+	pickDayMove            // the task of the calendar's day to move to another (movewindow.go)
+	pickBulkDelete         // delete the marked tasks? (delwindow.go)
 )
 
 type pickerItem struct {
@@ -672,6 +679,17 @@ type picker struct {
 	search pickerSearch
 	// copy: what the copy menu copies, as it was when y was pressed (pickCopy; copy.go)
 	copy *copyTarget
+	// Drawn as a window (actwindow.go): rows are what a confirmation is about, a name and a
+	// value each, above the body, and foot its last line; back is the chooser it was opened
+	// from, where esc goes back to; top the first item drawn.
+	rows [][2]string
+	foot string
+	back *picker
+	top  int
+	// del: the marked tasks to delete (pickBulkDelete; delwindow.go); rebody says the body
+	// again when some leave the list
+	del    *bulkDelete
+	rebody func(p *picker)
 }
 
 type tagsLoadedMsg struct {
@@ -752,6 +770,11 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch key := msg.String(); key {
+	case "e": // the confirmation of a send: edit it first (desksend.go)
+		if p.editable() && p.desk != nil {
+			m.picker = nil
+			return m, m.editThenSend(*p.desk)
+		}
 	case "/":
 		p.search.typing = true
 	case "esc":
@@ -797,6 +820,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if item.value == "+" {
 				m.picker = nil
 				return m, m.startNewTag(p.task)
+			}
+			if item.value == tagsManage { // (setwindow.go)
+				m.picker, m.act = nil, nil
+				return m, m.openTagManager()
 			}
 			return m, m.toggleTag(p.task, item)
 		case pickFollowers:
@@ -877,6 +904,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch p.kind {
 		case pickDayTask:
 			return m, m.openTaskDetail(item.value)
+		case pickDayMove:
+			return m, m.dayMoveChosen(item.value)
+		case pickAttachment:
+			return m, m.attachmentChosen(p, item)
 		case pickField:
 			if item.value == newOptionValue {
 				return m, m.startNewOption(p.task, p.field)

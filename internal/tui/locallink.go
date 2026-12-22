@@ -202,13 +202,13 @@ func moveInLocalProject(d *app.Desk, sections *app.Sections) func(ctx context.Co
 
 // deleteInLocalProject is space Z on Asana task t in local project sc: a reference is
 // taken off (asked first, Asana does not change); an Asana subtask opened under one is
-// Asana's delete, asked with words saying so.
-func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope) tea.Cmd {
+// Asana's delete, asked with words saying so (sub: t is such a subtask).
+func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope, sub bool) tea.Cmd {
 	if t.Missing {
 		m.confirmUnlink(t, sc.project, sc.name)
 		return nil
 	}
-	d, ops, sub, l := m.deps.App.Desk(m.deps.Now), m.taskOps(m.deps.Now()), m.onOpenedSubtask(), m.lang
+	d, ops, l := m.deps.App.Desk(m.deps.Now), m.taskOps(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		msg := linkAskMsg{task: t, project: sc.project, name: sc.name}
 		if msg.listed, _, msg.err = listedIn(m.ctx, d, t.GID, sc.project); msg.err != nil || msg.listed {

@@ -7,7 +7,6 @@ package tui
 // checked and the name escaped before it is pasted where it becomes a link.
 
 import (
-	"context"
 	"errors"
 	"net/url"
 	"strings"
@@ -312,8 +311,7 @@ type copyDoneMsg struct {
 	err     error
 }
 
-// copyChosen copies row it of p: to the terminal (OSC 52) and, but on the far side of SSH
-// (where it would fill that computer's clipboard), with the OS's command.
+// copyChosen copies row it of p (copyOut, outwindow.go).
 func (m *Model) copyChosen(p *picker, it pickerItem) tea.Cmd {
 	if p.copy == nil {
 		return nil
@@ -323,23 +321,7 @@ func (m *Model) copyChosen(p *picker, it pickerItem) tea.Cmd {
 		return nil
 	}
 	m.picker = nil
-	m.copySeq++
-	seq := m.copySeq
-	head := ansi.Truncate(oneline.String(text), copyHeadWidth, "…")
-	run := m.deps.CopyText
-	if run == nil || m.deps.RemoteSession {
-		m.status = tCopySentOSC52.F(m.lang, head)
-		return tea.SetClipboard(text)
-	}
-	ctx := m.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	copyCmd := func() tea.Msg {
-		name, err := run(ctx, text)
-		return copyDoneMsg{seq: seq, head: head, command: name, err: err}
-	}
-	return tea.Batch(tea.SetClipboard(text), copyCmd)
+	return m.copyOut(text, ansi.Truncate(oneline.String(text), copyHeadWidth, "…"))
 }
 
 // copyDone tells the result of the OS's command, only of the last copy (an older one

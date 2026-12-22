@@ -39,8 +39,13 @@ func (m *Model) startAppendField() tea.Cmd {
 		m.status = tFieldReadOnly.F(m.lang, f.Name, f.Type)
 		return nil
 	}
+	return m.openAppendPrompt(d.TaskSummary, f)
+}
+
+// openAppendPrompt opens the append prompt for text field f of t.
+func (m *Model) openAppendPrompt(t readmodel.TaskSummary, f readmodel.CustomFieldView) tea.Cmd {
 	m.openPrompt(promptFieldAppend)
-	m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.fieldSep = d.TaskSummary, f, outbox.AppendSepSpace
+	m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.fieldSep = t, f, outbox.AppendSepSpace
 	m.prompt.input.Prompt = tAppendPrompt.F(m.lang, f.Name)
 	m.prompt.input.Placeholder = tAppendPlaceholder.In(m.lang)
 	return m.prompt.input.Focus()

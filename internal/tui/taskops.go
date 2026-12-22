@@ -43,15 +43,21 @@ func (m *Model) confirmDeleteTask() tea.Cmd {
 	if t == nil {
 		return nil
 	}
+	return m.confirmDeleteOf(*t, m.onOpenedSubtask())
+}
+
+// confirmDeleteOf is confirmDeleteTask for t; opened: t is a subtask opened under a row, or
+// in the detail (not a row of the list itself).
+func (m *Model) confirmDeleteOf(t readmodel.TaskSummary, opened bool) tea.Cmd {
 	if app.Capabilities(t.Place).Can(capability.OpRestore) { // kept in a backup, put back from ローカルの動き (desksend.go)
-		return m.confirmDeskDelete(deskChoice{task: *t})
+		return m.confirmDeskDelete(deskChoice{task: t})
 	}
 	// In a local project: a reference is taken off, never deleted in Asana; an Asana
 	// subtask opened under one is Asana's delete, said so (Issue #313, design.md 5 章).
 	if sc, ok := m.localScope(); ok && !t.Place.IsDesk() {
-		return m.deleteInLocalProject(*t, sc)
+		return m.deleteInLocalProject(t, sc, opened)
 	}
-	task, ops := *t, m.taskOps(m.deps.Now())
+	task, ops := t, m.taskOps(m.deps.Now())
 	return func() tea.Msg {
 		plan, err := ops.PlanDelete(m.ctx, task.GID)
 		return deletePlanMsg{task: task, plan: plan, err: deskDeleteErr(err)}

@@ -80,6 +80,10 @@ const (
 	groupView    = "view"
 	groupProject = "project"
 	groupOther   = "other"
+	// groupVerb is of the actions that only open a window of verbs, or move: they go through
+	// none of the gates of groupTask, the rows of their windows do (actwindow.go's gate).
+	// It is never shown in a menu.
+	groupVerb = "verb"
 )
 
 var groupOrder = []string{groupTask, groupView, groupProject, groupOther}
@@ -107,8 +111,8 @@ func (m *Model) actionTable() []action {
 		// task
 		{id: "add_task", key: "a", shortcut: []string{"a"}, group: groupTask, label: tActAddTask.In(l), ctx: ctxAll, run: func(m *Model) tea.Cmd { return m.writeKey("a") }},
 		{id: "add_subtask", key: "s", shortcut: []string{"S"}, group: groupTask, label: tActAddSubtask.In(l), ctx: ctxTask, needTask: true, run: (*Model).startSubtask},
-		{id: "complete", key: "x", shortcut: []string{"x"}, group: groupTask, label: tActComplete.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkComplete, func(m *Model) tea.Cmd { return m.writeKey("x") })},
-		{id: "edit", key: "e", shortcut: []string{"e"}, group: groupTask, label: tActEdit.In(l), ctx: ctxTask, needTask: true, run: func(m *Model) tea.Cmd { return m.writeKey("e") }},
+		{id: "complete", key: "x", shortcut: []string{"x"}, group: groupTask, label: tActComplete.In(l), ctx: ctxTask, needTask: true, bulk: true, noTask: (*Model).onHeading, run: orMarked((*Model).bulkComplete, func(m *Model) tea.Cmd { return m.writeKey("x") })},
+		{id: "edit", key: "e", shortcut: []string{"e"}, group: groupTask, label: tActEdit.In(l), ctx: ctxTask, needTask: true, noTask: (*Model).onHeading, run: func(m *Model) tea.Cmd { return m.writeKey("e") }},
 		{id: "due", key: "d", group: groupTask, label: tActDue.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked((*Model).bulkDue, (*Model).openDuePicker)},
 		{id: "assignee", key: "u", shortcut: []string{"@"}, group: groupTask, label: tActAssignee.In(l), ctx: ctxTask, needTask: true, bulk: true, run: orMarked(withField(capability.FieldAssignee, (*Model).bulkAssignee), (*Model).openAssigneePicker)},
 		{id: "tags", key: "t", group: groupTask, label: tActTags.In(l), ctx: ctxTask, needTask: true, run: (*Model).openTagEditor},
@@ -123,7 +127,7 @@ func (m *Model) actionTable() []action {
 		{id: "projects", key: "P", group: groupTask, label: tActProjects.In(l), ctx: ctxTask, needTask: true, run: (*Model).openProjects},
 		{id: "duplicate", key: "D", group: groupTask, label: tActDuplicate.In(l), ctx: ctxTask, needTask: true, run: (*Model).startDuplicate},
 		{id: "set_parent", key: "p", group: groupTask, label: tActSetParent.In(l), ctx: ctxTask, needTask: true, run: (*Model).openParentPicker},
-		{id: "delete_task", key: "Z", group: groupTask, label: tActDeleteTask.In(l), ctx: ctxTask, needTask: true, run: (*Model).confirmDeleteTask},
+		{id: "delete_task", key: "Z", group: groupTask, label: tActDeleteTask.In(l), ctx: ctxTask, needTask: true, bulk: m.verbs(), noTask: (*Model).onHeading, run: (*Model).deleteKey},
 		// ; : what hangs on the Asana task on this computer (anchor.go)
 		{id: "local_thread", key: ";", shortcut: []string{";"}, group: groupTask, label: tActLocalThread.F(l, markLocal), ctx: ctxTask, needTask: true, ready: (*Model).anchorReady, run: (*Model).openAnchorOfTask},
 		// ~ (space ^): a local task (or, in the sidebar, project) goes to Asana; an Asana
@@ -212,6 +216,12 @@ func (m *Model) actionTable() []action {
 		{id: "link_pull", group: groupTask, label: tActLinkPull.In(l), ctx: ctxTask, needTask: true, ready: (*Model).linkPullReady, run: (*Model).startLinkPull},
 		{id: "local_activity", group: groupOther, label: deskActivity(l), ctx: ctxAll, ready: func(m *Model) bool { return m.scopeIndex(scopeDeskActivity) >= 0 }, run: func(m *Model) tea.Cmd { return m.goScope(scopeDeskActivity) }},
 		{id: "local_progress", group: groupOther, label: markLocal + " " + tAnchorProgress.In(l), ctx: ctxAll, ready: func(m *Model) bool { return m.scopeIndex(scopeDeskProgress) >= 0 }, run: func(m *Model) tea.Cmd { return m.goScope(scopeDeskProgress) }},
+		// the windows of verbs (actwindow.go) and the headings (headings.go)
+		{id: "change", group: groupVerb, label: tActChange.In(l), ctx: ctxTask, needTask: true, bulk: true, run: func(m *Model) tea.Cmd { return m.openAct(windowSet) }},
+		{id: "move_to", group: groupVerb, label: tActMoveTo.In(l), ctx: ctxTask | ctxSidebar | ctxCalendar, needTask: true, bulk: true, noTask: (*Model).moveToWithoutTask, run: (*Model).openMoveTo},
+		{id: "open_out", group: groupVerb, label: tActOpenOut.In(l), ctx: ctxTask | ctxSidebar, needTask: true, bulk: true, noTask: (*Model).copyReadyInSidebar, run: (*Model).openOut},
+		{id: "group_prev", group: groupVerb, label: tActGroupPrev.In(l), ctx: ctxList, ready: (*Model).headingsReady, run: func(m *Model) tea.Cmd { return m.jumpHeading(-1) }},
+		{id: "group_next", group: groupVerb, label: tActGroupNext.In(l), ctx: ctxList, ready: (*Model).headingsReady, run: func(m *Model) tea.Cmd { return m.jumpHeading(1) }},
 	}
 }
 
@@ -391,6 +401,10 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 		m.status = msg
 		return nil, true
 	}
+	if msg := m.verbElsewhere(key); msg != "" { // a verb with nothing to act on (headings.go)
+		m.status = msg
+		return nil, true
+	}
 	if msg := m.movedKey(key); msg != "" { // a key of classic that verbs moved (verbkeys.go)
 		m.status = msg
 		return nil, true
@@ -400,10 +414,19 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 
 // runAction runs a, one of those available, unless the task is being sent to Asana.
 func (m *Model) runAction(a action) tea.Cmd {
+	if m.headingLost(a.id) { // (meant for the heading that has just gone)
+		return nil
+	}
+	if cmd, ok := m.headingVerb(a.id); ok {
+		return cmd
+	}
 	if m.deskSendingRefuses(a) {
 		return nil
 	}
 	m.bulkDeskSkipped = 0
+	if a.id == "add_task" && m.verbs() && m.keyContext() == ctxSidebar { // (what the sidebar lists)
+		return m.startNewProject()
+	}
 	return a.run(m)
 }
 

@@ -559,7 +559,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 			if t.ParentGID == v.gid && t.ParentName == "" {
 				t.ParentName = v.name
 			}
-			return m.startTaskSend(&t)
+			return m.startTaskSend(&t, sendAny)
 		}
 	}
 	return nil

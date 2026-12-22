@@ -185,7 +185,9 @@ var helpVerbs = []struct {
 		{[]string{"edit"}, tVerbEdit, tVerbEditor},
 		{[]string{"comment"}, tVerbComment, i18n.Text{}},
 		{[]string{"complete"}, tVerbDone, i18n.Text{}},
-		{[]string{"move"}, tVerbMove, tVerbSection},
+		{[]string{"delete_task", "delete_local_project"}, tSideDelete, i18n.Text{}},
+		{[]string{"change"}, tFootSet, tEditFieldsDue},
+		{[]string{"move_to"}, tVerbMove, tVerbSection},
 		{[]string{"mark"}, tVerbMark, tVerbMarkAll},
 	}},
 	{tHelpSee, []helpRow{
@@ -193,10 +195,11 @@ var helpVerbs = []struct {
 		{[]string{"view"}, tVerbView, tVerbNextForm},
 		{[]string{helpViews}, tVerbViews, i18n.Text{}},
 		{[]string{helpFind}, tVerbSearch, i18n.Text{}},
+		{[]string{"group_prev", "group_next"}, tVerbHeadings, i18n.Text{}},
 		{[]string{helpGroups}, tVerbHeadings, i18n.Text{}},
 		{[]string{"narrower", "wider"}, tVerbWidth, i18n.Text{}},
 		{[]string{"collapse", "collapse_all", "expand_all"}, tVerbFold, i18n.Text{}},
-		{[]string{"browser"}, tVerbOutside, tVerbBrowser},
+		{[]string{"open_out"}, tVerbOutside, tVerbBrowser},
 	}},
 	{tHelpAsk, []helpRow{
 		{[]string{"ask_agent"}, tVerbAsk, i18n.Text{}},
@@ -209,6 +212,10 @@ var helpVerbs = []struct {
 		{[]string{"help"}, tVerbHelp, i18n.Text{}},
 	}},
 }
+
+// windowTwice are the actions that open a window, and the row of it used most (its key is
+// the window's by default: "s s 期日").
+var windowTwice = map[string]string{"change": "s", "move_to": "m", "open_out": "o"}
 
 // The lines of helpVerbs that are not about an action.
 const (
@@ -235,6 +242,8 @@ func (m *Model) helpHereLines(w int) []string {
 			switch note := r.note.In(m.lang); {
 			case r.note == tHelpWaiting:
 				label = m.st.dim.Render("("+note+")") + " " + label
+			case windowTwice[r.ids[0]] != "": // (the key again: what is used most)
+				label += "  " + m.st.dim.Render(keys+" "+windowTwice[r.ids[0]]+" "+note)
 			case note != "":
 				label += "  " + m.st.dim.Render(note)
 			}
@@ -272,7 +281,7 @@ func (m *Model) helpRowKeys(ids []string, acts []action) string {
 	case helpFind:
 		return "/"
 	case helpGroups:
-		if ctx == ctxList {
+		if ctx == ctxList && m.timelineActive() { // (its [ ] move the days)
 			return "(  )"
 		}
 		return ""

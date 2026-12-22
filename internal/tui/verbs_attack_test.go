@@ -212,7 +212,7 @@ func TestAttackConfirmClockGoesBack(t *testing.T) {
 	t.Parallel()
 	now := boardNow
 	h := verbsHarness(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{Now: func() time.Time { return now }})
-	h.key(" ", "Z")
+	h.key("d")
 	asked := h.m.confirming()
 	if asked == nil {
 		t.Fatal("nothing asked")

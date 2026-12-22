@@ -384,22 +384,30 @@ type Model struct {
 	cache     renderCache // the detail's Markdown and images (markdown.go)
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
-	overlay    overlayKind
-	menuPage   int       // the page of the menu shown, when it is too high for the screen
-	help       helpState // the help (help.go)
-	win        window    // the space window of verbs (spacewindow.go)
-	windowSeq  int       // counts the write windows opened (writewindow.go)
-	confirmAt  time.Time // when the confirmation open was opened (window.go tooSoon)
-	outboxView outboxScreen
-	apv        approvalUI // the approvals of the agents' writes (approval.go)
-	wk         *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
-	statusView statusScreen
-	pullView   pullScreen      // a pull request's reviews (pulls.go)
-	anchorView anchorScreen    // what hangs on an Asana task (anchor.go)
-	askView    askScreen       // a question to the agent and its answer (ask.go)
-	asks       *askRuns        // the questions being asked (StopAgent waits for them)
-	chatList   chatListScreen  // the conversations with the agent kept (chatlist.go)
-	proposals  proposalsScreen // the proposals of a turn (proposals.go)
+	overlay   overlayKind
+	menuPage  int       // the page of the menu shown, when it is too high for the screen
+	help      helpState // the help (help.go)
+	win       window    // the space window of verbs (spacewindow.go)
+	windowSeq int       // counts the write windows opened (writewindow.go)
+	confirmAt time.Time // when the confirmation open was opened (window.go tooSoon)
+	// the windows of the verbs s, m and o (actwindow.go), and how many were opened; a
+	// section being moved, and when the heading under the cursor went away (headings.go);
+	// a local task being edited before it is sent (desksend.go)
+	act           *actWindow
+	actSeq        int
+	secMove       *sectionMove
+	headLostAt    time.Time
+	sendAfterEdit *deskChoice
+	outboxView    outboxScreen
+	apv           approvalUI // the approvals of the agents' writes (approval.go)
+	wk            *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
+	statusView    statusScreen
+	pullView      pullScreen      // a pull request's reviews (pulls.go)
+	anchorView    anchorScreen    // what hangs on an Asana task (anchor.go)
+	askView       askScreen       // a question to the agent and its answer (ask.go)
+	asks          *askRuns        // the questions being asked (StopAgent waits for them)
+	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
+	proposals     proposalsScreen // the proposals of a turn (proposals.go)
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -1089,6 +1097,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 			m.scopes[i].open = msg.placed[s.project]
 		}
 	}
+	m.keepSectionMove()
 	seen := m.applyDesk(msg)
 	after := m.currentScope()
 	// The inbox became (un)available, or the local project open is gone.
@@ -1270,7 +1279,13 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.bulkAsk != nil:
 		return m.handleBulkKey(key)
 	case m.prompt.mode != promptNone:
-		return m.handlePromptKey(msg)
+		if key == "tab" && m.verbs() && m.textFieldPrompt() { // (setwindow.go)
+			m.switchTextField()
+			return m, nil
+		}
+		model, cmd := m.handlePromptKey(msg)
+		m.afterPrompt(key)
+		return model, cmd
 	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
 		return m.handlePickerKey(msg)
 	case m.showing(overlayOutbox):
@@ -1290,7 +1305,14 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.showing(overlayGoals):
 		return m.handleGoalKey(key)
 	case m.picker != nil:
-		return m.handlePickerKey(msg)
+		p := m.picker
+		model, cmd := m.handlePickerKey(msg)
+		m.afterPicker(p, key)
+		return model, cmd
+	case m.act != nil: // (the windows of s, m and o: actwindow.go)
+		return m.handleActKey(msg)
+	case m.secMove != nil:
+		return m, m.handleSectionMove(key)
 	case m.showing(overlayAnchor): // (after the chooser: its confirmations are over it)
 		return m, m.handleAnchorKey(key)
 	case m.search.active:
@@ -1427,6 +1449,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			if m.selectedTask() != nil {
 				return m, m.openDetail()
+			} else if m.headingRow() != nil {
+				return m, m.toggleGroup()
 			} else if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].collapsed {
 				return m, m.toggleGroup() // expand
 			}
@@ -1611,11 +1635,17 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	}
 	// When a reload of the same scope drops the selected task (completed, moved away), keep
 	// the cursor where it was instead of going back to the top.
-	near := 0
+	near, heading := 0, ""
 	if key := m.scopeKey(); m.list.scope == key {
 		near = m.list.cursor
+		if r := m.headingRow(); r != nil {
+			heading = r.key
+		}
 	} else {
 		m.list.scope = key
+	}
+	if m.secMove != nil { // (the order being chosen, not the cache's)
+		rows = sectionBlocks(rows, m.currentScope().sections)
 	}
 	m.list.all = rows
 	m.showRows()
@@ -1624,7 +1654,11 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 		target = m.list.selectAfter
 	}
 	m.list.selectAfter = ""
-	m.selectInListNear(target, near)
+	if heading != "" && target == "" {
+		m.keepHeading(heading, near)
+	} else {
+		m.selectInListNear(target, near)
+	}
 	if m.boardActive() {
 		m.selectInBoard(target)
 	}

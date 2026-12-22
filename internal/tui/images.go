@@ -57,10 +57,14 @@ func taskImages(d *readmodel.TaskDetail) []string {
 // viewImages downloads (or reuses cached copies of) the selected task's images and then
 // hands the terminal to the image viewer.
 func (m *Model) viewImages() tea.Cmd {
-	d := m.detail.task
-	if d == nil {
+	if m.detail.task == nil {
 		return nil
 	}
+	return m.viewImagesOf(m.detail.task)
+}
+
+// viewImagesOf is viewImages for task d.
+func (m *Model) viewImagesOf(d *readmodel.TaskDetail) tea.Cmd {
 	images := taskImages(d)
 	if len(images) == 0 {
 		if d.DetailsFetchedAt == "" {

@@ -49,11 +49,33 @@ func (m *Model) render() string {
 	if m.picker != nil {
 		m.picker.area = pickerArea{} // (set again when the chooser is drawn)
 	}
+	body := m.renderScreen(bodyH, lipgloss.Height(header))
+	switch { // (a window over whatever is shown: actwindow.go, askwindow.go)
+	case m.act != nil && m.bulkAsk == nil && m.prompt.mode == promptNone:
+		body = m.renderAct(body, bodyH)
+	case m.pickerAsWindow():
+		want := actWidth
+		if m.picker.asks(m.lang) {
+			want = confirmWidth
+		}
+		body = m.renderPickerOver(body, m.windowSize(want, bodyH), bodyH)
+	case m.bulkAsk != nil:
+		body = m.renderBulkAsk(body, bodyH)
+	case m.writing(): // (writewindow.go)
+		body = m.renderWrite(body, bodyH)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
+}
+
+// renderScreen is what is shown between the header, headerH high, and the footer, without
+// the window over it.
+func (m *Model) renderScreen(bodyH, headerH int) string {
 	var body string
+	picker := m.picker != nil && !m.pickerAsWindow()
 	switch {
 	case m.showing(overlayHelp):
 		body = m.renderHelp(m.width, bodyH)
-	case m.showing(overlayOutbox) && !m.lanePickerOpen(): // (n's chooser is drawn over it)
+	case m.showing(overlayOutbox) && !(m.lanePickerOpen() && picker): // (n's chooser is drawn over it)
 		body = m.renderOutbox(m.width, bodyH)
 	case m.showing(overlayStatuses):
 		body = m.renderStatuses(m.width, bodyH)
@@ -65,15 +87,15 @@ func (m *Model) render() string {
 		body = m.renderChatList(m.width, bodyH)
 	case m.showing(overlayProposals):
 		body = m.renderProposals(m.width, bodyH)
-	case m.showing(overlayAnchor) && m.picker == nil: // (a confirmation or a choice is shown over it)
+	case m.showing(overlayAnchor) && !picker: // (a confirmation or a choice is shown over it)
 		body = m.renderAnchor(m.width, bodyH)
-	case m.showing(overlayOverview) && m.picker == nil: // (a confirmation of the overview is shown over it)
+	case m.showing(overlayOverview) && !picker: // (a confirmation of the overview is shown over it)
 		body = m.renderOverview(m.width, bodyH)
 	case m.showing(overlayGoals):
 		body = m.renderGoals(m.width, bodyH)
-	case m.picker != nil:
+	case picker:
 		body = m.renderPicker(m.width, bodyH)
-		m.picker.area.top += lipgloss.Height(header) // (the rows above the body)
+		m.picker.area.top += headerH // (the rows above the body)
 	case m.showing(overlayMenu) && m.verbs():
 		body = m.renderMore(m.renderBody(bodyH), bodyH)
 	case m.showing(overlayMenu):
@@ -81,10 +103,7 @@ func (m *Model) render() string {
 	default:
 		body = m.renderBody(bodyH)
 	}
-	if m.writing() { // (over whatever is shown: writewindow.go)
-		body = m.renderWrite(body, bodyH)
-	}
-	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
+	return body
 }
 
 // renderMenuPane draws the open space menu below the task list (alone on a short screen),
@@ -387,9 +406,18 @@ func (m *Model) renderBody(h int) string {
 		panes = append(panes, m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar))
 	}
 	if lw > 0 {
-		panes = append(panes, m.pane(m.listTitle(), m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
+		title, right := m.listTitle(), ""
+		if m.verbs() { // (headings.go)
+			right = m.listRight()
+			if m.currentScope().kind == scopeMyTasks && m.search.query == "" && m.list.saved == nil {
+				title = tPaneTasks.In(m.lang)
+			}
+		}
+		panes = append(panes, m.titledPane(title, "", right, m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
 	}
-	if dw > 0 {
+	if side, lines, ok := m.sidePane(dw - 4); ok && dw > 0 { // (the marks, the heading: headings.go)
+		panes = append(panes, m.pane(side, lines, dw, h, false))
+	} else if dw > 0 {
 		if m.detail.view.Width() != max(1, dw-4) {
 			m.detail.view.SetWidth(max(1, dw-4))
 			m.refreshDetailView() // re-wrap for the new width (e.g. after z)
@@ -422,6 +450,11 @@ func (m *Model) pane(title string, lines []string, w, h int, focused bool) strin
 
 // dotPane is pane whose title starts with a dot ("● ") in the Asana color titleColor.
 func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focused bool) string {
+	return m.titledPane(title, titleColor, "", lines, w, h, focused)
+}
+
+// titledPane is dotPane with right, dim, on the right of the title where both fit whole.
+func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
 	borderColor := m.st.muted
 	if focused {
@@ -432,7 +465,11 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
 		titleStyle = m.st.localHead
 	}
-	content = append(content, withDot(titleStyle, ansi.Truncate(title, inner, "…"), titleColor))
+	head := withDot(titleStyle, ansi.Truncate(title, inner, "…"), titleColor)
+	if gap := inner - ansi.StringWidth(head) - ansi.StringWidth(right); right != "" && gap >= 2 {
+		head += strings.Repeat(" ", gap) + m.st.dim.Render(right)
+	}
+	content = append(content, head)
 	for i := 0; i < h-3; i++ {
 		line := ""
 		if i < len(lines) {
@@ -521,6 +558,9 @@ func (m *Model) renderHeader() string {
 	if m.search.query != "" {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
+	if n := len(m.list.marked); n > 0 && m.verbs() {
+		left += "  " + m.st.today.Render(tHeadMarked.N(l, n, n))
+	}
 	syncPart := m.headerStatus()
 	var counts []string
 	if awaiting, held := m.approvalCounts(); awaiting+held > 0 { // (approval.go)
@@ -545,6 +585,16 @@ func (m *Model) renderHeader() string {
 	countPart := ""
 	if len(counts) > 0 {
 		countPart = strings.Join(counts, "  ") + m.st.dim.Render(" (!)") + "  "
+	}
+	if m.verbs() { // (one number in their place: what waits for the user, headings.go)
+		countPart = ""
+		if n, bad := m.waitingCount(); n > 0 {
+			style := m.st.today
+			if bad {
+				style = m.st.errorText
+			}
+			countPart = style.Render(tHeadWaiting.F(l, n)) + "  "
+		}
 	}
 	aiPart := ""
 	if ai := m.deskHeaderAI(); ai != "" {
@@ -603,6 +653,9 @@ func (m *Model) renderFooterLines() string {
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
 		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
 			above, below := m.appendPromptLines()
+			if m.textFieldPrompt() { // (from the s window: tab goes round the three ways)
+				below = m.hintLine(m.textFieldFooter(), windowHints, m.width)
+			}
 			return strings.Join(append(above, m.prompt.input.View(), below), "\n")
 		}
 		var above []string
@@ -610,13 +663,17 @@ func (m *Model) renderFooterLines() string {
 			above = append(above, ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…"))
 		}
 		// (textinput pads a placeholder of wide characters with NUL runes: spaces instead)
-		return strings.Join(append(above, strings.ReplaceAll(m.prompt.input.View(), "\x00", " ")), "\n")
+		lines := append(above, strings.ReplaceAll(m.prompt.input.View(), "\x00", " "))
+		if m.textFieldPrompt() {
+			lines = append(lines, m.hintLine(m.textFieldFooter(), windowHints, m.width))
+		}
+		return strings.Join(lines, "\n")
 	}
 	if m.search.active {
 		m.search.input.SetWidth(max(10, m.width-4))
 		return m.search.input.View()
 	}
-	if q, ok := m.bulkFooter(); ok {
+	if q, ok := m.bulkFooter(); ok && !m.verbs() {
 		return ansi.Truncate(" "+m.st.today.Render(q), m.width, "…")
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
@@ -626,6 +683,14 @@ func (m *Model) renderFooterLines() string {
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
 	switch {
+	case m.bulkAsk != nil: // (verbs; the windows: actwindow.go, askwindow.go)
+		return m.hintLine(m.bulkAskFooter(), windowHints, m.width)
+	case m.pickerAsWindow():
+		return m.hintLine(m.pickerFooter(), windowHints, m.width)
+	case m.act != nil:
+		return m.hintLine(m.actFooter(), windowHints, m.width)
+	case m.secMove != nil:
+		return m.hintLine(m.sectionMoveFooter(), windowHints, m.width)
 	case m.showing(overlayHelp):
 		return m.hintLine(m.helpFooter(), windowHints, m.width)
 	case m.showing(overlayMenu) && m.verbs():
@@ -1046,7 +1111,7 @@ func (m *Model) listLines(w, h int) []string {
 			continue
 		}
 		if r.task == nil {
-			header := headerText(r)
+			header := m.headingText(r)
 			if i == m.list.cursor {
 				lines = append(lines, m.highlight(header, w, true, m.focus == paneList))
 			} else {

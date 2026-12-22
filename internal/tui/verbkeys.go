@@ -58,7 +58,8 @@ type verbHome struct {
 	// あと tab に変わりました"); zero when the key still works or the action never had one.
 	moved i18n.Text
 	// path is the keys that reach it when it is neither direct nor in the space window's
-	// groups: those of the window it is in ("a tab").
+	// groups: those of the window it is in ("a tab"), or of the heading it is about ("[ e").
+	// Its classic direct keys tell it, unless moved says more.
 	path string
 }
 
@@ -100,6 +101,40 @@ var verbHomes = []verbHome{
 	{id: "comment", keys: keySet{direct: []string{"c"}}},
 	{id: "comment_editor", moved: tMovedCommentEditor, path: "c ctrl+e"},
 	{id: "help", keys: keySet{direct: []string{"?"}}},
+
+	// the verbs on what is under the cursor, and what is in their windows (Issue #326 stage 2)
+	{id: "change", keys: keySet{direct: []string{"s"}}},
+	{id: "due", path: "s s"},
+	{id: "assignee", path: "s a"},
+	{id: "tags", path: "s t"},
+	{id: "edit_fields", path: "s"},
+	{id: "append_field", moved: tMovedAppend, path: "s"},
+	{id: "like", path: "s l"},
+	{id: "followers", path: "s w"},
+	{id: "move_to", keys: keySet{direct: []string{"m"}}},
+	{id: "move", path: "m m"},
+	{id: "projects", path: "m p"},
+	{id: "set_parent", path: "m o"},
+	{id: "send_to_asana", path: "m u"},
+	{id: "copy_to_local", path: "m l"},
+	{id: "open_out", keys: keySet{direct: []string{"o"}}},
+	{id: "browser", path: "o o"},
+	{id: "copy_link", path: "o u"},
+	{id: "images", path: "o i"},
+	{id: "delete_task", keys: keySet{direct: []string{"d"}}},
+	{id: "ask_agent", keys: keySet{direct: []string{"@"}}},
+	{id: "mark_down", keys: keySet{direct: []string{"shift+down"}}, path: "V"},
+	{id: "mark_up", keys: keySet{direct: []string{"shift+up"}}, path: "V"},
+	{id: "group_prev", keys: keySet{direct: []string{"["}}},
+	{id: "group_next", keys: keySet{direct: []string{"]"}}},
+	{id: "mark_group", moved: tMovedMarkGroup, path: "[ V"},
+	{id: "rename_section", moved: tMovedRenameSection, path: "[ e"},
+	{id: "new_section", path: "[ a"},
+	{id: "section_up", path: "[ m k"},
+	{id: "section_down", path: "[ m j"},
+	{id: "delete_section", path: "[ d"},
+	{id: "new_project"}, // (a in the sidebar)
+	{id: "delete_local_project", keys: keySet{direct: []string{"d"}}},
 }
 
 func verbHomeOf(id string) (verbHome, bool) {
@@ -255,15 +290,29 @@ func (m *Model) movedKey(key string) string {
 	if !m.verbs() {
 		return ""
 	}
-	ctx := m.keyContext()
+	ctx, said := m.keyContext(), ""
+	if (key == "(" || key == ")") && ctx == ctxList && !m.timelineActive() {
+		return tKeyMoved.F(m.lang, "( )", "[ ]")
+	}
 	for _, a := range m.actions() {
 		h, ok := verbHomeOf(a.id)
-		if !ok || h.moved == (i18n.Text{}) || a.ctx&ctx == 0 || !slices.Contains(a.classic.direct, key) {
+		if !ok || h.wentTo(m.lang) == "" || a.ctx&ctx == 0 || !slices.Contains(a.classic.direct, key) || slices.Contains(h.keys.direct, key) {
 			continue
 		}
-		return tKeyMoved.F(m.lang, key, h.moved.In(m.lang))
+		// of two that shared the key, the one that can be used here (~)
+		if said == "" || a.ready == nil || a.ready(m) {
+			said = tKeyMoved.F(m.lang, key, h.wentTo(m.lang))
+		}
 	}
-	return ""
+	return said
+}
+
+// wentTo is where the classic direct keys of h went ("": nowhere).
+func (h verbHome) wentTo(l i18n.Lang) string {
+	if h.moved == (i18n.Text{}) {
+		return h.path
+	}
+	return h.moved.In(l)
 }
 
 // --- actions of verbs only ---

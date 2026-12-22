@@ -22,6 +22,9 @@ type windowKind int
 const (
 	windowNone windowKind = iota
 	windowMore            // space: every other action (spacewindow.go)
+	windowSet             // s: the fields of a task (setwindow.go)
+	windowMove            // m: where it goes (movewindow.go)
+	windowOut             // o: the browser, the clipboard (outwindow.go)
 )
 
 // window is a window of rows to choose from.
@@ -39,6 +42,9 @@ type windowRow struct {
 	key, label, value string
 	why               string // not usable: why ("": usable)
 	act               func(m *Model) tea.Cmd
+	tint              *lipgloss.Style // its value's color (nil: dim)
+	rule              bool            // a line between groups of rows: nothing to choose
+	stays             bool            // what it chooses from is read first: the window waits for it
 }
 
 // windowRowLine draws row r w wide: its key and name on the left (keys in a column keyW
@@ -62,7 +68,11 @@ func (m *Model) windowRowLine(r windowRow, keyW, w int, selected bool) string {
 		right = ansi.Truncate(right, max(0, room-ansi.StringWidth(label)-2), "…")
 	}
 	label = ansi.Truncate(label, room, "…")
-	s := left + label + strings.Repeat(" ", max(0, room-ansi.StringWidth(label)-ansi.StringWidth(right))) + m.st.dim.Render(right)
+	style := m.st.dim
+	if r.tint != nil && r.why == "" {
+		style = *r.tint
+	}
+	s := left + label + strings.Repeat(" ", max(0, room-ansi.StringWidth(label)-ansi.StringWidth(right))) + style.Render(right)
 	if selected {
 		return m.st.selected.Render(ansi.Strip(padRight(s, w)))
 	}
@@ -255,7 +265,7 @@ func (m *Model) confirming() any {
 // noteConfirm remembers when the confirmation open was opened; before is confirming()
 // before what was just handled.
 func (m *Model) noteConfirm(before any) {
-	if now := m.confirming(); now != nil && now != before {
+	if now := m.confirming(); now != nil && now != before && !m.tooLow() {
 		m.confirmAt = m.deps.Now()
 	}
 }

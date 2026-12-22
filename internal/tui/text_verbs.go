@@ -43,6 +43,9 @@ var (
 var (
 	tMovedSubtask       = i18n.New("a のあと tab", "a, then tab")
 	tMovedCommentEditor = i18n.New("c のあと ctrl+e", "c, then ctrl+e")
+	tMovedAppend        = i18n.New("s でテキストの項目を選んで tab", "s, a text field, then tab")
+	tMovedMarkGroup     = i18n.New("見出しの上の V ([ で見出しへ)", "V on a heading ([ goes there)")
+	tMovedRenameSection = i18n.New("見出しの上の e ([ で見出しへ)", "e on a heading ([ goes there)")
 	tKeyMoved           = i18n.New("%s は %s に変わりました（元に戻す: [ui] keymap）", "%s is now %s (to go back: [ui] keymap)")
 	tKeyLost            = i18n.New("「%s」は %s に割り当ててあるので、「%s」は space / から選んでください", "%q is bound to %s: choose %q with space /")
 )

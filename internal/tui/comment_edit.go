@@ -89,6 +89,25 @@ func (m *Model) openAttachmentActions(a readmodel.AttachmentView) tea.Cmd {
 	return nil
 }
 
+// confirmDeleteItem asks before deleting the comment or the attachment gid of d (action:
+// delete-comment, delete-attachment).
+func (m *Model) confirmDeleteItem(d *readmodel.TaskDetail, action, gid string) {
+	l := m.lang
+	what := tDelThisComment.In(l)
+	if action == "delete-attachment" {
+		what = tDelThisAttachment.In(l)
+		if slices.Contains(notesImages(d), gid) {
+			what = tDelThisImage.In(l) // the description loses it too
+		}
+	}
+	after := tDelNoUndo.In(l)
+	if app.Can(gid, capability.OpRestore) {
+		after = tDelRestorable.F(l, deskActivity(l))
+	}
+	m.picker = &picker{kind: pickConfirmDel, title: tDelAsk.F(l, what, after),
+		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tPickDelete.In(l), value: action + "\x00" + gid}}}
+}
+
 // handleItemPicker runs the choice made in pickItemAction or pickConfirmDel.
 func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	switch p.kind {
@@ -110,20 +129,7 @@ func (m *Model) handleItemPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 				return m.rewriteComment(d.Stories[i]), true
 			}
 		case "delete-comment", "delete-attachment":
-			l := m.lang
-			what := tDelThisComment.In(l)
-			if action == "delete-attachment" {
-				what = tDelThisAttachment.In(l)
-				if slices.Contains(notesImages(d), gid) {
-					what = tDelThisImage.In(l) // the description loses it too
-				}
-			}
-			after := tDelNoUndo.In(l)
-			if app.Can(gid, capability.OpRestore) {
-				after = tDelRestorable.F(l, deskActivity(l))
-			}
-			m.picker = &picker{kind: pickConfirmDel, title: tDelAsk.F(l, what, after),
-				items: []pickerItem{{label: tPickCancel.In(l)}, {label: tPickDelete.In(l), value: item.value}}}
+			m.confirmDeleteItem(d, action, gid)
 		}
 		return nil, true
 	case pickConfirmDel:

@@ -48,6 +48,8 @@ const (
 	deskChoiceLinkProject                        // the local project to list Asana tasks in (locallink.go)
 	deskChoiceLinkSection                        // its section
 	deskChoiceUnlink                             // take a reference off the local project?
+	deskChoiceMoveProject                        // the local project a local task moves to (movewindow.go)
+	deskChoiceMoveSection                        // its section
 )
 
 // deskChoice is what a pickDesk picker is about.
@@ -93,16 +95,25 @@ const (
 	deskCopyOnly      = "copy"
 	deskMoveFromAsana = "move"
 	deskYes           = "yes"
+	deskEditFirst     = "edit" // (verbs) the editor, then this confirmation again
 	deskNewLocal      = "local"
 	deskNewAsana      = "asana"
 )
 
 type (
-	// deskPreviewMsg: what sending c.task would send (Desk.Send's dry run).
+	// deskPreviewMsg: what sending c.task would send (Desk.Send's dry run); members is how
+	// many the project it goes to has, as the cache says (0: not known).
 	deskPreviewMsg struct {
 		c       deskChoice
 		preview *app.DeskSendPreview
+		members int
 		err     error
+	}
+	// sendEditedMsg: the editor closed on c.task, to be sent after; inner is what saving it
+	// came to.
+	sendEditedMsg struct {
+		inner tea.Msg
+		c     deskChoice
 	}
 	// deskCopyAskMsg: the Asana task to copy, as just fetched (online: it may be moved).
 	deskCopyAskMsg struct {
@@ -277,22 +288,30 @@ func (m *Model) deskHiddenKey(key string) string {
 // deskSendingRefuses reports (and says) that a changes a local task being sent to Asana,
 // which waits until it is sent.
 func (m *Model) deskSendingRefuses(a action) bool {
+	why := m.deskSendingWhy(a)
+	if why != "" {
+		m.status = why
+	}
+	return why != ""
+}
+
+// deskSendingWhy is what deskSendingRefuses says ("": it does not refuse a).
+func (m *Model) deskSendingWhy(a action) string {
 	if a.home != groupTask || !a.needTask || len(m.markedTasks()) > 0 {
-		return false
+		return ""
 	}
 	switch a.id {
 	case "send_to_asana", "images", "browser", "copy_link":
-		return false
+		return ""
 	}
 	t := m.deskSelected()
-	if sub := m.selectedSubtask(); sub != nil {
+	if sub := m.selectedSubtask(); sub != nil && m.act == nil {
 		t = sub
 	}
 	if t == nil || t.SendingTo == "" {
-		return false
+		return ""
 	}
-	m.status = deskSendingRefusal(m.lang, t)
-	return true
+	return deskSendingRefusal(m.lang, t)
 }
 
 // deskReadyToSend: send_to_asana is offered for a local task, or a local project in the
@@ -354,8 +373,17 @@ func (m *Model) startDeskSend() tea.Cmd {
 		}
 		return nil
 	}
-	return m.startTaskSend(m.deskSelected())
+	return m.startTaskSend(m.deskSelected(), sendAny)
 }
+
+// sendTo is what a local task may be sent to: the m window of verbs has a row for each.
+type sendTo int
+
+const (
+	sendAny sendTo = iota
+	sendAsana
+	sendGitHub
+)
 
 // placedWhere is where task t, placed on Asana, goes when sent without a destination
 // (its project and section, or the Asana task it hangs on), "" for a task not placed so.
@@ -381,7 +409,7 @@ func placedWhere(l i18n.Lang, t readmodel.TaskSummary) string {
 
 // startTaskSend is send_to_asana of local task t: where it is placed on Asana (段 4), or
 // where it is to go, chosen first.
-func (m *Model) startTaskSend(t *readmodel.TaskSummary) tea.Cmd {
+func (m *Model) startTaskSend(t *readmodel.TaskSummary, to sendTo) tea.Cmd {
 	if t == nil {
 		return nil
 	}
@@ -396,19 +424,29 @@ func (m *Model) startTaskSend(t *readmodel.TaskSummary) tea.Cmd {
 	if where := placedWhere(m.lang, *t); where != "" {
 		return m.deskPreview(deskChoice{kind: deskChoiceSend, task: *t, placed: true, projectName: where})
 	}
-	m.openSendDest(*t, true)
+	m.openSendDest(*t, to)
 	return nil
 }
 
-// openSendDest offers where to send local task t: My Tasks, the Asana projects, and (with
-// github) the GitHub Projects.
-func (m *Model) openSendDest(t readmodel.TaskSummary, github bool) {
+// openSendDest offers where to send local task t: My Tasks and the Asana projects, the
+// GitHub Projects, or both.
+func (m *Model) openSendDest(t readmodel.TaskSummary, to sendTo) {
 	c := deskChoice{kind: deskChoiceDest, task: t}
 	p := &picker{kind: pickDesk, desk: &c, title: tDeskSendDestTitle.F(m.lang, truncateRunes(t.Name, 30)),
 		items: []pickerItem{{label: "★ " + tDeskMyTasks.In(m.lang), value: deskMyTasks, hint: tDeskMyTasksHint.In(m.lang)}}}
 	var gh []pickerItem
-	if github {
+	if to != sendAsana {
 		gh = m.githubDestinations()
+	}
+	if to == sendGitHub {
+		if len(gh) == 0 {
+			m.status = tWinNoGitHub.In(m.lang)
+			return
+		}
+		p.items = gh
+		p.cursor = p.next(0, 1)
+		m.picker = p
+		return
 	}
 	if len(gh) > 0 {
 		p.items = append(p.items, pickerItem{label: "Asana", header: true})
@@ -461,7 +499,17 @@ func (c deskChoice) sendInput(comments, dry bool) app.DeskSendInput {
 // would keep their local values, which projects sending them too would put them in.
 func (m *Model) deskPreview(c deskChoice) tea.Cmd {
 	d, join := m.deps.App.Desk(m.deps.Now), tDeskQuoteJoin.In(m.lang)
+	st, project := m.deps.App, c.project
+	if project == "" && c.placed && len(c.task.Memberships) > 0 {
+		project = c.task.Memberships[0].ProjectGID
+	}
 	return func() tea.Msg {
+		members := 0
+		if project != "" {
+			if us, err := st.Query().ProjectMembers(m.ctx, project); err == nil { // (the cache: never waited for)
+				members = len(us)
+			}
+		}
 		out, err := d.Send(m.ctx, c.sendInput(false, true), nil)
 		if err == nil && out.DryRun != nil && out.DryRun.SubtaskFieldsKept > 0 {
 			with := c
@@ -476,7 +524,7 @@ func (m *Model) deskPreview(c deskChoice) tea.Cmd {
 				c.subProjects = termsafe.String(strings.Join(names, join))
 			}
 		}
-		return deskPreviewMsg{c: c, preview: out.DryRun, err: err}
+		return deskPreviewMsg{c: c, preview: out.DryRun, members: members, err: err}
 	}
 }
 
@@ -489,7 +537,7 @@ func (c deskChoice) deskDestination() string {
 }
 
 // showSendConfirm is the confirmation of a send (design.md 4 章, 確認の出し方).
-func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
+func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members int) {
 	subs, comments := 0, 0
 	if p != nil {
 		subs, comments = max(0, len(p.Tasks)-1), len(p.Comments)
@@ -519,7 +567,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
 			what = tDeskTwoSentences.F(l, tDeskSendMilestone.In(l), what)
 		}
 	}
-	if comments > 0 {
+	if comments > 0 && !m.verbs() {
 		stay := tDeskCommentsStay.N(l, comments, comments)
 		if what == "" {
 			what = stay
@@ -546,7 +594,76 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview) {
 			items = append(items, pickerItem{label: tDeskSendCommentsFields.N(l, comments, comments, c.subProjects), value: deskSendComments + deskSendFields})
 		}
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
+	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
+	if m.verbs() { // (board 5-2: where to and what first)
+		pk.rows, pk.body, pk.foot = m.sendRows(c, subs, comments, members), body[1:], tDeskSendNotifies.In(l)
+		pk.items = append(pk.items, pickerItem{label: tDeskEditFirst.In(l), value: deskEditFirst})
+	}
+	m.picker = pk
+}
+
+// sendRows are the first rows of the confirmation of a send in verbs: where to, who sees
+// it, what goes and what stays.
+func (m *Model) sendRows(c deskChoice, subs, comments, members int) [][2]string {
+	l := m.lang
+	to := one(c.projectName)
+	switch ms := c.task.Memberships; {
+	case c.sectionName != "":
+		to += " › " + one(c.sectionName)
+	case c.placed && !desk.IsAnchor(c.task.ParentGID) && len(ms) > 0 && ms[0].SectionName != "":
+		to = one(ms[0].ProjectName) + " › " + one(ms[0].SectionName)
+	}
+	seen := tDeskSendAnyMembers.In(l)
+	switch {
+	case c.myTasks:
+		seen = tDeskSendOnlyMe.In(l)
+	case members > 0:
+		seen = tDeskSendMembers.N(l, members, members)
+	}
+	what := one(c.task.Name)
+	if subs > 0 {
+		what = tDeskSendAndSubs.N(l, subs, what, subs)
+	}
+	rows := [][2]string{{tDeskSendTo.In(l), to}, {tDeskSendSeen.In(l), seen}, {tDeskSendWhat.In(l), what}}
+	if comments > 0 {
+		rows = append(rows, [2]string{tDeskSendLeft.In(l), tDeskSendTalkStays.N(l, comments, comments)})
+	}
+	return rows
+}
+
+// editable reports whether e opens the editor on what p asks about sending.
+func (p *picker) editable() bool {
+	return slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.value == deskEditFirst })
+}
+
+// editThenSend opens the editor on c's task; once saved, the confirmation comes again.
+func (m *Model) editThenSend(c deskChoice) tea.Cmd {
+	cmd := m.editTask(c.task.GID)
+	if cmd != nil {
+		m.sendAfterEdit = &c
+	}
+	return cmd
+}
+
+// onSendEdited takes what the editor's save came to, then asks about the send again with
+// what the task is now. Nothing is sent by it; when it was not saved, that is all it says.
+func (m *Model) onSendEdited(msg sendEditedMsg) tea.Cmd {
+	_, cmd := m.update(msg.inner)
+	if w, ok := msg.inner.(writeDoneMsg); ok && (w.err != nil || w.failed) {
+		return cmd
+	}
+	c, st, ctx, l := msg.c, m.deps.App, m.ctx, m.lang
+	return tea.Batch(cmd, func() tea.Msg {
+		t, err := readTaskNow(ctx, st, c.task.GID)
+		if err != nil {
+			return deskPreviewMsg{c: c, err: err}
+		}
+		c.task = t.TaskSummary
+		if where := placedWhere(l, c.task); c.placed && where != "" {
+			c.projectName = where
+		}
+		return m.deskPreview(c)()
+	})
 }
 
 // droppedSummary is what a send's confirmation says of the local values not sent: the
@@ -1037,6 +1154,10 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		return m.linkProjectChosen(c, item), true
 	case deskChoiceLinkSection:
 		return m.link(c, item.value, item.label), true
+	case deskChoiceMoveProject: // (movewindow.go)
+		return m.localProjectChosen(c, item), true
+	case deskChoiceMoveSection:
+		return m.moveToLocalProject(c, item.value, item.label), true
 	case deskChoiceNewProject:
 		m.openPrompt(promptNewProject)
 		m.prompt.newProjectLocal = item.value == deskNewLocal
@@ -1050,6 +1171,9 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	}
 	switch c.kind {
 	case deskChoiceSend:
+		if item.value == deskEditFirst {
+			return m.editThenSend(c), true
+		}
 		c.withSubtaskFields = strings.HasSuffix(item.value, deskSendFields)
 		return m.deskSend(c, strings.HasPrefix(item.value, deskSendComments)), true
 	case deskChoiceCopy:
@@ -1097,7 +1221,7 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.c.placed && errors.Is(msg.err, app.ErrSendPlaceGone) {
 			// where it was placed is gone: where to, chosen (not GitHub: a placed task
 			// does not go there)
-			m.openSendDest(msg.c.task, false)
+			m.openSendDest(msg.c.task, sendAsana)
 			m.status = tDeskPlaceGone.In(m.lang)
 			return nil, true
 		}
@@ -1105,7 +1229,7 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		m.showSendConfirm(msg.c, msg.preview)
+		m.showSendConfirm(msg.c, msg.preview, msg.members)
 	case deskCopyAskMsg:
 		if msg.err != nil {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
@@ -1164,7 +1288,9 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 	orig, gid, path, now := msg.original, msg.gid, msg.path, m.deps.Now()
 	d, sections := m.deps.App.Desk(func() time.Time { return now }), m.sections(now)
 	l := m.lang
-	notSaved := func(why string) tea.Msg { return writeDoneMsg{status: tDeskNotSavedKept.F(l, why, path)} }
+	notSaved := func(why string) tea.Msg {
+		return writeDoneMsg{status: tDeskNotSavedKept.F(l, why, path), failed: true}
+	}
 	return func() tea.Msg {
 		ctx := m.ctx
 		if doc.Assignee != orig.Assignee && doc.Assignee != "" {
@@ -1209,7 +1335,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 				err = sections.MoveHere(ctx, gid, project, section)
 			}
 			if err != nil {
-				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path)}
+				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true}
 			}
 			n++
 		}

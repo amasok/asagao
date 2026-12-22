@@ -82,22 +82,70 @@ func (m *Model) verbHints() [][2]string {
 		add("sync", tFootReconnect)
 		add("outbox", tFootUnsent)
 	}
-	if _, github := m.githubFooterHints(); github || len(m.markedTasks()) > 0 || m.currentScope().kind.deskList() || m.currentScope().kind == scopeInbox || m.timelineActive() || m.calendarActive() {
+	ctx, sc := m.keyContext(), m.currentScope()
+	_, github := m.githubFooterHints()
+	switch {
+	case len(m.markedTasks()) > 0 && ctx == ctxList: // (board 4-1; all six are taken)
+		if !m.narrow() {
+			add("mark", tFootMark)
+			add("mark_all", tFootMarkAll)
+		}
+		add("change", tFootSet)
+		add("move_to", tVerbMove)
+		add("complete", tFootMarkDone)
+		return append(out[:min(len(out), m.hintCount()-1)], help)
+	case m.onHeading() && !github: // (board 8-2)
+		if _, _, section := m.headingSection(); section {
+			if ctx == ctxList {
+				add("add_task", tFootAddSection)
+			}
+			add("edit", tFootName)
+			add("move_to", tFootMoveHead)
+		} else {
+			add("add_task", tFootAddOnce)
+		}
+		if r := m.headingRow(); r != nil {
+			add("mark", tFootMarkIn)
+			fold := tFootFold
+			if r.collapsed {
+				fold = tFootUnfold
+			}
+			out = append(out, [2]string{"enter", fold.In(l)})
+		}
+		return append(out[:min(len(out), m.hintCount()-1)], help)
+	case ctx == ctxCalendar:
+		out = append(out, [2]string{"enter", tFootDayTasks.In(l)})
+		add("add_task", tFootAddOnce)
+		add("move_to", tVerbMove)
+		add("view", tFootShow)
+	case github || sc.kind.deskList() || sc.kind == scopeInbox || m.timelineActive():
 		for _, h := range m.footerHints() { // (their own windows come in the later stages)
 			if !moveHint(h[0]) && h[0] != "space" && h[0] != "?" {
 				out = append(out, h)
 			}
 		}
-	} else {
+	case ctx == ctxSidebar:
 		add("add_task", tFootAddOnce)
-		if m.narrow() { // (four in all: what is done most)
-			add("complete", tFootMarkDone)
-			add("comment", tFootComment)
-		} else {
+		add("move_to", tVerbMove)
+		add("delete_local_project", tSideDelete)
+		add("open_out", tVerbOutside)
+	case ctx == ctxDetail:
+		add("change", tFootSet)
+		if !m.narrow() {
 			add("edit", tFootFix)
 			add("comment", tFootComment)
-			add("complete", tFootMarkDone)
 		}
+		add("complete", tFootMarkDone)
+	case sc.kind == scopeMyTasks && !m.narrow(): // (board 1-1)
+		add("outbox", tFootWaiting)
+		add("complete", tFootMarkDone)
+		add("change", tFootSet)
+		add("ask_agent", tFootAsk)
+	default: // (board 2-1)
+		add("add_task", tFootAddOnce)
+		add("change", tFootSet)
+		add("filter", tFootNarrow)
+		add("view", tFootShow)
 	}
 	keep := m.hintCount() - 2 // (space and ? always)
 	if len(out) > keep {
@@ -132,9 +180,15 @@ func (m *Model) narrowHeader() string {
 	if mark != "" {
 		right = "  " + mark
 	}
-	awaiting, held := m.approvalCounts()
-	if n := awaiting + held + m.outbox.pending + m.outbox.conflict + m.outbox.failed; n > 0 {
-		right += "  " + lipgloss.NewStyle().Background(m.st.chipWarn).Foreground(m.st.chipFg.dark).Render(fmt.Sprintf(" ! %d ", n))
+	if n, bad := m.waitingCount(); n > 0 {
+		mark := lipgloss.NewStyle().Background(m.st.chipWarn).Foreground(m.st.chipFg.dark).Render(fmt.Sprintf(" ! %d ", n))
+		if bad {
+			mark = m.st.errorText.Render(fmt.Sprintf("! %d", n))
+		}
+		right += "  " + mark
+	}
+	if n := len(m.list.marked); n > 0 {
+		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}
 	name := m.st.headerScope.Render(sc.name)
 	if sc.local || sc.kind.deskOnly() {

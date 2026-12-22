@@ -92,15 +92,10 @@ func TestVerbKeysUnique(t *testing.T) {
 // #326 (openspec tui-verbs tasks.md) that gives them their place. Each stage takes its own
 // out as it adds them to verbHomes; at the end of stage 5 only keeps is left.
 var waitsFor = map[string]int{
-	"due": 2, "assignee": 2, "tags": 2, "move": 2, "edit_fields": 2, "append_field": 2, "like": 2, "followers": 2,
-	"projects": 2, "set_parent": 2, "delete_task": 2, "send_to_asana": 2, "copy_to_local": 2, "images": 2, "browser": 2,
-	"copy_link": 2, "mark_down": 2, "mark_up": 2, "mark_group": 2, "rename_section": 2, "new_section": 2, "section_up": 2,
-	"section_down": 2, "delete_section": 2, "new_project": 2, "delete_local_project": 2,
 	"filter": 3, "tag_filter": 3, "field_filter": 3, "assignee_filter": 3, "saved_search": 3, "search_asana": 3,
 	"view": 3, "zoom": 3, "views": 3, "group_by": 3, "board_cards": 3, "list_lines": 3, "card_fields": 3, "sidebar": 3,
 	"hide_detail": 3, "list_zoom": 3, "wider": 3, "narrower": 3,
 	"edit": 4, "local_thread": 4, "inbox_read": 4, "inbox_read_all": 4, "outbox": 4, "delete_anchored": 4,
-	"ask_agent": 5,
 }
 
 // keeps are the actions whose key is the same in both sets for good.
@@ -123,7 +118,7 @@ func TestEveryOldKeyHasAHome(t *testing.T) {
 			t.Errorf("%s: in verbHomes %v, waits for a stage %v, keeps %v: want one of them", a.id, home, waits, slices.Contains(keeps, a.id))
 		}
 		for _, k := range a.classic.direct {
-			if !slices.Contains(a.shortcut, k) && h.moved == (i18n.Text{}) {
+			if !slices.Contains(a.shortcut, k) && h.wentTo(i18n.Ja) == "" {
 				t.Errorf("%s: %q does nothing in verbs and does not say where it went", a.id, k)
 			}
 		}
@@ -148,7 +143,12 @@ func TestEveryOldKeyHasAHome(t *testing.T) {
 func TestMovedKeysSayWhere(t *testing.T) {
 	t.Parallel()
 	h := verbsJa(t, 160, 40)
-	for key, want := range map[string]string{"S": "S は a のあと tab に変わりました", "C": "C は c のあと ctrl+e に変わりました"} {
+	for key, want := range map[string]string{
+		"S": "S は a のあと tab に変わりました", "C": "C は c のあと ctrl+e に変わりました",
+		"y": "y は o u に変わりました", "i": "i は o i に変わりました", "~": "~ は m l に変わりました",
+		"J": "J は V に変わりました", "K": "K は V に変わりました", "E": "E は 見出しの上の e",
+		"ctrl+v": "ctrl+v は 見出しの上の V", ")": "( ) は [ ] に変わりました", "(": "( ) は [ ] に変わりました",
+	} {
 		h.key(key)
 		if h.m.writing() || !strings.Contains(h.footer(), want) {
 			t.Errorf("%s: writing %v, footer %q", key, h.m.writing(), h.footer())
@@ -164,7 +164,7 @@ func TestVerbsUserKeysWin(t *testing.T) {
 		id, key string
 		loses   string // the action whose default key it was
 	}{
-		{"move", "M", ""}, {"assignee", "@", ""}, {"complete", "d", ""}, {"tag_filter", "T", ""}, {"view", "w", ""},
+		{"move", "M", ""}, {"assignee", "@", "ask_agent"}, {"complete", "d", "delete_task"}, {"tag_filter", "T", ""}, {"view", "w", ""},
 		{"add_subtask", "S", ""}, {"copy_link", "a", "add_task"}, {"complete", "c", "comment"},
 	} {
 		b := map[string][]string{c.id: {c.key}}
@@ -657,7 +657,11 @@ func TestVerbsConfirmSettles(t *testing.T) {
 	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
 		now := boardNow
 		h := verbsHarness(t, i18n.Ja, keymap, 160, 40, Deps{Now: func() time.Time { return now }})
-		h.key(" ", "Z")
+		if keymap == settings.KeymapVerbs {
+			h.key("d")
+		} else {
+			h.key(" ", "Z")
+		}
 		if h.m.confirming() == nil {
 			t.Fatalf("%s: nothing asked", keymap)
 		}
