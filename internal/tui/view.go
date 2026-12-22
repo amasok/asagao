@@ -76,8 +76,8 @@ func (m *Model) renderScreen(bodyH, headerH int) string {
 	switch {
 	case m.showing(overlayHelp):
 		body = m.renderHelp(m.width, bodyH)
-	case m.showing(overlayOutbox) && !(m.lanePickerOpen() && picker): // (n's chooser is drawn over it)
-		body = m.renderOutbox(m.width, bodyH)
+	case m.showing(overlayWaiting) && !(picker && (m.lanePickerOpen() || !m.waitingTakes())): // (a chooser is drawn over it)
+		body = m.renderWaiting(m.width, bodyH)
 	case m.showing(overlayStatuses):
 		body = m.renderStatuses(m.width, bodyH)
 	case m.showing(overlayPullReviews):
@@ -429,6 +429,8 @@ func (m *Model) renderBody(h int) string {
 	}
 	if side, lines, ok := m.sidePane(dw - 4); ok && dw > 0 { // (the marks, the heading: headings.go)
 		panes = append(panes, m.pane(side, lines, dw, h, false))
+	} else if dw > 0 && m.inboxBeside() {
+		panes = append(panes, m.inboxPane(dw, h)) // (inboxverbs.go)
 	} else if dw > 0 {
 		panes = append(panes, m.renderDetailPane(dw, h)) // (detailtabs.go)
 	}
@@ -515,6 +517,9 @@ func (m *Model) renderHeader() string {
 	}
 	l := m.lang
 	left := "  " + m.st.headerFilter.Render("["+m.list.filter.Label(l)+"]")
+	if m.inboxListed() && m.inboxUnread > 0 { // (instead of the filter, which narrows no notification)
+		left = "  " + m.st.headerFilter.Render(tInboxUnreadHead.F(l, m.inboxUnread))
+	}
 	// near the front: a long header is cut from the right (openspec list-zoom design.md 6 章)
 	if m.listZoomed() && !m.zoom {
 		left += "  " + m.st.headerFilter.Render(tHeadListZoom.F(l, m.listZoomBackKey()))
@@ -592,12 +597,14 @@ func (m *Model) renderHeader() string {
 	}
 	if m.verbs() { // (one number in their place: what waits for the user, headings.go)
 		countPart = ""
-		if n, bad := m.waitingCount(); n > 0 {
-			style := m.st.today
+		if m.showing(overlayWaiting) { // (the number is on the left)
+			countPart = m.waitingTrouble()
+		} else if n, bad := m.waitingCount(); n > 0 {
+			kind := chipAsk // (board 1-1)
 			if bad {
-				style = m.st.errorText
+				kind = chipFix
 			}
-			countPart = style.Render(tHeadWaiting.F(l, n)) + "  "
+			countPart = m.chip(tHeadWaiting.F(l, n), kind) + "  "
 		}
 	}
 	aiPart := ""
@@ -835,13 +842,13 @@ func (m *Model) sidebarLines(w, h int) []string {
 		case s.kind == scopeInbox:
 			label = markInbox + " " + label
 		case s.kind == scopeDeskActivity:
-			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), false, w, selected))
+			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), true, w, selected))
 			continue
 		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing || s.kind == scopeDeskAwaiting || s.kind == scopeDeskWaitingAgents:
-			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
+			lines = append(lines, m.deskScopeLine(s.name, s.open, false, w, selected))
 			continue
 		case s.local:
-			lines = append(lines, m.deskScopeLine(s.name, s.open, true, w, selected))
+			lines = append(lines, m.deskScopeLine(s.name, s.open, false, w, selected))
 			continue
 		case s.gh != nil:
 			lines = append(lines, m.githubScopeLine(s, w, selected))
@@ -851,14 +858,21 @@ func (m *Model) sidebarLines(w, h int) []string {
 		default:
 			label = unfetchedMark + label
 		}
-		if s.kind == scopeProject && s.open > 0 { // the local-only tasks placed in it, after the name
-			placed := fmt.Sprintf("%s%d", markLocal, s.open)
-			nameW := max(1, w-ansi.StringWidth(placed)-1)
-			label = padRight(ansi.Truncate(label, nameW, "…"), nameW) + " "
+		// on the right, the local-only tasks placed in a project and what the line counts
+		placed, count := "", ""
+		if s.kind == scopeProject && s.open > 0 {
+			placed = fmt.Sprintf(" %s%d", markLocal, s.open)
+		}
+		if s.tasks > 0 {
+			count = fmt.Sprintf(" %d", s.tasks)
+		}
+		if placed+count != "" {
+			nameW := max(1, w-ansi.StringWidth(placed+count))
+			label = padRight(ansi.Truncate(label, nameW, "…"), nameW)
 			if selected {
-				label += placed
+				label += placed + count
 			} else {
-				label += m.st.localText.Render(placed)
+				label += m.st.localText.Render(placed) + m.st.dim.Render(count)
 			}
 		}
 		lines = append(lines, m.highlight(label, w, selected, m.focus == paneSidebar))
@@ -867,39 +881,31 @@ func (m *Model) sidebarLines(w, h int) []string {
 	return lines[offset:]
 }
 
-// deskScopeLine is a line of the sidebar's local section: "⌂ name" and n (when not 0):
-// right-aligned (a local project's incomplete tasks; its name is cut first), or after the
-// name in the local color (the unread changes by agents of 手元の動き).
-func (m *Model) deskScopeLine(name string, n int, right bool, w int, selected bool) string {
+// deskScopeLine is a line of the sidebar's local section: "⌂ name" and n (when not 0) on
+// the right (the name is cut first): a local project's incomplete tasks, or in the local
+// color the unread changes by agents (手元の動き).
+func (m *Model) deskScopeLine(name string, n int, unread bool, w int, selected bool) string {
 	count := ""
 	if n > 0 {
 		count = fmt.Sprint(n)
 	}
 	mark := markLocal + " "
-	var plain string
-	if right {
-		nameW := max(1, w-ansi.StringWidth(mark)-ansi.StringWidth(count)-1)
-		plain = mark + padRight(ansi.Truncate(name, nameW, "…"), nameW)
-		if count != "" {
-			plain += " " + count
-		}
-	} else {
-		sep := ""
-		if count != "" {
-			sep = "  "
-		}
-		nameW := max(1, w-ansi.StringWidth(mark)-ansi.StringWidth(sep+count))
-		plain = mark + ansi.Truncate(name, nameW, "…") + sep + count
-	}
+	nameW := max(1, w-ansi.StringWidth(mark)-ansi.StringWidth(count)-1)
+	rest := padRight(ansi.Truncate(name, nameW, "…"), nameW)
 	if selected {
-		return m.highlight(plain, w, true, m.focus == paneSidebar)
+		if count != "" {
+			count = " " + count
+		}
+		return m.highlight(mark+rest+count, w, true, m.focus == paneSidebar)
 	}
-	rest := strings.TrimPrefix(plain, mark)
-	if !right && count != "" {
-		head := strings.TrimSuffix(rest, count)
-		return m.st.localText.Render(markLocal) + " " + head + m.st.localText.Render(count)
+	if count != "" {
+		style := m.st.dim
+		if unread {
+			style = m.st.localText
+		}
+		count = " " + style.Render(count)
 	}
-	return m.st.localText.Render(markLocal) + " " + rest
+	return m.st.localText.Render(markLocal) + " " + rest + count
 }
 
 // sidebarGrouped reports whether Asana's projects are under more than one heading.
@@ -936,7 +942,7 @@ func (m *Model) listTitle() string {
 		return tListSearch.F(m.lang, n) + marked
 	}
 	if m.currentScope().kind == scopeInbox {
-		return tListInbox.F(m.lang, m.inboxUnread)
+		return tInboxPane.In(m.lang)
 	}
 	if m.currentScope().kind == scopeDeskActivity {
 		return deskActivity(m.lang)
@@ -1061,7 +1067,7 @@ func (m *Model) listLines(w, h int) []string {
 	// above the top row, the header of the first axis it is under when that is off the top
 	// (design 3.1)
 	if p := m.stickyParent(m.list.offset); p >= 0 && h > 1 {
-		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(m.headingText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
+		lines = append(lines, m.headingLine(m.list.rows[p], w))
 		h--
 	}
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:min(len(m.list.rows), m.list.offset+h)])
@@ -1126,7 +1132,7 @@ func (m *Model) listLines(w, h int) []string {
 			if i == m.list.cursor {
 				lines = append(lines, m.highlight(header, w, true, m.focus == paneList))
 			} else {
-				lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(header, w, "…"), r.color))
+				lines = append(lines, m.headingLine(r, w))
 			}
 			continue
 		}

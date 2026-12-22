@@ -138,6 +138,8 @@ func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[
 	for _, e := range sc.Entries {
 		_, named := approvalOpView(e.Op, nil, nil)
 		gids = append(gids, named...)
+		gids = append(gids, OptionGIDs(e.Op, e.Before["value"])...)
+		gids = append(gids, OptionGIDs(e.Op, e.Op.Payload["value"])...)
 		for _, k := range []string{"assignee", "owner"} {
 			if s, ok := e.Before[k].(string); ok {
 				gids = append(gids, s)
@@ -152,6 +154,28 @@ func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[
 		return nil
 	}
 	return names
+}
+
+// OptionGIDs are the gids of the options in value v of op, a set_custom_field of a field of
+// options (nil for any other).
+func OptionGIDs(op outbox.Op, v any) []string {
+	if t, _ := op.Payload["type"].(string); op.Kind != outbox.KindSetCustomField || t != readmodel.CFEnum && t != readmodel.CFMultiEnum {
+		return nil
+	}
+	var out []string
+	switch v := v.(type) {
+	case string:
+		out = append(out, v)
+	case []string:
+		out = append(out, v...)
+	case []any:
+		for _, x := range v {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
 }
 
 // approvalBefore is the before of entry op: the before it was approved with once it was,

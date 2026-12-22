@@ -56,6 +56,8 @@ type apvEdit struct {
 	row             *apvRow
 	// fieldNames are the names of the custom fields added to a create (+), by doc field.
 	fieldNames map[string]string
+	// fresh are the values the fields added in the table started from (approval_table.go).
+	fresh map[string]string
 }
 
 // plusCustomField is the list of the custom fields + adds to a create (its field).
@@ -77,8 +79,9 @@ type (
 		id       string
 		changed  bool
 		excluded int
-		restored int // (changes put back)
-		added    int // (changes added)
+		restored int  // (changes put back)
+		added    int  // (changes added)
+		dropped  bool // (a field left out, or back at the agent's value, in the table)
 		err      error
 	}
 	// apvEditorDoneMsg: the editor of the file of change seq of approval id closed.
@@ -112,6 +115,8 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			m.status = tApvExcludeOutside.In(l) + " " + strings.Join(m.outsideLines(rng.Outside), ", ")
 		case len(rng.MaybeSent) > 0:
 			m.status = errText(l, &approval.MaybeSentError{Seq: rng.MaybeSent[0]})
+		case m.verbs(): // (in a window over the table)
+			m.askExclude(v, rng)
 		case rng.Rest == 0:
 			v.excludeAll = true
 			m.status = tApvExcludeAll.In(l)
@@ -156,7 +161,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			m.status = tApvRestored.N(l, msg.restored, msg.restored)
 		case msg.added > 0:
 			m.status = tApvRowAdded.N(l, msg.added, msg.added)
-		case v != nil && v.edit == nil:
+		case v != nil && v.edit == nil && !msg.dropped:
 			m.status = tApvEditNone.In(l)
 		default:
 			m.status = tApvEditSaved.In(l)
@@ -444,18 +449,19 @@ func docValue(v any) string {
 func labelsOf(op outbox.Op) map[string]string {
 	out := map[string]string{}
 	for _, f := range approval.DocFields(op) {
-		key := f + "_name"
-		switch f {
-		case "value":
-			key = "display"
-		case "user":
-			key = "user_name"
-		}
-		if s, _ := op.Payload[key].(string); s != "" {
+		if s, _ := op.Payload[labelKey(f)].(string); s != "" {
 			out[f] = s
 		}
 	}
 	return out
+}
+
+// labelKey is the key of a payload that names the value of doc field f.
+func labelKey(f string) string {
+	if f == "value" {
+		return "display"
+	}
+	return f + "_name"
 }
 
 func copyDoc(d app.EditDoc) app.EditDoc {
@@ -576,27 +582,33 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 			m.status = tApvReselectFirst.F(l, one(fieldLabel(l, f)))
 			return nil
 		}
-		v.busy = true
-		m.status = tApvEditSaving.In(l)
-		apv, shown := m.approvals(), app.ShownOf(v.sc)
-		ch := app.EntryChange{Seq: e.seq, Before: copyDoc(e.shown), After: app.EditDoc{}}
-		for _, f := range e.fields {
-			if _, ok := e.draft[f]; ok {
-				ch.After[f] = e.draft[f]
-			}
-		}
-		for _, f := range sortedTrue(e.removed) {
-			ch.Remove = append(ch.Remove, f)
-		}
-		for _, f := range sortedTrue(e.revert) {
-			ch.Revert = append(ch.Revert, f)
-		}
-		return func() tea.Msg {
-			changed, err := apv.EditEntry(m.ctx, shown, ch)
-			return apvChangedMsg{id: shown.ID, changed: changed, err: err}
-		}
+		return m.saveApvEdit(v)
 	}
 	return nil
+}
+
+// saveApvEdit saves the draft of v's change.
+func (m *Model) saveApvEdit(v *approvalView) tea.Cmd {
+	e := v.edit
+	v.busy = true
+	m.status = tApvEditSaving.In(m.lang)
+	apv, shown := m.approvals(), app.ShownOf(v.sc)
+	ch := app.EntryChange{Seq: e.seq, Before: copyDoc(e.shown), After: app.EditDoc{}}
+	for _, f := range e.fields {
+		if _, ok := e.draft[f]; ok {
+			ch.After[f] = e.draft[f]
+		}
+	}
+	for _, f := range sortedTrue(e.removed) {
+		ch.Remove = append(ch.Remove, f)
+	}
+	for _, f := range sortedTrue(e.revert) {
+		ch.Revert = append(ch.Revert, f)
+	}
+	return func() tea.Msg {
+		changed, err := apv.EditEntry(m.ctx, shown, ch)
+		return apvChangedMsg{id: shown.ID, changed: changed, err: err}
+	}
 }
 
 // sortedTrue are the keys of m set, in order.
@@ -733,20 +745,27 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 		return nil
 	}
 	e := v.edit
+	kept := tApvEditKept
+	if v.table != nil {
+		kept = tApvKeptTable
+	}
 	if msg.err != nil {
 		e.path = msg.path
-		m.status = tApvEditKept.F(l, msg.path)
+		m.status = kept.F(l, msg.path)
 		return nil
 	}
 	doc, err := readApvDoc(msg.path, e)
 	if err != nil {
 		e.path = msg.path
-		m.status = errText(l, err) + " " + tApvEditKept.F(l, msg.path)
+		m.status = errText(l, err) + " " + kept.F(l, msg.path)
 		return nil
 	}
 	_ = os.Remove(msg.path)
 	e.path, e.draft = "", doc
 	m.status = ""
+	if v.table != nil { // (saved at once: approval_table.go)
+		return m.cellDone(v, false, false)
+	}
 	return nil
 }
 
@@ -901,10 +920,7 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 		return append(out, m.pickLines(e)...)
 	}
 	if e.row != nil && e.input != nil { // a value of the entry added, typed
-		step := rowSteps(e.row.kind)[len(e.row.doc)]
-		out = append(out, m.st.label.Render(tApvRowHead.F(l, one(format.DescribeChange(l, outbox.Op{Kind: e.row.kind})))),
-			"> "+padRight(one(fieldLabel(l, step.key)), 12)+" "+one(*e.input)+"▏")
-		return out
+		return append(out, m.rowInputLines(e)...)
 	}
 	ee := v.sc.Approval.Edits.Entries[strconv.Itoa(e.seq)]
 	labelW := 12
@@ -962,6 +978,14 @@ func (m *Model) editLines(v *approvalView, inner int) []string {
 		out = append(out, m.st.dim.Render("  "+tApvEditOnlyAdd.In(l)))
 	}
 	return out
+}
+
+// rowInputLines are the lines of a value typed for the change being added.
+func (m *Model) rowInputLines(e *apvEdit) []string {
+	l := m.lang
+	step := rowSteps(e.row.kind)[len(e.row.doc)]
+	return []string{m.st.label.Render(tApvRowHead.F(l, one(format.DescribeChange(l, outbox.Op{Kind: e.row.kind})))),
+		"> " + padRight(one(fieldLabel(l, step.key)), 12) + " " + one(*e.input) + "▏"}
 }
 
 // shownText is field f as shown, by the name of its value when the change holds it.

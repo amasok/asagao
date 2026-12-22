@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/amasok/asagao/internal/audit"
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
@@ -28,9 +31,10 @@ type OutboxStore interface {
 	MarkDiscardsNotified(ctx context.Context, ids []int64) error
 }
 
-// Outbox is the use case on outbox entries: resolving one.
+// Outbox is the use case on outbox entries: resolving one, or writing another value in it.
 type Outbox struct {
 	Store OutboxStore
+	Text  Text // (Replace: a comment's Markdown)
 }
 
 // ResolveAction says what to do with an outbox entry.
@@ -135,6 +139,82 @@ func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction) (R
 	}
 	_, err = ParseResolveAction(string(action))
 	return r, err
+}
+
+// ResolveShown is Resolve of the change shown, only while it is as it was on the screen:
+// else (changed) nothing is done, and it is to be read again. A conflict whose value in
+// Asana changed again is not overwritten by a yes to the one before.
+func (o *Outbox) ResolveShown(ctx context.Context, shown outbox.Op, action ResolveAction) (r Resolution, changed bool, err error) {
+	op, err := o.Store.GetOp(ctx, shown.ID)
+	if errors.Is(err, readmodel.ErrNotFound) {
+		return Resolution{}, true, nil
+	}
+	if err != nil {
+		return Resolution{}, false, err
+	}
+	if op.State != outbox.StateSending && !sameOp(*op, shown) { // (one being sent is refused with its reason)
+		return Resolution{}, true, nil
+	}
+	r, err = o.Resolve(ctx, shown.ID, action)
+	return r, false, err
+}
+
+// sameOp reports whether a and b hold the same change in the same state.
+func sameOp(a, b outbox.Op) bool {
+	enc := func(op outbox.Op) string {
+		b, err := json.Marshal([]any{op.Kind, op.TaskGID, op.State, op.Verify, op.Payload, op.Base, op.Conflict})
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+	x := enc(a)
+	return x != "" && x == enc(b)
+}
+
+// OutboxEditStore is the store's part of writing another value in an unsent change: its
+// parts of reading a value as its field takes it are those of changing an approval.
+type OutboxEditStore interface {
+	ApprovalEditStore
+	ReplaceOp(ctx context.Context, shown outbox.Op, set map[string]any) (changed bool, err error)
+}
+
+var tReplaceNone = i18n.New("この変更は直せません。取り消して、変え直してください",
+	"this change cannot be rewritten; cancel it and make it again")
+
+// Replace writes value (as approval.OneField's type takes it: a date, a user, a name, an
+// option, a text in Markdown) in the unsent change shown, as it was on the screen, and puts
+// it back in the queue (Issue #326). changed: it is not as shown any more (nothing was
+// written: read it again).
+func (o *Outbox) Replace(ctx context.Context, shown outbox.Op, value string, now time.Time) (changed bool, err error) {
+	es, ok := o.Store.(OutboxEditStore)
+	f, one := approval.OneField(shown)
+	if !ok || !one {
+		return false, i18n.Errorf(tReplaceNone)
+	}
+	if who, ok := audit.WhoFrom(ctx); ok && who.Tool == "" {
+		who.Tool = audit.ToolResolveOutbox
+		ctx = audit.WithWho(ctx, who)
+	}
+	set := map[string]any{}
+	a := &Approvals{Clock: func() time.Time { return now }, Text: o.Text}
+	if err := a.editField(ctx, es, shown, f, value, set); err != nil {
+		return false, err
+	}
+	return es.ReplaceOp(ctx, shown, set)
+}
+
+// ReplaceOptions are the values to choose from for the one field of the unsent change shown
+// (none: it is typed).
+func (o *Outbox) ReplaceOptions(ctx context.Context, shown outbox.Op) ([]readmodel.EditOption, error) {
+	es, ok := o.Store.(OutboxEditStore)
+	f, one := approval.OneField(shown)
+	if !ok || !one {
+		return nil, i18n.Errorf(tReplaceNone)
+	}
+	str := func(k string) string { s, _ := shown.Payload[k].(string); return s }
+	return es.ApprovalEditOptions(ctx, readmodel.EditOptionsQuery{Target: shown.TaskGID, Type: string(approval.TypeOf(shown.Kind, f)),
+		Project: str("project"), FieldGID: str("field")})
 }
 
 // refreshTarget is the task to re-fetch after dropping op, or "".

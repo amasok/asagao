@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
@@ -127,6 +128,17 @@ func (m *Model) headingText(r row) string {
 		mark = markFolded
 	}
 	return fmt.Sprintf("%s%s %s  %d", r.indent(), mark, r.header, r.count)
+}
+
+// headingLine is r's header drawn w wide: in verbs its name in the accent and the count
+// faint (boards 1-1 and 1-3).
+func (m *Model) headingLine(r row, w int) string {
+	text := ansi.Truncate(m.headingText(r), w, "…")
+	if !m.verbs() || r.key == "" {
+		return withDot(m.st.sectionHeader, text, r.color)
+	}
+	name := strings.TrimSuffix(text, fmt.Sprintf("  %d", r.count))
+	return m.st.paneTitle.Render(name) + m.st.dim.Render(text[len(name):])
 }
 
 // withDot renders text in style, its first dot ("● ", from dotText) in the Asana color c.

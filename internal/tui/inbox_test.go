@@ -44,11 +44,11 @@ func TestInboxListOpenAndMarkRead(t *testing.T) {
 	h, st := inboxHarness(t, store.InboxState{Status: store.InboxOK})
 	ctx := context.Background()
 	h.key("h", "j", "l") // sidebar: 受信トレイ, then the list
-	if sc := h.m.currentScope(); sc.kind != scopeInbox || !strings.Contains(sc.name, "(2)") {
+	if sc := h.m.currentScope(); sc.kind != scopeInbox || sc.tasks != 2 {
 		t.Fatalf("second scope = %+v", sc)
 	}
 	s := h.screen()
-	for _, want := range []string{"受信トレイ (2)", "今日", "Partner コメント", "電気の契約 · 見ておいて", "昨日", "ソファを買う"} {
+	for _, want := range []string{"受信トレイ  未読 2", "今日", "● 電気の契約", "Partner がコメント", "昨日", "ソファを買う"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen missing %q:\n%s", want, s)
 		}

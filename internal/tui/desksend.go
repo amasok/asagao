@@ -163,7 +163,7 @@ func (m *Model) deskSelected() *readmodel.TaskSummary {
 // deskOnLocal reports whether what is selected is local-only: a local task, or (in the
 // sidebar, or with no task) a local project.
 func (m *Model) deskOnLocal() bool {
-	if m.focus == paneSidebar && !m.inDetail() {
+	if m.inSidebar() && !m.inDetail() {
 		return m.currentScope().local
 	}
 	if t := m.actionTask(); t != nil {
@@ -254,7 +254,7 @@ func (m *Model) deskHides(a action, hasMarked bool) bool {
 		if a.bulk && hasMarked {
 			return false
 		}
-		if m.focus == paneSidebar && !m.inDetail() {
+		if m.inSidebar() && !m.inDetail() {
 			return false
 		}
 		t := m.deskSelected()
@@ -317,7 +317,7 @@ func (m *Model) deskSendingWhy(a action) string {
 // deskReadyToSend: send_to_asana is offered for a local task, or a local project in the
 // sidebar.
 func (m *Model) deskReadyToSend() bool {
-	if m.focus == paneSidebar && !m.inDetail() {
+	if m.inSidebar() && !m.inDetail() {
 		return m.currentScope().local
 	}
 	return m.deskSelected() != nil
@@ -326,7 +326,7 @@ func (m *Model) deskReadyToSend() bool {
 // deskReadyToCopy: copy_to_local is offered for an Asana task (not in the sidebar), when
 // the desk can be written here.
 func (m *Model) deskReadyToCopy() bool {
-	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind.deskList() {
+	if !m.desk.on || (m.inSidebar() && !m.inDetail()) || m.currentScope().kind.deskList() {
 		return false
 	}
 	t := m.actionTask()
@@ -367,7 +367,7 @@ func withField(field string, bulk func(*Model, []readmodel.TaskSummary) tea.Cmd)
 
 // startDeskSend is send_to_asana: a local project in the sidebar, or a local task.
 func (m *Model) startDeskSend() tea.Cmd {
-	if m.focus == paneSidebar && !m.inDetail() {
+	if m.inSidebar() && !m.inDetail() {
 		if sc := m.currentScope(); sc.local {
 			return m.startProjectSend(sc)
 		}

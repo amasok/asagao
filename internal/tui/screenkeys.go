@@ -18,6 +18,8 @@ type screenID int
 const (
 	screenOutbox       screenID = iota // the changes waiting to be sent (write.go)
 	screenApprovals                    // the agents' changes awaiting approval (approval.go)
+	screenReplies                      // the conversations awaiting a reply (waiting.go)
+	screenAgents                       // the tasks agents wait for (waiting.go)
 	screenApprovalEdit                 // the fields of one of them (approval_edit.go)
 	screenAnchor                       // what hangs on an Asana task (anchor.go)
 	screenAsk                          // a conversation with the agent (ask.go)
@@ -34,12 +36,19 @@ const (
 	cmdTakeAsana     = ":take_asana"
 	cmdDiscard       = ":discard"
 	cmdRetry         = ":retry"
+	cmdGoOn          = ":go_on"
 	cmdOtherTab      = ":other_tab"
+	cmdPrevTab       = ":prev_tab"
+	cmdWaive         = ":waive"
+	cmdAsk           = ":ask"
+	cmdOut           = ":out"
+	cmdSet           = ":set"
 	cmdPasskeys      = ":passkeys"
 	cmdLane          = ":lane"
 	cmdPreviewDown   = ":preview_down"
 	cmdPreviewUp     = ":preview_up"
 	cmdPick          = ":pick"
+	cmdPickAll       = ":pick_all"
 	cmdApprove       = ":approve"
 	cmdEdit          = ":edit"
 	cmdExclude       = ":exclude"
@@ -87,23 +96,49 @@ type screenKey struct {
 // screens take them stage by stage (openspec tui-verbs tasks.md).
 var screenKeys = map[screenID][]screenKey{
 	screenOutbox: {
-		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}},
-		{command: cmdTakeAsana, label: tCmdTakeAsana, classic: []string{"s"}},
+		{command: cmdGoOn, label: tCmdGoOn, verbs: []string{"a"}},
+		{command: cmdEdit, label: tCmdRewrite, verbs: []string{"e"}},
+		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}, verbs: []string{}, moved: "a"},
+		{command: cmdTakeAsana, label: tCmdTakeAsana, classic: []string{"s"}, verbs: []string{}, moved: "d"},
 		{command: cmdDiscard, label: tCmdUndoChange, classic: []string{"d"}},
-		{command: cmdRetry, label: tCmdRetry, classic: []string{"R"}},
+		{command: cmdRetry, label: tCmdRetry, classic: []string{"R"}, verbs: []string{}, moved: "a"},
+		{command: cmdPick, label: tCmdPickUnsent, verbs: []string{"V"}},
+		{command: cmdPickAll, label: tCmdPickEvery, verbs: []string{"*"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
-		{command: cmdPasskeys, label: tActPasskeys, classic: []string{"P"}},
+		{command: cmdPrevTab, label: tCmdPrevTab, classic: []string{"shift+tab"}},
+		{command: cmdPasskeys, label: tActPasskeys, classic: []string{"P"}, verbs: []string{}, moved: "space w"},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
+	},
+	screenReplies: {
+		{command: cmdComment, label: tCmdReply, classic: []string{"c"}},
+		{command: cmdWaive, label: tCmdWaive, classic: []string{"x"}},
+		{command: cmdAsk, label: tCmdAskIt, verbs: []string{"@"}},
+		{command: cmdOut, label: tCmdOut, verbs: []string{"o"}},
+		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
+	},
+	screenAgents: {
+		{command: cmdComplete, label: tCmdComplete, classic: []string{"x"}},
+		{command: cmdEdit, label: tCmdEditTask, classic: []string{"e"}},
+		{command: cmdComment, label: tCmdCommentIt, classic: []string{"c"}},
+		{command: cmdSet, label: tCmdSet, verbs: []string{"s"}},
+		{command: cmdMove, label: tCmdMoveIt, verbs: []string{"m"}},
+		{command: cmdDiscard, label: tCmdDeleteIt, verbs: []string{"d"}},
+		{command: cmdAsk, label: tCmdAskIt, verbs: []string{"@"}},
+		{command: cmdOut, label: tCmdOut, verbs: []string{"o"}},
+		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
 	},
 	screenApprovals: {
 		{command: cmdApprove, label: tCmdApprove, classic: []string{"a"}},
 		{command: cmdDiscard, label: tCmdDrop, classic: []string{"d"}},
 		{command: cmdEdit, label: tCmdEditApproval, classic: []string{"e"}},
-		{command: cmdExclude, label: tCmdExclude, classic: []string{"x"}},
-		{command: cmdPick, label: tCmdPick, classic: []string{"space"}},
-		{command: cmdLane, label: tCmdLane, classic: []string{"n"}},
-		{command: cmdPreviewDown, label: tCmdPreview, classic: []string{"J"}},
-		{command: cmdPreviewUp, label: tCmdPreview, classic: []string{"K"}},
+		{command: cmdExclude, label: tCmdExclude, classic: []string{"x"}, verbs: []string{}, moved: "e d"},
+		{command: cmdPick, label: tCmdPick, classic: []string{"space"}, verbs: []string{"V"}},
+		{command: cmdPickAll, label: tCmdPickAll, verbs: []string{"*"}},
+		{command: cmdLane, label: tCmdLane, classic: []string{"n"}, verbs: []string{"f"}, moved: "f"},
+		{command: cmdPreviewDown, label: tCmdPreview, classic: []string{"J"}, verbs: []string{}, moved: "ctrl+d"},
+		{command: cmdPreviewUp, label: tCmdPreview, classic: []string{"K"}, verbs: []string{}, moved: "ctrl+u"},
 		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
 	},

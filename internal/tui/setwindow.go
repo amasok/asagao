@@ -109,6 +109,9 @@ func (m *Model) setWindowRows() []windowRow {
 	if w.bulk && w.project == "" {
 		section.why, section.act = tBulkNotOneProject.In(l), nil
 	}
+	if w.waiting { // (as in the m window)
+		section.why, section.act = tWaitNoSection.In(l), nil
+	}
 	rows = append(rows, m.gated("move", section))
 
 	if n := countCompleted(w.tasks); w.bulk && n > 0 && n < len(w.tasks) { // (all alike: x does it)
@@ -212,6 +215,10 @@ func (m *Model) sectionName(t readmodel.TaskSummary) string {
 	project := m.act.project
 	switch {
 	case project != "":
+	case m.act.waiting: // (not of the list behind)
+		if len(t.Memberships) == 1 {
+			project = t.Memberships[0].ProjectGID
+		}
 	case sc.kind == scopeProject:
 		project = sc.project
 	case sc.kind == scopeMyTasks && !t.Place.IsDesk() && t.MySection != nil:

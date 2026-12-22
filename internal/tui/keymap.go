@@ -38,6 +38,8 @@ const (
 
 func (m *Model) keyContext() keyCtx {
 	switch {
+	case m.showing(overlayWaiting): // (its rows: waiting.go)
+		return ctxList
 	case m.inDetail():
 		return ctxDetail
 	case m.focus == paneSidebar:
@@ -215,7 +217,7 @@ func (m *Model) actionTable() []action {
 		{id: "passkeys", group: groupOther, label: tActPasskeys.In(l), ctx: ctxAll, run: (*Model).openPasskeys},
 		{id: "link_pull", group: groupTask, label: tActLinkPull.In(l), ctx: ctxTask, needTask: true, ready: (*Model).linkPullReady, run: (*Model).startLinkPull},
 		{id: "local_activity", group: groupOther, label: deskActivity(l), ctx: ctxAll, ready: func(m *Model) bool { return m.scopeIndex(scopeDeskActivity) >= 0 }, run: func(m *Model) tea.Cmd { return m.goScope(scopeDeskActivity) }},
-		{id: "local_progress", group: groupOther, label: markLocal + " " + tAnchorProgress.In(l), ctx: ctxAll, ready: func(m *Model) bool { return m.scopeIndex(scopeDeskProgress) >= 0 }, run: func(m *Model) tea.Cmd { return m.goScope(scopeDeskProgress) }},
+		{id: "local_progress", group: groupOther, label: markLocal + " " + tAnchorProgress.In(l), ctx: ctxAll, ready: (*Model).hasProgress, run: (*Model).goProgress},
 		// the windows of verbs (actwindow.go) and the headings (headings.go)
 		{id: "change", group: groupVerb, label: tActChange.In(l), ctx: ctxTask, needTask: true, bulk: true, run: func(m *Model) tea.Cmd { return m.openAct(windowSet) }},
 		{id: "move_to", group: groupVerb, label: tActMoveTo.In(l), ctx: ctxTask | ctxSidebar | ctxCalendar, needTask: true, bulk: true, noTask: (*Model).moveToWithoutTask, run: (*Model).openMoveTo},
@@ -307,8 +309,9 @@ func DefaultKeys() []ActionKeys {
 }
 
 // keysShared are the actions that share their keys on purpose: ready offers one of them
-// at a time (send_to_asana for a local task, copy_to_local for an Asana one).
-var keysShared = [][2]string{{"send_to_asana", "copy_to_local"}}
+// at a time (send_to_asana for a local task, copy_to_local for an Asana one; delete_anchored
+// in 進み具合 and 見つからない, where no row is a task to delete).
+var keysShared = [][2]string{{"send_to_asana", "copy_to_local"}, {"delete_task", "delete_anchored"}}
 
 func sharesKeys(a, b string) bool {
 	return slices.Contains(keysShared, [2]string{a, b}) || slices.Contains(keysShared, [2]string{b, a})
@@ -357,7 +360,7 @@ func (m *Model) available() []action {
 		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked) && !(a.noTask != nil && a.noTask(m))) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
-			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) || m.linkHides(a) {
+			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) || m.linkHides(a) || m.inboxHides(a) {
 			continue
 		}
 		out = append(out, a)
@@ -405,6 +408,10 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 		if slices.Contains(a.shortcut, key) {
 			return m.runAction(a), true
 		}
+	}
+	if msg := m.inboxHiddenKey(key); msg != "" { // the task's, not the notification's (inboxverbs.go)
+		m.status = msg
+		return nil, true
 	}
 	if msg := m.linkHiddenKey(key); msg != "" { // a reference not found (Issue #313)
 		m.status = msg
@@ -791,11 +798,8 @@ func (m *Model) footerHints() [][2]string {
 	if m.lanePickerOpen() { // n's chooser over the approvals (approvallane.go)
 		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootClose.In(l)}}
 	}
-	if m.showing(overlayOutbox) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil && m.showApprovals() {
-		return m.approvalFooter() // (approvalsplit.go)
-	}
-	if m.showing(overlayOutbox) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil {
-		return m.outboxFooter()
+	if m.showing(overlayWaiting) && m.wk == nil && (m.apv.screen == nil || m.verbs()) && m.apv.ask == nil {
+		return m.waitingFooter() // (waiting.go)
 	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)

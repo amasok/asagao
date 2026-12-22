@@ -61,6 +61,13 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 			VALUES(?, ?, ?, ?, ?, ?)`, g, task, textMD, w.at, w.by, w.at); err != nil {
 			return err
 		}
+		if w.by != desk.ByTUI {
+			// An agent writes again: the task awaits a reply though its clock is behind the
+			// comment that needed none, which awaitingQuery would still take as the last.
+			if _, err := w.exec("UPDATE desk_comments SET reply_waived_at = '' WHERE task_gid = ? AND reply_waived_at <> ''", task); err != nil {
+				return err
+			}
+		}
 		return w.logRow(activityRow{action: desk.ActionAddComment, target: at.target, project: at.project, name: at.name, comment: g})
 	})
 	if err != nil {
@@ -163,7 +170,8 @@ func (s *Store) DeskEditCommentExpect(ctx context.Context, g, textMD string, by 
 		if err := expectDeskComment(w, c, expect); err != nil {
 			return err
 		}
-		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ? WHERE gid = ?", textMD, w.at, g); err != nil {
+		// (another text may ask again: "no reply needed" was said of the old one, Issue #326)
+		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ?, reply_waived_at = '' WHERE gid = ?", textMD, w.at, g); err != nil {
 			return err
 		}
 		return w.logRow(activityRow{action: desk.ActionEditComment, target: at.target, project: at.project, name: at.name, comment: g})

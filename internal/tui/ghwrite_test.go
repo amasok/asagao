@@ -302,7 +302,7 @@ func TestGitHubOutboxEntries(t *testing.T) {
 			t.Errorf("the outbox lacks %q:\n%s", want, s)
 		}
 	}
-	h.key("s")
+	h.key("s", "y")
 	if h.m.status != "GitHub の値を採りました" || len(h.ops()) != 0 {
 		t.Errorf("s: said %q, ops %v", h.m.status, h.ops())
 	}

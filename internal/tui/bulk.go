@@ -102,7 +102,7 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 		}
 		return nil
 	}
-	if len(m.list.marked) == 0 || m.keyContext() != ctxList {
+	if len(m.list.marked) == 0 || m.keyContext() != ctxList || m.showing(overlayWaiting) {
 		return nil
 	}
 	var out []readmodel.TaskSummary
@@ -225,12 +225,16 @@ func stillShown(tasks []readmodel.TaskSummary, shown map[string]readmodel.TaskSu
 func (m *Model) showRows() {
 	m.list.rows = m.visibleRows()
 	m.pruneMarks()
+	m.pruneInboxMarks()
 	m.pruneAct()
 }
 
 // toggleMark marks (or unmarks) the selected task and moves to the next one. On a group
 // header it marks the group's tasks (toggleMarkGroup).
 func (m *Model) toggleMark() tea.Cmd {
+	if m.inboxMarking() {
+		return m.toggleInboxMark()
+	}
 	if m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && groupHeader(m.list.rows[m.list.cursor]) {
 		return m.toggleMarkGroup()
 	}
@@ -256,6 +260,12 @@ func (m *Model) toggleMark() tea.Cmd {
 // ones stay marked): J / K (shift+↓ / shift+↑) held down mark a range, and the selected
 // task is always marked, as shift+↓ selects in Asana's web app (#100).
 func (m *Model) markStep(dir int) tea.Cmd {
+	if m.inboxMarking() {
+		m.markInboxHere()
+		cmd := m.moveList(dir)
+		m.markInboxHere()
+		return cmd
+	}
 	if m.currentScope().kind == scopeInbox {
 		m.status = tBulkNoMarkNotif.In(m.lang)
 		return m.moveList(dir)
@@ -313,6 +323,11 @@ func groupRows(rows []row, i int) (start, end int) {
 // toggleMarkGroup marks every task shown in the group of the selected row (the one whose
 // header it is), or unmarks them when all are marked (#100).
 func (m *Model) toggleMarkGroup() tea.Cmd {
+	if m.inboxMarking() {
+		start, end := groupRows(m.list.rows, m.list.cursor)
+		m.markInboxRows(m.list.rows[start:end])
+		return nil
+	}
 	if m.currentScope().kind == scopeInbox {
 		m.status = tBulkNoMarkNotif.In(m.lang)
 		return nil
@@ -349,6 +364,9 @@ func (m *Model) toggleMarkGroup() tea.Cmd {
 
 // toggleMarkAll marks every task shown, or unmarks them all when all are marked.
 func (m *Model) toggleMarkAll() tea.Cmd {
+	if m.inboxMarking() {
+		return m.markAllInbox()
+	}
 	var gids []string
 	all := true
 	for _, r := range m.list.rows {
@@ -377,6 +395,11 @@ func (m *Model) toggleMarkAll() tea.Cmd {
 
 // clearMarks unmarks everything (esc in the list); false if nothing was marked.
 func (m *Model) clearMarks() bool {
+	if len(m.inboxMarks) > 0 && m.inboxListed() && m.keyContext() == ctxList && !m.showing(overlayWaiting) {
+		m.inboxMarks = nil
+		m.status = tBulkUnmarkedAll.In(m.lang)
+		return true
+	}
 	if len(m.markedTasks()) == 0 {
 		return false
 	}

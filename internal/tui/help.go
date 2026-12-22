@@ -38,7 +38,7 @@ type helpState struct {
 // openHelp shows the help from its start.
 func (m *Model) openHelp() {
 	m.openOverlay(overlayHelp)
-	m.help = helpState{}
+	m.help, m.waiting.helpBack = helpState{}, false
 }
 
 // helpClose are the keys that close the help; the others (but those that scroll it, turn
@@ -57,6 +57,11 @@ func (m *Model) handleHelpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.help.search.query, m.help.top = "", 0
 	case slices.Contains(helpClose, key):
 		m.closeOverlay(overlayHelp)
+		if m.waiting.helpBack { // (opened from what waits)
+			m.openOverlay(overlayWaiting)
+			m.waiting.helpBack = false
+			return m, m.chooseApproval()
+		}
 	case key == "tab":
 		m.help = helpState{tab: (m.help.tab + 1) % helpTabs, settings: m.help.settings}
 	case key == "shift+tab":

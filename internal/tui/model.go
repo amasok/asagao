@@ -265,6 +265,9 @@ type scope struct {
 	// a local-only project: how many of its tasks are incomplete; an Asana project: how many
 	// of the local-only tasks placed in it are (Issue #151 段 2, the sidebar's ⌂3)
 	open int
+	// tasks is the number the sidebar has on the right (board 1-1): my incomplete tasks, an
+	// Asana project's, or the inbox's unread notifications.
+	tasks int
 	// gh is, for a Project of GitHub (ghprojects.go), what is kept of it: read only. One
 	// not fetched (its Missing) has no project id.
 	gh *readmodel.GitHubProjectInfo
@@ -399,8 +402,9 @@ type Model struct {
 	headLostAt    time.Time
 	sendAfterEdit *deskChoice
 	outboxView    outboxScreen
-	apv           approvalUI // the approvals of the agents' writes (approval.go)
-	wk            *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
+	waiting       waitingScreen // (waiting.go)
+	apv           approvalUI    // the approvals of the agents' writes (approval.go)
+	wk            *webKeys      // the passkeys' screen over the outbox overlay (P, webkeys.go)
 	statusView    statusScreen
 	pullView      pullScreen      // a pull request's reviews (pulls.go)
 	anchorView    anchorScreen    // what hangs on an Asana task (anchor.go)
@@ -461,6 +465,9 @@ type asanaState struct {
 	outbox      outboxCounts
 	inbox       readmodel.InboxState // whether the notifications can be shown (inbox.go)
 	inboxUnread int
+	// inboxMarks are the notifications marked, by gid: never the tasks they are about
+	// (inboxverbs.go; list.marked has the tasks marked)
+	inboxMarks  map[string]bool
 	fieldSaving map[string]bool         // fieldKey: a multi_enum toggle of it is being saved (fields.go)
 	fieldQueued map[string]*queuedField // fieldKey: its latest toggle made meanwhile
 	tmpl        templateState           // templates.go
@@ -552,7 +559,10 @@ type (
 		projects []readmodel.ProjectView
 		inbox    readmodel.InboxState
 		unread   int
-		err      error
+		// the incomplete tasks: mine, and in each project
+		mine      int
+		inProject map[string]int
+		err       error
 		// the local-only data (desk.go): whether there is any here, its projects, its
 		// activity and the revision they were read at
 		deskOn        bool
@@ -666,6 +676,9 @@ func (m *Model) loadScopes() tea.Cmd {
 		}
 		if msg.err == nil {
 			msg.unread, msg.err = st.Query().UnreadNotifications(m.ctx)
+		}
+		if msg.err == nil {
+			msg.mine, msg.inProject, msg.err = q.OpenCounts(m.ctx)
 		}
 		if msg.err == nil {
 			msg.ghProjects, msg.ghView, msg.err = githubScopes(m.ctx, st)
@@ -1094,16 +1107,23 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 		m.status = tProjectLoadError.F(m.lang, msg.err.Error())
 		return nil
 	}
-	before := m.currentScope()
+	before, made := m.currentScope(), m.selectProjectAfter != ""
 	m.inbox, m.inboxUnread = msg.inbox, msg.unread
 	m.ghView = msg.ghView
 	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
 	m.desk.awaiting = msg.awaiting
 	m.desk.waitingAgents = msg.waitingAgents
 	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
+	m.chooseTab(0) // (the counts of its tabs are known now)
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
 			m.scopes[i].open = msg.placed[s.project]
+			if s.fetched { // (else only some of its tasks are here)
+				m.scopes[i].tasks = msg.inProject[s.project]
+			}
+		}
+		if s.kind == scopeMyTasks {
+			m.scopes[i].tasks = msg.mine
 		}
 	}
 	m.keepSectionMove()
@@ -1111,6 +1131,9 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	after := m.currentScope()
 	// The inbox became (un)available, or the local project open is gone.
 	if before.kind != after.kind || before.project != after.project {
+		if !made && m.inDetail() { // (another list comes; the task being read stays: holdDetail)
+			m.pinDetail()
+		}
 		return tea.Batch(seen, m.loadTasks())
 	}
 	// Group headers use section names from the scope, so reload when they changed
@@ -1161,8 +1184,11 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 		}
 		return nil
 	}
+	m.detail.gone = errors.Is(msg.err, readmodel.ErrNotFound) && m.inDetail() && m.detail.task.GID == msg.gid
 	if msg.err != nil {
-		m.detail.task, m.detail.bare = nil, false
+		if !m.detail.gone {
+			m.detail.task, m.detail.bare = nil, false
+		}
 		m.status = errText(m.lang, msg.err)
 		switch {
 		case !errors.Is(msg.err, readmodel.ErrNotFound):
@@ -1326,8 +1352,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return model, cmd
 	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
 		return m.handlePickerKey(msg)
-	case m.showing(overlayOutbox):
-		return m.handleOutboxKey(key)
+	case m.waitingTakes():
+		return m.handleWaitingKey(key)
 	case m.showing(overlayStatuses):
 		return m.handleStatusKey(key)
 	case m.showing(overlayPullReviews):
@@ -1442,6 +1468,12 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "G", "end":
 			return m, m.moveScope(len(m.scopes))
 		case "enter", "l", "right":
+			switch m.currentScope().kind { // (tabs of what waits: waiting.go)
+			case scopeDeskAwaiting:
+				return m, m.openWaitingAt(sectionReplies)
+			case scopeDeskWaitingAgents:
+				return m, m.openWaitingAt(sectionAgents)
+			}
 			m.focus = paneList
 		default:
 			page := m.sidebarRows()
@@ -1615,11 +1647,18 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
-		// (always, under 手元の動き: a line that came and went would move the cursor)
-		scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
-		// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
-		scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
-		scopes = append(scopes, m.anchorScopes()...)
+		if !m.verbs() { // (in verbs they are tabs of what waits: waiting.go)
+			// (always, under 手元の動き: a line that came and went would move the cursor)
+			scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
+			// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
+			scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
+		}
+		for _, s := range m.anchorScopes() {
+			if m.verbs() && s.kind == scopeDeskProgress && current.kind != s.kind { // (only while it is open: goProgress)
+				continue
+			}
+			scopes = append(scopes, s)
+		}
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue
@@ -1705,7 +1744,8 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	m.list.all = rows
 	m.showRows()
 	target := prevRow
-	if m.list.selectAfter != "" && m.listed(m.list.selectAfter) {
+	chosen := m.list.selectAfter != "" && m.listed(m.list.selectAfter)
+	if chosen {
 		target = m.list.selectAfter
 	}
 	m.list.selectAfter = ""
@@ -1717,10 +1757,10 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if m.boardActive() {
 		m.selectInBoard(target)
 	}
-	if sameScope {
-		m.holdLocal()
+	if sameScope && !chosen { // (a task made or opened from elsewhere is moved to)
+		m.holdDetail()
 	}
-	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdLocal)
+	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdDetail)
 		return m.loadDetail(m.detailGID())
 	}
 	if t := m.selectedTask(); t == nil || t.GID != prev {

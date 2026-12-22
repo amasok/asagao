@@ -114,6 +114,17 @@ func CanEditComment(by, author string) bool { return by == author }
 // wrote it, and the user in the TUI (to tidy up what agents wrote).
 func CanDeleteComment(by, author string) bool { return by == author || by == ByTUI }
 
+// CanWaiveReply reports whether by may say that an agent's comment needs no reply (Issue
+// #326): only the user, in the TUI. An agent would hide its own question with it.
+func CanWaiveReply(by string) bool { return by == ByTUI }
+
+// ErrOnlyTUI is the error for what only the user in the TUI may do (CanWaiveReply).
+var ErrOnlyTUI = i18n.Errorf(tOnlyTUI)
+
+// ErrNotAwaiting is the error for a "no reply needed" said of a comment that is not the
+// one its task awaits a reply to.
+var ErrNotAwaiting = i18n.Errorf(tNotAwaiting)
+
 // ErrNotAuthor is wrapped by the error for a local comment changed or deleted by someone
 // who may not (CanEditComment, CanDeleteComment).
 var ErrNotAuthor = i18n.Errorf(tNotAuthor)

@@ -408,7 +408,7 @@ func TestDeskActivityList(t *testing.T) {
 	ai.now = testNow.Add(-time.Minute)
 	g := ai.task(desk.NewTask{ProjectGID: memo, Name: "直す"})
 	h := deskHarness(t, st, 140, 30)
-	if side := strings.Join(h.sidebar(), "\n"); !strings.Contains(side, "⌂ ローカルの動き  4") {
+	if side := norm(strings.Join(h.sidebar(), "\n")); !strings.Contains(side, "⌂ ローカルの動き 4") {
 		t.Fatalf("4 changes by the agent not seen yet:\n%s", side)
 	}
 	h.key("h", "j", "j") // My Tasks → 最近の更新 → ローカルの動き

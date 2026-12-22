@@ -656,6 +656,10 @@ func (h *harness) openScopeKind(kind scopeKind) {
 		if s.kind == kind {
 			h.m.focus = paneSidebar
 			h.run(h.m.moveScope(i - h.m.scopeCursor))
+			if kind == scopeDeskAwaiting || kind == scopeDeskWaitingAgents {
+				h.m.focus = paneList // (l opens their tab of what waits: waiting.go)
+				return
+			}
 			h.key("l")
 			return
 		}

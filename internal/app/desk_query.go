@@ -444,7 +444,7 @@ func fillAwaiting(tasks []readmodel.TaskSummary, aw []readmodel.AwaitingReply) {
 }
 
 func setAwaiting(t *readmodel.TaskSummary, a readmodel.AwaitingReply) {
-	t.AwaitingReply, t.AwaitingReplyAt, t.AwaitingReplyBy = true, a.At, a.By
+	t.AwaitingReply, t.AwaitingReplyAt, t.AwaitingReplyBy, t.LocalComments = true, a.At, a.By, a.Comments
 }
 
 // nonEmpty is how many of lists have something.

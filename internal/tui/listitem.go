@@ -183,6 +183,9 @@ func (m *Model) deskNotes(t *readmodel.TaskSummary, faded bool, cols *listCols) 
 	}
 	if m.verbs() && t.AwaitingReply && t.AwaitingReplyBy != "" { // (the chip 返事待ち: who asks, board 5-1)
 		out = append(out, m.st.dim.Render(format.DeskActor(m.lang, t.AwaitingReplyBy)))
+		if t.LocalComments > 0 {
+			out = append(out, m.st.dim.Render(tRowThread.F(m.lang, t.LocalComments)))
+		}
 	} else if who, recent := deskWho(m.lang, t, m.deps.Now()); who != "" {
 		st := m.st.dim
 		if recent && !faded {

@@ -44,13 +44,13 @@ var (
 	// The ⌂ tab (board 7-4).
 	tLocalNotSent     = i18n.New("ここにあるものは Asana に送りません", "Nothing here is sent to Asana")
 	tLocalThreadN     = i18n.New("発言 %d", "Comments %d")
-	tLocalDoneOnly    = i18n.New("済みにできるのはサブタスクだけです", "Only a subtask can be marked done")
 	tLocalChooseFirst = i18n.New("サブタスクか発言を選んでください", "Choose a subtask or a comment first")
 	tLocalNoAdd       = i18n.New("元のタスクが見つからないので、足せません", "Its task is not found: nothing can be added")
 	tLocalUnderTask   = i18n.New("親のタスクに付いています", "It hangs on its task")
 
 	tChipCIPassed = i18n.New("CI 成功", "CI passed")
 	tRowUnsent    = i18n.New("%s 未送信", "%s unsent")
+	tRowThread    = i18n.New("会話 %d", "Comments %d")
 
 	tTalkChooseFirst = i18n.New("消すコメントを選んでください", "Choose the comment to delete")
 	tTalkChooseEdit  = i18n.New("直すコメントを選んでください", "Choose the comment to edit")

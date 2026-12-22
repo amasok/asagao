@@ -18,7 +18,7 @@ func copyMenuOpen(h *harness) bool { return h.m.picker != nil && h.m.picker.kind
 func TestCopyAttackYOverOtherScreens(t *testing.T) {
 	t.Parallel()
 	overlays := map[string]overlayKind{
-		"help": overlayHelp, "outbox": overlayOutbox, "statuses": overlayStatuses, "overview": overlayOverview,
+		"help": overlayHelp, "outbox": overlayWaiting, "statuses": overlayStatuses, "overview": overlayOverview,
 		"goals": overlayGoals, "pullreviews": overlayPullReviews, "ask": overlayAsk,
 		"chatlist": overlayChatList, "proposals": overlayProposals, "menu": overlayMenu,
 	}

@@ -175,6 +175,10 @@ func (f *fakeQueryStore) ListNotifications(_ context.Context, fl readmodel.Notif
 	f.rec("ListNotifications", fl)
 	return qNotes, f.err
 }
+func (f *fakeQueryStore) OpenCounts(context.Context) (int, map[string]int, error) {
+	f.rec("OpenCounts")
+	return 5, nil, f.err
+}
 func (f *fakeQueryStore) UnreadNotifications(context.Context) (int, error) {
 	f.rec("UnreadNotifications")
 	return 4, f.err
@@ -255,6 +259,7 @@ func TestQueryCallsTheStore(t *testing.T) {
 		{"InboxState", func(q Query) ([]any, error) { v, err := q.InboxState(ctx); return []any{v}, err }, nil, []any{qInbox}},
 		{"ListNotifications", func(q Query) ([]any, error) { v, err := q.ListNotifications(ctx, nf); return []any{v}, err }, []any{nf}, []any{qNotes}},
 		{"UnreadNotifications", func(q Query) ([]any, error) { v, err := q.UnreadNotifications(ctx); return []any{v}, err }, nil, []any{4}},
+		{"OpenCounts", func(q Query) ([]any, error) { v, _, err := q.OpenCounts(ctx); return []any{v}, err }, nil, []any{5}},
 		{"Stats", func(q Query) ([]any, error) { v, err := q.Stats(ctx); return []any{v}, err }, nil, []any{qStats}},
 		{"OutboxCounts", func(q Query) ([]any, error) { a, b, c, err := q.OutboxCounts(ctx); return []any{a, b, c}, err }, nil, []any{1, 2, 3}},
 		{"ListOps", func(q Query) ([]any, error) { v, err := q.ListOps(ctx); return []any{v}, err }, nil, []any{qOps}},

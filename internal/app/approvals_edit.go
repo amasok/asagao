@@ -52,7 +52,7 @@ type EditDoc map[string]string
 
 var (
 	tEditNotesLong = i18n.New("説明が%w（%d 文字まで、%d 文字あります）", "the description is %w (up to %d characters, it has %d)")
-	tEditTextEmpty = i18n.New("本文を空にはできません (外すなら x)", "the text cannot be empty (take it out with x)")
+	tEditTextEmpty = i18n.New("本文を空にはできません", "the text cannot be empty")
 	tEditBadDate   = i18n.New("%s の日付が正しくありません: %s", "the date of %s is not valid: %s")
 	tEditBadBool   = i18n.New("completed は true か false です: %s", "completed is true or false: %s")
 	tEditNoText    = i18n.New("承認の書き換えに使う文の変換がありません", "no text conversion to change an approval with")

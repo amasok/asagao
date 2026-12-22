@@ -18,7 +18,7 @@ const (
 	overlayNone        overlayKind = iota
 	overlayMenu                    // the space menu (keymap.go)
 	overlayHelp                    // every key (help.go)
-	overlayOutbox                  // the changes waiting to be sent (write.go)
+	overlayWaiting                 // what waits for the user, in four tabs (waiting.go)
 	overlayStatuses                // the project's status updates (projects.go)
 	overlayOverview                // the project overview (project_overview.go)
 	overlayGoals                   // goals and portfolios (goals.go)
@@ -49,6 +49,8 @@ type outboxScreen struct {
 	cursor   int
 	top      int                 // first line on screen (it scrolls)
 	discards []readmodel.Discard // recently dropped changes, newest first (shown in full)
+	who      map[int64]string    // who gave Asana the value a change conflicts with (unsent.go)
+	acted    int64               // the change just decided on, until the changes are read again
 }
 
 // statusScreen is the state of the status updates overlay (projects.go).
