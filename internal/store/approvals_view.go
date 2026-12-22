@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -46,6 +47,9 @@ func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.Approv
 	if err != nil {
 		return nil, err
 	}
+	if err := s.describeApprovals(ctx, items); err != nil {
+		return nil, err
+	}
 	if all {
 		ended, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?) OR (building = 2 AND state = ?)
 			ORDER BY created_at DESC, id DESC LIMIT ?`,
@@ -67,7 +71,69 @@ func (s *Store) ListBuildFailedApprovals(ctx context.Context) ([]readmodel.Appro
 	if err != nil {
 		return nil, err
 	}
+	if err := s.describeApprovals(ctx, items); err != nil {
+		return nil, err
+	}
 	return items, s.nameScopes(ctx, items)
+}
+
+// describeApprovals puts in items what each changes, for the TUI's list: the name Asana has
+// of the first thing, how many others, its project and how many fields.
+func (s *Store) describeApprovals(ctx context.Context, items []readmodel.ApprovalItem) error {
+	for i := range items {
+		it := &items[i]
+		ops, err := opsWhere(ctx, s.db, nil, "approval_id = ?", it.ID)
+		if err != nil {
+			return err
+		}
+		targets := map[string]bool{}
+		for _, op := range ops {
+			targets[op.TaskGID] = true
+			it.Places += placesOf(op)
+		}
+		if len(ops) == 0 {
+			continue
+		}
+		it.Others = len(targets) - 1
+		if it.Target, it.Where, err = s.asanaNameOf(ctx, ops[0]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// placesOf is how many fields op changes, as the TUI counts them (1 for what has none).
+func placesOf(op Op) int {
+	if op.Kind != OpUpdateTask && op.Kind != OpUpdateProject {
+		return 1
+	}
+	keys := map[string]bool{}
+	for k := range op.Payload {
+		keys[approval.FieldKey(k)] = true
+	}
+	return max(1, len(keys))
+}
+
+// asanaNameOf is the name Asana has of what op changes (not one an entry awaiting approval
+// gives it in the cache) and a project it is in, cleaned with termsafe.
+func (s *Store) asanaNameOf(ctx context.Context, op Op) (name, where string, err error) {
+	if IsLocalGID(op.TaskGID) { // (Asana has none: the summary says it is made)
+		return "", "", nil
+	}
+	name = targetName(ctx, s.db, op)
+	fields, err := awaitingFields(ctx, s.db, op.TaskGID)
+	if err != nil {
+		return "", "", err
+	}
+	if f, ok := fields["name"]; ok {
+		name, _ = f.Base.(string)
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT p.name FROM task_memberships m JOIN projects p ON p.gid = m.project_gid
+		WHERE m.task_gid = ? ORDER BY p.name LIMIT 1`, op.TaskGID).Scan(&where)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return termsafe.String(name), termsafe.String(where), err
 }
 
 // ApprovalOutside returns what is not approval id's but would go with it when it is

@@ -272,6 +272,9 @@ func (m *Model) approveFromPreview() tea.Cmd {
 // approvalFooter are the keys of the approvals' section (design-1.md 3.1): the footer
 // leaves out the last ones that do not fit.
 func (m *Model) approvalFooter() [][2]string {
+	if m.verbs() {
+		return m.approvalVerbsFooter()
+	}
 	l := m.lang
 	hints := [][2]string{{"a", tApvFootApprove.In(l)}, {"d", tApvFootDiscard.In(l)}, {"space", tApvFootPick.In(l)},
 		{"n", tApvFootLane.In(l)}}
@@ -286,7 +289,24 @@ func (m *Model) approvalFooter() [][2]string {
 // previewBodyHeight is how many lines of the preview scroll.
 func (m *Model) previewBodyHeight() int {
 	topH, _, _ := m.approvalSplitNow()
-	return max(1, m.outboxHeight()+3-topH-4)
+	return max(1, m.outboxHeight()+3-topH+m.noBand()-m.previewFrame())
+}
+
+// previewFrame is how many lines of the pane below are not the preview's: the border, the
+// heading (verbs has it in the border) and the line of what is left below.
+func (m *Model) previewFrame() int {
+	if m.verbs() {
+		return 3
+	}
+	return 4
+}
+
+// noBand is 1 when the line of the filter by lane is left out (verbs, nothing filtered).
+func (m *Model) noBand() int {
+	if m.verbs() && !m.apv.filter.on {
+		return 1
+	}
+	return 0
 }
 
 // renderApprovalSplit draws the section split: the approvals in a pane topH high, the
@@ -305,6 +325,10 @@ func (m *Model) renderApprovalSplit(w, h, topH, per int) string {
 	lt = clamp(lt, 0, max(0, len(items)-n))
 	m.apv.listTop = lt
 	lines := []string{m.waitingTabs(inner), m.waitingBand()}
+	if m.noBand() > 0 {
+		lines = lines[:1]
+		topH--
+	}
 	for i := lt; i < min(len(items), lt+n); i++ {
 		if per == 3 && i > lt {
 			lines = append(lines, "")
@@ -342,7 +366,7 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 	default:
 		body = m.viewLines(p, inner)
 	}
-	bodyH := max(1, h-4) // the border, the heading, the line of what is left below
+	bodyH := max(1, h-m.previewFrame())
 	top := 0
 	if p != nil {
 		p.top = clamp(p.top, 0, max(0, len(body)-bodyH))
@@ -352,13 +376,15 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 	for len(lines) < bodyH+1 {
 		lines = append(lines, "")
 	}
-	more := ""
-	if rest := len(body) - (top + bodyH); rest > 0 {
-		more = m.st.today.Render(tApvPreviewMore.F(l, rest))
-	}
-	lines = append(lines, more)
+	lines = append(lines, m.moreBelow(len(body)-(top+bodyH)))
 	if m.previewReady(p) && m.apv.chosen == it.ID && it.ID != "" {
 		m.apv.armed = it.ID
+		if m.waiting.settleDraw == it.ID { // (seen from now on)
+			m.waiting.settleAt, m.waiting.settleDraw = m.deps.Now(), ""
+		}
+	}
+	if m.verbs() {
+		return m.previewBox(p, lines[1:], w, h)
 	}
 	return m.boxPane(lines, w, h, false)
 }

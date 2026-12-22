@@ -794,7 +794,7 @@ func (m *Model) footerHints() [][2]string {
 	if m.lanePickerOpen() { // n's chooser over the approvals (approvallane.go)
 		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootClose.In(l)}}
 	}
-	if m.showing(overlayWaiting) && m.wk == nil && m.apv.screen == nil && m.apv.ask == nil {
+	if m.showing(overlayWaiting) && m.wk == nil && (m.apv.screen == nil || m.verbs()) && m.apv.ask == nil {
 		return m.waitingFooter() // (waiting.go)
 	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)

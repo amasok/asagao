@@ -53,6 +53,9 @@ type waitingScreen struct {
 	// settleAt is when the cursor went on to the next one by itself: a and d are not taken
 	// for confirmSettle after it (verbs).
 	settleAt time.Time
+	// settleDraw is the approval it went on to, until its preview is drawn (settleAt is then
+	// counted again: what cannot be read yet is not decided on).
+	settleDraw string
 }
 
 // waitingReply is a row of 返事待ち: one the user said needs no reply stays, faint, until the
@@ -331,6 +334,11 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.handleWaitAsk(key)
 	}
 	m.waiting.choose = 0
+	if key == "?" && m.verbs() && m.apv.screen != nil && !m.typingApproval() && !m.apv.asking {
+		m.openHelp()
+		m.waiting.helpBack = true
+		return m, nil
+	}
 	if m.apv.screen == nil && m.apv.ask == nil && !m.apv.asking {
 		switch m.commandFor(screenOutbox, key) { // (the same on the four tabs)
 		case cmdPasskeys:
@@ -609,6 +617,13 @@ func (m *Model) waitSettling() bool {
 
 // waitingHeadName is the name in the header: 待っているもの, and how many (verbs).
 func (m *Model) waitingHeadName() string {
+	if v := m.apv.screen; v != nil && m.wk == nil { // (boards 6-2)
+		name := shortID(v.id)
+		if i := m.approvalIndexAll(v.id); i >= 0 {
+			name = m.approvalName(m.apv.all[i])
+		}
+		return m.st.paneTitle.Render(tWaitTabApprovals.In(m.lang)) + "  " + m.st.dim.Render(name)
+	}
 	n, _ := m.waitingCount()
 	return m.st.paneTitle.Render(tWaitTitle.In(m.lang)) + "  " + m.st.dim.Render(tWaitCount.F(m.lang, n))
 }

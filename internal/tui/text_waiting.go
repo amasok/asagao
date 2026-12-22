@@ -33,6 +33,8 @@ var (
 	tWaitDays  = i18n.New("%d 日前", "%dd ago")
 	tWaitDay   = i18n.New("昨日", "yesterday")
 
+	tWaitMoreItems = i18n.New("ほか %d 件", "and %d more")
+
 	tWaitWaived     = i18n.New("返事は不要にしました（もう一度 x で戻します）", "Marked as needing no reply (x again puts it back)")
 	tWaitWaivedHere = i18n.New("返事は不要にしました", "Marked as needing no reply")
 	tWaitUnwaived   = i18n.New("返事待ちに戻しました", "It awaits your reply again")

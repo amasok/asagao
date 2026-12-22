@@ -26,7 +26,7 @@ var (
 	// the approvals' section split in two (openspec tui-charm design-1.md)
 	tApvPreviewHead = i18n.New("変更の中身  %s", "Change  %s")
 	tApvPlaces      = i18n.NewN("%d か所", "%d field", "%d fields")
-	tApvLineCounts  = i18n.New("%d 行けずる · %d 行足す", "%d lines removed · %d added")
+	tApvLineCounts  = i18n.New("%d 行けずる ・ %d 行足す", "%d lines removed · %d added")
 	tApvPreviewMore = i18n.New("↓ あと %d 行  J/K で送る", "↓ %d more lines  J/K scrolls")
 	tApvLoadFirst   = i18n.New("中身を読んでから承認します", "What it holds is read before it is approved")
 	tApvLookFirst   = i18n.New("中身を確かめてから承認します", "Look at what it holds before approving it")

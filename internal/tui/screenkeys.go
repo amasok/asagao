@@ -47,6 +47,7 @@ const (
 	cmdPreviewDown   = ":preview_down"
 	cmdPreviewUp     = ":preview_up"
 	cmdPick          = ":pick"
+	cmdPickAll       = ":pick_all"
 	cmdApprove       = ":approve"
 	cmdEdit          = ":edit"
 	cmdExclude       = ":exclude"
@@ -127,11 +128,12 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdApprove, label: tCmdApprove, classic: []string{"a"}},
 		{command: cmdDiscard, label: tCmdDrop, classic: []string{"d"}},
 		{command: cmdEdit, label: tCmdEditApproval, classic: []string{"e"}},
-		{command: cmdExclude, label: tCmdExclude, classic: []string{"x"}},
-		{command: cmdPick, label: tCmdPick, classic: []string{"space"}},
-		{command: cmdLane, label: tCmdLane, classic: []string{"n"}},
-		{command: cmdPreviewDown, label: tCmdPreview, classic: []string{"J"}},
-		{command: cmdPreviewUp, label: tCmdPreview, classic: []string{"K"}},
+		{command: cmdExclude, label: tCmdExclude, classic: []string{"x"}, verbs: []string{}, moved: "e d"},
+		{command: cmdPick, label: tCmdPick, classic: []string{"space"}, verbs: []string{"V"}},
+		{command: cmdPickAll, label: tCmdPickAll, verbs: []string{"*"}},
+		{command: cmdLane, label: tCmdLane, classic: []string{"n"}, verbs: []string{"f"}, moved: "f"},
+		{command: cmdPreviewDown, label: tCmdPreview, classic: []string{"J"}, verbs: []string{}, moved: "ctrl+d"},
+		{command: cmdPreviewUp, label: tCmdPreview, classic: []string{"K"}, verbs: []string{}, moved: "ctrl+u"},
 		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
 	},
