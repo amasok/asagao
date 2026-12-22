@@ -17,6 +17,7 @@ group_of() {
 	store) echo 'internal/store' ;;
 	mcp) echo 'internal/mcpserver' ;;
 	cli) echo 'internal/cli' ;;
+	richtext) echo 'internal/richtext' ;;
 	app) echo 'internal/app|internal/sync|internal/ghsync' ;;
 	*) return 1 ;;
 	esac
@@ -25,7 +26,7 @@ group_of() {
 all=$(go list ./...)
 if [ "${1:-}" = rest ]; then
 	named='cmd/asagao|internal/archtest'
-	for g in tui store mcp cli app; do named="$named|$(group_of "$g")"; done
+	for g in tui store mcp cli richtext app; do named="$named|$(group_of "$g")"; done
 	grep -vE "/asagao/($named)\$" <<<"$all"
 	exit
 fi

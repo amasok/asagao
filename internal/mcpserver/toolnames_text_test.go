@@ -36,6 +36,9 @@ func leaks(s string) []string {
 			}
 			continue
 		}
+		if !strings.Contains(s, name) {
+			continue // the regexp cannot match, and is slow under -race
+		}
 		re := regexp.MustCompile(`(^|[^A-Za-z0-9_])` + name + `([^A-Za-z0-9_]|$)`)
 		for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
 			i, j := m[3], m[4] // the name: after the first group, before the second
