@@ -171,7 +171,7 @@ func TestVerbDeleteReferenceAlsoOpened(t *testing.T) {
 func TestVerbWindowsFrameHostile(t *testing.T) {
 	t.Parallel()
 	st, ctx := verbStore(t), context.Background()
-	bad := "あ\x1b[31m\n\x07い"
+	bad := "あ\x1b[31m\n\x07い\r\t\v\u2028う"
 	hostileNames(t, st, bad)
 	if err := st.UpsertTags(ctx, []asana.Tag{{GID: "tag1", Name: bad, Workspace: &asana.Ref{GID: "w1"}}}); err != nil {
 		t.Fatal(err)

@@ -699,13 +699,13 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 			continue
 		}
 		if it.header {
-			items = append(items, m.st.paneTitle.Render(oneline.String(it.label)))
+			items = append(items, m.st.paneTitle.Render(one(it.label)))
 			continue
 		}
 		if i == p.cursor {
 			keep = len(items)
 		}
-		it.label, it.hint, it.strong = oneline.String(it.label), oneline.String(it.hint), oneline.String(it.strong)
+		it.label, it.hint, it.strong = one(it.label), one(it.hint), one(it.strong) // (their spaces line them up)
 		row := windowRow{label: it.label, value: it.hint}
 		if it.disabled {
 			row.why = it.hint
