@@ -50,6 +50,18 @@ func TestMCPToolsDefaultCore(t *testing.T) {
 	if _, stderr = runMCPStderr(t, "--tools", strings.Join(tools, ",")); strings.Contains(stderr, "core group") {
 		t.Errorf("every core tool named: %q", stderr)
 	}
+	// one or two core tools missing: only those are named; from three on, the group is
+	slices.Sort(tools)
+	for n, want := range map[int]string{
+		1: "core group are listed, except " + tools[0] + "\n",
+		2: "core group are listed, except " + tools[0] + ", " + tools[1] + "\n",
+		3: "the core group is not listed (this server has no " + tools[0] + ", " + tools[1] + " and the like)",
+	} {
+		_, stderr = runMCPStderr(t, "--tools", strings.Join(tools[n:], ","))
+		if !strings.Contains(stderr, want) || strings.Count(stderr, "core group") != 1 {
+			t.Errorf("%d core tools missing: %q", n, stderr)
+		}
+	}
 }
 
 // A write tool --allow-write names is listed whatever its group, said in one line

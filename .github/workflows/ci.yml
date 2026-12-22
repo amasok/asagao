@@ -59,11 +59,11 @@ jobs:
       # 週 1 回と手動の回は、前の結果を使わずに全部を走らせる (キャッシュで見落としたものに気づくため)。
       FRESH: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '-count=1' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: python3 scripts/ci/stable_mtimes.py
       # setup-go のキャッシュは鍵が go.sum だけで、一度保存すると更新されず、先に終わる vuln の
       # 小さいものが残る。test はビルドとテストの結果を自分の鍵で持ち、毎回保存し直す。
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         id: go
         with:
           go-version-file: go.mod
@@ -72,7 +72,7 @@ jobs:
         run: |
           echo "build=$(go env GOCACHE)" >>"$GITHUB_OUTPUT"
           echo "mod=$(go env GOMODCACHE)" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ${{ steps.paths.outputs.build }}
@@ -93,7 +93,7 @@ jobs:
       - run: go test $RACE -count=1 ./cmd/asagao ./internal/archtest
         if: ${{ !cancelled() && matrix.group == 'rest' }}
       # テストが落ちても保存する。直して push したとき、通っていたパッケージを走らせずに済む。
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: ${{ !cancelled() }}
         with:
           path: |
@@ -108,8 +108,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
@@ -120,8 +120,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -134,7 +134,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: bash scripts/land_test.sh
       - run: bash scripts/hooks/openspec-guard_test.sh
       - run: bash scripts/hooks/no-shell-go-edit_test.sh
