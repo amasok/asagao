@@ -108,7 +108,7 @@ func placesOf(op Op) int {
 		return 1
 	}
 	keys := map[string]bool{}
-	for k := range op.Payload {
+	for k := range outbox.PayloadFields(op) {
 		keys[approval.FieldKey(k)] = true
 	}
 	return max(1, len(keys))

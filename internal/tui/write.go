@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -206,6 +207,7 @@ type (
 	outboxLoadedMsg struct {
 		counts   outboxCounts
 		ops      []outbox.Op
+		who      map[int64]string    // (outboxScreen.who)
 		discards []readmodel.Discard // dropped changes to announce (now marked as notified)
 		recent   []readmodel.Discard // recently dropped changes, to show in full
 		// discardErr: the dropped changes could not be read; the outbox itself still opens.
@@ -259,7 +261,7 @@ func (m *Model) loadOutboxOnly() tea.Cmd {
 		if err != nil {
 			discardErr = err
 		}
-		return outboxLoadedMsg{counts: c, ops: ops, discards: discards, recent: recent, discardErr: discardErr}
+		return outboxLoadedMsg{counts: c, ops: ops, who: m.conflictWho(m.ctx, st, ops), discards: discards, recent: recent, discardErr: discardErr}
 	}
 }
 
@@ -372,11 +374,14 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	if cmd, ok := m.updateGitHubWrite(msg); ok {
 		return m, cmd, true
 	}
+	if cmd, ok := m.updateUnsent(msg); ok {
+		return m, cmd, true
+	}
 	switch msg := msg.(type) {
 	case outboxLoadedMsg:
 		if msg.err == nil {
-			m.outbox, m.outboxView.ops = msg.counts, msg.ops
-			m.outboxView.cursor = clamp(m.outboxView.cursor, 0, max(0, len(m.outboxView.ops)-1))
+			m.outbox = msg.counts
+			m.setUnsent(msg.ops, msg.who)
 			m.outboxView.discards = msg.recent
 			if len(msg.discards) > 0 {
 				m.status = m.discardStatus(msg.discards)
@@ -671,12 +676,13 @@ func (m *Model) addComment(taskGID, text string) tea.Cmd {
 // --- the tab of the changes not sent (waiting.go) ---
 
 func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
-	cmd := m.commandFor(screenOutbox, key)
-	var op *outbox.Op
-	if m.outboxView.cursor < len(m.outboxView.ops) {
-		op = &m.outboxView.ops[m.outboxView.cursor]
+	if moved := m.movedScreenKey(screenOutbox, key); moved != "" {
+		m.status = moved
+		return m, nil
 	}
-	resolve := func(action app.ResolveAction, status string) tea.Cmd {
+	cmd := m.commandFor(screenOutbox, key)
+	resolve := func(action app.ResolveAction) tea.Cmd {
+		op := m.unsentOp()
 		if op == nil {
 			return nil
 		}
@@ -684,24 +690,15 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 			m.status = tOutboxSending.In(m.lang)
 			return nil
 		}
-		st, id, onGitHub := m.deps.App, op.ID, op.Place == outbox.PlaceGitHub
-		if onGitHub && action == app.KeepRemote {
-			status = tOutboxKeptGitHub.In(m.lang)
+		conflict := op.State == outbox.StateConflict
+		if action == app.Retry || !conflict && action != app.Discard { // (nothing is lost, or it is refused)
+			return m.resolveShown(*op, action)
 		}
-		return func() tea.Msg {
-			r, err := st.Outbox().Resolve(m.ctx, id, action)
-			if err != nil {
-				return writeDoneMsg{err: err}
-			}
-			if onGitHub { // sent to GitHub now, not with Asana's sync (ghwrite.go)
-				n := 0
-				if r.Push {
-					n = 1
-				}
-				return githubFieldsQueuedMsg{said: status, queued: n}
-			}
-			// afterWrite requests a sync, which sends a requeued entry.
-			return writeDoneMsg{status: status, refresh: r.RefreshGID}
+		return m.askResolve(*op, action) // (done on y: unsent.go)
+	}
+	if m.verbs() {
+		if c, ok := m.handleUnsentVerbs(cmd); ok {
+			return m, c
 		}
 	}
 	switch cmd {
@@ -717,13 +714,13 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
 		m.outboxView.top = max(0, m.outboxView.top+d)
 	case cmdKeepMine:
-		return m, resolve(app.KeepLocal, tOutboxKeptLocal.In(m.lang))
+		return m, resolve(app.KeepLocal)
 	case cmdTakeAsana:
-		return m, resolve(app.KeepRemote, tOutboxKeptAsana.In(m.lang))
+		return m, resolve(app.KeepRemote)
 	case cmdDiscard:
-		return m, resolve(app.Discard, tCancelled.In(m.lang))
+		return m, resolve(app.Discard)
 	case cmdRetry:
-		return m, resolve(app.Retry, tOutboxRetry.In(m.lang))
+		return m, resolve(app.Retry)
 	}
 	return m, nil
 }
@@ -792,6 +789,16 @@ func (m *Model) renderOutbox(w, h int) string {
 	lines := m.outboxLines(max(10, w-4))
 	visible := max(1, h-3)
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
+	if m.verbs() && !m.showApprovals() { // (board 6-3: no title; what asks first is said below)
+		shown := slices.Clone(lines[m.outboxView.top:min(len(lines), m.outboxView.top+visible)])
+		for len(shown) < visible {
+			shown = append(shown, "")
+		}
+		if len(m.outboxView.ops) > 0 {
+			shown = append(shown, m.st.dim.Render(ansi.Truncate(tUnsentAsks.In(m.lang), max(10, w-4), "…")))
+		}
+		return m.boxPane(shown, w, h, true)
+	}
 	title := tOutboxTitle
 	if m.showApprovals() {
 		title = tWaitTitle
@@ -820,14 +827,19 @@ func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, c
 	}
 	if len(m.outboxView.ops) == 0 {
 		lines = append(lines, tOutboxEmpty.In(m.lang))
-	} else {
+	} else if !m.verbs() { // (the header has them)
 		lines = append(lines, m.st.dim.Render(ansi.Truncate("  "+m.outboxCounts(), inner, "…")), "")
 	}
 	for i, op := range m.outboxView.ops {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		item := m.opItemLines(op, i == m.outboxView.cursor, inner, bud)
+		var item []string
+		if m.verbs() {
+			item = m.unsentLines(op, i == m.outboxView.cursor, inner)
+		} else {
+			item = m.opItemLines(op, i == m.outboxView.cursor, inner, bud)
+		}
 		if i == m.outboxView.cursor {
 			cursor, n = len(lines), len(item)
 		}

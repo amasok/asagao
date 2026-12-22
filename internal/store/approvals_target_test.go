@@ -15,7 +15,7 @@ func TestApprovalTargetIsAsanasName(t *testing.T) {
 	must(t, s.UpdateTaskLocal(asBatch(testApprovalID, ""), "t1", map[string]any{"name": "承認済みの作業", "due_on": "2026-12-24",
 		"html_notes": "<body>x</body>", "notes": "x"}, testNow))
 	must(t, s.UpdateTaskLocal(asBatch(testApprovalID, ""), "t2", map[string]any{"due_on": "2026-12-24"}, testNow))
-	must(t, s.FinishBatch(asBatch(testApprovalID, ""),testApprovalID, [][]int{{1}, {2}}))
+	must(t, s.FinishBatch(asBatch(testApprovalID, ""), testApprovalID, [][]int{{1}, {2}}))
 	sealed(t, s, testApprovalID)
 	list := func() readmodel.ApprovalItem {
 		t.Helper()

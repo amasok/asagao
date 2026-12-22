@@ -288,6 +288,33 @@ func Editable(op outbox.Op) bool {
 	return (len(DocFields(op)) > 0 || len(AddableFields(op)) > 0) && !MaybeSent(op)
 }
 
+// OneField is the doc field an unsent change of the user's own (op) changes, when it is one a
+// person may write another value of before it is sent (Issue #326): a task's name, assignee
+// or date alone, a custom field (not a text appended to it), a comment's text, or a field of
+// GitHub's project. false: the change is dropped and made again instead.
+func OneField(op outbox.Op) (string, bool) {
+	fields := DocFields(op)
+	if len(fields) != 1 {
+		return "", false
+	}
+	f := fields[0]
+	switch op.Kind {
+	case outbox.KindSetCustomField, outbox.KindGitHubSetField, outbox.KindAddComment, outbox.KindUpdateStory:
+		return f, true
+	case outbox.KindUpdateTask:
+		if !slices.Contains([]string{"name", "assignee", "due_on", "start_on"}, f) {
+			return "", false
+		}
+		for k := range op.Payload { // (nothing else goes with it)
+			if k != f && k != f+"_name" {
+				return "", false
+			}
+		}
+		return f, true
+	}
+	return "", false
+}
+
 // allowedKey reports whether payload key k may be written to entry op (a key of one of its
 // kind's doc fields, held or to add).
 func allowedKey(op outbox.Op, k string) bool {

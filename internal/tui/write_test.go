@@ -38,18 +38,22 @@ func TestInlineCommentIsRichText(t *testing.T) {
 	}
 }
 
-// outboxAction runs an outbox key on the entry at index i and returns the resulting message.
-func outboxAction(t *testing.T, h *harness, i int, key string) writeDoneMsg {
+// outboxAction runs an outbox key on the entry at index i (and y, when it is asked first) and
+// returns the resulting message.
+func outboxAction(t *testing.T, h *harness, i int, key string) unsentDoneMsg {
 	t.Helper()
 	h.run(h.m.loadOutbox())
 	h.m.outboxView.cursor = i
 	_, cmd := h.m.handleOutboxKey(key)
+	if h.m.waiting.ask != nil {
+		cmd = h.m.handleWaitAsk("y")
+	}
 	if cmd == nil {
 		t.Fatalf("%q gave no command", key)
 	}
-	msg, ok := cmd().(writeDoneMsg)
+	msg, ok := cmd().(unsentDoneMsg)
 	if !ok {
-		t.Fatalf("%q did not finish with writeDoneMsg", key)
+		t.Fatalf("%q did not finish with unsentDoneMsg", key)
 	}
 	return msg
 }
@@ -64,10 +68,10 @@ func TestOutboxDiscardRefreshesOnlyTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	// a section rename has no task to fetch (this used to call FetchDetails on the section gid)
-	if msg := outboxAction(t, h, 0, "d"); msg.err != nil || msg.refresh != "" {
+	if msg := outboxAction(t, h, 0, "d"); msg.err != nil || len(msg.refresh) != 0 {
 		t.Fatalf("section discard = %+v", msg)
 	}
-	if msg := outboxAction(t, h, 0, "d"); msg.err != nil || msg.refresh != "t1" {
+	if msg := outboxAction(t, h, 0, "d"); msg.err != nil || len(msg.refresh) != 1 || msg.refresh[0] != "t1" {
 		t.Fatalf("task discard = %+v", msg)
 	}
 	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
@@ -91,7 +95,7 @@ func TestOutboxActionsCheckState(t *testing.T) {
 		t.Fatalf("refused actions must keep the entry: %+v", ops)
 	}
 	_ = st.MarkOpConflict(ctx, ops[0].ID, map[string]any{"name": "サーバー"})
-	if msg := outboxAction(t, h, 0, "l"); msg.err != nil || msg.refresh != "" {
+	if msg := outboxAction(t, h, 0, "l"); msg.err != nil || msg.done != 1 || len(msg.refresh) != 0 {
 		t.Fatalf("keep local = %+v", msg)
 	}
 	if op, _ := st.GetOp(ctx, ops[0].ID); op.State != store.OpPending || op.Base["name"] != "サーバー" {
@@ -123,7 +127,7 @@ func TestOutboxShowsSendingAndVerify(t *testing.T) {
 		}
 	}
 	// the resolve keys do nothing on the entry being sent
-	h.m.outboxView.cursor = 0
+	h.m.outboxView.cursor = len(h.m.outboxView.ops) - 1 // (listed last)
 	for _, key := range []string{"l", "s", "d", "R"} {
 		h.m.status = ""
 		if _, cmd := h.m.handleOutboxKey(key); cmd != nil || !strings.Contains(h.m.status, "送信中") {

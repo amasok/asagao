@@ -72,7 +72,7 @@ func waitingStore(t *testing.T) *store.Store {
 	agent(boardApvHeader, boardAt(22, 14, 20), func(ctx context.Context) error {
 		return st.UpdateTaskLocal(ctx, "header", map[string]any{"due_on": "2026-12-23"}, boardAt(22, 14, 20))
 	})
-	must(st.HoldApproval(ctx, boardApvHeader, i18n.New("期日が、積んだ後に Asana で変わりました", "the due date changed in Asana since").In(i18n.Ja)))
+	must(st.HoldApproval(ctx, boardApvHeader, "期日が、積んだ後に Asana で変わりました"))
 
 	db, err := sql.Open("sqlite", st.Path()) // (they are dated by the computer's clock)
 	must(err)
@@ -109,6 +109,8 @@ func waitingStore(t *testing.T) *store.Store {
 	must(st.UpdateTaskLocal(ctx, "top", map[string]any{"due_on": "2026-12-24"}, boardAt(22, 13, 55)))
 	must(st.UpdateTaskLocal(ctx, "news", map[string]any{"name": "公開のお知らせ (年明け)"}, boardAt(22, 11, 20)))
 	must(st.UpdateTaskLocal(ctx, "form", map[string]any{"completed": true}, boardAt(22, 15, 3)))
+	must(st.ReplaceStories(ctx, "top", []asana.Story{{GID: "changed", Type: "system", ResourceSubtype: "due_date_changed",
+		Text: "期日を 12月25日 に変更しました", CreatedAt: boardAt(22, 13, 58), CreatedBy: &asana.Ref{GID: "yamada", Name: "山田 太郎"}}}, boardAt(22, 14, 0)))
 	ops, err := st.ListOps(ctx)
 	must(err)
 	for _, op := range ops {
@@ -203,6 +205,9 @@ var waitingBoards = map[string]func(h *harness){
 	"6-2-review":      func(h *harness) { h.openLogin(); h.key("e"); h.editBoardTable(); h.key("a") },
 	"6-3-unsent":      func(h *harness) { h.openTab(sectionUnsent) },
 	"6-3-unsent-ask":  func(h *harness) { h.openTab(sectionUnsent); h.key("a") },
+	"6-3-unsent-drop": func(h *harness) { h.openTab(sectionUnsent); h.key("d") },
+	"6-3-unsent-edit": func(h *harness) { h.openTab(sectionUnsent); h.key("e") },
+	"6-3-unsent-all":  func(h *harness) { h.openTab(sectionUnsent); h.key("*", "a") },
 }
 
 // tableOn puts the cursor of the table on the row of field f.

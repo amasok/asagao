@@ -200,6 +200,11 @@ func (m *Model) narrowHeader() string {
 		}
 		right += "  " + mark
 	}
+	if m.showing(overlayWaiting) { // (board 6-3)
+		if s := strings.TrimSuffix(m.waitingTrouble(), "  "); s != "" {
+			right = "  " + s + right
+		}
+	}
 	if n := len(m.list.marked); n > 0 && !m.showing(overlayWaiting) {
 		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}

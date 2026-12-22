@@ -50,6 +50,8 @@ type waitingScreen struct {
 	// helpBack: the help was opened from here, and closing it comes back.
 	helpBack bool
 	ask      *waitAsk
+	edit     *unsentEdit    // another value being written for a change not sent (unsent.go)
+	picked   map[int64]bool // the changes not sent that are marked (V, *)
 	// settleAt is when the cursor went on to the next one by itself: a and d are not taken
 	// for confirmSettle after it (verbs).
 	settleAt time.Time
@@ -333,6 +335,9 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 	if m.waiting.ask != nil {
 		return m, m.handleWaitAsk(key)
 	}
+	if m.waiting.edit != nil {
+		return m, m.handleUnsentEditKey(key)
+	}
 	m.waiting.choose = 0
 	if key == "?" && m.verbs() && m.apv.screen != nil && !m.typingApproval() && !m.apv.asking {
 		m.openHelp()
@@ -382,6 +387,7 @@ func (m *Model) leaveWaitingTab() {
 	w.replies = slices.DeleteFunc(w.replies, func(r waitingReply) bool { return r.waived })
 	w.replyCursor = clamp(w.replyCursor, 0, max(0, len(w.replies)-1))
 	w.top = 0
+	w.edit, w.picked = nil, nil // (marks never act on what is not seen)
 }
 
 // turnWaiting goes to the next tab (d 1) or the one before (-1), round.
@@ -689,6 +695,9 @@ func (m *Model) renderWaiting(w, h int) string {
 	if m.waiting.ask != nil {
 		return m.renderWaitAsk(body, h)
 	}
+	if m.waiting.edit != nil {
+		return m.renderUnsentEdit(body, h)
+	}
 	return body
 }
 
@@ -874,6 +883,9 @@ func (m *Model) waitingFooter() [][2]string {
 	case sectionApprovals:
 		return m.approvalFooter() // (approvalsplit.go)
 	case sectionUnsent:
+		if m.verbs() {
+			return m.unsentFooter()
+		}
 		return m.outboxFooter()
 	case sectionReplies:
 		if !m.verbs() {

@@ -353,7 +353,7 @@ func TestCommentAndOutboxOverlay(t *testing.T) {
 	if !strings.Contains(s, "未送信の変更") || !strings.Contains(s, "転居届を出す") || !strings.Contains(s, "コメント「区役所は9時から」") {
 		t.Fatalf("outbox overlay:\n%s", s)
 	}
-	h.key("d") // discard
+	h.key("d", "y") // discard
 	if s := h.screen(); !strings.Contains(s, "未送信の変更はありません") {
 		t.Fatalf("discard should empty the outbox:\n%s", s)
 	}

@@ -100,7 +100,11 @@ func (m *Model) asanaValues(st *app.UseCases, sc readmodel.ApprovalScreen, peopl
 				p["notes"] = ""
 			}
 		}
-		out[g] = docOf(outbox.Op{Kind: outbox.KindUpdateTask, Payload: p})
+		op, err := outbox.NewEntry(outbox.KindUpdateTask, g, p)
+		if err != nil {
+			continue
+		}
+		out[g] = docOf(op)
 	}
 	return out
 }
@@ -111,26 +115,27 @@ func (m *Model) asanaValues(st *app.UseCases, sc readmodel.ApprovalScreen, peopl
 func (v *approvalView) agentOp(e readmodel.ApprovalEntry) outbox.Op {
 	op := e.Op
 	if v.sc.Approval.Edits.AddedRow(op.ApprovalSeq) { // (a person's own)
-		op.Payload = map[string]any{}
-		return op
+		none, _ := outbox.NewEntry(op.Kind, op.TaskGID, nil)
+		none.Place = op.Place
+		return none
 	}
+	// (key by key, for what is shown: a key that does not read leaves the others right)
 	ee := v.sc.Approval.Edits.Entries[strconv.Itoa(op.ApprovalSeq)]
-	p := maps.Clone(op.Payload)
+	outbox.OwnPayload(&op)
 	for _, k := range ee.Added {
-		delete(p, k)
+		_ = outbox.DropFields(&op, k)
 	}
 	for k, val := range ee.AgentAfter {
-		p[k] = val
+		_ = outbox.MergeFields(&op, map[string]any{k: val})
 	}
 	// the name kept of a value a person changed is of the new value
 	for _, f := range approval.DocFields(op) {
 		if key := labelKey(f); v.touched(op.ApprovalSeq, f) {
 			if _, ok := ee.AgentAfter[key]; !ok {
-				delete(p, key)
+				_ = outbox.DropFields(&op, key)
 			}
 		}
 	}
-	op.Payload = p
 	return op
 }
 
@@ -206,7 +211,10 @@ func (m *Model) entryRows(v *approvalView, i int, e readmodel.ApprovalEntry) []t
 	l, op, seq := m.lang, e.Op, e.Op.ApprovalSeq
 	edits := v.sc.Approval.Edits
 	agent := v.agentOp(e)
-	before := outbox.Op{Kind: op.Kind, Place: op.Place, Payload: e.Before}
+	before := outbox.Op{Kind: op.Kind, Place: op.Place}
+	for k, val := range e.Before { // (key by key: one that does not read leaves the others)
+		_ = outbox.MergeFields(&before, map[string]any{k: val})
+	}
 	sent, was, now := docOf(op), docOf(agent), docOf(before)
 	sentLabel, wasLabel, nowLabel := labelsOf(op), labelsOf(agent), labelsOf(before)
 	if op.Kind == outbox.KindSetCustomField { // (options by their names)

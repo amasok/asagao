@@ -272,7 +272,7 @@ func (u *UseCases) Notifications(clock Clock) *Notifications {
 }
 
 // Outbox is the use cases on queued changes.
-func (u *UseCases) Outbox() *Outbox { return &Outbox{Store: u.ports.Outbox} }
+func (u *UseCases) Outbox() *Outbox { return &Outbox{Store: u.ports.Outbox, Text: u.text} }
 
 // Goals is the goal and portfolio use cases.
 func (u *UseCases) Goals(clock Clock) *Goals { return &Goals{Store: u.ports.Goals, Clock: clock} }

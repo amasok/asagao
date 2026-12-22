@@ -36,6 +36,7 @@ const (
 	cmdTakeAsana     = ":take_asana"
 	cmdDiscard       = ":discard"
 	cmdRetry         = ":retry"
+	cmdGoOn          = ":go_on"
 	cmdOtherTab      = ":other_tab"
 	cmdPrevTab       = ":prev_tab"
 	cmdWaive         = ":waive"
@@ -95,10 +96,14 @@ type screenKey struct {
 // screens take them stage by stage (openspec tui-verbs tasks.md).
 var screenKeys = map[screenID][]screenKey{
 	screenOutbox: {
-		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}},
-		{command: cmdTakeAsana, label: tCmdTakeAsana, classic: []string{"s"}},
+		{command: cmdGoOn, label: tCmdGoOn, verbs: []string{"a"}},
+		{command: cmdEdit, label: tCmdRewrite, verbs: []string{"e"}},
+		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}, verbs: []string{}, moved: "a"},
+		{command: cmdTakeAsana, label: tCmdTakeAsana, classic: []string{"s"}, verbs: []string{}, moved: "d"},
 		{command: cmdDiscard, label: tCmdUndoChange, classic: []string{"d"}},
-		{command: cmdRetry, label: tCmdRetry, classic: []string{"R"}},
+		{command: cmdRetry, label: tCmdRetry, classic: []string{"R"}, verbs: []string{}, moved: "a"},
+		{command: cmdPick, label: tCmdPickUnsent, verbs: []string{"V"}},
+		{command: cmdPickAll, label: tCmdPickEvery, verbs: []string{"*"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
 		{command: cmdPrevTab, label: tCmdPrevTab, classic: []string{"shift+tab"}},
 		{command: cmdPasskeys, label: tActPasskeys, classic: []string{"P"}, verbs: []string{}, moved: "space w"},
