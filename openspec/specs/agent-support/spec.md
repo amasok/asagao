@@ -1,7 +1,7 @@
 # agent-support Specification
 
 ## Purpose
-Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`)、TUI に開く先を知らせる `open_in_tui`。
+Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`。プロジェクトや、タスクを参照で並べたローカルのプロジェクトで絞れる)、TUI に開く先を知らせる `open_in_tui`。
 道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
 
 ## Requirements
@@ -419,8 +419,8 @@ CLI の `task create` は、`--type <種類>` と、繰り返せる `--field <�
 - **THEN** 許されていないフィールドとして断り、タスクも outbox の行も作らない
 
 ### Requirement: watch で Asana の変更の記録を流す
-`asagao watch` は `asana_changes` の行を `source: "asana"` の行 (`seq`・`at`・`op`・`task_gid`・`project_gids`・`changed`・`modified_at`、`write_dropped` は `write_kind`・`discard_id`) として流す (MUST)。`--source local|asana` で片方に絞り、`--state` は出所ごとの続き (`{"local":…,"asana":…}`) を持ち、`--after` はローカルだけ、`--after-asana` は Asana だけの始めを決める。
-根拠: Issue #279 (design-asana.md 3 章)
+`asagao watch` は `asana_changes` の行を `source: "asana"` の行 (`seq`・`at`・`op`・`task_gid`・`project_gids`・`local_project_gids` (あるときだけ)・`changed`・`modified_at`、`write_dropped` は `write_kind`・`discard_id`) として流す (MUST)。`--source local|asana` で片方に絞り、`--state` は出所ごとの続き (`{"local":…,"asana":…}`) を持ち、`--after` はローカルだけ、`--after-asana` は Asana だけの始めを決める。
+根拠: Issue #279 (design-asana.md 3 章)、`local_project_gids` は Issue #319 (local-project-gids の design.md 7 章)
 
 #### Scenario: 自分のタスクの変更でエージェントが起きる
 - **WHEN** `asagao watch --jsonl --sync 5m --state s.json >> events.jsonl` が動いていて、ほかの人が自分のタスクを完了にする
@@ -443,12 +443,16 @@ CLI `asagao task changes [--after] [--limit] [--json]` と MCP `list_task_change
 - **THEN** それより後の記録だけが返り、どの行も 1 回ずつ
 
 ### Requirement: Asana の変更の記録をプロジェクトで絞る
-CLI `asagao task changes` と `asagao watch` の Asana の分は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_task_changes` は `projects` を受け、`project_gids` に渡したどれかがある行と `op: "gap"` の行だけを返す (MUST)。続きの番号の進め方は `local activity` の `--project` と同じ。
-根拠: Issue #292 (design.md 6 章)
+CLI `asagao task changes` と `asagao watch` の Asana の分は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_task_changes` は `projects` を受け、`project_gids` か `local_project_gids` に渡したどれかがある行と `op: "gap"` の行だけを返す (MUST)。ローカルのプロジェクト (`desk:` の gid か名前) も受ける。続きの番号の進め方は `local activity` の `--project` と同じ。
+根拠: Issue #292 (design.md 6 章)、Issue #319 (local-project-gids の design.md 7 章)
 
 #### Scenario: 別のプロジェクトのタスクの変更
 - **WHEN** `asagao task changes --after 19 --project 1201111111111 --json` で読み、20 の行は別のプロジェクトのタスクの `task_changed`
 - **THEN** 20 の行は返らず、`next_after` は 20 以上になる
+
+#### Scenario: 窓口で絞る
+- **WHEN** `list_task_changes` を `projects: ["desk:0b1c…"]` で呼び、`desk:0b1c…` に並べたタスクの変更がある
+- **THEN** 断らずに、そのタスクの行だけを返す
 
 ### Requirement: 承認の結果を watch で待てることを案内する
 エージェント向けの案内 (`asagao agent-guide` など) は、承認待ちに積んだ書き込みの結果を `asagao watch --jsonl` の `approval_*` の行 (`approval_id` で結ぶ) で待てることを書く (MUST)。

@@ -82,9 +82,11 @@ func linkedProjectsTx(ctx context.Context, q dbQuerier, g string) ([]string, err
 ```sql
 WITH RECURSIVE up(gid, hop) AS (
   VALUES(?1, 1)
-  UNION SELECT t.parent_gid, hop + 1 FROM up JOIN tasks t ON t.gid = up.gid WHERE t.parent_gid <> '' AND hop < ?2)
-SELECT DISTINCT l.project_gid FROM up JOIN desk_links l ON l.task_gid = up.gid ORDER BY l.project_gid
+  UNION SELECT t.parent_gid, hop + 1 FROM up CROSS JOIN tasks t ON t.gid = up.gid WHERE t.parent_gid <> '' AND hop < ?2)
+SELECT DISTINCT l.project_gid FROM up CROSS JOIN desk_links l ON l.task_gid = up.gid ORDER BY l.project_gid
 ```
+
+`CROSS JOIN` は結合の順を決めるため (`JOIN` では SQLite が `desk_links` を全部読む)。
 
 - 並べたタスクがキャッシュに無くても、`desk_links` だけで決まる (会話の行に付く)。親だけがキャッシュに無いときも、子の `parent_gid` から分かる。
 - 作業メモのタスク (`memo_for`) は子ではないので、たどらない。

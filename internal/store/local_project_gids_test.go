@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #319 (openspec/changes/local-project-gids design.md 10 章): the rows of the Asana
+// Issue #319 (openspec/changes/archive/2026-12-22-local-project-gids design.md 10 章): the rows of the Asana
 // tasks listed in local projects by reference, and of what is under them, carry the local
 // projects (local_project_gids).
 

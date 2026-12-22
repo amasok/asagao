@@ -113,7 +113,7 @@ func rowProjects(ctx context.Context, q dbQuerier, action desk.Action, target, p
 
 // linkedProjectsTx returns the local projects that task g, or one of its parents, is listed
 // in by reference (desk_links), sorted, each once; nil for none (Issue #319,
-// openspec/changes/local-project-gids design.md 4 章). Unlike taskProjectsTx, it gathers those of
+// openspec/changes/archive/2026-12-22-local-project-gids design.md 4 章). Unlike taskProjectsTx, it gathers those of
 // every task on the way up (maxProjectHops of them). A local task in a local project has
 // none. The Asana task need not be in the cache.
 func linkedProjectsTx(ctx context.Context, q dbQuerier, g string) ([]string, error) {

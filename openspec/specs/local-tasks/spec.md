@@ -2,7 +2,7 @@
 
 ## Purpose
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と、参照で並べた先のローカルのプロジェクト (`local_project_gids`、Issue #319) と、承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 ## Requirements
 
@@ -531,8 +531,8 @@ agent だけで送るときの末尾の 1 行は、書き手がエージェン�
 - **THEN** `pull_requests` は出るが、`pr_field_mismatch` は出ない
 
 ### Requirement: ローカルの動きを外から読む
-`asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]` と MCP の `list_local_activity` (`after`・`since`・`limit`) は、TUI の「⌂ ローカルの動き」と同じ `desk_activity` の行を、同じ app の読み出し (`Query.LocalActivity`) で新しい順に返す (MUST)。1 行は `seq` (`desk_activity.id`)・`at`・`by`・`lane` (あるときだけ)・`op` (記録した操作の名前のまま)・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの) だけで、本文とタスク・プロジェクト・セクションの名前は返さない。
-根拠: Issue #267 (design.md 3・5 章)、`lane` は Issue #315 (activity-lane の design.md 5 章)
+`asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]` と MCP の `list_local_activity` (`after`・`since`・`limit`) は、TUI の「⌂ ローカルの動き」と同じ `desk_activity` の行を、同じ app の読み出し (`Query.LocalActivity`) で新しい順に返す (MUST)。1 行は `seq` (`desk_activity.id`)・`at`・`by`・`lane`・`local_project_gids` (あるときだけ)・`op` (記録した操作の名前のまま)・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの) だけで、本文とタスク・プロジェクト・セクションの名前は返さない。
+根拠: Issue #267 (design.md 3・5 章)・#315 (activity-lane)・#319
 
 #### Scenario: 人が会話に書いたことに気づく
 - **WHEN** TUI で Asana のタスク `1209876543210` のローカルの会話に書いたあと、見張る側が前に受け取った `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
@@ -667,8 +667,8 @@ MCP から書いた発言の書き手は、クライアントの名乗りにか�
 - **THEN** 書き手は `mcp:tui` になり、タスクは返事待ちのまま
 
 ### Requirement: ローカルの動きを流し続ける
-`asagao watch` は、ローカルの動き (`desk_activity`) を続きの `seq` から読み、新しい出来事を古い順に 1 行ずつ標準出力に出し、そのまま待ち続ける (MUST)。`--jsonl` の 1 行は `source: "local"`・`seq`・`at`・`op`・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの)・`by`・`lane` (あるときだけ) だけで、本文と名前は出さない。待つ間は `desk_meta.rev` を `--interval` (既定 2 秒、1 秒〜1 分) ごとに読み、変わったときだけ中身を読む。Asana にはつながない。
-根拠: Issue #279 (design.md 2・3・5 章)、`lane` は Issue #315 (activity-lane の design.md 5 章)
+`asagao watch` は、ローカルの動き (`desk_activity`) を続きの `seq` から読み、新しい出来事を古い順に 1 行ずつ標準出力に出し、そのまま待ち続ける (MUST)。`--jsonl` の 1 行は `source: "local"`・`seq`・`at`・`op`・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの)・`by`・`lane`・`local_project_gids` (あるときだけ) だけで、本文と名前は出さない。待つ間は `desk_meta.rev` を `--interval` (既定 2 秒、1 秒〜1 分) ごとに読み、変わったときだけ中身を読む。Asana にはつながない。
+根拠: Issue #279 (design.md 2・3・5 章)、`lane` は Issue #315 (activity-lane の design.md 5 章)、Issue #319
 
 #### Scenario: 人が会話に書いた行が流れる
 - **WHEN** `asagao watch --jsonl` が動いている間に、TUI でローカルのタスクの会話に書く
@@ -699,8 +699,8 @@ MCP から書いた発言の書き手は、クライアントの名乗りにか�
 - **THEN** 先頭に `{"source":"local","op":"gap",…}` が出て、続けて残っている行がどれも 1 回ずつ出る
 
 ### Requirement: 承認の結果をローカルの動きに残す
-承認が送れた (`done`)・捨てられた (`discarded`)・失敗した (`failed`)・送る前の確かめで止まった (`held`) とき、状態を変えるのと同じトランザクションで、ローカルの動き (`desk_activity`) に `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` の行を 1 つ足す (MUST)。行の項目は `seq`・`at`・`op`・`approval_id`・`kind`・`task_gid`・`sent_to` (あれば)・`project_gids`・`by`・`lane` (あれば) だけで、承認の要約・失敗の理由・名前・本文は出さない。状態が変わらない呼び出しでは足さない。`task_gid` に `local:` の仮の gid は出さない。
-根拠: Issue #292 (design.md 3 章)、Issue #315
+承認が送れた (`done`)・捨てられた (`discarded`)・失敗した (`failed`)・送る前の確かめで止まった (`held`) とき、状態を変えるのと同じトランザクションで、ローカルの動き (`desk_activity`) に `approval_sent`・`approval_rejected`・`approval_failed`・`approval_held` の行を 1 つ足す (MUST)。行の項目は `seq`・`at`・`op`・`approval_id`・`kind`・`task_gid`・`sent_to` (あれば)・`project_gids`・`local_project_gids` (あれば)・`by`・`lane` (あれば) だけで、承認の要約・失敗の理由・名前・本文は出さない。状態が変わらない呼び出しでは足さない。`task_gid` に `local:` の仮の gid は出さない。
+根拠: Issue #292 (design.md 3 章)、Issue #315・#319
 
 #### Scenario: 承認待ちを捨てる
 - **WHEN** エージェントが `--require-approval` で積んだ `update_task` を、TUI で捨てたあと、見張る側が前の `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
@@ -743,8 +743,8 @@ MCP から書いた発言の書き手は、クライアントの名乗りにか�
 - **THEN** その行の `project_gids` は `["1201111111111"]`
 
 ### Requirement: ローカルの動きをプロジェクトで絞る
-`asagao local activity` と `asagao watch` は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_local_activity` は `projects` を受け、`project_gids` に渡したどれかがある行と `op: "gap"` の行だけを出す (MUST)。名前は起動のときに Asana とローカルのプロジェクトから gid にし、見つからない (`desk:` の gid もローカルのプロジェクトにあるかを確かめる) ならエラーにして何も読まない。値は 1 つ 256 バイトまで。`--after` では、絞って出さなかった行の分も `next_after` を進める。
-根拠: Issue #292 (design.md 6 章)
+`asagao local activity` と `asagao watch` は `--project <名前か gid>` (10 個まで繰り返せる)、MCP の `list_local_activity` は `projects` を受け、`project_gids` か `local_project_gids` に渡したどれかがある行と `op: "gap"` の行だけを出す (MUST)。名前は起動のときに Asana とローカルのプロジェクトから gid にし、見つからない (`desk:` の gid もローカルのプロジェクトにあるかを確かめる) ならエラーにして何も読まない。値は 1 つ 256 バイトまで。`--after` では、絞って出さなかった行の分も `next_after` を進める。
+根拠: Issue #292 (design.md 6 章)、Issue #319 (local-project-gids の design.md 7 章)
 
 #### Scenario: 1 つのプロジェクトだけ見張る
 - **WHEN** `asagao watch --jsonl --project desk:0b1c…` が動いている間に、そのプロジェクトのタスクのサブタスクと、ほかのプロジェクトのタスクに書く
@@ -753,6 +753,10 @@ MCP から書いた発言の書き手は、クライアントの名乗りにか�
 #### Scenario: 当たる行が無い読み
 - **WHEN** `--after 1040 --limit 10 --project <gid>` で読み、1041〜1060 のどれもそのプロジェクトに当たらない
 - **THEN** `items` は空、`next_after` は 1050、`has_more: true`
+
+#### Scenario: 窓口に並べたタスクの会話
+- **WHEN** `asagao watch --jsonl --project desk:0b1c…` が動いている間に、`desk:0b1c…` に並べた Asana のタスクのローカルの会話に書く
+- **THEN** その `add_comment` の行が出る
 
 ### Requirement: ローカルのマイルストーン
 ローカルのタスクは種類 `default_task` か `milestone` を持ち、MCP の `create_task` (`local_only` か `desk:` の置き先)・`update_task`、CLI の `task create --local-only --type`・`task type`、TUI のクイック追加の `type:<種類>` と詳細の「種類」で決められなければならない (MUST)。今あるローカルのタスクは `default_task` とする。`get_task`・`list_tasks`・`task show --json`・`task list --json` のローカルの行は、その種類を `resource_subtype` で返す。`--allow-write` で許可を絞ったサーバーでは、ローカルの作成の種類も `update_task` の `resource_subtype` の許可に従う。
@@ -1073,3 +1077,19 @@ TUI は、ローカルのプロジェクトの一覧とボードで、参照の�
 #### Scenario: 同期のあとの後始末
 - **WHEN** `--lane prj-a` の TUI の同期のあと、送った先を見つけたローカルのタスクの後始末の行が書かれる
 - **THEN** その行に `lane` の欄は無い
+
+### Requirement: ローカルの動きの行に並べた先のローカルのプロジェクトを載せる
+ローカルの動きの行のうち、参照で並べた Asana のタスクについての行 (ローカルの会話・まとめて消した・承認の結果など) と、その下に付けたローカルのタスクの行 (孫も。自分を入れて 8 段まで) は、書いた時点の並べた先のローカルのプロジェクトの gid を全部 `local_project_gids` に持つ (MUST)。上げた行は、上げる前と後のどちらかの親が並べてあれば持ち、動かした行は動かしたあとの場所で決める。承認の結果は、全部の書き込みの対象の分を合わせる。消す行と消える承認の行は、消す前に決める。1 つも無い行、`link_task`・`unlink_task`・`move_link` の行、ローカルのプロジェクトの中のタスクの行、この変更より前の行には項目を出さない。`project_gids` は変えない。
+根拠: Issue #319 (local-project-gids の design.md 4・6 章)
+
+#### Scenario: 並べたタスクの下のローカルのサブタスク
+- **WHEN** `desk:0b1c…` に並べた Asana のタスクの下に付けたローカルのタスクの、さらに下のタスクを完了にする
+- **THEN** 行の `local_project_gids` は `["desk:0b1c…"]`、`project_gids` は Asana のタスクのプロジェクトのまま
+
+#### Scenario: 並べたタスクへの書き込みの承認を捨てる
+- **WHEN** 並べたタスクへの `update_task` の承認待ちを TUI で捨てる
+- **THEN** `approval_rejected` の行の `local_project_gids` に並べた先が入る
+
+#### Scenario: 並べる行
+- **WHEN** Asana のタスクを `desk:0b1c…` に並べる
+- **THEN** `link_task` の行の `project_gids` は `["desk:0b1c…"]` で、`local_project_gids` は無い

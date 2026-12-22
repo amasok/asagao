@@ -17,4 +17,4 @@
 - [x] 1.11 `internal/mcpserver/desk.go`: `deskTools` に `list_task_changes` (`LocalOnlyHookRules` には足さない)。`internal/mcpserver/desk_activity.go`・`task_changes.go`: 説明と `projects` を 8 章の文に。`TestToolListBudget` を上限のまま通す
 - [x] 1.12 文書: 9 章の表の `docs/sync.md`・`local.md`・`mcp.md`・`cli.md`・`agents.md` と `docs/en/` の同じ所 (`docs/local.md` の「参照の下に開いた Asana のサブタスク」の行も)
 - [x] 1.13 テスト: design.md 10 章の 1〜12
-- [ ] 1.14 archive (`OPENSPEC_TELEMETRY=0 openspec archive local-project-gids -y`)、`sync-pull`・`local-tasks`・`agent-support` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 1.14 archive (`OPENSPEC_TELEMETRY=0 openspec archive local-project-gids -y`)、`sync-pull`・`local-tasks`・`agent-support` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

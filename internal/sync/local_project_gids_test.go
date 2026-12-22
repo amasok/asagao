@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #319 (openspec/changes/local-project-gids design.md 10 章): a sync records the
+// Issue #319 (openspec/changes/archive/2026-12-22-local-project-gids design.md 10 章): a sync records the
 // changes to another's task listed in a local project by reference, once, with the local
 // project; and no local project's gid is in anything Asana receives, a send included.
 func TestSyncRecordsListedTaskAndSendsNoLocalGID(t *testing.T) {
