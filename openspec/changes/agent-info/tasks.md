@@ -1,6 +1,6 @@
 # タスク
 
-設計のレビューと、利用者の確認の後に実装する。3 段で、段ごとに担当を替えてよい (互いに頼らない。順は 1 → 2 → 3。MCP の説明の文字数だけは前の段の残りを使う)。TUI の整理 (#326) をリリースしたあとに始める。変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。store のテストは `storefile`、偽 Asana は `fakeasana`。文書は日本語版と `docs/en/` を同じコミットで。マイグレーションは無い。
+設計のレビューと、利用者の確認の後に実装する。3 段で、段ごとに担当を替えてよい (互いに頼らない。順は 1 → 2 → 3。MCP の説明の文字数だけは前の段の残りを使う)。TUI の整理 (#326) と並行して進め、同じ版に入れる (承認の一覧の `describeApprovals` の問い合わせ回数は、そちらで直す)。変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。store のテストは `storefile`、偽 Asana は `fakeasana`。文書は日本語版と `docs/en/` を同じコミットで。マイグレーションは無い。
 
 ## 1. まとめの中の追記 (#337、design.md 2・7・8 章)
 
@@ -33,6 +33,7 @@
 - [ ] 3.4 `internal/sync/lazy.go`: `pullProject` で 5.2 の表のとおりに時刻と token を決めて `pull` に持ち、`finishPull` で Events の token を保存したあとに書く。覚えた値は、`Run`・`OpenProject` が push のロックを取った**あと**に読む (前に読むと、待つ間に別のプロセスが終えた同期の token と合わない)。`FetchCompleted` の飛ばした分。`sync.go` の `run` の終わり
 - [ ] 3.5 `internal/readmodel/projects.go`: `ProjectView.TasksSyncedAt`・`Stats.Skipped` (`omitzero`)。`internal/store/read.go` の `ListProjects` (5.3 の省く条件)・`store.go` の `Stats`
 - [ ] 3.6 `internal/cli/sync.go` の `sync status` の文字の出力。`internal/mcpserver/io.go` の `SyncStatusOutput`・`server.go` の `status`。`list_projects`・`sync_status` の説明 (7 章の段 3)
+- [ ] 3.6b 取りこぼしの修正 (design-sync.md 5.4): 名前の出たタスクの取得に失敗したら、Events の新しい token を保存しない
 - [ ] 3.7 文書: 8 章の `sync.md`・`mcp.md`・`cli.md` と `docs/en/`
 - [ ] 3.8 テスト: design.md 9 章の 10・11
 
