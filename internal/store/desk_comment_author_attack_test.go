@@ -39,6 +39,35 @@ func TestAttackCommentBackFromFailedSendKeepsWriter(t *testing.T) {
 	must(t, s.DeskEditComment(ctx, c, "また直した", writerA, testNow))
 }
 
+// The task is made in Asana but its comment is not: it comes back to the memo task, still
+// its writer's.
+func TestAttackCommentBackToMemoKeepsWriter(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	task, c := taskComment(t, s, writerA)
+	in := sendInput(task)
+	in.IncludeComments = true
+	res, err := s.DeskSendTask(ctx, in, desk.ByTUI, testNow)
+	must(t, err)
+	ops, err := s.ListOps(ctx)
+	must(t, err)
+	must(t, s.CompleteCreate(ctx, ops[0].ID, res.TaskGID, "777", nil))
+	ops, err = s.ListOps(ctx)
+	must(t, err)
+	if len(ops) != 1 {
+		t.Fatalf("queued %+v", ops)
+	}
+	must(t, s.DiscardOp(ctx, ops[0].ID))
+
+	memo, err := s.DeskMemoTask(ctx, task)
+	must(t, err)
+	if d, err := s.DeskTask(ctx, memo); err != nil || len(d.Stories) != 1 || d.Stories[0].GID != c {
+		t.Fatalf("memo %+v %v", d.Stories, err)
+	}
+	wantNotAuthor(t, "edit by the sender", s.DeskEditComment(ctx, c, "x", desk.ByTUI, testNow), writerA, true)
+	must(t, s.DeskEditComment(ctx, c, "また直した", writerA, testNow))
+}
+
 // A refused write uses no confirm token up: the writer's same token still writes, once.
 func TestAttackRefusalSpendsNoCommentToken(t *testing.T) {
 	ctx := context.Background()
