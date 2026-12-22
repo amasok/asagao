@@ -102,6 +102,7 @@ func (h *harness) selectTask(gid string) {
 }
 
 func TestTimelineBars(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	s := h.screen()
 	// The default range starts a week before today: 11/06, 2 columns a day.
@@ -148,6 +149,7 @@ func TestTimelineBars(t *testing.T) {
 }
 
 func TestTimelineScrollAndScale(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	origin := h.m.tlOrigin()
 	h.key("]")
@@ -181,6 +183,7 @@ func TestTimelineScrollAndScale(t *testing.T) {
 }
 
 func TestTimelineFollowsSelection(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.selectTask("t9") // 2027-03-01: out of the range
 	h.screen()
@@ -200,6 +203,7 @@ func TestTimelineFollowsSelection(t *testing.T) {
 }
 
 func TestTimelineDependencies(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.selectTask("t1") // unrelated
 	if got := h.gutterOf("家具を運ぶ"); got != "待" {
@@ -219,6 +223,7 @@ func TestTimelineDependencies(t *testing.T) {
 }
 
 func TestTimelineSubtasksAndDetail(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.selectTask("t7")
 	h.key("l") // expand
@@ -257,6 +262,7 @@ func TestTimelineSubtasksAndDetail(t *testing.T) {
 }
 
 func TestTimelineViewCycle(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, timelineStore(t), nil)
 	steps := []struct {
 		board, timeline, calendar bool
@@ -282,6 +288,7 @@ func TestTimelineViewCycle(t *testing.T) {
 // Every size draws lines no wider than the screen (below 8 columns the panes' borders
 // alone are wider), with long full-width names cut, and the selection stays visible.
 func TestTimelineSmallScreens(t *testing.T) {
+	t.Parallel()
 	st := timelineStore(t)
 	long := strings.Repeat("とても長い名前の", 10)
 	if err := st.UpsertTasks(context.Background(), []asana.Task{{GID: "t11", Name: long, DueOn: "2026-11-14",
@@ -321,6 +328,7 @@ func TestTimelineSmallScreens(t *testing.T) {
 }
 
 func TestTaskSpan(t *testing.T) {
+	t.Parallel()
 	tokyo := time.FixedZone("JST", 9*3600)
 	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
 	cases := []struct {
@@ -348,6 +356,7 @@ func TestTaskSpan(t *testing.T) {
 
 // Days are counted on calendar dates, so a daylight saving change does not shift bars.
 func TestTimelineDaysAcrossDST(t *testing.T) {
+	t.Parallel()
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Skip(err)
@@ -363,6 +372,7 @@ func teaSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, He
 
 // V marks tasks for a bulk action in the timeline as in the list, so the mark is shown.
 func TestTimelineMarks(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.selectTask("t1")
 	h.key("V")

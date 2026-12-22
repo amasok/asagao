@@ -44,6 +44,7 @@ func busy() syncDoneMsg { return syncDoneMsg{err: readmodel.ErrPushBusy} }
 
 // A busy sync (another asagao) and then a good one: decided by the good one's scopes.
 func TestStartAttackBusyThenSuccess(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Project: "別荘"}, nil, true, nil)
 	h.m.Update(busy())
@@ -60,6 +61,7 @@ func TestStartAttackBusyThenSuccess(t *testing.T) {
 // A project found by a sync that ended after the first scopes read (the scopes read of the
 // sync's end is what decides, not an older one).
 func TestStartAttackScopesReadMidSyncDoNotDecideTask(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Task: "9001"}, nil, true, nil)
 	if h.m.start == nil {
@@ -82,6 +84,7 @@ func TestStartAttackScopesReadMidSyncDoNotDecideTask(t *testing.T) {
 
 // A task still not found after the sync: My Tasks, said once, start dropped.
 func TestStartAttackTaskNeverFound(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Task: "9002"}, nil, true, nil)
 	h.send(syncDoneMsg{at: testNow})
@@ -99,6 +102,7 @@ func TestStartAttackTaskNeverFound(t *testing.T) {
 // An Asana project not fetched yet + --task: opened, the project's tasks fetched (recorded
 // here), then the task is selected.
 func TestStartAttackUnfetchedProjectTask(t *testing.T) {
+	t.Parallel()
 	for _, syncing := range []bool{false, true} {
 		st := viewsStore(t)
 		addAsanaProject(t, st, "1003", "別荘", map[string]string{"9001": "鍵を預ける"})
@@ -115,6 +119,7 @@ func TestStartAttackUnfetchedProjectTask(t *testing.T) {
 
 // The sync fails while the project's tasks are being waited for: the cache decides.
 func TestStartAttackUnfetchedProjectSyncFails(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	addAsanaProject(t, st, "1003", "別荘", map[string]string{"9001": "鍵を預ける"})
 	h := startHarness(t, st, StartAt{Task: "9001"}, nil, true, nil)
@@ -134,6 +139,7 @@ func TestStartAttackUnfetchedProjectSyncFails(t *testing.T) {
 
 // The task's project is not in the sidebar (archived): full screen over My Tasks.
 func TestStartAttackTaskProjectNotInSidebar(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	if err := st.UpsertTasks(context.Background(), []asana.Task{{GID: "9100", Name: "古い仕事",
 		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "7777"}}}}}); err != nil {
@@ -147,6 +153,7 @@ func TestStartAttackTaskProjectNotInSidebar(t *testing.T) {
 
 // A local task sent to Asana: --task desk:… opens the Asana task it became.
 func TestStartAttackSentLocalTask(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	p := w.project("窓口")
@@ -165,6 +172,7 @@ func TestStartAttackSentLocalTask(t *testing.T) {
 
 // --task gh:PVTI_ opens the GitHub Project the item is listed in, selecting it.
 func TestStartAttackGitHubItem(t *testing.T) {
+	t.Parallel()
 	st, _ := githubSeed(t)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Start: StartAt{Task: "gh:PVTI_3"}})
 	d.App = d.App.WithGitHubScope(app.NewGitHubScope([]string{"amasok/1", "amasok/9"}, nil, nil))
@@ -185,6 +193,7 @@ func TestStartAttackGitHubItem(t *testing.T) {
 
 // --project of a GitHub Project with --view: no named views, said, opened.
 func TestStartAttackGitHubProjectView(t *testing.T) {
+	t.Parallel()
 	st, _ := githubSeed(t)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Start: StartAt{Project: "amasok/1", View: "今週"}})
 	d.App = d.App.WithGitHubScope(app.NewGitHubScope([]string{"amasok/1", "amasok/9"}, nil, nil))
@@ -200,6 +209,7 @@ func TestStartAttackGitHubProjectView(t *testing.T) {
 
 // A name with a ZWJ sequence opens by itself.
 func TestStartAttackZWJName(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	name := "家族👨‍👩‍👧"
@@ -215,6 +225,7 @@ func TestStartAttackZWJName(t *testing.T) {
 
 // A mouse click or wheel before the start is decided drops it.
 func TestStartAttackMouseDrops(t *testing.T) {
+	t.Parallel()
 	for name, msg := range map[string]tea.Msg{
 		"click": tea.MouseClickMsg{X: 3, Y: 3, Button: tea.MouseLeft},
 		"wheel": tea.MouseWheelMsg{X: 3, Y: 3, Button: tea.MouseWheelDown},
@@ -235,6 +246,7 @@ func TestStartAttackMouseDrops(t *testing.T) {
 
 // A narrow terminal hides the detail: the focus stays on the list.
 func TestStartAttackNarrowFocus(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Start: StartAt{Task: "501"}})
 	d.App = d.App.WithDesk(desk.ByTUI, t.TempDir())
@@ -257,6 +269,7 @@ func TestStartAttackNarrowFocus(t *testing.T) {
 // A view of calendar or timeline shape + --task: the task is shown full screen (not left
 // selected where it cannot be seen), the focus is not on a pane that is not there.
 func TestStartAttackCalendarTimelineTask(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"calendar", "timeline"} {
 		st := viewsStore(t)
 		f := viewsFile(t, readmodel.SavedView{Name: "v", Project: "1001", Status: "all", Mode: mode})
@@ -272,6 +285,7 @@ func TestStartAttackCalendarTimelineTask(t *testing.T) {
 
 // views.toml unreadable: said, opened without a view, the task still selected.
 func TestStartAttackViewsUnreadable(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	path := filepath.Join(t.TempDir(), "views.toml")
 	if err := os.WriteFile(path, []byte("[[view\nname = \x00"), 0o600); err != nil {
@@ -293,6 +307,7 @@ func TestStartAttackViewsUnreadable(t *testing.T) {
 
 // What the status line shows has no control characters and is cut.
 func TestStartAttackStatusLineChars(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	evil := "x\x1b]52;c;aGk=\x07\r\n‮" + strings.Repeat("名", 30)
@@ -323,6 +338,7 @@ func TestStartAttackStatusLineChars(t *testing.T) {
 
 // Names are cut: the project the user gave to 24 columns, a scope's name to 16.
 func TestStartAttackWidths(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	long := strings.Repeat("あ", 40)
 	h := startHarness(t, st, StartAt{Project: long}, nil, false, nil)
@@ -348,6 +364,7 @@ func TestStartAttackWidths(t *testing.T) {
 
 // Two candidates are named, the others counted.
 func TestStartAttackCandidates(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	for _, n := range []string{"zz一", "zz二", "zz三", "zz四", "zz五"} {
@@ -374,6 +391,7 @@ func TestStartAttackCandidates(t *testing.T) {
 
 // English: the same texts exist and have their verbs filled.
 func TestStartAttackNoFormatLeftovers(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	for _, s := range []StartAt{{Project: "無い"}, {Task: "999"}, {Project: "1001", View: "無い"}, {Project: "新"}, {Project: "無い", Task: "601"}} {
 		h := startHarness(t, st, s, nil, false, nil)

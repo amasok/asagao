@@ -19,6 +19,7 @@ import (
 
 // #259 attack: the limits of a stored choice, exactly at and past each.
 func TestCardFieldsAttackParseLimits(t *testing.T) {
+	t.Parallel()
 	pad := func(raw string, n int) string { return raw + strings.Repeat(" ", n-len(raw)) }
 	ids := func(n int) string {
 		var s []string
@@ -88,6 +89,7 @@ func hostileBytes(s string) string {
 // #259 attack: broken values in the store do not crash the board, in either card form, nor
 // open the chooser into something broken.
 func TestCardFieldsAttackBrokenStoredValues(t *testing.T) {
+	t.Parallel()
 	huge := `{"fields":["1"],"pad":"` + strings.Repeat("x", 1<<20) + `"}`
 	deep := strings.Repeat("[", 10000) + strings.Repeat("]", 10000)
 	for name, raw := range map[string]string{
@@ -132,6 +134,7 @@ func TestCardFieldsAttackBrokenStoredValues(t *testing.T) {
 // #259 attack: a field's name and value that carry terminal escapes do not reach the
 // terminal, from the card, the one-line card or the chooser.
 func TestCardFieldsAttackHostileNamesAndValues(t *testing.T) {
+	t.Parallel()
 	st, ctx := fixtureStore(t), context.Background()
 	osc := "\x1b]52;c;AAAA\x07"
 	f := asana.CustomField{GID: "201", Name: "名" + osc + "\n前", ResourceSubtype: store.CFText}
@@ -201,6 +204,7 @@ func loadedMsgs(cmd tea.Cmd) []tasksLoadedMsg {
 // #259 attack: a read of the tasks that began before a choice was made, arriving after it,
 // does not bring the old choice back (the same scope).
 func TestCardFieldsAttackOldReadAfterChoice(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
 	old := loadedMsgs(m.loadList()) // read now: not chosen
@@ -226,6 +230,7 @@ func TestCardFieldsAttackOldReadAfterChoice(t *testing.T) {
 
 // #259 attack: three quick changes then a reset: the last write is the reset.
 func TestCardFieldsAttackChoiceThenResetWhileSaving(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
 	w1 := m.setCardFields("p1", cardChoice{items: fieldItems("101")})
@@ -244,6 +249,7 @@ func TestCardFieldsAttackChoiceThenResetWhileSaving(t *testing.T) {
 
 // #259 attack: a saved message of a write that is not the running one is ignored.
 func TestCardFieldsAttackForeignSavedMsg(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	m := h.m
 	w := m.setCardFields("p1", cardChoice{items: fieldItems("101")})
@@ -261,6 +267,7 @@ func TestCardFieldsAttackForeignSavedMsg(t *testing.T) {
 // #259 attack: the write fails (the store is closed): the status says so, no write is left
 // running, and the choice stays in the cards.
 func TestCardFieldsAttackWriteError(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
 	h.key(`"`)
@@ -291,6 +298,7 @@ func TestCardFieldsAttackWriteError(t *testing.T) {
 // #259 attack: redrawing the open chooser and the cursor: the cursor stays on its field when
 // items are added above it (reset item), and a stored choice changing under it does not break.
 func TestCardFieldsAttackChooserCursorAndRedraw(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.key(`"`)
 	h.cursorToCardField("field:103")
@@ -322,6 +330,7 @@ func TestCardFieldsAttackChooserCursorAndRedraw(t *testing.T) {
 // error, as a project moved to meanwhile must not show the other's choices; the reset and
 // width items act on the chooser's own project only.
 func TestCardFieldsAttackOtherProjectChooser(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
 	h.key(`"`)
@@ -342,6 +351,7 @@ func TestCardFieldsAttackOtherProjectChooser(t *testing.T) {
 // #259 attack: not chosen in this project, chosen in another: the other's choice never
 // shows on this project's cards (cardFieldsProject mismatch).
 func TestCardFieldsAttackChoiceIsPerProject(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	m := h.m
 	m.cardFields, m.cardFieldsProject = cardChoice{items: fieldItems("102")}, "p2"
@@ -355,6 +365,7 @@ func TestCardFieldsAttackChoiceIsPerProject(t *testing.T) {
 
 // #259 attack: the one-line card follows the choice, and so do the list's columns (#271).
 func TestCardFieldsAttackListRowsFollow(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.run(h.m.setCardFields("p1", cardChoice{items: []string{}}))
 	h.m.board.lines = true
@@ -410,6 +421,7 @@ func githubDateHarness(t *testing.T) (*harness, *store.Store) {
 
 // #259 attack: the due field is not offered (the card shows it already); another date is.
 func TestCardFieldsAttackGitHubDueNotOffered(t *testing.T) {
+	t.Parallel()
 	h, _ := githubDateHarness(t)
 	h.openGitHubProject("amasok/1")
 	h.key("v")
@@ -432,6 +444,7 @@ func TestCardFieldsAttackGitHubDueNotOffered(t *testing.T) {
 // #259 attack: a stored choice of GitHub fields, from a hand-edited store, with the due field
 // in it: nothing breaks and the other fields show.
 func TestCardFieldsAttackGitHubStoredDueField(t *testing.T) {
+	t.Parallel()
 	h, st := githubDateHarness(t)
 	if err := st.SetCardFields(context.Background(), "gh:PVT_1", `{"fields":["F_D","F_B","F_nope"]}`); err != nil {
 		t.Fatal(err)
@@ -446,6 +459,7 @@ func TestCardFieldsAttackGitHubStoredDueField(t *testing.T) {
 
 // #259 attack: a GitHub Project that is not fetched yet, or not in the store.
 func TestCardFieldsAttackGitHubNotFetched(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarness(t, 160, 40)
 	h.m.showCardFields(cardFieldsMsg{project: h.m.currentProject(), state: app.CardFieldsNotFetched})
 	if h.m.picker != nil {
@@ -466,6 +480,7 @@ func TestCardFieldsAttackGitHubNotFetched(t *testing.T) {
 // #259 attack: states of the chooser: the plan item, not fetched and none are disabled
 // (cannot be chosen) and name the reason.
 func TestCardFieldsAttackStates(t *testing.T) {
+	t.Parallel()
 	for state, want := range map[app.CardFieldsState]string{
 		app.CardFieldsPlan:       "プラン",
 		app.CardFieldsNotFetched: "",
@@ -500,6 +515,7 @@ func TestCardFieldsAttackStates(t *testing.T) {
 // #259 attack (#271): the fields chosen at the chooser are only the ones the project has
 // now, in the order shown, the new one last.
 func TestCardFieldsAttackOrderAndGone(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	if err := st.SetCardFields(context.Background(), "p1", `{"fields":["103","999","101"]}`); err != nil {
 		t.Fatal(err)

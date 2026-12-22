@@ -82,6 +82,7 @@ func ghAttackHarnessOn(t *testing.T, st *store.Store, gen int64, p *countingProv
 // Opening an item whose details are old asks GitHub once; the answer (failed or not) does
 // not make it ask again, however often the detail is reloaded, until 5 minutes have passed.
 func TestGitHubDetailRefetchedOnce(t *testing.T) {
+	t.Parallel()
 	now := testNow
 	p := &countingProvider{}
 	h, _, _ := ghAttackHarness(t, p, &now, nil)
@@ -118,6 +119,7 @@ func TestGitHubDetailRefetchedOnce(t *testing.T) {
 // Moving the cursor down the list is not opening each item: the detail pane's preview of
 // an item passed in a moment does not ask GitHub (the Asana path waits, detailDebounceMsg).
 func TestGitHubDetailNotFetchedWhileScrolling(t *testing.T) {
+	t.Parallel()
 	now := testNow
 	p := &countingProvider{}
 	h, _, _ := ghAttackHarness(t, p, &now, nil)
@@ -131,6 +133,7 @@ func TestGitHubDetailNotFetchedWhileScrolling(t *testing.T) {
 
 // Fresh details are not asked for again.
 func TestGitHubDetailFreshNotRefetched(t *testing.T) {
+	t.Parallel()
 	now := testNow
 	p := &countingProvider{}
 	h, st, gen := ghAttackHarness(t, p, &now, nil)
@@ -146,6 +149,7 @@ func TestGitHubDetailFreshNotRefetched(t *testing.T) {
 
 // A failed fetch says so at the right of the heading and does not loop.
 func TestGitHubDetailFetchFailureDoesNotLoop(t *testing.T) {
+	t.Parallel()
 	now := testNow
 	p := &countingProvider{err: errors.New("boom\x1b]52;c;aGk=\x07\x1b[2J")}
 	h, _, _ := ghAttackHarness(t, p, &now, nil)
@@ -172,6 +176,7 @@ func TestGitHubDetailFetchFailureDoesNotLoop(t *testing.T) {
 // A GitHub item found by the search, mixed with Asana's tasks, is not changed by the marks
 // and the bulk keys; nothing of GitHub reaches the outbox or the desk.
 func TestGitHubItemsInMixedSearchAreNotWritten(t *testing.T) {
+	t.Parallel()
 	now := testNow
 	p := &countingProvider{}
 	h, st, _ := ghAttackHarness(t, p, &now, nil)
@@ -266,6 +271,7 @@ func (h *harness) rowOf(id string) int {
 
 // A key the user rebound to a task's action is still refused on a GitHub item.
 func TestGitHubReboundKeysAreRefused(t *testing.T) {
+	t.Parallel()
 	now := testNow
 	p := &countingProvider{}
 	keys := map[string][]string{"complete": {"Z"}, "assignee": {"Y"}, "mark": {"W"}, "browser": {"B"}}
@@ -348,8 +354,10 @@ func hostileSeed(t *testing.T, bad string) (*store.Store, int64) {
 }
 
 func TestGitHubHostileStringsNeverReachTheScreen(t *testing.T) {
+	t.Parallel()
 	for i, bad := range ghHostile {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
 			st, gen := hostileSeed(t, bad)
 			now := testNow
 			h := ghAttackHarnessOn(t, st, gen, &countingProvider{}, &now, nil)
@@ -390,6 +398,7 @@ func TestGitHubHostileStringsNeverReachTheScreen(t *testing.T) {
 
 // Narrow screens do not break the hostile strings through.
 func TestGitHubHostileNarrow(t *testing.T) {
+	t.Parallel()
 	st, gen := hostileSeed(t, strings.Join(ghHostile, ""))
 	now := testNow
 	h := ghAttackHarnessOn(t, st, gen, &countingProvider{}, &now, nil)
@@ -404,6 +413,7 @@ func TestGitHubHostileNarrow(t *testing.T) {
 
 // Without a Project in the settings the sidebar has nothing of GitHub, and the keys work.
 func TestNoGitHubSettingsKeepsKeys(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 160, 40)
 	h.key("x")
 	if h.m.status == tGitHubReadOnly.In(h.m.lang) {
@@ -417,6 +427,7 @@ func TestNoGitHubSettingsKeepsKeys(t *testing.T) {
 
 // With Projects in the settings but GitHub not in use (no login), nothing of GitHub is listed.
 func TestGitHubProjectsWithoutLoginAreNotListed(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }})
 	d.App = d.App.WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, nil, nil))

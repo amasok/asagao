@@ -144,8 +144,10 @@ func pageOverlays() []pageOverlay {
 // ctrl+d / pgdown move as before, ctrl+f moves the lines the pane draws, and one ctrl+b
 // after ctrl+f past the end (and a redraw) comes back before the end.
 func TestPageKeysOverlayTable(t *testing.T) {
+	t.Parallel()
 	for _, o := range pageOverlays() {
 		t.Run(o.name, func(t *testing.T) {
+			t.Parallel()
 			h := o.setup(t)
 			off := o.offset(h)
 			scr := h.screen()
@@ -206,11 +208,13 @@ func TestPageKeysOverlayTable(t *testing.T) {
 // space is still the paging key where it was (the ask, the pull request reviews, an
 // approval's screen), and does what it did.
 func TestPageKeysSpaceUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, o := range pageOverlays() {
 		if o.space == 0 {
 			continue
 		}
 		t.Run(o.name, func(t *testing.T) {
+			t.Parallel()
 			h := o.setup(t)
 			off := o.offset(h)
 			h.screen()
@@ -231,6 +235,7 @@ func TestPageKeysSpaceUnchanged(t *testing.T) {
 
 // Goals: the cursor moves 10 on ctrl+d, a page on ctrl+f, and the selected row is drawn.
 func TestPageKeysGoals(t *testing.T) {
+	t.Parallel()
 	h := goalsHarness(t, goalsStore(t), nil)
 	h.key(" ", "Q")
 	if !h.m.showing(overlayGoals) {
@@ -278,10 +283,12 @@ func TestPageKeysGoals(t *testing.T) {
 // The board: the cards a column draws are boardRows, with a local project's line and
 // without it, and on screens of several heights.
 func TestPageKeysBoardRowsMatchDrawing(t *testing.T) {
+	t.Parallel()
 	count := func(s string) int { return strings.Count(s, "たくさん") }
 	for _, local := range []bool{false, true} {
 		for _, height := range []int{12, 16, 20, 30} {
 			t.Run(fmt.Sprint("local=", local, " h=", height), func(t *testing.T) {
+				t.Parallel()
 				var h *harness
 				if local {
 					st := fixtureStore(t)
@@ -338,9 +345,11 @@ func TestPageKeysBoardRowsMatchDrawing(t *testing.T) {
 // In the chooser, whatever the width and height make of its wrapped body, the selected
 // item is drawn after each ctrl+f / ctrl+b, and the page is not more than the items drawn.
 func TestPageKeysPickerSelectedDrawn(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{30, 45, 60, 100} {
 		for _, hh := range []int{12, 16, 24} {
 			t.Run(fmt.Sprint(w, "x", hh), func(t *testing.T) {
+				t.Parallel()
 				h := newHarness(t, w, hh)
 				var items []pickerItem
 				for i := range 60 {
@@ -363,8 +372,10 @@ func TestPageKeysPickerSelectedDrawn(t *testing.T) {
 
 // enter and space still choose in the chooser, also after paging.
 func TestPageKeysPickerStillChooses(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"enter", "space"} {
 		t.Run(k, func(t *testing.T) {
+			t.Parallel()
 			h := projectHarness(t, fixtureStore(t), nil)
 			h.key("|")
 			if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
@@ -393,6 +404,7 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 
 // The space menu turns its pages with ctrl+f / ctrl+b and stays open.
 func TestPageKeysMenuCtrlF(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 80, 12)
 	h.space()
 	if !h.m.showing(overlayMenu) {

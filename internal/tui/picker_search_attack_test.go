@@ -33,6 +33,7 @@ func typeRunes(h *harness, s string) {
 }
 
 func TestPickerSearchAttackEmptyQuery(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.picker = numberedPicker(pickReset, 5)
 	h.m.picker.cursor = 3
@@ -57,6 +58,7 @@ func TestPickerSearchAttackEmptyQuery(t *testing.T) {
 }
 
 func TestPickerSearchAttackNoMatchSelectsNothing(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	opened := false
 	_ = opened
@@ -94,6 +96,7 @@ func TestPickerSearchAttackNoMatchSelectsNothing(t *testing.T) {
 }
 
 func TestPickerSearchAttackCursorAfterToggle(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.key("h", "j", "j", "j", "j", "j", "l")
 	h.run(h.m.openAssigneeFilterPicker())
@@ -139,6 +142,7 @@ func TestPickerSearchAttackCursorAfterToggle(t *testing.T) {
 }
 
 func TestPickerSearchAttackPagingAndEnds(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 14)
 	p := numberedPicker(pickDayTask, 60)
 	h.m.picker = p
@@ -192,6 +196,7 @@ func TestPickerSearchAttackPagingAndEnds(t *testing.T) {
 }
 
 func TestPickerSearchAttackSelectAfterNarrowing(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
 	h.m.picker = numberedPicker(pickDayTask, 12)
 	h.m.picker.cursor = 9
@@ -206,6 +211,7 @@ func TestPickerSearchAttackSelectAfterNarrowing(t *testing.T) {
 }
 
 func TestPickerSearchAttackHeadersOnly(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
 	p := &picker{kind: pickDayTask, title: "t", items: []pickerItem{
 		{label: "First", header: true},
@@ -252,6 +258,7 @@ func TestPickerSearchAttackHeadersOnly(t *testing.T) {
 }
 
 func TestPickerSearchAttackMultibyteBackspaceAndLimit(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
 	h.m.picker = &picker{kind: pickDayTask, title: "t", items: []pickerItem{
 		{label: "日本語の手続き", value: "1"}, {label: "😀 smile", value: "2"}, {label: "Éclair", value: "3"},
@@ -298,6 +305,7 @@ func TestPickerSearchAttackMultibyteBackspaceAndLimit(t *testing.T) {
 }
 
 func TestPickerSearchAttackControlsAndModifiers(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
 	h.m.picker = numberedPicker(pickDayTask, 5)
 	h.key("/")
@@ -346,6 +354,7 @@ func TestPickerSearchAttackControlsAndModifiers(t *testing.T) {
 }
 
 func TestPickerSearchAttackEscTwoStages(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
 	h.m.picker = numberedPicker(pickDayTask, 5)
 	// typed, enter, then esc: clears; esc again closes
@@ -391,8 +400,10 @@ func TestPickerSearchAttackEscTwoStages(t *testing.T) {
 }
 
 func TestPickerSearchAttackLowScreenKeepsCursorVisible(t *testing.T) {
+	t.Parallel()
 	for _, hgt := range []int{10, 12, 16} {
 		t.Run(fmt.Sprint(hgt), func(t *testing.T) {
+			t.Parallel()
 			h := newHarnessWithExtras(t, 100, hgt)
 			p := numberedPicker(pickDayTask, 40)
 			h.m.picker = p
@@ -428,6 +439,7 @@ func TestPickerSearchAttackLowScreenKeepsCursorVisible(t *testing.T) {
 }
 
 func TestPickerSearchAttackConfirmationWithBody(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 100, 14)
 	p := &picker{kind: pickDayTask, title: "sure?", body: []string{"line one is long " + strings.Repeat("x", 120), "line two", "line three", "line four"},
 		items: []pickerItem{{label: "はい", value: "yes"}, {label: "いいえ", value: "no"}}}
@@ -444,6 +456,7 @@ func TestPickerSearchAttackConfirmationWithBody(t *testing.T) {
 }
 
 func TestPickerSearchAttackTagEditorReload(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.key("h", "j", "j", "j", "j", "j", "l")
 	task := h.m.actionTask()
@@ -492,6 +505,7 @@ func TestPickerSearchAttackTagEditorReload(t *testing.T) {
 }
 
 func TestPickerSearchAttackCardFieldsKeepWords(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.key(`"`)
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
@@ -529,6 +543,7 @@ func TestPickerSearchAttackCardFieldsKeepWords(t *testing.T) {
 }
 
 func TestPickerSearchAttackTagFilterKeepsWordsAcrossToggle(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.key("T")
 	h.key("/", "手")
@@ -556,6 +571,7 @@ func TestPickerSearchAttackTagFilterKeepsWordsAcrossToggle(t *testing.T) {
 }
 
 func TestPickerSearchAttackWordsLineRendered(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 60, 20)
 	h.m.picker = numberedPicker(pickDayTask, 3)
 	h.key("/")

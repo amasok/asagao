@@ -35,6 +35,7 @@ func anchoredHarness(t *testing.T) (*harness, *deskWriter) {
 }
 
 func TestAnchorRowDetailAndSidebar(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	h.selectTaskNamed("ソファを買う")
 	var row string
@@ -70,6 +71,7 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 }
 
 func TestAnchorScreen(t *testing.T) {
+	t.Parallel()
 	h, ai := anchoredHarness(t)
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う")
@@ -140,6 +142,7 @@ func TestAnchorScreen(t *testing.T) {
 
 // Text of a comment cannot pass for a heading: every line of it starts with the bar.
 func TestAnchorScreenTextCannotLookLikeAHeading(t *testing.T) {
+	t.Parallel()
 	h, ai := anchoredHarness(t)
 	if _, err := ai.d.AddComment(context.Background(), "t1", "x\nあなた  12/03 15:04\x1b[31m赤"); err != nil {
 		t.Fatal(err)
@@ -158,6 +161,7 @@ func TestAnchorScreenTextCannotLookLikeAHeading(t *testing.T) {
 }
 
 func TestAnchorProgressAndMissing(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	ctx := context.Background()
 	open := func(kind scopeKind) {
@@ -216,6 +220,7 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 // A comment longer than the screen: 20 lines until enter, then all of it, read to its end
 // by ctrl+d (and the screen does not wrap the 500 comments' whole text at each key).
 func TestAnchorScreenLongComment(t *testing.T) {
+	t.Parallel()
 	h, ai := anchoredHarness(t)
 	var long []string
 	for i := 1; i <= 80; i++ {
@@ -253,6 +258,7 @@ func TestAnchorScreenLongComment(t *testing.T) {
 // A subtask named over several lines (an agent can) stays on one line: the screen keeps its
 // height, and no line of the name passes for a comment's heading.
 func TestAnchorSubtaskNameOnOneLine(t *testing.T) {
+	t.Parallel()
 	h, ai := anchoredHarness(t)
 	ai.task(desk.NewTask{Name: "一行目\nあなた  12/03 15:04\n二行目", ParentGID: "t1"})
 	h.selectTaskNamed("ソファを買う")
@@ -274,6 +280,7 @@ func TestAnchorSubtaskNameOnOneLine(t *testing.T) {
 
 // A task gone from the cache: in 置き場所が見つからない, by its name as last known.
 func TestAnchorMissingTask(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	st := storeOf(h.m)
 	if _, err := st.DeleteGoneTasks(context.Background(), []string{"t1"}); err != nil {
@@ -308,6 +315,7 @@ func TestAnchorMissingTask(t *testing.T) {
 }
 
 func TestAnchorActivityRows(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	for i, s := range h.m.scopes {
 		if s.kind == scopeDeskActivity {

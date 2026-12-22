@@ -27,6 +27,7 @@ func (h *harness) openRename() {
 
 // Esc on e's prompt leaves the name as it was and the screen open.
 func TestProposalsAttackRenameEscKeepsName(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.openRename()
 	h.m.prompt.input.SetValue("")
@@ -50,6 +51,7 @@ func TestProposalsAttackRenameEscKeepsName(t *testing.T) {
 
 // An empty name does not wipe the name; a name that is all control characters is not taken.
 func TestProposalsAttackRenameEmptyOrControlOnly(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.openRename()
 	h.m.prompt.input.SetValue("")
@@ -68,6 +70,7 @@ func TestProposalsAttackRenameEmptyOrControlOnly(t *testing.T) {
 // A hostile name (controls, bidi, newline, 500 characters) is cleaned and cut before it is
 // shown and before it is made.
 func TestProposalsAttackRenameHostileName(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.openRename()
 	evil := "\x1b[31m赤\x1b]0;title\x07" + string(rune(0x202e)) + "次\r\n行" + strings.Repeat("あ", 500)
@@ -103,6 +106,7 @@ func TestProposalsAttackRenameHostileName(t *testing.T) {
 // A memo renamed keeps the rest of its text, and a very long name cannot take it over
 // MaxText.
 func TestProposalsAttackRenameMemoKeepsRestWithinLimit(t *testing.T) {
+	t.Parallel()
 	rest := strings.Repeat("a", agentchat.MaxText-20)
 	ans := "x\n\n```asagao-proposals\n" +
 		`{"kind":"memo","text":"短い一行目\n` + rest + `"}` + "\n```\n"
@@ -128,6 +132,7 @@ func TestProposalsAttackRenameMemoKeepsRestWithinLimit(t *testing.T) {
 
 // e on a proposal that cannot be made (✗) opens nothing.
 func TestProposalsAttackRenameCrossedOpensNothing(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p", "j", "j", "e")
 	if h.m.prompt.mode == promptProposalName {
@@ -137,6 +142,7 @@ func TestProposalsAttackRenameCrossedOpensNothing(t *testing.T) {
 
 // The keys of the screen while it is making (applying) do nothing: not Esc, not y, not q.
 func TestProposalsAttackKeysWhileApplying(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p")
 	h.space()
@@ -165,6 +171,7 @@ func TestProposalsAttackKeysWhileApplying(t *testing.T) {
 
 // Any key but y on the question is no: enter and Y do not make anything.
 func TestProposalsAttackConfirmOnlyY(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"enter", "Y", "esc", "q", "space"} {
 		h := proposalsHarness(t, proposalsAnswer)
 		h.key("p")
@@ -190,6 +197,7 @@ func TestProposalsAttackConfirmOnlyY(t *testing.T) {
 // The result of Apply comes after the screen was closed: what was made is not lost, the
 // screen does not come back, and no panic.
 func TestProposalsAttackResultAfterClose(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p")
 	seq := h.m.proposals.seq
@@ -220,6 +228,7 @@ func TestProposalsAttackResultAfterClose(t *testing.T) {
 
 // An error from Apply leaves the screen open and usable again.
 func TestProposalsAttackApplyErrorLeavesScreen(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p")
 	h.space()
@@ -240,6 +249,7 @@ func TestProposalsAttackApplyErrorLeavesScreen(t *testing.T) {
 // The conversation is deleted while its proposals are open: y fails with a status, and
 // nothing is made.
 func TestProposalsAttackChatDeletedBeforeY(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p")
 	h.space()
@@ -262,6 +272,7 @@ func TestProposalsAttackChatDeletedBeforeY(t *testing.T) {
 // 済 proposals can be picked again; the question says so, and the result makes new ones
 // (not the same gid), and the outbox stays empty throughout.
 func TestProposalsAttackMakeAgainTwice(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p")
 	h.space()
@@ -290,6 +301,7 @@ func TestProposalsAttackMakeAgainTwice(t *testing.T) {
 // A rename after the name was already made: the 済 mark still follows the original
 // proposal (the name written does not make it a new proposal).
 func TestProposalsAttackRenamedStillMarkedMade(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.openRename()
 	h.m.prompt.input.SetValue("別の名前")
@@ -305,6 +317,7 @@ func TestProposalsAttackRenamedStillMarkedMade(t *testing.T) {
 
 // A bulleted list's proposals can be picked all at once and made, and renamed.
 func TestProposalsAttackSourceListMakeAll(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, "やること:\n\n- 寸法を測る\n- 色を決める\n")
 	h.key("p", "A", "e")
 	h.m.prompt.input.SetValue("寸法をよく測る")
@@ -325,6 +338,7 @@ func TestProposalsAttackSourceListMakeAll(t *testing.T) {
 // 80x24, in English and in Japanese: every line fits, the footer is the last line, and
 // the screen is not taller than the terminal, with a long text and a long name.
 func TestProposalsAttackSmallTerminal(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("とても長い名前です", 30)
 	ans := "x\n\n```asagao-proposals\n" +
 		`{"kind":"subtask","name":"` + long + `","notes":"` + strings.Repeat("長い説明。", 200) + `"}` + "\n" +
@@ -335,6 +349,7 @@ func TestProposalsAttackSmallTerminal(t *testing.T) {
 		`{"kind":"subtask","parent":"999","name":"置けない案"}` + "\n```\n"
 	for _, lang := range []i18n.Lang{i18n.En, i18n.Ja} {
 		t.Run(lang.String(), func(t *testing.T) {
+			t.Parallel()
 			h := proposalsHarness(t, ans)
 			h.m.lang = lang
 			h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -370,6 +385,7 @@ func TestProposalsAttackSmallTerminal(t *testing.T) {
 
 // The footer of the question is not cut at 80 columns in English.
 func TestProposalsAttackConfirmFooterEnglish80(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.m.lang = i18n.En
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -387,6 +403,7 @@ func TestProposalsAttackConfirmFooterEnglish80(t *testing.T) {
 
 // v on the full text with a huge offset (j held down) does not panic and scrolls back.
 func TestProposalsAttackFullScrollBounds(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p", "v")
 	for i := 0; i < 200; i++ {
@@ -410,6 +427,7 @@ func TestProposalsAttackFullScrollBounds(t *testing.T) {
 // p when the turn's conversation is not kept (or no proposals) never opens the screen; and
 // the prompt's name for a number that is not on screen is ignored once the screen closed.
 func TestProposalsAttackRenameAfterClose(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.openRename()
 	h.m.closeProposals() // the screen went while the prompt was open

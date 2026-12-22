@@ -37,6 +37,7 @@ func listTask(h *harness, gid string) *readmodel.TaskSummary {
 // No line is wider than w, with wide characters, long values, marks and subtask depth,
 // selected or not, at every width.
 func TestListColumnsAttackWidth(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "due", "tags", "field:3001"}}))
 	long := strings.Repeat("あ", 30)
@@ -78,6 +79,7 @@ func TestListColumnsAttackWidth(t *testing.T) {
 // A subtask (depth>0) whose values are not in m.list.all and are longer than the widths
 // made from it: still cut to its column.
 func TestListColumnsAttackSubtaskLonger(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	cols := h.m.listColumns(100)
 	sub := &readmodel.TaskSummary{GID: "9001", Name: strings.Repeat("子", 40), DueOn: "2026-11-20",
@@ -90,6 +92,7 @@ func TestListColumnsAttackSubtaskLonger(t *testing.T) {
 
 // Control characters in the assignee, tag and field value are not in the columns.
 func TestListColumnsAttackControls(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "due", "tags", "field:3001"}}))
 	a := listTask(h, "501")
@@ -114,6 +117,7 @@ func TestListColumnsAttackControls(t *testing.T) {
 
 // Same for a GitHub item's assignees, labels and fields.
 func TestListColumnsAttackGitHubControls(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "tags", "field:f1"}}))
 	g := listTask(h, "501")
@@ -132,6 +136,7 @@ func TestListColumnsAttackGitHubControls(t *testing.T) {
 
 // The cache follows a reload, a change of items, the width and NO_COLOR.
 func TestListColumnsAttackCacheFresh(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "tags"}}))
 	first := h.m.listColumns(100)
@@ -186,6 +191,7 @@ func TestListColumnsAttackCacheFresh(t *testing.T) {
 
 // A project switched to and back gets its own columns (the cache is not shared by project).
 func TestListColumnsAttackCacheAcrossProjects(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	a := h.m.listColumns(100)
 	h.openProject("1002")
@@ -198,6 +204,7 @@ func TestListColumnsAttackCacheAcrossProjects(t *testing.T) {
 
 // The language changes the weekday words of the due column, so its cache must follow.
 func TestListColumnsAttackLangCache(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	c1 := h.m.listColumns(100)
 	h.m.lang = 1 - h.m.lang
@@ -208,6 +215,7 @@ func TestListColumnsAttackLangCache(t *testing.T) {
 
 // Folded rows count in the widths: m.list.all, not m.list.rows.
 func TestListColumnsAttackFoldedWidth(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee"}}))
 	listTask(h, "503").Assignee.Name = "Partnerrrrrr"
@@ -227,6 +235,7 @@ func TestListColumnsAttackFoldedWidth(t *testing.T) {
 
 // The assignee column is at most 14, due 7, tags 24, field 16.
 func TestListColumnsAttackLimits(t *testing.T) {
+	t.Parallel()
 	h := listColsHarness(t)
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "due", "tags", "field:3001"}}))
 	a := listTask(h, "501")

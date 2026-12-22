@@ -88,6 +88,7 @@ func deskNotes(t *testing.T, st *store.Store) (memo, task string) {
 // u is "Asana に上げる" on a local task and "ローカルに写す" on an Asana one, never both; the
 // menu has them as ^, the help as "^ (上向き)", and the footer tells u on a local task.
 func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -141,8 +142,10 @@ func TestDeskUSendOrCopyNeverBoth(t *testing.T) {
 // with its body (the subtasks and comments counted), やめる first; sending leaves the
 // comments on the desk, "コメント 2 件も上げる" sends them too.
 func TestDeskSendConfirm(t *testing.T) {
+	t.Parallel()
 	for _, withComments := range []bool{false, true} {
 		t.Run(fmt.Sprint("comments=", withComments), func(t *testing.T) {
+			t.Parallel()
 			st := fixtureStore(t)
 			_, task := deskNotes(t, st)
 			h := deskHarness(t, st, 160, 40)
@@ -221,6 +224,7 @@ func TestDeskSendConfirm(t *testing.T) {
 // A task that may be in Asana is not sent (the detail's words); one being sent cannot be
 // changed (x, e) until it is.
 func TestDeskSendRefusals(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -260,6 +264,7 @@ func TestDeskSendRefusals(t *testing.T) {
 // Copying an Asana task: offline only 写す is offered (moving needs its details fetched
 // again); the body says where it goes and what is not copied.
 func TestDeskCopyOffline(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := deskHarness(t, st, 160, 40)
 	h.m.selectInList("t1")
@@ -320,6 +325,7 @@ func fakeTaskAsana(t *testing.T, st *store.Store) (*sync.Syncer, func() []string
 // Online, the task's details are fetched first, and moving is offered too: it says the
 // task goes from its other projects, and that ! takes it back before it is sent.
 func TestDeskMoveOnline(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	if err := st.UpsertProjects(context.Background(), "w1", []asana.Project{{GID: "p2", Name: "経理"}}, "me"); err != nil {
 		t.Fatal(err)
@@ -363,6 +369,7 @@ func TestDeskMoveOnline(t *testing.T) {
 // Deleting asks first (やめる first; what goes and where to put it back); one with a task
 // being sent is not deleted; ローカルの動き's delete row puts it back after asking.
 func TestDeskDeleteAndRestore(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	memo, task := deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -426,6 +433,7 @@ func TestDeskDeleteAndRestore(t *testing.T) {
 // On a local task the Asana-only actions are not offered (menu, help); pressing their
 // key directly says why and changes nothing.
 func TestDeskHidesAsanaOnlyActions(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -477,6 +485,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 // Marked tasks of both kinds: an Asana-only change goes to the Asana ones and tells how
 // many local ones it skipped; completing goes to both.
 func TestDeskMixedMarks(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -513,6 +522,7 @@ func TestDeskMixedMarks(t *testing.T) {
 // Quick add on the desk reads the date only: @ and # stay in the name, and the footer
 // says so; S makes a local subtask.
 func TestDeskQuickAdd(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -552,6 +562,7 @@ func TestDeskQuickAdd(t *testing.T) {
 // space N asks where first; offline only ローカルに作る is offered, and the project is made on
 // the desk.
 func TestDeskNewProjectWhere(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := deskHarness(t, st, 160, 40)
 	h.key(" ")
@@ -583,6 +594,7 @@ func TestDeskNewProjectWhere(t *testing.T) {
 // The editor on a local task: an agent's change while it was open is overwritten (and
 // told); a task deleted meanwhile is not saved, and the file is left with what was typed.
 func TestDeskEditorConcurrentChange(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -643,6 +655,7 @@ func TestDeskEditorConcurrentChange(t *testing.T) {
 
 // The reset's confirmation says the local-only tasks stay.
 func TestDeskResetKeepsLocal(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -655,6 +668,7 @@ func TestDeskResetKeepsLocal(t *testing.T) {
 // A picker's body is wrapped to the pane (80 columns): every word is there, no line is
 // cut.
 func TestPickerBodyWraps(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 80, 30)
 	long := strings.Repeat("とても長い説明の文です。", 12)
 	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "消しますか？", body: []string{long, "短い行"},
@@ -682,6 +696,7 @@ func TestPickerBodyWraps(t *testing.T) {
 // A local project in the sidebar: u needs Asana (offline it says so); online it asks for
 // the team when there are several, confirms, makes the project and queues its tasks.
 func TestDeskSendProject(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	if err := st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "家"}}); err != nil {
 		t.Fatal(err)
@@ -765,6 +780,7 @@ func projectSendHarness(t *testing.T) (h *harness, st *store.Store, memo, task s
 // stays) can be sent again from the TUI: u reaches SendProject, which looks for it in
 // Asana and says it is being checked (not that it cannot be deleted).
 func TestDeskSendProjectWhileSendingSinceStays(t *testing.T) {
+	t.Parallel()
 	h, st, memo, _, reqs := projectSendHarness(t)
 	ctx := context.Background()
 	since := testNow.Add(-5 * time.Minute) // (looked for once, not long enough to make it again)
@@ -792,6 +808,7 @@ func TestDeskSendProjectWhileSendingSinceStays(t *testing.T) {
 // A task of the local project being sent (sent_to local:, until the sync) does not stop u
 // on the project: the confirmation comes, and the rest of the project is sent.
 func TestDeskSendProjectWithATaskBeingSent(t *testing.T) {
+	t.Parallel()
 	h, _, _, task, reqs := projectSendHarness(t)
 	if _, err := h.m.deps.App.Desk(h.m.deps.Now).Send(context.Background(), app.DeskSendInput{GID: task, Project: "p1", IncludeSubtasks: true}, nil); err != nil {
 		t.Fatal(err)

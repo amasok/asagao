@@ -52,6 +52,7 @@ func deskDefaultTasks(t *testing.T, st *store.Store, name string) []readmodel.Ta
 }
 
 func TestLocalToggleGuideInAsanaProject(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
 	ls := h.promptLines()
@@ -83,6 +84,7 @@ func TestLocalToggleGuideInAsanaProject(t *testing.T) {
 
 // My Tasks: tab makes it in 作業メモ (made when there is none), not in Asana.
 func TestLocalToggleMyTasksToDeskDefault(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	if err := st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "家"}}); err != nil {
 		t.Fatal(err) // (My Tasks makes Asana's tasks in the default workspace)
@@ -132,6 +134,7 @@ func TestLocalToggleMyTasksToDeskDefault(t *testing.T) {
 
 // A renamed 作業メモ is said in the guide and the status line; its name is one line.
 func TestLocalToggleDeskDefaultRenamed(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	g, err := ai.d.DefaultProject(context.Background())
@@ -162,6 +165,7 @@ func TestLocalToggleDeskDefaultRenamed(t *testing.T) {
 
 // My Tasks' calendar: the day selected is the due date.
 func TestLocalToggleMyTasksCalendar(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := deskHarness(t, st, 160, 40)
 	h.m.mode = viewCalendar
@@ -181,6 +185,7 @@ func TestLocalToggleMyTasksCalendar(t *testing.T) {
 
 // The inbox and the recent changes switch too.
 func TestLocalToggleInboxAndRecent(t *testing.T) {
+	t.Parallel()
 	for _, k := range []scopeKind{scopeInbox, scopeRecent} {
 		st := fixtureStore(t)
 		h := deskHarness(t, st, 160, 40)
@@ -195,6 +200,7 @@ func TestLocalToggleInboxAndRecent(t *testing.T) {
 
 // An Asana project's calendar and a search: placed in the project, said it is not shown.
 func TestLocalToggleProjectCalendarAndSearch(t *testing.T) {
+	t.Parallel()
 	h, st, _, _ := placedHarness(t)
 	ctx := context.Background()
 	h.m.mode = viewCalendar
@@ -243,6 +249,7 @@ func TestLocalToggleProjectCalendarAndSearch(t *testing.T) {
 
 // A local project: the local head, no guide, tab changes nothing.
 func TestLocalToggleLocalProjectHead(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	ai.project("メモ帳")
@@ -261,6 +268,7 @@ func TestLocalToggleLocalProjectHead(t *testing.T) {
 
 // Without the desk: no switch for a nor S.
 func TestLocalToggleNoDesk(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 160, 40)
 	h.openScopeOf("p1")
 	h.m.desk.on = false // (the tests' use cases always have the desk)
@@ -282,6 +290,7 @@ func TestLocalToggleNoDesk(t *testing.T) {
 
 // S under an Asana task: the guide says under this task.
 func TestLocalToggleSubtaskGuide(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.selectTaskNamed("ソファを買う")
 	h.key("S")
@@ -292,6 +301,7 @@ func TestLocalToggleSubtaskGuide(t *testing.T) {
 
 // A narrow terminal: the guide is one line, cut with ….
 func TestLocalToggleNarrow(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	ai.task(desk.NewTask{Name: "x", ProjectGID: "p1", SectionGID: "s1"})
@@ -313,6 +323,7 @@ func TestLocalToggleNarrow(t *testing.T) {
 // The screen changes while typing (the local project removed by another process): nothing
 // is made, not in Asana either; what was typed is kept.
 func TestLocalTogglePlaceChanged(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	g := ai.project("消えるプロジェクト")
@@ -348,6 +359,7 @@ func TestLocalTogglePlaceChanged(t *testing.T) {
 // Typed as local, and the screen it moves to has no local place (no desk now): enter
 // again makes nothing, in Asana neither.
 func TestLocalToggleTypedLocalNoPlace(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	ai.project("メモ帳")

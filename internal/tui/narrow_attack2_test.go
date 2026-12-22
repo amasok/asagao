@@ -16,6 +16,7 @@ import (
 
 // English shows no Japanese in the choosers, the badge row or the empty text.
 func TestNarrowAttack2English(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.lang = i18n.En
 	narrowOpenProject(h)
@@ -63,6 +64,7 @@ func TestNarrowAttack2English(t *testing.T) {
 
 // Narrow terminals: the header and the choosers never exceed the width or panic.
 func TestNarrowAttack2NarrowTerminal(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{20, 30, 40} {
 		h := newHarnessWithExtras(t, w, 20)
 		narrowOpenProject(h)
@@ -81,6 +83,7 @@ func TestNarrowAttack2NarrowTerminal(t *testing.T) {
 
 // Toggling the same tag many times, and on/off in any order, ends where the parity says.
 func TestNarrowAttack2RepeatedToggle(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.key("T")
@@ -115,6 +118,7 @@ func TestNarrowAttack2RepeatedToggle(t *testing.T) {
 // The field chooser opens with nothing on offer when a filter is chosen (to take it off),
 // and says so when there is nothing at all.
 func TestNarrowAttack2FieldPickerNoOptions(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.showFieldFilterPicker(nil)
 	if h.m.picker != nil || h.m.status == "" {
@@ -133,6 +137,7 @@ func TestNarrowAttack2FieldPickerNoOptions(t *testing.T) {
 
 // The same option name in two fields is two filters, taken off one at a time.
 func TestNarrowAttack2SameValueTwoFields(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.showFieldFilterPicker([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優先度", Option: "高", Tasks: 1},
@@ -155,6 +160,7 @@ func TestNarrowAttack2SameValueTwoFields(t *testing.T) {
 
 // A field name with a NUL still toggles on and off (the item's value carries the name).
 func TestNarrowAttack2FieldNameWithNUL(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.showFieldFilterPicker([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優\x00先", Option: "高", Tasks: 1},
@@ -171,6 +177,7 @@ func TestNarrowAttack2FieldNameWithNUL(t *testing.T) {
 
 // With no one to choose, the chooser stays closed; with only a chosen person gone, it opens.
 func TestNarrowAttack2AssigneeNoPeople(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.m.showAssigneeFilterPicker(assigneeFilterMsg{})
@@ -190,6 +197,7 @@ func TestNarrowAttack2AssigneeNoPeople(t *testing.T) {
 
 // A load error of the people only says so; it does not open or change anything.
 func TestNarrowAttack2AssigneeError(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.m.list.assigneeFilters = []namedGID{{gid: "u2", name: "P"}}
@@ -204,6 +212,7 @@ func TestNarrowAttack2AssigneeError(t *testing.T) {
 
 // The chooser arriving after the user left the project for My Tasks does not open.
 func TestNarrowAttack2AssigneePickerArrivesOnMyTasks(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.send(assigneeFilterMsg{users: []readmodel.UserRef{{GID: "u2", Name: "P"}}, me: "me"})
 	if h.m.picker != nil {
@@ -214,6 +223,7 @@ func TestNarrowAttack2AssigneePickerArrivesOnMyTasks(t *testing.T) {
 // Narrowing by a tag then opening another project: the list is loaded with the filter by
 // gid, not left showing the old project's rows.
 func TestNarrowAttack2TagKeptAcrossScopes(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g1", name: "買い物"}}
 	narrowOpenProject(h)
@@ -228,6 +238,7 @@ func TestNarrowAttack2TagKeptAcrossScopes(t *testing.T) {
 
 // A saved search shown on My Tasks lets the assignee apply; leaving it takes it off again.
 func TestNarrowAttack2SavedSearchOnMyTasksAssignee(t *testing.T) {
+	t.Parallel()
 	h := savedSearchHarness(t, savedSearchFile(t, readmodel.SavedSearch{Name: "all", Assignee: "any"}))
 	h.run(h.m.applySavedSearch("all"))
 	if h.m.assigneeFilterOff() {

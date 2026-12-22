@@ -96,6 +96,7 @@ func (h *harness) editFields(label string) {
 // The field list: the task's own fields and the project's writable custom fields, under
 // headings the cursor does not stop on; each with the marked tasks' value.
 func TestEditFieldsList(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.menu("$")
@@ -141,6 +142,7 @@ func TestEditFieldsList(t *testing.T) {
 // the tasks that already have it (and says how many), queues one entry per task, and the
 // marks stay.
 func TestBulkChangeEnumField(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2", "t3")
 	h.editFields("作業ステータス")
@@ -185,6 +187,7 @@ func TestBulkChangeEnumField(t *testing.T) {
 
 // Clearing leaves out the tasks with no value.
 func TestBulkClearEnumField(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t4")
 	h.editFields("作業ステータス")
@@ -201,6 +204,7 @@ func TestBulkClearEnumField(t *testing.T) {
 // A multi-choice field is set to the options chosen (the others are removed), and the
 // confirmation says so.
 func TestBulkReplaceMultiEnumField(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("ラベル")
@@ -243,6 +247,7 @@ func TestBulkReplaceMultiEnumField(t *testing.T) {
 
 // Other types are typed as in the detail view, then confirmed.
 func TestBulkNumberField(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("見積")
@@ -272,6 +277,7 @@ func TestBulkNumberField(t *testing.T) {
 // The start date has its own chooser and prompt: a typed date sets start_on only (the due
 // date is not touched), and a task without a due date is counted with its reason.
 func TestBulkStartDate(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2", "t4")              // t4 has no due date
 	h.key(" ", "d", "G", "k", "enter", "esc") // a due date prompt for them, left: its words must not stay
@@ -305,6 +311,7 @@ func TestBulkStartDate(t *testing.T) {
 
 // 完了 / 未完了 from the list: the open ones are completed.
 func TestBulkDoneFromFieldList(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("完了 / 未完了")
@@ -321,6 +328,7 @@ func TestBulkDoneFromFieldList(t *testing.T) {
 // Tags: whether a task has the tag is read by gid; only the tasks it changes are asked
 // and written, and the choice for no task is not offered.
 func TestBulkTags(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil) // t1 has 買い物
 	h.markRows("t1", "t2")
 	h.editFields("タグ")
@@ -353,6 +361,7 @@ func TestBulkTags(t *testing.T) {
 // The result counts as in conflict only the tasks whose entry this change joined: a task
 // with a conflict of another entry is not counted (Issue #102).
 func TestBulkResultCountsOnlyJoinedConflicts(t *testing.T) {
+	t.Parallel()
 	st, ctx := bulkFieldStore(t), context.Background()
 	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ローカル"}, testNow); err != nil {
 		t.Fatal(err)
@@ -385,6 +394,7 @@ func TestBulkResultCountsOnlyJoinedConflicts(t *testing.T) {
 // A reload (a sync, say) while the field list or the tag list of the marked tasks is open
 // shows their values as they are now, the cursor staying where it was (Issue #102).
 func TestEditFieldsValuesAfterReload(t *testing.T) {
+	t.Parallel()
 	st, ctx := bulkFieldStore(t), context.Background()
 	h := projectHarness(t, st, nil)
 	h.markRows("t1", "t2")
@@ -456,6 +466,7 @@ func TestEditFieldsValuesAfterReload(t *testing.T) {
 // Marked tasks of several projects (My Tasks): the sections and custom fields cannot be
 // chosen, and the list says why instead of hiding them.
 func TestEditFieldsNotOneProject(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), onStore(bulkFieldStore(t), Deps{Now: func() time.Time { return testNow }}))
 	h := &harness{t: t, m: m} // My Tasks
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
@@ -482,6 +493,7 @@ func TestEditFieldsNotOneProject(t *testing.T) {
 
 // With no marks, $ changes the selected task as its detail view does: no confirmation.
 func TestEditFieldsOfSelectedTask(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.m.selectInList("t4")
 	h.editFields("作業ステータス")
@@ -506,6 +518,7 @@ func TestEditFieldsOfSelectedTask(t *testing.T) {
 // While grouped by a field, m (and its menu entry) changes the field's value: the board's
 // columns that H / L move to; with marks, after the confirmation.
 func TestMoveWhileGroupedByField(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.chooseGroup("作業ステータス")
 	if a, ok := mustAvailable(h.m, "m"); !ok || a.label != "「作業ステータス」の値を変更（グループ分け中）" {
@@ -556,6 +569,7 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 
 // While grouped by assignee, m changes the assignee; by sections, it moves as before.
 func TestMoveWhileGroupedByAssigneeOrSection(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	if a, _ := mustAvailable(h.m, "m"); a.label != "セクションを移動" {
 		t.Fatalf("label = %q", a.label)
@@ -580,6 +594,7 @@ func shiftKey(code rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: code, Mo
 // J / K (shift+↓ / shift+↑) mark the selected task and the one moved to; a marked task
 // stays marked.
 func TestMarkRange(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil) // 家具: t1; 手続き: t2 t3 t4
 	h.m.selectInList("t1")
 	h.key("J", "J")
@@ -605,6 +620,7 @@ func TestMarkRange(t *testing.T) {
 
 // ctrl+v (space &) marks every shown task of the selected task's group, or unmarks them all.
 func TestMarkGroup(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.m.selectInList("t3")
 	ctrlV := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
@@ -635,6 +651,7 @@ func TestMarkGroup(t *testing.T) {
 }
 
 func TestGroupRows(t *testing.T) {
+	t.Parallel()
 	task := func() row { return row{task: &store.TaskSummary{}} }
 	rows := []row{{note: true, header: "説明"}, task(), {header: "A"}, task(), task(), {header: "B"}, {header: "C"}, task()}
 	for _, c := range []struct{ i, start, end int }{
@@ -647,6 +664,7 @@ func TestGroupRows(t *testing.T) {
 }
 
 func TestReasonKind(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"タスク 123 はこのプロジェクトに入っていません":               "タスクはこのプロジェクトに入っていません",
 		"開始日 (2026-11-20) が期日 (2026-11-10) より後です": "開始日が期日より後です",

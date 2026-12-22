@@ -23,6 +23,7 @@ func bigNotes() string {
 }
 
 func TestApprovalDiffRowsCap(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 30)
 	ins := func(n int, text string) []textdiff.Line {
 		out := make([]textdiff.Line, n)
@@ -60,6 +61,7 @@ func TestApprovalDiffRowsCap(t *testing.T) {
 // again (a change of what it holds that was not read again is not seen), a new width or
 // a value read again does.
 func TestApprovalViewLinesKept(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 30)
 	big := bigNotes()
 	v := &approvalView{sc: readmodel.ApprovalScreen{Entries: []readmodel.ApprovalEntry{{
@@ -105,6 +107,7 @@ func overLimitNotes() string {
 
 // Through the overlay: a huge note of an agent is read and drawn below the list, cut.
 func TestApprovalPreviewHugeValue(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
 		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"notes": overLimitNotes()}, testNow)

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,13 +26,8 @@ import (
 // Japanese of its own (the data is shown as it is).
 func asciiStore(t *testing.T) *store.Store {
 	t.Helper()
-	isolateDirs(t)
 	ctx := context.Background()
-	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := newStore(t)
 	ref := func(gid, name string) *asana.Ref { return &asana.Ref{GID: gid, Name: name} }
 	must := func(err error) {
 		t.Helper()
@@ -98,6 +92,7 @@ func footerOf(s string) string {
 // In English, the main screens fit 80x24, have no Japanese, and the footer's hints are
 // not cut (#184).
 func TestTUIEnglishScreensFit(t *testing.T) {
+	t.Parallel()
 	const w, h = 80, 24
 	screens := map[string]func(hs *harness){
 		"list":     func(hs *harness) {},
@@ -122,6 +117,7 @@ func TestTUIEnglishScreensFit(t *testing.T) {
 // The calendar's weekdays are written whole in both languages (design 6 章: the English
 // ones are 3 columns, the Japanese 2).
 func TestTUICalendarWeekdays(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		l    i18n.Lang
 		want []string
@@ -147,6 +143,7 @@ func TestTUICalendarWeekdays(t *testing.T) {
 // In English, every page of the menu fits 80x24 without Japanese, and every entry is
 // on a page with its label whole (#184).
 func TestTUIEnglishMenuFits(t *testing.T) {
+	t.Parallel()
 	const w, h = 80, 24
 	hs := openList(t, i18n.En, w, h)
 	entries := hs.m.available()
@@ -180,6 +177,7 @@ func openBulk(t *testing.T, w, h int, ids ...string) *harness {
 // In English, the bulk change's confirmation, the field list and the choosers for the
 // marked tasks fit 80x24 without Japanese (#184, tasks 8.2).
 func TestTUIEnglishBulkScreensFit(t *testing.T) {
+	t.Parallel()
 	const w, h = 80, 24
 	cases := map[string]struct {
 		open func(hs *harness)
@@ -208,6 +206,7 @@ func TestTUIEnglishBulkScreensFit(t *testing.T) {
 // The question is said again with the count of the tasks still in the list (one task:
 // the singular), and the tasks left out are not asked about.
 func TestTUIEnglishBulkAskCountRestated(t *testing.T) {
+	t.Parallel()
 	hs := openBulk(t, 100, 24, "t1", "t2", "t3")
 	hs.key("x")
 	if f := hs.footer(); !strings.Contains(f, "Complete 3 tasks (y/n)") {
@@ -232,6 +231,7 @@ func TestTUIEnglishBulkAskCountRestated(t *testing.T) {
 
 // A bulk chooser's title says the count of the tasks still in the list as well.
 func TestTUIEnglishBulkChooserTitleRestated(t *testing.T) {
+	t.Parallel()
 	hs := openBulk(t, 100, 24, "t1", "t2", "t3")
 	hs.key("@")
 	if !strings.Contains(hs.screen(), "3 tasks") {
@@ -245,6 +245,7 @@ func TestTUIEnglishBulkChooserTitleRestated(t *testing.T) {
 
 // Choosing the assignee marked "(me)" puts the name only in the sentence.
 func TestTUIEnglishBulkAssigneeMeIsNameOnly(t *testing.T) {
+	t.Parallel()
 	hs := openBulk(t, 100, 24, "t4")
 	hs.key("@")
 	var labels []string
@@ -277,6 +278,7 @@ func TestTUIEnglishBulkAssigneeMeIsNameOnly(t *testing.T) {
 // Every prompt, with its hint, fits 80x24 in English and has no Japanese; so do the
 // prompts of adding a task (Asana and local).
 func TestTUIEnglishPromptsFit(t *testing.T) {
+	t.Parallel()
 	const w, h = 80, 24
 	for kind := range promptTexts {
 		name := "prompt " + strconv.Itoa(int(kind))
@@ -324,6 +326,7 @@ func dropLines(s, with string) string {
 
 // The line of keys of a chooser is in the display language.
 func TestTUIEnglishPickerKeysLine(t *testing.T) {
+	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1")
 	hs.key("@")
 	checkScreen(t, "chooser", hs.screen(), 80)
@@ -331,6 +334,7 @@ func TestTUIEnglishPickerKeysLine(t *testing.T) {
 
 // The due date chooser (and its choices) is in the display language.
 func TestTUIEnglishDueChooser(t *testing.T) {
+	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1", "t2")
 	hs.key(" ", "d")
 	if hs.m.picker == nil || hs.m.picker.kind != pickDue {
@@ -342,6 +346,7 @@ func TestTUIEnglishDueChooser(t *testing.T) {
 // Failures of one reason are counted together in English too, with or without the gid of
 // the task or a date in the reason.
 func TestReasonKindEnglish(t *testing.T) {
+	t.Parallel()
 	a := reasonKind("task 1200 is not in this project")
 	b := reasonKind("task 99 is not in this project")
 	if a != b || strings.Contains(a, "1200") || i18n.HasJapanese(a) {
@@ -367,6 +372,7 @@ func TestReasonKindEnglish(t *testing.T) {
 // The failures of a bulk change are counted by reason in English, and the status line has
 // no Japanese and does not carry the dates.
 func TestTUIEnglishBulkFailureCounted(t *testing.T) {
+	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1", "t2", "t3")
 	hs.menu("$")
 	p := hs.m.picker
@@ -410,6 +416,7 @@ func TestTUIEnglishBulkFailureCounted(t *testing.T) {
 // Sections, tags, dependencies and the question to the agent, in English: 80x24, no
 // Japanese.
 func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
+	t.Parallel()
 	const w, h = 80, 24
 	t.Run("new section", func(t *testing.T) {
 		hs := openList(t, i18n.En, w, h)
@@ -509,6 +516,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 // An English screen's editor file takes 完了 / 未完了 for completed, whichever the file
 // was written with.
 func TestTUIEnglishEditFileTakesJapaneseCompleted(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		word string
 		want bool
@@ -667,6 +675,7 @@ func checkScreenWhole(t *testing.T, name, s string, w int) {
 // requests of a task and what hangs on it on this computer (its sections, the ; screen, ⌂
 // Progress) fit 80x24 whole and have no Japanese (#184 段 9).
 func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
+	t.Parallel()
 	const w, h = 80, 24
 	st := projectStore(t)
 	screens := []struct {
@@ -731,6 +740,7 @@ func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
 // The confirmation of changing a field of marked GitHub items is said with their count, in
 // either language (段 8's counted texts; #184 段 9).
 func TestTUIGitHubBulkAskCounted(t *testing.T) {
+	t.Parallel()
 	st := projectStore(t)
 	for _, c := range []struct {
 		l          i18n.Lang

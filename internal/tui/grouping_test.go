@@ -116,6 +116,7 @@ func (h *harness) fieldValue(task, field string) any {
 // Grouping by an enum field: the list's headers and the board's columns are its options in
 // Asana's order, a disabled option only while a task has it, and 未設定 last.
 func TestGroupByFieldListAndBoard(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	if got := h.headers(); !slices.Equal(got, []string{"家具", "手続き"}) {
 		t.Fatalf("by default the list is grouped by section: %v", got)
@@ -157,6 +158,7 @@ func TestGroupByFieldListAndBoard(t *testing.T) {
 // The choice is per project and kept in the store: a new TUI on the same store groups the
 // project the same way.
 func TestGroupByIsRemembered(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("担当者")
@@ -176,6 +178,7 @@ func TestGroupByIsRemembered(t *testing.T) {
 // H / L on the board grouped by a field change the value through the outbox; a disabled
 // option is skipped, and 未設定 clears it.
 func TestBoardMovesChangeFieldValue(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("作業ステータス")
@@ -216,6 +219,7 @@ func TestBoardMovesChangeFieldValue(t *testing.T) {
 
 // H / L on the board grouped by assignee change the assignee.
 func TestBoardMovesChangeAssignee(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("担当者")
@@ -243,6 +247,7 @@ func TestBoardMovesChangeAssignee(t *testing.T) {
 // A read-only field cannot be chosen; a field removed from the project falls back to
 // sections; renaming a section has nothing to rename in a field's group.
 func TestGroupByRefusesAndFallsBack(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("承認")
@@ -272,6 +277,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 
 // My Tasks is not grouped by what a project chose, and offers no chooser.
 func TestGroupByOnlyInProjects(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWith(t, groupingStore(t))
 	h.key("|")
 	if h.m.picker != nil {
@@ -282,6 +288,7 @@ func TestGroupByOnlyInProjects(t *testing.T) {
 // In the detail of a task, E renames the task's section in the project, whatever the list
 // is grouped by (as before).
 func TestGroupByDetailRenamesTaskSection(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	h.chooseGroup("作業ステータス")
 	h.m.selectInList("t2")
@@ -295,6 +302,7 @@ func TestGroupByDetailRenamesTaskSection(t *testing.T) {
 // While searching, the grouping cannot be chosen (it would not be seen); a choice saved
 // after the user moved to another project says nothing there.
 func TestGroupByNotWhileSearching(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	h.m.search.query = "契約"
 	h.key("|")
@@ -311,6 +319,7 @@ func TestGroupByNotWhileSearching(t *testing.T) {
 
 // The color dot is styled on its own: the text after it keeps the header's style.
 func TestWithDotKeepsStyle(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	style := h.m.st.sectionHeader.Bold(true)
 	out := withDot(style, "▾ ● 未着手", "red")
@@ -329,6 +338,7 @@ func TestWithDotKeepsStyle(t *testing.T) {
 // Issue #231: after a 402 to the project's field settings, the chooser says why it offers
 // no field; without one it says nothing of the plan.
 func TestGroupByChooserPlanRefused(t *testing.T) {
+	t.Parallel()
 	for _, refused := range []bool{true, false} {
 		st, ctx := fixtureStore(t), context.Background()
 		if err := st.ReplaceProjectCustomFields(ctx, "p1", nil); err != nil {

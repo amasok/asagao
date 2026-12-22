@@ -67,6 +67,7 @@ func collect(t *testing.T, cmd tea.Cmd) []tea.Msg {
 }
 
 func TestApprovalSplitTable(t *testing.T) {
+	t.Parallel()
 	type want struct{ top, per int }
 	none := want{}
 	for _, c := range []struct {
@@ -110,6 +111,7 @@ func TestApprovalSplitTable(t *testing.T) {
 // The screens of 32, 24 and 18 lines: two lines an approval above and the preview below,
 // one line an approval, and not split.
 func TestApprovalSplitScreens(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	s := h.screen()
 	for _, want := range []string{"┃ ログイン画面の文言を直す", "┃   mcp:claude · ", "│ 転居届を出す", "変更の中身  ログイン画面の文言を直す",
@@ -137,6 +139,7 @@ func TestApprovalSplitScreens(t *testing.T) {
 // The preview has the lines of the screen: who wrote it, the task by Asana's name and gid
 // (not the name the approval gives it), the warnings and the fingerprint.
 func TestApprovalPreviewSameLines(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 120, 60)
 	s := h.screen()
 	for _, want := range []string{"書き手 mcp:claude", "タスク  ソファを買う (t1)", "⚠ Asana を読めませんでした", "この名前には承認待ちの変更があります", "指紋 "} {
@@ -152,6 +155,7 @@ func TestApprovalPreviewSameLines(t *testing.T) {
 // Each thing that shows another approval below reads its preview, and none stays stuck
 // reading.
 func TestApprovalPreviewTriggers(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.previewLoaded("open")
 	h.key("j")
@@ -183,6 +187,7 @@ func TestApprovalPreviewTriggers(t *testing.T) {
 
 // Holding j reads only the approval it stops on.
 func TestApprovalPreviewOneReadForManyKeys(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	h.m.forgetPreviews()
 	var ticks []tea.Msg
@@ -212,6 +217,7 @@ func TestApprovalPreviewOneReadForManyKeys(t *testing.T) {
 
 // Moving while one is read: the one the cursor is on is read after it.
 func TestApprovalPreviewMovedWhileRead(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	h.m.forgetPreviews()
 	tick := h.m.wantPreview(true)
@@ -233,6 +239,7 @@ func TestApprovalPreviewMovedWhileRead(t *testing.T) {
 // J/K and the page keys scroll the preview; enter opens it full screen without reading it
 // again.
 func TestApprovalPreviewKeys(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 80, 24)
 	h.screen()
 	p := h.previewLoaded("open")
@@ -270,6 +277,7 @@ func TestApprovalPreviewKeys(t *testing.T) {
 // stale one, not one whose content changed; with approvals chosen with space, their
 // screens one by one as before.
 func TestApprovalPreviewApproveGuards(t *testing.T) {
+	t.Parallel()
 	press := func(h *harness) tea.Cmd {
 		_, cmd := h.m.Update(keyMsg("a"))
 		return cmd
@@ -326,6 +334,7 @@ func TestApprovalPreviewApproveGuards(t *testing.T) {
 // Read again with another approval under the cursor (the one above it is gone): a single a
 // does not approve it; a key that chooses it and its drawing does.
 func TestApprovalPreviewArmedAfterShift(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.key("j")
 	h.screen()
@@ -351,6 +360,7 @@ func TestApprovalPreviewArmedAfterShift(t *testing.T) {
 // Without colors, the changes are told by marks: the lines an added line wraps to start
 // with +, and an agent's value with the marks in it is not marked.
 func TestApprovalDiffNoColor(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 30)
 	h.m.noColor = true
 	long := strings.Repeat("足した行の続き", 20)
@@ -392,6 +402,7 @@ func TestApprovalDiffNoColor(t *testing.T) {
 // An agent's value with controls, a bidi override, and 5,001 lines: shown as their code,
 // and the preview is read and drawn (whole, as it is too big to compare).
 func TestApprovalPreviewHostileValues(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	var b strings.Builder
 	for i := range 5001 {

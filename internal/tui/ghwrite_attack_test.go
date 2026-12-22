@@ -76,6 +76,7 @@ func (h *harness) nonGitHubOps() []string {
 
 // More than 50 marked: refused with nothing queued; exactly 50 goes.
 func TestAttackGitHubBulkLimit(t *testing.T) {
+	t.Parallel()
 	h := bigHarness(t, 51, true)
 	h.openGitHubProject("amasok/1")
 	_ = h.m.toggleMarkAll()
@@ -109,6 +110,7 @@ func TestAttackGitHubBulkLimit(t *testing.T) {
 }
 
 func TestAttackGitHubBulkRefusalBoundaries(t *testing.T) {
+	t.Parallel()
 	mk := func(n int, project string) []readmodel.TaskSummary {
 		out := make([]readmodel.TaskSummary, n)
 		for i := range out {
@@ -138,6 +140,7 @@ func TestAttackGitHubBulkRefusalBoundaries(t *testing.T) {
 
 // A Project only read: marks, m, $, H/L, enter give no mark and no entry, whatever route.
 func TestAttackReadOnlyProjectWritesNothing(t *testing.T) {
+	t.Parallel()
 	h, st, _ := newGitHubHarnessWith(t, 180, 40, false)
 	h.openGitHubProject("amasok/1")
 	_ = h.m.toggleMarkAll()
@@ -186,6 +189,7 @@ func TestAttackReadOnlyProjectWritesNothing(t *testing.T) {
 // A search mixing Asana's tasks with GitHub's items (in a writable Project's scope): GitHub
 // items are never marked, so Asana's bulk changes and $ cannot reach them.
 func TestAttackMixedSearchNeverMarksGitHub(t *testing.T) {
+	t.Parallel()
 	h, st, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.key("/")
@@ -227,6 +231,7 @@ func TestAttackMixedSearchNeverMarksGitHub(t *testing.T) {
 // In a writable Project's list, Asana's bulk keys on marked GitHub items do nothing to them
 // beyond fields: no complete/delete/assign entry for gh: items.
 func TestAttackMarkedGitHubItemsGetNoAsanaWrites(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1", "gh:PVTI_3")
@@ -251,6 +256,7 @@ func TestAttackMarkedGitHubItemsGetNoAsanaWrites(t *testing.T) {
 // Marks of different Projects cannot be mixed: marks are kept per list; after switching to
 // another Project the marks do not follow.
 func TestAttackMarksDoNotFollowToAnotherProject(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1")
@@ -268,6 +274,7 @@ func TestAttackMarksDoNotFollowToAnotherProject(t *testing.T) {
 // Control characters in option and field names, and in a typed text, never reach the
 // screen, the status line or a chooser.
 func TestAttackGitHubControlCharacters(t *testing.T) {
+	t.Parallel()
 	h := bigHarness(t, 3, true)
 	h.openGitHubProject("amasok/1")
 	check := func(where string) {
@@ -319,6 +326,7 @@ func TestAttackGitHubControlCharacters(t *testing.T) {
 
 // A text typed with control characters or too long is refused: nothing queued.
 func TestAttackGitHubTextValueRefused(t *testing.T) {
+	t.Parallel()
 	for name, v := range map[string]string{
 		"escape":  "a\x1b[31mb",
 		"newline": "a\nb",
@@ -348,6 +356,7 @@ func TestAttackGitHubTextValueRefused(t *testing.T) {
 
 // Marks then m choosing 未設定 clears the field of every marked item, asking first.
 func TestAttackGitHubBulkClear(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1", "gh:PVTI_3")
@@ -376,6 +385,7 @@ func TestAttackGitHubBulkClear(t *testing.T) {
 
 // H on the first column and L on the last do nothing (no entry, no panic).
 func TestAttackGitHubBoardEdges(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.key("v")
@@ -412,6 +422,7 @@ func TestAttackGitHubBoardEdges(t *testing.T) {
 // ↑ is on the changed field only; the cursor of the chooser is on the current value (by
 // the option's id), and the chooser of several items has no "いま".
 func TestAttackGitHubMarkersAndNow(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 200, 60, true)
 	h.openGitHubItemField("gh:PVTI_1", "Status")
 	h.key("enter")
@@ -464,6 +475,7 @@ func TestAttackGitHubMarkersAndNow(t *testing.T) {
 
 // A hand-built detail whose fields carry no id (cannot be changed) are not chosen.
 func TestAttackGitHubFieldWithoutIDNotChosen(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 200, 60, true)
 	h.openGitHubItemField("gh:PVTI_1", "Status")
 	for _, it := range h.m.detail.items {
@@ -476,6 +488,7 @@ func TestAttackGitHubFieldWithoutIDNotChosen(t *testing.T) {
 // The outbox: a failed GitHub entry with R is requeued; l on a conflict keeps ours; nothing
 // of GitHub's entries is shown with control characters.
 func TestAttackGitHubOutboxResolve(t *testing.T) {
+	t.Parallel()
 	h, st, _ := newGitHubHarnessWith(t, 200, 40, true)
 	ctx := context.Background()
 	h.openGitHubItemField("gh:PVTI_1", "Status")
@@ -521,6 +534,7 @@ func TestAttackGitHubOutboxResolve(t *testing.T) {
 // Why GitHub's sends wait is not shown when the outbox has none of GitHub's entries, and
 // the reason is a single line without control characters.
 func TestAttackGitHubHeldLine(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 200, 40, true)
 	h.m.noteGitHubPush(&readmodel.PushResult{Held: readmodel.HeldScope, HeldUntil: "x\x1b]52;c;a\x07\ny"})
 	h.key("!")

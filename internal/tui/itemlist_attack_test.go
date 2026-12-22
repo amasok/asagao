@@ -12,6 +12,7 @@ import (
 // Moving down and up a list drawn as items, in short terminals, two lines or one: the chosen
 // item (the thick bar) is always on the screen, and the offset stays inside the rows.
 func TestItemListsKeepChosenVisible(t *testing.T) {
+	t.Parallel()
 	type mk func(t *testing.T) *harness
 	cases := map[string]mk{
 		"awaiting": func(t *testing.T) *harness {

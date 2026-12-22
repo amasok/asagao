@@ -19,6 +19,7 @@ import (
 // approvalSplit never gives a pane that leaves the one below too small, nor more rows than
 // there are approvals, for any size.
 func TestAttackApprovalSplitProperty(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(3))
 	for i := 0; i < 20000; i++ {
 		termH, overlayH, items := r.Intn(120)-10, r.Intn(120)-10, r.Intn(30)
@@ -82,6 +83,7 @@ func manyApprovals(t *testing.T, n int) (*harness, []string) {
 
 // A single a on the armed approval sends it; a second a, before the answer, sends nothing.
 func TestAttackApproveTwiceSendsOnce(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.screen()
 	_, first := h.m.Update(keyMsg("a"))
@@ -100,6 +102,7 @@ func TestAttackApproveTwiceSendsOnce(t *testing.T) {
 
 // The 5-minute limit: exactly 5 minutes old is approved, one nanosecond more is read again.
 func TestAttackApprovePreviewAgeBoundary(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		age  time.Duration
 		sent bool
@@ -123,6 +126,7 @@ func TestAttackApprovePreviewAgeBoundary(t *testing.T) {
 // After the approval under the cursor is discarded, the cursor lands on another one: one a
 // does not approve it. Likewise when the list is read again with it gone while armed.
 func TestAttackArmedDoesNotCarryOver(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.screen()
 	h.key("d", "y") // discards the first; the cursor is on the second
@@ -136,6 +140,7 @@ func TestAttackArmedDoesNotCarryOver(t *testing.T) {
 // Armed on one approval, a reload that puts the cursor on the same row but another approval
 // (the list shifted under it) does not keep it armed.
 func TestAttackArmedShiftedUnderCursor(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.screen()
 	if h.m.apv.armed != tuiApvID {
@@ -152,6 +157,7 @@ func TestAttackArmedShiftedUnderCursor(t *testing.T) {
 
 // Not split (under 20 lines): a does not approve straight from a list: it opens the screen.
 func TestAttackApproveNotSplit(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 100, 18)
 	h.key("a")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
@@ -173,6 +179,7 @@ func TestAttackApproveNotSplit(t *testing.T) {
 // Mashing j over many approvals reads once, the one it stops on; closing the overlay with a
 // tick or an answer still on its way reads and draws nothing.
 func TestAttackManyKeysOneRead(t *testing.T) {
+	t.Parallel()
 	h, ids := manyApprovals(t, 8)
 	h.m.forgetPreviews()
 	var ticks []tea.Msg
@@ -201,6 +208,7 @@ func TestAttackManyKeysOneRead(t *testing.T) {
 }
 
 func TestAttackTickAfterClose(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	h.m.forgetPreviews()
 	cmd := h.m.wantPreview(true)
@@ -223,6 +231,7 @@ func TestAttackTickAfterClose(t *testing.T) {
 // A prepared answer for an approval that is gone, or arrives after the overlay was closed,
 // does nothing and does not panic.
 func TestAttackPreparedAnswerStray(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	h.send(approvalPreparedMsg{id: "apv_nope", preview: true, loadSeq: 99})
 	h.key("esc")
@@ -234,6 +243,7 @@ func TestAttackPreparedAnswerStray(t *testing.T) {
 // Values with the marks of a difference and arrows, with colors: nothing wider than the
 // screen, nothing passed to the terminal; and 5,001 lines do not stretch the screen.
 func TestAttackPreviewScreenWidthsAndMarks(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	var b strings.Builder
 	for i := range 5001 {
@@ -266,6 +276,7 @@ func TestAttackPreviewScreenWidthsAndMarks(t *testing.T) {
 
 // With no color, a changed value is told by marks even where the value has the marks.
 func TestAttackNoColorMarksOwn(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 30)
 	h.m.noColor = true
 	got := ansi.Strip(strings.Join(h.m.changeLines([]fieldChange{{label: "名前", before: "a {+x+} → b", after: "a {+x+} → c"}}, 100), "\n"))

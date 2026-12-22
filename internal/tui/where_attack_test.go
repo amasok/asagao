@@ -45,6 +45,7 @@ func hasBadge(s string) bool {
 }
 
 func TestWhereAttackKeptOnLocalProjectAndBack(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.chooseWhere(whereAsana)
 	h.openDeskProject("作業メモ")
@@ -71,6 +72,7 @@ func TestWhereAttackKeptOnLocalProjectAndBack(t *testing.T) {
 }
 
 func TestWhereAttackInboxAndRecent(t *testing.T) {
+	t.Parallel()
 	h, _ := inboxHarness(t, store.InboxState{Status: store.InboxOK})
 	h.m.list.where = whereLocal
 	for _, k := range []scopeKind{scopeInbox, scopeRecent} {
@@ -93,6 +95,7 @@ func TestWhereAttackInboxAndRecent(t *testing.T) {
 }
 
 func TestWhereAttackSavedSearch(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.chooseWhere(whereLocal)
 	h.m.list.saved = &readmodel.SavedSearch{Name: "全部"}
@@ -118,6 +121,7 @@ func TestWhereAttackSavedSearch(t *testing.T) {
 }
 
 func TestWhereAttackGitHubProject(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarness(t, 160, 40)
 	h.m.list.where = whereLocal
 	h.openGitHubProject("amasok/1")
@@ -141,6 +145,7 @@ func TestWhereAttackGitHubProject(t *testing.T) {
 }
 
 func TestWhereAttackSearchGitHubItems(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarness(t, 160, 40)
 	h.m.search.query = "を"
 	h.run(h.m.loadTasks())
@@ -172,6 +177,7 @@ func TestWhereAttackSearchGitHubItems(t *testing.T) {
 }
 
 func TestWhereAttackSearchAsanaOnlyDropsLocalProject(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.m.search.query = "タスク"
 	h.run(h.m.loadTasks())
@@ -189,6 +195,7 @@ func TestWhereAttackSearchAsanaOnlyDropsLocalProject(t *testing.T) {
 }
 
 func TestWhereAttackCalendarScopes(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.m.mode = viewCalendar
 	h.m.cal.day = testNow
@@ -234,6 +241,7 @@ func TestWhereAttackCalendarScopes(t *testing.T) {
 
 // With Asana only in a search, what Asana found is added (only local only leaves it out).
 func TestWhereAttackSearchAsanaOnlyAddsFound(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.m.search.query = "の"
 	h.chooseWhere(whereAsana)
@@ -245,6 +253,7 @@ func TestWhereAttackSearchAsanaOnlyAddsFound(t *testing.T) {
 }
 
 func TestWhereAttackCalendarDayList(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.m.mode = viewCalendar
 	h.m.cal.day = time.Date(2026, 11, 10, 0, 0, 0, 0, testNow.Location())
@@ -283,6 +292,7 @@ func TestWhereAttackCalendarDayList(t *testing.T) {
 }
 
 func TestWhereAttackViewMarks(t *testing.T) {
+	t.Parallel()
 	h, f := whereAttackHarness(t, i18n.Ja,
 		readmodel.SavedView{Project: "1001", Name: "手元", Where: "local"},
 		readmodel.SavedView{Project: "1001", Name: "ふつう"})
@@ -320,6 +330,7 @@ func TestWhereAttackViewMarks(t *testing.T) {
 }
 
 func TestWhereAttackPickerCursorAndHeaders(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	for _, w := range []listWhere{whereAll, whereLocal, whereAsana} {
 		for st := range filterCount {
@@ -348,6 +359,7 @@ func TestWhereAttackPickerCursorAndHeaders(t *testing.T) {
 }
 
 func TestWhereAttackPickerSearch(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.key("f")
 	h.key("/")
@@ -372,6 +384,7 @@ func TestWhereAttackPickerSearch(t *testing.T) {
 }
 
 func TestWhereAttackChooseFilterOddValues(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	before, bw := h.m.list.filter, h.m.list.where
 	for _, v := range []string{"", "where:", "where:github", "where:ALL", "where: local", "status:", "status:99", "status:-1", "status:x", "3", "where:local\x00", "where:asana:local", "status:1 2"} {
@@ -392,6 +405,7 @@ func TestWhereAttackChooseFilterOddValues(t *testing.T) {
 }
 
 func TestWhereAttackEnglish(t *testing.T) {
+	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.En)
 	h.key("f")
 	var labels []string
