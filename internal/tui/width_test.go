@@ -704,7 +704,7 @@ func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
 			hs.selectTask("t1")
 			hs.key("enter")
 			hs.reachItem(itemPull)
-			hs.key("enter")
+			hs.key("enter") // (the pull request's actions)
 		}},
 		{"pull reviews", "Reviews of o/r#7", func(hs *harness) {
 			hs.selectTask("t1")
@@ -717,9 +717,10 @@ func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
 			hs.selectTask("t1")
 			hs.key(";")
 		}},
-		{"anchor detail", "Local thread", func(hs *harness) {
+		{"anchor detail", "[⌂ Local", func(hs *harness) {
 			hs.selectTask("t1")
-			hs.key("enter", "G")
+			hs.key("enter")
+			hs.showTab(tabLocal)
 		}},
 		{"anchor progress", "Asana tasks with local subtasks", func(hs *harness) { hs.openScopeKind(scopeDeskProgress) }},
 		{"github list", "2 items you cannot see", func(hs *harness) { hs.openGitHubProject("amasok/1") }},

@@ -70,6 +70,10 @@ func (m *Model) outRows() []windowRow {
 		}
 		browser = m.gated("browser", browser)
 	}
+	if w.pull != nil {
+		u := w.pull.URL
+		browser = windowRow{key: "o", label: tWinOpenBrowser.In(l), value: pullRef(*w.pull), act: func(m *Model) tea.Cmd { return m.openURL(u) }}
+	}
 	rows := []windowRow{browser}
 	for _, c := range []struct{ key, value, label, row string }{
 		{"u", copyURL, tCopyRowURL.In(l), tWinCopyURL.In(l)},

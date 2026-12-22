@@ -86,6 +86,7 @@ func TestTUIFieldMismatchEndToEnd(t *testing.T) {
 		}
 	}
 	h.key("enter")
+	h.showTab(tabPulls)
 	if s := h.screen(); !strings.Contains(s, line) {
 		t.Fatalf("no line:\n%s", s)
 	}
@@ -94,6 +95,7 @@ func TestTUIFieldMismatchEndToEnd(t *testing.T) {
 	for _, text := range []string{"o/r#7", "https://github.com/o/r/pull/7/files", "\x00none"} {
 		h := pullHarness(t, pfTUIStore(t, text))
 		h.key("enter")
+		h.showTab(tabPulls)
 		if s := h.screen(); strings.Contains(s, "食い違い") || !strings.Contains(s, "プルリクエスト (1)") {
 			t.Errorf("field %q:\n%s", text, s)
 		}
@@ -113,6 +115,8 @@ func TestTUIFieldMismatchNotSelectable(t *testing.T) {
 	with.key("enter")
 	without := pullHarness(t, pfTUIStore(t, "o/r#7"))
 	without.key("enter")
+	with.showTab(tabPulls)
+	without.showTab(tabPulls)
 	a, b := kinds(with), kinds(without)
 	if len(a) != len(b) {
 		t.Fatalf("items %d vs %d", len(a), len(b))
@@ -174,6 +178,7 @@ func TestTUIFieldMismatchNarrow(t *testing.T) {
 		h := deskHarness(t, st, w, 70)
 		h.key("h", "j", "j", "j", "j", "j", "l")
 		h.key("enter")
+		h.showTab(tabPulls)
 		h.m.detail.pulls.FieldMismatch = &readmodel.PRFieldMismatch{Field: "PR",
 			OnlyLinked:  []string{"https://github.com/o/r/pull/7\x1b[2J"},
 			OnlyInField: []string{"https://github.com/owner/a-long-repository-name/pull/99999", "https://evil\x1b]0;x\x07.example/\x1b[31m"}}

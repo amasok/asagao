@@ -371,7 +371,7 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 	if by != "" {
 		lead = tArriveLeadBy.F(m.lang, by)
 	}
-	return m.newStartArrived(a.want, lead)
+	return tea.Batch(m.dropLocal(), m.newStartArrived(a.want, lead))
 }
 
 // openArrivedApproval opens the approvals as ! does, the cursor to go on id once they are
@@ -470,7 +470,7 @@ func (m *Model) composing() bool {
 		return true // (closing it stops the question and drops its answer)
 	case m.showing(overlayProposals) && m.proposals.confirm, m.showing(overlayChatList) && m.chatList.confirm:
 		return true
-	case m.showing(overlayAnchor) && m.anchorView.space:
+	case m.localShown() && m.anchorView.space:
 		return true
 	}
 	if v := m.apv.screen; v != nil && m.showing(overlayOutbox) {

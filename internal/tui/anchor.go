@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,16 +22,15 @@ import (
 
 // What hangs on an Asana task on this computer (Issue #151, design 8 章): its local-only
 // subtasks and its thread, never sent to Asana. A list row shows them in brief ("⌂ 2/4
-// AI·2分"), the detail in two sections of its own, ; opens them on a screen of their own
-// (overlayAnchor), and the sidebar lists the tasks they hang on (⌂ 進み具合) and those no
-// longer in the cache (⌂ 置き場所が見つからない).
+// AI·2分"), the detail has a tab of its own for them (⌂ ローカル, detailtabs.go; ; opens it
+// over the whole screen), and the sidebar lists the tasks they hang on (⌂ 進み具合) and those
+// no longer in the cache (⌂ 置き場所が見つからない).
 
 const (
-	// detailThreadShown: the detail shows the newest comments of a thread, each cut to
-	// detailThreadLines lines (the ; screen shows them all).
-	detailThreadShown = 2
-	detailThreadLines = 2
-	// anchorTextShown is how many lines of a comment the ; screen shows until enter shows
+	// detailThreadShown is how many comments of the thread are read with the detail, which
+	// only says how many there are (the ⌂ tab reads them all: loadAnchor).
+	detailThreadShown = 1
+	// anchorTextShown is how many lines of a comment the ⌂ tab shows until enter shows
 	// it whole.
 	anchorTextShown = 20
 	// anchorBarCells: the most cells of a row's ■□ bar of 進み具合.
@@ -78,6 +78,9 @@ func (m *Model) anchorMark(a readmodel.DeskAnchorSummary) string {
 	if a.Subtasks > 0 {
 		text = fmt.Sprintf("%s %d/%d", markLocal, a.Done, a.Subtasks)
 	}
+	if a.AwaitingReply && m.verbs() { // (the chip 返事待ち says it: verbChips)
+		return text
+	}
 	if a.AwaitingReply { // its thread awaits the user's reply: "? AI·2分", when the agent asked (Issue #282)
 		return text + " " + m.awaitingAgo(a.AwaitingAt)
 	}
@@ -106,55 +109,6 @@ func (m *Model) detailAnchored() *readmodel.DeskAnchored {
 		return nil
 	}
 	return a
-}
-
-// anchorHeading is the heading of a section of local-only things: ⌂, what, that they are
-// not sent, and the rest (counts, a key), in the local color.
-func (m *Model) anchorHeading(what, rest string, w int) string {
-	text := markLocal + " " + what + " — " + tDeskNotSent.In(m.lang)
-	if rest != "" {
-		text += "  " + rest
-	}
-	return m.st.localHead.Render(ansi.Truncate(text, max(1, w), "…")) + "\n"
-}
-
-// anchoredSubtasksSection is the detail's ⌂ 手元のサブタスク.
-func (m *Model) anchoredSubtasksSection(a readmodel.DeskAnchored, w int) string {
-	if len(a.Subtasks) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("\n" + m.anchorHeading(tAnchorSubtasks.In(m.lang), subtaskCount(a.Subtasks), w))
-	for _, s := range a.Subtasks {
-		b.WriteString(m.anchorSubtaskLine(s, w, false, false) + "\n")
-	}
-	return b.String()
-}
-
-// anchoredThreadSection is the detail's ⌂ 手元の会話: the newest comments, cut.
-func (m *Model) anchoredThreadSection(a readmodel.DeskAnchored, w int) string {
-	if a.CommentsTotal == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("\n" + m.anchorHeading(tAnchorThread.In(m.lang), tAnchorThreadOpen.F(m.lang, a.CommentsTotal, m.actionKey("local_thread")), w))
-	if d := m.detail.task; d != nil && d.AwaitingReply { // the agent's question awaits a reply (Issue #282)
-		b.WriteString(m.st.localText.Render(ansi.Truncate(tAwaitingHead.F(m.lang, m.actionKey("local_thread")), max(1, w), "…")) + "\n")
-	}
-	if older := a.CommentsTotal - len(a.Comments); older > 0 {
-		b.WriteString(m.st.dim.Render(tAnchorOlder.F(m.lang, older)) + "\n")
-	}
-	for _, c := range a.Comments {
-		b.WriteString("  " + m.anchorCommentHeading(c, max(1, w-2), false) + "\n")
-		lines, more := m.anchorTextLines(c.TextMD, max(4, w-2), detailThreadLines)
-		if more && len(lines) > 0 {
-			lines[len(lines)-1] = ansi.Truncate(lines[len(lines)-1]+" …", max(4, w-2), "…")
-		}
-		for _, l := range lines {
-			b.WriteString("  " + l + "\n")
-		}
-	}
-	return b.String()
 }
 
 func subtaskCount(subs []readmodel.TaskSummary) string {
@@ -262,10 +216,22 @@ func textHead(s string, lines, runes int) (string, bool) {
 	return s, false
 }
 
-// --- the ; screen ---
+// --- the ⌂ tab ---
 
-// anchorScreen is the state of the ; screen (overlayAnchor).
+// anchorBack is what was shown when ; opened the ⌂ tab over the whole screen.
+type anchorBack struct {
+	gid    string // the task shown ("": none)
+	tab    detailTab
+	cursor int
+	zoom   bool
+	focus  pane
+	stack  []string
+	pinned bool
+}
+
+// anchorScreen is the state of the ⌂ tab of the detail (tabLocal).
 type anchorScreen struct {
+	back      *anchorBack // where ;, esc and q go back to (nil: opened by turning the tabs)
 	gid, name string
 	data      readmodel.DeskAnchored
 	found     bool // the Asana task is in the cache
@@ -288,7 +254,7 @@ type anchorLoadedMsg struct {
 
 // anchorReady: ; is offered for an Asana task (not a local-only one, nor GitHub's).
 func (m *Model) anchorReady() bool {
-	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.currentScope().kind.deskList() {
+	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.deskListActions() {
 		return false
 	}
 	t := m.actionTask()
@@ -303,11 +269,228 @@ func (m *Model) openAnchorOfTask() tea.Cmd {
 	return m.openAnchor(t.GID, desk.OneLine(t.Name))
 }
 
-// openAnchor opens the ; screen of Asana task g (named name until it is read).
+// localShown reports whether the detail shows the ⌂ tab.
+func (m *Model) localShown() bool {
+	return m.detail.task != nil && m.shownTab() == tabLocal && m.anchorView.gid == m.detail.task.GID
+}
+
+// localFocused reports whether the keys go to the ⌂ tab.
+func (m *Model) localFocused() bool { return m.inDetail() && m.localShown() }
+
+// openAnchor opens the ⌂ tab of Asana task g over the whole screen (named name until it is
+// read). A task that is not in the cache has only that tab (detail.bare).
 func (m *Model) openAnchor(g, name string) tea.Cmd {
-	m.openOverlay(overlayAnchor)
-	m.anchorView = anchorScreen{gid: g, name: name, follow: true}
+	m.overlay = overlayNone
+	back := &anchorBack{tab: m.detail.tab, cursor: m.detail.cursor, zoom: m.zoom, focus: m.focus, stack: m.detail.stack, pinned: m.detail.pinned}
+	if m.detail.task != nil {
+		back.gid = m.detail.task.GID
+	}
+	if m.localShown() && m.anchorView.back != nil {
+		back = m.anchorView.back
+	}
+	var cmd tea.Cmd
+	if d := m.detail.task; d == nil || d.GID != g || m.detailGID() != g {
+		m.detail.stack, m.detail.pinned = []string{g}, true
+		m.detail.task, m.detail.bare = &readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: g, Name: name}}, true
+		m.detail.pulls, m.detail.gh, m.detail.anchored = app.TaskPullsView{}, nil, readmodel.DeskAnchored{}
+		cmd = m.loadDetail(g)
+	}
+	m.zoom, m.focus = true, paneDetail
+	m.detail.tab, m.detail.cursor = tabLocal, 0
+	m.refreshDetailView()
+	open := m.enterLocalTab(g, name)
+	m.anchorView.back = back
+	return tea.Batch(cmd, open)
+}
+
+// enterLocalTab reads what the ⌂ tab of Asana task g shows, its newest comment selected.
+func (m *Model) enterLocalTab(g, name string) tea.Cmd {
+	m.anchorView = anchorScreen{gid: g, name: desk.OneLine(name), follow: true}
 	return m.loadAnchor(g)
+}
+
+// leaveLocal is ;, esc or q on the ⌂ tab: back to what ; left; when the tabs were turned to
+// it, ; turns to 項目 and the others leave the detail.
+func (m *Model) leaveLocal(key string) tea.Cmd {
+	b := m.anchorView.back
+	if b == nil {
+		if key == cmdCloseScreen && !m.detail.bare {
+			return m.showDetailTab(tabFields)
+		}
+		return m.back(key)
+	}
+	was := m.detail.task.GID
+	m.zoom, m.focus, m.detail.stack, m.detail.pinned = b.zoom, b.focus, b.stack, b.pinned
+	m.detail.tab, m.detail.cursor, m.detail.bare = b.tab, b.cursor, false
+	m.anchorView.back = nil
+	if b.gid != "" && b.gid != m.detailGID() && (b.zoom || b.focus == paneDetail) { // (it left the list meanwhile: holdLocal)
+		m.detail.stack, m.detail.pinned = []string{b.gid}, true
+	}
+	if m.detailGID() != was {
+		m.detail.task = nil // (read again below)
+		if b.gid == m.detailGID() && b.tab != tabLocal {
+			m.detail.backGID, m.detail.backTab = b.gid, b.tab
+		}
+	}
+	m.refreshDetailView()
+	return m.reloadShown() // (the row's mark, the detail)
+}
+
+// holdLocal keeps the detail on the task whose ⌂ tab has the keys when the list, read again,
+// no longer selects it (someone else completed it): the next key must not reach another task.
+func (m *Model) holdLocal() {
+	if !m.localFocused() {
+		return
+	}
+	g := m.detail.task.GID
+	if t := m.selectedTask(); t != nil && t.GID == g && len(m.detail.stack) == 0 {
+		return
+	}
+	if len(m.detail.stack) == 0 {
+		m.detail.stack = []string{g}
+	}
+	m.detail.pinned = true
+}
+
+// dropLocal closes the ⌂ tab, and lets go of the task the detail was held on, before moving
+// to another place (moveTo): the detail is the list's again.
+func (m *Model) dropLocal() tea.Cmd {
+	local := m.localShown()
+	if !local && !m.detail.pinned {
+		return nil
+	}
+	if b := m.anchorView.back; local && b != nil {
+		m.zoom, m.focus = b.zoom, b.focus
+	}
+	m.anchorView.back = nil
+	m.resetDetailNav()
+	m.detail.tab = tabFields
+	var cmd tea.Cmd
+	if g := m.detailGID(); m.detail.task != nil && m.detail.task.GID != g {
+		m.detail.task, m.detail.bare = nil, false
+		if g != "" {
+			cmd = m.loadDetail(g)
+		}
+	}
+	m.refreshDetailView()
+	return cmd
+}
+
+// letGoDetail has the detail beside the list follow it again, once the keys left the task it
+// was held on (holdLocal).
+func (m *Model) letGoDetail() tea.Cmd {
+	if !m.detail.pinned || m.zoom || m.focus == paneDetail {
+		return nil
+	}
+	m.resetDetailNav()
+	if t := m.selectedTask(); t != nil {
+		return m.loadDetail(t.GID)
+	}
+	m.detail.task, m.detail.bare = nil, false
+	m.refreshDetailView()
+	return nil
+}
+
+// anchorAddRefused reports whether nothing can be added: the task is not in the cache.
+func (m *Model) anchorAddRefused() bool {
+	if v := &m.anchorView; !v.loaded || v.found {
+		return false
+	}
+	m.status = tLocalNoAdd.In(m.lang)
+	return true
+}
+
+// localVerbs are the actions that act on what the ⌂ tab has selected, whatever key or window
+// they come from: nothing done there is ever sent to Asana but by m, after its question.
+var localVerbs = map[string]bool{"add_task": true, "add_subtask": true, "comment": true, "comment_editor": true, "complete": true,
+	"edit": true, "delete_task": true, "move_to": true, "move": true, "send_to_asana": true, "local_thread": true}
+
+// localVerb runs action id on the ⌂ tab (ok false: not there, or not one of localVerbs).
+func (m *Model) localVerb(id string) (tea.Cmd, bool) {
+	if !localVerbs[id] || !m.inDetail() || m.shownTab() != tabLocal {
+		return nil, false
+	}
+	if !m.localShown() { // (another task's was read: never the Asana task's instead)
+		return m.enterLocalTab(m.detail.task.GID, m.detail.task.Name), true
+	}
+	v, l := &m.anchorView, m.lang
+	s, c := m.anchorItem(v.cursor)
+	none := func() (tea.Cmd, bool) {
+		if s == nil && c == nil {
+			m.status = tLocalChooseFirst.In(l)
+		}
+		return nil, true
+	}
+	switch id {
+	case "add_task", "add_subtask":
+		if m.anchorAddRefused() {
+			return nil, true
+		}
+		return m.openAnchorAdd(v.gid, v.name), true
+	case "comment":
+		if m.anchorAddRefused() {
+			return nil, true
+		}
+		return m.openAnchorComment(v.gid, v.name), true
+	case "comment_editor":
+		if m.anchorAddRefused() {
+			return nil, true
+		}
+		return m.editAnchorComment(v.gid, nil), true
+	case "complete":
+		if s != nil {
+			return m.toggleAnchorSubtask(*s), true
+		}
+		if c != nil && m.verbs() {
+			m.status = tLocalDoneOnly.In(l)
+		}
+		return none()
+	case "edit":
+		switch {
+		case s != nil:
+			return m.editTask(s.GID), true // (the editor of a local-only task)
+		case c != nil && !desk.CanEditComment(desk.ByTUI, c.CreatedBy):
+			m.status = format.NotAuthor(l, c.CreatedBy, true, true)
+			return nil, true
+		case c != nil:
+			return m.editAnchorComment(v.gid, c), true
+		}
+		return none()
+	case "delete_task":
+		if s == nil && c == nil {
+			return none()
+		}
+		return m.confirmAnchorDelete(), true
+	case "move_to", "move":
+		switch {
+		case s != nil && m.verbs():
+			return m.showAct(&actWindow{kind: windowMove, tasks: []readmodel.TaskSummary{m.anchorSubtask(*s)}, inDetail: true, hung: true, startOK: true}), true
+		case s != nil:
+			m.openAnchorMove(*s)
+			return nil, true
+		case c != nil && m.verbs():
+			return m.startCommentSend(*c), true
+		}
+		return none()
+	case "send_to_asana": // (as on the task: send_to_asana's key, Issue #232)
+		if c != nil {
+			return m.startCommentSend(*c), true
+		}
+		if s != nil { // up to Asana, under the task it hangs on (段 4)
+			t := m.anchorSubtask(*s)
+			return m.startTaskSend(&t, sendAny), true
+		}
+		return none()
+	}
+	return m.leaveLocal(cmdCloseScreen), true // local_thread
+}
+
+// anchorSubtask is s with the name of the Asana task it hangs on.
+func (m *Model) anchorSubtask(s readmodel.TaskSummary) readmodel.TaskSummary {
+	if s.ParentGID == m.anchorView.gid && s.ParentName == "" {
+		s.ParentName = m.anchorView.name
+	}
+	return s
 }
 
 func (m *Model) loadAnchor(g string) tea.Cmd {
@@ -326,7 +509,7 @@ func (m *Model) loadAnchor(g string) tea.Cmd {
 // item when it was there (a new comment is followed).
 func (m *Model) applyAnchor(msg anchorLoadedMsg) {
 	v := &m.anchorView
-	if !m.showing(overlayAnchor) || msg.gid != v.gid {
+	if !m.localShown() || msg.gid != v.gid {
 		return
 	}
 	if msg.err != nil {
@@ -397,7 +580,7 @@ func (m *Model) anchorTitle() string {
 	return markLocal + " " + tAnchorTitle.F(l, name) + " — " + tDeskNotSent.In(l)
 }
 
-// anchorLines are the lines of the ; screen in w columns, and the line each item starts on.
+// anchorLines are the lines of the ⌂ tab in w columns, and the line each item starts on.
 func (m *Model) anchorLines(w int) ([]string, []int) {
 	v, l := &m.anchorView, m.lang
 	var lines []string
@@ -405,8 +588,11 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 	if v.err != "" {
 		lines = append(lines, m.st.errorText.Render(v.err))
 	}
-	if !v.loaded {
+	if !m.localShown() || !v.loaded {
 		return append(lines, m.st.dim.Render(tLoading.In(l))), nil
+	}
+	if m.verbs() {
+		return m.verbAnchorLines(lines, w)
 	}
 	d := v.data
 	lines = append(lines, m.st.sectionHeader.Render(tAnchorSubtasksHead.F(l, subtaskCount(d.Subtasks))))
@@ -415,7 +601,7 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 	}
 	for i, s := range d.Subtasks {
 		at = append(at, len(lines))
-		lines = append(lines, m.anchorSubtaskLine(s, w, i == v.cursor, true))
+		lines = append(lines, m.anchorSubtaskLine(s, w, m.inDetail() && i == v.cursor, true))
 	}
 	head := m.st.sectionHeader.Render(tAnchorThreadHead.N(l, d.CommentsTotal, d.CommentsTotal))
 	if m.awaitsReply(v.gid) { // the agent's question awaits a reply (Issue #282)
@@ -427,7 +613,7 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 	}
 	for i, c := range d.Comments {
 		at = append(at, len(lines))
-		selected := len(d.Subtasks)+i == v.cursor
+		selected := m.inDetail() && len(d.Subtasks)+i == v.cursor
 		lines = append(lines, "  "+m.anchorCommentHeading(c, w-2, selected))
 		shown := anchorTextShown
 		if c.GID == v.full {
@@ -444,10 +630,78 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 	return lines, at
 }
 
-func (m *Model) renderAnchor(w, h int) string {
+// verbAnchorLines are the lines of the ⌂ tab as board 7-4 draws them, after lines.
+func (m *Model) verbAnchorLines(lines []string, w int) ([]string, []int) {
+	v, l := &m.anchorView, m.lang
+	d := v.data
+	var at []int
+	put := func(selected bool, s string) {
+		s = ansi.Truncate(s, w, "…")
+		if selected {
+			s = m.selectedLine(s, w)
+		}
+		lines = append(lines, s)
+	}
+	active := m.inDetail()
+	put(false, m.st.localText.Render(markLocal+" "+tLocalNotSent.In(l)))
+	put(false, "")
+	put(false, m.headStyle().Render(tAnchorSubtasksHead.F(l, subtaskCount(d.Subtasks))))
+	if len(d.Subtasks) == 0 {
+		put(false, m.st.dim.Render(strings.TrimSpace(tAnchorNoSubtasks.In(l))))
+	}
+	nameW := 0
+	names, who := make([]string, len(d.Subtasks)), make([]string, len(d.Subtasks))
+	for i, s := range d.Subtasks {
+		names[i], who[i] = one(s.Name), format.ThreadWho(l, s.ChangedBy)
+		if s.NumSubtasks > 0 {
+			names[i] += fmt.Sprintf(" %s%d", markSubtasks, s.NumSubtasks)
+		}
+		names[i] = ansi.Truncate(names[i], max(4, w-4-ansi.StringWidth(who[i])), "…")
+		nameW = max(nameW, ansi.StringWidth(names[i]))
+	}
+	for i, s := range d.Subtasks {
+		text := markOpen + " " + padRight(names[i], nameW) + "  " + who[i]
+		if s.Completed {
+			text = m.st.due.Render(markChecked) + " " + m.st.dim.Render(padRight(names[i], nameW)+"  "+who[i])
+		}
+		at = append(at, len(lines))
+		put(active && i == v.cursor, text)
+	}
+	put(false, m.st.dim.Render(strings.Repeat("─", max(1, w))))
+	put(false, m.headStyle().Render(tLocalThreadN.F(l, d.CommentsTotal)))
+	if len(d.Comments) == 0 {
+		put(false, m.st.dim.Render(strings.TrimSpace(tAnchorNoThread.In(l))))
+	}
+	for i, c := range d.Comments {
+		at = append(at, len(lines))
+		selected := active && len(d.Subtasks)+i == v.cursor
+		head := m.talkWho(format.ThreadWho(l, c.CreatedBy), c.CreatedAt)
+		if i == len(d.Comments)-1 && m.awaitsReply(v.gid) { // the agent's question awaits a reply (Issue #282)
+			head += "  " + m.chip(tChipReply.In(l), chipAsked)
+		}
+		if sent := format.ThreadSent(l, c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location()); sent != "" { // (段 4)
+			head += strings.Repeat(" ", max(2, w-ansi.StringWidth(head)-ansi.StringWidth(sent))) + m.st.dim.Render(sent)
+		}
+		put(selected, head)
+		shown := anchorTextShown
+		if c.GID == v.full {
+			shown = -1
+		}
+		text, more := m.anchorTextLines(c.TextMD, w, shown)
+		for _, s := range text {
+			put(selected, s)
+		}
+		if more {
+			put(selected, m.st.dim.Render(desk.TextBar+tAnchorMore.In(l)))
+		}
+	}
+	return lines, at
+}
+
+// localTabLines are the lines of the ⌂ tab that are on screen: w wide, bodyH of them.
+func (m *Model) localTabLines(w, bodyH int) []string {
 	v := &m.anchorView
-	lines, at := m.anchorLines(max(10, w-4))
-	bodyH := overlayRows(h)
+	lines, at := m.anchorLines(max(10, w))
 	// The selected item stays on screen: its heading, and as much of its text as fits; one
 	// taller than the screen scrolls by ctrl+d/ctrl+u (v.off).
 	if v.cursor >= 0 && v.cursor < len(at) {
@@ -473,17 +727,51 @@ func (m *Model) renderAnchor(w, h int) string {
 		}
 	}
 	v.top = clamp(v.top, 0, max(0, len(lines)-bodyH))
-	return m.pane(m.anchorTitle(), lines[v.top:], w, h, true)
+	return slices.Clone(lines[v.top:min(len(lines), v.top+bodyH)])
 }
 
-// anchorFooter is the footer of the ; screen.
+// anchorFooter is the footer of the ⌂ tab in classic.
 func (m *Model) anchorFooter() [][2]string {
 	l := m.lang
 	out := [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootFull.In(l)}, {"ctrl+d/u", tFootScroll.In(l)}}
+	if len(m.detailTabs()) > 1 {
+		out = append(out, [2]string{"[ ]", tFootNextTab.In(l)})
+	}
 	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
 		out = append(out, [2]string{"a", tFootLocalSubtask.In(l)}, [2]string{"c", tFootSay.In(l)}, [2]string{"C", tFootEditor.In(l)})
 	}
 	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"~", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
+}
+
+// localTakes reports whether key is the ⌂ tab's. In classic it takes every key but those
+// that turn the tabs, the panes and the zoom, as its own screen did; in verbs those that
+// move and leave (the verbs are runAction's: localVerb).
+func (m *Model) localTakes(key string) bool {
+	if m.overlay != overlayNone || !m.localFocused() || m.search.active {
+		return false
+	}
+	if m.anchorView.space {
+		return true
+	}
+	if !m.verbs() {
+		switch key {
+		case "[", "]", "tab", "shift+tab":
+			return false
+		case "z":
+			return m.anchorView.back != nil
+		case "h", "left":
+			return m.zoom
+		}
+		return true
+	}
+	switch key {
+	case "enter", "esc", "q", "backspace", "j", "down", "k", "up", "g", "home", "G", "end":
+	default:
+		if _, page := pageDelta(key, 1, 1); !page {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(m.available(), func(a action) bool { return slices.Contains(a.shortcut, key) }) // (the user's [keys])
 }
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
@@ -501,12 +789,16 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		v.follow = v.cursor == n-1
 		v.off = 0
 	}
-	if d, ok := pageDelta(key, (m.height-3)/2, m.overlayHeight()); ok {
+	if d, ok := pageDelta(key, (m.height-3)/2, m.detail.view.Height()); ok {
 		v.off = max(0, v.off+d)
 		return nil
 	}
-	s, c := m.anchorItem(v.cursor)
-	switch m.commandFor(screenAnchor, key) {
+	verb := func(id string) tea.Cmd {
+		cmd, _ := m.localVerb(id)
+		return cmd
+	}
+	_, c := m.anchorItem(v.cursor)
+	switch cmd := m.commandFor(screenAnchor, key); cmd {
 	case "enter":
 		switch {
 		case c != nil && v.full == c.GID:
@@ -515,8 +807,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 			v.full = c.GID
 		}
 	case "esc", "q", "backspace", cmdCloseScreen:
-		m.closeOverlay(overlayAnchor)
-		return m.reloadShown() // (the row's mark, the detail)
+		return m.leaveLocal(cmd)
 	case "j", "down":
 		move(v.cursor + 1)
 	case "k", "up":
@@ -528,39 +819,21 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 	case cmdMore:
 		v.space = true
 	case cmdAddSubtask:
-		return m.openAnchorAdd(v.gid, v.name)
+		return verb("add_subtask")
 	case cmdComment:
-		return m.openAnchorComment(v.gid, v.name)
+		return verb("comment")
 	case cmdCommentEditor:
-		return m.editAnchorComment(v.gid, nil)
+		return verb("comment_editor")
 	case cmdComplete:
-		if s != nil {
-			return m.toggleAnchorSubtask(*s)
-		}
+		return verb("complete")
 	case cmdEdit:
-		switch {
-		case s != nil:
-			return m.editTask(s.GID) // (the editor of a local-only task)
-		case c != nil && !desk.CanEditComment(desk.ByTUI, c.CreatedBy):
-			m.status = format.NotAuthor(m.lang, c.CreatedBy, true, true)
-		case c != nil:
-			return m.editAnchorComment(v.gid, c)
-		}
+		return verb("edit")
 	case cmdMove:
-		if s != nil {
-			m.openAnchorMove(*s)
-		}
-	case cmdSendToAsana: // (as on the task: send_to_asana's key, Issue #232)
-		if c != nil {
-			return m.startCommentSend(*c)
-		}
-		if s != nil { // up to Asana, under the task it hangs on (段 4)
-			t := *s
-			if t.ParentGID == v.gid && t.ParentName == "" {
-				t.ParentName = v.name
-			}
-			return m.startTaskSend(&t, sendAny)
-		}
+		return verb("move")
+	case cmdSendToAsana:
+		return verb("send_to_asana")
+	case cmdDeleteLocal:
+		return verb("delete_task")
 	}
 	return nil
 }
@@ -821,7 +1094,7 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	switch {
 	case s != nil:
 		ch = anchorChoice{op: anchorOpDelete, gid: s.GID, name: s.Name}
-		what = tAnchorQuoted.F(l, s.Name)
+		what = m.taskQuoted(m.anchorSubtask(*s), s.Name)
 		if s.NumSubtasks > 0 {
 			what += tAnchorWithSubtasks.In(l)
 		}
@@ -840,6 +1113,9 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	}
 	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAsk.In(l), body: body,
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	if s != nil { // (a comment's text stays under the question)
+		m.askNamed()
+	}
 	return nil
 }
 

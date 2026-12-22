@@ -37,7 +37,7 @@ var (
 	tGitHubFilterParent   = i18n.New("親タスク", "parent task")
 	tGitHubListSep        = i18n.New("・", ", ")
 	tGitHubUnapplied      = i18n.New("GitHub の Item には%sの絞り込みが効かないので出していません", "Not shown: GitHub's items cannot be filtered by %s")
-	tGitHubHidden         = i18n.NewN("見る権利の無い Item %d 件 (GitHub で見てください)", "%d item you cannot see (see it on GitHub)", "%d items you cannot see (see them on GitHub)")
+	tGitHubHidden         = i18n.NewN("見る権利の無い Item %d 件", "%d item you cannot see", "%d items you cannot see")
 
 	tGitHubDraft    = i18n.New("下書き", "Draft")
 	tGitHubOutsider = i18n.New("外", "ext")

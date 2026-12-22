@@ -129,10 +129,10 @@ func pageOverlays() []pageOverlay {
 				return h
 			},
 			offset: func(h *harness) *int { return &h.m.apv.screen.top }},
-		{name: "anchor", half: -3, // (height-3)/2
+		{name: "anchor", half: -3, tail: 1, // (height-3)/2; the line of the tabs
 			setup: func(t *testing.T) *harness {
 				h := newHarness(t, 100, 24)
-				h.m.openOverlay(overlayAnchor)
+				h.run(h.m.openAnchor("t1", "t"))
 				h.m.anchorView = anchorScreen{gid: "t1", name: "t", loaded: true, found: true, full: "c1",
 					data: readmodel.DeskAnchored{TaskGID: "t1", Comments: []readmodel.DeskCommentRow{{GID: "c1", TaskGID: "t1", TextMD: longText(200), CreatedBy: "mcp:x", CreatedAt: "2026-12-01T00:00:00Z"}}, CommentsTotal: 1}}
 				return h

@@ -56,17 +56,15 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 		t.Errorf("sidebar:\n%s", side)
 	}
 
-	h.send(tea.WindowSizeMsg{Width: 160, Height: 70}) // (all of the detail on the screen)
-	h.key("enter")
-	s := h.screen()
-	for _, want := range []string{"サブタスク (Asana) 0", "⌂ ローカルのサブタスク — Asana には送りません 1/2", "直す",
-		"⌂ ローカルの会話 — Asana には送りません 1 件 ; で開く", "│ 原因は", "│ セッションの …", "AI claude"} {
-		if !strings.Contains(norm(s), want) {
-			t.Errorf("the detail lacks %q:\n%s", want, s)
-		}
+	h.key("enter") // the detail: 項目, and a tab for what hangs on it
+	if s := norm(h.screen()); !strings.Contains(s, "[項目] 会話 ⌂ ローカル 1/2") || strings.Contains(s, "期限切れ") {
+		t.Errorf("the detail's tabs:\n%s", h.screen())
 	}
-	if strings.Contains(s, "期限切れ") {
-		t.Errorf("the detail shows only 2 lines of a comment:\n%s", s)
+	h.key("]", "]")
+	for _, want := range []string{"[⌂ ローカル 1/2]", "ローカルのサブタスク 1/2", "直す", "会話 1 件", "│ 原因は", "│ 4 行目", "AI claude"} {
+		if !strings.Contains(norm(h.screen()), want) {
+			t.Errorf("the ⌂ tab lacks %q:\n%s", want, h.screen())
+		}
 	}
 }
 
@@ -76,7 +74,7 @@ func TestAnchorScreen(t *testing.T) {
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う")
 	h.key(";")
-	if !h.m.showing(overlayAnchor) {
+	if !h.m.localFocused() {
 		t.Fatalf("; did not open the screen:\n%s", h.screen())
 	}
 	s := norm(h.screen())
@@ -135,7 +133,7 @@ func TestAnchorScreen(t *testing.T) {
 		t.Errorf("the agent's new comment is followed: %+v\n%s", c, h.screen())
 	}
 	h.key("esc")
-	if h.m.showing(overlayAnchor) {
+	if h.m.localFocused() {
 		t.Errorf("esc did not close the screen")
 	}
 }
@@ -189,7 +187,7 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 		}
 	}
 	h.key("enter")
-	if !h.m.showing(overlayAnchor) || h.m.anchorView.gid != "t1" {
+	if !h.m.localFocused() || h.m.anchorView.gid != "t1" {
 		t.Fatalf("enter did not open the screen of t1")
 	}
 	h.key("esc")

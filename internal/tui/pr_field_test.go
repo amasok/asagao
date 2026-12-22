@@ -16,6 +16,7 @@ func TestTaskPullsFieldMismatch(t *testing.T) {
 	keepTUIPull(t, st)
 	h := pullHarness(t, st)
 	h.key("enter") // the detail in full
+	h.showTab(tabPulls)
 	if s := h.screen(); !strings.Contains(s, "プルリクエスト (1)") || strings.Contains(s, "PR 欄と食い違い") {
 		t.Fatalf("before:\n%s", s)
 	}

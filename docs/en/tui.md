@@ -1424,7 +1424,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
  ☐ PR asagao#131 Add a timeout to the payment API  @amasok [PR In review]
  ▾ Not set
  ☐ web#8 Write the README
- 2 items you cannot see (see them on GitHub)
+ 2 items you cannot see
 ```
 
 - A row is: the kind (`PR ` for PRs, `draft ` for drafts, nothing for Issues), `<repository>#<number>`, the title, assignees, labels, Iteration and due date. PR Items also show the `[PR …]` mark when asagao has fetched the PR. Closed and merged Items are treated as completed (`☑`), and follow the current filter (`f`).

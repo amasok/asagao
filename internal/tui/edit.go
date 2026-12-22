@@ -376,6 +376,7 @@ func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 		return nil
 	}
 	comments, gid, l := m.comments(m.deps.Now()), msg.gid, m.lang
+	m.followComment(gid)
 	return func() tea.Msg {
 		if _, err := comments.Add(m.ctx, gid, text); err != nil {
 			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}

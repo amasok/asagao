@@ -98,6 +98,8 @@ var verbHomes = []verbHome{
 	// reached by a direct key or in a window: found by name in the space window
 	{id: "add_task", keys: keySet{direct: []string{"a"}}},
 	{id: "add_subtask", moved: tMovedSubtask, path: "a tab"},
+	{id: "edit", keys: keySet{direct: []string{"e"}}},
+	{id: "local_thread", path: "[ ]"}, // (a tab of the detail)
 	{id: "comment", keys: keySet{direct: []string{"c"}}},
 	{id: "comment_editor", moved: tMovedCommentEditor, path: "c ctrl+e"},
 	{id: "help", keys: keySet{direct: []string{"?"}}},

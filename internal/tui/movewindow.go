@@ -60,6 +60,9 @@ func (m *Model) moveRows() []windowRow {
 		section.why, section.act = tBulkNotOneProject.In(l), nil
 	}
 	rows := []windowRow{m.gated("move", section), m.projectRow()}
+	if w.hung {
+		rows[0].why, rows[0].act = tLocalUnderTask.In(l), nil
+	}
 
 	parent := windowRow{key: "o", label: tWinParent.In(l), value: tWinNoParent.In(l), act: (*Model).openParentPicker, stays: true}
 	if !w.bulk && first.ParentGID != "" {
@@ -68,7 +71,11 @@ func (m *Model) moveRows() []windowRow {
 			parent.value = one(first.ParentGID)
 		}
 	}
-	rows = append(rows, m.gated("set_parent", parent),
+	parent = m.gated("set_parent", parent)
+	if w.hung {
+		parent.why, parent.act = tLocalUnderTask.In(l), nil
+	}
+	rows = append(rows, parent,
 		windowRow{key: "j k", label: tWinUpDown.In(l), why: tWinOnHeading.In(l)},
 		windowRow{rule: true})
 

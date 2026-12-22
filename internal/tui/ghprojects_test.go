@@ -324,12 +324,20 @@ func TestGitHubItemDetail(t *testing.T) {
 	if d := h.m.detail.task; d == nil || d.GID != "gh:PVTI_1" {
 		t.Fatalf("detail = %+v (%s)", h.m.detail.task, h.m.status)
 	}
-	raw := h.m.renderDetail(200)
+	raw := ""
+	for _, tab := range h.m.detailTabs() {
+		h.showTab(tab)
+		raw += h.m.renderDetail(200) + "\n"
+	}
+	h.showTab(tabFields)
+	if s := h.screen(); !strings.Contains(s, "会話 40") {
+		t.Errorf("the tabs do not say how many comments there are:\n%s", s)
+	}
 	s := ansi.Strip(raw)
 	for _, want := range []string{"読み取りだけです", "Issue amasok/asagao#142", "オープン", "作った人 @amasok",
 		"https://github.com/amasok/asagao/issues/142", "amasok/1 asagao", "@me · @bob · @carol", "Status", "In Progress", "Todo",
 		"Iteration 2 (11/15〜11/28)", "見積もり", "つながっている PR", "amasok/asagao#131 タイムアウトを付ける",
-		"本文の一行目", "本文の二行目", "コメント (40)", "ほか 10 件", "[外の人] @stranger", "の二行目"} {
+		"本文の一行目", "本文の二行目", "ほか 10 件", "[外の人] @stranger", "の二行目"} {
 		if want == "In Progress" {
 			continue // (PVTI_1 is Todo)
 		}

@@ -366,14 +366,7 @@ func (m *Model) handlePullPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		case "fetch":
 			return m.fetchPullDetails(d.GID, id, true), true
 		case "unlink":
-			links := m.deps.App.PullLinks(m.deps.Remote, m.deps.Now)
-			task, done := d.GID, tPullUnlinked.In(m.lang)
-			return func() tea.Msg {
-				if _, err := links.Unlink(m.ctx, task, readmodel.PullSpec{ID: id}); err != nil {
-					return writeDoneMsg{err: err}
-				}
-				return writeDoneMsg{status: done}
-			}, true
+			return m.unlinkPull(d.GID, id), true
 		}
 		return nil, true
 	case pickPullRelink:
@@ -383,6 +376,16 @@ func (m *Model) handlePullPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		return m.linkPullSpec(d.GID, readmodel.PullSpec{ID: item.value}, tPullRelinked.In(m.lang)), true
 	}
 	return nil, false
+}
+
+func (m *Model) unlinkPull(task, id string) tea.Cmd {
+	links, done := m.deps.App.PullLinks(m.deps.Remote, m.deps.Now), tPullUnlinked.In(m.lang)
+	return func() tea.Msg {
+		if _, err := links.Unlink(m.ctx, task, readmodel.PullSpec{ID: id}); err != nil {
+			return writeDoneMsg{err: err}
+		}
+		return writeDoneMsg{status: done}
+	}
 }
 
 // linkPull links the pull request typed in the prompt to the task shown.

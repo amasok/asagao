@@ -88,6 +88,14 @@ func (m *Model) verbHints() [][2]string {
 			}
 		}
 	}
+	if m.inDetail() { // (offline too: board 9-4)
+		put := func(key string, label i18n.Text) { out = append(out, [2]string{key, label.In(l)}) }
+		m.tabHints(add, put)
+		if m.narrow() || m.offline() {
+			out = append(out[:min(len(out), m.hintCount()-2)], [2]string{"space", tFootMore.In(l)})
+		}
+		return append(out[:min(len(out), m.hintCount()-1)], help)
+	}
 	if m.offline() && m.keyContext() != ctxSidebar {
 		add("sync", tFootReconnect)
 		add("outbox", tFootUnsent)
@@ -142,13 +150,6 @@ func (m *Model) verbHints() [][2]string {
 		}
 		add("move_to", tVerbMove)
 		add("delete_local_project", tSideDelete)
-	case ctx == ctxDetail:
-		add("change", tFootSet)
-		if !m.narrow() {
-			add("edit", tFootFix)
-			add("comment", tFootComment)
-		}
-		add("complete", tFootMarkDone)
 	case sc.kind == scopeMyTasks && !m.narrow(): // (board 1-1)
 		add("outbox", tFootWaiting)
 		add("complete", tFootMarkDone)
@@ -203,7 +204,7 @@ func (m *Model) narrowHeader() string {
 		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}
 	var narrowed []string
-	if !m.showing(overlayGoals) {
+	if !m.showing(overlayGoals) && !m.nameInHeader() {
 		if m.search.query != "" {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, one(m.search.query))))
 		}
@@ -219,6 +220,12 @@ func (m *Model) narrowHeader() string {
 		left += "  " + strings.Join(narrowed, "  ")
 	}
 	return " " + ansi.Truncate(left, max(1, m.width-1-ansi.StringWidth(right)), "…") + right
+}
+
+// noteInFields reports whether queuedNote is drawn in 項目, right under the notes (board 9-4).
+func (m *Model) noteInFields() bool {
+	d := m.detail.task
+	return m.verbs() && m.narrow() && d != nil && d.GitHub == nil && m.shownTab() == tabFields
 }
 
 // queuedNote says, while offline, how many changes of the task shown wait to be sent ("":

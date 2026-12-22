@@ -8,7 +8,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/capability"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -64,9 +63,20 @@ func (m *Model) confirmDeleteOf(t readmodel.TaskSummary, opened bool) tea.Cmd {
 	}
 }
 
+// taskQuoted is task t, named name, in the question about deleting it: verbs says that it is
+// a subtask, as d in the detail deletes the row chosen and not the task shown.
+func (m *Model) taskQuoted(t readmodel.TaskSummary, name string) string {
+	sub := m.selectedSubtask()
+	if m.verbs() && (t.ParentGID != "" || sub != nil && sub.GID == t.GID) {
+		return tDelSubtask.F(m.lang, name)
+	}
+	return tAnchorQuoted.F(m.lang, name)
+}
+
 // deleteQuestion is the confirmation's title: what goes, and how to take it back.
-func deleteQuestion(l i18n.Lang, p readmodel.DeletePlan) string {
-	what := tAnchorQuoted.F(l, truncateRunes(p.Name, 30))
+func (m *Model) deleteQuestion(t readmodel.TaskSummary, p readmodel.DeletePlan) string {
+	l := m.lang
+	what := m.taskQuoted(t, truncateRunes(p.Name, 30))
 	if p.Subtasks > 0 {
 		what = tDeskAndSubtasks.N(l, p.Subtasks, what, p.Subtasks)
 	}
@@ -195,7 +205,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		m.picker = &picker{kind: pickDeleteTask, title: deleteQuestion(m.lang, msg.plan), task: msg.task,
+		m.picker = &picker{kind: pickDeleteTask, title: m.deleteQuestion(msg.task, msg.plan), task: msg.task,
 			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: msg.task.GID}}}
 		return nil, true
 	case taskDeletedMsg:

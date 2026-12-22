@@ -19,7 +19,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 	t.Parallel()
 	overlays := map[string]overlayKind{
 		"help": overlayHelp, "outbox": overlayOutbox, "statuses": overlayStatuses, "overview": overlayOverview,
-		"goals": overlayGoals, "pullreviews": overlayPullReviews, "anchor": overlayAnchor, "ask": overlayAsk,
+		"goals": overlayGoals, "pullreviews": overlayPullReviews, "ask": overlayAsk,
 		"chatlist": overlayChatList, "proposals": overlayProposals, "menu": overlayMenu,
 	}
 	for name, k := range overlays {
@@ -41,6 +41,19 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 			}
 		})
 	}
+	t.Run("anchor", func(t *testing.T) { // (the ⌂ tab)
+		t.Parallel()
+		fc := &fakeCopy{name: "pbcopy"}
+		h := copyHarness(t, Deps{CopyText: fc.copy})
+		h.run(h.m.openAnchor(copyTaskGID, "t"))
+		if !h.m.localFocused() {
+			t.Fatal("the ⌂ tab is not open")
+		}
+		h.key("y")
+		if copyMenuOpen(h) || len(fc.texts()) != 0 {
+			t.Fatal("y on the ⌂ tab opened the copy menu / copied")
+		}
+	})
 	t.Run("bulkAsk", func(t *testing.T) {
 		t.Parallel()
 		fc := &fakeCopy{name: "pbcopy"}

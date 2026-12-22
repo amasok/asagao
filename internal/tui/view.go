@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,8 +88,6 @@ func (m *Model) renderScreen(bodyH, headerH int) string {
 		body = m.renderChatList(m.width, bodyH)
 	case m.showing(overlayProposals):
 		body = m.renderProposals(m.width, bodyH)
-	case m.showing(overlayAnchor) && !picker: // (a confirmation or a choice is shown over it)
-		body = m.renderAnchor(m.width, bodyH)
 	case m.showing(overlayOverview) && !picker: // (a confirmation of the overview is shown over it)
 		body = m.renderOverview(m.width, bodyH)
 	case m.showing(overlayGoals):
@@ -190,8 +189,7 @@ func (m *Model) layoutDetail() {
 	if dw == 0 { // the detail is hidden (\): keep its width, no re-wrap at one column
 		return
 	}
-	m.detail.view.SetWidth(max(1, dw-4))
-	m.detail.view.SetHeight(m.listHeight())
+	m.sizeDetail(dw, m.listHeight())
 	m.refreshDetailView()
 }
 
@@ -432,27 +430,7 @@ func (m *Model) renderBody(h int) string {
 	if side, lines, ok := m.sidePane(dw - 4); ok && dw > 0 { // (the marks, the heading: headings.go)
 		panes = append(panes, m.pane(side, lines, dw, h, false))
 	} else if dw > 0 {
-		if m.detail.view.Width() != max(1, dw-4) {
-			m.detail.view.SetWidth(max(1, dw-4))
-			m.refreshDetailView() // re-wrap for the new width (e.g. after z)
-		}
-		m.detail.view.SetHeight(h - 3)
-		title := tPaneDetail.In(m.lang)
-		if m.zoom {
-			title = tPaneDetailZoom.In(m.lang)
-		}
-		if m.detail.fetchingFor != "" && m.detail.task != nil && m.detail.fetchingFor == m.detail.task.GID {
-			title += " " + markSyncing
-		}
-		note := m.queuedNote()
-		if note != "" { // (its last line: verbhints.go)
-			m.detail.view.SetHeight(max(1, h-4))
-		}
-		lines := strings.Split(m.detail.view.View(), "\n")
-		if note != "" {
-			lines = append(lines, note)
-		}
-		panes = append(panes, m.pane(title, lines, dw, h, m.focus == paneDetail))
+		panes = append(panes, m.renderDetailPane(dw, h)) // (detailtabs.go)
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, panes...)
 }
@@ -473,6 +451,9 @@ func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h
 	titleStyle := m.st.paneTitle
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
 		titleStyle = m.st.localHead
+	}
+	if m.verbs() && !focused { // (the boards: only the pane with the focus has its title colored)
+		titleStyle = m.st.dim.Bold(true)
 	}
 	head := withDot(titleStyle, ansi.Truncate(title, inner, "…"), titleColor)
 	if gap := inner - ansi.StringWidth(head) - ansi.StringWidth(right); right != "" && gap >= 2 {
@@ -1212,64 +1193,93 @@ func (m *Model) highlight(s string, w int, selected, focused bool) string {
 // --- detail ---
 
 func (m *Model) refreshDetailView() {
-	m.detail.view.SetContent(m.renderDetail(max(10, m.detail.view.Width())))
+	w, on, drawn := max(10, m.detail.view.Width()), m.currentItem(), ""
+	if on != nil {
+		it := *on
+		on = &it
+	}
+	if m.verbs() && m.detail.task != nil && m.shownTab() == tabFields {
+		drawn = m.detail.task.GID
+	}
+	text := m.renderDetail(w)
+	// In verbs a field moves when its value is cleared, or the pane is another size
+	// (verbFields): the cursor stays on it.
+	if drawn != "" && drawn == m.detail.drawnFields && on != nil {
+		i := slices.IndexFunc(m.detail.items, func(it detailItem) bool { return it.kind == on.kind && it.sub == on.sub })
+		if i >= 0 && i != m.detail.cursor {
+			m.detail.cursor = i
+			text = m.renderDetail(w)
+		}
+	}
+	m.detail.drawnFields = drawn
+	m.detail.view.SetContent(text)
+	m.fitDetail()
 }
 
+// renderDetail draws the tab shown, but for ⌂ (localTabLines), and notes its items.
 func (m *Model) renderDetail(w int) string {
 	d := m.detail.task
 	m.detail.items = m.detail.items[:0]
-	l := m.lang
 	if d == nil {
-		return m.st.dim.Render(tDetailNone.In(l))
+		return m.st.dim.Render(tDetailNone.In(m.lang))
 	}
-	if d.GitHub != nil { // an item of a GitHub Project: read only, nothing to select (ghprojects.go)
-		m.detail.renderedActive = m.inDetail()
-		return m.renderGitHubItem(d, w)
-	}
-	active := m.inDetail() // items are selectable (and empty fields shown)
-	m.detail.renderedActive = active
-	var b strings.Builder
-	line := func() int { return strings.Count(b.String(), "\n") }
-	// item marks the next line as a selectable item and returns whether it is selected.
-	item := func(kind itemKind, sub int) bool {
-		m.detail.items = append(m.detail.items, detailItem{kind: kind, sub: sub, line: line()})
-		return active && len(m.detail.items)-1 == m.detail.cursor
-	}
-	row := func(selected bool, text string) {
-		if selected {
-			b.WriteString(m.highlight(ansi.Truncate(text, w, "…"), w, true, true) + "\n")
-		} else {
-			b.WriteString(text + "\n")
+	x := &detailDraw{m: m, w: w, active: m.inDetail()} // (active: items are selectable, and empty fields shown)
+	m.detail.renderedActive = x.active
+	switch tab := m.shownTab(); {
+	case tab == tabLocal:
+		return ""
+	case d.GitHub != nil: // an item of a GitHub Project (ghprojects.go)
+		m.renderGitHubItem(x, d)
+	case tab == tabPulls:
+		// A local-only task's pull requests too (Issue #263); one being sent cannot have one
+		// linked: no "＋ PR を結び付ける" (the only use of active there).
+		m.renderPulls(&x.b, w, x.active && d.SendingTo == "", x.item, x.row)
+		if x.b.Len() == 0 {
+			x.line(m.st.dim.Render(tPullNone.In(m.lang)))
 		}
+	case tab == tabTalk && m.verbs():
+		m.renderVerbTalk(x, d)
+	case tab == tabTalk:
+		m.renderDetailComments(&x.b, d, w, x.active, d.Place.IsDesk(), x.item, x.row)
+	case tab == tabSubs && m.verbs():
+		m.renderVerbSubtasks(x, d)
+		if x.active {
+			x.row(x.item(itemAddSubtask, 0), m.st.dim.Render(tDetailAddSubtask.In(m.lang)))
+		}
+	case tab == tabSubs:
+		m.renderDetailSubtasks(&x.b, d, w, x.active, x.item, x.row)
+	case m.verbs():
+		m.renderVerbFields(x, d)
+	default:
+		m.renderClassicFields(x, d)
 	}
+	return x.text()
+}
 
+// renderClassicFields draws 項目 in classic.
+func (m *Model) renderClassicFields(x *detailDraw, d *readmodel.TaskDetail) {
 	// A local-only task has none of Asana's people, tags, fields, files or dependencies:
 	// those items are not drawn (design.md 4 章).
-	local := d.Place.IsDesk()
-	m.renderDetailHead(&b, d, w, local, item, row)
-	m.renderDetailFields(&b, d, active, local, item, row)
-	m.renderDetailCustomFields(&b, d, active, item, row)
-	m.renderDetailKind(&b, d, active, item, row)
-	imageNo := m.renderDetailNotes(&b, d, w, active, local, item, row)
+	b, w, active, local := &x.b, x.w, x.active, d.Place.IsDesk()
+	m.renderDetailHead(b, d, w, local, x.item, x.row)
+	m.renderDetailFields(b, d, active, local, x.item, x.row)
+	m.renderDetailCustomFields(b, d, active, x.item, x.row)
+	m.renderDetailKind(b, d, active, x.item, x.row)
+	m.renderDetailNotes(b, d, w, active, local, x.item, x.row)
 	if !local {
-		m.renderDetailAttachments(&b, d, w, active, item, row)
+		m.renderDetailAttachments(b, d, w, active, x.item, x.row)
 	}
-	// What hangs on this Asana task on this computer (anchor.go): Asana's own are headed
-	// (Asana) when there is some.
-	anchored := m.detailAnchored()
-	m.renderDetailSubtasks(&b, d, w, active, anchored != nil, item, row)
-	if anchored != nil {
-		b.WriteString(m.anchoredSubtasksSection(*anchored, w))
+	m.renderDetailSubtasks(b, d, w, active, x.item, x.row)
+	m.renderDetailDependencies(b, d, w, active, x.item, x.row) // (a local-only task's own too, Issue #296)
+}
+
+// imageNumbers are the numbers of the images of d, which its notes and comments refer to.
+func imageNumbers(d *readmodel.TaskDetail) map[string]int {
+	out := map[string]int{}
+	for i, gid := range taskImages(d) {
+		out[gid] = i + 1
 	}
-	m.renderDetailDependencies(&b, d, w, active, item, row) // (a local-only task's own too, Issue #296)
-	// A local-only task's pull requests too (Issue #263); one being sent cannot have one
-	// linked: no "＋ PR を結び付ける" (the only use of active there).
-	m.renderPulls(&b, w, active && d.SendingTo == "", item, row)
-	m.renderDetailComments(&b, d, w, active, local, anchored != nil, imageNo, item, row)
-	if anchored != nil {
-		b.WriteString(m.anchoredThreadSection(*anchored, w))
-	}
-	return b.String()
+	return out
 }
 
 // detailLabelW is the display width of the detail's labels; "プロジェクト" is 12 columns
@@ -1453,14 +1463,10 @@ func (m *Model) renderDetailKind(b *strings.Builder, d *readmodel.TaskDetail, ac
 	}
 }
 
-// renderDetailNotes draws the description; it returns the numbers of the task's images,
-// which the comments refer to as well.
-func (m *Model) renderDetailNotes(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local bool, item func(itemKind, int) bool, row func(bool, string)) map[string]int {
+// renderDetailNotes draws the description.
+func (m *Model) renderDetailNotes(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
 	l := m.lang
-	imageNo := map[string]int{}
-	for i, gid := range taskImages(d) {
-		imageNo[gid] = i + 1
-	}
+	imageNo := imageNumbers(d)
 	md := textMarkdown(d.HTMLNotes, d.Notes)
 	if local { // a local-only task keeps its notes in Markdown: drawn as they are
 		md = strings.TrimSpace(d.Notes)
@@ -1485,7 +1491,6 @@ func (m *Model) renderDetailNotes(b *strings.Builder, d *readmodel.TaskDetail, w
 	if n := len(imageNo); n > 0 {
 		b.WriteString(m.st.dim.Render(tDetailImages.N(l, n, n)) + "\n")
 	}
-	return imageNo
 }
 
 // renderDetailAttachments draws the files attached to an Asana task.
@@ -1516,16 +1521,11 @@ func (m *Model) renderDetailAttachments(b *strings.Builder, d *readmodel.TaskDet
 	}
 }
 
-// renderDetailSubtasks draws the subtasks; headed (Asana) when local ones hang on the
-// task too (anchored).
-func (m *Model) renderDetailSubtasks(b *strings.Builder, d *readmodel.TaskDetail, w int, active, anchored bool, item func(itemKind, int) bool, row func(bool, string)) {
+// renderDetailSubtasks draws the subtasks.
+func (m *Model) renderDetailSubtasks(b *strings.Builder, d *readmodel.TaskDetail, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
 	l := m.lang
 	if len(d.Subtasks) > 0 || active {
-		heading := tDetailSubtasks.F(l, len(d.Subtasks))
-		if anchored {
-			heading = tDetailSubtasksA.F(l, len(d.Subtasks))
-		}
-		b.WriteString("\n" + m.st.sectionHeader.Render(heading) + "\n")
+		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailSubtasks.F(l, len(d.Subtasks))) + "\n")
 		for i, s := range d.Subtasks {
 			check := "☐"
 			if s.Completed {
@@ -1591,22 +1591,12 @@ func (m *Model) renderDetailDependencies(b *strings.Builder, d *readmodel.TaskDe
 	}
 }
 
-// renderDetailComments draws the comments: the latest few in the side pane, all of them
-// full screen; headed (Asana) when local ones hang on the task too (anchored).
-func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local, anchored bool, imageNo map[string]int, item func(itemKind, int) bool, row func(bool, string)) {
+// renderDetailComments draws the comments, all of them, in classic.
+func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
 	l := m.lang
-	var comments []readmodel.StoryView
-	for _, s := range d.Stories {
-		if s.Type == "comment" {
-			comments = append(comments, s)
-		}
-	}
+	comments, imageNo := commentsOf(d), imageNumbers(d)
 	if len(comments) > 0 || active {
-		heading := tDetailComments.F(l, len(comments))
-		if anchored {
-			heading = tDetailCommentsA.F(l, len(comments))
-		}
-		b.WriteString("\n" + m.st.sectionHeader.Render(heading))
+		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailComments.F(l, len(comments))))
 		if local && d.AwaitingReply { // its last comment is an agent's question (Issue #282)
 			b.WriteString("  " + m.st.localText.Render(tAwaitingHead.F(l, m.actionKey("comment"))))
 		}
@@ -1617,15 +1607,8 @@ func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail
 	}
 	switch {
 	case len(comments) > 0:
-		// In the side pane show only the latest few; the full-screen view shows them all.
-		shown := comments
-		if !m.zoom && len(comments) > sidePaneComments {
-			shown = comments[len(comments)-sidePaneComments:]
-			older := len(comments) - len(shown)
-			b.WriteString(m.st.dim.Render(tDetailOlder.N(l, older, older)) + "\n")
-		}
 		rule := m.st.dim.Render(strings.Repeat("─", max(1, w)))
-		for i, c := range shown {
+		for i, c := range comments {
 			if i > 0 {
 				b.WriteString(rule + "\n")
 			}
@@ -1661,8 +1644,8 @@ func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail
 				b.WriteString("  " + m.st.dim.Render(ansi.Truncate(r, max(1, w-2), "…")) + "\n")
 			}
 		}
-	case d.DetailsFetchedAt == "" && !local:
-		b.WriteString(m.st.dim.Width(w).Render(tDetailNoComments.In(l)) + "\n")
+	default:
+		b.WriteString(strings.Join(m.noComments(w), "\n") + "\n")
 	}
 }
 
@@ -1670,9 +1653,6 @@ func indentLines(s string, n int) string {
 	pad := strings.Repeat(" ", n)
 	return pad + strings.ReplaceAll(s, "\n", "\n"+pad)
 }
-
-// sidePaneComments is how many of the latest comments the (unzoomed) detail pane shows.
-const sidePaneComments = 3
 
 // commentTime formats a comment timestamp: "今日 14:03" (Today 14:03), "11/02 09:15" or
 // "2024/03/01 09:15".

@@ -344,6 +344,7 @@ func TestCommentAndOutboxOverlay(t *testing.T) {
 	h.key("c")
 	h.typeText("区役所は9時から")
 	h.key("enter")
+	h.showTab(tabTalk)
 	if s := h.screen(); !strings.Contains(s, "区役所は9時から") || !strings.Contains(s, "（未送信）") {
 		t.Fatalf("comment should show in detail as unsent:\n%s", s)
 	}
@@ -453,17 +454,19 @@ func TestBoardViewAndCardMoves(t *testing.T) {
 	}
 }
 
+// The comments' tab has every comment, beside the list and full screen.
 func TestZoomShowsAllComments(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 40)
 	h.key("G") // ソファを買う (t1)
+	h.showTab(tabTalk)
 	s := h.screen()
-	if !strings.Contains(s, "古いコメント 2 件") || strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") {
-		t.Fatalf("side pane should show only the latest 3 comments:\n%s", s)
+	if !strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") {
+		t.Fatalf("the side pane should show every comment:\n%s", s)
 	}
 	h.key("z")
 	s = h.screen()
-	if strings.Contains(s, "古いコメント") || !strings.Contains(s, "コメント1番") || strings.Contains(s, "★ My Tasks") {
+	if !strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") || strings.Contains(s, "★ My Tasks") {
 		t.Fatalf("zoom should show every comment, full screen:\n%s", s)
 	}
 	h.key("z")
@@ -692,6 +695,8 @@ func TestMarkdownDescriptionAndComments(t *testing.T) {
 		HTMLText: "<body><em>見に行った</em></body>", CreatedBy: &asana.Ref{GID: "u2", Name: "Partner"}}}, testNow)
 	h := projectHarness(t, st, nil)
 	s := h.screen()
+	h.showTab(tabTalk)
+	s += h.screen()
 	for _, want := range []string{"候補", "予算は10万円", "• ニトリ", "• 無印", "見に行った"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("markdown detail missing %q:\n%s", want, s)
@@ -1076,6 +1081,7 @@ func TestCommentInEditor(t *testing.T) {
 	if len(d.Stories) != 1 || !strings.Contains(d.Stories[0].HTMLText, "<strong>明日</strong>") || !strings.Contains(d.Stories[0].Text, "明日行きます") {
 		t.Fatalf("comment = %+v", d.Stories)
 	}
+	h.showTab(tabTalk)
 	if s := h.screen(); !strings.Contains(s, "明日行きます") || !strings.Contains(s, "• 印鑑") {
 		t.Fatalf("comment should render as markdown:\n%s", s)
 	}

@@ -18,6 +18,8 @@ import (
 func (m *Model) headName() string {
 	sc := m.currentScope()
 	switch {
+	case m.nameInHeader(): // (the task shown over the whole screen: boards 2-3 and 9-4)
+		return m.detailHeadName()
 	case m.showing(overlayGoals):
 		return m.st.paneTitle.Render(tGoalsAndPortfolios.In(m.lang))
 	case sc.gh != nil:
@@ -83,6 +85,9 @@ func (m *Model) headGroup() string {
 func (m *Model) headWords() []string {
 	if m.showing(overlayGoals) {
 		return nil
+	}
+	if m.nameInHeader() {
+		return m.detailHeadWords()
 	}
 	l := m.lang
 	dim, chip := m.st.headerFilter, m.st.who.Background(m.st.itemBlurBg)

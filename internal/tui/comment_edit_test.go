@@ -18,6 +18,7 @@ func (h *harness) cursorTo(kind itemKind) {
 	if !h.m.inDetail() {
 		h.key("l")
 	}
+	h.showTabOf(kind)
 	h.key("g")
 	for range 60 {
 		if it := h.m.currentItem(); it != nil && it.kind == kind {
@@ -62,6 +63,7 @@ func TestRewriteAndDeleteMyComment(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	h.run(m.Init())
 	h.key("l")
+	h.showTab(tabTalk)
 	s := h.screen()
 	if n := strings.Count(s, "enter で編集・削除"); n != 1 {
 		t.Errorf("%d comments offered for editing, want only mine:\n%s", n, s)

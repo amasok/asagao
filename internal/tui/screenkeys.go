@@ -55,6 +55,7 @@ const (
 	cmdComplete      = ":complete"
 	cmdMove          = ":move"
 	cmdSendToAsana   = ":send_to_asana"
+	cmdDeleteLocal   = ":delete_local"
 	cmdCloseScreen   = ":close_screen"
 	cmdPageDown      = ":page_down"
 	cmdPrevious      = ":previous"
@@ -116,13 +117,14 @@ var screenKeys = map[screenID][]screenKey{
 	screenAnchor: {
 		{command: cmdAddSubtask, label: tCmdAddLocal, classic: []string{"a"}},
 		{command: cmdComment, label: tCmdCommentLocal, classic: []string{"c"}},
-		{command: cmdCommentEditor, label: tCmdCommentEditor, classic: []string{"C"}},
+		{command: cmdCommentEditor, label: tCmdCommentEditor, classic: []string{"C"}, verbs: []string{"c ctrl+e"}},
 		{command: cmdComplete, label: tCmdComplete, classic: []string{"x"}},
 		{command: cmdEdit, label: tCmdEditLocal, classic: []string{"e"}},
 		{command: cmdMove, label: tCmdMoveLocal, classic: []string{"m"}},
-		{command: cmdSendToAsana, label: tCmdSendNote, classic: []string{"~"}},
+		{command: cmdSendToAsana, label: tCmdSendNote, classic: []string{"~"}, verbs: []string{"m l"}},
+		{command: cmdDeleteLocal, label: tSideDelete, classic: []string{"space Z"}, verbs: []string{"d"}},
 		{command: cmdMore, label: tCmdMoreHere, classic: []string{"space"}},
-		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{";"}},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{";"}, verbs: []string{"esc"}},
 	},
 	screenAsk: {
 		{command: cmdPageDown, label: tCmdPageDown, classic: []string{"space"}},

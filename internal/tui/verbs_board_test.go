@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -205,6 +206,7 @@ func TestDumpBoardScreens(t *testing.T) {
 		"8-3-goals":        func(h *harness) { h.key(" ", "g", "g") },
 		"8-3-portfolios":   func(h *harness) { h.key(" ", "g", "g", "tab") },
 	}
+	maps.Copy(screens, detailBoards)
 	for lang, l := range map[string]i18n.Lang{"ja": i18n.Ja, "en": i18n.En} {
 		for _, size := range [][2]int{{160, 40}, {90, 30}, {60, 24}} {
 			for name, open := range screens {
@@ -220,6 +222,9 @@ func TestDumpBoardScreens(t *testing.T) {
 				if strings.HasPrefix(name, "3-") || strings.HasPrefix(name, "8-") && !strings.HasPrefix(name, "8-2") { // (the third stage's)
 					files, _ := seeDeps(t)
 					d.Views, d.Searches, st = files.Views, files.Searches, seeStore
+				}
+				if _, ok := detailBoards[name]; ok { // (the fourth stage's)
+					st = detailStore
 				}
 				h := verbsOn(t, st(t), l, settings.KeymapVerbs, size[0], size[1], d)
 				h.m.syncState.err, h.m.syncState.last, h.m.status = nil, boardNow, ""

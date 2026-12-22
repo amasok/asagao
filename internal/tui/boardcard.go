@@ -226,7 +226,7 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 	if t.Pending && !t.Place.IsDesk() {
 		s += " " + markPending
 	}
-	if t.AwaitingApproval {
+	if t.AwaitingApproval && !m.verbs() { // (a chip there: cardWords)
 		s += " " + markAwaiting
 	}
 	if t.MaybeInAsana || t.MaybeOnGitHub {

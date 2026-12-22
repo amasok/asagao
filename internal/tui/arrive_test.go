@@ -351,7 +351,7 @@ func TestArriveComposingTable(t *testing.T) {
 	t.Parallel()
 	writing := map[overlayKind]bool{
 		overlayNone: false, overlayMenu: false, overlayHelp: false, overlayOutbox: false, overlayStatuses: false,
-		overlayOverview: false, overlayGoals: false, overlayPullReviews: false, overlayAnchor: false,
+		overlayOverview: false, overlayGoals: false, overlayPullReviews: false,
 		overlayAsk: true, overlayChatList: false, overlayProposals: false,
 	}
 	h, _ := arriveHarness(t, viewsStore(t))
@@ -395,7 +395,7 @@ func TestArriveComposingStates(t *testing.T) {
 		"ask overlay":  func(m *Model) { m.overlay = overlayAsk },
 		"proposals y":  func(m *Model) { m.overlay = overlayProposals; m.proposals.confirm = true },
 		"chat list y":  func(m *Model) { m.overlay = overlayChatList; m.chatList.confirm = true },
-		"anchor space": func(m *Model) { m.overlay = overlayAnchor; m.anchorView.space = true },
+		"anchor space": func(m *Model) { m.openAnchor("601", "t"); m.anchorView.space = true },
 		"approving":    func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{approving: true} },
 		"apv number":   func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{ask: "e"} },
 		"apv draft":    func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{edit: &apvEdit{}} },

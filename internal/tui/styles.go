@@ -43,6 +43,8 @@ type styles struct {
 	diffDelLine, diffDelWord                color.Color
 	diffAddLine, diffAddWord                color.Color
 	chipText, chipDanger, chipWarn, chipDim color.Color
+	// chipAsk, chipFix and chipAsked are the chips of verbs (boards 2-1 and 3-3).
+	chipAsk, chipFix, chipAsked lipgloss.Style
 }
 
 func newStyles(dark bool, accent string) styles {
@@ -104,6 +106,13 @@ func newStyles(dark bool, accent string) styles {
 	s.diffAddWord = ld(lipgloss.Color("#a9dfb0"), lipgloss.Color("#2f6b3c"))
 	s.chipText = fg
 	s.chipDanger, s.chipWarn, s.chipDim = s.danger, s.warn, s.muted
+	chip := func(lightFg, lightBg, darkFg, darkBg string) lipgloss.Style {
+		return lipgloss.NewStyle().Foreground(ld(lipgloss.Color(lightFg), lipgloss.Color(darkFg))).
+			Background(ld(lipgloss.Color(lightBg), lipgloss.Color(darkBg)))
+	}
+	s.chipAsk = chip("#6b4a00", "#ffe7b0", "#ffd98a", "#4a3a14")
+	s.chipFix = chip("#8a1230", "#ffd6de", "#ffb8c4", "#4d1f2a")
+	s.chipAsked = chip("#0d3f73", "#cfe6ff", "#b2d8ff", "#173554")
 	return s
 }
 
