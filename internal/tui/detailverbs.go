@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -15,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/domain/task"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -185,13 +187,19 @@ type verbField struct {
 }
 
 // verbFields are the fields of d: those the boards show (with a value, and always the
-// assignee and the due date), and the rest.
+// assignee and the due date), and the rest. On a narrow terminal the two are all that comes
+// before the notes (board 9-4); beside the list the start date and the numbers are left out
+// (board 2-1), and a local task's place, which the list says (board 5-1).
 func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []verbField) {
 	l, local := m.lang, d.Place.IsDesk()
 	none := m.st.dim.Render(tDetailNone2.In(l))
 	add := func(f verbField) {
+		less := m.narrow() && slices.Contains([]itemKind{itemStart, itemSection, itemTags, itemCustomField, itemParent}, f.kind) ||
+			!m.zoom && (f.kind == itemStart || f.kind == itemCustomField && d.CustomFields[f.sub].Type == readmodel.CFNumber || local && f.kind == itemSection)
 		if f.value == "" {
-			f.value = none
+			f.value, less = none, true
+		}
+		if less {
 			rest = append(rest, f)
 			return
 		}
@@ -204,9 +212,6 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 		t := d.TaskSummary
 		t.LocalAssigneeBy = ""
 		who = format.LocalAssigneeLine(l, t, time.Local)
-		if full := format.LocalAssigneeLine(l, d.TaskSummary, time.Local); full != who { // (who decided it, and when)
-			rest = append(rest, verbField{label: tDetailDeskAssignee.In(l), value: full, plain: true})
-		}
 	} else if d.Assignee != nil {
 		who = one(d.Assignee.Name)
 	}
@@ -234,7 +239,7 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 		if m.zoom { // (the header says it: board 2-3)
 			rest = append(rest, f)
 		} else {
-			top = append(top, f)
+			add(f)
 		}
 	}
 	if !local {
@@ -323,8 +328,13 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 	}
 	rest = append(rest, verbField{kind: itemCompleted, label: tDetailState.In(l), value: state})
 	if local {
+		assigner := d.LocalAssigneeBy
+		if d.LocalAssignee == "" {
+			assigner = ""
+		}
 		for _, by := range []struct{ label, by, at string }{
-			{tDeskCreatedBy.In(l), d.CreatedBy, d.CreatedAt}, {tDeskChangedBy.In(l), d.ChangedBy, d.ChangedAt}} {
+			{tDetailAssignedBy.In(l), assigner, d.LocalAssigneeAt},
+			{tDeskCreatedBy.In(l), d.CreatedBy, d.CreatedAt}, {tDetailChangedBy.In(l), d.ChangedBy, d.ChangedAt}} {
 			if by.by == "" {
 				continue
 			}
@@ -338,8 +348,26 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 	return top, rest
 }
 
+// sizeWord is a file's size as the boards write it: 82 KB.
+func sizeWord(n int64) string {
+	s := formatSize(n)
+	if i := strings.IndexFunc(s, unicode.IsLetter); i > 0 {
+		s = s[:i] + " " + s[i:]
+	}
+	return s
+}
+
 // fieldLabelMax is the most columns a label of the fields takes.
 const fieldLabelMax = 12
+
+// labelWidth is the width of the labels of fs (the boards': 担当 and four spaces).
+func labelWidth(fs []verbField) int {
+	w := 6
+	for _, f := range fs {
+		w = max(w, min(fieldLabelMax, ansi.StringWidth(f.label)))
+	}
+	return w
+}
 
 func (x *detailDraw) fields(fs []verbField, labelW int) {
 	for _, f := range fs {
@@ -375,10 +403,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 		x.gap()
 	}
 	top, rest := m.verbFields(d, x.active)
-	labelW := 4
-	for _, f := range append(slices.Clone(top), rest...) {
-		labelW = max(labelW, min(fieldLabelMax, ansi.StringWidth(f.label)))
-	}
+	labelW := labelWidth(top)
 	x.fields(top, labelW)
 	for i, f := range d.DetachedFields { // values of fields it can no longer have: cleared only
 		if i == 0 {
@@ -386,7 +411,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 		}
 		x.row(x.item(itemDetachedField, i), ansi.Truncate(m.st.dim.Render(padRight(ansi.Truncate(one(f.Name), labelW, "…"), labelW)+"  "+format.OneLineValue(f.Display)), w, "…"))
 	}
-	if m.zoom {
+	if m.zoom && !m.narrow() {
 		x.line(m.st.dim.Render(strings.Repeat("─", max(1, w))))
 	} else {
 		x.gap()
@@ -415,17 +440,21 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 		x.row(x.item(itemNotes, 0), head.Render(tDetailNotes.In(l)))
 		x.b.WriteString(body + "\n")
 	}
-	if n := len(images); n > 0 {
-		x.line(m.st.dim.Render(tDetailImages.N(l, n, n)))
+	if m.noteInFields() {
+		m.detail.queuedDrawn = m.queuedNote()
+		if m.detail.queuedDrawn != "" {
+			x.gap()
+			x.line(m.detail.queuedDrawn)
+		}
 	}
 
 	m.renderVerbSubtasks(x, d)
-	if len(d.Attachments) > 0 {
+	if len(d.Attachments) > 0 && x.active { // (not beside the list: board 2-1)
 		x.gap()
 		x.line(head.Render(tDetailAttachN.F(l, len(d.Attachments))))
 		for i, a := range d.Attachments {
 			text := one(a.Name)
-			if sz := formatSize(a.Size); sz != "" {
+			if sz := sizeWord(a.Size); sz != "" {
 				text += "  " + m.st.dim.Render(sz)
 			}
 			if a.LocalPath != "" {
@@ -446,7 +475,10 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 	}
 	x.gap()
 	x.line(head.Render(tDetailRest.In(l)))
-	x.fields(rest, labelW)
+	if n := len(images); n > 0 {
+		rest = append(rest, verbField{label: tDetailPictures.In(l), value: tDetailPicturesN.N(l, n, n, m.actionKey("images")), plain: true})
+	}
+	x.fields(rest, labelWidth(rest))
 	x.row(x.item(itemAddSubtask, 0), m.st.dim.Render(tDetailAddSubtask.In(l)))
 	if !local {
 		x.row(x.item(itemAddAttachment, 0), m.st.dim.Render(tDetailAttach.In(l)))
@@ -683,7 +715,19 @@ func (m *Model) detailFoot(w int) []string {
 		}
 		text = tDetailAwaits.F(l, s, key)
 	}
-	return strings.Split(ansi.Wrap(m.chip(tChipApprove.In(l), chipAsk)+"  "+m.st.dim.Render(text), w, ""), "\n")
+	// (filled as far as it goes: Japanese has no spaces to wrap at)
+	chip := m.chip(tChipApprove.In(l), chipAsk) + "  "
+	room := max(1, w-ansi.StringWidth(chip))
+	wrap := ansi.Wrap
+	if l == i18n.Ja {
+		wrap = func(s string, w int, _ string) string { return ansi.Hardwrap(s, w, false) }
+	}
+	lines := strings.Split(wrap(text, room, ""), "\n")
+	for i := range lines {
+		lines[i] = strings.Repeat(" ", ansi.StringWidth(chip)) + m.st.dim.Render(lines[i])
+	}
+	lines[0] = chip + strings.TrimLeft(lines[0], " ")
+	return lines
 }
 
 // markChecked is the check of a subtask that is done (✓ in green: boards 2-1 and 7-4).

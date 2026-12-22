@@ -70,7 +70,7 @@ func (m *Model) shownTab() detailTab {
 // (0 is not said), and which one is shown.
 func (m *Model) tabNames(counts bool) (names []string, on int) {
 	l, d := m.lang, m.detail.task
-	short := !m.zoom && !counts
+	short := !counts && (!m.zoom || m.verbs() && m.narrow())
 	for i, t := range m.detailTabs() {
 		if t == m.shownTab() {
 			on = i
@@ -151,10 +151,10 @@ func (m *Model) pullCount() int {
 }
 
 // detailTabLine is the line of the tabs, in w columns: the counts are left out where they do
-// not fit, and beside the list for an Asana task (board 2-1).
+// not fit, and for an Asana task beside the list (board 2-1) or on a narrow terminal (9-4).
 func (m *Model) detailTabLine(w int) string {
 	d := m.detail.task
-	counts := m.zoom || d.Place.IsDesk() || d.GitHub != nil
+	counts := m.zoom && !(m.verbs() && m.narrow()) || d.Place.IsDesk() || d.GitHub != nil
 	names, on := m.tabNames(counts)
 	s := m.tabLine(names, on, nil, false)
 	if counts && ansi.StringWidth(s) > w {
@@ -503,8 +503,15 @@ func (m *Model) renderDetailPane(w, h int) string {
 		}
 		return strings.Split(m.detail.view.View(), "\n")
 	}
+	note := m.queuedNote()
+	if m.noteInFields() {
+		if note != m.detail.queuedDrawn {
+			m.refreshDetailView()
+		}
+		note = ""
+	}
 	lines := text()
-	if note := m.queuedNote(); note != "" { // right under a short text (board 9-4), else the last line
+	if note != "" { // right under a short text, else the last line
 		at := len(lines)
 		for at > 0 && strings.TrimSpace(ansi.Strip(lines[at-1])) == "" {
 			at--

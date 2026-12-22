@@ -26,6 +26,25 @@ func verbStore(t *testing.T) *store.Store {
 	return verbStoreOf(t, "web")
 }
 
+// verbLogin is the task login of verbStoreOf(web), with its fields.
+func verbLogin(web string) asana.Task {
+	level := asana.CustomField{GID: "cf-level", Name: "優先度", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{
+		{GID: "high", Name: "高", Color: "red"}, {GID: "mid", Name: "中", Color: "yellow"}, {GID: "low", Name: "低", Color: "blue"}}}
+	size := asana.CustomField{GID: "cf-size", Name: "見積もり", ResourceSubtype: store.CFNumber}
+	team := asana.CustomField{GID: "cf-team", Name: "担当チーム", ResourceSubtype: store.CFText}
+	if web == seeWeb { // (what cards show and views.toml take digits only)
+		level.GID, size.GID, team.GID = "3001", "3002", "3003"
+	}
+	three, shown := 3.0, "3"
+	level.EnumValue, size.NumberValue, size.DisplayValue = &asana.EnumOption{GID: "high", Name: "高", Color: "red"}, &three, &shown
+	return asana.Task{GID: "login", Name: "ログイン画面の文言を直す", DueOn: "2026-12-22", StartOn: "2026-12-21", Assignee: &asana.Ref{GID: "sato", Name: "佐藤 花子"},
+		PermalinkURL: "https://app.asana.com/0/web/login", Tags: []asana.Ref{{GID: "tag1", Name: "文言"}}, NumSubtasks: 2,
+		Memberships: []asana.Membership{{Project: &asana.Ref{GID: web}, Section: &asana.Ref{GID: "doing"}}},
+		Notes:       "ボタンの文言を「送信」から「ログイン」に直す。英語の画面は「Sign in」にそろえる。",
+		Followers:   []asana.Ref{{GID: "sato", Name: "佐藤 花子"}, {GID: "suzuki", Name: "鈴木 一郎"}},
+		CreatedAt:   boardNow.AddDate(0, 0, -9), ModifiedAt: boardNow.Add(-time.Hour), CustomFields: []asana.CustomField{level, size, team}}
+}
+
 func verbStoreOf(t *testing.T, web string) *store.Store {
 	t.Helper()
 	ctx := context.Background()
@@ -36,23 +55,14 @@ func verbStoreOf(t *testing.T, web string) *store.Store {
 			t.Fatal(err)
 		}
 	}
-	level := asana.CustomField{GID: "cf-level", Name: "優先度", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{
-		{GID: "high", Name: "高", Color: "red"}, {GID: "mid", Name: "中", Color: "yellow"}, {GID: "low", Name: "低", Color: "blue"}}}
-	size := asana.CustomField{GID: "cf-size", Name: "見積もり", ResourceSubtype: store.CFNumber}
-	team := asana.CustomField{GID: "cf-team", Name: "担当チーム", ResourceSubtype: store.CFText}
-	if web == seeWeb { // (what cards show and views.toml take digits only)
-		level.GID, size.GID, team.GID = "3001", "3002", "3003"
+	login := verbLogin(web)
+	in := login.Memberships
+	var fields []asana.CustomFieldSetting
+	for _, f := range login.CustomFields {
+		f.EnumValue, f.NumberValue, f.DisplayValue = nil, nil, nil
+		fields = append(fields, asana.CustomFieldSetting{CustomField: f})
 	}
-	must(st.ReplaceProjectCustomFields(ctx, web, []asana.CustomFieldSetting{{CustomField: level}, {CustomField: size}, {CustomField: team}}))
-	three := 3.0
-	in := []asana.Membership{{Project: &asana.Ref{GID: web}, Section: &asana.Ref{GID: "doing"}}}
-	login := asana.Task{GID: "login", Name: "ログイン画面の文言を直す", DueOn: "2026-12-22", StartOn: "2026-12-21", Assignee: &asana.Ref{GID: "sato", Name: "佐藤 花子"},
-		PermalinkURL: "https://app.asana.com/0/web/login", Tags: []asana.Ref{{GID: "tag1", Name: "文言"}}, Memberships: in, NumSubtasks: 2,
-		Notes:     "ボタンの文言を「送信」から「ログイン」に直す。英語の画面は「Sign in」にそろえる。",
-		Followers: []asana.Ref{{GID: "sato", Name: "佐藤 花子"}, {GID: "suzuki", Name: "鈴木 一郎"}},
-		CreatedAt: boardNow.AddDate(0, 0, -9), ModifiedAt: boardNow.Add(-time.Hour)}
-	level.EnumValue, size.NumberValue = &asana.EnumOption{GID: "high", Name: "高", Color: "red"}, &three
-	login.CustomFields = []asana.CustomField{level, size, team}
+	must(st.ReplaceProjectCustomFields(ctx, web, fields))
 	top := asana.Task{GID: "top", Name: "トップページの案を決める", DueOn: "2026-12-25", Assignee: &asana.Ref{GID: "yamada", Name: "山田 太郎"},
 		PermalinkURL: "https://app.asana.com/0/web/top", Tags: []asana.Ref{{GID: "tag2", Name: "デザイン"}}, Memberships: in,
 		CreatedAt: boardNow.AddDate(0, 0, -9), ModifiedAt: boardNow.Add(-time.Hour)}
@@ -70,7 +80,7 @@ func verbStoreOf(t *testing.T, web string) *store.Store {
 	}
 	me.task(desk.NewTask{ProjectGID: blog, Name: "年末の振り返り"})
 	ai := newDeskWriter(t, st, "mcp:claude", boardNow.Add(-time.Hour))
-	api := ai.task(desk.NewTask{ProjectGID: memo, SectionGID: draft, Name: "API の移行案", NotesMD: "古い API を止めるまでの手順。"})
+	api := ai.task(desk.NewTask{ProjectGID: memo, SectionGID: draft, Name: "API の移行案", NotesMD: "古い API を止めるまでの手順。2 段に分けるかどうかを決める。"})
 	for _, name := range []string{"使っている場所を数える", "新しい API に向ける", "古い API を止める"} {
 		ai.task(desk.NewTask{ParentGID: api, Name: name})
 	}

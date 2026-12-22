@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/pullreq"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -180,7 +181,9 @@ func (m *Model) deskNotes(t *readmodel.TaskSummary, faded bool, cols *listCols) 
 		}
 		out = append(out, st.Render(wait))
 	}
-	if who, recent := deskWho(m.lang, t, m.deps.Now()); who != "" {
+	if m.verbs() && t.AwaitingReply && t.AwaitingReplyBy != "" { // (the chip 返事待ち: who asks, board 5-1)
+		out = append(out, m.st.dim.Render(format.DeskActor(m.lang, t.AwaitingReplyBy)))
+	} else if who, recent := deskWho(m.lang, t, m.deps.Now()); who != "" {
 		st := m.st.dim
 		if recent && !faded {
 			st = m.st.localText
@@ -240,7 +243,12 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title
 		item := *t
 		item.Name, ghParts = githubRowName(m.lang, t, cols)
-		if m.verbs() { // (board 8-4: which it is comes under its title)
+		if m.verbs() { // (board 8-4: which it is comes under its title; its iteration is said when chosen)
+			g := *t.GitHub
+			g.Fields = slices.DeleteFunc(slices.Clone(g.Fields), func(f readmodel.GitHubFieldValue) bool { return f.Type == ghmodel.FieldIteration })
+			plain := *t
+			plain.GitHub = &g
+			_, ghParts = githubRowName(m.lang, &plain, cols)
 			item.Name = t.Name
 			ghParts = append([]string{strings.TrimSpace(githubRef(m.lang, t.GitHub))}, ghParts...)
 		}

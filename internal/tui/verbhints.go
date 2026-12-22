@@ -222,6 +222,12 @@ func (m *Model) narrowHeader() string {
 	return " " + ansi.Truncate(left, max(1, m.width-1-ansi.StringWidth(right)), "…") + right
 }
 
+// noteInFields reports whether queuedNote is drawn in 項目, right under the notes (board 9-4).
+func (m *Model) noteInFields() bool {
+	d := m.detail.task
+	return m.verbs() && m.narrow() && d != nil && d.GitHub == nil && m.shownTab() == tabFields
+}
+
 // queuedNote says, while offline, how many changes of the task shown wait to be sent ("":
 // none).
 func (m *Model) queuedNote() string {

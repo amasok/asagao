@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -1192,7 +1193,26 @@ func (m *Model) highlight(s string, w int, selected, focused bool) string {
 // --- detail ---
 
 func (m *Model) refreshDetailView() {
-	m.detail.view.SetContent(m.renderDetail(max(10, m.detail.view.Width())))
+	w, on, drawn := max(10, m.detail.view.Width()), m.currentItem(), ""
+	if on != nil {
+		it := *on
+		on = &it
+	}
+	if m.verbs() && m.detail.task != nil && m.shownTab() == tabFields {
+		drawn = m.detail.task.GID
+	}
+	text := m.renderDetail(w)
+	// In verbs a field moves when its value is cleared, or the pane is another size
+	// (verbFields): the cursor stays on it.
+	if drawn != "" && drawn == m.detail.drawnFields && on != nil {
+		i := slices.IndexFunc(m.detail.items, func(it detailItem) bool { return it.kind == on.kind && it.sub == on.sub })
+		if i >= 0 && i != m.detail.cursor {
+			m.detail.cursor = i
+			text = m.renderDetail(w)
+		}
+	}
+	m.detail.drawnFields = drawn
+	m.detail.view.SetContent(text)
 	m.fitDetail()
 }
 

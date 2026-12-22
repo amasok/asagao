@@ -342,8 +342,11 @@ var localVerbs = map[string]bool{"add_task": true, "add_subtask": true, "comment
 
 // localVerb runs action id on the ⌂ tab (ok false: not there, or not one of localVerbs).
 func (m *Model) localVerb(id string) (tea.Cmd, bool) {
-	if !localVerbs[id] || !m.localFocused() {
+	if !localVerbs[id] || !m.inDetail() || m.shownTab() != tabLocal {
 		return nil, false
+	}
+	if !m.localShown() { // (another task's was read: never the Asana task's instead)
+		return m.enterLocalTab(m.detail.task.GID, m.detail.task.Name), true
 	}
 	v, l := &m.anchorView, m.lang
 	s, c := m.anchorItem(v.cursor)

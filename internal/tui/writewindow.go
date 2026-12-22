@@ -158,13 +158,17 @@ func (m *Model) setAddTabs() {
 	if p.canLocal {
 		p.tabs = append(p.tabs, writeTab{mode: promptCreate, local: true})
 	}
-	if p.mode == promptSubtask || (m.selectedSubtask() != nil && p.subtaskParent != "") { // (on a subtask's row)
+	if p.mode == promptSubtask || p.subtaskParent != "" && (m.selectedSubtask() != nil || sc.kind.deskList()) { // (on a subtask's row, or no place for a task)
 		m.switchWriteTab(1)
 	}
 }
 
-// canCreateHere: a task can be made in the scope open (not in a GitHub Project).
-func (m *Model) canCreateHere() bool { return m.currentScope().gh == nil && !m.onGitHubScope() }
+// canCreateHere: a task can be made in the scope open (not in a GitHub Project, nor in a list
+// of the local data such as ⌂ 返事待ち, which is no place for one).
+func (m *Model) canCreateHere() bool {
+	sc := m.currentScope()
+	return sc.gh == nil && !m.onGitHubScope() && !sc.kind.deskList()
+}
 
 // rememberPlace keeps where a new task goes from now on: the section of the task selected,
 // and the calendar's day.

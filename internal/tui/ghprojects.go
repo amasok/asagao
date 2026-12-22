@@ -805,8 +805,12 @@ func (m *Model) renderVerbGitHubFields(x *detailDraw, d *readmodel.TaskDetail) {
 	}
 	rest := []field{{"Project", strings.TrimSpace(oneline.String(g.Project.Spec) + " " + oneline.String(g.Project.Title)), -1},
 		{"URL", oneline.String(d.PermalinkURL), -1}}
-	if s := m.githubAuthor(g); s != "" {
-		rest = append(rest, field{tGitHubByWhom.In(l), s, -1})
+	if g.Author != "" {
+		by := "@" + oneline.String(g.Author)
+		if g.External {
+			by = m.outsider() + by
+		}
+		rest = append(rest, field{tGitHubByWhom.In(l), by, -1})
 	}
 	labelW := 4
 	for _, f := range append(slices.Clone(fields), rest...) {
@@ -831,6 +835,9 @@ func (m *Model) renderVerbGitHubFields(x *detailDraw, d *readmodel.TaskDetail) {
 	}
 	x.line(spread(m.headStyle().Render(tDetailNotes.In(l)), right, x.w))
 	m.githubBody(x, d, 0)
+	if !x.active { // (beside the list: what the board shows)
+		return
+	}
 	x.gap()
 	x.line(m.headStyle().Render(tDetailRest.In(l)))
 	draw(rest)
