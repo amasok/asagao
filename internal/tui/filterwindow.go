@@ -63,6 +63,9 @@ type filterLoadedMsg struct {
 
 // openFilterWindow opens f's window with the cursor on heading at ("": the status).
 func (m *Model) openFilterWindow(at string) tea.Cmd {
+	if m.activityListed() { // (who made the changes: activityverbs.go)
+		return m.openActivityFilter()
+	}
 	if at == "" {
 		at = seeStatus
 	}

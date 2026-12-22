@@ -38,8 +38,18 @@ type helpState struct {
 // openHelp shows the help from its start.
 func (m *Model) openHelp() {
 	m.openOverlay(overlayHelp)
-	m.help, m.waiting.helpBack = helpState{}, false
+	m.help, m.waiting.helpBack, m.helpFrom = helpState{}, false, overlayNone
 }
+
+// openHelpOver shows the help of one of the agent's screens (verbs), which closing it goes
+// back to.
+func (m *Model) openHelpOver(from overlayKind) {
+	m.openHelp()
+	m.helpFrom = from
+}
+
+// helpScreens are the screens openHelpOver is used from.
+var helpScreens = map[overlayKind]screenID{overlayAsk: screenAsk, overlayProposals: screenProposals, overlayChatList: screenChatList}
 
 // helpClose are the keys that close the help; the others (but those that scroll it, turn
 // its tabs and search) do nothing there (Issue #232).
@@ -61,6 +71,10 @@ func (m *Model) handleHelpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.openOverlay(overlayWaiting)
 			m.waiting.helpBack = false
 			return m, m.chooseApproval()
+		}
+		if m.helpFrom != overlayNone {
+			m.openOverlay(m.helpFrom)
+			m.helpFrom = overlayNone
 		}
 	case key == "tab":
 		m.help = helpState{tab: (m.help.tab + 1) % helpTabs, settings: m.help.settings}
@@ -144,6 +158,9 @@ func (m *Model) renderHelp(w, h int) string {
 
 // helpHeader is the left of the header while the help is open: what screen it is about.
 func (m *Model) helpHeader() string {
+	if s, ok := helpScreens[m.helpFrom]; ok {
+		return m.st.header.Render(tHelpHead.In(m.lang)) + m.st.dim.Render("  "+screenTitles[s].In(m.lang))
+	}
 	view := tViewModeList
 	switch {
 	case m.boardActive():
@@ -235,6 +252,9 @@ const (
 // helpHereLines are what works on this screen in verbs: the board's three columns, the
 // other direct keys (those that keep their classic key until their stage) and the movement.
 func (m *Model) helpHereLines(w int) []string {
+	if s, ok := helpScreens[m.helpFrom]; ok {
+		return m.helpScreenLines(s, w)
+	}
 	acts := m.available()
 	told := map[string]bool{}
 	var cols [][]string
@@ -262,6 +282,8 @@ func (m *Model) helpHereLines(w int) []string {
 		cols = append(cols, m.helpBlock(g.title.In(m.lang), rows, w))
 	}
 	told["mark_all"] = true // (after 印を付ける)
+	activity := m.activityListed() && m.keyContext() == ctxList
+	told["narrow"] = told["narrow"] || activity
 	lines := columnsEven(cols, w)
 	var rest [][2]string
 	for _, a := range acts {
@@ -273,6 +295,34 @@ func (m *Model) helpHereLines(w int) []string {
 		lines = append(lines, "")
 		lines = append(lines, m.helpBlock(tGroupKept.In(m.lang), rest, w)...)
 	}
+	if activity { // (its own keys first: activityverbs.go)
+		var rows [][2]string
+		for _, k := range screenKeys[screenActivity] {
+			rows = append(rows, [2]string{strings.Join(k.verbs, " "), k.label.In(m.lang)})
+		}
+		rows = append(rows, [2]string{m.actionKey("narrow"), tCmdWhose.In(m.lang)})
+		lines = append(append(m.helpBlock(tScreenActs.In(m.lang), rows, w), ""), lines...)
+	}
+	return append(append(lines, ""), strings.Split(ansi.Wrap(m.st.dim.Render(tHelpMoves.In(m.lang)), max(1, w), ""), "\n")...)
+}
+
+// helpScreenLines are the keys of screen s alone, then those that move.
+func (m *Model) helpScreenLines(s screenID, w int) []string {
+	var rows [][2]string
+	for _, k := range screenKeys[s] {
+		keys := strings.Join(k.keysIn(m.verbs()), " ")
+		label := k.label.In(m.lang)
+		if keys == "" {
+			continue
+		}
+		if n := len(rows); n > 0 && rows[n-1][1] == label { // (the two ways of one operation)
+			rows[n-1][0] += " " + keys
+			continue
+		}
+		rows = append(rows, [2]string{keys, label})
+	}
+	rows = append(rows, [2]string{"esc", tFootClose.In(m.lang)})
+	lines := m.helpBlock(screenTitles[s].In(m.lang), rows, w)
 	return append(append(lines, ""), strings.Split(ansi.Wrap(m.st.dim.Render(tHelpMoves.In(m.lang)), max(1, w), ""), "\n")...)
 }
 

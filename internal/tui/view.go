@@ -52,6 +52,10 @@ func (m *Model) render() string {
 	}
 	body := m.renderScreen(bodyH, lipgloss.Height(header))
 	switch { // (a window over whatever is shown: actwindow.go, askwindow.go)
+	case m.askWin != nil && !m.writing():
+		body = m.renderAskWindow(body, bodyH)
+	case m.waiting.ask != nil && m.chatScreen():
+		body = m.renderWaitAsk(body, bodyH)
 	case m.act != nil && m.bulkAsk == nil && m.prompt.mode == promptNone:
 		body = m.renderAct(body, bodyH)
 	case m.pickerAsWindow():
@@ -252,7 +256,7 @@ func (m *Model) rowLinesIn(i int, first, oneLine bool) int {
 
 // twoLineRow reports whether r is drawn as an item of two lines in the two-line form.
 func twoLineRow(r row) bool {
-	return r.task != nil || r.notif != nil || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText)
+	return r.task != nil || r.notif != nil || r.actLines || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText)
 }
 
 // listItemRow reports whether r is an item of the list ("↓ あと N 件" counts them): a
@@ -431,6 +435,8 @@ func (m *Model) renderBody(h int) string {
 		panes = append(panes, m.pane(side, lines, dw, h, false))
 	} else if dw > 0 && m.inboxBeside() {
 		panes = append(panes, m.inboxPane(dw, h)) // (inboxverbs.go)
+	} else if dw > 0 && m.activityBeside() {
+		panes = append(panes, m.activityPane(dw, h)) // (activityverbs.go)
 	} else if dw > 0 {
 		panes = append(panes, m.renderDetailPane(dw, h)) // (detailtabs.go)
 	}
@@ -659,6 +665,12 @@ func (m *Model) renderFooterLines() string {
 	if m.writing() { // (what is said is in the window)
 		return m.hintLine(m.writeFooter(), windowHints, m.width)
 	}
+	if m.askWin != nil { // (what is typed is in the window)
+		if m.status != "" {
+			return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+		}
+		return m.hintLine(m.askWindowFooter(), windowHints, m.width)
+	}
 	if m.prompt.mode != promptNone {
 		// the width of what is typed: the line less the prompt before it
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
@@ -701,6 +713,8 @@ func (m *Model) renderFooterLines() string {
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
 	switch {
+	case m.waiting.ask != nil && m.chatScreen():
+		return m.hintLine(m.waitAskFooter(), windowHints, m.width)
 	case m.bulkAsk != nil: // (verbs; the windows: actwindow.go, askwindow.go)
 		return m.hintLine(m.bulkAskFooter(), windowHints, m.width)
 	case m.pickerAsWindow():
@@ -944,6 +958,9 @@ func (m *Model) listTitle() string {
 	if m.currentScope().kind == scopeInbox {
 		return tInboxPane.In(m.lang)
 	}
+	if m.activityListed() {
+		return tActsPane.In(m.lang)
+	}
 	if m.currentScope().kind == scopeDeskActivity {
 		return deskActivity(m.lang)
 	}
@@ -1094,6 +1111,10 @@ func (m *Model) listLines(w, h int) []string {
 			if m.focus == paneList {
 				state = itemSelected
 			}
+		}
+		if r.actLines { // (activityverbs.go)
+			lines = append(lines, m.renderItem(m.activityLines(r, max(1, w-2), oneLine, i == m.list.cursor), w, state)...)
+			continue
 		}
 		if r.act != nil { // one line, its columns lined up
 			lines = append(lines, m.renderItem([]string{m.deskActivityLine(r, max(1, w-2), timeW, whoW, verbW)}, w, state)...)

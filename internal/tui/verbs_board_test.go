@@ -208,6 +208,14 @@ func TestDumpBoardScreens(t *testing.T) {
 	}
 	maps.Copy(screens, detailBoards)
 	maps.Copy(screens, waitingBoards)
+	maps.Copy(screens, talkBoards)
+	for name, open := range activityBoards {
+		screens[name] = func(h *harness) {
+			h.openScopeKind(scopeDeskActivity)
+			h.m.focus, h.m.status = paneList, ""
+			open(h)
+		}
+	}
 	for lang, l := range map[string]i18n.Lang{"ja": i18n.Ja, "en": i18n.En} {
 		for _, size := range [][2]int{{160, 40}, {90, 30}, {60, 24}} {
 			for name, open := range screens {
@@ -229,6 +237,16 @@ func TestDumpBoardScreens(t *testing.T) {
 				}
 				if _, ok := waitingBoards[name]; ok {
 					st, d.Remote, d.Now = waitingStore, boardRemote(), (&clock{at: boardNow}).now
+				}
+				if _, ok := talkBoards[name]; ok { // (the fifth stage's)
+					st = talkStore
+					d.Agent, _ = talkAgent(talkAnswer)
+				}
+				if _, ok := activityBoards[name]; ok {
+					st = activityStore
+				}
+				if only := os.Getenv("ASAGAO_DUMP_ONLY"); only != "" && !strings.HasPrefix(name, only) {
+					continue
 				}
 				h := verbsOn(t, st(t), l, settings.KeymapVerbs, size[0], size[1], d)
 				h.m.syncState.err, h.m.syncState.last, h.m.status = nil, boardNow, ""

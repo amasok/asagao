@@ -240,7 +240,7 @@ func TestVerbWindowsFrameHostile(t *testing.T) {
 // A verb that needs a task says so on a heading.
 func TestVerbOnHeadingSaysWhy(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"s", "c", "o", "@"} {
+	for _, k := range []string{"s", "c", "o"} { // (@ asks about the project: askverbs_test.go)
 		h := verbsOver(t, verbStore(t), Deps{})
 		h.key("[")
 		h.m.status = ""

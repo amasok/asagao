@@ -194,6 +194,35 @@ func lastBlock(lines []string) (block []string, ok bool) {
 	return block, ok
 }
 
+// WithoutBlock is answer without the block its proposals were read from, for a screen that
+// shows them by themselves. A block with a line that was not taken for a proposal stays:
+// nothing the agent wrote goes unseen.
+func WithoutBlock(answer string) string {
+	lines := strings.Split(strings.ReplaceAll(answer, "\r\n", "\n"), "\n")
+	var block []string
+	from, to := 0, 0       // the lines of the last block, its fences too
+	opened, last := -1, -1 // the line the block walked opened at, and the line walked
+	walkFences(lines, func(i int, inside bool) {
+		last = i
+		if inside && opened < 0 {
+			opened = i
+		}
+	}, func(info string, body []string) {
+		if info == BlockName {
+			block, from, to = body, opened, last+1
+		}
+		opened = -1
+	})
+	if to == 0 {
+		return answer
+	}
+	p := parseBlock(block)
+	if len(p.Proposals) == 0 || p.BadLines+p.UnknownKinds+p.Skipped+p.Over > 0 {
+		return answer
+	}
+	return strings.TrimRight(strings.Join(append(lines[:from:from], lines[to:]...), "\n"), "\n")
+}
+
 func parseBlock(block []string) Parsed {
 	out := Parsed{Source: SourceBlock}
 	for _, l := range block {

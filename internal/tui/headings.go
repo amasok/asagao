@@ -105,7 +105,7 @@ func (m *Model) moveToWithoutTask() bool {
 
 // headingsReady: the list has headings to stop on (the timeline's [ ] move the days).
 func (m *Model) headingsReady() bool {
-	return m.verbs() && len(m.scopes) > 0 && !m.timelineActive() && !m.currentScope().kind.deskList()
+	return m.verbs() && len(m.scopes) > 0 && !m.timelineActive() && (!m.currentScope().kind.deskList() || m.activityListed())
 }
 
 // jumpHeading moves the cursor to the next heading (dir 1), or the one before it.
@@ -412,8 +412,8 @@ func (m *Model) markedPane(tasks []readmodel.TaskSummary, w int) []string {
 	}
 	keys := [][2]string{
 		{"change", tWinSet.In(l)}, {"move_to", tWinMove.In(l)}, {"complete", tVerbDone.In(l)}, {"delete_task", tSideDelete.In(l)},
-		{"open_out", tSideCopy.N(l, n, n)},
-	} // (asking about the marked tasks comes with the fifth stage: @ is about the cursor's now)
+		{"ask_agent", tSideAskMarked.N(l, n, n)}, {"open_out", tSideCopy.N(l, n, n)},
+	}
 	out = append(out, m.st.dim.Render(strings.Repeat("─", max(1, w))), m.st.dim.Render(tSideMarkedKeys.N(l, n, n)))
 	out = append(out, m.keyLines(keys)...)
 	return append(out, "", m.st.dim.Render(tSideUnmark.In(l)))

@@ -20,14 +20,15 @@ import (
 type windowKind int
 
 const (
-	windowNone    windowKind = iota
-	windowMore               // space: every other action (spacewindow.go)
-	windowSet                // s: the fields of a task (setwindow.go)
-	windowMove               // m: where it goes (movewindow.go)
-	windowOut                // o: the browser, the clipboard (outwindow.go)
-	windowFilter             // f: what narrows the list (filterwindow.go)
-	windowShow               // v: how the list is shown (viewwindow.go)
-	windowProject            // e in the sidebar: what is written of a project (overviewpane.go)
+	windowNone     windowKind = iota
+	windowMore                // space: every other action (spacewindow.go)
+	windowSet                 // s: the fields of a task (setwindow.go)
+	windowMove                // m: where it goes (movewindow.go)
+	windowOut                 // o: the browser, the clipboard (outwindow.go)
+	windowFilter              // f: what narrows the list (filterwindow.go)
+	windowShow                // v: how the list is shown (viewwindow.go)
+	windowProject             // e in the sidebar: what is written of a project (overviewpane.go)
+	windowActivity            // f in ローカルの動き: whose changes (activityverbs.go)
 )
 
 // window is a window of rows to choose from.
@@ -267,7 +268,7 @@ func (m *Model) confirming() any {
 	switch {
 	case m.bulkAsk != nil:
 		return m.bulkAsk
-	case m.waiting.ask != nil && m.showing(overlayWaiting):
+	case m.waiting.ask != nil && (m.showing(overlayWaiting) || m.chatScreen()):
 		return m.waiting.ask
 	case m.frameFocused() && m.act.show.frame.asking != "": // (over a view: it cannot be put back)
 		return m.act.show.frame.question()

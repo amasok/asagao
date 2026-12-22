@@ -112,6 +112,9 @@ func (m *Model) verbHints() [][2]string {
 		add("move_to", tVerbMove)
 		add("complete", tFootMarkDone)
 		return append(out[:min(len(out), m.hintCount()-1)], help)
+	case m.activityListed() && ctx == ctxList: // (board 9-1: all five)
+		out = append(out, m.activityHints()...)
+		return append(out[:min(len(out), m.hintCount()-1)], help)
 	case m.onHeading() && !github: // (board 8-2)
 		if _, _, section := m.headingSection(); section {
 			if ctx == ctxList {
@@ -208,16 +211,24 @@ func (m *Model) narrowHeader() string {
 			right = "  " + s + right
 		}
 	}
-	if n := m.markCount(); n > 0 && !m.showing(overlayWaiting) {
+	if n := m.markCount(); n > 0 && !m.showing(overlayWaiting) && !m.chatScreen() {
 		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}
 	var narrowed []string
-	if !m.showing(overlayGoals) && !m.showing(overlayWaiting) && !m.nameInHeader() {
+	if !m.showing(overlayGoals) && !m.showing(overlayWaiting) && !m.chatScreen() && !m.nameInHeader() {
 		if m.search.query != "" {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, one(m.search.query))))
 		}
 		if m.inboxListed() && m.inboxUnread > 0 {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tInboxUnreadHead.F(m.lang, m.inboxUnread)))
+		}
+		if m.activityListed() {
+			if n := m.deskUnread(); n > 0 {
+				narrowed = append(narrowed, m.st.headerFilter.Render(tActsUnseen.N(m.lang, n, n)))
+			}
+			if s := m.activityWords(); s != "" {
+				narrowed = append(narrowed, m.st.who.Render(s))
+			}
 		}
 		if f := m.headForm(); f != "" { // (the calendar's month is said nowhere else)
 			narrowed = append(narrowed, m.st.headerFilter.Render(f))

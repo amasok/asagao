@@ -35,6 +35,8 @@ type proposalsScreen struct {
 	tp         app.TurnProposals
 	picked     map[int]bool   // by the proposal's number
 	names      map[int]string // the names written again (e), by number
+	bodies     map[int]string // verbs: the texts written again, whole (app.ApplyInput.Bodies)
+	dropped    map[int]bool   // verbs: those taken off this screen
 	cursor     int
 	top        int
 	confirm    bool // enter was pressed: y makes those picked
@@ -91,7 +93,8 @@ func (m *Model) openProposals() tea.Cmd {
 		m.status = tPropsNone.In(m.lang)
 		return nil
 	}
-	m.proposals = proposalsScreen{seq: v.seq, tp: tp, picked: map[int]bool{}, names: map[int]string{}}
+	m.proposals = proposalsScreen{seq: v.seq, tp: tp, picked: map[int]bool{}, names: map[int]string{},
+		bodies: map[int]string{}, dropped: map[int]bool{}}
 	m.openOverlay(overlayProposals)
 	return nil
 }
@@ -110,13 +113,16 @@ func (m *Model) closeProposals() {
 
 func (m *Model) handleProposalsKey(key string) (tea.Model, tea.Cmd) {
 	v := &m.proposals
+	if m.verbs() {
+		return m, m.handleProposalVerbs(key)
+	}
 	if v.applying {
 		return m, nil
 	}
 	if v.confirm {
 		v.confirm = false
 		if key == "y" {
-			return m, m.applyProposals()
+			return m, m.applyProposals(m.pickedProposals())
 		}
 		return m, nil
 	}
@@ -219,6 +225,10 @@ func (m *Model) renameProposal(n int, name string) {
 // proposalName is st's name as it will be made: a subtask's name, a memo's first line,
 // or the one written again with e.
 func (m *Model) proposalName(st app.ProposalState) string {
+	if s, ok := m.proposals.bodies[st.N]; ok && st.Kind == agentchat.KindMemo {
+		first, _, _ := strings.Cut(s, "\n")
+		return desk.OneLine(first)
+	}
 	if s, ok := m.proposals.names[st.N]; ok {
 		return s
 	}
@@ -248,15 +258,14 @@ func (m *Model) proposalWhyNot(st app.ProposalState) string {
 	return oneline.String(st.Reason)
 }
 
-// applyProposals makes those picked (once y was pressed): again those made already, as the
+// applyProposals makes picked (once y was pressed): again those made already, as the
 // question said.
-func (m *Model) applyProposals() tea.Cmd {
+func (m *Model) applyProposals(picked []app.ProposalState) tea.Cmd {
 	v := &m.proposals
-	picked := m.pickedProposals()
 	if len(picked) == 0 {
 		return nil
 	}
-	in := app.ApplyInput{Chat: v.tp.Chat.ID, Turn: v.tp.Turn, Names: maps.Clone(v.names)}
+	in := app.ApplyInput{Chat: v.tp.Chat.ID, Turn: v.tp.Turn, Names: maps.Clone(v.names), Bodies: maps.Clone(v.bodies)}
 	for _, st := range picked {
 		in.Pick = append(in.Pick, st.N)
 		if len(st.Applied) > 0 {
@@ -274,6 +283,10 @@ func (m *Model) applyProposals() tea.Cmd {
 }
 
 func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
+	if e, ok := msg.(proposalEditorMsg); ok {
+		m.onProposalEditor(e)
+		return nil, true
+	}
 	done, ok := msg.(proposalsAppliedMsg)
 	if !ok {
 		return nil, false
@@ -289,6 +302,9 @@ func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
 		m.proposals.applying = false
 		m.status = tPropsApplyError.F(m.lang, errText(m.lang, done.err))
 		return nil, true
+	}
+	if m.verbs() {
+		return m.proposalsMade(done.res), true
 	}
 	m.status = m.proposalsResult(done.res)
 	m.closeProposals()
@@ -321,9 +337,15 @@ func (m *Model) proposalsResult(res app.ApplyResult) string {
 
 // proposalsConfirm is the question of enter: what is made, and that nothing goes to Asana.
 func (m *Model) proposalsConfirm() string {
+	what, note := m.proposalsWhat(m.pickedProposals())
+	return tPropsConfirm.F(m.lang, what, note)
+}
+
+// proposalsWhat says how many of each kind list has, and how many were made already.
+func (m *Model) proposalsWhat(list []app.ProposalState) (kinds, note string) {
 	l := m.lang
 	subs, memos, again := 0, 0, 0
-	for _, st := range m.pickedProposals() {
+	for _, st := range list {
 		if st.Kind == agentchat.KindMemo {
 			memos++
 		} else {
@@ -340,17 +362,18 @@ func (m *Model) proposalsConfirm() string {
 	if memos > 0 {
 		what = append(what, tPropsConfirmMemos.N(l, memos, memos))
 	}
-	note := ""
 	if again > 0 {
 		note = tPropsConfirmAgain.N(l, again, again)
 	}
-	return tPropsConfirm.F(l, strings.Join(what, tPropsConfirmAnd.In(l)), note)
+	return strings.Join(what, tPropsConfirmAnd.In(l)), note
 }
 
 // proposalsFooter are the keys of the proposals' screen for the footer.
 func (m *Model) proposalsFooter() [][2]string {
 	l, v := m.lang, &m.proposals
 	switch {
+	case m.verbs():
+		return m.proposalVerbsFooter()
 	case v.applying:
 		return nil
 	case v.confirm:
@@ -401,6 +424,9 @@ func (m *Model) proposalPlace(st app.ProposalState) string {
 // first line written again with e).
 func (m *Model) proposalText(st app.ProposalState) string {
 	text := st.Text
+	if s, ok := m.proposals.bodies[st.N]; ok {
+		return termsafe.String(s)
+	}
 	if s, ok := m.proposals.names[st.N]; ok && st.Kind == agentchat.KindMemo {
 		if _, rest, more := strings.Cut(text, "\n"); more {
 			s += "\n" + rest
@@ -411,6 +437,9 @@ func (m *Model) proposalText(st app.ProposalState) string {
 }
 
 func (m *Model) renderProposals(w, h int) string {
+	if m.verbs() {
+		return m.renderProposalVerbs(w, h)
+	}
 	inner, l, v := max(10, w-4), m.lang, &m.proposals
 	items := v.tp.Items
 	v.cursor = clamp(v.cursor, 0, max(0, len(items)-1))

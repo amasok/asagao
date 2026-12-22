@@ -294,6 +294,7 @@ type row struct {
 	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
 	act        *readmodel.DeskActivity
 	actProject string
+	actLines   bool // act is drawn as an item of two lines (verbs: activityverbs.go)
 	// anchor is a row of 進み具合 or 見つからない (anchor.go): an Asana task something
 	// local-only hangs on; anchorText: the line under it (its newest comment), not selectable
 	anchor     *readmodel.DeskAnchorSummary
@@ -388,11 +389,12 @@ type Model struct {
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay   overlayKind
-	menuPage  int       // the page of the menu shown, when it is too high for the screen
-	help      helpState // the help (help.go)
-	win       window    // the space window of verbs (spacewindow.go)
-	windowSeq int       // counts the write windows opened (writewindow.go)
-	confirmAt time.Time // when the confirmation open was opened (window.go tooSoon)
+	menuPage  int         // the page of the menu shown, when it is too high for the screen
+	help      helpState   // the help (help.go)
+	helpFrom  overlayKind // the screen the help was opened over, and goes back to (overlayNone: the panes)
+	win       window      // the space window of verbs (spacewindow.go)
+	windowSeq int         // counts the write windows opened (writewindow.go)
+	confirmAt time.Time   // when the confirmation open was opened (window.go tooSoon)
 	// the windows of the verbs s, m and o (actwindow.go), and how many were opened; a
 	// section being moved, and when the heading under the cursor went away (headings.go);
 	// a local task being edited before it is sent (desksend.go)
@@ -410,6 +412,7 @@ type Model struct {
 	anchorView    anchorScreen    // what hangs on an Asana task (anchor.go)
 	askView       askScreen       // a question to the agent and its answer (ask.go)
 	asks          *askRuns        // the questions being asked (StopAgent waits for them)
+	askWin        *askWindow      // the window that asks the agent (verbs: askverbs.go)
 	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
 	proposals     proposalsScreen // the proposals of a turn (proposals.go)
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
@@ -446,6 +449,7 @@ type Model struct {
 
 	// writes
 	desk               deskState // the local-only data (desk.go)
+	acts               activityState
 	selectProjectAfter string    // a project created: select it when the projects load
 	start              *startRun // where to start (Deps.Start, start.go): nil once decided
 	// arrive is what another process asked the TUI to open (arrive.go, Issue #297), and
@@ -913,7 +917,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if s := m.auditNotes.take(m.lang); s != "" {
 		m.status = s // what the record of the writes could not write (audit.go)
 	}
-	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg))
+	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg), m.followActivity())
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -1162,7 +1166,7 @@ func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
 	m.list.dest = msg.dest
 	m.list.pulls = msg.pulls
 	m.list.anchors = msg.anchors
-	return m.setRows(msg.rows)
+	return m.setRows(m.activityRows(msg.rows))
 }
 
 func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
@@ -1350,6 +1354,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		model, cmd := m.handlePromptKey(msg)
 		m.afterPrompt(key)
 		return model, cmd
+	case m.askWin != nil: // (over whatever is shown: askverbs.go)
+		return m, m.handleAskWindowKey(key)
+	case m.waiting.ask != nil && m.chatScreen():
+		return m, m.handleWaitAsk(key)
 	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
 		return m.handlePickerKey(msg)
 	case m.waitingTakes():
@@ -1360,6 +1368,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePullReviewsKey(key)
 	case m.showing(overlayAsk):
 		return m.handleAskKey(key)
+	case m.showing(overlayChatList) && m.verbs():
+		return m, m.handleChatListVerbs(msg)
 	case m.showing(overlayChatList):
 		return m.handleChatListKey(key)
 	case m.showing(overlayProposals):
@@ -1721,7 +1731,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	}
 	prevRow := prev
 	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) &&
-		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil) {
+		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil || m.list.rows[m.list.cursor].actLines) {
 		prevRow = m.list.rows[m.list.cursor].id()
 	}
 	// When a reload of the same scope drops the selected task (completed, moved away), keep

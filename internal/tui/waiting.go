@@ -472,7 +472,7 @@ func (m *Model) handleWaitingRows(key string) tea.Cmd {
 		r := m.waitingReplyRow()
 		return m.waiveReply(r.reply, !r.waived)
 	case cmdAsk:
-		return m.openAskPrompt(askTaskTarget(task, app.AskScopeTask), "")
+		return m.openAskPrompt(askTaskTarget(task, app.AskScopeTree), "")
 	case cmdOut:
 		return m.openWaitingAct(windowOut, task)
 	case cmdSet:
