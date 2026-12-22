@@ -101,8 +101,11 @@ func (m *Model) setWindowRows() []windowRow {
 	}
 	rows = append(rows, m.gated("due", start))
 
-	section := windowRow{key: "m", label: tGroupSection.In(l), value: m.sectionsShown(), act: choose(editSection)}
-	section.tint = m.whenSet(section.value, m.st.text())
+	in, same := m.sectionsShown()
+	section := windowRow{key: "m", label: tGroupSection.In(l), value: in, act: choose(editSection)}
+	if same {
+		section.tint = m.whenSet(in, m.st.text())
+	}
 	if w.bulk && w.project == "" {
 		section.why, section.act = tBulkNotOneProject.In(l), nil
 	}
@@ -230,8 +233,9 @@ func (m *Model) sectionName(t readmodel.TaskSummary) string {
 	return tNone.In(m.lang)
 }
 
-// sectionsShown is the section of the tasks of the window open, or in how many they are.
-func (m *Model) sectionsShown() string {
+// sectionsShown is the section of the tasks of the window open (same), or in how many they
+// are.
+func (m *Model) sectionsShown() (in string, same bool) {
 	var names []string
 	for _, t := range m.act.tasks {
 		if n := m.sectionName(t); !slices.Contains(names, n) {
@@ -239,9 +243,9 @@ func (m *Model) sectionsShown() string {
 		}
 	}
 	if len(names) == 1 {
-		return names[0]
+		return names[0], true
 	}
-	return tWinPlaces.N(m.lang, len(names), len(names))
+	return tWinPlaces.N(m.lang, len(names), len(names)), false
 }
 
 // fieldRows are the custom fields: 1 to 9, then those with no key (↑↓ or /).

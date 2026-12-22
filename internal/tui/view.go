@@ -597,7 +597,7 @@ func (m *Model) renderHeader() string {
 		}
 	}
 	aiPart := ""
-	if ai := m.deskHeaderAI(); ai != "" {
+	if ai := m.deskHeaderAI(); ai != "" && !m.verbs() { // (verbs: only what waits, board 1-1)
 		aiPart = ai + "  "
 	}
 	line := func(scopeName, aiPart, countPart string) (string, int) {

@@ -412,7 +412,7 @@ func (m *Model) markedPane(tasks []readmodel.TaskSummary, w int) []string {
 		{"change", tWinSet.In(l)}, {"move_to", tWinMove.In(l)}, {"complete", tVerbDone.In(l)}, {"delete_task", tSideDelete.In(l)},
 		{"open_out", tSideCopy.N(l, n, n)},
 	} // (asking about the marked tasks comes with the fifth stage: @ is about the cursor's now)
-	out = append(out, "", m.st.paneTitle.Render(tSideMarkedKeys.N(l, n, n)))
+	out = append(out, m.st.dim.Render(strings.Repeat("─", max(1, w))), m.st.dim.Render(tSideMarkedKeys.N(l, n, n)))
 	out = append(out, m.keyLines(keys)...)
 	return append(out, "", m.st.dim.Render(tSideUnmark.In(l)))
 }
@@ -429,7 +429,7 @@ func (m *Model) headingPane(w int) []string {
 		}
 	}
 	shown := len(m.headingTasks())
-	out := []string{tSideCount.N(l, n, n) + tSideSep.In(l) + tSideOverdue.F(l, overdue), "", m.st.paneTitle.Render(tSideHeadKeys.In(l))}
+	out := []string{tSideCount.N(l, n, n) + tSideSep.In(l) + tSideOverdue.F(l, overdue), "", m.st.dim.Render(tSideHeadKeys.In(l))}
 	var keys [][2]string
 	if _, _, section := m.headingSection(); section {
 		if m.planOK(plan.Sections) {

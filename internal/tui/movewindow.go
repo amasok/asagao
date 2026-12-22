@@ -51,7 +51,8 @@ func (m *Model) moveRows() []windowRow {
 	if m.nestedList() || m.sectionsNotGroups() {
 		name = tWinToValue
 	}
-	section := windowRow{key: "m", label: name.In(l), value: tWinNow.F(l, m.sectionsShown()), act: (*Model).moveOrRegroup}
+	in, _ := m.sectionsShown()
+	section := windowRow{key: "m", label: name.In(l), value: tWinNow.F(l, in), act: (*Model).moveOrRegroup}
 	if m.sectionsNotGroups() && m.list.grouping.First().Kind == groupAssignee {
 		section.stays = true // (the people are read first)
 	}

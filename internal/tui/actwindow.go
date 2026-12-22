@@ -588,6 +588,9 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 			if i > 0 {
 				lab = ""
 			}
+			if strings.HasPrefix(s[1], markLocal) { // (stays on this computer)
+				part = m.st.localText.Render(part)
+			}
 			lines = append(lines, m.st.dim.Render(padRight(lab, w))+"  "+part)
 		}
 	}

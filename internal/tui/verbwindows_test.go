@@ -61,13 +61,14 @@ func verbStore(t *testing.T) *store.Store {
 		me.task(desk.NewTask{ProjectGID: memo, SectionGID: todo, Name: name})
 	}
 	me.task(desk.NewTask{ProjectGID: blog, Name: "年末の振り返り"})
-	ai := newDeskWriter(t, st, "cli:claude", boardNow.Add(-time.Hour))
+	ai := newDeskWriter(t, st, "mcp:claude", boardNow.Add(-time.Hour))
 	api := ai.task(desk.NewTask{ProjectGID: memo, SectionGID: draft, Name: "API の移行案", NotesMD: "古い API を止めるまでの手順。"})
 	for _, name := range []string{"使っている場所を数える", "新しい API に向ける", "古い API を止める"} {
 		ai.task(desk.NewTask{ParentGID: api, Name: name})
 	}
+	ai.now = boardNow.Add(-2 * time.Minute) // (it waits for an answer)
 	for range 5 {
-		_, err := ai.d.AddComment(ctx, api, "2 段に分けますか。")
+		_, err := ai.d.AddComment(ctx, api, "2 段に分けますか?")
 		must(err)
 	}
 	_, err = me.d.LinkTasks(ctx, []string{"phone"}, blog, "")
