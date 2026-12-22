@@ -82,7 +82,7 @@ const (
 	itemAddDependency //
 	itemDependent     // sub: index into Dependents
 	itemAddDependent  //
-	itemComment       // sub: index into Stories (my own comments only: they can be changed)
+	itemComment       // sub: index into Stories (only comments the user can delete: my own, and any of a local task)
 	itemStart         // start date (startdate.go)
 	itemPull          // sub: index into the pull requests shown (pulls.go)
 	itemAddPull       // "＋ PR を結び付ける"

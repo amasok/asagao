@@ -78,9 +78,10 @@ const (
 	// OpEditKeepsFile: a task edited in an editor keeps its file until the change is
 	// saved, so that nothing typed is lost when it cannot be (the desk's tasks).
 	OpEditKeepsFile
-	// OpAnyComment: every comment there is the user's (written on this computer), so any
-	// can be changed or deleted; elsewhere only the logged-in user's own.
-	OpAnyComment
+	// OpCommentByActor: whose a comment there is goes by the entry point that wrote it (tui,
+	// cli, mcp:<name>; desk.CanEditComment, desk.CanDeleteComment), not by the login;
+	// elsewhere the logged-in user's own can be changed or deleted.
+	OpCommentByActor
 	// The features of the service that a place may lack: duplicating a task or project,
 	// attachments, time tracking, status updates, a project's brief and overview, a
 	// project's custom fields, templates, the sections of My Tasks, and a page on the web.
@@ -122,7 +123,7 @@ func Of(p gid.Place) Table {
 		return Table{place: p, task: asanaTaskFields, project: asanaProjectFields, ops: []Op{OpSend, OpFetch, OpGroupBy, OpDuplicate, OpAttach, OpTimeTracking,
 			OpStatusUpdate, OpBrief, OpProjectFields, OpTemplates, OpMyTasksSections, OpWebPage}}
 	case gid.PlaceDesk:
-		return Table{place: p, task: desk.TaskFields, project: desk.ProjectFields, ops: []Op{OpRestore, OpEditKeepsFile, OpAnyComment}}
+		return Table{place: p, task: desk.TaskFields, project: desk.ProjectFields, ops: []Op{OpRestore, OpEditKeepsFile, OpCommentByActor}}
 	case gid.PlaceGitHub:
 		// A project item's fields can be changed, queued and sent to GitHub (#106; through
 		// app.GitHubFields only, the rest stays read only). A project's items can be

@@ -189,8 +189,9 @@ func (s *Store) DeskCommentDeletion(ctx context.Context, g string) (readmodel.De
 	return out, err
 }
 
-// DeskDeleteComment deletes a comment of a local-only task, after handing it to keep
-// (nil: nothing kept), and returns it.
+// DeskDeleteComment deletes a comment of a local-only task or of a thread (only who wrote
+// it and the user in the TUI may), after handing it to keep (nil: nothing kept), and
+// returns it.
 func (s *Store) DeskDeleteComment(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
 	return s.DeskDeleteCommentExpect(ctx, g, by, nil, now, keep)
 }
@@ -218,7 +219,7 @@ func (s *Store) DeskDeleteCommentExpect(ctx context.Context, g string, by string
 		if err := w.deleteRows(out); err != nil {
 			return err
 		}
-		return w.log(desk.ActionDeleteComment, at.target, at.project, at.name)
+		return w.logRow(activityRow{action: desk.ActionDeleteComment, target: at.target, project: at.project, name: at.name, comment: g})
 	})
 	if err != nil {
 		return readmodel.DeskRows{}, err

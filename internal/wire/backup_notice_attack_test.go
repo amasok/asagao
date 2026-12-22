@@ -148,6 +148,9 @@ var undoNewestMigration = map[int][]string{
 		"ALTER TABLE asana_changes DROP COLUMN local_project_gids",
 		"ALTER TABLE desk_activity DROP COLUMN local_project_gids",
 	},
+	47: { // the local comment an activity row is about (Issue #324)
+		"ALTER TABLE desk_activity DROP COLUMN comment_gid",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

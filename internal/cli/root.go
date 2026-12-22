@@ -244,7 +244,7 @@ func cliMessage(err error) string {
 	msg := err.Error()
 	var na *readmodel.NotAuthorError
 	if errors.As(err, &na) { // (who wrote it, as the CLI names them: design 6 章)
-		return strings.Replace(msg, na.Error(), format.NotAuthor(i18n.Default(), na.Author, na.Edit), 1)
+		return strings.Replace(msg, na.Error(), format.NotAuthor(i18n.Default(), na.Author, na.Edit, na.Thread), 1)
 	}
 	var w usecase.CLIWorded
 	if errors.As(err, &w) {

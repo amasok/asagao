@@ -527,7 +527,7 @@ func TestDeskComments(t *testing.T) {
 	s := openDeskStore(t)
 	a, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "a"}, desk.ByTUI, testNow)
 	must(t, err)
-	c, err := s.DeskAddComment(ctx, a, "一", desk.ByTUI, testNow)
+	c, err := s.DeskAddComment(ctx, a, "一", "mcp:x", testNow)
 	must(t, err)
 	must(t, s.DeskEditComment(ctx, c, "一'", "mcp:x", testNow))
 	d, _ := s.DeskTask(ctx, a)

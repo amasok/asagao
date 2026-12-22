@@ -116,6 +116,7 @@ var (
 	tDetailOlder        = i18n.NewN("… 古いコメント %d 件（z で全部表示）", "… %d older comment (z shows all)", "… %d older comments (z shows all)")
 	tDetailUnsent       = i18n.New("（未送信）", "(unsent)")
 	tDetailEditComment  = i18n.New("  （enter で編集・削除）", "  (enter: edit or delete)")
+	tDetailDelComment   = i18n.New("  （enter で削除）", "  (enter: delete)")
 	tDetailNoComments   = i18n.New("コメントは未取得です（オンライン時に自動で取得します）", "Comments are not fetched yet (they are, by themselves, when online)")
 )
 

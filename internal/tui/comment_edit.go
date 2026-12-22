@@ -8,22 +8,48 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// Rewriting and deleting my own comments, and deleting attachments (#34). enter on one of
-// my comments or on an attachment opens a short list of actions; a delete, which cannot
-// be undone once sent, is confirmed first ("やめる" is the default).
+// Rewriting and deleting my own comments (and deleting anyone's of a local-only task), and
+// deleting attachments (#34). enter on such a comment or on an attachment opens a short
+// list of actions; a delete, which cannot be undone once sent, is confirmed first
+// ("やめる" is the default).
 
-// isMyComment reports whether c was written by the logged-in user. Every comment of a
-// local-only task is (it is on this computer only, whoever wrote it there).
-func (m *Model) isMyComment(c readmodel.StoryView) bool {
-	if app.Can(c.GID, capability.OpAnyComment) {
-		return c.Type == "comment"
+// canEditComment reports whether the user may rewrite comment c here: one the logged-in
+// user wrote, or of a local-only task one written in the TUI (Issue #324).
+func (m *Model) canEditComment(c readmodel.StoryView) bool {
+	if app.Can(c.GID, capability.OpCommentByActor) {
+		return c.Type == "comment" && desk.CanEditComment(desk.ByTUI, localWriter(c))
 	}
+	return m.isLoginComment(c)
+}
+
+// canDeleteComment reports whether the user may delete comment c here: one the logged-in
+// user wrote, or any of a local-only task (whoever wrote it).
+func (m *Model) canDeleteComment(c readmodel.StoryView) bool {
+	if app.Can(c.GID, capability.OpCommentByActor) {
+		return c.Type == "comment" && desk.CanDeleteComment(desk.ByTUI, localWriter(c))
+	}
+	return m.isLoginComment(c)
+}
+
+// isLoginComment reports whether c was written by the logged-in user of Asana.
+func (m *Model) isLoginComment(c readmodel.StoryView) bool {
 	return c.Type == "comment" && c.CreatedBy != nil && m.detail.me != "" && c.CreatedBy.GID == m.detail.me
+}
+
+// localWriter is who wrote comment c of a local-only task (tui, cli, mcp:<name>), "" when
+// that is not known.
+func localWriter(c readmodel.StoryView) string {
+	if c.CreatedBy == nil {
+		return ""
+	}
+	return c.CreatedBy.Name
 }
 
 func storyIndex(stories []readmodel.StoryView, gid string) int {
@@ -35,16 +61,21 @@ func storyIndex(stories []readmodel.StoryView, gid string) int {
 	return -1
 }
 
+// openCommentActions asks what to do with comment c. One the user may only delete (a local
+// one someone else wrote) says why it is not rewritten instead of offering it.
 func (m *Model) openCommentActions(c readmodel.StoryView) tea.Cmd {
-	if !m.isMyComment(c) {
+	if !m.canDeleteComment(c) {
 		return nil
 	}
 	l := m.lang
-	m.picker = &picker{kind: pickItemAction, title: tItemComment.F(l, truncateRunes(strings.Join(strings.Fields(c.Text), " "), 30)),
-		items: []pickerItem{
-			{label: tItemRewrite.In(l), value: "edit\x00" + c.GID},
-			{label: tItemDeleteDots.In(l), value: "delete-comment\x00" + c.GID},
-		}}
+	p := &picker{kind: pickItemAction, title: tItemComment.F(l, truncateRunes(strings.Join(strings.Fields(c.Text), " "), 30))}
+	if m.canEditComment(c) {
+		p.items = append(p.items, pickerItem{label: tItemRewrite.In(l), value: "edit\x00" + c.GID})
+	} else {
+		p.body = []string{format.NotAuthor(l, localWriter(c), true, false)}
+	}
+	p.items = append(p.items, pickerItem{label: tItemDeleteDots.In(l), value: "delete-comment\x00" + c.GID})
+	m.picker = p
 	return nil
 }
 

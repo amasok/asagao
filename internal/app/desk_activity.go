@@ -48,11 +48,14 @@ type LocalActivityItem struct {
 	By  string `json:"by,omitempty"`
 	// Lane is the lane of the TUI, MCP server or CLI that wrote it, an approval's row the
 	// approval's (Issue #315); "" for none. An unchecked label: any agent may give any.
-	Lane        string   `json:"lane,omitempty"`
-	Op          string   `json:"op"`
-	ApprovalID  string   `json:"approval_id,omitempty"`
-	Kind        string   `json:"kind,omitempty"`
-	TaskGID     string   `json:"task_gid,omitempty"`
+	Lane       string `json:"lane,omitempty"`
+	Op         string `json:"op"`
+	ApprovalID string `json:"approval_id,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	TaskGID    string `json:"task_gid,omitempty"`
+	// CommentGID is the local comment (desk:) a comment's row is about (Issue #324): added,
+	// changed, deleted or sent to Asana (never the Asana comment's gid); left out for others.
+	CommentGID  string   `json:"comment_gid,omitempty"`
 	SentTo      string   `json:"sent_to,omitempty"`
 	SectionGID  string   `json:"section_gid,omitempty"`
 	ProjectGID  string   `json:"project_gid,omitempty"`
@@ -189,7 +192,7 @@ func activityProjects(a readmodel.DeskActivity) []string {
 func localActivityItem(a readmodel.DeskActivity) LocalActivityItem {
 	it := LocalActivityItem{Seq: a.ID, At: a.At, By: cutRunes(a.By, localActivityByRunes), Lane: a.Lane, Op: a.Action,
 		ApprovalID: a.ApprovalID, Kind: a.ApprovalKind, SentTo: a.SentTo, ProjectGIDs: activityProjects(a),
-		LocalProjectGIDs: a.LocalProjectGIDs, Edited: a.Edited}
+		LocalProjectGIDs: a.LocalProjectGIDs, Edited: a.Edited, CommentGID: a.CommentGID}
 	if a.ApprovalID != "" { // (an approval's row: its task, and its projects only, design 3.1)
 		it.TaskGID = a.TargetGID
 		return it

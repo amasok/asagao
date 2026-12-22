@@ -1051,4 +1051,11 @@ ALTER TABLE desk_activity ADD COLUMN lane TEXT NOT NULL DEFAULT '';
 ALTER TABLE asana_changes ADD COLUMN local_project_gids TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE desk_activity ADD COLUMN local_project_gids TEXT NOT NULL DEFAULT '[]';
 `,
+	// 47: the local comment (desk:) an activity row is about (Issue #324,
+	// openspec/changes/archive/2026-12-22-desk-comment-author design.md 6 章): of the rows of a comment added,
+	// changed, deleted or sent to Asana; '' for the others, and every row from before. No
+	// index (nothing filters by it).
+	`
+ALTER TABLE desk_activity ADD COLUMN comment_gid TEXT NOT NULL DEFAULT '';
+`,
 }

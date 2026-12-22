@@ -546,7 +546,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		case s != nil:
 			return m.editTask(s.GID) // (the editor of a local-only task)
 		case c != nil && !desk.CanEditComment(desk.ByTUI, c.CreatedBy):
-			m.status = format.NotAuthor(m.lang, c.CreatedBy, true)
+			m.status = format.NotAuthor(m.lang, c.CreatedBy, true, true)
 		case c != nil:
 			return m.editAnchorComment(v.gid, c)
 		}
@@ -830,7 +830,7 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 			what += tAnchorWithSubtasks.In(l)
 		}
 	case c != nil && !desk.CanDeleteComment(desk.ByTUI, c.CreatedBy):
-		m.status = format.NotAuthor(l, c.CreatedBy, false)
+		m.status = format.NotAuthor(l, c.CreatedBy, false, true)
 		return nil
 	case c != nil:
 		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: tAnchorCommentOf.F(l, format.ThreadWho(l, c.CreatedBy)), comment: true}

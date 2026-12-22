@@ -104,16 +104,17 @@ const (
 	ThreadReadMax = 200000
 )
 
-// CanEditComment reports whether by may change the text of a thread comment written by
-// author: only who wrote it (design 6 章). Nobody puts words in another's mouth that
-// could then be sent to Asana; the user writes a new comment instead.
+// CanEditComment reports whether by may change the text of a comment (of a thread, or of a
+// local-only task: Issue #324) written by author: only who wrote it (design 6 章). Nobody
+// puts words in another's mouth that could then be sent to Asana, or read as an approval;
+// the user writes a new comment instead.
 func CanEditComment(by, author string) bool { return by == author }
 
-// CanDeleteComment reports whether by may delete a thread comment written by author: who
+// CanDeleteComment reports whether by may delete such a comment written by author: who
 // wrote it, and the user in the TUI (to tidy up what agents wrote).
 func CanDeleteComment(by, author string) bool { return by == author || by == ByTUI }
 
-// ErrNotAuthor is wrapped by the error for a thread comment changed or deleted by someone
+// ErrNotAuthor is wrapped by the error for a local comment changed or deleted by someone
 // who may not (CanEditComment, CanDeleteComment).
 var ErrNotAuthor = i18n.Errorf(tNotAuthor)
 

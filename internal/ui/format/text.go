@@ -233,6 +233,12 @@ var (
 	tThreadReturned = i18n.New("送れませんでした (もう一度送れます)", "Could not send (it can be sent again)")
 	tNotAuthorEdit  = i18n.New("ほかの書き手 (%s) の発言は直せません。新しい発言として書いてください", "Cannot edit what another writer (%s) said: write it as a new comment")
 	tNotAuthorDel   = i18n.New("ほかの書き手 (%s) の発言は消せません（消せるのは書いた本人と TUI だけです）", "Cannot delete what another writer (%s) said (only its writer and the TUI can)")
+
+	// (the same of a local task's comment: Issue #324)
+	tNotAuthorEditTask = i18n.New("ほかの書き手 (%s) のコメントは直せません。新しいコメントとして書いてください", "Cannot edit what another writer (%s) said: write it as a new comment")
+	tNotAuthorDelTask  = i18n.New("ほかの書き手 (%s) のコメントは消せません（消せるのは書いた本人と TUI だけです）", "Cannot delete what another writer (%s) said (only its writer and the TUI can)")
+	tNotAuthorTUI      = i18n.New("TUI の利用者", "the TUI user")
+	tNotAuthorEditTUI  = i18n.New("（TUI で書いた本人は、TUI で直せます）", " (if you wrote it in the TUI, edit it there)")
 )
 
 // deskActions say in a few words what a row of the local-only data's activity

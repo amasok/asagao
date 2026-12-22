@@ -193,10 +193,25 @@ While working on an Asana task, you can keep detailed steps and notes along the 
 - **Local thread**: `asagao local comment <Asana task's gid> <text>` (in MCP, `add_local_comment`). `comment add` (`add_comment`) sends an Asana comment as before. Writing with `comment add` on a task that has a thread says that it was sent to Asana and points to the local thread.
 - **TUI**: `⌂ 2/4` (local subtasks completed / all) or `⌂ thread 3` after the row's name. The detail has "⌂ Local subtasks" and "⌂ Local thread" parts. `;` opens [the local screen](tui.md#the-local-screen), where you can add, write, complete, edit, move and delete. "⌂ Progress" in the sidebar lists the tasks with things attached.
 - **Seeing them**: "⌂ Local subtasks" and "⌂ Local thread" (the newest 10) are shown at the end of `task show <gid>`. To see the whole thread, `asagao local thread <gid> --all`. In MCP, `local_subtasks` and `local_thread` of `get_task`, and `get_local_thread`.
-- **Editing and deleting**: messages have `desk:` gids. With `comment edit` and `comment delete` (`update_comment`, `delete_comment`), only the writer can edit, and only the writer and you in the TUI can delete. Another agent's message cannot be edited (write a new one).
+- **Editing and deleting**: messages have `desk:` gids. With `comment edit` and `comment delete` (`update_comment`, `delete_comment`), only the writer can edit, and only the writer and you in the TUI can delete. Another agent's message cannot be edited (write a new one). The rule is the same as for [comments on local tasks](#who-can-edit-and-delete-local-comments).
 - Only synced Asana tasks (in the cache) can have things attached. A task whose deletion is waiting to be sent cannot. If the task later disappears from Asana or can no longer be seen, the local things stay and are shown with the name last seen.
 - Limits: 200 local subtasks (directly under it) and 500 messages for one task, and 20,000 messages in all.
 - **Sending to Asana**: sending with no destination (select it in the TUI's `;` and press `~`, `task send <desk:…>`, or MCP's `send_to_asana` without `project` and the like) makes it a subtask of the Asana task it is attached to (with the tree under it). When the Asana task is not in the cache, give a destination.
+
+#### Who can edit and delete local comments
+
+The rule is the same for comments on local tasks and for messages in local threads. The TUI, the CLI and MCP all follow it, and `--dry-run` (`dry_run`) and a confirm token are refused for the same reason.
+
+| To | Who can |
+|---|---|
+| Edit | Only the writer (you in the TUI cannot edit another writer's either: write a new comment) |
+| Delete | The writer, and you in the TUI (it can be restored from [local activity](tui.md#local-activity)) |
+
+- The writer is told by name (`tui`, `cli`, `cli:agent`, `mcp:<client name>`). **The TUI and the CLI are different writers.** A comment written in the TUI can be neither edited nor deleted from the CLI. One written with the CLI can be deleted in the TUI, but not edited there.
+- Writers with the same name (two `cli:agent`, the same `mcp:<name>`) are not told apart. When an MCP client changes the name it gives, it can no longer edit what it wrote under the old one.
+- The writer of a comment copied from Asana is whoever copied it. Deleting and restoring a comment does not change its writer.
+- Deleting a task or a project deletes the comments in it, whoever wrote them.
+- This is not a protection (the names are not verified, and the file is on the same computer). It prevents rewriting by mistake, and lets you see later who did what.
 
 #### Turning a message in a thread into an Asana comment
 
@@ -381,7 +396,7 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
      "kind": "send_to_asana", "task_gid": "desk:8f3a1c0e5b7d2a94", "sent_to": "1209876543299",
      "project_gids": ["desk:0b1c2d3e4f5a6b7c", "1201111111111"]},
     {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "lane": "prj-a", "op": "add_comment", "task_gid": "1209876543210",
-     "project_gids": ["1201111111111"], "local_project_gids": ["desk:0b1c2d3e4f5a6b7c"]},
+     "comment_gid": "desk:5c1e7d3b9a2f4e60", "project_gids": ["1201111111111"], "local_project_gids": ["desk:0b1c2d3e4f5a6b7c"]},
     {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
      "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c", "project_gids": ["desk:0b1c2d3e4f5a6b7c"]}
   ],
@@ -391,7 +406,7 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 }
 ```
 
-- Each row has `seq` (the record's number), `at` (when it was written, as recorded), `by` (who wrote), `lane` when there is one (the lane of the entry point that wrote it; below), `op` (what was done), the gid it is about (one of `task_gid`, `section_gid`, `project_gid`) and `project_gid` when there is one. `project_gids`, on every row, are the gids of the row's projects (as they were when it was written: a subtask's are those found up its parents, what hangs on an Asana task has that task's, a sent row has those from before and after the send; `[]` for none; `[project_gid]` for a row from before this item). `local_project_gids` is only on the rows about an Asana task [listed by reference](#listing-asana-tasks-by-reference) (its thread, an approval's outcome, ...) and those of the local tasks placed under it (theirs too; 8 tasks up, itself included): the gids of the local projects that list it (as they were when it was written; never sent to Asana). The rows that list, take off or move a reference (`link_task`, `unlink_task`, `move_link`) and those of tasks in a local project have the local project in `project_gids`, and not this item. `sent_to`, on a sent row (`sent`, `send_project`) and an approval's row, is the gid made in Asana (an Item's, for a send to GitHub). **No names nor bodies.** Read a thread's text with `asagao local thread <gid>` (MCP: `get_local_thread`), and a local task with `task show` (`get_task`).
+- Each row has `seq` (the record's number), `at` (when it was written, as recorded), `by` (who wrote), `lane` when there is one (the lane of the entry point that wrote it; below), `op` (what was done), the gid it is about (one of `task_gid`, `section_gid`, `project_gid`) and `project_gid` when there is one. `project_gids`, on every row, are the gids of the row's projects (as they were when it was written: a subtask's are those found up its parents, what hangs on an Asana task has that task's, a sent row has those from before and after the send; `[]` for none; `[project_gid]` for a row from before this item). `local_project_gids` is only on the rows about an Asana task [listed by reference](#listing-asana-tasks-by-reference) (its thread, an approval's outcome, ...) and those of the local tasks placed under it (theirs too; 8 tasks up, itself included): the gids of the local projects that list it (as they were when it was written; never sent to Asana). The rows that list, take off or move a reference (`link_task`, `unlink_task`, `move_link`) and those of tasks in a local project have the local project in `project_gids`, and not this item. `comment_gid` is only on the rows of a comment added, edited, deleted or sent to Asana (`add_comment`, `edit_comment`, `delete_comment`, `send_comment`, `send_comment_auto`): the gid of that local comment (`desk:…`; on a sent row too, never the Asana comment's gid), the same as in `get_task`'s `comments[].gid` and `get_local_thread`. Rows from before this item do not have it, nor do the rows of a restore (`restore`) and of a send's outcome (`sent`, `maybe_cleared`, `return` and so on; read the thread to see which message was sent). `sent_to`, on a sent row (`sent`, `send_project`) and an approval's row, is the gid made in Asana (an Item's, for a send to GitHub). **No names nor bodies.** Read a thread's text with `asagao local thread <gid>` (MCP: `get_local_thread`), and a local task with `task show` (`get_task`).
 - **Watching**: read first without `--after` nor `--since` (the newest rows and `next_after` to go on from). From then on, pass the last result's `next_after` as `--after`. Every row comes exactly once, none missed and none twice (`seq` grows in the order the writes finished; `at` is not used to go on, as two processes writing at once may record it in the other order).
 - **`has_more: true`**: read again at once with `next_after`. Within one read the rows are newest first, but the reads go on from the older side, so the first row is then not the newest of all.
 - **`gap: true`** says rows you had not read were dropped (only the newest 500 are kept). Read again the tasks you watch. With old data (a store that dropped rows before this feature), `gap` may be `true` even when no row was dropped (it is approximate).
@@ -416,12 +431,12 @@ tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | sel
 ```
 
 ```jsonl
-{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui","lane":"prj-a"}
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","comment_gid":"desk:5c1e7d3b9a2f4e60","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui","lane":"prj-a"}
 {"source":"local","seq":1044,"at":"2026-12-16T09:01:00Z","op":"approval_rejected","approval_id":"apv_abcdefghijklmnopqrst","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"local_project_gids":["desk:0b1c2d3e4f5a6b7c"],"by":"tui","lane":"prj-b"}
 {"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
 ```
 
-- A line of `--jsonl` is an item of `local activity --json` with `source: "local"` added (no names nor bodies; `lane` too, only when there is one, never on a `gap` line nor a `source: "asana"` one), oldest first. Without `--jsonl`, the lines are in the same words as `local activity`.
+- A line of `--jsonl` is an item of `local activity --json` with `source: "local"` added (no names nor bodies; `lane` and `comment_gid` too, only when there is one, never on a `gap` line nor a `source: "asana"` one), oldest first. Without `--jsonl`, the lines are in the same words as `local activity`.
 - **Where it starts**: after `--after <seq>` (local) or `--after-asana <seq>` (Asana) when given, after the seq in the `--state` file when there is one, and otherwise from now (older rows are not printed). `--once` stops once it has caught up (for cron, or to check).
 - **At least once**: where to go on from is written to the `--state` file after the lines are out. If watch stops halfway, the next run may print the same lines again (none is missed). Drop the repeats by `source` and `seq`. `fromjson? // empty` skips a line written halfway. When the standard output cannot be written (its reader is gone), watch stops with a code other than 0 without writing where it was.
 - **A line with `op: "gap"`** says changes not read were dropped (more than 500 changes) or the store was made again; `after` is the seq it had then. Read again the tasks you watch.
@@ -545,7 +560,7 @@ A task that came back to local when it was sent before, without knowing whether 
 
 ### What I added moved to a memo
 
-When a task that you added to while it was "checking" is found in Asana, the description and comments you added are not deleted; they move to a local task called `Notes on "<name>"`. Comments kept local without being sent also move to the same memo when sending is done. The memo's description says "Task sent to Asana: <gid>". It is an ordinary local task, so reading, rewriting and deleting work as usual.
+When a task that you added to while it was "checking" is found in Asana, the description and comments you added are not deleted; they move to a local task called `Notes on "<name>"`. Comments kept local without being sent also move to the same memo when sending is done. The memo's description says "Task sent to Asana: <gid>". It is an ordinary local task, so reading, rewriting and deleting work as usual (the comments moved there keep their writer, so [only their writer can edit them](#who-can-edit-and-delete-local-comments)).
 
 ### Where are the comments I sent?
 

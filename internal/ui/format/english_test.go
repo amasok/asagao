@@ -118,7 +118,7 @@ func TestEnglishHasNoJapanese(t *testing.T) {
 	}
 	for _, by := range []string{desk.ByTUI, desk.ByCLI, desk.ByCLIAgent, desk.BySystem, desk.ByMCP, "mcp:claude-code", ""} {
 		check("DeskActor "+by, DeskActor(en, by), ThreadWho(en, by), ThreadHeading(en, by, "2026-12-03T15:04:05Z", "desk:1", time.UTC),
-			NotAuthor(en, by, true), NotAuthor(en, by, false))
+			NotAuthor(en, by, true, true), NotAuthor(en, by, false, true), NotAuthor(en, by, true, false), NotAuthor(en, by, false, false))
 	}
 	for _, s := range []string{"sending", "done", "maybe", "returned"} {
 		check("ThreadSent "+s, ThreadSent(en, s, "2026-12-03T15:04:05Z", desk.ByTUI, time.UTC))

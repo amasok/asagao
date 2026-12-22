@@ -93,7 +93,7 @@ func (s *Store) DeskSendComment(ctx context.Context, in readmodel.DeskCommentSen
 			return fmt.Errorf("comment %s is being sent already: %w", c.GID, ErrDeskSent)
 		}
 		out.StoryGID, out.State = story, readmodel.CommentSending
-		return w.log(action, c.TaskGID, "", name)
+		return w.logRow(activityRow{action: action, target: c.TaskGID, name: name, comment: c.GID})
 	})
 	if err != nil {
 		return readmodel.DeskCommentSent{}, err
