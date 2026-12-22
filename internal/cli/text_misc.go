@@ -23,6 +23,8 @@ var (
 	tMCPToolsAllowAdded = i18n.New("asagao mcp: --allow-write の %s を一覧に足しました (組 %s)", "asagao mcp: listed %s, as --allow-write names it (group %s)")
 	tMCPToolsNoCore     = i18n.New("asagao mcp: core の組を出していません (%s などが無いサーバーです)",
 		"asagao mcp: the core group is not listed (this server has no %s and the like)")
+	tMCPToolsCoreLacks = i18n.New("asagao mcp: core の組の道具のうち、%s だけを出していません",
+		"asagao mcp: the tools of the core group are listed, except %s")
 	tMCPToolsSep = i18n.New("・", ", ")
 )
 
