@@ -539,6 +539,8 @@ func TestDeskDetailDrawsMarkdown(t *testing.T) {
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("手順")
 	lines := strings.Split(h.screen(), "\n")
+	h.showTab(tabTalk)
+	lines = append(lines, strings.Split(h.screen(), "\n")...)
 	on := func(words ...string) int {
 		for _, l := range lines {
 			all := true

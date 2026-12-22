@@ -231,6 +231,9 @@ type Badge struct {
 	// NeedsFix says the pull request shown asks the user for a fix: changes were requested
 	// or its CI failed (the TUI's "PR 要修正" chip, openspec tui-charm design.md 1.2).
 	NeedsFix bool
+	// Status is the review status of the pull request shown, and CIPassed that its CI passed.
+	Status   Status
+	CIPassed bool
 }
 
 // Text is the mark as plain text.
@@ -276,7 +279,7 @@ func BadgeOf(l i18n.Lang, pulls []Pull, now time.Time) (Badge, bool) {
 	}
 	segs = append(segs, Segment{Text: "]", Tone: Faint})
 	return Badge{Segments: segs, Stale: !p.FetchedAt.IsZero() && now.Sub(p.FetchedAt) > StaleAfter,
-		NeedsFix: st == ChangesRequestedStatus || CIFailed(p)}, true
+		NeedsFix: st == ChangesRequestedStatus || CIFailed(p), Status: st, CIPassed: p.CI == CISuccess}, true
 }
 
 // Count is a number of unresolved threads as shown ("100+" past a hundred).

@@ -320,7 +320,7 @@ func (m *Model) reloadShown() tea.Cmd {
 	if gid := m.detailGID(); gid != "" {
 		cmds = append(cmds, m.loadDetail(gid))
 	}
-	if m.showing(overlayAnchor) {
+	if m.localShown() {
 		cmds = append(cmds, m.loadAnchor(m.anchorView.gid))
 	}
 	return tea.Batch(cmds...)
@@ -427,6 +427,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case writeDoneMsg:
 		if msg.err != nil {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+			m.detail.follow = 0
 			return m, m.keepTyped(msg), true
 		}
 		m.status = msg.status
@@ -654,6 +655,7 @@ func (m *Model) deskAddedHere() string { return markLocal + " " + tDeskAddedHere
 
 func (m *Model) addComment(taskGID, text string) tea.Cmd {
 	comments, l := m.comments(m.deps.Now()), m.lang
+	m.followComment(taskGID)
 	return func() tea.Msg {
 		// Markdown -> Asana rich text, like the comment editor (C), the CLI and MCP
 		if _, err := comments.Add(m.ctx, taskGID, text); err != nil {

@@ -92,7 +92,7 @@ func TestVerbKeysUnique(t *testing.T) {
 // #326 (openspec tui-verbs tasks.md) that gives them their place. Each stage takes its own
 // out as it adds them to verbHomes; at the end of stage 5 only keeps is left.
 var waitsFor = map[string]int{
-	"edit": 4, "local_thread": 4, "inbox_read": 4, "inbox_read_all": 4, "outbox": 4, "delete_anchored": 4,
+	"inbox_read": 4, "inbox_read_all": 4, "outbox": 4, "delete_anchored": 4,
 }
 
 // keeps are the actions whose key is the same in both sets for good.

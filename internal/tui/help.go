@@ -197,6 +197,7 @@ var helpVerbs = []struct {
 		{[]string{helpFind}, tVerbSearch, i18n.Text{}},
 		{[]string{"group_prev", "group_next"}, tVerbHeadings, i18n.Text{}},
 		{[]string{helpGroups}, tVerbHeadings, i18n.Text{}},
+		{[]string{helpDetailTab}, tCmdDetailTab, i18n.Text{}},
 		{[]string{"narrower", "wider"}, tVerbWidth, i18n.Text{}},
 		{[]string{"collapse", "collapse_all", "expand_all"}, tVerbFold, i18n.Text{}},
 		{[]string{"open_out"}, tVerbOutside, tVerbBrowser},
@@ -219,10 +220,11 @@ var windowTwice = map[string]string{"change": "s", "move_to": "m", "open_out": "
 
 // The lines of helpVerbs that are not about an action.
 const (
-	helpViews  = ":views"
-	helpFind   = ":find"
-	helpGroups = ":groups"
-	helpMore   = ":more"
+	helpViews     = ":views"
+	helpFind      = ":find"
+	helpGroups    = ":groups"
+	helpDetailTab = ":detail_tabs"
+	helpMore      = ":more"
 )
 
 // helpHereLines are what works on this screen in verbs: the board's three columns, the
@@ -285,6 +287,14 @@ func (m *Model) helpRowKeys(ids []string, acts []action) string {
 			return "(  )"
 		}
 		return ""
+	case helpDetailTab:
+		if ctx != ctxDetail || len(m.detailTabs()) < 2 {
+			return ""
+		}
+		if m.zoom {
+			return "tab  [  ]"
+		}
+		return "[  ]"
 	case helpMore:
 		return "space"
 	case cmdApprove, cmdEdit, cmdDiscard:

@@ -113,6 +113,7 @@ func TestDetailPageKeys(t *testing.T) {
 	if c := h.m.keyContext(); c != ctxDetail {
 		t.Fatalf("context %v, want the detail", c)
 	}
+	h.send(keyMsg("g")) // (drawn with the focus: not again at the next key)
 	h.m.detail.view.SetContent(strings.Repeat("行\n", 200))
 	h.m.detail.view.GotoTop()
 	vh := h.m.detail.view.Height()

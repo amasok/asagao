@@ -113,7 +113,7 @@ func TestTUIMenuOnePageWhenItFits(t *testing.T) {
 	if menuPageRe.MatchString(s) || !strings.Contains(s, "メニュー（キーを押す・esc で閉じる）") {
 		t.Errorf("a menu that fits is paged:\n%s", s)
 	}
-	if !strings.Contains(s, "ソファを買う") {
+	if !strings.Contains(s, "▾ 家具") {
 		t.Errorf("the task list is gone under a menu that fits:\n%s", s)
 	}
 }

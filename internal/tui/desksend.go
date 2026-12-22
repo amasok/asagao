@@ -976,6 +976,9 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 	}
 	l := m.lang
 	what := tAnchorQuoted.F(l, name)
+	if !c.isProject {
+		what = m.taskQuoted(c.task, name)
+	}
 	switch {
 	case c.isProject:
 		what = tDeskAndTasks.N(l, len(rows.Tasks), what, len(rows.Tasks))
@@ -988,6 +991,15 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 	}
 	m.picker = &picker{kind: pickDesk, desk: &c, title: tAnchorDeleteAsk.In(l), body: body,
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.askNamed()
+}
+
+// askNamed puts what is deleted, the first line under the question, in the question itself
+// (verbs).
+func (m *Model) askNamed() {
+	if p := m.picker; m.verbs() && len(p.body) > 0 {
+		p.title, p.body = tDelThis.F(m.lang, one(p.body[0])), p.body[1:]
+	}
 }
 
 func (m *Model) deskDelete(c deskChoice) tea.Cmd {

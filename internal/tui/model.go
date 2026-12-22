@@ -1147,8 +1147,18 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	if msg.err != nil && m.localShown() && m.detail.task.GID == msg.gid {
+		// The ⌂ tab stays: what hangs on a task that is not in the cache is still there.
+		if errors.Is(msg.err, readmodel.ErrNotFound) {
+			m.detail.bare = true
+			m.refreshDetailView()
+		} else {
+			m.status = errText(m.lang, msg.err)
+		}
+		return nil
+	}
 	if msg.err != nil {
-		m.detail.task = nil
+		m.detail.task, m.detail.bare = nil, false
 		m.status = errText(m.lang, msg.err)
 		switch {
 		case !errors.Is(msg.err, readmodel.ErrNotFound):
@@ -1164,6 +1174,11 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 		}
 	} else {
 		keepScroll := m.detail.task != nil && m.detail.task.GID == msg.gid
+		opened := m.detail.bare && keepScroll // (openAnchor's: only its name was known)
+		m.detail.bare = false
+		if !keepScroll { // another task: 項目 first
+			m.detail.tab, m.detail.follow = tabFields, 0
+		}
 		m.detail.task, m.detail.me, m.detail.startOffered = msg.d, msg.me, msg.startOffered
 		m.detail.meGID = msg.me
 		m.detail.pulls = msg.pulls
@@ -1176,13 +1191,23 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 			m.detail.view.GotoTop()
 		}
 		m.scrollToCursor()
+		if n := m.commentCount(); m.detail.follow > 0 && n >= m.detail.follow { // (the comment just written)
+			m.detail.follow = 0
+			if m.shownTab() == tabTalk {
+				m.selectNewestComment()
+			}
+		}
 		if msg.gh != nil { // fetched when opened, not while the cursor passes (ghprojects.go)
 			if m.inDetail() {
 				return m.refreshGitHubItem(msg.d)
 			}
 			return nil
 		}
-		return tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid))
+		var fetch tea.Cmd
+		if opened {
+			fetch = m.debounceDetail(msg.gid)
+		}
+		return tea.Batch(m.prepareInline(), m.refreshPulls(msg.gid), fetch)
 	}
 	return nil
 }
@@ -1322,7 +1347,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleActKey(msg)
 	case m.secMove != nil:
 		return m, m.handleSectionMove(key)
-	case m.showing(overlayAnchor): // (after the chooser: its confirmations are over it)
+	case m.localTakes(key): // (after the chooser: its confirmations are over it)
 		return m, m.handleAnchorKey(key)
 	case m.search.active:
 		return m.handleSearchKey(msg)
@@ -1341,6 +1366,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.runMenuKey(key)
 	case m.showing(overlayHelp):
 		return m.handleHelpKey(msg)
+	}
+	if cmd, ok := m.handleTabKey(key); ok { // (detailtabs.go)
+		return m, cmd
 	}
 
 	// keys that mean the same everywhere
@@ -1487,10 +1515,13 @@ func (m *Model) back(key string) tea.Cmd {
 	}
 	switch {
 	case m.zoom:
-		m.zoom = false
+		m.zoom, m.detail.pinned = false, false
 		m.focus = paneList
 		if t := m.selectedTask(); t == nil || len(m.detail.stack) > 0 {
 			m.detail.stack = nil // opened from the calendar or a subtask: back to the list's task
+			if t == nil {
+				m.detail.task, m.detail.bare = nil, false // (nothing of the list: what was opened over it)
+			}
 			if t != nil {
 				return m.loadDetail(t.GID)
 			}
@@ -1675,6 +1706,9 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	}
 	if m.boardActive() {
 		m.selectInBoard(target)
+	}
+	if m.detail.pinned && m.zoom && len(m.detail.stack) > 0 { // (opened over the list, whatever is selected in it: openAnchor)
+		return m.loadDetail(m.detailGID())
 	}
 	if t := m.selectedTask(); t == nil || t.GID != prev {
 		m.resetDetailNav()

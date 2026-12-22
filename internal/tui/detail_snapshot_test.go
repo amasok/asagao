@@ -67,12 +67,17 @@ func snapshotDetail() *readmodel.TaskDetail {
 func TestDetailSnapshot(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	var out strings.Builder
-	render := func(name string) {
-		text := ansi.Strip(h.m.renderDetail(80))
-		fmt.Fprintf(&out, "=== %s\n%s\n--- items\n", name, text)
-		for _, it := range h.m.detail.items {
-			fmt.Fprintf(&out, "%d %d %d\n", it.kind, it.sub, it.line)
+	render := func(name string) { // every tab of it
+		for _, tab := range h.m.detailTabs() {
+			h.m.detail.tab = tab
+			text := ansi.Strip(h.m.renderDetail(80))
+			names, on := h.m.tabNames(true)
+			fmt.Fprintf(&out, "=== %s: %s\n%s\n--- items\n", name, names[on], text)
+			for _, it := range h.m.detail.items {
+				fmt.Fprintf(&out, "%d %d %d\n", it.kind, it.sub, it.line)
+			}
 		}
+		h.m.detail.tab = tabFields
 	}
 	h.m.detail.me = "u1"
 

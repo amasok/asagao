@@ -344,9 +344,14 @@ func (m *Model) available() []action {
 	ctx := m.keyContext()
 	hasTask := m.actionTask() != nil
 	hasMarked := len(m.markedTasks()) > 0
-	activity := m.currentScope().kind.deskList()
+	activity := m.deskListActions()
+	local := m.localFocused()
 	var out []action
 	for _, a := range m.withBindings(m.actions()) {
+		if local && localVerbs[a.id] { // (what the ⌂ tab has selected: localVerb)
+			out = append(out, a)
+			continue
+		}
 		if activity && !deskActivityAction(a) && !m.anchorListAction(a) {
 			continue
 		}
@@ -358,6 +363,12 @@ func (m *Model) available() []action {
 		out = append(out, a)
 	}
 	return out
+}
+
+// deskListActions reports whether only what suits a list of the desk (手元の動き, 進み具合, …)
+// is offered. In verbs a task opened from one is a task like the others.
+func (m *Model) deskListActions() bool {
+	return m.currentScope().kind.deskList() && !(m.verbs() && m.inDetail())
 }
 
 // deskActivityAction reports whether a is offered in 手元の動き (desk.go): no task's
@@ -424,6 +435,12 @@ func (m *Model) runAction(a action) tea.Cmd {
 		return nil
 	}
 	if cmd, ok := m.headingVerb(a.id); ok {
+		return cmd
+	}
+	if cmd, ok := m.localVerb(a.id); ok { // (never the Asana task under it: anchor.go)
+		return cmd
+	}
+	if cmd, ok := m.tabVerb(a.id); ok { // (detailtabs.go)
 		return cmd
 	}
 	if m.deskSendingRefuses(a) {
@@ -724,7 +741,7 @@ func (m *Model) contextNavHelp() [][2]string {
 	group := [2]string{"( / )", tNavGroup.In(l)}
 	switch m.keyContext() {
 	case ctxDetail:
-		return [][2]string{{"j / k", tNavDetailMove.In(l)}, {"enter", tNavDetailEnter.In(l)}, page,
+		return [][2]string{{"[ / ]", tNavDetailTab.In(l)}, {"j / k", tNavDetailMove.In(l)}, {"enter", tNavDetailEnter.In(l)}, page,
 			{"ctrl+d / ctrl+u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
 		return [][2]string{{"h / l", tNavColumn.In(l)}, {"0 / $", tNavEndColumn.In(l)}, {"j / k", tNavCard.In(l)}, page, half,
@@ -759,7 +776,7 @@ func (m *Model) footerCommon() [][2]string {
 func (m *Model) footerHints() [][2]string {
 	l := m.lang
 	common := m.footerCommon()
-	if m.showing(overlayAnchor) {
+	if m.overlay == overlayNone && m.localFocused() {
 		return m.anchorFooter()
 	}
 	if m.showing(overlayAsk) { // the agent's answer: only its keys work (ask.go, #185)
@@ -786,9 +803,9 @@ func (m *Model) footerHints() [][2]string {
 	switch m.keyContext() {
 	case ctxDetail:
 		if m.zoom { // the full-screen detail: back as its title says (tPaneDetailZoom, #230)
-			return append([][2]string{{"j/k", tFootItem.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"z / esc", tFootBack.In(l)}}, common...)
+			return append([][2]string{{"j/k", tFootItem.In(l)}, {"[ ]", tFootNextTab.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"z / esc", tFootBack.In(l)}}, common...)
 		}
-		return append([][2]string{{"j/k", tFootItem.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, common...)
+		return append([][2]string{{"j/k", tFootItem.In(l)}, {"[ ]", tFootNextTab.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, common...)
 	case ctxBoard:
 		return append([][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}, {"H/L", tFootMoveCard.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}}, common...)
 	case ctxSidebar:

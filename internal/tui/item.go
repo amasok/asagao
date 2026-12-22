@@ -2,12 +2,14 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -152,6 +154,12 @@ const (
 	chipWarn                    // a conflict, awaiting a reply: yellow
 	chipMuted                   // unsent: gray
 	chipDim                     // sent: faint text, no background
+
+	// Those of verbs (boards 2-1, 3-3 and 8-4).
+	chipAsk   // an agent's change to approve
+	chipFix   // a pull request to fix
+	chipAsked // a question awaiting the reply, a review under way
+	chipGood  // the CI passed: green text, no background
 )
 
 // taskChip is a chip of what the user should do about a task.
@@ -165,6 +173,9 @@ type taskChip struct {
 // pull request asks for changes or its CI failed), 返事待ち (an agent awaits the user's
 // reply on a local-only task). The list shows the first on the right of the first line.
 func (m *Model) taskChips(t *readmodel.TaskSummary) []taskChip {
+	if m.verbs() {
+		return m.verbChips(t)
+	}
 	var out []taskChip
 	if t.AwaitingApproval {
 		out = append(out, taskChip{tChipApprove.In(m.lang), chipApprove})
@@ -181,8 +192,57 @@ func (m *Model) taskChips(t *readmodel.TaskSummary) []taskChip {
 	return out
 }
 
+// verbChips are t's chips in verbs: those of taskChips, an agent's question on an Asana
+// task too, and when there is nothing for the user to do, how its pull request is
+// (レビュー中, CI 成功). On a narrow terminal a pull request to fix is just PR (board 9-4).
+func (m *Model) verbChips(t *readmodel.TaskSummary) []taskChip {
+	l := m.lang
+	var out []taskChip
+	if t.AwaitingApproval {
+		out = append(out, taskChip{tChipApprove.In(l), chipAsk})
+	}
+	if t.GitHub == nil && t.ResourceSubtype == "approval" && !t.Completed && approvalUndecided(t) {
+		out = append(out, taskChip{tChipPending.In(l), chipPending})
+	}
+	pr, ok := m.list.pulls[t.GID]
+	if ok && pr.NeedsFix {
+		fix := tChipPRFix
+		if m.narrow() {
+			fix = tTabPulls
+		}
+		out = append(out, taskChip{fix.In(l), chipFix})
+	}
+	if t.AwaitingReply && t.Place.IsDesk() || m.list.anchors[t.GID].AwaitingReply {
+		out = append(out, taskChip{tChipReply.In(l), chipAsked})
+	}
+	if len(out) == 0 && ok {
+		switch {
+		case pr.Status == pullreq.InReview:
+			out = append(out, taskChip{pr.Status.Label(l), chipAsked})
+		case pr.CIPassed && (pr.Status == pullreq.Open || pr.Status == pullreq.ApprovedStatus):
+			out = append(out, taskChip{tChipCIPassed.In(l), chipGood})
+		}
+	}
+	return out
+}
+
+// chipSaysPull reports whether t's chips say how its pull request is (verbs), so that its
+// mark is not written again.
+func (m *Model) chipSaysPull(t *readmodel.TaskSummary) bool {
+	pr, ok := m.list.pulls[t.GID]
+	if !m.verbs() || !ok {
+		return false
+	}
+	return pr.NeedsFix || slices.ContainsFunc(m.verbChips(t), func(c taskChip) bool {
+		return c.kind == chipGood && pr.Status == pullreq.Open || c.kind == chipAsked && c.text == pr.Status.Label(m.lang)
+	})
+}
+
 // chip is a short word with a background (" 保留 "); without colors, in brackets.
 func (m *Model) chip(text string, kind chipKind) string {
+	if kind == chipGood {
+		return m.st.due.Render(text)
+	}
 	if m.noColor {
 		return "[" + text + "]"
 	}
@@ -196,6 +256,12 @@ func (m *Model) chip(text string, kind chipKind) string {
 		st = st.Background(m.st.chipDanger).Foreground(m.st.chipFg.light)
 	case chipWarn:
 		st = st.Background(m.st.chipWarn).Foreground(m.st.chipFg.dark)
+	case chipAsk:
+		st = m.st.chipAsk
+	case chipFix:
+		st = m.st.chipFix
+	case chipAsked:
+		st = m.st.chipAsked
 	case chipMuted:
 		st = m.st.chipGray
 	case chipDim:

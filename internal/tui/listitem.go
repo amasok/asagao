@@ -251,7 +251,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	check, sending := taskCheck(t, depth)
 	pending, anchor := m.taskNameMarks(t)
 	marks := ""
-	if pending != "" {
+	if pending != "" && !m.verbs() { // (verbs says it under the name: board 9-4)
 		marks += " " + dim.Render(pending)
 	}
 	if anchor != "" {
@@ -308,11 +308,14 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 		word(b, dim)
 	}
 	word(m.subtaskCount(t), dim)
-	if pr, ok := m.list.pulls[t.GID]; ok {
+	if pr, ok := m.list.pulls[t.GID]; ok && !m.chipSaysPull(t) {
 		parts = append(parts, m.prBadge(unbracketPR(pr)))
 	}
 	if sending {
 		word(m.sendingTo(t), dim)
+	}
+	if pending != "" && m.verbs() {
+		word(tRowUnsent.F(m.lang, pending), m.st.today)
 	}
 	second := strings.Repeat(" ", ansi.StringWidth(check)+1) + strings.Join(parts, dim.Render(" · "))
 	return []string{first, ansi.Truncate(second, w, "…")}
@@ -372,6 +375,7 @@ func (m *Model) taskLineCols(t *readmodel.TaskSummary, depth, w int, today strin
 	}
 	extra += ghExtra
 	pr, hasPR := m.list.pulls[t.GID]
+	hasPR = hasPR && !m.chipSaysPull(t)
 	prAt, prText := len(extra), ""
 	if hasPR {
 		pr = unbracketPR(pr)

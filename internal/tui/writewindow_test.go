@@ -261,7 +261,7 @@ func TestWriteLocalSubtaskNeverToAsana(t *testing.T) {
 	h.send(ctrl('e'))
 	h.key("esc")
 	h.m.selectInList("t1")
-	h.key(";", "a")
+	h.key("enter", "]", "]", "a")
 	if h.m.prompt.mode != promptAnchorSubtask {
 		t.Fatalf("the ⌂ screen: mode %v", h.m.prompt.mode)
 	}
@@ -281,7 +281,7 @@ func TestWriteLocalSubtaskNeverToAsana(t *testing.T) {
 func TestWriteAnchorEditorNotInAsana(t *testing.T) {
 	t.Parallel()
 	h := editing(t, func(s string) string { return s + "\n内緒の本文\n" })
-	h.key(";", "a")
+	h.key("enter", "tab", "tab", "a")
 	h.typeText("内緒")
 	h.send(ctrl('e'))
 	a, err := storeOf(h.m).DeskAnchored(context.Background(), "login", 10)

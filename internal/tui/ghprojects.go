@@ -683,27 +683,173 @@ func multiline(s string, w int) string {
 	return lipgloss.NewStyle().Width(max(1, w)).Render(strings.TrimRight(s, "\n"))
 }
 
-// renderGitHubItem is the detail of item d (design 6 章「Item の詳細」): its fields can be
-// chosen and changed when its project can be (Issue #106, ghwrite.go), nothing else.
-func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
-	m.detail.items = m.detail.items[:0]
+// renderGitHubItem draws the tab shown of item d (design 6 章「Item の詳細」): its fields can
+// be chosen and changed when its project can be (Issue #106, ghwrite.go), nothing else.
+func (m *Model) renderGitHubItem(x *detailDraw, d *readmodel.TaskDetail) {
+	switch tab := m.shownTab(); {
+	case tab == tabTalk:
+		m.renderVerbTalk(x, d)
+	case tab == tabPulls:
+		m.renderGitHubPulls(x, d)
+	case m.verbs():
+		m.renderVerbGitHubFields(x, d)
+	default:
+		m.renderGitHubFields(x, d)
+	}
+}
+
+// githubBody draws the text of item d.
+func (m *Model) githubBody(x *detailDraw, d *readmodel.TaskDetail, indent int) {
+	det := d.GitHub.GitHubItemDetails
+	switch {
+	case det == nil || det.DetailsFetchedAt == "":
+		x.line(m.st.dim.Render(tGitHubBodyLater.In(m.lang)))
+	case strings.TrimSpace(det.Body) == "":
+		x.line(m.st.dim.Render(tGitHubNoBody.In(m.lang)))
+	default:
+		x.b.WriteString(indentLines(multiline(det.Body, x.w-indent), indent) + "\n")
+	}
+}
+
+// githubRights says what can be done with item d here.
+func (m *Model) githubRights(d *readmodel.TaskDetail) string {
 	g := d.GitHub
-	now, lang := m.deps.Now(), m.lang
-	active, canUpdate := m.inDetail(), githubCanUpdate(d)
-	var b strings.Builder
-	line := func(s string) { b.WriteString(ansi.Truncate(s, w, "…") + "\n") }
+	switch {
+	case githubCanUpdate(d):
+		return tGitHubItemCan.In(m.lang)
+	case g.GitHubItemDetails != nil && g.CanUpdate != nil:
+		return tGitHubItemNoRight.In(m.lang)
+	}
+	return tGitHubItemRead.In(m.lang)
+}
+
+func (m *Model) githubAuthor(g *readmodel.GitHubItem) string {
+	if g.Author == "" {
+		return ""
+	}
+	who := tGitHubAuthor.F(m.lang, oneline.String(g.Author))
+	if g.External {
+		who = m.outsider() + who
+	}
+	return who
+}
+
+// renderGitHubPulls draws the pull request the item is, or those linked to it.
+func (m *Model) renderGitHubPulls(x *detailDraw, d *readmodel.TaskDetail) {
+	g, l := d.GitHub, m.lang
+	switch {
+	case g.Type == ghmodel.ItemPull && m.detail.gh != nil && m.detail.gh.pull != nil:
+		x.line(m.headStyle().Render(tGitHubPull.In(l)))
+		h, sub := m.pullLines(*m.detail.gh.pull, x.w, m.deps.Now())
+		x.line(h)
+		for _, s := range sub {
+			x.line(s)
+		}
+		x.line(m.st.dim.Render(tGitHubPullReviews.In(l)))
+	case g.GitHubItemDetails != nil && len(g.LinkedPulls) > 0:
+		x.line(m.headStyle().Render(tGitHubLinkedPulls.In(l)))
+		for _, p := range g.LinkedPulls {
+			right := pullreq.StateLabel(l, p.State)
+			if m.detail.gh != nil {
+				if badge, ok := m.detail.gh.badges[fmt.Sprintf("%s#%d", p.Repo, p.Number)]; ok {
+					right += " " + m.prBadge(badge)
+				}
+			}
+			left := "  " + oneline.String(fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title))
+			room := max(10, x.w-ansi.StringWidth(right)-2)
+			x.line(spread(ansi.Truncate(left, room, "…"), right, x.w))
+		}
+	default:
+		x.line(m.st.dim.Render(tPullNone.In(l)))
+	}
+}
+
+// renderVerbGitHubFields draws 項目 as board 8-4: the project's fields, who does it, its
+// labels and its text; the rest is under ほか.
+func (m *Model) renderVerbGitHubFields(x *detailDraw, d *readmodel.TaskDetail) {
+	g, l := d.GitHub, m.lang
+	canUpdate, pending := githubCanUpdate(d), m.githubPendingFields(d.GID)
+	type field struct {
+		label, value string
+		item         int // the field that can be changed (-1: none)
+	}
+	var fields []field
+	for i, f := range g.Fields {
+		value := githubFieldValue(l, f)
+		if value == "" {
+			if !canUpdate {
+				continue
+			}
+			value = m.st.dim.Render(tDetailNone2.In(l))
+		}
+		if pending[f.ID] {
+			value += " " + markPending
+		}
+		if !canUpdate || f.ID == "" {
+			i = -1
+		}
+		fields = append(fields, field{oneline.String(f.Name), value, i})
+	}
+	var who, labels []string
+	for _, a := range g.Assignees {
+		who = append(who, oneline.String(a))
+	}
+	for _, s := range g.Labels {
+		labels = append(labels, m.st.who.Render(oneline.String(s)))
+	}
+	if len(who) > 0 {
+		fields = append(fields, field{tDetailAssignee.In(l), strings.Join(who, " "), -1})
+	}
+	if len(labels) > 0 {
+		fields = append(fields, field{tGitHubLabels.In(l), strings.Join(labels, " "), -1})
+	}
+	rest := []field{{"Project", strings.TrimSpace(oneline.String(g.Project.Spec) + " " + oneline.String(g.Project.Title)), -1},
+		{"URL", oneline.String(d.PermalinkURL), -1}}
+	if s := m.githubAuthor(g); s != "" {
+		rest = append(rest, field{tGitHubByWhom.In(l), s, -1})
+	}
+	labelW := 4
+	for _, f := range append(slices.Clone(fields), rest...) {
+		labelW = max(labelW, min(fieldLabelMax, ansi.StringWidth(f.label)))
+	}
+	draw := func(fs []field) {
+		for _, f := range fs {
+			text := m.st.dim.Render(padRight(ansi.Truncate(f.label, labelW, "…"), labelW)) + "  " + f.value
+			if f.item < 0 {
+				x.line(text)
+				continue
+			}
+			x.row(x.item(itemGitHubField, f.item), ansi.Truncate(text, x.w, "…"))
+		}
+	}
+	draw(fields)
+	x.gap()
+	fresh, ok := m.githubDetailFreshness(d)
+	right := ""
+	if !ok {
+		right = m.st.errorText.Render(fresh)
+	}
+	x.line(spread(m.headStyle().Render(tDetailNotes.In(l)), right, x.w))
+	m.githubBody(x, d, 0)
+	x.gap()
+	x.line(m.headStyle().Render(tDetailRest.In(l)))
+	draw(rest)
+	if ok {
+		x.line(m.st.dim.Render(fresh))
+	}
+	x.line(m.st.dim.Render(strings.TrimSpace(m.githubRights(d))))
+}
+
+// renderGitHubFields draws 項目 in classic.
+func (m *Model) renderGitHubFields(x *detailDraw, d *readmodel.TaskDetail) {
+	g, w := d.GitHub, x.w
+	lang := m.lang
+	canUpdate := githubCanUpdate(d)
+	b, line := &x.b, x.line
 	if len(m.detail.stack) > 1 {
 		line(m.st.dim.Render(tGitHubBack.In(lang)))
 	}
-	head := m.st.githubHead.Render(tGitHubItem.F(lang, markGitHub))
-	switch {
-	case canUpdate:
-		line(head + m.st.dim.Render(tGitHubItemCan.In(lang)))
-	case g.GitHubItemDetails != nil && g.CanUpdate != nil:
-		line(head + m.st.dim.Render(tGitHubItemNoRight.In(lang)))
-	default:
-		line(head + m.st.dim.Render(tGitHubItemRead.In(lang)))
-	}
+	line(m.st.githubHead.Render(tGitHubItem.F(lang, markGitHub)) + m.st.dim.Render(m.githubRights(d)))
 	title := oneline.String(d.Name)
 	if d.Completed {
 		title = markDone + " " + title
@@ -719,12 +865,8 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 			heads = append(heads, s)
 		}
 	}
-	if g.Author != "" {
-		who := tGitHubAuthor.F(lang, oneline.String(g.Author))
-		if g.External {
-			who = m.outsider() + who
-		}
-		heads = append(heads, who)
+	if s := m.githubAuthor(g); s != "" {
+		heads = append(heads, s)
 	}
 	line(strings.Join(heads, " · "))
 	line(m.st.dim.Render(oneline.String(d.PermalinkURL)))
@@ -777,39 +919,10 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 			line(indent + text)
 			continue
 		}
-		m.detail.items = append(m.detail.items, detailItem{kind: itemGitHubField, sub: i, line: strings.Count(b.String(), "\n")})
-		if active && len(m.detail.items)-1 == m.detail.cursor {
-			b.WriteString(m.highlight(ansi.Truncate("▸"+text, w, "…"), w, true, true) + "\n")
+		if x.item(itemGitHubField, i) {
+			x.row(true, "▸"+text)
 		} else {
 			line(indent + text)
-		}
-	}
-
-	det := g.GitHubItemDetails
-	if det == nil {
-		det = &readmodel.GitHubItemDetails{}
-	}
-	switch {
-	case g.Type == ghmodel.ItemPull && m.detail.gh != nil && m.detail.gh.pull != nil:
-		b.WriteString("\n" + m.st.sectionHeader.Render(tGitHubPull.In(lang)) + "\n")
-		h, sub := m.pullLines(*m.detail.gh.pull, w, now)
-		line(h)
-		for _, l := range sub {
-			line(l)
-		}
-		line(m.st.dim.Render(tGitHubPullReviews.In(lang)))
-	case len(det.LinkedPulls) > 0:
-		b.WriteString("\n" + m.st.sectionHeader.Render(tGitHubLinkedPulls.In(lang)) + "\n")
-		for _, l := range det.LinkedPulls {
-			right := pullreq.StateLabel(lang, l.State)
-			if m.detail.gh != nil {
-				if badge, ok := m.detail.gh.badges[fmt.Sprintf("%s#%d", l.Repo, l.Number)]; ok {
-					right += " " + m.prBadge(badge)
-				}
-			}
-			left := "  " + oneline.String(fmt.Sprintf("%s#%d %s", l.Repo, l.Number, l.Title))
-			room := max(10, w-ansi.StringWidth(right)-2)
-			line(spread(ansi.Truncate(left, room, "…"), right, w))
 		}
 	}
 
@@ -819,38 +932,5 @@ func (m *Model) renderGitHubItem(d *readmodel.TaskDetail, w int) string {
 		right = m.st.errorText.Render(fresh)
 	}
 	b.WriteString("\n" + spread(m.st.sectionHeader.Render(tGitHubBody.In(lang)), right, w) + "\n")
-	switch {
-	case det.DetailsFetchedAt == "":
-		line(m.st.dim.Render(tGitHubBodyLater.In(lang)))
-	case strings.TrimSpace(det.Body) == "":
-		line(m.st.dim.Render(tGitHubNoBody.In(lang)))
-	default:
-		b.WriteString(indentLines(multiline(det.Body, w-2), 2) + "\n")
-	}
-	if g.Type == ghmodel.ItemDraft || det.DetailsFetchedAt == "" { // a draft has no comments
-		return b.String()
-	}
-
-	comments := det.Comments
-	total := max(det.CommentsTotal, len(comments))
-	b.WriteString("\n" + m.st.sectionHeader.Render(tGitHubComments.F(lang, total)) + "\n")
-	if len(comments) > githubCommentsShown {
-		comments = comments[len(comments)-githubCommentsShown:]
-	}
-	if n := total - len(comments); n > 0 {
-		line(m.st.dim.Render(tGitHubMoreComments.N(lang, n, n)))
-	}
-	for _, c := range comments {
-		who := "@" + oneline.String(c.Author)
-		if c.External {
-			who = m.outsider() + who
-		}
-		at := ""
-		if !c.CreatedAt.IsZero() {
-			at = commentTime(lang, c.CreatedAt.Format(time.RFC3339), now)
-		}
-		line("  " + who + "  " + m.st.dim.Render(at))
-		b.WriteString(indentLines(multiline(c.Body, w-4), 4) + "\n")
-	}
-	return b.String()
+	m.githubBody(x, d, 2)
 }

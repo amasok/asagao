@@ -34,6 +34,9 @@ type actWindow struct {
 	bulk  bool
 	// inDetail: opened on the task of the detail view, not on the list's
 	inDetail bool
+	// hung: a local subtask of the ⌂ tab: it stays under its task, or goes elsewhere whole
+	hung bool
+	pull *readmodel.PullDetail // windowOut: the pull request chosen, which o opens
 
 	cursor, top int
 	search      pickerSearch

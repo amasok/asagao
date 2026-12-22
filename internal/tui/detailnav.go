@@ -31,6 +31,15 @@ type detailState struct {
 	// what was said of it
 	sentTo, sentNote string
 
+	tab detailTab // the tab chosen (shownTab)
+	// bare: only the task's name is known (it is not read yet, or not in the cache): the ⌂
+	// tab alone is there (openAnchor)
+	bare bool
+	// pinned: opened over the list whatever is selected there (openAnchor)
+	pinned bool
+	follow int // the newest comment is selected once there are this many (0: no)
+	rows   int // the lines of the pane under its title (fitDetail)
+
 	stack          []string     // tasks opened from the detail view (subtasks); top is shown
 	cursor         int          // selected item in the detail view
 	items          []detailItem // items of the rendered detail (fields, subtasks, add rows)
@@ -93,6 +102,7 @@ type detailItem struct {
 	kind itemKind
 	sub  int // index into Subtasks for itemSubtask
 	line int // first line of the item in the rendered detail
+	h    int // how many lines it has (0: one)
 }
 
 // detailGID is the task shown in the detail pane: the top of the stack, or the list selection.
@@ -116,6 +126,9 @@ func (m *Model) actionTask() *readmodel.TaskSummary {
 		return m.act.target()
 	}
 	if m.inDetail() {
+		if m.detail.bare { // (nothing is known of it to act on)
+			return nil
+		}
 		return &m.detail.task.TaskSummary
 	}
 	return m.selectedTask()
@@ -145,7 +158,7 @@ func (m *Model) selectedSubtask() *readmodel.TaskSummary {
 
 // resetDetailNav forgets the subtask stack (when the list selection changes).
 func (m *Model) resetDetailNav() {
-	m.detail.stack = nil
+	m.detail.stack, m.detail.pinned = nil, false
 	m.detail.cursor = 0
 }
 
@@ -203,6 +216,8 @@ func (m *Model) scrollToCursor() {
 	switch {
 	case it.line < top:
 		m.detail.view.SetYOffset(max(0, it.line-1))
+	case it.h > 1 && it.line+it.h > top+h: // (a comment: as much of it as fits)
+		m.detail.view.SetYOffset(min(it.line, it.line+it.h-h))
 	case it.line >= top+h:
 		m.detail.view.SetYOffset(it.line - h + 2)
 	}

@@ -122,6 +122,10 @@ func TestAwaitingSidebarAndList(t *testing.T) {
 	}
 	// enter: the local-only task's detail; the Asana task's ; screen.
 	h.key("enter")
+	if s := h.screen(); !strings.Contains(s, "返事待ち") {
+		t.Errorf("項目 does not say that it awaits a reply:\n%s", s)
+	}
+	h.showTab(tabTalk)
 	if got := h.m.detailGID(); got == "" || !strings.HasPrefix(got, "desk:") || !strings.Contains(h.screen(), tAwaitingHead.F(h.m.lang, "c")) {
 		t.Errorf("enter on a local-only task opens its detail with the heading (%q):\n%s", got, h.screen())
 	}
@@ -129,7 +133,7 @@ func TestAwaitingSidebarAndList(t *testing.T) {
 	h.openScopeKind(scopeDeskAwaiting)
 	h.key("j")
 	h.key("enter")
-	if !h.m.showing(overlayAnchor) || h.m.anchorView.gid != "t1" {
+	if !h.m.localFocused() || h.m.anchorView.gid != "t1" {
 		t.Fatalf("enter on a thread opens its ; screen:\n%s", h.screen())
 	}
 	if !strings.Contains(h.screen(), "会話 1 件  ? 返事待ち — c で返事") {
@@ -208,13 +212,14 @@ func TestAwaitingSidebarLineAtZero(t *testing.T) {
 	}
 }
 
-// The detail of an Asana task whose thread awaits says so under ⌂ ローカルの会話.
+// The detail of an Asana task whose thread awaits says so in its ⌂ tab.
 func TestAwaitingThreadDetailHeading(t *testing.T) {
 	h, _ := anchoredHarness(t)
 	h.selectTaskNamed("ソファを買う")
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 70})
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "? 返事待ち — ; で返事") {
+	h.showTab(tabLocal)
+	if s := h.screen(); !strings.Contains(s, "? 返事待ち — c で返事") {
 		t.Errorf("the detail's local thread says it awaits a reply:\n%s", s)
 	}
 }

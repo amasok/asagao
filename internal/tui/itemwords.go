@@ -18,6 +18,8 @@ import (
 type styledWord struct {
 	text  string
 	style lipgloss.Style
+	chip  bool // drawn as the chip kind
+	kind  chipKind
 }
 
 // whoWord is who does t, without the @ of classic ("": nobody).
@@ -103,15 +105,19 @@ func (m *Model) rowWords(t *readmodel.TaskSummary, items []string) []string {
 }
 
 // cardWords are the lines of a card under who does it, cw wide, at most lines of them: its
-// tags, then its fields' values, a space between; what does not fit is cut with ….
+// first chip, its tags, then its fields' values, a space between; what does not fit is cut
+// with ….
 func (m *Model) cardWords(t *readmodel.TaskSummary, items []string, cw, lines int) []cardRow {
 	var words []styledWord
+	if chips := m.verbChips(t); len(chips) > 0 {
+		words = append(words, styledWord{text: chips[0].text, chip: true, kind: chips[0].kind})
+	}
 	for _, it := range items {
 		switch it {
 		case cardItemDue, cardItemAssignee:
 		case cardItemTags:
 			for _, s := range strings.Fields(tagWord(t)) {
-				words = append(words, styledWord{s, m.st.who})
+				words = append(words, styledWord{text: s, style: m.st.who})
 			}
 		default:
 			if w, ok := m.fieldWord(t, strings.TrimPrefix(it, cardItemField)); ok {
@@ -121,6 +127,9 @@ func (m *Model) cardWords(t *readmodel.TaskSummary, items []string, cw, lines in
 	}
 	var rows []cardRow
 	for i, w := range words {
+		if w.chip { // (as wide as it is drawn)
+			w.text = ansi.Strip(m.chip(ansi.Truncate(w.text, max(1, cw-2), "…"), w.kind))
+		}
 		n := len(rows)
 		if n > 0 && ansi.StringWidth(rows[n-1].text)+1+ansi.StringWidth(w.text) <= cw {
 			rows[n-1].text += " " + w.text
@@ -131,7 +140,7 @@ func (m *Model) cardWords(t *readmodel.TaskSummary, items []string, cw, lines in
 			last := &rows[n-1]
 			if room := cw - ansi.StringWidth(last.text); room >= 2 {
 				last.text += " …"
-				last.words = append(last.words, styledWord{"…", m.st.dim})
+				last.words = append(last.words, styledWord{text: "…", style: m.st.dim})
 			}
 			break
 		}
@@ -149,6 +158,10 @@ func (m *Model) cardWords(t *readmodel.TaskSummary, items []string, cw, lines in
 func (m *Model) renderWords(r cardRow, cw int, faded bool) string {
 	parts := make([]string, len(r.words))
 	for i, w := range r.words {
+		if w.chip && !faded && !m.noColor {
+			parts[i] = m.chip(strings.TrimSpace(w.text), w.kind)
+			continue
+		}
 		if faded {
 			w.style = m.st.dim
 		}

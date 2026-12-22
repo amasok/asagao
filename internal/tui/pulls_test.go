@@ -68,6 +68,7 @@ func pullHarness(t *testing.T, st *store.Store) *harness {
 // reachItem moves the detail's cursor to the first item of kind.
 func (h *harness) reachItem(kind itemKind) bool {
 	h.t.Helper()
+	h.showTabOf(kind)
 	h.key("g")
 	for range 60 {
 		if it := h.m.currentItem(); it != nil && it.kind == kind {
@@ -89,6 +90,7 @@ func TestTaskPulls(t *testing.T) {
 		t.Fatalf("no mark in the list:\n%s", s)
 	}
 	h.key("enter")
+	h.showTab(tabPulls)
 	raw += h.m.render()
 	s := h.screen()
 	for _, want := range []string{"プルリクエスト (1)", "GitHub · ", "o/r#7 決済[31mの修正", "オープン",
@@ -164,6 +166,7 @@ func TestTaskPullsRemovedByAI(t *testing.T) {
 	}
 	h := pullHarness(t, st)
 	h.key("enter")
+	h.showTab(tabPulls)
 	if s := h.screen(); !strings.Contains(s, "AI が外した結び付け (1)") || strings.Contains(s, "o/r#7") {
 		t.Fatalf("detail:\n%s", s)
 	}

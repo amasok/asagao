@@ -203,9 +203,9 @@ func (m *Model) syncDetailWidth() {
 	if dw == 0 {
 		return
 	}
-	if m.detail.view.Width() != dw-4 || m.detail.view.Height() != m.listHeight() {
-		m.detail.view.SetWidth(max(1, dw-4))
-		m.detail.view.SetHeight(m.listHeight())
+	if m.sizeDetail(dw, m.listHeight()) {
 		m.refreshDetailView()
+	} else {
+		m.fitDetail()
 	}
 }

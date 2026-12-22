@@ -130,7 +130,11 @@ func (m *Model) awaitingLines(r row, w int, oneLine bool) []string {
 		return []string{m.awaitingLine(r, w)}
 	}
 	a := r.awaiting
-	chip := m.chip(tChipReply.In(m.lang), chipWarn)
+	kind := chipWarn
+	if m.verbs() {
+		kind = chipAsked
+	}
+	chip := m.chip(tChipReply.In(m.lang), kind)
 	cw := ansi.StringWidth(chip)
 	name := ansi.Truncate(desk.OneLine(a.task.Name), max(1, w-cw-1), "…")
 	first := name + strings.Repeat(" ", max(1, w-ansi.StringWidth(name)-cw)) + chip

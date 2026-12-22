@@ -144,6 +144,7 @@ func TestTUIPullPendingMissingAndStaleRows(t *testing.T) {
 	}
 	h := pullHarness(t, st)
 	h.key("enter")
+	h.showTab(tabPulls)
 	s := h.screen()
 	if !strings.Contains(s, "見つかりません") {
 		t.Errorf("no missing row:\n%s", s)
@@ -192,8 +193,11 @@ func TestTUIPullNothingWithoutGitHub(t *testing.T) {
 			t.Errorf("%q without GitHub", bad)
 		}
 	}
-	if h.reachItem(itemAddPull) || h.reachItem(itemPull) {
-		t.Error("a pull row without GitHub")
+	for _, tab := range h.m.detailTabs() { // (no tab of them, and no row in another)
+		h.showTab(tab)
+		if tab == tabPulls || strings.Contains(h.screen(), "PR を結び付ける") || strings.Contains(h.screen(), "プルリクエスト") {
+			t.Errorf("a pull row without GitHub (tab %d):\n%s", tab, h.screen())
+		}
 	}
 }
 

@@ -163,7 +163,7 @@ func (m *Model) onRevs(msg revsMsg) tea.Cmd {
 	switch {
 	case asana && desk:
 		cmd := m.reloadAsana()
-		if m.showing(overlayAnchor) { // the rest of reloadDesk
+		if m.localShown() { // the rest of reloadDesk
 			cmd = tea.Batch(cmd, m.loadAnchor(m.anchorView.gid))
 		}
 		return cmd
@@ -199,7 +199,7 @@ func (m *Model) reloadDesk() tea.Cmd {
 			cmds = append(cmds, m.loadDetail(g))
 		}
 	}
-	if m.showing(overlayAnchor) {
+	if m.localShown() {
 		cmds = append(cmds, m.loadAnchor(m.anchorView.gid))
 	}
 	return tea.Batch(cmds...)
@@ -882,20 +882,30 @@ func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
 	}
 	line(created, d.CreatedBy, d.CreatedAt)
 	line(changed, d.ChangedBy, d.ChangedAt)
-	wrap := func(s string) {
+	for _, s := range m.deskSendNotes(d) {
 		b.WriteString(m.st.dim.Width(w).Render(s) + "\n")
+	}
+	return b.String()
+}
+
+// deskSendNotes say that a local-only task is being sent, or may be there already.
+func (m *Model) deskSendNotes(d *readmodel.TaskDetail) []string {
+	l := m.lang
+	var out []string
+	if !d.Place.IsDesk() {
+		return nil
 	}
 	switch {
 	case localgid.IsGitHubNew(d.SendingTo):
-		wrap(markSending + " " + tDeskSendingGitHubDetail.In(l))
+		out = append(out, markSending+" "+tDeskSendingGitHubDetail.In(l))
 	case d.SendingTo != "":
-		wrap(markSending + " " + tDeskSendingDetail.In(l))
+		out = append(out, markSending+" "+tDeskSendingDetail.In(l))
 	}
 	if d.MaybeInAsana {
-		wrap(tDeskMaybeDetail.F(l, desk.MemoName(l, d.Name)))
+		out = append(out, tDeskMaybeDetail.F(l, desk.MemoName(l, d.Name)))
 	}
 	if d.MaybeOnGitHub {
-		wrap(tDeskMaybeGitHubDetail.In(l))
+		out = append(out, tDeskMaybeGitHubDetail.In(l))
 	}
-	return b.String()
+	return out
 }
