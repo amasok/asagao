@@ -360,6 +360,22 @@ func TestTasksSyncedRandomFailuresNeverClaimMissingChanges(t *testing.T) {
 	}
 }
 
+// Fetched whole while the events cannot be read: the token they stay at is remembered, so
+// the time goes on once they can be read again, without waiting for another full sync.
+func TestTasksSyncedGoesOnAfterFullWithoutEvents(t *testing.T) {
+	e := setupEvents(t)
+	e.fake.events = chain()
+	e.run(t, 0)
+	e.fake.events = func(string) (int, string) { return 503, `{}` }
+	if res := e.run(t, FullSyncInterval); !res.Full {
+		t.Fatalf("setup: want a full sync: %+v", res)
+	}
+	wantSynced(t, e, stampOf(e))
+	e.fake.events = chain()
+	e.run(t, 5*time.Minute)
+	wantSynced(t, e, stampOf(e))
+}
+
 // Two syncers on one store: one is refused by the lock or they run in turn, and the
 // recorded values stay readable.
 func TestTasksSyncedTwoSyncers(t *testing.T) {

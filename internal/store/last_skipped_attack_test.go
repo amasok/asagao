@@ -33,6 +33,12 @@ func TestLastSkippedConcurrent(t *testing.T) {
 	if len(st.Skipped) != 10 {
 		t.Errorf("skipped %d, want each of 10 once: %+v", len(st.Skipped), st.Skipped)
 	}
+	// the last sync's list is not known: a part of it would look like all
+	must(t, s.SetSyncState(ctx, "last_skipped", ""))
+	must(t, s.AddLastSkipped(ctx, []readmodel.SkippedProject{{GID: "1", Status: 403}}))
+	if st, err := s.Stats(ctx); err != nil || st.Skipped != nil {
+		t.Errorf("made a list of a part: %+v %v", st.Skipped, err)
+	}
 	// JSON of the right time but with null or another shape
 	for v, known := range map[string]bool{
 		`{"at":"2026-12-23T01:00:00Z","skipped":null}`: true,
