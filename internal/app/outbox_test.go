@@ -19,6 +19,8 @@ type outboxStore struct {
 	getErr error
 	err    error // returned by the writes
 	calls  []string
+	// changed is what the writes of a change shown say
+	changed bool
 	// the dropped changes not announced yet, and why reading or marking them fails
 	discards   []readmodel.Discard
 	discardErr error
@@ -57,6 +59,41 @@ func (f *outboxStore) RetryOp(_ context.Context, id int64) error {
 func (f *outboxStore) DiscardOp(_ context.Context, id int64) error {
 	f.calls = append(f.calls, fmt.Sprint("DiscardOp ", id))
 	return f.err
+}
+
+func (f *outboxStore) KeepLocalShown(_ context.Context, shown outbox.Op) (bool, error) {
+	f.calls = append(f.calls, fmt.Sprint("KeepLocalShown ", shown.ID))
+	return f.changed, f.err
+}
+
+func (f *outboxStore) RetryShown(_ context.Context, shown outbox.Op) (bool, error) {
+	f.calls = append(f.calls, fmt.Sprint("RetryShown ", shown.ID))
+	return f.changed, f.err
+}
+
+func (f *outboxStore) DiscardShown(_ context.Context, shown outbox.Op) (bool, error) {
+	f.calls = append(f.calls, fmt.Sprint("DiscardShown ", shown.ID))
+	return f.changed, f.err
+}
+
+// ResolveShown leaves the comparison to the store (it reads nothing before: what it read
+// could change until it is resolved), and does nothing more when it is another change.
+func TestOutboxResolveShownComparesInTheStore(t *testing.T) {
+	for action, call := range map[ResolveAction]string{
+		KeepLocal: "KeepLocalShown 7", KeepRemote: "DiscardShown 7", Discard: "DiscardShown 7",
+	} {
+		for _, changed := range []bool{false, true} {
+			st := &outboxStore{getErr: errors.New("read apart from the write"), changed: changed}
+			shown := outbox.Op{ID: 7, Kind: outbox.KindUpdateTask, TaskGID: "t1", State: outbox.StateConflict}
+			r, got, err := (&Outbox{Store: st}).ResolveShown(context.Background(), shown, action)
+			if err != nil || got != changed || !slices.Equal(st.calls, []string{call}) {
+				t.Errorf("%s: changed %v, %v, calls %v", action, got, err, st.calls)
+			}
+			if changed && (r.Push || r.RefreshGID != "") {
+				t.Errorf("%s: %+v after nothing was done", action, r)
+			}
+		}
+	}
 }
 
 func TestOutboxResolve(t *testing.T) {

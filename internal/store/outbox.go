@@ -182,74 +182,116 @@ func (s *Store) MarkOpFailed(ctx context.Context, id int64, cause error) error {
 // ResolveKeepLocal accepts the server's current values as the new base, so the local
 // values are sent on the next push (overwriting the other change).
 func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	_, err := s.resolveOp(ctx, id, nil, keepLocalTx)
+	return err
+}
+
+// KeepLocalShown, RetryShown and DiscardShown are ResolveKeepLocal, RetryOp and DiscardOp
+// of the entry shown, only while it is what shown is: changed when it is not, or is gone
+// (nothing was done: read it again). It is compared in the transaction that resolves it.
+func (s *Store) KeepLocalShown(ctx context.Context, shown Op) (changed bool, err error) {
+	return s.resolveOp(ctx, shown.ID, &shown, keepLocalTx)
+}
+
+func (s *Store) RetryShown(ctx context.Context, shown Op) (changed bool, err error) {
+	return s.resolveOp(ctx, shown.ID, &shown, retryOpTx)
+}
+
+func (s *Store) DiscardShown(ctx context.Context, shown Op) (changed bool, err error) {
+	return s.resolveOp(withDropWhy(ctx, audit.ReasonUserDiscarded), shown.ID, &shown, discardOpTx)
+}
+
+// resolveOp does what do says to entry id, in one transaction: refused when it is being
+// sent or not the caller's to resolve, left as it is (changed) when it is not shown (nil:
+// whatever it is).
+func (s *Store) resolveOp(ctx context.Context, id int64, shown *Op, do func(context.Context, *sql.Tx, *Op) error) (changed bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		changed = false
 		op, err := getOpTx(ctx, tx, id)
+		if shown != nil && errors.Is(err, ErrNotFound) {
+			changed = true
+			return nil
+		}
 		if err != nil {
 			return err
 		}
 		if err := ensureResolvable(ctx, tx, op); err != nil {
 			return err
 		}
-		if op.Kind == OpUpdateBrief {
-			if err := keepLocalBrief(ctx, tx, op); err != nil {
-				return err
-			}
+		if shown != nil && !sameEntry(op, shown) {
+			changed = true
+			return nil
 		}
-		maps.Copy(op.Base, op.Conflict)
-		op.Conflict, op.State, op.LastError = map[string]any{}, OpPending, ""
-		if op.Kind == OpUpdateBrief { // shown: Asana's brief with this change over it
-			cur, err := readBrief(ctx, tx, op.TaskGID)
-			if err != nil {
-				return err
-			}
-			base := cachedBrief{state: briefStr(op.Base, "state"), title: briefStr(op.Base, "title"),
-				text: briefStr(op.Base, "text"), html: briefStr(op.Base, "html_text")}
-			if cur.state != BriefUnavailable {
-				if err := writeBrief(ctx, tx, op.TaskGID, briefWith(base, *op)); err != nil {
-					return err
-				}
-			}
-		}
-		// Its line is the whole entry over Asana's values (requeuedLine), not saveOp's
-		// (which would compare it with itself).
-		if err := saveOp(audit.Internal(ctx), tx, op); err != nil {
-			return err
-		}
-		if err := bumpAsanaRev(ctx, tx); err != nil {
-			return err
-		}
-		return requeuedLine(ctx, tx, op)
+		return do(ctx, tx, op)
 	})
+	return changed && err == nil, err
+}
+
+// sameEntry reports whether op is the change shown, in the same state.
+func sameEntry(op, shown *Op) bool {
+	return op.State == shown.State && op.Kind == shown.Kind && op.TaskGID == shown.TaskGID && op.Verify == shown.Verify &&
+		sameJSON(nonNil(op.Payload), nonNil(shown.Payload)) && sameJSON(nonNil(op.Base), nonNil(shown.Base)) &&
+		sameJSON(nonNil(op.Conflict), nonNil(shown.Conflict))
+}
+
+// keepLocalTx is ResolveKeepLocal of op.
+func keepLocalTx(ctx context.Context, tx *sql.Tx, op *Op) error {
+	if op.Kind == OpUpdateBrief {
+		if err := keepLocalBrief(ctx, tx, op); err != nil {
+			return err
+		}
+	}
+	maps.Copy(op.Base, op.Conflict)
+	op.Conflict, op.State, op.LastError = map[string]any{}, OpPending, ""
+	if op.Kind == OpUpdateBrief { // shown: Asana's brief with this change over it
+		cur, err := readBrief(ctx, tx, op.TaskGID)
+		if err != nil {
+			return err
+		}
+		base := cachedBrief{state: briefStr(op.Base, "state"), title: briefStr(op.Base, "title"),
+			text: briefStr(op.Base, "text"), html: briefStr(op.Base, "html_text")}
+		if cur.state != BriefUnavailable {
+			if err := writeBrief(ctx, tx, op.TaskGID, briefWith(base, *op)); err != nil {
+				return err
+			}
+		}
+	}
+	// Its line is the whole entry over Asana's values (requeuedLine), not saveOp's
+	// (which would compare it with itself).
+	if err := saveOp(audit.Internal(ctx), tx, op); err != nil {
+		return err
+	}
+	if err := bumpAsanaRev(ctx, tx); err != nil {
+		return err
+	}
+	return requeuedLine(ctx, tx, op)
 }
 
 // RetryOp puts a failed entry back in the queue.
 // An entry being sent is refused with ErrOpSending.
 func (s *Store) RetryOp(ctx context.Context, id int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		op, err := getOpTx(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if err := ensureResolvable(ctx, tx, op); err != nil {
-			return err
-		}
-		// The user asks to send it again as it is: no check in Asana first.
-		// A fresh start: no check in Asana first, and the attempts count from zero again.
-		// But a GitHub create sent before is looked for by its marker first, always (Issue
-		// #106, design 7 章): GitHub may have made it.
-		verify := 0
-		if op.Place == outbox.PlaceGitHub && isGitHubCreate(op.Kind) && (op.SentAt != "" || op.Verify) {
-			verify = 1
-		}
-		if _, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, id); err != nil {
-			return err
-		}
-		op.Attempts = 0
-		if err := bumpAsanaRev(ctx, tx); err != nil {
-			return err
-		}
-		return requeuedLine(ctx, tx, op)
-	})
+	_, err := s.resolveOp(ctx, id, nil, retryOpTx)
+	return err
+}
+
+// retryOpTx is RetryOp of op.
+func retryOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
+	// The user asks to send it again as it is: no check in Asana first.
+	// A fresh start: no check in Asana first, and the attempts count from zero again.
+	// But a GitHub create sent before is looked for by its marker first, always (Issue
+	// #106, design 7 章): GitHub may have made it.
+	verify := 0
+	if op.Place == outbox.PlaceGitHub && isGitHubCreate(op.Kind) && (op.SentAt != "" || op.Verify) {
+		verify = 1
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, op.ID); err != nil {
+		return err
+	}
+	op.Attempts = 0
+	if err := bumpAsanaRev(ctx, tx); err != nil {
+		return err
+	}
+	return requeuedLine(ctx, tx, op)
 }
 
 // DiscardOp drops a local change. The task keeps its local values until the next sync
@@ -257,17 +299,8 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 func (s *Store) DiscardOp(ctx context.Context, id int64) error {
 	// The user drops it, and what undoing it drops with it (design-record.md 2.2): the
 	// discarded lines say user_discarded, by the user's entry point.
-	ctx = withDropWhy(ctx, audit.ReasonUserDiscarded)
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		op, err := getOpTx(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if err := ensureResolvable(ctx, tx, op); err != nil {
-			return err
-		}
-		return discardOpTx(ctx, tx, op)
-	})
+	_, err := s.resolveOp(withDropWhy(ctx, audit.ReasonUserDiscarded), id, nil, discardOpTx)
+	return err
 }
 
 // discardOpTx drops entry op and undoes its local change (see undoers).

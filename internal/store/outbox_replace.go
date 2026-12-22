@@ -42,9 +42,7 @@ func (s *Store) ReplaceOp(ctx context.Context, shown Op, set map[string]any) (ch
 		if err := ensureResolvable(ctx, tx, op); err != nil {
 			return err
 		}
-		if op.State != shown.State || op.Kind != shown.Kind || op.TaskGID != shown.TaskGID || op.Verify != shown.Verify ||
-			!sameJSON(nonNil(op.Payload), nonNil(shown.Payload)) || !sameJSON(nonNil(op.Base), nonNil(shown.Base)) ||
-			!sameJSON(nonNil(op.Conflict), nonNil(shown.Conflict)) {
+		if !sameEntry(op, &shown) {
 			changed = true
 			return nil
 		}
