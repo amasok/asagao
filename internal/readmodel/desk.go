@@ -92,7 +92,10 @@ type DeskCommentRow struct {
 	// whose name starts TextMD; "" for any other comment (Issue #183). Kept in the trash, so
 	// that a restored copy is redacted too.
 	SourceBy string `json:"source_by,omitempty"`
-	SentTo   string `json:"sent_to"`
+	// ReplyWaivedAt is when the user said, in the TUI, that this comment of an agent's needs
+	// no reply (Issue #326): its task is not awaiting one then. "" otherwise.
+	ReplyWaivedAt string `json:"reply_waived_at,omitempty"`
+	SentTo        string `json:"sent_to"`
 	// MaybeInAsanaSince is set on a comment that came back after it was sent at least
 	// once (Asana may have added it to its task): it stays on the desk and is not sent
 	// again, so that it is not added twice.
@@ -301,6 +304,14 @@ type AwaitingReply struct {
 	At      string // when the agent's last comment was written
 	By      string // who it counts as (who sent it to Asana, else who wrote it), cut to a line of 64 characters
 	Text    string // its text, at most 400 characters (cut it to a line to show it)
+	// Comment is that comment (desk:…) and ChangedAt when it was last written: what a "no
+	// reply needed" is said of (Issue #326). Comments is how many the task's local
+	// conversation has.
+	Comment, ChangedAt string
+	Comments           int
+	// WaivedAt is when the user said it needs no reply: "" in every list of those awaiting
+	// one, set only in what a waive returns.
+	WaivedAt string
 }
 
 // Empty reports whether nothing hangs on the task.

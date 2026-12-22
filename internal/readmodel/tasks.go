@@ -136,6 +136,9 @@ type TaskSummary struct {
 	AwaitingReply   bool   `json:"awaiting_reply,omitempty"`
 	AwaitingReplyAt string `json:"awaiting_reply_at,omitempty"`
 	AwaitingReplyBy string `json:"awaiting_reply_by,omitempty"`
+	// LocalComments is how many comments the local conversation of a task awaiting a reply
+	// has (only the TUI shows it).
+	LocalComments int `json:"-"`
 }
 
 type StoryView struct {

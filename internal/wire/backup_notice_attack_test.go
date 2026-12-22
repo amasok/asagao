@@ -151,6 +151,9 @@ var undoNewestMigration = map[int][]string{
 	47: { // the local comment an activity row is about (Issue #324)
 		"ALTER TABLE desk_activity DROP COLUMN comment_gid",
 	},
+	48: { // a local comment that needs no reply (Issue #326)
+		"ALTER TABLE desk_comments DROP COLUMN reply_waived_at",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

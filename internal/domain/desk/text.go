@@ -36,6 +36,9 @@ var (
 	tDroppedOtherProject = i18n.New("サブタスクを入れないプロジェクトのフィールド", "field of a project the subtask is not in")
 	tDroppedOther        = i18n.New("送れない値", "value that cannot be sent")
 
+	tOnlyTUI     = i18n.New("「返事は不要」にできるのは、TUI の利用者だけです", "only the user, in the TUI, can say that no reply is needed")
+	tNotAwaiting = i18n.New("返事待ちの発言だけです", "only a comment that waits for your reply")
+
 	tNotAuthor       = i18n.New("ほかの書き手の発言です", "it was written by someone else")
 	tEmptyName       = i18n.New("名前が空です", "the name is empty")
 	tTooLong         = i18n.New("長すぎます", "too long")

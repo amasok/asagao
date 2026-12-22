@@ -51,6 +51,7 @@ var (
 
 	tChipCIPassed = i18n.New("CI 成功", "CI passed")
 	tRowUnsent    = i18n.New("%s 未送信", "%s unsent")
+	tRowThread    = i18n.New("会話 %d", "Comments %d")
 
 	tTalkChooseFirst = i18n.New("消すコメントを選んでください", "Choose the comment to delete")
 	tTalkChooseEdit  = i18n.New("直すコメントを選んでください", "Choose the comment to edit")

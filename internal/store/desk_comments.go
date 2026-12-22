@@ -163,7 +163,8 @@ func (s *Store) DeskEditCommentExpect(ctx context.Context, g, textMD string, by 
 		if err := expectDeskComment(w, c, expect); err != nil {
 			return err
 		}
-		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ? WHERE gid = ?", textMD, w.at, g); err != nil {
+		// (another text may ask again: "no reply needed" was said of the old one, Issue #326)
+		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ?, reply_waived_at = '' WHERE gid = ?", textMD, w.at, g); err != nil {
 			return err
 		}
 		return w.logRow(activityRow{action: desk.ActionEditComment, target: at.target, project: at.project, name: at.name, comment: g})
