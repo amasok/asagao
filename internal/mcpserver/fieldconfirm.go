@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/amasok/asagao/internal/app"
@@ -53,29 +52,9 @@ func fieldsOnly(in UpdateTaskInput) bool {
 	return err1 == nil && err2 == nil && string(got) == string(none)
 }
 
-// errSeparatorAlone refuses append_separator without a text to append (Issue #187).
-var (
-	errSeparatorAlone = i18n.Errorf(tErrSeparatorAlone)
-	errSeparatorEmpty = i18n.Errorf(tErrSeparatorEmpty)
-)
-
-// appendSeparator is in's append_separator (Issue #187): a space when it is left out, and
-// refused when it names no separator or comes without append_custom_fields.
+// appendSeparator is in's append_separator (Issue #187; app.AppendSeparatorArg).
 func appendSeparator(in UpdateTaskInput) (string, error) {
-	if in.AppendSeparator == nil {
-		return app.AppendSeparator("")
-	}
-	if len(in.AppendCustomFields) == 0 {
-		return "", errSeparatorAlone
-	}
-	if *in.AppendSeparator == "" { // given, it names one
-		return "", errSeparatorEmpty
-	}
-	sep, err := app.AppendSeparator(*in.AppendSeparator)
-	if err != nil {
-		return "", fmt.Errorf("append_separator: %w", err)
-	}
-	return sep, nil
+	return app.AppendSeparatorArg(in.AppendSeparator, len(in.AppendCustomFields))
 }
 
 // resolveFieldValues resolves custom_fields and append_custom_fields, writing nothing, and

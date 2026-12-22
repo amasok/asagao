@@ -4,14 +4,14 @@
 
 ## 1. まとめの中の追記 (#337、design.md 2・7・8 章)
 
-- [ ] 1.1 `internal/app/fieldchange.go`: 区切りの引数を読む関数を `internal/mcpserver/fieldconfirm.go` の `appendSeparator` から移し (文の組も)、単独の `update_task` もこれを使う
-- [ ] 1.2 `internal/app/batch.go`: `batchUpdateArgs` に `append_custom_fields`・`append_separator`。`(*batchCheck).update` で `ResolveAppends`・`CheckFieldsOnce`・`PlanFields`、`$ref` は `tBatchRefFields` を両方の名前の文にして断る、`needOK`、変えるものがあるかの確かめ
-- [ ] 1.3 `batchCheck` にタスクと欄の gid ごとの仮の状態 (2.2 の表)。`batchStep` は確かめた欄の gid を持ち、`(*Batch).write` は gid で引き、違う欄に当たれば断る (`custom_fields` も)
-- [ ] 1.4 `(*Batch).Run`: 終わりの `ApprovalSeqs` が空なら `ApprovalID` を空、`ReasonKept` を `false` に
-- [ ] 1.5 `app.BatchCheck.Appends` と、`internal/mcpserver/batch.go` の `batchAllow` で `fieldValuesAllowed(c.Fields, c.Appends)`
-- [ ] 1.6 `write_batch` の説明 (7 章の段 1)、`internal/cli/batch.go` のヘルプ、`internal/cli/agentguide.go` のまとめの行
-- [ ] 1.7 文書: 8 章の `mcp.md`・`cli.md`・`agents.md` のまとめの所と `docs/en/`
-- [ ] 1.8 テスト: design.md 9 章の 1〜5
+- [x] 1.1 `internal/app/fieldchange.go`: 区切りの引数を読む関数を `internal/mcpserver/fieldconfirm.go` の `appendSeparator` から移し (文の組も)、単独の `update_task` もこれを使う
+- [x] 1.2 `internal/app/batch.go`: `batchUpdateArgs` に `append_custom_fields`・`append_separator`。`(*batchCheck).update` で `ResolveAppends`・`CheckFieldsOnce`・`PlanFields`、`$ref` は `tBatchRefFields` を両方の名前の文にして断る、`needOK`、変えるものがあるかの確かめ
+- [x] 1.3 `batchCheck` にタスクと欄の gid ごとの仮の状態 (2.2 の表)。`batchStep` は確かめた欄の gid を持ち、`(*Batch).write` は gid で引き、違う欄に当たれば断る (`custom_fields` も)
+- [x] 1.4 `(*Batch).Run`: 終わりの `ApprovalSeqs` が空なら `ApprovalID` を空、`ReasonKept` を `false` に
+- [x] 1.5 `app.BatchCheck.Appends` と、`internal/mcpserver/batch.go` の `batchAllow` で `fieldValuesAllowed(c.Fields, c.Appends)`
+- [x] 1.6 `write_batch` の説明 (7 章の段 1)、`internal/cli/batch.go` のヘルプ、`internal/cli/agentguide.go` のまとめの行
+- [x] 1.7 文書: 8 章の `mcp.md`・`cli.md`・`agents.md` のまとめの所と `docs/en/`
+- [x] 1.8 テスト: design.md 9 章の 1〜5
 
 ## 2. 承認の一覧と要約 (#338、design.md 3・4・7・8 章)
 

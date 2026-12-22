@@ -133,6 +133,26 @@ func AppendSeparator(name string) (string, error) {
 	return "", i18n.Errorf(tAppendSeparator, name, AppendSeparatorSpace, AppendSeparatorNewline)
 }
 
+// AppendSeparatorArg is the separator of the append_separator argument an update_task is
+// given (alone or in a batch): a space when it is left out (nil), and refused when it names
+// no separator or comes without a text to append (adds: how many there are).
+func AppendSeparatorArg(arg *string, adds int) (string, error) {
+	if arg == nil {
+		return AppendSeparator("")
+	}
+	if adds == 0 {
+		return "", i18n.Errorf(tSeparatorAlone)
+	}
+	if *arg == "" { // given, it names one
+		return "", i18n.Errorf(tSeparatorEmpty)
+	}
+	sep, err := AppendSeparator(*arg)
+	if err != nil {
+		return "", fmt.Errorf("append_separator: %w", err)
+	}
+	return sep, nil
+}
+
 // AppendSeparatorName is the name of separator sep: AppendSeparatorNewline for a newline,
 // else AppendSeparatorSpace.
 func AppendSeparatorName(sep string) string {

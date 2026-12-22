@@ -154,7 +154,7 @@ tools = ["core", "view"]
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。ローカルのタスクはローカルのプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
 | `set_parent` | 親タスクを付け替える / 親から外す（ローカルのタスクはローカルのタスクどうしだけ） |
-| `write_batch` | `create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を 1〜50 件まとめて渡す。承認が要るときは全部で 1 つの承認になり、`reason`（承認してほしい理由）を付けられる（[まとめて承認を頼む](#まとめて承認を頼むwrite_batch)） |
+| `write_batch` | `create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を 1〜50 件まとめて渡す。承認が要るときは全部で 1 つの承認になり、`reason`（承認してほしい理由）を付けられる。`update_task` ではテキストの欄への追記もできる（[まとめて承認を頼む](#まとめて承認を頼むwrite_batch)） |
 | `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる）。ローカルのタスクはすぐ消え、利用者が TUI から戻せる |
 | `add_comment` | コメント（マークダウン）。Asana のタスクにローカルの会話があれば、`note` で `add_local_comment` を案内する。`dry_run` で送る本文・リンク・メンションと確認札を返し、`confirm` で確かめた中身のときだけ書く。設定 `[write] agent_comment_footer` があれば、末尾にその 1 行を付ける（[設定](setup.md#ai-のコメントの末尾に-1-行を付ける任意)） |
 | `add_local_comment` | Asana のタスクのローカルの会話に書く（Asana に送らず、だれにも通知しない。[ローカルのサブタスクと会話](#asana-のタスクに付けるローカルのサブタスクと会話)） |
@@ -264,6 +264,16 @@ tools = ["core", "view"]
 `write_batch` は `{reason?, writes: [{op, ref?, group?, args}], dry_run?, confirm?}` を受けます。`op` は `create_task`・`update_task`・`add_comment`・`set_parent`・`move_task`、`args` はその道具の引数（`gid` か `$<ref>` で指す。`dry_run`・`confirm`・`local_only` は書けない）。`create_task` の `ref`（英小文字で始まる 16 文字まで）で作るタスクに名前を付け、あとの件の `gid`・`parent` などに `$<ref>` で使えます。
 
 - 承認が要るときは全部が 1 つの承認になり、答えは `awaiting_approval`・`approval_id`・`fingerprint` と、件ごとの `{n, op, ref?, group?, gid, seqs, folded_into?}`（`seqs` はその件が入った承認の行の番号）、`reason_kept` です。書く前に全部を確かめ、1 件でも断られたら何も積みません。
+- `update_task` の `args` は `custom_fields` のほかに `append_custom_fields`（テキストの欄への追記）と `append_separator` を取ります。決まりは単独の `update_task` と同じです（[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。PR の欄への追記と状態の変更を 1 つの承認にできます:
+
+  ```json
+  {"reason": "レビューを頼むので、PR と状態をそろえます",
+   "writes": [{"op": "update_task", "args": {"gid": "1209876543210",
+     "append_custom_fields": {"PR": "https://github.com/o/r/pull/2"}, "append_separator": "newline",
+     "custom_fields": {"作業ステータス": "レビュー中"}}}]}
+  ```
+
+  同じタスクの同じ欄に、同じまとめで 2 回追記すると、1 行にまとまります（あとの件は `folded_into`）。追記と置き換えを混ぜるのは断ります。まとめで作るタスク（`$ref`）には追記できません。`create_task` の `custom_fields` に書いてください。すでにある文字列の追記は何もしないので、`seqs` は `[]` です。積むものが 1 つも無ければ承認は作らず、`approval_id` は無く、`reason_kept` は `false` です。
 - 承認が要らないときは、全部を確かめてから順に書き、途中で断られたらそこまでを答えます（理由は残しません）。
 - `reason` は「この書き込みを承認してほしい理由」です。計画そのものの承認の役目は持ちません。500 文字・20 行まで、改行とタブ以外の制御文字は断ります（切りません）。利用者には、書き手の名前の付いた枠の中に、見えない文字を `⟨U+…⟩` にして見せます。
 - `group`（1〜64 文字の英数字と `-` `_` `.`）は、一緒でないと意味がない件（マイルストーンとその下に入れるタスクなど）に付けます。利用者が承認の前に 1 行を外すと、同じ組の行もすべて外れます。組はそのまとめの中だけで意味を持ちます。
@@ -542,7 +552,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 - `create_task` を許しても、その `resource_subtype`・`custom_fields` は `update_task` の同じ引数の許可に従います（`update_task` を道具ごと許していれば全部）。`resource_subtype` には `update_task:resource_subtype`（カスタムタイプなら `update_task:custom_type` も）、フィールドには `update_task:custom_fields=<欄>` が要ります。許していなければ、何も作らずに `create_task: …` で断ります。ローカルのタスク（`local_only: true`）を種類付きで作るときも同じです。
 - `copy_to_local` と `send_to_asana` を許したサーバーでは、`resource_subtype` を許していなくても、Asana のマイルストーンを写して上げればマイルストーンを作れます（この 2 つは上げるもの・写すもの全部を任せる道具です。ローカルのカスタムフィールドの値を上げるのと同じ扱い）。
 - `send_to_asana` の `include_links`（ローカルのプロジェクトが参照で並べている Asana のタスクを、新しい Asana のプロジェクトに入れる）は、`move_task` か `update_task:add_projects`（か `update_task` 全部）も許したときだけ使えます。`send_to_asana` だけなら、`dry_run` でも `include_links` を挙げ、どれを許せばよいかを言って断り、断ったことを記録に残します。
-- `write_batch` は、`write_batch` を名前で許したときだけ出ます（5 つの道具を許しただけでは出ません）。許すと、`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を、それぞれの許可の範囲で使えます。範囲の外の件があれば、何件目かを言って何も書きません。
+- `write_batch` は、`write_batch` を名前で許したときだけ出ます（5 つの道具を許しただけでは出ません）。許すと、`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を、それぞれの許可の範囲で使えます。中の `update_task` の `custom_fields` と `append_custom_fields` の欄も、別々に確かめます。範囲の外の件があれば、何件目かを言って何も書きません。
 - `custom_fields` と `append_custom_fields` は別々に許します。`append_custom_fields=PR` だけなら PR の欄に足せますが、上書きと消去はできません。
 - 欄は名前か gid で書き、カンマで区切ります（前後の空白は除きます）。名前にカンマを含む欄は gid で書きます。`--allow-write` の値そのものはカンマで割りません（1 つの値に 1 つの許可）。
 - 欄は、渡された文字列ではなく、解決した欄で比べます。解決した欄の gid か名前（前後の空白を除き、大文字小文字を区別しない）が許可の値と同じなら許します。gid や部分の名前で別の欄を指して抜けることはできません。

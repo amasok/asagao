@@ -87,8 +87,6 @@ var (
 		"confirm does not match: a field's before or after is not what the dry run showed (someone changed it, or the arguments differ). Nothing was written; call dry_run again")
 	tErrGitHubFieldCall = i18n.New("dry_run・confirm・append_custom_fields は GitHub の Project の Item (gh:PVTI_…) には使えません", "dry_run, confirm and append_custom_fields are not for a GitHub project item (gh:PVTI_…)")
 	tErrFieldNothing    = i18n.New("変えるものがありません: custom_fields か append_custom_fields を渡してください", "nothing to update: pass custom_fields or append_custom_fields")
-	tErrSeparatorAlone  = i18n.New("append_separator: append_custom_fields と一緒に渡してください (足す文字列の区切りです)", "append_separator: pass it with append_custom_fields (it is the separator of the texts appended)")
-	tErrSeparatorEmpty  = i18n.New("append_separator が空です: space か newline を渡すか、空白にするなら外してください", "append_separator is empty: pass space or newline, or leave it out for a space")
 )
 
 // Files: uploads and out (upload.go, out.go, open_*.go, opened_name_*.go).
