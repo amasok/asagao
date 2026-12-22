@@ -1,0 +1,175 @@
+package tui
+
+import (
+	"slices"
+
+	"github.com/amasok/asagao/internal/i18n"
+)
+
+// The keys that work only on one screen (not actions: they have no name in [keys]), in
+// both sets of keys (Issue #326, design.md 2). Each screen's handler turns the key pressed
+// into a command first (commandFor) and tells its cases apart by the command, so a change
+// of keys never needs a second handler. The keys that move (j k ↑ ↓ g G ctrl+d …), enter
+// and esc are the same in both sets and are not here: commandFor gives them back as they
+// are.
+
+type screenID int
+
+const (
+	screenOutbox       screenID = iota // the changes waiting to be sent (write.go)
+	screenApprovals                    // the agents' changes awaiting approval (approval.go)
+	screenApprovalEdit                 // the fields of one of them (approval_edit.go)
+	screenAnchor                       // what hangs on an Asana task (anchor.go)
+	screenAsk                          // a conversation with the agent (ask.go)
+	screenBoard                        // the board (board.go)
+	screenTimeline                     // the timeline (timeline.go)
+	screenCalendar                     // the calendar (calendar.go)
+
+	screenEnd // (how many)
+)
+
+// The commands of the screens. They start with ":", which no key does.
+const (
+	cmdKeepMine      = ":keep_mine"
+	cmdTakeAsana     = ":take_asana"
+	cmdDiscard       = ":discard"
+	cmdRetry         = ":retry"
+	cmdOtherTab      = ":other_tab"
+	cmdPasskeys      = ":passkeys"
+	cmdLane          = ":lane"
+	cmdPreviewDown   = ":preview_down"
+	cmdPreviewUp     = ":preview_up"
+	cmdPick          = ":pick"
+	cmdApprove       = ":approve"
+	cmdEdit          = ":edit"
+	cmdExclude       = ":exclude"
+	cmdEditAll       = ":edit_all"
+	cmdDropField     = ":drop_field"
+	cmdUndoField     = ":undo_field"
+	cmdAddField      = ":add_field"
+	cmdSave          = ":save"
+	cmdMore          = ":more_here"
+	cmdAddSubtask    = ":add_subtask"
+	cmdComment       = ":comment"
+	cmdCommentEditor = ":comment_editor"
+	cmdComplete      = ":complete"
+	cmdMove          = ":move"
+	cmdSendToAsana   = ":send_to_asana"
+	cmdCloseScreen   = ":close_screen"
+	cmdPageDown      = ":page_down"
+	cmdPrevious      = ":previous"
+	cmdNext          = ":next"
+	cmdPutLocal      = ":put_local"
+	cmdProposals     = ":proposals"
+	cmdAskOn         = ":ask_on"
+	cmdNewChat       = ":new_chat"
+	cmdChats         = ":chats"
+	cmdNarrower      = ":narrower"
+	cmdWider         = ":wider"
+	cmdFirstColumn   = ":first_column"
+	cmdLastColumn    = ":last_column"
+	cmdCardLeft      = ":card_left"
+	cmdCardRight     = ":card_right"
+	cmdToday         = ":today"
+)
+
+// screenKey is one command of a screen: its name (for the help) and its keys in classic,
+// and in verbs (nil: those of classic).
+type screenKey struct {
+	command        string
+	label          i18n.Text
+	classic, verbs []string
+}
+
+// screenKeys are the commands of each screen. No key of verbs differs yet: the screens
+// take them stage by stage (openspec tui-verbs tasks.md).
+var screenKeys = map[screenID][]screenKey{
+	screenOutbox: {
+		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}},
+		{command: cmdTakeAsana, label: tCmdTakeAsana, classic: []string{"s"}},
+		{command: cmdDiscard, label: tCmdUndoChange, classic: []string{"d"}},
+		{command: cmdRetry, label: tCmdRetry, classic: []string{"R"}},
+		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
+		{command: cmdPasskeys, label: tActPasskeys, classic: []string{"P"}},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
+	},
+	screenApprovals: {
+		{command: cmdApprove, label: tCmdApprove, classic: []string{"a"}},
+		{command: cmdDiscard, label: tCmdDrop, classic: []string{"d"}},
+		{command: cmdEdit, label: tCmdEditApproval, classic: []string{"e"}},
+		{command: cmdExclude, label: tCmdExclude, classic: []string{"x"}},
+		{command: cmdPick, label: tCmdPick, classic: []string{"space"}},
+		{command: cmdLane, label: tCmdLane, classic: []string{"n"}},
+		{command: cmdPreviewDown, label: tCmdPreview, classic: []string{"J"}},
+		{command: cmdPreviewUp, label: tCmdPreview, classic: []string{"K"}},
+		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
+	},
+	screenApprovalEdit: {
+		{command: cmdEditAll, label: tCmdEditAll, classic: []string{"E"}},
+		{command: cmdDropField, label: tCmdDropField, classic: []string{"d"}},
+		{command: cmdUndoField, label: tCmdUndoField, classic: []string{"u"}},
+		{command: cmdAddField, label: tCmdAddField, classic: []string{"+"}},
+		{command: cmdSave, label: tCmdSave, classic: []string{"s"}},
+	},
+	screenAnchor: {
+		{command: cmdAddSubtask, label: tCmdAddLocal, classic: []string{"a"}},
+		{command: cmdComment, label: tCmdCommentLocal, classic: []string{"c"}},
+		{command: cmdCommentEditor, label: tCmdCommentEditor, classic: []string{"C"}},
+		{command: cmdComplete, label: tCmdComplete, classic: []string{"x"}},
+		{command: cmdEdit, label: tCmdEditLocal, classic: []string{"e"}},
+		{command: cmdMove, label: tCmdMoveLocal, classic: []string{"m"}},
+		{command: cmdSendToAsana, label: tCmdSendNote, classic: []string{"~"}},
+		{command: cmdMore, label: tCmdMoreHere, classic: []string{"space"}},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{";"}},
+	},
+	screenAsk: {
+		{command: cmdPageDown, label: tCmdPageDown, classic: []string{"space"}},
+		{command: cmdPrevious, label: tCmdTurns, classic: []string{"["}},
+		{command: cmdNext, label: tCmdTurns, classic: []string{"]"}},
+		{command: cmdPutLocal, label: tCmdPutLocal, classic: []string{"d"}},
+		{command: cmdProposals, label: tCmdProposals, classic: []string{"p"}},
+		{command: cmdAskOn, label: tCmdAskOn, classic: []string{"a"}},
+		{command: cmdNewChat, label: tCmdNewChat, classic: []string{"n"}},
+		{command: cmdChats, label: tCmdChats, classic: []string{"l"}},
+	},
+	screenBoard: {
+		{command: cmdNarrower, label: tCmdColumnWidth, classic: []string{"{"}},
+		{command: cmdWider, label: tCmdColumnWidth, classic: []string{"}"}},
+		{command: cmdFirstColumn, label: tCmdEndColumn, classic: []string{"0"}},
+		{command: cmdLastColumn, label: tCmdEndColumn, classic: []string{"$"}},
+		{command: cmdCardLeft, label: tCmdMoveCard, classic: []string{"H"}},
+		{command: cmdCardRight, label: tCmdMoveCard, classic: []string{"L"}},
+	},
+	screenTimeline: {
+		{command: cmdPrevious, label: tCmdWeek, classic: []string{"["}},
+		{command: cmdNext, label: tCmdWeek, classic: []string{"]"}},
+		{command: cmdNarrower, label: tCmdDayWidth, classic: []string{"{"}},
+		{command: cmdWider, label: tCmdDayWidth, classic: []string{"}"}},
+		{command: cmdToday, label: tCmdToday, classic: []string{"."}},
+	},
+	screenCalendar: {
+		{command: cmdPrevious, label: tCmdMonth, classic: []string{"p", "["}},
+		{command: cmdNext, label: tCmdMonth, classic: []string{"n", "]"}},
+		{command: cmdToday, label: tCmdToday, classic: []string{"."}},
+	},
+}
+
+// keysIn are k's keys in verbs or classic.
+func (k screenKey) keysIn(verbs bool) []string {
+	if verbs && k.verbs != nil {
+		return k.verbs
+	}
+	return k.classic
+}
+
+// commandFor is the command key gives on screen s, or key itself when it gives none (the
+// keys that move, enter, esc).
+func (m *Model) commandFor(s screenID, key string) string {
+	for _, k := range screenKeys[s] {
+		if slices.Contains(k.keysIn(m.verbs()), key) {
+			return k.command
+		}
+	}
+	return key
+}

@@ -15,6 +15,7 @@ func TestActionNeedsMatchTheDesign(t *testing.T) {
 		"comment", "comment_editor", "set_parent", "delete_task", "send_to_asana", "copy_to_local",
 		"ask_agent", // (Issue #173: a local-only task is asked about too)
 		"copy_link", // (Issue #287: its gid is copied)
+		"link_pull", // (a local-only task's PRs were linked in the detail already; Issue #326 only names it)
 		"assignee"}  // (Issue #296: its own assignee, me / AI / none)
 	projectHidden := []string{"statuses", "write_status", "members", "project_fields", "task_from_template",
 		"duplicate_project", "project_from_template", "overview", "tag_filter", "field_filter"}

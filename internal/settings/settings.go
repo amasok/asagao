@@ -172,6 +172,23 @@ type UIConfig struct {
 	// TUI a place to open (Issue #297). nil (not written) is on; false makes the TUI answer
 	// "off" to every open (it still answers info, and a named TUI still holds its name).
 	RemoteOpen *bool `toml:"remote_open"`
+	// Keymap is the TUI's set of keys (Issue #326): KeymapVerbs or KeymapClassic ("" is the
+	// default, KeymapName). [keys] changes the keys of either.
+	Keymap string `toml:"keymap"`
+}
+
+// The TUI's sets of keys (UIConfig.Keymap).
+const (
+	KeymapClassic = "classic" // the keys until now
+	KeymapVerbs   = "verbs"   // one key per verb, the same on every screen
+)
+
+// KeymapName is the set of keys the TUI uses.
+func (c UIConfig) KeymapName() string {
+	if c.Keymap == "" {
+		return KeymapClassic
+	}
+	return c.Keymap
 }
 
 // RemoteOpenOn reports whether [ui] remote_open is on (on when it is not written).

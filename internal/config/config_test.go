@@ -114,6 +114,11 @@ func TestValidate(t *testing.T) {
 		{"[ui]\ntheme = \"auto\"\n", ""},
 		{"[ui]\ntheme = \"light\"\n", ""},
 		{"[ui]\ntheme = \"blue\"\n", "ui.theme"},
+		// [ui] keymap (#326)
+		{"[ui]\nkeymap = \"\"\n", ""},
+		{"[ui]\nkeymap = \"verbs\"\n", ""},
+		{"[ui]\nkeymap = \"classic\"\n", ""},
+		{"[ui]\nkeymap = \"vim\"\n", `ui.keymap: unknown value "vim" (want verbs or classic)`},
 		// [ui] language (#184)
 		{"[ui]\nlanguage = \"\"\n", ""},
 		{"[ui]\nlanguage = \"auto\"\n", ""},

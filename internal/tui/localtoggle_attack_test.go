@@ -72,7 +72,7 @@ func TestLocalToggleAttackLocalThenScopeMovesNeverQueues(t *testing.T) {
 		if !h.m.prompt.local {
 			t.Fatalf("%v: lost the local choice", k)
 		}
-		if !strings.Contains(h.screen(), "ローカルに追加 ▸") {
+		if !strings.Contains(h.addLines()[0], "[⌂ ") {
 			t.Fatalf("%v: head not local:\n%s", k, h.screen())
 		}
 	}
@@ -87,7 +87,7 @@ func TestLocalToggleAttackLocalThenScopeMovesNeverQueues(t *testing.T) {
 }
 
 // From a local project the scope moves to an Asana project while typing. The prompt was
-// local ("⌂ ローカルに追加 ▸"); after the notice, a second enter must not send it to Asana
+// local (the tab [⌂ …]); after the notice, a second enter must not send it to Asana
 // while the head still reads local, nor flip the head silently.
 func TestLocalToggleAttackLocalProjectThenAsanaScope(t *testing.T) {
 	t.Parallel()
@@ -111,7 +111,7 @@ func TestLocalToggleAttackLocalProjectThenAsanaScope(t *testing.T) {
 	// it again must not queue an Asana create unless the head says Asana.
 	head := ansi.Strip(h.screen())
 	h.key("enter")
-	if len(h.ops()) != 0 && strings.Contains(head, "ローカルに追加 ▸") {
+	if len(h.ops()) != 0 && strings.Contains(head, "[⌂ ") {
 		t.Errorf("head said local but an Asana op was queued: %+v", h.ops())
 	}
 	if len(h.ops()) != 0 {
@@ -258,14 +258,15 @@ func TestLocalToggleAttackHostileDefaultName(t *testing.T) {
 						for _, l := range lines {
 							pl := ansi.Strip(l)
 							// (the screen pads every line to its widest: the guide's own width)
-							if w := ansi.StringWidth(strings.TrimRight(pl, " ")); strings.Contains(pl, "tab ⇄") && w > width {
+							place := strings.Contains(pl, "置く場所  ") || strings.Contains(pl, "Place     ")
+							if w := ansi.StringWidth(strings.TrimRight(pl, " ")); place && w > width {
 								t.Errorf("%d/%d/%v: line wider than the terminal (%d): %q", k, width, lang, w, pl)
 							}
-							if strings.Contains(pl, "tab ⇄") {
+							if place {
 								guides++
 							}
 						}
-						if guides > 1 {
+						if guides != 1 {
 							t.Errorf("%d/%d: guide on %d lines", k, width, guides)
 						}
 						// (the sidebar prints a local project's name with its newline as before #269:

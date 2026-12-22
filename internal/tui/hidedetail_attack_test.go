@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/settings"
 )
 
 // 1. \ works on 手元の動き (the desk's activity list) too, and hides the detail there.
@@ -65,14 +66,14 @@ func TestHideDetailAttackRebind(t *testing.T) {
 	if !slices.Contains(ActionIDs(), "hide_detail") {
 		t.Error("ActionIDs lacks hide_detail")
 	}
-	if c := KeyConflicts(i18n.En, nil); len(c) != 0 {
+	if c := KeyConflicts(i18n.En, settings.KeymapClassic, nil); len(c) != 0 {
 		t.Errorf("default keys conflict: %v", c)
 	}
-	c := KeyConflicts(i18n.En, map[string][]string{"hide_detail": {"b"}})
+	c := KeyConflicts(i18n.En, settings.KeymapClassic, map[string][]string{"hide_detail": {"b"}})
 	if len(c) == 0 || !strings.Contains(strings.Join(c, "\n"), "hide_detail") {
 		t.Errorf("hide_detail bound to b (sidebar) should conflict: %v", c)
 	}
-	c = KeyConflicts(i18n.En, map[string][]string{"sidebar": {"\\"}})
+	c = KeyConflicts(i18n.En, settings.KeymapClassic, map[string][]string{"sidebar": {"\\"}})
 	if len(c) == 0 {
 		t.Errorf("sidebar bound to \\ should conflict with hide_detail: %v", c)
 	}

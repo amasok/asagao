@@ -7,9 +7,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The help too high for the screen is in pages turned like the menu's: at 80x24 every
-// group and every action shown in it can be reached, and only esc, q and ? close it
-// (Issue #232).
+// The help too high for the screen scrolls: at 80x24 every group and every action shown in
+// it can be reached with j, and only esc, q and ? close it (Issue #232).
 func TestHelpPagesReachEverything(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 35}} {
 		h := newHarness(t, size[0], size[1])
@@ -18,23 +17,22 @@ func TestHelpPagesReachEverything(t *testing.T) {
 		if !h.m.showing(overlayHelp) {
 			t.Fatalf("%v: ? did not open the help", size)
 		}
-		_, _, n := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight())
-		if n < 2 {
-			t.Fatalf("%v: the help is one page, the test sees no paging", size)
+		if !strings.Contains(h.screen(), "↓ あと ") {
+			t.Fatalf("%v: the help fits, the test sees no scrolling", size)
 		}
 		var seen strings.Builder
-		for i := range n {
+		for i := range 300 {
 			s := h.screen()
-			if want := tHelpTitlePaged.F(h.m.lang, i+1, n); !strings.Contains(s, want) {
-				t.Errorf("%v: page %d does not say %q:\n%s", size, i+1, want, s)
-			}
-			if !strings.Contains(s, "esc / q / ?") {
-				t.Errorf("%v: page %d does not say how to close it:\n%s", size, i+1, s)
+			if !strings.Contains(h.footer(), "esc 閉じる") {
+				t.Errorf("%v: line %d does not say how to close it:\n%s", size, i+1, s)
 			}
 			if lines := strings.Split(s, "\n"); len(lines) != size[1] {
-				t.Errorf("%v: page %d is %d lines high", size, i+1, len(lines))
+				t.Errorf("%v: line %d: %d lines high", size, i+1, len(lines))
 			}
 			seen.WriteString(s)
+			if !strings.Contains(s, "↓ あと ") {
+				break
+			}
 			h.key("j")
 			if !h.m.showing(overlayHelp) {
 				t.Fatalf("%v: j closed the help", size)
@@ -43,43 +41,41 @@ func TestHelpPagesReachEverything(t *testing.T) {
 		all := seen.String()
 		for _, g := range []string{groupTask, groupView, groupProject, groupOther} {
 			if title := groupTitle(h.m.lang, g); !strings.Contains(all, title) {
-				t.Errorf("%v: the group %q is on no page", size, title)
+				t.Errorf("%v: the group %q is nowhere", size, title)
 			}
 		}
 		for _, a := range h.m.available() {
+			if a.key == "" && len(a.shortcut) == 0 { // (in the space window of verbs only)
+				continue
+			}
 			// (a label wider than the screen is cut at its end, as any line of a pane)
 			if label := []rune(a.label); !strings.Contains(all, string(label[:min(len(label), 12)])) {
-				t.Errorf("%v: %q (%s) is on no page", size, a.label, a.id)
+				t.Errorf("%v: %q (%s) is nowhere", size, a.label, a.id)
 			}
 		}
-		// Round, as the menu: j after the last page is the first; k on the first, the last.
-		if _, p, _ := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); p != 0 {
-			t.Errorf("%v: after %d pages, page %d", size, n, p+1)
+		// j at the end and k at the start stay; the paging keys scroll by the page.
+		end := h.m.help.top
+		h.key("j")
+		if h.m.help.top != end {
+			t.Errorf("%v: j at the end went from %d to %d", size, end, h.m.help.top)
 		}
-		h.key("k")
-		if _, p, _ := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); p != n-1 {
-			t.Errorf("%v: k on the first page went to page %d", size, p+1)
+		h.send(tea.KeyPressMsg{Code: tea.KeyPgUp})
+		if h.m.help.top >= end {
+			t.Errorf("%v: pgup stayed on %d", size, h.m.help.top)
 		}
-		// The other keys of the menu's pages turn the help's too.
-		for _, c := range []struct {
-			key  string
-			code rune
-			mod  tea.KeyMod
-			want int
-		}{
-			{"tab", tea.KeyTab, 0, 0}, {"shift+tab", tea.KeyTab, tea.ModShift, n - 1},
-			{"pgdown", tea.KeyPgDown, 0, 0}, {"pgup", tea.KeyPgUp, 0, n - 1},
-		} {
-			h.send(tea.KeyPressMsg{Code: c.code, Mod: c.mod})
-			if _, p, _ := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); p != c.want || !h.m.showing(overlayHelp) {
-				t.Errorf("%v: %s went to page %d, not %d", size, c.key, p+1, c.want+1)
-			}
+		h.key("g", "k")
+		if h.m.help.top != 0 {
+			t.Errorf("%v: g went to %d", size, h.m.help.top)
 		}
-		// Opened again, from its first page.
+		h.send(tea.KeyPressMsg{Code: tea.KeyPgDown})
+		if h.m.help.top == 0 {
+			t.Errorf("%v: pgdown stayed", size)
+		}
+		// Opened again, from its start.
 		h.key("esc")
 		h.key("?")
-		if _, p, _ := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); p != 0 {
-			t.Errorf("%v: opened again on page %d", size, p+1)
+		if h.m.help.top != 0 || h.m.help.tab != helpHere {
+			t.Errorf("%v: opened again on %+v", size, h.m.help)
 		}
 	}
 }
@@ -90,7 +86,7 @@ func TestHelpClosesOnlyOnItsKeys(t *testing.T) {
 	for _, k := range []string{"esc", "q", "?"} {
 		h := newHarness(t, 80, 24)
 		h.key("?")
-		for _, other := range []string{"x", "a", "u", "~", "enter", "l", "/", "r"} {
+		for _, other := range []string{"x", "a", "u", "~", "enter", "l", "r"} {
 			h.key(other)
 			if !h.m.showing(overlayHelp) || h.m.picker != nil || h.m.search.active || h.m.prompt.mode != promptNone {
 				t.Fatalf("%q on the help: overlay %d picker %v", other, h.m.overlay, h.m.picker != nil)
@@ -103,16 +99,12 @@ func TestHelpClosesOnlyOnItsKeys(t *testing.T) {
 	}
 }
 
-// One page when everything fits: no page number in the title, j and k stay on it.
-func TestHelpOnePageOnALargeScreen(t *testing.T) {
+// Everything fits: nothing says there is more, and j stays.
+func TestHelpFitsALargeScreen(t *testing.T) {
 	h := newHarness(t, 300, 120)
-	h.key("?")
-	if _, _, n := h.m.currentHelpPage(h.m.width, h.m.helpBodyHeight()); n != 1 {
-		t.Fatalf("pages = %d", n)
-	}
-	h.key("j")
-	if s := h.screen(); !strings.Contains(s, tHelpTitle.In(h.m.lang)) || strings.Contains(s, "1/1") || !h.m.showing(overlayHelp) {
-		t.Errorf("one page:\n%s", s)
+	h.key("?", "j")
+	if s := h.screen(); !strings.Contains(s, "[この画面]") || strings.Contains(s, "↓ あと") || h.m.help.top != 0 {
+		t.Errorf("top %d:\n%s", h.m.help.top, s)
 	}
 }
 

@@ -59,6 +59,10 @@ type Deps struct {
 	Accent string
 	// KeyBindings rebinds action shortcuts: action id -> keys (see ActionIDs).
 	KeyBindings map[string][]string
+	// Keymap is the set of keys: settings.KeymapVerbs, or KeymapClassic (also "", Issue #326).
+	Keymap string
+	// ConfigFile is the settings file, told by キーの設定 (help.go).
+	ConfigFile string
 	// CacheDir is where files to upload are copied (so they can be sent later).
 	CacheDir string
 	// BackupDir is where unsent changes are written before the local data is reset.
@@ -381,8 +385,11 @@ type Model struct {
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay    overlayKind
-	menuPage   int // the page of the menu shown, when it is too high for the screen
-	helpPage   int // the page of the help shown, the same way (Issue #232)
+	menuPage   int       // the page of the menu shown, when it is too high for the screen
+	help       helpState // the help (help.go)
+	win        window    // the space window of verbs (spacewindow.go)
+	windowSeq  int       // counts the write windows opened (writewindow.go)
+	confirmAt  time.Time // when the confirmation open was opened (window.go tooSoon)
 	outboxView outboxScreen
 	apv        approvalUI // the approvals of the agents' writes (approval.go)
 	wk         *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
@@ -499,7 +506,7 @@ func New(ctx context.Context, deps Deps) *Model {
 		m.dark = false
 	}
 	m.st = newStyles(m.dark, deps.Accent)
-	if c := KeyConflicts(m.lang, deps.KeyBindings); len(c) > 0 { // told once the screen is up
+	if c := append(KeyConflicts(m.lang, m.keymap(), deps.KeyBindings), LostKeys(m.lang, m.keymap(), deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
 	if n := termsafe.String(deps.RemoteNotice); n != "" { // (the socket could not be made: arrive.go)
@@ -865,9 +872,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fixListZoomFocus()
 		return m, cmd
 	}
-	before := m.picker
+	before, asked := m.picker, m.confirming()
 	m.startStop(msg) // a key or a click before the start is decided drops it
 	model, cmd := m.update(msg)
+	m.noteConfirm(asked)
 	m.arriveAfter()      // (a held place is asked about once what was being written closes)
 	m.fixListZoomFocus() // (nothing but the list is drawn while it is alone; layout.go)
 	if p := m.picker; p != nil && p != before && len(p.body) > 0 {
@@ -958,6 +966,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if model, cmd, ok := m.updateWrite(msg); ok {
 		return model, cmd
+	}
+	if cmd, ok := m.updateWriteWindow(msg); ok {
+		return m, cmd
 	}
 
 	if m.search.active {
@@ -1249,6 +1260,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
+		return m, nil
+	}
 	m.status = ""
 
 	// modal layers first: text input, overlays, the space menu
@@ -1281,6 +1295,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.handleAnchorKey(key)
 	case m.search.active:
 		return m.handleSearchKey(msg)
+	case m.showing(overlayMenu) && m.verbs():
+		return m.handleMoreKey(msg)
 	case m.showing(overlayMenu):
 		switch {
 		case slices.Contains(menuNext, key):
@@ -1293,22 +1309,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeOverlay(overlayMenu)
 		return m, m.runMenuKey(key)
 	case m.showing(overlayHelp):
-		// The help turns its pages with the menu's keys; only esc, q and ? close it, so a
-		// key pressed to read on does not close it (Issue #232).
-		switch {
-		case slices.Contains(menuNext, key):
-			m.turnHelpPage(+1)
-		case slices.Contains(menuPrev, key):
-			m.turnHelpPage(-1)
-		case slices.Contains(helpClose, key):
-			m.closeOverlay(overlayHelp)
-		}
-		return m, nil
+		return m.handleHelpKey(msg)
 	}
 
 	// keys that mean the same everywhere
 	switch key {
 	case "space":
+		if m.verbs() {
+			return m, m.openMore()
+		}
 		m.openOverlay(overlayMenu)
 		m.menuPage = 0
 		return m, tea.Batch(m.loadPlan(), m.prefetchTemplates()) // recheck 402 marks (#68) and templates when opening the menu
@@ -1469,6 +1478,8 @@ func (m *Model) back(key string) tea.Cmd {
 		return nil
 	case key == "q":
 		return tea.Quit
+	case m.verbs() && key == "esc" && !m.hideSidebar: // nothing left to close: the pane on the left
+		m.focus = paneSidebar
 	}
 	return nil
 }

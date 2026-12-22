@@ -460,6 +460,8 @@ func (m *Model) composing() bool {
 		return true
 	case m.arrive.askFor != nil, m.editorOpen, m.wk != nil:
 		return true
+	case m.showing(overlayMenu) && m.win.search.typing:
+		return true // (a name being typed in the space window)
 	case m.apv.ask != nil, m.apv.asking, len(m.apv.picked) > 0, len(m.list.marked) > 0:
 		return true
 	case m.showing(overlayAsk):

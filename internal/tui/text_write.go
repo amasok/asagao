@@ -16,10 +16,6 @@ var (
 
 // The prompts (write.go openPrompt) and their placeholders.
 var (
-	tPromptCreate          = i18n.New("新しいタスク: ", "New task: ")
-	tPromptCreateHint      = i18n.New("タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）", "Task name  (e.g. Buy milk @me tomorrow #shopping / +3d / 2026-12-01)")
-	tPromptComment         = i18n.New("コメント: ", "Comment: ")
-	tPromptCommentHint     = i18n.New("Enter で投稿 / Esc で取り消し", "Enter: post / Esc: cancel")
 	tPromptSectionName     = i18n.New("セクション名: ", "Section name: ")
 	tPromptRenameHint      = i18n.New("Enter で変更 / Esc で取り消し", "Enter: rename / Esc: cancel")
 	tPromptNewSection      = i18n.New("新しいセクション: ", "New section: ")
@@ -27,8 +23,6 @@ var (
 	tPromptTagName         = i18n.New("タグ名: ", "Tag name: ")
 	tPromptTime            = i18n.New("作業時間: ", "Time: ")
 	tPromptTimeHint        = i18n.New("1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）", "1h30m / 45m / 1:30, then a date (yesterday / 2026-11-12; today if left out)")
-	tPromptSubtask         = i18n.New("サブタスク: ", "Subtask: ")
-	tPromptSubtaskHint     = i18n.New("サブタスク名  （例: 見積もりを取る @me +3d）", "Subtask name  (e.g. Get a quote @me +3d)")
 	tPromptDue             = i18n.New("期日: ", "Due: ")
 	tPromptDueHint         = i18n.New("2026-12-01 / 明日 / +3d（空欄で期日なし）", "2026-12-01 / tomorrow / +3d (empty: no due date)")
 	tPromptStart           = i18n.New("開始日: ", "Start: ")
@@ -46,23 +40,17 @@ var (
 	tPromptAttachHint      = i18n.New("~/Downloads/見積書.pdf（ファイルのパス）", "~/Downloads/quote.pdf (the file's path)")
 	tPromptAddPull         = i18n.New("結び付ける PR: ", "PR to link: ")
 	tPromptAddPullHint     = i18n.New("PR の URL か owner/name#番号", "The PR's URL or owner/name#number")
-	tPromptLocalSubtask    = i18n.New("ローカルのサブタスク: ", "Local subtask: ")
-	tPromptLocalSubHint    = i18n.New("名前（Asana には送りません）", "Name (not sent to Asana)")
-	tPromptLocalNote       = i18n.New("ローカルの会話: ", "Local note: ")
-	tPromptLocalNoteHint   = i18n.New("Enter で書く（Asana には送りません）/ Esc で取り消し", "Enter: write (not sent to Asana) / Esc: cancel")
 	tPromptAsk             = i18n.New("エージェントに聞く: ", "Ask the agent: ")
 )
 
-// promptTexts are the prompt and its placeholder of each kind (no placeholder: none).
+// promptTexts are the prompt and its placeholder of each kind (no placeholder: none). The
+// kinds written in a window (writewindow.go) are not here: their window names them.
 var promptTexts = map[promptKind][2]*i18n.Text{
-	promptCreate:           {&tPromptCreate, &tPromptCreateHint},
-	promptComment:          {&tPromptComment, &tPromptCommentHint},
 	promptRenameSection:    {&tPromptSectionName, &tPromptRenameHint},
 	promptNewSection:       {&tPromptNewSection, &tPromptAddHint},
 	promptRenameTag:        {&tPromptTagName, &tPromptRenameHint},
 	promptTimeAdd:          {&tPromptTime, &tPromptTimeHint},
 	promptTimeEdit:         {&tPromptTime, &tPromptTimeHint},
-	promptSubtask:          {&tPromptSubtask, &tPromptSubtaskHint},
 	promptDue:              {&tPromptDue, &tPromptDueHint},
 	promptStart:            {&tPromptStart, &tPromptStartHint},
 	promptBulkStart:        {&tPromptStart, &tPromptStartHint},
@@ -74,8 +62,6 @@ var promptTexts = map[promptKind][2]*i18n.Text{
 	promptDepSearch:        {&tPromptDepSearch, &tPromptDepSearchHint},
 	promptAttach:           {&tPromptAttach, &tPromptAttachHint},
 	promptAddPull:          {&tPromptAddPull, &tPromptAddPullHint},
-	promptAnchorSubtask:    {&tPromptLocalSubtask, &tPromptLocalSubHint},
-	promptAnchorComment:    {&tPromptLocalNote, &tPromptLocalNoteHint},
 	promptAsk:              {&tPromptAsk, nil},
 	promptViewName:         {&tPromptViewName, &tPromptViewNameHint},
 	promptProposalName:     {&tPromptProposalName, &tPromptProposalHint},
@@ -84,22 +70,7 @@ var promptTexts = map[promptKind][2]*i18n.Text{
 // The task prompt (write.go) and what is said after writing.
 var (
 	tPromptAskHint   = i18n.New("Enter で送る / Esc でやめる（%s）", "Enter: send / Esc: cancel (%s)")
-	tCreateHeadAsana = i18n.New("Asana に追加 ▸ ", "Add to Asana ▸ ")
-	tCreateHeadLocal = i18n.New("ローカルに追加 ▸ ", "Add locally ▸ ")
-	tCreateHintAsana = i18n.New("タスク名  （例: 牛乳を買う @me 明日 #買い物 / +3d / 2026-12-01）",
-		"Task name  (e.g. Buy milk @me tomorrow #shopping / +3d / 2026-12-01)")
-	tCreateHintLocal = i18n.New("タスク名  （例: 計測の手順を決める 明日）— Asana には送りません",
-		"Task name  (e.g. Decide how to measure tomorrow) — not sent to Asana")
-	// the line above the task prompt when tab switches it (Issue #269)
-	tCreateGuideHere = i18n.New("tab ⇄ ⌂ ローカルに切り替え（Asana には送らず、このプロジェクトに置く）",
-		"tab ⇄ ⌂ switch to local (not sent to Asana; placed in this project)")
-	tCreateGuideDefault = i18n.New("tab ⇄ ⌂ ローカルに切り替え（Asana には送らず、ローカルの「%s」に置く）",
-		"tab ⇄ ⌂ switch to local (not sent to Asana; placed in the local \"%s\")")
-	tCreateGuideUnder = i18n.New("tab ⇄ ⌂ ローカルに切り替え（Asana には送らず、このタスクの下に置く）",
-		"tab ⇄ ⌂ switch to local (not sent to Asana; placed under this task)")
-	tCreateGuideBack        = i18n.New("tab ⇄ Asana に戻す（今はローカル: Asana には送りません）", "tab ⇄ back to Asana (local now: not sent to Asana)")
-	tCreateGuideBackDefault = i18n.New("tab ⇄ Asana に戻す（今はローカル: 「%s」に置きます）", "tab ⇄ back to Asana (local now: placed in \"%s\")")
-	tDeskAddedHidden        = i18n.New("ローカルに追加しました（Asana には送りません。この画面には出ません。リストで見られます）: ",
+	tDeskAddedHidden = i18n.New("ローカルに追加しました（Asana には送りません。この画面には出ません。リストで見られます）: ",
 		"Added locally (not sent to Asana; not shown here, see the list): ")
 	tPlaceChanged     = i18n.New("置き先が変わったので作りませんでした（打った文は残しています）", "Not created: where it goes has changed (what you typed is kept)")
 	tLocalNoPlace     = i18n.New("ここにはローカルのタスクを置けないので作りませんでした（打った文は残しています）", "Not created: a local task cannot go here (what you typed is kept)")
@@ -418,7 +389,6 @@ var (
 
 // Subtasks and the assignee of one task (subtasks.go).
 var (
-	tSubtaskPrompt   = i18n.New("サブタスク（%s）: ", "Subtask (%s): ")
 	tSubtaskAdded    = i18n.New("サブタスクを追加しました: ", "Added a subtask: ")
 	tAssigneeTitle   = i18n.New("担当者（%s）", "Assignee (%s)")
 	tAssigneeChanged = i18n.New("担当者を変更しました: %s → %s", "Changed the assignee: %s → %s")

@@ -869,7 +869,7 @@ func TestCreateSubtask(t *testing.T) {
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil)
 	h.key("S")
-	if !strings.Contains(h.screen(), "サブタスク（ソファを買う）") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]") || !strings.Contains(ls[1], "「ソファを買う」") {
 		t.Fatalf("prompt:\n%s", h.screen())
 	}
 	h.typeText("配送日を決める due:明日")

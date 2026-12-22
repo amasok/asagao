@@ -429,7 +429,7 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 		return false
 	}
 	in, on := m.inGitHubProject(), m.onGitHubScope()
-	switch a.group {
+	switch a.home {
 	case groupTask:
 		switch a.id {
 		case "browser", "manage_tags", "copy_link": // (Asana's tags, not the item's)

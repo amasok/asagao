@@ -168,6 +168,10 @@ func (r reason) in(l i18n.Lang) string {
 // when reading stopped at an ordinary word).
 func (r QuickAddResult) UnreadReason(l i18n.Lang) string { return r.why.in(l) }
 
+// NotCached reports whether Unread is a name only the cache lacks: ReadFinding looks it up
+// in Asana.
+func (r QuickAddResult) NotCached() bool { return r.why.is(reasonNoUser) || r.why.is(reasonNoTag) }
+
 // NameFinder looks users and tags the cache does not know up in Asana by name (typeahead)
 // and caches what it finds; the counts are how many it added. sync.Syncer satisfies it.
 type NameFinder interface {

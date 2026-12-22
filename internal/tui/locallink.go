@@ -130,7 +130,7 @@ func listedIn(ctx context.Context, d *app.Desk, g, project string) (bool, string
 // whose Asana task is not found: only taking it off, moving its section and fetching it
 // again are (design.md 6 章).
 func (m *Model) linkHides(a action) bool {
-	if a.group != groupTask {
+	if a.home != groupTask {
 		return false
 	}
 	t := m.actionTask()

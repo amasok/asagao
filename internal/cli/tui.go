@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"text/tabwriter"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,6 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/tui"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -92,7 +94,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	// the TUI writes local-only data as itself, not as the CLI (openStore)
 	deps := tui.Deps{App: st.App.WithDesk(desk.ByTUI, backupDir()), SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
-		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys,
+		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys, Keymap: a.cfg.UI.KeymapName(), ConfigFile: xdg.ConfigFile(),
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
 		Searches: a.wiring.Searches, Views: a.wiring.Views, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit,
 		Start: start, CopyText: copyText, RemoteSession: remoteSession(os.Getenv)}
@@ -222,11 +224,18 @@ func (a *app) keysCmd() *cobra.Command {
 		Short: "List the TUI's action names (for changing keys in [keys] of config.toml)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fmt.Fprintln(cmd.OutOrStdout(), tKeysExample.In(a.lang))
-			for _, id := range tui.ActionIDs() {
-				fmt.Fprintln(cmd.OutOrStdout(), "  "+id)
+			keymap := a.cfg.UI.KeymapName()
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintf(w, "  %s\t%s\t%s\n", "", settings.KeymapVerbs, settings.KeymapClassic)
+			for _, k := range tui.DefaultKeys() {
+				fmt.Fprintf(w, "  %s\t%s\t%s\n", k.ID, k.Verbs, k.Classic)
 			}
+			if err := w.Flush(); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "\n"+tKeysKeymap.F(a.lang, keymap))
 			if keys, err := a.cfg.KeyBindings(); err == nil {
-				for _, c := range tui.KeyConflicts(a.lang, keys) {
+				for _, c := range append(tui.KeyConflicts(a.lang, keymap, keys), tui.LostKeys(a.lang, keymap, keys)...) {
 					fmt.Fprintln(cmd.ErrOrStderr(), tKeysConflict.F(a.lang, c))
 				}
 			}

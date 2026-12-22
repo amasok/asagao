@@ -515,7 +515,8 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 	if v.busy {
 		return nil
 	}
-	if len(e.fields) == 0 && key != "+" && key != "esc" && key != "q" {
+	key = m.commandFor(screenApprovalEdit, key)
+	if len(e.fields) == 0 && key != cmdAddField && key != "esc" && key != "q" {
 		return nil
 	}
 	switch key {
@@ -531,9 +532,9 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 		e.cursor = max(0, e.cursor-1)
 	case "enter":
 		return m.editField(v, e.fields[e.cursor])
-	case "E":
+	case cmdEditAll:
 		return m.openApvEditor(v)
-	case "d": // not sent (a field it may go without)
+	case cmdDropField: // not sent (a field it may go without)
 		f := e.fields[e.cursor]
 		_, wasShown := e.shown[f]
 		switch {
@@ -547,7 +548,7 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 		default:
 			m.status = tApvNotRemovable.F(l, one(fieldLabel(l, f)))
 		}
-	case "u":
+	case cmdUndoField:
 		f := e.fields[e.cursor]
 		_, wasShown := e.shown[f]
 		switch {
@@ -563,9 +564,9 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 		case e.personTouched(v, f): // back at the agent's value (saved with s)
 			e.revert[f] = !e.revert[f]
 		}
-	case "+":
+	case cmdAddField:
 		return m.openApvPlus(v)
-	case "s":
+	case cmdSave:
 		if changedFields(e) == 0 {
 			v.edit = nil
 			m.status = tApvEditNone.In(l)

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -75,10 +74,15 @@ func (m *Model) render() string {
 	case m.picker != nil:
 		body = m.renderPicker(m.width, bodyH)
 		m.picker.area.top += lipgloss.Height(header) // (the rows above the body)
+	case m.showing(overlayMenu) && m.verbs():
+		body = m.renderMore(m.renderBody(bodyH), bodyH)
 	case m.showing(overlayMenu):
 		body = m.renderMenuPane(bodyH)
 	default:
 		body = m.renderBody(bodyH)
+	}
+	if m.writing() { // (over whatever is shown: writewindow.go)
+		body = m.renderWrite(body, bodyH)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
@@ -398,7 +402,15 @@ func (m *Model) renderBody(h int) string {
 		if m.detail.fetchingFor != "" && m.detail.task != nil && m.detail.fetchingFor == m.detail.task.GID {
 			title += " " + markSyncing
 		}
-		panes = append(panes, m.pane(title, strings.Split(m.detail.view.View(), "\n"), dw, h, m.focus == paneDetail))
+		note := m.queuedNote()
+		if note != "" { // (its last line: verbhints.go)
+			m.detail.view.SetHeight(max(1, h-4))
+		}
+		lines := strings.Split(m.detail.view.View(), "\n")
+		if note != "" {
+			lines = append(lines, note)
+		}
+		panes = append(panes, m.pane(title, lines, dw, h, m.focus == paneDetail))
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, panes...)
 }
@@ -444,6 +456,19 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // the pane's title says it (a local project), then ⌂ AI, then the counts; the sync's state
 // and what narrows the list stay (the scope's name is cut to make room for them).
 func (m *Model) renderHeader() string {
+	if m.showing(overlayHelp) { // what the help is about (help.go)
+		status, ok := m.syncStatus()
+		style := m.st.dim
+		if !ok {
+			style = m.st.errorText
+		}
+		right := style.Render(status + " ")
+		left := ansi.Truncate(" "+m.helpHeader(), max(1, m.width-ansi.StringWidth(right)-1), "…")
+		return ansi.Truncate(left+strings.Repeat(" ", max(1, m.width-ansi.StringWidth(left)-ansi.StringWidth(right)))+right, m.width, "")
+	}
+	if m.verbs() && m.narrow() {
+		return m.narrowHeader()
+	}
 	sc := m.currentScope()
 	brand := m.st.header.Render(" asagao ")
 	// A local project's name, or 手元の動き, is the pane's title too (marked ⌂ there).
@@ -580,6 +605,9 @@ func (m *Model) renderFooter() string {
 }
 
 func (m *Model) renderFooterLines() string {
+	if m.writing() { // (what is said is in the window)
+		return m.hintLine(m.writeFooter(), windowHints, m.width)
+	}
 	if m.prompt.mode != promptNone {
 		// the width of what is typed: the line less the prompt before it
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
@@ -590,9 +618,6 @@ func (m *Model) renderFooterLines() string {
 		var above []string
 		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
 			above = append(above, ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…"))
-		}
-		if m.prompt.canLocal && (m.prompt.mode == promptCreate || m.prompt.mode == promptSubtask) {
-			above = append(above, ansi.Truncate(" "+m.createGuide(), m.width, "…")) // tab ⇄ local (Issue #269)
 		}
 		// (textinput pads a placeholder of wide characters with NUL runes: spaces instead)
 		return strings.Join(append(above, strings.ReplaceAll(m.prompt.input.View(), "\x00", " ")), "\n")
@@ -610,12 +635,20 @@ func (m *Model) renderFooterLines() string {
 	if n := m.arrive.notice; n != "" { // the name was let go (arrive.go): said until restarted
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
-	if m.showing(overlayMenu) {
+	switch {
+	case m.showing(overlayHelp):
+		return m.hintLine(m.helpFooter(), windowHints, m.width)
+	case m.showing(overlayMenu) && m.verbs():
+		return m.hintLine(m.moreFooter(), windowHints, m.width)
+	case m.showing(overlayMenu):
 		hint := tMenuFooter.In(m.lang)
 		if _, _, n, _ := m.currentMenuPage(); n > 1 {
 			hint = tMenuFooterPaged.In(m.lang)
 		}
 		return ansi.Truncate(" "+m.st.footer.Render(hint), m.width, "…")
+	}
+	if m.verbs() {
+		return m.hintLine(m.verbHints(), m.hintCount(), m.width)
 	}
 	keys := m.footerHints()
 	var parts []string
@@ -644,55 +677,7 @@ func fitFooter(parts []string, w int) []string {
 	return parts
 }
 
-// renderHelp draws the page of the help shown: on a screen too small for all of it, the
-// help is in pages turned like the menu's (Issue #232), each starting with the note.
-func (m *Model) renderHelp(w, h int) string {
-	lines, p, n := m.currentHelpPage(w, h)
-	title := tHelpTitle.In(m.lang)
-	if n > 1 {
-		title = tHelpTitlePaged.F(m.lang, p+1, n)
-	}
-	return m.pane(title, lines, w, h, true)
-}
-
-// helpBodyHeight is the height of the body the help is drawn in (render's bodyH: the
-// footer is one line while the help is shown).
-func (m *Model) helpBodyHeight() int { return max(3, m.height-m.headerHeight()-1) }
-
-// currentHelpPage returns the lines of the help page shown in a pane w×h, its number and
-// the count of pages.
-func (m *Model) currentHelpPage(w, h int) (lines []string, page, count int) {
-	pages := m.helpPages(w, h)
-	p := min(max(0, m.helpPage), len(pages)-1)
-	return pages[p], p, len(pages)
-}
-
-// helpPages splits the help into pages that fit a pane w×h (its border and title take 3
-// lines). Every page starts with the note (how to turn the pages and close the help); a
-// page does not start with a blank line.
-func (m *Model) helpPages(w, h int) [][]string {
-	head := []string{m.st.dim.Render(tHelpNote.In(m.lang)), ""}
-	body := m.helpLines(w)
-	per := max(1, h-3-len(head))
-	var pages [][]string
-	for len(body) > 0 {
-		for len(body) > 0 && body[0] == "" {
-			body = body[1:]
-		}
-		if len(body) == 0 {
-			break
-		}
-		k := min(per, len(body))
-		pages = append(pages, append(slices.Clone(head), body[:k]...))
-		body = body[k:]
-	}
-	if len(pages) == 0 {
-		pages = [][]string{head}
-	}
-	return pages
-}
-
-// helpLines is every line of the help below its note, laid out in columns w wide.
+// helpLines are the lines of the help's この画面 in classic, laid out in columns w wide.
 func (m *Model) helpLines(w int) []string {
 	// block renders a titled list of (keys, label) rows with the key column aligned.
 	block := func(title string, rows [][2]string) []string {
@@ -715,6 +700,8 @@ func (m *Model) helpLines(w int) []string {
 	for _, a := range m.available() {
 		keys := "space " + helpMenuKey(l, a.key)
 		switch {
+		case a.key == "" && len(a.shortcut) == 0: // (in the space window of verbs only)
+			continue
 		case a.key == "":
 			keys = strings.Join(a.shortcut, " / ")
 		case len(a.shortcut) > 0:
@@ -935,7 +922,7 @@ func (m *Model) emptyListLines() []string {
 		if len(a.shortcut) > 0 {
 			offered[a.id] = a.shortcut[0]
 		} else {
-			offered[a.id] = "space " + a.key
+			offered[a.id] = a.menuPath(m.verbs())
 		}
 	}
 	say := func(id string, t i18n.Text, args ...any) {
