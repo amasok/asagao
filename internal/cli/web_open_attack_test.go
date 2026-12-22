@@ -75,11 +75,10 @@ func TestAttackWebOpenOthersCanWrite(t *testing.T) {
 // Two web open at once with none running: both get a URL from the one asagao web, each
 // its own, and the port and path are the running one's.
 func TestAttackTwoWebOpenAtOnce(t *testing.T) {
-	var once sync.Once
 	var dir string
 	dir, got, _ := webOpenEnv(t, func() error {
-		once.Do(func() { runningWeb(t, dir) })
-		return nil
+		_, _, err := startRunningWeb(t, dir)
+		return err
 	})
 	_ = got
 	w := webWiring(stopped(), new(int))

@@ -51,20 +51,33 @@ func webOpenEnv(t *testing.T, spawn func() error) (dir string, browserGot *[]str
 // with URLs of port 53122.
 func runningWeb(t *testing.T, dir string) *atomic.Int32 {
 	t.Helper()
+	n, ok, err := startRunningWeb(t, dir)
+	if err != nil || !ok {
+		t.Fatalf("running web: %v %v", ok, err)
+	}
+	return n
+}
+
+// startRunningWeb is runningWeb as asagao web --serve starts: ok is false, and nothing
+// runs, when the lock is taken (by a running one, or for a moment by a web open's check,
+// which then starts one itself).
+func startRunningWeb(t *testing.T, dir string) (issued *atomic.Int32, ok bool, err error) {
+	t.Helper()
 	lock, ok, err := webctl.TryLock(dir)
 	if err != nil || !ok {
-		t.Fatalf("lock: %v %v", ok, err)
+		return nil, false, err
 	}
 	var n atomic.Int32
 	l, err := webctl.Listen(dir, func(path string) (string, error) {
-		n.Add(1)
-		return "http://localhost:53122" + path + "?t=tok" + string(rune('a'+n.Load())), nil
+		nth := n.Add(1) // not a later Load: two asks at once would get the same token
+		return "http://localhost:53122" + path + "?t=tok" + string(rune('a'+nth)), nil
 	})
 	if err != nil {
-		t.Fatal(err)
+		lock.Release()
+		return nil, false, err
 	}
 	t.Cleanup(func() { l.Close(); lock.Release() })
-	return &n
+	return &n, true, nil
 }
 
 func TestWebOpenAsksTheRunningOne(t *testing.T) {
