@@ -49,7 +49,13 @@ type actWindow struct {
 	startOK bool
 	gh      []readmodel.GitHubFieldValue // a GitHub Project's fields
 	ghWhy   string                       // why they cannot be changed
+
+	filter *filterState // windowFilter (filterwindow.go)
+	show   *showState   // windowShow (viewwindow.go)
 }
+
+// ofTask reports whether w acts on a task or a project, not on how the list is seen.
+func (w *actWindow) ofTask() bool { return w.filter == nil && w.show == nil }
 
 // actLoadedMsg is what an actWindow shows, read off the UI.
 type actLoadedMsg struct {
@@ -275,6 +281,12 @@ func (m *Model) actRows() []windowRow {
 		rows = m.moveRows()
 	case windowOut:
 		rows = m.outRows()
+	case windowProject:
+		rows = m.projectRows()
+	case windowShow:
+		rows = m.showWindowRows()
+	case windowFilter: // (finds among more than its rows)
+		return m.filterRows()
 	}
 	q := strings.ToLower(strings.TrimSpace(m.act.search.query))
 	if q == "" {
@@ -288,7 +300,7 @@ func (m *Model) actRows() []windowRow {
 // nextRow is the nearest row from i in dir that the cursor stops on (-1: none).
 func nextRow(rows []windowRow, i, dir int) int {
 	for ; i >= 0 && i < len(rows); i += dir {
-		if !rows[i].rule {
+		if !rows[i].rule && !rows[i].still {
 			return i
 		}
 	}
@@ -321,6 +333,9 @@ func (m *Model) handleActKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if w.search.query != "" || w.search.typing {
 			w.search = pickerSearch{}
 			w.cursor = nextRow(m.actRows(), 0, 1)
+			if w.filter != nil {
+				m.sortFacets()
+			}
 			return m, nil
 		}
 		m.act = nil
@@ -329,6 +344,11 @@ func (m *Model) handleActKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if w.search.typing {
 		m.typeAct(msg)
 		return m, nil
+	}
+	if !w.ofTask() {
+		if cmd, ok := m.seeKey(key); ok {
+			return m, cmd
+		}
 	}
 	switch key {
 	case "q", "backspace":
@@ -341,6 +361,47 @@ func (m *Model) handleActKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, m.actKey(key)
+}
+
+// seeKey handles the keys that the windows of seeing (f, v) have besides those of every
+// window: j k as ↑ ↓, and ← → to choose among the values of a row.
+func (m *Model) seeKey(key string) (tea.Cmd, bool) {
+	w := m.act
+	dir := 0
+	switch {
+	case key == "j":
+		m.moveActCursor(1)
+		return nil, true
+	case key == "k":
+		m.moveActCursor(-1)
+		return nil, true
+	case key == "right", key == "l" && w.filter != nil:
+		dir = 1
+	case key == "left", key == "h" && w.filter != nil:
+		dir = -1
+	case key == "f" && w.filter != nil:
+		return m.clearFilters(), true
+	case key == "space" && w.filter != nil:
+		key = "enter"
+	}
+	if w.show != nil {
+		if cmd, ok := m.showKey(key); ok {
+			return cmd, true
+		}
+	}
+	rows := m.actRows()
+	if w.cursor < 0 || w.cursor >= len(rows) {
+		return nil, dir != 0 || key == "enter"
+	}
+	if r := rows[w.cursor]; key == "enter" {
+		return m.runActRow(r), true
+	} else if dir != 0 {
+		if r.turn == nil {
+			return nil, true
+		}
+		return r.turn(m, dir), true
+	}
+	return nil, false
 }
 
 // actKey chooses the row of key.
@@ -359,15 +420,21 @@ func (m *Model) actKey(key string) tea.Cmd {
 }
 
 func (m *Model) runActRow(r windowRow) tea.Cmd {
-	if r.act == nil {
-		m.status = strings.TrimSpace(r.label) + ": " + r.why
+	if !r.usable() {
+		m.status = strings.TrimSpace(ansi.Strip(r.label)) + ": " + r.why
 		return nil
 	}
+	if r.act == nil {
+		return r.turn(m, 1)
+	}
 	w := m.act
-	w.choosing = r.label
+	w.choosing = ""
+	if w.ofTask() { // (elsewhere the row says more than its name)
+		w.choosing = r.label
+	}
 	m.bulkDeskSkipped = 0
 	cmd := r.act(m)
-	if m.act == w && !r.stays && m.picker == nil && m.prompt.mode == promptNone && m.bulkAsk == nil {
+	if m.act == w && !r.stays && !r.open && m.picker == nil && m.prompt.mode == promptNone && m.bulkAsk == nil {
 		m.act = nil // (done: nothing left to choose)
 	}
 	w.step++
@@ -439,9 +506,16 @@ func (m *Model) typeAct(msg tea.KeyPressMsg) {
 // afterPicker settles, once key was handled by chooser p opened from a window, where the
 // screen is: esc goes back one step (the value, the chooser before it, the window), q
 // closes them all, and a choice made closes the window.
-func (m *Model) afterPicker(p *picker, key string) {
+func (m *Model) afterPicker(p *picker, key string) tea.Cmd {
 	if m.act == nil || m.picker == p {
-		return
+		return nil
+	}
+	if m.act.filter != nil {
+		return m.afterFilterPicker(p, key)
+	}
+	if m.act.show != nil {
+		m.afterShowPicker(p, key)
+		return nil
 	}
 	switch {
 	case key == "esc":
@@ -456,6 +530,7 @@ func (m *Model) afterPicker(p *picker, key string) {
 	default:
 		m.act = nil
 	}
+	return nil
 }
 
 // afterPrompt closes the window once what was typed for it was taken.
@@ -478,8 +553,12 @@ const (
 // or the project.
 func (m *Model) actTitle() (string, string) {
 	w, l := m.act, m.lang
-	title := map[windowKind]i18n.Text{windowSet: tWinSet, windowMove: tWinMove, windowOut: tWinOut}[w.kind].In(l)
+	title := map[windowKind]i18n.Text{windowSet: tWinSet, windowMove: tWinMove, windowOut: tWinOut,
+		windowFilter: tSeeFilter, windowShow: tShowTitle, windowProject: tPaneWrite}[w.kind].In(l)
 	switch {
+	case w.filter != nil:
+		n := m.listedCount()
+		return title, tWinCount.N(l, n, n)
 	case w.bulk:
 		return title, tWinCount.N(l, len(w.tasks), len(w.tasks))
 	case len(w.tasks) > 0:
@@ -491,7 +570,14 @@ func (m *Model) actTitle() (string, string) {
 // renderAct draws the window open over back, and the chooser of a value beside it, or in
 // its place where they do not both fit.
 func (m *Model) renderAct(back string, bodyH int) string {
-	r := m.windowSize(actWidth, bodyH)
+	want := actWidth
+	if m.act.show != nil {
+		if out, ok := m.renderShowFrame(back, bodyH); ok {
+			return out
+		}
+		want = showWidth
+	}
+	r := m.windowSize(want, bodyH)
 	beside := m.width >= besideWidth && !r.alone && m.picker != nil
 	if m.picker != nil && !beside {
 		return m.renderPickerOver(back, r, bodyH)
@@ -513,6 +599,9 @@ func (m *Model) actBox(r windowRect) string {
 	inner := max(1, r.w-4)
 	rows := m.actRows()
 	keyW := 1
+	if w.filter != nil {
+		keyW = 0
+	}
 	for _, x := range rows {
 		keyW = max(keyW, ansi.StringWidth(x.key))
 	}
@@ -568,6 +657,10 @@ func (m *Model) actNote() string {
 		return tWinSetFind.In(l)
 	case w.kind == windowMove && len(w.tasks) > 0:
 		return tWinMoveNote.In(l)
+	case w.kind == windowFilter:
+		return tSeeNote.In(l)
+	case w.kind == windowShow:
+		return tShowNote.In(l)
 	}
 	return ""
 }
@@ -575,6 +668,9 @@ func (m *Model) actNote() string {
 // actFooter are the hints of the window open.
 func (m *Model) actFooter() [][2]string {
 	w, l := m.act, m.lang
+	if m.frameFocused() {
+		return m.showFooter()
+	}
 	choose, esc := [2]string{"enter", tFootChoose.In(l)}, [2]string{"esc", tFootClose.In(l)}
 	if w.search.typing {
 		return [][2]string{{"↑ ↓", tFootMove.In(l)}, choose, {"esc", tFootBack.In(l)}}
@@ -592,6 +688,12 @@ func (m *Model) actFooter() [][2]string {
 		return append(first("s", tEditFieldsDue.In(l)), choose, find, esc)
 	case windowMove:
 		return append(first("m", tVerbSection.In(l)), choose, esc)
+	case windowFilter:
+		return [][2]string{{"enter", tFootToggle.In(l)}, {"f", tFootClearAll.In(l)}, find, esc}
+	case windowShow:
+		return [][2]string{{"v", tShowNext.In(l)}, {"1〜4", tShowForm.In(l)}, choose, {"s", tShowSaveShort.In(l)}, esc}
+	case windowProject:
+		return [][2]string{choose, esc}
 	}
 	return append(first("o", tVerbBrowser.In(l)), choose, esc)
 }
@@ -602,7 +704,7 @@ func (m *Model) actFooter() [][2]string {
 // of verbs, and every confirmation.
 func (m *Model) pickerAsWindow() bool {
 	p := m.picker
-	return p != nil && p.kind != pickCardFields && (m.verbs() || m.confirming() == any(p))
+	return p != nil && (p.kind != pickCardFields || m.cardFieldsWindow()) && (m.verbs() || m.confirming() == any(p))
 }
 
 // windowHeadRoom is how many lines windowHead can have in a window at r, with room left for
@@ -768,6 +870,9 @@ func (p *picker) asks(l i18n.Lang) bool {
 // pickerFooter are the hints of a chooser drawn as a window.
 func (m *Model) pickerFooter() [][2]string {
 	p, l := m.picker, m.lang
+	if m.cardFieldsWindow() && !p.search.typing {
+		return m.showFooter()
+	}
 	if p.search.typing {
 		return [][2]string{{"↑ ↓", tFootMove.In(l)}, {"enter", tFootChoose.In(l)}, {"esc", tFootBack.In(l)}}
 	}

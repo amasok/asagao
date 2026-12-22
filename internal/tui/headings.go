@@ -486,7 +486,9 @@ func (m *Model) scopeTitle() string {
 		return tPaneTasks.In(m.lang)
 	case sc.local && sc.kind == scopeProject:
 		return markLocal + " " + one(sc.name)
-	case sc.kind == scopeProject && sc.gh == nil:
+	case sc.gh != nil:
+		return githubName(sc)
+	case sc.kind == scopeProject:
 		return one(sc.name)
 	}
 	return ""
@@ -509,7 +511,12 @@ func (m *Model) listRight() string {
 		return tSideCount.N(l, n, n)
 	case sc.kind == scopeMyTasks:
 		return tSideCount.N(l, n, n) + tSideSep.In(l) + tListByDue.In(l)
-	case sc.kind != scopeProject || sc.gh != nil:
+	case sc.gh != nil: // (board 8-4)
+		if text, _ := m.githubFreshness(); text != "" {
+			return "GitHub" + tSideSep.In(l) + text
+		}
+		return tSideCount.N(l, n, n)
+	case sc.kind != scopeProject:
 		return tSideCount.N(l, n, n)
 	case m.sectionsNotGroups() || m.nestedList():
 		return tListShown.In(l) + tSideSep.In(l) + tListGrouped.F(l, m.list.grouping.Label(l))

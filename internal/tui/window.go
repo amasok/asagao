@@ -20,11 +20,14 @@ import (
 type windowKind int
 
 const (
-	windowNone windowKind = iota
-	windowMore            // space: every other action (spacewindow.go)
-	windowSet             // s: the fields of a task (setwindow.go)
-	windowMove            // m: where it goes (movewindow.go)
-	windowOut             // o: the browser, the clipboard (outwindow.go)
+	windowNone    windowKind = iota
+	windowMore               // space: every other action (spacewindow.go)
+	windowSet                // s: the fields of a task (setwindow.go)
+	windowMove               // m: where it goes (movewindow.go)
+	windowOut                // o: the browser, the clipboard (outwindow.go)
+	windowFilter             // f: what narrows the list (filterwindow.go)
+	windowShow               // v: how the list is shown (viewwindow.go)
+	windowProject            // e in the sidebar: what is written of a project (overviewpane.go)
 )
 
 // window is a window of rows to choose from.
@@ -45,13 +48,24 @@ type windowRow struct {
 	tint              *lipgloss.Style // its value's color (nil: dim)
 	rule              bool            // a line between groups of rows: nothing to choose
 	stays             bool            // what it chooses from is read first: the window waits for it
+
+	id    string // to find it again when the rows change (filterwindow.go)
+	still bool   // a heading: the cursor does not stop on it
+	open  bool   // the window stays open once it was done
+	wide  bool   // drawn without the column of the keys
+	// turn chooses the value beside the one now: 1 the next, -1 the one before (← →; enter
+	// is the next where act is nil)
+	turn func(m *Model, dir int) tea.Cmd
 }
+
+// usable reports whether choosing r does something.
+func (r windowRow) usable() bool { return r.act != nil || r.turn != nil }
 
 // windowRowLine draws row r w wide: its key and name on the left (keys in a column keyW
 // wide), its value on the right.
 func (m *Model) windowRowLine(r windowRow, keyW, w int, selected bool) string {
 	left := ""
-	if keyW > 0 {
+	if keyW > 0 && !r.wide {
 		left = strings.Repeat(" ", keyW)
 		if r.key != "" {
 			left = m.st.keyCap.Render(r.key) + strings.Repeat(" ", max(0, keyW-ansi.StringWidth(r.key)))
@@ -60,7 +74,7 @@ func (m *Model) windowRowLine(r windowRow, keyW, w int, selected bool) string {
 	}
 	right, label := r.value, r.label
 	if r.why != "" {
-		right, label = r.why, m.st.dim.Render(r.label)
+		right, label = r.why, m.st.dim.Render(ansi.Strip(r.label))
 	}
 	room := w - ansi.StringWidth(left)
 	if right != "" {

@@ -74,15 +74,16 @@ const (
 )
 
 // screenKey is one command of a screen: its name (for the help) and its keys in classic,
-// and in verbs (nil: those of classic).
+// and in verbs (nil: those of classic). moved is where a key that verbs does not have went.
 type screenKey struct {
 	command        string
 	label          i18n.Text
 	classic, verbs []string
+	moved          string
 }
 
-// screenKeys are the commands of each screen. No key of verbs differs yet: the screens
-// take them stage by stage (openspec tui-verbs tasks.md).
+// screenKeys are the commands of each screen. Most keys of verbs do not differ yet: the
+// screens take them stage by stage (openspec tui-verbs tasks.md).
 var screenKeys = map[screenID][]screenKey{
 	screenOutbox: {
 		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}},
@@ -138,8 +139,10 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdWider, label: tCmdColumnWidth, classic: []string{"}"}},
 		{command: cmdFirstColumn, label: tCmdEndColumn, classic: []string{"0"}},
 		{command: cmdLastColumn, label: tCmdEndColumn, classic: []string{"$"}},
-		{command: cmdCardLeft, label: tCmdMoveCard, classic: []string{"H"}},
-		{command: cmdCardRight, label: tCmdMoveCard, classic: []string{"L"}},
+		{command: cmdCardLeft, label: tCmdMoveCard, classic: []string{"H"}, verbs: []string{}, moved: "m m"},
+		{command: cmdCardRight, label: tCmdMoveCard, classic: []string{"L"}, verbs: []string{}, moved: "m m"},
+		{command: cmdPrevious, label: tCmdColumn, verbs: []string{"["}},
+		{command: cmdNext, label: tCmdColumn, verbs: []string{"]"}},
 	},
 	screenTimeline: {
 		{command: cmdPrevious, label: tCmdWeek, classic: []string{"["}},
@@ -149,8 +152,8 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdToday, label: tCmdToday, classic: []string{"."}},
 	},
 	screenCalendar: {
-		{command: cmdPrevious, label: tCmdMonth, classic: []string{"p", "["}},
-		{command: cmdNext, label: tCmdMonth, classic: []string{"n", "]"}},
+		{command: cmdPrevious, label: tCmdMonth, classic: []string{"p", "["}, verbs: []string{"["}, moved: "["},
+		{command: cmdNext, label: tCmdMonth, classic: []string{"n", "]"}, verbs: []string{"]"}, moved: "]"},
 		{command: cmdToday, label: tCmdToday, classic: []string{"."}},
 	},
 }
@@ -161,6 +164,20 @@ func (k screenKey) keysIn(verbs bool) []string {
 		return k.verbs
 	}
 	return k.classic
+}
+
+// movedScreenKey is what to say for key when it was a key of screen s that is another in
+// verbs ("" when it was not).
+func (m *Model) movedScreenKey(s screenID, key string) string {
+	if !m.verbs() {
+		return ""
+	}
+	for _, k := range screenKeys[s] {
+		if k.moved != "" && slices.Contains(k.classic, key) && !slices.Contains(k.verbs, key) {
+			return tKeyMoved.F(m.lang, key, k.moved)
+		}
+	}
+	return ""
 }
 
 // commandFor is the command key gives on screen s, or key itself when it gives none (the

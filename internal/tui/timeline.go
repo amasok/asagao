@@ -210,6 +210,12 @@ func (m *Model) renderTimeline(w, h int) string {
 	}
 	before, after := m.tlRelations()
 	rowsH := max(1, h-3-len(lines))
+	noBar := ""
+	if n := m.tasksWithoutBar(); n > 0 && l.ganttW > 0 && rowsH > 2 { // (verbs: board 3-4)
+		noBar = m.st.dim.Render(tTlNoBar.N(m.lang, n, n))
+		rowsH--
+	}
+	bottom := len(lines) + rowsH
 	offset := m.list.offset
 	if m.list.cursor >= offset+rowsH { // e.g. the window got shorter
 		offset = m.list.cursor - rowsH + 1
@@ -261,7 +267,11 @@ func (m *Model) renderTimeline(w, h int) string {
 			if selected {
 				name = m.highlight(header, l.nameW, true, focused)
 			} else {
-				name = withDot(m.st.sectionHeader, padRight(ansi.Truncate(header, l.nameW, "…"), l.nameW), r.color)
+				style := m.st.sectionHeader
+				if m.verbs() { // (board 3-4)
+					style = m.st.paneTitle
+				}
+				name = withDot(style, padRight(ansi.Truncate(header, l.nameW, "…"), l.nameW), r.color)
 			}
 		}
 		line := padRight(name, l.nameW) + padRight(gutter, tlGutterW)
@@ -274,7 +284,29 @@ func (m *Model) renderTimeline(w, h int) string {
 	if m.listOnlyHeaders() { // sections without a task: why, under them (#230)
 		lines = append(append(lines, ""), m.emptyListLines()...)
 	}
+	if noBar != "" {
+		for len(lines) < bottom {
+			lines = append(lines, "")
+		}
+		lines = append(lines[:bottom], noBar)
+	}
 	return m.pane(title, lines, w, h, focused)
+}
+
+// tasksWithoutBar is how many tasks of the timeline have no date to draw (verbs).
+func (m *Model) tasksWithoutBar() int {
+	if !m.verbs() {
+		return 0
+	}
+	n, loc := 0, m.deps.Now().Location()
+	for _, r := range m.list.all {
+		if r.task != nil && r.depth == 0 {
+			if _, _, ok := taskSpan(r.task, loc); !ok {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func gidOf(t *readmodel.TaskSummary) string {

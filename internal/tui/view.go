@@ -360,6 +360,10 @@ func (m *Model) boardWidth() int {
 func (m *Model) renderBody(h int) string {
 	sw, lw, dw := m.paneWidths()
 	projects := tPaneProjects.In(m.lang)
+	if m.overviewPaneShown() && sw > 0 { // (overviewpane.go, whatever the form)
+		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, true)
+		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderOverviewPane(m.width-sw, h))
+	}
 	if m.calendarActive() && !m.zoom {
 		if m.narrow() {
 			if m.focus == paneSidebar {
@@ -558,8 +562,14 @@ func (m *Model) renderHeader() string {
 	if m.search.query != "" {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
-	if n := len(m.list.marked); n > 0 && m.verbs() {
-		left += "  " + m.st.today.Render(tHeadMarked.N(l, n, n))
+	if m.verbs() { // (its own words: seeinghead.go)
+		scopeName, left = " "+m.headName(), ""
+		if sc.status != "" && !m.showing(overlayGoals) {
+			scopeName += " " + m.statusBadge(sc.status)
+		}
+		for _, s := range m.headWords() {
+			left += "  " + s
+		}
 	}
 	syncPart := m.headerStatus()
 	var counts []string
@@ -671,6 +681,13 @@ func (m *Model) renderFooterLines() string {
 	}
 	if m.search.active {
 		m.search.input.SetWidth(max(10, m.width-4))
+		if m.verbs() { // (what tab found, or its keys: seeinghead.go)
+			below := m.hintLine(m.searchHints(), windowHints, m.width)
+			if m.status != "" {
+				below = ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+			}
+			return m.search.input.View() + "\n" + below
+		}
 		return m.search.input.View()
 	}
 	if q, ok := m.bulkFooter(); ok && !m.verbs() {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -32,9 +33,12 @@ func (m *Model) openOverview() tea.Cmd {
 		return nil
 	}
 	m.openOverlay(overlayOverview)
-	m.overviewView.offset = 0
+	m.overviewView.offset, m.overviewView.back = 0, false
 	if m.overviewView.data != nil && m.overviewView.data.GID != project {
 		m.overviewView.data = nil
+	}
+	if m.verbs() { // (read and asked by followOverview, overviewpane.go)
+		return nil
 	}
 	return m.loadOverview(project, true)
 }
@@ -65,9 +69,15 @@ func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePickerKey(msg)
 	}
 	key := msg.String()
+	if m.verbs() && slices.Contains([]string{"O", "b", "B", "U", "W"}, key) { // (keys of classic)
+		return m, nil
+	}
 	switch key {
 	case "esc", "q", "O":
 		m.closeOverlay(overlayOverview)
+		if m.overviewView.back && m.verbs() && key != "q" {
+			m.openOverlay(overlayGoals)
+		}
 	case "j", "down":
 		m.overviewView.offset++
 	case "k", "up":
@@ -77,8 +87,19 @@ func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		d, _ := pageDelta(key, 10, m.overlayHeight())
 		m.overviewView.offset = max(0, m.overviewView.offset+d)
+	case "?":
+		if m.verbs() {
+			m.openHelp()
+		}
 	case "e":
+		if m.verbs() {
+			return m, m.openWriteProject()
+		}
 		return m, m.editProject()
+	case "d":
+		if m.verbs() && m.gate("overview") == "" {
+			return m, m.confirmDeleteBrief()
+		}
 	case "b":
 		return m, m.editBrief()
 	case "B":
@@ -94,6 +115,9 @@ func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) renderOverview(w, h int) string {
+	if m.verbs() {
+		return m.renderOverviewScreen(w, h)
+	}
 	o := m.overviewView.data
 	l := m.lang
 	help := tOverviewKeys.In(l)

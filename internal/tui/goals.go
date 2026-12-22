@@ -42,6 +42,7 @@ type goalScreen struct {
 	// (a cached answer arriving later is older).
 	seq     int
 	fetched bool
+	extra   *goalExtra // verbs: what the tables show besides (goaltable.go)
 }
 
 // goalPage is a goal or a portfolio to come back to with esc.
@@ -56,6 +57,7 @@ type goalListMsg struct {
 	list    *readmodel.GoalList
 	pfs     []readmodel.PortfolioView
 	pfsAt   string
+	extra   *goalExtra
 	err     error
 	fetch   error
 }
@@ -92,7 +94,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 	g := &m.goals
 	g.seq++
 	g.fetched = false
-	seq, portfolios, current := g.seq, g.portfolios, g.current
+	seq, portfolios, current, tables := g.seq, g.portfolios, g.current, m.verbs()
 	uc, syncer, ctx := m.goalUseCases(), m.asana(), m.ctx
 	load := func(fetched bool, ferr error) tea.Msg {
 		msg := goalListMsg{seq: seq, fetched: fetched, fetch: ferr}
@@ -105,6 +107,9 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 				period = app.PeriodCurrent
 			}
 			msg.list, msg.err = uc.List(ctx, period)
+		}
+		if tables && msg.err == nil {
+			msg.extra = m.loadGoalExtra(ctx, msg.list, msg.pfs)
 		}
 		return msg
 	}
@@ -181,12 +186,22 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 			}
 			return nil, true
 		}
-		g.list, g.pfs, g.pfsFetched = msg.list, msg.pfs, msg.pfsAt
+		at := m.goalUnderCursor() // (verbs: the rows under a goal or a portfolio come later)
+		g.list, g.pfs, g.pfsFetched, g.extra = msg.list, msg.pfs, msg.pfsAt, msg.extra
 		if msg.fetch != nil {
 			g.note = tGoalCached.F(m.lang, i18n.Message(m.lang, msg.fetch))
 		}
+		m.goalCursorTo(at)
 		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
+		if msg.fetched && msg.fetch == nil {
+			return m.fillGoals(), true
+		}
 		return nil, true
+	case goalFilledMsg:
+		if msg.seq != g.seq || !m.showing(overlayGoals) || g.detailOpen() {
+			return nil, true
+		}
+		return m.loadGoalList(false), true
 	case goalDetailMsg:
 		if !g.fresh(msg.seq, msg.fetched) {
 			return nil, true
@@ -223,6 +238,8 @@ func (m *Model) goalRows() int {
 		return len(g.pf.Items)
 	case g.detailOpen():
 		return 0
+	case m.verbs():
+		return len(m.goalEntries())
 	case g.portfolios:
 		return len(g.pfs)
 	case g.list != nil:
@@ -234,6 +251,19 @@ func (m *Model) goalRows() int {
 func (m *Model) handleGoalKey(key string) (tea.Model, tea.Cmd) {
 	g := &m.goals
 	n := m.goalRows()
+	if m.verbs() {
+		switch key {
+		case "f": // (c of classic)
+			key = "c"
+		case "c":
+			return m, nil
+		case "o":
+			return m, m.openGoalPage()
+		case "?":
+			m.openHelp()
+			return m, nil
+		}
+	}
 	switch key {
 	case "esc", "q", "backspace", "h", "left":
 		if len(g.stack) > 0 {
@@ -309,6 +339,9 @@ func (m *Model) openGoalRow() tea.Cmd {
 	case g.pf != nil:
 		it := g.pf.Items[g.cursor]
 		kind, gid, name = it.Type, it.GID, it.Name
+	case m.verbs():
+		r := m.goalEntries()[g.cursor]
+		kind, gid, name = r.kind, r.gid, r.name
 	case g.portfolios:
 		kind, gid = "portfolio", g.pfs[g.cursor].GID
 	default:
@@ -328,7 +361,12 @@ func (m *Model) openGoalRow() tea.Cmd {
 		for i, s := range m.scopes {
 			if s.kind == scopeProject && s.project == gid {
 				m.closeOverlay(overlayGoals)
-				return m.moveScope(i - m.scopeCursor)
+				cmd := m.moveScope(i - m.scopeCursor)
+				if m.verbs() { // (its overview, board 8-1; esc comes back here)
+					cmd = tea.Batch(cmd, m.openOverview())
+					m.overviewView.back = true
+				}
+				return cmd
 			}
 		}
 		m.status = tGoalNotSynced.F(m.lang, name)
@@ -366,6 +404,9 @@ func metricBar(l i18n.Lang, mt *readmodel.GoalMetric, width int) string {
 
 func (m *Model) renderGoals(w, h int) string {
 	g := &m.goals
+	if m.verbs() && !g.detailOpen() {
+		return m.renderGoalTable(w, h) // (goaltable.go)
+	}
 	var title string
 	var lines []string
 	cursorLine := -1

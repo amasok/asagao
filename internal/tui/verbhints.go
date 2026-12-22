@@ -61,6 +61,16 @@ func (m *Model) synced() bool {
 // the keys in force. The movement is never among them.
 func (m *Model) verbHints() [][2]string {
 	l := m.lang
+	switch {
+	case m.showing(overlayOverview) && m.picker == nil: // (overviewpane.go)
+		out := [][2]string{{"j k", tFootScroll.In(l)}}
+		if m.overviewNote() != "" {
+			out = append(out, [2]string{"e", tVerbWrite.In(l)}, [2]string{"d", tOvDeleteBrief.In(l)})
+		}
+		return append(out, [2]string{"esc", tFootClose.In(l)}, [2]string{"?", tFootHelp.In(l)})
+	case m.showing(overlayGoals) && m.picker == nil:
+		return m.goalHints()
+	}
 	if m.overlay != overlayNone || m.picker != nil {
 		return m.footerHints()
 	}
@@ -113,22 +123,25 @@ func (m *Model) verbHints() [][2]string {
 			out = append(out, [2]string{"enter", fold.In(l)})
 		}
 		return append(out[:min(len(out), m.hintCount()-1)], help)
-	case ctx == ctxCalendar:
-		out = append(out, [2]string{"enter", tFootDayTasks.In(l)})
-		add("add_task", tFootAddOnce)
-		add("move_to", tVerbMove)
-		add("view", tFootShow)
-	case github || sc.kind.deskList() || sc.kind == scopeInbox || m.timelineActive():
+	case m.formHints(github, add, func(key string, label i18n.Text) { out = append(out, [2]string{key, label.In(l)}) }):
+		return append(out[:min(len(out), m.hintCount()-1)], help)
+	case github || sc.kind.deskList() || sc.kind == scopeInbox:
 		for _, h := range m.footerHints() { // (their own windows come in the later stages)
 			if !moveHint(h[0]) && h[0] != "space" && h[0] != "?" {
 				out = append(out, h)
 			}
 		}
-	case ctx == ctxSidebar:
-		add("add_task", tFootAddOnce)
+	case ctx == ctxSidebar: // (board 8-1)
+		if m.currentProject() != "" {
+			out = append(out, [2]string{"enter", tSideOpenList.In(l)})
+		}
+		add("add_task", tSideNewProject)
+		if m.overviewNote() != "" {
+			add("write_project", tVerbWrite)
+			add("ask_agent", tFootAsk)
+		}
 		add("move_to", tVerbMove)
 		add("delete_local_project", tSideDelete)
-		add("open_out", tVerbOutside)
 	case ctx == ctxDetail:
 		add("change", tFootSet)
 		if !m.narrow() {
@@ -144,8 +157,8 @@ func (m *Model) verbHints() [][2]string {
 	default: // (board 2-1)
 		add("add_task", tFootAddOnce)
 		add("change", tFootSet)
-		add("filter", tFootNarrow)
-		add("view", tFootShow)
+		add("narrow", tFootNarrow)
+		add("show_as", tFootShow)
 	}
 	keep := m.hintCount() - 2 // (space and ? always)
 	if len(out) > keep {
@@ -166,7 +179,6 @@ func moveHint(key string) bool {
 // narrowHeader is the header of a narrow terminal: the name of what is open, what narrows
 // it, the sync's mark alone and how many changes wait.
 func (m *Model) narrowHeader() string {
-	sc := m.currentScope()
 	mark := m.st.due.Render(markDot)
 	switch {
 	case m.syncState.running || m.syncState.busy:
@@ -190,18 +202,19 @@ func (m *Model) narrowHeader() string {
 	if n := len(m.list.marked); n > 0 {
 		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}
-	name := m.st.headerScope.Render(sc.name)
-	if sc.local || sc.kind.deskOnly() {
-		name = m.st.localHead.Render(markLocal + " " + sc.name)
-	}
 	var narrowed []string
-	if m.search.query != "" {
-		narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, m.search.query)))
+	if !m.showing(overlayGoals) {
+		if m.search.query != "" {
+			narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, one(m.search.query))))
+		}
+		if f := m.headForm(); f != "" { // (the calendar's month is said nowhere else)
+			narrowed = append(narrowed, m.st.headerFilter.Render(f))
+		}
+		for _, b := range m.narrowing().badgesJoined(m.width, " | ", " & ") {
+			narrowed = append(narrowed, m.st.who.Render(b))
+		}
 	}
-	for _, b := range m.narrowing().badges(m.width) {
-		narrowed = append(narrowed, m.st.tag.Render(b))
-	}
-	left := name
+	left := m.headName()
 	if len(narrowed) > 0 {
 		left += "  " + strings.Join(narrowed, "  ")
 	}

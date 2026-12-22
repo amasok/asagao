@@ -75,13 +75,14 @@ type cardFieldsState struct {
 type cardFieldsKnown struct {
 	project       string
 	ids, defaults []string
+	names         []string // of ids
 	listed        bool
 }
 
 func knownCardFields(project string, choices []readmodel.CardFieldChoice, state app.CardFieldsState) cardFieldsKnown {
 	k := cardFieldsKnown{project: project, listed: state == app.CardFieldsListed || state == app.CardFieldsNone}
 	for _, c := range choices {
-		k.ids = append(k.ids, c.ID)
+		k.ids, k.names = append(k.ids, c.ID), append(k.names, c.Name)
 		if c.Default {
 			k.defaults = append(k.defaults, c.ID)
 		}

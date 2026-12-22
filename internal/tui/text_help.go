@@ -147,6 +147,7 @@ var (
 	tCmdChats         = i18n.New("会話の一覧", "Conversations")
 	tCmdColumnWidth   = i18n.New("列の幅を狭く / 広く", "Narrower / wider columns")
 	tCmdEndColumn     = i18n.New("最初 / 最後の列", "First / last column")
+	tCmdColumn        = i18n.New("前の列 / 次の列", "Previous / next column")
 	tCmdMoveCard      = i18n.New("カードを隣の列へ", "Move the card to the next column")
 	tCmdWeek          = i18n.New("1 週間ずらす", "Shift by a week")
 	tCmdDayWidth      = i18n.New("1 日の幅を狭く / 広く", "Narrower / wider days")

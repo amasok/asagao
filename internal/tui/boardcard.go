@@ -505,6 +505,9 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 		default:
 			s = m.st.dim.Render(padRight(r.text, cw))
 		}
+		if selected && m.verbs() && m.focus == paneList { // (board 3-3)
+			s = onBackground(s, m.st.itemSelBg)
+		}
 		lines = append(lines, side+s+side)
 	}
 	return append(lines, border.Render(bl+strings.Repeat(hz, cw)+br))

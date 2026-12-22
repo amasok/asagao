@@ -413,6 +413,7 @@ type Model struct {
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
 	ghView       readmodel.GitHubView
 	overviewView overviewScreen
+	ov           overviewPane // verbs: the overview beside the sidebar (overviewpane.go)
 	goals        goalScreen
 
 	// layers over the panes and the overlay: a chooser, and the inputs in the footer
@@ -899,7 +900,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if s := m.auditNotes.take(m.lang); s != "" {
 		m.status = s // what the record of the writes could not write (audit.go)
 	}
-	return model, tea.Batch(cmd, m.flushInline())
+	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg))
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -910,6 +911,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if cmd, ok := m.updateOverview(msg); ok {
+		return m, cmd
+	}
+	if cmd, ok := m.updateOverviewPane(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateBrief(msg); ok {
@@ -1301,15 +1305,19 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleChatListKey(key)
 	case m.showing(overlayProposals):
 		return m.handleProposalsKey(key)
-	case m.showing(overlayOverview):
+	case m.showing(overlayOverview) && m.act == nil: // (e's window is over it)
 		return m.handleOverviewKey(msg)
 	case m.showing(overlayGoals):
 		return m.handleGoalKey(key)
+	case m.frameFocused(): // (the views' frame of v: viewwindow.go)
+		return m, m.handleFrameKey(msg)
 	case m.picker != nil:
 		p := m.picker
+		if m.cardFieldsWindow() && !p.search.typing && p.drag == nil && (key == "s" || key == "tab") {
+			return m, m.openViewFrame()
+		}
 		model, cmd := m.handlePickerKey(msg)
-		m.afterPicker(p, key)
-		return model, cmd
+		return model, tea.Batch(cmd, m.afterPicker(p, key))
 	case m.act != nil: // (the windows of s, m and o: actwindow.go)
 		return m.handleActKey(msg)
 	case m.secMove != nil:
@@ -1533,6 +1541,10 @@ func (m *Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.search.input.Blur()
 		m.focus = paneList
 		return m, nil
+	case "tab": // Asana's too (verbs; found by its action's own rules: remotesearch.go)
+		if m.verbs() {
+			return m, m.searchAsana()
+		}
 	case "up", "ctrl+p":
 		return m, m.moveList(-1) // move through results while typing
 	case "down", "ctrl+n":

@@ -135,6 +135,29 @@ var verbHomes = []verbHome{
 	{id: "delete_section", path: "[ d"},
 	{id: "new_project"}, // (a in the sidebar)
 	{id: "delete_local_project", keys: keySet{direct: []string{"d"}}},
+
+	// seeing: what narrows the list, how it is shown, the projects (stage 3)
+	{id: "narrow", keys: keySet{direct: []string{"f"}}},
+	{id: "filter", path: "f"},
+	{id: "tag_filter", path: "f"},
+	{id: "field_filter", path: "f"},
+	{id: "assignee_filter", path: "f"},
+	{id: "saved_search", path: "f"},
+	{id: "search_asana", path: "/ tab"},
+	{id: "show_as", keys: keySet{direct: []string{"v"}}},
+	{id: "view", path: "v v"},
+	{id: "zoom", path: "v f"},
+	{id: "views", path: "v"},
+	{id: "group_by", path: "v g"},
+	{id: "board_cards", path: "v l"},
+	{id: "list_lines", path: "v l"},
+	{id: "card_fields", path: "v p"},
+	{id: "sidebar", path: "v b"},
+	{id: "hide_detail", path: "v d"},
+	{id: "list_zoom", path: "v z"},
+	{id: "wider", keys: keySet{direct: []string{"}"}}, path: "}"},
+	{id: "narrower", keys: keySet{direct: []string{"{"}}, path: "{"},
+	{id: "write_project", keys: keySet{direct: []string{"e"}}},
 }
 
 func verbHomeOf(id string) (verbHome, bool) {
