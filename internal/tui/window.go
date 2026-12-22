@@ -117,7 +117,7 @@ func (m *Model) windowSize(want, bodyH int) windowRect {
 	if !m.narrow() {
 		r.w = min(want, m.width-4)
 		side := sidebarWidth
-		if m.hideSidebar || m.listZoomed() {
+		if m.sidebarAway() || m.listZoomed() {
 			side = 0
 		}
 		r.x = max(0, min(side+1, m.width-r.w-1))
@@ -267,6 +267,8 @@ func (m *Model) confirming() any {
 	switch {
 	case m.bulkAsk != nil:
 		return m.bulkAsk
+	case m.frameFocused() && m.act.show.frame.asking != "": // (over a view: it cannot be put back)
+		return m.act.show.frame.question()
 	case m.picker != nil:
 		cancel := tPickCancel.In(m.lang) // (every confirmation has it among its rows)
 		if len(m.picker.body) > 0 || slices.ContainsFunc(m.picker.items, func(it pickerItem) bool { return it.label == cancel }) {

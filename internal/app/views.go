@@ -295,7 +295,7 @@ func (s Views) Rename(project, name, to string) error {
 	})
 }
 
-// Remove deletes project's view named name.A view that is not saved is ErrViewNotFound
+// Remove deletes project's view named name. A view that is not saved is ErrViewNotFound
 // (the file is left as it is).
 func (s Views) Remove(project, name string) error {
 	_, err := s.RemoveChange(project, name)

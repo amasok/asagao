@@ -123,6 +123,16 @@ func (m *Model) renderMenuPane(bodyH int) string {
 
 // --- layout ---
 
+// sidebarAway reports whether the sidebar is not drawn: hidden, or (verbs) the board, the
+// timeline or the calendar has the whole width until esc goes to the sidebar (boards 3-3,
+// 3-4 and 3-5). Only the first is remembered.
+func (m *Model) sidebarAway() bool { return m.hideSidebar || m.wideForm() && m.focus != paneSidebar }
+
+// wideForm reports whether a layout that takes the sidebar's place is shown (verbs).
+func (m *Model) wideForm() bool {
+	return m.verbs() && (m.boardActive() || m.timelineActive() || m.calendarActive())
+}
+
 // paneWidths returns the outer widths of sidebar, list and detail (0 = hidden).
 func (m *Model) paneWidths() (int, int, int) {
 	if m.zoom {
@@ -137,7 +147,7 @@ func (m *Model) paneWidths() (int, int, int) {
 		return 0, m.width, 0
 	}
 	side := sidebarWidth
-	if m.hideSidebar {
+	if m.sidebarAway() {
 		side = 0
 	}
 	rest := m.width - side
@@ -1064,7 +1074,7 @@ func (m *Model) listLines(w, h int) []string {
 	// above the top row, the header of the first axis it is under when that is off the top
 	// (design 3.1)
 	if p := m.stickyParent(m.list.offset); p >= 0 && h > 1 {
-		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(headerText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
+		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(m.headingText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
 		h--
 	}
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:min(len(m.list.rows), m.list.offset+h)])

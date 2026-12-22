@@ -310,6 +310,9 @@ func nextRow(rows []windowRow, i, dir int) int {
 func (m *Model) moveActCursor(d int) {
 	if n := nextRow(m.actRows(), m.act.cursor+d, d); n >= 0 {
 		m.act.cursor = n
+		if m.act.filter != nil {
+			m.act.filter.at = "" // (moved before its rows came: it stays)
+		}
 	}
 }
 
@@ -369,10 +372,10 @@ func (m *Model) seeKey(key string) (tea.Cmd, bool) {
 	w := m.act
 	dir := 0
 	switch {
-	case key == "j":
+	case key == "j" && w.show == nil: // (v: ↑ ↓, design.md 4.1)
 		m.moveActCursor(1)
 		return nil, true
-	case key == "k":
+	case key == "k" && w.show == nil:
 		m.moveActCursor(-1)
 		return nil, true
 	case key == "right", key == "l" && w.filter != nil:

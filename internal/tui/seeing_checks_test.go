@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -28,6 +29,9 @@ func (h *harness) listedGIDs() []string {
 	}
 	return out
 }
+
+// settle lets the time pass in which a question just opened is not answered.
+func (h *harness) settle() { h.m.confirmAt = h.m.confirmAt.Add(-time.Second) }
 
 // seeHead is the header's text.
 func (h *harness) seeHead() string { return strings.SplitN(h.screen(), "\n", 2)[0] }
@@ -224,7 +228,7 @@ func TestShowWindow(t *testing.T) {
 		}
 	}
 	h.key("v", "3")
-	if s := h.screen(); !strings.Contains(s, "帯のないもの 1 件（期日なし）") || !strings.Contains(s, "[ ] 前後の期間") {
+	if s := h.screen(); !strings.Contains(s, "帯のないもの 1 件 (期日なし)") || !strings.Contains(s, "[ ] 前後の期間") {
 		t.Errorf("the timeline:\n%s", s)
 	}
 	h.key("v", "4")
@@ -358,7 +362,13 @@ func TestViewFrame(t *testing.T) {
 	if h.m.act == nil || h.m.act.show.frame == nil {
 		t.Fatal("the frame closed")
 	}
-	h.key("enter", "y") // (a list by section over the board)
+	h.key("enter", "y") // (pressed at once: it is not read yet, 0.4 s)
+	same("y pressed at once")
+	h.settle()
+	h.key("esc", "enter", "y") // (asked again: the time starts again)
+	same("y pressed at once, asked again")
+	h.settle()
+	h.key("y") // (a list by section over the board)
 	was[1] = "遅れ/"
 	if got := names(); got[1] == "遅れ/board" || !strings.HasPrefix(got[1], "遅れ/") || got[0] != was[0] || got[2] != was[2] {
 		t.Fatalf("overwritten: %q", got)

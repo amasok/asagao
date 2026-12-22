@@ -96,6 +96,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 	g.fetched = false
 	seq, portfolios, current, tables := g.seq, g.portfolios, g.current, m.verbs()
 	uc, syncer, ctx := m.goalUseCases(), m.asana(), m.ctx
+	fetchedOf := m.cachedProjects()
 	load := func(fetched bool, ferr error) tea.Msg {
 		msg := goalListMsg{seq: seq, fetched: fetched, fetch: ferr}
 		if portfolios {
@@ -109,7 +110,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 			msg.list, msg.err = uc.List(ctx, period)
 		}
 		if tables && msg.err == nil {
-			msg.extra = m.loadGoalExtra(ctx, msg.list, msg.pfs)
+			msg.extra = m.loadGoalExtra(ctx, msg.list, msg.pfs, fetchedOf)
 		}
 		return msg
 	}

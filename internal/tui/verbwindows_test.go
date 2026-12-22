@@ -94,6 +94,7 @@ func verbStoreOf(t *testing.T, web string) *store.Store {
 			ContentID: "I_" + string(rune('1'+i)), Repo: "acme/web", Number: 10 + i, Title: name, State: "open", Author: "me",
 			Values: map[string]ghmodel.FieldValue{"F_S": {Option: "O_T"}}, UpdatedAt: boardNow}})
 	}
+	w.Items[0].Item.Assignees, w.Items[0].Item.Labels = []string{"sato-hanako"}, []ghmodel.Label{{Name: "enhancement"}}
 	_, err = st.SaveGitHub(ctx, gen, readmodel.GitHubSave{
 		State:    map[string]string{"viewer_login": "me", "viewer_id": "U_me", "fetched_at": boardNow.UTC().Format(time.RFC3339)},
 		Projects: &readmodel.GitHubProjectsSave{Specs: []string{"acme/1"}, Projects: []readmodel.GitHubProjectWrite{w}}}, boardNow)

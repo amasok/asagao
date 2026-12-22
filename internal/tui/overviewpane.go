@@ -36,6 +36,7 @@ type overviewPane struct {
 	shown   int
 	data    *overviewData
 	why     string // why Asana was not asked, or did not answer
+	waiting bool   // not connected when the cursor rested: asked once it is
 }
 
 // overviewData is the overview as the cache has it.
@@ -88,9 +89,16 @@ func (m *Model) followOverview(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	p := m.overviewFor()
-	if p != m.ov.project {
+	if m.ov.waiting && p != "" && p == m.ov.project && m.asana() != nil { // (connected since)
+		m.ov.waiting = false
+		return m.askOverview()
+	}
+	if was := m.ov.project; p != was {
 		m.ov = overviewPane{project: p, seq: m.ov.seq + 1, read: m.ov.read, shown: m.ov.read}
 		if p == "" {
+			if m.currentProject() == was { // to its list before the cursor rested: its tasks are still wanted
+				return m.openProjectLater()
+			}
 			return nil
 		}
 		m.overviewView.offset = 0
@@ -222,6 +230,7 @@ func (m *Model) askOverview() tea.Cmd {
 	}
 	asana := m.asana()
 	if asana == nil {
+		m.ov.waiting = true
 		if m.offline() {
 			m.ov.why = tOvOffline.In(m.lang)
 		}
@@ -307,12 +316,13 @@ func (m *Model) overviewLines(w int, whole bool) []string {
 		}
 	}
 	if s := d.o.Status; s != nil {
-		badge, tint := m.statusWord(s.StatusType)
+		word, _ := m.statusWord(s.StatusType)
+		badge := m.chip(word, statusChip(s.StatusType)) // (board 8-1)
 		at := s.CreatedAt
 		if t, err := time.Parse(time.RFC3339, at); err == nil {
 			at = m.overviewDay(t.In(m.deps.Now().Location()).Format(time.DateOnly))
 		}
-		out = append(out, head(tLabelLatestStatus)+"   "+tint(badge)+"   "+m.st.dim.Render(one(at+" "+s.Author)))
+		out = append(out, head(tLabelLatestStatus)+"  "+badge+"  "+m.st.dim.Render(one(at+" "+s.Author)))
 		if strings.TrimSpace(s.Text) != "" {
 			text(s.Text)
 		} else {
@@ -408,6 +418,17 @@ func (m *Model) doneBar(done, total, w int) string {
 		n = done * w / total
 	}
 	return m.st.tag.Render(strings.Repeat("█", n)) + m.st.dim.Render(strings.Repeat("░", w-n))
+}
+
+// statusChip is the background of project status t.
+func statusChip(t string) chipKind {
+	switch t {
+	case "at_risk", "on_hold":
+		return chipWarn
+	case "off_track":
+		return chipDanger
+	}
+	return chipMuted
 }
 
 // statusWord is the name of project status t and its color.

@@ -132,6 +132,9 @@ func (m *Model) colText(t *readmodel.TaskSummary, item string, now time.Time) st
 // first), in their colors, without gaps or widths (openspec tui-charm design-2.md 2.2): the
 // assignee, the tags as chips, the fields' values; muted when faded. None for no value.
 func (m *Model) colParts(t *readmodel.TaskSummary, cols *listCols, faded bool) []string {
+	if m.verbs() {
+		return m.rowWords(t, m.shownItems())
+	}
 	now := m.deps.Now()
 	var out []string
 	for _, it := range cols.items {

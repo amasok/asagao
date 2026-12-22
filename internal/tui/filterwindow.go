@@ -42,6 +42,7 @@ type facet struct {
 type filterState struct {
 	at     string // the row the cursor goes to when the rows come (a windowRow.id)
 	loaded bool
+	read   int     // the last read asked for; an answer to one before it is dropped
 	people []facet // in the order shown: those chosen first
 	tags   []facet
 	fields []readmodel.FieldOption
@@ -51,6 +52,7 @@ type filterState struct {
 
 type filterLoadedMsg struct {
 	seq    int
+	read   int
 	people []facet
 	tags   []facet
 	fields []readmodel.FieldOption
@@ -63,6 +65,9 @@ type filterLoadedMsg struct {
 func (m *Model) openFilterWindow(at string) tea.Cmd {
 	if at == "" {
 		at = seeStatus
+	}
+	if m.overviewPaneShown() { // (what is narrowed is seen behind the window)
+		m.focus = paneList
 	}
 	m.actSeq++
 	w := &actWindow{kind: windowFilter, seq: m.actSeq, filter: &filterState{at: at}}
@@ -97,8 +102,10 @@ func (m *Model) loadFilter() tea.Cmd {
 	st, ctx, l, now := m.deps.App, m.ctx, m.lang, m.deps.Now()
 	seq, sc, query, status, where, saved := w.seq, m.currentScope(), m.search.query, m.list.filter, m.shownWhere(), m.list.saved
 	found, searches := m.search.remote.foundFor(query), m.searches()
+	w.filter.read++
+	read := w.filter.read
 	return func() tea.Msg {
-		msg := filterLoadedMsg{seq: seq}
+		msg := filterLoadedMsg{seq: seq, read: read}
 		var rows []row
 		if saved != nil {
 			rows, msg.err = savedRows(ctx, l, st, *saved, query, status, narrowing{}, now)
@@ -164,7 +171,7 @@ func filterPeople(l i18n.Lang, msg assigneeFilterMsg) []namedGID {
 
 func (m *Model) onFilterLoaded(msg filterLoadedMsg) {
 	w := m.act
-	if w == nil || w.kind != windowFilter || w.seq != msg.seq {
+	if w == nil || w.kind != windowFilter || w.seq != msg.seq || w.filter.read != msg.read {
 		return
 	}
 	if msg.err != nil {
@@ -185,6 +192,8 @@ func (m *Model) onFilterLoaded(msg filterLoadedMsg) {
 	if first {
 		m.sortFacets()
 	} else {
+		f.people = withChosen(f.people, m.list.assigneeFilters)
+		f.tags = withChosen(f.tags, m.list.tagFilters)
 		keep := func(xs []facet) {
 			sort.SliceStable(xs, func(i, j int) bool { return was[xs[i].gid] < was[xs[j].gid] })
 		}
@@ -195,16 +204,21 @@ func (m *Model) onFilterLoaded(msg filterLoadedMsg) {
 	m.actCursorTo(at)
 }
 
-// sortFacets puts the people and the tags chosen first, then those of the most tasks. One
-// chosen that is no longer known is added, to be taken off.
+// withChosen is xs with those chosen that are no longer known, to be taken off.
+func withChosen(xs []facet, chosen []namedGID) []facet {
+	for _, c := range chosen {
+		if !slices.ContainsFunc(xs, func(x facet) bool { return x.gid == c.gid }) {
+			xs = append(xs, facet{namedGID: c})
+		}
+	}
+	return xs
+}
+
+// sortFacets puts the people and the tags chosen first, then those of the most tasks.
 func (m *Model) sortFacets() {
 	f := m.act.filter
 	order := func(xs []facet, chosen []namedGID) []facet {
-		for _, c := range chosen {
-			if !slices.ContainsFunc(xs, func(x facet) bool { return x.gid == c.gid }) {
-				xs = append(xs, facet{namedGID: c})
-			}
-		}
+		xs = withChosen(xs, chosen)
 		sort.SliceStable(xs, func(i, j int) bool {
 			if a, b := hasGID(chosen, xs[i].gid), hasGID(chosen, xs[j].gid); a != b {
 				return a
@@ -252,7 +266,13 @@ func (m *Model) filterRows() []windowRow {
 	if m.width < actWidth { // (the one on beside them)
 		sep = tShowJoin.In(l)
 	}
-	rows = append(rows, windowRow{id: seeStatus, label: "  " + strings.Join(st.names, sep), value: st.names[st.on], tint: &pink,
+	label, value := "  "+strings.Join(st.names, sep), st.names[st.on]
+	if ansi.StringWidth(label)+2+ansi.StringWidth(value) > m.windowSize(actWidth, m.height).w-4 { // (no room beside them)
+		names := slices.Clone(st.names)
+		names[st.on] = "[" + names[st.on] + "]"
+		label, value = "  "+strings.Join(names, " "), ""
+	}
+	rows = append(rows, windowRow{id: seeStatus, label: label, value: value, tint: &pink,
 		turn: func(m *Model, dir int) tea.Cmd { return m.filterStatus(filterMode(m.statusChoices().step(dir))) }})
 
 	// the assignee: Asana's people, and a local-only task's own

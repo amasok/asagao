@@ -168,8 +168,12 @@ func (m *Model) showWindowRows() []windowRow {
 		}
 		return &r
 	}(m.listZoomed())
+	side := yes(!m.hideSidebar, tShowOn, tShowOff)
+	if m.wideForm() && !m.hideSidebar { // (view.go sidebarAway)
+		side = tShowOnEsc.In(l)
+	}
 	rows = append(rows,
-		narrow("sidebar", windowRow{key: "b", label: tShowSidebar.In(l), value: yes(!m.hideSidebar, tShowOn, tShowOff), tint: &text, open: true,
+		narrow("sidebar", windowRow{key: "b", label: tShowSidebar.In(l), value: side, tint: &text, open: true,
 			act: func(m *Model) tea.Cmd { return m.layoutKey("b") }}),
 		narrow("hide_detail", windowRow{key: "d", label: tShowDetail.In(l), value: yes(!m.hideDetail, tShowOn, tShowOff), tint: &text, open: true,
 			act: func(m *Model) tea.Cmd { return m.layoutKey("\\") }}),
@@ -190,7 +194,8 @@ func (m *Model) showWindowRows() []windowRow {
 		views.label, views.why = "  "+tShowSwitch.In(l), tSeeNone.In(l)
 	default:
 		s.view = clamp(s.view, 0, len(vs)-1)
-		views.label = m.viewsLabel(vs)
+		used, _ := m.activeView()
+		views.label = m.viewsLabel(vs, m.act.cursor == len(rows) || s.view == used)
 		if m.width <= showWidth {
 			views.value = ""
 		}
@@ -243,9 +248,10 @@ func (m *Model) formsLabel() string {
 	return "  " + strings.Join(parts, "   ")
 }
 
-// viewsLabel is the project's views side by side, the one enter chooses in brackets; where
+// viewsLabel is the project's views side by side, the one enter chooses in brackets when
+// marked (the cursor is on them, or that view is the list's now); where
 // they do not all fit, from the first one that lets it be seen.
-func (m *Model) viewsLabel(vs []loadedView) string {
+func (m *Model) viewsLabel(vs []loadedView, marked bool) string {
 	at := m.act.show.view
 	// (not bodyHeight: the footer asks for these rows, and only the width matters)
 	room := m.windowSize(showWidth, m.height).w - 4 - 2
@@ -255,7 +261,7 @@ func (m *Model) viewsLabel(vs []loadedView) string {
 	names := make([]string, len(vs))
 	for i, v := range vs {
 		names[i] = viewTabName(i, one(v.saved.Name), 24)
-		if i == at {
+		if i == at && marked {
 			names[i] = "[" + names[i] + "]"
 		}
 	}
@@ -327,7 +333,16 @@ type viewFrame struct {
 	name        string // what was typed
 	renaming    string // the view whose name it is ("": a new view)
 	asking      string // the view to overwrite, while it is asked about
-	saving      bool   // written, not come back yet: no key until it has
+	asked       *string
+	saving      bool // written, not come back yet: no key until it has
+}
+
+// question is the overwrite asked about, one for each time it is (nil: none; confirming).
+func (f *viewFrame) question() any {
+	if f.asking == "" {
+		return nil
+	}
+	return f.asked
 }
 
 // openViewFrame opens the frame, on the row of a new view.
@@ -390,7 +405,7 @@ func (m *Model) handleFrameKey(msg tea.KeyPressMsg) tea.Cmd {
 		if on == "" {
 			f.naming, f.name, f.renaming = true, "", ""
 		} else {
-			f.asking = on
+			f.asking, f.asked = on, &on
 		}
 	case "e":
 		if on == "" {

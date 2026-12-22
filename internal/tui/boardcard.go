@@ -105,6 +105,8 @@ type cardRow struct {
 	// shown as +n.
 	chips []chip
 	more  int
+	// words are a tag line's in verbs, instead of chips (itemwords.go)
+	words []styledWord
 }
 
 // taskKind is the kind of a task's card, which colors its border (Issue #268 design 4 章).
@@ -462,10 +464,12 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 			out = append(out, cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw-dueW-1, "…"), due: due})
 		}
 	}
-	if shows(items, cardItemTags) {
+	if m.verbs() {
+		out = append(out, m.cardWords(t, items, cw, cardTagLines)...)
+	} else if shows(items, cardItemTags) {
 		out = append(out, m.cardTags(t, cw, cardTagLines)...)
 	}
-	if f := m.cardFieldTextOf(t, items); f != "" {
+	if f := m.cardFieldTextOf(t, items); f != "" && !m.verbs() {
 		out = append(out, cardRow{kind: cardRowFields, text: ansi.Truncate(f, cw, "…")})
 	}
 	for len(out)+2 > rows && len(out) > 1 {
@@ -476,7 +480,11 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 			text := ansi.Truncate(name, cw, "…")
 			out[0].text, out[0].spans = text, clipSpans(spans, 0, keptLen(name, text), 0)
 		case cardRowTags2: // the tags in one line, +n counting the second's
-			out[len(out)-1] = m.cardTags(t, cw, 1)[0]
+			if m.verbs() {
+				out[len(out)-1] = m.cardWords(t, items, cw, 1)[0]
+			} else {
+				out[len(out)-1] = m.cardTags(t, cw, 1)[0]
+			}
 		}
 	}
 	return out
@@ -485,11 +493,10 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 // cardDueWho is the line under the name on a card of verbs (board 3-3): the due date, then
 // who does it ("今日 · 佐藤 花子"), 未割り当て for nobody and 期日なし when there is neither.
 func (m *Model) cardDueWho(t *readmodel.TaskSummary, items []string, due, who string, cw int) (cardRow, bool) {
-	if t.GitHub == nil && !t.Place.IsDesk() {
-		who = strings.TrimPrefix(who, "@")
-		if who == "" && due != "" && shows(items, cardItemAssignee) {
-			who = tDetailUnassigned.In(m.lang)
-		}
+	if who != "" {
+		who = m.whoWord(t)
+	} else if t.GitHub == nil && !t.Place.IsDesk() && due != "" && shows(items, cardItemAssignee) {
+		who = tDetailUnassigned.In(m.lang)
 	}
 	if due == "" && who == "" {
 		if t.GitHub != nil || !shows(items, cardItemDue) {
@@ -544,6 +551,9 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 			s = m.renderSpans(padRight(r.text, cw), r.spans, content, faded)
 		case cardRowTags, cardRowTags2:
 			s = m.renderChips(r, cw, faded)
+			if len(r.words) > 0 {
+				s = m.renderWords(r, cw, faded)
+			}
 		case cardRowWho:
 			pad := max(0, cw-ansi.StringWidth(r.text)-ansi.StringWidth(r.due))
 			s = who.Render(r.text) + strings.Repeat(" ", pad) + m.dueStyle(t, today).Render(r.due)

@@ -122,8 +122,11 @@ func TestAttackSeeingSizes(t *testing.T) {
 			check("frame top")
 			h.m.act.show.frame.cursor = 0
 			h.key("enter")
-			check("frame asking")
-			h.key("n", "e")
+			check("frame asking") // (dropped where it cannot be read)
+			reset()
+			h.key("v", "s")
+			h.m.act.show.frame.cursor = 0
+			h.key("e")
 			check("frame renaming")
 			h.key("esc")
 			h.m.act.show.frame.cursor = 20
@@ -174,6 +177,7 @@ func TestAttackOverwriteAskedReadable(t *testing.T) {
 			read := h.m.act != nil && h.m.act.show.frame != nil && h.m.act.show.frame.asking != "" &&
 				strings.Contains(screen, "期限切れボード") && strings.Contains(screen, "上書き")
 			was := attackViews(t, h)[1]
+			h.settle()
 			h.key("y")
 			wrote := attackViews(t, h)[1].Mode != was.Mode
 			if wrote && !read {

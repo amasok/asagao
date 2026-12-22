@@ -285,10 +285,7 @@ func (m *Model) renderTimeline(w, h int) string {
 		lines = append(append(lines, ""), m.emptyListLines()...)
 	}
 	if noBar != "" {
-		for len(lines) < bottom {
-			lines = append(lines, "")
-		}
-		lines = append(lines[:bottom], noBar)
+		lines = append(lines[:min(len(lines), bottom)], noBar)
 	}
 	return m.pane(title, lines, w, h, focused)
 }

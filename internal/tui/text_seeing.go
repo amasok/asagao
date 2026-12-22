@@ -60,7 +60,7 @@ var (
 	tFootDayList  = i18n.New("日の一覧", "day's tasks")
 	tFootOnGitHub = i18n.New("GitHub で開く", "open on GitHub")
 
-	tTlNoBar  = i18n.NewN("帯のないもの %d 件（期日なし）", "%d without a bar (no due date)", "%d without a bar (no due date)")
+	tTlNoBar  = i18n.NewN("帯のないもの %d 件 (期日なし)", "%d without a bar (no due date)", "%d without a bar (no due date)")
 	tColBelow = i18n.New("↓ あと %d 件", "↓ %d more")
 )
 
@@ -119,6 +119,7 @@ var (
 	tShowZoom        = i18n.New("一覧だけを全画面", "List only, full screen")
 	tShowDetailZoom  = i18n.New("詳細を全画面", "Detail, full screen")
 	tShowOn          = i18n.New("出す", "shown")
+	tShowOnEsc       = i18n.New("esc で出す", "on esc")
 	tShowOff         = i18n.New("隠す", "hidden")
 	tShowYes         = i18n.New("はい", "yes")
 	tShowNo          = i18n.New("いいえ", "no")

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/i18n"
@@ -35,14 +36,25 @@ type goalExtra struct {
 	parent            map[string]string                    // a goal's gid: the goal it is under
 	unread            []string                             // the goals never asked for what supports them
 	pfs               map[string]readmodel.PortfolioDetail // the portfolios' projects
-	done              map[string]int                       // a project's gid: percent done, as Asana counts
+	done              map[string]int                       // a project's gid: percent done, as Asana counts or else by its cached tasks
 }
 
 // goalFilledMsg: what the goals or the portfolios of load seq hold was asked for.
 type goalFilledMsg struct{ seq int }
 
-// loadGoalExtra reads the cache for the tables.
-func (m *Model) loadGoalExtra(ctx context.Context, list *readmodel.GoalList, pfs []readmodel.PortfolioView) *goalExtra {
+// cachedProjects are the projects whose tasks are cached.
+func (m *Model) cachedProjects() map[string]bool {
+	out := map[string]bool{}
+	for _, sc := range m.scopes {
+		if sc.kind == scopeProject && sc.fetched {
+			out[sc.project] = true
+		}
+	}
+	return out
+}
+
+// loadGoalExtra reads the cache for the tables; cached are the projects whose tasks are.
+func (m *Model) loadGoalExtra(ctx context.Context, list *readmodel.GoalList, pfs []readmodel.PortfolioView, cached map[string]bool) *goalExtra {
 	uc := m.goalUseCases()
 	x := &goalExtra{goals: -1, portfolios: -1, parent: map[string]string{}, pfs: map[string]readmodel.PortfolioDetail{}, done: map[string]int{}}
 	if list == nil {
@@ -85,7 +97,22 @@ func (m *Model) loadGoalExtra(ctx context.Context, list *readmodel.GoalList, pfs
 			}
 			if o, err := m.deps.App.Query().ProjectOverview(ctx, it.GID); err == nil && o.Counts != nil && o.Counts.Tasks > 0 {
 				x.done[it.GID] = o.Counts.CompletedTasks * 100 / o.Counts.Tasks
+				continue
 			}
+			if !cached[it.GID] {
+				continue
+			}
+			tasks, err := m.deps.App.Query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: it.GID}, Where: app.Where(app.WhereWritable)})
+			if err != nil || len(tasks) == 0 {
+				continue
+			}
+			done := 0
+			for _, t := range tasks {
+				if t.Completed {
+					done++
+				}
+			}
+			x.done[it.GID] = done * 100 / len(tasks)
 		}
 	}
 	return x
@@ -125,6 +152,7 @@ func (m *Model) fillGoals() tea.Cmd {
 // goalEntry is a row of a table: a goal, or a portfolio or something in one.
 type goalEntry struct {
 	kind, gid, name, url string
+	in                   string // the portfolio it is in
 	depth                int
 	goal                 *readmodel.GoalView
 	item                 *readmodel.PortfolioItem
@@ -144,7 +172,7 @@ func (m *Model) goalEntries() []goalEntry {
 			items := x.pfs[p.GID].Items
 			for i := range items {
 				it := &items[i]
-				out = append(out, goalEntry{kind: it.Type, gid: it.GID, name: it.Name, url: it.PermalinkURL, depth: 1, item: it})
+				out = append(out, goalEntry{kind: it.Type, gid: it.GID, name: it.Name, url: it.PermalinkURL, in: p.GID, depth: 1, item: it})
 			}
 		}
 		return out
@@ -185,25 +213,25 @@ func (m *Model) goalEntries() []goalEntry {
 	return out
 }
 
-// goalUnderCursor is the gid of the row of the table the cursor is on, and goalCursorTo
-// goes back to it when the rows changed ("" for the start: the first that is no table's
-// head).
-func (m *Model) goalUnderCursor() string {
+// goalUnderCursor is the row of the table the cursor is on, and goalCursorTo goes back to it
+// when the rows changed (without a gid for the start: the first that is no table's head). A
+// project may be in more portfolios than one.
+func (m *Model) goalUnderCursor() goalEntry {
 	if !m.verbs() || m.goals.detailOpen() || m.goals.cursor == 0 {
-		return ""
+		return goalEntry{}
 	}
 	if rows := m.goalEntries(); m.goals.cursor < len(rows) {
-		return rows[m.goals.cursor].gid
+		return rows[m.goals.cursor]
 	}
-	return ""
+	return goalEntry{}
 }
 
-func (m *Model) goalCursorTo(gid string) {
-	if !m.verbs() || m.goals.detailOpen() || gid == "" && m.goals.cursor != 0 {
+func (m *Model) goalCursorTo(at goalEntry) {
+	if !m.verbs() || m.goals.detailOpen() || at.gid == "" && m.goals.cursor != 0 {
 		return
 	}
 	for i, r := range m.goalEntries() {
-		if r.gid == gid || gid == "" && (r.goal != nil || r.item != nil) {
+		if r.gid == at.gid && r.in == at.in || at.gid == "" && (r.goal != nil || r.item != nil) {
 			m.goals.cursor = i
 			return
 		}
@@ -350,10 +378,7 @@ func (m *Model) renderGoalTable(w, h int) string {
 			cursorLine = len(lines)
 			line = m.highlight(ansi.Strip(line), inner, true, true)
 		}
-		lines = append(lines, line)
-		if r.kind == "portfolio" && r.item == nil {
-			lines = append(lines, rule)
-		}
+		lines = append(lines, line, rule) // (a line under each row, as the board draws them)
 	}
 	view := max(1, h-3)
 	if cursorLine < g.offset+3 { // (with the table's head when it is near)

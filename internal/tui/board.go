@@ -343,7 +343,7 @@ func (m *Model) renderBoardColumns(w, h int) string {
 		}
 		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), col.Name, countWithLocal(len(col.tasks), local))
 		if m.verbs() { // (the count on the right, what is below under the cards: board 3-3)
-			title = dotText(col.Color) + col.Name
+			title = col.Name
 			right := countWithLocal(len(col.tasks), local)
 			if above > 0 {
 				right += fmt.Sprintf(" ↑%d", above)
