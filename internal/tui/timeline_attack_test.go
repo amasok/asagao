@@ -24,6 +24,7 @@ func tlTask(gid, name string, extra func(*asana.Task)) asana.Task {
 // Every row's "│" (the chart's left edge) is in the same column, whatever the names are
 // (full-width, deep subtasks, long, with combining/emoji characters).
 func TestTimelineAttackColumnsAligned(t *testing.T) {
+	t.Parallel()
 	st := timelineStore(t)
 	ctx := context.Background()
 	if err := st.UpsertTasks(ctx, []asana.Task{
@@ -71,6 +72,7 @@ func TestTimelineAttackColumnsAligned(t *testing.T) {
 
 // Odd dates never panic, and draw no more than the chart's width.
 func TestTimelineAttackOddDates(t *testing.T) {
+	t.Parallel()
 	st := timelineStore(t)
 	ms := func(x *asana.Task) { x.ResourceSubtype = "milestone" }
 	if err := st.UpsertTasks(context.Background(), []asana.Task{
@@ -129,6 +131,7 @@ func TestTimelineAttackOddDates(t *testing.T) {
 
 // due_at near midnight is the day in the clock's zone; compare with the same task by due_on.
 func TestTimelineAttackDueAtZone(t *testing.T) {
+	t.Parallel()
 	loc := time.FixedZone("X", -11*3600)
 	s, e, ok := taskSpan(&readmodel.TaskSummary{DueAt: "2026-12-31T23:59:59+14:00"}, loc)
 	want := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC) // 09:59:59 on 12/30 at UTC-11
@@ -139,6 +142,7 @@ func TestTimelineAttackDueAtZone(t *testing.T) {
 
 // Year-crossing range: the month line labels the year at January, and the title shows both years.
 func TestTimelineAttackYearCrossing(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.send(teaSize(140, 30))
 	h.screen() // the first draw follows the selected task, once
@@ -154,6 +158,7 @@ func TestTimelineAttackYearCrossing(t *testing.T) {
 
 // Dependency cycles and a task related to itself never break the marks.
 func TestTimelineAttackDependencyCycle(t *testing.T) {
+	t.Parallel()
 	st := timelineStore(t)
 	ctx := context.Background()
 	// t7 <-> t10 both ways, plus t10 on itself
@@ -175,6 +180,7 @@ func TestTimelineAttackDependencyCycle(t *testing.T) {
 // Marks come from the selected task's own detail: a stale detail of another task is ignored,
 // and a search or leaving the project clears the timeline.
 func TestTimelineAttackStaleDetailAndSearch(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.selectTask("t7")
 	h.screen()
@@ -199,6 +205,7 @@ func TestTimelineAttackStaleDetailAndSearch(t *testing.T) {
 
 // My Tasks <-> project: v keeps cycling correctly, and My Tasks never shows the timeline.
 func TestTimelineAttackScopeSwitch(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.key("tab") // sidebar
 	h.key("g", "l")
@@ -220,6 +227,7 @@ func TestTimelineAttackScopeSwitch(t *testing.T) {
 
 // Timeline keys never leak into other views: [ ] { } . in the list change nothing in the timeline state.
 func TestTimelineAttackKeysOutside(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, timelineStore(t), nil)
 	h.key("[", "]", "{", "}", ".")
 	if !h.m.tl.start.IsZero() || h.m.tl.dayW != 0 {
@@ -229,6 +237,7 @@ func TestTimelineAttackKeysOutside(t *testing.T) {
 
 // Terminal control characters from a task name never reach the screen.
 func TestTimelineAttackControlChars(t *testing.T) {
+	t.Parallel()
 	st := timelineStore(t)
 	if err := st.UpsertTasks(context.Background(), []asana.Task{
 		tlTask("c1", "bad\x1b[2J\x1b]0;x\x07name\r\n\t\x00end", func(x *asana.Task) { x.DueOn = "2026-11-14" }),
@@ -245,6 +254,7 @@ func TestTimelineAttackControlChars(t *testing.T) {
 
 // Very small and zero-ish sizes with every day width, every selection: no panic.
 func TestTimelineAttackNoPanicSweep(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	for _, w := range []int{0, 1, 5, 9, 12, 17, 25} {
 		for _, ht := range []int{0, 1, 2, 4, 5, 8} {
@@ -259,6 +269,7 @@ func TestTimelineAttackNoPanicSweep(t *testing.T) {
 
 // The marks only come from the selected task's own detail, never from a stale one.
 func TestTimelineAttackStaleDetailIgnored(t *testing.T) {
+	t.Parallel()
 	h := timelineHarness(t)
 	h.selectTask("t7")
 	h.screen()
@@ -276,6 +287,7 @@ func TestTimelineAttackStaleDetailIgnored(t *testing.T) {
 // A task ending the day before the range gets ◀, one starting right after it ▶, a completed
 // task is not marked 待.
 func TestTimelineAttackEdgesAndDone(t *testing.T) {
+	t.Parallel()
 	st := timelineStore(t)
 	days := timelineLayout(140-4, 2).days
 	edge := func(d int) string {

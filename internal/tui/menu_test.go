@@ -52,6 +52,7 @@ func menuScreens(t *testing.T, h *harness) []string {
 // The space menu fits the screen, and every entry is on one of its pages, on a 30-line
 // screen and on smaller ones too (#44), in Japanese and in English (#184).
 func TestTUIMenuReachesEveryEntry(t *testing.T) {
+	t.Parallel()
 	langs := map[string]func(t *testing.T) *harness{
 		"ja": func(t *testing.T) *harness { return openProjectList(t, fixtureStore(t)) },
 		"en": func(t *testing.T) *harness { return openList(t, i18n.En, 140, 30) },
@@ -59,6 +60,7 @@ func TestTUIMenuReachesEveryEntry(t *testing.T) {
 	for _, sz := range [][2]int{{140, 30}, {80, 30}, {80, 24}, {80, 20}, {100, 20}, {60, 12}, {40, 8}} {
 		for lang, open := range langs {
 			t.Run(fmt.Sprintf("%s/%dx%d", lang, sz[0], sz[1]), func(t *testing.T) {
+				t.Parallel()
 				h := open(t)
 				h.send(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
 				menuFitsAndReaches(t, h, sz)
@@ -103,6 +105,7 @@ func menuFitsAndReaches(t *testing.T, h *harness, sz [2]int) {
 // leaves room for the menu as it grows: 41 rows are needed with #37's entries, one more
 // with #243's \.)
 func TestTUIMenuOnePageWhenItFits(t *testing.T) {
+	t.Parallel()
 	h := openProjectList(t, fixtureStore(t))
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 47}) // (47: the view group has ' for the list too, Issue #290)
 	h.key("space")
@@ -118,6 +121,7 @@ func TestTUIMenuOnePageWhenItFits(t *testing.T) {
 // Pages turn both ways and round, the menu stays open meanwhile, and a menu key still
 // runs its entry from any page (also one not shown on it).
 func TestTUIMenuPageKeys(t *testing.T) {
+	t.Parallel()
 	h := openProjectList(t, fixtureStore(t))
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 20})
 	h.key("space")
@@ -165,6 +169,7 @@ func TestTUIMenuPageKeys(t *testing.T) {
 
 // The page keys are not menu keys, so turning a page never runs an entry.
 func TestMenuPageKeysAreFree(t *testing.T) {
+	t.Parallel()
 	for _, a := range (&Model{}).actions() {
 		if slices.Contains(menuNext, a.key) || slices.Contains(menuPrev, a.key) {
 			t.Errorf("%s uses the page key %q", a.id, a.key)

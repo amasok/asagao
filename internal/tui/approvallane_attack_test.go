@@ -54,6 +54,7 @@ func assertHiddenAwaiting(t *testing.T, st *store.Store, ids ...string) {
 // What space chose before the filter changed never goes with d: the discard takes only
 // the one under the cursor, and a hidden approval is untouched (also after y).
 func TestApprovalLaneAttackPickedThenFilterThenDiscard(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "")
 	h.openApprovals()
@@ -89,6 +90,7 @@ func TestApprovalLaneAttackPickedThenFilterThenDiscard(t *testing.T) {
 
 // a (to the screens of the chosen) after the filter changed opens only what is shown.
 func TestApprovalLaneAttackApproveAfterFilter(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "")
 	h.openApprovals()
@@ -109,8 +111,10 @@ func TestApprovalLaneAttackApproveAfterFilter(t *testing.T) {
 // A key right after the filter changed does not decide on the preview of what was
 // chosen before: a, e, x leave the hidden ones awaiting.
 func TestApprovalLaneAttackKeysAfterFilterNeverTouchHidden(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"a", "e", "x", "d"} {
 		t.Run(key, func(t *testing.T) {
+			t.Parallel()
 			st := laneStore(t)
 			h := laneHarness(t, st, "")
 			h.openApprovals()
@@ -133,6 +137,7 @@ func TestApprovalLaneAttackKeysAfterFilterNeverTouchHidden(t *testing.T) {
 // When the filter shows none (after the approvals of its lane were decided elsewhere), no
 // key panics or reaches a hidden one.
 func TestApprovalLaneAttackEmptyFilterKeys(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "prj-a")
 	h.openApprovals()
@@ -174,6 +179,7 @@ func TestApprovalLaneAttackEmptyFilterKeys(t *testing.T) {
 // A reload keeps the filter, the cursor's approval and what was chosen of the shown ones,
 // and drops what is no longer there.
 func TestApprovalLaneAttackReloadKeepsState(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "prj-b")
 	h.openApprovals()
@@ -219,6 +225,7 @@ func TestApprovalLaneAttackReloadKeepsState(t *testing.T) {
 // A reload where the cursor's approval is hidden-by-nothing but gone: not chosen, not
 // armed (a lands on nothing it was not shown).
 func TestApprovalLaneAttackReloadDisarms(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "prj-a")
 	h.openApprovals()
@@ -239,6 +246,7 @@ func TestApprovalLaneAttackReloadDisarms(t *testing.T) {
 // asagao open --approval of a hidden one moves the filter; picked and chosen are not kept
 // from before, and a/e/x/d right after decide nothing (settle).
 func TestApprovalLaneAttackArriveHiddenClearsMarks(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "prj-a")
 	h.openApprovals()
@@ -271,6 +279,7 @@ func TestApprovalLaneAttackArriveHiddenClearsMarks(t *testing.T) {
 
 // An approval that is not listed at all (decided, unknown) does not change the filter.
 func TestApprovalLaneAttackArriveUnknownKeepsFilter(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now
@@ -282,6 +291,7 @@ func TestApprovalLaneAttackArriveUnknownKeepsFilter(t *testing.T) {
 
 // An approval without a lane that is hidden moves the filter to "no lane" (not off).
 func TestApprovalLaneAttackArriveNoLane(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now
@@ -297,6 +307,7 @@ func TestApprovalLaneAttackArriveNoLane(t *testing.T) {
 // open --approvals while the user is on the approvals' list is held (what was chosen is not
 // taken away); ctrl+o then moves and clears the marks.
 func TestApprovalLaneAttackArriveApprovalsHeldWhileOnList(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "")
 	h.openApprovals()
 	h.space()
@@ -333,6 +344,7 @@ func TestApprovalLaneAttackArriveApprovalsHeldWhileOnList(t *testing.T) {
 // Opening approvals twice with the same lane keeps nothing chosen (picked is reset even when
 // the filter did not change).
 func TestApprovalLaneAttackArriveApprovalsSameFilterResetsMarks(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now
@@ -347,6 +359,7 @@ func TestApprovalLaneAttackArriveApprovalsSameFilterResetsMarks(t *testing.T) {
 
 // open --approvals with a lane nobody uses: an empty list that says so, not an error.
 func TestApprovalLaneAttackArriveApprovalsUnusedLane(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now
@@ -360,6 +373,7 @@ func TestApprovalLaneAttackArriveApprovalsUnusedLane(t *testing.T) {
 
 // Requests that carry a malformed lane are refused (and never reach the screen).
 func TestApprovalLaneAttackCheckOpenBadLanes(t *testing.T) {
+	t.Parallel()
 	for _, lane := range []string{"a\x1b[31m", "a\nb", "a b", "..", "../x", "a/b", "A", strings.Repeat("a", 300), "a\u202eb", "é", "\x00", " ", "-a", ".a"} {
 		if approval.ValidLane(lane) {
 			continue // (the lane's own shape is the domain's: only what it refuses is checked here)
@@ -383,6 +397,7 @@ func TestApprovalLaneAttackCheckOpenBadLanes(t *testing.T) {
 
 // n's chooser sits over the outbox overlay and esc closes it only (the approvals stay).
 func TestApprovalLaneAttackPickerEsc(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	h.openApprovals()
 	h.key("n")
@@ -415,6 +430,7 @@ func TestApprovalLaneAttackPickerEsc(t *testing.T) {
 
 // n works also while the outbox is closed (no effect) and on the unsent section.
 func TestApprovalLaneAttackNOutsideApprovals(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	h.openApprovals()
 	h.key("tab")
@@ -426,6 +442,7 @@ func TestApprovalLaneAttackNOutsideApprovals(t *testing.T) {
 
 // English: the band, the chooser, the empty line, the waiting-for line.
 func TestApprovalLaneAttackEnglish(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Lane: "prj-a", Lang: i18n.En})
 	h := &harness{t: t, m: New(context.Background(), d)}
@@ -453,6 +470,7 @@ func (h *harness) pickLaneSelected(string) { h.key("esc") }
 
 // A TUI whose own lane is empty-of-approvals still lists its lane first in the chooser.
 func TestApprovalLaneAttackChooserOwnLaneFirstEvenEmpty(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-z")
 	h.openApprovals()
 	h.key("n")
@@ -468,6 +486,7 @@ func TestApprovalLaneAttackChooserOwnLaneFirstEvenEmpty(t *testing.T) {
 // The cursor stays in range when the shown list shrinks under it, and follows its approval
 // when another comes before it.
 func TestApprovalLaneAttackCursorFollowsAndClamps(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	h := laneHarness(t, st, "prj-b")
 	h.openApprovals()
@@ -492,6 +511,7 @@ func TestApprovalLaneAttackCursorFollowsAndClamps(t *testing.T) {
 
 // The status line counts only those of the TUI's lane that await (not the held).
 func TestApprovalLaneAttackOwnLaneCountsAwaitingOnly(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	db, err := sql.Open("sqlite", st.Path())
 	if err != nil {
@@ -511,6 +531,7 @@ func TestApprovalLaneAttackOwnLaneCountsAwaitingOnly(t *testing.T) {
 // A setLaneFilter that changes which approval is under the cursor takes off chosen and
 // armed (what the preview of the one before showed is not the new one's).
 func TestApprovalLaneAttackSetFilterDisarms(t *testing.T) {
+	t.Parallel()
 	h := laneHarness(t, laneStore(t), "")
 	h.openApprovals()
 	cur := h.m.cursorApprovalID()
@@ -524,6 +545,7 @@ func TestApprovalLaneAttackSetFilterDisarms(t *testing.T) {
 // A lane written to the store directly with control characters is read as no lane: nothing
 // of it reaches the screen or the chooser.
 func TestApprovalLaneAttackStoredBadLane(t *testing.T) {
+	t.Parallel()
 	st := laneStore(t)
 	db, err := sql.Open("sqlite", st.Path())
 	if err != nil {

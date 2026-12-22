@@ -83,6 +83,7 @@ func checkListScreen(t *testing.T, m *Model, w int, ctx string) {
 }
 
 func TestAttackListMixedRowsNavigation(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{100, 30}, {100, 24}, {60, 20}, {160, 45}, {100, 17}} {
 		h := newHarness(t, size[0], size[1])
 		rows := mixedRows()
@@ -109,6 +110,7 @@ func TestAttackListMixedRowsNavigation(t *testing.T) {
 }
 
 func TestAttackListNoSelectableRows(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 30)
 	rows := []row{{header: "note", note: true}, {header: "note2", note: true}}
 	h.m.list.rows, h.m.list.all = rows, rows
@@ -127,6 +129,7 @@ func TestAttackListNoSelectableRows(t *testing.T) {
 
 // Narrow widths and hostile names: no line is wider than the width, no panic.
 func TestAttackListNarrowAndHostileNames(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	names := []string{
 		"", "x", strings.Repeat("あ", 80), "ééé combining",
@@ -160,6 +163,7 @@ func TestAttackListNarrowAndHostileNames(t *testing.T) {
 
 // Without colors: the bar, bold and the bracketed chip; the chosen one is thick.
 func TestAttackListNoColorItem(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 30)
 	h.m.noColor = true
 	h.m.focus = paneList
@@ -189,6 +193,7 @@ func TestAttackListNoColorItem(t *testing.T) {
 
 // Badges: a done approval has no 要承認; a GitHub item and an old PR do not crash.
 func TestAttackListChipConditions(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	done := &readmodel.TaskSummary{GID: "a1", Name: "done", ResourceSubtype: "approval", Completed: true, ApprovalStatus: "approved"}
 	for _, c := range m.taskChips(done) {
@@ -230,6 +235,7 @@ func TestAttackListChipConditions(t *testing.T) {
 // ' at the 11/12 line border keeps the choice, and layout.json round-trips list_lines
 // without touching board_lines.
 func TestAttackListLinesBorder(t *testing.T) {
+	t.Parallel()
 	extra := 30 - newHarness(t, 100, 30).m.listHeight()
 	for _, hh := range []int{11, 12, 13} {
 		h := newHarness(t, 100, hh+extra)
@@ -252,6 +258,7 @@ func TestAttackListLinesBorder(t *testing.T) {
 
 // Resizing the window between the two forms keeps the cursor's item on the screen.
 func TestAttackListResizeKeepsCursor(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 100, 40)
 	rows := mixedRows()
 	h.m.list.rows, h.m.list.all = rows, rows

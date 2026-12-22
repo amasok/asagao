@@ -80,6 +80,7 @@ func hasName(names []string, n string) bool {
 }
 
 func TestWhereInAsanaProject(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t)
 	if got := h.listedNames(); !hasName(got, "⌂ 手元のメモ") || !hasName(got, "ソファを買う") {
 		t.Fatalf("all: %v", got)
@@ -115,6 +116,7 @@ func TestWhereInAsanaProject(t *testing.T) {
 }
 
 func TestWhereEmptyListSaysSo(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t)
 	h.chooseWhere(whereLocal)
 	h.chooseFilter(filterCompleted)
@@ -130,6 +132,7 @@ func TestWhereEmptyListSaysSo(t *testing.T) {
 // A task added with a where it is not shown in says so, and the selection stays (Issue
 // #274): an Asana task under "local only", a local-only one under "Asana only".
 func TestWhereAddedNotShownSaysSo(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t)
 	h.chooseWhere(whereLocal)
 	before := h.m.selectedTask()
@@ -172,6 +175,7 @@ func TestWhereAddedNotShownSaysSo(t *testing.T) {
 // In a local project searched, a task added is a local-only one: never "added to Asana",
 // and not shown under "Asana only" (Issue #274).
 func TestWhereAddedInLocalProjectSearch(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	w := newDeskWriter(t, st, desk.ByCLI, testNow.Add(-time.Hour))
 	memo := w.project("作業メモ")
@@ -200,6 +204,7 @@ func TestWhereAddedInLocalProjectSearch(t *testing.T) {
 }
 
 func TestWhereNotOnMyTasksOrLocalProject(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t)
 	h.chooseWhere(whereLocal)
 	h.key("h", "g", "l") // My Tasks
@@ -229,6 +234,7 @@ func TestWhereNotOnMyTasksOrLocalProject(t *testing.T) {
 }
 
 func TestWhereSearchAndAsanaSearch(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t)
 	h.key("h", "g", "l") // My Tasks: a search applies from anywhere
 	h.m.search.query = "の"
@@ -256,6 +262,7 @@ func TestWhereSearchAndAsanaSearch(t *testing.T) {
 }
 
 func TestWhereCalendar(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t)
 	h.m.mode = viewCalendar
 	h.m.cal.day = testNow
@@ -278,6 +285,7 @@ func TestWhereCalendar(t *testing.T) {
 }
 
 func TestWhereViews(t *testing.T) {
+	t.Parallel()
 	h, f := whereHarness(t, readmodel.SavedView{Project: "1001", Name: "手元", Where: "local"})
 	h.key("1")
 	if h.m.list.where != whereLocal {
@@ -321,6 +329,7 @@ func TestWhereViews(t *testing.T) {
 }
 
 func TestWhereViewWithoutWhereIsAll(t *testing.T) {
+	t.Parallel()
 	h, _ := whereHarness(t, readmodel.SavedView{Project: "1001", Name: "ふつう"})
 	h.chooseWhere(whereLocal)
 	h.key("1")

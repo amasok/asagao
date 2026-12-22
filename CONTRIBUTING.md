@@ -11,7 +11,7 @@ You need Go (the version in `go.mod`) and, to check the specs, Node.js 20.19 or 
 ```sh
 gofmt -l ./cmd ./internal        # must print nothing; run gofmt -w before committing
 go build ./... && go vet ./...
-go test -race ./...
+go test -race ./internal/<pkg>/   # the packages you changed; CI runs them all
 npm ci --ignore-scripts          # once: installs OpenSpec, used only in development
 npm run -s spec:validate         # when you change openspec/
 ```
@@ -56,7 +56,7 @@ Use the same words as the MCP server's descriptions.
 
 ## CI
 
-CI runs on pull requests (ubuntu): `go vet`, `go test`, govulncheck, the spec validation and the script tests. It also runs for changes to `README.md`, `README.ja.md` and `docs/`, because the documents are checked against the code. On `main` it runs once a week (on ubuntu and macOS) and by hand, so the CI badge shows the result of the latest weekly run.
+CI runs on pull requests (ubuntu): `go vet`, `go test -race`, govulncheck, the spec validation and the script tests. It also runs for changes to `README.md`, `README.ja.md` and `docs/`, because the documents are checked against the code. Packages that did not change reuse their last passing result. It also runs on `main` after a merge (ubuntu; this fills the cache the next pull requests use), and once a week and by hand on ubuntu and macOS, where every test runs afresh.
 
 ## Releases
 

@@ -52,6 +52,7 @@ func (h *harness) assertInRange() {
 // Real two-level rows: ) visits every group start once, ( visits them back, no sticking,
 // and every stop is a selectable row.
 func TestJumpGroupRealNestedWalk(t *testing.T) {
+	t.Parallel()
 	h := jumpNestedHarness(t)
 	h.m.list.cursor = h.m.nextTaskRow(0, 1)
 	starts := h.m.groupStarts()
@@ -82,6 +83,7 @@ func TestJumpGroupRealNestedWalk(t *testing.T) {
 // Collapsed parents and children, mixed with open ones: still no sticking, and a
 // collapsed group is a stop on its own header.
 func TestJumpGroupRealNestedCollapsedMix(t *testing.T) {
+	t.Parallel()
 	h := jumpNestedHarness(t)
 	h.m.selectInList("t2")
 	h.key("-") // collapse 進行中 (child)
@@ -126,6 +128,7 @@ func TestJumpGroupRealNestedCollapsedMix(t *testing.T) {
 
 // Everything collapsed (parents only): each parent header is a stop.
 func TestJumpGroupAllParentsCollapsed(t *testing.T) {
+	t.Parallel()
 	h := jumpNestedHarness(t)
 	h.key("_")
 	h.key("_")
@@ -141,6 +144,7 @@ func TestJumpGroupAllParentsCollapsed(t *testing.T) {
 
 // The inbox: dates are the groups, the note above is not, and ( / ) never land on a note.
 func TestJumpGroupInbox(t *testing.T) {
+	t.Parallel()
 	h, _ := inboxHarness(t, store.InboxState{Status: store.InboxOK})
 	h.key("h", "j", "l")
 	if h.m.currentScope().kind != scopeInbox {
@@ -164,6 +168,7 @@ func TestJumpGroupInbox(t *testing.T) {
 
 // A note row on top (inbox notice) is never a group and never a stop.
 func TestJumpGroupNoteOnTop(t *testing.T) {
+	t.Parallel()
 	rows := []row{
 		{header: "お知らせ", note: true},
 		{header: "今日", key: "d1"}, taskRow("a"), taskRow("b"),
@@ -184,6 +189,7 @@ func TestJumpGroupNoteOnTop(t *testing.T) {
 
 // Edge cursors: empty list, cursor on a header, on the last row, out of range.
 func TestJumpGroupEdges(t *testing.T) {
+	t.Parallel()
 	h := listWith(t, nil, 0)
 	h.key("(", ")")
 	if h.m.list.cursor != 0 {
@@ -213,6 +219,7 @@ func TestJumpGroupEdges(t *testing.T) {
 
 // While searching, headers are gone (or the rows are filtered): ( / ) stay in range.
 func TestJumpGroupDuringSearch(t *testing.T) {
+	t.Parallel()
 	h := jumpNestedHarness(t)
 	h.key("/")
 	h.key("t", "1")
@@ -232,6 +239,7 @@ func TestJumpGroupDuringSearch(t *testing.T) {
 
 // Headers in a row share one start, listed once.
 func TestGroupStartsDedupe(t *testing.T) {
+	t.Parallel()
 	rows := []row{
 		{header: "A", key: "a"}, {header: "A1", key: "a/1", level: 1}, taskRow("a1"),
 		{header: "B", key: "b", empty: true},
@@ -245,6 +253,7 @@ func TestGroupStartsDedupe(t *testing.T) {
 // A header that has no selectable row below it before the end (stale shape) does not
 // produce a start past the end.
 func TestJumpGroupTrailingHeader(t *testing.T) {
+	t.Parallel()
 	rows := []row{{header: "A", key: "a"}, taskRow("a1"), {header: "B", key: "b"}}
 	h := listWith(t, rows, 1)
 	if s := h.m.groupStarts(); !slices.Equal(s, []int{1}) {
@@ -256,6 +265,7 @@ func TestJumpGroupTrailingHeader(t *testing.T) {
 
 // [keys] binding 0 / $ / ( / ) to actions: the action wins and nothing moves.
 func TestNavKeysBoundToActionsWin(t *testing.T) {
+	t.Parallel()
 	// find an action id to bind
 	ids := ActionIDs()
 	if len(ids) == 0 {
@@ -285,6 +295,7 @@ func TestNavKeysBoundToActionsWin(t *testing.T) {
 // Board: a row past the end of the target column shrinks to its card count; an empty
 // column leaves the row in range; nothing is queued.
 func TestBoardEndColumnsShrinkRow(t *testing.T) {
+	t.Parallel()
 	st := manyTasksStore(t, 6)
 	h := projectHarness(t, st, nil)
 	h.key("v")
@@ -323,6 +334,7 @@ func TestBoardEndColumnsShrinkRow(t *testing.T) {
 
 // Board with an empty last column: $ lands there with row 0 and nothing is selected.
 func TestBoardEndColumnEmpty(t *testing.T) {
+	t.Parallel()
 	// the fixture's board has no empty column when grouped by a field with all cards, so
 	// move every card out of the last column by emptying the first-level rows in place.
 	st := manyTasksStore(t, 3)

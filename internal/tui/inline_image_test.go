@@ -21,7 +21,8 @@ import (
 const realNotesHTML = `<body>説明です<img src="https://asanausercontent.com/us1/assets/1200000000000000/1220507679870013/abcdef0123456789?e=1763100000&amp;v=0&amp;t=signature" data-asana-gid="1220507679870013" data-asana-type="attachment" data-src-height="230" data-src-width="406" data-thumbnail-url="https://asanausercontent.com/us1/assets/1200000000000000/1220507679870013/thumb?e=1&amp;v=0&amp;t=x" alt="スクリーンショット 2026-11-13 15.53.03.png" style="display:block;max-width:100%;margin-left:auto;margin-right:auto" />後ろの文</body>`
 
 func TestInlineImageFromSignedURL(t *testing.T) {
-	st := fixtureStore(t) // also points XDG_CACHE_HOME at a temporary directory
+	isolateDirs(t) // the image is where the cache downloads it
+	st := fixtureStore(t)
 	cache := os.Getenv("XDG_CACHE_HOME")
 	ctx := context.Background()
 	name := "スクリーンショット 2026-11-13 15.53.03.png"

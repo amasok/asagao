@@ -17,6 +17,7 @@ import (
 // The editor reports an error (or never starts): editorOpen goes down, and what arrived
 // meanwhile is asked about.
 func TestArriveAttackEditorErrorLowersEditorOpen(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	var done func(error) tea.Msg
 	h.m.deps.RunEditor = func(path string, d func(error) tea.Msg) tea.Cmd {
@@ -50,6 +51,7 @@ func TestArriveAttackEditorErrorLowersEditorOpen(t *testing.T) {
 
 // The keys after moving do not reach the old operations (c completes, enter, d, x, clicks).
 func TestArriveAttackSettleLeaks(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"x", "c", "d", "enter", "a", "e", "y", "space", "n", "/", "@"} {
 		h, c := arriveHarness(t, viewsStore(t))
 		h.arrive(cliOpen(StartAt{Task: "601"}))
@@ -77,6 +79,7 @@ func TestArriveAttackSettleLeaks(t *testing.T) {
 // The question's own settle: the key typed within 0.4s is dropped, whatever it is; any
 // key but y declines and moves nowhere.
 func TestArriveAttackAskKeys(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"enter", "esc", "Y", "n", " ", "x"} {
 		h, c := arriveHarness(t, viewsStore(t))
 		h.m.editorOpen = true
@@ -96,6 +99,7 @@ func TestArriveAttackAskKeys(t *testing.T) {
 
 // The edges of each time.
 func TestArriveAttackBoundaries(t *testing.T) {
+	t.Parallel()
 	open := func(h *harness, req OpenRequest) string { return h.arrive(req) }
 	// late: 1500ms is not late, 1501ms is
 	h, c := arriveHarness(t, viewsStore(t))
@@ -157,6 +161,7 @@ func TestArriveAttackBoundaries(t *testing.T) {
 
 // A sender that lies about itself.
 func TestArriveAttackFrom(t *testing.T) {
+	t.Parallel()
 	bad := []string{"cli\n", "cli ", " cli", "CLI", "mcp:", "mcp: ", "mcp:\t", "mcp:a\rb", "mcp:" + strings.Repeat("a", maxFromName+1),
 		"mcp:a‮b", "mcp:\x9b2J", "mcp:\x00", "mcp\n", "MCP:x", "cli:", "mcp::"}
 	for _, from := range bad[:len(bad)-1] {
@@ -188,6 +193,7 @@ func TestArriveAttackFrom(t *testing.T) {
 
 // What is held shows only safe text, however long.
 func TestArriveAttackFooterSafe(t *testing.T) {
+	t.Parallel()
 	h, _ := arriveHarness(t, viewsStore(t))
 	long := strings.Repeat("プ", 80)
 	h.arrive(agentOpen("claude", StartAt{Project: long}))
@@ -208,6 +214,7 @@ func TestArriveAttackFooterSafe(t *testing.T) {
 // What was held is replaced by a newer one (agent over cli, cli over agent), and an agent's
 // place never turns into a question once what was written closed.
 func TestArriveAttackReplace(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.m.search.active = true
 	h.arrive(cliOpen(StartAt{Task: "601"}))
@@ -249,6 +256,7 @@ func TestArriveAttackReplace(t *testing.T) {
 
 // ctrl+o typed into something being written is the input's, not a move.
 func TestArriveAttackCtrlOWhileWriting(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.arrive(agentOpen("claude", StartAt{Task: "601"}))
 	c.add(time.Second)
@@ -262,6 +270,7 @@ func TestArriveAttackCtrlOWhileWriting(t *testing.T) {
 // --approval: every key that decides is dropped for a second; nothing is approved,
 // discarded or opened; once it has passed, a still does not approve what was not chosen.
 func TestArriveAttackApprovalKeys(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"a", "enter", "d", "x", "e", "y", "space"} {
 		h, st := splitHarness(t, 140, 40)
 		h.key("esc")
@@ -307,6 +316,7 @@ func TestArriveAttackApprovalKeys(t *testing.T) {
 
 // An approval's value that is not an ID alone is refused whatever else is set.
 func TestArriveAttackApprovalValues(t *testing.T) {
+	t.Parallel()
 	h, _ := arriveHarness(t, viewsStore(t))
 	for _, id := range []string{tuiApvID + "\n", " " + tuiApvID, strings.ToUpper(tuiApvID), tuiApvID + "#0", tuiApvID + "#1", tuiApvID + "\x1b", "apv_" + strings.Repeat("a", 500)} {
 		if got := h.arrive(OpenRequest{From: "cli", Approval: id}); got != OpenBadTarget {
@@ -321,6 +331,7 @@ func TestArriveAttackApprovalValues(t *testing.T) {
 // An approval opened for moving is held while the user writes an approval's change, and
 // the draft is kept.
 func TestArriveAttackApprovalDraftKept(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 140, 40)
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now

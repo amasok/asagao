@@ -42,6 +42,7 @@ func sidebarAwaitingCount(t *testing.T, h *harness) int {
 // sidebar's count goes down after the sync, not at the tick; a new question by an agent
 // counts at the tick.
 func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Hour))
@@ -94,6 +95,7 @@ func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
 
 // The list when the sync takes a row off: the list is read again too.
 func TestAwaitingAttackListAfterSync(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Hour))
@@ -151,6 +153,7 @@ func awaitingOrder(h *harness) []string {
 }
 
 func TestAwaitingAttackOrderAndCursor(t *testing.T) {
+	t.Parallel()
 	h, _, g := threeQuestions(t)
 	h.openScopeKind(scopeDeskAwaiting)
 	if got := strings.Join(awaitingOrder(h), ","); got != "task-b,task-a,task-c" {
@@ -205,6 +208,7 @@ func mustStore(t *testing.T, h *harness) *store.Store {
 
 // No task operation in 返事待ち: x, e, space and the like do nothing to the task.
 func TestAwaitingAttackNoTaskOperations(t *testing.T) {
+	t.Parallel()
 	h, _, g := threeQuestions(t)
 	h.openScopeKind(scopeDeskAwaiting)
 	for _, k := range []string{"x", "e", "D", "d", "n", "m", "t", "a", "A", "#", "X", "space"} {
@@ -231,6 +235,7 @@ func TestAwaitingAttackNoTaskOperations(t *testing.T) {
 // Hostile text in the name, the comment and the writer is not drawn as controls, and no
 // line is wider than the screen at any width.
 func TestAwaitingAttackHostileAndWidth(t *testing.T) {
+	t.Parallel()
 	const host = "a\x1b[31mb\x07c\x00d\re\nf\x9bg\u202eh\x1b]0;title\x07"
 	task := readmodel.TaskSummary{GID: "desk:00000000000000a1", Name: host + "名前" + strings.Repeat("長い", 40), Place: localgid.PlaceDesk,
 		AwaitingReply: true, AwaitingReplyAt: testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)}
@@ -277,6 +282,7 @@ func TestAwaitingAttackHostileAndWidth(t *testing.T) {
 
 // With the real store: names and comments with controls, from an agent.
 func TestAwaitingAttackHostileFromStore(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Hour))
@@ -306,6 +312,7 @@ func TestAwaitingAttackHostileFromStore(t *testing.T) {
 
 // The marks of a row with a task being sent or maybe in Asana, narrow and wide.
 func TestAwaitingAttackRowMarksWithSendingAndMaybe(t *testing.T) {
+	t.Parallel()
 	h, _, _ := awaitingHarness(t, 140)
 	today := testNow.Format(time.DateOnly)
 	at := testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)
@@ -359,6 +366,7 @@ func TestAwaitingAttackRowMarksWithSendingAndMaybe(t *testing.T) {
 
 // An Asana task's row with the mark, at every width and selected.
 func TestAwaitingAttackAsanaRowWidth(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	for _, w := range []int{20, 30, 40, 60, 80, 100} {
 		h.send(tea.WindowSizeMsg{Width: w, Height: 30})

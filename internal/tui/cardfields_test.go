@@ -163,6 +163,7 @@ func (h *harness) shiftKey(up bool) {
 // in that order. Choosing adds a field last; taking all off leaves none; the default comes
 // back with "最初の表示に戻す", which forgets the choice.
 func TestCardFieldsChooseAndReset(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	t1 := h.taskByGID("t1")
 	if got := t1.fields(); got != "[高]" {
@@ -237,6 +238,7 @@ func TestCardFieldsChooseAndReset(t *testing.T) {
 
 // A field no longer of the project is not shown, and is dropped from the next choice.
 func TestCardFieldsGoneField(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	if err := st.SetCardFields(context.Background(), "p1", `{"fields":["999","102"]}`); err != nil {
 		t.Fatal(err)
@@ -256,6 +258,7 @@ func TestCardFieldsGoneField(t *testing.T) {
 // The stored form (design.md 3 章): columns in their order, [] for none, an older asagao's
 // fields as the three words and the fields, what is unknown or of another form dropped.
 func TestParseCardFields(t *testing.T) {
+	t.Parallel()
 	many := make([]string, 31)
 	for i := range many {
 		many[i] = fmt.Sprintf(`"%d"`, 100+i)
@@ -306,6 +309,7 @@ func TestParseCardFields(t *testing.T) {
 
 // formatCardFields writes the fields' ids too, in the items' order.
 func TestFormatCardFields(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		items []string
 		want  string
@@ -328,6 +332,7 @@ func TestFormatCardFields(t *testing.T) {
 // What is shown (design.md 2 章): the project's choice, else the default; a field the
 // project no longer has is left out.
 func TestShownItems(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	if got := h.m.shownItems(); !slices.Equal(got, withWords("101")) {
 		t.Fatalf("default %v", got)
@@ -349,6 +354,7 @@ func TestShownItems(t *testing.T) {
 // A read of the tasks started before a change (or during its write) does not bring the
 // older choice back; three quick changes write the third last.
 func TestCardFieldsStaleReadAndQueuedWrites(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
 	w1 := m.setCardFields("p1", cardChoice{items: fieldItems("102")})
@@ -387,6 +393,7 @@ func TestCardFieldsStaleReadAndQueuedWrites(t *testing.T) {
 // A GitHub Project's fields can be chosen (none shown before; tags are "ラベル"); a choice
 // is [値], another 名前:値, on the framed card and after the one-line card's name.
 func TestCardFieldsGitHub(t *testing.T) {
+	t.Parallel()
 	h, st, _ := newGitHubHarness(t, 160, 40)
 	h.openGitHubProject("amasok/1")
 	h.key("v")
@@ -447,6 +454,7 @@ func TestCardFieldsGitHub(t *testing.T) {
 
 // The fields read for another project (moved meanwhile) are not shown.
 func TestCardFieldsOtherProjectDropped(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.m.showCardFields(cardFieldsMsg{project: "p2"})
 	if h.m.picker != nil {
@@ -458,6 +466,7 @@ func TestCardFieldsOtherProjectDropped(t *testing.T) {
 // fields; the automatic width item is shown on the board when a width is chosen (not on
 // the list), and choosing it goes back to automatic.
 func TestCardFieldsLocalProjectAndWidth(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.m.board.colW = boardColumnWidths[1]
 	h.m.showCardFields(cardFieldsMsg{project: "p1", state: app.CardFieldsNone})
@@ -483,6 +492,7 @@ func TestCardFieldsLocalProjectAndWidth(t *testing.T) {
 
 // The list opens the chooser too; My Tasks does not (nor its menu).
 func TestCardFieldsOnTheList(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.key("v") // back to the list
 	if h.m.boardActive() {
@@ -512,6 +522,7 @@ func TestCardFieldsOnTheList(t *testing.T) {
 // others in the fixed order; taking one off the default writes the rest in the default's
 // order.
 func TestCardFieldsToggleOrder(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	h.key(`"`)
 	h.cursorToCardField("due")
@@ -535,6 +546,7 @@ func TestCardFieldsToggleOrder(t *testing.T) {
 // ends, not an item not shown, not while searched; each move is written, the last one
 // stays.
 func TestCardFieldsOrderKeys(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	h.key(`"`)
 	h.cursorToCardField("field:101")
@@ -596,6 +608,7 @@ func TestCardFieldsOrderKeys(t *testing.T) {
 // A shown field the chooser does not list (its fields not fetched) is passed over: K moves
 // past the next row seen.
 func TestCardFieldsOrderKeysPastUnlisted(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	stored := cardChoice{items: []string{"due", "field:999", "tags"}}
 	h.run(h.m.setCardFields("p1", stored))
@@ -619,6 +632,7 @@ func TestCardFieldsOrderKeysPastUnlisted(t *testing.T) {
 
 // J・K do nothing in another chooser.
 func TestCardFieldsOrderKeysOtherChooser(t *testing.T) {
+	t.Parallel()
 	h, st := cardFieldHarness(t)
 	h.m.picker = &picker{kind: pickTags, items: []pickerItem{{label: "a", value: "a", checked: true}, {label: "b", value: "b", checked: true}}, cursor: 1}
 	h.key("K")
@@ -630,6 +644,7 @@ func TestCardFieldsOrderKeysOtherChooser(t *testing.T) {
 // The board's cards follow what is shown: the assignee, the due date and the tags left
 // out when not shown (on the one-line card the due date too), the fields in their order.
 func TestCardFieldsBoardShows(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t))
 	h.key("v")
@@ -670,6 +685,7 @@ func TestCardFieldsBoardShows(t *testing.T) {
 
 // The fields of the card's field line are in the items' order.
 func TestCardFieldsFieldOrder(t *testing.T) {
+	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.run(h.m.setCardFields("p1", cardChoice{items: fieldItems("103", "101", "102")}))
 	if got := h.taskByGID("t1").fields(); got != "メモ:急ぎ [高] 見積:3" {

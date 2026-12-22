@@ -42,6 +42,7 @@ func editWhile(t *testing.T, h *harness, name string, during func(), edit func(s
 // Whatever happens to a local task while it is open in the editor, what was typed is in
 // the store or in a file the status line names: never lost.
 func TestDeskAttackEditorNeverLosesTyping(t *testing.T) {
+	t.Parallel()
 	typed := "# 書いた\n\n大事な本文 KEEPME"
 	for _, tc := range []struct {
 		name   string
@@ -77,6 +78,7 @@ func TestDeskAttackEditorNeverLosesTyping(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			st := fixtureStore(t)
 			me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 			memo := me.project("作業メモ")
@@ -124,6 +126,7 @@ func TestDeskAttackEditorNeverLosesTyping(t *testing.T) {
 // Every key pressed on a local task, a local project in the sidebar, and the activity
 // list: no panic, nothing queued for Asana, and no desk: gid goes into the outbox.
 func TestDeskAttackEveryKeyQueuesNothing(t *testing.T) {
+	t.Parallel()
 	keys := []string{}
 	for r := ' '; r <= '~'; r++ {
 		keys = append(keys, string(r))
@@ -131,44 +134,47 @@ func TestDeskAttackEveryKeyQueuesNothing(t *testing.T) {
 	keys = append(keys, "tab", "enter", "esc")
 	for _, view := range []string{"", "v", "vv", "vvv", "vvvv"} {
 		for _, where := range []string{"list", "sidebar", "detail"} {
-			st := fixtureStore(t)
-			deskNotes(t, st)
-			h := deskHarness(t, st, 120, 36)
-			h.m.deps.RunEditor = fakeEditor(t, func(s string) string { return s })
-			h.openDeskProject("作業メモ")
-			for _, v := range view {
-				h.key(string(v))
-			}
-			h.selectTaskNamed("#123 を直す手順")
-			switch where {
-			case "sidebar":
-				h.key("h")
-			case "detail":
-				h.key("l")
-			}
-			for _, k := range keys {
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							t.Errorf("view %q %s: key %q panicked: %v", view, where, k, r)
-						}
-					}()
-					before := len(h.ops())
-					h.key(k)
-					// Leave whatever it opened.
-					h.key("esc", "esc")
-					if h.m.picker != nil {
+			t.Run(fmt.Sprintf("%q %s", view, where), func(t *testing.T) {
+				t.Parallel()
+				st := fixtureStore(t)
+				deskNotes(t, st)
+				h := deskHarness(t, st, 120, 36)
+				h.m.deps.RunEditor = fakeEditor(t, func(s string) string { return s })
+				h.openDeskProject("作業メモ")
+				for _, v := range view {
+					h.key(string(v))
+				}
+				h.selectTaskNamed("#123 を直す手順")
+				switch where {
+				case "sidebar":
+					h.key("h")
+				case "detail":
+					h.key("l")
+				}
+				for _, k := range keys {
+					func() {
+						defer func() {
+							if r := recover(); r != nil {
+								t.Errorf("view %q %s: key %q panicked: %v", view, where, k, r)
+							}
+						}()
+						before := len(h.ops())
+						h.key(k)
+						// Leave whatever it opened.
 						h.key("esc", "esc")
-					}
-					for _, op := range h.ops() {
-						b, _ := json.Marshal(op)
-						if strings.Contains(string(b), "desk:") {
-							t.Fatalf("view %q %s: key %q queued %s", view, where, k, b)
+						if h.m.picker != nil {
+							h.key("esc", "esc")
 						}
-					}
-					_ = before
-				}()
-			}
+						for _, op := range h.ops() {
+							b, _ := json.Marshal(op)
+							if strings.Contains(string(b), "desk:") {
+								t.Fatalf("view %q %s: key %q queued %s", view, where, k, b)
+							}
+						}
+						_ = before
+					}()
+				}
+			})
 		}
 	}
 }
@@ -176,54 +182,58 @@ func TestDeskAttackEveryKeyQueuesNothing(t *testing.T) {
 // Narrow and low terminals: no panic, no line wider than the screen, no more lines than
 // the height, in every view and for the dialogs of the desk.
 func TestDeskAttackNarrowAndLow(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{40, 24}, {30, 12}, {20, 10}, {40, 6}, {80, 5}, {40, 8}} {
 		w, hgt := size[0], size[1]
 		for _, view := range []string{"", "v", "vv", "vvv"} {
-			st := fixtureStore(t)
-			deskNotes(t, st)
-			agent := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Minute))
-			agent.project("とても長いプロジェクト名とても長いプロジェクト名とても長いプロジェクト名")
-			h := deskHarness(t, st, w, hgt)
-			check := func(what string) {
-				t.Helper()
-				defer func() {
-					if r := recover(); r != nil {
-						t.Fatalf("%dx%d view %q %s: panic %v", w, hgt, view, what, r)
+			t.Run(fmt.Sprintf("%dx%d %q", w, hgt, view), func(t *testing.T) {
+				t.Parallel()
+				st := fixtureStore(t)
+				deskNotes(t, st)
+				agent := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Minute))
+				agent.project("とても長いプロジェクト名とても長いプロジェクト名とても長いプロジェクト名")
+				h := deskHarness(t, st, w, hgt)
+				check := func(what string) {
+					t.Helper()
+					defer func() {
+						if r := recover(); r != nil {
+							t.Fatalf("%dx%d view %q %s: panic %v", w, hgt, view, what, r)
+						}
+					}()
+					s := h.m.render()
+					lines := strings.Split(ansi.Strip(s), "\n")
+					if len(lines) > hgt {
+						t.Errorf("%dx%d view %q %s: %d lines", w, hgt, view, what, len(lines))
 					}
-				}()
-				s := h.m.render()
-				lines := strings.Split(ansi.Strip(s), "\n")
-				if len(lines) > hgt {
-					t.Errorf("%dx%d view %q %s: %d lines", w, hgt, view, what, len(lines))
-				}
-				for _, l := range lines {
-					if ansi.StringWidth(l) > w {
-						t.Errorf("%dx%d view %q %s: a line is %d wide: %q", w, hgt, view, what, ansi.StringWidth(l), l)
-						break
+					for _, l := range lines {
+						if ansi.StringWidth(l) > w {
+							t.Errorf("%dx%d view %q %s: a line is %d wide: %q", w, hgt, view, what, ansi.StringWidth(l), l)
+							break
+						}
 					}
 				}
-			}
-			check("start")
-			h.openDeskProject("作業メモ")
-			for _, v := range view {
-				h.key(string(v))
-			}
-			check("project")
-			h.selectTaskNamed("#123 を直す手順")
-			check("task")
-			h.key("l")
-			check("detail")
-			h.key("h")
-			h.tick()
-			check("after a tick")
-			for _, k := range []string{"~", "u", "^", " ", "?", "d", "Z", "x"} {
-				h.key(k)
-				check("key " + k)
-				h.key("esc")
-				h.key("esc")
-			}
-			h.openDeskActivity()
-			check("activity")
+				check("start")
+				h.openDeskProject("作業メモ")
+				for _, v := range view {
+					h.key(string(v))
+				}
+				check("project")
+				h.selectTaskNamed("#123 を直す手順")
+				check("task")
+				h.key("l")
+				check("detail")
+				h.key("h")
+				h.tick()
+				check("after a tick")
+				for _, k := range []string{"~", "u", "^", " ", "?", "d", "Z", "x"} {
+					h.key(k)
+					check("key " + k)
+					h.key("esc")
+					h.key("esc")
+				}
+				h.openDeskActivity()
+				check("activity")
+			})
 		}
 	}
 }
@@ -231,6 +241,7 @@ func TestDeskAttackNarrowAndLow(t *testing.T) {
 // A confirmation open on the screen stays through the 2-second reads, and what an agent
 // changes in the meantime is told after it, not instead of it.
 func TestDeskAttackTickKeepsDialog(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	_, task := deskNotes(t, st)
 	agent := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Minute))
@@ -261,39 +272,43 @@ func TestDeskAttackTickKeepsDialog(t *testing.T) {
 // Local and Asana tasks marked together, then every key: nothing about a local task is
 // queued for Asana, and an Asana-only change reaches only the Asana tasks.
 func TestDeskAttackMixedMarksEveryKey(t *testing.T) {
+	t.Parallel()
 	keys := []string{}
 	for r := ' '; r <= '~'; r++ {
 		keys = append(keys, string(r))
 	}
 	for _, k := range keys {
-		st := fixtureStore(t)
-		me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
-		memo := me.project("作業メモ")
-		l1 := me.task(desk.NewTask{ProjectGID: memo, Name: "ソファの寸法メモ"})
-		l2 := me.task(desk.NewTask{ProjectGID: memo, Name: "ソファの色メモ"})
-		h := deskHarness(t, st, 160, 40)
-		h.m.deps.RunEditor = fakeEditor(t, func(s string) string { return s })
-		h.key("/")
-		h.typeText("ソファ")
-		h.key("enter")
-		h.markRows("t1", l1, l2)
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					t.Errorf("key %q panicked: %v", k, r)
-				}
-			}()
-			h.key(k)
-			h.key("y") // a confirmation, if one was asked
+		t.Run(fmt.Sprintf("%q", k), func(t *testing.T) {
+			t.Parallel()
+			st := fixtureStore(t)
+			me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
+			memo := me.project("作業メモ")
+			l1 := me.task(desk.NewTask{ProjectGID: memo, Name: "ソファの寸法メモ"})
+			l2 := me.task(desk.NewTask{ProjectGID: memo, Name: "ソファの色メモ"})
+			h := deskHarness(t, st, 160, 40)
+			h.m.deps.RunEditor = fakeEditor(t, func(s string) string { return s })
+			h.key("/")
+			h.typeText("ソファ")
 			h.key("enter")
-			h.key("esc", "esc")
-		}()
-		for _, op := range h.ops() {
-			b, _ := json.Marshal(op)
-			if strings.Contains(string(b), "desk:") || op.TaskGID == l1 || op.TaskGID == l2 {
-				t.Errorf("key %q queued %s", k, b)
+			h.markRows("t1", l1, l2)
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("key %q panicked: %v", k, r)
+					}
+				}()
+				h.key(k)
+				h.key("y") // a confirmation, if one was asked
+				h.key("enter")
+				h.key("esc", "esc")
+			}()
+			for _, op := range h.ops() {
+				b, _ := json.Marshal(op)
+				if strings.Contains(string(b), "desk:") || op.TaskGID == l1 || op.TaskGID == l2 {
+					t.Errorf("key %q queued %s", k, b)
+				}
 			}
-		}
+		})
 	}
 }
 
@@ -301,6 +316,7 @@ func TestDeskAttackMixedMarksEveryKey(t *testing.T) {
 // task once; and a task an agent already deleted is not deleted again by the TUI's
 // confirmation (it says so and nothing breaks).
 func TestDeskAttackDeleteRestoreTwice(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	_, task := deskNotes(t, st)
 	agent := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Minute))
@@ -364,6 +380,7 @@ func TestDeskAttackDeleteRestoreTwice(t *testing.T) {
 // What the TUI itself changes is never told as the AI's, also when another TUI of the
 // user writes, and an agent's change is told once.
 func TestDeskAttackOwnChangesAreNotAI(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	deskNotes(t, st)
 	other := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Minute))

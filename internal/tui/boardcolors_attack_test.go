@@ -53,6 +53,7 @@ func tagSets() map[string]*readmodel.TaskSummary {
 // Whatever the width, height, tags and terminal, every line of a card is as wide as the
 // card, the card is as high as cardHeight says, and no row is wider than cw.
 func TestAttackCardTagsGeometry(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, noColor := range []bool{false, true} {
 		m.noColor = noColor
@@ -96,6 +97,7 @@ func TestAttackCardTagsGeometry(t *testing.T) {
 // With 10 or more tags the +n has two digits: it is still counted in the width, and the
 // number is the number really left out.
 func TestAttackCardMoreDigits(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, noColor := range []bool{false, true} {
 		m.noColor = noColor
@@ -132,6 +134,7 @@ func TestAttackCardMoreDigits(t *testing.T) {
 // An empty name between the tags does not shift the colors: a color is the color of its
 // own tag, not of the one next to it.
 func TestAttackTagColorsKeepIndexOverEmptyNames(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"", "aa", "", "bb"}, TagColors: []string{"red", "blue", "green", "yellow"}}
 	got := strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
@@ -149,6 +152,7 @@ func TestAttackTagColorsKeepIndexOverEmptyNames(t *testing.T) {
 // A tag with a long name, a wide character or an emoji is cut by width, not by byte, and
 // never in the middle of a character.
 func TestAttackWideTagNames(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, noColor := range []bool{false, true} {
 		m.noColor = noColor
@@ -174,6 +178,7 @@ func (k cardRowKind) String() string { return fmt.Sprintf("kind%d", int(k)) }
 // Without colors a chip is #name (one wider than the name), so "#abc #def" (9) shares a
 // line in 9 columns, where colored chips (" abc " and " def ", 11) do not.
 func TestAttackNoColorPacksTighter(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"abc", "def"}}
 	m.noColor = true
@@ -190,6 +195,7 @@ func TestAttackNoColorPacksTighter(t *testing.T) {
 // decided the same way; in any case both are correct: #names, one space apart, no color
 // sequences.
 func TestAttackNoColorHasNoSGRInChips(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	m.Update(tea.ColorProfileMsg{Profile: colorprofile.NoTTY})
 	if !m.noColor {
@@ -211,6 +217,7 @@ func TestAttackNoColorHasNoSGRInChips(t *testing.T) {
 // any task are not marks. Checked in both languages, at every width and height (wrapped,
 // cut with …, or back to one line).
 func TestAttackNameSpansOnlyOnMarks(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 		m.lang = lang
@@ -276,6 +283,7 @@ func getBadge(m *Model, task *readmodel.TaskSummary) string {
 // A name holding the mark's own text is not colored where it is not the mark: for an
 // approval whose name is [承認待ち], the span is the badge after the name, not the name.
 func TestAttackApprovalNameLooksLikeMark(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "[承認待ち]", ResourceSubtype: "approval"}
 	name, spans := m.cardName(task)
@@ -296,6 +304,7 @@ func TestAttackApprovalNameLooksLikeMark(t *testing.T) {
 // Strings from Asana (tag names, color names, names) hold escapes: the drawn lines hold no
 // escape but SGR, and a color name is never shown.
 func TestAttackEscapesFromAsana(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	evil := []string{
 		"\x1b[31mred\x1b[0m", "\x1b]0;title\x07x", "a\x1b", "\x9b31mx", "x\x00y", "\x07bell", "tab\tx", "a\r\nb", "\x1bP1$r\x1b\\x", "\x1b[2J",
@@ -319,6 +328,7 @@ func TestAttackEscapesFromAsana(t *testing.T) {
 // A color name that is not in the table makes a gray chip; the name itself never reaches
 // the screen, not even as part of an SGR.
 func TestAttackUnknownColorNameNotShown(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, c := range []string{"plaid", "#ff0000", "rgb(1,2,3)", "red;1", "\x1b[41m", "RED ", "../../x", "38;2;1;2;3"} {
 		task := &readmodel.TaskSummary{Name: "n", Tags: []string{"tag"}, TagColors: []string{c}}
@@ -342,6 +352,7 @@ func TestAttackUnknownColorNameNotShown(t *testing.T) {
 // A done or sending card has no colored chips, the marks stay readable, and the height does
 // not change with the state.
 func TestAttackFadedCardKeepsShape(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for name, task := range tagSets() {
 		base := m.cardHeight(task, 14, 20)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestLongDueAttack(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ on, want string }{
 		{"2031-02-28", "2031/02/28(金)"},
 		{"1999-12-31", "1999/12/31(金)"},
@@ -29,6 +30,7 @@ func TestLongDueAttack(t *testing.T) {
 
 // Collapsing every section of a project that has tasks must not say the list is empty.
 func TestCollapsedSectionsDoNotSayEmpty(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("h", "j", "j", "j", "j", "j", "enter")
 	if h.m.listOnlyHeaders() {
@@ -48,6 +50,7 @@ func TestCollapsedSectionsDoNotSayEmpty(t *testing.T) {
 // Sections without a task and a window too short for the reason: no panic, the pane keeps
 // its height, in the list and in the timeline, English too.
 func TestEmptySectionsShortWindow(t *testing.T) {
+	t.Parallel()
 	for _, hgt := range []int{6, 8, 10, 12, 30} {
 		for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 			h := newHarness(t, 100, hgt)
@@ -75,6 +78,7 @@ func TestEmptySectionsShortWindow(t *testing.T) {
 // The reason is not given when other lists hold only non-task rows with tasks absent from
 // them being normal (the notification list with rows, the desk lists).
 func TestEmptyReasonNotOnOtherLists(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 40)
 	for i := range h.m.scopes {
 		h.m.scopeCursor = i
@@ -98,6 +102,7 @@ func TestEmptyReasonNotOnOtherLists(t *testing.T) {
 // The zoomed detail with a subtask opened keeps "z / esc"; English says "back" too; the
 // footer is not shown wrong after leaving the zoom.
 func TestZoomFooterSubtaskAndEnglish(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 40)
 	h.m.lang = i18n.En
 	h.key("G", "z")
@@ -119,6 +124,7 @@ func TestZoomFooterSubtaskAndEnglish(t *testing.T) {
 
 // The calendar's rule reaches the right edge at narrow widths too, and never goes past it.
 func TestCalendarRuleWidths(t *testing.T) {
+	t.Parallel()
 	for w := 40; w <= 200; w += 7 {
 		h := newHarness(t, w, 40)
 		h.m.mode = viewCalendar

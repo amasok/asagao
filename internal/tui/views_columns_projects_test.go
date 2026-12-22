@@ -11,6 +11,7 @@ import (
 // the chosen view, following the project, giving the view its own choice, saving a new
 // view.
 func TestViewColumnsOtherProjectKept(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		do   func(h *harness)
@@ -34,6 +35,7 @@ func TestViewColumnsOtherProjectKept(t *testing.T) {
 		{"save new", func(h *harness) { h.run(h.m.saveNewView("新")) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			st := viewsStore(t)
 			f := viewsFile(t,
 				readmodel.SavedView{Project: "1001", Name: "X", Columns: []string{"due"}},

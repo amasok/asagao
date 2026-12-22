@@ -49,6 +49,7 @@ func hasCtrlChar(s string) bool {
 // --- 1. overwriting keeps what could not be found ---
 
 func TestAttackViewOverwriteKeepsMissingValues(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	orig := readmodel.SavedView{Project: "1001", Name: "古い", Tags: []string{"2001", "9999", "消えたタグ"},
 		Fields: []string{"3001=高", "8888=x", "知らない項目"}, Assignees: []string{"4002", "7777", "いない人"}, GroupBy: "assignee,field:3999"}
@@ -84,6 +85,7 @@ func TestAttackViewOverwriteKeepsMissingValues(t *testing.T) {
 }
 
 func TestAttackViewOverwriteChangedGroupingIsWritten(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "古い", GroupBy: "assignee,field:3999"})
 	h := viewsHarness(t, st, f)
@@ -102,6 +104,7 @@ func TestAttackViewOverwriteChangedGroupingIsWritten(t *testing.T) {
 
 // "me" that cannot be known (before the first sync) is not lost on overwrite.
 func TestAttackViewOverwriteKeepsMeWhenUnknown(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	if err := st.SetMeGID(context.Background(), ""); err != nil {
 		t.Fatal(err)
@@ -124,6 +127,7 @@ func TestAttackViewOverwriteKeepsMeWhenUnknown(t *testing.T) {
 // --- 2. the CLI changes the file between the picker and the choice ---
 
 func TestAttackViewOverwriteAfterCLIRemoved(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Status: "all"},
@@ -150,6 +154,7 @@ func TestAttackViewOverwriteAfterCLIRemoved(t *testing.T) {
 }
 
 func TestAttackViewOverwriteAfterCLIChanged(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"})
 	h := viewsHarness(t, st, f)
@@ -172,6 +177,7 @@ func TestAttackViewOverwriteAfterCLIChanged(t *testing.T) {
 }
 
 func TestAttackViewDeleteAfterCLIRemoved(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A"},
@@ -195,6 +201,7 @@ func TestAttackViewDeleteAfterCLIRemoved(t *testing.T) {
 }
 
 func TestAttackViewSaveNameTakenMeanwhile(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t)
 	h := viewsHarness(t, st, f)
@@ -219,6 +226,7 @@ func TestAttackViewSaveNameTakenMeanwhile(t *testing.T) {
 }
 
 func TestAttackViewSave21st(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t)
 	h := viewsHarness(t, st, f)
@@ -244,6 +252,7 @@ func TestAttackViewSave21st(t *testing.T) {
 // --- 3. a broken views.toml ---
 
 func TestAttackViewBrokenFiles(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"unknown key":  "[[view]]\nproject = \"1001\"\nname = \"x\"\nunknown = 1\n",
 		"not toml":     "[[view\nname = ",
@@ -299,6 +308,7 @@ func TestAttackViewBrokenFiles(t *testing.T) {
 func litTabs(s string) int { return strings.Count(s, "[") }
 
 func TestAttackViewTwinsOneLit(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	same := readmodel.SavedView{Project: "1001", Mode: "board", Status: "all"}
 	a, b, c := same, same, same
@@ -320,6 +330,7 @@ func TestAttackViewTwinsOneLit(t *testing.T) {
 }
 
 func TestAttackViewNoStarRightAfterSwitchByNamesAndMe(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "名前", Tags: []string{"急ぎ", "確認待ち"}, TagMatch: "all", Fields: []string{"優先度=高"}, Assignees: []string{"me", "Partner"}, GroupBy: "assignee,field:3001"},
@@ -364,6 +375,7 @@ func TestAttackViewNoStarRightAfterSwitchByNamesAndMe(t *testing.T) {
 // --- 5. deleting ---
 
 func TestAttackViewDeleteKeepsStateAndGrouping(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Status: "all", GroupBy: "assignee"},
@@ -406,6 +418,7 @@ func TestAttackViewDeleteKeepsStateAndGrouping(t *testing.T) {
 }
 
 func TestAttackViewDeleteCurrentLightsNothing(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Status: "all"},
@@ -428,6 +441,7 @@ func TestAttackViewDeleteCurrentLightsNothing(t *testing.T) {
 // A deleted view is forgotten as the chosen one: a view of the same name that comes later
 // is not "the view last chosen" (it would show * for a state it was never put into).
 func TestAttackViewDeletedChoiceForgotten(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"})
 	h := viewsHarness(t, st, f)
@@ -449,6 +463,7 @@ func TestAttackViewDeletedChoiceForgotten(t *testing.T) {
 // --- 6. keys ---
 
 func TestAttackViewKeysNoClash(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A"}))
 	for _, mode := range []viewMode{viewList, viewBoard, viewTimeline, viewCalendar} {
@@ -481,6 +496,7 @@ func TestAttackViewKeysNoClash(t *testing.T) {
 }
 
 func TestAttackViewDigitBoundDifferentlyWins(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"})
 	h := attackHarness(t, st, f, func(d *Deps) { d.KeyBindings = map[string][]string{"collapse_all": {"1"}} })
@@ -495,6 +511,7 @@ func TestAttackViewDigitBoundDifferentlyWins(t *testing.T) {
 }
 
 func TestAttackViewDigitsInOtherPanes(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"})
 	chosen := func(h *harness, what string) {
@@ -544,6 +561,7 @@ func TestAttackViewDigitsInOtherPanes(t *testing.T) {
 }
 
 func TestAttackViewNotInMyTasks(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A"}))
 	h.key("h", "g", "l") // My Tasks
@@ -570,29 +588,36 @@ func TestAttackViewNotInMyTasks(t *testing.T) {
 // --- 7. layout ---
 
 func TestAttackViewTabsNeverWiderThanScreen(t *testing.T) {
-	st := viewsStore(t)
+	t.Parallel()
 	var vs []readmodel.SavedView
 	names := []string{"とても長い名前のビューその一", "B", "日本語の名前", "D", "EEEEEEEEEEEEEEEEEEEE", "F", "G", "H", "I", "J", "K", "L"}
 	for _, n := range names {
 		vs = append(vs, readmodel.SavedView{Project: "1001", Name: n, Status: "all", Tags: []string{n}})
 	}
-	h := viewsHarness(t, st, viewsFile(t, vs...))
-	for w := 8; w <= 150; w += 3 {
-		h.send(tea.WindowSizeMsg{Width: w, Height: 30})
-		for d := 1; d <= 9; d++ {
-			h.key(fmt.Sprint(d))
-			s := ansi.Strip(h.m.renderViewTabs())
-			if ansi.StringWidth(s) > w || strings.Contains(s, "\n") {
-				t.Fatalf("width %d digit %d: %d columns: %q", w, d, ansi.StringWidth(s), s)
+	const step, run = 3, 8 * 3 // every third width, eight widths a subtest
+	for from := 8; from <= 150; from += run {
+		t.Run(fmt.Sprint("from ", from), func(t *testing.T) {
+			t.Parallel()
+			h := viewsHarness(t, viewsStore(t), viewsFile(t, vs...))
+			for w := from; w < from+run && w <= 150; w += step {
+				h.send(tea.WindowSizeMsg{Width: w, Height: 30})
+				for d := 1; d <= 9; d++ {
+					h.key(fmt.Sprint(d))
+					s := ansi.Strip(h.m.renderViewTabs())
+					if ansi.StringWidth(s) > w || strings.Contains(s, "\n") {
+						t.Fatalf("width %d digit %d: %d columns: %q", w, d, ansi.StringWidth(s), s)
+					}
+					if w >= 20 && !strings.Contains(s, fmt.Sprintf("[%d ", d)) {
+						t.Fatalf("width %d: the lit tab %d is not visible: %q", w, d, s)
+					}
+				}
 			}
-			if w >= 20 && !strings.Contains(s, fmt.Sprintf("[%d ", d)) {
-				t.Fatalf("width %d: the lit tab %d is not visible: %q", w, d, s)
-			}
-		}
+		})
 	}
 }
 
 func TestAttackViewTabsHintAndArrows(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Status: "all"},
@@ -608,6 +633,7 @@ func TestAttackViewTabsHintAndArrows(t *testing.T) {
 }
 
 func TestAttackViewHeaderHeightWithoutViews(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t, readmodel.SavedView{Project: "1002", Name: "実家のビュー"}))
 	if h.m.headerHeight() != 1 || h.m.renderViewTabs() != "" {
@@ -627,29 +653,33 @@ func TestAttackViewHeaderHeightWithoutViews(t *testing.T) {
 }
 
 func TestAttackViewScreensFitHeight(t *testing.T) {
-	st := viewsStore(t)
-	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"}, readmodel.SavedView{Project: "1001", Name: "B", Mode: "board"})
+	t.Parallel()
 	for _, size := range [][2]int{{140, 30}, {80, 20}, {60, 14}, {40, 12}} {
 		w, hgt := size[0], size[1]
 		for _, mode := range []viewMode{viewList, viewBoard, viewTimeline, viewCalendar} {
-			for _, extra := range []string{"", "?", "!", "space", "`"} {
-				name := fmt.Sprintf("%dx%d mode %v %q", w, hgt, mode, extra)
-				h := viewsHarness(t, st, f)
-				h.send(tea.WindowSizeMsg{Width: w, Height: hgt})
-				h.m.mode = mode
-				h.run(h.m.loadTasks())
-				switch extra {
-				case "space":
-					h.key("space")
-				case "":
-				default:
-					h.key(extra)
+			t.Run(fmt.Sprintf("%dx%d mode %v", w, hgt, mode), func(t *testing.T) {
+				t.Parallel()
+				st := viewsStore(t)
+				f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"}, readmodel.SavedView{Project: "1001", Name: "B", Mode: "board"})
+				for _, extra := range []string{"", "?", "!", "space", "`"} {
+					name := fmt.Sprintf("%dx%d mode %v %q", w, hgt, mode, extra)
+					h := viewsHarness(t, st, f)
+					h.send(tea.WindowSizeMsg{Width: w, Height: hgt})
+					h.m.mode = mode
+					h.run(h.m.loadTasks())
+					switch extra {
+					case "space":
+						h.key("space")
+					case "":
+					default:
+						h.key(extra)
+					}
+					if h.m.headerHeight() != 2 && extra == "" {
+						t.Fatalf("%s: no tabs", name)
+					}
+					screenFits(t, h.screen(), w, hgt, name)
 				}
-				if h.m.headerHeight() != 2 && extra == "" {
-					t.Fatalf("%s: no tabs", name)
-				}
-				screenFits(t, h.screen(), w, hgt, name)
-			}
+			})
 		}
 	}
 }
@@ -657,6 +687,7 @@ func TestAttackViewScreensFitHeight(t *testing.T) {
 // --- 8. moving between projects ---
 
 func TestAttackViewMovingKeepsFilters(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Status: "all", Mode: "board", Tags: []string{"2001"}},
@@ -677,6 +708,7 @@ func TestAttackViewMovingKeepsFilters(t *testing.T) {
 }
 
 func TestAttackViewLoadedAfterMovingIsDropped(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "新居のビュー", Status: "all"})

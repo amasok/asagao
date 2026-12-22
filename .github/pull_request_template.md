@@ -7,7 +7,7 @@
 ## Checklist
 
 - [ ] `gofmt -l ./cmd ./internal` prints nothing
-- [ ] `go build ./... && go vet ./...` and `go test -race ./...` pass
+- [ ] `go build ./... && go vet ./...` and `go test -race` on the changed packages pass (CI runs them all)
 - [ ] A test for each fix, failing without the fix
 - [ ] `npm run -s spec:validate` passes (when `openspec/` changed; a new feature has a design there)
 - [ ] Tests use fake servers, never a real Asana or GitHub

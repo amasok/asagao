@@ -55,6 +55,7 @@ func (h *harness) arrive(req OpenRequest) string {
 }
 
 func TestArriveMovesToTask(t *testing.T) {
+	t.Parallel()
 	h, _ := arriveHarness(t, viewsStore(t))
 	if got := h.arrive(cliOpen(StartAt{Task: "601"})); got != OpenOpened {
 		t.Fatalf("answer %q", got)
@@ -71,6 +72,7 @@ func TestArriveMovesToTask(t *testing.T) {
 }
 
 func TestArriveProjectAndView(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h, _ := arriveHarness(t, st)
 	if got := h.arrive(cliOpen(StartAt{Project: " 新居 "})); got != OpenOpened || h.m.currentProject() != "1001" {
@@ -80,6 +82,7 @@ func TestArriveProjectAndView(t *testing.T) {
 
 // The keys right after moving are dropped: x does not complete the task moved to.
 func TestArriveSettleDropsKeys(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h, c := arriveHarness(t, st)
 	h.arrive(cliOpen(StartAt{Task: "601"}))
@@ -99,6 +102,7 @@ func TestArriveSettleDropsKeys(t *testing.T) {
 
 // A second place within a second of moving is held (no flicker).
 func TestArriveAgainWithinASecondHeld(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.arrive(cliOpen(StartAt{Task: "601"}))
 	c.add(500 * time.Millisecond)
@@ -115,6 +119,7 @@ func TestArriveAgainWithinASecondHeld(t *testing.T) {
 // With tasks marked (and no input open), ctrl+o reaches the shortcuts too: it does not
 // move, and the marks stay.
 func TestArriveCtrlOWhileMarked(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.arrive(cliOpen(StartAt{Task: "601"}))
 	c.add(3 * time.Second)
@@ -132,6 +137,7 @@ func TestArriveCtrlOWhileMarked(t *testing.T) {
 // Bringing the tab to the front (a launcher does it just before open) is not typing: the
 // place opened right after it moves. It is still the TUI's last input for choosing it.
 func TestArriveAfterFocusMoves(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	c.add(10 * time.Second)
 	h.send(tea.FocusMsg{})
@@ -146,6 +152,7 @@ func TestArriveAfterFocusMoves(t *testing.T) {
 
 // What an agent asks is held, the user not writing anything; ctrl+o moves, naming it.
 func TestArriveAgentHeld(t *testing.T) {
+	t.Parallel()
 	h, _ := arriveHarness(t, viewsStore(t))
 	if got := h.arrive(agentOpen("claude", StartAt{Task: "601"})); got != OpenHeld {
 		t.Fatalf("answer %q", got)
@@ -167,6 +174,7 @@ func TestArriveAgentHeld(t *testing.T) {
 
 // A key within 2 seconds: held (a key being typed does not act on the screen replaced).
 func TestArriveWhileTypingHeld(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.key("j")
 	c.add(1500 * time.Millisecond)
@@ -181,6 +189,7 @@ func TestArriveWhileTypingHeld(t *testing.T) {
 
 // Received while the loop was stopped (an editor): held, asked once the editor closes.
 func TestArriveLateAfterEditorAsks(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.m.editorOpen = true
 	req := cliOpen(StartAt{Task: "601"})
@@ -215,6 +224,7 @@ func TestArriveLateAfterEditorAsks(t *testing.T) {
 // A comment being written: held; the comment is kept; once it closes the question;
 // n keeps the mark, ctrl+o moves later.
 func TestArriveWhileCommenting(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h, c := arriveHarness(t, st)
 	h.openProject("1001")
@@ -251,6 +261,7 @@ func TestArriveWhileCommenting(t *testing.T) {
 
 // A newer place takes the held one's place; one held 10 minutes is dropped.
 func TestArriveHeldReplacedAndForgotten(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	h.arrive(agentOpen("claude", StartAt{Task: "601"}))
 	h.arrive(agentOpen("claude", StartAt{Project: "1001"}))
@@ -270,6 +281,7 @@ func TestArriveHeldReplacedAndForgotten(t *testing.T) {
 
 // A place that arrives before the sidebar was read is opened once it is.
 func TestArriveBeforeScopes(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }})
 	h := &harness{t: t, m: New(context.Background(), d)}
@@ -285,6 +297,7 @@ func TestArriveBeforeScopes(t *testing.T) {
 
 // Values of the wrong form, or of an unknown sender, are refused and show nothing.
 func TestArriveRefusesBadValues(t *testing.T) {
+	t.Parallel()
 	h, _ := arriveHarness(t, viewsStore(t))
 	status := h.m.status
 	for _, r := range []OpenRequest{
@@ -314,6 +327,7 @@ func TestArriveRefusesBadValues(t *testing.T) {
 }
 
 func TestArriveLastInputWritten(t *testing.T) {
+	t.Parallel()
 	h, c := arriveHarness(t, viewsStore(t))
 	var last atomic.Int64
 	h.m.deps.LastInput = &last
@@ -334,6 +348,7 @@ func TestArriveLastInputWritten(t *testing.T) {
 // Every overlay and every input is sorted into what is being written (held) and what may
 // be closed (design.md 2.2): a new one not sorted fails here.
 func TestArriveComposingTable(t *testing.T) {
+	t.Parallel()
 	writing := map[overlayKind]bool{
 		overlayNone: false, overlayMenu: false, overlayHelp: false, overlayOutbox: false, overlayStatuses: false,
 		overlayOverview: false, overlayGoals: false, overlayPullReviews: false, overlayAnchor: false,
@@ -366,6 +381,7 @@ func TestArriveComposingTable(t *testing.T) {
 
 // Each thing being written holds what arrives, and is not broken by it.
 func TestArriveComposingStates(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(m *Model){
 		"search":       func(m *Model) { m.search.active = true },
 		"picker":       func(m *Model) { m.picker = &picker{kind: pickLocalAssignee, title: "担当"} },
@@ -387,6 +403,7 @@ func TestArriveComposingStates(t *testing.T) {
 		"apv busy":     func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{busy: true} },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			h, _ := arriveHarness(t, viewsStore(t))
 			set(h.m)
 			if !h.m.composing() {
@@ -411,6 +428,7 @@ func TestArriveComposingStates(t *testing.T) {
 // --approval: the approvals open with the cursor on it, nothing chosen; a does not approve
 // it until the user chose it; the keys that decide are not taken for a second.
 func TestArriveApproval(t *testing.T) {
+	t.Parallel()
 	h, st := splitHarness(t, 140, 40)
 	h.key("esc")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
@@ -439,6 +457,7 @@ func TestArriveApproval(t *testing.T) {
 
 // An approval not awaiting is said, the cursor left at the top.
 func TestArriveApprovalMissing(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 140, 40)
 	h.key("esc")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
@@ -451,6 +470,7 @@ func TestArriveApprovalMissing(t *testing.T) {
 
 // --approval while the approvals are shown: held.
 func TestArriveApprovalWhileLooking(t *testing.T) {
+	t.Parallel()
 	h, _ := splitHarness(t, 140, 40)
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now
@@ -464,6 +484,7 @@ func (s StartAt) withApproval(id string) OpenRequest {
 }
 
 func TestCheckStart(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		s  StartAt
 		ok bool

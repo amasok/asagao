@@ -13,6 +13,7 @@ import (
 
 // #271 stage 2 attack: parseCardFields on hostile and odd stored values.
 func TestCardColumnsAttackParse(t *testing.T) {
+	t.Parallel()
 	many := func(n int, f string) string {
 		var s []string
 		for i := 0; i < n; i++ {
@@ -61,6 +62,7 @@ func TestCardColumnsAttackParse(t *testing.T) {
 		"id 100 bytes kept, 101 dropped": {"p1", `{"columns":["field:` + strings.Repeat("7", 100) + `","field:` + strings.Repeat("7", 101) + `"]}`, []string{"field:" + strings.Repeat("7", 100)}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			got := parseCardFields(c.project, c.raw).items
 			switch name {
 			case "33 columns kept":
@@ -86,6 +88,7 @@ func TestCardColumnsAttackParse(t *testing.T) {
 
 // Writing then reading is the identity (and the old asagao's fields are the same fields).
 func TestCardColumnsAttackRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, items := range [][]string{
 		{},
 		{"due"},
@@ -107,6 +110,7 @@ func TestCardColumnsAttackRoundTrip(t *testing.T) {
 // A view chosen with its own columns, then another view overwritten with the state: the
 // view overwritten is the chosen one now and shows the columns just written to it.
 func TestViewColumnsAttackOverwriteOtherView(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Columns: []string{"due"}},
@@ -145,6 +149,7 @@ func TestViewColumnsAttackOverwriteOtherView(t *testing.T) {
 // Another project and back: a view's own columns do not leak into the other project, and
 // come back (or are not used) consistently with the chosen view.
 func TestViewColumnsAttackProjectMove(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Columns: []string{"due"}})
 	h := viewsHarness(t, st, f)
@@ -182,6 +187,7 @@ func TestViewColumnsAttackProjectMove(t *testing.T) {
 
 // Choosing another view replaces the columns; a view without columns follows the project.
 func TestViewColumnsAttackReselect(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "A", Columns: []string{"due"}},
@@ -217,6 +223,7 @@ func TestViewColumnsAttackReselect(t *testing.T) {
 // Overwriting with the columns at the limits: the missing ones are added back only as
 // long as the view stays valid (33 columns, 30 fields); the file stays loadable.
 func TestViewColumnsAttackOverwriteLimits(t *testing.T) {
+	t.Parallel()
 	var missing []string
 	for i := range 30 {
 		missing = append(missing, fmt.Sprintf("field:9%d", i))
@@ -265,6 +272,7 @@ func TestViewColumnsAttackOverwriteLimits(t *testing.T) {
 
 // flowColumns: names, gids, case, ambiguity, duplicates.
 func TestViewColumnsAttackFlowColumns(t *testing.T) {
+	t.Parallel()
 	ch := []readmodel.CardFieldChoice{
 		{ID: "1", Name: "Priority"}, {ID: "2", Name: "Size"}, {ID: "3", Name: "size"},
 		{ID: "4", Name: "優先度"}, {ID: "5", Name: "5"},
@@ -287,6 +295,7 @@ func TestViewColumnsAttackFlowColumns(t *testing.T) {
 		"no choices at all":          {[]string{"due", "field:1"}, []string{"due"}, []string{"field:1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			choices := ch
 			if name == "no choices at all" {
 				choices = nil
@@ -302,6 +311,7 @@ func TestViewColumnsAttackFlowColumns(t *testing.T) {
 // The chooser's moves on a view's own columns never write the project's choice or touch
 // the generation, and a read of the tasks arriving meanwhile does not change them.
 func TestViewColumnsAttackOwnNotStoredAndReads(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Columns: []string{"due", "tags", "assignee"}})
 	h := viewsHarness(t, st, f)
@@ -334,6 +344,7 @@ func TestViewColumnsAttackOwnNotStoredAndReads(t *testing.T) {
 
 // Moves at the ends and with the cursor on rows that are not shown items, in a view.
 func TestViewColumnsAttackMoveEdges(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Columns: []string{"due"}})
 	h := viewsHarness(t, st, f)
@@ -377,6 +388,7 @@ func TestViewColumnsAttackMoveEdges(t *testing.T) {
 // A hand-written view with columns that cannot be used does not break the list: the
 // view is not offered or its columns are bounded.
 func TestViewColumnsAttackHostileViewsFile(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t)
 	long := "field:" + strings.Repeat("x", 500)
@@ -394,7 +406,7 @@ func TestViewColumnsAttackHostileViewsFile(t *testing.T) {
 		"empty":            {""},
 		"bidi":             {"field:‮1"},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) { // (not parallel: they write the same views file)
 			var q []string
 			for _, c := range cols {
 				q = append(q, strconv.Quote(c))
