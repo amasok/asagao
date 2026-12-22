@@ -1107,7 +1107,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 		m.status = tProjectLoadError.F(m.lang, msg.err.Error())
 		return nil
 	}
-	before := m.currentScope()
+	before, made := m.currentScope(), m.selectProjectAfter != ""
 	m.inbox, m.inboxUnread = msg.inbox, msg.unread
 	m.ghView = msg.ghView
 	m.desk.anchors = msg.anchors // (the sidebar's 進み具合 and 見つからない: setProjects)
@@ -1131,6 +1131,9 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	after := m.currentScope()
 	// The inbox became (un)available, or the local project open is gone.
 	if before.kind != after.kind || before.project != after.project {
+		if !made && m.inDetail() { // (another list comes; the task being read stays: holdDetail)
+			m.pinDetail()
+		}
 		return tea.Batch(seen, m.loadTasks())
 	}
 	// Group headers use section names from the scope, so reload when they changed
@@ -1181,8 +1184,11 @@ func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
 		}
 		return nil
 	}
+	m.detail.gone = errors.Is(msg.err, readmodel.ErrNotFound) && m.inDetail() && m.detail.task.GID == msg.gid
 	if msg.err != nil {
-		m.detail.task, m.detail.bare = nil, false
+		if !m.detail.gone {
+			m.detail.task, m.detail.bare = nil, false
+		}
 		m.status = errText(m.lang, msg.err)
 		switch {
 		case !errors.Is(msg.err, readmodel.ErrNotFound):
@@ -1738,7 +1744,8 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	m.list.all = rows
 	m.showRows()
 	target := prevRow
-	if m.list.selectAfter != "" && m.listed(m.list.selectAfter) {
+	chosen := m.list.selectAfter != "" && m.listed(m.list.selectAfter)
+	if chosen {
 		target = m.list.selectAfter
 	}
 	m.list.selectAfter = ""
@@ -1750,8 +1757,8 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if m.boardActive() {
 		m.selectInBoard(target)
 	}
-	if sameScope {
-		m.holdLocal()
+	if sameScope && !chosen { // (a task made or opened from elsewhere is moved to)
+		m.holdDetail()
 	}
 	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdDetail)
 		return m.loadDetail(m.detailGID())

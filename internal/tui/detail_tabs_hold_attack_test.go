@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/settings"
 )
 
-// Attacks on keeping the ⌂ tab on its task while the list drops it (holdLocal).
+// Attacks on keeping the ⌂ tab on its task while the list drops it (holdDetail).
 
 // The list read again as empty, several times: the ⌂ tab stays and nothing goes to Asana;
 // once the keys left, the empty list has no task's detail.

@@ -208,7 +208,7 @@ func (m *Model) notificationDid(n *readmodel.Notification) string {
 // The days Asana writes in the text of a story, in the languages of the display.
 var (
 	dayISO   = regexp.MustCompile(`\b\d{4}-(\d{2})-(\d{2})\b`)
-	dayJa    = regexp.MustCompile(`(\d{1,2}) ?月 ?(\d{1,2}) ?日`)
+	dayJa    = regexp.MustCompile(`(\d{1,2}) ?\x{6708} ?(\d{1,2}) ?\x{65E5}`)
 	dayEn    = regexp.MustCompile(`\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)? (\d{1,2})\b`)
 	monthsEn = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 )

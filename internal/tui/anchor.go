@@ -323,7 +323,7 @@ func (m *Model) leaveLocal(key string) tea.Cmd {
 	m.zoom, m.focus, m.detail.stack, m.detail.pinned = b.zoom, b.focus, b.stack, b.pinned
 	m.detail.tab, m.detail.cursor, m.detail.bare = b.tab, b.cursor, false
 	m.anchorView.back = nil
-	if b.gid != "" && b.gid != m.detailGID() && (b.zoom || b.focus == paneDetail) { // (it left the list meanwhile: holdLocal)
+	if b.gid != "" && b.gid != m.detailGID() && (b.zoom || b.focus == paneDetail) { // (it left the list meanwhile: holdDetail)
 		m.detail.stack, m.detail.pinned = []string{b.gid}, true
 	}
 	if m.detailGID() != was {
@@ -336,18 +336,26 @@ func (m *Model) leaveLocal(key string) tea.Cmd {
 	return m.reloadShown() // (the row's mark, the detail)
 }
 
-// holdLocal keeps the detail on the task whose ⌂ tab has the keys when the list, read again,
-// no longer selects it (someone else completed it): the next key must not reach another task.
-func (m *Model) holdLocal() {
-	if !m.localFocused() {
+// holdDetail keeps the detail on the task shown while it has the keys, in any of its tabs,
+// when the list, read again, no longer selects it (someone else completed it, a sync moved
+// it): the next key must not reach another task.
+func (m *Model) holdDetail() {
+	if !m.inDetail() {
 		return
 	}
-	g := m.detail.task.GID
-	if t := m.selectedTask(); t != nil && t.GID == g && len(m.detail.stack) == 0 {
-		return
+	root := m.detail.task.GID // (the one opened from the list, when a subtask is shown)
+	if len(m.detail.stack) > 0 {
+		root = m.detail.stack[0]
 	}
+	if t := m.selectedTask(); t == nil || t.GID != root {
+		m.pinDetail()
+	}
+}
+
+// pinDetail has the detail show its task whatever is selected in the list.
+func (m *Model) pinDetail() {
 	if len(m.detail.stack) == 0 {
-		m.detail.stack = []string{g}
+		m.detail.stack = []string{m.detail.task.GID}
 	}
 	m.detail.pinned = true
 }
@@ -377,7 +385,7 @@ func (m *Model) dropLocal() tea.Cmd {
 }
 
 // letGoDetail has the detail beside the list follow it again, once the keys left the task it
-// was held on (holdLocal).
+// was held on (holdDetail).
 func (m *Model) letGoDetail() tea.Cmd {
 	if !m.detail.pinned || m.zoom || m.focus == paneDetail {
 		return nil

@@ -39,8 +39,11 @@ type detailState struct {
 	// bare: only the task's name is known (it is not read yet, or not in the cache): the ⌂
 	// tab alone is there (openAnchor)
 	bare bool
-	// pinned: shown whatever is selected in the list (openAnchor, holdLocal)
+	// pinned: shown whatever is selected in the list (openAnchor, holdDetail)
 	pinned bool
+	// gone: the task shown was deleted elsewhere while it had the keys. It is shown as it was
+	// last read, and nothing acts on it (nor on the task the list selects instead).
+	gone bool
 	// backTab is the tab to turn to when the task backGID is read (leaveLocal)
 	backGID string
 	backTab detailTab
@@ -136,7 +139,7 @@ func (m *Model) actionTask() *readmodel.TaskSummary {
 		return m.waitingTask()
 	}
 	if m.inDetail() {
-		if m.detail.bare { // (nothing is known of it to act on)
+		if m.detail.bare || m.detail.gone { // (nothing is known of it to act on, or it is no more)
 			return nil
 		}
 		return &m.detail.task.TaskSummary
