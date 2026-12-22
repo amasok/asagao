@@ -125,8 +125,10 @@ func (m *Model) jumpHeading(dir int) tea.Cmd {
 func (m *Model) headingTasks() []readmodel.TaskSummary {
 	start, end := groupRows(m.list.rows, m.list.cursor)
 	var out []readmodel.TaskSummary
+	seen := map[string]bool{} // (a subtask opened under its parent may be listed by itself too)
 	for _, r := range m.list.rows[start:end] {
-		if m.isMarkable(r) {
+		if m.isMarkable(r) && !seen[r.task.GID] {
+			seen[r.task.GID] = true
 			out = append(out, *r.task)
 		}
 	}

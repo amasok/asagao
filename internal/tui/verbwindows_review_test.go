@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	asana "github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
@@ -46,6 +47,31 @@ func TestVerbQuestionReadable(t *testing.T) {
 				}
 			} else if s := h.screen(); !strings.Contains(s, "サブタスク 3") || !strings.Contains(s, "残るもの") {
 				t.Errorf("%s: m u asks without what is sent\n%s", at, s)
+			}
+		}
+	}
+}
+
+// On a terminal of the usual size every question of the verbs is asked.
+func TestVerbQuestionsAtUsualSize(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
+		for what, open := range map[string]func(h *harness){
+			"send a task":   func(h *harness) { h.openTask("API の移行案"); h.key("m", "u", "enter") },
+			"copy to local": func(h *harness) { h.key("m", "l") },
+			"send a project": func(h *harness) { // (with every line it can have; it is read online)
+				c := deskChoice{local: "p", localName: strings.Repeat("長い名前", 20), links: 3, linksFound: 2, includeLinks: true,
+					sendDeps: app.DeskSendDeps{Assignee: app.AssigneeNotSent, DependenciesSent: make([]app.DeskPreviewDep, 1), DependenciesKept: make([]app.DeskPreviewDep, 1)}}
+				h.send(deskTeamsMsg{c: c, team: "t", tasks: 9, comments: 5})
+			},
+			"complete":   func(h *harness) { h.markThree(); h.key("x") },
+			"delete":     func(h *harness) { h.markThree(); h.key("d") },
+			"delete one": func(h *harness) { h.key("d") },
+		} {
+			h := verbsOn(t, verbStore(t), lang, settings.KeymapVerbs, 80, 24, Deps{Now: (&clock{at: boardNow}).now})
+			open(h)
+			if h.m.confirming() == nil {
+				t.Errorf("%s (%v) is not asked: %q\n%s", what, lang, h.m.status, h.screen())
 			}
 		}
 	}
@@ -109,7 +135,7 @@ func TestVerbMarkedTwiceListed(t *testing.T) {
 	t.Parallel()
 	st := verbStore(t)
 	en := asana.Task{GID: "en", Name: "英語の画面", Parent: &asana.Ref{GID: "login"}, CreatedAt: boardNow, ModifiedAt: boardNow,
-		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "web", Name: "Web サイト改修"}, Section: &asana.Ref{GID: "todo"}}}}
+		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "web", Name: "Web サイト改修"}, Section: &asana.Ref{GID: "doing"}}}}
 	if err := st.UpsertTasks(context.Background(), []asana.Task{en}); err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +143,14 @@ func TestVerbMarkedTwiceListed(t *testing.T) {
 	h.m.list.expanded = map[string]bool{"login": true}
 	h.run(h.m.loadList())
 	h.wantRows("en", 2)
+	h.key("[") // (the section of login)
+	seen := map[string]int{}
+	for _, task := range h.m.headingTasks() {
+		seen[task.GID]++
+	}
+	if seen["en"] != 1 {
+		t.Errorf("the heading's tasks: %v", seen)
+	}
 	h.markRows("en")
 	if n := len(h.m.markedTasks()); n != 1 {
 		t.Errorf("%d marked tasks", n)
