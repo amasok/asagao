@@ -33,11 +33,12 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 	var out []Discard
 	var files []string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		// tasks moved under it go back to their parents, not away with it
-		if err := undoSetParentsTo(ctx, tx, taskGID); err != nil {
+		// tasks moved under it, or under its subtasks, go back to their parents, not away
+		// with it
+		err := undoSetParentsInto(ctx, tx, taskGID)
+		if err != nil {
 			return err
 		}
-		var err error
 		if files, err = taskTreeFiles(ctx, tx, taskGID, false); err != nil {
 			return err
 		}
@@ -196,6 +197,12 @@ func (s *Store) MarkDiscardsNotified(ctx context.Context, ids []int64) error {
 }
 
 func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason string, now time.Time) (Discard, error) {
+	return recordDiscardTx(ctx, tx, s.describeChange, op, reason, now)
+}
+
+// recordDiscardTx is recordDiscard, the summary by describe (nil: none is recorded, and
+// the display describes the change from its kind and payload).
+func recordDiscardTx(ctx context.Context, tx *sql.Tx, describe func(Op) string, op *Op, reason string, now time.Time) (Discard, error) {
 	var name string
 	_ = tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", op.TaskGID).Scan(&name)
 	if name == "" && op.Kind == OpUpdateProject {
@@ -208,8 +215,8 @@ func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason st
 	}
 	d := Discard{Kind: op.Kind, TaskGID: op.TaskGID, TaskName: name, Reason: reason, DiscardedAt: formatTime(now), Payload: op.Payload,
 		Place: op.Place}
-	if s.describeChange != nil {
-		d.Summary = s.describeChange(*op)
+	if describe != nil {
+		d.Summary = describe(*op)
 	}
 	payload, err := json.Marshal(nonNil(op.Payload))
 	if err != nil {

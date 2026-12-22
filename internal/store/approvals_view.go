@@ -19,9 +19,13 @@ import (
 const maxListedApprovals = 200
 
 // approvalListCols are the columns listApprovals reads: the item, how many of its entries
-// were sent (a failed one's) and its reason (only its first line is kept, for the TUI).
+// were sent (a failed one's) and its reason (only its first line is kept, for the TUI). Why
+// one being sent waits is the note of its delete (Issue #341).
 const approvalListCols = `id, scope, kind, summary, fingerprint, created_by, created_at,
-	CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END, reason, mismatch, sealed_at <> '',
+	CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END,
+	CASE WHEN state = 'sending' THEN COALESCE((SELECT last_error FROM outbox WHERE approval_id = approvals.id
+		AND kind = 'delete_task' AND state = 'pending' AND last_error <> '' ORDER BY approval_seq LIMIT 1), '') ELSE reason END,
+	mismatch, sealed_at <> '',
 	max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> '',
 	(SELECT count(*) FROM outbox WHERE approval_id = approvals.id AND state = 'sent'), rationale, lane`
 
@@ -285,7 +289,7 @@ func (s *Store) listApprovals(ctx context.Context, q string, args ...any) ([]rea
 		if lines := approval.RationaleLines(decodeRationale(rationale)); len(lines) > 0 {
 			it.RationaleHead = lines[0]
 		}
-		if it.State != approval.StateHeld && it.State != approval.StateFailed {
+		if it.State != approval.StateHeld && it.State != approval.StateFailed && it.State != approval.StateSending {
 			it.Reason = ""
 		}
 		items = append(items, it)

@@ -190,6 +190,9 @@ type PushStore interface {
 	TaskDeletesQueuedIn(ctx context.Context, sectionGID string) (bool, error)
 	TaskWorkspace(ctx context.Context, taskGID string) (string, error)
 	TryLockPush() (unlock func(), err error)
+	// UnsentMovesOut names the tasks moved out of the tree of task gid whose move is not
+	// in Asana (Issue #341).
+	UnsentMovesOut(ctx context.Context, gid string) ([]string, error)
 	UpsertTasks(ctx context.Context, tasks []model.Task) error
 	// WithdrawCustomType takes a custom type Asana did not take out of an entry (#59).
 	WithdrawCustomType(ctx context.Context, id int64, reason string, applied bool, now time.Time) (*outbox.Op, readmodel.Discard, error)

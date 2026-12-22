@@ -118,12 +118,13 @@ var withdrawnFields = [][]string{
 // type Asana did not take; Issue #285): what it changes was not deleted, and the reason
 // says why. It is what a withdrawal records: an update_task or update_project with only
 // a start date, or only the kind of task and its custom type, dropped with a reason that
-// is not a code, nor the deletion in Asana.
+// is not a code, nor the deletion in Asana. A delete_task so dropped is one too: a subtask
+// moved out of the task went back under it (Issue #341).
 func (d Discard) Withdrawn() bool {
 	if d.Place == outbox.PlaceGitHub || d.Reason == "" || len(d.Payload) == 0 {
 		return false
 	}
-	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject {
+	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject && d.Kind != outbox.KindDeleteTask {
 		return false
 	}
 	switch d.Reason {
@@ -133,6 +134,9 @@ func (d Discard) Withdrawn() bool {
 	}
 	if d.DeletedInAsana() {
 		return false
+	}
+	if d.Kind == outbox.KindDeleteTask {
+		return true
 	}
 	for _, fields := range withdrawnFields {
 		only := true
