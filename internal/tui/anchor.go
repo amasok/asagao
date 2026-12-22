@@ -530,7 +530,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 	case cmdAddSubtask:
 		return m.openAnchorAdd(v.gid, v.name)
 	case cmdComment:
-		return m.openAnchorComment(v.gid)
+		return m.openAnchorComment(v.gid, v.name)
 	case cmdCommentEditor:
 		return m.editAnchorComment(v.gid, nil)
 	case cmdComplete:

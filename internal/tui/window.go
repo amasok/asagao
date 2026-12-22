@@ -177,7 +177,7 @@ func (m *Model) scrolled(lines []string, top, keep, room int) ([]string, int) {
 
 // tabLine draws tabs, the one on in brackets; off are those that cannot be used here.
 func (m *Model) tabLine(names []string, on int, off map[int]bool, local bool) string {
-	sel := m.st.selected
+	sel := m.st.keyCap // (as the keys of the footer: the boards draw both alike)
 	if local {
 		sel = lipgloss.NewStyle().Bold(true).Foreground(m.st.chipFg.dark).Background(m.st.local)
 	}
@@ -236,7 +236,7 @@ func (m *Model) hintLine(hints [][2]string, n, w int) string {
 const confirmSettle = 400 * time.Millisecond
 
 // confirmKeys are the keys that answer a confirmation.
-var confirmKeys = []string{"enter", "y", "space"}
+var confirmKeys = []string{"enter", "y", "Y", "space"}
 
 // confirming is the confirmation open, to tell a new one from it (nil: none).
 func (m *Model) confirming() any {

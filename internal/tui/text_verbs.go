@@ -79,6 +79,7 @@ var (
 	tCommentHintOld = i18n.New("@ で名前を呼ぶ   shift+enter 改行", "@ mentions someone   shift+enter newline")
 	tCommentHintLoc = i18n.New("shift+enter 改行   ctrl+e エディタ", "shift+enter newline   ctrl+e editor")
 	tCommentHintLo2 = i18n.New("shift+enter 改行", "shift+enter newline")
+	tEditKept       = i18n.New("エディタの内容は %s に残しました。", "What you wrote in the editor is kept in %s.")
 	tEscAgain       = i18n.New("もう一度 esc で捨てます", "Press esc again to discard")
 
 	tFootAddOn     = i18n.New("足して続ける", "add and go on")

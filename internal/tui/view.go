@@ -457,12 +457,7 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // and what narrows the list stay (the scope's name is cut to make room for them).
 func (m *Model) renderHeader() string {
 	if m.showing(overlayHelp) { // what the help is about (help.go)
-		status, ok := m.headerStatus()
-		style := m.st.dim
-		if !ok {
-			style = m.st.errorText
-		}
-		right := style.Render(status + " ")
+		right := m.headerStatus()
 		left := ansi.Truncate(" "+m.helpHeader(), max(1, m.width-ansi.StringWidth(right)-1), "…")
 		return ansi.Truncate(left+strings.Repeat(" ", max(1, m.width-ansi.StringWidth(left)-ansi.StringWidth(right)))+right, m.width, "")
 	}
@@ -526,12 +521,7 @@ func (m *Model) renderHeader() string {
 	if m.search.query != "" {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
-	status, ok := m.headerStatus()
-	style := m.st.dim
-	if !ok {
-		style = m.st.errorText
-	}
-	syncPart := style.Render(status + " ")
+	syncPart := m.headerStatus()
 	var counts []string
 	if awaiting, held := m.approvalCounts(); awaiting+held > 0 { // (approval.go)
 		s := tApvHeadAwaiting.F(l, awaiting)

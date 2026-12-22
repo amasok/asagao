@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -56,6 +57,11 @@ type writeState struct {
 	candOff   bool                // esc took the candidates off, until the @ is gone
 
 	leaving bool // esc was pressed on what is typed: once more throws it away (verbs)
+	opening bool // ctrl+e was pressed and the editor is not up yet: keys do nothing
+	// row is the row of the body it is drawn on, chosen once for a body rowOf high so that
+	// it stays as the list behind it changes (0: not chosen).
+	row, rowOf int
+	saidLines  int // how many of the lines drawn last are what was said (said)
 }
 
 const (
@@ -135,8 +141,19 @@ func (m *Model) setAddTabs() {
 			p.subtaskParent, p.parentName = t.GID, t.Name
 		}
 	}
-	p.tabs = []writeTab{{mode: promptCreate, local: sc.kind == scopeProject && sc.local, off: !m.canCreateHere()},
-		{mode: promptSubtask, local: app.LocalOnly(p.subtaskParent), off: p.subtaskParent == ""}}
+	sub := writeTab{mode: promptSubtask, local: app.LocalOnly(p.subtaskParent), off: p.subtaskParent == ""}
+	if here := sc.kind == scopeProject && sc.local; here && !sub.local && !sub.off {
+		// An Asana task put in a local project: what is typed there stays local under it too
+		// (design-1.md 4 章: both of a local project's tabs are ⌂).
+		sub = writeTab{mode: promptAnchorSubtask, local: true}
+		p.anchorGID = p.subtaskParent
+		if p.parentName == "" {
+			if t := m.actionTask(); t != nil && t.GID == p.subtaskParent {
+				p.parentName = t.Name
+			}
+		}
+	}
+	p.tabs = []writeTab{{mode: promptCreate, local: sc.kind == scopeProject && sc.local, off: !m.canCreateHere()}, sub}
 	if p.canLocal {
 		p.tabs = append(p.tabs, writeTab{mode: promptCreate, local: true})
 	}
@@ -212,9 +229,9 @@ func (m *Model) openComment(t readmodel.TaskSummary) tea.Cmd {
 }
 
 // openAnchorComment opens the comment window for the local notes of Asana task gid.
-func (m *Model) openAnchorComment(gid string) tea.Cmd {
+func (m *Model) openAnchorComment(gid, name string) tea.Cmd {
 	m.openPrompt(promptAnchorComment)
-	m.prompt.anchorGID = gid
+	m.prompt.anchorGID, m.prompt.parentName = gid, name
 	m.prompt.tabs = []writeTab{{mode: promptAnchorComment, local: true}}
 	return m.prompt.area.Focus()
 }
@@ -285,6 +302,9 @@ func (m *Model) closePrompt() {
 func (m *Model) handleWriteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := &m.prompt
 	key := msg.String()
+	if p.opening { // (enter here would make it, and the editor make it again)
+		return m, nil
+	}
 	leaving := p.leaving
 	p.leaving = false
 	if cs := m.candidates(); len(cs) > 0 {
@@ -416,6 +436,7 @@ func (m *Model) keepTyped(d writeDoneMsg) tea.Cmd {
 // --- what is read of a task's line ---
 
 type addPreviewMsg struct {
+	id  int // the window's
 	seq int
 	r   app.QuickAddResult
 	err error
@@ -442,10 +463,10 @@ func (m *Model) readTyped() tea.Cmd {
 	if p.mode == promptCreate {
 		project = m.currentProject()
 	}
-	seq, st := p.previewSeq, m.deps.App
+	id, seq, st := p.id, p.previewSeq, m.deps.App
 	return func() tea.Msg {
 		r, err := st.QuickAdd().In(project).Read(m.ctx, line, now)
-		return addPreviewMsg{seq: seq, r: r, err: err}
+		return addPreviewMsg{id: id, seq: seq, r: r, err: err}
 	}
 }
 
@@ -455,10 +476,16 @@ func (m *Model) updateWriteWindow(msg tea.Msg) (tea.Cmd, bool) {
 		if !m.writing() {
 			return nil, false
 		}
+		if m.prompt.opening {
+			return nil, true
+		}
 		m.status, m.prompt.leaving = "", false
+		// Newlines come as \r from some terminals. The characters that reorder or hide text
+		// are dropped: what is seen is what is sent.
+		msg.Content = termsafe.String(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(msg.Content))
 		return m.typeInWindow(msg), true
 	case addPreviewMsg:
-		if msg.seq == m.prompt.previewSeq && msg.err == nil && m.writing() {
+		if msg.id == m.prompt.id && msg.seq == m.prompt.previewSeq && msg.err == nil && m.writing() {
 			m.prompt.preview = msg.r
 		}
 		return nil, true
@@ -509,9 +536,10 @@ func isASCIIAlnum(r rune) bool {
 	return r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
-// candidates are the people whose name has what is typed after @, at most maxCandidates.
+// candidates are the people whose name has what is typed after @, at most maxCandidates
+// (verbs: in classic enter always sends, as ever).
 func (m *Model) candidates() []readmodel.UserRef {
-	if m.prompt.mode != promptComment || m.localWrite() || m.prompt.candOff {
+	if !m.verbs() || m.prompt.mode != promptComment || m.localWrite() || m.prompt.candOff {
 		return nil
 	}
 	q, ok := m.mentionTyped()
@@ -576,6 +604,7 @@ func (m *Model) writeInEditor() tea.Cmd {
 		return nil
 	}
 	w := writeEditor{state: m.prompt}
+	m.prompt.opening = true // (until w.state is put back)
 	if m.commenting() {
 		w.text = strings.TrimRight(m.prompt.area.Value(), "\n")
 		head := commentTemplate(m.lang)
@@ -595,7 +624,10 @@ func (m *Model) writeInEditor() tea.Cmd {
 	if p.mode == promptCreate {
 		project = m.currentProject()
 	}
-	w.doc = taskDoc{Due: p.due, Local: local}
+	w.doc = taskDoc{Local: local}
+	if p.mode == promptCreate { // (the calendar's day is not a subtask's)
+		w.doc.Due = p.due
+	}
 	if p.mode == promptCreate && sc.kind == scopeProject && p.localTo != localDefault {
 		w.doc.HasSection, w.doc.Section = true, m.placeSectionName(sc)
 	}
@@ -671,7 +703,9 @@ func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 	}
 	plan, ok := m.planAdd()
 	if !ok {
-		return m.reopenCreate(w.state.input.Value())
+		cmd := m.reopenCreate(w.state.input.Value())
+		m.prompt.notice = tEditKept.F(m.lang, w.path) + " " + m.prompt.notice // (only its line is back in the window)
+		return cmd
 	}
 	os.Remove(w.path)
 	m.prompt.input.Reset()
@@ -685,12 +719,15 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 	ctx, tasks, sections := m.ctx, m.tasks(now), m.sections(now)
 	typed, id, local := w.state.input.Value(), w.state.id, m.localWrite()
 	return func() tea.Msg {
-		fail := func(err error) tea.Msg {
-			// what was written is kept in a file: only its line goes back to the window
+		// kept is err with where what was written is kept
+		kept := func(err error) error {
 			if path, werr := writeTemp("asagao-task-*.md", doc.Text(m.lang)); werr == nil {
-				err = i18n.Errorf(tDeskNotSavedKept, errText(m.lang, err), path)
+				return i18n.Errorf(tDeskNotSavedKept, errText(m.lang, err), path)
 			}
-			return writeDoneMsg{err: err, typed: typed, typedIn: id, typedLocal: local}
+			return err
+		}
+		fail := func(err error) tea.Msg { // (only its line goes back to the window)
+			return writeDoneMsg{err: kept(err), typed: typed, typedIn: id, typedLocal: local}
 		}
 		in := plan.in
 		in.Name, in.Tags, in.Subtype, in.CustomType = doc.Name, w.read.Tags, w.read.Subtype, w.read.CustomType
@@ -735,8 +772,8 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 			if uerr == nil {
 				_, uerr = tasks.UpdateHere(ctx, gid, u)
 			}
-			if err == nil {
-				err = uerr
+			if uerr != nil { // (made without its notes: they are only in that file)
+				err = kept(uerr)
 			}
 		}
 		status := plan.done + termsafe.String(doc.Name)
@@ -769,6 +806,7 @@ func (m *Model) renderWrite(back string, bodyH int) string {
 		want, title = commentWidth, tCommentTitle.In(m.lang)
 	}
 	r := m.windowSize(want, bodyH)
+	m.prompt.saidLines = 0
 	edge := m.st.accent
 	if m.localWrite() {
 		edge = m.st.local
@@ -780,26 +818,70 @@ func (m *Model) renderWrite(back string, bodyH int) string {
 	} else {
 		lines = m.addLines(inner, room, edge)
 	}
+	if len(lines) > room { // (what was said last stays)
+		said := min(m.prompt.saidLines, room)
+		lines = append(slices.Clone(lines[:room-said]), lines[len(lines)-said:]...)
+	}
 	h := 0
 	if r.alone {
 		h = r.maxH
-	} else if len(lines) > room {
-		lines = lines[:room]
+	} else {
+		r.y = m.writeRow(back, len(lines)+2, bodyH)
 	}
-	return m.layWindow(back, m.box(title, "", lines, r.w, h, edge), r, bodyH)
+	right := ""
+	if m.commenting() { // (what the comment is on: the window may hide it)
+		right = m.st.headerScope.Render(ansi.Truncate(one(m.prompt.parentName), max(0, r.w-ansi.StringWidth(title)-10), "…"))
+	}
+	return m.layWindow(back, m.box(title, right, lines, r.w, h, edge), r, bodyH)
 }
 
-// said is the line at the bottom of a write window: what was just done or refused, or hint.
-func (m *Model) said(hint string) string {
+// writeRow is the row of the body the window, high lines high, starts on: the third one, or
+// where it leaves what is selected in the list behind it in sight, below it or above it. It
+// is chosen once and stays while the window is open.
+func (m *Model) writeRow(back string, high, bodyH int) int {
+	p := &m.prompt
+	if p.rowOf == bodyH {
+		return p.row
+	}
+	p.row, p.rowOf = windowTop, bodyH
+	first, last := -1, -1
+	for i, l := range strings.Split(ansi.Strip(back), "\n") {
+		if strings.Contains(l, selectedBar) {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	switch {
+	case first < 0 || last < windowTop || first >= windowTop+high: // (not hidden)
+	case last+1+high <= bodyH:
+		p.row = last + 1
+	case first >= high:
+		p.row = first - high
+	}
+	return p.row
+}
+
+// saidMost is how many lines what is said can take.
+const saidMost = 3
+
+// said are the lines at the bottom of a write window, w wide: what was just done or
+// refused, or hint.
+func (m *Model) said(hint string, w int) []string {
+	s := m.st.dim.Render(hint)
 	switch {
 	case m.prompt.leaving:
-		return m.st.today.Render(tEscAgain.In(m.lang))
+		s = m.st.today.Render(tEscAgain.In(m.lang))
 	case m.status != "":
-		return m.st.today.Render(oneline.String(m.status))
+		s = m.st.today.Render(oneline.String(m.status))
 	case m.prompt.notice != "":
-		return m.st.today.Render(m.prompt.notice)
+		s = m.st.today.Render(m.prompt.notice)
 	}
-	return m.st.dim.Render(hint)
+	lines := hang("", s, w)
+	lines = lines[:min(len(lines), saidMost)]
+	m.prompt.saidLines = len(lines)
+	return lines
 }
 
 // writeTabLine draws the tabs of the window.
@@ -838,6 +920,9 @@ func (m *Model) field(name i18n.Text, value string) string {
 
 func (m *Model) addLines(w, room int, edge color.Color) []string {
 	p, l := &m.prompt, m.lang
+	if p.mode == promptCreate && !p.placed { // (classic: the calendar's day is shown too)
+		m.rememberPlace()
+	}
 	framed := room >= 9
 	in := w
 	if framed {
@@ -853,7 +938,7 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 	none := m.st.dim.Render(tAddNone.In(l))
 	hint := tAddHint.In(l)
 	if p.mode == promptAnchorSubtask {
-		return append(lines, m.said(tAddLocalOnly.In(l)))
+		return append(lines, m.said(tAddLocalOnly.In(l), w)...)
 	}
 	r := p.preview
 	due := r.Due
@@ -869,7 +954,7 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 		lines = append(lines, m.field(tAddDue, none))
 	}
 	if m.localWrite() {
-		return append(lines, m.said(tAddLocalHint.In(l)))
+		return append(lines, m.said(tAddLocalHint.In(l), w)...)
 	}
 	why := ""
 	if r.Unread != "" && r.UnreadReason(l) != "" {
@@ -910,7 +995,7 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 	case why != "" && !unread("@＠#＃"):
 		lines = append(lines, m.field(tAddType, why))
 	}
-	return append(lines, m.said(hint))
+	return append(lines, m.said(hint, w)...)
 }
 
 // addPlace says where what is typed goes.
@@ -1004,7 +1089,7 @@ func (m *Model) commentLines(w, room int, edge color.Color) []string {
 			hint = tCommentHintLoc
 		}
 	}
-	return append(lines, m.writeTabLine(), notify, m.said(hint.In(l)))
+	return append(append(lines, m.writeTabLine(), notify), m.said(hint.In(l), w)...)
 }
 
 // writeFooter are the hints of a write window.
@@ -1047,8 +1132,11 @@ type addPlan struct {
 // planAdd is the plan of the add window open; false when a task cannot go where it was
 // opened any more (it is not made anywhere else instead).
 func (m *Model) planAdd() (addPlan, bool) {
-	if m.prompt.mode == promptSubtask {
+	switch m.prompt.mode {
+	case promptSubtask:
 		return m.planSubtask(m.prompt.subtaskParent), true
+	case promptAnchorSubtask: // (local-only, under an Asana task: never made in Asana)
+		return addPlan{in: app.CreateHereInput{Parent: m.prompt.anchorGID, Local: true}, done: m.deskAddedHere(), keep: true}, true
 	}
 	return m.planCreate()
 }

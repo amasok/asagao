@@ -417,11 +417,12 @@ func TestVerbsPasteDoesNotSend(t *testing.T) {
 func TestVerbsAddErrorKeepsWhatWasTyped(t *testing.T) {
 	t.Parallel()
 	h := verbsJa(t, 160, 40)
-	h.key("a")
-	h.typeText("直す @だれか")
+	h.key("a", "tab", "tab")
+	long := strings.Repeat("長", 1025) // (longer than a local task's name can be)
+	h.send(tea.PasteMsg{Content: long})
 	h.key("enter")
-	if h.countOf(outbox.KindCreateTask) == 0 && h.m.prompt.input.Value() != "直す @だれか" {
-		t.Errorf("not made, and typed %q (status %q)", h.m.prompt.input.Value(), h.m.status)
+	if h.m.prompt.input.Value() != long || h.m.status == "" || len(h.ops()) != 0 {
+		t.Errorf("not made, and %d letters typed (status %q)", len([]rune(h.m.prompt.input.Value())), h.m.status)
 	}
 	// it is typed in the window of a local task, that is open on Asana's side when the
 	// answer comes: it does not go back there

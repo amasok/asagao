@@ -78,7 +78,7 @@
 板: 1-1・1-2・1-3・2-1 (詳細のタブ)・2-3・6-1・6-2・6-3・7-4 (1-flow・6-flow も)
 
 - [ ] 4.1 詳細のタブ: `view.go` の `renderDetail*`、`detailnav.go`。3 ペインと全画面、ローカル・GitHub・参照
-- [ ] 4.2 ⌂ のタブ: `anchor.go` の `handleAnchorKey`・`renderAnchor` を詳細のタブへ。`overlayAnchor` をなくす。元のタスクがキャッシュに無いとき
+- [ ] 4.2 ⌂ のタブ: `anchor.go` の `handleAnchorKey`・`renderAnchor` を詳細のタブへ。`overlayAnchor` をなくす。元のタスクがキャッシュに無いとき。コメントを送ったあと、書いた発言を選ぶ (design-1.md 5 章。タブができるまで段 1 では入れていない)
 - [ ] 4.3 発言・添付・PR の行の `e` `d` `a` `m` (design-screens.md 3 章)
 - [ ] 4.4 移行 1 つ: `internal/store/schema.go` の末尾に `desk_comments.reply_waived_at` (番号はリーダーに確かめる)。`desk_awaiting.go` の `awaitingQuery`、`Desk.WaiveReply`、消して戻す・書き出し、本文を直したら印を空に。前の版へ戻すテスト (`undoNewestMigration`) も
 - [ ] 4.5 `!` の 4 つのタブ: `overlay.go`、`write.go` の `renderOutbox`・`handleOutboxKey`、`awaiting.go`・`desk.go`。頭の行の数。サイドバーの行 (`verbs` だけ隠す)。`start.go` の `--approval`・`--approvals`

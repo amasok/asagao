@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -33,14 +34,27 @@ func (m *Model) offline() bool {
 	return !ok
 }
 
-// headerStatus is syncStatus for the header: in verbs, offline, also when the last sync was
-// (board 9-4).
-func (m *Model) headerStatus() (string, bool) {
+// headerStatus is syncStatus drawn for the header. In verbs what is synced is green, and
+// offline it says when the last sync was (board 9-4).
+func (m *Model) headerStatus() string {
 	s, ok := m.syncStatus()
-	if last := m.syncState.last; m.verbs() && !ok && !last.IsZero() {
-		s += "  " + tSyncLast.F(m.lang, last.Format("15:04"))
+	last := m.syncState.last
+	style := m.st.dim
+	switch {
+	case !ok:
+		style = m.st.errorText
+		if m.verbs() && !last.IsZero() {
+			s += "  " + tSyncLast.F(m.lang, last.Format("15:04"))
+		}
+	case m.verbs() && m.synced():
+		style = m.st.due
 	}
-	return s, ok
+	return style.Render(s + " ")
+}
+
+// synced reports whether the last sync worked and none is running.
+func (m *Model) synced() bool {
+	return !m.offline() && !m.syncState.running && !m.syncState.busy && !m.syncState.last.IsZero()
 }
 
 // verbHints are the hints of verbs for what is shown: the verbs that can be used here, with
@@ -105,7 +119,7 @@ func moveHint(key string) bool {
 // it, the sync's mark alone and how many changes wait.
 func (m *Model) narrowHeader() string {
 	sc := m.currentScope()
-	mark := m.st.dim.Render(markDot)
+	mark := m.st.due.Render(markDot)
 	switch {
 	case m.syncState.running || m.syncState.busy:
 		mark = m.st.dim.Render(markSyncing)
@@ -120,7 +134,7 @@ func (m *Model) narrowHeader() string {
 	}
 	awaiting, held := m.approvalCounts()
 	if n := awaiting + held + m.outbox.pending + m.outbox.conflict + m.outbox.failed; n > 0 {
-		right += "  " + m.st.today.Render(fmt.Sprintf("! %d", n))
+		right += "  " + lipgloss.NewStyle().Background(m.st.chipWarn).Foreground(m.st.chipFg.dark).Render(fmt.Sprintf(" ! %d ", n))
 	}
 	name := m.st.headerScope.Render(sc.name)
 	if sc.local || sc.kind.deskOnly() {
