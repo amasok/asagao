@@ -462,6 +462,8 @@ func (m *Model) composing() bool {
 		return true
 	case m.showing(overlayAsk):
 		return true // (closing it stops the question and drops its answer)
+	case m.showing(overlayHelp) && (m.helpFrom == overlayAsk || m.helpFrom == overlayProposals):
+		return true // (the help goes back to it)
 	case m.showing(overlayProposals) && (m.proposals.confirm || m.verbs()), // (what was written again and marked)
 		m.showing(overlayChatList) && (m.chatList.confirm || m.waiting.ask != nil || m.chatList.finding):
 		return true

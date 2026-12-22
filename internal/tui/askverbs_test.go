@@ -122,15 +122,15 @@ func TestAskAboutMarked(t *testing.T) {
 	}
 	// gone on with, with one of them gone since
 	h.key("esc", "esc") // (the conversation, the marks)
-	if _, err := st.DeleteTaskLocal(context.Background(), "form", boardNow); err != nil {
+	if _, err := st.DeleteGoneTasks(context.Background(), []string{"form"}); err != nil {
 		t.Fatal(err)
 	}
 	h.m.openChatList("", true)
 	h.key("enter", "@", "enter")
 	h.typeText("続き")
 	h.key("enter")
-	if f.calls() != 2 || strings.Contains(f.lastText(), "form)") {
-		t.Fatalf("%d asked (%s)", f.calls(), h.m.status)
+	if f.calls() != 2 || strings.Contains(f.lastText(), "gid: form") || !strings.Contains(f.lastText(), "gid: top") {
+		t.Fatalf("%d asked (%s): %s", f.calls(), h.m.status, f.lastText())
 	}
 	if v := h.m.askView; v.chatID != id || len(v.turns) != 2 {
 		t.Errorf("%s with %d turns, want %s with 2", v.chatID, len(v.turns), id)
@@ -244,6 +244,11 @@ func TestProposalsVerbsDrop(t *testing.T) {
 	if items := h.m.shownProposals(); len(items) != 1 || items[0].N != 3 {
 		t.Fatalf("left %+v", items)
 	}
+	h.key("d", "a") // (too soon: they would be about the next one)
+	if len(h.m.shownProposals()) != 1 || h.m.waiting.ask != nil {
+		t.Fatal("d or a was taken at once after d")
+	}
+	h.settle()
 	h.key("*", "a")
 	h.settle()
 	h.key("y")
@@ -325,10 +330,85 @@ func TestProposalsVerbsEdit(t *testing.T) {
 	}
 }
 
+// What was written again is there when the screen is opened again.
+func TestProposalsVerbsKeepWhatWasWritten(t *testing.T) {
+	t.Parallel()
+	h, _ := talkJa(t, 160, 40)
+	h.m.deps.RunEditor = fakeEditor(t, func(string) string { return "直した名前\n\n直した本文" })
+	h.openTalk()
+	h.key("enter", "e", "esc", "enter")
+	h.wantOnScreen("直した名前", "直した本文")
+	h.key("d", "esc", "esc") // (dropped, and out of the conversation)
+	h.openTalk()
+	h.key("enter")
+	h.wantOnScreen("直した名前", "直した本文")
+	h.key("esc", "[") // the turn before has none of it
+	if w := h.m.rewrittenOf(h.m.askView.chatID, 1); len(w.names)+len(w.bodies) != 0 {
+		t.Errorf("another turn has %v", w)
+	}
+}
+
+// The scope shown in the window is the one asked in, while the question is typed too.
+func TestAskWindowTabWhileTyping(t *testing.T) {
+	t.Parallel()
+	h, _ := talkJa(t, 160, 40)
+	h.markThree()
+	h.key("@", "@")
+	h.typeText("何？")
+	for range 5 {
+		if h.key("tab"); h.m.askWin.target.scope != h.m.prompt.ask.scope {
+			t.Fatalf("shows %v, asks in %v", h.m.askWin.target.scope, h.m.prompt.ask.scope)
+		}
+	}
+	shown := h.m.askWin.target.scope
+	h.key("enter")
+	if got := h.m.askView.target.scope; got != shown {
+		t.Errorf("asked in %v, shown %v", got, shown)
+	}
+}
+
+// A place that arrives waits while the help is over the proposals or the conversation.
+func TestHelpOverTalkHoldsArrival(t *testing.T) {
+	t.Parallel()
+	for _, keys := range [][]string{{"?"}, {"enter", "V", "?"}} {
+		h, _ := talkJa(t, 160, 40)
+		h.openTalk()
+		h.key(keys...)
+		reply := make(chan string, 1)
+		h.m.arrive.lastInput = boardAt(1, 0, 0)
+		h.send(Arrived(OpenRequest{From: "cli", StartAt: StartAt{Task: "top"}}, reply))
+		if r := <-reply; r != OpenHeld {
+			t.Errorf("%v: %s", keys, r)
+		}
+	}
+}
+
+// What the user may do is at the bottom of its pane (boards 7-3 and 9-1).
+func TestNotesAtTheBottom(t *testing.T) {
+	t.Parallel()
+	h, _ := talkJa(t, 160, 40)
+	h.openTalk()
+	h.key("enter")
+	a := activityOver(t, settings.KeymapVerbs, 160, 40)
+	for _, x := range []struct {
+		h    *harness
+		want []string
+	}{{h, []string{"Asana には送りません。あとから m で上げられます。", "e で名前と本文を直せます"}}, {a, []string{"消したものは e で戻せます"}}} {
+		lines := strings.Split(strings.TrimRight(x.h.screen(), "\n"), "\n")
+		last := lines[len(lines)-3] // (the border and the footer are below)
+		for _, w := range x.want {
+			if !strings.Contains(last, w) {
+				t.Errorf("%q is not at the bottom: %s", w, last)
+			}
+		}
+	}
+}
+
 // What is too long is not taken: the file stays, and the proposal is as the agent wrote it.
 func TestProposalsVerbsEditTooLong(t *testing.T) {
 	t.Parallel()
-	for name, doc := range map[string]string{"long": "名前\n\n" + strings.Repeat("長い", 40000), "no name": "\n \n", "not text": "名前\n\xff\xfe"} {
+	for name, doc := range map[string]string{"long": "名前\n\n" + strings.Repeat("長い", 40000), "no name": "\n \n", "not text": "名前\n\xff\xfe",
+		"long name": strings.Repeat("長", 201) + "\n\n本文"} {
 		h, made := editedProposal(t, func(string) string { return doc })
 		if made.Name != "英語の画面の文言を直す" {
 			t.Errorf("%s: made %q", name, made.Name)

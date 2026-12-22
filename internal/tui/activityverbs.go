@@ -36,6 +36,7 @@ type activityState struct {
 
 	side activitySide
 	read int64 // the change side was asked for (0: ask again)
+	asks int   // counts the times it was asked: an older answer is dropped
 }
 
 // activitySide is what is known now of what a change was about.
@@ -49,7 +50,10 @@ type activitySide struct {
 	comments int // of the task's local conversation
 }
 
-type activitySideMsg struct{ side activitySide }
+type activitySideMsg struct {
+	side activitySide
+	ask  int
+}
 
 // activityListed reports whether the list is ⌂ ローカルの動き in verbs.
 func (m *Model) activityListed() bool {
@@ -65,7 +69,7 @@ func (m *Model) activityRows(rows []row) []row {
 		return rows
 	}
 	if m.list.scope != m.scopeKey() { // (just opened: nothing is remembered)
-		m.acts = activityState{}
+		m.acts = activityState{asks: m.acts.asks}
 	}
 	m.acts.rows, m.acts.read = nil, 0
 	for _, r := range rows {
@@ -149,13 +153,15 @@ func (m *Model) activityLines(r row, w int, oneLine, selected bool) []string {
 	who, at, did := one(format.DeskActor(l, a.By)), activityClock(a, m.deps.Now()), m.activityDid(a)
 	if oneLine {
 		did = who + sep + at + sep + did
-		right := m.st.dim.Render(ansi.Truncate(did, max(1, w/2), "…"))
+		name, chipW := m.activityName(a, selected), 1+ansi.StringWidth(m.chip(tActsNew.In(l), chipAsked))
+		room := max(1, w/2, w-ansi.StringWidth(name)-chipW-1) // (what the name leaves)
+		right := m.st.dim.Render(ansi.Truncate(did, room, "…"))
 		if chip != "" {
 			right += " " + chip
 		} else { // (the times stay lined up)
-			right += strings.Repeat(" ", 1+ansi.StringWidth(m.chip(tActsNew.In(l), chipAsked)))
+			right += strings.Repeat(" ", chipW)
 		}
-		return []string{waitingFirst(m.activityName(a, selected), right, w)}
+		return []string{waitingFirst(name, right, w)}
 	}
 	return []string{waitingFirst(m.activityName(a, selected), chip, w),
 		m.st.dim.Render(ansi.Truncate("  "+who+sep+at+sep+did, w, "…"))}
@@ -282,6 +288,7 @@ func (m *Model) openActivityTask(g string, talk bool) tea.Cmd {
 func (m *Model) activitySideOf(act readmodel.DeskActivity) activitySide {
 	if m.acts.side.id != act.ID || m.acts.read != act.ID {
 		m.acts.side, m.acts.read = m.readActivitySide(act), act.ID
+		m.acts.asks++
 	}
 	return m.acts.side
 }
@@ -336,11 +343,13 @@ func (m *Model) followActivity() tea.Cmd {
 	}
 	act := *a
 	m.acts.read = act.ID
-	return func() tea.Msg { return activitySideMsg{side: m.readActivitySide(act)} }
+	m.acts.asks++
+	ask := m.acts.asks
+	return func() tea.Msg { return activitySideMsg{side: m.readActivitySide(act), ask: ask} }
 }
 
 func (m *Model) onActivitySide(msg activitySideMsg) {
-	if msg.side.id == m.acts.read {
+	if msg.side.id == m.acts.read && msg.ask == m.acts.asks {
 		m.acts.side = msg.side
 	}
 }
@@ -369,6 +378,9 @@ func (m *Model) activityPane(w, h int) string {
 		foot = append([]string{""}, foot...)
 	}
 	lines, _ = m.scrolled(lines, 0, -1, room-len(foot))
+	for len(foot) > 0 && len(lines) < room-len(foot) { // (at the bottom)
+		lines = append(lines, "")
+	}
 	return m.titledPane(tActsSide.In(l), "", "", append(lines, foot...), w, h, false)
 }
 

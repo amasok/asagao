@@ -415,6 +415,7 @@ type Model struct {
 	askWin        *askWindow      // the window that asks the agent (verbs: askverbs.go)
 	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
 	proposals     proposalsScreen // the proposals of a turn (proposals.go)
+	rewritten     map[proposalTurn]rewritten
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)

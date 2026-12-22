@@ -104,7 +104,13 @@ func (m *Model) handleProposalVerbs(key string) tea.Cmd {
 		v.cursor = last
 		return nil
 	}
-	switch m.commandFor(screenProposals, key) {
+	cmd := m.commandFor(screenProposals, key)
+	if cmd == cmdApprove || cmd == cmdDiscard { // (pressed again: it is about another now)
+		if d := m.deps.Now().Sub(v.settledAt); d >= 0 && d < confirmSettle {
+			return nil
+		}
+	}
+	switch cmd {
 	case cmdPick:
 		if st == nil {
 			return nil
@@ -209,6 +215,7 @@ func (m *Model) dropProposals() {
 		v.dropped[st.N] = true
 		delete(v.picked, st.N)
 	}
+	v.settledAt = m.deps.Now()
 	left := len(m.shownProposals())
 	v.cursor = clamp(v.cursor, 0, max(0, left-1))
 	if left == 0 {
@@ -299,6 +306,10 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 	name, body := "", doc
 	if st.Kind != agentchat.KindMemo {
 		name, body, _ = strings.Cut(doc, "\n")
+		if n := utf8.RuneCountInString(desk.OneLine(agentchat.Clean(name))); n > agentchat.MaxName { // (not cut unsaid)
+			kept(tPropNameLong.F(l, agentchat.MaxName, n))
+			return
+		}
 		if name = agentchat.Name(name); name == "" {
 			kept(tPropNoName.In(l))
 			return
@@ -320,7 +331,7 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 // none is left to make; then the place they were made at is shown.
 func (m *Model) proposalsMade(res app.ApplyResult) tea.Cmd {
 	v := &m.proposals
-	v.applying = false
+	v.applying, v.settledAt = false, m.deps.Now()
 	said := m.proposalsResult(res)
 	m.status = said
 	if len(res.Made) == 0 {
@@ -421,15 +432,23 @@ func (m *Model) proposalList(items []app.ProposalState, inner, room int) []strin
 	if note := m.wrapped(m.st.dim, tPropNote.In(l), inner); room-len(head)-len(note)-1 >= 4 {
 		foot = append([]string{""}, note...)
 	}
-	rows := max(1, (room-len(head)-len(foot)-1)/2) // (two lines each, one for how many are left)
+	free := room - len(head) - len(foot)
+	apart := 3*len(items)-1 <= free // (a blank between them when all fit so)
+	rows := max(1, (free-1)/2)      // (two lines each, one for how many are left)
 	v.top = clamp(clamp(v.top, v.cursor-rows+1, v.cursor), 0, max(0, len(items)-rows))
 	lines := head
 	marks := len(m.pickedProposals()) > 0
 	for i := v.top; i < len(items) && i < v.top+rows; i++ {
+		if apart && i > 0 {
+			lines = append(lines, "")
+		}
 		lines = append(lines, m.proposalRow(items[i], i == v.cursor, marks, inner)...)
 	}
 	if left := len(items) - v.top - rows; left > 0 {
 		lines = append(lines, m.st.dim.Render("  "+tMoreMore.F(l, left)))
+	}
+	for len(foot) > 0 && len(lines) < room-len(foot) { // (at the bottom)
+		lines = append(lines, "")
 	}
 	return append(lines, foot...)
 }
@@ -503,20 +522,23 @@ func (m *Model) proposalSide(items []app.ProposalState, w, h int) string {
 	} else if st.Kind != agentchat.KindMemo {
 		lines = append(lines, "", m.st.dim.Render(tPropsNoText.In(l)))
 	}
-	var foot []string
+	var values, foot []string
 	if st.Kind != agentchat.KindMemo { // (as the local task made is: desk.DefaultAssignee)
 		label := max(ansi.StringWidth(tPropDue.In(l)), ansi.StringWidth(tPropWho.In(l))) + 4
-		foot = append(foot, "", m.st.dim.Render(padRight(tPropDue.In(l), label))+tPropNone.In(l),
+		values = append(values, "", m.st.dim.Render(padRight(tPropDue.In(l), label))+tPropNone.In(l),
 			m.st.dim.Render(padRight(tPropWho.In(l), label))+tPropMe.In(l))
 	}
 	if pickable(st) {
-		foot = append(foot, "")
-		foot = append(foot, m.wrapped(m.st.dim, tPropFixHere.In(l), inner)...)
+		foot = append([]string{""}, m.wrapped(m.st.dim, tPropFixHere.In(l), inner)...)
 	}
 	room := h - 3
-	if room-len(foot) < 3 {
-		foot = nil
+	if room-len(values)-len(foot) < 3 {
+		values, foot = nil, nil
 	}
-	lines, _ = m.scrolled(lines, 0, -1, room-len(foot)) // (whole with enter)
+	lines, _ = m.scrolled(lines, 0, -1, room-len(values)-len(foot)) // (whole with enter)
+	lines = append(lines, values...)
+	for len(foot) > 0 && len(lines) < room-len(foot) { // (at the bottom)
+		lines = append(lines, "")
+	}
 	return m.titledPane(tPropsBody.F(l, st.N), "", "", append(lines, foot...), w, h, false)
 }

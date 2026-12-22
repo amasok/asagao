@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,6 +38,7 @@ type proposalsScreen struct {
 	names      map[int]string // the names written again (e), by number
 	bodies     map[int]string // verbs: the texts written again, whole (app.ApplyInput.Bodies)
 	dropped    map[int]bool   // verbs: those taken off this screen
+	settledAt  time.Time      // verbs: a and d are not taken for confirmSettle from here
 	cursor     int
 	top        int
 	confirm    bool // enter was pressed: y makes those picked
@@ -95,8 +97,38 @@ func (m *Model) openProposals() tea.Cmd {
 	}
 	m.proposals = proposalsScreen{seq: v.seq, tp: tp, picked: map[int]bool{}, names: map[int]string{},
 		bodies: map[int]string{}, dropped: map[int]bool{}}
+	if m.verbs() {
+		w := m.rewrittenOf(v.chatID, tn.seq)
+		m.proposals.names, m.proposals.bodies = w.names, w.bodies
+	}
 	m.openOverlay(overlayProposals)
 	return nil
+}
+
+// proposalTurn is a turn of a conversation, by the conversation's id.
+type proposalTurn struct {
+	chat string
+	turn int
+}
+
+// rewritten are the names and texts of a turn's proposals written again, by number.
+type rewritten struct {
+	names, bodies map[int]string
+}
+
+// rewrittenOf is what was written again for turn of chat. It stays until asagao closes
+// (verbs): leaving the screen does not throw away what the user wrote.
+func (m *Model) rewrittenOf(chat string, turn int) rewritten {
+	k := proposalTurn{chat: chat, turn: turn}
+	w, ok := m.rewritten[k]
+	if !ok {
+		w = rewritten{names: map[int]string{}, bodies: map[int]string{}}
+		if m.rewritten == nil {
+			m.rewritten = map[proposalTurn]rewritten{}
+		}
+		m.rewritten[k] = w
+	}
+	return w
 }
 
 // pickable: st may be picked (where it goes is in the material, and it is not being made).

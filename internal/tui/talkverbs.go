@@ -327,7 +327,11 @@ func (m *Model) renderTurns(w, h int) string {
 // a line each.
 func (m *Model) renderTalkNarrow(w, h int) string {
 	v, l, inner := &m.askView, m.lang, max(10, w-4)
-	lines := []string{m.talkTabs(), ""}
+	tabs, room := []string{m.talkTabs(), ""}, h-2 // (they stay while the rest scrolls)
+	if room < 8 {
+		tabs = nil
+	}
+	var lines []string
 	if v.stale {
 		lines = append(lines, m.wrapped(m.st.today, tAskStale.In(l), inner)...)
 	}
@@ -361,5 +365,5 @@ func (m *Model) renderTalkNarrow(w, h int) string {
 			v.offset = max(0, head-1)
 		}
 	}
-	return m.boxPane(m.overProposals(lines, inner, h-2), w, h, true)
+	return m.boxPane(append(tabs, m.overProposals(lines, inner, room-len(tabs))...), w, h, true)
 }

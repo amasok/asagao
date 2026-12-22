@@ -35,7 +35,7 @@ var (
 	tAskWinTasks     = i18n.NewN("タスク %d 件", "%d task", "%d tasks")
 	tAskWinTasksOver = i18n.New("タスク %d 件まで", "up to %d tasks")
 	tAskWinGoes      = i18n.New("%s に渡します。Asana には何も書きません", "Goes to %s. Nothing is written to Asana")
-	tAskWinAssignee  = i18n.New("担当者は %s", "The assignee is %s")
+	tAskWinAssignee  = i18n.New("担当者は %s", "For the assignee: %s")
 
 	tFootAskWord  = i18n.New("一言で聞く", "in my words")
 	tFootAskScope = i18n.New("範囲", "scope")
@@ -85,6 +85,7 @@ var (
 	tPropNone       = i18n.New("なし", "none")
 	tPropMe         = i18n.New("自分", "me")
 	tPropGone       = i18n.New("直した案の画面はもう閉じています", "The screen of that proposal is closed")
+	tPropNameLong   = i18n.New("名前は %d 文字までです (%d 文字ありました)", "A name has at most %d characters (this one has %d)")
 	tPropNotText    = i18n.New("文字として読めません", "It is not text")
 	tPropFixHere    = i18n.New("e で名前と本文を直せます", "e edits the name and the text")
 	tPropAccept     = i18n.New("受け入れる", "accept")
