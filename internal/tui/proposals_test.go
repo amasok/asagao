@@ -41,6 +41,7 @@ func (h *harness) pickedNs() []int {
 }
 
 func TestProposalsScreenOpensWithNonePicked(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	if s := h.screen(); !strings.Contains(s, "案 3 件 — p で選んでローカルに作る") {
 		t.Errorf("the conversation does not say its proposals:\n%s", s)
@@ -87,6 +88,7 @@ func TestProposalsScreenOpensWithNonePicked(t *testing.T) {
 }
 
 func TestProposalsCannotPickACrossed(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p", "j", "j")
 	h.space()
@@ -111,6 +113,7 @@ func TestProposalsCannotPickACrossed(t *testing.T) {
 }
 
 func TestProposalsNoMakesNothingYesMakesThePicked(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p")
 	h.space() // 1
@@ -165,6 +168,7 @@ func TestProposalsNoMakesNothingYesMakesThePicked(t *testing.T) {
 }
 
 func TestProposalsRenameWithE(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p", "e")
 	if h.m.prompt.mode != promptProposalName || h.m.prompt.input.Value() != "B 社に見積もりを頼む" {
@@ -191,6 +195,7 @@ func TestProposalsRenameWithE(t *testing.T) {
 // e on a memo: the text below shows the first line written; enter with it as it was keeps
 // no name (the memo is made as the answer wrote it).
 func TestProposalsRenameMemoShowsAndUnchangedKeepsNone(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("p", "j", "e")
 	h.key("enter") // as it was
@@ -208,6 +213,7 @@ func TestProposalsRenameMemoShowsAndUnchangedKeepsNone(t *testing.T) {
 
 // [ and ] change the turn p opens (design-tui.md 5 章).
 func TestProposalsFollowTheOpenTurn(t *testing.T) {
+	t.Parallel()
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: proposalsAnswer})
@@ -225,6 +231,7 @@ func TestProposalsFollowTheOpenTurn(t *testing.T) {
 }
 
 func TestProposalsNoneInTheAnswer(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, "とくにありません。")
 	if f := h.footer(); strings.Contains(f, "p 案を選ぶ") {
 		t.Errorf("p is offered without proposals:\n%s", f)
@@ -236,6 +243,7 @@ func TestProposalsNoneInTheAnswer(t *testing.T) {
 }
 
 func TestProposalsFromTheList(t *testing.T) {
+	t.Parallel()
 	h := proposalsHarness(t, "やること:\n\n- 寸法を測る\n- 色を決める\n")
 	if s := h.screen(); !strings.Contains(s, "箇条書きから案 2 件") {
 		t.Errorf("the list's proposals are not said:\n%s", s)
@@ -248,6 +256,7 @@ func TestProposalsFromTheList(t *testing.T) {
 
 // The footer of the proposals' screen says its keys (#185), in Japanese and English.
 func TestProposalsFooter(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		lang i18n.Lang
 		want []string
@@ -256,6 +265,7 @@ func TestProposalsFooter(t *testing.T) {
 		{i18n.En, []string{"space choose", "A all", "e rename", "v full", "esc back"}},
 	} {
 		t.Run(c.lang.String(), func(t *testing.T) {
+			t.Parallel()
 			h := proposalsHarness(t, proposalsAnswer)
 			h.m.lang = c.lang
 			h.m.width = 200

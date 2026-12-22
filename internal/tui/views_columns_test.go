@@ -25,6 +25,7 @@ func (h *harness) overwriteChosen() {
 // A view's columns whose field the project lacks: the others are its flow, the missing one
 // is said and kept as written on overwriting (design-views.md 3.1・3.4).
 func TestViewColumnsKeptOnOverwrite(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	cols := []string{"tags", "field:999", "due"}
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: cols})
@@ -54,6 +55,7 @@ func TestViewColumnsKeptOnOverwrite(t *testing.T) {
 // A view whose columns are all not found follows the project, has no *, and keeps them on
 // overwriting.
 func TestViewColumnsAllMissing(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"field:999"}})
 	h := viewsHarness(t, st, f)
@@ -73,6 +75,7 @@ func TestViewColumnsAllMissing(t *testing.T) {
 // Taking the due date off ["due","field:999"] and overwriting writes ["field:999"] (no
 // "none" with it).
 func TestViewColumnsNoneNotKeptWithMissing(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"due", "field:999"}})
 	h := viewsHarness(t, st, f)
@@ -97,6 +100,7 @@ func TestViewColumnsNoneNotKeptWithMissing(t *testing.T) {
 // in the store), overwriting writes them; "プロジェクトの表示に従う" goes back to the
 // project's; the summary says "列 n".
 func TestViewColumnsChosenAndChanged(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"tags", "field:優先度"}})
 	h := viewsHarness(t, st, f)
@@ -152,6 +156,7 @@ func TestViewColumnsChosenAndChanged(t *testing.T) {
 // A view without columns follows the project: " writes the project's choice; "このビュー
 // だけの表示にする" makes the view's own (a *), which an overwrite writes.
 func TestViewColumnsViewFollowsProject(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "全部", Status: "all"})
 	h := viewsHarness(t, st, f)
@@ -185,6 +190,7 @@ func TestViewColumnsViewFollowsProject(t *testing.T) {
 
 // A view whose content only matches the list's (not chosen): " writes the project's choice.
 func TestViewColumnsAutoMatchIsNotChosen(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "既定"})
 	h := viewsHarness(t, st, f)
@@ -204,6 +210,7 @@ func TestViewColumnsAutoMatchIsNotChosen(t *testing.T) {
 
 // Deleting the chosen view: its columns are no longer used.
 func TestViewColumnsDeletedView(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"none"}})
 	h := viewsHarness(t, st, f)
@@ -222,6 +229,7 @@ func TestViewColumnsDeletedView(t *testing.T) {
 
 // A field named by its name and by its gid is one column.
 func TestViewColumnsNameAndGIDOnce(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"field:優先度", "field:3001", "due"}})
 	h := viewsHarness(t, st, f)
@@ -232,6 +240,7 @@ func TestViewColumnsNameAndGIDOnce(t *testing.T) {
 
 // A view's columns of 33 items: one can still be taken off.
 func TestViewColumnsFullTakeOff(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"due"}})
 	h := viewsHarness(t, st, f)
@@ -257,6 +266,7 @@ func TestViewColumnsFullTakeOff(t *testing.T) {
 // Saving a new view while the chosen one's columns are used: the new one has them and
 // uses them.
 func TestViewColumnsSaveNew(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"due"}})
 	h := viewsHarness(t, st, f)
@@ -274,6 +284,7 @@ func TestViewColumnsSaveNew(t *testing.T) {
 // Choosing a view in another project and coming back: the first project's view still
 // uses its columns (no *), and overwriting it keeps them.
 func TestViewColumnsPerProject(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t,
 		readmodel.SavedView{Project: "1001", Name: "X", Columns: []string{"due"}},

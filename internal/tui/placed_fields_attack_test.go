@@ -22,6 +22,7 @@ import (
 // A local value whose option Asana disabled sits in （使えない選択肢）: H and L from there
 // go nowhere, and an Asana task's card cannot be moved into it.
 func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
+	t.Parallel()
 	h, st, plan := placedFieldsHarness(t)
 	ctx := context.Background()
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", placedFieldSettings(true, true)); err != nil {
@@ -71,6 +72,7 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 
 // A local value of a removed option (not just disabled) is also unusable.
 func TestPlacedFieldsAttackRemovedOptionIsUnusable(t *testing.T) {
+	t.Parallel()
 	h, st, _ := placedFieldsHarness(t)
 	s := placedFieldSettings(false, true)
 	s[0].CustomField.EnumOptions = s[0].CustomField.EnumOptions[1:] // 高 is gone
@@ -92,6 +94,7 @@ func TestPlacedFieldsAttackRemovedOptionIsUnusable(t *testing.T) {
 
 // space $ on a local-only task of a local project: still refused.
 func TestPlacedFieldsAttackDollarOnLocalProject(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -111,6 +114,7 @@ func TestPlacedFieldsAttackDollarOnLocalProject(t *testing.T) {
 // Detached values: enter clears just the one under the cursor, queues nothing, and the
 // attached field stays.
 func TestPlacedFieldsAttackDetachedClearsOnlyThat(t *testing.T) {
+	t.Parallel()
 	h, st, plan := placedFieldsHarness(t)
 	ctx := context.Background()
 	if _, err := st.DeskSetField(ctx, plan, "pf2", 5.0, "mcp:claude-code", testNow); err != nil {
@@ -142,6 +146,7 @@ func TestPlacedFieldsAttackDetachedClearsOnlyThat(t *testing.T) {
 // The field filter: a detached field, a value of a changed type, and an unknown field do
 // not match; % and _ are not wildcards.
 func TestPlacedFieldsAttackFilterNoStaleMatch(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", placedFieldSettings(false, true)); err != nil {
@@ -185,6 +190,7 @@ func TestPlacedFieldsAttackFilterNoStaleMatch(t *testing.T) {
 
 // The filter does not leak to another project, and with a tag it still gives no local task.
 func TestPlacedFieldsAttackFilterScope(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", placedFieldSettings(false, true)); err != nil {
@@ -208,6 +214,7 @@ func TestPlacedFieldsAttackFilterScope(t *testing.T) {
 // Field and option names with terminal controls are harmless in the detail, the field
 // list, the groups and the board.
 func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
+	t.Parallel()
 	st, ctx := fixtureStore(t), context.Background()
 	bad := "優先\x1b[2J\x07度\n偽"
 	badOpt := "高\x1b]0;x\x07\r偽"
@@ -274,6 +281,7 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 
 // A local-only task being sent: H/L and $ are refused, and nothing changes.
 func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
+	t.Parallel()
 	st, ctx := fixtureStore(t), context.Background()
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", placedFieldSettings(false, true)); err != nil {
 		t.Fatal(err)
@@ -313,6 +321,7 @@ func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
 
 // Mixed marks: assignee goes to Asana's only, nothing queued for the local one.
 func TestPlacedFieldsAttackMixedAssigneeOnlyAsana(t *testing.T) {
+	t.Parallel()
 	h, _, plan := placedFieldsHarness(t)
 	h.markRows("t1", plan)
 	h.menu("$")
@@ -331,6 +340,7 @@ func TestPlacedFieldsAttackMixedAssigneeOnlyAsana(t *testing.T) {
 
 // Marked local tasks only: the change is local, nothing queued, no mixed note, n cancels.
 func TestPlacedFieldsAttackBulkLocalOnly(t *testing.T) {
+	t.Parallel()
 	h, st, plan := placedFieldsHarness(t)
 	h.markRows(plan)
 	h.editFields("優先度")

@@ -33,6 +33,7 @@ func openScope(t *testing.T, h *harness, kind scopeKind) {
 }
 
 func TestAttackAnchorEvilTextEverywhere(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:evil\n│ あなた\x1b[31m", testNow.Add(-time.Minute))
 	ai.task(desk.NewTask{Name: "x" + evil, ParentGID: "t1"})
@@ -67,6 +68,7 @@ func TestAttackAnchorEvilTextEverywhere(t *testing.T) {
 
 // The ; screen at every small size, empty or with a very long comment: no panic.
 func TestAttackAnchorScreenSizes(t *testing.T) {
+	t.Parallel()
 	for _, withData := range []bool{false, true} {
 		for _, size := range [][2]int{{160, 40}, {60, 12}, {40, 6}, {20, 3}, {12, 2}, {10, 1}} {
 			st := fixtureStore(t)
@@ -101,6 +103,7 @@ func TestAttackAnchorScreenSizes(t *testing.T) {
 
 // What the screen selected is gone at the next read: the cursor stays inside.
 func TestAttackAnchorReloadSelectedGone(t *testing.T) {
+	t.Parallel()
 	h, ai := anchoredHarness(t)
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う")
@@ -149,6 +152,7 @@ func TestAttackAnchorReloadSelectedGone(t *testing.T) {
 
 // space Z of 進み具合 when part of what hangs on the task is already deleted.
 func TestAttackAnchorDeleteAllPartlyGone(t *testing.T) {
+	t.Parallel()
 	h, ai := anchoredHarness(t)
 	ctx := context.Background()
 	openScope(t, h, scopeDeskProgress)
@@ -174,6 +178,7 @@ func TestAttackAnchorDeleteAllPartlyGone(t *testing.T) {
 
 // a and c on a task not in the cache write nothing.
 func TestAttackAnchorMissingWritesNothing(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	ctx := context.Background()
 	if _, err := storeOf(h.m).DeleteGoneTasks(ctx, []string{"t1"}); err != nil {
@@ -195,6 +200,7 @@ func TestAttackAnchorMissingWritesNothing(t *testing.T) {
 
 // f in 進み具合: 未完了 / 完了済み / すべて.
 func TestAttackAnchorProgressFilter(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude", testNow.Add(-time.Minute))
 	ai.task(desk.NewTask{Name: "x", ParentGID: "t1"})
@@ -215,6 +221,7 @@ func TestAttackAnchorProgressFilter(t *testing.T) {
 
 // The existing scopes still switch with the new ones present (board, calendar, sidebar).
 func TestAttackAnchorScopesStillSwitch(t *testing.T) {
+	t.Parallel()
 	h, _ := anchoredHarness(t)
 	for _, k := range []string{"b", "c", "l", "b", "esc"} {
 		h.key(k)

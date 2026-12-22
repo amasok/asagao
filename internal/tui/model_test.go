@@ -32,15 +32,25 @@ func isolateDirs(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 }
 
-func fixtureStore(t *testing.T) *store.Store {
+// newStore is an empty store of the test's own, with a folder of its own for the
+// attachment files it may delete. It sets no environment variable, so that a test over it
+// can be parallel (the XDG folders are the process's private ones, testguard).
+func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	isolateDirs(t)
-	ctx := context.Background()
-	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
+	dir := t.TempDir()
+	st, err := openStore(t, context.Background(), filepath.Join(dir, "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	st.SetAttachmentDir(filepath.Join(dir, "attachments"))
+	return st
+}
+
+func fixtureStore(t *testing.T) *store.Store {
+	t.Helper()
+	ctx := context.Background()
+	st := newStore(t)
 	ref := func(gid, name string) *asana.Ref { return &asana.Ref{GID: gid, Name: name} }
 	must := func(err error) {
 		t.Helper()
@@ -80,6 +90,10 @@ func newHarness(t *testing.T, w, h int) *harness {
 	return hs
 }
 
+// commandHang is how long a command may take before the harness calls it a hang. It is
+// far above what one takes, for a loaded machine that runs the parallel tests with -race.
+const commandHang = 20 * time.Second
+
 func (h *harness) send(msg tea.Msg) {
 	_, cmd := h.m.Update(msg)
 	h.run(cmd)
@@ -102,10 +116,10 @@ func (h *harness) run(cmd tea.Cmd) {
 		default:
 			h.send(msg)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(commandHang):
 		// Tests run without a syncer and without background sync, so no command should
 		// be a timer; anything this slow is a hang.
-		h.t.Fatalf("command did not return within 5s")
+		h.t.Fatalf("command did not return within %v", commandHang)
 	}
 }
 
@@ -137,6 +151,7 @@ func (h *harness) selected() string {
 }
 
 func TestMyTasksGroupedByDue(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	s := h.screen()
 	for _, want := range []string{"My Tasks", "新居プロジェクト", "期限切れ", "転居届を出す", "今日", "電気の契約", "7日以内", "ソファを買う"} {
@@ -158,6 +173,7 @@ func TestMyTasksGroupedByDue(t *testing.T) {
 }
 
 func TestNavigation(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("j")
 	if h.selected() != "t3" {
@@ -194,6 +210,7 @@ func TestNavigation(t *testing.T) {
 }
 
 func TestSearchAndFilter(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("/", "契", "約")
 	s := h.screen()
@@ -224,6 +241,7 @@ func TestSearchAndFilter(t *testing.T) {
 }
 
 func TestNarrowLayoutShowsOnePane(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 60, 20)
 	s := h.screen()
 	if strings.Count(s, "╭") != 1 {
@@ -240,6 +258,7 @@ func TestNarrowLayoutShowsOnePane(t *testing.T) {
 }
 
 func TestRenderFitsTerminal(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{140, 30}, {100, 24}, {60, 15}} {
 		h := newHarness(t, size[0], size[1])
 		lines := strings.Split(h.m.render(), "\n")
@@ -255,6 +274,7 @@ func TestRenderFitsTerminal(t *testing.T) {
 }
 
 func TestShortDue(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"": "", "2026-11-13": "今日", "2026-11-14": "明日", "2026-11-12": "昨日",
 		"2026-11-17": "火曜", "2026-12-25": "12/25", "2027-01-05": "27/1/5",
@@ -276,6 +296,7 @@ func (h *harness) typeText(s string) {
 }
 
 func TestToggleCompleteOffline(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("x") // complete 転居届を出す (t2)
 	s := h.screen()
@@ -298,6 +319,7 @@ func TestToggleCompleteOffline(t *testing.T) {
 }
 
 func TestCreateTaskInProject(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("h", "j", "j", "j", "j", "j", "l") // project 新居プロジェクト, focus list (first task is in 家具)
 	h.key("a")
@@ -316,6 +338,7 @@ func TestCreateTaskInProject(t *testing.T) {
 }
 
 func TestCommentAndOutboxOverlay(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("c")
 	h.typeText("区役所は9時から")
@@ -339,6 +362,7 @@ func TestCommentAndOutboxOverlay(t *testing.T) {
 }
 
 func TestPromptEscCancels(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("a")
 	h.typeText("やめる")
@@ -383,6 +407,7 @@ func newHarnessWithExtras(t *testing.T, w, h int) *harness {
 }
 
 func TestBoardViewAndCardMoves(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 30)
 	h.key("v") // My Tasks: list -> calendar (no board outside projects)
 	if h.m.boardActive() || !h.m.calendarActive() {
@@ -428,6 +453,7 @@ func TestBoardViewAndCardMoves(t *testing.T) {
 }
 
 func TestZoomShowsAllComments(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 40)
 	h.key("G") // ソファを買う (t1)
 	s := h.screen()
@@ -446,6 +472,7 @@ func TestZoomShowsAllComments(t *testing.T) {
 }
 
 func TestTagFilter(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 30)
 	h.key("T")
 	s := h.screen()
@@ -475,6 +502,7 @@ func TestTagFilter(t *testing.T) {
 }
 
 func TestMoveWithSectionPicker(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 30)
 	h.key("G") // ソファを買う in My Tasks (one project → picker allowed)
 	h.key("m")
@@ -489,6 +517,7 @@ func TestMoveWithSectionPicker(t *testing.T) {
 }
 
 func TestBoardAndZoomFitTerminal(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{140, 30}, {90, 20}} {
 		h := newHarnessWithExtras(t, size[0], size[1])
 		h.key("h", "j", "j", "j", "j", "j", "l", "v")
@@ -530,6 +559,7 @@ func (h *harness) visibleGIDs() []string {
 }
 
 func TestCollapseSections(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
 	if got := h.visibleGIDs(); len(got) != 4 { // 家具: t1, 手続き: t2 t3 t4
@@ -572,6 +602,7 @@ func TestCollapseSections(t *testing.T) {
 }
 
 func TestRenameSectionFromListAndBoard(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
 	h.key("j", "E") // cursor in 手続き
@@ -595,6 +626,7 @@ func TestRenameSectionFromListAndBoard(t *testing.T) {
 }
 
 func TestViewImages(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -626,6 +658,7 @@ func TestViewImages(t *testing.T) {
 }
 
 func TestInlineImagesInNotes(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	notes := "めっちゃ見にくいな\n\nこれ\n\nhttps://app.asana.com/app/asana/-/get_asset?asset_id=1220507679870013\n\nこれ"
@@ -646,6 +679,7 @@ func TestInlineImagesInNotes(t *testing.T) {
 }
 
 func TestMarkdownDescriptionAndComments(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "ソファを買う", Notes: "plain", DueOn: "2026-11-20",
@@ -670,6 +704,7 @@ func TestMarkdownDescriptionAndComments(t *testing.T) {
 }
 
 func TestDetailWidthAndSidebar(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
 	_, _, before := h.m.paneWidths()
@@ -709,6 +744,7 @@ func TestDetailWidthAndSidebar(t *testing.T) {
 }
 
 func TestInlineImagePlaceholders(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -770,6 +806,7 @@ func addSubtasks(t *testing.T, st *store.Store) {
 }
 
 func TestSubtaskTree(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil) // cursor on ソファを買う (t1)
@@ -813,6 +850,7 @@ func TestSubtaskTree(t *testing.T) {
 }
 
 func TestSubtaskShownWithParentInMyTasks(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow }}))
@@ -825,6 +863,7 @@ func TestSubtaskShownWithParentInMyTasks(t *testing.T) {
 }
 
 func TestCreateSubtask(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil)
@@ -844,6 +883,7 @@ func TestCreateSubtask(t *testing.T) {
 }
 
 func TestChangeAssignee(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil) // ソファを買う, assigned to Me
@@ -866,6 +906,7 @@ func TestChangeAssignee(t *testing.T) {
 }
 
 func TestDetailSubtaskNavigation(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil) // ソファを買う
@@ -946,6 +987,7 @@ func fakeEditor(t *testing.T, edit func(string) string) func(string, func(error)
 }
 
 func TestEditTaskInEditor(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	ctx := context.Background()
@@ -1001,6 +1043,7 @@ func TestEditTaskInEditor(t *testing.T) {
 }
 
 func TestEditTaskErrorsAndNoChange(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	editFn := func(s string) string { return s }
 	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow },
@@ -1020,6 +1063,7 @@ func TestEditTaskErrorsAndNoChange(t *testing.T) {
 }
 
 func TestCommentInEditor(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow },
 		RunEditor: fakeEditor(t, func(s string) string { return s + "**明日**行きます\n- 印鑑\n- 免許証\n" })}))
@@ -1037,6 +1081,7 @@ func TestCommentInEditor(t *testing.T) {
 }
 
 func TestWhichKeyMenu(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil)
@@ -1073,6 +1118,7 @@ func TestWhichKeyMenu(t *testing.T) {
 }
 
 func TestDetailFieldsAreChosenFromLists(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	ctx := context.Background()
@@ -1128,6 +1174,7 @@ func TestDetailFieldsAreChosenFromLists(t *testing.T) {
 }
 
 func TestTagEditor(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	ctx := context.Background()
@@ -1174,6 +1221,7 @@ func TestTagEditor(t *testing.T) {
 }
 
 func TestEditFileUsesLocalImagePaths(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -1197,6 +1245,7 @@ func TestEditFileUsesLocalImagePaths(t *testing.T) {
 }
 
 func TestCalendarView(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t) // my tasks: t2 due 11/10, t3 due 11/13 (today), t1 due 11/20
 	_ = st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "WS"}})
 	h := projectHarness(t, st, nil)
@@ -1248,6 +1297,7 @@ func TestCalendarView(t *testing.T) {
 }
 
 func TestRecentUpdates(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	ref := func(gid string) *asana.Ref { return &asana.Ref{GID: gid} }
@@ -1276,6 +1326,7 @@ func TestRecentUpdates(t *testing.T) {
 }
 
 func TestKeyBindingsAndTheme(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	m := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow },
 		KeyBindings: map[string][]string{"complete": {"d"}}, Theme: "light", Accent: "#123456"}))
@@ -1307,6 +1358,7 @@ func TestKeyBindingsAndTheme(t *testing.T) {
 }
 
 func TestDetailExtras(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	ctx := context.Background()
@@ -1364,6 +1416,7 @@ func TestDetailExtras(t *testing.T) {
 }
 
 func TestProjectStatusInTUI(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	_ = st.ReplaceStatusUpdates(ctx, "p1", []asana.StatusUpdate{{GID: "s0", StatusType: "off_track", Title: "先週",
@@ -1432,6 +1485,7 @@ func pendingOps(t *testing.T, st *store.Store) int {
 }
 
 func TestBoardRightEdge(t *testing.T) {
+	t.Parallel()
 	h, st := boardHarness(t)
 	if s := h.screen(); !strings.Contains(s, "その他 (1)") || !strings.Contains(s, "手続き (3)") {
 		t.Fatalf("board should have an その他 column:\n%s", s)
@@ -1480,6 +1534,7 @@ func TestBoardRightEdge(t *testing.T) {
 }
 
 func TestBoardLeftEdgeAndRows(t *testing.T) {
+	t.Parallel()
 	h, st := boardHarness(t)
 	h.key("H") // first column: nothing to the left
 	if h.m.board.col != 0 || h.selected() != "t1" || pendingOps(t, st) != 0 {
@@ -1509,6 +1564,7 @@ func TestBoardLeftEdgeAndRows(t *testing.T) {
 
 // After completing a card the cursor stays at the same place in the column.
 func TestBoardCursorAfterComplete(t *testing.T) {
+	t.Parallel()
 	h, _ := boardHarness(t)
 	h.key("l", "G") // 手続き: t2 t3 t4, on t4 (last)
 	h.key("x")
@@ -1524,6 +1580,7 @@ func TestBoardCursorAfterComplete(t *testing.T) {
 // Completing a task removes it from the list; the cursor goes to the task that took its
 // place (or the one above, if it was the last), not back to the top.
 func TestListCursorAfterComplete(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30) // My Tasks: 期限切れ t2 | 今日 t3 | 7日以内 t1
 	if got := h.visibleGIDs(); !slices.Equal(got, []string{"t2", "t3", "t1"}) {
 		t.Fatalf("fixture rows = %v", got)
@@ -1552,6 +1609,7 @@ func TestListCursorAfterComplete(t *testing.T) {
 // Switching scope starts at the first task when the selected one is not in the new scope
 // (the row position of the old scope means nothing there).
 func TestListCursorAfterScopeChange(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil) // 家具 t1 | 手続き t2 t3 t4
 	h.key("j", "j", "j")
 	if h.selected() != "t4" {
@@ -1566,6 +1624,7 @@ func TestListCursorAfterScopeChange(t *testing.T) {
 // Archiving the open project switches to My Tasks without going through moveScope (which
 // resets the cursor): the old project's row position must not carry over.
 func TestListCursorAfterArchiveToMyTasks(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil) // 家具 t1 | 手続き t2 t3 t4
 	h.key("j", "j", "j")
 	if h.selected() != "t4" || h.m.list.cursor != 5 {
@@ -1585,6 +1644,7 @@ func TestListCursorAfterArchiveToMyTasks(t *testing.T) {
 // else the last before it. (Lists built by queryRows always end with a selectable row, so
 // the "before" case is only reachable through this helper.)
 func TestSelectInListNear(t *testing.T) {
+	t.Parallel()
 	task := func(gid string) row { return row{task: &store.TaskSummary{GID: gid}} }
 	hdr := row{key: "h"}
 	m := &Model{}
@@ -1614,6 +1674,7 @@ func TestSelectInListNear(t *testing.T) {
 }
 
 func TestCalendarMonthMoves(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ref := func(gid string) *asana.Ref { return &asana.Ref{GID: gid, Name: "Me"} }
 	if err := st.UpsertTasks(context.Background(), []asana.Task{

@@ -23,13 +23,8 @@ import (
 // the tags 2001 急ぎ and 2002 確認待ち, the enum field 3001 優先度 (高, 低) on 1001.
 func viewsStore(t *testing.T) *store.Store {
 	t.Helper()
-	isolateDirs(t)
 	ctx := context.Background()
-	st, err := openStore(t, ctx, filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := newStore(t)
 	must := func(err error) {
 		t.Helper()
 		if err != nil {

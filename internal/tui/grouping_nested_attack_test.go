@@ -64,65 +64,70 @@ func (h *harness) cursorText() string {
 // The cursor never leaves the screen with the parent pinned on the top line: every stop,
 // every list height (down to one line), in the list and on the timeline.
 func TestAttackNestedCursorAlwaysVisible(t *testing.T) {
+	t.Parallel()
 	for _, tl := range []bool{false, true} {
 		for height := 6; height <= 16; height++ {
 			if tl && height < 10 { // the timeline's own rows leave no room below this
 				continue
 			}
-			st := bigNestedStore(t)
-			h := projectHarness(t, st, nil)
-			if tl {
-				h.key("v", "v")
-				if !h.m.timelineActive() {
-					t.Fatal("not on the timeline")
-				}
-			}
-			h.send(tea.WindowSizeMsg{Width: 140, Height: height})
-			stops := h.stops()
-			if len(stops) < 10 {
-				t.Fatalf("only %d stops", len(stops))
-			}
-			visit := func(i int, via string) {
-				h.m.list.cursor = i
-				h.m.ensureListVisible()
-				want := h.cursorText()
-				var got string
+			t.Run(fmt.Sprintf("timeline=%v height %d", tl, height), func(t *testing.T) {
+				t.Parallel()
+				st := bigNestedStore(t)
+				h := projectHarness(t, st, nil)
 				if tl {
-					got = h.screen()
-				} else {
-					lines := h.m.listLines(100, h.m.listHeight())
-					if len(lines) > h.m.listHeight() {
-						t.Fatalf("tl=%v height %d %s: %d lines for %d", tl, height, via, len(lines), h.m.listHeight())
+					h.key("v", "v")
+					if !h.m.timelineActive() {
+						t.Fatal("not on the timeline")
 					}
-					got = ansi.Strip(strings.Join(lines, "\n"))
 				}
-				if !strings.Contains(got, want) {
-					t.Fatalf("tl=%v height %d (list %d) %s: cursor row %d %q off screen (offset %d):\n%s",
-						tl, height, h.m.listHeight(), via, i, want, h.m.list.offset, got)
+				h.send(tea.WindowSizeMsg{Width: 140, Height: height})
+				stops := h.stops()
+				if len(stops) < 10 {
+					t.Fatalf("only %d stops", len(stops))
 				}
-			}
-			for _, i := range stops { // jumping
-				visit(i, "jump")
-			}
-			for k := len(stops) - 1; k >= 0; k-- { // and back up
-				visit(stops[k], "up")
-			}
-			// by keys
-			h.m.list.cursor, h.m.list.offset = stops[0], 0
-			for range len(stops) + 2 {
-				h.key("j")
-				visit(h.m.list.cursor, "key j")
-			}
-			for range len(stops) + 2 {
-				h.key("k")
-				visit(h.m.list.cursor, "key k")
-			}
+				visit := func(i int, via string) {
+					h.m.list.cursor = i
+					h.m.ensureListVisible()
+					want := h.cursorText()
+					var got string
+					if tl {
+						got = h.screen()
+					} else {
+						lines := h.m.listLines(100, h.m.listHeight())
+						if len(lines) > h.m.listHeight() {
+							t.Fatalf("tl=%v height %d %s: %d lines for %d", tl, height, via, len(lines), h.m.listHeight())
+						}
+						got = ansi.Strip(strings.Join(lines, "\n"))
+					}
+					if !strings.Contains(got, want) {
+						t.Fatalf("tl=%v height %d (list %d) %s: cursor row %d %q off screen (offset %d):\n%s",
+							tl, height, h.m.listHeight(), via, i, want, h.m.list.offset, got)
+					}
+				}
+				for _, i := range stops { // jumping
+					visit(i, "jump")
+				}
+				for k := len(stops) - 1; k >= 0; k-- { // and back up
+					visit(stops[k], "up")
+				}
+				// by keys
+				h.m.list.cursor, h.m.list.offset = stops[0], 0
+				for range len(stops) + 2 {
+					h.key("j")
+					visit(h.m.list.cursor, "key j")
+				}
+				for range len(stops) + 2 {
+					h.key("k")
+					visit(h.m.list.cursor, "key k")
+				}
+			})
 		}
 	}
 }
 
 // With the pinned parent, the pinned header is the parent of the top row, never another.
 func TestAttackNestedPinnedParentIsRight(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bigNestedStore(t), nil)
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 8})
 	for off := range h.m.list.rows {
@@ -144,6 +149,7 @@ func TestAttackNestedPinnedParentIsRight(t *testing.T) {
 
 // On the timeline too, the parent of the top row is pinned on the first row.
 func TestAttackNestedTimelinePinsParent(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bigNestedStore(t), nil)
 	h.key("v", "v")
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 11})
@@ -160,6 +166,7 @@ func TestAttackNestedTimelinePinsParent(t *testing.T) {
 // j / k walk the stops in order: a parent header, then its tasks; open child headers are
 // skipped; a collapsed child header is a stop.
 func TestAttackNestedWalk(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	if err := st.SetGroupBy(context.Background(), "p1", "assignee,field:cf"); err != nil {
 		t.Fatal(err)
@@ -200,6 +207,7 @@ func TestAttackNestedWalk(t *testing.T) {
 // group is dropped and the other kept; the same twice is one; past two is ignored; the stored
 // text is not rewritten.
 func TestAttackStoredGroupingReload(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	oneAssignee := func() []string {
 		st := groupingStore(t)
@@ -264,6 +272,7 @@ func TestAttackStoredGroupingReload(t *testing.T) {
 // A task gone from the list (completed) leaves the cursor on a task, not a header: even
 // when it was the only task of its group.
 func TestAttackNestedCursorWhenTaskGone(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	ctx := context.Background()
 	if err := st.SetGroupBy(ctx, "p1", "assignee,field:cf"); err != nil {
@@ -307,6 +316,7 @@ func TestAttackNestedCursorWhenTaskGone(t *testing.T) {
 
 // _ looks only at the open parents: a collapsed parent's open children do not count.
 func TestAttackNestedCollapseAllCases(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	if err := st.SetGroupBy(context.Background(), "p1", "assignee,field:cf"); err != nil {
 		t.Fatal(err)
@@ -365,6 +375,7 @@ func (m *Model) cursorToRow(i int) {
 // The cursor goes with the fold: _ from inside a group lands on the header that took its
 // task, then on the parent; + keeps the cursor on a stop.
 func TestAttackNestedCursorFollowsFold(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	if err := st.SetGroupBy(context.Background(), "p1", "assignee,field:cf"); err != nil {
 		t.Fatal(err)
@@ -415,6 +426,7 @@ func TestAttackNestedCursorFollowsFold(t *testing.T) {
 // Subtasks opened under a task of a second-level group are indented under it, further than
 // the group's tasks.
 func TestAttackNestedSubtaskIndent(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	ctx := context.Background()
 	if err := st.SetGroupBy(ctx, "p1", "assignee,field:cf"); err != nil {
@@ -466,6 +478,7 @@ func TestAttackNestedSubtaskIndent(t *testing.T) {
 // subtask open; no header but a collapsed or empty one is a stop; the pinned header never
 // shows.
 func TestAttackOneLevelNoIndentNoPin(t *testing.T) {
+	t.Parallel()
 	st := bigNestedStore(t)
 	ctx := context.Background()
 	if err := st.SetGroupBy(ctx, "p1", "assignee"); err != nil {
@@ -501,6 +514,7 @@ func TestAttackOneLevelNoIndentNoPin(t *testing.T) {
 // The second step after a change of the first: no stale 現在, the old second is not offered
 // when it is now the first; esc in the first step keeps all.
 func TestAttackSecondStepAfterNewFirst(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	ctx := context.Background()
 	if err := st.SetGroupBy(ctx, "p1", "assignee,field:cf"); err != nil {
@@ -537,6 +551,7 @@ func TestAttackSecondStepAfterNewFirst(t *testing.T) {
 
 // With a search the grouping is not shown (as with one level) and nothing breaks.
 func TestAttackNestedWithSearch(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	if err := st.SetGroupBy(context.Background(), "p1", "assignee,field:cf"); err != nil {
 		t.Fatal(err)

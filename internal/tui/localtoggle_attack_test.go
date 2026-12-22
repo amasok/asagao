@@ -51,6 +51,7 @@ func deskTaskNamed(t *testing.T, h *harness, name string) bool {
 // were read again and reordered): enter makes nothing anywhere; the second enter must not
 // reach Asana either, because the prompt is still local.
 func TestLocalToggleAttackLocalThenScopeMovesNeverQueues(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
 	h.key("tab")
@@ -89,6 +90,7 @@ func TestLocalToggleAttackLocalThenScopeMovesNeverQueues(t *testing.T) {
 // local ("⌂ ローカルに追加 ▸"); after the notice, a second enter must not send it to Asana
 // while the head still reads local, nor flip the head silently.
 func TestLocalToggleAttackLocalProjectThenAsanaScope(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	ai.project("メモ帳")
@@ -120,6 +122,7 @@ func TestLocalToggleAttackLocalProjectThenAsanaScope(t *testing.T) {
 // The same, going from My Tasks (local chosen) to a screen with no switch at all (a local
 // project or a GitHub Project): the sentence must not reach Asana.
 func TestLocalToggleAttackLocalChosenThenNoSwitchScope(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	ai.project("メモ帳")
@@ -141,6 +144,7 @@ func TestLocalToggleAttackLocalChosenThenNoSwitchScope(t *testing.T) {
 
 // The desk goes away (desk.on false) after tab: nothing is queued.
 func TestLocalToggleAttackDeskGoneAfterTab(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
 	h.key("tab")
@@ -156,6 +160,7 @@ func TestLocalToggleAttackDeskGoneAfterTab(t *testing.T) {
 // The calendar / a search opened by direct state change between a and enter (same scope):
 // local stays local, nothing queued.
 func TestLocalToggleAttackModeChangesAfterTab(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"calendar", "search"} {
 		h, _, _, _ := placedHarness(t)
 		h.key("a")
@@ -187,6 +192,7 @@ func TestLocalToggleAttackModeChangesAfterTab(t *testing.T) {
 // Escape then a again clears the old choice: the new prompt starts on Asana (a stale local
 // flag would hide where the task goes).
 func TestLocalToggleAttackEscResetsChoice(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
 	h.key("tab")
@@ -205,6 +211,7 @@ func TestLocalToggleAttackEscResetsChoice(t *testing.T) {
 // Hostile default-project names: the guide is one line, no control characters, within
 // the width; the status line too.
 func TestLocalToggleAttackHostileDefaultName(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"a\tb\rc\nd",
 		"x\x1b]0;title\x07y",
@@ -220,56 +227,59 @@ func TestLocalToggleAttackHostileDefaultName(t *testing.T) {
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for _, width := range []int{50, 80, 160} {
 			for k, name := range names {
-				st := fixtureStore(t)
-				ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
-				g, err := ai.d.DefaultProject(context.Background())
-				if err != nil {
-					t.Fatal(err)
-				}
-				n := name
-				if err := ai.d.UpdateProject(context.Background(), g, desk.ProjectChanges{Name: &n}); err != nil {
-					continue // (the desk refuses this name: nothing to attack)
-				}
-				h := deskHarness(t, st, width, 30)
-				h.m.lang = lang
-				h.key("a")
-				for _, tab := range []bool{false, true} {
-					if tab {
-						h.key("tab")
+				t.Run(fmt.Sprintf("%v %d name %d", lang, width, k), func(t *testing.T) {
+					t.Parallel()
+					st := fixtureStore(t)
+					ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
+					g, err := ai.d.DefaultProject(context.Background())
+					if err != nil {
+						t.Fatal(err)
 					}
-					raw := h.screen()
-					if strings.ContainsAny(raw, "\x00\x07\u009b\u0085  \x7f") {
-						t.Errorf("%d/%d/%v: control character on the screen: %q", k, width, lang, raw)
+					n := name
+					if err := ai.d.UpdateProject(context.Background(), g, desk.ProjectChanges{Name: &n}); err != nil {
+						return // (the desk refuses this name: nothing to attack)
 					}
-					if strings.Contains(ansi.Strip(raw), "\x1b") {
-						t.Errorf("%d/%d: ESC left after strip", k, width)
-					}
-					lines := strings.Split(raw, "\n")
-					guides := 0
-					for _, l := range lines {
-						pl := ansi.Strip(l)
-						// (the screen pads every line to its widest: the guide's own width)
-						if w := ansi.StringWidth(strings.TrimRight(pl, " ")); strings.Contains(pl, "tab ⇄") && w > width {
-							t.Errorf("%d/%d/%v: line wider than the terminal (%d): %q", k, width, lang, w, pl)
+					h := deskHarness(t, st, width, 30)
+					h.m.lang = lang
+					h.key("a")
+					for _, tab := range []bool{false, true} {
+						if tab {
+							h.key("tab")
 						}
-						if strings.Contains(pl, "tab ⇄") {
-							guides++
+						raw := h.screen()
+						if strings.ContainsAny(raw, "\x00\x07\u009b\u0085  \x7f") {
+							t.Errorf("%d/%d/%v: control character on the screen: %q", k, width, lang, raw)
+						}
+						if strings.Contains(ansi.Strip(raw), "\x1b") {
+							t.Errorf("%d/%d: ESC left after strip", k, width)
+						}
+						lines := strings.Split(raw, "\n")
+						guides := 0
+						for _, l := range lines {
+							pl := ansi.Strip(l)
+							// (the screen pads every line to its widest: the guide's own width)
+							if w := ansi.StringWidth(strings.TrimRight(pl, " ")); strings.Contains(pl, "tab ⇄") && w > width {
+								t.Errorf("%d/%d/%v: line wider than the terminal (%d): %q", k, width, lang, w, pl)
+							}
+							if strings.Contains(pl, "tab ⇄") {
+								guides++
+							}
+						}
+						if guides > 1 {
+							t.Errorf("%d/%d: guide on %d lines", k, width, guides)
+						}
+						// (the sidebar prints a local project's name with its newline as before #269:
+						// only the names without one are checked here)
+						if len(lines) != 30 && !strings.ContainsAny(name, "\r\n") {
+							t.Errorf("%d/%d/%v: screen is %d lines, not 30 (the guide wrapped?)", k, width, lang, len(lines))
 						}
 					}
-					if guides > 1 {
-						t.Errorf("%d/%d: guide on %d lines", k, width, guides)
+					h.typeText("書く")
+					h.key("enter")
+					if strings.ContainsAny(h.m.status, "\n\r\x1b\x07\u009b\u0085  ") {
+						t.Errorf("%d/%d/%v: status %q", k, width, lang, h.m.status)
 					}
-					// (the sidebar prints a local project's name with its newline as before #269:
-					// only the names without one are checked here)
-					if len(lines) != 30 && !strings.ContainsAny(name, "\r\n") {
-						t.Errorf("%d/%d/%v: screen is %d lines, not 30 (the guide wrapped?)", k, width, lang, len(lines))
-					}
-				}
-				h.typeText("書く")
-				h.key("enter")
-				if strings.ContainsAny(h.m.status, "\n\r\x1b\x07\u009b\u0085  ") {
-					t.Errorf("%d/%d/%v: status %q", k, width, lang, h.m.status)
-				}
+				})
 			}
 		}
 	}
@@ -278,36 +288,40 @@ func TestLocalToggleAttackHostileDefaultName(t *testing.T) {
 // Narrow terminals, every width from 1 to 30, both languages, all three guides: no panic,
 // no line wider than the terminal, the guide is at most one line.
 func TestLocalToggleAttackNarrowWidths(t *testing.T) {
+	t.Parallel()
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for w := 1; w <= 30; w++ {
-			h, _, _, _ := placedHarness(t)
-			h.send(tea.WindowSizeMsg{Width: w, Height: 20})
-			h.m.lang = lang
-			h.key("a")
-			h.key("tab")
-			h.key("tab")
-			for _, l := range strings.Split(h.screen(), "\n") {
-				// (the panes have a minimum width of their own; the footer lines are the ones under test)
-				// (the guide line; the input line is as wide as textinput makes it, as before
-				// #269; the screen pads every line to its widest)
-				if !strings.Contains(l, "tab ⇄") {
-					continue
+			t.Run(fmt.Sprintf("%v %d", lang, w), func(t *testing.T) {
+				t.Parallel()
+				h, _, _, _ := placedHarness(t)
+				h.send(tea.WindowSizeMsg{Width: w, Height: 20})
+				h.m.lang = lang
+				h.key("a")
+				h.key("tab")
+				h.key("tab")
+				for _, l := range strings.Split(h.screen(), "\n") {
+					// (the panes have a minimum width of their own; the footer lines are the ones under test)
+					// (the guide line; the input line is as wide as textinput makes it, as before
+					// #269; the screen pads every line to its widest)
+					if !strings.Contains(l, "tab ⇄") {
+						continue
+					}
+					if gw := ansi.StringWidth(strings.TrimRight(ansi.Strip(l), " ")); gw > w {
+						t.Errorf("w=%d %v: line %q is %d wide", w, lang, ansi.Strip(l), gw)
+					}
 				}
-				if gw := ansi.StringWidth(strings.TrimRight(ansi.Strip(l), " ")); gw > w {
-					t.Errorf("w=%d %v: line %q is %d wide", w, lang, ansi.Strip(l), gw)
+				if n := strings.Count(ansi.Strip(h.screen()), "tab ⇄"); n > 1 {
+					t.Errorf("w=%d: guide %d times", w, n)
 				}
-			}
-			if n := strings.Count(ansi.Strip(h.screen()), "tab ⇄"); n > 1 {
-				t.Errorf("w=%d: guide %d times", w, n)
-			}
+			})
 		}
 	}
-	_ = fmt.Sprint
 }
 
 // The footer's height does not change when tab flips the guide (the list below does not
 // jump), and a typed character keeps the guide.
 func TestLocalToggleAttackFooterHeightStable(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
 	n := len(strings.Split(h.screen(), "\n"))

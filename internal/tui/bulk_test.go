@@ -34,6 +34,7 @@ func (h *harness) ops() []store.Op {
 func (h *harness) footer() string { return h.screen()[strings.LastIndex(h.screen(), "\n")+1:] }
 
 func TestBulkCompleteAsksThenQueuesEachTask(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	if s := h.screen(); !strings.Contains(s, "印 2 件") || strings.Count(s, "●") != 2 {
@@ -73,6 +74,7 @@ func TestBulkCompleteAsksThenQueuesEachTask(t *testing.T) {
 }
 
 func TestBulkCancelKeepsMarksAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	h.key("x", "n")
@@ -89,6 +91,7 @@ func TestBulkCancelKeepsMarksAndWritesNothing(t *testing.T) {
 }
 
 func TestBulkReopenWhenAllCompleted(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.chooseFilter(filterCompleted)
 	h.markRows("t5")
@@ -105,6 +108,7 @@ func TestBulkReopenWhenAllCompleted(t *testing.T) {
 // Marks of tasks that leave the list (search, filter, reload) are dropped, so nothing
 // unseen is changed.
 func TestBulkMarksOfHiddenTasksAreDropped(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t1")
 	h.key("/")
@@ -123,6 +127,7 @@ func TestBulkMarksOfHiddenTasksAreDropped(t *testing.T) {
 }
 
 func TestBulkMarksDroppedWhenGroupCollapsed(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.markRows("t1", "t2")
 	h.m.selectInList("t1")
@@ -143,6 +148,7 @@ func reflectKeys(m map[string]bool, want ...string) bool {
 }
 
 func TestBulkMarkAllToggles(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("*")
 	if n := len(h.m.markedTasks()); n != len(h.visibleGIDs()) || n == 0 {
@@ -156,6 +162,7 @@ func TestBulkMarkAllToggles(t *testing.T) {
 
 // One task that cannot be written does not stop the others; the result says how many and why.
 func TestBulkMoveContinuesPastAFailure(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.markRows("t1", "t3", "t4")
 	// t3 disappears from the cache behind the list's back
@@ -185,6 +192,7 @@ func TestBulkMoveContinuesPastAFailure(t *testing.T) {
 }
 
 func TestBulkMoveNothingToDo(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.markRows("t2", "t3")
 	h.key("m", "j", "enter") // 手続き: both are there
@@ -194,6 +202,7 @@ func TestBulkMoveNothingToDo(t *testing.T) {
 }
 
 func TestBulkAssignee(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	h.key("@")
@@ -220,6 +229,7 @@ func TestBulkAssignee(t *testing.T) {
 }
 
 func TestBulkDuePickerAndPrompt(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	h.key(" ", "d")
@@ -260,6 +270,7 @@ func TestBulkDuePickerAndPrompt(t *testing.T) {
 
 // Without marks the keys act on the selected task as before; marks do not act in the board.
 func TestBulkOnlyInList(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.markRows("t2", "t3")
 	h.key("v") // board
@@ -279,6 +290,7 @@ func TestBulkOnlyInList(t *testing.T) {
 // When a reload hides every task of a waiting question, the question closes; when it hides
 // some, the count asked is the count that will be written.
 func TestBulkQuestionFollowsTheList(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t1", "t2", "t3")
 	h.key("x")
@@ -311,6 +323,7 @@ func TestBulkQuestionFollowsTheList(t *testing.T) {
 
 // A list that fails to load shows nothing, so the marks go (they do not come back later).
 func TestBulkMarksDroppedWhenListFails(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	h.send(tasksLoadedMsg{seq: h.m.list.seq, err: errors.New("読めません")})
@@ -321,6 +334,7 @@ func TestBulkMarksDroppedWhenListFails(t *testing.T) {
 
 // A bulk date prompt closed with esc is forgotten (a later reload says nothing about it).
 func TestBulkDatePromptEscForgetsTasks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	h.key(" ", "d", "G", "k", "enter", "esc")
@@ -331,6 +345,7 @@ func TestBulkDatePromptEscForgetsTasks(t *testing.T) {
 
 // The members arrive after a reload hid a marked task: the picker is for the tasks shown.
 func TestBulkAssigneeAfterReload(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	tasks := h.m.markedTasks()

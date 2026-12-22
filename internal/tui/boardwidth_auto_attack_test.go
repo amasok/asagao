@@ -20,6 +20,7 @@ func autoStepAt(t *testing.T, termW int, hide bool, key string) int {
 // autoBoardColumn at every width: max(24, w/4), and the number of columns is
 // clamp(w/min, 1, count) (design 6), including the edges of each count.
 func TestAutoBoardColumnFormulaEdges(t *testing.T) {
+	t.Parallel()
 	for w := 0; w <= 400; w++ {
 		want := w / 4
 		if want < 24 {
@@ -44,6 +45,7 @@ func TestAutoBoardColumnFormulaEdges(t *testing.T) {
 
 // nearestBoardColumn at every column width: the closest step, the smaller on a tie.
 func TestNearestBoardColumnTable(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ in, want int }{
 		{0, 16}, {16, 16}, {18, 16}, {19, 20}, {23, 20}, {24, 26}, {26, 26},
 		{30, 26}, {31, 34}, {34, 34}, {39, 34}, {40, 44}, {44, 44},
@@ -58,6 +60,7 @@ func TestNearestBoardColumnTable(t *testing.T) {
 // The first { / } from automatic across the boardWidth boundaries (sidebar shown: the board
 // is the terminal less 28; narrow terminals (< 100) give the whole width).
 func TestAutoBoardColumnStepAcrossWidths(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		termW int
 		hide  bool
@@ -85,6 +88,7 @@ func TestAutoBoardColumnStepAcrossWidths(t *testing.T) {
 
 // At the widest end an automatic board stays automatic on } and writes nothing.
 func TestAutoBoardColumnWidestEndWritesNothing(t *testing.T) {
+	t.Parallel()
 	h, st := sixColumnHarness(t)
 	h.m.hideSidebar = true
 	h.send(tea.WindowSizeMsg{Width: 300, Height: 30})
@@ -100,6 +104,7 @@ func TestAutoBoardColumnWidestEndWritesNothing(t *testing.T) {
 // Hiding or showing the sidebar changes the board's width, and the next { starts from the
 // new automatic width. Once a step is chosen, resizing or toggling the sidebar leaves it.
 func TestAutoBoardColumnFollowsSidebarToggle(t *testing.T) {
+	t.Parallel()
 	h, _ := sixColumnHarness(t)
 	h.send(tea.WindowSizeMsg{Width: 128, Height: 30})
 	if bw := h.m.boardWidth(); bw != 100 {
@@ -129,6 +134,7 @@ func TestAutoBoardColumnFollowsSidebarToggle(t *testing.T) {
 
 // The automatic count follows the terminal as it is resized, sidebar shown.
 func TestAutoBoardColumnResizeWithSidebar(t *testing.T) {
+	t.Parallel()
 	h, _ := sixColumnHarness(t)
 	for _, c := range []struct{ termW, boardW, cols int }{
 		{99, 99, 4}, {100, 72, 3}, {123, 95, 3}, {124, 96, 4}, {75, 75, 3}, {60, 60, 2}, {47, 47, 1}, {30, 30, 1},
@@ -147,6 +153,7 @@ func TestAutoBoardColumnResizeWithSidebar(t *testing.T) {
 // A narrow terminal gives the board the whole width; { / } still step from the automatic one
 // and nothing overflows.
 func TestAutoBoardColumnNarrowTerminal(t *testing.T) {
+	t.Parallel()
 	h, _ := sixColumnHarness(t)
 	h.send(tea.WindowSizeMsg{Width: 60, Height: 30})
 	if !h.m.narrow() || h.m.boardWidth() != 60 {
@@ -170,6 +177,7 @@ func TestAutoBoardColumnNarrowTerminal(t *testing.T) {
 
 // Zoomed (the detail takes the screen) the board is not drawn; { / } must not panic.
 func TestAutoBoardColumnZoom(t *testing.T) {
+	t.Parallel()
 	h, _ := sixColumnHarness(t)
 	h.m.zoom = true
 	h.key("{")
@@ -184,6 +192,7 @@ func TestAutoBoardColumnZoom(t *testing.T) {
 // Choosing a step from automatic is remembered; automatic is not written, and the other
 // layout items keep their values around both.
 func TestAutoBoardColumnSaveAndRestore(t *testing.T) {
+	t.Parallel()
 	h, st := sixColumnHarness(t)
 	h.key(">") // any layout key: automatic leaves board_column out
 	if _, ok := savedLayout(t, st)["board_column"]; ok {
@@ -209,6 +218,7 @@ func TestAutoBoardColumnSaveAndRestore(t *testing.T) {
 // Saved values outside the steps (0, 25, 61, negative, huge, a string) all start automatic,
 // and the next save leaves them out.
 func TestAutoBoardColumnSavedGarbage(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{"board_column":0}`, `{"board_column":25}`, `{"board_column":61}`, `{"board_column":-20}`,
 		`{"board_column":99999999999}`, `{"board_column":"34"}`, `{"board_column":null}`, `{"board_column":34.5}`,
@@ -232,6 +242,7 @@ func TestAutoBoardColumnSavedGarbage(t *testing.T) {
 // The GitHub Project board uses the same automatic width: 152 beside the sidebar is 4
 // columns; hiding the sidebar changes the start of the step.
 func TestAutoBoardColumnGitHubHideSidebar(t *testing.T) {
+	t.Parallel()
 	h, st, _ := newGitHubHarness(t, 180, 40)
 	h.openGitHubProject("amasok/1")
 	h.key("v")

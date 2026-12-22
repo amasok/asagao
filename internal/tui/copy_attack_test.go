@@ -16,6 +16,7 @@ func copyMenuOpen(h *harness) bool { return h.m.picker != nil && h.m.picker.kind
 
 // y over every screen that owns the keys first (design.md 3.2) never opens the copy menu.
 func TestCopyAttackYOverOtherScreens(t *testing.T) {
+	t.Parallel()
 	overlays := map[string]overlayKind{
 		"help": overlayHelp, "outbox": overlayOutbox, "statuses": overlayStatuses, "overview": overlayOverview,
 		"goals": overlayGoals, "pullreviews": overlayPullReviews, "anchor": overlayAnchor, "ask": overlayAsk,
@@ -23,6 +24,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 	}
 	for name, k := range overlays {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			fc := &fakeCopy{name: "pbcopy"}
 			h := copyHarness(t, Deps{CopyText: fc.copy})
 			h.m.openOverlay(k)
@@ -40,6 +42,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 		})
 	}
 	t.Run("bulkAsk", func(t *testing.T) {
+		t.Parallel()
 		fc := &fakeCopy{name: "pbcopy"}
 		h := copyHarness(t, Deps{CopyText: fc.copy})
 		h.markRows(copyTaskGID, "t2")
@@ -53,6 +56,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 		}
 	})
 	t.Run("otherPicker", func(t *testing.T) {
+		t.Parallel()
 		fc := &fakeCopy{name: "pbcopy"}
 		h := copyHarness(t, Deps{CopyText: fc.copy})
 		h.key("f")
@@ -65,6 +69,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 		}
 	})
 	t.Run("searchTyping", func(t *testing.T) {
+		t.Parallel()
 		h := copyHarness(t, Deps{})
 		h.key("/", "y")
 		if copyMenuOpen(h) || h.m.search.input.Value() != "y" {
@@ -72,6 +77,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 		}
 	})
 	t.Run("promptTyping", func(t *testing.T) {
+		t.Parallel()
 		h := copyHarness(t, Deps{})
 		h.key("a", "y")
 		if copyMenuOpen(h) {
@@ -82,6 +88,7 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 
 // The menu inside the menu: y on the copy menu while a copy menu is open copies (does not nest).
 func TestCopyAttackSpaceMenuColon(t *testing.T) {
+	t.Parallel()
 	h := copyHarness(t, Deps{})
 	h.key(" ")
 	if !h.m.showing(overlayMenu) {
@@ -94,6 +101,7 @@ func TestCopyAttackSpaceMenuColon(t *testing.T) {
 }
 
 func TestCopyAttackDetailAndZoom(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	h.key("l") // detail pane
@@ -116,6 +124,7 @@ func TestCopyAttackDetailAndZoom(t *testing.T) {
 }
 
 func TestCopyAttackCalendarDayDoesNotOffer(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	h.key("h", "g", "l")
@@ -146,6 +155,7 @@ func TestCopyAttackCalendarDayDoesNotOffer(t *testing.T) {
 }
 
 func TestCopyAttackBoard(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
@@ -165,6 +175,7 @@ func TestCopyAttackBoard(t *testing.T) {
 }
 
 func TestCopyAttackInboxAndRecent(t *testing.T) {
+	t.Parallel()
 	h := copyHarness(t, Deps{})
 	for i, sc := range h.m.scopes {
 		if sc.kind != scopeInbox && sc.kind != scopeRecent {
@@ -178,6 +189,7 @@ func TestCopyAttackInboxAndRecent(t *testing.T) {
 }
 
 func TestCopyAttackMarkedTasksCopyOnlyTheCursor(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	h.markRows("t2", "t3")
@@ -189,6 +201,7 @@ func TestCopyAttackMarkedTasksCopyOnlyTheCursor(t *testing.T) {
 }
 
 func TestCopyAttackLocalTaskBeingSent(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
@@ -204,6 +217,7 @@ func TestCopyAttackLocalTaskBeingSent(t *testing.T) {
 }
 
 func TestCopyAttackGitHubItems(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
@@ -241,6 +255,7 @@ func TestCopyAttackGitHubItems(t *testing.T) {
 // Evil names: whatever the name, the link's destination is the checked URL, and nothing in
 // the text can close the link early or start another.
 func TestCopyAttackEvilNames(t *testing.T) {
+	t.Parallel()
 	u := "https://app.asana.com/0/0/1"
 	names := []string{
 		"](https://evil.example) [x", "\\](https://evil.example)", "x\\", "\\\\", "a\\", "[a](b)", "![img](https://evil.example/x.png)",
@@ -288,6 +303,7 @@ func TestCopyAttackEvilNames(t *testing.T) {
 }
 
 func TestCopyAttackURLBoundaries(t *testing.T) {
+	t.Parallel()
 	base := "https://app.asana.com/0/0/"
 	for _, tt := range []struct {
 		name string
@@ -337,6 +353,7 @@ func TestCopyAttackURLBoundaries(t *testing.T) {
 }
 
 func TestCopyAttackNameRuneBoundary(t *testing.T) {
+	t.Parallel()
 	ja := i18n.Ja
 	for _, n := range []int{199, 200, 201} {
 		got := linkName(strings.Repeat("😀", n), ja)
@@ -359,6 +376,7 @@ func TestCopyAttackNameRuneBoundary(t *testing.T) {
 }
 
 func TestCopyAttackGIDBoundary(t *testing.T) {
+	t.Parallel()
 	for g, ok := range map[string]bool{
 		strings.Repeat("1", 128): true, strings.Repeat("1", 129): false, "a\tb": false, "a\x7f": false, "~": true, "a\u00a0b": false,
 	} {
@@ -376,6 +394,7 @@ func TestCopyAttackGIDBoundary(t *testing.T) {
 
 // The status line of a copy never carries what the name held (controls).
 func TestCopyAttackStatusHeadIsOneLine(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
@@ -402,6 +421,7 @@ func TestCopyAttackStatusHeadIsOneLine(t *testing.T) {
 
 // Many rapid copies: only the last result is told, no data race.
 func TestCopyAttackRapidCopies(t *testing.T) {
+	t.Parallel()
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	var cmds []tea.Cmd
