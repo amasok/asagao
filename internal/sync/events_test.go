@@ -461,8 +461,7 @@ func TestEventsOfflineKeepsToken(t *testing.T) {
 
 // Asana cannot give the tasks the events name (the whole batch fails, or one task always
 // answers 500): the sync does not stop; the project is fetched with modified_since,
-// which covers those changes, and the rest of the sync goes on. The token stays, so the next
-// sync reads the same events again (Issue #339).
+// which covers those changes, and the rest of the sync goes on.
 func TestEventsBatchFailureFallsBack(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -490,7 +489,7 @@ func TestEventsBatchFailureFallsBack(t *testing.T) {
 			if got := e.fake.calls("GET /tasks project=p1"); len(got) != 1 || !strings.Contains(got[0], "modified_since=2026-11-13T08:58:00Z") {
 				t.Fatalf("fallback fetch = %v", got)
 			}
-			if e.taskName(t, "t1") != "via the fallback" || e.token(t) != "T0" {
+			if e.taskName(t, "t1") != "via the fallback" || e.token(t) != "T1" {
 				t.Fatalf("t1 %q token %q", e.taskName(t, "t1"), e.token(t))
 			}
 			if got := e.fake.calls("GET /users/me/notifications"); len(got) == 0 {

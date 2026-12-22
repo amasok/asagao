@@ -31,6 +31,7 @@ import (
 // pull is what one Run (or OpenProject, FetchCompleted) has fetched so far.
 type pull struct {
 	keep          map[string]bool   // tasks fetched (a full sync removes the others)
+	recent        map[string]bool   // tasks fetched since the events of the project at hand were read
 	withSubtasks  []string          // fetched tasks whose subtasks are to be fetched
 	subsFetched   map[string]bool   // tasks whose subtasks were fetched
 	parents       []string          // parents of changed subtasks: their order may have changed (#51)
@@ -63,7 +64,7 @@ type synced struct {
 }
 
 func newPull(res *Result) *pull {
-	return &pull{keep: map[string]bool{}, subsFetched: map[string]bool{}, tokens: map[string]string{},
+	return &pull{keep: map[string]bool{}, recent: map[string]bool{}, subsFetched: map[string]bool{}, tokens: map[string]string{},
 		projectStates: map[string]string{}, myStates: map[string]string{}, synced: map[string]synced{}, res: res}
 }
 
@@ -99,7 +100,7 @@ func (m pullMode) fetchedState() string {
 
 func (s *Puller) upsert(ctx context.Context, pl *pull, tasks []model.Task) error {
 	for _, t := range tasks {
-		pl.keep[t.GID] = true
+		pl.keep[t.GID], pl.recent[t.GID] = true, true
 		if t.NumSubtasks > 0 {
 			pl.withSubtasks = append(pl.withSubtasks, t.GID)
 		}
@@ -400,6 +401,7 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		return err
 	}
 	pl.res.Events += ev.count
+	clear(pl.recent)
 	// Without usable events, the project is fetched like a poll: in full after a 412 (a
 	// first or expired token: nothing is known before the new one, #225), else what
 	// changed since the last sync.
@@ -493,25 +495,32 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		}
 		return s.upsert(ctx, pl, tasks)
 	}
+	failed, err := s.applyEvents(ctx, ev, ev.missing(pl.recent), upsert, &pl.withSubtasks)
+	if err != nil {
+		return fmt.Errorf("fetch the changes of %s: %w", p.name, err)
+	}
 	applied := true
-	if err := s.applyEvents(ctx, ev, pl.keep, upsert, &pl.withSubtasks); err != nil {
-		var fe *eventFetchError
-		if !errors.As(err, &fe) || isNetworkError(err) || model.IsUnauthorized(err) {
-			return fmt.Errorf("fetch the changes of %s: %w", p.name, err)
-		}
-		// Asana could not give the changed tasks (a 5xx or 429 that outlasted the
-		// retries, a task that always fails): like unusable events, fetch the project
-		// with modified_since instead. That covers only the changes since the last sync,
-		// not those of the syncs that skipped the project before: the token is not saved,
-		// and the next sync reads the same events again (Issue #339). A task that always
-		// fails costs this until the next full sync (FullSyncInterval) at most: a project
-		// fetched whole needs no old events, so its token is saved all the same.
-		applied = whole
+	if failed && !whole {
+		// Asana could not give some of the changed tasks: like unusable events, fetch the
+		// project with modified_since instead. That covers only the changes since the last
+		// sync, not those of the syncs that skipped the project before, nor subtasks: while
+		// a task the events name is still missing, the token is not saved, and the next sync
+		// reads the same events again (Issue #339).
 		if !fetch {
 			pl.res.Fallbacks++
 			if err := fetchProject(mode.modifiedSince); err != nil {
 				return err
 			}
+		}
+		applied = len(ev.missing(pl.recent)) == 0
+		// Not for long: a task that always fails, or more tasks than Asana gives at once,
+		// would cost this at every sync. The hourly poll fetches the project whole, which
+		// needs no old events, and the token goes on.
+		if !applied && mode.poll {
+			if err := fetchProject(time.Time{}); err != nil {
+				return err
+			}
+			whole, applied = true, true
 		}
 	}
 	if err := s.refreshSections(ctx, pl, p.gid, touched, completedSince, listed); err != nil {

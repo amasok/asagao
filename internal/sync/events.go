@@ -2,6 +2,9 @@ package sync
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"slices"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
@@ -115,46 +118,85 @@ func (ev *projectEvents) note(projectGID string, e model.Event) {
 	// are fetched when the task is opened.
 }
 
-// applyEvents fetches the tasks the events name that this sync has not fetched already,
-// and removes those Asana no longer has or shows us. Unsent local changes keep winning
-// (store.UpsertTasks reapplies them; a task with queued changes is not removed).
-func (s *Puller) applyEvents(ctx context.Context, ev projectEvents, keep map[string]bool,
-	upsert func([]model.Task) error, withSubtasks *[]string) error {
+// missing returns the tasks the events name that were not fetched since the events were
+// read. One fetched before that (with My Tasks, or another project) may have changed in
+// between, and the events tell of it only once.
+func (ev *projectEvents) missing(recent map[string]bool) []string {
 	var gids []string
 	for _, gid := range ev.order {
-		if !keep[gid] && localgid.IsServer(gid) {
+		if !recent[gid] && localgid.IsServer(gid) {
 			gids = append(gids, gid)
 		}
 	}
-	if len(gids) == 0 {
-		return nil
-	}
-	tasks, gone, err := s.API.TasksByGID(ctx, gids)
-	if err != nil {
-		return &eventFetchError{err}
-	}
-	before := len(*withSubtasks)
-	if err := upsert(tasks); err != nil {
-		return err
-	}
-	// upsert queued every fetched task with subtasks; only a task new to the project needs
-	// them (its subtasks' changes are reported as events of their own).
-	kept := (*withSubtasks)[:before]
-	for _, gid := range (*withSubtasks)[before:] {
-		if ev.tasks[gid] {
-			kept = append(kept, gid)
-		}
-	}
-	*withSubtasks = kept
-	if _, err := s.Store.DeleteGoneTasks(ctx, gone); err != nil {
-		return err
-	}
-	return nil
+	return gids
 }
 
-// eventFetchError means Asana could not give the tasks the events named (as opposed to
-// an error of the local store). Run then fetches the project with modified_since.
-type eventFetchError struct{ err error }
-
-func (e *eventFetchError) Error() string { return e.err.Error() }
-func (e *eventFetchError) Unwrap() error { return e.err }
+// applyEvents fetches the tasks gids, which the events name, and removes those Asana no
+// longer has or shows us. Unsent local changes keep winning (store.UpsertTasks reapplies
+// them; a task with queued changes is not removed).
+//
+// failed: Asana could not give some of them (a 5xx or 429 that outlasted the retries, a task
+// that always fails). The others are stored all the same, so that one broken task does not
+// hold back the changes of the rest: a batch that fails is asked for task by task. After a
+// 429, or maxUnansweredInARow tasks in a row, the rest is not asked for. An error is one
+// that stops the sync: offline, no valid token, or the local store's.
+func (s *Puller) applyEvents(ctx context.Context, ev projectEvents, gids []string,
+	upsert func([]model.Task) error, withSubtasks *[]string) (failed bool, err error) {
+	inARow := 0
+	// fetch stores the tasks of one batch. asked: Asana gave them.
+	fetch := func(gids []string) (asked, limited bool, err error) {
+		tasks, gone, err := s.API.TasksByGID(ctx, gids)
+		if err != nil {
+			if isNetworkError(err) || model.IsUnauthorized(err) {
+				return false, false, err
+			}
+			var apiErr *model.Error
+			return false, errors.As(err, &apiErr) && apiErr.Status == http.StatusTooManyRequests, nil
+		}
+		inARow = 0
+		before := len(*withSubtasks)
+		if err := upsert(tasks); err != nil {
+			return false, false, err
+		}
+		// upsert queued every fetched task with subtasks; only a task new to the project
+		// needs them (its subtasks' changes are reported as events of their own).
+		kept := (*withSubtasks)[:before]
+		for _, gid := range (*withSubtasks)[before:] {
+			if ev.tasks[gid] {
+				kept = append(kept, gid)
+			}
+		}
+		*withSubtasks = kept
+		_, err = s.Store.DeleteGoneTasks(ctx, gone)
+		return true, false, err
+	}
+	for chunk := range slices.Chunk(gids, model.MaxBatchActions) {
+		ok, limited, err := fetch(chunk)
+		if err != nil {
+			return true, err
+		}
+		if ok {
+			continue
+		}
+		failed = true
+		if limited {
+			return true, nil
+		}
+		if len(chunk) == 1 {
+			continue // (the last one)
+		}
+		for i := range chunk {
+			ok, limited, err := fetch(chunk[i : i+1])
+			if err != nil {
+				return true, err
+			}
+			if ok {
+				continue
+			}
+			if inARow++; limited || inARow >= maxUnansweredInARow {
+				return true, nil
+			}
+		}
+	}
+	return failed, nil
+}

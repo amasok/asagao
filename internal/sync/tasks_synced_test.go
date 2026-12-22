@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -156,8 +157,182 @@ func TestSkippedThenBatchFailureLosesNothing(t *testing.T) {
 	wantSynced(t, e, stampOf(e))
 }
 
+// batchAsana answers POST /batch of a fake eventsAsana: the tasks it has, but what status
+// says (0: as usual) for a task. It counts the requests.
+func batchAsana(e *eventsEnv, requests *int, status func(gid string) int) func(http.ResponseWriter, *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/batch" {
+			return false
+		}
+		*requests++
+		var req struct {
+			Data struct {
+				Actions []struct {
+					RelativePath string `json:"relative_path"`
+				} `json:"actions"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			e.fake.t.Error(err)
+		}
+		var out []string
+		for _, a := range req.Data.Actions {
+			gid := strings.TrimPrefix(a.RelativePath, "/tasks/")
+			if st := status(gid); st != 0 {
+				out = append(out, fmt.Sprintf(`{"status_code":%d,"body":{"errors":[{"message":"no"}]}}`, st))
+			} else {
+				out = append(out, fmt.Sprintf(`{"status_code":200,"body":{"data":%s}}`, e.fake.tasks[gid]))
+			}
+		}
+		fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(out, ","))
+		return true
+	}
+}
+
+// noListing answers the listing of p1 with no tasks (as for its subtasks), else asks next.
+func noListing(next func(http.ResponseWriter, *http.Request) bool) func(http.ResponseWriter, *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/tasks" && r.URL.Query().Get("project") == "p1" {
+			fmt.Fprint(w, `{"data":[]}`)
+			return true
+		}
+		return next(w, r)
+	}
+}
+
+// One task always fails: the changes of the others, named with it or later, come all the
+// same, though the token stays.
+func TestBrokenTaskDoesNotHoldBackOthers(t *testing.T) {
+	e := setupEvents(t)
+	e.fake.events = chain()
+	e.run(t, 0)
+	was := stampOf(e)
+	var n int
+	e.fake.setHook(noListing(batchAsana(e, &n, func(gid string) int {
+		if gid == "t1" {
+			return 500
+		}
+		return 0
+	})))
+	e.fake.setTask("sub", "first", `,"parent":{"gid":"t2"}`)
+	e.fake.events = chain([]string{"t1", "sub"})
+	e.run(t, 5*time.Minute)
+	if got := e.taskName(t, "sub"); got != "first" {
+		t.Errorf("sub %q", got)
+	}
+	e.fake.setTask("sub", "changed later", `,"parent":{"gid":"t2"}`)
+	e.fake.events = chain([]string{"t1", "sub"}, []string{"sub"})
+	e.run(t, 5*time.Minute)
+	if got := e.taskName(t, "sub"); got != "changed later" {
+		t.Errorf("sub %q", got)
+	}
+	if e.token(t) != "T0" {
+		t.Errorf("token %q saved past t1", e.token(t))
+	}
+	wantSynced(t, e, was)
+}
+
+// Many tasks changed at once and Asana gives only some of them before a 429: when the
+// listing with modified_since has them all, the token goes on at once; subtasks, which it
+// has not, are asked for again at each sync only until the poll.
+func TestManyChangesRateLimited(t *testing.T) {
+	for _, subtasks := range []bool{false, true} {
+		t.Run(fmt.Sprint("subtasks ", subtasks), func(t *testing.T) {
+			e := setupEvents(t)
+			e.fake.events = chain()
+			e.run(t, 0)
+			was := stampOf(e)
+			var gids []string
+			for i := range 200 {
+				gid := fmt.Sprint("m", i)
+				gids = append(gids, gid)
+				e.fake.setTask(gid, "changed", "")
+			}
+			var n int
+			hook := batchAsana(e, &n, func(gid string) int {
+				var i int
+				if _, _ = fmt.Sscanf(gid, "m%d", &i); i >= 50 {
+					return 429
+				}
+				return 0
+			})
+			if subtasks {
+				hook = noListing(hook)
+			}
+			e.fake.setHook(hook)
+			e.fake.events = chain(gids)
+			e.run(t, 5*time.Minute)
+			if n != 6 {
+				t.Errorf("%d batches, want 6 (none after the 429)", n)
+			}
+			if got := e.taskName(t, "m49"); got != "changed" {
+				t.Errorf("m49 %q: what Asana gave is not stored", got)
+			}
+			if subtasks {
+				if e.token(t) != "T0" {
+					t.Errorf("token %q", e.token(t))
+				}
+				wantSynced(t, e, was)
+				if res := e.run(t, time.Hour); !res.Poll || res.Full {
+					t.Fatalf("setup: want a poll: %+v", res)
+				}
+			}
+			if e.token(t) != "T1" {
+				t.Errorf("token %q", e.token(t))
+			}
+			wantSynced(t, e, stampOf(e))
+			n = 0
+			e.run(t, 5*time.Minute)
+			if n != 0 {
+				t.Errorf("%d more batches", n)
+			}
+		})
+	}
+}
+
+// Asana gives none of the tasks: they are not all asked for one by one.
+func TestBatchOutageAsksLittle(t *testing.T) {
+	e := setupEvents(t)
+	e.fake.events = chain()
+	e.run(t, 0)
+	var gids []string
+	for i := range 100 {
+		gids = append(gids, fmt.Sprint("m", i))
+	}
+	var n int
+	e.fake.setHook(batchAsana(e, &n, func(string) int { return 500 }))
+	e.fake.events = chain(gids)
+	e.run(t, 5*time.Minute)
+	if n != 1+maxUnansweredInARow {
+		t.Errorf("%d batches", n)
+	}
+}
+
+// t1 changes after My Tasks was fetched and before the events of p1 are read: the events
+// name it once, so it is fetched again.
+func TestChangeBetweenMyTasksAndEvents(t *testing.T) {
+	e := setupEvents(t)
+	e.fake.events = chain()
+	e.run(t, 0)
+	done := false
+	e.fake.setHook(func(w http.ResponseWriter, r *http.Request) bool {
+		if done || r.URL.Path != "/tasks" || r.URL.Query().Get("assignee") != "me" {
+			return false
+		}
+		done = true
+		fmt.Fprintf(w, `{"data":[%s]}`, e.fake.tasks["t1"])
+		e.fake.tasks["t1"] = `{"gid":"t1","name":"renamed meanwhile","memberships":[{"project":{"gid":"p1"}}]}`
+		return true
+	})
+	e.fake.events = chain([]string{"t1"})
+	e.run(t, 5*time.Minute)
+	if got := e.taskName(t, "t1"); !done || got != "renamed meanwhile" {
+		t.Errorf("t1 %q, token %s", got, e.token(t))
+	}
+}
+
 // A task that always answers 500 holds the events' token, but not the sync, and only until
-// the next full sync: each sync asks for it once, and after the full one no more.
+// the next poll, which fetches the project whole: each sync asks for it once, then no more.
 func TestTaskThatAlwaysFails(t *testing.T) {
 	e := setupEvents(t)
 	e.fake.events = chain()
@@ -182,16 +357,16 @@ func TestTaskThatAlwaysFails(t *testing.T) {
 		}
 		wantSynced(t, e, was)
 	}
-	if res := e.run(t, FullSyncInterval); !res.Full {
-		t.Fatalf("setup: want a full sync: %+v", res)
+	if res := e.run(t, time.Hour); !res.Poll || res.Full {
+		t.Fatalf("setup: want a poll: %+v", res)
 	}
 	wantSynced(t, e, stampOf(e))
 	if e.token(t) != "T1" {
-		t.Errorf("token %q after the full sync", e.token(t))
+		t.Errorf("token %q after the poll", e.token(t))
 	}
 	e.run(t, 5*time.Minute)
 	if got := e.fake.calls("FAILED BATCH"); len(got) != 0 {
-		t.Errorf("asked again after the full sync: %v", got)
+		t.Errorf("asked again after the poll: %v", got)
 	}
 	wantSynced(t, e, stampOf(e))
 }
