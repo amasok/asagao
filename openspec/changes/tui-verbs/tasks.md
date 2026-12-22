@@ -9,7 +9,7 @@
 - **main が使える**: 段階 5 までは既定が `classic`。取り込むたびに、今までのキーで全部の操作ができる。
 - **テスト**: 変えたパッケージの関係するテストだけを `go test -race`。`go build ./... && go vet ./...`、`gofmt`。全体は CI。直接の書き込みは偽の Asana で数える。
 - **照合**: 段の最後に、書いてある板と描いた画面を 1 枚ずつ並べ、「板の行 / 描いた行 / 違い / 理由 (design.md 9 章の番号か、直した)」の差分表を作り、PR に載せる。幅は 160 桁と 90 桁、`verbs`、日本語。英語は文字が切れないことを見る。理由の無い違いは直す。レビューの人にも、同じ板の番号を渡して照合を頼む。
-- 文書 (`docs/`) は段 5 にまとめる。段 1〜4 では書かない (既定のキーが変わらないため)。
+- 文書 (`docs/`) は段 5 にまとめる。段 1〜4 では書かない (既定のキーが変わらないため)。ただし、文書とコードを照合するテスト (`TestSpaceMenuInDocs`・`marks_test.go`) が見ている表は、その段で直す。画面 (詳細と `!` のタブなど) は段 1〜4 でも `classic` で変わるので、**段 5 が終わるまでリリースしない**。
 
 ## 1. 土台と書く窓 (design-1.md。約 3,000 行)
 
@@ -39,11 +39,11 @@
 - [ ] 2.3 見出しの操作: `collapse.go` の `jumpGroup` と `selectable`、`sectiontags.go` のセクションの操作 (動かすのは `enter` で 1 回だけ積む)、右の欄
 - [ ] 2.4 印: `bulk.go` の `toggleMark`・`toggleMarkGroup`・`runBulk`。右の欄、できた件の印を外す (`verbs` だけ)
 - [ ] 2.5 確かめの窓: `bulk.go` の `ask`・`handleBulkKey` を今とこれからの表に
-- [ ] 2.6 `d`: 1 件は `taskops.go` の `confirmDeleteTask`、まとめては同じ手順を 1 件ずつ。サイドバー・見出し・参照・添付・サブタスクの振り分け (design-screens.md 1・3 章)
+- [ ] 2.6 `d`: 1 件は `taskops.go` の `confirmDeleteTask` と `locallink.go` の `deleteInLocalProject`、まとめては design-2.md 5 章の表のとおり。サイドバー・見出し・参照・添付・サブタスクの振り分け (design-screens.md 1・3 章)
 - [ ] 2.7 上げる確認の「見える人」と「直してから上げる」: `desksend.go` の `showSendConfirm`
 - [ ] 2.8 `o` の窓: `copy.go` の `copyItems`、`webkeys.go` の `openInBrowser`、画像・添付。印のまとめてコピー
 - [ ] 2.9 カレンダーで日を移す (`calendar.go`)
-- [ ] 2.10 テスト: 表の 1 列ずつ (タスク・見出し・サイドバー・印・ローカル・参照・GitHub・上げている途中)。`d` + 0.1 秒後の `enter` で消えない、まとめての 21 件の削除で GitHub と上げている途中を飛ばす、確かめの間に消えたタスク、見出しを 5 つ動かして Asana への書き込みが 1 回、「直してから上げる」だけでは上がらない、窓を開いたあとの同期で対象が変わらない、`s` `s` の中の `esc` 2 回
+- [ ] 2.10 テスト: 表の 1 列ずつ (タスク・見出し・サイドバー・印・ローカル・参照・GitHub・上げている途中)。`d` + 0.1 秒後の `enter` で消えない、まとめての 21 件の削除で GitHub と上げている途中を飛ばす、確かめの間に消えたタスク、**確かめの間に参照が外れても Asana の削除が 0 件**、親と子の両方の印、ローカルの控えが書けないときは消えない、見出しにいる間の読み直しと見出しが消えたときの `x`、GitHub の Item の `s` `m` `o`・見えなくなった参照の `m`・上げている途中の `o` が開く、見出しを 5 つ動かして Asana への書き込みが 1 回、「直してから上げる」だけでは上がらない、窓を開いたあとの同期で対象が変わらない、`s` `s` の中の `esc` 2 回
 - [ ] 2.11 板 1-1・2-1・2-4・4-1・4-2・4-3・5-1・5-2・8-2 と描いた画面の照合と差分表
 
 終わり: `verbs` で `s` `m` `d` `x` `V` `*` `o` と見出しの操作が板のとおりに動き、`classic` の書き込みのテストが変わらず通る。
@@ -71,13 +71,13 @@
 - [ ] 4.1 詳細のタブ: `view.go` の `renderDetail*`、`detailnav.go`。3 ペインと全画面、ローカル・GitHub・参照
 - [ ] 4.2 ⌂ のタブ: `anchor.go` の `handleAnchorKey`・`renderAnchor` を詳細のタブへ。`overlayAnchor` をなくす。元のタスクがキャッシュに無いとき
 - [ ] 4.3 発言・添付・PR の行の `e` `d` `a` `m` (design-screens.md 3 章)
-- [ ] 4.4 移行 1 つ: `internal/store/schema.go` の末尾に `desk_comments.reply_waived_at` (番号はリーダーに確かめる)。`desk_awaiting.go` の `awaitingQuery`、`Desk.WaiveReply`、消して戻す・書き出し。前の版へ戻すテスト (`undoNewestMigration`) も
+- [ ] 4.4 移行 1 つ: `internal/store/schema.go` の末尾に `desk_comments.reply_waived_at` (番号はリーダーに確かめる)。`desk_awaiting.go` の `awaitingQuery`、`Desk.WaiveReply`、消して戻す・書き出し、本文を直したら印を空に。前の版へ戻すテスト (`undoNewestMigration`) も
 - [ ] 4.5 `!` の 4 つのタブ: `overlay.go`、`write.go` の `renderOutbox`・`handleOutboxKey`、`awaiting.go`・`desk.go`。頭の行の数。サイドバーの行 (`verbs` だけ隠す)。`start.go` の `--approval`・`--approvals`
 - [ ] 4.6 承認待ちのキー: `approval.go`・`approvalsplit.go`・`approvallane.go`。続けての `a` `d` の 0.4 秒
 - [ ] 4.7 書き換えの表: `approval_edit.go`・`approval_edit_pick.go`。値ごとに保存、`d` の付け外し、書き換えのあとの `a` は見直しへ
 - [ ] 4.8 未送信: `internal/app/outbox.go` と `internal/store` に `Replace` (行の状態と中身の指紋を見て、同じトランザクションで)。`a` `d` の確かめ
-- [ ] 4.9 受信トレイ: `inbox.go`、`bulk.go` の `isMarkable`、まとめての既読・未読
-- [ ] 4.10 テスト: 今の詳細の全部の行がどれかのタブに出る (種類ごと)、書き換えた直後の `a` で送らない、`a` `a` で 1 件だけ、5 分より古い・読み込み中・中身が変わった承認 (今のテストを両方のキー集で)、`Replace` の直前に行が送信中になる・Asana がまた変わる、「返事は不要」のあとに AI が書く・印を付ける直前に AI が書く・消して戻す・CLI と MCP の返事待ちから消える、GitHub の変更の `e`、通知の印と未読が混ざる `x`、外から開いた承認を `a` で承認しない
+- [ ] 4.9 受信トレイ: `inbox.go` の `notificationLines`、通知の gid で持つ印 (`markedTasks()` に入れない)、まとめての既読・未読
+- [ ] 4.10 テスト: **印のある受信トレイで、両方のキー集の全部のキーを押しても元のタスクへの書き込みが 0 件**、`Replace` の base (競合・失敗・送る前)、確認中の `d`、高さ 18 で書き換えの表の `a` を押しても承認しない、「返事は不要」の発言を AI が直す、今の詳細の全部の行がどれかのタブに出る (種類ごと)、書き換えた直後の `a` で送らない、`a` `a` で 1 件だけ、5 分より古い・読み込み中・中身が変わった承認 (今のテストを両方のキー集で)、`Replace` の直前に行が送信中になる・Asana がまた変わる、「返事は不要」のあとに AI が書く・印を付ける直前に AI が書く・消して戻す・CLI と MCP の返事待ちから消える、GitHub の変更の `e`、通知の印と未読が混ざる `x`、外から開いた承認を `a` で承認しない
 - [ ] 4.11 板 1-1・1-2・1-3・2-1・2-3・6-1・6-2・6-3・7-4 と描いた画面の照合と差分表
 
 終わり: `verbs` で 4 つのタブと詳細が板のとおりに動き、承認と送る前の照合のテストが、両方のキー集で通る。セキュリティの観点のレビュー (承認・制御文字・返事待ちの印) を受ける。
@@ -86,12 +86,12 @@
 
 板: 0-1・7-1・7-2・7-3・7-5・9-1 と、最後に全部の板 (0-1〜9-5)
 
-- [ ] 5.1 頼む窓: `ask.go`。`internal/app/ask.go` に `AskScopeMarked` (20 件まで)、`agentchat.go`・`agentchat_apply.go` の置き先、`chat list`・`list_agent_chats` の表示。CLI・MCP の `scope` では断る。前の版で `chat list` が、この範囲の会話があっても止まらないことを確かめ、止まるなら範囲を `tree` と読める形で残す
-- [ ] 5.2 会話・案・一覧: `ask.go`・`proposals.go`・`chatlist.go`
+- [ ] 5.1 頼む窓: `ask.go`。`internal/app/ask.go` に `AskScopeMarked` (20 件まで)、`agentchat.go`・`agentchat_apply.go` の置き先、`chat list`・`list_agent_chats` の表示。CLI・MCP の `scope` では断る。移行 1 つ (`agent_chats.marked_gids`) と、材料の作り直し (`Proposals.makeMaterial`・`ToContinue`)
+- [ ] 5.2 会話・案・一覧: `ask.go`・`proposals.go`・`chatlist.go` (「この相手 2 / 全部 18」は会話の画面にも)、`internal/app/agentchat_apply.go` の `ApplyInput.Bodies`
 - [ ] 5.3 ローカルの動き: `desk.go` の `markDeskSeen` を `x` へ (`verbs` だけ)、右の欄、`f`、日で分ける
 - [ ] 5.4 既定を `verbs` に。`layoutState.KeysNotice` と最初の 1 回の窓、使わなくなったキーの案内、`classic` の知らせ
 - [ ] 5.5 段 1.11 の表に「段 n」の行が残っていないこと、`space` の「そのほか」に行き先の無い操作が無いこと、全部の画面の案内が 6 個 (狭いとき 4 個) まで
-- [ ] 5.6 テスト: 印の範囲の材料と 21 件、渡していないタスクへの案、`@` のあとの `n` `m` `r` `s` だけでは動かない、開いただけで見たことにしない、最初の窓が新しい利用者に出ない・2 回出ない・`asagao open` と重なる、`classic` と書いた設定
+- [ ] 5.6 テスト: 印の範囲の材料と 21 件、渡していないタスクへの案、`@` のあとの `n` `m` `r` `s` だけでは動かない、印の会話を続ける・案を作る (消えたタスクあり)、直した本文の上限と制御文字、開いただけで見たことにしない、最初の窓が、表示を変えたことの無い前からの利用者に出て、新しい利用者には 2 回目の起動でも出ない・2 回出ない・`asagao open` と重なる、`classic` と書いた設定
 - [ ] 5.7 文書: design-5.md 7 章の一覧 (日本語と `docs/en/` を同じコミットで)。画面の写真は `scripts/demodata` のデータで撮り直す
 - [ ] 5.8 板 0-1・7-1・7-2・7-3・7-5・9-1 と描いた画面の照合と差分表。続けて、全部の板 (0-1〜0-3・1-1〜1-3・2-1〜2-5・3-1〜3-6・4-1〜4-3・5-1〜5-2・6-1〜6-3・7-1〜7-5・8-1〜8-4・9-1〜9-5 と遷移図) を最後にもう一度照合する
 - [ ] 5.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive tui-verbs -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index`。実装とは別のコミットに
