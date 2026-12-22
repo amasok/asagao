@@ -85,8 +85,9 @@ func (s *Store) DeskAwaitingReplyOf(ctx context.Context, g string) (readmodel.Aw
 // DeskWaiveReply writes that the agent's comment shown needs no reply (waive), or that it
 // does after all, for by (desk.CanWaiveReply), at now. In the same transaction it reads the
 // task's last counted comment again: when that is not shown's any more, or its text was
-// edited since, or it is not an agent's, nothing is written and changed is true. No activity
-// row is kept (nothing was said), but the desk's revision is raised: a running TUI reads it.
+// edited since, or it is not an agent's, or the task has more or fewer comments than shown
+// had (one written with a clock behind is not the last), nothing is written and changed is
+// true. No activity row is kept (nothing was said), but the desk's revision is raised: a running TUI reads it.
 func (s *Store) DeskWaiveReply(ctx context.Context, shown readmodel.AwaitingReply, waive bool, by string, now time.Time) (out readmodel.AwaitingReply, changed bool, err error) {
 	out = shown
 	if !desk.CanWaiveReply(by) {
@@ -100,7 +101,8 @@ func (s *Store) DeskWaiveReply(ctx context.Context, shown readmodel.AwaitingRepl
 		if err != nil {
 			return err
 		}
-		if len(last) == 0 || last[0].Comment != shown.Comment || last[0].ChangedAt != shown.ChangedAt || last[0].Text != shown.Text {
+		if len(last) == 0 || last[0].Comment != shown.Comment || last[0].ChangedAt != shown.ChangedAt || last[0].Text != shown.Text ||
+			last[0].Comments != shown.Comments {
 			changed = true
 			return nil
 		}

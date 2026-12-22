@@ -32,6 +32,29 @@ func TestAttackWaiveReplyThenAgentAsksWithAnEarlierClock(t *testing.T) {
 	wantAwaiting(t, s, g, true, "the agent wrote a new question after the waive (its clock is behind)")
 }
 
+// The agent's question, written with a clock behind after the user's screen was read and
+// before the user waived the one shown, is not waived unseen.
+func TestAttackWaiveReplyWithAnUnseenEarlierQuestion(t *testing.T) {
+	ctx := context.Background()
+	s := openDeskStore(t)
+	at := func(m int) time.Time { return testNow.Add(time.Duration(m) * time.Minute) }
+	g, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "調べる"}, desk.ByTUI, testNow)
+	must(t, err)
+	_, err = s.DeskAddComment(ctx, g, "どちらにしますか？", agentBy, at(10))
+	must(t, err)
+	shown := wantAwaiting(t, s, g, true, "asked")
+	_, err = s.DeskAddComment(ctx, g, "本番を消してもよいですか？", agentBy, at(5))
+	must(t, err)
+	if _, changed, err := s.DeskWaiveReply(ctx, shown, true, desk.ByTUI, at(11)); err != nil || !changed {
+		t.Fatalf("written unseen: changed %v, %v", changed, err)
+	}
+	again := wantAwaiting(t, s, g, true, "nothing was waived")
+	if _, changed, err := s.DeskWaiveReply(ctx, again, true, desk.ByTUI, at(12)); err != nil || changed {
+		t.Fatalf("read again: changed %v, %v", changed, err)
+	}
+	wantAwaiting(t, s, g, false, "waived once read again")
+}
+
 // The agent writes while the user says "no reply needed": whichever goes first, the new
 // question awaits.
 func TestAttackWaiveReplyRacesANewQuestion(t *testing.T) {
