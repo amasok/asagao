@@ -563,10 +563,7 @@ func (m *Model) renderHeader() string {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
 	if m.verbs() { // (its own words: seeinghead.go)
-		scopeName, left = " "+m.headName(), ""
-		if sc.status != "" && !m.showing(overlayGoals) {
-			scopeName += " " + m.statusBadge(sc.status)
-		}
+		scopeName, left = " "+m.headName(), "" // (its status is in the overview)
 		for _, s := range m.headWords() {
 			left += "  " + s
 		}

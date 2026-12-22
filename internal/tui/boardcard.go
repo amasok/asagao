@@ -97,6 +97,8 @@ type cardRow struct {
 	text string
 	// due is the due date right-aligned at the end of a cardRowWho line ("" if none).
 	due string
+	// lead: due comes first and text after it, muted (cardDueWho)
+	lead bool
 	// spans are the colored parts of a name line's text, in order.
 	spans []span
 	// chips are a tag line's tags; more (on the last tag line) is how many are left out,
@@ -169,6 +171,15 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 		check = markSending
 	}
 	s := check + " "
+	if m.verbs() { // (board 3-3: no box before a name to do)
+		switch {
+		case t.SendingTo != "":
+		case t.Completed:
+			s = "✓ "
+		default:
+			s = ""
+		}
+	}
 	if t.Linked { // listed in this local project by reference (Issue #313, design.md 9.2)
 		s = markLink + " " + s
 	}
@@ -419,9 +430,13 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 		out = append(out, cardRow{kind: cardRowName, text: text, spans: clipSpans(spans, 0, len(text), 0)})
 		if rest != "" {
 			at := len(name) - len(rest)
-			cut := ansi.Truncate(rest, cw-2, "…")
-			out = append(out, cardRow{kind: cardRowName2, text: "  " + cut,
-				spans: clipSpans(spans, at, at+keptLen(rest, cut), 2-at)})
+			indent := 2 // under the name, after the box
+			if m.verbs() && !t.Completed && t.SendingTo == "" {
+				indent = 0
+			}
+			cut := ansi.Truncate(rest, cw-indent, "…")
+			out = append(out, cardRow{kind: cardRowName2, text: strings.Repeat(" ", indent) + cut,
+				spans: clipSpans(spans, at, at+keptLen(rest, cut), indent-at)})
 		}
 	}
 	items := m.shownItems() // (#271: what is not shown is left out)
@@ -432,7 +447,11 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 	if shows(items, cardItemAssignee) {
 		who = cardWho(m.lang, t)
 	}
-	if who != "" || due != "" {
+	if m.verbs() {
+		if r, ok := m.cardDueWho(t, items, due, who, cw); ok {
+			out = append(out, r)
+		}
+	} else if who != "" || due != "" {
 		dueW := ansi.StringWidth(due)
 		switch {
 		case due == "":
@@ -461,6 +480,32 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 		}
 	}
 	return out
+}
+
+// cardDueWho is the line under the name on a card of verbs (board 3-3): the due date, then
+// who does it ("今日 · 佐藤 花子"), 未割り当て for nobody and 期日なし when there is neither.
+func (m *Model) cardDueWho(t *readmodel.TaskSummary, items []string, due, who string, cw int) (cardRow, bool) {
+	if t.GitHub == nil && !t.Place.IsDesk() {
+		who = strings.TrimPrefix(who, "@")
+		if who == "" && due != "" && shows(items, cardItemAssignee) {
+			who = tDetailUnassigned.In(m.lang)
+		}
+	}
+	if due == "" && who == "" {
+		if t.GitHub != nil || !shows(items, cardItemDue) {
+			return cardRow{}, false
+		}
+		return cardRow{kind: cardRowWho, text: ansi.Truncate(tDueNone.In(m.lang), cw, "…"), lead: true}, true
+	}
+	due = ansi.Truncate(due, cw, "…")
+	if due != "" && who != "" {
+		if room := cw - ansi.StringWidth(due) - 3; room >= 2 {
+			who = " · " + ansi.Truncate(who, room, "…")
+		} else {
+			who = "" // no room for both: the due date stays
+		}
+	}
+	return cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw, "…"), due: due, lead: true}, true
 }
 
 // cardHeight is the height of t's card cw wide in a column with rows lines: what cardBox
@@ -502,6 +547,9 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 		case cardRowWho:
 			pad := max(0, cw-ansi.StringWidth(r.text)-ansi.StringWidth(r.due))
 			s = who.Render(r.text) + strings.Repeat(" ", pad) + m.dueStyle(t, today).Render(r.due)
+			if r.lead {
+				s = m.dueStyle(t, today).Render(r.due) + m.st.dim.Render(r.text) + strings.Repeat(" ", pad)
+			}
 		default:
 			s = m.st.dim.Render(padRight(r.text, cw))
 		}

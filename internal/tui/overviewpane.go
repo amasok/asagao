@@ -413,6 +413,9 @@ func (m *Model) doneBar(done, total, w int) string {
 // statusWord is the name of project status t and its color.
 func (m *Model) statusWord(t string) (string, func(...string) string) {
 	word := one(format.StatusLabel(m.lang, t))
+	if t == "at_risk" { // (as the boards 8-1 and 8-3 say it)
+		word = tSeeAtRisk.In(m.lang)
+	}
 	switch t {
 	case "on_track", "complete":
 		return word, m.st.tag.Render

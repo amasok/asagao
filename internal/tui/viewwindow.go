@@ -133,6 +133,9 @@ func (m *Model) showWindowRows() []windowRow {
 			m.act.show.form = (m.act.show.form + viewMode(dir) + 4) % 4
 			return nil
 		}}, rule}
+	if m.width <= showWidth {
+		rows[1].value = ""
+	}
 
 	group := windowRow{key: "g", label: tShowGroup.In(l), value: one(m.list.grouping.Label(l)), tint: &text, stays: true, act: (*Model).openGroupByPicker}
 	switch {
@@ -188,6 +191,9 @@ func (m *Model) showWindowRows() []windowRow {
 	default:
 		s.view = clamp(s.view, 0, len(vs)-1)
 		views.label = m.viewsLabel(vs)
+		if m.width <= showWidth {
+			views.value = ""
+		}
 		views.act = func(m *Model) tea.Cmd { return m.applyView(vs[m.act.show.view]) }
 		views.open = false
 		views.turn = func(m *Model, dir int) tea.Cmd {
@@ -215,24 +221,24 @@ func (m *Model) viewsWhy() string {
 	return ""
 }
 
-// onRow reports whether the window's cursor is on row id.
-func (w *actWindow) onRow(rows []windowRow, id string) bool {
-	return w.cursor >= 0 && w.cursor < len(rows) && rows[w.cursor].id == id
-}
-
-// formsLabel is the four layouts side by side, those not for this scope dim.
+// formsLabel is the four layouts side by side, those not for this scope dim. Where the name
+// of the one on does not fit beside them, it is in brackets instead.
 func (m *Model) formsLabel() string {
 	var parts []string
+	narrow := m.width <= showWidth
 	for f := viewList; f <= viewCalendar; f++ {
 		n, name := string(rune('1'+f)), m.formName(f)
 		switch {
-		case f == m.act.show.form && f != m.shownMode(): // (moved to, not chosen yet)
+		case f == m.act.show.form && (f != m.shownMode() || narrow): // (moved to, not chosen yet)
 			parts = append(parts, m.st.paneTitle.Render("["+n+" "+name+"]"))
 		case m.formWhy(f) != "" && f != m.shownMode():
 			parts = append(parts, m.st.dim.Faint(true).Render(n+" "+name))
 		default:
 			parts = append(parts, m.st.keyCap.Render(n)+" "+name)
 		}
+	}
+	if narrow {
+		return "  " + strings.Join(parts, " ")
 	}
 	return "  " + strings.Join(parts, "   ")
 }
@@ -241,7 +247,11 @@ func (m *Model) formsLabel() string {
 // they do not all fit, from the first one that lets it be seen.
 func (m *Model) viewsLabel(vs []loadedView) string {
 	at := m.act.show.view
-	room := m.windowSize(showWidth, m.bodyHeight()).w - 4 - 2 - ansi.StringWidth(tShowDigits.In(m.lang)) - 2
+	// (not bodyHeight: the footer asks for these rows, and only the width matters)
+	room := m.windowSize(showWidth, m.height).w - 4 - 2
+	if m.width > showWidth { // (narrower, the names take the place of the hint)
+		room -= ansi.StringWidth(tShowDigits.In(m.lang)) + 2
+	}
 	names := make([]string, len(vs))
 	for i, v := range vs {
 		names[i] = viewTabName(i, one(v.saved.Name), 24)
@@ -671,9 +681,9 @@ func (m *Model) showFooter() [][2]string {
 	}
 	switch f := m.act.show.frame; {
 	case f.asking != "":
-		return [][2]string{{"y", tFrameOverwrite.In(l)}, {"esc", tPickCancel.In(l)}}
+		return [][2]string{{"y", tFrameOverwrite.In(l)}, {"esc", tFootQuitWrite.In(l)}}
 	case f.naming:
-		return [][2]string{{"enter", tFrameSave.In(l)}, {"esc", tPickCancel.In(l)}}
+		return [][2]string{{"enter", tFrameSave.In(l)}, {"esc", tFootQuitWrite.In(l)}}
 	}
 	return [][2]string{{"enter", tFrameSave.In(l)}, {"e", tFrameFix.In(l)}, {"d", tFrameDelete.In(l)}, esc}
 }

@@ -280,7 +280,7 @@ func (m *Model) pickTagFilter(p *picker, item pickerItem) tea.Cmd {
 		m.list.tagFilters = toggleNamed(m.list.tagFilters, namedGID{gid: item.value, name: item.name})
 	}
 	m.refreshTagPicker(p)
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	return m.loadTasks()
 }
 
@@ -361,7 +361,7 @@ func (m *Model) pickFieldFilter(p *picker, item pickerItem) tea.Cmd {
 		m.toggleFieldFilter(f)
 	}
 	m.refreshFieldPicker(p)
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	return m.loadTasks()
 }
 
@@ -475,7 +475,7 @@ func (m *Model) pickAssigneeFilter(p *picker, item pickerItem) tea.Cmd {
 		m.list.assigneeFilters = toggleNamed(m.list.assigneeFilters, namedGID{gid: item.value, name: item.name})
 	}
 	m.refreshAssigneePicker(p)
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	return m.loadTasks()
 }
 

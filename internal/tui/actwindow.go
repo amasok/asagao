@@ -691,7 +691,7 @@ func (m *Model) actFooter() [][2]string {
 	case windowFilter:
 		return [][2]string{{"enter", tFootToggle.In(l)}, {"f", tFootClearAll.In(l)}, find, esc}
 	case windowShow:
-		return [][2]string{{"v", tShowNext.In(l)}, {"1〜4", tShowForm.In(l)}, choose, {"s", tShowSaveShort.In(l)}, esc}
+		return [][2]string{{"v", tShowNext.In(l)}, {tShowFormKeys.In(l), tShowForms.In(l)}, choose, {"s", tShowSaveShort.In(l)}, esc}
 	case windowProject:
 		return [][2]string{choose, esc}
 	}

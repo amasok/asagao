@@ -197,6 +197,44 @@ func TestViewsReplace(t *testing.T) {
 	}
 }
 
+// Rename changes the name only, in its place; a name taken, too long or not one line, a view
+// that is not saved and a file that cannot be used change nothing.
+func TestViewsRename(t *testing.T) {
+	m := &memViews{vs: []readmodel.SavedView{{Project: "1", Name: "a", Mode: "board"}, {Project: "1", Name: "b", Status: "overdue"}, {Project: "2", Name: "c"}}}
+	vs := app.Views{File: m}
+	was := slices.Clone(m.vs)
+	for _, c := range []struct {
+		name, to string
+		want     error
+	}{
+		{"b", "a", app.ErrViewExists}, {"x", "y", app.ErrViewNotFound}, {"c", "y", app.ErrViewNotFound},
+		{"b", strings.Repeat("あ", 41), nil}, {"b", "", nil}, {"b", "a\nb", nil}, {"b", "a\x1b[31m", nil}, {"b", " a", nil},
+	} {
+		err := vs.Rename("1", c.name, c.to)
+		if err == nil || c.want != nil && !errors.Is(err, c.want) {
+			t.Errorf("%q → %q: %v", c.name, c.to, err)
+		}
+	}
+	if m.writes != 0 || fmt.Sprint(m.vs) != fmt.Sprint(was) {
+		t.Fatalf("%d writes, %+v", m.writes, m.vs)
+	}
+	if err := vs.Rename("1", "b", strings.Repeat("あ", 40)); err != nil {
+		t.Fatal(err)
+	}
+	was[1].Name = strings.Repeat("あ", 40)
+	if err := vs.Rename("1", "a", "c"); err != nil { // (another project's c is not in the way)
+		t.Fatal(err)
+	}
+	was[0].Name = "c"
+	if fmt.Sprint(m.vs) != fmt.Sprint(was) {
+		t.Fatalf("renamed: %+v", m.vs)
+	}
+	broken := &memViews{vs: []readmodel.SavedView{{Project: "1", Name: "ok"}, {Project: "1", Name: "x", Mode: "gantt"}}}
+	if err := (app.Views{File: broken}).Rename("1", "ok", "new"); err == nil || broken.writes != 0 {
+		t.Fatalf("a file with a bad view: %v, %d writes", err, broken.writes)
+	}
+}
+
 // 20 views per project, 500 in the file.
 func TestViewsLimits(t *testing.T) {
 	m := &memViews{}

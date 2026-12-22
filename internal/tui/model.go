@@ -1651,12 +1651,13 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	near, heading := 0, ""
 	if key := m.scopeKey(); m.list.scope == key {
 		near = m.list.cursor
-		if r := m.headingRow(); r != nil {
+		if r := m.headingRow(); r != nil && !(m.list.top && near == 0) {
 			heading = r.key
 		}
 	} else {
 		m.list.scope = key
 	}
+	m.list.top = false
 	if m.secMove != nil { // (the order being chosen, not the cache's)
 		rows = sectionBlocks(rows, m.currentScope().sections)
 	}

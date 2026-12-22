@@ -33,6 +33,12 @@ var boardNow = time.Date(2026, 12, 22, 15, 4, 0, 0, time.Local)
 // followers.
 func boardStore(t *testing.T) *store.Store {
 	t.Helper()
+	return boardStoreOf(t, "web")
+}
+
+// boardStoreOf is boardStore with Web サイト改修's gid (views.toml takes digits only).
+func boardStoreOf(t *testing.T, web string) *store.Store {
+	t.Helper()
 	ctx := context.Background()
 	st := newStore(t)
 	must := func(err error) {
@@ -49,24 +55,24 @@ func boardStore(t *testing.T) *store.Store {
 	must(st.UpsertUsers(ctx, people))
 	corp, product := &asana.Ref{GID: "tc", Name: "コーポレート"}, &asana.Ref{GID: "tp", Name: "プロダクト"}
 	must(st.UpsertProjects(ctx, "w1", []asana.Project{
-		{GID: "web", Name: "Web サイト改修", Members: members, Team: product},
+		{GID: web, Name: "Web サイト改修", Members: members, Team: product},
 		{GID: "hire", Name: "採用 2027", Members: members, Team: corp},
 		{GID: "study", Name: "社内勉強会", Members: members, Team: corp},
 	}, "sato"))
-	must(st.ReplaceFavoriteProjects(ctx, "w1", []asana.Ref{{GID: "web", Name: "Web サイト改修"}}))
+	must(st.ReplaceFavoriteProjects(ctx, "w1", []asana.Ref{{GID: web, Name: "Web サイト改修"}}))
 	tag := func(gid, name string) asana.Ref { return asana.Ref{GID: gid, Name: name} }
 	must(st.UpsertTags(ctx, []asana.Tag{
 		{GID: "tag1", Name: "文言", Workspace: &asana.Ref{GID: "w1"}}, {GID: "tag2", Name: "デザイン", Workspace: &asana.Ref{GID: "w1"}},
 		{GID: "tag3", Name: "急ぎ", Workspace: &asana.Ref{GID: "w1"}},
 	}))
-	must(st.ReplaceSections(ctx, "web", []asana.Section{{GID: "doing", Name: "作業中"}, {GID: "todo", Name: "未着手"}}))
-	for _, p := range []string{"web", "hire", "study"} {
+	must(st.ReplaceSections(ctx, web, []asana.Section{{GID: "doing", Name: "作業中"}, {GID: "todo", Name: "未着手"}}))
+	for _, p := range []string{web, "hire", "study"} {
 		must(st.SetProjectTaskState(ctx, p, readmodel.TasksAll))
 	}
 	task := func(gid, name, sec, due string, by *asana.Ref, tags ...asana.Ref) asana.Task {
 		x := asana.Task{GID: gid, Name: name, DueOn: due, Assignee: by, Tags: tags, CreatedAt: boardNow.AddDate(0, 0, -9), ModifiedAt: boardNow.Add(-time.Hour)}
 		if sec != "" {
-			x.Memberships = []asana.Membership{{Project: &asana.Ref{GID: "web", Name: "Web サイト改修"}, Section: &asana.Ref{GID: sec}}}
+			x.Memberships = []asana.Membership{{Project: &asana.Ref{GID: web, Name: "Web サイト改修"}, Section: &asana.Ref{GID: sec}}}
 		}
 		return x
 	}
@@ -113,7 +119,13 @@ func verbsOn(t *testing.T, st *store.Store, l i18n.Lang, keymap string, w, heigh
 	h := &harness{t: t, m: New(context.Background(), d)}
 	h.send(tea.WindowSizeMsg{Width: w, Height: height})
 	h.run(h.m.Init())
-	h.openScopeOf("web")
+	web := "web"
+	for _, s := range h.m.scopes {
+		if s.project == seeWeb { // (seeing_test.go)
+			web = seeWeb
+		}
+	}
+	h.openScopeOf(web)
 	h.selectTaskNamed("ログイン画面の文言を直す")
 	h.key("k")
 	h.selectTaskNamed("ログイン画面の文言を直す")
@@ -168,13 +180,30 @@ func TestDumpBoardScreens(t *testing.T) {
 			h.choose("Web サイト改修")
 			h.choose("未着手")
 		},
-		"5-3-out":         func(h *harness) { h.key("o") },
-		"5-3-out-marks":   func(h *harness) { h.markThree(); h.key("o") },
-		"8-2-heading":     func(h *harness) { h.key("[") },
-		"8-2-heading-m":   func(h *harness) { h.key("[", "m") },
-		"8-2-heading-x":   func(h *harness) { h.key("[", "x") },
-		"1-1-mytasks":     func(h *harness) { h.openMyTasks() },
-		"8-4-github-item": func(h *harness) { h.openGitHubProject("acme/1"); h.key("s") },
+		"5-3-out":          func(h *harness) { h.key("o") },
+		"5-3-out-marks":    func(h *harness) { h.markThree(); h.key("o") },
+		"8-2-heading":      func(h *harness) { h.key("[") },
+		"8-2-heading-m":    func(h *harness) { h.key("[", "m") },
+		"8-2-heading-x":    func(h *harness) { h.key("[", "x") },
+		"1-1-mytasks":      func(h *harness) { h.openMyTasks() },
+		"8-4-github-item":  func(h *harness) { h.openGitHubProject("acme/1"); h.key("s") },
+		"8-4-github":       func(h *harness) { h.openGitHubProject("acme/1") },
+		"3-1-filter":       (*harness).filterThree,
+		"3-1-filtered":     func(h *harness) { h.filterThree(); h.key("esc") },
+		"3-1-search":       func(h *harness) { h.key("/"); h.typeText("文言") },
+		"3-2-view":         func(h *harness) { h.key("v") },
+		"3-3-board":        func(h *harness) { h.key("v", "2") },
+		"3-4-timeline":     func(h *harness) { h.key("v", "3") },
+		"3-5-calendar":     func(h *harness) { h.key("v", "4") },
+		"3-6-fields":       func(h *harness) { h.key("v", "p") },
+		"3-6-frame":        func(h *harness) { h.key("v", "s") },
+		"3-6-frame-ask":    func(h *harness) { h.key("v", "s", "k", "k", "k", "enter") },
+		"3-6-frame-new":    func(h *harness) { h.key("v", "p", "tab", "j", "j", "j", "enter"); h.typeText("文言の確認") },
+		"8-1-overview":     func(h *harness) { h.key("h") },
+		"8-1-overview-e":   func(h *harness) { h.key("h", "e") },
+		"8-1-overview-all": func(h *harness) { h.key("h", " ", "p", "o") },
+		"8-3-goals":        func(h *harness) { h.key(" ", "g", "g") },
+		"8-3-portfolios":   func(h *harness) { h.key(" ", "g", "g", "tab") },
 	}
 	for lang, l := range map[string]i18n.Lang{"ja": i18n.Ja, "en": i18n.En} {
 		for _, size := range [][2]int{{160, 40}, {90, 30}, {60, 24}} {
@@ -187,6 +216,10 @@ func TestDumpBoardScreens(t *testing.T) {
 				st := boardStore
 				if !strings.HasPrefix(name, "2-2") && !strings.HasPrefix(name, "2-5") && !strings.HasPrefix(name, "9") { // (the second stage's)
 					st = verbStore
+				}
+				if strings.HasPrefix(name, "3-") || strings.HasPrefix(name, "8-") && !strings.HasPrefix(name, "8-2") { // (the third stage's)
+					files, _ := seeDeps(t)
+					d.Views, d.Searches, st = files.Views, files.Searches, seeStore
 				}
 				h := verbsOn(t, st(t), l, settings.KeymapVerbs, size[0], size[1], d)
 				h.m.syncState.err, h.m.syncState.last, h.m.status = nil, boardNow, ""

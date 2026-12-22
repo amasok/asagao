@@ -14,6 +14,7 @@ type listState struct {
 	// colsCache: the columns last made for all (listcols.go, Issue #271)
 	colsCache *listColsCache
 	offset    int
+	top       bool // the cursor was put to the top, not on its heading, by what is listed (toTop)
 	// lines draws one line per task (', list_lines, remembered as layoutState.ListLines);
 	// false: two lines per task, the default (openspec tui-charm design-2.md 4 章)
 	lines bool
@@ -52,3 +53,6 @@ type listState struct {
 	saved                  *readmodel.SavedSearch // the saved search shown (searches.go)
 	viewCols               map[string]viewColumns // by project: what its chosen view shows (views.go, Issue #271)
 }
+
+// toTop puts the cursor on the first task once the list is read again with other tasks.
+func (s *listState) toTop() { s.cursor, s.offset, s.top = 0, 0, true }

@@ -95,13 +95,15 @@ func (m *Model) headWords() []string {
 	if m.search.query != "" {
 		say(dim, tHeadSearch.F(l, one(m.search.query)))
 	}
-	if m.currentScope().kind != scopeInbox && !m.currentScope().kind.deskList() {
+	// (a Project of GitHub's lists the open items as it is: said when it is another, board 8-4)
+	if sc := m.currentScope(); sc.kind != scopeInbox && !sc.kind.deskList() && (sc.gh == nil || m.list.filter != filterOpen) {
 		say(dim, m.statusName(m.list.filter))
 	}
 	say(dim, m.headForm())
 	say(dim, m.headGroup())
+	say(dim, m.headView())
 	if m.listZoomed() && !m.zoom {
-		say(dim, tSeeListOnly.In(l))
+		say(dim, tSeeListOnly.F(l, m.listZoomBackKey()))
 	}
 	switch m.shownWhere() {
 	case whereLocal:
@@ -132,7 +134,7 @@ func (m *Model) formHints(github bool, add func(id string, label i18n.Text), put
 	switch {
 	case github:
 		add("change", tFootSet)
-		add("browser", tFootOnGitHub)
+		add("open_out", tFootOnGitHub)
 		add("narrow", tFootNarrow)
 		add("show_as", tFootShow)
 	case ctx == ctxCalendar:

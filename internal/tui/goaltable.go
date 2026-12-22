@@ -366,10 +366,14 @@ func (m *Model) renderGoalTable(w, h int) string {
 }
 
 // goalWidths are the columns' widths of a table w wide: 40, 20, 20 and 20 %, the first
-// taking what is left.
+// taking what is left. How far a goal is stays whole where there is room for 50.
 func goalWidths(w int) [4]int {
 	n := w / 5
-	return [4]int{w - 3*n, n, n, n}
+	at := n
+	if w >= 50 {
+		at = max(n, 15) // "Off track  20%" and a space
+	}
+	return [4]int{w - 2*n - at, at, n, n}
 }
 
 func (m *Model) goalName(r goalEntry) string {

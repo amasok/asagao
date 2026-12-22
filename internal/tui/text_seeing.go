@@ -47,7 +47,8 @@ var (
 var (
 	tSeeMonth    = i18n.New("2006 年 1 月", "January 2006") // (a layout of time.Format)
 	tSeeGrouped  = i18n.New("%sで分ける", "by %s")
-	tSeeListOnly = i18n.New("一覧だけ", "List only")
+	tSeeListOnly = i18n.New("一覧だけ · %s で戻る", "List only · %s to go back")
+	tSeeAtRisk   = i18n.New("注意が必要", "At risk")
 
 	tHeadCalendarBare = i18n.New("カレンダー", "Calendar")
 
@@ -104,6 +105,8 @@ var (
 	tActShow         = i18n.New("見せ方（形・分け方・項目・ビューなど）", "View (layout, grouping, fields, views)")
 	tShowTitle       = i18n.New("見せ方", "View")
 	tShowForm        = i18n.New("形", "Layout")
+	tShowFormKeys    = i18n.New("1〜4", "1-4")
+	tShowForms       = i18n.New("形", "layout")
 	tShowNext        = i18n.New("次の形", "next layout")
 	tShowGroup       = i18n.New("分け方", "Group by")
 	tShowFields      = i18n.New("表示する項目", "Fields shown")

@@ -628,7 +628,7 @@ func (m *Model) applyView(lv loadedView) tea.Cmd {
 	m.search.input.Reset()
 	m.focus = paneList
 	m.tl.follow = ""
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
 	m.chooseView(project, lv.saved.Name)
 	vc := viewColumns{project: project, view: lv.saved.Name}
@@ -1033,7 +1033,21 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 // viewTabsShown reports whether the tabs' line is drawn under the header: the project open
 // has views and neither search words nor a saved search are shown.
 func (m *Model) viewTabsShown() bool {
-	return len(m.viewsHere()) > 0 && m.search.query == "" && m.list.saved == nil
+	return !m.verbs() && len(m.viewsHere()) > 0 && m.search.query == "" && m.list.saved == nil
+}
+
+// headView is the view shown, for the header of verbs, which has no tabs (board 3-2): its
+// digit and name, with * once something else than it is shown ("": none).
+func (m *Model) headView() string {
+	i, changed := m.activeView()
+	if i < 0 || m.search.query != "" {
+		return ""
+	}
+	s := viewTabName(i, one(m.viewsHere()[i].saved.Name), 24)
+	if changed {
+		s += "*"
+	}
+	return s
 }
 
 // headerHeight is the lines above the panes: the header, and the tabs when shown.

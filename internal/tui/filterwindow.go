@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
@@ -247,7 +248,11 @@ func (m *Model) filterRows() []windowRow {
 	// the status
 	rows := []windowRow{{label: head(tSeeStatus.In(l)), value: tSeeOnlyOne.In(l), still: true}}
 	st := m.statusChoices()
-	rows = append(rows, windowRow{id: seeStatus, label: "  " + strings.Join(st.names, tSideSep.In(l)), value: st.names[st.on], tint: &pink,
+	sep := tSideSep.In(l)
+	if m.width < actWidth { // (the one on beside them)
+		sep = tShowJoin.In(l)
+	}
+	rows = append(rows, windowRow{id: seeStatus, label: "  " + strings.Join(st.names, sep), value: st.names[st.on], tint: &pink,
 		turn: func(m *Model, dir int) tea.Cmd { return m.filterStatus(filterMode(m.statusChoices().step(dir))) }})
 
 	// the assignee: Asana's people, and a local-only task's own
@@ -335,7 +340,15 @@ func (m *Model) filterRows() []windowRow {
 	case f.loaded:
 		saved.why, saved.act = tSeeNone.In(l), nil
 	}
-	return append(rows, saved)
+	rows = append(rows, saved)
+	// (what enter does is whole: a list of names is cut instead)
+	inner := m.windowSize(actWidth, m.height).w - 4
+	for i := range rows {
+		if r := &rows[i]; (r.id == seeFields || r.id == seeSaved) && r.why == "" {
+			r.label = ansi.Truncate(r.label, max(1, inner-min(ansi.StringWidth(r.value), inner/2)-2), "…")
+		}
+	}
+	return rows
 }
 
 // tintOf is tint when on (nil: as the other values, dim).
@@ -511,7 +524,7 @@ func (m *Model) filterBy(value string) tea.Cmd {
 
 // filtered reads the list again; counts: how many have each value changed too.
 func (m *Model) filtered(counts bool) tea.Cmd {
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	if counts {
 		return tea.Batch(m.loadTasks(), m.loadFilter())
 	}
@@ -629,7 +642,7 @@ func (m *Model) clearFilters() tea.Cmd {
 	*m.whereOfList() = whereAll
 	m.list.deskAssignee, m.list.deskDeps = "", ""
 	m.clearNarrowing()
-	m.list.cursor, m.list.offset = 0, 0
+	m.list.toTop()
 	m.status = tSeeCleared.In(m.lang)
 	return m.loadTasks()
 }
