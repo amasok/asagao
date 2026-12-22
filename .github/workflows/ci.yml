@@ -41,7 +41,11 @@ concurrency:
 jobs:
   test:
     strategy:
+      # 1 つ落ちても、ほかの組は最後まで走らせる (通った結果をキャッシュに残すため)。
+      fail-fast: false
       matrix:
+        # 重いパッケージを分けて、同時に走らせる。分け方は scripts/ci/test_packages.sh。
+        group: [tui, store, mcp, cli, rest]
         os: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     # 全体のテストは手元では回さず、ここだけで確かめる。-race だと internal/tui が一番長い (#312)。
@@ -69,17 +73,19 @@ jobs:
           path: |
             ${{ steps.paths.outputs.build }}
             ${{ steps.paths.outputs.mod }}
-          key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-
             go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
             go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-
       - run: go vet ./...
+        if: matrix.group == 'rest'
       # 変わっていないパッケージは、前に通った結果を使う (cached)。
-      - run: go test $RACE $FRESH -timeout 40m $(go list ./... | grep -vE '/(cmd/asagao|internal/archtest)$')
+      - run: go test $RACE $FRESH -timeout 40m $(scripts/ci/test_packages.sh ${{ matrix.group }})
       # この 2 つは、テストの中で go build・go list を動かして、ほかのパッケージのコードを見る。
       # go test はそれを知らず、古い結果を使ってしまうので、いつも走らせる。
       - run: go test $RACE -count=1 ./cmd/asagao ./internal/archtest
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'rest' }}
       # テストが落ちても保存する。直して push したとき、通っていたパッケージを走らせずに済む。
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() }}
@@ -87,7 +93,7 @@ jobs:
           path: |
             ${{ steps.paths.outputs.build }}
             ${{ steps.paths.outputs.mod }}
-          key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # 依存と標準ライブラリの既知の脆弱性を、呼んでいるコードに絞って確かめる (#116)。
   # 手元で 10 秒ほどと軽いので、ubuntu だけで PR のたびに回す。新しく見つかった脆弱性は
