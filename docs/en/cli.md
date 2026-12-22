@@ -181,7 +181,7 @@ Added to "PR": https://github.com/o/r/pull/1 https://github.com/o/r/pull/2 (sent
 | Command | What it does |
 |----------|------|
 | `comment add <gid> <comment> [--dry-run] [--confirm <token>]` | Comment (when the Asana task has a local thread, it points you to `local comment`). `--dry-run` shows the text to send, the links, the mentions and a confirm token; `--confirm` writes only while it is as checked. When the writer is `cli:agent`, the line of the setting `[write] agent_comment_footer` is added at the end (`comment edit` too) |
-| `comment edit <comment gid> <comment> [--dry-run] [--confirm <token>]` / `comment delete <comment gid> --yes [--dry-run] [--confirm <token>]` | Rewrite / delete your own comment (the token as for `add`) |
+| `comment edit <comment gid> <comment> [--dry-run] [--confirm <token>]` / `comment delete <comment gid> --yes [--dry-run] [--confirm <token>]` | Rewrite / delete your own comment (the token as for `add`). A local comment (`desk:…`) can be edited or deleted here only by its writer; edit one written in the TUI there ([the rule](local.md#who-can-edit-and-delete-local-comments)) |
 | `time list <gid> [--offline]` | The time recorded on a task, and the total ([Time tracking](features.md#time-tracking)) |
 | `time add <gid> <duration> [--date day]` / `time edit <entry gid> [--duration] [--date]` / `time delete <entry gid> --yes` | Record / fix / delete time worked |
 

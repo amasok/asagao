@@ -1568,9 +1568,14 @@ func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail
 			if c.Pending {
 				meta += "  " + m.st.today.Render(tDetailUnsent.In(l))
 			}
-			if idx := storyIndex(d.Stories, c.GID); active && idx >= 0 && m.isMyComment(c) {
-				// my own comment: enter rewrites or deletes it
-				row(item(itemComment, idx), meta+m.st.dim.Render(tDetailEditComment.In(l)))
+			if idx := storyIndex(d.Stories, c.GID); active && idx >= 0 && m.canDeleteComment(c) {
+				// my own comment: enter rewrites or deletes it; someone else's of a local
+				// task, deletes it (Issue #324)
+				hint := tDetailEditComment
+				if !m.canEditComment(c) {
+					hint = tDetailDelComment
+				}
+				row(item(itemComment, idx), meta+m.st.dim.Render(hint.In(l)))
 			} else {
 				b.WriteString(meta + "\n")
 			}

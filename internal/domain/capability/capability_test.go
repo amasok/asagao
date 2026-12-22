@@ -23,7 +23,7 @@ func TestDeskTableIsTheDeskFields(t *testing.T) {
 	if got := d.Unsupported(Project, FieldOwner, FieldColor, FieldMembers); !slices.Equal(got, []string{FieldOwner, FieldMembers}) {
 		t.Errorf("project: %v", got)
 	}
-	if d.Can(OpSend) || d.Can(OpFetch) || d.Can(OpGroupBy) || !d.Can(OpRestore) || !d.Can(OpEditKeepsFile) || !d.Can(OpAnyComment) {
+	if d.Can(OpSend) || d.Can(OpFetch) || d.Can(OpGroupBy) || !d.Can(OpRestore) || !d.Can(OpEditKeepsFile) || !d.Can(OpCommentByActor) {
 		t.Error("the desk sends nothing, fetches nothing, groups by nothing; it keeps what it deletes and edits")
 	}
 }
@@ -36,7 +36,7 @@ func TestAsanaTableHasEverything(t *testing.T) {
 	if u := a.Unsupported(Project, FieldOwner, FieldMembers, FieldArchived); u != nil {
 		t.Errorf("Asana lacks %v", u)
 	}
-	if !a.Can(OpSend) || !a.Can(OpFetch) || !a.Can(OpGroupBy) || a.Can(OpRestore) || a.Can(OpAnyComment) {
+	if !a.Can(OpSend) || !a.Can(OpFetch) || !a.Can(OpGroupBy) || a.Can(OpRestore) || a.Can(OpCommentByActor) {
 		t.Error("Asana ops")
 	}
 }

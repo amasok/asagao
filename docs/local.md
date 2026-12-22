@@ -189,10 +189,25 @@ Asana のタスクで作業するとき、細かい手順や途中のメモを�
 - **ローカルの会話**: `asagao local comment <Asana のタスクの gid> <本文>`（MCP は `add_local_comment`）。`comment add`（`add_comment`）は今までどおり Asana のコメントとして送ります。会話のあるタスクに `comment add` で書くと、「Asana に送りました」と、ローカルの会話の案内が出ます。
 - **TUI**: 行の名前のあとに `⌂ 2/4`（ローカルのサブタスクの完了 / 全部）か `⌂ 会話 3`。詳細に「⌂ ローカルのサブタスク」「⌂ ローカルの会話」の欄。`;` で[ローカルの画面](tui.md#ローカルの画面)を開き、足す・書く・完了・直す・動かす・消すができます。サイドバーの「⌂ 進み具合」に、付けたタスクが並びます。
 - **見る**: `task show <gid>` の後ろに「⌂ ローカルのサブタスク」と「⌂ ローカルの会話」（新しい 10 件）が出ます。会話を全部見るのは `asagao local thread <gid> --all`。MCP は `get_task` の `local_subtasks`・`local_thread` と `get_local_thread`。
-- **直す・消す**: 発言は `desk:` の gid です。`comment edit`・`comment delete`（`update_comment`・`delete_comment`）で、直せるのは書いた本人だけ、消せるのは書いた本人と TUI のあなただけです。ほかの agent の発言は直せません（新しく書きます）。
+- **直す・消す**: 発言は `desk:` の gid です。`comment edit`・`comment delete`（`update_comment`・`delete_comment`）で、直せるのは書いた本人だけ、消せるのは書いた本人と TUI のあなただけです。ほかの agent の発言は直せません（新しく書きます）。[ローカルのタスクのコメント](#ローカルのコメントを直せる人消せる人)と同じ決まりです。
 - 付けられるのは、同期した（キャッシュにある）Asana のタスクだけです。削除を送るのを待っているタスクには付けられません。あとで Asana でタスクが消えたり見えなくなったりしても、ローカルのものは残り、最後に見た名前で表示します。
 - 上限: 1 つのタスクにローカルのサブタスク（直下）200 件・発言 500 件、発言は全部で 20,000 件まで。
 - **Asana に上げる**: 行き先を付けずに上げる（TUI の `;` で選んで `~`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、付けた先の Asana のタスクのサブタスクになります（下の木ごと）。付け先がキャッシュに無いときは行き先を指定します。
+
+#### ローカルのコメントを直せる人・消せる人
+
+ローカルのタスクのコメントと、ローカルの会話の発言で、決まりは同じです。TUI・CLI・MCP のどれでも、`--dry-run`（`dry_run`）や確認札を付けたときも同じ理由で断ります。
+
+| 操作 | できる人 |
+|---|---|
+| 直す | 書いた本人だけ（TUI のあなたも、ほかの書き手のものは直せません。新しいコメントとして書きます） |
+| 消す | 書いた本人と、TUI のあなた（[ローカルの動き](tui.md#ローカルの動き)から戻せます） |
+
+- 本人かどうかは、書き手の名前（`tui`・`cli`・`cli:agent`・`mcp:<クライアントの名前>`）で見ます。**TUI と CLI は別の書き手です。** TUI で書いたコメントは CLI では直せず消せません。CLI で書いたコメントは、TUI では消せますが直せません。
+- 同じ名前の書き手どうし（`cli:agent` どうし、同じ `mcp:<名前>`）は区別しません。MCP のクライアントが名乗る名前を変えると、前の名前で書いたコメントは直せなくなります。
+- Asana から写したコメントは、写した人が書き手です。消して戻しても、書き手は変わりません。
+- タスクやプロジェクトを消すと、中のコメントは、だれが書いたものでも一緒に消えます。
+- これは守りではありません（書き手の名前は確かめたものではなく、同じ PC のファイルです）。うっかりの書き換えを防ぎ、だれが何をしたかを後から追うためのものです。
 
 #### 会話の発言を Asana のコメントにする
 
@@ -377,7 +392,7 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
      "kind": "send_to_asana", "task_gid": "desk:8f3a1c0e5b7d2a94", "sent_to": "1209876543299",
      "project_gids": ["desk:0b1c2d3e4f5a6b7c", "1201111111111"]},
     {"seq": 1042, "at": "2026-12-15T00:50:00.123Z", "by": "tui", "lane": "prj-a", "op": "add_comment", "task_gid": "1209876543210",
-     "project_gids": ["1201111111111"], "local_project_gids": ["desk:0b1c2d3e4f5a6b7c"]},
+     "comment_gid": "desk:5c1e7d3b9a2f4e60", "project_gids": ["1201111111111"], "local_project_gids": ["desk:0b1c2d3e4f5a6b7c"]},
     {"seq": 1041, "at": "2026-12-15T00:49:12Z", "by": "mcp:claude-code", "op": "complete_task",
      "task_gid": "desk:8f3a1c0e5b7d2a94", "project_gid": "desk:0b1c2d3e4f5a6b7c", "project_gids": ["desk:0b1c2d3e4f5a6b7c"]}
   ],
@@ -387,7 +402,7 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 }
 ```
 
-- 各行は `seq`（記録の番号）・`at`（書いた時刻、記録のまま）・`by`（書き手）・あれば `lane`（書いた入り口のレーン。下）・`op`（何をしたか）・対象の gid（`task_gid`・`section_gid`・`project_gid` のどれか 1 つ）と、あれば `project_gid`。`project_gids` はその行のプロジェクトの gid の配列で、どの行にもあります（書いた時点のもの。サブタスクは親をたどったプロジェクト、Asana のタスクに付けたものはそのタスクのプロジェクト、上げた行は上げる前と後の両方。どこにも属さなければ `[]`。この項目より前の行は `[project_gid]`）。`local_project_gids` は、[参照で並べた](#asana-のタスクを並べる参照) Asana のタスクについての行（会話・承認の結果など）と、その下に付けたローカルのタスクの行（孫も。自分を入れて 8 段まで）にだけある、並べた先のローカルのプロジェクトの gid の配列です（書いた時点のもの。Asana には送りません）。並べる・外す・並べた先のセクションを移す行（`link_task`・`unlink_task`・`move_link`）と、ローカルのプロジェクトの中のタスクの行では、`project_gids` にローカルのプロジェクトが入るので、この項目はありません。`sent_to` は、上げた行（`sent`・`send_project`）と承認の行で、作った Asana（GitHub に送ったときは Item）の gid です。**名前と本文は返しません。** 会話の本文は `asagao local thread <gid>`（MCP は `get_local_thread`）、ローカルのタスクは `task show`（`get_task`）で読みます。
+- 各行は `seq`（記録の番号）・`at`（書いた時刻、記録のまま）・`by`（書き手）・あれば `lane`（書いた入り口のレーン。下）・`op`（何をしたか）・対象の gid（`task_gid`・`section_gid`・`project_gid` のどれか 1 つ）と、あれば `project_gid`。`project_gids` はその行のプロジェクトの gid の配列で、どの行にもあります（書いた時点のもの。サブタスクは親をたどったプロジェクト、Asana のタスクに付けたものはそのタスクのプロジェクト、上げた行は上げる前と後の両方。どこにも属さなければ `[]`。この項目より前の行は `[project_gid]`）。`local_project_gids` は、[参照で並べた](#asana-のタスクを並べる参照) Asana のタスクについての行（会話・承認の結果など）と、その下に付けたローカルのタスクの行（孫も。自分を入れて 8 段まで）にだけある、並べた先のローカルのプロジェクトの gid の配列です（書いた時点のもの。Asana には送りません）。並べる・外す・並べた先のセクションを移す行（`link_task`・`unlink_task`・`move_link`）と、ローカルのプロジェクトの中のタスクの行では、`project_gids` にローカルのプロジェクトが入るので、この項目はありません。`comment_gid` は、コメントを足した・直した・消した・Asana に送った行（`add_comment`・`edit_comment`・`delete_comment`・`send_comment`・`send_comment_auto`）にだけある、そのローカルのコメントの gid（`desk:…`。送った行でも Asana のコメントの gid ではありません）です。`get_task` の `comments[].gid` や `get_local_thread` の gid と同じものです。この項目より前の行と、戻した行（`restore`）・送った結果の行（`sent`・`maybe_cleared`・`return` など）にはありません（どの発言が送れたかは、会話を読むと分かります）。`sent_to` は、上げた行（`sent`・`send_project`）と承認の行で、作った Asana（GitHub に送ったときは Item）の gid です。**名前と本文は返しません。** 会話の本文は `asagao local thread <gid>`（MCP は `get_local_thread`）、ローカルのタスクは `task show`（`get_task`）で読みます。
 - **見張り方**: 最初は `--after`・`--since` を付けずに読みます（新しい行と、続きの `next_after`）。次からは、前の結果の `next_after` を `--after` に渡し続けます。どの行もちょうど 1 回ずつ返り、取りこぼしも重なりもありません（`seq` は書き終えた順に増えるため。時刻の `at` は、同時に書いた 2 つのプロセスで前後が逆になることがあるので、区切りに使いません）。
 - **`has_more: true`** なら、すぐ `next_after` でもう一度読みます。1 回の中は新しい順ですが、続きは古いほうから進むので、このときの先頭の行は全体でいちばん新しい行ではありません。
 - **`gap: true`** は、まだ読んでいない行が消えていたしるしです（記録は新しい 500 行だけを残します）。見張っているタスクを読み直してください。古いデータ（この機能より前に行が消えた store）では、消えた行がなくても `gap` が `true` になることがあります（おおよその値）。
@@ -412,12 +427,12 @@ tail -n0 -F ~/inbox/events.jsonl | jq -cR --unbuffered 'fromjson? // empty | sel
 ```
 
 ```jsonl
-{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui","lane":"prj-a"}
+{"source":"local","seq":1043,"at":"2026-12-16T09:00:00.123Z","op":"add_comment","task_gid":"desk:8f3a1c0e5b7d2a94","comment_gid":"desk:5c1e7d3b9a2f4e60","project_gid":"desk:0b1c2d3e4f5a6b7c","by":"tui","lane":"prj-a"}
 {"source":"local","seq":1044,"at":"2026-12-16T09:01:00Z","op":"approval_rejected","approval_id":"apv_abcdefghijklmnopqrst","kind":"update_task","task_gid":"1209876543211","project_gids":["1201111111111"],"local_project_gids":["desk:0b1c2d3e4f5a6b7c"],"by":"tui","lane":"prj-b"}
 {"source":"local","op":"gap","at":"2026-12-16T09:30:00Z","after":1045}
 ```
 
-- `--jsonl` の 1 行は、`local activity --json` の 1 件に `source: "local"` を足したものです（名前と本文は出しません。`lane` も同じで、あるときだけ出ます。`gap` の行と `source: "asana"` の行には付きません）。古い順に出します。`--jsonl` が無ければ `local activity` と同じ言葉の行を出します。
+- `--jsonl` の 1 行は、`local activity --json` の 1 件に `source: "local"` を足したものです（名前と本文は出しません。`lane` と `comment_gid` も同じで、あるときだけ出ます。`gap` の行と `source: "asana"` の行には付きません）。古い順に出します。`--jsonl` が無ければ `local activity` と同じ言葉の行を出します。
 - **始める位置**: ローカルは `--after <seq>`、Asana は `--after-asana <seq>` があればその後から、`--state` のファイルがあればそこに書いた番号の後から、どちらも無ければ今から（古い行は出しません）。`--once` は追いついたところで終わります（cron や確かめ用）。
 - **少なくとも 1 回**: 続きの番号は、行を出し終えてから `--state` のファイルに書きます。途中で落ちると、次の起動で同じ行がもう一度出ることがあります（取りこぼしはしません）。重なりは `source` と `seq` で除けます。半端に書かれた行は `fromjson? // empty` で飛ばします。標準出力に書けなくなったら（読み手が消えたなど）、続きを書かずに 0 以外で終わります。
 - **`op: "gap"`** の行は、読んでいない動きが消えていた（500 行より多く変わった）か、store を作り直したしるしです。`after` はその時に持っていた番号です。見張っているタスクを読み直してください。
@@ -541,7 +556,7 @@ asagao local export | jq '.projects[].project.name'
 
 ### 書き足した内容がメモに移った
 
-「確かめ中」のあいだに書き足したタスクが Asana に見つかったときは、書き足した説明とコメントを消さずに、ローカルの「「<名前>」のメモ」というタスクに移します。上げずにローカルに残したコメントも、上げ終えたときに同じメモに移ります。メモの説明には「Asana に上げたタスク: <gid>」と書きます。ふつうのローカルのタスクなので、読む・書き直す・消すはいつもどおりです。
+「確かめ中」のあいだに書き足したタスクが Asana に見つかったときは、書き足した説明とコメントを消さずに、ローカルの「「<名前>」のメモ」というタスクに移します。上げずにローカルに残したコメントも、上げ終えたときに同じメモに移ります。メモの説明には「Asana に上げたタスク: <gid>」と書きます。ふつうのローカルのタスクなので、読む・書き直す・消すはいつもどおりです（移したコメントの書き手は変わらないので、コメントを[直せるのは書いた本人だけ](#ローカルのコメントを直せる人消せる人)です）。
 
 ### 上げたコメントはどこ
 

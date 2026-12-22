@@ -79,8 +79,8 @@ func TestRedactCopiedCommentAttack(t *testing.T) {
 		t.Errorf("subtask without redact = %+v", plain.Comments)
 	}
 
-	// Edited by the user: the head replaced by hand is left alone, the one kept is still redacted.
-	d := wire.UseCases(st).WithDesk("tui", s.BackupDir).Desk(time.Now)
+	// Edited by who copied it: the head replaced by hand is left alone, the one kept is still redacted.
+	d := wire.UseCases(st).WithDesk("mcp:test", s.BackupDir).Desk(time.Now)
 	if err := d.EditComment(ctx, top.Comments[0].GID, "Yamada Hanako (2026-11-01 10:00):\n\n直した"); err != nil {
 		t.Fatal(err)
 	}

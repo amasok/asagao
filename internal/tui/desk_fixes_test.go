@@ -418,7 +418,9 @@ func TestDeskActivityPutsBackDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent.now = testNow.Add(-10 * time.Minute)
-	if _, err := agent.d.DeleteComment(ctx, r.Comments[0].GID); err != nil {
+	me := newDeskWriter(t, st, desk.ByTUI, agent.now) // (who wrote the comment: Issue #324)
+	me.d.BackupDir = agent.d.BackupDir
+	if _, err := me.d.DeleteComment(ctx, r.Comments[0].GID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := agent.d.DeleteTask(ctx, task); err != nil { // now with 1 subtask

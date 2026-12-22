@@ -348,6 +348,9 @@ type DeskActivity struct {
 	TargetGID  string `json:"target_gid"`
 	ProjectGID string `json:"project_gid,omitempty"`
 	Name       string `json:"name"`
+	// CommentGID is the local comment (desk:) the row is about: added, changed, deleted or
+	// sent to Asana (Issue #324); "" for the other rows and those from before it.
+	CommentGID string `json:"comment_gid,omitempty"`
 	// ProjectGIDs are the projects the row is of, decided when it was written (Issue #292,
 	// design 5.1): never nil once read; a row from before them has [ProjectGID] (or []).
 	ProjectGIDs []string `json:"project_gids"`
@@ -381,19 +384,37 @@ type DeskActivityPage struct {
 // remove is being sent to Asana (it waits for the sync).
 var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")
 
-// NotAuthorError is a comment of a thread (Issue #151) changed (Edit) or deleted by
-// someone who may not: only who wrote it changes it, and who wrote it or the user (in the
-// TUI) deletes it. Author is who wrote it (desk_comments.created_by).
+// NotAuthorError is a comment of a local-only task (Issue #324) or of a thread (Thread,
+// Issue #151) changed (Edit) or deleted by someone who may not: only who wrote it changes
+// it, and who wrote it or the user (in the TUI) deletes it. Author is who wrote it
+// (desk_comments.created_by, as it is).
 type NotAuthorError struct {
 	Author string
 	Edit   bool
+	Thread bool
 }
 
+// notAuthorRunes is the most characters of the author Error shows (an MCP client's name is
+// its own, of any length), as of an activity item's by.
+const notAuthorRunes = 64
+
 func (e *NotAuthorError) Error() string {
-	if e.Edit {
-		return fmt.Sprintf("this local thread comment was written by %s; only they can change it (write a new comment instead)", e.Author)
+	what := "local comment"
+	if e.Thread {
+		what = "local thread comment"
 	}
-	return fmt.Sprintf("this local thread comment was written by %s; only they (or the user, in the TUI) can delete it", e.Author)
+	// (a name from an older version may have line breaks or a bar)
+	author := desk.OneLine(e.Author)
+	if r := []rune(author); len(r) > notAuthorRunes {
+		author = string(r[:notAuthorRunes])
+	}
+	if author == "" {
+		author = "?"
+	}
+	if e.Edit {
+		return fmt.Sprintf("this %s was written by %s; only they can change it (write a new comment instead)", what, author)
+	}
+	return fmt.Sprintf("this %s was written by %s; only they (or the user, in the TUI) can delete it", what, author)
 }
 
 func (e *NotAuthorError) Unwrap() error { return desk.ErrNotAuthor }

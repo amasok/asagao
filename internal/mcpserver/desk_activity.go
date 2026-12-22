@@ -26,12 +26,12 @@ type ListLocalActivityInput struct {
 // addActivityTool registers list_local_activity.
 func (s *Server) addActivityTool(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_local_activity", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
-		Description: fmt.Sprintf("List the changes to the local-only data (on this computer only), newest first: each item has seq, at, "+
+		Description: fmt.Sprintf("List the changes to the local-only data, newest first: each item has seq, at, "+
 			"by (who wrote: tui is the user in the TUI; mcp:<name> is the name an MCP client gave, not a proof), "+
 			"lane (the writer's, or an approval's for its outcome; an unchecked label), op, the gid it is about "+
-			"(task_gid, section_gid or project_gid), project_gids (its task's projects) and local_project_gids (the local projects listing its Asana task, "+
-			"or one above it, by reference); lane and local_project_gids are absent for none. "+
-			"No names nor texts: read a thread with get_local_thread, a local task with get_task. "+
+			"(task_gid, section_gid or project_gid), comment_gid (a comment row's), project_gids (its task's projects) and local_project_gids (the local projects listing its Asana task, "+
+			"or one above it, by reference); lane, comment_gid and local_project_gids are absent for none. "+
+			"No names nor texts: read them with get_local_thread or get_task. "+
 			"Start without after nor since, then pass next_after as after: every row comes once. "+
 			"has_more: call again. gap: rows after your after were dropped unread (%d are kept): "+
 			"read again the tasks you watch. "+

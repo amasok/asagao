@@ -447,10 +447,12 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 			}
 		}
 		out.Comments = []CommentOutput{}
+		me := s.actor(ctx)
 		for _, st := range d.Stories {
-			c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: st.Text, Mine: true}
+			c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: st.Text}
 			if st.CreatedBy != nil {
 				c.Author = st.CreatedBy.Name // who wrote it (tui, cli, mcp:<client>)
+				c.Mine = c.Author == me      // (the caller may change only its own: Issue #324)
 			}
 			out.Comments = append(out.Comments, c)
 		}

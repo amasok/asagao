@@ -89,6 +89,9 @@ func (w *deskWrite) exec(q string, args ...any) (sql.Result, error) {
 type activityRow struct {
 	action                desk.Action
 	target, project, name string
+	// comment is the local comment (desk:) the row is about: added, changed, deleted or sent
+	// to Asana (Issue #324); "" for every other row.
+	comment string
 	// projects, when not nil, are the projects of the row as decided by the caller (before
 	// what tells them goes: a delete, an approval's entries); nil decides them (rowProjects).
 	projects []string
@@ -144,8 +147,8 @@ func (w *deskWrite) logRow(r activityRow) error {
 		lane = ""
 	}
 	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, local_project_gids, sent_to,
-		approval_id, approval_kind, approval_edited, lane) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
-		r.name, string(pj), string(lj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane); err != nil {
+		approval_id, approval_kind, approval_edited, lane, comment_gid) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
+		r.name, string(pj), string(lj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane, r.comment); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
@@ -204,7 +207,7 @@ func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
 
 // deskActivityColumns are the columns of an activity row, as scanDeskActivity reads them.
 const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind,
-	approval_edited, lane, local_project_gids`
+	approval_edited, lane, local_project_gids, comment_gid`
 
 // scanDeskActivity reads an activity row (deskActivityColumns). A row from before its
 // projects were kept is of its project_gid (design 5.1); a lane that is not
@@ -213,7 +216,7 @@ func scanDeskActivity(scan func(...any) error) (readmodel.DeskActivity, error) {
 	var a readmodel.DeskActivity
 	var projects, locals string
 	if err := scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name, &projects, &a.SentTo,
-		&a.ApprovalID, &a.ApprovalKind, &a.Edited, &a.Lane, &locals); err != nil {
+		&a.ApprovalID, &a.ApprovalKind, &a.Edited, &a.Lane, &locals, &a.CommentGID); err != nil {
 		return a, err
 	}
 	a.LocalProjectGIDs = readLocalProjects(locals)

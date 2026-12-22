@@ -82,6 +82,7 @@ type watchLine struct {
 	ApprovalID  string   `json:"approval_id,omitempty"`
 	Kind        string   `json:"kind,omitempty"`
 	TaskGID     string   `json:"task_gid,omitempty"`
+	CommentGID  string   `json:"comment_gid,omitempty"` // (Issue #324: a comment's row only)
 	SentTo      string   `json:"sent_to,omitempty"`
 	SectionGID  string   `json:"section_gid,omitempty"`
 	ProjectGID  string   `json:"project_gid,omitempty"`
@@ -579,7 +580,7 @@ func (w *watcher) print(page usecase.LocalActivityPage, after int64) error {
 	for _, it := range items {
 		if err := w.writeJSONLine(watchLine{
 			Source: watchSourceLocal, Seq: it.Seq, At: it.At, Op: it.Op, ApprovalID: it.ApprovalID, Kind: it.Kind,
-			TaskGID: it.TaskGID, SentTo: it.SentTo, SectionGID: it.SectionGID, ProjectGID: it.ProjectGID,
+			TaskGID: it.TaskGID, CommentGID: it.CommentGID, SentTo: it.SentTo, SectionGID: it.SectionGID, ProjectGID: it.ProjectGID,
 			ProjectGIDs: it.ProjectGIDs, LocalProjectGIDs: it.LocalProjectGIDs, By: it.By, Lane: it.Lane,
 		}); err != nil {
 			return err

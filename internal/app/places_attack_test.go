@@ -305,7 +305,7 @@ func TestCapabilityTables(t *testing.T) {
 	// operations
 	for op, want := range map[capability.Op][2]bool{ // {asana, desk}
 		capability.OpSend: {true, false}, capability.OpFetch: {true, false}, capability.OpGroupBy: {true, false},
-		capability.OpRestore: {false, true}, capability.OpEditKeepsFile: {false, true}, capability.OpAnyComment: {false, true},
+		capability.OpRestore: {false, true}, capability.OpEditKeepsFile: {false, true}, capability.OpCommentByActor: {false, true},
 	} {
 		if as.Can(op) != want[0] || dk.Can(op) != want[1] || un.Can(op) {
 			t.Errorf("op %d: asana %v desk %v unknown %v", op, as.Can(op), dk.Can(op), un.Can(op))

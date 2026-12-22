@@ -56,13 +56,30 @@ func ThreadSent(l i18n.Lang, state, at, by string, loc *time.Location) string {
 	return ""
 }
 
-// NotAuthor says why a thread comment of author was not changed (edit) or deleted (design
-// 6 章): only who wrote it changes it.
-func NotAuthor(l i18n.Lang, author string, edit bool) string {
-	if edit {
-		return tNotAuthorEdit.F(l, ThreadWho(l, author))
+// NotAuthor says why a comment of author, of a thread (thread) or of a local-only task, was
+// not changed (edit) or deleted (design 6 章, Issue #324): only who wrote it changes it.
+// One the user wrote in the TUI is said to be the TUI user's, not "あなた": it is read by
+// someone else (often an AI, which would take "you" as itself).
+func NotAuthor(l i18n.Lang, author string, edit, thread bool) string {
+	who := ThreadWho(l, author)
+	if author == desk.ByTUI {
+		who = tNotAuthorTUI.In(l)
 	}
-	return tNotAuthorDel.F(l, ThreadWho(l, author))
+	switch {
+	case edit:
+		text := tNotAuthorEditTask
+		if thread {
+			text = tNotAuthorEdit
+		}
+		s := text.F(l, who)
+		if author == desk.ByTUI {
+			s += tNotAuthorEditTUI.In(l)
+		}
+		return s
+	case thread:
+		return tNotAuthorDel.F(l, who)
+	}
+	return tNotAuthorDelTask.F(l, who)
 }
 
 // ThreadText is the lines of a thread comment's text, each starting with desk.TextBar and

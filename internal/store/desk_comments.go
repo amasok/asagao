@@ -12,8 +12,8 @@ import (
 )
 
 // Comments of local-only tasks (Issue #99), as Markdown, and the thread of an Asana task
-// (Issue #151): comments whose task_gid is the Asana task's gid, which only who wrote
-// them may change (desk.CanEditComment, desk.CanDeleteComment).
+// (Issue #151): comments whose task_gid is the Asana task's gid. Of both, only who wrote
+// one may change it (desk.CanEditComment, desk.CanDeleteComment; Issue #324).
 
 var errEmptyComment = i18n.Errorf(tEmptyComment)
 
@@ -61,7 +61,7 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 			VALUES(?, ?, ?, ?, ?, ?)`, g, task, textMD, w.at, w.by, w.at); err != nil {
 			return err
 		}
-		return w.log(desk.ActionAddComment, at.target, at.project, at.name)
+		return w.logRow(activityRow{action: desk.ActionAddComment, target: at.target, project: at.project, name: at.name, comment: g})
 	})
 	if err != nil {
 		return "", err
@@ -89,10 +89,11 @@ func (w *deskWrite) commentPlace(task string) (commentAt, error) {
 	return commentAt{target: t.GID, project: t.ProjectGID, name: t.Name}, w.touchAnchorOf(t)
 }
 
-// writableComment reads comment g for a write (it, and its task, must still be local).
-// A comment of a thread may be written while its Asana task is not in the cache (it is
-// the user's, kept on this computer), as by its rights say: change it (edit) only who
-// wrote it, delete it who wrote it or the user (in the TUI).
+// writableComment reads comment g for a write (it, and its task, must still be local) by
+// someone with the right to it: change it (edit) only who wrote it, delete it who wrote it
+// or the user (in the TUI); else *NotAuthorError, after every other reason to refuse. A
+// comment of a thread may be written while its Asana task is not in the cache (it is the
+// user's, kept on this computer).
 func (w *deskWrite) writableComment(g string, edit bool) (readmodel.DeskCommentRow, commentAt, error) {
 	if err := checkDeskGID("comment", g); err != nil {
 		return readmodel.DeskCommentRow{}, commentAt{}, err
@@ -111,15 +112,21 @@ func (w *deskWrite) writableComment(g string, edit bool) (readmodel.DeskCommentR
 			return c, commentAt{}, err
 		}
 	}
-	if !desk.IsAnchor(c.TaskGID) {
+	thread := desk.IsAnchor(c.TaskGID)
+	refused := edit && !desk.CanEditComment(w.by, c.CreatedBy) || !edit && !desk.CanDeleteComment(w.by, c.CreatedBy)
+	notAuthor := &NotAuthorError{Author: c.CreatedBy, Edit: edit, Thread: thread}
+	if !thread {
 		t, err := w.writableTask(c.TaskGID)
 		if err != nil {
 			return c, commentAt{}, err
 		}
+		if refused { // (Issue #324)
+			return c, commentAt{}, notAuthor
+		}
 		return c, commentAt{target: t.GID, project: t.ProjectGID, name: t.Name}, w.touchAnchorOf(t)
 	}
-	if edit && !desk.CanEditComment(w.by, c.CreatedBy) || !edit && !desk.CanDeleteComment(w.by, c.CreatedBy) {
-		return c, commentAt{}, &NotAuthorError{Author: c.CreatedBy, Edit: edit}
+	if refused {
+		return c, commentAt{}, notAuthor
 	}
 	name, err := anchorName(w.ctx, w.tx, c.TaskGID)
 	if err != nil {
@@ -128,11 +135,11 @@ func (w *deskWrite) writableComment(g string, edit bool) (readmodel.DeskCommentR
 	return c, commentAt{target: c.TaskGID, name: name}, w.touchAnchor(c.TaskGID)
 }
 
-// NotAuthorError is a thread comment changed (Edit) or deleted by someone who may not:
+// NotAuthorError is a local comment changed (Edit) or deleted by someone who may not:
 // it wraps desk.ErrNotAuthor, and says who wrote it (as desk_comments.created_by has it).
 type NotAuthorError = readmodel.NotAuthorError
 
-// DeskEditComment replaces the text of a comment of a local-only task, or of a thread
+// DeskEditComment replaces the text of a comment of a local-only task or of a thread
 // (only who wrote it may).
 func (s *Store) DeskEditComment(ctx context.Context, g, textMD string, by string, now time.Time) error {
 	return s.DeskEditCommentExpect(ctx, g, textMD, by, nil, now)
@@ -159,7 +166,7 @@ func (s *Store) DeskEditCommentExpect(ctx context.Context, g, textMD string, by 
 		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ? WHERE gid = ?", textMD, w.at, g); err != nil {
 			return err
 		}
-		return w.log(desk.ActionEditComment, at.target, at.project, at.name)
+		return w.logRow(activityRow{action: desk.ActionEditComment, target: at.target, project: at.project, name: at.name, comment: g})
 	})
 }
 
