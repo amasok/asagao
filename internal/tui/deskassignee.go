@@ -145,8 +145,9 @@ func (m *Model) handleLocalAssigneePicker(p *picker, item pickerItem) (tea.Cmd, 
 		}
 	}
 	return m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, item.label),
-		done: counted(tBulkDidAssign, l, item.label), already: counted(tBulkAlreadyAssigned, l, item.label), apply: updateAll(u)},
-		len(p.bulk), tBulkAllAssigned.F(l, item.label)), true
+		done: counted(tBulkDidAssign, l, item.label), already: counted(tBulkAlreadyAssigned, l, item.label), apply: updateAll(u),
+		title: tAskAssign.F(l, item.label), now: m.assigneeShown, then: item.label},
+		p.bulk, tBulkAllAssigned.F(l, item.label)), true
 }
 
 // colsShowAssignee reports whether a list's columns show the assignee (cardWho shows a

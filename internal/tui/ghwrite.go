@@ -36,6 +36,7 @@ type (
 	githubFieldsQueuedMsg struct {
 		said   string
 		queued int
+		items  []string // the items changed
 		err    error
 	}
 	// githubPushedMsg: GitHub's queued changes were sent (rep: what became of them).
@@ -386,7 +387,29 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 		}
 		return q
 	}
-	m.bulkAsk = &bulkPlan{question: question, tasks: items,
+	then := one(said)
+	title := tAskSet.F(l, one(f.Name), then)
+	if clear {
+		then, title = tNone.In(l), tAskClear.F(l, one(f.Name))
+	}
+	m.bulkAsk = &bulkPlan{question: question, tasks: items, all: slices.Clone(items), title: title, then: then,
+		now: func(t readmodel.TaskSummary) string {
+			if t.GitHub != nil {
+				for _, v := range t.GitHub.Fields {
+					if s := githubFieldValue(l, v); v.ID == f.ID && s != "" {
+						return s
+					}
+				}
+			}
+			return tNone.In(l)
+		},
+		warn: func(n int) []string {
+			out := []string{tAskGitHub.N(l, n, n, (n+9)/10)}
+			if skipped > 0 {
+				out = append(out, strings.TrimSpace(tGitHubAsanaSkipped.N(l, skipped, skipped)))
+			}
+			return out
+		},
 		whole: func(m *Model, tasks []readmodel.TaskSummary) tea.Cmd { return m.setGitHubFields(changes(tasks)) }}
 	return nil
 }
@@ -407,7 +430,11 @@ func (m *Model) setGitHubFields(changes []app.GitHubFieldChange) tea.Cmd {
 				n++
 			}
 		}
-		return githubFieldsQueuedMsg{said: githubFieldsSaid(l, q), queued: n}
+		items := make([]string, len(changes))
+		for i, c := range changes {
+			items[i] = c.Item
+		}
+		return githubFieldsQueuedMsg{said: githubFieldsSaid(l, q), queued: n, items: items}
 	}
 }
 
@@ -513,6 +540,7 @@ func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tWriteError.F(m.lang, oneline.String(i18n.Message(m.lang, msg.err)))
 			return nil, true
 		}
+		m.unmark(msg.items)
 		if msg.queued == 0 {
 			m.status = msg.said
 			return m.reloadShown(), true

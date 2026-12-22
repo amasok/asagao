@@ -33,15 +33,14 @@ func (m *Model) openDuePicker() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	p := &picker{kind: pickDue, title: tDueTitle.F(m.lang, truncateRunes(t.Name, 30)), task: *t, items: dueItems(m.lang, m.deps.Now())}
-	for i, item := range p.items {
-		if item.value == t.DueOn && item.value != "?" {
-			p.items[i].hint = tCurrent.In(m.lang)
-			p.cursor = i
-		}
-	}
-	m.picker = p
+	m.openDuePickerFor(*t)
 	return nil
+}
+
+func (m *Model) openDuePickerFor(t readmodel.TaskSummary) {
+	p := &picker{kind: pickDue, title: tDueTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t, items: m.dateItems()}
+	p.cursor = markCurrent(m.lang, p.items, t.DueOn)
+	m.picker = p
 }
 
 // dueItems are the choices of the due date picker: common dates, "日付を入力…" (value "?")
@@ -216,6 +215,9 @@ func (m *Model) showTagEditor(msg taskTagsMsg) {
 		p.items = append(p.items, pickerItem{label: mark + " #" + tag.Name, value: tag.GID, checked: msg.has[tag.GID]})
 	}
 	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+", keep: true}) // (to make the tag looked for)
+	if m.act != nil {
+		p.items = append(p.items, pickerItem{label: tWinTagsEdit.In(m.lang), value: tagsManage})
+	}
 	p.cursor = min(p.cursor, len(p.items)-1)
 	if m.picker != nil && m.picker.kind == pickTags {
 		p.carrySearch(m.picker)

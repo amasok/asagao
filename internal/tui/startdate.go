@@ -13,19 +13,14 @@ import (
 // false), the detail shows the date without offering to change it.
 
 func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
-	items := dueItems(m.lang, m.deps.Now())
+	items := m.dateItems()
 	items[len(items)-1].label = tStartNone.In(m.lang)
 	title := tStartTitle.F(m.lang, truncateRunes(t.Name, 30))
 	if t.DueOn == "" && t.DueAt == "" {
 		title += tStartNeedsDue.In(m.lang)
 	}
 	p := &picker{kind: pickStart, title: title, task: t.TaskSummary, items: items}
-	for i, item := range p.items {
-		if item.value == t.StartOn && item.value != "?" {
-			p.items[i].hint = tCurrent.In(m.lang)
-			p.cursor = i
-		}
-	}
+	p.cursor = markCurrent(m.lang, p.items, t.StartOn)
 	m.picker = p
 	return nil
 }

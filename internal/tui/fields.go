@@ -67,6 +67,9 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 		// The one-line prompt would make its line breaks spaces, and enter would set that
 		// (Issue #187): refused, an append still goes after it.
 		if strings.ContainsAny(fieldInput(f), "\r\n") {
+			if m.act != nil { // (from the window of s: added to)
+				return m.openAppendPrompt(t, f)
+			}
 			m.status = tFieldMultiline.F(m.lang, f.Name)
 			return nil
 		}

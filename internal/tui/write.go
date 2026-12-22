@@ -217,6 +217,8 @@ type (
 		gid     string // task to select afterwards
 		refresh string // task to fetch again from Asana (after dropping a local change)
 		err     error
+		unmark  []string // the marked tasks that are done with (verbs; askwindow.go)
+		failed  bool     // status says that nothing was saved (applyDeskEdit)
 		// typed is the line of the add window that could not be made, typedIn the window it
 		// was typed in (writeState.id) and typedLocal whether it was for this computer only
 		typed      string
@@ -331,6 +333,9 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	if cmd, ok := m.updateBulk(msg); ok {
 		return m, cmd, true
 	}
+	if cmd, ok := m.updateVerbWindows(msg); ok {
+		return m, cmd, true
+	}
 	if cmd, ok := m.updateGrouping(msg); ok {
 		return m, cmd, true
 	}
@@ -425,6 +430,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			return m, m.keepTyped(msg), true
 		}
 		m.status = msg.status
+		m.unmark(msg.unmark)
 		if msg.gid != "" {
 			m.list.selectAfter = msg.gid
 		}

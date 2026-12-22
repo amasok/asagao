@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,6 +52,17 @@ type bulkPlan struct {
 	// change goes to Asana (a move in a local project, Issue #313), so no "sent" count.
 	note  string
 	local bool
+
+	// For the window that asks (askwindow.go): title is the question, short; all are the
+	// tasks chosen, those that keep their value too; now is a task's value and then what it
+	// becomes (nil: not shown); warn are more lines, for n tasks. back is the chooser of the
+	// value, where esc goes back to.
+	title string
+	all   []readmodel.TaskSummary
+	now   func(t readmodel.TaskSummary) string
+	then  string
+	warn  func(n int) []string
+	back  *picker
 }
 
 // counted is text t said for n tasks in l: n is its first argument, then args.
@@ -84,14 +96,31 @@ func (m *Model) isMarkable(r row) bool {
 // markedTasks are the marked tasks shown in the list, in list order. Marks only act in
 // the list (not on the board, the calendar or the detail view).
 func (m *Model) markedTasks() []readmodel.TaskSummary {
+	if m.act != nil { // (those the window was opened on: actwindow.go)
+		if m.act.bulk {
+			return m.act.tasks
+		}
+		return nil
+	}
 	if len(m.list.marked) == 0 || m.keyContext() != ctxList {
 		return nil
 	}
 	var out []readmodel.TaskSummary
+	at := map[string]int{}
 	for _, r := range m.list.rows {
-		if m.isMarkable(r) && m.list.marked[r.task.GID] {
-			out = append(out, *r.task)
+		if !m.isMarkable(r) || !m.list.marked[r.task.GID] {
+			continue
 		}
+		// a subtask opened under its parent may be listed by itself too: one task, and the
+		// reference when one of the rows is (verbs)
+		if i, ok := at[r.task.GID]; ok && m.verbs() {
+			if r.task.Linked || r.task.Missing {
+				out[i] = *r.task
+			}
+			continue
+		}
+		at[r.task.GID] = len(out)
+		out = append(out, *r.task)
 	}
 	return out
 }
@@ -113,6 +142,13 @@ func (m *Model) pruneMarks() {
 	}
 	gone := tBulkGone.In(m.lang)
 	if p := m.bulkAsk; p != nil {
+		p.all = stillShown(p.all, shown)
+		if b := p.back; b != nil {
+			b.bulk = stillShown(b.bulk, shown)
+			if b.retitle != nil {
+				b.title = b.retitle(len(b.bulk))
+			}
+		}
 		if p.tasks = stillShown(p.tasks, shown); len(p.tasks) == 0 {
 			m.bulkAsk, m.status = nil, gone
 		}
@@ -130,8 +166,18 @@ func (m *Model) pruneMarks() {
 	if p := m.picker; p != nil && p.bulk != nil {
 		if p.bulk = stillShown(p.bulk, shown); len(p.bulk) == 0 {
 			m.picker, m.status = nil, gone
-		} else if p.retitle != nil {
-			p.title = p.retitle(len(p.bulk))
+		} else {
+			if p.retitle != nil {
+				p.title = p.retitle(len(p.bulk))
+			}
+			if p.rebody != nil {
+				p.rebody(p)
+			}
+			for b := p.back; b != nil; b = b.back {
+				if b.bulk != nil {
+					b.bulk = stillShown(b.bulk, shown)
+				}
+			}
 		}
 	}
 	// a prompt for the marked tasks (a date, a field's value)
@@ -179,6 +225,7 @@ func stillShown(tasks []readmodel.TaskSummary, shown map[string]readmodel.TaskSu
 func (m *Model) showRows() {
 	m.list.rows = m.visibleRows()
 	m.pruneMarks()
+	m.pruneAct()
 }
 
 // toggleMark marks (or unmarks) the selected task and moves to the next one. On a group
@@ -349,30 +396,44 @@ func orMarked(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd, single func(*M
 	}
 }
 
-// ask shows the confirmation for plan, a change to total tasks of which those that have
+// ask shows the confirmation for plan, a change to the tasks all of which those that have
 // the change already were left out (nothing to do: says unchanged instead).
-func (m *Model) ask(plan *bulkPlan, total int, unchanged string) tea.Cmd {
+func (m *Model) ask(plan *bulkPlan, all []readmodel.TaskSummary, unchanged string) tea.Cmd {
 	if len(plan.tasks) == 0 {
 		m.status = unchanged
+		if m.act != nil && len(all) > 1 { // (the value was just chosen in the window)
+			m.status = tBulkAllThat.N(m.lang, len(all), len(all))
+		}
 		return nil
 	}
-	plan.skipped = total - len(plan.tasks)
+	plan.all = slices.Clone(all)
+	plan.skipped = len(all) - len(plan.tasks)
 	plan.deskSkipped, m.bulkDeskSkipped = m.bulkDeskSkipped, 0
 	m.bulkAsk = plan
 	return nil
 }
 
 func (m *Model) handleBulkKey(key string) (tea.Model, tea.Cmd) {
+	if key == "enter" && m.verbs() {
+		key = "y"
+	}
 	switch key {
 	case "y", "Y":
 		plan := m.bulkAsk
-		m.bulkAsk = nil // the marks stay, for the next change (esc unmarks)
+		m.bulkAsk, m.act = nil, nil // (classic: the marks stay, for the next change; esc unmarks)
 		if t := m.selectedTask(); t != nil {
 			m.list.selectAfter = t.GID // the cursor stays on its task, wherever it moves to
 		}
 		return m, m.runBulk(plan)
 	case "n", "N", "esc", "q", "ctrl+g":
+		back := m.bulkAsk.back
 		m.bulkAsk = nil
+		if m.act != nil { // back to the choice of the value, or the window
+			if back != nil && len(back.bulk) > 0 {
+				m.picker = back
+			}
+			return m, nil
+		}
 		m.status = tCancelled.In(m.lang)
 	}
 	return m, nil // other keys: keep asking
@@ -468,7 +529,7 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 				s += tBulkConflicted.N(l, n, n)
 			}
 		}
-		return writeDoneMsg{status: s}
+		return writeDoneMsg{status: s, unmark: plan.unmarked(written)}
 	}
 }
 
@@ -527,14 +588,10 @@ func (m *Model) bulkComplete(tasks []readmodel.TaskSummary) tea.Cmd {
 			open = append(open, t)
 		}
 	}
-	done := len(open) > 0
-	plan := m.completePlan(done)
-	plan.tasks = open
-	if !done {
-		plan.tasks = tasks
+	if len(open) == 0 {
+		return m.askComplete(tasks, tasks, false)
 	}
-	plan.apply = updateAll(app.TaskUpdate{Completed: &done})
-	return m.ask(plan, len(tasks), "")
+	return m.askComplete(open, tasks, true)
 }
 
 // completePlan is the plan that completes the marked tasks (done) or reopens them, without
@@ -609,7 +666,7 @@ func (m *Model) showBulkAssignee(msg bulkUsersMsg) {
 
 // bulkDue chooses the due date of the marked tasks (the same choices as for one task).
 func (m *Model) bulkDue(tasks []readmodel.TaskSummary) tea.Cmd {
-	m.picker = &picker{kind: pickDue, items: dueItems(m.lang, m.deps.Now())}
+	m.picker = &picker{kind: pickDue, items: m.dateItems()}
 	m.picker.setBulk(tasks, tBulkDueTitle, m.lang)
 	return nil
 }
@@ -618,7 +675,7 @@ func (m *Model) bulkDue(tasks []readmodel.TaskSummary) tea.Cmd {
 func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 	switch p.kind {
 	case pickSection:
-		var move []readmodel.TaskSummary
+		var move, all []readmodel.TaskSummary
 		local, subtasks := app.LocalOnly(p.project), 0
 		for _, t := range p.bulk {
 			// In a local project the references move there (on this computer only); an
@@ -627,11 +684,14 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 				subtasks++
 				continue
 			}
+			all = append(all, t)
 			if sectionIn(t, p.project) != item.value {
 				move = append(move, t)
 			}
 		}
 		project, section, l, name := p.project, item.value, m.lang, item.label
+		secs := m.projectScope(project).sections
+		now := func(t readmodel.TaskSummary) string { return sectionNamed(l, secs, sectionIn(t, project)) }
 		if local {
 			if subtasks == len(p.bulk) {
 				m.status = tLinkSubtaskNoMove.In(l)
@@ -640,6 +700,7 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 			d := m.deps.App.Desk(m.deps.Now)
 			plan := &bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name), local: true,
 				done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
+				title: tAskMove.F(l, one(name)), now: now, then: name,
 				apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 					mv := moveInLocalProject(d, m.sections(now))
 					return func(ctx context.Context, t readmodel.TaskSummary) error { return mv(ctx, t, project, section) }
@@ -649,16 +710,17 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 				plan.note = tLinkSubtasksLeft.N(l, subtasks, subtasks)
 				unchanged += tBulkNote.F(l, plan.note)
 			}
-			return m.ask(plan, len(p.bulk)-subtasks, unchanged)
+			return m.ask(plan, all, unchanged)
 		}
 		return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
 			done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
+			title: tAskMove.F(l, one(name)), now: now, then: name,
 			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 				sections := m.sections(now)
 				return func(ctx context.Context, t readmodel.TaskSummary) error {
 					return sections.MoveHere(ctx, t.GID, project, section)
 				}
-			}}, len(p.bulk), tBulkAllIn.F(l, name))
+			}}, all, tBulkAllIn.F(l, name))
 	case pickAssignee:
 		label, l := item.name, m.lang
 		var change []readmodel.TaskSummary
@@ -673,8 +735,9 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 		}
 		user := item.value
 		cmd := m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, label),
-			done: counted(tBulkDidAssign, l, label), already: counted(tBulkAlreadyAssigned, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user})},
-			len(p.bulk), tBulkAllAssigned.F(l, label))
+			done: counted(tBulkDidAssign, l, label), already: counted(tBulkAlreadyAssigned, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user}),
+			title: tAskAssign.F(l, one(label)), now: m.assigneeShown, then: label},
+			p.bulk, tBulkAllAssigned.F(l, label))
 		if m.bulkAsk != nil && m.bulkAsk.deskSkipped > 0 { // (how to change theirs: Issue #296)
 			m.bulkAsk.deskHint = tLocalAssigneeSkippedHint.In(l)
 		}
@@ -686,8 +749,24 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 			return m.prompt.input.Focus()
 		}
 		return m.askDue(p.bulk, item.value)
+	case pickBulkDelete:
+		if item.value == deskYes {
+			return m.runBulkDelete(p)
+		}
+	case pickBulkFollower, pickBulkFollowerAction:
+		return m.bulkFollowerChosen(p, item)
 	}
 	return nil
+}
+
+// sectionNamed is the name of section gid among secs (なし: none of them).
+func sectionNamed(l i18n.Lang, secs []readmodel.SectionView, gid string) string {
+	for _, s := range secs {
+		if s.GID == gid && gid != "" {
+			return s.Name
+		}
+	}
+	return tNone.In(l)
 }
 
 // askDue confirms setting the due date of tasks to due ("" = no due date).
@@ -700,13 +779,16 @@ func (m *Model) askDue(tasks []readmodel.TaskSummary, due string) tea.Cmd {
 	}
 	l, date := m.lang, longDue(m.lang, due, "")
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskDue, l, date), done: counted(tBulkDidDue, l, date),
-		already: counted(tBulkAlreadyDue, l, date), apply: updateAll(app.TaskUpdate{Due: &due})}
+		already: counted(tBulkAlreadyDue, l, date), apply: updateAll(app.TaskUpdate{Due: &due}),
+		title: tAskDue.F(l, m.dayNamed(due, "")), then: m.dayNamed(due, ""),
+		now: func(t readmodel.TaskSummary) string { return m.dayNamed(t.DueOn, t.DueAt) }}
 	unchanged := tBulkAllDue.F(l, date)
 	if due == "" {
+		plan.title = tAskNoDue.In(l)
 		plan.question, plan.done, plan.already = counted(tBulkAskNoDue, l), counted(tBulkDidNoDue, l), counted(tBulkAlreadyNoDue, l)
 		unchanged = tBulkAllNoDue.In(l)
 	}
-	return m.ask(plan, len(tasks), unchanged)
+	return m.ask(plan, tasks, unchanged)
 }
 
 // sectionIn is the section of project that t is in ("" if none).

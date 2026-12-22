@@ -112,10 +112,19 @@ func (m *Model) inDetail() bool { return (m.focus == paneDetail || m.zoom) && m.
 // actionTask is the task that actions apply to: the task shown in the detail view while it
 // has focus, otherwise the list selection.
 func (m *Model) actionTask() *readmodel.TaskSummary {
+	if m.act != nil { // (what the window open is about, whatever the cursor is on now)
+		return m.act.target()
+	}
 	if m.inDetail() {
 		return &m.detail.task.TaskSummary
 	}
 	return m.selectedTask()
+}
+
+// confirmClearDetached asks before clearing a value its field can no longer have.
+func (m *Model) confirmClearDetached(f readmodel.CustomFieldView) {
+	m.picker = &picker{kind: pickConfirmDel, title: tClearDetachedAsk.F(m.lang, f.Name),
+		items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tAnchorDelete.In(m.lang), value: "clear-detached\x00" + f.GID}}}
 }
 
 func (m *Model) currentItem() *detailItem {
@@ -251,9 +260,7 @@ func (m *Model) activateItem() tea.Cmd {
 		}
 	case itemDetachedField: // a value it can no longer have: cleared, once confirmed (it cannot be written again)
 		if it.sub < len(d.DetachedFields) {
-			f := d.DetachedFields[it.sub]
-			m.picker = &picker{kind: pickConfirmDel, title: tClearDetachedAsk.F(m.lang, f.Name),
-				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tAnchorDelete.In(m.lang), value: "clear-detached\x00" + f.GID}}}
+			m.confirmClearDetached(d.DetachedFields[it.sub])
 		}
 	case itemFollowers:
 		return m.openFollowers()

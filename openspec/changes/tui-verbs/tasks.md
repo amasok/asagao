@@ -43,21 +43,30 @@
 
 板: 1-1 (案内と右上の数だけ)・2-1 (案内と題だけ。詳細のタブは段 4)・2-4・4-1・4-2・4-3・5-1・5-2・8-2 (2-flow・4-flow・5-flow も)
 
-- [ ] 2.1 `s` の窓: `internal/tui/setwindow.go` (新規)。中身は `bulkedit.go` の `editFields`・`editFieldChosen`・`bulkEditFields`、`customfields.go`・`taskops.go` の選ぶ関数。テキストの追記の `tab`、`u` 状態、フォロワーのまとめて
-- [ ] 2.2 `m` の窓: `movewindow.go` (新規)。`grouping.go` の `moveOrRegroup`、`desksend.go` の `startDeskSend` (行き先を Asana / GitHub に絞る引数)・`startDeskCopy`・`startProjectSend`、ローカルのタスクを動かす `Desk.MoveTask`
-- [ ] 2.3 見出しの操作: `collapse.go` の `jumpGroup` と `selectable`、`sectiontags.go` のセクションの操作 (動かすのは `enter` で 1 回だけ積む)、右の欄
-- [ ] 2.4 印: `bulk.go` の `toggleMark`・`toggleMarkGroup`・`runBulk`。右の欄、できた件の印を外す (`verbs` だけ)
-- [ ] 2.5 確かめの窓: `bulk.go` の `ask`・`handleBulkKey` を今とこれからの表に
-- [ ] 2.6 `d`: 1 件は `taskops.go` の `confirmDeleteTask` と `locallink.go` の `deleteInLocalProject`、まとめては design-2.md 5 章の表のとおり。サイドバー・見出し・参照・添付・サブタスクの振り分け (design-screens.md 1・3 章)
-- [ ] 2.7 上げる確認の「見える人」と「直してから上げる」: `desksend.go` の `showSendConfirm`
-- [ ] 2.8 `o` の窓: `copy.go` の `copyItems`、`webkeys.go` の `openInBrowser`、画像・添付。印のまとめてコピー
-- [ ] 2.9 カレンダーで日を移す (`calendar.go`)
-- [ ] 2.10 テスト: 表の 1 列ずつ (タスク・見出し・サイドバー・印・ローカル・参照・GitHub・上げている途中)。`d` + 0.1 秒後の `enter` で消えない、まとめての 21 件の削除で GitHub と上げている途中を飛ばす、確かめの間に消えたタスク、**確かめの間に参照が外れても Asana の削除が 0 件**、親と子の両方の印、ローカルの控えが書けないときは消えない、見出しにいる間の読み直しと見出しが消えたときの `x`、GitHub の Item の `s` `m` `o`・見えなくなった参照の `m`・上げている途中の `o` が開く、見出しを 5 つ動かして Asana への書き込みが 1 回、「直してから上げる」だけでは上がらない、窓を開いたあとの同期で対象が変わらない、`s` `s` の中の `esc` 2 回
-- [ ] 2.11 板 1-1・2-1・2-4・4-1・4-2・4-3・5-1・5-2・8-2 と描いた画面の照合と差分表
+- [x] 2.1 `s` の窓: `internal/tui/setwindow.go` (新規)。中身は `bulkedit.go` の `editFields`・`editFieldChosen`・`bulkEditFields`、`customfields.go`・`taskops.go` の選ぶ関数。テキストの追記の `tab`、`u` 状態、フォロワーのまとめて
+- [x] 2.2 `m` の窓: `movewindow.go` (新規)。`grouping.go` の `moveOrRegroup`、`desksend.go` の `startDeskSend` (行き先を Asana / GitHub に絞る引数)・`startDeskCopy`・`startProjectSend`、ローカルのタスクを動かす `Desk.MoveTask`
+- [x] 2.3 見出しの操作: `collapse.go` の `jumpGroup` と `selectable`、`sectiontags.go` のセクションの操作 (動かすのは `enter` で 1 回だけ積む)、右の欄
+- [x] 2.4 印: `bulk.go` の `toggleMark`・`toggleMarkGroup`・`runBulk`。右の欄、できた件の印を外す (`verbs` だけ)
+- [x] 2.5 確かめの窓: `bulk.go` の `ask`・`handleBulkKey` を今とこれからの表に
+- [x] 2.6 `d`: 1 件は `taskops.go` の `confirmDeleteTask` と `locallink.go` の `deleteInLocalProject`、まとめては design-2.md 5 章の表のとおり。サイドバー・見出し・参照・添付・サブタスクの振り分け (design-screens.md 1・3 章)
+- [x] 2.7 上げる確認の「見える人」と「直してから上げる」: `desksend.go` の `showSendConfirm`
+- [x] 2.8 `o` の窓: `copy.go` の `copyItems`、`webkeys.go` の `openInBrowser`、画像・添付。印のまとめてコピー
+- [x] 2.9 カレンダーで日を移す (`calendar.go`)
+- [x] 2.10 テスト: 表の 1 列ずつ (タスク・見出し・サイドバー・印・ローカル・参照・GitHub・上げている途中)。`d` + 0.1 秒後の `enter` で消えない、まとめての 21 件の削除で GitHub と上げている途中を飛ばす、確かめの間に消えたタスク、**確かめの間に参照が外れても Asana の削除が 0 件**、親と子の両方の印、ローカルの控えが書けないときは消えない、見出しにいる間の読み直しと見出しが消えたときの `x`、GitHub の Item の `s` `m` `o`・見えなくなった参照の `m`・上げている途中の `o` が開く、見出しを 5 つ動かして Asana への書き込みが 1 回、「直してから上げる」だけでは上がらない、窓を開いたあとの同期で対象が変わらない、`s` `s` の中の `esc` 2 回
+- [x] 2.11 板 1-1・2-1・2-4・4-1・4-2・4-3・5-1・5-2・8-2 と描いた画面の照合と差分表
 
 終わり: `verbs` で `s` `m` `d` `x` `V` `*` `o` と見出しの操作が板のとおりに動き、`classic` の書き込みのテストが変わらず通る。
 
 ## 3. 見る側: 絞る・見せ方・概要 (design-3.md。約 2,500 行)
+
+**段 2 からの申し送り**
+
+- 動詞の窓は `actwindow.go` の `actWindow`。対象は開いたときに決まり、開いている間は `actionTask`・`markedTasks` がそれを返す。値を読んでから選ぶ窓を出す行は `stays` を付ける (閉じたあとに届いたものは `actStepMsg` が捨てる)
+- 選ぶ窓と確かめは `renderPickerOver` が重ねて描く。`verbs` の確かめは、書いてあることが全部読めない大きさでは開かない (`askFits`)。省いてよい名前の行だけ `picker.names` に数える
+- 右の欄は `headings.go` の `sidePane`、一覧の題と右の数は `scopeTitle`・`listRight` (`verbs` だけ)。3.5 の頭の `[未完了]` はまだ括弧つき
+- 見出しで止まるのは `[` `]` だけで、`j` `k` は飛ばす。画面で使えない動詞の理由は `verbElsewhere`
+- `ask_agent` の `@` は段 2 で割り当てた。印の欄に `@` の行を出すのは 5.1
+- テストは `verbStore`・`verbsOver`・`wantQueued` (積んだ書き込みを全部比べる)。ファイル名の終わりを `_windows.go`・`_windows_test.go` にしない (Go が Windows 専用と見なして、ビルドから外す)
 
 板: 3-1・3-2・3-3・3-4・3-5・3-6・8-1・8-3・8-4 (3-flow・8-flow も)
 

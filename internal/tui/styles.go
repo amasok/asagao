@@ -106,3 +106,6 @@ func newStyles(dark bool, accent string) styles {
 	s.chipDanger, s.chipWarn, s.chipDim = s.danger, s.warn, s.muted
 	return s
 }
+
+// text is the plain text's style.
+func (s styles) text() lipgloss.Style { return lipgloss.NewStyle().Foreground(s.chipText) }

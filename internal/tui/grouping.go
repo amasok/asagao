@@ -116,6 +116,19 @@ func headerText(r row) string {
 	return r.indent() + markExpanded + " " + dotText(r.color) + r.header
 }
 
+// headingText is headerText in the keymap in force: in verbs the count is always there
+// ("▾ 作業中  4", board 2-1).
+func (m *Model) headingText(r row) string {
+	if !m.verbs() || r.key == "" {
+		return headerText(r)
+	}
+	mark := markExpanded
+	if r.collapsed {
+		mark = markFolded
+	}
+	return fmt.Sprintf("%s%s %s%s  %d", r.indent(), mark, dotText(r.color), r.header, r.count)
+}
+
 // withDot renders text in style, its first dot ("● ", from dotText) in the Asana color c.
 // The parts are styled one by one, so the dot's color does not end the style of the rest.
 func withDot(style lipgloss.Style, text, c string) string {

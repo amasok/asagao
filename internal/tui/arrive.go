@@ -458,6 +458,8 @@ func (m *Model) composing() bool {
 	switch {
 	case m.prompt.mode != promptNone, m.search.active, m.picker != nil, m.bulkAsk != nil:
 		return true
+	case m.act != nil, m.secMove != nil, m.sendAfterEdit != nil:
+		return true
 	case m.arrive.askFor != nil, m.editorOpen, m.wk != nil:
 		return true
 	case m.showing(overlayMenu) && m.win.search.typing:

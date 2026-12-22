@@ -391,7 +391,7 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	case editDue:
 		return m.bulkDue(tasks)
 	case editStart:
-		items := dueItems(m.lang, m.deps.Now())
+		items := m.dateItems()
 		items[len(items)-1].label = tBulkNoStart.In(m.lang)
 		m.picker = &picker{kind: pickBulkStart, items: items}
 		m.picker.setBulk(tasks, tBulkStartTitle, m.lang)
@@ -471,13 +471,7 @@ func (m *Model) doneChosen(p *picker, item pickerItem) tea.Cmd {
 			change = append(change, t)
 		}
 	}
-	plan := m.completePlan(done)
-	plan.tasks, plan.apply = change, updateAll(app.TaskUpdate{Completed: &done})
-	unchanged := tBulkAllComplete.In(m.lang)
-	if !done {
-		unchanged = tBulkAllOpen.In(m.lang)
-	}
-	return m.ask(plan, len(p.bulk), unchanged)
+	return m.askComplete(change, p.bulk, done)
 }
 
 // --- 開始日 ---
@@ -518,13 +512,16 @@ func (m *Model) askStart(tasks []readmodel.TaskSummary, start string) tea.Cmd {
 	}
 	l, date := m.lang, longDue(m.lang, start, "")
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskStart, l, date), done: counted(tBulkDidStart, l, date),
-		already: counted(tBulkAlreadyStart, l, date), apply: updateAll(app.TaskUpdate{Start: &start})}
+		already: counted(tBulkAlreadyStart, l, date), apply: updateAll(app.TaskUpdate{Start: &start}),
+		title: tAskStart.F(l, m.dayNamed(start, "")), then: m.dayNamed(start, ""),
+		now: func(t readmodel.TaskSummary) string { return m.dayNamed(t.StartOn, "") }}
 	unchanged := tBulkAllStart.F(l, date)
 	if start == "" {
+		plan.title = tAskNoStart.In(l)
 		plan.question, plan.done, plan.already = counted(tBulkAskNoStart, l), counted(tBulkDidNoStart, l), counted(tBulkAlreadyNoStart, l)
 		unchanged = tBulkAllNoStart.In(l)
 	}
-	return m.ask(plan, len(tasks), unchanged)
+	return m.ask(plan, tasks, unchanged)
 }
 
 // --- タグ ---
@@ -672,8 +669,17 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 	}
 	l := m.lang
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskTag, l, name), done: counted(tBulkDidTag, l, name), already: counted(tBulkAlreadyTagged, l)}
+	say := func(on bool) string {
+		if on {
+			return tAskTagged.In(l)
+		}
+		return tAskUntagged.In(l)
+	}
+	plan.title, plan.then = tAskTag.F(l, one(name)), say(on)
+	plan.now = func(t readmodel.TaskSummary) string { return say(slices.Contains(p.tagged[tag], t.GID)) }
 	unchanged := tBulkAllTagged.F(l, name)
 	if !on {
+		plan.title = tAskUntag.F(l, one(name))
 		plan.question, plan.done, plan.already = counted(tBulkAskUntag, l, name), counted(tBulkDidUntag, l, name), counted(tBulkAlreadyUntagged, l)
 		unchanged = tBulkAllUntagged.F(l, name)
 	}
@@ -681,7 +687,7 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 		relations := m.relations(now)
 		return func(ctx context.Context, t readmodel.TaskSummary) error { return relations.SetTag(ctx, t.GID, tag, on) }
 	}
-	return m.ask(plan, len(p.bulk), unchanged)
+	return m.ask(plan, p.bulk, unchanged)
 }
 
 // --- カスタムフィールド ---
@@ -812,16 +818,28 @@ func (m *Model) askField(tasks []readmodel.TaskSummary, f readmodel.CustomFieldV
 	}
 	name, display, l := termsafe.String(f.Name), termsafe.String(display), m.lang
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskField, l, name, display), done: counted(tBulkDidField, l, name, display),
-		already: counted(tBulkAlreadyField, l, display)}
+		already: counted(tBulkAlreadyField, l, display),
+		title:   tAskSet.F(l, one(name), one(display)), then: display,
+		now: func(t readmodel.TaskSummary) string { return fieldDisplay(l, t, f) }}
 	unchanged := tBulkAllField.F(l, name, display)
 	switch {
 	case isEmptyFieldValue(value):
+		plan.title, plan.then = tAskClear.F(l, one(name)), tNone.In(l)
 		plan.question, plan.done, plan.already = counted(tBulkAskUnset, l, name), counted(tBulkDidUnset, l, name), counted(tBulkAlreadyUnset, l)
 		unchanged = tBulkAllUnset.F(l, name)
 	case f.Type == readmodel.CFMultiEnum:
 		plan.question, plan.done = counted(tBulkAskReplace, l, name, display), counted(tBulkDidReplace, l, name, display)
+		plan.warn = func(int) []string { return []string{tAskReplaces.In(l)} }
 	}
 	if lost > 0 {
+		warn := plan.warn
+		plan.warn = func(n int) []string {
+			out := []string{tBulkLost.N(l, lost, lost)}
+			if warn != nil {
+				out = append(warn(n), out...)
+			}
+			return out
+		}
 		question, note := plan.question, tBulkNote.F(l, tBulkLost.N(l, lost, lost))
 		plan.question = func(n int) string { return question(n) + note }
 	}
@@ -832,7 +850,7 @@ func (m *Model) askField(tasks []readmodel.TaskSummary, f readmodel.CustomFieldV
 			return err
 		}
 	}
-	return m.ask(plan, len(tasks), unchanged)
+	return m.ask(plan, tasks, unchanged)
 }
 
 // taskFieldValue is the value of field of task t (nil none).

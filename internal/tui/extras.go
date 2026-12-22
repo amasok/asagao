@@ -213,11 +213,16 @@ func (m *Model) attach(path string) tea.Cmd {
 
 // openAttachment shows an image, or opens other files in the OS (downloading first).
 func (m *Model) openAttachment(a readmodel.AttachmentView) tea.Cmd {
+	return m.openAttachmentOf(m.detail.task, a)
+}
+
+// openAttachmentOf is openAttachment for attachment a of task d.
+func (m *Model) openAttachmentOf(d *readmodel.TaskDetail, a readmodel.AttachmentView) tea.Cmd {
 	if a.IsImage {
-		return m.viewImages()
+		return m.viewImagesOf(d)
 	}
 	syncer := m.attachments(false)
-	taskGID, l := m.detail.task.GID, m.lang
+	taskGID, l := d.GID, m.lang
 	return func() tea.Msg {
 		path, err := syncer.DownloadAttachment(m.ctx, taskGID, a.GID)
 		if err != nil {

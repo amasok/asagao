@@ -260,6 +260,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case editReadyMsg:
 		if msg.err != nil {
+			m.sendAfterEdit = nil
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
 			return nil, true
 		}
@@ -267,7 +268,12 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 			return editDoneMsg{gid: msg.gid, path: msg.path, original: msg.original, changedAt: msg.changedAt, err: err}
 		}), true
 	case editDoneMsg:
-		return m.applyEdit(msg), true
+		cmd, send := m.applyEdit(msg), m.sendAfterEdit
+		m.sendAfterEdit = nil
+		if send == nil || cmd == nil || send.task.GID != msg.gid {
+			return cmd, true
+		}
+		return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: *send} }, true // (desksend.go)
 	case commentReadyMsg:
 		if msg.err != nil {
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
