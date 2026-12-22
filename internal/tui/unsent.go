@@ -288,7 +288,6 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	l := m.lang
 	where := unsentWhere(op)
 	var title string
-	lines := []string{"  " + m.unsentName(op)}
 	switch action {
 	case app.KeepLocal:
 		title = tUnsentAskOurs.F(l, where)
@@ -297,19 +296,38 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	default:
 		title = tUnsentAskCancel.In(l)
 	}
+	m.waiting.ask = &waitAsk{title: title, do: func(m *Model) tea.Cmd { return m.resolveShown(op, action) }}
+	// The values shorter and shorter, until the question can be read whole: a long one (a
+	// description) must not keep it from opening. What is lost is never cut.
+	inner := max(1, m.windowSize(confirmWidth, m.bodyHeight()).w-4)
+	for _, valW := range []int{inner * 2, inner, inner / 2, 12} {
+		m.waiting.ask.lines = m.resolveLines(op, action, max(4, valW))
+		if m.askFits() {
+			break
+		}
+	}
+	return nil
+}
+
+// resolveLines are the lines of askResolve, each value at most valW wide: from a little
+// before where the two differ.
+func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, valW int) []string {
+	short := func(s string) string { return ansi.Truncate(s, valW, "…") }
+	lines := []string{"  " + short(m.unsentName(op))}
 	if action == app.Discard {
-		lines = append(lines, "  "+m.unsentWhat(op))
+		lines = append(lines, "  "+short(m.unsentWhat(op)))
 	} else {
 		for _, v := range m.unsentValues(op) {
 			if v.note != "" {
 				lines = append(lines, "  "+m.st.dim.Render(v.note))
 				continue
 			}
-			from, to := v.whereName+" "+v.theirs, tUnsentOurs.In(l)+" "+v.mine
+			mine, theirs := aroundDifference(v.mine, v.theirs, valW)
+			from, to := v.whereName+" "+short(theirs), tUnsentOurs.In(m.lang)+" "+short(mine)
 			if action == app.KeepRemote {
 				from, to = to, from
 			}
-			lines = append(lines, "  "+v.label+": "+from+" → "+to)
+			lines = append(lines, "  "+short(v.label)+": "+from+" → "+to)
 		}
 	}
 	if action != app.KeepLocal {
@@ -317,8 +335,7 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 			lines = append(lines, "", m.st.today.Render(s))
 		}
 	}
-	m.waiting.ask = &waitAsk{title: title, lines: lines, do: func(m *Model) tea.Cmd { return m.resolveShown(op, action) }}
-	return nil
+	return lines
 }
 
 // dropWarning is what else must be known before op is dropped ("": nothing).
@@ -883,7 +900,7 @@ func (m *Model) unsentKeys(op outbox.Op, inner int) []string {
 // what it changes and when; and under it the two values, or why it is not sent, and the keys.
 func (m *Model) unsentLines(op outbox.Op, selected bool, inner int) []string {
 	l, cw := m.lang, max(4, inner-2)
-	kind := chipMuted
+	kind := chipUnsent
 	if op.State == outbox.StateConflict || op.State == outbox.StateFailed {
 		kind = chipFix
 	}
@@ -911,7 +928,7 @@ func (m *Model) unsentLines(op outbox.Op, selected bool, inner int) []string {
 	if selected {
 		state = itemSelected
 	}
-	out := m.renderItem([]string{waitingFirst(mark+" "+name, m.chip(format.OpLabel(l, op), kind), cw),
+	out := m.renderItem([]string{waitingFirst(mark+" "+m.waitingName(name, selected), m.chip(format.OpLabel(l, op), kind), cw),
 		m.st.dim.Render("  " + strings.Join(parts, tSideSep.In(l)))}, inner, state)
 	const indent = "    "
 	room := max(1, inner-len(indent))

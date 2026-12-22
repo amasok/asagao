@@ -79,6 +79,42 @@ func TestUnsentOrder(t *testing.T) {
 	})
 }
 
+// A conflict of a long description can be settled one by one on a low or narrow terminal:
+// the question opens, each value from where they differ.
+func TestUnsentAsksOfLongValues(t *testing.T) {
+	t.Parallel()
+	head := strings.Repeat("同じ前置きの文。", 200)
+	for _, size := range [][2]int{{160, 24}, {160, 30}, {90, 24}, {60, 24}, {60, 40}} {
+		for _, c := range [][2]string{{settings.KeymapVerbs, "a"}, {settings.KeymapVerbs, "d"}, {settings.KeymapClassic, "l"}, {settings.KeymapClassic, "s"}} {
+			key := c[1]
+			h, st, clk := waitingHand(t, c[0], size[0], size[1])
+			ctx := context.Background()
+			if err := st.UpdateTaskLocal(ctx, "speed", map[string]any{"notes": head + "こちらの末尾"}, boardNow); err != nil {
+				t.Fatal(err)
+			}
+			id := opOf(t, st, "speed").ID
+			if err := st.MarkOpConflict(ctx, id, map[string]any{"notes": head + "Asana の末尾"}); err != nil {
+				t.Fatal(err)
+			}
+			h.run(h.m.reloadShown())
+			h.onUnsent("speed")
+			clk.at = clk.at.Add(time.Second)
+			h.key(key)
+			if h.m.waiting.ask == nil {
+				t.Fatalf("%v %s: not asked: %s", size, key, h.m.status)
+			}
+			if s := h.screen(); !strings.Contains(s, "説明") || !strings.Contains(s, "…") {
+				t.Errorf("%v %s:\n%s", size, key, s)
+			}
+			clk.at = clk.at.Add(time.Second)
+			h.key("y")
+			if op := opOf(t, st, "speed"); (key == "a" || key == "l") != (op != nil) || op != nil && op.State != outbox.StatePending {
+				t.Errorf("%v %s: op left %v (%s)", size, key, op != nil, h.m.status)
+			}
+		}
+	}
+}
+
 // Whatever overwrites Asana or drops a change is asked first, in both sets of keys: another
 // key, the same one again too, leaves the question and does nothing.
 func TestUnsentAsksFirst(t *testing.T) {
