@@ -38,6 +38,7 @@ type actWindow struct {
 	cursor, top int
 	search      pickerSearch
 	choosing    string // the name of the row whose value is being chosen
+	step        int    // counts the rows chosen (actStepMsg)
 
 	// what was read for it (loadAct); loaded: it has come
 	loaded  bool
@@ -166,6 +167,7 @@ func (m *Model) onActLoaded(msg actLoadedMsg) tea.Cmd {
 	}
 	if msg.err != nil { // (a task gone from the cache, say: its rows still tell why)
 		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		w.loaded, w.pending = true, ""
 		return nil
 	}
 	w.loaded, w.detail, w.startOK, w.gh = true, msg.detail, msg.startOK, msg.gh
@@ -368,6 +370,50 @@ func (m *Model) runActRow(r windowRow) tea.Cmd {
 	if m.act == w && !r.stays && m.picker == nil && m.prompt.mode == promptNone && m.bulkAsk == nil {
 		m.act = nil // (done: nothing left to choose)
 	}
+	w.step++
+	if r.stays {
+		return inStep(cmd, w.seq, w.step)
+	}
+	return cmd
+}
+
+// actStepMsg is what a row that stays read for its chooser: it opens only while the window
+// is still where the row was chosen.
+type actStepMsg struct {
+	seq, step int
+	msg       tea.Msg
+}
+
+// inStep marks what cmd brings as read for the step of window seq.
+func inStep(cmd tea.Cmd, seq, step int) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		switch msg := cmd().(type) {
+		case nil:
+			return nil
+		case tea.BatchMsg:
+			var out tea.BatchMsg
+			for _, c := range msg {
+				if c != nil {
+					out = append(out, inStep(c, seq, step))
+				}
+			}
+			return out
+		default:
+			return actStepMsg{seq: seq, step: step, msg: msg}
+		}
+	}
+}
+
+// onActStep takes msg, unless the window was closed or another row chosen since: a chooser
+// would open for what the user has left, and act on whatever is selected now.
+func (m *Model) onActStep(msg actStepMsg) tea.Cmd {
+	if m.act == nil || m.act.seq != msg.seq || m.act.step != msg.step {
+		return nil
+	}
+	_, cmd := m.update(msg.msg)
 	return cmd
 }
 
@@ -559,9 +605,32 @@ func (m *Model) pickerAsWindow() bool {
 	return p != nil && p.kind != pickCardFields && (m.verbs() || m.confirming() == any(p))
 }
 
-// renderPickerOver draws the chooser open in a window over back, at r.
-func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
+// windowHeadRoom is how many lines windowHead can have in a window at r, with room left for
+// the first answers.
+func (m *Model) windowHeadRoom(r windowRect) int {
+	n := r.maxH - 2 - min(len(m.picker.items), 3)
+	if m.picker.foot != "" {
+		n--
+	}
+	return n
+}
+
+// windowHead is the title of the chooser open and the lines above its items, in a window at
+// r. Where they do not all fit, the names at the start of the body give way first.
+func (m *Model) windowHead(r windowRect) (string, []string) {
+	title, lines, names := m.windowHeadLines(r)
+	over := len(lines) - m.windowHeadRoom(r)
+	if n := names[1] - names[0]; over > 0 && over < n { // ("…" takes a line)
+		at := names[1] - over - 1
+		lines = slices.Concat(lines[:at], []string{"  …"}, lines[names[1]:])
+	}
+	return title, lines
+}
+
+// windowHeadLines are all of them; names is where the names of the body are (from, to).
+func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 	p := m.picker
+	var names [2]int
 	inner := max(1, r.w-4)
 	var lines []string
 	add := func(s string, style func(...string) string) {
@@ -574,7 +643,7 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 		}
 	}
 	plain := func(s ...string) string { return strings.Join(s, "") }
-	title := p.title
+	title := oneline.String(p.title)
 	if m.act != nil && p.back == nil && m.act.choosing != "" && !p.asks(m.lang) {
 		title = m.act.choosing // (the window's row says the rest)
 	} else if ansi.StringWidth(title) > r.w-6 { // a question is never cut
@@ -594,8 +663,12 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 			lines = append(lines, m.st.dim.Render(padRight(lab, w))+"  "+part)
 		}
 	}
-	for _, s := range p.body {
+	names[0], names[1] = len(lines), len(lines)
+	for i, s := range p.body {
 		add(s, plain)
+		if i < p.names {
+			names[1] = len(lines)
+		}
 	}
 	add2 := len(lines)
 	if p.note != "" {
@@ -611,7 +684,14 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 	if add2 > 0 && len(p.items) > 0 {
 		lines = append(lines, "")
 	}
-	head := lines
+	return title, lines, names
+}
+
+// renderPickerOver draws the chooser open in a window over back, at r.
+func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
+	p := m.picker
+	inner := max(1, r.w-4)
+	title, head := m.windowHead(r)
 	var items []string
 	keep := -1
 	for i, it := range p.items {
@@ -619,12 +699,13 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 			continue
 		}
 		if it.header {
-			items = append(items, m.st.paneTitle.Render(it.label))
+			items = append(items, m.st.paneTitle.Render(oneline.String(it.label)))
 			continue
 		}
 		if i == p.cursor {
 			keep = len(items)
 		}
+		it.label, it.hint, it.strong = oneline.String(it.label), oneline.String(it.hint), oneline.String(it.strong)
 		row := windowRow{label: it.label, value: it.hint}
 		if it.disabled {
 			row.why = it.hint

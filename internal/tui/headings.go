@@ -546,6 +546,8 @@ func (m *Model) verbElsewhere(key string) string {
 		return ""
 	case ctx == ctxCalendar:
 		return tCalOpenDay.In(l)
+	case (ctx == ctxList || ctx == ctxBoard) && m.actionTask() == nil: // (a heading, an empty list)
+		return tHeadOnTask.In(l)
 	case ctx == ctxSidebar && id == "delete_task" && m.currentScope().kind == scopeProject:
 		if m.currentScope().gh != nil {
 			return tGitHubReadOnly.In(l)

@@ -106,10 +106,21 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 		return nil
 	}
 	var out []readmodel.TaskSummary
+	at := map[string]int{}
 	for _, r := range m.list.rows {
-		if m.isMarkable(r) && m.list.marked[r.task.GID] {
-			out = append(out, *r.task)
+		if !m.isMarkable(r) || !m.list.marked[r.task.GID] {
+			continue
 		}
+		// a subtask opened under its parent may be listed by itself too: one task, and the
+		// reference when one of the rows is (verbs)
+		if i, ok := at[r.task.GID]; ok && m.verbs() {
+			if r.task.Linked || r.task.Missing {
+				out[i] = *r.task
+			}
+			continue
+		}
+		at[r.task.GID] = len(out)
+		out = append(out, *r.task)
 	}
 	return out
 }

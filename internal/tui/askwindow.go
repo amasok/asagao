@@ -30,8 +30,23 @@ func (p *bulkPlan) askTitle() string {
 
 // renderBulkAsk draws the confirmation over back.
 func (m *Model) renderBulkAsk(back string, bodyH int) string {
-	p, l := m.bulkAsk, m.lang
 	r := m.windowSize(confirmWidth, bodyH)
+	title, lines := m.bulkAskLines(r)
+	if m.verbs() { // (classic: the line at the bottom)
+		if room := r.maxH - 2; len(lines) > room {
+			lines = lines[len(lines)-room:]
+		}
+	}
+	h := 0
+	if r.alone {
+		h = r.maxH
+	}
+	return m.layWindow(back, m.box(title, "", lines, r.w, h, m.st.warn), r, bodyH)
+}
+
+// bulkAskLines are the title and all the lines of the confirmation in a window at r.
+func (m *Model) bulkAskLines(r windowRect) (string, []string) {
+	p, l := m.bulkAsk, m.lang
 	inner := max(1, r.w-4)
 	title := p.askTitle()
 	var lines []string
@@ -102,16 +117,7 @@ func (m *Model) renderBulkAsk(back string, bodyH int) string {
 	for _, s := range foot {
 		wrapped(s)
 	}
-	if m.verbs() { // (classic: the line at the bottom)
-		if room := r.maxH - 2; len(lines) > room {
-			lines = lines[len(lines)-room:]
-		}
-	}
-	h := 0
-	if r.alone {
-		h = r.maxH
-	}
-	return m.layWindow(back, m.box(title, "", lines, r.w, h, m.st.warn), r, bodyH)
+	return title, lines
 }
 
 // askNotes is what is said under the tasks: how many are sent and how it is taken back,
@@ -156,9 +162,28 @@ func (m *Model) bulkAskFooter() [][2]string {
 	return [][2]string{{"enter", tAskDo.In(m.lang)}, {"esc", back.In(m.lang)}}
 }
 
-// tooLow drops a confirmation just opened where it could not be read (verbs), and says so.
+// askFits reports whether all that the confirmation open says can be read (verbs), but for
+// names of a long list.
+func (m *Model) askFits() bool {
+	bodyH := m.bodyHeight()
+	if bodyH < minConfirmH {
+		return false
+	}
+	r := m.windowSize(confirmWidth, bodyH)
+	switch {
+	case m.bulkAsk != nil:
+		_, lines := m.bulkAskLines(r)
+		return len(lines) <= r.maxH-2
+	case m.picker != nil && m.pickerAsWindow():
+		_, head := m.windowHead(r)
+		return len(head) <= m.windowHeadRoom(r)
+	}
+	return true
+}
+
+// tooLow drops the confirmation open when it cannot be read (verbs), and says so.
 func (m *Model) tooLow() bool {
-	if !m.verbs() || m.height == 0 || m.bodyHeight() >= minConfirmH {
+	if !m.verbs() || m.height == 0 || m.confirming() == nil || m.askFits() {
 		return false
 	}
 	m.bulkAsk, m.picker, m.act = nil, nil, nil

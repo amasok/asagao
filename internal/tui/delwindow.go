@@ -109,6 +109,11 @@ func (m *Model) planBulkDelete(tasks []readmodel.TaskSummary) tea.Cmd {
 			opened[r.task.GID] = true
 		}
 	}
+	for _, r := range m.list.all { // (one that is a reference too is taken as the reference)
+		if r.task != nil && (r.task.Linked || r.task.Missing) {
+			delete(opened, r.task.GID)
+		}
+	}
 	return func() tea.Msg {
 		del := &bulkDelete{}
 		if inLocal {
@@ -238,7 +243,10 @@ func (m *Model) showBulkDelete(msg bulkDeleteMsg) {
 	p := &picker{kind: pickBulkDelete, del: msg.del,
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tPickDelete.In(l), value: deskYes}}}
 	p.setBulk(tasks, tDelBulkAsk, l)
-	p.rebody = func(p *picker) { p.body = p.del.body(l, p.bulk) }
+	p.rebody = func(p *picker) {
+		p.body = p.del.body(l, p.bulk)
+		p.names = slices.Index(p.body, "")
+	}
 	p.rebody(p)
 	m.picker = p
 }
@@ -385,6 +393,8 @@ func (m *Model) updateVerbWindows(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case actLoadedMsg:
 		return m.onActLoaded(msg), true
+	case actStepMsg:
+		return m.onActStep(msg), true
 	case bulkDeleteMsg:
 		m.showBulkDelete(msg)
 	case bulkFollowersMsg:
