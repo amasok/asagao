@@ -93,6 +93,7 @@ var (
 	tFootMore      = i18n.New("ほか", "more")
 	tFootReconnect = i18n.New("つなぎ直す", "reconnect")
 	tFootUnsent    = i18n.New("未送信を見る", "unsent")
+	tSyncLast      = i18n.New("最後の同期 %s", "last sync %s")
 
 	tQueuedComment = i18n.NewN("%s コメント %d 件は、つながったら送ります", "%s %d comment is sent once online", "%s %d comments are sent once online")
 	tQueuedChanges = i18n.NewN("%s 変更 %d 件は、つながったら送ります", "%s %d change is sent once online", "%s %d changes are sent once online")

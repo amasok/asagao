@@ -457,7 +457,7 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // and what narrows the list stay (the scope's name is cut to make room for them).
 func (m *Model) renderHeader() string {
 	if m.showing(overlayHelp) { // what the help is about (help.go)
-		status, ok := m.syncStatus()
+		status, ok := m.headerStatus()
 		style := m.st.dim
 		if !ok {
 			style = m.st.errorText
@@ -526,7 +526,7 @@ func (m *Model) renderHeader() string {
 	if m.search.query != "" {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
-	status, ok := m.syncStatus()
+	status, ok := m.headerStatus()
 	style := m.st.dim
 	if !ok {
 		style = m.st.errorText

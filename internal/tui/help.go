@@ -157,7 +157,7 @@ func (m *Model) helpBody(w int) []string {
 	case helpAll:
 		return m.helpAllLines(w)
 	case helpMarks:
-		return m.helpMarkLines()
+		return m.helpMarkLines(w)
 	}
 	if m.verbs() {
 		return m.helpHereLines(w)
@@ -243,7 +243,7 @@ func (m *Model) helpHereLines(w int) []string {
 			}
 			rows = append(rows, [2]string{keys, label})
 		}
-		cols = append(cols, m.helpBlock(g.title.In(m.lang), rows))
+		cols = append(cols, m.helpBlock(g.title.In(m.lang), rows, w))
 	}
 	told["mark_all"] = true // (after 印を付ける)
 	lines := columnsEven(cols, w)
@@ -255,7 +255,7 @@ func (m *Model) helpHereLines(w int) []string {
 	}
 	if len(rest) > 0 {
 		lines = append(lines, "")
-		lines = append(lines, m.helpBlock(tGroupKept.In(m.lang), rest)...)
+		lines = append(lines, m.helpBlock(tGroupKept.In(m.lang), rest, w)...)
 	}
 	return append(append(lines, ""), strings.Split(ansi.Wrap(m.st.dim.Render(tHelpMoves.In(m.lang)), max(1, w), ""), "\n")...)
 }
@@ -302,15 +302,15 @@ func (m *Model) helpRowKeys(ids []string, acts []action) string {
 	return strings.Join(keys, "  ")
 }
 
-// helpBlock is a titled list of keys and what they do, the keys in a column.
-func (m *Model) helpBlock(title string, rows [][2]string) []string {
+// helpBlock is a titled list of keys and what they do on lines w wide, the keys in a column.
+func (m *Model) helpBlock(title string, rows [][2]string, w int) []string {
 	kw := 0
 	for _, r := range rows {
 		kw = max(kw, ansi.StringWidth(r[0]))
 	}
 	out := []string{m.st.paneTitle.Render(title)}
 	for _, r := range rows {
-		out = append(out, m.keyCaps(r[0])+strings.Repeat(" ", kw-ansi.StringWidth(r[0]))+"  "+r[1])
+		out = append(out, hang(m.keyCaps(r[0])+strings.Repeat(" ", kw-ansi.StringWidth(r[0]))+"  ", r[1], w)...)
 	}
 	return out
 }
@@ -406,7 +406,7 @@ func (m *Model) helpAllLines(w int) []string {
 
 	var out []string
 	if m.help.settings && q == "" {
-		out = append(m.helpSettings(), "")
+		out = append(m.helpSettings(w), "")
 	}
 	if len(groups) == 0 {
 		return append(out, m.st.dim.Render(tHelpNoKey.In(m.lang)))
@@ -428,16 +428,31 @@ func (m *Model) helpAllLines(w int) []string {
 		}
 		out = append(out, m.st.paneTitle.Render(g))
 		for _, r := range rows[g] {
-			s := m.keyCaps(r.now) + strings.Repeat(" ", kw-ansi.StringWidth(r.now)) + "  "
+			s := r.label
 			if r.other != "" {
-				s += padRight(ansi.Truncate(r.label, lw, "…"), lw) + "  " + m.st.dim.Render(otherSet.In(m.lang)+": "+r.other)
-			} else {
-				s += r.label
+				if ansi.StringWidth(s) < lw {
+					s = padRight(s, lw)
+				}
+				s += "  " + m.st.dim.Render(otherSet.In(m.lang)+": "+r.other)
 			}
-			out = append(out, s)
+			out = append(out, hang(m.keyCaps(r.now)+strings.Repeat(" ", kw-ansi.StringWidth(r.now))+"  ", s, w)...)
 		}
 	}
 	return out
+}
+
+// hang is head and text on lines w wide, what does not fit going on below text's start.
+func hang(head, text string, w int) []string {
+	in := ansi.StringWidth(head)
+	lines := strings.Split(ansi.Wrap(text, max(10, w-in), ""), "\n")
+	for i := range lines {
+		if i == 0 {
+			lines[i] = head + lines[i]
+		} else {
+			lines[i] = strings.Repeat(" ", in) + lines[i]
+		}
+	}
+	return lines
 }
 
 // otherKeys are a's keys in the set of keys not in force, "" when they are the same.
@@ -447,18 +462,13 @@ func (m *Model) otherKeys(a action) string {
 	if verbs {
 		k = a.verbs
 	}
-	b := action{shortcut: k.direct, group: k.group, key: k.menu}
+	b := action{id: a.id, shortcut: k.direct, group: k.group, key: k.menu}
 	other := ""
 	switch {
 	case len(b.shortcut) > 0:
 		other = strings.Join(b.shortcut, " ")
-	case b.key != "":
+	case b.key != "" || verbs:
 		other = b.menuPath(verbs)
-	case verbs:
-		if h, ok := verbHomeOf(a.id); ok && h.moved != (i18n.Text{}) {
-			return h.moved.In(m.lang)
-		}
-		return ""
 	}
 	if other == m.keysShown(a) {
 		return ""
@@ -468,21 +478,25 @@ func (m *Model) otherKeys(a action) string {
 
 // helpSettings says where the settings are and how to change the keys in them; asagao does
 // not write them.
-func (m *Model) helpSettings() []string {
+func (m *Model) helpSettings(w int) []string {
 	l := m.lang
-	return []string{
+	var out []string
+	for _, s := range []string{
 		m.st.paneTitle.Render(tActKeySettings.In(l)),
 		tHelpSettingsFile.F(l, termsafe.String(m.deps.ConfigFile)),
 		tHelpSettingsMap.F(l, m.keymap()),
 		tHelpSettingsKeys.In(l),
 		m.st.dim.Render(tHelpSettingsNote.In(l)),
+	} {
+		out = append(out, hang("", s, w)...)
 	}
+	return out
 }
 
 // --- marks and colors ---
 
 // helpMarkLines are the marks (marks.go) and what they say, in their colors.
-func (m *Model) helpMarkLines() []string {
+func (m *Model) helpMarkLines(w int) []string {
 	st := m.st
 	styles := map[string]lipgloss.Style{markLocal: st.localText, markGitHub: st.githubText, markPending: st.today, markAwaiting: st.today,
 		markReply: st.localText, markConflict: st.errorText, markFailed: st.errorText, markOffline: st.errorText, markSubtasks: st.dim,
@@ -492,19 +506,21 @@ func (m *Model) helpMarkLines() []string {
 		kw = max(kw, ansi.StringWidth(w.mark))
 	}
 	var out []string
-	for _, w := range markWords {
-		s := w.mark
-		if style, ok := styles[w.mark]; ok {
+	for _, x := range markWords {
+		s := x.mark
+		if style, ok := styles[x.mark]; ok {
 			s = style.Render(s)
 		}
-		out = append(out, padRight(s, kw)+"  "+w.means.In(m.lang))
+		out = append(out, hang(padRight(s, kw)+"  ", x.means.In(m.lang), w)...)
 	}
-	return append(out, "",
-		st.errorText.Render("■")+"  "+tColorRed.In(m.lang),
-		st.today.Render("■")+"  "+tColorOrange.In(m.lang),
-		st.localText.Render("■")+"  "+tColorBlue.In(m.lang),
-		st.githubText.Render("■")+"  "+tColorPurple.In(m.lang),
-		st.dim.Render("■")+"  "+tColorDim.In(m.lang))
+	out = append(out, "")
+	for _, c := range []struct {
+		style lipgloss.Style
+		means i18n.Text
+	}{{st.errorText, tColorRed}, {st.today, tColorOrange}, {st.localText, tColorBlue}, {st.githubText, tColorPurple}, {st.dim, tColorDim}} {
+		out = append(out, hang(c.style.Render("■")+"  ", c.means.In(m.lang), w)...)
+	}
+	return out
 }
 
 // helpFooter are the hints of the help.

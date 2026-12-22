@@ -243,8 +243,11 @@ func (m *Model) confirming() any {
 	switch {
 	case m.bulkAsk != nil:
 		return m.bulkAsk
-	case m.picker != nil && len(m.picker.body) > 0:
-		return m.picker
+	case m.picker != nil:
+		cancel := tPickCancel.In(m.lang) // (every confirmation has it among its rows)
+		if len(m.picker.body) > 0 || slices.ContainsFunc(m.picker.items, func(it pickerItem) bool { return it.label == cancel }) {
+			return m.picker
+		}
 	}
 	return nil
 }

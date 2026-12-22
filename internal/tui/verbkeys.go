@@ -57,6 +57,9 @@ type verbHome struct {
 	// moved is where its classic direct key went, told when the key is pressed ("S は a の
 	// あと tab に変わりました"); zero when the key still works or the action never had one.
 	moved i18n.Text
+	// path is the keys that reach it when it is neither direct nor in the space window's
+	// groups: those of the window it is in ("a tab").
+	path string
 }
 
 // verbHomes are the actions whose keys are settled in verbs, in the order of the space
@@ -93,9 +96,9 @@ var verbHomes = []verbHome{
 
 	// reached by a direct key or in a window: found by name in the space window
 	{id: "add_task", keys: keySet{direct: []string{"a"}}},
-	{id: "add_subtask", moved: tMovedSubtask},
+	{id: "add_subtask", moved: tMovedSubtask, path: "a tab"},
 	{id: "comment", keys: keySet{direct: []string{"c"}}},
-	{id: "comment_editor", moved: tMovedCommentEditor},
+	{id: "comment_editor", moved: tMovedCommentEditor, path: "c ctrl+e"},
 	{id: "help", keys: keySet{direct: []string{"?"}}},
 }
 
@@ -166,13 +169,16 @@ func spaceKeyTaken(key string) bool {
 	return slices.ContainsFunc(verbHomes, func(h verbHome) bool { return h.keys.group == groupOther && h.keys.menu == key })
 }
 
-// menuPath is how a is reached with space: "space d" in classic, "space t d" in verbs, and
-// "space /" (found by name) when it has no key there.
+// menuPath is how a is reached without a direct key: "space d" in classic, "space t d" in
+// verbs, else the keys of the window it is in, else "space /" (found by name).
 func (a action) menuPath(verbs bool) string {
 	if !verbs {
 		return "space " + a.key
 	}
 	if a.key == "" {
+		if h, ok := verbHomeOf(a.id); ok && h.path != "" {
+			return h.path
+		}
 		return "space /"
 	}
 	for _, g := range verbGroups {

@@ -113,12 +113,12 @@ func (m *Model) moreFound() []windowRow {
 }
 
 // keysShown are the keys that reach a, for a list of actions: its direct keys, or its place
-// with space ("" when it is only found by name).
+// with space or in a window ("" when classic has none).
 func (m *Model) keysShown(a action) string {
 	if len(a.shortcut) > 0 {
 		return strings.Join(a.shortcut, " ")
 	}
-	if a.key == "" {
+	if a.key == "" && !m.verbs() {
 		return ""
 	}
 	return a.menuPath(m.verbs())
@@ -367,6 +367,33 @@ func (m *Model) moreLines(w int) ([]string, int) {
 			out = append(out, "")
 		}
 		out = append(out, m.st.paneTitle.Render(verbGroupTitle(m.lang, groupKept)))
+		// (their names are the long ones of classic: as many columns as they fit in)
+		widest = 0
+		for _, r := range kept {
+			widest = max(widest, ansi.StringWidth(r.label)+3)
+		}
+		for n = 4; n > 1; n-- {
+			if _, ok := fit(n); ok {
+				break
+			}
+		}
+		cw, _ = fit(n)
+		cw = max(1, cw)
+		if n == 1 { // (one that does not fit goes on on the next line)
+			for _, r := range kept {
+				if at == m.win.cursor {
+					keep = len(out)
+				}
+				parts := hang("", r.label, cw-3)
+				r.label = parts[0]
+				out = append(out, m.windowRowLine(r, 1, cw, at == m.win.cursor))
+				for _, p := range parts[1:] {
+					out = append(out, "   "+p)
+				}
+				at++
+			}
+			return out, keep
+		}
 		per := (len(kept) + n - 1) / n // down the columns, as the groups are read
 		block := make([][]string, 0, n)
 		for i, r := range kept {

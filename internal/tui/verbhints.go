@@ -33,6 +33,16 @@ func (m *Model) offline() bool {
 	return !ok
 }
 
+// headerStatus is syncStatus for the header: in verbs, offline, also when the last sync was
+// (board 9-4).
+func (m *Model) headerStatus() (string, bool) {
+	s, ok := m.syncStatus()
+	if last := m.syncState.last; m.verbs() && !ok && !last.IsZero() {
+		s += "  " + tSyncLast.F(m.lang, last.Format("15:04"))
+	}
+	return s, ok
+}
+
 // verbHints are the hints of verbs for what is shown: the verbs that can be used here, with
 // the keys in force. The movement is never among them.
 func (m *Model) verbHints() [][2]string {

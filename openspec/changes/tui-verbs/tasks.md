@@ -15,22 +15,31 @@
 
 板: 0-2・0-3・2-2・2-5・9-2・9-3・9-4・9-5 (9-flow・2-flow の、この板の間の矢印も)
 
-- [ ] 1.1 `internal/settings/settings.go`: `UIConfig.Keymap` と `KeymapName()`。`internal/config/config.go` の `validate` に値の検査。既定は `classic`
-- [ ] 1.2 `internal/tui/keymap.go`: `keySet`、`action.classic`・`action.verbs`、`actionsFor(keymap)`。`withBindings`・`lateDefaultKeys`・`boundElsewhere`・`KeyConflicts`・`keysShared`・`available`・`runShortcut`・`runMenuKey` をキー集ごとに (design.md 2・3 章)。今の操作名は全部残す
-- [ ] 1.3 `internal/tui/screenkeys.go` (新規): 画面 → 命令 → キーの表と `commandFor(screen, key)`。`handleOutboxKey`・`handleApprovalsKey`・`handleApprovalEditKey`・`handleAnchorKey`・`handleAskKey`・`handleBoardKey`・タイムラインとカレンダーのキーの頭で命令に直す。この段では `verbs` の列を空にし、動きを変えない
-- [ ] 1.4 `internal/tui/window.go` (新規): `window` と `renderWindow` (重ねる・幅・低い端末・送る・検索)、確かめを開いてから 0.4 秒の守り (`deps.Now`)。`model.go` の `handleKey`、`view.go` の `render` につなぐ。書きかけの判定 (`start.go`) に窓を入れる
-- [ ] 1.5 `space` の窓: `keymap.go` の `menuPages`・`menuLayout` を `verbs` では 4 組と「名前で探す」に
-- [ ] 1.6 ヘルプの 3 つのタブ (`view.go` の `renderHelp`) と、キーの設定 (`space k`)
-- [ ] 1.7 足す窓: `write.go` の `writeKey`・`handlePromptKey`・`createTask`、`quickadd.go`、`subtasks.go` の `createSubtask`。下見は同じ読み方の関数から
-- [ ] 1.8 コメントの書く窓: `write.go` (送り先・改行・候補)、`anchor.go` の `addAnchorComment` へ
-- [ ] 1.9 狭い端末の頭の行と `esc` (`view.go` の `renderHeader`・`fitFooter`、`model.go` の `back`)。案内を 6 個と 4 個までにする仕組み (`footerHints`)
-- [ ] 1.10 `internal/cli/tui.go`: `keysCmd` にキー集の列、キーを失った操作の知らせ
-- [ ] 1.11 テスト: `TestVerbKeysUnique`・`TestEveryOldKeyHasAHome` (まだ無い行き先は「段 n」と表に書いて飛ばし、段が進むたびに消す)、`[keys]` の 7 例 (design.md 3.1) と、今までに起動できた設定が両方のキー集で起動すること、窓の幅 160・90・50 と高さ 40・20・12、`enter` の連打、足す窓で 2 件続けて足す、⌂ で打った文が Asana に行かない、書く窓で貼った改行で送らない、`shift+enter` と `ctrl+j`
-- [ ] 1.12 板 0-2・0-3・2-2・2-5・9-2・9-3・9-4・9-5 と描いた画面の照合と差分表
+- [x] 1.1 `internal/settings/settings.go`: `UIConfig.Keymap` と `KeymapName()`。`internal/config/config.go` の `validate` に値の検査。既定は `classic`
+- [x] 1.2 `internal/tui/keymap.go`: `keySet`、`action.classic`・`action.verbs`、`actionsFor(keymap)`。`withBindings`・`lateDefaultKeys`・`boundElsewhere`・`KeyConflicts`・`keysShared`・`available`・`runShortcut`・`runMenuKey` をキー集ごとに (design.md 2・3 章)。今の操作名は全部残す
+- [x] 1.3 `internal/tui/screenkeys.go` (新規): 画面 → 命令 → キーの表と `commandFor(screen, key)`。`handleOutboxKey`・`handleApprovalsKey`・`handleApprovalEditKey`・`handleAnchorKey`・`handleAskKey`・`handleBoardKey`・タイムラインとカレンダーのキーの頭で命令に直す。この段では `verbs` の列を空にし、動きを変えない
+- [x] 1.4 `internal/tui/window.go` (新規): `window` と `renderWindow` (重ねる・幅・低い端末・送る・検索)、確かめを開いてから 0.4 秒の守り (`deps.Now`)。`model.go` の `handleKey`、`view.go` の `render` につなぐ。書きかけの判定 (`start.go`) に窓を入れる
+- [x] 1.5 `space` の窓: `keymap.go` の `menuPages`・`menuLayout` を `verbs` では 4 組と「名前で探す」に
+- [x] 1.6 ヘルプの 3 つのタブ (`view.go` の `renderHelp`) と、キーの設定 (`space k`)
+- [x] 1.7 足す窓: `write.go` の `writeKey`・`handlePromptKey`・`createTask`、`quickadd.go`、`subtasks.go` の `createSubtask`。下見は同じ読み方の関数から
+- [x] 1.8 コメントの書く窓: `write.go` (送り先・改行・候補)、`anchor.go` の `addAnchorComment` へ
+- [x] 1.9 狭い端末の頭の行と `esc` (`view.go` の `renderHeader`・`fitFooter`、`model.go` の `back`)。案内を 6 個と 4 個までにする仕組み (`footerHints`)
+- [x] 1.10 `internal/cli/tui.go`: `keysCmd` にキー集の列、キーを失った操作の知らせ
+- [x] 1.11 テスト: `TestVerbKeysUnique`・`TestEveryOldKeyHasAHome` (まだ無い行き先は「段 n」と表に書いて飛ばし、段が進むたびに消す)、`[keys]` の 7 例 (design.md 3.1) と、今までに起動できた設定が両方のキー集で起動すること、窓の幅 160・90・50 と高さ 40・20・12、`enter` の連打、足す窓で 2 件続けて足す、⌂ で打った文が Asana に行かない、書く窓で貼った改行で送らない、`shift+enter` と `ctrl+j`
+- [x] 1.12 板 0-2・0-3・2-2・2-5・9-2・9-3・9-4・9-5 と描いた画面の照合と差分表
 
 終わり: `classic` で今あるテストが全部通り (描き方の変わったヘルプ・書く窓を除く)、`verbs` で足す・コメント・`space`・ヘルプが板のとおりに動く。
 
 ## 2. カーソルの下のものに効く動詞 (design-2.md。約 3,000 行)
+
+**段 1 からの申し送り**
+
+- 窓は `window.go`: 大きさは `windowSize`、枠は `box`、重ねるのは `layWindow`、タブは `tabLine`、送るのは `scrolled`、行は `windowRow` と `windowRowLine`。書く窓は `writewindow.go`
+- 操作に `verbs` のキーを付けるのは `verbkeys.go` の `verbHomes` (キー・`space` の組・`moved`)。足すと `space` とヘルプの「そのほか（今までのキーのまま）」から消える。同時に `verbs_test.go` の `waitsFor` から外す (外さないと `TestEveryOldKeyHasAHome` が落ちる)
+- 画面の中だけのキーは `screenkeys.go` の `screenKeys` の `verbs` の列。「この画面」のヘルプは `help.go` の `helpVerbs`、下の案内は `verbhints.go` の `verbHints`
+- 確かめは、`picker` に「やめる」の行 (`tPickCancel`) か本文があれば、開いて 0.4 秒の `enter` `y` を捨てる (`confirming`)。ほかの形の確かめを作るなら `confirming` に足す
+- `[keys]` は `verbs` でいつも勝つ。`classic` は今までの `lateDefaultKeys` のまま
+- 照合: `ASAGAO_DUMP_SCREENS=<dir> go test ./internal/tui -run DumpBoard`。データは `boardStore`、画面は `TestDumpBoardScreens` の表に足す
 
 板: 1-1 (案内と右上の数だけ)・2-1 (案内と題だけ。詳細のタブは段 4)・2-4・4-1・4-2・4-3・5-1・5-2・8-2 (2-flow・4-flow・5-flow も)
 

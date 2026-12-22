@@ -270,8 +270,14 @@ type ActionKeys struct{ ID, Verbs, Classic string }
 
 // DefaultKeys lists every action (ActionIDs) with its default keys, for asagao keys.
 func DefaultKeys() []ActionKeys {
-	keys := func(k keySet, verbs bool) string {
-		a := action{shortcut: k.direct, group: k.group, key: k.menu}
+	keys := func(id string, k keySet, verbs bool) string {
+		switch id { // (their direct keys are fixed: handleKey)
+		case "help":
+			return "?"
+		case "quit":
+			return "q"
+		}
+		a := action{id: id, shortcut: k.direct, group: k.group, key: k.menu}
 		if len(a.shortcut) > 0 {
 			return strings.Join(a.shortcut, " ")
 		}
@@ -282,7 +288,7 @@ func DefaultKeys() []ActionKeys {
 	}
 	var out []ActionKeys
 	for _, a := range (&Model{}).actions() {
-		out = append(out, ActionKeys{ID: a.id, Verbs: keys(a.verbs, true), Classic: keys(a.classic, false)})
+		out = append(out, ActionKeys{ID: a.id, Verbs: keys(a.id, a.verbs, true), Classic: keys(a.id, a.classic, false)})
 	}
 	return out
 }
