@@ -137,6 +137,13 @@ func (s *Store) upsertTasks(ctx context.Context, tasks []model.Task, rec *pullRe
 	for len(tasks) > 0 {
 		err := s.tx(ctx, func(tx *sql.Tx) error {
 			start := time.Now()
+			links := false // (whether the record looks for references, Issue #319 design 5.4)
+			if rec != nil {
+				var err error
+				if links, err = anyLinksTx(ctx, tx); err != nil {
+					return err
+				}
+			}
 			for i, t := range tasks {
 				if i > 0 && time.Since(start) >= writeSlice {
 					tasks = tasks[i:]
@@ -144,7 +151,7 @@ func (s *Store) upsertTasks(ctx context.Context, tasks []model.Task, rec *pullRe
 				}
 				var err error
 				if rec != nil {
-					err = upsertPulledTaskTx(ctx, tx, t, rec)
+					err = upsertPulledTaskTx(ctx, tx, t, rec, links)
 				} else {
 					err = upsertTaskTx(ctx, tx, t)
 				}

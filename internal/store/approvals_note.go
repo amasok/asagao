@@ -30,6 +30,9 @@ type approvalNote struct {
 	// that went (design 3.2), projects those of all its entries' (5.3).
 	taskGID, sentTo string
 	projects        []string
+	// localProjects are the local projects listing the tasks of all its entries, and the
+	// local tasks sent (Issue #319), sorted.
+	localProjects []string
 	// edited is whether a person changed it before approving it (Issue #294): its row
 	// says so, never what was changed.
 	edited bool
@@ -61,6 +64,10 @@ func approvalNoteTx(ctx context.Context, tx *sql.Tx, id string) (n approvalNote,
 			return n, false, err
 		}
 		n.projects = addProjects(n.projects, ps...)
+		if ps, err = subjectLinkedTx(ctx, tx, op.Kind, op.TaskGID); err != nil {
+			return n, false, err
+		}
+		n.localProjects = mergeSorted(n.localProjects, ps)
 		if op.Kind != OpCreateTask {
 			if i == 0 {
 				if n.taskGID, n.sentTo, err = entryTask(ctx, tx, op); err != nil {
@@ -86,6 +93,10 @@ func approvalNoteTx(ctx context.Context, tx *sql.Tx, id string) (n approvalNote,
 			return n, false, err
 		}
 		n.projects = addProjects(n.projects, ps...)
+		if ps, err = linkedProjectsTx(ctx, tx, local.GID); err != nil {
+			return n, false, err
+		}
+		n.localProjects = mergeSorted(n.localProjects, ps)
 		if i == 0 {
 			n.taskGID = local.GID
 			if local.SentTo != "" && !gid.IsLocal(local.SentTo) {
@@ -153,7 +164,7 @@ func logApprovalTx(ctx context.Context, tx *sql.Tx, n approvalNote, action desk.
 	w.by = by
 	w.lane = n.lane // the approval's, never who approves it (Issue #315, design 4.2)
 	return w.logRow(activityRow{action: action, target: n.taskGID, name: n.summary, projects: nonNilStrings(n.projects),
-		sentTo: n.sentTo, approvalID: n.id, approvalKind: n.kind, approvalEdited: n.edited})
+		localProjects: nonNilStrings(n.localProjects), sentTo: n.sentTo, approvalID: n.id, approvalKind: n.kind, approvalEdited: n.edited})
 }
 
 // noteApprovalTx writes the row of approval id as action, by by (approvalRowBy when ""),

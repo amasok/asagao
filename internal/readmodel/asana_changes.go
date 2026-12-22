@@ -25,19 +25,24 @@ const (
 	ChangedOther = "other"
 )
 
-// AsanaChange is a row of asana_changes: a change a sync found to one of my Asana tasks,
-// or an Asana write dropped. It holds no string that came from Asana but gids and times.
+// AsanaChange is a row of asana_changes: a change a sync found to one of my Asana tasks or
+// to anyone's listed in a local project by reference (Issue #319), or an Asana write
+// dropped. It holds no string that came from Asana but gids and times.
 type AsanaChange struct {
 	ID          int64
 	At          string
 	Op          string
 	TaskGID     string
 	ProjectGIDs []string
-	Changed     []string
-	ModifiedAt  string
-	Place       string
-	WriteKind   string
-	DiscardID   int64
+	// LocalProjectGIDs are the local projects (desk:) listing the task, or one above it, by
+	// reference when the row was written, sorted; nil for none. A row of a task not
+	// assigned to me always has some.
+	LocalProjectGIDs []string
+	Changed          []string
+	ModifiedAt       string
+	Place            string
+	WriteKind        string
+	DiscardID        int64
 }
 
 // AsanaChangesPage is a read of the rows after an id (store.AsanaChangesAfter): Rows

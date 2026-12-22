@@ -57,6 +57,9 @@ type LocalActivityItem struct {
 	SectionGID  string   `json:"section_gid,omitempty"`
 	ProjectGID  string   `json:"project_gid,omitempty"`
 	ProjectGIDs []string `json:"project_gids,omitzero"`
+	// LocalProjectGIDs are the local projects that listed its Asana task, or one above its
+	// task, by reference then (Issue #319), left out for none.
+	LocalProjectGIDs []string `json:"local_project_gids,omitempty"`
 	// Edited: an approval's row, of an approval a person changed before approving it
 	// (Issue #294).
 	Edited bool `json:"edited,omitempty"`
@@ -130,7 +133,7 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 			out.NextAfter = page.Rows[len(page.Rows)-1].ID
 		}
 		for _, a := range page.Rows {
-			if inProjects(activityProjects(a), in.Projects) {
+			if rowIn(activityProjects(a), a.LocalProjectGIDs, in.Projects) {
 				rows = append(rows, a)
 			}
 		}
@@ -141,7 +144,7 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 			return out, err
 		}
 		for _, a := range page.Rows {
-			if at, err := time.Parse(time.RFC3339Nano, a.At); err == nil && at.After(*in.Since) && inProjects(activityProjects(a), in.Projects) {
+			if at, err := time.Parse(time.RFC3339Nano, a.At); err == nil && at.After(*in.Since) && rowIn(activityProjects(a), a.LocalProjectGIDs, in.Projects) {
 				rows = append(rows, a)
 			}
 		}
@@ -157,7 +160,7 @@ func (q Query) LocalActivity(ctx context.Context, in LocalActivityInput) (LocalA
 			return out, err
 		}
 		for _, a := range page.Rows {
-			if inProjects(activityProjects(a), in.Projects) {
+			if rowIn(activityProjects(a), a.LocalProjectGIDs, in.Projects) {
 				rows = append(rows, a)
 			}
 		}
@@ -185,7 +188,8 @@ func activityProjects(a readmodel.DeskActivity) []string {
 // localActivityItem is activity row a as LocalActivity returns it.
 func localActivityItem(a readmodel.DeskActivity) LocalActivityItem {
 	it := LocalActivityItem{Seq: a.ID, At: a.At, By: cutRunes(a.By, localActivityByRunes), Lane: a.Lane, Op: a.Action,
-		ApprovalID: a.ApprovalID, Kind: a.ApprovalKind, SentTo: a.SentTo, ProjectGIDs: activityProjects(a), Edited: a.Edited}
+		ApprovalID: a.ApprovalID, Kind: a.ApprovalKind, SentTo: a.SentTo, ProjectGIDs: activityProjects(a),
+		LocalProjectGIDs: a.LocalProjectGIDs, Edited: a.Edited}
 	if a.ApprovalID != "" { // (an approval's row: its task, and its projects only, design 3.1)
 		it.TaskGID = a.TargetGID
 		return it

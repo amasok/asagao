@@ -1043,4 +1043,12 @@ CREATE INDEX desk_links_place ON desk_links(project_gid, section_gid, position);
 	`
 ALTER TABLE desk_activity ADD COLUMN lane TEXT NOT NULL DEFAULT '';
 `,
+	// 46: the local projects listing a row's Asana task, or one above it, by reference
+	// (Issue #319, openspec/changes/archive/2026-12-22-local-project-gids design.md 3 章), as they were when the
+	// row was written: a JSON list of desk: gids, sorted; [] for none, as every row from
+	// before. No index (the rows are filtered after they are read).
+	`
+ALTER TABLE asana_changes ADD COLUMN local_project_gids TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE desk_activity ADD COLUMN local_project_gids TEXT NOT NULL DEFAULT '[]';
+`,
 }

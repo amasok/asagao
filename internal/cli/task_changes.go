@@ -23,8 +23,9 @@ func (a *app) taskChangesCmd() *cobra.Command {
 	var projects []string
 	cmd := &cobra.Command{
 		Use:   "changes [--after <seq>] [--limit <n>] [--project <name|gid>]...",
-		Short: "List the changes a sync found to my Asana tasks, newest first",
-		Long: "Show what the syncs found changed in my Asana tasks (task_added, task_changed with the names of what changed, task_removed) " +
+		Short: "List the changes a sync found to my Asana tasks (and those listed in local projects), newest first",
+		Long: "Show what the syncs found changed in my Asana tasks (task_added, task_changed with the names of what changed, task_removed), " +
+			"in anyone's listed in a local project by reference and their subtasks (task_changed, task_removed; local_project_gids with --json says which local projects) " +
 			"and the writes to Asana that were dropped (write_dropped, with its id in outbox discarded), newest first. Only gids, times and names of fields are shown: " +
 			"read a task with task show <gid>.\n" +
 			"To watch it, run it first without --after, then pass the --after <seq> the last line gives (next_after with --json): each change comes once, none missed. " +

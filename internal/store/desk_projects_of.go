@@ -111,6 +111,94 @@ func rowProjects(ctx context.Context, q dbQuerier, action desk.Action, target, p
 	return nonNilStrings(out), nil
 }
 
+// linkedProjectsTx returns the local projects that task g, or one of its parents, is listed
+// in by reference (desk_links), sorted, each once; nil for none (Issue #319,
+// openspec/changes/archive/2026-12-22-local-project-gids design.md 4 章). Unlike taskProjectsTx, it gathers those of
+// every task on the way up (maxProjectHops of them). A local task in a local project has
+// none. The Asana task need not be in the cache.
+func linkedProjectsTx(ctx context.Context, q dbQuerier, g string) ([]string, error) {
+	hops := maxProjectHops
+	for ; gid.IsDesk(g); hops-- {
+		if hops == 0 {
+			return nil, nil
+		}
+		var project, parent string
+		err := q.QueryRowContext(ctx, "SELECT project_gid, parent_gid FROM desk_tasks WHERE gid = ?", g).Scan(&project, &parent)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && project != "") {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		g = parent
+	}
+	if g == "" || hops == 0 {
+		return nil, nil
+	}
+	real, err := resolveLocal(ctx, q, g)
+	if err != nil {
+		return nil, err
+	}
+	return queryStrings(ctx, q, linkedProjectsSQL, real, hops)
+}
+
+// linkedProjectsSQL finds the local projects listing the Asana task ?1 or one above it, ?2
+// tasks in all. A pull runs it for each task: CROSS JOIN keeps SQLite from reading
+// desk_links whole, in the order of its projects, instead of looking up the few tasks of up
+// (design 5.4).
+const linkedProjectsSQL = `WITH RECURSIVE up(gid, hop) AS (
+	VALUES(?1, 1)
+	UNION SELECT t.parent_gid, hop + 1 FROM up CROSS JOIN tasks t ON t.gid = up.gid WHERE t.parent_gid <> '' AND hop < ?2)
+	SELECT DISTINCT l.project_gid FROM up CROSS JOIN desk_links l ON l.task_gid = up.gid ORDER BY l.project_gid`
+
+// anyLinksTx reports whether any Asana task is listed in a local project by reference: when
+// none is, a pull does not look for them task by task (design 5.4).
+func anyLinksTx(ctx context.Context, q dbQuerier) (bool, error) {
+	var any bool
+	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM desk_links)").Scan(&any)
+	return any, err
+}
+
+// subjectLinkedTx is linkedProjectsTx for what an outbox entry of kind k on g is about: nil
+// for what is not a task.
+func subjectLinkedTx(ctx context.Context, q dbQuerier, k outbox.Kind, g string) ([]string, error) {
+	switch outbox.SubjectOf(k) {
+	case outbox.SubjectTask, outbox.SubjectNewTask:
+		return linkedProjectsTx(ctx, q, g)
+	}
+	return nil, nil
+}
+
+// rowLocalProjects decides the local_project_gids of an activity row (Issue #319, design 6
+// 章), as rowProjects does its projects: a task's row without a project of its own has the
+// linkedProjectsTx of the task, and a task sent those of the Asana task made. A row with
+// project (link_task and the like, a task in a local project) has none of target's.
+func rowLocalProjects(ctx context.Context, q dbQuerier, action desk.Action, target, project, sentTo string) ([]string, error) {
+	if desk.ActivityTarget(action, target, project) != desk.TargetTask {
+		return []string{}, nil
+	}
+	var out []string
+	if project == "" {
+		ps, err := linkedProjectsTx(ctx, q, target)
+		if err != nil {
+			return nil, err
+		}
+		out = ps
+	}
+	if sentTo != "" {
+		ps, err := linkedProjectsTx(ctx, q, sentTo)
+		if err != nil {
+			return nil, err
+		}
+		out = mergeSorted(out, ps)
+	}
+	return nonNilStrings(out), nil
+}
+
+// mergeSorted is a and b as one sorted list, each gid once.
+func mergeSorted(a, b []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b))))
+}
+
 // addProjects adds to out those of ps it does not have yet.
 func addProjects(out []string, ps ...string) []string {
 	for _, p := range ps {

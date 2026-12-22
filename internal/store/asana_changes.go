@@ -127,20 +127,46 @@ func changedNames(a, b taskSnap) []string {
 	return out
 }
 
+// othersEchoMargin is how much later than my last send Asana may have modified a task not
+// assigned to me for the change to still be taken as the send's echo (Issue #319, design
+// 5.1): room for the clocks of this computer and Asana (as the sync's modifiedSinceMargin).
+const othersEchoMargin = 2 * time.Minute
+
 // upsertPulledTaskTx is upsertTaskTx recording, as rec says, how the task changed. The
 // stored row is read before and after only when the task fetched or the one stored is
-// assigned to me (a full pull is not made heavier by the others).
-func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pullRecord) error {
-	var stored string
-	if err := tx.QueryRowContext(ctx, "SELECT assignee_gid FROM tasks WHERE gid = ?", t.GID).Scan(&stored); err != nil && !errors.Is(err, sql.ErrNoRows) {
+// assigned to me, or the task or one above it is listed in a local project by reference
+// (Issue #319; a full pull is not made heavier by the others). links is anyLinksTx of the
+// transaction: false looks for no reference.
+func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pullRecord, links bool) error {
+	var stored, storedParent string
+	if err := tx.QueryRowContext(ctx, "SELECT assignee_gid, parent_gid FROM tasks WHERE gid = ?", t.GID).Scan(&stored, &storedParent); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	fetched := ""
+	fetched, parent := "", ""
 	if t.Assignee != nil {
 		fetched = t.Assignee.GID
 	}
+	if t.Parent != nil {
+		parent = t.Parent.GID
+	}
 	now := recordStamp()
-	if stored != rec.me && fetched != rec.me {
+	mine := stored == rec.me || fetched == rec.me
+	var linked []string // the local projects listing it, before and (below) after
+	if links {
+		var err error
+		if linked, err = linkedProjectsTx(ctx, tx, t.GID); err != nil {
+			return err
+		}
+	}
+	compare := mine || len(linked) > 0
+	if links && !compare && parent != "" && parent != storedParent { // moved under a listed one
+		ps, err := linkedProjectsTx(ctx, tx, parent)
+		if err != nil {
+			return err
+		}
+		compare = len(ps) > 0
+	}
+	if !compare {
 		if err := upsertTaskTx(ctx, tx, t); err != nil {
 			return err
 		}
@@ -160,6 +186,13 @@ func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pull
 	if !after.exists { // (not stored after all)
 		return nil
 	}
+	if links {
+		ps, err := linkedProjectsTx(ctx, tx, t.GID)
+		if err != nil {
+			return err
+		}
+		linked = mergeSorted(linked, ps)
+	}
 	if !before.exists {
 		if after.assignee == rec.me && t.ModifiedAt.After(rec.since) {
 			projects, err := projectsOrParents(ctx, tx, t.GID, after.projects)
@@ -167,7 +200,7 @@ func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pull
 				return err
 			}
 			if err := noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: now, Op: readmodel.AsanaChangeTaskAdded,
-				TaskGID: t.GID, ProjectGIDs: projects, ModifiedAt: after.modifiedAt}); err != nil {
+				TaskGID: t.GID, ProjectGIDs: projects, LocalProjectGIDs: linked, ModifiedAt: after.modifiedAt}); err != nil {
 				return err
 			}
 		}
@@ -180,7 +213,16 @@ func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pull
 	// my own send's echo: only modified_at moved, and I sent to the task since the last
 	// pull wrote it (3 章 "自分の送信の跳ね返り")
 	echo := len(changed) == 1 && changed[0] == readmodel.ChangedOther && before.sentAt > before.pulledAt
-	if !echo {
+	if echo && !mine && !t.ModifiedAt.IsZero() {
+		// one not mine may be pulled long after the send: what came well after it is not
+		// the echo (Issue #319, design 5.1)
+		if sent, err := time.Parse(stampLayout, before.sentAt); err == nil && t.ModifiedAt.Sub(sent) > othersEchoMargin {
+			echo = false
+		}
+	}
+	// (a task not mine that is in no local project after all: an unsent set_parent keeps it
+	// away from the listed parent Asana has)
+	if !echo && (mine || len(linked) > 0) {
 		projects := after.projects
 		if len(projects) == 0 {
 			projects = before.projects
@@ -190,7 +232,7 @@ func upsertPulledTaskTx(ctx context.Context, tx *sql.Tx, t model.Task, rec *pull
 			return err
 		}
 		if err := noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: now, Op: readmodel.AsanaChangeTaskChanged,
-			TaskGID: t.GID, ProjectGIDs: projects, Changed: changed, ModifiedAt: after.modifiedAt}); err != nil {
+			TaskGID: t.GID, ProjectGIDs: projects, LocalProjectGIDs: linked, Changed: changed, ModifiedAt: after.modifiedAt}); err != nil {
 			return err
 		}
 	}
@@ -220,6 +262,10 @@ func noteAsanaChange(ctx context.Context, tx *sql.Tx, c readmodel.AsanaChange) e
 	if err != nil {
 		return err
 	}
+	locals, err := json.Marshal(nonNilStrings(c.LocalProjectGIDs))
+	if err != nil {
+		return err
+	}
 	changed, err := json.Marshal(nonNilStrings(c.Changed))
 	if err != nil {
 		return err
@@ -228,8 +274,8 @@ func noteAsanaChange(ctx context.Context, tx *sql.Tx, c readmodel.AsanaChange) e
 	if place == "" {
 		place = placeAsana
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO asana_changes(at, op, task_gid, project_gids, changed, modified_at, place, write_kind, discard_id)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.At, c.Op, c.TaskGID, string(projects), string(changed), c.ModifiedAt, place, c.WriteKind, c.DiscardID)
+	res, err := tx.ExecContext(ctx, `INSERT INTO asana_changes(at, op, task_gid, project_gids, local_project_gids, changed, modified_at, place, write_kind, discard_id)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.At, c.Op, c.TaskGID, string(projects), string(locals), string(changed), c.ModifiedAt, place, c.WriteKind, c.DiscardID)
 	if err != nil {
 		return err
 	}
@@ -260,28 +306,42 @@ func recordingMe(ctx context.Context, tx *sql.Tx) (string, error) {
 	return me, nil
 }
 
-// noteRemoved records task_removed for those of gids assigned to me (DeleteGoneTasks, in
-// its transaction, before the rows go).
+// noteRemoved records task_removed for those of gids assigned to me, or listed in a local
+// project by reference (or under one listed, Issue #319): DeleteGoneTasks, in its
+// transaction, before the rows go.
 func noteRemoved(ctx context.Context, tx *sql.Tx, gids []string) error {
 	me, err := recordingMe(ctx, tx)
 	if err != nil || me == "" {
+		return err
+	}
+	links, err := anyLinksTx(ctx, tx)
+	if err != nil {
 		return err
 	}
 	now := recordStamp()
 	for _, gid := range gids {
 		var assignee string
 		err := tx.QueryRowContext(ctx, "SELECT assignee_gid FROM tasks WHERE gid = ?", gid).Scan(&assignee)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && assignee != me) {
+		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		} else if err != nil {
 			return err
+		}
+		var linked []string
+		if links {
+			if linked, err = linkedProjectsTx(ctx, tx, gid); err != nil {
+				return err
+			}
+		}
+		if assignee != me && len(linked) == 0 {
+			continue
 		}
 		projects, err := taskProjectsTx(ctx, tx, gid) // (a subtask: its parents', design 5.2)
 		if err != nil {
 			return err
 		}
 		if err := noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: now, Op: readmodel.AsanaChangeTaskRemoved,
-			TaskGID: gid, ProjectGIDs: projects}); err != nil {
+			TaskGID: gid, ProjectGIDs: projects, LocalProjectGIDs: linked}); err != nil {
 			return err
 		}
 	}
@@ -299,8 +359,12 @@ func noteDropped(ctx context.Context, tx *sql.Tx, d Discard, place string) error
 	if err != nil {
 		return err
 	}
+	linked, err := subjectLinkedTx(ctx, tx, d.Kind, d.TaskGID)
+	if err != nil {
+		return err
+	}
 	return noteAsanaChange(ctx, tx, readmodel.AsanaChange{At: recordStamp(), Op: readmodel.AsanaChangeWriteDropped,
-		TaskGID: d.TaskGID, ProjectGIDs: projects, WriteKind: string(d.Kind), DiscardID: d.ID})
+		TaskGID: d.TaskGID, ProjectGIDs: projects, LocalProjectGIDs: linked, WriteKind: string(d.Kind), DiscardID: d.ID})
 }
 
 // projectsOrParents is projects, or when there are none (a subtask: no membership of its
@@ -334,6 +398,16 @@ func setChangesAccountTx(ctx context.Context, tx *sql.Tx, me string) error {
 	return err
 }
 
+// readLocalProjects reads a local_project_gids column: nil for none, and for one that
+// cannot be read (a mark that is only to sort the rows does not fail the read, Issue #319).
+func readLocalProjects(s string) []string {
+	var out []string
+	if err := termsafe.Unmarshal([]byte(s), &out); err != nil || len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // AsanaChangesAfter reads, as one state of the store (a read-only transaction), the rows
 // of asana_changes after id after, oldest first, at most limit of them (limit <= 0: all
 // that are kept), whether more follow, the newest id ever given and the newest id no
@@ -341,7 +415,7 @@ func setChangesAccountTx(ctx context.Context, tx *sql.Tx, me string) error {
 func (s *Store) AsanaChangesAfter(ctx context.Context, after int64, limit int) (readmodel.AsanaChangesPage, error) {
 	var out readmodel.AsanaChangesPage
 	err := s.deskRead(ctx, func(tx *sql.Tx) error {
-		q := `SELECT id, at, op, task_gid, project_gids, changed, modified_at, place, write_kind, discard_id
+		q := `SELECT id, at, op, task_gid, project_gids, local_project_gids, changed, modified_at, place, write_kind, discard_id
 			FROM asana_changes WHERE id > ? ORDER BY id ASC`
 		args := []any{after}
 		if limit > 0 {
@@ -355,11 +429,12 @@ func (s *Store) AsanaChangesAfter(ctx context.Context, after int64, limit int) (
 		defer rows.Close()
 		for rows.Next() {
 			var c readmodel.AsanaChange
-			var projects, changed string
-			if err := rows.Scan(&c.ID, &c.At, &c.Op, &c.TaskGID, &projects, &changed, &c.ModifiedAt, &c.Place,
+			var projects, locals, changed string
+			if err := rows.Scan(&c.ID, &c.At, &c.Op, &c.TaskGID, &projects, &locals, &changed, &c.ModifiedAt, &c.Place,
 				&c.WriteKind, &c.DiscardID); err != nil {
 				return err
 			}
+			c.LocalProjectGIDs = readLocalProjects(locals)
 			if err := termsafe.Unmarshal([]byte(projects), &c.ProjectGIDs); err != nil {
 				return err
 			}

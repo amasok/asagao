@@ -14,7 +14,7 @@ import (
 // name or gid (watch・local activity・task changes --project, list_local_activity・
 // list_task_changes projects), resolve them once with ResolveActivityProjects and pass the
 // gids as LocalActivityInput.Projects / AsanaChangesInput.Projects. A row is kept when one
-// of its project gids is one of them.
+// of its project gids, or of the local projects listing its task (Issue #319), is one of them.
 
 // The limits of the projects given (design 10 章).
 const (
@@ -75,6 +75,12 @@ func (q Query) resolveActivityProject(ctx context.Context, arg string) (string, 
 		return "", err
 	}
 	return arg, nil
+}
+
+// rowIn says whether a row of projects, listed in locals by reference (Issue #319), is one
+// of want's (always, when want is empty).
+func rowIn(projects, locals, want []string) bool {
+	return inProjects(projects, want) || inProjects(locals, want)
 }
 
 // inProjects says whether one of gids is one of want (always, when want is empty).

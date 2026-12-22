@@ -33,6 +33,8 @@ func projectsStore(t *testing.T) (*Server, string) {
 	for _, q := range []string{
 		`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids) VALUES('2026-12-15T00:00:00Z', 'tui', 'update_task', 'desk:t', 'x', 'SECRET-NAME', '["x"]')`,
 		`INSERT INTO asana_changes(at, op, task_gid, project_gids) VALUES('2026-12-16T09:05:01Z', 'task_changed', '1', '["x"]')`,
+		`INSERT INTO asana_changes(at, op, task_gid, project_gids, local_project_gids) VALUES('2026-12-16T09:05:02Z', 'task_changed', '2', '["x"]', '["` + g + `"]')`,
+		`INSERT INTO asana_changes(at, op, task_gid, project_gids) VALUES('2026-12-16T09:05:03Z', 'task_changed', '3', '["x"]')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -82,10 +84,7 @@ func TestAttackProjectsArgument(t *testing.T) {
 			}
 		}
 		// the edges taken: 10 of one gid, empty list, null
-		edges := map[string]any{"empty list": []string{}, "null": nil}
-		if tool == "list_local_activity" { // (task changes are Asana's: a local project is refused)
-			edges["ten"] = ten
-		}
+		edges := map[string]any{"empty list": []string{}, "null": nil, "ten": ten}
 		for name, projects := range edges {
 			if res := call(t, cs, tool, map[string]any{"projects": projects}, nil); res.IsError {
 				t.Errorf("%s %s: %s", tool, name, toolError(res))
@@ -105,9 +104,18 @@ func TestAttackProjectsNarrowsAndNoLeak(t *testing.T) {
 	if len(p.Items) != 1 || p.Items[0].Op != "create_project" || p.NextAfter != 2 {
 		t.Errorf("local: %+v, want create_project only, next_after 2", p)
 	}
-	// task changes are Asana's: the local project is refused
-	if res := call(t, cs, "list_task_changes", map[string]any{"after": 0, "projects": []string{g}}, nil); !res.IsError {
-		t.Error("list_task_changes took a local-only project")
+	// a local project keeps the changes of the tasks it lists by reference (Issue #319)
+	var c app.AsanaChangesPage
+	mustCall(t, cs, "list_task_changes", map[string]any{"after": 0, "projects": []string{g}}, &c)
+	if len(c.Items) != 1 || c.Items[0].TaskGID != "2" || len(c.Items[0].LocalProjectGIDs) != 1 ||
+		c.Items[0].LocalProjectGIDs[0] != g || c.NextAfter != 3 {
+		t.Errorf("changes: %+v, want the listed task's only, next_after 3", c)
+	}
+	// and the hook still asks for it, narrowed to a local project or not (Asana's tasks)
+	for _, in := range []map[string]any{{}, {"projects": []any{g}}} {
+		if AllowLocalOnlyCall("asagao", ToolPrefix{}, "mcp__asagao__list_task_changes", in) {
+			t.Errorf("the hook allows list_task_changes with %v", in)
+		}
 	}
 	for _, tool := range []string{"list_local_activity", "list_task_changes"} {
 		res := call(t, cs, tool, map[string]any{"projects": []string{"SECRET-PROJECT"}}, nil)

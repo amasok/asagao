@@ -129,8 +129,8 @@ func activityLine(l i18n.Lang, it usecase.LocalActivityItem, loc *time.Location)
 
 // The --project flag of local activity, task changes and watch (Issue #292, design 6 章).
 const (
-	projectFlagUsage = "Show only the changes of this project (name or gid; Asana's or a local-only one); repeat it for any of several (at most 10)"
-	projectFlagLong  = "--project <name or gid> (repeat it, at most 10) shows only the changes of those projects (their tasks and subtasks); a name both Asana and " +
+	projectFlagUsage = "Show only the changes of this project (name or gid; Asana's, or a local-only one with the Asana tasks it lists); repeat it for any of several (at most 10)"
+	projectFlagLong  = "--project <name or gid> (repeat it, at most 10) shows only the changes of those projects (their tasks and subtasks, and for a local project the Asana tasks it lists by reference); a name both Asana and " +
 		"the local-only data have is Asana's (give the gid for the other). With --after, next_after goes past the changes left out: " +
 		"a read may show fewer than --limit and still have more."
 )

@@ -144,6 +144,10 @@ var undoNewestMigration = map[int][]string{
 	45: { // the lane of who wrote an activity row (Issue #315)
 		"ALTER TABLE desk_activity DROP COLUMN lane",
 	},
+	46: { // the local projects listing a row's task (Issue #319)
+		"ALTER TABLE asana_changes DROP COLUMN local_project_gids",
+		"ALTER TABLE desk_activity DROP COLUMN local_project_gids",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

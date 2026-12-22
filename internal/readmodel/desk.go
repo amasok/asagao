@@ -351,6 +351,9 @@ type DeskActivity struct {
 	// ProjectGIDs are the projects the row is of, decided when it was written (Issue #292,
 	// design 5.1): never nil once read; a row from before them has [ProjectGID] (or []).
 	ProjectGIDs []string `json:"project_gids"`
+	// LocalProjectGIDs are the local projects (desk:) listing the row's Asana task, or one
+	// above its task, by reference, decided when it was written (Issue #319); nil for none.
+	LocalProjectGIDs []string `json:"local_project_gids,omitempty"`
 	// SentTo is where a send went (the Asana or GitHub gid made), "" for none.
 	SentTo string `json:"sent_to,omitempty"`
 	// ApprovalID and ApprovalKind are an approval's row's (desk.ActionApprovalSent, …).
