@@ -162,6 +162,7 @@ var (
 	tChatDryRun     = i18n.New("--dry-run なので会話には残しません", "--dry-run: not kept in a conversation")
 	tChatNone       = i18n.New("会話はありません", "no conversations")
 	tChatTurns      = i18n.New("%d 回", "%d turns")
+	tChatMarked     = i18n.New("印の %d 件", "%d marked")
 	tChatTurnHead   = i18n.New("── %d 回目 (%s、%s) ──", "── turn %d (%s, %s) ──")
 	tChatQuestion   = i18n.New("質問:", "Question:")
 	tChatAnswer     = i18n.New("答え:", "Answer:")

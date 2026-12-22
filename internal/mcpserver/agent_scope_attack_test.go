@@ -20,6 +20,8 @@ func TestAttackAskScopeArguments(t *testing.T) {
 		"scope with a newline":     {"ask_task", map[string]string{"task": "t1", "question": "q", "scope": "tree\nproject"}},
 		"scope list":               {"ask_task", map[string]string{"task": "t1", "question": "q", "scope": "task,tree"}},
 		"scope project":            {"ask_task", map[string]string{"task": "t1", "question": "q", "scope": "project"}},
+		"scope marked":             {"ask_task", map[string]string{"task": "t1", "question": "q", "scope": "marked"}},
+		"marked tasks":             {"ask_task", map[string]string{"task": "marked:t1,t2", "question": "q"}},
 		"tree on a GitHub task":    {"ask_task", map[string]string{"task": "gh:PVTI_x", "question": "q", "scope": "tree"}},
 		"tree on no task":          {"ask_task", map[string]string{"question": "q", "scope": "tree"}},
 		"tree on an unknown task":  {"ask_task", map[string]string{"task": "999999", "question": "q", "scope": "tree"}},

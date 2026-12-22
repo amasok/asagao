@@ -18,19 +18,26 @@ const (
 	MaxAgentChatQuestion = 2000 * 4
 )
 
+// AgentChatMarked is the scope of a conversation about several marked tasks (Issue #326):
+// only the TUI starts and goes on with one.
+const AgentChatMarked = "marked"
+
 // AgentChatTurnIn is a turn to add: to conversation ChatID ("" starts one), or to a new
 // one with ID NewID of Scope and TargetGID when that one is gone or full.
 type AgentChatTurnIn struct {
 	ChatID, NewID string
-	Scope         string
-	TargetGID     string
-	TargetName    string
-	Agent         string
-	By            string
-	Question      string
-	Answer        string
-	Truncated     bool
-	TookMS        int64
+	// Scope is task, tree, project or AgentChatMarked; TargetGID is then
+	// domain/agentchat.MarkedTarget of MarkedGIDs.
+	Scope      string
+	TargetGID  string
+	MarkedGIDs []string
+	TargetName string
+	Agent      string
+	By         string
+	Question   string
+	Answer     string
+	Truncated  bool
+	TookMS     int64
 	// MaxTurns is the most turns of a conversation (0: MaxAgentChatTurns).
 	MaxTurns int
 }
@@ -51,15 +58,17 @@ type AgentChatAdded struct {
 
 // AgentChatSummary is a conversation in the list.
 type AgentChatSummary struct {
-	ID         string `json:"id"`
-	Scope      string `json:"scope"`
-	TargetGID  string `json:"target_gid"`
-	TargetName string `json:"target_name"`
-	Agent      string `json:"agent"`
-	CreatedBy  string `json:"created_by"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
-	Turns      int    `json:"turns"`
+	ID        string `json:"id"`
+	Scope     string `json:"scope"` // task, tree, project, or AgentChatMarked
+	TargetGID string `json:"target_gid"`
+	// MarkedGIDs are the tasks of AgentChatMarked, as they were when it started.
+	MarkedGIDs []string `json:"marked_gids,omitempty"`
+	TargetName string   `json:"target_name"`
+	Agent      string   `json:"agent"`
+	CreatedBy  string   `json:"created_by"`
+	CreatedAt  string   `json:"created_at"`
+	UpdatedAt  string   `json:"updated_at"`
+	Turns      int      `json:"turns"`
 	// FirstQuestion is the first turn's question (what the conversation is about).
 	FirstQuestion string `json:"first_question"`
 	// LastQuestion is the last turn's question (the TUI's list of conversations). Not in

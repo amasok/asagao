@@ -112,8 +112,20 @@ var (
 	tAskProposalsTaskDefault = i18n.New("、省けば質問の相手のタスク", "; leave it out for the task asked about")
 	tAskProposalsProjParent  = i18n.New("のタスクかセクション、省けば先頭のセクション", ": a task or a section; leave it out for the first section")
 	tAskProposalsProjTarget  = i18n.New("、省けばプロジェクトにメモのタスクを作る", "; leave it out for a task of its own in the project")
+	tAskProposalsMarked      = i18n.New("。必ず書く", "; always write it")
 	tAskSectionTask          = i18n.New("タスク", "Task")
 	tAskSectionMaterial      = i18n.New("材料", "Material")
+
+	// A question about several marked tasks (Issue #326, ask_marked.go).
+	tAskIntroMarked    = i18n.New("あなたは、いくつかの Asana のタスクについての質問に答えます。\n", "You answer a question about several Asana tasks.\n")
+	tAskHeadingsMarked = i18n.New("\n## 質問\n%s\n%s\n## 材料 (印の %d 件)\n<<<%s\n", "\n## Question\n%s\n%s\n## Material (%d marked tasks)\n<<<%s\n")
+	tAskMarkedTask     = i18n.New("## タスク %d/%d\n", "## Task %d/%d\n")
+	tAskMarkedMax      = i18n.New("印のタスクについて頼めるのは %d 件までです (いま %d 件)", "a question can be about at most %d marked tasks (%d now)")
+	tAskMarkedNone     = i18n.New("頼むタスクに印がありません", "no task is marked to ask about")
+	tAskMarkedGone     = i18n.New("渡したタスクが、どれもキャッシュにありません", "none of the tasks asked about is in the cache any more")
+	tProposalBodyLong  = i18n.New("本文は %d 文字までです (いま %d 文字)", "a text is up to %d characters (%d now)")
+	tProposalBodyEmpty = i18n.New("メモの本文が空です", "the note is empty")
+	tProposalNoPlace   = i18n.New("どのタスクの下か書かれていません", "it does not say which task it goes under")
 
 	// The end of what a proposal made (design-proposals.md 2 章): also what a reservation
 	// left without its gid is matched by (design.md 4 章), with the " (" of the date after

@@ -1065,4 +1065,12 @@ ALTER TABLE desk_activity ADD COLUMN comment_gid TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE desk_comments ADD COLUMN reply_waived_at TEXT NOT NULL DEFAULT '';
 `,
+	// 49: the tasks of a conversation about several marked ones (Issue #326,
+	// openspec/changes/tui-verbs design-5.md 1 章): a JSON list of gids, sorted; [] for the
+	// others, and every conversation from before. The scope of such a row is 'task' (the
+	// CHECK takes no other name) and its target_gid domain/agentchat.MarkedTarget; the scope
+	// read is readmodel.AgentChatMarked (agentchat.go).
+	`
+ALTER TABLE agent_chats ADD COLUMN marked_gids TEXT NOT NULL DEFAULT '[]';
+`,
 }

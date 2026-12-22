@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -148,9 +149,12 @@ func (p *Proposals) material(ctx context.Context, ch readmodel.AgentChat) (AskMa
 
 func (p *Proposals) makeMaterial(ctx context.Context, ch readmodel.AgentChat) (AskMaterial, error) {
 	in := AskInput{Scope: AskScope(ch.Scope), Question: "?", For: AskForCommand}
-	if in.Scope == AskScopeProject {
+	switch in.Scope {
+	case AskScopeProject:
 		in.Project = ch.TargetGID
-	} else {
+	case AskScopeMarked: // the tasks that are left are the material
+		in.Marked = ch.MarkedGIDs
+	default:
 		in.Task = ch.TargetGID
 	}
 	res, err := p.Query.AskText(ctx, p.Lang, in)
@@ -188,6 +192,8 @@ func (p *Proposals) check(ctx context.Context, ch readmodel.AgentChat, t readmod
 		switch {
 		case err != nil:
 			st.Reason = tProposalNoMaterial.F(p.Lang, out.MaterialErr)
+		case pr.Place == "" && (ch.Scope == string(AskScopeMarked) || agentchat.IsMarkedTarget(ch.TargetGID)):
+			st.Reason = tProposalNoPlace.In(p.Lang) // none of the marked tasks is the default
 		case pr.Place == "":
 			st.Placeable, st.PlaceGID, st.PlaceName = true, ch.TargetGID, ch.TargetName
 		case tasks[pr.Place]:
@@ -301,6 +307,43 @@ type ApplyInput struct {
 	// longer than a name is not cut to one). One that comes out empty is not taken. The
 	// proposal is still marked in applied by its own hash.
 	Names map[int]string
+	// Bodies are the texts the user wrote again (the editor of the TUI's e, openspec/changes/
+	// tui-verbs design-5.md 3 章), by the proposal's number, whole: a subtask's notes, a
+	// memo's text (then Names is not looked at). Cleaned as the block's (agentchat.Clean);
+	// one longer than agentchat.MaxText characters, or a memo's that comes out empty, is
+	// refused before anything is made (never cut: the user wrote it). The end line is added
+	// to it, and applied keeps the proposal's own hash, as for Names.
+	Bodies map[int]string
+}
+
+// CheckBody is a text the user wrote for a proposal of kind, as it is kept: refused when
+// it is too long, or empty for a memo (a subtask may have no notes).
+func CheckBody(kind agentchat.Kind, body string) (string, error) {
+	body = strings.TrimSpace(agentchat.Clean(body))
+	if n := utf8.RuneCountInString(body); n > agentchat.MaxText {
+		return "", i18n.Errorf(tProposalBodyLong, agentchat.MaxText, n)
+	}
+	if body == "" && kind == agentchat.KindMemo {
+		return "", i18n.Errorf(tProposalBodyEmpty)
+	}
+	return body, nil
+}
+
+// rewritten is st with the name and the text the user wrote (in.Names, in.Bodies).
+func rewritten(st ProposalState, in ApplyInput) (ProposalState, error) {
+	body, ok := in.Bodies[st.N]
+	if !ok {
+		return renamed(st, in.Names), nil
+	}
+	body, err := CheckBody(st.Kind, body)
+	if err != nil {
+		return st, err
+	}
+	if st.Kind != agentchat.KindMemo {
+		st = renamed(st, in.Names)
+	}
+	st.Text = body
+	return st, nil
 }
 
 // renamed is st with the name the user wrote (ApplyInput.Names), if any.
@@ -375,7 +418,12 @@ func (p *Proposals) Apply(ctx context.Context, in ApplyInput) (ApplyResult, erro
 			refused = append(refused, ProposalNotMade{N: n, Reason: why})
 			continue
 		}
-		todo = append(todo, renamed(st, in.Names))
+		wrote, err := rewritten(st, in)
+		if err != nil {
+			refused = append(refused, ProposalNotMade{N: n, Reason: i18n.Message(p.Lang, err)})
+			continue
+		}
+		todo = append(todo, wrote)
 	}
 	if in.Strict && len(refused) > 0 {
 		return ApplyResult{}, p.refusedErr(refused)
@@ -539,6 +587,9 @@ const memoNameChars = 40
 
 // make makes proposal st (design-proposals.md 2 章).
 func (p *Proposals) make(ctx context.Context, tp TurnProposals, st ProposalState, day string) (ProposalMade, error) {
+	if st.PlaceGID == "" || agentchat.IsMarkedTarget(st.PlaceGID) {
+		return ProposalMade{}, i18n.Errorf(tProposalNoPlace)
+	}
 	footer := p.footer(tp, st, day)
 	project := tp.Chat.Scope == string(AskScopeProject)
 	made := ProposalMade{N: st.N, Kind: st.Kind, Name: st.Name, PlacedOn: st.PlaceGID}
