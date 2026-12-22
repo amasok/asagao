@@ -61,6 +61,13 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 			VALUES(?, ?, ?, ?, ?, ?)`, g, task, textMD, w.at, w.by, w.at); err != nil {
 			return err
 		}
+		if w.by != desk.ByTUI {
+			// An agent writes again: the task awaits a reply though its clock is behind the
+			// comment that needed none, which awaitingQuery would still take as the last.
+			if _, err := w.exec("UPDATE desk_comments SET reply_waived_at = '' WHERE task_gid = ? AND reply_waived_at <> ''", task); err != nil {
+				return err
+			}
+		}
 		return w.logRow(activityRow{action: desk.ActionAddComment, target: at.target, project: at.project, name: at.name, comment: g})
 	})
 	if err != nil {

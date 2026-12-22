@@ -37,7 +37,7 @@ func TestAttackApprovalRowNamesAsanasSection(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("no row:\n%s", h.screen())
 	}
-	if got := h.m.approvalName(h.m.apv.items[i]); got == fake {
+	if got := h.m.approvalName(h.m.apv.items[i]); got != real {
 		t.Errorf("the row is named with the agent's new name %q, not Asana's %q", got, real)
 	}
 }

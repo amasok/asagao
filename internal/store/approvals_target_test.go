@@ -37,6 +37,25 @@ func TestApprovalTargetIsAsanasName(t *testing.T) {
 	}
 }
 
+// So is a section, renamed by two agents one after the other: its name before the first.
+func TestApprovalTargetOfRenames(t *testing.T) {
+	s := newTestStore(t)
+	for _, id := range []string{apvA, apvB} {
+		must(t, s.RenameSectionLocal(asQueue(id, "rename_section"), "s1", "消してよい "+id[len(id)-1:], testNow))
+		sealed(t, s, id)
+	}
+	items, err := s.ListApprovals(context.Background(), false)
+	must(t, err)
+	if len(items) != 2 {
+		t.Fatalf("%d approvals", len(items))
+	}
+	for _, it := range items {
+		if it.Target != "家具" {
+			t.Errorf("%s: a section named %q", it.ID, it.Target)
+		}
+	}
+}
+
 // A due date is left out of a change of a task that has a start date: the task keeps the due
 // date it has, so nothing is cleared (it was refused as if the due date alone were).
 func TestEditLeavesOutDueOfTaskWithStart(t *testing.T) {

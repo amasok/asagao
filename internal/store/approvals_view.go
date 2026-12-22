@@ -127,6 +127,10 @@ func (s *Store) asanaNameOf(ctx context.Context, op Op) (name, where string, err
 	}
 	if f, ok := fields["name"]; ok {
 		name, _ = f.Base.(string)
+	} else if n, ok, err := awaitingRename(ctx, s.db, op.TaskGID); err != nil {
+		return "", "", err
+	} else if ok {
+		name = n
 	}
 	err = s.db.QueryRowContext(ctx, `SELECT p.name FROM task_memberships m JOIN projects p ON p.gid = m.project_gid
 		WHERE m.task_gid = ? ORDER BY p.name LIMIT 1`, op.TaskGID).Scan(&where)
@@ -134,6 +138,25 @@ func (s *Store) asanaNameOf(ctx context.Context, op Op) (name, where string, err
 		err = nil
 	}
 	return termsafe.String(name), termsafe.String(where), err
+}
+
+// awaitingRename is the name that gid (a section: not a task, awaitingFields) had before the
+// entries awaiting approval that rename it: the oldest one's base (ok false: none).
+func awaitingRename(ctx context.Context, q dbQuerier, gid string) (name string, ok bool, err error) {
+	ops, err := opsWhere(ctx, q, nil, "task_gid = ? AND approval_id <> '' AND state = ? AND kind NOT IN (?, ?)",
+		gid, outbox.StateAwaitingApproval, OpUpdateTask, OpSetCustomField)
+	if err != nil {
+		return "", false, err
+	}
+	for _, op := range ops { // (in the order they were queued)
+		if _, renames := outbox.PayloadFields(op)["name"]; !renames {
+			continue
+		}
+		if n, ok := op.Base["name"].(string); ok {
+			return n, true, nil
+		}
+	}
+	return "", false, nil
 }
 
 // ApprovalOutside returns what is not approval id's but would go with it when it is
