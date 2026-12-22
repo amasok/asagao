@@ -8,7 +8,7 @@ import (
 // The overlays share one slot: opening one closes the one before, and closing one that
 // is no longer open leaves the one opened meanwhile alone.
 func TestOverlaySlotIsExclusive(t *testing.T) {
-	kinds := []overlayKind{overlayMenu, overlayHelp, overlayOutbox, overlayStatuses, overlayOverview, overlayGoals}
+	kinds := []overlayKind{overlayMenu, overlayHelp, overlayWaiting, overlayStatuses, overlayOverview, overlayGoals}
 	for _, a := range kinds {
 		for _, b := range kinds {
 			if a == b {

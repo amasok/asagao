@@ -102,7 +102,7 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 		}
 		return nil
 	}
-	if len(m.list.marked) == 0 || m.keyContext() != ctxList {
+	if len(m.list.marked) == 0 || m.keyContext() != ctxList || m.showing(overlayWaiting) {
 		return nil
 	}
 	var out []readmodel.TaskSummary

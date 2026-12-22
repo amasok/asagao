@@ -36,7 +36,9 @@ type actWindow struct {
 	inDetail bool
 	// hung: a local subtask of the ⌂ tab: it stays under its task, or goes elsewhere whole
 	hung bool
-	pull *readmodel.PullDetail // windowOut: the pull request chosen, which o opens
+	// waiting: opened on a row of what waits (waiting.go), not on the list's
+	waiting bool
+	pull    *readmodel.PullDetail // windowOut: the pull request chosen, which o opens
 
 	cursor, top int
 	search      pickerSearch
@@ -213,6 +215,12 @@ func (m *Model) pruneAct() {
 		w.tasks = stillShown(w.tasks, m.shownTasks())
 	case w.inDetail:
 		if m.detail.task == nil {
+			w.tasks = nil
+		}
+	case w.waiting:
+		if t := m.waitingTaskOf(w.tasks[0].GID); t != nil && m.showing(overlayWaiting) {
+			w.tasks[0] = *t
+		} else {
 			w.tasks = nil
 		}
 	default:

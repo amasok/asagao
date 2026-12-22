@@ -220,7 +220,7 @@ func (m *Model) copyReady() bool {
 
 // copyReadyInSidebar: y works in the sidebar on a project (Asana's, GitHub's or a local one).
 func (m *Model) copyReadyInSidebar() bool {
-	if m.focus != paneSidebar || m.inDetail() || len(m.scopes) == 0 {
+	if !m.inSidebar() || m.inDetail() || len(m.scopes) == 0 {
 		return false
 	}
 	sc := m.currentScope()
@@ -240,7 +240,7 @@ func (m *Model) copyTargetNow() (copyTarget, bool) {
 		}
 		return t, true
 	}
-	if m.focus == paneSidebar && !m.inDetail() {
+	if m.inSidebar() && !m.inDetail() {
 		return copyTarget{}, false
 	}
 	task := m.actionTask()

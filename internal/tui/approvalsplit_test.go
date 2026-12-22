@@ -162,7 +162,7 @@ func TestApprovalPreviewTriggers(t *testing.T) {
 	if p := h.previewLoaded("j"); p.id != tuiApvID2 {
 		t.Errorf("j: preview of %s", p.id)
 	}
-	h.key("tab", "tab")
+	h.key("tab", "tab", "tab", "tab")
 	h.previewLoaded("tab back")
 	// read again: its fingerprint changed, so it is read again
 	items := append([]readmodel.ApprovalItem(nil), h.m.apv.items...)

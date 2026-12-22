@@ -31,31 +31,16 @@ type awaitingItem struct {
 // awaitingRows are the rows of 返事待ち: each task, the newest question first, with the
 // head of the agent's comment under it; a note when there is none (in l).
 func awaitingRows(ctx context.Context, l i18n.Lang, st *app.UseCases) ([]row, error) {
-	q := st.Query()
-	aw, err := q.AwaitingReplies(ctx)
+	items, err := awaitingItems(ctx, st) // (waiting.go)
 	if err != nil {
 		return nil, err
 	}
 	var rows []row
-	if len(aw) > 0 {
-		res, err := q.ListTasksNoted(ctx, app.TaskList{Filter: readmodel.TaskFilter{AwaitingReply: true}})
-		if err != nil {
-			return nil, err
-		}
-		by := make(map[string]readmodel.AwaitingReply, len(aw))
-		for _, a := range aw {
-			by[a.TaskGID] = a
-		}
-		for _, t := range res.Tasks {
-			a, ok := by[t.GID]
-			if !ok { // (answered between the two reads)
-				continue
-			}
-			it := &awaitingItem{task: t, reply: a}
-			rows = append(rows, row{awaiting: it})
-			if a.Text != "" {
-				rows = append(rows, row{awaiting: it, awaitingText: true})
-			}
+	for i := range items {
+		it := &items[i]
+		rows = append(rows, row{awaiting: it})
+		if it.reply.Text != "" {
+			rows = append(rows, row{awaiting: it, awaitingText: true})
 		}
 	}
 	if len(rows) == 0 {

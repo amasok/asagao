@@ -200,7 +200,7 @@ type (
 // startAskPrompt opens the question's prompt (space .): for the task chosen, or in the
 // sidebar for the project chosen there (its scope fixed).
 func (m *Model) startAskPrompt() tea.Cmd {
-	if m.focus == paneSidebar && !m.inDetail() {
+	if m.inSidebar() && !m.inDetail() {
 		sc := m.currentScope()
 		if sc.kind != scopeProject || sc.project == "" || sc.gh != nil || app.OnGitHub(sc.project) {
 			if sc.gh != nil {
@@ -230,7 +230,7 @@ func (m *Model) askReady() bool {
 // askReadyInSidebar: space . works in the sidebar on a project (not GitHub's).
 func (m *Model) askReadyInSidebar() bool {
 	sc := m.currentScope()
-	return m.focus == paneSidebar && !m.inDetail() && sc.kind == scopeProject && sc.project != "" && sc.gh == nil
+	return m.inSidebar() && !m.inDetail() && sc.kind == scopeProject && sc.project != "" && sc.gh == nil
 }
 
 // askTaskTarget is task t asked about in scope; its project is its first one (a local-only

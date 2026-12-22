@@ -6,13 +6,11 @@ import "github.com/amasok/asagao/internal/i18n"
 var (
 	tApvHeadAwaiting = i18n.New("⏳ 承認待ち %d", "⏳ awaiting approval %d")
 	tApvHeadHeld     = i18n.New("・保留 %d", " · held %d")
-	tApvTabs         = i18n.New("承認待ち (%d)    未送信 (%d)    [tab で切り替え]", "Awaiting approval (%d)    Unsent (%d)    [tab switches]")
 	tApvEmpty        = i18n.New("承認待ちはありません", "Nothing awaits approval")
 
 	// the approvals filtered by lane (approvallane.go, Issue #303)
-	tApvTabsLane      = i18n.New("承認待ち (%d/%d)    未送信 (%d)    %s", "Awaiting approval (%d/%d)    Unsent (%d)    %s")
-	tApvLaneBand      = i18n.New("%s で絞っています · ほかに %d 件  n 切り替え", "%s only · %d more  n switches")
-	tApvLaneEmpty     = i18n.New("%s の承認待ちはありません · ほかに %d 件 (n で切り替え)", "Nothing awaits approval in %s · %d more (n switches)")
+	tApvLaneBand      = i18n.New("%s で絞っています · ほかに %d 件  %s 切り替え", "%s only · %d more  %s switches")
+	tApvLaneEmpty     = i18n.New("%s の承認待ちはありません · ほかに %d 件 (%s で切り替え)", "Nothing awaits approval in %s · %d more (%s switches)")
 	tApvLaneOf        = i18n.New("レーン %s", "lane %s")
 	tApvNoLane        = i18n.New("レーンなし", "no lane")
 	tApvAllLanes      = i18n.New("全部", "All")
@@ -23,7 +21,7 @@ var (
 	tApvLaneMoved     = i18n.New("絞りを %s に変えました", "The filter is now %s")
 	tApvMetaLane      = i18n.New("レーン %s   ", "Lane %s   ")
 	tApvWaitsLane     = i18n.New(" · レーン %s", " · lane %s")
-	tApvWaitsHidden   = i18n.New(" · n で全部を出す", " · n shows all")
+	tApvWaitsHidden   = i18n.New(" · %s で全部を出す", " · %s shows all")
 
 	// the approvals' section split in two (openspec tui-charm design-1.md)
 	tApvPreviewHead = i18n.New("変更の中身  %s", "Change  %s")
@@ -49,7 +47,6 @@ var (
 	tApvFootScroll   = i18n.New("中身を送る", "scroll the change")
 	tApvFootFull     = i18n.New("全画面", "full screen")
 	tApvFootShow     = i18n.New("中身", "show")
-	tApvFootUnsent   = i18n.New("未送信", "unsent")
 	tApvStateSending = i18n.New("送信中", "sending")
 	tApvStateHeld    = i18n.New("保留", "held")
 	tApvStateFailed  = i18n.New("失敗", "failed")

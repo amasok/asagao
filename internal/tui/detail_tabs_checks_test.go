@@ -672,12 +672,7 @@ func TestLocalTabMovesTheSubtask(t *testing.T) {
 func TestLocalTabFromAwaiting(t *testing.T) {
 	t.Parallel()
 	h, st := detailJa(t, 160, 40)
-	h.openScopeKind(scopeDeskAwaiting)
-	i := slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.awaiting != nil && r.awaiting.task.GID == "login" })
-	if i < 0 {
-		t.Fatalf("not there:\n%s", h.screen())
-	}
-	h.m.list.cursor = i
+	h.openReply("login")
 	h.key("enter")
 	if !h.m.localFocused() || h.m.anchorView.gid != "login" {
 		t.Fatalf("not on its ⌂ tab:\n%s", h.screen())
@@ -688,15 +683,6 @@ func TestLocalTabFromAwaiting(t *testing.T) {
 	a, err := st.DeskAnchored(context.Background(), "login", 50)
 	if err != nil || len(a.Subtasks) != 4 {
 		t.Errorf("%d subtasks, %v, %q", len(a.Subtasks), err, h.m.status)
-	}
-	h.key("esc")
-	if h.m.writing() {
-		h.key("esc")
-	}
-	h.showTab(tabFields)
-	h.key("a")
-	if s := h.screen(); !strings.Contains(s, "[サブタスク]") || strings.Contains(s, "置く場所  返事待ち") {
-		t.Errorf("a on 項目 (⌂ 返事待ち is no place for a task):\n%s", s)
 	}
 }
 

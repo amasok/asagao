@@ -399,8 +399,9 @@ type Model struct {
 	headLostAt    time.Time
 	sendAfterEdit *deskChoice
 	outboxView    outboxScreen
-	apv           approvalUI // the approvals of the agents' writes (approval.go)
-	wk            *webKeys   // the passkeys' screen over the outbox overlay (P, webkeys.go)
+	waiting       waitingScreen // (waiting.go)
+	apv           approvalUI    // the approvals of the agents' writes (approval.go)
+	wk            *webKeys      // the passkeys' screen over the outbox overlay (P, webkeys.go)
 	statusView    statusScreen
 	pullView      pullScreen      // a pull request's reviews (pulls.go)
 	anchorView    anchorScreen    // what hangs on an Asana task (anchor.go)
@@ -1101,6 +1102,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	m.desk.awaiting = msg.awaiting
 	m.desk.waitingAgents = msg.waitingAgents
 	m.setProjects(msg.projects, msg.deskProjects, msg.deskOn, msg.ghProjects)
+	m.chooseTab(0) // (the counts of its tabs are known now)
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
 			m.scopes[i].open = msg.placed[s.project]
@@ -1326,8 +1328,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return model, cmd
 	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
 		return m.handlePickerKey(msg)
-	case m.showing(overlayOutbox):
-		return m.handleOutboxKey(key)
+	case m.waitingTakes():
+		return m.handleWaitingKey(key)
 	case m.showing(overlayStatuses):
 		return m.handleStatusKey(key)
 	case m.showing(overlayPullReviews):
@@ -1442,6 +1444,12 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "G", "end":
 			return m, m.moveScope(len(m.scopes))
 		case "enter", "l", "right":
+			switch m.currentScope().kind { // (tabs of what waits: waiting.go)
+			case scopeDeskAwaiting:
+				return m, m.openWaitingAt(sectionReplies)
+			case scopeDeskWaitingAgents:
+				return m, m.openWaitingAt(sectionAgents)
+			}
 			m.focus = paneList
 		default:
 			page := m.sidebarRows()
@@ -1615,11 +1623,18 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
-		// (always, under 手元の動き: a line that came and went would move the cursor)
-		scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
-		// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
-		scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
-		scopes = append(scopes, m.anchorScopes()...)
+		if !m.verbs() { // (in verbs they are tabs of what waits: waiting.go)
+			// (always, under 手元の動き: a line that came and went would move the cursor)
+			scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
+			// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
+			scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
+		}
+		for _, s := range m.anchorScopes() {
+			if m.verbs() && s.kind == scopeDeskProgress && current.kind != s.kind { // (only while it is open: goProgress)
+				continue
+			}
+			scopes = append(scopes, s)
+		}
 		for _, p := range deskPs {
 			if p.Archived { // (as Asana's archived projects are not listed)
 				continue

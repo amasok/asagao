@@ -404,7 +404,6 @@ var (
 	tFootOutboxTheirs   = i18n.New("%s を採用", "take %s's")
 	tFootOutboxCancel   = i18n.New("取り消し", "cancel")
 	tFootOutboxRetry    = i18n.New("再送", "resend")
-	tFootOutboxApv      = i18n.New("承認待ち", "approvals")
 	tOutboxEmpty        = i18n.New("未送信の変更はありません", "No unsent changes")
 	tOutboxDiscards     = i18n.New("最近破棄した変更（Asana で削除されていたもの・初期化で消したもの・Asana が受け付けずローカルに戻したもの・理由付きで取りやめたもの。書いた内容は下に全文があります）", "Changes dropped lately (deleted in Asana, cleared by a reset, refused by Asana and put back, or withdrawn with the reason; what was written is below in full)")
 	tOutboxSending      = i18n.New("送信中の変更は操作できません（送信が終わると結果が表示されます）", "A change being sent cannot be touched (its result is shown when it is sent)")

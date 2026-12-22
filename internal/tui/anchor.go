@@ -254,7 +254,7 @@ type anchorLoadedMsg struct {
 
 // anchorReady: ; is offered for an Asana task (not a local-only one, nor GitHub's).
 func (m *Model) anchorReady() bool {
-	if !m.desk.on || (m.focus == paneSidebar && !m.inDetail()) || m.deskListActions() {
+	if !m.desk.on || (m.inSidebar() && !m.inDetail()) || m.deskListActions() {
 		return false
 	}
 	t := m.actionTask()
@@ -441,8 +441,8 @@ func (m *Model) localVerb(id string) (tea.Cmd, bool) {
 		if s != nil {
 			return m.toggleAnchorSubtask(*s), true
 		}
-		if c != nil && m.verbs() {
-			m.status = tLocalDoneOnly.In(l)
+		if c != nil && m.verbs() { // no reply needed (waiting.go)
+			return m.waiveHere(*c), true
 		}
 		return none()
 	case "edit":

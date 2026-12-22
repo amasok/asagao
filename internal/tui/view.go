@@ -76,8 +76,8 @@ func (m *Model) renderScreen(bodyH, headerH int) string {
 	switch {
 	case m.showing(overlayHelp):
 		body = m.renderHelp(m.width, bodyH)
-	case m.showing(overlayOutbox) && !(m.lanePickerOpen() && picker): // (n's chooser is drawn over it)
-		body = m.renderOutbox(m.width, bodyH)
+	case m.showing(overlayWaiting) && !(picker && (m.lanePickerOpen() || !m.waitingTakes())): // (a chooser is drawn over it)
+		body = m.renderWaiting(m.width, bodyH)
 	case m.showing(overlayStatuses):
 		body = m.renderStatuses(m.width, bodyH)
 	case m.showing(overlayPullReviews):
@@ -592,7 +592,9 @@ func (m *Model) renderHeader() string {
 	}
 	if m.verbs() { // (one number in their place: what waits for the user, headings.go)
 		countPart = ""
-		if n, bad := m.waitingCount(); n > 0 {
+		if m.showing(overlayWaiting) { // (the number is on the left)
+			countPart = m.waitingTrouble()
+		} else if n, bad := m.waitingCount(); n > 0 {
 			style := m.st.today
 			if bad {
 				style = m.st.errorText

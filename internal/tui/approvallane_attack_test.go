@@ -423,7 +423,7 @@ func TestApprovalLaneAttackPickerEsc(t *testing.T) {
 	}
 	h.key("esc")
 	h.key("esc")
-	if h.m.showing(overlayOutbox) {
+	if h.m.showing(overlayWaiting) {
 		t.Errorf("the outbox stays open")
 	}
 }

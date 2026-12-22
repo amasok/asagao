@@ -160,7 +160,7 @@ func (m *Model) collapseOrUp() tea.Cmd {
 
 func (m *Model) startSubtask() tea.Cmd {
 	t := m.actionTask() // in the detail view: the task being shown
-	if t == nil || m.focus == paneSidebar {
+	if t == nil || m.inSidebar() {
 		return nil
 	}
 	m.openPrompt(promptSubtask)
@@ -198,7 +198,7 @@ type usersLoadedMsg struct {
 
 func (m *Model) openAssigneePicker() tea.Cmd {
 	t := m.actionTask()
-	if t == nil || m.focus == paneSidebar {
+	if t == nil || m.inSidebar() {
 		return nil
 	}
 	if t.Place.IsDesk() { // its own assignee: me, an agent or none (Issue #296)

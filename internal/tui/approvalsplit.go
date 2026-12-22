@@ -64,7 +64,7 @@ func (m *Model) approvalSplitNow() (topH, perItem int, split bool) {
 
 // previewShown reports whether the overlay shows the section split, with a preview below.
 func (m *Model) previewShown() bool {
-	if !m.showing(overlayOutbox) || m.wk != nil || m.apv.screen != nil || !m.showApprovals() {
+	if !m.showing(overlayWaiting) || m.wk != nil || m.apv.screen != nil || !m.showApprovals() {
 		return false
 	}
 	_, _, split := m.approvalSplitNow()
@@ -280,7 +280,7 @@ func (m *Model) approvalFooter() [][2]string {
 	} else {
 		hints = append(hints, [2]string{"enter", tApvFootShow.In(l)})
 	}
-	return append(hints, [2]string{"P", "passkey"}, [2]string{"tab", tApvFootUnsent.In(l)}, [2]string{"esc", tFootClose.In(l)})
+	return append(hints, [2]string{"P", "passkey"}, [2]string{"tab", tFootWaitTabs.In(l)}, [2]string{"esc", tFootClose.In(l)})
 }
 
 // previewBodyHeight is how many lines of the preview scroll.
@@ -304,7 +304,7 @@ func (m *Model) renderApprovalSplit(w, h, topH, per int) string {
 	}
 	lt = clamp(lt, 0, max(0, len(items)-n))
 	m.apv.listTop = lt
-	lines := []string{m.approvalTabs(), ""}
+	lines := []string{m.waitingTabs(inner), m.waitingBand()}
 	for i := lt; i < min(len(items), lt+n); i++ {
 		if per == 3 && i > lt {
 			lines = append(lines, "")

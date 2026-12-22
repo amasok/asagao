@@ -96,7 +96,7 @@ func pageOverlays() []pageOverlay {
 			setup: func(t *testing.T) *harness {
 				h := newHarness(t, 100, 24)
 				h.key("!")
-				if !h.m.showing(overlayOutbox) {
+				if !h.m.showing(overlayWaiting) {
 					t.Fatal("! did not open the outbox")
 				}
 				h.m.apv.items, h.m.apv.section = nil, sectionUnsent

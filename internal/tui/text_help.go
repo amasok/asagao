@@ -59,6 +59,8 @@ var (
 // screenTitles are the names of the screens with keys of their own (screenkeys.go).
 var screenTitles = map[screenID]i18n.Text{
 	screenOutbox:       tScreenOutbox,
+	screenReplies:      tScreenReplies,
+	screenAgents:       tScreenAgents,
 	screenApprovals:    tScreenApprovals,
 	screenApprovalEdit: tScreenApprovalEdit,
 	screenAnchor:       tScreenAnchor,
@@ -116,7 +118,8 @@ var (
 	tCmdTakeAsana     = i18n.New("Asana の値を採る（競合）", "Take Asana's value (conflict)")
 	tCmdUndoChange    = i18n.New("変更を取り消す", "Discard the change")
 	tCmdRetry         = i18n.New("もう一度送る（失敗）", "Send again (failed)")
-	tCmdOtherTab      = i18n.New("未送信 / 承認待ちを切り替え", "Unsent / awaiting approval")
+	tCmdOtherTab      = i18n.New("次のタブ", "Next tab")
+	tCmdPrevTab       = i18n.New("前のタブ", "Previous tab")
 	tCmdCloseScreen   = i18n.New("閉じる", "Close")
 	tCmdApprove       = i18n.New("承認する", "Approve")
 	tCmdDrop          = i18n.New("捨てる", "Discard")

@@ -193,18 +193,18 @@ func (m *Model) narrowHeader() string {
 	if mark != "" {
 		right = "  " + mark
 	}
-	if n, bad := m.waitingCount(); n > 0 {
+	if n, bad := m.waitingCount(); n > 0 && !m.showing(overlayWaiting) {
 		mark := lipgloss.NewStyle().Background(m.st.chipWarn).Foreground(m.st.chipFg.dark).Render(fmt.Sprintf(" ! %d ", n))
 		if bad {
 			mark = m.st.errorText.Render(fmt.Sprintf("! %d", n))
 		}
 		right += "  " + mark
 	}
-	if n := len(m.list.marked); n > 0 {
+	if n := len(m.list.marked); n > 0 && !m.showing(overlayWaiting) {
 		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}
 	var narrowed []string
-	if !m.showing(overlayGoals) && !m.nameInHeader() {
+	if !m.showing(overlayGoals) && !m.showing(overlayWaiting) && !m.nameInHeader() {
 		if m.search.query != "" {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, one(m.search.query))))
 		}

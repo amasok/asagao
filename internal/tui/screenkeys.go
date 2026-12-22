@@ -18,6 +18,8 @@ type screenID int
 const (
 	screenOutbox       screenID = iota // the changes waiting to be sent (write.go)
 	screenApprovals                    // the agents' changes awaiting approval (approval.go)
+	screenReplies                      // the conversations awaiting a reply (waiting.go)
+	screenAgents                       // the tasks agents wait for (waiting.go)
 	screenApprovalEdit                 // the fields of one of them (approval_edit.go)
 	screenAnchor                       // what hangs on an Asana task (anchor.go)
 	screenAsk                          // a conversation with the agent (ask.go)
@@ -35,6 +37,11 @@ const (
 	cmdDiscard       = ":discard"
 	cmdRetry         = ":retry"
 	cmdOtherTab      = ":other_tab"
+	cmdPrevTab       = ":prev_tab"
+	cmdWaive         = ":waive"
+	cmdAsk           = ":ask"
+	cmdOut           = ":out"
+	cmdSet           = ":set"
 	cmdPasskeys      = ":passkeys"
 	cmdLane          = ":lane"
 	cmdPreviewDown   = ":preview_down"
@@ -92,7 +99,28 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdDiscard, label: tCmdUndoChange, classic: []string{"d"}},
 		{command: cmdRetry, label: tCmdRetry, classic: []string{"R"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
-		{command: cmdPasskeys, label: tActPasskeys, classic: []string{"P"}},
+		{command: cmdPrevTab, label: tCmdPrevTab, classic: []string{"shift+tab"}},
+		{command: cmdPasskeys, label: tActPasskeys, classic: []string{"P"}, verbs: []string{}, moved: "space w"},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
+	},
+	screenReplies: {
+		{command: cmdComment, label: tCmdReply, classic: []string{"c"}},
+		{command: cmdWaive, label: tCmdWaive, classic: []string{"x"}},
+		{command: cmdAsk, label: tCmdAskIt, verbs: []string{"@"}},
+		{command: cmdOut, label: tCmdOut, verbs: []string{"o"}},
+		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
+		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
+	},
+	screenAgents: {
+		{command: cmdComplete, label: tCmdComplete, classic: []string{"x"}},
+		{command: cmdEdit, label: tCmdEditTask, classic: []string{"e"}},
+		{command: cmdComment, label: tCmdCommentIt, classic: []string{"c"}},
+		{command: cmdSet, label: tCmdSet, verbs: []string{"s"}},
+		{command: cmdMove, label: tCmdMoveIt, verbs: []string{"m"}},
+		{command: cmdDiscard, label: tCmdDeleteIt, verbs: []string{"d"}},
+		{command: cmdAsk, label: tCmdAskIt, verbs: []string{"@"}},
+		{command: cmdOut, label: tCmdOut, verbs: []string{"o"}},
+		{command: cmdOtherTab, label: tCmdOtherTab, classic: []string{"tab"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{"!"}},
 	},
 	screenApprovals: {

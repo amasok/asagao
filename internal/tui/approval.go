@@ -36,12 +36,6 @@ import (
 // shows the characters that change the direction of text, the invisible ones and the
 // controls as ⟨U+202E⟩, never as themselves, and nothing of it is cut.
 
-// The sections of the outbox overlay.
-const (
-	sectionApprovals = iota
-	sectionUnsent
-)
-
 // approvalUI is the state of the approvals in the TUI.
 type approvalUI struct {
 	// all is what was read: the active ones, then those approved here and done; items those
@@ -51,7 +45,7 @@ type approvalUI struct {
 	filter  laneFilter
 	tracked map[string]bool   // approved here, until their result is known
 	results map[string]string // what happened to those approved here and done
-	section int               // the section of the outbox overlay shown
+	section int               // the tab of what waits shown (waiting.go)
 	cursor  int
 	picked  map[string]bool
 	screen  *approvalView // the screen of one approval (nil: the list)
@@ -325,11 +319,9 @@ func (m *Model) approvalCounts() (awaiting, held int) {
 	return
 }
 
-// showApprovals reports whether the outbox overlay shows its section of the approvals
-// (also when the filter shows none of them).
-func (m *Model) showApprovals() bool {
-	return m.apv.section == sectionApprovals && m.anyApprovals()
-}
+// showApprovals reports whether what waits shows its tab of the approvals (also when there
+// are none, or the filter shows none of them).
+func (m *Model) showApprovals() bool { return m.apv.section == sectionApprovals }
 
 // anyApprovals reports whether some approvals were read, shown or not.
 func (m *Model) anyApprovals() bool { return len(m.apv.all) > 0 || len(m.apv.items) > 0 }
@@ -341,6 +333,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // (read again at the next reload)
 		}
 		m.onApprovalsLoaded(msg.items)
+		m.chooseTab(chooseApprovals)
 		return m.wantPreview(false), true
 	case approvalPreviewTickMsg:
 		return m.onPreviewTick(msg), true
@@ -528,11 +521,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	cmd := m.commandFor(screenApprovals, key)
 	switch cmd {
 	case "esc", "q", cmdCloseScreen:
-		m.closeOverlay(overlayOutbox)
-		m.forgetPreviews()
-	case cmdOtherTab:
-		m.apv.section = sectionUnsent
-		m.outboxView.top = 0
+		m.leaveWaiting()
 	case cmdLane: // the filter by lane (approvallane.go)
 		return m, m.openLanePicker()
 	case "j", "down", "k", "up":
@@ -796,7 +785,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		m.apv.screen, m.apv.queue = nil, nil
 	case "!":
 		m.apv.screen, m.apv.queue = nil, nil
-		m.closeOverlay(overlayOutbox)
+		m.closeOverlay(overlayWaiting)
 	case "j", "down", "J":
 		v.top++
 	case "k", "up", "K":
@@ -1105,20 +1094,6 @@ func (m *Model) showApprovalCursor() {
 	} else if line+1 >= m.outboxView.top+m.outboxHeight() { // both its lines
 		m.outboxView.top = line + 2 - m.outboxHeight()
 	}
-}
-
-// approvalTabs is the line that names the two sections of the outbox overlay.
-func (m *Model) approvalTabs() string {
-	if m.apv.filter.on { // shown/all, the filter and how many it hides (approvallane.go)
-		return m.approvalLaneTabs()
-	}
-	awaiting := 0
-	for _, it := range m.apv.items {
-		if it.State != approval.StateDone {
-			awaiting++
-		}
-	}
-	return m.st.label.Render(tApvTabs.F(m.lang, awaiting, len(m.outboxView.ops)))
 }
 
 // --- the screen of one approval ---

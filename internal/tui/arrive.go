@@ -318,7 +318,7 @@ func (m *Model) onArrived(msg openArrivedMsg) tea.Cmd {
 		return hold(true)
 	case !m.arrive.lastInput.IsZero() && now.Sub(m.arrive.lastInput) < arriveTyping:
 		return hold(false)
-	case (a.approval != "" || a.approvals) && m.showing(overlayOutbox) && m.apv.section == sectionApprovals:
+	case (a.approval != "" || a.approvals) && m.showing(overlayWaiting) && m.apv.section == sectionApprovals:
 		return hold(false)
 	case !m.arrive.movedAt.IsZero() && now.Sub(m.arrive.movedAt) < arriveAgain:
 		return hold(false)
@@ -352,7 +352,7 @@ func (m *Model) openHeld() tea.Cmd {
 func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 	now := m.deps.Now()
 	m.arrive.movedAt, m.arrive.settleUntil = now, now.Add(arriveSettle)
-	if m.showing(overlayOutbox) {
+	if m.showing(overlayWaiting) {
 		m.forgetPreviews()
 		m.apv.screen, m.apv.queue = nil, nil
 	}
@@ -377,11 +377,8 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 // openArrivedApproval opens the approvals as ! does, the cursor to go on id once they are
 // read, nothing chosen (design.md 2.3).
 func (m *Model) openArrivedApproval(id, by string) tea.Cmd {
-	m.openOverlay(overlayOutbox)
-	m.outboxView.top = 0
-	m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = sectionApprovals, nil, nil, nil
-	m.forgetPreviews()
-	m.apv.listTop, m.apv.openPending = 0, false
+	m.resetWaiting(sectionApprovals)
+	m.apv.openPending = false
 	m.apv.chosen, m.apv.armed = "", ""
 	m.apv.want, m.apv.wantPending = id, true
 	m.apv.settleUntil = m.deps.Now().Add(approvalSettle)
@@ -390,18 +387,15 @@ func (m *Model) openArrivedApproval(id, by string) tea.Cmd {
 	} else {
 		m.status = tArriveApproval.F(m.lang, shortApproval(id))
 	}
-	return m.loadOutbox()
+	return tea.Batch(m.loadOutbox(), m.loadWaiting())
 }
 
 // openArrivedApprovals opens the approvals as ! does (Issue #303 design.md 6.1), filtered
 // by lane, else by the TUI's own lane, else as they were; nothing chosen, the cursor on
 // the first, and the keys that decide not taken for a moment (as for one approval).
 func (m *Model) openArrivedApprovals(lane, by string) tea.Cmd {
-	m.openOverlay(overlayOutbox)
-	m.outboxView.top = 0
-	m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = sectionApprovals, nil, nil, nil
-	m.forgetPreviews()
-	m.apv.listTop, m.apv.openPending = 0, false
+	m.resetWaiting(sectionApprovals)
+	m.apv.openPending = false
 	m.apv.want, m.apv.wantPending = "", false
 	switch {
 	case approval.ValidLane(lane):
@@ -417,7 +411,7 @@ func (m *Model) openArrivedApprovals(lane, by string) tea.Cmd {
 	} else {
 		m.status = tArriveApprovals.In(m.lang)
 	}
-	return m.loadOutbox()
+	return tea.Batch(m.loadOutbox(), m.loadWaiting())
 }
 
 // shortApproval is an approval's ID as the bottom line names it: apv_k3m9….
@@ -464,7 +458,7 @@ func (m *Model) composing() bool {
 		return true
 	case m.showing(overlayMenu) && m.win.search.typing:
 		return true // (a name being typed in the space window)
-	case m.apv.ask != nil, m.apv.asking, len(m.apv.picked) > 0, len(m.list.marked) > 0:
+	case m.apv.ask != nil, m.apv.asking, m.waiting.ask != nil && m.showing(overlayWaiting), len(m.apv.picked) > 0, len(m.list.marked) > 0:
 		return true
 	case m.showing(overlayAsk):
 		return true // (closing it stops the question and drops its answer)
@@ -473,7 +467,7 @@ func (m *Model) composing() bool {
 	case m.localShown() && m.anchorView.space:
 		return true
 	}
-	if v := m.apv.screen; v != nil && m.showing(overlayOutbox) {
+	if v := m.apv.screen; v != nil && m.showing(overlayWaiting) {
 		// sending it, and the changes of Issue #294 (an entry's number asked, its draft, what
 		// x takes out asked y/n, one being written)
 		return v.approving || v.ask != "" || v.edit != nil || v.exclude != nil || v.excludeAll || v.busy

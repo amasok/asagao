@@ -132,6 +132,9 @@ func (m *Model) actionTask() *readmodel.TaskSummary {
 	if m.act != nil && m.act.ofTask() { // (what the window open is about, whatever the cursor is on now)
 		return m.act.target()
 	}
+	if m.showing(overlayWaiting) { // (never the one behind: waiting.go)
+		return m.waitingTask()
+	}
 	if m.inDetail() {
 		if m.detail.bare { // (nothing is known of it to act on)
 			return nil

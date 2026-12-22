@@ -214,7 +214,7 @@ func TestAttackTickAfterClose(t *testing.T) {
 	cmd := h.m.wantPreview(true)
 	tick := collect(t, cmd)
 	h.key("esc")
-	if h.m.showing(overlayOutbox) {
+	if h.m.showing(overlayWaiting) {
 		t.Skip("esc did not close the overlay")
 	}
 	for _, tk := range tick {

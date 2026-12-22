@@ -350,7 +350,7 @@ func TestArriveLastInputWritten(t *testing.T) {
 func TestArriveComposingTable(t *testing.T) {
 	t.Parallel()
 	writing := map[overlayKind]bool{
-		overlayNone: false, overlayMenu: false, overlayHelp: false, overlayOutbox: false, overlayStatuses: false,
+		overlayNone: false, overlayMenu: false, overlayHelp: false, overlayWaiting: false, overlayStatuses: false,
 		overlayOverview: false, overlayGoals: false, overlayPullReviews: false,
 		overlayAsk: true, overlayChatList: false, overlayProposals: false,
 	}
@@ -396,11 +396,11 @@ func TestArriveComposingStates(t *testing.T) {
 		"proposals y":  func(m *Model) { m.overlay = overlayProposals; m.proposals.confirm = true },
 		"chat list y":  func(m *Model) { m.overlay = overlayChatList; m.chatList.confirm = true },
 		"anchor space": func(m *Model) { m.openAnchor("601", "t"); m.anchorView.space = true },
-		"approving":    func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{approving: true} },
-		"apv number":   func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{ask: "e"} },
-		"apv draft":    func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{edit: &apvEdit{}} },
-		"apv exclude":  func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{excludeAll: true} },
-		"apv busy":     func(m *Model) { m.overlay = overlayOutbox; m.apv.screen = &approvalView{busy: true} },
+		"approving":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{approving: true} },
+		"apv number":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{ask: "e"} },
+		"apv draft":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{edit: &apvEdit{}} },
+		"apv exclude":  func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{excludeAll: true} },
+		"apv busy":     func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{busy: true} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -419,7 +419,7 @@ func TestArriveComposingStates(t *testing.T) {
 	}
 	// the approval's screen being read, nothing more: closed when moving
 	h, _ := arriveHarness(t, viewsStore(t))
-	h.m.overlay, h.m.apv.screen = overlayOutbox, &approvalView{}
+	h.m.overlay, h.m.apv.screen = overlayWaiting, &approvalView{}
 	if h.m.composing() {
 		t.Error("an approval read is composing")
 	}

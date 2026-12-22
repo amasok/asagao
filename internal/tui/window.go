@@ -267,6 +267,8 @@ func (m *Model) confirming() any {
 	switch {
 	case m.bulkAsk != nil:
 		return m.bulkAsk
+	case m.waiting.ask != nil && m.showing(overlayWaiting):
+		return m.waiting.ask
 	case m.frameFocused() && m.act.show.frame.asking != "": // (over a view: it cannot be put back)
 		return m.act.show.frame.question()
 	case m.picker != nil:

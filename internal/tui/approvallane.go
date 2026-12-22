@@ -116,23 +116,31 @@ func (m *Model) ownLaneAwaiting() int {
 	return n
 }
 
-// approvalLaneTabs is the line of the two sections while the list is filtered: shown/all,
-// the filter and how many are hidden.
-func (m *Model) approvalLaneTabs() string {
-	shown, hidden := m.laneCounts()
+// laneBand says how the list is filtered and how many are hidden (under the tabs).
+func (m *Model) laneBand() string {
+	_, hidden := m.laneCounts()
 	f := m.apv.filter
 	name := tApvLaneOf.F(m.lang, one(f.lane))
 	if f.lane == "" {
 		name = tApvNoLane.In(m.lang)
 	}
-	band := tApvLaneBand.F(m.lang, name, hidden)
-	return m.st.label.Render(tApvTabsLane.F(m.lang, shown, shown+hidden, len(m.outboxView.ops), band))
+	return tApvLaneBand.F(m.lang, name, hidden, m.laneKey())
+}
+
+// laneKey is the key that opens the chooser of the lane.
+func (m *Model) laneKey() string {
+	for _, k := range screenKeys[screenApprovals] {
+		if k.command == cmdLane {
+			return k.keysIn(m.verbs())[0]
+		}
+	}
+	return ""
 }
 
 // laneEmptyLine is the list's line when the filter shows none.
 func (m *Model) laneEmptyLine() string {
 	_, hidden := m.laneCounts()
-	return tApvLaneEmpty.F(m.lang, m.laneWord(m.apv.filter), hidden)
+	return tApvLaneEmpty.F(m.lang, m.laneWord(m.apv.filter), hidden, m.laneKey())
 }
 
 // The values of the lane chooser's items.
@@ -270,7 +278,7 @@ func (m *Model) apvErrText(err error) string {
 		s += tApvWaitsLane.F(m.lang, one(it.Lane))
 	}
 	if !m.apv.filter.shows(it) {
-		s += tApvWaitsHidden.In(m.lang)
+		s += tApvWaitsHidden.F(m.lang, m.laneKey())
 	}
 	return s
 }
