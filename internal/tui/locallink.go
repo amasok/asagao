@@ -2,12 +2,14 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
@@ -49,6 +51,7 @@ var (
 	tDelAsanaSubtask    = i18n.New("Asana から消します (この窓口に並べたものではなく、Asana のサブタスクです)", "It is deleted in Asana (an Asana subtask, not one listed in this project)")
 	tLinkRefetched      = i18n.New("Asana から取り直しました: %s", "Fetched again from Asana: %s")
 	tLinkStillMissing   = i18n.New("Asana に見つかりません: %s", "Not found in Asana: %s")
+	tLinkRefetchFailed  = i18n.New("「%s」を Asana から取り直せませんでした: %s", "Could not fetch \"%s\" again from Asana: %s")
 	tDetailLocal        = i18n.New("%s ローカル", "%s Local")
 	tDetailLocalNote    = i18n.New("(Asana には送りません)", "(not sent to Asana)")
 	tDeskLinksSkipped   = i18n.New(" (参照 %d 件は上限のため戻しませんでした)", " (%d reference(s) were not put back: over the limits)")
@@ -160,21 +163,21 @@ func (m *Model) linkHiddenKey(key string) string {
 
 // moveLink is m (or H / L) on Asana task t to section of local project project: a
 // reference moves to the section, on this computer only (nothing is queued for Asana); an
-// Asana task not listed there (a subtask opened under one) is refused. Never the Asana move.
+// Asana task not listed there (a subtask opened under one, or a reference taken off
+// meanwhile) is refused, never listed anew. Never the Asana move.
 func (m *Model) moveLink(t readmodel.TaskSummary, project, section, sectionName string) tea.Cmd {
-	d, l := m.deps.App.Desk(m.deps.Now), m.lang
+	d, sub, l := m.deps.App.Desk(m.deps.Now), !t.Linked && m.onOpenedSubtask(), m.lang
 	return func() tea.Msg {
-		listed, at, err := listedIn(m.ctx, d, t.GID, project)
+		moved, err := d.MoveLink(m.ctx, t.GID, project, section)
 		switch {
+		case errors.Is(err, readmodel.ErrNotLinked) && sub:
+			return statusMsg(tLinkSubtaskNoMove.In(l))
+		case errors.Is(err, readmodel.ErrNotLinked): // reloaded: the row goes away
+			return writeDoneMsg{status: tLinkNotListed.F(l, termsafe.String(t.Name))}
 		case err != nil:
 			return writeDoneMsg{err: err}
-		case !listed:
-			return statusMsg(tLinkSubtaskNoMove.In(l))
-		case at == section:
+		case !moved:
 			return statusMsg(tLinkAlreadyThere.F(l, termsafe.String(t.Name), sectionName))
-		}
-		if _, err := d.LinkTasks(m.ctx, []string{t.GID}, project, section); err != nil {
-			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: tLinkMoved.F(l, termsafe.String(t.Name), sectionName), gid: t.GID}
 	}
@@ -187,14 +190,10 @@ func moveInLocalProject(d *app.Desk, sections *app.Sections) func(ctx context.Co
 		if t.Place.IsDesk() {
 			return sections.MoveHere(ctx, t.GID, project, section)
 		}
-		listed, _, err := listedIn(ctx, d, t.GID, project)
-		if err != nil {
-			return err
+		_, err := d.MoveLink(ctx, t.GID, project, section)
+		if errors.Is(err, readmodel.ErrNotLinked) { // (the opened subtasks were left out before)
+			return i18n.Errorf(tLinkNotListed, termsafe.String(t.Name))
 		}
-		if !listed {
-			return i18n.Errorf(tLinkSubtaskNoMove)
-		}
-		_, err = d.LinkTasks(ctx, []string{t.GID}, project, section)
 		return err
 	}
 }
@@ -423,8 +422,13 @@ func (m *Model) refetchLink(t readmodel.TaskSummary) tea.Cmd {
 	}
 	l := m.lang
 	return func() tea.Msg {
-		if err := syncer.FetchDetails(m.ctx, t.GID); err != nil {
+		var attErr *readmodel.AttachmentsError // (only the attachments were not fetched: the task was)
+		switch err := syncer.FetchDetails(m.ctx, t.GID); {
+		case err == nil || errors.As(err, &attErr):
+		case model.IsNotFound(err):
 			return statusMsg(tLinkStillMissing.F(l, termsafe.String(t.Name)))
+		default: // Asana did not say whether it has it
+			return statusMsg(tLinkRefetchFailed.F(l, termsafe.String(t.Name), errText(l, err)))
 		}
 		return writeDoneMsg{status: tLinkRefetched.F(l, termsafe.String(t.Name)), gid: t.GID}
 	}

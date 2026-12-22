@@ -17,6 +17,7 @@ import (
 // A reload that hides a task while the field's value chooser / prompt / confirmation is
 // open must not let the change reach it.
 func TestBulkEditAttackReloadDropsHiddenTask(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(h *harness){
 		"enum chooser": func(h *harness) {
 			h.editFields("作業ステータス")
@@ -70,6 +71,7 @@ func TestBulkEditAttackReloadDropsHiddenTask(t *testing.T) {
 	}
 	for name, run := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			h := projectHarness(t, bulkFieldStore(t), nil)
 			h.markRows("t1", "t2")
 			run(h)
@@ -84,6 +86,7 @@ func TestBulkEditAttackReloadDropsHiddenTask(t *testing.T) {
 
 // Everything hidden while a prompt is open: nothing is asked, nothing written.
 func TestBulkEditAttackAllHiddenCancelsPrompt(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t2")
 	h.editFields("見積")
@@ -98,6 +101,7 @@ func TestBulkEditAttackAllHiddenCancelsPrompt(t *testing.T) {
 
 // The start date chooser's "none" clears start_on only.
 func TestBulkEditAttackStartNoneKeepsDue(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("開始日")
@@ -127,6 +131,7 @@ func TestBulkEditAttackStartNoneKeepsDue(t *testing.T) {
 
 // A start date after the due date is refused with a reason, and counted, not written.
 func TestBulkEditAttackStartAfterDue(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("開始日")
@@ -145,6 +150,7 @@ func TestBulkEditAttackStartAfterDue(t *testing.T) {
 
 // Tags are told apart by gid: two tags with one name.
 func TestBulkEditAttackSameNameTagsByGID(t *testing.T) {
+	t.Parallel()
 	st := bulkFieldStore(t)
 	ctx := context.Background()
 	if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t2", Name: "転居届を出す", DueOn: "2026-11-10",
@@ -185,6 +191,7 @@ func TestBulkEditAttackSameNameTagsByGID(t *testing.T) {
 
 // Terminal control characters in names must not reach the confirmation or the result.
 func TestBulkEditAttackTermsafe(t *testing.T) {
+	t.Parallel()
 	st, ctx := bulkFieldStore(t), context.Background()
 	evil := "\x1b]0;pwn\x07危険\x1b[31m"
 	f := asana.CustomField{GID: "ev", Name: evil, ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{{GID: "e1", Name: evil + "値"}}}
@@ -222,6 +229,7 @@ func TestBulkEditAttackTermsafe(t *testing.T) {
 
 // With no marks one task is changed at once: no confirmation, for every kind of item.
 func TestBulkEditAttackNoMarksNoConfirm(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.m.selectInList("t4")
 	h.editFields("見積")
@@ -242,6 +250,7 @@ func TestBulkEditAttackNoMarksNoConfirm(t *testing.T) {
 
 // A task that has a disabled option: replacing keeps counting honest, the question says so.
 func TestBulkEditAttackMultiDisabledOption(t *testing.T) {
+	t.Parallel()
 	st, ctx := bulkFieldStore(t), context.Background()
 	off := false
 	labels := asana.CustomField{GID: "lb", Name: "ラベル", ResourceSubtype: store.CFMultiEnum, EnumOptions: []asana.EnumOption{
@@ -276,6 +285,7 @@ func TestBulkEditAttackMultiDisabledOption(t *testing.T) {
 
 // J / K at the ends of the list, on headers, collapsed groups, and in the inbox.
 func TestBulkEditAttackMarkRangeEdges(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.key("g")
 	h.key("K") // at the top

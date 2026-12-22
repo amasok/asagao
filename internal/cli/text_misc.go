@@ -21,8 +21,9 @@ var (
 	// --tools (Issue #314, design.md 2.2, 3.2)
 	tMCPToolsPrefixed   = i18n.New("--tools には接頭辞を付けない名前を書きます: %s", "--tools takes the name without --tool-prefix: %s")
 	tMCPToolsAllowAdded = i18n.New("asagao mcp: --allow-write の %s を一覧に足しました (組 %s)", "asagao mcp: listed %s, as --allow-write names it (group %s)")
-	tMCPToolsNoCore     = i18n.New("asagao mcp: core の組を出していません (list_tasks・update_task などが無いサーバーです)",
-		"asagao mcp: the core group is not listed (this server has no list_tasks, update_task and the like)")
+	tMCPToolsNoCore     = i18n.New("asagao mcp: core の組を出していません (%s などが無いサーバーです)",
+		"asagao mcp: the core group is not listed (this server has no %s and the like)")
+	tMCPToolsSep = i18n.New("・", ", ")
 )
 
 // reset.go

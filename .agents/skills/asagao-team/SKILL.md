@@ -54,7 +54,7 @@ description: >-
   - 不具合を見つけたら実装を勝手に直さず、再現テストを残して「テスト名・入力・症状・原因箇所」をリーダー（または実装担当）へ返す。テストを `t.Skip` に逃げない。
   - 攻撃テストの作成・修正ループは `go test ./internal/<pkg>/ -run '<Pattern>'` で素早く回す。
   - 仕上げに必要なら `mutation` スキルでテスト強度を確認する。
-  - 最終確認は単独ブランチなら `go vet ./... && go test -race ./...` を 1 回だけ回す。複数ブランチを `scripts/land.sh merge` でまとめて統合する場合は関連パッケージの `go test -race` までとし、全パッケージ `-race` は統合時の 1 回へ集約する。
+  - 最終確認は `go vet ./...` と関連パッケージの `go test -race` までとし、全パッケージの `-race` は PR の CI に任せる。
   - テストファイルをコミットする際も、末尾に必ず `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` を付ける。
   - 完了報告は **10 行以内の箇条書き**（追加テスト・検出した不具合・テスト結果・mutation 結果のみ）に収める。
 
@@ -68,7 +68,7 @@ description: >-
   5. テストが本当に不具合を捕まえるか
 - **ルール（ツール制約と重複防止）**:
   - `EnableWriteTools: false` では `run_command` が使えず `git diff` や `ls` を実行できない。最初にリーダーから渡された `<scratch>/diff-<branch>.patch` と変更ファイル一覧（フルパス）を `read_file` で読み、存在しないパスを推測で `read_file` し続けない（テストファイル見落としによる誤検知も防ぐ）。
-  - 全パッケージの `go test -race ./...` は回さない（`tester` / `land.sh` と重複するため）。
+  - 全パッケージの `go test -race ./...` は回さない（PR の CI が回すため）。
 - **出力**:
   - `high` (データ消失・安全性・重大バグ) / `medium` (要件漏れ・特定条件で壊れる) / `low` (軽微な改善) に分類し、ファイル・行番号・再現入力・修正案を簡潔な箇条書きで返す（長文のコード引用は避ける）。
   - `high` / `medium` が 0 件なら「承認 (LGTM)」と明記する。

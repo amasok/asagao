@@ -112,8 +112,8 @@ func TestParseToolSet(t *testing.T) {
 				t.Errorf("%q lists %s", tc.values, n)
 			}
 		}
-		if set.HasCore() != tc.core {
-			t.Errorf("%q: HasCore %v", tc.values, set.HasCore())
+		if missing := set.MissingCore(); (len(missing) == 0) != tc.core {
+			t.Errorf("%q: MissingCore %v", tc.values, missing)
 		}
 	}
 	for _, tc := range []struct {
@@ -143,7 +143,7 @@ func TestParseToolSet(t *testing.T) {
 		t.Errorf("ja: %v", err)
 	}
 	var nilSet *ToolSet // nil lists every tool (Server{} in the tests)
-	if !nilSet.Lists("save_view") || !nilSet.HasCore() {
+	if !nilSet.Lists("save_view") || len(nilSet.MissingCore()) != 0 {
 		t.Error("a nil ToolSet does not list everything")
 	}
 }

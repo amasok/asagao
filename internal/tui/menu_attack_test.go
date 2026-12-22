@@ -25,9 +25,11 @@ func screenFits(t *testing.T, s string, w, hgt int, what string) {
 
 // Very small screens: the menu never panics, never overflows, pages turn round.
 func TestAttackMenuTinyScreens(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{1, 2, 5, 10, 20, 40} {
 		for _, hgt := range []int{1, 2, 3, 4, 5, 7, 10} {
 			t.Run(fmt.Sprintf("%dx%d", w, hgt), func(t *testing.T) {
+				t.Parallel()
 				h := openProjectList(t, fixtureStore(t))
 				h.send(tea.WindowSizeMsg{Width: w, Height: hgt})
 				h.key("space")
@@ -54,6 +56,7 @@ func TestAttackMenuTinyScreens(t *testing.T) {
 
 // Screens with a sane height (>= 8) never overflow with the menu open.
 func TestAttackMenuFitsFromEightLines(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{20, 30, 40, 80} {
 		for _, hgt := range []int{8, 9, 12} {
 			h := openProjectList(t, fixtureStore(t))
@@ -71,6 +74,7 @@ func TestAttackMenuFitsFromEightLines(t *testing.T) {
 // Resizing while the menu is open on a late page: the page is clamped, nothing panics,
 // and the menu stays open on every size.
 func TestAttackMenuResizeWhileOpen(t *testing.T) {
+	t.Parallel()
 	h := openProjectList(t, fixtureStore(t))
 	h.send(tea.WindowSizeMsg{Width: 40, Height: 8})
 	h.key("space")
@@ -102,6 +106,7 @@ func TestAttackMenuResizeWhileOpen(t *testing.T) {
 // Every entry is reachable by its key from the last page, on small screens, in every context
 // we can open (project list, detail focus, inbox).
 func TestAttackMenuKeyReachesEveryEntryFromAnyPage(t *testing.T) {
+	t.Parallel()
 	h := openProjectList(t, fixtureStore(t))
 	h.send(tea.WindowSizeMsg{Width: 40, Height: 8})
 	entries := h.m.available()
@@ -110,16 +115,17 @@ func TestAttackMenuKeyReachesEveryEntryFromAnyPage(t *testing.T) {
 	}
 	for _, a := range entries {
 		for _, goLast := range []bool{false, true} {
-			hh := openProjectList(t, fixtureStore(t))
-			hh.send(tea.WindowSizeMsg{Width: 40, Height: 8})
-			hh.key("space")
-			if goLast {
-				hh.key("shift+tab")
-			}
-			if _, ok := mustAvailable(hh.m, a.key); !ok {
-				continue
-			}
-			func() {
+			t.Run(fmt.Sprintf("%q last=%v", a.key, goLast), func(t *testing.T) {
+				t.Parallel()
+				hh := openProjectList(t, fixtureStore(t))
+				hh.send(tea.WindowSizeMsg{Width: 40, Height: 8})
+				hh.key("space")
+				if goLast {
+					hh.key("shift+tab")
+				}
+				if _, ok := mustAvailable(hh.m, a.key); !ok {
+					return
+				}
 				defer func() {
 					if r := recover(); r != nil {
 						t.Errorf("key %q (%s) panicked: %v", a.key, a.label, r)
@@ -127,7 +133,7 @@ func TestAttackMenuKeyReachesEveryEntryFromAnyPage(t *testing.T) {
 				}()
 				cmd := hh.m.runMenuKey(a.key)
 				_ = cmd
-			}()
+			})
 		}
 	}
 }
@@ -143,6 +149,7 @@ func mustAvailable(m *Model, key string) (action, bool) {
 
 // No two entries of one context share a key (else one is unreachable).
 func TestAttackMenuKeysUnique(t *testing.T) {
+	t.Parallel()
 	h := openProjectList(t, fixtureStore(t))
 	seen := map[string]string{}
 	shortcuts := map[string]string{}
@@ -165,6 +172,7 @@ func TestAttackMenuKeysUnique(t *testing.T) {
 
 // Page-turning keys must not leak to the list underneath: the cursor stays put.
 func TestAttackMenuPageKeysDoNotMoveTheList(t *testing.T) {
+	t.Parallel()
 	h := openProjectList(t, fixtureStore(t))
 	h.send(tea.WindowSizeMsg{Width: 40, Height: 8})
 	before := h.selected()
@@ -181,6 +189,7 @@ func TestAttackMenuPageKeysDoNotMoveTheList(t *testing.T) {
 // Even on tiny screens the menu's screen is not taller or wider than the terminal. (Below
 // 5 lines the whole TUI overflows, menu or not: that floor is older than the menu.)
 func TestAttackMenuNoOverflowTiny(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{10, 20, 40} {
 		for _, hgt := range []int{5, 6, 7} {
 			h := openProjectList(t, fixtureStore(t))
@@ -198,6 +207,7 @@ func TestAttackMenuNoOverflowTiny(t *testing.T) {
 // flowMenu never leaves a group title alone at the end of a column, nor starts a column
 // with a blank, and keeps every entry (in order) at any column height.
 func TestAttackFlowMenuNoOrphanTitles(t *testing.T) {
+	t.Parallel()
 	var lines []menuLine
 	for g := 0; g < 5; g++ {
 		if g > 0 {

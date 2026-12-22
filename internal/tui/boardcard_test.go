@@ -57,6 +57,7 @@ func important(name, display string) readmodel.CustomFieldView {
 // A card is 3 lines with only a short name, 7 with everything; a line with nothing in it is
 // left out.
 func TestCardShapeHeights(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	bare := &readmodel.TaskSummary{GID: "x1", Name: "短い"}
 	box := m.cardBox(bare, 20, 20, cardToday, false)
@@ -90,6 +91,7 @@ func TestCardShapeHeights(t *testing.T) {
 
 // A name of one, two and three lines' worth: the third is dropped and the second ends in ….
 func TestCardNameWrap(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, c := range []struct {
 		name  string
@@ -121,6 +123,7 @@ func TestCardNameWrap(t *testing.T) {
 // A Japanese name has no spaces: its first line is filled by width, not left with ☐ alone
 // (a local task's with ☐ ⌂ alone).
 func TestCardNameWrapNoSpaces(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, c := range []struct {
 		task *readmodel.TaskSummary
@@ -143,6 +146,7 @@ func TestCardNameWrapNoSpaces(t *testing.T) {
 // Line breaks and tabs from Asana (a name, a field's value, a tag, an assignee) become
 // spaces: every line stays iw wide and the height is what cardHeight says.
 func TestCardControlCharacters(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "一行目\n二行目\tタブ\r\n三", DueOn: "2026-11-20",
 		Assignee: &readmodel.UserRef{Name: "山\n田\t太郎"}, Tags: []string{"a\nb", "\tc"},
@@ -159,6 +163,7 @@ func TestCardControlCharacters(t *testing.T) {
 // An overdue open card has its due date in the overdue color; a done card's content is in
 // the done style (and its due date too).
 func TestCardColors(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	late := &readmodel.TaskSummary{Name: "遅れ", DueOn: "2026-11-10", Assignee: &readmodel.UserRef{Name: "me"}}
 	box := m.cardBox(late, 24, 20, cardToday, false)
@@ -179,6 +184,7 @@ func TestCardColors(t *testing.T) {
 // A local-only task among Asana's starts with ⌂ (in the local color); it has no assignee or
 // tags, so its second line is the due date alone.
 func TestCardLocalTask(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手元の作業", DueOn: "2026-11-20", Place: gid.PlaceDesk}
 	box := m.cardBox(task, 24, 20, cardToday, false)
@@ -197,6 +203,7 @@ func TestCardLocalTask(t *testing.T) {
 
 // A GitHub item: its number and title, every assignee as @login, labels as #name.
 func TestCardGitHubItem(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{GID: "gh:I_1", Name: "ログインを直す", Place: gid.PlaceGitHub,
 		GitHub:       &readmodel.GitHubItem{Type: "issue", Repo: "o/repo", Number: 12, Assignees: []string{"alice", "bob\n"}, Labels: []string{"bug", "ui"}},
@@ -216,6 +223,7 @@ func TestCardGitHubItem(t *testing.T) {
 // The selected card has a heavy border: the accent color with the board focused, muted
 // without.
 func TestCardSelected(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "選んだ"}
 	m.focus = paneList
@@ -236,6 +244,7 @@ func TestCardSelected(t *testing.T) {
 // Too high for the column: fields, then tags, then the assignee, then the name's second
 // line (the first then ends in …) are left out.
 func TestCardTrimOrder(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "abcdef ghijkl mnopq", DueOn: "2026-11-20",
 		Assignee: &readmodel.UserRef{Name: "me"}, Tags: []string{"t"},
@@ -266,6 +275,7 @@ func TestCardTrimOrder(t *testing.T) {
 // A long assignee is cut so that the due date stays; with no room for both, the due date
 // alone.
 func TestCardLongAssigneeKeepsDue(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "x", DueOn: "2026-11-20", Assignee: &readmodel.UserRef{Name: "山田太郎さんの長い名前"}}
 	due := shortDue(m.lang, task.DueOn, testNow)
@@ -281,6 +291,7 @@ func TestCardLongAssigneeKeepsDue(t *testing.T) {
 
 // Cards need a content width of 8 (a column 14 wide) and 3 rows (a column 6 high).
 func TestCardModeEdges(t *testing.T) {
+	t.Parallel()
 	_, m := cardModel(t)
 	for _, c := range []struct {
 		w, visible, h int
@@ -342,6 +353,7 @@ func wholeCards(t *testing.T, s, where string) {
 // Pressing j down a column of cards of different heights keeps the selected card whole on
 // screen, and the title counts the hidden cards above and below.
 func TestCardScrollKeepsSelectedWhole(t *testing.T) {
+	t.Parallel()
 	h := tallHarness(t, 100, 24)
 	s := h.screen()
 	wholeCards(t, s, "start")
@@ -374,6 +386,7 @@ func TestCardScrollKeepsSelectedWhole(t *testing.T) {
 
 // ctrl+f moves by the number of cards drawn whole from where the column starts now.
 func TestCardPageKeys(t *testing.T) {
+	t.Parallel()
 	h := tallHarness(t, 100, 24)
 	page := h.m.boardRows()
 	if page < 1 || page >= boardColumnRows(h.m.boardColumnsHeight(h.m.bodyHeight())) {
@@ -394,6 +407,7 @@ func TestCardPageKeys(t *testing.T) {
 // A narrow terminal (a column under 14) or a low one draws one line per card, the choice
 // kept; widening draws cards again.
 func TestCardFallsBackToLines(t *testing.T) {
+	t.Parallel()
 	h := tallHarness(t, 100, 24)
 	if !strings.Contains(h.screen(), "╭") && !strings.Contains(h.screen(), "┏") {
 		t.Fatalf("no cards:\n%s", h.screen())
@@ -420,6 +434,7 @@ func TestCardFallsBackToLines(t *testing.T) {
 // ' switches the board between cards and one line, says so, remembers it, and a new start
 // reads it back. Not in the list.
 func TestBoardCardsToggle(t *testing.T) {
+	t.Parallel()
 	h, st := boardHarness(t)
 	if h.m.board.lines {
 		t.Fatal("the board does not start with cards")
@@ -484,6 +499,7 @@ func TestBoardCardsToggle(t *testing.T) {
 // The board draws framed cards by default (design 8 章): on a start that remembers nothing,
 // and with a layout written before board_lines existed.
 func TestBoardDefaultIsCards(t *testing.T) {
+	t.Parallel()
 	h, st := boardHarness(t)
 	if v := savedLayout(t, st); v != nil {
 		t.Fatalf("a layout is remembered: %v", v)

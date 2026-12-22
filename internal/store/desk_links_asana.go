@@ -93,6 +93,37 @@ func (s *Store) DeskEditLinks(ctx context.Context, task string, adds []readmodel
 	return added, removed, nil
 }
 
+// DeskMoveLink moves Asana task task's reference in local project project to the end of its
+// section section. Unlike DeskLink it never lists the task: one not listed there (any more)
+// is readmodel.ErrNotLinked, looked at in the write's transaction. moved is false when it
+// is in the section already.
+func (s *Store) DeskMoveLink(ctx context.Context, task, project, section string, by string, now time.Time) (moved bool, err error) {
+	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		moved = false
+		if _, err := w.writableProject(project); err != nil {
+			return err
+		}
+		var at string
+		err := w.tx.QueryRowContext(w.ctx, "SELECT section_gid FROM desk_links WHERE task_gid = ? AND project_gid = ?", task, project).Scan(&at)
+		if errors.Is(err, sql.ErrNoRows) {
+			return readmodel.ErrNotLinked
+		}
+		if err != nil {
+			return err
+		}
+		target, err := w.sectionOf(project, section)
+		if err != nil || target == at {
+			return err
+		}
+		if err := w.moveLink(task, project, target); err != nil {
+			return err
+		}
+		moved = true
+		return w.touchProject(project)
+	})
+	return moved && err == nil, err
+}
+
 // link is DeskLink in w's transaction.
 func (w *deskWrite) link(tasks []string, project, section string) (readmodel.DeskLinkResult, error) {
 	res := readmodel.DeskLinkResult{}

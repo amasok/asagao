@@ -11,7 +11,11 @@ import (
 
 // namesTool reports whether text names the tool (internal name) as a whole word; a
 // prefix such as asagao_ before it still counts (the underscore is not a boundary here).
+// sync is also an English word: only `sync` names the tool.
 func namesTool(text, tool string) bool {
+	if tool == "sync" {
+		return strings.Contains(text, "`sync`")
+	}
 	return regexp.MustCompile(`(^|[^A-Za-z0-9])` + regexp.QuoteMeta(tool) + `([^A-Za-z0-9_]|$)`).MatchString(text)
 }
 
@@ -33,6 +37,9 @@ func TestInstructionsOnlyListedGroupsAttack(t *testing.T) {
 	toolArgs := [][]string{
 		{"core"}, {"core,view"}, {"core,inbox,github"}, {"core,copy_to_local"}, {"core,list_inbox,time"},
 		{"copy_to_local"}, {"core", "mark_notifications"}, {"all"}, {"core,goal,tag,outbox"},
+		// without core, or with some of it only
+		{"time"}, {"view"}, {"view,list_tasks"}, {"list_tasks,get_task"}, {"sync"}, {"get_task,add_comment"},
+		{"update_task,create_task,add_comment"}, {"get_approval,write_batch"},
 	}
 	mods := map[string]func(*Server){
 		"plain":    func(*Server) {},
@@ -69,13 +76,16 @@ func TestInstructionsOnlyListedGroupsAttack(t *testing.T) {
 			// --tool-prefix renames the tools in the text; compare by the internal names
 			ins := strings.ReplaceAll(connectEn(t, s).InitializeResult().Instructions, "asagao_", "")
 			for tool, g := range toolGroups {
-				// the base instructions always name core's tools
-				listed := g == "core" || set.Lists(tool) || set.listsGroup(g)
+				// a group's paragraph names the group's tools; core's are named one by one
+				listed := set.Lists(tool) || g != "core" && set.listsGroup(g)
 				if !listed && namesTool(ins, tool) {
 					t.Errorf("the instructions name %s (group %s), which is not listed", tool, g)
 				}
 			}
 			for g, p := range groupInstructions {
+				if !set.Lists("list_tasks") {
+					p = strings.Replace(p, viewOfListTasks, "", 1)
+				}
 				has := strings.Contains(ins, strings.TrimSpace(p))
 				if has && !set.listsGroup(g) {
 					t.Errorf("%s's paragraph is said though the group is not listed", g)
@@ -110,7 +120,7 @@ func TestListsGroupAttack(t *testing.T) {
 		}
 	}
 	// the order: paragraphs follow groupOrder, not the order --tools names them
-	ins := groupedInstructions(toolSet(t, "github,inbox,local,view"))
+	ins := groupedInstructions(toolSet(t, "github,inbox,local,view,list_tasks"))
 	var at []int
 	for _, g := range []string{"local", "view", "inbox", "github"} {
 		at = append(at, strings.Index(ins, strings.TrimSpace(groupInstructions[g])))

@@ -24,8 +24,10 @@ func (h *harness) sidebarLine(name string) string {
 // Marked tasks, Asana's and local-only mixed: no bulk change reaches the outbox for the
 // local-only one.
 func TestPlacedAttackBulkMixedNeverQueuesLocal(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"x", "D", "m", "A"} {
 		t.Run(key, func(t *testing.T) {
+			t.Parallel()
 			h, _, plan, _ := placedHarness(t)
 			h.markRows("t1", plan)
 			h.key(key)
@@ -43,6 +45,7 @@ func TestPlacedAttackBulkMixedNeverQueuesLocal(t *testing.T) {
 }
 
 func TestPlacedAttackBulkCompleteOnlyAsana(t *testing.T) {
+	t.Parallel()
 	h, _, plan, _ := placedHarness(t)
 	h.markRows("t1", plan)
 	h.key("x")
@@ -60,6 +63,7 @@ func TestPlacedAttackBulkCompleteOnlyAsana(t *testing.T) {
 
 // x / Z on a single local-only task in an Asana project never queue an op.
 func TestPlacedAttackSingleKeysStayOnDesk(t *testing.T) {
+	t.Parallel()
 	h, _, plan, mine := placedHarness(t)
 	h.m.selectInList(plan)
 	h.key("x")
@@ -77,6 +81,7 @@ func TestPlacedAttackSingleKeysStayOnDesk(t *testing.T) {
 
 // a with a task of a gone section selected must not make the task there.
 func TestPlacedAttackAddOnGoneSectionTask(t *testing.T) {
+	t.Parallel()
 	for _, tab := range []bool{false, true} {
 		h, st, _, mine := placedHarness(t)
 		ctx := context.Background()
@@ -118,6 +123,7 @@ func TestPlacedAttackAddOnGoneSectionTask(t *testing.T) {
 
 // esc closes the prompt; a opens again on Asana, even after tab.
 func TestPlacedAttackEscResetsToAsana(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
 	h.key("tab")
@@ -142,6 +148,7 @@ func TestPlacedAttackEscResetsToAsana(t *testing.T) {
 
 // Same for S, and the head is not kept for the next S.
 func TestPlacedAttackSubtaskEscResets(t *testing.T) {
+	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.selectTaskNamed("ソファを買う")
 	h.key("S")
@@ -155,6 +162,7 @@ func TestPlacedAttackSubtaskEscResets(t *testing.T) {
 
 // No switch: a subtask of a local-only task. (A search switches since Issue #269.)
 func TestPlacedAttackNoSwitchElsewhere(t *testing.T) {
+	t.Parallel()
 	h, _, plan, _ := placedHarness(t)
 	h.m.selectInList(plan)
 	h.key("S")
@@ -176,6 +184,7 @@ func TestPlacedAttackNoSwitchElsewhere(t *testing.T) {
 // A name with control characters or a newline in a gone section: the heading is one line,
 // without the controls.
 func TestPlacedAttackGoneSectionNameControlChars(t *testing.T) {
+	t.Parallel()
 	h, st, _, _ := placedHarness(t)
 	ctx := context.Background()
 	hostile := "手続き\x1b[2J\n\x07偽の行\r"
@@ -215,6 +224,7 @@ func TestPlacedAttackGoneSectionNameControlChars(t *testing.T) {
 
 // Into a section made offline: refused in words, not moved, nothing queued.
 func TestPlacedAttackMoveIntoOfflineSection(t *testing.T) {
+	t.Parallel()
 	h, st, plan, _ := placedHarness(t)
 	ctx := context.Background()
 	if err := st.ReplaceSections(ctx, "p1", []asana.Section{{GID: "s1", Name: "家具"}, {GID: "s2", Name: "手続き"}, {GID: "local:9", Name: "新しい"}}); err != nil {
@@ -243,6 +253,7 @@ func TestPlacedAttackMoveIntoOfflineSection(t *testing.T) {
 
 // The sidebar's count follows make, complete, delete.
 func TestPlacedAttackSidebarCountFollows(t *testing.T) {
+	t.Parallel()
 	h, _, plan, mine := placedHarness(t)
 	want := func(step, n string) {
 		t.Helper()

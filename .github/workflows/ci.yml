@@ -1,13 +1,13 @@
 name: CI
 
-# 使う分を抑えるため (private リポジトリでは macOS の 1 分は 10 分として数える):
-# - PR でだけ回す。main への push では回さない (PR で通ったものしか取り込まないため)。
-# - 文書 (docs/**・README.md・README.ja.md) の変更でも回す。コマンドとツールの照合のテスト
-#   (internal/cli/docs_test.go・internal/mcpserver/docs_test.go) が文書を読むため。
-# - PR では ubuntu だけ。macOS は週に 1 回と、手で動かしたときに回す。
+# - PR で回す。文書 (docs/**・README.md・README.ja.md) の変更でも回す。コマンドとツールの照合の
+#   テスト (internal/cli/docs_test.go・internal/mcpserver/docs_test.go) が文書を読むため。
+# - main への push でも回す。PR で保存したキャッシュはその PR でしか使えないので、次の PR が使う
+#   キャッシュを main で作る。
+# - PR と push では ubuntu だけ。macOS は週に 1 回と、手で動かしたときに回す。
 on:
   pull_request:
-    paths:
+    paths: &paths
       - '**.go'
       - '**/testdata/**'
       - 'go.mod'
@@ -20,6 +20,9 @@ on:
       - 'README.md'
       - 'README.ja.md'
       - '.github/workflows/ci.yml'
+  push:
+    branches: [main]
+    paths: *paths
   schedule:
     - cron: '0 0 * * 1'
   workflow_dispatch:
@@ -27,24 +30,70 @@ on:
 permissions:
   contents: read
 
+# 同じ PR に push し直したら、古い回を止める。ほかの回は止めない。
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 # 各ジョブには timeout-minutes を付ける。ランナーが途中で止まったとき、既定の 6 時間
-# (PR #153 では 45 分) 待たずに落とすため。どのジョブもふだんは数秒〜3 分ほど。
+# (PR #153 では 45 分) 待たずに落とすため。test のほかは、ふだんは数秒〜数分。
 
 jobs:
   test:
     strategy:
+      # 1 つ落ちても、ほかの組は最後まで走らせる (通った結果をキャッシュに残すため)。
+      fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+        # 重いパッケージを分けて、同時に走らせる。分け方は scripts/ci/test_packages.sh。
+        group: [tui, store, mcp, cli, rest]
+        os: ${{ contains(fromJSON('["pull_request", "push"]'), github.event_name) && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
-    # ふだんは 3 分ほど。macOS は遅い日があるので、ほかより長めにする。
-    timeout-minutes: 15
+    # 全体のテストは手元では回さず、ここだけで確かめる。-race だと internal/tui が一番長い (#312)。
+    timeout-minutes: 45
+    env:
+      RACE: ${{ matrix.os == 'ubuntu-latest' && '-race' || '' }} # macOS は遅いので付けない
+      # 週 1 回と手動の回は、前の結果を使わずに全部を走らせる (キャッシュで見落としたものに気づくため)。
+      FRESH: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '-count=1' || '' }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 scripts/ci/stable_mtimes.py
+      # setup-go のキャッシュは鍵が go.sum だけで、一度保存すると更新されず、先に終わる vuln の
+      # 小さいものが残る。test はビルドとテストの結果を自分の鍵で持ち、毎回保存し直す。
       - uses: actions/setup-go@v5
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
+      - id: paths
+        run: |
+          echo "build=$(go env GOCACHE)" >>"$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.paths.outputs.build }}
+            ${{ steps.paths.outputs.mod }}
+          key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-
+            go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-
       - run: go vet ./...
-      - run: go test ./...
+        if: matrix.group == 'rest'
+      # 変わっていないパッケージは、前に通った結果を使う (cached)。
+      - run: go test $RACE $FRESH -timeout 40m $(scripts/ci/test_packages.sh ${{ matrix.group }})
+      # この 2 つは、テストの中で go build・go list を動かして、ほかのパッケージのコードを見る。
+      # go test はそれを知らず、古い結果を使ってしまうので、いつも走らせる。
+      - run: go test $RACE -count=1 ./cmd/asagao ./internal/archtest
+        if: ${{ !cancelled() && matrix.group == 'rest' }}
+      # テストが落ちても保存する。直して push したとき、通っていたパッケージを走らせずに済む。
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: |
+            ${{ steps.paths.outputs.build }}
+            ${{ steps.paths.outputs.mod }}
+          key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # 依存と標準ライブラリの既知の脆弱性を、呼んでいるコードに絞って確かめる (#116)。
   # 手元で 10 秒ほどと軽いので、ubuntu だけで PR のたびに回す。新しく見つかった脆弱性は

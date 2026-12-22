@@ -70,6 +70,7 @@ func (h *harness) sectionOpGIDs() []string {
 // Sections first, the assignee second: every section key, on every row, on the section
 // that is the cursor's parent, never on a child's key (<gid>|assignee:...).
 func TestAttackNestedSectionKeysNeverQueueChildKey(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"E", "K", "J", "H", "n"} {
 		h := nestedHarness(t, "section,assignee")
 		for i, r := range h.m.list.rows {
@@ -104,6 +105,7 @@ func TestAttackNestedSectionKeysNeverQueueChildKey(t *testing.T) {
 
 // E / H on a child header (the assignee's group under a section) act on the section.
 func TestAttackNestedSectionOnChildHeader(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "section,assignee")
 	child := h.rowOfHeader("Partner", 1)
 	h.m.list.cursor = child
@@ -132,6 +134,7 @@ func TestAttackNestedSectionOnChildHeader(t *testing.T) {
 // その他 and a section not found, as the first axis: no rename/move/delete from the parent,
 // the children or the tasks; nothing is queued.
 func TestAttackNestedSectionKeysOnOtherAndMissing(t *testing.T) {
+	t.Parallel()
 	h := otherStore(t, "section,assignee")
 	var targets []int
 	for i, r := range h.m.list.rows {
@@ -159,6 +162,7 @@ func TestAttackNestedSectionKeysOnOtherAndMissing(t *testing.T) {
 
 // The second axis a section, the first the assignee: no section op reaches the outbox.
 func TestAttackNestedSectionSecondNeverWrites(t *testing.T) {
+	t.Parallel()
 	h := otherStore(t, "assignee,section")
 	for i, r := range h.m.list.rows {
 		if !r.selectable() {
@@ -179,6 +183,7 @@ func TestAttackNestedSectionSecondNeverWrites(t *testing.T) {
 
 // One axis: the section keys act on the header as before (not through the parent code).
 func TestAttackOneAxisSectionKeysUnchanged(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "section")
 	h.m.selectInList("t4")
 	h.menu("E")
@@ -198,6 +203,7 @@ func TestAttackOneAxisSectionKeysUnchanged(t *testing.T) {
 // One axis: m goes straight to the value chooser, as before (no axis step), and on a
 // header without marks it behaves as it did (no new status line).
 func TestAttackOneAxisMoveUnchanged(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee")
 	h.m.selectInList("t1")
 	h.key("m")
@@ -225,6 +231,7 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 // m on a child header with no marks says so; with marks it goes to the marked ones (the
 // marks are not narrowed to the header).
 func TestAttackNestedMoveChildHeader(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	child := h.rowOfHeader("進行中", 1)
 	h.m.list.cursor = child
@@ -253,6 +260,7 @@ func TestAttackNestedMoveChildHeader(t *testing.T) {
 // The menu (space) shows m on a header only when two axes; its footer/hint says so, and
 // a one-axis header does not list the action.
 func TestAttackNestedMoveMenuOnHeader(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.list.cursor = 0
 	if !slices.Contains(h.availableIDs(), "move") {
@@ -272,6 +280,7 @@ func TestAttackNestedMoveMenuOnHeader(t *testing.T) {
 
 // The board uses the first axis only: H / L write the first's value, never the second's.
 func TestAttackNestedBoardWritesFirstAxis(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "field:cf,assignee")
 	h.key("v")
 	h.m.selectInBoard("t1")
@@ -298,6 +307,7 @@ func TestAttackNestedBoardWritesFirstAxis(t *testing.T) {
 // ctrl+v on a task marks its group of the second axis only; on a child header the same
 // group; on a parent header every child's tasks; and a second press unmarks.
 func TestAttackNestedMarkGroupLevels(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.list.cursor = h.rowOfHeader("進行中", 1) // 進行中 of Me: t2
 	h.send(ctrlV)
@@ -330,6 +340,7 @@ func TestAttackNestedMarkGroupLevels(t *testing.T) {
 // The tasks of a collapsed group are not marked: a collapsed parent (every child under it
 // hidden) marks nothing and says so; a collapsed child leaves its tasks out of the parent's.
 func TestAttackNestedMarkGroupCollapsed(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	me := h.rowOfHeader("Me", 0)
 	h.m.list.cursor = me
@@ -353,6 +364,7 @@ func TestAttackNestedMarkGroupCollapsed(t *testing.T) {
 }
 
 func TestAttackNestedMarkGroupCollapsedChild(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	child := h.rowOfHeader("進行中", 1)
 	h.m.list.cursor = child
@@ -377,6 +389,7 @@ func TestAttackNestedMarkGroupCollapsedChild(t *testing.T) {
 // A parent's range stops at the next parent, and at a group of one axis; the first row of
 // the next parent's tasks are never taken (the last parent too).
 func TestAttackNestedMarkGroupBoundaries(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	last := h.rowOfHeader("Partner", 0)
 	h.m.list.cursor = last
@@ -400,6 +413,7 @@ func TestAttackNestedMarkGroupBoundaries(t *testing.T) {
 
 // One axis: ctrl+v is unchanged (a task's group, a header's tasks).
 func TestAttackOneAxisMarkGroupUnchanged(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee")
 	h.m.selectInList("t3")
 	h.send(ctrlV)
@@ -417,6 +431,7 @@ func TestAttackOneAxisMarkGroupUnchanged(t *testing.T) {
 // m on the second axis in the middle of a pending local change (a task whose assignee is
 // pending in the outbox): the second axis's write leaves the pending assignee alone.
 func TestAttackNestedMovePendingFirstAxis(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
 	h.key("m")
@@ -448,6 +463,7 @@ func TestAttackNestedMovePendingFirstAxis(t *testing.T) {
 // The axis chooser's bad input: a value not an index, out of range, or a stale chooser
 // after the grouping changed to one axis, writes nothing.
 func TestAttackNestedAxisChosenGarbage(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
 	p := &picker{kind: pickGroupAxis, axes: slices.Clone(h.m.list.grouping)}
@@ -463,6 +479,7 @@ func TestAttackNestedAxisChosenGarbage(t *testing.T) {
 
 // moveCard on a local-only task already being sent to Asana refuses, on any axis.
 func TestAttackNestedMoveCardSendingRefused(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	var tk readmodel.TaskSummary
 	tk.GID = "desk-x"
@@ -480,6 +497,7 @@ func TestAttackNestedMoveCardSendingRefused(t *testing.T) {
 
 // The footer hint while tasks are marked reads regroup for two axes only.
 func TestAttackNestedMoveHint(t *testing.T) {
+	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	if got := h.m.moveHint(); got != "分けた値" {
 		t.Fatalf("hint %q", got)

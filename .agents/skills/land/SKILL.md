@@ -1,7 +1,7 @@
 ---
 name: land
 description: >-
-  asagao の作業ブランチ (.worktrees/<branch>) を scripts/land.sh で main に --no-ff で取り込み、build/vet/test -race で検証して片付ける。ユーザーが PR 作成を依頼したときに push・PR 作成・CI 待ちを行う。「main に取り込んで」「PR 作って」のときに使う。
+  asagao の作業ブランチ (.worktrees/<branch>) を scripts/land.sh で main に --no-ff で取り込み、build/vet で検証して片付ける。ユーザーが PR 作成を依頼したときに push・PR 作成・CI 待ちを行う。「main に取り込んで」「PR 作って」のときに使う。
 ---
 
 # land
@@ -10,7 +10,7 @@ description: >-
 
 ## 取り込み (merge)
 
-前提: 対象ブランチが `asagao-reviewer` の承認を得ており、`asagao-tester` の確認および関連パッケージの `go test -race` も通過していること（全パッケージの `-race` は `scripts/land.sh merge` がまとめて実行する）。
+前提: 対象ブランチが `asagao-reviewer` の承認を得ており、`asagao-tester` の確認および関連パッケージの `go test -race` も通過していること（全パッケージの `-race` は PR の CI が実行する）。
 
 ```sh
 LAND_TRAILERS='Co-Authored-By: Gemini (Antigravity) <noreply@google.com>' scripts/land.sh merge <branch> [<branch>...]

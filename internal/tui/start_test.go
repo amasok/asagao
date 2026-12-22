@@ -30,6 +30,7 @@ func startHarness(t *testing.T, st *store.Store, start StartAt, f ViewFile, sync
 }
 
 func TestFindStartScope(t *testing.T) {
+	t.Parallel()
 	gh := func(name, project, spec string) scope {
 		return scope{kind: scopeProject, name: name, project: project, gh: &readmodel.GitHubProjectInfo{Spec: spec}}
 	}
@@ -80,6 +81,7 @@ func TestFindStartScope(t *testing.T) {
 }
 
 func TestStartAtProject(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Project: "1002"}, nil, false, nil)
 	if h.m.currentProject() != "1002" || h.m.start != nil {
@@ -96,6 +98,7 @@ func TestStartAtProject(t *testing.T) {
 }
 
 func TestStartAtLocalProject(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	p := w.project("窓口")
@@ -115,6 +118,7 @@ func TestStartAtLocalProject(t *testing.T) {
 }
 
 func TestStartAmbiguous(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	w.project("新居メモ")
@@ -130,6 +134,7 @@ func TestStartAmbiguous(t *testing.T) {
 }
 
 func TestStartView(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Name: "今週", Project: "1001", Status: "all", Mode: "board"})
 	h := startHarness(t, st, StartAt{Project: "1001", View: "今週"}, f, false, nil)
@@ -148,6 +153,7 @@ func TestStartView(t *testing.T) {
 // A task hidden by the view's conditions opens full screen; one shown is selected, its
 // detail focused.
 func TestStartTaskWithView(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Name: "急ぎ", Project: "1001", Tags: []string{"2001"}})
 	h := startHarness(t, st, StartAt{Task: "501", View: "急ぎ"}, f, false, nil)
@@ -164,6 +170,7 @@ func TestStartTaskWithView(t *testing.T) {
 }
 
 func TestStartTask(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	ctx := context.Background()
 	ref := func(gid string) *asana.Ref { return &asana.Ref{GID: gid} }
@@ -197,6 +204,7 @@ func TestStartTask(t *testing.T) {
 }
 
 func TestStartLocalTask(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	w := newDeskWriter(t, st, "cli:agent", testNow)
 	p := w.project("窓口")
@@ -211,6 +219,7 @@ func TestStartLocalTask(t *testing.T) {
 // Not found while the first sync runs: looked for again after it (not on a read of the
 // scopes meanwhile).
 func TestStartWaitsForTheSync(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Project: "別荘"}, nil, true, nil)
 	if h.m.start == nil || !strings.Contains(h.m.status, "「別荘」が見つかりません。同期のあとにもう一度探します") {
@@ -230,6 +239,7 @@ func TestStartWaitsForTheSync(t *testing.T) {
 }
 
 func TestStartSyncFailedOrBusy(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Project: "別荘"}, nil, true, nil)
 	h.send(syncDoneMsg{err: errors.New("offline")})
@@ -253,6 +263,7 @@ func TestStartSyncFailedOrBusy(t *testing.T) {
 // What the fetch (or the sync) said while the start waited stays after the start's text;
 // a --view with no project opened is said too.
 func TestStartKeepsWhatTheFetchSaid(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	if err := st.SetProjectTaskState(context.Background(), "1002", ""); err != nil {
 		t.Fatal(err)
@@ -273,6 +284,7 @@ func TestStartKeepsWhatTheFetchSaid(t *testing.T) {
 
 // A key while it waits: the start is dropped, nothing jumps later.
 func TestStartDroppedByAKey(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	h := startHarness(t, st, StartAt{Project: "別荘"}, nil, true, nil)
 	h.key("j")
@@ -288,6 +300,7 @@ func TestStartDroppedByAKey(t *testing.T) {
 // The status line: what the user gave and the names are on one line, cut; the keys in
 // conflict stay in front.
 func TestStartStatusLine(t *testing.T) {
+	t.Parallel()
 	st := viewsStore(t)
 	long := strings.Repeat("長", 40)
 	h := startHarness(t, st, StartAt{Project: long}, nil, false, map[string][]string{"complete": {"~"}})

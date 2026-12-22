@@ -38,6 +38,18 @@ func TestMCPToolsDefaultCore(t *testing.T) {
 	if strings.Count(stderr, "the core group is not listed") != 1 {
 		t.Errorf("no line about core: %q", stderr)
 	}
+	// it names tools the server lacks, not list_tasks, which it lists
+	if !strings.Contains(stderr, "has no update_task, add_comment and the like") {
+		t.Errorf("the line about core: %q", stderr)
+	}
+	if _, stderr = runMCPStderr(t, "--tools", "time"); !strings.Contains(stderr, "has no list_tasks, update_task and the like") {
+		t.Errorf("--tools time: %q", stderr)
+	}
+	// each core tool named by its own name is core
+	tools, _ = runMCPStderr(t)
+	if _, stderr = runMCPStderr(t, "--tools", strings.Join(tools, ",")); strings.Contains(stderr, "core group") {
+		t.Errorf("every core tool named: %q", stderr)
+	}
 }
 
 // A write tool --allow-write names is listed whatever its group, said in one line

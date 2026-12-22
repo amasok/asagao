@@ -39,13 +39,14 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 
 ```sh
 gofmt -l ./cmd ./internal   # 何も出なければよい
-go build ./... && go vet ./... && go test -race ./...
+go build ./... && go vet ./...
+go test -race ./internal/<pkg>/ -run <関係するテスト>   # 全体は PR の CI に任せる
 npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
 ```
 
 `.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 20 分 (`GOFLAGS=-timeout=20m`) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
 
-CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (README.md・README.ja.md・docs/ の変更でも、文書と実装の照合のテストのために回る)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。使う分を抑えるため、PR はいくつかの作業をまとめて 1 つにする。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
+CI は PR のとき ubuntu で `go vet`・`go test -race`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (README.md・README.ja.md・docs/ の変更でも、文書と実装の照合のテストのために回る)。変わっていないパッケージは前に通った結果を使う (テストの中で `go build`・`go list` を動かすパッケージを足したら、ci.yml の `-count=1` の一覧にも足す)。main へのマージのあとにも、次の PR が使うキャッシュを作るために回る。macOS は週に 1 回と手動 (`gh workflow run CI`) だけで、このときは全部を走らせる。PR はいくつかの作業をまとめて 1 つにする。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 
 - **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しないので、通っていないファイルがそのまま入ってしまう。`gofmt -l ./cmd ./internal` が空になってからコミットする。
 
@@ -88,7 +89,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 
 - 役割ごとの決まりは `.claude/agents/` にある (`asagao-coder` / `asagao-tester` / `asagao-reviewer`)。汎用の `coder` などより、こちらを使う。
 - テストとレビューの両方を呼ぶのは、`sync` / `store` / マイグレーション / セキュリティ / 複数層の変更に絞る。
-- 全パッケージの `go test -race ./...` は、`scripts/land.sh merge` の 1 回だけにする。実装担当とテスト担当は、変えたパッケージだけを回す。
+- 全パッケージの `go test -race ./...` は手元では回さず、PR の CI (ubuntu、`-race` 付き) に任せる。実装担当とテスト担当は、変えたパッケージだけを回し、重いもの (`internal/tui` など) は `-run` で絞る。CI で落ちたら、落ちたテストだけを手元で回して直す。
 - 同じ文書 (docs/*.md など) を書き換える作業を並行させない。並行するなら、文書は片方のブランチにまとめる (取り込みのときにぶつかるため)。
 
 - `/land`: ブランチを取り込み、確認して PR を作る。`scripts/land.sh status` で worktree・origin との差・開いている PR と CI を 1 回で見る

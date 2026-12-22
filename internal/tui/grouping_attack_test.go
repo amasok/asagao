@@ -34,6 +34,7 @@ func atkAddTasks(t *testing.T, st *store.Store, tasks ...asana.Task) {
 // A value whose option is unknown gets its own column that a card cannot be moved into,
 // and H/L step over it.
 func TestAttackUnknownOptionColumnIsSkipped(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	atkAddTasks(t, st, asana.Task{GID: "t9", Name: "謎", CustomFields: atkEnumValue("zz")},
 		asana.Task{GID: "t8", Name: "完了のまま", CustomFields: atkEnumValue("c")})
@@ -57,6 +58,7 @@ func TestAttackUnknownOptionColumnIsSkipped(t *testing.T) {
 
 // An option list with nothing enabled, and a field with no options at all.
 func TestAttackNoEnabledOptions(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	off := false
@@ -85,6 +87,7 @@ func TestAttackNoEnabledOptions(t *testing.T) {
 
 // Same-name assignees stay two groups; an assignee without a name is shown by gid.
 func TestAttackAssigneeNames(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	atkAddTasks(t, st,
 		asana.Task{GID: "t7", Name: "a", Assignee: atkRef("u3", "Partner")},
@@ -106,6 +109,7 @@ func TestAttackAssigneeNames(t *testing.T) {
 
 // Control characters from Asana never reach the screen.
 func TestAttackGroupNamesAreTermsafe(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ctx := context.Background()
 	f := asana.CustomField{GID: "cf", Name: "F", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{{GID: "a", Name: "赤\x1b[31m\x07危険", Color: "red"}}}
@@ -137,6 +141,7 @@ func TestAttackGroupNamesAreTermsafe(t *testing.T) {
 
 // With a field or the assignee as the grouping, the section keys must not act on a group.
 func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
+	t.Parallel()
 	for _, by := range []string{"作業ステータス", "担当者"} {
 		for _, board := range []bool{false, true} {
 			st := groupingStore(t)
@@ -180,6 +185,7 @@ func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
 
 // Collapsing a group of the field grouping works and does not touch other groupings.
 func TestAttackCollapseInFieldGroup(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	h.chooseGroup("作業ステータス")
 	h.key("-") // collapse 未着手
@@ -197,6 +203,7 @@ func TestAttackCollapseInFieldGroup(t *testing.T) {
 
 // Another project's grouping does not leak, and a search or saved view drops it.
 func TestAttackGroupingIsPerProjectAndNotInSearch(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	ctx := context.Background()
 	if err := st.SetGroupBy(ctx, "p2", "assignee"); err != nil {
@@ -230,6 +237,7 @@ func TestAttackGroupingIsPerProjectAndNotInSearch(t *testing.T) {
 
 // Pressing L several times quickly keeps the card and changes the value step by step.
 func TestAttackRepeatedMoves(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("作業ステータス")
@@ -246,6 +254,7 @@ func TestAttackRepeatedMoves(t *testing.T) {
 
 // An unfetched project (only some tasks cached) still groups, with its note on top.
 func TestAttackUnfetchedProjectGroups(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	if err := st.SetProjectTaskState(context.Background(), "p1", ""); err != nil {
 		t.Skip("cannot unset the task state: ", err)
@@ -260,6 +269,7 @@ func TestAttackUnfetchedProjectGroups(t *testing.T) {
 // In the detail of a task in several projects, E renames the section of the open project,
 // not of another project, whatever the list is grouped by.
 func TestAttackDetailRenameUsesOpenProjectSection(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	ctx := context.Background()
 	if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "ソファを買う", CustomFields: atkEnumValue("a"),
@@ -281,6 +291,7 @@ func TestAttackDetailRenameUsesOpenProjectSection(t *testing.T) {
 
 // The section keys in the list say why they do nothing, and queue nothing.
 func TestAttackSectionKeysExplain(t *testing.T) {
+	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	h.chooseGroup("担当者")
 	for _, k := range []string{"E", "n", "K", "J", "H"} {
@@ -300,6 +311,7 @@ func TestAttackSectionKeysExplain(t *testing.T) {
 // A saved search shows the plain view; going back to the project restores the grouping,
 // and | is refused meanwhile.
 func TestAttackSavedSearchRoundTrip(t *testing.T) {
+	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("担当者")
@@ -323,6 +335,7 @@ func TestAttackSavedSearchRoundTrip(t *testing.T) {
 
 // An option named with the dot glyph or ANSI-looking text does not break the colored header.
 func TestAttackOptionNameWithDot(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	f := asana.CustomField{GID: "cf", Name: "F", ResourceSubtype: store.CFEnum, EnumOptions: []asana.EnumOption{{GID: "a", Name: "● 本当の●", Color: "red"}, {GID: "b", Name: "色なし"}}}
 	if err := st.ReplaceProjectCustomFields(context.Background(), "p1", []asana.CustomFieldSetting{{CustomField: f}}); err != nil {

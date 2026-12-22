@@ -45,17 +45,11 @@ func (s *Server) comments(ctx context.Context) *app.Comments {
 	return s.usecases(ctx).Comments(s.Now).Guarded(s.required)
 }
 
-// Words of the descriptions and the instructions while a token is required (decided when
-// the server starts, as ReadOnly is). agentFooterDesc is said by add_comment and
-// update_comment whatever the settings (Issue #248).
+// Words of the descriptions while a token is required (decided when the server starts, as
+// ReadOnly is; the instructions': requiredParts). agentFooterDesc is said by add_comment
+// and update_comment whatever the settings (Issue #248).
 const (
-	agentFooterDesc      = "asagao adds the user's footer for agent comments ([write] agent_comment_footer), if set, as the last line: do not write it yourself."
-	requiredInstructions = `
-- This server requires a confirm token for the custom fields of Asana tasks (update_task's custom_fields and append_custom_fields)
-  and for comments on Asana (add_comment, update_comment, delete_comment): always call with dry_run: true first, show the user
-  what it returns, then call again with the same arguments and its confirm. Pass custom fields to update_task in a call of their
-  own. The token is a hash of the changes, not a proof that the user saw or approved them. Local-only tasks and comments and
-  GitHub items need none.`
+	agentFooterDesc    = "asagao adds the user's footer for agent comments ([write] agent_comment_footer), if set, as the last line: do not write it yourself."
 	requiredToolDesc   = " This server requires a confirm token for comments on Asana: call with dry_run: true first, show the user the result, then call again with its confirm (a call without one is refused; local-only comments need none)."
 	requiredFieldsDesc = " This server requires a confirm token for custom_fields and append_custom_fields of an Asana task: pass them alone with dry_run: true first, show the user the result, then call again with its confirm (a call without one is refused, and so are the other arguments given with them)."
 )

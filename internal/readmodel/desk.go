@@ -399,6 +399,10 @@ func (e *NotAuthorError) Unwrap() error { return desk.ErrNotAuthor }
 // (the comments of a thread, the subtasks of an Asana task: Issue #151).
 var ErrDeskFull = errors.New("the desk's limit is reached")
 
+// ErrNotLinked is a move of an Asana task's reference in a local project that does not list
+// the task (any more): nothing was written (Issue #313).
+var ErrNotLinked = errors.New("not listed in the local project")
+
 // ErrDeskExists reports a restore of something that is on the desk already (it was put
 // back before, or never deleted).
 var ErrDeskExists = errors.New("already on the desk")

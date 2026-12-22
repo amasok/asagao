@@ -30,6 +30,7 @@ import (
 // stored for it (from before) is read as sections, and m moves to a section (not the
 // assignee, which a local task cannot have).
 func TestDeskGroupsBySectionsOnly(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	memo, _ := deskNotes(t, st)
 	ctx := context.Background()
@@ -57,6 +58,7 @@ func TestDeskGroupsBySectionsOnly(t *testing.T) {
 // without "(オンライン)", its confirmation says nothing of Asana, and the project leaves
 // the sidebar.
 func TestDeskArchiveLocalProjectOffline(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	memo, _ := deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -94,6 +96,7 @@ func TestDeskArchiveLocalProjectOffline(t *testing.T) {
 // A read of the sidebar or the detail started before the desk changed and answered after
 // a newer one is dropped: an agent's project or name does not flicker away.
 func TestDeskStaleReadsAreDropped(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	memo, task := deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -135,6 +138,7 @@ func TestDeskStaleReadsAreDropped(t *testing.T) {
 // A comment on a local task that cannot be saved (the task was deleted meanwhile) keeps
 // what was typed in a file and says where: rewritten in the editor, and typed with c.
 func TestDeskCommentNotSavedIsKept(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	_, task := deskNotes(t, st)
 	agent := newDeskWriter(t, st, desk.ByMCPClient("claude-code"), testNow)
@@ -188,6 +192,7 @@ func TestDeskCommentNotSavedIsKept(t *testing.T) {
 // A comment over the limit (#115) is refused, and what was typed in the editor is kept in
 // a file (the editor's was removed before saving): rewritten, and added.
 func TestDeskCommentTooLongIsKept(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	_, task := deskNotes(t, st)
 	h := deskHarness(t, st, 160, 40)
@@ -238,6 +243,7 @@ func english(s string) bool {
 // of one sent to Asana (it opens the Asana task), putting back twice, moving a card being
 // sent, and a save refused.
 func TestDeskErrorsInJapanese(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	memo, task := deskNotes(t, st)
 	ctx := context.Background()
@@ -341,6 +347,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 
 // On a low terminal a confirmation keeps its choices: the body is cut short ("…").
 func TestPickerBodyKeepsChoicesWhenLow(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 80, 14)
 	long := strings.Repeat("とても長い説明の文です。", 30)
 	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "消しますか？", body: []string{long, "短い行"},
@@ -389,6 +396,7 @@ func (h *harness) selectActivity(action desk.Action, n int) {
 // ローカルの動き's delete rows say enter puts back (and the footer); a deleted comment is
 // put back too; an older delete of the same task is counted as it was then.
 func TestDeskActivityPutsBackDeletes(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	_, task := deskNotes(t, st)
 	ctx := context.Background()
@@ -455,6 +463,7 @@ func TestDeskActivityPutsBackDeletes(t *testing.T) {
 // The footer's notice reads naturally for the sync, and counts what is not a task (a
 // project, a section) as ローカル, not as tasks.
 func TestDeskNoticeWords(t *testing.T) {
+	t.Parallel()
 	sync := []readmodel.DeskActivity{{ID: 2, By: desk.BySystem, Action: string(desk.ActionSent), TargetGID: "a"}}
 	if got := deskNotice(i18n.Ja, sync, 0); got != "同期でローカルのタスクが 1 件変わりました" {
 		t.Errorf("the sync: %q", got)
@@ -471,6 +480,7 @@ func TestDeskNoticeWords(t *testing.T) {
 
 // Sending a local project again after some tasks were not sent names the key as bound.
 func TestDeskSendProjectAgainNamesTheKey(t *testing.T) {
+	t.Parallel()
 	if got := tDeskSendAgain.F(i18n.Ja, "x", "U"); !strings.Contains(got, "もう一度 U で") {
 		t.Errorf("%q", got)
 	}
@@ -479,6 +489,7 @@ func TestDeskSendProjectAgainNamesTheKey(t *testing.T) {
 // The board shows a card being sent (⇡) and one being looked for in Asana (確かめ中), as
 // the list does; the editor on a local task has no assignee line (it cannot have one).
 func TestDeskBoardCardsAndEditor(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -514,6 +525,7 @@ func TestDeskBoardCardsAndEditor(t *testing.T) {
 // A local task's description and comments are Markdown: the detail draws them as such
 // (a numbered list stays one item a line), not as plain text.
 func TestDeskDetailDrawsMarkdown(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -549,8 +561,15 @@ func TestDeskDetailDrawsMarkdown(t *testing.T) {
 // Opening it repaints the screen from clear, since the renderer's diff from the picker
 // before could leave a row off by a cell in some terminals (vhs: "→ モバイルアプリ v2").
 func TestDeskSendConfirmWidth(t *testing.T) {
+	t.Parallel()
+	sized := newHarness(t, 40, 30) // one TUI resized: only the drawing depends on the width
 	for w := 40; w <= 180; w++ {
-		h := newHarness(t, w, 30)
+		h := sized
+		if w%50 == 0 { // and a few opened at the width
+			h = newHarness(t, w, 30)
+		}
+		h.m.picker = nil
+		h.send(tea.WindowSizeMsg{Width: w, Height: 30})
 		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceSend}, title: "Asana に上げますか？",
 			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)},
 			items: []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}, {label: "コメント 1 件も上げる", value: deskSendComments}}}
@@ -606,6 +625,7 @@ func clearsScreen(cmd tea.Cmd) bool {
 
 // Something being sent to Asana is said to be so; only a delete says it cannot delete it.
 func TestDeskSendingWordsFitTheScene(t *testing.T) {
+	t.Parallel()
 	sending := errors.Join(errors.New("local task desk:01 (local:01)"), readmodel.ErrDeskSending)
 	ja := i18n.Ja
 	if got := errText(ja, sending); strings.Contains(got, "消せません") || !strings.Contains(got, "Asana に上げている途中です") {

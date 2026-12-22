@@ -76,6 +76,7 @@ func kinds(h *harness) []itemKind {
 // Spec scenario, end to end in the TUI: a real PR field and the cache give the line in the
 // detail; no line when the field agrees, when there is no PR field, and not in the list.
 func TestTUIFieldMismatchEndToEnd(t *testing.T) {
+	t.Parallel()
 	const line = "! PR 欄と食い違い: 結び付きだけ o/r#7 / PR 欄だけ o/r#13"
 	h := pullHarness(t, pfTUIStore(t, "o/r#13"))
 	// the list's own column (before the detail preview) never has it.
@@ -107,6 +108,7 @@ func TestTUIFieldMismatchEndToEnd(t *testing.T) {
 // The line is not a row to choose: walking the cursor over the detail never stops on it,
 // the item kinds are the same as without it, and the cursor wraps/ends as before.
 func TestTUIFieldMismatchNotSelectable(t *testing.T) {
+	t.Parallel()
 	with := pullHarness(t, pfTUIStore(t, "o/r#13"))
 	with.key("enter")
 	without := pullHarness(t, pfTUIStore(t, "o/r#7"))
@@ -162,6 +164,7 @@ func TestTUIFieldMismatchNotSelectable(t *testing.T) {
 // Narrow width (a split with the list, and a very narrow one): no line is wider than the
 // screen, the long line is cut with an ellipsis, and nothing control-like is drawn.
 func TestTUIFieldMismatchNarrow(t *testing.T) {
+	t.Parallel()
 	var many []string
 	for i := range 12 {
 		many = append(many, "o/a-long-repository-name#"+strings.Repeat("9", i%5+1))

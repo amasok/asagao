@@ -46,6 +46,7 @@ func narrowOpenProject(h *harness) { h.key("h", "j", "j", "j", "j", "j", "l") }
 
 // A toggle never writes into the slices a running load was given, even with spare room.
 func TestNarrowAttackToggleDoesNotWriteIntoLoadsSlice(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = append(make([]namedGID, 0, 16), namedGID{gid: "g1", name: "買い物"})
 	h.m.list.assigneeFilters = append(make([]namedGID, 0, 16), namedGID{gid: "u2", name: "P"})
@@ -78,6 +79,7 @@ func TestNarrowAttackToggleDoesNotWriteIntoLoadsSlice(t *testing.T) {
 
 // Loads running in the background while the choosers keep toggling (run with -race).
 func TestNarrowAttackToggleWhileLoading(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.key("T")
@@ -100,6 +102,7 @@ func TestNarrowAttackToggleWhileLoading(t *testing.T) {
 
 // An older load arriving after a newer toggle does not replace the list.
 func TestNarrowAttackStaleLoadIgnored(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.key("T")
@@ -119,6 +122,7 @@ func TestNarrowAttackStaleLoadIgnored(t *testing.T) {
 
 // One tag: "all" and "any" are the same; the badge uses | and the filter is not ANDed.
 func TestNarrowAttackSingleTagAll(t *testing.T) {
+	t.Parallel()
 	n := narrowing{tags: []namedGID{{gid: "g1", name: "a"}}, tagsAll: true}
 	var f readmodel.TaskFilter
 	n.apply(&f)
@@ -144,6 +148,7 @@ func TestNarrowAttackSingleTagAll(t *testing.T) {
 
 // tagsAll left on with no tags chosen does not leak into the filter.
 func TestNarrowAttackTagsAllWithoutTags(t *testing.T) {
+	t.Parallel()
 	f := readmodel.TaskFilter{}
 	narrowing{tagsAll: true}.apply(&f)
 	if f.TagsAll || f.Tags != nil {
@@ -153,6 +158,7 @@ func TestNarrowAttackTagsAllWithoutTags(t *testing.T) {
 
 // Toggling the match with one tag chosen or none does not break the list.
 func TestNarrowAttackMatchToggleFewTags(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.key("T")
@@ -174,6 +180,7 @@ func TestNarrowAttackMatchToggleFewTags(t *testing.T) {
 
 // Badges: width extremes, wide characters, control characters in every axis.
 func TestNarrowAttackBadgesEdges(t *testing.T) {
+	t.Parallel()
 	esc := "x\x1b[31m\x07y"
 	n := narrowing{
 		tags:      []namedGID{{name: esc}, {name: "かなり長い名前のタグ"}},
@@ -209,6 +216,7 @@ func TestNarrowAttackBadgesEdges(t *testing.T) {
 
 // The header never overflows the width with many narrowings, and stays termsafe.
 func TestNarrowAttackHeaderWidth(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{60, 80, 120} {
 		h := newHarnessWithExtras(t, w, 24)
 		narrowOpenProject(h)
@@ -229,6 +237,7 @@ func TestNarrowAttackHeaderWidth(t *testing.T) {
 // On My Tasks (searching too) the assignees neither apply nor show; a saved search in its
 // place lets the chooser open again.
 func TestNarrowAttackMyTasksAssignee(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.assigneeFilters = []namedGID{{gid: "u2", name: "Partner"}}
 	before := len(h.m.narrowing().assignees)
@@ -270,6 +279,7 @@ func TestNarrowAttackMyTasksAssignee(t *testing.T) {
 
 // Tags and fields still apply on My Tasks.
 func TestNarrowAttackMyTasksTagApplies(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g2", name: "手続き系"}} // t4 is Partner's
 	h.run(h.m.loadTasks())
@@ -285,6 +295,7 @@ func TestNarrowAttackMyTasksTagApplies(t *testing.T) {
 
 // A saved search chosen takes off every condition (all kinds, the match too).
 func TestNarrowAttackSavedSearchClearsAll(t *testing.T) {
+	t.Parallel()
 	h := savedSearchHarness(t, savedSearchFile(t, readmodel.SavedSearch{Name: "契約", Query: "契約"}))
 	h.m.list.tagFilters = []namedGID{{gid: "g1"}, {gid: "g2"}}
 	h.m.list.tagsAll = true
@@ -307,6 +318,7 @@ func TestNarrowAttackSavedSearchClearsAll(t *testing.T) {
 
 // Saved search conditions: each kind replaces whole, the others keep; tag_match too.
 func TestNarrowAttackSavedRowsKinds(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	rows := func(x readmodel.SavedSearch, n narrowing) []string {
 		t.Helper()
@@ -345,6 +357,7 @@ func TestNarrowAttackSavedRowsKinds(t *testing.T) {
 
 // Deleting a tag takes it off by gid only; cancelling or another tag leaves the filter.
 func TestNarrowAttackDeleteTagByGID(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g1", name: "買い物"}, {gid: "g2", name: "手続き系"}}
 	h.m.choosing.tag = readmodel.TagCount{GID: "g2", Name: "買い物"}                   // the name of the other one
@@ -367,6 +380,7 @@ func TestNarrowAttackDeleteTagByGID(t *testing.T) {
 
 // The calendar is narrowed by the tags and the assignees too.
 func TestNarrowAttackCalendar(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.key("v")
 	if !h.m.calendarActive() {
@@ -396,6 +410,7 @@ func TestNarrowAttackCalendar(t *testing.T) {
 
 // Field value with a NUL byte or a clashing value does not break the chooser's keys.
 func TestNarrowAttackFieldValueWithNUL(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.showFieldFilterPicker([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優先度", Option: "高\x00x", Tasks: 1},
@@ -433,6 +448,7 @@ func indexOfValue(p *picker, v string) int {
 
 // A tag chosen but gone from the tag list stays in the chooser (to take it off).
 func TestNarrowAttackChosenTagGoneStaysOffable(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.m.list.tagFilters = []namedGID{{gid: "gone", name: "消えた"}}
@@ -449,6 +465,7 @@ func TestNarrowAttackChosenTagGoneStaysOffable(t *testing.T) {
 
 // A tag name with control characters is safe in the chooser and its title.
 func TestNarrowAttackTagPickerTermsafe(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.showTagPicker([]readmodel.TagCount{{GID: "g1", Name: "a\x1b]52;c;AAAA\x07b", Open: 1}})
 	pickAt(t, h, "g1")
@@ -461,6 +478,7 @@ func TestNarrowAttackTagPickerTermsafe(t *testing.T) {
 // Empty-list explanations: a local project and a GitHub Project say they have no tags or
 // assignees; an Asana project does not.
 func TestNarrowAttackEmptyLocalProject(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	memo := ai.project("作業メモ")
@@ -487,6 +505,7 @@ func TestNarrowAttackEmptyLocalProject(t *testing.T) {
 }
 
 func TestNarrowAttackEmptyGitHubProject(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newGitHubHarness(t, 160, 40)
 	h.openGitHubProject("amasok/1")
 	// a GitHub Project says so with its own note (the filters its items cannot have)
@@ -512,6 +531,7 @@ func TestNarrowAttackEmptyGitHubProject(t *testing.T) {
 }
 
 func TestNarrowAttackEmptyAsanaProjectNoNote(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.m.list.tagFilters = []namedGID{{gid: "nope", name: "x"}}
@@ -524,6 +544,7 @@ func TestNarrowAttackEmptyAsanaProjectNoNote(t *testing.T) {
 
 // One tag chosen with the match on all: the title says any (they are the same then).
 func TestNarrowAttackOneTagTitleNotAll(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.m.showTagPicker([]readmodel.TagCount{{GID: "g1", Name: "買い物"}, {GID: "g2", Name: "手続き系"}})
@@ -540,6 +561,7 @@ func TestNarrowAttackOneTagTitleNotAll(t *testing.T) {
 
 // A person the users list twice is in the chooser once.
 func TestNarrowAttackAssigneeTwiceOnce(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
 	h.m.showAssigneeFilterPicker(assigneeFilterMsg{me: "me", users: []readmodel.UserRef{{GID: "u2", Name: "P"}, {GID: "u2", Name: "P"}}})

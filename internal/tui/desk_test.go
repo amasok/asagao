@@ -114,6 +114,7 @@ func (h *harness) openDeskProject(name string) {
 func (h *harness) tick() { h.send(deskTickMsg{}) }
 
 func TestDeskSidebarSectionAndAsanaHeading(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	memo := ai.project("作業メモ")
@@ -157,6 +158,7 @@ func TestDeskSidebarSectionAndAsanaHeading(t *testing.T) {
 // A local project's name with line breaks and a tab is on one line in the sidebar, and the
 // lines below it stay where they were (Issue #275).
 func TestDeskSidebarNameOnOneLine(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	ai.project("一行目\n二行目\r\n三行目\tおわり")
@@ -181,6 +183,7 @@ func TestDeskSidebarNameOnOneLine(t *testing.T) {
 }
 
 func TestDeskSidebarWithoutLocalProjects(t *testing.T) {
+	t.Parallel()
 	h := deskHarness(t, fixtureStore(t), 140, 30)
 	side := strings.Join(h.sidebar(), "\n")
 	for _, want := range []string{"⌂ ローカル\n", "⌂ ローカルの動き", "Asana\n"} {
@@ -194,6 +197,7 @@ func TestDeskSidebarWithoutLocalProjects(t *testing.T) {
 }
 
 func TestDeskPaneTitleAndWhoChangedIt(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	memo := ai.project("作業メモ")
@@ -244,6 +248,7 @@ func TestDeskPaneTitleAndWhoChangedIt(t *testing.T) {
 }
 
 func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	memo := ai.project("作業メモ")
@@ -276,6 +281,7 @@ func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
 }
 
 func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	ai.task(desk.NewTask{Name: "手順", NotesMD: "説明です"})
@@ -318,6 +324,7 @@ func (h *harness) openScopeOf(gid string) {
 }
 
 func TestDeskSendingAndMaybeInAsana(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	me := newDeskWriter(t, st, desk.ByTUI, testNow.Add(-time.Hour))
 	memo := me.project("作業メモ")
@@ -365,6 +372,7 @@ func TestDeskSendingAndMaybeInAsana(t *testing.T) {
 }
 
 func TestDeskSearchMarksLocalRows(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	ai.task(desk.NewTask{Name: "ソファの寸法をメモ"})
@@ -390,6 +398,7 @@ func TestDeskSearchMarksLocalRows(t *testing.T) {
 }
 
 func TestDeskActivityList(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*24*time.Hour))
 	memo := ai.project("作業メモ")
@@ -461,6 +470,7 @@ func TestDeskActivityList(t *testing.T) {
 }
 
 func TestDeskRevReloadsAndTellsWhatAnAgentChanged(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Minute))
 	memo := ai.project("作業メモ")
@@ -537,6 +547,7 @@ func (h *harness) selectTaskNamed(name string) {
 }
 
 func TestDeskOwnChangeIsNotTold(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Minute))
 	memo := ai.project("作業メモ")
@@ -565,6 +576,7 @@ func TestDeskOwnChangeIsNotTold(t *testing.T) {
 }
 
 func TestDeskFirstProjectByAnAgentOffline(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	h := deskHarness(t, st, 140, 30) // offline: no syncer
 	if side := strings.Join(h.sidebar(), "\n"); strings.Contains(side, "作業メモ") {
@@ -579,6 +591,7 @@ func TestDeskFirstProjectByAnAgentOffline(t *testing.T) {
 }
 
 func TestDeskHeaderAIAndWhatIsLeftOut(t *testing.T) {
+	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
 	ai.project("作業メモのとても長い名前のプロジェクト")
@@ -639,6 +652,7 @@ func TestDeskHeaderAIAndWhatIsLeftOut(t *testing.T) {
 }
 
 func TestDeskHeaderAIColor(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.m.desk.acts = []readmodel.DeskActivity{{ID: 1, By: "mcp:claude", At: testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)}}
 	if got, want := h.m.deskHeaderAI(), h.m.st.localText.Render("⌂ AI 2分"); got != want {
@@ -651,6 +665,7 @@ func TestDeskHeaderAIColor(t *testing.T) {
 }
 
 func TestDeskNoticeCountsByFrontEnd(t *testing.T) {
+	t.Parallel()
 	acts := []readmodel.DeskActivity{
 		{ID: 6, By: desk.ByTUI, TargetGID: "a"},
 		{ID: 5, By: "mcp:claude", TargetGID: "a"},
@@ -668,6 +683,7 @@ func TestDeskNoticeCountsByFrontEnd(t *testing.T) {
 }
 
 func TestDeskMarksAreDistinct(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for _, m := range marks {
 		if m == "" || seen[m] {

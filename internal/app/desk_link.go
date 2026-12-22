@@ -176,6 +176,19 @@ func (d *Desk) LinkTasks(ctx context.Context, tasks []string, projectArg, sectio
 	return d.Store.DeskLink(ctx, tasks, project, section, d.By, d.Clock())
 }
 
+// MoveLink moves Asana task g's reference in local project project to its section section
+// (both desk: gids), and reports whether it was elsewhere. A task the project does not list
+// when it is written is readmodel.ErrNotLinked: it is never listed anew (LinkTasks does).
+func (d *Desk) MoveLink(ctx context.Context, g, project, section string) (bool, error) {
+	if err := d.ready(); err != nil {
+		return false, err
+	}
+	if err := CheckLinkTask(g); err != nil {
+		return false, err
+	}
+	return d.Store.DeskMoveLink(ctx, g, project, section, d.By, d.Clock())
+}
+
 // UnlinkTasks takes the Asana tasks tasks off the local project projectArg names (a name or
 // a desk: gid), or off every local project they are listed in when it is "" (design.md
 // 3.1). A task not listed is in notLinked, not an error.

@@ -62,7 +62,7 @@ var (
 var (
 	tNoteLinksLocal         = i18n.New("ローカルのプロジェクトの参照はこのコンピューターにだけ書きました (承認・送信はありません)", "the local projects' references were written on this computer only (no approval, nothing sent)")
 	tNoteLocalOnly          = i18n.New("ローカルだけ: このコンピューターに置きました。Asana に送るものはありません", "local-only: kept on this computer, nothing to send to Asana")
-	tNoteLocalOnlyProject   = i18n.New("ローカルだけのプロジェクト: このコンピューターにだけあります (メンバー・状況の報告・カスタムフィールドはありません)", "local-only project: kept on this computer only (it has no members, status updates nor custom fields)")
+	tNoteLocalOnlyProject   = i18n.New("ローカルだけのプロジェクト: このコンピューターにだけあります (ブリーフ・メンバー・状況の報告・カスタムフィールドはありません)", "local-only project: kept on this computer only (it has no brief, members, status updates nor custom fields)")
 	tNoteSendDryRun         = i18n.New("下見: 何も送っていません。送る前に、送るものを利用者に見せてください", "dry run: nothing was sent. Show the user what would be sent before sending it")
 	tNoteSendProjectDryRun  = i18n.New("下見: 何も送っていません。プロジェクトはこれらのタスク (とサブタスク) ごと Asana に作ります。送る前に利用者に見せてください", "dry run: nothing was sent. The project is made in Asana with these tasks (and their subtasks); show the user before sending it")
 	tNoteLinksNotSent       = i18n.New("。参照 %d 件は Asana に送りません (上げ終えたらローカルのプロジェクトから外します。include_links で新しいプロジェクトにも入れます)", "; %d references are not sent to Asana (taken off the local project once it is sent; include_links puts them in the new project too)")
@@ -101,7 +101,7 @@ var (
 	tNoteStatusFromCache   = i18n.New("状況の報告はキャッシュから: %s", "status updates from the local cache: %s")
 	tNoteOverviewFromCache = i18n.New("概要はキャッシュから: %s", "overview from the local cache: %s")
 	tNoteFieldsPlan        = i18n.New("custom_fields が空なのは、無料プランではプロジェクトのフィールド設定を読めないためです (Asana が 402 を返しました)。タスクの custom_fields は読めます。", "custom_fields is empty because a free plan cannot read the project's custom field settings (Asana answered 402); tasks still show their custom_fields.")
-	tNoteGitHubProject     = i18n.New("GitHub の Project: 読むだけです (フィールドと Item は github を、Item の一覧はこのプロジェクトで list_tasks を見てください)。", "A GitHub Project: read only (see github for its fields and items; list_tasks with this project lists them).")
+	tNoteGitHubProject     = i18n.New("GitHub の Project: 読むだけです (フィールドと Item は github を、Item の一覧はこのプロジェクトで list_tasks を見てください)。ブリーフはありません。", "A GitHub Project: read only (see github for its fields and items; list_tasks with this project lists them). It has no brief.")
 	tNoteFromCache         = i18n.New("キャッシュから: %s", "from the local cache: %s")
 	tNoteFromCacheOffline  = i18n.New("キャッシュから (Asana につながりません: %s)", "from the local cache (Asana not reachable: %s)")
 	tNoteNoChange          = i18n.New("変わったところはありません", "no change")

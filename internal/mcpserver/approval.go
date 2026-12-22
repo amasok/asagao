@@ -22,20 +22,6 @@ var (
 		"Waiting for the user's approval in asagao's TUI. Nothing was sent to Asana. Do not call it again: check it with get_approval.")
 )
 
-// approvalInstructions is the paragraph the instructions end with when the writes wait
-// for approval, in English as the instructions are.
-const approvalInstructions = `
-- This server requires the user's approval for writes to Asana and GitHub: a write is queued, not sent, and
-  returns awaiting_approval with an approval_id. The user approves it in asagao's TUI; you cannot approve,
-  and confirm or dry_run does not skip it. Do not repeat the write; check it with get_approval or list_approvals.
-  Writes that go to Asana at once (creating an Asana project, archiving one, changing its members) are refused.
-  To ask for several changes at once, give them to write_batch with a reason: they are one approval, the user sees
-  the reason (only why you ask to approve these writes, not an approval of a plan), and may edit or take out some
-  of them before approving (get_approval says what was approved). Writes sharing a group are taken out together.
-  A write may give lane (letters, digits, - _ ., at most 64; e.g. the repository's name) so that the user's TUI or
-  web page of that lane shows its approval; it overrides asagao mcp --lane. The call's local activity rows carry
-  it too. It is only an unchecked label.`
-
 // approvalToolNote is the sentence the write tools' descriptions end with then.
 const approvalToolNote = " With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval)."
 
