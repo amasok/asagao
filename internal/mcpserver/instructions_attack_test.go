@@ -16,7 +16,8 @@ func namesTool(text, tool string) bool {
 	if tool == "sync" {
 		return strings.Contains(text, "`sync`")
 	}
-	return regexp.MustCompile(`(^|[^A-Za-z0-9])` + regexp.QuoteMeta(tool) + `([^A-Za-z0-9_]|$)`).MatchString(text)
+	// Contains first: the regexp is slow under -race
+	return strings.Contains(text, tool) && regexp.MustCompile(`(^|[^A-Za-z0-9])`+regexp.QuoteMeta(tool)+`([^A-Za-z0-9_]|$)`).MatchString(text)
 }
 
 // Whatever the server's settings, the instructions name a tool only when its group is
