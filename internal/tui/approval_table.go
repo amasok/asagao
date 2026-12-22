@@ -692,9 +692,13 @@ func (m *Model) tableApprove(v *approvalView) tea.Cmd {
 
 // --- drawing ---
 
-// tableWidths are the widths of the columns (12, 24, 30 and 34 of 100), a space between.
+// tableWidths are the widths of the columns (12, 24, 30 and 34 of 100), a space between;
+// when narrow, still what the names of the fields, a day and "5 lines (−1 +2)" need.
 func tableWidths(inner int) [4]int {
-	w := [4]int{max(8, inner*12/100), inner * 24 / 100, inner * 30 / 100}
+	w := [4]int{max(11, inner*12/100), inner * 24 / 100, inner * 30 / 100}
+	if inner < 70 {
+		w[1], w[2] = min(w[1], 12), min(w[2], 15)
+	}
 	w[3] = max(8, inner-w[0]-w[1]-w[2]-3)
 	return w
 }

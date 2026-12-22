@@ -792,7 +792,7 @@ func (m *Model) waitingReplyLines(r waitingReply, selected bool, inner int) []st
 	if selected {
 		state = itemSelected
 	}
-	out := m.renderItem([]string{waitingFirst(name, chip, cw), m.st.dim.Render(strings.Join(parts, tSideSep.In(l)))}, inner, state)
+	out := m.renderItem([]string{waitingFirst(name, chip, cw), "  " + m.st.dim.Render(strings.Join(parts, tSideSep.In(l)))}, inner, state)
 	text := one(oneline.String(r.reply.Text))
 	if text == "" {
 		return out
@@ -846,7 +846,7 @@ func (m *Model) waitingAgentLines(a waitingAgent, selected bool, inner int) []st
 		state = itemSelected
 	}
 	return m.renderItem([]string{waitingFirst(markOpen+" "+one(desk.OneLine(a.task.Name)), right, max(4, inner-2)),
-		m.st.dim.Render(strings.Join(parts, tSideSep.In(l)))}, inner, state)
+		"  " + m.st.dim.Render(strings.Join(parts, tSideSep.In(l)))}, inner, state)
 }
 
 // waitAgo is when something at was, in words: "2 分前".
