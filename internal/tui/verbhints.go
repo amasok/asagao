@@ -133,6 +133,9 @@ func (m *Model) verbHints() [][2]string {
 		return append(out[:min(len(out), m.hintCount()-1)], help)
 	case m.formHints(github, add, func(key string, label i18n.Text) { out = append(out, [2]string{key, label.In(l)}) }):
 		return append(out[:min(len(out), m.hintCount()-1)], help)
+	case m.inboxListed() && ctx == ctxList: // (board 1-3: all five, space is known)
+		m.inboxHints(add, func(key string, label i18n.Text) { out = append(out, [2]string{key, label.In(l)}) })
+		return append(out[:min(len(out), m.hintCount()-1)], help)
 	case github || sc.kind.deskList() || sc.kind == scopeInbox:
 		for _, h := range m.footerHints() { // (their own windows come in the later stages)
 			if !moveHint(h[0]) && h[0] != "space" && h[0] != "?" {
@@ -205,13 +208,16 @@ func (m *Model) narrowHeader() string {
 			right = "  " + s + right
 		}
 	}
-	if n := len(m.list.marked); n > 0 && !m.showing(overlayWaiting) {
+	if n := m.markCount(); n > 0 && !m.showing(overlayWaiting) {
 		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
 	}
 	var narrowed []string
 	if !m.showing(overlayGoals) && !m.showing(overlayWaiting) && !m.nameInHeader() {
 		if m.search.query != "" {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, one(m.search.query))))
+		}
+		if m.inboxListed() && m.inboxUnread > 0 {
+			narrowed = append(narrowed, m.st.headerFilter.Render(tInboxUnreadHead.F(m.lang, m.inboxUnread)))
 		}
 		if f := m.headForm(); f != "" { // (the calendar's month is said nowhere else)
 			narrowed = append(narrowed, m.st.headerFilter.Render(f))

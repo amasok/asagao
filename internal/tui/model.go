@@ -265,6 +265,9 @@ type scope struct {
 	// a local-only project: how many of its tasks are incomplete; an Asana project: how many
 	// of the local-only tasks placed in it are (Issue #151 段 2, the sidebar's ⌂3)
 	open int
+	// tasks is the number the sidebar has on the right (board 1-1): my incomplete tasks, an
+	// Asana project's, or the inbox's unread notifications.
+	tasks int
 	// gh is, for a Project of GitHub (ghprojects.go), what is kept of it: read only. One
 	// not fetched (its Missing) has no project id.
 	gh *readmodel.GitHubProjectInfo
@@ -462,6 +465,9 @@ type asanaState struct {
 	outbox      outboxCounts
 	inbox       readmodel.InboxState // whether the notifications can be shown (inbox.go)
 	inboxUnread int
+	// inboxMarks are the notifications marked, by gid: never the tasks they are about
+	// (inboxverbs.go; list.marked has the tasks marked)
+	inboxMarks  map[string]bool
 	fieldSaving map[string]bool         // fieldKey: a multi_enum toggle of it is being saved (fields.go)
 	fieldQueued map[string]*queuedField // fieldKey: its latest toggle made meanwhile
 	tmpl        templateState           // templates.go
@@ -553,7 +559,10 @@ type (
 		projects []readmodel.ProjectView
 		inbox    readmodel.InboxState
 		unread   int
-		err      error
+		// the incomplete tasks: mine, and in each project
+		mine      int
+		inProject map[string]int
+		err       error
 		// the local-only data (desk.go): whether there is any here, its projects, its
 		// activity and the revision they were read at
 		deskOn        bool
@@ -667,6 +676,9 @@ func (m *Model) loadScopes() tea.Cmd {
 		}
 		if msg.err == nil {
 			msg.unread, msg.err = st.Query().UnreadNotifications(m.ctx)
+		}
+		if msg.err == nil {
+			msg.mine, msg.inProject, msg.err = q.OpenCounts(m.ctx)
 		}
 		if msg.err == nil {
 			msg.ghProjects, msg.ghView, msg.err = githubScopes(m.ctx, st)
@@ -1106,6 +1118,12 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	for i, s := range m.scopes {
 		if s.kind == scopeProject && !s.local && s.gh == nil {
 			m.scopes[i].open = msg.placed[s.project]
+			if s.fetched { // (else only some of its tasks are here)
+				m.scopes[i].tasks = msg.inProject[s.project]
+			}
+		}
+		if s.kind == scopeMyTasks {
+			m.scopes[i].tasks = msg.mine
 		}
 	}
 	m.keepSectionMove()
@@ -1735,7 +1753,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if sameScope {
 		m.holdLocal()
 	}
-	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdLocal)
+	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdDetail)
 		return m.loadDetail(m.detailGID())
 	}
 	if t := m.selectedTask(); t == nil || t.GID != prev {

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -24,11 +23,7 @@ import (
 // inboxScope returns the second entry of the scope list: the inbox, or recent updates.
 func (m *Model) inboxScope() scope {
 	if m.inbox.Available() {
-		name := tInboxName.In(m.lang)
-		if m.inboxUnread > 0 {
-			name = fmt.Sprintf("%s (%d)", name, m.inboxUnread)
-		}
-		sc := scope{kind: scopeInbox, name: name}
+		sc := scope{kind: scopeInbox, name: tInboxName.In(m.lang), tasks: m.inboxUnread}
 		if m.inbox.WriteForbidden {
 			sc.notice = readmodel.InboxReadOnlyMessage(m.lang, m.deps.AuthScopes)
 		}
@@ -128,8 +123,12 @@ func (m *Model) openNotification() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// toggleNotificationRead marks the selected notification read, or unread if it is read.
+// toggleNotificationRead marks the selected notification read, or unread if it is read; with
+// marks, those (readMarked).
 func (m *Model) toggleNotificationRead() tea.Cmd {
+	if m.inboxMarking() && len(m.inboxMarks) > 0 {
+		return m.readMarked()
+	}
 	n := m.selectedNotification()
 	if n == nil {
 		m.status = tInboxChoose.In(m.lang)
@@ -165,49 +164,6 @@ func (m *Model) markNotifications(gids []string, read bool, status string) tea.C
 		}
 		return writeDoneMsg{status: status}
 	}
-}
-
-// notificationLines are the lines of a notification's item, w wide (openspec tui-charm
-// design-3.md 2 章): who did what (bold when unread) and when; faint under it, the task and
-// the story's text. One line in the one-line form (notificationLine).
-func (m *Model) notificationLines(n *readmodel.Notification, w int, oneLine bool) []string {
-	if oneLine {
-		return []string{m.notificationLine(n, w)}
-	}
-	mark := " "
-	if n.Pending { // the read / unread change is not sent yet
-		mark = "↑"
-	}
-	if !n.Read {
-		mark = "●" + mark
-	} else {
-		mark = " " + mark
-	}
-	when := ""
-	if t, err := time.Parse(time.RFC3339, n.CreatedAt); err == nil {
-		when = t.In(m.deps.Now().Location()).Format("15:04")
-	}
-	// (names on one line: a line break would make the item higher than its two lines)
-	who := strings.TrimSpace(one(n.ActorName) + " " + readmodel.NotificationLabel(m.lang, n.Subtype))
-	body := one(n.TargetName)
-	if text := oneline.String(n.Text); text != "" {
-		if body != "" {
-			body += " · "
-		}
-		body += text
-	}
-	if who == "" { // (a reminder: its text is all there is, #228)
-		who, body = body, ""
-	}
-	whoW := max(4, w-ansi.StringWidth(mark)-1-5)
-	style := m.st.dim
-	if !n.Read {
-		style = lipgloss.NewStyle().Bold(true)
-		mark = m.st.header.Render(mark)
-	}
-	first := mark + style.Render(padRight(ansi.Truncate(who, whoW, "…"), whoW)) + " " + m.st.dim.Render(padLeft(when, 5))
-	second := strings.Repeat(" ", 2) + m.st.dim.Render(ansi.Truncate(body, max(1, w-2), "…"))
-	return []string{first, second}
 }
 
 // notificationLine draws one notification on one line: unread mark, who, what, the task,

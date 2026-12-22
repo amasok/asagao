@@ -163,6 +163,8 @@ var verbHomes = []verbHome{
 
 	// what waits, and what stays behind (stage 4)
 	{id: "outbox", keys: keySet{direct: []string{"!"}}},
+	{id: "inbox_read", keys: keySet{direct: []string{"x"}}, path: "x"},
+	{id: "inbox_read_all", path: "* x"},
 	{id: "delete_anchored", keys: keySet{direct: []string{"d"}}},
 }
 

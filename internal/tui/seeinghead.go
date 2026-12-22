@@ -125,7 +125,10 @@ func (m *Model) headWords() []string {
 	for _, b := range m.deskFilterBadges() {
 		say(m.st.localHead, strings.TrimSuffix(strings.TrimPrefix(b, "["), "]"))
 	}
-	if n := len(m.list.marked); n > 0 {
+	if m.inboxListed() && m.inboxUnread > 0 {
+		say(dim, tInboxUnreadHead.F(l, m.inboxUnread))
+	}
+	if n := m.markCount(); n > 0 {
 		say(m.st.today, tHeadMarked.N(l, n, n))
 	}
 	return out

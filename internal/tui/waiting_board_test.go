@@ -133,7 +133,7 @@ func waitingStore(t *testing.T) *store.Store {
 	}
 	must(st.ReplaceNotifications(ctx, "w1", []asana.Notification{
 		note("n1", boardAt(22, 14, 20), false, "suzuki", "鈴木 一郎", "comment_added", "", "login", "ログイン画面の文言を直す"),
-		note("n2", boardAt(22, 11, 2), false, "yamada", "山田 太郎", "due_date_changed", "", "top", "トップページの案を決める"),
+		note("n2", boardAt(22, 11, 2), false, "yamada", "山田 太郎", "due_date_changed", "期日を 12月25日 に変更しました", "top", "トップページの案を決める"),
 		note("n3", boardAt(22, 9, 48), false, "takahashi", "高橋 直子", "assigned", "", "meet", "面接の日程を調整する"),
 		note("n4", boardAt(21, 18, 30), true, "suzuki", "鈴木 一郎", "marked_complete", "", "form", "お問い合わせフォームを直す"),
 		note("n5", boardAt(21, 16, 12), true, "yamada", "山田 太郎", "comment_added", "", "release", "初回リリース"),

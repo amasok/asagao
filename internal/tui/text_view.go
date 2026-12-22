@@ -46,7 +46,6 @@ var (
 	tSearchHint        = i18n.New("タスク名・説明・コメントを検索", "Search task names, notes and comments")
 	tListMarked        = i18n.NewN("  印 %d 件", "  %d marked", "  %d marked")
 	tListSearch        = i18n.New("検索 (%d)", "Search (%d)")
-	tListInbox         = i18n.New("通知 (未読 %d)", "Notifications (%d unread)")
 	tListTasks         = i18n.New("タスク (%s)", "Tasks (%s)")
 	tListEmpty         = i18n.New("該当するタスクはありません", "No matching tasks")
 	// Why the list is empty and what to press (emptyListLines, #215).

@@ -458,7 +458,7 @@ func (m *Model) composing() bool {
 		return true
 	case m.showing(overlayMenu) && m.win.search.typing:
 		return true // (a name being typed in the space window)
-	case m.apv.ask != nil, m.apv.asking, m.showing(overlayWaiting) && (m.waiting.ask != nil || m.waiting.edit != nil || len(m.waiting.picked) > 0), len(m.apv.picked) > 0, len(m.list.marked) > 0:
+	case m.apv.ask != nil, m.apv.asking, m.showing(overlayWaiting) && (m.waiting.ask != nil || m.waiting.edit != nil || len(m.waiting.picked) > 0), len(m.apv.picked) > 0, m.markCount() > 0:
 		return true
 	case m.showing(overlayAsk):
 		return true // (closing it stops the question and drops its answer)

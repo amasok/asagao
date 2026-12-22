@@ -257,7 +257,7 @@ func TestPlacedAttackSidebarCountFollows(t *testing.T) {
 	h, _, plan, mine := placedHarness(t)
 	want := func(step, n string) {
 		t.Helper()
-		if l := h.sidebarLine("新居プロジェクト"); !strings.HasSuffix(l, n) {
+		if l := h.sidebarLine("新居プロジェクト"); !strings.HasSuffix(l, n+" 4") { // (and Asana's own)
 			t.Errorf("%s: sidebar %q, want %s", step, l, n)
 		}
 	}

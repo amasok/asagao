@@ -360,7 +360,7 @@ func (m *Model) available() []action {
 		}
 		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked) && !(a.noTask != nil && a.noTask(m))) || (a.needProject && m.currentProject() == "") ||
 			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
-			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) || m.linkHides(a) {
+			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) || m.linkHides(a) || m.inboxHides(a) {
 			continue
 		}
 		out = append(out, a)
@@ -408,6 +408,10 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 		if slices.Contains(a.shortcut, key) {
 			return m.runAction(a), true
 		}
+	}
+	if msg := m.inboxHiddenKey(key); msg != "" { // the task's, not the notification's (inboxverbs.go)
+		m.status = msg
+		return nil, true
 	}
 	if msg := m.linkHiddenKey(key); msg != "" { // a reference not found (Issue #313)
 		m.status = msg

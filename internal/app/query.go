@@ -50,6 +50,8 @@ type QueryStore interface {
 	ListProjects(ctx context.Context, memberOnly bool) ([]readmodel.ProjectView, error)
 	ResolveProject(ctx context.Context, arg string) (string, error)
 	ProjectMembers(ctx context.Context, projectGID string) ([]readmodel.UserRef, error)
+	// OpenCounts are the incomplete tasks cached: mine, and those in each project by gid.
+	OpenCounts(ctx context.Context) (mine int, inProject map[string]int, err error)
 	StatusUpdates(ctx context.Context, projectGID string) ([]readmodel.StatusUpdateView, error)
 	ProjectOverview(ctx context.Context, gid string) (*readmodel.ProjectOverview, error)
 	ListProjectsInTeam(ctx context.Context, memberOnly bool, team string) ([]readmodel.ProjectView, error)
