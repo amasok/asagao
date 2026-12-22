@@ -91,9 +91,7 @@ func TestVerbKeysUnique(t *testing.T) {
 // waitsFor are the actions that keep their classic key in verbs, and the stage of Issue
 // #326 (openspec tui-verbs tasks.md) that gives them their place. Each stage takes its own
 // out as it adds them to verbHomes; at the end of stage 5 only keeps is left.
-var waitsFor = map[string]int{
-	"inbox_read": 4, "inbox_read_all": 4, "outbox": 4, "delete_anchored": 4,
-}
+var waitsFor = map[string]int{}
 
 // keeps are the actions whose key is the same in both sets for good.
 var keeps = []string{"complete", "collapse", "collapse_all", "expand_all", "mark", "mark_all", "open_arrived"}
@@ -182,7 +180,11 @@ func TestVerbsUserKeysWin(t *testing.T) {
 			}
 			continue
 		}
-		if len(lost) != 1 || !strings.Contains(lost[0], "「"+c.key+"」は "+c.id) || !strings.Contains(lost[0], "space /") {
+		n := 1
+		if c.key == "d" { // (delete_anchored too, in 進み具合)
+			n = 2
+		}
+		if len(lost) != n || !strings.Contains(lost[0], "「"+c.key+"」は "+c.id) || !strings.Contains(lost[0], "space /") {
 			t.Errorf("%s = %q: says %q", c.id, c.key, lost)
 		}
 		if m := New(context.Background(), onStore(storeOf(h.m), Deps{Keymap: settings.KeymapVerbs, KeyBindings: b, Lang: i18n.Ja})); !strings.Contains(m.status, lost[0]) {

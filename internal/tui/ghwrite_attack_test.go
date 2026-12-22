@@ -519,13 +519,13 @@ func TestAttackGitHubOutboxResolve(t *testing.T) {
 	if raw := h.m.render(); strings.Contains(raw, "\x1b]52") {
 		t.Errorf("OSC 52 in the conflict line")
 	}
-	h.key("l")
+	h.key("l", "y")
 	if ops := h.ops(); len(ops) != 1 || ops[0].State != store.OpPending {
 		t.Errorf("after l: %+v (%s)", ops, h.m.status)
 	}
 	// d on a GitHub entry cancels it, and the cache goes back to GitHub's value
 	h.run(h.m.loadOutbox())
-	h.key("d")
+	h.key("d", "y")
 	if ops := h.ops(); len(ops) != 0 {
 		t.Errorf("after d: %+v (%s)", ops, h.m.status)
 	}

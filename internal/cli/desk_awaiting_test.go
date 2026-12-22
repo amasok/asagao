@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -55,6 +56,33 @@ func TestTaskListAwaitingReply(t *testing.T) {
 	show, _ = mustRun(t, "--json", "task", "show", quiet)
 	if strings.Contains(show, "awaiting_reply") {
 		t.Errorf("task show of a quiet task = %s", show)
+	}
+
+	// "No reply needed", said in the TUI: no longer awaiting, until the agent writes again.
+	st, err = openStore(t, context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aw, err := st.DeskAwaitingReplies(context.Background())
+	if err != nil || len(aw) != 1 {
+		t.Fatal(aw, err)
+	}
+	_, changed, err := st.DeskWaiveReply(context.Background(), aw[0], true, desk.ByTUI, time.Now())
+	st.Close()
+	if err != nil || changed {
+		t.Fatal(changed, err)
+	}
+	if list, _ := mustRun(t, "--json", "task", "list", "--awaiting-reply"); len(decode[[]readmodel.TaskSummary](t, list)) != 0 {
+		t.Errorf("after no reply needed = %s", list)
+	}
+	if show, _ := mustRun(t, "--json", "task", "show", asked); strings.Contains(show, `"awaiting_reply"`) {
+		t.Errorf("task show after no reply needed = %s", show)
+	}
+	t.Setenv(desk.ActorEnv, "agent")
+	mustRun(t, "comment", "add", asked, "やはり、どちらにしますか？")
+	t.Setenv(desk.ActorEnv, "cli")
+	if list, _ := mustRun(t, "--json", "task", "list", "--awaiting-reply"); len(decode[[]readmodel.TaskSummary](t, list)) != 1 {
+		t.Errorf("after the agent wrote again = %s", list)
 	}
 
 	// The user replies: no longer awaiting.

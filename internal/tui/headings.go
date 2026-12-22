@@ -529,7 +529,7 @@ func (m *Model) listRight() string {
 func (m *Model) waitingCount() (n int, bad bool) {
 	awaiting, held := m.approvalCounts()
 	bad = m.outbox.conflict+m.outbox.failed > 0
-	return awaiting + held + len(m.desk.awaiting) + m.desk.waitingAgents + m.outbox.conflict + m.outbox.failed, bad
+	return awaiting + held + m.repliesWaiting() + m.agentsWaiting() + m.outbox.conflict + m.outbox.failed, bad
 }
 
 // --- the sidebar and the calendar ---

@@ -1058,4 +1058,11 @@ ALTER TABLE desk_activity ADD COLUMN local_project_gids TEXT NOT NULL DEFAULT '[
 	`
 ALTER TABLE desk_activity ADD COLUMN comment_gid TEXT NOT NULL DEFAULT '';
 `,
+	// 48: a local comment the user said needs no reply (Issue #326, openspec/changes/tui-verbs
+	// design.md 7 章): when, '' for the others and every comment from before. Set only by a
+	// person in the TUI, on an agent's last comment (desk_awaiting.go); '' again when its text
+	// is edited. No index (read with the comment).
+	`
+ALTER TABLE desk_comments ADD COLUMN reply_waived_at TEXT NOT NULL DEFAULT '';
+`,
 }

@@ -59,6 +59,9 @@ func (m *Model) moveRows() []windowRow {
 	if w.bulk && w.project == "" {
 		section.why, section.act = tBulkNotOneProject.In(l), nil
 	}
+	if w.waiting { // (the sections of the list behind are another project's)
+		section.why, section.act = tWaitNoSection.In(l), nil
+	}
 	rows := []windowRow{m.gated("move", section), m.projectRow()}
 	if w.hung {
 		rows[0].why, rows[0].act = tLocalUnderTask.In(l), nil
@@ -147,7 +150,7 @@ func (m *Model) projectRow() windowRow {
 	if len(local) > 0 {
 		var names []string
 		for _, s := range m.scopes {
-			if s.kind == scopeProject && s.local && s.project != m.currentScope().project {
+			if s.kind == scopeProject && s.local && (w.waiting || s.project != m.currentScope().project) {
 				names = append(names, markLocal+" "+one(s.name))
 			}
 		}

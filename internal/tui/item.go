@@ -156,10 +156,11 @@ const (
 	chipDim                     // sent: faint text, no background
 
 	// Those of verbs (boards 2-1, 3-3 and 8-4).
-	chipAsk   // an agent's change to approve
-	chipFix   // a pull request to fix
-	chipAsked // a question awaiting the reply, a review under way
-	chipGood  // the CI passed: green text, no background
+	chipAsk    // an agent's change to approve
+	chipFix    // a pull request to fix
+	chipAsked  // a question awaiting the reply, a review under way
+	chipUnsent // a change not sent yet (board 6-3)
+	chipGood   // the CI passed: green text, no background
 )
 
 // taskChip is a chip of what the user should do about a task.
@@ -262,6 +263,8 @@ func (m *Model) chip(text string, kind chipKind) string {
 		st = m.st.chipFix
 	case chipAsked:
 		st = m.st.chipAsked
+	case chipUnsent:
+		st = m.st.chipUnsent
 	case chipMuted:
 		st = m.st.chipGray
 	case chipDim:

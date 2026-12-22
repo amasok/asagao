@@ -158,7 +158,7 @@ func TestInboxRowsAsItems(t *testing.T) {
 		t.Fatal("no notification")
 	}
 	h.m.noColor = true
-	if s := h.screen(); !strings.Contains(s, "┃ ● Partner コメント") {
+	if s := h.screen(); !strings.Contains(s, "┃ ● 電気の契約") {
 		t.Errorf("the chosen notification:\n%s", s)
 	}
 }

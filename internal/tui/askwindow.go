@@ -174,6 +174,9 @@ func (m *Model) askFits() bool {
 	case m.bulkAsk != nil:
 		_, lines := m.bulkAskLines(r)
 		return len(lines) <= r.maxH-2
+	case m.waiting.ask != nil:
+		_, lines := m.waitAskLines(r)
+		return len(lines) <= r.maxH-2
 	case m.picker != nil && m.pickerAsWindow():
 		_, head := m.windowHead(r)
 		return len(head) <= m.windowHeadRoom(r)
@@ -186,7 +189,7 @@ func (m *Model) tooLow() bool {
 	if !m.verbs() || m.height == 0 || m.confirming() == nil || m.askFits() {
 		return false
 	}
-	m.bulkAsk, m.picker, m.act = nil, nil, nil
+	m.bulkAsk, m.picker, m.act, m.waiting.ask = nil, nil, nil, nil
 	m.status = tAskTooLow.In(m.lang)
 	return true
 }

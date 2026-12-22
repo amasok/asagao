@@ -31,7 +31,7 @@ func TestSplitAttackOverviewToStatusesThenEsc(t *testing.T) {
 func TestSplitAttackEscThenKeysGoToPanes(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.key("!")
-	if !h.m.showing(overlayOutbox) {
+	if !h.m.showing(overlayWaiting) {
 		t.Fatal("! should open the outbox")
 	}
 	h.key("esc")
@@ -134,7 +134,7 @@ func TestSplitAttackSyncDoneKeepsOverlay(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.key("!")
 	h.send(syncDoneMsg{})
-	if !h.m.showing(overlayOutbox) {
+	if !h.m.showing(overlayWaiting) {
 		t.Fatalf("sync closed the outbox: %d", h.m.overlay)
 	}
 	h.key("esc", " ")

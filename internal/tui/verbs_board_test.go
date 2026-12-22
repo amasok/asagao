@@ -207,6 +207,7 @@ func TestDumpBoardScreens(t *testing.T) {
 		"8-3-portfolios":   func(h *harness) { h.key(" ", "g", "g", "tab") },
 	}
 	maps.Copy(screens, detailBoards)
+	maps.Copy(screens, waitingBoards)
 	for lang, l := range map[string]i18n.Lang{"ja": i18n.Ja, "en": i18n.En} {
 		for _, size := range [][2]int{{160, 40}, {90, 30}, {60, 24}} {
 			for name, open := range screens {
@@ -225,6 +226,9 @@ func TestDumpBoardScreens(t *testing.T) {
 				}
 				if _, ok := detailBoards[name]; ok { // (the fourth stage's)
 					st = detailStore
+				}
+				if _, ok := waitingBoards[name]; ok {
+					st, d.Remote, d.Now = waitingStore, boardRemote(), (&clock{at: boardNow}).now
 				}
 				h := verbsOn(t, st(t), l, settings.KeymapVerbs, size[0], size[1], d)
 				h.m.syncState.err, h.m.syncState.last, h.m.status = nil, boardNow, ""

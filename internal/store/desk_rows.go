@@ -69,11 +69,11 @@ func scanDeskTask(scan func(...any) error) (readmodel.DeskTaskRow, error) {
 	return t, err
 }
 
-const deskCommentOwnColumns = `gid, task_gid, text_md, created_at, created_by, changed_at, source_by`
+const deskCommentOwnColumns = `gid, task_gid, text_md, created_at, created_by, changed_at, source_by, reply_waived_at`
 
 func scanDeskComment(scan func(...any) error) (readmodel.DeskCommentRow, error) {
 	var c readmodel.DeskCommentRow
-	err := scan(&c.GID, &c.TaskGID, &c.TextMD, &c.CreatedAt, &c.CreatedBy, &c.ChangedAt, &c.SourceBy, &c.SentTo, &c.MaybeInAsanaSince,
+	err := scan(&c.GID, &c.TaskGID, &c.TextMD, &c.CreatedAt, &c.CreatedBy, &c.ChangedAt, &c.SourceBy, &c.ReplyWaivedAt, &c.SentTo, &c.MaybeInAsanaSince,
 		&c.SentAt, &c.SentBy, &c.ReturnedAt)
 	if !desk.IsAnchor(c.TaskGID) { // (a local-only task's comment goes with its task: only a thread's is sent alone)
 		c.SentAt, c.SentBy, c.ReturnedAt = "", "", ""

@@ -176,8 +176,8 @@ func (w *deskWrite) restore(rows readmodel.DeskRows, out *readmodel.DeskRestored
 				return fmt.Errorf("the task of comment %s: %w", c.GID, err)
 			}
 		}
-		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at, source_by)
-			VALUES(?, ?, ?, ?, ?, ?, ?)`, c.GID, c.TaskGID, c.TextMD, c.CreatedAt, c.CreatedBy, w.at, c.SourceBy); err != nil {
+		if _, err := w.exec(`INSERT INTO desk_comments(gid, task_gid, text_md, created_at, created_by, changed_at, source_by, reply_waived_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, c.GID, c.TaskGID, c.TextMD, c.CreatedAt, c.CreatedBy, w.at, c.SourceBy, c.ReplyWaivedAt); err != nil {
 			return err
 		}
 		r := sentRow{state: deskSentState(c.SentTo, c.MaybeInAsanaSince, "")}

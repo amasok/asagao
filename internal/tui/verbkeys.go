@@ -160,6 +160,12 @@ var verbHomes = []verbHome{
 	{id: "wider", keys: keySet{direct: []string{"}"}}, path: "}"},
 	{id: "narrower", keys: keySet{direct: []string{"{"}}, path: "{"},
 	{id: "write_project", keys: keySet{direct: []string{"e"}}},
+
+	// what waits, and what stays behind (stage 4)
+	{id: "outbox", keys: keySet{direct: []string{"!"}}},
+	{id: "inbox_read", keys: keySet{direct: []string{"x"}}, path: "x"},
+	{id: "inbox_read_all", path: "* x"},
+	{id: "delete_anchored", keys: keySet{direct: []string{"d"}}},
 }
 
 func verbHomeOf(id string) (verbHome, bool) {
@@ -352,9 +358,29 @@ func (m *Model) openKeySettings() tea.Cmd {
 // openPasskeys opens the passkeys' screen (P in the outbox overlay) from anywhere: over the
 // approvals, where esc goes back to.
 func (m *Model) openPasskeys() tea.Cmd {
-	cmd := m.writeKey("!")
-	m.apv.section = sectionApprovals
-	return tea.Batch(cmd, m.openWebKeys())
+	return tea.Batch(m.openWaitingAt(sectionApprovals), m.openWebKeys())
+}
+
+// hasProgress reports whether 進み具合 has something to list.
+func (m *Model) hasProgress() bool {
+	return m.scopeIndex(scopeDeskProgress) >= 0 ||
+		slices.ContainsFunc(m.anchorScopes(), func(s scope) bool { return s.kind == scopeDeskProgress })
+}
+
+// goProgress opens 進み具合. In verbs the sidebar has its line only while it is open
+// (setProjects).
+func (m *Model) goProgress() tea.Cmd {
+	if m.scopeIndex(scopeDeskProgress) < 0 {
+		for _, s := range m.anchorScopes() {
+			if at := m.scopeIndex(scopeDeskActivity) + 1; s.kind == scopeDeskProgress && at > 0 {
+				m.scopes = slices.Insert(m.scopes, at, s)
+				if m.scopeCursor >= at {
+					m.scopeCursor++
+				}
+			}
+		}
+	}
+	return m.goScope(scopeDeskProgress)
 }
 
 // startLinkPull asks for the pull request to link to the task selected.

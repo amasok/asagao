@@ -206,6 +206,10 @@ func e2eTUI(t *testing.T) {
 		}
 		h.key("l")
 		check(place.name, place.header)
+		if place.name == "awaiting reply" || place.name == "agents waiting" { // (a tab of what waits)
+			check(place.name, "To reply (0)", "AI is waiting (0)")
+			h.key("esc")
+		}
 	}
 	h.key("h")
 	h.key("l")
@@ -229,7 +233,7 @@ func e2eTUI(t *testing.T) {
 		{"status updates", "U", "Status updates (Home)"},
 		{"goals", "Q", "Goals"},
 		{"portfolios", "l", "Portfolios"},
-		{"outbox", "!", "Unsent changes"},
+		{"outbox", "!", "Nothing awaits approval"},
 	} {
 		h.key(" ", c.key)
 		check(c.name, c.want)

@@ -81,6 +81,22 @@ func TestAwaitingReplyMCP(t *testing.T) {
 		t.Errorf("after a client named tui = %+v", list.Tasks)
 	}
 
+	// "No reply needed", said in the TUI: awaiting no more, in every read.
+	aw, err := st.DeskAwaitingReplies(ctx)
+	if err != nil || len(aw) != 1 {
+		t.Fatal(aw, err)
+	}
+	if _, changed, err := st.DeskWaiveReply(ctx, aw[0], true, desk.ByTUI, testNow); err != nil || changed {
+		t.Fatal(changed, err)
+	}
+	list = TasksOutput{}
+	mustCall(t, agent, "list_tasks", map[string]any{"awaiting_reply": true}, &list)
+	got = GetTaskOutput{}
+	mustCall(t, agent, "get_task", map[string]any{"gid": asked.TaskGID}, &got)
+	if len(list.Tasks) != 0 || got.Task == nil || got.Task.AwaitingReply {
+		t.Errorf("after no reply needed = %+v, %+v", list.Tasks, got.Task)
+	}
+
 	// Grouped (Asana's tasks, read without the desk's): the rows are marked too.
 	if _, err := st.DeskAddComment(ctx, "t1", "スレッドで聞く", desk.ByMCPClient("claude-code"), testNow); err != nil {
 		t.Fatal(err)

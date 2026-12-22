@@ -241,6 +241,9 @@ func editEntryBodyTx(ctx context.Context, tx *sql.Tx, who context.Context, by ap
 		for _, k := range []string{"start_on", "due_on", "resource_subtype"} {
 			if slices.Contains(touched, k) {
 				v, ok := outbox.Field(next, k)
+				if !ok && op.Kind == OpUpdateTask { // (left out: the task keeps the value it has)
+					v, ok = op.Base[k]
+				}
 				if !ok || v == nil { // (none: an agent's null, put back)
 					v = zeroField(k)
 				}

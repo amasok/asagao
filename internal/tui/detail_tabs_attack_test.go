@@ -87,12 +87,7 @@ func TestLocalTabOfDeletedTask(t *testing.T) {
 	t.Parallel()
 	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
 		h, st := detailOn(t, i18n.Ja, keymap, 160, 40, Deps{Now: (&clock{at: boardNow}).now})
-		h.openScopeKind(scopeDeskAwaiting)
-		i := slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.awaiting != nil && r.awaiting.task.GID == "lazy" })
-		if i < 0 {
-			t.Fatalf("%s: not there:\n%s", keymap, h.screen())
-		}
-		h.m.list.cursor = i
+		h.openReply("lazy")
 		h.key("enter")
 		if _, err := st.DeleteGoneTasks(context.Background(), []string{"lazy"}); err != nil {
 			t.Fatal(err)

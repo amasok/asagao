@@ -18,6 +18,8 @@ import (
 func (m *Model) headName() string {
 	sc := m.currentScope()
 	switch {
+	case m.showing(overlayWaiting):
+		return m.waitingHeadName()
 	case m.nameInHeader(): // (the task shown over the whole screen: boards 2-3 and 9-4)
 		return m.detailHeadName()
 	case m.showing(overlayGoals):
@@ -83,7 +85,7 @@ func (m *Model) headGroup() string {
 // headWords are the header's words after the name: the filter, the form, what narrows the
 // tasks and what is marked.
 func (m *Model) headWords() []string {
-	if m.showing(overlayGoals) {
+	if m.showing(overlayGoals) || m.showing(overlayWaiting) {
 		return nil
 	}
 	if m.nameInHeader() {
@@ -123,7 +125,10 @@ func (m *Model) headWords() []string {
 	for _, b := range m.deskFilterBadges() {
 		say(m.st.localHead, strings.TrimSuffix(strings.TrimPrefix(b, "["), "]"))
 	}
-	if n := len(m.list.marked); n > 0 {
+	if m.inboxListed() && m.inboxUnread > 0 {
+		say(dim, tInboxUnreadHead.F(l, m.inboxUnread))
+	}
+	if n := m.markCount(); n > 0 {
 		say(m.st.today, tHeadMarked.N(l, n, n))
 	}
 	return out

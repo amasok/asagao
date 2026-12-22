@@ -106,27 +106,35 @@
 
 - 詳細のタブは `detailtabs.go` (タブ・案内 `tabHints`・行ごとの動詞 `tabVerb`)、`verbs` の中身は `detailverbs.go`。足す行は、板に無ければ「ほか」へ。`TestNoDetailRowIsLost` が、`classic` の行が `verbs` のどれかのタブにあることを見る
 - ⌂ のタブは `anchor.go`。タブの中の操作は `localVerb` だけを通す (Asana に積まないため)。操作を足すときは `localVerbs` にも足す
-- 「返事は不要」(`x`) は 4.4 の移行が要るので入れていない。AI の発言の上の `x` は今は「済みにできるのはサブタスクだけです」と言うだけで、⌂ のタブの案内にも出していない。4.4 のあとに `localVerb` の `complete` と `tabHints`、`openspec` の板 7-4 の案内を足す
-- 返事待ちの行の `会話 5` (板 5-1) は、`awaitingQuery` を変える 4.4 で件数も読むと出せる (`listitem.go` の `deskNotes`)
+- (後半で済み) 「返事は不要」(`x`) は 4.4 の移行が要るので入れていない。AI の発言の上の `x` は今は「済みにできるのはサブタスクだけです」と言うだけで、⌂ のタブの案内にも出していない。4.4 のあとに `localVerb` の `complete` と `tabHints`、`openspec` の板 7-4 の案内を足す
+- (後半で済み) 返事待ちの行の `会話 5` (板 5-1) は、`awaitingQuery` を変える 4.4 で件数も読むと出せる (`listitem.go` の `deskNotes`)
 - 返事待ち・進み具合から `enter` で開くと ⌂ のタブ (`openAnchor`)。戻る先は `anchorView.back`。`!` のタブから開くときも同じ関数でよい
-- 見ているタスクが一覧から外れても、⌂ のタブはそのタスクに留まる (`holdLocal`・`letGoDetail`。ほかの場所へ移すときは `dropLocal`)。項目・会話のタブは今までどおり隣のタスクに移る
+- 見ているタスクが一覧から外れても、⌂ のタブはそのタスクに留まる (`holdDetail`・`letGoDetail`。ほかの場所へ移すときは `dropLocal`)。ほかのタブも同じ (4.9b)
 - 行の 2 行目に語を足すときは `taskItemLines` の `rank` を決める (狭いときに省く順。0 は省かない)
 - テストの作り物は `detail_board_test.go` の `detailStore` (要承認・PR・返事待ち・⌂ のサブタスクと発言・添付・GitHub の Item) と `detailBoards` (照合の画面)
 
-- [ ] 4.4 移行 1 つ: `internal/store/schema.go` の末尾に `desk_comments.reply_waived_at` (番号はリーダーに確かめる)。`desk_awaiting.go` の `awaitingQuery`、`Desk.WaiveReply`、消して戻す・書き出し、本文を直したら印を空に。前の版へ戻すテスト (`undoNewestMigration`) も
-- [ ] 4.5 `!` の 4 つのタブ: `overlay.go`、`write.go` の `renderOutbox`・`handleOutboxKey`、`awaiting.go`・`desk.go`。頭の行の数。サイドバーの行 (`verbs` だけ隠す)。`start.go` の `--approval`・`--approvals`
-- [ ] 4.6 承認待ちのキー: `approval.go`・`approvalsplit.go`・`approvallane.go`。続けての `a` `d` の 0.4 秒
-- [ ] 4.7 書き換えの表: `approval_edit.go`・`approval_edit_pick.go`。値ごとに保存、`d` の付け外し、書き換えのあとの `a` は見直しへ
-- [ ] 4.8 未送信: `internal/app/outbox.go` と `internal/store` に `Replace` (行の状態と中身の指紋を見て、同じトランザクションで)。`a` `d` の確かめ
-- [ ] 4.9 受信トレイ: `inbox.go` の `notificationLines`、通知の gid で持つ印 (`markedTasks()` に入れない)、まとめての既読・未読
-- [ ] 4.10 テスト (前半の分は済み: 詳細の全部の行がどれかのタブに出る・⌂ で書いても Asana に積まない・札・狭い詳細・制御文字): **印のある受信トレイで、両方のキー集の全部のキーを押しても元のタスクへの書き込みが 0 件**、`Replace` の base (競合・失敗・送る前)、確認中の `d`、高さ 18 で書き換えの表の `a` を押しても承認しない、「返事は不要」の発言を AI が直す、今の詳細の全部の行がどれかのタブに出る (種類ごと)、書き換えた直後の `a` で送らない、`a` `a` で 1 件だけ、5 分より古い・読み込み中・中身が変わった承認 (今のテストを両方のキー集で)、`Replace` の直前に行が送信中になる・Asana がまた変わる、「返事は不要」のあとに AI が書く・印を付ける直前に AI が書く・消して戻す・CLI と MCP の返事待ちから消える、GitHub の変更の `e`、通知の印と未読が混ざる `x`、外から開いた承認を `a` で承認しない
-- [ ] 4.11 板 1-1・1-2・1-3・2-1・2-3・6-1・6-2・6-3・7-4 と描いた画面の照合と差分表 (前半の分は済み: 2-1・2-3・7-4・9-4 の 3 枚目・3-3 の札・5-1 と 8-4 の詳細)
+- [x] 4.4 移行 1 つ: `internal/store/schema.go` の末尾に `desk_comments.reply_waived_at` (番号はリーダーに確かめる)。`desk_awaiting.go` の `awaitingQuery`、`Desk.WaiveReply`、消して戻す・書き出し、本文を直したら印を空に。前の版へ戻すテスト (`undoNewestMigration`) も
+- [x] 4.5 `!` の 4 つのタブ: `overlay.go`、`write.go` の `renderOutbox`・`handleOutboxKey`、`awaiting.go`・`desk.go`。頭の行の数。サイドバーの行 (`verbs` だけ隠す)。`start.go` の `--approval`・`--approvals`
+- [x] 4.6 承認待ちのキー: `approval.go`・`approvalsplit.go`・`approvallane.go`。続けての `a` `d` の 0.4 秒
+- [x] 4.7 書き換えの表: `approval_edit.go`・`approval_edit_pick.go`。値ごとに保存、`d` の付け外し、書き換えのあとの `a` は見直しへ
+- [x] 4.8 未送信: `internal/app/outbox.go` と `internal/store` に `Replace` (行の状態と中身の指紋を見て、同じトランザクションで)。`a` `d` の確かめ
+- [x] 4.9 受信トレイ: `inbox.go` の `notificationLines`、通知の gid で持つ印 (`markedTasks()` に入れない)、まとめての既読・未読
+- [x] 4.9b 詳細の留め: 見ているタスクが同期などで一覧から外れても、項目・会話・PR のタブがそのタスクに留まる (`anchor.go` の `holdDetail`・`pinDetail`、`onScopesLoaded`、消えたときの `detail.gone`)。全画面と 3 ペイン、両方のキー集。`asagao open`・`ctrl+o`・自分でカーソルを動かしたとき・作ったタスクへ移るときは今どおり
+- [x] 4.10 テスト (前半の分は済み: 詳細の全部の行がどれかのタブに出る・⌂ で書いても Asana に積まない・札・狭い詳細・制御文字): **印のある受信トレイで、両方のキー集の全部のキーを押しても元のタスクへの書き込みが 0 件**、`Replace` の base (競合・失敗・送る前)、確認中の `d`、高さ 18 で書き換えの表の `a` を押しても承認しない、「返事は不要」の発言を AI が直す、今の詳細の全部の行がどれかのタブに出る (種類ごと)、書き換えた直後の `a` で送らない、`a` `a` で 1 件だけ、5 分より古い・読み込み中・中身が変わった承認 (今のテストを両方のキー集で)、`Replace` の直前に行が送信中になる・Asana がまた変わる、「返事は不要」のあとに AI が書く・印を付ける直前に AI が書く・消して戻す・CLI と MCP の返事待ちから消える、GitHub の変更の `e`、通知の印と未読が混ざる `x`、外から開いた承認を `a` で承認しない
+- [x] 4.11 板 1-1・1-2・1-3・2-1・2-3・6-1・6-2・6-3・7-4 と描いた画面の照合と差分表 (前半の分は済み: 2-1・2-3・7-4・9-4 の 3 枚目・3-3 の札・5-1 と 8-4 の詳細)
 
 終わり: `verbs` で 4 つのタブと詳細が板のとおりに動き、承認と送る前の照合のテストが、両方のキー集で通る。セキュリティの観点のレビュー (承認・制御文字・返事待ちの印) を受ける。
 
 ## 5. 相談・ローカルの動き・既定の切り替え・文書 (design-5.md。Go 約 2,000 行と文書)
 
 板: 0-1・7-1・7-2・7-3・7-5・9-1 と、最後に全部の板 (0-1〜9-5)
+
+**段 4 から段 5 への申し送り**
+
+- 待っているもの: タブと行は `waiting.go`、承認の動詞は `approvalverbs.go`・書き換えの表は `approval_table.go`、未送信は `unsent.go` (`Outbox.Replace` → `store/outbox_replace.go`)。`y` の確かめは `waitAsk` の 1 つの形。操作を足すときは `TestWaitingNeverActsBehind` を通す
+- 受信トレイは `inboxverbs.go`。印は `inboxMarks` (通知の gid) で、`markedTasks()` に入れない。段 5.1 の「印を付けて頼む」も、受信トレイの印を材料にしない
+- 文書に書くこと: `!` の 4 つのタブと `a` `e` `d`、書き換えの表、「返事は不要」、受信トレイの印と 2 行の形 (docs/tui.md の受信トレイ)、サイドバーの件数の意味 (未完了のキャッシュ済み。未読は受信トレイだけ) と右寄せ、詳細の留め、差分の要約の区切りが `・` になったこと (docs/tui.md の `行けずる ·`)。`TestSpaceMenuInDocs` と `marks_test.go` が見る表は段 4 で直し済み
+- 照合の画面は `waiting_board_test.go` の `waitingBoards`・`waitingStore`
 
 - [ ] 5.1 頼む窓: `ask.go`。`internal/app/ask.go` に `AskScopeMarked` (20 件まで)、`agentchat.go`・`agentchat_apply.go` の置き先、`chat list`・`list_agent_chats` の表示。CLI・MCP の `scope` では断る。移行 1 つ (`agent_chats.marked_gids`) と、材料の作り直し (`Proposals.makeMaterial`・`ToContinue`)
 - [ ] 5.2 会話・案・一覧: `ask.go`・`proposals.go`・`chatlist.go` (「この相手 2 / 全部 18」は会話の画面にも)、`internal/app/agentchat_apply.go` の `ApplyInput.Bodies`

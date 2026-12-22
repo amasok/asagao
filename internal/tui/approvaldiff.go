@@ -71,6 +71,9 @@ func (m *Model) changeLines(cs []fieldChange, inner int) []string {
 // (maxDiffRows): then not everything approved is shown.
 func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut bool) {
 	labelW := diffLabelWidth(inner)
+	if m.verbs() { // (優先度 beside its value when narrow too: board 6-1)
+		labelW = 8
+	}
 	valW := max(8, inner-labelW)
 	indent := strings.Repeat(" ", labelW)
 	for _, c := range cs {
@@ -83,6 +86,8 @@ func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut b
 		if ansi.StringWidth(c.label) > labelW-2 { // a long name: on its own line
 			out = append(out, c.label)
 			prefix = indent
+		} else if m.verbs() { // (board 6-1)
+			prefix = m.st.dim.Render(prefix)
 		}
 		if s, ok := m.shortChange(c, valW); ok {
 			out = append(out, prefix+s)
@@ -283,6 +288,16 @@ func (m *Model) diffRows(lines []textdiff.Line, valW int) (out []string, cut boo
 			base = lipgloss.NewStyle().Background(m.st.diffAddLine)
 			word = lipgloss.NewStyle().Foreground(m.st.chipText).Background(m.st.diffAddWord)
 			open, cl = insOpen, insClose
+		}
+		if m.verbs() { // (board 6-1: the lines in red and green, their changed words marked too)
+			switch l.Op {
+			case textdiff.Delete:
+				base = lipgloss.NewStyle().Foreground(m.st.danger)
+			case textdiff.Insert:
+				base = lipgloss.NewStyle().Foreground(m.st.ok)
+			default:
+				base = lipgloss.NewStyle()
+			}
 		}
 		segs := []seg{{text: l.Text}}
 		if l.Spans != nil {

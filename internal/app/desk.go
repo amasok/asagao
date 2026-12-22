@@ -64,6 +64,8 @@ type DeskStore interface {
 	DeskDeleteCommentExpect(ctx context.Context, g string, by string, expect *readmodel.CommentExpect, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskCommentRecord(ctx context.Context, g, by string, edit bool, now time.Time) (readmodel.DeskCommentRow, error)
 	DeskCommentTarget(ctx context.Context, task, by string) (readmodel.CommentTarget, error)
+	// "No reply needed" (Issue #326): only by the user in the TUI.
+	DeskWaiveReply(ctx context.Context, shown readmodel.AwaitingReply, waive bool, by string, now time.Time) (readmodel.AwaitingReply, bool, error)
 
 	DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
 	DeskProjectDeletion(ctx context.Context, g string) (readmodel.DeskRows, error)
@@ -633,6 +635,21 @@ func (d *Desk) editComment(ctx context.Context, g, md string, expect *readmodel.
 		return d.notSaved(g, "comment", map[string]string{"text_md": md}, err, now)
 	}
 	return nil
+}
+
+// WaiveReply says that the agent's comment shown (as an awaiting list, or an earlier
+// WaiveReply, gave it) needs no reply, or (waive false) that it does after all. Only the
+// user in the TUI may (desk.CanWaiveReply); the CLI and the MCP server have no way to. When
+// the conversation has gone on since (a new comment, or that one edited), nothing is
+// written and changed is true: read it again. Else it returns the comment as it is now.
+func (d *Desk) WaiveReply(ctx context.Context, shown readmodel.AwaitingReply, waive bool) (now readmodel.AwaitingReply, changed bool, err error) {
+	if err := d.ready(); err != nil {
+		return shown, false, err
+	}
+	if !desk.CanWaiveReply(d.By) {
+		return shown, false, desk.ErrOnlyTUI
+	}
+	return d.Store.DeskWaiveReply(ctx, shown, waive, d.By, d.Clock())
 }
 
 // notSaved keeps what could not be saved (in backups/desk-overwritten.jsonl) when err
