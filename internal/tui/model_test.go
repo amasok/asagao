@@ -34,7 +34,8 @@ func isolateDirs(t *testing.T) {
 
 // newStore is an empty store of the test's own, with a folder of its own for the
 // attachment files it may delete. It sets no environment variable, so that a test over it
-// can be parallel (the XDG folders are the process's private ones, testguard).
+// can be parallel (the XDG folders are the process's private ones, testguard). A test that
+// downloads attachments gives Deps.CacheDir, or calls isolateDirs and is not parallel.
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
 	dir := t.TempDir()

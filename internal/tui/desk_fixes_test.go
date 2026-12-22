@@ -565,6 +565,9 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 	sized := newHarness(t, 40, 30) // one TUI resized: only the drawing depends on the width
 	for w := 40; w <= 180; w++ {
 		h := sized
+		if w%50 == 0 { // and a few opened at the width
+			h = newHarness(t, w, 30)
+		}
 		h.m.picker = nil
 		h.send(tea.WindowSizeMsg{Width: w, Height: 30})
 		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceSend}, title: "Asana に上げますか？",
