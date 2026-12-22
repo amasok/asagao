@@ -20,20 +20,22 @@ type ListLocalActivityInput struct {
 	Since *string `json:"since,omitempty" jsonschema:"the first call only: the rows written after this time (RFC 3339), not with after"`
 	Limit *int    `json:"limit,omitempty" jsonschema:"at most this many rows (1 to 500, default 100)"`
 	// Projects narrows the rows (Issue #292, design 6 章).
-	Projects []string `json:"projects,omitempty" jsonschema:"only the rows of these projects' tasks and subtasks (names or gids, Asana's or local-only; at most 10); next_after goes past the rows left out (fewer than limit may come, with has_more)"`
+	Projects []string `json:"projects,omitempty" jsonschema:"only the rows with one of these (names or gids; at most 10) in project_gids or local_project_gids; next_after goes past those left out (has_more may come with few rows)"`
 }
 
 // addActivityTool registers list_local_activity.
 func (s *Server) addActivityTool(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_local_activity", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
-		Description: fmt.Sprintf("List the changes to the local-only data (kept on this computer only), newest first: each item has seq, at, "+
+		Description: fmt.Sprintf("List the changes to the local-only data (on this computer only), newest first: each item has seq, at, "+
 			"by (who wrote: tui is the user in the TUI; mcp:<name> is the name an MCP client gave, not a proof), "+
-			"lane (the writer's lane, or an approval's for its outcome; absent for none; an unchecked label), op, the gid it is about "+
-			"(task_gid, section_gid or project_gid) and project_gids (its task's projects). No names nor texts: read a thread with get_local_thread, a local task with get_task. "+
-			"Start without after nor since, then pass next_after as after to read on: every row comes once, none missed. "+
-			"has_more: call again with next_after. gap: rows after your after were dropped before you read them (only the newest %d are kept): "+
+			"lane (the writer's, or an approval's for its outcome; an unchecked label), op, the gid it is about "+
+			"(task_gid, section_gid or project_gid), project_gids (its task's projects) and local_project_gids (the local projects listing its Asana task, "+
+			"or one above it, by reference); lane and local_project_gids are absent for none. "+
+			"No names nor texts: read a thread with get_local_thread, a local task with get_task. "+
+			"Start without after nor since, then pass next_after as after: every row comes once. "+
+			"has_more: call again. gap: rows after your after were dropped unread (%d are kept): "+
 			"read again the tasks you watch. "+
-			"An approval's outcome is a row too: op approval_sent (with sent_to, the Asana gid a local task went to), approval_rejected (discarded), "+
+			"An approval's outcome is a row too: op approval_sent (sent_to: the Asana gid a local task went to), approval_rejected (discarded), "+
 			"approval_failed or approval_held (not sent yet), with approval_id and kind.", app.LocalActivityMaxLimit)}, s.listLocalActivity)
 }
 

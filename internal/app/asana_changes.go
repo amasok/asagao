@@ -11,8 +11,9 @@ import (
 
 // Reading the record of the changes to my Asana tasks from outside (Issue #279,
 // openspec/changes/archive/2026-12-16-watch-jsonl design-asana.md 3.1・6 章): what a sync found changed in my
-// tasks and the Asana writes dropped, by seq, so that a watcher passing next_after back
-// reads every row once. The entry points (watch, task changes, list_task_changes) return
+// tasks (and in anyone's listed in a local project by reference, Issue #319) and the Asana
+// writes dropped, by seq, so that a watcher passing next_after back reads every row once.
+// The entry points (watch, task changes, list_task_changes) return
 // AsanaChangesPage as it is.
 
 // The limits of a read of the record.
@@ -33,17 +34,20 @@ type AsanaChangesInput struct {
 
 // AsanaChangeItem is a row of the record as read from outside (3.1 章): gids, times and
 // fixed names only. ProjectGIDs and Changed are of task_added・task_changed; WriteKind and
-// DiscardID of write_dropped (the discard's id in outbox discarded).
+// DiscardID of write_dropped (the discard's id in outbox discarded). LocalProjectGIDs are
+// the local projects that listed the task, or one above it, by reference then (Issue
+// #319), left out for none: always there for a task not mine.
 type AsanaChangeItem struct {
-	Seq         int64    `json:"seq"`
-	At          string   `json:"at"`
-	Op          string   `json:"op"`
-	TaskGID     string   `json:"task_gid,omitempty"`
-	ProjectGIDs []string `json:"project_gids,omitzero"` // ([] for task_added・task_changed in no project)
-	Changed     []string `json:"changed,omitempty"`
-	ModifiedAt  string   `json:"modified_at,omitempty"`
-	WriteKind   string   `json:"write_kind,omitempty"`
-	DiscardID   int64    `json:"discard_id,omitempty"`
+	Seq              int64    `json:"seq"`
+	At               string   `json:"at"`
+	Op               string   `json:"op"`
+	TaskGID          string   `json:"task_gid,omitempty"`
+	ProjectGIDs      []string `json:"project_gids,omitzero"` // ([] for task_added・task_changed in no project)
+	LocalProjectGIDs []string `json:"local_project_gids,omitempty"`
+	Changed          []string `json:"changed,omitempty"`
+	ModifiedAt       string   `json:"modified_at,omitempty"`
+	WriteKind        string   `json:"write_kind,omitempty"`
+	DiscardID        int64    `json:"discard_id,omitempty"`
 }
 
 // AsanaChangesPage is a read of the record, in the form of LocalActivityPage: Items newest
@@ -95,7 +99,7 @@ func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaCha
 			out.NextAfter = page.Rows[len(page.Rows)-1].ID
 		}
 		for _, c := range page.Rows {
-			if inProjects(c.ProjectGIDs, in.Projects) {
+			if rowIn(c.ProjectGIDs, c.LocalProjectGIDs, in.Projects) {
 				rows = append(rows, c)
 			}
 		}
@@ -106,7 +110,7 @@ func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaCha
 			return out, err
 		}
 		for _, c := range page.Rows {
-			if inProjects(c.ProjectGIDs, in.Projects) {
+			if rowIn(c.ProjectGIDs, c.LocalProjectGIDs, in.Projects) {
 				rows = append(rows, c)
 			}
 		}
@@ -115,7 +119,7 @@ func (q Query) AsanaChanges(ctx context.Context, in AsanaChangesInput) (AsanaCha
 	}
 	for _, c := range slices.Backward(rows) {
 		out.Items = append(out.Items, AsanaChangeItem{Seq: c.ID, At: c.At, Op: c.Op, TaskGID: c.TaskGID,
-			ProjectGIDs: itemProjects(c), Changed: c.Changed, ModifiedAt: c.ModifiedAt, WriteKind: c.WriteKind,
+			ProjectGIDs: itemProjects(c), LocalProjectGIDs: c.LocalProjectGIDs, Changed: c.Changed, ModifiedAt: c.ModifiedAt, WriteKind: c.WriteKind,
 			DiscardID: c.DiscardID})
 	}
 	return out, nil

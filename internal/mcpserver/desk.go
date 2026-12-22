@@ -179,6 +179,9 @@ var deskTools = map[string]bool{
 	"get_pull_request_reviews": true,
 	// It reads the local-only data's activity only (Issue #267).
 	"list_local_activity": true,
+	// Its projects may be local ones, listing Asana tasks by reference (Issue #319); it
+	// only reads. Never in LocalOnlyHookRules: it tells of Asana tasks.
+	"list_task_changes": true,
 	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
 	// check its desk: gid. save_view and delete_view write views.toml only.
 	"list_views": true, "save_view": true, "delete_view": true,

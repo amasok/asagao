@@ -45,6 +45,46 @@ func (r recAsana) AsanaChanges(ctx context.Context, in usecase.AsanaChangesInput
 	return r.asanaWatchSource.AsanaChanges(ctx, in)
 }
 
+// Issue #319: narrowed to a local project by its name, watch and task changes print the
+// rows of what it lists by reference, of both sources, with local_project_gids.
+func TestWatchLocalProjectOfListedTasks(t *testing.T) {
+	deskCLIEnv(t)
+	mustRun(t, "--json", "project", "create", "窓口", "--local-only")
+	page := decode[usecase.LocalActivityPage](t, first(mustRun(t, "--json", "local", "activity")))
+	g := page.Items[0].ProjectGID
+	from := newestSeq(t)
+	db := openRaw(t)
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO desk_activity(at, by, action, target_gid, name, project_gids, local_project_gids) VALUES('2026-12-18T00:00:00Z', 'tui', 'add_comment', '77', '', '["9"]', '["` + g + `"]')`,
+		`INSERT INTO desk_activity(at, by, action, target_gid, name, project_gids) VALUES('2026-12-18T00:00:01Z', 'tui', 'add_comment', '78', '', '["9"]')`,
+		`INSERT INTO asana_changes(at, op, task_gid, project_gids, local_project_gids) VALUES('2026-12-18T00:00:00Z', 'task_changed', '77', '["9"]', '["` + g + `"]')`,
+		`INSERT INTO asana_changes(at, op, task_gid, project_gids) VALUES('2026-12-18T00:00:01Z', 'task_changed', '78', '["9"]')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, errOut, err := runWatch(t, nil, nil, "watch", "--jsonl", "--once", "--after", seqText(from), "--after-asana", "0", "--project", "窓口")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("lines:\n%s", out)
+	}
+	for i, source := range []string{"local", "asana"} {
+		if !strings.Contains(lines[i], `"source":"`+source+`"`) || !strings.Contains(lines[i], `"task_gid":"77"`) ||
+			!strings.Contains(lines[i], `"project_gids":["9"],"local_project_gids":["`+g+`"]`) {
+			t.Errorf("line %d: %s", i, lines[i])
+		}
+	}
+	changes := decode[usecase.AsanaChangesPage](t, first(mustRun(t, "--json", "task", "changes", "--project", g)))
+	if len(changes.Items) != 1 || changes.Items[0].TaskGID != "77" || changes.NextAfter != 2 {
+		t.Errorf("task changes: %+v", changes)
+	}
+}
+
 func TestAttackWatchProjectBothSourcesAndState(t *testing.T) {
 	deskCLIEnv(t)
 	mustRun(t, "--json", "project", "create", "作業メモA", "--local-only")

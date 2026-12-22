@@ -86,7 +86,9 @@ type watchLine struct {
 	SectionGID  string   `json:"section_gid,omitempty"`
 	ProjectGID  string   `json:"project_gid,omitempty"`
 	ProjectGIDs []string `json:"project_gids,omitzero"` // (Issue #292: on every row, none on a gap)
-	By          string   `json:"by,omitempty"`
+	// LocalProjectGIDs: only when there are some (Issue #319).
+	LocalProjectGIDs []string `json:"local_project_gids,omitempty"`
+	By               string   `json:"by,omitempty"`
 	// Lane is a local row's writer's lane (Issue #315): none on a gap.
 	Lane  string `json:"lane,omitempty"`
 	After *int64 `json:"after,omitempty"`
@@ -107,15 +109,17 @@ func (a *app) watchCmd() *cobra.Command {
 	var interval, syncEvery time.Duration
 	cmd := &cobra.Command{
 		Use:   "watch [--jsonl] [--source local|asana] [--after <seq>] [--after-asana <seq>] [--state <file>] [--sync <dur>] [--interval <dur>] [--once] [--project <name|gid>]...",
-		Short: "Print the changes to the local-only data and to my Asana tasks as they happen, oldest first",
-		Long: "Print each change to the local-only data (who did what to which gid), as local activity does, and each change a sync found to my Asana tasks, " +
+		Short: "Print the changes to the local-only data and to my Asana tasks (and those listed in local projects) as they happen, oldest first",
+		Long: "Print each change to the local-only data (who did what to which gid), as local activity does, and each change a sync found to my Asana tasks " +
+			"and to anyone's listed in a local project by reference, " +
 			"as task changes does, oldest first, until Ctrl-C. Names and texts are not shown. " +
 			"Asana's changes are recorded by any sync (the TUI's, asagao sync, MCP's sync); without one running, add --sync 5m, which pulls (sends nothing) every 5 minutes.\n" +
 			"--source local or asana prints one of them only (both by default). Each starts from now, from --after <seq> (local) / --after-asana <seq>, or from where the --state file says.\n" +
 			"With --jsonl, each change is a line of JSON with source \"local\" or \"asana\" and its seq; op \"gap\" says changes not read were dropped (only the newest " +
 			fmt.Sprint(desk.ActivityKept) + " local ones are kept) or the store was made again: read again the tasks you watch.\n" +
 			"--state <file> keeps where to go on from ({\"local\": 1045, \"asana\": 19}; written after the lines are out: a line may come twice, never missed). One watch at a time uses a file.\n" +
-			"--project <name or gid> (repeat it, at most 10) prints only the changes of those projects (their tasks and subtasks) and the gaps; a name both Asana and " +
+			"local_project_gids on a line are the local projects that list its Asana task, or one above it, by reference (left out for none).\n" +
+			"--project <name or gid> (repeat it, at most 10) prints only the changes of those projects (their tasks and subtasks, and for a local project the Asana tasks it lists by reference) and the gaps; a name both Asana and " +
 			"the local-only data have is Asana's (give the gid for the other). An approval's outcome is a local line too (approval_sent, approval_rejected, approval_failed, approval_held, with approval_id).",
 		Example: "  asagao watch\n  asagao watch --jsonl --sync 5m --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl",
 		Args:    cobra.NoArgs,
@@ -217,7 +221,7 @@ func (a *app) watchCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&jsonl, "jsonl", false, "One line of JSON for each change")
-	cmd.Flags().StringVar(&source, "source", "", "Print only the changes of local (the local-only data) or asana (my Asana tasks); both when not given")
+	cmd.Flags().StringVar(&source, "source", "", "Print only the changes of local (the local-only data) or asana (my Asana tasks and those listed in local projects); both when not given")
 	cmd.Flags().Int64Var(&after, "after", 0, "Print the local changes after this seq (with --state, replaces its local seq)")
 	cmd.Flags().Int64Var(&afterAsana, "after-asana", 0, "Print the Asana changes after this seq (with --state, replaces its asana seq)")
 	cmd.Flags().StringVar(&statePath, "state", "", "The file that keeps where to go on from (made when not there)")
@@ -576,7 +580,7 @@ func (w *watcher) print(page usecase.LocalActivityPage, after int64) error {
 		if err := w.writeJSONLine(watchLine{
 			Source: watchSourceLocal, Seq: it.Seq, At: it.At, Op: it.Op, ApprovalID: it.ApprovalID, Kind: it.Kind,
 			TaskGID: it.TaskGID, SentTo: it.SentTo, SectionGID: it.SectionGID, ProjectGID: it.ProjectGID,
-			ProjectGIDs: it.ProjectGIDs, By: it.By, Lane: it.Lane,
+			ProjectGIDs: it.ProjectGIDs, LocalProjectGIDs: it.LocalProjectGIDs, By: it.By, Lane: it.Lane,
 		}); err != nil {
 			return err
 		}

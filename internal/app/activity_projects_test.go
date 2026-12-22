@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -102,6 +103,54 @@ func TestAsanaChangesProjects(t *testing.T) {
 	p, err = q.AsanaChanges(e.ctx, app.AsanaChangesInput{Limit: 1, Projects: []string{"300"}})
 	if err != nil || len(p.Items) != 1 || p.Items[0].Seq != sub || p.NextAfter != last {
 		t.Errorf("newest of 300: %+v %v", p, err)
+	}
+}
+
+// Issue #319: a row is of the local projects listing its task by reference too, in every
+// way of reading; it says them, and a row without any has no such item.
+func TestActivityAndChangesByLocalProject(t *testing.T) {
+	e := newActEnv(t)
+	insert := func(q string, args ...any) int64 {
+		t.Helper()
+		r, err := e.db.Exec(q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := r.LastInsertId()
+		return id
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	const act = `INSERT INTO desk_activity(at, by, action, target_gid, name, project_gids, local_project_gids) VALUES(?, 'tui', 'add_comment', '1', '', '["100"]', ?)`
+	listed, plain := insert(act, now, `["desk:a","desk:b"]`), insert(act, now, `[]`)
+	since := time.Now().Add(-time.Hour)
+	for name, in := range map[string]app.LocalActivityInput{
+		"after": {After: after(0)}, "since": {Since: &since}, "newest": {},
+	} {
+		in.Projects = []string{"desk:b"}
+		p := e.read(in)
+		if !slices.Equal(seqs(p), []int64{listed}) || p.NextAfter != plain ||
+			!slices.Equal(p.Items[0].LocalProjectGIDs, []string{"desk:a", "desk:b"}) {
+			t.Errorf("local activity, %s: %+v", name, p)
+		}
+	}
+	const change = `INSERT INTO asana_changes(at, op, task_gid, project_gids, local_project_gids) VALUES(?, 'task_changed', '1', '["100"]', ?)`
+	listed, plain = insert(change, now, `["desk:a","desk:b"]`), insert(change, now, `[]`)
+	q := app.Query{QueryStore: e.st, Desk: e.st}
+	for name, in := range map[string]app.AsanaChangesInput{"after": {After: after(0)}, "newest": {}} {
+		in.Limit, in.Projects = 10, []string{"desk:b"}
+		p, err := q.AsanaChanges(e.ctx, in)
+		if err != nil || len(p.Items) != 1 || p.Items[0].Seq != listed || p.NextAfter != plain ||
+			!slices.Equal(p.Items[0].LocalProjectGIDs, []string{"desk:a", "desk:b"}) {
+			t.Errorf("changes, %s: %+v %v", name, p, err)
+		}
+		in.Projects = nil
+		p, err = q.AsanaChanges(e.ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := json.Marshal(p.Items[0]); p.Items[0].Seq != plain || strings.Contains(string(b), "local_project_gids") {
+			t.Errorf("a row in no local project: %s", b)
+		}
 	}
 }
 

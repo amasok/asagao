@@ -92,6 +92,9 @@ type activityRow struct {
 	// projects, when not nil, are the projects of the row as decided by the caller (before
 	// what tells them goes: a delete, an approval's entries); nil decides them (rowProjects).
 	projects []string
+	// localProjects are, in the same way, the local projects listing it (Issue #319); nil
+	// decides them (rowLocalProjects).
+	localProjects []string
 	// sentTo is where a send went; approvalID and approvalKind are an approval's, and
 	// approvalEdited whether a person changed it before approving it (Issue #294).
 	sentTo, approvalID, approvalKind string
@@ -104,10 +107,11 @@ func (w *deskWrite) log(action desk.Action, target, project, name string) error 
 	return w.logRow(activityRow{action: action, target: target, project: project, name: name})
 }
 
-// logWith is log with the row's projects decided by the caller (design 5.1: a row of what
-// is deleted, decided before the delete).
-func (w *deskWrite) logWith(action desk.Action, target, project, name string, projects []string) error {
-	return w.logRow(activityRow{action: action, target: target, project: project, name: name, projects: nonNilStrings(projects)})
+// logWith is log with the row's projects, and the local projects listing it, decided by the
+// caller (design 5.1: a row of what is deleted, decided before the delete).
+func (w *deskWrite) logWith(action desk.Action, target, project, name string, projects, localProjects []string) error {
+	return w.logRow(activityRow{action: action, target: target, project: project, name: name, projects: nonNilStrings(projects),
+		localProjects: nonNilStrings(localProjects)})
 }
 
 // logRow is log of row r.
@@ -123,15 +127,25 @@ func (w *deskWrite) logRow(r activityRow) error {
 	if err != nil {
 		return err
 	}
+	locals := r.localProjects
+	if locals == nil {
+		if locals, err = rowLocalProjects(w.ctx, w.tx, r.action, r.target, r.project, r.sentTo); err != nil {
+			return err
+		}
+	}
+	lj, err := json.Marshal(nonNilStrings(locals))
+	if err != nil {
+		return err
+	}
 	// the system's rows have no lane, whatever changed w.by on the way; an approval's has
 	// the approval's (Issue #315, design 4.2)
 	lane := readLane(w.lane)
 	if w.by == desk.BySystem && r.approvalID == "" {
 		lane = ""
 	}
-	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, sent_to,
-		approval_id, approval_kind, approval_edited, lane) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
-		r.name, string(pj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane); err != nil {
+	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, local_project_gids, sent_to,
+		approval_id, approval_kind, approval_edited, lane) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
+		r.name, string(pj), string(lj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
@@ -190,18 +204,19 @@ func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
 
 // deskActivityColumns are the columns of an activity row, as scanDeskActivity reads them.
 const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind,
-	approval_edited, lane`
+	approval_edited, lane, local_project_gids`
 
 // scanDeskActivity reads an activity row (deskActivityColumns). A row from before its
 // projects were kept is of its project_gid (design 5.1); a lane that is not
 // approval.ValidLane is none (Issue #315).
 func scanDeskActivity(scan func(...any) error) (readmodel.DeskActivity, error) {
 	var a readmodel.DeskActivity
-	var projects string
+	var projects, locals string
 	if err := scan(&a.ID, &a.At, &a.By, &a.Action, &a.TargetGID, &a.ProjectGID, &a.Name, &projects, &a.SentTo,
-		&a.ApprovalID, &a.ApprovalKind, &a.Edited, &a.Lane); err != nil {
+		&a.ApprovalID, &a.ApprovalKind, &a.Edited, &a.Lane, &locals); err != nil {
 		return a, err
 	}
+	a.LocalProjectGIDs = readLocalProjects(locals)
 	a.Lane = readLane(a.Lane)
 	if err := termsafe.Unmarshal([]byte(projects), &a.ProjectGIDs); err != nil {
 		a.ProjectGIDs = nil // (unreadable: as a row from before)
