@@ -1,8 +1,8 @@
 ## MODIFIED Requirements
 
 ### Requirement: ローカルの動きを外から読む
-`asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]` と MCP の `list_local_activity` (`after`・`since`・`limit`) は、TUI の「⌂ ローカルの動き」と同じ `desk_activity` の行を、新しい順に返す (MUST)。1 行は `seq` (`desk_activity.id`)・`at`・`by`・`lane`・`local_project_gids` (あるときだけ)・`op` (記録した操作の名前のまま)・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの) だけで、本文とタスク・プロジェクト・セクションの名前は返さない。
-根拠: Issue #267 (design.md 3・5 章)、`lane` は Issue #315 (activity-lane の design.md 5 章)、Issue #319
+`asagao local activity [--after <seq> | --since <RFC3339>] [--limit <n>] [--json]` と MCP の `list_local_activity` (`after`・`since`・`limit`) は、TUI の「⌂ ローカルの動き」と同じ `desk_activity` の行を、同じ app の読み出し (`Query.LocalActivity`) で新しい順に返す (MUST)。1 行は `seq` (`desk_activity.id`)・`at`・`by`・`lane`・`local_project_gids` (あるときだけ)・`op` (記録した操作の名前のまま)・対象の gid (`task_gid`・`section_gid`・`project_gid` のうち当てはまるもの) だけで、本文とタスク・プロジェクト・セクションの名前は返さない。
+根拠: Issue #267 (design.md 3・5 章)・#315 (activity-lane)・#319
 
 #### Scenario: 人が会話に書いたことに気づく
 - **WHEN** TUI で Asana のタスク `1209876543210` のローカルの会話に書いたあと、見張る側が前に受け取った `next_after` で `asagao local activity --after <それ> --json` を呼ぶ
@@ -59,7 +59,7 @@
 ## ADDED Requirements
 
 ### Requirement: ローカルの動きの行に並べた先のローカルのプロジェクトを載せる
-ローカルの動きの行のうち、参照で並べた Asana のタスクについての行 (ローカルの会話・まとめて消した・承認の結果など) と、その下に付けたローカルのタスクの行 (孫も。合わせて 8 段まで) は、書いた時点の並べた先のローカルのプロジェクトの gid を全部 `local_project_gids` に持つ (MUST)。上げた行は、上げる前と後のどちらかの親が並べてあれば持つ。承認の結果は、全部の書き込みの対象の分を合わせる。消す行と消える承認の行は、消す前に決める。1 つも無い行、`link_task`・`unlink_task`・`move_link` の行、ローカルのプロジェクトの中のタスクの行、この変更より前の行には項目を出さない。`project_gids` は変えない。
+ローカルの動きの行のうち、参照で並べた Asana のタスクについての行 (ローカルの会話・まとめて消した・承認の結果など) と、その下に付けたローカルのタスクの行 (孫も。自分を入れて 8 段まで) は、書いた時点の並べた先のローカルのプロジェクトの gid を全部 `local_project_gids` に持つ (MUST)。上げた行は、上げる前と後のどちらかの親が並べてあれば持ち、動かした行は動かしたあとの場所で決める。承認の結果は、全部の書き込みの対象の分を合わせる。消す行と消える承認の行は、消す前に決める。1 つも無い行、`link_task`・`unlink_task`・`move_link` の行、ローカルのプロジェクトの中のタスクの行、この変更より前の行には項目を出さない。`project_gids` は変えない。
 根拠: Issue #319 (local-project-gids の design.md 4・6 章)
 
 #### Scenario: 並べたタスクの下のローカルのサブタスク
