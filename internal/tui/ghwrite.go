@@ -404,7 +404,7 @@ func (m *Model) changeGitHubField(items []readmodel.TaskSummary, f readmodel.Git
 			return tNone.In(l)
 		},
 		warn: func(n int) []string {
-			out := []string{strings.TrimLeft(tGitHubAskSend.N(l, n, n, (n+9)/10), "。. ")}
+			out := []string{tAskGitHub.N(l, n, n, (n+9)/10)}
 			if skipped > 0 {
 				out = append(out, strings.TrimSpace(tGitHubAsanaSkipped.N(l, skipped, skipped)))
 			}

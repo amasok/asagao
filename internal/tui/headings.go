@@ -409,9 +409,9 @@ func (m *Model) markedPane(tasks []readmodel.TaskSummary, w int) []string {
 		out = append(out, ansi.Truncate(name, w, "…"))
 	}
 	keys := [][2]string{
-		{"change", tWinSet.In(l)}, {"move_to", tWinMove.In(l)}, {"complete", tFootMarkDone.In(l)}, {"delete_task", tSideDelete.In(l)},
-		{"ask_agent", tSideAsk.N(l, n, n)}, {"open_out", tSideCopy.N(l, n, n)},
-	}
+		{"change", tWinSet.In(l)}, {"move_to", tWinMove.In(l)}, {"complete", tVerbDone.In(l)}, {"delete_task", tSideDelete.In(l)},
+		{"open_out", tSideCopy.N(l, n, n)},
+	} // (asking about the marked tasks comes with the fifth stage: @ is about the cursor's now)
 	out = append(out, "", m.st.paneTitle.Render(tSideMarkedKeys.N(l, n, n)))
 	out = append(out, m.keyLines(keys)...)
 	return append(out, "", m.st.dim.Render(tSideUnmark.In(l)))
@@ -429,7 +429,7 @@ func (m *Model) headingPane(w int) []string {
 		}
 	}
 	shown := len(m.headingTasks())
-	out := []string{tSideCount.N(l, n, n) + " ・ " + tSideOverdue.F(l, overdue), "", m.st.paneTitle.Render(tSideHeadKeys.In(l))}
+	out := []string{tSideCount.N(l, n, n) + tSideSep.In(l) + tSideOverdue.F(l, overdue), "", m.st.paneTitle.Render(tSideHeadKeys.In(l))}
 	var keys [][2]string
 	if _, _, section := m.headingSection(); section {
 		if m.planOK(plan.Sections) {
@@ -473,6 +473,23 @@ func (m *Model) keyLines(rows [][2]string) []string {
 	return out
 }
 
+// scopeTitle is the list's title when it shows the project (or マイタスク) as it is: its
+// name; "" when something else is listed (a search, a saved one, the inbox, …).
+func (m *Model) scopeTitle() string {
+	sc := m.currentScope()
+	switch {
+	case m.search.query != "" || m.list.saved != nil:
+		return ""
+	case sc.kind == scopeMyTasks:
+		return tPaneTasks.In(m.lang)
+	case sc.local && sc.kind == scopeProject:
+		return markLocal + " " + one(sc.name)
+	case sc.kind == scopeProject && sc.gh == nil:
+		return one(sc.name)
+	}
+	return ""
+}
+
 // listRight is what is said on the right of the list's title: how it is shown and arranged.
 func (m *Model) listRight() string {
 	l, sc := m.lang, m.currentScope()
@@ -489,13 +506,13 @@ func (m *Model) listRight() string {
 	case sc.local:
 		return tSideCount.N(l, n, n)
 	case sc.kind == scopeMyTasks:
-		return tSideCount.N(l, n, n) + " ・ " + tListByDue.In(l)
+		return tSideCount.N(l, n, n) + tSideSep.In(l) + tListByDue.In(l)
 	case sc.kind != scopeProject || sc.gh != nil:
 		return tSideCount.N(l, n, n)
 	case m.sectionsNotGroups() || m.nestedList():
-		return tListShown.In(l) + " ・ " + tListGrouped.F(l, m.list.grouping.Label(l))
+		return tListShown.In(l) + tSideSep.In(l) + tListGrouped.F(l, m.list.grouping.Label(l))
 	}
-	return tListShown.In(l) + " ・ " + tListByDue.In(l)
+	return tListShown.In(l) + tSideSep.In(l) + tListByDue.In(l)
 }
 
 // waitingCount is how much waits for the user: approvals, answers, the agents' tasks, and

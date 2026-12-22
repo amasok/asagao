@@ -155,8 +155,8 @@ func (m *Model) projectRow() windowRow {
 	for _, ms := range w.tasks[0].Memberships {
 		names = append(names, one(ms.ProjectName))
 	}
-	if !w.bulk {
-		r.value = m.andMore(names)
+	if !w.bulk && len(names) > 0 {
+		r.value = tWinNow.F(l, m.andMore(names))
 	}
 	r.act = (*Model).openProjects
 	return m.gated("projects", r)

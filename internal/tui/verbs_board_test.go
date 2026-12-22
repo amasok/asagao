@@ -108,7 +108,7 @@ func verbsOn(t *testing.T, st *store.Store, l i18n.Lang, keymap string, w, heigh
 	}
 	d.Lang, d.Keymap, d.ConfigFile = l, keymap, "/tmp/asagao/config.toml"
 	d = onStore(st, d)
-	d.App = d.App.WithDesk(desk.ByTUI, t.TempDir())
+	d.App = d.App.WithDesk(desk.ByTUI, t.TempDir()).WithGitHubScope(app.NewGitHubScope([]string{"acme/1"}, nil, nil))
 	testStores.Store(d.App, st)
 	h := &harness{t: t, m: New(context.Background(), d)}
 	h.send(tea.WindowSizeMsg{Width: w, Height: height})
@@ -151,6 +151,30 @@ func TestDumpBoardScreens(t *testing.T) {
 			h.typeText("直します")
 			h.key("enter", "enter")
 		},
+		"2-4-set":        func(h *harness) { h.key("s") },
+		"2-4-set-due":    func(h *harness) { h.key("s", "s") },
+		"4-1-marks":      (*harness).markThree,
+		"4-2-set":        func(h *harness) { h.markThree(); h.key("s") },
+		"4-2-set-due":    func(h *harness) { h.markThree(); h.key("s", "s") },
+		"4-3-ask":        func(h *harness) { h.markThree(); h.key("s", "s", "down", "down", "enter") },
+		"4-3-ask-done":   func(h *harness) { h.markThree(); h.key("x") },
+		"4-3-ask-delete": func(h *harness) { h.markThree(); h.key("d") },
+		"5-1-move":       func(h *harness) { h.openTask("API の移行案"); h.key("m") },
+		"5-1-move-asana": func(h *harness) { h.key("m") },
+		"5-1-section":    func(h *harness) { h.openTask("API の移行案"); h.key("m", "m") },
+		"5-2-send": func(h *harness) {
+			h.openTask("API の移行案")
+			h.key("m", "u")
+			h.choose("Web サイト改修")
+			h.choose("未着手")
+		},
+		"5-3-out":         func(h *harness) { h.key("o") },
+		"5-3-out-marks":   func(h *harness) { h.markThree(); h.key("o") },
+		"8-2-heading":     func(h *harness) { h.key("[") },
+		"8-2-heading-m":   func(h *harness) { h.key("[", "m") },
+		"8-2-heading-x":   func(h *harness) { h.key("[", "x") },
+		"1-1-mytasks":     func(h *harness) { h.openMyTasks() },
+		"8-4-github-item": func(h *harness) { h.openGitHubProject("acme/1"); h.key("s") },
 	}
 	for lang, l := range map[string]i18n.Lang{"ja": i18n.Ja, "en": i18n.En} {
 		for _, size := range [][2]int{{160, 40}, {90, 30}, {60, 24}} {
@@ -160,7 +184,11 @@ func TestDumpBoardScreens(t *testing.T) {
 				if !offline {
 					d.Remote = connecting(func(context.Context) (app.AsanaPort, error) { return nil, context.Canceled })
 				}
-				h := verbsHarness(t, l, settings.KeymapVerbs, size[0], size[1], d)
+				st := boardStore
+				if !strings.HasPrefix(name, "2-2") && !strings.HasPrefix(name, "2-5") && !strings.HasPrefix(name, "9") { // (the second stage's)
+					st = verbStore
+				}
+				h := verbsOn(t, st(t), l, settings.KeymapVerbs, size[0], size[1], d)
 				h.m.syncState.err, h.m.syncState.last, h.m.status = nil, boardNow, ""
 				if offline { // (as the board's: the last sync at 14:20)
 					h.m.syncState.last = time.Date(2026, 12, 22, 14, 20, 0, 0, time.Local)

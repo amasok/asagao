@@ -390,6 +390,9 @@ func orMarked(bulk func(*Model, []readmodel.TaskSummary) tea.Cmd, single func(*M
 func (m *Model) ask(plan *bulkPlan, all []readmodel.TaskSummary, unchanged string) tea.Cmd {
 	if len(plan.tasks) == 0 {
 		m.status = unchanged
+		if m.act != nil && len(all) > 1 { // (the value was just chosen in the window)
+			m.status = tBulkAllThat.N(m.lang, len(all), len(all))
+		}
 		return nil
 	}
 	plan.all = slices.Clone(all)

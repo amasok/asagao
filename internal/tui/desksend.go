@@ -596,6 +596,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 	}
 	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
 	if m.verbs() { // (board 5-2: where to and what first)
+		pk.title = tDeskSendAskTo.In(l)
 		pk.rows, pk.body, pk.foot = m.sendRows(c, subs, comments, members), body[1:], tDeskSendNotifies.In(l)
 		pk.items = append(pk.items, pickerItem{label: tDeskEditFirst.In(l), value: deskEditFirst})
 	}

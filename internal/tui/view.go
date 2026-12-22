@@ -409,8 +409,8 @@ func (m *Model) renderBody(h int) string {
 		title, right := m.listTitle(), ""
 		if m.verbs() { // (headings.go)
 			right = m.listRight()
-			if m.currentScope().kind == scopeMyTasks && m.search.query == "" && m.list.saved == nil {
-				title = tPaneTasks.In(m.lang)
+			if t := m.scopeTitle(); t != "" {
+				title = t
 			}
 		}
 		panes = append(panes, m.titledPane(title, "", right, m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
