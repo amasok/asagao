@@ -340,7 +340,7 @@ func (m *Model) inboxPane(w, h int) string {
 	if len(d.Memberships) > 0 {
 		lines = append(lines, m.st.dim.Render(ansi.Truncate(placeName(d.Memberships[0]), inner, "…")))
 	}
-	lines = append(lines, "", m.st.sectionHeader.Render(tInboxNewComments.In(l)))
+	lines = append(lines, "", m.st.paneTitle.Render(tInboxNewComments.In(l)))
 	entries := m.talkEntries(inner)
 	if len(entries) == 0 {
 		lines = append(lines, m.noComments(inner)...)

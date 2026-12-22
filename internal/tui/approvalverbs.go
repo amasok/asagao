@@ -182,7 +182,7 @@ func (m *Model) approvalRowLines(it readmodel.ApprovalItem, i, inner, per int) [
 	if i == m.apv.cursor {
 		state = itemSelected
 	}
-	lines := []string{waitingFirst(mark+" "+m.approvalName(it), chip, cw)}
+	lines := []string{waitingFirst(mark+" "+m.waitingName(m.approvalName(it), i == m.apv.cursor), chip, cw)}
 	if per == 1 {
 		if state == itemPlain {
 			state = itemBare

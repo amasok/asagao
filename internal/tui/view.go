@@ -600,11 +600,11 @@ func (m *Model) renderHeader() string {
 		if m.showing(overlayWaiting) { // (the number is on the left)
 			countPart = m.waitingTrouble()
 		} else if n, bad := m.waitingCount(); n > 0 {
-			style := m.st.today
+			kind := chipAsk // (board 1-1)
 			if bad {
-				style = m.st.errorText
+				kind = chipFix
 			}
-			countPart = style.Render(tHeadWaiting.F(l, n)) + "  "
+			countPart = m.chip(tHeadWaiting.F(l, n), kind) + "  "
 		}
 	}
 	aiPart := ""
@@ -1067,7 +1067,7 @@ func (m *Model) listLines(w, h int) []string {
 	// above the top row, the header of the first axis it is under when that is off the top
 	// (design 3.1)
 	if p := m.stickyParent(m.list.offset); p >= 0 && h > 1 {
-		lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(m.headingText(m.list.rows[p]), w, "…"), m.list.rows[p].color))
+		lines = append(lines, m.headingLine(m.list.rows[p], w))
 		h--
 	}
 	timeW, whoW, verbW := m.deskActivityCols(m.list.rows[m.list.offset:min(len(m.list.rows), m.list.offset+h)])
@@ -1132,7 +1132,7 @@ func (m *Model) listLines(w, h int) []string {
 			if i == m.list.cursor {
 				lines = append(lines, m.highlight(header, w, true, m.focus == paneList))
 			} else {
-				lines = append(lines, withDot(m.st.sectionHeader, ansi.Truncate(header, w, "…"), r.color))
+				lines = append(lines, m.headingLine(r, w))
 			}
 			continue
 		}

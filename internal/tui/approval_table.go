@@ -66,7 +66,7 @@ type tableRow struct {
 }
 
 // tableFields are the fields of a task listed also when the change does not have them.
-var tableFields = []string{"name", "due_on", "start_on", "assignee", "completed", "notes"}
+var tableFields = []string{"name", "due_on", "notes", "assignee", "start_on", "completed"}
 
 // asanaValues are the values Asana has of tableFields of the tasks sc changes (never what an
 // agent's change awaiting approval put in the cache), by task; the names of the people are
@@ -316,7 +316,7 @@ func (m *Model) entryRows(v *approvalView, i int, e readmodel.ApprovalEntry) []t
 
 // tableOrder is where field f is listed in a change: a task's as board 6-2 has them.
 func tableOrder(f string) int {
-	if i := slices.Index([]string{"name", "due_on", "start_on", "assignee", "completed", "notes"}, f); i >= 0 {
+	if i := slices.Index(tableFields, f); i >= 0 {
 		return i
 	}
 	return 10

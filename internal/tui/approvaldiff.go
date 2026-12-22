@@ -71,6 +71,9 @@ func (m *Model) changeLines(cs []fieldChange, inner int) []string {
 // (maxDiffRows): then not everything approved is shown.
 func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut bool) {
 	labelW := diffLabelWidth(inner)
+	if m.verbs() { // (優先度 beside its value when narrow too: board 6-1)
+		labelW = 8
+	}
 	valW := max(8, inner-labelW)
 	indent := strings.Repeat(" ", labelW)
 	for _, c := range cs {

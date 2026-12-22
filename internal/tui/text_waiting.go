@@ -42,6 +42,7 @@ var (
 	tWaitOnlyAsked  = i18n.New("返事は不要にできるのは、返事待ちの発言だけです", "Only the comment awaiting your reply can be marked")
 	tWaitChipWaived = i18n.New("返事は不要", "no reply needed")
 
+	tWaitYes       = i18n.New("はい", "yes")
 	tWaitStopped   = i18n.New("やめました", "Cancelled")
 	tWaitNoSection = i18n.New("プロジェクトの一覧で移せます", "from its project's list")
 

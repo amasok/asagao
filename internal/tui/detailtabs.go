@@ -348,7 +348,7 @@ func pullRef(p readmodel.PullDetail) string {
 
 // tabHints are the footer's hints of the tab shown, in verbs (boards 2-3, 7-4 and 9-4).
 func (m *Model) tabHints(add func(id string, label i18n.Text), put func(key string, label i18n.Text)) {
-	if m.narrow() {
+	if m.narrow() && m.shownTab() == tabFields { // (board 9-4; the other tabs have their own)
 		add("add_task", tFootAddOnce)
 		add("change", tFootSet)
 		return

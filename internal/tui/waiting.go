@@ -602,11 +602,7 @@ func (m *Model) renderWaitAsk(back string, bodyH int) string {
 }
 
 func (m *Model) waitAskFooter() [][2]string {
-	yes := "y"
-	if m.verbs() {
-		yes = "enter"
-	}
-	return [][2]string{{yes, tAskDo.In(m.lang)}, {"esc", tPickCancel.In(m.lang)}}
+	return [][2]string{{"y", tWaitYes.In(m.lang)}, {"esc", tPickCancel.In(m.lang)}}
 }
 
 // waitSettling reports whether a or d comes too soon after the cursor went on to the next
@@ -764,6 +760,14 @@ func (m *Model) renderWaitingTab(w, h int) string {
 	return m.boxPane(lines, w, h, true)
 }
 
+// waitingName is the name of a row, bold when it is the one selected (boards 1-2 and 6-1).
+func (m *Model) waitingName(name string, selected bool) string {
+	if !selected {
+		return name
+	}
+	return m.st.text().Bold(true).Render(name)
+}
+
 // waitingFirst is the first line of a row: ☐, its name and what is on the right, cw wide.
 func waitingFirst(name, right string, cw int) string {
 	rw := ansi.StringWidth(right)
@@ -779,7 +783,7 @@ const waitingQuestionLines = 2
 func (m *Model) waitingReplyLines(r waitingReply, selected bool, inner int) []string {
 	l, cw := m.lang, max(4, inner-2)
 	chip := m.chip(tChipReply.In(l), chipAsked)
-	name := markOpen + " " + one(desk.OneLine(r.task.Name))
+	name := markOpen + " " + m.waitingName(one(desk.OneLine(r.task.Name)), selected && !r.waived)
 	if r.waived {
 		chip, name = m.chip(tWaitChipWaived.In(l), chipDim), m.st.dim.Render(name)
 	}
@@ -845,7 +849,7 @@ func (m *Model) waitingAgentLines(a waitingAgent, selected bool, inner int) []st
 	if selected {
 		state = itemSelected
 	}
-	return m.renderItem([]string{waitingFirst(markOpen+" "+one(desk.OneLine(a.task.Name)), right, max(4, inner-2)),
+	return m.renderItem([]string{waitingFirst(markOpen+" "+m.waitingName(one(desk.OneLine(a.task.Name)), selected), right, max(4, inner-2)),
 		"  " + m.st.dim.Render(strings.Join(parts, tSideSep.In(l)))}, inner, state)
 }
 

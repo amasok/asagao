@@ -43,8 +43,8 @@ type styles struct {
 	diffDelLine, diffDelWord                color.Color
 	diffAddLine, diffAddWord                color.Color
 	chipText, chipDanger, chipWarn, chipDim color.Color
-	// chipAsk, chipFix and chipAsked are the chips of verbs (boards 2-1 and 3-3).
-	chipAsk, chipFix, chipAsked lipgloss.Style
+	// chipAsk, chipFix, chipAsked and chipUnsent are the chips of verbs (boards 2-1, 3-3, 6-3).
+	chipAsk, chipFix, chipAsked, chipUnsent lipgloss.Style
 }
 
 func newStyles(dark bool, accent string) styles {
@@ -113,6 +113,7 @@ func newStyles(dark bool, accent string) styles {
 	s.chipAsk = chip("#6b4a00", "#ffe7b0", "#ffd98a", "#4a3a14")
 	s.chipFix = chip("#8a1230", "#ffd6de", "#ffb8c4", "#4d1f2a")
 	s.chipAsked = chip("#0d3f73", "#cfe6ff", "#b2d8ff", "#173554")
+	s.chipUnsent = chip("#0b4a36", "#cdf3e4", "#9cf2d1", "#123d31")
 	return s
 }
 
