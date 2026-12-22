@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -272,6 +273,28 @@ func TestLocalProjectsUnreadable(t *testing.T) {
 	for _, a := range acts {
 		if a.LocalProjectGIDs != nil {
 			t.Errorf("%+v", a)
+		}
+	}
+}
+
+// The query a pull runs for each task looks its references (and parents) up by their keys:
+// it reads neither table whole (design 5.4).
+func TestLinkedProjectsQueryPlan(t *testing.T) {
+	s := newTestStore(t)
+	rows, err := s.db.Query("EXPLAIN QUERY PLAN "+linkedProjectsSQL, "1", maxProjectHops)
+	must(t, err)
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		must(t, rows.Scan(&id, &parent, &unused, &detail))
+		plan = append(plan, detail)
+	}
+	must(t, rows.Err())
+	for _, want := range []string{"SEARCH l USING", "SEARCH t USING"} {
+		if !slices.ContainsFunc(plan, func(d string) bool { return strings.HasPrefix(d, want) }) {
+			t.Errorf("no %q in the plan:\n%s", want, strings.Join(plan, "\n"))
 		}
 	}
 }

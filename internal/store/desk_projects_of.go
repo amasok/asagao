@@ -138,11 +138,17 @@ func linkedProjectsTx(ctx context.Context, q dbQuerier, g string) ([]string, err
 	if err != nil {
 		return nil, err
 	}
-	return queryStrings(ctx, q, `WITH RECURSIVE up(gid, hop) AS (
-		VALUES(?1, 1)
-		UNION SELECT t.parent_gid, hop + 1 FROM up JOIN tasks t ON t.gid = up.gid WHERE t.parent_gid <> '' AND hop < ?2)
-		SELECT DISTINCT l.project_gid FROM up JOIN desk_links l ON l.task_gid = up.gid ORDER BY l.project_gid`, real, hops)
+	return queryStrings(ctx, q, linkedProjectsSQL, real, hops)
 }
+
+// linkedProjectsSQL finds the local projects listing the Asana task ?1 or one above it, ?2
+// tasks in all. A pull runs it for each task: CROSS JOIN keeps SQLite from reading
+// desk_links whole, in the order of its projects, instead of looking up the few tasks of up
+// (design 5.4).
+const linkedProjectsSQL = `WITH RECURSIVE up(gid, hop) AS (
+	VALUES(?1, 1)
+	UNION SELECT t.parent_gid, hop + 1 FROM up CROSS JOIN tasks t ON t.gid = up.gid WHERE t.parent_gid <> '' AND hop < ?2)
+	SELECT DISTINCT l.project_gid FROM up CROSS JOIN desk_links l ON l.task_gid = up.gid ORDER BY l.project_gid`
 
 // anyLinksTx reports whether any Asana task is listed in a local project by reference: when
 // none is, a pull does not look for them task by task (design 5.4).

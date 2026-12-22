@@ -180,6 +180,7 @@ Read the record with `asagao task changes --json` (MCP: `list_task_changes`); to
 - For a listed task not assigned to me, a change of comments only (`other`) comes with the hourly fetch, so up to about an hour late. A subtask's comments come only when its parent is fetched again too.
 - When a listed task is in a project that is not synced (past the 50 added for references, archived, or not visible) or in no project, its changes are not recorded unless it is assigned to me. `asagao sync` tells when there are more than 50.
 - In the full fetch after about 24 hours without a sync, tasks deleted meanwhile, or moved to a project that is not synced, are cleaned up without a row. Nor is there one when a task completed before comes in later, in a project synced for the first time because of a reference.
+- When a subtask of a listed task moves under one that is not listed, and a task below it (assigned to someone else) changes in the same sync, the change to the one below may not be recorded (the row of the subtask that moved is).
 - In the first fetch after a task is listed, if what was here was old, one row comes with what had changed in Asana before it was listed.
 
 ### `watch --sync` and sends delayed
