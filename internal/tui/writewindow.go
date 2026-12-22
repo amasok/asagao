@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"image/color"
 	"os"
 	"slices"
@@ -719,16 +720,22 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 	ctx, tasks, sections := m.ctx, m.tasks(now), m.sections(now)
 	typed, id, local := w.state.input.Value(), w.state.id, m.localWrite()
 	return func() tea.Msg {
-		// kept is err with where what was written is kept
-		kept := func(err error) error {
-			if path, werr := writeTemp("asagao-task-*.md", doc.Text(m.lang)); werr == nil {
-				return i18n.Errorf(tDeskNotSavedKept, errText(m.lang, err), path)
+		// keep writes what was written to a file and says where ("": it could not). It is
+		// said first: the window cuts the end of what is long.
+		keep := func() string {
+			path, err := writeTemp("asagao-task-*.md", doc.Text(m.lang))
+			if err != nil {
+				return ""
 			}
-			return err
+			return tEditKept.F(m.lang, path) + " "
 		}
 		fail := func(err error) tea.Msg { // (only its line goes back to the window)
-			return writeDoneMsg{err: kept(err), typed: typed, typedIn: id, typedLocal: local}
+			if said := keep(); said != "" {
+				err = errors.New(said + errText(m.lang, err))
+			}
+			return writeDoneMsg{err: err, typed: typed, typedIn: id, typedLocal: local}
 		}
+		where := ""
 		in := plan.in
 		in.Name, in.Tags, in.Subtype, in.CustomType = doc.Name, w.read.Tags, w.read.Subtype, w.read.CustomType
 		var up app.UpdateTaskInput
@@ -773,7 +780,7 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 				_, uerr = tasks.UpdateHere(ctx, gid, u)
 			}
 			if uerr != nil { // (made without its notes: they are only in that file)
-				err = kept(uerr)
+				err, where = uerr, keep()
 			}
 		}
 		status := plan.done + termsafe.String(doc.Name)
@@ -785,8 +792,9 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 		}
 		d := writeDoneMsg{status: status, gid: gid}
 		if plan.deskDefault {
-			return m.nameDeskDefault(d)
+			d = m.nameDeskDefault(d)
 		}
+		d.status = where + d.status
 		return d
 	}
 }
@@ -819,8 +827,8 @@ func (m *Model) renderWrite(back string, bodyH int) string {
 		lines = m.addLines(inner, room, edge)
 	}
 	if len(lines) > room { // (what was said last stays)
-		said := min(m.prompt.saidLines, room)
-		lines = append(slices.Clone(lines[:room-said]), lines[len(lines)-said:]...)
+		said, from := min(m.prompt.saidLines, max(1, room-2)), len(lines)-m.prompt.saidLines
+		lines = append(slices.Clone(lines[:room-said]), lines[from:from+said]...)
 	}
 	h := 0
 	if r.alone {
@@ -864,7 +872,7 @@ func (m *Model) writeRow(back string, high, bodyH int) int {
 }
 
 // saidMost is how many lines what is said can take.
-const saidMost = 3
+const saidMost = 5
 
 // said are the lines at the bottom of a write window, w wide: what was just done or
 // refused, or hint.

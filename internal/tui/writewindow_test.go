@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -49,6 +50,33 @@ func TestWriteEditorKeepsNotesNotSaved(t *testing.T) {
 	h.send(ctrl('e'))
 	if got := keptFile(t, h.m.status); !strings.Contains(got, long) || !strings.Contains(got, "計測") {
 		t.Errorf("kept %d bytes", len(got))
+	}
+}
+
+// Where it is kept is read whole on the screen, however long the name and the path are:
+// when the notes were not saved, and when nothing was made.
+func TestWriteEditorKeptFileIsSeen(t *testing.T) { // (not parallel: TMPDIR)
+	tmp := filepath.Join(t.TempDir(), strings.Repeat("d", 30))
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{strings.Repeat("名", 30), strings.Repeat("名", 1025)} {
+		for _, w := range []int{160, 60} {
+			h := verbsHarness(t, i18n.Ja, settings.KeymapVerbs, w, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + "\n" + strings.Repeat("長", 65001) + "\n" })})
+			t.Setenv("TMPDIR", tmp)
+			h.key("a", "tab", "tab")
+			h.send(tea.PasteMsg{Content: name})
+			h.send(ctrl('e'))
+			var seen strings.Builder // the window's lines, joined
+			for l := range strings.SplitSeq(h.screen(), "\n") {
+				seen.WriteString(strings.Join(strings.Fields(strings.Trim(l, "│ ")), ""))
+			}
+			path := regexp.MustCompile(`/\S+\.md`).FindString(h.m.status)
+			// (60 wide the window is the whole line; wider, the panes are beside it)
+			if path == "" || w == 60 && !strings.Contains(seen.String(), path) || !strings.Contains(h.screen(), filepath.Base(path)[len("asagao-task-"):]) {
+				t.Errorf("%d letters, %d wide: %q is not whole on\n%s", len([]rune(name)), w, path, h.screen())
+			}
+		}
 	}
 }
 
