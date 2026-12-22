@@ -98,7 +98,8 @@ func (s *Store) ReferencedProjects(ctx context.Context, max int) (projects []str
 			} else if fav {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, "DELETE FROM sync_state WHERE key IN (?, ?)", keyProjectTasks+g, keyEvents+g); err != nil {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM sync_state WHERE key IN (?, ?, ?)",
+				keyProjectTasks+g, keyEvents+g, keyProjectTasksSynced+g); err != nil {
 				return err
 			}
 		}

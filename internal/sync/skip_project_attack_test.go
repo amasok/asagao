@@ -183,7 +183,8 @@ func hasPrefixLog(log []string, prefix string) []string {
 
 // The project's events are readable (a token is saved), but what they ask for fails:
 // sections, the changed tasks (POST /batch) and the project fetch that follows. The
-// project is skipped, its token stays, the others' tokens advance.
+// project is skipped, its token stays, the others' tokens advance (unless the tasks their
+// events name could not be fetched either).
 func TestAttackSkipOnEventsPath(t *testing.T) {
 	const taskEv = `[{"resource":{"gid":"b1","resource_type":"task"},"action":"changed"}]`
 	const secEv = `[{"resource":{"gid":"s-p2","resource_type":"section"},"action":"changed"}]`
@@ -236,8 +237,14 @@ func TestAttackSkipOnEventsPath(t *testing.T) {
 				t.Errorf("p2 token %q advanced past a failed project", got)
 			}
 			for _, p := range []string{"p1", "p3"} {
-				if got := tok(t, e, p); !strings.HasPrefix(got, "N-"+p+"-") {
-					t.Errorf("%s token %q not advanced", p, got)
+				// Without the tasks its events name, a project synced with modified_since
+				// keeps its token: the next sync reads the events again (Issue #339).
+				want := "N-" + p + "-"
+				if strings.HasPrefix(c.name, "batch") {
+					want = "T-" + p
+				}
+				if got := tok(t, e, p); !strings.HasPrefix(got, want) {
+					t.Errorf("%s token %q, want %s…", p, got, want)
 				}
 			}
 			if st := e.projectState(t, "p2"); st != readmodel.TasksAll {

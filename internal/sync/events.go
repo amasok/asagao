@@ -34,6 +34,11 @@ type projectEvents struct {
 	// what changed since the last sync, so a project whose events keep failing does not
 	// cost a full fetch every time.)
 	fresh bool
+	// start is the token the events were read from ("": none saved). more: some of what
+	// happened up to now was not read (the last page was not reached): the next sync reads
+	// the rest from token (or from start, when not even one page was read).
+	start string
+	more  bool
 	count int
 	// tasks maps a changed task (or subtask) to whether it was added to the project or
 	// undeleted: then its subtasks are fetched too, as they have no events of their own.
@@ -53,6 +58,7 @@ func (s *Puller) readEvents(ctx context.Context, projectGID string) (projectEven
 	if err != nil {
 		return ev, err
 	}
+	ev.start, ev.more = token, true
 	for page := 0; page < maxEventPages; page++ {
 		p, err := s.API.Events(ctx, projectGID, token)
 		if fresh, ok := model.SyncToken(err); ok {
@@ -76,6 +82,7 @@ func (s *Puller) readEvents(ctx context.Context, projectGID string) (projectEven
 		}
 		token, ev.token = p.Sync, p.Sync
 		if !p.HasMore {
+			ev.more = false
 			break
 		}
 	}

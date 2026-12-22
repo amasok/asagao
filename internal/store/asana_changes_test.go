@@ -29,7 +29,7 @@ func changesStore(t *testing.T) *Store {
 	ctx := context.Background()
 	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	must(t, s.SetMeGID(ctx, "me"))
-	must(t, s.SetLastSyncAt(ctx, chSince))
+	must(t, s.SetLastSyncAt(ctx, chSince, nil))
 	must(t, s.UpsertTasks(ctx, []model.Task{myTask(), othersTask()}))
 	return s
 }

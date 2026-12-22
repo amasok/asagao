@@ -181,7 +181,7 @@ CLI の `batch run` は `app.BatchWrite` をそのまま渡すので、ヘルプ
 |---|---|---|---|
 | 1 | `write_batch` の `args`: `update_task gid, completed, append_custom_fields, append_separator and create_task's but …` | 同じ道具の「Every write is checked before any is written」「Otherwise the writes are written」の言い回し | 46,986 (`write_batch` 2,990) |
 | 2 | `list_approvals`: `target_gids, changes (each entry's fields, before and after; cut: shortened, whole in get_approval)`。注意の文に「values」 | `list_approvals`・`get_approval` の共通の注意 (意味は変えない) と `lane` の説明 | 46,997 |
-| 3 | `list_projects`: `tasks_synced_at: when its tasks last matched Asana's (absent: unknown)`。`sync_status`: `the projects that sync skipped (skipped)` | 同じ 2 つの道具の言い回し (`unfetched`・`team`・GitHub の説明) | 46,996 |
+| 3 (実際の合計 47,000) | `list_projects`: `tasks_synced_at: when its tasks last matched Asana's (absent: unknown)`。`sync_status`: `the projects that sync skipped (skipped)` | 同じ 2 つの道具の言い回し (`unfetched`・`team`・GitHub の説明) | 46,996 |
 
 合計は案の文を今の文と入れ替えて数えた見込みで、余りは少ない。順を変えると途中で超えうるので、段 1 → 2 → 3 で足す。`TestToolListBudget` を上限のまま通す。
 

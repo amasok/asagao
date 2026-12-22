@@ -37,6 +37,7 @@ type pull struct {
 	tokens        map[string]string // project gid -> events token, saved once everything is stored
 	projectStates map[string]string // project gid -> tasks state, saved with the tokens
 	myStates      map[string]string // workspace gid -> My Tasks state, saved with the tokens
+	synced        map[string]synced // project gid -> up to when its tasks match, saved after the tokens
 	// Projects skipped because Asana did not answer (5xx, 429; see skipOrStop): how many
 	// in a row, and the last such error (nil: none this pull).
 	unansweredInARow int
@@ -54,9 +55,16 @@ type pullRecord struct {
 	since time.Time
 }
 
+// synced is when a project's tasks matched Asana's, and the events token up to which every
+// change is in the cache (store.ProjectTasksSynced, Issue #339).
+type synced struct {
+	at    time.Time
+	token string
+}
+
 func newPull(res *Result) *pull {
 	return &pull{keep: map[string]bool{}, subsFetched: map[string]bool{}, tokens: map[string]string{},
-		projectStates: map[string]string{}, myStates: map[string]string{}, res: res}
+		projectStates: map[string]string{}, myStates: map[string]string{}, synced: map[string]synced{}, res: res}
 }
 
 // pullMode is how a pull asks for tasks.
@@ -260,7 +268,9 @@ func taskGIDs(tasks []model.Task) []string {
 
 // finishPull fetches the subtasks still queued, then saves the events tokens and the tasks
 // states: only now, after the subtasks of the tasks the events reported, so that if
-// anything failed, the next sync reads the same events again.
+// anything failed, the next sync reads the same events again. When the tasks matched
+// (pl.synced) comes last: stopped in between, the token recorded with it is not the saved
+// one, and the time does not advance until everything is fetched again.
 func (s *Puller) finishPull(ctx context.Context, pl *pull) error {
 	if err := s.refreshParents(ctx, pl); err != nil {
 		return err
@@ -283,9 +293,15 @@ func (s *Puller) finishPull(ctx context.Context, pl *pull) error {
 			return err
 		}
 	}
+	for gid, sy := range pl.synced {
+		if err := s.Store.SetProjectTasksSynced(ctx, gid, sy.at, sy.token); err != nil {
+			return err
+		}
+	}
 	clear(pl.tokens)
 	clear(pl.projectStates)
 	clear(pl.myStates)
+	clear(pl.synced)
 	return nil
 }
 
@@ -399,6 +415,7 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 	if first {
 		fetch, since = true, time.Time{}
 	}
+	whole := fetch && since.IsZero() // every task is fetched: nothing before matters
 	// Until the project is TasksAll, only its incomplete tasks are asked for: the completed
 	// ones come after every project's incomplete ones (pullCompleted).
 	completedSince := mode.window
@@ -476,6 +493,7 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		}
 		return s.upsert(ctx, pl, tasks)
 	}
+	applied := true
 	if err := s.applyEvents(ctx, ev, pl.keep, upsert, &pl.withSubtasks); err != nil {
 		var fe *eventFetchError
 		if !errors.As(err, &fe) || isNetworkError(err) || model.IsUnauthorized(err) {
@@ -483,7 +501,12 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		}
 		// Asana could not give the changed tasks (a 5xx or 429 that outlasted the
 		// retries, a task that always fails): like unusable events, fetch the project
-		// with modified_since instead, which covers the changes the events named.
+		// with modified_since instead. That covers only the changes since the last sync,
+		// not those of the syncs that skipped the project before: the token is not saved,
+		// and the next sync reads the same events again (Issue #339). A task that always
+		// fails costs this until the next full sync (FullSyncInterval) at most: a project
+		// fetched whole needs no old events, so its token is saved all the same.
+		applied = whole
 		if !fetch {
 			pl.res.Fallbacks++
 			if err := fetchProject(mode.modifiedSince); err != nil {
@@ -494,12 +517,39 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 	if err := s.refreshSections(ctx, pl, p.gid, touched, completedSince, listed); err != nil {
 		return err
 	}
-	if ev.token != "" {
+	if ev.token != "" && applied {
 		pl.tokens[p.gid] = ev.token
 	}
 	if first {
 		pl.projectStates[p.gid] = mode.fetchedState()
 	}
+	return s.noteSynced(ctx, pl, p.gid, ev, whole, applied, mode.stamp)
+}
+
+// noteSynced records in pl when project's tasks matched Asana's, if this pull tells
+// (agent-info design-sync.md 5.2): it was fetched whole, or its events were applied on from
+// the token up to which every change was in the cache. Otherwise a gap may be left (it was
+// skipped before, then only fetched with modified_since), and the time stays as it was.
+func (s *Puller) noteSynced(ctx context.Context, pl *pull, project string, ev projectEvents, whole, applied bool, stamp time.Time) error {
+	if whole {
+		token := ev.token
+		if token == "" { // the events could not be read: the saved token stays
+			token = ev.start
+		}
+		pl.synced[project] = synced{stamp, token}
+		return nil
+	}
+	if !applied || ev.token == "" {
+		return nil
+	}
+	at, token, err := s.Store.ProjectTasksSynced(ctx, project)
+	if err != nil || at.IsZero() || token == "" || token != ev.start {
+		return err
+	}
+	if !ev.more { // else the rest is read by the next sync: the time stays, the token goes on
+		at = stamp
+	}
+	pl.synced[project] = synced{at, ev.token}
 	return nil
 }
 
@@ -749,6 +799,11 @@ func (s *Puller) FetchCompleted(ctx context.Context) (res Result, err error) {
 	pl := newPull(&res)
 	defer bumpAsanaRev(ctx, s.Store) // it writes the cache (Issue #283)
 	err = s.pullCompleted(ctx, pl, s.Cfg.newMode(s.serverNow()), "")
+	// Also when it stopped halfway: what it skipped until then has no tasks_synced_at, and
+	// the last sync's list says why (Issue #339).
+	if addErr := s.Store.AddLastSkipped(ctx, res.Skipped); err == nil {
+		err = addErr
+	}
 	res.Duration = s.clock().Sub(started)
 	return res, err
 }

@@ -316,7 +316,7 @@ func TestAttackDeleteGone(t *testing.T) {
 	})
 	t.Run("without me", func(t *testing.T) {
 		s := openNew(t, t.TempDir()+"/store.db")
-		must(t, s.SetLastSyncAt(ctx, chSince))
+		must(t, s.SetLastSyncAt(ctx, chSince, nil))
 		must(t, s.UpsertTasks(ctx, []model.Task{myTask()}))
 		if _, err := s.DeleteGoneTasks(ctx, []string{"t1"}); err != nil {
 			t.Fatal(err)
@@ -401,7 +401,7 @@ func TestAttackNumbersDoNotGoBack(t *testing.T) {
 	if len(page.Rows) != 0 || page.MaxID != 3 || page.Dropped != 3 {
 		t.Fatalf("emptied: %+v", page)
 	}
-	must(t, s.SetLastSyncAt(ctx, chSince))
+	must(t, s.SetLastSyncAt(ctx, chSince, nil))
 	noteN(t, s, 1)
 	page, err = s.AsanaChangesAfter(ctx, 0, 0)
 	must(t, err)
@@ -476,7 +476,7 @@ func TestAttackGitHubDropNotRecorded(t *testing.T) {
 	ctx := context.Background()
 	st := openGH(t)
 	must(t, st.SetMeGID(ctx, "me"))
-	must(t, st.SetLastSyncAt(ctx, chSince))
+	must(t, st.SetLastSyncAt(ctx, chSince, nil))
 	projectWithStatus(t, st, "O_a", testNow)
 	queue(t, st, statusWrite("O_b"))
 	n, err := st.LogoutGitHub(ctx)

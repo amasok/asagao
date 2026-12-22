@@ -28,7 +28,7 @@ Arguments that name a task (`<gid>`, `--parent` and so on) or a project (`<proje
 | `auth login --provider github` / `auth logout --provider github` | Log in with a GitHub token / remove the token and the GitHub cache (links made by hand are kept; [GitHub PRs](github.md)) |
 | `auth status` | When GitHub is in use, also shows a GitHub line (`@login`, the number of watched repositories). The `github` key in `--json` |
 | `sync [--full] [--pull-only]` | Sync from Asana to the local store (usually the changes since last time; everything once every 24 hours on its own). `--pull-only` only fetches: the changes not sent yet (Asana's and GitHub's) stay queued, and the first line says how many (`push.remaining` and `providers[].push.remaining` with `--json`) |
-| `sync status` | The state of the local store |
+| `sync status` | The state of the local store. If the last sync could not fetch some projects, they are named in the same line as `sync`'s (`skipped` in `--json`; [How fresh a project is](sync.md#how-fresh-a-project-is)) |
 
 ### Viewing and finding tasks
 
@@ -203,7 +203,7 @@ Added to "PR": https://github.com/o/r/pull/1 https://github.com/o/r/pull/2 (sent
 
 | Command | What it does |
 |----------|------|
-| `project list [--all] [--team team]` | Projects and their sections (favorites, then by team). Local-only projects come last with `⌂` (not with `--team`; `local_only: true` in `--json`) |
+| `project list [--all] [--team team]` | Projects and their sections (favorites, then by team). Local-only projects come last with `⌂` (not with `--team`; `local_only: true` in `--json`). `tasks_synced_at` in `--json` is as of when the tasks match Asana's ([How fresh a project is](sync.md#how-fresh-a-project-is)) |
 | `project show <project> [--offline]` | A project's overview (description, owner, dates, progress, latest status, brief) |
 | `project edit <project> [--notes] [--owner] [--start] [--due] [--color]` | Change the description (Markdown), owner, start date, due date and color (queued even offline. The color names are the same as `tag color` above. The start date is a feature of paid plans like `task start`: on a 402, only the start date is dropped and the rest is sent, and for the next 24 hours a date given to `--start` is refused) |
 | `project brief <project> [--title] [--file file\|-] [--edit] [--offline]` | Show the project brief (Markdown; the title goes to standard error). `--title`, `--file` and `--edit` rewrite it (it is created if there is none; queued even offline) |

@@ -21,6 +21,12 @@ const fetchedSQL = `(EXISTS(SELECT 1 FROM sync_state ps WHERE ps.key = '` + keyP
 		AND ps.value IN ('` + readmodel.TasksOpen + `', '` + readmodel.TasksAll + `'))
 	OR EXISTS(SELECT 1 FROM sync_state pe WHERE pe.key = '` + keyEvents + `' || projects.gid AND pe.value <> ''))`
 
+// tasksSyncedSQL is a project's keyProjectTasksSynced for a row of projects, or ” while its
+// tasks are not all fetched yet (TasksWanted, TasksOpen: the completed ones are missing).
+const tasksSyncedSQL = `COALESCE((SELECT ts.value FROM sync_state ts WHERE ts.key = '` + keyProjectTasksSynced + `' || projects.gid
+		AND NOT EXISTS(SELECT 1 FROM sync_state ps WHERE ps.key = '` + keyProjectTasks + `' || projects.gid
+			AND ps.value IN ('` + readmodel.TasksWanted + `', '` + readmodel.TasksOpen + `'))), '')`
+
 // ProjectTaskStates returns, for every project whose tasks a sync fetches, how far they are
 // cached (readmodel.TasksWanted, TasksOpen or TasksAll): those with a state, those with an
 // events token (TasksAll unless they have a state: synced before #54), and the favorites

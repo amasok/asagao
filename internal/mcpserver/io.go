@@ -260,11 +260,13 @@ type SyncInput struct {
 
 type SyncStatusOutput struct {
 	LastSync *time.Time `json:"last_sync,omitempty"`
-	Tasks    int        `json:"tasks"`
-	Open     int        `json:"open_tasks"`
-	Pending  int        `json:"pending"`
-	Conflict int        `json:"conflicts"`
-	Failed   int        `json:"failed"`
+	// Skipped is the projects the last sync skipped (readmodel.Stats.Skipped).
+	Skipped  []readmodel.SkippedProject `json:"skipped,omitzero"`
+	Tasks    int                        `json:"tasks"`
+	Open     int                        `json:"open_tasks"`
+	Pending  int                        `json:"pending"`
+	Conflict int                        `json:"conflicts"`
+	Failed   int                        `json:"failed"`
 	// Outbox lists local changes not yet sent. Conflicts need the user to decide
 	// (asagao TUI "!" or `asagao outbox resolve`).
 	Outbox []outbox.Op `json:"outbox"`

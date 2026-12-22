@@ -169,6 +169,7 @@ func TestPinSyncAndGetTask(t *testing.T) {
   "open_tasks": 0,
   "outbox": [],
   "pending": 0,
+  "skipped": [],
   "tasks": 0`
 	// the same status, as the "status" of a sync's output (one level deeper)
 	indented := strings.ReplaceAll(emptyStatus, "\n", "\n  ")

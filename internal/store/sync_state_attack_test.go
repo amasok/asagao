@@ -477,7 +477,7 @@ func TestSyncStateAttackUnknownResultKindAndZeroClear(t *testing.T) {
 		set  func(time.Time) error
 		raw  string
 	}{
-		{"last_sync", func(at time.Time) error { return st.SetLastSyncAt(ctx, at) }, "last_sync"},
+		{"last_sync", func(at time.Time) error { return st.SetLastSyncAt(ctx, at, nil) }, "last_sync"},
 		{"last_full_sync", func(at time.Time) error { return st.SetLastFullSyncAt(ctx, at) }, "last_full_sync"},
 		{"last_poll", func(at time.Time) error { return st.SetLastPollAt(ctx, at) }, "last_poll"},
 		{"teams", func(at time.Time) error { return st.SetWorkspaceTeamsFetchedAt(ctx, "w1", at) }, "teams:w1"},
@@ -520,7 +520,7 @@ func TestSyncStateAttackConcurrentAccess(t *testing.T) {
 				if _, _, err := st.PlanRefusedAt(ctx, plan.Tags, "w1"); err != nil {
 					t.Errorf("g=%d PlanRefusedAt: %v", id, err)
 				}
-				if err := st.SetLastSyncAt(ctx, at); err != nil {
+				if err := st.SetLastSyncAt(ctx, at, nil); err != nil {
 					t.Errorf("g=%d SetLastSyncAt: %v", id, err)
 				}
 				if _, err := st.LastSyncAt(ctx); err != nil {

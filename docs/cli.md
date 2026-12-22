@@ -28,7 +28,7 @@
 | `auth login --provider github` / `auth logout --provider github` | GitHub のトークンでログイン / トークンと GitHub のキャッシュを消す（手で結んだ結び付けは残す。[GitHub の PR](github.md)） |
 | `auth status` | GitHub を使っていれば、GitHub の行（`@login`・見るリポジトリの数）も出す。`--json` は `github` のキー |
 | `sync [--full] [--pull-only]` | Asana からキャッシュへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件）。`--pull-only` は取り込むだけで、未送信の変更（Asana・GitHub）は送らずに残し、残した数を 1 行目に出す（`--json` では `push.remaining`・`providers[].push.remaining`） |
-| `sync status` | キャッシュの状態 |
+| `sync status` | キャッシュの状態。最後の同期で取れなかったプロジェクトがあれば、`sync` と同じ 1 行で出す（`--json` は `skipped`。[どこまで新しいかを知る](sync.md#どこまで新しいかを知る)） |
 
 ### タスクを見る・探す
 
@@ -202,7 +202,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 
 | コマンド | 内容 |
 |----------|------|
-| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順）。ローカルだけのプロジェクトは最後に `⌂` を付けて出す（`--team` では出ない。`--json` は `local_only: true`） |
+| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順）。ローカルだけのプロジェクトは最後に `⌂` を付けて出す（`--team` では出ない。`--json` は `local_only: true`）。`--json` の `tasks_synced_at` は、タスクが Asana と合っている時刻（[どこまで新しいかを知る](sync.md#どこまで新しいかを知る)） |
 | `project show <プロジェクト> [--offline]` | プロジェクトの概要（説明・オーナー・期間・進み具合・最新のステータス・ブリーフ） |
 | `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は上の `tag color` と同じ名前。開始日は `task start` と同じく有料プランの機能で、402 のときは開始日だけを外して残りを送り、そのあと 24 時間は `--start` に日付を付けると断る） |
 | `project brief <プロジェクト> [--title] [--file ファイル\|-] [--edit] [--offline]` | プロジェクトブリーフを表示（マークダウン。タイトルは標準エラーに出す）。`--title`・`--file`・`--edit` で書き換える（無ければ作る。オフラインでも積む） |

@@ -195,7 +195,7 @@ func (s *Server) status(ctx context.Context) (SyncStatusOutput, error) {
 	if err != nil {
 		return out, err
 	}
-	out.LastSync, out.Tasks, out.Open = stats.LastSync, stats.Tasks, stats.OpenTasks
+	out.LastSync, out.Skipped, out.Tasks, out.Open = stats.LastSync, stats.Skipped, stats.Tasks, stats.OpenTasks
 	if out.Pending, out.Conflict, out.Failed, err = s.query().OutboxCounts(ctx); err != nil {
 		return out, err
 	}
