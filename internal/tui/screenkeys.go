@@ -145,8 +145,10 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdNext, label: tCmdColumn, verbs: []string{"]"}},
 	},
 	screenTimeline: {
-		{command: cmdPrevious, label: tCmdWeek, classic: []string{"["}},
-		{command: cmdNext, label: tCmdWeek, classic: []string{"]"}},
+		{command: cmdPrevious, label: tCmdWeek, classic: []string{"["}, verbs: []string{}, moved: "["},
+		{command: cmdNext, label: tCmdWeek, classic: []string{"]"}, verbs: []string{}, moved: "]"},
+		{command: cmdPrevious, label: tCmdPeriod, verbs: []string{"["}},
+		{command: cmdNext, label: tCmdPeriod, verbs: []string{"]"}},
 		{command: cmdNarrower, label: tCmdDayWidth, classic: []string{"{"}},
 		{command: cmdWider, label: tCmdDayWidth, classic: []string{"}"}},
 		{command: cmdToday, label: tCmdToday, classic: []string{"."}},

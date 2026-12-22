@@ -175,8 +175,8 @@ func (m *Model) bodyHeightWith(footer string) int {
 func (m *Model) sidebarRows() int { return max(1, m.bodyHeight()-3) }
 
 func (m *Model) listHeight() int {
-	h := m.height - m.headerHeight() - 1 - 3 // header (and tabs), footer, borders, title
-	if m.timelineActive() && !m.zoom {
+	h := m.height - m.headerHeight() - 1 - 3         // header (and tabs), footer, borders, title
+	if m.timelineActive() && !m.zoom && !m.verbs() { // (verbs: the days are the title's line)
 		h -= 2 // the timeline's month and day rows
 	}
 	return max(1, h)
@@ -470,11 +470,6 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // titledPane is dotPane with right, dim, on the right of the title where both fit whole.
 func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
-	borderColor := m.st.muted
-	if focused {
-		borderColor = m.st.accent
-	}
-	content := make([]string, 0, h-2)
 	titleStyle := m.st.paneTitle
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
 		titleStyle = m.st.localHead
@@ -483,6 +478,17 @@ func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h
 	if gap := inner - ansi.StringWidth(head) - ansi.StringWidth(right); right != "" && gap >= 2 {
 		head += strings.Repeat(" ", gap) + m.st.dim.Render(right)
 	}
+	return m.headedPane(head, lines, w, h, focused)
+}
+
+// headedPane is a bordered box of exactly w×h with head, already styled, as its first line.
+func (m *Model) headedPane(head string, lines []string, w, h int, focused bool) string {
+	inner := max(1, w-4)
+	borderColor := m.st.muted
+	if focused {
+		borderColor = m.st.accent
+	}
+	content := make([]string, 0, h-2)
 	content = append(content, head)
 	for i := 0; i < h-3; i++ {
 		line := ""
