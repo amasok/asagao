@@ -159,7 +159,7 @@ func TestActivityPutBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.selectChange("API の移行案", "変えた")
-	h.wantOnScreen("前の形は残していません", "2026-12-24", "まず一覧から移す。")
+	h.wantOnScreen("前の形は残していません", "12/24 (木)", "まず一覧から移す。")
 	h.key("e")
 	h.wantStatus("戻せるのは消したものだけです")
 	if h.m.picker != nil || strings.Contains(h.footer(), "消したものを戻す") {

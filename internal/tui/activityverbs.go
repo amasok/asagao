@@ -109,16 +109,16 @@ func (m *Model) activityNew(a *readmodel.DeskActivity) bool {
 	return a.ID > m.desk.seen && desk.IsAI(a.By)
 }
 
-// activityName is what a change is about, and its box when it is a task.
-func activityName(a *readmodel.DeskActivity) string {
-	name := one(a.Name)
+// activityName is what a change is about, after its box when it is a task.
+func (m *Model) activityName(a *readmodel.DeskActivity, selected bool) string {
+	name, mark := one(a.Name), markOpen
 	if name == "" {
 		name = "?"
 	}
 	if a.TargetGID == a.ProjectGID && a.TargetGID != "" { // (a project's own)
-		return markLocal + " " + name
+		mark = markLocal
 	}
-	return markOpen + " " + name
+	return m.st.dim.Render(mark) + " " + m.waitingName(name, selected)
 }
 
 // activityDid is what a did.
@@ -155,9 +155,9 @@ func (m *Model) activityLines(r row, w int, oneLine, selected bool) []string {
 		} else { // (the times stay lined up)
 			right += strings.Repeat(" ", 1+ansi.StringWidth(m.chip(tActsNew.In(l), chipAsked)))
 		}
-		return []string{waitingFirst(m.waitingName(activityName(a), selected), right, w)}
+		return []string{waitingFirst(m.activityName(a, selected), right, w)}
 	}
-	return []string{waitingFirst(m.waitingName(activityName(a), selected), chip, w),
+	return []string{waitingFirst(m.activityName(a, selected), chip, w),
 		m.st.dim.Render(ansi.Truncate("  "+who+sep+at+sep+did, w, "…"))}
 }
 
@@ -363,7 +363,7 @@ func (m *Model) activityPane(w, h int) string {
 	}
 	foot := m.wrapped(m.st.dim, tActsUndoHere.F(l, m.screenKeyOf(screenActivity, cmdEdit)), inner)
 	room := max(1, h-3)
-	if room-len(foot)-1 < 3 {
+	if room-len(foot)-1 < 3 || deskRestorable(a.Action) { // (said above already)
 		foot = nil
 	} else {
 		foot = append([]string{""}, foot...)
@@ -443,7 +443,7 @@ func (m *Model) activityValues(t *readmodel.TaskDetail, w int) []string {
 		state = tActsDone.In(l)
 	}
 	if t.DueOn != "" {
-		due = one(t.DueOn)
+		due = one(m.dayNamed(t.DueOn, ""))
 	}
 	rows := [][2]string{{tActsState.In(l), state}, {tPropDue.In(l), due}}
 	label := 0
