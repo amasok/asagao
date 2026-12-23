@@ -32,12 +32,15 @@ type AgentChatTurnIn struct {
 	TargetGID  string
 	MarkedGIDs []string
 	TargetName string
-	Agent      string
-	By         string
-	Question   string
-	Answer     string
-	Truncated  bool
-	TookMS     int64
+	// Agent is the command of [agent] that answered, AnsweredBy the watching agent that did
+	// instead (Issue #361; Agent is not read then).
+	Agent, AnsweredBy string
+
+	By        string
+	Question  string
+	Answer    string
+	Truncated bool
+	TookMS    int64
 	// MaxTurns is the most turns of a conversation (0: MaxAgentChatTurns).
 	MaxTurns int
 }
@@ -83,9 +86,12 @@ type AgentChatTurn struct {
 	Answer    string `json:"answer"`
 	Truncated bool   `json:"truncated"`
 	AskedBy   string `json:"asked_by"`
-	AskedAt   string `json:"asked_at"`
-	TookMS    int64  `json:"took_ms"`
-	Applied   string `json:"applied"` // JSON (design.md 4 章); "[]" for none
+	// AnsweredBy is the watching agent that answered (Issue #361: "mcp:claude-code", as it
+	// says it is); "" for the command of [agent].
+	AnsweredBy string `json:"answered_by,omitempty"`
+	AskedAt    string `json:"asked_at"`
+	TookMS     int64  `json:"took_ms"`
+	Applied    string `json:"applied"` // JSON (design.md 4 章); "[]" for none
 }
 
 // AgentChatApplied is a line of a turn's applied (design.md 4 章): proposal N (whose
