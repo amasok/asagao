@@ -396,7 +396,7 @@ func (m *Model) boxPane(lines []string, w, h int, focused bool) string {
 	for i := 0; i < h-2; i++ {
 		line := ""
 		if i < len(lines) {
-			line = ansi.Truncate(lines[i], inner, "…")
+			line = ansi.Truncate(flat(lines[i]), inner, "…")
 		}
 		content = append(content, line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line))))
 	}

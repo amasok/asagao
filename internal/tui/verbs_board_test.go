@@ -224,6 +224,12 @@ func boardScreens() map[string]func(h *harness) {
 // openBoard opens screen name of boardScreens on the data it was designed with.
 func openBoard(t *testing.T, name string, open func(h *harness), l i18n.Lang, w, height int) *harness {
 	t.Helper()
+	return openBoardIn(t, settings.KeymapVerbs, name, open, l, w, height)
+}
+
+// openBoardIn is openBoard in keymap.
+func openBoardIn(t *testing.T, keymap, name string, open func(h *harness), l i18n.Lang, w, height int) *harness {
+	t.Helper()
 	offline := strings.HasPrefix(name, "9-4")
 	d := Deps{}
 	if !offline {
@@ -250,7 +256,7 @@ func openBoard(t *testing.T, name string, open func(h *harness), l i18n.Lang, w,
 	if _, ok := activityBoards[name]; ok {
 		st = activityStore
 	}
-	h := verbsOn(t, st(t), l, settings.KeymapVerbs, w, height, d)
+	h := verbsOn(t, st(t), l, keymap, w, height, d)
 	h.m.syncState.err, h.m.syncState.last, h.m.status = nil, boardNow, ""
 	if offline { // (as the board's: the last sync at 14:20)
 		h.m.syncState.last = time.Date(2026, 12, 22, 14, 20, 0, 0, time.Local)

@@ -269,5 +269,5 @@ func (m *Model) tlDayHeading(r row) string {
 	if r.collapsed {
 		return m.headingText(r)
 	}
-	return r.indent() + markExpanded + " " + r.header
+	return r.indent() + markExpanded + " " + lineName(r.header)
 }

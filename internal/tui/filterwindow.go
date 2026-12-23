@@ -129,7 +129,7 @@ func (m *Model) loadFilter() tea.Cmd {
 				people[r.task.Assignee.GID]++
 			}
 			for _, t := range r.task.Tags {
-				tags[t]++
+				tags[lineName(t)]++ // (the list's are on one line: names.go)
 			}
 		}
 		who := loadAssigneeFilter(ctx, st.Query())
@@ -144,7 +144,7 @@ func (m *Model) loadFilter() tea.Cmd {
 			return msg
 		}
 		for _, t := range all {
-			msg.tags = append(msg.tags, facet{namedGID: namedGID{gid: t.GID, name: t.Name}, n: tags[t.Name]})
+			msg.tags = append(msg.tags, facet{namedGID: namedGID{gid: t.GID, name: t.Name}, n: tags[lineName(t.Name)]})
 		}
 		if msg.fields, msg.err = st.Query().ListFieldOptions(ctx); msg.err != nil {
 			return msg

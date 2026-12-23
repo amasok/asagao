@@ -41,8 +41,8 @@ func (m *Model) render() string {
 	if m.width == 0 || m.height == 0 {
 		return ""
 	}
-	header := m.renderHeader()
-	if tabs := m.renderViewTabs(); tabs != "" { // the project's named views (views.go)
+	header := flat(m.renderHeader())
+	if tabs := flat(m.renderViewTabs()); tabs != "" { // the project's named views (views.go)
 		header += "\n" + tabs
 	}
 	footer := m.renderFooter()
@@ -71,6 +71,10 @@ func (m *Model) render() string {
 	}
 	if m.keysWin {
 		body = m.renderKeysNotice(body, bodyH)
+	}
+	// (whatever is drawn, the footer, which may be a question, stays on the terminal)
+	if lines := strings.Split(body, "\n"); len(lines) > bodyH {
+		body = strings.Join(lines[:bodyH], "\n")
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
@@ -459,6 +463,7 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // titledPane is dotPane with right, dim, on the right of the title where both fit whole.
 func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
+	title, right = flat(title), flat(right)
 	titleStyle := m.st.paneTitle.Bold(true)
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
 		titleStyle = m.st.localHead.Bold(true)
@@ -481,11 +486,11 @@ func (m *Model) headedPane(head string, lines []string, w, h int, focused bool) 
 		borderColor = m.st.lineFocus
 	}
 	content := make([]string, 0, h-2)
-	content = append(content, head)
+	content = append(content, flat(head))
 	for i := 0; i < h-3; i++ {
 		line := ""
 		if i < len(lines) {
-			line = ansi.Truncate(lines[i], inner, "…")
+			line = ansi.Truncate(flat(lines[i]), inner, "…")
 		}
 		content = append(content, line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line))))
 	}
@@ -676,6 +681,7 @@ func (m *Model) renderFooterLines() string {
 		return m.hintLine(m.askWindowFooter(), windowHints, m.width)
 	}
 	if m.prompt.mode != promptNone {
+		m.prompt.input.Prompt = flat(m.prompt.input.Prompt) // (it can hold a field's name)
 		// the width of what is typed: the line less the prompt before it
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
 		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
@@ -687,7 +693,7 @@ func (m *Model) renderFooterLines() string {
 		}
 		var above []string
 		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
-			above = append(above, ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…"))
+			above = append(above, ansi.Truncate(" "+m.st.today.Render(flat(m.prompt.notice)), m.width, "…"))
 		}
 		// (textinput pads a placeholder of wide characters with NUL runes, past its width:
 		// spaces instead, cut at the edge)
@@ -709,7 +715,7 @@ func (m *Model) renderFooterLines() string {
 		return m.search.input.View()
 	}
 	if q, ok := m.bulkFooter(); ok && !m.verbs() {
-		return ansi.Truncate(" "+m.st.today.Render(q), m.width, "…")
+		return ansi.Truncate(" "+m.st.today.Render(flat(q)), m.width, "…")
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
