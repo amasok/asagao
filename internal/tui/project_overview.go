@@ -208,8 +208,15 @@ type projectDoc struct {
 	Owner, StartOn, DueOn, Color, Body string
 }
 
+// asRead is d as parseProjectDoc reads it from its own Text (taskDoc.asRead).
+func (d projectDoc) asRead() projectDoc {
+	return projectDoc{Owner: frontLine(d.Owner), StartOn: frontLine(d.StartOn), DueOn: frontLine(d.DueOn),
+		Color: frontLine(d.Color), Body: frontBody(d.Body)}
+}
+
 // Text is the editor's file of d, its explanation in l.
 func (d projectDoc) Text(l i18n.Lang) string {
+	d = d.asRead()
 	return "---\n" + tProjectHelp.In(l) + "\nowner: " + d.Owner + "\nstart_on: " + d.StartOn + "\ndue_on: " + d.DueOn +
 		"\ncolor: " + d.Color + "\n---\n\n" + d.Body + "\n"
 }
@@ -265,11 +272,12 @@ func (d projectDoc) input(original projectDoc) app.UpdateProjectInput {
 		}
 		return &now
 	}
+	original = original.asRead()
 	in.Owner = changed(d.Owner, original.Owner)
 	in.StartOn = changed(d.StartOn, original.StartOn)
 	in.DueOn = changed(d.DueOn, original.DueOn)
 	in.Color = changed(d.Color, original.Color)
-	in.Notes = changed(d.Body, strings.TrimSpace(original.Body))
+	in.Notes = changed(d.Body, original.Body)
 	return in
 }
 

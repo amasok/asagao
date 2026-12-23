@@ -668,6 +668,7 @@ func (m *Model) writeInEditor() tea.Cmd {
 				w.doc.Assignee = "me"
 			}
 		}
+		w.doc = w.doc.asRead()
 		w.text = w.doc.Text(l)
 		w.path, err = writeTemp("asagao-task-*.md", w.text)
 		return writeEditorReadyMsg{w: w, err: err}

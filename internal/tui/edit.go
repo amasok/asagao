@@ -38,8 +38,26 @@ type taskDoc struct {
 	Awaiting string
 }
 
+// frontLine is value as a line of the front matter gives it back: on one line, however
+// many a name from Asana, GitHub or an agent has, without the spaces around it.
+func frontLine(value string) string { return strings.TrimSpace(lineName(value)) }
+
+// frontBody is the text under the front matter as the file gives it back.
+func frontBody(body string) string {
+	return strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n"))
+}
+
+// asRead is d as parseTaskDoc reads it from its own Text: what an edited file is compared
+// with, so that only what the user changed is a change.
+func (d taskDoc) asRead() taskDoc {
+	d.Name, d.Due, d.Assignee, d.Section = frontLine(d.Name), frontLine(d.Due), frontLine(d.Assignee), frontLine(d.Section)
+	d.Body = frontBody(d.Body)
+	return d
+}
+
 // Text is the file of d, its help in l (the lines of # are not read back).
 func (d taskDoc) Text(l i18n.Lang) string {
+	d = d.asRead()
 	var b strings.Builder
 	if d.Local {
 		b.WriteString("---\n" + tEditHelpLocal.In(l) + "\n")
@@ -298,6 +316,12 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if err != nil {
 		m.status = err.Error()
 		return nil
+	}
+	msg.original = msg.original.asRead()
+	if string(data) == msg.original.Text(m.lang) { // closed as it was opened (a task without a name too)
+		os.Remove(msg.path)
+		none := statusMsg(tEditNoChange.In(m.lang))
+		return func() tea.Msg { return none } // (直してから上げる goes on to its question)
 	}
 	doc, err := parseTaskDoc(string(data))
 	if err != nil {

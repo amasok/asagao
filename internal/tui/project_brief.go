@@ -21,8 +21,14 @@ type briefDoc struct {
 	Title, Body string
 }
 
+// asRead is d as parseBriefDoc reads it from its own Text (taskDoc.asRead).
+func (d briefDoc) asRead() briefDoc {
+	return briefDoc{Title: frontLine(d.Title), Body: frontBody(d.Body)}
+}
+
 // Text is the file the editor opens, its head (tBriefHelp) in l.
 func (d briefDoc) Text(l i18n.Lang) string {
+	d = d.asRead()
 	return "---\n" + tBriefHelp.In(l) + "\ntitle: " + d.Title + "\n---\n\n" + d.Body + "\n"
 }
 
@@ -62,10 +68,11 @@ func parseBriefDoc(s string) (briefDoc, error) {
 // input is what changed from original, as the use case's input (nil: unchanged).
 func (d briefDoc) input(original briefDoc) app.BriefInput {
 	var in app.BriefInput
+	original = original.asRead()
 	if d.Title != original.Title {
 		in.Title = &d.Title
 	}
-	if d.Body != strings.TrimSpace(original.Body) {
+	if d.Body != original.Body {
 		in.Markdown = &d.Body
 	}
 	return in
