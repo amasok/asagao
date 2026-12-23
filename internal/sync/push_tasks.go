@@ -364,30 +364,6 @@ func (s *Pusher) pushDelete(ctx context.Context, op outbox.Op, _ outbox.DeleteTa
 	return sentNotSaved(s.Store.CompleteDelete(ctx, op.ID, op.TaskGID))
 }
 
-// waitsForMovesOut reports whether the delete op waits, with a note saying why, for a
-// subtask moved out of the task whose move is not in Asana (not sent, failed, awaiting
-// approval, ...): Asana would delete it with the task (Issue #341). It only waits for
-// parent changes, which never wait for a delete. A move dropped instead of sent withdraws
-// the delete (the store's dropSetParent).
-func (s *Pusher) waitsForMovesOut(ctx context.Context, op outbox.Op, _ outbox.DeleteTask) (bool, error) {
-	names, err := s.Store.UnsentMovesOut(ctx, op.TaskGID)
-	if err != nil {
-		return false, err
-	}
-	note := ""
-	if n := len(names); n == 1 {
-		note = kept(tDeleteWaits, names[0])
-	} else if n > 1 {
-		note = kept(tDeleteWaitsMore, names[0], n-1)
-	}
-	if note != op.LastError && (note != "" || !op.Verify) { // (one to verify may have a note of its own)
-		if err := s.Store.HoldOp(ctx, op.ID, note); err != nil {
-			return false, err
-		}
-	}
-	return note != "", nil
-}
-
 // pushSetParent sends a parent change. Repeating it is harmless.
 func (s *Pusher) pushSetParent(ctx context.Context, op outbox.Op, p outbox.SetParent) error {
 	task, err := s.Store.RealGID(ctx, op.TaskGID)
@@ -405,6 +381,7 @@ func (s *Pusher) pushSetParent(ctx context.Context, op outbox.Op, p outbox.SetPa
 	if err != nil {
 		return err
 	}
+	s.tree.parents = nil // (whatever the answer: it may have arrived)
 	if err := s.API.SetParent(ctx, task, parent, pos); err != nil {
 		return err
 	}

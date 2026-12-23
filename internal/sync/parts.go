@@ -20,6 +20,7 @@ type Pusher struct {
 	Key ApprovalKey
 	// accountOK is shared with the Syncer the Pusher was made from (nil: asked each time).
 	accountOK *atomic.Bool
+	tree      treeReads
 }
 
 // Puller brings the cache up to date (Run, OpenProject, FetchCompleted). Pusher, which Run

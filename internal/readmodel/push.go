@@ -33,6 +33,21 @@ type PushResult struct {
 	Warnings []Warning `json:"warnings,omitempty"`
 }
 
+// TaskName is a task and its name (the gid of one without).
+type TaskName struct{ GID, Name string }
+
+// MovesOut are the subtasks moved out of the tree of a task to delete that Asana would, or
+// may, still delete with it (Issues #341, #345).
+type MovesOut struct {
+	// Out were in the tree, and their move is not in Asana.
+	Out []TaskName
+	// Unsure too, but whether they were in the tree only Asana can say: the cache lacks a
+	// task above them.
+	Unsure []TaskName
+	// Back are those whose move was dropped, which only Asana can say are in the tree again.
+	Back []TaskName
+}
+
 // The reasons GitHub's changes are held (PushResult.Held).
 const (
 	HeldScope   = "scope"

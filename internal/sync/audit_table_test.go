@@ -116,6 +116,10 @@ func (f *tableStore) DiscardGoneOp(ctx context.Context, _ int64, _ string, _ tim
 	f.inner(ctx)
 	return []readmodel.Discard{{ID: 1}}, nil
 }
+func (f *tableStore) WithdrawDelete(ctx context.Context, _ int64, _ string) ([]readmodel.Discard, error) {
+	f.inner(ctx)
+	return []readmodel.Discard{{ID: 1}}, nil
+}
 func (f *tableStore) DiscardDeletedTask(ctx context.Context, _, _ string, _ time.Time) ([]readmodel.Discard, error) {
 	f.inner(ctx)
 	return nil, nil
@@ -208,6 +212,8 @@ func TestAuditWrapperTable(t *testing.T) {
 		{name: "DiscardGoneOp", call: func(w PushStore) error { _, err := w.DiscardGoneOp(ctx, 1, "", tnow); return err },
 			result: "discarded", reason: "gone",
 			drop: &audit.PushDrop{Reason: audit.Reason{Code: "gone", Message: msgWithGone}, By: "cli", Tool: "push", Self: 1}},
+		{name: "WithdrawDelete", call: func(w PushStore) error { _, err := w.WithdrawDelete(ctx, 1, ""); return err },
+			drop: &audit.PushDrop{Reason: audit.Reason{Code: "withdrawn", Message: msgDeleteWithdrawn}, By: "cli", Tool: "push"}},
 		{name: "DiscardDeletedTask", call: func(w PushStore) error { _, err := w.DiscardDeletedTask(ctx, local, "", tnow); return err },
 			drop: &audit.PushDrop{Reason: audit.Reason{Code: "gone", Message: msgTaskGone}, By: "cli", Tool: "push"}},
 		{name: "DiscardChangedFieldOp", call: func(w PushStore) error {

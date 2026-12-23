@@ -5,18 +5,22 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Deleting a task in Asana deletes what is still under it there (Issue #341): a subtask
 // moved out of it here, while the move (set_parent) has not reached Asana, would go too.
 // The delete waits for such moves (UnsentMovesOut, asked by the push), and is withdrawn
 // when one of them is dropped, which puts the subtask back under the task (dropSetParent).
+// When the cache lacks a task between the two (Issue #345), only Asana can say whether the
+// subtask is in the tree: the push asks it.
 
 // parentMoves are the parent changes not in Asana yet, whatever keeps them (waiting to be
 // sent, failed, awaiting approval, held, their new parent not created), by task. A task may
@@ -28,6 +32,7 @@ type parentMoves struct {
 	from  map[string][]string // the parents Asana may have: the changes' bases
 	to    map[string][]string // the parents the changes give
 	up    map[string]string   // the cache's parents read so far
+	lacks map[string]bool     // of them, the tasks not cached
 }
 
 // unsentSetParents are the set_parent entries where (more conditions) selects that are not
@@ -41,7 +46,7 @@ func readParentMoves(ctx context.Context, q dbQuerier) (*parentMoves, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &parentMoves{from: map[string][]string{}, to: map[string][]string{}, up: map[string]string{}}
+	m := &parentMoves{from: map[string][]string{}, to: map[string][]string{}, up: map[string]string{}, lacks: map[string]bool{}}
 	for _, op := range ops {
 		if !slices.Contains(m.tasks, op.TaskGID) {
 			m.tasks = append(m.tasks, op.TaskGID)
@@ -76,7 +81,7 @@ func realTaskGID(ctx context.Context, q dbQuerier, gid string) (string, error) {
 	return real, err
 }
 
-// cached is the parent the cache shows task g under ("" none, or g is not cached).
+// cached is the parent the cache shows task g under ("" none, or g is not cached: lacks).
 func (m *parentMoves) cached(ctx context.Context, q dbQuerier, g string) (string, error) {
 	parent, ok := m.up[g]
 	if !ok {
@@ -84,15 +89,19 @@ func (m *parentMoves) cached(ctx context.Context, q dbQuerier, g string) (string
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
-		m.up[g] = parent
+		m.up[g], m.lacks[g] = parent, err != nil
 	}
 	return parent, nil
 }
 
-// under follows every parent moved says (from or to), and the cache's, up from task gid:
-// in is whether one of the ways leads to root, out whether one does not: it leads to the
-// top, or goes round (moves here and in Asana put two tasks under each other).
-func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string][]string, gid, root string) (in, out bool, err error) {
+// ways is where the ways up from a task lead: some to the task asked about (in), some not
+// (out: to the top, or round, as moves here and in Asana may put two tasks under each
+// other), and some to a task whose parent is not known here (unsure; out too).
+type ways struct{ in, out, unsure bool }
+
+// under follows every parent moved says (from or to), and the cache's, up from task gid
+// to root.
+func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string][]string, gid, root string) (w ways, err error) {
 	const onWay, done = 1, 2
 	seen := map[string]int{}
 	var up func(g string) error
@@ -102,12 +111,15 @@ func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string][
 		if err != nil {
 			return err
 		}
+		if m.lacks[g] && len(moved[g]) == 0 && !IsLocalGID(g) { // (a local one is not in Asana)
+			w.unsure = true
+		}
 		for _, parent := range append([]string{shown}, moved[g]...) {
 			switch {
 			case parent == root:
-				in = true
+				w.in = true
 			case parent == "" || seen[parent] == onWay:
-				out = true
+				w.out = true
 			case seen[parent] != done:
 				if err := up(parent); err != nil {
 					return err
@@ -118,46 +130,108 @@ func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string][
 		return nil
 	}
 	err = up(gid)
-	return in, out, err
+	return w, err
 }
 
 // out are the tasks moved out of the tree of task root here that may still be in it in
-// Asana. (A task without a change of its own goes with the one above it that has one.)
-func (m *parentMoves) out(ctx context.Context, q dbQuerier, root string) ([]string, error) {
-	var out []string
+// Asana, and unsure those moved out of a place that may be in it, or not: the cache lacks a
+// task above. (A task without a change of its own goes with the one above it that has one.)
+func (m *parentMoves) out(ctx context.Context, q dbQuerier, root string) (out, unsure []string, err error) {
 	for _, g := range m.tasks {
 		if g == root {
 			continue
 		}
-		if in, _, err := m.under(ctx, q, m.from, g, root); err != nil {
-			return nil, err
-		} else if !in {
+		from, err := m.under(ctx, q, m.from, g, root)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !from.in && (!from.unsure || IsLocalGID(g) || IsLocalGID(root)) {
 			continue
 		}
-		if _, left, err := m.under(ctx, q, m.to, g, root); err != nil {
-			return nil, err
-		} else if left {
+		to, err := m.under(ctx, q, m.to, g, root)
+		switch {
+		case err != nil:
+			return nil, nil, err
+		case !to.out:
+		case from.in:
 			out = append(out, g)
+		default:
+			unsure = append(unsure, g)
 		}
 	}
-	return out, nil
+	return out, unsure, nil
 }
 
-// UnsentMovesOut returns the names (the gid of one without) of the tasks moved out of the
-// tree of task gid whose move is not in Asana: deleting gid there would delete them too.
-func (s *Store) UnsentMovesOut(ctx context.Context, gid string) ([]string, error) {
+// UnsentMovesOut returns the tasks moved out of the tree of task gid, whose delete is entry
+// id, that Asana would, or may, still delete with it.
+func (s *Store) UnsentMovesOut(ctx context.Context, id int64, gid string) (readmodel.MovesOut, error) {
+	var moves readmodel.MovesOut
 	m, err := readParentMoves(ctx, s.db)
 	if err != nil {
-		return nil, err
+		return moves, err
 	}
-	out, err := m.out(ctx, s.db, gid)
+	out, unsure, err := m.out(ctx, s.db, gid)
 	if err != nil {
-		return nil, err
+		return moves, err
 	}
-	for i, g := range out {
-		out[i] = taskLabel(ctx, s.db, g)
+	rows, err := s.db.QueryContext(ctx, "SELECT value FROM sync_state WHERE key GLOB ? ORDER BY key", deleteCheckKey(id, "*"))
+	if err != nil {
+		return moves, err
 	}
-	return out, nil
+	back, err := scanStrings(rows)
+	if err != nil {
+		return moves, err
+	}
+	named := func(gids []string) (tasks []readmodel.TaskName) {
+		for _, g := range gids {
+			tasks = append(tasks, readmodel.TaskName{GID: g, Name: taskLabel(ctx, s.db, g)})
+		}
+		return tasks
+	}
+	return readmodel.MovesOut{Out: named(out), Unsure: named(unsure), Back: named(back)}, nil
+}
+
+func deleteCheckKey(id int64, subtask string) string {
+	return keyDeleteCheck + strconv.FormatInt(id, 10) + ":" + subtask
+}
+
+// checkBeforeDelete keeps that the delete id waits for Asana to say whether subtask, whose
+// move was dropped, is under the task (MovesOut.Back). What was kept for deletes that are
+// gone goes (an entry's number is not used again).
+func checkBeforeDelete(ctx context.Context, tx *sql.Tx, id int64, subtask string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_state WHERE key GLOB ?1 || '*' AND NOT EXISTS
+		(SELECT 1 FROM outbox WHERE sync_state.key GLOB ?1 || id || ':*')`, keyDeleteCheck); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO sync_state(key, value) VALUES (?, ?)", deleteCheckKey(id, subtask), subtask)
+	return err
+}
+
+// WithdrawDelete takes back the delete id, not sent: Asana has subtask (its name), whose
+// move was dropped, under the task. It returns the record of the delete, none for one of an
+// approval, which is held.
+func (s *Store) WithdrawDelete(ctx context.Context, id int64, subtask string) ([]Discard, error) {
+	var out []Discard
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		last, err := lastDiscardTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := withdrawDelete(ctx, tx, op, subtask); err != nil {
+			return err
+		}
+		// (approved again, knowing, it goes)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sync_state WHERE key GLOB ?", deleteCheckKey(id, "*")); err != nil {
+			return err
+		}
+		out, err = withdrawnDeletesTx(ctx, tx, last)
+		return err
+	})
+	return out, err
 }
 
 func taskLabel(ctx context.Context, q dbQuerier, gid string) string {
@@ -182,9 +256,11 @@ func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 		for i, d := range deletes {
-			if was[i], err = m.out(ctx, tx, d.TaskGID); err != nil {
+			out, unsure, err := m.out(ctx, tx, d.TaskGID)
+			if err != nil {
 				return err
 			}
+			was[i] = append(out, unsure...)
 		}
 	}
 	// A pull showed Asana's parent over a failed change: the cache keeps it, not the parent
@@ -216,23 +292,28 @@ func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 		return err
 	}
 	for i, d := range deletes {
-		out, err := m.out(ctx, tx, d.TaskGID)
+		out, unsure, err := m.out(ctx, tx, d.TaskGID)
 		if err != nil {
 			return err
 		}
 		for _, g := range was[i] {
-			if slices.Contains(out, g) {
+			if slices.Contains(out, g) || slices.Contains(unsure, g) {
 				continue
 			}
-			back, _, err := m.under(ctx, tx, m.from, g, d.TaskGID)
+			back, err := m.under(ctx, tx, m.from, g, d.TaskGID)
 			if err != nil {
 				return err
 			}
-			if back {
+			if back.in {
 				if err := withdrawDelete(ctx, tx, &d, taskLabel(ctx, tx, g)); err != nil {
 					return err
 				}
 				break
+			}
+			if back.unsure {
+				if err := checkBeforeDelete(ctx, tx, d.ID, g); err != nil {
+					return err
+				}
 			}
 		}
 	}

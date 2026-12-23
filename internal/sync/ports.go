@@ -193,10 +193,13 @@ type PushStore interface {
 	TryLockPush() (unlock func(), err error)
 	// UnsentOps are the outbox's entries of every state but sent, the approvals' too.
 	UnsentOps(ctx context.Context) ([]outbox.Op, error)
-	// UnsentMovesOut names the tasks moved out of the tree of task gid whose move is not
-	// in Asana (Issue #341).
-	UnsentMovesOut(ctx context.Context, gid string) ([]string, error)
+	// UnsentMovesOut are the tasks moved out of the tree of task gid, whose delete is entry
+	// id, that Asana would, or may, still delete with it (Issues #341, #345).
+	UnsentMovesOut(ctx context.Context, id int64, gid string) (readmodel.MovesOut, error)
 	UpsertTasks(ctx context.Context, tasks []model.Task) error
+	// WithdrawDelete takes back the delete id: subtask, once moved out of the task, is under
+	// it in Asana (Issue #345). It returns its record (none for one of an approval, held).
+	WithdrawDelete(ctx context.Context, id int64, subtask string) ([]readmodel.Discard, error)
 	// WithdrawCustomType takes a custom type Asana did not take out of an entry (#59).
 	WithdrawCustomType(ctx context.Context, id int64, reason string, applied bool, now time.Time) (*outbox.Op, readmodel.Discard, error)
 	// WithdrawMilestone takes a change into a milestone that would drop the task's start

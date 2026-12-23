@@ -9,6 +9,7 @@ import (
 	asana "github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // #341. t1 has the subtasks t1a and t1b, and t1a has t1c; t2 and t3 are at the top.
@@ -24,9 +25,102 @@ func newMovesStore(t *testing.T) *Store {
 
 func movesOut(t *testing.T, s *Store, gid string) []string {
 	t.Helper()
-	out, err := s.UnsentMovesOut(context.Background(), gid)
+	out, err := s.UnsentMovesOut(context.Background(), 0, gid)
 	must(t, err)
-	return out
+	return taskNames(out.Out)
+}
+
+func taskNames(tasks []readmodel.TaskName) (names []string) {
+	for _, t := range tasks {
+		names = append(names, t.Name)
+	}
+	return names
+}
+
+// #345. The cache has t1c under t1a, whose parent it lacks, or t1a itself: whether t1c is
+// in the tree of another task is Asana's to say, unless the move goes into that tree.
+func TestUnsentMovesOutOfAnUnknownPlace(t *testing.T) {
+	ctx := context.Background()
+	s := newMovesStore(t)
+	must(t, s.UpsertTasks(ctx, []asana.Task{
+		{GID: "deep", Name: "深い", Parent: &asana.Ref{GID: "mid"}},
+		{GID: "mid", Name: "途中", Parent: &asana.Ref{GID: "lacks"}},
+	}))
+	unsure := func(gid string) []string {
+		t.Helper()
+		m, err := s.UnsentMovesOut(ctx, 0, gid)
+		must(t, err)
+		if len(m.Out) != 0 {
+			t.Errorf("out of %s for sure: %v", gid, m.Out)
+		}
+		return taskNames(m.Unsure)
+	}
+	id := moveTo(t, s, "deep", "t2")
+	if got := unsure("t1"); !slices.Equal(got, []string{"深い"}) {
+		t.Errorf("unsure = %q", got)
+	}
+	if got := unsure("t2"); got != nil { // into its tree: to be deleted with it
+		t.Errorf("unsure of t2 = %q", got)
+	}
+	deleteIt(t, s, "t1")
+	del := id + 1
+	must(t, s.DiscardOp(ctx, id))
+	m, err := s.UnsentMovesOut(ctx, del, "t1")
+	must(t, err)
+	if len(m.Unsure) != 0 || !slices.Equal(taskNames(m.Back), []string{"深い"}) {
+		t.Errorf("moves = %+v, want the subtask back", m)
+	}
+	if got := movesBack(t, s, del*10); got != nil {
+		t.Errorf("another delete has %q", got)
+	}
+	// Asana says it is in the tree
+	ds, err := s.WithdrawDelete(ctx, del, "深い")
+	must(t, err)
+	if len(ds) != 1 || !ds[0].Withdrawn() || movesBack(t, s, del) != nil {
+		t.Errorf("withdrawn = %+v", ds)
+	}
+	wantDeleteWithdrawn(t, s, "t1")
+}
+
+func movesBack(t *testing.T, s *Store, id int64) []string {
+	t.Helper()
+	m, err := s.UnsentMovesOut(context.Background(), id, "t1")
+	must(t, err)
+	return taskNames(m.Back)
+}
+
+// The delete of an approval is held once; approved again, it is not asked about.
+func TestWithdrawDeleteOfAnApproval(t *testing.T) {
+	ctx := context.Background()
+	const id = "apv_abcdefghijklmnopqrst"
+	s := newMovesStore(t)
+	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "deep", Name: "深い", Parent: &asana.Ref{GID: "lacks"}}}))
+	move := moveTo(t, s, "deep", "")
+	agent := approval.WithDecision(audit.WithWho(ctx, audit.Who{By: "mcp:x", Tool: "t"}), approval.Queue(id, "mcp:x", "t"))
+	_, err := s.DeleteTaskLocal(agent, "t1", now)
+	must(t, err)
+	must(t, s.SealApproval(ctx, id, now))
+	before, err := s.GetApprovalRecord(ctx, id)
+	must(t, err)
+	must(t, s.DiscardOp(ctx, move))
+	rec, err := s.GetApprovalRecord(ctx, id)
+	must(t, err)
+	if rec.State != approval.StateAwaiting || rec.Fingerprint != before.Fingerprint {
+		t.Fatalf("approval = %s, its fingerprint kept: %v", rec.State, rec.Fingerprint == before.Fingerprint)
+	}
+	ops, err := s.ApprovalOps(ctx, id)
+	must(t, err)
+	if got := movesBack(t, s, ops[0].ID); !slices.Equal(got, []string{"深い"}) {
+		t.Fatalf("back = %q", got)
+	}
+	ds, err := s.WithdrawDelete(ctx, ops[0].ID, "深い")
+	must(t, err)
+	if rec, err = s.GetApprovalRecord(ctx, id); err != nil || rec.State != approval.StateHeld || rec.Reason == "" || len(rec.Ops) != 1 || len(ds) != 0 {
+		t.Errorf("approval = %s %q, %d entries, discards %v, %v", rec.State, rec.Reason, len(rec.Ops), ds, err)
+	}
+	if got := movesBack(t, s, ops[0].ID); got != nil {
+		t.Errorf("back = %q after it was told", got)
+	}
 }
 
 func moveTo(t *testing.T, s *Store, gid, parent string) int64 {

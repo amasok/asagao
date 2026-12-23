@@ -230,6 +230,7 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 
 // beforePass puts the outbox in order before its entries are sent, holding the push lock.
 func (s *Pusher) beforePass(ctx context.Context) error {
+	s.tree = treeReads{}
 	if _, _, err := s.Store.RecoverInterruptedOps(ctx); err != nil {
 		return err
 	}
@@ -285,7 +286,10 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 			res.Failed++
 			break
 		}
-		if wait, err := s.waitsForCreate(ctx, *op); err != nil {
+		wait, err := s.waitsForCreate(ctx, *op)
+		res.Discarded = append(res.Discarded, s.tree.withdrawn...) // (a delete, instead of waiting)
+		s.tree.withdrawn = nil
+		if err != nil {
 			return err
 		} else if wait {
 			break
