@@ -119,7 +119,8 @@ func (g *wireGitHub) count() (posts, made int) {
 func wireEnv(t *testing.T) (*pushEnv, *wireGitHub, *Provider) {
 	t.Helper()
 	e := newPushEnv(t, 1)
-	g := &wireGitHub{now: func() time.Time { return e.now }}
+	// (a fixed clock: the handler may still run while the test moves e.now)
+	g := &wireGitHub{now: func() time.Time { return t0 }}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
 	return e, g, wireProvider(t, e, e.st, srv.URL)
