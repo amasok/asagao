@@ -138,6 +138,8 @@ var noJapanesePackages = []string{
 	"internal/webctl",
 	// made with pairs from the start: the TUIs' sockets (#297)
 	"internal/tuictl",
+	// made with no text of its own: the Chrome extension's host (#367)
+	"internal/chromehost",
 	// made with no text of its own: the approval diff (#290)
 	"internal/textdiff",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)

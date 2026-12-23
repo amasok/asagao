@@ -27,6 +27,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0010](adr/0010-push-now-use-case.md) | 書き込みのあとの即時送信の判定は app.PushNow にまとめ、送る手段は入り口が渡す |
 | [0011](adr/0011-entry-points-hold-app-remote.md) | 入り口は同期の部品を持たず、app.Remote を通して Asana に届く |
 | [0012](adr/0012-github-provider.md) | GitHub の提供元は internal/ghsync に置き、Asana は Provider に包み直さない。item_links は使う列だけを足していく |
+| [0013](adr/0013-chrome-extension-host.md) | Chrome 拡張の受け口は internal/chromehost に置き、読むだけの口 (Reader) だけを渡す |
 
 ## 仕様 (OpenSpec)
 

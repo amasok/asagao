@@ -107,6 +107,9 @@ var layers = map[string]layer{
 	// The browser's entry point (Issue #247): the TUI's registration of a passkey, then
 	// asagao web (openspec/changes/web-passkey-approval design.md 1 章).
 	"internal/webui": layerEntry,
+	// The Chrome extension's host (Issue #367): answers the extension from the store, and
+	// only reads it (chromehost_test.go, ADR 0013).
+	"internal/chromehost": layerEntry,
 
 	"internal/wire": layerWire,
 	"cmd/asagao":    layerWire,
@@ -148,9 +151,9 @@ var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/ima
 var entryExecFiles = []string{"internal/cli/tui.go", "internal/cli/brief.go"}
 
 // entryToEntry are the entry points that may import other entry points (rule 5): cli starts
-// the TUI and the MCP server.
+// the TUI, the MCP server and the Chrome extension's host.
 var entryToEntry = map[string][]string{
-	"internal/cli": {"internal/tui", "internal/mcpserver"},
+	"internal/cli": {"internal/tui", "internal/mcpserver", "internal/chromehost"},
 }
 
 // external lists, for each external module, the packages that may import it directly

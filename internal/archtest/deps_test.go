@@ -219,7 +219,7 @@ func importRule(from, to string) string {
 			}
 		case layerEntry:
 			if !slices.Contains(entryToEntry[from], to) {
-				return "only cli imports other entry points, tui and mcpserver (rule 5)"
+				return "only cli imports other entry points, tui, mcpserver and chromehost (rule 5)"
 			}
 		}
 	}

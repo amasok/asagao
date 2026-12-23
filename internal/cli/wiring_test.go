@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -15,6 +16,8 @@ func testWiring() Wiring {
 		LoadSettings:      config.Load,
 		APIClient:         wire.APIClient,
 		OpenStore:         StoreOpener(openWiredStore, wire.UseCases, wire.Port),
+		OpenStoreReadOnly: StoreOpener(wire.OpenStoreReadOnly, wire.UseCases, wire.Port),
+		StoreBusy:         store.IsBusy,
 		CheckPAT:          wire.CheckPAT,
 		CheckGitHub:       wire.CheckGitHubToken,
 		GHToken:           wire.GHToken,

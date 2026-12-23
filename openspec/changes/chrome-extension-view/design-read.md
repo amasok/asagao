@@ -9,9 +9,9 @@
 **`store.OpenReadOnly(ctx, path)` を足す** (`internal/store/open_readonly.go`):
 
 - `mode=ro` と `query_only(1)`、`busy_timeout` 2 秒。termsafe の `safeConnector` は通す。`journal_mode` と `_txlock` は付けない。
-- `user_version` が合わなければ移行せず、古ければ新しい `ErrOlderSchema`、新しければ `ErrNewerSchema`。ファイルが無ければ `fs.ErrNotExist` で、作らない。
+- `user_version` が合わなければ移行せず、古ければ新しい `ErrOlderSchema`、新しければ `ErrNewerSchema` (入り口は `store` を import できないので、どちらも `readmodel` に置き、`store` は同じ値を指す)。ファイルが無ければ `fs.ErrNotExist` で、作らない。
 - 今のドライバーで、一時の DB を使って確かめたこと: 書いている接続があっても無くても読める。書き込みは `query_only` を 0 に戻しても SQLite が断る。無いファイルは作らない。ほかに開いているものが無いと、`-shm` と空の `-wal` が横にできて残る (store の中身は変わらない)。
-- `wire.OpenStoreReadOnly` は控えの知らせ・記録・片付けをつながない。`cli.Wiring` に `OpenStoreReadOnly` を足し、`cli` の `openStore` と同じ `WithGitHubViaGH`・`WithGitHubScope` を付ける。
+- `wire.OpenStoreReadOnly` は控えの知らせ・記録・片付けをつながない。`cli.Wiring` に `OpenStoreReadOnly` を足し、`cli` の `openStore` と同じ `WithGitHubViaGH`・`WithGitHubScope` を付ける。閉じるときに承認を閉じる書き込みをしないよう、`Local.call` は入れない。錠のエラーは `Wiring.StoreBusy` (`store.IsBusy`) で見分け、`busy` にする。
 
 動いている間に、ほかの asagao が移行することがある。命令のたびに `Store.SchemaChanged` を見て、変わっていたら `new_store` を返して終わる。拡張は黙って 1 回つなぎ直し (design-panel.md 5 章)、スクリプトが今の asagao を起動する。
 

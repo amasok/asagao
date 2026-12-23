@@ -49,7 +49,7 @@ exec '/opt/homebrew/bin/asagao' chrome host "$@"
 
 - 値は単引用符で囲み、`'` は `'\''` にする。改行か NUL を含むパスは断る。
 - `chrome host` は一覧に出さない (Hidden) コマンド。`DisableFlagParsing` で、Chrome が足すかもしれない引数で落ちないようにする。`Args` は `cobra.ArbitraryArgs` (書かないと `guardCommand` が引数を断る)。
-- 第 1 引数の確かめは `root.go` の `PersistentPreRunE` のいちばん初めに置く。決まった origin とちょうど同じでなければ、設定も store も読まずに終了コード 2。続けて、この命令だけ `MigrateLegacyDirs` (フォルダを移す) と `startAudit` を通さない (`web.go` の `isWebCmd` と同じ形の見分け)。設定は読む (GitHub を使うか・`[web_approval]`)。設定が誤っていても落とさず、どの命令にも `bad_config` を返す。
+- 第 1 引数の確かめは `root.go` の `PersistentPreRunE` のいちばん初めに置く。決まった origin とちょうど同じでなければ、設定も store も読まずに終了コード 2。続けて、この命令だけ `MigrateLegacyDirs` (フォルダを移す) と `startAudit` を通さない (`web.go` の `isWebCmd` と同じ形の見分け)。設定は読む (GitHub を使うか・`[web_approval]`)。設定が誤っていても落とさず、どの命令にも `bad_config` を返す。設定と store は最初の命令で読み、読めなければ次の命令でまた読む (直したら、つなぎ直さなくても戻る)。
 - 標準出力にはメッセージだけを書く (ほかのものが混ざると Chrome がつながりを切る)。`cmd.OutOrStdout()` は termsafe が長さの 4 バイトを壊すので使わず、包む前の `a.jsonOut` に書く。標準エラーには、命令の名前とエラーの種類だけを書く。タスクの名前・文・パスは書かない (Chrome がどこに残すか、文書に無いため)。`runApp` がエラーの文を出すので、種類だけを持つ専用のエラーを返す。
 - 標準入力が閉じたら終わる。1 通の処理は 10 秒で打ち切る (`pull_task` は 10 章)。
 
