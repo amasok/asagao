@@ -80,7 +80,7 @@ func (m *Model) moveRows() []windowRow {
 		parent.why, parent.act = tLocalUnderTask.In(l), nil
 	}
 	rows = append(rows, parent,
-		windowRow{key: "j k", label: tWinUpDown.In(l), why: tWinOnHeading.In(l)},
+		m.orderRow(), // (taskorder.go)
 		windowRow{rule: true})
 
 	desk := !w.bulk && first.Place.IsDesk()

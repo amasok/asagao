@@ -13,7 +13,7 @@ var markWords = []struct {
 	{markUnfetched, tMarkUnfetched}, {markMyTasks, tMarkMyTasks}, {markInbox, tMarkInbox}, {markRecent, tMarkRecent},
 	{markDot, tMarkDot}, {markOpen, tMarkOpen}, {markDone, tMarkDone}, {markSubtasks, tMarkSubtasks},
 	{markExpanded, tMarkExpanded}, {markFolded, tMarkFolded}, {markChild, tMarkChild}, {markParent, tMarkParent},
-	{markLink, tMarkLink}, {markMilestone, tMarkMilestone}, {markLike, tMarkLike}, {markNoLike, tMarkNoLike},
+	{markLink, tMarkLink}, {markMoving, tMarkMoving}, {markMilestone, tMarkMilestone}, {markLike, tMarkLike}, {markNoLike, tMarkNoLike},
 	{markSyncing, tMarkSyncing}, {markOffline, tMarkOffline}, {markPull, tMarkPull},
 }
 
@@ -39,6 +39,7 @@ var (
 	tMarkChild     = i18n.New("開いたサブタスク", "A subtask shown under its task")
 	tMarkParent    = i18n.New("サブタスクの親", "The parent of a subtask")
 	tMarkLink      = i18n.New("ローカルのプロジェクトに参照で並べた Asana のタスク", "An Asana task listed in a local project by reference")
+	tMarkMoving    = i18n.New("上下に動かしている途中のタスク", "A task being moved up and down")
 	tMarkMilestone = i18n.New("マイルストーン", "A milestone")
 	tMarkLike      = i18n.New("いいねの数", "How many liked it")
 	tMarkNoLike    = i18n.New("いいねはまだ無い", "No one liked it yet")

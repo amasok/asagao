@@ -393,6 +393,9 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	if sending {
 		check = markSending
 	}
+	if m.moving(t, 0) { // (taskorder.go)
+		check = markMoving
+	}
 	due := ""
 	if shows(m.shownItems(), cardItemDue) { // (#271)
 		due = shortDue(m.lang, t.DueOn, m.deps.Now())

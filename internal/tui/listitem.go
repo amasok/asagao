@@ -221,6 +221,9 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 		name, faded = m.st.dim, true
 		check = m.st.dim.Render(check)
 	}
+	if m.moving(t, depth) { // (taskorder.go)
+		check = lipgloss.NewStyle().Foreground(m.st.bar).Render(markMoving)
+	}
 	head = check + " "
 	if t.Linked && depth == 0 { // listed in this local project by reference (Issue #313)
 		head = markLink + " " + head

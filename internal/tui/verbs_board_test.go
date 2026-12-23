@@ -93,6 +93,7 @@ func boardStoreOf(t *testing.T, web string) *store.Store {
 		task("lazy", "画像の遅延読み込み", "todo", "2027-01-08", nil),
 		task("404", "404 のページを作る", "todo", "", nil),
 	}))
+	must(st.SetProjectTaskOrder(ctx, web, []string{"login", "top", "phone", "form", "lazy", "404"}))
 	say := func(gid, text string, by int, at time.Time) asana.Story {
 		return asana.Story{GID: gid, Type: "comment", ResourceSubtype: "comment_added", Text: text, HTMLText: "<body>" + text + "</body>", CreatedBy: who(by), CreatedAt: at}
 	}
@@ -162,17 +163,20 @@ func boardScreens() map[string]func(h *harness) {
 			h.typeText("直します")
 			h.key("enter", "enter")
 		},
-		"2-4-set":        func(h *harness) { h.key("s") },
-		"2-4-set-due":    func(h *harness) { h.key("s", "s") },
-		"4-1-marks":      (*harness).markThree,
-		"4-2-set":        func(h *harness) { h.markThree(); h.key("s") },
-		"4-2-set-due":    func(h *harness) { h.markThree(); h.key("s", "s") },
-		"4-3-ask":        func(h *harness) { h.markThree(); h.key("s", "s", "down", "down", "enter") },
-		"4-3-ask-done":   func(h *harness) { h.markThree(); h.key("x") },
-		"4-3-ask-delete": func(h *harness) { h.markThree(); h.key("d") },
-		"5-1-move":       func(h *harness) { h.openTask("API の移行案"); h.key("m") },
-		"5-1-move-asana": func(h *harness) { h.key("m") },
-		"5-1-section":    func(h *harness) { h.openTask("API の移行案"); h.key("m", "m") },
+		"2-4-set":          func(h *harness) { h.key("s") },
+		"2-4-set-due":      func(h *harness) { h.key("s", "s") },
+		"4-1-marks":        (*harness).markThree,
+		"4-2-set":          func(h *harness) { h.markThree(); h.key("s") },
+		"4-2-set-due":      func(h *harness) { h.markThree(); h.key("s", "s") },
+		"4-3-ask":          func(h *harness) { h.markThree(); h.key("s", "s", "down", "down", "enter") },
+		"4-3-ask-done":     func(h *harness) { h.markThree(); h.key("x") },
+		"4-3-ask-delete":   func(h *harness) { h.markThree(); h.key("d") },
+		"5-1-move":         func(h *harness) { h.openTask("API の移行案"); h.key("m") },
+		"5-1-move-asana":   func(h *harness) { h.key("m") },
+		"5-1-moving":       func(h *harness) { h.openTask("仕様を確かめる"); h.key("m", "j") },
+		"5-1-moving-asana": func(h *harness) { h.key("m", "j") },
+		"5-1-moving-board": func(h *harness) { h.key("v", "2", "m", "j") },
+		"5-1-section":      func(h *harness) { h.openTask("API の移行案"); h.key("m", "m") },
 		"5-2-send": func(h *harness) {
 			h.openTask("API の移行案")
 			h.key("m", "u")

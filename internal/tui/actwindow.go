@@ -428,6 +428,12 @@ func (m *Model) actKey(key string) tea.Cmd {
 		m.act.cursor = i
 		return m.runActRow(rows[i])
 	}
+	for i := range rows { // (j and k are one row: taskorder.go)
+		if r, ok := orderKey(rows[i], key); ok {
+			m.act.cursor = i
+			return m.runActRow(r)
+		}
+	}
 	if !m.act.loaded && len(m.act.tasks) > 0 && m.act.kind != windowMove { // (its rows are not all there yet)
 		m.act.pending = key
 		return nil
