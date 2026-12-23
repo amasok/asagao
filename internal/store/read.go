@@ -418,7 +418,7 @@ const relationBatch = 500
 func (s *Store) fillRelationsBatch(ctx context.Context, idx map[string]*TaskSummary, ids []any) error {
 	in := "(" + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + ")"
 
-	rows, err := s.db.QueryContext(ctx, `SELECT m.task_gid, m.project_gid, COALESCE(p.name, ''), m.section_gid, COALESCE(sec.name, '')
+	rows, err := s.db.QueryContext(ctx, `SELECT m.task_gid, m.project_gid, COALESCE(p.name, ''), m.section_gid, COALESCE(sec.name, ''), m.position IS NULL
 		FROM task_memberships m
 		LEFT JOIN projects p ON p.gid = m.project_gid
 		LEFT JOIN sections sec ON sec.gid = m.section_gid
@@ -429,7 +429,7 @@ func (s *Store) fillRelationsBatch(ctx context.Context, idx map[string]*TaskSumm
 	for rows.Next() {
 		var taskGID string
 		var m MembershipView
-		if err := rows.Scan(&taskGID, &m.ProjectGID, &m.ProjectName, &m.SectionGID, &m.SectionName); err != nil {
+		if err := rows.Scan(&taskGID, &m.ProjectGID, &m.ProjectName, &m.SectionGID, &m.SectionName, &m.OrderUnknown); err != nil {
 			rows.Close()
 			return err
 		}

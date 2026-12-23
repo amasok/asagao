@@ -25,6 +25,7 @@ const (
 	markChild     = "└" // a subtask opened under its task in the list
 	markParent    = "⊂" // the parent of a subtask listed on its own (My Tasks, search)
 	markLink      = "⇢" // an Asana task listed in a local project by reference (Issue #313)
+	markMoving    = "↕" // the task being moved up and down (Issue #330)
 	markMilestone = "◆" // a milestone (also the timeline's)
 	markLike      = "♥" // how many liked a task (the detail)
 	markNoLike    = "♡" // no one liked it yet
@@ -37,4 +38,4 @@ const (
 // marks lists every mark above (for the check against docs/tui.md).
 var marks = []string{markLocal, markGitHub, markSending, markPending, markAwaiting, markReply, markConflict, markFailed, markUnfetched, markMyTasks,
 	markInbox, markRecent, markDot, markOpen, markDone, markSubtasks, markExpanded, markFolded, markChild, markParent, markLink,
-	markMilestone, markLike, markNoLike, markSyncing, markOffline, markPull}
+	markMoving, markMilestone, markLike, markNoLike, markSyncing, markOffline, markPull}

@@ -404,6 +404,7 @@ type Model struct {
 	act           *actWindow
 	actSeq        int
 	secMove       *sectionMove
+	taskMove      *taskMove // a task being moved up and down in its section (taskorder.go)
 	headLostAt    time.Time
 	sendAfterEdit *deskChoice
 	outboxView    outboxScreen
@@ -1083,6 +1084,8 @@ func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
 		return cmd, true
 	case startTaskReadMsg:
 		return m.onStartTaskRead(msg), true
+	case taskOrderMsg:
+		return m.onTaskOrder(msg), true
 	case detailLoadedMsg:
 		return m.onDetailLoaded(msg), true
 	case detailLoadSoonMsg:
@@ -1169,6 +1172,7 @@ func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		m.list.rows, m.list.all = nil, nil
+		m.taskMove = nil
 		m.pruneMarks()
 		m.status = msg.err.Error()
 		return nil
@@ -1409,6 +1413,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleActKey(msg)
 	case m.secMove != nil:
 		return m, m.handleSectionMove(key)
+	case m.taskMove != nil: // (taskorder.go)
+		return m, m.handleTaskMove(key)
 	case m.localTakes(key): // (after the chooser: its confirmations are over it)
 		return m, m.handleAnchorKey(key)
 	case m.search.active:
@@ -1769,6 +1775,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if m.secMove != nil { // (the order being chosen, not the cache's)
 		rows = sectionBlocks(rows, m.currentScope().sections)
 	}
+	rows = m.keepTaskMove(rows) // (as above: taskorder.go)
 	m.list.all = rows
 	m.showRows()
 	target := prevRow
@@ -1784,6 +1791,9 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	}
 	if m.boardActive() {
 		m.selectInBoard(target)
+	}
+	if m.taskMove != nil {
+		m.cursorToMoved(m.taskMove.gid)
 	}
 	if sameScope && !chosen { // (a task made or opened from elsewhere is moved to)
 		m.holdDetail()
