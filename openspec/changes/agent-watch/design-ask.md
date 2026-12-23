@@ -46,11 +46,12 @@ design.md の続き。段 1 (store とユースケース)・段 3 (MCP と CLI)�
 
 文章を先に作るのは、作れなかった頼みごとを「受け取った」まま残さないため。
 
-答え: `{"id", "text", "scope", "target_gid", "turn", "asked_at", "note"}`。CLI は文章を標準出力に出す (`--json` は同じ形)。
+答え: `{"id", "text", "scope", "target_gid" (印の付いたタスクでは `marked_gids`), "turn", "asked_at", "note"}`。CLI は文章を標準出力に出す (`--json` は `note` のほか同じ形)。`agent take --redact` は、道具の `redact` と同じ。
 
 文章は `AskText` に `AskForWatcher` を足して作る。`AskForMCP` との違い:
 
-- 前置き: design.md 4.4 の 3 つ。答え方は「`answer_agent_request` に、答えの全部を 1 回で渡す」。
+- 前置き: design.md 4.4 の 3 つ。答え方は「`answer_agent_request` に、答えの全部を 1 回で渡す」。道具の名前は入り口に合わせる (MCP は接頭辞を付けた名前、CLI は `asagao agent answer`・`asagao task show`)。
+- 材料の見出しは印の外なので、名前でなく gid を出す (名前はほかの人が書くため)。
 - 範囲は、印の付いたタスク (`marked`) も受ける。今の `askScopeOf` は `AskForCommand` のときだけ通すので、`AskForWatcher` も通す。
 - 答えは会話に残るので、`[agent]` と同じく案のブロック (`asagao-proposals`) を頼む。案は今の「選んで確かめて作る」にそのまま乗る。
 - 大きさは 48 KiB まで (今は 200 KiB)、前のやりとりは 16 KiB まで。道具の答えを短く切るクライアントがあるためで、足りない分は `get_task`・`list_tasks` で読むよう書く。削る順と「省きました」の書き方は今と同じ。
@@ -64,6 +65,8 @@ design.md の続き。段 1 (store とユースケース)・段 3 (MCP と CLI)�
 - 回の `asked_by` は `tui`、`answered_by` は見張りの書き手、`took_ms` は頼んでから答えるまで。
 - 見張りの答えで会話を新しく作るとき、`agent_chats.agent` は空にする。回の名前は `answered_by`、空なら `agent`、それも空なら設定のコマンドの名前の順に出す (TUI の `turnMeta` と CLI の `chat show`)。`agent` が空の会話に `[agent]` の回を足すときは、そのコマンドの名前を `agent` に入れる。
 - 2 回目の答えは断る (`closed`)。届いたか分からずに送り直しても、二重に残らない。
+
+断るときの文は、頭に理由の印を付ける (`already_taken: …`)。
 
 | 断るとき | 理由の印 | エージェントに言うこと |
 |---|---|---|

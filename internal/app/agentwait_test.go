@@ -480,7 +480,7 @@ func TestWaitRequests(t *testing.T) {
 	if res = e.wait(other); len(res.Requests) != 0 {
 		t.Errorf("not waited for: %+v", res)
 	}
-	_, err := agent.Take(e.ctx, made.ID, testWatcher, false)
+	_, err := agent.Take(e.ctx, made.ID, testWatcher, app.TakeInput{})
 	e.must(err)
 	if res = e.wait(in); res.Status != app.WaitTimeout {
 		t.Errorf("taken: %+v", res)

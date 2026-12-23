@@ -29,8 +29,9 @@ type agentWaitEnv struct {
 	now   time.Time
 	slept int
 	// each is called after each wait of the command.
-	each func(n int)
-	lane string
+	each  func(n int)
+	lane  string
+	stdin string
 }
 
 func newAgentWaitEnv(t *testing.T) *agentWaitEnv {
@@ -55,6 +56,7 @@ func (e *agentWaitEnv) run(ctx context.Context, args ...string) (stdout, stderr 
 	}}
 	cmd := newRoot(a)
 	var out, errOut bytes.Buffer
+	cmd.SetIn(strings.NewReader(e.stdin))
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
 	cmd.SetArgs(append([]string{"agent"}, args...))

@@ -64,6 +64,7 @@ func (q Query) askMarked(ctx context.Context, l i18n.Lang, in AskInput, question
 		if r.Task == nil || r.Task.Place == gid.PlaceGitHub || slices.Contains(res.Material.Tasks, r.Task.GID) {
 			continue
 		}
+		in.Redact.Detail(r.Task)
 		t := one{task: r.Task}
 		if p := r.Task.Parent; p != nil && p.GID != "" {
 			if pr, err := q.ReadTask(ctx, p.GID); err == nil && pr.Task != nil {
@@ -94,12 +95,12 @@ func (q Query) askMarked(ctx context.Context, l i18n.Lang, in AskInput, question
 		}
 		head += tAskStale.F(w.lang, at)
 	}
-	head += tAskHeadingsMarked.F(w.lang, question, askHistory(w, in.History), len(tasks), marker)
+	head += tAskHeadingsMarked.F(w.lang, question, askHistoryOf(w, in), len(tasks), marker)
 	tail := marker + ">>>\n"
 
 	// Each task's own heading, and what is left for their texts: the small ones whole, the
 	// large ones cut to the same size.
-	left := MaxAskText - len(head) - len(tail)
+	left := askTextMax(in) - len(head) - len(tail)
 	heads, sizes := make([]string, len(tasks)), make([]int, len(tasks))
 	for i, t := range tasks {
 		heads[i] = tAskMarkedTask.F(w.lang, i+1, len(tasks))

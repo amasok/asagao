@@ -174,6 +174,7 @@ func (q Query) askTree(ctx context.Context, l i18n.Lang, in AskInput, d *readmod
 			if err != nil {
 				return nil, nil, err
 			}
+			in.Redact.Tasks(got)
 			for _, r := range got {
 				rows[r.GID] = r
 			}
@@ -194,6 +195,7 @@ func (q Query) askTree(ctx context.Context, l i18n.Lang, in AskInput, d *readmod
 				return nil, nil, err
 			}
 			frontier = nil
+			in.Redact.Tasks(got)
 			for _, r := range got {
 				if seen[r.GID] || gid.IsGitHub(r.SendingTo) { // sent to GitHub: not asked about (design.md 3 章)
 					continue

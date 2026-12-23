@@ -167,6 +167,10 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 		}
 	}
 
+	in.Redact.Tasks(open)
+	in.Redact.Tasks(done)
+	in.Redact.Tasks(links)
+
 	// The material's gids, and the descriptions.
 	res := AskResult{Target: g, TargetName: name, Material: AskMaterial{Names: map[string]string{}}}
 	var asana, local []string
@@ -280,11 +284,12 @@ func (q Query) askProject(ctx context.Context, l i18n.Lang, in AskInput, questio
 
 	// The text: the preface, the question, and the fenced material.
 	marker := "ASAGAO-TASK-" + askNonce()
-	head := askPreface(w, w.introProject, in, true) + fmt.Sprintf(w.headingsProject, question, askHistory(w, in.History), askHeadingName(name), marker)
+	head := askPreface(w, w.introProject, in, true) + fmt.Sprintf(w.headingsProject, question, askHistoryOf(w, in), askHeadingOf(in, name, g), marker)
 	tail := marker + ">>>\n"
-	body := a.fit(MaxAskText - len(head) - len(tail))
-	if len(head)+len(body)+len(tail) > MaxAskText { // at last the section itself
-		keep := MaxAskText - len(head) - len(tail) - len(w.sectionCut)
+	limit := askTextMax(in)
+	body := a.fit(limit - len(head) - len(tail))
+	if len(head)+len(body)+len(tail) > limit { // at last the section itself
+		keep := limit - len(head) - len(tail) - len(w.sectionCut)
 		body = cutBytes(body, max(keep, 0)) + w.sectionCut
 	}
 	res.Text = head + body + tail

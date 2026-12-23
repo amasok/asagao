@@ -35,9 +35,12 @@ const (
 	AskForCommand AskFor = iota
 	// AskForMCP is the text of MCP's prompt ask_task: the agent answering has asagao's tools.
 	AskForMCP
+	// AskForWatcher is the text of a request a watching agent took (ask_watcher.go): it has
+	// tools and the user's tokens, and its answer is kept in the conversation.
+	AskForWatcher
 )
 
-// The limits of the text.
+// The limits of the text (a watcher's: ask_watcher.go).
 const (
 	MaxAskText     = 200 << 10 // the whole text, in bytes
 	MaxAskQuestion = 2000      // the question, in characters
@@ -60,9 +63,9 @@ const (
 )
 
 // askScopeOf is the scope of in: a name of ParseAskScope, or AskScopeMarked for the agent
-// of [agent].
+// of [agent] and a watcher (what the TUI asked).
 func askScopeOf(in AskInput) (AskScope, error) {
-	if in.Scope == AskScopeMarked && in.For == AskForCommand {
+	if in.Scope == AskScopeMarked && (in.For == AskForCommand || in.For == AskForWatcher) {
 		return AskScopeMarked, nil
 	}
 	return ParseAskScope(string(in.Scope))
@@ -130,8 +133,15 @@ type AskInput struct {
 	History []AskTurn
 	// Stale says the details could not be fetched (offline): the text says it is the cache's.
 	Stale bool
-	// For picks the preface: AskForCommand (command and folder) or AskForMCP (the prompt).
+	// For picks the preface: AskForCommand (command and folder), AskForMCP (the prompt) or
+	// AskForWatcher (a request taken).
 	For AskFor
+	// AnswerWith and ReadWith are, for AskForWatcher, what the agent answers with and reads
+	// with what the text leaves out ("": not said), as its entry point names them.
+	AnswerWith, ReadWith string
+	// Redact names the people of the material by their role (nil: as they are). The names in
+	// the texts, the question and the conversation so far stay.
+	Redact *readmodel.Redactor
 	// ReadOnly says, for AskForMCP, that the MCP server cannot change anything.
 	ReadOnly bool
 	// Markdown converts a description or comment (html, plain) of an Asana task to
@@ -170,7 +180,7 @@ func AskQuestion(s string) (string, error) {
 }
 
 // AskText is the text that asks in.Question about task in.Task (an Asana task of the cache,
-// or a local-only one), its fixed words in l (English for AskForMCP, whatever l):
+// or a local-only one), its fixed words in l (English for AskForMCP and AskForWatcher):
 // ErrAskGitHub for an item of GitHub, an error when the task is not in the cache. The
 // entry point fetches the details first (design.md 3 章).
 //
@@ -213,7 +223,8 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 	if r.Task.Place == gid.PlaceGitHub {
 		return AskResult{}, ErrAskGitHub
 	}
-	var parent *readmodel.TaskDetail
+	in.Redact.Detail(r.Task)
+	var parent *readmodel.TaskDetail // (only its description is read)
 	if p := r.Task.Parent; p != nil && p.GID != "" {
 		if pr, err := q.ReadTask(ctx, p.GID); err == nil && pr.Task != nil { // a local-only parent too
 			parent = pr.Task
@@ -299,14 +310,14 @@ func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, 
 		}
 		fmt.Fprintf(&head, w.stale, at)
 	}
-	hist := askHistory(w, in.History)
+	hist := askHistoryOf(w, in)
 	if tree != nil {
-		fmt.Fprintf(&head, w.headingsTree, question, hist, askHeadingName(d.Name), tree.count, marker)
+		fmt.Fprintf(&head, w.headingsTree, question, hist, askHeadingOf(in, d.Name, d.GID), tree.count, marker)
 	} else {
 		fmt.Fprintf(&head, w.headings, question, hist, marker)
 	}
 	tail := marker + ">>>\n"
-	return head.String() + askTaskBody(w, d, parent, in, tree, MaxAskText-head.Len()-len(tail)) + tail
+	return head.String() + askTaskBody(w, d, parent, in, tree, askTextMax(in)-head.Len()-len(tail)) + tail
 }
 
 // askTaskBody is what the text says of task d, within limit bytes: the oldest comments are
@@ -507,9 +518,9 @@ type askWords struct {
 }
 
 // askLang is the language of the text's fixed words: English for MCP's prompts (Issue
-// #171), whatever the language.
+// #171) and the watchers, whatever the language.
 func askLang(l i18n.Lang, in AskInput) i18n.Lang {
-	if in.For == AskForMCP {
+	if in.For == AskForMCP || in.For == AskForWatcher {
 		return i18n.En
 	}
 	return l
@@ -530,6 +541,8 @@ func askPreface(w askWords, intro string, in AskInput, material bool) string {
 		b.WriteString(ro)
 	case in.For == AskForMCP:
 		b.WriteString(rw)
+	case in.For == AskForWatcher:
+		b.WriteString(askWatcherPreface(w.lang, in, material))
 	default:
 		b.WriteString(w.command)
 	}
@@ -573,29 +586,15 @@ func askProposals(l i18n.Lang, in AskInput) string {
 // heading that looks like asagao's (another turn's question). An answer is cut at
 // askTurnMax bytes; then the oldest turns are left out until the section is within
 // askHistoryMax, the last one always kept.
-func askHistory(w askWords, turns []AskTurn) string {
+func askHistory(w askWords, turns []AskTurn) string { return askHistoryIn(w, turns, askHistoryMax) }
+
+// askHistoryIn is askHistory within historyMax bytes: an answer is cut shorter than
+// askTurnMax when its turn alone would be over them (a watcher's text).
+func askHistoryIn(w askWords, turns []AskTurn, historyMax int) string {
 	if len(turns) == 0 {
 		return ""
 	}
 	marker := "ASAGAO-CHAT-" + askNonce()
-	parts := make([]string, len(turns))
-	for i, t := range turns {
-		var b strings.Builder
-		fmt.Fprintf(&b, w.turnQuestion, t.Seq)
-		b.WriteString(askBarred(t.Question))
-		fmt.Fprintf(&b, w.turnAnswer, t.Seq)
-		// the bars count: an answer of empty lines grows by 4 bytes a line with them
-		barred := askBarred(t.Answer)
-		if len(barred) > askTurnMax {
-			barred = cutBytes(barred, askTurnMax-1) // with the line break, within askTurnMax
-			if !strings.HasSuffix(barred, "\n") {
-				barred += "\n"
-			}
-			barred += w.turnCut
-		}
-		b.WriteString(barred)
-		parts[i] = b.String()
-	}
 	fence := len("<<<"+marker+"\n") + len(marker+">>>\n")
 	head := func(kept, omitted int) string {
 		s := fmt.Sprintf(w.historyHead, kept)
@@ -604,12 +603,32 @@ func askHistory(w askWords, turns []AskTurn) string {
 		}
 		return s
 	}
-	size := fence + len(head(len(parts), len(parts)))
+	around := fence + len(head(len(turns), len(turns)))
+	parts := make([]string, len(turns))
+	for i, t := range turns {
+		var b strings.Builder
+		fmt.Fprintf(&b, w.turnQuestion, t.Seq)
+		b.WriteString(askBarred(t.Question))
+		fmt.Fprintf(&b, w.turnAnswer, t.Seq)
+		// the bars count: an answer of empty lines grows by 4 bytes a line with them
+		barred := askBarred(t.Answer)
+		turnMax := min(askTurnMax, max(historyMax-around-b.Len()-len(w.turnCut), 1))
+		if len(barred) > turnMax {
+			barred = cutBytes(barred, turnMax-1) // with the line break, within turnMax
+			if !strings.HasSuffix(barred, "\n") {
+				barred += "\n"
+			}
+			barred += w.turnCut
+		}
+		b.WriteString(barred)
+		parts[i] = b.String()
+	}
+	size := around
 	for _, p := range parts {
 		size += len(p)
 	}
 	omitted := 0
-	for omitted < len(parts)-1 && size > askHistoryMax {
+	for omitted < len(parts)-1 && size > historyMax {
 		size -= len(parts[omitted])
 		omitted++
 	}

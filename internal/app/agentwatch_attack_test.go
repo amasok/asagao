@@ -27,7 +27,7 @@ func TestAttackAgentRequestHostileText(t *testing.T) {
 	if utf8.RuneCountInString(r.Question) != app.MaxAskQuestion {
 		t.Errorf("%d characters kept", utf8.RuneCountInString(r.Question))
 	}
-	_, err = agent.Take(e.ctx, r.ID, testWatcher, false)
+	_, err = agent.Take(e.ctx, r.ID, testWatcher, app.TakeInput{})
 	e.must(err)
 	e.must(agent.Return(e.ctx, r.ID, testWatcher, "できない"+bad+"\nです"))
 	got, err := tui.Get(e.ctx, r.ID)
@@ -38,7 +38,7 @@ func TestAttackAgentRequestHostileText(t *testing.T) {
 
 	r, _, err = tui.Create(e.ctx, askTask("q"+bad))
 	e.must(err)
-	_, err = agent.Take(e.ctx, r.ID, testWatcher, false)
+	_, err = agent.Take(e.ctx, r.ID, testWatcher, app.TakeInput{})
 	e.must(err)
 	if _, err := agent.Answer(e.ctx, r.ID, testWatcher, bad); err != nil {
 		// ("]52;c;x" is left of it: text)
@@ -69,10 +69,10 @@ func TestAttackAgentRequestRefusalsKeepTheID(t *testing.T) {
 	wrong := []string{testWatcher + " ", strings.ToUpper(testWatcher), secret, testWatcher[:len(testWatcher)-1]}
 	for _, w := range wrong {
 		for _, err := range []error{
-			func() error { _, err := agent.Take(e.ctx, r.ID, w, false); return err }(),
+			func() error { _, err := agent.Take(e.ctx, r.ID, w, app.TakeInput{}); return err }(),
 			func() error { _, err := agent.Answer(e.ctx, r.ID, w, "a"); return err }(),
 			agent.Return(e.ctx, r.ID, w, "x"),
-			func() error { _, err := agent.Take(e.ctx, w, testWatcher, false); return err }(),
+			func() error { _, err := agent.Take(e.ctx, w, testWatcher, app.TakeInput{}); return err }(),
 		} {
 			if agentwatch.WhyOf(err) != agentwatch.NotFound || strings.Contains(strings.ToLower(err.Error()), secret[:20]) {
 				t.Errorf("%q: %v", w, err)
@@ -88,7 +88,7 @@ func TestAttackAgentRequestAnswerAtTheLimit(t *testing.T) {
 	tui, agent := e.asking()
 	r, _, err := tui.Create(e.ctx, askTask("q"))
 	e.must(err)
-	_, err = agent.Take(e.ctx, r.ID, testWatcher, false)
+	_, err = agent.Take(e.ctx, r.ID, testWatcher, app.TakeInput{})
 	e.must(err)
 	most := strings.Repeat("あ", readmodel.MaxAgentChatAnswer/3)
 	most += strings.Repeat("a", readmodel.MaxAgentChatAnswer-len(most))

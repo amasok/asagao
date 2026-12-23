@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // chatCmd is `chat` (Issue #262, openspec/changes/archive/2026-12-15-agent-chat design.md 1 章「入り口」): the
@@ -160,7 +161,15 @@ func (a *app) printChat(w io.Writer, ch readmodel.AgentChat, props []usecase.Tur
 	for i, t := range ch.TurnList {
 		fmt.Fprintf(w, "\n%s\n%s\n%s\n", tChatTurnHead.F(a.lang, t.Seq, chatTime(t.AskedAt), oneline.String(t.AskedBy)),
 			tChatQuestion.In(a.lang), strings.TrimRight(t.Question, "\n"))
-		fmt.Fprintf(w, "%s\n%s\n", tChatAnswer.In(a.lang), strings.TrimRight(t.Answer, "\n"))
+		// who answered: the watching agent (Issue #361), else the command of [agent]
+		head, by := tChatAnswer.In(a.lang), ch.Agent
+		if t.AnsweredBy != "" {
+			by = format.WatcherName(t.AnsweredBy)
+		}
+		if by = oneline.String(by); by != "" {
+			head = tChatAnswerBy.F(a.lang, by)
+		}
+		fmt.Fprintf(w, "%s\n%s\n", head, strings.TrimRight(t.Answer, "\n"))
 		if t.Truncated {
 			fmt.Fprintln(w, tChatCutNote.In(a.lang))
 		}

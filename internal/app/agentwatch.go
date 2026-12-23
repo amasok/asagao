@@ -121,14 +121,82 @@ func (a *AgentRequests) Create(ctx context.Context, in NewAgentRequest) (r agent
 	return r, moved, nil
 }
 
-// Take gives request id to watcher, which it was made to: once, or with again once more to
-// the one that took it.
-func (a *AgentRequests) Take(ctx context.Context, id, watcher string, again bool) (agentwatch.Request, error) {
-	id, err := agentRequestID(id)
+// TakeInput is how a request is taken. Markdown, AnswerWith, ReadWith and Redact are
+// AskInput's.
+type TakeInput struct {
+	// Again gives the text once more to the watcher that took the request and lost it.
+	Again                bool
+	Markdown             func(html, plain string) string
+	AnswerWith, ReadWith string
+	Redact               *readmodel.Redactor
+}
+
+// TakenRequest is a request taken: Text is what the agent is asked (AskText).
+type TakenRequest struct {
+	ID    string `json:"id"`
+	Text  string `json:"text"`
+	Scope string `json:"scope"`
+	// TargetGID is what it is about; MarkedGIDs instead for the marked tasks.
+	TargetGID  string   `json:"target_gid,omitempty"`
+	MarkedGIDs []string `json:"marked_gids,omitempty"`
+	// Turn is the turn of the conversation the answer is to be, as it is now.
+	Turn    int    `json:"turn"`
+	AskedAt string `json:"asked_at"`
+}
+
+// Take gives request id to watcher, which it was made to: once, or with in.Again once more
+// to the one that took it. The text is made of the cache first: when it cannot be (the task
+// is gone), the request stays as it is.
+func (a *AgentRequests) Take(ctx context.Context, id, watcher string, in TakeInput) (TakenRequest, error) {
+	r, err := a.Get(ctx, id)
 	if err != nil {
-		return agentwatch.Request{}, err
+		return TakenRequest{}, sayWhy(err)
 	}
-	return a.Store.TakeAgentRequest(ctx, id, watcher, again, a.Clock())
+	step := agentwatch.StepTake
+	if in.Again {
+		step = agentwatch.StepTakeAgain
+	}
+	if err := agentwatch.Check(r, step, watcher, a.Clock()); err != nil {
+		return TakenRequest{}, sayWhy(err)
+	}
+	ask := AskInput{Scope: AskScope(r.Scope), Question: r.Question, Stale: r.Stale, Now: a.Clock(), For: AskForWatcher,
+		Markdown: in.Markdown, AnswerWith: in.AnswerWith, ReadWith: in.ReadWith, Redact: in.Redact}
+	out := TakenRequest{ID: r.ID, Scope: r.Scope, Turn: 1, AskedAt: r.AskedAt.Format(time.RFC3339)}
+	switch ask.Scope {
+	case AskScopeMarked:
+		ask.Marked, out.MarkedGIDs = r.MarkedGIDs, r.MarkedGIDs
+	case AskScopeProject:
+		ask.Project, out.TargetGID = r.TargetGID, r.TargetGID
+	default:
+		ask.Task, out.TargetGID = r.TargetGID, r.TargetGID
+	}
+	if r.ChatID != "" { // (gone or full meanwhile: the answer starts a new one)
+		ch, _, err := a.Chats.ToContinueOrNew(ctx, r.ChatID, ask.Scope, r.TargetGID)
+		if err != nil {
+			return TakenRequest{}, err
+		}
+		ask.History = History(ch)
+		if n := len(ch.TurnList); n > 0 {
+			out.Turn = ch.TurnList[n-1].Seq + 1
+		}
+	}
+	res, err := a.Query.AskText(ctx, i18n.En, ask)
+	if err != nil {
+		return TakenRequest{}, err
+	}
+	out.Text = termsafe.String(res.Text)
+	if _, err := a.Store.TakeAgentRequest(ctx, r.ID, watcher, in.Again, a.Clock()); err != nil {
+		return TakenRequest{}, sayWhy(err)
+	}
+	return out, nil
+}
+
+// sayWhy is err, a refusal with its mark (agentwatch.Why) before what to do, for the agent.
+func sayWhy(err error) error {
+	if why := agentwatch.WhyOf(err); why != "" {
+		return i18n.Errorf(tRequestRefused, string(why), err)
+	}
+	return err
 }
 
 // Answer ends request id, which watcher took, with answer (Markdown): a turn of the
@@ -147,9 +215,10 @@ func (a *AgentRequests) Answer(ctx context.Context, id, watcher, answer string) 
 	}
 	id, err := agentRequestID(id)
 	if err != nil {
-		return readmodel.AgentChatAdded{}, err
+		return readmodel.AgentChatAdded{}, sayWhy(err)
 	}
-	return a.Store.AnswerAgentRequest(ctx, id, watcher, answer, a.Clock())
+	added, err := a.Store.AnswerAgentRequest(ctx, id, watcher, answer, a.Clock())
+	return added, sayWhy(err)
 }
 
 // Return ends request id, which watcher took, without an answer: it cannot do it, for
@@ -160,9 +229,9 @@ func (a *AgentRequests) Return(ctx context.Context, id, watcher, reason string) 
 		return err
 	}
 	if id, err = agentRequestID(id); err != nil {
-		return err
+		return sayWhy(err)
 	}
-	return a.Store.ReturnAgentRequest(ctx, id, watcher, reason, a.Clock())
+	return sayWhy(a.Store.ReturnAgentRequest(ctx, id, watcher, reason, a.Clock()))
 }
 
 // Cancel ends request id for the user: refused (agentwatch.ErrOnlyTUI) for any other
