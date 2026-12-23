@@ -158,27 +158,37 @@ func (c *GitHubComments) allowed(t readmodel.GitHubCommentTarget) error {
 	return fmt.Errorf("%w: %s", ErrGitHubRepoNotWatched, t.Repo)
 }
 
-// body is md as it is sent: with an agent's signature, and the marker of random part r. A
-// text that would hide the signature (ErrGitHubCommentHides) is refused: the comment would
-// pass for the user's own.
+// body is md as it is sent: with an agent's signature (shown: checkGitHubSign), and the
+// marker of random part r.
 func (c *GitHubComments) body(md, r string) (string, error) {
 	sign := desk.GitHubSignature(i18n.Default(), c.By)
 	body, err := outbox.GitHubCommentBody(md, sign, r)
 	if errors.Is(err, outbox.ErrGitHubBody) {
 		return "", ErrGitHubBodyTooLong
 	}
-	if err != nil || sign == "" {
-		return body, err
+	if err != nil {
+		return "", err
 	}
-	if g, ok := c.Text.(GitHubRenderer); !ok || !g.GitHubEndShown(body, sign+"\n\n"+outbox.GitHubMarker(r)) {
-		return "", ErrGitHubCommentHides
-	}
-	return body, nil
+	return body, checkGitHubSign(c.Text, body, sign, r)
 }
 
-// ErrGitHubCommentHides refuses an agent's comment that leaves something open its
-// signature would go into.
-var ErrGitHubCommentHides = i18n.Errorf(tGitHubCommentHides)
+// checkGitHubSign refuses (ErrGitHubSignHidden) body, a comment's or a send's that ends
+// with an agent's signature sign and the marker of r, when what is before them would hide
+// the signature on GitHub: it would pass for the user's own. "" (no agent's) is not
+// checked; text that is not a GitHubRenderer cannot tell, so it refuses.
+func checkGitHubSign(text RichText, body, sign, r string) error {
+	if sign == "" {
+		return nil
+	}
+	if g, ok := text.(GitHubRenderer); !ok || !g.GitHubEndShown(body, sign+"\n\n"+outbox.GitHubMarker(r)) {
+		return ErrGitHubSignHidden
+	}
+	return nil
+}
+
+// ErrGitHubSignHidden refuses an agent's body that leaves something open its signature
+// would go into.
+var ErrGitHubSignHidden = i18n.Errorf(tGitHubSignHidden)
 
 func (c *GitHubComments) digest(t readmodel.GitHubCommentTarget, body, marker string) string {
 	h := sha256.New()

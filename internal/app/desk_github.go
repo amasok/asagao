@@ -293,7 +293,11 @@ func sendDeskToGitHub(d *Desk, ctx context.Context, in SendInput, _ DeskChecker)
 	}
 	signature := desk.GitHubSignature(i18n.Default(), d.By) // written in the language of the moment
 	send.Build = func(root readmodel.DeskTaskRow, subs []readmodel.DeskSubtask, marker string) (string, string, error) {
-		return githubTitleBody(root, subs, signature, marker)
+		title, body, err := githubTitleBody(root, subs, signature, marker)
+		if err != nil {
+			return "", "", err
+		}
+		return title, body, checkGitHubSign(d.Text, body, signature, marker)
 	}
 	if in.DryRun {
 		plan, err := st.PlanGitHubSend(ctx, send)

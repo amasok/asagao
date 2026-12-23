@@ -37,6 +37,7 @@ var (
 	tDroppedOther        = i18n.New("送れない値", "value that cannot be sent")
 
 	tOnlyTUI     = i18n.New("「返事は不要」にできるのは、TUI の利用者だけです", "only the user, in the TUI, can say that no reply is needed")
+	tUndoOnlyTUI = i18n.New("変更を前の値に戻せるのは、TUI の利用者だけです", "only the user, in the TUI, can put a change back")
 	tNotAwaiting = i18n.New("返事待ちの発言だけです", "only a comment that waits for your reply")
 
 	tNotAuthor       = i18n.New("ほかの書き手の発言です", "it was written by someone else")

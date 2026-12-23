@@ -50,6 +50,7 @@ const (
 	deskChoiceUnlink                             // take a reference off the local project?
 	deskChoiceMoveProject                        // the local project a local task moves to (movewindow.go)
 	deskChoiceMoveSection                        // its section
+	deskChoiceUndo                               // put a change back to what it was? (activityundo.go)
 )
 
 // deskChoice is what a pickDesk picker is about.
@@ -65,7 +66,8 @@ type deskChoice struct {
 	// goes to.
 	local, localName string
 	team, teamName   string
-	act              readmodel.DeskActivity // the delete put back
+	act              readmodel.DeskActivity // the delete, or the change, put back
+	fields           []string               // the fields of the change put back, as asked
 	isProject        bool                   // deleting a project (not a task)
 	comments         int                    // the comments of the local project sent
 	sendDeps         app.DeskSendDeps       // its assignees and links, as the send treats them (Issue #296)
@@ -1243,6 +1245,8 @@ func (m *Model) handleDeskPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		return m.deskDelete(c), true
 	case deskChoiceRestore:
 		return m.deskRestore(c), true
+	case deskChoiceUndo:
+		return m.deskUndo(c), true
 	case deskChoiceSendProject:
 		if item.value == deskToggleLinks { // (Issue #313: the cursor stays on it)
 			c.includeLinks = !c.includeLinks
@@ -1307,6 +1311,8 @@ func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.showRestoreConfirm(msg)
+	case deskUndoAskMsg:
+		m.showUndoConfirm(msg)
 	case deskTeamsMsg:
 		if msg.err != nil {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))

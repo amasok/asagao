@@ -730,6 +730,8 @@ func (m *Model) renderFooterLines() string {
 		return m.hintLine(m.actFooter(), windowHints, m.width)
 	case m.secMove != nil:
 		return m.hintLine(m.sectionMoveFooter(), windowHints, m.width)
+	case m.taskMove != nil:
+		return m.hintLine(m.taskMoveFooter(), windowHints, m.width)
 	case m.showing(overlayHelp):
 		return m.hintLine(m.helpFooter(), windowHints, m.width)
 	case m.showing(overlayMenu) && m.verbs():

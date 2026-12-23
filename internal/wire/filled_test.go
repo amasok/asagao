@@ -34,6 +34,7 @@ var mayBeNil = map[string]string{
 	"app.UseCases.githubScope": "nil shows no GitHub Project: the entry point sets the settings' (WithGitHubScope)",
 	"app.Query.Scope":          "nil shows no GitHub Project (UseCases.githubScope)",
 	"app.GitHubFields.Scope":   "nil changes no GitHub Project's item (UseCases.githubScope; Issue #106)",
+	"app.GitHubComments.Scope": "nil comments on no GitHub Project's item (UseCases.githubScope; Issue #327)",
 	"app.GitHubScope.reload":   "nil never reads the settings again (a one-shot command)",
 	// Issue #189: only the CLI and MCP set it (Guarded), not the TUI nor a dry run's copy
 	"app.Relations.required":    "nil never requires a confirm token (Relations.Guarded sets it)",

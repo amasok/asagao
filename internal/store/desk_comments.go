@@ -170,12 +170,25 @@ func (s *Store) DeskEditCommentExpect(ctx context.Context, g, textMD string, by 
 		if err := expectDeskComment(w, c, expect); err != nil {
 			return err
 		}
-		// (another text may ask again: "no reply needed" was said of the old one, Issue #326)
-		if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ?, reply_waived_at = '' WHERE gid = ?", textMD, w.at, g); err != nil {
+		return w.editComment(c, at, textMD)
+	})
+}
+
+// editComment writes textMD as the text of c, at at (as writableComment gave them).
+func (w *deskWrite) editComment(c readmodel.DeskCommentRow, at commentAt, textMD string) error {
+	// (another text may ask again: "no reply needed" was said of the old one, Issue #326)
+	if _, err := w.exec("UPDATE desk_comments SET text_md = ?, changed_at = ?, reply_waived_at = '' WHERE gid = ?", textMD, w.at, c.GID); err != nil {
+		return err
+	}
+	r := activityRow{action: desk.ActionEditComment, target: at.target, project: at.project, name: at.name, comment: c.GID}
+	if desk.CanUndoChange(w.by) { // the user's own: only who wrote a comment changes it (Issue #329)
+		is, err := deskCommentRow(w.ctx, w.tx, c.GID) // (as it is read back)
+		if err != nil {
 			return err
 		}
-		return w.logRow(activityRow{action: desk.ActionEditComment, target: at.target, project: at.project, name: at.name, comment: g})
-	})
+		r.before = changedFields(commentFields(c), commentFields(is))
+	}
+	return w.logRow(r)
 }
 
 // deskCommentsMine is how many comments of task (a local-only task or a thread) by wrote,

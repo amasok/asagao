@@ -8,7 +8,7 @@ name: Release
 # only (GITHUB_TOKEN reaches this repository only). Without them the GitHub release is
 # made, and writing the cask fails.
 #
-# The actions are pinned by commit, not by tag as in ci.yml: this job holds a token that
+# The actions are pinned by commit (ci.yml's too), not by tag: this job holds a token that
 # writes the cask people install, so a moved tag must not run here.
 on:
   push:

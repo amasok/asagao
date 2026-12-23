@@ -349,6 +349,9 @@ func buildAPIRequest(path string, o apiOpts, stdin io.Reader) (apiRequest, error
 		}
 		req.path += sep + query.Encode()
 	}
+	if overridesMethod(req.path) {
+		return apiRequest{}, i18n.Errorf(tAPIMethodOption)
+	}
 	switch {
 	case o.input != "":
 		if method == http.MethodGet || method == http.MethodDelete {
@@ -370,6 +373,25 @@ func buildAPIRequest(path string, o apiOpts, stdin io.Reader) (apiRequest, error
 		req.body = b
 	}
 	return req, nil
+}
+
+// overridesMethod reports whether path's query has opt_method (or options, the body's object
+// of all of them: GET takes opt_<name>), the query form of Asana's old "method" option,
+// which was to override the HTTP method. Asana's documents no longer have it, and whether
+// the API still takes it is not known; a GET with it could be a write that apiWriteAllowed
+// and auditAPI, which go by the method, take for a read. A query that cannot be read is
+// refused before it is sent (model.CheckRawRequest).
+func overridesMethod(path string) bool {
+	_, rawQuery, _ := strings.Cut(path, "?")
+	q, _ := url.ParseQuery(rawQuery)
+	for k := range q {
+		name, _, _ := strings.Cut(k, "[") // (options[method]: the body's form of it)
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case "opt_method", "options":
+			return true
+		}
+	}
+	return false
 }
 
 func readInput(name string, stdin io.Reader) ([]byte, error) {
