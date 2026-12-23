@@ -292,7 +292,17 @@ type PullStore interface {
 	SetInboxState(ctx context.Context, st readmodel.InboxState) error
 	SetLastFullSyncAt(ctx context.Context, at time.Time) error
 	SetLastPollAt(ctx context.Context, at time.Time) error
-	SetLastSyncAt(ctx context.Context, at time.Time) error
+	// SetLastSyncAt records the sync that finished and the projects it skipped;
+	// AddLastSkipped adds those FetchCompleted skipped after it (Issue #339).
+	SetLastSyncAt(ctx context.Context, at time.Time, skipped []readmodel.SkippedProject) error
+	AddLastSkipped(ctx context.Context, skipped []readmodel.SkippedProject) error
+	// AnyInProject reports whether the cache has any of the tasks gids in the project itself
+	// (not as a subtask of one there).
+	AnyInProject(ctx context.Context, projectGID string, gids []string) (bool, error)
+	// ProjectTasksSynced is when a project's tasks last matched Asana's, and the events
+	// token up to which every change was in the cache then (Issue #339).
+	ProjectTasksSynced(ctx context.Context, projectGID string) (at time.Time, token string, err error)
+	SetProjectTasksSynced(ctx context.Context, projectGID string, at time.Time, token string) error
 	SetMeGID(ctx context.Context, gid string) error
 	SetMyTaskState(ctx context.Context, workspaceGID string, state string) error
 	SetPendingSectionOrders(ctx context.Context, projectGID string, value string) error

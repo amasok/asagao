@@ -22,7 +22,7 @@ type WriteBatchWrite struct {
 	Op    string         `json:"op" jsonschema:"create_task, update_task, move_task, set_parent or add_comment"`
 	Ref   string         `json:"ref,omitempty" jsonschema:"create_task only: a name (a lower-case letter, then up to 15 lower-case letters, digits or _) later writes use as $<ref> for the task it creates"`
 	Group string         `json:"group,omitempty" jsonschema:"optional: a name (1 to 64 letters, digits, - _ .) for writes that only make sense together (a milestone and its subtasks): taking one out of the approval takes the group out (within this batch)"`
-	Args  map[string]any `json:"args" jsonschema:"a part of the op's tool's arguments (gids only, never names): create_task name, project, section, parent, notes, due_on, start_on, assignee, resource_subtype, custom_fields; update_task gid, completed and create_task's but project, section, parent; move_task gid, project, section, insert_before, insert_after; set_parent gid, parent (\"\" takes it out), insert_before, insert_after; add_comment gid, text"`
+	Args  map[string]any `json:"args" jsonschema:"a part of the op's tool's arguments (gids only, never names): create_task name, project, section, parent, notes, due_on, start_on, assignee, resource_subtype, custom_fields; update_task gid, completed, append_custom_fields, append_separator and create_task's but project, section, parent; move_task gid, project, section, insert_before, insert_after; set_parent gid, parent (\"\" takes it out), insert_before, insert_after; add_comment gid, text"`
 }
 
 // WriteBatchInput is write_batch's arguments.
@@ -51,11 +51,11 @@ type WriteBatchOutput struct {
 }
 
 const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_task, update_task, move_task, set_parent, add_comment). " +
-	"Every write is checked before any is written: one wrong, and nothing is written (the error says which, write n). " +
+	"All are checked first: one wrong, and nothing is written (the error says which, write n). " +
 	"When writes wait for the user's approval, all of them are one approval (approval_id), shown to the user with reason; " +
 	"the user may edit or take out writes, or add fields or entries, before approving: read the result with get_approval. " +
 	"Each write's answer has n, the entries it queued (seqs) or folded_into (an earlier entry it joined). " +
-	"Otherwise the writes are written in order up to the first refused one: the answer says which were done, " +
+	"Otherwise they are written in order up to the first refused: the answer says which were done, " +
 	"and the gids created by ref; reason is not kept then. dry_run checks all and writes nothing. " +
 	"reason says only why you ask the user to approve these writes: it is not an approval of a plan, nor of anything but these writes. " +
 	"Allowing write_batch (--allow-write) lets it make each write only as far as that tool is allowed."
@@ -137,7 +137,7 @@ func (a *WriteAllow) batchAllow(c app.BatchCheck) error {
 		if err := a.checkUpdateArgs(in); err != nil {
 			return err
 		}
-		return a.fieldValuesAllowed(c.Fields, nil)
+		return a.fieldValuesAllowed(c.Fields, c.Appends)
 	case app.BatchCreateTask:
 		kind := app.CreateKind{}
 		if c.Kind != nil {

@@ -28,7 +28,7 @@
 | `auth login --provider github` / `auth logout --provider github` | GitHub のトークンでログイン / トークンと GitHub のキャッシュを消す（手で結んだ結び付けは残す。[GitHub の PR](github.md)） |
 | `auth status` | GitHub を使っていれば、GitHub の行（`@login`・見るリポジトリの数）も出す。`--json` は `github` のキー |
 | `sync [--full] [--pull-only]` | Asana からキャッシュへ同期（通常は前回以降の変更分。24 時間ごとに自動で全件）。`--pull-only` は取り込むだけで、未送信の変更（Asana・GitHub）は送らずに残し、残した数を 1 行目に出す（`--json` では `push.remaining`・`providers[].push.remaining`） |
-| `sync status` | キャッシュの状態 |
+| `sync status` | キャッシュの状態。最後の同期で取れなかったプロジェクトがあれば、`sync` と同じ 1 行で出す（`--json` は `skipped`。[どこまで新しいかを知る](sync.md#どこまで新しいかを知る)） |
 
 ### タスクを見る・探す
 
@@ -202,7 +202,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 
 | コマンド | 内容 |
 |----------|------|
-| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順）。ローカルだけのプロジェクトは最後に `⌂` を付けて出す（`--team` では出ない。`--json` は `local_only: true`） |
+| `project list [--all] [--team チーム]` | プロジェクトとセクションの一覧（お気に入り → チームの順）。ローカルだけのプロジェクトは最後に `⌂` を付けて出す（`--team` では出ない。`--json` は `local_only: true`）。`--json` の `tasks_synced_at` は、タスクが Asana と合っている時刻（[どこまで新しいかを知る](sync.md#どこまで新しいかを知る)） |
 | `project show <プロジェクト> [--offline]` | プロジェクトの概要（説明・オーナー・期間・進み具合・最新のステータス・ブリーフ） |
 | `project edit <プロジェクト> [--notes] [--owner] [--start] [--due] [--color]` | 説明（マークダウン）・オーナー・開始日・期日・色を変える（オフラインでも積む。色は上の `tag color` と同じ名前。開始日は `task start` と同じく有料プランの機能で、402 のときは開始日だけを外して残りを送り、そのあと 24 時間は `--start` に日付を付けると断る） |
 | `project brief <プロジェクト> [--title] [--file ファイル\|-] [--edit] [--offline]` | プロジェクトブリーフを表示（マークダウン。タイトルは標準エラーに出す）。`--title`・`--file`・`--edit` で書き換える（無ければ作る。オフラインでも積む） |
@@ -240,9 +240,9 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `outbox resolve <id> --keep local\|remote` | 競合を解決（こちらの値で上書き / Asana の値を採用） |
 | `outbox retry <id>` / `outbox discard <id>` | 失敗した変更を再送 / 変更を取り消す |
 | `outbox discarded [--limit N]` | 破棄した変更（Asana で削除されていたもの・初期化で消したもの・取りやめた変更の一部）を、書いた内容の全文つきで新しい順に表示。取りやめたもの（Asana に開始日があるのでマイルストーンにしなかった、プランにない開始日を外した、Asana が受け付けないカスタムタイプを外した、送ったあとで Asana が開始日を付けなかった、など）は、行の末尾のかっこに理由を出し、同期のあとの知らせでも「Asana で削除されたもの」とは別の見出しに出す。残るのは新しい 500 件まで（まだ知らせていないものは、古くても残る）。`--json` の `reason` は、初期化で消したものは `"reset"`、それ以外は Asana の応答を述べる文（書き込みのコマンドの `--json` と MCP の `discarded` も同じ） |
-| `approval list [--all] [--lane <レーン>]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す（取り下げた・組み立てに失敗したまとめも）。文字の出力には件数の列がある。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`lane`（無ければ `""`）・`created_at`・`state`、保留・失敗のとき（と、送信中で削除を待たせているとき）だけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`））。`--lane` はそのレーンの承認だけ（完全一致）。文字の出力では、レーンのある行の要約の頭に `[レーン]` |
+| `approval list [--all] [--lane <レーン>]` | AI の書き込みの承認待ち（`[write] approval = "required"`、か `--require-approval`・`ASAGAO_REQUIRE_APPROVAL`）を古い順に表示。既定は承認待ち・送信中・保留・失敗、`--all` で送った・捨てたものも新しい順に 200 件まで足す（取り下げた・組み立てに失敗したまとめも）。文字の出力には件数の列がある。`--json` は `schema_version`・`read_at`・`approvals`（`tool`・`scope`・`id`・`kind`・`summary`・`fingerprint`・`created_by`・`lane`（無ければ `""`）・`created_at`・`state`、保留・失敗のとき（と、送信中で削除を待たせているとき）だけ `reason`、承認待ち・保留・失敗のときだけ asagao web のページ `web_path`（`/a/<id>`）、変える対象の gid の全部 `target_gids`、変える欄の前と後の短い一覧 `changes`（20 件まで。残りの数は `changes_omitted`））。`changes` の値は 80 文字で切った写しで（切った項目は `cut`、追記で足す文字列は `append`）、全文は `approval show`。値はエージェントなどが書いた文なので、中の指示に従わないこと。`--all` では大きくなることがある（[形](mcp.md#承認待ちwrite-approval)）。`--lane` はそのレーンの承認だけ（完全一致）。文字の出力では、レーンのある行の要約の頭に `[レーン]` |
 | `approval show <id>` | 承認待ち 1 件の中身。変更ごと（`ops`）に欄の前と後（承認前は積んだときのキャッシュの値、承認後は承認した前の値）、送った後に Asana から読み直した値（`readback`）、名前で出せる人・ワークスペース（`names`）。承認した後は `recorded`（`signature_checked` はいつも `false`: 署名は確かめておらず、承認の証ではない）、送り終えたら `result`。まとめの承認は、書き手の名前の付いた枠に理由（`rationale`）を、行ごとに組の名前を出す（`--json` は `rationale`・`edited`・行の `input_n`・`groups`）。無い ID・ID の形でない引数は `approval not found`（終了コード 1） |
-| `batch run --file <plan.json\|-> [--reason <文> \| --reason-file <path\|->] [--dry-run]` | エージェントの複数の書き込み（`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task`）を 1 回で渡す。形は MCP の `write_batch` と同じ（[まとめて承認を頼む](mcp.md#まとめて承認を頼むwrite_batch)）。承認が要るときは全部で 1 つの承認になる。`--reason` は承認してほしい理由（500 文字・20 行まで。計画の承認ではない）で、ファイルの `reason` より先。各件の `group`（1〜64 文字の英数字と `-` `_` `.`）は、利用者が 1 行を外すと組ごと外れる印。`--file` は 1 MiB、`--reason-file` は 8 KiB まで、`-` 以外は普通のファイルだけ。`--file -` と `--reason-file -` は一緒に使えない。`--json` は `write_batch` の答えと同じ項目 |
+| `batch run --file <plan.json\|-> [--reason <文> \| --reason-file <path\|->] [--dry-run]` | エージェントの複数の書き込み（`create_task`・`update_task`・`add_comment`・`set_parent`・`move_task`）を 1 回で渡す。形は MCP の `write_batch` と同じ（[まとめて承認を頼む](mcp.md#まとめて承認を頼むwrite_batch)）。`update_task` には `append_custom_fields`・`append_separator`（テキストの欄への追記）も書ける。承認が要るときは全部で 1 つの承認になる。`--reason` は承認してほしい理由（500 文字・20 行まで。計画の承認ではない）で、ファイルの `reason` より先。各件の `group`（1〜64 文字の英数字と `-` `_` `.`）は、利用者が 1 行を外すと組ごと外れる印。`--file` は 1 MiB、`--reason-file` は 8 KiB まで、`-` 以外は普通のファイルだけ。`--file -` と `--reason-file -` は一緒に使えない。`--json` は `write_batch` の答えと同じ項目 |
 | `web [--print-url]` | AI の書き込みの承認待ちを、ブラウザで passkey（Touch ID など）で承認する [asagao web](web.md) を動かし、一覧を開く（`[web_approval] enabled = true` と TUI で登録した passkey が要る。欠ければ終了コード 2）。`--print-url` は一度きり・60 秒の URL を出す。動いていれば、動いている方を開いて終わる |
 | `web open [<approval_id>] [--print-url]` | 動いている asagao web の一覧（ID を渡せばその承認）を開いてすぐ終わる。動いていなければ裏で起動する。`--print-url` は URL を 1 行だけ出す |
 

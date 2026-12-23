@@ -315,7 +315,7 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	} else if res.Push, _, err = s.Pusher.catchUp(ctx, res.Push, lastSent, drops); err != nil {
 		return res, fmt.Errorf("could not send the changes not sent yet: %w", err)
 	}
-	if err := s.Store.SetLastSyncAt(ctx, stamp); err != nil {
+	if err := s.Store.SetLastSyncAt(ctx, stamp, res.Skipped); err != nil {
 		return res, err
 	}
 	// Mappings of things created offline to their Asana gids that nothing needs any more

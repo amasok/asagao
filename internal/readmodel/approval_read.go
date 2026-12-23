@@ -9,10 +9,52 @@ const ApprovalSchemaVersion = 1
 
 // ApprovalList is the approvals as `approval list --json` and list_approvals give them.
 type ApprovalList struct {
-	SchemaVersion int            `json:"schema_version"`
-	ReadAt        string         `json:"read_at"`
-	Approvals     []ApprovalItem `json:"approvals"`
+	SchemaVersion int                `json:"schema_version"`
+	ReadAt        string             `json:"read_at"`
+	Approvals     []ApprovalListItem `json:"approvals"`
 }
+
+// ApprovalListItem is one approval of ApprovalList: with what its entries change, in short
+// (Issue #338, openspec agent-info design.md 3 章). It is to tell the approvals apart: made
+// when read, never kept, and no part of approving (the fingerprint and the signature are of
+// the entries themselves).
+type ApprovalListItem struct {
+	ApprovalItem
+	// TargetGIDs are the gids of all that its entries change, each once, in their order.
+	TargetGIDs []string `json:"target_gids"`
+	// Changes are its first entries, ChangesOmitted how many more it has.
+	Changes        []ApprovalChange `json:"changes"`
+	ChangesOmitted int              `json:"changes_omitted,omitempty"`
+}
+
+// ApprovalChange is one entry of an approval in a list.
+type ApprovalChange struct {
+	Seq       int    `json:"seq"`
+	Op        string `json:"op"`
+	TargetGID string `json:"target_gid"`
+	// Fields are absent for a kind whose content a list does not give.
+	Fields []ApprovalChangeField `json:"fields,omitempty"`
+}
+
+// ApprovalChangeField is one field an entry changes, its texts on one line and cut.
+type ApprovalChangeField struct {
+	Name string `json:"name"`
+	// Before is nil (absent) when it is not known; null (a pointer to nil) is empty.
+	Before *any `json:"before,omitempty"`
+	After  any  `json:"after"`
+	// Append are the texts an append adds, in order.
+	Append []string `json:"append,omitempty"`
+	// Cut names those of name, before, after and append that were cut.
+	Cut []string `json:"cut,omitempty"`
+}
+
+// ApprovalListGIDs are the gids a list of approvals names from the cache: custom fields,
+// sections and tasks.
+type ApprovalListGIDs struct{ Fields, Sections, Tasks []string }
+
+// ApprovalListNames are the names of ApprovalListGIDs by gid (Options: of the custom
+// fields' options).
+type ApprovalListNames struct{ Fields, Options, Sections, Tasks map[string]string }
 
 // ApprovalShow is one approval as `approval show --json` and get_approval give it.
 type ApprovalShow struct {

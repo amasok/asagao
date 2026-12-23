@@ -55,12 +55,3 @@ func TestValidRef(t *testing.T) {
 		}
 	}
 }
-
-func TestSummaryOf(t *testing.T) {
-	if got := SummaryOf("v1.0", 2, []string{"create_task", "set_parent"}); !strings.HasPrefix(got, "v1.0 ") || !strings.Contains(got, "2") {
-		t.Errorf("SummaryOf = %q", got)
-	}
-	if got := SummaryOf("v1.0", 0, []string{"due_on"}); got != "v1.0: due_on" {
-		t.Errorf("SummaryOf one = %q", got)
-	}
-}

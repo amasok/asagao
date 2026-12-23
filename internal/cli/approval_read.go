@@ -145,7 +145,7 @@ func apvTime(s string) string {
 	return t.Local().Format("01/02 15:04")
 }
 
-func (a *app) printApprovalList(w io.Writer, items []readmodel.ApprovalItem) error {
+func (a *app) printApprovalList(w io.Writer, items []readmodel.ApprovalListItem) error {
 	if len(items) == 0 {
 		_, err := fmt.Fprintln(w, tApvListNone.In(a.lang))
 		return err

@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -71,13 +72,15 @@ type BatchWrite struct {
 
 // BatchCheck is one write of a batch once it is read, for the entry point to check it is
 // allowed (MCP's --allow-write) before anything is written: its number (from 1), tool,
-// arguments as given, and for a create its type, and the custom fields it sets, resolved.
+// arguments as given, and for a create its type, and the custom fields it sets (Fields)
+// and appends to (Appends, Issue #337: allowed apart from those it sets), resolved.
 type BatchCheck struct {
-	N      int
-	Op     string
-	Args   map[string]any
-	Kind   *CreateKind
-	Fields []FieldValue
+	N       int
+	Op      string
+	Args    map[string]any
+	Kind    *CreateKind
+	Fields  []FieldValue
+	Appends []FieldValue
 }
 
 // BatchInput is a batch: its writes, the reason the agent gives for them (kept with their
@@ -176,7 +179,9 @@ var (
 	tBatchNameLong   = i18n.New("%s が長すぎます (%d 文字まで)", "%s is too long (up to %d characters)")
 	tBatchNothing    = i18n.New("変えるものがありません", "nothing to change")
 	tBatchSelf       = i18n.New("タスクを自分の親にはできません", "a task cannot be its own parent")
-	tBatchRefFields  = i18n.New("custom_fields は、このまとめで作るタスクには create_task で渡してください", "custom_fields of a task this batch creates go in its create_task")
+	tBatchRefFields  = i18n.New("custom_fields・append_custom_fields は使えません。このまとめで作るタスクには create_task の custom_fields で渡してください", "custom_fields and append_custom_fields cannot be used on a task this batch creates: give the values in its create_task's custom_fields")
+	tBatchFieldMixed = i18n.New("「%s」への追記と置き換えは、同じまとめで一緒に使えません (前の件と合いません)", "\"%s\" cannot be both appended to and set in one batch (an earlier write did the other)")
+	tBatchFieldMoved = i18n.New("カスタムフィールド「%s」が、確かめたあとに変わりました。もう一度渡してください", "custom field \"%s\" changed after it was checked; give the batch again")
 	tBatchConfirm    = i18n.New("確認札が違います。まとめを dry_run で出し直してください", "the confirm token does not match; dry_run the batch again")
 
 	tBatchAt        = i18n.New("%d 件目 (%s): %v", "write %d (%s): %v")
@@ -253,6 +258,9 @@ type batchUpdateArgs struct {
 	Assignee        *string        `json:"assignee"`
 	ResourceSubtype *string        `json:"resource_subtype"`
 	CustomFields    map[string]any `json:"custom_fields"`
+
+	AppendCustomFields map[string]string `json:"append_custom_fields"`
+	AppendSeparator    *string           `json:"append_separator"`
 }
 
 type batchMoveArgs struct {
@@ -285,10 +293,27 @@ type batchStep struct {
 
 	create  *CreateTaskInput
 	update  *UpdateTaskInput
-	cf      map[string]any
+	cf      []batchField
 	move    *batchMoveArgs
 	parent  *batchParentArgs
 	comment *batchCommentArgs
+}
+
+// batchField is a custom field an update sets (value, as given) or appends to (add, after
+// sep), by the gid the check resolved: the write looks it up by that gid, never by the
+// name again, as names may move to another field in between (Issue #337, agent-info
+// design.md 2.3).
+type batchField struct {
+	gid, name string
+	value     any
+	add, sep  string
+}
+
+// vfield is what the checks know of a custom field of a task the writes before write: it
+// is set, or appended to and is then value.
+type vfield struct {
+	appended bool
+	value    string
 }
 
 // vtask is what the checks know of a task, as the writes before would leave it.
@@ -303,6 +328,7 @@ type batchCheck struct {
 	ws     string
 	refs   map[string]int // ref → the write that made it
 	tasks  map[string]*vtask
+	fields map[[2]string]vfield // task and field gids → what the writes before do to it
 	steps  []batchStep
 	needOK bool // it has comments or custom fields (a confirm token, when required)
 }
@@ -343,6 +369,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	}
 	made := map[string]string{} // ref → gid
 	inputs := make([][]int, 0, len(steps))
+	left := 0 // the entries of the approval after the last write
 	for i, s := range steps {
 		var before map[int]string
 		if queue {
@@ -364,6 +391,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 			if err != nil {
 				return res, b.refused(ctx, &res, steps, i, d, queue, err)
 			}
+			left = len(after)
 			wr.Seqs, wr.FoldedInto = newSeqs(before, after)
 			seqs := wr.Seqs
 			if wr.FoldedInto != 0 {
@@ -392,6 +420,9 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 			}
 			res.ApprovalID, res.ReasonKept = "", false
 			return res, err
+		}
+		if left == 0 { // nothing to approve: every value was there already, or was set back
+			res.ApprovalID, res.ReasonKept = "", false
 		}
 	}
 	return res, nil
@@ -474,11 +505,9 @@ func (b *Batch) write(ctx context.Context, s batchStep, made map[string]string, 
 		if err != nil {
 			return r, g, err
 		}
-		var fields []FieldValue
-		if len(s.cf) > 0 {
-			if fields, err = b.Relations.ResolveFields(ctx, g, s.cf); err != nil {
-				return r, g, err
-			}
+		fields, err := b.checkedFields(ctx, g, s.cf)
+		if err != nil {
+			return r, g, err
 		}
 		if changes.Count() > 0 {
 			if r, err = b.Tasks.UpdateHere(ctx, g, changes); err != nil {
@@ -523,6 +552,31 @@ func (b *Batch) write(ctx context.Context, s batchStep, made map[string]string, 
 	return WriteResult{}, "", i18n.Errorf(tBatchOp, s.w.Op, strings.Join(BatchOps, ", "))
 }
 
+// checkedFields resolves the fields a write of task taskGID sets and appends to, by the
+// gids its check found. The lookup also takes a name (and a field may be named as
+// another's gid), so one that finds another field is refused: only the field checked, and
+// allowed, is written.
+func (b *Batch) checkedFields(ctx context.Context, taskGID string, in []batchField) ([]FieldValue, error) {
+	out := make([]FieldValue, 0, len(in))
+	for _, f := range in {
+		var got []FieldValue
+		var err error
+		if f.add != "" {
+			got, err = b.Relations.ResolveAppends(ctx, taskGID, f.sep, map[string]string{f.gid: f.add})
+		} else {
+			got, err = b.Relations.ResolveFields(ctx, taskGID, map[string]any{f.gid: f.value})
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(got) != 1 || got[0].Field.GID != f.gid {
+			return nil, i18n.Errorf(tBatchFieldMoved, f.name)
+		}
+		out = append(out, got[0])
+	}
+	return out, nil
+}
+
 // token is the confirm token of batch in (its writes as given, its reason) as the cache
 // is now: what each comment on a cached task would be confirmed with (it changes once a
 // comment is written with it, so a token adds a batch's comments once).
@@ -565,7 +619,7 @@ func (b *Batch) check(ctx context.Context, in BatchInput) (string, []batchStep, 
 	if err != nil {
 		return "", nil, false, err
 	}
-	c := &batchCheck{b: b, ctx: ctx, refs: map[string]int{}, tasks: map[string]*vtask{}}
+	c := &batchCheck{b: b, ctx: ctx, refs: map[string]int{}, tasks: map[string]*vtask{}, fields: map[[2]string]vfield{}}
 	for i, w := range in.Writes {
 		s, err := c.step(i+1, w)
 		if err == nil && in.Allow != nil {
@@ -945,18 +999,11 @@ func (c *batchCheck) update(s *checkedStep) error {
 	if err != nil {
 		return err
 	}
-	if len(a.CustomFields) > 0 {
-		if ref {
-			return i18n.Errorf(tBatchRefFields)
-		}
-		fields, err := c.b.Relations.ResolveFields(c.ctx, a.GID, a.CustomFields)
-		if err != nil {
-			return err
-		}
-		s.allow.Fields = fields
-		c.needOK = true
+	cf, err := c.updateFields(s, a, ref)
+	if err != nil {
+		return err
 	}
-	if changes.Count() == 0 && len(a.CustomFields) == 0 {
+	if changes.Count() == 0 && len(cf) == 0 {
 		return i18n.Errorf(tBatchNothing)
 	}
 	// the dates and the type, as the writes before leave the task
@@ -980,8 +1027,70 @@ func (c *batchCheck) update(s *checkedStep) error {
 		}
 	}
 	t.subtype, t.start, t.due = subtype, start, due
-	s.update, s.cf, s.target = &in, a.CustomFields, a.GID
+	s.update, s.cf, s.target = &in, cf, a.GID
 	return nil
+}
+
+// updateFields reads and checks the custom fields an update sets and appends to (Issue
+// #337, agent-info design.md 2): as update_task alone does, and against the writes before
+// it. A field one of them appended to cannot be set (the text would be lost) nor the other
+// way round; one appended to twice is checked with the first text added. Fields are told
+// apart by their gid. ref: the task is one the batch creates, whose values go in its
+// create_task.
+func (c *batchCheck) updateFields(s *checkedStep, a batchUpdateArgs, ref bool) ([]batchField, error) {
+	sep, err := AppendSeparatorArg(a.AppendSeparator, len(a.AppendCustomFields))
+	if err != nil {
+		return nil, err
+	}
+	if len(a.CustomFields)+len(a.AppendCustomFields) == 0 {
+		return nil, nil
+	}
+	if ref {
+		return nil, i18n.Errorf(tBatchRefFields)
+	}
+	sets, err := c.b.Relations.ResolveFields(c.ctx, a.GID, a.CustomFields)
+	if err != nil {
+		return nil, err
+	}
+	adds, err := c.b.Relations.ResolveAppends(c.ctx, a.GID, sep, a.AppendCustomFields)
+	if err != nil {
+		return nil, err
+	}
+	s.allow.Fields, s.allow.Appends = sets, adds
+	c.needOK = true
+	all := slices.Concat(sets, adds)
+	if err := CheckFieldsOnce(all); err != nil {
+		return nil, err
+	}
+	for i, f := range all {
+		was, ok := c.fields[[2]string{a.GID, f.Field.GID}]
+		if ok && was.appended != (f.Append != "") {
+			return nil, i18n.Errorf(tBatchFieldMixed, f.Field.Name)
+		}
+		if ok && was.appended {
+			all[i].Field.Value, all[i].Field.Display = was.value, was.value
+		}
+	}
+	if len(adds) > 0 { // what the texts make is not too long, before anything is written
+		if _, err := c.b.Relations.PlanFields(c.ctx, a.GID, all); err != nil {
+			return nil, err
+		}
+	}
+	names := slices.Sorted(maps.Keys(a.CustomFields)) // (the order sets are in)
+	out := make([]batchField, 0, len(all))
+	for i, f := range all {
+		bf := batchField{gid: f.Field.GID, name: f.Field.Name, add: f.Append, sep: f.Separator}
+		v := vfield{appended: f.Append != ""}
+		if v.appended {
+			cur, _ := f.Field.Value.(string)
+			v.value, _ = outbox.AppendTextSep(cur, f.Append, f.Separator)
+		} else {
+			bf.value = a.CustomFields[names[i]]
+		}
+		c.fields[[2]string{a.GID, bf.gid}] = v
+		out = append(out, bf)
+	}
+	return out, nil
 }
 
 func (c *batchCheck) move(s *checkedStep) error {

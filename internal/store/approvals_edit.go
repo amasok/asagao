@@ -419,19 +419,7 @@ func summarizeApprovalTx(ctx context.Context, tx *sql.Tx, id string) error {
 	if err != nil {
 		return err
 	}
-	var changes, targets []string
-	name := ""
-	for _, op := range ops {
-		if name == "" {
-			name = targetName(ctx, tx, op)
-		}
-		if !slices.Contains(targets, op.TaskGID) {
-			targets = append(targets, op.TaskGID)
-		}
-		changes = append(changes, changeWords(op))
-	}
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?",
-		approval.SummaryOf(name, max(0, len(targets)-1), slices.Compact(changes)), fp, id)
+	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summaryOfOps(ctx, tx, ops), fp, id)
 	return err
 }
 
