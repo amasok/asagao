@@ -206,7 +206,8 @@ func TestAttackWaitPutAgainAfterFailure(t *testing.T) {
 	unlock := lockStore(t, st.Path())
 	defer unlock()
 	startWait(t, cs, map[string]any{"wait_sec": 600, "projects": []string{"p1"}})
-	time.Sleep(watchWriteFor + 500*time.Millisecond) // the first write gave up
+	// a beat may be under way when the call begins: both it and the first write give up
+	time.Sleep(2*watchWriteFor + 500*time.Millisecond)
 	unlock()
 	eventually(t, "what it narrows to is written", func() bool {
 		return slices.Equal(watcherOf(t, st).Projects, []string{"p1"})
