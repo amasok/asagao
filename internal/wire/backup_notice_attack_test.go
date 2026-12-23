@@ -165,6 +165,9 @@ var undoNewestMigration = map[int][]string{
 		"DROP TABLE agent_requests",
 		"DROP TABLE agent_watchers",
 	},
+	52: { // why a watcher takes no requests (Issue #361)
+		"ALTER TABLE agent_watchers DROP COLUMN read_only",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the
