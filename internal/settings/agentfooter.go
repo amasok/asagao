@@ -35,6 +35,52 @@ const (
 // character itself (it may be one that disturbs a terminal).
 func CheckAgentFooter(s string) error {
 	const name = "write.agent_comment_footer"
+	if err := checkShown(name, s); err != nil {
+		return err
+	}
+	rest := strings.Replace(s, AgentFooterBy, "", 1)
+	if strings.ContainsAny(rest, "{}") {
+		return fmt.Errorf("%s: only one %s may be written, and no other { or }", name, AgentFooterBy)
+	}
+	if n := utf8.RuneCountInString(strings.Trim(s, footerSpaces)); n > MaxAgentFooter {
+		return fmt.Errorf("%s: %d characters (at most %d)", name, n, MaxAgentFooter)
+	}
+	return nil
+}
+
+// The most words of [local] send_warn_words, and characters (runes) of one, without the
+// spaces around it.
+const (
+	MaxSendWarnWords    = 50
+	MaxSendWarnWordSize = 40
+)
+
+// CheckSendWarnWords checks [local] send_warn_words (Issue #328): at most MaxSendWarnWords,
+// each of at most MaxSendWarnWordSize characters that show, as CheckAgentFooter's, and none
+// empty. The error says which word, and never shows it.
+func CheckSendWarnWords(words []string) error {
+	const name = "local.send_warn_words"
+	if len(words) > MaxSendWarnWords {
+		return fmt.Errorf("%s: %d words (at most %d)", name, len(words), MaxSendWarnWords)
+	}
+	for i, w := range words {
+		at := fmt.Sprintf("%s: word %d", name, i+1)
+		if err := checkShown(at, w); err != nil {
+			return err
+		}
+		switch n := utf8.RuneCountInString(strings.Trim(w, footerSpaces)); {
+		case n == 0:
+			return fmt.Errorf("%s is empty", at)
+		case n > MaxSendWarnWordSize:
+			return fmt.Errorf("%s: %d characters (at most %d)", at, n, MaxSendWarnWordSize)
+		}
+	}
+	return nil
+}
+
+// checkShown refuses s (the setting name) with a character that does not show
+// (footerRuneOK), or not UTF-8.
+func checkShown(name, s string) error {
 	if !utf8.ValidString(s) {
 		n := 1
 		for i := 0; i < len(s); n++ {
@@ -51,13 +97,6 @@ func CheckAgentFooter(s string) error {
 			return fmt.Errorf("%s: U+%04X at character %d is not allowed (no line breaks, control, direction or invisible characters)",
 				name, rs[i], i+1)
 		}
-	}
-	rest := strings.Replace(s, AgentFooterBy, "", 1)
-	if strings.ContainsAny(rest, "{}") {
-		return fmt.Errorf("%s: only one %s may be written, and no other { or }", name, AgentFooterBy)
-	}
-	if n := utf8.RuneCountInString(strings.Trim(s, footerSpaces)); n > MaxAgentFooter {
-		return fmt.Errorf("%s: %d characters (at most %d)", name, n, MaxAgentFooter)
 	}
 	return nil
 }

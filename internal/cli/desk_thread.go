@@ -202,6 +202,9 @@ func printCommentPreview(w io.Writer, l i18n.Lang, pv *usecase.CommentSendPrevie
 	if pv.Signature != "" {
 		fmt.Fprintln(w, tPreviewSignature.F(l, pv.Signature))
 	}
+	if s := usecase.WarnWordsNote(l, pv.WarnWords); s != "" { // (Issue #328)
+		fmt.Fprintln(w, s)
+	}
 	if pv.State != "" {
 		fmt.Fprintln(w, tPreviewState.F(l, format.ThreadSent(l, pv.State, "", "", time.Local)))
 	}

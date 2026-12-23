@@ -33,6 +33,8 @@ type DeskSendStore interface {
 	DeskDepRows(ctx context.Context, gids []string) ([]readmodel.DeskDepRow, error)
 	DeskQueueSentDeps(ctx context.Context, gids []string, queued []readmodel.DeskDepRow, by string, now time.Time) ([]readmodel.DeskDepRow, error)
 	DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error)
+	// The texts of the custom fields that go with them (Issue #328).
+	DeskSentFieldTexts(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskSentFieldText, error)
 	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
 	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
 	DeskSettleMaybe(ctx context.Context, g string, found readmodel.SentTask, by string, now time.Time) error
@@ -151,6 +153,11 @@ type DeskSendPreview struct {
 	Links         int  `json:"links,omitempty"`
 	LinksIncluded bool `json:"links_included,omitempty"`
 	DeskSendDeps
+	// WarnWords are the words of [local] send_warn_words in what is sent (Issue #328);
+	// CommentWarnWords those only in the comments that stay (without CommentsSent): for a
+	// confirmation that offers to send them too.
+	WarnWords        []WarnWord `json:"warn_words,omitempty"`
+	CommentWarnWords []WarnWord `json:"-"`
 }
 
 // ProjectSendLinks counts the Asana tasks listed in local project g by reference (Issue
@@ -500,6 +507,21 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 	}
 	for _, c := range rows.Comments {
 		p.Comments = append(p.Comments, DeskPreviewComment{GID: c.GID, TaskGID: c.TaskGID, Head: desk.CommentHead(c.TextMD)})
+	}
+	words, err := d.sendWarnWords()
+	if err != nil {
+		return DeskSendOutput{}, err
+	}
+	if len(words) > 0 {
+		texts := d.taskWarnTexts(rows.Tasks, false)
+		fields, err := st.DeskSentFieldTexts(ctx, send)
+		if err != nil {
+			return DeskSendOutput{}, err
+		}
+		for _, f := range fields {
+			texts = append(texts, warnText{WarnInField, f.Field, f.Text})
+		}
+		p.WarnWords, p.CommentWarnWords = d.warnWords(words, texts, d.commentWarnTexts(rows.Comments, rows.Tasks, false), in.IncludeComments)
 	}
 	if !in.IncludeSubtasks {
 		subs, err := st.DeskSendRows(ctx, in.GID, true)

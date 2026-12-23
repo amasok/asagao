@@ -85,6 +85,31 @@ type deskChoice struct {
 	// project too (includeLinks, off by default)
 	links, linksFound int
 	includeLinks      bool
+	// the words of [local] send_warn_words (Issue #328): in what a local project's send
+	// sends (warn), only in the comments it may send too (warnComments), and only in the
+	// values of a task's subtasks it may send too (warnFields)
+	warn, warnComments, warnFields []app.WarnWord
+}
+
+// warnLines are the red lines of a confirmation on the words of [local] send_warn_words in
+// what is sent, and in what another answer would send too (the comments, the subtasks'
+// values).
+func warnLines(l i18n.Lang, sent, comments, fields []app.WarnWord) []string {
+	var out []string
+	if s := app.WarnWordsNote(l, sent); s != "" {
+		out = append(out, s)
+	}
+	also := func(t i18n.Text, ws []app.WarnWord) {
+		switch n := len(ws); {
+		case n == 1:
+			out = append(out, t.F(l, tAnchorQuoted.F(l, ws[0].Word)))
+		case n > 1:
+			out = append(out, t.F(l, tDeskWarnAnd.N(l, n-1, tAnchorQuoted.F(l, ws[0].Word), n-1)))
+		}
+	}
+	also(tDeskWarnComments, comments)
+	also(tDeskWarnFields, fields)
+	return out
 }
 
 const (
@@ -522,6 +547,12 @@ func (m *Model) deskPreview(c deskChoice) tea.Cmd {
 					}
 				}
 				c.subProjects = termsafe.String(strings.Join(names, join))
+				c.warnFields = nil
+				for _, w := range all.DryRun.WarnWords {
+					if !slices.ContainsFunc(out.DryRun.WarnWords, func(o app.WarnWord) bool { return o.Word == w.Word }) {
+						c.warnFields = append(c.warnFields, w)
+					}
+				}
 			}
 		}
 		return deskPreviewMsg{c: c, preview: out.DryRun, members: members, err: err}
@@ -595,6 +626,9 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 		}
 	}
 	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
+	if p != nil {
+		pk.warn = warnLines(l, p.WarnWords, p.CommentWarnWords, c.warnFields)
+	}
 	if m.verbs() { // (board 5-2: where to and what first)
 		pk.title = tDeskSendAskTo.In(l)
 		pk.rows, pk.body, pk.foot = m.sendRows(c, subs, comments, members), body[1:], tDeskSendNotifies.In(l)
@@ -860,6 +894,9 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 		if msg.c.links, msg.c.linksFound, err = d.ProjectSendLinks(m.ctx, c.local); err != nil { // (Issue #313)
 			return deskTeamsMsg{err: err}
 		}
+		if msg.c.warn, msg.c.warnComments, err = d.ProjectSendWarnWords(m.ctx, c.local, false); err != nil { // (Issue #328)
+			return deskTeamsMsg{err: err}
+		}
 		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
 			msg.team = ""
@@ -914,7 +951,8 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 		items = append(items, toggle)
 	}
 	body = append(body, tDeskSendVisible.In(l))
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
+	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items,
+		warn: warnLines(l, c.warn, c.warnComments, nil)}
 }
 
 // deskSendProject makes the Asana project and sends the tasks (the sync that follows

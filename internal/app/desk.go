@@ -114,6 +114,10 @@ type Desk struct {
 	// AgentFooter reads [write] agent_comment_footer again (Issue #248): the line an
 	// agent's comments sent to Asana end with ({by} not filled in; nil or "": none).
 	AgentFooter func() (string, error)
+	// SendWarnWords reads [local] send_warn_words again, at every preview of a send (Issue
+	// #328; nil: none); Fold is Ports.Fold (warnwords.go).
+	SendWarnWords func() ([]string, error)
+	Fold          func(string) string
 }
 
 // The files in BackupDir.

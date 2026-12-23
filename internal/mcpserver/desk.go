@@ -439,6 +439,9 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		if p.DeskSendDeps, err = s.usecases(ctx).Desk(s.Now).ProjectSendDeps(ctx, in.GID); err != nil {
 			return nil, SendToAsanaOutput{}, err
 		}
+		if p.WarnWords, _, err = s.usecases(ctx).Desk(s.Now).ProjectSendWarnWords(ctx, in.GID, in.IncludeComments); err != nil { // (Issue #328)
+			return nil, SendToAsanaOutput{}, err
+		}
 		note := tNoteSendProjectDryRun.In(s.Lang)
 		// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
 		var found int
