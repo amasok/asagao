@@ -76,6 +76,14 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		d.Reason = rec.Reason
 	}
+	if rec.State == approval.StateSending { // why its delete waits (as the list has it)
+		for _, op := range rec.Ops {
+			if op.Kind == outbox.KindDeleteTask && op.State == outbox.StatePending && op.LastError != "" {
+				d.Reason = op.LastError
+				break
+			}
+		}
+	}
 	results := map[int]readmodel.ApprovalResult{}
 	for _, r := range src.Results {
 		results[r.Seq] = r

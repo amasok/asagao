@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -154,6 +155,11 @@ func (p PushNow) Run(ctx context.Context, connect func(context.Context) (Pusher,
 	rep.resolve(ctx, p.Store, t)
 	if rep.Result != nil {
 		rep.Drop(rep.Result.Discarded)
+		for _, d := range rep.Result.Discarded {
+			if d.Kind == outbox.KindDeleteTask && d.Withdrawn() && slices.Contains(rep.given, d.TaskGID) {
+				rep.Withdrawn, rep.Sent = true, false // the task is still in Asana
+			}
+		}
 	}
 	return rep
 }
@@ -231,8 +237,10 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 		}
 		if mine && d.Withdrawn() {
 			// a part taken out with its reason (#285): nothing was deleted, and the rest
-			// of the change (if any) went as the push says
-			r.Withdrawn = true
+			// of the change (if any) went as the push says. A delete is taken back whole
+			// (#341, see Run); one not of this push may be of an earlier delete of the
+			// task, queued again since, and says nothing of this one.
+			r.Withdrawn = r.Withdrawn || d.Kind != outbox.KindDeleteTask
 			continue
 		}
 		if mine {

@@ -112,9 +112,9 @@ func (f *tableStore) MarkOpFailed(ctx context.Context, _ int64, _ error) error {
 	f.inner(ctx)
 	return nil
 }
-func (f *tableStore) DiscardGoneOp(ctx context.Context, _ int64, _ string, _ time.Time) (readmodel.Discard, error) {
+func (f *tableStore) DiscardGoneOp(ctx context.Context, _ int64, _ string, _ time.Time) ([]readmodel.Discard, error) {
 	f.inner(ctx)
-	return readmodel.Discard{ID: 1}, nil
+	return []readmodel.Discard{{ID: 1}}, nil
 }
 func (f *tableStore) DiscardDeletedTask(ctx context.Context, _, _ string, _ time.Time) ([]readmodel.Discard, error) {
 	f.inner(ctx)

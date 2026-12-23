@@ -331,6 +331,10 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 			}
 			switch k {
 			case "parent":
+				// (as SetParentLocal: Asana would delete it with that parent)
+				if err := refuseDeleted(ctx, tx, s); err != nil {
+					return err
+				}
 				if cyc, err := parentCycleTx(ctx, tx, op.TaskGID, s); err != nil {
 					return err
 				} else if cyc {

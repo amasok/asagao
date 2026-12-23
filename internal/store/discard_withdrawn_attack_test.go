@@ -117,9 +117,9 @@ func TestAttackWithdrawnNotForDeletionOrReset(t *testing.T) {
 		for _, payload := range []string{`{"start_on":"2026-12-01"}`, `{"resource_subtype":"milestone"}`} {
 			s := newTestStore(t)
 			id := insertRawOp(t, s, OpUpdateTask, "t1", payload, `{}`)
-			d, err := s.DiscardGoneOp(ctx, id, reason, testNow)
+			ds, err := s.DiscardGoneOp(ctx, id, reason, testNow)
 			must(t, err)
-			wantWithdrawn(t, s, "gone "+payload, d, false)
+			wantWithdrawn(t, s, "gone "+payload, ds[0], false)
 		}
 		s := newTestStore(t)
 		insertRawOp(t, s, OpUpdateTask, "t1", `{"start_on":"2026-12-01"}`, `{}`)
