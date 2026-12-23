@@ -39,6 +39,22 @@ func TestGitHubEndShown(t *testing.T) {
 		"<details>\n\n- [ ] \nb\n\n    x</details>":               false,
 		"x[^1]\n\n[^1]: note\n<br>\n```\n<details>\n```":          false,
 		"x\n\n[^1]: note\n<br>\n`<!--`":                           false,
+		"a|b\n-|-\n===\n<br>\n`<!--`":                             false,
+		"a|b\n-|-\n===\n<br>\n```\n<!--\n```":                     false,
+		"[a]:\na\n-|\n<br>\n`<details>`":                          false,
+		"a\n<br>\nb\n\n`<!--`":                                    true,
+		"- [a](b)\n\n  ```\n  <b>\n  ```":                         true,
+		// a fence whose end GitHub may see elsewhere
+		"<details>\n\n- [ ] \nb\n\n   ```html\n   x\n     ```\n\n</details>": false,
+		"- [ ] \nb\n\n   ```mermaid\n   x\n     ```":                         false,
+		"- [ ] \n<https://e.com>\n    ````html\n   ```mermaid\n    ````":     false,
+		"- ```\n  x\n  ```": true,
+		"<details>\n\n[a]: b 'c\na|b\n-|-\n`<b>`\n- \n  ```html\n x\n  ```\n</details>":                        false,
+		"<details>\n\n- [ ] \n`<b>`\n10. a\n    ```\n        <details>\n    \n    ```\n`<b>`\n- a\n</details>": false,
+		"1. a\n   ```\n   <a\n   ```\n2. b\n   ```\n   <a\n   ```":                                             true,
+		"<b>\n\n* * \n\n  </b>\n```":                        false,
+		"> *\t   `\tx\na | b\n-|-\n`<details>` | x":         false, // a backquote in code of a list
+		"<details>\n\n> - a\n\n```sh\nx\n```\n\n</details>": true,
 		// a fence without its end, that GitHub may leave open
 		"- [ ] \nb\n\n   ```mermaid\n   x":      false,
 		"+ * \tx\ny\n\n   ```mermaid\nx":        false,
