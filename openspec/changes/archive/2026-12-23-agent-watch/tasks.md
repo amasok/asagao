@@ -47,8 +47,8 @@
 
 ## 5. TUI: 見失わない・文書 (design-tui-answer.md の 5・6 章、design.md 7 章)
 
-- [ ] 5.1 `internal/tui/chatlist.go`・`chatlistverbs.go`: 見張りの行、頼みごとの行、状態の列、`enter` と `d`
-- [ ] 5.2 `internal/tui/detailverbs.go`: 詳細の 1 行。下の行の知らせ (`askwatch.go`)、見た印
-- [ ] 5.3 文書: design.md 7 章と `docs/en/`。`internal/cli/agentguide.go`。`docs/images/tui-ask.png` (`scripts/demodata` に見張りを足す)
-- [ ] 5.4 テスト: design-tui-answer.md 9 章の残り、2 つの TUI、開き直し
-- [ ] 5.5 archive (`OPENSPEC_TELEMETRY=0 openspec archive agent-watch -y`)、`agent-watch`・`ask-agent`・`agent-support` の `## Purpose`、`npm run spec:index` を、実装とは別のコミットにする
+- [x] 5.1 `internal/tui/chatlist.go`・`chatlistverbs.go`: 見張りの行、頼みごとの行、状態の列、`enter` と `d`
+- [x] 5.2 `internal/tui/detailverbs.go`: 詳細の 1 行。下の行の知らせ (`askwatch.go`)、見た印
+- [x] 5.3 文書: design.md 7 章と `docs/en/`。`internal/cli/agentguide.go`。`docs/images/tui-ask.png` (`scripts/demodata` に見張りを足す)
+- [x] 5.4 テスト: design-tui-answer.md 9 章の残り、2 つの TUI、開き直し
+- [x] 5.5 archive (`OPENSPEC_TELEMETRY=0 openspec archive agent-watch -y`)、`agent-watch`・`ask-agent`・`agent-support` の `## Purpose`、`npm run spec:index` を、実装とは別のコミットにする

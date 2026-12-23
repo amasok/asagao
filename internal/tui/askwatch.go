@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// Asking an agent that watches (Issue #361, openspec/changes/agent-watch design-tui.md,
+// Asking an agent that watches (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-tui.md,
 // design-tui-answer.md 4 章), in verbs only: whom the window of @ (askverbs.go) asks, the
 // request made for it, the screen that waits for its answer and may be closed meanwhile,
 // and what the header and the footer tell of the requests that ended. What the agents and

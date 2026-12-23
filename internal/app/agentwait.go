@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Waiting for something new (Issue #361, openspec/changes/agent-watch design-wait.md 1〜4
+// Waiting for something new (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-wait.md 1〜4
 // 章): the requests made to the agent, the local activity and the record of the Asana
 // changes, in one wait. MCP (wait_for_activity) and the CLI (agent wait) both use it; they
 // record the watcher themselves, as each says in its own way that it is there. It reads

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/agentwatch"
 )
 
-// Waiting for something new (Issue #361, openspec/changes/agent-watch design-wait.md 1〜4
+// Waiting for something new (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-wait.md 1〜4
 // 章).
 
 // waitEnv is a desk with a wait whose time passes only by its Sleep.

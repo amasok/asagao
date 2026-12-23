@@ -1082,7 +1082,7 @@ ALTER TABLE agent_chats ADD COLUMN marked_gids TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE desk_activity ADD COLUMN before TEXT NOT NULL DEFAULT '';
 `,
 	// 51: the agents that wait for the user, and what the user asked them (Issue #361,
-	// openspec/changes/agent-watch design.md 3 章; read and written by agentwatch.go).
+	// openspec/changes/archive/2026-12-23-agent-watch design.md 3 章; read and written by agentwatch.go).
 	// agent_watchers.id is a secret: who knows it may take and answer the watcher's
 	// requests. Its by, lane and folder are what the agent says it is. agent_requests has no
 	// foreign key: a watcher's row may go before its requests; a reset empties it.
@@ -1128,7 +1128,7 @@ CREATE INDEX agent_requests_watcher ON agent_requests(watcher, state);
 ALTER TABLE agent_chat_turns ADD COLUMN answered_by TEXT NOT NULL DEFAULT '';
 `,
 	// 52: why a watcher takes no requests: its server is read-only (the @ window says so,
-	// openspec/changes/agent-watch design-tui.md 2.3).
+	// openspec/changes/archive/2026-12-23-agent-watch design-tui.md 2.3).
 	`
 ALTER TABLE agent_watchers ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0;
 `,

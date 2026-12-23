@@ -7,6 +7,7 @@
 | 領域 | 概要 | 要件数 |
 |---|---|---|
 | [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 46 |
+| [agent-watch](specs/agent-watch/spec.md) | 開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`a… | 9 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -37,7 +38,7 @@
 
 ## agent-support — agent-support Specification
 
-Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`。プロジェクトや、タスクを参照で並べたローカルのプロジェクトで絞れる)、TUI に開く先を知らせる `open_in_tui`。 道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
+Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`。プロジェクトや、タスクを参照で並べたローカルのプロジェクトで絞れる)、TUI に開く先を知らせる `open_in_tui`。 道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部、組 `watch` の道具で待つことと頼みごとに答えること (agent-watch) は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
 
 - .asana.json を探す
 - .asana.json の検査
@@ -88,9 +89,25 @@ Claude Code などの AI エージェントが asagao を使うときの入り�
 
 詳細: [specs/agent-support/spec.md](specs/agent-support/spec.md)
 
+## agent-watch — agent-watch Specification
+
+開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`agent wait`)、その間「見張り中」として TUI に出て、`@` からの頼みごとを 1 回だけ受け取って答える流れを決める (Issue #361)。見張りの状態、だれが頼めてだれが答えられるか、期限切れ・取り消し・見失わないための見せ方を含む。 頼みごとは承認の代わりにならない。Asana への書き込みの確認と承認、記録そのものの中身、Asana との同期は扱わない (それぞれの領域が持つ)。質問をまとめる文章と会話の残し方、`[agent]` のコマンドに聞くことは ask-agent が扱う。 主な実装は `internal/domain/agentwatch`・`internal/app` (agentwait.go・agentwatch.go・ask_watcher.go)・`internal/store` (agentwatch.go) と各入り口。
+
+- 新しい動きを待って返す
+- 取りこぼさずに続きから待つ
+- 自分とほかのエージェントの書き込みでは起きない
+- 見張り中のエージェントを出す
+- 見張り中のエージェントに頼む
+- 頼みごとを 1 回だけ受け取り、1 回だけ答える
+- 答えが来ないときに利用者が抜けられる
+- 頼みごとを作れるのは TUI の利用者だけ
+- 頼みごとの文章と、承認の決まり
+
+詳細: [specs/agent-watch/spec.md](specs/agent-watch/spec.md)
+
 ## ask-agent — ask-agent Specification
 
-TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) に聞き、続けて聞ける会話としてこのコンピューターに残す (30 日・件数の上限で消える)。 答えは表示するだけで、利用者が選んで確かめたときだけ、答えをローカルの会話に下書きとして置くか、答えの案をローカルのサブタスク・メモとして作る。 Asana には何も送らず (送るのはローカルのものを送るいつもの操作)、エージェントを動かす仕組みそのもの (トークンを外す・上限・止める) は `internal/agentask` が担う。
+TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) か、TUI では見張り中のエージェントに聞き、続けて聞ける会話としてこのコンピューターに残す (30 日・件数の上限で消える)。 答えは表示するだけで、利用者が選んで確かめたときだけ、答えをローカルの会話に下書きとして置くか、答えの案をローカルのサブタスク・メモとして作る。 Asana には何も送らず (送るのはローカルのものを送るいつもの操作)、エージェントを動かす仕組みそのもの (トークンを外す・上限・止める) は `internal/agentask` が、見張り中のエージェントに頼みごとを渡して答えを受け取る流れは agent-watch が担う。
 
 - 質問とタスクの中身を 1 つの文章にまとめる
 - 設定のコマンドで答えを受け取る

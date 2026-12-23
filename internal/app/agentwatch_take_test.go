@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The text of a request taken (Issue #361, openspec/changes/agent-watch design-ask.md 3 章).
+// The text of a request taken (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-ask.md 3 章).
 
 var takeWith = app.TakeInput{AnswerWith: "answer_x", ReadWith: "read_x"}
 

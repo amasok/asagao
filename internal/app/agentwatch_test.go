@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// The requests to the watching agents (Issue #361, openspec/changes/agent-watch design-ask.md).
+// The requests to the watching agents (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-ask.md).
 
 const testWatcher = "w:00000000000000000000000000000001"
 

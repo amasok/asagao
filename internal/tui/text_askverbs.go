@@ -44,7 +44,7 @@ var (
 	tSideAskMarked = i18n.NewN("%d 件について頼む", "Ask about %d task", "Ask about %d tasks")
 )
 
-// Asking an agent that watches (openspec/changes/agent-watch design-tui-answer.md 7 章).
+// Asking an agent that watches (openspec/changes/archive/2026-12-23-agent-watch design-tui-answer.md 7 章).
 var (
 	tHeadWatching      = i18n.New("%s 見張り %d", "%s watching %d")
 	tHeadWatchingShort = i18n.New("%s %d", "%s %d")

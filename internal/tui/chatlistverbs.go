@@ -24,7 +24,7 @@ import (
 // d deletes once asked. What it reads and deletes is chatlist.go's.
 //
 // Over it are the agents that watch, and first in it the requests to them that have not ended
-// or whose end the user has not seen (Issue #361, openspec/changes/agent-watch
+// or whose end the user has not seen (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-tui-answer.md 5 章): what was asked is found here after its screen was closed.
 
 // chatAsk is a row of the list: request req and, once it is answered, the conversation its

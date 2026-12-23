@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The watching agents and the requests to them (Issue #361, openspec/changes/agent-watch).
+// The watching agents and the requests to them (Issue #361, openspec/changes/archive/2026-12-23-agent-watch).
 
 type watchEnv struct {
 	t   *testing.T

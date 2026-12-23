@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// What the user asks an agent that waits for it (Issue #361, openspec/changes/agent-watch
+// What the user asks an agent that waits for it (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-ask.md): the TUI makes a request to one watcher, which takes and answers it or
 // gives it back; the answer becomes a turn of a conversation (AgentChats). None of it is
 // sent to Asana, and none of it approves anything.

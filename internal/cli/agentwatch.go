@@ -22,7 +22,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// The agent commands (Issue #361, openspec/changes/agent-watch design-wait.md, design-ask.md
+// The agent commands (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-wait.md, design-ask.md
 // 3・4 章): an agent that has a shell waits for what the user does, is shown to the user as
 // watching while it does, and takes and answers the requests made to it. The watcher's id
 // is what allows taking its requests: agent wait says the caller's own, and nothing else

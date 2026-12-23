@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// take_agent_request and answer_agent_request (Issue #361, openspec/changes/agent-watch
+// take_agent_request and answer_agent_request (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-ask.md 3・4 章).
 
 // tuiAsks are the use cases of the TUI's user on s's store.

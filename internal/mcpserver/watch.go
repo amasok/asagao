@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The group watch (Issue #361, openspec/changes/agent-watch design-wait.md): the agent
+// The group watch (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-wait.md): the agent
 // waits for what the user does, and is shown to the user as watching while it does. The
 // server is one watcher whatever calls it: its id is made at the first wait, stays in the
 // server's memory and is never told, as it is what allows taking its requests (design.md

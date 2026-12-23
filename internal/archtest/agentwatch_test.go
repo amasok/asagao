@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// Only the user asks a watching agent, in the TUI (Issue #361, openspec/changes/agent-watch
+// Only the user asks a watching agent, in the TUI (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design.md 4.2): an agent that has the CLI or MCP must not ask another one in the user's
 // name. app.AgentRequests.Create takes an app.NewAgentRequest, so a package that calls it
 // names that type; only the TUI (and app, where it is) may. The store's AddAgentRequest is

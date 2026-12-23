@@ -1,6 +1,6 @@
 // Package agentwatch holds the rules of the agents that wait for the user (watchers) and of
 // what the user asks one of them with @ in the TUI (requests), Issue #361,
-// openspec/changes/agent-watch: what may be recorded of them, what they look like at a
+// openspec/changes/archive/2026-12-23-agent-watch: what may be recorded of them, what they look like at a
 // time, which steps a request may take, and whom a question goes to first.
 //
 // A watcher's name, lane and folder are what the agent says it is: unchecked labels, for

@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// wait_for_activity and the server as a watcher (Issue #361, openspec/changes/agent-watch
+// wait_for_activity and the server as a watcher (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-wait.md).
 
 // watchServer is a server that lists the group watch.

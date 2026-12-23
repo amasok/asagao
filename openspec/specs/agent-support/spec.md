@@ -2,7 +2,7 @@
 
 ## Purpose
 Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_context`)、書き込みを試す `--dry-run`、MCP の道具の組 (`--tools`、既定は core だけ) と道具名の接頭辞、instructions・定型プロンプト・`agent-guide` で伝える使い方とその大きさの上限、何も送らない形 (`--pull-only`)、変更や承認の結果を外から読み・待つ入り口 (`task changes`・`watch`。プロジェクトや、タスクを参照で並べたローカルのプロジェクトで絞れる)、TUI に開く先を知らせる `open_in_tui`。
-道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
+道具ごとの読み書きの中身や、書き込みの許可 (`--allow-write`・承認) の細部、組 `watch` の道具で待つことと頼みごとに答えること (agent-watch) は扱わない (それぞれの領域が持つ)。主な実装は `internal/repoctx`・`internal/cli` (dryrun.go・agentguide.go)・`internal/mcpserver` (server.go・toolgroups.go・toolnames.go・agent.go)。
 
 ## Requirements
 
@@ -495,7 +495,7 @@ MCP の道具 `open_in_tui` は、`task`・`project`・`view` か `approval` (�
 - **THEN** `delivered: false`・`reason: "not_running"` が返り、`prj-billing` の TUI には何も届かない
 
 ### Requirement: MCP の道具を組に分けて既定では core だけを出す
-MCP サーバーのすべての道具は、ちょうど 1 つの組 (core・project・local・template・time・tag・view・agent_chat・inbox・attachment・comment_edit・github・outbox・goal) に入らなければならない (MUST)。組の表は `internal/mcpserver` の 1 か所に置き、登録した道具が表に無ければテストが失敗する。`asagao mcp` は、`--tools` (くり返しても `,` でつないでもよい) か config.toml の `[mcp] tools` に書いた組と道具だけを一覧に出す (`--allow-write` に書いた書き込みの道具は組によらず足す)。`--tools` があれば設定は使わない。どちらも無ければ core の組だけを出す。`all` はすべての組。知らない名前・空の値・`--tool-prefix` の付いた名前・無くした道具の名前では起動しない (終了コード 1)。
+MCP サーバーのすべての道具は、ちょうど 1 つの組 (core・project・local・template・time・tag・view・agent_chat・inbox・attachment・comment_edit・github・outbox・goal・watch) に入らなければならない (MUST)。組の表は `internal/mcpserver` の 1 か所に置き、登録した道具が表に無ければテストが失敗する。`asagao mcp` は、`--tools` (くり返しか `,` 区切り) か config.toml の `[mcp] tools` に書いた組と道具だけを一覧に出す (`--allow-write` に書いた書き込みの道具は組によらず足す)。`--tools` があれば設定は使わない。どちらも無ければ core の組だけを出す。`all` はすべての組。知らない名前・空の値・`--tool-prefix` の付いた名前・無くした道具の名前では起動しない (終了コード 1)。
 根拠: 実装で書く (design.md 1・2 章)
 
 #### Scenario: 何も書かずに起動する
@@ -513,6 +513,10 @@ MCP サーバーのすべての道具は、ちょうど 1 つの組 (core・proj
 #### Scenario: 道具を足して組を決めない
 - **WHEN** 新しい道具を登録し、組の表に書かない
 - **THEN** テストが失敗する
+
+#### Scenario: 見張りの道具は既定では出ない
+- **WHEN** `--tools` も `[mcp] tools` も無く起動する
+- **THEN** 一覧に `wait_for_activity` は無く、`--tools core,watch` で起動すると `wait_for_activity`・`take_agent_request`・`answer_agent_request` が加わる
 
 ### Requirement: 出していない道具を呼ばれたら断る
 MCP サーバーは、登録したうえで組で出していない道具を名前で呼ばれたら、何もせずに断らなければならない (MUST)。`--pull-only`・承認必須・`--allow-write` の断りが当たる呼び出しは、今の断りを先に返す。組の断りは道具のエラー (`tool_not_listed`) で、その道具の組と、利用者に `--tools` か `[mcp] tools` で足してもらえることを言い、エージェントが自分で設定を変えないよう書く。Asana・GitHub に書く道具なら書き込みの記録に断った行を書く。`write_batch` の中の書き込み (set_parent など) は組で断らない (許可は `--allow-write` が決める)。`--allow-write` に書いた書き込みの道具は、組によらず一覧に出す。
