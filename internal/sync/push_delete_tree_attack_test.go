@@ -66,7 +66,7 @@ func TestAttackPushDeleteWaitsInAFiveLevelTree(t *testing.T) {
 		if del := e.deleteOf("t1"); !e.has("z") || del == nil || del.LastError == "" {
 			e.t.Fatalf("Asana has z: %v, delete = %+v", e.has("z"), del)
 		}
-		if n := e.reads(); n > 5 {
+		if n := e.reads(); n > 6 { // t1, and the subtasks of t1, a, b, x and y
 			e.t.Errorf("%d requests", n)
 		}
 	})
@@ -79,7 +79,7 @@ func TestAttackPushDeleteEndsWhenAsanaGoesRound(t *testing.T) {
 		e.deleteThenFailedMove("d")
 		e.must(push())
 		e.wantDeleteSent()
-		if n := e.reads(); n > 3 {
+		if n := e.reads(); n > 4 { // t1, and the subtasks of t1, a and b
 			e.t.Errorf("%d requests", n)
 		}
 	})

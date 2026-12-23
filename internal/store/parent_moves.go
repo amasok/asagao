@@ -397,13 +397,45 @@ func setParentSent(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	if taskCacheStr(ctx, tx, op.TaskGID, "parent_gid") == shown {
+	if taskCacheStr(ctx, tx, op.TaskGID, "parent_gid") != shown {
+		if err := setParent(ctx, tx, op.TaskGID, shown); err != nil {
+			return err
+		}
+		if err := placeSubtask(ctx, tx, op.TaskGID, shown, insertPosition(place.InsertBefore, place.InsertAfter)); err != nil {
+			return err
+		}
+	}
+	return checkQueuedDeletes(ctx, tx, op.TaskGID)
+}
+
+// checkQueuedDeletes has the queued deletes ask Asana first whether subtask, just put where
+// it is, is under their task (checkBeforeDelete), when the cache cannot say: the user was
+// not told that it is, as they are when it can (refuseDeleted).
+func checkQueuedDeletes(ctx context.Context, tx *sql.Tx, subtask string) error {
+	if IsLocalGID(subtask) {
 		return nil
 	}
-	if err := setParent(ctx, tx, op.TaskGID, shown); err != nil {
+	deletes, err := opsWhere(ctx, tx, nil, "kind = ? AND state <> ?", OpDeleteTask, outbox.StateSent)
+	if err != nil || len(deletes) == 0 {
 		return err
 	}
-	return placeSubtask(ctx, tx, op.TaskGID, shown, insertPosition(place.InsertBefore, place.InsertAfter))
+	m, err := readParentMoves(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, d := range deletes {
+		if d.TaskGID == subtask {
+			continue
+		}
+		if w, err := m.under(ctx, tx, m.from, subtask, d.TaskGID); err != nil {
+			return err
+		} else if w.unsure {
+			if err := checkBeforeDelete(ctx, tx, d.ID, subtask); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // withdrawnDeletesTx are the deletes taken back (withdrawDelete) by what tx dropped since

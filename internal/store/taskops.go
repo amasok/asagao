@@ -361,8 +361,10 @@ func (s *Store) SetParentLocal(ctx context.Context, gid, parent string, pos Posi
 			if op.ID == 0 {
 				return nil
 			}
-			err := dropQueued(ctx, tx, op.ID)
-			return err
+			if err := dropQueued(ctx, tx, op.ID); err != nil {
+				return err
+			}
+			return checkQueuedDeletes(ctx, tx, gid)
 		}
 		// Without a place, Asana puts it last, as the cache does with a place not known.
 		if err := placeSubtask(ctx, tx, gid, parent, pos); err != nil {

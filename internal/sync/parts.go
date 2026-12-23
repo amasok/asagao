@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync/atomic"
 	"time"
+
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Pusher sends the outbox to Asana (Push). Make one with Syncer.Pusher, or set its fields.
@@ -20,7 +22,8 @@ type Pusher struct {
 	Key ApprovalKey
 	// accountOK is shared with the Syncer the Pusher was made from (nil: asked each time).
 	accountOK *atomic.Bool
-	tree      treeReads
+	// withdrawn are the deletes taken back, not in the push's result yet (whyDeleteWaits).
+	withdrawn []readmodel.Discard
 }
 
 // Puller brings the cache up to date (Run, OpenProject, FetchCompleted). Pusher, which Run

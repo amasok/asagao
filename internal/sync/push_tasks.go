@@ -381,7 +381,6 @@ func (s *Pusher) pushSetParent(ctx context.Context, op outbox.Op, p outbox.SetPa
 	if err != nil {
 		return err
 	}
-	s.tree.parents = nil // (whatever the answer: it may have arrived)
 	if err := s.API.SetParent(ctx, task, parent, pos); err != nil {
 		return err
 	}

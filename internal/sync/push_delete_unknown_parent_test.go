@@ -29,6 +29,8 @@ type treeEnv struct {
 	parents map[string]string // the tasks Asana has, and their parents
 	// fail answers "METHOD /path" with a status (-1: the connection drops)
 	fail map[string]int
+	// onRead runs while a task is read (nil: nothing)
+	onRead func(gid string)
 }
 
 func newTreeEnv(t *testing.T) *treeEnv {
@@ -55,17 +57,33 @@ func newTreeEnv(t *testing.T) *treeEnv {
 			f(w, r, gid)
 		})
 	}
-	handle("GET /tasks/{gid}", func(w http.ResponseWriter, _ *http.Request, gid string) {
-		parent, subtasks := "null", 0
+	under := func(gid string) (subs []string) {
+		for g, p := range e.parents {
+			if p == gid {
+				subs = append(subs, g)
+			}
+		}
+		return subs
+	}
+	taskJSON := func(gid string) string {
+		parent := "null"
 		if p := e.parents[gid]; p != "" {
 			parent = fmt.Sprintf(`{"gid":%q,"name":%q}`, p, p)
 		}
-		for _, p := range e.parents {
-			if p == gid {
-				subtasks++
-			}
+		return fmt.Sprintf(`{"gid":%q,"name":%q,"parent":%s,"num_subtasks":%d,"workspace":{"gid":"w1"}}`, gid, gid, parent, len(under(gid)))
+	}
+	handle("GET /tasks/{gid}", func(w http.ResponseWriter, r *http.Request, gid string) {
+		if e.onRead != nil {
+			e.onRead(gid)
 		}
-		fakeasana.WriteData(w, fmt.Sprintf(`{"gid":%q,"name":%q,"parent":%s,"num_subtasks":%d,"workspace":{"gid":"w1"}}`, gid, gid, parent, subtasks))
+		fakeasana.WriteData(w, taskJSON(gid))
+	})
+	handle("GET /tasks/{gid}/subtasks", func(w http.ResponseWriter, _ *http.Request, gid string) {
+		var subs []string
+		for _, g := range under(gid) {
+			subs = append(subs, taskJSON(g))
+		}
+		fakeasana.WriteData(w, "["+strings.Join(subs, ",")+"]")
 	})
 	handle("POST /tasks/{gid}/setParent", func(w http.ResponseWriter, r *http.Request, gid string) {
 		e.parents[gid], _ = fakeasana.Body(r)["parent"].(string)
@@ -211,7 +229,7 @@ func TestPushDeleteDoesNotWaitForAnotherTree(t *testing.T) {
 		e.must(push())
 		e.wantDeleteSent()
 	})
-	// nor when Asana does not let u be read: what is under t1, which it does, could be
+	// nor when Asana does not let u be read
 	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
 		eachTreePush(t, fmt.Sprint(status), func(e *treeEnv, push func() error) {
 			e.setFail("GET /tasks/u", status)
@@ -225,7 +243,7 @@ func TestPushDeleteDoesNotWaitForAnotherTree(t *testing.T) {
 // Asana cannot be asked: the delete waits, and the next push asks again.
 func TestPushDeleteWaitsWhenAsanaCannotBeAsked(t *testing.T) {
 	for _, status := range []int{-1, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadRequest} {
-		for _, at := range []string{"t1", "d", "u"} {
+		for _, at := range []string{"t1", "t1/subtasks", "a/subtasks"} {
 			eachTreePush(t, fmt.Sprint(at, status), func(e *treeEnv, push func() error) {
 				e.deleteThenFailedMove("d")
 				_, err := e.st.AddCommentLocal(context.Background(), "b", "x", store.UserRef{GID: "me"}, now)
@@ -248,8 +266,8 @@ func TestPushDeleteWaitsWhenAsanaCannotBeAsked(t *testing.T) {
 	}
 }
 
-// What is asked in one push is bounded, and a task without subtasks in Asana is deleted
-// after one request, however many moves there are.
+// What is asked for a delete does not depend on how many moves there are: a delete is not
+// held by many of other trees, push after push.
 func TestPushDeleteAsksABoundedNumberOfTimes(t *testing.T) {
 	setup := func(t *testing.T) *treeEnv {
 		e := newTreeEnv(t)
@@ -268,13 +286,50 @@ func TestPushDeleteAsksABoundedNumberOfTimes(t *testing.T) {
 		deleteT1(t, e.st)
 		return e
 	}
-	t.Run("too many", func(t *testing.T) {
+	t.Run("many moves", func(t *testing.T) {
 		e := setup(t)
 		pushOnce(t, e.s)
-		e.wantDeleteWaits()
-		if n := e.reads(); n > maxTreeReads {
+		e.wantDeleteSent()
+		if n := e.reads(); n != 4 { // t1, and the subtasks of t1, a and b
 			t.Errorf("%d requests", n)
 		}
+	})
+	large := func(e *treeEnv) {
+		for i := range maxTreeReads {
+			e.add(fmt.Sprintf("k%d", i), "t1")
+			e.add(fmt.Sprintf("l%d", i), fmt.Sprintf("k%d", i))
+		}
+	}
+	t.Run("many moves and a large tree", func(t *testing.T) {
+		e := setup(t)
+		large(e)
+		pushOnce(t, e.s)
+		e.wantDeleteWaits()
+		if n := e.reads(); n > 2*maxTreeReads {
+			t.Errorf("%d requests", n)
+		}
+	})
+	t.Run("a large tree", func(t *testing.T) {
+		e := newTreeEnv(t)
+		large(e)
+		e.deleteThenFailedMove("c")
+		pushOnce(t, e.s)
+		e.wantDeleteWaits()
+		e.must(e.st.RetryOp(context.Background(), opOf(t, e.st, outbox.KindSetParent).ID))
+		pushOnce(t, e.s)
+		pushOnce(t, e.s)
+		e.wantDeleteSent()
+	})
+	t.Run("a large tree, a move of another", func(t *testing.T) {
+		e := newTreeEnv(t)
+		large(e)
+		e.deleteThenFailedMove("d")
+		e.setFail("GET /tasks/u", http.StatusForbidden) // up from d, not known
+		pushOnce(t, e.s)
+		e.wantDeleteWaits()
+		e.setFail("GET /tasks/u", 0)
+		pushOnce(t, e.s)
+		e.wantDeleteSent()
 	})
 	t.Run("no subtasks", func(t *testing.T) {
 		e := setup(t)
@@ -296,10 +351,10 @@ func TestPushTakesBackTheDeleteOfADeepSubtask(t *testing.T) {
 		ctx := context.Background()
 		e.deleteThenFailedMove("c")
 		e.must(e.st.DiscardOp(ctx, opOf(e.t, e.st, outbox.KindSetParent).ID))
-		e.setFail("GET /tasks/a", http.StatusInternalServerError)
+		e.setFail("GET /tasks/a/subtasks", http.StatusInternalServerError)
 		e.must(push())
 		e.wantDeleteWaits()
-		e.setFail("GET /tasks/a", 0)
+		e.setFail("GET /tasks/a/subtasks", 0)
 		e.must(push())
 		if !e.has("c") || opOf(e.t, e.st, outbox.KindDeleteTask) != nil {
 			e.t.Fatal("the delete was sent, or is still queued")
@@ -313,6 +368,78 @@ func TestPushTakesBackTheDeleteOfADeepSubtask(t *testing.T) {
 		e.must(push())
 		e.wantDeleteSent()
 	})
+}
+
+// c is moved out while Asana is asked about d: the delete waits for it too.
+func TestPushDeleteWaitsForAMoveMadeWhileAsking(t *testing.T) {
+	eachTreePush(t, "", func(e *treeEnv, push func() error) {
+		e.deleteThenFailedMove("d")
+		moved := false
+		e.onRead = func(string) {
+			if !moved {
+				moved = true
+				if err := e.st.SetParentLocal(context.Background(), "c", "", store.Position{}, now); err != nil {
+					e.t.Error(err)
+				}
+			}
+		}
+		e.must(push())
+		if !moved || !e.has("c") {
+			e.t.Fatalf("moved: %v, Asana has c: %v", moved, e.has("c"))
+		}
+		e.must(push())
+		pushOnce(e.t, e.s)
+		pushOnce(e.t, e.s)
+		e.wantDeleteSent()
+		if !e.has("c") {
+			e.t.Error("c went with t1")
+		}
+	})
+}
+
+// The user puts c back by hand, or in a place under a, which the cache cannot tell is in
+// the tree of t1: nobody said it would go with it, so the delete is taken back.
+func TestPushTakesBackTheDeleteWhenPutBackByHand(t *testing.T) {
+	for _, to := range []string{"b", "e"} {
+		eachTreePush(t, to, func(e *treeEnv, push func() error) {
+			e.add("e", "a")
+			e.cache("e", "a")
+			setParentOf(e.t, e.st, "c", "")
+			deleteT1(e.t, e.st)
+			setParentOf(e.t, e.st, "c", to)
+			for range 2 {
+				e.must(push())
+			}
+			if !e.has("c") || opOf(e.t, e.st, outbox.KindDeleteTask) != nil {
+				e.t.Fatalf("Asana has c: %v, left %+v", e.has("c"), opOf(e.t, e.st, outbox.KindDeleteTask))
+			}
+			ds, err := e.st.PendingDiscards(context.Background())
+			if err != nil || !slices.ContainsFunc(ds, func(d readmodel.Discard) bool { return d.TaskGID == "t1" && d.Withdrawn() }) {
+				e.t.Errorf("told: %+v %v", ds, err)
+			}
+		})
+	}
+}
+
+// The user discards the delete while Asana is asked: the push goes on.
+func TestPushGoesOnWhenTheDeleteIsDiscardedWhileAsking(t *testing.T) {
+	e := newTreeEnv(t)
+	ctx := context.Background()
+	e.deleteThenFailedMove("c")
+	e.must(e.st.DiscardOp(ctx, opOf(t, e.st, outbox.KindSetParent).ID))
+	del := opOf(t, e.st, outbox.KindDeleteTask).ID
+	setParentOf(t, e.st, "d", "")
+	e.onRead = func(gid string) {
+		if gid == "t1" {
+			if err := e.st.DiscardOp(ctx, del); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	pushOnce(t, e.s)
+	if left, _ := e.st.ListOps(ctx); len(left) != 0 || !e.has("t1") {
+		t.Errorf("left: %+v, Asana has t1: %v", left, e.has("t1"))
+	}
 }
 
 // The same for the subtask of another tree: the delete goes.
