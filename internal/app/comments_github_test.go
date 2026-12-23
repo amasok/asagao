@@ -192,10 +192,10 @@ func TestGitHubCommentSignatureShown(t *testing.T) {
 	yes := func(string) error { return nil }
 	for _, text := range []string{"LGTM\n\n<!--", "<details><summary>x</summary>", "```\nx"} {
 		for _, by := range []string{desk.ByCLIAgent, "mcp:claude"} {
-			if _, err := comments(by).Plan(ctx, "gh:PVTI_1", text); !errors.Is(err, app.ErrGitHubCommentHides) {
+			if _, err := comments(by).Plan(ctx, "gh:PVTI_1", text); !errors.Is(err, app.ErrGitHubSignHidden) {
 				t.Errorf("%s: plan of %q: %v", by, text, err)
 			}
-			if _, err := comments(by).Add(ctx, "gh:PVTI_1", text, yes); !errors.Is(err, app.ErrGitHubCommentHides) {
+			if _, err := comments(by).Add(ctx, "gh:PVTI_1", text, yes); !errors.Is(err, app.ErrGitHubSignHidden) {
 				t.Errorf("%s: %q: %v", by, text, err)
 			}
 		}

@@ -46,7 +46,7 @@ func RefusalCode(err error) string {
 	case errors.Is(err, readmodel.ErrAmbiguous), errors.Is(err, readmodel.ErrSectionWithoutProject),
 		errors.Is(err, outbox.ErrNotAsanaInOutbox), errors.Is(err, ErrGitHubBadValue),
 		errors.Is(err, outbox.ErrGitHubCommentEmpty), errors.Is(err, outbox.ErrGitHubCommentControl),
-		errors.Is(err, readmodel.ErrGitHubDraftComment), errors.Is(err, ErrGitHubCommentItem), errors.Is(err, ErrGitHubCommentHides),
+		errors.Is(err, readmodel.ErrGitHubDraftComment), errors.Is(err, ErrGitHubCommentItem), errors.Is(err, ErrGitHubSignHidden),
 		errors.Is(err, ErrGitHubUnknownField), errors.Is(err, ErrGitHubUnknownOption), errors.Is(err, ErrGitHubFieldNotKind):
 		return audit.ReasonInvalidArgument
 	}
