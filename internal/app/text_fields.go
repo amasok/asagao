@@ -16,6 +16,8 @@ var (
 	tFieldNamed          = i18n.New("「%s」: %w", "\"%s\": %w")
 	tFieldBothSetAppend  = i18n.New("「%s」は custom_fields と append_custom_fields の両方にあります", "\"%s\" is in both custom_fields and append_custom_fields")
 	tAppendSeparator     = i18n.New("追記の区切り %q は使えません（%s か %s）", "the separator %q cannot be used (%s or %s)")
+	tSeparatorAlone      = i18n.New("append_separator: append_custom_fields と一緒に渡してください (足す文字列の区切りです)", "append_separator: pass it with append_custom_fields (it is the separator of the texts appended)")
+	tSeparatorEmpty      = i18n.New("append_separator が空です: space か newline を渡すか、空白にするなら外してください", "append_separator is empty: pass space or newline, or leave it out for a space")
 	tConfirmEmpty        = i18n.New("確認札が空です: %w", "the confirmation is empty: %w")
 
 	// types and custom types (kind.go)

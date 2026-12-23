@@ -48,7 +48,7 @@ var (
 	tStartOpenedView = i18n.New("%s を開き、ビュー「%s」を当てました", "Opened %s with view “%s”")
 	tStartViewLeft   = i18n.New("（見つからないものを外しました: %s）", " (left out what is not found: %s)")
 	tStartWaiting    = i18n.New("「%s」が見つかりません。同期のあとにもう一度探します", "“%s” is not found: it is looked for again after the sync")
-	tStartNoProject  = i18n.New("プロジェクト「%s」が見つかりません。%s で開きました", "Project “%s” is not found: opened %s")
+	tStartNoProject  = i18n.New("プロジェクト「%s」が見つかりません。%sで開きました", "Project “%s” is not found: opened %s")
 	tStartCacheOnly  = i18n.New("（同期できなかったため、キャッシュにあるものだけを探しました）", " (the sync failed: only the cache was looked in)")
 	tStartAmbiguous  = i18n.New("「%s」に当たるプロジェクトが %d つあります: %s。gid で書いてください (asagao project list --all)",
 		"%[2]d projects match “%[1]s”: %[3]s. Give its gid (asagao project list --all)")
@@ -57,7 +57,7 @@ var (
 	tStartViewGitHub    = i18n.New("%s は GitHub の Project なので、名前付きビューを当てられません。ビューなしで開きました", "%s is a GitHub Project, which has no named views: opened without a view")
 	tStartViewFailed    = i18n.New("ビューを読み込めませんでした: %s。ビューなしで開きました", "Could not read the views: %s. Opened without a view")
 	tStartViewNoProject = i18n.New("ビュー「%s」を当てるプロジェクトを開けなかったため、ビューなしで開きました", "No project was opened to apply view “%s” in: opened without a view")
-	tStartNoTask        = i18n.New("タスク %s がキャッシュにありません。%s で開きました", "Task %s is not in the cache: opened %s")
+	tStartNoTask        = i18n.New("タスク %s がキャッシュにありません。%sで開きました", "Task %s is not in the cache: opened %s")
 	tStartJoinNotes     = i18n.New(" ", " ")
 	tStartAfterStatus   = i18n.New(" · ", " · ")
 )
@@ -179,7 +179,7 @@ func (m *Model) onStartTaskRead(msg startTaskReadMsg) tea.Cmd {
 
 // startStop drops the start (a key or a click came first).
 func (m *Model) startStop(msg tea.Msg) {
-	if m.start == nil {
+	if m.start == nil || m.keysWin { // (closing the notice of the keys is not moving)
 		return
 	}
 	switch msg.(type) {

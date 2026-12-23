@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/wire"
@@ -33,6 +34,16 @@ func onStore(st localStore, d Deps) Deps {
 		})
 	}
 	testStores.Store(d.App, st)
+	if d.Keymap == settings.KeymapVerbs { // (told already that the keys changed: keysnotice_test.go has its own start)
+		if s, ok := st.(interface {
+			LayoutState(context.Context) (string, error)
+			SetLayoutState(context.Context, string) error
+		}); ok {
+			if v, err := s.LayoutState(context.Background()); err == nil && v == "" {
+				_ = s.SetLayoutState(context.Background(), `{"keys_notice":true}`)
+			}
+		}
+	}
 	return d
 }
 

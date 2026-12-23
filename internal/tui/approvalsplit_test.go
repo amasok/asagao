@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
@@ -114,7 +115,7 @@ func TestApprovalSplitScreens(t *testing.T) {
 	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	s := h.screen()
-	for _, want := range []string{"┃ ログイン画面の文言を直す", "┃   mcp:claude · ", "│ 転居届を出す", "変更の中身  ログイン画面の文言を直す",
+	for _, want := range []string{"┃ due_on, name, notes: ログイン画面の文言を直す", "┃   mcp:claude · ", "│ due_on: 転居届を出す", "変更の中身  due_on, name, notes: ログイン画面の文言を直す",
 		"3 か所", "名前    ソファを買う → ログイン画面の文言を直す", "説明    1 行けずる ・ 3 行足す", "+ ボタンの文言は「送信」から「ログイン」に直す。",
 		"J/K 中身を送る"} {
 		if !strings.Contains(s, want) {
@@ -396,6 +397,11 @@ func TestApprovalDiffNoColor(t *testing.T) {
 	got = ansi.Strip(strings.Join(h.m.changeLines([]fieldChange{{label: "名前", before: "", after: "新しい"}, {label: "期日", before: "a → b", after: "c"}}, 100), "\n"))
 	if !strings.Contains(got, "名前    （なし） → ") || !strings.Contains(got, "- a → b") || !strings.Contains(got, "+ c") {
 		t.Errorf("none, or an arrow of its own:\n%s", got)
+	}
+	h.m.lang = i18n.En // (one line is not "1 lines")
+	got = ansi.Strip(strings.Join(h.m.changeLines([]fieldChange{{label: "Notes", before: "a\nb", after: "a\nc\nd"}}, 100), "\n"))
+	if !strings.Contains(got, "1 line removed · 2 added") {
+		t.Errorf("the count of one line:\n%s", got)
 	}
 }
 

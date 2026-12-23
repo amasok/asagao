@@ -356,7 +356,7 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 		m.forgetPreviews()
 		m.apv.screen, m.apv.queue = nil, nil
 	}
-	m.overlay = overlayNone
+	m.overlay, m.askWin = overlayNone, nil
 	by := ""
 	if a.isAgent && byKey {
 		by = ansi.Truncate(termsafe.String(a.agent), arriveFromWidth, "…")
@@ -450,9 +450,11 @@ func (m *Model) actionShortcuts(id string) []string {
 // and asked about once it closes. An input opened empty counts (moving closes it).
 func (m *Model) composing() bool {
 	switch {
+	case m.keysWin: // (nothing written, but it is read first: keysnotice.go)
+		return true
 	case m.prompt.mode != promptNone, m.search.active, m.picker != nil, m.bulkAsk != nil:
 		return true
-	case m.act != nil, m.secMove != nil, m.sendAfterEdit != nil:
+	case m.act != nil, m.secMove != nil, m.sendAfterEdit != nil, m.askWin != nil:
 		return true
 	case m.arrive.askFor != nil, m.editorOpen, m.wk != nil:
 		return true
@@ -462,7 +464,10 @@ func (m *Model) composing() bool {
 		return true
 	case m.showing(overlayAsk):
 		return true // (closing it stops the question and drops its answer)
-	case m.showing(overlayProposals) && m.proposals.confirm, m.showing(overlayChatList) && m.chatList.confirm:
+	case m.showing(overlayHelp) && (m.helpFrom == overlayAsk || m.helpFrom == overlayProposals):
+		return true // (the help goes back to it)
+	case m.showing(overlayProposals) && (m.proposals.confirm || m.verbs()), // (what was written again and marked)
+		m.showing(overlayChatList) && (m.chatList.confirm || m.waiting.ask != nil || m.chatList.finding):
 		return true
 	case m.localShown() && m.anchorView.space:
 		return true

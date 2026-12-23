@@ -7,7 +7,7 @@
 | 領域 | 概要 | 要件数 |
 |---|---|---|
 | [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 46 |
-| [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ… | 15 |
+| [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
@@ -15,24 +15,25 @@
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
 | [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 90 |
-| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 80 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 93 |
+| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 83 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 13 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
-| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 52 |
+| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 53 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 13 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
-| [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 8 |
-| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290・#306)。ボードの列幅 (段階と自動)… | 23 |
+| [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 10 |
+| [tui-keys](specs/tui-keys/spec.md) | TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面でも同じキーで動き、値や行き先は重ねた窓で選ぶこと、消す・上書きするキーは確かめてから… | 10 |
+| [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290・#306)。ボードの列幅 (段階と自動)… | 25 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 18 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 10 |
-| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 35 |
-| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 54 |
+| [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 41 |
+| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 56 |
 
 ## agent-support — agent-support Specification
 
@@ -89,7 +90,7 @@ Claude Code などの AI エージェントが asagao を使うときの入り�
 
 ## ask-agent — ask-agent Specification
 
-TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) に聞き、続けて聞ける会話としてこのコンピューターに残す (30 日・件数の上限で消える)。 答えは表示するだけで、利用者が選んで確かめたときだけ、答えをローカルの会話に下書きとして置くか、答えの案をローカルのサブタスク・メモとして作る。 Asana には何も送らず (送るのはローカルのものを送るいつもの操作)、エージェントを動かす仕組みそのもの (トークンを外す・上限・止める) は `internal/agentask` が担う。
+TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[agent]` のエージェント (コマンドか共有フォルダ) に聞き、続けて聞ける会話としてこのコンピューターに残す (30 日・件数の上限で消える)。 答えは表示するだけで、利用者が選んで確かめたときだけ、答えをローカルの会話に下書きとして置くか、答えの案をローカルのサブタスク・メモとして作る。 Asana には何も送らず (送るのはローカルのものを送るいつもの操作)、エージェントを動かす仕組みそのもの (トークンを外す・上限・止める) は `internal/agentask` が担う。
 
 - 質問とタスクの中身を 1 つの文章にまとめる
 - 設定のコマンドで答えを受け取る
@@ -106,6 +107,8 @@ TUI・CLI・MCP から、タスク・木・プロジェクトの中身と質問�
 - 答えの案を、人が選んで確かめてからローカルに作る
 - 会話を CLI と MCP から扱う
 - MCP から保存した会話の案を作る
+- 印を付けたタスクについて質問できる
+- エージェントに頼む窓は enter まで何も渡さない
 
 詳細: [specs/ask-agent/spec.md](specs/ask-agent/spec.md)
 
@@ -242,7 +245,7 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 
 ## local-tasks — local-tasks (ローカルだけのプロジェクトとタスク)
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と、参照で並べた先のローカルのプロジェクト (`local_project_gids`、Issue #319) と、承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、コメントの行が指すローカルのコメント (`comment_gid`)、ローカルのコメントと会話の発言を直せる人・消せる人 (書いた本人と TUI。うっかりを防ぐもので、名乗った名前は確かめない。Issue #324)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `m u`、`classic` では `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、`verbs` では見たと決めたときに既読にすること、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と、参照で並べた先のローカルのプロジェクト (`local_project_gids`、Issue #319) と、承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、コメントの行が指すローカルのコメント (`comment_gid`)、ローカルのコメントと会話の発言を直せる人・消せる人 (書いた本人と TUI。うっかりを防ぐもので、名乗った名前は確かめない。Issue #324)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282) と、人だけが付ける「返事は不要」の印 (Issue #326)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
 
 - ローカルのデータの置き場所と ID
 - ローカルはオフラインでもログインなしでも使える
@@ -334,6 +337,9 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - TUI は直せないコメントに書き直しを出さない
 - MCP の mine は自分のコメントだけ
 - コメントの行にコメントの gid を載せる
+- ローカルの動きは見たと決めたときに既読にする
+- 返事は不要の印は人だけが付ける
+- ⌂ 進み具合の開き方
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
@@ -375,6 +381,9 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - 古い形のコメントと status update は送る前に直す
 - タスクの削除
 - タスクの削除の送信
+- 外へ移したサブタスクを待つ削除
+- サブタスクが戻る削除の取りやめ
+- 食い違う付け替えと削除の待ち
 - 親タスクの付け替え
 - オフラインで作った親への付け替え
 - セクションの中の位置
@@ -530,7 +539,7 @@ Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Mar
 
 ## sync-pull — sync-pull (同期: 取り込み)
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 - 同期は送ってから取り込む
 - アカウントが変わったら何もしない
@@ -584,6 +593,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 - 参照したタスクのプロジェクトも同期する
 - 参照で並べたタスクの変更も記録する
 - Asana の変更の記録に並べた先のローカルのプロジェクトを載せる
+- プロジェクトのタスクを合わせた時刻を出す
 
 詳細: [specs/sync-pull/spec.md](specs/sync-pull/spec.md)
 
@@ -642,7 +652,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 
 ## tui-bulk-edit — tui-bulk-edit (TUI のまとめて操作)
 
-TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集」にあたる。印の付け方 (`V`・`J`/`K`・`ctrl+v`・`*`)、「フィールドを編集」(space `$`)、グループ分け中の `m`、確かめ (y/n) と 1 件ずつ outbox に積む流れを書く。今の実装は `internal/tui` (bulk.go、bulkedit.go、grouping.go) と、書き込みの守り (`internal/store` の customfields.go、tags.go)。Issue #100 の変更 (openspec/changes/archive/2026-12-01-bulk-edit-fields) で足した。
+TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集」にあたる。印の付け方 (`V`・`*`・`shift+↓`、`classic` では `J`/`K`・`ctrl+v` も)、「項目を変える」窓 (`s`、`classic` では space `$`)、グループ分け中の `m`、今の値とこれからの値を並べる確かめ、まとめて消すこと、 1 件ずつ outbox に積む流れを書く。今の実装は `internal/tui` (bulk.go、bulkedit.go、grouping.go) と、書き込みの守り (`internal/store` の customfields.go、tags.go)。Issue #100 の変更 (openspec/changes/archive/2026-12-01-bulk-edit-fields) で足した。
 
 - まとめて「フィールドを編集」する
 - 印がないときの「フィールドを編集」
@@ -652,12 +662,31 @@ TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタ
 - 複数選択のフィールドは選んだ値に置き換える
 - グループ分け中の m は基準の値を変える
 - 範囲とグループで印を付ける
+- まとめての確かめは今の値とこれからの値を並べる
+- 印の付いたものをまとめて消す
 
 詳細: [specs/tui-bulk-edit/spec.md](specs/tui-bulk-edit/spec.md)
 
+## tui-keys — tui-keys Specification
+
+TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面でも同じキーで動き、値や行き先は重ねた窓で選ぶこと、消す・上書きするキーは確かめてから動くこと、下の案内の数、詳細のタブ、利用者の `[keys]` が既定に勝つこと、前のキー (`[ui] keymap = "classic"`) に戻せることと変わったことの知らせを担う。 それぞれの操作が何を書き込むか (write-flow・tui-bulk-edit・local-tasks)、一覧やカードの見た目 (tui-layout)、待っているものの中身 (write-approval)、頼む窓が渡す材料 (ask-agent) は扱わない。 今の実装は `internal/tui` の `verbkeys.go`・`keymap.go`・`spacewindow.go`・`verbhints.go`・`keysnotice.go`。
+
+- 同じ動詞は同じキーで動く
+- 今までの操作を 1 つも失わない
+- 窓を重ねて選ぶ
+- 消す・上書きするキーは確かめてから動く
+- 今までのキーに戻せる
+- keys の上書きは既定のキーに勝つ
+- キーが変わったことを知らせる
+- 下の案内は 6 個まで
+- 詳細をタブに分ける
+- サイドバーで選んだプロジェクトの概要を右に出す
+
+詳細: [specs/tui-keys/spec.md](specs/tui-keys/spec.md)
+
 ## tui-layout — tui-layout Specification
 
-TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290・#306)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードとプロジェクトのリストの行に出す項目の選択と並べ替え (`"` の一覧、キーとマウスのドラッグ、プロジェクトごと)、リストの行の列、リストの詳細ペインを隠すことと、それらを覚えること、一覧だけを一時的に全画面にすること (`Z`、覚えない) を担う。一覧の行を左の帯と札の付いた 2 行の項目で描くこと (`'` で 1 行に戻す)、送信待ち・受信箱・活動などの一覧の見せ方、カードとリストの行の色分け (担当者・期日の色、タグの札、種類の枠、`◆`・承認の印の色、色の無い端末での出し方) もここで決める。タスクのデータそのものや、ビューに列を保存すること (project-views)、承認待ちの中身の見せ方 (write-approval) は扱わない。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`・`view.go`・`write.go` (送信待ち)。
+TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290・#306)。ボードの列幅 (段階と自動)、枠付きのカードと 1 行の表示、カードとプロジェクトのリストの行に出す項目の選択と並べ替え (`v p` の窓、`classic` では `"` の一覧。キーとマウスのドラッグ、プロジェクトごと)、リストの行の列、リストの詳細ペインを隠すことと、それらを覚えること、一覧だけを一時的に全画面にすること (`v z`、`classic` では `Z`。覚えない) を担う。一覧の行を左の帯と札の付いた 2 行の項目で描くこと (`v l`、`classic` では `'` で 1 行に戻す)、送信待ち・受信箱・活動などの一覧の見せ方、カードとリストの行の色分け (担当者・期日の色、タグの札、種類の枠、`◆`・承認の印の色、色の無い端末での出し方) もここで決める。`verbs` の配色・窓の形・行の札 (Issue #326) も含み、キーの決め方は tui-keys が受け持つ。タスクのデータそのものや、ビューに列を保存すること (project-views)、承認待ちの中身の見せ方 (write-approval) は扱わない。今の実装は `internal/tui/board.go`・`boardcard.go`・`cardfields.go`・`layout.go`・`view.go`・`write.go` (送信待ち)。
 
 - ボードの列幅を段階で変える
 - リストの詳細ペインを隠す
@@ -682,6 +711,8 @@ TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue
 - 色の無い端末で件と札を見分ける
 - ほかの一覧の画面を同じ見た目にする
 - 一覧だけを一時的に全画面にする
+- verbs の色と窓
+- verbs の行の札
 
 詳細: [specs/tui-layout/spec.md](specs/tui-layout/spec.md)
 
@@ -740,7 +771,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## write-approval — write-approval Specification
 
-エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。エージェントがいくつかの書き込みを理由とともに 1 つの承認待ちにまとめること (`write_batch`・`batch run`) と、人が承認する前に TUI と web で中身を書き換える・外す・足すこと (書き手と AI の値を残し、指紋が変わって承認し直す) もここで決める (Issue #294)。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。承認待ちに付けるレーン (エージェントが名乗る、確かめていない絞りの目印。指紋・署名・承認の可否には入れない) もここで決める (Issue #303)。レーンは承認が要るかどうかによらずローカルの動きの行にも残り、承認の結果の行は承認待ちのレーンを持つ (Issue #315、行の決まりは local-tasks)。
+エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したものだけを Asana と GitHub に送るための基準。承認の内容は指紋とホストだけが持つ鍵 (`approval.key`) の HMAC 署名で守り、送る直前に確かめ直す。読む道 (`approval list`・`list_approvals`) は承認も却下もできない (Issue #246)。エージェントがいくつかの書き込みを理由とともに 1 つの承認待ちにまとめること (`write_batch`・`batch run`) と、人が承認する前に TUI と web で中身を書き換える・外す・足すこと (書き手と AI の値を残し、指紋が変わって承認し直す) もここで決める (Issue #294)。承認待ちの一括への書き込みの追記 (Issue #337) と、`list_approvals` で各承認待ちが何を変えるかを返すこと・要約で項目を先に並べること (Issue #338) も含む。TUI の承認待ちの画面 (上の一覧と下の中身、違う所の色と色の無い端末での印、差分を計算する手間の上限) もここで決める (Issue #290)。`verbs` で、承認待ち・返事待ち・AI が待っているもの・未送信を 4 つのタブの 1 つの画面にまとめて同じキーで決めること、未送信を捨てる・上書きする前に確かめること、値を直して送ること (Issue #326) も含む。承認待ちに付けるレーン (エージェントが名乗る、確かめていない絞りの目印。指紋・署名・承認の可否には入れない) もここで決める (Issue #303)。レーンは承認が要るかどうかによらずローカルの動きの行にも残り、承認の結果の行は承認待ちのレーンを持つ (Issue #315、行の決まりは local-tasks)。
 
 - 承認の方針を決める
 - エージェントと CLI の書き込みを承認待ちに積む
@@ -777,12 +808,18 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 - 承認のレーンは絞り込みの目印だけ
 - 承認のレーンを読み、レーンで絞る
 - TUI の承認待ちをレーンで絞る
+- まとめの中でテキストの欄に追記する
+- 承認の一覧に対象と変更の短い一覧を出す
+- 承認の要約は欄の名前を先に書く
+- 待っているものを 4 つのタブで見て同じキーで決める
+- 未送信を捨てる・上書きする前に確かめる
+- 未送信の変更の値を直して送る
 
 詳細: [specs/write-approval/spec.md](specs/write-approval/spec.md)
 
 ## write-flow — write-flow (入り口ごとの書き込みの流れ)
 
-TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
+TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方、足す窓とコメントの窓が打った文の読み方と送り先を見せること) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
 
 - 書き込みはローカルが先
 - 入り口ごとの送り方
@@ -838,5 +875,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けて�
 - クイック追加の種類を読まないとき
 - CLI で期日だけを変える
 - CLI で種類と開始日を一緒に変える
+- 足す窓は打った文の読み方を見せ、続けて足せる
+- コメントの送り先を書く窓で見せる
 
 詳細: [specs/write-flow/spec.md](specs/write-flow/spec.md)

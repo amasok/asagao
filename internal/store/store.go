@@ -277,12 +277,19 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, q).Scan(&st.Workspaces, &st.Projects, &st.Sections, &st.Tasks, &st.OpenTasks); err != nil {
 		return st, err
 	}
-	v, err := s.SyncState(ctx, keyLastSync)
+	last, skipped, err := lastSyncSkipped(ctx, s.db)
 	if err != nil {
 		return st, err
 	}
-	if t, err := time.Parse(time.RFC3339, v); err == nil {
-		st.LastSync = &t
+	if t, err := time.Parse(time.RFC3339, last); err == nil {
+		st.LastSync, st.Skipped = &t, skipped
+	}
+	first, err := s.syncTime(ctx, keyFirstSync)
+	if err != nil {
+		return st, err
+	}
+	if !first.IsZero() {
+		st.FirstSync = &first
 	}
 	return st, nil
 }

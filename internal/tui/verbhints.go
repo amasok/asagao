@@ -2,9 +2,9 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -44,7 +44,7 @@ func (m *Model) headerStatus() string {
 	case !ok:
 		style = m.st.errorText
 		if m.verbs() && !last.IsZero() {
-			s += "  " + tSyncLast.F(m.lang, last.Format("15:04"))
+			return style.Render(s) + m.st.dim.Render("  "+tSyncLast.F(m.lang, last.Format("15:04"))+" ")
 		}
 	case m.verbs() && m.synced():
 		style = m.st.due
@@ -83,6 +83,9 @@ func (m *Model) verbHints() [][2]string {
 	add := func(id string, label i18n.Text) {
 		for _, a := range acts {
 			if a.id == id && len(a.shortcut) > 0 {
+				if slices.ContainsFunc(out, func(h [2]string) bool { return h[0] == a.shortcut[0] }) {
+					return // (offline, "!" is there already)
+				}
 				out = append(out, [2]string{a.shortcut[0], label.In(l)})
 				return
 			}
@@ -111,6 +114,9 @@ func (m *Model) verbHints() [][2]string {
 		add("change", tFootSet)
 		add("move_to", tVerbMove)
 		add("complete", tFootMarkDone)
+		return append(out[:min(len(out), m.hintCount()-1)], help)
+	case m.activityListed() && ctx == ctxList: // (board 9-1: all five)
+		out = append(out, m.activityHints()...)
 		return append(out[:min(len(out), m.hintCount()-1)], help)
 	case m.onHeading() && !github: // (board 8-2)
 		if _, _, section := m.headingSection(); section {
@@ -197,9 +203,9 @@ func (m *Model) narrowHeader() string {
 		right = "  " + mark
 	}
 	if n, bad := m.waitingCount(); n > 0 && !m.showing(overlayWaiting) {
-		mark := lipgloss.NewStyle().Background(m.st.chipWarn).Foreground(m.st.chipFg.dark).Render(fmt.Sprintf(" ! %d ", n))
+		mark := m.chip(fmt.Sprintf("! %d", n), chipAsk) // (board 9-4)
 		if bad {
-			mark = m.st.errorText.Render(fmt.Sprintf("! %d", n))
+			mark = m.chip(fmt.Sprintf("! %d", n), chipFix)
 		}
 		right += "  " + mark
 	}
@@ -208,16 +214,24 @@ func (m *Model) narrowHeader() string {
 			right = "  " + s + right
 		}
 	}
-	if n := m.markCount(); n > 0 && !m.showing(overlayWaiting) {
-		right = "  " + m.st.today.Render(tHeadMarked.N(m.lang, n, n)) + right
+	if n := m.markCount(); n > 0 && !m.showing(overlayWaiting) && !m.chatScreen() {
+		right = "  " + m.st.chipMark.Render(" "+tHeadMarked.N(m.lang, n, n)+" ") + right
 	}
 	var narrowed []string
-	if !m.showing(overlayGoals) && !m.showing(overlayWaiting) && !m.nameInHeader() {
+	if !m.showing(overlayGoals) && !m.showing(overlayWaiting) && !m.chatScreen() && !m.nameInHeader() {
 		if m.search.query != "" {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tHeadSearch.F(m.lang, one(m.search.query))))
 		}
 		if m.inboxListed() && m.inboxUnread > 0 {
 			narrowed = append(narrowed, m.st.headerFilter.Render(tInboxUnreadHead.F(m.lang, m.inboxUnread)))
+		}
+		if m.activityListed() {
+			if n := m.deskUnread(); n > 0 {
+				narrowed = append(narrowed, m.st.headerFilter.Render(tActsUnseen.N(m.lang, n, n)))
+			}
+			if s := m.activityWords(); s != "" {
+				narrowed = append(narrowed, m.st.who.Render(s))
+			}
 		}
 		if f := m.headForm(); f != "" { // (the calendar's month is said nowhere else)
 			narrowed = append(narrowed, m.st.headerFilter.Render(f))

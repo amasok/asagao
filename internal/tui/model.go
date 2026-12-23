@@ -294,6 +294,7 @@ type row struct {
 	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
 	act        *readmodel.DeskActivity
 	actProject string
+	actLines   bool // act is drawn as an item of two lines (verbs: activityverbs.go)
 	// anchor is a row of 進み具合 or 見つからない (anchor.go): an Asana task something
 	// local-only hangs on; anchorText: the line under it (its newest comment), not selectable
 	anchor     *readmodel.DeskAnchorSummary
@@ -388,11 +389,15 @@ type Model struct {
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay   overlayKind
-	menuPage  int       // the page of the menu shown, when it is too high for the screen
-	help      helpState // the help (help.go)
-	win       window    // the space window of verbs (spacewindow.go)
-	windowSeq int       // counts the write windows opened (writewindow.go)
-	confirmAt time.Time // when the confirmation open was opened (window.go tooSoon)
+	menuPage  int         // the page of the menu shown, when it is too high for the screen
+	help      helpState   // the help (help.go)
+	helpFrom  overlayKind // the screen the help was opened over, and goes back to (overlayNone: the panes)
+	win       window      // the space window of verbs (spacewindow.go)
+	windowSeq int         // counts the write windows opened (writewindow.go)
+	confirmAt time.Time   // when the confirmation open was opened (window.go tooSoon)
+	// keysWin: the window that tells the keys changed is open; keysTold: it is settled
+	// (keysnotice.go)
+	keysWin, keysTold bool
 	// the windows of the verbs s, m and o (actwindow.go), and how many were opened; a
 	// section being moved, and when the heading under the cursor went away (headings.go);
 	// a local task being edited before it is sent (desksend.go)
@@ -410,8 +415,10 @@ type Model struct {
 	anchorView    anchorScreen    // what hangs on an Asana task (anchor.go)
 	askView       askScreen       // a question to the agent and its answer (ask.go)
 	asks          *askRuns        // the questions being asked (StopAgent waits for them)
+	askWin        *askWindow      // the window that asks the agent (verbs: askverbs.go)
 	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
 	proposals     proposalsScreen // the proposals of a turn (proposals.go)
+	rewritten     map[proposalTurn]rewritten
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -446,6 +453,7 @@ type Model struct {
 
 	// writes
 	desk               deskState // the local-only data (desk.go)
+	acts               activityState
 	selectProjectAfter string    // a project created: select it when the projects load
 	start              *startRun // where to start (Deps.Start, start.go): nil once decided
 	// arrive is what another process asked the TUI to open (arrive.go, Issue #297), and
@@ -505,9 +513,8 @@ func New(ctx context.Context, deps Deps) *Model {
 		deps:        deps,
 		ctx:         ctx,
 		lang:        deps.Lang,
-		st:          newStyles(true, deps.Accent),
 		focus:       paneList,
-		scopes:      []scope{{kind: scopeMyTasks, name: "My Tasks"}},
+		scopes:      []scope{{kind: scopeMyTasks, name: tDeskMyTasks.In(deps.Lang)}},
 		detail:      detailState{view: viewport.New()},
 		search:      searchState{input: ti},
 		prompt:      promptState{input: newInput()},
@@ -521,9 +528,15 @@ func New(ctx context.Context, deps Deps) *Model {
 	if deps.Theme == "light" {
 		m.dark = false
 	}
-	m.st = newStyles(m.dark, deps.Accent)
+	m.st = m.stylesNow()
 	if c := append(KeyConflicts(m.lang, m.keymap(), deps.KeyBindings), LostKeys(m.lang, m.keymap(), deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
+	}
+	if n := ClassicNotice(m.lang, deps.Keymap); n != "" { // (keysnotice.go)
+		if m.status != "" {
+			n = m.status + tStartAfterStatus.In(m.lang) + n
+		}
+		m.status = n
 	}
 	if n := termsafe.String(deps.RemoteNotice); n != "" { // (the socket could not be made: arrive.go)
 		if m.status != "" {
@@ -913,7 +926,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if s := m.auditNotes.take(m.lang); s != "" {
 		m.status = s // what the record of the writes could not write (audit.go)
 	}
-	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg))
+	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg), m.followActivity())
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -1020,13 +1033,15 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case layoutLoadedMsg:
 		m.applyLayout(msg)
-		return nil, true
+		return m.checkKeysNotice(), true
+	case keysUsedMsg: // (keysnotice.go)
+		return m.onKeysUsed(msg), true
 	case tea.BackgroundColorMsg:
 		if m.deps.Theme == "dark" || m.deps.Theme == "light" {
 			return nil, true // fixed by config
 		}
 		m.dark = msg.IsDark()
-		m.st = newStyles(m.dark, m.deps.Accent)
+		m.st = m.stylesNow()
 		m.refreshDetailView()
 		return nil, true
 	case tea.ColorProfileMsg:
@@ -1131,6 +1146,10 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	after := m.currentScope()
 	// The inbox became (un)available, or the local project open is gone.
 	if before.kind != after.kind || before.project != after.project {
+		if w := m.act; w != nil && w.ofTask() && len(w.tasks) == 0 { // (it was about the project: never of another)
+			m.act, m.picker = nil, nil
+			m.status = tWinProjectGone.In(m.lang)
+		}
 		if !made && m.inDetail() { // (another list comes; the task being read stays: holdDetail)
 			m.pinDetail()
 		}
@@ -1162,7 +1181,7 @@ func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
 	m.list.dest = msg.dest
 	m.list.pulls = msg.pulls
 	m.list.anchors = msg.anchors
-	return m.setRows(msg.rows)
+	return m.setRows(m.activityRows(msg.rows))
 }
 
 func (m *Model) onDetailLoaded(msg detailLoadedMsg) tea.Cmd {
@@ -1333,6 +1352,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.keysWin { // (over everything, keysnotice.go)
+		return m, m.handleKeysNotice(key)
+	}
 	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
 		return m, nil
 	}
@@ -1350,6 +1372,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		model, cmd := m.handlePromptKey(msg)
 		m.afterPrompt(key)
 		return model, cmd
+	case m.askWin != nil: // (over whatever is shown: askverbs.go)
+		return m, m.handleAskWindowKey(key)
+	case m.waiting.ask != nil && m.chatScreen():
+		return m, m.handleWaitAsk(key)
 	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
 		return m.handlePickerKey(msg)
 	case m.waitingTakes():
@@ -1360,6 +1386,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePullReviewsKey(key)
 	case m.showing(overlayAsk):
 		return m.handleAskKey(key)
+	case m.showing(overlayChatList) && m.verbs():
+		return m, m.handleChatListVerbs(msg)
 	case m.showing(overlayChatList):
 		return m.handleChatListKey(key)
 	case m.showing(overlayProposals):
@@ -1644,7 +1672,7 @@ func (m *Model) currentScope() scope {
 // of the settings (ghprojects.go).
 func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghPs []readmodel.ProjectView) {
 	current := m.currentScope()
-	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
+	scopes := []scope{{kind: scopeMyTasks, name: tDeskMyTasks.In(m.lang)}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
 		if !m.verbs() { // (in verbs they are tabs of what waits: waiting.go)
@@ -1721,7 +1749,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	}
 	prevRow := prev
 	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) &&
-		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil) {
+		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil || m.list.rows[m.list.cursor].actLines) {
 		prevRow = m.list.rows[m.list.cursor].id()
 	}
 	// When a reload of the same scope drops the selected task (completed, moved away), keep

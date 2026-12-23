@@ -35,7 +35,7 @@ var (
 	tReadFailed    = i18n.New("Asana を読めませんでした。あとでもう一度試してください", "Asana could not be read; try again later")
 	tNoBegin       = i18n.New("本人確認ができませんでした。もう一度押してください", "the check could not be made; press again")
 	tBadProof      = i18n.New("本人確認の結果が正しくありません", "the passkey's answer is not right")
-	tCopiedKey     = i18n.New("鍵が写された疑いがあります。TUI の ! → P で鍵を確かめてください", "the key may have been copied; look at the keys with ! then P in the TUI")
+	tCopiedKey     = i18n.New("鍵が写された疑いがあります。TUI の space w で鍵を確かめてください", "the key may have been copied; look at the keys with space w in the TUI")
 	tStopped       = i18n.New("止まっています", "stopped")
 	tNoResult      = i18n.New("その承認の結果はありません", "there is no result of that approval")
 	tSent          = i18n.New("送りました", "sent")

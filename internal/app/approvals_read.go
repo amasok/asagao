@@ -27,9 +27,9 @@ func (u *UseCases) ApprovalReads(clock Clock) *Approvals {
 	return &Approvals{Store: u.ports.ApprovalDecisions, Clock: clock}
 }
 
-// ListView is List as the read path gives it (schema_version, read_at). With lane (Issue
-// #303), only the approvals of that lane (exactly); approval.ErrBadLane, reading nothing,
-// when lane is not one.
+// ListView is List as the read path gives it (schema_version, read_at), with what the
+// entries of each change (listItems). With lane (Issue #303), only the approvals of that
+// lane (exactly); approval.ErrBadLane, reading nothing, when lane is not one.
 func (a *Approvals) ListView(ctx context.Context, all bool, lane string) (readmodel.ApprovalList, error) {
 	if err := approval.CheckLane(lane); err != nil {
 		return readmodel.ApprovalList{}, err
@@ -38,10 +38,12 @@ func (a *Approvals) ListView(ctx context.Context, all bool, lane string) (readmo
 	if lane != "" {
 		items = slices.DeleteFunc(items, func(it readmodel.ApprovalItem) bool { return it.Lane != lane })
 	}
-	if items == nil {
-		items = []readmodel.ApprovalItem{}
+	out := readmodel.ApprovalList{SchemaVersion: readmodel.ApprovalSchemaVersion, ReadAt: a.readAt(), Approvals: []readmodel.ApprovalListItem{}}
+	if err != nil {
+		return out, err
 	}
-	return readmodel.ApprovalList{SchemaVersion: readmodel.ApprovalSchemaVersion, ReadAt: a.readAt(), Approvals: items}, err
+	out.Approvals, err = a.listItems(ctx, items)
+	return out, err
 }
 
 // ShowView is Show as the read path gives it (schema_version, read_at).
@@ -75,6 +77,14 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		State: rec.State, WebPath: approval.WebPath(rec.ID, rec.State), Mismatch: src.Mismatch, Sealed: approval.Sealed(rec.SealedAt, rec.CreatedAt, a.now())}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		d.Reason = rec.Reason
+	}
+	if rec.State == approval.StateSending { // why its delete waits (as the list has it)
+		for _, op := range rec.Ops {
+			if op.Kind == outbox.KindDeleteTask && op.State == outbox.StatePending && op.LastError != "" {
+				d.Reason = op.LastError
+				break
+			}
+		}
 	}
 	results := map[int]readmodel.ApprovalResult{}
 	for _, r := range src.Results {

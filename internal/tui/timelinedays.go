@@ -130,13 +130,13 @@ func (m *Model) tlBarColor(t *readmodel.TaskSummary, end, today time.Time, selec
 	case isMilestone(t):
 		return m.st.milestone
 	case selected:
-		return m.st.approvalColor
+		return m.st.tlSel
 	case end.Before(today):
 		return m.st.danger
 	case odd:
-		return m.st.ok
+		return m.st.tlOdd
 	}
-	return m.st.local
+	return m.st.tlEven
 }
 
 // tlRowBg is the background of the row the cursor is on.

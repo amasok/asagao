@@ -416,9 +416,9 @@ func (m *Model) tabHints(add func(id string, label i18n.Text), put func(key stri
 // --- drawing ---
 
 // nameInHeader reports whether the header has the task's name: in verbs, where the detail is
-// the whole screen (boards 2-3 and 9-4).
+// the whole screen (boards 2-3 and 9-4), the space window over it or not.
 func (m *Model) nameInHeader() bool {
-	return m.verbs() && m.overlay == overlayNone && m.detail.task != nil && (m.zoom || m.narrow() && m.focus == paneDetail)
+	return m.verbs() && (m.overlay == overlayNone || m.showing(overlayMenu)) && m.detail.task != nil && (m.zoom || m.narrow() && m.focus == paneDetail)
 }
 
 // detailSplit is the width of the detail's pane and of the comments beside it (0: none), of
@@ -489,7 +489,7 @@ func (m *Model) detailHead(w int) []string {
 
 // wrapped is s in at most three lines w wide.
 func (m *Model) wrapped(style lipgloss.Style, s string, w int) []string {
-	lines := strings.Split(ansi.Wrap(s, max(1, w), ""), "\n")
+	lines := strings.Split(wrapText(s, max(1, w), ""), "\n")
 	if len(lines) > 3 {
 		lines = append(lines[:2:2], ansi.Truncate(strings.Join(lines[2:], ""), w, "…"))
 	}

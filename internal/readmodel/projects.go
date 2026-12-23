@@ -61,6 +61,10 @@ type ProjectView struct {
 	// Unfetched: the project's tasks are not in the cache, only the project (#54). They are
 	// fetched when it is opened (or by the next sync, once it was opened).
 	Unfetched bool `json:"unfetched,omitempty"`
+	// TasksSyncedAt is when the project's tasks last matched Asana's (the start of that
+	// fetch, by Asana's clock; Issue #339); nil when it is not known: not all fetched yet,
+	// not fetched whole since the update, not Asana's project.
+	TasksSyncedAt *time.Time `json:"tasks_synced_at,omitempty"`
 	// Place is where the project is (as TaskSummary's): Asana's, or a local-only (desk:)
 	// project (Issue #99), with who made and last changed it (as TaskSummary's) and how
 	// many of its tasks are incomplete. JSON: "local_only".
@@ -156,4 +160,10 @@ type Stats struct {
 	Tasks      int        `json:"tasks"`
 	OpenTasks  int        `json:"open_tasks"`
 	LastSync   *time.Time `json:"last_sync,omitempty"`
+	// FirstSync is when this data was first synced, nil when a version from before
+	// [ui] keymap = "verbs" was the default did it (Issue #326: who is told the keys changed).
+	FirstSync *time.Time `json:"-"`
+	// Skipped is the projects the last sync skipped (Issue #339): empty when none, nil (left
+	// out) when it is not known (no sync finished since the update).
+	Skipped []SkippedProject `json:"skipped,omitzero"`
 }

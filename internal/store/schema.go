@@ -1058,11 +1058,19 @@ ALTER TABLE desk_activity ADD COLUMN local_project_gids TEXT NOT NULL DEFAULT '[
 	`
 ALTER TABLE desk_activity ADD COLUMN comment_gid TEXT NOT NULL DEFAULT '';
 `,
-	// 48: a local comment the user said needs no reply (Issue #326, openspec/changes/tui-verbs
+	// 48: a local comment the user said needs no reply (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs
 	// design.md 7 章): when, '' for the others and every comment from before. Set only by a
 	// person in the TUI, on an agent's last comment (desk_awaiting.go); '' again when its text
 	// is edited. No index (read with the comment).
 	`
 ALTER TABLE desk_comments ADD COLUMN reply_waived_at TEXT NOT NULL DEFAULT '';
+`,
+	// 49: the tasks of a conversation about several marked ones (Issue #326,
+	// openspec/changes/archive/2026-12-23-tui-verbs design-5.md 1 章): a JSON list of gids, sorted; [] for the
+	// others, and every conversation from before. The scope of such a row is 'task' (the
+	// CHECK takes no other name) and its target_gid domain/agentchat.MarkedTarget; the scope
+	// read is readmodel.AgentChatMarked (agentchat.go).
+	`
+ALTER TABLE agent_chats ADD COLUMN marked_gids TEXT NOT NULL DEFAULT '[]';
 `,
 }

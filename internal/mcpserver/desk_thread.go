@@ -27,8 +27,8 @@ func (s *Server) addThreadWriteTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "send_comment_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Send one of your own comments of an Asana task's local thread (gid: its desk: gid) to that task as an Asana comment, " +
 			"posted as the logged-in user with a line at the end saying an agent sent it (do not write it yourself). It notifies the task's members and cannot be taken back. " +
-			"Use it only when the user told you to send that very comment, or gave you a standing rule for it; otherwise write the draft " +
-			"in the thread and ask the user to send it (TUI: ; then ~). Call it with dry_run first (it returns confirm), show the user " +
+			"Use it only when the user told you to send that very comment, or gave you a standing rule for it; else write the draft " +
+			"in the thread and ask the user to send it (TUI: ⌂ Local, m). Call it with dry_run first (it returns confirm), show the user " +
 			"what would be sent, then call it with confirm. At most 10 sends an hour (3 to one task); refused when the user turned it off " +
 			"([local] agent_send = false). Sending it again returns the first send."}, s.sendCommentToAsana)
 }

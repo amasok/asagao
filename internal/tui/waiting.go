@@ -472,7 +472,7 @@ func (m *Model) handleWaitingRows(key string) tea.Cmd {
 		r := m.waitingReplyRow()
 		return m.waiveReply(r.reply, !r.waived)
 	case cmdAsk:
-		return m.openAskPrompt(askTaskTarget(task, app.AskScopeTask), "")
+		return m.openAskPrompt(askTaskTarget(task, app.AskScopeTree), "")
 	case cmdOut:
 		return m.openWaitingAct(windowOut, task)
 	case cmdSet:
@@ -579,7 +579,7 @@ func (m *Model) waitAskLines(r windowRect) (string, []string) {
 	inner := max(1, r.w-4)
 	title := m.waiting.ask.title
 	var lines []string
-	add := func(s string) { lines = append(lines, strings.Split(ansi.Wrap(s, inner, ""), "\n")...) }
+	add := func(s string) { lines = append(lines, strings.Split(wrapText(s, inner, ""), "\n")...) }
 	if ansi.StringWidth(title) > r.w-6 { // a question is never cut
 		add(title)
 		title = ""
@@ -738,7 +738,7 @@ func (m *Model) renderWaitingTab(w, h int) string {
 	}
 	room := max(1, bodyH-len(head))
 	var foot []string
-	if legend := strings.Split(ansi.Wrap(tWaitLegend.In(m.lang), inner, ""), "\n"); len(rows)+len(legend)+1 <= room {
+	if legend := strings.Split(wrapText(tWaitLegend.In(m.lang), inner, ""), "\n"); len(rows)+len(legend)+1 <= room {
 		for _, s := range legend {
 			foot = append(foot, m.st.dim.Render(s))
 		}
@@ -783,7 +783,7 @@ const waitingQuestionLines = 2
 func (m *Model) waitingReplyLines(r waitingReply, selected bool, inner int) []string {
 	l, cw := m.lang, max(4, inner-2)
 	chip := m.chip(tChipReply.In(l), chipAsked)
-	name := markOpen + " " + m.waitingName(one(desk.OneLine(r.task.Name)), selected && !r.waived)
+	name := m.st.dim.Render(markOpen) + " " + m.waitingName(one(desk.OneLine(r.task.Name)), selected && !r.waived)
 	if r.waived {
 		chip, name = m.chip(tWaitChipWaived.In(l), chipDim), m.st.dim.Render(name)
 	}
@@ -801,12 +801,12 @@ func (m *Model) waitingReplyLines(r waitingReply, selected bool, inner int) []st
 	if text == "" {
 		return out
 	}
-	asked := strings.Split(ansi.Wrap(text, max(1, inner-5), ""), "\n")
+	asked := strings.Split(wrapText(text, max(1, inner-5), ""), "\n")
 	if len(asked) > waitingQuestionLines {
 		asked = asked[:waitingQuestionLines]
 		asked[len(asked)-1] = ansi.Truncate(asked[len(asked)-1], max(1, inner-6), "") + "…"
 	}
-	bar := "  " + m.st.localText.Render(desk.TextBar) + " "
+	bar := "  " + m.st.dim.Render(desk.TextBar) + " "
 	for _, s := range asked {
 		if r.waived {
 			s = m.st.dim.Render(s)
@@ -849,7 +849,7 @@ func (m *Model) waitingAgentLines(a waitingAgent, selected bool, inner int) []st
 	if selected {
 		state = itemSelected
 	}
-	return m.renderItem([]string{waitingFirst(markOpen+" "+m.waitingName(one(desk.OneLine(a.task.Name)), selected), right, max(4, inner-2)),
+	return m.renderItem([]string{waitingFirst(m.st.dim.Render(markOpen)+" "+m.waitingName(one(desk.OneLine(a.task.Name)), selected), right, max(4, inner-2)),
 		"  " + m.st.dim.Render(strings.Join(parts, tSideSep.In(l)))}, inner, state)
 }
 

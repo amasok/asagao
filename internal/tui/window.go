@@ -20,14 +20,15 @@ import (
 type windowKind int
 
 const (
-	windowNone    windowKind = iota
-	windowMore               // space: every other action (spacewindow.go)
-	windowSet                // s: the fields of a task (setwindow.go)
-	windowMove               // m: where it goes (movewindow.go)
-	windowOut                // o: the browser, the clipboard (outwindow.go)
-	windowFilter             // f: what narrows the list (filterwindow.go)
-	windowShow               // v: how the list is shown (viewwindow.go)
-	windowProject            // e in the sidebar: what is written of a project (overviewpane.go)
+	windowNone     windowKind = iota
+	windowMore                // space: every other action (spacewindow.go)
+	windowSet                 // s: the fields of a task (setwindow.go)
+	windowMove                // m: where it goes (movewindow.go)
+	windowOut                 // o: the browser, the clipboard (outwindow.go)
+	windowFilter              // f: what narrows the list (filterwindow.go)
+	windowShow                // v: how the list is shown (viewwindow.go)
+	windowProject             // e in the sidebar: what is written of a project (overviewpane.go)
+	windowActivity            // f in ローカルの動き: whose changes (activityverbs.go)
 )
 
 // window is a window of rows to choose from.
@@ -87,10 +88,27 @@ func (m *Model) windowRowLine(r windowRow, keyW, w int, selected bool) string {
 		style = *r.tint
 	}
 	s := left + label + strings.Repeat(" ", max(0, room-ansi.StringWidth(label)-ansi.StringWidth(right))) + style.Render(right)
-	if selected {
+	if !selected {
+		return s
+	}
+	if m.st.windowSel == nil || m.noColor {
 		return m.st.selected.Render(ansi.Strip(padRight(s, w)))
 	}
-	return s
+	return onBackground(padRight(s, w), m.st.windowSel) // (what is in it keeps its colors, as on the boards)
+}
+
+// footRule is the thin line of the boards between a window's rows and the hint under them,
+// where it takes no line from either: body and foot are how many they have of room.
+func (m *Model) footRule(body, foot, room, inner int) []string {
+	if !m.verbs() || foot == 0 || body+foot+1 > room {
+		return nil
+	}
+	return []string{m.ruleLine(inner)}
+}
+
+// ruleLine is a thin line w wide.
+func (m *Model) ruleLine(w int) string {
+	return lipgloss.NewStyle().Foreground(m.st.line).Render(strings.Repeat("─", max(1, w)))
 }
 
 // The sizes at which a window changes how it is drawn (design.md 4.3).
@@ -131,6 +149,13 @@ func (m *Model) layWindow(back, box string, r windowRect, bodyH int) string {
 	if r.alone {
 		return box
 	}
+	if m.st.windowBg != nil && !m.noColor {
+		lines := strings.Split(box, "\n")
+		for i := range lines {
+			lines[i] = onBackground(lines[i], m.st.windowBg)
+		}
+		box = strings.Join(lines, "\n")
+	}
 	h := lipgloss.Height(box)
 	y := max(0, min(r.y, bodyH-h))
 	return lipgloss.NewCompositor(
@@ -160,7 +185,14 @@ func (m *Model) box(title, right string, lines []string, w, h int, edge color.Co
 	used := 1
 	if title != "" {
 		title = ansi.Truncate(title, max(1, w-6), "…")
-		top += " " + line.Bold(true).Render(title) + " "
+		name := line
+		switch edge { // (a pane's title is not in the color of its frame: titledPane)
+		case m.st.line:
+			name = m.st.dim
+		case m.st.lineFocus:
+			name = m.st.paneTitle
+		}
+		top += " " + name.Bold(true).Render(title) + " "
 		used += ansi.StringWidth(title) + 2
 	}
 	if rw := ansi.StringWidth(right); right != "" && used+rw+5 <= w {
@@ -237,7 +269,7 @@ func (m *Model) hintLine(hints [][2]string, n, w int) string {
 		for i, k := range hints {
 			parts[i] = m.st.keyCap.Render(k[0])
 			if k[1] != "" {
-				parts[i] += " " + m.st.footer.Render(k[1])
+				parts[i] += " " + m.st.hintText.Render(k[1])
 			}
 		}
 		s := " " + strings.Join(parts, "   ")
@@ -267,7 +299,7 @@ func (m *Model) confirming() any {
 	switch {
 	case m.bulkAsk != nil:
 		return m.bulkAsk
-	case m.waiting.ask != nil && m.showing(overlayWaiting):
+	case m.waiting.ask != nil && (m.showing(overlayWaiting) || m.chatScreen()):
 		return m.waiting.ask
 	case m.frameFocused() && m.act.show.frame.asking != "": // (over a view: it cannot be put back)
 		return m.act.show.frame.question()

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
@@ -122,7 +123,14 @@ func (m *Model) moveRows() []windowRow {
 	default:
 		local = m.gated("copy_to_local", local)
 	}
-	return append(rows, send, github, local)
+	rows = append(rows, send, github, local)
+	plain := lipgloss.NewStyle()
+	for i := range rows { // (board 5-1: where it goes is read, that there is no parent is not)
+		if r := &rows[i]; r.tint == nil && r.value != tWinNoParent.In(l) {
+			r.tint = &plain
+		}
+	}
+	return rows
 }
 
 // andMore is the first of names, and that there are others.

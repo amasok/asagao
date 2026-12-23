@@ -37,7 +37,7 @@ func (a *app) chatCmd() *cobra.Command {
 			var f readmodel.AgentChatFilter
 			switch {
 			case onlyTask:
-				f.Scopes = []string{"task", "tree"}
+				f.Scopes = []string{"task", "tree", readmodel.AgentChatMarked}
 			case onlyProject:
 				f.Scopes = []string{"project"}
 			}
@@ -59,7 +59,7 @@ func (a *app) chatCmd() *cobra.Command {
 			return a.printChatList(cmd.OutOrStdout(), cs)
 		},
 	}
-	list.Flags().BoolVar(&onlyTask, "task", false, "Only the conversations about tasks (and trees)")
+	list.Flags().BoolVar(&onlyTask, "task", false, "Only the conversations about tasks (and trees, and marked tasks)")
 	list.Flags().BoolVar(&onlyProject, "project", false, "Only the conversations about projects")
 	var turn int
 	show := &cobra.Command{
@@ -145,7 +145,7 @@ func (a *app) printChatList(w io.Writer, cs []readmodel.AgentChatSummary) error 
 		return err
 	}
 	for _, c := range cs {
-		if _, err := fmt.Fprintf(w, "%s  %-7s  %s (%s)  %s  %s  %s\n", c.ID, c.Scope, chatName(c), c.TargetGID,
+		if _, err := fmt.Fprintf(w, "%s  %-7s  %s  %s  %s  %s\n", c.ID, a.chatScope(c), chatTarget(c),
 			tChatTurns.F(a.lang, c.Turns), chatTime(c.UpdatedAt), chatHead(c.FirstQuestion, 60)); err != nil {
 			return err
 		}
@@ -156,7 +156,7 @@ func (a *app) printChatList(w io.Writer, cs []readmodel.AgentChatSummary) error 
 // printChat writes a conversation: a line about it, then each turn's question and answer.
 func (a *app) printChat(w io.Writer, ch readmodel.AgentChat, props []usecase.TurnProposals) error {
 	w = termsafe.Writer(w)
-	fmt.Fprintf(w, "%s  %s  %s (%s)  %s\n", ch.ID, ch.Scope, chatName(ch.AgentChatSummary), ch.TargetGID, oneline.String(ch.Agent))
+	fmt.Fprintf(w, "%s  %s  %s  %s\n", ch.ID, a.chatScope(ch.AgentChatSummary), chatTarget(ch.AgentChatSummary), oneline.String(ch.Agent))
 	for i, t := range ch.TurnList {
 		fmt.Fprintf(w, "\n%s\n%s\n%s\n", tChatTurnHead.F(a.lang, t.Seq, chatTime(t.AskedAt), oneline.String(t.AskedBy)),
 			tChatQuestion.In(a.lang), strings.TrimRight(t.Question, "\n"))
@@ -170,6 +170,22 @@ func (a *app) printChat(w io.Writer, ch readmodel.AgentChat, props []usecase.Tur
 		}
 	}
 	return nil
+}
+
+// chatScope is c's scope, with how many tasks one about marked tasks has.
+func (a *app) chatScope(c readmodel.AgentChatSummary) string {
+	if c.Scope == readmodel.AgentChatMarked {
+		return tChatMarked.F(a.lang, len(c.MarkedGIDs))
+	}
+	return c.Scope
+}
+
+// chatTarget is c's target: its name and gid (the gids of marked tasks are in --json).
+func chatTarget(c readmodel.AgentChatSummary) string {
+	if c.Scope == readmodel.AgentChatMarked {
+		return chatName(c)
+	}
+	return fmt.Sprintf("%s (%s)", chatName(c), c.TargetGID)
 }
 
 // chatName is the target's name as last seen, on one line.

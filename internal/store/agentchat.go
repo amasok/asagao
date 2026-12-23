@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // The conversations with the agent of [agent] (Issue #262, openspec/changes/archive/2026-12-15-agent-chat
@@ -20,6 +22,11 @@ var ErrAgentChatOther = errors.New("store: the conversation has another scope or
 
 // agentChatScopes are the scopes a conversation may have (the table's CHECK).
 var agentChatScopes = map[string]bool{"task": true, "tree": true, "project": true}
+
+// agentChatScope is the scope of conversation c as it is read: the CHECK of its column
+// takes only agentChatScopes, so one about marked tasks is kept as 'task' with its
+// marked_gids, and is never taken for a conversation about one task.
+const agentChatScope = "(CASE WHEN c.marked_gids IN ('', '[]') THEN c.scope ELSE '" + readmodel.AgentChatMarked + "' END)"
 
 // agentChatNextTouched is the touched of a conversation a turn was just added to: one
 // more than any, so that the order of the last turns holds within a second (updated_at has
@@ -41,7 +48,19 @@ func NewAgentChatID() string { return "chat:" + randomID() }
 // AgentChatDays old and those past the newest MaxAgentChats go, never the one the turn
 // went to. That clean-up is best effort: it is tried again at the next turn.
 func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurnIn, now time.Time) (readmodel.AgentChatAdded, error) {
-	if !agentChatScopes[in.Scope] || in.TargetGID == "" || in.By == "" {
+	scopeKept, marked := in.Scope, "[]"
+	if in.Scope == readmodel.AgentChatMarked {
+		if len(in.MarkedGIDs) == 0 || len(in.MarkedGIDs) > agentchat.MaxMarked {
+			return readmodel.AgentChatAdded{}, fmt.Errorf("store: a conversation about marked tasks needs 1 to %d of them", agentchat.MaxMarked)
+		}
+		b, err := json.Marshal(agentchat.MarkedGIDs(in.MarkedGIDs))
+		if err != nil {
+			return readmodel.AgentChatAdded{}, err
+		}
+		scopeKept, marked = "task", string(b)
+		in.TargetGID = agentchat.MarkedTarget(in.MarkedGIDs)
+	}
+	if !agentChatScopes[scopeKept] || in.TargetGID == "" || in.By == "" {
 		return readmodel.AgentChatAdded{}, fmt.Errorf("store: a turn needs a scope, a target and who asked")
 	}
 	if len(in.Question) > readmodel.MaxAgentChatQuestion || len(in.Answer) > readmodel.MaxAgentChatAnswer {
@@ -58,7 +77,7 @@ func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurn
 		id := in.ChatID
 		if id != "" {
 			var scope, target string
-			err := tx.QueryRowContext(ctx, "SELECT scope, target_gid FROM agent_chats WHERE id = ?", id).Scan(&scope, &target)
+			err := tx.QueryRowContext(ctx, "SELECT "+agentChatScope+", c.target_gid FROM agent_chats c WHERE c.id = ?", id).Scan(&scope, &target)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
 				added.Moved, id = readmodel.AgentChatGone, ""
@@ -88,8 +107,8 @@ func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurn
 			if id == "" {
 				id = NewAgentChatID()
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO agent_chats(id, scope, target_gid, target_name, agent, created_by, created_at, updated_at, touched)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, `+agentChatNextTouched+`)`, id, in.Scope, in.TargetGID, in.TargetName, in.Agent, in.By, at, at); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO agent_chats(id, scope, target_gid, marked_gids, target_name, agent, created_by, created_at, updated_at, touched)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+agentChatNextTouched+`)`, id, scopeKept, in.TargetGID, marked, in.TargetName, in.Agent, in.By, at, at); err != nil {
 				return err
 			}
 			added.Seq = 1
@@ -129,16 +148,24 @@ func (s *Store) sweepAgentChats(ctx context.Context, keep string, now time.Time)
 	})
 }
 
-const agentChatSummaryCols = `c.id, c.scope, c.target_gid, c.target_name, c.agent, c.created_by, c.created_at, c.updated_at,
+const agentChatSummaryCols = `c.id, ` + agentChatScope + `, c.target_gid, c.marked_gids, c.target_name, c.agent, c.created_by, c.created_at, c.updated_at,
 	(SELECT count(*) FROM agent_chat_turns t WHERE t.chat_id = c.id),
 	COALESCE((SELECT t.question FROM agent_chat_turns t WHERE t.chat_id = c.id ORDER BY t.seq LIMIT 1), ''),
 	COALESCE((SELECT t.question FROM agent_chat_turns t WHERE t.chat_id = c.id ORDER BY t.seq DESC LIMIT 1), '')`
 
 func scanAgentChatSummary(sc interface{ Scan(...any) error }) (readmodel.AgentChatSummary, error) {
 	var c readmodel.AgentChatSummary
-	err := sc.Scan(&c.ID, &c.Scope, &c.TargetGID, &c.TargetName, &c.Agent, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt,
-		&c.Turns, &c.FirstQuestion, &c.LastQuestion)
-	return c, err
+	var marked string
+	if err := sc.Scan(&c.ID, &c.Scope, &c.TargetGID, &marked, &c.TargetName, &c.Agent, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt,
+		&c.Turns, &c.FirstQuestion, &c.LastQuestion); err != nil {
+		return c, err
+	}
+	if c.Scope == readmodel.AgentChatMarked {
+		if err := termsafe.Unmarshal([]byte(marked), &c.MarkedGIDs); err != nil {
+			return c, fmt.Errorf("store: a conversation's marked tasks: %w", err)
+		}
+	}
+	return c, nil
 }
 
 // AgentChat is conversation id with its turns, oldest first (readmodel.ErrNotFound when
@@ -185,7 +212,7 @@ func (s *Store) AgentChats(ctx context.Context, f readmodel.AgentChatFilter) ([]
 	var where []string
 	var args []any
 	if len(f.Scopes) > 0 {
-		where = append(where, "c.scope IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.Scopes)), ",")+")")
+		where = append(where, agentChatScope+" IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.Scopes)), ",")+")")
 		for _, sc := range f.Scopes {
 			args = append(args, sc)
 		}
@@ -222,8 +249,8 @@ func (s *Store) AgentChats(ctx context.Context, f readmodel.AgentChatFilter) ([]
 // LatestAgentChat is the id of the newest conversation of scope about target ("" for none).
 func (s *Store) LatestAgentChat(ctx context.Context, scope, target string) (string, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM agent_chats WHERE scope = ? AND target_gid = ?
-		ORDER BY touched DESC LIMIT 1`, scope, target).Scan(&id)
+	err := s.db.QueryRowContext(ctx, `SELECT c.id FROM agent_chats c WHERE `+agentChatScope+` = ? AND c.target_gid = ?
+		ORDER BY c.touched DESC LIMIT 1`, scope, target).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

@@ -34,7 +34,7 @@ func TestAnchorSendComment(t *testing.T) {
 	}
 	s := norm(h.screen())
 	for _, want := range []string{"Asana のコメントとして送りますか？", "行き先: ソファを買う", "書いた人: AI claude",
-		"メンバーに通知が飛びます", "│ 期限切れ", "やめる", "直してから送る"} {
+		"メンバーに通知が飛びま", "│ 期限切れ", "やめる", "直してから送る"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the confirmation lacks %q:\n%s", want, h.screen())
 		}

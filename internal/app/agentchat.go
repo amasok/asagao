@@ -155,6 +155,8 @@ type AgentChatTurn struct {
 	Scope      AskScope
 	Target     string
 	TargetName string
+	// Marked are the tasks asked about (AskScopeMarked), the gone ones too: AskInput.Marked.
+	Marked []string
 	// Agent names the agent of [agent] (its command, or exchange_dir).
 	Agent    string
 	Question string
@@ -169,9 +171,16 @@ type AgentChatTurn struct {
 // answer are kept without terminal control characters, the answer cut at
 // readmodel.MaxAgentChatAnswer bytes.
 func (c *AgentChats) Add(ctx context.Context, t AgentChatTurn) (readmodel.AgentChatAdded, error) {
-	scope, err := ParseAskScope(string(t.Scope))
+	scope, err := askScopeOf(AskInput{Scope: t.Scope})
 	if err != nil {
 		return readmodel.AgentChatAdded{}, err
+	}
+	if scope == AskScopeMarked {
+		if t.Marked, err = checkMarked(t.Marked); err != nil {
+			return readmodel.AgentChatAdded{}, err
+		}
+	} else {
+		t.Marked = nil
 	}
 	question, err := AskQuestion(t.Question)
 	if err != nil {
@@ -194,7 +203,7 @@ func (c *AgentChats) Add(ctx context.Context, t AgentChatTurn) (readmodel.AgentC
 		by = "cli"
 	}
 	added, err := c.Store.AddAgentChatTurn(ctx, readmodel.AgentChatTurnIn{
-		ChatID: t.ChatID, Scope: string(scope), TargetGID: t.Target,
+		ChatID: t.ChatID, Scope: string(scope), TargetGID: t.Target, MarkedGIDs: t.Marked,
 		TargetName: termsafe.String(t.TargetName), Agent: termsafe.String(t.Agent), By: by,
 		Question: question, Answer: answer, Truncated: t.Truncated, TookMS: t.Took.Milliseconds(),
 	}, c.Clock())

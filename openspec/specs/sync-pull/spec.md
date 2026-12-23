@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
@@ -72,12 +72,31 @@ Events が 412 を返したら新しい token を保存し、そのプロジェ�
 - **THEN** 1 ページ目の出来事は使い、token は 1 ページ目のものを保存し、そのプロジェクトを `modified_since` で取る
 
 ### Requirement: batch で取れないときも modified_since で取る
-Events に出たタスクを batch で取るのが Asana のエラー (再試行のあとの 5xx・429 や、いつもエラーになるタスク) で失敗したら、そのプロジェクトを `modified_since` で取り、同期を続ける (MUST)。接続のエラーと 401 は同期を止める。
-根拠: sync.go:325-339; TestEventsBatchFailureFallsBack
+Events に出たタスクを batch で取るのが Asana のエラー (再試行のあとの 5xx・429 や、いつもエラーになるタスク) で失敗したら、取れた分を反映し、そのプロジェクトを `modified_since` で取って同期を続ける (MUST)。それでも取れないタスクが残れば、新しい Events の token を保存せず、次の同期が同じ差分を読み直す。1 時間ごとの取り直しでも残れば、期間を付けずに全部取り、token を保存する (残ったものがキャッシュでこのプロジェクトに直接入っていれば保存しない)。404・403 のタスクは失敗とせず、token を進める。接続のエラーと 401 は同期を止める。
+根拠: lazy.go (pullProject); TestEventsBatchFailureFallsBack, tasks_synced_test.go; Issue #339
 
 #### Scenario: batch が 5xx
-- **WHEN** batch の取得が再試行のあとも 5xx になる
+- **WHEN** Events に出たタスクの取得が 500 になる
 - **THEN** そのプロジェクトを `modified_since` で取り直し、同期は成功する
+- **AND** そのタスクが取り直しで入れば新しい token を保存し、入らなければ保存しない。`last_sync` とほかのプロジェクトは進む
+
+#### Scenario: いつも失敗するタスク
+- **WHEN** サブタスク A の取得がいつも 500 になり、同じ差分にタスク B の変更もある
+- **THEN** B の変更はその同期で入り、token と `tasks_synced_at` は進まない
+- **AND** 次の 1 時間ごとの取り直しで、プロジェクトを全部取って token が進み、そのあとは A を試さない
+
+#### Scenario: 削除されたタスクを確かめられない
+- **WHEN** t1 が Asana で削除され、1 時間ごとの取り直しの間ずっと batch が 500 になり、次の同期で成功する
+- **THEN** 1 回目は token も `tasks_synced_at` も進まず、2 回目で t1 が消えて進む
+
+#### Scenario: 一度に多くのタスクが変わる
+- **WHEN** 200 件のサブタスクが変わり、batch が途中から 429 になる
+- **THEN** 取れた分は入り、429 のあとの batch は送らない
+- **AND** 遅くとも次の 1 時間ごとの取り直しで token が進む
+
+#### Scenario: 飛ばされていた間の変更
+- **WHEN** p1 が飛ばされている間にタスクが変わり、次の同期で差分に出たそのタスクの取得が 502 になり、その次の同期は成功する
+- **THEN** 3 回目の同期で、飛ばされていた間の変更がキャッシュに入る
 
 ### Requirement: 1 つのプロジェクトだけの失敗では止めない
 同期するプロジェクトのタスク・セクション・完了済みの取得が 403・404・5xx・429 (再試行を使い切ったあと) で失敗したら、そのプロジェクトだけを飛ばし、ほかのプロジェクトの同期を続ける (MUST)。飛ばしたプロジェクトの Events の token とタスクの状態は進めず、次の同期でやり直す。全件の同期でも、飛ばしたプロジェクトのキャッシュのタスク (サブタスクを含む) は片付けない。401 と接続のエラーは、どのプロジェクトでも同じに失敗するので、これまでどおり同期を止める。開いた 1 つのプロジェクトを取る (`OpenProject`) ときは飛ばさない。
@@ -101,12 +120,25 @@ Events に出たタスクを batch で取るのが Asana のエラー (再試行
 - **THEN** p2 のあとで同期はエラーで止まり、p3 には問い合わせない
 
 ### Requirement: 飛ばしたプロジェクトを知らせる
-飛ばしたプロジェクトは同期の結果 (`skipped`: gid・名前・状態・理由) に入れ、CLI の `sync` (英語)・TUI の状態の行・MCP の `sync` の `note` で、件数と理由を知らせる (MUST)。
-根拠: ui/format/skipped.go; cli/sync.go; tui/model.go (onSyncDone); mcpserver/server.go (sync); TestSkippedProjects
+飛ばしたプロジェクトは同期の結果 (`skipped`: gid・名前・状態・理由) に入れ、CLI の `sync` (英語)・TUI の状態の行・MCP の `sync` の `note` で、件数と理由を知らせる (MUST)。最後まで終わった同期の `skipped` は `last_sync` と一緒に保存して置き換え、`sync status` と MCP の `sync_status` で同じ形で返す。無ければ `[]`、最後の同期のものか分からなければ項目を省く。後から完了済みを取ったとき (`FetchCompleted`) に飛ばした分は足す。
+根拠: ui/format/skipped.go; cli/sync.go; tui/model.go (onSyncDone); mcpserver/server.go (sync); TestSkippedProjects; TestLastSkipped; Issue #339 (agent-info の design-sync.md 6 章)
 
 #### Scenario: CLI で同期する
 - **WHEN** `asagao sync` で 1 つのプロジェクト Work が 403 で飛ばされる
 - **THEN** 「Could not sync 1 project (the next sync tries again): Work (no access)」と出る
+
+#### Scenario: 後から読む
+- **WHEN** Work が 403 で飛ばされた同期のあとで `asagao sync status --json` を実行する
+- **THEN** `skipped` に Work の gid・名前・`403`・`forbidden` がある
+- **AND** 次の同期で Work が取れたら `[]` になる
+
+#### Scenario: 途中で止まった同期
+- **WHEN** Work を飛ばした同期のあと、次の同期が 401 で止まる
+- **THEN** `last_sync` も `skipped` も前のまま
+
+#### Scenario: 前の版が同じ store で同期した
+- **WHEN** `skipped` を保存したあと、保存しない版の asagao が同期して `last_sync` だけが進む
+- **THEN** `sync status --json` に `skipped` は出ない
 
 ### Requirement: 途中で失敗してもキャッシュを壊さない
 タスクは 1 件ずつ丸ごと書くか書かないかで、約 500ms ごとのトランザクションに分けて書き、間を空けてほかの書き手を通す (MUST)。全件の同期が書き込みの途中で失敗したら、タスクの片付け (`PruneTasks`) をせず、`last_sync`・`last_full_sync`・`last_poll`・Events の token を変えない。ワークスペースとプロジェクトの片付け (`PruneWorkspaces`・`PruneProjects`) は、タスクを書く前に済んでいる。
@@ -516,6 +548,39 @@ Asana の変更の記録 (`asana_changes`) の `task_added`・`task_changed`・`
 #### Scenario: あとで外す
 - **WHEN** 行ができたあとで、そのタスクの参照を外す
 - **THEN** できている行の `local_project_gids` は変わらない
+
+### Requirement: プロジェクトのタスクを合わせた時刻を出す
+同期するプロジェクトごとに、タスクを Asana と合わせ終えた取得の始まりの時刻 (Asana の時計) を覚え、`project list --json` と MCP の `list_projects` に `tasks_synced_at` として出さなければならない (MUST)。進めるのは、期間を付けずに全部取ったときと、前に合わせた所から続く差分を最後まで取り込めたとき (変更 0 件も) だけで、飛ばしたとき・差分を読み残したとき・`modified_since` で代えたときは進めない。サブタスクまで取り終えてから書く。タスクが未取得か完了済みをまだ取っていないプロジェクト、更新してから全部取り直していないプロジェクト、Asana のものでないプロジェクトでは項目を省く。
+根拠: lazy.go (noteSynced); tasks_synced_test.go; Issue #339 (agent-info の design-sync.md 5 章)
+
+#### Scenario: 変更が無い同期
+- **WHEN** 前の同期で `tasks_synced_at` が付いたプロジェクトに、変更が無いまま同期する
+- **THEN** `tasks_synced_at` は `last_sync` と同じ値に進む
+
+#### Scenario: 飛ばされたプロジェクト
+- **WHEN** p1 と p2 を同期し、p2 だけが 503 で飛ばされる
+- **THEN** p1 の `tasks_synced_at` は `last_sync` と同じで、p2 は前の値のまま
+
+#### Scenario: 飛ばされたあと差分が読めない
+- **WHEN** 前の同期で飛ばされた p2 を次に同期し、Events が 5xx で、最後の同期より後に変わったタスクだけを取り直す
+- **THEN** p2 の `tasks_synced_at` は進まず、次に Events が読めた同期で進む
+
+#### Scenario: 変わったタスクを取れない
+- **WHEN** p1 が飛ばされ、次の同期で差分に出たタスクの取得が 502 になって `modified_since` で代え、その次の同期で同じ差分とタスクが取れる
+- **THEN** p1 の `tasks_synced_at` は 2 回目まで進まず、3 回目の同期で進む
+
+#### Scenario: 差分が多すぎて読み切れない
+- **WHEN** Events が 1 回の上限 (20 ページ) を超えて残る
+- **THEN** `tasks_synced_at` は進まず、残りを読んだ同期で進む
+
+#### Scenario: 完了済みの取得で飛ばされる
+- **WHEN** 初めて取るプロジェクトの未完了は取れたが、完了済みの取得が 403 になる
+- **THEN** `skipped` に入り、`tasks_synced_at` は出ない
+
+#### Scenario: 更新したばかり
+- **WHEN** 前の版で同期した store を、更新してから同期せずに `project list --json` で読む
+- **THEN** どのプロジェクトにも `tasks_synced_at` は無い
+- **AND** `asagao sync --full` のあとは、取れたプロジェクトに出る
 
 ## 未確認
 

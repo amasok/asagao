@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -272,6 +273,45 @@ func TestSyncCommandOffline(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("status lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// sync status names the projects the last sync skipped, as sync did (Issue #339).
+func TestSyncStatusSkipped(t *testing.T) {
+	path := writeCLIEnv(t)
+	record := func(skipped []readmodel.SkippedProject) {
+		t.Helper()
+		st, err := openStore(t, context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		if err := st.SetLastSyncAt(context.Background(), time.Date(2026, 12, 23, 1, 15, 2, 0, time.UTC), skipped); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func(args ...string) string {
+		t.Helper()
+		out, err := runCLI(t, append([]string{"sync", "status"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	record([]readmodel.SkippedProject{{GID: "9", Name: "採用", Status: 403, Reason: readmodel.SkipForbidden}})
+	if out := status(); !strings.Contains(out, "(2 open)\nCould not sync 1 project (the next sync tries again): 採用 (no access)\n") {
+		t.Errorf("status:\n%s", out)
+	}
+	var js struct{ Skipped []readmodel.SkippedProject }
+	if err := json.Unmarshal([]byte(status("--json")), &js); err != nil || len(js.Skipped) != 1 || js.Skipped[0].GID != "9" {
+		t.Errorf("json %+v %v", js, err)
+	}
+	record(nil)
+	if out := status(); strings.Contains(out, "Could not sync") {
+		t.Errorf("status with none skipped:\n%s", out)
+	}
+	if out := status("--json"); !strings.Contains(out, `"skipped": []`) {
+		t.Errorf("json with none skipped:\n%s", out)
 	}
 }
 

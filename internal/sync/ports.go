@@ -139,7 +139,7 @@ type PushStore interface {
 	// DeleteGoneTasks forgets tasks Asana answered 404 for (a thread's task looked in).
 	DeleteGoneTasks(ctx context.Context, gids []string) (int64, error)
 	DiscardDeletedTask(ctx context.Context, taskGID string, reason string, now time.Time) ([]readmodel.Discard, error)
-	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) (readmodel.Discard, error)
+	DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) ([]readmodel.Discard, error)
 	// DiscardChangedFieldOp drops a confirmed custom field change whose value in Asana is
 	// no longer the one confirmed; the field's local value becomes Asana's (Issue #165).
 	DiscardChangedFieldOp(ctx context.Context, id int64, reason string, value any, display string, now time.Time) (readmodel.Discard, error)
@@ -190,6 +190,9 @@ type PushStore interface {
 	TaskDeletesQueuedIn(ctx context.Context, sectionGID string) (bool, error)
 	TaskWorkspace(ctx context.Context, taskGID string) (string, error)
 	TryLockPush() (unlock func(), err error)
+	// UnsentMovesOut names the tasks moved out of the tree of task gid whose move is not
+	// in Asana (Issue #341).
+	UnsentMovesOut(ctx context.Context, gid string) ([]string, error)
 	UpsertTasks(ctx context.Context, tasks []model.Task) error
 	// WithdrawCustomType takes a custom type Asana did not take out of an entry (#59).
 	WithdrawCustomType(ctx context.Context, id int64, reason string, applied bool, now time.Time) (*outbox.Op, readmodel.Discard, error)
@@ -289,7 +292,17 @@ type PullStore interface {
 	SetInboxState(ctx context.Context, st readmodel.InboxState) error
 	SetLastFullSyncAt(ctx context.Context, at time.Time) error
 	SetLastPollAt(ctx context.Context, at time.Time) error
-	SetLastSyncAt(ctx context.Context, at time.Time) error
+	// SetLastSyncAt records the sync that finished and the projects it skipped;
+	// AddLastSkipped adds those FetchCompleted skipped after it (Issue #339).
+	SetLastSyncAt(ctx context.Context, at time.Time, skipped []readmodel.SkippedProject) error
+	AddLastSkipped(ctx context.Context, skipped []readmodel.SkippedProject) error
+	// AnyInProject reports whether the cache has any of the tasks gids in the project itself
+	// (not as a subtask of one there).
+	AnyInProject(ctx context.Context, projectGID string, gids []string) (bool, error)
+	// ProjectTasksSynced is when a project's tasks last matched Asana's, and the events
+	// token up to which every change was in the cache then (Issue #339).
+	ProjectTasksSynced(ctx context.Context, projectGID string) (at time.Time, token string, err error)
+	SetProjectTasksSynced(ctx context.Context, projectGID string, at time.Time, token string) error
 	SetMeGID(ctx context.Context, gid string) error
 	SetMyTaskState(ctx context.Context, workspaceGID string, state string) error
 	SetPendingSectionOrders(ctx context.Context, projectGID string, value string) error

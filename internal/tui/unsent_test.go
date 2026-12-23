@@ -103,8 +103,14 @@ func TestUnsentAsksOfLongValues(t *testing.T) {
 			if h.m.waiting.ask == nil {
 				t.Fatalf("%v %s: not asked: %s", size, key, h.m.status)
 			}
-			if s := h.screen(); !strings.Contains(s, "説明") || !strings.Contains(s, "…") {
+			// (what differs is in sight, however far into the two it is)
+			if s := h.screen(); !strings.Contains(s, "説明") || !strings.Contains(s, "…") ||
+				!strings.Contains(s, "こちら") || !strings.Contains(s, "Asan") {
 				t.Errorf("%v %s:\n%s", size, key, s)
+			}
+			lines := strings.Join(h.m.waiting.ask.lines, "\n")
+			if i := strings.Index(lines, "説明"); i < 0 || !strings.Contains(lines[i:], "文。こ") || !strings.Contains(lines[i:], "文。A") {
+				t.Errorf("%v %s: the two look the same:\n%s", size, key, lines)
 			}
 			clk.at = clk.at.Add(time.Second)
 			h.key("y")

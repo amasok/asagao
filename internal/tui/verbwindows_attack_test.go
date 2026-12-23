@@ -131,6 +131,9 @@ func TestAttackSidebarWindowKeepsItsProject(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.reload()
+		if h.m.act != nil || h.m.status != tWinProjectGone.In(i18n.Ja) {
+			t.Errorf("%s: its window is still open; status %q", keys[0], h.m.status)
+		}
 		h.key(keys[1])
 		if len(f.got) > 0 || h.m.picker != nil {
 			t.Errorf("%s %s: acted on another project: copied %q, chooser %v", keys[0], keys[1], f.got, h.m.picker != nil)

@@ -9,7 +9,7 @@
 
 [日本語](README.ja.md)
 
-![asagao's TUI: moving through My Tasks, opening a task, switching to the board, timeline and calendar, quick add with an assignee, a due date and a tag, and the space menu](docs/images/en/demo.gif)
+![asagao's TUI: moving through My Tasks, opening a task, a project and its board, adding a task with an assignee, a due date and a tag, and the space menu](docs/images/en/demo.gif)
 
 <sub>The projects, tasks and people in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
@@ -26,7 +26,7 @@
 - **Append to custom fields, and confirm before writing** (#165). Add a PR URL to a text field without overwriting what others added, and see the before and after first.
 - **Redact people's names** (#169). `--redact` (CLI) and `redact` (MCP) take people's names and gids out of the JSON before it is shared.
 - **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167).
-- **Ask an agent about a task** (#173) from the TUI (`space .`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
+- **Ask an agent about a task** (#173) from the TUI (`@`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
 - **Edit in your editor.** Task descriptions are written in Markdown in `$EDITOR` and converted to Asana's rich text. Images are shown in the terminal where it can.
 - **English and Japanese.** The TUI, the CLI and MCP follow the locale (Japanese when `LANG` starts with `ja`, English otherwise), or `[ui] language` in the config file and `ASAGAO_LANG` ([Display language](docs/en/setup.md#display-language)). CLI help and the descriptions of MCP's tools are in English.
 

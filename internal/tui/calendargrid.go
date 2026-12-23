@@ -57,7 +57,7 @@ func (m *Model) renderCalendarGrid(w, h int) (string, bool) {
 	at := daysBetween(dayOf(start), dayOf(m.cal.day)) // the day chosen
 	sr, sc := at/7, at%7
 	line := lipgloss.NewStyle().Foreground(m.st.itemBar)
-	frame := lipgloss.NewStyle().Foreground(m.st.accent)
+	frame := lipgloss.NewStyle().Foreground(m.st.bar)
 	if m.focus != paneList {
 		frame = m.st.dim
 	}

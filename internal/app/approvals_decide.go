@@ -34,6 +34,9 @@ type ApprovalDecisionStore interface {
 	TryLockGitHub() (unlock func(), err error)
 	ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
 	ListBuildFailedApprovals(ctx context.Context) ([]readmodel.ApprovalItem, error)
+	// What ListView says of the entries, for all of the approvals at once (Issue #338).
+	ApprovalListOps(ctx context.Context, ids []string) (map[string][]outbox.Op, error)
+	ApprovalListNames(ctx context.Context, g readmodel.ApprovalListGIDs) (readmodel.ApprovalListNames, error)
 	ApprovalOutside(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error)
 	ApprovalResults(ctx context.Context, id string) ([]readmodel.ApprovalResult, bool, error)
 	// The local-only tasks the creates send (Issue #296): their own assignee and links.

@@ -81,7 +81,9 @@ func (a *app) batchCmd() *cobra.Command {
 			"the user's approval, all of them are one approval and the reason is shown with it; else they are written in order\n" +
 			"up to the first refused one. --reason replaces the plan's reason: it says only why the user is asked to approve\n" +
 			"these writes (not an approval of a plan). A write's \"group\" (1 to 64 letters, digits, - _ .) names writes that\n" +
-			"only make sense together: a person who takes one of them out of the approval takes the whole group out.",
+			"only make sense together: a person who takes one of them out of the approval takes the whole group out.\n" +
+			"update_task takes append_custom_fields ({\"<field>\": \"<text>\"}) and append_separator (space or newline) too:\n" +
+			"the text is added after the value Asana has when it is sent.",
 		Example: `  asagao batch run --file plan.json --reason "Put the v1.0 work under its milestone"
   asagao batch run --file - --reason-file reason.txt < plan.json
   asagao batch run --file plan.json --dry-run --json`,

@@ -283,7 +283,7 @@ $ asagao task field gh:PVTI_lADOAbc Deadline --clear
 | Any | `--clear` (in MCP, `null` or an empty string) clears the value |
 
 - Fields, options and Iterations are matched in this order: id → exact name → the one and only that differs only in case (spaces at both ends are ignored). If nothing matches, asagao refuses, listing what can be chosen. Options cannot be added from asagao (add them in GitHub).
-- Where it can be used: the CLI's `asagao task field gh:PVTI_… <field> <value>` ([CLI](cli.md#github-projects)), `custom_fields` of MCP's `update_task` ([MCP](mcp.md#github-projects)). In the TUI, `enter` in the detail, `H` / `L` on the board, `m` in the list, and `space $` ([TUI](tui.md#github-projects)).
+- Where it can be used: the CLI's `asagao task field gh:PVTI_… <field> <value>` ([CLI](cli.md#github-projects)), `custom_fields` of MCP's `update_task` ([MCP](mcp.md#github-projects)). In the TUI, `enter` in the detail, `m m`, and `s` ([TUI](tui.md#github-projects)).
 - Only Items in the cache can be changed, in Projects that are in the setting `projects` and that you have the right to change (GitHub's `viewerCanUpdate`). Without the right, it is refused with "you may not change this Project (read only)". A closed Project can be changed too, if you have the right. All ids are taken from the cache; ids written in GitHub Items' bodies and the like are not used.
 
 #### Permissions needed
@@ -343,7 +343,7 @@ A [local-only task](local.md) (`desk:`) can be made a draft in a Project, or an 
 | The Status chosen | The value of the Project's Status field |
 
 - It can be sent only to Projects that are in the setting `projects`, synced, and that you have the right to change. Issues can be created only in repositories in the setting `repos` (other repositories are not looked for). PRs are not created.
-- Where it can be used: the TUI's `~` (`space ^`; [TUI](tui.md#confirming-send-copy-and-move)), the CLI's `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` ([CLI](cli.md#github-projects)), and MCP's `send_to_github` ([MCP](mcp.md#send_to_github)).
+- Where it can be used: the TUI's `m g` ([TUI](tui.md#confirming-send-copy-and-move)), the CLI's `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]` ([CLI](cli.md#github-projects)), and MCP's `send_to_github` ([MCP](mcp.md#send_to_github)).
 - As soon as it is sent, the local task becomes `⇡ … → ◇ owner/number` (being sent), and a temporary Item with `⇡` (`gh:new:…`) shows in the Project's list and board. Once sent, it leaves local and becomes the Project's Item (`gh:PVTI_…`). Offline, it is sent on the next sync.
 - Sending twice creates only one.
 - Permissions needed: to create an Issue, the right to create Issues in that repository is needed too (for a classic PAT, `repo`, or `public_repo` if it is not private).

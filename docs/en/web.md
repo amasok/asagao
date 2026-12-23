@@ -22,11 +22,11 @@ When any of these is missing, `asagao web` listens on nothing, prints why and en
 
 ## Register (TUI)
 
-Open `!` in the TUI and press `P` in the "awaiting approval" or the "not sent" section: the passkey screen opens ([Awaiting approval](tui.md#awaiting-approval)).
+Press `space w` in the TUI: the passkey screen opens ([Awaiting approval](tui.md#awaiting-approval)).
 
 1. `a` opens a registration page in the browser. Register with Touch ID or the like.
 2. The TUI shows the first 8 characters of the key's id and asks whether the system's Touch ID (fingerprint) dialog appeared and you touched it. Press `y` only if so, else `n`.
-3. To remove a key, choose it on that screen and press `x`.
+3. To remove a key, choose it on that screen and press `d`.
 
 - While registering, turn off browser automation extensions and remote debugging: what can drive the browser can plug in a virtual authenticator.
 - Any other request to the registration page (a second registration, a token used again, a request without the cookie, …) cancels that registration.
@@ -55,7 +55,7 @@ When agents labelled their approvals with a lane (`asagao mcp --lane <lane>`, `A
 
 ## Change it before approving
 
-Open an approval's content and press "Change": each write gets inputs for its fields (what the TUI's `e`, `x` and `+` do. Texts and dates are typed; for a person, a project, a section, a task, a tag or an option, type its gid or pick it from "Options").
+Open an approval's content and press "Change": each write gets inputs for its fields (what the TUI's table of `e` does. Texts and dates are typed; for a person, a project, a section, a task, a tag or an option, type its gid or pick it from "Options").
 
 1. Change a field's value, mark a field "Do not send", add a field or a write with "+ Add a field or a write" (a tag, a follower, a project, a dependency, a custom field, a parent, a move), or take a write out with "Take this write out".
 2. "Check the changes" shows the fields that change (before → after) and the writes taken out (those of the same group, and those that name a task taken out, go with them). Nothing changes yet.

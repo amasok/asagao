@@ -25,6 +25,7 @@ const (
 	itemSelected                      // the thick bar in the accent, the chosen background
 	itemSelectedBlur                  // the thick bar, muted, in a pane without the focus
 	itemBare                          // the thin bar and no background (the one-line form)
+	itemMarked                        // one with a mark, not chosen (verbs, board 4-1)
 )
 
 // selectedBar is the thick bar of the item selected.
@@ -53,11 +54,15 @@ func (m *Model) renderItem(lines []string, w int, st itemState) []string {
 	border, barColor, bg := lipgloss.NormalBorder(), m.st.itemBar, m.st.itemBg
 	switch st {
 	case itemSelected:
-		border, barColor, bg = lipgloss.ThickBorder(), m.st.accent, m.st.itemSelBg
+		border, barColor, bg = lipgloss.ThickBorder(), m.st.bar, m.st.itemSelBg
 	case itemSelectedBlur:
 		border, barColor, bg = lipgloss.ThickBorder(), m.st.muted, m.st.itemBlurBg
 	case itemBare:
 		bg = nil
+	case itemMarked:
+		if m.st.markBg != nil {
+			barColor, bg = m.st.markBar, m.st.markBg
+		}
 	}
 	style := lipgloss.NewStyle().Border(border, false, false, false, true).BorderForeground(barColor).
 		PaddingLeft(1).Width(w)

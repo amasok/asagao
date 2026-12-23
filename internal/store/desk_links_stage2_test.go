@@ -206,6 +206,7 @@ func TestReferencedProjects(t *testing.T) {
 	// both fetched by a sync; 9002 opened since
 	must(t, s.SetProjectTaskState(ctx, "9001", readmodel.TasksAll))
 	must(t, s.SetProjectTaskState(ctx, "9002", readmodel.TasksAll))
+	must(t, s.SetProjectTasksSynced(ctx, "9001", testNow, "tok"))
 	_, err = s.WantProject(ctx, "9002")
 	must(t, err)
 	// no reference needs them any more: 9004 gets the room
@@ -223,6 +224,9 @@ func TestReferencedProjects(t *testing.T) {
 	}
 	if v, _ := s.SyncState(ctx, keyLinkProjects); v != "9004" {
 		t.Errorf("recorded %q, want 9004", v)
+	}
+	if at, _, err := s.ProjectTasksSynced(ctx, "9001"); err != nil || !at.IsZero() {
+		t.Errorf("9001 is not synced any more, but matched Asana's at %v (%v)", at, err)
 	}
 }
 

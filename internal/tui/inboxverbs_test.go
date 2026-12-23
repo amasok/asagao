@@ -276,11 +276,11 @@ func TestSidebarCounts(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	side := func() string { return norm(strings.Join(h.sidebar(), "\n")) }
-	if s := side(); !strings.Contains(s, "My Tasks 3") || !strings.Contains(s, "新居プロジェクト 4") {
+	if s := side(); !strings.Contains(s, "マイタスク 3") || !strings.Contains(s, "新居プロジェクト 4") {
 		t.Fatalf("sidebar:\n%s", s)
 	}
 	h.key("x")
-	if s := side(); !strings.Contains(s, "My Tasks 2") || !strings.Contains(s, "新居プロジェクト 3") {
+	if s := side(); !strings.Contains(s, "マイタスク 2") || !strings.Contains(s, "新居プロジェクト 3") {
 		t.Errorf("after x:\n%s", s)
 	}
 }

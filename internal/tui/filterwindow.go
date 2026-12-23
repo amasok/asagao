@@ -63,6 +63,9 @@ type filterLoadedMsg struct {
 
 // openFilterWindow opens f's window with the cursor on heading at ("": the status).
 func (m *Model) openFilterWindow(at string) tea.Cmd {
+	if m.activityListed() { // (who made the changes: activityverbs.go)
+		return m.openActivityFilter()
+	}
 	if at == "" {
 		at = seeStatus
 	}
@@ -248,7 +251,7 @@ func (m *Model) filterRows() []windowRow {
 	}
 	l, f := m.lang, m.act.filter
 	head := m.st.paneTitle.Render
-	pink := m.st.text().Foreground(m.st.accent)
+	pink := m.st.text().Foreground(m.st.bar)
 	why := func(id string) string {
 		if len(m.scopes) == 0 {
 			return ""
@@ -435,7 +438,7 @@ func (m *Model) checkMark(on bool) string {
 	if !on {
 		return checkbox(false)
 	}
-	return strings.Replace(checkbox(true), "✓", m.st.text().Foreground(m.st.accent).Render("✓"), 1)
+	return strings.Replace(checkbox(true), "✓", m.st.text().Foreground(m.st.bar).Render("✓"), 1)
 }
 
 // filterFind are the values whose name has q: all of them, those not listed too.

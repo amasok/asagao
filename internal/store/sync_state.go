@@ -3,10 +3,13 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Unexported sync_state key prefixes and names. Existing values in store.db depend on these
@@ -38,6 +41,9 @@ const (
 	keyLayout                = "ui:layout"
 	keyGroupBy               = "ui:group_by:"
 	keyCardFields            = "ui:card_fields:"
+	keyProjectTasksSynced    = "tasks_synced:"
+	keyLastSkipped           = "last_skipped"
+	keyFirstSync             = "first_sync"
 )
 
 // Unexported sync_state key prefixes mapping local GIDs to what Asana created.
@@ -159,8 +165,137 @@ func (s *Store) LastSyncAt(ctx context.Context) (time.Time, error) {
 	return s.syncTime(ctx, keyLastSync)
 }
 
-func (s *Store) SetLastSyncAt(ctx context.Context, at time.Time) error {
-	return s.setSyncTime(ctx, keyLastSync, at)
+// lastSkipped is the value of keyLastSkipped: the projects skipped by the sync recorded at At
+// (the value of keyLastSync then). When the two differ, an older version synced since and the
+// list is not of the last sync (Issue #339).
+type lastSkipped struct {
+	At      string                     `json:"at"`
+	Skipped []readmodel.SkippedProject `json:"skipped"`
+}
+
+// of returns the projects skipped by the sync of last (the value of keyLastSync), not nil,
+// or nil when the list is of another sync, broken or none.
+func (l lastSkipped) of(last string) []readmodel.SkippedProject {
+	if last == "" || l.At != last {
+		return nil
+	}
+	return append([]readmodel.SkippedProject{}, l.Skipped...)
+}
+
+func parseLastSkipped(v string) lastSkipped {
+	var l lastSkipped
+	if v == "" || termsafe.Unmarshal([]byte(v), &l) != nil { // the names are Asana's
+		return lastSkipped{}
+	}
+	return l
+}
+
+func setStateTx(ctx context.Context, tx *sql.Tx, key, value string) error {
+	_, err := tx.ExecContext(ctx,
+		"INSERT INTO sync_state(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value)
+	return err
+}
+
+func setLastSkippedTx(ctx context.Context, tx *sql.Tx, l lastSkipped) error {
+	if l.Skipped == nil {
+		l.Skipped = []readmodel.SkippedProject{}
+	}
+	b, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	return setStateTx(ctx, tx, keyLastSkipped, string(b))
+}
+
+// SetLastSyncAt records the sync that finished: when it started, and the projects it skipped
+// (which replace the previous sync's), both or neither.
+func (s *Store) SetLastSyncAt(ctx context.Context, at time.Time, skipped []readmodel.SkippedProject) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		// (none when an older version synced first: readmodel.Stats.FirstSync)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_state(key, value) SELECT ?, ?
+			WHERE NOT EXISTS (SELECT 1 FROM sync_state WHERE key IN (?, ?))`,
+			keyFirstSync, formatSyncTime(at), keyFirstSync, keyLastSync); err != nil {
+			return err
+		}
+		if err := setStateTx(ctx, tx, keyLastSync, formatSyncTime(at)); err != nil {
+			return err
+		}
+		return setLastSkippedTx(ctx, tx, lastSkipped{At: formatSyncTime(at), Skipped: skipped})
+	})
+}
+
+// lastSyncSkipped reads the last sync's time as stored and the projects it skipped, both of
+// the same moment; skipped is nil when it is not known (see lastSkipped).
+func lastSyncSkipped(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (last string, skipped []readmodel.SkippedProject, err error) {
+	var v string
+	err = db.QueryRowContext(ctx, `SELECT
+		COALESCE((SELECT value FROM sync_state WHERE key = ?), ''),
+		COALESCE((SELECT value FROM sync_state WHERE key = ?), '')`, keyLastSync, keyLastSkipped).Scan(&last, &v)
+	if err != nil {
+		return "", nil, err
+	}
+	return last, parseLastSkipped(v).of(last), nil
+}
+
+// AddLastSkipped adds the projects FetchCompleted skipped to those of the last sync (each
+// once). When the last sync's are not known, nothing is recorded: a part of them would look
+// like all.
+func (s *Store) AddLastSkipped(ctx context.Context, skipped []readmodel.SkippedProject) error {
+	if len(skipped) == 0 {
+		return nil
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		last, list, err := lastSyncSkipped(ctx, tx)
+		if err != nil || list == nil {
+			return err
+		}
+		for _, sk := range skipped {
+			if !slices.ContainsFunc(list, func(o readmodel.SkippedProject) bool { return o.GID == sk.GID }) {
+				list = append(list, sk)
+			}
+		}
+		return setLastSkippedTx(ctx, tx, lastSkipped{At: last, Skipped: list})
+	})
+}
+
+// tasksSynced is the value of keyProjectTasksSynced: the project's tasks matched Asana's at
+// At, and every change up to the events token Token is in the cache (Issue #339).
+type tasksSynced struct {
+	At    string `json:"at"`
+	Token string `json:"token"`
+}
+
+func parseTasksSynced(v string) (at time.Time, token string) {
+	var t tasksSynced
+	if v == "" || json.Unmarshal([]byte(v), &t) != nil {
+		return time.Time{}, ""
+	}
+	at, err := time.Parse(time.RFC3339, t.At)
+	if err != nil {
+		return time.Time{}, "" // corrupt value: treat as never set
+	}
+	return at.UTC(), t.Token
+}
+
+// ProjectTasksSynced returns when the project's tasks last matched Asana's (zero: not known)
+// and the events token up to which every change was taken in then.
+func (s *Store) ProjectTasksSynced(ctx context.Context, projectGID string) (at time.Time, token string, err error) {
+	v, err := s.SyncState(ctx, keyProjectTasksSynced+projectGID)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	at, token = parseTasksSynced(v)
+	return at, token, nil
+}
+
+func (s *Store) SetProjectTasksSynced(ctx context.Context, projectGID string, at time.Time, token string) error {
+	b, err := json.Marshal(tasksSynced{At: formatSyncTime(at), Token: token})
+	if err != nil {
+		return err
+	}
+	return s.SetSyncState(ctx, keyProjectTasksSynced+projectGID, string(b))
 }
 
 func (s *Store) LastFullSyncAt(ctx context.Context) (time.Time, error) {

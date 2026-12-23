@@ -93,8 +93,10 @@ The first keys to press:
 
 | Key | Does |
 |---|---|
-| `space` | The menu of what you can do on this screen |
-| `?` | Help (every key) |
+| `!` | What waits for you to decide or answer (waiting) |
+| `a` / `s` / `x` | Add a task / change a field (due date, assignee and so on) / mark it done |
+| `space` | The other actions; then `/` finds one by name |
+| `?` | Help (the keys of this screen; `tab` for every key) |
 | `q` | Quit |
 
 Move with `j` / `k` (`↑` / `↓`) and open with `enter`. The TUI is in English or Japanese ([Display language](setup.md#display-language)); the keys are in [TUI](tui.md#keys).

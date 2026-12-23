@@ -516,7 +516,7 @@ func (m *Model) renderPullReviews(w, h int) string {
 		lines = append(lines, m.st.dim.Render(tLoading.In(m.lang)))
 	}
 	for _, l := range m.pullView.lines {
-		lines = append(lines, strings.Split(ansi.Wrap(oneline.Fold(l), inner, ""), "\n")...)
+		lines = append(lines, strings.Split(wrapText(oneline.Fold(l), inner, ""), "\n")...)
 	}
 	m.pullView.offset = clamp(m.pullView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(m.pullView.title, lines[m.pullView.offset:], w, h, true)

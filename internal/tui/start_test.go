@@ -193,7 +193,7 @@ func TestStartTask(t *testing.T) {
 	}
 	// not in the cache
 	h = startHarness(t, st, StartAt{Task: "999"}, nil, false, nil)
-	if h.m.currentScope().kind != scopeMyTasks || h.m.zoom || !strings.Contains(h.m.status, "タスク 999 がキャッシュにありません。My Tasks で開きました") {
+	if h.m.currentScope().kind != scopeMyTasks || h.m.zoom || !strings.Contains(h.m.status, "タスク 999 がキャッシュにありません。マイタスクで開きました") {
 		t.Fatalf("missing: zoom %v status %q", h.m.zoom, h.m.status)
 	}
 	// --project not found: as --task alone, and said
@@ -244,7 +244,7 @@ func TestStartSyncFailedOrBusy(t *testing.T) {
 	h := startHarness(t, st, StartAt{Project: "別荘"}, nil, true, nil)
 	h.send(syncDoneMsg{err: errors.New("offline")})
 	if h.m.start != nil || !strings.Contains(h.m.status, "キャッシュにあるものだけを探しました") ||
-		!strings.Contains(h.m.status, "プロジェクト「別荘」が見つかりません。My Tasks で開きました") {
+		!strings.Contains(h.m.status, "プロジェクト「別荘」が見つかりません。マイタスクで開きました") {
 		t.Fatalf("failed: %+v %q", h.m.start, h.m.status)
 	}
 	// another asagao syncing: waited for 3 times, then decided

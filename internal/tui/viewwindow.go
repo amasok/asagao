@@ -108,7 +108,7 @@ func (m *Model) chooseForm(mode viewMode) tea.Cmd {
 // showWindowRows are the rows of the window.
 func (m *Model) showWindowRows() []windowRow {
 	l, s := m.lang, m.act.show
-	pink, text := m.st.text().Foreground(m.st.accent), m.st.text()
+	pink, text := m.st.text().Foreground(m.st.bar), m.st.text()
 	head := func(t i18n.Text) windowRow {
 		return windowRow{label: m.st.paneTitle.Render(t.In(l)), still: true, wide: true}
 	}
@@ -156,7 +156,7 @@ func (m *Model) showWindowRows() []windowRow {
 		lines.value, lines.act = yes(m.board.lines, tShowOneLine, tShowCards), (*Model).toggleBoardCards
 	case m.shownMode() != viewList:
 		lines.why, lines.act = tShowListBoard.In(l), nil
-	case m.currentScope().kind.deskList():
+	case m.currentScope().kind.deskList() && !m.activityListed():
 		lines.why, lines.act = tMoreOff.In(l), nil
 	}
 	rows = append(rows, group, fields, lines, rule)
@@ -595,7 +595,7 @@ func (m *Model) cardFieldsBox(r windowRect) string {
 		if it.disabled {
 			row.why = " "
 		} else if it.checked {
-			row.label = strings.Replace(row.label, "✓", m.st.text().Foreground(m.st.accent).Render("✓"), 1)
+			row.label = strings.Replace(row.label, "✓", m.st.text().Foreground(m.st.bar).Render("✓"), 1)
 		}
 		lines = append(lines, m.windowRowLine(row, 0, inner, sel))
 		at = append(at, i)
@@ -619,6 +619,7 @@ func (m *Model) cardFieldsBox(r windowRect) string {
 		rows = append(rows, at[top+i])
 	}
 	all := append(head, shown...)
+	all = append(all, m.footRule(len(all), 1, r.maxH-2, inner)...)
 	all = append(all, m.st.dim.Render(ansi.Truncate(foot, inner, "…")))
 	h := 0
 	if r.alone {
@@ -644,7 +645,7 @@ func (m *Model) viewFrameBox(r windowRect) string {
 	} else {
 		f = &viewFrame{}
 	}
-	pink := m.st.text().Foreground(m.st.accent)
+	pink := m.st.text().Foreground(m.st.bar)
 	num := func(i int) string {
 		if i < 9 {
 			return string(rune('1'+i)) + "  "
@@ -668,7 +669,7 @@ func (m *Model) viewFrameBox(r windowRect) string {
 	lines = append(lines, m.windowRowLine(last, 0, inner, on == len(vs)))
 	var foot []string
 	if f.asking != "" {
-		for _, s := range strings.Split(ansi.Wrap(tFrameAsk.F(l, one(f.asking)), inner, ""), "\n") {
+		for _, s := range strings.Split(wrapText(tFrameAsk.F(l, one(f.asking)), inner, ""), "\n") {
 			foot = append(foot, m.st.today.Render(s))
 		}
 		foot = append(foot, m.st.dim.Render(tFrameAskKeys.In(l)))
@@ -676,6 +677,7 @@ func (m *Model) viewFrameBox(r windowRect) string {
 		foot = append(foot, m.st.dim.Render(tFrameKeys.In(l)))
 	}
 	lines, f.top = m.scrolled(lines, f.top, on, r.maxH-2-len(foot))
+	lines = append(lines, m.footRule(len(lines), len(foot), r.maxH-2, inner)...)
 	h := 0
 	if r.alone {
 		h = r.maxH

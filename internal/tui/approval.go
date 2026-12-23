@@ -1159,6 +1159,8 @@ func (m *Model) approvalItemLines(it readmodel.ApprovalItem, i, inner, per int) 
 		if why != "" {
 			second += m.st.dim.Render(" · ") + m.st.errorText.Render(why)
 		}
+	case it.State == approval.StateSending && it.Reason != "": // why its delete waits
+		second += m.st.dim.Render(" · " + one(it.Reason))
 	case it.RationaleHead != "" && m.height >= 30: // the reason's first line, faint
 		second += m.st.dim.Render(" · " + tApvWhyList.F(m.lang, one(it.RationaleHead)))
 	}

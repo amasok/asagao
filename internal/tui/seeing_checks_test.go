@@ -31,7 +31,10 @@ func (h *harness) listedGIDs() []string {
 }
 
 // settle lets the time pass in which a question just opened is not answered.
-func (h *harness) settle() { h.m.confirmAt = h.m.confirmAt.Add(-time.Second) }
+func (h *harness) settle() {
+	h.m.confirmAt = h.m.confirmAt.Add(-time.Second)
+	h.m.proposals.settledAt = h.m.proposals.settledAt.Add(-time.Second)
+}
 
 // seeHead is the header's text.
 func (h *harness) seeHead() string { return strings.SplitN(h.screen(), "\n", 2)[0] }

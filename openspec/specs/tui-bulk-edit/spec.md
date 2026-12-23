@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集」にあたる。印の付け方 (`V`・`J`/`K`・`ctrl+v`・`*`)、「フィールドを編集」(space `$`)、グループ分け中の `m`、確かめ (y/n) と 1 件ずつ outbox に積む流れを書く。今の実装は `internal/tui` (bulk.go、bulkedit.go、grouping.go) と、書き込みの守り (`internal/store` の customfields.go、tags.go)。Issue #100 の変更 (openspec/changes/archive/2026-12-01-bulk-edit-fields) で足した。
+TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集」にあたる。印の付け方 (`V`・`*`・`shift+↓`、`classic` では `J`/`K`・`ctrl+v` も)、「項目を変える」窓 (`s`、`classic` では space `$`)、グループ分け中の `m`、今の値とこれからの値を並べる確かめ、まとめて消すこと、 1 件ずつ outbox に積む流れを書く。今の実装は `internal/tui` (bulk.go、bulkedit.go、grouping.go) と、書き込みの守り (`internal/store` の customfields.go、tags.go)。Issue #100 の変更 (openspec/changes/archive/2026-12-01-bulk-edit-fields) で足した。
 
 ## Requirements
 
@@ -23,8 +23,8 @@ TUI の space メニューの「フィールドを編集」は、1 段目で項�
 - **THEN** 確かめずに、カーソルのタスクの期日だけを変える
 
 ### Requirement: まとめての書き込みは 1 件ずつ、1 件のときと同じ操作で積む
-印の付いたタスクへの変更は、下の行で「N 件の…します (y/n)」と確かめてから、タスクごとに 1 件のときと同じユースケース (`Tasks.UpdateHere`・`Sections.MoveHere`・`Relations.SetFieldHere`・`Relations.SetTag`) で outbox に積む (MUST)。すでにその値のタスクは数えず (数えなかった件数を確かめに添える)、全部そうなら確かめずにそう知らせる。タグが付いているかはタグの gid で調べる。書けなかったタスクがあっても残りは積み、結果の行に件数と種類ごとの理由を出す。対象は、選んでいる間や確かめている間に一覧から見えなくなったら外し、全部見えなくなったら取り消す。
-根拠: tui/bulk.go (ask・runBulk・reasonKind・pruneMarks); TestBulkStartDate, TestBulkTags, TestReasonKind, bulkedit_attack_test.go
+印の付いたタスクへの変更は、確かめの窓を通してから、タスクごとに 1 件のときと同じユースケース (`Tasks.UpdateHere`・`Sections.MoveHere`・`Relations.SetFieldHere`・`Relations.SetTag`) で outbox に積む (MUST)。すでにその値のタスクは数えず (その行には「同じ (送らない)」と出す)、全部そうなら確かめずにそう知らせる。タグが付いているかはタグの gid で調べる。書けなかったタスクがあっても残りは積み、結果の行に件数と種類ごとの理由を出す。対象は、選んでいる間や確かめている間に一覧から見えなくなったら外し、全部見えなくなったら取り消す。
+根拠: tui/bulk.go (ask・runBulk・reasonKind・pruneMarks); TestBulkStartDate, TestBulkTags, TestReasonKind, bulkedit_attack_test.go; Issue #326 (design-2.md 3 章)
 
 #### Scenario: 開始日をまとめて付け、1 件が期日を持たない
 - **WHEN** 期日のある 2 件と期日のない 1 件に印を付け、「フィールドを編集」で開始日を付けて `y` を押す
@@ -35,12 +35,16 @@ TUI の space メニューの「フィールドを編集」は、1 段目で項�
 - **THEN** 2 件の `start_on` だけが積まれ、`due_on` は変わらない
 
 ### Requirement: 実行のあとも印は残る
-まとめて操作を実行したあとも印は残し、`esc` で外す (MUST)。印があるあいだは、続けて別の項目を変えるたびに確かめる。
-根拠: internal/tui/bulk.go (handleBulkKey); TestBulkChangeEnumField, TestBulkDuePickerAndPrompt
+まとめて操作を実行したあと、キー集が `verbs` なら、できた件の印を外し、できなかった件の印だけを残す (MUST)。`classic` では、今までどおり印を全部残し、`esc` で外す。どちらでも、印があるあいだは、続けて別の項目を変えるたびに確かめる。
+根拠: internal/tui/bulk.go (handleBulkKey); TestBulkChangeEnumField, TestBulkDuePickerAndPrompt; Issue #326 (板 4-3)
 
 #### Scenario: 続けて担当者も変える
-- **WHEN** 印の付いた 3 件の作業ステータスを変えて `y` を押し、続けて `@` で担当者を選ぶ
-- **THEN** 印を付け直さずに「3 件の担当者を…にします (y/n)」と確かめが出る
+- **WHEN** `classic` で、印の付いた 3 件の作業ステータスを変えて `y` を押し、続けて `@` で担当者を選ぶ
+- **THEN** 印を付け直さずに3 件の担当者を変える確かめの窓が出る
+
+#### Scenario: verbs では外れる
+- **WHEN** `verbs` で、印の付いた 3 件の期日を変えて `enter` を押し、1 件が権限で断られる
+- **THEN** できた 2 件の印は外れ、断られた 1 件の印だけが残る
 
 ### Requirement: 持てないカスタムフィールドは書かない
 カスタムフィールドを書く前に、そのタスクがそのフィールドを持てるか (フィールドの値の行がある、または所属するプロジェクトにそのフィールドが付いている) を確かめ、持てなければ書かずに断る (MUST)。確かめは store の `SetCustomFieldLocal` の書き込みと同じトランザクションで行い、1 件・まとめて・グループ分け中の `m`・ボードの `H` / `L`・CLI・MCP のどこから書いてもここを通る。store は、タスクが今持っていない無効な選択肢を断る。
@@ -85,3 +89,27 @@ TUI の space メニューの「フィールドを編集」は、1 段目で項�
 #### Scenario: 親のグループのタスクすべてに印を付ける
 - **WHEN** 担当者 › 優先度で分けたリストで、「佐藤」の見出しにカーソルを置いて `ctrl+v` を押す
 - **THEN** 佐藤の下の、たたまれていない優先度のグループのタスクすべてに印が付く
+
+### Requirement: まとめての確かめは今の値とこれからの値を並べる
+TUI は、印の付いたタスク (1 件でも) か見出しの中のタスクを変える前に、タスクごとの今の値とこれからの値、送る数、飛ばす数と理由を並べた窓を出さなければならない (MUST)。並べるのは 10 件までで、変わるものを先にし、残りは数を出す。`enter` か `y` で実行し、`esc` か `n` で値を選ぶ所へ戻る。
+根拠: Issue #326 (板 4-3、design-2.md 3 章)
+
+#### Scenario: 今の値とこれからの値を見て決める
+- **WHEN** 期日が 12/22・12/25・12/25 の 3 件に印を付け、期日に 12/25 を選ぶ
+- **THEN** 確かめの窓に 3 件の今の値が並び、2 件は「同じ (送らない)」、送る数は 1 件と出て、`enter` で 1 件だけが積まれる
+
+#### Scenario: 戻る
+- **WHEN** 確かめの窓で `esc` を押す
+- **THEN** 何も積まれず、値を選ぶ窓に戻る
+
+### Requirement: 印の付いたものをまとめて消す
+`verbs` の TUI は、印の付いたものを `d` で消すとき、種類ごとの数と名前を出して「やめる」を先にした確かめを通し、Asana のタスク・ローカルのタスク・参照のそれぞれを、1 件のときと同じ手順で処理しなければならない (MUST)。参照は外すだけとし、確かめのあいだに外れていても元の Asana のタスクを消してはならない。親と子の両方に印があれば、親を実際に消すときは子を二重に消さない。GitHub の Item と上げている途中のものは飛ばして数を出す。
+根拠: Issue #326 (板 4-1、design-2.md 5 章)
+
+#### Scenario: 確かめの間に参照が外れる
+- **WHEN** 参照 2 件に印を付けて `d` を押し、確かめの間に別のプロセスが 1 件を外してから実行する
+- **THEN** 残りの 1 件が外れ、Asana への削除は 0 件
+
+#### Scenario: 混ざった印
+- **WHEN** Asana のタスク 2 件、ローカルのタスク 1 件、GitHub の Item 1 件に印を付けて消す
+- **THEN** outbox に削除が 2 件積まれ、ローカルの 1 件は控えを書いてから消え、GitHub の 1 件は飛ばしたと出る

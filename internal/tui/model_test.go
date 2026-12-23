@@ -155,7 +155,7 @@ func TestMyTasksGroupedByDue(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	s := h.screen()
-	for _, want := range []string{"My Tasks", "新居プロジェクト", "期限切れ", "転居届を出す", "今日", "電気の契約", "7日以内", "ソファを買う"} {
+	for _, want := range []string{"マイタスク", "新居プロジェクト", "期限切れ", "転居届を出す", "今日", "電気の契約", "7 日以内", "ソファを買う"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen missing %q:\n%s", want, s)
 		}
@@ -228,7 +228,7 @@ func TestSearchAndFilter(t *testing.T) {
 	}
 
 	h.chooseFilter(filterDueWeek)
-	if s := h.screen(); strings.Contains(s, "ソファを買う") == false || !strings.Contains(s, "[7日以内が期限]") {
+	if s := h.screen(); strings.Contains(s, "ソファを買う") == false || !strings.Contains(s, "[7 日以内が期限]") {
 		t.Fatalf("due-within-week filter:\n%s", s)
 	}
 	h.chooseFilter(filterOverdue)
@@ -466,7 +466,7 @@ func TestZoomShowsAllComments(t *testing.T) {
 	}
 	h.key("z")
 	s = h.screen()
-	if !strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") || strings.Contains(s, "★ My Tasks") {
+	if !strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") || strings.Contains(s, "★ マイタスク") {
 		t.Fatalf("zoom should show every comment, full screen:\n%s", s)
 	}
 	h.key("z")
@@ -724,7 +724,7 @@ func TestDetailWidthAndSidebar(t *testing.T) {
 		t.Fatalf("list must stay usable, got %d", lw)
 	}
 	h.key("b")
-	if sw, _, _ := h.m.paneWidths(); sw != 0 || strings.Contains(h.screen(), "★ My Tasks") {
+	if sw, _, _ := h.m.paneWidths(); sw != 0 || strings.Contains(h.screen(), "★ マイタスク") {
 		t.Fatal("b should hide the sidebar")
 	}
 	// Layout is remembered across restarts.

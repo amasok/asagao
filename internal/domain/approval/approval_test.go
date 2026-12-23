@@ -2,9 +2,7 @@ package approval
 
 import (
 	"bytes"
-	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 func TestNewIDIsValid(t *testing.T) {
@@ -46,15 +44,5 @@ func TestFingerprintFollowsTheContent(t *testing.T) {
 	}
 	if ShortFingerprint(a) != a[:12] {
 		t.Fatal("short fingerprint")
-	}
-}
-
-func TestSummaryIsOneShortLine(t *testing.T) {
-	s := Summary("名前\x1b[31m\nつづき", []string{strings.Repeat("あ", 100)})
-	if utf8.RuneCountInString(s) != SummaryLen || strings.ContainsAny(s, "\n\x1b") || !strings.HasSuffix(s, "…") {
-		t.Fatalf("summary = %q", s)
-	}
-	if got := Summary("x", []string{"a", "", "b"}); got != "x: a, b" {
-		t.Fatalf("summary = %q", got)
 	}
 }

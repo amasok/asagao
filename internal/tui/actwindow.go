@@ -217,6 +217,7 @@ func (m *Model) pruneAct() {
 		if m.detail.task == nil {
 			w.tasks = nil
 		}
+	case w.waiting && m.activityListed(): // (of the change it was opened on: activityverbs.go)
 	case w.waiting:
 		if t := m.waitingTaskOf(w.tasks[0].GID); t != nil && m.showing(overlayWaiting) {
 			w.tasks[0] = *t
@@ -296,6 +297,8 @@ func (m *Model) actRows() []windowRow {
 		rows = m.projectRows()
 	case windowShow:
 		rows = m.showWindowRows()
+	case windowActivity:
+		rows = m.activityFilterRows()
 	case windowFilter: // (finds among more than its rows)
 		return m.filterRows()
 	}
@@ -568,7 +571,7 @@ const (
 func (m *Model) actTitle() (string, string) {
 	w, l := m.act, m.lang
 	title := map[windowKind]i18n.Text{windowSet: tWinSet, windowMove: tWinMove, windowOut: tWinOut,
-		windowFilter: tSeeFilter, windowShow: tShowTitle, windowProject: tPaneWrite}[w.kind].In(l)
+		windowFilter: tSeeFilter, windowShow: tShowTitle, windowProject: tPaneWrite, windowActivity: tSeeFilter}[w.kind].In(l)
 	switch {
 	case w.filter != nil:
 		n := m.listedCount()
@@ -630,7 +633,7 @@ func (m *Model) actBox(r windowRect) string {
 	keep := -1
 	for i, x := range rows {
 		if x.rule {
-			lines = append(lines, m.st.dim.Render(strings.Repeat("─", inner)))
+			lines = append(lines, m.ruleLine(inner))
 			continue
 		}
 		if i == w.cursor {
@@ -648,6 +651,7 @@ func (m *Model) actBox(r windowRect) string {
 	}
 	lines, w.top = m.scrolled(lines, w.top, keep, room)
 	if foot != "" {
+		lines = append(lines, m.footRule(len(lines), 1, r.maxH-2, inner)...)
 		lines = append(lines, m.st.dim.Render(ansi.Truncate(foot, inner, "…")))
 	}
 	h := 0
@@ -675,6 +679,8 @@ func (m *Model) actNote() string {
 		return tSeeNote.In(l)
 	case w.kind == windowShow:
 		return tShowNote.In(l)
+	case w.kind == windowActivity:
+		return tActsNote.In(l)
 	}
 	return ""
 }
@@ -706,7 +712,7 @@ func (m *Model) actFooter() [][2]string {
 		return [][2]string{{"enter", tFootToggle.In(l)}, {"f", tFootClearAll.In(l)}, find, esc}
 	case windowShow:
 		return [][2]string{{"v", tShowNext.In(l)}, {tShowFormKeys.In(l), tShowForms.In(l)}, choose, {"s", tShowSaveShort.In(l)}, esc}
-	case windowProject:
+	case windowProject, windowActivity:
 		return [][2]string{choose, esc}
 	}
 	return append(first("o", tVerbBrowser.In(l)), choose, esc)
@@ -754,7 +760,7 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 			lines = append(lines, "")
 			return
 		}
-		for _, line := range strings.Split(ansi.Wrap(oneline.String(s), inner, ""), "\n") {
+		for _, line := range strings.Split(wrapText(oneline.String(s), inner, ""), "\n") {
 			lines = append(lines, style(line))
 		}
 	}
@@ -769,7 +775,7 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 	for _, s := range p.rows { // (label and value: a confirmation's)
 		lab := s[0]
 		w := p.rowsWidth()
-		for i, part := range strings.Split(ansi.Wrap(oneline.String(s[1]), max(1, inner-w-2), ""), "\n") {
+		for i, part := range strings.Split(wrapText(oneline.String(s[1]), max(1, inner-w-2), ""), "\n") {
 			if i > 0 {
 				lab = ""
 			}
@@ -797,7 +803,11 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 		}
 		lines = append(lines, s)
 	}
-	if add2 > 0 && len(p.items) > 0 {
+	switch {
+	case add2 == 0 || len(p.items) == 0:
+	case len(p.rows) > 0 && m.verbs(): // (board 5-2)
+		lines = append(lines, m.ruleLine(inner))
+	default:
 		lines = append(lines, "")
 	}
 	return title, lines, names
@@ -857,7 +867,8 @@ func (m *Model) renderPickerOver(back string, r windowRect, bodyH int) string {
 	items, p.top = m.scrolled(items, p.top, keep, room-len(head))
 	all := append(slices.Clone(head), items...)
 	if p.foot != "" {
-		all = append(all, m.st.today.Render(ansi.Truncate(p.foot, inner, "…")))
+		all = append(all, m.footRule(len(all), 1, r.maxH-2, inner)...)
+		all = append(all, m.st.dim.Render(ansi.Truncate(p.foot, inner, "…"))) // (board 5-2)
 	}
 	h := 0
 	if r.alone {

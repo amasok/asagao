@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
@@ -699,6 +700,10 @@ func tableWidths(inner int) [4]int {
 	if inner < 70 {
 		w[1], w[2] = min(w[1], 12), min(w[2], 15)
 	}
+	if inner < 45 { // (what is sent is seen too)
+		w[0] = 8
+		w[1], w[2] = max(1, (inner-w[0]-3)/3), max(1, (inner-w[0]-3)/3)
+	}
 	w[3] = max(8, inner-w[0]-w[1]-w[2]-3)
 	return w
 }
@@ -751,7 +756,7 @@ func (m *Model) tableRowLine(v *approvalView, r tableRow, selected bool, w [4]in
 			}
 			cells[3] = r.sent + "  " + m.st.errorText.Render(why.In(m.lang))
 		case r.removed:
-			cells[3] = m.st.approval.Render(r.mark)
+			cells[3] = m.changedHere(r.mark)
 		case r.mark != "":
 			mark := "  " + r.mark
 			if ansi.StringWidth(r.sent+mark) > w[3] { // (no room for the words; the mark is never cut away)
@@ -760,7 +765,7 @@ func (m *Model) tableRowLine(v *approvalView, r tableRow, selected bool, w [4]in
 					mark = " +"
 				}
 			}
-			cells[3] = m.st.approval.Render(ansi.Truncate(r.sent, max(1, w[3]-ansi.StringWidth(mark)), "…")) + mark
+			cells[3] = m.changedHere(ansi.Truncate(r.sent, max(1, w[3]-ansi.StringWidth(mark)), "…")) + mark
 		}
 		if v.edit != nil && slices.Contains(v.edit.reselect, r.field) && v.edit.seq == r.seq && !r.draft {
 			cells[3] = r.sent + "  " + m.st.errorText.Render(tApvReselect.In(m.lang))
@@ -769,9 +774,17 @@ func (m *Model) tableRowLine(v *approvalView, r tableRow, selected bool, w [4]in
 	}
 	s = ansi.Truncate(s, inner, "…")
 	if selected {
-		return m.st.selected.Render(ansi.Strip(padRight(s, inner)))
+		return m.selectedLine(s, inner)
 	}
 	return s
+}
+
+// changedHere draws what a person changed of what the agent sent (board 6-2).
+func (m *Model) changedHere(s string) string {
+	if m.verbs() {
+		return lipgloss.NewStyle().Foreground(m.st.bar).Render(s)
+	}
+	return m.st.approval.Render(s)
 }
 
 // tableDetail are the lines of the frame below: the value of the row under the cursor in
@@ -863,7 +876,7 @@ func (m *Model) renderTable(v *approvalView, w, h int) string {
 	}
 	widths := tableWidths(inner)
 	head := tableLine([4]string{tApvColField.In(l), tApvColNow.In(l), tApvColAgent.In(l), tApvColSend.In(l)}, widths)
-	lines := []string{m.st.dim.Render(head), m.st.dim.Render(strings.Repeat("─", inner))}
+	lines := []string{m.st.dim.Render(head), m.ruleLine(inner)}
 	room := max(1, topH-2-len(lines)-len(foot))
 	drawn := make([]string, 0, len(rows))
 	for i, r := range rows {
@@ -874,7 +887,7 @@ func (m *Model) renderTable(v *approvalView, w, h int) string {
 	for len(lines) < topH-2-len(foot) {
 		lines = append(lines, "")
 	}
-	table := m.box(title, "", append(lines, foot...), w, topH, m.st.accent)
+	table := m.box(title, "", append(lines, foot...), w, topH, m.st.lineFocus)
 	if topH >= h {
 		return table
 	}
@@ -889,5 +902,5 @@ func (m *Model) renderTable(v *approvalView, w, h int) string {
 		below = append(below, "")
 	}
 	below = append(below, m.moreBelow(len(detail)-t.detailTop-bodyH))
-	return table + "\n" + m.box(dTitle, "", below, w, h-topH, m.st.muted)
+	return table + "\n" + m.box(dTitle, "", below, w, h-topH, m.st.line)
 }

@@ -21,6 +21,8 @@ tape() {
 	fi
 	sed -e 's#"docs/images/#"docs/images/en/#' \
 		-e 's/公開前にリンク切れを確かめる @kenta 明日 #急ぎ/Check for broken links before launch @kenta tomorrow #Urgent/' \
+		-e 's/余白の数値を確かめる/Check the spacing values/' \
+		-e 's/共有する前に B 案の余白を見直す/Look at the spacing of option B again before sharing/' \
 		"$1" >"$3"
 	# Anything Japanese still typed would be typed into the English screens.
 	if LC_ALL=C grep -n '^Type .*[^ -~]' "$3" >&2; then
@@ -37,6 +39,9 @@ shoot() {
 		# shellcheck source=scripts/demodata/env.sh
 		source scripts/demodata/env.sh
 		[ "$lang" = ja ] || mkdir -p docs/images/en
+		# The window to ask the agent needs [agent] (the tape closes it, and asks nothing).
+		mkdir -p "$ASAGAO_DEMO_DIR/config/asagao"
+		printf '[agent]\ncommand = ["claude"]\n' >"$ASAGAO_DEMO_DIR/config/asagao/config.toml"
 		tape scripts/demodata/screenshot.tape "$lang" "$ASAGAO_DEMO_DIR/screenshot.tape"
 		tape scripts/demodata/demo.tape "$lang" "$ASAGAO_DEMO_DIR/demo.tape"
 		# asagao in the recordings reads only the temporary directories (the tapes set HOME too).

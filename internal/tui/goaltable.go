@@ -346,7 +346,7 @@ func (m *Model) renderGoalTable(w, h int) string {
 		}
 		return style(s)
 	}
-	rule := m.st.dim.Render(strings.Repeat("─", inner))
+	rule := m.ruleLine(inner)
 	if len(rows) > 0 && !g.portfolios {
 		lines = append(lines, cells(m.st.dim.Render, tGoalHeadGoal.In(l), tGoalHeadProgress.In(l), tLabelOwner.In(l), tLabelPeriod.In(l)), rule)
 	}
@@ -376,7 +376,7 @@ func (m *Model) renderGoalTable(w, h int) string {
 		}
 		if i == g.cursor {
 			cursorLine = len(lines)
-			line = m.highlight(ansi.Strip(line), inner, true, true)
+			line = m.selectedLine(line, inner)
 		}
 		lines = append(lines, line, rule) // (a line under each row, as the board draws them)
 	}

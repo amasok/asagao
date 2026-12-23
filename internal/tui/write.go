@@ -529,7 +529,18 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.closePrompt() // a bulk date prompt is cancelled too
 		return m, nil
-	case "tab":
+	case "tab", "shift+tab":
+		if m.askWin != nil && m.prompt.mode == promptAsk { // (what the window shows: askverbs.go)
+			d := 1
+			if msg.String() == "shift+tab" {
+				d = -1
+			}
+			m.turnAskScope(d)
+			return m, nil
+		}
+		if msg.String() == "shift+tab" {
+			break
+		}
 		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
 			m.switchAppendSeparator()
 			return m, nil
@@ -858,7 +869,7 @@ func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, c
 			lines = append(lines, "  "+mark+format.DiscardLine(m.lang, d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
 			for _, dt := range format.DiscardDetails(m.lang, d, richtext.ToEditableMarkdown) {
 				lines = append(lines, m.st.dim.Render("    "+dt.Label+":"))
-				for _, l := range strings.Split(ansi.Wrap(dt.Text, max(10, inner-6), ""), "\n") {
+				for _, l := range strings.Split(wrapText(dt.Text, max(10, inner-6), ""), "\n") {
 					lines = append(lines, "      "+l)
 				}
 			}

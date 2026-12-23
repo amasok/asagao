@@ -151,7 +151,7 @@ func TestRunStampsInFutureForceFullSync(t *testing.T) {
 			if res, err := s.Run(ctx, false); err != nil || res.Full {
 				t.Fatalf("normal second run = %+v %v", res, err)
 			}
-			setStamp := st.SetLastSyncAt
+			setStamp := func(ctx context.Context, at time.Time) error { return st.SetLastSyncAt(ctx, at, nil) }
 			if key == "last_full_sync" {
 				setStamp = st.SetLastFullSyncAt
 			}

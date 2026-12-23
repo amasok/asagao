@@ -136,14 +136,22 @@
 - 文書に書くこと: `!` の 4 つのタブと `a` `e` `d`、書き換えの表、「返事は不要」、受信トレイの印と 2 行の形 (docs/tui.md の受信トレイ)、サイドバーの件数の意味 (未完了のキャッシュ済み。未読は受信トレイだけ) と右寄せ、詳細の留め、差分の要約の区切りが `・` になったこと (docs/tui.md の `行けずる ·`)。`TestSpaceMenuInDocs` と `marks_test.go` が見る表は段 4 で直し済み
 - 照合の画面は `waiting_board_test.go` の `waitingBoards`・`waitingStore`
 
-- [ ] 5.1 頼む窓: `ask.go`。`internal/app/ask.go` に `AskScopeMarked` (20 件まで)、`agentchat.go`・`agentchat_apply.go` の置き先、`chat list`・`list_agent_chats` の表示。CLI・MCP の `scope` では断る。移行 1 つ (`agent_chats.marked_gids`) と、材料の作り直し (`Proposals.makeMaterial`・`ToContinue`)
-- [ ] 5.2 会話・案・一覧: `ask.go`・`proposals.go`・`chatlist.go` (「この相手 2 / 全部 18」は会話の画面にも)、`internal/app/agentchat_apply.go` の `ApplyInput.Bodies`
-- [ ] 5.3 ローカルの動き: `desk.go` の `markDeskSeen` を `x` へ (`verbs` だけ)、右の欄、`f`、日で分ける
-- [ ] 5.4 既定を `verbs` に。`layoutState.KeysNotice` と最初の 1 回の窓、使わなくなったキーの案内、`classic` の知らせ
-- [ ] 5.5 段 1.11 の表に「段 n」の行が残っていないこと、`space` の「そのほか」に行き先の無い操作が無いこと、全部の画面の案内が 6 個 (狭いとき 4 個) まで
-- [ ] 5.6 テスト: 印の範囲の材料と 21 件、渡していないタスクへの案、`@` のあとの `n` `m` `r` `s` だけでは動かない、印の会話を続ける・案を作る (消えたタスクあり)、印の会話で JSON の無い箇条書きの答えから案を作る (置けない案になり、何も作られない)、直した本文の上限と制御文字、開いただけで見たことにしない、最初の窓が、表示を変えたことの無い前からの利用者に出て、新しい利用者には 2 回目の起動でも出ない・2 回出ない・`asagao open` と重なる、`classic` と書いた設定
-- [ ] 5.7 文書: design-5.md 7 章の一覧 (日本語と `docs/en/` を同じコミットで)。画面の写真は `scripts/demodata` のデータで撮り直す
-- [ ] 5.8 板 0-1・7-1・7-2・7-3・7-5・9-1 と描いた画面の照合と差分表。続けて、全部の板 (0-1〜0-3・1-1〜1-3・2-1〜2-5・3-1〜3-6・4-1〜4-3・5-1〜5-2・6-1〜6-3・7-1〜7-5・8-1〜8-4・9-1〜9-5 と遷移図) を最後にもう一度照合する
-- [ ] 5.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive tui-verbs -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index`。実装とは別のコミットに
+**段 5 の前半 (5.1〜5.3) から後半 (5.4〜5.9) への申し送り**
+
+- 5.6 のうち、印の範囲・`@` の窓・案・ローカルの動きのテストは済み (`askverbs_test.go`・`activityverbs_test.go`、`internal/app`・`internal/store` の marked のテスト)。残りは最初の窓と `classic` の設定。5.8 のうち 7-1・7-2・7-3・7-5・9-1 は済み。残りは 0-1 と、全部の板の最後の照合
+- 頼む窓は `askverbs.go`、会話は `talkverbs.go`、案は `proposalverbs.go`、一覧は `chatlistverbs.go`、ローカルの動きは `activityverbs.go`。画面だけのキーは `screenkeys.go` の表。照合の画面は `talk_board_test.go`・`activityverbs_test.go` (`ASAGAO_DUMP_ONLY=7-` で絞れる)
+- 文書に書くこと: `@` の窓と範囲「印の N 件」(20 件まで、GitHub の Item は入れられない)、会話・案・一覧の画面のキー、案の `e` はエディタで名前と本文を直すこと、`d` は画面から消すだけで会話には残ること。ローカルの動きの `x`・`e`・`c`・`f`・`v l` と、`verbs` では開いただけでは見たことにならないこと、「新しい」は AI の変更だけに付くこと
+- 印の範囲の会話は `chat list`・`list_agent_chats` に「印の N 件」・`marked` と `marked_gids` で出るが、`--scope`・`scope` では受けない。docs/mcp.md の `list_agent_chats` の行 (範囲 `task`・`tree`・`project`)、docs/cli.md の `chat list` の行と、その英語版を直す
+- docs/tui.md の `(なし)` は、画面では `（なし）` (段 4 の後半で、似た値の違いを見せるために変えた)
+
+- [x] 5.1 頼む窓: `ask.go`。`internal/app/ask.go` に `AskScopeMarked` (20 件まで)、`agentchat.go`・`agentchat_apply.go` の置き先、`chat list`・`list_agent_chats` の表示。CLI・MCP の `scope` では断る。移行 1 つ (`agent_chats.marked_gids`) と、材料の作り直し (`Proposals.makeMaterial`・`ToContinue`)
+- [x] 5.2 会話・案・一覧: `ask.go`・`proposals.go`・`chatlist.go` (「この相手 2 / 全部 18」は会話の画面にも)、`internal/app/agentchat_apply.go` の `ApplyInput.Bodies`
+- [x] 5.3 ローカルの動き: `desk.go` の `markDeskSeen` を `x` へ (`verbs` だけ)、右の欄、`f`、日で分ける
+- [x] 5.4 既定を `verbs` に。`layoutState.KeysNotice` と最初の 1 回の窓、使わなくなったキーの案内、`classic` の知らせ
+- [x] 5.5 段 1.11 の表に「段 n」の行が残っていないこと、`space` の「そのほか」に行き先の無い操作が無いこと、全部の画面の案内が 6 個 (狭いとき 4 個) まで
+- [x] 5.6 テスト: 印の範囲の材料と 21 件、渡していないタスクへの案、`@` のあとの `n` `m` `r` `s` だけでは動かない、印の会話を続ける・案を作る (消えたタスクあり)、印の会話で JSON の無い箇条書きの答えから案を作る (置けない案になり、何も作られない)、直した本文の上限と制御文字、開いただけで見たことにしない、最初の窓が、表示を変えたことの無い前からの利用者に出て、新しい利用者には 2 回目の起動でも出ない・2 回出ない・`asagao open` と重なる、`classic` と書いた設定
+- [x] 5.7 文書: design-5.md 7 章の一覧 (日本語と `docs/en/` を同じコミットで)。画面の写真は `scripts/demodata` のデータで撮り直す
+- [x] 5.8 板 0-1・7-1・7-2・7-3・7-5・9-1 と描いた画面の照合と差分表。続けて、全部の板 (0-1〜0-3・1-1〜1-3・2-1〜2-5・3-1〜3-6・4-1〜4-3・5-1〜5-2・6-1〜6-3・7-1〜7-5・8-1〜8-4・9-1〜9-5 と遷移図) を最後にもう一度照合する
+- [x] 5.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive tui-verbs -y`)、触った領域の `## Purpose` を見直し、`npm run spec:index`。実装とは別のコミットに
 
 終わり: 何も設定していない利用者が `verbs` で全部の操作をでき、`keymap = "classic"` で前のキーに戻せ、文書と画面が合っている。

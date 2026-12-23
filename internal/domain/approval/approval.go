@@ -4,7 +4,7 @@
 // One call of an entry point is one approval: its outbox entries carry its ID (apv_…) and
 // their number in it (seq). It has the states of an approval, its ID, the decision an entry
 // point puts in the context of each call (Decision), the fingerprint of what it holds
-// (Fingerprint) and its one-line summary (Summary).
+// (Fingerprint) and its one-line summary (SummaryOf).
 //
 // The approvers are the human entry points (ApprovedBy): the TUI now, asagao web (Issue
 // #247, user:web) later, on the same entries, fingerprint and signature.
@@ -20,9 +20,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"unicode/utf8"
-
-	"github.com/amasok/asagao/internal/domain/oneline"
 )
 
 // States of an approval (the approvals state column). An outbox entry of an approval is
@@ -221,31 +218,4 @@ func ShortFingerprint(fp string) string {
 		return fp[:12]
 	}
 	return fp
-}
-
-// SummaryLen is how many characters a summary keeps.
-const SummaryLen = 60
-
-// Summary is the one line of an approval in a list: the name of what it changes and what
-// it changes ("name: a, b"), on one line (oneline.String: no control characters, breaks
-// and tabs made spaces) and cut to SummaryLen characters. It is only shown, never part of
-// the fingerprint.
-func Summary(name string, changes []string) string {
-	var parts []string
-	for _, c := range changes {
-		if c = oneline.String(c); c != "" {
-			parts = append(parts, c)
-		}
-	}
-	s := oneline.String(name)
-	if len(parts) > 0 {
-		if s != "" {
-			s += ": "
-		}
-		s += strings.Join(parts, ", ")
-	}
-	if utf8.RuneCountInString(s) <= SummaryLen {
-		return s
-	}
-	return string([]rune(s)[:SummaryLen-1]) + "…"
 }
