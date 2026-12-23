@@ -36,6 +36,7 @@ func TestAttackUnsentSecondPressSendsNothing(t *testing.T) {
 // others from being sent.
 func TestAttackUnsentMarkedWithOneToVerify(t *testing.T) {
 	h, st, p := onlyHand(t, i18n.Ja)
+	h.queueNeeding()
 	h.onUnsent("form")
 	id := h.m.unsentOp().ID
 	if ok, err := st.BeginSend(context.Background(), id, boardNow); err != nil || !ok {
@@ -45,7 +46,7 @@ func TestAttackUnsentMarkedWithOneToVerify(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadOutbox())
-	h.onUnsent("top")
+	h.onUnsent("release") // (pending)
 	h.key("V")
 	h.onUnsent("form")
 	h.key("V", "a")

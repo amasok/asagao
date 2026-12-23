@@ -162,6 +162,24 @@ func TestAttackOnlyOfflineAndCancelled(t *testing.T) {
 	}
 }
 
+// A copy that does not arrive keeps the later change of its source from overtaking it, though
+// that change has nothing of its own to wait for.
+func TestAttackOnlyCopyDoesNotArrive(t *testing.T) {
+	ctx := context.Background()
+	for _, status := range []int{400, 403, 500} {
+		e := newOnlyEnv(t)
+		_, err := e.st.DuplicateTaskLocal(ctx, "t3", "", now)
+		e.must(err)
+		e.change("t3", "due_on", "2026-12-25")
+		e.fail["POST /tasks/t3/duplicate"] = status
+		id := e.last()
+		out, _ := e.s.PushOnly(ctx, []int64{id})
+		if e.count("PUT /tasks/t3") != 0 || stateOf(out, id) == readmodel.SendSent {
+			t.Errorf("%d: Asana got %q (%+v)", status, e.writes(), out.Ops)
+		}
+	}
+}
+
 // The delete queued before the move out (ids the other way round) still waits for it.
 func TestAttackOnlyDeleteBeforeMoveOutByID(t *testing.T) {
 	ctx := context.Background()
