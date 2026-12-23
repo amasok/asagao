@@ -510,10 +510,10 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 
 `add_comment` の `gid` に Item の `gh:PVTI_…` を渡すと、その Issue・PR にコメントします（[GitHub の「Issue と PR にコメントする」](github.md#issue-と-pr-にコメントする)）。ほかの人に見え、asagao からは直すことも消すこともできないので、**利用者に頼まれたときだけ**使います。
 
-- **流れ**: `dry_run: true` で呼ぶ → 返った行き先（`to`）・題（`title`）・本文の全部（`text`）・だれに見えるか（`notify`）を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。設定 `[write] require_confirm` が切でも、`dry_run` は飛ばせません。
+- **流れ**: `dry_run: true` で呼ぶ → 返った行き先（`to`）・題（`title`）・本文の全部（`text`）・だれに見えるか（`notify`）（`github_comment_dry_run` の中）を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。設定 `[write] require_confirm` が切でも、`dry_run` は飛ばせません。
 - **確認札**: 10 分で切れ、1 回使えば消えます。文や行き先が変わると使えません。サーバーを起動し直しても消えます。
 - 書けるのは、同期している Project にあり、設定 `[github] repos` にあるリポジトリの Issue と PR だけです。下書きには書けません。
-- 1 つのサーバーで 1 時間に 10 回まで（`send_to_github` の 10 回とは別）。数えるのは積めたときだけです。
+- 1 つのサーバーで 1 時間に 10 回まで（`send_to_github` の 10 回とは別）。数えるのは積めたときだけです。失敗したコメントへの `resolve_outbox` の `retry`・`keep_local` も数えます。
 - 本文の末尾に ``— asagao から `mcp:<クライアントの名前>` が作成`` が付きます。これを隠す本文は断ります（[印と署名](github.md#印と署名)）。
 - `update_comment`・`delete_comment`・`write_batch` は、GitHub のコメントには使えません。
 
@@ -586,7 +586,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 
 ```
 $ asagao mcp --allow-write update_tsk
-error: --allow-write "update_tsk": 書き込みの道具ではありません。書ける道具: add_comment, add_local_comment, ... (38 個)
+error: --allow-write "update_tsk": 書き込みの道具ではありません。書ける道具: add_comment, add_local_comment, ... (43 個)
 
 $ asagao mcp --allow-write get_task
 error: --allow-write "get_task": 読み取りの道具です。読み取りの道具は許さなくても使えます

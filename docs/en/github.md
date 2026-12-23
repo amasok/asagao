@@ -385,7 +385,7 @@ When no answer came to a create request (timeout, lost connection, 5xx), asagao 
 - Draft: it looks through the Project's Items from the end for your draft with the marker.
 - Issue: it looks through your Issues in that repository, newest first, for one with the marker. When it gets to ones older than 2 minutes before the time it was sent (by GitHub's clock), it has looked through all.
 - Comment: it looks through your comments on that Issue or PR, newest first, for one with the marker.
-- Found: that is taken as the one sent. If there are two or more with the same marker, the oldest is taken, and you are told to delete the others in GitHub (in `warnings` of `asagao sync`, the CLI and MCP).
+- Found: that is taken as the one sent. If there are two or more with the same marker, the oldest is taken. For drafts and Issues, you are told to delete the others in GitHub (in `warnings` of `asagao sync`, the CLI and MCP); for comments, you are not told.
 - Not found: if 1 minute has passed since it was last sent, it is created again.
 - Could not look through all: the next sync continues looking from where it stopped.
 - A task that came back to local without knowing the result (the TUI's "may be on GitHub", `maybe_on_github` in `--json`) can be sent again only to the same Project as before (the same repository for an Issue), and is looked for before sending. It cannot be sent to other destinations or to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).

@@ -1232,8 +1232,9 @@ In a list grouped by section, and on a board whose columns are sections, you can
 |---|---|
 | Grouped by assignee and the like, or on two levels | Group by section again with `v g` |
 | My Tasks | Change the order in Asana |
-| While searching, or narrowed by tag, assignee and so on | Stop narrowing (switching between incomplete and all tasks is fine) |
-| In the detail, the tabs of `!`, the timeline, the calendar | Move it in its project's list |
+| While searching or narrowed (by tag, assignee, due date, local only and so on) | Stop narrowing (switching between incomplete and all tasks is fine) |
+| In the detail, the tabs of `!`, the timeline | Move it in its project's list |
+| The calendar | `m` moves the task to another day there. Move it in its project's list |
 | Subtasks, Asana tasks listed by reference, GitHub Items | They cannot be moved |
 
 - Tasks whose place is not known yet are at the end of the list. They cannot be moved until a sync, and no task can be moved below them.

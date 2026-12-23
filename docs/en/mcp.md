@@ -511,10 +511,10 @@ Only when GitHub Projects (v2) listed in the setting `[github] projects` are syn
 
 `add_comment` with an item's `gh:PVTI_…` as `gid` comments on that issue or PR ([GitHub's "Commenting on Issues and PRs"](github.md#commenting-on-issues-and-prs)). Other people will see it, and asagao can neither edit nor delete it, so use it **only when the user asks**.
 
-- **Flow**: call with `dry_run: true` → show the user where it goes (`to`), the title (`title`), the whole text (`text`) and who sees it (`notify`) → call again with the same arguments and `confirm`. `dry_run` cannot be skipped, even with `[write] require_confirm` off.
+- **Flow**: call with `dry_run: true` → show the user where it goes (`to`), the title (`title`), the whole text (`text`) and who sees it (`notify`), all in `github_comment_dry_run` → call again with the same arguments and `confirm`. `dry_run` cannot be skipped, even with `[write] require_confirm` off.
 - **The confirm token** expires in 10 minutes and is gone once used. It cannot be used if the text or the destination changed. Restarting the server drops it too.
 - Only issues and PRs in a synced Project, and in a repository of the setting `[github] repos`. Drafts cannot be commented on.
-- Up to 10 an hour per server (apart from the 10 of `send_to_github`). Only what was queued counts.
+- Up to 10 an hour per server (apart from the 10 of `send_to_github`). Only what was queued counts. `retry` and `keep_local` of `resolve_outbox` on a comment that failed count too.
 - The text ends with ``— created by `mcp:<client name>` from asagao``. Text that would hide it is refused ([Marker and signature](github.md#marker-and-signature)).
 - `update_comment`, `delete_comment` and `write_batch` cannot be used on GitHub comments.
 
@@ -587,7 +587,7 @@ A mistake in a value stops it from starting, with the reason.
 
 ```
 $ asagao mcp --allow-write update_tsk
-error: --allow-write "update_tsk": not a write tool. Write tools: add_comment, add_local_comment, ... (38)
+error: --allow-write "update_tsk": not a write tool. Write tools: add_comment, add_local_comment, ... (43)
 
 $ asagao mcp --allow-write get_task
 error: --allow-write "get_task": a read tool; read tools can be used without being allowed
