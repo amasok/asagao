@@ -168,6 +168,22 @@ func DiscardLine(l i18n.Lang, d readmodel.Discard) string {
 	return termsafe.String(OneLineValue(s)) // Asana's value in the reason may have line breaks (Issue #187)
 }
 
+// DiscardWhy is why d was dropped, without naming it, on one line.
+func DiscardWhy(l i18n.Lang, d readmodel.Discard) string {
+	s := d.Reason
+	switch {
+	case GitHubDiscardReason(l, s) != "":
+		s = GitHubDiscardReason(l, s)
+	case s == readmodel.DiscardReasonResetReturned:
+		s = tResetReturned.In(l)
+	case s == readmodel.DiscardReasonRejected:
+		s = tRejectedReturned.In(l)
+	case d.IsReset():
+		s = tReset.In(l)
+	}
+	return termsafe.String(OneLineValue(s))
+}
+
 // DiscardDetail is a piece of a dropped change worth keeping in full, e.g. a comment.
 type DiscardDetail struct {
 	Label string

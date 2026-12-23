@@ -287,6 +287,16 @@ func (w *auditedPushStore) DropNotificationMarks(ctx context.Context, also int64
 	return w.PushStore.DropNotificationMarks(ctx, also)
 }
 
+func (w *auditedPushStore) DropNotificationMark(ctx context.Context, id int64) error {
+	reason := audit.Reason{Code: audit.ReasonInboxReadOnly, Message: msgInboxReadOnly}
+	self := int64(0)
+	if log, op := w.read(ctx, id); op != nil && op.Kind == outbox.KindMarkNotification {
+		w.write(ctx, log, op, audit.ResultDiscarded, &reason, nil)
+		self = id
+	}
+	return w.PushStore.DropNotificationMark(w.dropping(ctx, self, reason), id)
+}
+
 func (w *auditedPushStore) WithdrawCustomType(ctx context.Context, id int64, reason string, applied bool, now time.Time) (*outbox.Op, readmodel.Discard, error) {
 	log, op := w.read(ctx, id)
 	rest, d, err := w.PushStore.WithdrawCustomType(ctx, id, reason, applied, now)

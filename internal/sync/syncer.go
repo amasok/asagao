@@ -167,6 +167,11 @@ func (s *Syncer) FetchCompleted(ctx context.Context) (Result, error) {
 // Push: see Pusher.Push.
 func (s *Syncer) Push(ctx context.Context) (PushResult, error) { return s.Pusher().Push(ctx) }
 
+// PushOnly: see Pusher.PushOnly.
+func (s *Syncer) PushOnly(ctx context.Context, ids []int64) (readmodel.SendOnly, error) {
+	return s.Pusher().PushOnly(ctx, ids)
+}
+
 // FetchDetails: see Details.FetchDetails.
 func (s *Syncer) FetchDetails(ctx context.Context, taskGID string) error {
 	return s.Details().FetchDetails(ctx, taskGID)

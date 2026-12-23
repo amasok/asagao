@@ -211,6 +211,11 @@ func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
 	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'github'", OpPending)
 }
 
+// UnsentGitHubOps is UnsentOps for GitHub's entries.
+func (s *Store) UnsentGitHubOps(ctx context.Context) ([]Op, error) {
+	return s.queryOps(ctx, "WHERE o.state <> ? AND o.place = 'github'", outbox.StateSent)
+}
+
 // GitHubOutboxRemaining counts GitHub's entries a sync of the user still sends, as
 // AsanaOutboxCounts counts Asana's: pending or sending, not awaiting an approval
 // (what a pull-only sync leaves, Issue #272).

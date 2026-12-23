@@ -23,6 +23,7 @@ import (
 // *store.Store satisfies it.
 type OutboxStore interface {
 	GetOp(ctx context.Context, id int64) (*outbox.Op, error)
+	UnsentOps(ctx context.Context) ([]outbox.Op, error)
 	ResolveKeepLocal(ctx context.Context, id int64) error
 	RetryOp(ctx context.Context, id int64) error
 	DiscardOp(ctx context.Context, id int64) error
@@ -39,6 +40,8 @@ type OutboxStore interface {
 type Outbox struct {
 	Store OutboxStore
 	Text  Text // (Replace: a comment's Markdown)
+	// GitHubViaGH: GitHub's token is gh's (how a send held for its scope is said, SendOnly).
+	GitHubViaGH bool
 }
 
 // ResolveAction says what to do with an outbox entry.

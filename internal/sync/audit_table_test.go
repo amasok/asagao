@@ -135,6 +135,10 @@ func (f *tableStore) DropNotificationMarks(ctx context.Context, _ int64) (int, e
 	f.inner(ctx)
 	return 1, nil
 }
+func (f *tableStore) DropNotificationMark(ctx context.Context, _ int64) error {
+	f.inner(ctx)
+	return nil
+}
 func (f *tableStore) withdraw(ctx context.Context) (*outbox.Op, readmodel.Discard, error) {
 	f.inner(ctx)
 	return f.rest, readmodel.Discard{ID: 1}, nil
@@ -225,6 +229,9 @@ func TestAuditWrapperTable(t *testing.T) {
 			_, err := w.DropNotificationMarks(ctx, 1)
 			return err
 		}, result: "discarded", reason: "inbox_read_only",
+			drop: &audit.PushDrop{Reason: audit.Reason{Code: "inbox_read_only", Message: msgInboxReadOnly}, By: "cli", Tool: "push", Self: 1}},
+		{name: "DropNotificationMark", kind: outbox.KindMarkNotification, call: func(w PushStore) error { return w.DropNotificationMark(ctx, 1) },
+			result: "discarded", reason: "inbox_read_only",
 			drop: &audit.PushDrop{Reason: audit.Reason{Code: "inbox_read_only", Message: msgInboxReadOnly}, By: "cli", Tool: "push", Self: 1}},
 		{name: "DropNotificationMarks of another kind", call: func(w PushStore) error {
 			_, err := w.DropNotificationMarks(ctx, 1)

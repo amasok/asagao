@@ -81,13 +81,23 @@ func sentNotSaved(err error) error {
 // Changes to tasks that already exist in Asana, next to each other in the queue, go out
 // up to 10 per request (POST /batch); each is then handled as if sent alone (batch.go).
 func (s *Pusher) Push(ctx context.Context) (res PushResult, err error) {
+	err = s.locked(ctx, &res, func(ctx context.Context) (err error) {
+		res, _, err = s.pushLocked(ctx, &dropState{})
+		return err
+	})
+	return res, err
+}
+
+// locked runs push holding the push lock, once the account is checked: what Push and
+// PushOnly share.
+func (s *Pusher) locked(ctx context.Context, res *PushResult, push func(ctx context.Context) error) error {
 	ctx = audit.Internal(ctx) // the push's own rewrites of the outbox are not writes queued
 	if s.PullOnly {
-		return res, ErrPullOnly
+		return ErrPullOnly
 	}
-	unlock, err := s.lock(ctx, &res)
+	unlock, err := s.lock(ctx, res)
 	if err != nil {
-		return res, err
+		return err
 	}
 	defer unlock()
 	// Once, at the end, under the lock: also after an error, as part may have been sent
@@ -95,10 +105,9 @@ func (s *Pusher) Push(ctx context.Context) (res PushResult, err error) {
 	defer bumpAsanaRev(ctx, s.Store)
 	if err := s.checkPushAccount(ctx); err != nil {
 		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(context.WithoutCancel(ctx))
-		return res, err
+		return err
 	}
-	res, _, err = s.pushLocked(ctx, &dropState{})
-	return res, err
+	return push(ctx)
 }
 
 // checkPushAccount makes sure, before Push sends anything, that the API acts as the user
@@ -163,19 +172,7 @@ func (s *Pusher) catchUp(ctx context.Context, res PushResult, last int64, drops 
 // pushPass sends the pending entries newer than entry after, in order.
 func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (res PushResult, last int64, err error) {
 	last = after
-	if _, _, err := s.Store.RecoverInterruptedOps(ctx); err != nil {
-		return res, last, err
-	}
-	// approvals a push that stopped left sending are decided first (design-send.md 1.3)
-	if err := s.settleApprovals(ctx); err != nil {
-		return res, last, err
-	}
-	// comments and status updates queued before #63 are sent as they are converted now (#71)
-	var fit func(rich.Target, string) (string, string, bool)
-	if s.RichText != nil {
-		fit = s.RichText.Fit
-	}
-	if _, err := s.Store.FitQueuedRichText(ctx, fit); err != nil {
+	if err := s.beforePass(ctx); err != nil {
 		return res, last, err
 	}
 	all, err := s.Store.PendingOps(ctx)
@@ -229,6 +226,24 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 		i++
 	}
 	return res, last, s.settleApprovals(ctx)
+}
+
+// beforePass puts the outbox in order before its entries are sent, holding the push lock.
+func (s *Pusher) beforePass(ctx context.Context) error {
+	if _, _, err := s.Store.RecoverInterruptedOps(ctx); err != nil {
+		return err
+	}
+	// approvals a push that stopped left sending are decided first (design-send.md 1.3)
+	if err := s.settleApprovals(ctx); err != nil {
+		return err
+	}
+	// comments and status updates queued before #63 are sent as they are converted now (#71)
+	var fit func(rich.Target, string) (string, string, bool)
+	if s.RichText != nil {
+		fit = s.RichText.Fit
+	}
+	_, err := s.Store.FitQueuedRichText(ctx, fit)
+	return err
 }
 
 // pushEntry handles one entry (snapshot as listed when the pass began), from step first

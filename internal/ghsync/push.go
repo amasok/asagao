@@ -582,7 +582,11 @@ func (s *sender) blockScope(ctx context.Context, ops ...outbox.Op) error {
 	if err != nil {
 		return err
 	}
-	all, err := s.p.st.PendingGitHubOps(ctx)
+	st := s.p.st
+	if only, ok := st.(*onlyStore); ok { // the newest of all, chosen or not (PushOnly)
+		st = only.Store
+	}
+	all, err := st.PendingGitHubOps(ctx)
 	if err != nil {
 		return err
 	}

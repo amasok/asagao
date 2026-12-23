@@ -66,6 +66,12 @@ func (s *Store) PendingOps(ctx context.Context) ([]Op, error) {
 	return s.queryOps(ctx, "WHERE o.state = ? AND o.place = 'asana'", OpPending)
 }
 
+// UnsentOps returns every entry that is not in its place yet, whatever its state, those of
+// approvals too: what a send of some of them alone is decided on (outbox.Needs, Issue #331).
+func (s *Store) UnsentOps(ctx context.Context) ([]Op, error) {
+	return s.queryOps(ctx, "WHERE o.state <> ?", outbox.StateSent)
+}
+
 // ListOps returns the outbox's entries but those of approvals (Issue #246: they are the
 // approvals', listed apart).
 func (s *Store) ListOps(ctx context.Context) ([]Op, error) {

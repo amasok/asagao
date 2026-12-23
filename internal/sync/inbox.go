@@ -147,9 +147,11 @@ func (s *Puller) fetchNotificationTargets(ctx context.Context, keep map[string]b
 // entries were sent along.
 func (s *Pusher) pushMarkNotification(ctx context.Context, op outbox.Op, mark outbox.MarkNotification) (out outcome, batched int, err error) {
 	ws, read := mark.Workspace, mark.Read
-	peers, err := s.Store.PendingNotificationMarks(ctx, op, model.MaxNotificationGIDs-1)
-	if err != nil {
-		return sent, batched, err
+	var peers []outbox.Op
+	if !sendsAlone(ctx) { // (PushOnly: none that was not chosen)
+		if peers, err = s.Store.PendingNotificationMarks(ctx, op, model.MaxNotificationGIDs-1); err != nil {
+			return sent, batched, err
+		}
 	}
 	var batch []outbox.Op
 	gids := []string{op.TaskGID}
@@ -176,6 +178,9 @@ func (s *Pusher) pushMarkNotification(ctx context.Context, op outbox.Op, mark ou
 		if errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden {
 			if err := s.Store.SetInboxWriteForbidden(ctx, true); err != nil {
 				return sent, batched, err
+			}
+			if sendsAlone(ctx) {
+				return dropped, 0, s.Store.DropNotificationMark(ctx, op.ID)
 			}
 			if _, err := s.Store.DropNotificationMarks(ctx, op.ID); err != nil {
 				return sent, batched, err
