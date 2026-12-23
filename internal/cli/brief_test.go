@@ -158,6 +158,52 @@ func TestProjectBriefEditKeepsFile(t *testing.T) {
 	}
 }
 
+// --edit where nothing is written does nothing and leaves no file; with --dry-run, what was
+// written is kept, and where is said.
+func TestProjectBriefEditUnwrittenAndDryRun(t *testing.T) {
+	path := briefCLIEnv(t, nil)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	files := func() []string {
+		t.Helper()
+		fs, err := filepath.Glob(filepath.Join(tmp, "asagao-brief-*.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fs
+	}
+	t.Setenv("VISUAL", "true") // (closes it as it is)
+	for _, args := range [][]string{{}, {"--dry-run"}} {
+		out, err := runCLI(t, append([]string{"project", "brief", "新居", "--offline", "--edit"}, args...)...)
+		if err != nil || !strings.Contains(out, "変更はありません") || len(files()) != 0 {
+			t.Errorf("%v closed as it was: %v, left %v\n%s", args, err, files(), out)
+		}
+	}
+	if out, err := runCLI(t, "project", "brief", "新居", "--offline", "--edit", "--title", "概要"); err != nil || len(files()) != 0 {
+		t.Errorf("only a title: %v, left %v\n%s", err, files(), out)
+	}
+	if ops := cliOps(t, path); len(ops) != 1 || ops[0].Payload["title"] != "概要" {
+		t.Fatalf("ops = %+v", ops)
+	}
+
+	sh := filepath.Join(t.TempDir(), "editor")
+	if err := os.WriteFile(sh, []byte("#!/bin/sh\necho 長く書いた本文 > \"$1\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VISUAL", sh)
+	_, stderr, err := runCLISplit(t, "project", "brief", "新居", "--offline", "--edit", "--dry-run")
+	left := files()
+	if err != nil || len(left) != 1 || !strings.Contains(stderr, left[0]) {
+		t.Fatalf("--dry-run: %v, left %v\n%s", err, left, stderr)
+	}
+	if b, err := os.ReadFile(left[0]); err != nil || !strings.Contains(string(b), "長く書いた本文") {
+		t.Errorf("the file left: %q, %v", b, err)
+	}
+	if ops := cliOps(t, path); len(ops) != 1 {
+		t.Errorf("--dry-run wrote: %+v", ops)
+	}
+}
+
 // Refused: a broken asana-html block, a brief Asana does not give, --file with --edit.
 func TestProjectBriefRefuses(t *testing.T) {
 	path := briefCLIEnv(t, &asana.ProjectBrief{GID: "b1", Title: "t", Text: "x", HTMLText: "<body>x</body>"})

@@ -69,6 +69,7 @@ var (
 	tBriefNone       = i18n.New("ブリーフはありません（--title・--file・--edit で作れます）", "No brief (--title, --file or --edit makes one)")
 	tBriefUnsent     = i18n.New("（ブリーフの変更がまだ Asana に送られていません）", "(the brief's changes are not sent to Asana yet)")
 	tEditorFailed    = i18n.New("エディタがエラーで終了しました（内容は %s に残っています）: %w", "the editor ended with an error (the text is kept in %s): %w")
+	tBriefDryRunKept = i18n.New("--dry-run なので保存していません。書いた内容は %s に残しました（--file で渡せます）", "--dry-run: not saved. What you wrote is kept in %s (it can be given with --file)")
 	tBriefNotSaved   = i18n.New("ブリーフを保存できませんでした（内容は %s に残っています）: %w", "the brief was not saved (the text is kept in %s): %w")
 	tTimeLogged      = i18n.New("作業時間を記録しました", "Logged the time")
 	tTimeWhich       = i18n.New("--duration か --date を指定してください", "give --duration or --date")
