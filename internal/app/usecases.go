@@ -72,6 +72,8 @@ type Ports struct {
 	GitHubWrites   GitHubWriteStore
 	// AgentChats keeps the conversations with the agent of [agent] (Issue #262).
 	AgentChats AgentChatStore
+	// AgentWatch keeps the agents that wait for the user, and what it asked them (Issue #361).
+	AgentWatch AgentWatchStore
 	// Batches is what the batches of the agents' writes read and finish (Issue #294).
 	Batches BatchStore
 }

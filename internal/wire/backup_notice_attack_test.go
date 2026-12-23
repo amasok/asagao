@@ -160,6 +160,11 @@ var undoNewestMigration = map[int][]string{
 	50: { // what a change to the desk replaced (Issue #329)
 		"ALTER TABLE desk_activity DROP COLUMN before",
 	},
+	51: { // the watching agents and the requests to them (Issue #361)
+		"ALTER TABLE agent_chat_turns DROP COLUMN answered_by",
+		"DROP TABLE agent_requests",
+		"DROP TABLE agent_watchers",
+	},
 }
 
 // The notice about a missing copy is written to stderr through termsafe, even when the

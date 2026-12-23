@@ -157,6 +157,8 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 			"goal_supports", "goals", "time_periods", "portfolio_items", "portfolios",
 			// the conversations with the agent sum up the old account's tasks (Issue #262)
 			"agent_chat_turns", "agent_chats",
+			// and so does what the user asked a watching agent (Issue #361; the watchers stay)
+			"agent_requests",
 		} {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 				return err

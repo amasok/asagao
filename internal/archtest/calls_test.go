@@ -45,6 +45,7 @@ var entryForbiddenLiterals = map[string][]string{
 		"Tasks", "Comments", "Status", "Briefs", "Projects", "Relations", "Sections", "TaskOps",
 		"Tags", "Copies", "FieldOptions", "ProjectFields", "Notifications", "Outbox", "Goals",
 		"TimeTracking", "PushNow", "GitLink", "QuickAdd", "Query", "UseCases", "Ports",
+		"AgentRequests", // (its By says who asks a watching agent, Issue #361)
 	},
 	"internal/sync": {"Syncer", "Pusher", "Puller", "Details", "Goals", "Templates", "Search", "Projects"},
 }

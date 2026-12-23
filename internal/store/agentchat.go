@@ -48,6 +48,27 @@ func NewAgentChatID() string { return "chat:" + randomID() }
 // AgentChatDays old and those past the newest MaxAgentChats go, never the one the turn
 // went to. That clean-up is best effort: it is tried again at the next turn.
 func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurnIn, now time.Time) (readmodel.AgentChatAdded, error) {
+	var added readmodel.AgentChatAdded
+	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
+		added, err = addAgentChatTurnTx(ctx, tx, in, now)
+		return err
+	})
+	if err != nil {
+		return readmodel.AgentChatAdded{}, err
+	}
+	_ = s.sweepAgentChats(ctx, added.ChatID, now)
+	return added, nil
+}
+
+// addAgentChatTurnTx is what AddAgentChatTurn does in its first transaction (a watching
+// agent's answer is added in the one that ends its request, agentwatch.go).
+//
+// A conversation keeps the name of the command of [agent] that answered in it first: one a
+// watching agent's answer (in.AnsweredBy) started has none until such a command answers.
+func addAgentChatTurnTx(ctx context.Context, tx *sql.Tx, in readmodel.AgentChatTurnIn, now time.Time) (readmodel.AgentChatAdded, error) {
+	if in.AnsweredBy != "" {
+		in.Agent = ""
+	}
 	scopeKept, marked := in.Scope, "[]"
 	if in.Scope == readmodel.AgentChatMarked {
 		if len(in.MarkedGIDs) == 0 || len(in.MarkedGIDs) > agentchat.MaxMarked {
@@ -72,61 +93,54 @@ func (s *Store) AddAgentChatTurn(ctx context.Context, in readmodel.AgentChatTurn
 	}
 	at := formatTime(now)
 	var added readmodel.AgentChatAdded
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		added = readmodel.AgentChatAdded{}
-		id := in.ChatID
-		if id != "" {
-			var scope, target string
-			err := tx.QueryRowContext(ctx, "SELECT "+agentChatScope+", c.target_gid FROM agent_chats c WHERE c.id = ?", id).Scan(&scope, &target)
-			switch {
-			case errors.Is(err, sql.ErrNoRows):
-				added.Moved, id = readmodel.AgentChatGone, ""
-			case err != nil:
-				return err
-			case scope != in.Scope || target != in.TargetGID:
-				return ErrAgentChatOther
-			default:
-				var last int
-				if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM agent_chat_turns WHERE chat_id = ?", id).Scan(&last); err != nil {
-					return err
-				}
-				if last >= maxTurns {
-					added.Moved, id = readmodel.AgentChatFull, ""
-					break
-				}
-				added.Seq = last + 1
-				name := in.TargetName
-				if _, err := tx.ExecContext(ctx, `UPDATE agent_chats SET updated_at = ?, touched = `+agentChatNextTouched+`,
-					target_name = CASE WHEN ? <> '' THEN ? ELSE target_name END WHERE id = ?`, at, name, name, id); err != nil {
-					return err
-				}
+	id := in.ChatID
+	if id != "" {
+		var scope, target string
+		err := tx.QueryRowContext(ctx, "SELECT "+agentChatScope+", c.target_gid FROM agent_chats c WHERE c.id = ?", id).Scan(&scope, &target)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			added.Moved, id = readmodel.AgentChatGone, ""
+		case err != nil:
+			return added, err
+		case scope != in.Scope || target != in.TargetGID:
+			return added, ErrAgentChatOther
+		default:
+			var last int
+			if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM agent_chat_turns WHERE chat_id = ?", id).Scan(&last); err != nil {
+				return added, err
+			}
+			if last >= maxTurns {
+				added.Moved, id = readmodel.AgentChatFull, ""
+				break
+			}
+			added.Seq = last + 1
+			name := in.TargetName
+			if _, err := tx.ExecContext(ctx, `UPDATE agent_chats SET updated_at = ?, touched = `+agentChatNextTouched+`,
+				target_name = CASE WHEN ? <> '' THEN ? ELSE target_name END,
+				agent = CASE WHEN agent = '' THEN ? ELSE agent END WHERE id = ?`, at, name, name, in.Agent, id); err != nil {
+				return added, err
 			}
 		}
-		if id == "" {
-			id = in.NewID
-			if id == "" {
-				id = NewAgentChatID()
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO agent_chats(id, scope, target_gid, marked_gids, target_name, agent, created_by, created_at, updated_at, touched)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+agentChatNextTouched+`)`, id, scopeKept, in.TargetGID, marked, in.TargetName, in.Agent, in.By, at, at); err != nil {
-				return err
-			}
-			added.Seq = 1
-		}
-		added.ChatID = id
-		truncated := 0
-		if in.Truncated {
-			truncated = 1
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO agent_chat_turns(chat_id, seq, question, answer, truncated, asked_by, asked_at, took_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, added.Seq, in.Question, in.Answer, truncated, in.By, at, max(in.TookMS, 0))
-		return err
-	})
-	if err != nil {
-		return readmodel.AgentChatAdded{}, err
 	}
-	_ = s.sweepAgentChats(ctx, added.ChatID, now)
-	return added, nil
+	if id == "" {
+		id = in.NewID
+		if id == "" {
+			id = NewAgentChatID()
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO agent_chats(id, scope, target_gid, marked_gids, target_name, agent, created_by, created_at, updated_at, touched)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+agentChatNextTouched+`)`, id, scopeKept, in.TargetGID, marked, in.TargetName, in.Agent, in.By, at, at); err != nil {
+			return added, err
+		}
+		added.Seq = 1
+	}
+	added.ChatID = id
+	truncated := 0
+	if in.Truncated {
+		truncated = 1
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO agent_chat_turns(chat_id, seq, question, answer, truncated, asked_by, answered_by, asked_at, took_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, added.Seq, in.Question, in.Answer, truncated, in.By, in.AnsweredBy, at, max(in.TookMS, 0))
+	return added, err
 }
 
 // sweepAgentChats deletes the conversations older than AgentChatDays and those past the
@@ -186,7 +200,7 @@ func (s *Store) AgentChat(ctx context.Context, id string) (readmodel.AgentChat, 
 			return err
 		}
 		out = readmodel.AgentChat{AgentChatSummary: c}
-		rows, err := tx.QueryContext(ctx, `SELECT seq, question, answer, truncated, asked_by, asked_at, took_ms, applied
+		rows, err := tx.QueryContext(ctx, `SELECT seq, question, answer, truncated, asked_by, answered_by, asked_at, took_ms, applied
 			FROM agent_chat_turns WHERE chat_id = ? ORDER BY seq`, id)
 		if err != nil {
 			return err
@@ -194,7 +208,7 @@ func (s *Store) AgentChat(ctx context.Context, id string) (readmodel.AgentChat, 
 		defer rows.Close()
 		for rows.Next() {
 			var t readmodel.AgentChatTurn
-			if err := rows.Scan(&t.Seq, &t.Question, &t.Answer, &t.Truncated, &t.AskedBy, &t.AskedAt, &t.TookMS, &t.Applied); err != nil {
+			if err := rows.Scan(&t.Seq, &t.Question, &t.Answer, &t.Truncated, &t.AskedBy, &t.AnsweredBy, &t.AskedAt, &t.TookMS, &t.Applied); err != nil {
 				return err
 			}
 			out.TurnList = append(out.TurnList, t)

@@ -1081,4 +1081,50 @@ ALTER TABLE agent_chats ADD COLUMN marked_gids TEXT NOT NULL DEFAULT '[]';
 	`
 ALTER TABLE desk_activity ADD COLUMN before TEXT NOT NULL DEFAULT '';
 `,
+	// 51: the agents that wait for the user, and what the user asked them (Issue #361,
+	// openspec/changes/agent-watch design.md 3 章; read and written by agentwatch.go).
+	// agent_watchers.id is a secret: who knows it may take and answer the watcher's
+	// requests. Its by, lane and folder are what the agent says it is. agent_requests has no
+	// foreign key: a watcher's row may go before its requests; a reset empties it.
+	// answered_by is the watcher that answered a turn, '' for the command of [agent] and
+	// every turn from before.
+	`
+CREATE TABLE agent_watchers (
+	id       TEXT PRIMARY KEY,
+	by       TEXT NOT NULL,
+	lane     TEXT NOT NULL DEFAULT '',
+	folder   TEXT NOT NULL DEFAULT '',
+	projects TEXT NOT NULL DEFAULT '[]',
+	takes    INTEGER NOT NULL DEFAULT 0,
+	via      TEXT NOT NULL,
+	since    TEXT NOT NULL,
+	waiting  INTEGER NOT NULL DEFAULT 0,
+	ended_at TEXT NOT NULL DEFAULT '',
+	seen_at  TEXT NOT NULL
+);
+CREATE TABLE agent_requests (
+	id           TEXT PRIMARY KEY,
+	watcher      TEXT NOT NULL,
+	watcher_by   TEXT NOT NULL,
+	watcher_lane TEXT NOT NULL DEFAULT '',
+	state        TEXT NOT NULL CHECK (state IN ('waiting','taken','answered','returned','expired','cancelled')),
+	scope        TEXT NOT NULL CHECK (scope IN ('task','tree','project','marked')),
+	target_gid   TEXT NOT NULL,
+	target_name  TEXT NOT NULL DEFAULT '',
+	marked_gids  TEXT NOT NULL DEFAULT '[]',
+	question     TEXT NOT NULL,
+	stale        INTEGER NOT NULL DEFAULT 0,
+	chat_id      TEXT NOT NULL DEFAULT '',
+	turn_seq     INTEGER NOT NULL DEFAULT 0,
+	asked_by     TEXT NOT NULL,
+	asked_at     TEXT NOT NULL,
+	expires_at   TEXT NOT NULL,
+	taken_at     TEXT NOT NULL DEFAULT '',
+	closed_at    TEXT NOT NULL DEFAULT '',
+	reason       TEXT NOT NULL DEFAULT '',
+	seen_at      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX agent_requests_watcher ON agent_requests(watcher, state);
+ALTER TABLE agent_chat_turns ADD COLUMN answered_by TEXT NOT NULL DEFAULT '';
+`,
 }

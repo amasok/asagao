@@ -1,0 +1,224 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/amasok/asagao/internal/domain/agentwatch"
+	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
+)
+
+// What the user asks an agent that waits for it (Issue #361, openspec/changes/agent-watch
+// design-ask.md): the TUI makes a request to one watcher, which takes and answers it or
+// gives it back; the answer becomes a turn of a conversation (AgentChats). None of it is
+// sent to Asana, and none of it approves anything.
+
+// AgentWatchStore keeps the watching agents and the requests (store/agentwatch.go).
+type AgentWatchStore interface {
+	PutWatcher(ctx context.Context, w agentwatch.Watcher, now time.Time) error
+	BeatWatcher(ctx context.Context, id string, waiting int, takes bool, now time.Time) error
+	EndWatcher(ctx context.Context, id string, now time.Time) error
+	Watchers(ctx context.Context) ([]agentwatch.Watcher, error)
+
+	AddAgentRequest(ctx context.Context, r agentwatch.Request, replaces string, now time.Time) (agentwatch.Request, error)
+	AgentRequest(ctx context.Context, id string) (agentwatch.Request, error)
+	AgentRequests(ctx context.Context) ([]agentwatch.Request, error)
+	WaitingRequestsFor(ctx context.Context, watcher string, now time.Time) ([]agentwatch.Request, error)
+	TakeAgentRequest(ctx context.Context, id, watcher string, again bool, now time.Time) (agentwatch.Request, error)
+	AnswerAgentRequest(ctx context.Context, id, watcher, answer string, now time.Time) (readmodel.AgentChatAdded, error)
+	ReturnAgentRequest(ctx context.Context, id, watcher, reason string, now time.Time) error
+	CancelAgentRequest(ctx context.Context, id string, now time.Time) error
+	SeeAgentRequest(ctx context.Context, id string, now time.Time) error
+}
+
+// AgentRequests are the use cases on the requests, written as By.
+//
+// The watcher's id Take, Answer and Return are given is what says who calls: an entry point
+// never shows it, nor takes it for a name (design.md 4.3). What they refuse is an
+// *agentwatch.Refused (agentwatch.WhyOf is its mark).
+type AgentRequests struct {
+	Store AgentWatchStore
+	Chats *AgentChats
+	Query Query
+	Clock Clock
+	By    string
+}
+
+// AgentRequests is the use cases on the requests, written as WithDesk said.
+func (u *UseCases) AgentRequests(clock Clock) *AgentRequests {
+	return &AgentRequests{Store: u.ports.AgentWatch, Chats: u.AgentChats(clock), Query: u.Query(), Clock: clock, By: u.deskBy}
+}
+
+// NewAgentRequest is what the user asks a watcher. Only the TUI may name this type
+// (archtest): no other entry point has a way to make a request (design.md 4.2).
+type NewAgentRequest struct {
+	// Watcher is the id of the watcher it goes to (agentwatch.Default, or the user's choice).
+	Watcher string
+	// Scope, Task, Project and Marked are what it is about, as AskInput's; TargetName is
+	// its name on the screen.
+	Scope         AskScope
+	Task, Project string
+	Marked        []string
+	TargetName    string
+	Question      string
+	// Stale: the details could not be fetched from Asana just before.
+	Stale bool
+	// ChatID is the conversation it goes on ("" starts one).
+	ChatID string
+	// Replaces is the request the user gives up for this one ("": none): cancelled once this
+	// one is made, and only then.
+	Replaces string
+}
+
+// Create makes a request for the user of the TUI. When the conversation in.ChatID is gone or
+// full meanwhile it starts a new one, and moved says why (as AgentChats.ToContinueOrNew).
+// Nothing is made with an error: agentwatch.ErrOnlyTUI for any other writer, and those of
+// the store (ErrWatcherGone, ErrNoTakes, ErrTooMany, ErrChatWaits, and ErrAnsweredBefore
+// when in.Replaces was answered meanwhile).
+func (a *AgentRequests) Create(ctx context.Context, in NewAgentRequest) (r agentwatch.Request, moved string, err error) {
+	if a.By != desk.ByTUI {
+		return r, "", agentwatch.ErrOnlyTUI
+	}
+	question, err := AskQuestion(in.Question)
+	if err != nil {
+		return r, "", err
+	}
+	about := AskInput{Task: in.Task, Project: in.Project, Scope: in.Scope, Marked: in.Marked, For: AskForCommand}
+	scope, err := askScopeOf(about)
+	if err != nil {
+		return r, "", err
+	}
+	target, err := a.Query.AskTarget(ctx, about)
+	if err != nil {
+		return r, "", err
+	}
+	var marked []string
+	if scope == AskScopeMarked {
+		if marked, err = checkMarked(in.Marked); err != nil {
+			return r, "", err
+		}
+	}
+	chat := ""
+	if in.ChatID != "" {
+		var ch readmodel.AgentChat
+		if ch, moved, err = a.Chats.ToContinueOrNew(ctx, in.ChatID, scope, target); err != nil {
+			return r, "", err
+		}
+		chat = ch.ID
+	}
+	r, err = a.Store.AddAgentRequest(ctx, agentwatch.Request{Watcher: in.Watcher, Scope: string(scope), TargetGID: target, MarkedGIDs: marked,
+		TargetName: termsafe.String(in.TargetName), Question: question, Stale: in.Stale, ChatID: chat, AskedBy: a.By}, in.Replaces, a.Clock())
+	if err != nil {
+		return agentwatch.Request{}, "", err
+	}
+	return r, moved, nil
+}
+
+// Take gives request id to watcher, which it was made to: once, or with again once more to
+// the one that took it.
+func (a *AgentRequests) Take(ctx context.Context, id, watcher string, again bool) (agentwatch.Request, error) {
+	id, err := agentRequestID(id)
+	if err != nil {
+		return agentwatch.Request{}, err
+	}
+	return a.Store.TakeAgentRequest(ctx, id, watcher, again, a.Clock())
+}
+
+// Answer ends request id, which watcher took, with answer (Markdown): a turn of the
+// conversation it was asked in. One over readmodel.MaxAgentChatAnswer bytes is refused, not
+// cut, so that the agent can give a shorter one.
+func (a *AgentRequests) Answer(ctx context.Context, id, watcher, answer string) (readmodel.AgentChatAdded, error) {
+	if len(answer) > readmodel.MaxAgentChatAnswer {
+		return readmodel.AgentChatAdded{}, i18n.Errorf(tRequestAnswerLong, readmodel.MaxAgentChatAnswer>>10)
+	}
+	answer = termsafe.String(answer)
+	if strings.TrimSpace(answer) == "" {
+		return readmodel.AgentChatAdded{}, i18n.Errorf(tRequestAnswerEmpty)
+	}
+	if len(answer) > readmodel.MaxAgentChatAnswer { // (invalid UTF-8 grew)
+		return readmodel.AgentChatAdded{}, i18n.Errorf(tRequestAnswerLong, readmodel.MaxAgentChatAnswer>>10)
+	}
+	id, err := agentRequestID(id)
+	if err != nil {
+		return readmodel.AgentChatAdded{}, err
+	}
+	return a.Store.AnswerAgentRequest(ctx, id, watcher, answer, a.Clock())
+}
+
+// Return ends request id, which watcher took, without an answer: it cannot do it, for
+// reason.
+func (a *AgentRequests) Return(ctx context.Context, id, watcher, reason string) error {
+	reason, err := agentwatch.Reason(reason)
+	if err != nil {
+		return err
+	}
+	if id, err = agentRequestID(id); err != nil {
+		return err
+	}
+	return a.Store.ReturnAgentRequest(ctx, id, watcher, reason, a.Clock())
+}
+
+// Cancel ends request id for the user: refused (agentwatch.ErrOnlyTUI) for any other
+// writer than the TUI, as Create.
+func (a *AgentRequests) Cancel(ctx context.Context, id string) error {
+	if a.By != desk.ByTUI {
+		return agentwatch.ErrOnlyTUI
+	}
+	id, err := agentRequestID(id)
+	if err != nil {
+		return err
+	}
+	return a.Store.CancelAgentRequest(ctx, id, a.Clock())
+}
+
+// See records that the user saw how request id ended (the TUI's only, as Cancel).
+func (a *AgentRequests) See(ctx context.Context, id string) error {
+	if a.By != desk.ByTUI {
+		return agentwatch.ErrOnlyTUI
+	}
+	id, err := agentRequestID(id)
+	if err != nil {
+		return err
+	}
+	return a.Store.SeeAgentRequest(ctx, id, a.Clock())
+}
+
+// Get is request id, its State what it is now; an *agentwatch.Refused when it is not there.
+func (a *AgentRequests) Get(ctx context.Context, id string) (agentwatch.Request, error) {
+	id, err := agentRequestID(id)
+	if err != nil {
+		return agentwatch.Request{}, err
+	}
+	r, err := a.Store.AgentRequest(ctx, id)
+	if errors.Is(err, readmodel.ErrNotFound) {
+		return r, &agentwatch.Refused{Why: agentwatch.NotFound}
+	} else if err != nil {
+		return r, err
+	}
+	r.State = agentwatch.RequestStateOf(r, a.Clock())
+	return r, nil
+}
+
+// List is all the requests kept, the newest first, the State of each what it is now.
+func (a *AgentRequests) List(ctx context.Context) ([]agentwatch.Request, error) {
+	rs, err := a.Store.AgentRequests(ctx)
+	now := a.Clock()
+	for i := range rs {
+		rs[i].State = agentwatch.RequestStateOf(rs[i], now)
+	}
+	return rs, err
+}
+
+// agentRequestID is the request id names: what is no id is refused as one that is not there.
+func agentRequestID(id string) (string, error) {
+	id, ok := agentwatch.ParseRequestID(id)
+	if !ok {
+		return "", &agentwatch.Refused{Why: agentwatch.NotFound}
+	}
+	return id, nil
+}

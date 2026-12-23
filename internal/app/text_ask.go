@@ -88,6 +88,11 @@ var (
 	tChatFull     = i18n.New("この会話は %d 回に達しました。新しい会話にしてください", "this conversation has %d turns already: start a new one")
 	tChatNoTarget = i18n.New("会話の相手がありません", "the conversation has no target")
 
+	// The answers of the watching agents (Issue #361, agentwatch.go).
+	tRequestAnswerLong = i18n.New("答えは %d KiB までです。短くして、もう一度渡してください（何も残していません）",
+		"the answer is at most %d KiB: give a shorter one (nothing was kept)")
+	tRequestAnswerEmpty = i18n.New("答えが空です", "the answer is empty")
+
 	// The proposals (Issue #262, design-proposals.md 1・2 章, agentchat_apply.go).
 	tAskProposals = i18n.New("- ローカルに残す案があれば、答えの最後に "+agentchat.BlockName+" のブロックを 1 つ書いてください (形は下)。"+
 		"置き先の gid は「%s」の節に出てくるものだけです。案は利用者が選んでローカルに作ります。\n",

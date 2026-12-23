@@ -12,13 +12,13 @@
 
 ## 1. 決まりと store (design.md 3・4 章、design-wait.md 5 章、design-ask.md 1・2・4・6 章)
 
-- [ ] 1.1 `internal/domain/agentwatch` (新規): `Watcher`・`Request`・`StateOf`・`RequestStateOf` (期限)・`Default` (だれに渡すか)・上限の定数。`CLAUDE.md` のパッケージの表に 1 行
-- [ ] 1.2 `internal/store/schema.go`: マイグレーション 51。`internal/store/reset.go` の `ResetUpTo` に `agent_requests`
-- [ ] 1.3 `internal/store/agentwatch.go` (新規): `PutWatcher`・`BeatWatcher`・`EndWatcher`・`Watchers`、`AddAgentRequest` (`Replaces`・上限・片付け)・`AgentRequest`・`AgentRequests`・`WaitingRequestsFor`・`TakeAgentRequest` (受け取った分の `again` も)・`AnswerAgentRequest`・`ReturnAgentRequest`・`CancelAgentRequest`・`SeeAgentRequest`
-- [ ] 1.4 `internal/store/agentchat.go`: `AddAgentChatTurn` の中身を `addAgentChatTurnTx` に分ける。新しい会話の `agent` の決まり (design-ask.md 4 章)。`answered_by` の読み書き (`internal/readmodel/agentchat.go` の `AgentChatTurn`・`AgentChatTurnIn`)
-- [ ] 1.5 `internal/app/agentwatch.go` (新規): ポート `AgentWatchStore`、`AgentRequests` (`Create`・`Take`・`Answer`・`Return`・`Cancel`・`List`)、断る理由の印。`internal/wire` でつなぐ
-- [ ] 1.6 `internal/archtest`: `AgentRequests.Create` を呼ぶのは `internal/tui` だけ
-- [ ] 1.7 テスト: design-ask.md 7 章のうち状態・同時・上限・相手の決め方、design-wait.md 6 章のうち見張りの状態、マイグレーションの前後
+- [x] 1.1 `internal/domain/agentwatch` (新規): `Watcher`・`Request`・`StateOf`・`RequestStateOf` (期限)・`Default` (だれに渡すか)・上限の定数。`CLAUDE.md` のパッケージの表に 1 行
+- [x] 1.2 `internal/store/schema.go`: マイグレーション 51。`internal/store/reset.go` の `ResetUpTo` に `agent_requests`
+- [x] 1.3 `internal/store/agentwatch.go` (新規): `PutWatcher`・`BeatWatcher`・`EndWatcher`・`Watchers`、`AddAgentRequest` (`Replaces`・上限・片付け)・`AgentRequest`・`AgentRequests`・`WaitingRequestsFor`・`TakeAgentRequest` (受け取った分の `again` も)・`AnswerAgentRequest`・`ReturnAgentRequest`・`CancelAgentRequest`・`SeeAgentRequest`
+- [x] 1.4 `internal/store/agentchat.go`: `AddAgentChatTurn` の中身を `addAgentChatTurnTx` に分ける。新しい会話の `agent` の決まり (design-ask.md 4 章)。`answered_by` の読み書き (`internal/readmodel/agentchat.go` の `AgentChatTurn`・`AgentChatTurnIn`)
+- [x] 1.5 `internal/app/agentwatch.go` (新規): ポート `AgentWatchStore`、`AgentRequests` (`Create`・`Take`・`Answer`・`Return`・`Cancel`・`List`)、断る理由の印。`internal/wire` でつなぐ
+- [x] 1.6 `internal/archtest`: `AgentRequests.Create` を呼ぶのは `internal/tui` だけ
+- [x] 1.7 テスト: design-ask.md 7 章のうち状態・同時・上限・相手の決め方、design-wait.md 6 章のうち見張りの状態、マイグレーションの前後
 
 ## 2. 待つ口 (design.md 5 章、design-wait.md)
 

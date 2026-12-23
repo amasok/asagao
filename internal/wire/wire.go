@@ -189,6 +189,7 @@ type UseCaseStore interface {
 	app.ApprovalStore
 	app.ApprovalDecisionStore
 	app.AgentChatStore
+	app.AgentWatchStore
 	app.BatchStore
 }
 
@@ -202,7 +203,7 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		CustomIDs: st, QuickAdd: st, Query: st, ProjectOpen: st, ViewState: st, Reset: st,
 		Desk: st, DeskQuery: st, PullLinks: st, PullQuery: st, GitHubProjects: st, GitHubWrites: st,
 		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, AgentFooter: reloadAgentFooter,
-		ApprovalRequired: reloadApproval, Approvals: st, AgentChats: st, Batches: st,
+		ApprovalRequired: reloadApproval, Approvals: st, AgentChats: st, AgentWatch: st, Batches: st,
 		ApprovalDecisions: st, ApprovalKey: ApprovalKey(), WebCredentials: WebCredentials(),
 		SendWarnWords: reloadSendWarnWords, Fold: richtext.Fold,
 	}, richtext.Converter{})
