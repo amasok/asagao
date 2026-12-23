@@ -15,9 +15,9 @@ import (
 // once, for those who used asagao before verbs was the default, and a line at every start
 // for those who went back to classic.
 
-// ClassicEnds is the version that takes no [ui] keymap = "classic" any more: the one after
-// the version that made verbs the default.
-const ClassicEnds = "v0.21.0"
+// ClassicEnds is the version that takes no [ui] keymap = "classic" any more (verbs has been
+// the default since v0.20.0). The docs say it too.
+const ClassicEnds = "v0.22.0"
 
 var (
 	tKeysNoticeTitle  = i18n.New("キーが変わりました", "The keys have changed")

@@ -435,7 +435,7 @@ What is done to a heading works in a list grouped by section and on an empty col
 
 v0.20.0 changed the keys to the verbs above. If you used asagao before, a window tells you once that they changed.
 
-**To go back to the classic keys**, write this in the settings file. They **go away in v0.21.0** (with `classic`, the bottom line says so at every start).
+**To go back to the classic keys**, write this in the settings file. They **go away in v0.22.0** (with `classic`, the bottom line says so at every start).
 
 ```toml
 [ui]
@@ -1916,7 +1916,7 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 ```toml
 [ui]
 theme = "auto"       # auto (follow the terminal's background) / dark / light
-keymap = "verbs"     # which keys: verbs (the current ones) / classic (the old ones, until v0.21.0)
+keymap = "verbs"     # which keys: verbs (the current ones) / classic (the old ones, until v0.22.0)
 accent = "#7aa2f7"   # the accent color (the default purple and pink when left out)
 language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
 remote_open = true   # take places to open from asagao open ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
@@ -1928,5 +1928,5 @@ filter = ["f", "F"]
 
 - `[keys]` changes the keys pressed once. The letters inside a window (the `a` of `s a`) cannot be changed. An action of two presses such as `s s` (`due` and so on) can be given a key of one press too.
 - A key you give wins over another action's default. The action that lost its key is run by name from `space /`. `asagao keys` and the TUI at startup say so, as in `note: "d" is bound to complete: choose "Delete the task (asks first)" with space /`.
-- `keymap = "classic"` brings back the keys up to v0.19. It goes away in v0.21.0: get used to [the new keys](#the-classic-keys-and-what-replaced-them) by then.
+- `keymap = "classic"` brings back the keys up to v0.19. It goes away in v0.22.0: get used to [the new keys](#the-classic-keys-and-what-replaced-them) by then.
 - Even if `accent` is blue, local things are always shown with `⌂`, so they stay clear.
