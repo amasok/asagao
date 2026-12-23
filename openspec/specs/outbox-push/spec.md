@@ -298,6 +298,30 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **WHEN** `delete_task` を送ったら Asana が 404 を返す
 - **THEN** 操作は済んだ扱いで消え、タスクはキャッシュから消え、捨てた変更の記録は増えない
 
+### Requirement: 外へ移したサブタスクを待つ削除
+`delete_task` は、消すタスクの木の中にあったタスクを木の外 (親なしを含む) へ移す `set_parent` が Asana に届いていないあいだ、送らずに待つ (MUST)。届いていないとは、未送信・失敗・承認待ち・承認の保留・新しい親の作成待ちのすべて。木の中どうしの移動は待たない。待つ理由を `last_error` に書き、ほかの操作の送信は止めない。`set_parent` が送れたら、削除は自動で送る。
+根拠: store/parent_moves.go (UnsentMovesOut, setParentSent); sync/push_tasks.go (waitsForMovesOut); TestUnsentMovesOut, TestPushDeleteWaitsForTheMoveOut
+
+#### Scenario: サブタスクを外へ移す変更が断られる
+- **WHEN** サブタスクを親の外へ移してから元の親を削除し、`setParent` に Asana が 400 を返す
+- **THEN** `DELETE` は送られず、`delete_task` は理由付きで `pending` のまま残り、`set_parent` を再送して届くと削除も送られる
+
+### Requirement: サブタスクが戻る削除の取りやめ
+`set_parent` を取り消した・新しい親が無くなったなどで、外へ出したタスクが消すタスクの木の中に戻るときは、`delete_task` を取りやめて理由付きで捨てた変更に記録する (MUST)。承認の `delete_task` は消さずに、承認を理由付きで保留にする。移したタスク自体が Asana に無くて `set_parent` を捨てたときは、削除をそのまま送る。
+根拠: store/parent_moves.go (dropSetParent, withdrawDelete); TestDiscardedMoveOutWithdrawsTheDelete, TestNewParentGoneWithdrawsTheDelete, TestDiscardedMoveOutAndApprovals
+
+#### Scenario: 断られた移動を取り消す
+- **WHEN** 外へ移す `set_parent` が失敗し、元の親の `delete_task` が待っているときに、`set_parent` を取り消す
+- **THEN** サブタスクは元の親の下に戻り、`delete_task` は理由付きで取りやめになり、`DELETE` は送られない
+
+### Requirement: 食い違う付け替えと削除の待ち
+同じタスクや途中の親に、届いていない `set_parent` がいくつかあるときは、どれかの元の親かキャッシュの親が消すタスクの木の中で、どれかの移動先かキャッシュの親が木の外なら、`delete_task` は待つ (MUST)。承認の中の `set_parent` の移動先を、消す予定の木の中に直すことは断る。取りやめた `delete_task` は、送信の結果で「送れた」と数えない。
+根拠: store/parent_moves.go (parentMoves); TestPushDeleteWaitsWhenAnOldMoveStartedElsewhere, TestApprovedMoveNotEditedIntoADeletedTree
+
+#### Scenario: 新しい親の、木の中への移動が失敗している
+- **WHEN** t3 を t1 の下へ移す `set_parent` が失敗し、取り込みで t3 が最上位に戻ったあと、t1 の子の t2 を t3 の下へ移して t1 を削除し、t2 の `setParent` にも 400 が返る
+- **THEN** t1 の `DELETE` は送られない
+
 ### Requirement: 親タスクの付け替え
 親タスクの付け替えは `set_parent` を積む (MUST)。payload に `parent` (空なら親から外す)・`parent_name`、任意で `insert_before` / `insert_after` (新しい親のほかのサブタスク) を、base に元の親を持つ。同じタスクの続けての付け替えは 1 つにまとめ、元の親に位置なしで戻したら操作を消す。自分自身と自分のサブタスクの下には移さない。送るまでは、取り込みで親が上書きされても積んだ親に戻す。取り消すと元の親に戻す。
 根拠: store/taskops.go (SetParentLocal, reapplySetParent); store/outbox.go (discardOpTx); sync/push_tasks.go (pushSetParent); TestSetParentLocal, TestSetParentLocalRefuses, TestPushSetParent

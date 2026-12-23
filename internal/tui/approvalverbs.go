@@ -202,6 +202,8 @@ func (m *Model) approvalRowLines(it readmodel.ApprovalItem, i, inner, per int) [
 		if it.SentOps > 0 { // what of it reached Asana before it stopped
 			why = tApvSentOf.F(l, it.SentOps, it.Ops) + ": " + why
 		}
+	case it.State == approval.StateSending: // why its delete waits ("": it does not)
+		why = one(it.Reason)
 	}
 	sep := tSideSep.In(l)
 	second := "  " + strings.Join(parts, sep)

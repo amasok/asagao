@@ -115,7 +115,7 @@ func TestApprovalSplitScreens(t *testing.T) {
 	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	s := h.screen()
-	for _, want := range []string{"┃ ログイン画面の文言を直す", "┃   mcp:claude · ", "│ 転居届を出す", "変更の中身  ログイン画面の文言を直す",
+	for _, want := range []string{"┃ due_on, name, notes: ログイン画面の文言を直す", "┃   mcp:claude · ", "│ due_on: 転居届を出す", "変更の中身  due_on, name, notes: ログイン画面の文言を直す",
 		"3 か所", "名前    ソファを買う → ログイン画面の文言を直す", "説明    1 行けずる ・ 3 行足す", "+ ボタンの文言は「送信」から「ログイン」に直す。",
 		"J/K 中身を送る"} {
 		if !strings.Contains(s, want) {

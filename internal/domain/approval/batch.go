@@ -6,7 +6,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -161,15 +160,4 @@ func RationaleLines(s string) []string {
 		}
 	}
 	return append(out, s[start:])
-}
-
-var tSummaryOthers = i18n.New("%s ほか %d 件", "%s and %d more")
-
-// SummaryOf is Summary of an approval whose entries change others more targets than the
-// first (named name): "<name> ほか N 件: <changes>".
-func SummaryOf(name string, others int, changes []string) string {
-	if others > 0 {
-		name = tSummaryOthers.F(i18n.Default(), oneline.String(name), others)
-	}
-	return Summary(name, changes)
 }

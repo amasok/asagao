@@ -37,9 +37,11 @@ func TestSyncStateKeyCompatibility(t *testing.T) {
 		keyPortfolios:            "portfolios:",
 		keyCollapsed:             "ui:collapsed:",
 		keyLayout:                "ui:layout",
+		keyProjectTasksSynced:    "tasks_synced:",
+		keyLastSkipped:           "last_skipped",
 	}
-	if len(wantKeys) != 23 {
-		t.Fatalf("expected 23 distinct keys, got %d", len(wantKeys))
+	if len(wantKeys) != 25 {
+		t.Fatalf("expected 25 distinct keys, got %d", len(wantKeys))
 	}
 	for got, want := range wantKeys {
 		if got != want {
@@ -145,7 +147,7 @@ func TestSyncStateTypedMethodsRoundTripAndLegacyKeys(t *testing.T) {
 		t.Fatalf("me_gid raw = %q", raw)
 	}
 
-	must(t, s.SetLastSyncAt(ctx, t1))
+	must(t, s.SetLastSyncAt(ctx, t1, nil))
 	must(t, s.SetLastFullSyncAt(ctx, t1))
 	must(t, s.SetLastPollAt(ctx, t1))
 	if got, _ := s.LastSyncAt(ctx); !got.Equal(t1) {
@@ -167,7 +169,7 @@ func TestSyncStateTypedMethodsRoundTripAndLegacyKeys(t *testing.T) {
 	if got, err := s.LastSyncAt(ctx); err != nil || !got.IsZero() {
 		t.Fatalf("corrupt LastSyncAt = (%v, %v)", got, err)
 	}
-	must(t, s.SetLastSyncAt(ctx, time.Time{}))
+	must(t, s.SetLastSyncAt(ctx, time.Time{}, nil))
 	if raw, _ := s.SyncState(ctx, "last_sync"); raw != "" {
 		t.Fatalf("zero SetLastSyncAt raw = %q", raw)
 	}

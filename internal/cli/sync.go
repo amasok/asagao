@@ -127,6 +127,9 @@ func (a *app) syncCmd() *cobra.Command {
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Last sync: %s\nworkspaces %d / projects %d / sections %d / tasks %d (%d open)\n",
 				last, stats.Workspaces, stats.Projects, stats.Sections, stats.Tasks, stats.OpenTasks)
+			if s := format.SkippedProjects(i18n.En, stats.Skipped); s != "" { // as sync's (Issue #339)
+				fmt.Fprintln(termsafe.Writer(cmd.OutOrStdout()), s)
+			}
 			if p, c, f, err := st.App.Query().OutboxCounts(cmd.Context()); err == nil && p+c+f > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "not sent %d / conflicts %d / failed %d (`asagao outbox list`)\n", p, c, f)
 			}

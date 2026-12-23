@@ -620,6 +620,7 @@ var projectKeys = []struct{ prefix, isProject string }{
 	{keyCustomFieldsRefused, "1"},
 	{keyEvents, "1"},
 	{keyProjectTasks, "1"},
+	{keyProjectTasksSynced, "1"},
 	{keyTaskOrder, "1"},
 	{keyProjectFieldsLocked, "1"},
 	// Asana gids are digits: a GitHub Project's ("gh:…") or a local project's ("desk:…") keys

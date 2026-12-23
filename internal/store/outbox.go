@@ -149,11 +149,21 @@ func (s *Store) CompleteOp(ctx context.Context, id int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		// the sync's pull that follows does not record the send's echo (Issue #279)
 		var task string
-		if err := tx.QueryRowContext(ctx, "SELECT task_gid FROM outbox WHERE id = ?", id).Scan(&task); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		var kind Kind
+		if err := tx.QueryRowContext(ctx, "SELECT task_gid, kind FROM outbox WHERE id = ?", id).Scan(&task, &kind); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if err := markSent(ctx, tx, task); err != nil {
 			return err
+		}
+		if kind == OpSetParent {
+			op, err := getOpTx(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if err := setParentSent(ctx, tx, op); err != nil {
+				return err
+			}
 		}
 		return finishSentTx(ctx, tx, id)
 	})
@@ -305,6 +315,9 @@ func (s *Store) DiscardOp(ctx context.Context, id int64) error {
 
 // discardOpTx drops entry op and undoes its local change (see undoers).
 func discardOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
+	if op.Kind == OpSetParent { // the delete of the parent it goes back to may be queued
+		return dropSetParent(ctx, tx, op)
+	}
 	if undo, ok := undoers[op.Kind]; ok { // an entry of a newer version: only dropped
 		if err := undo(ctx, tx, op); err != nil {
 			return err

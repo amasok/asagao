@@ -52,6 +52,22 @@ Tasks are fetched for projects that match any of these.
 - When you open one offline (the TUI's `--offline`, the CLI's `--offline`, or when Asana cannot be reached), "not fetched yet" is shown, and it is fetched on the next sync. Until then, only the tasks in the cache by other routes, such as My Tasks, are shown.
 - A cache-only search does not look inside projects not fetched yet (it adds how many). To search in Asana too, use `--remote`.
 
+### How fresh a project is
+
+`tasks_synced_at` tells as of when a project's tasks match Asana's.
+
+| Where | Key |
+|---|---|
+| The CLI's `project list --json`, MCP's `list_projects` and `get_project` (in `project`) | `tasks_synced_at`: the start of the sync that brought the tasks in line with Asana (UTC) |
+| The CLI's `sync status` (`--json` too), MCP's `sync_status` | `skipped`: the projects the last sync could not fetch (`gid`, `name`, `status`, `reason`); `[]` when there are none |
+
+- It advances with every sync that reaches the project, even when nothing changed. A project the last sync brought in line has the same time as `last_sync`. An earlier time means the last sync could not do so (no access, an error of Asana, too many changes to read at once and so on).
+- Opening a project fetches it alone, so its time can be later than `last_sync`.
+- `tasks_synced_at` is absent when not all of its tasks are fetched yet (none, or the completed ones are missing), when no full sync has run since you updated to a version with this key, and for local and GitHub projects. After an update it appears from the next full sync (every 24 hours); run `asagao sync --full` to have it now.
+- Judge freshness by `tasks_synced_at`. Not being in `skipped` does not prove a project is fresh: a project never opened is not fetched, so it is not in `skipped` either. When `skipped` itself is absent, no sync has finished since the update, or an older version of asagao without this key ran the last one.
+- **Limits**: a task deleted in Asana or removed from the project can stay until the daily full sync if Asana's change feed did not report it. A change the feed did not deliver is not seen until the hourly refetch. `tasks_synced_at` advances in both cases.
+- When Asana fails to return a changed task because of a temporary error, what it did return is stored and the next sync reads the same changes again (`tasks_synced_at` stays until then). If it still fails, the hourly refetch fetches all of the project's tasks. Even then, a deleted subtask that Asana keeps answering with an error for can stay until the daily full sync.
+
 ### Completed tasks and settings
 
 - For a project or My Tasks fetched for the first time, open tasks are fetched and shown first, and tasks completed within `completed_days` days are fetched after them. With `completed_days = 0`, completed tasks are not fetched.
@@ -84,6 +100,8 @@ flowchart TD
 - Before sending, asagao checks the current value in Asana. If a field you changed was also changed to another value in Asana, the change is kept unsent as a **conflict**, and you can choose which to take (the TUI's `!` or `outbox resolve`). A change to a different field is sent as it is. The TUI's screen is in [Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts).
 - A task created offline gets a temporary ID (`local:...`), which is replaced with the real ID after it is sent.
 - For a task with changes not sent yet, the local values are shown even after a sync fetches Asana's values.
+- When you move a subtask out of its parent and then delete that parent, the delete waits until the move reaches Asana (Asana deletes the subtasks with the parent). It also waits while the move has failed or awaits approval; the reason is shown with the delete in the changes not sent yet (for an approved delete, in the list of approvals). Other changes are sent without waiting.
+  - If the move is discarded, or the new parent is gone, the subtask is back under the old parent, so the delete is withdrawn and the reason is kept in the recently dropped changes (an approval's delete is held). To delete the subtask too, delete the parent again.
 
 ### GitHub Project fields
 

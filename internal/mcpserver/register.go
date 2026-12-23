@@ -133,10 +133,11 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 		Description: "Get an attachment of a task. Images are returned as image content so you can look at them " +
 			"(e.g. those referenced as ![画像](asana:<gid>) in a description); other files return their local path."}, s.getAttachment)
 	addTool(s, srv, &mcp.Tool{Name: "list_projects", Annotations: readOnly,
-		Description: "List projects and their sections (gid and name), my favorites first, then by team. By default only projects I am a member of; team narrows to one team. " +
-			"unfetched=true: the project's tasks are not cached yet (they are fetched once it is opened, e.g. by list_tasks with that project). " +
-			"The local-only projects (local_only: true, kept on this computer) come after Asana's, then the GitHub Projects the user syncs " +
-			"(a \"github\" key with owner, number, URL, closed, and missing when they cannot be read; read only). " +
+		Description: "List projects and their sections (gid, name), my favorites first, then by team. By default only those I am a member of; team narrows to one team. " +
+			"unfetched=true: its tasks are not cached yet (fetched once it is opened, e.g. by list_tasks). " +
+			"tasks_synced_at: when its tasks last matched Asana's (absent: unknown). " +
+			"Local-only projects (local_only: true) come after Asana's, then the synced GitHub Projects " +
+			"(a \"github\" key with owner, number, URL, closed, missing if unreadable; read only). " +
 			"With team, neither is listed."}, s.listProjects)
 	addTool(s, srv, &mcp.Tool{Name: "list_users", Annotations: readOnly,
 		Description: "List workspace members (gid and name), e.g. to choose an assignee."}, s.listUsers)
@@ -151,8 +152,8 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	addTool(s, srv, &mcp.Tool{Name: "list_tags", Annotations: readOnly,
 		Description: "List tags used by tasks, with the number of open and total tasks for each."}, s.listTags)
 	addTool(s, srv, &mcp.Tool{Name: "sync_status", Annotations: readOnly,
-		Description: "Show when the cache was last synced and any local changes not yet sent " +
-			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, those that came back)."}, s.syncStatus)
+		Description: "Show when the cache was last synced, the projects that sync skipped (skipped), local changes not yet sent " +
+			"(pending, conflicts, failures), and what is local-only (local_only: projects, tasks, those being sent, or returned)."}, s.syncStatus)
 	s.addApprovalReadTools(srv) // (read only: also with --read-only, Issue #246)
 	syncDesc := "Send queued local changes to Asana, then pull changes from Asana into the cache " +
 		"(incremental; full=true re-fetches everything and removes deleted tasks). " +
