@@ -322,6 +322,34 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **WHEN** t3 を t1 の下へ移す `set_parent` が失敗し、取り込みで t3 が最上位に戻ったあと、t1 の子の t2 を t3 の下へ移して t1 を削除し、t2 の `setParent` にも 400 が返る
 - **THEN** t1 の `DELETE` は送られない
 
+### Requirement: 途中の親がキャッシュに無いときの確かめ
+届いていない `set_parent` で移したタスクの元の場所からたどる途中の親がキャッシュに無く、消すタスクの木の中だったか分からないときは、`delete_task` を送る前に、Asana で消すタスクの下を読んで確かめる (MUST)。木の中なら待ち、外なら待たずに送る。確かめているあいだに積まれた移動も、送る前に見る。全部送るときも、1 件だけ送るときも同じ。
+根拠: store/parent_moves.go (UnsentMovesOut); sync/subtree.go; TestPushDeleteWaitsWhenAParentBetweenIsNotCached, TestPushDeleteDoesNotWaitForAnotherTree
+
+#### Scenario: 4 段の木の途中の親がキャッシュに無い
+- **WHEN** Asana に t1 > a > b > c があり、キャッシュに a が無いときに、c を外へ移す `set_parent` が失敗し、t1 を削除する
+- **THEN** Asana で t1 の下を読んで c があると分かり、`DELETE` は送られない
+
+#### Scenario: 関係のない木からの移動が失敗している
+- **WHEN** t1 と関係のない、キャッシュに無い親の下からの `set_parent` が失敗しているときに、t1 を削除する
+- **THEN** Asana で確かめて、t1 の `DELETE` は同じ送信で送られる
+
+### Requirement: 確かめられないときの削除
+途中の親を Asana で確かめる問い合わせは、1 件の削除につき、消すタスクから下へ 50 回まで、それで読み切れない大きな木のときだけ、移したタスクから上へ 50 回までとする (MUST)。それでも分からないときと、Asana がエラーを返したときは、理由を `last_error` に書いて `pending` のまま待たせ、次の送信でもう一度確かめる。オフライン・429・401 は、ほかの送信と同じく送信を止める。
+根拠: sync/subtree.go (subtree); TestPushDeleteWaitsWhenAsanaCannotBeAsked, TestPushDeleteAsksABoundedNumberOfTimes
+
+#### Scenario: Asana が 500 を返す
+- **WHEN** 途中の親を読む問い合わせに Asana が 500 を返す
+- **THEN** `DELETE` は送られず、`delete_task` は理由付きで `pending` のまま残り、次の送信で確かめられれば送られる
+
+### Requirement: 途中の親が分からない移動の取り消し
+木の中だったか分からない `set_parent` を取り消した・捨てた・手で元の親に戻したときと、木の中か分からない場所への `set_parent` が届いたときは、次の送信で Asana に確かめ、移したタスクが消すタスクの木の中なら `delete_task` を取りやめる (MUST)。承認の `delete_task` は理由付きで保留にする。木の外なら、削除をそのまま送る。
+根拠: store/parent_moves.go (checkBeforeDelete, checkQueuedDeletes, WithdrawDelete); TestPushTakesBackTheDeleteOfADeepSubtask, TestPushTakesBackTheDeleteWhenPutBackByHand, TestWithdrawDeleteOfAnApproval
+
+#### Scenario: 途中の親がキャッシュに無いまま移動を取り消す
+- **WHEN** c を外へ移す `set_parent` を取り消し、t1 の `delete_task` が残っていて、Asana で c が t1 の下にある
+- **THEN** `DELETE` は送られず、`delete_task` は理由付きで取りやめになる
+
 ### Requirement: 親タスクの付け替え
 親タスクの付け替えは `set_parent` を積む (MUST)。payload に `parent` (空なら親から外す)・`parent_name`、任意で `insert_before` / `insert_after` (新しい親のほかのサブタスク) を、base に元の親を持つ。同じタスクの続けての付け替えは 1 つにまとめ、元の親に位置なしで戻したら操作を消す。自分自身と自分のサブタスクの下には移さない。送るまでは、取り込みで親が上書きされても積んだ親に戻す。取り消すと元の親に戻す。
 根拠: store/taskops.go (SetParentLocal, reapplySetParent); store/outbox.go (discardOpTx); sync/push_tasks.go (pushSetParent); TestSetParentLocal, TestSetParentLocalRefuses, TestPushSetParent

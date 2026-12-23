@@ -285,7 +285,10 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 			res.Failed++
 			break
 		}
-		if wait, err := s.waitsForCreate(ctx, *op); err != nil {
+		wait, err := s.waitsForCreate(ctx, *op)
+		res.Discarded = append(res.Discarded, s.withdrawn...) // (a delete, instead of waiting)
+		s.withdrawn = nil
+		if err != nil {
 			return err
 		} else if wait {
 			break
