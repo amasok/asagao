@@ -37,9 +37,12 @@ func TestGitHubEndShownBounds(t *testing.T) {
 		"deep, blank lines":  {x("- ", 30) + "a" + x("\n", 59000) + "a", false},
 		"links":              {x("[a](", 14999), false},
 		"brackets":           {x("[", 59999), false},
-		"backquotes":         {x("\\``\n", 14999), false},
-		"emphasis":           {x("*a_", 19999), false},
-		"definition":         {"[a]: /" + x("b", 40000) + "\n\n" + x("[a] \n\n", 3000), false},
+		"labels":             {x("[", 550) + x("𠀀", 57000) + x("]", 550), false},
+		"many together": {"[a]: /" + x("𠀀", 8000) + "\n\n" + x("[a]\n\n", 80) + x("\\``\n", 240) + x("a\n", 1700) + "\n" +
+			table("", 150, 400, "|a"), false},
+		"backquotes": {x("\\``\n", 14999), false},
+		"emphasis":   {x("*a_", 19999), false},
+		"definition": {"[a]: /" + x("b", 40000) + "\n\n" + x("[a] \n\n", 3000), false},
 	} {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)

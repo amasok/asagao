@@ -13,21 +13,27 @@ import (
 // What goldmark makes of a short Markdown text can be far larger than it (a table's short
 // rows are filled with cells to its columns), and some of what it reads takes the square of
 // its length. githubLimits is an extension that counts, as goldmark reads, what it is about
-// to do, and stops it (githubTooMuch) past the bounds below. It reads no text itself, so
-// what is within them is read as without it.
+// to do, and stops it (githubTooMuch) past the bounds below. It makes nothing of the text
+// itself, so what is within them is read as without it.
 
 const (
+	// githubDepth is the most blocks open in one another: a list is two, with its item.
+	githubDepth = 64
+	// githubSteps is the most work on the marks inside the lines (see githubMarkLimit).
+	githubSteps = 1 << 24
+	// githubMemory is the most bytes one parse may take for what grows past the text, all
+	// together, by the sizes below (as measured). The check parses twice.
+	githubMemory = 48 << 20
+	// githubHTML is the most bytes of HTML (making it takes some ten times as much).
+	githubHTML = 4 << 20
+
 	// githubCells is the most cells of all the tables. One takes two characters where it is
 	// written, so a table whose rows are whole, in GitHub's 65536 characters, is within it.
 	githubCells = 1 << 16
-	// githubDepth is the most blocks open in one another: a list is two, with its item.
-	githubDepth = 64
-	// githubLines is the most lines × blocks open in one another.
-	githubLines = 1 << 19
-	// githubSteps is the most work on the marks inside the lines (see githubMarks).
-	githubSteps = 1 << 24
-	// githubHTML is the most bytes of HTML.
-	githubHTML = 8 << 20
+
+	githubCellSize = 250 // a table's cell
+	githubLineSize = 128 // a line, for each block open at it
+	githubCodeSize = 160 // a line a backquote's end is looked for in
 )
 
 // githubTooMuch is what goldmark is stopped with (a panic: its parser returns no errors).
@@ -45,11 +51,22 @@ func (githubLimits) Extend(m goldmark.Markdown) {
 
 // githubWork is what one parse did so far.
 type githubWork struct {
-	lines int // of the whole text
-	cells int
-	steps int
-	// of the block whose marks are read: how many there were, and what one may cost
+	lines  int // of the whole text
+	depth  int // the most blocks open in one another
+	cells  int
+	steps  int
+	memory int
+	// of the block whose marks are read: how many there were, what one may cost, and where
+	// each "[" without its "]" ends
 	marks, size int
+	labels      []int
+}
+
+// take counts n bytes more.
+func (w *githubWork) take(n int) {
+	if w.memory += n; w.memory > githubMemory {
+		panic(githubTooMuch)
+	}
 }
 
 var githubWorkKey = parser.NewContextKey()
@@ -71,9 +88,13 @@ func (githubBlockLimit) CanInterruptParagraph() bool { return true }
 func (githubBlockLimit) CanAcceptIndentedLine() bool { return true }
 
 func (githubBlockLimit) Open(_ ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
-	depth := len(pc.OpenedBlocks())
-	if depth > githubDepth || depth*githubWorkOf(pc, reader.Source()).lines > githubLines {
+	w, depth := githubWorkOf(pc, reader.Source()), len(pc.OpenedBlocks())
+	if depth > githubDepth {
 		panic(githubTooMuch)
+	}
+	if depth > w.depth { // (taken as if every line were as deep)
+		w.take((depth - w.depth) * w.lines * githubLineSize)
+		w.depth = depth
 	}
 	return nil, parser.NoChildren
 }
@@ -93,6 +114,7 @@ func (githubTableLimit) Transform(node *ast.Paragraph, reader text.Reader, pc pa
 	if w.cells += most; w.cells > githubCells {
 		panic(githubTooMuch)
 	}
+	w.take(most * githubCellSize)
 }
 
 // githubMarkLimit bounds the marks ("*", "[", "<" and so on) of a block: goldmark may look,
@@ -103,28 +125,35 @@ type githubMarkLimit struct{}
 func (githubMarkLimit) Trigger() []byte { return []byte("![]<`*_~(") }
 
 func (githubMarkLimit) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
-	w := githubWorkOf(pc, block.Source())
+	w, lines := githubWorkOf(pc, block.Source()), parent.Lines()
 	if w.marks == 0 {
-		lines := parent.Lines()
 		w.size = lines.Len()
 		if n := lines.Len(); n > 0 {
 			w.size += (lines.At(n-1).Stop - lines.At(0).Start) / 16
 		}
 	}
 	w.marks++
-	w.steps += w.marks + w.size
-	if block.Peek() == '`' { // (a node for each line, until its end is found)
-		w.steps += 32 * parent.Lines().Len()
-	}
-	if w.steps > githubSteps {
+	if w.steps += w.marks + w.size; w.steps > githubSteps {
 		panic(githubTooMuch)
+	}
+	l, at := block.PeekLine()
+	switch {
+	case l[0] == '`': // a node for each line, until its end is found
+		w.take(lines.Len() * githubCodeSize)
+	case l[0] == '[', bytes.HasPrefix(l, []byte("![")): // (goldmark reads "![" as one)
+		w.labels = append(w.labels, at.Start)
+	case l[0] == ']' && len(w.labels) > 0: // the text since its "[" is copied
+		last := len(w.labels) - 1
+		w.take(at.Start - w.labels[last])
+		w.labels = w.labels[:last]
 	}
 	return nil
 }
 
 // CloseBlock is called at the end of each block.
 func (githubMarkLimit) CloseBlock(_ ast.Node, block text.Reader, pc parser.Context) {
-	githubWorkOf(pc, block.Source()).marks = 0
+	w := githubWorkOf(pc, block.Source())
+	w.marks, w.labels = 0, w.labels[:0]
 }
 
 // githubOutput is the HTML goldmark writes: a link's definition is written again for each
