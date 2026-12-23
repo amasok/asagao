@@ -244,6 +244,7 @@ sequenceDiagram
 |---|---|---|
 | Asana のタスクのカスタムフィールド（値・消す・選択肢を足す・追記） | `task field` | `update_task` の `custom_fields`・`append_custom_fields`（ほかの引数と一緒なら全部断る） |
 | Asana のコメント | `comment add`・`edit`・`delete` | `add_comment`・`update_comment`・`delete_comment` |
+| 上の 2 つを含むまとめ（札は全部で 1 つ） | `batch run` | `write_batch` |
 | Asana への直の書き込み | `asagao api` の `-X POST`・`PUT`・`DELETE` は札の道が無いので**断る**（GET と `--dry-run` は通る） | なし |
 
 | 対象外（札なしで書ける） | 理由 |

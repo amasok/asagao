@@ -244,6 +244,7 @@ sequenceDiagram
 |---|---|---|
 | Custom fields of Asana tasks (a value, clearing, adding an option, appending) | `task field` | `update_task`'s `custom_fields` and `append_custom_fields` (with other arguments, the whole call is refused) |
 | Comments on Asana | `comment add`, `edit`, `delete` | `add_comment`, `update_comment`, `delete_comment` |
+| A batch with either of the two above (one token for all of it) | `batch run` | `write_batch` |
 | Writing to Asana directly | `asagao api`'s `-X POST`, `PUT`, `DELETE` have no token step, so they are **refused** (GET and `--dry-run` work) | none |
 
 | Not covered (written without a token) | Why |

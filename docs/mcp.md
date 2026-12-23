@@ -219,7 +219,7 @@ tools = ["core", "view"]
 - **`confirm` 付きの呼び出し**: 前か後が `dry_run` のときと違えば（誰かが変えた・引数が違う）、何も書かずに「confirm does not match … call dry_run again」で断ります。書けたら今と同じに送ります。送る直前に読んだ Asana の値が確かめた前と違えば、送らずに捨てて記録し、`sent: false`・`discarded`（`reason` が「確かめたあとで Asana の「…」が「…」に変わっていたので送りませんでした」）・`note` が「not sent: the value in Asana changed after the dry run. Call dry_run again」になります。オフラインなら積むだけで、次の同期で同じように比べます。
 - 断る組み合わせ: `dry_run` と `confirm` の両方、空の `confirm`（`""`・空白だけ）、`dry_run`・`confirm` とほかの引数（`name`・`completed` など。`custom_fields`・`append_custom_fields`・`append_separator`・`add_missing_options` だけと一緒に使えます）、GitHub の Item（`gh:PVTI_…`）への `dry_run`・`confirm`・`append_custom_fields`。
 - 確認札は前と後とタスク・アカウントから計算するハッシュ（20 字）で、期限はなく、サーバーにもストアにも置きません。利用者が承認した証ではありません（[考え方](agents.md#カスタムフィールドに追記する前と後を確かめてから書く)）。`send_to_github` の札（乱数・10 分で切れる・必須）とは意味が違います。
-- **必須にする**: `asagao mcp --require-confirm` か設定 `[write] require_confirm = true` のとき、Asana のタスクの `custom_fields`・`append_custom_fields` と、Asana のコメント（`add_comment`・`update_comment`・`delete_comment`）は、札なしの呼び出しを何も書かずに断ります。`update_task` で項目とほかの引数を一緒に渡すと、ほかの引数も書きません。対象と対象外は [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
+- **必須にする**: `asagao mcp --require-confirm` か設定 `[write] require_confirm = true` のとき、Asana のタスクの `custom_fields`・`append_custom_fields` と、Asana のコメント（`add_comment`・`update_comment`・`delete_comment`）は、札なしの呼び出しを何も書かずに断ります。`update_task` で項目とほかの引数を一緒に渡すと、ほかの引数も書きません。これらを含む `write_batch` も、札が要ります（全部で 1 つ）。対象と対象外は [確認札を必須にする](agents.md#確認札を必須にするwrite-require_confirm) にあります。
 
 ### `create_task` の種類とカスタムフィールド
 
