@@ -80,6 +80,41 @@ func TestRequireConfirmRefusesWithoutToken(t *testing.T) {
 	}
 }
 
+// write_batch asks for its token too with --require-confirm alone (nothing in the settings).
+func TestRequireConfirmBatch(t *testing.T) {
+	for name, w := range map[string]map[string]any{
+		"comment": {"op": "add_comment", "args": map[string]any{"gid": "t1", "text": "x"}},
+		"fields":  {"op": "update_task", "args": map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "高"}}},
+		"append":  {"op": "update_task", "args": map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := requiredStore(t)
+			cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+			before := take(t, st, "t1")
+			batch := map[string]any{"writes": []any{w}}
+			wantError(t, cs, "write_batch", batch, "dry_run")
+			var out WriteBatchOutput
+			batch["dry_run"] = true
+			mustCall(t, cs, "write_batch", batch, &out)
+			if out.Confirm == "" {
+				t.Fatal("the dry run gave no confirm")
+			}
+			delete(batch, "dry_run")
+			batch["confirm"] = out.Confirm + "x"
+			wantError(t, cs, "write_batch", batch, "dry_run")
+			if after := take(t, st, "t1"); !reflect.DeepEqual(before, after) {
+				t.Fatalf("a refused call wrote:\nbefore %+v\nafter  %+v", before, after)
+			}
+			n := opCount(t, st)
+			batch["confirm"] = out.Confirm
+			mustCall(t, cs, "write_batch", batch, &out)
+			if got := opCount(t, st); got != n+1 {
+				t.Errorf("%d queued with the token, want %d", got, n+1)
+			}
+		})
+	}
+}
+
 func TestRequireConfirmWords(t *testing.T) {
 	ctx := context.Background()
 	descs := func(s *Server) (string, map[string]string) {
