@@ -89,6 +89,7 @@ var (
 
 	tAskWaitClosed    = i18n.New("答えが来たら知らせます (%s で見られます)", "You will be told when the answer comes (%s shows it)")
 	tAskWaitCancelled = i18n.New("取り消しました。もう始まった作業は止まりません", "Cancelled. Work already begun does not stop")
+	tAskEndedBefore   = i18n.New("取り消せませんでした。もう終わっています", "Not cancelled: it has ended already")
 	tAskWaitElsewhere = i18n.New("この頼みごとは取り消されました", "This request was cancelled")
 	tAskToldAnswer    = i18n.New("%s が「%s」に答えました (%s)", "%s answered \"%s\" (%s)")
 	tAskToldReturned  = i18n.New("%s が「%s」の頼みごとを戻しました (%s)", "%s gave back the request on \"%s\" (%s)")

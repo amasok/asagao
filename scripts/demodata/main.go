@@ -94,9 +94,6 @@ func run(ctx context.Context, path string, now time.Time, article bool, l i18n.L
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(marker(path), nil, 0o600); err != nil {
-		return err
-	}
 	st, err := store.Open(ctx, path)
 	if err != nil {
 		return err
@@ -112,9 +109,11 @@ func run(ctx context.Context, path string, now time.Time, article bool, l i18n.L
 		return err
 	}
 	if article {
-		return seedArticle(ctx, st, backups, now)
+		if err := seedArticle(ctx, st, backups, now); err != nil {
+			return err
+		}
 	}
-	return nil
+	return os.WriteFile(marker(path), nil, 0o600)
 }
 
 const (

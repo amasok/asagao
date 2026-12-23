@@ -615,7 +615,7 @@ func (m *Model) handleAskWaitKey(key string) tea.Cmd {
 			return seen
 		}
 		if err := m.agentRequests().Cancel(m.ctx, v.req.ID); err != nil {
-			m.status = i18n.Message(l, err) // (how it ended is shown once it is read)
+			m.status = m.notCancelled(err) // (how it ended is shown once it is read)
 			return m.readAgentsAnew()
 		}
 		delete(m.agents.mine, v.req.ID)
@@ -735,14 +735,37 @@ func (m *Model) seeRequests(rs ...agentwatch.Request) tea.Cmd {
 	}
 }
 
+// occupied reports whether something is typed, moved or asked about now, which the footer is
+// for. Unlike composing, a conversation that is read and marks do not count.
+func (m *Model) occupied() bool {
+	switch {
+	case m.prompt.mode != promptNone, m.search.active, m.askWin != nil, m.editorOpen, m.sendAfterEdit != nil,
+		m.showing(overlayChatList) && (m.chatList.finding || m.chatList.confirm), m.showing(overlayMenu) && m.win.search.typing:
+		return true
+	case m.secMove != nil, m.taskMove != nil:
+		return true
+	case m.waiting.ask != nil, m.waiting.edit != nil, m.picker != nil, m.bulkAsk != nil, m.act != nil, m.wk != nil,
+		m.arrive.askFor != nil, m.keysWin, m.apv.ask != nil, m.apv.asking, m.showing(overlayProposals) && m.proposals.confirm:
+		return true
+	}
+	v := m.apv.screen
+	return v != nil && m.showing(overlayWaiting) &&
+		(v.approving || v.ask != "" || v.edit != nil || v.exclude != nil || v.excludeAll || v.busy)
+}
+
+// notCancelled says why a request was not cancelled: it ended before, or err.
+func (m *Model) notCancelled(err error) string {
+	if agentwatch.WhyOf(err) != "" { // (its text is for the agent)
+		return tAskEndedBefore.In(m.lang)
+	}
+	return i18n.Message(m.lang, err)
+}
+
 // tellRequestEnd tells in the footer, for a few seconds, how a request made here ended
 // while its screen was closed; one at a time, and once nothing else is said or typed.
 func (m *Model) tellRequestEnd() {
 	free := m.status == "" || m.status == m.agents.closed
-	writing := m.prompt.mode != promptNone || m.search.active || m.askWin != nil || m.editorOpen ||
-		m.showing(overlayChatList) && m.chatList.finding || m.showing(overlayMenu) && m.win.search.typing
-	asked := m.waiting.ask != nil || m.waiting.edit != nil || m.picker != nil || m.bulkAsk != nil || m.act != nil
-	if !free || writing || asked {
+	if !free || m.occupied() {
 		return
 	}
 	for _, r := range m.agents.now.Requests {

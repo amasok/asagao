@@ -248,11 +248,27 @@ func TestWatch(t *testing.T) {
 		t.Errorf("%+v", w)
 	}
 
-	other := filepath.Join(t.TempDir(), "store.db")
-	if err := watch(ctx, other, time.Second); err == nil {
-		t.Error("watched a store demodata did not make")
+	dir := t.TempDir()
+	made, other := filepath.Join(dir, "demo.db"), filepath.Join(dir, "store.db")
+	if err := run(ctx, made, now, false, i18n.Ja); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch(ctx, made, time.Millisecond); err != nil {
+		t.Error(err)
+	}
+	if err := watch(ctx, other, time.Millisecond); err == nil {
+		t.Error("watched a store that is not there")
 	}
 	if _, err := os.Stat(other); err == nil {
 		t.Error("made the store")
+	}
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch(ctx, other, time.Millisecond); err == nil {
+		t.Error("watched a store next to the one demodata made")
+	}
+	if b, err := os.ReadFile(other); err != nil || len(b) != 0 {
+		t.Errorf("wrote in it: %d bytes, %v", len(b), err)
 	}
 }

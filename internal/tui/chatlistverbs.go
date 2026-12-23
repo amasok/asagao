@@ -137,8 +137,8 @@ func (m *Model) openChatRow(a chatAsk) tea.Cmd {
 	return m.openRequest(r)
 }
 
-// openAnswer shows the answer of r. When its conversation was deleted it says so, and r
-// counts as seen: nothing is left to read.
+// openAnswer shows the answer of r. When its conversation was deleted it says so, and the
+// answers in it count as seen: nothing is left to read.
 func (m *Model) openAnswer(r agentwatch.Request) tea.Cmd {
 	chats, err := m.deps.App.AgentChats(m.deps.Now).List(m.ctx, readmodel.AgentChatFilter{})
 	if err != nil {
@@ -149,7 +149,7 @@ func (m *Model) openAnswer(r agentwatch.Request) tea.Cmd {
 		return m.showAnswer(r, r.ChatID)
 	}
 	m.status = tChatsDeleted.In(m.lang)
-	seen := m.seeRequests(r)
+	seen := m.seeChat(r.ChatID)
 	m.refreshChatList()
 	return seen
 }
@@ -190,7 +190,7 @@ func (m *Model) dropChatRow(a chatAsk) tea.Cmd {
 	switch {
 	case r.ID != "" && r.State.Open():
 		if err := m.agentRequests().Cancel(m.ctx, r.ID); err != nil {
-			m.status = i18n.Message(m.lang, err) // (how it ended is on its row now)
+			m.status = m.notCancelled(err) // (how it ended is on its row now)
 		} else {
 			delete(m.agents.mine, r.ID)
 			m.status = tAskWaitCancelled.In(m.lang)
@@ -200,7 +200,12 @@ func (m *Model) dropChatRow(a chatAsk) tea.Cmd {
 		return nil
 	case r.ID != "" && (r.State != agentwatch.Answered || a.chat.ID == "" && m.chatList.err == nil):
 		m.status = tChatsOff.In(m.lang)
-		seen := m.seeRequests(r)
+		var seen tea.Cmd
+		if r.State == agentwatch.Answered {
+			seen = m.seeChat(r.ChatID)
+		} else {
+			seen = m.seeRequests(r)
+		}
 		m.refreshChatList()
 		return seen
 	case a.chat.ID != "":

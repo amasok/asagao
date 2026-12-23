@@ -331,11 +331,55 @@ func TestChatAskDrop(t *testing.T) {
 	e.onRow("待っている")
 	e.ends(late, "はい。", "")
 	e.key("d")
-	if e.request(late).State != agentwatch.Answered || e.m.status == "" || strings.Contains(e.m.status, "取り消しました") {
+	if e.request(late).State != agentwatch.Answered || e.m.status != "取り消せませんでした。もう終わっています" {
 		t.Errorf("%v %q", e.request(late).State, e.m.status)
 	}
 	if a, _ := e.m.chatList.row(e.m.chatList.cursor); a.req.ID != late || a.req.State != agentwatch.Answered {
 		t.Errorf("the cursor is on %+v", a.req)
+	}
+}
+
+// Two answers in a conversation deleted elsewhere are one row, which enter and d take off.
+func TestChatAskDeletedTwoAnswers(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"enter", "d"} {
+		e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+		first, _, _ := threeAsks(e)
+		chat := e.request(first).ChatID
+		e.ends(e.follows("login", chat, "続き"), "はい。", "")
+		e.must(e.st.DeleteAgentChat(context.Background(), chat))
+		e.tick()
+		e.list()
+		n := e.m.chatList.rows()
+		e.onRow("答えた")
+		e.key(key)
+		if got := e.m.chatList.rows(); got != n-1 {
+			t.Errorf("%s: %q: %d rows, were %d", key, e.m.status, got, n)
+		}
+	}
+}
+
+// How a request ended is not told while the footer or a window asks something or something
+// is moved, and is not lost.
+func TestAskWatchNotToldWhileAsked(t *testing.T) {
+	t.Parallel()
+	for name, on := range map[string]func(m *Model){
+		"proposals y/n":   func(m *Model) { m.openOverlay(overlayProposals); m.proposals.confirm = true },
+		"approval edit":   func(m *Model) { m.openOverlay(overlayWaiting); m.apv.screen = &approvalView{edit: &apvEdit{}} },
+		"approval number": func(m *Model) { m.openOverlay(overlayWaiting); m.apv.screen = &approvalView{ask: "e"} },
+		"passkey y/n":     func(m *Model) { m.wk = &webKeys{ask: "?"} },
+		"arrive y/n":      func(m *Model) { m.arrive.askFor = &arrival{} },
+		"keys notice":     func(m *Model) { m.keysWin = true },
+		"section move":    func(m *Model) { m.secMove = &sectionMove{} },
+		"task move":       func(m *Model) { m.taskMove = &taskMove{} },
+	} {
+		e := ended(t)
+		on(e.m)
+		e.m.readAgentsNow()
+		e.m.tellRequestEnd()
+		if e.m.status != "" || len(e.m.agents.mine) != 1 {
+			t.Errorf("%s: told meanwhile: %q, %d left to tell", name, e.m.status, len(e.m.agents.mine))
+		}
 	}
 }
 

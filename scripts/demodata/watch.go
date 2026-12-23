@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/agentwatch"
@@ -14,15 +13,17 @@ import (
 // watcherID is the id of the made-up watcher (never shown).
 const watcherID = "w:00000000000000000000000000000001"
 
-// marker is the file next to a store that says demodata made it.
-func marker(db string) string { return filepath.Join(filepath.Dir(db), "demodata") }
+// marker is the file next to the store db that says demodata made it, that one only.
+func marker(db string) string { return db + ".demodata" }
 
 // watch is an agent that watches asagao for d, on the store demodata made at path: it says
 // it is there as an MCP server that waits does, and never takes a request. It refuses any
 // other store, so that it cannot touch a real one.
 func watch(ctx context.Context, path string, d time.Duration) error {
-	if _, err := os.Stat(marker(path)); err != nil {
-		return fmt.Errorf("%s was not made by demodata", path)
+	for _, p := range []string{marker(path), path} { // (Open would make a store that is not there)
+		if _, err := os.Stat(p); err != nil {
+			return fmt.Errorf("%s is not a store made by demodata", path)
+		}
 	}
 	st, err := store.Open(ctx, path)
 	if err != nil {

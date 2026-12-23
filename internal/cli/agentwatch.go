@@ -73,7 +73,7 @@ func (a *app) myWatcher(flag string) (string, error) {
 	return id, err
 }
 
-const agentWatcherHelp = "The watcher of your last agent wait's answer (also ASAGAO_WATCHER, which other processes do not see)"
+const agentWatcherHelp = "The watcher of your last agent wait's answer (also ASAGAO_WATCHER, which keeps it out of the arguments)"
 
 func (a *app) agentTakeCmd() *cobra.Command {
 	var watcher string
@@ -270,7 +270,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 	f.StringArrayVar(&in.Projects, "project", nil, "Only the local and Asana changes of this project (name or gid); repeat it for any of several (at most 10). Requests always come")
 	f.StringVar(&in.Lane, "only-lane", "", "Only the local changes written with this lane (--lane is this agent's own)")
 	f.BoolVar(&in.IncludeAgents, "include-agents", false, "Also what other agents and the CLI write locally")
-	f.StringVar(&watcher, "watcher", "", "The watcher of the last answer, to stay the same one (also ASAGAO_WATCHER, which other processes do not see); keep it to yourself: it takes your requests")
+	f.StringVar(&watcher, "watcher", "", "The watcher of the last answer, to stay the same one (also ASAGAO_WATCHER, which keeps it out of the arguments); keep it to yourself: it takes your requests")
 	return cmd
 }
 
