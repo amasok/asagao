@@ -496,7 +496,9 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 // dropDraft forgets the value being typed, with the file kept of it.
 func (m *Model) dropDraft(v *approvalView) {
 	if v.edit != nil {
-		v.edit.dropLeft()
+		if !v.busy { // (being saved: removed once it is, apvChangedMsg)
+			v.edit.dropLeft()
+		}
 		if v.edit.path != "" {
 			_ = os.Remove(v.edit.path)
 		}

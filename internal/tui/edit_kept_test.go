@@ -222,6 +222,58 @@ func TestApprovalEditorFileKeptUntilSaved(t *testing.T) {
 	}
 }
 
+// The table closed while what was written is being saved: the file stays until it is, and
+// is named when it is not.
+func TestApprovalTableClosedWhileSaving(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"esc", "q", "!"} {
+		for _, refused := range []bool{true, false} {
+			h, st := waitingJa(t, 160, 40)
+			h.openLogin()
+			var path string
+			h.m.deps.RunEditor = func(p string, _ func(error) tea.Msg) tea.Cmd {
+				path = p
+				return nil
+			}
+			h.key("e")
+			h.tableOn("due_on")
+			v := h.m.apv.screen
+			rows := h.m.tableRows(v)
+			row := rows[v.table.tableCursor(rows)]
+			if !h.m.draftOf(v, row.seq) {
+				t.Fatal("no draft")
+			}
+			h.m.openApvEditor(v)
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.Remove(path)
+			text := strings.Replace(string(b), "due_on: 2026-12-22", "due_on: 2026-12-26", 1)
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			save := h.m.onApvEditorDone(apvEditorDoneMsg{id: v.id, seq: row.seq, path: path, text: string(b)})
+			if !v.busy {
+				t.Fatalf("not being saved: %s", h.m.status)
+			}
+			if refused {
+				tui := audit.WithWho(context.Background(), audit.Who{By: "tui"})
+				if err := st.DiscardApproval(tui, boardApvLogin, testNow, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.key(key)
+			h.run(save)
+			if refused {
+				leftFile(t, h, path, "due_on: 2026-12-26")
+			} else if _, err := os.Stat(path); !os.IsNotExist(err) || strings.Contains(h.m.status, path) {
+				t.Errorf("%s: the file once saved: %v (%s)", key, err, h.m.status)
+			}
+		}
+	}
+}
+
 // A mistake in one field of the editor's file does not lose the rest of it: nothing is
 // written, and the file is left for the user only. Once saved, it is removed.
 func TestEditMistakeKeepsFile(t *testing.T) {
