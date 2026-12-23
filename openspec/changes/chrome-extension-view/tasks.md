@@ -6,7 +6,7 @@
 
 - 読むのは、段に書いた章だけ。
 - テストは変えたパッケージの関係するものだけを `go test -race`。store のテストは `storefile`。`gofmt`、`go build ./... && go vet ./...`。拡張を変えたら `npm run -s ext:test`。
-- 実機で確かめるときは、`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を一時フォルダに向け、作り物の store を使う。`install` には必ず `--browser chrome-for-testing` を付け、終わったら `uninstall` する (ふだんの Chrome の設定を書き換えないため)。本物の `store.db` をブランチのビルドで開かない。本物の Asana には書かない (段 5 の通しは偽の Asana)。
+- 実機で確かめるときは、`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を一時フォルダに向け、作り物の store を使う。`install` には必ず `--browser chrome-for-testing` を付け、終わったら `uninstall` する (ふだんの Chrome の設定を書き換えないため)。本物の `store.db` をブランチのビルドで開かない。本物の Asana には書かない (取り込みの確かめ方は design-pull.md 10.7。接続先を変える環境変数・設定・引数は足さない)。
 - 文書は段 7 にまとめる。文書と実装を照合するテストが落ちる表だけは、その段で直す (英語版も)。
 - 段ごとにテストとレビューの両方を呼び、レビューにはセキュリティの観点を入れる。
 - **段 7 が終わるまでリリースしない** (拡張だけ、受け口だけでは使えないため)。
@@ -51,7 +51,7 @@
 ## 5. 手元にないタスクを 1 件取る (design-pull.md)
 
 - [ ] 5.1 `internal/store/open_current.go` (新規): `OpenCurrent`。`store.go` の `tx` に、この開き方のときだけの版の確かめ。消す変更が送信待ちかの読み出し (`taskops.go` の数え方を使う)
-- [ ] 5.2 `internal/wire/wire.go`: `OpenStoreCurrent`。`internal/cli/root.go` の `Wiring`、`cmd/asagao/main.go`。`internal/app/connerr.go`: 届かなかったエラーを見分ける関数
+- [ ] 5.2 `internal/wire/wire.go`: `OpenStoreCurrent`。`internal/cli/root.go` の `Wiring`、`cmd/asagao/main.go`。`internal/app/connerr.go`: 届かなかったエラーを見分ける関数。`internal/auth/tokensource.go`: 保存先のエラーの印 (10.6)
 - [ ] 5.3 `internal/cli/chrome_pull.go` (新規): `usecase.NewRemote` の組み立て (`RestrictToPull`、ログインのあとで store を開く、60 秒と 10 秒)、エラーの種類分け
 - [ ] 5.4 `internal/chromehost/pull.go` (新規): `pull_task` (最初の 1 通だけ、標準入力が閉じたらやめる)。命令の表のテスト
 - [ ] 5.5 `extension/`: ボタン、専用のポート、失敗の文 (`views.js`・`panel.js`・`host.js`・`_locales`)
@@ -68,5 +68,5 @@
 ## 7. 文書と仕上げ (design.md 8 章)
 
 - [ ] 7.1 `docs/chrome.md` (新規) と design.md 8 章の文書、`docs/en/`、`README.ja.md`・`README.md`。画面の絵は作り物のデータで撮る
-- [ ] 7.2 通しの確認: 入れる → 見る → 1 件取る (偽の Asana) → 答えを読む → 隠す → `install` し直して読み込み直す → 外す
+- [ ] 7.2 通しの確認: 入れる → 見る → 1 件取る (決まった答えを返す代わりの受け口、design-pull.md 10.7) → 答えを読む → 隠す → `install` し直して読み込み直す → 外す
 - [ ] 7.3 archive (`OPENSPEC_TELEMETRY=0 openspec archive chrome-extension-view -y`)、`chrome-extension`・`store-lifecycle` の `## Purpose`、`npm run spec:index` を、実装とは別のコミットにする
