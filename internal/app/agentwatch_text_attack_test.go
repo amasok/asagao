@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
@@ -258,16 +259,19 @@ func TestAttackAnswerSize(t *testing.T) {
 	}
 	const max = readmodel.MaxAgentChatAnswer
 	id := take()
-	for name, answer := range map[string]string{
-		"one over":       strings.Repeat("a", max+1),
-		"multibyte over": strings.Repeat("あ", max/3) + "ab",
-		"invalid UTF-8":  strings.Repeat("a\xff", max/2),
-		"controls only":  "\x1b\x07\u202e\u2028 \n\t\U000E0041",
-		"controls over":  strings.Repeat("\x1b", max+1),
-		"spaces only":    strings.Repeat("\u3000\n", 100),
+	const long, empty = "at most 64 KiB", "the answer is empty"
+	for name, c := range map[string]struct{ answer, want string }{
+		"one over":       {strings.Repeat("a", max+1), long},
+		"multibyte over": {strings.Repeat("あ", max/3) + "ab", long},
+		"invalid UTF-8":  {strings.Repeat("a\xff", max/2), long}, // grows over it
+		"controls over":  {strings.Repeat("\x1b", max+1), long},
+		"controls only":  {"\x1b\x07\u202e\u2028 \n\t\U000E0041", empty},
+		"spaces only":    {strings.Repeat("\u3000\n", 100), empty},
 	} {
-		if _, err := agent.Answer(e.ctx, id, testWatcher, answer); err == nil {
+		if _, err := agent.Answer(e.ctx, id, testWatcher, c.answer); err == nil {
 			t.Errorf("%s: kept", name)
+		} else if said := i18n.Message(i18n.En, err); !strings.Contains(said, c.want) { // the agent is told what to do
+			t.Errorf("%s: %s", name, said)
 		}
 		if r, err := tui.Get(e.ctx, id); err != nil || r.State != agentwatch.Taken {
 			t.Errorf("%s: %+v, %v", name, r.State, err)
