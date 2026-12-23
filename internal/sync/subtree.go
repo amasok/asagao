@@ -38,15 +38,24 @@ type subtree struct {
 	under   map[string]bool // the tasks under root
 	whole   bool            // under is all of them
 	parents map[string]string
+	hidden  map[string]bool // the tasks above those moved that Asana does not let be read
 	ups     int
+	// err is set once Asana failed (after the client's retries): it is not asked again for
+	// this delete, however many moves there are.
+	err error
 }
 
 // load reads the tasks under root, level by level.
 func (t *subtree) load(ctx context.Context) error {
-	if t.read {
-		return nil
+	if t.read || t.err != nil {
+		return t.err
 	}
-	t.under, t.parents = map[string]bool{}, map[string]string{}
+	t.err = t.readDown(ctx)
+	return t.err
+}
+
+func (t *subtree) readDown(ctx context.Context) error {
+	t.under, t.parents, t.hidden = map[string]bool{}, map[string]string{}, map[string]bool{}
 	top, err := t.s.API.Task(ctx, t.root)
 	switch {
 	case isNotFound(err), isForbidden(err): // nothing to delete, or it cannot be deleted
@@ -92,15 +101,19 @@ func (t *subtree) has(ctx context.Context, gid string) (bool, error) {
 		seen[g] = true
 		parent, ok := t.parents[g]
 		if !ok {
-			if t.ups >= maxTreeReads {
+			if t.hidden[g] || t.ups >= maxTreeReads {
 				return false, errPlaceUnknown
 			}
 			t.ups++
 			task, err := t.s.API.Task(ctx, g)
 			switch {
 			case isNotFound(err) && g == gid: // gone
+			case isNotFound(err), isForbidden(err):
+				t.hidden[g] = true
+				return false, errPlaceUnknown
 			case err != nil:
-				return false, placeErr(err)
+				t.err = placeErr(err)
+				return false, t.err
 			case task.Parent != nil:
 				parent = task.Parent.GID
 			}

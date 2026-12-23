@@ -309,6 +309,34 @@ func TestPushDeleteAsksABoundedNumberOfTimes(t *testing.T) {
 			t.Errorf("%d requests", n)
 		}
 	})
+	t.Run("many moves and an error", func(t *testing.T) {
+		e := setup(t)
+		e.setFail("GET /tasks/b/subtasks", http.StatusInternalServerError)
+		pushOnce(t, e.s)
+		e.wantDeleteWaits()
+		if n := e.reads(); n != 4 {
+			t.Errorf("%d requests", n)
+		}
+	})
+	for status, up := range map[int]int{http.StatusInternalServerError: 2, http.StatusForbidden: 11} {
+		t.Run(fmt.Sprint("a large tree, and up from the moves ", status), func(t *testing.T) {
+			e := newTreeEnv(t)
+			large(e)
+			deleteT1(t, e.st)
+			for i := range 10 { // all under u, which cannot be read
+				g := fmt.Sprintf("m%d", i)
+				e.add(g, "u")
+				e.cache(g, "u")
+				e.failedMove(g, "")
+			}
+			e.setFail("GET /tasks/u", status)
+			pushOnce(t, e.s)
+			e.wantDeleteWaits()
+			if n := e.reads(); n != maxTreeReads+up {
+				t.Errorf("%d requests", n)
+			}
+		})
+	}
 	t.Run("a large tree", func(t *testing.T) {
 		e := newTreeEnv(t)
 		large(e)
