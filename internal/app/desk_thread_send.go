@@ -190,7 +190,7 @@ func (d *Desk) SendComment(ctx context.Context, in CommentSendInput) (CommentSen
 		if err != nil {
 			return CommentSendOutput{}, err
 		}
-		pv.WarnWords, _ = d.warnWords(words, nil, []warnText{{WarnInComment, "", c.TextMD}}, true)
+		pv.WarnWords, _ = d.warnWords(words, nil, d.commentWarnText("", c.TextMD), true)
 		return CommentSendOutput{Preview: pv}, nil
 	}
 	if c.SendState() != readmodel.CommentSent && c.SendState() != readmodel.CommentSending && !sameConfirm(in.Confirm, pv.Confirm) {

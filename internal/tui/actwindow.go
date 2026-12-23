@@ -741,12 +741,46 @@ func (m *Model) windowHeadRoom(r windowRect) int {
 // r. Where they do not all fit, the names at the start of the body give way first.
 func (m *Model) windowHead(r windowRect) (string, []string) {
 	title, lines, names := m.windowHeadLines(r)
-	over := len(lines) - m.windowHeadRoom(r)
-	if n := names[1] - names[0]; over > 0 && over < n { // ("…" takes a line)
-		at := names[1] - over - 1
-		lines = slices.Concat(lines[:at], []string{"  …"}, lines[names[1]:])
+	room := m.windowHeadRoom(r)
+	fit := func(room int) []string {
+		over := len(lines) - room
+		if n := names[1] - names[0]; over > 0 && over < n { // ("…" takes a line)
+			at := names[1] - over - 1
+			return slices.Concat(lines[:at], []string{"  …"}, lines[names[1]:])
+		}
+		return lines
 	}
-	return title, lines
+	warn := m.warnHeadLines(r)
+	if len(warn) == 0 {
+		return title, fit(room)
+	}
+	at, head := names[0], fit(room-len(warn)) // under the rows
+	if len(head)+len(warn) > room {
+		// The warning only tells: what would open without it opens with it (Issue #328). The
+		// line over the answers gives way to it, then its own last lines.
+		switch head = fit(room); {
+		case len(head) > room: // (cut below anyway: the warning first)
+			at = 0
+		case len(m.picker.items) > 0 && len(head) > at:
+			head = head[:len(head)-1]
+			if free := max(1, room-len(head)); len(warn) > free {
+				warn = warn[:free]
+				warn[free-1] = ansi.Truncate(warn[free-1], max(1, r.w-5), "") + "…"
+			}
+		}
+	}
+	return title, slices.Concat(head[:at], warn, head[at:])
+}
+
+// warnHeadLines are the lines of the chooser's warn, in red, in a window at r.
+func (m *Model) warnHeadLines(r windowRect) []string {
+	var out []string
+	for _, s := range m.picker.warn {
+		for _, line := range strings.Split(wrapText(oneline.String(s), max(1, r.w-4), ""), "\n") {
+			out = append(out, m.st.overdue.Render(line))
+		}
+	}
+	return out
 }
 
 // windowHeadLines are all of them; names is where the names of the body are (from, to).
@@ -772,7 +806,6 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 		add(title, m.st.paneTitle.Render)
 		title = ""
 	}
-	top := len(lines)
 	for _, s := range p.rows { // (label and value: a confirmation's)
 		lab := s[0]
 		w := p.rowsWidth()
@@ -785,18 +818,6 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 			}
 			lines = append(lines, m.st.dim.Render(padRight(lab, w))+"  "+part)
 		}
-	}
-	if len(p.warn) > 0 { // under the rows; over them where it would be cut (a long name, a low screen)
-		head := lines
-		lines = nil
-		for _, s := range p.warn {
-			add(s, m.st.overdue.Render)
-		}
-		warn, at := lines, len(head)
-		if at+len(warn) >= m.windowHeadRoom(r) {
-			at = top
-		}
-		lines = slices.Concat(head[:at], warn, head[at:])
 	}
 	names[0], names[1] = len(lines), len(lines)
 	for i, s := range p.body {

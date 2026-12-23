@@ -116,32 +116,70 @@ func TestSendWarnWordsEdited(t *testing.T) {
 	}
 }
 
-// A long name does not push the line out of a low window: it is shown, or (verbs, where a
-// question that cannot be read does not open) nothing is asked.
-func TestSendWarnWordsLongName(t *testing.T) {
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		warnWordsSet(t, "極秘")
-		st := fixtureStore(t)
-		me := newDeskWriter(t, st, desk.ByTUI, testNow)
-		g := me.task(desk.NewTask{ProjectGID: me.project("作業メモ"), Name: strings.Repeat("長い名前", 60), NotesMD: "極秘"})
-		h := deskHarness(t, st, 60, 24)
-		h.m.deps.Keymap = keymap
-		read, err := h.m.deps.App.Query().ReadTask(context.Background(), g)
-		if err != nil {
+// The warning never keeps a confirmation from opening (verbs do not open one that cannot be
+// read): at every size, and with a name of any length, it opens with the words set where it
+// opens without, and the first line of the warning and the answers' first are read.
+func TestSendWarnWordsLowScreens(t *testing.T) {
+	const line = "! 「極秘」が説明にあります"
+	warnWordsSet(t, "極秘", "社内")
+	st := fixtureStore(t)
+	me := newDeskWriter(t, st, desk.ByTUI, testNow)
+	memo := me.project("作業メモ")
+	tasks := map[int]string{}
+	for _, n := range []int{1, 10, 40, 60} {
+		tasks[n] = me.task(desk.NewTask{ProjectGID: memo, Name: strings.Repeat("長い名前", n), NotesMD: "極秘"})
+		if _, err := me.d.AddComment(context.Background(), tasks[n], "社内"); err != nil {
 			t.Fatal(err)
 		}
-		c := deskChoice{kind: deskChoiceSend, task: read.Task.TaskSummary, project: "p1", projectName: "新居"}
-		h.run(h.m.deskPreview(c))
-		if keymap == settings.KeymapVerbs {
-			if h.m.picker != nil || h.m.status != tAskTooLow.In(i18n.Ja) {
-				t.Errorf("verbs: %+v %q", h.m.picker, h.m.status)
+	}
+	tight := 0 // sizes where not all of the warning fits
+	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
+		for _, w := range []int{60, 80, 160} {
+			for height := 12; height <= 26; height += 2 {
+				h := deskHarness(t, st, w, height)
+				h.m.deps.Keymap = keymap
+				for n, g := range tasks {
+					read, err := h.m.deps.App.Query().ReadTask(context.Background(), g)
+					if err != nil {
+						t.Fatal(err)
+					}
+					c := deskChoice{kind: deskChoiceSend, task: read.Task.TaskSummary, project: "p1", projectName: "新居"}
+					preview := h.m.deskPreview(c)().(deskPreviewMsg)
+					if preview.err != nil || len(preview.preview.WarnWords) != 1 || len(preview.preview.CommentWarnWords) != 1 {
+						t.Fatalf("%+v", preview)
+					}
+					with := preview
+					without := *preview.preview
+					without.WarnWords, without.CommentWarnWords = nil, nil
+					preview.preview = &without
+					h.send(preview)
+					opens := h.m.picker != nil
+					h.m.picker = nil
+					h.send(with)
+					if (h.m.picker != nil) != opens {
+						t.Errorf("%s %dx%d, name %d: opens %v, with the words %v (%s)", keymap, w, height, n, opens, !opens, h.m.status)
+						continue
+					}
+					if !opens {
+						continue
+					}
+					s := h.screen()
+					if !strings.Contains(s, line) || !strings.Contains(s, "やめる") {
+						t.Errorf("%s %dx%d, name %d: the warning or the answers are not shown:\n%s", keymap, w, height, n, s)
+					}
+					if !strings.Contains(s, "! コメントも上げると") {
+						tight++
+						if !strings.Contains(s, line+"…") {
+							t.Errorf("%s %dx%d, name %d: cut without …:\n%s", keymap, w, height, n, s)
+						}
+					}
+					h.m.picker = nil
+				}
 			}
-			continue
 		}
-		if h.m.picker == nil {
-			t.Fatalf("%s: no picker: %q", keymap, h.m.status)
-		}
-		h.wantRed("! 「極秘」が説明にあります")
+	}
+	if tight == 0 {
+		t.Error("no size was too low for all of the warning")
 	}
 }
 

@@ -180,6 +180,49 @@ func TestWarnWordsComment(t *testing.T) {
 	wantWarn(t, "comment", pv.Preview.WarnWords, "社内/comment/")
 }
 
+// Asana gets the text converted, so a word is looked for as it is read there too: the
+// Markdown inside or around it does not hide it. As written it is looked for as well (the
+// address of a link).
+func TestWarnWordsMarkdown(t *testing.T) {
+	writeWarnWords(t, "社内", "project_x", "R&D", "secret.example", "Project Y")
+	e := newSendEnv(t)
+	for md, want := range map[string]string{
+		"社**内**向け":                          "社内",
+		`project\_x\_y`:                     "project_x",
+		"R&amp;D の話":                        "R&D",
+		"&#31038;&#20869;":                  "社内",
+		"社&#8203;内":                         "社内",
+		"社[内](https://example.com)":         "社内",
+		"[ここ](https://secret.example/a)":    "secret.example",
+		"the Project\nY and the project  z": "Project Y",
+	} {
+		p := e.send(app.DeskSendInput{GID: e.task(desk.NewTask{Name: "手順", NotesMD: md}), Project: "新居", DryRun: true}).DryRun
+		wantWarn(t, md, p.WarnWords, want+"/notes/")
+		pv, err := e.desk().SendComment(e.ctx, app.CommentSendInput{GID: e.thread("t1", md), Auto: true, DryRun: true})
+		e.must(err)
+		wantWarn(t, "comment "+md, pv.Preview.WarnWords, want+"/comment/")
+	}
+}
+
+// GitHub gets the body without asagao's markers, and names cut in the checklist.
+func TestWarnWordsGitHubAsSent(t *testing.T) {
+	writeWarnWords(t, "社内", "極秘", "部外")
+	ctx := context.Background()
+	st, d, g := deskToGitHub(t, false, desk.ByTUI)
+	notes := "社<!-- asagao:send:内 部**外**"
+	if _, err := st.DeskUpdateTask(ctx, g, desk.TaskChanges{NotesMD: &notes}, desk.ByTUI, ghNow, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DeskCreateTask(ctx, desk.NewTask{ParentGID: g, Name: strings.Repeat("長", 250) + "極秘"}, desk.ByTUI, ghNow); err != nil {
+		t.Fatal(err)
+	}
+	out, err := d.SendTo(ctx, app.SendInput{From: g, To: gid.PlaceGitHub, DryRun: true, Target: app.DeskGitHubTarget{Project: "amasok/1"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantWarn(t, "GitHub", out.GitHub.WarnWords, "社内/notes/", "部外/notes/")
+}
+
 // A name is one line that shows, cut: it cannot disturb the line it is said in.
 func TestWarnWordsNameIsSafe(t *testing.T) {
 	writeWarnWords(t, "社内")
@@ -208,7 +251,7 @@ func TestWarnWordsBig(t *testing.T) {
 	a := e.task(desk.NewTask{Name: "大きい", NotesMD: notes + words[49]})
 	start := time.Now()
 	p := e.send(app.DeskSendInput{GID: a, Project: "新居", DryRun: true}).DryRun
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("took %v", d)
 	}
 	wantWarn(t, "big", p.WarnWords, words[49]+"/notes/")

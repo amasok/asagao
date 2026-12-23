@@ -308,9 +308,9 @@ func sendDeskToGitHub(d *Desk, ctx context.Context, in SendInput, _ DeskChecker)
 		if err != nil {
 			return DeskSendOutput{}, err
 		}
-		texts := []warnText{{WarnInName, "", pv.Title}, {WarnInNotes, "", plan.Root.NotesMD}}
+		texts := append([]warnText{{WarnInName, "", pv.Title}}, d.notesWarnTexts("", outbox.GitHubNotes(plan.Root.NotesMD))...)
 		for _, s := range plan.Subtasks { // (the checklist: their names only)
-			texts = append(texts, warnText{WarnInName, s.Name, s.Name})
+			texts = append(texts, warnText{WarnInName, s.Name, outbox.GitHubChecklistName(s.Name)})
 		}
 		pv.WarnWords, _ = d.warnWords(words, texts, nil, false)
 		return DeskSendOutput{GitHub: pv}, nil

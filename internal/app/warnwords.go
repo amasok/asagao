@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -39,6 +38,8 @@ type warnText struct{ where, name, text string }
 // findWarnWords finds words in texts, compared as fold makes them: each word once, where it
 // is first, in the order of the texts (then of the words).
 func findWarnWords(words []string, texts []warnText, fold func(string) string) []WarnWord {
+	by := fold
+	fold = func(s string) string { return strings.Join(strings.Fields(by(s)), " ") } // (a line break is a space)
 	type word struct{ word, folded string }
 	var left []word
 	seen := map[string]bool{"": true}
@@ -105,29 +106,51 @@ func (d *Desk) warnWords(words []string, texts, comments []warnText, commentsSen
 
 // taskWarnTexts are the names and descriptions of ts; the first is the task sent itself,
 // without a name, unless named says that each has one (a project's tasks).
-func taskWarnTexts(ts []readmodel.DeskTaskRow, named bool) []warnText {
+func (d *Desk) taskWarnTexts(ts []readmodel.DeskTaskRow, named bool) []warnText {
 	out := make([]warnText, 0, 2*len(ts))
 	for i, t := range ts {
 		name := t.Name
 		if i == 0 && !named {
 			name = ""
 		}
-		out = append(out, warnText{WarnInName, name, t.Name}, warnText{WarnInNotes, name, t.NotesMD})
+		out = append(out, warnText{WarnInName, name, t.Name})
+		out = append(out, d.notesWarnTexts(name, t.NotesMD)...)
+	}
+	return out
+}
+
+// notesWarnTexts are a description as it is written (a link's address is only there) and as
+// it is read: 社**内** shows 社内, and a\_b a_b.
+func (d *Desk) notesWarnTexts(name, md string) []warnText {
+	out := []warnText{{WarnInNotes, name, md}}
+	if d.Text != nil && md != "" {
+		_, plain := d.Text.TaskNotes(md)
+		out = append(out, warnText{WarnInNotes, name, plain})
+	}
+	return out
+}
+
+// commentWarnText are a comment's, as notesWarnTexts.
+func (d *Desk) commentWarnText(name, md string) []warnText {
+	out := []warnText{{WarnInComment, name, md}}
+	if d.Text != nil && md != "" {
+		_, plain := d.Text.Comment(md)
+		out = append(out, warnText{WarnInComment, name, plain})
 	}
 	return out
 }
 
 // commentWarnTexts are the texts of cs, the comments of ts (named as taskWarnTexts).
-func commentWarnTexts(cs []readmodel.DeskCommentRow, ts []readmodel.DeskTaskRow, named bool) []warnText {
+func (d *Desk) commentWarnTexts(cs []readmodel.DeskCommentRow, ts []readmodel.DeskTaskRow, named bool) []warnText {
 	names := map[string]string{}
 	for i, t := range ts {
 		if i > 0 || named {
 			names[t.GID] = t.Name
 		}
 	}
-	out := make([]warnText, len(cs))
-	for i, c := range cs {
-		out[i] = warnText{WarnInComment, names[c.TaskGID], c.TextMD}
+	var out []warnText
+	for _, c := range cs {
+		out = append(out, d.commentWarnText(names[c.TaskGID], c.TextMD)...)
 	}
 	return out
 }
@@ -147,12 +170,11 @@ func (d *Desk) ProjectSendWarnWords(ctx context.Context, g string, comments bool
 	}
 	var texts, said []warnText
 	p, err := d.Store.DeskProject(ctx, g)
-	switch {
-	case err == nil:
-		texts = append(texts, warnText{WarnInName, "", p.Name})
-	case !errors.Is(err, readmodel.ErrNotFound): // (not found: in Asana already, its tasks left)
+	if err != nil {
 		return nil, nil, err
 	}
+	// (its name also where an earlier send made it in Asana already: told again, no harm)
+	texts = append(texts, warnText{WarnInName, "", p.Name})
 	sections, tasks, _, err := st.DeskProjectSendRows(ctx, g)
 	if err != nil {
 		return nil, nil, err
@@ -165,8 +187,8 @@ func (d *Desk) ProjectSendWarnWords(ctx context.Context, g string, comments bool
 		if err != nil {
 			return nil, nil, err
 		}
-		texts = append(texts, taskWarnTexts(rows.Tasks, true)...)
-		said = append(said, commentWarnTexts(rows.Comments, rows.Tasks, true)...)
+		texts = append(texts, d.taskWarnTexts(rows.Tasks, true)...)
+		said = append(said, d.commentWarnTexts(rows.Comments, rows.Tasks, true)...)
 	}
 	sent, onlyComments = d.warnWords(words, texts, said, comments)
 	return sent, onlyComments, nil

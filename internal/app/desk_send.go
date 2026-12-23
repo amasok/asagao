@@ -513,7 +513,7 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 		return DeskSendOutput{}, err
 	}
 	if len(words) > 0 {
-		texts := taskWarnTexts(rows.Tasks, false)
+		texts := d.taskWarnTexts(rows.Tasks, false)
 		fields, err := st.DeskSentFieldTexts(ctx, send)
 		if err != nil {
 			return DeskSendOutput{}, err
@@ -521,7 +521,7 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 		for _, f := range fields {
 			texts = append(texts, warnText{WarnInField, f.Field, f.Text})
 		}
-		p.WarnWords, p.CommentWarnWords = d.warnWords(words, texts, commentWarnTexts(rows.Comments, rows.Tasks, false), in.IncludeComments)
+		p.WarnWords, p.CommentWarnWords = d.warnWords(words, texts, d.commentWarnTexts(rows.Comments, rows.Tasks, false), in.IncludeComments)
 	}
 	if !in.IncludeSubtasks {
 		subs, err := st.DeskSendRows(ctx, in.GID, true)
