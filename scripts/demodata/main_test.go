@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -228,4 +230,29 @@ func gids(tasks []readmodel.TaskSummary) []string {
 		out[i] = t.GID
 	}
 	return out
+}
+
+// -watch shows one agent watching for minutes, and only on a store demodata made.
+func TestWatch(t *testing.T) {
+	ctx := context.Background()
+	st := demo(t, false)
+	now := time.Now()
+	if err := startWatching(ctx, st, now); err != nil {
+		t.Fatal(err)
+	}
+	all, err := st.Watchers(ctx)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("%v, %v", all, err)
+	}
+	if w := all[0]; agentwatch.StateOf(w, now) != agentwatch.Watching || now.Sub(w.Since) < 3*time.Minute || w.By != agent {
+		t.Errorf("%+v", w)
+	}
+
+	other := filepath.Join(t.TempDir(), "store.db")
+	if err := watch(ctx, other, time.Second); err == nil {
+		t.Error("watched a store demodata did not make")
+	}
+	if _, err := os.Stat(other); err == nil {
+		t.Error("made the store")
+	}
 }

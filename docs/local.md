@@ -433,6 +433,16 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 
 `asagao watch` は、ローカルへの変更が起きるたびに 1 行ずつ出し続けます（Ctrl-C で終わる）。2 秒ごと（`--interval`、1 秒〜1 分）にローカルの版数を 1 つ読み、変わったときだけ記録を読みます。同期で分かった、自分の Asana のタスクと参照で並べたタスクの変更（`source: "asana"` の行。[自分のタスクの変更の記録](sync.md#自分のタスクの変更の記録)）も同じように出します。`--source local`・`--source asana` で片方だけにできます（既定は両方）。`--sync <間>` を付けたときだけ Asana につなぎます（取り込むだけの同期を 5 分〜24 時間ごとに回す。[`watch --sync` と送信の遅れ](sync.md#watch---sync-と送信の遅れ)）。
 
+エージェントが自分で待つなら、`asagao agent wait`（MCP は `wait_for_activity`）のほうが手軽です（[利用者の書き込みに気づく](agents.md#利用者の書き込みに気づく)）。
+
+| | `asagao watch` | `asagao agent wait` |
+|---|---|---|
+| 終わり方 | 出し続ける（Ctrl-C で終わる） | 新しい動きを 1 回返して終わる |
+| 向いているところ | 見回りの仕組み・ファイルにためる・ほかの道具につなぐ | 開いているエージェントのセッションが次の動きを待つ |
+| 出すもの | すべての書き手の行（`by` で自分で選ぶ） | 利用者の書き込みと承認の結果、Asana の変更（エージェントの行は `--include-agents` で） |
+| TUI の `@` からの頼みごと | 出さない | 受け取れる。待つあいだ、見張りとして TUI に出る |
+| 同期 | `--sync` を付ければ回す | しない |
+
 ```sh
 # 見回り (herdr の workspace などで動かしておく)
 asagao watch --jsonl --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl

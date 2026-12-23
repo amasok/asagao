@@ -315,6 +315,7 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 | "The result of the last send is unknown, so …" | Checking whether it is in Asana (it is sent after checking) |
 | `◇ GitHub Item — its fields can be changed` (purple) | A GitHub Project Item (`— read only` without the right to change it). On an Issue or PR it also says that `c` comments on it. `[outside]` (light red) is an Issue, PR or comment by an outside person. To the right of `Body`, when the detail was fetched, or why it cannot be (red) |
 | `⌂ Local subtasks — not sent to Asana 2/4`, `⌂ Local thread — not sent to Asana 5 posts` (blue) | Local things attached to an Asana task. All of it is in the tab "⌂ Local". On tasks with things attached, the headings of the Asana parts get `(Asana)` |
+| `◉ Asked AI claude-code (2m)`, `Answer: AI claude-code answered at 15:06` (under the name) | The newest thing you [asked a watching agent](#asking-an-agent-that-is-watching) about this task. Only while it goes on or its result is not seen yet (also when it was given back, expired, or the agent is gone). When narrow, in the form `answered 15:06 AI claude-code` |
 | `♥ 2` / `♡ none` | The number of likes / no one has liked it yet |
 | `Pull requests (2)` and `GitHub · 3 minutes ago` on the right | The part for linked PRs. On the right, when they were fetched, or why they cannot be (red). `(linked by AI)` is a link made by MCP or the CLI; `An outsider's PR (@name)` (light red) is one made by an outside person |
 | `◆`, `◀` / `▶`, `B` (before), `A` (after), `W` (waiting) in the timeline | The [timeline](#timeline)'s table |
@@ -1446,9 +1447,9 @@ Sending a local task to Asana lists it as "Create task "…"". Discarding it wit
 
 #### Asking an agent
 
-![The window Ask the agent, with the scope, four set questions, a row to ask in your own words, and what it gets](../images/en/tui-ask.png)
+![The window Ask the agent, with the scope, four set questions, a row to ask in your own words, whom to ask (an agent that is watching), and what it gets](../images/en/tui-ask.png)
 
-`@` opens the window "Ask the agent". The question and the content of the scope are handed together to the agent in the `[agent]` setting (settings and limits are in [Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). Without `[agent]`, it says so. It cannot be used on GitHub Items and Projects. **The assignee is changed with `s a`.**
+`@` opens the window "Ask the agent". The question and the content of the scope are handed together to the agent in the `[agent]` setting (settings and limits are in [Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). With neither `[agent]` nor an agent that watches, it says so. It cannot be used on GitHub Items and Projects. **The assignee is changed with `s a`.**
 
 | Key | Action |
 |---|---|
@@ -1458,6 +1459,7 @@ Sending a local task to Asana lists it as "Create task "…"". Discarding it wit
 | `s` | Sum up what has happened |
 | `@` | Ask in my own words (an input opens; `@ @` starts it) |
 | `c` | Go on with the last one (when there is a conversation about the same thing with the same scope) |
+| `t` | Choose whom to ask (when [an agent watches](#asking-an-agent-that-is-watching)) |
 | `tab` | Change the scope |
 | `enter` | Ask (a letter only chooses its row) |
 
@@ -1475,7 +1477,7 @@ It starts with "This task and below", with "N marked" when there are marks, and 
 - What is asked about and the scope are fixed when the question is sent, and stay for the conversation. Even if a sync reorders the list, or another task is selected, while waiting, the conversation's heading and where `m` puts an answer do not change.
 - If the details are being fetched, it asks once they are fetched (with the comments in the text). When Asana cannot be reached, it asks with the text saying it is the cache's content.
 
-The waiting screen (keys other than Esc have no effect):
+The screen that waits for the command in `[agent]` (keys other than Esc have no effect):
 
 ```
 ┌ Asking the agent ─────────────────────────────┐
@@ -1488,6 +1490,46 @@ The waiting screen (keys other than Esc have no effect):
 
 - `Esc` stops the command and goes back to the previous screen (asking on, to the conversation screen). If you close the TUI while waiting, it stops the command and waits up to 5 seconds for it to stop before exiting.
 - When the command of the previous question has not fully stopped yet, a new question is refused with "The previous question's command is stopping. Ask again in a moment" (only one runs at a time).
+
+##### Asking an agent that is watching
+
+When an agent watches asagao ([Asking an agent that is watching](agents.md#asking-an-agent-that-is-watching)), the window has the row `t`, "To": you can ask an agent's open session just as it is.
+
+```
+│ t  To                       ◉ AI claude-code  app  for 3m  2 more        │
+│ What it gets  name, notes, subtasks, 2 comments                          │
+├──────────────────────────────────────────────────────────────────────────┤
+│ This AI has tools. Its writes to Asana wait for your approval            │
+```
+
+- At first it is a watching agent that fits, or else the command in `[agent]`. A TUI with a lane (`asagao --lane app`) chooses only agents of the same lane. Going on with a conversation, the agent that answered it comes first.
+- `enter` on the row `t` opens a window to choose whom to ask. Agents of another lane or project are listed with the reason, and can be chosen. Those that are read-only or not waiting for requests cannot. The usual command in `[agent]` can be chosen too.
+- Names, lanes and folders are what the agents say they are.
+- An agent that watches has tools. The bottom of the window says whether its writes to Asana wait for your approval (from this TUI's settings only).
+
+Once asked, a screen waits for the answer.
+
+```
+╭ Asking the agent ────────────────────────────────────────────────────────────╮
+│ This task and below: Fix the login text                                      │
+│ "What work is missing?"                                                      │
+│ Given to  ◉ AI claude-code  app                                              │
+│                                                                              │
+│ ⠋ Waiting for it to be taken… 12s (expires after 10m)                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ esc close, keep waiting   d cancel   @ ask another
+```
+
+| Key | Action |
+|---|---|
+| `esc` | Close and keep waiting. The request goes on, and the bottom line tells you when the answer comes |
+| `d` | Cancel. Work already begun does not stop |
+| `@` | Ask another in its place ("ask again" when it was given back or expired) |
+
+- When the answer comes, it becomes the conversation screen, with `AI <name>` as who answered. Choosing proposals, putting the answer in the local thread and so on are the same as with an answer of `[agent]`.
+- If it was closed, the bottom line says `AI claude-code answered "Fix the login text" (space g c)` and the header shows `answers 1`. While you are writing something, it tells you after that. The request goes on and its answer is kept even if you close the TUI.
+- An agent may give a request back with a reason (`Given back`). A request expires when no one takes it for 10 minutes, or when no answer comes for 24 hours after it was taken. When nothing is heard from the agent, it says "It is gone".
+- Requests still going on and answers you have not seen are at the top of [the list of conversations](#the-list-of-conversations), and under the task's name in its detail.
 
 ##### The conversation screen
 
@@ -1564,18 +1606,22 @@ Under 100 columns, older turns are folded and everything is in one column.
 ```
 ╭──────────────────────────────────────────────────────────────────────────╮
 │  This one 2  [All 5]                                                     │
-│ When             About                 Scope           Turns  Last question │
-│ Today 15:03      Fix the login text    task            2      What work is… │
-│ Yesterday 10:24  Decide the top page   task and below  2      What is like… │
-│ 12/19 09:40      Website               project         3      What work is… │
+│ Watching  ◉ AI claude-code  app  for 3m                                  │
+│ When             About                 Last question                     │
+│ answered 15:06   Fix the login text    What work is missing?             │
+│ waiting 2m       Decide the top page   What is likely to slip?           │
+│ Yesterday 10:24  Decide the top page   What is likely to slip?           │
+│ 12/19 09:40      Website               What work is missing?             │
 │ Kept on this computer only                                               │
 ╰──────────────────────────────────────────────────────────────────────────╯
  enter open   / find   d delete   tab this one only   esc close   ? help
 ```
 
-- Newest first. On a narrow terminal the scope and the turns are left out. `/` finds by the name of what was asked about and the last question. The scope of a conversation about marked tasks is "N marked". The chosen line is shown by a thick bar and a background, as in the list.
-- `enter` opens it on the conversation screen (with its last turn open). `@` there goes on with it.
-- `d` asks "Delete this conversation (4 turns)? (y/n)" first. Deleted, it cannot be brought back (unlike local tasks, it is not shown in "⌂ Local activity").
+- At the top are the [agents watching](#asking-an-agent-that-is-watching) now, with their name, lane and since when (`2 more` for those there is no room for).
+- Requests to them that are still going on, and results you have not seen, come first, with their state in the column of the time (`waiting 2m`, `busy 4m`, `answered 15:06`, `given back 14:40`, `Expired`, `gone`).
+- Below are the conversations, newest first. The scope and the turns are shown only on a wide terminal (without requests, on a somewhat narrower one too). `/` finds by the name of what was asked about and the last question. The scope of a conversation about marked tasks is "N marked". The chosen line is shown by a thick bar and a background, as in the list.
+- `enter` opens it on the conversation screen (with its last turn open). `@` there goes on with it. On a request, an answered one opens the conversation screen, any other the waiting screen. A result you opened counts as seen, and leaves the top.
+- `d` asks "Delete this conversation (4 turns)? (y/n)" first. Deleted, it cannot be brought back (unlike local tasks, it is not shown in "⌂ Local activity"). On a request still going on, it cancels the request without asking, and one given back or expired is taken off the list.
 - A conversation 30 days old goes when a turn is next added, not when the list is opened.
 
 #### The Local tab
