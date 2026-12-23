@@ -193,6 +193,7 @@ var (
 	tGHSetField     = i18n.New("GitHub の %s を「%s」に", "Set %s on GitHub to \"%s\"")
 	tGHCreateDraft  = i18n.New("GitHub に下書き「%s」を作成", "Create draft \"%s\" on GitHub")
 	tGHCreateIssue  = i18n.New("GitHub の %s に Issue「%s」を作成", "Create issue \"%[2]s\" in %[1]s on GitHub")
+	tGHAddComment   = i18n.New("コメント → %s", "Comment → %s")
 	tGHAddToProject = i18n.New("GitHub の %s#%d を Project に追加", "Add %s#%d to the project on GitHub")
 	tGHAddAnyToProj = i18n.New("GitHub の Issue を Project に追加", "Add an issue to the project on GitHub")
 	tGHAgo          = i18n.New("%sの情報", "as of %s")

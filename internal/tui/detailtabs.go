@@ -129,10 +129,11 @@ func commentsOf(d *readmodel.TaskDetail) []readmodel.StoryView {
 func (m *Model) commentCount() int {
 	d := m.detail.task
 	if d.GitHub != nil {
+		n := len(m.githubUnsentComments(d.GID))
 		if det := d.GitHub.GitHubItemDetails; det != nil {
-			return max(det.CommentsTotal, len(det.Comments))
+			n += max(det.CommentsTotal, len(det.Comments))
 		}
-		return 0
+		return n
 	}
 	return len(commentsOf(d))
 }
@@ -388,6 +389,9 @@ func (m *Model) tabHints(add func(id string, label i18n.Text), put func(key stri
 	case d.GitHub != nil:
 		next()
 		add("change", tFootSet)
+		if githubCommentable(&d.TaskSummary) {
+			add("comment", tFootComment)
+		}
 		add("open_out", tFootOnGitHub)
 	case tab == tabTalk:
 		next()
@@ -586,7 +590,7 @@ func (m *Model) commentsPane(w, h int) string {
 		lines = m.noComments(inner)
 	}
 	hint := ""
-	if m.detail.task.GitHub == nil { // (GitHub's are only read)
+	if t := &m.detail.task.TaskSummary; t.GitHub == nil || githubCommentable(t) {
 		hint = m.st.dim.Render(tDetailWriteWith.F(l, m.actionKey("comment")))
 	}
 	room := max(1, h-3)

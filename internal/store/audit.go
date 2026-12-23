@@ -357,6 +357,8 @@ var deleteKinds = map[outbox.Kind]bool{
 // entry (set back) is before and the base it went back to. A fold shows the write's own
 // fields alone. A relation is its item instead.
 func opChanges(kind outbox.Kind, prevFields, curFields, baseFields map[string]any, hadOld bool) ([]audit.Field, *audit.Item) {
+	// a comment on GitHub without its marker (as every place shows it)
+	prevFields, curFields = outbox.GitHubCommentShown(kind, prevFields), outbox.GitHubCommentShown(kind, curFields)
 	src := curFields
 	if len(src) == 0 {
 		src = prevFields

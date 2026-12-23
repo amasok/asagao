@@ -188,6 +188,8 @@ type dryRunResult struct {
 	// #191, the same form as MCP's), Confirm its token.
 	CommentDryRun *usecase.CommentPlan `json:"comment_dry_run,omitempty"`
 	Confirm       string               `json:"confirm,omitempty"`
+	// GitHubComment is comment add's comment on a GitHub item (Issue #327).
+	GitHubComment *usecase.GitHubCommentPlan `json:"github_comment,omitempty"`
 }
 
 // queuedChanges compares the copy's outbox with what it was before the command: the
@@ -314,6 +316,9 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 	}
 	if r.CommentDryRun != nil {
 		defer printCommentPlan(out, a.lang, r.CommentDryRun, r.Confirm)
+	}
+	if r.GitHubComment != nil {
+		defer printGitHubComment(out, a.lang, r.GitHubComment)
 	}
 	fmt.Fprintln(out, tDryRunHead.In(a.lang))
 	for _, p := range r.Planned {

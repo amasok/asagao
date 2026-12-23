@@ -263,6 +263,10 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 		for _, m := range mentions {
 			named = append(named, m.GID)
 		}
+	case outbox.KindGitHubAddComment: // where it goes among the items; its marker is not shown
+		rest = outbox.GitHubCommentShown(op.Kind, op.Payload)
+		v.Body = &readmodel.ApprovalBody{Text: str(rest, "body")}
+		delete(rest, "body")
 	default:
 		if sent {
 			v.Readback = res.Readback
@@ -331,6 +335,9 @@ func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits)
 		if !shown[k] {
 			if v.AgentAfter == nil {
 				v.AgentAfter = map[string]any{}
+			}
+			if s, ok := a.(string); ok && op.Kind == outbox.KindGitHubAddComment && k == "body" {
+				a = outbox.GitHubEditableBody(s, outbox.FieldStr(op, "marker"))
 			}
 			v.AgentAfter[k] = a
 		}

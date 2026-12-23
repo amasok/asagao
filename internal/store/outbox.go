@@ -237,10 +237,12 @@ func (s *Store) resolveOp(ctx context.Context, id int64, shown *Op, do func(cont
 	return changed && err == nil, err
 }
 
-// sameEntry reports whether op is the change shown, in the same state.
+// sameEntry reports whether op is the change shown, in the same state. A comment on GitHub
+// is shown without its marker, and without how far the look for it got.
 func sameEntry(op, shown *Op) bool {
+	payload := func(o *Op) map[string]any { return nonNil(outbox.GitHubCommentShown(o.Kind, o.Payload)) }
 	return op.State == shown.State && op.Kind == shown.Kind && op.TaskGID == shown.TaskGID && op.Verify == shown.Verify &&
-		sameJSON(nonNil(op.Payload), nonNil(shown.Payload)) && sameJSON(nonNil(op.Base), nonNil(shown.Base)) &&
+		sameJSON(payload(op), payload(shown)) && sameJSON(nonNil(op.Base), nonNil(shown.Base)) &&
 		sameJSON(nonNil(op.Conflict), nonNil(shown.Conflict))
 }
 
@@ -288,10 +290,10 @@ func (s *Store) RetryOp(ctx context.Context, id int64) error {
 func retryOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 	// The user asks to send it again as it is: no check in Asana first.
 	// A fresh start: no check in Asana first, and the attempts count from zero again.
-	// But a GitHub create sent before is looked for by its marker first, always (Issue
-	// #106, design 7 章): GitHub may have made it.
+	// But a GitHub create (or comment) sent before is looked for by its marker first, always
+	// (Issue #106, design 7 章): GitHub may have made it.
 	verify := 0
-	if op.Place == outbox.PlaceGitHub && isGitHubCreate(op.Kind) && (op.SentAt != "" || op.Verify) {
+	if op.Place == outbox.PlaceGitHub && isGitHubMarked(op.Kind) && (op.SentAt != "" || op.Verify) {
 		verify = 1
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, op.ID); err != nil {

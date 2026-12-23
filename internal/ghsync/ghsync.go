@@ -76,6 +76,9 @@ type Client interface {
 	RepoForIssues(ctx context.Context, repo string) (ghmodel.Repo, error)
 	FindDrafts(ctx context.Context, project, viewer, marker, before string) (ghmodel.FoundPage, error)
 	FindIssues(ctx context.Context, repo, login, marker, after string) (ghmodel.FoundPage, error)
+	// Comments (Issue #327).
+	AddComment(ctx context.Context, subject, body string) (ghmodel.Made, error)
+	FindComments(ctx context.Context, subject, marker, after string) (ghmodel.FoundPage, error)
 }
 
 // Store is GitHub's cache as the provider uses it (*store.Store): gh_* only.
@@ -116,6 +119,7 @@ type Store interface {
 	BeginGitHubCreate(ctx context.Context, id int64, serverAt, now time.Time) (bool, error)
 	SetGitHubCreateLook(ctx context.Context, id int64, cursor string, seen int) error
 	GitHubCreateMade(ctx context.Context, id int64, made ghmodel.Made, now time.Time) error
+	GitHubCommentMade(ctx context.Context, id int64) error
 }
 
 // Config is what the provider is made with.

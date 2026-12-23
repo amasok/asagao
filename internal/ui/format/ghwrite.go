@@ -25,6 +25,9 @@ func init() {
 	describe(outbox.KindGitHubCreateIssue, func(l i18n.Lang, _ outbox.Op, p outbox.GitHubCreate) string {
 		return tGHCreateIssue.F(l, clip(p.Repo, 40), clip(p.Title, 40))
 	})
+	describe(outbox.KindGitHubAddComment, func(l i18n.Lang, _ outbox.Op, p outbox.GitHubAddComment) string {
+		return tGHAddComment.F(l, clip(p.To(), 60))
+	})
 	describe(outbox.KindGitHubAddToProject, func(l i18n.Lang, _ outbox.Op, p outbox.GitHubAddToProject) string {
 		if p.Repo != "" && p.Number > 0 {
 			return tGHAddToProject.F(l, clip(p.Repo, 40), p.Number)

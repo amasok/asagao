@@ -106,7 +106,7 @@ func TestEnglishGitHubWritesOfAnHour(t *testing.T) {
 
 // Every pair of the package has its English (a missing one would show Japanese).
 func TestEnglishTextsOfMCP(t *testing.T) {
-	for _, tx := range []i18n.Text{tGitHubWritesHour, tGitHubSendsHour, tGitHubFetchesHour, tGitHubOfflineNote, tGitHubAsOf,
+	for _, tx := range []i18n.Text{tGitHubCommentsHour, tErrGitHubCommentConfirm, tGitHubWritesHour, tGitHubSendsHour, tGitHubFetchesHour, tGitHubOfflineNote, tGitHubAsOf,
 		tGitHubNoDetails, tGitHubBodyMore, tGitHubOldComments, tPullReviewsMore, tPullReviewsArgs, tPullReviewsTask, tLinkCalls,
 		tCannotConnect, tCannotCreate, tCannotChange, tCannotFetch, tCannotDuplicate, tGiveUser, tCopyName, tSectionNameColor,
 		tTimeDurationDate, tResetMenu} {

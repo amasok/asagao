@@ -342,6 +342,8 @@ func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, vs []unsent
 // dropWarning is what else must be known before op is dropped ("": nothing).
 func (m *Model) dropWarning(op outbox.Op) string {
 	switch {
+	case op.Verify && op.Place == outbox.PlaceGitHub:
+		return tUnsentMayBeOnGH.In(m.lang)
 	case op.Verify:
 		return tUnsentMayBeThere.In(m.lang)
 	case op.State != outbox.StateConflict && op.Kind == outbox.KindCreateTask:

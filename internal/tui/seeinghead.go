@@ -159,6 +159,9 @@ func (m *Model) formHints(github bool, add func(id string, label i18n.Text), put
 	switch {
 	case github:
 		add("change", tFootSet)
+		if m.onGitHubCommentable() {
+			add("comment", tFootComment)
+		}
 		add("open_out", tFootOnGitHub)
 		add("narrow", tFootNarrow)
 		add("show_as", tFootShow)

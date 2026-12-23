@@ -46,6 +46,7 @@ func TestStoredValues(t *testing.T) {
 		KindGitHubCreateDraft:  "github.create_draft",
 		KindGitHubCreateIssue:  "github.create_issue",
 		KindGitHubAddToProject: "github.add_to_project",
+		KindGitHubAddComment:   "github.add_comment",
 	}
 	for got, want := range kinds {
 		if string(got) != want {

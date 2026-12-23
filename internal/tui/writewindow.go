@@ -217,8 +217,12 @@ func (m *Model) openAnchorAdd(gid, name string) tea.Cmd {
 	return m.prompt.input.Focus()
 }
 
-// openComment opens the comment window on task t: to Asana first, or only local.
+// openComment opens the comment window on task t: to Asana first, or only local; on an item
+// of GitHub, to GitHub (ghcomment.go).
 func (m *Model) openComment(t readmodel.TaskSummary) tea.Cmd {
+	if t.GitHub != nil || app.OnGitHub(t.GID) {
+		return m.openGitHubComment(t)
+	}
 	m.openPrompt(promptComment)
 	p := &m.prompt
 	p.commentGID, p.parentName, p.followers = t.GID, t.Name, -1
@@ -386,8 +390,11 @@ func (m *Model) submitWrite() tea.Cmd {
 		return nil
 	}
 	if m.commenting() {
-		mode, gid, anchor := p.mode, p.commentGID, p.anchorGID
+		mode, gid, anchor, to := p.mode, p.commentGID, p.anchorGID, p.ghTo
 		m.closePrompt()
+		if to != "" {
+			return m.addGitHubComment(gid, to, text)
+		}
 		if mode == promptAnchorComment {
 			return m.addAnchorComment(anchor, text)
 		}
@@ -549,7 +556,7 @@ func isASCIIAlnum(r rune) bool {
 // candidates are the people whose name has what is typed after @, at most maxCandidates
 // (verbs: in classic enter always sends, as ever).
 func (m *Model) candidates() []readmodel.UserRef {
-	if !m.verbs() || m.prompt.mode != promptComment || m.localWrite() || m.prompt.candOff {
+	if !m.verbs() || m.prompt.mode != promptComment || m.localWrite() || m.githubCommenting() || m.prompt.candOff {
 		return nil
 	}
 	q, ok := m.mentionTyped()
@@ -852,6 +859,9 @@ func (m *Model) renderWrite(back string, bodyH int) string {
 	if m.commenting() { // (what the comment is on: the window may hide it)
 		right = m.st.dim.Render(ansi.Truncate(one(m.prompt.parentName), max(0, r.w-ansi.StringWidth(title)-10), "…"))
 	}
+	if m.githubCommenting() { // (where it goes, while it is written: the number is never cut)
+		right = m.st.githubText.Render("GitHub") + "  " + ansi.TruncateLeft(m.prompt.ghTo, max(0, ansi.StringWidth(m.prompt.ghTo)-max(0, r.w-ansi.StringWidth(title)-18)), "…")
+	}
 	return m.layWindow(back, m.box(title, right, lines, r.w, h, edge), r, bodyH)
 }
 
@@ -1076,8 +1086,14 @@ func (m *Model) dayWords(day string) string {
 
 func (m *Model) commentLines(w, room int, edge color.Color) []string {
 	p, l := &m.prompt, m.lang
-	framed := room >= commentMinRows+5
-	in, rows := w, room-3
+	var github []string
+	under := 3 // (the tabs, who sees it, what is said)
+	if m.githubCommenting() {
+		github = m.githubCommentFoot(w)
+		under = len(github)
+	}
+	framed := room >= commentMinRows+2+under
+	in, rows := w, room-under
 	if framed {
 		in, rows = in-4, rows-2
 	}
@@ -1097,6 +1113,9 @@ func (m *Model) commentLines(w, room int, edge color.Color) []string {
 			lines = append(lines, m.windowRowLine(windowRow{label: "@" + one(u.Name)}, 0, w, i == clamp(p.cand, 0, len(cs)-1)))
 		}
 		return lines
+	}
+	if github != nil {
+		return append(lines, github...)
 	}
 	notify, hint := "", tCommentHintOld
 	switch {
@@ -1125,6 +1144,9 @@ func (m *Model) writeFooter() [][2]string {
 		return [][2]string{{"↑ ↓", tFootMove.In(l)}, {"enter", tFootPutName.In(l)}, {"esc", tFootClose.In(l)}}
 	}
 	enter, tab, esc := tFootAddOn, tFootWhere, tFootClose
+	if m.githubCommenting() { // (design-327.md 2 章)
+		return [][2]string{{"enter", tFootSend.In(l)}, {"shift+enter", tFootNewline.In(l)}, {"esc", tFootQuitWrite.In(l)}}
+	}
 	switch {
 	case m.commenting():
 		enter, tab, esc = tFootSend, tFootSendTo, tFootQuitWrite

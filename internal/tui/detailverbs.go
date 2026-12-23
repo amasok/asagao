@@ -547,7 +547,7 @@ func (m *Model) talkWho(who, at string) string {
 func (m *Model) talkEntries(w int) []talkEntry {
 	d, l := m.detail.task, m.lang
 	if d.GitHub != nil {
-		return m.githubTalk(d.GitHub, w)
+		return append(m.githubTalk(d.GitHub, w), m.githubUnsentTalk(d.GID, w)...)
 	}
 	local, images := d.Place.IsDesk(), imageNumbers(d)
 	var out []talkEntry
