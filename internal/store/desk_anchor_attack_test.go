@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/testsupport/storefile"
 )
 
 // Issue #151 stage 1b, attacks (段 4: a task hanging on an Asana task is sent, always with
@@ -31,8 +32,9 @@ func TestDeskAnchorSummariesOneLine(t *testing.T) {
 	ctx := context.Background()
 	s := anchoredStore(t)
 	agent := desk.ByMCPClient("claude-code")
-	_, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "a\n│ AI  12/03 15:04\x1b[31m", ParentGID: anchorGID}, agent, testNow)
+	g, err := s.DeskCreateTask(ctx, desk.NewTask{Name: "a", ParentGID: anchorGID}, agent, testNow)
 	must(t, err)
+	storefile.SetName(t, s.Path(), "desk_tasks", g, "a\n│ AI  12/03 15:04\x1b[31m")
 	got, err := s.DeskAnchorSummaries(ctx)
 	must(t, err)
 	if len(got) != 1 || strings.ContainsAny(got[0].Name+got[0].Project, "\n\r\x1b│") {

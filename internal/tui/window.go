@@ -184,7 +184,7 @@ func (m *Model) box(title, right string, lines []string, w, h int, edge color.Co
 	top := line.Render(b.TopLeft)
 	used := 1
 	if title != "" {
-		title = ansi.Truncate(title, max(1, w-6), "…")
+		title = ansi.Truncate(flat(title), max(1, w-6), "…")
 		name := line
 		switch edge { // (a pane's title is not in the color of its frame: titledPane)
 		case m.st.line:
@@ -195,6 +195,7 @@ func (m *Model) box(title, right string, lines []string, w, h int, edge color.Co
 		top += " " + name.Bold(true).Render(title) + " "
 		used += ansi.StringWidth(title) + 2
 	}
+	right = flat(right)
 	if rw := ansi.StringWidth(right); right != "" && used+rw+5 <= w {
 		top += line.Render(strings.Repeat(b.Top, w-used-rw-4)) + " " + right + " " + line.Render(b.Top)
 		used = w - 1
@@ -204,7 +205,7 @@ func (m *Model) box(title, right string, lines []string, w, h int, edge color.Co
 	for i := range max(0, h-2) {
 		s := ""
 		if i < len(lines) {
-			s = ansi.Truncate(lines[i], inner, "…")
+			s = ansi.Truncate(flat(lines[i]), inner, "…")
 		}
 		out = append(out, line.Render(b.Left)+" "+padRight(s, inner)+" "+line.Render(b.Right))
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/storefile"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -24,9 +25,34 @@ import (
 // deskWriter is another process writing the desk of st's file as by (an agent through MCP,
 // the CLI): a connection of its own, at the time its clock says.
 type deskWriter struct {
-	t   *testing.T
-	d   *app.Desk
-	now time.Time
+	t    *testing.T
+	d    *app.Desk
+	now  time.Time
+	path string
+}
+
+// named is the name to make a row with for one named name, and what then gives it that
+// name: a name with line breaks is not written any more, but a store may hold one.
+func (w *deskWriter) named(name string) (string, func(table, g string)) {
+	if !strings.ContainsAny(name, "\n\r") {
+		return name, func(string, string) {}
+	}
+	return "x", func(table, g string) {
+		w.t.Helper()
+		storefile.SetName(w.t, w.path, table, g, name)
+		storefile.Exec(w.t, w.path, "UPDATE desk_activity SET name = ? WHERE target_gid = ?", name, g)
+	}
+}
+
+func (w *deskWriter) section(project, name string) string {
+	w.t.Helper()
+	as, set := w.named(name)
+	g, err := w.d.CreateSection(context.Background(), project, as, store.Position{})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	set("desk_sections", g)
+	return g
 }
 
 func newDeskWriter(t *testing.T, st *store.Store, by string, at time.Time) *deskWriter {
@@ -36,26 +62,31 @@ func newDeskWriter(t *testing.T, st *store.Store, by string, at time.Time) *desk
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { other.Close() })
-	w := &deskWriter{t: t, now: at}
+	w := &deskWriter{t: t, now: at, path: st.Path()}
 	w.d = wire.UseCases(other).WithDesk(by, t.TempDir()).Desk(func() time.Time { return w.now })
 	return w
 }
 
 func (w *deskWriter) project(name string) string {
 	w.t.Helper()
-	g, err := w.d.CreateProject(context.Background(), desk.NewProject{Name: name})
+	as, set := w.named(name)
+	g, err := w.d.CreateProject(context.Background(), desk.NewProject{Name: as})
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	set("desk_projects", g)
 	return g
 }
 
 func (w *deskWriter) task(nt desk.NewTask) string {
 	w.t.Helper()
+	as, set := w.named(nt.Name)
+	nt.Name = as
 	g, err := w.d.CreateTask(context.Background(), nt)
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	set("desk_tasks", g)
 	return g
 }
 

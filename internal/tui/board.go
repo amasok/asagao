@@ -341,9 +341,9 @@ func (m *Model) renderBoardColumns(w, h int) string {
 		if m.currentScope().local { // a local project's are all local-only: no ⌂ count
 			local = 0
 		}
-		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), col.Name, countWithLocal(len(col.tasks), local))
+		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), lineName(col.Name), countWithLocal(len(col.tasks), local))
 		if m.verbs() { // (the count on the right, what is below under the cards: board 3-3)
-			title = col.Name
+			title = lineName(col.Name)
 			right := countWithLocal(len(col.tasks), local)
 			if above > 0 {
 				right += fmt.Sprintf(" ↑%d", above)
@@ -1013,7 +1013,7 @@ func (m *Model) pickerHead(w, h int) []string {
 	}
 	var lines []string
 	for _, b := range p.body {
-		for _, l := range strings.Split(wrapText(b, max(1, w-6), ""), "\n") {
+		for _, l := range strings.Split(wrapText(flat(b), max(1, w-6), ""), "\n") {
 			lines = append(lines, "  "+l)
 		}
 	}

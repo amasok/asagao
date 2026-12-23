@@ -81,6 +81,7 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 				return a.printBrief(cmd, st, gid)
 			}
 			var in usecase.BriefInput
+			edited := "" // the editor's file, until what was written in it is saved
 			if cmd.Flags().Changed("title") {
 				in.Title = &title
 			}
@@ -95,22 +96,35 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 				if err := briefs.Available(ctx, gid); err != nil {
 					return err
 				}
-				md, err := a.editBriefBody(ctx, st, gid)
+				md, path, changed, err := a.editBriefBody(ctx, st, gid)
 				if err != nil {
 					return err
 				}
-				in.Markdown = &md
+				if changed {
+					in.Markdown, edited = &md, path
+					break
+				}
+				os.Remove(path) // (closed as it was: nothing of the text is written)
+				if in.Title == nil {
+					return a.briefUnchanged(cmd, gid)
+				}
 			}
 			changed, err := briefs.SaveHere(ctx, gid, in)
 			if err != nil {
+				if edited != "" {
+					return i18n.Errorf(tBriefNotSaved, edited, err)
+				}
 				return flagErr(err, map[string]string{})
 			}
+			switch {
+			case edited == "":
+			case changed && a.dryRun: // (saved nowhere: what was written is only in the file)
+				fmt.Fprintln(cmd.ErrOrStderr(), tBriefDryRunKept.F(a.lang, edited))
+			default:
+				os.Remove(edited)
+			}
 			if !changed {
-				if a.json {
-					return a.printJSON(briefWriteJSON{ProjectGID: gid, Changed: false})
-				}
-				fmt.Fprintln(cmd.ErrOrStderr(), tNoChange.In(a.lang))
-				return nil
+				return a.briefUnchanged(cmd, gid)
 			}
 			return a.reportWrite(cmd, st, writeResult{}, tBriefChanged.In(a.lang))
 		},
@@ -121,6 +135,15 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 	cmd.Flags().BoolVar(&offline, "offline", false, "Do not ask Asana; use only the local store")
 	cmd.AddCommand(a.projectBriefRmCmd())
 	return a.addDryRunFlag(cmd)
+}
+
+// briefUnchanged says that a write changed nothing.
+func (a *app) briefUnchanged(cmd *cobra.Command, gid string) error {
+	if a.json {
+		return a.printJSON(briefWriteJSON{ProjectGID: gid, Changed: false})
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), tNoChange.In(a.lang))
+	return nil
 }
 
 func (a *app) projectBriefRmCmd() *cobra.Command {
@@ -203,12 +226,13 @@ func readBriefFile(cmd *cobra.Command, path string) (string, error) {
 	return string(b), err
 }
 
-// editBriefBody opens the brief's body in the editor and returns it as saved. The file is
+// editBriefBody opens the brief's body in the editor and returns it as saved, with the
+// file it is in, for the caller to remove, and whether it was changed there. The file is
 // left (and named in the error) when the editor fails.
-func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (string, error) {
+func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (text, path string, changed bool, err error) {
 	o, err := st.App.Query().ProjectOverview(ctx, gid)
 	if err != nil {
-		return "", err
+		return "", "", false, err
 	}
 	body := ""
 	if o.Brief != nil {
@@ -216,26 +240,28 @@ func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (string,
 	}
 	f, err := os.CreateTemp("", "asagao-brief-*.md")
 	if err != nil {
-		return "", err
+		return "", "", false, err
 	}
-	path := f.Name()
+	path = f.Name()
 	_, err = f.WriteString(body + "\n")
 	f.Close()
 	if err != nil {
-		return "", err
+		return "", "", false, err
 	}
 	args := strings.Fields(a.editorCommand())
 	c := exec.CommandContext(ctx, args[0], append(args[1:], path)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := c.Run(); err != nil {
-		return "", i18n.Errorf(tEditorFailed, path, err)
+	err = c.Run()
+	_ = os.Chmod(path, 0o600) // (an editor may write a new file in its place; it may be left)
+	if err != nil {
+		return "", "", false, i18n.Errorf(tEditorFailed, path, err)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", "", false, err
 	}
-	os.Remove(path)
-	return strings.TrimSpace(string(b)), nil
+	text = strings.TrimSpace(string(b))
+	return text, path, text != strings.TrimSpace(body), nil
 }
 
 // editorCommand is ui.editor, $VISUAL, $EDITOR, nvim or vi (in that order).

@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/testsupport/storefile"
 )
 
 // One confirm used by many calls at once sends once, and uses one of the hour's sends (the
@@ -120,7 +121,8 @@ func TestSendToGitHubAttackSizesAndControls(t *testing.T) {
 			t.Errorf("%s: error has control characters: %q", name, err.Error())
 		}
 	}
-	nl := newDeskTask(t, st, "一行目\n二行目\x1b[2J")
+	nl := newDeskTask(t, st, "一行目")
+	storefile.SetName(t, st.Path(), "desk_tasks", nl, "一行目\n二行目\x1b[2J")
 	_, out, err := s.sendToGitHub(ctx, nil, SendToGitHubInput{GID: nl, Project: "amasok/1", DryRun: true})
 	if err != nil {
 		t.Fatal(err)

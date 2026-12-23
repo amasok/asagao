@@ -733,11 +733,22 @@ const (
 	MaxTextLen = 65000
 )
 
-var errEmptyName = i18n.Errorf(tEmptyName)
+var (
+	errEmptyName = i18n.Errorf(tEmptyName)
+	errNameBreak = i18n.Errorf(tNameBreak)
+)
 
+// lineBreaks are the characters that break a line, on a terminal or for another reader.
+const lineBreaks = "\n\v\f\r\u0085\u2028\u2029"
+
+// checkName reports what is wrong with a name: one of several lines would show as rows of
+// its own on the screens and in the lists.
 func checkName(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return errEmptyName
+	}
+	if strings.ContainsAny(name, lineBreaks) {
+		return errNameBreak
 	}
 	return checkLen(tNameLong, name, MaxNameLen)
 }

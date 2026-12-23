@@ -42,6 +42,7 @@ var (
 
 	tNotAuthor       = i18n.New("ほかの書き手の発言です", "it was written by someone else")
 	tEmptyName       = i18n.New("名前が空です", "the name is empty")
+	tNameBreak       = i18n.New("名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）", "a name cannot hold a line break: write it on one line (the rest can go in the description)")
 	tTooLong         = i18n.New("長すぎます", "too long")
 	tCommentLong     = i18n.New("コメントが%w（%d 文字まで、%d 文字あります）", "the comment is %w (up to %d characters, it has %d)")
 	tNameLong        = i18n.New("名前が%w（%d 文字まで、%d 文字あります）", "the name is %w (up to %d characters, it has %d)")

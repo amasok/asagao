@@ -112,9 +112,9 @@ func dotText(c string) string {
 // the color dot, the name; a header of the second of two axes indented (design 3.1).
 func headerText(r row) string {
 	if r.collapsed {
-		return fmt.Sprintf("%s%s %s%s (%d)", r.indent(), markFolded, dotText(r.color), r.header, r.count)
+		return fmt.Sprintf("%s%s %s%s (%d)", r.indent(), markFolded, dotText(r.color), lineName(r.header), r.count)
 	}
-	return r.indent() + markExpanded + " " + dotText(r.color) + r.header
+	return r.indent() + markExpanded + " " + dotText(r.color) + lineName(r.header)
 }
 
 // headingText is headerText in the keymap in force: in verbs the count is always there
@@ -127,7 +127,7 @@ func (m *Model) headingText(r row) string {
 	if r.collapsed {
 		mark = markFolded
 	}
-	return fmt.Sprintf("%s%s %s  %d", r.indent(), mark, r.header, r.count)
+	return fmt.Sprintf("%s%s %s  %d", r.indent(), mark, lineName(r.header), r.count)
 }
 
 // headingLine is r's header drawn w wide: in verbs its name in the accent and the count

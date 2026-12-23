@@ -2,14 +2,17 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -38,8 +41,26 @@ type taskDoc struct {
 	Awaiting string
 }
 
+// frontLine is value as a line of the front matter gives it back: on one line, however
+// many a name from Asana, GitHub or an agent has, without the spaces around it.
+func frontLine(value string) string { return strings.TrimSpace(lineName(value)) }
+
+// frontBody is the text under the front matter as the file gives it back.
+func frontBody(body string) string {
+	return strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n"))
+}
+
+// asRead is d as parseTaskDoc reads it from its own Text: what an edited file is compared
+// with, so that only what the user changed is a change.
+func (d taskDoc) asRead() taskDoc {
+	d.Name, d.Due, d.Assignee, d.Section = frontLine(d.Name), frontLine(d.Due), frontLine(d.Assignee), frontLine(d.Section)
+	d.Body = frontBody(d.Body)
+	return d
+}
+
 // Text is the file of d, its help in l (the lines of # are not read back).
 func (d taskDoc) Text(l i18n.Lang) string {
+	d = d.asRead()
 	var b strings.Builder
 	if d.Local {
 		b.WriteString("---\n" + tEditHelpLocal.In(l) + "\n")
@@ -291,13 +312,19 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 // applyEdit reads the edited file and queues the changes.
 func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
 		m.status = err.Error()
 		return nil
+	}
+	msg.original = msg.original.asRead()
+	if string(data) == msg.original.Text(m.lang) { // closed as it was opened (a task without a name too)
+		os.Remove(msg.path)
+		none := statusMsg(tEditNoChange.In(m.lang))
+		return func() tea.Msg { return none } // (直してから上げる goes on to its question)
 	}
 	doc, err := parseTaskDoc(string(data))
 	if err != nil {
@@ -307,11 +334,10 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if app.Can(msg.gid, capability.OpEditKeepsFile) { // the file is kept until it is saved (desksend.go)
 		return m.applyDeskEdit(msg, doc)
 	}
-	os.Remove(msg.path)
 	orig := msg.original
 	now, gid := m.deps.Now(), msg.gid
 	tasks, sections, l := m.tasks(now), m.sections(now), m.lang
-	return func() tea.Msg {
+	return m.savedFrom(msg.path, func() tea.Msg {
 		ctx := m.ctx
 		var in app.UpdateTaskInput
 		if doc.Name != orig.Name {
@@ -353,12 +379,40 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 		}
 		n := u.Count() + btoi(moved)
 		return writeDoneMsg{status: tEditUpdated.N(l, n, n)}
+	})
+}
+
+// savedFrom is save, which writes what was read from the editor's file at path: the file
+// is removed once it is written, and left when it is not, with where it is in the error.
+func (m *Model) savedFrom(path string, save tea.Cmd) tea.Cmd {
+	l := m.lang
+	return func() tea.Msg {
+		msg := save()
+		if d, ok := msg.(writeDoneMsg); ok && d.err != nil {
+			d.err = leftIn(l, d.err, path)
+			return d
+		}
+		os.Remove(path)
+		return msg
 	}
+}
+
+// maxWhy is the widest the reason is before the path of a file left: the path is what must
+// be read.
+const maxWhy = 60
+
+// leftIn is err for what was written in the file at path and could not be saved.
+func leftIn(l i18n.Lang, err error, path string) error {
+	var ns *app.DeskNotSavedError
+	if errors.As(err, &ns) {
+		err = ns.Err
+	}
+	return errors.New(tDeskNotSavedKept.F(l, ansi.Truncate(oneline.String(errText(l, err)), maxWhy, "…"), path))
 }
 
 func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -366,23 +420,23 @@ func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 		m.status = err.Error()
 		return nil
 	}
-	os.Remove(msg.path)
 	text := stripCommentTemplate(string(data))
 	if msg.story != "" {
 		return m.applyCommentEdit(msg, text)
 	}
 	if text == "" {
+		os.Remove(msg.path)
 		m.status = tEditCommentCancelled.In(m.lang)
 		return nil
 	}
 	comments, gid, l := m.comments(m.deps.Now()), msg.gid, m.lang
 	m.followComment(gid)
-	return func() tea.Msg {
+	return m.savedFrom(msg.path, func() tea.Msg {
 		if _, err := comments.Add(m.ctx, gid, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: tWriteCommented.In(l)}
-	}
+	})
 }
 
 func btoi(b bool) int {

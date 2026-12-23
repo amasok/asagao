@@ -39,7 +39,7 @@ func (m *Model) renderItem(lines []string, w int, st itemState) []string {
 	if m.noColor { // the bar is a character and stays; the chosen one is thick and bold
 		out := make([]string, len(lines))
 		for i, l := range lines {
-			l = ansi.Truncate(l, inner, "…")
+			l = ansi.Truncate(flat(l), inner, "…")
 			bar := "│"
 			if st == itemSelected || st == itemSelectedBlur {
 				bar = selectedBar
@@ -71,7 +71,7 @@ func (m *Model) renderItem(lines []string, w int, st itemState) []string {
 	}
 	out := make([]string, len(lines))
 	for i, l := range lines {
-		l = ansi.Truncate(l, inner, "…")
+		l = ansi.Truncate(flat(l), inner, "…")
 		if bg != nil {
 			l = refillBackground(l, bg)
 		}

@@ -155,6 +155,8 @@ var (
 	tAnchorSendLater    = i18n.New("次の同期で Asana に送ります: %s", "Sent to Asana at the next sync: %s")
 	tAnchorSubtaskAdded = i18n.New("ローカルのサブタスクを足しました（Asana には送りません）: %s", "Added a local subtask (not sent to Asana): %s")
 	tAnchorCommented    = i18n.New("ローカルの会話に書きました（Asana には送りません）", "Wrote in the local thread (not sent to Asana)")
+	// (written from the list: a terminal of 80 columns has it whole)
+	tAnchorCommentAway  = i18n.New("ローカルに書きました（Asana には送りません）— 詳細の %s ローカル で見られます", "Wrote it locally (not sent to Asana) — see the tab %s Local of its detail")
 	tAnchorCompleted    = i18n.New("完了にしました: %s", "Completed: %s")
 	tAnchorReopened     = i18n.New("未完了に戻しました: %s", "Reopened: %s")
 	tAnchorEditFailed   = i18n.New("編集を開始できませんでした: %s", "Could not start editing: %s")

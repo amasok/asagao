@@ -48,6 +48,9 @@ type apvEdit struct {
 	cursor       int
 	input        *string
 	path         string
+	// left is the editor's file the draft was read from: it stays until the draft is saved
+	// (or dropped by the user).
+	left string
 
 	removed, revert map[string]bool
 	labels          map[string]string
@@ -58,6 +61,23 @@ type apvEdit struct {
 	fieldNames map[string]string
 	// fresh are the values the fields added in the table started from (approval_table.go).
 	fresh map[string]string
+}
+
+// dropLeft removes the file the draft was read from: it is saved, or the same as before.
+func (e *apvEdit) dropLeft() {
+	if e.left != "" {
+		_ = os.Remove(e.left)
+		e.left = ""
+	}
+}
+
+// leftNote says where what was written in the editor is, when the screen was read again
+// before it was saved ("": nothing was).
+func (m *Model) leftNote() string {
+	if v := m.apv.screen; v != nil && v.leftAt != "" {
+		return " " + tEditKept.F(m.lang, v.leftAt)
+	}
+	return ""
 }
 
 // plusCustomField is the list of the custom fields + adds to a create (its field).
@@ -79,16 +99,19 @@ type (
 		id       string
 		changed  bool
 		excluded int
-		restored int  // (changes put back)
-		added    int  // (changes added)
-		dropped  bool // (a field left out, or back at the agent's value, in the table)
+		restored int    // (changes put back)
+		added    int    // (changes added)
+		dropped  bool   // (a field left out, or back at the agent's value, in the table)
+		left     string // the editor's file of the draft saved (apvEdit.left)
 		err      error
 	}
-	// apvEditorDoneMsg: the editor of the file of change seq of approval id closed.
+	// apvEditorDoneMsg: the editor of the file of change seq of approval id closed; text is
+	// what the file had as it was made ("": one kept from before).
 	apvEditorDoneMsg struct {
 		id   string
 		seq  int
 		path string
+		text string
 		err  error
 	}
 )
@@ -107,7 +130,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		switch {
 		case stale(msg.err): // decided, gone or changed meanwhile: read it again
 			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
-			m.status = tApvError.F(l, errText(l, msg.err))
+			m.status = tApvError.F(l, errText(l, msg.err)) + m.leftNote()
 			return cmd
 		case msg.err != nil:
 			m.status = tApvError.F(l, errText(l, msg.err))
@@ -134,7 +157,10 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		case stale(msg.err): // decided (on the web, …), gone or changed meanwhile: nothing was written
 			m.forgetPreview(msg.id)
 			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
-			m.status = tApvError.F(l, errText(l, msg.err))
+			if msg.left != "" { // (its screen may have been closed)
+				m.apv.screen.leftAt = msg.left
+			}
+			m.status = tApvError.F(l, errText(l, msg.err)) + m.leftNote()
 			return cmd
 		case msg.err != nil:
 			var re *approval.ReselectError
@@ -142,12 +168,24 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 				v.edit.reselect = re.Fields
 			}
 			m.status = tApvError.F(l, errText(l, msg.err))
+			if msg.left != "" && (v == nil || v.id != msg.id || v.edit == nil) { // (no draft of it any more)
+				m.status += " " + tEditKept.F(l, msg.left)
+			}
 			return nil
 		case msg.changed:
 			m.forgetPreview(msg.id)
 			cmd := m.openApproval(msg.id)
-			m.status = tApvChangedSince.In(l)
+			if msg.left != "" {
+				m.apv.screen.leftAt = msg.left
+			}
+			m.status = tApvChangedSince.In(l) + m.leftNote()
 			return cmd
+		}
+		if msg.left != "" { // saved
+			_ = os.Remove(msg.left)
+			if v != nil && v.edit != nil && v.edit.left == msg.left {
+				v.edit.left = ""
+			}
 		}
 		m.forgetPreview(msg.id)
 		cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals(), m.reloadShown())
@@ -166,6 +204,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		default:
 			m.status = tApvEditSaved.In(l)
 		}
+		m.status += m.leftNote() // (a draft not saved, of another change)
 		return cmd
 	case apvEditorDoneMsg:
 		return m.onApvEditorDone(msg)
@@ -527,10 +566,7 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 	}
 	switch key {
 	case "esc", "q":
-		if e.path != "" { // the file kept (the agent's text in it) goes with the draft
-			_ = os.Remove(e.path)
-		}
-		v.edit = nil
+		m.dropDraft(v) // the file kept (the agent's text in it) goes with the draft
 		m.status = tApvEditCanceled.In(l)
 	case "j", "down":
 		e.cursor = min(len(e.fields)-1, e.cursor+1)
@@ -574,6 +610,7 @@ func (m *Model) handleApprovalEditKey(v *approvalView, key string) tea.Cmd {
 		return m.openApvPlus(v)
 	case cmdSave:
 		if changedFields(e) == 0 {
+			e.dropLeft()
 			v.edit = nil
 			m.status = tApvEditNone.In(l)
 			return nil
@@ -605,9 +642,10 @@ func (m *Model) saveApvEdit(v *approvalView) tea.Cmd {
 	for _, f := range sortedTrue(e.revert) {
 		ch.Revert = append(ch.Revert, f)
 	}
+	left := e.left
 	return func() tea.Msg {
 		changed, err := apv.EditEntry(m.ctx, shown, ch)
-		return apvChangedMsg{id: shown.ID, changed: changed, err: err}
+		return apvChangedMsg{id: shown.ID, changed: changed, left: left, err: err}
 	}
 }
 
@@ -722,9 +760,10 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 			return nil
 		}
 	}
-	path := e.path
+	path, text := e.path, ""
 	if path == "" {
-		p, err := writeTemp("asagao-approval-*.md", apvDocText(m.lang, v.id, e))
+		text = apvDocText(m.lang, v.id, e)
+		p, err := writeTemp("asagao-approval-*.md", text)
 		if err != nil {
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, err))
 			return nil
@@ -732,7 +771,9 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		path = p
 	}
 	id, seq := v.id, e.seq
-	return m.runEditor(path, func(err error) tea.Msg { return apvEditorDoneMsg{id: id, seq: seq, path: path, err: err} })
+	return m.runEditor(path, func(err error) tea.Msg {
+		return apvEditorDoneMsg{id: id, seq: seq, path: path, text: text, err: err}
+	})
 }
 
 // onApvEditorDone reads the file of a change back into its draft. One that cannot be read
@@ -741,7 +782,12 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 	l := m.lang
 	v := m.apv.screen
 	if v == nil || v.id != msg.id || v.edit == nil || v.edit.seq != msg.seq {
-		_ = os.Remove(msg.path) // (closed meanwhile)
+		// (closed meanwhile: what was written there is not lost)
+		if now, err := os.ReadFile(msg.path); err == nil && string(now) == msg.text {
+			_ = os.Remove(msg.path)
+		} else {
+			m.status = tEditKept.F(l, msg.path)
+		}
 		return nil
 	}
 	e := v.edit
@@ -760,8 +806,10 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 		m.status = errText(l, err) + " " + kept.F(l, msg.path)
 		return nil
 	}
-	_ = os.Remove(msg.path)
-	e.path, e.draft = "", doc
+	if e.left != msg.path { // (an earlier one: this has all of it)
+		e.dropLeft()
+	}
+	e.path, e.left, e.draft = "", msg.path, doc
 	m.status = ""
 	if v.table != nil { // (saved at once: approval_table.go)
 		return m.cellDone(v, false, false)
