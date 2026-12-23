@@ -429,6 +429,15 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 		}
 		set["title"] = v
 	case "body": // a GitHub send's: the store puts its marker back last
+		if op.Kind == outbox.KindGitHubAddComment {
+			marker, _ := op.Payload["marker"].(string)
+			body, err := outbox.GitHubCommentEdited(v, marker) // (empty, control characters, too long)
+			if err != nil {
+				return err
+			}
+			set["body"] = outbox.GitHubEditableBody(body, marker)
+			return nil
+		}
 		v = strings.TrimSpace(outbox.StripGitHubMarkers(v))
 		if n := utf8.RuneCountInString(v); n > outbox.MaxGitHubBody {
 			return outbox.ErrGitHubBody

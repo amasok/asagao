@@ -161,6 +161,9 @@ func listFields(op outbox.Op, names readmodel.ApprovalListNames) []readmodel.App
 	case outbox.KindAddComment:
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](op)
 		return one("text", none(), p.Text)
+	case outbox.KindGitHubAddComment:
+		p, _ := outbox.BestEffortPayload[outbox.GitHubAddComment](op)
+		return append(one("to", none(), p.To()), field("text", none(), outbox.GitHubEditableBody(p.Body, p.Marker)))
 	case outbox.KindCreateStatus:
 		p, _ := outbox.BestEffortPayload[outbox.CreateStatus](op)
 		var out []readmodel.ApprovalChangeField

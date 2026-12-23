@@ -134,6 +134,9 @@ var storedPayloads = map[Kind][]string{
 	KindGitHubCreateIssue: {
 		`{"body":"<!-- asagao:send:abcdefghijklmnopqrstuv -->","by":"mcp:claude","cursor":"Y3Vy","from":"desk:1","item_name":"a","marker":"abcdefghijklmnopqrstuv","project":"gh:PVT_1","repo":"amasok/asagao","seen":50,"server_at":"2026-12-03T10:00:00Z","title":"a","viewer":"U_1"}`,
 	},
+	KindGitHubAddComment: {
+		`{"body":"直しました\n\n<!-- asagao:send:abcdefghijklmnopqrstuv -->","by":"tui","content":"gh:I_1","cursor":"","item_name":"a","marker":"abcdefghijklmnopqrstuv","number":12,"repo":"acme/web","seen":0,"server_at":"","viewer":"U_1"}`,
+	},
 	KindGitHubAddToProject: {
 		`{"by":"tui","content":"gh:I_1","from":"desk:1","item_name":"a","marker":"abcdefghijklmnopqrstuv","number":151,"project":"gh:PVT_1","repo":"amasok/asagao","viewer":"U_1"}`,
 	},

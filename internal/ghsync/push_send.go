@@ -43,7 +43,7 @@ func isCreate(k outbox.Kind) bool {
 
 func isSend(k outbox.Kind) bool { return isCreate(k) || k == outbox.KindGitHubAddToProject }
 
-// runSends sends the desk tasks' sends among ops (after reading whose the token is: only
+// runSends sends the desk tasks' sends and the comments among ops (after reading whose the token is: only
 // the account they were queued for sends them). stop: nothing more is sent in this send.
 func (s *sender) runSends(ctx context.Context, ops []outbox.Op) (stop bool, err error) {
 	if s.reads >= PushReads {
@@ -66,7 +66,7 @@ func (s *sender) runSends(ctx context.Context, ops []outbox.Op) (stop bool, err 
 		s.set[keyPushBlocked] = ""
 	}
 	for _, op := range ops {
-		if !isSend(op.Kind) {
+		if !isSend(op.Kind) && !isComment(op.Kind) {
 			continue
 		}
 		if stop, err := s.sendOne(ctx, op); err != nil || stop {
@@ -94,6 +94,9 @@ func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err erro
 	}
 	if op.Kind == outbox.KindGitHubAddToProject {
 		return s.addToProject(ctx, op)
+	}
+	if isComment(op.Kind) {
+		return s.sendComment(ctx, op)
 	}
 	p, err := outbox.PayloadOf[outbox.GitHubCreate](op)
 	if err != nil {

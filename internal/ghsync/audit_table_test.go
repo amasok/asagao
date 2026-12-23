@@ -72,6 +72,10 @@ func (f *tableStore) GetOp(context.Context, int64) (*outbox.Op, error) {
 func (f *tableStore) ResultRecord(_ context.Context, op outbox.Op) audit.Record {
 	return audit.Record{Event: audit.EventResult, Op: op.ID, Place: "github"}
 }
+func (f *tableStore) GitHubCommentMade(ctx context.Context, _ int64) error {
+	f.inner(ctx)
+	return nil
+}
 func (f *tableStore) GitHubCreateMade(ctx context.Context, _ int64, _ ghmodel.Made, _ time.Time) error {
 	f.inner(ctx)
 	return nil
@@ -99,6 +103,7 @@ func TestAuditGitHubWrapperTable(t *testing.T) {
 		drop   *audit.PushDrop
 	}{
 		{"GitHubCreateMade", func(w Store) error { return w.GitHubCreateMade(ctx, 7, ghmodel.Made{}, time.Now()) }, "sent", "", nil},
+		{"GitHubCommentMade", func(w Store) error { return w.GitHubCommentMade(ctx, 7) }, "sent", "", nil},
 		{"CompleteGitHubField", func(w Store) error { return w.CompleteGitHubField(ctx, 7, time.Now()) }, "sent", "", nil},
 		{"MarkGitHubOpFailed", func(w Store) error { return w.MarkGitHubOpFailed(ctx, 7, "表示の言語の文") }, "failed", "other", nil},
 		{"DiscardGitHubGoneOp", func(w Store) error {

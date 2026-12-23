@@ -111,7 +111,7 @@ func isObjectKind(k Kind) bool {
 	switch k {
 	case OpUpdateProject, OpUpdateTag, OpRenameSection, OpInsertSection, OpUpdateBrief, OpUpdateTimeEntry,
 		OpMoveMySection, outbox.KindGitHubSetField, OpCreateSection, OpCreateStatus, OpAddTimeEntry,
-		OpCreateEnumOption, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue:
+		OpCreateEnumOption, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue, outbox.KindGitHubAddComment:
 		return true
 	}
 	return false
@@ -241,6 +241,14 @@ func checkObjectFieldTx(ctx context.Context, tx *sql.Tx, a editedApproval, ws st
 	case gh && k == "body":
 		marker := outbox.FieldStr(op, "marker")
 		body, err := outbox.GitHubMarkedBody(outbox.GitHubEditableBody(s, marker), marker)
+		if err != nil {
+			return true, err
+		}
+		names["body"] = body
+		return true, nil
+	case op.Kind == outbox.KindGitHubAddComment && k == "body":
+		marker := outbox.FieldStr(op, "marker")
+		body, err := outbox.GitHubCommentEdited(s, marker)
 		if err != nil {
 			return true, err
 		}

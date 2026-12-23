@@ -137,6 +137,9 @@ type sender struct {
 	serverAt, localAt time.Time
 	// sentApproved are the fields of the approvals sent in this send, to read back.
 	sentApproved []sentField
+	// waits are the issues with a comment that may be there, still looked for: the later
+	// comments on them wait for it.
+	waits map[string]bool
 }
 
 // pushBudget is what one send (or the sends of one sync) may ask: PushWrites and
@@ -163,7 +166,8 @@ func (p *Provider) push(ctx context.Context, interactive bool, b *pushBudget) (r
 	if err != nil {
 		return readmodel.PushResult{}, err
 	}
-	s := &sender{p: p, state: state, set: map[string]string{}, pushBudget: b, interactive: interactive, failedProj: map[string]string{}}
+	s := &sender{p: p, state: state, set: map[string]string{}, pushBudget: b, interactive: interactive, failedProj: map[string]string{},
+		waits: map[string]bool{}}
 	runErr := s.run(ctx, ops)
 	// what was sent counts, whether the send ended or stopped
 	if err := s.readBack(ctx); err != nil && runErr == nil {
@@ -205,8 +209,8 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 		}
 	}
 	// The sends of desk tasks first (a draft, an issue): the fields set on what they make wait
-	// for them, and are sent with the others once re-pointed.
-	if slices.ContainsFunc(ops, func(op outbox.Op) bool { return isSend(op.Kind) }) {
+	// for them, and are sent with the others once re-pointed. The comments go with them.
+	if slices.ContainsFunc(ops, func(op outbox.Op) bool { return isSend(op.Kind) || isComment(op.Kind) }) {
 		stop, err := s.runSends(ctx, ops)
 		if err != nil || stop {
 			return err

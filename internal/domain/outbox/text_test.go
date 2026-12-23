@@ -16,7 +16,7 @@ func TestErrorsInEnglish(t *testing.T) {
 		_, err := CleanAppend(s)
 		errs = append(errs, err)
 	}
-	errs = append(errs, ErrAppendNotText, CheckTextFieldSize("メモ", strings.Repeat("x", MaxTextFieldRunes+1)))
+	errs = append(errs, ErrGitHubCommentEmpty, ErrGitHubCommentLong, ErrGitHubCommentControl, ErrAppendNotText, CheckTextFieldSize("メモ", strings.Repeat("x", MaxTextFieldRunes+1)))
 
 	_, err := DecodePayload(Op{Kind: "no_such_kind"})
 	if !errors.Is(err, ErrUnknownKind) {

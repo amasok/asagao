@@ -1070,6 +1070,10 @@ func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int
 		out = append(out, m.st.dim.Render("  "+tApvAgentText.F(l, one(label))))
 		if v.showAgent {
 			before, after := markdownOf(agent, f), markdownOf(e.Op.Payload, f)
+			if f == "body" { // a GitHub send's: without its marker
+				marker := outbox.FieldStr(e.Op, "marker")
+				before, after = outbox.GitHubEditableBody(before, marker), outbox.GitHubEditableBody(after, marker)
+			}
 			cs := []fieldChange{{label: one(tApvAgentDiff.F(l, label, label)), before: visible(before), after: visible(after)}}
 			out = append(out, m.changeLines(cs, inner)...)
 		}

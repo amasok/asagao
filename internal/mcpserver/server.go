@@ -142,7 +142,9 @@ type Server struct {
 	// githubSends counts the sends of send_to_github (githubSendsPerHour); githubConfirms
 	// are the confirms its dry runs gave.
 	githubSends    callWindow
-	githubConfirms confirms
+	githubConfirms confirms // (add_comment's on a GitHub item too)
+	// githubComments counts add_comment's comments on GitHub items (githubCommentsPerHour).
+	githubComments callWindow
 	// Lang is the language of the notes and errors of the results (#184; the zero value is
 	// Japanese). The descriptions of the tools stay in English.
 	Lang i18n.Lang
@@ -379,8 +381,8 @@ func ptr[T any](v T) *T { return &v }
 // takeGitHubResend counts resolve_outbox's retry or keep_local of a GitHub entry as the
 // write that queued it (#149): both put the entry back in the queue and send it to GitHub
 // at once (a read of the item and a mutation), so an agent repeating them would otherwise
-// bypass the hour's bound. A field's change counts in githubFieldWrites, a create in
-// githubSends; it is refused like those writes when the hour is used up. Other actions and
+// bypass the hour's bound. A field's change counts in githubFieldWrites, a comment in
+// githubComments, a create in githubSends; it is refused like those writes when the hour is used up. Other actions and
 // Asana's entries count nothing. giveBack forgets the count (for a resolve that failed).
 func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.ResolveAction) (giveBack func(), err error) {
 	giveBack = func() {}
@@ -400,6 +402,12 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 			return giveBack, i18n.Errorf(tGitHubWritesHour, githubFieldWritesPerHour)
 		}
 		return func() { s.githubFieldWrites.giveBack(now) }, nil
+	}
+	if op.Kind == outbox.KindGitHubAddComment {
+		if !s.githubComments.take(now, githubCommentsPerHour) {
+			return giveBack, i18n.Errorf(tGitHubCommentsHour, githubCommentsPerHour)
+		}
+		return func() { s.githubComments.giveBack(now) }, nil
 	}
 	if !s.githubSends.take(now, githubSendsPerHour) {
 		return giveBack, i18n.Errorf(tGitHubSendsHour, githubSendsPerHour)

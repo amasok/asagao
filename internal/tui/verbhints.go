@@ -265,7 +265,7 @@ func (m *Model) queuedNote() string {
 			continue
 		}
 		n++
-		if op.Kind == outbox.KindAddComment {
+		if op.Kind == outbox.KindAddComment || op.Kind == outbox.KindGitHubAddComment {
 			comments++
 		}
 	}

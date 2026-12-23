@@ -388,9 +388,9 @@ type TagsOutput struct {
 
 type AddCommentInput struct {
 	GID     string  `json:"gid" jsonschema:"the task's gid (same as gid in get_task)"`
-	Text    string  `json:"text" jsonschema:"comment in Markdown (converted to Asana rich text). Mention: [@Name](asana:user:<gid>) (gid from list_users); a bare @name is plain text and notifies no one"`
-	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return the task, the comment as it would be sent (html_text and its links) and a confirm token"`
-	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written only while what is sent and the comment now are what the dry run showed. It is a hash, not a proof that the user approved it"`
+	Text    string  `json:"text" jsonschema:"Markdown. Mention in Asana: [@Name](asana:user:<gid>) (gid from list_users); a bare @name notifies no one there"`
+	DryRun  bool    `json:"dry_run,omitempty" jsonschema:"write nothing: return what would be sent and a confirm token"`
+	Confirm *string `json:"confirm,omitempty" jsonschema:"the confirm token a dry_run returned, with the same arguments: written as it showed. Not a proof that the user approved it"`
 }
 
 type UpdateCommentInput struct {
@@ -463,7 +463,10 @@ type WriteOutput struct {
 	// CommentDryRun is add_comment's, update_comment's or delete_comment's dry_run (Issue
 	// #191): nothing was written.
 	CommentDryRun *app.CommentPlan `json:"comment_dry_run,omitempty"`
-	Confirm       string           `json:"confirm,omitempty"`
+	// GitHubCommentDryRun is add_comment's dry_run on a GitHub item (Issue #327): where it
+	// goes, the whole text and who sees it; nothing was written.
+	GitHubCommentDryRun *app.GitHubCommentPlan `json:"github_comment_dry_run,omitempty"`
+	Confirm             string                 `json:"confirm,omitempty"`
 	// AwaitingApproval, ApprovalID and Fingerprint (its first 12 digits) say that the
 	// call's writes wait for the user's approval in the TUI (Issue #246): nothing was sent.
 	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`

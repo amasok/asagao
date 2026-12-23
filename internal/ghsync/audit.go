@@ -78,6 +78,11 @@ func (w *auditedStore) CompleteGitHubField(ctx context.Context, id int64, now ti
 	return w.Store.CompleteGitHubField(ctx, id, now)
 }
 
+func (w *auditedStore) GitHubCommentMade(ctx context.Context, id int64) error {
+	w.line(ctx, id, audit.ResultSent, nil)
+	return w.Store.GitHubCommentMade(ctx, id)
+}
+
 func (w *auditedStore) GitHubCreateMade(ctx context.Context, id int64, made ghmodel.Made, now time.Time) error {
 	w.line(ctx, id, audit.ResultSent, nil)
 	return w.Store.GitHubCreateMade(ctx, id, made, now)

@@ -227,12 +227,13 @@ func recordDiscardTx(ctx context.Context, tx *sql.Tx, describe func(Op) string, 
 	} else if name == "" {
 		name = outbox.PayloadName(*op)
 	}
-	d := Discard{Kind: op.Kind, TaskGID: op.TaskGID, TaskName: name, Reason: reason, DiscardedAt: formatTime(now), Payload: op.Payload,
-		Place: op.Place}
+	shown := outbox.ShownOp(*op) // (only shown from here on)
+	d := Discard{Kind: op.Kind, TaskGID: op.TaskGID, TaskName: name, Reason: reason, DiscardedAt: formatTime(now),
+		Payload: shown.Payload, Place: op.Place}
 	if describe != nil {
 		d.Summary = describe(*op)
 	}
-	payload, err := json.Marshal(nonNil(op.Payload))
+	payload, err := json.Marshal(nonNil(d.Payload))
 	if err != nil {
 		return d, err
 	}

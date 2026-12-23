@@ -37,11 +37,15 @@ GitHub がコメントを断ったとき (会話のロック・権限・トー�
 - **THEN** コメントは要る権限を添えて「失敗」になり、フィールドの変更は届く
 
 ### Requirement: エージェントの GitHub のコメントの守り
-MCP と CLI からの GitHub のコメントは、設定 `[github] repos` のリポジトリの Issue と PR にだけ書け、10 分以内に同じ相手と本文で dry run をしていて、それをまだ使っていないときだけ積む (MUST)。MCP は dry run が返した確認札で、CLI は記録した dry run で確かめる。エージェントが書いたものには署名の 1 行を付ける。1 つの MCP サーバーで 1 時間に 10 回を超えたら断る。`approval = "required"` なら承認を待ち、承認の画面には行き先と本文の全部を出し、人が書き換えられるのは本文だけにする。`asagao hook allow-local-only` は許可しない。
+MCP と CLI からの GitHub のコメントは、設定 `[github] repos` のリポジトリの Issue と PR にだけ書け、10 分以内に同じ相手と本文で dry run をしていて、それをまだ使っていないときだけ積む (MUST)。MCP は dry run が返した確認札で、CLI は記録した dry run で確かめる。エージェントが書いたものには署名の 1 行を付け、その署名が GitHub で隠れる本文 (閉じていないコードの囲みやタグ、HTML のコメントなど) は断る。1 つの MCP サーバーで 1 時間に 10 回を超えたら断る。`approval = "required"` なら承認を待ち、承認の画面には行き先と本文の全部を出し、人が書き換えられるのは本文だけにする。`asagao hook allow-local-only` は許可しない。
 根拠: Issue #327 (design-327.md 5 章)
 
 #### Scenario: 設定に無いリポジトリ
 - **WHEN** Project に入っている、`[github] repos` に無いリポジトリの Issue の Item に、MCP の `add_comment` を呼ぶ
+- **THEN** 断り、outbox に何も積まない
+
+#### Scenario: 署名を隠す
+- **WHEN** MCP の `add_comment` の本文の最後の行が `<!--` で終わる
 - **THEN** 断り、outbox に何も積まない
 
 #### Scenario: 札を付けない
