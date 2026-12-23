@@ -12,7 +12,7 @@
 1. **拡張** (design-panel.md): Chrome のサイドパネルに「このページ」「ローカル」「あなたの番」の 3 つのタブを、読むだけで出す。件数を拡張のアイコンに出す。「隠す」で中身も件数も消す。
 2. **受け口** (design.md 1・3 章): Chrome の Native Messaging で呼ばれる `asagao chrome host`。読むだけの命令 8 つだけに答える。ポートは開けない。
 3. **つなぐ・外す** (design.md 2 章): `asagao chrome install`・`uninstall`・`status`。拡張のファイルはバイナリに同梱し、`install` が手元のフォルダに書き出す。
-4. **読むだけで開く store** (design.md 4 章): ファイルを作らず、移行も片付けもせずに開く口。
+4. **読むだけで開く store** (design-read.md 4 章): ファイルを作らず、移行も片付けもせずに開く口。
 5. **文書**: `docs/chrome.md` (新規) と関係する文書、`docs/en/`。
 
 ## 変えないこと

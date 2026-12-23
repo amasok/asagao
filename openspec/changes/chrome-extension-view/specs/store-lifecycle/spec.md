@@ -2,7 +2,7 @@
 
 ### Requirement: 読むだけで開く
 `store.OpenReadOnly` は、store を `mode=ro` と `query_only` で開き、フォルダも store のファイルも作らず、移行・控え・片付けをしない (MUST)。スキーマの版がこのビルドと違えば、古いときは `ErrOlderSchema`、新しいときは `ErrNewerSchema` で開かない。読んだ文字は `store.Open` と同じく termsafe を通す。
-根拠: 実装で書く (chrome-extension-view design.md 4 章)
+根拠: 実装で書く (chrome-extension-view design-read.md 4 章)
 
 #### Scenario: store が無い
 - **WHEN** store のファイルが無い場所を読むだけで開く

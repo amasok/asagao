@@ -1,6 +1,6 @@
 # 設計: 受け口・つなぎ方・やりとり・安全
 
-画面と更新のしかたは `design-panel.md`。Chrome の仕様は 2026-12-24 に公式の文書で確かめた。文書に無いことは「未確認」と書き、9 章に集めて段 2 で実機で確かめる。
+画面と更新のしかたは `design-panel.md`、store の開き方と読み出し (4・5 章) は `design-read.md`。Chrome の仕様は 2026-12-24 に公式の文書で確かめた。文書に無いことは「未確認」と書き、9 章に集めて段 2 で実機で確かめる。
 
 ## 0. 全体
 
@@ -48,9 +48,9 @@ exec '/opt/homebrew/bin/asagao' chrome host "$@"
 ```
 
 - 値は単引用符で囲み、`'` は `'\''` にする。改行か NUL を含むパスは断る。
-- `chrome host` は一覧に出さない (Hidden) コマンド。`DisableFlagParsing` で、Chrome が足すかもしれない引数で落ちないようにする。第 1 引数が決まった origin とちょうど同じでなければ、何も読まずに終了コード 2。
-- `root.go` の `PersistentPreRunE` では、この命令だけ `MigrateLegacyDirs` (フォルダを移す) と `startAudit` を通さない (`web.go` の `isWebCmd` と同じ形の見分け)。設定は読む (GitHub を使うか・`[web_approval]`)。設定が誤っていても落とさず、どの命令にも `bad_config` を返す。
-- 標準出力にはメッセージだけを書く (ほかのものが混ざると Chrome がつながりを切る)。標準エラーには、命令の名前とエラーの種類だけを書く。タスクの名前や文は書かない (Chrome がどこに残すか、文書に無いため)。
+- `chrome host` は一覧に出さない (Hidden) コマンド。`DisableFlagParsing` で、Chrome が足すかもしれない引数で落ちないようにする。`Args` は `cobra.ArbitraryArgs` (書かないと `guardCommand` が引数を断る)。
+- 第 1 引数の確かめは `root.go` の `PersistentPreRunE` のいちばん初めに置く。決まった origin とちょうど同じでなければ、設定も store も読まずに終了コード 2。続けて、この命令だけ `MigrateLegacyDirs` (フォルダを移す) と `startAudit` を通さない (`web.go` の `isWebCmd` と同じ形の見分け)。設定は読む (GitHub を使うか・`[web_approval]`)。設定が誤っていても落とさず、どの命令にも `bad_config` を返す。
+- 標準出力にはメッセージだけを書く (ほかのものが混ざると Chrome がつながりを切る)。`cmd.OutOrStdout()` は termsafe が長さの 4 バイトを壊すので使わず、包む前の `a.jsonOut` に書く。標準エラーには、命令の名前とエラーの種類だけを書く。タスクの名前・文・パスは書かない (Chrome がどこに残すか、文書に無いため)。`runApp` がエラーの文を出すので、種類だけを持つ専用のエラーを返す。
 - 標準入力が閉じたら終わる。1 通の処理は 10 秒で打ち切る。
 
 ## 2. つなぐ・外す・届ける
@@ -98,14 +98,14 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 スクリプトに書くのは、次の順で決めた絶対パス。
 
 1. `PATH` で見つかる `asagao` をリンクをたどらずに取り、たどった先が今動いているファイルと同じなら、それ (`/opt/homebrew/bin/asagao`。更新しても変わらない)。
-2. 違えば `os.Executable()`。ただし、たどった先が `Caskroom`・`Cellar` の中か、一時フォルダ (`go run`) なら断り、`PATH` の通った `asagao` で動かすよう言う。版の付いたフォルダは更新で消えるため。
+2. 違えば `os.Executable()`。ただし、たどった先が `Caskroom`・`Cellar` の中か、一時フォルダ (`go run`) なら断り、`PATH` の通った `asagao` で動かすよう言う。版の付いたフォルダは更新で消えるため。ほかの道具 (mise など) の版ごとのフォルダは見分けず、指す先が消えたら `status` が `install` のし直しを案内する。
 
 更新すると、受け口はすぐ新しくなり、書き出した拡張は古いままになる。`install` は同梱の拡張のハッシュを `extension/build.js` に書き、受け口は `hello` で自分の同梱分のハッシュを返す。違えばパネルに「拡張を新しくする」を出す (design-panel.md 5 章)。やりとりの版 (3.1) が同じ間は、古い拡張でも動く。
 
 ### 2.4 `uninstall` と `status`
 
 - `uninstall [--browser …]`: その設定ファイルを消す。ほかのブラウザの設定が残っていなければ、`<データ>/chrome/` の中の asagao が書いたものも消す。無くても失敗にしない。拡張そのものは Chrome で外すよう 1 行出す。
-- `status`: 設定・スクリプト・指す先の `asagao`・拡張のハッシュ・store を読むだけで開けるかを 1 行ずつ出す。直し方が分かるものは、そのコマンドを添える。会社の決まりで止められているかは分からないので、`chrome://policy` を見るよう書く。
+- `status` (`chrome host` と同じく `MigrateLegacyDirs`・`startAudit` を通さない): 設定・スクリプト・指す先の `asagao`・拡張のハッシュ・store を読むだけで開けるかを 1 行ずつ出す。直し方が分かるものは、そのコマンドを添える。会社の決まりで止められているかは分からないので、`chrome://policy` を見るよう書く。
 
 ## 3. やりとり
 
@@ -141,7 +141,7 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 
 ### 3.3 入力の検査
 
-- 1 通は 8 KiB まで。長さがこれを超えたら、本文を読まずに `too_large` を返して終わる (続きの境目を信用しないため)。長さの途中・本文の途中で閉じたら、何も返さずに終わる。
+- 1 通は 8 KiB まで。長さがこれを超えたら、本文を読まずに `too_large` を返して終わる (続きの境目を信用しないため)。長さの途中・本文の途中で閉じたら、何も返さずに終わる。`id` を読めなかった答えの `id` は 0 で、拡張は待っているもの全部の失敗として扱う。
 - JSON は、知らない項目・余りの文字を断る (`bad_request`)。`id` は 0〜2^53-1 の整数、`lang` は 2 つだけ。
 - `url` は `commitref.TaskGIDFromURL` → `ProjectGIDFromURL` の順に読む (2,048 バイトまで、`https://app.asana.com/` の決まった形だけ、gid は数字だけ)。どちらでもなければ `kind: "none"`。拡張は `?` と `#` から後ろを落として渡す。
 - `gid` は `desk:` の形、`id` は `agentwatch.ParseRequestID` を通ったものだけ。
@@ -170,45 +170,9 @@ JSON は HTML 用の `\u003c` を使わずに書く (`SetEscapeHTML(false)`)。1
 
 `protocol`・`bad_request`・`unknown_command`・`too_large`・`not_found`・`bad_config`・`no_store` (store が無い)・`old_store` (store がこの asagao より古い。`asagao` を 1 度動かすと移行される)・`new_store` (この asagao のほうが古い)・`busy`・`internal`
 
-## 4. store を読むだけで開く
+## 4・5. store を読むだけで開く、使う読み出し
 
-今の開き方 (`wire.OpenStore`) は使えない。確かめたところ、書き込みを伴う: フォルダとファイルを作り、WAL に変え、控えを取って移行し (`store.Open` → `migrateWithBackup`)、`SettleDeskSends` で送信の片付けを書く。ブラウザを開いただけで store が移行され、古い asagao で開けなくなるのは困る。
-
-**`store.OpenReadOnly(ctx, path)` を足す** (`internal/store/open_readonly.go`):
-
-- `mode=ro` と `query_only(1)`、`busy_timeout` 2 秒。termsafe の `safeConnector` は通す。`journal_mode` と `_txlock` は付けない。
-- `user_version` が合わなければ移行せず、古ければ新しい `ErrOlderSchema`、新しければ `ErrNewerSchema`。ファイルが無ければ `fs.ErrNotExist` で、作らない。
-- 今のドライバーで、一時の DB を使って確かめたこと: 書いている接続があっても無くても読める。書き込みは `query_only` を 0 に戻しても SQLite が断る。無いファイルは作らない。ほかに開いているものが無いと、`-shm` と空の `-wal` が横にできて残る (store の中身は変わらない)。
-- `wire.OpenStoreReadOnly` は控えの知らせ・記録・片付けをつながない。`cli.Wiring` に `OpenStoreReadOnly` を足し、`cli` の `openStore` と同じ `WithGitHubViaGH`・`WithGitHubScope` を付ける。
-
-動いている間に、ほかの asagao が移行することがある。`poll` のたびに `Store.SchemaChanged` を見て、変わっていたら `old_store` か `new_store` を返して終わる。拡張がつなぎ直すと、スクリプトが今の asagao を起動する。
-
-## 5. 使う読み出し
-
-`chromehost` は、次だけを持つ小さな interface (`Reader`) を受け取る。`UseCases`・`Remote`・`Desk` は受け取らない。
-
-| 出すもの | 今ある関数 (`internal/app/`) |
-|---|---|
-| 手元にある Asana のタスク | `Query.ReadTask` (`desk_query.go`)。無ければ `readmodel.ErrNotFound` |
-| ローカルのサブタスク・会話 | `Query.Anchored(ctx, gid, 10)` (`desk_thread.go`)。タスクが手元に無くても、付いているものは返る |
-| 結び付けた PR と「要修正」 | `Query.PullsOfTask` と `Query.PullBadges` (`pulls_query.go`) |
-| プロジェクトに置いたローカルのタスク | `Query.ListTasksWhere` に `WhereLocal` と `Filter.ProjectGID` (`desk_query.go`) |
-| ローカルのものが付いたタスク | `Query.AnchorSummaries` (`desk_thread.go`) の gid を、`ListTasksWhere` に `WhereAsana` と `Filter.ProjectGID`・`Filter.GIDs` で絞る |
-| ローカルのプロジェクト / 中のタスク / 1 件 | `Query.DeskProjects` (`desk_read.go`) / `ListTasksWhere` / `ReadTask` |
-| 最近の動き | `Query.DeskActivity(ctx, 0, 10)` (`desk_read.go`)。言葉は `format.DeskActivityVerb`・`DeskActor` |
-| 返事待ち | `Query.AwaitingReplies` (文と時刻) と、`ListTasksNoted` の `Filter.AwaitingReply` (名前) (`desk_query.go`) |
-| 承認待ち | `UseCases.ApprovalReads(clock)` の `ListView(ctx, false, "")` (`approvals_read.go`) のうち、`Sealed` で承認待ちか保留のもの (TUI の `ApprovalCounts` と同じ。失敗は数えない) |
-| 届いた答え | `AgentRequests.List`・`Get` (`agentwatch.go`) と `AgentChats.Get` (`agentchat.go`) |
-| 変わったか | `Query.Revs` (`desk_read.go`) |
-
-どれも読むだけなのをコードで見た。書く側の片付け (`Prepare`・`ApprovalCounts`・`sweepAgentWatch`) は通らない。通っても `mode=ro` が断る。
-
-**足りないもの** (段 3 で足す。新しい SQL は要らない):
-
-- 「見ていない終わり」の決め方が `internal/tui/askwatch.go` の `unseenEnd` にある。`agentwatch.Unseen(r)` に移し、TUI と同じ数にする。
-- `Revs` は頼みごとの変化を含まない。`poll` の `rev` は、`Revs` と、`AgentRequests.List` の id・状態・見た時刻から作る。
-
-`agentwatch.Request` は見張りの id を持つ。返す型は `chromehost` で別に作り、見張りの id を入れない (テストで確かめる)。
+`design-read.md` に書く (章の番号は通し)。
 
 ## 6. カンプの動きのうち、決めたこと
 
@@ -256,13 +220,14 @@ store から読む文字は `safeConnector` が termsafe に通す。JSON の列
 
 ## 9. 未確認 (段 2 で実機で確かめる)
 
-`XDG_*` を一時フォルダに向けた store と、Chrome for Testing か別のプロフィールで確かめる。本物の `store.db` は使わない。違ったときの逃げ道を右に書く。
+`XDG_*` を一時フォルダに向けた store と、Chrome for Testing (146 以上。それより前は Chrome と同じ場所を使う) で確かめる。`install` には必ず `--browser chrome-for-testing` を付け、終わったら `uninstall` する。ホストの設定ファイルの場所は `XDG_*` で動かず、別のプロフィールでも同じなので、付け忘れるとふだんの Chrome の設定を書き換える。本物の `store.db` は使わない。違ったときの逃げ道を右に書く。
 
 | 確かめること | 違ったら |
 |---|---|
 | `key` から計算した ID と、Chrome の出す ID が同じ | 鍵の形式 (DER の SubjectPublicKeyInfo の想定) を直す |
 | macOS・Linux で第 1 引数のほかに何が来るか、終わるときに signal が来るか | 余分は無視する作り。読むだけなので途中で止められてもよい |
 | `--user-data-dir` を付けたとき、設定ファイルをどこから読むか | 確かめ方だけの問題 |
+| Linux で `XDG_CONFIG_HOME` を設定しているとき、設定ファイルをどこから読むか | 従うなら `install` の場所も合わせる。確かめるまでは文書の `~/.config` に書き、変数があれば注意を出す |
 | `chrome.runtime.reload()` で、書き直したファイルが読まれるか | 「読み込み直す」を、`chrome://extensions` の更新ボタンの案内に替える |
 | CSP の `default-src 'none'` を受け付けるか | `connect-src 'none'` などを 1 つずつ書く |
 | パネルの `tabs.query` が、パネルのある窓のタブを返すか。`tabs.onActivated`・`onUpdated` が `host_permissions` だけで届くか | 届かなければ 2 秒ごとに `tabs.query` で見る |
