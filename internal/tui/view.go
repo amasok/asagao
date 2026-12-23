@@ -69,6 +69,9 @@ func (m *Model) render() string {
 	case m.writing(): // (writewindow.go)
 		body = m.renderWrite(body, bodyH)
 	}
+	if m.keysWin {
+		body = m.renderKeysNotice(body, bodyH)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 
@@ -713,6 +716,8 @@ func (m *Model) renderFooterLines() string {
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
 	switch {
+	case m.keysWin:
+		return m.hintLine([][2]string{{"esc", tFootClose.In(m.lang)}}, windowHints, m.width)
 	case m.waiting.ask != nil && m.chatScreen():
 		return m.hintLine(m.waitAskFooter(), windowHints, m.width)
 	case m.bulkAsk != nil: // (verbs; the windows: actwindow.go, askwindow.go)

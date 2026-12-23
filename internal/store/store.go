@@ -284,5 +284,12 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if t, err := time.Parse(time.RFC3339, last); err == nil {
 		st.LastSync, st.Skipped = &t, skipped
 	}
+	first, err := s.syncTime(ctx, keyFirstSync)
+	if err != nil {
+		return st, err
+	}
+	if !first.IsZero() {
+		st.FirstSync = &first
+	}
 	return st, nil
 }

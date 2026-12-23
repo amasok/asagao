@@ -160,6 +160,9 @@ type Stats struct {
 	Tasks      int        `json:"tasks"`
 	OpenTasks  int        `json:"open_tasks"`
 	LastSync   *time.Time `json:"last_sync,omitempty"`
+	// FirstSync is when this data was first synced, nil when a version from before
+	// [ui] keymap = "verbs" was the default did it (Issue #326: who is told the keys changed).
+	FirstSync *time.Time `json:"-"`
 	// Skipped is the projects the last sync skipped (Issue #339): empty when none, nil (left
 	// out) when it is not known (no sync finished since the update).
 	Skipped []SkippedProject `json:"skipped,omitzero"`

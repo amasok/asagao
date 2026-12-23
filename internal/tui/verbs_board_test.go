@@ -144,6 +144,7 @@ func TestDumpBoardScreens(t *testing.T) {
 		t.Skip("ASAGAO_DUMP_SCREENS is not set")
 	}
 	screens := map[string]func(h *harness){
+		"0-keys-notice":     func(h *harness) { h.m.keysWin = true }, // (no board)
 		"2-1-list":          func(*harness) {},
 		"2-2-add":           func(h *harness) { h.key("a"); h.typeText("英語の画面の文言を直す 明日 @佐藤 #文言") },
 		"2-2-add-subtask":   func(h *harness) { h.key("a", "tab"); h.typeText("英語の画面") },

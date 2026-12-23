@@ -179,7 +179,7 @@ func (m *Model) onStartTaskRead(msg startTaskReadMsg) tea.Cmd {
 
 // startStop drops the start (a key or a click came first).
 func (m *Model) startStop(msg tea.Msg) {
-	if m.start == nil {
+	if m.start == nil || m.keysWin { // (closing the notice of the keys is not moving)
 		return
 	}
 	switch msg.(type) {

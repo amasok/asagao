@@ -395,6 +395,9 @@ type Model struct {
 	win       window      // the space window of verbs (spacewindow.go)
 	windowSeq int         // counts the write windows opened (writewindow.go)
 	confirmAt time.Time   // when the confirmation open was opened (window.go tooSoon)
+	// keysWin: the window that tells the keys changed is open; keysTold: it is settled
+	// (keysnotice.go)
+	keysWin, keysTold bool
 	// the windows of the verbs s, m and o (actwindow.go), and how many were opened; a
 	// section being moved, and when the heading under the cursor went away (headings.go);
 	// a local task being edited before it is sent (desksend.go)
@@ -529,6 +532,12 @@ func New(ctx context.Context, deps Deps) *Model {
 	m.st = newStyles(m.dark, deps.Accent)
 	if c := append(KeyConflicts(m.lang, m.keymap(), deps.KeyBindings), LostKeys(m.lang, m.keymap(), deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
+	}
+	if n := ClassicNotice(m.lang, deps.Keymap); n != "" { // (keysnotice.go)
+		if m.status != "" {
+			n = m.status + tStartAfterStatus.In(m.lang) + n
+		}
+		m.status = n
 	}
 	if n := termsafe.String(deps.RemoteNotice); n != "" { // (the socket could not be made: arrive.go)
 		if m.status != "" {
@@ -1025,7 +1034,9 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case layoutLoadedMsg:
 		m.applyLayout(msg)
-		return nil, true
+		return m.checkKeysNotice(), true
+	case keysUsedMsg: // (keysnotice.go)
+		return m.onKeysUsed(msg), true
 	case tea.BackgroundColorMsg:
 		if m.deps.Theme == "dark" || m.deps.Theme == "light" {
 			return nil, true // fixed by config
@@ -1337,6 +1348,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	if key == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if m.keysWin { // (over everything, keysnotice.go)
+		return m, m.handleKeysNotice(key)
 	}
 	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
 		return m, nil

@@ -450,6 +450,8 @@ func (m *Model) actionShortcuts(id string) []string {
 // and asked about once it closes. An input opened empty counts (moving closes it).
 func (m *Model) composing() bool {
 	switch {
+	case m.keysWin: // (nothing written, but it is read first: keysnotice.go)
+		return true
 	case m.prompt.mode != promptNone, m.search.active, m.picker != nil, m.bulkAsk != nil:
 		return true
 	case m.act != nil, m.secMove != nil, m.sendAfterEdit != nil, m.askWin != nil:

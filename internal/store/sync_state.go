@@ -43,6 +43,7 @@ const (
 	keyCardFields            = "ui:card_fields:"
 	keyProjectTasksSynced    = "tasks_synced:"
 	keyLastSkipped           = "last_skipped"
+	keyFirstSync             = "first_sync"
 )
 
 // Unexported sync_state key prefixes mapping local GIDs to what Asana created.
@@ -210,6 +211,12 @@ func setLastSkippedTx(ctx context.Context, tx *sql.Tx, l lastSkipped) error {
 // (which replace the previous sync's), both or neither.
 func (s *Store) SetLastSyncAt(ctx context.Context, at time.Time, skipped []readmodel.SkippedProject) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		// (none when an older version synced first: readmodel.Stats.FirstSync)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_state(key, value) SELECT ?, ?
+			WHERE NOT EXISTS (SELECT 1 FROM sync_state WHERE key IN (?, ?))`,
+			keyFirstSync, formatSyncTime(at), keyFirstSync, keyLastSync); err != nil {
+			return err
+		}
 		if err := setStateTx(ctx, tx, keyLastSync, formatSyncTime(at)); err != nil {
 			return err
 		}
