@@ -247,6 +247,36 @@ func TestPushOnlyUnderAParentMadeLater(t *testing.T) {
 	}
 }
 
+// A task moved out of a section, which is then deleted, and moved on into one made later:
+// the three need each other, and the delete goes last whichever is chosen.
+func TestPushOnlyDeletesASectionLast(t *testing.T) {
+	ctx := context.Background()
+	for _, chosen := range []outbox.Kind{outbox.KindMoveTask, outbox.KindDeleteSection, outbox.KindCreateSection} {
+		e := newOnlyEnv(t)
+		e.must(e.st.ReplaceSections(ctx, "p1", []asana.Section{{GID: "s1", Name: "S"}, {GID: "s2", Name: "S2"}}))
+		e.must(e.st.UpsertTasks(ctx, []asana.Task{{GID: "t3", Name: "t3", Workspace: &asana.Ref{GID: "w1"},
+			Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s2"}}}}}))
+		base := e.ws.hook
+		e.ws.hook = func(rw http.ResponseWriter, r *http.Request) bool {
+			if r.Method == http.MethodDelete && r.URL.Path == "/sections/s2" {
+				fmt.Fprint(rw, `{"data":{}}`)
+				return true
+			}
+			return base(rw, r)
+		}
+		e.must(e.st.MoveTaskLocal(ctx, "t3", "p1", "s1", now))
+		e.must(e.st.DeleteSectionLocal(ctx, "s2", now))
+		g, err := e.st.CreateSectionLocal(ctx, "p1", "新しい列", "", "", now)
+		e.must(err)
+		e.must(e.st.MoveTaskLocal(ctx, "t3", "p1", g, now))
+		id := opOf(t, e.st, chosen).ID
+		if out := e.send(id); stateOf(out, id) != readmodel.SendSent {
+			t.Errorf("%s: %+v", chosen, out.Ops)
+		}
+		e.wrote("POST /projects/p1/sections", "POST /sections/s9/addTask", "DELETE /sections/s2")
+	}
+}
+
 // The delete of a parent never reaches Asana while the move of its subtask out has not:
 // Asana would delete the subtask too.
 func TestPushOnlyDeleteStopsWhenTheMoveOutDoesNotArrive(t *testing.T) {
