@@ -129,7 +129,7 @@ func (m *Model) editBrief() tea.Cmd {
 
 func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)

@@ -1036,7 +1036,7 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)

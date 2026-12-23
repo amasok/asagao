@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -93,6 +94,7 @@ type approvalView struct {
 	sc        readmodel.ApprovalScreen
 	readAt    string
 	err       error
+	leftAt    string // a file of the editor whose draft was dropped, not saved, as this was read again
 	top       int
 	names     map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
 	people    map[string]string   // the cached names of the people and workspaces named by gid
@@ -362,10 +364,10 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		v.changes, v.loadedAt = msg.changes, m.deps.Now()
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
 		if m.status == tApvReading.In(m.lang) {
-			m.status = ""
+			m.status = strings.TrimSpace(m.leftNote())
 		}
 		if msg.err != nil {
-			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
+			m.status = tApvError.F(m.lang, m.apvErrText(msg.err)) + m.leftNote()
 		}
 		if then := v.then; then != "" && msg.err == nil { // e or x pressed on the list
 			v.then = ""
@@ -717,8 +719,12 @@ func (m *Model) openFailed(id string) tea.Cmd {
 // openApproval shows the screen of approval id, reading its values before from Asana.
 func (m *Model) openApproval(id string) tea.Cmd {
 	v := &approvalView{id: id, loading: true}
-	if was := m.apv.screen; was != nil && was.id == id { // (read again: shown as it was)
+	was := m.apv.screen
+	if was != nil && was.id == id { // (read again: shown as it was)
 		v.table, v.review = was.table, was.review
+	}
+	if was != nil && was.edit != nil { // (its draft goes)
+		v.leftAt = cmp.Or(was.edit.path, was.edit.left)
 	}
 	m.apv.screen = v
 	m.status = tApvReading.In(m.lang)

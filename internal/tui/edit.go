@@ -312,7 +312,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 // applyEdit reads the edited file and queues the changes.
 func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -412,7 +412,7 @@ func leftIn(l i18n.Lang, err error, path string) error {
 
 func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)

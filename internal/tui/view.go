@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -670,13 +671,45 @@ func (m *Model) renderFooter() string {
 	return strings.Join(lines, "\n")
 }
 
+// keptPath finds the path of a file of the editor (writeTemp) in what is said.
+var keptPath = regexp.MustCompile(`/\S*asagao-[a-z]+-[0-9]+\.md`)
+
+// saidBelow draws s, what is said at the bottom: one line, cut; or, when it says where a
+// file with what the user wrote is kept, as many as its path takes to be read whole (it
+// starts a line, for it to be copied in one piece where it fits).
+func (m *Model) saidBelow(s string, style lipgloss.Style) string {
+	s = oneline.String(s)
+	at := keptPath.FindStringIndex(s)
+	if at == nil || ansi.StringWidth(s)+1 <= m.width {
+		return ansi.Truncate(" "+style.Render(s), m.width, "…")
+	}
+	w := max(1, m.width-1)
+	wrap := func(s string) []string { return strings.Split(ansi.Hardwrap(s, w, true), "\n") }
+	most := max(1, m.height-m.headerHeight()-3) // (the body keeps 3 lines: bodyHeightWith)
+	lines := append(wrap(s[:at[0]]), wrap(s[at[0]:])...)
+	if len(lines) > min(most, saidMost) { // (a long reason, or a low terminal)
+		path := wrap(s[at[0]:at[1]])
+		lines = append([]string{ansi.Truncate(s[:at[0]], w, "…")}, path...)
+		if len(lines) > most {
+			lines = path[:min(len(path), most)]
+		}
+	}
+	for i, l := range lines {
+		lines[i] = " " + style.Render(l)
+	}
+	if m.arrive.held != nil || m.arrive.askFor != nil { // (they take the last line)
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (m *Model) renderFooterLines() string {
 	if m.writing() { // (what is said is in the window)
 		return m.hintLine(m.writeFooter(), windowHints, m.width)
 	}
 	if m.askWin != nil { // (what is typed is in the window)
 		if m.status != "" {
-			return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+			return m.saidBelow(m.status, m.st.footer)
 		}
 		return m.hintLine(m.askWindowFooter(), windowHints, m.width)
 	}
@@ -693,7 +726,7 @@ func (m *Model) renderFooterLines() string {
 		}
 		var above []string
 		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
-			above = append(above, ansi.Truncate(" "+m.st.today.Render(flat(m.prompt.notice)), m.width, "…"))
+			above = append(above, m.saidBelow(m.prompt.notice, m.st.today))
 		}
 		// (textinput pads a placeholder of wide characters with NUL runes, past its width:
 		// spaces instead, cut at the edge)
@@ -718,7 +751,7 @@ func (m *Model) renderFooterLines() string {
 		return ansi.Truncate(" "+m.st.today.Render(flat(q)), m.width, "…")
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
-		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+		return m.saidBelow(m.status, m.st.footer)
 	}
 	if n := m.arrive.notice; n != "" { // the name was let go (arrive.go): said until restarted
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
