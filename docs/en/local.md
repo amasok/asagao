@@ -154,7 +154,8 @@ When AI changes a task, the TUI notices within 2 seconds, reads it again, and sh
 | List an Asana task (by reference) | `m l` on an Asana task → "⌂ List in a local project" (the marked ones too) | `task link <gid>... --project <local> [--section]` | `update_task` with `add_local_projects` |
 | Take a listed task off | `d` on the reference's row (or `m l` → "Take it off this project") | `task unlink <gid>... [--project <local>]` | `update_task` with `remove_local_projects` |
 | Delete | `d` (for a project, `d` in the sidebar) | `task rm <desk:…> --yes`, `project rm <local> --yes` | `delete_task`, `delete_local_project` |
-| Restore what was deleted | `enter` on a delete line (`(enter restores)`) in "⌂ Local activity". Deleted comments can be restored too | None | None |
+| Restore what was deleted | `e` on a delete line in "⌂ Local activity". Deleted comments can be restored too | None | None |
+| Undo a change | `e` on a change's line in "⌂ Local activity" ([Undoing a change](#undoing-a-change)) | None | None |
 | Archive a local project | `space p x` (offline too) | `project archive <local> [--undo]` | `archived` in `update_project` |
 | Export | None | `local export [--output <file>]` | None |
 
@@ -227,6 +228,7 @@ One message of a thread can be sent to the Asana task it is attached to, as a co
 
 - **The rule**: by default, you check and send. An agent writes a draft of a comment to leave in Asana in the thread, and tells you that you can send it on the ⌂ Local tab in the TUI: choose it and press `m`. An agent may send on its own only when you said "send it" in that thread in a way that makes clear which message to send, or when you left a fixed kind of report to it in advance ("when it is done, write that it is done in Asana").
 - **Where the protection lies**: the CLI's `y/N` in a terminal is a handrail (an agent can pretend to be a terminal). The protection is Claude Code's permission prompt; `send_comment_to_asana` is not in the permissions of `asagao hook allow-local-only`. The CLI run with `!` from inside Claude Code has the writer `cli:agent`, so when you check and send yourself, use the TUI.
+- When the message has a word of the setting `[local] send_warn_words`, the confirmation and `--dry-run` (`dry_run`) say so ([Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)).
 - Sending the same message twice sends it once. Offline, it is sent on the next sync. If Asana refuses, it goes back to "Could not send (it can be sent again)". If it is no longer known whether it arrived (canceled or reset after sending), the next sync looks in Asana: if there is a comment by you with the same text, it becomes sent; if there still is none after a while, it could not be sent (it is not checked while you are logged in to another account).
 
 ### Placing in an Asana project
@@ -285,6 +287,7 @@ A local task can have its own assignee (me, AI, not set), apart from Asana's ass
 3. The task is queued in the outbox as an Asana task, and sent right away when online. Offline, it is sent on the next sync. Until then it stays in the local project with `⇡`.
 4. Once sent, it leaves local. `moved` in the CLI's and MCP's results gives the Asana gid for each `desk:` gid.
 
+- When the name, the notes and so on have a word of the setting `[local] send_warn_words`, the confirmation says so in red, as in `! "internal" is in the notes`. `--dry-run` (`dry_run`) says so too. It only tells you; it does not stop the send. After "Edit, then send", it looks again ([Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)).
 - Sending twice creates only one in Asana (the second time returns the result of the first).
 - Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "Send it with its N comments" in the confirmation.
 - Local comments are created in Asana as comments by you, at the time they are sent.
@@ -327,6 +330,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 
 - In the TUI, press `m g`, choose a Project, choose the kind (draft or Issue; asked only when there is `repos`) and the Status, and confirm. In the CLI, `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]`; in MCP, `send_to_github` (a confirm token from `dry_run` is needed).
 - The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo `Notes on "<name>"`.
+- When what is sent has a word of the setting `[local] send_warn_words`, the confirmation and `--dry-run` (`dry_run`) say so ([Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)).
 - While being sent, it stays local as `⇡ … → ◇ owner/number`. Once sent, it leaves local and becomes an Item in the Project.
 - Its linked PRs are not carried over (the confirmation and `--dry-run`/`dry_run` say how many). Once it is sent, those links are no longer shown.
 - The type is not sent (GitHub drafts and issues have no type). A milestone becomes a plain draft or issue.
@@ -380,10 +384,20 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 
 - A local task is deleted at once with its subtasks and comments, and a local project with everything in it (nothing is queued in the outbox).
 - Before deleting, the content is written to `backups/desk-deleted.jsonl`. If it cannot be written, nothing is deleted.
-- The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Delete lines have `(enter restores)`; pressing `enter` asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
+- The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Pressing `e` on a delete line asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
 - Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
 - A local project's [named views](features.md#views-of-a-local-project) are kept when it is deleted. Restored, it has the same gid, so they work as before. While it is deleted, `views list` shows "(not found)", and `views rm --project desk:… <name>` deletes them.
+
+#### Undoing a change
+
+`e` on a change's line in "⌂ Local activity" puts the values back to what they were before it, after asking. Use it when AI rewrote a description or a due date and you want the earlier one. It is in the TUI only.
+
+- What can be put back: a task's name, completion, due date, start date, assignee and description, and the text of a message you wrote in the TUI. The type, and messages by others or AI, cannot.
+- A field that changed again since is left as it is, so as not to lose the newer value. Put back the newer changes first.
+- Putting back is kept as a change too, so it can be put back in turn.
+- A task sent to Asana, or being sent, cannot be put back.
+- The earlier values are kept only in `store.db`: up to 64 KiB a change and 4 MiB in all. Long texts and old changes past that are not kept ("What it was before is not kept, so it cannot be put back"). They are not shown in `local activity`, MCP, `local export` or the record of the writes.
 
 ### Reading the local activity from outside
 
@@ -485,6 +499,7 @@ What an agent asked in a local conversation that you have not replied to yet is 
 | Incremental and full syncs, Events, Asana's 404 and 403, cleaning up projects and workspaces | Not touched |
 | Switching accounts, logging out | Not touched. Local data is not tied to an account |
 | Resetting local data (the TUI's `space i`, `asagao reset`) | Not deleted (the confirmation says "The N local-only tasks stay."). Tasks being sent come back to local |
+| Rewriting a local task's fields | The earlier values are kept, and can be put back from "⌂ Local activity" ([up to a limit](#undoing-a-change)) |
 | Deleting a local task or project | Deleted. Before deleting, it is written to `backups/desk-deleted.jsonl`, and can be restored from "⌂ Local activity" |
 | Sending is done | The description is deleted, and only the gid, name and destination stay, as a mark. Comments not sent move to the `Notes on "<name>"` memo |
 | Deleting the whole `store.db` | Deleted. Export it first with `asagao local export` |

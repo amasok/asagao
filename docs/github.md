@@ -2,7 +2,7 @@
 
 Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews`（組 github。[道具の組](mcp.md#道具の組tools)）に出ます。PR とタスクの組をまとめて読むには、CLI の `pr links`・MCP の `list_pull_request_links` を使います。
 
-- **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、ローカルのタスクから作る下書き・Issue だけです。
+- **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、ローカルのタスクから作る下書き・Issue、[Issue と PR へのコメント](#issue-と-pr-にコメントする)だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
 
 ## ログイン
@@ -205,7 +205,7 @@ TUI の詳細の「プルリクエスト」の見出しの右に、取った時�
 
 ## Projects
 
-GitHub Projects (v2) の Item（Issue・PR・下書き）を、Asana のタスクと並べて読めます。asagao から変えられるのは Item の Project のフィールド（Status・Iteration・日付・数値・テキスト）だけです（[書き込み](#書き込みフィールドを変える)）。タイトル・状態・担当・ラベル・本文・コメントは GitHub で変えてください。
+GitHub Projects (v2) の Item（Issue・PR・下書き）を、Asana のタスクと並べて読めます。asagao から変えられるのは Item の Project のフィールド（Status・Iteration・日付・数値・テキスト）だけです（[書き込み](#書き込みフィールドを変える)）。Issue と PR には[コメントも書けます](#issue-と-pr-にコメントする)。タイトル・状態・担当・ラベル・本文と、書いてあるコメントは GitHub で変えてください。
 
 ### 設定
 
@@ -231,7 +231,7 @@ PR のための権限のほかに、次が要ります。
 
 ### 読み方
 
-- TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えられるのは Item のフィールドだけです（[書き込み](#書き込みフィールドを変える)の「使えるところ」）。
+- TUI: サイドバーの最後の「◇ GitHub」の節（[TUI の「GitHub の Project」](tui.md#github-の-project)）。リストとボード、Item の詳細、`/` の検索。書き換えられるのは Item のフィールドだけで（[書き込み](#書き込みフィールドを変える)の「使えるところ」）、Issue と PR には `c` でコメントを書けます。
 - CLI: `asagao task list --where github`・`--project amasok/1`・`--group-by Status`（1 段だけ。Asana のプロジェクトのような 2 段の指定はエラー）・`asagao task show gh:PVTI_…`・`asagao project list`・`asagao project show amasok/1`（[CLI の「GitHub の Project」](cli.md#github-の-project)）。
 - MCP: `list_tasks`・`search_tasks` の `where: "github"`（`"all"` は Asana・ローカル・GitHub の全部）・`get_task`・`list_projects`・`get_project`（[MCP の「GitHub の Project」](mcp.md#github-の-project)）。
 - Item は Asana のタスクと同じ行の形で、`github` のキーに種類・repo・番号・状態・作った人・担当・ラベル・フィールドの値を持ちます。Project の日付のフィールドのうち、名前が `期日`・`締め切り`・`Due`・`Due date`・`Deadline` の最初のものを期日にします（期日の絞り込み・並べ替えが効きます）。
@@ -322,10 +322,33 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 | フィールドの変更 | 1 本の要求に 10 個まで、1 分に 60 個まで。超える分は次の回に送る（待たない） |
 | 1 回の同期 | 書き込みの要求 20 本・読む要求（送る前の読み）10 本まで |
 | 1 回にまとめて変える数 | 50 件まで、1 つの Project の中で |
-| 作るもの（下書き・Issue） | 1 分に 10 個、1 時間に 100 個まで（全部のプロセスで数える）。超える分は次の回に送る |
-| MCP | 1 つのサーバーで、1 時間にフィールドの変更 60 個・`send_to_github` 10 回まで（超えたら積まずに断る）。GitHub の行への `resolve_outbox` の `retry`・`keep_local` も、フィールドの変更なら 60 個に、作るものなら 10 回に数える |
+| 作るもの（下書き・Issue・コメント） | 1 分に 10 個、1 時間に 100 個まで（全部のプロセスで数える）。超える分は次の回に送る |
+| MCP | 1 つのサーバーで、1 時間にフィールドの変更 60 個・`send_to_github` 10 回・コメント 10 回まで（別々に数え、超えたら積まずに断る）。GitHub の行への `resolve_outbox` の `retry`・`keep_local` も、それぞれの数に入れる |
 
 上限に当たったら（403・429 の secondary rate limit）、送るのを 60 秒（`Retry-After` があればその間）休み、続けて当たるたびに倍にして 15 分まで延ばします。休んでいるあいだも変更を積むことはでき、`asagao sync` に「GitHub の上限のため、変更を送るのを 15:04 まで休みます」と出ます。
+
+### Issue と PR にコメントする
+
+同期している Project にある Issue と PR に、asagao からコメントを書けます。書くのは GitHub にログインしているあなたのコメントです。
+
+| 入り口 | 書き方 | 書けるところ |
+|---|---|---|
+| TUI | Item の上で `c`（[TUI](tui.md#github-の-project)） | Project にある Issue と PR |
+| CLI | `asagao comment add gh:PVTI_… "<文>" --dry-run` で確かめ、10 分以内に同じ引数で `--dry-run` を外す（[CLI](cli.md#github-の-project)） | そのうち、設定 `[github] repos` にあるリポジトリのもの |
+| MCP | `add_comment` を `dry_run: true` で呼び、返った `confirm` を付けて呼ぶ（[MCP](mcp.md#github-の-issue-と-pr-にコメントする)） | 同上 |
+
+```sh
+asagao comment add gh:PVTI_lADOAbc "手元でも再現しました" --dry-run   # 行き先・本文の全部・だれに見えるか
+asagao comment add gh:PVTI_lADOAbc "手元でも再現しました"             # 同じ引数で送る
+```
+
+- **取り消せません。** その Issue や PR を見られる人の全員に見え、`@名前` と書いた人に知らせが届きます。送ったコメントを直す・消すのは GitHub でします。送る前なら、未送信の変更から取り消せます（TUI の「未送信」の `d`、`asagao outbox discard`）。
+- CLI は、人が打つときも `--dry-run` が先です。1 回の dry run で送れるのは 1 回で、文か行き先が変わったらやり直します。`--confirm` は使いません。
+- 下書きには書けません（Issue にすると書けます）。コメントは 60,000 文字までで、空の文・制御文字・見えない文字は断ります。
+- Project を変える権利は要りません。要るのは、そのリポジトリの Issue や PR にコメントを書く権限です（classic PAT は `repo`、公開のリポジトリだけなら `public_repo`。`token = "gh"` で足りなければ `gh auth refresh -s repo`）。足りないときは、そのコメントだけが失敗になり、フィールドの変更は送り続けます。
+- agent（CLI の `cli:agent`・MCP）が書いたコメントの末尾には[署名](#印と署名)が付きます。設定 `[write] agent_comment_footer` の 1 行は使いません。
+- AI の書き込みに承認を必須にしていれば（`[write] approval = "required"`）、agent のコメントは承認待ちに積まれます。利用者は行き先と本文の全部を見て、本文を書き換えてから承認できます（行き先は変えられません）。
+- 送り方・上限・休みはフィールドの変更と同じです。送れたか分からないときは、二重に書かないように GitHub を探してから送ります（[送れたか分からないとき](#送れたか分からないとき)）。
 
 ### ローカルのタスクを送る
 
@@ -348,9 +371,10 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 
 #### 印と署名
 
-- 本文の末尾に、照合のための見えない印 `<!-- asagao:send:<22 字> -->` を付けます。GitHub の表示には出ませんが、編集の画面では見えます。消しても困るのは、送れたか分からないときの照合だけです。
+- 下書き・Issue の本文とコメントの末尾に、照合のための見えない印 `<!-- asagao:send:<22 字> -->` を付けます。GitHub の表示には出ませんが、編集の画面では見えます。消しても困るのは、送れたか分からないときの照合だけです。
 - メモに `<!-- asagao:send:` と書いてあっても、送る前に取り除きます（照合をだまさないため）。メモの制御文字（改行・タブを除く）と、文字の向きを変える制御文字も取り除きます。
 - agent（CLI の `cli:agent`・MCP）が送ったときは、印の前に ``— asagao から `mcp:claude-code` が作成`` を付けます。GitHub では利用者が作ったように見えるので、ほかの人に agent のものと分かるようにするためです。名前は英数字と `._-` だけを残して 64 字で切り、コードスパンに入れます。
+- 署名を隠してしまう本文は、agent からは送れません。閉じていないコードの囲み（```` ``` ````）、閉じていない HTML のタグ、HTML のコメント、`<style>` などのタグがあると断ります（メモ・サブタスクの名前・コメントのどれでも）。囲みとタグを閉じるか、`` ` `` で囲んで文字として書けば送れます。人が書いたものと、人が承認の画面で書き換えた本文は断りません。
 
 #### 送れたか分からないとき
 
@@ -358,6 +382,7 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 
 - 下書き: Project の Item を後ろから、印のある自分の下書きを探します。
 - Issue: そのリポジトリの自分の Issue を新しい順に、印のあるものを探します。送った時刻（GitHub の時計）の 2 分前より古いところまで来たら探し切ったとします。
+- コメント: その Issue・PR の自分のコメントを新しい順に、印のあるものを探します。
 - 見つかった: それを送ったものとします。同じ印のものが 2 つ以上あれば、いちばん古いものを採り、ほかを「GitHub で消してください」と知らせます（`asagao sync`・CLI・MCP の `warnings`）。
 - 見つからなかった: 最後に送ってから 1 分たっていれば、もう一度作ります。
 - 探し切れなかった: 次の同期で続きから探します。
@@ -368,7 +393,8 @@ GitHub には、点数とは別に、書き込みの速さの上限（secondary 
 - MCP の `send_to_github`（組 github）は、先に `dry_run: true` で呼んで返った確認札（`confirm`）が要ります（10 分で切れ、1 回使えば消え、送る中身が変わると使えません）。1 つのサーバーで 1 時間に 10 回まで。[MCP](mcp.md#send_to_github)。
 - CLI を agent が動かすとき（`cli:agent`）は、同じ引数の `--dry-run` を 10 分以内に先に実行していなければ断ります（dry-run は 1 回の送信に使えます）。[agent から使う](agents.md#github-に送る)。
 - CLI の dry run の決まりは、agent の誤操作を防ぐためのもので、守りではありません（書き手が `cli:agent` かは `CLAUDECODE` などの環境変数で決めるので、それを消せば外れます）。
-- どちらも、送るかどうかを確かめるのは Claude Code の許可（毎回の確認）です。`send_to_github` と `asagao task send` は許可リストに入れないでください。`asagao hook allow-local-only` も `send_to_github` を許可しません。
+- コメント（`add_comment`・`asagao comment add` に `gh:` の id）も dry run が先です（[Issue と PR にコメントする](#issue-と-pr-にコメントする)）。
+- どれも、送るかどうかを確かめるのは Claude Code の許可（毎回の確認）です。`send_to_github`・`add_comment` と `asagao task send`・`asagao comment add` は許可リストに入れないでください。`asagao hook allow-local-only` も、GitHub に書く呼び出しは許可しません。
 
 ### 本物の GitHub で確かめたこと
 
