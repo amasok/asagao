@@ -19,7 +19,9 @@ type fakeSend struct {
 	issues map[string][]fakeMade
 	repos  map[string]ghmodel.Repo
 	added  map[string]string // an issue → its item
-	n      int
+	// comments are those on an issue, in the order they were updated.
+	comments map[string][]fakeMade
+	n        int
 	// lose: the next requests of an operation ("draft", "issue", "add") do it and lose the
 	// answer; fail: they fail without doing it (the error given).
 	lose map[string]int
@@ -49,7 +51,7 @@ func (f *fakeClient) sends() *fakeSend {
 	if f.send == nil {
 		f.send = &fakeSend{clock: func() time.Time { return t0 }, drafts: map[string][]fakeMade{}, issues: map[string][]fakeMade{},
 			repos: map[string]ghmodel.Repo{"amasok/asagao": {ID: "R_asagao", IssuesEnabled: true}}, added: map[string]string{},
-			lose: map[string]int{}, fail: map[string][]error{}}
+			comments: map[string][]fakeMade{}, lose: map[string]int{}, fail: map[string][]error{}}
 	}
 	return f.send
 }
@@ -125,6 +127,43 @@ func (f *fakeClient) CreateIssue(ctx context.Context, repo, title, body string) 
 		return ghmodel.Made{}, lostErr
 	}
 	return ghmodel.Made{ID: m.id, Number: m.number, Date: s.clock()}, nil
+}
+
+func (f *fakeClient) AddComment(ctx context.Context, subject, body string) (ghmodel.Made, error) {
+	if err := f.next("comment " + subject); err != nil {
+		return ghmodel.Made{}, err
+	}
+	failed, lost := f.outcome("comment")
+	if failed != nil {
+		return ghmodel.Made{}, failed
+	}
+	s := f.sends()
+	f.mu.Lock()
+	s.n++
+	m := fakeMade{id: fmt.Sprintf("IC_%d", s.n), body: body, creator: f.viewer.ID, at: s.clock()}
+	s.comments[subject] = append(s.comments[subject], m)
+	f.mu.Unlock()
+	if lost {
+		return ghmodel.Made{}, lostErr
+	}
+	return ghmodel.Made{ID: m.id, Date: s.clock()}, nil
+}
+
+func (f *fakeClient) FindComments(ctx context.Context, subject, marker, after string) (ghmodel.FoundPage, error) {
+	if err := f.next("find comments " + subject + " " + after); err != nil {
+		return ghmodel.FoundPage{}, err
+	}
+	if failed, _ := f.outcome("find comments"); failed != nil {
+		return ghmodel.FoundPage{}, failed
+	}
+	s := f.sends()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := page(s.comments[subject], after, 50, func(m fakeMade) bool {
+		return m.creator == f.viewer.ID && strings.HasSuffix(strings.TrimSpace(m.body), marker)
+	})
+	p.Date = s.clock()
+	return p, nil
 }
 
 func (f *fakeClient) AddToProject(ctx context.Context, project, content string) (ghmodel.Made, error) {

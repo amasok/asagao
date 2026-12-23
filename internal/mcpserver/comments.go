@@ -12,6 +12,10 @@ import (
 )
 
 func (s *Server) addComment(ctx context.Context, _ *mcp.CallToolRequest, in AddCommentInput) (*mcp.CallToolResult, WriteOutput, error) {
+	if app.OnGitHub(in.GID) { // Issue #327
+		out, err := s.addGitHubComment(ctx, in)
+		return nil, out, err
+	}
 	out, err := s.commentWrite(ctx, "add_comment", app.CommentOp{Op: app.CommentOpAdd, GID: in.GID, MD: in.Text}, in.DryRun, in.Confirm)
 	if err != nil || in.DryRun {
 		return nil, out, err

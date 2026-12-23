@@ -231,14 +231,14 @@ func TestApprovalCreateShowsLocal(t *testing.T) {
 		"local:a": {Assignee: desk.AssigneeMe, AssigneeBy: "mcp:x", DependenciesSent: []readmodel.ApprovalLocalDep{{Seq: 2, Name: "テストを足す"}}},
 	}}
 	op := outbox.Op{Kind: outbox.KindCreateTask, TaskGID: "local:a", Payload: map[string]any{"name": "API を直す"}}
-	s := ansi.Strip(strings.Join(h.m.genericLines(v, op), "\n"))
+	s := ansi.Strip(strings.Join(h.m.genericLines(v, op, 100), "\n"))
 	for _, want := range []string{"担当: @自分←AI (Asana には送りません)", "前提: → [2] テストを足す"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, s)
 		}
 	}
 	op.TaskGID = "local:b"
-	if s := ansi.Strip(strings.Join(h.m.genericLines(v, op), "\n")); strings.Contains(s, "担当") {
+	if s := ansi.Strip(strings.Join(h.m.genericLines(v, op, 100), "\n")); strings.Contains(s, "担当") {
 		t.Errorf("another create:\n%s", s)
 	}
 }

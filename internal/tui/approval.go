@@ -1421,7 +1421,7 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 	case formBody:
 		out = append(out, m.bodyLines(v, i, e, inner)...)
 	default:
-		out = append(out, m.genericLines(v, op)...)
+		out = append(out, m.genericLines(v, op, inner)...)
 	}
 	if edited { // the agent's values of what was changed
 		out = append(out, m.agentLines(v, e, inner)...)
@@ -1676,9 +1676,15 @@ func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inn
 
 // genericLines are an entry of a kind of its own: what it does, and every item of its
 // payload (an attachment: where it was taken from, its size and SHA-256).
-func (m *Model) genericLines(v *approvalView, op outbox.Op) []string {
+func (m *Model) genericLines(v *approvalView, op outbox.Op, inner int) []string {
 	l := m.lang
 	out := []string{one(format.DescribeChange(l, op)), m.st.dim.Render(tApvKind.F(l, one(string(op.Kind))))}
+	if op.Kind == outbox.KindGitHubAddComment { // where it goes, who sees it, all of its text (Issue #327)
+		out = append(out, m.st.today.Render(app.GitHubCommentNotify(l, "")))
+		op = outbox.ShownOp(op)
+		body, _ := op.Payload["body"].(string)
+		out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(body), inner)...)
+	}
 	if op.Kind == outbox.KindUploadAttachment {
 		p, _ := outbox.BestEffortPayload[outbox.UploadAttachment](op)
 		sha := p.SHA256
@@ -1698,7 +1704,7 @@ func (m *Model) genericLines(v *approvalView, op outbox.Op) []string {
 	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {
-		if created != nil && slices.Contains(app.CreateApprovalKeys, k) {
+		if created != nil && slices.Contains(app.CreateApprovalKeys, k) || k == "body" && op.Kind == outbox.KindGitHubAddComment { // (above)
 			continue
 		}
 		keys = append(keys, k)

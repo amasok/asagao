@@ -100,11 +100,12 @@ func (s *sender) checkApproved(ctx context.Context, op outbox.Op) (bool, error) 
 	}
 }
 
-// pushWritten are the keys of a create's payload the push writes as it sends it (store's
-// BeginGitHubCreate, SetGitHubCreateLook): GitHub's time of its first send, and where it
-// looked for it after an answer was lost. They are not what the user approved.
+// pushWritten are the keys of a create's (or a comment's) payload the push writes as it
+// sends it (store's BeginGitHubCreate, SetGitHubCreateLook): GitHub's time of its first
+// send, and where it looked for it after an answer was lost. They are not what the user
+// approved.
 func pushWritten(op outbox.Op) []string {
-	if isCreate(op.Kind) {
+	if isCreate(op.Kind) || isComment(op.Kind) {
 		return []string{"server_at", "cursor", "seen"}
 	}
 	return nil

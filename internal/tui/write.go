@@ -61,6 +61,9 @@ type promptState struct {
 	ghField   readmodel.GitHubFieldValue
 	ghBulk    bool
 	ghSkipped int
+	// promptComment on an item of GitHub: where it goes ("owner/name#12") and the item's
+	// type (ghcomment.go)
+	ghTo, ghType string
 	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
 	anchorGID string
 	// promptAsk: what is asked about, as it was chosen when the prompt opened (tab switches

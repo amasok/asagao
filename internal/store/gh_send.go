@@ -341,6 +341,10 @@ func isGitHubCreate(k Kind) bool {
 	return k == outbox.KindGitHubCreateDraft || k == outbox.KindGitHubCreateIssue
 }
 
+// isGitHubMarked reports whether what k makes is found again by the marker its body ends
+// with: a create, or a comment.
+func isGitHubMarked(k Kind) bool { return isGitHubCreate(k) || k == outbox.KindGitHubAddComment }
+
 // isGitHubSend reports whether k is one of a desk task's send to GitHub.
 func isGitHubSend(k Kind) bool { return isGitHubCreate(k) || k == outbox.KindGitHubAddToProject }
 
@@ -358,8 +362,21 @@ func (s *Store) BeginGitHubCreate(ctx context.Context, id int64, serverAt, now t
 		if err != nil {
 			return err
 		}
-		if op.Place != outbox.PlaceGitHub || op.State != OpPending || !isGitHubSend(op.Kind) {
+		if op.Place != outbox.PlaceGitHub || op.State != OpPending || !isGitHubSend(op.Kind) && !isGitHubMarked(op.Kind) {
 			return nil
+		}
+		if op.Kind == outbox.KindGitHubAddComment {
+			p, err := outbox.PayloadOf[outbox.GitHubAddComment](*op)
+			if err != nil {
+				return err
+			}
+			if p.ServerAt == "" && op.SentAt == "" && !serverAt.IsZero() { // not known: none (looked for to the end)
+				p.ServerAt = serverAt.UTC().Format(time.RFC3339)
+			}
+			p.Cursor, p.Seen = "", 0
+			if err := savePayload(ctx, tx, op, p); err != nil {
+				return err
+			}
 		}
 		if isGitHubCreate(op.Kind) {
 			p, err := outbox.PayloadOf[outbox.GitHubCreate](*op)
@@ -385,13 +402,21 @@ func (s *Store) BeginGitHubCreate(ctx context.Context, id int64, serverAt, now t
 	return begun, err
 }
 
-// SetGitHubCreateLook records how far the look for create id's marker got (cursor, and how
-// many were looked at), for the next send to go on from.
+// SetGitHubCreateLook records how far the look for the marker of create (or comment) id got
+// (cursor, and how many were looked at), for the next send to go on from.
 func (s *Store) SetGitHubCreateLook(ctx context.Context, id int64, cursor string, seen int) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		op, err := getOpTx(ctx, tx, id)
-		if err != nil || op.Place != outbox.PlaceGitHub || !isGitHubCreate(op.Kind) || op.State != OpPending {
+		if err != nil || op.Place != outbox.PlaceGitHub || !isGitHubMarked(op.Kind) || op.State != OpPending {
 			return err
+		}
+		if op.Kind == outbox.KindGitHubAddComment {
+			p, err := outbox.PayloadOf[outbox.GitHubAddComment](*op)
+			if err != nil {
+				return err
+			}
+			p.Cursor, p.Seen = cursor, seen
+			return savePayload(ctx, tx, op, p)
 		}
 		p, err := outbox.PayloadOf[outbox.GitHubCreate](*op)
 		if err != nil {

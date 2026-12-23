@@ -401,7 +401,11 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 		se.Seq = e.Op.ApprovalSeq
 		se.Group = one(strings.Join(rec.Edits.GroupsOf(e.Op.ApprovalSeq), ", "))
 		if rec.Edits.ChangedEntry(e.Op.ApprovalSeq) {
-			se.Edited, se.Agent = true, p.agent(rec.Edits.Entries[strconv.Itoa(e.Op.ApprovalSeq)].AgentAfter)
+			after := rec.Edits.Entries[strconv.Itoa(e.Op.ApprovalSeq)].AgentAfter
+			if body, ok := after["body"].(string); ok && e.Op.Kind == outbox.KindGitHubAddComment { // without its marker
+				after = map[string]any{"body": outbox.GitHubEditableBody(body, outbox.FieldStr(e.Op, "marker"))}
+			}
+			se.Edited, se.Agent = true, p.agent(after)
 		}
 		out.Entries = append(out.Entries, se)
 		switch {
@@ -546,6 +550,14 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 		if op.Kind == outbox.KindUploadAttachment {
 			a, _ := outbox.BestEffortPayload[outbox.UploadAttachment](op)
 			out.Attached = tAttachment.F(p.lang, one(a.Source), one(a.Size), one(a.SHA256))
+		}
+		if op.Kind == outbox.KindGitHubAddComment { // where it goes, all of its text (Issue #327)
+			op = outbox.ShownOp(op)
+			body, _ := op.Payload["body"].(string)
+			vb := format.Visible(body)
+			out.Body, out.Notifies = &vb, true
+			out.Items = p.items(op, []string{"body"})
+			break
 		}
 		if op.Kind == outbox.KindCreateTask { // its type and custom fields by name (#280)
 			for _, it := range app.ApprovalCreateItems(p.lang, op, p.names) {

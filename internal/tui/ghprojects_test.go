@@ -217,8 +217,8 @@ func TestGitHubProjectGroupByIterationAndNone(t *testing.T) {
 	}
 }
 
-// Every key that would change something says GitHub is only read and changes nothing:
-// neither Asana's outbox nor the local-only data.
+// Every key that would change something but c (ghcomment_test.go) says GitHub is only read
+// and changes nothing: neither Asana's outbox nor the local-only data.
 func TestGitHubKeysChangeNothing(t *testing.T) {
 	h, st, _ := newGitHubHarness(t, 180, 40)
 	ctx := context.Background()
@@ -227,7 +227,7 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openGitHubProject("amasok/1")
-	writes := []string{"x", "e", "c", "C", "a", "S", "m", "@", "~", "E", "V", "J", "K", "*", "T"}
+	writes := []string{"x", "e", "C", "a", "S", "m", "@", "~", "E", "V", "J", "K", "*", "T"}
 	menu := []string{"d", "u", "t", "$", "L", "w", "P", "D", "p", "Z", "A", "h", "n", "K", "J", "H", "G", "S", "O", "U", "W", "#", "M", "X", "F", "&"}
 	try := func(where string) {
 		for _, k := range writes {

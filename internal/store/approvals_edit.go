@@ -435,6 +435,8 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 	var later []Op
 	var err error
 	switch op.Kind {
+	case outbox.KindGitHubAddComment: // its own text: no later entry changes it
+		return nil
 	case OpAddComment, OpUpdateStory:
 		story := ""
 		if op.Kind == OpAddComment {

@@ -94,6 +94,8 @@ var (
 	tGitHubSaidAlready = i18n.New("%s はもう %s です", "%s is %s already")
 	tGitHubSaidCleared = i18n.New("%s を消しました", "Cleared %s")
 	tGitHubSaidSet     = i18n.New("%s を %s にしました", "Set %s to %s")
+	tGitHubSaidComment = i18n.New("%s にコメントしました", "Commented on %s")
+	tGitHubCanTalk     = i18n.New("。%s でコメントを書けます", "; %s comments on it")
 	tGitHubSending     = i18n.New("GitHub に送ります", "sending to GitHub")
 	tGitHubSendLater   = i18n.New("次の同期で GitHub に送ります", "sent to GitHub at the next sync")
 )

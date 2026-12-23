@@ -6,6 +6,12 @@ import "github.com/amasok/asagao/internal/i18n"
 // requests, the connection), in both languages (Issue #184).
 var (
 	tGitHubNotAnItem     = i18n.New("GitHub の Project の Item (gh:PVTI_…) だけを変えられます", "only an item of a GitHub Project (gh:PVTI_…) can be changed")
+	tGitHubCommentItem   = i18n.New("GitHub でコメントを書けるのは、Project の Issue と PR (gh:PVTI_…) だけです", "only an issue or a pull request of a GitHub Project (gh:PVTI_…) can be commented on")
+	tGitHubCommentHides  = i18n.New("このままだと、末尾に付く署名が隠れます。閉じていないコードの囲み (```) と HTML のタグを閉じ、HTML のコメントと <style> などのタグは消すか ` で囲んでください", "the signature at the end could be hidden: close what is left open (a ``` code fence, an HTML element), and take out HTML comments and elements such as <style>, or write them as code")
+	tGitHubCommentMoved  = i18n.New("コメントの行き先が %s から %s に変わりました。開き直して書いてください", "where the comment goes changed from %s to %s; open it again and write there")
+	tGitHubCommentSeen   = i18n.New("この Issue を見られる人の全員に見えます。@名前 と書いた人に知らせが届きます", "Everyone who can see this issue sees it. People written as @name are notified")
+	tGitHubCommentSeenPR = i18n.New("この PR を見られる人の全員に見えます。@名前 と書いた人に知らせが届きます", "Everyone who can see this pull request sees it. People written as @name are notified")
+	tGitHubCommentSeenIt = i18n.New("この Issue か PR を見られる人の全員に見えます。@名前 と書いた人に知らせが届きます", "Everyone who can see this issue or pull request sees it. People written as @name are notified")
 	tGitHubReadOnly      = i18n.New("この Project を変える権利がありません (読み取りだけです)", "you have no right to change this Project (it is read-only)")
 	tGitHubNotSynced     = i18n.New("GitHub と一度同期してから変えてください", "sync with GitHub once before changing it")
 	tGitHubTooMany       = i18n.New("GitHub のフィールドは 1 回に %d 件まで、1 つの Project の中で変えられます", "up to %d of GitHub's fields can be changed at once, within one Project")
