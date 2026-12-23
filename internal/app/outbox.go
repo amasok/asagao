@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -27,6 +26,11 @@ type OutboxStore interface {
 	ResolveKeepLocal(ctx context.Context, id int64) error
 	RetryOp(ctx context.Context, id int64) error
 	DiscardOp(ctx context.Context, id int64) error
+	// The same of the entry shown, compared with it in the transaction that resolves it
+	// (changed: it is not that one any more, nothing was done).
+	KeepLocalShown(ctx context.Context, shown outbox.Op) (changed bool, err error)
+	RetryShown(ctx context.Context, shown outbox.Op) (changed bool, err error)
+	DiscardShown(ctx context.Context, shown outbox.Op) (changed bool, err error)
 	PendingDiscards(ctx context.Context) ([]readmodel.Discard, error)
 	MarkDiscardsNotified(ctx context.Context, ids []int64) error
 }
@@ -102,74 +106,74 @@ type Resolution struct {
 // discarded line (user_discarded), a retry or keep_local a queued line, by the entry point
 // of ctx; one that says no tool (the TUI) gets resolve_outbox.
 func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction) (Resolution, error) {
-	if who, ok := audit.WhoFrom(ctx); ok && who.Tool == "" {
-		who.Tool = audit.ToolResolveOutbox
-		ctx = audit.WithWho(ctx, who)
-	}
 	op, err := o.Store.GetOp(ctx, id)
 	if err != nil {
 		return Resolution{}, err
 	}
-	r := Resolution{Op: *op, Action: action}
-	if op.State == outbox.StateSending { // Push has it now; the store would refuse too
-		return r, fmt.Errorf("#%d: %w", op.ID, readmodel.ErrOpSending)
-	}
-	switch action {
-	case KeepLocal:
-		if op.State != outbox.StateConflict {
-			return r, &StateError{op.ID, op.State, action}
-		}
-		r.Push = true
-		return r, o.Store.ResolveKeepLocal(ctx, op.ID)
-	case Retry:
-		if op.State != outbox.StateFailed {
-			return r, &StateError{op.ID, op.State, action}
-		}
-		r.Push = true
-		return r, o.Store.RetryOp(ctx, op.ID)
-	case KeepRemote, Discard:
-		if action == KeepRemote && op.State != outbox.StateConflict {
-			return r, &StateError{op.ID, op.State, action}
-		}
-		if err := o.Store.DiscardOp(ctx, op.ID); err != nil {
-			return r, err
-		}
-		r.RefreshGID = refreshTarget(*op)
-		return r, nil
-	}
-	_, err = ParseResolveAction(string(action))
+	r, _, err := resolve(ctx, *op, action, resolveBy{
+		keepLocal: func(ctx context.Context) (bool, error) { return false, o.Store.ResolveKeepLocal(ctx, id) },
+		retry:     func(ctx context.Context) (bool, error) { return false, o.Store.RetryOp(ctx, id) },
+		discard:   func(ctx context.Context) (bool, error) { return false, o.Store.DiscardOp(ctx, id) },
+	})
 	return r, err
 }
 
 // ResolveShown is Resolve of the change shown, only while it is as it was on the screen:
 // else (changed) nothing is done, and it is to be read again. A conflict whose value in
-// Asana changed again is not overwritten by a yes to the one before.
+// Asana changed again, even just now, is not overwritten by a yes to the one before: the
+// store compares it in the transaction that resolves it.
 func (o *Outbox) ResolveShown(ctx context.Context, shown outbox.Op, action ResolveAction) (r Resolution, changed bool, err error) {
-	op, err := o.Store.GetOp(ctx, shown.ID)
-	if errors.Is(err, readmodel.ErrNotFound) {
-		return Resolution{}, true, nil
-	}
-	if err != nil {
-		return Resolution{}, false, err
-	}
-	if op.State != outbox.StateSending && !sameOp(*op, shown) { // (one being sent is refused with its reason)
-		return Resolution{}, true, nil
-	}
-	r, err = o.Resolve(ctx, shown.ID, action)
-	return r, false, err
+	return resolve(ctx, shown, action, resolveBy{
+		keepLocal: func(ctx context.Context) (bool, error) { return o.Store.KeepLocalShown(ctx, shown) },
+		retry:     func(ctx context.Context) (bool, error) { return o.Store.RetryShown(ctx, shown) },
+		discard:   func(ctx context.Context) (bool, error) { return o.Store.DiscardShown(ctx, shown) },
+	})
 }
 
-// sameOp reports whether a and b hold the same change in the same state.
-func sameOp(a, b outbox.Op) bool {
-	enc := func(op outbox.Op) string {
-		b, err := json.Marshal([]any{op.Kind, op.TaskGID, op.State, op.Verify, op.Payload, op.Base, op.Conflict})
-		if err != nil {
-			return ""
-		}
-		return string(b)
+// resolveBy is what the store does for each action, and whether it found another change
+// than the one shown.
+type resolveBy struct {
+	keepLocal, retry, discard func(context.Context) (changed bool, err error)
+}
+
+// resolve does action to op by by, when its state takes it.
+func resolve(ctx context.Context, op outbox.Op, action ResolveAction, by resolveBy) (r Resolution, changed bool, err error) {
+	if who, ok := audit.WhoFrom(ctx); ok && who.Tool == "" {
+		who.Tool = audit.ToolResolveOutbox
+		ctx = audit.WithWho(ctx, who)
 	}
-	x := enc(a)
-	return x != "" && x == enc(b)
+	r = Resolution{Op: op, Action: action}
+	if op.State == outbox.StateSending { // Push has it now; the store would refuse too
+		return r, false, fmt.Errorf("#%d: %w", op.ID, readmodel.ErrOpSending)
+	}
+	wrong := &StateError{op.ID, op.State, action}
+	switch action {
+	case KeepLocal:
+		if op.State != outbox.StateConflict {
+			return r, false, wrong
+		}
+		r.Push = true
+		changed, err = by.keepLocal(ctx)
+	case Retry:
+		if op.State != outbox.StateFailed {
+			return r, false, wrong
+		}
+		r.Push = true
+		changed, err = by.retry(ctx)
+	case KeepRemote, Discard:
+		if action == KeepRemote && op.State != outbox.StateConflict {
+			return r, false, wrong
+		}
+		if changed, err = by.discard(ctx); err == nil {
+			r.RefreshGID = refreshTarget(op)
+		}
+	default:
+		_, err = ParseResolveAction(string(action))
+	}
+	if changed {
+		return Resolution{}, true, err
+	}
+	return r, false, err
 }
 
 // OutboxEditStore is the store's part of writing another value in an unsent change: its

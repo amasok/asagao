@@ -529,7 +529,18 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.closePrompt() // a bulk date prompt is cancelled too
 		return m, nil
-	case "tab":
+	case "tab", "shift+tab":
+		if m.askWin != nil && m.prompt.mode == promptAsk { // (what the window shows: askverbs.go)
+			d := 1
+			if msg.String() == "shift+tab" {
+				d = -1
+			}
+			m.turnAskScope(d)
+			return m, nil
+		}
+		if msg.String() == "shift+tab" {
+			break
+		}
 		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
 			m.switchAppendSeparator()
 			return m, nil

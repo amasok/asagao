@@ -26,6 +26,9 @@ const (
 	screenBoard                        // the board (board.go)
 	screenTimeline                     // the timeline (timeline.go)
 	screenCalendar                     // the calendar (calendar.go)
+	screenProposals                    // the proposals of an answer (proposals.go)
+	screenChatList                     // the conversations with the agent (chatlist.go)
+	screenActivity                     // ローカルの動き (activityverbs.go)
 
 	screenEnd // (how many)
 )
@@ -81,6 +84,8 @@ const (
 	cmdCardLeft      = ":card_left"
 	cmdCardRight     = ":card_right"
 	cmdToday         = ":today"
+	cmdFull          = ":full"
+	cmdFind          = ":find"
 )
 
 // screenKey is one command of a screen: its name (for the help) and its keys in classic,
@@ -162,14 +167,35 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdCloseScreen, label: tCmdCloseScreen, classic: []string{";"}, verbs: []string{"esc"}},
 	},
 	screenAsk: {
-		{command: cmdPageDown, label: tCmdPageDown, classic: []string{"space"}},
+		{command: cmdPageDown, label: tCmdPageDown, classic: []string{"space"}, verbs: []string{}, moved: "ctrl+f"},
+		{command: cmdProposals, label: tCmdProposals, classic: []string{"p"}, verbs: []string{"enter"}, moved: "enter"},
+		{command: cmdAskOn, label: tCmdAskOn, classic: []string{"a"}, verbs: []string{"@"}, moved: "@"},
+		{command: cmdNewChat, label: tCmdNewChat, classic: []string{"n"}, verbs: []string{}, moved: "@"},
 		{command: cmdPrevious, label: tCmdTurns, classic: []string{"["}},
 		{command: cmdNext, label: tCmdTurns, classic: []string{"]"}},
-		{command: cmdPutLocal, label: tCmdPutLocal, classic: []string{"d"}},
-		{command: cmdProposals, label: tCmdProposals, classic: []string{"p"}},
-		{command: cmdAskOn, label: tCmdAskOn, classic: []string{"a"}},
-		{command: cmdNewChat, label: tCmdNewChat, classic: []string{"n"}},
-		{command: cmdChats, label: tCmdChats, classic: []string{"l"}},
+		{command: cmdOut, label: tCmdCopyAnswer, verbs: []string{"o"}},
+		{command: cmdPutLocal, label: tCmdPutLocal, classic: []string{"d"}, verbs: []string{"m"}, moved: "m"},
+		{command: cmdChats, label: tCmdChats, classic: []string{"l"}, verbs: []string{"tab"}, moved: "tab"},
+		{command: cmdMore, label: tCmdMoreHere, verbs: []string{"space"}},
+	},
+	screenProposals: {
+		{command: cmdApprove, label: tCmdAccept, classic: []string{"enter"}, verbs: []string{"a"}, moved: "a"},
+		{command: cmdEdit, label: tCmdFixProposal, classic: []string{"e"}},
+		{command: cmdDiscard, label: tCmdDropProp, verbs: []string{"d"}},
+		{command: cmdPick, label: tCmdMarkProp, classic: []string{"space"}, verbs: []string{"V"}, moved: "V"},
+		{command: cmdPickAll, label: tCmdMarkProps, classic: []string{"A"}, verbs: []string{"*"}, moved: "*"},
+		{command: cmdFull, label: tCmdFullProp, classic: []string{"v"}, verbs: []string{"enter"}, moved: "enter"},
+	},
+	screenChatList: {
+		{command: cmdFind, label: tCmdFindChat, verbs: []string{"/"}},
+		{command: cmdDiscard, label: tCmdDeleteChat, classic: []string{"x"}, verbs: []string{"d"}, moved: "d"},
+		{command: cmdOtherTab, label: tCmdChatTabs, classic: []string{"tab"}},
+	},
+	screenActivity: { // (classic has enter alone)
+		{command: cmdComment, label: tCmdReplyHere, verbs: []string{"c"}},
+		{command: cmdEdit, label: tCmdPutBack, verbs: []string{"e"}},
+		{command: cmdWaive, label: tCmdSeen, verbs: []string{"x"}},
+		{command: cmdOut, label: tCmdOut, verbs: []string{"o"}},
 	},
 	screenBoard: {
 		{command: cmdNarrower, label: tCmdColumnWidth, classic: []string{"{"}},

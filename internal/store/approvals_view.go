@@ -3,7 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"encoding/json"
+	"slices"
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -51,7 +52,7 @@ func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.Approv
 	if err != nil {
 		return nil, err
 	}
-	if err := s.describeApprovals(ctx, items); err != nil {
+	if err := describeApprovals(ctx, s.db, items); err != nil {
 		return nil, err
 	}
 	if all {
@@ -75,7 +76,7 @@ func (s *Store) ListBuildFailedApprovals(ctx context.Context) ([]readmodel.Appro
 	if err != nil {
 		return nil, err
 	}
-	if err := s.describeApprovals(ctx, items); err != nil {
+	if err := describeApprovals(ctx, s.db, items); err != nil {
 		return nil, err
 	}
 	return items, s.nameScopes(ctx, items)
@@ -83,13 +84,40 @@ func (s *Store) ListBuildFailedApprovals(ctx context.Context) ([]readmodel.Appro
 
 // describeApprovals puts in items what each changes, for the TUI's list: the name Asana has
 // of the first thing, how many others, its project and how many fields.
-func (s *Store) describeApprovals(ctx context.Context, items []readmodel.ApprovalItem) error {
+//
+// It reads everything of all of them at once: the TUI reads the list again at every change,
+// and the number of queries must not grow with the approvals.
+func describeApprovals(ctx context.Context, q dbQuerier, items []readmodel.ApprovalItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	js, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	all, err := opsWhere(ctx, q, nil, "approval_id IN (SELECT value FROM json_each(?))", string(js))
+	if err != nil {
+		return err
+	}
+	byID := map[string][]Op{}
+	for _, op := range all { // (in the order they were queued)
+		byID[op.ApprovalID] = append(byID[op.ApprovalID], op)
+	}
+	var gids []string
+	for _, ops := range byID {
+		gids = append(gids, ops[0].TaskGID)
+	}
+	names, err := asanaNamesOf(ctx, q, gids)
+	if err != nil {
+		return err
+	}
 	for i := range items {
 		it := &items[i]
-		ops, err := opsWhere(ctx, s.db, nil, "approval_id = ?", it.ID)
-		if err != nil {
-			return err
-		}
+		ops := byID[it.ID]
 		targets := map[string]bool{}
 		for _, op := range ops {
 			targets[op.TaskGID] = true
@@ -99,9 +127,8 @@ func (s *Store) describeApprovals(ctx context.Context, items []readmodel.Approva
 			continue
 		}
 		it.Others = len(targets) - 1
-		if it.Target, it.Where, err = s.asanaNameOf(ctx, ops[0]); err != nil {
-			return err
-		}
+		n := names[ops[0].TaskGID]
+		it.Target, it.Where = n.name, n.where
 	}
 	return nil
 }
@@ -118,49 +145,72 @@ func placesOf(op Op) int {
 	return max(1, len(keys))
 }
 
-// asanaNameOf is the name Asana has of what op changes (not one an entry awaiting approval
-// gives it in the cache) and a project it is in, cleaned with termsafe.
-func (s *Store) asanaNameOf(ctx context.Context, op Op) (name, where string, err error) {
-	if IsLocalGID(op.TaskGID) { // (Asana has none: the summary says it is made)
-		return "", "", nil
+// asanaName is the name Asana has of something and a project it is in.
+type asanaName struct{ name, where string }
+
+// asanaNamesOf are the names Asana has of gids (not one an entry awaiting approval gives it
+// in the cache), each with a project it is in, cleaned with termsafe. Those Asana does not
+// have are left out (the summary says they are made).
+func asanaNamesOf(ctx context.Context, q dbQuerier, gids []string) (map[string]asanaName, error) {
+	gids = slices.DeleteFunc(slices.Clone(gids), IsLocalGID)
+	if len(gids) == 0 {
+		return nil, nil
 	}
-	name = targetName(ctx, s.db, op)
-	fields, err := awaitingFields(ctx, s.db, op.TaskGID)
+	js, err := json.Marshal(gids)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	if f, ok := fields["name"]; ok {
-		name, _ = f.Base.(string)
-	} else if n, ok, err := awaitingRename(ctx, s.db, op.TaskGID); err != nil {
-		return "", "", err
-	} else if ok {
-		name = n
+	ops, err := opsWhere(ctx, q, nil, "task_gid IN (SELECT value FROM json_each(?)) AND approval_id <> '' AND state = ?",
+		string(js), outbox.StateAwaitingApproval)
+	if err != nil {
+		return nil, err
 	}
-	err = s.db.QueryRowContext(ctx, `SELECT p.name FROM task_memberships m JOIN projects p ON p.gid = m.project_gid
-		WHERE m.task_gid = ? ORDER BY p.name LIMIT 1`, op.TaskGID).Scan(&where)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
+	awaited := map[string][]Op{}
+	for _, op := range ops { // (in the order they were queued)
+		awaited[op.TaskGID] = append(awaited[op.TaskGID], op)
 	}
-	return termsafe.String(name), termsafe.String(where), err
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT g.value, COALESCE((SELECT name FROM tasks WHERE gid = g.value),
+			(SELECT name FROM sections WHERE gid = g.value), (SELECT name FROM projects WHERE gid = g.value), ''),
+		COALESCE((SELECT p.name FROM task_memberships m JOIN projects p ON p.gid = m.project_gid
+			WHERE m.task_gid = g.value ORDER BY p.name LIMIT 1), '')
+		FROM json_each(?) g`, string(js))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]asanaName{}
+	for rows.Next() {
+		var g string
+		var n asanaName
+		if err := rows.Scan(&g, &n.name, &n.where); err != nil {
+			return nil, err
+		}
+		if f, ok := fieldsAwaited(awaited[g])["name"]; ok {
+			n.name, _ = f.Base.(string)
+		} else if was, ok := renameAwaited(awaited[g]); ok {
+			n.name = was
+		}
+		out[g] = asanaName{name: termsafe.String(n.name), where: termsafe.String(n.where)}
+	}
+	return out, rows.Err()
 }
 
-// awaitingRename is the name that gid (a section: not a task, awaitingFields) had before the
-// entries awaiting approval that rename it: the oldest one's base (ok false: none).
-func awaitingRename(ctx context.Context, q dbQuerier, gid string) (name string, ok bool, err error) {
-	ops, err := opsWhere(ctx, q, nil, "task_gid = ? AND approval_id <> '' AND state = ? AND kind NOT IN (?, ?)",
-		gid, outbox.StateAwaitingApproval, OpUpdateTask, OpSetCustomField)
-	if err != nil {
-		return "", false, err
-	}
+// renameAwaited is the name something that is no task (a section: a task's is one of its
+// fields, fieldsAwaited) had before the entries ops, awaiting approval, that rename it: the
+// oldest one's base (ok false: none).
+func renameAwaited(ops []Op) (name string, ok bool) {
 	for _, op := range ops { // (in the order they were queued)
+		if op.Kind == OpUpdateTask || op.Kind == OpSetCustomField {
+			continue
+		}
 		if _, renames := outbox.PayloadFields(op)["name"]; !renames {
 			continue
 		}
 		if n, ok := op.Base["name"].(string); ok {
-			return n, true, nil
+			return n, true
 		}
 	}
-	return "", false, nil
+	return "", false
 }
 
 // ApprovalOutside returns what is not approval id's but would go with it when it is
@@ -306,6 +356,12 @@ func awaitingFields(ctx context.Context, q dbQuerier, gid string) (map[string]re
 	if err != nil || len(ops) == 0 {
 		return nil, err
 	}
+	return fieldsAwaited(ops), nil
+}
+
+// fieldsAwaited is awaitingFields of a task's entries awaiting approval, in the order they
+// were queued.
+func fieldsAwaited(ops []Op) map[string]readmodel.AwaitingField {
 	out := map[string]readmodel.AwaitingField{}
 	add := func(key string, f readmodel.AwaitingField) {
 		if _, ok := out[key]; !ok { // (opsWhere is in the order they were queued)
@@ -328,7 +384,7 @@ func awaitingFields(ctx context.Context, q dbQuerier, gid string) (map[string]re
 				Base: normalizeCFValue(op.Base["value"]), Display: display})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // userBase is, for a write of the user (the TUI, the CLI with approval off) of task gid,

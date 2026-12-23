@@ -163,6 +163,27 @@ func TestHash(t *testing.T) {
 	}
 }
 
+func TestWithoutBlock(t *testing.T) {
+	one := `{"kind":"subtask","name":"案"}`
+	open, other := "```"+BlockName+"\n", "```sh\nls\n```\n"
+	for name, c := range map[string][2]string{
+		"no block":           {"- a\n- b", "- a\n- b"},
+		"the block":          {"答え\n\n" + open + one + "\n```\n", "答え"},
+		"text after it":      {"前\n" + open + one + "\n```\n後", "前\n後"},
+		"left open":          {"前\n" + open + one, "前"},
+		"another beside it":  {other + open + one + "\n```\n", strings.TrimSuffix(other, "\n")},
+		"only the last":      {open + one + "\n```\n" + open + one + "\n```", strings.TrimSuffix(open+one+"\n```\n", "\n")},
+		"a line not read":    {"前\n" + open + one + "\n隠した文\n```", "前\n" + open + one + "\n隠した文\n```"},
+		"an unknown kind":    {open + one + "\n" + `{"kind":"run","name":"x"}` + "\n```", open + one + "\n" + `{"kind":"run","name":"x"}` + "\n```"},
+		"an empty block":     {"前\n" + open + "```", "前\n" + open + "```"},
+		"a memo with a text": {open + `{"kind":"memo","text":"m"}` + "\n```", ""},
+	} {
+		if got := WithoutBlock(c[0]); got != c[1] {
+			t.Errorf("%s: %q, want %q", name, got, c[1])
+		}
+	}
+}
+
 func TestIsGID(t *testing.T) {
 	for s, want := range map[string]bool{
 		"1201234567890": true, "desk:8f3a1c0e5b7d2a94": true, "": false, "desk:8F3A1C0E5B7D2A94": false,

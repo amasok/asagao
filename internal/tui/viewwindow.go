@@ -156,7 +156,7 @@ func (m *Model) showWindowRows() []windowRow {
 		lines.value, lines.act = yes(m.board.lines, tShowOneLine, tShowCards), (*Model).toggleBoardCards
 	case m.shownMode() != viewList:
 		lines.why, lines.act = tShowListBoard.In(l), nil
-	case m.currentScope().kind.deskList():
+	case m.currentScope().kind.deskList() && !m.activityListed():
 		lines.why, lines.act = tMoreOff.In(l), nil
 	}
 	rows = append(rows, group, fields, lines, rule)

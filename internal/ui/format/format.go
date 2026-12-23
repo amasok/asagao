@@ -286,6 +286,48 @@ func ConflictValues(l i18n.Lang, op outbox.Op) []ConflictValue {
 	return vs
 }
 
+// conflictBefore is how many runes ConflictValuesApart keeps before where two values differ.
+const conflictBefore = 64
+
+// ConflictValuesApart is ConflictValues with the difference in sight: two values that are
+// the same for longer than ConflictValues gives start (after …) a little before where they
+// differ. It reads the values whole: for a question asked once, not for what is drawn every
+// frame.
+func ConflictValuesApart(l i18n.Lang, op outbox.Op) []ConflictValue {
+	vs := conflictValues(l, op)
+	for i, v := range vs {
+		mine, theirs := apart(v.Mine, v.Theirs)
+		vs[i] = ConflictValue{Label: safeLine(v.Label), Mine: safeLine(mine), Theirs: safeLine(theirs),
+			Where: v.Where, Note: safeLine(v.Note)}
+	}
+	return vs
+}
+
+// apart are a and b as they are when they differ within half of ConflictValueMax runes, else
+// from conflictBefore runes before where they differ, … before them.
+func apart(a, b string) (string, string) {
+	if a == b {
+		return a, b
+	}
+	var starts [conflictBefore]int // where the last runes both have start
+	n, at := 0, 0
+	for at < len(a) && at < len(b) {
+		ra, size := utf8.DecodeRuneInString(a[at:])
+		rb, sizeB := utf8.DecodeRuneInString(b[at:])
+		if ra != rb || size != sizeB {
+			break
+		}
+		starts[n%conflictBefore] = at
+		n++
+		at += size
+	}
+	if n <= ConflictValueMax/2 {
+		return a, b
+	}
+	from := starts[n%conflictBefore] // (the oldest one kept)
+	return "…" + a[from:], "…" + b[from:]
+}
+
 // clipRunes is s cut at n runes, reading no more of it.
 func clipRunes(s string, n int) string {
 	i := 0

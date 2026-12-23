@@ -72,7 +72,6 @@ var (
 	tApvPlusHead       = i18n.New("足す欄・変更を選ぶ", "choose a field or a change to add")
 	tApvPlusField      = i18n.New("(欄)", "(field)")
 	tApvPlusRow        = i18n.New("(行)", "(change)")
-	tApvPickNone       = i18n.New("(なし)", "(none)")
 	tApvPickLocal      = i18n.New("[%d] %s (この承認で作る)", "[%d] %s (created by this approval)")
 	tApvPickLoading    = i18n.New("読み込んでいます…", "Loading…")
 	tApvPickEmpty      = i18n.New("選べるものがありません", "nothing to choose")

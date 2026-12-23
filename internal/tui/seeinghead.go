@@ -20,6 +20,8 @@ func (m *Model) headName() string {
 	switch {
 	case m.showing(overlayWaiting):
 		return m.waitingHeadName()
+	case m.chatScreen(): // (boards 7-2, 7-3 and 7-5)
+		return m.chatHeadName()
 	case m.nameInHeader(): // (the task shown over the whole screen: boards 2-3 and 9-4)
 		return m.detailHeadName()
 	case m.showing(overlayGoals):
@@ -85,7 +87,7 @@ func (m *Model) headGroup() string {
 // headWords are the header's words after the name: the filter, the form, what narrows the
 // tasks and what is marked.
 func (m *Model) headWords() []string {
-	if m.showing(overlayGoals) || m.showing(overlayWaiting) {
+	if m.showing(overlayGoals) || m.showing(overlayWaiting) || m.chatScreen() {
 		return nil
 	}
 	if m.nameInHeader() {
@@ -127,6 +129,14 @@ func (m *Model) headWords() []string {
 	}
 	if m.inboxListed() && m.inboxUnread > 0 {
 		say(dim, tInboxUnreadHead.F(l, m.inboxUnread))
+	}
+	if m.activityListed() { // (board 9-1)
+		if n := m.deskUnread(); n > 0 {
+			say(dim, tActsUnseen.N(l, n, n))
+		}
+		if s := m.activityWords(); s != "" {
+			say(chip, " "+s+" ")
+		}
 	}
 	if n := m.markCount(); n > 0 {
 		say(m.st.today, tHeadMarked.N(l, n, n))

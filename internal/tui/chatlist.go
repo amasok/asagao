@@ -32,12 +32,15 @@ type chatListScreen struct {
 	cursor, top   int
 	confirm       bool // x was pressed: y deletes the conversation under the cursor
 	err           error
+	// query narrows the list (verbs: /), finding while it is typed.
+	query   string
+	finding bool
 }
 
 // openChatList opens the list of the conversations: target's ("" all of them), from the
 // conversation's screen when fromAsk.
 func (m *Model) openChatList(target string, fromAsk bool) tea.Cmd {
-	m.chatList = chatListScreen{target: target, all: target == "", fromAsk: fromAsk}
+	m.chatList = chatListScreen{target: target, all: target == "" || m.verbs(), fromAsk: fromAsk}
 	m.loadChatList()
 	m.openOverlay(overlayChatList)
 	return nil
@@ -55,7 +58,7 @@ func (m *Model) loadChatList() {
 		if v.target != "" && c.TargetGID == v.target {
 			v.nTarget++
 		}
-		if v.all || c.TargetGID == v.target {
+		if (v.all || c.TargetGID == v.target) && m.chatMatches(c) {
 			v.items = append(v.items, c)
 		}
 	}
@@ -73,11 +76,7 @@ func (m *Model) handleChatListKey(key string) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "esc", "q":
-		m.closeOverlay(overlayChatList)
-		if v.fromAsk && m.askView.phase == askAnswered {
-			m.openOverlay(overlayAsk)
-		}
-		m.chatList = chatListScreen{}
+		m.closeChatList()
 	case "j", "down":
 		v.cursor = min(v.cursor+1, max(0, len(v.items)-1))
 	case "k", "up":
@@ -104,6 +103,16 @@ func (m *Model) handleChatListKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// closeChatList closes the list, back to the conversation it was opened from.
+func (m *Model) closeChatList() {
+	m.closeOverlay(overlayChatList)
+	if m.chatList.fromAsk && m.askView.phase == askAnswered {
+		m.openOverlay(overlayAsk)
+		m.countChats()
+	}
+	m.chatList = chatListScreen{}
+}
+
 // deleteChat deletes conversation id, and closes the conversation's screen when it shows
 // it (nothing of it is left to go back to).
 func (m *Model) deleteChat(id string) {
@@ -128,14 +137,18 @@ func (m *Model) openChat(id string) tea.Cmd {
 		m.loadChatList()
 		return nil
 	}
-	scope, err := app.ParseAskScope(ch.Scope)
-	if err != nil {
-		m.status = tChatListError.F(m.lang, errText(m.lang, err))
-		return nil
+	scope := app.AskScopeMarked // (never read from outside: ParseAskScope refuses it)
+	if ch.Scope != string(app.AskScopeMarked) {
+		if scope, err = app.ParseAskScope(ch.Scope); err != nil {
+			m.status = tChatListError.F(m.lang, errText(m.lang, err))
+			return nil
+		}
 	}
 	t := askTarget{scope: scope}
 	name := desk.OneLine(ch.TargetName)
-	if scope == app.AskScopeProject {
+	if scope == app.AskScopeMarked {
+		t.marked, t.markedName, t.fixed = ch.MarkedGIDs, name, true
+	} else if scope == app.AskScopeProject {
 		t.project, t.projectName, t.fixed = ch.TargetGID, name, true
 		for _, s := range m.scopes {
 			if s.kind == scopeProject && s.project == ch.TargetGID && s.name != "" {
@@ -152,6 +165,7 @@ func (m *Model) openChat(id string) tea.Cmd {
 	m.stopAsk()
 	m.askView = askScreen{phase: askAnswered, seq: m.askView.seq + 1, target: t}
 	m.showChat(ch)
+	m.countChats()
 	m.chatList = chatListScreen{}
 	m.openOverlay(overlayAsk)
 	return nil
@@ -160,6 +174,9 @@ func (m *Model) openChat(id string) tea.Cmd {
 // chatListFooter are the keys of the list for the footer.
 func (m *Model) chatListFooter() [][2]string {
 	l, v := m.lang, &m.chatList
+	if m.verbs() {
+		return m.chatListVerbsFooter()
+	}
 	if v.confirm {
 		return [][2]string{{"y", tFootDelete.In(l)}, {"n", tFootBack.In(l)}}
 	}
@@ -174,6 +191,9 @@ func (m *Model) chatListFooter() [][2]string {
 }
 
 func (m *Model) renderChatList(w, h int) string {
+	if m.verbs() {
+		return m.renderChatListVerbs(w, h)
+	}
 	inner, l, v := max(10, w-4), m.lang, &m.chatList
 	title := tChatListTitleAll.F(l, v.nAll)
 	if v.target != "" {
@@ -214,7 +234,7 @@ func (m *Model) renderChatList(w, h int) string {
 func (m *Model) chatListRow(c readmodel.AgentChatSummary) string {
 	l := m.lang
 	scope, err := app.ParseAskScope(c.Scope)
-	word := oneline.String(c.Scope)
+	word := chatScopeName(l, c)
 	if err == nil {
 		word = askScopeWord(l, scope)
 	}

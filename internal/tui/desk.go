@@ -146,6 +146,9 @@ func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
 		return m.onRevs(msg), true
 	case deskTargetMsg:
 		return m.goToDeskTarget(msg), true
+	case activitySideMsg: // (activityverbs.go)
+		m.onActivitySide(msg)
+		return nil, true
 	}
 	return nil, false
 }
@@ -345,9 +348,10 @@ func (m *Model) expireDeskNotice() {
 	m.desk.notice = ""
 }
 
-// markDeskSeen marks the activity seen while 手元の動き is open (kept with the layout).
+// markDeskSeen marks the activity seen while 手元の動き is open (kept with the layout). In
+// verbs only x does (markActivitySeen).
 func (m *Model) markDeskSeen() tea.Cmd {
-	if m.currentScope().kind != scopeDeskActivity {
+	if m.verbs() || m.currentScope().kind != scopeDeskActivity {
 		return nil
 	}
 	if newest := m.newestDeskActivity(); newest > m.desk.seen {
@@ -683,6 +687,9 @@ func (m *Model) openDeskActivity() tea.Cmd {
 		return nil
 	}
 	act := *a
+	if m.activityListed() {
+		return m.openActivity(act)
+	}
 	if deskRestorable(act.Action) {
 		return m.restoreDeskDeleted(act)
 	}

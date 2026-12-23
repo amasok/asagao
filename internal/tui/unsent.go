@@ -300,8 +300,9 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	// The values shorter and shorter, until the question can be read whole: a long one (a
 	// description) must not keep it from opening. What is lost is never cut.
 	inner := max(1, m.windowSize(confirmWidth, m.bodyHeight()).w-4)
+	vs := m.shownValues(format.ConflictValuesApart(l, op))
 	for _, valW := range []int{inner * 2, inner, inner / 2, 12} {
-		m.waiting.ask.lines = m.resolveLines(op, action, max(4, valW))
+		m.waiting.ask.lines = m.resolveLines(op, action, vs, max(4, valW))
 		if m.askFits() {
 			break
 		}
@@ -309,15 +310,15 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	return nil
 }
 
-// resolveLines are the lines of askResolve, each value at most valW wide: from a little
-// before where the two differ.
-func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, valW int) []string {
+// resolveLines are the lines of askResolve, each of the values vs at most valW wide: from a
+// little before where the two differ.
+func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, vs []unsentValue, valW int) []string {
 	short := func(s string) string { return ansi.Truncate(s, valW, "…") }
 	lines := []string{"  " + short(m.unsentName(op))}
 	if action == app.Discard {
 		lines = append(lines, "  "+short(m.unsentWhat(op)))
 	} else {
-		for _, v := range m.unsentValues(op) {
+		for _, v := range vs {
 			if v.note != "" {
 				lines = append(lines, "  "+m.st.dim.Render(v.note))
 				continue
@@ -818,8 +819,13 @@ type unsentValue struct {
 
 // unsentValues are the values of op in conflict.
 func (m *Model) unsentValues(op outbox.Op) []unsentValue {
+	return m.shownValues(format.ConflictValues(m.lang, op))
+}
+
+// shownValues are vs as the tab shows them.
+func (m *Model) shownValues(vs []format.ConflictValue) []unsentValue {
 	var out []unsentValue
-	for _, v := range format.ConflictValues(m.lang, op) {
+	for _, v := range vs {
 		u := unsentValue{label: one(v.Label), whereName: v.Where, note: one(v.Note)}
 		show := func(raw string) (string, string) {
 			if _, err := time.Parse(time.DateOnly, raw); err == nil {

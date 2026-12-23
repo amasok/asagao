@@ -68,6 +68,9 @@ var screenTitles = map[screenID]i18n.Text{
 	screenBoard:        tScreenBoard,
 	screenTimeline:     tScreenTimeline,
 	screenCalendar:     tScreenCalendar,
+	screenProposals:    tScreenProps,
+	screenChatList:     tScreenChats,
+	screenActivity:     tScreenActs,
 }
 
 var (

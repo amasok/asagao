@@ -138,7 +138,7 @@ func (m *Model) actionTable() []action {
 		{id: "send_to_asana", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActSendToAsana.In(l), ctx: ctxTask | ctxSidebar, ready: (*Model).deskReadyToSend, run: (*Model).startDeskSend},
 		{id: "copy_to_local", key: "^", shortcut: []string{"~"}, group: groupTask, label: tActCopyToLocal.In(l), ctx: ctxTask, needTask: true, ready: (*Model).deskReadyToCopy, run: (*Model).startDeskCopy},
 		// . : ask the agent of [agent] about the task (ask.go)
-		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask | ctxSidebar, needTask: true, noTask: (*Model).askReadyInSidebar, ready: (*Model).askReady, run: (*Model).startAskPrompt},
+		{id: "ask_agent", key: ".", group: groupTask, label: tActAskAgent.In(l), ctx: ctxTask | ctxSidebar, needTask: true, bulk: m.verbs(), noTask: (*Model).askWithoutTask, ready: (*Model).askReady, run: (*Model).startAskPrompt},
 		{id: "time", key: "h", group: groupTask, label: tActTime.In(l), ctx: ctxTask, needTask: true, plan: plan.TimeTracking, run: (*Model).openTimeEntries},
 		{id: "attach", key: "A", group: groupTask, label: tActAttach.In(l), ctx: ctxTask, needTask: true, run: (*Model).startAttach},
 		{id: "images", key: "i", shortcut: []string{"i"}, group: groupTask, label: tActImages.In(l), ctx: ctxTask, needTask: true, run: (*Model).viewImages},
@@ -408,6 +408,9 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 		if slices.Contains(a.shortcut, key) {
 			return m.runAction(a), true
 		}
+	}
+	if cmd, ok := m.activityKey(key); ok { // (activityverbs.go)
+		return cmd, true
 	}
 	if msg := m.inboxHiddenKey(key); msg != "" { // the task's, not the notification's (inboxverbs.go)
 		m.status = msg

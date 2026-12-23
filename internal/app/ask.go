@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
@@ -54,9 +55,21 @@ const (
 	AskScopeTask    AskScope = "task"
 	AskScopeTree    AskScope = "tree"
 	AskScopeProject AskScope = "project"
+	// AskScopeMarked is the tasks AskInput.Marked (ask_marked.go): the TUI's only.
+	AskScopeMarked AskScope = readmodel.AgentChatMarked
 )
 
-// ParseAskScope is the scope named s ("" is AskScopeTask); an error for any other name.
+// askScopeOf is the scope of in: a name of ParseAskScope, or AskScopeMarked for the agent
+// of [agent].
+func askScopeOf(in AskInput) (AskScope, error) {
+	if in.Scope == AskScopeMarked && in.For == AskForCommand {
+		return AskScopeMarked, nil
+	}
+	return ParseAskScope(string(in.Scope))
+}
+
+// ParseAskScope is the scope named s ("" is AskScopeTask); an error for any other name,
+// AskScopeMarked too (the CLI and MCP have no marks, and do not take it).
 func ParseAskScope(s string) (AskScope, error) {
 	switch sc := AskScope(strings.TrimSpace(s)); sc {
 	case "", AskScopeTask:
@@ -106,6 +119,9 @@ type AskInput struct {
 	// a name) of AskScopeProject; Task is not read then.
 	Scope   AskScope
 	Project string
+	// Marked are the tasks of AskScopeMarked, at most agentchat.MaxMarked, in the order
+	// their text is written.
+	Marked []string
 	// Now is when the question is asked, for the recently completed tasks of a project
 	// (zero: the clock's time).
 	Now time.Time
@@ -166,12 +182,15 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 	if err != nil {
 		return AskResult{}, err
 	}
-	scope, err := ParseAskScope(string(in.Scope))
+	scope, err := askScopeOf(in)
 	if err != nil {
 		return AskResult{}, err
 	}
-	if scope == AskScopeProject {
+	switch scope {
+	case AskScopeProject:
 		return q.askProject(ctx, l, in, question)
+	case AskScopeMarked:
+		return q.askMarked(ctx, l, in, question)
 	}
 	if isGitHubID(in.Task) {
 		return AskResult{}, ErrAskGitHub
@@ -219,9 +238,15 @@ func (q Query) AskText(ctx context.Context, l i18n.Lang, in AskInput) (AskResult
 // a name names), read before the text is put together: to find the conversation to go on
 // with (Issue #262, `--chat last`). Its errors are AskText's.
 func (q Query) AskTarget(ctx context.Context, in AskInput) (string, error) {
-	scope, err := ParseAskScope(string(in.Scope))
+	scope, err := askScopeOf(in)
 	if err != nil {
 		return "", err
+	}
+	if scope == AskScopeMarked {
+		if _, err := checkMarked(in.Marked); err != nil {
+			return "", err
+		}
+		return agentchat.MarkedTarget(in.Marked), nil
 	}
 	if scope == AskScopeProject {
 		arg := strings.TrimSpace(in.Project)
@@ -263,12 +288,6 @@ func askText(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in A
 // task's section. The tree is cut after the comments and before the description
 // (design.md 3 章 tree の削る順).
 func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, in AskInput, nonce string, tree *askList) string {
-	md := func(html, plain string) string {
-		if d.Place == gid.PlaceDesk || in.Markdown == nil { // a local-only task's text is Markdown already
-			return plain
-		}
-		return in.Markdown(html, plain)
-	}
 	w := askWordsIn(askLang(l, in))
 	marker := "ASAGAO-TASK-" + nonce
 	var head strings.Builder
@@ -287,7 +306,19 @@ func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, 
 		fmt.Fprintf(&head, w.headings, question, hist, marker)
 	}
 	tail := marker + ">>>\n"
+	return head.String() + askTaskBody(w, d, parent, in, tree, MaxAskText-head.Len()-len(tail)) + tail
+}
 
+// askTaskBody is what the text says of task d, within limit bytes: the oldest comments are
+// left out first, then the tree (nil: none), then the description is cut, and at last the
+// whole.
+func askTaskBody(w askWords, d, parent *readmodel.TaskDetail, in AskInput, tree *askList, limit int) string {
+	md := func(html, plain string) string {
+		if d.Place == gid.PlaceDesk || in.Markdown == nil { // a local-only task's text is Markdown already
+			return plain
+		}
+		return in.Markdown(html, plain)
+	}
 	info := askInfo(d, w)
 	desc := strings.TrimSpace(md(d.HTMLNotes, d.Notes))
 	rest := askRest(d, parent, md, w, tree == nil) // the tree lists the subtasks itself
@@ -309,7 +340,6 @@ func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, 
 	}
 	build := func(desc string, kept []string, omitted int) string {
 		var b strings.Builder
-		b.WriteString(head.String())
 		b.WriteString(info)
 		b.WriteString(w.desc)
 		if desc == "" {
@@ -328,48 +358,43 @@ func askTextWith(l i18n.Lang, d, parent *readmodel.TaskDetail, question string, 
 			}
 		}
 		b.WriteString(extra)
-		b.WriteString(tail)
 		return b.String()
 	}
 
 	// The oldest comments go first.
 	full := build(desc, comments, 0)
-	if len(full) <= MaxAskText {
+	if len(full) <= limit {
 		return full
 	}
-	over := len(full) - MaxAskText + len(fmt.Sprintf(w.omitted, len(comments)))
+	over := len(full) - limit + len(fmt.Sprintf(w.omitted, len(comments)))
 	omitted := 0
 	for omitted < len(comments) && over > 0 {
 		over -= len(comments[omitted])
 		omitted++
 	}
-	if s := build(desc, comments[omitted:], omitted); len(s) <= MaxAskText {
+	if s := build(desc, comments[omitted:], omitted); len(s) <= limit {
 		return s
 	}
 	// Then the tree, in its own order (askList.fit).
 	if tree != nil {
 		extra = ""
 		base := build(desc, nil, len(comments))
-		extra = tree.fit(MaxAskText - len(base))
-		if s := build(desc, nil, len(comments)); len(s) <= MaxAskText {
+		extra = tree.fit(limit - len(base))
+		if s := build(desc, nil, len(comments)); len(s) <= limit {
 			return s
 		}
 	}
 	// Then the description is cut.
 	cutNote := w.descCut
-	if base := build("", nil, len(comments)); len(base)+len(cutNote) < MaxAskText {
-		cut := cutBytes(desc, MaxAskText-len(base)-len(cutNote)-1) + cutNote
-		if s := build(cut, nil, len(comments)); len(s) <= MaxAskText {
+	if base := build("", nil, len(comments)); len(base)+len(cutNote) < limit {
+		cut := cutBytes(desc, limit-len(base)-len(cutNote)-1) + cutNote
+		if s := build(cut, nil, len(comments)); len(s) <= limit {
 			return s
 		}
 	}
 	// At last the task's section itself (a list of subtasks too long, say).
 	s := build("", nil, len(comments))
-	sectionNote := w.sectionCut
-	h := head.String()
-	body := s[len(h) : len(s)-len(tail)]
-	keep := MaxAskText - len(h) - len(tail) - len(sectionNote)
-	return h + cutBytes(body, max(keep, 0)) + sectionNote + tail
+	return cutBytes(s, max(limit-len(w.sectionCut), 0)) + w.sectionCut
 }
 
 // askInfo is the first lines of the task's section: its name, gid and where it is.
@@ -529,13 +554,15 @@ func askProposals(l i18n.Lang, in AskInput) string {
 		}
 		return tAskProposalsMCPWrite.In(l)
 	}
-	scope, _ := ParseAskScope(string(in.Scope))
+	scope, _ := askScopeOf(in)
 	section, parent, target := tAskSectionMaterial.In(l), tAskProposalsTaskDefault.In(l), tAskProposalsTaskDefault.In(l)
 	switch scope {
 	case AskScopeTask:
 		section = tAskSectionTask.In(l)
 	case AskScopeProject:
 		parent, target = tAskProposalsProjParent.In(l), tAskProposalsProjTarget.In(l)
+	case AskScopeMarked: // no task is the default one
+		parent, target = tAskProposalsMarked.In(l), tAskProposalsMarked.In(l)
 	}
 	return tAskProposals.F(l, section) + tAskProposalsForm.F(l, parent, target)
 }
