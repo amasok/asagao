@@ -127,6 +127,7 @@ var (
 	tOrderInProject     = i18n.New("プロジェクトの一覧で動かせます", "move it in its project's list")
 	tOrderTop           = i18n.New("いちばん上です", "It is at the top")
 	tOrderBottom        = i18n.New("いちばん下です", "It is at the bottom")
+	tOrderBelowUnknown  = i18n.New("場所の分からないタスクより下へは動かせません", "It cannot go below the tasks whose place is not known")
 	tOrderChanged       = i18n.New("並びが変わったので、やめました", "The order changed meanwhile, so it was not moved")
 	tOrderMoved         = i18n.New("「%s」を動かしました", "Moved \"%s\"")
 	tFootSettle         = i18n.New("決める", "set")

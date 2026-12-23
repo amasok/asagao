@@ -19,9 +19,16 @@ import (
 type taskMove struct {
 	project, section string
 	gid, name        string
+	kind             orderKind
 	orig             []string // every task of the section as the cache has them
-	from             []string // those of its kind, as they were
+	from             []string // those it moves among (sectionGIDs), as they were
 	order            []string // and as they are shown
+}
+
+// unchanged reports whether rows, just read, have the section as it was.
+func (mv *taskMove) unchanged(rows []row) bool {
+	all, same := sectionGIDs(rows, mv.section, mv.kind)
+	return slices.Equal(all, mv.orig) && slices.Equal(same, mv.from)
 }
 
 // orderKind is among which tasks one moves.
@@ -57,15 +64,17 @@ func sectionSpan(rows []row, section string) (start, end int) {
 }
 
 // sectionGIDs are the tasks of section in rows, without the subtasks opened under them: all
-// of them, and those of kind.
+// of them, and those of kind whose place is known. One whose place is not known is listed
+// last wherever Asana has it, so nothing is put next to it.
 func sectionGIDs(rows []row, section string, kind orderKind) (all, same []string) {
+	unknown := func(ms readmodel.MembershipView) bool { return ms.SectionGID == section && ms.OrderUnknown }
 	start, end := sectionSpan(rows, section)
 	for _, r := range rows[start:end] {
 		if r.task == nil || r.depth > 0 {
 			continue
 		}
 		all = append(all, r.task.GID)
-		if orderKindOf(r.task) == kind {
+		if orderKindOf(r.task) == kind && !slices.ContainsFunc(r.task.Memberships, unknown) {
 			same = append(same, r.task.GID)
 		}
 	}
@@ -184,7 +193,7 @@ func (m *Model) startTaskMove(by int) tea.Cmd {
 	all, same := sectionGIDs(m.list.all, section, orderKindOf(&t))
 	m.act = nil
 	m.taskMove = &taskMove{project: sc.project, section: section, gid: t.GID, name: one(t.Name),
-		orig: all, from: same, order: slices.Clone(same)}
+		kind: orderKindOf(&t), orig: all, from: same, order: slices.Clone(same)}
 	if by != 0 {
 		m.stepTask(by)
 	}
@@ -223,6 +232,12 @@ func (m *Model) stepTask(by int) {
 		return
 	case j >= len(mv.order):
 		m.status = tOrderBottom.In(m.lang)
+		if mv.kind == orderAsana && slices.ContainsFunc(m.list.all, func(r row) bool {
+			return r.task != nil && r.depth == 0 && orderKindOf(r.task) == orderAsana &&
+				slices.Contains(mv.orig, r.task.GID) && !slices.Contains(mv.from, r.task.GID)
+		}) {
+			m.status = tOrderBelowUnknown.In(m.lang)
+		}
 		return
 	}
 	mv.order[i], mv.order[j] = mv.order[j], mv.order[i]
@@ -271,7 +286,7 @@ func (m *Model) writeTaskOrder(mv *taskMove) tea.Cmd {
 		if err != nil {
 			return taskOrderMsg{err: err}
 		}
-		if all, _ := sectionGIDs(rows, mv.section, orderNone); !slices.Equal(all, mv.orig) {
+		if !mv.unchanged(rows) {
 			return taskOrderMsg{}
 		}
 		if _, err := sections.MoveAt(ctx, mv.gid, mv.project, mv.section, pos); err != nil {
@@ -297,8 +312,7 @@ func (m *Model) keepTaskMove(rows []row) []row {
 	if mv == nil {
 		return rows
 	}
-	all, _ := sectionGIDs(rows, mv.section, orderNone)
-	if m.currentProject() != mv.project || m.sectionsNotGroups() || m.list.grouping.Nested() || !slices.Equal(all, mv.orig) {
+	if m.currentProject() != mv.project || m.sectionsNotGroups() || m.list.grouping.Nested() || !mv.unchanged(rows) {
 		m.taskMove = nil
 		m.status = tOrderChanged.In(m.lang)
 		return rows

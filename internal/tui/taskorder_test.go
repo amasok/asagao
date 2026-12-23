@@ -250,6 +250,86 @@ func TestTaskOrderReload(t *testing.T) {
 	}
 }
 
+// A task whose place is not known is listed last wherever Asana has it: nothing is put
+// after it, neither one just made nor an old completed one.
+func TestTaskOrderNotPastUnknown(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		filter filterMode
+		order  []string
+		make   bool
+		shown  string
+	}{
+		"just made": {filterOpen, []string{"login", "top", "done", "phone", "last"}, true, "login top phone last local:"},
+		"completed": {filterAll, []string{"login", "top", "phone", "last"}, false, "login top phone last done"},
+	} {
+		st := orderStore(t)
+		setOrder(t, st, c.order...)
+		if c.make {
+			if _, err := st.CreateTaskLocal(context.Background(), store.NewTask{Name: "作ったばかり", ProjectGID: "web", SectionGID: "doing"}, boardNow); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := verbsOver(t, st, Deps{})
+		h.m.list.filter = c.filter
+		h.run(h.m.loadTasks())
+		if got := h.inSection("doing"); !strings.HasPrefix(got, c.shown) {
+			t.Fatalf("%s: listed %s", name, got)
+		}
+		h.m.selectInList("last")
+		h.key("m", "j")
+		if h.m.status != "場所の分からないタスクより下へは動かせません" {
+			t.Errorf("%s: status %q", name, h.m.status)
+		}
+		h.key("enter")
+		if n := h.countOf(outbox.KindMoveTask); n != 0 {
+			t.Errorf("%s: %d moves", name, n)
+		}
+		h.key("m", "k", "enter") // (up among the known ones it goes)
+		if n := h.countOf(outbox.KindMoveTask); n != 1 {
+			t.Errorf("%s: k: %d moves, status %q", name, n, h.m.status)
+		}
+	}
+}
+
+// The place of a neighbor lost meanwhile ends the move, though the list looks the same.
+func TestTaskOrderPlaceLost(t *testing.T) {
+	t.Parallel()
+	st := orderStore(t)
+	h := verbsOver(t, st, Deps{})
+	h.m.selectInList("phone")
+	h.key("m", "j")
+	setOrder(t, st, "login", "top", "phone")
+	h.key("enter")
+	if h.countOf(outbox.KindMoveTask) != 0 || h.m.status != "並びが変わったので、やめました" {
+		t.Errorf("queued %v, status %q", h.queued(), h.m.status)
+	}
+}
+
+// A list that could not be read ends the move; a write refused says why and shows the
+// cache's order. While it moves, a place to open waits.
+func TestTaskOrderFails(t *testing.T) {
+	t.Parallel()
+	h := verbsOver(t, orderStore(t), Deps{})
+	h.key("m", "j")
+	if !h.m.composing() {
+		t.Error("a place to open would come in between")
+	}
+	h.send(tasksLoadedMsg{seq: h.m.list.seq, err: context.DeadlineExceeded})
+	if h.m.taskMove != nil {
+		t.Error("the move goes on without a list")
+	}
+	h.run(h.m.loadTasks())
+	h.m.selectInList("login")
+	h.key("m", "j")
+	h.m.taskMove = nil // (as enter leaves it)
+	h.send(taskOrderMsg{err: context.DeadlineExceeded})
+	h.wantOrder("not written", "login top phone last")
+	if !strings.Contains(h.m.status, context.DeadlineExceeded.Error()) {
+		t.Errorf("status %q", h.m.status)
+	}
+}
+
 // Every reason of design-330.md 3 章: the row is dim with it, and j does nothing but say it.
 func TestTaskOrderWhy(t *testing.T) {
 	t.Parallel()
@@ -273,6 +353,16 @@ func TestTaskOrderWhy(t *testing.T) {
 			h.m.list.tagFilters = []namedGID{{gid: "tag1", name: "文言"}}
 			h.run(h.m.loadTasks())
 		}, narrowed},
+		"a field": {func(h *harness) {
+			h.m.list.fieldFilters = []fieldFilter{{field: "cf-level", fieldName: "優先度", value: "高"}}
+			h.run(h.m.loadTasks())
+		}, narrowed},
+		"a local assignee": {func(h *harness) {
+			h.openTask("仕様を確かめる")
+			h.m.list.deskAssignee = "me"
+			h.run(h.m.loadTasks())
+		}, narrowed},
+		"GitHub":    {func(h *harness) { h.openGitHubProject("acme/1") }, "ここでは動かせません"},
 		"a subtask": {func(h *harness) { h.key("l"); h.selectTaskNamed("英語の画面") }, "ここでは動かせません"},
 		"a reference": {func(h *harness) {
 			h.openDeskProject("ブログ下書き")
