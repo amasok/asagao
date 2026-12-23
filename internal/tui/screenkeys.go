@@ -40,6 +40,7 @@ const (
 	cmdDiscard       = ":discard"
 	cmdRetry         = ":retry"
 	cmdGoOn          = ":go_on"
+	cmdSendAll       = ":send_all"
 	cmdOtherTab      = ":other_tab"
 	cmdPrevTab       = ":prev_tab"
 	cmdWaive         = ":waive"
@@ -102,6 +103,7 @@ type screenKey struct {
 var screenKeys = map[screenID][]screenKey{
 	screenOutbox: {
 		{command: cmdGoOn, label: tCmdGoOn, verbs: []string{"a"}},
+		{command: cmdSendAll, label: tCmdSendAll, verbs: []string{"r"}},
 		{command: cmdEdit, label: tCmdRewrite, verbs: []string{"e"}},
 		{command: cmdKeepMine, label: tCmdKeepMine, classic: []string{"l"}, verbs: []string{}, moved: "a"},
 		{command: cmdTakeAsana, label: tCmdTakeAsana, classic: []string{"s"}, verbs: []string{}, moved: "d"},

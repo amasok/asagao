@@ -210,6 +210,7 @@ type (
 	outboxLoadedMsg struct {
 		counts   outboxCounts
 		ops      []outbox.Op
+		unsent   []outbox.Op         // (unsentSend.all)
 		who      map[int64]string    // (outboxScreen.who)
 		discards []readmodel.Discard // dropped changes to announce (now marked as notified)
 		recent   []readmodel.Discard // recently dropped changes, to show in full
@@ -249,6 +250,10 @@ func (m *Model) loadOutboxOnly() tea.Cmd {
 		if err != nil {
 			return outboxLoadedMsg{err: err}
 		}
+		unsent, err := st.Outbox().Unsent(m.ctx)
+		if err != nil {
+			return outboxLoadedMsg{err: err}
+		}
 		// Changes dropped because their task was deleted in Asana are announced once
 		// (here or by the CLI); if marking fails they are announced again next time.
 		// Changes deleted by a reset are not announced: the user confirmed them and was
@@ -264,7 +269,7 @@ func (m *Model) loadOutboxOnly() tea.Cmd {
 		if err != nil {
 			discardErr = err
 		}
-		return outboxLoadedMsg{counts: c, ops: ops, who: m.conflictWho(m.ctx, st, ops), discards: discards, recent: recent, discardErr: discardErr}
+		return outboxLoadedMsg{counts: c, ops: ops, unsent: unsent, who: m.conflictWho(m.ctx, st, ops), discards: discards, recent: recent, discardErr: discardErr}
 	}
 }
 
@@ -384,6 +389,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case outboxLoadedMsg:
 		if msg.err == nil {
 			m.outbox = msg.counts
+			m.outboxView.send.all, m.outboxView.send.plan = msg.unsent, nil
 			m.setUnsent(msg.ops, msg.who)
 			m.outboxView.discards = msg.recent
 			if len(msg.discards) > 0 {
@@ -771,10 +777,11 @@ func (m *Model) outboxHeight() int { return max(1, max(3, m.height-m.headerHeigh
 // showOpCursor scrolls the overlay so that the selected entry is on screen, all its lines.
 func (m *Model) showOpCursor() {
 	line, n := m.outboxCursorLine()
+	h := max(1, m.outboxHeight()-len(m.sendPanel(max(10, m.width-4))))
 	if line < m.outboxView.top {
 		m.outboxView.top = line
-	} else if line+n > m.outboxView.top+m.outboxHeight() {
-		m.outboxView.top = max(line, line+n-m.outboxHeight())
+	} else if line+n > m.outboxView.top+h {
+		m.outboxView.top = max(line, line+n-h)
 	}
 }
 
@@ -801,13 +808,15 @@ func (m *Model) renderOutbox(w, h int) string {
 		}
 	}
 	lines := m.outboxLines(max(10, w-4))
-	visible := max(1, h-3)
+	panel := m.sendPanel(max(10, w-4)) // (what a sends first: unsentsend.go)
+	visible := max(1, h-3-len(panel))
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
 	if m.verbs() && !m.showApprovals() { // (board 6-3: no title; what asks first is said below)
 		shown := slices.Clone(lines[m.outboxView.top:min(len(lines), m.outboxView.top+visible)])
 		for len(shown) < visible {
 			shown = append(shown, "")
 		}
+		shown = append(shown, panel...)
 		if len(m.outboxView.ops) > 0 {
 			shown = append(shown, m.st.dim.Render(ansi.Truncate(tUnsentAsks.In(m.lang), max(10, w-4), "…")))
 		}

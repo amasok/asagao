@@ -980,7 +980,7 @@ func (a *app) outboxCmd() *cobra.Command {
 	fixed := func(act usecase.ResolveAction) func() (usecase.ResolveAction, error) {
 		return func() (usecase.ResolveAction, error) { return act, nil }
 	}
-	cmd.AddCommand(resolve,
+	cmd.AddCommand(a.outboxSendCmd(), resolve,
 		withOp("retry", "Send a change that failed to send again", fixed(usecase.Retry)),
 		withOp("discard", "Cancel a change not sent yet", fixed(usecase.Discard)),
 	)

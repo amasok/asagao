@@ -120,6 +120,9 @@ func (m *Model) handleUnsentVerbs(cmd string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if len(m.waiting.picked) > 0 {
+			if ids := m.toSend(); cmd == cmdGoOn && len(ids) == len(m.waiting.picked) {
+				return m.sendAlone(ids, nil), true // (nothing is overwritten: not asked)
+			}
 			m.askPicked(cmd == cmdDiscard)
 			return nil, true
 		}
@@ -145,6 +148,8 @@ func (m *Model) handleUnsentVerbs(cmd string) (tea.Cmd, bool) {
 			m.status = tUnsentWaitCheck.In(m.lang)
 			return nil, true
 		}
+		return m.sendAlone([]int64{op.ID}, nil), true
+	case cmdSendAll:
 		return m.sendUnsent(), true
 	case cmdEdit:
 		if op == nil {
@@ -186,6 +191,10 @@ type unsentDoneMsg struct {
 	github  bool
 	asana   bool
 	err     error
+	// alone: of the marked ones, those put back in the queue (requeued) and also, not sent
+	// before either, are sent, and no others.
+	alone          bool
+	requeued, also []int64
 }
 
 // resolveShown does action on the change shown.
@@ -221,6 +230,9 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 				continue
 			}
 			msg.done++
+			if r.Push {
+				msg.requeued = append(msg.requeued, op.ID)
+			}
 			switch do {
 			case app.KeepLocal:
 				msg.said = tOutboxKeptLocal.In(l)
@@ -269,6 +281,13 @@ func (m *Model) onUnsentDone(msg unsentDoneMsg) tea.Cmd {
 		m.waiting.picked = nil
 	}
 	cmds := []tea.Cmd{m.reloadShown()}
+	if msg.alone {
+		if len(msg.requeued)+len(msg.also) > 0 {
+			m.waiting.picked = nil
+			cmds = append(cmds, m.sendAlone(msg.also, msg.requeued))
+		}
+		return tea.Batch(cmds...)
+	}
 	if msg.asana {
 		cmds = append(cmds, m.requestSync())
 	}
@@ -423,23 +442,25 @@ func (m *Model) askPicked(drop bool) {
 	}
 	m.waiting.ask = &waitAsk{title: title.N(l, len(ops), len(ops)), lines: lines, do: func(m *Model) tea.Cmd {
 		var resolve []outbox.Op
-		send := false
+		var send []int64
 		for _, op := range ops {
 			if !drop && pending(op) {
-				send = true
+				send = append(send, op.ID)
 				continue
 			}
 			resolve = append(resolve, op)
 		}
-		var cmds []tea.Cmd
-		if len(resolve) > 0 {
-			cmds = append(cmds, m.resolveAll(resolve, act))
+		if drop {
+			return m.resolveAll(resolve, act)
 		}
-		if send {
-			m.waiting.picked = nil
-			cmds = append(cmds, m.sendUnsent())
+		settle := m.resolveAll(resolve, act)
+		return func() tea.Msg { // the marked ones alone are sent, once they are settled (onUnsentDone)
+			msg, ok := settle().(unsentDoneMsg)
+			if ok {
+				msg.alone, msg.also = true, send
+			}
+			return msg
 		}
-		return tea.Batch(cmds...)
 	}}
 }
 
@@ -703,6 +724,10 @@ func (m *Model) updateUnsent(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case unsentDoneMsg:
 		return m.onUnsentDone(msg), true
+	case unsentSentMsg:
+		return m.onUnsentSent(msg), true
+	case unsentSendLaterMsg:
+		return m.sendAloneNow(msg.ids, msg.requeued), true
 	case unsentOptionsMsg:
 		m.onUnsentOptions(msg)
 		return nil, true
@@ -865,7 +890,7 @@ func (m *Model) unsentWords(op outbox.Op) (goes, drops string) {
 	case outbox.StateFailed:
 		return tUnsentAgain.In(l), tUnsentCancel.In(l)
 	}
-	return tUnsentSendAll.In(l), tUnsentCancel.In(l)
+	return tUnsentSendOne.In(l), tUnsentCancel.In(l)
 }
 
 // unsentKeys are the keys of op with what each does, inner wide, on as many lines as they
@@ -1000,8 +1025,21 @@ func (m *Model) unsentFooter() [][2]string {
 	if m.waiting.edit != nil {
 		return [][2]string{{"enter", tUnsentFootEnter.In(l)}, {"esc", tPickCancel.In(l)}}
 	}
-	return [][2]string{{"a", tFootGoOn.In(l)}, {"e", tFootRewrite.In(l)}, {"d", tFootDrop.In(l)}, {"V", tFootMarkIt.In(l)},
-		{"tab", tFootWaitTabs.In(l)}, help}
+	hints := [][2]string{{"a", tFootGoOn.In(l)}}
+	if op := m.unsentOp(); op != nil && canRewrite(*op) {
+		hints = append(hints, [2]string{"e", tFootRewrite.In(l)})
+	}
+	hints = append(hints, [2]string{"d", tFootDrop.In(l)}, [2]string{"V", tFootMarkIt.In(l)})
+	if op := m.unsentOp(); op != nil && op.State == outbox.StatePending { // (it is where a sends one)
+		hints = append(hints, [2]string{"r", tFootSendAll.In(l)})
+	}
+	return append(hints, [2]string{"tab", tFootWaitTabs.In(l)}, help)
+}
+
+// canRewrite reports whether e writes another value in op (openUnsentEdit).
+func canRewrite(op outbox.Op) bool {
+	_, ok := approval.OneField(op)
+	return ok && op.State != outbox.StateSending && !op.Verify
 }
 
 // --- who changed Asana ---
