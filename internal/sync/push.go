@@ -821,9 +821,7 @@ func (s *Pusher) dropGone(ctx context.Context, op outbox.Op, cause error, st *dr
 			return ferr
 		}
 	case subject != outbox.SubjectTask && op.Kind.Known(): // a section, project, tag, ... is gone
-		var d readmodel.Discard
-		d, err = s.Store.DiscardGoneOp(ctx, op.ID, reason, now)
-		discards = []readmodel.Discard{d}
+		discards, err = s.Store.DiscardGoneOp(ctx, op.ID, reason, now)
 	default:
 		task, rerr := s.Store.RealGID(ctx, op.TaskGID)
 		if rerr != nil {
@@ -857,9 +855,7 @@ func (s *Pusher) dropGone(ctx context.Context, op outbox.Op, cause error, st *dr
 					reason = r
 				}
 			}
-			var d readmodel.Discard
-			d, err = s.Store.DiscardGoneOp(ctx, op.ID, reason, now)
-			discards = []readmodel.Discard{d}
+			discards, err = s.Store.DiscardGoneOp(ctx, op.ID, reason, now)
 		}
 	}
 	if err != nil {

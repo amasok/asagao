@@ -100,6 +100,8 @@ flowchart TD
 - Before sending, asagao checks the current value in Asana. If a field you changed was also changed to another value in Asana, the change is kept unsent as a **conflict**, and you can choose which to take (the TUI's `!` or `outbox resolve`). A change to a different field is sent as it is. The TUI's screen is in [Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts).
 - A task created offline gets a temporary ID (`local:...`), which is replaced with the real ID after it is sent.
 - For a task with changes not sent yet, the local values are shown even after a sync fetches Asana's values.
+- When you move a subtask out of its parent and then delete that parent, the delete waits until the move reaches Asana (Asana deletes the subtasks with the parent). It also waits while the move has failed or awaits approval; the reason is shown with the delete in the changes not sent yet (for an approved delete, in the list of approvals). Other changes are sent without waiting.
+  - If the move is discarded, or the new parent is gone, the subtask is back under the old parent, so the delete is withdrawn and the reason is kept in the recently dropped changes (an approval's delete is held). To delete the subtask too, delete the parent again.
 
 ### GitHub Project fields
 

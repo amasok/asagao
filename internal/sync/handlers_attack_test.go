@@ -304,8 +304,8 @@ func TestAttackHandlerFlagsMatchMain(t *testing.T) {
 		if (h.find != nil) != slices.Contains(finds, k) {
 			t.Errorf("%s find set = %v", k, h.find != nil)
 		}
-		// main's waitsForCreate special cases
-		if (h.waits != nil) != (k == outbox.KindDeleteSection || k == outbox.KindUpdateTag || k == outbox.KindDeleteTag) {
+		// main's waitsForCreate special cases, and the delete that waits for moves out (#341)
+		if (h.waits != nil) != (k == outbox.KindDeleteTask || k == outbox.KindDeleteSection || k == outbox.KindUpdateTag || k == outbox.KindDeleteTag) {
 			t.Errorf("%s waits set = %v", k, h.waits != nil)
 		}
 		// main handled a 403 specially for these three kinds only

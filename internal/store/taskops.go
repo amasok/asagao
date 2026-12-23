@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -21,10 +22,16 @@ func init() {
 		if !ok {
 			return nil
 		}
+		parent, err := realTaskGID(ctx, tx, parent) // (made offline, and created since)
+		if err != nil {
+			return err
+		}
 		if err := setParent(ctx, tx, op.TaskGID, parent); err != nil {
 			return err
 		}
-		return restoreSubtaskPosition(ctx, tx, op.TaskGID, op.Base)
+		base := maps.Clone(op.Base)
+		base["parent"] = parent
+		return restoreSubtaskPosition(ctx, tx, op.TaskGID, base)
 	})
 }
 
@@ -481,11 +488,24 @@ func requeue(ctx context.Context, tx *sql.Tx, op *Op, now time.Time) error {
 // undoSetParentsTo discards the parent changes that put a task under gid, which is going
 // away (a task never sent, discarded or dropped): the tasks go back to their parents.
 func undoSetParentsTo(ctx context.Context, tx *sql.Tx, gid string) error {
-	ops, err := opsWhere(ctx, tx, payloadIs(func(p outbox.SetParent) bool { return gid != "" && p.Parent == gid }), "kind = ?", OpSetParent)
+	if gid == "" {
+		return nil
+	}
+	ops, err := opsWhere(ctx, tx, nil, "kind = ?", OpSetParent)
 	if err != nil {
 		return err
 	}
 	for _, op := range ops {
+		p, _ := outbox.BestEffortPayload[outbox.SetParent](op)
+		if p.Parent == "" {
+			continue
+		}
+		// (the entry keeps the local gid of a parent made offline and created since)
+		if to, err := realTaskGID(ctx, tx, p.Parent); err != nil {
+			return err
+		} else if to != gid && p.Parent != gid {
+			continue
+		}
 		// (read again: discarding one may have changed or removed another)
 		op, err := getOpTx(ctx, tx, op.ID)
 		if errors.Is(err, ErrNotFound) {
@@ -496,6 +516,29 @@ func undoSetParentsTo(ctx context.Context, tx *sql.Tx, gid string) error {
 		}
 		if err := discardOpTx(ctx, tx, op); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// undoSetParentsInto is undoSetParentsTo for task gid and every subtask under it, from the
+// top: a task that goes back out of the tree keeps the changes that put others under it.
+func undoSetParentsInto(ctx context.Context, tx *sql.Tx, gid string) error {
+	done := map[string]bool{}
+	for next := gid; next != ""; {
+		done[next] = true
+		if err := undoSetParentsTo(ctx, tx, next); err != nil {
+			return err
+		}
+		tree, err := queryStrings(ctx, tx, `WITH RECURSIVE sub(gid, depth) AS (
+				SELECT ?, 0 UNION SELECT t.gid, depth + 1 FROM tasks t JOIN sub ON t.parent_gid = sub.gid WHERE depth < 100)
+			SELECT gid FROM sub ORDER BY depth, gid`, gid)
+		if err != nil {
+			return err
+		}
+		next = ""
+		if i := slices.IndexFunc(tree, func(g string) bool { return !done[g] }); i >= 0 {
+			next = tree[i]
 		}
 	}
 	return nil

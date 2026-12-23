@@ -17,7 +17,8 @@ type ApprovalItem struct {
 	State     string `json:"state"`
 	// ScopeName is the name of the workspace Scope is in the cache ("" when it is not).
 	ScopeName string `json:"scope_name,omitempty"`
-	// Reason is why it is held or failed ("" in the other states).
+	// Reason is why it is held or failed, or why a delete of one being sent waits (Issue
+	// #341); "" in the other states.
 	Reason string `json:"reason,omitempty"`
 	// WebPath is its page in asagao web (/a/<ID>, #247) while the web may approve it
 	// (awaiting approval, held, failed); "" in the other states.
