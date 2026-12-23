@@ -154,6 +154,39 @@ func TestUndoAttackEscapedSize(t *testing.T) {
 	}
 }
 
+// Under the limit as typed, over it as stored: left out.
+func TestUndoAttackEscapedJustOver(t *testing.T) {
+	e := newUndoEnv(t)
+	g := e.task(desk.NewTask{Name: "t", NotesMD: strings.Repeat(`"`, 40000)})
+	id := e.change(g, desk.TaskChanges{NotesMD: ptr("短")}, agentBy)
+	if c := e.changed(id); len(c.Fields) != 1 || !c.Fields[0].TooBig || len(e.before(id)) > desk.MaxBefore {
+		t.Errorf("%d bytes kept", len(e.before(id)))
+	}
+}
+
+// A comment changed since (or not asked about) is left as it is, not emptied.
+func TestUndoAttackCommentNothingToPutBack(t *testing.T) {
+	ctx := context.Background()
+	e := newUndoEnv(t)
+	_, c := taskComment(t, e.s, desk.ByTUI)
+	must(t, e.s.DeskEditComment(ctx, c, "直した", desk.ByTUI, e.at()))
+	id := e.newest()
+	nothing := func(what, want string, fields []string) {
+		t.Helper()
+		rev := e.rev()
+		r, err := e.s.DeskUndoChange(ctx, id, fields, desk.ByTUI, e.at())
+		must(t, err)
+		row, err := deskCommentRow(ctx, e.s.db, c)
+		must(t, err)
+		if len(r.Restored) != 0 || row.TextMD != want || e.rev() != rev {
+			t.Errorf("%s: %+v, text %q", what, r, row.TextMD)
+		}
+	}
+	nothing("not asked", "直した", []string{"name", "nonsense"})
+	must(t, e.s.DeskEditComment(ctx, c, "さらに", desk.ByTUI, e.at()))
+	nothing("changed since", "さらに", allFields)
+}
+
 // Text that is not valid UTF-8 is kept and compared as it is read back.
 func TestUndoAttackInvalidUTF8(t *testing.T) {
 	e := newUndoEnv(t)
