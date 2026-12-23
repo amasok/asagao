@@ -40,6 +40,8 @@ asagao quit [--lane <レーン> | --to <pid>] [--json]
 
 終了コードの意味は `asagao open` とそろう (1 引数、2 TUI が断った・答えない、3 相手がいない。4 は起動の `--lane` だけ)。`lane` は、レーンの無い TUI と相手を決めなかったときは `""`。
 
+終了コード 2 には `kept` と `closing` がある。**2 のときは `state` を見る**よう、文書の表のそばに書く (`closing` は「残った」ではない)。
+
 `kept` の `reason`:
 
 | `reason` | いつ |
@@ -60,7 +62,7 @@ Issue の 5 つに `unsupported`・`ambiguous` を足す。`not_answering` に�
 
 - `--lane`: そのレーンのソケットだけに頼む (`open --lane` と同じ。無ければ 3 で、ほかの TUI には触らない)。答えのレーンやデータが違えば `not_running`。
 - `--to <pid>`: TUI の pid か、親 (ペインのシェル) の pid。`open --to` と同じ `Choose` を使う。`remote_open = false` は `off`。親で当たるものが 2 つ以上なら `not_running` (今の `open` と同じ)。
-- どちらも無い: **レーンの無い TUI がちょうど 1 つのときだけ**それ。0 なら `not_running`、2 つ以上なら `kept`・`ambiguous` (文は「`--lane` か `--to` で決めてください」)。`open` のようにフォルダや最後の操作では選ばない。開く先を間違えても見て分かるが、閉じる相手の間違いは戻せないため。切ってある TUI も数に入れる (残り 1 つを勝手に選ばない)。レーンを付けた TUI は選ばない (`open` と同じ)。
+- どちらも無い: **レーンの無い TUI がちょうど 1 つのときだけ**それ。0 なら `not_running`、2 つ以上なら `kept`・`ambiguous` (文は「`--lane` か `--to` で決めてください」)。`open` のようにフォルダや最後の操作では選ばない。開く先を間違えても見て分かるが、閉じる相手の間違いは戻せないため。切ってある TUI と、答えないが pid のプロセスが生きている `<pid>.sock` も数に入れる (残り 1 つを勝手に選ばない)。答えないもの 1 つだけなら `not_answering`。レーンを付けた TUI は選ばない (`open` と同じ)。
 - `ASAGAO_LANE` は読まない (承認待ちの目印で、TUI を選ぶ値ではない)。
 
 ### 2.2 守りの決まり
@@ -153,7 +155,7 @@ TUI は手元の読み直しなど数ミリ秒の処理も `busy` と数える (
 |---|---|
 | `docs/cli.md` のコマンドの表 | `quit` の行 |
 | `docs/cli.md` の `asagao open` | `--list` の例に 2 列、`version`・`activity` の意味、前の版では出ないこと |
-| `docs/cli.md` に `### asagao quit` | 2 章の表、`reason`、相手の決め方、起こし直す例、`not_answering` の意味 |
+| `docs/cli.md` に `### asagao quit` | 2 章の表、`reason`、相手の決め方、起こし直す例、`not_answering` の意味、2 のときは `state` を見ること、終わる途中の TUI に渡した `open` は `queued` と答えても失われること |
 | `docs/cli.md` の `--json` のエラーの表 | `quit` の 2 と 3 |
 | `docs/tui.md` の「動いている TUI に開く先を渡す」のあと | 「外から終わらせる」: 残すもの (直した案・外から届いた開く先を含む)、終わったあとの 1 行。「受ける口と守り」と設定の `remote_open` に `quit` |
 | `docs/en/cli.md`・`docs/en/tui.md` | 同じコミットで |
@@ -174,7 +176,7 @@ done
 2. `Claim`: 時間切れのあと・`until` のあとは false。時間切れと同時に 1,000 回競わせ (`-race`)、「`kept` と答えたのに `taken`」「`closing` と答えたのに `givenUp`」が無い。
 3. `open` と `quit` を同時に送っても、どちらも自分の答えを受ける。止まったループに `quit` を 20 回送っても goroutine が増えない。
 4. 終わりの確かめ: 子プロセスで本物の `Listener` を動かし、`closing` のあと 300 ms たって終わらせる。CLI は、終わる前に返らず、返ったすぐ後に同じレーンのロックが取れる。`runtime.GC()` を挟んでも早く返らない。`SIGKILL` でも `closed`。終わらない子では、上限で `closing`・2。
-5. CLI: 2 章の表の全行 (終了コードと JSON)。0・1・2 つの TUI、切ってある TUI を数に入れること、`busy` の頼み直しが 1 秒で終わること。
+5. CLI: 2 章の表の全行 (終了コードと JSON)。0・1・2 つの TUI、切ってある TUI を数に入れること、`busy` の頼み直しが 1 秒で終わること。止めた (SIGSTOP) TUI と動く TUI が 1 つずつなら `ambiguous`。
 6. 外れた `version` (制御文字・65 文字)・知らない `activity` は 2 つとも出ない。答えに知らない欄があっても読める。別の uid は答えられない。
 7. 全体: 一時の `XDG_*` と疑似端末で TUI を動かし、`quit` → 0 → すぐ `asagao --lane` が 4 にならない。書きかけなら画面のバイトが変わらない。
 
