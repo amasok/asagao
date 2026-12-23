@@ -1,7 +1,6 @@
 package richtext
 
 import (
-	"bytes"
 	"slices"
 	"strings"
 
@@ -12,7 +11,7 @@ import (
 )
 
 // githubMD renders Markdown as GitHub does, its raw HTML kept.
-var githubMD = goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithRendererOptions(ghtml.WithUnsafe()))
+var githubMD = goldmark.New(goldmark.WithExtensions(extension.GFM, githubLimits{}), goldmark.WithRendererOptions(ghtml.WithUnsafe()))
 
 // githubVoid are the elements without an end tag.
 var githubVoid = []string{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
@@ -27,13 +26,19 @@ var githubOther = []string{"frameset", "iframe", "math", "noembed", "noframes", 
 // leaves nothing open that would take it in, be it a comment ("<!--"), a code fence or an
 // element such as <details>. An element closed in another's place counts as left open;
 // a comment and the elements of githubOther are refused even when closed, and so is a "<"
-// goldmark and GitHub may not read alike (githubTagsAgree).
-func (Converter) GitHubEndShown(body, end string) bool {
+// goldmark and GitHub may not read alike (githubTagsAgree). A body that takes too much to
+// tell (githubLimits), or that goldmark panics on, is refused.
+func (Converter) GitHubEndShown(body, end string) (shown bool) {
+	defer func() {
+		if recover() != nil {
+			shown = false
+		}
+	}()
 	md, ok := strings.CutSuffix(body, end)
 	if !ok || !githubTagsAgree([]byte(md)) {
 		return false
 	}
-	var whole, alone bytes.Buffer
+	var whole, alone githubOutput
 	if githubMD.Convert([]byte(body), &whole) != nil || githubMD.Convert([]byte(end), &alone) != nil {
 		return false
 	}

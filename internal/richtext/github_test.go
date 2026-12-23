@@ -1,9 +1,68 @@
 package richtext
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
+
+// A body that would take goldmark a great deal of memory or time is refused before it does;
+// large ones as people write them are taken (Issue #327).
+func TestGitHubEndShownBounds(t *testing.T) {
+	const end = "— asagao から `mcp:claude` が作成\n\n<!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa -->"
+	x := strings.Repeat
+	table := func(before string, cols, rows int, row string) string {
+		return before + x("|a", cols) + "\n" + before + x("|-", cols) + "\n" + x(before+row+"\n", rows)
+	}
+	for name, c := range map[string]struct {
+		text string
+		want bool
+	}{
+		"a table":            {table("", 20, 200, x("| `a` **b** [c](d) ", 20)+"|"), true},
+		"a long table":       {table("", 3, 5000, "|a|b|c|"), true},
+		"tables":             {x(table("", 10, 50, x("|a", 10))+"\n", 40), true},
+		"a table in a list":  {"- a\n\n" + table("  ", 10, 200, x("|a", 10)), true},
+		"a list":             {x("- [ ] a `b` [c](d) **e**\n  - f\n    - g\n", 1000), true},
+		"text":               {x(x("これは *普通* の [文](a) です。`x_y` です。\n", 100)+"\n", 15), true},
+		"code":               {"```\n" + x("a_b[c] * d_e\n", 4000) + "```", true},
+		"cells":              {table("", 1500, 1500, "|a"), false},
+		"cells, no left bar": {x("a|", 1500) + "a\n" + x("-|", 1500) + "-\n" + x("a\n", 1500), false},
+		"cells in a quote":   {table("> ", 1500, 1500, "|a"), false},
+		"cells in a list":    {"- a\n\n" + table("  ", 1500, 1500, "|a"), false},
+		"cells after text":   {"a\nb\n" + table("", 1500, 1500, "|a"), false},
+		"cells of many":      {x(table("", 100, 100, "|a")+"\n", 40), false},
+		"cells escaped":      {x(`|\|`, 1500) + "\n" + x("|:-:", 1500) + "\n" + x("|a\n", 1500), false},
+		"deep list":          {x("- ", 29999) + "a", false},
+		"deep list, tabs":    {x("-\t", 29999) + "a", false},
+		"deep, blank lines":  {x("- ", 30) + "a" + x("\n", 59000) + "a", false},
+		"links":              {x("[a](", 14999), false},
+		"brackets":           {x("[", 59999), false},
+		"backquotes":         {x("\\``\n", 14999), false},
+		"emphasis":           {x("*a_", 19999), false},
+		"definition":         {"[a]: /" + x("b", 40000) + "\n\n" + x("[a] \n\n", 3000), false},
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got := (Converter{}).GitHubEndShown(c.text+"\n\n"+end, end)
+		runtime.ReadMemStats(&after)
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+		if n := (after.TotalAlloc - before.TotalAlloc) >> 20; n > 200 {
+			t.Errorf("%s: %d MB", name, n)
+		}
+	}
+}
+
+// A panic of goldmark refuses the body.
+func TestGitHubEndShownPanic(t *testing.T) {
+	old := githubMD
+	defer func() { githubMD = old }()
+	githubMD = nil
+	if (Converter{}).GitHubEndShown("a\n\nb", "b") {
+		t.Error("shown")
+	}
+}
 
 // What a comment leaves open would hide the signature after it (Issue #327).
 func TestGitHubEndShown(t *testing.T) {

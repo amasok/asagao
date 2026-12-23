@@ -86,7 +86,7 @@ func (c *GitHubComments) Plan(ctx context.Context, item, md string) (GitHubComme
 	if err != nil {
 		return GitHubCommentPlan{}, err
 	}
-	body, err := c.body(md, planMarker)
+	body, err := c.body(md, desk.GitHubSignature(i18n.Default(), c.By), planMarker)
 	if err != nil {
 		return GitHubCommentPlan{}, err
 	}
@@ -109,6 +109,10 @@ func (c *GitHubComments) Add(ctx context.Context, item, md string, confirm func(
 	if err != nil {
 		return readmodel.GitHubCommentQueued{}, err
 	}
+	// Whether the signature is shown is told before the transaction, as it can take a while: it
+	// depends on md and the signature alone, not on the marker's random part.
+	sign := desk.GitHubSignature(i18n.Default(), c.By)
+	_, refused := c.body(md, sign, planMarker)
 	return st.QueueGitHubComment(ctx, readmodel.GitHubCommentWrite{Item: item, Specs: specs, By: c.By,
 		Build: func(t readmodel.GitHubCommentTarget, marker string) (string, error) {
 			if err := c.allowed(t); err != nil {
@@ -117,7 +121,10 @@ func (c *GitHubComments) Add(ctx context.Context, item, md string, confirm func(
 			if to := outbox.GitHubRef(t.Repo, t.Number); c.To != "" && c.To != to {
 				return "", i18n.Errorf(tGitHubCommentMoved, c.To, to)
 			}
-			body, err := c.body(md, marker)
+			if refused != nil {
+				return "", refused
+			}
+			body, err := githubCommentBody(md, sign, marker)
 			if err != nil {
 				return "", err
 			}
@@ -158,18 +165,24 @@ func (c *GitHubComments) allowed(t readmodel.GitHubCommentTarget) error {
 	return fmt.Errorf("%w: %s", ErrGitHubRepoNotWatched, t.Repo)
 }
 
-// body is md as it is sent: with an agent's signature (shown: checkGitHubSign), and the
-// marker of random part r.
-func (c *GitHubComments) body(md, r string) (string, error) {
-	sign := desk.GitHubSignature(i18n.Default(), c.By)
-	body, err := outbox.GitHubCommentBody(md, sign, r)
-	if errors.Is(err, outbox.ErrGitHubBody) {
-		return "", ErrGitHubBodyTooLong
-	}
+// body is githubCommentBody's, refused when it would hide an agent's signature sign
+// (checkGitHubSign).
+func (c *GitHubComments) body(md, sign, r string) (string, error) {
+	body, err := githubCommentBody(md, sign, r)
 	if err != nil {
 		return "", err
 	}
 	return body, checkGitHubSign(c.Text, body, sign, r)
+}
+
+// githubCommentBody is md as it is sent: with signature sign ("" for none) and the marker
+// of random part r.
+func githubCommentBody(md, sign, r string) (string, error) {
+	body, err := outbox.GitHubCommentBody(md, sign, r)
+	if errors.Is(err, outbox.ErrGitHubBody) {
+		return "", ErrGitHubBodyTooLong
+	}
+	return body, err
 }
 
 // checkGitHubSign refuses (ErrGitHubSignHidden) body, a comment's or a send's that ends
