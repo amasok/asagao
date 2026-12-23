@@ -102,7 +102,7 @@ func (a *app) agentTakeCmd() *cobra.Command {
 			}
 			// (no id of the watcher in the text: it goes to the agent's log and its model)
 			got, err := st.App.AgentRequests(a.agentNow()).Take(cmd.Context(), args[0], watcher, usecase.TakeInput{Again: again, Markdown: askMarkdown, Redact: rd,
-				AnswerWith: "`asagao agent answer <request-id> --file -` (the answer on standard input)", ReadWith: "`asagao task show <gid>` and `asagao task list`"})
+				AnswerWith: "`asagao agent answer <request-id> --file -` (the answer on standard input; the same --watcher or ASAGAO_WATCHER as you took it with)", ReadWith: "`asagao task show <gid>` and `asagao task list`"})
 			if err != nil {
 				return err
 			}

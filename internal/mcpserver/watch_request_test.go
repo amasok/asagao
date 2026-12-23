@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/wire"
 )
@@ -215,6 +216,12 @@ func TestTakeAgentRequestPrefix(t *testing.T) {
 		if !strings.Contains(got, want) && !strings.Contains(got, strings.ReplaceAll(want, `\n`, `\\n`)) {
 			t.Errorf("without %q: %s", want, got)
 		}
+	}
+	if strings.Contains(got, "assignee: Me ") || !strings.Contains(got, "assignee: "+readmodel.RoleMe) {
+		t.Errorf("redact: %s", got)
+	}
+	if plain := startWaitNamed(map[string]any{"id": r.ID, "again": true}, "zz_take_agent_request"); !strings.Contains(plain, "assignee: Me ") {
+		t.Errorf("without redact: %s", plain)
 	}
 	startWaitNamed(map[string]any{"id": s.watcherID()}, "zz_take_agent_request")
 	startWaitNamed(map[string]any{"id": s.watcherID(), "answer": "a"}, "zz_answer_agent_request")

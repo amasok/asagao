@@ -71,6 +71,12 @@ func TestAgentTakeAndAnswer(t *testing.T) {
 	if got.ID != id || len(got.Text) != len(text) || !strings.Contains(got.Text, "いつ終わる？") || got.TargetGID != "t1" || got.Turn != 1 {
 		t.Errorf("%+v", got)
 	}
+	if !strings.Contains(text, "assignee: Me ") || !strings.Contains(text, "the same --watcher") {
+		t.Errorf("%s", text)
+	}
+	if red := run("take", id, "--again", "--redact"); strings.Contains(red, "assignee: Me ") || !strings.Contains(red, "assignee: "+readmodel.RoleMe) {
+		t.Errorf("--redact: %s", red)
+	}
 	refused("not_found: ", "take", id, "--again", "--watcher", usecase.NewWatcherID())
 	e.stdin = "明日\n"
 	out := decode[agentAnswered](t, run("answer", id, "--file", "-", "--json"))
