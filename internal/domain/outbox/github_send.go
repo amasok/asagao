@@ -182,11 +182,25 @@ func cleanNotes(s string) string {
 	}, s)
 }
 
+// GitHubNotes are a desk task's notes as GitHubBody has them.
+func GitHubNotes(notes string) string {
+	return strings.TrimRight(StripGitHubMarkers(cleanNotes(notes)), " \t\r\n")
+}
+
+// GitHubChecklistName is a subtask's name as GitHubBody has it.
+func GitHubChecklistName(name string) string {
+	name = strings.TrimSpace(StripGitHubMarkers(oneline.Fold(name))) // folded first: a tab is not a way round
+	if r := []rune(name); len(r) > maxChecklist {
+		name = string(r[:maxChecklist-1]) + "…"
+	}
+	return name
+}
+
 // GitHubBody is the body of what a desk task is sent as: its notes (Markdown as they
 // are), its subtasks as a checklist, the signature (of an agent; "" for none) and the
 // marker of r last. Markers in the notes and the names are taken out first.
 func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (string, error) {
-	notes = strings.TrimRight(StripGitHubMarkers(cleanNotes(notes)), " \t\r\n")
+	notes = GitHubNotes(notes)
 	if utf8.RuneCountInString(notes) > MaxGitHubNotes {
 		return "", ErrGitHubNotes
 	}
@@ -206,11 +220,7 @@ func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (
 			} else {
 				b.WriteString("- [ ] ")
 			}
-			name := strings.TrimSpace(StripGitHubMarkers(oneline.Fold(it.Name))) // folded first: a tab is not a way round
-			if r := []rune(name); len(r) > maxChecklist {
-				name = string(r[:maxChecklist-1]) + "…"
-			}
-			b.WriteString(name)
+			b.WriteString(GitHubChecklistName(it.Name))
 		}
 		parts = append(parts, b.String())
 	}

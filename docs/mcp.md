@@ -53,7 +53,7 @@ tools = ["core", "view"]
 | template | `list_project_templates` `list_task_templates` `create_task_from_template` `create_project_from_template` | テンプレート |
 | time | `list_time_entries` `add_time_entry` `update_time_entry` `delete_time_entry` | 時間の記録（プランが出すときだけ） |
 | tag | `list_tags` `update_tag` `delete_tag` | タグ |
-| view | `list_views` `save_view` `delete_view` `list_saved_searches` `run_saved_search` `list_my_sections` | ビュー・保存した検索・マイタスクのセクション |
+| view | `list_views` `save_view` `rename_view` `delete_view` `list_saved_searches` `run_saved_search` `list_my_sections` | ビュー・保存した検索・マイタスクのセクション |
 | agent_chat | `list_agent_chats` `get_agent_chat` `apply_agent_chat_proposals` | TUI・CLI でエージェントに聞いた会話 |
 | inbox | `list_inbox` `mark_notifications` | 受信箱 |
 | attachment | `upload_attachment` `delete_attachment` | 添付を足す・消す（読むのは core の `get_attachment`） |
@@ -177,7 +177,7 @@ tools = ["core", "view"]
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。`task` はローカルのタスクの `desk:…` も（上げている途中・上げ終えた・GitHub に送ったものは断る）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する（削除は `dry_run` で確かめられる） |
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
-| `save_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`・`where`（`"all"`（既定。Asana とローカルの両方）・`"local"`・`"asana"`）・`columns`（TUI の行に出す項目を出す順に。`"assignee"`・`"due"`・`"tags"`・`"field:<名前か gid>"`、何も出さないなら `["none"]`。無いか `[]` ならプロジェクトの設定に従う）。タグ・項目・人・列のフィールドの名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`project` はローカルのプロジェクト（`desk:…` か名前。両方に当たる名前は Asana のほう）も受け、そのビューは `mode`・`status`・`columns` の `"due"`・`"none"` だけ（`where: "local"` は受けて書かない。[ローカルのプロジェクトのビュー](features.md#ローカルのプロジェクトのビュー)） |
+| `save_view` / `rename_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 名前の変更 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`・`where`（`"all"`（既定。Asana とローカルの両方）・`"local"`・`"asana"`）・`columns`（TUI の行に出す項目を出す順に。`"assignee"`・`"due"`・`"tags"`・`"field:<名前か gid>"`、何も出さないなら `["none"]`。無いか `[]` ならプロジェクトの設定に従う）。タグ・項目・人・列のフィールドの名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`project` はローカルのプロジェクト（`desk:…` か名前。両方に当たる名前は Asana のほう）も受け、そのビューは `mode`・`status`・`columns` の `"due"`・`"none"` だけ（`where: "local"` は受けて書かない。[ローカルのプロジェクトのビュー](features.md#ローカルのプロジェクトのビュー)） |
 
 ### 削除の `dry_run`
 

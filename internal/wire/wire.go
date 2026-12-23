@@ -204,7 +204,18 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 		AgentSend: reloadAgentSend, RequireConfirm: reloadRequireConfirm, AgentFooter: reloadAgentFooter,
 		ApprovalRequired: reloadApproval, Approvals: st, AgentChats: st, Batches: st,
 		ApprovalDecisions: st, ApprovalKey: ApprovalKey(), WebCredentials: WebCredentials(),
+		SendWarnWords: reloadSendWarnWords, Fold: richtext.Fold,
 	}, richtext.Converter{})
+}
+
+// reloadSendWarnWords reads [local] send_warn_words from config.toml again, at every
+// preview of a send (Issue #328).
+func reloadSendWarnWords() ([]string, error) {
+	c, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	return c.Local.WarnWords(), nil
 }
 
 // reloadAgentFooter reads [write] agent_comment_footer from config.toml again, at every

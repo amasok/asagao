@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The projects' named views (views.toml, Issue #242 design.md 5 章): listed, saved and
-// deleted here, as the CLI's `asagao views` does. They are a file on this computer only:
+// The projects' named views (views.toml, Issue #242 design.md 5 章): listed, saved, renamed
+// and deleted here, as the CLI's `asagao views` does. They are a file on this computer only:
 // neither Asana nor the outbox is written, so the writes do not wait for approval; they
 // are recorded (audit), and hidden by --read-only like every write.
 
@@ -44,6 +44,16 @@ type SaveViewInput struct {
 type SaveViewOutput struct {
 	View        readmodel.SavedView `json:"view"`
 	Overwritten bool                `json:"overwritten,omitempty"`
+}
+
+type RenameViewInput struct {
+	Project string `json:"project" jsonschema:"the project (gid, a local project's desk:…, or name; a gid the cache or the desk no longer has too)"`
+	Name    string `json:"name" jsonschema:"the view's name now, exactly as list_views shows it"`
+	NewName string `json:"new_name" jsonschema:"its new name, at most 40 characters, unique in the project"`
+}
+
+type RenameViewOutput struct {
+	View readmodel.SavedView `json:"view"`
 }
 
 type DeleteViewInput struct {
@@ -77,6 +87,8 @@ func (s *Server) addViewTools(srv *mcp.Server) {
 		Description: "Save a named view of an Asana project or a local project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default), and the columns the TUI shows (absent: the project's choice). " +
 			"Names of tags, fields, people and field columns are checked against the cache and saved as gids. At most 20 views per project. A local project's view takes mode, status and columns due or none only. " +
 			"overwrite: true replaces the view of the same name. It changes no task, and is not sent anywhere."}, s.saveView)
+	addTool(s, srv, &mcp.Tool{Name: "rename_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)},
+		Description: "Rename a project's named view (views.toml on this computer), keeping its number and what it sets. A taken name is an error. It changes no task."}, s.renameView)
 	addTool(s, srv, &mcp.Tool{Name: "delete_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 		Description: "Delete a project's named view (views.toml on this computer). It changes no task."}, s.deleteView)
 }
@@ -119,6 +131,25 @@ func (s *Server) saveView(ctx context.Context, _ *mcp.CallToolRequest, in SaveVi
 	}
 	_ = s.Audit.Write(ctx, c.Record()) // told through ctx
 	return nil, SaveViewOutput{View: v, Overwritten: c.Before != nil}, nil
+}
+
+func (s *Server) renameView(ctx context.Context, _ *mcp.CallToolRequest, in RenameViewInput) (*mcp.CallToolResult, RenameViewOutput, error) {
+	if in.Project == "" {
+		return nil, RenameViewOutput{}, i18n.Errorf(tErrViewProject)
+	}
+	if in.Name == "" {
+		return nil, RenameViewOutput{}, i18n.Errorf(tErrNameRequired)
+	}
+	project, err := s.query().ViewProject(ctx, in.Project)
+	if err != nil {
+		return nil, RenameViewOutput{}, fmt.Errorf("project: %w", err)
+	}
+	c, err := s.views().RenameChange(project, in.Name, in.NewName)
+	if err != nil {
+		return nil, RenameViewOutput{}, err
+	}
+	_ = s.Audit.Write(ctx, c.Record()) // told through ctx
+	return nil, RenameViewOutput{View: *c.After}, nil
 }
 
 func (s *Server) deleteView(ctx context.Context, _ *mcp.CallToolRequest, in DeleteViewInput) (*mcp.CallToolResult, DeleteViewOutput, error) {

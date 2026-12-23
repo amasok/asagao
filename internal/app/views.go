@@ -135,16 +135,17 @@ const (
 	ViewKeptDeleted     = "deleted"
 )
 
-// ViewChange is what a save or a removal did to one view: Before is the view replaced or
-// deleted (nil: there was none), After the view saved (nil: deleted).
+// ViewChange is what a save, a new name or a removal did to one view: Before is the view
+// replaced, renamed or deleted (nil: there was none), After the view saved (nil: deleted).
 type ViewChange struct {
 	Before, After *readmodel.SavedView
 }
 
 // Record is c's line in the record of the writes (Issue #190, #255): place "local" (a file
-// on this computer), target the view (gid its project, name its name), and the change.
-// Who writes, the tool and the call are the context's (audit.Log.Write). Both the CLI
-// (views save, views rm) and the MCP server (save_view, delete_view) write it.
+// on this computer), target the view (gid its project, name its name: a renamed view's new
+// one), and the change. Who writes, the tool and the call are the context's
+// (audit.Log.Write). Both the CLI (views save, rename and rm) and the MCP server
+// (save_view, rename_view, delete_view) write it.
 func (c ViewChange) Record() audit.Record {
 	var v readmodel.SavedView
 	var change audit.Field
@@ -270,10 +271,23 @@ func (s Views) Replace(v readmodel.SavedView) error {
 // has is ErrViewExists. A view that is not saved is ErrViewNotFound. An error changes
 // nothing.
 func (s Views) Rename(project, name, to string) error {
+	_, err := s.RenameChange(project, name, to)
+	return err
+}
+
+// RenameChange is Rename, returning the view under its old name (Before) and its new one
+// (After). Nothing is kept with Keep: only the name is gone, and Before has it.
+func (s Views) RenameChange(project, name, to string) (ViewChange, error) {
 	if !viewNameShape(project, name) {
-		return &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
+		return ViewChange{}, &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
 	}
-	return s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+	// (before the file is opened, as Save. Only the name is new: what the rest of a
+	// hand-written view has is not in question)
+	if err := ValidateView(readmodel.SavedView{Project: project, Name: to}); err != nil {
+		return ViewChange{}, err
+	}
+	var before, after readmodel.SavedView
+	err := s.update(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
 		i := indexView(vs, project, name)
 		if i < 0 {
 			return nil, &ViewError{Project: project, Name: name, Err: ErrViewNotFound}
@@ -281,18 +295,18 @@ func (s Views) Rename(project, name, to string) error {
 		if to != name && indexView(vs, project, to) >= 0 {
 			return nil, &ViewError{Project: project, Name: to, Err: ErrViewExists}
 		}
-		// (only the name is new: what the rest of a hand-written view has is not in question)
-		if err := ValidateView(readmodel.SavedView{Project: project, Name: to}); err != nil {
+		before, after = vs[i], vs[i]
+		after.Name = to
+		if err := validateView(after, true); err != nil { // (its size, with the longer name)
 			return nil, err
 		}
-		v := vs[i]
-		v.Name = to
-		if err := validateView(v, true); err != nil { // (its size, with the longer name)
-			return nil, err
-		}
-		vs[i] = v
+		vs[i] = after
 		return vs, nil
 	})
+	if err != nil {
+		return ViewChange{}, err
+	}
+	return ViewChange{Before: &before, After: &after}, nil
 }
 
 // Remove deletes project's view named name. A view that is not saved is ErrViewNotFound

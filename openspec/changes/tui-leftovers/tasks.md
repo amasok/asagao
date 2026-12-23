@@ -22,16 +22,16 @@
 
 ## 1. ビューの名前 (#334)
 
-- [ ] 1.1 `RenameChange` と監査
-- [ ] 1.2 CLI `views rename`、MCP `rename_view` (組 `view`)
-- [ ] 1.3 テスト (design-334.md)
+- [x] 1.1 `RenameChange` と監査
+- [x] 1.2 CLI `views rename`、MCP `rename_view` (組 `view`)
+- [x] 1.3 テスト (design-334.md)
 
 ## 2. 気になる語 (#328)
 
-- [ ] 2.1 `[local] send_warn_words` と検査
-- [ ] 2.2 `warnwords.go` と 3 つのプレビュー
-- [ ] 2.3 TUI の 4 つの確認 (タスク・プロジェクト・GitHub・発言)、CLI、MCP の dry run
-- [ ] 2.4 テスト (design-328.md 5 章) と板 5-2 の照合
+- [x] 2.1 `[local] send_warn_words` と検査
+- [x] 2.2 `warnwords.go` と 3 つのプレビュー
+- [x] 2.3 TUI の 4 つの確認 (タスク・プロジェクト・GitHub・発言)、CLI、MCP の dry run
+- [x] 2.4 テスト (design-328.md 5 章) と板 5-2 の照合
 
 ## 3. 上下に動かす (#330)
 

@@ -70,6 +70,9 @@ type CommentSendPreview struct {
 	Footer  bool   `json:"-"`
 	State   string `json:"state,omitempty"`
 	Confirm string `json:"confirm"`
+	// WarnWords are the words of [local] send_warn_words in the comment (without the
+	// signature; a dry run's only; Issue #328).
+	WarnWords []WarnWord `json:"warn_words,omitempty"`
 }
 
 // CommentSendOutput is a preview (DryRun) or the send made.
@@ -183,6 +186,13 @@ func (d *Desk) SendComment(ctx context.Context, in CommentSendInput) (CommentSen
 		}
 	}
 	if in.DryRun {
+		words, err := d.sendWarnWords()
+		if err != nil {
+			return CommentSendOutput{}, err
+		}
+		if len(words) > 0 {
+			pv.WarnWords, _ = d.warnWords(words, nil, d.commentWarnText("", c.TextMD), true)
+		}
 		return CommentSendOutput{Preview: pv}, nil
 	}
 	if c.SendState() != readmodel.CommentSent && c.SendState() != readmodel.CommentSending && !sameConfirm(in.Confirm, pv.Confirm) {

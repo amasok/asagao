@@ -8,6 +8,17 @@ import "github.com/amasok/asagao/internal/i18n"
 var (
 	tListSep = i18n.New("、", ", ")
 
+	// the words of [local] send_warn_words in what is sent (warnwords.go, Issue #328): the
+	// word and where it is
+	tWarnWord      = i18n.New("! 「%s」が%sにあります", "! \"%s\" is in %s")
+	tWarnMore      = i18n.NewN("。ほか %d 語", "; %d more word", "; %d more words")
+	tWarnInName    = i18n.New("名前", "the name")
+	tWarnInNotes   = i18n.New("説明", "the notes")
+	tWarnInComment = i18n.New("コメント", "a comment")
+	tWarnInSection = i18n.New("セクション「%s」の名前", "the name of section \"%s\"")
+	tWarnInField   = i18n.New("フィールド「%s」", "the field \"%s\"")
+	tWarnOf        = i18n.New("「%s」の%s", "\"%s\": %s")
+
 	// the fields of local-only data, as the CLI says them (cliFields)
 	tFieldName             = i18n.New("名前", "name")
 	tFieldCompleted        = i18n.New("完了 (complete / reopen)", "completion (complete / reopen)")

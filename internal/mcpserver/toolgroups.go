@@ -33,7 +33,7 @@ var toolGroups = func() map[string]string {
 		"template":     {"list_project_templates", "list_task_templates", "create_task_from_template", "create_project_from_template"},
 		"time":         {"list_time_entries", "add_time_entry", "update_time_entry", "delete_time_entry"},
 		"tag":          {"list_tags", "update_tag", "delete_tag"},
-		"view":         {"list_views", "save_view", "delete_view", "list_saved_searches", "run_saved_search", "list_my_sections"},
+		"view":         {"list_views", "save_view", "rename_view", "delete_view", "list_saved_searches", "run_saved_search", "list_my_sections"},
 		"agent_chat":   {"list_agent_chats", "get_agent_chat", "apply_agent_chat_proposals"},
 		"inbox":        {"list_inbox", "mark_notifications"},
 		"attachment":   {"upload_attachment", "delete_attachment"},

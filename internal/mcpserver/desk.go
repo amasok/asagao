@@ -110,8 +110,8 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 // the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
 // tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
 // delete_local_project are always asked. save_view is here whatever its project (Asana's
-// or a local one, Issue #284): it writes views.toml only (Issue #242); delete_view is
-// always asked.
+// or a local one, Issue #284): it writes views.toml only (Issue #242); rename_view
+// and delete_view are always asked.
 var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
 	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
@@ -141,8 +141,8 @@ var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
 	// dry run is allowed; a call that makes them is asked (design-proposals.md 4 章).
 	"apply_agent_chat_proposals": {DryRun: true},
 	// A view is a line of views.toml, on this computer only (Issue #242). A new view is
-	// allowed; replacing one (overwrite) or deleting one (delete_view, no rule) is asked,
-	// as it changes what the user's tabs show (Issue #255).
+	// allowed; replacing one (overwrite), renaming one or deleting one (rename_view and
+	// delete_view, no rule) is asked, as it changes what the user's tabs show (Issue #255).
 	"save_view": {Always: true, Unless: []string{"overwrite"}},
 }
 
@@ -183,8 +183,8 @@ var deskTools = map[string]bool{
 	// only reads. Never in LocalOnlyHookRules: it tells of Asana tasks.
 	"list_task_changes": true,
 	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
-	// check its desk: gid. save_view and delete_view write views.toml only.
-	"list_views": true, "save_view": true, "delete_view": true,
+	// check its desk: gid. The three that write do so to views.toml only.
+	"list_views": true, "save_view": true, "rename_view": true, "delete_view": true,
 	// The TUI opens a desk: task or a local project as well (Issue #297); it writes nothing.
 	"open_in_tui": true,
 }
@@ -437,6 +437,9 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		}
 		// the whole project is one send (Issue #296, design-send.md 6.3)
 		if p.DeskSendDeps, err = s.usecases(ctx).Desk(s.Now).ProjectSendDeps(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
+		if p.WarnWords, _, err = s.usecases(ctx).Desk(s.Now).ProjectSendWarnWords(ctx, in.GID, in.IncludeComments); err != nil { // (Issue #328)
 			return nil, SendToAsanaOutput{}, err
 		}
 		note := tNoteSendProjectDryRun.In(s.Lang)

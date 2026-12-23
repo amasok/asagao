@@ -327,6 +327,16 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 	for _, c := range r.Cancelled {
 		fmt.Fprintln(out, tDryRunCancel.F(a.lang, c.ID, c.Description))
 	}
+	var warn []usecase.WarnWord // the words of [local] send_warn_words in what is sent (Issue #328)
+	switch {
+	case r.Send != nil:
+		warn = r.Send.WarnWords
+	case r.GitHub != nil:
+		warn = r.GitHub.WarnWords
+	}
+	if s := usecase.WarnWordsNote(a.lang, warn); s != "" {
+		fmt.Fprintln(out, s)
+	}
 	return nil
 }
 

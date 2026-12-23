@@ -276,7 +276,8 @@ func TestPullOnlyEveryWriteToolSendsNothing(t *testing.T) {
 	do(local, "link_pull_request", map[string]any{"task": "t1", "pull_request": "amasok/asagao#5"}, nil)
 	do(local, "unlink_pull_request", map[string]any{"task": "t1", "pull_request": "amasok/asagao#5"}, nil)
 	do(local, "save_view", map[string]any{"project": "1001", "name": "v", "status": "all"}, nil)
-	do(local, "delete_view", map[string]any{"project": "1001", "name": "v"}, nil)
+	do(local, "rename_view", map[string]any{"project": "1001", "name": "v", "new_name": "w"}, nil)
+	do(local, "delete_view", map[string]any{"project": "1001", "name": "w"}, nil)
 
 	// resolve_outbox puts a failed change back in the queue: not sent either
 	ops, err := r.st.ListOps(ctx)

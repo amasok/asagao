@@ -555,6 +555,9 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 		return err
 	}
 	planned = append(planned, depsPlanned(a.lang, p.DeskSendDeps)...)
+	if p.WarnWords, _, err = st.App.Desk(time.Now).ProjectSendWarnWords(ctx, g, withComments); err != nil { // (Issue #328)
+		return err
+	}
 	// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
 	var found int
 	if p.Links, found, err = st.App.Desk(time.Now).ProjectSendLinks(ctx, g); err != nil {

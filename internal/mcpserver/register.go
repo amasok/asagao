@@ -176,7 +176,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	s.addInboxTools(srv)
 	s.addGoalTools(ctx, srv)
 	s.addSearchTools(srv)
-	s.addViewTools(srv) // (save_view and delete_view only without --read-only)
+	s.addViewTools(srv) // (those that write only without --read-only)
 	s.addAgentTools(srv)
 	s.addOpenTool(srv)                              // Issue #297: in every mode, as it writes no data
 	timeTracking := s.timeTracking().Available(ctx) // (once, for the reads and the writes)
