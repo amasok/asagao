@@ -61,7 +61,7 @@ func (m *Model) quickCreate(line string, now time.Time, in app.CreateHereInput, 
 // quickCreateOnDesk is quickCreate for a local-only task: only the date is read; @name and
 // #tag stay in the name (a local-only task has neither), and the status line says so.
 func (m *Model) quickCreateOnDesk(line string, now time.Time, in app.CreateHereInput, defaultDue, done string, keep bool) tea.Cmd {
-	ctx, tasks, l := m.ctx, m.tasks(now), m.lang
+	ctx, tasks, l, wrote := m.ctx, m.tasks(now), m.lang, m.writingOn(in.Parent)
 	return func() tea.Msg {
 		q, kept := app.ParseQuickAddDates(line, now)
 		in.Name, in.Due, in.Tags, in.Assignee = q.Name, q.Due, nil, nil
@@ -80,9 +80,10 @@ func (m *Model) quickCreateOnDesk(line string, now time.Time, in app.CreateHereI
 		if q.TypeKept {
 			status += tQuickKept.F(l, tDeskTypeKept.In(l))
 		}
+		wrote = wrote.made(gid)
 		if keep {
 			gid = ""
 		}
-		return writeDoneMsg{status: status, gid: gid}
+		return writeDoneMsg{status: status, gid: gid, wrote: wrote}
 	}
 }

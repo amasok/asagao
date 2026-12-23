@@ -230,6 +230,7 @@ type (
 		typed      string
 		typedIn    int
 		typedLocal bool
+		wrote      wroteLocal // what was put on an Asana task on this computer
 	}
 )
 
@@ -454,6 +455,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			return m, m.keepTyped(msg), true
 		}
 		m.status = msg.status
+		m.showWrote(msg.wrote)
 		m.unmark(msg.unmark)
 		if msg.gid != "" {
 			m.list.selectAfter = msg.gid

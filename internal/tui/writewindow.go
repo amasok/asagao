@@ -737,6 +737,10 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 	now := m.deps.Now()
 	ctx, tasks, sections := m.ctx, m.tasks(now), m.sections(now)
 	typed, id, local := w.state.input.Value(), w.state.id, m.localWrite()
+	var wrote wroteLocal
+	if plan.in.Local {
+		wrote = m.writingOn(plan.in.Parent)
+	}
 	return func() tea.Msg {
 		// The file left is said first: the window cuts the end of what is long.
 		left := tEditKept.F(m.lang, w.path) + " "
@@ -798,10 +802,11 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 		if err != nil { // made, but not all of it
 			status += " (" + termsafe.String(i18n.Message(m.lang, err)) + ")"
 		}
+		wrote = wrote.made(gid)
 		if plan.keep {
 			gid = ""
 		}
-		d := writeDoneMsg{status: status, gid: gid}
+		d := writeDoneMsg{status: status, gid: gid, wrote: wrote}
 		if plan.deskDefault {
 			d = m.nameDeskDefault(d)
 		}

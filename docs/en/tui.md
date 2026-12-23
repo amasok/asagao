@@ -739,6 +739,12 @@ Keys in the detail:
 
 For Asana, the window says how many followers are notified. Type a name after `@` to choose whom to mention.
 
+What you keep locally is shown as soon as it is written.
+
+- Written from the detail (in your editor too), it turns to [the ⌂ Local tab](#the-local-tab) with your message selected.
+- Written from the list, you stay in the list, and the bottom line says "Wrote it locally (not sent to Asana) — see the tab ⌂ Local of its detail". The same when you moved to another task before it was saved.
+- When it could not be saved, the tab does not change; the text is kept in a file, and the bottom line says where.
+
 ##### Custom fields
 
 Pressing `enter` on a custom field's row changes its value. For select fields (single and multi), "+ Add an option and set it…" in the list of options adds an option that does not exist by name and sets it (queued even offline; on sync, the option is created first and then the value is sent).
@@ -1589,6 +1595,7 @@ The tab "⌂ Local" of an Asana task's detail shows the local subtasks and the c
 | `d` | Delete the chosen subtask or message (with a confirmation; it can be put back from "⌂ Local activity"). Anyone's message can be deleted |
 
 - It opens on the newest message. A long message is shown up to 20 lines.
+- Writing a message or adding a local subtask in the detail turns to this tab with what was added selected (the add window stays open for the next one).
 
 - When AI or another process writes, it is read again within 2 seconds. If the bottom is selected, it moves to the new message.
 - A sent message stays, and `→ Sent to Asana 15:06 (You)` is shown to the right of its line with who wrote it and when. While being sent, `⇡ Sending to Asana`; when it is unknown whether it arrived, `Checking whether Asana got it` (on the next sync, Asana is checked and matched); when Asana refused, `Could not send (it can be sent again)`. Sent messages cannot be fixed (fix the Asana comment). They can be deleted; the Asana comment stays.
@@ -1808,6 +1815,8 @@ Candidate: **IKEA**
 ![画像](asana:1220507679870013)
 ```
 
+- Closing it without a change changes nothing, and no file is left.
+- When it could not be saved (it cannot be read, it is too long, the editor ended with an error and so on), the file you wrote is not removed, and the bottom line says where it is.
 - The description is converted from Markdown to Asana's rich text before sending, so bold, lists, headings and so on are kept in Asana too. Do not remove the image lines (`![画像](asana:…)`, "画像" meaning image, is the same form in either display language).
 - The file's extension is `.md`, so the editor's Markdown plugins (markview.nvim, markdown-preview.nvim and others for Neovim) work as they are.
 - The editor is looked for in this order: `[ui] editor` in `config.toml`, `$VISUAL`, `$EDITOR`, nvim, vi.
