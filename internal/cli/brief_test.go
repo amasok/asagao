@@ -112,6 +112,98 @@ func TestProjectBriefCreateAndRm(t *testing.T) {
 	}
 }
 
+// What was written in the editor and cannot be saved is left in its file, and where is
+// said; once saved, the file is removed.
+func TestProjectBriefEditKeepsFile(t *testing.T) {
+	path := briefCLIEnv(t, &asana.ProjectBrief{GID: "b1", Title: "t", Text: "x", HTMLText: "<body>x</body>"})
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	editor := func(text string) {
+		t.Helper()
+		src, sh := filepath.Join(t.TempDir(), "text"), filepath.Join(t.TempDir(), "editor")
+		if err := os.WriteFile(src, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(sh, []byte("#!/bin/sh\ncat '"+src+"' > \"$1\"\nchmod 644 \"$1\"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("VISUAL", sh)
+	}
+	files := func() []string {
+		t.Helper()
+		fs, err := filepath.Glob(filepath.Join(tmp, "asagao-brief-*.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fs
+	}
+	editor("長く書いた本文\n\n```asana-html\n<table><tr>\n```\n")
+	_, err := runCLI(t, "project", "brief", "新居", "--offline", "--edit")
+	left := files()
+	if err == nil || len(left) != 1 || !strings.Contains(err.Error(), left[0]) || !strings.Contains(err.Error(), "asana-html") {
+		t.Fatalf("err = %v, left %v", err, left)
+	}
+	if b, err := os.ReadFile(left[0]); err != nil || !strings.Contains(string(b), "長く書いた本文") {
+		t.Errorf("the file left: %q, %v", b, err)
+	}
+	if fi, err := os.Stat(left[0]); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("its mode: %v, %v", fi.Mode(), err)
+	}
+	editor("書き直した本文\n")
+	if out, err := runCLI(t, "project", "brief", "新居", "--offline", "--edit"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if ops := cliOps(t, path); len(ops) != 1 || len(files()) != 1 {
+		t.Errorf("queued %+v, left %v", ops, files())
+	}
+}
+
+// --edit where nothing is written does nothing and leaves no file; with --dry-run, what was
+// written is kept, and where is said.
+func TestProjectBriefEditUnwrittenAndDryRun(t *testing.T) {
+	path := briefCLIEnv(t, nil)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	files := func() []string {
+		t.Helper()
+		fs, err := filepath.Glob(filepath.Join(tmp, "asagao-brief-*.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fs
+	}
+	t.Setenv("VISUAL", "true") // (closes it as it is)
+	for _, args := range [][]string{{}, {"--dry-run"}} {
+		out, err := runCLI(t, append([]string{"project", "brief", "新居", "--offline", "--edit"}, args...)...)
+		if err != nil || !strings.Contains(out, "変更はありません") || len(files()) != 0 {
+			t.Errorf("%v closed as it was: %v, left %v\n%s", args, err, files(), out)
+		}
+	}
+	if out, err := runCLI(t, "project", "brief", "新居", "--offline", "--edit", "--title", "概要"); err != nil || len(files()) != 0 {
+		t.Errorf("only a title: %v, left %v\n%s", err, files(), out)
+	}
+	if ops := cliOps(t, path); len(ops) != 1 || ops[0].Payload["title"] != "概要" {
+		t.Fatalf("ops = %+v", ops)
+	}
+
+	sh := filepath.Join(t.TempDir(), "editor")
+	if err := os.WriteFile(sh, []byte("#!/bin/sh\necho 長く書いた本文 > \"$1\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VISUAL", sh)
+	_, stderr, err := runCLISplit(t, "project", "brief", "新居", "--offline", "--edit", "--dry-run")
+	left := files()
+	if err != nil || len(left) != 1 || !strings.Contains(stderr, left[0]) {
+		t.Fatalf("--dry-run: %v, left %v\n%s", err, left, stderr)
+	}
+	if b, err := os.ReadFile(left[0]); err != nil || !strings.Contains(string(b), "長く書いた本文") {
+		t.Errorf("the file left: %q, %v", b, err)
+	}
+	if ops := cliOps(t, path); len(ops) != 1 {
+		t.Errorf("--dry-run wrote: %+v", ops)
+	}
+}
+
 // Refused: a broken asana-html block, a brief Asana does not give, --file with --edit.
 func TestProjectBriefRefuses(t *testing.T) {
 	path := briefCLIEnv(t, &asana.ProjectBrief{GID: "b1", Title: "t", Text: "x", HTMLText: "<body>x</body>"})

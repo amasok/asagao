@@ -12,7 +12,7 @@ import (
 )
 
 // A comment on an issue or a pull request that is an item of a GitHub project (Issue #327,
-// openspec/changes/tui-leftovers/design-327.md). Like the creates (github_send.go) its body
+// openspec/changes/archive/2026-12-23-tui-leftovers/design-327.md). Like the creates (github_send.go) its body
 // ends with a marker by which one whose answer was lost is found again. Unlike them it is on
 // an item GitHub has, and where it goes (the issue, its repository and number) is kept as it
 // was when it was queued: a sync that changes or drops the item does not move it.

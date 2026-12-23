@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"slices"
 	"strings"
 
@@ -193,20 +194,22 @@ func (m *Model) rewriteComment(c readmodel.StoryView) tea.Cmd {
 // applyCommentEdit queues the rewritten comment (msg.story) read from the editor's file.
 func (m *Model) applyCommentEdit(msg commentDoneMsg, text string) tea.Cmd {
 	if text == "" {
+		os.Remove(msg.path)
 		m.status = tRewriteCancelled.In(m.lang)
 		return nil
 	}
 	if text == msg.original {
+		os.Remove(msg.path)
 		m.status = tCommentUnchanged.In(m.lang)
 		return nil
 	}
 	comments, story, l := m.comments(m.deps.Now()), msg.story, m.lang
-	return func() tea.Msg {
+	return m.savedFrom(msg.path, func() tea.Msg {
 		if _, err := comments.Edit(m.ctx, story, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: tCommentRewritten.In(l)}
-	}
+	})
 }
 
 // notesImages returns the attachment gids of the images embedded in d's description.

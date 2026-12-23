@@ -34,6 +34,9 @@ func (p *ghProvider) Push(context.Context) (readmodel.PushResult, error) {
 	p.pushes++
 	return p.pushRes, p.err
 }
+func (p *ghProvider) PushOnly(context.Context, []int64) (readmodel.SendOnly, error) {
+	return readmodel.SendOnly{}, p.err
+}
 func (p *ghProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
 	p.pulls++
 	return p.fetched, nil

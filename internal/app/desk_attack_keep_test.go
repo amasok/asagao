@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/storefile"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -23,7 +24,8 @@ func TestAttackDeskRestoreKeepsAwkwardText(t *testing.T) {
 	e := newDeskEnv(t)
 	p := e.project("手元")
 	notes := "行1\r\n行2\n\n\t tab  line sep   para sep \"quote\" \\ back\\slash 'x' <b>&amp;</b> 🙂 日本語\x00nul"
-	g := e.task(desk.NewTask{ProjectGID: p, Name: "名前\n改行 \"引用\"", NotesMD: notes, DueOn: "2026-12-31"})
+	g := e.task(desk.NewTask{ProjectGID: p, Name: "名前", NotesMD: notes, DueOn: "2026-12-31"})
+	storefile.SetName(t, e.st.Path(), "desk_tasks", g, "名前\n改行 \"引用\"") // (from before it was refused)
 	c, err := e.desk().AddComment(e.ctx, g, "コメント\r\n二行目 ")
 	e.must(err)
 	want := e.record(g)

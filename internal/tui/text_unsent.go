@@ -4,7 +4,8 @@ import "github.com/amasok/asagao/internal/i18n"
 
 // The texts of the tab of the changes that have not reached Asana (unsent.go).
 var (
-	tCmdGoOn       = i18n.New("進める（こちらの値で送る・送り直す・全部送る）", "Go on (send ours, send again, send all)")
+	tCmdGoOn       = i18n.New("進める（こちらの値で送る・送り直す・この 1 件か印の件だけを送る）", "Go on (send ours, send again, send only this one or the marked ones)")
+	tCmdSendAll    = i18n.New("未送信を全部送る", "Send everything not sent yet")
 	tCmdRewrite    = i18n.New("値を直して送る", "Fix the value and send it")
 	tCmdPickUnsent = i18n.New("印を付ける / 外す", "Mark / unmark")
 	tCmdPickEvery  = i18n.New("全部に印を付ける / 外す", "Mark / unmark all")
@@ -13,9 +14,17 @@ var (
 	tFootRewrite = i18n.New("直す", "fix")
 	tFootDrop    = i18n.New("捨てる", "drop")
 	tFootMarkIt  = i18n.New("印", "mark")
-	tUnsentAsks  = i18n.New("競合の a と、どの d も、y で確かめてから動きます。", "a on a conflict and every d ask y first.")
-	tUnsentCheck = i18n.New("送れたか確かめています。次の同期で決まります", "Checking whether it was sent: the next sync settles it")
-	tUnsentGoing = i18n.New("送っています", "Being sent")
+	tFootSendAll = i18n.New("全部送る", "send all")
+
+	// what sending the one under the cursor (or the marked ones) takes with it (Issue #331)
+	tUnsentFirst     = i18n.New("先に送るもの", "Sent first")
+	tUnsentFirstMore = i18n.New("ほか %d 件", "and %d more")
+	tUnsentRest      = i18n.NewN("残りの %d 件は、次の同期で送ります", "The other %d goes with the next sync", "The other %d go with the next sync")
+	tUnsentAfterSync = i18n.New("同期が終わりしだい送ります", "It is sent once the sync ends")
+	tUnsentOneGoing  = i18n.New("送っています…", "Sending…")
+	tUnsentAsks      = i18n.New("競合の a と、どの d も、y で確かめてから動きます。", "a on a conflict and every d ask y first.")
+	tUnsentCheck     = i18n.New("送れたか確かめています。次の同期で決まります", "Checking whether it was sent: the next sync settles it")
+	tUnsentGoing     = i18n.New("送っています", "Being sent")
 
 	tUnsentDue   = i18n.New("期日を %s に変更", "Set the due date to %s")
 	tUnsentStart = i18n.New("開始日を %s に変更", "Set the start date to %s")
@@ -28,7 +37,7 @@ var (
 	tUnsentKeepTheirs = i18n.New("こちらを捨てて %s を残す", "Drop ours, keep %s")
 	tUnsentKeepAll    = i18n.New("こちらを捨てて %s の値を残す", "Drop ours, keep %s's")
 	tUnsentAgain      = i18n.New("送り直す", "Send again")
-	tUnsentSendAll    = i18n.New("未送信を全部送る", "Send all now")
+	tUnsentSendOne    = i18n.New("この 1 件を送る", "Send this one")
 	tUnsentCancel     = i18n.New("取り消す", "Cancel")
 	tUnsentChangedBy  = i18n.New("%s が %s に変更", "changed by %s, %s")
 

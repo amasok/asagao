@@ -162,8 +162,8 @@ func (m *Model) bulkAskFooter() [][2]string {
 	return [][2]string{{"enter", tAskDo.In(m.lang)}, {"esc", back.In(m.lang)}}
 }
 
-// askFits reports whether all that the confirmation open says can be read (verbs), but for
-// names of a long list.
+// askFits reports whether all that the confirmation open says can be read, but for names of
+// a long list.
 func (m *Model) askFits() bool {
 	bodyH := m.bodyHeight()
 	if bodyH < minConfirmH {
@@ -184,9 +184,14 @@ func (m *Model) askFits() bool {
 	return true
 }
 
-// tooLow drops the confirmation open when it cannot be read (verbs), and says so.
+// tooLow drops the confirmation open when it cannot be read, and says so: any in verbs, in
+// classic the ones drawn as the same window (waiting.go).
 func (m *Model) tooLow() bool {
-	if !m.verbs() || m.height == 0 || m.confirming() == nil || m.askFits() {
+	ask := m.confirming()
+	if _, window := ask.(*waitAsk); !m.verbs() && !window {
+		return false
+	}
+	if m.height == 0 || ask == nil || m.askFits() {
 		return false
 	}
 	m.bulkAsk, m.picker, m.act, m.waiting.ask = nil, nil, nil, nil

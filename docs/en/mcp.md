@@ -158,7 +158,7 @@ None of these is available with `--read-only`.
 | `set_parent` | Changes a task's parent / takes it out of its parent (local-only tasks only under local-only tasks) |
 | `write_batch` | Gives 1 to 50 of `create_task`, `update_task`, `add_comment`, `set_parent` and `move_task` at once. When approvals are required they are one approval, with an optional `reason` (why you ask to approve them). Its `update_task` can append to text fields too ([Asking for several writes at once](#asking-for-several-writes-at-once-write_batch)) |
 | `delete_task` | Deletes a task with its subtasks (`dry_run` shows what would be deleted). A local-only task is deleted at once, and the user can bring it back from the TUI |
-| `add_comment` | A comment (Markdown). If the Asana task has a local thread, `note` points to `add_local_comment`. `dry_run` returns the text to send, the links, the mentions and a confirm token; with `confirm` it writes only while it is as checked. With the setting `[write] agent_comment_footer`, its line is added at the end ([setup](setup.md#add-a-line-at-the-end-of-ais-comments-optional)) |
+| `add_comment` | A comment (Markdown). If the Asana task has a local thread, `note` points to `add_local_comment`. `dry_run` returns the text to send, the links, the mentions and a confirm token; with `confirm` it writes only while it is as checked. With the setting `[write] agent_comment_footer`, its line is added at the end ([setup](setup.md#add-a-line-at-the-end-of-ais-comments-optional)). GitHub Issues and PRs too (always `dry_run` first; [below](#commenting-on-github-issues-and-prs)) |
 | `add_local_comment` | Writes to the local thread of an Asana task (not sent to Asana, notifies no one; [Local subtasks and threads](#local-subtasks-and-threads-on-asana-tasks)) |
 | `apply_agent_chat_proposals` | Makes the proposals of a saved conversation's turn as local subtasks and notes (`chat`, `turn`, `pick`: 1 to 10 proposal numbers, `dry_run`). Call it only after the user picked them. When one picked cannot be made, nothing is made. Nothing is sent to Asana ([Reading and continuing conversations](#reading-and-continuing-conversations)) |
 | `send_comment_to_asana` | Sends your own message in a local thread as a comment on that Asana task. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_comment_to_asana)) |
@@ -246,13 +246,13 @@ With `[audit] file` set, the changes the tools write to Asana and GitHub are rec
 
 - When the record cannot be written (the file cannot be used, `[audit]` is wrong, the settings cannot be read), the write still goes ahead, and the writing tool's reply says so in `note` (what was found when the server started, once, in the reply of the first write). When the results a `sync` sent cannot be written, the `sync` reply's `note` says so.
 - A tool that writes to Asana or GitHub and refuses without writing anything writes a `refused` line; an allowed dry run of a tool that has `dry_run`, and writes to local-only data, do not (a write that is not allowed is recorded even with `dry_run`). `asagao mcp --read-only` has no writing tools, so it writes no lines. A write refused because `--allow-write` does not allow it gets a `refused` line with `reason.code` `not_allowed` ([Narrowing the writes](#narrowing-the-writes---allow-write)). With `--pull-only`, a tool refused because it would write Asana at once (a hidden tool, `send_to_asana` of a local-only project and the like), and `resolve_outbox`'s `discard` or `keep_remote` (which would drop a queued change), get one with `reason.code` `pull_only` ([Sending nothing](#sending-nothing---pull-only)). A tool of a group `--tools` does not list gets one with `reason.code` `tool_not_listed` ([Tool groups](#tool-groups---tools)). `resolve_outbox` refused because approval is required gets a `refused` line too.
-- `save_view` and `delete_view` write a `result` line when they save or delete a view: `place` `local`, `target` of `kind` `view` (`gid` the project, `name` the view's name), and the view before and after in `changes`' `view`. They write no refused line, also when `--allow-write` does not allow them.
+- `save_view`, `rename_view` and `delete_view` write a `result` line when they save, rename or delete a view: `place` `local`, `target` of `kind` `view` (`gid` the project, `name` the view's name), and the view before and after in `changes`' `view`. They write no refused line, also when `--allow-write` does not allow them.
 
 ### Awaiting approval (`[write] approval`)
 
 With `[write] approval = "required"` or `asagao mcp --require-approval` (or `ASAGAO_REQUIRE_APPROVAL`) ([Setup](setup.md#approve-ais-writes-before-they-are-sent-optional)), the tools that write to Asana and GitHub do not send: they queue the write awaiting approval and return `sent: false`, `awaiting_approval: true`, `approval_id`, `fingerprint` (the first 12 digits), `lane` (when it has one) and a `note` asking not to repeat the write and to check it with `get_approval`. `confirm` and `dry_run` do not skip it. Only what the user approves in the TUI is sent ([Awaiting approval](tui.md#awaiting-approval)). The 4 tools refused whatever their arguments (`resolve_outbox`, `create_task_from_template`, `create_project_from_template`, `duplicate_project`) are not listed when approval is required as the server starts (with `--tools all` too), and a call of one by name gets the refusal it gave before (with a sentence that restarting lists it, when approval is no longer required). The other writes to Asana at once (creating an Asana project, archiving one, changing its members) stay listed and are refused when called.
 
-`save_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once. The view they are to overwrite or delete is kept first in `~/.local/share/asagao/backups/views-kept.jsonl` first (when it cannot be kept, nothing is overwritten or deleted).
+`save_view`, `rename_view` and `delete_view` write only a file on this computer (`views.toml`): they do not wait for approval, and write at once. The view they are to overwrite or delete is kept first in `~/.local/share/asagao/backups/views-kept.jsonl` first (when it cannot be kept, nothing is overwritten or deleted).
 
 - Lanes: the tools that write to Asana and GitHub, and `write_batch`, take the argument `lane` (starting with a letter or a digit; letters, digits, `-`, `_` and `.`, at most 64); without it, the server's `asagao mcp --lane <lane>` (or the environment variable `ASAGAO_LANE`). One not well formed writes nothing, whether approval is required or not; a server whose `--lane` is not well formed does not start. When approval is not required it is kept on no approval, but the call's local activity rows keep it (`lane` in `list_local_activity`) whether approval is required or not; the rows of a tool that takes no `lane` (`add_local_comment` and so on) have the server's. A lane is only a label, an unchecked claim. It is not something `--allow-write` allows (`update_task:lane` is refused).
 - `list_approvals` and `get_approval` only read, and are there whether approvals are required or not, also with `--read-only`. They touch neither Asana nor the approval key. No tool approves, rejects or discards.
@@ -411,6 +411,7 @@ Sends a local-only task (with its subtasks) or a local project to Asana. Other p
 - Local custom field values are sent along where the destination can use them. Those not sent come back in `dropped_fields` (in `dry_run` too) with a `reason` (`not_in_destination`, `option_not_usable`, `read_only`, `detached`, `subtask`, `other_project`), and once sent they are kept in the memo task. The projects added by `with_subtask_fields` come back in `subtask_projects`. If Asana refuses because of a value, the task goes back to local.
 - Returns `{"task_gid": "<gid it was sent as>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`. Offline, `task_gid` is `local:…` and `sent: false`, and it is sent on the next sync. `moved` gives each local gid's destination (subtasks too); `kept_local` what stayed local (the subtasks and comments not sent). The comments kept are moved, once sending is done, into a local memo named after the task.
 - The type is kept. A milestone (a subtask too) is created as a milestone in Asana. Each task in `dry_run`'s `tasks` (when sending a project too) always has `resource_subtype`, `default_task` included. If there is a milestone with a start date, nothing is sent and it is refused (remove the start date and send it again).
+- When what would be sent has a word of the setting `[local] send_warn_words`, `dry_run` has `warn_words` (`[{"word": "internal", "where": "notes", "name": "Fix the API"}]`). `where` is `name`, `notes`, `comment`, `section` or `field`. Nothing is stopped, so show it to the user before sending ([Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)).
 - Calling it twice sends once. The second call returns the first's `task_gid` and `moved` with `note: "already sent"`.
 - Local projects are sent only when online. Returns `{"project_gid": "...", "moved": [...], "progress": "12/12"}`.
 - A task whose earlier send has an unknown result (being checked against Asana) is refused until it is checked.
@@ -468,7 +469,7 @@ Only when you use GitHub ([GitHub PRs](github.md)) are these returned. Otherwise
 
 ## GitHub Projects
 
-Only when GitHub Projects (v2) listed in the setting `[github] projects` are synced ([GitHub's "Projects"](github.md#projects)) can their items be read. Only the item's Project fields can be changed, with `update_task`'s `custom_fields` ("Changing fields" below). Any other write tool (`add_comment`, `move_task`, `create_task`'s `project` and so on) given a `gh:` id or a GitHub Project is refused (GitHub things are read only), and nothing is written to Asana or local.
+Only when GitHub Projects (v2) listed in the setting `[github] projects` are synced ([GitHub's "Projects"](github.md#projects)) can their items be read. What can be written is the item's Project fields, with `update_task`'s `custom_fields` ("Changing fields" below), and comments on issues and PRs, with `add_comment` ([below](#commenting-on-github-issues-and-prs)). Any other write tool (`update_comment`, `delete_comment`, `write_batch`, `move_task`, `create_task`'s `project` and so on) given a `gh:` id or a GitHub Project is refused (GitHub things are read only), and nothing is written to Asana or local.
 
 - **`where` of `list_tasks` and `search_tasks`**: `"github"` for Project items only, `"all"` for Asana, local and GitHub together (in that order). The defaults stay as they are (`"asana"` for `list_tasks`, `"all"` for `search_tasks`; with Projects set up, items show in `search_tasks`'s default too). `search_tasks` searches the cached items' titles and `<repo>#<number>` (even with `remote: true`, no search is sent to GitHub).
 - **`project`**: also takes a GitHub Project's `gh:` id, name, or `owner/number` (`where: "asana"` does not look in GitHub; if Asana has the same name, Asana's is chosen). `group_by` takes the name or id of a single-select or Iteration field (one level only; two are an error).
@@ -506,6 +507,17 @@ Only when GitHub Projects (v2) listed in the setting `[github] projects` are syn
 - A Project taken out of the settings disappears from every tool without waiting for the next sync (a long-running server reads the settings again every minute).
 - **Sending a local-only task**: `send_to_github` below.
 
+### Commenting on GitHub issues and PRs
+
+`add_comment` with an item's `gh:PVTI_…` as `gid` comments on that issue or PR ([GitHub's "Commenting on Issues and PRs"](github.md#commenting-on-issues-and-prs)). Other people will see it, and asagao can neither edit nor delete it, so use it **only when the user asks**.
+
+- **Flow**: call with `dry_run: true` → show the user where it goes (`to`), the title (`title`), the whole text (`text`) and who sees it (`notify`), all in `github_comment_dry_run` → call again with the same arguments and `confirm`. `dry_run` cannot be skipped, even with `[write] require_confirm` off.
+- **The confirm token** expires in 10 minutes and is gone once used. It cannot be used if the text or the destination changed. Restarting the server drops it too.
+- Only issues and PRs in a synced Project, and in a repository of the setting `[github] repos`. Drafts cannot be commented on.
+- Up to 10 an hour per server (apart from the 10 of `send_to_github`). Only what was queued counts. `retry` and `keep_local` of `resolve_outbox` on a comment that failed count too.
+- The text ends with ``— created by `mcp:<client name>` from asagao``. Text that would hide it is refused ([Marker and signature](github.md#marker-and-signature)).
+- `update_comment`, `delete_comment` and `write_batch` cannot be used on GitHub comments.
+
 ### `send_to_github`
 
 Makes a local-only task (`desk:`) a draft in a GitHub Project, or an issue in a repository in the setting `[github] repos` ([GitHub's "Sending local-only tasks"](github.md#sending-local-only-tasks)). Other people will see it, so use it **only when the user asks**.
@@ -521,10 +533,11 @@ Makes a local-only task (`desk:`) a draft in a GitHub Project, or an issue in a 
 
 - **Flow**: call with `dry_run: true` → show the user what came back → call again with the same arguments and `confirm`. A call without a token, or with a wrong or expired one, is refused with "call send_to_github with dry_run: true first, …", and nothing is queued.
 - **The confirm token**: on each `dry_run` the server makes a random 22-character token, ties it to the local-only task, the destination and what would be sent (title, body, Status, due date), and keeps it in the server's memory. It expires in 10 minutes and is gone once used. If the notes or subtasks changed after the `dry_run`, or the arguments differ, it cannot be used: start again from `dry_run`. What would be sent is compared when the send is queued, so if another process changes the notes after the check, content the user was not shown is not queued. Restarting the server drops the tokens.
+- When what would be sent has a word of the setting `[local] send_warn_words`, `dry_run` has `warn_words` (the same shape as in [`send_to_asana`](#send_to_asana)).
 - `dry_run` reads the same way as the real call. The checklist is in the same order as the real body, and what the real call refuses (a subtask that may be in Asana, for example) `dry_run` refuses too.
 - The token only guards against skipping `dry_run` and against sending something other than what was shown. It cannot stop an agent from sending right after without showing the user. The user's confirmation is Claude Code's permission (asked each time; "Permission settings" below).
 - Up to 10 sends an hour per server. Beyond that it is refused (more than the 10 sends to GitHub allowed in an hour), counted apart from the 60 field changes. Only sends that were queued count; refused calls do not. A token refused for the limit or for a reason it cannot be sent stays, and can be used again within the 10 minutes.
-- What is sent: the name as the title (up to 256 characters), the notes as the body (Markdown as it is), and the subtasks as a checklist at the end of the body. Comments are not sent; they are moved to a local memo named after the task. If the Project has a due-date field, the due date goes in too. At the end of the body come ``— created by `mcp:<client name>` from asagao`` and an invisible mark for matching, `<!-- asagao:send:… -->`.
+- What is sent: the name as the title (up to 256 characters), the notes as the body (Markdown as it is), and the subtasks as a checklist at the end of the body. Comments are not sent; they are moved to a local memo named after the task. If the Project has a due-date field, the due date goes in too. At the end of the body come ``— created by `mcp:<client name>` from asagao`` and an invisible mark for matching, `<!-- asagao:send:… -->`. Notes or subtask names that would hide this signature, such as a code fence left open or an HTML comment, are refused ([Marker and signature](github.md#marker-and-signature)).
 - Returns `{"task_gid": "gh:PVTI_…", "sent": true, "moved": [...], "kept_local": [...], "note": "..."}`. When GitHub cannot be reached, `task_gid` is `gh:new:…` and `sent: false`, and it is sent on the next sync. `warnings` reports things like two items with the same mark found while matching a creation whose result was unknown.
 - Sending twice creates once (the second has `already sent` in `note`). A task whose earlier send has an unknown result (`maybe_on_github` on the row) can be sent again only to the same Project (for an issue, the same repository), and GitHub is searched before sending.
 - The writer is decided by the server (`mcp:<client name>`). In the signature, the name keeps only letters, digits and `._-`, cut at 64 characters.
@@ -574,7 +587,7 @@ A mistake in a value stops it from starting, with the reason.
 
 ```
 $ asagao mcp --allow-write update_tsk
-error: --allow-write "update_tsk": not a write tool. Write tools: add_comment, add_local_comment, ... (38)
+error: --allow-write "update_tsk": not a write tool. Write tools: add_comment, add_local_comment, ... (43)
 
 $ asagao mcp --allow-write get_task
 error: --allow-write "get_task": a read tool; read tools can be used without being allowed
@@ -867,8 +880,8 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 | Tool | Allowed when (fixed arguments, checked by prefix) |
 |---|---|
 | `create_task` | `local_only` is true, or `parent` starts with `desk:` |
-| `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task sends to Asana, so it is not allowed) |
-| `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
+| `update_task`, `delete_task`, `add_comment`, `update_comment`, `delete_comment` | `gid` starts with `desk:` (`add_comment` on an Asana task or a GitHub item is sent, so it is not allowed) |
+| `update_task`, `add_comment`, `update_comment`, `delete_comment` (Asana and GitHub ones too) | `dry_run` is the JSON boolean `true` and there is no `confirm` (it writes nothing; the string `"true"` and input with repeated keys are not allowed) |
 | `add_local_comment`, `get_local_thread` | Always (they read and write only the local thread) |
 | `list_agent_chats`, `get_agent_chat` | Always (they only read the conversations with the agent saved on this computer) |
 | `list_local_activity` | Always (it only reads the record of changes to the local-only data; no names nor bodies) |
@@ -878,7 +891,7 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 | `move_task` | `gid` starts with `desk:`, and `project` and `section` are absent or start with `desk:` |
 | `set_parent` | `gid` starts with `desk:`, and `parent` starts with `desk:` or is empty (taking it out of its parent) |
 | `create_section`, `rename_section`, `move_section`, `delete_section`, `update_project` | `project` starts with `desk:` (not by name) |
-| Tools not in this table (`send_to_asana`, `send_to_github`, `send_comment_to_asana`, `copy_to_local`, `delete_local_project`, `delete_view`, and tools added later) | Never, whatever the arguments |
+| Tools not in this table (`send_to_asana`, `send_to_github`, `send_comment_to_asana`, `copy_to_local`, `delete_local_project`, `rename_view`, `delete_view`, and tools added later) | Never, whatever the arguments |
 
 - It does not look for `desk:` anywhere in the input. An Asana task whose description (`notes`) contains `desk:` is not allowed.
 - Tool names have the form `mcp__<registered name>__<tool>`, where `<registered name>` is the name given to `claude mcp add`. If you registered it under a name other than `asana`, use that name in `matcher` and `--server` (`--server` defaults to `asana`). Tools of another registered name are not allowed.
@@ -886,6 +899,7 @@ Claude Code's permissions are per tool name, so "allow writes to local-only task
 - **Do not put `send_to_asana` in the allow list.** It makes things visible to other people, so the user checks it every time. Do not put it in `permissions.allow` in settings.json either.
 - **The same for `send_comment_to_asana`.** Asana comments notify people and cannot be taken back. Being asked every time is the guard.
 - **The same for `send_to_github`.** Do not put it in `permissions.allow` in settings.json. The confirm token only keeps `dry_run` from being skipped; whether to send is checked by being asked every time.
+- **With `add_comment` in the allow list, comments on GitHub are written without asking too.** Do not put it there.
 
 ## Prompts
 

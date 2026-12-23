@@ -79,7 +79,7 @@ func (m *Model) verbSidebarLines(w, h int) []string {
 // verbSidebarRow is the row of s: its mark and name, and on the right how many it has, that
 // it was not fetched yet (◌), or why it cannot be.
 func (m *Model) verbSidebarRow(s scope, w int, selected bool) string {
-	mark, name, right, style := "", s.name, "", m.st.dim
+	mark, name, right, style := "", lineName(s.name), "", m.st.dim
 	count := func(n int) {
 		if n > 0 {
 			right = fmt.Sprint(n)

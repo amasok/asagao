@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
@@ -129,7 +132,7 @@ func TestCommentAndStatusSameAsBeforeA4(t *testing.T) {
 			if !ok {
 				t.Fatalf("not a writeDoneMsg: %T", got)
 			}
-			if got.status != want.status || (got.err == nil) != (want.err == nil) || (got.err != nil && got.err.Error() != want.err.Error()) {
+			if got.status != want.status || (got.err == nil) != (want.err == nil) || (got.err != nil && !strings.Contains(errText(i18n.Ja, got.err), ansi.Truncate(errText(i18n.Ja, want.err), maxWhy, "…"))) { // (and where the text is kept)
 				t.Fatalf("result differs:\n main %+v\n new  %+v", want, got)
 			}
 			if da, db := dumpCS(t, a), dumpCS(t, b); da != db {

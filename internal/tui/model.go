@@ -909,8 +909,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	before, asked := m.picker, m.confirming()
-	m.startStop(msg) // a key or a click before the start is decided drops it
-	model, cmd := m.update(msg)
+	m.startStop(msg)                         // a key or a click before the start is decided drops it
+	model, cmd := m.update(namesOnLine(msg)) // (names.go)
 	m.noteConfirm(asked)
 	m.arriveAfter()      // (a held place is asked about once what was being written closes)
 	m.fixListZoomFocus() // (nothing but the list is drawn while it is alone; layout.go)

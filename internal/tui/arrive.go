@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -154,7 +155,10 @@ type editorDoneMsg struct{ msg tea.Msg }
 // runEditor opens path in the user's editor (Deps.RunEditor), marking the editor open
 // until it reports back with done: what arrives meanwhile is asked about once it closes.
 func (m *Model) runEditor(path string, done func(error) tea.Msg) tea.Cmd {
-	cmd := m.deps.RunEditor(path, func(err error) tea.Msg { return editorDoneMsg{msg: done(err)} })
+	cmd := m.deps.RunEditor(path, func(err error) tea.Msg {
+		_ = os.Chmod(path, 0o600) // (an editor may write a new file in its place; it may be left)
+		return editorDoneMsg{msg: done(err)}
+	})
 	if cmd != nil {
 		m.editorOpen = true
 	}

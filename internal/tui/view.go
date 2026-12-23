@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -41,8 +42,8 @@ func (m *Model) render() string {
 	if m.width == 0 || m.height == 0 {
 		return ""
 	}
-	header := m.renderHeader()
-	if tabs := m.renderViewTabs(); tabs != "" { // the project's named views (views.go)
+	header := flat(m.renderHeader())
+	if tabs := flat(m.renderViewTabs()); tabs != "" { // the project's named views (views.go)
 		header += "\n" + tabs
 	}
 	footer := m.renderFooter()
@@ -71,6 +72,10 @@ func (m *Model) render() string {
 	}
 	if m.keysWin {
 		body = m.renderKeysNotice(body, bodyH)
+	}
+	// (whatever is drawn, the footer, which may be a question, stays on the terminal)
+	if lines := strings.Split(body, "\n"); len(lines) > bodyH {
+		body = strings.Join(lines[:bodyH], "\n")
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
@@ -459,6 +464,7 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // titledPane is dotPane with right, dim, on the right of the title where both fit whole.
 func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
+	title, right = flat(title), flat(right)
 	titleStyle := m.st.paneTitle.Bold(true)
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
 		titleStyle = m.st.localHead.Bold(true)
@@ -481,11 +487,11 @@ func (m *Model) headedPane(head string, lines []string, w, h int, focused bool) 
 		borderColor = m.st.lineFocus
 	}
 	content := make([]string, 0, h-2)
-	content = append(content, head)
+	content = append(content, flat(head))
 	for i := 0; i < h-3; i++ {
 		line := ""
 		if i < len(lines) {
-			line = ansi.Truncate(lines[i], inner, "…")
+			line = ansi.Truncate(flat(lines[i]), inner, "…")
 		}
 		content = append(content, line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line))))
 	}
@@ -665,17 +671,50 @@ func (m *Model) renderFooter() string {
 	return strings.Join(lines, "\n")
 }
 
+// keptPath finds the path of a file of the editor (writeTemp) in what is said.
+var keptPath = regexp.MustCompile(`/\S*asagao-[a-z]+-[0-9]+\.md`)
+
+// saidBelow draws s, what is said at the bottom: one line, cut; or, when it says where a
+// file with what the user wrote is kept, as many as its path takes to be read whole (it
+// starts a line, for it to be copied in one piece where it fits).
+func (m *Model) saidBelow(s string, style lipgloss.Style) string {
+	s = oneline.String(s)
+	at := keptPath.FindStringIndex(s)
+	if at == nil || ansi.StringWidth(s)+1 <= m.width {
+		return ansi.Truncate(" "+style.Render(s), m.width, "…")
+	}
+	w := max(1, m.width-1)
+	wrap := func(s string) []string { return strings.Split(ansi.Hardwrap(s, w, true), "\n") }
+	most := max(1, m.height-m.headerHeight()-3) // (the body keeps 3 lines: bodyHeightWith)
+	lines := append(wrap(s[:at[0]]), wrap(s[at[0]:])...)
+	if len(lines) > min(most, saidMost) { // (a long reason, or a low terminal)
+		path := wrap(s[at[0]:at[1]])
+		lines = append([]string{ansi.Truncate(s[:at[0]], w, "…")}, path...)
+		if len(lines) > most {
+			lines = path[:min(len(path), most)]
+		}
+	}
+	for i, l := range lines {
+		lines[i] = " " + style.Render(l)
+	}
+	if m.arrive.held != nil || m.arrive.askFor != nil { // (they take the last line)
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (m *Model) renderFooterLines() string {
 	if m.writing() { // (what is said is in the window)
 		return m.hintLine(m.writeFooter(), windowHints, m.width)
 	}
 	if m.askWin != nil { // (what is typed is in the window)
 		if m.status != "" {
-			return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+			return m.saidBelow(m.status, m.st.footer)
 		}
 		return m.hintLine(m.askWindowFooter(), windowHints, m.width)
 	}
 	if m.prompt.mode != promptNone {
+		m.prompt.input.Prompt = flat(m.prompt.input.Prompt) // (it can hold a field's name)
 		// the width of what is typed: the line less the prompt before it
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
 		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
@@ -687,7 +726,7 @@ func (m *Model) renderFooterLines() string {
 		}
 		var above []string
 		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
-			above = append(above, ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…"))
+			above = append(above, m.saidBelow(m.prompt.notice, m.st.today))
 		}
 		// (textinput pads a placeholder of wide characters with NUL runes, past its width:
 		// spaces instead, cut at the edge)
@@ -709,10 +748,10 @@ func (m *Model) renderFooterLines() string {
 		return m.search.input.View()
 	}
 	if q, ok := m.bulkFooter(); ok && !m.verbs() {
-		return ansi.Truncate(" "+m.st.today.Render(q), m.width, "…")
+		return ansi.Truncate(" "+m.st.today.Render(flat(q)), m.width, "…")
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
-		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+		return m.saidBelow(m.status, m.st.footer)
 	}
 	if n := m.arrive.notice; n != "" { // the name was let go (arrive.go): said until restarted
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")

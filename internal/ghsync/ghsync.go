@@ -97,6 +97,8 @@ type Store interface {
 
 	// GitHub's entries of the outbox (Issue #106).
 	PendingGitHubOps(ctx context.Context) ([]outbox.Op, error)
+	// UnsentGitHubOps are GitHub's entries of every state but sent, the approvals' too.
+	UnsentGitHubOps(ctx context.Context) ([]outbox.Op, error)
 	GitHubOutboxRemaining(ctx context.Context) (int, error)
 	RealGitHubID(ctx context.Context, placeholder string) (string, error)
 	// The approvals of the agents' writes (Issue #246 段 4).

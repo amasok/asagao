@@ -266,7 +266,7 @@ func TestWriteCommandsHaveDryRun(t *testing.T) {
 		"task like", "task follow", "task project", "task duplicate", "task attach", "task field",
 		"task depend", "task type", "task approve", "comment add", "section rename",
 		"project status post", "project create", "project archive", "project members",
-		"inbox read", "inbox unread", "outbox resolve", "outbox retry", "outbox discard",
+		"inbox read", "inbox unread", "outbox resolve", "outbox retry", "outbox discard", "outbox send",
 	} {
 		cmd, _, err := root.Find(strings.Fields(path))
 		if err != nil || cmd.Name() != strings.Fields(path)[len(strings.Fields(path))-1] {

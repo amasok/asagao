@@ -18,6 +18,7 @@ type outboxStore struct {
 	op     *outbox.Op
 	getErr error
 	err    error // returned by the writes
+	unsent []outbox.Op
 	calls  []string
 	// changed is what the writes of a change shown say
 	changed bool
@@ -45,6 +46,8 @@ func (f *outboxStore) GetOp(_ context.Context, id int64) (*outbox.Op, error) {
 	op := *f.op
 	return &op, nil
 }
+
+func (f *outboxStore) UnsentOps(context.Context) ([]outbox.Op, error) { return f.unsent, nil }
 
 func (f *outboxStore) ResolveKeepLocal(_ context.Context, id int64) error {
 	f.calls = append(f.calls, fmt.Sprint("ResolveKeepLocal ", id))

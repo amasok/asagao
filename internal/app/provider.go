@@ -27,6 +27,7 @@ type Provider interface {
 	Pull(ctx context.Context, spec readmodel.PullSpec) (readmodel.FetchedPull, error)
 	// Push sends the changes queued for the place (Issue #106).
 	Push(ctx context.Context) (readmodel.PushResult, error)
+	OnlyPusher
 }
 
 // providerPusher sends a Provider's changes, the connection told how the call went.
@@ -37,6 +38,12 @@ type providerPusher struct {
 
 func (pp providerPusher) Push(ctx context.Context) (readmodel.PushResult, error) {
 	res, err := pp.p.Push(ctx)
+	pp.c.done(pp.p, err)
+	return res, err
+}
+
+func (pp providerPusher) PushOnly(ctx context.Context, ids []int64) (readmodel.SendOnly, error) {
+	res, err := pp.p.PushOnly(ctx, ids)
 	pp.c.done(pp.p, err)
 	return res, err
 }

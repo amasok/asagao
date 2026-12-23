@@ -49,10 +49,10 @@
 
 ## 5. 1 件だけ送る (#331)
 
-- [ ] 5.1 `outbox.Needs` と表のテスト
-- [ ] 5.2 `PushOnly` (Asana と GitHub)
-- [ ] 5.3 「未送信」の `a` と下の欄、CLI `outbox send`
-- [ ] 5.4 テスト (design-331.md 6 章) と板 6-3 の照合
+- [x] 5.1 `outbox.Needs` と表のテスト
+- [x] 5.2 `PushOnly` (Asana と GitHub)
+- [x] 5.3 「未送信」の `a` と下の欄、CLI `outbox send`
+- [x] 5.4 テスト (design-331.md 6 章) と板 6-3 の照合
 
 ## 6. 変更を戻す (#329)
 
@@ -63,5 +63,5 @@
 
 ## 7. 文書と archive
 
-- [ ] 7.1 `docs/` と `docs/en/`: tui・cli・mcp・github・local・sync・setup (設定の語)
-- [ ] 7.2 `openspec archive tui-leftovers` (`tui-verbs` の archive のあと)、触った領域の `## Purpose`、`npm run spec:index`
+- [x] 7.1 `docs/` と `docs/en/`: tui・cli・mcp・github・local・sync・setup (設定の語)
+- [x] 7.2 `openspec archive tui-leftovers` (`tui-verbs` の archive のあと)、触った領域の `## Purpose`、`npm run spec:index`

@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/storefile"
 )
 
 // Issue #269: where `a` puts the task is said in its window, and tab switches it on more
@@ -138,10 +139,7 @@ func TestLocalToggleDeskDefaultRenamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := "メモ\n帳\x1b[31m"
-	if err := ai.d.UpdateProject(context.Background(), g, desk.ProjectChanges{Name: &name}); err != nil {
-		t.Fatal(err)
-	}
+	storefile.SetName(t, st.Path(), "desk_projects", g, "メモ\n帳\x1b[31m")
 	h := deskHarness(t, st, 160, 40)
 	h.key("a")
 	h.key("tab")

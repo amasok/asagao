@@ -1408,23 +1408,15 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 	}
 }
 
-// deskKeepTyped is err for a comment that could not be added to a local task: when it is
-// a *app.DeskNotSavedError (the task was deleted, or is being sent) or the text is over
-// its limit (desk.ErrTooLong), what was typed is written to a file again (the editor's
-// was removed), and the error says where.
+// deskKeepTyped is err for a comment typed in the window (closed by now) that could not be
+// added: what was typed is written to a file, and the error says where.
 func deskKeepTyped(l i18n.Lang, err error, text, pattern string) error {
-	var ns *app.DeskNotSavedError
-	why := err
-	switch {
-	case errors.As(err, &ns):
-		why = ns.Err
-	case errors.Is(err, desk.ErrTooLong):
-	default:
+	if strings.TrimSpace(text) == "" {
 		return err
 	}
 	path, werr := writeTemp(pattern, text)
 	if werr != nil {
 		return err
 	}
-	return errors.New(tDeskNotSavedKept.F(l, errText(l, why), path))
+	return leftIn(l, err, path)
 }
