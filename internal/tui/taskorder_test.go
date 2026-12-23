@@ -354,7 +354,7 @@ func TestTaskOrderWhy(t *testing.T) {
 			h.run(h.m.loadTasks())
 		}, narrowed},
 		"a field": {func(h *harness) {
-			h.m.list.fieldFilters = []fieldFilter{{field: "cf-level", fieldName: "優先度", value: "高"}}
+			h.m.list.fieldFilters = []fieldFilter{{field: "cf-size", fieldName: "見積もり", value: "3"}}
 			h.run(h.m.loadTasks())
 		}, narrowed},
 		"a local assignee": {func(h *harness) {
