@@ -29,14 +29,14 @@ func (a *app) writeViews(st *Local) usecase.Views {
 func (a *app) viewsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "views",
-		Short: "Save, list and delete the projects' named views (views.toml)",
+		Short: "Save, list, rename and delete the projects' named views (views.toml)",
 		Long: "A view is a project's tab in the TUI: how its tasks are shown (mode), which of them (status, tags, custom fields,\n" +
 			"assignees, and with where: Asana's, the local-only ones or both) and how they are grouped. They are saved in $XDG_CONFIG_HOME/asagao/views.toml, by gid.\n" +
 			"A local project (desk:…) has views too: its mode, status and columns due or none only.\n" +
 			"Saving rewrites the file: comments written in it by hand are lost.\n" +
 			"`asagao task list --project P --view <name>` lists the tasks of a view.",
 	}
-	cmd.AddCommand(a.viewsListCmd(), a.viewsSaveCmd(), a.viewsRmCmd())
+	cmd.AddCommand(a.viewsListCmd(), a.viewsSaveCmd(), a.viewsRenameCmd(), a.viewsRmCmd())
 	return cmd
 }
 
@@ -160,6 +160,40 @@ func (a *app) viewsSaveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&where, "where", "", "Whose tasks: all (the default: Asana's and the local-only ones), local (the local-only ones) or asana. A local project's view always shows its local tasks (local only)")
 	cmd.Flags().StringArrayVar(&columns, "column", nil, "Column to show, in order: assignee, due, tags, field:<name or gid>; none for no column. None given: the project's choice. A local project's view: due or none only")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite the project's view of the same name (in its place)")
+	return cmd
+}
+
+func (a *app) viewsRenameCmd() *cobra.Command {
+	var project string
+	cmd := &cobra.Command{
+		Use:     "rename <name> <new name>",
+		Short:   "Rename a project's view (in its place; what it sets stays)",
+		Example: `  asagao views rename by-assignee people --project Home`,
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if project == "" {
+				return i18n.Errorf(tViewNeedProject)
+			}
+			ctx := cmd.Context()
+			st, err := a.openStore(ctx)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			pg, err := st.App.Query().ViewProject(ctx, project)
+			if err != nil {
+				return fmt.Errorf("--project: %w", err)
+			}
+			c, err := a.views().RenameChange(pg, args[0], args[1])
+			if err != nil {
+				return err
+			}
+			_ = a.wiring.Audit.Write(ctx, c.Record()) // told through the context
+			fmt.Fprintln(cmd.OutOrStdout(), tViewRenamed.F(a.lang, args[0], args[1]))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&project, "project", "", "The project (gid, desk:… or name; a gid the cache or the desk no longer has too)")
 	return cmd
 }
 

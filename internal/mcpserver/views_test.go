@@ -151,7 +151,7 @@ func TestSaveViewRefusesBadInput(t *testing.T) {
 	wantError(t, cs, "save_view", map[string]any{"project": "新居", "name": "one-more"}, "at most 20")
 }
 
-// The read-only server has no save_view nor delete_view; list_views is there.
+// The read-only server has no save_view, rename_view nor delete_view; list_views is there.
 func TestViewToolsReadOnly(t *testing.T) {
 	s, _ := viewsServer(t)
 	s.ReadOnly = true
@@ -165,7 +165,7 @@ func TestViewToolsReadOnly(t *testing.T) {
 		}
 		return false
 	}
-	if !has("list_views") || has("save_view") || has("delete_view") {
+	if !has("list_views") || has("save_view") || has("rename_view") || has("delete_view") {
 		t.Fatalf("tools %v", tools)
 	}
 }

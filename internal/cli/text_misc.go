@@ -127,6 +127,7 @@ var (
 	tSearchDeleted    = i18n.New("削除しました: %s", "Deleted: %s")
 	tSearchLimit      = i18n.New("--limit: 0 以上を指定してください", "--limit: give 0 or more")
 	tViewNone         = i18n.New("ビューはありません（asagao views save <名前> --project <プロジェクト> で保存）", "No views (asagao views save <name> --project <project> saves one)")
+	tViewRenamed      = i18n.New("ビュー「%s」の名前を「%s」に変えました", "Renamed the view “%s” to “%s”")
 	tViewNoCond       = i18n.New("（条件なし: 未完了のタスクをセクションごとに）", "(no conditions: open tasks by section)")
 	tViewMissing      = i18n.New("(キャッシュに無い)", "(not in the cache)")
 	tViewLocal        = i18n.New("(ローカル)", "(local)")

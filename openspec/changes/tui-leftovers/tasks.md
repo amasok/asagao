@@ -22,9 +22,9 @@
 
 ## 1. ビューの名前 (#334)
 
-- [ ] 1.1 `RenameChange` と監査
-- [ ] 1.2 CLI `views rename`、MCP `rename_view` (組 `view`)
-- [ ] 1.3 テスト (design-334.md)
+- [x] 1.1 `RenameChange` と監査
+- [x] 1.2 CLI `views rename`、MCP `rename_view` (組 `view`)
+- [x] 1.3 テスト (design-334.md)
 
 ## 2. 気になる語 (#328)
 
