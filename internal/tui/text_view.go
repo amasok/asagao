@@ -30,7 +30,7 @@ var (
 // The list (filters, title, empty list).
 var (
 	tFilterOpen      = i18n.New("未完了", "Open")
-	tFilterDueWeek   = i18n.New("7日以内が期限", "Due in 7 days")
+	tFilterDueWeek   = i18n.New("7 日以内が期限", "Due in 7 days")
 	tFilterOverdue   = i18n.New("期限切れ", "Overdue")
 	tFilterCompleted = i18n.New("完了済み", "Completed")
 	tFilterAll       = i18n.New("すべて", "All")

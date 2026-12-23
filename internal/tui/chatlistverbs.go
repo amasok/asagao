@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The list of the conversations in verbs (Issue #326, openspec/changes/tui-verbs design-5.md
+// The list of the conversations in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md
 // 4 章, board 7-5): a table, found by the name asked about and the last question with /, and
 // d deletes once asked. What it reads and deletes is chatlist.go's.
 
@@ -185,6 +185,9 @@ func chatColumns(l i18n.Lang, w int) [5]int {
 	when := max(w*14/100, ansi.StringWidth(tYesterdayAt.F(l, "15:04"))+2, 13)
 	scope = max(w*14/100, scope+2)
 	turns := max(w*8/100, ansi.StringWidth(tChatsTurns.In(l))+2)
+	if w-when-scope-turns < 16 { // (too narrow for all: whose it is and what was asked)
+		scope, turns = 0, 0
+	}
 	rest := max(8, w-when-scope-turns)
 	name := rest * 30 / 64
 	return [5]int{when, name, scope, turns, rest - name}
@@ -194,6 +197,9 @@ func chatColumns(l i18n.Lang, w int) [5]int {
 func chatTableLine(cells [5]string, widths [5]int) string {
 	var b strings.Builder
 	for i, c := range cells {
+		if widths[i] == 0 {
+			continue
+		}
 		room := widths[i] - 2
 		if i == len(cells)-1 {
 			room = widths[i]
@@ -242,7 +248,7 @@ func (m *Model) renderChatListVerbs(w, h int) string {
 		rows := max(1, (room-1)/2) // (a thin line under each)
 		v.top = clamp(clamp(v.top, v.cursor-rows+1, v.cursor), 0, max(0, len(v.items)-rows))
 		for i := v.top; i < len(v.items) && i < v.top+rows; i++ {
-			body = append(body, m.chatTableRow(v.items[i], i == v.cursor, widths, inner), m.st.dim.Render(strings.Repeat("─", inner)))
+			body = append(body, m.chatTableRow(v.items[i], i == v.cursor, widths, inner), m.ruleLine(inner))
 		}
 		if left := len(v.items) - v.top - rows; left > 0 { // (in place of the last thin line)
 			body[len(body)-1] = m.st.dim.Render(tMoreMore.F(l, left))

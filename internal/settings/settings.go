@@ -186,7 +186,7 @@ const (
 // KeymapName is the set of keys the TUI uses.
 func (c UIConfig) KeymapName() string {
 	if c.Keymap == "" {
-		return KeymapClassic
+		return KeymapVerbs
 	}
 	return c.Keymap
 }

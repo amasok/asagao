@@ -9,7 +9,7 @@
 
 [English](README.md)
 
-![asagao の TUI。マイタスクを動き、タスクを開き、ボード・タイムライン・カレンダーに切り替え、担当・期日・タグ付きでクイック追加し、space メニューを出す](docs/images/demo.gif)
+![asagao の TUI。マイタスクを動き、タスクを開き、プロジェクトをボードで見て、担当・期日・タグ付きでタスクを足し、space メニューを出す](docs/images/demo.gif)
 
 <sub>画面の中のプロジェクト・タスク・人名は、説明のための架空のものです（[scripts/demodata](scripts/demodata/try.sh) で作っています）。</sub>
 
@@ -23,11 +23,11 @@
 - **カスタムフィールドに追記し、前と後を確かめてから書く**（#165）。PR の URL などを、ほかの人が足したものを消さずにテキストのフィールドに足せます。
 - **人の名前を伏せる**（#169）。CLI の `--redact`、MCP の `redact` で、共有する JSON から人の名前と gid を外します。
 - **GitHub の PR と Project をタスクの隣に。** Asana の PR 欄と結び付いた PR が食い違うと知らせます（#167）。
-- **タスクについてエージェントに聞く**（#173）。TUI（`space .`）・CLI（`asagao task ask`）・MCP（プロンプト `ask_task`）から。
+- **タスクについてエージェントに聞く**（#173）。TUI（`@`）・CLI（`asagao task ask`）・MCP（プロンプト `ask_task`）から。
 - **エディタで編集。** タスクの説明はマークダウンで `$EDITOR` を使って書き、Asana のリッチテキストに変換します。画像は、対応する端末なら端末の中に表示します。
 - **日本語と英語。** TUI・CLI・MCP の表示は、ロケール（`LANG` が `ja` で始まれば日本語、ほかは英語）か、設定の `[ui] language`・環境変数 `ASAGAO_LANG` で決まります（[表示の言語](docs/setup.md#表示の言語)）。CLI のヘルプと MCP の道具の説明は英語です。
 
-ボード・タイムライン・カレンダー・詳細・space メニューなど、ほかの画面は [docs/tui.md](docs/tui.md#画面ごとの動き) にあります。
+ボード・タイムライン・カレンダー・詳細・`space` の窓など、ほかの画面は [docs/tui.md](docs/tui.md#使う場面ごとの動き) にあります。
 
 ## インストール
 

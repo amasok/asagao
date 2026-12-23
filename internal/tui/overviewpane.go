@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
@@ -252,7 +253,11 @@ func (m *Model) renderOverviewPane(w, h int) string {
 	inner, room := max(1, w-4), max(1, h-3)
 	lines := m.overviewLines(inner, false)
 	if note := m.overviewNote(); note != "" { // (its last line, whatever is above)
-		lines = append(lines[:min(len(lines), max(0, room-2))], "", m.st.dim.Render(note))
+		lines = append(lines[:min(len(lines), max(0, room-2))], "")
+		for len(lines) < room-1 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, m.st.dim.Render(note))
 	}
 	return m.pane(tVerbOverview.In(m.lang), lines, w, h, false)
 }
@@ -285,7 +290,7 @@ func (m *Model) overviewLines(w int, whole bool) []string {
 	}
 	head := func(t i18n.Text) string { return m.st.paneTitle.Render(t.In(l)) }
 	text := func(s string) {
-		for _, line := range strings.Split(ansi.Wrap(termsafe.String(strings.TrimSpace(s)), w, ""), "\n") {
+		for _, line := range strings.Split(wrapText(termsafe.String(strings.TrimSpace(s)), w, ""), "\n") {
 			out = append(out, m.st.text().Render(line))
 		}
 	}
@@ -350,7 +355,7 @@ func (m *Model) overviewLines(w int, whole bool) []string {
 			title = tOvStatus
 		}
 		out = append(out, head(title))
-		out = append(out, m.overviewGroups(d.groups, min(w, 74))...)
+		out = append(out, m.overviewGroups(d.groups, w)...)
 	}
 	if whole && !sc.local && sc.gh == nil {
 		if n := textMarkdown(d.o.HTMLNotes, d.o.Notes); strings.TrimSpace(n) != "" {
@@ -405,8 +410,7 @@ func (m *Model) overviewGroups(groups []overviewGroup, w int) []string {
 		}
 		count := strconv.Itoa(n)
 		name := ansi.Truncate(one(g.name), max(1, w-ansi.StringWidth(count)-1), "…")
-		value := m.st.dim.Render(count)
-		out = append(out, style.Render(padRight(name, w-ansi.StringWidth(count)))+value)
+		out = append(out, style.Render(padRight(name, w-ansi.StringWidth(count))+count))
 	}
 	return out
 }
@@ -417,16 +421,22 @@ func (m *Model) doneBar(done, total, w int) string {
 	if total > 0 {
 		n = done * w / total
 	}
-	return m.st.tag.Render(strings.Repeat("█", n)) + m.st.dim.Render(strings.Repeat("░", w-n))
+	left := m.st.dim.Render(strings.Repeat("░", w-n))
+	if !m.noColor { // (board 8-1: the same bar, darker)
+		left = lipgloss.NewStyle().Foreground(m.st.line).Render(strings.Repeat("█", w-n))
+	}
+	return m.st.tag.Render(strings.Repeat("█", n)) + left
 }
 
 // statusChip is the background of project status t.
 func statusChip(t string) chipKind {
 	switch t {
 	case "at_risk", "on_hold":
-		return chipWarn
+		return chipAsk
 	case "off_track":
-		return chipDanger
+		return chipFix
+	case "on_track", "complete":
+		return chipUnsent
 	}
 	return chipMuted
 }

@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/asagao/internal/i18n"
 
-// The texts of asking the agent in verbs (openspec/changes/tui-verbs design-5.md 8 章):
+// The texts of asking the agent in verbs (openspec/changes/archive/2026-12-23-tui-verbs design-5.md 8 章):
 // the window (askverbs.go), the conversation, its proposals and the list of them.
 
 // The window of @ (board 7-1).

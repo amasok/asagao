@@ -209,7 +209,7 @@ asagao task field <gid> 優先度 高 --confirm <確認札>     # 前と後が�
 - 札は前・後・タスク・アカウントから計算するので、期限はなく、サーバーにもストアにも置きません。確かめる呼び出しと書く呼び出しが別のプロセスでも使えます。
 - 追記は、送る直前に Asana の値を読み、その値に足します（読んでから送るまでにほかの人が足したものを消しません）。半角空白で区切って足し（`--separator newline`・`append_separator: "newline"` なら改行で区切って、1 行に 1 つずつ）、すでにある文字列なら何もしません（空白と改行のどちらで区切られていても、あるとみなします）。
 
-引数の細かい決まりは [CLI の task field](cli.md#追記と確認札task-field) と [MCP の update_task](mcp.md#カスタムフィールドの追記と確認札) にあります。TUI では詳細のフィールドの行で `+` を押します（[TUI](tui.md#カスタムフィールド)）。
+引数の細かい決まりは [CLI の task field](cli.md#追記と確認札task-field) と [MCP の update_task](mcp.md#カスタムフィールドの追記と確認札) にあります。TUI では詳細のフィールドの行で `enter`、続けて `tab` です（[TUI](tui.md#カスタムフィールド)）。
 
 ## 確認札を必須にする（`[write] require_confirm`）
 
@@ -396,7 +396,7 @@ asagao task send desk:a1… --github-project amasok/1 --status Todo             
 
 ## タスクについてエージェントに聞く（`[agent]`）
 
-TUI（`space .`）と CLI（`asagao task ask`・`asagao project ask`）から、選んだタスクやプロジェクトについてエージェントに質問できます。asagao は、質問とタスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、設定 `[agent]` のエージェントに渡し、返ってきた答えを画面（CLI は標準出力）に出すだけです。答えの中身によって asagao が何かを変えることはありません。CLI では、質問と答えを会話として残し、続けて聞けます（[会話を続ける](#会話を続ける)）。TUI の答えの画面で `d` を押したときだけ、答えをあなた（`tui`）の発言として、そのタスクのローカルの会話に置きます（Asana には送りません。[TUI の説明](tui.md#エージェントに聞く)）。
+TUI（`@`）と CLI（`asagao task ask`・`asagao project ask`）から、選んだタスクやプロジェクトについてエージェントに質問できます。asagao は、質問とタスクの詳細・コメント・サブタスク・親を 1 つの文章にまとめて、設定 `[agent]` のエージェントに渡し、返ってきた答えを画面（CLI は標準出力）に出すだけです。答えの中身によって asagao が何かを変えることはありません。CLI では、質問と答えを会話として残し、続けて聞けます（[会話を続ける](#会話を続ける)）。TUI の答えの画面で `m` を押したときだけ、答えをあなた（`tui`）の発言として、そのタスクのローカルの会話に置きます（Asana には送りません。[TUI の説明](tui.md#エージェントに頼む)）。
 
 材料の広さ（範囲）は 3 つあります。どれもキャッシュから読み、範囲を広げても Asana へは取りにいきません（タスクの詳細は、いつものとおり相手のタスクの分だけ先に取ります）。
 
@@ -582,7 +582,7 @@ The work in this repository is tracked in Asana. Use `asagao` for Asana.
 - A local conversation (a local thread, or a local-only task's comments) whose last comment is an agent's awaits the user's reply, and is marked so for the user. So write there only to ask or tell the user something; put a note that needs no reply in the notes (description) of a local-only task instead: the task's own for a local-only task; for an Asana task, a local subtask's (`--local-only --parent <task gid>`), never the Asana task's description, which others see. Check which of your questions were answered with `asagao task list --awaiting-reply --json` (`awaiting_reply_by` says who asked).
 - To notice what the user wrote locally, read `asagao local activity --json` (rows with `by` `tui` are the user's; no text: read a thread with `asagao local thread <gid>`). Start without arguments, then pass its `next_after` as `--after` each time; when `gap` is true, read again the tasks you watch. To wait for it instead, run `asagao watch --jsonl --state <file>`: one line of JSON for each change, as it happens (`op` `gap` means the same as `gap` true). `asagao task changes --json` is the same for what the syncs found changed in my Asana tasks, and in anyone's listed in a local project by reference (`local_project_gids` says which local projects; no texts: read a task with `asagao task show <gid>`); `watch` prints those too, with `source` `asana` (add `--sync 5m` when no TUI is syncing).
 - To wait for the outcome of a write awaiting the user's approval, run `asagao watch --jsonl --state <file>` (`--project <project>` to see only that project's changes) and look for its `approval_id`: `approval_sent` (sent; `sent_to` is the Asana gid a local-only task went to) and `approval_rejected` end it; after `approval_failed` or `approval_held` it is not sent yet (the user may approve it again).
-- Asana comments notify people and cannot be taken back. Write a comment you want to leave as a draft in the local thread, and tell the user "send it with `;` then `~` in the TUI". Only when the user tells you to send that message (or leaves a fixed kind of report to you), show it with `asagao local send <message gid> --dry-run` and send it with `--yes --confirm <token>` (the token ("Token" or "札") that the dry run prints; your own messages only, at most 10 an hour).
+- Asana comments notify people and cannot be taken back. Write a comment you want to leave as a draft in the local thread, and tell the user "send it in the TUI: on the task's ⌂ Local tab, choose the message and press `m`". Only when the user tells you to send that message (or leaves a fixed kind of report to you), show it with `asagao local send <message gid> --dry-run` and send it with `--yes --confirm <token>` (the token ("Token" or "札") that the dry run prints; your own messages only, at most 10 an hour).
 - Put in Asana only what others will see, own or track by date, what the user asked to put "in Asana", and changes to Asana tasks that already exist. When in doubt, keep it local and ask the user whether to send it (Asana's notifications cannot be taken back).
 - When you run the CLI as an agent, set `ASAGAO_ACTOR=agent` (local-only tasks then record that an AI wrote them).
 - Send a local-only task to Asana (`asagao task send <desk:…> --project <project>`) only when the user asks. Show the user the output of `--dry-run` first. Sending to a GitHub Project (`asagao task send <desk:…> --github-project <owner/number>`) is the same, and is refused unless `--dry-run` with the same arguments ran first.

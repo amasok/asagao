@@ -18,176 +18,253 @@ Hide
 Type `clear; HOME="$ASAGAO_DEMO_DIR/home" asagao --offline`
 Enter
 Sleep 2s
+
+# Close the notice that the keys changed.
+Escape
+Sleep 400ms
+
 # Open the favorite project, select its second task, show its subtasks and widen the detail.
-# The sidebar is My Tasks, the inbox, the local-only section (手元の動き, 作業メモ, ブログ下書き)
-# and then Asana's projects (the favorite, then the teams' five): the favorite is the
-# fifth from the end. Going up from the end keeps the cursor off 手元の動き, whose count
-# of the agent's changes would be marked seen.
-Type "h"
-Sleep 300ms
+# The favorite is the fifth from the end of the sidebar.
+Escape
+Sleep 400ms
 Type "G"
-Sleep 300ms
+Sleep 400ms
 Type "kkkk"
-Sleep 300ms
-Type "l"
-Sleep 1s
+Sleep 400ms
+Enter
+Sleep 400ms
 Type "j"
-Sleep 300ms
+Sleep 400ms
 Type "l"
-Sleep 300ms
-Type ">"
-Sleep 1s
+Sleep 400ms
+Type "}"
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui.png"
 Sleep 500ms
 Hide
 
-# Board, timeline and calendar (v cycles through them and back to the list).
+# The board, the timeline and the calendar (v 1 is the list again).
 Type "v"
-Sleep 1s
+Sleep 400ms
+Type "2"
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-board.png"
 Sleep 500ms
 Hide
 Type "v"
-Sleep 1s
+Sleep 400ms
+Type "3"
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-timeline.png"
 Sleep 500ms
 Hide
 Type "v"
-Sleep 1s
+Sleep 400ms
+Type "4"
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-calendar.png"
 Sleep 500ms
 Hide
 Type "v"
-Sleep 1s
+Sleep 400ms
+Type "1"
+Sleep 400ms
 
-# The detail of the selected task, full screen.
+# The detail of the selected task, full screen, and its tab of local things (⌂).
 Enter
-Sleep 1s
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-detail.png"
 Sleep 500ms
 Hide
-Escape
-Sleep 500ms
+Tab
+Sleep 400ms
+Tab
+Sleep 400ms
 
-# The space menu.
+# A local subtask and a message to write in it.
+Type "a"
+Sleep 400ms
+Type "余白の数値を確かめる"
+Sleep 400ms
+Enter
+Sleep 400ms
+Escape
+Sleep 400ms
+Type "c"
+Sleep 400ms
+Type "共有する前に B 案の余白を見直す"
+Sleep 400ms
+Enter
+Sleep 400ms
+Sleep 600ms
+Show
+Sleep 500ms
+Screenshot "docs/images/tui-local-tab.png"
+Sleep 500ms
+Hide
+Escape
+Sleep 400ms
+Escape
+Sleep 400ms
+
+# The other actions (space), and the help of this screen (?).
 Space
-Sleep 1s
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-space.png"
 Sleep 500ms
 Hide
 Escape
+Sleep 400ms
+Type "?"
+Sleep 400ms
+Sleep 600ms
+Show
 Sleep 500ms
+Screenshot "docs/images/tui-help.png"
+Sleep 500ms
+Hide
+Escape
+Sleep 400ms
 
-# Marks for acting on several tasks at once: J marks the task and the next one (a range).
-Type "J"
-Sleep 300ms
-Type "J"
-Sleep 1s
+# Asking the agent ([agent] of the settings screenshot.sh writes; nothing is asked).
+Type "@"
+Sleep 400ms
+Sleep 600ms
+Show
+Sleep 500ms
+Screenshot "docs/images/tui-ask.png"
+Sleep 500ms
+Hide
+Escape
+Sleep 400ms
+
+# Marks for acting on several tasks at once, and setting a field of theirs.
+Type "V"
+Sleep 400ms
+Type "V"
+Sleep 400ms
+Type "V"
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-bulk.png"
 Sleep 500ms
 Hide
-
-# フィールドを編集 (space $) for the marked tasks.
-Space
-Sleep 300ms
-Type "$"
-Sleep 1s
+Type "s"
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-bulk-edit.png"
 Sleep 500ms
 Hide
 Escape
-Sleep 500ms
+Sleep 400ms
 Escape
-Sleep 500ms
+Sleep 400ms
 
 # Quick add: the assignee, the due date and a tag at the end of the name.
 Type "a"
-Sleep 500ms
+Sleep 400ms
 Type "公開前にリンク切れを確かめる @kenta 明日 #急ぎ"
-Sleep 1s
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-quickadd.png"
 Sleep 500ms
 Hide
 Escape
-Sleep 500ms
+Sleep 400ms
+Escape
+Sleep 400ms
 
-# The outbox: changes not sent yet, a conflict and a change Asana refused (seeded by demodata).
+# What is waiting: the tab of the changes not sent yet, a conflict and a change Asana
+# refused (seeded by demodata).
 Type "!"
-Sleep 1s
+Sleep 400ms
+Tab
+Sleep 400ms
+Tab
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-outbox.png"
 Sleep 500ms
 Hide
 Escape
-Sleep 500ms
+Sleep 400ms
 
-# The local-only project 作業メモ (two up in the sidebar): the agent's task with its
-# subtasks shown (AI·2分), and the task being sent to Asana (⇡).
-Type "h"
-Sleep 300ms
-Type "h"
-Sleep 300ms
-Type "h"
-Sleep 300ms
+# The local-only project 作業メモ: the agent's task with its subtasks, and the task being
+# sent to Asana (⇡).
+Escape
+Sleep 400ms
 Type "kk"
-Sleep 300ms
+Sleep 400ms
+Enter
+Sleep 400ms
 Type "l"
-Sleep 1s
-Type "l"
-Sleep 1s
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-local.png"
 Sleep 500ms
 Hide
 
-# Sending it to Asana (u): where to (採用 2027: マイタスク, then the projects as in
-# the sidebar), then the confirmation.
+# Sending it to Asana (m u): where to, then the confirmation.
+Type "m"
+Sleep 400ms
 Type "u"
-Sleep 500ms
+Sleep 400ms
 Type "jj"
-Sleep 300ms
+Sleep 400ms
 Enter
-Sleep 2s
+Sleep 400ms
+Sleep 1500ms
+Sleep 600ms
 Show
-Sleep 1s
+Sleep 500ms
 Screenshot "docs/images/tui-send.png"
 Sleep 500ms
 Hide
 Escape
-Sleep 500ms
+Sleep 400ms
+Escape
+Sleep 400ms
 
-# 手元の動き (one up in the sidebar): what the agent and the user did on the desk.
-Type "h"
-Sleep 300ms
-Type "h"
-Sleep 300ms
-Type "k"
-Sleep 300ms
+# What the agent and the user did locally (space g l).
+Space
+Sleep 400ms
+Type "g"
+Sleep 400ms
 Type "l"
-Sleep 1s
+Sleep 400ms
+Sleep 600ms
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-local-activity.png"
 Sleep 500ms
 Hide
 Type "q"
+Sleep 400ms

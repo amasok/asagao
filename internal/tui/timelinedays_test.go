@@ -184,8 +184,8 @@ func TestTimelineDaysColors(t *testing.T) {
 		}
 	}
 	s := h.m.st
-	for name, want := range map[string]any{"ログイン画面の文言を直す": s.approvalColor, "トップページの案を決める": s.local, "ヘッダーとフッターを組む": s.ok,
-		"お問い合わせフォームを直す": s.local, "経費の申請": s.danger, "初回リリース": s.milestone} {
+	for name, want := range map[string]any{"ログイン画面の文言を直す": s.tlSel, "トップページの案を決める": s.tlEven, "ヘッダーとフッターを組む": s.tlOdd,
+		"お問い合わせフォームを直す": s.tlEven, "経費の申請": s.danger, "初回リリース": s.milestone} {
 		if seen[name] != want {
 			t.Errorf("%s: %v, want %v", name, seen[name], want)
 		}

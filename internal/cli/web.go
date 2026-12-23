@@ -59,8 +59,8 @@ var (
 	tWebNotUnix     = i18n.New("asagao web は Windows では動きません", "asagao web does not run on Windows")
 	tWebOff         = i18n.New("asagao web は無効です。config.toml に [web_approval] enabled = true を書いてください", "asagao web is off; write [web_approval] enabled = true in config.toml")
 	tWebOthersWrite = i18n.New("config.toml (またはその置き場所) をほかの人が書けるので、asagao web は無効です。chmod go-w で外し、config.toml はシンボリックリンクにしないでください (docs/setup.md)", "others can write config.toml (or where it is), so asagao web is off; take that away with chmod go-w, and do not make config.toml a symbolic link (docs/setup.md)")
-	tWebNoKey       = i18n.New("承認の鍵 (approval.key) を使えません: %s (TUI の ! → P で passkey を登録すると作られます)", "the approval key (approval.key) cannot be used: %s (registering a passkey with ! then P in the TUI makes it)")
-	tWebNoPasskey   = i18n.New("passkey がありません。TUI の ! → P で passkey を登録してください", "there is no passkey; register one with ! then P in the TUI")
+	tWebNoKey       = i18n.New("承認の鍵 (approval.key) を使えません: %s (TUI の space w で passkey を登録すると作られます)", "the approval key (approval.key) cannot be used: %s (registering a passkey with space w in the TUI makes it)")
+	tWebNoPasskey   = i18n.New("passkey がありません。TUI の space w で passkey を登録してください", "there is no passkey; register one with space w in the TUI")
 	tWebBadPasskeys = i18n.New("passkey のファイルを使えません: %s", "the passkeys' file cannot be used: %s")
 	tWebBadConfig   = i18n.New("設定ファイルを読めないので、asagao web は無効です: %s", "the settings file cannot be read, so asagao web is off: %s")
 	tWebNotWired    = i18n.New("この asagao は asagao web を動かせません", "this asagao cannot run asagao web")
@@ -108,7 +108,7 @@ func (a *app) webCmd() *cobra.Command {
 		Use:   "web",
 		Short: "Approve the agents' writes in the browser with a passkey (Touch ID)",
 		Long: "Starts asagao web on this computer's loopback and opens the list of the approvals in the browser.\n" +
-			"It needs [web_approval] enabled = true and a passkey registered in the TUI (! then P). It stops after\n" +
+			"It needs [web_approval] enabled = true and a passkey registered in the TUI (space w). It stops after\n" +
 			"15 minutes with nothing done, or with ctrl+c. Nothing is approved without the user's passkey.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

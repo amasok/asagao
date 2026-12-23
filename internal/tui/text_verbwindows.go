@@ -192,6 +192,7 @@ var (
 	tHeadNotSection  = i18n.New("この見出しはセクションではありません", "This heading is not a section")
 	tHeadOnTask      = i18n.New("このキーはタスクの上で使います", "This key works on a task")
 	tHeadGone        = i18n.New("動かしていたセクションがなくなりました", "The section being moved is gone")
+	tWinProjectGone  = i18n.New("開いていたプロジェクトがなくなりました", "The project of the window is gone")
 	tSideMarked      = i18n.NewN("印を付けた %d 件", "%d marked", "%d marked")
 	tSideMarkedKeys  = i18n.NewN("この %d 件に効くキー", "Keys for this one (%d)", "Keys for these %d")
 	tSideDelete      = i18n.New("消す", "delete")

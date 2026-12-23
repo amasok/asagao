@@ -87,6 +87,17 @@ func TestAskTreeMaterial(t *testing.T) {
 	e.noOutbox()
 }
 
+// The local-only subtasks do not count as those of Asana that were fetched.
+func TestAskTreeNotFetchedBelowBesideLocal(t *testing.T) {
+	e := newDeskEnv(t)
+	e.must(e.st.UpsertTasks(e.ctx, []asana.Task{{GID: "c3", Name: "下を取っていない子", Workspace: aref("w1"), Parent: aref("t1"), NumSubtasks: 1}}))
+	e.task(desk.NewTask{ParentGID: "c3", Name: "ローカルの孫"})
+	res, err := e.uc.Query().AskText(e.ctx, i18n.Ja, app.AskInput{Task: "t1", Question: "q", Scope: app.AskScopeTree})
+	if err != nil || !strings.Contains(res.Text, "(この下はまだ取っていません)") {
+		t.Errorf("%v\n%s", err, res.Text)
+	}
+}
+
 // At most 500 tasks are read for a tree: the rest is not in the text nor in the material.
 func TestAskTreeLimit(t *testing.T) {
 	e := newDeskEnv(t)

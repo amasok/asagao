@@ -119,4 +119,4 @@ design.md 2・3 章のとおり。`verbs` で窓がまだ無い操作 (`s` `m` `
 | フォロワー N 人に通知が飛びます | Notifies N followers |
 | もう一度 esc で捨てます | Press esc again to discard |
 | S は a のあと tab に変わりました | S is now a, then tab |
-| 今までのキーは v0.20.0 でなくなります | The classic keys go away in v0.20.0 |
+| 今までのキーは v0.21.0 でなくなります | The classic keys go away in v0.21.0 |

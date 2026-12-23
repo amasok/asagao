@@ -249,7 +249,7 @@ func (m *Model) notificationLines(n *readmodel.Notification, w int, oneLine bool
 	if len(m.inboxMarks) > 0 {
 		gutter = "  "
 		if m.inboxMarks[n.GID] {
-			gutter = m.st.footerKey.Render(markPicked) + " "
+			gutter = m.picked() + " "
 		}
 		w = max(1, w-2)
 	}
@@ -267,17 +267,17 @@ func (m *Model) notificationLines(n *readmodel.Notification, w int, oneLine bool
 	mark, chip := "  ", ""
 	switch {
 	case !n.Read:
-		mark, chip = m.st.today.Render(markDot)+" ", m.chip(tInboxUnreadChip.In(l), chipAsked)
+		mark, chip = m.st.dim.Render(markDot)+" ", m.chip(tInboxUnreadChip.In(l), chipAsked)
 	case n.IsTask():
-		mark = markOpen + " "
+		mark = m.st.dim.Render(markOpen) + " "
 	}
 	nameW := max(1, w-2)
 	if chip != "" {
 		nameW = max(1, nameW-ansi.StringWidth(chip)-1)
 	}
 	style := m.st.text()
-	if !n.Read {
-		style = style.Bold(true)
+	if c := m.list.cursor; c >= 0 && c < len(m.list.rows) && m.list.rows[c].notif == n && m.focus == paneList {
+		style = m.st.headerScope // (as in every list of the boards: what is selected)
 	}
 	first := mark + style.Render(ansi.Truncate(name, nameW, "…"))
 	if chip != "" {

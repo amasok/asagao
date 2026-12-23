@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
+TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方、足す窓とコメントの窓が打った文の読み方と送り先を見せること) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
 
 ## Requirements
 
@@ -72,7 +72,7 @@ MCP の `sent` は CLI と同じ判定 (`app.PushNow`) で決める (MUST, #75)�
 
 ### Requirement: TUI のタスク作成の入力
 TUI のタスク作成 (`a`) とサブタスクの作成 (`S`) は、1 行の入力を、要件「クイック追加の文法」のとおりに読む (MUST)。名前の途中に日付の `due:…` があれば、読まなかったことをステータス行に出す。期日がなく、カレンダーを開いているときは、選んでいる日を期日にする (サブタスクでは使わない)。担当を読んだら、作成先の既定 (My Tasks なら自分、プロジェクトなら担当なし) の代わりにする。タグは作成のあとに付ける。ステータス行に、読んだもの (担当・期日・タグ) を出す。
-根拠: tui/quickadd.go; tui/write.go (createTask); tui/subtasks.go (createSubtask); TestCreateTaskQuickAdd, TestCreateTaskQuickAddAssigneeInMyTasks, TestCreateSubtaskQuickAdd, TestCreateTaskInProject, TestCreateSubtask
+根拠: tui/quickadd.go; tui/write.go (createTask); tui/subtasks.go (createSubtask); TestCreateTaskQuickAdd, TestCreateTaskQuickAddAssigneeInMyTasks, TestCreateSubtaskQuickAdd, TestCreateTaskInProject, TestCreateSubtask; Issue #326 (板 2-2)
 
 #### Scenario: TUI で担当・期日・タグ付きのタスクを作る
 - **WHEN** TUI の作成で `牛乳を買う @hanako 明日 #買い物` と入力する (hanako と 買い物 はキャッシュにある)
@@ -649,6 +649,30 @@ CLI の `task type <gid> <種類>` は、`--start <日付|"">` を付けると�
 #### Scenario: 開始日のあるタスクをマイルストーンにする
 - **WHEN** 開始日のあるタスクに `task type <gid> milestone --start ""` を実行する
 - **THEN** 種類はマイルストーン、開始日は空になり、「種類を「マイルストーン」にしました（開始日も外しました）」と出る
+
+### Requirement: 足す窓は打った文の読み方を見せ、続けて足せる
+TUI の足す窓は、打っているあいだ、作るときと同じ読み方の結果 (置く場所・期日・担当・タグ) を下の欄に出し、`enter` で足したあとも窓を開いたまま欄を空にして、同じ置き場所に続けて足せなければならない (MUST)。`tab` で作る場所 (タスク・サブタスク・⌂ ローカル) を替え、`ctrl+e` で同じ中身をエディタで書ける。空の欄で `enter` を押しても何も作らない。
+根拠: Issue #326 (板 2-2、design-1.md 4 章)
+
+#### Scenario: 続けて足す
+- **WHEN** 足す窓で名前を打って `enter`、別の名前を打って `enter`、`esc` を押す
+- **THEN** 2 件が同じ置き場所にでき、窓が閉じる
+
+#### Scenario: 担当が決まらない
+- **WHEN** 「佐藤」が 2 人いるときに `@佐藤` と打つ
+- **THEN** 担当の欄に 2 人いることが出て、作る前に分かる
+
+### Requirement: コメントの送り先を書く窓で見せる
+TUI のコメントの書く窓は、Asana に送るか ⌂ ローカルに置くかをタブで見せ、`tab` で替えられなければならない (MUST)。Asana のタスクからは Asana、詳細の「⌂ ローカル」のタブと返事待ちからは ⌂ を最初に選び、前の選択は覚えない。ローカルのタスクには ⌂ だけを出す。Asana のときは通知の届く人数を、⌂ のときはだれにも通知しないことを出す。
+根拠: Issue #326 (板 2-5、design-1.md 5 章)
+
+#### Scenario: 返事待ちから書く
+- **WHEN** Asana のタスクに付いた返事待ちで `c` を押し、文を書いて `enter` を押す
+- **THEN** ローカルの会話に発言が増え、outbox には何も積まれない
+
+#### Scenario: 改行を貼る
+- **WHEN** 改行を含む文を書く窓に貼る
+- **THEN** 送られずに、改行ごと欄に入る
 
 ## 未確認
 

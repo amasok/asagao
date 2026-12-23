@@ -400,9 +400,9 @@ func (m *Model) boxPane(lines []string, w, h int, focused bool) string {
 		}
 		content = append(content, line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line))))
 	}
-	borderColor := m.st.muted
+	borderColor := m.st.line
 	if focused {
-		borderColor = m.st.accent
+		borderColor = m.st.lineFocus
 	}
 	return lipgloss.NewStyle().Border(m.st.border).BorderForeground(borderColor).Padding(0, 1).Width(w).
 		Render(strings.Join(content, "\n"))

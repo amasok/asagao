@@ -145,12 +145,15 @@ func (m *Model) kindBorder(t *readmodel.TaskSummary) lipgloss.Style {
 	case kindLocal:
 		return lipgloss.NewStyle().Foreground(m.st.local)
 	}
-	return m.st.dim
+	return lipgloss.NewStyle().Foreground(m.st.line)
 }
 
 // dueStyle is the color of t's due date (the same in the list and on the board, Issue #268
 // design 2 章): muted when done or being sent, red when past, orange today, green ahead.
 func (m *Model) dueStyle(t *readmodel.TaskSummary, today string) lipgloss.Style {
+	if m.verbs() { // (the same in the list and on the board: board 3-3)
+		return m.listDueStyle(t, today)
+	}
 	switch {
 	case t.Completed || t.SendingTo != "":
 		return m.st.dim
@@ -420,7 +423,7 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 	} else {
 		// At a space when the line is still more than half full; else (Japanese has no
 		// spaces: Wrap would leave the line with only ☐) by width.
-		first := ansi.Truncate(strings.SplitN(ansi.Wrap(name, cw, ""), "\n", 2)[0], cw, "")
+		first := ansi.Truncate(strings.SplitN(wrapText(name, cw, ""), "\n", 2)[0], cw, "")
 		if !strings.HasPrefix(name, first) || ansi.StringWidth(strings.TrimRight(first, " "))*2 < cw {
 			first = ansi.Truncate(name, cw, "")
 		}
@@ -531,7 +534,7 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 	if selected {
 		tl, tr, bl, br, hz, vt = "┏", "┓", "┗", "┛", "━", "┃"
 		if m.focus == paneList && m.cardKind(t) == kindPlain {
-			border = border.Foreground(m.st.accent)
+			border = border.Foreground(m.st.bar)
 		}
 	}
 	faded := t.SendingTo != "" || t.Completed
@@ -548,7 +551,11 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 		var s string
 		switch r.kind {
 		case cardRowName, cardRowName2:
-			s = m.renderSpans(padRight(r.text, cw), r.spans, content, faded)
+			name := content
+			if selected && !faded && m.verbs() && m.focus == paneList {
+				name = m.st.headerScope
+			}
+			s = m.renderSpans(padRight(r.text, cw), r.spans, name, faded)
 		case cardRowTags, cardRowTags2:
 			s = m.renderChips(r, cw, faded)
 			if len(r.words) > 0 {
@@ -563,8 +570,12 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 		default:
 			s = m.st.dim.Render(padRight(r.text, cw))
 		}
-		if selected && m.verbs() && m.focus == paneList { // (board 3-3)
-			s = onBackground(s, m.st.itemSelBg)
+		if m.verbs() { // (board 3-3)
+			bg := m.st.itemBg
+			if selected && m.focus == paneList {
+				bg = m.st.itemSelBg
+			}
+			s = onBackground(s, bg)
 		}
 		lines = append(lines, side+s+side)
 	}

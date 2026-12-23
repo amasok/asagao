@@ -109,7 +109,7 @@ var (
 	tNoteUnapplied         = i18n.New("GitHub の Project の Item は一覧にありません: %s の絞り込みは Item には効きません。", "GitHub Project items are not listed: the %s filter cannot apply to them.")
 	tNoteGitHubSame        = i18n.New("GitHub はもうこの値です: 送るものはありません", "GitHub already has these values: nothing to send")
 	tNoteGoalsNotFetched   = i18n.New("ゴールはまだ取っていません (Asana につながりませんでした)", "goals were not fetched yet (Asana could not be reached)")
-	tNoteMySectionsUnknown = i18n.New("My Tasks のセクションが分かりません (まだ同期していないか、このプランでは使えません)", "the sections of My Tasks are not known (not synced yet, or not available on this plan)")
+	tNoteMySectionsUnknown = i18n.New("マイタスクのセクションが分かりません (まだ同期していないか、このプランでは使えません)", "the sections of My Tasks are not known (not synced yet, or not available on this plan)")
 	tNoteDeleteTaskDryRun  = i18n.New("下見: 何も変えていません", "dry run: nothing was changed")
 	// The dry runs of delete_tag, delete_section, delete_time_entry and delete_attachment
 	// (Issue #216).

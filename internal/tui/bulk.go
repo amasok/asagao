@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
@@ -845,7 +846,15 @@ func (m *Model) markGutter(t *readmodel.TaskSummary) (string, bool) {
 		return "", false
 	}
 	if m.list.marked[t.GID] {
-		return m.st.footerKey.Render("●") + " ", true
+		return m.picked() + " ", true
 	}
 	return "  ", true
+}
+
+// picked is the mark of what is chosen of a list (board 4-1).
+func (m *Model) picked() string {
+	if m.verbs() {
+		return lipgloss.NewStyle().Foreground(m.st.bar).Render(markPicked)
+	}
+	return m.st.footerKey.Render(markPicked)
 }

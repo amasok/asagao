@@ -234,6 +234,9 @@ func (a *app) keysCmd() *cobra.Command {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "\n"+tKeysKeymap.F(a.lang, keymap))
+			if n := tui.ClassicNotice(a.lang, keymap); n != "" {
+				fmt.Fprintln(cmd.OutOrStdout(), n)
+			}
 			if keys, err := a.cfg.KeyBindings(); err == nil {
 				for _, c := range append(tui.KeyConflicts(a.lang, keymap, keys), tui.LostKeys(a.lang, keymap, keys)...) {
 					fmt.Fprintln(cmd.ErrOrStderr(), tKeysConflict.F(a.lang, c))

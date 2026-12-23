@@ -28,6 +28,9 @@ type layoutState struct {
 	// ListLines draws the list one line per task (', listLines in view.go); false or left
 	// out draws two lines per task, the default. Apart from BoardLines.
 	ListLines bool `json:"list_lines,omitempty"`
+	// KeysNotice: the window that tells the keys changed was closed, or is not for this user
+	// (keysnotice.go).
+	KeysNotice bool `json:"keys_notice,omitempty"`
 }
 
 type layoutLoadedMsg layoutState
@@ -55,6 +58,7 @@ func (m *Model) applyLayout(l layoutLoadedMsg) {
 	m.hideDetail = l.HideDetail
 	m.board.lines = l.BoardLines
 	m.list.lines = l.ListLines
+	m.keysTold = m.keysTold || l.KeysNotice
 	m.ensureListVisible() // (the rows' heights changed)
 	m.fixDetailFocus()    // moved to the detail before the layout arrived
 }
@@ -142,7 +146,7 @@ func (m *Model) toggleListLines() tea.Cmd {
 }
 
 func (m *Model) saveLayout() tea.Cmd {
-	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: m.board.lines, ListLines: m.list.lines})
+	b, _ := json.Marshal(layoutState{DetailRatio: m.detailRatio, HideSidebar: m.hideSidebar, DeskSeen: m.desk.seen, BoardColumn: m.savedBoardColumn(), HideDetail: m.hideDetail, BoardLines: m.board.lines, ListLines: m.list.lines, KeysNotice: m.keysTold})
 	st := m.deps.App
 	return func() tea.Msg {
 		_ = st.ViewState().SetLayoutState(m.ctx, string(b))

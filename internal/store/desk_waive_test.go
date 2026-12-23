@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #326 (openspec/changes/tui-verbs design-4.md 3 章): "no reply needed".
+// Issue #326 (openspec/changes/archive/2026-12-23-tui-verbs design-4.md 3 章): "no reply needed".
 
 func TestDeskWaiveReply(t *testing.T) {
 	ctx := context.Background()

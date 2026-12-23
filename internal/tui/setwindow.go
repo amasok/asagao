@@ -80,7 +80,7 @@ func (m *Model) setWindowRows() []windowRow {
 		}
 	} else {
 		tags.value = tagsShown(l, w.tasks[0])
-		tags.tint = m.whenSet(tags.value, m.st.tag)
+		tags.tint = m.whenSet(tags.value, m.st.who)
 		tags = m.gated("tags", tags)
 	}
 	rows = append(rows, tags)

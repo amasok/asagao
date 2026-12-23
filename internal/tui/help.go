@@ -153,7 +153,7 @@ func (m *Model) renderHelp(w, h int) string {
 	lines := m.helpBody(w - 4)
 	room := h - 4
 	lines, m.help.top = m.scrolled(lines, m.help.top, -1, room)
-	return m.box("", "", append([]string{head, ""}, lines...), w, h, m.st.accent)
+	return m.box("", "", append([]string{head, ""}, lines...), w, h, m.st.lineFocus)
 }
 
 // helpHeader is the left of the header while the help is open: what screen it is about.
@@ -207,14 +207,15 @@ var helpVerbs = []struct {
 		{[]string{"edit"}, tVerbEdit, tVerbEditor},
 		{[]string{"comment"}, tVerbComment, i18n.Text{}},
 		{[]string{"complete"}, tVerbDone, i18n.Text{}},
+		{[]string{"inbox_read"}, tFootReadUnread, i18n.Text{}},
 		{[]string{"delete_task", "delete_local_project"}, tSideDelete, i18n.Text{}},
 		{[]string{"change"}, tFootSet, tEditFieldsDue},
 		{[]string{"move_to"}, tVerbMove, tVerbSection},
 		{[]string{"mark"}, tVerbMark, tVerbMarkAll},
 	}},
 	{tHelpSee, []helpRow{
-		{[]string{"filter"}, tVerbFilter, i18n.Text{}},
-		{[]string{"view"}, tVerbView, tVerbNextForm},
+		{[]string{"narrow"}, tVerbFilter, tVerbClear},
+		{[]string{"show_as"}, tVerbView, tVerbNextForm},
 		{[]string{helpViews}, tVerbViews, i18n.Text{}},
 		{[]string{helpFind}, tVerbSearch, i18n.Text{}},
 		{[]string{"group_prev", "group_next"}, tVerbHeadings, i18n.Text{}},
@@ -238,7 +239,7 @@ var helpVerbs = []struct {
 
 // windowTwice are the actions that open a window, and the row of it used most (its key is
 // the window's by default: "s s 期日").
-var windowTwice = map[string]string{"change": "s", "move_to": "m", "open_out": "o"}
+var windowTwice = map[string]string{"change": "s", "move_to": "m", "narrow": "f", "show_as": "v", "open_out": "o"}
 
 // The lines of helpVerbs that are not about an action.
 const (
@@ -249,20 +250,19 @@ const (
 	helpMore      = ":more"
 )
 
-// helpHereLines are what works on this screen in verbs: the board's three columns, the
-// other direct keys (those that keep their classic key until their stage) and the movement.
+// helpHereLines are what works on this screen in verbs: the board's three columns and the
+// movement.
 func (m *Model) helpHereLines(w int) []string {
 	if s, ok := helpScreens[m.helpFrom]; ok {
 		return m.helpScreenLines(s, w)
 	}
-	acts := m.available()
-	told := map[string]bool{}
+	acts, activity := m.available(), m.activityListed() && m.keyContext() == ctxList
 	var cols [][]string
 	for _, g := range helpVerbs {
 		rows := [][2]string{}
 		for _, r := range g.rows {
 			keys := m.helpRowKeys(r.ids, acts)
-			if keys == "" {
+			if keys == "" || activity && r.ids[0] == "narrow" { // (whose changes: below)
 				continue
 			}
 			label := r.label.In(m.lang)
@@ -274,26 +274,19 @@ func (m *Model) helpHereLines(w int) []string {
 			case note != "":
 				label += "  " + m.st.dim.Render(note)
 			}
-			for _, id := range r.ids {
-				told[id] = true
-			}
 			rows = append(rows, [2]string{keys, label})
 		}
 		cols = append(cols, m.helpBlock(g.title.In(m.lang), rows, w))
 	}
-	told["mark_all"] = true // (after 印を付ける)
-	activity := m.activityListed() && m.keyContext() == ctxList
-	told["narrow"] = told["narrow"] || activity
 	lines := columnsEven(cols, w)
-	var rest [][2]string
+	var own [][2]string // the keys the user gave ([keys]) to what is in a window of verbs
 	for _, a := range acts {
-		if len(a.shortcut) > 0 && !told[a.id] {
-			rest = append(rest, [2]string{strings.Join(a.shortcut, " "), a.label})
+		if h, ok := verbHomeOf(a.id); ok && len(h.keys.direct) == 0 && len(a.shortcut) > 0 {
+			own = append(own, [2]string{strings.Join(a.shortcut, " "), a.label})
 		}
 	}
-	if len(rest) > 0 {
-		lines = append(lines, "")
-		lines = append(lines, m.helpBlock(tGroupKept.In(m.lang), rest, w)...)
+	if len(own) > 0 {
+		lines = append(append(lines, ""), m.helpBlock(tHelpOwn.In(m.lang), own, w)...)
 	}
 	if activity { // (its own keys first: activityverbs.go)
 		var rows [][2]string
@@ -303,7 +296,33 @@ func (m *Model) helpHereLines(w int) []string {
 		rows = append(rows, [2]string{m.actionKey("narrow"), tCmdWhose.In(m.lang)})
 		lines = append(append(m.helpBlock(tScreenActs.In(m.lang), rows, w), ""), lines...)
 	}
-	return append(append(lines, ""), strings.Split(ansi.Wrap(m.st.dim.Render(tHelpMoves.In(m.lang)), max(1, w), ""), "\n")...)
+	return m.helpWithMoves(lines, m.helpMoves(acts), w)
+}
+
+// helpWithMoves is lines and, on the last lines of the help when all is seen (board 9-3),
+// moves.
+func (m *Model) helpWithMoves(lines []string, moves string, w int) []string {
+	last := strings.Split(wrapText(moves, max(1, w), ""), "\n")
+	for i, s := range last {
+		last[i] = m.st.dim.Render(s)
+	}
+	lines = append(lines, "")
+	for len(lines) < m.helpRoom()-len(last) {
+		lines = append(lines, "")
+	}
+	return append(lines, last...)
+}
+
+// helpMoves is the line of the keys that move: the arrows', and those of acts that move and
+// do something on the way.
+func (m *Model) helpMoves(acts []action) string {
+	s := tHelpMoves.In(m.lang)
+	for _, r := range []helpRow{{ids: []string{"mark_down", "mark_up"}, label: tHelpMarkRun}, {ids: []string{"open_arrived"}, label: tHelpArrived}} {
+		if keys := m.helpRowKeys(r.ids, acts); keys != "" {
+			s += tSideSep.In(m.lang) + strings.ReplaceAll(keys, "  ", " ") + " " + r.label.In(m.lang)
+		}
+	}
+	return s
 }
 
 // helpScreenLines are the keys of screen s alone, then those that move.
@@ -323,7 +342,7 @@ func (m *Model) helpScreenLines(s screenID, w int) []string {
 	}
 	rows = append(rows, [2]string{"esc", tFootClose.In(m.lang)})
 	lines := m.helpBlock(screenTitles[s].In(m.lang), rows, w)
-	return append(append(lines, ""), strings.Split(ansi.Wrap(m.st.dim.Render(tHelpMoves.In(m.lang)), max(1, w), ""), "\n")...)
+	return m.helpWithMoves(lines, tHelpMoves.In(m.lang), w)
 }
 
 // helpRowKeys are the keys of a line of helpVerbs, "" when nothing of it works here.
@@ -518,7 +537,7 @@ func (m *Model) helpAllLines(w int) []string {
 // hang is head and text on lines w wide, what does not fit going on below text's start.
 func hang(head, text string, w int) []string {
 	in := ansi.StringWidth(head)
-	lines := strings.Split(ansi.Wrap(text, max(10, w-in), ""), "\n")
+	lines := strings.Split(wrapText(text, max(10, w-in), ""), "\n")
 	for i := range lines {
 		if i == 0 {
 			lines[i] = head + lines[i]

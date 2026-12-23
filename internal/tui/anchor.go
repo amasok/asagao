@@ -188,7 +188,7 @@ func (m *Model) anchorTextLines(md string, w, shown int) ([]string, bool) {
 	bar := desk.TextBar + " "
 	for _, l := range format.ThreadText(md) {
 		text := strings.TrimPrefix(l, bar)
-		for _, part := range strings.Split(ansi.Wrap(text, max(1, w-ansi.StringWidth(bar)), ""), "\n") {
+		for _, part := range strings.Split(wrapText(text, max(1, w-ansi.StringWidth(bar)), ""), "\n") {
 			out = append(out, m.st.dim.Render(desk.TextBar)+" "+part)
 		}
 	}
@@ -675,7 +675,7 @@ func (m *Model) verbAnchorLines(lines []string, w int) ([]string, []int) {
 		at = append(at, len(lines))
 		put(active && i == v.cursor, text)
 	}
-	put(false, m.st.dim.Render(strings.Repeat("─", max(1, w))))
+	put(false, m.ruleLine(w))
 	put(false, m.headStyle().Render(tLocalThreadN.F(l, d.CommentsTotal)))
 	if len(d.Comments) == 0 {
 		put(false, m.st.dim.Render(strings.TrimSpace(tAnchorNoThread.In(l))))

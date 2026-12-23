@@ -5,9 +5,9 @@ TUI・CLI・MCP のどこからでも使える機能です。カスタムタイ�
 | 機能 | プラン | TUI | CLI | MCP |
 |---|---|---|---|---|
 | [カスタムタイプ](#カスタムタイプ) | 有料（Starter から） | 詳細の「種類」「ステータス」の行 | `task type` / `task status` | `update_task`（`custom_type`・`custom_type_status`） |
-| [タイムトラッキング](#タイムトラッキング) | 有料（Advanced から） | `space h` | `time` | `*_time_entry` |
-| [テンプレート](#テンプレート) | プランによる | `space G` / `space B` / `space S` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
-| [保存した検索](#保存した検索) | どれでも | `space /` | `searches` | `list_saved_searches` / `run_saved_search` |
+| [タイムトラッキング](#タイムトラッキング) | 有料（Advanced から） | `space t h` | `time` | `*_time_entry` |
+| [テンプレート](#テンプレート) | プランによる | `space t n` / `space p n` / `space p d` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
+| [保存した検索](#保存した検索) | どれでも | `f` | `searches` | `list_saved_searches` / `run_saved_search` |
 | [プロジェクトの名前付きビュー](#プロジェクトの名前付きビュー) | どれでも | タブの行（`1`〜`9`・`` ` ``） | `views` / `task list --view` | `list_views` / `save_view` / `delete_view`（組 view。[道具の組](mcp.md#道具の組tools)）/ `list_tasks` の `view` |
 
 ## カスタムタイプ

@@ -45,13 +45,6 @@ func (m *Model) moreColumns() []moreColumn {
 				add(acts[i], moreLabel(m.lang, acts[i]))
 			}
 		}
-		if g.id == groupKept {
-			for _, a := range acts {
-				if a.group == groupKept {
-					add(a, a.label)
-				}
-			}
-		}
 		if len(c.rows) > 0 {
 			out = append(out, c)
 		}
@@ -97,6 +90,11 @@ func (m *Model) moreFound() []windowRow {
 		row := windowRow{label: a.label, value: m.keysShown(a)}
 		if h, ok := verbHomeOf(a.id); ok && h.keys.group != "" { // (as in its group)
 			row.label = verbGroupTitle(m.lang, h.keys.group) + " › " + moreLabel(m.lang, a)
+		}
+		if m.headingTakes(a.id) { // (it would do what the row of the section says, not what this one says)
+			row.why = tMoreNeeds.In(m.lang)
+			off = append(off, row)
+			continue
 		}
 		if slices.ContainsFunc(usable, func(b action) bool { return b.id == a.id }) {
 			row.act = func(m *Model) tea.Cmd { return m.runAction(a) }
@@ -280,19 +278,10 @@ func (m *Model) moreFoundLines(w int) ([]string, int) {
 	return lines, keep
 }
 
-// moreLines draws the groups side by side: four in a row, or two, or one, as they fit; the
-// actions that keep their classic key below them. It also gives the line of the cursor.
+// moreLines draws the groups side by side: four in a row, or two, or one, as they fit. It
+// also gives the line of the cursor.
 func (m *Model) moreLines(w int) ([]string, int) {
-	cols := m.moreColumns()
-	var top []moreColumn
-	var kept []windowRow
-	for _, c := range cols {
-		if c.group == groupKept {
-			kept = c.rows
-		} else {
-			top = append(top, c)
-		}
-	}
+	top := m.moreColumns()
 	const gap = 3
 	widest := 0
 	for _, c := range top {
@@ -361,53 +350,6 @@ func (m *Model) moreLines(w int) ([]string, int) {
 		}
 		put(block)
 		top = top[k:]
-	}
-	if len(kept) > 0 {
-		if len(out) > 0 {
-			out = append(out, "")
-		}
-		out = append(out, m.st.paneTitle.Render(verbGroupTitle(m.lang, groupKept)))
-		// (their names are the long ones of classic: as many columns as they fit in)
-		widest = 0
-		for _, r := range kept {
-			widest = max(widest, ansi.StringWidth(r.label)+3)
-		}
-		for n = 4; n > 1; n-- {
-			if _, ok := fit(n); ok {
-				break
-			}
-		}
-		cw, _ = fit(n)
-		cw = max(1, cw)
-		if n == 1 { // (one that does not fit goes on on the next line)
-			for _, r := range kept {
-				if at == m.win.cursor {
-					keep = len(out)
-				}
-				parts := hang("", r.label, cw-3)
-				r.label = parts[0]
-				out = append(out, m.windowRowLine(r, 1, cw, at == m.win.cursor))
-				for _, p := range parts[1:] {
-					out = append(out, "   "+p)
-				}
-				at++
-			}
-			return out, keep
-		}
-		per := (len(kept) + n - 1) / n // down the columns, as the groups are read
-		block := make([][]string, 0, n)
-		for i, r := range kept {
-			if i%per == 0 {
-				block = append(block, nil)
-			}
-			if at == m.win.cursor {
-				keep = len(out) + i%per
-			}
-			c := len(block) - 1
-			block[c] = append(block[c], m.windowRowLine(r, 1, cw, at == m.win.cursor))
-			at++
-		}
-		put(block)
 	}
 	return out, keep
 }

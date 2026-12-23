@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Asking the agent about several marked tasks (Issue #326, openspec/changes/tui-verbs
+// Asking the agent about several marked tasks (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs
 // design-5.md 1 章): what the task scope says of a task, for each of them, in one fenced
 // Material section. A proposal must name which of them it goes under.
 

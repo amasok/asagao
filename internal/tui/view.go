@@ -69,6 +69,9 @@ func (m *Model) render() string {
 	case m.writing(): // (writewindow.go)
 		body = m.renderWrite(body, bodyH)
 	}
+	if m.keysWin {
+		body = m.renderKeysNotice(body, bodyH)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 
@@ -431,7 +434,7 @@ func (m *Model) renderBody(h int) string {
 		}
 		panes = append(panes, m.titledPane(title, "", right, m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
 	}
-	if side, lines, ok := m.sidePane(dw - 4); ok && dw > 0 { // (the marks, the heading: headings.go)
+	if side, lines, ok := m.sidePane(dw-4, h-3); ok && dw > 0 { // (the marks, the heading: headings.go)
 		panes = append(panes, m.pane(side, lines, dw, h, false))
 	} else if dw > 0 && m.inboxBeside() {
 		panes = append(panes, m.inboxPane(dw, h)) // (inboxverbs.go)
@@ -456,9 +459,9 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 // titledPane is dotPane with right, dim, on the right of the title where both fit whole.
 func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
-	titleStyle := m.st.paneTitle
+	titleStyle := m.st.paneTitle.Bold(true)
 	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
-		titleStyle = m.st.localHead
+		titleStyle = m.st.localHead.Bold(true)
 	}
 	if m.verbs() && !focused { // (the boards: only the pane with the focus has its title colored)
 		titleStyle = m.st.dim.Bold(true)
@@ -473,9 +476,9 @@ func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h
 // headedPane is a bordered box of exactly w×h with head, already styled, as its first line.
 func (m *Model) headedPane(head string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
-	borderColor := m.st.muted
+	borderColor := m.st.line
 	if focused {
-		borderColor = m.st.accent
+		borderColor = m.st.lineFocus
 	}
 	content := make([]string, 0, h-2)
 	content = append(content, head)
@@ -571,7 +574,8 @@ func (m *Model) renderHeader() string {
 		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
 	}
 	if m.verbs() { // (its own words: seeinghead.go)
-		scopeName, left = " "+m.headName(), "" // (its status is in the overview)
+		// (its status is in the overview; the terminal's title says asagao: View)
+		brand, scopeName, left = "", " "+m.headName(), ""
 		for _, s := range m.headWords() {
 			left += "  " + s
 		}
@@ -685,8 +689,9 @@ func (m *Model) renderFooterLines() string {
 		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
 			above = append(above, ansi.Truncate(" "+m.st.today.Render(m.prompt.notice), m.width, "…"))
 		}
-		// (textinput pads a placeholder of wide characters with NUL runes: spaces instead)
-		lines := append(above, strings.ReplaceAll(m.prompt.input.View(), "\x00", " "))
+		// (textinput pads a placeholder of wide characters with NUL runes, past its width:
+		// spaces instead, cut at the edge)
+		lines := append(above, ansi.Truncate(strings.ReplaceAll(m.prompt.input.View(), "\x00", " "), m.width, ""))
 		if m.textFieldPrompt() {
 			lines = append(lines, m.hintLine(m.textFieldFooter(), windowHints, m.width))
 		}
@@ -713,6 +718,8 @@ func (m *Model) renderFooterLines() string {
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
 	switch {
+	case m.keysWin:
+		return m.hintLine([][2]string{{"esc", tFootClose.In(m.lang)}}, windowHints, m.width)
 	case m.waiting.ask != nil && m.chatScreen():
 		return m.hintLine(m.waitAskFooter(), windowHints, m.width)
 	case m.bulkAsk != nil: // (verbs; the windows: actwindow.go, askwindow.go)
@@ -817,6 +824,9 @@ func helpMenuKey(l i18n.Lang, k string) string {
 // --- pane contents ---
 
 func (m *Model) sidebarLines(w, h int) []string {
+	if m.verbs() { // (sidebarverbs.go)
+		return m.verbSidebarLines(w, h)
+	}
 	lines := make([]string, 0, len(m.scopes)+4)
 	cursorLine, group, asana, github := 0, "", false, false
 	for i, s := range m.scopes {
@@ -1150,7 +1160,9 @@ func (m *Model) listLines(w, h int) []string {
 		}
 		if r.task == nil {
 			header := m.headingText(r)
-			if i == m.list.cursor {
+			if i == m.list.cursor && m.verbs() && m.focus == paneList { // (board 8-2)
+				lines = append(lines, m.selectedLine(m.headingLine(r, w), w))
+			} else if i == m.list.cursor {
 				lines = append(lines, m.highlight(header, w, true, m.focus == paneList))
 			} else {
 				lines = append(lines, m.headingLine(r, w))
@@ -1161,6 +1173,13 @@ func (m *Model) listLines(w, h int) []string {
 		tw := max(3, w-len(indent))
 		cw := tw - 2 // (the bar and its space)
 		mark, _ := m.markGutter(r.task)
+		if m.verbs() && !oneLine { // (board 4-1: only what is marked moves)
+			if !m.list.marked[r.task.GID] {
+				mark = ""
+			} else if state == itemPlain {
+				state = itemMarked
+			}
+		}
 		cw -= ansi.StringWidth(mark)
 		var content []string
 		if oneLine {
