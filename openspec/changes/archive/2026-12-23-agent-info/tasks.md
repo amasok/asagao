@@ -39,4 +39,4 @@
 
 ## 4. 片付け
 
-- [ ] 4.1 archive (`OPENSPEC_TELEMETRY=0 openspec archive agent-info -y`)、`write-approval`・`sync-pull` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 4.1 archive (`OPENSPEC_TELEMETRY=0 openspec archive agent-info -y`)、`write-approval`・`sync-pull` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
