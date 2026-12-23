@@ -6,6 +6,10 @@ import "github.com/amasok/asagao/internal/i18n"
 // requests, the connection), in both languages (Issue #184).
 var (
 	tGitHubNotAnItem     = i18n.New("GitHub の Project の Item (gh:PVTI_…) だけを変えられます", "only an item of a GitHub Project (gh:PVTI_…) can be changed")
+	tGitHubCommentItem   = i18n.New("GitHub でコメントを書けるのは、Project の Issue と PR (gh:PVTI_…) だけです", "only an issue or a pull request of a GitHub Project (gh:PVTI_…) can be commented on")
+	tGitHubCommentSeen   = i18n.New("この Issue を見られる人の全員に見えます。@名前 と書いた人に知らせが届きます", "Everyone who can see this issue sees it. People written as @name are notified")
+	tGitHubCommentSeenPR = i18n.New("この PR を見られる人の全員に見えます。@名前 と書いた人に知らせが届きます", "Everyone who can see this pull request sees it. People written as @name are notified")
+	tGitHubCommentSeenIt = i18n.New("この Issue か PR を見られる人の全員に見えます。@名前 と書いた人に知らせが届きます", "Everyone who can see this issue or pull request sees it. People written as @name are notified")
 	tGitHubReadOnly      = i18n.New("この Project を変える権利がありません (読み取りだけです)", "you have no right to change this Project (it is read-only)")
 	tGitHubNotSynced     = i18n.New("GitHub と一度同期してから変えてください", "sync with GitHub once before changing it")
 	tGitHubTooMany       = i18n.New("GitHub のフィールドは 1 回に %d 件まで、1 つの Project の中で変えられます", "up to %d of GitHub's fields can be changed at once, within one Project")

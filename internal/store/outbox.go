@@ -237,10 +237,12 @@ func (s *Store) resolveOp(ctx context.Context, id int64, shown *Op, do func(cont
 	return changed && err == nil, err
 }
 
-// sameEntry reports whether op is the change shown, in the same state.
+// sameEntry reports whether op is the change shown, in the same state. A comment on GitHub
+// is shown without its marker, and without how far the look for it got.
 func sameEntry(op, shown *Op) bool {
+	payload := func(o *Op) map[string]any { return nonNil(outbox.GitHubCommentShown(o.Kind, o.Payload)) }
 	return op.State == shown.State && op.Kind == shown.Kind && op.TaskGID == shown.TaskGID && op.Verify == shown.Verify &&
-		sameJSON(nonNil(op.Payload), nonNil(shown.Payload)) && sameJSON(nonNil(op.Base), nonNil(shown.Base)) &&
+		sameJSON(payload(op), payload(shown)) && sameJSON(nonNil(op.Base), nonNil(shown.Base)) &&
 		sameJSON(nonNil(op.Conflict), nonNil(shown.Conflict))
 }
 

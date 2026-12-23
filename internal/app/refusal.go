@@ -41,10 +41,12 @@ func RefusalCode(err error) string {
 	case errors.Is(err, readmodel.ErrNotFound), errors.Is(err, readmodel.ErrGitHubItemGone):
 		return audit.ReasonNotFound
 	case errors.Is(err, ErrGitHubTitleTooLong), errors.Is(err, ErrGitHubNotesTooLong), errors.Is(err, ErrGitHubBodyTooLong),
-		errors.Is(err, ErrGitHubTooMany), errors.Is(err, readmodel.ErrDeskFull):
+		errors.Is(err, ErrGitHubTooMany), errors.Is(err, readmodel.ErrDeskFull), errors.Is(err, outbox.ErrGitHubCommentLong):
 		return audit.ReasonTooLarge
 	case errors.Is(err, readmodel.ErrAmbiguous), errors.Is(err, readmodel.ErrSectionWithoutProject),
 		errors.Is(err, outbox.ErrNotAsanaInOutbox), errors.Is(err, ErrGitHubBadValue),
+		errors.Is(err, outbox.ErrGitHubCommentEmpty), errors.Is(err, outbox.ErrGitHubCommentControl),
+		errors.Is(err, readmodel.ErrGitHubDraftComment), errors.Is(err, ErrGitHubCommentItem),
 		errors.Is(err, ErrGitHubUnknownField), errors.Is(err, ErrGitHubUnknownOption), errors.Is(err, ErrGitHubFieldNotKind):
 		return audit.ReasonInvalidArgument
 	}

@@ -48,6 +48,8 @@ func TestEnglishSentencesAttack(t *testing.T) {
 			`Create issue "T" in o/r on GitHub`, "GitHub の o/r に Issue「T」を作成"},
 		{"github add", outbox.KindGitHubAddToProject, map[string]any{"repo": "o/r", "number": 3.0}, nil,
 			"Add o/r#3 to the project on GitHub", "GitHub の o/r#3 を Project に追加"},
+		{"github comment", outbox.KindGitHubAddComment, map[string]any{"repo": "o/r", "number": 3.0, "body": "x"}, nil,
+			"Comment → o/r#3", "コメント → o/r#3"},
 		{"time", outbox.KindAddTimeEntry, map[string]any{"duration_minutes": 90.0, "entered_on": "2026-12-01"}, nil,
 			"Log time 1h30m (2026-12-01)", ""},
 	} {

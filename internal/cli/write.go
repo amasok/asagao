@@ -803,6 +803,9 @@ func (a *app) commentCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "comment", Short: "Comments"}
 	add := a.writeCommand("add <task-gid> <comment>", "Comment on a task (Markdown allowed)", cobra.MinimumNArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
+			if usecase.OnGitHub(args[0]) { // Issue #327
+				return a.githubComment(cmd, st, args[0], strings.Join(args[1:], " "))
+			}
 			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpAdd, GID: args[0], MD: strings.Join(args[1:], " ")})
 			if err != nil {
 				return r, "", err
@@ -819,7 +822,8 @@ func (a *app) commentCmd() *cobra.Command {
 			return r, tCommented.In(a.lang), nil
 		})
 	add.Example = "  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --dry-run   # print the comment and a confirmation token\n" +
-		"  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --confirm <token>"
+		"  asagao comment add 1209000000000001 \"Fixed: [PR #2](https://github.com/o/r/pull/2)\" --confirm <token>\n" +
+		"  asagao comment add gh:PVTI_... \"I can reproduce it\" --dry-run   # an issue or a pull request of a GitHub project; then again without --dry-run"
 	edit := a.writeCommand("edit <comment-gid> <comment>", "Rewrite your own comment (Markdown allowed)", cobra.MinimumNArgs(2),
 		func(cmd *cobra.Command, st *Local, args []string) (writeResult, string, error) {
 			r, err := a.commentWrite(cmd, st, usecase.CommentOp{Op: usecase.CommentOpEdit, GID: args[0], MD: strings.Join(args[1:], " ")})

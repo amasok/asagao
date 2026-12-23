@@ -77,6 +77,12 @@ func GitHubCommentShown(kind Kind, p map[string]any) map[string]any {
 	return out
 }
 
+// ShownOp is op as it is shown: GitHubCommentShown's payload. op's own is not changed.
+func ShownOp(op Op) Op {
+	op.Payload = GitHubCommentShown(op.Kind, op.Payload)
+	return op
+}
+
 // commentText is text, a comment a person or an agent wrote, as it is sent: its line breaks
 // "\n", its ends trimmed of blank lines and the markers in it taken out. What the screens
 // would not show (a control character, a bidi mark) is refused, not dropped: what is

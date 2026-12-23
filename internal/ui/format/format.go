@@ -201,6 +201,9 @@ func DiscardDetails(l i18n.Lang, d readmodel.Discard, toMarkdown func(html strin
 	case outbox.KindAddComment:
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](op)
 		addRich(tDetailComment, p.Text, p.HTMLText)
+	case outbox.KindGitHubAddComment:
+		p, _ := outbox.BestEffortPayload[outbox.GitHubAddComment](op)
+		add(tDetailComment, outbox.GitHubEditableBody(p.Body, p.Marker))
 	case outbox.KindUpdateStory:
 		p, _ := outbox.BestEffortPayload[outbox.UpdateStory](op)
 		addRich(tDetailComment, p.Text, p.HTMLText)
