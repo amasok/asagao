@@ -286,6 +286,22 @@ type LocalConfig struct {
 	// AgentSend lets an agent send its own thread comments to Asana by itself (Issue #151
 	// 段 4: MCP's send_comment_to_asana, the CLI's local send --yes). Unset: allowed.
 	AgentSend *bool `toml:"agent_send"`
+	// SendWarnWords are the words the confirmations and dry runs of a send to Asana or
+	// GitHub tell about when they are in what is sent (Issue #328; none by default).
+	// CheckSendWarnWords checks them.
+	SendWarnWords []string `toml:"send_warn_words"`
+}
+
+// WarnWords is [local] send_warn_words as they are looked for: without the spaces (U+0020,
+// U+3000) around each.
+func (c LocalConfig) WarnWords() []string {
+	var out []string
+	for _, w := range c.SendWarnWords {
+		if w = strings.Trim(w, footerSpaces); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // AgentSendOn reports whether [local] agent_send allows an agent's sends by itself.

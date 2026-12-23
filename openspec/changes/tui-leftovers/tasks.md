@@ -28,10 +28,10 @@
 
 ## 2. 気になる語 (#328)
 
-- [ ] 2.1 `[local] send_warn_words` と検査
-- [ ] 2.2 `warnwords.go` と 3 つのプレビュー
-- [ ] 2.3 TUI の 4 つの確認 (タスク・プロジェクト・GitHub・発言)、CLI、MCP の dry run
-- [ ] 2.4 テスト (design-328.md 5 章) と板 5-2 の照合
+- [x] 2.1 `[local] send_warn_words` と検査
+- [x] 2.2 `warnwords.go` と 3 つのプレビュー
+- [x] 2.3 TUI の 4 つの確認 (タスク・プロジェクト・GitHub・発言)、CLI、MCP の dry run
+- [x] 2.4 テスト (design-328.md 5 章) と板 5-2 の照合
 
 ## 3. 上下に動かす (#330)
 

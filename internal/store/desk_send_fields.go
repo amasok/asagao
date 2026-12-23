@@ -20,9 +20,12 @@ import (
 // values on the desk (its memo) unless they are asked for (WithSubtaskFields), when it is
 // put in the project of those fields too. What is not sent is listed (dropped).
 
-// sendValue is a local value sent with its task: as the cache keeps it, and as Asana takes it.
+// sendValue is a local value sent with its task: as the cache keeps it, and as Asana takes
+// it. name is the field's, text whether it is a text.
 type sendValue struct {
 	field   string
+	name    string
+	text    bool
 	value   any
 	display string
 	api     any
@@ -168,7 +171,7 @@ func planSendFields(ctx context.Context, q dbQuerier, send []readmodel.DeskTaskR
 			case !optionsUsable(*d, v):
 				drop(r, d, desk.DroppedOptionGone)
 			default:
-				p.values[t.GID] = append(p.values[t.GID], sendValue{field: r.FieldGID, value: v,
+				p.values[t.GID] = append(p.values[t.GID], sendValue{field: r.FieldGID, name: d.Name, text: d.Type == CFText, value: v,
 					display: valueDisplay(ctx, q, *d, v), api: CustomFieldAPIValue(d.Type, v)})
 			}
 		}

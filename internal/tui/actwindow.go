@@ -772,6 +772,7 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 		add(title, m.st.paneTitle.Render)
 		title = ""
 	}
+	top := len(lines)
 	for _, s := range p.rows { // (label and value: a confirmation's)
 		lab := s[0]
 		w := p.rowsWidth()
@@ -784,6 +785,18 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 			}
 			lines = append(lines, m.st.dim.Render(padRight(lab, w))+"  "+part)
 		}
+	}
+	if len(p.warn) > 0 { // under the rows; over them where it would be cut (a long name, a low screen)
+		head := lines
+		lines = nil
+		for _, s := range p.warn {
+			add(s, m.st.overdue.Render)
+		}
+		warn, at := lines, len(head)
+		if at+len(warn) >= m.windowHeadRoom(r) {
+			at = top
+		}
+		lines = slices.Concat(head[:at], warn, head[at:])
 	}
 	names[0], names[1] = len(lines), len(lines)
 	for i, s := range p.body {

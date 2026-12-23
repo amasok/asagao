@@ -336,11 +336,33 @@ func (s *Store) DeskSendRows(ctx context.Context, g string, includeSubtasks bool
 // send (DeskSendRows) would not go with them (for a dry run), and the projects subtasks
 // would be put in to have theirs.
 func (s *Store) DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error) {
+	_, plan, err := s.deskSendFieldPlan(ctx, in)
+	return plan.dropped, plan.subProj, err
+}
+
+// DeskSentFieldTexts returns the texts of the custom fields that sending in.TaskGID would
+// send with its tasks, in their order (for a dry run; Issue #328).
+func (s *Store) DeskSentFieldTexts(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskSentFieldText, error) {
+	tasks, plan, err := s.deskSendFieldPlan(ctx, in)
+	var out []readmodel.DeskSentFieldText
+	for _, t := range tasks {
+		for _, v := range plan.values[t.GID] {
+			if v.text {
+				out = append(out, readmodel.DeskSentFieldText{Field: v.name, Text: v.display})
+			}
+		}
+	}
+	return out, err
+}
+
+// deskSendFieldPlan is the tasks sending in.TaskGID would send, and what of their local
+// values goes with them.
+func (s *Store) deskSendFieldPlan(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskTaskRow, fieldPlan, error) {
+	var plan fieldPlan
 	rows, err := s.DeskSendRows(ctx, in.TaskGID, in.IncludeSubtasks)
 	if err != nil {
-		return nil, nil, err
+		return nil, plan, err
 	}
-	var plan fieldPlan
 	err = s.deskRead(ctx, func(tx *sql.Tx) error {
 		target := in.Target
 		if target.Parent, err = resolveLocal(ctx, tx, target.Parent); err != nil {
@@ -349,7 +371,7 @@ func (s *Store) DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]re
 		plan, err = planSendFields(ctx, tx, rows.Tasks, target, in.WithSubtaskFields)
 		return err
 	})
-	return plan.dropped, plan.subProj, err
+	return rows.Tasks, plan, err
 }
 
 // --- projects ---

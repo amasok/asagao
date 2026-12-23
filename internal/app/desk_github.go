@@ -64,6 +64,9 @@ type GitHubSendPreview struct {
 	// PullsNotCarried is how many pull requests linked to the task and its subtasks are not
 	// carried to GitHub (an item has none; Issue #263): PullsNote says so.
 	PullsNotCarried int `json:"pull_requests_not_carried,omitempty"`
+	// WarnWords are the words of [local] send_warn_words in the title, the body and the
+	// checklist (without the signature and the marker; a dry run's only; Issue #328).
+	WarnWords []WarnWord `json:"warn_words,omitempty"`
 	// Digest is a hash of what would be sent (the task, where, the title, the body, the
 	// fields): a send an agent confirmed is let through only while it is the same.
 	Digest string `json:"-"`
@@ -301,6 +304,15 @@ func sendDeskToGitHub(d *Desk, ctx context.Context, in SendInput, _ DeskChecker)
 		if err != nil {
 			return DeskSendOutput{}, err
 		}
+		words, err := d.sendWarnWords()
+		if err != nil {
+			return DeskSendOutput{}, err
+		}
+		texts := []warnText{{WarnInName, "", pv.Title}, {WarnInNotes, "", plan.Root.NotesMD}}
+		for _, s := range plan.Subtasks { // (the checklist: their names only)
+			texts = append(texts, warnText{WarnInName, s.Name, s.Name})
+		}
+		pv.WarnWords, _ = d.warnWords(words, texts, nil, false)
 		return DeskSendOutput{GitHub: pv}, nil
 	}
 	if confirm := in.Confirm; confirm != nil {

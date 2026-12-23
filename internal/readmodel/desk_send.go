@@ -59,6 +59,9 @@ type DeskDroppedField struct {
 	Reason   string `json:"reason"`
 }
 
+// DeskSentFieldText is the text of a custom field (Field: its name) sent with a task.
+type DeskSentFieldText struct{ Field, Text string }
+
 // DeskSubtaskProject is a project a subtask sent with its values is put in too (to have
 // them: with_subtask_fields).
 type DeskSubtaskProject struct {

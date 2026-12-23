@@ -174,6 +174,9 @@ func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
 	c.kind = deskChoiceGitHubSend
 	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskGitHubAsk.In(l), body: body,
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskGitHubSend.In(l), value: deskGitHubSendIt}}}
+	if p != nil {
+		m.picker.warn = warnLines(l, p.WarnWords, nil, nil)
+	}
 }
 
 // deskGitHubSend queues the send of c to GitHub; it is sent right away when online.

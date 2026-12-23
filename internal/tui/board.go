@@ -708,11 +708,13 @@ type picker struct {
 	// value each, above the body, and foot its last line; back is the chooser it was opened
 	// from, where esc goes back to; top the first item drawn.
 	// names: how many lines of the body are only names, left out first where it is low.
+	// warn: lines in red above the body (the words of [local] send_warn_words, Issue #328).
 	rows  [][2]string
 	foot  string
 	back  *picker
 	top   int
 	names int
+	warn  []string
 	// del: the marked tasks to delete (pickBulkDelete; delwindow.go); rebody says the body
 	// again when some leave the list
 	del    *bulkDelete

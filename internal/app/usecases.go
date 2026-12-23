@@ -47,6 +47,10 @@ type Ports struct {
 	// AgentFooter reads [write] agent_comment_footer from the settings again (Issue #248):
 	// the line added to an agent's Asana comments, "{by}" not filled in ("" or nil: none).
 	AgentFooter func() (string, error)
+	// SendWarnWords reads [local] send_warn_words from the settings again (Issue #328; nil:
+	// none), and Fold makes two texts that differ only in width or case the same.
+	SendWarnWords func() ([]string, error)
+	Fold          func(string) string
 	// ApprovalRequired reads [write] approval from the settings again (Issue #246): true
 	// when the agents' writes wait for the user's approval (also when it cannot be read,
 	// with the error). The CLI and MCP read it at each call (nil: never required).
@@ -137,7 +141,8 @@ func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
 // as WithDesk said.
 func (u *UseCases) Desk(clock Clock) *Desk {
 	return &Desk{Store: u.ports.Desk, Clock: clock, By: u.deskBy, BackupDir: u.backupDir, Text: u.text,
-		GitHub: u.GitHubFields(clock, u.deskBy), AgentSend: u.ports.AgentSend, AgentFooter: u.ports.AgentFooter}
+		GitHub: u.GitHubFields(clock, u.deskBy), AgentSend: u.ports.AgentSend, AgentFooter: u.ports.AgentFooter,
+		SendWarnWords: u.ports.SendWarnWords, Fold: u.ports.Fold}
 }
 
 // NewUseCases makes the use cases over ports, writing rich text with text.
@@ -289,7 +294,7 @@ func (u *UseCases) PushNow(loginHelp func(err error) string) PushNow {
 		clock := func() time.Time { return planNow(nil) }
 		p.Desk = &Desk{Store: u.ports.Desk, Clock: clock, By: desk.BySystem,
 			BackupDir: u.backupDir, Text: u.text, GitHub: u.GitHubFields(clock, desk.BySystem), AgentSend: u.ports.AgentSend,
-			AgentFooter: u.ports.AgentFooter}
+			AgentFooter: u.ports.AgentFooter, SendWarnWords: u.ports.SendWarnWords, Fold: u.ports.Fold}
 	}
 	return p
 }

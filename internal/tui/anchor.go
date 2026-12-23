@@ -898,7 +898,7 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 		body = append(body, lines...)
 	}
 	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv},
-		title: tAnchorSendAsk.In(l), body: body,
+		title: tAnchorSendAsk.In(l), body: body, warn: warnLines(l, pv.WarnWords, nil, nil),
 		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorSend.In(l), value: anchorSendNow}, {label: tAnchorSendEdited.In(l), value: anchorSendEdit}}}
 }
 
