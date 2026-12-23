@@ -34,6 +34,11 @@ const (
 	githubCellSize = 250 // a table's cell
 	githubLineSize = 128 // a line, for each block open at it
 	githubCodeSize = 160 // a line a backquote's end is looked for in
+
+	// githubLabel is the most bytes (999 and the brackets) of a link's label that is looked
+	// up: its case is folded, which takes githubLabelSize for each byte.
+	githubLabel     = 1001
+	githubLabelSize = 12
 )
 
 // githubTooMuch is what goldmark is stopped with (a panic: its parser returns no errors).
@@ -144,7 +149,11 @@ func (githubMarkLimit) Parse(parent ast.Node, block text.Reader, pc parser.Conte
 		w.labels = append(w.labels, at.Start)
 	case l[0] == ']' && len(w.labels) > 0: // the text since its "[" is copied
 		last := len(w.labels) - 1
-		w.take(at.Start - w.labels[last])
+		n := at.Start - w.labels[last]
+		if n <= githubLabel {
+			n *= githubLabelSize
+		}
+		w.take(n)
 		w.labels = w.labels[:last]
 	}
 	return nil

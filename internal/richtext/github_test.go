@@ -38,6 +38,7 @@ func TestGitHubEndShownBounds(t *testing.T) {
 		"links":              {x("[a](", 14999), false},
 		"brackets":           {x("[", 59999), false},
 		"labels":             {x("[", 550) + x("𠀀", 57000) + x("]", 550), false},
+		"short labels":       {x(x("[", 200)+x("ΐ", 297)+x("]", 200)+"\n\n", 85), false},
 		"many together": {"[a]: /" + x("𠀀", 8000) + "\n\n" + x("[a]\n\n", 80) + x("\\``\n", 240) + x("a\n", 1700) + "\n" +
 			table("", 150, 400, "|a"), false},
 		"backquotes": {x("\\``\n", 14999), false},
