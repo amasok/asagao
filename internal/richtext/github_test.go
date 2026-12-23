@@ -28,7 +28,23 @@ func TestGitHubEndShown(t *testing.T) {
 		"<div title=\"a\nb\">x</div>": false, // a tag on two lines
 		// code: only where its ends are plain
 		"```go\nfunc F() {\n\tvar x List<T>\n\t// <!--\n}\n```": true,
-		"  ```\n  <!--\n  ```":                  true,
+		"  ```\n  <!--\n  ```": false, // neither at the left end nor in a list
+		"1. x\n   - y\n\n     ```\n     <a\n     ```\n   - `<b>` <kbd>z</kbd>": true,
+		// lists, quotes, tables and footnotes that end elsewhere for GitHub
+		"a `\n|-|-|\n`<details>`":                                 false,
+		"``|`</details>`|b|\n|-|-|\n|`<details>`|x|":              false,
+		"|`<br>`|b|\n|-|-|\n|`</details>`|x|\n<br>\n``` <!-- ```": false,
+		"- [ ] \nb\n    ```\n    <details>\n\n    ```":            false,
+		"+ * \tx\ny\n    ```\n    <details>\n\n    ```":           false,
+		"<details>\n\n- [ ] \nb\n\n    x</details>":               false,
+		"x[^1]\n\n[^1]: note\n<br>\n```\n<details>\n```":          false,
+		"x\n\n[^1]: note\n<br>\n`<!--`":                           false,
+		// a fence without its end, that GitHub may leave open
+		"- [ ] \nb\n\n   ```mermaid\n   x":      false,
+		"+ * \tx\ny\n\n   ```mermaid\nx":        false,
+		"- a\n[^1]: note\n   ```mermaid":        false,
+		"> ```\n> x\n> ```\n\ny":                true,
+		"- a\n    ```sh\n    ls\n    ```":       true,
 		"- x\n\n  ```html\n  <div>\n  ```\n- y": true,
 		"````md\n```\n<!--\n```\n````":          true,
 		"```\n<!--\n \t```\nx\n```":             false,

@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
+	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 )
 
 // goldmark and GitHub do not agree on every line that begins with what could be a tag, nor
-// on where every piece of code ends (Issue #327). So a body is taken only when each "<"
-// that could begin a tag or a declaration is one both read alike: a whole tag on one line,
-// an autolink, or in code whose ends are plain.
+// on where every list, table and piece of code ends (Issue #327). So a body is taken only
+// when each "<" that could begin a tag or a declaration is one both read alike: a whole tag
+// on one line, an autolink, or in code, in lists written plainly.
 
 var (
 	// githubTag is a tag on one line, each value quoted: read alike wherever it is.
@@ -25,28 +26,40 @@ var (
 	githubOdd = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]|`{80}|~{80}")
 	// githubURLCode is a bare URL a backquote follows: GitHub may take it into the URL.
 	githubURLCode = regexp.MustCompile("(?i)(?:://|www\\.)[^\\s<`]*`")
+	// githubTick is a backquote: after one that begins no code, GitHub may miss code.
+	githubTick = regexp.MustCompile("`")
+	// githubNote is a footnote's definition, a block goldmark does not know.
+	githubNote = regexp.MustCompile(`\[\^[^\]\n]*\]:`)
 	// githubMoves is what GitHub takes out of the text or reads its own way, with what is in
 	// it: a footnote and mathematics.
 	githubMoves = regexp.MustCompile(`\[\^|\$`)
-)
 
-// githubMarks says of each byte of a Markdown text what it is in for goldmark.
-type githubMarks []byte
+	// githubItem is the first line of a list's item with text of its own on it.
+	githubItem = regexp.MustCompile("^( *)(?:[-+*]|[0-9]{1,9}[.)]) (?:\\[[ xX]\\] )?(?:`{1,2}[^`]|\\*{1,3}[^\\s*]|[0-9]+[^0-9.)]|[^\\s0-9`*+>#~<|=\\[-])")
+	// githubBlocks begins a line of a list, a quote or a footnote.
+	githubBlocks = regexp.MustCompile(`(?m)^[ \t]*(?:[-+*>]|[0-9]{1,9}[.)]|\[\^)`)
+	// githubQuoted is a line of quotes with text right after them.
+	githubQuoted = regexp.MustCompile(`^(?:> ?)+[^\s>]`)
+)
 
 const (
-	inCode    = 1 << iota // code whose ends GitHub sees too
-	inAnyCode             // code, whatever its ends
-	inRaw                 // raw HTML GitHub sees too
+	inCode    byte = 1 << iota // code GitHub reads as code too
+	inAnyCode                  // code, and its backquotes
+	inRaw                      // raw HTML GitHub reads as HTML too
 )
 
-func (m githubMarks) set(from, to int, v byte) {
-	for i := max(from, 0); i < min(to, len(m)); i++ {
-		m[i] |= v
-	}
+// githubText is a Markdown text and what goldmark says each byte of it is in.
+type githubText struct {
+	src   []byte
+	marks []byte
+	open  bool // a fence without its end, or code on two lines
+	steps int  // the lines ownLine may still look at
+	// blocks is where the first line of a list, a quote or a footnote begins.
+	blocks int
 }
 
 // githubTagsAgree reports whether every "<" of src, Markdown, that could begin a tag or a
-// declaration is one goldmark and GitHub read alike (see above).
+// declaration is one goldmark and GitHub read alike (see above), and every fence is closed.
 func githubTagsAgree(src []byte) bool {
 	src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
 	if githubOdd.Match(src) {
@@ -58,142 +71,218 @@ func githubTagsAgree(src []byte) bool {
 			tags = append(tags, i)
 		}
 	}
+	t := &githubText{src: src, marks: make([]byte, len(src)), steps: 1 << 20, blocks: len(src)}
+	if m := githubBlocks.FindIndex(src); m != nil {
+		t.blocks = m[0]
+	}
+	fences := t.read()
 	if len(tags) == 0 {
-		return true
+		return fences
 	}
-	marks := markGitHub(src)
-	outside := func(re *regexp.Regexp, code byte) bool {
-		return slices.ContainsFunc(re.FindAllIndex(src, -1), func(m []int) bool { return marks[m[0]]&code == 0 })
-	}
-	if outside(githubURLCode, inAnyCode) {
+	if !fences || t.open || t.outside(githubURLCode, inAnyCode) || t.outside(githubTick, inAnyCode|inRaw) || t.outside(githubNote, inCode) {
 		return false
 	}
 	pairs := false // an element that must be closed
 	for _, i := range tags {
-		if marks[i]&inCode != 0 || githubAutolink.Match(src[i:]) {
+		if t.marks[i]&inCode != 0 || githubAutolink.Match(src[i:]) {
 			continue
 		}
 		tag := githubTag.Find(src[i:])
-		if tag == nil || marks[i]&inRaw == 0 {
+		if tag == nil || t.marks[i]&inRaw == 0 {
 			return false
 		}
 		name := strings.ToLower(strings.Trim(string(tag), "</>"))
 		name, _, _ = strings.Cut(name, " ")
 		pairs = pairs || !slices.Contains(githubVoid, name)
 	}
-	return !pairs || !outside(githubMoves, inCode)
+	return !pairs || !t.outside(githubMoves, inCode)
 }
 
-// markGitHub is where src has code and raw HTML.
-func markGitHub(src []byte) githubMarks {
-	marks := make(githubMarks, len(src))
-	code := func(from, to int, plain bool) {
-		marks.set(from, to, inAnyCode)
-		if plain {
-			marks.set(from, to, inCode)
-		}
+func (t *githubText) set(from, to int, v byte) {
+	for i := max(from, 0); i < min(to, len(t.marks)); i++ {
+		t.marks[i] |= v
 	}
-	doc := githubMD.Parser().Parse(text.NewReader(src))
+}
+
+// outside reports whether something re matches begins out of what in says.
+func (t *githubText) outside(re *regexp.Regexp, in byte) bool {
+	return slices.ContainsFunc(re.FindAllIndex(t.src, -1), func(m []int) bool { return t.marks[m[0]]&in == 0 })
+}
+
+// read marks where the text has code and raw HTML; whether each fence has its end.
+func (t *githubText) read() (closed bool) {
+	closed = true
+	doc := githubMD.Parser().Parse(text.NewReader(t.src))
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
 		case *ast.CodeSpan:
-			first, ok := n.FirstChild().(*ast.Text)
-			last, ok2 := n.LastChild().(*ast.Text)
-			if ok && ok2 {
-				code(first.Segment.Start, last.Segment.Stop, inlineCode(src, first.Segment.Start, last.Segment.Stop))
-			}
+			t.inline(n)
 			return ast.WalkSkipChildren, nil
 		case *ast.CodeBlock:
 			if l := n.Lines(); l.Len() > 0 {
-				from, to := l.At(0).Start, l.At(l.Len()-1).Stop
-				code(from, to, indentedCode(src, from, to))
+				t.indented(l.At(0).Start, l.At(l.Len()-1).Stop)
 			}
 		case *ast.FencedCodeBlock:
 			if l := n.Lines(); l.Len() > 0 {
-				from, to := l.At(0).Start, l.At(l.Len()-1).Stop
-				code(from, to, fencedCode(src, from, to))
+				closed = t.fenced(lineStart(t.src, l.At(0).Start), l.At(l.Len()-1).Stop) && closed
+			} else if n.Info != nil {
+				i := n.Info.Segment.Stop
+				i += len(line(t.src[i:]))
+				closed = t.fenced(i, i) && closed
+			} else {
+				closed = false // (an empty one: goldmark does not say where it is)
 			}
 		case *ast.RawHTML:
 			for i := range n.Segments.Len() {
-				if s := n.Segments.At(i); !lazyTag(src, n, s.Start) {
-					marks.set(s.Start, s.Stop, inRaw)
+				if s := n.Segments.At(i); t.rawTag(n, s.Start) {
+					t.set(s.Start, s.Stop, inRaw)
 				}
 			}
 		case *ast.HTMLBlock:
+			if inBlocks(n) {
+				break // (GitHub may end the list or the quote before it, or not)
+			}
 			for i := range n.Lines().Len() {
-				marks.set(n.Lines().At(i).Start, n.Lines().At(i).Stop, inRaw)
+				t.set(n.Lines().At(i).Start, n.Lines().At(i).Stop, inRaw)
 			}
 			if n.HasClosure() {
-				marks.set(n.ClosureLine.Start, n.ClosureLine.Stop, inRaw)
+				t.set(n.ClosureLine.Start, n.ClosureLine.Stop, inRaw)
 			}
 		}
 		return ast.WalkContinue, nil
 	})
-	return marks
+	return closed
 }
 
-// lazyTag reports whether the tag at i, in the text of a list or a quote, begins its line:
-// GitHub may end the list there and begin a block of HTML.
-func lazyTag(src []byte, n ast.Node, i int) bool {
-	if len(bytes.Trim(src[lineStart(src, i):i], " \t>")) > 0 {
-		return false
+// line is the first line of b with its line break.
+func line(b []byte) []byte {
+	if i := bytes.IndexByte(b, '\n'); i >= 0 {
+		return b[:i+1]
 	}
+	return b
+}
+
+// inBlocks reports whether n is in a list, a quote or a table, which a line that begins
+// with a tag may end for GitHub only.
+func inBlocks(n ast.Node) bool {
 	for p := n.Parent(); p != nil; p = p.Parent() {
-		if k := p.Kind(); k == ast.KindListItem || k == ast.KindBlockquote {
+		if k := p.Kind(); k == ast.KindListItem || k == ast.KindBlockquote || k == east.KindTable {
 			return true
 		}
 	}
 	return false
 }
 
-// inlineCode reports whether src[from:to], the inside of a code span, is on one line with
-// its backquotes: a line after the first could begin a block.
-func inlineCode(src []byte, from, to int) bool {
-	before := bytes.TrimRight(src[:from], " ")
-	after := bytes.TrimLeft(src[to:], " ")
-	return from <= to && !bytes.ContainsRune(src[from:to], '\n') && bytes.HasSuffix(before, []byte("`")) && bytes.HasPrefix(after, []byte("`"))
-}
-
-// indentedCode reports whether src[from:to], an indented code block, is one by spaces alone
-// after a blank line (or at the start), out of any list or quote.
-func indentedCode(src []byte, from, to int) bool {
-	from = lineStart(src, from)
-	if from > 0 && len(bytes.TrimSpace(src[lineStart(src, from-1):from])) > 0 {
+// rawTag reports whether GitHub reads the tag at i of the text of n as one too, and not as
+// the start of a block of HTML nor as code.
+func (t *githubText) rawTag(n ast.Node, i int) bool {
+	start := lineStart(t.src, i)
+	if inBlocks(n) && len(bytes.Trim(t.src[start:i], " \t>")) == 0 {
 		return false
 	}
-	for l := range bytes.Lines(src[from:to]) {
+	l := t.src[start:]
+	return bytes.IndexByte(t.src[start:i], '\t') < 0 && (githubQuoted.Match(l) || t.ownLine(start))
+}
+
+// inline marks code span n: GitHub's too when it is on one line with its backquotes.
+func (t *githubText) inline(n *ast.CodeSpan) {
+	first, ok := n.FirstChild().(*ast.Text)
+	last, ok2 := n.LastChild().(*ast.Text)
+	if !ok || !ok2 {
+		return
+	}
+	from, to := first.Segment.Start, last.Segment.Stop
+	// (its backquotes, past the space goldmark trims)
+	open := bytes.TrimRight(t.src[:from], " ")
+	end := bytes.TrimLeft(t.src[to:], " ")
+	if from > to || bytes.IndexByte(t.src[from:to], '\n') >= 0 || !bytes.HasSuffix(open, []byte("`")) || !bytes.HasPrefix(end, []byte("`")) {
+		t.open = true
+		return
+	}
+	t.set(len(bytes.TrimRight(open, "`")), len(t.src)-len(bytes.TrimLeft(end, "`")), inAnyCode)
+	t.set(from, to, inCode)
+}
+
+// indented marks t.src[from:to], an indented code block: GitHub's too when it is one by
+// spaces alone after a blank line (or at the start), with no list or quote before it.
+func (t *githubText) indented(from, to int) {
+	from = lineStart(t.src, from)
+	t.set(from, to, inAnyCode)
+	if from > 0 && len(bytes.TrimSpace(t.src[lineStart(t.src, from-1):from])) > 0 || from > t.blocks {
+		return
+	}
+	for l := range bytes.Lines(t.src[from:to]) {
 		if len(bytes.TrimSpace(l)) > 0 && !bytes.HasPrefix(l, []byte("    ")) {
-			return false
+			return
 		}
+	}
+	t.set(from, to, inCode)
+}
+
+// fenced marks t.src[from:to], the lines inside a fenced code block, and its fences, and
+// reports whether the last fence is there. The code is GitHub's too when the fences begin
+// their lines or are with the text of a list's item, and no line inside looks like the end.
+func (t *githubText) fenced(from, to int) (closed bool) {
+	if from == 0 {
+		return false
+	}
+	start := lineStart(t.src, from-1)
+	open, end := string(t.src[start:from-1]), strings.TrimSuffix(string(line(t.src[to:])), "\n")
+	t.set(start, to+len(end), inAnyCode)
+	if e := strings.TrimLeft(end, " \t>"); !strings.HasPrefix(e, "```") && !strings.HasPrefix(e, "~~~") {
+		return false
+	}
+	fence := strings.TrimLeft(open, " ")
+	indent := open[:len(open)-len(fence)]
+	if fence == "" || fence[0] != '`' && fence[0] != '~' || !t.ownLine(start) {
+		return true // (in a quote, or on the line of a list's marker)
+	}
+	mark := fence[:1]
+	fence = fence[:len(fence)-len(strings.TrimLeft(fence, mark))]
+	for l := range bytes.Lines(t.src[from:to]) {
+		if bytes.HasPrefix(bytes.TrimLeft(l, " \t>"), []byte(fence)) || len(bytes.TrimSpace(l)) > 0 && !bytes.HasPrefix(l, []byte(indent)) {
+			return true
+		}
+	}
+	if end, ok := strings.CutPrefix(end, indent+fence); ok && strings.Trim(strings.TrimLeft(end, mark), " ") == "" {
+		t.set(from, to, inCode)
 	}
 	return true
 }
 
-// fencedCode reports whether src[from:to], the inside of a fenced code block, ends where
-// goldmark says for GitHub too: the fences are indented by the same spaces alone, and no
-// line inside looks like the end.
-func fencedCode(src []byte, from, to int) bool {
-	from = lineStart(src, from)
-	if from == 0 {
-		return false
+// ownLine reports whether the line at start is, for GitHub too, where its indent says: at
+// the left end, or with the text of an item of a list whose first line has text, itself so,
+// and nothing less indented between.
+func (t *githubText) ownLine(start int) bool {
+	spaces := func(at int) int {
+		l := line(t.src[at:])
+		return len(l) - len(bytes.TrimLeft(l, " "))
 	}
-	open := string(src[lineStart(src, from-1) : from-1])
-	fence := strings.TrimLeft(open, " ")
-	indent := open[:len(open)-len(fence)]
-	if fence == "" || fence[0] != '`' && fence[0] != '~' {
-		return false // (in a quote, or on the line of a list's marker)
-	}
-	mark := fence[:1]
-	fence = fence[:len(fence)-len(strings.TrimLeft(fence, mark))]
-	for l := range strings.Lines(string(src[from:to])) {
-		if strings.HasPrefix(strings.TrimLeft(l, " \t>"), fence) || strings.TrimSpace(l) != "" && !strings.HasPrefix(l, indent) {
+	indent := spaces(start)
+	for at := start; indent > 0; {
+		if at == 0 || t.steps == 0 {
 			return false
 		}
+		t.steps--
+		at = lineStart(t.src, at-1)
+		l := line(t.src[at:])
+		n := spaces(at)
+		if len(bytes.TrimSpace(l)) == 0 {
+			continue
+		}
+		if l[n] == '\t' {
+			return false
+		}
+		if n >= indent {
+			continue
+		}
+		if !githubItem.Match(l) || n+bytes.IndexByte(l[n:], ' ')+1 != indent {
+			return false
+		}
+		indent = n
 	}
-	end, _, _ := strings.Cut(string(src[to:]), "\n")
-	end, ok := strings.CutPrefix(end, indent+fence)
-	return ok && strings.Trim(strings.TrimLeft(end, mark), " ") == ""
+	return true
 }
