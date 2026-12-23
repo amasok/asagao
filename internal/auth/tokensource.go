@@ -101,7 +101,7 @@ func TokenSourceFor(base, load context.Context, cfg config.AuthConfig, store tok
 	}
 	newBase := func(c *tokenstore.Credentials) oauth2.TokenSource {
 		oc := OAuthConfig(cfg, c.ClientSecret, LocalRedirectURL(cfg.RedirectPort))
-		return oc.TokenSource(context.WithoutCancel(ctx), &oauth2.Token{
+		return oc.TokenSource(noRedirect(context.WithoutCancel(ctx)), &oauth2.Token{
 			AccessToken:  c.AccessToken,
 			RefreshToken: c.RefreshToken,
 			Expiry:       c.Expiry,
