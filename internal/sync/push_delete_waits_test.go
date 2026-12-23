@@ -162,6 +162,24 @@ func TestPushDeleteWaitsWhenTheNewParentFailedToMoveIn(t *testing.T) {
 	}
 }
 
+// In Asana the new parent went under the subtask meanwhile: in the cache the two are under
+// each other, neither in the tree nor at the top.
+func TestPushDeleteWaitsWhenTheParentsGoRound(t *testing.T) {
+	ws, s, st := setupUnparent(t)
+	ws.addTask("t3", "ほか", "")
+	pulledUnder(t, st, "t3", "")
+	code := 400
+	failSetParent(ws, &code)
+	setParentOf(t, st, "t2", "t3")
+	deleteT1(t, st)
+	pushOnce(t, s)
+	pulledUnder(t, st, "t3", "t2")
+	pushOnce(t, s)
+	if deleteSent(ws) {
+		t.Error("the delete was sent while t2 is under t1 in Asana")
+	}
+}
+
 // The first of two failed moves started from another parent; Asana moved the subtask under
 // t1 since. Discarding both, in either order, does not let the delete go.
 func TestPushDeleteWaitsWhenAnOldMoveStartedElsewhere(t *testing.T) {

@@ -90,29 +90,35 @@ func (m *parentMoves) cached(ctx context.Context, q dbQuerier, g string) (string
 }
 
 // under follows every parent moved says (from or to), and the cache's, up from task gid:
-// in is whether one of the ways leads to root, out whether one leads to the top without it.
+// in is whether one of the ways leads to root, out whether one does not: it leads to the
+// top, or goes round (moves here and in Asana put two tasks under each other).
 func (m *parentMoves) under(ctx context.Context, q dbQuerier, moved map[string][]string, gid, root string) (in, out bool, err error) {
-	seen := map[string]bool{gid: true}
-	for next := []string{gid}; len(next) > 0; {
-		g := next[0]
-		next = next[1:]
+	const onWay, done = 1, 2
+	seen := map[string]int{}
+	var up func(g string) error
+	up = func(g string) error {
+		seen[g] = onWay
 		shown, err := m.cached(ctx, q, g)
 		if err != nil {
-			return false, false, err
+			return err
 		}
 		for _, parent := range append([]string{shown}, moved[g]...) {
 			switch {
 			case parent == root:
 				in = true
-			case parent == "":
+			case parent == "" || seen[parent] == onWay:
 				out = true
-			case !seen[parent]:
-				seen[parent] = true
-				next = append(next, parent)
+			case seen[parent] != done:
+				if err := up(parent); err != nil {
+					return err
+				}
 			}
 		}
+		seen[g] = done
+		return nil
 	}
-	return in, out, nil
+	err = up(gid)
+	return in, out, err
 }
 
 // out are the tasks moved out of the tree of task root here that may still be in it in
