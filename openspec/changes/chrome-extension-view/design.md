@@ -49,7 +49,7 @@ exec '/opt/homebrew/bin/asagao' chrome host "$@"
 
 - 値は単引用符で囲み、`'` は `'\''` にする。改行か NUL を含むパスは断る。
 - `chrome host` は一覧に出さない (Hidden) コマンド。`DisableFlagParsing` で、Chrome が足すかもしれない引数で落ちないようにする。`Args` は `cobra.ArbitraryArgs` (書かないと `guardCommand` が引数を断る)。
-- 第 1 引数の確かめは `root.go` の `PersistentPreRunE` のいちばん初めに置く。決まった origin とちょうど同じでなければ、設定も store も読まずに終了コード 2。続けて、この命令だけ `MigrateLegacyDirs` (フォルダを移す) と `startAudit` を通さない (`web.go` の `isWebCmd` と同じ形の見分け)。設定は読む (GitHub を使うか・`[web_approval]`)。設定が誤っていても落とさず、どの命令にも `bad_config` を返す。
+- 第 1 引数の確かめは `root.go` の `PersistentPreRunE` のいちばん初めに置く。決まった origin とちょうど同じでなければ、設定も store も読まずに終了コード 2。続けて、この命令だけ `MigrateLegacyDirs` (フォルダを移す) と `startAudit` を通さない (`web.go` の `isWebCmd` と同じ形の見分け)。設定は読む (GitHub を使うか・`[web_approval]`)。設定が誤っていても落とさず、どの命令にも `bad_config` を返す。設定と store は最初の命令で読み、読めなければ次の命令でまた読む (直したら、つなぎ直さなくても戻る)。承認の案内 (`web` か `tui`) は `hello` のたびに設定を読み直す。
 - 標準出力にはメッセージだけを書く (ほかのものが混ざると Chrome がつながりを切る)。`cmd.OutOrStdout()` は termsafe が長さの 4 バイトを壊すので使わず、包む前の `a.jsonOut` に書く。標準エラーには、命令の名前とエラーの種類だけを書く。タスクの名前・文・パスは書かない (Chrome がどこに残すか、文書に無いため)。`runApp` がエラーの文を出すので、種類だけを持つ専用のエラーを返す。
 - 標準入力が閉じたら終わる。1 通の処理は 10 秒で打ち切る (`pull_task` は 10 章)。
 
@@ -210,7 +210,7 @@ JSON は HTML 用の `\u003c` を使わずに書く (`SetEscapeHTML(false)`)。1
 
 1. store は `mode=ro` + `query_only` (4 章)。書ける接続は、`pull_task` の間だけ、別のプロセスで開く (10 章)。
 2. `Reader` に書く関数を入れない。
-3. `archtest`: `internal/chromehost` は `app.UseCases`・`app.Remote`・`app.Desk`・`app.Tasks`・`net`・`net/http`・`os/exec` を使えない。Asana に届く道は、`cli` が渡す関数 `PullTask` 1 つだけ。
+3. `archtest`: `internal/chromehost` は `app.UseCases`・`app.Remote`・`app.Desk`・`app.Tasks`・`net`・`net/http`・`os/exec` を使えない。抜け道を残さないため、import してよいパッケージと使ってよい `app` の名前のほうを並べる (段で要るものは、そこに足す)。Asana に届く道は、`cli` が渡す関数 `PullTask` 1 つだけ。
 4. 命令の表の 9 つを、並びと「書けるか」ごとテストで固定する。書けるのは `pull_task` だけ。
 5. テスト: 読む 8 つを動かした前後で、store の全部の表が同じで、`PullTask` が呼ばれない。
 

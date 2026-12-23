@@ -32,9 +32,10 @@ const (
 )
 
 // longRunning are the commands that are entry points of their own (the TUI: the program
-// itself, and the MCP server): one call of theirs is not one call of the record, and their
-// stderr is the screen or the client's log.
-var longRunning = map[string]bool{"": true, "mcp": true, "web": true}
+// itself, the MCP server, asagao web and the Chrome extension's host, which writes nothing):
+// one call of theirs is not one call of the record, and their stderr is the screen or the
+// client's log.
+var longRunning = map[string]bool{"": true, "mcp": true, "web": true, "chrome host": true}
 
 // auditTold is whether something of the record was told on stderr.
 type auditTold struct {

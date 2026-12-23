@@ -13,13 +13,13 @@
 
 ## 1. 受け口の土台 (design.md 0・1・3・7.2 章、design-read.md 4・5 章)
 
-- [ ] 1.1 `internal/store/open_readonly.go` (新規): `OpenReadOnly`、`ErrOlderSchema`。テスト: 無いファイルを作らない、古い・新しい版で移行しない、書き込みが全部断られる、別の接続が書いている間も読める、termsafe を通る
-- [ ] 1.2 `internal/wire/wire.go`: `OpenStoreReadOnly`。`internal/cli/root.go` の `Wiring`・`openReadOnly`、`cmd/asagao/main.go` の `wiring`
-- [ ] 1.3 `internal/chromehost/` (新規): `frame.go` (`readMessage`・`writeMessage`、8 KiB と 1,000,000 バイト)、`host.go` (`Serve`、命令の表、`v`・`id`・`lang` の検査、10 秒の打ち切り)、`errors.go` (エラーの種類)、`reader.go` (`Reader`)、`poll.go` (`hello`・`poll`、`turn`)
-- [ ] 1.4 `internal/domain/agentwatch`: `Unseen` を `internal/tui/askwatch.go` の `unseenEnd` から移す
-- [ ] 1.5 `internal/cli/chrome.go` (新規): `chromeCmd` と、Hidden の `chrome host` (origin の確かめ、`DisableFlagParsing`)。`root.go` の `newRoot` と `PersistentPreRunE`。`audit.go` の `longRunning`
-- [ ] 1.6 `internal/archtest`: `rules_test.go` の表、`chromehost` が使えないもの (design.md 7.2)。ADR 0013、`docs/design/architecture.md`、`CLAUDE.md` のパッケージの表
-- [ ] 1.7 テスト: 壊れた長さ・途中で切れた入力・大きすぎる入力・余りの文字・知らない命令と版、標準出力にメッセージのほかが混ざらない、origin 違いで何も読まない、動いている間の移行、承認を積む → `poll` → 閉じる → `poll` で `rev` と件数が変わる、返事待ちと頼みごとの数が TUI と同じ、`answers` が 500 件を超えたとき
+- [x] 1.1 `internal/store/open_readonly.go` (新規): `OpenReadOnly`、`ErrOlderSchema`。テスト: 無いファイルを作らない、古い・新しい版で移行しない、書き込みが全部断られる、別の接続が書いている間も読める、termsafe を通る
+- [x] 1.2 `internal/wire/wire.go`: `OpenStoreReadOnly`。`internal/cli/root.go` の `Wiring`・`openReadOnly`、`cmd/asagao/main.go` の `wiring`
+- [x] 1.3 `internal/chromehost/` (新規): `frame.go` (`readMessage`・`writeMessage`、8 KiB と 1,000,000 バイト)、`host.go` (`Serve`、命令の表、`v`・`id`・`lang` の検査、10 秒の打ち切り)、`errors.go` (エラーの種類)、`reader.go` (`Reader`)、`poll.go` (`hello`・`poll`、`turn`)
+- [x] 1.4 `internal/domain/agentwatch`: `Unseen` を `internal/tui/askwatch.go` の `unseenEnd` から移す
+- [x] 1.5 `internal/cli/chrome.go` (新規): `chromeCmd` と、Hidden の `chrome host` (origin の確かめ、`DisableFlagParsing`)。`root.go` の `newRoot` と `PersistentPreRunE`。`audit.go` の `longRunning`
+- [x] 1.6 `internal/archtest`: `rules_test.go` の表、`chromehost` が使えないもの (design.md 7.2)。ADR 0013、`docs/design/architecture.md`、`CLAUDE.md` のパッケージの表
+- [x] 1.7 テスト: 壊れた長さ・途中で切れた入力・大きすぎる入力・余りの文字・知らない命令と版、標準出力にメッセージのほかが混ざらない、origin 違いで何も読まない、動いている間の移行、承認を積む → `poll` → 閉じる → `poll` で `rev` と件数が変わる、返事待ちと頼みごとの数が TUI と同じ、`answers` が 500 件を超えたとき
 
 ## 2. つなぐ・外すと、拡張の骨組み (design.md 2・7.3 章、design-check.md、design-panel.md 1 章)
 

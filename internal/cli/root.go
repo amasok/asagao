@@ -118,6 +118,9 @@ func newRoot(a *app) *cobra.Command {
 		SilenceErrors: true,
 		Version:       currentBuild().String(),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if isChromeHostCmd(cmd) {
+				return a.prepareChromeHost(cmd, args) // who calls first, before anything is read (Issue #367)
+			}
 			if cmd.Annotations[annParent] != "" {
 				return nil // a group of commands only prints its help, reading nothing (Issue #212)
 			}
@@ -165,7 +168,7 @@ func newRoot(a *app) *cobra.Command {
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd(), a.batchCmd(), a.openCmd(), a.agentCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd(), a.batchCmd(), a.openCmd(), a.agentCmd(), a.chromeCmd())
 	// The words typed first (Issue #232): tasks is task list, show is task show.
 	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
@@ -194,6 +197,11 @@ type Wiring struct {
 	// OpenStore opens the local store at path, with the use cases and the Asana service
 	// over it (StoreOpener; nil with the error).
 	OpenStore func(ctx context.Context, path string) (*Local, error)
+	// OpenStoreReadOnly is OpenStore for reading only (wire.OpenStoreReadOnly): nothing is
+	// made, migrated nor written. StoreBusy reports whether an error is the store being
+	// locked too long (store.IsBusy). Both are for asagao chrome host (Issue #367).
+	OpenStoreReadOnly func(ctx context.Context, path string) (*Local, error)
+	StoreBusy         func(err error) bool
 	// CheckPAT asks Asana whose a Personal Access Token is, retrying once after retryDelay.
 	CheckPAT func(ctx context.Context, token, baseURL string, retryDelay time.Duration, onRetry func(status int, wait time.Duration)) (*model.User, error)
 	// CheckGitHub asks GitHub whose a token is (wire.CheckGitHubToken): a refused token is
@@ -330,6 +338,17 @@ func (a *app) openStore(ctx context.Context) (*Local, error) {
 	}
 	st.App = st.App.WithDesk(a.actor(), dir).WithGitHubViaGH(viaGH).WithGitHubScope(scope).WithPRField(a.cfg.GitHub.PRField)
 	st.call = ctx
+	return st, nil
+}
+
+// openReadOnly opens the local store to read only, for asagao chrome host: as openStore, but
+// without what writes (no backups' folder, and no call whose approval closing it would seal).
+func (a *app) openReadOnly(ctx context.Context) (*Local, error) {
+	st, err := a.wiring.OpenStoreReadOnly(ctx, a.storePath())
+	if err != nil {
+		return nil, err
+	}
+	st.App = st.App.WithGitHubViaGH(st.GitHub != nil && a.githubUsesGH()).WithGitHubScope(a.githubScope(st))
 	return st, nil
 }
 

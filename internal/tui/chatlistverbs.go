@@ -42,7 +42,7 @@ func chatAsks(reqs []agentwatch.Request, chats []readmodel.AgentChatSummary) ([]
 	var asks []chatAsk
 	answered := map[string]bool{}
 	for _, r := range reqs {
-		if !r.State.Open() && !unseenEnd(r) || answered[r.ChatID] && r.State == agentwatch.Answered {
+		if !r.State.Open() && !agentwatch.Unseen(r) || answered[r.ChatID] && r.State == agentwatch.Answered {
 			continue
 		}
 		a := chatAsk{req: r, turns: 1}

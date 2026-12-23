@@ -189,6 +189,19 @@ func TestReason(t *testing.T) {
 	}
 }
 
+func TestUnseen(t *testing.T) {
+	for _, s := range []RequestState{Waiting, Taken, Cancelled} {
+		if Unseen(Request{State: s}) {
+			t.Errorf("%s", s)
+		}
+	}
+	for _, s := range []RequestState{Answered, Returned, Expired} {
+		if !Unseen(Request{State: s}) || Unseen(Request{State: s, SeenAt: now}) {
+			t.Errorf("%s", s)
+		}
+	}
+}
+
 func TestParseRequestID(t *testing.T) {
 	if id, ok := ParseRequestID(" REQ:00112233445566FF "); !ok || id != "req:00112233445566ff" {
 		t.Errorf("%q, %v", id, ok)

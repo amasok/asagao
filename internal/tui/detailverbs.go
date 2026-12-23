@@ -115,7 +115,7 @@ func (m *Model) detailKindLine() string {
 func (m *Model) detailAsked(w int) []string {
 	d, l := m.detail.task, m.lang
 	i := slices.IndexFunc(m.agents.now.Requests, func(r agentwatch.Request) bool {
-		return r.TargetGID == d.GID && (r.Scope == string(app.AskScopeTask) || r.Scope == string(app.AskScopeTree)) && (r.State.Open() || unseenEnd(r))
+		return r.TargetGID == d.GID && (r.Scope == string(app.AskScopeTask) || r.Scope == string(app.AskScopeTree)) && (r.State.Open() || agentwatch.Unseen(r))
 	})
 	if i < 0 {
 		return nil

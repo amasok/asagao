@@ -107,7 +107,7 @@ func (m *Model) onAgents(msg agentsReadMsg) tea.Cmd {
 		return nil // (read again at the next tick)
 	}
 	changed := !slices.EqualFunc(m.agents.now.Requests, msg.now.Requests, func(a, b agentwatch.Request) bool {
-		return a.ID == b.ID && a.State == b.State && unseenEnd(a) == unseenEnd(b)
+		return a.ID == b.ID && a.State == b.State && agentwatch.Unseen(a) == agentwatch.Unseen(b)
 	})
 	m.agents.now, m.agents.shown = msg.now, msg.seq
 	if w := m.askWin; w != nil && msg.window {
@@ -130,7 +130,7 @@ func (m *Model) agentsHead(short bool) []string {
 	l := m.lang
 	unseen := 0
 	for _, r := range m.agents.now.Requests {
-		if unseenEnd(r) {
+		if agentwatch.Unseen(r) {
 			unseen++
 		}
 	}
@@ -152,11 +152,6 @@ func (m *Model) agentsHead(short bool) []string {
 		return []string{watch + answers}
 	}
 	return nil
-}
-
-// unseenEnd reports whether r ended without the user, who has not seen how.
-func unseenEnd(r agentwatch.Request) bool {
-	return !r.State.Open() && r.State != agentwatch.Cancelled && r.SeenAt.IsZero()
 }
 
 // --- whom the window asks ---
@@ -712,7 +707,7 @@ func (m *Model) seeRequests(rs ...agentwatch.Request) tea.Cmd {
 	var ids []string
 	for _, r := range rs {
 		delete(m.agents.mine, r.ID)
-		if unseenEnd(r) {
+		if agentwatch.Unseen(r) {
 			ids = append(ids, r.ID)
 		}
 	}
@@ -773,7 +768,7 @@ func (m *Model) tellRequestEnd() {
 			continue
 		}
 		delete(m.agents.mine, r.ID)
-		if !unseenEnd(r) {
+		if !agentwatch.Unseen(r) {
 			continue
 		}
 		say := tAskToldAnswer

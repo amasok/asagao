@@ -297,6 +297,12 @@ func OpenStore(ctx context.Context, path string) (*store.Store, error) {
 	return st, nil
 }
 
+// OpenStoreReadOnly opens the local store at path to read only, for the Chrome extension's
+// host (Issue #367): nothing is made, migrated, settled nor recorded (store.OpenReadOnly).
+func OpenStoreReadOnly(ctx context.Context, path string) (*store.Store, error) {
+	return store.OpenReadOnly(ctx, path)
+}
+
 // The store turns Asana rich text into Markdown for the local-only data (a send that
 // comes back with its description changed in the cache, a copy of an Asana task) with
 // richtext's conversion: the store does not import richtext itself.
