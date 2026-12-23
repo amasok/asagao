@@ -10,7 +10,7 @@ English: [en/README.md](en/README.md) (getting started, TUI, CLI, setup, sync, l
 
 ## 入り口ごと
 
-- [TUI](tui.md): 画面の構成、印と色、キー操作（space メニュー）、画面ごとの動き、クイック追加、エディタ、画像、見た目とキーの設定
+- [TUI](tui.md): 画面の構成、印と色、キー操作、前のキーとの対応、使う場面ごとの動き、クイック追加、エディタ、画像、見た目とキーの設定
 - [コマンド (CLI)](cli.md): コマンドの一覧と絞り込み、git 連携、API を直接呼ぶ
 - [MCP サーバー](mcp.md): ツールとプロンプト、ローカルのタスク、instructions の全文、許可の設定、添付できるフォルダ、Docker Sandboxes（sbx）
 - [asagao web](web.md): AI の書き込みの承認をブラウザで passkey（Touch ID）でする、`web open`、ダッシュボードから

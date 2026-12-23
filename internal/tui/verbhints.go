@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -82,6 +83,9 @@ func (m *Model) verbHints() [][2]string {
 	add := func(id string, label i18n.Text) {
 		for _, a := range acts {
 			if a.id == id && len(a.shortcut) > 0 {
+				if slices.ContainsFunc(out, func(h [2]string) bool { return h[0] == a.shortcut[0] }) {
+					return // (offline, "!" is there already)
+				}
 				out = append(out, [2]string{a.shortcut[0], label.In(l)})
 				return
 			}

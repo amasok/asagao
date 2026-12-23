@@ -2,7 +2,7 @@
 
 Asana に送らず、この PC だけに置くプロジェクトとタスクです。AI エージェントの作業メモや、人に見せる前の下書きを、Asana を散らかさずに置けます。
 
-![ローカルのプロジェクト「作業メモ」。AI が作ったタスクとサブタスクの右に AI·45分・AI·2分、上げている途中のタスクが ⇡ で薄く出る](images/tui-local.png)
+![ローカルのプロジェクト「作業メモ」。AI が作ったタスクとサブタスクの 2 行目に AI·15分・AI·2分、上げている途中のタスクの 2 行目に行き先が出る](images/tui-local.png)
 
 - [ローカルだけのタスクとは](#ローカルだけのタスクとは) / [使いどころ](#使いどころ) / [仕組み](#仕組み)
 - [画面での見分け方](#画面での見分け方)
@@ -137,28 +137,28 @@ AI がタスクを変えると、TUI は 2 秒のうちに気づいて読み直�
 
 | 操作 | TUI | CLI | MCP |
 |---|---|---|---|
-| ローカルのプロジェクトを作る | `space N` →「⌂ ローカルに作る」 | `project create <名前> --local-only` | `create_project` に `local_only: true` |
-| ローカルのタスクを作る | ローカルのプロジェクトで `a`（サブタスクは `S`） | `task create <名前> --local-only [--project <ローカル>]` | `create_task` に `local_only: true` |
-| ローカルのサブタスクを作る | `S` | `task create <名前> --parent desk:…` | `create_task` に `parent: "desk:…"` |
+| ローカルのプロジェクトを作る | サイドバーで `a` →「⌂ ローカルに作る」 | `project create <名前> --local-only` | `create_project` に `local_only: true` |
+| ローカルのタスクを作る | ローカルのプロジェクトで `a`（サブタスクは `a tab`） | `task create <名前> --local-only [--project <ローカル>]` | `create_task` に `local_only: true` |
+| ローカルのサブタスクを作る | `a tab` | `task create <名前> --parent desk:…` | `create_task` に `parent: "desk:…"` |
 | 見る | サイドバーの「⌂ ローカル」 | `task list --where local`、`search --where local` | `list_tasks` / `search_tasks` に `where: "local"` |
-| 変える | `x`・`e`・`space d`・`m`・`c`・`p` など | `task complete`・`task move`・`comment add` など（`desk:` の gid をそのまま） | `update_task`・`move_task`・`add_comment` など |
-| Asana に上げる | `~`（`space ^`） | `task send <desk:…> --project <p>`（`--dry-run` で確かめる） | `send_to_asana`（先に `dry_run: true`） |
-| GitHub に送る | `~`（`space ^`）で「◇ GitHub」の Project | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（組 github。先に `dry_run: true`、返った `confirm` を付ける） |
-| ローカルのプロジェクトを上げる | サイドバーで `~` | `project send <ローカル> [--team]` | `send_to_asana` にプロジェクトの gid |
-| Asana のタスクを写す | Asana のタスクで `~` →「ローカルに写す」 | `task copy-local <gid>` | `copy_to_local`（組 local。[道具の組](mcp.md#道具の組tools)） |
-| Asana から移す | `~` →「ローカルに移す」（オンラインのみ） | `task copy-local <gid> --remove-from-asana --yes` | なし（`copy_to_local` のあと `delete_task`） |
-| Asana のタスクを並べる（参照） | Asana のタスクで `~` →「⌂ ローカルのプロジェクトに並べる」（印を付けたものもまとめて） | `task link <gid>... --project <ローカル> [--section]` | `update_task` に `add_local_projects` |
-| 並べたものを外す | 参照の行で `space Z`（または `~` →「この窓口から外す」） | `task unlink <gid>... [--project <ローカル>]` | `update_task` に `remove_local_projects` |
-| 消す | `space Z`（プロジェクトはサイドバーで `space Z`） | `task rm <desk:…> --yes`、`project rm <ローカル> --yes` | `delete_task`、`delete_local_project` |
+| 変える | `x`・`e`・`s`・`m`・`c` など | `task complete`・`task move`・`comment add` など（`desk:` の gid をそのまま） | `update_task`・`move_task`・`add_comment` など |
+| Asana に上げる | `m u` | `task send <desk:…> --project <p>`（`--dry-run` で確かめる） | `send_to_asana`（先に `dry_run: true`） |
+| GitHub に送る | `m g` | `task send <desk:…> --github-project <owner/番号>`（`--dry-run` で確かめる） | `send_to_github`（組 github。先に `dry_run: true`、返った `confirm` を付ける） |
+| ローカルのプロジェクトを上げる | サイドバーで `m` | `project send <ローカル> [--team]` | `send_to_asana` にプロジェクトの gid |
+| Asana のタスクを写す | Asana のタスクで `m l` →「ローカルに写す」 | `task copy-local <gid>` | `copy_to_local`（組 local。[道具の組](mcp.md#道具の組tools)） |
+| Asana から移す | `m l` →「ローカルに移す」（オンラインのみ） | `task copy-local <gid> --remove-from-asana --yes` | なし（`copy_to_local` のあと `delete_task`） |
+| Asana のタスクを並べる（参照） | Asana のタスクで `m l` →「⌂ ローカルのプロジェクトに並べる」（印を付けたものもまとめて） | `task link <gid>... --project <ローカル> [--section]` | `update_task` に `add_local_projects` |
+| 並べたものを外す | 参照の行で `d`（または `m l` →「この窓口から外す」） | `task unlink <gid>... [--project <ローカル>]` | `update_task` に `remove_local_projects` |
+| 消す | `d`（プロジェクトはサイドバーで `d`） | `task rm <desk:…> --yes`、`project rm <ローカル> --yes` | `delete_task`、`delete_local_project` |
 | 消したものを戻す | 「⌂ ローカルの動き」の削除の行（`(enter で戻す)`）で `enter`。コメントの削除も戻せる | なし | なし |
-| ローカルのプロジェクトをアーカイブする | `space X`（オフラインでも） | `project archive <ローカル> [--undo]` | `update_project` に `archived` |
+| ローカルのプロジェクトをアーカイブする | `space p x`（オフラインでも） | `project archive <ローカル> [--undo]` | `update_project` に `archived` |
 | 書き出す | なし | `local export [--output <file>]` | なし |
 
 ローカルの書き込みは、どの入り口でも結果に `local_only: true` が付きます。`sent: false` は「送るものが無い」の意味で、送り直しや同期は要りません。
 
 ### 作る
 
-- TUI の `space N` は、まず「⌂ ローカルに作る / Asana に作る」を選びます。オフラインやログインしていないときは「Asana に作る」は出ません。
+- TUI でプロジェクトを作る（サイドバーで `a`）と、まず「⌂ ローカルに作る / Asana に作る」を選びます。オフラインやログインしていないときは「Asana に作る」は出ません。
 - CLI の `--local-only` と MCP の `local_only: true` で、プロジェクトを指定しなければローカルのプロジェクト「作業メモ」に作ります（無ければその場で作ります）。「作業メモ」は名前でなく gid で覚えるので、名前を変えても増えません。
 - `--project`（`project`）は、`--local-only` のときはローカルのプロジェクトから先に探します。ローカルに無ければ、Asana のプロジェクト（gid か、名前そのまま）にローカルのまま置きます（[Asana のプロジェクトに置く](#asana-のプロジェクトに置く)。Asana には送りません）。名前の一部だけでは Asana のプロジェクトに当たらず、エラーになります。同じ名前のローカルと Asana のプロジェクトがあれば、ローカルのほうに作ります。CLI は `.asana.json` のプロジェクトもローカルには使いません。
 - 親（`--parent`・`parent`）がローカルのタスクなら、`--local-only` がなくてもローカルのサブタスクになります。Asana のタスクの下には、`--local-only`（`local_only: true`）を付けたときだけローカルのサブタスクを作れます（[下の「Asana のタスクに付ける」](#asana-のタスクに付ける)）。
@@ -187,12 +187,12 @@ Asana のタスクで作業するとき、細かい手順や途中のメモを�
 
 - **ローカルのサブタスク**: `task create <名前> --local-only --parent <Asana のタスクの gid>`（MCP は `create_task` に `parent` と `local_only: true`）。ローカルのプロジェクトには入らず、その Asana のタスクに付きます。その下にさらにサブタスクを作れます。`task parent <desk:…> <Asana のタスクの gid>`（MCP の `set_parent`）で、ローカルのタスクを木ごと付け替えることもできます。
 - **ローカルの会話**: `asagao local comment <Asana のタスクの gid> <本文>`（MCP は `add_local_comment`）。`comment add`（`add_comment`）は今までどおり Asana のコメントとして送ります。会話のあるタスクに `comment add` で書くと、「Asana に送りました」と、ローカルの会話の案内が出ます。
-- **TUI**: 行の名前のあとに `⌂ 2/4`（ローカルのサブタスクの完了 / 全部）か `⌂ 会話 3`。詳細に「⌂ ローカルのサブタスク」「⌂ ローカルの会話」の欄。`;` で[ローカルの画面](tui.md#ローカルの画面)を開き、足す・書く・完了・直す・動かす・消すができます。サイドバーの「⌂ 進み具合」に、付けたタスクが並びます。
+- **TUI**: 行の名前のあとに `⌂ 2/4`（ローカルのサブタスクの完了 / 全部）か `⌂ 会話 3`。詳細に「⌂ ローカルのサブタスク」「⌂ ローカルの会話」の欄。詳細の[⌂ ローカルのタブ](tui.md#ローカルのタブ)で、足す・書く・完了・直す・動かす・消すができます。「⌂ 進み具合」（`space g p`）に、付けたタスクが並びます。
 - **見る**: `task show <gid>` の後ろに「⌂ ローカルのサブタスク」と「⌂ ローカルの会話」（新しい 10 件）が出ます。会話を全部見るのは `asagao local thread <gid> --all`。MCP は `get_task` の `local_subtasks`・`local_thread` と `get_local_thread`。
 - **直す・消す**: 発言は `desk:` の gid です。`comment edit`・`comment delete`（`update_comment`・`delete_comment`）で、直せるのは書いた本人だけ、消せるのは書いた本人と TUI のあなただけです。ほかの agent の発言は直せません（新しく書きます）。[ローカルのタスクのコメント](#ローカルのコメントを直せる人消せる人)と同じ決まりです。
 - 付けられるのは、同期した（キャッシュにある）Asana のタスクだけです。削除を送るのを待っているタスクには付けられません。あとで Asana でタスクが消えたり見えなくなったりしても、ローカルのものは残り、最後に見た名前で表示します。
 - 上限: 1 つのタスクにローカルのサブタスク（直下）200 件・発言 500 件、発言は全部で 20,000 件まで。
-- **Asana に上げる**: 行き先を付けずに上げる（TUI の `;` で選んで `~`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、付けた先の Asana のタスクのサブタスクになります（下の木ごと）。付け先がキャッシュに無いときは行き先を指定します。
+- **Asana に上げる**: 行き先を付けずに上げる（TUI の ⌂ ローカルのタブで選んで `m u`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、付けた先の Asana のタスクのサブタスクになります（下の木ごと）。付け先がキャッシュに無いときは行き先を指定します。
 
 #### ローカルのコメントを直せる人・消せる人
 
@@ -215,13 +215,13 @@ Asana のタスクで作業するとき、細かい手順や途中のメモを�
 
 | | 確かめて送る | agent だけで送る |
 |---|---|---|
-| 入り口 | TUI の `;` → `~` と確認。CLI の `local send <desk:…>` を端末で動かして `y` | MCP の `send_comment_to_asana`（`dry_run` → `confirm`）。CLI の `local send <desk:…> --yes --confirm <札>`（`--dry-run` で札を出す） |
+| 入り口 | TUI の ⌂ ローカルのタブで発言を選んで `m` と確認。CLI の `local send <desk:…>` を端末で動かして `y` | MCP の `send_comment_to_asana`（`dry_run` → `confirm`）。CLI の `local send <desk:…> --yes --confirm <札>`（`--dry-run` で札を出す） |
 | 送れる発言 | 会話のどの発言でも（AI の案も） | その書き手自身の発言だけ |
 | 回数 | 数えない | 1 時間に 10 回、1 つのタスクに 3 回まで（送れなかったものも数える） |
 | Asana のコメントの末尾 | 何も足さない | 設定 `[write] agent_comment_footer` の 1 行（[設定](setup.md#ai-のコメントの末尾に-1-行を付ける任意)）。無ければ `— asagao から mcp:claude-code が送信` |
 | 止める | — | 設定 `[local] agent_send = false`（送るたびに読み直す） |
 
-- **決まり**: 既定は確かめて送る。agent は Asana に残すコメントの案を会話に書き、「TUI の `;` → `~` で送れます」と伝えます。agent だけで送ってよいのは、利用者がその会話で、どの発言を送るか分かる形で「送って」と言ったときと、前もって決まった形の報告（「終わったら Asana に終わりましたと書いて」）を任せたときだけです。
+- **決まり**: 既定は確かめて送る。agent は Asana に残すコメントの案を会話に書き、「TUI の ⌂ ローカルのタブで、発言を選んで `m` で送れます」と伝えます。agent だけで送ってよいのは、利用者がその会話で、どの発言を送るか分かる形で「送って」と言ったときと、前もって決まった形の報告（「終わったら Asana に終わりましたと書いて」）を任せたときだけです。
 - **守りの境目**: CLI の端末での `y/N` は手すりです（agent は端末を装えます）。守りの境目は Claude Code の許可の確認で、`send_comment_to_asana` は `asagao hook allow-local-only` の許可に入れません。Claude Code の中から `!` で動かした CLI は書き手が `cli:agent` になるので、利用者が確かめて送るときは TUI を使います。
 - 同じ発言を 2 回送っても 1 回だけです。オフラインなら次の同期で送ります。Asana が断ったら「送れませんでした」に戻り、もう一度送れます。届いたか分からなくなったら（送ったあとで取り消した・初期化した）、次の同期で Asana を見て、あなたの同じ本文のコメントがあれば「送りました」に、しばらくして無ければ「送れませんでした」にします（別のアカウントでログインしているあいだは確かめません）。
 
@@ -232,11 +232,11 @@ Asana のプロジェクトの中に、ローカルだけのタスクを置け�
 - **作る**: `task create <名前> --local-only --project <Asana のプロジェクト> [--section <セクション>]`（MCP は `create_task` に `project` と `local_only: true`）。セクションを省くと先頭のセクションです。同期した Asana のセクションの gid なら、`--project` を省いて `--section <gid>` だけでも作れます（そのセクションのプロジェクトに置きます）。
 - **プロジェクトの探し方**: ローカルのプロジェクトを先に探し、無ければ Asana のプロジェクトを探します。Asana のプロジェクトは、gid か名前そのままで指定します（名前の一部では置きません）。同じ名前の Asana のプロジェクトが複数あるときは、どれかを選ばずに断るので、gid で指定してください。両方に同じ名前があればローカルのほうに置き、「同じ名前の Asana のプロジェクトもあります。そちらに置くなら gid で指定してください」と出します。結果には、置いた先（「Asana のプロジェクト「Webサイト改修」の「今週」にローカルのタスクとして置きました（Asana には送りません）」）が必ず出ます。
 - **動かす**: `task move <desk:…> --project <Asana のプロジェクト> [--section <セクション>]`（MCP の `move_task`）で、ローカルのプロジェクトと Asana のプロジェクト・セクションのあいだを、サブタスクごと動かせます。ローカルのままです。
-- **TUI**: Asana のプロジェクト（リスト・ボード・カレンダー・検索中）で `a` のあと `tab` で `⌂ ローカルに追加 ▸` に切り替えて作ります（既定はいつも Asana。入力欄の上に案内の行が出ます）。各セクションの Asana のタスクの後ろに `⌂` を付けて並び、`H` / `L`・`m` でローカルのまま別のセクションへ移せます。サイドバーとペインの題名の `⌂2` が、置いたローカルのタスクの数です（[TUI のボード](tui.md#ボード)）。
+- **TUI**: Asana のプロジェクト（リスト・ボード・カレンダー・検索中）で `a` のあと `tab` で `⌂ ローカル` に切り替えて作ります（既定はいつも Asana）。各セクションの Asana のタスクの後ろに `⌂` を付けて並び、`m m` でローカルのまま別のセクションへ移せます。サイドバーとペインの題名の `⌂2` が、置いたローカルのタスクの数です（[TUI のボード](tui.md#ボード)）。
 - **見る**: `task list --where local`・`--where all`（MCP の `list_tasks` の `where`）に出ます。各行のプロジェクト・セクションは Asana の名前です。既定（`asana`）には出ません。`--where local --project <Asana のプロジェクト>`（gid か名前そのまま）で、そこに置いたローカルのタスクだけを出します。
 - 置けるのは、同期した（キャッシュにある）Asana のプロジェクトとそのセクションだけです。オフラインで作ってまだ送っていないセクションと、削除を送るのを待っているセクションには置けません。あとでプロジェクトやセクションが Asana で消えたり見えなくなったりしても、ローカルのタスクは残り、最後に見た名前で表示します。
 - 上限: 1 つのプロジェクトにローカルのタスク（サブタスクも含めて）1,000 件まで。
-- **Asana に上げる**: 行き先を付けずに上げる（TUI の `~`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、置いたプロジェクト・セクションに上がります。置いたタスクは、いつもサブタスクごと上げます。プロジェクトかセクションがキャッシュから消えていたら、行き先を指定します。
+- **Asana に上げる**: 行き先を付けずに上げる（TUI の `m u`、`task send <desk:…>`、MCP の `send_to_asana` で `project` などを省く）と、置いたプロジェクト・セクションに上がります。置いたタスクは、いつもサブタスクごと上げます。プロジェクトかセクションがキャッシュから消えていたら、行き先を指定します。
 
 ### カスタムフィールドの値
 
@@ -244,9 +244,9 @@ Asana のプロジェクトに置いたローカルのタスクと、Asana の�
 
 - **使えるフィールド**: Asana のプロジェクトに置いたもの（とその下のサブタスク）は、そのプロジェクトのフィールド。Asana のタスクに付けたもの（とその下）は、付け先のタスクが持つフィールド（タスクのフィールドと、そのタスクのプロジェクトのフィールド）。ローカルのプロジェクトのタスクにはありません。
 - **作るときに書く**: `task create <名前> --local-only --project <Asana のプロジェクト> --field <名前>=<値>`（MCP は `create_task` に `local_only: true` と `custom_fields`）。置き先のフィールドの値として、タスクと一緒に書きます（どれかが誤っていれば何も作りません。Asana には積みません）。ローカルのプロジェクトに作るときは断ります。種類（`--type`・`resource_subtype`）は持てないので断ります。
-- **書く**: `task field <desk:…> <フィールド> <値>`（`--clear` で空に）、MCP の `update_task` の `custom_fields`、TUI の詳細のフィールドの行（`enter`）と `space $`。値の書き方と検査は Asana のタスクと同じです（選択肢は今使えるものだけ、人はキャッシュにいる人だけ、読み取り専用のフィールドは書けません）。`--add-option`（`add_missing_options`）は断ります。
+- **書く**: `task field <desk:…> <フィールド> <値>`（`--clear` で空に）、MCP の `update_task` の `custom_fields`、TUI の詳細のフィールドの行（`enter`）と `s`。値の書き方と検査は Asana のタスクと同じです（選択肢は今使えるものだけ、人はキャッシュにいる人だけ、読み取り専用のフィールドは書けません）。`--add-option`（`add_missing_options`）は断ります。
 - 上限: テキストは 1,024 文字、複数選択・人は（重ねずに）50 個、値は JSON で 16 KiB まで。
-- **TUI**: グループ分け（`|`）・フィールドでの絞り込み・ボードの列で、Asana のタスクと同じ群れ・列に入ります。ボードの `H` / `L` で列を移すとローカルの値が変わります。Asana とローカルのタスクに印を付けて `space $` で変えると、確認に「Asana 1 件 (送ります)・ローカル 1 件 (送りません)」と出て、Asana のタスクは送り、ローカルのタスクはローカルで変えます（担当者とタグは Asana のタスクだけに当てます）。
+- **TUI**: 分け方（`v g`）・フィールドでの絞り込み・ボードの列で、Asana のタスクと同じ群れ・列に入ります。`m m` で列を移すとローカルの値が変わります。Asana とローカルのタスクに印を付けて `s` で変えると、確認に「Asana 1 件 (送ります)・ローカル 1 件 (送りません)」と出て、Asana のタスクは送り、ローカルのタスクはローカルで変えます（担当者とタグは Asana のタスクだけに当てます）。
 - **定義が変わったとき**: 選んだ選択肢が Asana で使えなくなったら、値はそのまま残し、表示に「(Asana で使えない選択肢)」を付けます。フィールドが置き先から外れた・消えた・型が変わったときは、値を「使えなくなったフィールド」として別に出し（MCP の `get_task` の `detached_fields`、TUI の詳細の「外れたフィールド」）、消すことだけできます（TUI はその行で `enter`）。グループ分けとボードでは、使えなくなった選択肢の値は「（使えない選択肢）」の群れに入ります。
 - **動かすとき**: 行き先に無いフィールドの値は「外れたフィールド」に残ります（消しません）。TUI は動かしたあと、下の行にそう出します。
 - **Asana に上げるとき**: 行き先で使える値は、タスクを作るときに一緒に送ります。送れない値（行き先に無いフィールド・使えない選択肢・変えられないフィールド・外れたフィールド）は、確認と `--dry-run`（MCP の `dropped_fields`）に出し、上げ終えたらローカルの「「<名前>」のメモ」に「ローカルの値 (Asana には送っていません): 優先度: 高 (使えない選択肢)」と残します。
@@ -264,19 +264,19 @@ Asana のプロジェクトに置いたローカルのタスクと、Asana の�
 | AI（`agent`） | `@AI` | エージェント（MCP・`cli:agent`）が作ったとき |
 | 未設定（`none`） | 出さない | asagao が作るメモのタスク・前からあるタスク |
 
-- **変える**: TUI は `@`（自分 / AI / 未設定の一覧。印を付けた複数のローカルのタスクにも）、CLI は `asagao task assign <desk:…> me|agent|none`、MCP は `update_task` の `assignee`。人の名前は付けられません。
+- **変える**: TUI は `s a`（自分 / AI / 未設定の一覧。印を付けた複数のローカルのタスクにも）、CLI は `asagao task assign <desk:…> me|agent|none`、MCP は `update_task` の `assignee`。人の名前は付けられません。
 - **前提**（「A は B が終わるまで進められない」）: TUI は詳細の「前提」の節の `＋ 前提を足す`・「待っているタスク」の節の `＋ このタスクを待つタスクを足す` で付け、行で `enter` から外します。CLI は `asagao task depend <desk:…> --add <desk:…>`（`--remove`・`--add-dependent`・`--remove-dependent`）、MCP は `update_task` の `add_dependencies` など。まだ上げていないローカルのタスクどうしだけで、自分自身と輪は断ります。1 つのタスクの前提と待っているタスクは合わせて 30 件までです。
 - **終わっている前提**: 完了した前提と、上げた先の Asana のタスクがキャッシュで完了しているもの。上げた先をまだ同期していないと「Asana で待ち (同期していないので分かりません)」と出て、終わっていない扱いのままです（外せます）。
 - **人に確認を頼む流れ**: エージェントは、確認・判断が要ると、担当 `me` のローカルのタスク（`@自分←AI`）を作り、自分のタスクの前提にします。あなたの一覧には `⧗AI 1`、サイドバーの「⌂ AI が待っている」に出ます。確かめて完了すると、エージェントは `watch --jsonl` の `complete_task` で気づいて続けます。
 - **守るタスク**: 担当が自分で、未完了のタスクに待たれているか、AI が自分にしたタスクは、エージェントからは完了・削除・担当の変更・未完了のまま前提から外す・上げるができません（断りの文で、あなたに頼むよう案内します）。そのタスクを未完了の前提に持つタスクも、エージェントからは完了・削除・上げるができません。あなたは TUI・CLI から今までどおりできます。人が作って誰にも待たれていないタスクは、今までどおりエージェントも片付けられます。エージェントが自分にした未完了のタスクは 200 件までです。
 - **限り**: 書き手は入り口が決めます（[書き手](agents.md#書き手asagao_actor)）。CLI はエージェントの印（`ASAGAO_ACTOR=agent`・`CLAUDECODE`・`GEMINI_CLI`）が無ければ人（`cli`）として書くので、印を消したエージェントは人として書けます。守りは、うっかりを防ぐためのもので、悪意のあるエージェントを止めるものではありません。
-- **絞る**: TUI の `f` の「担当 (ローカル)」・「前提」、CLI の `--assignee me|agent|none`・`--blocked`・`--blocking`・`--blocking-agent`、MCP の同じ名前の引数（[CLI](cli.md)・[MCP](mcp.md#担当と前提)）。自分のタスクのうち AI を待たせているものは `asagao task list --where local --assignee me --blocking-agent`。
+- **絞る**: TUI の `f` の「担当」（⌂ の行）・「前提」、CLI の `--assignee me|agent|none`・`--blocked`・`--blocking`・`--blocking-agent`、MCP の同じ名前の引数（[CLI](cli.md)・[MCP](mcp.md#担当と前提)）。自分のタスクのうち AI を待たせているものは `asagao task list --where local --assignee me --blocking-agent`。
 
 ### 上げる（Asana に送る）
 
 ![上げる確認。「#123 を直す手順」→ 採用 2027、サブタスク 3 件も上げてコメント 1 件はローカルに残ること、上げると Asana のメンバーに見えることが並び、やめる・上げる・コメント 1 件も上げるを選ぶ](images/tui-send.png)
 
-1. TUI では、ローカルのタスクを選んで `~` を押し、行き先（マイタスクか Asana のプロジェクト、セクションが複数あればセクション）を選びます。CLI と MCP では、行き先（`--project`・`--parent`・`--my-tasks` のどれか 1 つ）を必ず指定します。`.asana.json` からは推測しません。
+1. TUI では、ローカルのタスクを選んで `m u` を押し、行き先（マイタスクか Asana のプロジェクト、セクションが複数あればセクション）を選びます。CLI と MCP では、行き先（`--project`・`--parent`・`--my-tasks` のどれか 1 つ）を必ず指定します。`.asana.json` からは推測しません。
 2. 確認が出ます。既定は「やめる」です。サブタスクも一緒に上がります。コメントは、TUI では「コメント N 件も上げる」を選んだとき、CLI は `--with-comments`、MCP は `include_comments: true` のときだけ上げます。
 3. 上げたタスクは Asana のタスクとして outbox に積まれ、オンラインならすぐ送ります。オフラインなら次の同期で送ります。それまではローカルのプロジェクトに `⇡` で残ります。
 4. 送れたらローカルから外れます。CLI と MCP の結果の `moved` に、`desk:` の gid ごとの Asana の gid が出ます。
@@ -321,7 +321,7 @@ flowchart TD
 
 設定 `[github] projects` の Project を同期していれば、ローカルのタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にできます（[GitHub の「ローカルのタスクを送る」](github.md#ローカルのタスクを送る)）。
 
-- TUI は `~` の行き先の一覧の「◇ GitHub」から Project を選び、形（下書きか Issue。`repos` があるときだけ聞く）・Status を選んで確かめます。CLI は `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`、MCP は `send_to_github`（`dry_run` の確認札が要る）。
+- TUI は `m g` で Project を選び、形（下書きか Issue。`repos` があるときだけ聞く）・Status を選んで確かめます。CLI は `task send <desk:…> --github-project <owner/番号> [--issue-repo <owner/name>] [--status <名前>]`、MCP は `send_to_github`（`dry_run` の確認札が要る）。
 - メモが本文に、サブタスクが本文の末尾のチェックリストになります。コメントは送らず、送り終えたときにローカルの「「<名前>」のメモ」に移ります。
 - 送っているあいだは、ローカルに `⇡ … → ◇ owner/番号` で残ります。送れたらローカルから外れ、Project の Item になります。
 - 結び付いた PR は引き継ぎません（確認と `--dry-run`・`dry_run` に件数が出ます）。送り終えたら、その結び付きは出なくなります。
@@ -352,8 +352,8 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 - 同じタスクを、いくつものローカルのプロジェクトに並べられます。上限は、1 つのローカルのプロジェクトに 1,000 件、全部で 10,000 件、1 つのタスクを 20 のローカルのプロジェクトまでです。
 - 行の頭の `⇢` が参照です。名前の右に Asana のプロジェクトの名前が出ます。`↑`・`⏳`・`◆` などの印は、Asana のタスクの行と同じです。
 - **編集は元の Asana のタスクに効きます。** 完了・期日・名前・説明・担当者・タグ・フィールド・コメントは outbox に積んで Asana に送ります。
-- **ローカルのプロジェクトの画面の `m`・ボードの `H`/`L` は、参照のセクションを移すだけです**（手元だけ。outbox に積みません）。`space Z` は参照を外すだけで、Asana のタスクは変わりません（確認の既定は「やめる」）。参照の行の `~` には「移す」（Asana から消す）は出ません。
-- 参照の下に開いた Asana のサブタスクは、窓口に並べたものではありません。`m`・`H`/`L` は断り、`space Z` は Asana の削除の確認（「Asana から消します」）になります。ただし変更の記録とローカルの動きでは、サブタスクの行にも窓口の gid（`local_project_gids`）が付きます。
+- **ローカルのプロジェクトの画面の `m m` は、参照のセクションを移すだけです**（手元だけ。outbox に積みません）。`d` は参照を外すだけで、Asana のタスクは変わりません（確認の既定は「やめる」）。参照の行の `m l` には「移す」（Asana から消す）は出ません。
+- 参照の下に開いた Asana のサブタスクは、窓口に並べたものではありません。`m m` は断り、`d` は Asana の削除の確認（「Asana から消します」）になります。ただし変更の記録とローカルの動きでは、サブタスクの行にも窓口の gid（`local_project_gids`）が付きます。
 - 元のタスクが Asana で消えた・見えなくなったときも、参照は外しません。行は薄い字で「(Asana に見つかりません)」と出て、外す・セクションを移す・`enter`（オンラインなら取り直す）だけができます。
 - 並べたタスクの詳細には「⌂ ローカル」の行に、並べたローカルのプロジェクトとセクションが出ます（CLI の `task show --json`・MCP の `get_task` は `local_projects`）。
 - ローカルのプロジェクトの一覧（TUI・`task list --project <ローカル>`・`list_tasks`）は、既定でローカルのタスクと参照の両方です。`where` の `local` でローカルのタスクだけ、`asana` で参照だけになります（TUI は `f` の置き場所。Asana のプロジェクトの置き場所とは別に覚えます）。`--json` の参照の行には `linked: true` と `link`（`project_gid`・`section_gid`・`section_name`）が付き、見つからないものは `missing: true` です。
@@ -364,7 +364,7 @@ Asana のタスクを、写さずにローカルのプロジェクトへ並べ�
 
 ### エージェントとの会話の案から作る
 
-エージェントとの会話（`task ask`・`project ask`）の答えの案を、ローカルのサブタスクとローカルの会話の発言として作れます（TUI の会話の画面の `p`（[案を選ぶ](tui.md#案を選ぶ)）、CLI の `chat apply`、MCP の `apply_agent_chat_proposals`。[答えの案をローカルに作る](agents.md#答えの案をローカルに作る)）。
+エージェントとの会話（`task ask`・`project ask`）の答えの案を、ローカルのサブタスクとローカルの会話の発言として作れます（TUI の会話の画面の `enter`（[案を選ぶ](tui.md#案を選ぶ)）、CLI の `chat apply`、MCP の `apply_agent_chat_proposals`。[答えの案をローカルに作る](agents.md#答えの案をローカルに作る)）。
 
 - 置けるのは会話の材料（相手・木・プロジェクトのタスクとセクション）にあるものだけです。Asana のタスクの下にはローカルのサブタスクとして付き、Asana のプロジェクトにはローカルのタスクとして置かれます（[Asana のタスクに付ける](#asana-のタスクに付ける)・[Asana のプロジェクトに置く](#asana-のプロジェクトに置く)と同じ上限）。
 - 説明・発言の末尾に「— エージェントとの会話 chat:… の回 N の案 M から (日付)」の 1 行が付きます。書き手は作る操作をした入り口です。
@@ -468,7 +468,7 @@ asagao watch --jsonl --state s.json --project "作業メモ" --project 120111111
 
 - **決まり**: 会話の最後の発言（`system` の発言と、Asana から写した発言は数えない）の書き手が AI で、タスクがまだ完了していないとき。Asana のタスクの会話は、キャッシュにあって完了していないときだけです。AI の発言をあなたが確かめて Asana に送ったものは、あなたの発言として数えます（エージェントがひとりで送ったものは AI のまま）。
 - **外れ方**: 会話に返事を書く・タスクを完了する・AI の発言を消す、のどれか。開いただけでは外れません。発言を直しても変わりません。
-- **TUI**: サイドバーの「⌂ 返事待ち」を開くと、AI の最後の発言の新しい順に並び、各行の下に聞いたことの 1 行目が出ます。`enter` で、ローカルのタスクは詳細を、Asana のタスクは `;` の画面を開きます。詳細の会話の見出しにも「? 返事待ち — c で返事」（Asana のタスクは `;` で返事）が出ます。返事すると 2 秒のうちに一覧から外れます。
+- **TUI**: `!` の「返事待ち」のタブに、古い順に、聞いたことの 2 行までと並びます。`c` で返事を書き、`x` で「返事は不要」、`enter` で会話を開きます。返事すると一覧から外れます（[TUI](tui.md#返事待ち)）。
 - **CLI・MCP**: `asagao task list --awaiting-reply --json`（MCP は `list_tasks` に `awaiting_reply: true`）。行に `awaiting_reply`・`awaiting_reply_at`（AI の最後の発言の時刻）・`awaiting_reply_by`（聞いた書き手）が付きます。くわしくは [CLI](cli.md) と [MCP](mcp.md)。
 - **エージェントへの案内**: 返事の要らないメモまで会話に書くと、すべて返事待ちになります。エージェントには、会話に書くのは人に聞く・知らせるときだけにし、メモはローカルのタスクの説明（Asana のタスクなら、付けたローカルのサブタスクの説明。Asana のタスクの説明には書かない）に書くよう案内しています（[AI エージェントから使う](agents.md)）。それでも残った返事の要らない発言は、完了するか、短く返事して外します。
 
@@ -480,7 +480,7 @@ asagao watch --jsonl --state s.json --project "作業メモ" --project 120111111
 |---|---|
 | 差分・全件の同期、Events、Asana の 404・403、プロジェクトやワークスペースの片付け | 触りません |
 | アカウントの切り替え・ログアウト | 触りません。ローカルはアカウントに結び付きません |
-| キャッシュの初期化（TUI の `space I`・`asagao reset`） | 消しません（確認に「ローカルだけのタスク N 件は消えません」と出ます）。上げている途中のものはローカルに戻します |
+| キャッシュの初期化（TUI の `space i`・`asagao reset`） | 消しません（確認に「ローカルだけのタスク N 件は消えません」と出ます）。上げている途中のものはローカルに戻します |
 | ローカルのタスク・プロジェクトを消す | 消えます。消す前に `backups/desk-deleted.jsonl` に書き、「⌂ ローカルの動き」から戻せます |
 | 上げ終えた | 説明を消し、gid・名前・行き先だけを印として残します。上げなかったコメントは「「<名前>」のメモ」に移します |
 | `store.db` ごと消す | 消えます。先に `asagao local export` で書き出してください |

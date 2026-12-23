@@ -43,7 +43,7 @@ var (
 	tWebOnly           = i18n.New("passkey での承認は asagao web だけができます", "only asagao web approves with a passkey")
 	tWebProof          = i18n.New("passkey の確かめが、この承認のものではありません", "the passkey's check is not of this approval")
 	tNotInChallenge    = i18n.New("この承認は、passkey で確かめたものに入っていません", "this approval is not among those the passkey checked")
-	tNoWebCredentials  = i18n.New("passkey がありません。TUI の ! → P で登録してください", "there is no passkey; register one with ! then P in the TUI")
+	tNoWebCredentials  = i18n.New("passkey がありません。TUI の space w で登録してください", "there is no passkey; register one with space w in the TUI")
 	tChallengeInput    = i18n.New("passkey で承認するものの形が違います", "what the passkey approves is not of its form")
 	tWebCredentialGone = i18n.New("この passkey は登録から消されています", "this passkey was removed from the registered ones")
 )

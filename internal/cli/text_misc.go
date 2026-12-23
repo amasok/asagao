@@ -171,7 +171,7 @@ var (
 	tChatDeleted    = i18n.New("会話 %s を消しました", "deleted conversation %s")
 	tChatBothKinds  = i18n.New("--task と --project は一緒に使えません", "--task and --project cannot be used together")
 	tAgentSharedDir = i18n.New("共有フォルダ", "shared folder")
-	tKeysExample    = i18n.New("config.toml の例:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:", "An example of config.toml:\n\n[keys]\ncomplete = \"d\"\ndue = [\"D\", \"ctrl+t\"]\n\nAction names:")
+	tKeysExample    = i18n.New("config.toml の例:\n\n[keys]\ncomplete = \"ctrl+x\"\ndue = [\"D\", \"ctrl+t\"]\n\n使える操作名:", "An example of config.toml:\n\n[keys]\ncomplete = \"ctrl+x\"\ndue = [\"D\", \"ctrl+t\"]\n\nAction names:")
 	tKeysKeymap     = i18n.New("今のキー集: %s（[ui] keymap で変えられます）", "The set of keys in use: %s ([ui] keymap changes it)")
 	tKeysConflict   = i18n.New("注意: %s", "note: %s")
 	tRedactWith     = i18n.New("--redact は --json か --output と一緒に使ってください", "--redact goes with --json or --output")

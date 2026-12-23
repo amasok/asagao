@@ -17,6 +17,9 @@ Hide
 Type `clear; HOME="$ASAGAO_DEMO_DIR/home" asagao --offline`
 Enter
 Sleep 2s
+# Close the notice that the keys changed.
+Escape
+Sleep 500ms
 Show
 Sleep 1.5s
 
@@ -38,14 +41,22 @@ Sleep 2.5s
 Escape
 Sleep 800ms
 
-# The board (v cycles through board, timeline and calendar, and back to the list).
+# The favorite project (esc: the sidebar), its board (v 2) and back to the list (v 1).
+Escape
+Sleep 300ms
+Type "G"
+Sleep 300ms
+Type "kkkk"
+Sleep 300ms
+Enter
+Sleep 1s
 Type "v"
-Sleep 2.5s
+Sleep 1.2s
+Type "2"
+Sleep 2s
 Type "v"
 Sleep 300ms
-Type "v"
-Sleep 300ms
-Type "v"
+Type "1"
 Sleep 800ms
 
 # Quick add: the assignee, the due date and a tag at the end of the name; not added (esc).
@@ -54,9 +65,11 @@ Sleep 500ms
 Type "公開前にリンク切れを確かめる @kenta 明日 #急ぎ"
 Sleep 2s
 Escape
+Sleep 200ms
+Escape
 Sleep 800ms
 
-# The space menu.
+# The other actions (space).
 Space
 Sleep 2.5s
 Escape

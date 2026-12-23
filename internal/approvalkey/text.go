@@ -30,8 +30,8 @@ var (
 var (
 	tWebCredsWhat      = i18n.New("passkey のファイル", "the file of the passkeys")
 	tWebCredsBusy      = i18n.New("passkey のファイルを、ほかのプロセスが使っています", "another process is using the file of the passkeys")
-	tWebCredsSignature = i18n.New("passkey のファイルの署名が合わないので使いません。TUI の ! → P で登録し直してください", "the signature of the file of the passkeys does not match, so it is not used; register again with ! then P in the TUI")
-	tWebCredsBroken    = i18n.New("passkey のファイルを読めないので使いません。TUI の ! → P で登録し直してください", "the file of the passkeys cannot be read, so it is not used; register again with ! then P in the TUI")
+	tWebCredsSignature = i18n.New("passkey のファイルの署名が合わないので使いません。TUI の space w で登録し直してください", "the signature of the file of the passkeys does not match, so it is not used; register again with space w in the TUI")
+	tWebCredsBroken    = i18n.New("passkey のファイルを読めないので使いません。TUI の space w で登録し直してください", "the file of the passkeys cannot be read, so it is not used; register again with space w in the TUI")
 	tWebCredGone       = i18n.New("この passkey は登録から消されています", "this passkey was removed from the registered ones")
 	tWebCredExists     = i18n.New("この passkey はもう登録されています", "this passkey is registered already")
 	tTooManyWebCreds   = i18n.New("passkey は %d 個までです。使わない鍵を消してください", "up to %d passkeys; remove the ones not used")

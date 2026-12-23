@@ -146,7 +146,7 @@ Besides the TUI, you can approve them in the browser (`asagao web`) with a passk
 enabled = true   # false by default; settings that cannot be read, are wrong or that others can write turn it off
 ```
 
-You register a passkey with `!` then `P` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
+You register a passkey with `space w` then `a` in the TUI. How to use it, and what it cannot guard, are in [asagao web](web.md).
 
 ## Choose the MCP tools (optional)
 

@@ -69,7 +69,8 @@ var baseParts = []instructionPart{
   thread (add_local_comment); local-only tasks may also go in an Asana project. None of these
   reaches Asana or notifies anyone.`, `.`},
 	always(` Asana comments notify people and cannot be taken back:
-  write drafts in the local thread and ask the user to send them (TUI: ; then ~).`),
+  write drafts in the local thread and ask the user to send them
+  (TUI: m on it in the task's ⌂ Local tab).`),
 	{` Use
   send_comment_to_asana (dry_run first) only when the user told you to send that very comment,
   or gave you a standing rule for it.`, ` Write an
