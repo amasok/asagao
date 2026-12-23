@@ -29,6 +29,10 @@ type MembershipView struct {
 	ProjectName string `json:"project_name"`
 	SectionGID  string `json:"section_gid,omitempty"`
 	SectionName string `json:"section_name,omitempty"`
+	// OrderUnknown: the task's place in the section is not known yet (made or moved
+	// elsewhere since its order was read; Issue #330). Not in the JSON: the CLI's and MCP's
+	// output stay the same.
+	OrderUnknown bool `json:"-"`
 }
 
 type TaskSummary struct {

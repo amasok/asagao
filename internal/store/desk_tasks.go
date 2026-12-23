@@ -206,134 +206,145 @@ func (s *Store) DeskUpdateTask(ctx context.Context, g string, c desk.TaskChanges
 	}
 	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		overwritten = nil
-		t, err := w.writableTask(g)
-		if err != nil {
-			return err
-		}
-		if err := c.Check(t.StartOn, t.DueOn, t.ResourceSubtype); err != nil {
-			return err
-		}
-		if c.Empty() {
-			return nil
-		}
-		// an agent may not take a task off the user (Issue #296, design.md 4.2): the
-		// assignee and the completion together, before anything is written
-		var assignee *string
-		if c.Assignee != nil {
-			a, _ := desk.ParseAssignee(*c.Assignee) // (CheckText read it)
-			if a != t.Assignee {
-				assignee = &a
-			}
-		}
-		if err := w.checkAgentWrite(t, desk.AgentWrite{Assignee: assignee,
-			Complete: c.Completed != nil && *c.Completed}); err != nil {
-			return err
-		}
-		// one more incomplete task an agent made the user's (made so now, or reopened)
-		// is counted against desk.MaxAgentAssignedMe
-		countedAfter := func() bool {
-			a, by, done := t.Assignee, t.AssigneeBy, t.Completed
-			if assignee != nil {
-				a, by = *assignee, w.by
-			}
-			if c.Completed != nil {
-				done = *c.Completed
-			}
-			return a == desk.AssigneeMe && desk.IsAI(by) && !done
-		}
-		countedBefore := t.Assignee == desk.AssigneeMe && desk.IsAI(t.AssigneeBy) && !t.Completed
-		if countedAfter() && !countedBefore {
-			if err := w.checkAgentAssignedMe(); err != nil {
-				return err
-			}
-		}
-		if c.ReadChangedAt != "" && c.ReadChangedAt != t.ChangedAt {
-			before := t
-			overwritten = &before
-		}
-		action := desk.ActionUpdateTask
-		sets, args := []string{}, []any{}
-		set := func(col string, v any) {
-			sets = append(sets, col+" = ?")
-			args = append(args, v)
-		}
-		if c.Name != nil {
-			set("name", *c.Name)
-			t.Name = *c.Name
-		}
-		if c.NotesMD != nil {
-			set("notes_md", *c.NotesMD)
-		}
-		if c.DueOn != nil {
-			set("due_on", *c.DueOn)
-		}
-		if c.StartOn != nil {
-			set("start_on", *c.StartOn)
-		}
-		if c.Subtype != nil {
-			set("resource_subtype", desk.SubtypeOf(*c.Subtype))
-		}
-		if assignee != nil {
-			set("assignee", *assignee)
-			if *assignee == "" {
-				set("assignee_by", "")
-				set("assignee_at", "")
-			} else {
-				set("assignee_by", w.by)
-				set("assignee_at", w.at)
-			}
-		}
-		if c.Completed != nil && *c.Completed != t.Completed {
-			set("completed", *c.Completed)
-			if *c.Completed {
-				set("completed_at", w.at)
-			} else {
-				set("completed_at", "")
-			}
-			if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil && assignee == nil &&
-				!c.HasDeps() {
-				action = desk.ActionReopenTask
-				if *c.Completed {
-					action = desk.ActionCompleteTask
-				}
-			}
-		}
-		// its dependencies and dependents (Issue #296, design.md 3.4): in the same
-		// transaction, so that a link refused writes nothing of the fields either
-		waiting, err := w.applyDeps(t, c)
-		if err != nil {
-			return err
-		}
-		for _, wg := range waiting { // (the waiting tasks change; t itself below)
-			if wg != g {
-				if err := w.touchDepWaiting(wg); err != nil {
-					return err
-				}
-			}
-		}
-		if len(sets) == 0 && !slices.Contains(waiting, g) {
-			overwritten = nil
-			return nil // completed as it was: nothing changes
-		}
-		if overwritten != nil && keep != nil {
-			if err := keep(*overwritten); err != nil {
-				return err
-			}
-		}
-		set("changed_at", w.at)
-		set("changed_by", w.by)
-		if _, err := w.exec("UPDATE desk_tasks SET "+strings.Join(sets, ", ")+" WHERE gid = ?", append(args, g)...); err != nil {
-			return err
-		}
-		if err := w.touchAnchorOf(t); err != nil {
-			return err
-		}
-		return w.log(action, g, t.ProjectGID, t.Name)
+		return w.updateTask(g, c, keep, &overwritten)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return overwritten, nil
+}
+
+// updateTask is DeskUpdateTask inside a write: *overwritten is set when the task changed
+// since c.ReadChangedAt. The row it logs keeps what the fields were before (desk_undo.go).
+func (w *deskWrite) updateTask(g string, c desk.TaskChanges, keep func(readmodel.DeskTaskRow) error, overwritten **readmodel.DeskTaskRow) error {
+	t, err := w.writableTask(g)
+	if err != nil {
+		return err
+	}
+	was := t
+	if err := c.Check(t.StartOn, t.DueOn, t.ResourceSubtype); err != nil {
+		return err
+	}
+	if c.Empty() {
+		return nil
+	}
+	// an agent may not take a task off the user (Issue #296, design.md 4.2): the
+	// assignee and the completion together, before anything is written
+	var assignee *string
+	if c.Assignee != nil {
+		a, _ := desk.ParseAssignee(*c.Assignee) // (CheckText read it)
+		if a != t.Assignee {
+			assignee = &a
+		}
+	}
+	if err := w.checkAgentWrite(t, desk.AgentWrite{Assignee: assignee,
+		Complete: c.Completed != nil && *c.Completed}); err != nil {
+		return err
+	}
+	// one more incomplete task an agent made the user's (made so now, or reopened)
+	// is counted against desk.MaxAgentAssignedMe
+	countedAfter := func() bool {
+		a, by, done := t.Assignee, t.AssigneeBy, t.Completed
+		if assignee != nil {
+			a, by = *assignee, w.by
+		}
+		if c.Completed != nil {
+			done = *c.Completed
+		}
+		return a == desk.AssigneeMe && desk.IsAI(by) && !done
+	}
+	countedBefore := t.Assignee == desk.AssigneeMe && desk.IsAI(t.AssigneeBy) && !t.Completed
+	if countedAfter() && !countedBefore {
+		if err := w.checkAgentAssignedMe(); err != nil {
+			return err
+		}
+	}
+	if c.ReadChangedAt != "" && c.ReadChangedAt != t.ChangedAt {
+		*overwritten = &was
+	}
+	action := desk.ActionUpdateTask
+	sets, args := []string{}, []any{}
+	set := func(col string, v any) {
+		sets = append(sets, col+" = ?")
+		args = append(args, v)
+	}
+	if c.Name != nil {
+		set("name", *c.Name)
+		t.Name = *c.Name
+	}
+	if c.NotesMD != nil {
+		set("notes_md", *c.NotesMD)
+	}
+	if c.DueOn != nil {
+		set("due_on", *c.DueOn)
+	}
+	if c.StartOn != nil {
+		set("start_on", *c.StartOn)
+	}
+	if c.Subtype != nil {
+		set("resource_subtype", desk.SubtypeOf(*c.Subtype))
+	}
+	if assignee != nil {
+		set("assignee", *assignee)
+		if *assignee == "" {
+			set("assignee_by", "")
+			set("assignee_at", "")
+		} else {
+			set("assignee_by", w.by)
+			set("assignee_at", w.at)
+		}
+	}
+	if c.Completed != nil && *c.Completed != t.Completed {
+		set("completed", *c.Completed)
+		if *c.Completed {
+			set("completed_at", w.at)
+		} else {
+			set("completed_at", "")
+		}
+		if c.Name == nil && c.NotesMD == nil && c.DueOn == nil && c.StartOn == nil && c.Subtype == nil && assignee == nil &&
+			!c.HasDeps() {
+			action = desk.ActionReopenTask
+			if *c.Completed {
+				action = desk.ActionCompleteTask
+			}
+		}
+	}
+	// its dependencies and dependents (Issue #296, design.md 3.4): in the same
+	// transaction, so that a link refused writes nothing of the fields either
+	waiting, err := w.applyDeps(t, c)
+	if err != nil {
+		return err
+	}
+	for _, wg := range waiting { // (the waiting tasks change; t itself below)
+		if wg != g {
+			if err := w.touchDepWaiting(wg); err != nil {
+				return err
+			}
+		}
+	}
+	if len(sets) == 0 && !slices.Contains(waiting, g) {
+		*overwritten = nil
+		return nil // completed as it was: nothing changes
+	}
+	if *overwritten != nil && keep != nil {
+		if err := keep(**overwritten); err != nil {
+			return err
+		}
+	}
+	set("changed_at", w.at)
+	set("changed_by", w.by)
+	if _, err := w.exec("UPDATE desk_tasks SET "+strings.Join(sets, ", ")+" WHERE gid = ?", append(args, g)...); err != nil {
+		return err
+	}
+	if err := w.touchAnchorOf(t); err != nil {
+		return err
+	}
+	is, err := deskTaskRow(w.ctx, w.tx, g) // (as it is read back)
+	if err != nil {
+		return err
+	}
+	return w.logRow(activityRow{action: action, target: g, project: t.ProjectGID, name: t.Name,
+		before: changedFields(taskFields(was), taskFields(is))})
 }
 
 // DeskMoveTask moves a local-only task to section (of project; its first one when "") of

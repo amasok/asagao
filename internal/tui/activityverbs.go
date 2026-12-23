@@ -48,6 +48,8 @@ type activitySide struct {
 	// comment is the text of the one it was about, now ("": none, or it is gone)
 	comment  string
 	comments int // of the task's local conversation
+	// changed is what it changed, with what that was before (activityundo.go)
+	changed readmodel.DeskChanged
 }
 
 type activitySideMsg struct {
@@ -189,8 +191,7 @@ func (m *Model) activityKey(key string) (tea.Cmd, bool) {
 		return m.markActivitySeen(act.ID), true
 	case cmdEdit:
 		if !deskRestorable(act.Action) {
-			m.status = tActsOnlyDeleted.In(m.lang)
-			return nil, true
+			return m.undoChange(act), true
 		}
 		return m.restoreDeskDeleted(act), true
 	case cmdComment:
@@ -294,7 +295,7 @@ func (m *Model) activitySideOf(act readmodel.DeskActivity) activitySide {
 }
 
 func (m *Model) readActivitySide(act readmodel.DeskActivity) activitySide {
-	q, s := m.deps.App.Query(), activitySide{id: act.ID}
+	q, s := m.deps.App.Query(), activitySide{id: act.ID, changed: m.changedOf(act)}
 	switch {
 	case act.TargetGID == "":
 		return s
@@ -367,10 +368,14 @@ func (m *Model) activityPane(w, h int) string {
 	l, inner, a := m.lang, max(1, w-4), m.selectedDeskActivity()
 	lines := m.wrapped(m.st.text().Bold(true), one(a.Name), inner)
 	lines = append(lines, m.st.dim.Render(ansi.Truncate(one(format.DeskActor(l, a.By))+tSideSep.In(l)+activityClock(a, m.deps.Now()), inner, "…")), "")
+	undo := tActsUndoHere
 	if s := m.acts.side; s.id == a.ID {
 		lines = append(lines, m.activityChange(a, s, inner)...)
+		if s.canUndo() {
+			undo = tActsUndoThis
+		}
 	}
-	foot := m.wrapped(m.st.dim, tActsUndoHere.F(l, m.screenKeyOf(screenActivity, cmdEdit)), inner)
+	foot := m.wrapped(m.st.dim, undo.F(l, m.screenKeyOf(screenActivity, cmdEdit)), inner)
 	room := max(1, h-3)
 	if room-len(foot)-1 < 3 || deskRestorable(a.Action) { // (said above already)
 		foot = nil
@@ -394,6 +399,9 @@ func (m *Model) activityChange(a *readmodel.DeskActivity, s activitySide, w int)
 		if s.comment == "" {
 			return gone
 		}
+		if len(s.changed.Fields) > 0 {
+			return m.changedLines(s.changed, w)
+		}
 		var out []string
 		if action == desk.ActionAddComment {
 			out = activityTextLines(s.comment, w-2)
@@ -406,6 +414,9 @@ func (m *Model) activityChange(a *readmodel.DeskActivity, s activitySide, w int)
 			}
 		} else { // (only what it says now is kept)
 			out = append(m.wrapped(m.st.dim, tActsNoBefore.In(l), w), activityTextLines(s.comment, w)...)
+			if othersComment(*a) {
+				out = append(append(out, ""), m.wrapped(m.st.dim, tActsAuthorOnly.In(l), w)...)
+			}
 		}
 		if m.activityAwaiting(a) {
 			out = append(out, "", m.chip(tChipReply.In(l), chipAsked))
@@ -421,17 +432,22 @@ func (m *Model) activityChange(a *readmodel.DeskActivity, s activitySide, w int)
 		return m.wrapped(m.st.text(), m.activityDid(a), w)
 	case desk.Action(a.Action) == desk.ActionCreateTask:
 		return append([]string{added + m.activityDid(a), ""}, m.activityValues(s.task, w)...)
+	case len(s.changed.Fields) > 0:
+		return m.changedLines(s.changed, w)
 	}
 	out := append([]string{m.activityDid(a), ""}, m.wrapped(m.st.dim, tActsNoBefore.In(l), w)...)
 	return append(out, m.activityValues(s.task, w)...)
 }
 
 // activityTextLines is body w wide, its first activityText lines.
-func activityTextLines(body string, w int) []string {
+func activityTextLines(body string, w int) []string { return firstLines(body, w, activityText) }
+
+// firstLines is body w wide, its first n lines ("…" after them when there are more).
+func firstLines(body string, w, n int) []string {
 	var out []string
 	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
 		for _, x := range wrapLines(oneline.String(line), max(1, w)) {
-			if len(out) == activityText {
+			if len(out) == n {
 				return append(out, "…")
 			}
 			out = append(out, x)
@@ -501,6 +517,8 @@ func (m *Model) activityHints() [][2]string {
 		}
 		if deskRestorable(a.Action) {
 			out = append(out, key(cmdEdit, tFootUndelete))
+		} else if m.acts.side.id == a.ID && m.acts.side.canUndo() {
+			out = append(out, key(cmdEdit, tFootUndo))
 		}
 		out = append(out, key(cmdWaive, tFootSeen))
 	}

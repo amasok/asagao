@@ -454,7 +454,7 @@ func (m *Model) composing() bool {
 		return true
 	case m.prompt.mode != promptNone, m.search.active, m.picker != nil, m.bulkAsk != nil:
 		return true
-	case m.act != nil, m.secMove != nil, m.sendAfterEdit != nil, m.askWin != nil:
+	case m.act != nil, m.secMove != nil, m.taskMove != nil, m.sendAfterEdit != nil, m.askWin != nil:
 		return true
 	case m.arrive.askFor != nil, m.editorOpen, m.wk != nil:
 		return true

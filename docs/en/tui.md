@@ -244,6 +244,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `PR Changes 2 CI failed`, `PR In review +1` (second line; in brackets on board cards, like `[PR Changes 2 CI failed]`) | Of the linked GitHub PRs, the one that most needs attention ([GitHub PRs](github.md)). The state is `Changes` (changes requested; red), `Approved` (green), `In review` (yellow), `Open`, `Draft`, `Merged` (dim). The number is unresolved threads, `CI failed` is red, ` ext` is a PR by an outside person, `+1` is other PRs. All dim if the information was fetched more than an hour ago |
 | `⊂ parent's name` | In My Tasks or search, the parent when only the subtask is shown |
 | `⇢` | An Asana task [listed in a local project by reference](local.md#listing-asana-tasks-by-reference) (at the head of the row and on board cards). Dimmed with `(not found in Asana)`: a reference whose task cannot be seen |
+| `↕` | The task being moved up and down with `j` / `k` after `m` (at the head of the row and on board cards). `enter` sets its place, `esc` puts it back |
 | A project name (dim) | In My Tasks or search, the task's project |
 | `◇ amasok/1` (dim) | In search, the Project of a GitHub Project Item |
 | `@amasok @bob +1  enhancement · Iteration 3  ext` | A GitHub Item's assignees (up to 2), labels (up to 2) and Iteration. `ext` is an Issue or PR by an outside person ([GitHub Projects](#github-projects)) |

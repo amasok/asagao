@@ -473,7 +473,7 @@ func TestOverviewOffline(t *testing.T) {
 		}
 	}
 	h.key("l")
-	if h.m.overviewPaneShown() || !strings.Contains(h.screen(), "リスト ・ 期日順") {
+	if h.m.overviewPaneShown() || !strings.Contains(h.screen(), "リスト ・ 手の並び順") {
 		t.Errorf("l does not go to the list:\n%s", h.screen())
 	}
 }

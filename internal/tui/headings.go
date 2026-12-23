@@ -539,8 +539,10 @@ func (m *Model) listRight() string {
 		return tSideCount.N(l, n, n)
 	case m.sectionsNotGroups() || m.nestedList():
 		return tListShown.In(l) + tSideSep.In(l) + tListGrouped.F(l, m.list.grouping.Label(l))
+	case m.list.saved != nil || !sc.fetched: // (Asana's order of its tasks is not used, or not known)
+		return tListShown.In(l) + tSideSep.In(l) + tListByDue.In(l)
 	}
-	return tListShown.In(l) + tSideSep.In(l) + tListByDue.In(l)
+	return tListShown.In(l) + tSideSep.In(l) + tListByHand.In(l)
 }
 
 // waitingCount is how much waits for the user: approvals, answers, the agents' tasks, and

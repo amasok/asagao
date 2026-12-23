@@ -185,6 +185,9 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 			s = ""
 		}
 	}
+	if m.moving(t, 0) { // (taskorder.go)
+		s = markMoving + " "
+	}
 	if t.Linked { // listed in this local project by reference (Issue #313, design.md 9.2)
 		s = markLink + " " + s
 	}

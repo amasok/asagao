@@ -102,6 +102,9 @@ type activityRow struct {
 	// approvalEdited whether a person changed it before approving it (Issue #294).
 	sentTo, approvalID, approvalKind string
 	approvalEdited                   bool
+	// before is what the fields it changed were (Issue #329, desk_undo.go): of a local-only
+	// task's change, and of the user's own comment edited in the TUI; nil for every other row.
+	before []beforeField
 }
 
 // log records a change: an activity row (keeping the newest desk.ActivityKept) and one
@@ -146,9 +149,13 @@ func (w *deskWrite) logRow(r activityRow) error {
 	if w.by == desk.BySystem && r.approvalID == "" {
 		lane = ""
 	}
+	before, err := encodeBefore(r.before)
+	if err != nil {
+		return err
+	}
 	if _, err := w.exec(`INSERT INTO desk_activity(at, by, action, target_gid, project_gid, name, project_gids, local_project_gids, sent_to,
-		approval_id, approval_kind, approval_edited, lane, comment_gid) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
-		r.name, string(pj), string(lj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane, r.comment); err != nil {
+		approval_id, approval_kind, approval_edited, lane, comment_gid, before) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.at, w.by, string(r.action), r.target, r.project,
+		r.name, string(pj), string(lj), r.sentTo, r.approvalID, r.approvalKind, r.approvalEdited, lane, r.comment, before); err != nil {
 		return err
 	}
 	// (an agent's sends of the last hour stay: they are counted, checkAgentSends)
@@ -167,6 +174,11 @@ func (w *deskWrite) logRow(r activityRow) error {
 	}
 	if _, err := w.exec(`DELETE FROM `+dropped, args...); err != nil {
 		return err
+	}
+	if before != "" {
+		if err := w.trimBefore(); err != nil {
+			return err
+		}
 	}
 	return w.bumpRev()
 }
@@ -206,6 +218,8 @@ func (s *Store) DeskDefaultProjectName(ctx context.Context) (string, error) {
 }
 
 // deskActivityColumns are the columns of an activity row, as scanDeskActivity reads them.
+// before is not among them: what the CLI and the MCP server list never has it (Issue #329);
+// only DeskActivityBefore reads it.
 const deskActivityColumns = `id, at, by, action, target_gid, project_gid, name, project_gids, sent_to, approval_id, approval_kind,
 	approval_edited, lane, local_project_gids, comment_gid`
 
