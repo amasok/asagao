@@ -183,6 +183,75 @@ func TestGitHubCommentDryRunFirst(t *testing.T) {
 	}
 }
 
+// An agent's text that would hide its signature on GitHub is refused, dry run and all; the
+// user's own has none to hide.
+func TestGitHubCommentSignatureShown(t *testing.T) {
+	ctx := context.Background()
+	now := ghNow
+	st, comments := ghCommentsEnv(t, &now)
+	yes := func(string) error { return nil }
+	for _, text := range []string{"LGTM\n\n<!--", "<details><summary>x</summary>", "```\nx"} {
+		for _, by := range []string{desk.ByCLIAgent, "mcp:claude"} {
+			if _, err := comments(by).Plan(ctx, "gh:PVTI_1", text); !errors.Is(err, app.ErrGitHubCommentHides) {
+				t.Errorf("%s: plan of %q: %v", by, text, err)
+			}
+			if _, err := comments(by).Add(ctx, "gh:PVTI_1", text, yes); !errors.Is(err, app.ErrGitHubCommentHides) {
+				t.Errorf("%s: %q: %v", by, text, err)
+			}
+		}
+	}
+	if n := len(ghCommentsQueued(t, st)); n != 0 {
+		t.Fatalf("queued %d", n)
+	}
+	if _, err := comments(desk.ByTUI).Add(ctx, "gh:PVTI_1", "```\nx", nil); err != nil {
+		t.Error(err)
+	}
+}
+
+// A comment that would go elsewhere than the writer was shown is refused; a code block's
+// indent is part of what a dry run showed.
+func TestGitHubCommentAsShown(t *testing.T) {
+	ctx := context.Background()
+	now := ghNow
+	st, comments := ghCommentsEnv(t, &now)
+	c := comments(desk.ByTUI)
+	c.To = "amasok/asagao#2"
+	if _, err := c.Add(ctx, "gh:PVTI_1", "x", nil); err == nil || !strings.Contains(err.Error(), "amasok/asagao#1") {
+		t.Errorf("moved: %v", err)
+	}
+	if n := len(ghCommentsQueued(t, st)); n != 0 {
+		t.Errorf("queued %d", n)
+	}
+	a, err := c.Plan(ctx, "gh:PVTI_1", "    @bob hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := c.Plan(ctx, "gh:PVTI_1", "@bob hi")
+	if err != nil || a.Text == b.Text || a.Digest == b.Digest {
+		t.Errorf("%q and %q look the same (%v)", a.Text, b.Text, err)
+	}
+}
+
+// A comment sent, read back from GitHub, is shown without its marker.
+func TestGitHubCommentReadBackWithoutMarker(t *testing.T) {
+	ctx := context.Background()
+	now := ghNow
+	st, _ := ghCommentsEnv(t, &now)
+	mark := outbox.GitHubMarker(strings.Repeat("a", 22))
+	if err := st.SaveGitHubItemDetails(ctx, 0, "PVTI_1", ghmodel.ItemDetails{Body: "本文\n\n" + mark, CommentsTotal: 2, Comments: []ghmodel.Comment{
+		{Author: "me", Body: "送ったもの\n\n" + mark + "\n"}, {Author: "bob", Body: mark + " の話"}}}, ghNow); err != nil {
+		t.Fatal(err)
+	}
+	it, err := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, nil, nil)).Query().GitHubItem(ctx, "gh:PVTI_1")
+	if err != nil || it.GitHub.GitHubItemDetails == nil {
+		t.Fatalf("%+v %v", it, err)
+	}
+	d := it.GitHub.GitHubItemDetails
+	if d.Body != "本文" || len(d.Comments) != 2 || d.Comments[0].Body != "送ったもの" || d.Comments[1].Body != mark+" の話" {
+		t.Errorf("body %q, comments %+v", d.Body, d.Comments)
+	}
+}
+
 // What cannot be a comment is refused before anything is queued; the lists of the outbox
 // show a queued one without its marker.
 func TestGitHubCommentTextAndList(t *testing.T) {

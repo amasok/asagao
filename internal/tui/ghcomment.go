@@ -67,6 +67,7 @@ func (m *Model) githubCommentFoot(w int) []string {
 func (m *Model) addGitHubComment(item, to, text string) tea.Cmd {
 	now, ctx, l := m.deps.Now(), m.ctx, m.lang
 	uc := m.deps.App.GitHubComments(func() time.Time { return now }, desk.ByTUI)
+	uc.To = to // (what the window showed)
 	m.followComment(item)
 	return func() tea.Msg {
 		if _, err := uc.Add(ctx, item, text, nil); err != nil {

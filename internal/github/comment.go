@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -66,6 +67,9 @@ func (c *Client) FindComments(ctx context.Context, subject, marker, after string
 		vars["after"] = after
 	}
 	r, err := c.Query(ctx, findCommentsQuery, vars)
+	if errors.Is(err, ErrTooLarge) { // GitHub answered, though not with what can be read
+		return model.FoundPage{}, &APIError{Status: http.StatusOK, Message: "the comments are too large to read"}
+	}
 	if err != nil {
 		return model.FoundPage{}, err
 	}

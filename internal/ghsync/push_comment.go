@@ -108,9 +108,13 @@ func (s *sender) lookComment(ctx context.Context, op outbox.Op, p outbox.GitHubA
 				stop, err := s.commentFailed(ctx, op, readRefused{err})
 				return nil, false, stop, err
 			}
-			if e := s.stopped(err); e != nil || s.res.Held != "" {
+			e := s.stopped(err)
+			if s.res.Held != "" || errors.Is(err, ghmodel.ErrUnauthorized) || !answered(err) {
 				return nil, false, true, e
 			}
+			// GitHub answered, but not with the comments: this one waits (and those after it on
+			// its issue), and the other changes go on
+			s.res.Warnings = append(s.res.Warnings, warn(tCommentLook, outbox.GitHubRef(p.Repo, p.Number), gitHubMessage(err)))
 			return nil, false, false, again()
 		}
 		if len(page.Found) > 0 {
@@ -130,6 +134,13 @@ func (s *sender) lookComment(ctx context.Context, op outbox.Op, p outbox.GitHubA
 		}
 		return nil, true, false, nil
 	}
+}
+
+// answered reports whether err is an answer of GitHub's (its APIError), not a request that
+// did not get through.
+func answered(err error) bool {
+	var e interface{ GraphQLType() string }
+	return errors.As(err, &e)
 }
 
 // readRefused is GitHub's refusal of a look, handled as a refusal of the comment.

@@ -35,11 +35,21 @@ type GitHubComments struct {
 	Scope *GitHubScope
 	Clock Clock
 	By    string // who writes (tui, cli, cli:agent, mcp:<name>), set by the entry point
+	// To is where the writer was shown the comment goes ("owner/name#12"): one that would go
+	// elsewhere by now is refused. "": not said (an agent's is in its dry run's digest).
+	To   string
+	Text RichText // a GitHubRenderer, for an agent's signature (else its comments are refused)
+}
+
+// GitHubRenderer tells whether what ends a body is shown on GitHub, whatever is before it
+// (richtext.Converter).
+type GitHubRenderer interface {
+	GitHubEndShown(body, end string) bool
 }
 
 // GitHubComments is the use case of comments on GitHub, by who writes.
 func (u *UseCases) GitHubComments(clock Clock, by string) *GitHubComments {
-	return &GitHubComments{Store: u.ports.GitHubWrites, Scope: u.githubScope, Clock: clock, By: by}
+	return &GitHubComments{Store: u.ports.GitHubWrites, Scope: u.githubScope, Clock: clock, By: by, Text: u.text}
 }
 
 // GitHubCommentPlan is what a comment on GitHub would send (a dry run), whole.
@@ -104,6 +114,9 @@ func (c *GitHubComments) Add(ctx context.Context, item, md string, confirm func(
 			if err := c.allowed(t); err != nil {
 				return "", err
 			}
+			if to := outbox.GitHubRef(t.Repo, t.Number); c.To != "" && c.To != to {
+				return "", i18n.Errorf(tGitHubCommentMoved, c.To, to)
+			}
 			body, err := c.body(md, marker)
 			if err != nil {
 				return "", err
@@ -145,14 +158,27 @@ func (c *GitHubComments) allowed(t readmodel.GitHubCommentTarget) error {
 	return fmt.Errorf("%w: %s", ErrGitHubRepoNotWatched, t.Repo)
 }
 
-// body is md as it is sent: with an agent's signature, and the marker of random part r.
+// body is md as it is sent: with an agent's signature, and the marker of random part r. A
+// text that would hide the signature (ErrGitHubCommentHides) is refused: the comment would
+// pass for the user's own.
 func (c *GitHubComments) body(md, r string) (string, error) {
-	body, err := outbox.GitHubCommentBody(md, desk.GitHubSignature(i18n.Default(), c.By), r)
+	sign := desk.GitHubSignature(i18n.Default(), c.By)
+	body, err := outbox.GitHubCommentBody(md, sign, r)
 	if errors.Is(err, outbox.ErrGitHubBody) {
 		return "", ErrGitHubBodyTooLong
 	}
-	return body, err
+	if err != nil || sign == "" {
+		return body, err
+	}
+	if g, ok := c.Text.(GitHubRenderer); !ok || !g.GitHubEndShown(body, sign+"\n\n"+outbox.GitHubMarker(r)) {
+		return "", ErrGitHubCommentHides
+	}
+	return body, nil
 }
+
+// ErrGitHubCommentHides refuses an agent's comment that leaves something open its
+// signature would go into.
+var ErrGitHubCommentHides = i18n.Errorf(tGitHubCommentHides)
 
 func (c *GitHubComments) digest(t readmodel.GitHubCommentTarget, body, marker string) string {
 	h := sha256.New()

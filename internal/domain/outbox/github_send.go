@@ -104,6 +104,20 @@ func HasGitHubMarker(body, r string) bool {
 	return strings.HasSuffix(strings.TrimRight(body, " \t\r\n"), GitHubMarker(r))
 }
 
+// WithoutGitHubMarker is body, read from GitHub, without the marker it ends with (any
+// send's), as it is shown; one without a marker is itself.
+func WithoutGitHubMarker(body string) string {
+	s := strings.TrimRight(body, " \t\r\n")
+	i := strings.LastIndex(s, markerOpen)
+	if i < 0 {
+		return body
+	}
+	if r := strings.TrimSuffix(s[i+len(markerOpen):], markerClose); !HasGitHubMarker(s, r) {
+		return body
+	}
+	return strings.TrimRight(s[:i], " \t\r\n")
+}
+
 // StripGitHubMarkers takes every "<!-- asagao:send:" out of s (case not minded), so that a
 // marker written in a desk task's notes (by hand, or by an agent) cannot pass for the
 // marker of another send.
@@ -212,13 +226,21 @@ func GitHubBody(notes string, list []GitHubChecklistItem, signature, r string) (
 }
 
 // GitHubEditableBody is body (a send's, ending with the marker of r) as a person changes
-// it (Issue #294 design-fields.md 3 章): without its marker, and without any other one.
+// it (Issue #294 design-fields.md 3 章): without its marker, and without any other one. The
+// first line's indent stays (it makes a code block: what is shown is what is sent).
 func GitHubEditableBody(body, r string) string {
 	body = strings.TrimRight(body, " \t\r\n")
 	if gid.IsRandom22(r) {
 		body = strings.TrimSuffix(body, GitHubMarker(r))
 	}
-	return strings.TrimSpace(StripGitHubMarkers(body))
+	body = strings.TrimRight(StripGitHubMarkers(body), " \t\r\n")
+	for { // blank lines first go
+		line, rest, ok := strings.Cut(body, "\n")
+		if !ok || strings.TrimSpace(line) != "" {
+			return body
+		}
+		body = rest
+	}
 }
 
 // GitHubMarkedBody is text, a body a person wrote, as it is sent: its markers and control

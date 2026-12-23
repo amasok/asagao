@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/github"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -213,6 +214,36 @@ func TestCommentLookRefusedFails(t *testing.T) {
 	e.f.sends().fail["find comments"] = []error{refusedErr{"NOT_FOUND", "gone"}}
 	if res := e.push(t); res.Failed != 1 || e.ops(t)[0].State != outbox.StateFailed {
 		t.Errorf("result %+v, op %+v", res, e.ops(t)[0])
+	}
+}
+
+// A look GitHub answers without the comments (too large, its own error) keeps that comment
+// waiting, and says so; the other changes are sent all the same.
+func TestCommentLookFailingStopsNothingElse(t *testing.T) {
+	e := newSendEnv(t, 0)
+	e.comment(t, context.Background(), item0, "a", desk.ByTUI)
+	e.f.sends().fail["comment"] = []error{lostErr}
+	e.p.Push(context.Background())
+	e.now = e.now.Add(10 * time.Minute)
+	e.comment(t, context.Background(), item0, "b", desk.ByTUI)
+	e.queue(t, "PVT_1", item0, "o_done", "U_me")
+	for range 3 {
+		e.f.sends().fail["find comments"] = []error{&github.APIError{Status: 200, Message: "the comments are too large to read"}}
+		res := e.push(t)
+		if res.Failed != 0 || res.Held != "" || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0].String(), "too large") {
+			t.Fatalf("result %+v", res)
+		}
+		e.now = e.now.Add(10 * time.Minute)
+	}
+	if e.fakeStatus("PVT_1", item0) != "o_done" || e.asks("comment ") != 1 {
+		t.Errorf("status %s, %d comments sent", e.fakeStatus("PVT_1", item0), e.asks("comment "))
+	}
+	if ops := e.ops(t); len(ops) != 2 || !ops[0].Verify {
+		t.Errorf("ops %+v", ops)
+	}
+	// looked for to the end: found or sent again once, and the one after it goes
+	if res := e.push(t); res.Sent != 2 || len(e.ops(t)) != 0 || len(e.comments(issue0)) != 2 {
+		t.Errorf("once it can be read: %+v", res)
 	}
 }
 

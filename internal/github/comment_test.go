@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -45,6 +46,15 @@ func TestAddCommentRefused(t *testing.T) {
 		if _, err := c.AddComment(context.Background(), in[0], in[1]); err == nil || asked {
 			t.Errorf("%q: %v, sent %v", in[0], err, asked)
 		}
+	}
+}
+
+// Comments too large to read are an answer (the look for one fails, not the connection).
+func TestFindCommentsTooLarge(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, strings.Repeat(" ", MaxResponse+1)) })
+	var e *APIError
+	if _, err := c.FindComments(context.Background(), "I_1", testMarker, ""); !errors.As(err, &e) || e.Answered() {
+		t.Errorf("err %v", err)
 	}
 }
 

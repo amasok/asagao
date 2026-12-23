@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/richtext"
 )
 
 // An agent's comment on GitHub on the web (Issue #327): where it goes, that it notifies, all
@@ -27,7 +28,7 @@ func TestWebScreenGitHubComment(t *testing.T) {
 		Projects: &readmodel.GitHubProjectsSave{Specs: []string{"o/1"}, Projects: []readmodel.GitHubProjectWrite{p}}}, e.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	uc := &app.GitHubComments{Store: e.st, Scope: app.NewGitHubScope([]string{"o/1"}, []string{"o/web"}, nil), Clock: e.clock.Now, By: "mcp:claude"}
+	uc := &app.GitHubComments{Store: e.st, Scope: app.NewGitHubScope([]string{"o/1"}, []string{"o/web"}, nil), Clock: e.clock.Now, By: "mcp:claude", Text: richtext.Converter{}}
 	e.queue(apvA, func(ctx context.Context) error {
 		_, err := uc.Add(ctx, "gh:PVTI_1", "一行目\n\n<b>最後</b>の行", func(string) error { return nil })
 		return err

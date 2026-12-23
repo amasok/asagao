@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -668,8 +669,9 @@ func (q Query) GitHubItem(ctx context.Context, id string) (readmodel.TaskSummary
 	canUpdate := p.Missing == "" && p.CanUpdate
 	det := &readmodel.GitHubItemDetails{DetailsFetchedAt: r.DetailsFetchedAt, CanUpdate: &canUpdate}
 	if d := r.Details; d != nil {
-		det.Body, det.CommentsTotal, det.CommentsOmitted = d.Body, d.CommentsTotal, d.Omitted
+		det.Body, det.CommentsTotal, det.CommentsOmitted = outbox.WithoutGitHubMarker(d.Body), d.CommentsTotal, d.Omitted
 		for _, c := range d.Comments {
+			c.Body = outbox.WithoutGitHubMarker(c.Body) // (one sent from here: GitHub does not show it either)
 			c.External = v.external(c.Author, c.AuthorAssociation, r.Item.Repo, p, false)
 			det.Comments = append(det.Comments, c)
 		}
