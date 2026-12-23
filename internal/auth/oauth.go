@@ -42,6 +42,18 @@ func OAuthConfig(cfg config.AuthConfig, clientSecret, redirectURL string) *oauth
 	}
 }
 
+// noRedirect is ctx with the HTTP client oauth2 sends with (http.DefaultClient unless ctx
+// has one) refusing redirects: what goes to the token endpoint (the code, the client
+// secret, the refresh token) is not sent on to another host. A 3xx answer is an error.
+func noRedirect(ctx context.Context) context.Context {
+	hc := *http.DefaultClient
+	if c, ok := ctx.Value(oauth2.HTTPClient).(*http.Client); ok && c != nil {
+		hc = *c
+	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return context.WithValue(ctx, oauth2.HTTPClient, &hc)
+}
+
 func LocalRedirectURL(port int) string { return fmt.Sprintf("http://localhost:%d/callback", port) }
 
 // LoginOptions controls the interactive login.
@@ -87,7 +99,7 @@ func Login(ctx context.Context, oc *oauth2.Config, opt LoginOptions) (*oauth2.To
 	if code == "" {
 		return nil, errors.New("the authorization code is empty")
 	}
-	return oc.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	return oc.Exchange(noRedirect(ctx), code, oauth2.VerifierOption(verifier))
 }
 
 func receiveCode(ctx context.Context, oc *oauth2.Config, state string, authOpts []oauth2.AuthCodeOption, opt LoginOptions) (string, error) {

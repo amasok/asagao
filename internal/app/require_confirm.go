@@ -66,6 +66,14 @@ func (c *Comments) Guarded(required func() (bool, error)) *Comments {
 	return &g
 }
 
+// Guarded is b asking for its token while required says so, not only while [write]
+// require_confirm does (`asagao mcp --require-confirm`).
+func (b *Batch) Guarded(required func() (bool, error)) *Batch {
+	g := *b
+	g.Required = required
+	return &g
+}
+
 // Required reports whether a write without a token is refused now (ErrConfirmRequired,
 // for an entry point to refuse before it writes anything else), nil when it is not.
 func (r *Relations) Required() error { return requireConfirm(r.required) }

@@ -70,7 +70,7 @@ func (s *Server) writeBatch(ctx context.Context, _ *mcp.CallToolRequest, in Writ
 	for i, w := range in.Writes {
 		bi.Writes[i] = app.BatchWrite{Op: w.Op, Ref: w.Ref, Args: w.Args, Group: w.Group}
 	}
-	res, err := s.usecases(ctx).Batch(s.Now, nil).Run(ctx, bi)
+	res, err := s.usecases(ctx).Batch(s.Now, nil).Guarded(s.required).Run(ctx, bi)
 	out := WriteBatchOutput{Writes: res.Writes, ReasonKept: res.ReasonKept, DryRun: res.DryRun, Confirm: res.Confirm}
 	if out.Writes == nil {
 		out.Writes = []app.BatchWriteResult{}

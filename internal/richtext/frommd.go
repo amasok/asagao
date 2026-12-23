@@ -595,7 +595,7 @@ var atxOpen = regexp.MustCompile(`#{1,6}[ \t]*$`)
 
 // lineStart returns where the line holding position i starts.
 func lineStart(src []byte, i int) int {
-	return strings.LastIndexByte(string(src[:i]), '\n') + 1
+	return bytes.LastIndexByte(src[:i], '\n') + 1
 }
 
 // lineAt returns the source from position i to the end of its line.

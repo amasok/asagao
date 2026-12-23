@@ -89,7 +89,9 @@ func TestSendDeskToGitHubSignatureShown(t *testing.T) {
 			"element":         {notes: "<details><summary>x</summary>", hides: true},
 			"subtask":         {notes: "x", sub: "a <details> b", hides: true},
 			"subtask comment": {notes: "x", sub: "<!-- x -->", hides: true},
-			"subtask text":    {notes: "x", sub: "<!-- x"}, // (after "- [ ] " and left open, it is text)
+			"subtask text":    {notes: "x", sub: "<!-- x", hides: true},
+			"subtask type":    {notes: "x", sub: "List<String> を直す", hides: true},
+			"tab":             {notes: "x\n\n<div\ttitle=\"", hides: true}, // (text for goldmark)
 			"closed":          {notes: "```\n<!--\n```\n\n<details>\n\nx\n\n</details>", sub: "`<style>` を消す"},
 		} {
 			t.Run(by+" "+name, func(t *testing.T) {

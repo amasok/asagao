@@ -26,8 +26,13 @@ var githubOther = []string{"frameset", "iframe", "math", "noembed", "noframes", 
 // agent's signature), is shown on GitHub as it is alone (Issue #327): what is before it
 // leaves nothing open that would take it in, be it a comment ("<!--"), a code fence or an
 // element such as <details>. An element closed in another's place counts as left open;
-// a comment and the elements of githubOther are refused even when closed.
+// a comment and the elements of githubOther are refused even when closed, and so is a "<"
+// goldmark and GitHub may not read alike (githubTagsAgree).
 func (Converter) GitHubEndShown(body, end string) bool {
+	md, ok := strings.CutSuffix(body, end)
+	if !ok || !githubTagsAgree([]byte(md)) {
+		return false
+	}
 	var whole, alone bytes.Buffer
 	if githubMD.Convert([]byte(body), &whole) != nil || githubMD.Convert([]byte(end), &alone) != nil {
 		return false
