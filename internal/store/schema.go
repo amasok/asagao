@@ -1074,7 +1074,7 @@ ALTER TABLE desk_comments ADD COLUMN reply_waived_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE agent_chats ADD COLUMN marked_gids TEXT NOT NULL DEFAULT '[]';
 `,
 	// 50: what the fields a change to the desk replaced were (Issue #329,
-	// openspec/changes/tui-leftovers design-329.md 2 章): a JSON list (store/desk_undo.go), of
+	// openspec/changes/archive/2026-12-23-tui-leftovers/design-329.md 2 章): a JSON list (store/desk_undo.go), of
 	// the changes of a local-only task and of the user's own comments; '' for the others, and
 	// every row from before. At most desk.MaxBefore a row and desk.MaxBeforeTotal in all.
 	// Read by the TUI alone, never listed.

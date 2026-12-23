@@ -14,8 +14,8 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// Sending some unsent changes alone, with what must go before them (Issue #331, openspec/
-// changes/tui-leftovers/design-331.md), for the TUI and the CLI.
+// Sending some unsent changes alone, with what must go before them (Issue #331,
+// openspec/changes/archive/2026-12-23-tui-leftovers/design-331.md), for the TUI and the CLI.
 
 // OnlyPusher sends some pending changes of its place, and what they need first, alone.
 type OnlyPusher interface {

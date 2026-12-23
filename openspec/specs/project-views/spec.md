@@ -2,7 +2,7 @@
 
 ## Purpose
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ。ローカルのプロジェクトの `where` は、並べた Asana の参照を出すか (local / asana)、Issue #313) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作 (一覧・保存・名前の変更・削除) を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ。ローカルのプロジェクトの `where` は、並べた Asana の参照を出すか (local / asana)、Issue #313) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 ## Requirements
 
@@ -71,20 +71,28 @@ Asana のプロジェクトごとに、名前・表示形式 (`list`・`board`�
 - **THEN** ビューは消えず、ファイルも変わらない
 
 ### Requirement: CLI と MCP のビュー
-CLI の `views list|save|rm` と MCP の `list_views`・`save_view`・`delete_view` は、TUI と同じ `views.toml` を同じ決まりで読み書きする (MUST)。保存のときはプロジェクト・タグ・項目・担当者の名前を gid に直し、知らない名前は近い名前を添えたエラーにし、GitHub の Project はエラーにする。削除は数字の gid か `desk:` の gid なら、キャッシュに無いプロジェクトでも受ける。`save_view`・`delete_view` は書き込みのツールで、読み取り専用のサーバーには出さない。
-根拠: internal/cli/views.go; internal/mcpserver/views.go; internal/app/views.go (ResolveView); TestCLIViewsRoundTrip, TestMCPSaveViewLimits, TestReadOnlyServerHasNoSaveView
+CLI の `views list|save|rename|rm` と MCP の `list_views`・`save_view`・`rename_view`・`delete_view` は、TUI と同じ `views.toml` を同じ決まりで読み書きする (MUST)。名前の変更は、ビューの中身と並びの番号を変えず、同じ名前がもうあればエラーにする。削除は数字の gid か `desk:` の gid なら、キャッシュに無いプロジェクトでも受ける。`save_view`・`rename_view`・`delete_view` は書き込みのツールで、読み取り専用のサーバーには出さない。
+根拠: internal/cli/views.go; internal/mcpserver/views.go; internal/app/views.go (ResolveView); TestCLIViewsRoundTrip, TestMCPSaveViewLimits, TestReadOnlyServerHasNoSaveView; Issue #334
 
 #### Scenario: 消したプロジェクトのビューを消す
 - **WHEN** キャッシュに無くなったプロジェクトの gid を `--project` に渡して `asagao views rm 担当者別` を動かす
 - **THEN** そのビューが消える
 
-#### Scenario: エージェントが長すぎる名前で保存する
-- **WHEN** MCP の `save_view` に 41 文字の名前か、改行を含む名前が渡る
-- **THEN** ファイルを開かずにエラーを返す
+#### Scenario: 名前だけを変える
+- **WHEN** 3 つのビューの 1 番目に `asagao views rename 担当者別 担当別 --project "Web サイト改修"` を動かす
+- **THEN** 1 番目のまま名前だけが変わり、監査の記録に 1 行残る
+
+#### Scenario: もうある名前に変える
+- **WHEN** MCP の `rename_view` の `new_name` に、同じプロジェクトにある名前を渡す
+- **THEN** エラーになり、ファイルは変わらない
 
 #### Scenario: GitHub の Project に保存する
 - **WHEN** `asagao views save 進行中 --project owner/3` を動かす
 - **THEN** ビューは Asana のプロジェクトとローカルのプロジェクトに作れる、というエラーになり、ファイルは変わらない
+
+#### Scenario: エージェントが長すぎる名前で保存する
+- **WHEN** MCP の `save_view` に 41 文字の名前か、改行を含む名前が渡る
+- **THEN** ファイルを開かずにエラーを返す
 
 ### Requirement: ビューで一覧を取る
 CLI の `task list --view` と MCP の `list_tasks` の `view` は、指定したプロジェクトのビューの状態の絞り込み・置き場所・条件・グループ分けで一覧を返し、表示形式は使わない (MUST)。`where` の無いビューは Asana とローカルのタスクを返す。条件の指定や、CLI の `--where`・MCP の `where` と一緒ならエラーにする。ビューの gid が使えなくなっていれば、外さずにエラーにする。
@@ -221,3 +229,11 @@ CLI の `task list --view` と MCP の `list_tasks` の `view` は、指定し�
 #### Scenario: 参照だけのビュー
 - **WHEN** `where = "asana"` のローカルのプロジェクトのビュー「Asana の分」で `asagao task list --project 調査メモ --view Asana の分` を動かす
 - **THEN** 調査メモに参照で並べた Asana のタスクだけを返す
+
+### Requirement: CLI と MCP のビューの保存の検査
+CLI と MCP でビューを保存するとき、プロジェクト・タグ・項目・担当者の名前を gid に直し、知らない名前は近い名前を添えたエラーにし、GitHub の Project はエラーにする (MUST)。
+根拠: internal/app/views.go (ResolveView); TestMCPSaveViewLimits (「CLI と MCP のビュー」から分けた。中身は同じ)
+
+#### Scenario: 知らないタグの名前で保存する
+- **WHEN** 条件に、無いタグの名前を書いてビューを保存する
+- **THEN** 近い名前を添えたエラーになり、ファイルは変わらない
