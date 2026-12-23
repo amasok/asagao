@@ -25,8 +25,8 @@ import (
 // cache's base, checked before sending by the conflict check as before.
 
 // approvalReader reads, for an entry op of its kind, the values of keys(op) Asana has
-// now (read), and gives what they are once op is sent (after: nil when nothing is read
-// back, a delete).
+// now (read; a key that is not one of keys(op) is only shown), and gives what they are
+// once op is sent (after: nil when nothing is read back, a delete).
 type approvalReader struct {
 	keys  func(op outbox.Op) []string
 	read  func(s *Pusher, ctx context.Context, op outbox.Op) (map[string]any, error)
@@ -73,11 +73,13 @@ var approvalReaders = map[outbox.Kind]approvalReader{
 			if err != nil {
 				return nil, err
 			}
-			v, _, found := model.ServerCustomField(t, p.Field)
+			v, display, found := model.ServerCustomField(t, p.Field)
 			if !found {
 				return nil, &model.Error{Status: 404} // removed from the task's projects
 			}
-			return map[string]any{"value": v}, nil
+			// display is the value's text, for the screens (Issue #342): not one of keys, so
+			// never compared
+			return map[string]any{"value": v, "display": display}, nil
 		},
 		after: func(op outbox.Op) map[string]any {
 			p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)

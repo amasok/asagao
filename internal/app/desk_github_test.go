@@ -73,6 +73,65 @@ func TestSendDeskToGitHubDraft(t *testing.T) {
 	}
 }
 
+// A task whose notes or whose subtask's name would hide an agent's signature on GitHub is
+// kept on the desk, but its send by an agent is refused, dry run and all; the user's own
+// send has no signature to hide.
+func TestSendDeskToGitHubSignatureShown(t *testing.T) {
+	ctx := context.Background()
+	for _, by := range []string{desk.ByCLIAgent, "mcp:claude"} {
+		for name, c := range map[string]struct {
+			notes, sub string
+			hides      bool
+		}{
+			"fence":           {notes: "```\nx", hides: true},
+			"comment":         {notes: "x\n\n<!--", hides: true},
+			"style":           {notes: "<style>", hides: true},
+			"element":         {notes: "<details><summary>x</summary>", hides: true},
+			"subtask":         {notes: "x", sub: "a <details> b", hides: true},
+			"subtask comment": {notes: "x", sub: "<!-- x -->", hides: true},
+			"subtask text":    {notes: "x", sub: "<!-- x"}, // (after "- [ ] " and left open, it is text)
+			"closed":          {notes: "```\n<!--\n```\n\n<details>\n\nx\n\n</details>", sub: "`<style>` を消す"},
+		} {
+			t.Run(by+" "+name, func(t *testing.T) {
+				st, d, _ := deskToGitHub(t, false, by)
+				g, err := st.DeskCreateTask(ctx, desk.NewTask{Name: "調べる", NotesMD: c.notes}, by, ghNow)
+				if err != nil {
+					t.Fatalf("the desk's task: %v", err)
+				}
+				if c.sub != "" {
+					if _, err := st.DeskCreateTask(ctx, desk.NewTask{ParentGID: g, Name: c.sub}, by, ghNow); err != nil {
+						t.Fatalf("the desk's subtask: %v", err)
+					}
+				}
+				for _, repo := range []string{"", "amasok/asagao"} {
+					in := app.SendInput{From: g, To: gid.PlaceGitHub, DryRun: true, Target: app.DeskGitHubTarget{Project: "amasok/1", Repo: repo}}
+					if _, err := d.SendTo(ctx, in, nil); errors.Is(err, app.ErrGitHubSignHidden) != c.hides || !c.hides && err != nil {
+						t.Errorf("repo %q: dry run: %v", repo, err)
+					}
+					if !c.hides {
+						continue
+					}
+					in.DryRun = false
+					if _, err := d.SendTo(ctx, in, nil); !errors.Is(err, app.ErrGitHubSignHidden) {
+						t.Errorf("repo %q: send: %v", repo, err)
+					}
+				}
+				if ops, _ := st.PendingGitHubOps(ctx); len(ops) != 0 {
+					t.Errorf("queued %+v", ops)
+				}
+			})
+		}
+	}
+	st, d, g := deskToGitHub(t, false, desk.ByTUI)
+	notes := "```\nx"
+	if _, err := st.DeskUpdateTask(ctx, g, desk.TaskChanges{NotesMD: &notes}, desk.ByTUI, ghNow, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SendTo(ctx, app.SendInput{From: g, To: gid.PlaceGitHub, Target: app.DeskGitHubTarget{Project: "amasok/1"}}, nil); err != nil {
+		t.Errorf("the user's: %v", err)
+	}
+}
+
 // An issue only of a repository watched; a project read only, a Status not an option, and
 // the comments asked for are refused, writing nothing.
 func TestSendDeskToGitHubRefused(t *testing.T) {
