@@ -23,7 +23,7 @@ var (
 	tSearchResults      = i18n.New("検索結果 (%d)", "Search results (%d)")
 	tSearchResultsAsana = i18n.New("検索結果 (%d・Asana も)", "Search results (%d, Asana too)")
 	tGroupToday         = i18n.New("今日", "Today")
-	tGroupWeek          = i18n.New("7日以内", "Within 7 days")
+	tGroupWeek          = i18n.New("7 日以内", "Within 7 days")
 	tGroupLater         = i18n.New("それ以降", "Later")
 	tDayUnknown         = i18n.New("日時不明", "Unknown date")
 	tDayYesterday       = i18n.New("昨日", "Yesterday")

@@ -251,8 +251,8 @@ func TestApprovalLaneWaitsForHiddenOnA(t *testing.T) {
 	if approvalState(t, st, laneApvA1) != approval.StateAwaiting {
 		t.Fatal("approved before the one queued earlier")
 	}
-	said := norm(strings.ReplaceAll(h.m.status+" "+h.screen(), "│", "")) // (the screen wraps it)
-	for _, want := range []string{laneApvB1, "レーン prj-b", "n で全部を出す"} {
+	said := strings.Join(strings.Fields(strings.ReplaceAll(h.m.status+" "+h.screen(), "│", "")), "") // (the screen wraps it)
+	for _, want := range []string{laneApvB1, "レーンprj-b", "nで全部を出す"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("not said %q:\n%s", want, said)
 		}

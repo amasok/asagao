@@ -910,9 +910,9 @@ func (m *Model) unsentLines(op outbox.Op, selected bool, inner int) []string {
 	if op.State == outbox.StateConflict || op.State == outbox.StateFailed {
 		kind = chipFix
 	}
-	mark := markOpen
+	mark := m.st.dim.Render(markOpen)
 	if m.waiting.picked[op.ID] {
-		mark = m.st.footerKey.Render(markPicked)
+		mark = m.picked()
 	}
 	if op.Place == outbox.PlaceGitHub {
 		mark += " " + m.st.githubText.Render(markGitHub)

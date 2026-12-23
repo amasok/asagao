@@ -23,16 +23,10 @@ type keySet struct {
 }
 
 // The groups of the space window of verbs besides groupTask, groupProject and groupOther.
-const (
-	groupGo = "go"
-	// groupKept holds the actions that have no key of verbs yet: the windows they go to
-	// come in the later stages of Issue #326 (openspec tui-verbs tasks.md). They keep their
-	// classic key of the space menu.
-	groupKept = "kept"
-)
+const groupGo = "go"
 
 // verbGroups are the groups of the space window in order, with the key that opens each.
-var verbGroups = []struct{ id, key string }{{groupTask, "t"}, {groupProject, "p"}, {groupGo, "g"}, {groupOther, ""}, {groupKept, ""}}
+var verbGroups = []struct{ id, key string }{{groupTask, "t"}, {groupProject, "p"}, {groupGo, "g"}, {groupOther, ""}}
 
 // verbGroupTitle is the name of group g of the space window.
 func verbGroupTitle(l i18n.Lang, g string) string {
@@ -43,8 +37,6 @@ func verbGroupTitle(l i18n.Lang, g string) string {
 		return tGroupProject.In(l)
 	case groupGo:
 		return tGroupGo.In(l)
-	case groupKept:
-		return tGroupKept.In(l)
 	}
 	return tGroupRest.In(l)
 }
@@ -64,8 +56,7 @@ type verbHome struct {
 }
 
 // verbHomes are the actions whose keys are settled in verbs, in the order of the space
-// window (board 9-2). An action that is not here keeps its classic keys: a direct key works
-// as before, and one that is only in the space menu is listed under groupKept.
+// window (board 9-2). An action that is not here keeps its classic direct key.
 var verbHomes = []verbHome{
 	{id: "duplicate", keys: keySet{group: groupTask, menu: "d"}, label: tVerbDuplicate},
 	{id: "time", keys: keySet{group: groupTask, menu: "h"}, label: tVerbTime},
@@ -193,7 +184,7 @@ func (m *Model) actionsFor(keymap string) []action {
 	for i := range acts {
 		a := &acts[i]
 		a.classic = keySet{direct: a.shortcut, group: a.group, menu: a.key}
-		a.verbs = keptKeys(a.classic)
+		a.verbs = keySet{direct: a.classic.direct}
 		if h, ok := verbHomeOf(a.id); ok {
 			a.verbs = h.keys
 		}
@@ -205,34 +196,6 @@ func (m *Model) actionsFor(keymap string) []action {
 		}
 	}
 	return acts
-}
-
-// keptKeys are the keys in verbs of an action that has no place there yet: its classic
-// ones. In the space window it is listed only without a direct key, and without its key
-// when the window uses that for something else.
-func keptKeys(c keySet) keySet {
-	k := keySet{direct: c.direct}
-	if len(c.direct) > 0 || c.menu == "" {
-		return k
-	}
-	k.group, k.menu = groupKept, c.menu
-	if spaceKeyTaken(c.menu) {
-		k.menu = ""
-	}
-	return k
-}
-
-// spaceKeyTaken reports whether key does something on the first page of the space window.
-func spaceKeyTaken(key string) bool {
-	if key == "/" {
-		return true
-	}
-	for _, g := range verbGroups {
-		if g.key == key {
-			return true
-		}
-	}
-	return slices.ContainsFunc(verbHomes, func(h verbHome) bool { return h.keys.group == groupOther && h.keys.menu == key })
 }
 
 // menuPath is how a is reached without a direct key: "space d" in classic, "space t d" in

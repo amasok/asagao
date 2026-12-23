@@ -214,6 +214,8 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 		check = m.st.dim.Render(check)
 	case t.Completed:
 		name = m.st.done
+	case m.verbs(): // (the boards: ☐ is faint)
+		check = m.st.dim.Render(check)
 	}
 	if t.Missing { // a reference whose Asana task is not found (Issue #313, design.md 6 章)
 		name, faded = m.st.dim, true
@@ -242,6 +244,7 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 // changed a local-only task, its states, its subtasks, its pull requests and where it is sent.
 // In verbs a narrow terminal leaves out what does not fit (fitRow).
 func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) []string {
+	on := m.verbs() && m.focus == paneList && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].task == t
 	t = m.missingNamed(onelineTask(t))
 	var ghParts []string
 	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title
@@ -279,6 +282,9 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 		}
 	}
 	nameW = max(1, nameW)
+	if on && !faded { // (the boards: what is selected is bold)
+		nameStyle = m.st.headerScope
+	}
 	name := nameStyle.Render(ansi.Truncate(t.Name, nameW, "…"))
 	if rest := nameW - ansi.StringWidth(t.Name); rest > 0 && marks != "" {
 		name += ansi.Truncate(marks, rest, "…")

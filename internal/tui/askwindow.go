@@ -52,7 +52,7 @@ func (m *Model) bulkAskLines(r windowRect) (string, []string) {
 	var lines []string
 	wrapped := func(s string) {
 		if s != "" {
-			lines = append(lines, strings.Split(ansi.Wrap(oneline.String(s), inner, ""), "\n")...)
+			lines = append(lines, strings.Split(wrapText(oneline.String(s), inner, ""), "\n")...)
 		}
 	}
 	if ansi.StringWidth(title) > r.w-6 { // a question is never cut
@@ -74,7 +74,7 @@ func (m *Model) bulkAskLines(r windowRect) (string, []string) {
 	// the rows give way to what is said under them
 	noteLines := 0
 	for _, s := range foot {
-		noteLines += strings.Count(ansi.Wrap(oneline.String(s), inner, ""), "\n") + 1
+		noteLines += strings.Count(wrapText(oneline.String(s), inner, ""), "\n") + 1
 	}
 	if room := r.maxH - 2 - len(lines) - 2 - noteLines - 1; shown > max(1, room) {
 		shown = max(1, room)
@@ -98,7 +98,7 @@ func (m *Model) bulkAskLines(r windowRect) (string, []string) {
 			lines = append(lines, s)
 			continue
 		}
-		s += m.st.dim.Render(cell(one(p.now(t)), nowW))
+		s = m.st.headerScope.Render(s) + cell(one(p.now(t)), nowW) // (board 4-3)
 		switch {
 		case changes[t.GID]:
 			s += m.st.today.Render(cell(one(p.then), thenW))

@@ -385,6 +385,9 @@ func (m *Model) askScopeLines(w int) []string {
 			on = 0
 		}
 		tab := m.tabLine([]string{m.askScopeName(s)}, on, nil, false)
+		if on == 0 && !m.noColor { // (board 7-1: not as the tabs of a screen)
+			tab = m.st.chipMark.Render("[" + m.askScopeName(s) + "]")
+		}
 		n := len(lines) - 1
 		switch {
 		case lines[n] == m.st.dim.Render(label) || lines[n] == indent:
@@ -403,7 +406,7 @@ func (m *Model) renderAskWindow(back string, bodyH int) string {
 	w, l := m.askWin, m.lang
 	r := m.windowSize(askWinWidth, bodyH)
 	inner := max(1, r.w-4)
-	rule := m.st.dim.Render(strings.Repeat("─", inner))
+	rule := m.ruleLine(inner)
 	typing := m.prompt.mode == promptAsk
 	lines := append(m.askScopeLines(inner), rule)
 	keep := -1

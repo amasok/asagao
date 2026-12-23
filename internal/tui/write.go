@@ -869,7 +869,7 @@ func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, c
 			lines = append(lines, "  "+mark+format.DiscardLine(m.lang, d)+m.st.dim.Render("  "+shortTime(d.DiscardedAt)))
 			for _, dt := range format.DiscardDetails(m.lang, d, richtext.ToEditableMarkdown) {
 				lines = append(lines, m.st.dim.Render("    "+dt.Label+":"))
-				for _, l := range strings.Split(ansi.Wrap(dt.Text, max(10, inner-6), ""), "\n") {
+				for _, l := range strings.Split(wrapText(dt.Text, max(10, inner-6), ""), "\n") {
 					lines = append(lines, "      "+l)
 				}
 			}

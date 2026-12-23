@@ -18,7 +18,6 @@ var (
 
 	tGroupGo   = i18n.New("行き先", "Go to")
 	tGroupRest = i18n.New("そのほか", "Other")
-	tGroupKept = i18n.New("そのほか（今までのキーのまま）", "Other (keys as before)")
 
 	tVerbDuplicate    = i18n.New("複製する", "Duplicate")
 	tVerbTime         = i18n.New("作業時間", "Time spent")
@@ -122,6 +121,9 @@ var (
 
 	tHelpMoves = i18n.New("移動: j k 上下 ・ h l たたむ / 開く ・ g G 端 ・ ctrl+d/u 半ページ ・ enter 開く ・ esc 戻る ・ tab 次のペイン ・ q 終了",
 		"Move: j k up / down · h l fold / open · g G ends · ctrl+d/u half a page · enter open · esc back · tab next pane · q quit")
+	tHelpMarkRun      = i18n.New("印を付けて動く", "mark and move")
+	tHelpOwn          = i18n.New("[keys] で決めたキー", "Your keys ([keys])")
+	tHelpArrived      = i18n.New("届いた所を開く", "open what arrived")
 	tHelpSettingsFile = i18n.New("設定ファイル: %s", "Settings file: %s")
 	tHelpSettingsMap  = i18n.New(`[ui] keymap = "%s"   verbs（動詞ごとのキー）/ classic（今までのキー）`, `[ui] keymap = "%s"   verbs (a key per verb) / classic (the keys until now)`)
 	tHelpSettingsKeys = i18n.New(`[keys] complete = "D"   操作の名前 = キー（名前は asagao keys で見られます）`, `[keys] complete = "D"   an action's name = its key (asagao keys lists the names)`)

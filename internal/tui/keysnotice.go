@@ -114,7 +114,7 @@ func (m *Model) renderKeysNotice(back string, bodyH int) string {
 	for _, x := range keysNoticeRows {
 		beside = beside && 3+verbW+2+ansi.StringWidth(x.notes.In(l)) <= inner
 	}
-	foot := strings.Split(ansi.Wrap(tKeysNoticeAll.In(l), inner, ""), "\n")
+	foot := strings.Split(wrapText(tKeysNoticeAll.In(l), inner, ""), "\n")
 	closes := m.st.keyCap.Render("esc") + " " + m.st.dim.Render(tFootClose.In(l))
 	foot = append(foot, strings.Repeat(" ", max(0, inner-ansi.StringWidth(closes)))+closes)
 	room := r.maxH - 2 - len(foot)

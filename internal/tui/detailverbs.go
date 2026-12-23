@@ -16,7 +16,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/pullreq"
 	"github.com/amasok/asagao/internal/domain/task"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -73,7 +72,7 @@ func (x *detailDraw) text() string {
 func (m *Model) selectedLine(text string, w int) string {
 	text = ansi.Truncate(text, w, "…")
 	if !m.verbs() || m.noColor {
-		return m.highlight(text, w, true, true)
+		return m.highlight(ansi.Strip(text), w, true, true)
 	}
 	return onBackground(padRight(text, w), m.st.itemSelBg)
 }
@@ -381,7 +380,7 @@ func (x *detailDraw) fields(fs []verbField, labelW int) {
 			x.row(selected, ansi.Truncate(text+f.value, x.w, "…"))
 			continue
 		}
-		for i, part := range strings.Split(ansi.Wrap(f.value, max(1, x.w-labelW-2), ""), "\n") { // (all of the name)
+		for i, part := range strings.Split(wrapText(f.value, max(1, x.w-labelW-2), ""), "\n") { // (all of the name)
 			if i > 0 {
 				text = strings.Repeat(" ", labelW+2)
 			}
@@ -396,7 +395,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 	head := m.headStyle()
 	if notes := m.deskSendNotes(d); len(notes) > 0 { // (being sent, or maybe there)
 		for _, s := range notes {
-			for _, part := range strings.Split(ansi.Wrap(s, w, ""), "\n") {
+			for _, part := range strings.Split(wrapText(s, w, ""), "\n") {
 				x.line(m.st.today.Render(part))
 			}
 		}
@@ -412,7 +411,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 		x.row(x.item(itemDetachedField, i), ansi.Truncate(m.st.dim.Render(padRight(ansi.Truncate(one(f.Name), labelW, "…"), labelW)+"  "+format.OneLineValue(f.Display)), w, "…"))
 	}
 	if m.zoom && !m.narrow() {
-		x.line(m.st.dim.Render(strings.Repeat("─", max(1, w))))
+		x.line(m.ruleLine(w))
 	} else {
 		x.gap()
 	}
@@ -715,14 +714,9 @@ func (m *Model) detailFoot(w int) []string {
 		}
 		text = tDetailAwaits.F(l, s, key)
 	}
-	// (filled as far as it goes: Japanese has no spaces to wrap at)
 	chip := m.chip(tChipApprove.In(l), chipAsk) + "  "
 	room := max(1, w-ansi.StringWidth(chip))
-	wrap := ansi.Wrap
-	if l == i18n.Ja {
-		wrap = func(s string, w int, _ string) string { return ansi.Hardwrap(s, w, false) }
-	}
-	lines := strings.Split(wrap(text, room, ""), "\n")
+	lines := strings.Split(wrapText(text, room, ""), "\n")
 	for i := range lines {
 		lines[i] = strings.Repeat(" ", ansi.StringWidth(chip)) + m.st.dim.Render(lines[i])
 	}

@@ -251,7 +251,7 @@ func (m *Model) filterRows() []windowRow {
 	}
 	l, f := m.lang, m.act.filter
 	head := m.st.paneTitle.Render
-	pink := m.st.text().Foreground(m.st.accent)
+	pink := m.st.text().Foreground(m.st.bar)
 	why := func(id string) string {
 		if len(m.scopes) == 0 {
 			return ""
@@ -438,7 +438,7 @@ func (m *Model) checkMark(on bool) string {
 	if !on {
 		return checkbox(false)
 	}
-	return strings.Replace(checkbox(true), "✓", m.st.text().Foreground(m.st.accent).Render("✓"), 1)
+	return strings.Replace(checkbox(true), "✓", m.st.text().Foreground(m.st.bar).Render("✓"), 1)
 }
 
 // filterFind are the values whose name has q: all of them, those not listed too.

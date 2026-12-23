@@ -489,7 +489,7 @@ func (m *Model) detailHead(w int) []string {
 
 // wrapped is s in at most three lines w wide.
 func (m *Model) wrapped(style lipgloss.Style, s string, w int) []string {
-	lines := strings.Split(ansi.Wrap(s, max(1, w), ""), "\n")
+	lines := strings.Split(wrapText(s, max(1, w), ""), "\n")
 	if len(lines) > 3 {
 		lines = append(lines[:2:2], ansi.Truncate(strings.Join(lines[2:], ""), w, "…"))
 	}

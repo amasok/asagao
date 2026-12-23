@@ -127,7 +127,7 @@ func TestDeskSidebarSectionAndAsanaHeading(t *testing.T) {
 	index := func(s string) int {
 		return slices.IndexFunc(side, func(l string) bool { return strings.HasPrefix(l, s) })
 	}
-	order := []string{"★ My Tasks", "◷ 最近の更新", "⌂ ローカル", "⌂ ローカルの動き", "⌂ 作業メモ", "⌂ ブログ", "Asana", "新居プロジェクト"}
+	order := []string{"★ マイタスク", "◷ 最近の更新", "⌂ ローカル", "⌂ ローカルの動き", "⌂ 作業メモ", "⌂ ブログ", "Asana", "新居プロジェクト"}
 	last := -1
 	for _, s := range order {
 		i := index(s)

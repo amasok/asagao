@@ -703,7 +703,9 @@ func (m *Model) githubBody(x *detailDraw, d *readmodel.TaskDetail, indent int) {
 	det := d.GitHub.GitHubItemDetails
 	switch {
 	case det == nil || det.DetailsFetchedAt == "":
-		x.line(m.st.dim.Render(tGitHubBodyLater.In(m.lang)))
+		for _, s := range hang("  ", strings.TrimSpace(tGitHubBodyLater.In(m.lang)), x.w) {
+			x.line(m.st.dim.Render(s))
+		}
 	case strings.TrimSpace(det.Body) == "":
 		x.line(m.st.dim.Render(tGitHubNoBody.In(m.lang)))
 	default:

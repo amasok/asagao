@@ -79,7 +79,7 @@ func TestVerbKeysUnique(t *testing.T) {
 			t.Errorf("space %s: %s and %s", in, seen[in], a.id)
 		}
 		seen[in] = a.id
-		if a.group == groupOther || a.group == groupKept {
+		if a.group == groupOther {
 			if first[a.key] != "" {
 				t.Errorf("space %s: %s and %s", a.key, first[a.key], a.id)
 			}
@@ -88,40 +88,25 @@ func TestVerbKeysUnique(t *testing.T) {
 	}
 }
 
-// waitsFor are the actions that keep their classic key in verbs, and the stage of Issue
-// #326 (openspec tui-verbs tasks.md) that gives them their place. Each stage takes its own
-// out as it adds them to verbHomes; at the end of stage 5 only keeps is left.
-var waitsFor = map[string]int{}
-
 // keeps are the actions whose key is the same in both sets for good.
 var keeps = []string{"complete", "collapse", "collapse_all", "expand_all", "mark", "mark_all", "open_arrived"}
 
-// Every action has a place in verbs: its own (verbHomes), the one it keeps, or the stage it
-// waits for; and it is reached: by a key, or by its name in the space window.
+// Every action has a place in verbs, its own (verbHomes) or the one it keeps, and is reached
+// there: by a key, in the space window, in a window, or by its name.
 func TestEveryOldKeyHasAHome(t *testing.T) {
 	t.Parallel()
 	for _, a := range (&Model{deps: Deps{Keymap: settings.KeymapVerbs}}).actions() {
 		h, home := verbHomeOf(a.id)
-		_, waits := waitsFor[a.id]
-		n := 0
-		for _, is := range []bool{home, waits, slices.Contains(keeps, a.id)} {
-			if is {
-				n++
-			}
+		if home == slices.Contains(keeps, a.id) {
+			t.Errorf("%s: in verbHomes %v, keeps %v: want one of them", a.id, home, !home)
 		}
-		if n != 1 {
-			t.Errorf("%s: in verbHomes %v, waits for a stage %v, keeps %v: want one of them", a.id, home, waits, slices.Contains(keeps, a.id))
+		if len(a.shortcut) == 0 && a.key == "" && h.path == "" && a.id != "new_project" { // (a in the sidebar)
+			t.Errorf("%s: no key reaches it", a.id)
 		}
 		for _, k := range a.classic.direct {
 			if !slices.Contains(a.shortcut, k) && h.wentTo(i18n.Ja) == "" {
 				t.Errorf("%s: %q does nothing in verbs and does not say where it went", a.id, k)
 			}
-		}
-	}
-	ids := ActionIDs()
-	for id := range waitsFor {
-		if !slices.Contains(ids, id) {
-			t.Errorf("%s waits for a stage and is no action", id)
 		}
 	}
 	// the screens' commands have a key in verbs

@@ -835,6 +835,9 @@ func (m *Model) renderWrite(back string, bodyH int) string {
 	} else {
 		lines = m.addLines(inner, room, edge)
 	}
+	if n := m.prompt.saidLines; n > 0 && n < len(lines) {
+		lines = slices.Insert(lines, len(lines)-n, m.footRule(len(lines)-n, n, room, inner)...)
+	}
 	if len(lines) > room { // (what was said last stays)
 		said, from := min(m.prompt.saidLines, max(1, room-2)), len(lines)-m.prompt.saidLines
 		lines = append(slices.Clone(lines[:room-said]), lines[from:from+said]...)
@@ -847,7 +850,7 @@ func (m *Model) renderWrite(back string, bodyH int) string {
 	}
 	right := ""
 	if m.commenting() { // (what the comment is on: the window may hide it)
-		right = m.st.headerScope.Render(ansi.Truncate(one(m.prompt.parentName), max(0, r.w-ansi.StringWidth(title)-10), "…"))
+		right = m.st.dim.Render(ansi.Truncate(one(m.prompt.parentName), max(0, r.w-ansi.StringWidth(title)-10), "…"))
 	}
 	return m.layWindow(back, m.box(title, right, lines, r.w, h, edge), r, bodyH)
 }
@@ -947,6 +950,9 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 	}
 	p.input.Prompt, p.input.Placeholder = "", ""
 	p.input.SetWidth(max(5, in-1))
+	st := p.input.Styles()
+	st.Cursor.Color = m.st.bar // (boards 2-2 and 2-3)
+	p.input.SetStyles(st)
 	lines := []string{p.input.View()}
 	if framed {
 		lines = strings.Split(m.box("", "", lines, w, 0, edge), "\n")
@@ -1078,6 +1084,9 @@ func (m *Model) commentLines(w, room int, edge color.Color) []string {
 	p.area.MinHeight = clamp(rows, 1, commentMinRows)
 	p.area.MaxHeight = clamp(rows, p.area.MinHeight, commentMaxRows)
 	p.area.SetWidth(max(5, in))
+	st := p.area.Styles()
+	st.Cursor.Color = m.st.bar
+	p.area.SetStyles(st)
 	lines := strings.Split(p.area.View(), "\n")
 	if framed {
 		lines = strings.Split(m.box("", "", lines, w, 0, edge), "\n")

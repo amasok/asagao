@@ -470,7 +470,7 @@ func (m *Model) proposalRow(st app.ProposalState, cursor, marks bool, inner int)
 	case !pickable(st):
 		mark = m.st.errorText.Render("✗")
 	case picked:
-		mark = m.st.footerKey.Render(markPicked)
+		mark = m.picked()
 	}
 	second := m.st.dim.Render("  " + m.proposalWhere(st))
 	if !pickable(st) {

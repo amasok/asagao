@@ -264,7 +264,13 @@ func (q Query) askTree(ctx context.Context, l i18n.Lang, in AskInput, d *readmod
 			line = fmt.Sprintf(w.deskLine, indent, mark, oneline.String(r.Name), r.GID)
 		} else {
 			line = fmt.Sprintf(w.treeLine, indent, mark, oneline.String(r.Name), r.GID, askAssignee(r.Assignee, w), askDue(r, w))
-			if r.NumSubtasks > len(children[r.GID]) && notes[r.GID].DetailsFetchedAt == "" {
+			known := 0 // (Asana counts its own subtasks, not the local-only ones)
+			for _, c := range children[r.GID] {
+				if !isDesk(c) {
+					known++
+				}
+			}
+			if r.NumSubtasks > known && notes[r.GID].DetailsFetchedAt == "" {
 				line += fmt.Sprintf(w.notFetchedBelow, indent)
 			}
 		}

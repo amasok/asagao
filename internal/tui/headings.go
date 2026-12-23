@@ -90,6 +90,18 @@ func (m *Model) headingVerb(id string) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// headingTakes reports whether the key of id, an action of tasks, acts on the section the
+// cursor is on in place of a task (headingVerb).
+func (m *Model) headingTakes(id string) bool {
+	switch id {
+	case "add_task", "edit", "delete_task":
+	default:
+		return false
+	}
+	_, _, section := m.headingSection()
+	return m.verbs() && section && m.headingRow() != nil && len(m.markedTasks()) == 0
+}
+
 // moveToWithoutTask: m also moves a heading, a local project of the sidebar, and a task of
 // the calendar's day (chosen first).
 func (m *Model) moveToWithoutTask() bool {
@@ -376,12 +388,12 @@ func (m *Model) keepHeading(key string, near int) {
 
 // sidePane is what the right pane says in place of the task's detail: about the marked
 // tasks, or the heading (ok false: neither).
-func (m *Model) sidePane(w int) (title string, lines []string, ok bool) {
+func (m *Model) sidePane(w, h int) (title string, lines []string, ok bool) {
 	if !m.verbs() || m.focus == paneDetail || m.zoom {
 		return "", nil, false
 	}
 	if tasks := m.markedTasks(); len(tasks) > 0 {
-		return tSideMarked.N(m.lang, len(tasks), len(tasks)), m.markedPane(tasks, w), true
+		return tSideMarked.N(m.lang, len(tasks), len(tasks)), m.markedPane(tasks, w, h), true
 	}
 	if r := m.headingRow(); r != nil {
 		name := one(r.header)
@@ -396,7 +408,7 @@ func (m *Model) sidePane(w int) (title string, lines []string, ok bool) {
 // sideNames is how many marked tasks the right pane names.
 const sideNames = 8
 
-func (m *Model) markedPane(tasks []readmodel.TaskSummary, w int) []string {
+func (m *Model) markedPane(tasks []readmodel.TaskSummary, w, h int) []string {
 	l, n := m.lang, len(tasks)
 	var out []string
 	for i, t := range tasks {
@@ -414,9 +426,12 @@ func (m *Model) markedPane(tasks []readmodel.TaskSummary, w int) []string {
 		{"change", tWinSet.In(l)}, {"move_to", tWinMove.In(l)}, {"complete", tVerbDone.In(l)}, {"delete_task", tSideDelete.In(l)},
 		{"ask_agent", tSideAskMarked.N(l, n, n)}, {"open_out", tSideCopy.N(l, n, n)},
 	}
-	out = append(out, m.st.dim.Render(strings.Repeat("─", max(1, w))), m.st.dim.Render(tSideMarkedKeys.N(l, n, n)))
+	out = append(out, m.ruleLine(w), m.st.dim.Render(tSideMarkedKeys.N(l, n, n)))
 	out = append(out, m.keyLines(keys)...)
-	return append(out, "", m.st.dim.Render(tSideUnmark.In(l)))
+	for len(out) < h-1 { // (the last line of the pane: board 4-1)
+		out = append(out, "")
+	}
+	return append(out, m.st.dim.Render(tSideUnmark.In(l)))
 }
 
 func (m *Model) headingPane(w int) []string {
@@ -469,7 +484,11 @@ func (m *Model) keyLines(rows [][2]string) []string {
 	for _, r := range rows {
 		i := slices.IndexFunc(acts, func(a action) bool { return a.id == r[0] && len(a.shortcut) > 0 })
 		if i >= 0 {
-			out = append(out, m.st.keyCap.Render(acts[i].shortcut[0])+"   "+r[1])
+			label := r[1]
+			if at := strings.Index(label, " ("); at > 0 { // (board 8-2: when it works is faint)
+				label = label[:at] + m.st.dim.Render(label[at:])
+			}
+			out = append(out, m.st.keyCap.Render(acts[i].shortcut[0])+"   "+label)
 		}
 	}
 	return out

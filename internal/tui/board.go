@@ -1008,7 +1008,7 @@ func (m *Model) pickerHead(w, h int) []string {
 	}
 	var lines []string
 	for _, b := range p.body {
-		for _, l := range strings.Split(ansi.Wrap(b, max(1, w-6), ""), "\n") {
+		for _, l := range strings.Split(wrapText(b, max(1, w-6), ""), "\n") {
 			lines = append(lines, "  "+l)
 		}
 	}

@@ -513,9 +513,8 @@ func New(ctx context.Context, deps Deps) *Model {
 		deps:        deps,
 		ctx:         ctx,
 		lang:        deps.Lang,
-		st:          newStyles(true, deps.Accent),
 		focus:       paneList,
-		scopes:      []scope{{kind: scopeMyTasks, name: "My Tasks"}},
+		scopes:      []scope{{kind: scopeMyTasks, name: tDeskMyTasks.In(deps.Lang)}},
 		detail:      detailState{view: viewport.New()},
 		search:      searchState{input: ti},
 		prompt:      promptState{input: newInput()},
@@ -529,7 +528,7 @@ func New(ctx context.Context, deps Deps) *Model {
 	if deps.Theme == "light" {
 		m.dark = false
 	}
-	m.st = newStyles(m.dark, deps.Accent)
+	m.st = m.stylesNow()
 	if c := append(KeyConflicts(m.lang, m.keymap(), deps.KeyBindings), LostKeys(m.lang, m.keymap(), deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
@@ -1042,7 +1041,7 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // fixed by config
 		}
 		m.dark = msg.IsDark()
-		m.st = newStyles(m.dark, m.deps.Accent)
+		m.st = m.stylesNow()
 		m.refreshDetailView()
 		return nil, true
 	case tea.ColorProfileMsg:
@@ -1147,6 +1146,10 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	after := m.currentScope()
 	// The inbox became (un)available, or the local project open is gone.
 	if before.kind != after.kind || before.project != after.project {
+		if w := m.act; w != nil && w.ofTask() && len(w.tasks) == 0 { // (it was about the project: never of another)
+			m.act, m.picker = nil, nil
+			m.status = tWinProjectGone.In(m.lang)
+		}
 		if !made && m.inDetail() { // (another list comes; the task being read stays: holdDetail)
 			m.pinDetail()
 		}
@@ -1669,7 +1672,7 @@ func (m *Model) currentScope() scope {
 // of the settings (ghprojects.go).
 func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghPs []readmodel.ProjectView) {
 	current := m.currentScope()
-	scopes := []scope{{kind: scopeMyTasks, name: "My Tasks"}, m.inboxScope()}
+	scopes := []scope{{kind: scopeMyTasks, name: tDeskMyTasks.In(m.lang)}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
 		if !m.verbs() { // (in verbs they are tabs of what waits: waiting.go)

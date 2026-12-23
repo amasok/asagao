@@ -929,7 +929,7 @@ var askSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"
 
 func (m *Model) renderAsk(w, h int) string {
 	inner, l, v := max(10, w-4), m.lang, &m.askView
-	wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, inner, ""), "\n") }
+	wrap := func(s string) []string { return strings.Split(wrapText(s, inner, ""), "\n") }
 	if v.phase == askWaiting {
 		secs := int(m.deps.Now().Sub(v.started) / time.Second)
 		wait := tAskWaiting.N(l, max(0, secs), askSpinner[max(0, secs)%len(askSpinner)], max(0, secs))
@@ -1024,7 +1024,7 @@ func askSize(n int) string {
 
 // wrapLines is s wrapped at width, as lines.
 func wrapLines(s string, width int) []string {
-	return strings.Split(ansi.Wrap(s, width, ""), "\n")
+	return strings.Split(wrapText(s, width, ""), "\n")
 }
 
 // agentName is what the screens call the agent.

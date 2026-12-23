@@ -11,7 +11,7 @@ import (
 
 // queryRows loads the tasks for the list pane and groups them:
 //   - search: one group with all hits (across every project)
-//   - My Tasks: by due date (期限切れ / 今日 / 7日以内 / それ以降 / 期日なし)
+//   - My Tasks: by due date (期限切れ / 今日 / 7 日以内 / それ以降 / 期日なし)
 //   - project: by section, in Asana's section order, or by what g says (grouping.go)
 //
 // found are the tasks Asana found for query (remotesearch.go): they are listed after the

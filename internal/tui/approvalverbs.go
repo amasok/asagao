@@ -174,9 +174,9 @@ func (m *Model) approvalRowLines(it readmodel.ApprovalItem, i, inner, per int) [
 	if per == 1 {
 		chip += " " + m.st.dim.Render(when)
 	}
-	mark := markOpen
+	mark := m.st.dim.Render(markOpen)
 	if m.apv.picked[it.ID] {
-		mark = m.st.footerKey.Render(markPicked)
+		mark = m.picked()
 	}
 	state := itemPlain
 	if i == m.apv.cursor {
@@ -350,7 +350,7 @@ func (m *Model) previewBox(p *approvalView, lines []string, w, h int) string {
 		n := m.places(p)
 		right = m.st.dim.Render(tApvPlaces.N(m.lang, n, n))
 	}
-	return m.box(tApvChangesTitle.In(m.lang), right, slices.Clone(lines), w, h, m.st.muted)
+	return m.box(tApvChangesTitle.In(m.lang), right, slices.Clone(lines), w, h, m.st.line)
 }
 
 // moreBelow is the line that says how many lines are left below ("" when none).

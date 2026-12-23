@@ -182,7 +182,7 @@ func (m *Model) overProposals(lines []string, inner, h int) []string {
 	v := &m.askView
 	var foot []string
 	if m.askCanPick() {
-		foot = append([]string{""}, strings.Split(m.box("", "", []string{m.talkProposals(v.openTurn())}, inner, 0, m.st.accent), "\n")...)
+		foot = append([]string{""}, strings.Split(m.box("", "", []string{m.talkProposals(v.openTurn())}, inner, 0, m.st.lineFocus), "\n")...)
 	}
 	if h-len(foot) < 3 { // (too low for both: the footer has the key)
 		foot = nil
@@ -353,7 +353,7 @@ func (m *Model) renderTalkNarrow(w, h int) string {
 			say = append(say, when)
 		}
 		lines = append(lines, m.st.dim.Render(ansi.Truncate(strings.Join(append(say, m.turnMeta(tn)), tSideSep.In(l)), inner, "…")))
-		lines = append(lines, m.wrapped(m.st.paneTitle, q, inner)...)
+		lines = append(lines, m.wrapped(m.st.paneTitle.Bold(true), q, inner)...)
 		lines = append(append(append(lines, ""), m.talkAnswer(tn, inner)...), "")
 	}
 	if v.full() {

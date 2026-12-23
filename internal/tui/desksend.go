@@ -557,7 +557,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 	switch {
 	case milestones > 0:
 		what = tDeskAlsoMilestones.N(l, subs, subs, milestones)
-	case subs > 0:
+	case subs > 0 && !m.verbs(): // (verbs: in 上げるもの)
 		what = tDeskAlsoSubtasks.N(l, subs, subs)
 	}
 	if p != nil && len(p.Tasks) > 0 && p.Tasks[0].ResourceSubtype == desk.SubtypeMilestone {
