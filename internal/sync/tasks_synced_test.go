@@ -290,6 +290,74 @@ func TestManyChangesRateLimited(t *testing.T) {
 	}
 }
 
+// t1 is deleted in Asana, and the batch that would tell so fails at a poll: the project
+// fetched whole does not list t1, but the time goes on only once t1 is gone here too.
+func TestDeletedTaskWhileBatchFailsAtPoll(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fails int // batches that fail
+		gone  bool
+	}{
+		{"once", 1, true}, // asked for again after the whole fetch
+		{"for the whole poll", 1 << 30, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setupEvents(t)
+			e.fake.events = chain()
+			e.run(t, 0)
+			was := stampOf(e)
+			delete(e.fake.tasks, "t1")
+			e.fake.events = chain([]string{"t1"})
+			var n int
+			e.fake.setHook(batchAsana(e, &n, func(string) int {
+				if n <= tc.fails {
+					return 500
+				}
+				return 404
+			}))
+			if res := e.run(t, time.Hour); !res.Poll || res.Full {
+				t.Fatalf("setup: want a poll: %+v", res)
+			}
+			if !tc.gone {
+				if e.token(t) != "T0" {
+					t.Errorf("token %q saved while t1 is still here", e.token(t))
+				}
+				wantSynced(t, e, was)
+				tc.fails = 0
+				e.run(t, 5*time.Minute)
+			}
+			if _, err := e.st.GetTask(context.Background(), "t1"); err == nil {
+				t.Error("t1 is still in the cache")
+			}
+			if e.token(t) != "T1" {
+				t.Errorf("token %q", e.token(t))
+			}
+			wantSynced(t, e, stampOf(e))
+		})
+	}
+}
+
+// A task Asana says is gone counts as dealt with, though another of the events fails.
+func TestGoneTaskIsNotMissing(t *testing.T) {
+	e := setupEvents(t)
+	e.fake.events = chain()
+	e.run(t, 0)
+	delete(e.fake.tasks, "t1")
+	var n int
+	e.fake.setHook(batchAsana(e, &n, func(gid string) int {
+		if gid == "t1" {
+			return 404
+		}
+		return 500 // t2: the listing has it
+	}))
+	e.fake.events = chain([]string{"t1", "t2"})
+	e.run(t, 5*time.Minute)
+	if e.token(t) != "T1" {
+		t.Errorf("token %q", e.token(t))
+	}
+	wantSynced(t, e, stampOf(e))
+}
+
 // Asana gives none of the tasks: they are not all asked for one by one.
 func TestBatchOutageAsksLittle(t *testing.T) {
 	e := setupEvents(t)

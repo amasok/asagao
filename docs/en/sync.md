@@ -66,7 +66,7 @@ Tasks are fetched for projects that match any of these.
 - `tasks_synced_at` is absent when not all of its tasks are fetched yet (none, or the completed ones are missing), when no full sync has run since you updated to a version with this key, and for local and GitHub projects. After an update it appears from the next full sync (every 24 hours); run `asagao sync --full` to have it now.
 - Judge freshness by `tasks_synced_at`. Not being in `skipped` does not prove a project is fresh: a project never opened is not fetched, so it is not in `skipped` either. When `skipped` itself is absent, no sync has finished since the update, or an older version of asagao without this key ran the last one.
 - **Limits**: a task deleted in Asana or removed from the project can stay until the daily full sync if Asana's change feed did not report it. A change the feed did not deliver is not seen until the hourly refetch. `tasks_synced_at` advances in both cases.
-- When Asana fails to return a changed task because of a temporary error, what it did return is stored and the next sync reads the same changes again (`tasks_synced_at` stays until then). If it still fails, the hourly refetch fetches all of the project's tasks.
+- When Asana fails to return a changed task because of a temporary error, what it did return is stored and the next sync reads the same changes again (`tasks_synced_at` stays until then). If it still fails, the hourly refetch fetches all of the project's tasks. Even then, a deleted subtask that Asana keeps answering with an error for can stay until the daily full sync.
 
 ### Completed tasks and settings
 

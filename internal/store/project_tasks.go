@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -26,6 +27,22 @@ const fetchedSQL = `(EXISTS(SELECT 1 FROM sync_state ps WHERE ps.key = '` + keyP
 const tasksSyncedSQL = `COALESCE((SELECT ts.value FROM sync_state ts WHERE ts.key = '` + keyProjectTasksSynced + `' || projects.gid
 		AND NOT EXISTS(SELECT 1 FROM sync_state ps WHERE ps.key = '` + keyProjectTasks + `' || projects.gid
 			AND ps.value IN ('` + readmodel.TasksWanted + `', '` + readmodel.TasksOpen + `'))), '')`
+
+// AnyInProject reports whether the cache has any of the tasks gids in the project itself:
+// a subtask that is only under a task of the project does not count.
+func (s *Store) AnyInProject(ctx context.Context, projectGID string, gids []string) (bool, error) {
+	if len(gids) == 0 {
+		return false, nil
+	}
+	js, err := json.Marshal(gids)
+	if err != nil {
+		return false, err
+	}
+	var any bool
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_memberships
+		WHERE project_gid = ? AND task_gid IN (SELECT value FROM json_each(?)))`, projectGID, string(js)).Scan(&any)
+	return any, err
+}
 
 // ProjectTaskStates returns, for every project whose tasks a sync fetches, how far they are
 // cached (readmodel.TasksWanted, TasksOpen or TasksAll): those with a state, those with an

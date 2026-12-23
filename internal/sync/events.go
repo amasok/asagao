@@ -140,8 +140,8 @@ func (ev *projectEvents) missing(recent map[string]bool) []string {
 // hold back the changes of the rest: a batch that fails is asked for task by task. After a
 // 429, or maxUnansweredInARow tasks in a row, the rest is not asked for. An error is one
 // that stops the sync: offline, no valid token, or the local store's.
-func (s *Puller) applyEvents(ctx context.Context, ev projectEvents, gids []string,
-	upsert func([]model.Task) error, withSubtasks *[]string) (failed bool, err error) {
+func (s *Puller) applyEvents(ctx context.Context, pl *pull, ev projectEvents, gids []string,
+	upsert func([]model.Task) error) (failed bool, err error) {
 	inARow := 0
 	// fetch stores the tasks of one batch. asked: Asana gave them.
 	fetch := func(gids []string) (asked, limited bool, err error) {
@@ -154,21 +154,26 @@ func (s *Puller) applyEvents(ctx context.Context, ev projectEvents, gids []strin
 			return false, errors.As(err, &apiErr) && apiErr.Status == http.StatusTooManyRequests, nil
 		}
 		inARow = 0
-		before := len(*withSubtasks)
+		before := len(pl.withSubtasks)
 		if err := upsert(tasks); err != nil {
 			return false, false, err
 		}
 		// upsert queued every fetched task with subtasks; only a task new to the project
 		// needs them (its subtasks' changes are reported as events of their own).
-		kept := (*withSubtasks)[:before]
-		for _, gid := range (*withSubtasks)[before:] {
+		kept := pl.withSubtasks[:before]
+		for _, gid := range pl.withSubtasks[before:] {
 			if ev.tasks[gid] {
 				kept = append(kept, gid)
 			}
 		}
-		*withSubtasks = kept
-		_, err = s.Store.DeleteGoneTasks(ctx, gone)
-		return true, false, err
+		pl.withSubtasks = kept
+		if _, err = s.Store.DeleteGoneTasks(ctx, gone); err != nil {
+			return false, false, err
+		}
+		for _, gid := range gone {
+			pl.recent[gid] = true // dealt with
+		}
+		return true, false, nil
 	}
 	for chunk := range slices.Chunk(gids, model.MaxBatchActions) {
 		ok, limited, err := fetch(chunk)

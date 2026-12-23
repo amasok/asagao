@@ -22,7 +22,7 @@
 - **THEN** `sync status --json` に `skipped` は出ない
 
 ### Requirement: batch で取れないときも modified_since で取る
-Events に出たタスクを batch で取るのが Asana のエラー (再試行のあとの 5xx・429 や、いつもエラーになるタスク) で失敗したら、取れた分を反映し、そのプロジェクトを `modified_since` で取って同期を続ける (MUST)。それでも取れないタスクが残れば、新しい Events の token を保存せず、次の同期が同じ差分を読み直す。1 時間ごとの取り直しでも残れば、期間を付けずに全部取り、token を保存する。404・403 のタスクは失敗とせず、token を進める。接続のエラーと 401 は同期を止める。
+Events に出たタスクを batch で取るのが Asana のエラー (再試行のあとの 5xx・429 や、いつもエラーになるタスク) で失敗したら、取れた分を反映し、そのプロジェクトを `modified_since` で取って同期を続ける (MUST)。それでも取れないタスクが残れば、新しい Events の token を保存せず、次の同期が同じ差分を読み直す。1 時間ごとの取り直しでも残れば、期間を付けずに全部取り、token を保存する (残ったものがキャッシュでこのプロジェクトに直接入っていれば保存しない)。404・403 のタスクは失敗とせず、token を進める。接続のエラーと 401 は同期を止める。
 根拠: lazy.go (pullProject); TestEventsBatchFailureFallsBack, tasks_synced_test.go; Issue #339
 
 #### Scenario: batch が 5xx
@@ -34,6 +34,10 @@ Events に出たタスクを batch で取るのが Asana のエラー (再試行
 - **WHEN** サブタスク A の取得がいつも 500 になり、同じ差分にタスク B の変更もある
 - **THEN** B の変更はその同期で入り、token と `tasks_synced_at` は進まない
 - **AND** 次の 1 時間ごとの取り直しで、プロジェクトを全部取って token が進み、そのあとは A を試さない
+
+#### Scenario: 削除されたタスクを確かめられない
+- **WHEN** t1 が Asana で削除され、1 時間ごとの取り直しの間ずっと batch が 500 になり、次の同期で成功する
+- **THEN** 1 回目は token も `tasks_synced_at` も進まず、2 回目で t1 が消えて進む
 
 #### Scenario: 一度に多くのタスクが変わる
 - **WHEN** 200 件のサブタスクが変わり、batch が途中から 429 になる

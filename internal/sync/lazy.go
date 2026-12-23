@@ -495,9 +495,15 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		}
 		return s.upsert(ctx, pl, tasks)
 	}
-	failed, err := s.applyEvents(ctx, ev, ev.missing(pl.recent), upsert, &pl.withSubtasks)
+	apply := func() (failed bool, err error) {
+		if failed, err = s.applyEvents(ctx, pl, ev, ev.missing(pl.recent), upsert); err != nil {
+			err = fmt.Errorf("fetch the changes of %s: %w", p.name, err)
+		}
+		return failed, err
+	}
+	failed, err := apply()
 	if err != nil {
-		return fmt.Errorf("fetch the changes of %s: %w", p.name, err)
+		return err
 	}
 	applied := true
 	if failed && !whole {
@@ -515,12 +521,22 @@ func (s *Puller) pullProject(ctx context.Context, pl *pull, p projectRef, state 
 		applied = len(ev.missing(pl.recent)) == 0
 		// Not for long: a task that always fails, or more tasks than Asana gives at once,
 		// would cost this at every sync. The hourly poll fetches the project whole, which
-		// needs no old events, and the token goes on.
+		// needs no old events, and the token goes on. Not so for a task deleted or moved
+		// away: the listing leaves it out, only the events tell of it, and nothing but them
+		// (or the full sync's prune) removes it from the cache. So the missing ones are asked
+		// for once more, and the token stays while one of them is in the project here.
 		if !applied && mode.poll {
 			if err := fetchProject(time.Time{}); err != nil {
 				return err
 			}
-			whole, applied = true, true
+			if _, err := apply(); err != nil {
+				return err
+			}
+			left, err := s.Store.AnyInProject(ctx, p.gid, ev.missing(pl.recent))
+			if err != nil {
+				return err
+			}
+			whole, applied = !left, !left
 		}
 	}
 	if err := s.refreshSections(ctx, pl, p.gid, touched, completedSince, listed); err != nil {
