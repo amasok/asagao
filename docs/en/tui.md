@@ -297,7 +297,6 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 | `⌂ Work notes` (blue), and how many tasks on the right | A local project. The same in the list, board, timeline, calendar and the single pane at narrow widths |
 | `⌂ Local activity` (blue) | The list of changes to local data |
 | The layout and the order (right, dim) | How the list is shown now. For a GitHub Project, when it was last fetched |
-| The color of a board column's title | The column's color (Asana's color) |
 | `3 marked` | The marks for bulk actions. The right pane lists them and the keys that act on them |
 | `6 ⌂2`, `2 ⌂1` (right of a board column's title) | The total, and of those, the local tasks placed in the Asana project (`⌂2`). Counts what the list shows (subtasks excluded) |
 
@@ -935,10 +934,11 @@ Card colors:
 | Due date | Yellow today, red overdue, dim otherwise. `No due date` when there is none |
 | Assignee (after the due date) | Dim. `Unassigned` when there is none |
 | A chip (`Approve`, `Reply` and so on) | As [right of the list](#right-of-the-list), one at most, before the tags |
-| Tags (`#urgent`) | Blue-green (GitHub labels too) |
+| Tags (`#urgent`) | Blue-green (GitHub labels in the same color, without `#`) |
+| Fields' values (`High`, `Estimate:3`) | The option's color for a single- or multi-select field, dim otherwise |
 | Border | Gold for a milestone (`◆` before the name), purple for an approval task (its `[Pending]` mark too), blue for a local task among Asana tasks (`⌂` before the name; gold with `⌂ ◆` for a local milestone), gray for others (GitHub items included) |
 
-- Completed tasks (`☑`) and tasks being sent (`⇡`) are dimmed (the due date, assignee, tags, fields, `◆` and approval mark). The border keeps its kind's color.
+- Completed tasks (`✓`) and tasks being sent (`⇡`) are dimmed (the due date, assignee, tags, fields, `◆` and approval mark). The border keeps its kind's color.
 - The selected card's bold border is in its kind's color. Only gray cards turn pink (your `accent`, if you set one) when the board has the focus.
 - The chip, the tags and the fields' values are packed from the left and move to the next line when they do not fit (up to 2 lines). What still does not fit is shown as `…` at the end.
 - On terminals without colors (`NO_COLOR` and the like), a chip is shown as `[Approve]`. The kinds can be told by the marks `◆`, `[Pending]` and `⌂`.
