@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The text of a request a watching agent took (Issue #361, openspec/changes/agent-watch
+// The text of a request a watching agent took (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-ask.md 3 章, design.md 4.4): AskText's for an agent that has tools and the user's
 // tokens, smaller, as some clients cut a tool's answer.
 

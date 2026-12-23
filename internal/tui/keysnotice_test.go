@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -156,6 +158,23 @@ func TestKeysNoticeAndOpen(t *testing.T) {
 	h.key("esc")
 	if h.m.keysWin || h.m.arrive.askFor == nil {
 		t.Errorf("closed: notice %v, asked %v", h.m.keysWin, h.m.arrive.askFor)
+	}
+}
+
+// classic ends in v0.22.0, and the docs of both languages say so wherever they say when.
+func TestClassicEndsInDocs(t *testing.T) {
+	t.Parallel()
+	if ClassicEnds != "v0.22.0" {
+		t.Errorf("classic ends in %s", ClassicEnds)
+	}
+	for _, path := range []string{filepath.Join("..", "..", "docs", "tui.md"), filepath.Join("..", "..", "docs", "en", "tui.md")} {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(doc), ClassicEnds); n != 3 {
+			t.Errorf("%s says %s %d times, want 3 (the way back, the settings and their list)", path, ClassicEnds, n)
+		}
 	}
 }
 

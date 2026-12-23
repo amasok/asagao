@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// agent take and agent answer (Issue #361, openspec/changes/agent-watch design-ask.md 3・4 章).
+// agent take and agent answer (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-ask.md 3・4 章).
 
 // ask makes a request to watcher id about t1, as the user does in the TUI.
 func (e *agentWaitEnv) ask(id string) string {

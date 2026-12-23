@@ -26,8 +26,12 @@ type chatListScreen struct {
 	all    bool
 	// fromAsk: opened from the conversation's screen, which esc goes back to.
 	fromAsk bool
-	items   []readmodel.AgentChatSummary
-	// nTarget and nAll are how many conversations target has, and how many there are.
+	// asks are the requests to the watching agents that have not ended, or whose end the user
+	// has not seen (verbs: chatlistverbs.go): the rows above items, which are the
+	// conversations but those an ask shown answers in. cursor is over both.
+	asks  []chatAsk
+	items []readmodel.AgentChatSummary
+	// nTarget and nAll are how many rows are about target, and how many there are.
 	nTarget, nAll int
 	cursor, top   int
 	confirm       bool // x was pressed: y deletes the conversation under the cursor
@@ -41,6 +45,9 @@ type chatListScreen struct {
 // conversation's screen when fromAsk.
 func (m *Model) openChatList(target string, fromAsk bool) tea.Cmd {
 	m.chatList = chatListScreen{target: target, all: target == "" || m.verbs(), fromAsk: fromAsk}
+	if m.verbs() {
+		m.readAgentsNow()
+	}
 	m.loadChatList()
 	m.openOverlay(overlayChatList)
 	return nil
@@ -53,7 +60,16 @@ func (m *Model) loadChatList() {
 	chats := m.deps.App.AgentChats(m.deps.Now)
 	all, err := chats.List(m.ctx, readmodel.AgentChatFilter{})
 	v.err = err
-	v.items, v.nAll, v.nTarget = nil, len(all), 0
+	asks, all := chatAsks(m.agents.now.Requests, all) // (none in classic: they are not read)
+	v.asks, v.items, v.nAll, v.nTarget = nil, nil, len(asks)+len(all), 0
+	for _, a := range asks {
+		if v.target != "" && a.req.TargetGID == v.target {
+			v.nTarget++
+		}
+		if (v.all || a.req.TargetGID == v.target) && m.chatMatches(a.summary()) {
+			v.asks = append(v.asks, a)
+		}
+	}
 	for _, c := range all {
 		if v.target != "" && c.TargetGID == v.target {
 			v.nTarget++
@@ -62,7 +78,7 @@ func (m *Model) loadChatList() {
 			v.items = append(v.items, c)
 		}
 	}
-	v.cursor = clamp(v.cursor, 0, max(0, len(v.items)-1))
+	v.cursor = clamp(v.cursor, 0, max(0, v.rows()-1))
 }
 
 func (m *Model) handleChatListKey(key string) (tea.Model, tea.Cmd) {
@@ -70,7 +86,7 @@ func (m *Model) handleChatListKey(key string) (tea.Model, tea.Cmd) {
 	if v.confirm {
 		v.confirm = false
 		if key == "y" && v.cursor < len(v.items) {
-			m.deleteChat(v.items[v.cursor].ID)
+			return m, m.deleteChat(v.items[v.cursor].ID)
 		}
 		return m, nil
 	}
@@ -114,18 +130,20 @@ func (m *Model) closeChatList() {
 }
 
 // deleteChat deletes conversation id, and closes the conversation's screen when it shows
-// it (nothing of it is left to go back to).
-func (m *Model) deleteChat(id string) {
+// it (nothing of it is left to go back to). The answers in it count as seen.
+func (m *Model) deleteChat(id string) tea.Cmd {
 	if err := m.deps.App.AgentChats(m.deps.Now).Delete(m.ctx, id); err != nil {
 		m.status = tChatListDeleteError.F(m.lang, errText(m.lang, err))
-		return
+		return nil
 	}
 	if m.askView.chatID == id && m.askView.phase == askAnswered {
 		m.askView = askScreen{seq: m.askView.seq}
 		m.chatList.fromAsk = false
 	}
 	m.status = tChatListDeleted.In(m.lang)
+	seen := m.seeChat(id)
 	m.loadChatList()
+	return seen
 }
 
 // openChat shows conversation id on the conversation's screen, its last turn open. Its
@@ -137,29 +155,10 @@ func (m *Model) openChat(id string) tea.Cmd {
 		m.loadChatList()
 		return nil
 	}
-	scope := app.AskScopeMarked // (never read from outside: ParseAskScope refuses it)
-	if ch.Scope != string(app.AskScopeMarked) {
-		if scope, err = app.ParseAskScope(ch.Scope); err != nil {
-			m.status = tChatListError.F(m.lang, errText(m.lang, err))
-			return nil
-		}
-	}
-	t := askTarget{scope: scope}
-	name := desk.OneLine(ch.TargetName)
-	if scope == app.AskScopeMarked {
-		t.marked, t.markedName, t.fixed = ch.MarkedGIDs, name, true
-	} else if scope == app.AskScopeProject {
-		t.project, t.projectName, t.fixed = ch.TargetGID, name, true
-		for _, s := range m.scopes {
-			if s.kind == scopeProject && s.project == ch.TargetGID && s.name != "" {
-				t.projectName = desk.OneLine(s.name)
-			}
-		}
-	} else {
-		t.task, t.taskName = ch.TargetGID, name
-		if r, err := m.deps.App.Query().ReadTask(m.ctx, ch.TargetGID); err == nil && r.Task != nil {
-			t = askTaskTarget(r.Task.TaskSummary, scope)
-		}
+	t, err := m.keptTarget(ch.Scope, ch.TargetGID, ch.TargetName, ch.MarkedGIDs)
+	if err != nil {
+		m.status = tChatListError.F(m.lang, errText(m.lang, err))
+		return nil
 	}
 	t.chat = ch.ID
 	m.stopAsk()
@@ -169,6 +168,32 @@ func (m *Model) openChat(id string) tea.Cmd {
 	m.chatList = chatListScreen{}
 	m.openOverlay(overlayAsk)
 	return m.seeChat(ch.ID)
+}
+
+// keptTarget is what a conversation or a request kept is about: scope, gid, its name then and
+// the marked tasks. The name is the one the cache has now, if it has it.
+func (m *Model) keptTarget(kept, gid, name string, marked []string) (askTarget, error) {
+	name = desk.OneLine(name)
+	if kept == string(app.AskScopeMarked) { // (never read from outside: ParseAskScope refuses it)
+		return askTarget{scope: app.AskScopeMarked, marked: marked, markedName: name, fixed: true}, nil
+	}
+	scope, err := app.ParseAskScope(kept)
+	if err != nil {
+		return askTarget{}, err
+	}
+	if scope == app.AskScopeProject {
+		t := askTarget{scope: scope, project: gid, projectName: name, fixed: true}
+		for _, s := range m.scopes {
+			if s.kind == scopeProject && s.project == gid && s.name != "" {
+				t.projectName = desk.OneLine(s.name)
+			}
+		}
+		return t, nil
+	}
+	if r, err := m.deps.App.Query().ReadTask(m.ctx, gid); err == nil && r.Task != nil {
+		return askTaskTarget(r.Task.TaskSummary, scope), nil
+	}
+	return askTarget{scope: scope, task: gid, taskName: name}, nil
 }
 
 // chatListFooter are the keys of the list for the footer.

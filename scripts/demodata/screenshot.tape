@@ -144,18 +144,6 @@ Hide
 Escape
 Sleep 400ms
 
-# Asking the agent ([agent] of the settings screenshot.sh writes; nothing is asked).
-Type "@"
-Sleep 400ms
-Sleep 600ms
-Show
-Sleep 500ms
-Screenshot "docs/images/tui-ask.png"
-Sleep 500ms
-Hide
-Escape
-Sleep 400ms
-
 # Marks for acting on several tasks at once, and setting a field of theirs.
 Type "V"
 Sleep 400ms

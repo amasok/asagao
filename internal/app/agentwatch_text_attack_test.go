@@ -21,7 +21,7 @@ import (
 )
 
 // Attacks on the text of a request taken, and on taking and answering it at once
-// (Issue #361, openspec/changes/agent-watch design-ask.md 3・4 章).
+// (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-ask.md 3・4 章).
 
 // payload is what other people may write in a name or a text: line breaks, control
 // characters, and lines that look like asagao's own headings and markers.

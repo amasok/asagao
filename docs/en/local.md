@@ -437,6 +437,16 @@ The record that "⌂ Local activity" shows can be read from outside asagao (by a
 
 `asagao watch` prints a line each time the local-only data changes, until Ctrl-C. Every 2 seconds (`--interval`, 1 second to 1 minute) it reads the local revision, and reads the record only when it changed. The changes a sync found to my Asana tasks and to those listed by reference (lines with `source: "asana"`, [The record of the changes to my tasks](sync.md#the-record-of-the-changes-to-my-tasks)) come out the same way. `--source local` or `--source asana` prints one of them only (both by default). It reaches Asana only with `--sync <dur>` (a sync that only fetches, every 5 minutes to 24 hours; [`watch --sync` and sends delayed](sync.md#watch---sync-and-sends-delayed)).
 
+When the agent itself waits, `asagao agent wait` (`wait_for_activity` with MCP) is simpler ([Noticing the user's writes](agents.md#noticing-the-users-writes)).
+
+| | `asagao watch` | `asagao agent wait` |
+|---|---|---|
+| Ends | Goes on printing (Ctrl-C ends it) | Returns what is new once and ends |
+| Good for | A watcher of your own, keeping lines in a file, other tools | An agent's open session waiting for the next thing |
+| Gives | The rows of every writer (choose by `by` yourself) | What the user writes, the outcomes of approvals and Asana's changes (agents' rows with `--include-agents`) |
+| Requests from the TUI's `@` | Not given | Can be taken. While it waits, the TUI shows the agent as watching |
+| Syncing | With `--sync` | None |
+
 ```sh
 # The watcher (keep it running, in a herdr workspace for example)
 asagao watch --jsonl --state ~/.local/state/asagao-watch.json >> ~/inbox/events.jsonl

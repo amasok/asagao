@@ -9,6 +9,7 @@
 #	brew install vhs && brew install --cask font-udev-gothic
 #	scripts/demodata/screenshot.sh          # both
 #	scripts/demodata/screenshot.sh en       # English only (ja: Japanese only)
+#	scripts/demodata/screenshot.sh ask      # only the window of @ (ask en, ask ja: in one language)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -31,6 +32,19 @@ tape() {
 	fi
 }
 
+# fresh starts from a new store and no settings, not from what the tapes before changed.
+fresh() {
+	rm -rf "${ASAGAO_DEMO_DIR:?}/data" "${ASAGAO_DEMO_DIR:?}/config" "${ASAGAO_DEMO_DIR:?}/cache" "${ASAGAO_DEMO_DIR:?}/home"
+	go run ./scripts/demodata -db "$ASAGAO_DEMO_DIR/data/asagao/store.db" -lang "$1"
+	mkdir -p "${ASAGAO_DEMO_DIR:?}/config" "${ASAGAO_DEMO_DIR:?}/cache" "${ASAGAO_DEMO_DIR:?}/home"
+}
+
+# agent_settings writes [agent], which the window of @ needs (the tapes ask nothing).
+agent_settings() {
+	mkdir -p "$ASAGAO_DEMO_DIR/config/asagao"
+	printf '[agent]\ncommand = ["claude"]\n' >"$ASAGAO_DEMO_DIR/config/asagao/config.toml"
+}
+
 shoot() {
 	local lang=$1
 	(
@@ -39,17 +53,23 @@ shoot() {
 		# shellcheck source=scripts/demodata/env.sh
 		source scripts/demodata/env.sh
 		[ "$lang" = ja ] || mkdir -p docs/images/en
-		# The window to ask the agent needs [agent] (the tape closes it, and asks nothing).
-		mkdir -p "$ASAGAO_DEMO_DIR/config/asagao"
-		printf '[agent]\ncommand = ["claude"]\n' >"$ASAGAO_DEMO_DIR/config/asagao/config.toml"
+		agent_settings
+		tape scripts/demodata/ask.tape "$lang" "$ASAGAO_DEMO_DIR/ask.tape"
 		tape scripts/demodata/screenshot.tape "$lang" "$ASAGAO_DEMO_DIR/screenshot.tape"
 		tape scripts/demodata/demo.tape "$lang" "$ASAGAO_DEMO_DIR/demo.tape"
 		# asagao in the recordings reads only the temporary directories (the tapes set HOME too).
-		vhs "$ASAGAO_DEMO_DIR/screenshot.tape"
-		# The GIF starts from a new store, not from what the screenshots changed.
-		rm -rf "${ASAGAO_DEMO_DIR:?}/data" "${ASAGAO_DEMO_DIR:?}/config" "${ASAGAO_DEMO_DIR:?}/cache" "${ASAGAO_DEMO_DIR:?}/home"
-		go run ./scripts/demodata -db "$ASAGAO_DEMO_DIR/data/asagao/store.db" -lang "$lang"
-		mkdir -p "${ASAGAO_DEMO_DIR:?}/config" "${ASAGAO_DEMO_DIR:?}/cache" "${ASAGAO_DEMO_DIR:?}/home"
+		if [ -z "$only_ask" ]; then
+			vhs "$ASAGAO_DEMO_DIR/screenshot.tape"
+			fresh "$lang"
+			agent_settings
+		fi
+		# An agent watches while the window of @ is taken (it ends by itself).
+		go run ./scripts/demodata -db "$ASAGAO_DEMO_DIR/data/asagao/store.db" -watch 40s &
+		sleep 5
+		vhs "$ASAGAO_DEMO_DIR/ask.tape"
+		wait
+		[ -z "$only_ask" ] || exit 0
+		fresh "$lang"
 		vhs "$ASAGAO_DEMO_DIR/demo.tape"
 		gif=docs/images/demo.gif
 		[ "$lang" = ja ] || gif=docs/images/en/demo.gif
@@ -57,13 +77,18 @@ shoot() {
 	)
 }
 
+only_ask=
+if [ "${1:-}" = ask ]; then
+	only_ask=1
+	shift
+fi
 langs=("$@")
 [ ${#langs[@]} -gt 0 ] || langs=(ja en)
 for lang in "${langs[@]}"; do
 	case $lang in
 	ja | en) shoot "$lang" ;;
 	*)
-		echo "usage: $0 [ja|en]..." >&2
+		echo "usage: $0 [ask] [ja|en]..." >&2
 		exit 2
 		;;
 	esac

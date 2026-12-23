@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/store"
 )
 
-// Attacks on agent take and agent answer (Issue #361, openspec/changes/agent-watch
+// Attacks on agent take and agent answer (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design.md 4.3・4.5).
 
 // everyText is every value of the store at path but those of the two tables that are keyed

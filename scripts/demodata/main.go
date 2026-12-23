@@ -15,6 +15,9 @@
 // -article): My Tasks starts with トップページのデザインを確定する, due today, with a question
 // from a colleague and the user's own note on the desk, not sent to Asana.
 //
+// With -watch 2m, it makes no store: for that long it is an agent that watches asagao on a
+// store it made before, for the screenshot of the window of @ (ask.tape).
+//
 // The dates are relative to today, so the screen looks the same whenever it is taken.
 // It refuses a store that already exists, so that it cannot touch a real one.
 package main
@@ -41,6 +44,7 @@ func main() {
 	db := flag.String("db", "", "path of the new store.db (must not exist)")
 	article := flag.Bool("article", false, "add the data of the screenshots of an article (a question and a local note on the first task of My Tasks)")
 	language := flag.String("lang", "ja", "language of the data: ja or en")
+	watchFor := flag.Duration("watch", 0, "instead of making the store, watch the one made before at -db as an agent for this long")
 	flag.Parse()
 	if *db == "" {
 		fmt.Fprintln(os.Stderr, "demodata: -db is required")
@@ -51,7 +55,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "demodata: -lang must be ja or en, not %q\n", *language)
 		os.Exit(2)
 	}
-	if err := run(context.Background(), *db, time.Now(), *article, l); err != nil {
+	do := func() error { return run(context.Background(), *db, time.Now(), *article, l) }
+	if *watchFor > 0 {
+		do = func() error { return watch(context.Background(), *db, *watchFor) }
+	}
+	if err := do(); err != nil {
 		fmt.Fprintln(os.Stderr, "demodata:", err)
 		os.Exit(1)
 	}
@@ -101,9 +109,11 @@ func run(ctx context.Context, path string, now time.Time, article bool, l i18n.L
 		return err
 	}
 	if article {
-		return seedArticle(ctx, st, backups, now)
+		if err := seedArticle(ctx, st, backups, now); err != nil {
+			return err
+		}
 	}
-	return nil
+	return os.WriteFile(marker(path), nil, 0o600)
 }
 
 const (

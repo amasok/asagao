@@ -17,7 +17,7 @@ import (
 )
 
 // The agents that wait for the user, and what the user asked them (Issue #361,
-// openspec/changes/agent-watch design.md 3 章, design-wait.md 5 章, design-ask.md 1〜4 章).
+// openspec/changes/archive/2026-12-23-agent-watch design.md 3 章, design-wait.md 5 章, design-ask.md 1〜4 章).
 // Only this file reads and writes agent_watchers and agent_requests (a reset empties the
 // latter). None of it moves DeskRev: a beat every ten seconds would make every screen read
 // the desk again.

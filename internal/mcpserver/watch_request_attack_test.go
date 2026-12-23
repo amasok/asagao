@@ -18,7 +18,7 @@ import (
 )
 
 // Attacks on take_agent_request and answer_agent_request (Issue #361,
-// openspec/changes/agent-watch design.md 4.3・4.5).
+// openspec/changes/archive/2026-12-23-agent-watch design.md 4.3・4.5).
 
 // With writes waiting for approval and a record of writes, taking and answering work, ask
 // for no approval, send nothing and record nothing; no answer of any tool, to this server

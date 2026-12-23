@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// agent wait and agent list (Issue #361, openspec/changes/agent-watch design-wait.md).
+// agent wait and agent list (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-wait.md).
 
 type agentWaited struct {
 	usecase.WaitResult

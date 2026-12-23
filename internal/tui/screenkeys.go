@@ -97,6 +97,16 @@ type screenKey struct {
 	label          i18n.Text
 	classic, verbs []string
 	moved          string
+	// inVerbs is the name in verbs, where the key does more there (the zero Text: label).
+	inVerbs i18n.Text
+}
+
+// name is k's name in the key set.
+func (k screenKey) name(l i18n.Lang, verbs bool) string {
+	if s := k.inVerbs.In(l); verbs && s != "" {
+		return s
+	}
+	return k.label.In(l)
 }
 
 // screenKeys are the commands of each screen. Most keys of verbs do not differ yet: the
@@ -195,7 +205,7 @@ var screenKeys = map[screenID][]screenKey{
 	},
 	screenChatList: {
 		{command: cmdFind, label: tCmdFindChat, verbs: []string{"/"}},
-		{command: cmdDiscard, label: tCmdDeleteChat, classic: []string{"x"}, verbs: []string{"d"}, moved: "d"},
+		{command: cmdDiscard, label: tCmdDeleteChat, inVerbs: tCmdDropChat, classic: []string{"x"}, verbs: []string{"d"}, moved: "d"},
 		{command: cmdOtherTab, label: tCmdChatTabs, classic: []string{"tab"}},
 	},
 	screenActivity: { // (classic has enter alone)
