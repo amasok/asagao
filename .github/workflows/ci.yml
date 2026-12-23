@@ -112,6 +112,8 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+      # goreleaser も同じことを確かめて止まる。タグを打つ前に気付くため (v0.19.0 で止まった)。
+      - run: go mod tidy -diff
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   # 仕様 (openspec/) の形式を確かめる。Node は開発用の道具にだけ使う。
