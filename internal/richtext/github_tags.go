@@ -23,9 +23,9 @@ var (
 	githubAutolink = regexp.MustCompile(`^<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:|[A-Za-z0-9.+_-]+@)[^\s<>"'` + "`" + `[:cntrl:]]*>`)
 	// githubLink is what an autolink begins with.
 	githubLink = regexp.MustCompile(`<[A-Za-z0-9.+_-]+[:@]`)
-	// githubOdd are control characters (a lone CR ends a line for GitHub only) and runs of
-	// backquotes longer than GitHub looks for.
-	githubOdd = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]|`{80}|~{80}")
+	// githubOdd are control characters (a lone CR ends a line for GitHub only), runs of
+	// backquotes longer than GitHub looks for, and quotes too deep to read fast.
+	githubOdd = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]|`{80}|~{80}|(?:> ?){100}")
 	// githubURLCode is a bare URL a backquote follows: GitHub may take it into the URL.
 	githubURLCode = regexp.MustCompile("(?i)(?:://|www\\.)[^\\s<`]*`")
 	// githubTick is a backquote: after one that begins no code, GitHub may miss code.
@@ -43,6 +43,11 @@ var (
 	// githubQuoted is a line of quotes with text right after them.
 	githubQuoted = regexp.MustCompile(`^(?:> ?)+[^\s>]`)
 )
+
+// githubNames are the elements taken: those GitHub shows and both begin a block of HTML with
+// alike (not <source>, <search>, <meta> or <pre>).
+var githubNames = strings.Fields("a b blockquote br center code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img ins " +
+	"kbd li ol p picture q s samp span strike strong sub summary sup table tbody td tfoot th thead tr tt ul var")
 
 const (
 	inCode    byte = 1 << iota // code GitHub reads as code too
@@ -87,7 +92,7 @@ func githubTagsAgree(src []byte) bool {
 		if code {
 			t.marks[start] |= beforeCode
 		}
-		code = len(bytes.TrimSpace(l)) > 0 && (code || bytes.IndexByte(l, '`') >= 0 || bytes.Contains(l, []byte("~~~")) || githubLink.Match(l))
+		code = len(trimBlank(l)) > 0 && (code || bytes.IndexByte(l, '`') >= 0 || bytes.Contains(l, []byte("~~~")) || githubLink.Match(l))
 		end = start
 	}
 	fences := t.read()
@@ -108,7 +113,11 @@ func githubTagsAgree(src []byte) bool {
 		}
 		name := strings.ToLower(strings.Trim(string(tag), "</>"))
 		name, _, _ = strings.Cut(name, " ")
-		pairs = pairs || !slices.Contains(githubVoid, name)
+		void := slices.Contains(githubVoid, name)
+		if !slices.Contains(githubNames, name) || !void && bytes.HasSuffix(tag, []byte("/>")) {
+			return false
+		}
+		pairs = pairs || !void
 	}
 	return !pairs || !t.outside(githubMoves, inCode)
 }
@@ -172,6 +181,10 @@ func (t *githubText) read() (closed bool) {
 	return closed
 }
 
+// trimBlank is b without the blanks at its ends: a line of anything else (U+3000, say) is not
+// a blank line.
+func trimBlank(b []byte) []byte { return bytes.Trim(b, " \t\n") }
+
 // line is the first line of b with its line break.
 func line(b []byte) []byte {
 	if i := bytes.IndexByte(b, '\n'); i >= 0 {
@@ -210,7 +223,7 @@ func (t *githubText) htmlBlock(i int, lone bool) bool {
 	if t.src[start] != '<' {
 		return false
 	}
-	return !lone || t.marks[start]&beforeCode == 0 || start == 0 || len(bytes.TrimSpace(t.src[lineStart(t.src, start-1):start])) == 0
+	return !lone || t.marks[start]&beforeCode == 0 || start == 0 || len(trimBlank(t.src[lineStart(t.src, start-1):start])) == 0
 }
 
 // inline marks code span n: GitHub's too when it is on one line with its backquotes.
@@ -236,11 +249,11 @@ func (t *githubText) inline(n *ast.CodeSpan) {
 // spaces alone after a blank line (or at the start), with no list or quote before it.
 func (t *githubText) indented(from, to int) {
 	from = lineStart(t.src, from)
-	if from > 0 && len(bytes.TrimSpace(t.src[lineStart(t.src, from-1):from])) > 0 || from > t.blocks {
+	if from > 0 && len(trimBlank(t.src[lineStart(t.src, from-1):from])) > 0 || from > t.blocks {
 		return
 	}
 	for l := range bytes.Lines(t.src[from:to]) {
-		if len(bytes.TrimSpace(l)) > 0 && !bytes.HasPrefix(l, []byte("    ")) {
+		if len(trimBlank(l)) > 0 && !bytes.HasPrefix(l, []byte("    ")) {
 			return
 		}
 	}
@@ -283,7 +296,7 @@ func (t *githubText) fenced(from, to int) (closed bool) {
 		if bytes.HasPrefix(in, []byte(fence)) || !own && (bytes.HasPrefix(in, []byte("```")) || bytes.HasPrefix(in, []byte("~~~"))) {
 			return false // (GitHub may end it, or begin another, there)
 		}
-		if len(bytes.TrimSpace(l)) > 0 && !bytes.HasPrefix(l, []byte(before)) && string(bytes.TrimSpace(l)) != strings.TrimSpace(before) {
+		if len(trimBlank(l)) > 0 && !bytes.HasPrefix(l, []byte(before)) && string(trimBlank(l)) != strings.TrimSpace(before) {
 			if !own {
 				return false // (GitHub may end the list it is in there)
 			}
@@ -313,7 +326,7 @@ func (t *githubText) ownLine(start int) bool {
 		at = lineStart(t.src, at-1)
 		l := line(t.src[at:])
 		n := spaces(at)
-		if len(bytes.TrimSpace(l)) == 0 {
+		if len(trimBlank(l)) == 0 {
 			continue
 		}
 		if l[n] == '\t' {
@@ -345,7 +358,7 @@ func (t *githubText) beginsItem(start, n int) bool {
 		at = lineStart(t.src, at-1)
 		l := line(t.src[at:])
 		in := len(l) - len(bytes.TrimLeft(l, " "))
-		if len(bytes.TrimSpace(l)) == 0 {
+		if len(trimBlank(l)) == 0 {
 			return true
 		}
 		if in < n || in == n && (l[in] < '0' || l[in] > '9' || !githubItem.Match(l)) {

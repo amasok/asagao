@@ -52,7 +52,13 @@ func TestGitHubEndShown(t *testing.T) {
 		"<details>\n\n[a]: b 'c\na|b\n-|-\n`<b>`\n- \n  ```html\n x\n  ```\n</details>":                        false,
 		"<details>\n\n- [ ] \n`<b>`\n10. a\n    ```\n        <details>\n    \n    ```\n`<b>`\n- a\n</details>": false,
 		"1. a\n   ```\n   <a\n   ```\n2. b\n   ```\n   <a\n   ```":                                             true,
-		"<b>\n\n* * \n\n  </b>\n```":                        false,
+		"a|b\n-|-\n===\n<br>\n\u3000\n`<!--`":                                                                  false, // not a blank line
+		"a|b\n-|-\n===\n<br>\n\u00a0\n`<details>`":                                                             false,
+		"<details>\n\na\n<search></search>\n`</details>`":                                                      false,
+		"<details>\n\na|b|c\n<meta>\n\u00a0\n```mermaid\n\n</details>\n```":                                    false,
+		"<details>\n\n<pre/>\n\n`</pre></details>`":                                                            false,
+		"a<br/>b":                    true,
+		"<b>\n\n* * \n\n  </b>\n```": false,
 		"> *\t   `\tx\na | b\n-|-\n`<details>` | x":         false, // a backquote in code of a list
 		"<details>\n\n> - a\n\n```sh\nx\n```\n\n</details>": true,
 		// a fence without its end, that GitHub may leave open
