@@ -106,10 +106,16 @@ func (m *Model) onAgents(msg agentsReadMsg) tea.Cmd {
 	if msg.err != nil || msg.seq < m.agents.shown {
 		return nil // (read again at the next tick)
 	}
+	changed := !slices.EqualFunc(m.agents.now.Requests, msg.now.Requests, func(a, b agentwatch.Request) bool {
+		return a.ID == b.ID && a.State == b.State && unseenEnd(a) == unseenEnd(b)
+	})
 	m.agents.now, m.agents.shown = msg.now, msg.seq
 	if w := m.askWin; w != nil && msg.window {
 		w.needsOK = msg.needsOK
 		w.cursor = clamp(w.cursor, 0, len(m.askRows())-1)
+	}
+	if changed && (m.showing(overlayChatList) || m.showing(overlayHelp) && m.helpFrom == overlayChatList) {
+		m.refreshChatList()
 	}
 	cmd := m.followRequest()
 	m.tellRequestEnd()
@@ -733,7 +739,10 @@ func (m *Model) seeRequests(rs ...agentwatch.Request) tea.Cmd {
 // while its screen was closed; one at a time, and once nothing else is said or typed.
 func (m *Model) tellRequestEnd() {
 	free := m.status == "" || m.status == m.agents.closed
-	if !free || m.prompt.mode != promptNone || m.search.active || m.askWin != nil {
+	writing := m.prompt.mode != promptNone || m.search.active || m.askWin != nil || m.editorOpen ||
+		m.showing(overlayChatList) && m.chatList.finding || m.showing(overlayMenu) && m.win.search.typing
+	asked := m.waiting.ask != nil || m.waiting.edit != nil || m.picker != nil || m.bulkAsk != nil || m.act != nil
+	if !free || writing || asked {
 		return
 	}
 	for _, r := range m.agents.now.Requests {

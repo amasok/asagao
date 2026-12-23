@@ -2,11 +2,13 @@ package app_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/app"
@@ -152,6 +154,44 @@ func TestTakeAgentRequestGone(t *testing.T) {
 				t.Errorf("once more: %v", err)
 			}
 		})
+	}
+}
+
+// refusingStore fails, or does before, when a request is ended as one that cannot be given.
+type refusingStore struct {
+	app.AgentWatchStore
+	before func()
+	err    error
+}
+
+func (s refusingStore) RefuseAgentRequest(ctx context.Context, id, watcher, reason string, now time.Time) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.before()
+	return s.AgentWatchStore.RefuseAgentRequest(ctx, id, watcher, reason, now)
+}
+
+// When what a request is about is gone but the request cannot be ended as given back, that is
+// what the agent is told: not that it was.
+func TestTakeAgentRequestGoneNotEnded(t *testing.T) {
+	e := newDeskEnv(t)
+	tui, agent := e.asking()
+	r, _, err := tui.Create(e.ctx, askTask("q"))
+	e.must(err)
+	e.sql("DELETE FROM task_memberships")
+	e.sql("DELETE FROM tasks")
+	kept, broken := agent.Store, errors.New("the disk is full")
+	agent.Store = refusingStore{AgentWatchStore: kept, err: broken}
+	if _, err := agent.Take(e.ctx, r.ID, testWatcher, takeWith); !errors.Is(err, broken) || agentwatch.WhyOf(err) != "" {
+		t.Errorf("%v", err)
+	}
+	if got, err := tui.Get(e.ctx, r.ID); err != nil || got.State != agentwatch.Waiting {
+		t.Errorf("%+v, %v", got, err)
+	}
+	agent.Store = refusingStore{AgentWatchStore: kept, before: func() { e.must(tui.Cancel(e.ctx, r.ID)) }}
+	if _, err := agent.Take(e.ctx, r.ID, testWatcher, takeWith); agentwatch.WhyOf(err) != agentwatch.WasCancelled {
+		t.Errorf("cancelled meanwhile: %v", err)
 	}
 }
 

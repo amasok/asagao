@@ -42,7 +42,13 @@ func (m *Model) countChats() {
 		return
 	}
 	g := v.target.gid()
-	v.nAll = len(all)
+	asks, all := chatAsks(m.agents.now.Requests, all) // (as the list counts its rows)
+	v.nAll = len(asks) + len(all)
+	for _, a := range asks {
+		if a.req.TargetGID == g {
+			v.nTarget++
+		}
+	}
 	for _, c := range all {
 		if c.TargetGID == g {
 			v.nTarget++

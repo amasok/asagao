@@ -182,7 +182,32 @@ var (
 	tChatsNoMatch  = i18n.New("当たる会話がありません", "No conversation matches")
 	tCmdFindChat   = i18n.New("相手の名前と最後の質問から探す", "Find by the name and the last question")
 	tCmdDeleteChat = i18n.New("会話を消す", "Delete the conversation")
+	tCmdDropChat   = i18n.New("会話を消す・頼みごとを取り消す", "Delete the conversation, cancel the request")
 	tCmdChatTabs   = i18n.New("この相手 / 全部", "This one / all")
 	tScreenChats   = i18n.New("会話の一覧の画面", "The conversations")
 	tFootFind      = i18n.New("探す", "find")
+
+	// The watching agents over it, and the requests in it (Issue #361).
+	tChatsWatching = i18n.New("見張り中", "Watching")
+	tChatsWaiting  = i18n.New("待っている %s", "waiting %s")
+	tChatsTaken    = i18n.New("応対中 %s", "busy %s")
+	tChatsAnswered = i18n.New("答えた %s", "answered %s")
+	tChatsReturned = i18n.New("戻された %s", "given back %s")
+	tChatsLost     = i18n.New("いなくなった", "gone")
+	tChatsDeleted  = i18n.New("会話は消されています", "The conversation was deleted")
+	tChatsOff      = i18n.New("一覧から消しました", "Taken off the list")
+	tFootOffList   = i18n.New("一覧から消す", "take off")
+	tAskHours      = i18n.New("%d 時間", "%dh")
+)
+
+// The line of the detail about what was asked a watching agent (Issue #361).
+var (
+	tDetailAsked    = i18n.New("%s に頼んでいます (%s)", "Asked %s (%s)")
+	tDetailLost     = i18n.New("%s に頼みましたが、いなくなりました", "Asked %s, which is gone")
+	tDetailAnswer   = i18n.New("答え: %s が %s に答えました", "Answer: %s answered at %s")
+	tDetailReturned = i18n.New("戻されました: %s が %s に戻しました", "Given back: %s, at %s")
+	tDetailNotGiven = i18n.New("戻されました: %s に渡せませんでした", "Given back: %s could not be given it")
+	tDetailExpired  = i18n.New("期限切れ: %s への頼みごと", "Expired: the request to %s")
+	tDetailReadIt   = i18n.New("%s で読む", "%s reads it")
+	tDetailSeeIt    = i18n.New("%s で見る", "%s shows it")
 )

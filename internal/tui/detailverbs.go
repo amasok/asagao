@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/agentwatch"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/pullreq"
@@ -105,6 +106,56 @@ func (m *Model) detailKindLine() string {
 		return m.st.localText.Render(markLocal+" "+tDetailOnlyHere.In(l)) + m.st.dim.Render(tDetailNotInAsana.In(l))
 	}
 	return ""
+}
+
+// detailAsked is the line under the name, w wide, about what was asked a watching agent on
+// the task alone or with what is below it (Issue #361): the newest request that has not
+// ended, or whose end the user has not seen. None otherwise. Where it does not fit the keys
+// that show it are left out (the header counts it too), then it is said as the list does.
+func (m *Model) detailAsked(w int) []string {
+	d, l := m.detail.task, m.lang
+	i := slices.IndexFunc(m.agents.now.Requests, func(r agentwatch.Request) bool {
+		return r.TargetGID == d.GID && (r.Scope == string(app.AskScopeTask) || r.Scope == string(app.AskScopeTree)) && (r.State.Open() || unseenEnd(r))
+	})
+	if i < 0 {
+		return nil
+	}
+	r, now := m.agents.now.Requests[i], m.deps.Now()
+	who := watcherName(r.WatcherBy)
+	word, style := m.askState(r)
+	say := func(mark, text, keys string) []string {
+		if ansi.StringWidth(mark+text) > w {
+			text = word + " " + who
+		}
+		if ansi.StringWidth(mark+text+keys) > w {
+			keys = ""
+		}
+		return []string{style.Render(ansi.Truncate(mark+text, w, "…")) + m.st.dim.Render(keys)}
+	}
+	if r.State.Open() {
+		if agentwatch.Lost(m.agents.now.Watcher(r.Watcher), r, m.agents.now.At) {
+			return say("", tDetailLost.F(l, who), "")
+		}
+		style = m.st.dim
+		return say(markWatch+" ", tDetailAsked.F(l, who, askFor(l, now.Sub(r.AskedAt))), "")
+	}
+	at := r.ClosedAt.In(now.Location())
+	closed := at.Format("15:04")
+	if at.Format(time.DateOnly) != now.Format(time.DateOnly) {
+		closed = at.Format("1/2 15:04")
+	}
+	text, hint := "", tDetailSeeIt
+	switch {
+	case r.State == agentwatch.Answered:
+		text, hint = tDetailAnswer.F(l, who, closed), tDetailReadIt
+	case r.State == agentwatch.Expired:
+		text = tDetailExpired.F(l, who)
+	case r.TakenAt.IsZero(): // (asagao gave it back, not the agent)
+		text = tDetailNotGiven.F(l, who)
+	default:
+		text = tDetailReturned.F(l, who, closed)
+	}
+	return say("", text, "  "+hint.F(l, m.chatsKeys()))
 }
 
 func (m *Model) githubKindLine(g *readmodel.GitHubItem) string {

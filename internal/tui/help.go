@@ -339,7 +339,7 @@ func (m *Model) helpScreenLines(s screenID, w int) []string {
 	var rows [][2]string
 	for _, k := range screenKeys[s] {
 		keys := strings.Join(k.keysIn(m.verbs()), " ")
-		label := k.label.In(m.lang)
+		label := k.name(m.lang, m.verbs())
 		if keys == "" {
 			continue
 		}
@@ -499,7 +499,8 @@ func (m *Model) helpAllLines(w int) []string {
 			if now == other {
 				other = ""
 			}
-			add(screenTitles[s].In(m.lang), helpKeyRow{now: now, label: k.label.In(m.lang), other: other, names: []string{k.label.In(i18n.Ja), k.label.In(i18n.En)}})
+			add(screenTitles[s].In(m.lang), helpKeyRow{now: now, label: k.name(m.lang, m.verbs()), other: other,
+				names: []string{k.name(i18n.Ja, m.verbs()), k.name(i18n.En, m.verbs())}})
 		}
 	}
 	for _, r := range m.navHelp() {

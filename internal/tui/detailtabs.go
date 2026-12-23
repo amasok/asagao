@@ -477,8 +477,9 @@ func (m *Model) detailHead(w int) []string {
 	if len(m.detail.stack) > 1 {
 		out = append(out, m.st.dim.Render(ansi.Truncate(tDetailBack.In(l), w, "…")))
 	}
+	asked := m.detailAsked(w)
 	if m.nameInHeader() { // (the tabs are the first line: renderDetailPane)
-		return out
+		return append(out, asked...)
 	}
 	name := one(d.Name)
 	if d.Completed {
@@ -488,7 +489,7 @@ func (m *Model) detailHead(w int) []string {
 	if s := m.detailKindLine(); s != "" {
 		out = append(out, ansi.Truncate(s, w, "…"))
 	}
-	return append(out, "", tabs)
+	return append(append(out, asked...), "", tabs)
 }
 
 // wrapped is s in at most three lines w wide.
