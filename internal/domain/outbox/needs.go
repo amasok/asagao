@@ -294,7 +294,8 @@ func sameIssue(x, e *Op) bool {
 // inSendOrder is ops in the order they were queued, but each after what it needs. Two may
 // come to need each other through others: a section made later than the create kept in it
 // needs a comment queued between them, which needs the create. Of these the first goes that
-// waits for nothing it cannot do without (mustFollow), and what takes something away last.
+// waits for nothing it cannot do without (mustFollow): the oldest, whatever its kind, for a
+// copy takes what was deleted before it if it goes ahead.
 func (w *needsWalk) inSendOrder(ops []Op) []Op {
 	slices.SortFunc(ops, func(a, b Op) int { return cmp.Compare(a.ID, b.ID) })
 	needs := make([]int, len(ops)) // how many not placed yet each needs
@@ -311,19 +312,17 @@ func (w *needsWalk) inSendOrder(ops []Op) []Op {
 	}
 	out, placed := make([]Op, 0, len(ops)), make([]bool, len(ops))
 	for range ops {
-		next, best := -1, 4
+		next, best := -1, 3
 		for i := range ops {
 			if placed[i] {
 				continue
 			}
-			rank := 3
+			rank := 2
 			switch {
 			case needs[i] == 0:
 				rank = 0
-			case must[i] == 0 && !takesAway(&ops[i]):
-				rank = 1
 			case must[i] == 0:
-				rank = 2
+				rank = 1
 			}
 			if rank < best {
 				next, best = i, rank
@@ -364,14 +363,4 @@ func leavesSection(e *Op, section string) bool {
 		from = e.Payload["section"]
 	}
 	return section != "" && from == section
-}
-
-// takesAway reports whether op deletes something, or takes a task out of it: of the changes
-// that need each other, these go as late as they can.
-func takesAway(op *Op) bool {
-	switch op.Kind {
-	case KindDeleteTask, KindDeleteSection, KindDeleteTag, KindRemoveProject, KindRemoveTag, KindRemoveDependency, KindRemoveFieldSetting:
-		return true
-	}
-	return false
 }

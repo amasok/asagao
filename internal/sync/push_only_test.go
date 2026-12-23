@@ -277,6 +277,26 @@ func TestPushOnlyDeletesASectionLast(t *testing.T) {
 	}
 }
 
+// A subtask deleted before its parent is copied is not in the copy, though a task queued
+// before both was then moved under the copy: the three need each other.
+func TestPushOnlyDeletesBeforeTheCopy(t *testing.T) {
+	ctx := context.Background()
+	for _, chosen := range []outbox.Kind{outbox.KindSetParent, outbox.KindDeleteTask, outbox.KindDuplicateTask} {
+		e := newOnlyEnv(t)
+		e.must(e.st.SetParentLocal(ctx, "t3", "t4", store.Position{}, now))
+		_, err := e.st.DeleteTaskLocal(ctx, "t2", now)
+		e.must(err)
+		g, err := e.st.DuplicateTaskLocal(ctx, "t1", "", now)
+		e.must(err)
+		e.must(e.st.SetParentLocal(ctx, "t3", g, store.Position{}, now))
+		id := opOf(t, e.st, chosen).ID
+		if out := e.send(id); stateOf(out, id) != readmodel.SendSent {
+			t.Errorf("%s: %+v", chosen, out.Ops)
+		}
+		e.wrote("DELETE /tasks/t2", "POST /tasks/t1/duplicate", "POST /tasks/t3/setParent")
+	}
+}
+
 // The delete of a parent never reaches Asana while the move of its subtask out has not:
 // Asana would delete the subtask too.
 func TestPushOnlyDeleteStopsWhenTheMoveOutDoesNotArrive(t *testing.T) {
