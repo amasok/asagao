@@ -305,8 +305,8 @@ func sendDeskToGitHub(d *Desk, ctx context.Context, in SendInput, _ DeskChecker)
 			return DeskSendOutput{}, err
 		}
 		words, err := d.sendWarnWords()
-		if err != nil {
-			return DeskSendOutput{}, err
+		if err != nil || len(words) == 0 {
+			return DeskSendOutput{GitHub: pv}, err
 		}
 		texts := append([]warnText{{WarnInName, "", pv.Title}}, d.notesWarnTexts("", outbox.GitHubNotes(plan.Root.NotesMD))...)
 		for _, s := range plan.Subtasks { // (the checklist: their names only)
