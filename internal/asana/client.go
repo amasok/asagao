@@ -255,7 +255,8 @@ func redirected(method, u string, status int) error {
 const MaxResponse = 128 << 20
 
 // readBody reads the body of resp. One longer than the limit is model.ErrTooLarge and
-// nothing of it is used; that of an error (>= 400) is left out, as its status says enough.
+// nothing of it is used; that of a redirect or an error (>= 300) is left out, as its
+// status says enough.
 func (c *Client) readBody(resp *http.Response) ([]byte, error) {
 	limit := c.maxResponse
 	if limit == 0 {
@@ -268,7 +269,7 @@ func (c *Client) readBody(resp *http.Response) ([]byte, error) {
 	if int64(len(b)) <= limit {
 		return b, nil
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		return nil, nil
 	}
 	return nil, model.ErrTooLarge
