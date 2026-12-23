@@ -192,8 +192,11 @@ func (c *Client) doWith(ctx context.Context, method, path string, q url.Values, 
 			return nil, err
 		}
 	}
-	rep, err := c.send(ctx, c.HTTP, method, u, payload, requestCost(path, body), retry, c.checkAsanaURL)
+	rep, err := c.send(ctx, method, u, payload, requestCost(path, body), retry, c.checkAsanaURL)
 	if err != nil {
+		return nil, err
+	}
+	if err := redirected(method, u, rep.status); err != nil {
 		return nil, err
 	}
 	if rep.status >= 400 {
@@ -223,18 +226,40 @@ func (c *Client) belowBase(u string) string {
 	return u
 }
 
+// roundTrip sends req with c.HTTP, following no redirect: the token and the body would go
+// with it to wherever it points (Asana's API sends none). The response is the redirect's.
+func (c *Client) roundTrip(req *http.Request) (*http.Response, error) {
+	hc := http.Client{}
+	if c.HTTP != nil {
+		hc = *c.HTTP
+	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.requests.Add(1)
+	return hc.Do(req)
+}
+
+// redirected is the error of a response to method u with a 3xx status, else nil. It is a
+// *url.Error, as when Asana cannot be reached: something in between answered, so the sync
+// engine keeps the change for the next push.
+func redirected(method, u string, status int) error {
+	if status < 300 || status >= 400 {
+		return nil
+	}
+	return &url.Error{Op: method, URL: u, Err: fmt.Errorf("%w (%d)", model.ErrRedirect, status)}
+}
+
 // reply is a response as it arrived: its status and body.
 type reply struct {
 	status int
 	body   []byte
 }
 
-// send sends one request to u through hc and returns the response, retrying (at most
+// send sends one request to u and returns the response, retrying (at most
 // MaxRetries times, after retryDelay) while retry says the status may be retried. Each
 // attempt first waits for Limiter cost times (see requestCost). check is the last guard
 // of Issues #99 and #107, run on u before anything is sent: only Asana gids reach Asana,
 // whatever asked (a local-only gid, or an id of another service, never does).
-func (c *Client) send(ctx context.Context, hc *http.Client, method, u string, payload []byte, cost int, retry func(status int) bool, check func(u string) error) (*reply, error) {
+func (c *Client) send(ctx context.Context, method, u string, payload []byte, cost int, retry func(status int) bool, check func(u string) error) (*reply, error) {
 	if err := check(u); err != nil {
 		return nil, err
 	}
@@ -254,8 +279,7 @@ func (c *Client) send(ctx context.Context, hc *http.Client, method, u string, pa
 		if err := c.pace(ctx, method, u, cost); err != nil {
 			return nil, err
 		}
-		c.requests.Add(1)
-		resp, err := hc.Do(req)
+		resp, err := c.roundTrip(req)
 		if err != nil {
 			return nil, err
 		}

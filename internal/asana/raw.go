@@ -3,7 +3,6 @@ package asana
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -26,15 +25,10 @@ func (c *Client) Raw(ctx context.Context, method, path string, body []byte) (sta
 	if err != nil {
 		return 0, nil, err
 	}
-	hc := http.Client{}
-	if c.HTTP != nil {
-		hc = *c.HTTP
-	}
-	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	// The user names the endpoint and writes the values: only another place's ids are
 	// refused there (model.CheckRawRequest), not all that is not an Asana gid.
 	check := func(u string) error { return model.CheckRawRequest(c.belowBase(u), body) }
-	rep, err := c.send(ctx, &hc, method, u, body, 1, func(status int) bool { return retryable(method, status) }, check)
+	rep, err := c.send(ctx, method, u, body, 1, func(status int) bool { return retryable(method, status) }, check)
 	if err != nil {
 		return 0, nil, err
 	}
