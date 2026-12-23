@@ -77,6 +77,35 @@ func TestAPIRequireConfirmRefusesWrites(t *testing.T) {
 	}
 }
 
+// A GET that asks Asana to take it as another method (opt_method) is sent nowhere, however
+// it is written, with the settings on or off; only the key counts, not a value.
+func TestAPIRefusesMethodOption(t *testing.T) {
+	for _, args := range [][]string{
+		{"/tasks/1?opt_method=PUT&completed=true"},
+		{"/tasks/1", "-f", "opt_method=delete"},
+		{"/tasks/1", "-F", "OPT_METHOD=PUT"},
+		{"/tasks/1", "-f", "opt_method[]=PUT"},
+		{"/tasks/1", "-f", "options[method]=PUT"},
+		{"/tasks/1", "-f", `options={"method":"PUT"}`},
+		{"/tasks/1?%6fpt_method=PUT"},
+		{"/tasks/1?a=1;opt_method=PUT"},
+		{"/tasks/1?a=%zz&opt_method=PUT"},
+		{"/tasks", "--paginate", "-f", "opt_method=POST"},
+		{"-X", "DELETE", "/tasks/1", "-f", "opt_method=PUT"},
+	} {
+		for _, on := range []string{"true", "false"} {
+			f := okRawAsana()
+			if _, err := runAPIRequired(t, f, on, args...); err == nil || len(f.calls) != 0 {
+				t.Errorf("%q, require_confirm %s: err %v, sent %q", args, on, err, f.calls)
+			}
+		}
+	}
+	f := okRawAsana()
+	if _, err := runAPIRequired(t, f, "true", "/workspaces/1/tasks/search", "-f", "text=opt_method"); err != nil || len(f.calls) != 1 {
+		t.Errorf("a value: err %v, sent %q", err, f.calls)
+	}
+}
+
 func TestAPIRequireConfirmLetsReadsAndDryRun(t *testing.T) {
 	f := okRawAsana()
 	if _, err := runAPIRequired(t, f, "true", "/users/me"); err != nil {
