@@ -77,9 +77,20 @@ func (s *Store) SetInboxWriteForbidden(ctx context.Context, forbidden bool) erro
 // (and entry also, which may be), restoring the read state from before each: Asana refuses
 // them all (no notifications:write scope). It returns how many were dropped.
 func (s *Store) DropNotificationMarks(ctx context.Context, also int64) (int, error) {
+	return s.dropMarks(ctx, "state <> 'sending' OR id = ?", also)
+}
+
+// DropNotificationMark removes queued read / unread change id alone (a send of it alone,
+// Issue #331), as DropNotificationMarks.
+func (s *Store) DropNotificationMark(ctx context.Context, id int64) error {
+	_, err := s.dropMarks(ctx, "id = ?", id)
+	return err
+}
+
+func (s *Store) dropMarks(ctx context.Context, where string, id int64) (int, error) {
 	n := 0
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE kind = ? AND (state <> 'sending' OR id = ?) ORDER BY id DESC", OpMarkNotification, also)
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE kind = ? AND ("+where+") ORDER BY id DESC", OpMarkNotification, id)
 		if err != nil {
 			return err
 		}

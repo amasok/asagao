@@ -44,6 +44,7 @@ var ErrRemoteClosed = errors.New("the connection to the service was closed")
 type AsanaPort interface {
 	RunWith(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error)
 	Push(ctx context.Context) (readmodel.PushResult, error)
+	OnlyPusher
 	FetchDetails(ctx context.Context, taskGID string) error
 	OpenProject(ctx context.Context, projectGID string, withCompleted bool) (readmodel.OpenResult, error)
 	FetchCompleted(ctx context.Context) (readmodel.SyncResult, error)
@@ -630,6 +631,14 @@ func (w *remotePort) Push(ctx context.Context) (readmodel.PushResult, error) {
 		return readmodel.PushResult{}, err
 	}
 	res, err := w.h.p.Push(ctx)
+	return res, w.r.done(w.h, err)
+}
+
+func (w *remotePort) PushOnly(ctx context.Context, ids []int64) (readmodel.SendOnly, error) {
+	if err := w.writable(); err != nil {
+		return readmodel.SendOnly{}, err
+	}
+	res, err := w.h.p.PushOnly(ctx, ids)
 	return res, w.r.done(w.h, err)
 }
 
