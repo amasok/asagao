@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -501,7 +500,7 @@ func (c *Client) UploadAttachment(ctx context.Context, parentGID, fileName strin
 	if err := redirected(http.MethodPost, u, resp.StatusCode); err != nil {
 		return nil, err
 	}
-	b, err := io.ReadAll(resp.Body)
+	b, err := c.readBody(resp)
 	if err != nil {
 		return nil, err
 	}

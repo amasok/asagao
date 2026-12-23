@@ -45,6 +45,8 @@ type Client struct {
 	noCustomTypes atomic.Bool
 	// sleep is replaced in tests.
 	sleep func(context.Context, time.Duration) error
+	// maxResponse replaces MaxResponse in tests (0: MaxResponse).
+	maxResponse int64
 	// clockOffset is Asana's clock minus ours in nanoseconds, from the Date header of the
 	// latest response (0 until one arrived, or when the difference is within noise).
 	clockOffset atomic.Int64
@@ -248,6 +250,30 @@ func redirected(method, u string, status int) error {
 	return &url.Error{Op: method, URL: u, Err: fmt.Errorf("%w (%d)", model.ErrRedirect, status)}
 }
 
+// MaxResponse is the most of a response that is read, far above what Asana sends: a page
+// of 100 tasks with the longest descriptions is some tens of MiB.
+const MaxResponse = 128 << 20
+
+// readBody reads the body of resp. One longer than the limit is model.ErrTooLarge and
+// nothing of it is used; that of an error (>= 400) is left out, as its status says enough.
+func (c *Client) readBody(resp *http.Response) ([]byte, error) {
+	limit := c.maxResponse
+	if limit == 0 {
+		limit = MaxResponse
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) <= limit {
+		return b, nil
+	}
+	if resp.StatusCode >= 400 {
+		return nil, nil
+	}
+	return nil, model.ErrTooLarge
+}
+
 // reply is a response as it arrived: its status and body.
 type reply struct {
 	status int
@@ -284,7 +310,7 @@ func (c *Client) send(ctx context.Context, method, u string, payload []byte, cos
 			return nil, err
 		}
 		c.observeDate(resp.Header, time.Now())
-		b, err := io.ReadAll(resp.Body)
+		b, err := c.readBody(resp)
 		resp.Body.Close()
 		if err != nil {
 			return nil, err

@@ -12,4 +12,9 @@ var tRedirect = i18n.New("asana: Asana の API が別の URL への転送を返�
 // token would go with it.
 var ErrRedirect = i18n.Errorf(tRedirect)
 
+var tTooLarge = i18n.New("asana: 応答が大きすぎるので読みませんでした", "asana: the response is too large to read")
+
+// ErrTooLarge is a response longer than the client reads; nothing of it was used.
+var ErrTooLarge = i18n.Errorf(tTooLarge)
+
 var tRawPath = i18n.New("asana: パスは Asana の API の中を指す \"/\" で始まる形にしてください (例: /users/me)", "asana: give a path inside Asana's API, starting with \"/\" (such as /users/me)")
