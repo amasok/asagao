@@ -193,6 +193,26 @@ func TestAttackWaitStoreLocked(t *testing.T) {
 	}
 }
 
+// What could not be written when a wait began (here what it is narrowed to) is written with
+// a later beat, not only the beat.
+func TestAttackWaitPutAgainAfterFailure(t *testing.T) {
+	s, st := watchServer(t)
+	s.beatEvery = 10 * time.Millisecond
+	cs := connectEn(t, s)
+	stop, _ := startWait(t, cs, map[string]any{"wait_sec": 600})
+	eventually(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
+	stop()
+	eventually(t, "it ended", func() bool { return watcherOf(t, st).Waiting == 0 })
+	unlock := lockStore(t, st.Path())
+	defer unlock()
+	startWait(t, cs, map[string]any{"wait_sec": 600, "projects": []string{"p1"}})
+	time.Sleep(watchWriteFor + 500*time.Millisecond) // the first write gave up
+	unlock()
+	eventually(t, "what it narrows to is written", func() bool {
+		return slices.Equal(watcherOf(t, st).Projects, []string{"p1"})
+	})
+}
+
 // With --tool-prefix a request is told with its note, and neither the answer nor an error
 // says the server's watcher id. (take_agent_request is not a tool yet, so the prefix does
 // not reach its name in the note.)
