@@ -57,8 +57,11 @@ func TestGitHubEndShown(t *testing.T) {
 		"<details>\n\na\n<search></search>\n`</details>`":                                                      false,
 		"<details>\n\na|b|c\n<meta>\n\u00a0\n```mermaid\n\n</details>\n```":                                    false,
 		"<details>\n\n<pre/>\n\n`</pre></details>`":                                                            false,
-		"a<br/>b":                    true,
-		"<b>\n\n* * \n\n  </b>\n```": false,
+		"\ufeff<br>\n`<!--`":                                false,
+		"\ufeff<br>\n`<details>`":                           false,
+		"\ufeff```mermaid\nx":                               false,
+		"a<br/>b":                                           true,
+		"<b>\n\n* * \n\n  </b>\n```":                        false,
 		"> *\t   `\tx\na | b\n-|-\n`<details>` | x":         false, // a backquote in code of a list
 		"<details>\n\n> - a\n\n```sh\nx\n```\n\n</details>": true,
 		// a fence without its end, that GitHub may leave open

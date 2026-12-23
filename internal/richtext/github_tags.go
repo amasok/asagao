@@ -23,9 +23,10 @@ var (
 	githubAutolink = regexp.MustCompile(`^<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:|[A-Za-z0-9.+_-]+@)[^\s<>"'` + "`" + `[:cntrl:]]*>`)
 	// githubLink is what an autolink begins with.
 	githubLink = regexp.MustCompile(`<[A-Za-z0-9.+_-]+[:@]`)
-	// githubOdd are control characters (a lone CR ends a line for GitHub only), runs of
-	// backquotes longer than GitHub looks for, and quotes too deep to read fast.
-	githubOdd = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]|`{80}|~{80}|(?:> ?){100}")
+	// githubOdd are control characters (a lone CR ends a line for GitHub only), the byte order
+	// mark (GitHub skips it at the start), runs of backquotes longer than GitHub looks for, and
+	// quotes too deep to read fast.
+	githubOdd = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]|\\x{FEFF}|`{80}|~{80}|(?:> ?){100}")
 	// githubURLCode is a bare URL a backquote follows: GitHub may take it into the URL.
 	githubURLCode = regexp.MustCompile("(?i)(?:://|www\\.)[^\\s<`]*`")
 	// githubTick is a backquote: after one that begins no code, GitHub may miss code.
