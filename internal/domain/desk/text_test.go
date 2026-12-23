@@ -17,6 +17,7 @@ func TestTextsInEnglish(t *testing.T) {
 		CheckSectionName(strings.Repeat("x", MaxNameLen+1)),
 		CheckSectionName(" "),
 		ErrNotAuthor,
+		ErrUndoOnlyTUI,
 		checkDates("12/01", "", false),
 		checkDates("2026-12-02", "2026-12-01", false), // task.CheckDates
 		checkNotes(long),

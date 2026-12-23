@@ -391,6 +391,47 @@ type DeskActivityPage struct {
 	Dropped int64
 }
 
+// The fields of a change that can be put back (DeskChangedField.Field): those of a
+// local-only task, and the text of a comment.
+const (
+	DeskFieldName      = "name"
+	DeskFieldCompleted = "completed" // "true" or "false"
+	DeskFieldDueOn     = "due_on"
+	DeskFieldStartOn   = "start_on"
+	DeskFieldAssignee  = "assignee"
+	DeskFieldNotes     = "notes"
+	DeskFieldText      = "text"
+)
+
+// DeskChanged is what an activity row changed (store.DeskActivityBefore, Issue #329): for
+// the TUI alone, never listed by the CLI or the MCP server. No Fields: nothing is kept.
+type DeskChanged struct {
+	Fields []DeskChangedField
+	// Refused is why nothing of it can be put back (what it changed is gone, or was sent
+	// or is being sent): nil when it can.
+	Refused error
+}
+
+// DeskChangedField is one field an activity row changed: what it was Before and what it is
+// Now. TooBig: Before was too long to keep. Later: it changed again since, so that it is
+// not put back.
+type DeskChangedField struct {
+	Field, Before, Now string
+	TooBig, Later      bool
+}
+
+// CanUndo reports whether f can be put back.
+func (f DeskChangedField) CanUndo() bool { return !f.TooBig && !f.Later }
+
+// DeskUndone is what putting a change back did: the fields Restored, and those left as they
+// are because they changed since (Later).
+type DeskUndone struct {
+	Restored, Later []string
+}
+
+// ErrNoBefore reports a change to put back of which nothing is kept (any more).
+var ErrNoBefore = errors.New("what it was before is not kept")
+
 // ErrDeskSending reports a delete of local-only data refused because something it would
 // remove is being sent to Asana (it waits for the sync).
 var ErrDeskSending = errors.New("being sent to Asana; wait for the sync before deleting it")

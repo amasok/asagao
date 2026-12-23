@@ -78,6 +78,10 @@ type DeskStore interface {
 	DeskDeleteAnchored(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error)
 	DeskRestore(ctx context.Context, rows readmodel.DeskRows, by string, now time.Time) (readmodel.DeskRestored, error)
 	DeskExport(ctx context.Context) (readmodel.DeskRows, error)
+	// What an activity row changed, and putting it back (Issue #329): only by the user in
+	// the TUI.
+	DeskActivityBefore(ctx context.Context, id int64) (readmodel.DeskChanged, error)
+	DeskUndoChange(ctx context.Context, id int64, fields []string, by string, now time.Time) (readmodel.DeskUndone, error)
 
 	// Asana tasks listed in local projects by reference (Issue #313).
 	DeskLink(ctx context.Context, tasks []string, project, section string, by string, now time.Time) (readmodel.DeskLinkResult, error)

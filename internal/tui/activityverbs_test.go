@@ -40,7 +40,7 @@ func activityStore(t *testing.T) *store.Store {
 	must(err)
 
 	ai.now = boardAt(22, 13, 30)
-	moving := ai.task(desk.NewTask{ProjectGID: memo, Name: "API の移行案"})
+	moving := ai.task(desk.NewTask{ProjectGID: memo, Name: "API の移行案", DueOn: "2026-12-20", NotesMD: "まず v1 を止める。"})
 	ai.now = boardAt(22, 13, 40)
 	due, notes := "2026-12-24", "まず一覧から移す。"
 	_, err = ai.d.UpdateTask(ctx, moving, desk.TaskChanges{DueOn: &due, NotesMD: &notes})
@@ -71,11 +71,24 @@ func activityOver(t *testing.T, keymap string, w, height int) *harness {
 var activityBoards = map[string]func(h *harness){
 	"9-1-activity": func(*harness) {},
 	"9-1-changed":  func(h *harness) { h.selectChange("API の移行案", "変えた") },
-	"9-1-deleted":  func(h *harness) { h.selectChange("古いメモ", "消した") },
-	"9-1-restore":  func(h *harness) { h.deleteChanged("手順を書く"); h.key("e") },
-	"9-1-filter":   func(h *harness) { h.key("f") },
-	"9-1-one-line": func(h *harness) { h.key("v", "l", "esc") },
-	"9-1-help":     func(h *harness) { h.key("?") },
+	"9-1-undo":     func(h *harness) { h.selectChange("API の移行案", "変えた"); h.key("e") },
+	"9-1-later": func(h *harness) {
+		due := "2026-12-28"
+		h.changeActivityTask("API の移行案", desk.TaskChanges{DueOn: &due})
+		h.selectChangeBy("API の移行案", "mcp:claude", desk.ActionUpdateTask)
+	},
+	"9-1-later-undo": func(h *harness) {
+		due := "2026-12-28"
+		h.changeActivityTask("API の移行案", desk.TaskChanges{DueOn: &due})
+		h.selectChangeBy("API の移行案", "mcp:claude", desk.ActionUpdateTask)
+		h.key("e")
+	},
+	"9-1-completed": func(h *harness) { h.selectChange("使っている文言を集める", "済みにした") },
+	"9-1-deleted":   func(h *harness) { h.selectChange("古いメモ", "消した") },
+	"9-1-restore":   func(h *harness) { h.deleteChanged("手順を書く"); h.key("e") },
+	"9-1-filter":    func(h *harness) { h.key("f") },
+	"9-1-one-line":  func(h *harness) { h.key("v", "l", "esc") },
+	"9-1-help":      func(h *harness) { h.key("?") },
 }
 
 // selectChange puts the cursor on the newest change of the thing name that did did (in
@@ -158,12 +171,12 @@ func TestActivityPutBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.selectChange("API の移行案", "変えた")
-	h.wantOnScreen("前の形は残していません", "12/24 (木)", "まず一覧から移す。")
+	h.selectChange("API の移行案", "足した")
+	h.wantOnScreen("+ 足した", "12/24 (木)", "まず一覧から移す。")
 	h.key("e")
-	h.wantStatus("戻せるのは消したものだけです")
-	if h.m.picker != nil || strings.Contains(h.footer(), "消したものを戻す") {
-		t.Errorf("e is offered on a change:\n%s", h.screen())
+	h.wantStatus("戻せるのは、消したものと、変えた欄だけです")
+	if h.m.picker != nil || strings.Contains(h.footer(), "元に戻す") || strings.Contains(h.footer(), "消したものを戻す") {
+		t.Errorf("e is offered on what was added:\n%s", h.screen())
 	}
 	if now, _ := h.m.deps.App.Query().DeskRev(context.Background()); now != rev {
 		t.Errorf("e wrote: %d, was %d", now, rev)
