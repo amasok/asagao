@@ -87,7 +87,7 @@ design-tui.md の続き。4 章と 7〜9 章は段 4、5・6 章は段 5。
 
 - 上に、見張り中のエージェント。ここと `@` の窓が、名前・レーン・いつからかを見る場所になる。いなければ「見張っているエージェントはいません」。
 - 終わっていない頼みごとと、まだ見ていない結果を、一番上に並べる。日時の列は状態になる: `待っている 2 分`・`応対中 4 分`・`答えた 15:06`・`戻された 14:40`・`期限切れ`・`いなくなった`。
-- `enter`: 答えた行は会話の画面、ほかは待つ画面。
+- `enter`: 答えた行は会話の画面、ほかは待つ画面。会話がもう消されていれば「会話は消されています」と出し、見たことにして行を消す。
 - `d`: 終わっていない頼みごとの行では「取り消す」(確かめない)。戻された・期限切れの行では一覧から消す。答えた行とふつうの会話では、今と同じく確かめてから会話を消す。下の行の案内もそれに合わせて替える。
 
 ## 6. 詳細
@@ -132,7 +132,7 @@ design-tui.md の続き。4 章と 7〜9 章は段 4、5・6 章は段 5。
 | この AI は道具を使えます。Asana への書き込みは、承認待ちに入ります | This AI has tools. Its writes to Asana wait for your approval |
 | この AI は道具を使えます。Asana に承認なしで書けます | This AI has tools. It can write to Asana without your approval |
 | 名前とレーンは、エージェントが名乗ったものです | Names and lanes are what the agents say they are |
-| 読むだけなので渡せません / レーンが違います | read-only: cannot take it / another lane |
+| 読むだけなので渡せません / 頼みごとを待っていません / レーンが違います | read-only: cannot take it / not waiting for requests / another lane |
 | 受け取るのを待っています… / 受け取りました。答えを待っています… | Waiting for it to be taken… / Taken. Waiting for the answer… |
 | いなくなりました / 戻されました / 受け取られませんでした | It is gone / Given back / Not taken |
 | 閉じて待つ / 取り消す / 相手を替える / 頼み直す | close, keep waiting / cancel / ask another / ask again |

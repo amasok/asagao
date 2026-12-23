@@ -14,8 +14,8 @@
 
 - [ ] 1.1 `internal/domain/agentwatch` (新規): `Watcher`・`Request`・`StateOf`・`RequestStateOf` (期限)・`Default` (だれに渡すか)・上限の定数。`CLAUDE.md` のパッケージの表に 1 行
 - [ ] 1.2 `internal/store/schema.go`: マイグレーション 51。`internal/store/reset.go` の `ResetUpTo` に `agent_requests`
-- [ ] 1.3 `internal/store/agentwatch.go` (新規): `PutWatcher`・`BeatWatcher`・`EndWatcher`・`Watchers`、`AddAgentRequest` (`Replaces`・上限・片付け)・`AgentRequest`・`AgentRequests`・`WaitingRequestsFor`・`TakeAgentRequest`・`AnswerAgentRequest`・`ReturnAgentRequest`・`CancelAgentRequest`・`SeeAgentRequest`
-- [ ] 1.4 `internal/store/agentchat.go`: `AddAgentChatTurn` の中身を `addAgentChatTurnTx` に分ける。`answered_by` の読み書き (`internal/readmodel/agentchat.go` の `AgentChatTurn`・`AgentChatTurnIn`)
+- [ ] 1.3 `internal/store/agentwatch.go` (新規): `PutWatcher`・`BeatWatcher`・`EndWatcher`・`Watchers`、`AddAgentRequest` (`Replaces`・上限・片付け)・`AgentRequest`・`AgentRequests`・`WaitingRequestsFor`・`TakeAgentRequest` (受け取った分の `again` も)・`AnswerAgentRequest`・`ReturnAgentRequest`・`CancelAgentRequest`・`SeeAgentRequest`
+- [ ] 1.4 `internal/store/agentchat.go`: `AddAgentChatTurn` の中身を `addAgentChatTurnTx` に分ける。新しい会話の `agent` の決まり (design-ask.md 4 章)。`answered_by` の読み書き (`internal/readmodel/agentchat.go` の `AgentChatTurn`・`AgentChatTurnIn`)
 - [ ] 1.5 `internal/app/agentwatch.go` (新規): ポート `AgentWatchStore`、`AgentRequests` (`Create`・`Take`・`Answer`・`Return`・`Cancel`・`List`)、断る理由の印。`internal/wire` でつなぐ
 - [ ] 1.6 `internal/archtest`: `AgentRequests.Create` を呼ぶのは `internal/tui` だけ
 - [ ] 1.7 テスト: design-ask.md 7 章のうち状態・同時・上限・相手の決め方、design-wait.md 6 章のうち見張りの状態、マイグレーションの前後
@@ -24,24 +24,24 @@
 
 - [ ] 2.1 `internal/app/agentwait.go` (新規): `Activity.Wait`、`cursor` の読み書き、起こす行の決まり。`Query.DeskRev`・`AsanaChangesRev`・`LocalActivity`・`AsanaChanges` を使う
 - [ ] 2.2 `internal/mcpserver/watch.go` (新規): `wait_for_activity`、サーバーの見張りの id と合図の goroutine、`Server.StopWatching`、同時に 4 つまで。`register.go` の `New` から登録
-- [ ] 2.3 `internal/mcpserver/toolgroups.go` の `toolGroups`・`groupOrder` に `watch` (この段では `wait_for_activity` だけ)、`allow.go` の `readTools`、`instructions.go` の `groupInstructions`。`internal/cli/mcp.go`: `--tools` の説明、`Run` のあとに `StopWatching`
+- [ ] 2.3 `internal/mcpserver/toolgroups.go` の `toolGroups`・`groupOrder` に `watch` (この段では `wait_for_activity` だけ)、`allow.go` の `readTools`、`desk.go` の `deskTools` (`projects` に `desk:` を渡せるように)、`instructions.go` の `groupInstructions`。`internal/cli/mcp.go`: `--tools` の説明、`Run` のあとに `StopWatching`
 - [ ] 2.4 `internal/cli/agentwatch.go` (新規): `asagao agent wait`・`agent list`。Ctrl-C と SIGTERM は `watch.go` と同じ扱い。`root.go` に足す
 - [ ] 2.5 `toolsize_test.go` に `TestWatchToolBudget` (組で 3,000 字、段落 500 字)。core の数と字数が変わらないこと
 - [ ] 2.6 テスト: design-wait.md 6 章
 
 ## 3. 受け取る・答える (design.md 4.3〜4.6、design-ask.md 3・4 章)
 
-- [ ] 3.1 `internal/app/ask.go`: `AskForWatcher`、`AskInput` に文章とやりとりの上限と `Redact`。`askPreface`・`askLang`・`askProposals`・`askHistory`。`text_ask.go` の文
+- [ ] 3.1 `internal/app/ask.go`: `AskForWatcher`、`askScopeOf` で `marked` を通す、`AskInput` に文章とやりとりの上限と `Redact` (`MaxAskText` を直に使う `ask_marked.go`・`ask_project.go` も)。`askPreface`・`askLang`・`askProposals`・`askHistory`。`text_ask.go` の文
 - [ ] 3.2 `internal/app/agentwatch.go` の `Take` に、文章を作ってから受け取る順を入れる
 - [ ] 3.3 `internal/mcpserver/watch.go`: `take_agent_request`・`answer_agent_request` (`--read-only` では登録しない)。`allow.go` の `writeTools`、組の表。見張りの `takes`
-- [ ] 3.4 `internal/cli/agentwatch.go`: `agent take`・`agent answer` (`--file`・`--return`)。`get_agent_chat`・`chat show --json` に `answered_by`
-- [ ] 3.5 テスト: design-ask.md 7 章の残り、`--allow-write` と `--pull-only` と承認必須、見張りの id が出力・エラー・記録のどこにも出ないこと
+- [ ] 3.4 `internal/cli/agentwatch.go`: `agent take`・`agent answer` (`--file`・`--return`)、`agent take --again`。`get_agent_chat`・`chat show --json` に `answered_by`
+- [ ] 3.5 テスト: design-ask.md 7 章の残り、`--allow-write` と `--pull-only` と承認必須、見張りの id が、`agent wait` の自分の分のほかは出力・エラー・記録のどこにも出ないこと
 
 ## 4. TUI: 頼む・待つ・読む (design-tui.md、design-tui-answer.md の 4・7・8・9 章)
 
 - [ ] 4.1 `internal/tui/askwatch.go` (新規): 見張りと頼みごとの読み取り (`updateDesk` の `deskTickMsg` から)、頼みごとを作る (`fetchToAsk` のあと)、待つ画面とそのキー、結果で会話の画面に替える
 - [ ] 4.2 `internal/tui/askverbs.go`: `askWindow` に相手、`openAskWindow` (`[agent]` が無くても見張りがいれば開く)、`askRows` の `t`、`chooseAskRow`、`renderAskWindow` の下の行。相手を選ぶ `picker` (`pickers.go`)。`ask.go` の `startAsk` を相手で分ける
-- [ ] 4.3 `internal/tui/view.go` の `renderHeader` と `narrow.go` の `narrowHeader`: `◉ 見張り N`・`答え N`
+- [ ] 4.3 `internal/tui/view.go` の `renderHeader` と `verbhints.go` の `narrowHeader`: `◉ 見張り N`・`答え N`
 - [ ] 4.4 `internal/tui/talkverbs.go` の `turnMeta`: 回ごとの `answered_by`。`screenkeys.go` に `screenAskWait`、`text_askverbs.go`、ヘルプと印の表
 - [ ] 4.5 テスト: design-tui-answer.md 9 章のうち段 4 の画面。描いた画面と設計の絵を 80 桁と 120 桁で照合し、違いと理由を PR に載せる
 
