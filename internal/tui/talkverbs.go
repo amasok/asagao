@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// The conversation with the agent in verbs (Issue #326, openspec/changes/tui-verbs
+// The conversation with the agent in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs
 // design-5.md 2 章, board 7-2): its turns on the left, the answer of the one open on the
 // right with how many proposals it has. A narrow terminal has them in one column. The
 // waiting screen, the limits and what is done are those of ask.go.

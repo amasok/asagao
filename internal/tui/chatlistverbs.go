@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The list of the conversations in verbs (Issue #326, openspec/changes/tui-verbs design-5.md
+// The list of the conversations in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md
 // 4 章, board 7-5): a table, found by the name asked about and the last question with /, and
 // d deletes once asked. What it reads and deletes is chatlist.go's.
 

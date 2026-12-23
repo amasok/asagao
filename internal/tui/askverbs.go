@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Asking the agent in verbs (Issue #326, openspec/changes/tui-verbs design-5.md 1 章, board
+// Asking the agent in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 1 章, board
 // 7-1): @ opens a window over what is shown, with the scope as tabs, four questions asked
 // often, one's own words, and going on with the last conversation. A letter only chooses its
 // row: enter asks. What is typed is the question's prompt (promptAsk), drawn in its row.

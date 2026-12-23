@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The conversations about several marked tasks (Issue #326, openspec/changes/tui-verbs
+// The conversations about several marked tasks (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs
 // design-5.md 1 章). Their table holds one target: it gets markedPrefix and the gids. No
 // task has such a gid, so a conversation about one task never finds them.
 

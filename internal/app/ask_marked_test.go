@@ -15,7 +15,7 @@ import (
 )
 
 // Asking about several marked tasks, and writing a proposal's text again (Issue #326,
-// openspec/changes/tui-verbs design-5.md 1・3 章).
+// openspec/changes/archive/2026-12-23-tui-verbs design-5.md 1・3 章).
 
 // markedTurn keeps a turn about the tasks gids whose answer is answer.
 func (e *deskEnv) markedTurn(answer string, gids ...string) string {

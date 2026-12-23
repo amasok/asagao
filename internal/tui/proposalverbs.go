@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The proposals of a turn in verbs (Issue #326, openspec/changes/tui-verbs design-5.md 3 章,
+// The proposals of a turn in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 3 章,
 // board 7-3): a makes the marked ones (or the cursor's) once asked, e writes the name and
 // the text again in the editor, d takes one off this screen only. What may be made, and
 // where, is told by app.Proposals as in classic (proposals.go).
