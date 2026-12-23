@@ -461,6 +461,15 @@ func (m *Model) sendAsk(fetch []string, stale bool) tea.Cmd {
 	return m.runAsk(fetch, stale)
 }
 
+// chatWaits reports whether a request other than replaces, going on with conversation id,
+// has not ended.
+func (m *Model) chatWaits(id, replaces string) bool {
+	m.readAgentsNow()
+	return slices.ContainsFunc(m.agents.now.Requests, func(r agentwatch.Request) bool {
+		return r.ChatID == id && r.ID != replaces && r.State.Open()
+	})
+}
+
 // makeRequest fetches the details of the Asana tasks fetch and makes the request. The one
 // given up for it, if any, is cancelled with it, and only then.
 func (m *Model) makeRequest(fetch []string, stale bool) tea.Cmd {
@@ -483,7 +492,8 @@ func (m *Model) makeRequest(fetch []string, stale bool) tea.Cmd {
 
 func (m *Model) onRequestMade(msg requestMadeMsg) tea.Cmd {
 	v := &m.askView
-	if msg.seq != v.seq || v.phase != askWaiting {
+	if msg.seq != v.seq || !v.waitsForRequest() || v.req.ID != "" {
+		// (v.req: the screen that waits for the request before came back)
 		if msg.err == nil { // (stopped while it was being made: no one waits for it)
 			_ = m.agentRequests().Cancel(m.ctx, msg.req.ID)
 		}
@@ -493,8 +503,7 @@ func (m *Model) onRequestMade(msg requestMadeMsg) tea.Cmd {
 	if msg.err != nil {
 		return m.requestNotMade(msg.err)
 	}
-	if v.back != nil && v.back.phase == askWaiting { // (given up, or ended)
-		delete(m.agents.mine, v.replaces)
+	if v.back != nil && v.back.phase == askWaiting { // (given up, or ended: then it is told)
 		v.back = v.back.back
 	}
 	v.req = msg.req
@@ -512,7 +521,7 @@ func (m *Model) requestNotMade(err error) tea.Cmd {
 	win, question, t, replaces := v.win, v.question, v.target, v.replaces
 	m.backFromAsk(true)
 	if errors.Is(err, agentwatch.ErrAnsweredBefore) {
-		cmd := m.showOldAnswer(replaces)
+		cmd := m.showOldAnswer(replaces, question)
 		if m.status == "" {
 			m.status = i18n.Message(m.lang, err)
 		}
@@ -528,14 +537,18 @@ func (m *Model) requestNotMade(err error) tea.Cmd {
 }
 
 // showOldAnswer shows the answer of request id, which came while another was asked in its
-// place.
-func (m *Model) showOldAnswer(id string) tea.Cmd {
+// place. draft, the question not asked, is typed again by the next @ there.
+func (m *Model) showOldAnswer(id, draft string) tea.Cmd {
 	r, err := m.agentRequests().Get(m.ctx, id)
 	if err != nil {
 		m.status = i18n.Message(m.lang, err)
 		return nil
 	}
-	return m.showAnswer(r, r.ChatID)
+	cmd := m.showAnswer(r, r.ChatID)
+	if draft != r.Question {
+		m.askView.draft = draft
+	}
+	return cmd
 }
 
 // backFromAsk leaves the waiting screen: for the conversation it was opened from, with any
@@ -579,6 +592,11 @@ func (m *Model) handleAskWaitKey(key string) tea.Cmd {
 		}
 		return nil
 	}
+	var seen tea.Cmd
+	if ended := v.req; !st.Open() { // (it may have expired since the last read)
+		ended.State = st
+		seen = m.seeRequests(ended)
+	}
 	switch m.commandFor(screenAskWait, key) {
 	case "esc", "q":
 		m.backFromAsk(false)
@@ -588,7 +606,7 @@ func (m *Model) handleAskWaitKey(key string) tea.Cmd {
 		}
 	case cmdDiscard:
 		if !st.Open() {
-			return nil
+			return seen
 		}
 		if err := m.agentRequests().Cancel(m.ctx, v.req.ID); err != nil {
 			m.status = i18n.Message(l, err) // (how it ended is shown once it is read)
@@ -607,11 +625,11 @@ func (m *Model) handleAskWaitKey(key string) tea.Cmd {
 		if m.askWin != nil {
 			m.askWin.replaces = replaces
 		}
-		return cmd
+		return tea.Batch(seen, cmd)
 	case "?":
 		m.openHelpOver(overlayAsk)
 	}
-	return nil
+	return seen
 }
 
 // chatsKeys are the keys that list the conversations.
@@ -649,10 +667,17 @@ func (m *Model) followRequest() tea.Cmd {
 // showAnswer shows the turn that answers r, which was asked in conversation asked ("": a new
 // one).
 func (m *Model) showAnswer(r agentwatch.Request, asked string) tea.Cmd {
-	cmd := m.seeRequests(r)
+	kept := slices.Clone(m.agents.now.Requests) // (openChat sees all the answers of the conversation)
+	if i := slices.IndexFunc(kept, func(k agentwatch.Request) bool { return k.ID == r.ID }); i >= 0 {
+		kept[i] = r
+	} else {
+		kept = append(kept, r)
+	}
+	m.agents.now.Requests = kept
 	m.closeAsk()
-	if m.openChat(r.ChatID); !m.showing(overlayAsk) { // (deleted meanwhile; said)
-		return cmd
+	cmd := m.openChat(r.ChatID)
+	if !m.showing(overlayAsk) { // (deleted meanwhile; said)
+		return m.seeRequests(r)
 	}
 	v := &m.askView
 	v.stale = r.Stale
@@ -728,6 +753,9 @@ func (m *Model) tellRequestEnd() {
 		}
 		name := ansi.Truncate(one(desk.OneLine(r.TargetName)), 30, "…")
 		text := say.F(m.lang, watcherName(r.WatcherBy), name, m.chatsKeys())
+		if r.State == agentwatch.Returned && r.TakenAt.IsZero() { // (asagao gave it back, not the agent)
+			text = tAskToldNotGiven.F(m.lang, name, m.chatsKeys())
+		}
 		m.status, m.desk.notice, m.desk.noticeUntil = text, text, m.deps.Now().Add(deskNoticeFor)
 		return
 	}
@@ -784,7 +812,11 @@ func (m *Model) renderAskWait(w, h int) string {
 	case lost && who.ID == "":
 		say = m.wrapped(m.st.errorText, tAskLost.F(l, markFailed), inner)
 	case lost:
-		say = m.wrapped(m.st.errorText, tAskLostAt.F(l, markFailed, waitAgo(l, who.SeenAt, now)), inner)
+		ago := waitAgo(l, who.SeenAt, now)
+		if d := now.Sub(who.SeenAt); d < time.Minute { // (not "now": it is gone)
+			ago = tAskAgoSec.F(l, int(max(0, d).Seconds()))
+		}
+		say = m.wrapped(m.st.errorText, tAskLostAt.F(l, markFailed, ago), inner)
 	case st == agentwatch.Waiting:
 		s, d := spin(r.AskedAt)
 		say = m.wrapped(m.st.text(), tAskWaitTake.F(l, s, askDuration(l, d.Truncate(time.Second)), askDuration(l, agentwatch.WaitingFor)), inner)

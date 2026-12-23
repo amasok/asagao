@@ -92,6 +92,8 @@ var (
 	tAskWaitElsewhere = i18n.New("この頼みごとは取り消されました", "This request was cancelled")
 	tAskToldAnswer    = i18n.New("%s が「%s」に答えました (%s)", "%s answered \"%s\" (%s)")
 	tAskToldReturned  = i18n.New("%s が「%s」の頼みごとを戻しました (%s)", "%s gave back the request on \"%s\" (%s)")
+	tAskToldNotGiven  = i18n.New("「%s」の頼みごとは、渡せずに戻されました (%s)", "The request on \"%s\" could not be given, so it came back (%s)")
+	tAskAgoSec        = i18n.New("%d 秒前", "%ds ago")
 	tAskToldExpired   = i18n.New("%s への「%s」の頼みごとは、期限が切れました (%s)", "The request to %s on \"%s\" expired (%s)")
 
 	tFootCloseWait = i18n.New("閉じて待つ", "close, keep waiting")

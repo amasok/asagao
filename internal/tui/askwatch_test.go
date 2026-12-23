@@ -617,14 +617,212 @@ func TestAskWatchChatWaits(t *testing.T) {
 	e.ask("enter")
 	e.key("esc", "@", "c", "enter")
 	e.typeText("それから")
-	e.ask("enter")
-	if e.m.askWin == nil || e.m.prompt.input.Value() != "それから" || !strings.Contains(e.m.status, "前の頼みの答えを待っています") {
-		t.Fatalf("typed %q, %q", e.m.prompt.input.Value(), e.m.status)
+	refused := func() {
+		t.Helper()
+		e.key("enter")
+		if e.m.askWin == nil || e.m.prompt.input.Value() != "それから" || !strings.Contains(e.m.status, "前の頼みの答えを待っています") {
+			t.Fatalf("typed %q, %q", e.m.prompt.input.Value(), e.m.status)
+		}
 	}
-	e.key("esc", "n")
+	refused()
+	e.key("esc", "t", "enter", "G", "enter", "c", "enter") // (nor by the command)
+	refused()
+	if e.f.calls() != 0 || len(e.requests()) != 1 {
+		t.Fatalf("%d calls, %d requests", e.f.calls(), len(e.requests()))
+	}
+	e.key("esc", "t", "enter", "g", "enter", "n")
 	e.ask("enter")
 	if len(e.requests()) != 2 {
 		t.Errorf("%d requests", len(e.requests()))
+	}
+}
+
+// replacing asks again from the waiting screen, whom choose picks (nil: the same), and
+// gives the message of its end without handing it over.
+func (e *watchHarness) replacing(choose func()) func() tea.Msg {
+	e.t.Helper()
+	e.key("@")
+	if choose != nil {
+		choose()
+	}
+	_, cmd := e.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok {
+		e.t.Fatalf("not asked:\n%s", e.screen())
+	}
+	return batch[0]
+}
+
+// esc while the question that replaces another is still being made: its request is not left
+// behind, the screen before comes back, and nothing opens by itself. madeFirst: the request
+// was made before esc, else after (the call is cancelled by then).
+func TestAskWatchStopWhileReplacing(t *testing.T) {
+	t.Parallel()
+	for _, madeFirst := range []bool{true, false} {
+		for _, returned := range []bool{true, false} {
+			t.Run(fmt.Sprint("made first ", madeFirst, " returned ", returned), func(t *testing.T) {
+				t.Parallel()
+				e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+				e.watches(1, "claude-code", "app", 3*time.Minute)
+				e.key("@", "m")
+				e.ask("enter")
+				if returned {
+					e.take(1)
+					e.must(e.agent().Return(context.Background(), e.requests()[0].ID, watcherNo(1), "できません"))
+					e.after(time.Second, 1)
+				}
+				old := e.requests()[0]
+				make1 := e.replacing(nil)
+				var made tea.Msg
+				if madeFirst {
+					made = make1()
+				}
+				e.key("esc")
+				if !madeFirst {
+					made = make1()
+				}
+				e.harness.send(made)
+				e.tick()
+				for _, r := range e.requests() {
+					if r.ID != old.ID && r.State.Open() {
+						t.Errorf("the new request is left %s", r.State)
+					}
+				}
+				if e.m.askWin != nil || e.m.prompt.mode != promptNone || strings.Contains(e.screen(), "context canceled") {
+					t.Errorf("a window or an error came up: %q", e.footer())
+				}
+				if id := e.m.askView.req.ID; id != "" && id != old.ID {
+					t.Error("the old question's screen waits for the stopped one")
+				}
+				if !madeFirst && e.m.askView.req.ID != old.ID {
+					t.Errorf("the screen before did not come back:\n%s", e.screen())
+				}
+				if madeFirst && !returned { // (the one before was given up for it: said)
+					e.wantStatus("この頼みごとは取り消されました")
+				}
+			})
+		}
+	}
+}
+
+// The same with the command of [agent] asked in the request's place.
+func TestAskWatchStopCommandWhileReplacing(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	done := e.replacing(func() { e.key("esc", "t", "enter", "G", "enter", "@") })
+	msg := done() // (it answered, and its message comes after esc)
+	e.key("esc")
+	e.harness.send(msg)
+	if e.m.askView.phase == askAnswered || e.m.askWin != nil {
+		t.Errorf("what was stopped is shown:\n%s", e.screen())
+	}
+	e.wantStatus("この頼みごとは取り消されました")
+}
+
+// The answer that takes the waiting screen's place is shown with the others of its
+// conversation: all are seen.
+func TestAskWatchAnswerSeesTheWholeChat(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	for _, q := range []string{"ほかには", "それから"} {
+		e.key("@", "c", "enter")
+		e.typeText(q)
+		e.ask("enter")
+		if q == "ほかには" {
+			e.key("esc")
+		}
+		e.take(1)
+		e.answer(1, q+"の答え")
+		e.after(time.Second, 1)
+	}
+	if e.m.askView.phase != askAnswered {
+		t.Fatalf("no answer:\n%s", e.screen())
+	}
+	for _, r := range e.requests() {
+		if r.SeenAt.IsZero() {
+			t.Errorf("%q is not seen", r.Question)
+		}
+	}
+	if strings.Contains(e.screen(), "答え 1 ") {
+		t.Errorf("still counted:\n%s", e.screen())
+	}
+}
+
+// What was given back while the window was open to ask again is still told.
+func TestAskWatchReturnedWhileAskingAgain(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	e.key("@")
+	e.take(1)
+	e.must(e.agent().Return(context.Background(), e.requests()[0].ID, watcherNo(1), "できません"))
+	e.after(time.Second, 1)
+	e.ask("enter")
+	e.wantOnScreen("AI claude-code が「ログイン画面の文言を直す」の頼みごとを戻しました")
+}
+
+// One asagao gave back, not the agent, does not say that the agent did.
+func TestAskWatchNotGiven(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	e.key("esc")
+	e.must(e.st.RefuseAgentRequest(context.Background(), e.requests()[0].ID, watcherNo(1), "タスクがありません", e.now))
+	e.after(time.Second, 1)
+	e.wantStatus("「ログイン画面の文言を直す」の頼みごとは、渡せずに戻されました (space g c)")
+}
+
+// An expiry shown before it was read, then closed, is seen: not told again nor counted.
+func TestAskWatchExpiredSeenAtOnce(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	e.now = e.now.Add(agentwatch.WaitingFor + time.Second)
+	e.wantOnScreen("受け取られませんでした")
+	e.key("esc")
+	e.after(time.Second, 1)
+	if e.m.status != "" || strings.Contains(e.screen(), "答え 1") || e.requests()[0].SeenAt.IsZero() {
+		t.Errorf("told %q:\n%s", e.m.status, e.screen())
+	}
+}
+
+// Gone for less than a minute is said in seconds, not as heard of now.
+func TestAskWatchLostSeconds(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	e.after(40 * time.Second)
+	e.wantOnScreen("いなくなりました (最後の合図は 40 秒前)")
+}
+
+// A question written anew, not asked since the one before was answered, is typed again by @.
+func TestAskWatchDraftKept(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	e.key("@")
+	e.typeText("。期日も")
+	e.take(1)
+	e.answer(1, "答えです。")
+	e.ask("enter")
+	e.wantOnScreen("答えです。")
+	e.key("@")
+	if got := e.m.prompt.input.Value(); got != "抜けている作業を挙げる。期日も" {
+		t.Errorf("typed %q", got)
 	}
 }
 

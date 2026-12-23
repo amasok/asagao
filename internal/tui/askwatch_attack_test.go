@@ -55,7 +55,7 @@ func TestAskWatchAttackTwoScreens(t *testing.T) {
 	b.tick()
 	b.key("@", "c", "enter")
 	b.typeText("こちらからも")
-	b.ask("enter")
+	b.key("enter")
 	if len(a.requests()) != 1 || b.m.askWin == nil || b.m.prompt.input.Value() != "こちらからも" {
 		t.Fatalf("%d requests, typed %q", len(a.requests()), b.m.prompt.input.Value())
 	}

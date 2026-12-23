@@ -173,6 +173,9 @@ type askScreen struct {
 	// screen it was asked from (nil: none of the agent's).
 	replaces string
 	back     *askScreen
+	// draft is a question written but not asked, since the one before it was answered
+	// first: the next @ types it again.
+	draft string
 }
 
 // openTurn is the turn open, or nil.
@@ -421,6 +424,11 @@ func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 	if to.to != agentwatch.ToAgent && to.to != agentwatch.ToWatcher {
 		cmd := m.askTyped(t, question)
 		m.status = tAskToChoose.In(m.lang)
+		return cmd
+	}
+	if win != nil && t.chat != "" && m.chatWaits(t.chat, win.replaces) { // (whoever is asked: its turns stay in order)
+		cmd := m.askTyped(t, question)
+		m.status = i18n.Message(m.lang, agentwatch.ErrChatWaits)
 		return cmd
 	}
 	var a agentask.Asker
@@ -684,7 +692,7 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		if m.asks != nil {
 			delete(m.asks.cancels, msg.seq) // (it has returned)
 		}
-		if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
+		if msg.seq != m.askView.seq || m.askView.phase != askWaiting || m.askView.waitsForRequest() {
 			return nil, true // stopped (Esc), or an older question
 		}
 		if errors.Is(msg.err, agentwatch.ErrAnsweredBefore) {
@@ -793,6 +801,11 @@ func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if v.phase == askWaiting {
 		if key == "esc" {
+			if v.back != nil && v.back.waitsForRequest() { // asked in a request's place: back to its screen
+				m.backFromAsk(true)
+				m.status = tAskStopped.In(m.lang)
+				return m, m.readAgentsAnew() // (it may have been given up already)
+			}
 			if len(v.turns) > 0 { // going on: back to the turns kept (what comes back is dropped)
 				m.stopAsk()
 				v.phase, v.waitFetch, v.open, v.jump = askAnswered, false, len(v.turns)-1, true

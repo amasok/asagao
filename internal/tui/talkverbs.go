@@ -96,7 +96,8 @@ func (m *Model) askAgain() tea.Cmd {
 	v := &m.askView
 	t := v.target
 	t.chat = v.chatID
-	value := ""
+	value := v.draft
+	v.draft = ""
 	if tn := v.openTurn(); tn != nil && tn.err != nil && tn == &v.turns[len(v.turns)-1] {
 		value = tn.question
 	}
