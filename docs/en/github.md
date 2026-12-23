@@ -2,7 +2,7 @@
 
 asagao shows the review state of the GitHub pull requests (PRs) linked to Asana tasks and [local-only tasks](local.md) (`desk:`). It shows in the marks and detail of the TUI's list, the CLI's `task show` and `pr show`, and MCP's `get_task` and `get_pull_request_reviews` (group github; [Tool groups](mcp.md#tool-groups---tools)). To read the pairs of a PR and a task all at once, use the CLI's `pr links` and MCP's `list_pull_request_links`.
 
-- **PRs are read only.** asagao does not reply to reviews or merge. The only things asagao writes to GitHub are the fields of [Projects](#projects) Items, and the drafts and Issues made from local-only tasks.
+- **PRs are read only.** asagao does not reply to reviews or merge. The only things asagao writes to GitHub are the fields of [Projects](#projects) Items, the drafts and Issues made from local-only tasks, and [comments on Issues and PRs](#commenting-on-issues-and-prs).
 - **Nothing changes for those who do not use it.** If you are not logged in to GitHub and do not have `[github] token = "gh"`, asagao does not ask GitHub anything, and the screens and the CLI and MCP output are the same as before GitHub was used.
 
 ## Logging in
@@ -207,7 +207,7 @@ To the right of the "Pull requests" heading in the TUI's detail, the time it was
 
 ## Projects
 
-The Items (Issues, PRs, drafts) of GitHub Projects (v2) can be read side by side with Asana tasks. What asagao can change is only the Items' Project fields (Status, Iteration, date, number, text) ([Writing](#writing-changing-fields)). Change the title, state, assignees, labels, body and comments in GitHub.
+The Items (Issues, PRs, drafts) of GitHub Projects (v2) can be read side by side with Asana tasks. What asagao can change is only the Items' Project fields (Status, Iteration, date, number, text) ([Writing](#writing-changing-fields)). Issues and PRs can also be [commented on](#commenting-on-issues-and-prs). Change the title, state, assignees, labels, body and existing comments in GitHub.
 
 ### Settings
 
@@ -233,7 +233,7 @@ Besides the permissions for PRs, the following are needed.
 
 ### How to read them
 
-- TUI: the "◇ GitHub" part at the end of the sidebar ([the TUI's "GitHub Projects"](tui.md#github-projects)). List and board, the Item's detail, and search with `/`. Only the Item's fields can be changed (see "Where it can be used" in [Writing](#writing-changing-fields)).
+- TUI: the "◇ GitHub" part at the end of the sidebar ([the TUI's "GitHub Projects"](tui.md#github-projects)). List and board, the Item's detail, and search with `/`. Only the Item's fields can be changed (see "Where it can be used" in [Writing](#writing-changing-fields)), and `c` comments on an Issue or PR.
 - CLI: `asagao task list --where github`, `--project amasok/1`, `--group-by Status` (one level only; two levels, as for an Asana project, are an error), `asagao task show gh:PVTI_…`, `asagao project list`, `asagao project show amasok/1` ([the CLI's "GitHub Projects"](cli.md#github-projects)).
 - MCP: `where: "github"` in `list_tasks` and `search_tasks` (`"all"` is everything: Asana, local and GitHub), `get_task`, `list_projects`, `get_project` ([MCP's "GitHub Projects"](mcp.md#github-projects)).
 - An Item has the same row shape as an Asana task, with a `github` key holding the kind, repo, number, state, author, assignees, labels and field values. Of the Project's date fields, the first one named `期日`, `締め切り`, `Due`, `Due date` or `Deadline` is used as the due date (due date filters and sorting work).
@@ -324,10 +324,33 @@ GitHub has, apart from points, a limit on how fast you write (the secondary rate
 | Field changes | Up to 10 in one request, 60 a minute. What goes over is sent next time (it does not wait) |
 | One sync | Up to 20 write requests and 10 read requests (the reads before sending) |
 | Changing many at once | Up to 50, within one Project |
-| Things created (drafts, Issues) | 10 a minute, 100 an hour (counted across all processes). What goes over is sent next time |
-| MCP | Per server, 60 field changes and 10 `send_to_github` an hour (over that, refused without queuing). `retry` and `keep_local` of `resolve_outbox` on GitHub rows count toward the 60 if they are field changes, and toward the 10 if they create things |
+| Things created (drafts, Issues, comments) | 10 a minute, 100 an hour (counted across all processes). What goes over is sent next time |
+| MCP | Per server, 60 field changes, 10 `send_to_github` and 10 comments an hour (counted apart; over that, refused without queuing). `retry` and `keep_local` of `resolve_outbox` on GitHub rows count toward the number of their kind |
 
 When the limit is hit (403 or 429 for the secondary rate limit), sending rests for 60 seconds (or `Retry-After`, if given), doubling each time it is hit again, up to 15 minutes. Changes can still be queued while resting, and `asagao sync` says "GitHub's rate limit is reached, so sending pauses until 15:04".
+
+### Commenting on Issues and PRs
+
+You can comment from asagao on the Issues and PRs in the Projects you sync. The comment is written as you, the user logged in to GitHub.
+
+| Where | How | What you can comment on |
+|---|---|---|
+| TUI | `c` on the Item ([TUI](tui.md#github-projects)) | Issues and PRs in the Projects |
+| CLI | Check with `asagao comment add gh:PVTI_… "<text>" --dry-run`, then run it with the same arguments and without `--dry-run` within 10 minutes ([CLI](cli.md#github-projects)) | Of those, the ones in repositories of the setting `[github] repos` |
+| MCP | Call `add_comment` with `dry_run: true`, then with the `confirm` it returned ([MCP](mcp.md#commenting-on-github-issues-and-prs)) | The same |
+
+```sh
+asagao comment add gh:PVTI_lADOAbc "I can reproduce it" --dry-run   # where it goes, the whole text, who sees it
+asagao comment add gh:PVTI_lADOAbc "I can reproduce it"             # send with the same arguments
+```
+
+- **It cannot be taken back.** Everyone who can see the Issue or PR sees it, and those written as `@name` are notified. Edit or delete a sent comment in GitHub. Before it is sent, it can be cancelled among the changes not sent yet (`d` in the TUI's "Not sent", `asagao outbox discard`).
+- In the CLI, `--dry-run` comes first even when a person types it. One dry run is good for one comment; if the text or the destination changes, start again. `--confirm` is not used.
+- Drafts cannot be commented on (make it an Issue first). A comment is up to 60,000 characters; empty text, control characters and invisible characters are refused.
+- The right to change the Project is not needed. What is needed is the right to comment on that repository's Issues or PRs (for a classic PAT, `repo`, or `public_repo` for public repositories only; with `token = "gh"`, add it with `gh auth refresh -s repo` if it lacks it). Without it, only that comment fails, and field changes are still sent.
+- A comment written by an agent (the CLI's `cli:agent`, MCP) ends with a [signature](#marker-and-signature). The line of the setting `[write] agent_comment_footer` is not used.
+- When AI's writes need approval (`[write] approval = "required"`), an agent's comment is queued awaiting approval. The user sees where it goes and the whole text, and can rewrite the text before approving (not where it goes).
+- How it is sent, the limits and the resting are the same as for field changes. When it is not known whether it was sent, asagao looks in GitHub before sending again, so as not to write it twice ([When it is not known whether it was sent](#when-it-is-not-known-whether-it-was-sent)).
 
 ### Sending local-only tasks
 
@@ -350,9 +373,10 @@ A [local-only task](local.md) (`desk:`) can be made a draft in a Project, or an 
 
 #### Marker and signature
 
-- An invisible marker for matching, `<!-- asagao:send:<22 characters> -->`, is added at the end of the body. It does not show in GitHub's display, but it is visible on the edit screen. Removing it only hurts the matching when it is not known whether it was sent.
+- An invisible marker for matching, `<!-- asagao:send:<22 characters> -->`, is added at the end of the body of a draft or Issue, and of a comment. It does not show in GitHub's display, but it is visible on the edit screen. Removing it only hurts the matching when it is not known whether it was sent.
 - Even if the notes contain `<!-- asagao:send:`, it is removed before sending (so that the matching cannot be fooled). Control characters in the notes (except line breaks and tabs) and characters that change text direction are removed too.
 - When an agent (the CLI's `cli:agent`, MCP) sent it, ``— created by `mcp:claude-code` from asagao`` is added before the marker. In GitHub it looks as if you created it, so this lets others know it is an agent's. The name keeps only letters, digits and `._-`, is cut at 64 characters, and is put in a code span.
+- An agent cannot send text that would hide the signature. A code fence (```` ``` ````) or an HTML tag left open, an HTML comment, or a tag such as `<style>` is refused (in the notes, a subtask's name or a comment). Close the fence or the tag, or write it as code inside `` ` ``. What a person wrote, and text a person rewrote on the approval screen, are not refused.
 
 #### When it is not known whether it was sent
 
@@ -360,7 +384,8 @@ When no answer came to a create request (timeout, lost connection, 5xx), asagao 
 
 - Draft: it looks through the Project's Items from the end for your draft with the marker.
 - Issue: it looks through your Issues in that repository, newest first, for one with the marker. When it gets to ones older than 2 minutes before the time it was sent (by GitHub's clock), it has looked through all.
-- Found: that is taken as the one sent. If there are two or more with the same marker, the oldest is taken, and you are told to delete the others in GitHub (in `warnings` of `asagao sync`, the CLI and MCP).
+- Comment: it looks through your comments on that Issue or PR, newest first, for one with the marker.
+- Found: that is taken as the one sent. If there are two or more with the same marker, the oldest is taken. For drafts and Issues, you are told to delete the others in GitHub (in `warnings` of `asagao sync`, the CLI and MCP); for comments, you are not told.
 - Not found: if 1 minute has passed since it was last sent, it is created again.
 - Could not look through all: the next sync continues looking from where it stopped.
 - A task that came back to local without knowing the result (the TUI's "may be on GitHub", `maybe_on_github` in `--json`) can be sent again only to the same Project as before (the same repository for an Issue), and is looked for before sending. It cannot be sent to other destinations or to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).
@@ -370,7 +395,8 @@ When no answer came to a create request (timeout, lost connection, 5xx), asagao 
 - MCP's `send_to_github` (group github) needs the confirm token (`confirm`) returned by first calling it with `dry_run: true` (it expires in 10 minutes, is gone once used, and cannot be used if what is sent changes). Up to 10 times an hour per server. [MCP](mcp.md#send_to_github).
 - When an agent runs the CLI (`cli:agent`), it is refused unless `--dry-run` with the same arguments was run within the last 10 minutes (one dry run can be used for one send). [Using asagao from AI agents](agents.md#sending-to-github).
 - The CLI's dry-run rule is to prevent an agent's mistakes, not a protection (whether the writer is `cli:agent` is decided by environment variables such as `CLAUDECODE`, so removing them lifts it).
-- In both, what checks whether to send is Claude Code's permission prompt (asked every time). Do not put `send_to_github` or `asagao task send` in the allow list. `asagao hook allow-local-only` does not allow `send_to_github` either.
+- Comments (`add_comment` and `asagao comment add` with a `gh:` id) need a dry run first too ([Commenting on Issues and PRs](#commenting-on-issues-and-prs)).
+- In all of them, what checks whether to send is Claude Code's permission prompt (asked every time). Do not put `send_to_github`, `add_comment`, `asagao task send` or `asagao comment add` in the allow list. `asagao hook allow-local-only` does not allow calls that write to GitHub either.
 
 ### What was checked on real GitHub
 

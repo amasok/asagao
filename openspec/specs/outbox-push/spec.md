@@ -2,7 +2,7 @@
 
 ## Purpose
 
-ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、利用者による解決を書く。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/store` (outbox.go、outbox_send.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)。
+ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、利用者による解決、選んだ変更と先に要るものだけを送ること (Issue #331) を書く。GitHub に固有の送り方は github-write が扱う。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/store` (outbox.go、outbox_send.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)、`internal/domain/outbox/needs.go`・`internal/app/sendonly.go` (選んだものだけ送る)。
 
 ## Requirements
 
@@ -745,6 +745,46 @@ outbox に積む共通の入口 (`saveOp`・`savePayload`) は、操作の `task
 #### Scenario: ローカルのタスクの送り
 - **WHEN** `send_to_asana` で手元の値付きのタスクを送り、Asana が名指しの 400 で答える
 - **THEN** フィールドだけを外して作ることはせず、今どおり手元に戻す
+
+### Requirement: 選んだ変更と前提だけを送る
+asagao は、TUI の「未送信」のタブの `a` と CLI の `outbox send <id>` で、選んだ送る前の変更と、その前提だけを、outbox の順に送れなければならない (MUST)。残りは未送信のまま残り、次の同期で送る。前提は、送るロックを取ったあとの outbox から決める。送れたと知らせるのは、選んだ変更が相手に届いて済んだときだけにし、残ったときと、届かずに捨てたときは理由を出す。MCP には出さない。
+根拠: Issue #331 (design-331.md)
+
+#### Scenario: 作ったばかりのタスクのコメントだけを送る
+- **WHEN** オフラインで作ったタスク A とそのコメント、別のタスク B の期日の変更が未送信で、A のコメントを選んで `a` を押す
+- **THEN** A の作成とコメントがこの順に届き、B の期日は届かず未送信に残る
+
+#### Scenario: 送っている間に積まれた変更
+- **WHEN** 1 件だけ Asana に送っている間に、ほかのプロセスが新しい変更を積んでロックを取れない
+- **THEN** その変更と前提も続けて送り、初めからあった関係の無い変更は残る
+
+#### Scenario: 途中で切れる
+- **WHEN** 前提を送ったあとで接続が切れ、選んだ変更が残る
+- **THEN** 選んだ変更は送れなかったと理由付きで出て、CLI の終了コードは 0 以外になる
+
+### Requirement: 1 件だけ送るときの前提
+順を入れ替えても安全だと決めた種類 (項目の変更・コメント・添付・フォロワー・作業時間・タスクの作成) の前提は、同じ相手への前の変更と、名指しするものを作る・付ける変更と、前の複製とし、ほかの種類と知らない種類の前提は、それより前の Asana の変更の全部とする (MUST)。前提の前提と、同じ承認の変更も入れる。前提に、競合・失敗・承認待ちのタスクの作成か、入れ替えると危ない種類の変更があれば、何も送らずに、先に片付けるものを出す。そのような前提が送っている最中に届かなかったら、残りを送らない。
+根拠: Issue #331 (design-331.md 2・3 章)
+
+#### Scenario: 前提が送っている最中に断られる
+- **WHEN** 子 C を親 P の外へ出す変更と P の削除が未送信で、P の削除だけを選んで送り、偽の Asana が C の変更を 403 か 404 で断る
+- **THEN** P の削除は届かない
+
+#### Scenario: 複製のあとの変更だけを送る
+- **WHEN** タスク T の複製と、そのあとの T の期日の変更が未送信で、期日の変更だけを選んで送る
+- **THEN** 複製が先に届いてから、期日の変更が届く
+
+#### Scenario: 子を外へ出してから親を消した
+- **WHEN** 子 C を親 P の外へ出す変更と、P の削除が未送信で、P の削除だけを選んで送る
+- **THEN** C の親の変更が先に届いてから P が消え、C は Asana に残る
+
+#### Scenario: 子を外へ出す変更が失敗している
+- **WHEN** 子 C を親 P の外へ出す変更が失敗していて、P の削除だけを選んで送る
+- **THEN** 何も届かず、先に片付ける変更の名前が出る
+
+#### Scenario: 前提の作成が失敗している
+- **WHEN** 作成が失敗しているタスクの期日の変更を選んで送る
+- **THEN** 何も届かず、先に片付ける変更の名前が出る
 
 ## 未確認
 

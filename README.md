@@ -19,13 +19,13 @@
 ## Features
 
 - **Fast, and readable offline.** Asana is synced to a local SQLite cache; lists and searches are read from it.
-- **Writable offline.** Completing, creating, commenting and other changes are queued and sent on the next sync. When Asana changed the same thing meanwhile, you are shown the conflict and choose.
+- **Writable offline.** Completing, creating, commenting and other changes are queued and sent on the next sync. When Asana changed the same thing meanwhile, you are shown the conflict and choose. You can send just the urgent ones first.
 - **Three ways in.** A keyboard-driven TUI (list, board, timeline and calendar), a CLI for scripts and `--json`, and an MCP server for Claude Code and other agents (see the table below).
 - **Works with AI agents.** `.asana.json` ties a repository to a project; `--dry-run` shows what a change would do before it is made.
-- **Local-only tasks.** An agent's working notes and drafts can live in a local project (`⌂`) that is never sent to Asana, so Asana stays tidy and nobody is notified. Send them to Asana when they are ready.
+- **Local-only tasks.** An agent's working notes and drafts can live in a local project (`⌂`) that is never sent to Asana, so Asana stays tidy and nobody is notified. Send them to Asana when they are ready: you are told first if they have a word you chose to watch for. What an AI rewrote can be put back.
 - **Append to custom fields, and confirm before writing** (#165). Add a PR URL to a text field without overwriting what others added, and see the before and after first.
 - **Redact people's names** (#169). `--redact` (CLI) and `redact` (MCP) take people's names and gids out of the JSON before it is shared.
-- **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167).
+- **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167). You can comment on a Project's issues and PRs too.
 - **Ask an agent about a task** (#173) from the TUI (`@`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
 - **Edit in your editor.** Task descriptions are written in Markdown in `$EDITOR` and converted to Asana's rich text. Images are shown in the terminal where it can.
 - **English and Japanese.** The TUI, the CLI and MCP follow the locale (Japanese when `LANG` starts with `ja`, English otherwise), or `[ui] language` in the config file and `ASAGAO_LANG` ([Display language](docs/en/setup.md#display-language)). CLI help and the descriptions of MCP's tools are in English.

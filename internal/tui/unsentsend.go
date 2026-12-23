@@ -16,8 +16,8 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// Sending the change under the cursor, or the marked ones, alone (Issue #331, openspec/
-// changes/tui-leftovers/design-331.md 4 章): what must go before them is shown under the
+// Sending the change under the cursor, or the marked ones, alone (Issue #331,
+// openspec/changes/archive/2026-12-23-tui-leftovers/design-331.md 4 章): what must go before them is shown under the
 // list before a is pressed, and what became of them is said after it.
 
 // unsentSend is the state of it.

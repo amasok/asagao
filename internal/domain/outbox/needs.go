@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 )
 
-// Sending some changes alone (Issue #331, openspec/changes/tui-leftovers/design-331.md 2 章):
+// Sending some changes alone (Issue #331, openspec/changes/archive/2026-12-23-tui-leftovers/design-331.md 2 章):
 // what must be sent before them. Only the kinds known to be safe out of their order need
 // less than everything queued before them; a kind not listed here, or not known, needs it
 // all: a dependency nobody thought of must not lose data.
