@@ -38,6 +38,9 @@ func (p *countingProvider) Place() gid.Place { return gid.PlaceGitHub }
 func (p *countingProvider) Push(context.Context) (readmodel.PushResult, error) {
 	return readmodel.PushResult{}, nil
 }
+func (p *countingProvider) PushOnly(context.Context, []int64) (readmodel.SendOnly, error) {
+	return readmodel.SendOnly{}, nil
+}
 func (p *countingProvider) Sync(context.Context, readmodel.SyncOptions) (readmodel.SyncResult, error) {
 	return readmodel.SyncResult{}, nil
 }

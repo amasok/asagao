@@ -8,7 +8,7 @@ Features you can use from any of the TUI, the CLI and MCP. Custom types, time tr
 | [Time tracking](#time-tracking) | Paid (from Advanced) | `space t h` | `time` | `*_time_entry` |
 | [Templates](#templates) | Depends on the plan | `space t n` / `space p n` / `space p d` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [Saved searches](#saved-searches) | Any | `f` | `searches` | `list_saved_searches` / `run_saved_search` |
-| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `delete_view` (group view; [Tool groups](mcp.md#tool-groups---tools)) / `list_tasks`' `view` |
+| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `rename_view` / `delete_view` (group view; [Tool groups](mcp.md#tool-groups---tools)) / `list_tasks`' `view` |
 
 ## Custom types
 
@@ -75,7 +75,7 @@ asagao searches rm this-week
 
 ## Named views of a project
 
-For each Asana project and [local project](#views-of-a-local-project), save a set of the mode, status, tags, custom fields, assignees, grouping, which tasks to show (Asana's, the local-only ones, or both) and what a row shows (its columns) under a name. The TUI shows them as tabs under the project's heading; the CLI and MCP save, list and delete them, and list the tasks a view shows. They are saved in `~/.config/asagao/views.toml`.
+For each Asana project and [local project](#views-of-a-local-project), save a set of the mode, status, tags, custom fields, assignees, grouping, which tasks to show (Asana's, the local-only ones, or both) and what a row shows (its columns) under a name. The TUI shows them as tabs under the project's heading; the CLI and MCP save, list, rename and delete them, and list the tasks a view shows. They are saved in `~/.config/asagao/views.toml`.
 
 ```sh
 asagao views save by-assignee --project Home --group-by assignee,Priority
@@ -85,6 +85,7 @@ asagao views save notes --project Home --mode board --where local       # the lo
 asagao views save today --project Home --status due_week --assignee me --column tags --column field:Estimate
 asagao views list --project Home                     # the list (--json too)
 asagao task list --project Home --view by-assignee   # the tasks a view shows
+asagao views rename by-assignee people --project Home   # only the name changes
 asagao views rm urgent --project Home
 ```
 
@@ -120,10 +121,11 @@ columns = ["tags", "field:1209876543211"]   # no assignee, no due date
 - The keys are `project` (the Asana project's gid, or a local project's: `desk:` and 16 hex digits), `name`, `mode` (`list`, `board`, `timeline`, `calendar`), `status` (`open`, `due_week`, `overdue`, `completed`, `all`), `tags`, `tag_match` (`any`, `all`), `fields` (`"<field gid>=<value>"` or `"<field gid>"`), `assignees` (`"me"` or people's gids), `group_by` (up to two of `assignee` and `field:<gid>` joined by `,`; empty for sections), `where` (`all`, `local`, `asana`) and `columns` (below). The defaults (`list`, `open`, `any`, `all`, empty) are not written.
 - Saving checks the names of tags, fields and people against the cache and writes their gids (so a rename does not break a view). A file written by hand may use names.
 - A name is at most 40 characters, and a project has at most 20 views (500 in the file, 16KB a view, 1MiB the file). A project cannot have two views of the same name; `--force` (MCP: `overwrite: true`) overwrites.
+- Rename a view with the CLI's `views rename` or MCP's `rename_view`. What it sets and its tab's number stay. A name another view of the project has is refused.
 - Names and columns cannot contain control or invisible characters (format characters such as a zero-width space). The zero-width joiner of an emoji (a family emoji, say) is allowed, but a flag made with tag characters (England's flag, say) is not. A view saved by an earlier version with invisible characters in its name is still read and can be removed.
 - It is a separate file from the saved searches (`searches.toml`), with another role: a saved search filters across projects, a view is how one project is shown.
 - Unreadable content or an unknown key is an error, and the file is not rewritten. Saving rewrites the file, so comments written by hand are lost.
-- A view to be overwritten or deleted through the CLI (`views save --force`, `views rm`) or MCP (`save_view` with `overwrite: true`, `delete_view`) is kept first, a line each, in `~/.local/share/asagao/backups/views-kept.jsonl` ([where things are](setup.md)). Both write a line of `place` `local` and `target` `kind` `view` in the record of the writes (`[audit] file`).
+- A view to be overwritten or deleted through the CLI (`views save --force`, `views rm`) or MCP (`save_view` with `overwrite: true`, `delete_view`) is kept first, a line each, in `~/.local/share/asagao/backups/views-kept.jsonl` ([where things are](setup.md)). Renaming keeps nothing there (only the name changes). Both the CLI and MCP write, on every save, rename and delete, a line of `place` `local` and `target` `kind` `view` in the record of the writes (`[audit] file`).
 - `where` is which tasks the view shows: `all` (also when it is missing) Asana's tasks and the local-only tasks placed in the project, `local` the local-only ones, `asana` Asana's. `github` cannot be used (a GitHub Project cannot have views). An older file without `where` is read as it is, as `all`.
 - A file with a view that has `where` is an error ("unknown key") for an asagao from before `where`; the file is not rewritten. If an older MCP server is still running, restart it.
 - `columns` is what the TUI's cards and list rows show, in the order shown: `assignee`, `due` (the due date), `tags` and `field:<field gid>` (a custom field; a hand-written file may give `field:<name>`, and the CLI and MCP save the gid). `["none"]` shows none of them (`none` goes alone). A view without `columns` does not choose: the project's choice is used. At most 33 columns (30 fields), each at most 120 bytes, none given twice.

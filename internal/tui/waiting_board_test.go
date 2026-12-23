@@ -208,6 +208,9 @@ var waitingBoards = map[string]func(h *harness){
 	"6-3-unsent-drop": func(h *harness) { h.openTab(sectionUnsent); h.key("d") },
 	"6-3-unsent-edit": func(h *harness) { h.openTab(sectionUnsent); h.key("e") },
 	"6-3-unsent-all":  func(h *harness) { h.openTab(sectionUnsent); h.key("*", "a") },
+	// a on one not sent yet, alone or with what must go before it (design-331.md 4 章)
+	"6-3-unsent-one":   func(h *harness) { h.onUnsent("form") },
+	"6-3-unsent-first": func(h *harness) { h.onUnsent(h.queueNeeding()); h.key("j") },
 }
 
 // tableOn puts the cursor of the table on the row of field f.

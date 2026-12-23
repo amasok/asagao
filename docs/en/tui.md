@@ -212,7 +212,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `Moving house  12` | An Asana project. The number on the right is the incomplete tasks in the cache |
 | `Favorites`, team names (dim headings) | Favorite projects / projects by team |
 | `◌` | A project whose tasks are not fetched yet ([A project's tasks are fetched when you open it](sync.md#a-projects-tasks-are-fetched-when-you-open-it)) |
-| `◇ GitHub` (a heading) | [GitHub Projects](#github-projects) from here down (only Item fields can be changed). When they cannot be fetched, the reason is on the right (red) |
+| `◇ GitHub` (a heading) | [GitHub Projects](#github-projects) from here down (only Item fields can be changed, and Issues and PRs can be commented on). When they cannot be fetched, the reason is on the right (red) |
 | `◇ amasok/1 asagao  12` | A GitHub Project. The number on the right is the Items not closed. Closed Projects have dim names |
 | `◇ my-org/7 not found` (red), `SSO needed`, `no access` | A Project that could not be fetched. Selecting it shows the reason and what to do |
 
@@ -297,7 +297,7 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 |---|---|
 | `⌂ Work notes` (blue), and how many tasks on the right | A local project. The same in the list, board, timeline, calendar and the single pane at narrow widths |
 | `⌂ Local activity` (blue) | The list of changes to local data |
-| The layout and the order (right, dim) | How the list is shown now. For a GitHub Project, when it was last fetched |
+| The layout and the order (right, dim) | How the list is shown now, such as `List · manual order`. A project grouped by section is in manual order, My Tasks `by due date`. For a GitHub Project, when it was last fetched |
 | `3 marked` | The marks for bulk actions. The right pane lists them and the keys that act on them |
 | `6 ⌂2`, `2 ⌂1` (right of a board column's title) | The total, and of those, the local tasks placed in the Asana project (`⌂2`). Counts what the list shows (subtasks excluded) |
 
@@ -311,7 +311,7 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 | `⌂ Local only — not sent to Asana` (blue) | A local task. Below it, "Created by" and "Last changed by" (`AI claude`, `You`, `CLI`, and the time) |
 | `⇡ Sending to Asana: …` | Being sent. It cannot be changed until sending is done |
 | "The result of the last send is unknown, so …" | Checking whether it is in Asana (it is sent after checking) |
-| `◇ GitHub Item — its fields can be changed` (purple) | A GitHub Project Item (`— read only` without the right to change it). `[outside]` (light red) is an Issue, PR or comment by an outside person. To the right of `Body`, when the detail was fetched, or why it cannot be (red) |
+| `◇ GitHub Item — its fields can be changed` (purple) | A GitHub Project Item (`— read only` without the right to change it). On an Issue or PR it also says that `c` comments on it. `[outside]` (light red) is an Issue, PR or comment by an outside person. To the right of `Body`, when the detail was fetched, or why it cannot be (red) |
 | `⌂ Local subtasks — not sent to Asana 2/4`, `⌂ Local thread — not sent to Asana 5 posts` (blue) | Local things attached to an Asana task. All of it is in the tab "⌂ Local". On tasks with things attached, the headings of the Asana parts get `(Asana)` |
 | `♥ 2` / `♡ none` | The number of likes / no one has liked it yet |
 | `Pull requests (2)` and `GitHub · 3 minutes ago` on the right | The part for linked PRs. On the right, when they were fetched, or why they cannot be (red). `(linked by AI)` is a link made by MCP or the CLI; `An outsider's PR (@name)` (light red) is one made by an outside person |
@@ -345,11 +345,11 @@ The keys are **verbs**. On every screen the same verb is the same key, and it ac
 |---|---|---|
 | `a` | Add | `enter` adds and goes on, as many as you like. `tab` in the window chooses a task, a subtask or ⌂ local |
 | `e` | Edit | The name and description in your editor. On a heading its name, on a message its text, in the sidebar the overview or a status |
-| `c` | Comment | `tab` chooses "Send to Asana" or "Keep in ⌂ Local". `ctrl+e` opens your editor for a long one |
+| `c` | Comment | `tab` chooses "Send to Asana" or "Keep in ⌂ Local". `ctrl+e` opens your editor for a long one. GitHub Issues and PRs too ([GitHub Projects](#github-projects)) |
 | `x` | Done | A task complete / incomplete; in the inbox, read; in the local activity, seen; awaiting reply, no reply needed |
 | `d` | Delete | Always asks first. On what is waiting, "discard" |
 | `s` | Set | Choose the field in a window. `s s` due date, `s a` assignee, `s t` tags, `s b` start date, `s m` section, `1` and up custom fields, `s w` followers, `s l` like, `s k` type |
-| `m` | Move | `m m` section, `m p` project, `m o` parent task, `m u` send up to Asana, `m g` send to a GitHub Project, `m l` copy to local |
+| `m` | Move | `m j` / `m k` down / up ([Moving a task up and down](#moving-a-task-up-and-down)), `m m` section, `m p` project, `m o` parent task, `m u` send up to Asana, `m g` send to a GitHub Project, `m l` copy to local |
 | `V` / `*` | Mark | `*` marks all shown. `V` on a heading marks all in it. With marks, `s` `m` `x` `d` `@` `o` act on all of them ([Bulk actions](#bulk-actions)) |
 
 ### Look
@@ -1169,6 +1169,7 @@ With marks, the keys you use on one task act on all of them. There are no keys t
 |---|---|
 | `m` | To another section (`m m`; when grouped by assignee and the like, change that value) |
 | `p` | To another project (an Asana task is added to or removed from projects, a local task goes to a local project) |
+| `j` / `k` | Down / up here ([Moving a task up and down](#moving-a-task-up-and-down)) |
 | `o` | Change the parent |
 | `u` | Send to Asana (local tasks only) |
 | `g` | Send to a GitHub Project (local tasks only) |
@@ -1185,7 +1186,7 @@ What cannot be used is dim, with the reason. `u` and `g` work on one task at a t
 | An Asana task | Fetch it from Asana again (when online) → "Copy it here?" | Cancel / Copy it here (keep it in Asana) / Move it here (delete it from Asana) / ⌂ List in a local project |
 | A reference's row in a local project | "Copy it here?" (no move) | Cancel / Copy it here / ⌂ List in a local project / ⇢ Take it off this project |
 
-- The send confirmation shows the destination, how many people see it, the number of subtasks sent along (for a project, the number of tasks), the number of comments that stay local, and "Once sent, the Asana members see it, and it leaves here." "Send it with its N comments" can be chosen only when there are comments. "Edit, then send" (`e`) opens the editor and comes back to the same confirmation (saving alone does not send it).
+- The send confirmation shows the destination, how many people see it, the number of subtasks sent along (for a project, the number of tasks), the number of comments that stay local, and "Once sent, the Asana members see it, and it leaves here." "Send it with its N comments" can be chosen only when there are comments. When what is sent has a word of the setting `[local] send_warn_words`, a red line such as `! "internal" is in the notes; 1 more word` is shown (it only tells you; [Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)). "Edit, then send" (`e`) opens the editor and comes back to the same confirmation (saving alone does not send it).
 - If the task is a milestone, "◆ It is sent as a milestone." is shown; if some subtasks are milestones, "Its 3 subtasks are sent too (milestones: 1)." The type is kept in Asana.
 - Local custom field values that are not sent (the destination does not have them, the options cannot be used and so on) are shown under "Local values not sent (kept in the notes)", and subtasks' values as "The local values of N subtasks are not sent but kept in their notes." Choosing "Send the values too (put the subtasks in "X" too)" adds the subtasks to that project too and sends the values.
 - When the terminal is not tall enough, the confirmation's explanation is cut with "…", and the choices are kept.
@@ -1212,6 +1213,32 @@ What cannot be used is dim, with the reason. `u` and `g` work on one task at a t
 - As soon as it is sent, the local row becomes `⇡ … → ◇ owner/number`, and a temporary Item with `⇡` shows in the Project's list and board. Once sent, it leaves local. While it is being sent, the local task cannot be changed.
 - A task that came back without knowing the result of sending shows "may be on GitHub". Sending it again to the same Project as before searches GitHub before sending.
 - Deleting a local task or project (`d`) shows "Delete it?", what will be removed (""Work notes" and 12 tasks"), and "It is not in Asana. What is deleted can be put back from "⌂ Local activity"". It cannot be deleted when it includes tasks being sent.
+
+#### Moving a task up and down
+
+In a list grouped by section, and on a board whose columns are sections, you can change the order of the tasks. `m j` moves the task down one, `m k` up one, and you are then moving it (`↕` at the start of the row).
+
+| Key | Action |
+|---|---|
+| `j` / `k` (`↓` / `↑`) | Keep moving it down / up, one at a time |
+| `enter` | Leave it there |
+| `esc` | Put it back where it was |
+
+- Until you settle it, only the screen changes and nothing is written. An Asana task moves in Asana's order, a local task in the local order.
+- It moves within its section, one task at a time. To another section, use `m m`.
+- When it cannot be used, its row in the window of `m` is dim, with the reason.
+
+| Where it cannot be used | What to do |
+|---|---|
+| Grouped by assignee and the like, or on two levels | Group by section again with `v g` |
+| My Tasks | Change the order in Asana |
+| While searching or narrowed (by tag, assignee, due date, local only and so on) | Stop narrowing (switching between incomplete and all tasks is fine) |
+| In the detail, the tabs of `!`, the timeline | Move it in its project's list |
+| The calendar | `m` moves the task to another day there. Move it in its project's list |
+| Subtasks, Asana tasks listed by reference, GitHub Items | They cannot be moved |
+
+- Tasks whose place is not known yet are at the end of the list. They cannot be moved until a sync, and no task can be moved below them.
+- If the order changes while you are moving (by a sync, for example), "The order changed meanwhile, so it was not moved" is shown and nothing is written. Move it again.
 
 #### Local projects
 
@@ -1385,7 +1412,8 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 
 | Key | Action |
 |---|---|
-| `a` | Go on: a conflict sends your value (`y` confirms), a failure is sent again, and before sending, everything unsent is sent now |
+| `a` | Go on: a conflict sends your value (`y` confirms), a failure is sent again, and before sending, that one change (or the marked ones) is sent now |
+| `r` | Send everything not sent yet (a sync) |
 | `e` | Fix the value and send it (a change of one field, or a comment's text. Cancel other changes and make them again) |
 | `d` | Drop: a conflict keeps Asana's value (GitHub's on a GitHub row), others are cancelled (`y` confirms) |
 | `V` / `*` | Mark / mark all. `a` and `d` list all that is marked and ask before acting |
@@ -1396,7 +1424,13 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 
 The bottom line shows only the keys that work on the chosen change.
 
-Changes to the fields of GitHub Items are in the same list, with `◇` before the name. The keys are the same as on Asana's rows, and a row sent on with `a` goes to GitHub at once. While sending to GitHub is stopped (no right to write, resting at a limit, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
+Sending just one with `a` works like this.
+
+- What must go before it (creating its task, for example) is sent with it, and is shown under "Sent first" in the pane below. If that is in conflict, failed or awaiting approval, nothing is sent, and you are told what to settle first.
+- At the end, the bottom line says how many were sent, how many went with them, and how many are left.
+- **It does not hold the others back.** What was not sent goes with the next sync. Cancel a change you do not want to send with `d`.
+
+Changes to the fields of GitHub Items, and comments on GitHub, are in the same list, with `◇` before the name. The keys are the same as on Asana's rows, and a row sent on with `a` goes to GitHub at once. While sending to GitHub is stopped (no right to write, resting at a limit, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
 
 Sending a local task to Asana lists it as "Create task "…"". Discarding it with `d` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
 
@@ -1660,7 +1694,7 @@ Opened with `space g g` (goals) / `space g f` (portfolios). They are read-only.
 
 #### GitHub Projects
 
-Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These are the [GitHub Projects (v2)](github.md#projects) written in `[github] projects` of `config.toml`; asagao can change only Item fields (Status, Iteration, dates, numbers, text). When no Project is written, or GitHub is not in use, the whole part is not shown.
+Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These are the [GitHub Projects (v2)](github.md#projects) written in `[github] projects` of `config.toml`; asagao can change only Item fields (Status, Iteration, dates, numbers, text), and can comment on Issues and PRs. When no Project is written, or GitHub is not in use, the whole part is not shown.
 
 ```
  ◇ amasok/1 asagao · by Status (4)
@@ -1683,7 +1717,11 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
   - In the detail, move to a field's row (`—` for those without a value) with `j` / `k`, and change it with `enter`. Single select and Iteration are chosen from a list (`current` on the current value, and "Clear the value" last; for Iterations, the current and next first, and finished ones at the end); dates, numbers and text use an input on the bottom line (empty clears it).
   - When grouped by a single-select or Iteration field, `m m` chooses the value from a list ("Not set" clears it).
   - `s` chooses a field, then a value. On Items marked with `V` and `*`, it lists what changes, before and after, and asks. Marked Items must be in one Project, up to 50.
-- The title, state, assignees, labels, body and comments cannot be changed. Other writing actions (`x`, `e`, `c`, `a`, `d`, `@` and so on), filtering by tag or field, and `m` when not grouped are not shown in the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
+- **You can comment on Issues and PRs** (`c` in the list, on the board and in the detail; [Commenting on Issues and PRs](github.md#commenting-on-issues-and-prs)).
+  - The top of the window shows where it goes (`GitHub  acme/web#12`). `enter` sends it, `shift+enter` breaks the line, `esc` cancels. **There is no confirmation.** Everyone who can see the Issue or PR sees it, and those you write as `@name` are notified.
+  - Until it is sent, it is at the end of the detail's conversation and in the tab "Not sent" of `!`, where `d` cancels it. Once sent, edit or delete it in GitHub.
+  - Even with marks, it goes only to the one at the cursor. Drafts cannot be commented on.
+- The title, state, assignees, labels, body and existing comments cannot be changed. Other writing actions (`x`, `e`, `a`, `d`, `@` and so on), filtering by tag or field, and `m` when not grouped are not shown in the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
 - Without the right to change the Project (GitHub answered `viewerCanUpdate` as false), the detail's heading becomes "— read only (no right to change it; o opens GitHub)", and neither fields nor marks can be changed.
 - Projects that could not be fetched (`not found`, `SSO needed`, `no access`) show the reason and what to do instead of the list ([When Projects cannot be fetched](github.md#when-projects-cannot-be-fetched)).
 - Items show in `/` search too (with `◇ amasok/1` after the name). `enter` opens the detail.
@@ -1700,19 +1738,23 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
 |---|---|
 | First line | The name of the task or project. A change by AI you have not seen has "New" on the right |
 | Second line | Who (`You`, `CLI`, `AI claude`, `System` and so on), when, and what they did (added, changed, completed, commented, deleted, sent and so on) |
-| The right pane, "What changed" | A message's text; for a changed field, its value now (the earlier text is not kept); for what was deleted, whether it can be put back |
+| The right pane, "What changed" | A message's text; for a changed field, its value before and now (`Due date  12/20 → 12/25`; a long text on `was:` and `now:`); for what was deleted, whether it can be put back |
 
 | Key | Action |
 |---|---|
 | `enter` | Open the task or project (for a task sent to Asana, the Asana task) |
 | `c` | Reply (on a row with a conversation) |
-| `e` | Put back what was deleted (after asking; with the same gid, in its project, or in "Work notes" when that is gone). Only on a row that deleted something |
+| `e` | Put back (after asking). On a row that deleted something, what was deleted, with the same gid, in its project (or in "Work notes" when that is gone). On a row that changed fields, the values from before the change |
 | `x` | Mark this row and the older ones seen |
 | `f` | By whom (all, AI, you), only new ones. It goes back to all when you open another place |
 | `v l` | One line each |
 | `[` / `]` | To the previous / next date's heading |
 
 - Opening it does not mark anything seen. The count in the sidebar stays until you press `x`.
+- What can be put back to its earlier value: a local task's name, completion, due date, start date, assignee and description, and the text of a message you wrote in the TUI.
+  - A field that changed again since is left as it is (the question says so). Put back the newer changes first to reach the older values.
+  - Putting back is a change in the list too, so it can be put back in turn.
+  - Rows whose earlier value was not kept (changes from before this feature, very long texts, old changes) and rows of tasks sent to Asana cannot be put back ([Undoing a change](local.md#undoing-a-change)).
 - Trying to restore something already restored says it has been restored already.
 
 #### When you do not know the key

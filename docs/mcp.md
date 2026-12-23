@@ -156,7 +156,7 @@ tools = ["core", "view"]
 | `set_parent` | 親タスクを付け替える / 親から外す（ローカルのタスクはローカルのタスクどうしだけ） |
 | `write_batch` | `create_task`・`update_task`・`add_comment`・`set_parent`・`move_task` を 1〜50 件まとめて渡す。承認が要るときは全部で 1 つの承認になり、`reason`（承認してほしい理由）を付けられる。`update_task` ではテキストの欄への追記もできる（[まとめて承認を頼む](#まとめて承認を頼むwrite_batch)） |
 | `delete_task` | タスクをサブタスクごと削除（`dry_run` で消えるものを確かめられる）。ローカルのタスクはすぐ消え、利用者が TUI から戻せる |
-| `add_comment` | コメント（マークダウン）。Asana のタスクにローカルの会話があれば、`note` で `add_local_comment` を案内する。`dry_run` で送る本文・リンク・メンションと確認札を返し、`confirm` で確かめた中身のときだけ書く。設定 `[write] agent_comment_footer` があれば、末尾にその 1 行を付ける（[設定](setup.md#ai-のコメントの末尾に-1-行を付ける任意)） |
+| `add_comment` | コメント（マークダウン）。Asana のタスクにローカルの会話があれば、`note` で `add_local_comment` を案内する。`dry_run` で送る本文・リンク・メンションと確認札を返し、`confirm` で確かめた中身のときだけ書く。設定 `[write] agent_comment_footer` があれば、末尾にその 1 行を付ける（[設定](setup.md#ai-のコメントの末尾に-1-行を付ける任意)）。GitHub の Issue と PR にも書ける（いつも `dry_run` が先。[下の説明](#github-の-issue-と-pr-にコメントする)） |
 | `add_local_comment` | Asana のタスクのローカルの会話に書く（Asana に送らず、だれにも通知しない。[ローカルのサブタスクと会話](#asana-のタスクに付けるローカルのサブタスクと会話)） |
 | `apply_agent_chat_proposals` | 保存した会話の回の答えの案を、ローカルのサブタスク・メモとして作る（`chat`・`turn`・`pick` は案の番号 1〜10 個・`dry_run`）。利用者が選んでからだけ呼ぶ。置けない案が 1 つでもあれば何も作らない。Asana には送らない（[会話を読む・続ける](#会話を読む続ける)） |
 | `send_comment_to_asana` | ローカルの会話の自分の発言を、その Asana のタスクのコメントとして送る。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_comment_to_asana)） |
@@ -244,13 +244,13 @@ tools = ["core", "view"]
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
 - Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）と、積まれた変更を捨てる `resolve_outbox` の `discard`・`keep_remote` を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らないpull-only)）。`--tools` で出していない組の道具を断ったときは、`reason.code` が `tool_not_listed` の行です（[道具の組](#道具の組tools)）。承認必須のときに `resolve_outbox` を断ったときも `refused` の行を書きます。
-- `save_view`・`delete_view` は、保存・削除したときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。`--allow-write` で許していないときも含め、断ったときの行は書きません。
+- `save_view`・`rename_view`・`delete_view` は、保存・名前の変更・削除をしたときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。`--allow-write` で許していないときも含め、断ったときの行は書きません。
 
 ### 承認待ち（`[write] approval`）
 
 設定 `[write] approval = "required"` か `asagao mcp --require-approval`（か `ASAGAO_REQUIRE_APPROVAL`）のとき（[セットアップ](setup.md#ai-の書き込みを承認してから送る任意)）、Asana と GitHub に書く道具は送らずに承認待ちに積み、`sent: false`・`awaiting_approval: true`・`approval_id`・`fingerprint`（指紋の先頭 12 桁）・`lane`（レーンがあるとき）と、同じ書き込みを繰り返さず `get_approval` で確かめるよう求める `note` を返します。`confirm`・`dry_run` で飛ばせません。利用者が TUI で承認したものだけが送られます（[承認待ち](tui.md#承認待ち)）。どの引数でも断られる 4 つ（`resolve_outbox`・`create_task_from_template`・`create_project_from_template`・`duplicate_project`）は、起動のときに承認必須なら一覧に出さず（`--tools all` でも）、名前で呼ばれたら今までと同じ断りを返します（起動の後に承認必須が外れていたら、起動し直すと出ることを足します）。すぐ Asana に書くほかの操作（Asana のプロジェクトの作成・アーカイブ・メンバーの変更）は、一覧に残り、呼ぶと断ります。
 
-`save_view`・`delete_view` はローカルのファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に残します（残せないときは上書き・削除しません）。
+`save_view`・`rename_view`・`delete_view` はローカルのファイル（`views.toml`）だけを書くので、承認待ちにせず、その場で書きます。上書き・削除しようとするビューは、先に `~/.local/share/asagao/backups/views-kept.jsonl` に残します（残せないときは上書き・削除しません）。
 
 - レーン: Asana と GitHub に書く道具と `write_batch` は、引数 `lane`（英数字で始まり、英数字と `-`・`_`・`.` の 64 文字まで）を取ります。無ければ起動の `asagao mcp --lane <レーン>`（か環境変数 `ASAGAO_LANE`）。形が違えば、承認が要るかどうかによらず何も書かずに断ります。起動の `--lane` の形が違えば起動しません。承認が要らないときは承認待ちには残りませんが、その呼び出しのローカルの動きの行（`list_local_activity` の `lane`）には、承認が要るかどうかによらず残ります。引数 `lane` を取らない道具（`add_local_comment` など）の行は、起動のレーンです。レーンは目印だけで、確かめていない自称です。`--allow-write` の対象ではありません（`update_task:lane` は断ります）。
 - `list_approvals`・`get_approval` は読むだけで、承認が要らない設定でも `--read-only` でも出ます。Asana にも承認の鍵にも触りません。承認・却下・捨てる道具はありません。
@@ -410,6 +410,7 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 - ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送ります。送らない値は `dropped_fields`（`dry_run` でも）に `reason`（`not_in_destination`・`option_not_usable`・`read_only`・`detached`・`subtask`・`other_project`）付きで返り、上げ終えるとメモのタスクに残ります。`with_subtask_fields` で入れたプロジェクトは `subtask_projects` に返ります。Asana が値のせいで断ると、タスクはローカルに戻ります。
 - 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`。オフラインなら `task_gid` は `local:…`・`sent: false` で、次の同期で送ります。`moved` はローカルの gid ごとの行き先（サブタスクも）、`kept_local` はローカルに残したもの（上げなかったサブタスクとコメント）。残したコメントは、上げ終えたときにローカルの「「<名前>」のメモ」に移ります。
 - 種類はそのまま上げます。マイルストーン（サブタスクも）は Asana でもマイルストーンとして作ります。`dry_run` の `tasks`（プロジェクトを上げるときも）の各タスクには、`default_task` も含めていつも `resource_subtype` が付きます。開始日のあるマイルストーンがあると、何も上げずに断ります（開始日を消してから上げ直します）。
+- 設定 `[local] send_warn_words` の言葉が上げるものにあれば、`dry_run` に `warn_words`（`[{"word": "社内", "where": "notes", "name": "API を直す"}]`）が付きます。`where` は `name`・`notes`・`comment`・`section`・`field` です。止めはしないので、上げる前に利用者に見せてください（[言葉を決める](setup.md#上げる前に知らせる言葉を決める任意)）。
 - 2 回呼んでも 1 回だけ上げます。2 回目は 1 回目と同じ `task_gid`・`moved` を `note: "already sent"` 付きで返します。
 - ローカルのプロジェクトを上げるのはオンラインのときだけです。返り値は `{"project_gid": "...", "moved": [...], "progress": "12/12"}`。
 - 前に上げた結果が分からないタスク（Asana にあるか確かめ中）は、確かめるまで断ります。
@@ -467,7 +468,7 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 
 ## GitHub の Project
 
-設定 `[github] projects` に書いた GitHub Projects (v2) を同期しているとき（[GitHub の「Projects」](github.md#projects)）だけ、その Item を読めます。変えられるのは `update_task` の `custom_fields` で Item の Project のフィールドだけで（下の「フィールドを変える」）、ほかの書き込みのツール（`add_comment`・`move_task`・`create_task` の `project` など）に `gh:` の id や GitHub の Project を渡すと「GitHub のものは読み取りだけです」と断ります（Asana にもローカルにも書きません）。
+設定 `[github] projects` に書いた GitHub Projects (v2) を同期しているとき（[GitHub の「Projects」](github.md#projects)）だけ、その Item を読めます。書けるのは、`update_task` の `custom_fields` で Item の Project のフィールド（下の「フィールドを変える」）と、`add_comment` で Issue・PR へのコメント（[下の説明](#github-の-issue-と-pr-にコメントする)）だけです。ほかの書き込みのツール（`update_comment`・`delete_comment`・`write_batch`・`move_task`・`create_task` の `project` など）に `gh:` の id や GitHub の Project を渡すと「GitHub のものは読み取りだけです」と断ります（Asana にもローカルにも書きません）。
 
 - **`list_tasks`・`search_tasks` の `where`**: `"github"` で Project の Item だけ、`"all"` で Asana・ローカル・GitHub の全部（Asana → ローカル → GitHub の順）。既定は今のまま（`list_tasks` は `"asana"`、`search_tasks` は `"all"`。Project を設定していれば `search_tasks` の既定にも Item が出ます）。`search_tasks` はキャッシュの Item のタイトルと `<repo>#<番号>` を探します（`remote: true` でも GitHub には検索を送りません）。
 - **`project`**: GitHub の Project の `gh:` の id・名前・`owner/番号` も受け付けます（`where: "asana"` では GitHub を探しません。同じ名前が Asana にあれば Asana が選ばれます）。`group_by` は単一選択と Iteration のフィールドの名前か id（1 段だけ。2 段の指定はエラー）。
@@ -505,6 +506,17 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 - 設定から外した Project は、次の同期を待たずに、どのツールにも出なくなります（長く動くサーバーは 1 分ごとに設定を読み直します）。
 - **ローカルのタスクを送る**: 下の `send_to_github`。
 
+### GitHub の Issue と PR にコメントする
+
+`add_comment` の `gid` に Item の `gh:PVTI_…` を渡すと、その Issue・PR にコメントします（[GitHub の「Issue と PR にコメントする」](github.md#issue-と-pr-にコメントする)）。ほかの人に見え、asagao からは直すことも消すこともできないので、**利用者に頼まれたときだけ**使います。
+
+- **流れ**: `dry_run: true` で呼ぶ → 返った行き先（`to`）・題（`title`）・本文の全部（`text`）・だれに見えるか（`notify`）（`github_comment_dry_run` の中）を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。設定 `[write] require_confirm` が切でも、`dry_run` は飛ばせません。
+- **確認札**: 10 分で切れ、1 回使えば消えます。文や行き先が変わると使えません。サーバーを起動し直しても消えます。
+- 書けるのは、同期している Project にあり、設定 `[github] repos` にあるリポジトリの Issue と PR だけです。下書きには書けません。
+- 1 つのサーバーで 1 時間に 10 回まで（`send_to_github` の 10 回とは別）。数えるのは積めたときだけです。失敗したコメントへの `resolve_outbox` の `retry`・`keep_local` も数えます。
+- 本文の末尾に ``— asagao から `mcp:<クライアントの名前>` が作成`` が付きます。これを隠す本文は断ります（[印と署名](github.md#印と署名)）。
+- `update_comment`・`delete_comment`・`write_batch` は、GitHub のコメントには使えません。
+
 ### `send_to_github`
 
 ローカルのタスク（`desk:`）を、GitHub の Project の下書きか、設定 `[github] repos` にあるリポジトリの Issue にします（[GitHub の「ローカルのタスクを送る」](github.md#ローカルのタスクを送る)）。ほかの人に見えるようになるので、**利用者に頼まれたときだけ**使います。
@@ -520,10 +532,11 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 
 - **流れ**: `dry_run: true` で呼ぶ → 返った中身を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。札の無い・違う・切れた呼び出しは「call send_to_github with dry_run: true first, …」で断り、何も積みません。
 - **確認札**: `dry_run` のたびにサーバーが 22 字の乱数を作り、ローカルのタスク・行き先・送る中身（タイトル・本文・Status・期日）と結んでサーバーのメモリに置きます。10 分で切れ、1 回使えば消えます。`dry_run` のあとでメモやサブタスクが変わった・引数が違うときは使えず、`dry_run` からやり直します。中身は送信を積むときに比べるので、確かめたあとにほかのプロセスがメモを変えても、見せていない中身は積みません。サーバーを起動し直すと札は消えます。
+- 設定 `[local] send_warn_words` の言葉が送るものにあれば、`dry_run` に `warn_words` が付きます（形は [`send_to_asana`](#send_to_asana) と同じ）。
 - `dry_run` は本番と同じ読み方をします。チェックリストの並びは本番の本文と同じで、本番で断られるもの（Asana にあるかもしれないサブタスクなど）は `dry_run` でも断ります。
 - 札が守るのは「`dry_run` を飛ばして送ること」と「見せた中身と違うものを送ること」だけで、agent が結果を利用者に見せずに続けて送ることは防げません。利用者の確認は Claude Code の許可（毎回の確認）で行います（下の「許可の設定」）。
 - 1 つのサーバーで 1 時間に 10 回（本番の送信）まで。超えたら「1 時間に GitHub に送れる回数 (10) を超えました」で断ります（フィールドの変更の 60 個とは別に数えます）。数えるのは送信を積めたときだけで、断られた呼び出しは数えません。回数や送れない理由で断られた札は残り、10 分のあいだはもう一度使えます。
-- 送るもの: 名前がタイトル（256 字まで）、メモが本文（Markdown のまま）、サブタスクが本文の末尾のチェックリスト。コメントは送らず、ローカルの「「<名前>」のメモ」に移します。Project に期日のフィールドがあれば期日も入れます。本文の末尾には ``— asagao から `mcp:<クライアントの名前>` が作成`` と、照合のための見えない印 `<!-- asagao:send:… -->` が付きます。
+- 送るもの: 名前がタイトル（256 字まで）、メモが本文（Markdown のまま）、サブタスクが本文の末尾のチェックリスト。コメントは送らず、ローカルの「「<名前>」のメモ」に移します。Project に期日のフィールドがあれば期日も入れます。本文の末尾には ``— asagao から `mcp:<クライアントの名前>` が作成`` と、照合のための見えない印 `<!-- asagao:send:… -->` が付きます。閉じていないコードの囲みや HTML のコメントなど、この署名を隠すものがメモやサブタスクの名前にあると断ります（[印と署名](github.md#印と署名)）。
 - 返り値: `{"task_gid": "gh:PVTI_…", "sent": true, "moved": [...], "kept_local": [...], "note": "..."}`。GitHub につながらないときは `task_gid` が `gh:new:…`・`sent: false` で、次の同期で送ります。`warnings` は、送れたか分からなかった作成を照合したときに同じ印のものが 2 つ見つかった、などの知らせです。
 - 2 回送っても 1 回だけ作ります（2 回目は `note` に `already sent`）。前に送った結果が分からないタスク（行の `maybe_on_github`）は、前と同じ Project（Issue なら同じリポジトリ）にだけ送り直せ、GitHub を探してから送ります。
 - 書き手はサーバーが決めます（`mcp:<クライアントの名前>`）。署名の名前は英数字と `._-` だけを残し、64 字で切ります。
@@ -573,7 +586,7 @@ claude mcp add -s user asana -- asagao mcp --allow-write update_task:completed -
 
 ```
 $ asagao mcp --allow-write update_tsk
-error: --allow-write "update_tsk": 書き込みの道具ではありません。書ける道具: add_comment, add_local_comment, ... (38 個)
+error: --allow-write "update_tsk": 書き込みの道具ではありません。書ける道具: add_comment, add_local_comment, ... (43 個)
 
 $ asagao mcp --allow-write get_task
 error: --allow-write "get_task": 読み取りの道具です。読み取りの道具は許さなくても使えます
@@ -866,8 +879,8 @@ Claude Code の許可はツール名ごとなので、「ローカルへの書�
 | ツール | 許可する条件（決まった引数を前方一致で見る） |
 |---|---|
 | `create_task` | `local_only` が true、または `parent` が `desk:` で始まる |
-| `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクへの `add_comment` は Asana に送るので許可しない） |
-| `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
+| `update_task`・`delete_task`・`add_comment`・`update_comment`・`delete_comment` | `gid` が `desk:` で始まる（Asana のタスクや GitHub の Item への `add_comment` は送るものなので許可しない） |
+| `update_task`・`add_comment`・`update_comment`・`delete_comment`（Asana・GitHub のものにも） | `dry_run` が JSON の真偽値の `true` で、`confirm` が無い（何も書かない。文字列の `"true"`・キーの重なった入力は許可しない） |
 | `add_local_comment`・`get_local_thread` | いつも許可（ローカルの会話だけを読み書きする） |
 | `list_agent_chats`・`get_agent_chat` | いつも許可（この PC に保存したエージェントとの会話を読むだけ） |
 | `list_local_activity` | いつも許可（ローカルのデータへの変更の記録を読むだけ。名前と本文は返さない） |
@@ -877,7 +890,7 @@ Claude Code の許可はツール名ごとなので、「ローカルへの書�
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
 | `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |
-| 上の表に無いツール（`send_to_asana`・`send_to_github`・`send_comment_to_asana`・`copy_to_local`・`delete_local_project`・`delete_view`、これから足すツールも） | どんな引数でも許可しない |
+| 上の表に無いツール（`send_to_asana`・`send_to_github`・`send_comment_to_asana`・`copy_to_local`・`delete_local_project`・`rename_view`・`delete_view`、これから足すツールも） | どんな引数でも許可しない |
 
 - 入力のどこかに `desk:` があるか、のような調べ方はしません。Asana のタスクの説明（`notes`）に `desk:` と書いてあっても許可しません。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前です。`asana` 以外の名前で登録したときは、`matcher` と `--server` をその名前にします（`--server` の既定は `asana`）。違う登録名のツールは許可しません。
@@ -885,6 +898,7 @@ Claude Code の許可はツール名ごとなので、「ローカルへの書�
 - **`send_to_asana` は許可リストに入れません。** ほかの人に見えるようになる操作なので、毎回利用者が確かめます。settings.json の `permissions.allow` にも入れないでください。
 - **`send_comment_to_asana` も同じです。** Asana のコメントは通知が飛び、取り消せません。毎回の確認が守りの境目です。
 - **`send_to_github` も同じです。** settings.json の `permissions.allow` に入れないでください。確認札は `dry_run` を飛ばすことを防ぐだけで、送るかどうかを確かめるのは、この毎回の確認です。
+- **`add_comment` を許可リストに入れると、GitHub へのコメントも確認なしで書けるようになります。** 入れないでください。
 
 ## プロンプト
 

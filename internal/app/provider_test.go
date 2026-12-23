@@ -27,6 +27,9 @@ func (f *fakeProvider) Push(context.Context) (readmodel.PushResult, error) {
 	f.pushes++
 	return readmodel.PushResult{}, f.err
 }
+func (f *fakeProvider) PushOnly(context.Context, []int64) (readmodel.SendOnly, error) {
+	return readmodel.SendOnly{}, f.err
+}
 func (f *fakeProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
 	return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
 }

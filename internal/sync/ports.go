@@ -146,6 +146,7 @@ type PushStore interface {
 	// DiscardRejectedSend drops an entry Asana refused when it sends local-only data (it
 	// goes back there); handled is false for any other entry. cause is Asana's answer.
 	DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (readmodel.Discard, bool, error)
+	DropNotificationMark(ctx context.Context, id int64) error
 	DropNotificationMarks(ctx context.Context, also int64) (int, error)
 	EnumOptionCreateQueued(ctx context.Context, gid string) (bool, error)
 	FieldSettingQueued(ctx context.Context, taskGID string, fieldGID string) (bool, error)
@@ -190,6 +191,8 @@ type PushStore interface {
 	TaskDeletesQueuedIn(ctx context.Context, sectionGID string) (bool, error)
 	TaskWorkspace(ctx context.Context, taskGID string) (string, error)
 	TryLockPush() (unlock func(), err error)
+	// UnsentOps are the outbox's entries of every state but sent, the approvals' too.
+	UnsentOps(ctx context.Context) ([]outbox.Op, error)
 	// UnsentMovesOut names the tasks moved out of the tree of task gid whose move is not
 	// in Asana (Issue #341).
 	UnsentMovesOut(ctx context.Context, gid string) ([]string, error)
