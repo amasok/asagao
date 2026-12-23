@@ -166,6 +166,11 @@ func TestAgentWaitText(t *testing.T) {
 	if err != nil || strings.Join(next(out2), " ") != strings.Join(args, " ") {
 		t.Errorf("%q, %v", out2, err)
 	}
+	// what is no lane is not used, nor said in the command
+	out, _, err = e.run(context.Background(), "wait", "--cursor", "l0.a0", "--lane", "x; echo hi")
+	if err != nil || strings.Contains(out, "echo") || strings.Contains(out, "--lane") {
+		t.Errorf("%q, %v", out, err)
+	}
 	// from the environment: not said again
 	t.Setenv(envWatcherName, args[len(args)-1])
 	out, _, err = e.run(context.Background(), "wait", "--cursor", "l0.a0")

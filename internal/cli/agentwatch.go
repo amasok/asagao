@@ -206,7 +206,7 @@ func agentWaitAgain(cmd *cobra.Command, in usecase.WaitInput, cursor, watcher st
 		}
 	}
 	if f := cmd.Flags().Lookup("lane"); f != nil && f.Changed {
-		add("--lane", f.Value.String())
+		add("--lane", in.OwnLane) // (not the flag's: what is no lane was dropped with a warning)
 	}
 	if cmd.Flags().Changed("wait") {
 		add("--wait", in.Wait.String())

@@ -390,6 +390,51 @@ func TestWaitEndsOnFailures(t *testing.T) {
 	}
 }
 
+// failingRev fails the first reads of Asana's revision, each calling then.
+type failingRev struct {
+	app.ActivitySource
+	fails int
+	then  func()
+}
+
+func (s *failingRev) AsanaChangesRev(ctx context.Context) (int64, error) {
+	if s.fails > 0 {
+		s.fails--
+		s.then()
+		return 0, errors.New("busy")
+	}
+	return s.ActivitySource.AsanaChangesRev(ctx)
+}
+
+// Without a cursor, "now" is when the wait starts, also when a read fails after it was read.
+func TestWaitFromNowAfterFailedLook(t *testing.T) {
+	e := newWaitEnv(t)
+	e.a.Source = &failingRev{e.a.Source, 1, func() { e.row("tui", "", "add_comment", "") }}
+	if res := e.wait(app.WaitInput{Wait: 5 * time.Second}); fmt.Sprint(localSeqs(res)) != "[1]" {
+		t.Errorf("the row written during the wait is lost: %+v", res)
+	}
+}
+
+// Only the last look fails: the time is up, with the cursor read before.
+func TestWaitLastLookFails(t *testing.T) {
+	e := newWaitEnv(t)
+	e.row("tui", "", "add_comment", "")
+	e.each = func(n int) {
+		if n == 3 {
+			e.row("tui", "", "add_comment", "") // (not read)
+			e.fail = errors.New("busy")
+		}
+	}
+	res := e.wait(app.WaitInput{Wait: 3 * time.Second})
+	if res.Status != app.WaitTimeout || res.Cursor != "l1.a0" {
+		t.Errorf("%+v", res)
+	}
+	e.fail = nil
+	if res = e.wait(app.WaitInput{Cursor: res.Cursor}); fmt.Sprint(localSeqs(res)) != "[2]" {
+		t.Errorf("after it: %+v", res)
+	}
+}
+
 func TestWaitCancelled(t *testing.T) {
 	e := newWaitEnv(t)
 	ctx, cancel := context.WithCancel(e.ctx)

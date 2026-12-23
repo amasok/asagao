@@ -213,6 +213,7 @@ func (a *Activity) Wait(ctx context.Context, in WaitInput) (WaitResult, error) {
 	w := &activityWait{Activity: a, in: in, localRev: -1, asanaRev: -1}
 	w.local, w.asana, _ = parseWaitCursor(in.Cursor)
 	start, fails := a.Now(), 0
+	var last WaitResult // the last look that read all (nothing was new)
 	var checked time.Time
 	for {
 		if now := a.Now(); in.Moved != nil && (checked.IsZero() || now.Sub(checked) >= waitStoreCheck) {
@@ -234,13 +235,16 @@ func (a *Activity) Wait(ctx context.Context, in WaitInput) (WaitResult, error) {
 			if in.Wait == 0 {
 				return WaitResult{}, err
 			}
+			if left <= 0 && fails < waitMaxFailures && last.Status != "" {
+				return last, nil // (what it did not read comes after its cursor)
+			}
 			if fails >= waitMaxFailures || left <= 0 {
 				return WaitResult{}, i18n.Errorf(tWaitGiveUp, fails, err)
 			}
 		case res.Status == WaitActivity || left <= 0:
 			return res, nil
 		default:
-			fails = 0
+			fails, last = 0, res
 		}
 		if err := a.Sleep(ctx, min(waitLook, left)); err != nil {
 			return WaitResult{}, err
@@ -257,8 +261,32 @@ type activityWait struct {
 	local, asana, localRev, asanaRev int64
 }
 
+// fromNow sets the seqs not known yet to the newest ones (also of a source not waited for:
+// its seq is in the cursor). One that was read stays, whatever fails after it: a later
+// "now" would skip what was written meanwhile.
+func (w *activityWait) fromNow(ctx context.Context) error {
+	if w.local < 0 {
+		page, err := w.Source.LocalActivity(ctx, LocalActivityInput{Limit: 1})
+		if err != nil {
+			return err
+		}
+		w.local = page.NextAfter
+	}
+	if w.asana < 0 {
+		rev, err := w.Source.AsanaChangesRev(ctx) // (the newest seq ever)
+		if err != nil {
+			return err
+		}
+		w.asana = rev
+	}
+	return nil
+}
+
 // look reads once what is new. When any of it fails nothing counts as read.
 func (w *activityWait) look(ctx context.Context) (WaitResult, error) {
+	if err := w.fromNow(ctx); err != nil {
+		return WaitResult{}, err
+	}
 	next := *w
 	res := WaitResult{Status: WaitTimeout, Requests: []WaitingRequest{},
 		Local: Waited[LocalActivityItem]{Items: []LocalActivityItem{}}, Asana: Waited[AsanaChangeItem]{Items: []AsanaChangeItem{}}}
@@ -295,13 +323,6 @@ func waitingRequest(r agentwatch.Request) WaitingRequest {
 }
 
 func (w *activityWait) lookLocal(ctx context.Context, out *Waited[LocalActivityItem]) error {
-	if w.local < 0 { // from now (also for a source not waited for: its seq is in the cursor)
-		page, err := w.Source.LocalActivity(ctx, LocalActivityInput{Limit: 1})
-		if err != nil {
-			return err
-		}
-		w.local = page.NextAfter
-	}
 	if !w.in.Waits(WaitLocal) {
 		return nil
 	}
@@ -319,18 +340,12 @@ func (w *activityWait) lookLocal(ctx context.Context, out *Waited[LocalActivityI
 }
 
 func (w *activityWait) lookAsana(ctx context.Context, out *Waited[AsanaChangeItem]) error {
-	if w.asana >= 0 && !w.in.Waits(WaitAsana) {
+	if !w.in.Waits(WaitAsana) {
 		return nil
 	}
-	rev, err := w.Source.AsanaChangesRev(ctx) // (the newest seq ever)
-	if err != nil {
+	rev, err := w.Source.AsanaChangesRev(ctx)
+	if err != nil || rev == w.asanaRev {
 		return err
-	}
-	if w.asana < 0 {
-		w.asana = rev
-	}
-	if !w.in.Waits(WaitAsana) || rev == w.asanaRev {
-		return nil
 	}
 	*out, w.asana, err = readOn(w.asana, func(after int64) (waitPage[AsanaChangeItem], error) {
 		p, err := w.Source.AsanaChanges(ctx, AsanaChangesInput{After: &after, Limit: AsanaChangesMaxLimit, Projects: w.in.Projects})
