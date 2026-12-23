@@ -46,7 +46,7 @@ func TestAgentRequestRoundTrip(t *testing.T) {
 			if moved != "" || r.TargetGID != target || r.Question != "どうする？[31m" || r.TargetName != "ソファ[2Jを買う" || r.AskedBy != "tui" || r.WatcherBy != deskBy {
 				t.Fatalf("%+v, %q", r, moved)
 			}
-			if _, err := agent.Take(e.ctx, strings.ToUpper(r.ID), testWatcher, false); err != nil {
+			if _, err := agent.Take(e.ctx, strings.ToUpper(r.ID), testWatcher, app.TakeInput{}); err != nil {
 				t.Fatal(err)
 			}
 			added, err := agent.Answer(e.ctx, r.ID, testWatcher, "一行目\n\x1b]52;c;x\x07二行目\xff")
@@ -119,7 +119,7 @@ func TestAgentRequestRefusals(t *testing.T) {
 	}
 	r, _, err := tui.Create(e.ctx, askTask("q"))
 	e.must(err)
-	_, err = agent.Take(e.ctx, r.ID, testWatcher, false)
+	_, err = agent.Take(e.ctx, r.ID, testWatcher, app.TakeInput{})
 	e.must(err)
 	for name, s := range map[string]string{
 		"empty": " \n\x1b ", "long": strings.Repeat("a", readmodel.MaxAgentChatAnswer+1),
@@ -133,7 +133,7 @@ func TestAgentRequestRefusals(t *testing.T) {
 		t.Error(err)
 	}
 	for _, id := range []string{"", "x", testWatcher, "req:0000000000000000"} {
-		if _, err := agent.Take(e.ctx, id, testWatcher, false); agentwatch.WhyOf(err) != agentwatch.NotFound {
+		if _, err := agent.Take(e.ctx, id, testWatcher, app.TakeInput{}); agentwatch.WhyOf(err) != agentwatch.NotFound {
 			t.Errorf("%q: %v", id, err)
 		}
 		if _, err := agent.Get(e.ctx, id); agentwatch.WhyOf(err) != agentwatch.NotFound {
