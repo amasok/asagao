@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ type AgentWatchStore interface {
 	TakeAgentRequest(ctx context.Context, id, watcher string, again bool, now time.Time) (agentwatch.Request, error)
 	AnswerAgentRequest(ctx context.Context, id, watcher, answer string, now time.Time) (readmodel.AgentChatAdded, error)
 	ReturnAgentRequest(ctx context.Context, id, watcher, reason string, now time.Time) error
+	RefuseAgentRequest(ctx context.Context, id, watcher, reason string, now time.Time) error
 	CancelAgentRequest(ctx context.Context, id string, now time.Time) error
 	SeeAgentRequest(ctx context.Context, id string, now time.Time) error
 }
@@ -145,8 +147,10 @@ type TakenRequest struct {
 }
 
 // Take gives request id to watcher, which it was made to: once, or with in.Again once more
-// to the one that took it. The text is made of the cache first: when it cannot be (the task
-// is gone), the request stays as it is.
+// to the one that took it. The text is made of the cache first. When it can never be (the
+// task is gone) the request ends as one given back, saying why, and is refused
+// (agentwatch.TargetGone): it would be told of at every wait until it expires otherwise.
+// When something else fails, or with in.Again, it stays as it is.
 func (a *AgentRequests) Take(ctx context.Context, id, watcher string, in TakeInput) (TakenRequest, error) {
 	r, err := a.Get(ctx, id)
 	if err != nil {
@@ -173,7 +177,7 @@ func (a *AgentRequests) Take(ctx context.Context, id, watcher string, in TakeInp
 	if r.ChatID != "" { // (gone or full meanwhile: the answer starts a new one)
 		ch, _, err := a.Chats.ToContinueOrNew(ctx, r.ChatID, ask.Scope, r.TargetGID)
 		if err != nil {
-			return TakenRequest{}, err
+			return TakenRequest{}, a.noText(ctx, r, watcher, in.Again, err)
 		}
 		ask.History = History(ch)
 		if n := len(ch.TurnList); n > 0 {
@@ -182,13 +186,41 @@ func (a *AgentRequests) Take(ctx context.Context, id, watcher string, in TakeInp
 	}
 	res, err := a.Query.AskText(ctx, i18n.En, ask)
 	if err != nil {
-		return TakenRequest{}, err
+		return TakenRequest{}, a.noText(ctx, r, watcher, in.Again, err)
 	}
 	out.Text = termsafe.String(res.Text)
 	if _, err := a.Store.TakeAgentRequest(ctx, r.ID, watcher, in.Again, a.Clock()); err != nil {
 		return TakenRequest{}, sayWhy(err)
 	}
 	return out, nil
+}
+
+// noText is what to tell watcher when err kept the text of r from being made; r is ended
+// first when err stays however often it is tried.
+func (a *AgentRequests) noText(ctx context.Context, r agentwatch.Request, watcher string, again bool, err error) error {
+	if again || !neverAsked(err) {
+		return err
+	}
+	reason, bad := agentwatch.Reason(tRequestGoneReason.F(i18n.Default(), i18n.Message(i18n.Default(), err)))
+	if bad != nil { // (too long)
+		reason = i18n.Message(i18n.Default(), &agentwatch.Refused{Why: agentwatch.TargetGone})
+	}
+	if err := a.Store.RefuseAgentRequest(ctx, r.ID, watcher, reason, a.Clock()); err != nil {
+		return sayWhy(err)
+	}
+	return i18n.Errorf(tRequestGone, string(agentwatch.TargetGone), &agentwatch.Refused{Why: agentwatch.TargetGone}, err)
+}
+
+// neverAsked reports whether err, of AskText or of the conversation, says that there is
+// nothing to ask about: the same however often it is tried, unlike a failure of the store
+// or a call given up.
+func neverAsked(err error) bool {
+	if errors.Is(err, readmodel.ErrNotFound) || errors.Is(err, ErrAskGitHub) {
+		return true
+	}
+	var said *i18n.Error
+	return errors.As(err, &said) && slices.Contains([]i18n.Text{tAskNotCached, tAskNoTask, tAskNoTaskBecaus, tAskMarkedGone,
+		tAskProjectUnsynced, tChatOther}, said.Text)
 }
 
 // sayWhy is err, a refusal with its mark (agentwatch.Why) before what to do, for the agent.

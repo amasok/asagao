@@ -459,6 +459,19 @@ func (s *Store) ReturnAgentRequest(ctx context.Context, id, watcher, reason stri
 	})
 }
 
+// RefuseAgentRequest ends request id, which its watcher could not take, as one given back
+// for reason: its text cannot be made. An *agentwatch.Refused when it may not be taken now
+// anyway.
+func (s *Store) RefuseAgentRequest(ctx context.Context, id, watcher, reason string, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		r, err := checkedRequest(ctx, tx, id, agentwatch.StepTake, watcher, now)
+		if err != nil {
+			return err
+		}
+		return endRequest(ctx, tx, r, agentwatch.Returned, reason, now)
+	})
+}
+
 // CancelAgentRequest ends request id for the user. An *agentwatch.Refused when it has ended
 // already (agentwatch.Closed: answered or given back).
 func (s *Store) CancelAgentRequest(ctx context.Context, id string, now time.Time) error {

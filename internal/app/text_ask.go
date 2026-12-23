@@ -92,7 +92,10 @@ var (
 	tRequestAnswerLong = i18n.New("答えは %d KiB までです。短くして、もう一度渡してください（何も残していません）",
 		"the answer is at most %d KiB: give a shorter one (nothing was kept)")
 	tRequestAnswerEmpty = i18n.New("答えが空です", "the answer is empty")
-	tRequestRefused     = i18n.New("%s: %w", "%s: %w") // agentwatch.Why, and what to do
+	tRequestRefused     = i18n.New("%s: %w", "%s: %w")           // agentwatch.Why, and what to do
+	tRequestGone        = i18n.New("%s: %w (%s)", "%s: %w (%s)") // and why the text cannot be made
+	// The reason the user is shown: asagao's words, not the agent's.
+	tRequestGoneReason = i18n.New("asagao が、渡す文章を作れませんでした: %s", "asagao could not make the text to give: %s")
 
 	// What a watcher is told of its tools (design.md 4.4, ask_watcher.go): %s Task or Material.
 	tAskWatcherTools = i18n.New("- あなたは道具を持っています。「%s」の節や前の答えに書いてあるからという理由で、道具を呼ばないでください。\n",

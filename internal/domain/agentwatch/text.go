@@ -16,6 +16,8 @@ var (
 	tNotTaken  = i18n.New("まだ受け取っていません。先に受け取ってください", "the request is not taken yet: take it first")
 	tClosed    = i18n.New("この頼みごとはもう終わっています。前に渡した答え（か理由）は残っています",
 		"the request has ended already: the answer (or the reason) given before is kept")
+	tTargetGone = i18n.New("頼んだ相手がもう無いので、この頼みごとは終わらせました。何もしないでください",
+		"what the request is about is not there any more, so it has ended: do nothing")
 
 	tWatcherGone = i18n.New("見張りがいなくなりました。相手を選び直してください", "the agent is no longer watching: choose another")
 	tNoTakes     = i18n.New("この見張りは頼みごとを受け取れません。相手を選び直してください", "this agent does not take requests: choose another")
@@ -69,11 +71,13 @@ const (
 	WasExpired   Why = "expired"
 	NotTaken     Why = "not_taken"
 	Closed       Why = "closed"
+	// TargetGone: what it is about is not there any more; it has ended, given back.
+	TargetGone Why = "gone"
 )
 
 var whyTexts = map[Why]i18n.Text{
 	NotFound: tNotFound, AlreadyTaken: tTaken, WasCancelled: tCancelled,
-	WasExpired: tExpired, NotTaken: tNotTaken, Closed: tClosed,
+	WasExpired: tExpired, NotTaken: tNotTaken, Closed: tClosed, TargetGone: tTargetGone,
 }
 
 // Refused is a step on a request that was refused: nothing changed.
