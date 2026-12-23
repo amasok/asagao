@@ -87,6 +87,7 @@ var kindDoc = map[outbox.Kind][]string{
 	outbox.KindGitHubSetField:     {"value"},
 	outbox.KindGitHubCreateDraft:  {"title", "body"},
 	outbox.KindGitHubCreateIssue:  {"title", "body", "repo"},
+	outbox.KindGitHubAddComment:   {"body"}, // (never where it goes)
 }
 
 // projectDoc are the doc fields of a project's update.

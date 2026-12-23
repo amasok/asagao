@@ -46,6 +46,8 @@ var (
 	tNameSeparator    = i18n.New("・", ", ")
 	tNoIssueRight     = i18n.New("リポジトリ %s に Issue を作る権利がありません", "you may not create issues in repository %s")
 	tNoIssues         = i18n.New("リポジトリ %s は Issue を受け付けていません", "repository %s does not take issues")
+	tNoCommentScope   = i18n.New("トークンにコメントを書く権限がありません (repo。公開のリポジトリだけなら public_repo)", "the token may not write comments (it needs repo, or public_repo for public repositories only)")
+	tNoCommentScopeGH = i18n.New("トークンにコメントを書く権限 (repo) がありません。gh auth refresh -s repo で足せます", "the token may not write comments (it needs repo); gh auth refresh -s repo adds it")
 	tNoIssueRightHere = i18n.New("このリポジトリに Issue を作る権利がありません", "you may not create issues in this repository")
 )
 

@@ -108,6 +108,8 @@ func CheckGitHubOnly(op Op) error {
 	switch op.Kind {
 	case KindGitHubCreateDraft, KindGitHubCreateIssue, KindGitHubAddToProject:
 		return checkGitHubSend(op, bad)
+	case KindGitHubAddComment:
+		return checkGitHubComment(op, bad)
 	case KindGitHubSetField:
 		p, err := PayloadOf[GitHubSetField](op)
 		if err != nil {
