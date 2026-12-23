@@ -130,6 +130,15 @@ type Server struct {
 	// instructions and the write tools' descriptions say so (Issue #246).
 	approvalNoted bool
 
+	// StoreMoved is an error once the store's file was replaced since the server opened it:
+	// a wait ends with it (Issue #361; nil: not checked).
+	StoreMoved func() error
+	// watch is the server as a watcher (watch.go, Issue #361). waitSleep and beatEvery
+	// replace what a wait waits with and how often the server says it is there (tests).
+	watch     watching
+	waitSleep func(ctx context.Context, d time.Duration) error
+	beatEvery time.Duration
+
 	once stdsync.Once
 	// linkCalls counts link_pull_request and unlink_pull_request (linkCallsPerHour).
 	linkCalls callWindow

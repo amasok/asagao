@@ -151,6 +151,19 @@ func DeskActor(l i18n.Lang, by string) string {
 	return termsafe.String(by)
 }
 
+// WatcherName is who a watching agent says it is (Issue #361): always "AI" and the whole
+// name on one line, so that one that calls itself "tui" is not taken for the user.
+func WatcherName(by string) string {
+	name, isMCP := strings.CutPrefix(by, desk.ByMCP+":")
+	if !isMCP {
+		name = "CLI"
+		if by == desk.ByMCP {
+			name = ""
+		}
+	}
+	return strings.TrimSpace("AI " + desk.OneLine(name))
+}
+
 // shortClient shortens an MCP client's name: its first word ("claude" of "claude-code" or
 // "Claude Desktop"), at most deskClientRunes characters.
 func shortClient(name string) string {

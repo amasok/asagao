@@ -182,6 +182,8 @@ var deskTools = map[string]bool{
 	// Its projects may be local ones, listing Asana tasks by reference (Issue #319); it
 	// only reads. Never in LocalOnlyHookRules: it tells of Asana tasks.
 	"list_task_changes": true,
+	// Its projects too (Issue #361). Never in LocalOnlyHookRules: it tells of Asana tasks.
+	"wait_for_activity": true,
 	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
 	// check its desk: gid. The three that write do so to views.toml only.
 	"list_views": true, "save_view": true, "rename_view": true, "delete_view": true,

@@ -216,6 +216,29 @@ func (a *AgentRequests) List(ctx context.Context) ([]agentwatch.Request, error) 
 	return rs, err
 }
 
+// WatcherNow is a watcher with what it looks like now.
+type WatcherNow struct {
+	agentwatch.Watcher
+	State agentwatch.State
+}
+
+// Watchers are the watchers that are there now (Watching or Busy), the newest first. Their
+// ids are for Create only, never to be shown.
+func (a *AgentRequests) Watchers(ctx context.Context) ([]WatcherNow, error) {
+	ws, err := a.Store.Watchers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := a.Clock()
+	var out []WatcherNow
+	for _, w := range ws {
+		if st := agentwatch.StateOf(w, now); st != agentwatch.Gone {
+			out = append(out, WatcherNow{Watcher: w, State: st})
+		}
+	}
+	return out, nil
+}
+
 // agentRequestID is the request id names: what is no id is refused as one that is not there.
 func agentRequestID(id string) (string, error) {
 	id, ok := agentwatch.ParseRequestID(id)

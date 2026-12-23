@@ -179,6 +179,7 @@ func (s *Server) New(ctx context.Context) *mcp.Server {
 	s.addViewTools(srv) // (those that write only without --read-only)
 	s.addAgentTools(srv)
 	s.addOpenTool(srv)                              // Issue #297: in every mode, as it writes no data
+	s.addWatchTools(srv)                            // Issue #361: also with --read-only, as it only reads
 	timeTracking := s.timeTracking().Available(ctx) // (once, for the reads and the writes)
 	if timeTracking {
 		s.addTimeTrackingTools(srv)

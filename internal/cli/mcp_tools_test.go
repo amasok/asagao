@@ -86,7 +86,7 @@ func TestMCPToolsRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--tools", "core,tme"}, `--tools: unknown name "tme". Groups: core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal; all lists every tool`},
+		{[]string{"--tools", "core,tme"}, `--tools: unknown name "tme". Groups: core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal, watch; all lists every tool`},
 		{[]string{"--tools", ""}, "--tools: write the name of a group"},
 		{[]string{"--tools", "core,"}, "--tools: write the name of a group"},
 		{[]string{"--tool-prefix", "asagao_", "--tools", "core,asagao_list_tags"}, "--tools takes the name without --tool-prefix: list_tags"},

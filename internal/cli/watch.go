@@ -209,15 +209,7 @@ func (a *app) watchCmd() *cobra.Command {
 				}
 				w.accountChanged = func(ctx context.Context) error { return accountChanged(ctx, a.lang, st) }
 			}
-			if fi, err := os.Stat(path); err == nil {
-				w.moved = func() error {
-					now, err := os.Stat(path)
-					if err != nil || !os.SameFile(fi, now) {
-						return i18n.Errorf(tWatchStoreMoved, path)
-					}
-					return nil
-				}
-			}
+			w.moved = storeMoved(path, tWatchStoreMoved)
 			return w.run(ctx, found)
 		},
 	}
@@ -231,6 +223,21 @@ func (a *app) watchCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&once, "once", false, "Print the changes up to now and stop, without waiting (with --sync, after one sync)")
 	cmd.Flags().StringArrayVar(&projects, "project", nil, projectFlagUsage)
 	return cmd
+}
+
+// storeMoved is a check that the store's file at path is still the one there now, its error
+// text with path (nil: it cannot be checked).
+func storeMoved(path string, text i18n.Text) func() error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	return func() error {
+		if now, err := os.Stat(path); err != nil || !os.SameFile(fi, now) {
+			return i18n.Errorf(text, path)
+		}
+		return nil
+	}
 }
 
 // watcher is a run of watch.
