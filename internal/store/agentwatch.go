@@ -173,7 +173,7 @@ func (s *Store) Watchers(ctx context.Context) ([]agentwatch.Watcher, error) {
 
 func watchers(ctx context.Context, q dbQuerier) ([]agentwatch.Watcher, error) {
 	rows, err := q.QueryContext(ctx, `SELECT w.id, w.by, w.lane, w.folder, w.projects, w.takes, w.via, w.since, w.waiting, w.ended_at, w.seen_at,
-		COALESCE((SELECT MAX(r.taken_at) FROM agent_requests r WHERE r.watcher = w.id AND r.state = 'taken'), '')
+		COALESCE((SELECT MAX(r.taken_at) FROM agent_requests r WHERE r.watcher = w.id), '')
 		FROM agent_watchers w ORDER BY w.since DESC, w.id`)
 	if err != nil {
 		return nil, err

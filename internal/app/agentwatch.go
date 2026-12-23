@@ -57,6 +57,8 @@ func (u *UseCases) AgentRequests(clock Clock) *AgentRequests {
 // NewAgentRequest is what the user asks a watcher. Only the TUI may name this type
 // (archtest): no other entry point has a way to make a request (design.md 4.2).
 type NewAgentRequest struct {
+	_ struct{} // (no struct type of another package is assignable to it without its name)
+
 	// Watcher is the id of the watcher it goes to (agentwatch.Default, or the user's choice).
 	Watcher string
 	// Scope, Task, Project and Marked are what it is about, as AskInput's; TargetName is

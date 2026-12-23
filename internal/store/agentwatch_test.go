@@ -449,6 +449,49 @@ func TestAddAgentRequestRefuses(t *testing.T) {
 	}
 }
 
+// A watcher that took a request a while ago and does not wait is there however the request
+// ended, and may be asked again, in the place of that request too.
+func TestWatcherThatTookIsThere(t *testing.T) {
+	for name, end := range map[string]func(*watchEnv, agentwatch.Request) error{
+		"replaced":  nil,
+		"cancelled": func(e *watchEnv, r agentwatch.Request) error { return e.s.CancelAgentRequest(e.ctx, r.ID, e.now) },
+		"returned": func(e *watchEnv, r agentwatch.Request) error {
+			return e.s.ReturnAgentRequest(e.ctx, r.ID, r.Watcher, "x", e.now)
+		},
+		"answered": func(e *watchEnv, r agentwatch.Request) error {
+			_, err := e.s.AnswerAgentRequest(e.ctx, r.ID, r.Watcher, "x", e.now)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newWatchEnv(t)
+			e.put(mcpWatcher(1))
+			r := e.ask(1, "")
+			e.take(r)
+			taken := e.now
+			must(t, e.s.BeatWatcher(e.ctx, r.Watcher, 0, false, e.now))
+			e.now = taken.Add(3 * time.Minute)
+			must(t, e.s.BeatWatcher(e.ctx, r.Watcher, 0, false, e.now))
+			replaces := r.ID
+			if end != nil {
+				must(t, end(e, r))
+				replaces = ""
+			}
+			if w, _ := e.watcher(1); agentwatch.StateOf(w, e.now) != agentwatch.Busy {
+				t.Errorf("state %d", agentwatch.StateOf(w, e.now))
+			}
+			if _, err := e.s.AddAgentRequest(e.ctx, askOf(1, ""), replaces, e.now); err != nil {
+				t.Error(err)
+			}
+			e.now = taken.Add(agentwatch.TakenBusy + time.Second)
+			must(t, e.s.BeatWatcher(e.ctx, r.Watcher, 0, false, e.now))
+			if w, _ := e.watcher(1); agentwatch.StateOf(w, e.now) != agentwatch.Gone {
+				t.Errorf("after 30 minutes: state %d", agentwatch.StateOf(w, e.now))
+			}
+		})
+	}
+}
+
 func TestReplacesAnswered(t *testing.T) {
 	e := newWatchEnv(t)
 	e.put(mcpWatcher(1))

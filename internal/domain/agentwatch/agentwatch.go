@@ -77,7 +77,8 @@ type Watcher struct {
 	Since, SeenAt, EndedAt time.Time
 	// Waiting is how many of its calls wait now, as it last said.
 	Waiting int
-	// TakenAt is when it took the newest of the requests it has not answered (zero: none).
+	// TakenAt is when it last took a request (zero: none), one that has ended since too: it
+	// is not gone because it answered, or because the user cancelled what it works on.
 	TakenAt time.Time
 }
 
