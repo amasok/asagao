@@ -31,8 +31,9 @@ type Reader interface {
 // Store is a local store opened to read only.
 type Store struct {
 	Reader Reader
-	// ApproveIn is where the user approves: ApproveInWeb or ApproveInTUI.
-	ApproveIn string
+	// ApproveIn is where the user approves, ApproveInWeb or ApproveInTUI, as the settings
+	// are now: they may change while the host runs.
+	ApproveIn func() (string, error)
 	Close     func() error
 }
 

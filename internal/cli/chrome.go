@@ -82,11 +82,19 @@ func (a *app) openChromeStore(ctx context.Context) (*chromehost.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := chromehost.ApproveInTUI
-	if on := a.wiring.WebApprovalEnabled; on != nil && on(cfg, nil) {
-		in = chromehost.ApproveInWeb
+	return &chromehost.Store{Reader: chromeReader{st}, ApproveIn: a.chromeApproveIn, Close: st.Close}, nil
+}
+
+// chromeApproveIn is where the user approves, by the settings read again.
+func (a *app) chromeApproveIn() (string, error) {
+	cfg, err := a.wiring.LoadSettings()
+	if err != nil {
+		return "", chromehost.CodeBadConfig
 	}
-	return &chromehost.Store{Reader: chromeReader{st}, ApproveIn: in, Close: st.Close}, nil
+	if on := a.wiring.WebApprovalEnabled; on != nil && on(cfg, nil) {
+		return chromehost.ApproveInWeb, nil
+	}
+	return chromehost.ApproveInTUI, nil
 }
 
 // chromeReader is the host's reads over the use cases.

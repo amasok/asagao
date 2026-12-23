@@ -12,39 +12,39 @@ import (
 )
 
 // The Chrome extension's host only reads (Issue #367, openspec/changes/chrome-extension-view
-// design.md 7.2, ADR 0013): internal/chromehost names none of the use cases that write nor
-// app.Remote, and imports nothing that reaches the network, starts a program or opens the
-// store: no adapter at all.
+// design.md 7.2, ADR 0013). What internal/chromehost may use is listed, not what it may not,
+// so that a new way to write, to reach the network or to start a program (os, crypto/tls,
+// app.Approvals, …) does not go by unseen: a stage that needs more adds it here, and says why
+// when it is more than a type or a function without effects.
 
 const chromehostPkg = "internal/chromehost"
 
-// chromehostForbiddenNames are the names of internal/app it may not use.
-var chromehostForbiddenNames = []string{"UseCases", "NewUseCases", "Remote", "NewRemote", "Desk", "Tasks"}
+// chromehostImports are the only packages it may import.
+var chromehostImports = []string{
+	"bytes", "cmp", "context", "crypto/sha256", "encoding/binary", "encoding/hex", "encoding/json", "errors", "fmt",
+	"io", "io/fs", "slices", "time", "unicode/utf8",
+	modulePath + "internal/domain/agentwatch",
+	modulePath + "internal/domain/approval",
+	modulePath + "internal/readmodel",
+}
 
-// chromehostForbiddenImports are the standard packages it may not import, with what is below
-// them (os/exec's own way to start a program too).
-var chromehostForbiddenImports = []string{"net", "os/exec", "syscall", "plugin", "database/sql"}
+// chromehostAppNames are the only names of internal/app it may use, each a type of what is
+// read or a function without effects. None yet; never UseCases, Remote, Desk, Tasks,
+// Approvals nor AgentRequests, which write.
+var chromehostAppNames = []string{}
 
 // chromehostUses are the uses in f, a file of internal/chromehost, of what it may not use.
-func chromehostUses(fset *token.FileSet, f *ast.File) []string {
+func chromehostUses(fset *token.FileSet, f *ast.File, appNames []string) []string {
 	var bad []string
 	at := func(n ast.Node, s string) { bad = append(bad, fset.Position(n.Pos()).String()+": "+s) }
 	apps := map[string]bool{} // the names f gives internal/app
 	for _, imp := range f.Imports {
 		path, _ := strconv.Unquote(imp.Path.Value)
-		for _, p := range chromehostForbiddenImports {
-			if path == p || strings.HasPrefix(path, p+"/") {
+		switch {
+		case path != modulePath+"internal/app":
+			if !slices.Contains(chromehostImports, path) {
 				at(imp, "import of "+path)
 			}
-		}
-		rel, own := strings.CutPrefix(path, modulePath)
-		if l, ok := layerOf(rel); own && ok && l == layerAdapter {
-			at(imp, "import of the adapter "+rel)
-		}
-		if rel != "internal/app" {
-			continue
-		}
-		switch {
 		case imp.Name == nil:
 			apps["app"] = true
 		case imp.Name.Name == ".":
@@ -55,7 +55,7 @@ func chromehostUses(fset *token.FileSet, f *ast.File) []string {
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if id, ok := sel.X.(*ast.Ident); ok && apps[id.Name] && slices.Contains(chromehostForbiddenNames, sel.Sel.Name) {
+			if id, ok := sel.X.(*ast.Ident); ok && apps[id.Name] && !slices.Contains(appNames, sel.Sel.Name) {
 				at(sel, "app."+sel.Sel.Name)
 			}
 		}
@@ -77,33 +77,33 @@ func TestChromeHostOnlyReads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		bad = append(bad, chromehostUses(fset, f)...)
+		bad = append(bad, chromehostUses(fset, f, chromehostAppNames)...)
 	}
-	report(t, bad, "internal/chromehost only reads, through its Reader (ADR 0013):")
+	report(t, bad, "internal/chromehost only reads, through its Reader (ADR 0013; what it may use is listed in chromehost_test.go):")
 }
 
 func TestChromeHostOnlyReadsFinds(t *testing.T) {
 	const src = `package chromehost
 import (
-	"net"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"net/url"
+	"os"
 	"os/exec"
-	"syscall"
-	"network"
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/browser"
-	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/store"
 )
-func f(u *usecase.UseCases, r *usecase.Remote, d *usecase.Desk, t *usecase.Tasks, q usecase.Query, a app.Desk) {}
+func f(u *usecase.UseCases, r *usecase.Remote, a *usecase.Approvals, q usecase.PullView, x app.Desk) {}
 `
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "x.go", src, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := chromehostUses(fset, f); len(got) != 11 {
+	if got := chromehostUses(fset, f, []string{"PullView"}); len(got) != 10 {
 		t.Errorf("found %d:\n%s", len(got), strings.Join(got, "\n"))
 	}
 }

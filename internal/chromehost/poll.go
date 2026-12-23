@@ -39,7 +39,11 @@ func hello(ctx context.Context, h *host, r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &helloData{Version: h.opt.Version, Extension: h.opt.Extension, Approval: h.store.ApproveIn}
+	in, err := h.store.ApproveIn()
+	if err != nil {
+		return nil, err
+	}
+	d := &helloData{Version: h.opt.Version, Extension: h.opt.Extension, Approval: in}
 	if st.LastSync != nil {
 		d.LastSync = stamp(*st.LastSync)
 	}

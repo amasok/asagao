@@ -186,6 +186,28 @@ func TestChromeHostBadConfig(t *testing.T) {
 	}
 }
 
+// Where to approve follows the settings while the host runs.
+func TestChromeHostApprovalFollowsSettings(t *testing.T) {
+	newApprovalCLI(t, "", 0o600, "")
+	w := testWiring()
+	w.WebApprovalEnabled = config.WebApprovalEnabled
+	h := startChromeHost(t, w)
+	for _, tc := range []struct{ cfg, want string }{{"", "tui"}, {"[web_approval]\nenabled = true\n", "web"}, {"", "tui"}} {
+		if err := os.MkdirAll(filepath.Dir(config.FilePath()), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(config.FilePath(), []byte(tc.cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if a := h.ask("hello"); a.Data.Approval != tc.want {
+			t.Errorf("%q: %+v", tc.cfg, a)
+		}
+	}
+	if err := h.end(); err != nil {
+		t.Error(err)
+	}
+}
+
 // Another asagao migrates the store while the host runs: new_store, and it ends.
 func TestChromeHostStoreMigrated(t *testing.T) {
 	c := newApprovalCLI(t, "", 0o600, "")

@@ -12,7 +12,7 @@
 ## 決めたこと
 
 1. **受け口は新しい入り口 `internal/chromehost` に置く。** 1 通の読み書き、命令の表、入力の検査、返す形を持つ。起動は `internal/cli` の `asagao chrome host` (一覧に出さない) で、`cli` だけが import する。
-2. **受け取るのは、読む関数だけの小さな interface `Reader`。** `app.UseCases`・`app.Remote`・`app.Desk`・`app.Tasks` を名前でも使わず、`net`・`net/http`・`os/exec` と adapter を import しない (`archtest` の `chromehost_test.go`)。`Reader` は `cli` がユースケースの上に作る。
+2. **受け取るのは、読む関数だけの小さな interface `Reader`。** import してよいパッケージと、使ってよい `internal/app` の名前を並べて決め、ほかは使えない (`archtest` の `chromehost_test.go`)。`app.UseCases`・`app.Remote`・`app.Desk`・`app.Tasks` などの書ける名前、`net`・`os`・`os/exec`、adapter は入れない。`Reader` は `cli` がユースケースの上に作る。
 3. **store は `store.OpenReadOnly` で開く。** `mode=ro` と `query_only` で、作らず、移行せず、版が違えば開かない。版のエラーは `readmodel` (`ErrOlderSchema`・`ErrNewerSchema`) に置き、入り口が `store` を import せずに見分ける。
 4. **エラーは種類 (`code`) だけを返す。** 中身 (パス・SQL) は、答えにも標準エラーにも出さない。
 

@@ -59,7 +59,7 @@ func (f *fakeStore) AgentRequests(context.Context) ([]agentwatch.Request, error)
 func (f *fakeStore) options() Options {
 	return Options{
 		Open: func(context.Context) (*Store, error) {
-			return &Store{Reader: f, ApproveIn: ApproveInWeb, Close: func() error { f.closed = true; return nil }}, nil
+			return &Store{Reader: f, ApproveIn: func() (string, error) { return ApproveInWeb, nil }, Close: func() error { f.closed = true; return nil }}, nil
 		},
 		Version: "1.2.3", Extension: "h", Now: func() time.Time { return testNow },
 	}
@@ -261,6 +261,22 @@ func TestNewStoreEnds(t *testing.T) {
 	f.onRead = func() { f.changed = true }
 	if got := serve(t, f.options(), two); len(got) != 1 || got[0] != fails(7, "new_store") {
 		t.Errorf("a read that failed: %s", got)
+	}
+}
+
+// A panic is one failure of its kind, with nothing of it told, and the host goes on.
+func TestPanicIsInternal(t *testing.T) {
+	var log bytes.Buffer
+	f := &fakeStore{}
+	f.onRead = func() { f.onRead = nil; panic("/Users/someone") }
+	opt := f.options()
+	opt.Log = &log
+	got := serve(t, opt, frame(pollMsg)+frame(pollMsg))
+	if len(got) != 2 || got[0] != fails(7, "internal") || !strings.Contains(got[1], `"ok":true`) {
+		t.Errorf("%s", got)
+	}
+	if log.String() != "asagao chrome host: poll: internal\n" {
+		t.Errorf("log: %q", log.String())
 	}
 }
 

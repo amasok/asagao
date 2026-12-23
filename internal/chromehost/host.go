@@ -159,8 +159,14 @@ func (h *host) answer(ctx context.Context, body []byte) (string, response) {
 
 // run runs c over the store, opened first if it is not. The version of the store is looked
 // at before every command, and again when one failed: another asagao may migrate it at any
-// time, and what this one then reads is not to be trusted.
-func (h *host) run(ctx context.Context, c command, r request) (any, error) {
+// time, and what this one then reads is not to be trusted. A panic is CodeInternal: its
+// trace is not to be on stderr (Options.Log), and the next command may do.
+func (h *host) run(ctx context.Context, c command, r request) (_ any, err error) {
+	defer func() {
+		if recover() != nil {
+			err = CodeInternal
+		}
+	}()
 	if h.store == nil {
 		st, err := h.opt.Open(ctx)
 		if err != nil {

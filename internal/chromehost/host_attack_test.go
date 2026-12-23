@@ -35,7 +35,7 @@ func TestAttackStoppedReadIsBusy(t *testing.T) {
 	s := &stuckStore{stuck: true}
 	opt := s.options()
 	opt.Open = func(context.Context) (*Store, error) {
-		return &Store{Reader: s, ApproveIn: ApproveInTUI, Close: func() error { return nil }}, nil
+		return &Store{Reader: s, ApproveIn: func() (string, error) { return ApproveInTUI, nil }, Close: func() error { return nil }}, nil
 	}
 	hello := `{"v":1,"id":7,"lang":"ja","cmd":"hello"}`
 	start := time.Now()
