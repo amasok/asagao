@@ -522,6 +522,8 @@ func errWords(l i18n.Lang, err error) string {
 		return tDeskSentAlready.In(l)
 	case errors.As(err, &copying):
 		return tDeskCopySending.F(l, copying.Desk)
+	case errors.Is(err, readmodel.ErrNoBefore):
+		return tActsNotKept.In(l)
 	case errors.Is(err, readmodel.ErrDeskExists):
 		return tDeskRestoredAlready.In(l)
 	case errors.Is(err, readmodel.ErrDeskSending):
