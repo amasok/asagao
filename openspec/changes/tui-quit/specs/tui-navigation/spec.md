@@ -21,8 +21,8 @@
 - **THEN** どちらも前と同じに動く
 
 ### Requirement: 失うものが無いときだけ外から TUI を終わらせる
-`asagao quit` は、動いている TUI 1 つに終わるよう頼まなければならない (MUST)。TUI は、閉じると消えるものが無く、途中で切りたくない処理が無く、最後のキーかクリックから 2 秒たっているときだけ、`q` と同じ終わり方をする。確かめと決定の間にほかの入力を挟んではならず、決めたあとに届いた入力で何かを変えても、決めたあとに Asana・GitHub へ送り始めてもならない (MUST NOT)。エディタか画像の全画面から戻ってからの 2 秒も、キーを押した直後と同じに扱う。そうでなければ何もせず、画面・印・開く先を変えず、頼みを覚えず、あとで終わることもしない。残したときは終了コード 2 で、`--json` に `state: "kept"` と理由 (`writing`・`busy`・`recent_input`・`off`・`not_answering`・`unsupported`・`ambiguous`) を返す。`[ui] remote_open = false` の TUI は断る。`open` の回数の上限には数えない。書きかけを捨てて終わらせる方法は持たない。
-根拠: Issue #368 (design.md 2・3 章、design-state.md 3 章)
+`asagao quit` は、動いている TUI 1 つに終わるよう頼まなければならない (MUST)。TUI は、閉じると消えるものが無く、途中で切りたくない処理が無く、最後のキーかクリックから 2 秒たっているときだけ、`q` と同じ終わり方をする。エディタか画像の全画面から戻ってからの 2 秒も同じに扱う。書きかけを捨てて終わらせる方法は持たない。
+根拠: Issue #368 (design.md 2 章、design-state.md 1・2 章)
 
 #### Scenario: 終わる
 - **WHEN** 何も書いておらず、最後のキーから 1 分たった `prj-a` の TUI に `asagao quit --lane prj-a --json` を動かす
@@ -32,10 +32,6 @@
 - **WHEN** コメントを書きかけの TUI に `asagao quit --lane prj-a --json` を動かす
 - **THEN** 終了コード 2、`state` は `kept`、`reason` は `writing` で、画面も入力も変わらない
 
-#### Scenario: エディタの間
-- **WHEN** エディタを開いている TUI に `asagao quit --lane prj-a` を動かし、終了コード 2 で返ったあとエディタを閉じる
-- **THEN** TUI は動き続ける
-
 #### Scenario: 打った直後
 - **WHEN** 利用者が 1 秒前にキーを押した TUI に `asagao quit --lane prj-a --json` を動かす
 - **THEN** 終了コード 2、`reason` は `recent_input` で、TUI は動き続ける
@@ -44,6 +40,10 @@
 - **WHEN** 利用者がエディタを閉じて TUI に戻った 1 秒後に `asagao quit --lane prj-a --json` を動かす
 - **THEN** 終了コード 2、`reason` は `recent_input` で、TUI は動き続ける
 
+### Requirement: 終わると決めたあとは何も始めない
+TUI は、終わってよいかの確かめと決定の間にほかの入力を挟んではならず (MUST NOT)、決めたあとに届いた入力で何かを変えても、Asana・GitHub へ送り始めてもならない。
+根拠: Issue #368 (design-state.md 2.3・3 章)
+
 #### Scenario: 裏の同期がこれから送る
 - **WHEN** 裏の同期が Asana につないでいる途中の TUI が終わると決める
 - **THEN** 同期は何も送り始めず、送るのを待つ変更はそのまま残って次の同期が送る
@@ -51,6 +51,14 @@
 #### Scenario: 決めたあとのキー
 - **WHEN** TUI が終わると決めた直後に、タスクを完了にするキーが届く
 - **THEN** タスクは変わらず、TUI は終わる
+
+### Requirement: 終わらないときは何もしない
+終わらない TUI は、画面・印・開く先を変えず、頼みを覚えず、あとで終わることもしてはならない (MUST NOT)。`asagao quit` は終了コード 2 で終わり、`--json` に `state: "kept"` と理由 (`writing`・`busy`・`recent_input`・`off`・`not_answering`・`unsupported`・`ambiguous`) を返す。`[ui] remote_open = false` の TUI は断る。`open` の回数の上限には数えない。
+根拠: Issue #368 (design.md 2・3 章)
+
+#### Scenario: エディタの間
+- **WHEN** エディタを開いている TUI に `asagao quit --lane prj-a` を動かし、終了コード 2 で返ったあとエディタを閉じる
+- **THEN** TUI は動き続ける
 
 #### Scenario: 前の版の TUI
 - **WHEN** `quit` を知らない前の版の TUI に `asagao quit --lane prj-a --json` を動かす
