@@ -288,7 +288,7 @@ func TestViewToolsBadFile(t *testing.T) {
 	}
 }
 
-// With --read-only, save_view and delete_view are not listed and a call by name is refused,
+// With --read-only, the views' write tools are not listed and a call by name is refused,
 // without a file.
 func TestViewToolsReadOnlyByName(t *testing.T) {
 	s, _, path := viewsAttackServer(t)
@@ -299,6 +299,7 @@ func TestViewToolsReadOnlyByName(t *testing.T) {
 		args map[string]any
 	}{
 		{"save_view", map[string]any{"project": "新居", "name": "v"}},
+		{"rename_view", map[string]any{"project": "新居", "name": "v", "new_name": "w"}},
 		{"delete_view", map[string]any{"project": "新居", "name": "v"}},
 	} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
@@ -321,7 +322,7 @@ func TestViewToolsAllowWrite(t *testing.T) {
 	s.AllowWrite = a
 	cs := connectEn(t, s)
 	names := listToolNames(t, cs)
-	if slices.Contains(names, "save_view") || slices.Contains(names, "delete_view") || !slices.Contains(names, "list_views") {
+	if slices.Contains(names, "save_view") || slices.Contains(names, "rename_view") || slices.Contains(names, "delete_view") || !slices.Contains(names, "list_views") {
 		t.Fatalf("tools %v", names)
 	}
 	for _, tc := range []struct {
@@ -329,6 +330,7 @@ func TestViewToolsAllowWrite(t *testing.T) {
 		args map[string]any
 	}{
 		{"save_view", map[string]any{"project": "新居", "name": "v"}},
+		{"rename_view", map[string]any{"project": "新居", "name": "v", "new_name": "w"}},
 		{"delete_view", map[string]any{"project": "新居", "name": "v"}},
 	} {
 		res := call(t, cs, tc.tool, tc.args, nil)

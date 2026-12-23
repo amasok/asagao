@@ -39,7 +39,7 @@ var writeTools = map[string]bool{
 	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
 	"add_local_comment": true, "send_comment_to_asana": true, "send_to_github": true,
 	"link_pull_request": true, "unlink_pull_request": true, "mark_notifications": true,
-	"save_view": true, "delete_view": true, // views.toml (Issue #242)
+	"save_view": true, "rename_view": true, "delete_view": true, // views.toml (Issue #242)
 	"apply_agent_chat_proposals": true, // the desk, from a saved conversation's proposals (Issue #262)
 	// Issue #294: allowed by its own name only (not by the five tools it makes, nor all of
 	// them); each of its writes is checked as that tool (batchAllow)
