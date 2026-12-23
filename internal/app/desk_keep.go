@@ -318,6 +318,32 @@ func (d *Desk) restore(ctx context.Context, r DeskDeletedRecord) (readmodel.Desk
 	return d.Store.DeskRestore(ctx, r.Rows, d.By, d.Clock())
 }
 
+// Changed is what activity row id changed, field by field: what each was before and is now
+// (Issue #329). Only for the user in the TUI (desk.CanUndoChange): the CLI and the MCP
+// server never say what a text rewritten or removed was, nor that it is kept.
+func (d *Desk) Changed(ctx context.Context, id int64) (readmodel.DeskChanged, error) {
+	if d == nil || d.Store == nil {
+		return readmodel.DeskChanged{}, errNoDesk
+	}
+	if !desk.CanUndoChange(d.By) {
+		return readmodel.DeskChanged{}, desk.ErrUndoOnlyTUI
+	}
+	return d.Store.DeskActivityBefore(ctx, id)
+}
+
+// UndoChange puts back those of fields (readmodel.DeskField*) that activity row id changed
+// and that nobody changed since; those that did change stay, and are told. Only the user in
+// the TUI may. readmodel.ErrNoBefore when what they were is not kept.
+func (d *Desk) UndoChange(ctx context.Context, id int64, fields []string) (readmodel.DeskUndone, error) {
+	if err := d.ready(); err != nil {
+		return readmodel.DeskUndone{}, err
+	}
+	if !desk.CanUndoChange(d.By) {
+		return readmodel.DeskUndone{}, desk.ErrUndoOnlyTUI
+	}
+	return d.Store.DeskUndoChange(ctx, id, fields, d.By, d.Clock())
+}
+
 // DeskExport is what `asagao local export` writes: every local-only project with its
 // sections, tasks (subtasks after the top-level tasks) and comments. The marks of what was
 // sent to Asana are not in it.

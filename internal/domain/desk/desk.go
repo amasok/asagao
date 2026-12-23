@@ -121,6 +121,13 @@ func CanWaiveReply(by string) bool { return by == ByTUI }
 // ErrOnlyTUI is the error for what only the user in the TUI may do (CanWaiveReply).
 var ErrOnlyTUI = i18n.Errorf(tOnlyTUI)
 
+// CanUndoChange reports whether by may read what a change replaced and put it back (Issue
+// #329): only the user, in the TUI. An agent would read what the user rewrote or removed.
+func CanUndoChange(by string) bool { return by == ByTUI }
+
+// ErrUndoOnlyTUI is the error for a change put back by anyone else (CanUndoChange).
+var ErrUndoOnlyTUI = i18n.Errorf(tUndoOnlyTUI)
+
 // ErrNotAwaiting is the error for a "no reply needed" said of a comment that is not the
 // one its task awaits a reply to.
 var ErrNotAwaiting = i18n.Errorf(tNotAwaiting)
@@ -540,6 +547,14 @@ var ProjectFields = []string{"name", "notes", "color", "archived"}
 
 // ActivityKept is how many activity rows are kept (the newest ones).
 const ActivityKept = 500
+
+// How much of what changes replaced is kept with the activity (Issue #329), in bytes as
+// stored: of one row (past it, its longest fields are not kept) and of all of them (past
+// it, the oldest rows' goes).
+const (
+	MaxBefore      = 64 << 10
+	MaxBeforeTotal = 4 << 20
+)
 
 // NewTask is a local-only task to create. ProjectGID and SectionGID say where (the
 // project's first section when SectionGID is ""), ParentGID makes it a subtask (in its
