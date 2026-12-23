@@ -198,6 +198,19 @@ func TestChatAskAttackRowsGo(t *testing.T) {
 	}
 }
 
+// A result seen on another screen leaves the open list at the next read.
+func TestChatAskAttackSeenElsewhere(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	_, _, returned := threeAsks(e)
+	e.list()
+	e.must(e.m.agentRequests().See(context.Background(), returned))
+	e.tick()
+	if len(e.m.chatList.asks) != 2 || strings.Contains(e.screen(), "戻された") {
+		t.Errorf("%d requests:\n%s", len(e.m.chatList.asks), e.screen())
+	}
+}
+
 // An answer of another day says its date, not a time that reads as today's.
 func TestChatAskAttackOtherDay(t *testing.T) {
 	t.Parallel()
