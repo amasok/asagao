@@ -99,7 +99,7 @@ var (
 	tVerbFilter   = i18n.New("絞る", "filter")
 	tVerbClear    = i18n.New("外す", "clear")
 	tVerbView     = i18n.New("見せ方", "view")
-	tVerbNextForm = i18n.New("次の形", "next form")
+	tVerbNextForm = i18n.New("次の形", "next layout")
 	tVerbViews    = i18n.New("ビュー", "views")
 	tVerbSearch   = i18n.New("検索", "search")
 	tVerbHeadings = i18n.New("前後の見出し", "previous / next heading")

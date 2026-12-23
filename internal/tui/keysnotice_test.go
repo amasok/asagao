@@ -68,6 +68,22 @@ func TestKeysNoticeOnce(t *testing.T) {
 	}
 }
 
+// The notice says nothing of a key that [keys] uses for something else.
+func TestKeysNoticeFollowsKeys(t *testing.T) {
+	t.Parallel()
+	d := Deps{Lang: i18n.Ja, KeyBindings: map[string][]string{"complete": {"d"}, "assignee": {"@"}}}
+	h := startOn(t, syncedBefore(t, newStore(t)), settings.KeymapVerbs, 160, 40, d)
+	screen := h.screen()
+	if !h.m.keysWin || !strings.Contains(screen, "s s 期日") {
+		t.Fatalf("no notice:\n%s", screen)
+	}
+	for _, not := range []string{"必ず確かめます", "渡すのは enter"} {
+		if strings.Contains(screen, not) {
+			t.Errorf("it says %q of a key bound to something else:\n%s", not, screen)
+		}
+	}
+}
+
 // Someone with local projects only was here before too.
 func TestKeysNoticeLocalOnly(t *testing.T) {
 	t.Parallel()

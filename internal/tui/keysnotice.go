@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,6 +25,7 @@ var (
 	tKeysNoticeSet    = i18n.New("s s 期日 ・ s a 担当者 (前の @)", "s s due · s a assignee (was @)")
 	tKeysNoticeMove   = i18n.New("m m セクション ・ m u 上げる (~)", "m m section · m u send up (~)")
 	tKeysNoticeView   = i18n.New("v v 次の形", "v v next layout")
+	tKeysNoticeDrop   = i18n.New("消す", "Delete")
 	tKeysNoticeDelete = i18n.New("必ず確かめます", "always asks first")
 	tKeysNoticeAsk    = i18n.New("渡すのは enter を押したときだけ", "nothing is sent until enter")
 	tClassicEnds      = i18n.New("今までのキーは %s でなくなります（docs/tui.md）", "The classic keys go away in %s (docs/en/tui.md)")
@@ -31,15 +33,30 @@ var (
 
 // keysNoticeRows are the keys the window tells of: the key, its verb, and its commonest
 // ways with the classic key of each.
-var keysNoticeRows = []struct {
-	key         string
+var keysNoticeRows = []keysNoticeRow{
+	{"s", "change", tWinSet, tKeysNoticeSet},
+	{"m", "move_to", tWinMove, tKeysNoticeMove},
+	{"v", "show_as", tShowTitle, tKeysNoticeView},
+	{"d", "delete_task", tKeysNoticeDrop, tKeysNoticeDelete},
+	{"@", "ask_agent", tAskWin, tKeysNoticeAsk},
+}
+
+type keysNoticeRow struct {
+	key, id     string
 	verb, notes i18n.Text
-}{
-	{"s", tWinSet, tKeysNoticeSet},
-	{"m", tWinMove, tKeysNoticeMove},
-	{"v", tShowTitle, tKeysNoticeView},
-	{"d", tSideDelete, tKeysNoticeDelete},
-	{"@", tAskWin, tKeysNoticeAsk},
+}
+
+// keysNoticeShown are the rows true for this user: not those whose key [keys] gave to
+// another action, or whose action [keys] gave another key.
+func (m *Model) keysNoticeShown() []keysNoticeRow {
+	acts := m.withBindings(m.actions())
+	var out []keysNoticeRow
+	for _, r := range keysNoticeRows {
+		if slices.ContainsFunc(acts, func(a action) bool { return a.id == r.id && slices.Contains(a.shortcut, r.key) }) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // ClassicNotice says when the keys of keymap go away ("" for verbs), in l.
@@ -106,21 +123,22 @@ func (m *Model) renderKeysNotice(back string, bodyH int) string {
 	l := m.lang
 	r := m.windowSize(confirmWidth, bodyH)
 	inner := max(1, r.w-4)
+	rows := m.keysNoticeShown()
 	verbW := 0
-	for _, x := range keysNoticeRows {
+	for _, x := range rows {
 		verbW = max(verbW, ansi.StringWidth(x.verb.In(l)))
 	}
 	beside := true // the notes fit on the lines of their keys
-	for _, x := range keysNoticeRows {
+	for _, x := range rows {
 		beside = beside && 3+verbW+2+ansi.StringWidth(x.notes.In(l)) <= inner
 	}
 	foot := strings.Split(wrapText(tKeysNoticeAll.In(l), inner, ""), "\n")
 	closes := m.st.keyCap.Render("esc") + " " + m.st.dim.Render(tFootClose.In(l))
 	foot = append(foot, strings.Repeat(" ", max(0, inner-ansi.StringWidth(closes)))+closes)
 	room := r.maxH - 2 - len(foot)
-	notesUnder := !beside && room >= 2*len(keysNoticeRows)
+	notesUnder := !beside && room >= 2*len(rows)
 	var lines []string
-	for _, x := range keysNoticeRows {
+	for _, x := range rows {
 		s := m.st.keyCap.Render(x.key) + "  " + padRight(x.verb.In(l), verbW)
 		if beside {
 			s += "  " + m.st.dim.Render(x.notes.In(l))

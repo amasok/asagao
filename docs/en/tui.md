@@ -210,7 +210,7 @@ Some marks mean different things depending on where they appear (`●` and other
 | `⌂ Work notes  4` | A local project. The number on the right is its incomplete tasks |
 | `Asana` (a dim heading) | Asana projects from here down |
 | `Moving house  12` | An Asana project. The number on the right is the incomplete tasks in the cache |
-| `★ Favorites`, team names (dim headings) | Favorite projects / projects by team |
+| `Favorites`, team names (dim headings) | Favorite projects / projects by team |
 | `◌` | A project whose tasks are not fetched yet ([A project's tasks are fetched when you open it](sync.md#a-projects-tasks-are-fetched-when-you-open-it)) |
 | `◇ GitHub` (a heading) | [GitHub Projects](#github-projects) from here down (only Item fields can be changed). When they cannot be fetched, the reason is on the right (red) |
 | `◇ amasok/1 asagao  12` | A GitHub Project. The number on the right is the Items not closed. Closed Projects have dim names |
@@ -260,7 +260,7 @@ In the two-line form, one chip goes on the right of the first line and the rest 
 | `Pending` (purple text) | An Asana approval task not decided yet |
 | `PR to fix` (red background; `PR` on a narrow terminal) | A linked PR has changes requested or its CI failed |
 | `Reply`, `In review` (blue background) | A local task's conversation [awaits your reply](#awaiting-reply); a linked PR is in review. With more than one chip, the first in this order goes on the right and the others at the head of the second line. Without colors, in brackets like `[Approve]` |
-| `Unsent` (yellow background) | A change not sent yet (in the tab [Unsent](#changes-not-sent-yet-and-conflicts)). A conflict or a failure is red |
+| `↑ unsent` (second line, yellow text) | A change not sent yet (see it in the tab [Unsent](#changes-not-sent-yet-and-conflicts)) |
 | `CI passed` (green text) | The CI of a linked PR passed (only without another chip) |
 | `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday; second line) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. In the one-line form, not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
 | `AI·2m`, `CLI·1d` (AI, 2 min ago; CLI, yesterday; second line) | When AI or the CLI last changed a local task. AI changes within 10 minutes are blue, others dim. Your (TUI) changes are not shown. In the one-line form, not shown when the inside of the list is narrower than 40 columns; shown in the detail instead |
@@ -297,9 +297,9 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 | `⌂ Work notes` (blue), and how many tasks on the right | A local project. The same in the list, board, timeline, calendar and the single pane at narrow widths |
 | `⌂ Local activity` (blue) | The list of changes to local data |
 | The layout and the order (right, dim) | How the list is shown now. For a GitHub Project, when it was last fetched |
-| `● column name` (board) | The column's color (Asana's color) |
+| The color of a board column's title | The column's color (Asana's color) |
 | `3 marked` | The marks for bulk actions. The right pane lists them and the keys that act on them |
-| `Tasks (6 ⌂2)`, `Furniture (2 ⌂1)` (board columns) | The total, and of those, the local tasks placed in the Asana project (`⌂2`). Counts what the list shows (subtasks excluded) |
+| `6 ⌂2`, `2 ⌂1` (right of a board column's title) | The total, and of those, the local tasks placed in the Asana project (`⌂2`). Counts what the list shows (subtasks excluded) |
 
 ### In the detail
 
@@ -539,6 +539,7 @@ Every key of the `space` menu of `classic`, and what it is now.
 | `I` | Clear the cache | `space i` |
 | `,` | The conversations with agents | `space g c` |
 | `?` / `q` | Help / quit | `?` / `q` |
+
 ## By what you do
 
 Split into nine things you do, so that you can start from what you want. The keys are those of [Keys](#keys).
@@ -912,17 +913,18 @@ For each project you can save, under a name, a set of the layout, the filters (s
 
 `v 2` (or `v v`) in a project shows a board with sections as columns.
 
-Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the assignee and the due date (on the right), the tags (up to 2 lines), and the fields. Lines with nothing in them are left out, so a card is 3 to 8 lines high. The selected card has a bold border.
+Tasks line up as framed cards. A card holds, in this order: the name (wrapped onto a second line when it does not fit, and cut with `…` beyond that), the due date and the assignee (`Today · Taro Yamada`), then a chip, the tags and the fields' values (one after another, up to 2 lines). Lines with nothing in them are left out, so the height of a card depends on what it holds. The selected card has a bold border. A card to do has no `☐` (`✓` is a completed one, `⇡` one being sent).
 
 ```
-┏━━━━━━━━━━━━━━━━━━━━━━━━┓  ← bold gold border (selected milestone)
-┃☐ ◆ Prepare and check   ┃
-┃  the first release     ┃
-┃@Taro Yamada       12/18┃  ← blue-green / green
-┃ urgent   external      ┃  ← tags as colored chips
-┃ review  +2             ┃
-┃[High] Estimate:3       ┃  ← gray
+┏━━━━━━━━━━━━━━━━━━━━━━━━┓  ← bold pink border (selected)
+┃Fix the login wording   ┃
+┃Today · Hanako Sato     ┃  ← due date (yellow today) · assignee
+┃#wording High           ┃  ← tags (blue-green), fields' values
 ┗━━━━━━━━━━━━━━━━━━━━━━━━┛
+╭────────────────────────╮  ← gold border (milestone)
+│◆ First release         │
+│Fri · Unassigned        │
+╰────────────────────────╯
 ```
 
 Card colors:
@@ -930,18 +932,18 @@ Card colors:
 | Part | Color |
 |---|---|
 | Name | The terminal's text color |
-| Assignee (`@Taro`) | Blue-green |
-| Due date | Yellow today, red overdue, dim otherwise |
-| Fields (`[High] Estimate:3`) | Gray |
-| Tags | Chips on the tag's Asana color (` urgent `). Tags without a color and GitHub labels are gray chips |
+| Due date | Yellow today, red overdue, dim otherwise. `No due date` when there is none |
+| Assignee (after the due date) | Dim. `Unassigned` when there is none |
+| A chip (`Approve`, `Reply` and so on) | As [right of the list](#right-of-the-list), one at most, before the tags |
+| Tags (`#urgent`) | Blue-green (GitHub labels too) |
 | Border | Gold for a milestone (`◆` before the name), purple for an approval task (its `[Pending]` mark too), blue for a local task among Asana tasks (`⌂` before the name; gold with `⌂ ◆` for a local milestone), gray for others (GitHub items included) |
 
-- Completed tasks (`☑`) and tasks being sent (`⇡`) are dimmed (the assignee, due date, `◆` and approval mark are gray, and tags are gray chips). The border keeps its kind's color.
-- The selected card's bold border is in its kind's color. Only gray cards turn to the accent color when the board has the focus.
-- Tags are packed from the left and move to the next line when they do not fit (up to 2 lines). The count of tags that do not fit is shown at the end of the second line, like `+2`.
-- On terminals without colors (`NO_COLOR` and the like), tags are shown as `#urgent #external`. The kinds can be told by the marks `◆`, `[Pending]` and `⌂`.
-- Cards that do not fit in a column are not drawn; the column's title shows how many are hidden above and below (`In progress (12) ↑3↓4`). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
-- When a column is too low, lines are left out from the bottom (fields → the tags' second line → tags → assignee and due date → the name's second line). When the tags' second line is left out, `+n` is shown at the end of the first. When the assignee and the due date do not fit side by side, only the due date is shown.
+- Completed tasks (`☑`) and tasks being sent (`⇡`) are dimmed (the due date, assignee, tags, fields, `◆` and approval mark). The border keeps its kind's color.
+- The selected card's bold border is in its kind's color. Only gray cards turn pink (your `accent`, if you set one) when the board has the focus.
+- The chip, the tags and the fields' values are packed from the left and move to the next line when they do not fit (up to 2 lines). What still does not fit is shown as `…` at the end.
+- On terminals without colors (`NO_COLOR` and the like), a chip is shown as `[Approve]`. The kinds can be told by the marks `◆`, `[Pending]` and `⌂`.
+- Cards that do not fit in a column are not drawn; how many are hidden below is on the column's last line (`↓ 4 more`), and how many above after the count at the right of its title (`12 ↑3`; `↓4` too when there is no room for that line). A page for `ctrl+f` and the like is the number of cards shown in the selected column.
+- When a column is too low, lines are left out from the bottom (the second line of tags and fields → the first → due date and assignee → the name's second line). When the due date and the assignee do not fit side by side, only the due date is shown.
 - When columns are too narrow (less than 8 characters inside) or the screen is too low (not even the 3 lines of a frame), the board is drawn one line per task. Widening the terminal brings the cards back without pressing anything.
 - Cards are the default. `v l` switches back to one line per task (remembered).
 
@@ -963,7 +965,7 @@ The keys of the verbs (`s`, `x`, `e`, `c`, `d`, `@` and so on) act on the chosen
 A card, and the second line of a task in the list, shows the assignee, the due date, the tags and fields. What they show can be chosen and ordered per project with `v p` (only with a project open).
 
 - The items are "Assignee", "Due date", "Tags" ("Labels" in a GitHub Project) and the project's fields.
-- Until you choose ("the default"), the assignee, the due date, the tags and the important fields (single- and multi-select fields marked important in Asana) are shown. An important field's value is shown as `[High]`. A GitHub Project shows no fields.
+- Until you choose ("the default"), the assignee, the due date, the tags and the important fields (single- and multi-select fields marked important in Asana) are shown. Only the value is shown (`High`). A GitHub Project shows no fields.
 - The assignee, the due date or the tags taken off are not shown on the cards nor one line per task (one line per task, the due date at the right goes when it is taken off, and a GitHub item's `@login` when the assignee is).
 
 ```
@@ -983,14 +985,14 @@ A card, and the second line of a task in the list, shows the assignee, the due d
 - `enter` / `space` shows an item or takes it off. An item shown goes last. The chooser stays open and the screen behind it is drawn again at once. `s` (or `tab`) goes to the frame that [saves a view](#named-views), and `esc` closes it.
 - **`K` / `shift+↑`** moves the item under the cursor one up, **`J` / `shift+↓`** one down. Only the items shown can be moved ("Only the shown items can be reordered" on another). While the chooser is searched with `/`, it says "Clear the search to reorder" and nothing moves. While you type after `/`, `J` and `K` are letters.
 - **The mouse** reorders too: press a shown item's row, move up or down, and let go on the row to put it at; it moves there and is written once. While you drag, the help line says "Release to put it here · esc to cancel", and `esc` puts the order back (the chooser stays open). Pressing an item not shown only moves the cursor, and letting go where you pressed changes nothing. Nothing moves while the chooser is searched with `/`. The mouse is taken only while this chooser is open: elsewhere the terminal's own selection of text works as usual.
-- The fields are shown when they have a value, whatever their type, in the line of fields in their order: a single- or multi-select field (on GitHub, single select and iteration) as `[value]`, others as `name:value` (e.g. `[High] Estimate:3`). Up to 30 fields can be shown.
+- The fields are shown when they have a value, whatever their type, in their order: a single- or multi-select field (on GitHub, single select and iteration) as its value, others as `name:value` (e.g. `High Estimate:3`; one line per task with `v l`, `[High] Estimate:3`). Up to 30 fields can be shown.
 - "Back to the default" drops the choice (shown only when you have chosen). "Column width back to automatic" is shown only on the board when you chose a width with `{` / `}`.
 - In a GitHub Project, the due date field cannot be chosen (the card shows it as the due date). A local project has the assignee, the due date and the tags only. A field no longer in the project is not shown, and goes from the choice the next time you change it.
-- The choice is remembered per project on this computer. The list shows the same items as columns after the name (see "The list's columns" below).
+- The choice is remembered per project on this computer. The list shows the same items on the second line, joined with ` · `; one line per task with `v l`, as columns after the name (see "The list's columns" below).
 
 ###### The list's columns
 
-In a project's list, the items shown are columns after the name, in the order they are chosen (one column per field).
+This is a project's list one line per task (`v l`); the default two lines have the items on the second line, not in columns. The items shown are columns after the name, in the order they are chosen (one column per field).
 
 ```
 ☐ Review the API design [waits 1] ▸2   @Sato      12/18   urgent  external +1   [High]   Estimate:3
@@ -1000,7 +1002,7 @@ In a project's list, the items shown are columns after the name, in the order th
 
 - The assignee is `@name` (a GitHub item's `@login`s) up to 14 wide, the due date 7 to 10 wide on the right, the tags as chips on one line up to 24 wide (`+n` for those that do not fit), and a field `[value]` or `name:value` up to 16 wide. Longer ones are cut with `…`.
 - A column is as wide as its longest value among the list's tasks (the tasks of folded sections count too, so opening one does not move the columns). A column no task has a value for is not shown.
-- Colors: the assignee teal; the due date green ahead, orange today, red past; the tags on their colors (gray for a tag without one and a GitHub label); the fields gray. A done task and a local task being sent have every column dim. On a terminal without colors the tags are `#urgent`. The selected row is reversed, its columns in the same places.
+- Colors: the assignee teal; the due date yellow today, red past, dim otherwise; the tags on their colors (gray for a tag without one and a GitHub label); the fields gray. A done task and a local task being sent have every column dim. On a terminal without colors the tags are `#urgent`. The selected row keeps its colors and its columns in the same places.
 - A row with columns does not put an important field's `[High]` or a GitHub item's assignees and labels after the name (the columns show them; nor those taken off). The iteration stays after the name unless it is a column. An outsider's item's `ext` and the other marks (an approval's mark, the pull requests' mark, `↑`, the number of subtasks and so on) stay as before. Who changed a local task and when is right after the name, before the columns.
 - In a narrow list the name keeps 20 and the last columns are left out. To keep the due date, put it first with `v p`.
 - Only the lists of projects (Asana, a GitHub Project, a local project) show columns. My Tasks, Recent, the inbox, a saved search, typed search words and the timeline show the due date at the right and `[High]` after the name, as before.
@@ -1369,11 +1371,11 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 
 | Chip | State |
 |---|---|
-| `Unsent` (gray) | Sent on the next sync |
-| `Conflict` (yellow) | The same field also changed in Asana. The third line shows this side's ("here") and Asana's values, and the keys that settle it |
+| `Unsent` (green) | Sent on the next sync |
+| `Conflict` (red) | The same field also changed in Asana. The third line shows this side's ("here") and Asana's values, and the keys that settle it |
 | `Failed` (red) | Asana did not accept it. The third line shows the reason in red |
-| `Sending` (gray) | Being sent now. Keys have no effect meanwhile |
-| `Checking` (gray) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again (the third line says, dim, that nothing needs doing) |
+| `Sending` (green) | Being sent now. Keys have no effect meanwhile |
+| `Checking` (green) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again (the third line says, dim, that nothing needs doing) |
 
 - The values of a conflict have their changed characters colored (yours green, Asana's red; without colors `{+…+}` and `[-…-]`). When they do not fit on one line, "here" and "Asana" go on a line each. A value longer than 512 characters is shown and compared up to there. When more than one field is in conflict, each gets a line with its name.
 - Control characters and characters that change the direction of text are never shown. Invisible characters (a zero-width space and the like) are shown as their code, such as `⟨U+200B⟩`, so that different values do not look the same.
@@ -1815,7 +1817,7 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 [ui]
 theme = "auto"       # auto (follow the terminal's background) / dark / light
 keymap = "verbs"     # which keys: verbs (the current ones) / classic (the old ones, until v0.21.0)
-accent = "#7aa2f7"   # the accent color (the default pink when left out)
+accent = "#7aa2f7"   # the accent color (the default purple and pink when left out)
 language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
 remote_open = true   # take places to open from asagao open ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
 
