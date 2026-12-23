@@ -733,7 +733,7 @@ func viewModeLabel(l i18n.Lang, mode string) string {
 
 // viewTabName is a view's name for a tab, its number first (none past 9).
 func viewTabName(i int, name string, cut int) string {
-	s := termsafe.String(name)
+	s := lineName(name)
 	if cut > 0 && ansi.StringWidth(s) > cut {
 		s = ansi.Truncate(s, cut, "…")
 	}

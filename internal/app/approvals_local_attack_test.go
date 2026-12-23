@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/testsupport/storefile"
 )
 
 // An agent sends a local-only task (assigned to the user, waiting on a prerequisite that is
@@ -25,10 +26,11 @@ func TestApprovalLocalEndToEnd(t *testing.T) {
 	}
 	// a name with a control character, a bidirectional override, a newline and a long tail
 	nasty := "前提\x1b[31m赤\u202eRLO\nの行" + strings.Repeat("長", 200)
-	dep, err := e.st.DeskCreateTask(ctx, desk.NewTask{Name: nasty, Assignee: desk.AssigneeAgent}, desk.ByMCPClient("x"), e.now)
+	dep, err := e.st.DeskCreateTask(ctx, desk.NewTask{Name: "前提", Assignee: desk.AssigneeAgent}, desk.ByMCPClient("x"), e.now)
 	if err != nil {
 		t.Fatal(err)
 	}
+	storefile.SetName(t, e.st.Path(), "desk_tasks", dep, nasty)
 	keep, err := e.st.DeskCreateTask(ctx, desk.NewTask{Name: "残す前提", Assignee: desk.AssigneeAgent}, desk.ByMCPClient("x"), e.now)
 	if err != nil {
 		t.Fatal(err)

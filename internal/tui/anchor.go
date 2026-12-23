@@ -242,6 +242,7 @@ type anchorScreen struct {
 	off       int    // lines scrolled within the selected item (ctrl+d/ctrl+u), when it is taller than the screen
 	full      string // the comment shown whole (enter); the others show anchorTextShown lines
 	follow    bool   // the last item is selected: a new comment is followed
+	want      string // what was just written here, to select once it is read ("": nothing)
 	space     bool   // space was pressed: Z deletes
 }
 
@@ -546,6 +547,11 @@ func (m *Model) applyAnchor(msg anchorLoadedMsg) {
 			}
 		}
 	}
+	for i := 0; v.want != "" && i < n; i++ { // (an older read may lack it: it stays wanted)
+		if m.anchorItemGID(i) == v.want {
+			v.cursor, v.want = i, ""
+		}
+	}
 	v.follow = v.cursor == n-1
 }
 
@@ -795,7 +801,7 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 	move := func(i int) {
 		v.cursor = clamp(i, 0, max(0, n-1))
 		v.follow = v.cursor == n-1
-		v.off = 0
+		v.off, v.want = 0, ""
 	}
 	if d, ok := pageDelta(key, (m.height-3)/2, m.detail.view.Height()); ok {
 		v.off = max(0, v.off+d)
@@ -938,27 +944,85 @@ func (m *Model) editToSend(pv *app.CommentSendPreview) tea.Cmd {
 	}
 }
 
-// --- writing on the ; screen ---
+// --- writing on an Asana task, on this computer only ---
+
+// wroteLocal is a comment or a subtask put on Asana task on, only here.
+type wroteLocal struct {
+	on, gid string // (gid "": nothing was)
+	comment bool
+	here    bool // it was written in the detail of that task
+}
+
+// inDetailOf reports whether the keys go to the detail of task g, with nothing over it but
+// the window something is written in.
+func (m *Model) inDetailOf(g string) bool {
+	return m.overlay == overlayNone && m.act == nil && m.picker == nil && m.inDetail() && m.detail.task.GID == g
+}
+
+// made is w with the gid of what was made.
+func (w wroteLocal) made(gid string) wroteLocal {
+	if w.on != "" {
+		w.gid = gid
+	}
+	return w
+}
+
+// writingOn is what is about to be put on task g (nothing to show when g is not Asana's).
+func (m *Model) writingOn(g string) wroteLocal {
+	if !desk.IsAnchor(g) {
+		return wroteLocal{}
+	}
+	return wroteLocal{on: g, here: m.inDetailOf(g)}
+}
+
+// showWrote shows what was just written: in the detail of its task, the ⌂ tab with it
+// selected; anywhere else (the list, another task by now) nothing moves, and the bottom line
+// says where a comment is to be seen. The caller reads what is shown again (afterWrite).
+func (m *Model) showWrote(w wroteLocal) {
+	switch {
+	case w.gid == "":
+	case w.here && m.inDetailOf(w.on) && slices.Contains(m.detailTabs(), tabLocal):
+		if !m.localShown() {
+			m.showDetailTab(tabLocal) // (its reading is afterWrite's)
+		}
+		m.anchorView.want = w.gid
+	case w.comment:
+		m.status = tAnchorCommentAway.F(m.lang, markLocal)
+	}
+}
 
 func (m *Model) addAnchorSubtask(g, name string) tea.Cmd {
-	d, l := m.deps.App.Desk(m.deps.Now), m.lang
-	m.anchorView.follow = false
+	d, l, w := m.deps.App.Desk(m.deps.Now), m.lang, m.writingOn(g)
 	return func() tea.Msg {
-		if _, err := d.CreateTask(m.ctx, desk.NewTask{Name: name, ParentGID: g}); err != nil {
+		gid, err := d.CreateTask(m.ctx, desk.NewTask{Name: name, ParentGID: g})
+		if err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return writeDoneMsg{status: tAnchorSubtaskAdded.F(l, name)}
+		return writeDoneMsg{status: tAnchorSubtaskAdded.F(l, name), wrote: w.made(gid)}
 	}
 }
 
 func (m *Model) addAnchorComment(g, text string) tea.Cmd {
-	d, l := m.deps.App.Desk(m.deps.Now), m.lang
-	m.anchorView.follow = true // (to the new comment)
+	l, add := m.lang, m.putAnchorComment(g, text)
 	return func() tea.Msg {
-		if _, err := d.AddComment(m.ctx, g, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+		msg := add()
+		if d, ok := msg.(writeDoneMsg); ok && d.err != nil {
+			return writeDoneMsg{err: deskKeepTyped(l, d.err, text, "asagao-comment-*.md")}
 		}
-		return writeDoneMsg{status: tAnchorCommented.In(l)}
+		return msg
+	}
+}
+
+// putAnchorComment writes text in the thread of Asana task g.
+func (m *Model) putAnchorComment(g, text string) tea.Cmd {
+	d, l, w := m.deps.App.Desk(m.deps.Now), m.lang, m.writingOn(g)
+	w.comment = true
+	return func() tea.Msg {
+		gid, err := d.AddComment(m.ctx, g, text)
+		if err != nil {
+			return writeDoneMsg{err: err}
+		}
+		return writeDoneMsg{status: tAnchorCommented.In(l), wrote: w.made(gid)}
 	}
 }
 
@@ -1036,7 +1100,7 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
@@ -1044,35 +1108,36 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		m.status = err.Error()
 		return nil
 	}
-	os.Remove(msg.path)
 	text := dropAnchorTemplate(string(data))
 	switch {
 	case text == "":
+		os.Remove(msg.path)
 		m.status = tCancelled.In(m.lang)
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
-		d, g, l := m.deps.App.Desk(m.deps.Now), msg.gid, m.lang
-		return func() tea.Msg {
+		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
+		return m.savedFrom(msg.path, func() tea.Msg {
 			c, err := d.AddComment(m.ctx, g, text)
 			if err != nil {
-				return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+				return writeDoneMsg{err: err}
 			}
 			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
 			return commentSendAskMsg{pv: res.Preview, err: err}
-		}
+		})
 	case msg.comment == "":
-		return m.addAnchorComment(msg.gid, text)
+		return m.savedFrom(msg.path, m.putAnchorComment(msg.gid, text))
 	case text == msg.original:
+		os.Remove(msg.path)
 		m.status = tAnchorUnchanged.In(m.lang)
 		return nil
 	}
 	d, g, l := m.deps.App.Desk(m.deps.Now), msg.comment, m.lang
-	return func() tea.Msg {
+	return m.savedFrom(msg.path, func() tea.Msg {
 		if err := d.EditComment(m.ctx, g, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: tAnchorEdited.In(l)}
-	}
+	})
 }
 
 // anchorChoice is what a chooser of the ; screen, or of 進み具合, is for.

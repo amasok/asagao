@@ -783,14 +783,14 @@ func TestVerbsWindowsHostileNames(t *testing.T) {
 	bad := "あ\x1b[31m\n\x07" + strings.Repeat("長", 200)
 	hostileNames(t, st, bad)
 	h := verbsOn(t, st, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{})
-	high := len(strings.Split(h.screen(), "\n")) // (a heading's newline is drawn as it is)
+	const high = 40
 	for _, keys := range [][]string{{"a"}, {"c"}, {" "}} {
 		h.key(keys...)
 		s := h.m.render()
 		if strings.Contains(s, "\x1b[31m\n") || strings.Contains(s, "\x07") || len(strings.Split(s, "\n")) != high {
 			t.Errorf("%v: %d lines\n%s", keys, len(strings.Split(s, "\n")), s)
 		}
-		if ls := h.addLines(); keys[0] == "a" && !strings.Contains(ls[1], "› あ[31m⏎長") { // (one line, no escape)
+		if ls := h.addLines(); keys[0] == "a" && !strings.Contains(ls[1], "› あ[31m 長") { // (one line, no escape)
 			t.Errorf("the place: %q", ls[1])
 		}
 		h.key("esc", "esc", "enter") // (the sidebar, and the list again)

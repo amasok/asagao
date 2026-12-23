@@ -13,12 +13,12 @@
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
-| [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた … | 9 |
-| [github-write](specs/github-write/spec.md) | GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 … | 14 |
-| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人… | 93 |
-| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 86 |
+| [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読んで見せる振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Pro… | 10 |
+| [github-write](specs/github-write/spec.md) | asagao が GitHub に書くことの基準。Item のフィールドを変える、ローカルのタスク (`desk:`) を下書きか Issue として送る (I… | 18 |
+| [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメント (`desk:`) の基準 (Issue #99)。持て… | 95 |
+| [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 88 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
-| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 13 |
+| [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 14 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
@@ -27,13 +27,13 @@
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 13 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
 | [tui-bulk-edit](specs/tui-bulk-edit/spec.md) | TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタスクに同じ変更をまとめてかける操作の基準。Asana の Web の複数選択の「フィールドを編集… | 10 |
-| [tui-keys](specs/tui-keys/spec.md) | TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面でも同じキーで動き、値や行き先は重ねた窓で選ぶこと、消す・上書きするキーは確かめてから… | 10 |
+| [tui-keys](specs/tui-keys/spec.md) | TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面でも同じキーで動き、値や行き先は重ねた窓で選ぶこと、消す・上書きするキーは確かめてから… | 11 |
 | [tui-layout](specs/tui-layout/spec.md) | TUI の画面の配置と、ボードとリストの見せ方の決まり (Issue #243・#259・#268・#271・#290・#306)。ボードの列幅 (段階と自動)… | 25 |
 | [tui-navigation](specs/tui-navigation/spec.md) | TUI の中をどう動くかの決まり。ページ移動のキーをどの画面でもそろえ、ボードの最初と最後の列、リストの次と前のグループへ跳ぶキーを持つ (Issue #244… | 18 |
 | [ui-language](specs/ui-language/spec.md) | TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG`、設定の `[ui] language`、ロケールの順に決め、3 つの入り… | 4 |
 | [web-approval](specs/web-approval/spec.md) | 承認待ちの書き込みを、TUI の外からブラウザで passkey (WebAuthn) を使って承認するための基準。`asagao web` は localho… | 10 |
 | [write-approval](specs/write-approval/spec.md) | エージェント (CLI と MCP) の書き込みを outbox に承認待ちとして積み、人が TUI (と web の passkey) で中身を見て承認したも… | 41 |
-| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 56 |
+| [write-flow](specs/write-flow/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ご… | 57 |
 
 ## agent-support — agent-support Specification
 
@@ -208,7 +208,7 @@ Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び�
 
 ## github-projects — github-projects Specification
 
-GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Project の定義と Item をキャッシュに取り、TUI・CLI・MCP で Asana のタスクと並べて読む。書き込みは Asana にもローカルにも混ぜない。今の実装は `internal/github/projects.go`、`internal/ghsync/projects.go`、`internal/store/gh_projects*.go`、`internal/app/ghprojects_*.go`、`internal/tui/ghprojects.go`。
+GitHub Projects (v2) を読んで見せる振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Project の定義と Item をキャッシュに取り、TUI・CLI・MCP で Asana のタスクと並べて読むことと、GitHub のものを Asana やローカルの書き込みの道に混ぜないことを担う。 Item のフィールドを変える・ローカルのタスクを送る・Issue と PR にコメントを書くことは github-write、PR のレビューの状態は github-pr-review が扱う。 今の実装は `internal/github/projects.go`、`internal/ghsync/projects.go`、`internal/store/gh_projects*.go`、`internal/app/ghprojects_*.go`、`internal/tui/ghprojects.go`。
 
 - Project を設定しないときは何も変わらない
 - 同期する Project は設定に書いたものだけ
@@ -219,12 +219,13 @@ GitHub Projects (v2) を読み取りだけで扱う振る舞いの基準 (Issue 
 - Item の詳細を読む
 - TUI で GitHub の Project を見る
 - GitHub の Project の文字列の扱い
+- Asana の道で GitHub の Project を扱わない
 
 詳細: [specs/github-projects/spec.md](specs/github-projects/spec.md)
 
 ## github-write — github-write (GitHub に書く)
 
-GitHub Projects (v2) の Item のフィールドを変えることと、ローカルのタスク (`desk:`) を Project の下書きか、設定 `repos` のリポジトリの Issue として送ることの基準 (Issue #106)。outbox を通して送り、送る前に GitHub の今の値で決め、secondary rate limit の内側に収め、送れたか分からない作成は本文の印で照合して二重に作らない。agent (CLI・MCP) からの書き込みの守りと、別のアカウントで黙って送らないことも書く。今の実装は `internal/ghsync` (push・push_send)、`internal/github` (write・send)、`internal/app` (ghfields・desk_github)、`internal/store` (gh_outbox・gh_push・gh_send)。利用者向けは docs/github.md。
+asagao が GitHub に書くことの基準。Item のフィールドを変える、ローカルのタスク (`desk:`) を下書きか Issue として送る (Issue #106)、Issue と PR にコメントを書く (Issue #327) の 3 つについて、送る前の確かめ、速さの上限、送れたか分からないときの印での照合、agent (CLI・MCP) からの書き込みの守り、別のアカウントで黙って送らないことを担う。 Project と Item を読んで見せることは github-projects、承認待ちの見せ方と書き換えは write-approval が扱う。コメントを直す・消す、Issue の題や本文を変えることはしない。 今の実装は `internal/ghsync` (push・push_send・push_comment)、`internal/github` (write・send・comment)、`internal/app` (ghfields・desk_github・comments_github)、`internal/store` (gh_outbox・gh_push・gh_send・gh_comments)。利用者向けは docs/github.md。
 
 - 書かない人には何も変わらない
 - Item のフィールドを outbox を通して変える
@@ -240,12 +241,16 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - ローカルのタスクを GitHub に送る
 - 送れたか分からない作成は印で照合する
 - send_to_github は確認札が要る
+- Issue と PR の Item にコメントを書く
+- 送れたか分からないコメントは印で照合する
+- 断られたコメントはほかの送信を止めない
+- エージェントの GitHub のコメントの守り
 
 詳細: [specs/github-write/spec.md](specs/github-write/spec.md)
 
 ## local-tasks — local-tasks (ローカルだけのプロジェクトとタスク)
 
-この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメントの基準 (Issue #99)。エージェントの作業メモや人に見せる前の下書きに使う。キャッシュとは別の `desk_*` の表と `desk:` の gid、同期・初期化・アカウントの切り替えで消えないこと、Asana に上げる (`send_to_asana`・`task send`・TUI の `m u`、`classic` では `~`) とローカルに写す・移す流れ、上げる途中で失敗したときにローカルに戻して照合すること、ローカルへの変更の記録 (ローカルの動き) と、`verbs` では見たと決めたときに既読にすること、それを外から `seq` で取りこぼさずに読むこと (`local activity`・`list_local_activity`、Issue #267) と、起きるたびに 1 行ずつ流し続けること (`watch`、Issue #279)、各行のプロジェクト (`project_gids`) と、参照で並べた先のローカルのプロジェクト (`local_project_gids`、Issue #319) と、承認の結果の行 (`approval_sent` など、Issue #292)、各行を書いた入り口のレーン (確かめていない目印。asagao 自身の行には付けない。Issue #315)、コメントの行が指すローカルのコメント (`comment_gid`)、ローカルのコメントと会話の発言を直せる人・消せる人 (書いた本人と TUI。うっかりを防ぐもので、名乗った名前は確かめない。Issue #324)、ローカルの会話の最後がエージェントの発言のときの返事待ちの決まりと見せ方 (Issue #282) と、人だけが付ける「返事は不要」の印 (Issue #326)、ローカルのタスクの種類 (タスクとマイルストーンだけ。承認とカスタムタイプは持たず、上げるときは種類を保つ。Issue #293)、ローカルのタスク自身の担当 (自分 / AI、Asana には送らない) と前提 (ローカルのタスクどうしの依存関係、上げるときの扱い、エージェントが守るタスクを待たせないこと。Issue #296)、Asana のタスクを写さずに参照としてローカルのプロジェクトのセクションに並べること (`desk_links`、並べる・外す・移す・見つからないときの扱い、Asana から消す道を参照の行で通さないこと、上げるときに参照も入れるか。Issue #313)、MCP・CLI・TUI の入り口と文書 (docs/local.md) を書く。ローカルのタスクに結んだ GitHub の PR を上げるときにどう扱うかもここで決め、PR の結び付け方と見せ方は github-pr-review が受け持つ。今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。変更の経緯は openspec/changes/archive/2026-12-01-local-tasks。
+この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメント (`desk:`) の基準 (Issue #99)。持てる項目、同期・初期化・アカウントの切り替えで消えないこと、Asana との行き来 (上げる・写す・参照で並べる) と失敗したときに戻すこと、担当と前提、返事待ち、だれが直せる・消せるかを担う。 ローカルへの変更の記録 (ローカルの動き) も担う。見せ方、外から読むこと (`local activity`・`watch`)、消したものと変えた項目を前の値に戻すこと (Issue #329) を含む。 GitHub に送ることは github-write、上げる確認で語を知らせることは write-flow、結んだ PR の見せ方は github-pr-review、キーの決め方は tui-keys が扱う。 今の実装は `internal/store` (desk*.go)・`internal/app` (desk*.go)・`internal/domain/desk`・各入り口。利用者向けは docs/local.md。
 
 - ローカルのデータの置き場所と ID
 - ローカルはオフラインでもログインなしでも使える
@@ -340,12 +345,14 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - ローカルの動きは見たと決めたときに既読にする
 - 返事は不要の印は人だけが付ける
 - ⌂ 進み具合の開き方
+- ローカルの項目の変更を前の値に戻す
+- 前の値の大きさと見せる所
 
 詳細: [specs/local-tasks/spec.md](specs/local-tasks/spec.md)
 
 ## outbox-push — outbox-push (送信待ちの操作・送信・照合)
 
-ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、利用者による解決を書く。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/store` (outbox.go、outbox_send.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)。
+ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、利用者による解決、選んだ変更と先に要るものだけを送ること (Issue #331) を書く。GitHub に固有の送り方は github-write が扱う。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/store` (outbox.go、outbox_send.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)、`internal/domain/outbox/needs.go`・`internal/app/sendonly.go` (選んだものだけ送る)。
 
 - 操作の種類
 - タスク以外への操作の種類
@@ -433,6 +440,8 @@ GitHub Projects (v2) の Item のフィールドを変えることと、ロー�
 - 項目の変更の畳み込み
 - 追記の区切りを送るときも守る
 - 作成のカスタムフィールドを断られたらフィールドだけを取りやめる
+- 選んだ変更と前提だけを送る
+- 1 件だけ送るときの前提
 
 詳細: [specs/outbox-push/spec.md](specs/outbox-push/spec.md)
 
@@ -452,7 +461,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 
 ## project-views — project-views Specification
 
-プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ。ローカルのプロジェクトの `where` は、並べた Asana の参照を出すか (local / asana)、Issue #313) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
+プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・担当者・グループ分け・表示形式と、ローカルだけ / Asana だけの `where`、Issue #270、リストの列とカードに出す項目、Issue #271) と置き場所、TUI のタブと一覧、CLI と MCP のビューの操作 (一覧・保存・名前の変更・削除) を書く。ビューは Asana のプロジェクトとローカルのプロジェクト (`desk:`、Issue #284。使えるのは表示形式・状態・期日の列だけ。ローカルのプロジェクトの `where` は、並べた Asana の参照を出すか (local / asana)、Issue #313) のもので、GitHub の Project・保存した検索・マイタスクの表示は扱わない。今の実装は `internal/config/views.go`、`internal/app/views.go`、`internal/tui/views.go`、`internal/cli/views.go`、`internal/mcpserver/views.go`。
 
 - ビューの中身と置き場所
 - ビューの決まり
@@ -467,6 +476,7 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービ�
 - ローカルのプロジェクトのビューと消す・上げる
 - ローカルのプロジェクトのビューを TUI と CLI・MCP で使う
 - ローカルのプロジェクトのビューの置き場所
+- CLI と MCP のビューの保存の検査
 
 詳細: [specs/project-views/spec.md](specs/project-views/spec.md)
 
@@ -672,7 +682,7 @@ TUI のタスク一覧 (とタイムライン) で、印を付けた複数のタ
 
 ## tui-keys — tui-keys Specification
 
-TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面でも同じキーで動き、値や行き先は重ねた窓で選ぶこと、消す・上書きするキーは確かめてから動くこと、下の案内の数、詳細のタブ、利用者の `[keys]` が既定に勝つこと、前のキー (`[ui] keymap = "classic"`) に戻せることと変わったことの知らせを担う。 それぞれの操作が何を書き込むか (write-flow・tui-bulk-edit・local-tasks)、一覧やカードの見た目 (tui-layout)、待っているものの中身 (write-approval)、頼む窓が渡す材料 (ask-agent) は扱わない。 今の実装は `internal/tui` の `verbkeys.go`・`keymap.go`・`spacewindow.go`・`verbhints.go`・`keysnotice.go`。
+TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面でも同じキーで動き、値や行き先は重ねた窓で選ぶこと、消す・上書きするキーは確かめてから動くこと、下の案内の数、詳細のタブ、タスクをセクションの中で上下に動かすキー (Issue #330)、利用者の `[keys]` が既定に勝つこと、前のキー (`[ui] keymap = "classic"`) に戻せることと変わったことの知らせを担う。 それぞれの操作が何を書き込むか (write-flow・tui-bulk-edit・local-tasks)、一覧やカードの見た目 (tui-layout)、待っているものの中身 (write-approval)、頼む窓が渡す材料 (ask-agent) は扱わない。 今の実装は `internal/tui` の `verbkeys.go`・`keymap.go`・`spacewindow.go`・`verbhints.go`・`keysnotice.go`。
 
 - 同じ動詞は同じキーで動く
 - 今までの操作を 1 つも失わない
@@ -684,6 +694,7 @@ TUI のキーの決め方の基準 (Issue #326)。同じ動詞はどの画面で
 - 下の案内は 6 個まで
 - 詳細をタブに分ける
 - サイドバーで選んだプロジェクトの概要を右に出す
+- タスクをセクションの中で上下に動かす
 
 詳細: [specs/tui-keys/spec.md](specs/tui-keys/spec.md)
 
@@ -822,7 +833,7 @@ TUI・CLI・MCP の表示を日本語と英語で出す。言語は `ASAGAO_LANG
 
 ## write-flow — write-flow (入り口ごとの書き込みの流れ)
 
-TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方、足す窓とコメントの窓が打った文の読み方と送り先を見せること) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
+TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方、足す窓とコメントの窓が打った文の読み方と送り先を見せること、ローカルのものを上げる確認で設定した語を知らせること (Issue #328)) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
 
 - 書き込みはローカルが先
 - 入り口ごとの送り方
@@ -880,5 +891,6 @@ TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けて�
 - CLI で種類と開始日を一緒に変える
 - 足す窓は打った文の読み方を見せ、続けて足せる
 - コメントの送り先を書く窓で見せる
+- 上げる確認で設定した語を知らせる
 
 詳細: [specs/write-flow/spec.md](specs/write-flow/spec.md)

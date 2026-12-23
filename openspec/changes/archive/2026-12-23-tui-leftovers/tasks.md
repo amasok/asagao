@@ -63,5 +63,5 @@
 
 ## 7. 文書と archive
 
-- [ ] 7.1 `docs/` と `docs/en/`: tui・cli・mcp・github・local・sync・setup (設定の語)
-- [ ] 7.2 `openspec archive tui-leftovers` (`tui-verbs` の archive のあと)、触った領域の `## Purpose`、`npm run spec:index`
+- [x] 7.1 `docs/` と `docs/en/`: tui・cli・mcp・github・local・sync・setup (設定の語)
+- [x] 7.2 `openspec archive tui-leftovers` (`tui-verbs` の archive のあと)、触った領域の `## Purpose`、`npm run spec:index`

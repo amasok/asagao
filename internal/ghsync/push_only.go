@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Sending some entries of the outbox alone (Issue #331, openspec/changes/tui-leftovers/
-// design-331.md 3 章): the send is Push's, over a store that shows it the chosen entries
+// Sending some entries of the outbox alone (Issue #331,
+// openspec/changes/archive/2026-12-23-tui-leftovers/design-331.md 3 章): the send is Push's, over a store that shows it the chosen entries
 // only, however often it reads them, and that keeps what became of each.
 
 // PushOnly sends GitHub's pending entries ids and what they need first (outbox.Needs,

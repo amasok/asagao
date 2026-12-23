@@ -18,7 +18,7 @@ import (
 )
 
 // What a change to the desk replaced, kept with its activity row, and putting it back
-// (Issue #329, openspec/changes/tui-leftovers design-329.md). Only a field that is still
+// (Issue #329, openspec/changes/archive/2026-12-23-tui-leftovers/design-329.md). Only a field that is still
 // what the change made it is put back: one changed since is somebody's later work.
 
 // beforeField is one field of desk_activity.before. AfterHash is of what the change made it

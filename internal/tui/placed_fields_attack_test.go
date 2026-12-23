@@ -249,7 +249,7 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 			}
 		}
 	}
-	name := termsafe.String(bad)
+	name := lineName(termsafe.String(bad))
 	h.openPlacedDetail(plan, itemCustomField, name)
 	check("detail")
 	h.key("esc")

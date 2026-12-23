@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// asagao outbox send (Issue #331, openspec/changes/tui-leftovers/design-331.md 5 章).
+// asagao outbox send (Issue #331, openspec/changes/archive/2026-12-23-tui-leftovers/design-331.md 5 章).
 
 var (
 	tSendDryHead  = i18n.New("次の順に送ります（--dry-run のため、何も送っていません）:", "These would be sent, in this order (--dry-run: nothing was sent):")

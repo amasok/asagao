@@ -168,7 +168,7 @@ func (n narrowing) badgesJoined(w int, or, and string) []string {
 	marked := func(mark string, xs []namedGID) []string {
 		vs := make([]string, len(xs))
 		for i, x := range xs {
-			vs[i] = mark + termsafe.String(x.name)
+			vs[i] = mark + lineName(x.name)
 		}
 		return vs
 	}
@@ -186,11 +186,11 @@ func (n narrowing) badgesJoined(w int, or, and string) []string {
 		if _, ok := byField[f.field]; !ok {
 			fieldOrder = append(fieldOrder, f.field)
 		}
-		byField[f.field] = append(byField[f.field], termsafe.String(f.value))
+		byField[f.field] = append(byField[f.field], lineName(f.value))
 		names[f.field] = f.fieldName
 	}
 	for _, gid := range fieldOrder {
-		add(termsafe.String(names[gid])+"=", byField[gid], or)
+		add(lineName(names[gid])+"=", byField[gid], or)
 	}
 	if len(n.assignees) > 0 {
 		add("", marked("@", n.assignees), or)

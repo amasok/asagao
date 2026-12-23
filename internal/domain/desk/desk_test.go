@@ -57,6 +57,14 @@ func TestChecks(t *testing.T) {
 		{"blank project", NewProject{}.Check(), true},
 		{"rename project", ProjectChanges{Name: s("")}.Check(), true},
 		{"section", CheckSectionName("s"), false},
+		// a name is one line, however the line is broken
+		{"task of two lines", NewTask{Name: "a\nb"}.Check(), true},
+		{"renamed to two lines", TaskChanges{Name: s("a\r\nb")}.CheckText(), true},
+		{"project of two lines", NewProject{Name: "a\u2028b"}.Check(), true},
+		{"project renamed to two lines", ProjectChanges{Name: s("a\u0085b")}.Check(), true},
+		{"section of two lines", CheckSectionName("a\rb"), true},
+		{"a break at the end", CheckSectionName("a\n"), true},
+		{"notes of two lines", NewTask{Name: "a", NotesMD: "b\nc"}.Check(), false},
 	} {
 		if (tc.err != nil) != tc.bad {
 			t.Errorf("%s: %v", tc.name, tc.err)

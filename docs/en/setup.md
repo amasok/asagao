@@ -111,6 +111,23 @@ AI (MCP, and the CLI with `ASAGAO_ACTOR=agent`) can send its own messages writte
 agent_send = false   # true by default
 ```
 
+## Words to be warned about before sending (optional)
+
+When you send a local task to Asana or GitHub, the confirmation and `--dry-run` tell you if it has one of the words you chose. It is there so that words meant only for inside do not get out by mistake. By default nothing is looked for.
+
+```toml
+# ~/.config/asagao/config.toml
+[local]
+send_warn_words = ["internal", "top secret", "confidential"]   # up to 50, 40 characters each
+```
+
+- **It does not stop you.** It only says so, as in `! "internal" is in the notes; 1 more word`, and you can send it as it is.
+- **When it looks**: sending a local task or project to Asana, sending to GitHub, and sending a message of a local thread to Asana. It shows in the TUI's confirmations, in `--dry-run` of the CLI's `task send` and `project send` and the confirmation of `local send`, and in `dry_run` of MCP's `send_to_asana`, `send_to_github` and `send_comment_to_asana`.
+- **What it looks at**: only what is really sent (the name, the notes, the subtasks and comments sent along, the text of custom fields, the names of sections). When a word is only in comments or subtasks' values you can choose to send along, it is shown apart, as in `! With its comments, "internal" goes too`.
+- **What it does not look at**: what is written straight to Asana or GitHub (`comment add`, `task create` and so on), and the approval screen.
+- **How it compares**: a word matches as a part of the text. Upper and lower case, and full-width and half-width letters, are the same.
+- The setting is read again at every confirmation and `--dry-run`. With an empty word, or one with a line break or an invisible character, asagao does not start, and says which one it is.
+
 ## Require a confirm token for AI's writes (optional)
 
 When AI writes custom fields and comments to Asana, this makes it show the before and after with `--dry-run` (`dry_run`) first. It applies to both the CLI and MCP, and is read again at every write. It does not apply to the TUI. While it is on, `asagao api`'s writes (`-X POST` / `PUT` / `DELETE`) are refused too.
@@ -174,7 +191,7 @@ agent_comment_footer = "🤖 Written by {by}"   # {by} is the sender's name (mcp
 ```
 
 - **Where it is added**: `add_comment` and `update_comment` (the CLI's `comment add` and `comment edit`), a message of a local thread an AI sends by itself (`send_comment_to_asana`, `local send --yes`; instead of the usual `— sent by … from asagao`), and an AI's messages sent with a local task (`include_comments`, `--with-comments`). It goes after a blank line at the end, as plain text (never a link, emphasis or mention). When the text already ends with that line, it is not added twice. The text and the confirm token of `--dry-run` (`dry_run`) are those with the line.
-- **Where it is not**: comments of the TUI and of the CLI typed by a person (`cli`), local-only comments, what is sent to GitHub (its own signature as before), and `git scan`'s comments.
+- **Where it is not**: comments of the TUI and of the CLI typed by a person (`cli`), local-only comments, what is sent to GitHub (comments too; it has its own signature), and `git scan`'s comments.
 - **`{by}`**: may be written once or not at all. The sender's name is the MCP client's own, so it is cut to ASCII letters, digits and `_-` before it is put in, and characters that break the rules below are taken out after. No other `{` or `}` may be written.
 - **Values refused**: one line, at most 200 characters. With a line break, tab, control character, direction mark, zero-width or invisible character, or a space other than U+0020 and U+3000, asagao does not start (U+200D and U+FE0F in emoji are fine).
 - The CLI and MCP read the setting again at every write. When the settings cannot be read, an AI's Asana comment is refused, not sent without the line.
@@ -218,7 +235,7 @@ There are three kinds of lines (`event`).
 | `pid` | The process that wrote it |
 | `by` | The entry point: `tui`, `cli`, `cli:agent`, `mcp:<client name>`. A result line has the entry point of the process that sent it. The CLI's `cli` and `cli:agent` are what the environment variables (`ASAGAO_ACTOR`, `CLAUDECODE`, ...) claim, not a proof: an AI that unsets them is recorded as `cli`. The MCP `mcp:<name>` is the name the client gives itself, not a proof either |
 | `tool` | The MCP tool's name, the CLI command's words (`task edit`), or the kind of change for the TUI. `push` for a result the sync sent. Writes sent at once, past the outbox (making, archiving, duplicating projects and their members, templates, sending a local-only project), have a name such as `create_project`; `asagao api` has `api` |
-| `place` | `asana`, `github` or `local` (a file on this computer only: saving and deleting views) |
+| `place` | `asana`, `github` or `local` (a file on this computer only: saving, renaming and deleting views) |
 | `call` | The mark of one call (`queued`, `refused`): the lines of one call that queued several changes |
 | `op`, `queued_at` | The outbox number and when it was queued: the two join a `queued` line and its `result` lines (none for writes sent at once) |
 | `attempts` | How many times it was sent (`result`) |

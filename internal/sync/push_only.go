@@ -11,8 +11,8 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Sending some entries of the outbox alone (Issue #331, openspec/changes/tui-leftovers/
-// design-331.md 3 章).
+// Sending some entries of the outbox alone (Issue #331,
+// openspec/changes/archive/2026-12-23-tui-leftovers/design-331.md 3 章).
 
 // aloneKey marks a push of chosen entries: one that would take others along does not.
 type aloneKey struct{}
