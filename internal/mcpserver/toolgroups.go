@@ -41,7 +41,7 @@ var toolGroups = func() map[string]string {
 		"github":       {"send_to_github", "get_pull_request_reviews", "unlink_pull_request"},
 		"outbox":       {"resolve_outbox"},
 		"goal":         {"list_goals", "get_goal", "list_portfolios", "get_portfolio"},
-		"watch":        {"wait_for_activity"},
+		"watch":        {"wait_for_activity", "take_agent_request", "answer_agent_request"},
 	}
 	out := map[string]string{}
 	for g, tools := range groups {

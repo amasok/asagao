@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"slices"
 	"strings"
 	stdsync "sync"
 	"testing"
@@ -90,7 +89,7 @@ func TestWaitForActivity(t *testing.T) {
 	_, done := startWait(t, cs, map[string]any{"cursor": out.Cursor, "wait_sec": 60})
 	eventually(t, "it watches", func() bool { return watcherOf(t, st).Waiting == 1 })
 	w := watcherOf(t, st)
-	if w.By != "mcp:claude-code" || w.Lane != "app" || w.Folder != "asagao" || w.Via != agentwatch.ViaMCP || w.Takes {
+	if w.By != "mcp:claude-code" || w.Lane != "app" || w.Folder != "asagao" || w.Via != agentwatch.ViaMCP || !w.Takes {
 		t.Errorf("watcher %+v", w)
 	}
 	if now, _ := st.DeskRev(context.Background()); now != rev {
@@ -264,9 +263,7 @@ func TestWatcherTakes(t *testing.T) {
 	}
 
 	s, st := watchServer(t)
-	s.Tools = nil
 	cs := connectEn(t, s)
-	s.registered = append(slices.Clone(s.registered), both...)
 	stop, _ := startWait(t, cs, map[string]any{"wait_sec": 600, "sources": []string{"local"}})
 	eventually(t, "one waits", func() bool { return watcherOf(t, st).Waiting == 1 })
 	if watcherOf(t, st).Takes {

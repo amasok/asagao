@@ -116,8 +116,11 @@ type AgentChatTurnOutput struct {
 	// Cut: this read cut the answer (the most text one call returns).
 	Cut     bool   `json:"cut,omitempty"`
 	AskedBy string `json:"asked_by"`
-	AskedAt string `json:"asked_at"`
-	TookMS  int64  `json:"took_ms"`
+	// AnsweredBy is the watching agent that answered, as it says it is (Issue #361); ""
+	// for the command of [agent].
+	AnsweredBy string `json:"answered_by,omitempty"`
+	AskedAt    string `json:"asked_at"`
+	TookMS     int64  `json:"took_ms"`
 	// Proposals are what asagao read of the answer (Issue #262 段 4): its block, or its list.
 	Proposals []AgentChatProposalOutput `json:"proposals"`
 	// ProposalSource is where they came from: block, list ("" none).
@@ -303,7 +306,7 @@ func (s *Server) getAgentChat(ctx context.Context, _ *mcp.CallToolRequest, in Ge
 	for i := offset; i < len(ch.TurnList); i++ {
 		t := ch.TurnList[i]
 		o := AgentChatTurnOutput{Seq: t.Seq, Question: safeText(t.Question), Answer: safeText(t.Answer), Truncated: t.Truncated,
-			AskedBy: termsafe.String(t.AskedBy), AskedAt: termsafe.String(t.AskedAt), TookMS: t.TookMS}
+			AskedBy: termsafe.String(t.AskedBy), AnsweredBy: safeText(t.AnsweredBy), AskedAt: termsafe.String(t.AskedAt), TookMS: t.TookMS}
 		n := len([]rune(o.Question)) + len([]rune(o.Answer))
 		if size+n > desk.ThreadReadMax {
 			if len(out.TurnList) > 0 {

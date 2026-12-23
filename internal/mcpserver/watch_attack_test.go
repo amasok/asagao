@@ -214,9 +214,8 @@ func TestAttackWaitPutAgainAfterFailure(t *testing.T) {
 	})
 }
 
-// With --tool-prefix a request is told with its note, and neither the answer nor an error
-// says the server's watcher id. (take_agent_request is not a tool yet, so the prefix does
-// not reach its name in the note.)
+// With --tool-prefix a request is told with its note, which names the tool with it, and
+// neither the answer nor an error says the server's watcher id.
 func TestAttackWaitPrefixAndWatcherID(t *testing.T) {
 	s, st := watchServer(t)
 	prefix, err := ParseToolPrefix("zz_")
@@ -225,7 +224,6 @@ func TestAttackWaitPrefixAndWatcherID(t *testing.T) {
 	}
 	s.ToolPrefix, s.Tools = prefix, nil
 	cs := connectEn(t, s)
-	s.registered = append(slices.Clone(s.registered), "take_agent_request", "answer_agent_request")
 	call := func(args map[string]any) *mcp.CallToolResult {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "zz_wait_for_activity", Arguments: args})
 		if err != nil {
@@ -242,7 +240,7 @@ func TestAttackWaitPrefixAndWatcherID(t *testing.T) {
 	}
 	res := call(map[string]any{"wait_sec": 60, "lane": "x", "sources": []string{"requests", "requests"}})
 	b, _ := json.Marshal(res)
-	if res.IsError || !strings.Contains(string(b), "take_agent_request") || strings.Contains(string(b), "SECRET") || strings.Contains(string(b), id) {
+	if res.IsError || !strings.Contains(string(b), "with zz_take_agent_request") || strings.Contains(string(b), "SECRET") || strings.Contains(string(b), id) {
 		t.Errorf("%s", b)
 	}
 	for _, args := range []map[string]any{{"cursor": id}, {"lane": id}, {"sources": []string{id[:2]}}} {
