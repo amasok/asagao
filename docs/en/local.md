@@ -170,6 +170,7 @@ Local writes from any entry point return `local_only: true`. `sent: false` means
 - In the TUI's My Tasks, inbox and recent changes, `a` then `tab` creates the task in "Work notes" (created on the spot if missing; the same place as the CLI's `--local-only` without a project; [Adding tasks in the TUI](tui.md#adding-tasks)).
 - Quick add (`a`) in the TUI and the CLI's `task create --quick` read only the due date and the type (`type:task`, `type:milestone`) for local tasks. `@name` and `#tag` stay in the name, and "a local task has no assignee or tags, so they were kept in its name" is shown. `type:approval` and custom type names stay in the name too, and "a local task can be a task or a milestone only, so type: was kept in its name" is shown.
 - There are length limits. Names (of projects, sections and tasks) up to 1,024 characters; descriptions and comments up to 65,000 characters. They match what can be sent to Asana. Over the limit, it is refused with a message that says which is too long, and nothing is written.
+- A name cannot hold a line break. The CLI and MCP refuse it ("a name cannot hold a line break: write it on one line (the rest can go in the description)") and nothing is written. A line break pasted into the TUI's add window becomes a space.
 
 ### Milestones
 
