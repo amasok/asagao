@@ -1044,35 +1044,43 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		m.status = err.Error()
 		return nil
 	}
-	os.Remove(msg.path)
 	text := dropAnchorTemplate(string(data))
 	switch {
 	case text == "":
+		os.Remove(msg.path)
 		m.status = tCancelled.In(m.lang)
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
-		d, g, l := m.deps.App.Desk(m.deps.Now), msg.gid, m.lang
-		return func() tea.Msg {
+		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
+		return m.savedFrom(msg.path, func() tea.Msg {
 			c, err := d.AddComment(m.ctx, g, text)
 			if err != nil {
-				return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+				return writeDoneMsg{err: err}
 			}
 			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
 			return commentSendAskMsg{pv: res.Preview, err: err}
-		}
+		})
 	case msg.comment == "":
-		return m.addAnchorComment(msg.gid, text)
+		d, g, l := m.deps.App.Desk(m.deps.Now), msg.gid, m.lang
+		m.anchorView.follow = true // (to the new comment)
+		return m.savedFrom(msg.path, func() tea.Msg {
+			if _, err := d.AddComment(m.ctx, g, text); err != nil {
+				return writeDoneMsg{err: err}
+			}
+			return writeDoneMsg{status: tAnchorCommented.In(l)}
+		})
 	case text == msg.original:
+		os.Remove(msg.path)
 		m.status = tAnchorUnchanged.In(m.lang)
 		return nil
 	}
 	d, g, l := m.deps.App.Desk(m.deps.Now), msg.comment, m.lang
-	return func() tea.Msg {
+	return m.savedFrom(msg.path, func() tea.Msg {
 		if err := d.EditComment(m.ctx, g, text); err != nil {
-			return writeDoneMsg{err: deskKeepTyped(l, err, text, "asagao-comment-*.md")}
+			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: tAnchorEdited.In(l)}
-	}
+	})
 }
 
 // anchorChoice is what a chooser of the ; screen, or of 進み具合, is for.

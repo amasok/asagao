@@ -81,6 +81,7 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 				return a.printBrief(cmd, st, gid)
 			}
 			var in usecase.BriefInput
+			edited := "" // the editor's file, until what was written in it is saved
 			if cmd.Flags().Changed("title") {
 				in.Title = &title
 			}
@@ -95,15 +96,21 @@ as Asana's HTML. Blocks left in place are sent back as they are (the text of a t
 				if err := briefs.Available(ctx, gid); err != nil {
 					return err
 				}
-				md, err := a.editBriefBody(ctx, st, gid)
+				md, path, err := a.editBriefBody(ctx, st, gid)
 				if err != nil {
 					return err
 				}
-				in.Markdown = &md
+				in.Markdown, edited = &md, path
 			}
 			changed, err := briefs.SaveHere(ctx, gid, in)
 			if err != nil {
+				if edited != "" {
+					return i18n.Errorf(tBriefNotSaved, edited, err)
+				}
 				return flagErr(err, map[string]string{})
+			}
+			if edited != "" {
+				os.Remove(edited)
 			}
 			if !changed {
 				if a.json {
@@ -203,39 +210,40 @@ func readBriefFile(cmd *cobra.Command, path string) (string, error) {
 	return string(b), err
 }
 
-// editBriefBody opens the brief's body in the editor and returns it as saved. The file is
-// left (and named in the error) when the editor fails.
-func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (string, error) {
+// editBriefBody opens the brief's body in the editor and returns it as saved, with the
+// file it is in, for the caller to remove. The file is left (and named in the error) when
+// the editor fails.
+func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (body, path string, err error) {
 	o, err := st.App.Query().ProjectOverview(ctx, gid)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	body := ""
 	if o.Brief != nil {
 		body = briefMarkdown(o.Brief.HTMLText, o.Brief.Text)
 	}
 	f, err := os.CreateTemp("", "asagao-brief-*.md")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	path := f.Name()
+	path = f.Name()
 	_, err = f.WriteString(body + "\n")
 	f.Close()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	args := strings.Fields(a.editorCommand())
 	c := exec.CommandContext(ctx, args[0], append(args[1:], path)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := c.Run(); err != nil {
-		return "", i18n.Errorf(tEditorFailed, path, err)
+	err = c.Run()
+	_ = os.Chmod(path, 0o600) // (an editor may write a new file in its place; it may be left)
+	if err != nil {
+		return "", "", i18n.Errorf(tEditorFailed, path, err)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	os.Remove(path)
-	return strings.TrimSpace(string(b)), nil
+	return strings.TrimSpace(string(b)), path, nil
 }
 
 // editorCommand is ui.editor, $VISUAL, $EDITOR, nvim or vi (in that order).

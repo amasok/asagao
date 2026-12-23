@@ -725,32 +725,22 @@ func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 		m.prompt.notice = tEditKept.F(m.lang, w.path) + " " + m.prompt.notice // (only its line is back in the window)
 		return cmd
 	}
-	os.Remove(w.path)
 	m.prompt.input.Reset()
 	m.prompt.preview = app.QuickAddResult{}
 	return tea.Batch(m.prompt.input.Focus(), m.createFromDoc(w, doc, plan))
 }
 
-// createFromDoc makes the task written in the editor where plan says.
+// createFromDoc makes the task written in the editor where plan says. The editor's file is
+// removed once all of it is saved.
 func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd {
 	now := m.deps.Now()
 	ctx, tasks, sections := m.ctx, m.tasks(now), m.sections(now)
 	typed, id, local := w.state.input.Value(), w.state.id, m.localWrite()
 	return func() tea.Msg {
-		// keep writes what was written to a file and says where ("": it could not). It is
-		// said first: the window cuts the end of what is long.
-		keep := func() string {
-			path, err := writeTemp("asagao-task-*.md", doc.Text(m.lang))
-			if err != nil {
-				return ""
-			}
-			return tEditKept.F(m.lang, path) + " "
-		}
+		// The file left is said first: the window cuts the end of what is long.
+		left := tEditKept.F(m.lang, w.path) + " "
 		fail := func(err error) tea.Msg { // (only its line goes back to the window)
-			if said := keep(); said != "" {
-				err = errors.New(said + errText(m.lang, err))
-			}
-			return writeDoneMsg{err: err, typed: typed, typedIn: id, typedLocal: local}
+			return writeDoneMsg{err: errors.New(left + errText(m.lang, err)), typed: typed, typedIn: id, typedLocal: local}
 		}
 		where := ""
 		in := plan.in
@@ -797,8 +787,11 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 				_, uerr = tasks.UpdateHere(ctx, gid, u)
 			}
 			if uerr != nil { // (made without its notes: they are only in that file)
-				err, where = uerr, keep()
+				err, where = uerr, left
 			}
+		}
+		if where == "" {
+			os.Remove(w.path)
 		}
 		status := plan.done + termsafe.String(doc.Name)
 		if err != nil { // made, but not all of it

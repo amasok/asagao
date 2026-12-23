@@ -84,11 +84,13 @@ type (
 		dropped  bool // (a field left out, or back at the agent's value, in the table)
 		err      error
 	}
-	// apvEditorDoneMsg: the editor of the file of change seq of approval id closed.
+	// apvEditorDoneMsg: the editor of the file of change seq of approval id closed; text is
+	// what the file had as it was made ("": one kept from before).
 	apvEditorDoneMsg struct {
 		id   string
 		seq  int
 		path string
+		text string
 		err  error
 	}
 )
@@ -722,9 +724,10 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 			return nil
 		}
 	}
-	path := e.path
+	path, text := e.path, ""
 	if path == "" {
-		p, err := writeTemp("asagao-approval-*.md", apvDocText(m.lang, v.id, e))
+		text = apvDocText(m.lang, v.id, e)
+		p, err := writeTemp("asagao-approval-*.md", text)
 		if err != nil {
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, err))
 			return nil
@@ -732,7 +735,9 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		path = p
 	}
 	id, seq := v.id, e.seq
-	return m.runEditor(path, func(err error) tea.Msg { return apvEditorDoneMsg{id: id, seq: seq, path: path, err: err} })
+	return m.runEditor(path, func(err error) tea.Msg {
+		return apvEditorDoneMsg{id: id, seq: seq, path: path, text: text, err: err}
+	})
 }
 
 // onApvEditorDone reads the file of a change back into its draft. One that cannot be read
@@ -741,7 +746,12 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 	l := m.lang
 	v := m.apv.screen
 	if v == nil || v.id != msg.id || v.edit == nil || v.edit.seq != msg.seq {
-		_ = os.Remove(msg.path) // (closed meanwhile)
+		// (closed meanwhile: what was written there is not lost)
+		if now, err := os.ReadFile(msg.path); err == nil && string(now) == msg.text {
+			_ = os.Remove(msg.path)
+		} else {
+			m.status = tEditKept.F(l, msg.path)
+		}
 		return nil
 	}
 	e := v.edit

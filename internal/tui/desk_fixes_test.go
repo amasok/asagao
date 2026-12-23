@@ -190,7 +190,7 @@ func TestDeskCommentNotSavedIsKept(t *testing.T) {
 }
 
 // A comment over the limit (#115) is refused, and what was typed in the editor is kept in
-// a file (the editor's was removed before saving): rewritten, and added.
+// its file: rewritten, and added.
 func TestDeskCommentTooLongIsKept(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
@@ -224,8 +224,8 @@ func TestDeskCommentTooLongIsKept(t *testing.T) {
 	}
 	h.run(h.m.applyComment(commentDoneMsg{gid: task, path: path}))
 	kept("長長末尾")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("the editor's file: %v", err)
+	if !strings.Contains(h.m.status, path) { // the editor's own file
+		t.Errorf("status %q, want %s", h.m.status, path)
 	}
 }
 

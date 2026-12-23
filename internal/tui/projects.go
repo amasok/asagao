@@ -250,19 +250,19 @@ func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {
 		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
 		return nil
 	}
-	os.Remove(msg.path)
 	if body == "" {
+		os.Remove(msg.path)
 		m.status = tStatusCancelled.In(m.lang)
 		return nil
 	}
 	statuses, in := m.statusUpdates(m.deps.Now()), app.StatusInput{Project: msg.project, Status: status, Title: title, Text: body}
 	posted := tStatusPosted.F(m.lang, format.StatusLabel(m.lang, status))
-	return func() tea.Msg {
+	return m.savedFrom(msg.path, func() tea.Msg {
 		if _, err := statuses.CreateHere(m.ctx, in); err != nil {
 			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: posted}
-	}
+	})
 }
 
 // --- create / archive (online only) ---
