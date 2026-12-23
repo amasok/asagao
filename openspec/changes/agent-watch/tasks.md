@@ -31,11 +31,11 @@
 
 ## 3. 受け取る・答える (design.md 4.3〜4.6、design-ask.md 3・4 章)
 
-- [ ] 3.1 `internal/app/ask.go`: `AskForWatcher`、`askScopeOf` で `marked` を通す、`AskInput` に文章とやりとりの上限と `Redact` (`MaxAskText` を直に使う `ask_marked.go`・`ask_project.go` も)。`askPreface`・`askLang`・`askProposals`・`askHistory`。`text_ask.go` の文
-- [ ] 3.2 `internal/app/agentwatch.go` の `Take` に、文章を作ってから受け取る順を入れる
-- [ ] 3.3 `internal/mcpserver/watch.go`: `take_agent_request`・`answer_agent_request` (`--read-only` では登録しない)。`allow.go` の `writeTools`、組の表。見張りの `takes`
-- [ ] 3.4 `internal/cli/agentwatch.go`: `agent take`・`agent answer` (`--file`・`--return`)、`agent take --again`。`get_agent_chat`・`chat show --json` に `answered_by`
-- [ ] 3.5 テスト: design-ask.md 7 章の残り、`--allow-write` と `--pull-only` と承認必須、見張りの id が、`agent wait` の自分の分のほかは出力・エラー・記録のどこにも出ないこと
+- [x] 3.1 `internal/app/ask.go`: `AskForWatcher`、`askScopeOf` で `marked` を通す、`AskInput` に文章とやりとりの上限と `Redact` (`MaxAskText` を直に使う `ask_marked.go`・`ask_project.go` も)。`askPreface`・`askLang`・`askProposals`・`askHistory`。`text_ask.go` の文
+- [x] 3.2 `internal/app/agentwatch.go` の `Take` に、文章を作ってから受け取る順を入れる
+- [x] 3.3 `internal/mcpserver/watch.go`: `take_agent_request`・`answer_agent_request` (`--read-only` では登録しない)。`allow.go` の `writeTools`、組の表。見張りの `takes`
+- [x] 3.4 `internal/cli/agentwatch.go`: `agent take`・`agent answer` (`--file`・`--return`)、`agent take --again`。`get_agent_chat`・`chat show --json` に `answered_by`
+- [x] 3.5 テスト: design-ask.md 7 章の残り、`--allow-write` と `--pull-only` と承認必須、見張りの id が、`agent wait` の自分の分のほかは出力・エラー・記録のどこにも出ないこと
 
 ## 4. TUI: 頼む・待つ・読む (design-tui.md、design-tui-answer.md の 4・7・8・9 章)
 

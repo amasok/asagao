@@ -2,8 +2,14 @@ package cli
 
 import "github.com/amasok/asagao/internal/i18n"
 
-// The texts of agent wait and agent list (agentwatch.go, Issue #361).
+// The texts of the agent commands (agentwatch.go, Issue #361).
 var (
+	tAgentWatcherNone = i18n.New("だれとして受け取るかが要ります。前の agent wait の答えの watcher を、--watcher か ASAGAO_WATCHER で渡してください", "Say which watcher you are: pass the watcher of the last agent wait's answer as --watcher or ASAGAO_WATCHER")
+	tAgentTake        = i18n.New("受け取る: %s", "Take it: %s")
+	tAgentAnswered    = i18n.New("答えを会話に残しました: %s の %d 回目", "The answer is kept in the conversation: turn %[2]d of %[1]s")
+	tAgentReturned    = i18n.New("理由を付けて戻しました", "Given back with the reason")
+	tChatAnswerBy     = i18n.New("答え (%s):", "Answer (%s):")
+
 	tAgentWaitRange      = i18n.New("--wait は 0〜%s です: %s", "--wait is 0 to %s: %s")
 	tAgentWatcherBad     = i18n.New("--watcher (か ASAGAO_WATCHER) の形が違います。前の agent wait の答えの watcher をそのまま渡すか、省いてください", "--watcher (or ASAGAO_WATCHER) is not valid: pass the watcher of the last agent wait's answer as it is, or leave it out")
 	tAgentStoreMoved     = i18n.New("store のファイルが入れ替わったので、待つのをやめました (もう一度待ってください): %s", "Stopped waiting: the store's file was replaced (wait again): %s")
