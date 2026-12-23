@@ -526,7 +526,8 @@ func joinColumns(panes []string) []string {
 type pickerKind int
 
 const (
-	pickTag pickerKind = iota
+	pickTag   pickerKind = iota
+	pickAskTo            // whom a question goes to (askwatch.go)
 	pickSection
 	pickAssignee
 	pickDue
@@ -895,6 +896,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.picker = nil
+		if p.kind == pickAskTo {
+			m.askToChosen(item)
+			return m, nil
+		}
 		if cmd, ok := m.handleLanePicker(p, item); ok {
 			return m, cmd
 		}

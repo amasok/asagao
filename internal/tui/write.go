@@ -538,6 +538,11 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "esc":
+		if m.askWin != nil && m.prompt.mode == promptAsk {
+			if _, ok := m.askToRow(); ok { // (it may be to choose whom to ask: typed again then)
+				m.askWin.typed = m.prompt.input.Value()
+			}
+		}
 		m.closePrompt() // a bulk date prompt is cancelled too
 		return m, nil
 	case "tab", "shift+tab":

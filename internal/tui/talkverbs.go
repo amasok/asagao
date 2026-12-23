@@ -96,7 +96,8 @@ func (m *Model) askAgain() tea.Cmd {
 	v := &m.askView
 	t := v.target
 	t.chat = v.chatID
-	value := ""
+	value := v.draft
+	v.draft = ""
 	if tn := v.openTurn(); tn != nil && tn.err != nil && tn == &v.turns[len(v.turns)-1] {
 		value = tn.question
 	}
@@ -269,11 +270,7 @@ func (m *Model) turnMeta(tn *askTurn) string {
 	if tn.err != nil {
 		return m.agentName()
 	}
-	agent := oneline.String(m.askView.chatAgent)
-	if agent == "" {
-		agent = m.agentName()
-	}
-	return agent + tSideSep.In(m.lang) + askDuration(m.lang, tn.took)
+	return m.turnAgent(tn) + tSideSep.In(m.lang) + askDuration(m.lang, tn.took)
 }
 
 // renderTurns is the pane of the turns.

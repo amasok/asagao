@@ -39,11 +39,11 @@
 
 ## 4. TUI: 頼む・待つ・読む (design-tui.md、design-tui-answer.md の 4・7・8・9 章)
 
-- [ ] 4.1 `internal/tui/askwatch.go` (新規): 見張りと頼みごとの読み取り (`updateDesk` の `deskTickMsg` から)、頼みごとを作る (`fetchToAsk` のあと)、待つ画面とそのキー、結果で会話の画面に替える
-- [ ] 4.2 `internal/tui/askverbs.go`: `askWindow` に相手、`openAskWindow` (`[agent]` が無くても見張りがいれば開く)、`askRows` の `t`、`chooseAskRow`、`renderAskWindow` の下の行。相手を選ぶ `picker` (`pickers.go`)。`ask.go` の `startAsk` を相手で分ける
-- [ ] 4.3 `internal/tui/view.go` の `renderHeader` と `verbhints.go` の `narrowHeader`: `◉ 見張り N`・`答え N`
-- [ ] 4.4 `internal/tui/talkverbs.go` の `turnMeta`: 回ごとの `answered_by`。`screenkeys.go` に `screenAskWait`、`text_askverbs.go`、ヘルプと印の表
-- [ ] 4.5 テスト: design-tui-answer.md 9 章のうち段 4 の画面。描いた画面と設計の絵を 80 桁と 120 桁で照合し、違いと理由を PR に載せる
+- [x] 4.1 `internal/tui/askwatch.go` (新規): 見張りと頼みごとの読み取り (`updateDesk` の `deskTickMsg` から)、頼みごとを作る (`fetchToAsk` のあと)、待つ画面とそのキー、結果で会話の画面に替える
+- [x] 4.2 `internal/tui/askverbs.go`: `askWindow` に相手、`openAskWindow` (`[agent]` が無くても見張りがいれば開く)、`askRows` の `t`、`chooseAskRow`、`renderAskWindow` の下の行。相手を選ぶ `picker` (`pickers.go`)。`ask.go` の `startAsk` を相手で分ける
+- [x] 4.3 `internal/tui/view.go` の `renderHeader` と `verbhints.go` の `narrowHeader`: `◉ 見張り N`・`答え N`
+- [x] 4.4 `internal/tui/talkverbs.go` の `turnMeta`: 回ごとの `answered_by`。`screenkeys.go` に `screenAskWait`、`text_askverbs.go`、ヘルプと印の表
+- [x] 4.5 テスト: design-tui-answer.md 9 章のうち段 4 の画面。描いた画面と設計の絵を 80 桁と 120 桁で照合し、違いと理由を PR に載せる
 
 ## 5. TUI: 見失わない・文書 (design-tui-answer.md の 5・6 章、design.md 7 章)
 

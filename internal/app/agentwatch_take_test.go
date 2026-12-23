@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -114,19 +115,80 @@ func TestTakeAgentRequestAgain(t *testing.T) {
 	take(r.ID, testWatcher, app.TakeInput{}, agentwatch.WasCancelled)
 }
 
-// When the text cannot be made, the request is not taken.
+// When what a request is about is gone, taking it ends it as given back and says why: it
+// does not wait on, waking the agent at each wait.
 func TestTakeAgentRequestGone(t *testing.T) {
+	for _, scope := range []app.AskScope{app.AskScopeTask, app.AskScopeTree, app.AskScopeProject, app.AskScopeMarked} {
+		t.Run(string(scope), func(t *testing.T) {
+			e := newDeskEnv(t)
+			tui, agent := e.asking()
+			in := askTask("q")
+			in.Scope = scope
+			switch scope {
+			case app.AskScopeProject:
+				in.Task, in.Project = "", "p1"
+			case app.AskScopeMarked:
+				in.Task, in.Marked = "", []string{"t1"}
+			}
+			r, _, err := tui.Create(e.ctx, in)
+			e.must(err)
+			e.sql("DELETE FROM task_memberships")
+			e.sql("DELETE FROM tasks")
+			e.sql("DELETE FROM projects")
+			if _, err := agent.Take(e.ctx, r.ID, "w:00000000000000000000000000000002", takeWith); agentwatch.WhyOf(err) != agentwatch.NotFound {
+				t.Errorf("another watcher: %v", err)
+			}
+			got, err := agent.Take(e.ctx, r.ID, testWatcher, takeWith)
+			if agentwatch.WhyOf(err) != agentwatch.TargetGone || !strings.HasPrefix(i18n.Message(i18n.En, err), "gone: ") || got.Text != "" {
+				t.Errorf("%+v, %v", got, err)
+			}
+			if got, err := tui.Get(e.ctx, r.ID); err != nil || got.State != agentwatch.Returned || !strings.Contains(got.Reason, "asagao") || !got.TakenAt.IsZero() {
+				t.Errorf("%+v, %v", got, err)
+			}
+			if rs, err := e.st.WaitingRequestsFor(e.ctx, testWatcher, e.now); err != nil || len(rs) != 0 {
+				t.Errorf("still waits: %+v, %v", rs, err)
+			}
+			if _, err := agent.Take(e.ctx, r.ID, testWatcher, takeWith); agentwatch.WhyOf(err) != agentwatch.Closed {
+				t.Errorf("once more: %v", err)
+			}
+		})
+	}
+}
+
+// A failure that may pass leaves the request as it is, and so does asking for the text once
+// more: the agent may still answer.
+func TestTakeAgentRequestFailsForNow(t *testing.T) {
 	e := newDeskEnv(t)
 	tui, agent := e.asking()
 	r, _, err := tui.Create(e.ctx, askTask("q"))
 	e.must(err)
+	stays := func(want agentwatch.RequestState) {
+		t.Helper()
+		if got, err := tui.Get(e.ctx, r.ID); err != nil || got.State != want {
+			t.Errorf("%+v, %v", got, err)
+		}
+	}
+	gone, cancel := context.WithCancel(e.ctx)
+	cancel()
+	if _, err := agent.Take(gone, r.ID, testWatcher, takeWith); err == nil {
+		t.Error("taken by a call given up")
+	}
+	stays(agentwatch.Waiting)
+	e.sql("ALTER TABLE tasks RENAME TO tasks_away")
+	if _, err := agent.Take(e.ctx, r.ID, testWatcher, takeWith); err == nil || agentwatch.WhyOf(err) != "" {
+		t.Errorf("the store fails: %v", err)
+	}
+	stays(agentwatch.Waiting)
+	e.sql("ALTER TABLE tasks_away RENAME TO tasks")
+	_, err = agent.Take(e.ctx, r.ID, testWatcher, takeWith)
+	e.must(err)
 	e.sql("DELETE FROM tasks WHERE gid = 't1'")
-	if got, err := agent.Take(e.ctx, r.ID, testWatcher, takeWith); err == nil || got.Text != "" {
-		t.Errorf("%+v, %v", got, err)
+	if _, err := agent.Take(e.ctx, r.ID, testWatcher, app.TakeInput{Again: true}); err == nil {
+		t.Error("the text of a task that is gone")
 	}
-	if got, err := tui.Get(e.ctx, r.ID); err != nil || got.State != agentwatch.Waiting {
-		t.Errorf("%+v, %v", got, err)
-	}
+	stays(agentwatch.Taken)
+	_, err = agent.Answer(e.ctx, r.ID, testWatcher, "a")
+	e.must(err)
 }
 
 // Of many calls at once, one gets the text.

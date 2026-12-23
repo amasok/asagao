@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/agentask"
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/agentchat"
+	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
@@ -133,6 +134,7 @@ type askTurn struct {
 	truncated        bool
 	took             time.Duration
 	at               string // when it was asked (RFC 3339; "": not kept)
+	answeredBy       string // the watcher that answered it ("": the command of [agent])
 	err              error
 	notKept          error
 }
@@ -161,6 +163,19 @@ type askScreen struct {
 	// nTarget and nAll are how many conversations its target has, and how many there are
 	// (verbs: the tabs over the turns).
 	nTarget, nAll int
+
+	// to is whom the question goes to; for a watcher, req is the request made (ID "": not
+	// yet) and win the window it was asked from (askwatch.go).
+	to  askTo
+	req agentwatch.Request
+	win *askWindow
+	// replaces is the request the user gives up for this question ("": none), back the
+	// screen it was asked from (nil: none of the agent's).
+	replaces string
+	back     *askScreen
+	// draft is a question written but not asked, since the one before it was answered
+	// first: the next @ types it again.
+	draft string
 }
 
 // openTurn is the turn open, or nil.
@@ -398,17 +413,33 @@ func (m *Model) agentAsker() (agentask.Asker, error) {
 func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 	q, err := app.AskQuestion(question)
 	if err != nil { // (the prompt opens again with what was typed)
-		cmd := m.openAskPrompt(t, question)
+		cmd := m.askTyped(t, question)
 		m.status = i18n.Message(m.lang, err)
 		return cmd
 	}
-	a, err := m.agentAsker()
-	if err != nil {
-		m.status = i18n.Message(m.lang, err)
-		return nil
+	to, win := askTo{to: agentwatch.ToAgent}, m.askWin // (classic asks the command only)
+	if win != nil {
+		to = win.to
 	}
-	if m.asks != nil && m.asks.running.Load() > 0 { // (the prompt opens again with what was typed)
-		cmd := m.openAskPrompt(t, question)
+	if to.to != agentwatch.ToAgent && to.to != agentwatch.ToWatcher {
+		cmd := m.askTyped(t, question)
+		m.status = tAskToChoose.In(m.lang)
+		return cmd
+	}
+	if win != nil && t.chat != "" && m.chatWaits(t.chat, win.replaces) { // (whoever is asked: its turns stay in order)
+		cmd := m.askTyped(t, question)
+		m.status = i18n.Message(m.lang, agentwatch.ErrChatWaits)
+		return cmd
+	}
+	var a agentask.Asker
+	if to.to == agentwatch.ToAgent {
+		if a, err = m.agentAsker(); err != nil {
+			m.status = i18n.Message(m.lang, err)
+			return nil
+		}
+	}
+	if a != nil && m.asks != nil && m.asks.running.Load() > 0 { // (the prompt opens again with what was typed)
+		cmd := m.askTyped(t, question)
 		m.status = tAskStillStopping.In(m.lang)
 		if cmd == nil && !m.verbs() {
 			m.openPrompt(promptAsk)
@@ -435,8 +466,16 @@ func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 	}
 	m.askWin = nil
 	m.stopAsk() // (none is open: the waiting screen takes every key but Esc)
-	m.askView = askScreen{phase: askWaiting, seq: m.askView.seq + 1, target: t, question: q,
-		started: m.deps.Now(), asker: a, chatID: t.chat, chatAgent: chatAgent, turns: turns}
+	next := askScreen{phase: askWaiting, seq: m.askView.seq + 1, target: t, question: q,
+		started: m.deps.Now(), asker: a, chatID: t.chat, chatAgent: chatAgent, turns: turns, to: to, win: win}
+	if win != nil {
+		next.replaces = win.replaces
+		if m.showing(overlayAsk) {
+			back := m.askView
+			next.back = &back
+		}
+	}
+	m.askView = next
 	m.openOverlay(overlayAsk)
 	tick := m.askTick(m.askView.seq)
 	if t.ofTask() && m.detail.fetchingFor == t.task {
@@ -460,7 +499,7 @@ func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 			fetch = append(fetch, g)
 		}
 	}
-	return tea.Batch(m.runAsk(fetch, false), tick)
+	return tea.Batch(m.sendAsk(fetch, false), tick)
 }
 
 // The longest the details are waited for before asking: a task's, and all of them (those
@@ -500,7 +539,7 @@ func (m *Model) askAfterFetch(g string, fetchErr error) tea.Cmd {
 	}
 	m.askView.waitFetch = false
 	var attErr *readmodel.AttachmentsError // (only the attachments were not fetched)
-	return m.runAsk(nil, fetchErr != nil && !errors.As(fetchErr, &attErr))
+	return m.sendAsk(nil, fetchErr != nil && !errors.As(fetchErr, &attErr))
 }
 
 // runAsk starts asking the question of m.askView in its own goroutine (so that StopAgent can
@@ -525,6 +564,7 @@ func (m *Model) runAsk(fetch []string, stale bool) tea.Cmd {
 	md := m.deps.Agent.Markdown
 	agent := m.deps.Agent.Name
 	l := m.lang
+	reqs, replaces := m.agentRequests(), s.replaces
 	out := make(chan askDoneMsg, 1)
 	runs := m.asks
 	runs.wg.Add(1)
@@ -557,6 +597,10 @@ func (m *Model) runAsk(fetch []string, stale bool) tea.Cmd {
 		}
 		res, err := q.AskText(ctx, l, in)
 		if err != nil {
+			out <- askDoneMsg{seq: seq, err: err, stale: stale}
+			return
+		}
+		if err := giveUp(ctx, reqs, replaces); err != nil {
 			out <- askDoneMsg{seq: seq, err: err, stale: stale}
 			return
 		}
@@ -640,19 +684,29 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
 			return nil, true
 		}
+		if st := m.requestState(); st != "" && !st.Open() { // (nothing moves any more)
+			return nil, true
+		}
 		return m.askTick(msg.seq), true
 	case askDoneMsg:
 		if m.asks != nil {
 			delete(m.asks.cancels, msg.seq) // (it has returned)
 		}
-		if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
+		if msg.seq != m.askView.seq || m.askView.phase != askWaiting || m.askView.waitsForRequest() {
 			return nil, true // stopped (Esc), or an older question
+		}
+		if errors.Is(msg.err, agentwatch.ErrAnsweredBefore) {
+			return m.requestNotMade(msg.err), true
 		}
 		m.askDone(msg)
 		if !m.showing(overlayAsk) && m.overlay == overlayNone {
 			m.openOverlay(overlayAsk)
 		}
 		return nil, true
+	case agentsReadMsg:
+		return m.onAgents(msg), true
+	case requestMadeMsg:
+		return m.onRequestMade(msg), true
 	case askPlacedMsg:
 		if msg.seq != m.askView.seq || m.askView.phase != askAnswered {
 			return nil, true
@@ -719,7 +773,7 @@ func (m *Model) showChat(ch readmodel.AgentChat) {
 func keptTurns(ch readmodel.AgentChat) []askTurn {
 	var out []askTurn
 	for _, t := range ch.TurnList {
-		out = append(out, askTurn{seq: t.Seq, question: t.Question, answer: t.Answer, at: t.AskedAt,
+		out = append(out, askTurn{seq: t.Seq, question: t.Question, answer: t.Answer, at: t.AskedAt, answeredBy: t.AnsweredBy,
 			truncated: t.Truncated, took: time.Duration(t.TookMS) * time.Millisecond})
 	}
 	return out
@@ -742,8 +796,16 @@ func (m *Model) closeAsk() {
 
 func (m *Model) handleAskKey(key string) (tea.Model, tea.Cmd) {
 	v := &m.askView
+	if v.waitsForRequest() {
+		return m, m.handleAskWaitKey(key)
+	}
 	if v.phase == askWaiting {
 		if key == "esc" {
+			if v.back != nil && v.back.waitsForRequest() { // asked in a request's place: back to its screen
+				m.backFromAsk(true)
+				m.status = tAskStopped.In(m.lang)
+				return m, m.readAgentsAnew() // (it may have been given up already)
+			}
 			if len(v.turns) > 0 { // going on: back to the turns kept (what comes back is dropped)
 				m.stopAsk()
 				v.phase, v.waitFetch, v.open, v.jump = askAnswered, false, len(v.turns)-1, true
@@ -847,6 +909,8 @@ func (m *Model) askCanPlace() bool {
 func (m *Model) askFooter() [][2]string {
 	l, v := m.lang, &m.askView
 	switch {
+	case v.waitsForRequest():
+		return m.askWaitFooter()
 	case v.phase == askWaiting:
 		return [][2]string{{"esc", tFootStop.In(l)}}
 	case v.placing:
@@ -930,6 +994,9 @@ var askSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"
 func (m *Model) renderAsk(w, h int) string {
 	inner, l, v := max(10, w-4), m.lang, &m.askView
 	wrap := func(s string) []string { return strings.Split(wrapText(s, inner, ""), "\n") }
+	if v.waitsForRequest() {
+		return m.renderAskWait(w, h)
+	}
 	if v.phase == askWaiting {
 		secs := int(m.deps.Now().Sub(v.started) / time.Second)
 		wait := tAskWaiting.N(l, max(0, secs), askSpinner[max(0, secs)%len(askSpinner)], max(0, secs))
@@ -973,11 +1040,7 @@ func (m *Model) renderAsk(w, h int) string {
 			lines = append(lines, "")
 			continue
 		}
-		agent := oneline.String(v.chatAgent)
-		if agent == "" {
-			agent = m.agentName()
-		}
-		lines = append(lines, wrap(tAskTurnOpen.F(l, tn.seq, q, agent, askDuration(l, tn.took)))...)
+		lines = append(lines, wrap(tAskTurnOpen.F(l, tn.seq, q, m.turnAgent(&tn), askDuration(l, tn.took)))...)
 		lines = append(lines, "")
 		lines = append(lines, strings.Split(m.markdown(tn.answer, max(10, w-6)), "\n")...)
 		if tn.truncated {

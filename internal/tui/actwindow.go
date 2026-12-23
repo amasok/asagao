@@ -948,6 +948,9 @@ func (m *Model) pickerFooter() [][2]string {
 		}
 		return append(out, [2]string{"esc", tPickCancel.In(l)})
 	}
+	if p.kind == pickAskTo {
+		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootBack.In(l)}}
+	}
 	back := tFootClose.In(l)
 	if m.act != nil {
 		back = tFootBack.In(l)

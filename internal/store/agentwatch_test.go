@@ -639,6 +639,29 @@ func TestAgentWatchReset(t *testing.T) {
 	}
 }
 
+// A watcher recorded before migration 52 is not read-only, until it says so.
+func TestWatcherReadOnlyMigration(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "store.db")
+	s := openNew(t, path)
+	now := time.Now()
+	w := mcpWatcher(1)
+	must(t, s.PutWatcher(ctx, w, now))
+	rollbackTo(t, s.db, 51)
+	must(t, s.Close())
+	s, err := Open(ctx, path)
+	must(t, err)
+	defer s.Close()
+	for _, want := range []bool{false, true, false} {
+		ws, err := s.Watchers(ctx)
+		if err != nil || len(ws) != 1 || ws[0].ReadOnly != want || ws[0].By != w.By {
+			t.Fatalf("%+v, %v, want read-only %v", ws, err, want)
+		}
+		w.ReadOnly = !want
+		must(t, s.PutWatcher(ctx, w, now))
+	}
+}
+
 // A store from before migration 51 keeps its conversations, their turns the command's.
 func TestAgentWatchMigration(t *testing.T) {
 	ctx := context.Background()

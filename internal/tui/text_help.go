@@ -14,7 +14,7 @@ var markWords = []struct {
 	{markDot, tMarkDot}, {markOpen, tMarkOpen}, {markDone, tMarkDone}, {markSubtasks, tMarkSubtasks},
 	{markExpanded, tMarkExpanded}, {markFolded, tMarkFolded}, {markChild, tMarkChild}, {markParent, tMarkParent},
 	{markLink, tMarkLink}, {markMoving, tMarkMoving}, {markMilestone, tMarkMilestone}, {markLike, tMarkLike}, {markNoLike, tMarkNoLike},
-	{markSyncing, tMarkSyncing}, {markOffline, tMarkOffline}, {markPull, tMarkPull},
+	{markSyncing, tMarkSyncing}, {markOffline, tMarkOffline}, {markWatch, tMarkWatch}, {markPull, tMarkPull},
 }
 
 var (
@@ -45,6 +45,7 @@ var (
 	tMarkNoLike    = i18n.New("いいねはまだ無い", "No one liked it yet")
 	tMarkSyncing   = i18n.New("同期中", "Syncing")
 	tMarkOffline   = i18n.New("オフライン（Asana に届かない）", "Offline (Asana is not reached)")
+	tMarkWatch     = i18n.New("見張っている（あなたの頼みごとを待っている）エージェント", "An agent that watches (waits for what you ask)")
 	tMarkPull      = i18n.New("結び付いた PR の状態（[PR 要修正 2] など）", "The state of its pull requests ([PR changes 2] and so on)")
 )
 
@@ -72,6 +73,7 @@ var screenTitles = map[screenID]i18n.Text{
 	screenProposals:    tScreenProps,
 	screenChatList:     tScreenChats,
 	screenActivity:     tScreenActs,
+	screenAskWait:      tScreenAskWait,
 }
 
 var (

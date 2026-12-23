@@ -278,6 +278,8 @@ In the two-line form, one chip goes on the right of the first line and the rest 
 | `⌂ Work notes  Local` (left, blue) | The name of the open project or screen |
 | `Open`, `Board`, `List only`, `⌂ Local only`, `#tag`, `3 marked` and so on (left, after the name) | The current filter and layout. The assignees, tags and fields chosen are chips ([Filtering](#filtering)); `⌂ Local only` (blue) and `Asana only` when "Place" is changed, only on the screens where it applies |
 | `! 3 waiting` (right) | How many things wait for you to decide (approvals, replies, what agents wait for, conflicts, failures). Red with a conflict or a failure, yellow otherwise. `!` opens them. Changes that are only not sent yet are not counted |
+| `◉ watching 2` (right, dim) | How many agents watch: they wait for what you ask, or work on it. `◉ 2` on a narrow terminal |
+| `answers 1` (right, yellow) | How many things you asked a watching agent were answered, given back or expired, and not seen yet |
 | `⟳ Syncing` / `● Synced 15:04` (right) | Syncing / when it last synced |
 | `○ Offline` and when it last synced (red; right) | Asana cannot be reached (when not logged in, or when you need to log in again, `○` shows the reason too) |
 

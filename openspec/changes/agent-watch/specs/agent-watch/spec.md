@@ -96,6 +96,10 @@ MCP の `wait_for_activity` と CLI の `asagao agent wait` は、自分あて�
 - **WHEN** 頼みごとを受け取った MCP サーバーが落ちる
 - **THEN** 待つ画面に「いなくなりました」と出て、`@` で相手を替えて同じ質問を頼み直せる
 
+#### Scenario: 頼んだ相手が消えてから受け取る
+- **WHEN** 頼んだあとにタスクがキャッシュから消え、見張りが `take_agent_request` を呼ぶ
+- **THEN** `gone` で断られ、頼みごとは理由付きで「戻された」になり、次の `wait_for_activity` はその頼みごとを返さない
+
 #### Scenario: 取り消したあとの答え
 - **WHEN** 利用者が取り消したあとに、見張りが答える
 - **THEN** `cancelled` で断られ、会話に何も足されない
