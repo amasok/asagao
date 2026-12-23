@@ -150,7 +150,27 @@ var detailBoards = map[string]func(h *harness){
 	"5-1-subtasks":     func(h *harness) { h.openTask("API の移行案"); h.key("enter", "]", "]") },
 	"8-4-detail":       func(h *harness) { h.openGitHubProject("acme/1") },
 	"8-4-detail-full":  func(h *harness) { h.openGitHubProject("acme/1"); h.key("enter") },
-	"9-4-list-chips":   func(*harness) {},
+	"8-4-draft": func(h *harness) {
+		h.openGitHubProject("acme/1")
+		h.m.selectInList("gh:PVTI_2")
+		h.run(h.m.loadDetail("gh:PVTI_2"))
+		h.key("c")
+	},
+	"8-4-comment": func(h *harness) {
+		h.openGitHubProject("acme/1")
+		h.key("c")
+		h.typeText("手元でも再現しました。")
+	},
+	"8-4-comment-full": func(h *harness) { h.openGitHubProject("acme/1"); h.key("enter", "c") },
+	"8-4-comment-pull": func(h *harness) {
+		h.openGitHubProject("acme/1")
+		h.m.selectInList("gh:PVTI_3")
+		h.run(h.m.loadDetail("gh:PVTI_3"))
+		h.key("c")
+	},
+	"8-4-talk":       func(h *harness) { h.commentOnGitHub(); h.key("enter"); h.showTab(tabTalk) },
+	"8-4-unsent":     func(h *harness) { h.commentOnGitHub(); h.openTab(sectionUnsent) },
+	"9-4-list-chips": func(*harness) {},
 	"9-4-full": func(h *harness) {
 		h.key("enter", "c")
 		h.typeText("直します")

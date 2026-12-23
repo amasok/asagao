@@ -218,7 +218,7 @@ func TestGitHubItemsInMixedSearchAreNotWritten(t *testing.T) {
 	}
 	for _, id := range ghIDs {
 		h.m.list.cursor = h.rowOf(id)
-		for _, k := range []string{"V", "x", "@", "m", "e", "c"} {
+		for _, k := range []string{"V", "x", "@", "m", "e", "C"} {
 			h.key(k)
 			if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.bulkAsk != nil {
 				t.Errorf("%s: %q opened an input", id, k)

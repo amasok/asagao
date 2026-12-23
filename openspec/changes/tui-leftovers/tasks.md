@@ -41,10 +41,10 @@
 
 ## 4. GitHub のコメント (#327)
 
-- [ ] 4.1 種類 `github.add_comment` と payload・検査・承認の欄
-- [ ] 4.2 `AddComment`・`FindComments` と、送る・照合する
-- [ ] 4.3 `Comments` の GitHub の道。範囲・署名・札・回数
-- [ ] 4.4 TUI の書く窓・未送信のコメント・案内、CLI、MCP、承認の画面 (TUI と Web)
+- [x] 4.1 種類 `github.add_comment` と payload・検査・承認の欄
+- [x] 4.2 `AddComment`・`FindComments` と、送る・照合する
+- [x] 4.3 `Comments` の GitHub の道。範囲・署名・札・回数
+- [x] 4.4 TUI の書く窓・未送信のコメント・案内、CLI、MCP、承認の画面 (TUI と Web)
 - [ ] 4.5 テスト (design-327.md 6 章) と板 8-4 の照合。レビューにセキュリティの観点を入れる
 
 ## 5. 1 件だけ送る (#331)

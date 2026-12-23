@@ -421,8 +421,8 @@ func (m *Model) inGitHubProject() bool {
 func (m *Model) onGitHubScope() bool { return len(m.scopes) > 0 && m.currentScope().gh != nil }
 
 // githubHides reports whether a is hidden because what it acts on is of GitHub: every
-// task's action but opening it in the browser (on an item, or anywhere in a GitHub
-// Project's list), adding a task and the project's actions above while a GitHub Project is
+// task's action but opening it in the browser and commenting on it (on an item, or anywhere
+// in a GitHub Project's list), adding a task and the project's actions above while a GitHub Project is
 // chosen (searching or not), and the view's actions above in its list.
 func (m *Model) githubHides(a action, hasMarked bool) bool {
 	if len(m.scopes) == 0 { // not started (ActionIDs)
@@ -440,6 +440,10 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 			}
 		case "move": // the value of the field the items are grouped by (ghwrite.go)
 			if in && m.list.grouping.First().Kind == app.GroupByGitHubField && m.githubWritable() {
+				return false
+			}
+		case "comment": // on an issue or a pull request (on a draft it says why not: ghcomment.go)
+			if t := m.actionTask(); t != nil && t.GitHub != nil {
 				return false
 			}
 		case "add_task": // (to the project chosen)
@@ -504,13 +508,18 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 	l := m.lang
 	open := [2]string{m.actionKey("browser"), tFootBrowser.In(l)}
 	grouped := m.list.grouping.First().Kind == app.GroupByGitHubField && m.githubWritable() // H/L and m change the field
+	var talk [][2]string                                                                    // (on an issue or a pull request)
+	if m.onGitHubCommentable() {
+		talk = [][2]string{{m.actionKey("comment"), tFootComment.In(l)}}
+	}
 	switch m.keyContext() {
 	case ctxDetail:
 		if d := m.detail.task; d != nil && d.GitHub != nil {
+			hints := [][2]string{{"j/k", tFootScroll.In(l)}}
 			if githubCanUpdate(d) {
-				return [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootChangeField.In(l)}, open, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, true
+				hints = [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootChangeField.In(l)}}
 			}
-			return [][2]string{{"j/k", tFootScroll.In(l)}, open, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, true
+			return append(append(hints, talk...), open, [2]string{"backspace", tFootBack.In(l)}, [2]string{"esc", tFootClose.In(l)}), true
 		}
 	case ctxBoard:
 		if m.inGitHubProject() {
@@ -518,7 +527,8 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 			if grouped {
 				hints = append(hints, [2]string{"H/L", tFootMoveColumn.In(l)})
 			}
-			return append(hints, [2]string{"enter", tFootOpen.In(l)}, open, [2]string{"v", tFootView.In(l)}), true
+			hints = append(append(hints, [2]string{"enter", tFootOpen.In(l)}), talk...)
+			return append(hints, open, [2]string{"v", tFootView.In(l)}), true
 		}
 	case ctxList:
 		if m.inGitHubProject() {
@@ -533,6 +543,7 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 			if grouped {
 				hints = append(hints, [2]string{m.actionKey("move"), m.moveHint()})
 			}
+			hints = append(hints, talk...)
 			return append(hints, open, [2]string{"|", tFootGroupBy.In(l)}, [2]string{"v", tFootView.In(l)}, [2]string{"/", tFootSearch.In(l)}), true
 		}
 	}
@@ -592,7 +603,13 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 	if d.GitHub.GitHubItemDetails != nil {
 		fetched = d.GitHub.DetailsFetchedAt
 	}
-	if m.detail.ghFetching != "" || !app.GitHubItemDetailsStale(fetched, now) { // one at a time
+	if !app.GitHubItemDetailsStale(fetched, now) {
+		// (what was asked for came: once a comment sent makes them old again, they are asked
+		// for at once, Issue #327)
+		delete(m.detail.ghAsked, id)
+		return nil
+	}
+	if m.detail.ghFetching != "" { // one at a time
 		return nil
 	}
 	if at, ok := m.detail.ghAsked[id]; ok && now.Sub(at) < app.GitHubItemDetailsAge && !now.Before(at) {
@@ -715,14 +732,17 @@ func (m *Model) githubBody(x *detailDraw, d *readmodel.TaskDetail, indent int) {
 
 // githubRights says what can be done with item d here.
 func (m *Model) githubRights(d *readmodel.TaskDetail) string {
-	g := d.GitHub
+	g, s := d.GitHub, tGitHubItemRead.In(m.lang)
 	switch {
 	case githubCanUpdate(d):
-		return tGitHubItemCan.In(m.lang)
+		s = tGitHubItemCan.In(m.lang)
 	case g.GitHubItemDetails != nil && g.CanUpdate != nil:
-		return tGitHubItemNoRight.In(m.lang)
+		s = tGitHubItemNoRight.In(m.lang)
 	}
-	return tGitHubItemRead.In(m.lang)
+	if githubCommentable(&d.TaskSummary) {
+		s += tGitHubCanTalk.F(m.lang, m.actionKey("comment"))
+	}
+	return s
 }
 
 func (m *Model) githubAuthor(g *readmodel.GitHubItem) string {

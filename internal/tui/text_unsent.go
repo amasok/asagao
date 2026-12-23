@@ -38,6 +38,7 @@ var (
 	tUnsentAskGoAll   = i18n.NewN("印の %d 件を進めますか", "Go on with the %d marked change?", "Go on with the %d marked changes?")
 	tUnsentAskDropAll = i18n.NewN("印の %d 件を捨てますか", "Drop the %d marked change?", "Drop the %d marked changes?")
 	tUnsentMayBeThere = i18n.New("もう Asana に届いているかもしれません", "It may have reached Asana already")
+	tUnsentMayBeOnGH  = i18n.New("もう GitHub に届いているかもしれません", "It may have reached GitHub already")
 	tUnsentMadeGoes   = i18n.New("まだ送っていないので、作ったもの自体が消えます", "It was never sent: what it made is deleted")
 	tUnsentNotOnce    = i18n.New("%s（進められません）", "%s (cannot go on)")
 	tUnsentMoreMarked = i18n.New("ほか %d 件 (競合の上書き %d 件)", "and %d more (%d overwrite a conflict)")

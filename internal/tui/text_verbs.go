@@ -91,6 +91,7 @@ var (
 	tFootSendTo    = i18n.New("送り先", "where to")
 	tFootSend      = i18n.New("送る", "send")
 	tFootKeep      = i18n.New("置く", "keep")
+	tFootNewline   = i18n.New("改行", "newline")
 	tFootQuitWrite = i18n.New("やめる", "cancel")
 	tFootPutName   = i18n.New("名前を入れる", "put the name")
 	tFootMore      = i18n.New("ほか", "more")
