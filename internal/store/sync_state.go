@@ -44,6 +44,7 @@ const (
 	keyProjectTasksSynced    = "tasks_synced:"
 	keyLastSkipped           = "last_skipped"
 	keyFirstSync             = "first_sync"
+	keyDeleteCheck           = "delete_check:" // + the delete's entry + ":" + a subtask (parent_moves.go)
 )
 
 // Unexported sync_state key prefixes mapping local GIDs to what Asana created.

@@ -60,6 +60,7 @@ const (
 	msgDeletedWithTask = "its task was deleted by the change sent before it"
 	msgWithGone        = "it went with a change whose target was deleted in Asana"
 	msgWithRejected    = "it went with a change Asana refused"
+	msgDeleteWithdrawn = "a subtask moved out of the task is still under it in Asana"
 )
 
 // auditedPushStore is a PushStore whose decisions on entries write their result lines.
@@ -246,6 +247,12 @@ func (w *auditedPushStore) DiscardGoneOp(ctx context.Context, id int64, reason s
 	w.line(ctx, id, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonGone, Message: msgTargetGone})
 	ctx = w.dropping(ctx, id, audit.Reason{Code: audit.ReasonGone, Message: msgWithGone})
 	return w.PushStore.DiscardGoneOp(ctx, id, reason, now)
+}
+
+// WithdrawDelete: the store writes the line of the delete, if it drops it.
+func (w *auditedPushStore) WithdrawDelete(ctx context.Context, id int64, subtask string) ([]readmodel.Discard, error) {
+	ctx = w.dropping(ctx, 0, audit.Reason{Code: audit.ReasonWithdrawn, Message: msgDeleteWithdrawn})
+	return w.PushStore.WithdrawDelete(ctx, id, subtask)
 }
 
 // DiscardDeletedTask: the store writes the line of each entry it drops (the task's tree,
