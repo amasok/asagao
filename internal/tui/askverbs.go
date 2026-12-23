@@ -28,6 +28,16 @@ type askWindow struct {
 	// none), and what the agent gets.
 	last  map[app.AskScope]readmodel.AgentChat
 	gives map[app.AskScope]string
+
+	// to is whom it asks, chosen by the user or settled (askwatch.go); choices are those of
+	// the chooser open, projects what the scopes are about.
+	to       askTo
+	chosen   bool
+	choices  []askTo
+	projects map[app.AskScope][]string
+	needsOK  bool   // the agents' writes to Asana wait for approval
+	replaces string // the request given up once this question is asked ("": none)
+	typed    string // what was typed when esc left the row, to choose whom to ask
 }
 
 const askWinWidth = 76
@@ -36,6 +46,7 @@ const askWinWidth = 76
 const (
 	askOwnKey  = "@"
 	askGoOnKey = "c"
+	askToKey   = "t" // whom it asks, where an agent watches
 )
 
 // askRow is a row of the window.
@@ -120,18 +131,24 @@ func (m *Model) askWithoutTask() bool {
 }
 
 // openAskWindow opens the window about t, with value typed ("": nothing is being typed). A
-// target with a chat goes on with it unless another row is chosen.
+// target with a chat goes on with it unless another row is chosen. Without [agent] it opens
+// only while an agent watches.
 func (m *Model) openAskWindow(t askTarget, value string) tea.Cmd {
 	l := m.lang
-	if _, err := m.agentAsker(); err != nil { // (what @ did elsewhere before is s a)
-		m.status = i18n.Message(l, err) + tPropsSep.In(l) + tAskWinAssignee.F(l, m.assigneeKeys())
-		return nil
+	m.readAgentsNow()
+	if len(m.agents.now.Here()) == 0 {
+		if _, err := m.agentAsker(); err != nil { // (what @ did elsewhere before is s a)
+			m.status = i18n.Message(l, err) + tPropsSep.In(l) + tAskWinAssignee.F(l, m.assigneeKeys())
+			return nil
+		}
+		if value == "" && m.asks != nil && m.asks.running.Load() > 0 {
+			m.status = tAskStillStopping.In(l)
+			return nil
+		}
 	}
-	if value == "" && m.asks != nil && m.asks.running.Load() > 0 {
-		m.status = tAskStillStopping.In(l)
-		return nil
-	}
-	w := &askWindow{chat: t.chat, last: map[app.AskScope]readmodel.AgentChat{}, gives: map[app.AskScope]string{}}
+	w := &askWindow{chat: t.chat, last: map[app.AskScope]readmodel.AgentChat{}, gives: map[app.AskScope]string{},
+		projects: map[app.AskScope][]string{}}
+	w.needsOK, _ = m.deps.App.ApprovalRequired() // (true with an error)
 	t.chat, t.turn, t.fixed = "", 0, false
 	w.target = t
 	m.askWin = w
@@ -141,6 +158,7 @@ func (m *Model) openAskWindow(t askTarget, value string) tea.Cmd {
 			w.cursor, key = i, askGoOnKey
 		}
 	}
+	m.settleAskTo()
 	if value == "" {
 		return nil
 	}
@@ -200,6 +218,9 @@ func (m *Model) askRows() []askRow {
 		}
 		out = append(out, r)
 	}
+	if r, ok := m.askToRow(); ok {
+		out = append(out, r)
+	}
 	return out
 }
 
@@ -210,6 +231,12 @@ func (m *Model) askRowOf(key string) int {
 // handleAskWindowKey takes the keys of the window while nothing is typed.
 func (m *Model) handleAskWindowKey(key string) tea.Cmd {
 	w, rows := m.askWin, m.askRows()
+	w.cursor = clamp(w.cursor, 0, len(rows)-1)
+	defer func() {
+		if m.askWin == w {
+			m.settleAskTo()
+		}
+	}()
 	switch key {
 	case "esc", "q":
 		m.askWin = nil
@@ -242,6 +269,8 @@ func (m *Model) chooseAskRow(r askRow) tea.Cmd {
 		return nil
 	case r.question:
 		return m.startAsk(m.askWin.target, r.label)
+	case r.key == askToKey:
+		return m.openAskTo()
 	}
 	return m.typeQuestion(r.key, "")
 }
@@ -250,6 +279,11 @@ func (m *Model) chooseAskRow(r askRow) tea.Cmd {
 func (m *Model) typeQuestion(key, value string) tea.Cmd {
 	w := m.askWin
 	w.cursor = max(0, m.askRowOf(key))
+	m.settleAskTo()
+	if value == "" {
+		value = w.typed
+	}
+	w.typed = ""
 	m.openPrompt(promptAsk)
 	m.prompt.ask = w.target
 	if key == askGoOnKey {
@@ -272,6 +306,7 @@ func (m *Model) turnAskScope(d int) {
 	i := slices.Index(ss, w.target.scope)
 	w.target.scope = ss[(i+d+len(ss))%len(ss)]
 	w.cursor = min(w.cursor, len(m.askRows())-1)
+	m.settleAskTo()
 	if m.prompt.mode == promptAsk {
 		m.prompt.ask.scope = w.target.scope
 	}
@@ -410,9 +445,10 @@ func (m *Model) renderAskWindow(back string, bodyH int) string {
 	typing := m.prompt.mode == promptAsk
 	lines := append(m.askScopeLines(inner), rule)
 	keep := -1
+	ruled := false
 	for i, x := range m.askRows() {
-		if x.key == askGoOnKey {
-			lines = append(lines, rule)
+		if !ruled && (x.key == askGoOnKey || x.key == askToKey) {
+			lines, ruled = append(lines, rule), true
 		}
 		if i == w.cursor {
 			keep = len(lines)
@@ -425,11 +461,11 @@ func (m *Model) renderAskWindow(back string, bodyH int) string {
 		lines = append(lines, m.windowRowLine(windowRow{key: x.key, label: x.label, value: x.value, why: x.why}, 1, inner, i == w.cursor))
 	}
 	var foot []string
-	if !slices.ContainsFunc(m.askRows(), func(x askRow) bool { return x.key == askGoOnKey }) {
+	if !ruled {
 		foot = append(foot, rule) // (c's is over it: board 7-1)
 	}
 	foot = append(append(foot, m.wrapped(m.st.dim, tAskWinGives.F(l, m.askGives()), inner)...), rule)
-	foot = append(foot, m.wrapped(m.st.dim, tAskWinGoes.F(l, m.agentName()), inner)...)
+	foot = append(foot, m.askToLines(inner)...)
 	foot = append(foot, m.st.dim.Render(ansi.Truncate(tAskWinAssignee.F(l, m.assigneeKeys()), inner, "…")))
 	room := r.maxH - 2
 	if len(lines)+len(foot) <= room || room-len(foot) >= 4 {
@@ -465,6 +501,9 @@ func (m *Model) askWindowFooter() [][2]string {
 	out := [][2]string{{askOwnKey, tFootAskWord.In(l)}}
 	if many {
 		out = append(out, scope)
+	}
+	if rows := m.askRows(); m.askWin.cursor < len(rows) && rows[m.askWin.cursor].key == askToKey {
+		ask[1] = tFootChoose.In(l)
 	}
 	return append(out, ask, [2]string{"esc", tFootStop.In(l)})
 }

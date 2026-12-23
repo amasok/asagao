@@ -63,11 +63,11 @@ func (s *Store) PutWatcher(ctx context.Context, w agentwatch.Watcher, now time.T
 		} else if err := roomForWatcher(ctx, tx, all, now); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO agent_watchers(id, by, lane, folder, projects, takes, via, since, waiting, seen_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		_, err = tx.ExecContext(ctx, `INSERT INTO agent_watchers(id, by, lane, folder, projects, takes, read_only, via, since, waiting, seen_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET by = excluded.by, lane = excluded.lane, folder = excluded.folder, projects = excluded.projects,
-				takes = excluded.takes, since = excluded.since, waiting = excluded.waiting, seen_at = excluded.seen_at`,
-			w.ID, w.By, w.Lane, w.Folder, string(projects), w.Takes, w.Via, formatTime(since), w.Waiting, formatTime(now))
+				takes = excluded.takes, read_only = excluded.read_only, since = excluded.since, waiting = excluded.waiting, seen_at = excluded.seen_at`,
+			w.ID, w.By, w.Lane, w.Folder, string(projects), w.Takes, w.ReadOnly, w.Via, formatTime(since), w.Waiting, formatTime(now))
 		return err
 	})
 }
@@ -172,7 +172,7 @@ func (s *Store) Watchers(ctx context.Context) ([]agentwatch.Watcher, error) {
 }
 
 func watchers(ctx context.Context, q dbQuerier) ([]agentwatch.Watcher, error) {
-	rows, err := q.QueryContext(ctx, `SELECT w.id, w.by, w.lane, w.folder, w.projects, w.takes, w.via, w.since, w.waiting, w.ended_at, w.seen_at,
+	rows, err := q.QueryContext(ctx, `SELECT w.id, w.by, w.lane, w.folder, w.projects, w.takes, w.read_only, w.via, w.since, w.waiting, w.ended_at, w.seen_at,
 		COALESCE((SELECT MAX(r.taken_at) FROM agent_requests r WHERE r.watcher = w.id), '')
 		FROM agent_watchers w ORDER BY w.since DESC, w.id`)
 	if err != nil {
@@ -183,7 +183,7 @@ func watchers(ctx context.Context, q dbQuerier) ([]agentwatch.Watcher, error) {
 	for rows.Next() {
 		var w agentwatch.Watcher
 		var projects, since, ended, seen, taken string
-		if err := rows.Scan(&w.ID, &w.By, &w.Lane, &w.Folder, &projects, &w.Takes, &w.Via, &since, &w.Waiting, &ended, &seen, &taken); err != nil {
+		if err := rows.Scan(&w.ID, &w.By, &w.Lane, &w.Folder, &projects, &w.Takes, &w.ReadOnly, &w.Via, &since, &w.Waiting, &ended, &seen, &taken); err != nil {
 			return nil, err
 		}
 		if err := termsafe.Unmarshal([]byte(projects), &w.Projects); err != nil {

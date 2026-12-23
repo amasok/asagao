@@ -29,6 +29,7 @@ const (
 	screenProposals                    // the proposals of an answer (proposals.go)
 	screenChatList                     // the conversations with the agent (chatlist.go)
 	screenActivity                     // ローカルの動き (activityverbs.go)
+	screenAskWait                      // waiting for a watching agent's answer (askwatch.go)
 
 	screenEnd // (how many)
 )
@@ -179,6 +180,10 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdPutLocal, label: tCmdPutLocal, classic: []string{"d"}, verbs: []string{"m"}, moved: "m"},
 		{command: cmdChats, label: tCmdChats, classic: []string{"l"}, verbs: []string{"tab"}, moved: "tab"},
 		{command: cmdMore, label: tCmdMoreHere, verbs: []string{"space"}},
+	},
+	screenAskWait: {
+		{command: cmdDiscard, label: tCmdCancelAsk, verbs: []string{"d"}},
+		{command: cmdAskOn, label: tCmdAskOther, verbs: []string{"@"}},
 	},
 	screenProposals: {
 		{command: cmdApprove, label: tCmdAccept, classic: []string{"enter"}, verbs: []string{"a"}, moved: "a"},

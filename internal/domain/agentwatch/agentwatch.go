@@ -71,7 +71,9 @@ type Watcher struct {
 	// Takes: it may be given requests (it has the tools to take and answer them, and waits
 	// for them).
 	Takes bool
-	Via   Via
+	// ReadOnly: its server is read-only, which is why it takes none.
+	ReadOnly bool
+	Via      Via
 	// Since is when it began to watch, SeenAt when it last said it is there, EndedAt when
 	// its last wait ended (zero: none did).
 	Since, SeenAt, EndedAt time.Time
@@ -166,6 +168,22 @@ func LastEnd(w Watcher) time.Time {
 
 // Lingers reports whether w's last wait ended at most Linger ago.
 func Lingers(w Watcher, now time.Time) bool { return within(LastEnd(w), Linger, now) }
+
+// Lost reports whether the user is told that w, which r was made to, is gone: no answer may
+// come. w is the zero Watcher when it is not recorded any more. One of MCP that is
+// connected but no longer waits is not; one of the CLI is only told of while r waits to be
+// taken, as it says nothing of itself while it works (design-wait.md 5.2).
+func Lost(w Watcher, r Request, now time.Time) bool {
+	switch {
+	case !r.State.Open():
+		return false
+	case w.ID == "":
+		return true
+	case w.Via == ViaMCP:
+		return !fresh(w, now)
+	}
+	return r.State == Waiting && StateOf(w, now) == Gone
+}
 
 // within reports whether t is at most d before now (and not Fresh or more after it: the
 // clock went back).

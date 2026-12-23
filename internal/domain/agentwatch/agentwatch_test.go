@@ -51,6 +51,34 @@ func TestStateOf(t *testing.T) {
 	}
 }
 
+func TestLost(t *testing.T) {
+	const s, m = time.Second, time.Minute
+	mcp := func(seen time.Time) Watcher {
+		return Watcher{ID: "w", Via: ViaMCP, SeenAt: seen, EndedAt: ago(time.Hour)}
+	}
+	cli := Watcher{ID: "w", Via: ViaCLI, SeenAt: ago(5 * m), EndedAt: ago(5 * m)}
+	for name, c := range map[string]struct {
+		w    Watcher
+		st   RequestState
+		want bool
+	}{
+		"connected, waits no more":  {mcp(now), Waiting, false},
+		"connected, took it":        {mcp(ago(30 * s)), Taken, false},
+		"not heard of":              {mcp(ago(31 * s)), Waiting, true},
+		"not heard of, took it":     {mcp(ago(31 * s)), Taken, true},
+		"not recorded":              {Watcher{}, Taken, true},
+		"cli gone":                  {cli, Waiting, true},
+		"cli works, says nothing":   {cli, Taken, false},
+		"ended, and not heard of":   {mcp(ago(time.Hour)), Answered, false},
+		"cancelled, not recorded":   {Watcher{}, Cancelled, false},
+		"cli just ended, may still": {Watcher{ID: "w", Via: ViaCLI, SeenAt: ago(m), EndedAt: ago(m)}, Waiting, false},
+	} {
+		if got := Lost(c.w, Request{State: c.st}, now); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 func TestClean(t *testing.T) {
 	ok := Watcher{ID: wid("a"), By: "mcp:claude\x1b]0;x\x07\u202e\ncode", Lane: "app", Folder: "/home/someone/secret/asagao/\x1b[2J", Via: ViaMCP}
 	w, err := ok.Clean()

@@ -44,6 +44,65 @@ var (
 	tSideAskMarked = i18n.NewN("%d 件について頼む", "Ask about %d task", "Ask about %d tasks")
 )
 
+// Asking an agent that watches (openspec/changes/agent-watch design-tui-answer.md 7 章).
+var (
+	tHeadWatching      = i18n.New("%s 見張り %d", "%s watching %d")
+	tHeadWatchingShort = i18n.New("%s %d", "%s %d")
+	tHeadAnswers       = i18n.New("答え %d", "answers %d")
+
+	tWatchBusy      = i18n.New("応対中", "busy")
+	tWatchGone      = i18n.New("いなくなりました", "gone")
+	tWatchSinceSec  = i18n.New("%d 秒前から", "for %ds")
+	tWatchSinceMin  = i18n.New("%d 分前から", "for %dm")
+	tWatchSinceHour = i18n.New("%d 時間前から", "for %dh")
+	tWatchSinceDay  = i18n.New("%d 日前から", "for %dd")
+
+	tAskNoWatcher     = i18n.New("見張っているエージェントはいません", "No agent is watching")
+	tAskTo            = i18n.New("渡す先", "To")
+	tAskToMore        = i18n.New("ほか %d", "%d more")
+	tAskToNone        = i18n.New("まだ選んでいません", "not chosen yet")
+	tAskToChoose      = i18n.New("合う見張りがいません。t で渡す先を選んでください", "No watching agent fits. Choose whom to ask with t")
+	tAskToolsApproval = i18n.New("この AI は道具を使えます。Asana への書き込みは、承認待ちに入ります",
+		"This AI has tools. Its writes to Asana wait for your approval")
+	tAskToolsFree = i18n.New("この AI は道具を使えます。Asana に承認なしで書けます",
+		"This AI has tools. It can write to Asana without your approval")
+	tAskToSaid     = i18n.New("名前とレーンは、エージェントが名乗ったものです", "Names and lanes are what the agents say they are")
+	tAskToReadOnly = i18n.New("読むだけなので渡せません", "read-only: cannot take it")
+	tAskToNoTakes  = i18n.New("頼みごとを待っていません", "not waiting for requests")
+	tAskToLane     = i18n.New("レーンが違います", "another lane")
+	tAskToProject  = i18n.New("プロジェクトが違います", "another project")
+	tAskToAgent    = i18n.New("新しく起動します ([agent])", "started anew ([agent])")
+
+	tAskGivenTo     = i18n.New("渡した先  %s", "Given to  %s")
+	tAskWaitFetch   = i18n.New("%s Asana から詳細を取っています…", "%s Fetching the details from Asana…")
+	tAskWaitTake    = i18n.New("%s 受け取るのを待っています… %s (%sで期限切れ)", "%s Waiting for it to be taken… %s (expires after %s)")
+	tAskWaitAnswer  = i18n.New("%s 受け取りました。答えを待っています… %s", "%s Taken. Waiting for the answer… %s")
+	tAskWaitLong    = i18n.New("%s 受け取ってから %sたちました。まだ答えがありません", "%s Taken %s ago. There is no answer yet")
+	tAskLost        = i18n.New("%s いなくなりました。答えは届かないかもしれません", "%s It is gone. The answer may not come")
+	tAskLostAt      = i18n.New("%s いなくなりました (最後の合図は %s)。答えは届かないかもしれません", "%s It is gone (last heard of: %s). The answer may not come")
+	tAskReturned    = i18n.New("戻されました", "Given back")
+	tAskReturnedWhy = i18n.New("%s の理由:", "Why, says %s:")
+	tAskNotTaken    = i18n.New("受け取られませんでした", "Not taken")
+	tAskNotTakenWhy = i18n.New("受け取られないまま %sたったので、取り下げました", "No one took it for %s, so it was withdrawn")
+	tAskExpired     = i18n.New("期限切れ", "Expired")
+	tAskExpiredWhy  = i18n.New("受け取ってから %d 時間たっても答えがなかったので、取り下げました", "It was taken, but no answer came for %d hours, so it was withdrawn")
+
+	tAskWaitClosed    = i18n.New("答えが来たら知らせます (%s で見られます)", "You will be told when the answer comes (%s shows it)")
+	tAskWaitCancelled = i18n.New("取り消しました。もう始まった作業は止まりません", "Cancelled. Work already begun does not stop")
+	tAskWaitElsewhere = i18n.New("この頼みごとは取り消されました", "This request was cancelled")
+	tAskToldAnswer    = i18n.New("%s が「%s」に答えました (%s)", "%s answered \"%s\" (%s)")
+	tAskToldReturned  = i18n.New("%s が「%s」の頼みごとを戻しました (%s)", "%s gave back the request on \"%s\" (%s)")
+	tAskToldExpired   = i18n.New("%s への「%s」の頼みごとは、期限が切れました (%s)", "The request to %s on \"%s\" expired (%s)")
+
+	tFootCloseWait = i18n.New("閉じて待つ", "close, keep waiting")
+	tFootCancelAsk = i18n.New("取り消す", "cancel")
+	tFootAskOther  = i18n.New("相手を替える", "ask another")
+	tFootAskAnew   = i18n.New("頼み直す", "ask again")
+	tCmdCancelAsk  = i18n.New("頼みごとを取り消す", "Cancel the request")
+	tCmdAskOther   = i18n.New("相手を替えて頼み直す", "Ask another in its place")
+	tScreenAskWait = i18n.New("見張りの答えを待つ画面", "Waiting for a watching agent's answer")
+)
+
 // The conversation (board 7-2).
 var (
 	tTalkTitle      = i18n.New("エージェントとの会話", "Talk with the agent")

@@ -140,8 +140,9 @@ func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case deskTickMsg:
 		m.expireDeskNotice()
-		// (the approvals an agent queued meanwhile are counted too: approval.go)
-		return tea.Batch(m.readRevs(), m.loadApprovals(), m.deskTick()), true
+		// (the approvals an agent queued meanwhile are counted too: approval.go; and the
+		// agents that watch and what was asked them: askwatch.go)
+		return tea.Batch(m.readRevs(), m.loadApprovals(), m.readAgents(), m.deskTick()), true
 	case revsMsg:
 		return m.onRevs(msg), true
 	case deskTargetMsg:

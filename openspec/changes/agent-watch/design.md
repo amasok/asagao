@@ -73,6 +73,8 @@ CREATE INDEX agent_requests_watcher ON agent_requests(watcher, state);
 ALTER TABLE agent_chat_turns ADD COLUMN answered_by TEXT NOT NULL DEFAULT '';
 ```
 
+マイグレーション 52 (段 4): `agent_watchers.read_only`。読み取り専用のサーバーの見張りを、頼みごとを待っていないだけのもの (どちらも `takes = 0`) と分けて、`@` の窓でわけを出すため。
+
 - `answered_by` は、見張りが答えた回の書き手 (`mcp:claude-code` など)。空は `[agent]` の答え。会話の途中で相手が替わっても、回ごとにだれの答えか分かる。`get_agent_chat`・`chat show --json` にも出す。
 - **上限**: 終わっていない頼みごとは全部で 20 件、同じ会話には 1 件。見張りの行は 64 件 (超えたら、いなくなったものを古い順に消す。全部が生きていれば記録しない)。
 - **片付け**: 頼みごとを作るときに、終わって 7 日たった行と、いなくなって 1 日たった見張り (終わっていない頼みごとの相手を除く) を消す。片付けの失敗は無視する (次に作るときにやり直す)。

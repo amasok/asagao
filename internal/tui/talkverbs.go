@@ -269,11 +269,7 @@ func (m *Model) turnMeta(tn *askTurn) string {
 	if tn.err != nil {
 		return m.agentName()
 	}
-	agent := oneline.String(m.askView.chatAgent)
-	if agent == "" {
-		agent = m.agentName()
-	}
-	return agent + tSideSep.In(m.lang) + askDuration(m.lang, tn.took)
+	return m.turnAgent(tn) + tSideSep.In(m.lang) + askDuration(m.lang, tn.took)
 }
 
 // renderTurns is the pane of the turns.

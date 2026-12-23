@@ -170,6 +170,9 @@ func TestAgentRequestToolsListed(t *testing.T) {
 		if watcherOf(t, st).Takes != c.takes {
 			t.Errorf("%s: recorded otherwise", name)
 		}
+		if got := watcherOf(t, st).ReadOnly; got != s.ReadOnly {
+			t.Errorf("%s: recorded as read-only %v", name, got)
+		}
 		for _, n := range both {
 			if !slices.Contains(c.want, n) {
 				res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: n, Arguments: map[string]any{"id": "req:0000000000000000", "answer": "a"}})

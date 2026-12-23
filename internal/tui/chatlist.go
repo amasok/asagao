@@ -168,7 +168,7 @@ func (m *Model) openChat(id string) tea.Cmd {
 	m.countChats()
 	m.chatList = chatListScreen{}
 	m.openOverlay(overlayAsk)
-	return nil
+	return m.seeChat(ch.ID)
 }
 
 // chatListFooter are the keys of the list for the footer.

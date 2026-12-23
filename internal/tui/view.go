@@ -53,6 +53,8 @@ func (m *Model) render() string {
 	}
 	body := m.renderScreen(bodyH, lipgloss.Height(header))
 	switch { // (a window over whatever is shown: actwindow.go, askwindow.go)
+	case m.askToOpen(): // (in place of the window it is chosen for)
+		body = m.renderPickerOver(body, m.windowSize(askWinWidth, bodyH), bodyH)
 	case m.askWin != nil && !m.writing():
 		body = m.renderAskWindow(body, bodyH)
 	case m.waiting.ask != nil && m.chatScreen():
@@ -632,6 +634,13 @@ func (m *Model) renderHeader() string {
 		return l + strings.Repeat(" ", max(1, m.width-ansi.StringWidth(l)-ansi.StringWidth(r))) + r,
 			ansi.StringWidth(l) + 1 + ansi.StringWidth(r)
 	}
+	if m.verbs() { // (what is said of the agents gives way to all the rest: askwatch.go)
+		for _, s := range m.agentsHead(false) {
+			if line, w := line(scopeName, s, countPart); w <= m.width {
+				return line
+			}
+		}
+	}
 	// What is left out, in order, until it fits.
 	steps := [][3]string{{scopeName, aiPart, countPart}}
 	if local {
@@ -710,6 +719,9 @@ func (m *Model) renderFooterLines() string {
 	if m.askWin != nil { // (what is typed is in the window)
 		if m.status != "" {
 			return m.saidBelow(m.status, m.st.footer)
+		}
+		if m.askToOpen() {
+			return m.hintLine(m.pickerFooter(), windowHints, m.width)
 		}
 		return m.hintLine(m.askWindowFooter(), windowHints, m.width)
 	}

@@ -1127,4 +1127,9 @@ CREATE TABLE agent_requests (
 CREATE INDEX agent_requests_watcher ON agent_requests(watcher, state);
 ALTER TABLE agent_chat_turns ADD COLUMN answered_by TEXT NOT NULL DEFAULT '';
 `,
+	// 52: why a watcher takes no requests: its server is read-only (the @ window says so,
+	// openspec/changes/agent-watch design-tui.md 2.3).
+	`
+ALTER TABLE agent_watchers ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0;
+`,
 }

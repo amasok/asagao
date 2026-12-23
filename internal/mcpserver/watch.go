@@ -193,7 +193,7 @@ func (s *Server) waitForActivity(ctx context.Context, _ *mcp.CallToolRequest, in
 	takes := s.takesRequests() && w.Waits(app.WaitRequests)
 	if w.Wait > 0 {
 		end, err := s.beginWait(agentwatch.Watcher{By: s.actor(ctx), Lane: s.Lane, Folder: s.TUIFolder, Projects: w.Projects,
-			Via: agentwatch.ViaMCP, Takes: takes})
+			Via: agentwatch.ViaMCP, Takes: takes, ReadOnly: s.ReadOnly})
 		if err != nil {
 			return nil, out, err
 		}

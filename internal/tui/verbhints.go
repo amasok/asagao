@@ -244,6 +244,13 @@ func (m *Model) narrowHeader() string {
 	if len(narrowed) > 0 {
 		left += "  " + strings.Join(narrowed, "  ")
 	}
+	for _, s := range m.agentsHead(true) { // (only beside the whole name: askwatch.go)
+		s = "  " + strings.TrimSuffix(s, "  ")
+		if 1+ansi.StringWidth(left)+ansi.StringWidth(s)+ansi.StringWidth(right) <= m.width {
+			right = s + right
+			break
+		}
+	}
 	return " " + ansi.Truncate(left, max(1, m.width-1-ansi.StringWidth(right)), "…") + right
 }
 

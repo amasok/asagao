@@ -415,6 +415,7 @@ type Model struct {
 	pullView      pullScreen      // a pull request's reviews (pulls.go)
 	anchorView    anchorScreen    // what hangs on an Asana task (anchor.go)
 	askView       askScreen       // a question to the agent and its answer (ask.go)
+	agents        agentsState     // the agents that watch, and what was asked them (askwatch.go)
 	asks          *askRuns        // the questions being asked (StopAgent waits for them)
 	askWin        *askWindow      // the window that asks the agent (verbs: askverbs.go)
 	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
@@ -641,7 +642,7 @@ type (
 
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, m.loadLayout(), m.loadScopes(), m.loadTasks(), m.loadOutbox(), m.startSync(),
-		m.settleOffline(), m.deskTick(), m.startInit())
+		m.settleOffline(), m.readAgents(), m.deskTick(), m.startInit())
 }
 
 // --- commands ---
@@ -1376,6 +1377,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		model, cmd := m.handlePromptKey(msg)
 		m.afterPrompt(key)
 		return model, cmd
+	case m.askToOpen(): // (over that window: askwatch.go)
+		return m.handlePickerKey(msg)
 	case m.askWin != nil: // (over whatever is shown: askverbs.go)
 		return m, m.handleAskWindowKey(key)
 	case m.waiting.ask != nil && m.chatScreen():

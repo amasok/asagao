@@ -51,6 +51,15 @@ func (m *Model) openHelpOver(from overlayKind) {
 // helpScreens are the screens openHelpOver is used from.
 var helpScreens = map[overlayKind]screenID{overlayAsk: screenAsk, overlayProposals: screenProposals, overlayChatList: screenChatList}
 
+// helpScreen is the screen the help was opened over, if it is one of them.
+func (m *Model) helpScreen() (screenID, bool) {
+	if m.helpFrom == overlayAsk && m.askView.waitsForRequest() {
+		return screenAskWait, true
+	}
+	s, ok := helpScreens[m.helpFrom]
+	return s, ok
+}
+
 // helpClose are the keys that close the help; the others (but those that scroll it, turn
 // its tabs and search) do nothing there (Issue #232).
 var helpClose = []string{"esc", "q", "?"}
@@ -158,7 +167,7 @@ func (m *Model) renderHelp(w, h int) string {
 
 // helpHeader is the left of the header while the help is open: what screen it is about.
 func (m *Model) helpHeader() string {
-	if s, ok := helpScreens[m.helpFrom]; ok {
+	if s, ok := m.helpScreen(); ok {
 		return m.st.header.Render(tHelpHead.In(m.lang)) + m.st.dim.Render("  "+screenTitles[s].In(m.lang))
 	}
 	view := tViewModeList
@@ -253,7 +262,7 @@ const (
 // helpHereLines are what works on this screen in verbs: the board's three columns and the
 // movement.
 func (m *Model) helpHereLines(w int) []string {
-	if s, ok := helpScreens[m.helpFrom]; ok {
+	if s, ok := m.helpScreen(); ok {
 		return m.helpScreenLines(s, w)
 	}
 	acts, activity := m.available(), m.activityListed() && m.keyContext() == ctxList
