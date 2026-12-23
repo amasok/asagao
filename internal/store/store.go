@@ -17,7 +17,6 @@ import (
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -45,7 +44,7 @@ func (s *Store) SetDescribeChange(f func(Op) string) { s.describeChange = f }
 
 // ErrNewerSchema reports that the local store uses a newer schema version than this build supports.
 // The message says what to do: this build is older than the one that wrote the store.
-var ErrNewerSchema = i18n.Errorf(tNewerSchema)
+var ErrNewerSchema = readmodel.ErrNewerSchema
 
 // Open opens (creating if needed) the database at path with 0600 permissions and migrates
 // it, first copying a store an earlier asagao wrote to backups/ (see migrateWithBackup).
