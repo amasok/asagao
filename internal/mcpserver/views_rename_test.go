@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/config"
 	"github.com/amasok/asagao/internal/settings"
@@ -97,7 +98,8 @@ func TestRenameViewPlaces(t *testing.T) {
 	gh, _ := projectsServer(t, &ghProvider{})
 	ghPath := filepath.Join(t.TempDir(), "views.toml")
 	gh.Views = config.ViewFile{Path: ghPath}
-	wantError(t, connectEn(t, gh), "rename_view", map[string]any{"project": "amasok/1", "name": "v", "new_name": "w"}, "a GitHub Project cannot have views")
+	// (the error inside "project: …" is in the process's language, not the server's)
+	wantError(t, connectEn(t, gh), "rename_view", map[string]any{"project": "amasok/1", "name": "v", "new_name": "w"}, app.ErrViewOnGitHub.Error())
 	if _, err := os.Stat(ghPath); !os.IsNotExist(err) {
 		t.Fatalf("the file exists: %v", err)
 	}
