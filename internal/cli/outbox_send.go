@@ -155,6 +155,9 @@ func (a *app) dryRunSend(ctx context.Context, out io.Writer, st *Local, ids []in
 
 // sendOnly sends ids alone and says what became of them: an error when one did not arrive.
 func (a *app) sendOnly(ctx context.Context, out io.Writer, st *Local, ids []int64) error {
+	if _, err := st.App.Outbox().PlanSend(ctx, ids); err != nil { // (refuses what cannot be chosen)
+		return err
+	}
 	rep, err := st.App.Outbox().SendOnly(ctx, ids, nil, a.pushUseCase(st), func(ctx context.Context, p gid.Place) (usecase.Pusher, error) {
 		return a.remote(ctx, st).Pusher(ctx, p)
 	})

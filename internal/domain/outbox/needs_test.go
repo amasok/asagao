@@ -114,6 +114,27 @@ func TestNeeds(t *testing.T) {
 		{name: "a move out does not wait for the delete", ids: []int64{2}, send: []int64{2},
 			ops: []Op{op(1, KindDeleteTask, "p", nil), out(2, "c", "p", "")}},
 
+		// a change made since is kept in the entry already queued, which then names what a later
+		// one makes
+		{name: "a create moved into a section made later", ids: []int64{3}, send: []int64{2, 1, 3},
+			ops: []Op{op(1, KindCreateTask, "local:a", p{"section": "local:s"}), op(2, KindCreateSection, "local:s", p{"project": "9"}), op(3, KindAddComment, "local:a", nil)}},
+		{name: "that section alone", ids: []int64{2}, send: []int64{2},
+			ops: []Op{op(1, KindCreateTask, "local:a", p{"section": "local:s"}), op(2, KindCreateSection, "local:s", p{"project": "9"})}},
+		{name: "with a comment between them", ids: []int64{1}, send: []int64{3, 1, 2},
+			ops: []Op{op(1, KindCreateTask, "local:a", p{"section": "local:s"}), op(2, KindAddComment, "local:a", nil), op(3, KindCreateSection, "local:s", p{"project": "9"})}},
+		{name: "a move under a parent made later", ids: []int64{1}, send: []int64{2, 1},
+			ops: []Op{out(1, "c", "p", "local:n"), op(2, KindCreateTask, "local:n", name)}},
+		{name: "under a copy made later, after what the copy takes", ids: []int64{1}, send: []int64{2, 3, 1},
+			ops: []Op{out(1, "c", "p", "local:d"), op(2, KindUpdateTask, "5", due), op(3, KindDuplicateTask, "local:d", p{"source": "5"})}},
+		{name: "an option made later in a create", ids: []int64{1}, send: []int64{2, 1},
+			ops: []Op{op(1, KindCreateTask, "local:a", p{"custom_fields": p{"f": "local:o"}}), op(2, KindCreateEnumOption, "local:o", p{"field": "f"})}},
+		{name: "a field added later that a create sets", ids: []int64{1}, send: []int64{2, 1},
+			ops: []Op{op(1, KindCreateTask, "local:a", p{"custom_fields": p{"f": "5"}}), op(2, KindAddFieldSetting, "9", p{"field": "f"})}},
+		{name: "a section made later that failed", ids: []int64{1}, send: []int64{1}, blocked: []int64{2},
+			ops: []Op{op(1, KindCreateTask, "local:a", p{"section": "local:s"}), in(op(2, KindCreateSection, "local:s", nil), StateFailed)}},
+		{name: "a tag made offline is made by its first task's", ids: []int64{1}, send: []int64{1},
+			ops: []Op{op(1, KindAddTag, "1", p{"tag": "local:t"}), op(2, KindAddTag, "2", p{"tag": "local:t"})}},
+
 		{name: "an approval is sent whole", ids: []int64{3}, send: []int64{1, 2, 3},
 			ops: []Op{apv(op(1, KindUpdateTask, "1", name), "A"), apv(op(2, KindUpdateTask, "2", name), "A"), op(3, KindAddComment, "2", nil)}},
 		{name: "an approval not given yet", ids: []int64{2}, send: []int64{2}, blocked: []int64{1},

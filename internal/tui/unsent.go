@@ -284,6 +284,9 @@ func (m *Model) onUnsentDone(msg unsentDoneMsg) tea.Cmd {
 	if msg.alone {
 		if len(msg.requeued)+len(msg.also) > 0 {
 			m.waiting.picked = nil
+			if msg.left > 0 {
+				m.outboxView.send.note = m.status
+			}
 			cmds = append(cmds, m.sendAlone(msg.also, msg.requeued))
 		}
 		return tea.Batch(cmds...)

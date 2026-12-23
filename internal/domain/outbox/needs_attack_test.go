@@ -37,6 +37,13 @@ func TestAttackNeedsRandom(t *testing.T) {
 		}
 		for _, x := range got.Send {
 			for _, e := range ops {
+				w := needsWalk{refs: map[int64]map[string]bool{}}
+				if w.makes(&x, &e) && !w.makes(&e, &x) && !(x.Kind == KindDeleteTask && movesOutOf(&e, x.TaskGID)) {
+					if i, ok := sent[e.ID]; ok && i < sent[x.ID] {
+						t.Fatalf("%d: #%d before #%d, which makes what it names: %+v", n, e.ID, x.ID, ops)
+					}
+					continue // (it waits for x)
+				}
 				// a delete never overtakes, nor leaves behind, a move out of its task
 				if x.Kind == KindDeleteTask && movesOutOf(&e, x.TaskGID) && e.State != StateSent {
 					if i, ok := sent[e.ID]; !ok || i > sent[x.ID] {

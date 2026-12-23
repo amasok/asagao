@@ -95,17 +95,12 @@ func (e *NotSendableError) Localize(l i18n.Lang) string {
 
 // PlanSend is the plan of sending the changes ids alone, or a NotSendableError.
 func (o *Outbox) PlanSend(ctx context.Context, ids []int64) (SendPlan, error) {
-	return o.planSend(ctx, ids, nil)
-}
-
-// planSend is PlanSend, with those of requeued that are pending (being checked or not) too.
-func (o *Outbox) planSend(ctx context.Context, ids, requeued []int64) (SendPlan, error) {
 	ops, err := o.Unsent(ctx)
 	if err != nil {
 		return SendPlan{}, err
 	}
 	for _, id := range ids {
-		i := slices.IndexFunc(ops, func(op outbox.Op) bool { return op.ID == id })
+		i := opAt(ops, id)
 		if i < 0 {
 			return SendPlan{}, &NotSendableError{ID: id}
 		}
@@ -113,7 +108,39 @@ func (o *Outbox) planSend(ctx context.Context, ids, requeued []int64) (SendPlan,
 			return SendPlan{}, &NotSendableError{ID: id, Op: &ops[i]}
 		}
 	}
-	return PlanSend(ops, slices.Concat(ids, requeued)), nil
+	return PlanSend(ops, ids), nil
+}
+
+func opAt(ops []outbox.Op, id int64) int {
+	return slices.IndexFunc(ops, func(op outbox.Op) bool { return op.ID == id })
+}
+
+// notSent are the changes of ids that cannot be sent any more, as they are in ops: gone
+// (a sync sent them meanwhile), in conflict, being checked, …; and the others.
+func notSent(ops []outbox.Op, ids, requeued []int64) (left []SentChange, send []int64) {
+	for _, id := range slices.Concat(ids, requeued) {
+		c := SentChange{SentOp: readmodel.SentOp{Op: outbox.Op{ID: id}, State: readmodel.SendGone}, Chosen: true, push: &PushReport{}}
+		if i := opAt(ops, id); i >= 0 {
+			op := ops[i]
+			if op.State == outbox.StatePending && (!op.Verify || slices.Contains(requeued, id)) {
+				send = append(send, id)
+				continue
+			}
+			c.Op, c.label = op, true
+			switch op.State {
+			case outbox.StateConflict:
+				c.State = readmodel.SendConflict
+			case outbox.StateFailed:
+				c.State, c.Reason = readmodel.SendFailed, op.LastError
+			case outbox.StateAwaitingApproval:
+				c.State = readmodel.SendHeld
+			default:
+				c.State = readmodel.SendWaiting
+			}
+		}
+		left = append(left, c)
+	}
+	return left, send
 }
 
 // SentChange is what became of one change of a SendReport.
@@ -121,6 +148,7 @@ type SentChange struct {
 	readmodel.SentOp
 	Chosen bool
 	push   *PushReport // of its place
+	label  bool        // it was as its label says before the send, which left it out
 }
 
 // SendReport is what sending some changes alone did.
@@ -159,13 +187,19 @@ func (p *onlyPush) Push(ctx context.Context) (readmodel.PushResult, error) {
 // (by pushers: Remote.Pusher). What each needs is decided again by the push, under its
 // lock. Not getting there is reported, not an error. A place that fails stops nothing of
 // the other. requeued are changes the user just put back in the queue (a conflict settled, a
-// failure sent again), chosen too: GitHub's may have to be looked for there first.
+// failure sent again), chosen too: GitHub's may have to be looked for there first. A change
+// that cannot be sent any more (a sync sent it meanwhile) is reported so, and stops none of
+// the others: PlanSend refuses it.
 func (o *Outbox) SendOnly(ctx context.Context, ids, requeued []int64, now PushNow, pushers func(context.Context, gid.Place) (Pusher, error)) (SendReport, error) {
-	plan, err := o.planSend(ctx, ids, requeued)
-	ids = slices.Concat(ids, requeued)
-	r := SendReport{Plan: plan, Left: plan.Left + len(plan.order), viaGH: o.GitHubViaGH}
-	if err != nil || len(plan.Blocked) > 0 {
-		return r, err
+	ops, err := o.Unsent(ctx)
+	if err != nil {
+		return SendReport{}, err
+	}
+	left, ids := notSent(ops, ids, requeued)
+	plan := PlanSend(ops, ids)
+	r := SendReport{Plan: plan, Changes: left, Left: plan.Left + len(plan.order), viaGH: o.GitHubViaGH}
+	if len(plan.Blocked) > 0 {
+		return r, nil
 	}
 	// The push says so if one is still being sent: it takes the lock, and what a process that
 	// died left sending goes on.
@@ -249,6 +283,9 @@ func (r SendReport) Why(l i18n.Lang, c SentChange) string {
 	if len(c.Discards) > 0 {
 		return format.DiscardWhy(l, c.Discards[len(c.Discards)-1])
 	}
+	if c.label && c.Reason == "" {
+		return format.OpLabel(l, c.Op)
+	}
 	switch c.State {
 	case readmodel.SendSent:
 		return ""
@@ -310,7 +347,7 @@ func (r SendReport) Summary(l i18n.Lang) string {
 	if s := r.Plan.Stopped(l); s != "" && !anySent { // (the other place's may have gone)
 		return s
 	}
-	var chosen, sent, dropped, first int
+	var chosen, sent, dropped, gone, first int
 	why, part := "", ""
 	for _, c := range r.Changes {
 		arrived := c.State == readmodel.SendSent
@@ -320,8 +357,11 @@ func (r SendReport) Summary(l i18n.Lang) string {
 			if arrived {
 				sent++
 			}
-			if c.State == readmodel.SendDiscarded {
+			switch c.State {
+			case readmodel.SendDiscarded:
 				dropped++
+			case readmodel.SendGone:
+				gone++
 			}
 		case arrived:
 			first++
@@ -350,7 +390,9 @@ func (r SendReport) Summary(l i18n.Lang) string {
 		return s
 	case sent > 0:
 		s = tSendSome.F(l, chosen, sent, why)
-	case dropped == chosen:
+	case gone > 0 && gone == chosen:
+		s = tSendAllGone.In(l)
+	case dropped > 0 && dropped == chosen:
 		s = tSendDiscarded.F(l, why)
 	case first > 0:
 		s = tSendNoneFirst.F(l, first, why)

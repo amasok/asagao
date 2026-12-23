@@ -13,8 +13,8 @@
 **絞れる種類** (表に書いたものだけ): `update_task`・`set_custom_field`・`add_comment`・`update_story`・`delete_story`・`upload_attachment`・`delete_attachment`・`add_follower`・`remove_follower`・作業時間の 3 つ・`create_task`。x がこの種類なら、前提は x より前の行 e のうち:
 
 1. **同じ相手**: `e.TaskGID == x.TaskGID`。同じタスクの変更の順を入れ替えない。
-2. **x が名指しするものを作る行**: e の作る `local:` の gid が、x の `TaskDeps` か、gid を持つ payload の欄 (`GIDKeys`・`custom_fields`・`set_custom_field` の `value`) にある。
-3. **項目をプロジェクトに付ける行**: x が値を入れる項目の、付け外しと選択肢の作成。
+2. **x が名指しするものを作る行**: e の作る `local:` の gid が、x の `TaskDeps` か、gid を持つ payload の欄 (`GIDKeys`・`custom_fields`・`set_custom_field` の `value`) にある。**これは種類を問わず、e が x より後ろにあっても前提にする**: あとの変更は前からある行にまとめるので (作ったタスクを、あとで作ったセクションへ動かすなど)、先の行が後ろの行の作るものを名指しする。作る行を先に送り、作る行のほうは x を待たない。
+3. **項目をプロジェクトに付ける行**: x が値を入れる項目の、付け外しと選択肢の作成。x が `create_task` なら、後ろにある「付ける」行も同じ。
 4. **前の複製**: まだ送っていない `duplicate_task` の全部。Asana は、受け取った時の中身とサブタスクを写すため。ただし、競合・失敗・承認待ちの複製は、この規則では飛ばす (1 件の失敗で、ほかの全部が送れなくなるため)。
 
 **ほかの種類** (移動・親・削除・複製・セクション・タグ・プロジェクト・知らない種類など): 前提は、x より前の Asana の行の全部。

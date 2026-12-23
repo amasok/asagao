@@ -26,6 +26,10 @@ type unsentSend struct {
 	plan    *app.SendPlan
 	planOf  []int64 // the changes plan is of
 	running bool    // one is being sent
+	// next are changes put back in the queue meanwhile: sent when that one is over
+	nextIDs, nextRequeued []int64
+	// note is what else to say once it is over: what of the marked ones was left as it is
+	note string
 }
 
 type (
@@ -124,17 +128,22 @@ func (m *Model) sendAlone(ids, requeued []int64) tea.Cmd {
 		m.status = errText(m.lang, app.ErrNeverConnects)
 		return nil
 	}
-	if m.outboxView.send.running {
+	if s := &m.outboxView.send; s.running {
 		m.status = tUnsentOneGoing.In(m.lang)
+		if len(requeued) > 0 { // (a second a on one not sent yet is no second send)
+			s.nextIDs, s.nextRequeued = append(s.nextIDs, ids...), append(s.nextRequeued, requeued...)
+		}
 		return nil
 	}
 	m.outboxView.send.running = true
+	if m.syncState.running || m.githubPush.running {
+		m.status = tUnsentAfterSync.In(m.lang)
+	}
 	return m.sendAloneNow(ids, requeued)
 }
 
 func (m *Model) sendAloneNow(ids, requeued []int64) tea.Cmd {
 	if m.syncState.running || m.githubPush.running {
-		m.status = tUnsentAfterSync.In(m.lang)
 		return tea.Tick(unsentSendRetry, func(time.Time) tea.Msg { return unsentSendLaterMsg{ids: ids, requeued: requeued} })
 	}
 	m.status = tUnsentOneGoing.In(m.lang)
@@ -173,5 +182,15 @@ func (m *Model) onUnsentSent(msg unsentSentMsg) tea.Cmd {
 	default:
 		m.status = one(msg.rep.Summary(m.lang))
 	}
-	return m.reloadShown()
+	s := &m.outboxView.send
+	if s.note != "" {
+		m.status += " (" + s.note + ")"
+		s.note = ""
+	}
+	cmds := []tea.Cmd{m.reloadShown()}
+	if ids, requeued := s.nextIDs, s.nextRequeued; len(requeued) > 0 {
+		s.nextIDs, s.nextRequeued = nil, nil
+		cmds = append(cmds, m.sendAlone(ids, requeued))
+	}
+	return tea.Batch(cmds...)
 }

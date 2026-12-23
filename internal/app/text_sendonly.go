@@ -23,7 +23,8 @@ var (
 	tSendFirstNot  = i18n.New("先に要る『%s』が送れていません: %s", "what must go first (%s) was not sent: %s")
 
 	tSendGone     = i18n.New("もう未送信にありません (ほかの asagao が送ったか、取り消しました)", "no longer unsent (another asagao sent it or cancelled it)")
-	tSendDropped  = i18n.New("対象が消えていました", "what it changes is gone")
+	tSendAllGone  = i18n.New("もう未送信にありません (同期が送ったか、取り消されています)", "No longer unsent (a sync sent it, or it was cancelled)")
+	tSendDropped  = i18n.New("取り消されたか、対象が消えていました", "it was cancelled, or what it changes is gone")
 	tSendConflict = i18n.New("%s でも変わっていたので、競合になりました", "it changed in %s too: a conflict")
 	tSendApproval = i18n.New("承認し直すまで送りません", "it waits to be approved again")
 	tSendBusy     = i18n.New("ほかの asagao が送っています。少し待ってから、もう一度送ってください", "another asagao is sending; try again in a moment")

@@ -70,7 +70,7 @@ func TestSendOnlyRefusesWhatIsNotPending(t *testing.T) {
 	st := &outboxStore{unsent: []outbox.Op{sendTask(1, "1", outbox.StateConflict), sendTask(2, "2", outbox.StateAwaitingApproval), checked}}
 	o := &Outbox{Store: st}
 	for id, want := range map[int64]string{1: "どうするかを決めて", 2: "選んで送れません", 3: "選んで送れません", 9: "未送信の変更にありません"} {
-		_, err := o.SendOnly(context.Background(), []int64{id}, nil, PushNow{}, nil)
+		_, err := o.PlanSend(context.Background(), []int64{id})
 		var no *NotSendableError
 		if !errors.As(err, &no) || !strings.Contains(no.Localize(i18n.Ja), want) {
 			t.Errorf("#%d: %v", id, err)
@@ -80,9 +80,22 @@ func TestSendOnlyRefusesWhatIsNotPending(t *testing.T) {
 	p := &answerPusher{res: func(ids []int64) readmodel.SendOnly {
 		return readmodel.SendOnly{Ops: []readmodel.SentOp{{Op: checked, State: readmodel.SendSent}}}
 	}}
-	rep, err := o.SendOnly(context.Background(), nil, []int64{3}, PushNow{}, func(context.Context, gid.Place) (Pusher, error) { return p, nil })
+	to := func(context.Context, gid.Place) (Pusher, error) { return p, nil }
+	rep, err := o.SendOnly(context.Background(), nil, []int64{3}, PushNow{}, to)
 	if err != nil || !rep.AllSent() {
 		t.Errorf("%+v %v", rep, err)
+	}
+	// a send says so of what changed since it was chosen, and sends the others
+	st.unsent = append(st.unsent, sendTask(4, "4", outbox.StatePending))
+	p.res = func([]int64) readmodel.SendOnly {
+		return readmodel.SendOnly{Ops: []readmodel.SentOp{{Op: st.unsent[3], State: readmodel.SendSent}}}
+	}
+	rep, err = o.SendOnly(context.Background(), []int64{1, 4}, []int64{9}, PushNow{}, to)
+	if last := p.asked[len(p.asked)-1]; err != nil || len(last) != 1 || last[0] != 4 || rep.AllSent() || len(rep.Changes) != 3 {
+		t.Fatalf("asked %v: %+v %v", p.asked, rep, err)
+	}
+	if s := rep.Summary(i18n.Ja); s != "3 件のうち 1 件を送りました。残りは: 競合" {
+		t.Error(s)
 	}
 }
 
@@ -108,7 +121,10 @@ func TestSendSummary(t *testing.T) {
 			"1 件と、先に要る 1 件を送りました。残り 1 件", "Sent 1, and 1 needed first; 1 left"},
 		{SendReport{Changes: []SentChange{one(1, readmodel.SendConflict, true, "")}},
 			"送れませんでした: Asana でも変わっていたので、競合になりました", "Not sent: it changed in Asana too: a conflict"},
-		{SendReport{Changes: []SentChange{one(1, readmodel.SendDiscarded, true, "")}}, "送らずに捨てました: 対象が消えていました", "Dropped without being sent: what it changes is gone"},
+		{SendReport{Changes: []SentChange{one(1, readmodel.SendDiscarded, true, "")}}, "送らずに捨てました: 取り消されたか、対象が消えていました", "Dropped without being sent: it was cancelled"},
+		{SendReport{Changes: []SentChange{one(1, readmodel.SendGone, true, "")}}, "もう未送信にありません", "No longer unsent"},
+		{SendReport{Changes: []SentChange{one(1, readmodel.SendGone, true, ""), one(2, readmodel.SendSent, true, "")}},
+			"2 件のうち 1 件を送りました。残りは: もう未送信にありません", "Of 2 chosen, 1 sent. The rest: no longer unsent"},
 		{SendReport{Changes: []SentChange{busy}}, "送れませんでした: ほかの asagao が送っています。少し待ってから、もう一度送ってください", "Not sent: another asagao is sending; try again in a moment"},
 		{SendReport{Plan: SendPlan{Blocked: []outbox.Op{create}}}, "先に『", "Settle this first: "},
 	} {

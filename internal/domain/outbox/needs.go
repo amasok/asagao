@@ -19,7 +19,8 @@ const (
 	// needsEarlier: every earlier change of its place (the zero value: any kind not listed).
 	needsEarlier needRule = iota
 	// needsNamed: the earlier changes of the same task, those that make or attach what it
-	// names, and the copies queued before it.
+	// names, and the copies queued before it. (What makes something a change names, it needs
+	// whatever its kind, and queued later too.)
 	needsNamed
 	// needsItem: the earlier changes of the same item of GitHub (or, a comment, on the same
 	// issue: they would change places).
@@ -99,7 +100,7 @@ func Needs(ops []Op, ids []int64) Needed {
 			}
 		}
 	}
-	w.out.Send = inSendOrder(w.out.Send)
+	w.out.Send = w.inSendOrder(w.out.Send)
 	return w.out
 }
 
@@ -140,6 +141,14 @@ func (w *needsWalk) needs(x, e *Op) bool {
 	// move a subtask out, queued after it too (Issue #341), and these never wait for a delete.
 	if x.Kind == KindDeleteTask && movesOutOf(e, x.TaskGID) {
 		return true
+	}
+	// What makes what x names goes first even when it was queued later: a change made since is
+	// kept in the entry already queued. The maker then does not wait for x.
+	switch made, makes := w.makes(e, x) || attachesLater(e, x), w.makes(x, e) || attachesLater(x, e); {
+	case made && !makes:
+		return true
+	case makes && !made:
+		return false
 	}
 	if e.ID > x.ID {
 		return false
@@ -265,6 +274,12 @@ func attaches(e, x *Op) bool {
 	return f != "" && sets
 }
 
+// attachesLater reports whether e adds to a project a field that x, a create, sets: the
+// values given to a task made here are kept in its create, however late the field came.
+func attachesLater(e, x *Op) bool {
+	return e.Kind == KindAddFieldSetting && x.Kind == KindCreateTask && attaches(e, x)
+}
+
 // sameIssue reports whether x and e are comments on the same issue or pull request, which
 // may be an item of several projects.
 func sameIssue(x, e *Op) bool {
@@ -276,32 +291,62 @@ func sameIssue(x, e *Op) bool {
 	return a != "" && a == b
 }
 
-// inSendOrder is ops in the order they were queued, but a delete after the changes that
-// move a subtask out of its task.
-func inSendOrder(ops []Op) []Op {
-	after := map[int64]int64{}
+// inSendOrder is ops in the order they were queued, but each after what it needs. Two may
+// come to need each other through others: a section made later than the create kept in it
+// needs a comment queued between them, which needs the create. Of these the first goes that
+// waits for nothing it cannot do without (mustFollow).
+func (w *needsWalk) inSendOrder(ops []Op) []Op {
+	slices.SortFunc(ops, func(a, b Op) int { return cmp.Compare(a.ID, b.ID) })
+	needs := make([]int, len(ops)) // how many not placed yet each needs
+	must := make([]int, len(ops))  // and of them, how many it must follow
 	for i := range ops {
-		at := ops[i].ID
-		if ops[i].Kind == KindDeleteTask {
-			for j := range ops {
-				if movesOutOf(&ops[j], ops[i].TaskGID) {
-					at = max(at, ops[j].ID)
+		for j := range ops {
+			if w.needs(&ops[i], &ops[j]) {
+				needs[i]++
+				if w.mustFollow(&ops[i], &ops[j]) {
+					must[i]++
 				}
 			}
 		}
-		after[ops[i].ID] = at
 	}
-	slices.SortFunc(ops, func(a, b Op) int {
-		if c := cmp.Compare(after[a.ID], after[b.ID]); c != 0 {
-			return c
+	out, placed := make([]Op, 0, len(ops)), make([]bool, len(ops))
+	for range ops {
+		next, best := -1, 3
+		for i := range ops {
+			if placed[i] {
+				continue
+			}
+			rank := 2
+			switch {
+			case needs[i] == 0:
+				rank = 0
+			case must[i] == 0:
+				rank = 1
+			}
+			if rank < best {
+				next, best = i, rank
+			}
+			if rank == 0 {
+				break
+			}
 		}
-		if a.ID == after[a.ID] { // (the change it waits for, then the delete)
-			return -1
+		placed[next] = true
+		out = append(out, ops[next])
+		for i := range ops {
+			if !placed[i] && w.needs(&ops[i], &ops[next]) {
+				needs[i]--
+				if w.mustFollow(&ops[i], &ops[next]) {
+					must[i]--
+				}
+			}
 		}
-		if b.ID == after[b.ID] {
-			return 1
-		}
-		return cmp.Compare(a.ID, b.ID)
-	})
-	return ops
+	}
+	return out
+}
+
+// mustFollow reports whether x, which needs e, can never go before it: it names what e
+// makes, is of the same task, or deletes the task e takes a subtask out of.
+func (w *needsWalk) mustFollow(x, e *Op) bool {
+	return w.makes(e, x) || attachesLater(e, x) || x.TaskGID != "" && x.TaskGID == e.TaskGID ||
+		x.Kind == KindDeleteTask && movesOutOf(e, x.TaskGID)
 }

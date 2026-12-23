@@ -182,6 +182,14 @@ func TestPushOnlySendsTheChosenAndWhatItNeeds(t *testing.T) {
 			e.must(err)
 			e.must(e.st.MoveTaskLocal(ctx, "t3", "p1", g, now))
 		}, []string{"POST /projects/p1/sections", "POST /sections/s9/addTask"}, 0},
+		{"a comment on a create moved into a section made later", func(e *onlyEnv) {
+			g, err := e.st.CreateTaskLocal(ctx, store.NewTask{ProjectGID: "p1", Name: "新しい"}, now)
+			e.must(err)
+			s, err := e.st.CreateSectionLocal(ctx, "p1", "新しい列", "", "", now)
+			e.must(err)
+			e.must(e.st.MoveTaskLocal(ctx, g, "p1", s, now)) // (kept in the create)
+			e.comment(g)
+		}, []string{"POST /projects/p1/sections", "POST /tasks", "POST /sections/s9/addTask", "POST /tasks/new1/stories"}, 0},
 		{"a tag made here", func(e *onlyEnv) {
 			_, err := e.st.AddTagLocal(ctx, "t3", "", "急ぎ", now)
 			e.must(err)
@@ -211,6 +219,31 @@ func TestPushOnlySendsTheChosenAndWhatItNeeds(t *testing.T) {
 				t.Errorf("left %q", got)
 			}
 		})
+	}
+}
+
+// A move under a parent made later is kept in the move out queued before it: each of the
+// two alone still arrives.
+func TestPushOnlyUnderAParentMadeLater(t *testing.T) {
+	ctx := context.Background()
+	for _, chosen := range []outbox.Kind{outbox.KindSetParent, outbox.KindCreateTask} {
+		e := newOnlyEnv(t)
+		e.must(e.st.SetParentLocal(ctx, "t2", "", store.Position{}, now))
+		g, err := e.st.CreateTaskLocal(ctx, store.NewTask{ProjectGID: "p1", Name: "新しい親"}, now)
+		e.must(err)
+		e.must(e.st.SetParentLocal(ctx, "t2", g, store.Position{}, now))
+		id := opOf(t, e.st, chosen).ID
+		if id > opOf(t, e.st, outbox.KindCreateTask).ID {
+			t.Fatal("the move was not kept in the first one")
+		}
+		if out := e.send(id); stateOf(out, id) != readmodel.SendSent {
+			t.Errorf("%s: %+v", chosen, out.Ops)
+		}
+		want := []string{"POST /tasks", "POST /tasks/t2/setParent"}
+		if chosen == outbox.KindCreateTask {
+			want = want[:1]
+		}
+		e.wrote(want...)
 	}
 }
 

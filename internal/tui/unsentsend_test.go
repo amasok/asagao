@@ -208,6 +208,68 @@ func TestUnsentSendWaitsForTheSync(t *testing.T) {
 	}
 }
 
+// The sync it waited for sent the change (or one of them): said so, not as an error nor as
+// dropped, and the others go.
+func TestUnsentSendAfterTheSyncSentIt(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		ids, requeued []string
+		want          string
+		only          int
+	}{
+		{"chosen", []string{"form"}, nil, "もう未送信にありません", 0},
+		{"put back", nil, []string{"form"}, "もう未送信にありません", 0},
+		{"one of two", []string{"form", "release"}, nil, "2 件のうち 1 件を送りました。残りは: もう未送信にありません", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, st, p := onlyHand(t, i18n.Ja)
+			h.queueNeeding()
+			var msg unsentSendLaterMsg
+			for _, g := range c.ids {
+				msg.ids = append(msg.ids, opOf(t, st, g).ID)
+			}
+			for _, g := range c.requeued {
+				msg.requeued = append(msg.requeued, opOf(t, st, g).ID)
+			}
+			if err := st.CompleteOp(context.Background(), opOf(t, st, "form").ID); err != nil {
+				t.Fatal(err)
+			}
+			h.m.outboxView.send.running = true
+			h.send(msg)
+			if !strings.HasPrefix(h.m.status, c.want) || len(p.only) != c.only || h.m.outboxView.send.running {
+				t.Errorf("said %q, sent %v", h.m.status, p.only)
+			}
+		})
+	}
+}
+
+// Marked ones settled while another is being sent go once that one is over; what was left
+// as it is is still said after the send.
+func TestUnsentSettledWhileSending(t *testing.T) {
+	h, st, p := onlyHand(t, i18n.Ja)
+	ctx := context.Background()
+	id := opOf(t, st, "news").ID
+	if err := st.RetryOp(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	h.m.outboxView.send.running = true
+	h.send(unsentDoneMsg{done: 1, left: 1, alone: true, requeued: []int64{id}})
+	if len(p.only) != 0 {
+		t.Fatalf("sent %v", p.only)
+	}
+	h.send(unsentSentMsg{})
+	if len(p.only) != 1 || !slices.Equal(p.only[0], []int64{id}) {
+		t.Errorf("sent %v (%s)", p.only, h.m.status)
+	}
+
+	h, st, p = onlyHand(t, i18n.Ja)
+	id = opOf(t, st, "form").ID
+	h.send(unsentDoneMsg{done: 1, left: 1, alone: true, also: []int64{id}})
+	if len(p.only) != 1 || !strings.HasSuffix(h.m.status, "(1 件を進めました。1 件はそのままです)") {
+		t.Errorf("said %q", h.m.status)
+	}
+}
+
 func TestUnsentSendDoesNotArrive(t *testing.T) {
 	h, st, p := onlyHand(t, i18n.En)
 	p.err = errors.New("dial tcp: no route")
