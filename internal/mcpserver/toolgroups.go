@@ -41,6 +41,7 @@ var toolGroups = func() map[string]string {
 		"github":       {"send_to_github", "get_pull_request_reviews", "unlink_pull_request"},
 		"outbox":       {"resolve_outbox"},
 		"goal":         {"list_goals", "get_goal", "list_portfolios", "get_portfolio"},
+		"watch":        {"wait_for_activity"},
 	}
 	out := map[string]string{}
 	for g, tools := range groups {
@@ -56,7 +57,7 @@ var toolGroups = func() map[string]string {
 
 // groupOrder is the order the groups are said in (errors, the help, docs/mcp.md).
 var groupOrder = []string{"core", "project", "local", "template", "time", "tag", "view", "agent_chat", "inbox",
-	"attachment", "comment_edit", "github", "outbox", "goal"}
+	"attachment", "comment_edit", "github", "outbox", "goal", "watch"}
 
 // allTools is the value of --tools that lists every group.
 const allTools = "all"

@@ -65,9 +65,9 @@ func TestInstructionsGroupParagraphs(t *testing.T) {
 	}{
 		{"core,view", []string{"view"}},
 		{"core,inbox,github", []string{"inbox", "github"}},
-		{"core,copy_to_local", []string{"local"}},             // a tool named alone
-		{"core,list_inbox,time", []string{"inbox"}},           // time has no paragraph
-		{"all", []string{"local", "view", "inbox", "github"}}, // every group, in groupOrder
+		{"core,copy_to_local", []string{"local"}},                      // a tool named alone
+		{"core,list_inbox,time", []string{"inbox"}},                    // time has no paragraph
+		{"all", []string{"local", "view", "inbox", "github", "watch"}}, // every group, in groupOrder
 	} {
 		ins := connectEn(t, &Server{App: wire.UseCases(seed(t)), Tools: toolSet(t, c.tools)}).InitializeResult().Instructions
 		if !strings.HasPrefix(ins, baseInstructions) {

@@ -22,12 +22,12 @@
 
 ## 2. 待つ口 (design.md 5 章、design-wait.md)
 
-- [ ] 2.1 `internal/app/agentwait.go` (新規): `Activity.Wait`、`cursor` の読み書き、起こす行の決まり。`Query.DeskRev`・`AsanaChangesRev`・`LocalActivity`・`AsanaChanges` を使う
-- [ ] 2.2 `internal/mcpserver/watch.go` (新規): `wait_for_activity`、サーバーの見張りの id と合図の goroutine、`Server.StopWatching`、同時に 4 つまで。`register.go` の `New` から登録
-- [ ] 2.3 `internal/mcpserver/toolgroups.go` の `toolGroups`・`groupOrder` に `watch` (この段では `wait_for_activity` だけ)、`allow.go` の `readTools`、`desk.go` の `deskTools` (`projects` に `desk:` を渡せるように)、`instructions.go` の `groupInstructions`。`internal/cli/mcp.go`: `--tools` の説明、`Run` のあとに `StopWatching`
-- [ ] 2.4 `internal/cli/agentwatch.go` (新規): `asagao agent wait`・`agent list`。Ctrl-C と SIGTERM は `watch.go` と同じ扱い。`root.go` に足す
-- [ ] 2.5 `toolsize_test.go` に `TestWatchToolBudget` (組で 3,000 字、段落 500 字)。core の数と字数が変わらないこと
-- [ ] 2.6 テスト: design-wait.md 6 章
+- [x] 2.1 `internal/app/agentwait.go` (新規): `Activity.Wait`、`cursor` の読み書き、起こす行の決まり。`Query.DeskRev`・`AsanaChangesRev`・`LocalActivity`・`AsanaChanges` を使う
+- [x] 2.2 `internal/mcpserver/watch.go` (新規): `wait_for_activity`、サーバーの見張りの id と合図の goroutine、`Server.StopWatching`、同時に 4 つまで。`register.go` の `New` から登録
+- [x] 2.3 `internal/mcpserver/toolgroups.go` の `toolGroups`・`groupOrder` に `watch` (この段では `wait_for_activity` だけ)、`allow.go` の `readTools`、`desk.go` の `deskTools` (`projects` に `desk:` を渡せるように)、`instructions.go` の `groupInstructions`。`internal/cli/mcp.go`: `--tools` の説明、`Run` のあとに `StopWatching`
+- [x] 2.4 `internal/cli/agentwatch.go` (新規): `asagao agent wait`・`agent list`。Ctrl-C と SIGTERM は `watch.go` と同じ扱い。`root.go` に足す
+- [x] 2.5 `toolsize_test.go` に `TestWatchToolBudget` (組で 3,000 字、段落 500 字)。core の数と字数が変わらないこと
+- [x] 2.6 テスト: design-wait.md 6 章
 
 ## 3. 受け取る・答える (design.md 4.3〜4.6、design-ask.md 3・4 章)
 

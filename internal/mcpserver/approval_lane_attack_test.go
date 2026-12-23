@@ -275,7 +275,7 @@ func TestLaneAttackSchemas(t *testing.T) {
 		_, has := props["lane"]
 		_, remote := remoteWriteTools[tool.Name]
 		want := remote
-		own := tool.Name == "list_approvals" || tool.Name == "open_in_tui"
+		own := tool.Name == "list_approvals" || tool.Name == "open_in_tui" || tool.Name == "wait_for_activity"
 		if own {
 			want = true // its own: a filter, or the TUI to hand it to (Issue #303 2.0)
 		}

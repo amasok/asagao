@@ -123,7 +123,7 @@ func TestParseToolSet(t *testing.T) {
 		{nil, "write the name of a group"},
 		{[]string{""}, "write the name of a group"},
 		{[]string{"core,"}, "write the name of a group"},
-		{[]string{"core,tme"}, `unknown name "tme". Groups: core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal; all lists every tool`},
+		{[]string{"core,tme"}, `unknown name "tme". Groups: core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal, watch; all lists every tool`},
 		{[]string{"Core"}, `"Core"`},
 		{[]string{"get_project_brief"}, "get_project_brief was merged into get_project"},
 	} {

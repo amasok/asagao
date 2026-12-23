@@ -39,7 +39,8 @@ By default only the core tools are listed (27: reading and writing tasks, commen
 thread, approvals, pull request links). --tools (or [mcp] tools in config.toml) picks the groups:
   claude mcp add -s user asana -- asagao mcp --tools core,time,view
 Groups: core, project, local, template, time, tag, view, agent_chat, inbox, attachment,
-comment_edit, github, outbox, goal; a tool's name adds that tool; all lists every tool.
+comment_edit, github, outbox, goal, watch (wait for what you do); a tool's name adds that tool;
+all lists every tool.
 A tool not listed is refused when called. --tools replaces [mcp] tools.
 
 With --allow-write (any number of times), only the writes named are allowed; the other write tools are not listed
@@ -134,6 +135,8 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 			if p := prefix.String(); p != "" { // one line, kept in the client's log
 				fmt.Fprintln(cmd.ErrOrStderr(), tMCPToolPrefixNotice.F(a.lang, p))
 			}
+			s.StoreMoved = storeMoved(a.storePath(), tMCPStoreMoved)
+			defer s.StopWatching() // (before the store is closed)
 			return s.New(ctx).Run(ctx, &mcp.StdioTransport{})
 		},
 	}
@@ -142,7 +145,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 	cmd.Flags().BoolVar(&pullOnly, "pull-only", false, "Send nothing to Asana or GitHub: the writes are only queued (you send them with asagao sync or the TUI) and sync only fetches; the tools that write Asana at once are hidden")
 	// StringArray, not StringSlice: a value's commas separate fields, not values
 	cmd.Flags().StringArrayVar(&allowWrite, "allow-write", nil, "Allow only this write (repeatable): a write tool, update_task:<argument>, or update_task:custom_fields=<field>,<field> (see above); the other write tools are hidden and refused")
-	cmd.Flags().StringArrayVar(&tools, "tools", nil, "List only these groups of tools (repeatable, or joined by \",\"): core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal, a tool's name, or all (default: [mcp] tools, else core)")
+	cmd.Flags().StringArrayVar(&tools, "tools", nil, "List only these groups of tools (repeatable, or joined by \",\"): core, project, local, template, time, tag, view, agent_chat, inbox, attachment, comment_edit, github, outbox, goal, watch, a tool's name, or all (default: [mcp] tools, else core)")
 	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "Start the names of the tools and prompts the client sees with this (a-z, 0-9 and _, at most 16 characters; e.g. asagao_). --allow-write and the record of the writes keep the names without it")
 	cmd.Flags().BoolVar(&requireConfirm, "require-confirm", false, "Refuse custom field changes of Asana tasks and comments on Asana without the confirm token of a dry run (also on when [write] require_confirm is; this flag cannot turn it off)")
 	// --require-approval is the root's flag (Issue #250): asagao mcp --require-approval reads it as before.
