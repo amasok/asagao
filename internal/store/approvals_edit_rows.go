@@ -169,6 +169,11 @@ func addRowsBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r re
 			if err := laterStackedTx(ctx, tx, r.ID, op.TaskGID, from, entryKeys(op)); err != nil {
 				return err
 			}
+			kept, err := readKeptTx(ctx, tx, op, nil)
+			if err != nil {
+				return err
+			}
+			a.keep(seq, kept)
 			if err := applyEntryTx(ctx, tx, op); err != nil {
 				return err
 			}

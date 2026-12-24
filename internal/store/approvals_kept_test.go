@@ -63,6 +63,78 @@ func TestRemoveProjectHoldsItsSection(t *testing.T) {
 	}
 }
 
+// A task a person takes out of a project is back in its place there when the entry is
+// changed to another project, taken out, or thrown away with its approval.
+func TestRemoveProjectGivesThePlaceBack(t *testing.T) {
+	added := func(t *testing.T) *Store {
+		s := revertStore(t)
+		execAll(t, s, []string{"UPDATE task_memberships SET position = 7 WHERE task_gid = 't1' AND project_gid = 'p1'",
+			"UPDATE task_memberships SET position = 8 WHERE task_gid = 't1' AND project_gid = 'p2'"})
+		commentBatch(t, s)
+		must(t, addRow(t, s, "remove_project", map[string]any{"project": "p1"}))
+		return s
+	}
+	want := func(t *testing.T, s *Store, p1, p2 string) {
+		t.Helper()
+		if a, b := membershipOf(t, s, "p1"), membershipOf(t, s, "p2"); a != p1 || b != p2 {
+			t.Errorf("p1 %s, p2 %s, want %s, %s", a, b, p1, p2)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		end  func(t *testing.T, s *Store)
+	}{
+		{"discarded", discard},
+		{"taken out", func(t *testing.T, s *Store) {
+			if changed, err := exclude(s, shownNow(t, s), excludeRange(t, s, 2)); err != nil || changed {
+				t.Fatalf("take out: %v %v", changed, err)
+			}
+			if k := edits(t, s).Kept; len(k) != 0 {
+				t.Errorf("still kept: %v", k)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := added(t)
+			want(t, s, "-", "s3@8")
+			c.end(t, s)
+			want(t, s, "s1@7", "s3@8")
+
+			s = added(t)
+			if _, err := editSet(s, 2, map[string]any{"project": "p2"}); err != nil {
+				t.Fatal(err)
+			}
+			want(t, s, "s1@7", "-")
+			c.end(t, s)
+			want(t, s, "s1@7", "s3@8")
+		})
+	}
+	// (the user's own change since is what stays shown)
+	s := added(t)
+	must(t, s.SetProjectLocal(asTUI(context.Background()), "t1", "p1", "s2", true, testNow))
+	discard(t, s)
+	want(t, s, "s2@?", "s3@8")
+}
+
+// What is kept is of the local display: an entry a person changed has the base, and so the
+// fingerprint, it would have without it.
+func TestKeptIsNotInTheEntry(t *testing.T) {
+	s := revertStore(t)
+	commentBatch(t, s)
+	must(t, addRow(t, s, "remove_project", map[string]any{"project": "p1"}))
+	if len(edits(t, s).Kept) == 0 {
+		t.Fatal("nothing kept")
+	}
+	if b := entryOf(t, s, 2).Base; len(b) != 0 {
+		t.Errorf("base = %v", b)
+	}
+	fp := shownNow(t, s)
+	execAll(t, s, []string{"UPDATE approvals SET edits = json_remove(edits, '$.kept')"})
+	if shownNow(t, s) != fp {
+		t.Error("the fingerprint has what is kept")
+	}
+}
+
 // A section the user made and did not send yet is not named by the entry a person adds:
 // the entry would wait for it, or go with it.
 func TestRemoveProjectNamesNoSectionOfOthers(t *testing.T) {

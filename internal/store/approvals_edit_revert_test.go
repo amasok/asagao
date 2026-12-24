@@ -236,12 +236,11 @@ func revertCases() []revertCase {
 		{name: "queued", kind: OpRemoveProject, queue: queueErr(func(s *Store, ctx context.Context) error {
 			return s.SetProjectLocal(ctx, "t1", "p1", "", false, testNow)
 		}), edits: []revertEdit{
-			// (no entry holds the place the task had there)
-			{field: "project", set: map[string]any{"project": "p2"}, leaves: "task_memberships.position 0 → <nil>"},
+			{field: "project", set: map[string]any{"project": "p2"}},
 		}},
 		{name: "added", kind: OpRemoveProject, row: &readmodel.AddRow{Kind: "remove_project", Target: "t1", Fields: map[string]any{"project": "p1"}},
 			edits: []revertEdit{
-				{field: "project", set: map[string]any{"project": "p2"}, leaves: "task_memberships.position 0 → <nil>"},
+				{field: "project", set: map[string]any{"project": "p2"}},
 			}},
 		{name: "queued", kind: OpAddDependency, queue: queueErr(func(s *Store, ctx context.Context) error {
 			return s.SetDependencyLocal(ctx, "t1", "t2", true, testNow)
