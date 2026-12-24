@@ -381,13 +381,13 @@ type Model struct {
 	// (keysnotice.go)
 	keysWin, keysTold bool
 	// the windows of the verbs s, m and o (actwindow.go), and how many were opened; a
-	// section being moved, and when the heading under the cursor went away (headings.go);
+	// section being moved, and when the row under the cursor went away (headings.go);
 	// a local task being edited before it is sent (desksend.go)
 	act           *actWindow
 	actSeq        int
 	secMove       *sectionMove
 	taskMove      *taskMove // a task being moved up and down in its section (taskorder.go)
-	headLostAt    time.Time
+	rowLostAt     time.Time
 	sendAfterEdit *deskChoice
 	outboxView    outboxScreen
 	waiting       waitingScreen // (waiting.go)
@@ -919,9 +919,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	before, asked := m.picker, m.confirming()
+	lost := m.rowLostAt
 	m.startStop(msg)                         // a key or a click before the start is decided drops it
 	model, cmd := m.update(namesOnLine(msg)) // (names.go)
-	m.teamsAfter(msg, before)                // (project_overview.go)
+	if _, key := msg.(tea.KeyMsg); key {     // (rows a key itself took away did not go unseen)
+		m.rowLostAt = lost
+	}
+	m.teamsAfter(msg, before) // (project_overview.go)
 	m.noteConfirm(asked)
 	m.arriveAfter()      // (a held place is asked about once what was being written closes)
 	m.fixListZoomFocus() // (nothing but the list is drawn while it is alone; layout.go)
@@ -1629,7 +1633,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	if t := m.selectedTask(); t != nil {
 		prev = t.GID
 	}
-	prevRow := prev
+	prevRow, was := prev, m.cursorRowID()
 	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) &&
 		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].actLines) {
 		prevRow = m.list.rows[m.list.cursor].id()
@@ -1672,6 +1676,9 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 		m.cursorToMoved(m.taskMove.gid)
 	}
 	if sameScope && !chosen { // (a task made or opened from elsewhere is moved to)
+		if was != "" && m.cursorRowID() != was {
+			m.rowLostAt = m.deps.Now()
+		}
 		m.holdDetail()
 	}
 	if m.detail.pinned && (m.zoom || m.focus == paneDetail) && len(m.detail.stack) > 0 { // (whatever is selected in the list: openAnchor, holdDetail)

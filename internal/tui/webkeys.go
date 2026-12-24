@@ -36,10 +36,23 @@ type webKeys struct {
 	cursor int
 	status string
 	isErr  bool
-	ask    string         // a y/n question ("" none)
-	yes    func() tea.Cmd // what y does
-	reg    *webReg        // the registration running
-	busy   bool           // saving or removing
+	ask    *webKeysAsk // a y/n question (nil: none)
+	reg    *webReg     // the registration running
+	busy   bool        // saving or removing
+}
+
+// webKeysAsk is a question of the screen: yes is what y does.
+type webKeysAsk struct {
+	text string
+	yes  func() tea.Cmd
+}
+
+// webKeysQuestion is the question of the passkeys' screen (nil: none).
+func (m *Model) webKeysQuestion() any {
+	if m.wk == nil || m.wk.ask == nil {
+		return nil
+	}
+	return m.wk.ask
 }
 
 // webReg is one registration.
@@ -229,11 +242,10 @@ func (msg wkDoneMsg) handle(*Model) tea.Cmd {
 
 // key handles a key on the screen: closed when it goes back to the outbox overlay.
 func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
-	if w.ask != "" {
-		yes := w.yes
-		w.ask, w.yes = "", nil
+	if ask := w.ask; ask != nil {
+		w.ask = nil
 		if s == "y" {
-			return yes(), false
+			return ask.yes(), false
 		}
 		w.setStatus(tWkKept.In(w.lang))
 		return nil, false
@@ -266,18 +278,18 @@ func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
 		}
 		c := w.list[w.cursor]
 		label := webauthn.KeyLabel(c.ID)
-		w.ask = tWkRemoveAsk.F(w.lang, label)
+		text := tWkRemoveAsk
 		if len(w.list) == 1 {
-			w.ask = tWkRemoveLastAsk.F(w.lang, label)
+			text = tWkRemoveLastAsk
 		}
 		id, creds := c.ID, w.deps.WebCredentials
-		w.yes = func() tea.Cmd {
+		w.ask = &webKeysAsk{text: text.F(w.lang, label), yes: func() tea.Cmd {
 			w.busy = true
 			return func() tea.Msg {
 				err := creds.Remove(id)
 				return wkDoneMsg{w: w, status: tWkRemoved.F(w.lang, label), err: err}
 			}
-		}
+		}}
 	}
 	return nil, false
 }
@@ -408,8 +420,8 @@ func (m *Model) renderWebKeys(wd, h int) string {
 		}
 	}
 	status, isErr := w.status, w.isErr
-	if w.ask != "" {
-		status, isErr = w.ask, false
+	if w.ask != nil {
+		status, isErr = w.ask.text, false
 	}
 	lines = append(lines, "")
 	if status != "" {

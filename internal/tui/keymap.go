@@ -382,7 +382,7 @@ func (m *Model) runShortcut(key string) (tea.Cmd, bool) {
 
 // runAction runs a, one of those available, unless the task is being sent to Asana.
 func (m *Model) runAction(a action) tea.Cmd {
-	if m.headingLost(a.id) { // (meant for the heading that has just gone)
+	if m.meantForLost(a) { // (the row that has just gone: headings.go)
 		return nil
 	}
 	if cmd, ok := m.headingVerb(a.id); ok {
