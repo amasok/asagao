@@ -16,15 +16,13 @@ func TestPruneResultsWithNothingToChangeTakesNoWriteLock(t *testing.T) {
 
 	release := holdWriteLock(t, st)
 	defer release()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	start := time.Now()
-	n, err := st.PruneResults(ctx, now.Add(time.Hour))
+	waited := false
+	n, err := st.PruneResults(onWait(context.Background(), inWriteLock, func() { waited = true }), now.Add(time.Hour))
 	if err != nil || n != 0 {
 		t.Fatalf("PruneResults = %d, %v", n, err)
 	}
-	if d := time.Since(start); d > 500*time.Millisecond {
-		t.Fatalf("PruneResults waited %v for the write lock with nothing to change", d)
+	if waited {
+		t.Fatal("PruneResults waited for the write lock with nothing to change")
 	}
 	release()
 	if got := syncStateOf(t, st, keyResultSeen+resultPrefixTask+"local:a"); got != now.Format(time.RFC3339) {

@@ -57,7 +57,7 @@ func (m *Model) render() string {
 		body = m.renderAct(body, bodyH)
 	case m.pickerAsWindow():
 		want := actWidth
-		if m.picker.asks(m.lang) {
+		if m.picker.confirm {
 			want = confirmWidth
 		}
 		body = m.renderPickerOver(body, m.windowSize(want, bodyH), bodyH)

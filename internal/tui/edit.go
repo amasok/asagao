@@ -294,7 +294,8 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 		if send == nil || cmd == nil || send.task.GID != msg.gid {
 			return cmd, true
 		}
-		return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: *send} }, true // (desksend.go)
+		c := *send
+		return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: c} }, true // (desksend.go)
 	case commentReadyMsg:
 		if msg.err != nil {
 			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))

@@ -611,6 +611,8 @@ type picker struct {
 	title  string
 	items  []pickerItem
 	cursor int
+	// confirm: a question answered やめる or by doing it (newConfirm), not a choice of a value
+	confirm bool
 	// for pickSection
 	task    readmodel.TaskSummary
 	project string

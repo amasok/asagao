@@ -38,16 +38,22 @@ type helpState struct {
 // openHelp shows the help from its start.
 func (m *Model) openHelp() {
 	m.openOverlay(overlayHelp)
-	m.help, m.waiting.helpBack, m.helpFrom = helpState{}, false, overlayNone
+	m.help, m.helpFrom = helpState{}, overlayNone
 }
 
-// openHelpOver shows the help of one of the agent's screens, which closing it goes back to.
+// openHelpOver shows the help over the screen from, which closing it goes back to.
 func (m *Model) openHelpOver(from overlayKind) {
 	m.openHelp()
 	m.helpFrom = from
 }
 
-// helpScreens are the screens openHelpOver is used from.
+// underHelp reports whether the help is open over k, which closing it goes back to.
+func (m *Model) underHelp(k overlayKind) bool { return m.showing(overlayHelp) && m.helpFrom == k }
+
+// stillOpen reports whether k is open: shown, or under the help.
+func (m *Model) stillOpen(k overlayKind) bool { return m.showing(k) || m.underHelp(k) }
+
+// helpScreens are the agent's screens, whose own keys the help opened over them tells.
 var helpScreens = map[overlayKind]screenID{overlayAsk: screenAsk, overlayProposals: screenProposals, overlayChatList: screenChatList}
 
 // helpScreen is the screen the help was opened over, if it is one of them.
@@ -75,14 +81,14 @@ func (m *Model) handleHelpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.help.search.query, m.help.top = "", 0
 	case slices.Contains(helpClose, key):
 		m.closeOverlay(overlayHelp)
-		if m.waiting.helpBack { // (opened from what waits)
-			m.openOverlay(overlayWaiting)
-			m.waiting.helpBack = false
-			return m, m.chooseApproval()
+		from := m.helpFrom
+		if from == overlayNone {
+			break
 		}
-		if m.helpFrom != overlayNone {
-			m.openOverlay(m.helpFrom)
-			m.helpFrom = overlayNone
+		m.openOverlay(from)
+		m.helpFrom = overlayNone
+		if from == overlayWaiting {
+			return m, m.chooseApproval()
 		}
 	case key == "tab":
 		m.help = helpState{tab: (m.help.tab + 1) % helpTabs, settings: m.help.settings}

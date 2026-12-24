@@ -807,7 +807,7 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 	}
 	plain := func(s ...string) string { return strings.Join(s, "") }
 	title := oneline.String(p.title)
-	if m.act != nil && p.back == nil && m.act.choosing != "" && !p.asks(m.lang) {
+	if m.act != nil && p.back == nil && m.act.choosing != "" && !p.confirm {
 		title = m.act.choosing // (the window's row says the rest)
 	} else if ansi.StringWidth(title) > r.w-6 { // a question is never cut
 		add(title, m.st.paneTitle.Render)
@@ -927,12 +927,6 @@ func (p *picker) rowsWidth() int {
 	return w
 }
 
-// asks reports whether p is a confirmation (it can be answered やめる).
-func (p *picker) asks(l i18n.Lang) bool {
-	cancel := tPickCancel.In(l)
-	return len(p.body) > 0 || len(p.rows) > 0 || slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.label == cancel })
-}
-
 // pickerFooter are the hints of a chooser drawn as a window.
 func (m *Model) pickerFooter() [][2]string {
 	p, l := m.picker, m.lang
@@ -942,7 +936,7 @@ func (m *Model) pickerFooter() [][2]string {
 	if p.search.typing {
 		return [][2]string{{"↑ ↓", tFootMove.In(l)}, {"enter", tFootChoose.In(l)}, {"esc", tFootBack.In(l)}}
 	}
-	if p.asks(l) {
+	if p.confirm {
 		out := [][2]string{{"enter", tFootChoose.In(l)}}
 		if p.editable() {
 			out = append(out, [2]string{"e", tDeskEditFirst.In(l)})

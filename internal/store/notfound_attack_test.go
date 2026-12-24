@@ -150,18 +150,20 @@ func TestAttackMigrateRetryCtx(t *testing.T) {
 	}
 	defer conn.ExecContext(context.Background(), "ROLLBACK")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	start := time.Now()
-	s2, err := Open(ctx, path)
+	var ended time.Time
+	s2, err := Open(onWait(ctx, inWriteLock, func() { ended = time.Now(); cancel() }), path)
 	if err == nil {
 		s2.Close()
-		t.Skip("migration did not need the lock")
+		t.Fatal("migrated while another held the write lock")
 	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("want context.DeadlineExceeded in the error, got: %v", err)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("want context.Canceled in the error, got: %v", err)
 	}
-	if d := time.Since(start); d > busyTimeout+2*time.Second {
+	if ended.IsZero() {
+		t.Error("Open did not wait for the write lock")
+	} else if d := time.Since(ended); d >= busyTimeout {
 		t.Errorf("took %v after ctx ended", d)
 	}
 }

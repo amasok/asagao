@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,22 +22,23 @@ import (
 
 // fakeAsker is an agentask.Asker the tests steer. Ask records the text, says it started,
 // and then returns when release is closed (ans, err), or when ctx is stopped
-// (ctx.Err(), after lag). ignoreCtx: it does not look at ctx at all.
+// (ctx.Err(); with dying set, only once that is closed: the process takes its time to go).
 type fakeAsker struct {
-	mu        sync.Mutex
-	texts     []string
-	ctxs      []context.Context
-	started   chan struct{} // one send per call
-	returned  chan struct{} // one send per return
-	release   chan struct{}
-	ans       agentask.Answer
-	err       error
-	lag       time.Duration
-	ignoreCtx bool
+	mu       sync.Mutex
+	texts    []string
+	ctxs     []context.Context
+	started  chan struct{} // one send per call
+	stopped  chan struct{} // one send per ctx seen stopped
+	returned chan struct{} // one send per return
+	release  chan struct{}
+	ans      agentask.Answer
+	err      error
+	dying    chan struct{}
 }
 
 func newFakeAsker() *fakeAsker {
-	return &fakeAsker{started: make(chan struct{}, 8), returned: make(chan struct{}, 8), release: make(chan struct{})}
+	return &fakeAsker{started: make(chan struct{}, 8), stopped: make(chan struct{}, 8), returned: make(chan struct{}, 8),
+		release: make(chan struct{})}
 }
 
 func (f *fakeAsker) Ask(ctx context.Context, text string) (agentask.Answer, error) {
@@ -46,18 +48,21 @@ func (f *fakeAsker) Ask(ctx context.Context, text string) (agentask.Answer, erro
 	f.mu.Unlock()
 	f.started <- struct{}{}
 	defer func() { f.returned <- struct{}{} }()
-	var done <-chan struct{}
-	if !f.ignoreCtx {
-		done = ctx.Done()
-	}
 	select {
 	case <-f.release:
 		return f.ans, f.err
-	case <-done:
-		time.Sleep(f.lag)
+	case <-ctx.Done():
+		f.stopped <- struct{}{}
+		if f.dying != nil {
+			<-f.dying
+		}
 		return agentask.Answer{}, ctx.Err()
 	}
 }
+
+// asking reports whether a question is under way: from the Update that starts it, before
+// the agent is called, until the agent returned.
+func (h *harness) asking() bool { return h.m.asks != nil && h.m.asks.running.Load() > 0 }
 
 func (f *fakeAsker) calls() int {
 	f.mu.Lock()
@@ -84,7 +89,7 @@ func (f *fakeAsker) waitStarted(t *testing.T) {
 	t.Helper()
 	select {
 	case <-f.started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(commandHang):
 		t.Fatal("the agent was not asked")
 	}
 }
@@ -93,7 +98,7 @@ func (f *fakeAsker) waitReturned(t *testing.T) {
 	t.Helper()
 	select {
 	case <-f.returned:
-	case <-time.After(5 * time.Second):
+	case <-time.After(commandHang):
 		t.Fatal("Ask did not return")
 	}
 }
@@ -147,7 +152,7 @@ func (h *harness) spawn(cmd tea.Cmd) chan tea.Msg {
 // deliver feeds the message of type askDoneMsg to the model (the ticks are dropped).
 func (h *harness) deliver(ch chan tea.Msg) {
 	h.t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(commandHang)
 	for {
 		select {
 		case msg := <-ch:
@@ -251,52 +256,70 @@ func TestAskFlowEnterWaitsEscStopsAndDropsTheAnswer(t *testing.T) {
 
 func TestAskStopAgentStopsAndWaits(t *testing.T) {
 	f := newFakeAsker()
-	f.lag = 300 * time.Millisecond // the process takes its time to go
+	f.dying = make(chan struct{}) // the process takes its time to go
 	h, _ := agentHarness(t, askerOf(f))
 	h.openAsk("ソファを買う")
 	h.submit("q")
 	f.waitStarted(t)
-	start := time.Now()
-	h.m.StopAgent()
-	if f.ctx(0).Err() == nil {
+	early := make(chan bool, 1)
+	go func() {
+		h.m.StopAgent()
+		select {
+		case <-f.returned:
+			early <- false
+		default:
+			early <- true
+		}
+	}()
+	select {
+	case <-f.stopped:
+	case <-time.After(commandHang):
 		t.Fatal("StopAgent did not stop the ctx")
 	}
-	if d := time.Since(start); d < 250*time.Millisecond {
-		t.Fatalf("StopAgent did not wait for Ask to return (%s)", d)
-	}
 	select {
-	case <-f.returned:
+	case <-early:
+		t.Fatal("StopAgent did not wait for Ask to return")
 	default:
+	}
+	close(f.dying)
+	if <-early {
 		t.Fatal("StopAgent returned before Ask returned")
 	}
 }
 
-func TestAskStopAgentGivesUpAfterTheLimit(t *testing.T) {
-	f := newFakeAsker()
-	f.ignoreCtx = true
-	h, _ := agentHarness(t, askerOf(f))
-	h.openAsk("ソファを買う")
-	h.submit("q")
-	f.waitStarted(t)
-	start := time.Now()
-	h.m.stopAgent(150 * time.Millisecond)
-	d := time.Since(start)
-	if d < 140*time.Millisecond || d > 3*time.Second {
-		t.Fatalf("stopAgent waited %s", d)
-	}
-	if f.ctx(0).Err() == nil {
-		t.Error("ctx not stopped")
-	}
-	close(f.release)
-	f.waitReturned(t)
-}
-
-func TestAskStopAgentWithNothingAsked(t *testing.T) {
-	h, _ := agentHarness(t, askerOf(newFakeAsker()))
-	start := time.Now()
-	h.m.StopAgent()
-	if time.Since(start) > time.Second {
-		t.Error("StopAgent waited with nothing to stop")
+// How long StopAgent waits, by a clock of its own (the questions are played: with the store
+// there is no such clock).
+func TestAskStopAgentWaits(t *testing.T) {
+	for name, c := range map[string]struct {
+		asked bool
+		dies  time.Duration // after its ctx is stopped
+		want  time.Duration
+	}{
+		"nothing asked":      {want: 0},
+		"goes in its time":   {asked: true, dies: askStopWait - time.Second, want: askStopWait - time.Second},
+		"gives up after all": {asked: true, dies: time.Hour, want: askStopWait},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := &Model{}
+				if c.asked {
+					ctx, cancel := context.WithCancel(context.Background())
+					m.asks = &askRuns{cancels: map[int]context.CancelFunc{1: cancel}}
+					m.asks.wg.Go(func() {
+						<-ctx.Done()
+						time.Sleep(c.dies)
+					})
+				}
+				start := time.Now()
+				m.StopAgent()
+				if d := time.Since(start); d != c.want {
+					t.Errorf("waited %s, want %s", d, c.want)
+				}
+				if c.asked {
+					m.asks.wg.Wait() // (the clock goes on only while the test waits)
+				}
+			})
+		})
 	}
 }
 
@@ -570,8 +593,7 @@ func TestAskWaitsForTheDetailsBeingFetched(t *testing.T) {
 	h.openAsk("ソファを買う")
 	h.m.detail.fetchingFor = "t1"
 	ch := h.submit("q")
-	time.Sleep(100 * time.Millisecond)
-	if f.calls() != 0 {
+	if h.asking() || f.calls() != 0 {
 		t.Fatal("asked before the details came")
 	}
 	if !h.m.askView.waitFetch || h.m.askView.phase != askWaiting {
@@ -582,8 +604,7 @@ func TestAskWaitsForTheDetailsBeingFetched(t *testing.T) {
 	if cmd != nil {
 		h.spawn(cmd)
 	}
-	time.Sleep(50 * time.Millisecond)
-	if f.calls() != 0 {
+	if h.asking() || f.calls() != 0 {
 		t.Fatal("asked on another task's details")
 	}
 	_, cmd = h.m.Update(detailFetchedMsg{gid: "t1"})
@@ -626,8 +647,7 @@ func TestAskEscWhileWaitingForDetailsNeverAsks(t *testing.T) {
 	h.key("esc")
 	_, cmd := h.m.Update(detailFetchedMsg{gid: "t1"})
 	h.spawn(cmd)
-	time.Sleep(100 * time.Millisecond)
-	if f.calls() != 0 || h.m.showing(overlayAsk) {
+	if h.asking() || f.calls() != 0 || h.m.showing(overlayAsk) {
 		t.Errorf("a cancelled question was asked (calls %d)", f.calls())
 	}
 }

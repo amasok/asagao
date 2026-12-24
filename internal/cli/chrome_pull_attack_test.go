@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"runtime"
 	"strings"
@@ -21,6 +23,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/settings"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -149,10 +152,12 @@ func TestChromePullAttackStoreLocked(t *testing.T) {
 			}
 			before := dumpStore(t, c.dbPath)
 			release := lockStore(t, c.dbPath)
+			h := startPull(t, testWiring(), fakePull(t).URL, pullGID)
 			if !long {
-				time.AfterFunc(time.Second, release)
+				waitForLockWait(t)
+				release()
 			}
-			code := pull(t, testWiring(), fakePull(t).URL, pullGID)
+			code := pulled(t, h)
 			release()
 			if long {
 				if code != "busy" {
@@ -172,6 +177,9 @@ func TestChromePullAttackStoreLocked(t *testing.T) {
 	}
 }
 
+// pullFetching is what gets the task and writes it, beside pullTask (running).
+const pullFetching = "cli.(*app).pullTask.func"
+
 // Hidden while the write waits for the lock: the host ends soon, says nothing, and nothing
 // is written once the lock is let go.
 func TestChromePullAttackHiddenWhileWaitingToWrite(t *testing.T) {
@@ -190,7 +198,8 @@ func TestChromePullAttackHiddenWhileWaitingToWrite(t *testing.T) {
 	release := lockStore(t, c.dbPath)
 	h := startPull(t, testWiring(), srv.URL, pullGID)
 	reached(t, asked)
-	time.Sleep(300 * time.Millisecond) // the write is waiting now
+	waitForLockWait(t) // (the write)
+	mustBeRunning(t, pullFetching)
 	start := time.Now()
 	if err := h.end(); err != nil || h.stderr.Len() > 0 {
 		t.Errorf("%v, stderr %q", err, h.stderr.String())
@@ -200,11 +209,23 @@ func TestChromePullAttackHiddenWhileWaitingToWrite(t *testing.T) {
 		t.Errorf("ended after %v", took)
 	}
 	release()
-	time.Sleep(500 * time.Millisecond)
+	waitEnded(t, pullFetching) // (what the host did not wait for: nothing is left that writes)
 	if ch := changedTables(before, dumpStore(t, c.dbPath)); len(ch) > 0 {
 		t.Errorf("changed: %v", ch)
 	}
 	intact(t, c.dbPath)
+}
+
+// hidePoint is where the input ends in a round of TestChromePullAttackHiddenAtAnyTime.
+type hidePoint struct {
+	name string
+	// request is the request of Asana (from 1) during which it ends; held: Asana does not
+	// answer that one until it is given up, else it answers as the input ends.
+	request int
+	held    bool
+	// answered: it ends once the answer was read; writing: as a write gets the lock of the
+	// store it waited for. With none of these it ends at once.
+	answered, writing bool
 }
 
 // The input ends at any time, from before the login to after the answer: the host ends,
@@ -217,37 +238,95 @@ func TestChromePullAttackHiddenAtAnyTime(t *testing.T) {
 	}
 	outbox := dumpStore(t, c.dbPath)["outbox"]
 	srv := fakePull(t)
+	// atRequest is told of each request as it comes in, and gives it back when it may be
+	// answered.
+	var atRequest atomic.Pointer[func(r *http.Request)]
+	srv.Wrap(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if f := atRequest.Load(); f != nil {
+				(*f)(r)
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
 	start := runtime.NumGoroutine()
-	for i := range 60 {
+	round := func(p hidePoint) {
+		t.Helper()
 		rawExec(t, c.dbPath, "DELETE FROM tasks WHERE gid IN ('"+pullGID+"', '"+pullChild+"')")
+		came, hidden := make(chan struct{}), make(chan struct{})
+		if p.request > 0 {
+			var n atomic.Int32
+			f := func(r *http.Request) {
+				if n.Add(1) != int32(p.request) {
+					return
+				}
+				close(came)
+				if p.held {
+					<-r.Context().Done()
+				} else {
+					<-hidden
+				}
+			}
+			atRequest.Store(&f)
+			defer atRequest.Store(nil)
+		}
+		release := func() {}
+		if p.writing {
+			release = lockStore(t, c.dbPath)
+		}
 		h := startPull(t, testWiring(), srv.URL, pullGID)
-		wait := time.Duration(i) * 700 * time.Microsecond
-		read := make(chan []byte, 1)
+		var answer []byte
+		answered := make(chan struct{})
 		go func() {
+			defer close(answered)
 			var n uint32
 			if binary.Read(h.out, binary.NativeEndian, &n) != nil {
-				read <- nil
 				return
 			}
-			b := make([]byte, n)
-			_, _ = h.out.Read(b)
-			read <- b
+			answer = make([]byte, n)
+			_, _ = io.ReadFull(h.out, answer)
 		}()
-		time.Sleep(wait)
+		switch {
+		case p.request > 0:
+			reached(t, came)
+		case p.answered:
+			reached(t, answered)
+		case p.writing:
+			waitForLockWait(t)
+			release()
+		}
 		h.in.Close()
+		close(hidden)
 		select {
 		case err := <-h.done:
 			if err != nil {
-				t.Errorf("%v: %v", wait, err)
+				t.Errorf("%s: %v", p.name, err)
 			}
-		case <-time.After(10 * time.Second):
-			t.Fatalf("%v: the host goes on", wait)
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s: the host goes on", p.name)
 		}
-		if b := <-read; b != nil && string(b) != `{"v":1,"id":1,"ok":true,"data":{}}` {
-			t.Errorf("%v: %s", wait, b)
+		<-answered
+		if answer != nil && string(answer) != `{"v":1,"id":1,"ok":true,"data":{}}` {
+			t.Errorf("%s: %s", p.name, answer)
 		}
 		if h.stderr.Len() > 0 {
-			t.Errorf("%v: stderr %q", wait, h.stderr.String())
+			t.Errorf("%s: stderr %q", p.name, h.stderr.String())
+		}
+		waitEnded(t, pullFetching) // (it may still hold the store)
+	}
+	points := []hidePoint{{name: "after the answer", answered: true}, {name: "at once"}, {name: "as it writes", writing: true}}
+	round(points[0])
+	requests := len(srv.Requests())
+	if requests < 2 {
+		t.Fatalf("Asana was asked %v", srv.Paths())
+	}
+	for i := range requests {
+		points = append(points, hidePoint{name: fmt.Sprintf("request %d held", i+1), request: i + 1, held: true},
+			hidePoint{name: fmt.Sprintf("request %d answered", i+1), request: i + 1})
+	}
+	for range 4 { // (each point is a race with what goes on)
+		for _, p := range points {
+			round(p)
 		}
 	}
 	if got := dumpStore(t, c.dbPath)["outbox"]; got != outbox {
@@ -255,15 +334,13 @@ func TestChromePullAttackHiddenAtAnyTime(t *testing.T) {
 	}
 	intact(t, c.dbPath)
 	http.DefaultClient.CloseIdleConnections()
-	var now int
-	for range 100 {
-		if now = runtime.NumGoroutine(); now <= start+15 { // (idle connections of HTTP stay a while)
-			return
+	defer func() {
+		if t.Failed() {
+			buf := make([]byte, 1<<20)
+			t.Logf("goroutines %d -> %d\n%s", start, runtime.NumGoroutine(), buf[:runtime.Stack(buf, true)])
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	buf := make([]byte, 1<<20)
-	t.Errorf("goroutines %d -> %d\n%s", start, now, buf[:runtime.Stack(buf, true)])
+	}()
+	poll.Until(t, "the goroutines ended", func() bool { return runtime.NumGoroutine() <= start+15 }) // (idle connections of HTTP stay a while)
 }
 
 // Several panels get the same task at once: all succeed, and each thing is there once.

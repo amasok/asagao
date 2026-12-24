@@ -13,6 +13,7 @@ import (
 	gosync "sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	usecase "github.com/amasok/asagao/internal/app"
@@ -442,37 +443,40 @@ func TestWatchAsanaAttackProjectGIDsShape(t *testing.T) {
 // Ctrl-C while a sync is in the middle: the sync's context is done, watch ends with nil
 // and does not leave the goroutine behind.
 func TestWatchSyncAttackCtrlCDuringSync(t *testing.T) {
-	src := &fakeAsanaSource{}
-	r := newAsanaRig(src, true, false)
-	r.w.syncEvery = 5 * time.Minute
-	started := make(chan struct{})
-	var ended atomic.Bool
-	r.w.sync = func(ctx context.Context) error {
-		close(started)
-		<-ctx.Done()
-		time.Sleep(50 * time.Millisecond) // (cleaning up)
-		ended.Store(true)
-		return ctx.Err()
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- r.w.run(ctx, false) }()
-	<-started
-	cancel()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Errorf("err %v", err)
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeAsanaSource{}
+		r := newAsanaRig(src, true, false)
+		r.w.syncEvery = 5 * time.Minute
+		started, cleaned := make(chan struct{}), make(chan struct{})
+		var cleaning atomic.Bool
+		r.w.sync = func(ctx context.Context) error {
+			close(started)
+			<-ctx.Done()
+			cleaning.Store(true)
+			<-cleaned
+			return ctx.Err()
 		}
-		if !ended.Load() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- r.w.run(ctx, false) }()
+		<-started
+		cancel()
+		synctest.Wait()
+		if !cleaning.Load() {
+			t.Error("the sync's context is not done")
+		}
+		if len(done) > 0 {
 			t.Error("run returned before the sync ended")
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("watch did not end on Ctrl-C in the middle of a sync")
-	}
-	if r.errOut.String() != "" {
-		t.Errorf("a cancelled sync wrote %q", r.errOut.String())
-	}
+		close(cleaned)
+		if err := <-done; err != nil {
+			t.Errorf("err %v", err)
+		}
+		if r.errOut.String() != "" {
+			t.Errorf("a cancelled sync wrote %q", r.errOut.String())
+		}
+	})
 }
 
 // Another account in the middle of waiting for the next read ends watch with that error
@@ -500,57 +504,59 @@ func TestWatchSyncAttackAccountChangedWhileWaiting(t *testing.T) {
 // Syncs never overlap and the next one starts only after the last ended, with the lines
 // still read meanwhile (the reads and the sync run together under -race).
 func TestWatchSyncAttackNoOverlapAndReadsGoOn(t *testing.T) {
-	src := &fakeAsanaSource{}
-	src.add(rows(1)...)
-	r := newAsanaRig(src, true, false)
-	r.w.syncEvery = 5 * time.Minute
-	r.w.asanaFound = true
-	var running, maxRunning, syncs atomic.Int32
-	reads := make(chan struct{}, 100)
-	r.w.sync = func(ctx context.Context) error {
-		n := running.Add(1)
-		defer running.Add(-1)
-		if n > maxRunning.Load() {
-			maxRunning.Store(n)
-		}
-		syncs.Add(1)
-		// the sync records a row and writes a line on stderr while the loop reads
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeAsanaSource{}
 		src.add(rows(1)...)
-		r.w.errLine("sync noise")
-		select {
-		case <-reads: // at least one read of the loop happened while it ran
-		case <-time.After(5 * time.Second):
-			return errors.New("no read during the sync")
+		r := newAsanaRig(src, true, false)
+		r.w.syncEvery = 5 * time.Minute
+		r.w.asanaFound = true
+		var running, maxRunning, syncs atomic.Int32
+		reads := make(chan struct{}, 100)
+		r.w.sync = func(ctx context.Context) error {
+			n := running.Add(1)
+			defer running.Add(-1)
+			if n > maxRunning.Load() {
+				maxRunning.Store(n)
+			}
+			syncs.Add(1)
+			// the sync records a row and writes a line on stderr while the loop reads
+			src.add(rows(1)...)
+			r.w.errLine("sync noise")
+			select {
+			case <-reads: // at least one read of the loop happened while it ran
+			case <-time.After(5 * time.Second):
+				return errors.New("no read during the sync")
+			}
+			time.Sleep(20 * time.Millisecond)
+			return nil
 		}
-		time.Sleep(20 * time.Millisecond)
-		return nil
-	}
-	r.w.hooks.syncWait = func(ctx context.Context, _ time.Duration) error { return nil } // (at once)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	waits := 0
-	r.w.hooks.wait = func(context.Context, time.Duration) error {
-		reads <- struct{}{}
-		waits++
-		if waits >= 20 {
-			cancel()
-			return context.Canceled
+		r.w.hooks.syncWait = func(ctx context.Context, _ time.Duration) error { return nil } // (at once)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		waits := 0
+		r.w.hooks.wait = func(context.Context, time.Duration) error {
+			reads <- struct{}{}
+			waits++
+			if waits >= 20 {
+				cancel()
+				return context.Canceled
+			}
+			time.Sleep(5 * time.Millisecond)
+			return nil
 		}
-		time.Sleep(5 * time.Millisecond)
-		return nil
-	}
-	must(t, r.w.run(ctx, false))
-	if maxRunning.Load() != 1 || syncs.Load() < 2 {
-		t.Errorf("syncs %d, at most %d at once", syncs.Load(), maxRunning.Load())
-	}
-	if len(seqsOf(t, r.out.String())) < 2 {
-		t.Errorf("lines %q", r.out.String())
-	}
-	for _, l := range strings.Split(strings.TrimRight(r.errOut.String(), "\n"), "\n") {
-		if l != "sync noise" && !strings.Contains(l, "no read") {
-			t.Errorf("stderr line broken or mixed: %q", l)
+		must(t, r.w.run(ctx, false))
+		if maxRunning.Load() != 1 || syncs.Load() < 2 {
+			t.Errorf("syncs %d, at most %d at once", syncs.Load(), maxRunning.Load())
 		}
-	}
+		if len(seqsOf(t, r.out.String())) < 2 {
+			t.Errorf("lines %q", r.out.String())
+		}
+		for _, l := range strings.Split(strings.TrimRight(r.errOut.String(), "\n"), "\n") {
+			if l != "sync noise" && !strings.Contains(l, "no read") {
+				t.Errorf("stderr line broken or mixed: %q", l)
+			}
+		}
+	})
 }
 
 // A sync returning any other error is one stderr line and the next sync comes; a panic-free

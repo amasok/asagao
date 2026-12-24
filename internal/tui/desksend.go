@@ -606,7 +606,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 	}
 	body = append(body, tDeskSendVisible.In(l))
 	c.kind = deskChoiceSend
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskSend.In(l), value: deskSendPlain}}
+	items := []pickerItem{{label: tDeskSend.In(l), value: deskSendPlain}}
 	if comments > 0 {
 		items = append(items, pickerItem{label: tDeskSendComments.N(l, comments, comments), value: deskSendComments})
 	}
@@ -617,8 +617,8 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 		}
 	}
 	items = append(items, pickerItem{label: tDeskEditFirst.In(l), value: deskEditFirst})
-	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAskTo.In(l), body: body, items: items,
-		rows: m.sendRows(c, subs, comments, members), foot: tDeskSendNotifies.In(l)}
+	pk := newConfirm(l, pickDesk, tDeskSendAskTo.In(l), body, items...)
+	pk.desk, pk.rows, pk.foot = &c, m.sendRows(c, subs, comments, members), tDeskSendNotifies.In(l)
 	if p != nil {
 		pk.warn = warnLines(l, p.WarnWords, p.CommentWarnWords, c.warnFields)
 	}
@@ -743,8 +743,9 @@ func (m *Model) startDeskCopy() tea.Cmd {
 	if t.Missing { // a reference not found (Issue #313, design.md 6 章): only taking it off
 		c.local, c.localName = sc.project, sc.name
 		l := m.lang
-		m.picker = &picker{kind: pickDesk, desk: &c, title: tLinkMissingTitle.F(l, truncateRunes(t.Name, 30)), body: []string{tUnlinkBody.In(l)},
-			items: []pickerItem{{label: tPickCancel.In(l)}, {label: tLinkMenuUnlink.F(l, markLink), value: deskUnlinkHere}}}
+		m.picker = newConfirm(l, pickDesk, tLinkMissingTitle.F(l, truncateRunes(t.Name, 30)), []string{tUnlinkBody.In(l)},
+			pickerItem{label: tLinkMenuUnlink.F(l, markLink), value: deskUnlinkHere})
+		m.picker.desk = &c
 		return nil
 	}
 	if inLocal {
@@ -794,7 +795,7 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 	if len(dropped) > 0 {
 		body = append(body, tDeskNotCopied.F(l, strings.Join(dropped, tGitHubListSep.In(l))))
 	}
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskCopyOnly.In(l), value: deskCopyOnly}}
+	items := []pickerItem{{label: tDeskCopyOnly.In(l), value: deskCopyOnly}}
 	// In a local project no move (a delete in Asana) is offered: not for a reference, nor
 	// for an Asana subtask opened under one (Issue #313, design.md 5 章).
 	switch {
@@ -816,7 +817,8 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 		body = append(body, tDeskMoveOffline.In(l))
 	}
 	items = append(items, m.linkItems(msg.listedHere)...) // (Issue #313)
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskCopyAsk.In(l), body: body, items: items}
+	m.picker = newConfirm(l, pickDesk, tDeskCopyAsk.In(l), body, items...)
+	m.picker.desk = &c
 }
 
 // deskCopy copies c.task to the desk (作業メモ), or moves it (its delete queued, sent by
@@ -918,7 +920,7 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 		dest = tDeskInTeam.F(l, dest, c.teamName)
 	}
 	what := tDeskSendTasks.N(l, c.task.NumSubtasks, c.task.NumSubtasks)
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskSend.In(l), value: deskSendPlain}}
+	items := []pickerItem{{label: tDeskSend.In(l), value: deskSendPlain}}
 	if c.comments > 0 {
 		what = tDeskTwoSentences.F(l, what, tDeskCommentsStay.N(l, c.comments, c.comments))
 		items = append(items, pickerItem{label: tDeskSendComments.N(l, c.comments, c.comments), value: deskSendComments})
@@ -939,8 +941,8 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 		items = append(items, toggle)
 	}
 	body = append(body, tDeskSendVisible.In(l))
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items,
-		warn: warnLines(l, c.warn, c.warnComments, nil)}
+	m.picker = newConfirm(l, pickDesk, tDeskSendAsk.In(l), body, items...)
+	m.picker.desk, m.picker.warn = &c, warnLines(l, c.warn, c.warnComments, nil)
 }
 
 // deskSendProject makes the Asana project and sends the tasks (the sync that follows
@@ -1015,8 +1017,8 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 	if n := len(rows.Links); n > 0 { // (Issue #313)
 		body = append(body, markLink+" "+tDeskDeleteLinks.N(l, n, n))
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tAnchorDeleteAsk.In(l), body: body,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l), value: deskYes})
+	m.picker.desk = &c
 	m.askNamed()
 }
 
@@ -1118,9 +1120,8 @@ func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
 	case "anchored":
 		where = tDeskRestoreAsana.In(l)
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskRestoreAsk.F(l, what),
-		body:  []string{what, where},
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskRestore.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tDeskRestoreAsk.F(l, what), []string{what, where}, pickerItem{label: tDeskRestore.In(l), value: deskYes})
+	m.picker.desk = &c
 }
 
 func (m *Model) deskRestore(c deskChoice) tea.Cmd {

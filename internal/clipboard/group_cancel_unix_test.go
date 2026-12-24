@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -17,23 +16,20 @@ func TestAttackCancelStopsTheGroup(t *testing.T) {
 	file := filepath.Join(f.dir, "child.pid")
 	forker(t, f, file, "sleep 30")
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan error, 1)
 	go func() {
-		pidIn(t, file)
-		cancel()
+		_, err := copyWith(ctx, "x", linuxSys(f))
+		ended <- err
 	}()
-	start := time.Now()
-	_, err := copyWith(ctx, "x", linuxSys(f))
-	if err == nil {
-		t.Fatal("no error after cancel")
-	}
-	if d := time.Since(start); d > Timeout {
-		t.Errorf("cancel took %v", d)
-	}
 	pid := pidIn(t, file)
-	if alive(pid) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Fatalf("the child %d runs on after the cancel", pid)
+	cancel()
+	err := <-ended
+	var re *RunError
+	if !errors.As(err, &re) || re.Timeout {
+		t.Errorf("err = %#v after cancel", err)
 	}
+	mustEnd(t, pid)
 }
 
 // A command that ignores SIGTERM and holds the group is still stopped (SIGKILL), and the
@@ -51,11 +47,7 @@ func TestAttackTimeoutIgnoresTerm(t *testing.T) {
 	if d := time.Since(start); d > Timeout+WaitDelay+2*time.Second {
 		t.Errorf("took %v", d)
 	}
-	pid := pidIn(t, file)
-	if alive(pid) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Fatalf("the child %d runs on", pid)
-	}
+	mustEnd(t, pidIn(t, file))
 }
 
 // A command that fails by itself (not the time) leaves a forked child alone as well.
@@ -68,10 +60,5 @@ func TestAttackFailureKeepsTheChild(t *testing.T) {
 	if !errors.As(err, &re) || re.Timeout {
 		t.Fatalf("err = %#v", err)
 	}
-	pid := pidIn(t, file)
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-	time.Sleep(200 * time.Millisecond)
-	if syscall.Kill(pid, 0) != nil {
-		t.Errorf("the child %d was stopped after a plain failure", pid)
-	}
+	mustServe(t, file)
 }

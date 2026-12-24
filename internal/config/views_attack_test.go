@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/asagao/internal/readmodel"
@@ -263,9 +264,6 @@ func TestViewFileAttackManyConcurrentWritersKeepAll(t *testing.T) {
 
 // The lock wait ends with an error that does not write; a held lock does not corrupt.
 func TestViewFileAttackLockTimeout(t *testing.T) {
-	old := tomlLockWait
-	tomlLockWait = 150 * time.Millisecond
-	defer func() { tomlLockWait = old }()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "views.toml")
 	f := ViewFile{Path: path}
@@ -273,18 +271,20 @@ func TestViewFileAttackLockTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
-	called := false
-	err = f.UpdateViews(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
-		called = true
-		return append(vs, readmodel.SavedView{Project: "1", Name: "a"}), nil
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		called := false
+		err := f.UpdateViews(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
+			called = true
+			return append(vs, readmodel.SavedView{Project: "1", Name: "a"}), nil
+		})
+		if err == nil || called {
+			t.Fatalf("err %v, called %v", err, called)
+		}
+		if d := time.Since(start); d < tomlLockWait || d > tomlLockWait+time.Second {
+			t.Fatalf("waited %v, want %v", d, tomlLockWait)
+		}
 	})
-	if err == nil || called {
-		t.Fatalf("err %v, called %v", err, called)
-	}
-	if d := time.Since(start); d > 3*time.Second {
-		t.Fatalf("waited %v", d)
-	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("file written without the lock")
 	}
@@ -298,9 +298,6 @@ func TestViewFileAttackLockTimeout(t *testing.T) {
 
 // searches.toml and views.toml use different lock files: holding one does not block the other.
 func TestViewFileAttackLockIndependentOfSearches(t *testing.T) {
-	old := tomlLockWait
-	tomlLockWait = 300 * time.Millisecond
-	defer func() { tomlLockWait = old }()
 	dir := t.TempDir()
 	unlock, err := lockTOML(filepath.Join(dir, ".searches.lock"), "the saved searches")
 	if err != nil {

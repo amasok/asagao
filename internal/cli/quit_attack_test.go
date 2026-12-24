@@ -174,6 +174,7 @@ func TestAttackQuitTheStoppedTUI(t *testing.T) {
 	if err != nil || len(list) != 1 || len(silent) != 0 {
 		t.Fatalf("%v %v %v", list, silent, err)
 	}
+	wait := tuictl.QueueWait
 	setFor(t, &tuictl.QueueWait, 200*time.Millisecond)
 	setFor(t, &tuictl.QuitGrace, 100*time.Millisecond)
 	if err := r.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
@@ -190,10 +191,17 @@ func TestAttackQuitTheStoppedTUI(t *testing.T) {
 	if err := r.cmd.Process.Signal(syscall.SIGCONT); err != nil {
 		t.Fatal(err)
 	}
+	// one more comes the same way after them, and finds it going on
+	waitActivity(t, r, tuictl.ActivityIdle)
+	r.press(t, "/")
+	waitActivity(t, r, tuictl.ActivityWriting)
+	tuictl.QueueWait = wait
+	if j, code := quitJSON(t); code != 2 || j.State != "kept" || j.Reason != "writing" || j.PID != r.cmd.Process.Pid {
+		t.Errorf("after it went on: code %d %+v\n%q", code, j, r.output())
+	}
 	select {
 	case <-r.end:
 		t.Fatalf("it ended after the callers were told it was kept: %q", r.output())
-	case <-time.After(500 * time.Millisecond):
+	default:
 	}
-	waitActivity(t, r, tuictl.ActivityIdle)
 }

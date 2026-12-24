@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/zalando/go-keyring"
@@ -206,15 +207,16 @@ func lockPath(t *testing.T) string { return filepath.Join(t.TempDir(), ".login.l
 
 // fakeVault is a 1Password vault where, as in 1Password, titles are not unique: a create
 // always adds an item, and a get of a title two items have fails ("More than one item").
-// get and create take a while, as `op` does.
+// get and create take a while, as `op` does (takes).
 type fakeVault struct {
+	takes   func()
 	mu      sync.Mutex
 	items   map[string][]map[string]any
 	creates int
 }
 
 func (v *fakeVault) run(_ context.Context, stdin []byte, args ...string) ([]byte, error) {
-	time.Sleep(20 * time.Millisecond)
+	v.takes()
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	switch args[1] {
@@ -245,35 +247,37 @@ func (v *fakeVault) run(_ context.Context, stdin []byte, args ...string) ([]byte
 // 1Password item: the login is copied once, so there is one "asagao" item and later runs
 // can read it.
 func TestOnePasswordLegacyCopyOnceAcrossProcesses(t *testing.T) {
-	ctx := context.Background()
-	v := &fakeVault{items: map[string][]map[string]any{}}
-	if err := (&OnePassword{Vault: "Private", Item: config.LegacyAppName, run: v.run}).Save(ctx,
-		&Credentials{RefreshToken: "secret-rt", ClientSecret: "secret-cs"}); err != nil {
-		t.Fatal(err)
-	}
-	v.creates = 0
 	lock := lockPath(t)
-	var wg sync.WaitGroup
-	for range 4 {
-		// one store per "process", sharing the vault and the lock file
-		s := &withLegacy{
-			Store:    &OnePassword{Vault: "Private", Item: "asagao", run: v.run},
-			legacy:   &OnePassword{Vault: "Private", Item: config.LegacyAppName, run: v.run},
-			lockPath: lock,
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		v := &fakeVault{items: map[string][]map[string]any{}, takes: func() { time.Sleep(20 * time.Millisecond) }}
+		if err := (&OnePassword{Vault: "Private", Item: config.LegacyAppName, run: v.run}).Save(ctx,
+			&Credentials{RefreshToken: "secret-rt", ClientSecret: "secret-cs"}); err != nil {
+			t.Fatal(err)
 		}
-		wg.Go(func() {
-			if c, err := s.Load(ctx); err != nil || c.RefreshToken != "secret-rt" {
-				t.Errorf("Load = %+v, %v", c, err)
+		v.creates = 0
+		var wg sync.WaitGroup
+		for range 4 {
+			// one store per "process", sharing the vault and the lock file
+			s := &withLegacy{
+				Store:    &OnePassword{Vault: "Private", Item: "asagao", run: v.run},
+				legacy:   &OnePassword{Vault: "Private", Item: config.LegacyAppName, run: v.run},
+				lockPath: lock,
 			}
-		})
-	}
-	wg.Wait()
-	if v.creates != 1 || len(v.items["asagao"]) != 1 {
-		t.Fatalf("want one asagao item, got %d (creates %d)", len(v.items["asagao"]), v.creates)
-	}
-	if c, err := (&OnePassword{Vault: "Private", Item: "asagao", run: v.run}).Load(ctx); err != nil || c.RefreshToken != "secret-rt" {
-		t.Fatalf("asagao item afterwards: %+v, %v", c, err)
-	}
+			wg.Go(func() {
+				if c, err := s.Load(ctx); err != nil || c.RefreshToken != "secret-rt" {
+					t.Errorf("Load = %+v, %v", c, err)
+				}
+			})
+		}
+		wg.Wait()
+		if v.creates != 1 || len(v.items["asagao"]) != 1 {
+			t.Fatalf("want one asagao item, got %d (creates %d)", len(v.items["asagao"]), v.creates)
+		}
+		if c, err := (&OnePassword{Vault: "Private", Item: "asagao", run: v.run}).Load(ctx); err != nil || c.RefreshToken != "secret-rt" {
+			t.Fatalf("asagao item afterwards: %+v, %v", c, err)
+		}
+	})
 }
 
 // A login saved under the new name while a copy waits for the lock is not overwritten by
@@ -287,14 +291,19 @@ func TestLegacyCopyDoesNotOverwriteNewLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan *Credentials)
-	go func() { c, _ := s.Load(ctx); done <- c }()
-	time.Sleep(100 * time.Millisecond)
-	_ = cur.Save(ctx, &Credentials{RefreshToken: "new"}) // ...and saves a new login
-	unlock()
-	if c := <-done; c.RefreshToken != "new" {
-		t.Errorf("Load = %+v, want the new login", c)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan *Credentials, 1)
+		go func() { c, _ := s.Load(ctx); done <- c }()
+		synctest.Wait() // Load has read the old entry and waits for the lock
+		if len(done) != 0 {
+			t.Error("Load did not wait for the lock")
+		}
+		_ = cur.Save(ctx, &Credentials{RefreshToken: "new"}) // ...and saves a new login
+		unlock()
+		if c := <-done; c.RefreshToken != "new" {
+			t.Errorf("Load = %+v, want the new login", c)
+		}
+	})
 	if c, _ := cur.Load(ctx); c.RefreshToken != "new" {
 		t.Errorf("the new login was overwritten: %+v", c)
 	}
@@ -316,15 +325,20 @@ func TestLegacyCopyDoesNotUndoLogout(t *testing.T) {
 		c   *Credentials
 		err error
 	}
-	done := make(chan result)
-	go func() { c, err := loader.Load(ctx); done <- result{c, err} }()
-	time.Sleep(100 * time.Millisecond) // the loader has read the old entry and waits
-	_ = cur.Delete(ctx)
-	_ = old.Delete(ctx)
-	unlock()
-	if r := <-done; !errors.Is(r.err, ErrNotFound) {
-		t.Errorf("Load after logout = %+v, %v; want ErrNotFound", r.c, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan result, 1)
+		go func() { c, err := loader.Load(ctx); done <- result{c, err} }()
+		synctest.Wait() // the loader has read the old entry and waits
+		if len(done) != 0 {
+			t.Error("Load did not wait for the lock")
+		}
+		_ = cur.Delete(ctx)
+		_ = old.Delete(ctx)
+		unlock()
+		if r := <-done; !errors.Is(r.err, ErrNotFound) {
+			t.Errorf("Load after logout = %+v, %v; want ErrNotFound", r.c, r.err)
+		}
+	})
 	if _, err := other.Load(ctx); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the login came back: %v", err)
 	}

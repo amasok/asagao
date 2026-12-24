@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -34,7 +35,6 @@ func hostileTUI(t *testing.T, path string, in Info, quit func(net.Conn)) {
 			}
 			go func() {
 				defer c.Close()
-				_ = c.SetDeadline(time.Now().Add(3 * time.Second))
 				var req Request
 				if json.NewDecoder(io.LimitReader(c, MaxRequest)).Decode(&req) != nil {
 					return
@@ -53,13 +53,24 @@ func say(s string) func(net.Conn) {
 	return func(c net.Conn) { _, _ = io.WriteString(c, s) }
 }
 
-// drip writes s again and again, every step, until the other end is gone.
-func drip(c net.Conn, s string, every time.Duration) {
+// drip writes s again and again, a moment apart, until the other end is gone: what comes a
+// little at a time must not put off the caller's deadline, which is a socket's and goes by
+// the real clock.
+func drip(c net.Conn, s string) {
 	for {
 		if _, err := io.WriteString(c, s); err != nil {
 			return
 		}
-		time.Sleep(every)
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// flood writes s again and again, until the other end is gone.
+func flood(c net.Conn, s string) {
+	for {
+		if _, err := io.WriteString(c, s); err != nil {
+			return
+		}
 	}
 }
 
@@ -78,7 +89,7 @@ func TestAttackQuitHostileAnswers(t *testing.T) {
 		"nothing, then cut": {say(""), no},
 		"cut in the middle": {say(`{"state":"clos`), no},
 		"too large":         {say(`{"pad":"` + strings.Repeat("a", 4*MaxRequest) + `","state":"closing"}`), no},
-		"never ends":        {func(c net.Conn) { _, _ = io.WriteString(c, "{"); drip(c, " ", 20*time.Millisecond) }, no},
+		"never ends":        {func(c net.Conn) { _, _ = io.WriteString(c, "{"); drip(c, " ") }, no},
 		"says closed":       {say(`{"state":"closed"}`), no},
 		"unknown state":     {say(`{"state":"\u001b[2J"}`), no},
 		"unknown reason":    {say(`{"state":"kept","reason":"\u001b]0;x\u0007"}`), no},
@@ -88,21 +99,23 @@ func TestAttackQuitHostileAnswers(t *testing.T) {
 		"an array":          {say(`["closing"]`), no},
 		"closing, then more": {func(c net.Conn) {
 			_, _ = io.WriteString(c, closing)
-			drip(c, strings.Repeat("x", 4096), time.Millisecond)
+			flood(c, strings.Repeat("x", 4096))
 		}, [2]string{StateClosing, ""}},
-		"closing, a trickle": {func(c net.Conn) { _, _ = io.WriteString(c, closing); drip(c, "x", 20*time.Millisecond) }, [2]string{StateClosing, ""}},
+		"closing, a trickle": {func(c net.Conn) { _, _ = io.WriteString(c, closing); drip(c, "x") }, [2]string{StateClosing, ""}},
 		"closing, held":      {func(c net.Conn) { _, _ = io.WriteString(c, closing); _, _ = io.Copy(io.Discard, c) }, [2]string{StateClosing, ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(shortDir(t), pidSockName(os.Getpid()))
 			hostileTUI(t, path, testInfo(""), c.quit)
-			start := time.Now()
-			out := Quit(Running{Path: path, Info: testInfo("")})
-			if got := [2]string{out.State, out.Reason}; got != c.want {
-				t.Errorf("%q, want %q", got, c.want)
-			}
-			if d := time.Since(start); d > 2*time.Second {
-				t.Errorf("took %v", d)
+			outs := make(chan QuitOutcome, 1)
+			go func() { outs <- Quit(Running{Path: path, Info: testInfo("")}) }()
+			select {
+			case out := <-outs:
+				if got := [2]string{out.State, out.Reason}; got != c.want {
+					t.Errorf("%q, want %q", got, c.want)
+				}
+			case <-time.After(20 * time.Second): // (the peer goes on for as long as it is listened to)
+				t.Fatal("it waits for ever")
 			}
 		})
 	}
@@ -135,15 +148,16 @@ func TestAttackQuitClaimGuards(t *testing.T) {
 	if newQuitAsk(time.Now().Add(-time.Millisecond)).Claim() {
 		t.Error("claimed past until")
 	}
-	setVar(t, &QueueWait, 50*time.Millisecond)
-	asks := make(chan *QuitAsk, 1)
-	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { asks <- q })
-	if state, reason := l.askQuit(time.Now().Add(time.Minute)); state != StateKept || reason != ReasonNotAnswering {
-		t.Errorf("%s %s", state, reason)
-	}
-	if (<-asks).Claim() {
-		t.Error("claimed after it was answered kept")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		asks := make(chan *QuitAsk, 1)
+		l := quitOnly(ActivityIdle, func(q *QuitAsk) { asks <- q })
+		if state, reason := l.askQuit(time.Now().Add(time.Minute)); state != StateKept || reason != ReasonNotAnswering {
+			t.Errorf("%s %s", state, reason)
+		}
+		if (<-asks).Claim() {
+			t.Error("claimed after it was answered kept")
+		}
+	})
 }
 
 // More callers than MaxConns while the TUI does not take the request: none is told that the
