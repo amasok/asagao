@@ -620,7 +620,7 @@ func (s *sender) gone(ctx context.Context, op outbox.Op, reason string, forgetIt
 	}
 	s.res.Discarded = append(s.res.Discarded, d)
 	if op.ApprovalID != "" { // its approval fails now: none of its other entries is sent (design-send.md 1.4)
-		return s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvItemGone, op.TaskGID))
+		return s.failApproval(ctx, op, kept(tApvItemGone, op.TaskGID))
 	}
 	return nil
 }

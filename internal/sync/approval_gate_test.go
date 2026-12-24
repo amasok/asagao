@@ -56,7 +56,7 @@ func TestApprovalGate(t *testing.T) {
 		{name: "too old", sql: "UPDATE approvals SET approved_at = '2001-01-01T00:00:00Z'", want: "stop; held; awaiting_approval; failed 0; 古い承認です。承認し直してください"},
 		// (GitHub: its fingerprint; whose the token is, is checked by the send itself)
 		{name: "another account", sql: "UPDATE approvals SET account = 'x'", want: "stop; held; awaiting_approval; failed 0; 承認したときと違う Asana のアカウントです"},
-		{name: "an entry gone", sql: "UPDATE approvals SET op_count = 2", want: "stop; failed; awaiting_approval; failed 0; Asana に対象がありません: -"},
+		{name: "an entry gone", sql: "UPDATE approvals SET op_count = 2", want: "stop; failed; awaiting_approval; failed 0; 対象がキャッシュから消えました"},
 		{name: "an entry added", sql: "UPDATE approvals SET op_count = 0", want: "stop; held; awaiting_approval; failed 0; 承認した後に、承認の行が変わりました（足された・抜かれた・書き換えられた）"},
 		{name: "fingerprint", sql: "UPDATE approvals SET fingerprint = 'x'", want: "stop; held; awaiting_approval; failed 0; 承認した後に、承認の行が変わりました（足された・抜かれた・書き換えられた）"},
 		{name: "signature", key: &gateKey{forged: true}, want: "stop; held; awaiting_approval; failed 0; 承認の署名が合いません"},
