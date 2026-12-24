@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/amasok/asagao/internal/childenv"
 )
 
 // The limits of running `gh auth token` (design 1 章).
@@ -94,6 +96,7 @@ func execRun(ctx context.Context, name string, args ...string) ([]byte, []byte, 
 		return nil, nil, exec.ErrNotFound
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = childenv.Environ() // (GH_TOKEN, GH_CONFIG_DIR and the like stay)
 	out := &capped{max: ghMaxStdout, strict: true}
 	errOut := &capped{max: ghMaxStderr}
 	cmd.Stdout, cmd.Stderr = out, errOut

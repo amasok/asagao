@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/childenv"
 	"github.com/amasok/asagao/internal/domain/commitref"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -67,10 +68,11 @@ var strippedEnv = []string{
 }
 
 // env is the environment git runs with: this process's, without strippedEnv (and the
-// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting or fetching.
+// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs) nor asagao's secrets, never prompting or
+// fetching.
 func env() []string {
 	var out []string
-	for _, kv := range os.Environ() {
+	for _, kv := range childenv.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if keepEnv(k) {
 			out = append(out, kv)

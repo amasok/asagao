@@ -39,6 +39,9 @@ func TestRisky(t *testing.T) {
 		"x.jar": true, "x.app": true, "x.sh": true, "x.pkg": true, "x.fileloc": true,
 		"x.terminal.": true, "x.terminal ": true, "x.inetloc": true, "x.scpt": true,
 		"x.webarchive": true, "x.afploc": true, "x.ftploc": true, "x.alfredworkflow": true,
+		// connect to another computer
+		"x.vncloc": true, "x.rdp": true, "x.RDP": true, "x.smbloc": true, "x.atloc": true, "x.vnc": true, "x.ica": true,
+		"x.img": true, "x.sparseimage": true, "x.xip": true,
 	} {
 		if got := Risky(file(t, dir, name, 0o600)); got != want {
 			t.Errorf("Risky(%q) = %v, want %v", name, got, want)

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。応答の来ない Asana との通信を打ち切ることは、送信の分もここで決める。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
@@ -581,6 +581,18 @@ Asana の変更の記録 (`asana_changes`) の `task_added`・`task_changed`・`
 - **WHEN** 前の版で同期した store を、更新してから同期せずに `project list --json` で読む
 - **THEN** どのプロジェクトにも `tasks_synced_at` は無い
 - **AND** `asagao sync --full` のあとは、取れたプロジェクトに出る
+
+### Requirement: 進みの止まった通信は打ち切る
+Asana への要求とトークンの取得・更新は、進みが 60 秒止まったら打ち切り、接続のエラーとして扱う (MUST)。進みとは、要求の本文の次の部分を送り出すこと、送り終えたあとに応答が始まること、応答の本文の次の部分が届くこと。送り出した本文のうち回線に残りうる分 (4 MiB まで) には、毎秒 32 KiB で運べるだけの時間を足す。要求全体の時間には上限を付けない (MUST NOT)。打ち切ったあとは送信のロックを放し、次の同期を始められる。打ち切った要求は、クライアントの中では送り直さない。
+根拠: internal/netlimit/netlimit.go; TestNoAnswer, TestAnswerStops, TestSlowUpload, TestUploadStops, TestSilentAsanaIsGivenUpOn
+
+#### Scenario: 応答が来ない
+- **WHEN** Asana が接続を保ったまま、60 秒のあいだ何も返さない
+- **THEN** 同期は接続のエラーで終わり、次の同期を始められる
+
+#### Scenario: 遅い回線で大きな添付を送る
+- **WHEN** 添付の送信に 60 秒より長くかかるが、送り続けている
+- **THEN** 打ち切らずに送り終える
 
 ## 未確認
 

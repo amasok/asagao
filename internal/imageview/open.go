@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/amasok/asagao/internal/childenv"
 )
 
 // Attachments come from other people (anyone who can comment on a task), so opening one
@@ -19,9 +21,15 @@ import (
 // Hooks replaced in tests.
 var (
 	goos       = runtime.GOOS
-	startCmd   = func(name string, args ...string) error { return exec.Command(name, args...).Start() }
+	startCmd   = func(name string, args ...string) error { return command(name, args...).Start() }
 	quarantine = markQuarantine
 )
+
+func command(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.Env = childenv.Environ()
+	return cmd
+}
 
 // riskyExts run code, change settings or open other locations when opened.
 var riskyExts = map[string]bool{}
@@ -31,8 +39,9 @@ func init() {
 		app command terminal tool workflow action service shortcut definition
 		sh bash zsh csh tcsh ksh fish py pyc pl rb php js jse jxa scpt scptd applescript osascript lua tcl
 		jar class jnlp
-		webloc inetloc fileloc afploc ftploc url desktop lnk webarchive alfredworkflow
-		pkg mpkg dmg iso img sparseimage sparsebundle mobileconfig configprofile
+		webloc inetloc fileloc afploc ftploc atloc mailloc newsloc smbloc vncloc url desktop lnk webarchive alfredworkflow
+		rdp rdg vnc ica tblk
+		pkg mpkg xip dmg iso img sparseimage sparsebundle mobileconfig configprofile
 		bundle plugin prefpane saver kext dylib so qlgenerator mdimporter osax xpc wdgt widget
 		appimage run bin out elf deb rpm snap flatpakref
 		exe msi msp com bat cmd ps1 psm1 vbs vbe wsf wsh hta scr cpl reg inf gadget msc
