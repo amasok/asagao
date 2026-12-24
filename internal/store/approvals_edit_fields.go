@@ -173,8 +173,8 @@ func checkTagTx(ctx context.Context, tx *sql.Tx, a editedApproval, ws, t string)
 	}
 	if gid.IsLocal(t) {
 		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE state <> ? AND approval_id NOT IN ('', ?)
-			AND instr(payload, ?) > 0`, outbox.StateSent, a.id, `"`+t+`"`).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE `+stateSQL("state", outbox.Undelivered)+` AND approval_id NOT IN ('', ?)
+			AND instr(payload, ?) > 0`, a.id, `"`+t+`"`).Scan(&n); err != nil {
 			return "", err
 		}
 		if n > 0 {
@@ -408,8 +408,8 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 // localOfOthersTx refuses local gid g when another approval's unsent entry makes it.
 func localOfOthersTx(ctx context.Context, tx *sql.Tx, a editedApproval, g string) error {
 	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE state <> ? AND approval_id NOT IN ('', ?)
-		AND (task_gid = ? OR instr(payload, ?) > 0)`, outbox.StateSent, a.id, g, `"`+g+`"`).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE `+stateSQL("state", outbox.Undelivered)+` AND approval_id NOT IN ('', ?)
+		AND (task_gid = ? OR instr(payload, ?) > 0)`, a.id, g, `"`+g+`"`).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {

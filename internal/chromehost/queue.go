@@ -122,7 +122,7 @@ func (h *host) replyRows(ctx context.Context, l i18n.Lang, aw []readmodel.Awaiti
 }
 
 func approvalRowOf(l i18n.Lang, it readmodel.ApprovalListItem) approvalRow {
-	a := approvalRow{State: it.State, Name: line(it.Target, maxName), Others: it.Others, By: actor(l, it.CreatedBy),
+	a := approvalRow{State: string(it.State), Name: line(it.Target, maxName), Others: it.Others, By: actor(l, it.CreatedBy),
 		At: when(it.CreatedAt), Changes: changesOf(l, it)}
 	if approval.ValidID(it.ID) {
 		a.ID = it.ID

@@ -38,7 +38,7 @@ type parentMoves struct {
 // unsentSetParents are the set_parent entries where (more conditions) selects that are not
 // in Asana, in the order they were queued.
 func unsentSetParents(ctx context.Context, q dbQuerier, where string, args ...any) ([]Op, error) {
-	return opsWhere(ctx, q, nil, "kind = ? AND state <> ?"+where, append([]any{OpSetParent, outbox.StateSent}, args...)...)
+	return opsWhere(ctx, q, nil, "kind = ? AND "+stateSQL("state", outbox.Undelivered)+where, append([]any{OpSetParent}, args...)...)
 }
 
 func readParentMoves(ctx context.Context, q dbQuerier) (*parentMoves, error) {
@@ -252,7 +252,7 @@ func taskLabel(ctx context.Context, q dbQuerier, gid string) (string, error) {
 // delete is queued and that a subtask would then be deleted with, after it had been moved
 // out of it, is not deleted: nobody was asked about that subtask.
 func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
-	deletes, err := opsWhere(ctx, tx, nil, "kind = ? AND state <> ?", OpDeleteTask, outbox.StateSent)
+	deletes, err := opsWhere(ctx, tx, nil, "kind = ? AND "+stateSQL("state", outbox.Undelivered), OpDeleteTask)
 	if err != nil {
 		return err
 	}
@@ -434,7 +434,7 @@ func checkQueuedDeletes(ctx context.Context, tx *sql.Tx, subtask string) error {
 	if IsLocalGID(subtask) {
 		return nil
 	}
-	deletes, err := opsWhere(ctx, tx, nil, "kind = ? AND state <> ?", OpDeleteTask, outbox.StateSent)
+	deletes, err := opsWhere(ctx, tx, nil, "kind = ? AND "+stateSQL("state", outbox.Undelivered), OpDeleteTask)
 	if err != nil || len(deletes) == 0 {
 		return err
 	}

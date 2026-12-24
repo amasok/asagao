@@ -121,7 +121,7 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 			return err
 		}
 		if startOn == nil {
-			_, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
+			_, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
 			rest = op
 			return err
 		}

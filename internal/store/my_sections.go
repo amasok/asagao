@@ -168,7 +168,7 @@ func upsertAssigneeSection(ctx context.Context, tx *sql.Tx, t model.Task, worksp
 		}
 	}
 	// An unsent move: as far as it reads (one whose section does not read, held, moves nothing).
-	op, err := lastOpWhere(ctx, tx, nil, "kind = ? AND task_gid = ? AND state NOT IN ('failed', 'sent')", OpMoveMySection, t.GID)
+	op, err := lastOpWhere(ctx, tx, nil, "kind = ? AND task_gid = ? AND "+stateSQL("state", outbox.Reapplied), OpMoveMySection, t.GID)
 	if err != nil || op == nil {
 		return err
 	}

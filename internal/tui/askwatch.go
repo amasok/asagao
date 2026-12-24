@@ -743,7 +743,7 @@ func (m *Model) occupied() bool {
 		return true
 	}
 	v := m.apv.screen
-	return v != nil && m.showing(overlayWaiting) && (v.approving || v.edit != nil || v.busy)
+	return v != nil && m.showing(overlayWaiting) && (v.sending() || v.edit != nil)
 }
 
 // notCancelled says why a request was not cancelled: it ended before, or err.

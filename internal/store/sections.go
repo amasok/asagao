@@ -76,7 +76,7 @@ func (s *Store) RenameSectionLocal(ctx context.Context, sectionGID, name string,
 // reapplySectionRenames keeps unsent renames after a sync replaced the sections. An
 // unreadable payload (held) is applied as far as it reads (a name is never "").
 func reapplySectionRenames(ctx context.Context, tx *sql.Tx) error {
-	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND state NOT IN ('failed', 'sent') ORDER BY id", OpRenameSection)
+	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND "+stateSQL("state", outbox.Reapplied)+" ORDER BY id", OpRenameSection)
 	if err != nil {
 		return err
 	}

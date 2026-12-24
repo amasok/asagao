@@ -84,7 +84,7 @@ var holds = []hold{
 	{holdApprovalOff, false, true, func(m *Model) bool { return m.underHelp(overlayWaiting) && m.apv.screen.changing() }},
 	{holdApprovalSend, true, false, func(m *Model) bool { // (ending: busyNow)
 		v := m.apv.screen
-		return m.showing(overlayWaiting) && v != nil && (v.approving || v.busy)
+		return m.showing(overlayWaiting) && v != nil && v.sending()
 	}},
 	{holdAskShown, true, false, func(m *Model) bool { // (closing it stops the question and drops its answer)
 		return m.stillOpen(overlayAsk)

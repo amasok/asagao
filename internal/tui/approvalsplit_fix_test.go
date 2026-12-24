@@ -49,11 +49,11 @@ func TestApprovalPreviewEnterReadsStale(t *testing.T) {
 	p := h.previewLoaded("open")
 	p.loadedAt = testNow.Add(-6 * time.Minute)
 	_, cmd := h.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if v := h.m.apv.screen; cmd == nil || v == nil || !v.loading {
+	if v := h.m.apv.screen; cmd == nil || v == nil || v.phase != apvLoading {
 		t.Fatalf("enter did not read a stale preview again: %v %+v", cmd != nil, v)
 	}
 	h.run(cmd)
-	if v := h.m.apv.screen; v == nil || v.loading || v.loadedAt.Before(testNow) {
+	if v := h.m.apv.screen; v == nil || v.phase == apvLoading || v.loadedAt.Before(testNow) {
 		t.Errorf("not read again: %+v", v)
 	}
 }

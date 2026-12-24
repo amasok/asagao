@@ -114,7 +114,7 @@ func ownComment(ctx context.Context, tx dbQuerier, gid, me string) (*storyRow, e
 // unsentCreate returns the create (kind) of a comment or attachment with a local gid, as
 // long as it was never sent: until then it can be rewritten or dropped.
 func unsentCreate(ctx context.Context, tx *sql.Tx, kind Kind, gid string) (*Op, error) {
-	where, args := scoped(ctx, "kind = ? AND "+stateIn(ctx, "'pending', 'failed'")+" AND verify = 0 AND sent_at = '' AND attempts = 0", kind)
+	where, args := scoped(ctx, "kind = ? AND "+stateIn(ctx, outbox.StateSet{OpPending, OpFailed})+" AND verify = 0 AND sent_at = '' AND attempts = 0", kind)
 	ops, err := opsWhere(ctx, tx, refIs(gid), where, args...)
 	if err != nil || len(ops) == 0 {
 		return nil, err
@@ -196,7 +196,7 @@ func (s *Store) EditCommentLocalExpect(ctx context.Context, storyGID, text, html
 			}
 		}
 		// Join the edit not sent yet, so its base stays the text before the first edit.
-		op, err := findStoryOp(ctx, tx, OpUpdateStory, storyGID, "'pending', 'failed'")
+		op, err := findStoryOp(ctx, tx, OpUpdateStory, storyGID, outbox.StateSet{OpPending, OpFailed})
 		if err != nil {
 			return err
 		}
@@ -348,8 +348,8 @@ func ensureStoryCreateQueued(ctx context.Context, tx *sql.Tx, kind Kind, gid str
 }
 
 // findStoryOp returns the newest entry of kind whose payload names gid (refOf), in one of
-// states (a SQL list).
-func findStoryOp(ctx context.Context, tx *sql.Tx, kind Kind, gid, states string) (*Op, error) {
+// states (stateIn).
+func findStoryOp(ctx context.Context, tx *sql.Tx, kind Kind, gid string, states outbox.StateSet) (*Op, error) {
 	where, args := scoped(ctx, "kind = ? AND "+stateIn(ctx, states), kind)
 	return lastOpWhere(ctx, tx, refIs(gid), where, args...)
 }
@@ -360,7 +360,7 @@ func findStoryOp(ctx context.Context, tx *sql.Tx, kind Kind, gid, states string)
 // they name is the one Asana created for it, for a local gid already sent (resolveResult);
 // one whose payload does not read entirely (held) is applied as far as it reads.
 func reapplyStoryOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	ops, err := opsWhere(ctx, tx, nil, "kind IN (?, ?) AND state NOT IN ('failed', 'sent')", OpUpdateStory, OpDeleteStory)
+	ops, err := opsWhere(ctx, tx, nil, "kind IN (?, ?) AND "+stateSQL("state", outbox.Reapplied), OpUpdateStory, OpDeleteStory)
 	if err != nil {
 		return err
 	}
@@ -408,7 +408,7 @@ func updateReadFields(ctx context.Context, tx *sql.Tx, table string, op Op, fiel
 
 // reapplyAttachmentDeletes removes again a task's attachments whose delete is queued.
 func reapplyAttachmentDeletes(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	deleted, err := resolvedRefs(ctx, tx, resultPrefixAttachment, "kind = ? AND state NOT IN ('failed', 'sent')", OpDeleteAttachment)
+	deleted, err := resolvedRefs(ctx, tx, resultPrefixAttachment, "kind = ? AND "+stateSQL("state", outbox.Reapplied), OpDeleteAttachment)
 	if err != nil {
 		return err
 	}
@@ -493,7 +493,7 @@ func dropChangesOf(ctx context.Context, tx *sql.Tx, gid string, kinds ...Kind) e
 		return nil
 	}
 	for _, k := range kinds {
-		ops, err := opsWhere(ctx, tx, refIs(gid), "kind = ? AND state <> 'sending'", k)
+		ops, err := opsWhere(ctx, tx, refIs(gid), "kind = ? AND "+stateSQL("state", outbox.NotSending), k)
 		if err != nil {
 			return err
 		}

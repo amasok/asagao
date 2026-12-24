@@ -80,7 +80,7 @@ func (m *Model) githubPendingFields(id string) map[string]bool {
 		if op.Kind != outbox.KindGitHubSetField || op.TaskGID != id {
 			continue
 		}
-		if op.State != outbox.StatePending && op.State != outbox.StateSending {
+		if !outbox.Waiting.Has(op.State) {
 			continue
 		}
 		if f, _ := op.Payload["field"].(string); f != "" {

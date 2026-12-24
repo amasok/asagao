@@ -6,7 +6,9 @@ import "testing"
 func TestWebPath(t *testing.T) {
 	const id = "apv_abcdefghijklmnopqrst"
 	for _, tc := range []struct {
-		id, state, want string
+		id    string
+		state State
+		want  string
 	}{
 		{id, StateAwaiting, "/a/" + id},
 		{id, StateHeld, "/a/" + id},

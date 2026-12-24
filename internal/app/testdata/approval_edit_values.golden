@@ -1,0 +1,404 @@
+add_comment text " # 題\n**太字** " [held] {"html_text":"<body><strong>題</strong>\n<strong>太字</strong></body>","text":"題\n太字"}
+add_comment text " # 題\n**太字** " [plain] {"text":"# 題\n**太字**"}
+add_comment text " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+add_comment text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_text":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+add_comment text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain] {"text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+add_comment text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+add_comment text " " [held plain held-noconv] error: 本文を空にはできません
+add_comment text あ×65000 [held] {"html_text":"<body>ああああ…あああ</body> (65013 characters)","text":"ああああああああああ…ああああああああああ (65000 characters)"}
+add_comment text あ×65000 [plain] {"text":"ああああああああああ…ああああああああああ (65000 characters)"}
+add_comment text あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+add_comment text あ×65001 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65001 文字あります）
+add_comment text あ×65536 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65536 文字あります）
+add_comment text あ×65537 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65537 文字あります）
+add_dependency dependency " x1 " [held row] {"dependency":"x1"}
+add_dependency dependency " " [held] error: dependency を選んでください (送らないなら消す d)
+add_dependency dependency " " [row] {}
+add_follower user " me " [held row] {"user":"user:me"}
+add_follower user "none" [held row] error: user を選んでください (送らないなら消す d)
+add_follower user " " [held] error: user を選んでください (送らないなら消す d)
+add_follower user " " [row] {}
+add_follower user "nobody" [held row] error: no user nobody
+add_project project " x1 " [held row] {"project":"x1"}
+add_project project " " [held] error: project を選んでください (送らないなら消す d)
+add_project project " " [row] {}
+add_project section " x1 " [held absent row] {"section":"x1"}
+add_project section " " [held absent] error: section を選んでください (送らないなら消す d)
+add_project section " " [row] {}
+add_tag tag " x1 " [held row] {"tag":"x1"}
+add_tag tag " " [held] error: tag を選んでください (送らないなら消す d)
+add_tag tag " " [row] {}
+add_time_entry duration_minutes " 1h30m " [held] {"duration_minutes":90}
+add_time_entry duration_minutes "90" [held] {"duration_minutes":90}
+add_time_entry duration_minutes "0" [held] error: 時間は 1 分以上にしてください
+add_time_entry duration_minutes "" [held] error: 時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください
+add_time_entry duration_minutes "x" [held] error: 時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください
+add_time_entry entered_on " 2026-12-30 " [held] {"entered_on":"2026-12-30"}
+add_time_entry entered_on "tomorrow" [held] {"entered_on":"2026-12-25"}
+add_time_entry entered_on "none" [held] error: entered_on の日付が正しくありません: none
+add_time_entry entered_on "" [held] error: entered_on の日付が正しくありません: 
+add_time_entry entered_on "2026-13-45" [held] error: entered_on の日付が正しくありません: 2026-13-45
+create_enum_option name " 名前 " [held] {"name":"名前"}
+create_enum_option name "一\n二" [held] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
+create_enum_option name "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"name":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_enum_option name " " [held] error: 名前が空です
+create_enum_option name あ×1024 [held] {"name":"ああああああああああ…ああああああああああ (1024 characters)"}
+create_enum_option name あ×1025 [held] error: 名前が長すぎます（1024 文字まで、1025 文字あります）
+create_section name " 名前 " [held] {"name":"名前"}
+create_section name "一\n二" [held] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
+create_section name "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"name":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_section name " " [held] error: 名前が空です
+create_section name あ×1024 [held] {"name":"ああああああああああ…ああああああああああ (1024 characters)"}
+create_section name あ×1025 [held] error: 名前が長すぎます（1024 文字まで、1025 文字あります）
+create_section before " x1 " [held absent] {"before":"x1"}
+create_section before " " [held absent] {"before":""}
+create_section after " x1 " [held absent] {"after":"x1"}
+create_section after " " [held absent] {"after":""}
+create_status title " 名前 " [held] {"title":"名前"}
+create_status title "一\n二" [held] {"title":"一\n二"}
+create_status title "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"title":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_status title " " [held] {"title":""}
+create_status title あ×1024 [held] {"title":"ああああああああああ…ああああああああああ (1024 characters)"}
+create_status title あ×1025 [held] error: タイトルが長すぎます（1024 文字まで、1025 文字あります）
+create_status text " # 題\n**太字** " [held] {"html_text":"<body><strong>題</strong>\n<strong>太字</strong></body>","text":"題\n太字"}
+create_status text " # 題\n**太字** " [plain] {"text":"# 題\n**太字**"}
+create_status text " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_status text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_text":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_status text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain] {"text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_status text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_status text " " [held plain held-noconv] error: 本文を空にはできません
+create_status text あ×65000 [held] {"html_text":"<body>ああああ…あああ</body> (65013 characters)","text":"ああああああああああ…ああああああああああ (65000 characters)"}
+create_status text あ×65000 [plain] {"text":"ああああああああああ…ああああああああああ (65000 characters)"}
+create_status text あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_status text あ×65001 [held plain held-noconv] error: 本文が長すぎます（65000 文字まで、65001 文字あります）
+create_status text あ×65536 [held plain held-noconv] error: 本文が長すぎます（65000 文字まで、65536 文字あります）
+create_status text あ×65537 [held plain held-noconv] error: 本文が長すぎます（65000 文字まで、65537 文字あります）
+create_status status_type " at_risk " [held] {"status_type":"at_risk"}
+create_status status_type "" [held] error: status_type に  は使えません
+create_status status_type "fine" [held] error: status_type に fine は使えません
+create_task name " 名前 " [held] {"name":"名前"}
+create_task name "一\n二" [held] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
+create_task name "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"name":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_task name " " [held] error: 名前が空です
+create_task name あ×1024 [held] {"name":"ああああああああああ…ああああああああああ (1024 characters)"}
+create_task name あ×1025 [held] error: 名前が長すぎます（1024 文字まで、1025 文字あります）
+create_task notes " # 題\n**太字** " [held] {"html_notes":"<body><h1>題</h1><strong>太字</strong></body>","notes":"題\n太字"}
+create_task notes " # 題\n**太字** " [plain absent-noconv] {"notes":"# 題\n**太字**"}
+create_task notes " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_task notes " # 題\n**太字** " [absent] {"html_notes":"<body><h1>題</h1><strong>太字</strong></body>"}
+create_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_notes":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","notes":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain absent-noconv] {"notes":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+create_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [absent] {"html_notes":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>"}
+create_task notes " " [held] {"html_notes":"<body></body>","notes":""}
+create_task notes " " [plain absent-noconv] {"notes":""}
+create_task notes " " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_task notes " " [absent] {"html_notes":"<body></body>"}
+create_task notes あ×65000 [held] {"html_notes":"<body>ああああ…あああ</body> (65013 characters)","notes":"ああああああああああ…ああああああああああ (65000 characters)"}
+create_task notes あ×65000 [plain absent-noconv] {"notes":"ああああああああああ…ああああああああああ (65000 characters)"}
+create_task notes あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+create_task notes あ×65000 [absent] {"html_notes":"<body>ああああ…あああ</body> (65013 characters)"}
+create_task notes あ×65001 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65001 文字あります）
+create_task notes あ×65536 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65536 文字あります）
+create_task notes あ×65537 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65537 文字あります）
+create_task due_on " 2026-12-30 " [held absent] {"due_on":"2026-12-30"}
+create_task due_on "tomorrow" [held absent] {"due_on":"2026-12-25"}
+create_task due_on "none" [held absent] error: due_on の日付が正しくありません: none
+create_task due_on "" [held absent] {"due_on":""}
+create_task due_on "2026-13-45" [held absent] error: due_on の日付が正しくありません: 2026-13-45
+create_task start_on " 2026-12-30 " [held absent] {"start_on":"2026-12-30"}
+create_task start_on "tomorrow" [held absent] {"start_on":"2026-12-25"}
+create_task start_on "none" [held absent] error: start_on の日付が正しくありません: none
+create_task start_on "" [held absent] {"start_on":""}
+create_task start_on "2026-13-45" [held absent] error: start_on の日付が正しくありません: 2026-13-45
+create_task completed "true" [held absent] {"completed":true}
+create_task completed " Yes " [held absent] {"completed":true}
+create_task completed "x" [held absent] {"completed":true}
+create_task completed "完了" [held absent] {"completed":true}
+create_task completed "false" [held absent] {"completed":false}
+create_task completed "no" [held absent] {"completed":false}
+create_task completed "" [held absent] {"completed":false}
+create_task completed "未完了" [held absent] {"completed":false}
+create_task completed "たぶん" [held absent] error: completed は true か false です: たぶん
+create_task liked "true" [held absent] {"liked":true}
+create_task liked " Yes " [held absent] {"liked":true}
+create_task liked "x" [held absent] {"liked":true}
+create_task liked "完了" [held absent] {"liked":true}
+create_task liked "false" [held absent] {"liked":false}
+create_task liked "no" [held absent] {"liked":false}
+create_task liked "" [held absent] {"liked":false}
+create_task liked "未完了" [held absent] {"liked":false}
+create_task liked "たぶん" [held absent] error: completed は true か false です: たぶん
+create_task assignee " me " [held absent] {"assignee":"user:me"}
+create_task assignee "none" [held absent] {"assignee":""}
+create_task assignee " " [held absent] {"assignee":""}
+create_task assignee "nobody" [held absent] error: no user nobody
+create_task resource_subtype " milestone " [held absent] {"resource_subtype":"milestone"}
+create_task resource_subtype "task" [held absent] {"resource_subtype":"default_task"}
+create_task resource_subtype "" [held absent] error: "" は使えません。default_task（タスク） / milestone（マイルストーン） / approval（承認） のどれかを指定してください
+create_task resource_subtype "x" [held absent] error: "x" は使えません。default_task（タスク） / milestone（マイルストーン） / approval（承認） のどれかを指定してください
+create_task approval_status " approved " [held absent] {"approval_status":"approved"}
+create_task approval_status "却下する" [held absent] {"approval_status":"rejected"}
+create_task approval_status "" [held absent] error: "" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
+create_task approval_status "x" [held absent] error: "x" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
+create_task custom_type " x1 " [held absent] {"custom_type":"x1"}
+create_task custom_type " " [held absent] error: custom_type を選んでください (送らないなら消す d)
+create_task custom_type_status_option " x1 " [held absent] {"custom_type_status_option":"x1"}
+create_task custom_type_status_option " " [held absent] error: custom_type_status_option を選んでください (送らないなら消す d)
+create_task project " x1 " [held absent] {"project":"x1"}
+create_task project " " [held absent] error: project を選んでください (送らないなら消す d)
+create_task section " x1 " [held absent] {"section":"x1"}
+create_task section " " [held absent] error: section を選んでください (送らないなら消す d)
+create_task parent " x1 " [held absent] {"parent":"x1"}
+create_task parent " " [held absent] {"parent":""}
+create_task custom_fields.cf1 " x1 " [held] {"custom_fields":{"cf1":"cf1=x1 (2026-12-24)"}}
+create_task custom_fields.cf1 " " [held] {"custom_fields":{"cf1":null}}
+github.add_comment body " # 題\n**太字** " [held] {"body":" # 題\n**太字**"}
+github.add_comment body "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"body":"a aaaaaaaaaaaaaaaaaaaaaa --> b"}
+github.add_comment body " " [held] error: コメントが空です
+github.add_comment body あ×65000 [held] {"body":"ああああああああああ…ああああああああああ (65000 characters)"}
+github.add_comment body あ×65001 [held] {"body":"ああああああああああ…ああああああああああ (65001 characters)"}
+github.add_comment body あ×65536 [held] error: the body is longer than 65,536 characters
+github.add_comment body あ×65537 [held] error: the body is longer than 65,536 characters
+github.create_draft title " 名前 " [held] {"title":"名前"}
+github.create_draft title "一\n二" [held] {"title":"一 二"}
+github.create_draft title "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"title":"a aaaaaaaaaaaaaaaaaaaaaa --> b"}
+github.create_draft title " " [held] error: the title is empty, or longer than 256 characters
+github.create_draft title あ×1024 [held] error: the title is empty, or longer than 256 characters
+github.create_draft title あ×1025 [held] error: the title is empty, or longer than 256 characters
+github.create_draft body " # 題\n**太字** " [held] {"body":"# 題\n**太字**"}
+github.create_draft body "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"body":"a aaaaaaaaaaaaaaaaaaaaaa --> b"}
+github.create_draft body " " [held] {"body":""}
+github.create_draft body あ×65000 [held] {"body":"ああああああああああ…ああああああああああ (65000 characters)"}
+github.create_draft body あ×65001 [held] {"body":"ああああああああああ…ああああああああああ (65001 characters)"}
+github.create_draft body あ×65536 [held] {"body":"ああああああああああ…ああああああああああ (65536 characters)"}
+github.create_draft body あ×65537 [held] error: the body is longer than 65,536 characters
+github.create_issue title " 名前 " [held] {"title":"名前"}
+github.create_issue title "一\n二" [held] {"title":"一 二"}
+github.create_issue title "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"title":"a aaaaaaaaaaaaaaaaaaaaaa --> b"}
+github.create_issue title " " [held] error: the title is empty, or longer than 256 characters
+github.create_issue title あ×1024 [held] error: the title is empty, or longer than 256 characters
+github.create_issue title あ×1025 [held] error: the title is empty, or longer than 256 characters
+github.create_issue body " # 題\n**太字** " [held absent] {"body":"# 題\n**太字**"}
+github.create_issue body "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held absent] {"body":"a aaaaaaaaaaaaaaaaaaaaaa --> b"}
+github.create_issue body " " [held absent] {"body":""}
+github.create_issue body あ×65000 [held absent] {"body":"ああああああああああ…ああああああああああ (65000 characters)"}
+github.create_issue body あ×65001 [held absent] {"body":"ああああああああああ…ああああああああああ (65001 characters)"}
+github.create_issue body あ×65536 [held absent] {"body":"ああああああああああ…ああああああああああ (65536 characters)"}
+github.create_issue body あ×65537 [held absent] error: the body is longer than 65,536 characters
+github.create_issue repo " AMASOK/asagao " [held] {"repo":"amasok/asagao"}
+github.create_issue repo "someone/else" [held] error: Issue を作れるのは、設定の [github] repos にあるリポジトリだけです: someone/else
+github.create_issue repo "../x" [held] error: repo に ../x は使えません
+github.create_issue repo "" [held] error: repo に  は使えません
+github.set_field value " Done " [held] {"value":"o2"}
+github.set_field value "o1" [held] {"value":"o1"}
+github.set_field value " " [held] {"value":null}
+github.set_field value "Later" [held] error: その値は選べません: Later (選べるもの: Todo、Done)
+insert_section before " x1 " [held absent] {"before":"x1"}
+insert_section before " " [held absent] {"before":""}
+insert_section after " x1 " [held absent] {"after":"x1"}
+insert_section after " " [held absent] {"after":""}
+move_my_section section " x1 " [held] {"section":"x1"}
+move_my_section section " " [held] error: section を選んでください (送らないなら消す d)
+move_task project " x1 " [held row] {"project":"x1"}
+move_task project " " [held] error: project を選んでください (送らないなら消す d)
+move_task project " " [row] {}
+move_task section " x1 " [held row] {"section":"x1"}
+move_task section " " [held] error: section を選んでください (送らないなら消す d)
+move_task section " " [row] {}
+move_task insert_before " x1 " [held absent row] {"insert_before":"x1"}
+move_task insert_before " " [held absent] {"insert_before":""}
+move_task insert_before " " [row] {}
+move_task insert_after " x1 " [held absent row] {"insert_after":"x1"}
+move_task insert_after " " [held absent] {"insert_after":""}
+move_task insert_after " " [row] {}
+remove_dependency dependency " x1 " [held row] {"dependency":"x1"}
+remove_dependency dependency " " [held] error: dependency を選んでください (送らないなら消す d)
+remove_dependency dependency " " [row] {}
+remove_follower user " me " [held row] {"user":"user:me"}
+remove_follower user "none" [held row] error: user を選んでください (送らないなら消す d)
+remove_follower user " " [held] error: user を選んでください (送らないなら消す d)
+remove_follower user " " [row] {}
+remove_follower user "nobody" [held row] error: no user nobody
+remove_project project " x1 " [held row] {"project":"x1"}
+remove_project project " " [held] error: project を選んでください (送らないなら消す d)
+remove_project project " " [row] {}
+remove_tag tag " x1 " [held row] {"tag":"x1"}
+remove_tag tag " " [held] error: tag を選んでください (送らないなら消す d)
+remove_tag tag " " [row] {}
+rename_section name " 名前 " [held] {"name":"名前"}
+rename_section name "一\n二" [held] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
+rename_section name "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"name":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+rename_section name " " [held] error: 名前が空です
+rename_section name あ×1024 [held] {"name":"ああああああああああ…ああああああああああ (1024 characters)"}
+rename_section name あ×1025 [held] error: 名前が長すぎます（1024 文字まで、1025 文字あります）
+set_custom_field value " x1 " [held] {"value":"cf1=x1 (2026-12-24)"}
+set_custom_field value " x1 " [row] {"field":"cf1","value":"cf1=x1 (2026-12-24)"}
+set_custom_field value " " [held] {"value":null}
+set_custom_field value " " [row] {"field":"cf1","value":null}
+set_parent parent " x1 " [held row] {"parent":"x1"}
+set_parent parent " " [held row] {"parent":""}
+set_parent insert_before " x1 " [held absent row] {"insert_before":"x1"}
+set_parent insert_before " " [held absent] {"insert_before":""}
+set_parent insert_before " " [row] {}
+set_parent insert_after " x1 " [held absent row] {"insert_after":"x1"}
+set_parent insert_after " " [held absent] {"insert_after":""}
+set_parent insert_after " " [row] {}
+update_project notes " # 題\n**太字** " [held] {"html_notes":"<body><h1>題</h1><strong>太字</strong></body>","notes":"題\n太字"}
+update_project notes " # 題\n**太字** " [plain absent-noconv] {"notes":"# 題\n**太字**"}
+update_project notes " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project notes " # 題\n**太字** " [absent] {"html_notes":"<body><h1>題</h1><strong>太字</strong></body>"}
+update_project notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_notes":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","notes":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_project notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain absent-noconv] {"notes":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_project notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [absent] {"html_notes":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>"}
+update_project notes " " [held] {"html_notes":"<body></body>","notes":""}
+update_project notes " " [plain absent-noconv] {"notes":""}
+update_project notes " " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project notes " " [absent] {"html_notes":"<body></body>"}
+update_project notes あ×65000 [held] {"html_notes":"<body>ああああ…あああ</body> (65013 characters)","notes":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_project notes あ×65000 [plain absent-noconv] {"notes":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_project notes あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project notes あ×65000 [absent] {"html_notes":"<body>ああああ…あああ</body> (65013 characters)"}
+update_project notes あ×65001 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65001 文字あります）
+update_project notes あ×65536 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65536 文字あります）
+update_project notes あ×65537 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65537 文字あります）
+update_project owner " me " [held absent] {"owner":"user:me"}
+update_project owner "none" [held absent] {"owner":""}
+update_project owner " " [held absent] {"owner":""}
+update_project owner "nobody" [held absent] error: no user nobody
+update_project start_on " 2026-12-30 " [held absent] {"start_on":"2026-12-30"}
+update_project start_on "tomorrow" [held absent] {"start_on":"2026-12-25"}
+update_project start_on "none" [held absent] error: start_on の日付が正しくありません: none
+update_project start_on "" [held absent] {"start_on":""}
+update_project start_on "2026-13-45" [held absent] error: start_on の日付が正しくありません: 2026-13-45
+update_project due_on " 2026-12-30 " [held absent] {"due_on":"2026-12-30"}
+update_project due_on "tomorrow" [held absent] {"due_on":"2026-12-25"}
+update_project due_on "none" [held absent] error: due_on の日付が正しくありません: none
+update_project due_on "" [held absent] {"due_on":""}
+update_project due_on "2026-13-45" [held absent] error: due_on の日付が正しくありません: 2026-13-45
+update_project color " Dark-Red " [held absent] {"color":"dark-red"}
+update_project color "none" [held absent] {"color":"none"}
+update_project color "" [held absent] error: 色は dark-pink / dark-green / dark-blue / dark-red / dark-teal / dark-brown / dark-orange / dark-purple / dark-warm-gray / light-pink / light-green / light-blue / light-red / light-teal / light-yellow / light-orange / light-purple / light-warm-gray / none のどれかです（Asana の新しい名前 hot-pink / green / blue / red / aqua / yellow / orange / indigo / cool-gray / magenta / yellow-green / pink / blue-green / yellow-orange / purple も使えます）: ""
+update_project color "rainbow" [held absent] error: 色は dark-pink / dark-green / dark-blue / dark-red / dark-teal / dark-brown / dark-orange / dark-purple / dark-warm-gray / light-pink / light-green / light-blue / light-red / light-teal / light-yellow / light-orange / light-purple / light-warm-gray / none のどれかです（Asana の新しい名前 hot-pink / green / blue / red / aqua / yellow / orange / indigo / cool-gray / magenta / yellow-green / pink / blue-green / yellow-orange / purple も使えます）: "rainbow"
+update_project_brief title " 名前 " [held] {"title":"名前"}
+update_project_brief title "一\n二" [held] {"title":"一\n二"}
+update_project_brief title "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"title":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_project_brief title " " [held] {"title":""}
+update_project_brief title あ×1024 [held] {"title":"ああああああああああ…ああああああああああ (1024 characters)"}
+update_project_brief title あ×1025 [held] error: タイトルが長すぎます（1024 文字まで、1025 文字あります）
+update_project_brief text " # 題\n**太字** " [held] {"html_text":"<body><h1>題</h1><strong>太字</strong></body>","text":"題\n太字"}
+update_project_brief text " # 題\n**太字** " [plain] {"text":"# 題\n**太字**"}
+update_project_brief text " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project_brief text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_text":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_project_brief text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain] {"text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_project_brief text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project_brief text " " [held plain held-noconv] error: 本文を空にはできません
+update_project_brief text あ×65000 [held] {"html_text":"<body>ああああ…あああ</body> (65013 characters)","text":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_project_brief text あ×65000 [plain] {"text":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_project_brief text あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_project_brief text あ×65001 [held plain held-noconv] error: 本文が長すぎます（65000 文字まで、65001 文字あります）
+update_project_brief text あ×65536 [held plain held-noconv] error: 本文が長すぎます（65000 文字まで、65536 文字あります）
+update_project_brief text あ×65537 [held plain held-noconv] error: 本文が長すぎます（65000 文字まで、65537 文字あります）
+update_story text " # 題\n**太字** " [held] {"html_text":"<body><strong>題</strong>\n<strong>太字</strong></body>","text":"題\n太字"}
+update_story text " # 題\n**太字** " [plain] {"text":"# 題\n**太字**"}
+update_story text " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_story text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_text":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_story text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain] {"text":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_story text "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_story text " " [held plain held-noconv] error: 本文を空にはできません
+update_story text あ×65000 [held] {"html_text":"<body>ああああ…あああ</body> (65013 characters)","text":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_story text あ×65000 [plain] {"text":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_story text あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_story text あ×65001 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65001 文字あります）
+update_story text あ×65536 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65536 文字あります）
+update_story text あ×65537 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65537 文字あります）
+update_tag name " 名前 " [held absent] {"name":"名前"}
+update_tag name "一\n二" [held absent] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
+update_tag name "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held absent] {"name":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_tag name " " [held absent] error: 名前が空です
+update_tag name あ×1024 [held absent] {"name":"ああああああああああ…ああああああああああ (1024 characters)"}
+update_tag name あ×1025 [held absent] error: 名前が長すぎます（1024 文字まで、1025 文字あります）
+update_tag color " Dark-Red " [held absent] {"color":"dark-red"}
+update_tag color "none" [held absent] {"color":""}
+update_tag color "" [held absent] {"color":""}
+update_tag color "rainbow" [held absent] error: タグの色 "rainbow" は使えません。次のどれかを指定してください: none, dark-pink, dark-green, dark-blue, dark-red, dark-teal, dark-brown, dark-orange, dark-purple, dark-warm-gray, light-pink, light-green, light-blue, light-red, light-teal, light-yellow, light-orange, light-purple, light-warm-gray（Asana の新しい名前 hot-pink, green, blue, red, aqua, yellow, orange, indigo, cool-gray, magenta, yellow-green, pink, blue-green, yellow-orange, purple も使えます）
+update_task name " 名前 " [held absent] {"name":"名前"}
+update_task name "一\n二" [held absent] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
+update_task name "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held absent] {"name":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_task name " " [held absent] error: 名前が空です
+update_task name あ×1024 [held absent] {"name":"ああああああああああ…ああああああああああ (1024 characters)"}
+update_task name あ×1025 [held absent] error: 名前が長すぎます（1024 文字まで、1025 文字あります）
+update_task notes " # 題\n**太字** " [held] {"html_notes":"<body><h1>題</h1><strong>太字</strong></body>","notes":"題\n太字"}
+update_task notes " # 題\n**太字** " [plain absent-noconv] {"notes":"# 題\n**太字**"}
+update_task notes " # 題\n**太字** " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_task notes " # 題\n**太字** " [absent] {"html_notes":"<body><h1>題</h1><strong>太字</strong></body>"}
+update_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held] {"html_notes":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>","notes":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [plain absent-noconv] {"notes":"a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b"}
+update_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_task notes "a <!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --> b" [absent] {"html_notes":"<body>a &lt;!-- asagao:send:aaaaaaaaaaaaaaaaaaaaaa --&gt; b</body>"}
+update_task notes " " [held] {"html_notes":"<body></body>","notes":""}
+update_task notes " " [plain absent-noconv] {"notes":""}
+update_task notes " " [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_task notes " " [absent] {"html_notes":"<body></body>"}
+update_task notes あ×65000 [held] {"html_notes":"<body>ああああ…あああ</body> (65013 characters)","notes":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_task notes あ×65000 [plain absent-noconv] {"notes":"ああああああああああ…ああああああああああ (65000 characters)"}
+update_task notes あ×65000 [held-noconv] error: 承認の書き換えに使う文の変換がありません
+update_task notes あ×65000 [absent] {"html_notes":"<body>ああああ…あああ</body> (65013 characters)"}
+update_task notes あ×65001 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65001 文字あります）
+update_task notes あ×65536 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65536 文字あります）
+update_task notes あ×65537 [held plain held-noconv absent absent-noconv] error: 説明が長すぎます（65000 文字まで、65537 文字あります）
+update_task due_on " 2026-12-30 " [held absent] {"due_on":"2026-12-30"}
+update_task due_on "tomorrow" [held absent] {"due_on":"2026-12-25"}
+update_task due_on "none" [held absent] error: due_on の日付が正しくありません: none
+update_task due_on "" [held absent] {"due_on":""}
+update_task due_on "2026-13-45" [held absent] error: due_on の日付が正しくありません: 2026-13-45
+update_task start_on " 2026-12-30 " [held absent] {"start_on":"2026-12-30"}
+update_task start_on "tomorrow" [held absent] {"start_on":"2026-12-25"}
+update_task start_on "none" [held absent] error: start_on の日付が正しくありません: none
+update_task start_on "" [held absent] {"start_on":""}
+update_task start_on "2026-13-45" [held absent] error: start_on の日付が正しくありません: 2026-13-45
+update_task completed "true" [held absent] {"completed":true}
+update_task completed " Yes " [held absent] {"completed":true}
+update_task completed "x" [held absent] {"completed":true}
+update_task completed "完了" [held absent] {"completed":true}
+update_task completed "false" [held absent] {"completed":false}
+update_task completed "no" [held absent] {"completed":false}
+update_task completed "" [held absent] {"completed":false}
+update_task completed "未完了" [held absent] {"completed":false}
+update_task completed "たぶん" [held absent] error: completed は true か false です: たぶん
+update_task liked "true" [held absent] {"liked":true}
+update_task liked " Yes " [held absent] {"liked":true}
+update_task liked "x" [held absent] {"liked":true}
+update_task liked "完了" [held absent] {"liked":true}
+update_task liked "false" [held absent] {"liked":false}
+update_task liked "no" [held absent] {"liked":false}
+update_task liked "" [held absent] {"liked":false}
+update_task liked "未完了" [held absent] {"liked":false}
+update_task liked "たぶん" [held absent] error: completed は true か false です: たぶん
+update_task assignee " me " [held absent] {"assignee":"user:me"}
+update_task assignee "none" [held absent] {"assignee":""}
+update_task assignee " " [held absent] {"assignee":""}
+update_task assignee "nobody" [held absent] error: no user nobody
+update_task resource_subtype " milestone " [held absent] {"resource_subtype":"milestone"}
+update_task resource_subtype "task" [held absent] {"resource_subtype":"default_task"}
+update_task resource_subtype "" [held absent] error: "" は使えません。default_task（タスク） / milestone（マイルストーン） / approval（承認） のどれかを指定してください
+update_task resource_subtype "x" [held absent] error: "x" は使えません。default_task（タスク） / milestone（マイルストーン） / approval（承認） のどれかを指定してください
+update_task approval_status " approved " [held absent] {"approval_status":"approved"}
+update_task approval_status "却下する" [held absent] {"approval_status":"rejected"}
+update_task approval_status "" [held absent] error: "" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
+update_task approval_status "x" [held absent] error: "x" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
+update_task custom_type " x1 " [held absent] {"custom_type":"x1"}
+update_task custom_type " " [held absent] error: custom_type を選んでください (送らないなら消す d)
+update_task custom_type_status_option " x1 " [held absent] {"custom_type_status_option":"x1"}
+update_task custom_type_status_option " " [held absent] error: custom_type_status_option を選んでください (送らないなら消す d)
+update_time_entry duration_minutes " 1h30m " [held] {"duration_minutes":90}
+update_time_entry duration_minutes "90" [held] {"duration_minutes":90}
+update_time_entry duration_minutes "0" [held] error: 時間は 1 分以上にしてください
+update_time_entry duration_minutes "" [held] error: 時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください
+update_time_entry duration_minutes "x" [held] error: 時間は 90 / 90m / 1h30m / 1.5h / 1:30 のように書いてください
+update_time_entry entered_on " 2026-12-30 " [held] {"entered_on":"2026-12-30"}
+update_time_entry entered_on "tomorrow" [held] {"entered_on":"2026-12-25"}
+update_time_entry entered_on "none" [held] error: entered_on の日付が正しくありません: none
+update_time_entry entered_on "" [held] error: entered_on の日付が正しくありません: 
+update_time_entry entered_on "2026-13-45" [held] error: entered_on の日付が正しくありません: 2026-13-45

@@ -12,11 +12,11 @@
 
 ## 1. 状態の型と、行を選ぶ条件 (design-state.md 1・3 章)
 
-- [ ] 1.1 テスト: `store/outbox_moves_test.go` (状態の総当たり)、`store/outbox_states_test.go` (条件の総当たり)、`app/approvals_midsend_attack_test.go`・`ghsync/push_midsend_attack_test.go` (送っている途中で承認が止まる場面)。再現しなかった項目があれば design-state.md 2.3 を直す
-- [ ] 1.2 `domain/outbox/state.go` (新規): `State`・`States`・`StateSet` と名前の付いた集合。`outbox.go` の定数を移し、`Op.State` の型を変える
-- [ ] 1.3 型に合わせる: `store/outbox.go`・`outbox_send.go` の別名、`readmodel/sendonly.go`、`app/outbox.go` の `StateError`、`app/sendonly.go`、`ui/format/format.go`、`tui/unsent.go` ほか
-- [ ] 1.4 `store/outbox_states.go` (新規): `stateSQL`。`approvals.go` の `stateIn` を集合を受ける形に。design-state.md 1.1 の表の場所を全部置き換える
-- [ ] 1.5 `archtest/outbox_state_test.go` (新規): 状態との比べを止める。別の表の例外と、使われていない例外を見つける検査
+- [x] 1.1 テスト: `store/outbox_moves_test.go` (状態の総当たり)、`store/outbox_states_test.go` (条件の総当たり)、`app/approvals_midsend_attack_test.go`・`ghsync/push_midsend_attack_test.go` (送っている途中で承認が止まる場面)。再現しなかった項目があれば design-state.md 2.3 を直す
+- [x] 1.2 `domain/outbox/state.go` (新規): `State`・`States`・`StateSet` と名前の付いた集合。`outbox.go` の定数を移し、`Op.State` の型を変える
+- [x] 1.3 型に合わせる: `store/outbox.go`・`outbox_send.go` の別名、`readmodel/sendonly.go`、`app/outbox.go` の `StateError`、`app/sendonly.go`、`ui/format/format.go`、`tui/unsent.go` ほか
+- [x] 1.4 `store/outbox_states.go` (新規): `stateSQL`。`approvals.go` の `stateIn` を集合を受ける形に。design-state.md 1.1 の表の場所を全部置き換える
+- [x] 1.5 `archtest/outbox_state_test.go` (新規): 状態との比べを止める。別の表の例外と、使われていない例外を見つける検査
 
 ## 2a. 移り変わりの表と Asana の行 (design-state.md 2 章)
 
@@ -63,8 +63,8 @@
 
 ## 5. 承認の編集の値の読み取り (design-edit.md 4 章)
 
-- [ ] 5.1 テスト: 全部の種類 × 直せる欄で、今の値の表
-- [ ] 5.2 `domain/approval/fields.go` に `HasField`。`app/approvals_edit_values.go` (新規): `valueReaders`。`app/approvals_edit.go` の `editField` を短くし、知らない欄をエラーに
+- [x] 5.1 テスト: 全部の種類 × 直せる欄で、今の値の表
+- [x] 5.2 `domain/approval/fields.go` に `HasField`。`app/approvals_edit_values.go` (新規): `valueReaders`。`app/approvals_edit.go` の `editField` を短くし、知らない欄をエラーに
 
 ## 6a. タスクの編集を 1 トランザクションに (design-task.md 2 章)
 

@@ -276,7 +276,7 @@ var toolSpecs = checkedSpecs([]toolSpec{
 	// --- outbox ---
 	// Not a write queued for Asana: it decides one that is. Its refusals are recorded as a
 	// remote write's (resolveOutboxTool), and it is refused with approvals required
-	// (app.RefuseWhenApproving).
+	// (app.Outbox.Resolve).
 	{Name: resolveOutboxTool, Group: "outbox", Kind: kindLocalWrite, NotWithApproval: true, Destructive: hintYes, OpenWorld: hintYes},
 
 	// --- goal ---

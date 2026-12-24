@@ -35,7 +35,7 @@ type bound struct {
 	approval    string
 	fingerprint string
 	digest      [32]byte
-	state       string
+	state       approval.State
 	summary     string
 	shown       app.Shown // the before shown: never what the browser sends
 }
@@ -81,7 +81,7 @@ func laneOf(lane string) string {
 }
 
 // stateWord is the word of an approval's state.
-func (s *Server) stateWord(state string) string {
+func (s *Server) stateWord(state approval.State) string {
 	t := tStateUnknown
 	switch state {
 	case approval.StateAwaiting:
@@ -98,12 +98,6 @@ func (s *Server) stateWord(state string) string {
 		t = tStateDiscarded
 	}
 	return t.In(s.lang)
-}
-
-// approvable reports whether an approval in the list may be chosen in the browser: its
-// call ended, and it awaits, is held or failed.
-func approvable(it readmodel.ApprovalItem) bool {
-	return it.Sealed && slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, it.State)
 }
 
 // listItem is one approval of GET /api/approvals.
@@ -159,9 +153,9 @@ func (s *Server) getApprovals(w http.ResponseWriter, r *http.Request, sess *sess
 		if it.ScopeName != "" {
 			scope = one(it.ScopeName) + " (" + scope + ")"
 		}
-		out.Items = append(out.Items, listItem{ID: one(it.ID), State: it.State, StateWord: word, CreatedBy: one(it.CreatedBy),
+		out.Items = append(out.Items, listItem{ID: one(it.ID), State: string(it.State), StateWord: word, CreatedBy: one(it.CreatedBy),
 			Lane: laneOf(it.Lane), CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(it.Summary), Scope: scope, Reason: one(it.Reason),
-			Ops: it.Ops, Approvable: approvable(it), Opened: opened[it.ID] && approvable(it)})
+			Ops: it.Ops, Approvable: it.Choosable(), Opened: opened[it.ID] && it.Choosable()})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -380,7 +374,7 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	// bound's, compared at the begin)
 	out := webScreen{ID: one(rec.ID), Fingerprint: fpHead(one(sc.Fingerprint)), CreatedBy: one(rec.CreatedBy),
 		Lane: laneOf(rec.Lane), CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(rec.Summary), Scope: p.person(rec.Scope),
-		State: rec.State, StateWord: s.stateWord(rec.State), Warnings: []string{}, Entries: []screenEntry{}}
+		State: string(rec.State), StateWord: s.stateWord(rec.State), Warnings: []string{}, Entries: []screenEntry{}}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		out.Reason = one(rec.Reason)
 	}

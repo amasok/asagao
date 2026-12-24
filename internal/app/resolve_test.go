@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -68,7 +69,7 @@ func queue(t *testing.T, st *store.Store, kind store.Kind) int64 {
 	return ops[len(ops)-1].ID
 }
 
-func setState(t *testing.T, st *store.Store, id int64, state string) {
+func setState(t *testing.T, st *store.Store, id int64, state outbox.State) {
 	t.Helper()
 	ctx := context.Background()
 	var err error
@@ -86,7 +87,7 @@ func setState(t *testing.T, st *store.Store, id int64, state string) {
 func TestResolveStateRules(t *testing.T) {
 	for _, tc := range []struct {
 		action  app.ResolveAction
-		state   string
+		state   outbox.State
 		wantErr bool // ErrWrongState
 		push    bool
 		gone    bool // the entry is removed
@@ -104,7 +105,7 @@ func TestResolveStateRules(t *testing.T) {
 		{app.Discard, store.OpConflict, false, false, true},
 		{app.Discard, store.OpFailed, false, false, true},
 	} {
-		t.Run(string(tc.action)+"/"+tc.state, func(t *testing.T) {
+		t.Run(string(tc.action)+"/"+string(tc.state), func(t *testing.T) {
 			ctx := context.Background()
 			st := resolveStore(t)
 			id := queue(t, st, store.OpUpdateTask)

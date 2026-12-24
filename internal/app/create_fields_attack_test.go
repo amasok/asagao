@@ -122,7 +122,7 @@ func TestAttackApprovedCreate402IsHeldUnchanged(t *testing.T) {
 func TestAttackApprovedCreateNamedRefusalIsHeld(t *testing.T) {
 	for _, tc := range []struct {
 		msg  string
-		want string
+		want approval.State
 	}{
 		{"custom_fields: cf1: option o1 is disabled", approval.StateHeld},
 		{"something is wrong", approval.StateFailed},

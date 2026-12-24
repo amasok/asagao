@@ -20,6 +20,7 @@ var (
 	tNotEditable = i18n.New("[%d] (%s) は書き換えられません。外す (x) ことはできます",
 		"[%d] (%s) cannot be changed; it can be taken out (x)")
 	tFieldNotEditable = i18n.New("[%d] の「%s」は書き換えられません", "the %[2]s of [%[1]d] cannot be changed")
+	tNoField          = i18n.New("%s に「%s」という項目はありません", "%s has no field %s")
 	tNoEntry          = i18n.New("[%d] はこの承認待ちにありません", "[%d] is not an entry of this approval")
 	tStackedOther     = i18n.New("後の承認待ち %s が同じ欄 (%s) を変えます。先にそちらを捨てるか送ってください",
 		"approval %s, queued later, changes the same field (%s); discard or send it first")
@@ -56,7 +57,7 @@ func (e *MaybeSentError) Error() string { return e.Localize(i18n.Default()) }
 func (e *MaybeSentError) Localize(l i18n.Lang) string { return tMaybeSent.F(l, e.Seq) }
 
 // NotEditableError is an entry (Seq, of Kind) whose values cannot be changed (only taken
-// out), or a field of it (Field) that cannot.
+// out), or a field of it (Field) that cannot. Without a Seq it is an entry being added.
 type NotEditableError struct {
 	Seq         int
 	Kind, Field string
@@ -66,6 +67,9 @@ func (e *NotEditableError) Error() string { return e.Localize(i18n.Default()) }
 
 // Localize writes the error in l.
 func (e *NotEditableError) Localize(l i18n.Lang) string {
+	if e.Field != "" && e.Seq == 0 {
+		return tNoField.F(l, e.Kind, e.Field)
+	}
 	if e.Field != "" {
 		return tFieldNotEditable.F(l, e.Seq, e.Field)
 	}

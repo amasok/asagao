@@ -225,11 +225,6 @@ func human(ctx context.Context) (approval.ApprovedBy, error) {
 	return "", approval.ErrNotHuman
 }
 
-// approvable reports whether an approval in state may be approved (again).
-func approvable(state string) bool {
-	return slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state)
-}
-
 // Prepare is what the approval's screen shows of approval id: its entries with their
 // before read from Asana again (a kind without a reader shows the cache's base; offline,
 // every one does), and the fingerprint they make. Only a sealed approval awaiting, held
@@ -247,7 +242,7 @@ func (a *Approvals) Prepare(ctx context.Context, id string) (readmodel.ApprovalS
 		return sc, err
 	}
 	// a batch being built, or that failed to be, is never shown for approving (Issue #294)
-	if rec.SealedAt == "" || rec.Building != approval.BuildDone || !approvable(rec.State) {
+	if !approval.Choosable(rec.State, rec.SealedAt != "") || rec.Building != approval.BuildDone {
 		return sc, ErrApprovalNotReady
 	}
 	if len(rec.Ops) < rec.OpCount { // an entry was dropped: it would only fail when sent

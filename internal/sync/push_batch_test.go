@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -239,7 +240,7 @@ func TestPushBatchPerRequestResults(t *testing.T) {
 		t.Fatalf("a 500 should be checked and sent again alone: %v", got)
 	}
 	ops, _ := st.ListOps(ctx)
-	states := map[string]string{}
+	states := map[string]outbox.State{}
 	for _, op := range ops {
 		states[op.TaskGID] = op.State
 	}

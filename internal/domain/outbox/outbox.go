@@ -129,20 +129,6 @@ const (
 // created offline can be replaced by its Asana gid everywhere.
 var SectionRefKeys = []string{"section", "before", "after"}
 
-// States of outbox entries (the outbox state column).
-const (
-	StatePending  = "pending"
-	StateConflict = "conflict"
-	StateFailed   = "failed"
-	// StateSending is the state of an entry while Push is sending it.
-	StateSending = "sending"
-	// StateAwaitingApproval is the state of an entry of an approval not approved yet
-	// (Issue #246): no push sends it, and the counts of the outbox leave it out.
-	StateAwaitingApproval = "awaiting_approval"
-	// StateSent is the state of an entry of an approval sent, kept until its approval ends.
-	StateSent = "sent"
-)
-
 // Op is one outbox entry.
 type Op struct {
 	ID             int64          `json:"id"`
@@ -152,7 +138,7 @@ type Op struct {
 	Payload        map[string]any `json:"payload"`
 	Base           map[string]any `json:"base,omitempty"`
 	BaseModifiedAt string         `json:"base_modified_at,omitempty"`
-	State          string         `json:"state"`
+	State          State          `json:"state"`
 	Conflict       map[string]any `json:"conflict,omitempty"`
 	LastError      string         `json:"last_error,omitempty"`
 	Attempts       int            `json:"attempts"`

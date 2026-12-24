@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 )
 
@@ -30,7 +31,7 @@ func TestPruneTasksFollowsTaskRules(t *testing.T) {
 			f(flags{i&1 != 0, i&2 != 0, i&4 != 0})
 		}
 	}
-	states := []string{OpPending, OpConflict, OpFailed, OpSending}
+	states := []outbox.State{OpPending, OpConflict, OpFailed, OpSending}
 
 	keep := map[string]bool{"anchor": true}
 	want := map[string]task.PruneCandidate{}

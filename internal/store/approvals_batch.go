@@ -48,9 +48,9 @@ var errBadGroup = i18n.Errorf(tBatchBadGroup)
 
 // batchOwnerTx checks that approval id is the one ctx's call (a Queue decision) builds, by
 // the same writer, and returns its state and building ("" when there is no such approval).
-func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state string, building int, err error) {
+func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state approval.State, building int, err error) {
 	d, ok := approval.QueueFrom(ctx)
-	if !ok || d.ID != id {
+	if !ok || d.ID() != id {
 		return "", 0, errBatchNotOwn
 	}
 	var by, lane string
@@ -61,7 +61,7 @@ func batchOwnerTx(ctx context.Context, tx *sql.Tx, id string) (state string, bui
 	if err != nil {
 		return "", 0, err
 	}
-	if by != d.By || lane != d.Lane {
+	if by != d.By() || lane != d.Lane() {
 		return "", 0, errBatchNotOwn
 	}
 	return state, building, nil

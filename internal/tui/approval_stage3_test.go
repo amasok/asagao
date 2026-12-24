@@ -32,7 +32,7 @@ func TestApprovalScreenNamesPeople(t *testing.T) {
 	h := storeHarness(t, st, 140, 60)
 	h.openApprovals()
 	h.key("enter")
-	if h.m.apv.screen == nil || h.m.apv.screen.loading || h.m.apv.screen.err != nil {
+	if h.m.apv.screen == nil || h.m.apv.screen.phase == apvLoading || h.m.apv.screen.err != nil {
 		t.Fatalf("enter does not show the approval: %+v", h.m.apv.screen)
 	}
 	s := strings.Join(h.m.approvalScreenLines(h.m.apv.screen, 130), "\n")
