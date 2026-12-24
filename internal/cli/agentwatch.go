@@ -199,6 +199,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			"status is activity, or timeout when nothing came within --wait (exit code 0 too). has_more: wait again, it returns at once. gap: changes were dropped before they were read: read again the tasks you watch.\n" +
 			"With --parent <pid>, the process of the agent, the wait ends within seconds of that process, and the user no longer sees the agent as watching. status is then parent_gone (exit code 0 too). " +
 			"In the command an agent runs in its shell that is --parent $PPID, written as it is: not in a script nor in sh -c, where $PPID is another process. " +
+			"Where a command with a variable needs the user's approval each time (as in Claude Code), leave --parent out if that keeps the wait from starting. " +
 			"If you still run and get parent_gone, or the error that the process does not run, wait again without --parent: no request is lost. " +
 			"Where the process cannot be watched (in some containers) it says so on standard error, and waits as without --parent.\n" +
 			"The user's changes are those made in the TUI and asagao web; --include-agents adds other agents' and the CLI's (not your own). An agent whose ASAGAO_ACTOR is not set writes as the CLI. " +
