@@ -157,7 +157,7 @@ func reapplyBriefEdits(ctx context.Context, tx *sql.Tx, projectGID string) error
 // reapplyBriefEditsBut is reapplyBriefEdits without entry except (one being discarded).
 // An unreadable payload (held) is applied as far as it reads.
 func reapplyBriefEditsBut(ctx context.Context, tx *sql.Tx, projectGID string, except int64) error {
-	op, err := findLastOp(ctx, tx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state <> 'failed'
+	op, err := findLastOp(ctx, tx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state NOT IN ('failed', 'sent')
 		AND id <> ? ORDER BY id DESC LIMIT 1`, OpUpdateBrief, projectGID, except)
 	if op == nil || err != nil {
 		return err

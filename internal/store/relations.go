@@ -126,7 +126,7 @@ func applyRelation(ctx context.Context, tx *sql.Tx, op Op, undo bool) error {
 
 // reapplyRelationOps keeps unsent follower/project changes after a pull.
 func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state <> 'failed' ORDER BY id`,
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`,
 		taskGID, OpAddFollower, OpRemoveFollower, OpAddProject, OpRemoveProject)
 	if err != nil {
 		return err

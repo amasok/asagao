@@ -46,9 +46,10 @@ const (
 
 // deletedTasks lists the gids of the tasks whose delete is queued, and of their subtasks
 // (Asana deletes them with it): they are hidden from the lists until the delete is sent
-// (and removed), or shown again when it is discarded.
+// (and removed), or shown again when it is discarded. A delete sent and kept for its
+// approval hides nothing: the task is back in the cache only when Asana has it again.
 const deletedTasks = `(WITH RECURSIVE gone(gid) AS (
-	SELECT task_gid FROM outbox WHERE kind = 'delete_task'
+	SELECT task_gid FROM outbox WHERE kind = 'delete_task' AND state <> 'sent'
 	UNION SELECT c.gid FROM tasks c JOIN gone ON c.parent_gid = gone.gid)
 	SELECT gid FROM gone)`
 
@@ -79,7 +80,7 @@ func planDelete(ctx context.Context, tx *sql.Tx, gid string) (DeletePlan, error)
 	err = tx.QueryRowContext(ctx, `WITH RECURSIVE sub(gid) AS (
 			SELECT ? UNION SELECT t.gid FROM tasks t JOIN sub ON t.parent_gid = sub.gid)
 		SELECT (SELECT count(*) - 1 FROM sub),
-			(SELECT count(*) FROM outbox WHERE task_gid IN (SELECT gid FROM sub) AND kind <> 'delete_task')`, gid).
+			(SELECT count(*) FROM outbox WHERE task_gid IN (SELECT gid FROM sub) AND kind <> 'delete_task' AND state <> 'sent')`, gid).
 		Scan(&p.Subtasks, &p.Queued)
 	return p, err
 }
@@ -111,7 +112,7 @@ func deleteTaskTx(ctx context.Context, tx *sql.Tx, gid string, now time.Time) (D
 			return deleteLocalTask(ctx, tx, gid)
 		}
 		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE kind = ? AND task_gid = ?", OpDeleteTask, gid).Scan(&n); err != nil || n > 0 {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE kind = ? AND task_gid = ? AND state <> 'sent'", OpDeleteTask, gid).Scan(&n); err != nil || n > 0 {
 			return err
 		}
 		// Subtasks made offline go now: their creates would only be deleted again.
@@ -427,7 +428,7 @@ func restoreSubtaskPosition(ctx context.Context, tx *sql.Tx, gid string, base ma
 // payload (held) is applied as far as it reads.
 func reapplySetParent(ctx context.Context, tx *sql.Tx, gid string) error {
 	op, err := findLastOp(ctx, tx, `SELECT id FROM outbox
-		WHERE kind = ? AND task_gid = ? AND state <> 'failed' ORDER BY id DESC LIMIT 1`, OpSetParent, gid)
+		WHERE kind = ? AND task_gid = ? AND state NOT IN ('failed', 'sent') ORDER BY id DESC LIMIT 1`, OpSetParent, gid)
 	if op == nil || err != nil {
 		return err
 	}

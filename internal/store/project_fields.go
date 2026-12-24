@@ -129,7 +129,7 @@ func applyProjectFields(ctx context.Context, tx *sql.Tx, gid string, fields map[
 // reapplyProjectUpdates keeps unsent project edits after a sync stored the server's
 // values.
 func reapplyProjectUpdates(ctx context.Context, tx *sql.Tx) error {
-	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND state <> 'failed' ORDER BY id", OpUpdateProject)
+	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND state NOT IN ('failed', 'sent') ORDER BY id", OpUpdateProject)
 	if err != nil {
 		return err
 	}
@@ -347,8 +347,8 @@ func (s *Store) ProjectOverview(ctx context.Context, gid string) (*ProjectOvervi
 	err := s.db.QueryRowContext(ctx, `SELECT p.gid, p.name, p.team_name, p.color, p.notes, p.html_notes, p.owner_gid,
 			COALESCE(u.name, ''), p.start_on, p.due_on, p.permalink_url, p.archived,
 			EXISTS(SELECT 1 FROM project_favorites f WHERE f.project_gid = p.gid),
-			EXISTS(SELECT 1 FROM outbox WHERE kind = ? AND task_gid = p.gid),
-			EXISTS(SELECT 1 FROM outbox WHERE kind = ? AND task_gid = p.gid),
+			EXISTS(SELECT 1 FROM outbox WHERE kind = ? AND task_gid = p.gid AND state <> 'sent'),
+			EXISTS(SELECT 1 FROM outbox WHERE kind = ? AND task_gid = p.gid AND state <> 'sent'),
 			o.num_tasks, o.num_completed_tasks, o.num_milestones, o.num_completed_milestones,
 			COALESCE(o.brief_state, ''), COALESCE(o.brief_title, ''), COALESCE(o.brief_text, ''), COALESCE(o.brief_html, ''),
 			COALESCE(o.fetched_at, '')

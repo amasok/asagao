@@ -758,10 +758,13 @@ func applyFields(ctx context.Context, tx *sql.Tx, gid string, fields map[string]
 }
 
 // reapplyUpdates re-applies unsent update_task payloads for a task (after a pull overwrote it).
-// An unreadable payload (held) is applied as far as it reads.
+// An unreadable payload (held) is applied as far as it reads. One failed is not in Asana,
+// whose value is shown; one sent (an approval's, kept until the approval ends) is, and what
+// Asana has now is shown over it, as over any change sent (Issue #383). The other reapply*
+// leave the same two out.
 func reapplyUpdates(ctx context.Context, tx *sql.Tx, gid string) error {
 	ops, err := opsTx(ctx, tx, `SELECT id FROM outbox
-		WHERE task_gid = ? AND kind IN (?, ?) AND state <> 'failed' ORDER BY id`, gid, OpUpdateTask, OpMoveTask)
+		WHERE task_gid = ? AND kind IN (?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`, gid, OpUpdateTask, OpMoveTask)
 	if err != nil {
 		return err
 	}

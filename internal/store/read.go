@@ -61,7 +61,7 @@ const taskColumns = `t.gid, t.name, t.resource_subtype, t.completed, COALESCE(t.
 	t.due_on, COALESCE(t.due_at, ''), t.start_on, t.assignee_gid, COALESCE(u.name, ''),
 	t.parent_gid, COALESCE((SELECT p.name FROM tasks p WHERE p.gid = t.parent_gid), ''),
 	t.num_subtasks, t.permalink_url, t.modified_at,
-	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state <> 'awaiting_approval'),
+	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state NOT IN ('awaiting_approval', 'sent')),
 	EXISTS (SELECT 1 FROM outbox o WHERE o.task_gid = t.gid AND o.state = 'awaiting_approval'), t.liked, t.num_likes, t.approval_status,
 	(SELECT count(*) FROM task_dependencies dp LEFT JOIN tasks bt ON bt.gid = dp.dependency_gid
 		LEFT JOIN task_refs br ON br.gid = dp.dependency_gid
@@ -517,7 +517,7 @@ func (s *Store) GetTask(ctx context.Context, gid string) (*TaskDetail, error) {
 
 	// A comment whose edit is not sent yet is pending too (#34); a failed edit is not
 	// applied (reapplyStoryOps), so its comment shows Asana's text and is not.
-	edits, err := resolvedRefs(ctx, s.db, resultPrefixStory, "kind = ? AND state <> 'failed'", OpUpdateStory)
+	edits, err := resolvedRefs(ctx, s.db, resultPrefixStory, "kind = ? AND state NOT IN ('failed', 'sent')", OpUpdateStory)
 	if err != nil {
 		return nil, err
 	}
