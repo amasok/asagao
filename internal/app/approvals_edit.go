@@ -234,11 +234,16 @@ func (a *Approvals) rowRequests(ctx context.Context, es ApprovalEditStore, rows 
 			return nil, &approval.RowKindError{Kind: string(r.Kind)}
 		}
 		p := map[string]any{}
-		op := outbox.Op{Kind: r.Kind, Payload: map[string]any{}}
+		op := outbox.Op{Kind: r.Kind}
+		if r.Kind == outbox.KindSetCustomField { // which one: "value" is read as it takes it
+			if err := outbox.SetPayload(&op, outbox.SetCustomField{Field: strings.TrimSpace(r.Doc["field"])}); err != nil {
+				return nil, err
+			}
+		}
 		for _, f := range slices.Sorted(maps.Keys(r.Doc)) {
 			v := strings.TrimSpace(r.Doc[f])
-			if f == "field" && r.Kind == outbox.KindSetCustomField { // which one: "value" is read as it takes it
-				p["field"], op.Payload["field"] = v, v
+			if f == "field" && r.Kind == outbox.KindSetCustomField {
+				p["field"] = v
 				continue
 			}
 			if !approval.HasField(r.Kind, f) {
