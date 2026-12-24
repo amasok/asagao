@@ -14,9 +14,9 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// UpdateTaskLocal makes fakeStore a TaskStore; the Create tests never reach it.
-func (f *fakeStore) UpdateTaskLocal(_ context.Context, gid string, changes map[string]any, now time.Time) error {
-	f.log("UpdateTaskLocal %s %v", gid, changes)
+// EditTaskLocal makes fakeStore a TaskStore; the Create tests never reach it.
+func (f *fakeStore) EditTaskLocal(_ context.Context, gid string, e readmodel.TaskEdit, now time.Time) error {
+	f.log("EditTaskLocal %s %v", gid, e)
 	return nil
 }
 
@@ -35,7 +35,12 @@ type updateStore struct {
 	at      []time.Time
 }
 
-func (f *updateStore) UpdateTaskLocal(ctx context.Context, gid string, changes map[string]any, now time.Time) error {
+// EditTaskLocal takes the edits of a task's fields alone, as the store's UpdateTaskLocal.
+func (f *updateStore) EditTaskLocal(_ context.Context, gid string, e readmodel.TaskEdit, now time.Time) error {
+	changes := e.Changes
+	if e.Changes = nil; !e.Empty() {
+		return fmt.Errorf("more than the fields: %+v", e)
+	}
 	f.log("UpdateTaskLocal %s %s", gid, strings.Join(slices.Sorted(maps.Keys(changes)), ","))
 	f.gids, f.changes, f.at = append(f.gids, gid), append(f.changes, maps.Clone(changes)), append(f.at, now)
 	return f.err

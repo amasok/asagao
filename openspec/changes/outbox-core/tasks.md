@@ -70,12 +70,12 @@
 
 ## 6a. タスクの編集を 1 トランザクションに (design-task.md 2 章)
 
-- [ ] 6a.1 テスト: 全部の引数を渡したときに積まれる行の表
-- [ ] 6a.2 store の関数を分ける: `tags.go`・`names.go`・`relations.go`・`dependencies.go`・`customfields.go`・`field_ops.go`・`read.go` の `FirstSection`
-- [ ] 6a.3 `readmodel` の `TaskEdit`、`store/task_edit.go` (新規) の `EditTaskLocal`、`app` のポート
-- [ ] 6a.4 `app/task_edit.go` (新規) の `Tasks.Edit`。`app/update.go` の `updateInAsana`・`app/relations.go` の `Apply` を寄せる
-- [ ] 6a.5 `mcpserver/tasks.go` の `updateTask`・`updateDeskTask`、`app/batch.go` の `Batch.write` の update を `Tasks.Edit` に
-- [ ] 6a.6 テスト: 途中で断られたら何も残らない (MCP・まとめ書き・CLI)、接続 1 本の store、確認札が必須のとき
+- [x] 6a.1 テスト: 全部の引数を渡したときに積まれる行の表
+- [x] 6a.2 store の関数を分ける: `tags.go`・`names.go`・`relations.go`・`dependencies.go`・`customfields.go`・`field_ops.go`・`read.go` の `FirstSection`
+- [x] 6a.3 `readmodel` の `TaskEdit`、`store/task_edit.go` (新規) の `EditTaskLocal`、`app` のポート
+- [x] 6a.4 `app/task_edit.go` (新規) の `Tasks.Edit`。`app/update.go` の `updateInAsana`・`app/relations.go` の `Apply` を寄せる
+- [x] 6a.5 `mcpserver/tasks.go` の `updateTask`・`updateDeskTask`、`app/batch.go` の `Batch.write` の update を `Tasks.Edit` に
+- [x] 6a.6 テスト: 途中で断られたら何も残らない (MCP・まとめ書き・CLI)、接続 1 本の store、確認札が必須のとき
 
 ## 6b. まとめ書きの 1 件の型 (design-task.md 3 章)
 

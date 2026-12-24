@@ -9,7 +9,6 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/task"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -17,7 +16,7 @@ import (
 // (tags, followers, projects, dependencies, custom fields) need. *store.Store satisfies it.
 type RelationStore interface {
 	ResolveTagEdit(ctx context.Context, add, remove []string) (task.TagEdit, error)
-	ApplyTagEdit(ctx context.Context, taskGID string, e task.TagEdit, now time.Time) error
+	EditTaskLocal(ctx context.Context, gid string, e readmodel.TaskEdit, now time.Time) error
 	AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string, now time.Time) (string, error)
 	RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now time.Time) error
 	ResolveUsers(ctx context.Context, args []string) ([]string, error)
@@ -29,7 +28,6 @@ type RelationStore interface {
 	ResolveCustomField(ctx context.Context, taskGID, arg string) (readmodel.CustomFieldView, error)
 	ParseCustomFieldValue(ctx context.Context, fieldGID string, input any, now time.Time) (any, error)
 	SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID string, value any, now time.Time) (string, error)
-	AddEnumOptionLocal(ctx context.Context, fieldGID, name string, now time.Time) (gid string, created bool, err error)
 	TaskWorkspace(ctx context.Context, taskGID string) (string, error)
 	DefaultWorkspace(ctx context.Context) (string, error)
 	PlanRefusedAt(ctx context.Context, feature, workspaceGID string) (time.Time, bool, error)
@@ -42,8 +40,8 @@ type RelationStore interface {
 }
 
 // Relations is the use cases on a task's relations: its tags, followers, other projects,
-// dependencies and custom fields. Each change is its own local write and outbox entry,
-// as the store makes them; the clock is read once for each.
+// dependencies and custom fields. Each change is its own outbox entry, as the store makes
+// them; Apply writes all of an edit's or none.
 type Relations struct {
 	Store RelationStore
 	Clock Clock
@@ -229,15 +227,15 @@ func (r *Relations) FieldOptions() *FieldOptions {
 }
 
 // Apply writes a resolved edit and custom field values to task taskGID, in the order
-// tags, custom fields, dependencies, followers, projects. It stops at the first error;
-// the writes before it stay (each is its own local write).
+// tags, custom fields, dependencies, followers, projects: all of them in one transaction,
+// or, one refused, none (Issue #387; with the task's fields too: Tasks.Edit).
 func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, fields []FieldValue) error {
 	if err := refuseReadOnly(taskGID); err != nil {
 		return err
 	}
 	if isDesk(taskGID) {
-		if !e.Empty() {
-			return refuseFields(capability.Task, taskGID, capability.FieldTags, capability.FieldFollowers, capability.FieldProjects, capability.FieldDependencies)
+		if err := refuseDeskRelations(taskGID, e); err != nil {
+			return err
 		}
 		if len(fields) == 0 {
 			return nil
@@ -247,41 +245,11 @@ func (r *Relations) Apply(ctx context.Context, taskGID string, e RelationEdit, f
 		}
 		return r.Desk.SetFields(ctx, taskGID, fields) // their local values (段 3)
 	}
-	if len(fields) > 0 { // before anything is written (Issue #189)
-		if err := requireConfirm(r.required); err != nil {
-			return err
-		}
-	}
-	if err := r.Store.ApplyTagEdit(ctx, taskGID, e.Tags, r.Clock()); err != nil {
+	w, err := relationsToAsana(r.required, taskGID, e, fields)
+	if err != nil || w.Empty() {
 		return err
 	}
-	for _, f := range fields {
-		if f.Append != "" { // appended to the value as it is when written (Issue #165)
-			if _, err := r.Store.SetCustomFieldsLocal(ctx, taskGID, fieldWrites([]FieldValue{f}), r.Clock()); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := setFieldValue(ctx, r.Store, r.Clock(), taskGID, f); err != nil {
-			return err
-		}
-	}
-	for _, d := range e.Dependencies {
-		if err := r.SetDependency(ctx, d.Task, d.Dependency, d.Add); err != nil {
-			return err
-		}
-	}
-	for _, l := range e.Followers {
-		if err := r.SetFollower(ctx, taskGID, l.GID, l.On); err != nil {
-			return err
-		}
-	}
-	for _, l := range e.Projects {
-		if err := r.SetProject(ctx, taskGID, l.GID, l.On); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.Store.EditTaskLocal(ctx, taskGID, w, r.Clock())
 }
 
 // SetTag adds (on) or removes the tag tagGID, which exists, on task taskGID.
@@ -307,15 +275,8 @@ func (r *Relations) AddNewTag(ctx context.Context, taskGID, name string) error {
 
 // SetFollower adds (follow) or removes the user userGID as a follower of task taskGID.
 func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, follow bool) error {
-	if err := refuseFields(capability.Task, taskGID, capability.FieldFollowers); err != nil {
+	if err := checkFollower(taskGID, userGID); err != nil {
 		return err
-	}
-	if err := refuseReadOnly(userGID); err != nil {
-		return err
-	}
-	if isDesk(userGID) {
-		return deskCross(i18n.Errorf(tLocalFollower, userGID),
-			"%s is a local-only gid, not an Asana user; a follower must be an Asana user", userGID)
 	}
 	return r.Store.SetFollowerLocal(ctx, taskGID, userGID, follow, r.Clock())
 }
@@ -323,34 +284,16 @@ func (r *Relations) SetFollower(ctx context.Context, taskGID, userGID string, fo
 // SetProject adds task taskGID to the project projectGID (in its first section, as Asana
 // does), or removes it.
 func (r *Relations) SetProject(ctx context.Context, taskGID, projectGID string, add bool) error {
-	if err := refuseFields(capability.Task, taskGID, capability.FieldProjects); err != nil {
+	if err := checkProject(taskGID, projectGID); err != nil {
 		return err
-	}
-	if err := refuseReadOnly(projectGID); err != nil {
-		return err
-	}
-	if isDesk(projectGID) {
-		return deskCross(i18n.Errorf(tAsanaIntoLocalPrj, taskGID, projectGID),
-			"Asana task %s cannot be put in local-only project %s; use copy_to_local", taskGID, projectGID)
 	}
 	return r.Store.SetProjectLocal(ctx, taskGID, projectGID, "", add, r.Clock())
 }
 
 // SetDependency adds (add) or removes the dependency: task waitingGID waits for blockerGID.
 func (r *Relations) SetDependency(ctx context.Context, waitingGID, blockerGID string, add bool) error {
-	if err := refuseFields(capability.Task, waitingGID, capability.FieldDependencies); err != nil {
+	if err := checkDependency(waitingGID, blockerGID); err != nil {
 		return err
-	}
-	if err := refuseFields(capability.Task, blockerGID, capability.FieldDependents); err != nil {
-		return err
-	}
-	// Asana's (and local:) only: a local-only task's are its own fields (Issue #296,
-	// UpdateTaskInput); an Asana task does not wait on one
-	if isDesk(waitingGID) {
-		return errDeskDepsHere(waitingGID)
-	}
-	if isDesk(blockerGID) {
-		return errDeskDepsHere(blockerGID)
 	}
 	return r.Store.SetDependencyLocal(ctx, waitingGID, blockerGID, add, r.Clock())
 }

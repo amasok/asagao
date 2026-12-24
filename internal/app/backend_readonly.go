@@ -35,7 +35,9 @@ func (r readOnly) createTask(_ context.Context, in CreateTaskInput, _ time.Time)
 func (r readOnly) resolveUpdate(_ context.Context, g string, _ UpdateTaskInput) (TaskUpdate, error) {
 	return TaskUpdate{}, r.refuse(g)
 }
-func (r readOnly) updateTask(_ context.Context, g string, _ TaskUpdate) error { return r.refuse(g) }
+func (r readOnly) editTask(_ context.Context, _ *Relations, g string, _ TaskEdit) error {
+	return r.refuse(g)
+}
 
 // sectionBackend
 func (r readOnly) createSection(_ context.Context, projectGID, _, _, _ string) (string, error) {

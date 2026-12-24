@@ -27,7 +27,7 @@ type TaskStore interface {
 	ResolveTagEdit(ctx context.Context, add, remove []string) (task.TagEdit, error)
 	CreateTaskLocal(ctx context.Context, nt task.NewTask, now time.Time) (string, error)
 	ApplyTagEdit(ctx context.Context, taskGID string, e task.TagEdit, now time.Time) error
-	UpdateTaskLocal(ctx context.Context, gid string, changes map[string]any, now time.Time) error
+	EditTaskLocal(ctx context.Context, gid string, e readmodel.TaskEdit, now time.Time) error
 	// TaskKind is a task's type and the custom types it can be given (#59).
 	TaskKind(ctx context.Context, gid string) (readmodel.TaskKind, error)
 	// The type and custom fields of a task to create (Issue #280).
