@@ -95,6 +95,13 @@ func writeExtension(dir string) error {
 			return err
 		}
 	}
+	_, dirs := written()
+	for i, d := range dirs {
+		dirs[i] = filepath.Join(dir, filepath.FromSlash(d))
+	}
+	if err := noLinks(dirs); err != nil {
+		return err
+	}
 	for _, name := range formerFiles {
 		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -286,6 +293,20 @@ func uses(b Browser, dir string) bool {
 	return s.Path == filepath.Join(dir, scriptName)
 }
 
+// noLinks refuses folders, the inner ones first, when one that is there is a link or a file.
+func noLinks(folders []string) error {
+	for i := len(folders) - 1; i >= 0; i-- { // through no link: the outer ones first
+		fi, err := os.Lstat(folders[i])
+		if err == nil && !fi.IsDir() {
+			return i18n.Errorf(tNotDir, folders[i])
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 // removeFiles removes what Install wrote in dir, and the folders this leaves empty; left is
 // the first folder it does not. It goes through no link.
 func removeFiles(dir string) (left string, err error) {
@@ -306,14 +327,8 @@ func removeFiles(dir string) (left string, err error) {
 		folders = append(folders, filepath.Join(ext, filepath.FromSlash(d)))
 	}
 	folders = append(folders, ext)
-	for i := len(folders) - 1; i >= 0; i-- { // none may be a link: the outer ones first
-		fi, err := os.Lstat(folders[i])
-		if err == nil && !fi.IsDir() {
-			return "", i18n.Errorf(tNotDir, folders[i])
-		}
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", err
-		}
+	if err := noLinks(folders); err != nil {
+		return "", err
 	}
 	paths := []string{filepath.Join(dir, scriptName)}
 	for _, f := range files {

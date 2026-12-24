@@ -14,7 +14,8 @@ var (
 		"  2. Choose the folder above with \"Load unpacked\"")
 	tChromeStepLoadMac = i18n.New("     (macOS の選ぶ画面では ⌘⇧G を押して、パスを貼る)",
 		"     (in the macOS dialog, press ⌘⇧G and paste the path)")
-	tChromeNextTime = i18n.New("2 回目から: パネルの「読み込み直す」を押す", "After that: press \"Reload\" in the panel")
+	tChromeNextTime = i18n.New("2 回目から: パネルを開き直し、「読み込み直す」が出たら押す",
+		"After that: open the panel again, and press \"Reload\" if it is there")
 	// XDG_CONFIG_HOME on Linux: not checked where the browser looks then (design-check.md)
 	tChromeConfigHome = i18n.New("注意: XDG_CONFIG_HOME が %s なので、ブラウザは設定をそちらで探すかもしれません。書いたのは %s です。",
 		"Note: XDG_CONFIG_HOME is %s, so the browser may look for the setting there. It was written to %s.")
@@ -50,9 +51,11 @@ var (
 	tChromeUnread    = i18n.New("読めません", "cannot be read")
 	tChromeFix       = i18n.New("直すには: %s", "To fix it: %s")
 	tChromeFixReload = i18n.New("%s のあと、パネルの「読み込み直す」を押す", "%s, then press \"Reload\" in the panel")
-	tChromeFixSync   = i18n.New("asagao を起動して、Asana にログインする", "start asagao and log in to Asana")
-	tChromeFixStart  = i18n.New("asagao を 1 度起動する", "start asagao once")
-	tChromeFixNewer  = i18n.New("asagao を新しくする", "upgrade asagao")
-	tChromePolicy    = i18n.New("全部 OK でもつながらないときは、会社などの決まりで止められていないか、chrome://policy の NativeMessaging で始まる行を見てください。",
+	tChromeFixUpdate = i18n.New("%s のあと、chrome://extensions で asagao の更新のボタン (丸い矢印) を押す",
+		"%s, then press the reload button (the round arrow) of asagao in chrome://extensions")
+	tChromeFixSync  = i18n.New("asagao を起動して、Asana にログインする", "start asagao and log in to Asana")
+	tChromeFixStart = i18n.New("asagao を 1 度起動する", "start asagao once")
+	tChromeFixNewer = i18n.New("asagao を新しくする", "upgrade asagao")
+	tChromePolicy   = i18n.New("全部 OK でもつながらないときは、会社などの決まりで止められていないか、chrome://policy の NativeMessaging で始まる行を見てください。",
 		"If all is OK and it still does not connect, see whether a policy stops it: the lines that start with NativeMessaging in chrome://policy.")
 )

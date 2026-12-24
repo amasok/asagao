@@ -228,6 +228,19 @@ func TestChromeStatus(t *testing.T) {
 	}
 }
 
+// Settings that cannot be read do not keep the user from taking it away.
+func TestChromeUninstallBrokenSettings(t *testing.T) {
+	home, _ := chromeHome(t)
+	if code, out, _ := runChrome(t, testWiring(), "install"); code != 0 {
+		t.Fatal(out)
+	}
+	w := testWiring()
+	w.LoadSettings = func() (settings.Config, error) { return settings.Config{}, errors.New("config.toml: line 3") }
+	if code, _, errOut := runChrome(t, w, "uninstall"); code != 0 || !gone(filepath.Join(home, "data", "asagao", "chrome")) {
+		t.Errorf("%d %s", code, errOut)
+	}
+}
+
 // hello has the hash of the extension's files of this asagao.
 func TestChromeHostExtensionHash(t *testing.T) {
 	newApprovalCLI(t, "", 0o600, "")

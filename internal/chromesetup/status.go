@@ -108,6 +108,11 @@ func extensionState(dir string) State {
 	if !same(buildFile, buildJS(b.hash)) {
 		return Old
 	}
+	for _, d := range b.dirs { // (Install refuses a link)
+		if fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(d))); err != nil || !fi.IsDir() {
+			return Wrong
+		}
+	}
 	for _, name := range b.names {
 		if !same(name, b.files[name]) {
 			return Wrong

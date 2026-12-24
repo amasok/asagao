@@ -25,7 +25,7 @@
     }
   },
   "unreachable": {
-    "message": "asagao cannot be reached. Run asagao chrome install in a terminal. If that does not help, look at asagao chrome status and chrome://policy."
+    "message": "asagao cannot be reached. Run asagao chrome install in a terminal (with --browser for Chromium and others). If that does not help, look at asagao chrome status and chrome://policy."
   },
   "oldAsagao": {
     "message": "This asagao is too old. Upgrade it (brew upgrade asagao, or the way you installed it)."

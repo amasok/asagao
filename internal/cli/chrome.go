@@ -292,8 +292,10 @@ func (a *app) printChromeStatus(out io.Writer, s chromeStatus) {
 		row(r.name, r.it, r.says)
 		switch {
 		case r.it.State == chromesetup.OK || r.it.State == chromesetup.Unknown:
-		case r.it == s.Extension && r.it.State != chromesetup.Missing:
+		case r.it == s.Extension && r.it.State == chromesetup.Old:
 			fix(tChromeFixReload.F(l, install))
+		case r.it == s.Extension && r.it.State == chromesetup.Wrong: // the panel cannot tell
+			fix(tChromeFixUpdate.F(l, install))
 		default:
 			fix(install)
 		}

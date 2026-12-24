@@ -90,6 +90,27 @@ test("an old port that ends after it was asked again says nothing", async () => 
   assert.equal(state(document), "connected");
 });
 
+test("what asagao said before it ended by itself stays", async () => {
+  for (const [code, want] of [["new_store", "old_asagao"], ["too_large", "failed"]]) {
+    const chrome = fakeChrome();
+    const document = page();
+    start(document, chrome);
+    chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: false, error: { code } });
+    await settled();
+    chrome.ports[0].die();
+    await settled();
+    assert.equal(state(document), want, code);
+  }
+  // the answer and the end at once: it is not connected
+  const chrome = fakeChrome();
+  const document = page();
+  start(document, chrome);
+  chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
+  chrome.ports[0].die();
+  await settled();
+  assert.equal(state(document), "unreachable");
+});
+
 test("every page has the elements its script looks for", () => {
   for (const name of ["panel.html", "setup.html"]) {
     const html = file(name);

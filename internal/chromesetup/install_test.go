@@ -315,6 +315,35 @@ func TestInstallRemovesFormerFiles(t *testing.T) {
 	if r, err := Uninstall(Chrome, dir); err != nil || r.Left != "" || there(dir) {
 		t.Errorf("%+v %v", r, err)
 	}
+
+	// not through a link, and the files that were written are not said to be the newest
+	dir, asagao = setup(t)
+	kept := filepath.Join(t.TempDir(), "gone.js")
+	write(t, kept, "")
+	link(t, filepath.Dir(kept), filepath.Join(dir, "extension", "old"))
+	if err := Install(Chrome, dir, asagao, origin); err == nil || !there(kept) {
+		t.Errorf("%v %v", err, there(kept))
+	}
+	if there(filepath.Join(dir, "extension", "build.js")) {
+		t.Error("build.js was written first")
+	}
+}
+
+// Install refuses a folder that is a link: Status does not say it is well.
+func TestStatusOfLinkedFolder(t *testing.T) {
+	dir, asagao := setup(t)
+	if err := Install(Chrome, dir, asagao, origin); err != nil {
+		t.Fatal(err)
+	}
+	icons := filepath.Join(dir, "extension", "icons")
+	moved := filepath.Join(t.TempDir(), "icons")
+	if err := os.Rename(icons, moved); err != nil {
+		t.Fatal(err)
+	}
+	link(t, moved, icons)
+	if s := status(t, Chrome, dir).Extension.State; s != Wrong {
+		t.Error(s)
+	}
 }
 
 func TestUninstall(t *testing.T) {

@@ -50,6 +50,8 @@ func TestTarget(t *testing.T) {
 	temp := program(t, filepath.Join(d, "tmp/x/asagao"))
 	run := program(t, filepath.Join(d, "cache/go-build123/b001/exe/asagao"))
 	onTemp := link(t, temp, filepath.Join(d, "bin2/asagao"))
+	tempLink := link(t, other, filepath.Join(d, "tmp/bin/asagao"))
+	like := program(t, filepath.Join(d, "go-builder/asagao"))
 	for _, tc := range []struct {
 		name, onPath, exe, want string
 		refused                 bool
@@ -65,7 +67,11 @@ func TestTarget(t *testing.T) {
 		{"a PATH that is relative", "bin/asagao", other, other, false},
 		{"temporary", "", temp, "", true},
 		{"go run", "", run, "", true},
-		{"a link to a temporary one, on the PATH", onTemp, temp, onTemp, false},
+		{"a link to a temporary one, on the PATH", onTemp, temp, "", true},
+		{"a temporary one on the PATH", temp, temp, "", true},
+		{"a link in a temporary folder, on the PATH", tempLink, other, other, false},
+		{"started by a link in a temporary folder", tempLink, tempLink, "", true},
+		{"a folder with a name like go run's", "", like, like, false},
 		{"gone", "", filepath.Join(d, "none"), "", true},
 	} {
 		got, err := target(tc.onPath, tc.exe)

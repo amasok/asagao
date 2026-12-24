@@ -31,7 +31,11 @@ func target(onPath, exe string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if filepath.IsAbs(onPath) && !versioned(onPath) {
+	// Who may write in a temporary folder can put another program there later.
+	if temporary(real) {
+		return "", i18n.Errorf(tTemporary, real)
+	}
+	if filepath.IsAbs(onPath) && !versioned(onPath) && !inTemporary(onPath) {
 		if r, err := filepath.EvalSymlinks(onPath); err == nil && r == real {
 			return filepath.Clean(onPath), nil
 		}
@@ -41,10 +45,17 @@ func target(onPath, exe string) (string, error) {
 		return "", i18n.Errorf(tNotAbs, exe)
 	case versioned(real):
 		return "", i18n.Errorf(tVersioned, real)
-	case temporary(real):
-		return "", i18n.Errorf(tTemporary, real)
+	case inTemporary(exe):
+		return "", i18n.Errorf(tTemporary, exe)
 	}
 	return filepath.Clean(exe), nil
+}
+
+// inTemporary is temporary for path itself, which may be a link: only those of the folder
+// it is in are followed.
+func inTemporary(path string) bool {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	return err != nil || temporary(filepath.Join(dir, filepath.Base(path)))
 }
 
 // versioned reports whether path is in one of the folders Homebrew makes for each version.
@@ -68,6 +79,7 @@ func temporary(path string) bool {
 		}
 	}
 	return slices.ContainsFunc(strings.Split(path, string(filepath.Separator)), func(part string) bool {
-		return strings.HasPrefix(part, "go-build")
+		n, ok := strings.CutPrefix(part, "go-build") // the cache, or a folder with a number
+		return ok && strings.Trim(n, "0123456789") == ""
 	})
 }

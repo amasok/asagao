@@ -29,18 +29,23 @@ export function start(document, chrome) {
 
   async function ask() {
     port?.close();
+    let closed = false;
+    let failed = false;
     const mine = connect(chrome, {
       lang,
       onClose() {
-        if (port === mine) show(connection({ error: { code: "unreachable" } }));
+        closed = true;
+        // (asagao ends by itself after some errors: what it said stays)
+        if (port === mine && !failed) show(connection({ error: { code: "unreachable" } }));
       },
     });
     port = mine;
     try {
       const hello = await mine.send("hello");
-      if (port !== mine) return; // asked again meanwhile
+      if (port !== mine || closed) return; // asked again meanwhile, or it ended
       show(connection({ hello, build: BUILD }), String(hello?.version ?? ""));
     } catch (e) {
+      failed = true;
       if (port !== mine) return;
       show(connection({ error: { code: e.code, supported: e.supported, known: PROTOCOL } }));
     }

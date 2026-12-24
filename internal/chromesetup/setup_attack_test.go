@@ -452,17 +452,18 @@ func TestTargetUpgrades(t *testing.T) {
 	}
 }
 
-// Target as it is called: the asagao on the PATH is a link to the one that runs.
-func TestTargetFindsPATHLink(t *testing.T) {
+// Target as it is called: the asagao on the PATH is a link to the one that runs, which go
+// test built in a temporary folder. The PATH does not make it one to write in the script.
+func TestTargetRefusesTemporaryOnPATH(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	onPath := link(t, exe, filepath.Join(bin, "asagao"))
+	link(t, exe, filepath.Join(bin, "asagao"))
 	t.Setenv("PATH", bin)
-	if got, err := Target(); err != nil || got != onPath {
-		t.Errorf("%q %v, want %q", got, err, onPath)
+	if got, err := Target(); err == nil {
+		t.Errorf("%q", got)
 	}
 	t.Chdir(bin)
 	t.Setenv("PATH", ".")

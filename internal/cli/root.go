@@ -142,7 +142,10 @@ func newRoot(a *app) *cobra.Command {
 				if isWebCmd(cmd) {
 					return webRefused(tWebBadConfig, err.Error()) // off, exit code 2 (design.md 1 章の 1)
 				}
-				return err
+				if commandWords(cmd) != "chrome uninstall" { // (it needs none of them)
+					return err
+				}
+				cfg = settings.Default()
 			}
 			a.cfg = cfg
 			a.decideLang(cfg)

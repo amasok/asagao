@@ -25,7 +25,7 @@
     }
   },
   "unreachable": {
-    "message": "asagao を呼べません。ターミナルで asagao chrome install を動かしてください。動かしても直らなければ、asagao chrome status と chrome://policy を見てください。"
+    "message": "asagao を呼べません。ターミナルで asagao chrome install を動かしてください (Chromium などでは --browser も付けます)。動かしても直らなければ、asagao chrome status と chrome://policy を見てください。"
   },
   "oldAsagao": {
     "message": "asagao が古いので、つなげません。asagao を新しくしてください (brew upgrade asagao。ほかの入れ方なら、その方法で)。"
