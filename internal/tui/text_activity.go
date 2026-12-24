@@ -14,7 +14,7 @@ var (
 	tActsSide     = i18n.New("変わったところ", "What changed")
 	tActsGone     = i18n.New("消えています", "It is gone")
 	tActsDeleted  = i18n.New("消しました。%s で戻せます", "Deleted. %s puts it back")
-	tActsUndoHere = i18n.New("消したものは %s で戻せます", "%s puts back what was deleted")
+	tActsUndoHere = i18n.New("消したものと変えた値は %s で戻せます", "%s puts back what was deleted or changed")
 	tActsNoBefore = i18n.New("前の形は残していません。今の値:", "What it was before is not kept. Now:")
 	tActsState    = i18n.New("状態", "State")
 	tActsOpen     = i18n.New("まだ", "Open")
