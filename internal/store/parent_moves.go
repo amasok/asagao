@@ -492,8 +492,7 @@ func withdrawDelete(ctx context.Context, tx *sql.Tx, d *Op, name string) error {
 	}
 	reason := tDeleteWithdrawn.F(i18n.Default(), name)
 	if d.ApprovalID != "" {
-		return stopApprovalTx(ctx, tx, d.ApprovalID, approval.StateHeld, reason,
-			approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
+		return stopApprovalTx(ctx, tx, d.ApprovalID, approval.EventHoldForParent, reason)
 	}
 	if _, err := recordDiscardTx(ctx, tx, nil, d, reason, time.Now()); err != nil {
 		return err

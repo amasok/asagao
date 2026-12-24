@@ -197,9 +197,7 @@ func abandonApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time
 	if err := undoApprovalOpsTx(ctx, tx, ops); err != nil {
 		return nil, err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, building = ?, finished_at = ? WHERE id = ?",
-		approval.StateAbandoned, approval.BuildDone, formatTime(now), id)
-	return nil, err
+	return nil, mustMoveApprovalTx(ctx, tx, id, approval.EventAbandon, approvalCols{building: new(approval.BuildDone), finishedAt: new(formatTime(now))})
 }
 
 // entryClosureTx gathers, from the entries seqs of approval id (all of them when nil),

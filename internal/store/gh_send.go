@@ -394,12 +394,10 @@ func (s *Store) BeginGitHubCreate(ctx context.Context, id int64, serverAt, now t
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE outbox SET state = 'sending', attempts = attempts + 1, last_sent_at = ?1,
-			sent_at = CASE WHEN sent_at <> '' THEN sent_at ELSE ?1 END WHERE id = ?2`, formatTime(now), id)
-		begun = err == nil
+		begun, err = beginCountedTx(ctx, tx, op, true, now)
 		return err
 	})
-	return begun, err
+	return begun && err == nil, err
 }
 
 // SetGitHubCreateLook records how far the look for the marker of create (or comment) id got

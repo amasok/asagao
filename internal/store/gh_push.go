@@ -29,13 +29,44 @@ func (s *Store) BeginGitHubSend(ctx context.Context, id int64, value any, now ti
 		if err != nil || !ok {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE outbox SET state = 'sending', attempts = attempts + 1, last_sent_at = ?,
-			sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
-			WHERE id = ?`, formatTime(now), formatTime(now), id)
-		begun = err == nil
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		begun, err = beginCountedTx(ctx, tx, op, op.Verify, now)
 		return err
 	})
-	return begun, err
+	return begun && err == nil, err
+}
+
+// beginCountedTx moves op to being sent at now, counting the attempt with it (Asana's push
+// counts it apart, CountAttempt). keepFirst: it keeps when it was first sent, if it was.
+func beginCountedTx(ctx context.Context, tx *sql.Tx, op *Op, keepFirst bool, now time.Time) (bool, error) {
+	at := formatTime(now)
+	c := opCols{attempts: new(op.Attempts + 1), lastSentAt: &at}
+	if !keepFirst || op.SentAt == "" {
+		c.sentAt = &at
+	}
+	return moveOpTx(ctx, tx, op.ID, outbox.EventBegin, c)
+}
+
+// gitHubOp runs fn in a transaction, if entry id is there and is GitHub's.
+func (s *Store) gitHubOp(ctx context.Context, id int64, fn func(tx *sql.Tx) error) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var place string
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT place FROM outbox WHERE id = ?", id), &place); err != nil || place != outbox.PlaceGitHub {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+// moveGitHubOp is moveOp for GitHub's entry id (another place's is left as it is).
+func (s *Store) moveGitHubOp(ctx context.Context, id int64, ev outbox.Event, c opCols) error {
+	return s.gitHubOp(ctx, id, func(tx *sql.Tx) error {
+		_, err := moveOpTx(ctx, tx, id, ev, c)
+		return err
+	})
 }
 
 // pendingGitHubValueTx reports whether GitHub's entry id is pending and asks value: what the
@@ -78,17 +109,14 @@ func (s *Store) SettleGitHubField(ctx context.Context, id int64, value any, now 
 // ReleaseGitHubOp puts back GitHub's entry id, not sent (a pause, the budget spent): its
 // attempt is taken back.
 func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
-	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1)
-		WHERE id = ? AND `+stateSQL("state", outbox.StateSet{OpSending})+` AND place = 'github'`, id)
-	return err
+	return s.gitHubOp(ctx, id, func(tx *sql.Tx) error { return releaseCountedTx(ctx, tx, id) })
 }
 
 // MarkGitHubOpVerify puts back GitHub's entry id, which may have reached GitHub: the next
-// send reads GitHub's value first.
+// send reads GitHub's value first. One whose approval was stopped while it was being sent
+// stays awaiting approval, marked all the same (as MarkOpVerify).
 func (s *Store) MarkGitHubOpVerify(ctx context.Context, id int64, note string) error {
-	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', verify = 1, last_error = ?
-		WHERE id = ? AND place = 'github'`, note, id)
-	return err
+	return s.moveGitHubOp(ctx, id, outbox.EventUnsure, opCols{verify: new(true), lastError: &note})
 }
 
 // MarkGitHubOpConflict records that GitHub's value of entry id's field changed meanwhile
@@ -121,7 +149,7 @@ func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, s
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ?", string(b), id)
+		_, err = moveOpTx(ctx, tx, id, outbox.EventDiffer, opCols{conflict: new(string(b))})
 		return err
 	})
 }
@@ -162,8 +190,7 @@ func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string
 
 // MarkGitHubOpFailed records why GitHub refused entry id.
 func (s *Store) MarkGitHubOpFailed(ctx context.Context, id int64, msg string) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ? AND place = 'github'", msg, id)
-	return err
+	return s.moveGitHubOp(ctx, id, outbox.EventRefuse, opCols{lastError: &msg})
 }
 
 // DiscardGitHubGoneOp drops GitHub's entry id whose item (or field, option) is gone,

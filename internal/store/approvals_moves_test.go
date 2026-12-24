@@ -116,6 +116,23 @@ func TestApprovalMoves(t *testing.T) {
 	}
 }
 
+// An entry that cannot be read does not keep its approval from being stopped, and is not
+// taken for one that is harmless to send again.
+func TestStopWithAnEntryThatCannotBeRead(t *testing.T) {
+	s := attackStore(t)
+	if _, err := s.db.Exec(`INSERT INTO approvals(id, created_by, created_at, sealed_at, op_count, state) VALUES(?1, 'mcp:x', 'x', 'x', 2, 'sending');
+		INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, approval_id, approval_seq)
+		VALUES('update_task', 't1', 'not JSON', '{}', '', 'sending', '{}', 'x', ?1, 1), ('update_task', 't1', '{"name":"b"}', '{}', '', 'pending', '{}', 'x', ?1, 2)`, apvA); err != nil {
+		t.Fatal(err)
+	}
+	must(t, s.HoldApproval(push(), apvA, "why"))
+	var says string
+	must(t, s.db.QueryRow("SELECT group_concat(state || verify, ' ') FROM (SELECT * FROM outbox ORDER BY id)").Scan(&says))
+	if says != "awaiting_approval1 awaiting_approval0" {
+		t.Errorf("the entries: %s", says)
+	}
+}
+
 // The delete of an approval held already is taken back: it is held for that now.
 func TestWithdrawDeleteOfAHeldApprovalSaysWhy(t *testing.T) {
 	s := attackStore(t)

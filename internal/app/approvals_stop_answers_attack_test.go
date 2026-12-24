@@ -84,8 +84,9 @@ func TestAttackStoppedWhileCommentFails(t *testing.T) {
 		{"503, made", true, failWith(503), true},
 		{"connection dropped, made", true, drop, true},
 		{"connection dropped, not made", false, drop, true},
-		{"429", false, failWith(429), false},
-		{"401", false, failWith(401), false},
+		// (not processed, but marked when the approval was stopped: looked for all the same)
+		{"429", false, failWith(429), true},
+		{"401", false, failWith(401), true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newMidsend(t)
