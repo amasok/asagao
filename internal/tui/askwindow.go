@@ -22,7 +22,10 @@ const (
 
 // askTitle is the question, short.
 func (p *bulkPlan) askTitle() string {
-	if p.title != "" {
+	switch {
+	case p.retitle != nil:
+		return p.retitle(len(p.tasks))
+	case p.title != "":
 		return p.title
 	}
 	return p.question(len(p.tasks))

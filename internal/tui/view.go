@@ -745,26 +745,20 @@ func (m *Model) emptyListLines() []string {
 			lines = append(lines, t.F(m.lang, append(args, k)...))
 		}
 	}
-	narrowed := false
 	if m.search.query != "" {
-		narrowed = true
 		lines = append(lines, tEmptySearch.F(m.lang, keyClearSearch))
 	}
 	if m.list.saved != nil {
-		narrowed = true
 		say("saved_search", tEmptySaved)
 	}
 	n := m.narrowing() // (no assignees on My Tasks)
 	if len(n.tags) > 0 {
-		narrowed = true
 		say("tag_filter", tEmptyTag)
 	}
 	if len(n.fields) > 0 {
-		narrowed = true
 		say("field_filter", tEmptyField)
 	}
 	if len(n.assignees) > 0 {
-		narrowed = true
 		say("assignee_filter", tEmptyAssignee)
 	}
 	// a Project of GitHub, a local project: their tasks have neither (design 6.3)
@@ -780,20 +774,33 @@ func (m *Model) emptyListLines() []string {
 			say("filter", tEmptyHideDone)
 		}
 	default:
-		narrowed = true
 		say("filter", tEmptyFilter, m.list.filter.Label(m.lang))
 	}
 	if w := m.shownWhere(); w != whereAll { // (Issue #270 design.md 3.2)
-		narrowed = true
 		say("filter", tEmptyWhere, w.label(m.lang))
 	}
-	if !narrowed {
+	if !m.listNarrowed() {
 		say("add_task", tEmptyAdd)
 	}
 	for i, l := range lines {
 		lines[i] = m.st.dim.Render(l)
 	}
 	return lines
+}
+
+// listNarrowed reports whether the user narrowed the list: what is not in it may only be
+// hidden. The default filter (the completed are hidden) does not count.
+func (m *Model) listNarrowed() bool {
+	n := m.narrowing()
+	return m.search.query != "" || m.list.saved != nil || len(n.tags) > 0 || len(n.fields) > 0 || len(n.assignees) > 0 ||
+		n.deskAssignee != "" || n.deskDeps != "" ||
+		m.list.filter != filterAll && m.list.filter != filterOpen || m.shownWhere() != whereAll
+}
+
+// noTasksYet reports whether the list has no task, and nothing the user chose hides one:
+// what emptyListLines says "a to add a task" about (Issue #374).
+func (m *Model) noTasksYet() bool {
+	return !slices.ContainsFunc(m.list.all, func(r row) bool { return r.task != nil }) && !m.listNarrowed()
 }
 
 func (m *Model) listLines(w, h int) []string {

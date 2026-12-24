@@ -28,7 +28,7 @@ var (
 	tLocalAssigneeAgent       = i18n.New("AI (エージェント)", "AI (an agent)")
 	tLocalAssigneeNone        = i18n.New("未設定", "Not set")
 	tLocalAssigneeChanged     = i18n.New("担当を変えました: %s → %s", "Changed the assignee: %s → %s")
-	tLocalAssigneeSkippedHint = i18n.New(" (ローカルだけに印を付けて @ で変えられます)", " (mark only the local ones and press @ to change theirs)")
+	tLocalAssigneeSkippedHint = i18n.New(" (ローカルだけに印を付けて s a で変えられます)", " (mark only the local ones and press s a to change theirs)")
 )
 
 // deskAssigneeMinWidth: a list narrower than this (inside) keeps ⧗AI N only on a local-only

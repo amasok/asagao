@@ -57,7 +57,7 @@ func TestOutboxItemsHostileAndWidths(t *testing.T) {
 						if r, bad := badRune(l); bad {
 							t.Fatalf("%v inner %d noColor %v: %U in %q", op.Kind, inner, nc, r, l)
 						}
-						if w := ansi.StringWidth(l); inner > 40 && w > inner { // (narrower, the screen cuts the line of the keys)
+						if w := ansi.StringWidth(l); inner > 13 && w > inner {
 							t.Fatalf("%v inner %d: width %d: %q", op.Kind, inner, w, ansi.Strip(l))
 						}
 					}

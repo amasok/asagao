@@ -43,6 +43,7 @@ var (
 	tMovedSubtask       = i18n.New("a のあと tab", "a, then tab")
 	tMovedCommentEditor = i18n.New("c のあと ctrl+e", "c, then ctrl+e")
 	tMovedAppend        = i18n.New("s でテキストの項目を選んで tab", "s, a text field, then tab")
+	tMovedZoom          = i18n.New("enter (詳細のペインでは v f)", "enter (v f in the detail)")
 	tMovedMarkGroup     = i18n.New("見出しの上の V ([ で見出しへ)", "V on a heading ([ goes there)")
 	tMovedRenameSection = i18n.New("見出しの上の e ([ で見出しへ)", "e on a heading ([ goes there)")
 	tKeyMoved           = i18n.New("%s は %s に変わりました", "%s is now %s")

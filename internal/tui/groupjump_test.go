@@ -202,7 +202,7 @@ func TestNavHelpNewKeys(t *testing.T) {
 			h.m.lang = lang
 			h.m.focus = paneList
 			list := h.m.navHelp()
-			for _, k := range []string{"ctrl+f / ctrl+b", "ctrl+d / ctrl+u", "( / )"} {
+			for _, k := range []string{"ctrl+f / ctrl+b", "ctrl+d / ctrl+u", "[ / ]"} {
 				if !slices.Contains(keysOf(list), k) {
 					t.Errorf("list: no %q in %v", k, keysOf(list))
 				}

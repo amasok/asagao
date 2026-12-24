@@ -49,16 +49,18 @@ type bulkPlan struct {
 	note  string
 	local bool
 
-	// For the window that asks (askwindow.go): title is the question, short; all are the
-	// tasks chosen, those that keep their value too; now is a task's value and then what it
-	// becomes (nil: not shown); warn are more lines, for n tasks. back is the chooser of the
-	// value, where esc goes back to.
-	title string
-	all   []readmodel.TaskSummary
-	now   func(t readmodel.TaskSummary) string
-	then  string
-	warn  func(n int) []string
-	back  *picker
+	// For the window that asks (askwindow.go): title is the question, short, or retitle says
+	// it for n tasks where it tells how many (some may leave the list while it is asked); all
+	// are the tasks chosen, those that keep their value too; now is a task's value and then
+	// what it becomes (nil: not shown); warn are more lines, for n tasks. back is the chooser
+	// of the value, where esc goes back to.
+	title   string
+	retitle func(n int) string
+	all     []readmodel.TaskSummary
+	now     func(t readmodel.TaskSummary) string
+	then    string
+	warn    func(n int) []string
+	back    *picker
 }
 
 // counted is text t said for n tasks in l: n is its first argument, then args.
@@ -172,6 +174,9 @@ func (m *Model) pruneMarks() {
 			for b := p.back; b != nil; b = b.back {
 				if b.bulk != nil {
 					b.bulk = stillShown(b.bulk, shown)
+					if b.retitle != nil {
+						b.title = b.retitle(len(b.bulk))
+					}
 				}
 			}
 		}
