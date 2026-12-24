@@ -3,3 +3,5 @@
 - この設計で進める
 - `agent-guide` の例に `--parent $PPID` を最初から入れる
 - 見張れない相手のときは、1 行知らせて、付けずに待つ
+
+追記 (2026-12-24、利用者の承認): Claude Code の Manual モードは、許可の決まりがあっても `$PPID` 入りのコマンドを止めた。そこで `--parent auto` (asagao が親をたどり、間のシェルを飛ばしてエージェントを見つける) を足し、`agent-guide` と文書の例は `--parent $PPID` ではなく `--parent auto` にする。番号の指定 (`--parent <pid>`) は残す。
