@@ -658,6 +658,9 @@ func endAtRequest(t *testing.T, n int32) (out endedSync) {
 		}
 		return out.came || over
 	})
+	if n <= atGate && !out.came {
+		t.Fatalf("the sync never asked whether it may send: %v", err)
+	}
 	q := &claimSeen{writes: &writes}
 	ended := func() bool {
 		if !l.c.EndedFromOutside() {

@@ -656,19 +656,35 @@ func TestQuitHelperProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	asked, over := make(chan struct{}, 64), make(chan struct{}) // (over: the standard input is)
+	go func() {
+		defer close(over)
+		in := bufio.NewReader(os.Stdin)
+		for {
+			if _, err := in.ReadString('\n'); err != nil {
+				return
+			}
+			asked <- struct{}{}
+		}
+	}()
 	fmt.Println("ready")
-	<-claimed
-	in := bufio.NewReader(os.Stdin)
+	select {
+	case <-claimed:
+	case <-over: // the test's process is gone
+		os.Exit(1)
+	}
 	if c.Never {
-		_, _ = io.Copy(io.Discard, in)
+		<-over
 	}
 	l.Close()
-	for c.Held {
-		if _, err := in.ReadString('\n'); err != nil {
-			break
+	for held := c.Held; held; {
+		select {
+		case <-asked:
+			runtime.GC() // (the connection answered closing must not be collected)
+			fmt.Println("here")
+		case <-over:
+			held = false
 		}
-		runtime.GC() // (the connection answered closing must not be collected)
-		fmt.Println("here")
 	}
 	if c.Fall {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
@@ -681,19 +697,28 @@ func TestQuitHelperProcess(t *testing.T) {
 // runningChild is a quitChild's process, with its standard input and output.
 type runningChild struct {
 	*exec.Cmd
-	in  io.WriteCloser
-	out *bufio.Reader
+	in   io.WriteCloser
+	pipe *os.File
+	out  *bufio.Reader
+}
+
+// says waits until the child says want.
+func (c *runningChild) says(want string) error {
+	if err := c.pipe.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		return err
+	}
+	if line, err := c.out.ReadString('\n'); err != nil || line != want+"\n" {
+		return fmt.Errorf("the child said %q, want %q: %v", line, want, err)
+	}
+	return nil
 }
 
 // stillRuns waits until a Held child, answered closing, says that it still runs.
-func (c *runningChild) stillRuns(t *testing.T) {
-	t.Helper()
+func (c *runningChild) stillRuns() error {
 	if _, err := io.WriteString(c.in, "?\n"); err != nil {
-		t.Fatal(err)
+		return err
 	}
-	if line, err := c.out.ReadString('\n'); err != nil || line != "here\n" {
-		t.Fatalf("the child said %q %v", line, err)
-	}
+	return c.says("here")
 }
 
 // startQuitChild starts c, ready to be asked. It is killed when the test ends.
@@ -714,9 +739,9 @@ func startQuitChild(t *testing.T, c quitChild) *runningChild {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	child := &runningChild{Cmd: cmd, in: in, out: bufio.NewReader(out)}
-	if line, err := child.out.ReadString('\n'); err != nil || line != "ready\n" {
-		t.Fatalf("the child said %q %v", line, err)
+	child := &runningChild{Cmd: cmd, in: in, pipe: out.(*os.File), out: bufio.NewReader(out)}
+	if err := child.says("ready"); err != nil {
+		t.Fatal(err)
 	}
 	return child
 }
@@ -735,15 +760,22 @@ func TestQuitReturnsOnceTheProcessEnded(t *testing.T) {
 				out, err = QuitNamed(dir, "prj", testStore)
 			}()
 			for range 20 { // (each a collection there, and a way there and back: longer than the end of a connection takes)
-				child.stillRuns(t)
-			}
-			select {
-			case <-returned:
-				t.Fatalf("returned before the process ended: %+v %v", out, err)
-			default:
+				silent := child.stillRuns()
+				select {
+				case <-returned:
+					t.Fatalf("returned before the process ended: %+v %v", out, err)
+				default:
+				}
+				if silent != nil {
+					t.Fatal(silent)
+				}
 			}
 			child.in.Close()
-			<-returned
+			select {
+			case <-returned:
+			case <-time.After(30 * time.Second):
+				t.Fatal("the process ended, and it still waits")
+			}
 			if err != nil || out.State != StateClosed || out.TUI.Info.PID != child.Process.Pid {
 				t.Fatalf("%+v %v", out, err)
 			}
@@ -815,8 +847,7 @@ func TestQuitStoppedProcess(t *testing.T) {
 	if out := Quit(list[0]); out.State != StateKept || out.Reason != ReasonNotAnswering {
 		t.Errorf("stopped: %+v", out)
 	}
-	// a request like it comes after it, from a caller that stays: once that one is answered,
-	// the first was taken too
+	// a request like it, accepted after it, from a caller that stays to read what comes of it
 	c, err := net.Dial("unix", list[0].Path)
 	if err != nil {
 		t.Fatal(err)
