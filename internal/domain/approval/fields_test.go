@@ -37,8 +37,8 @@ func TestEntryEditTouch(t *testing.T) {
 	}
 }
 
-// A kind has the fields that may be added to it, and those CheckEdit lets be written,
-// whatever an entry holds; a custom field only a create has.
+// A kind has the fields that may be added to it, not the keys of its payload that a person
+// does not write; a custom field only a create has.
 func TestHasField(t *testing.T) {
 	for _, k := range outbox.AllKinds() {
 		for _, f := range AddableFields(outbox.Op{Kind: k}) {
