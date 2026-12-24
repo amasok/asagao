@@ -175,6 +175,11 @@ func askCancelled(t *testing.T, a *command, file string) (time.Duration, error) 
 		ended <- err
 	}()
 	poll.Until(t, "the command runs", func() bool {
+		select {
+		case err := <-ended:
+			t.Fatalf("ended before it was cancelled: %v", err)
+		default:
+		}
 		b, err := os.ReadFile(file)
 		return err == nil && strings.HasSuffix(string(b), "\n")
 	})

@@ -199,15 +199,21 @@ func TestQuitTheTUIWhileWriting(t *testing.T) {
 	if strings.Contains(out+errOut+list, "himitsu") {
 		t.Error("what is written is said")
 	}
-	// the next key is drawn as the one before, with nothing in between
+	// the next keys are drawn as the one before, with nothing in between (the second shows
+	// all that was drawn with the first)
 	r.press(t, "Z")
 	r.waitText(t, "himitsuXYZ")
-	drawn := ansi.Strip(r.output())
-	_, drawn, _ = strings.Cut(drawn, "himitsuX")
-	before, after, _ := strings.Cut(drawn, "himitsuXY")
-	after, _, _ = strings.Cut(after, "himitsuXYZ")
-	if one := strings.NewReplacer("X", "", "Y", "", " ", ""); one.Replace(after) != one.Replace(before) {
-		t.Errorf("the screen changed: %q, by a key alone %q", after, before)
+	r.press(t, "W")
+	r.waitText(t, "himitsuXYZW")
+	_, drawn, _ := strings.Cut(ansi.Strip(r.output()), "himitsuX")
+	before, drawn, _ := strings.Cut(drawn, "himitsuXY")
+	quit, drawn, _ := strings.Cut(drawn, "himitsuXYZ")
+	next, _, _ := strings.Cut(drawn, "himitsuXYZW")
+	key := strings.NewReplacer("X", "", "Y", "", "Z", "", " ", "")
+	for _, after := range []string{quit, next} {
+		if key.Replace(after) != key.Replace(before) {
+			t.Errorf("the screen changed: %q, by a key alone %q", after, before)
+		}
 	}
 	r.press(t, "\x1b")
 	waitActivity(t, r, tuictl.ActivityIdle)

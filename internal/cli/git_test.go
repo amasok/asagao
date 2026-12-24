@@ -444,7 +444,10 @@ func (f *fakeGitAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Unlock()
 	if stuck {
-		<-r.Context().Done()
+		select {
+		case <-r.Context().Done():
+		case <-time.After(30 * time.Second): // (never given up: the tests fail by the time it took)
+		}
 		return
 	}
 	f.mu.Lock()

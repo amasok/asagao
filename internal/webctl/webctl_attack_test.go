@@ -344,8 +344,12 @@ func TestAttackRequestURLTimesOut(t *testing.T) {
 func TestAttackWaitURL(t *testing.T) {
 	dir := shortDir(t)
 	start := time.Now()
-	if _, err := WaitURL(dir, "/", 300*time.Millisecond); err == nil || time.Since(start) > 2*time.Second {
+	const wait = 300 * time.Millisecond
+	if _, err := WaitURL(dir, "/", wait); err == nil || time.Since(start) > 2*time.Second {
 		t.Errorf("no server: %v after %v", err, time.Since(start))
+	}
+	if d := time.Since(start); d < wait { // (a socket not there yet is waited for)
+		t.Errorf("no server: gave up after %v", d)
 	}
 	start = time.Now()
 	if _, err := WaitURL(dir, "/a/x", 5*time.Second); err == nil || time.Since(start) > time.Second {
@@ -358,6 +362,9 @@ func TestAttackWaitURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer first.Close()
+	if err := first.(*net.UnixListener).SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	var u string
 	ended := make(chan error, 1)
 	go func() {
