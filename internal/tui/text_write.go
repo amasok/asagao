@@ -200,7 +200,7 @@ var (
 	tSectionOpenProject = i18n.New("セクションはプロジェクトを開いて追加してください", "Open a project to add a section")
 	// tSectionsOnlyBySection is said when a section is to be changed from a list or board
 	// whose groups are not sections.
-	tSectionsOnlyBySection = i18n.New("セクションの操作は、セクションでグループ分けしているときだけ使えます（| で切り替え）", "Sections can be changed only while grouped by section (| switches)")
+	tSectionsOnlyBySection = i18n.New("セクションの操作は、セクションでグループ分けしているときだけ使えます（v g で切り替え）", "Sections can be changed only while grouped by section (v g switches)")
 	tSectionAddAfter       = i18n.New("「%s」の後に追加（Enter で追加 / Esc で取り消し）", "Add after \"%s\" (Enter: add / Esc: cancel)")
 	tSectionAdded          = i18n.New("セクションを追加しました: %s", "Added the section: %s")
 	tSectionNoneToMove     = i18n.New("動かすセクションが決まりません（プロジェクトのリストかボードで、セクションの上で使ってください）", "No section to move (use it on a section, in a project's list or board)")

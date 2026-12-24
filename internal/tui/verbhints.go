@@ -65,7 +65,10 @@ func (m *Model) verbHints() [][2]string {
 	case m.showing(overlayOverview) && m.picker == nil: // (overviewpane.go)
 		out := [][2]string{{"j k", tFootScroll.In(l)}}
 		if m.overviewNote() != "" {
-			out = append(out, [2]string{"e", tVerbWrite.In(l)}, [2]string{"d", tOvDeleteBrief.In(l)})
+			out = append(out, [2]string{"e", tVerbWrite.In(l)})
+			if o := m.overviewView.data; o != nil && o.Brief != nil {
+				out = append(out, [2]string{"d", tOvDeleteBrief.In(l)})
+			}
 		}
 		return append(out, [2]string{"esc", tFootClose.In(l)}, [2]string{"?", tFootHelp.In(l)})
 	case m.showing(overlayGoals) && m.picker == nil:

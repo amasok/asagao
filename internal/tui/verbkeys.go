@@ -137,7 +137,7 @@ var verbHomes = []verbHome{
 	{id: "search_asana", path: "/ tab"},
 	{id: "show_as", keys: keySet{direct: []string{"v"}}},
 	{id: "view", path: "v v"},
-	{id: "zoom", path: "v f"},
+	{id: "zoom", moved: tMovedZoom, path: "v f"},
 	{id: "views", path: "v"},
 	{id: "group_by", path: "v g"},
 	{id: "board_cards", path: "v l"},

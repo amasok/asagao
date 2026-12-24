@@ -60,7 +60,7 @@ var (
 	tAppendKeyAppend    = i18n.New("追記", "append")
 	tAppendKeyCancel    = i18n.New("やめる", "cancel")
 	tAppendUnchangedTag = i18n.New("（変わりません）", " (unchanged)")
-	tAppendWhere        = i18n.New("追記は、詳細のテキストのフィールドの行で + を押します", "To append, press + on a text field's row in the detail")
+	tAppendWhere        = i18n.New("追記は、s でテキストの項目を選び、入力欄で tab を押します", "To append, choose a text field with s, then press tab in its input")
 	tAppendPrompt       = i18n.New("%s に追記: ", "Append to %s: ")
 	tAppendError        = i18n.New("（%s）", "(%s)")
 	tAppendNow          = i18n.New("今: ", "Now: ")

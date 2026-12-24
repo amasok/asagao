@@ -120,10 +120,15 @@ func (a action) keysShown() string {
 }
 
 // keysHere are keysShown, but where a on a heading adds a task (addsSection), a section is
-// added by its name only.
+// added by its name only; and v f is in the window of v of the detail alone: elsewhere enter
+// shows it on the whole screen.
 func (m *Model) keysHere(a action) string {
-	if a.id == "new_section" && len(a.shortcut) == 0 && len(m.scopes) > 0 && m.noTasksYet() {
+	switch {
+	case len(a.shortcut) > 0 || len(m.scopes) == 0:
+	case a.id == "new_section" && m.noTasksYet():
 		return "space /"
+	case a.id == "zoom" && m.focus != paneDetail && !m.zoom:
+		return "enter"
 	}
 	return a.keysShown()
 }

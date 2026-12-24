@@ -9,7 +9,7 @@ import "github.com/amasok/asagao/internal/i18n"
 var (
 	tPaneProjects   = i18n.New("プロジェクト", "Projects")
 	tPaneDetail     = i18n.New("詳細", "Detail")
-	tPaneDetailZoom = i18n.New("詳細（z / esc で戻る）", "Detail (z / esc: back)")
+	tPaneDetailZoom = i18n.New("詳細（esc で戻る）", "Detail (esc: back)")
 	tPaneBoard      = i18n.New("ボード", "Board")
 	tBoardNoSection = i18n.New("セクションがありません", "No sections")
 	tBoardEmpty     = i18n.New("（なし）", "(none)")

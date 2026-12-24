@@ -608,10 +608,10 @@ func (m *Model) askComplete(change, all []readmodel.TaskSummary, done bool) tea.
 		return tEditFieldsOpen.In(l)
 	}
 	p.now, p.then = func(t readmodel.TaskSummary) string { return say(t.Completed) }, say(done)
-	p.title = tAskComplete.N(l, len(change), len(change))
+	p.retitle = counted(tAskComplete, l)
 	unchanged := tBulkAllComplete.In(l)
 	if !done {
-		p.title, unchanged = tAskReopen.N(l, len(change), len(change)), tBulkAllOpen.In(l)
+		p.retitle, unchanged = counted(tAskReopen, l), tBulkAllOpen.In(l)
 	}
 	p.apply = updateAll(app.TaskUpdate{Completed: &done})
 	return m.ask(p, all, unchanged)
