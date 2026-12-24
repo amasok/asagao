@@ -227,7 +227,7 @@
     "message": "The asagao on this computer cannot be reached"
   },
   "unreachableMore": {
-    "message": "For Chromium and others, add --browser. If that does not help, see at chrome://policy whether your company blocks it, and look into it with:"
+    "message": "For Chromium and others, add --browser. If that does not help, check chrome://policy to see whether your company blocks it, then run:"
   },
   "oldAsagaoTitle": {
     "message": "This asagao is too old"

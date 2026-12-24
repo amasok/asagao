@@ -15,6 +15,7 @@ export function start(document, chrome) {
   const lang = language(chrome.i18n.getUILanguage());
   let port;
   let asked = 0;
+  let unsaved = false; // hidden by a panel that could not write it
 
   function show(c, version = "") {
     status.dataset.state = c.state;
@@ -35,7 +36,7 @@ export function start(document, chrome) {
     port = undefined;
     const hidden = await readHidden(chrome);
     if (mine !== asked) return; // asked again meanwhile, or hidden
-    if (hidden) return hide();
+    if (hidden || unsaved) return hide();
     let closed = false;
     let failed = false;
     const c = connect(chrome, {
@@ -58,7 +59,11 @@ export function start(document, chrome) {
     }
   }
 
-  onHidden(chrome, (hidden) => (hidden ? hide() : ask()));
+  onHidden(chrome, (hidden, { unsaved: u = false }) => {
+    unsaved = hidden && (unsaved || u);
+    if (hidden) hide();
+    else ask();
+  });
   document.getElementById("again").addEventListener("click", ask);
   reload.addEventListener("click", () => chrome.runtime.reload());
   return ask();

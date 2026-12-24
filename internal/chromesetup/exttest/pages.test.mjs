@@ -120,3 +120,17 @@ test("while it is hidden the first page does not ask asagao, and says so", async
     assert.equal(chrome.ports.length, asked + 1, how);
   }
 });
+
+test("told of a hiding that could not be written, the first page does not ask when pressed", async () => {
+  const browser = fakeBrowser();
+  const chrome = browser.open();
+  const document = page();
+  start(document, chrome);
+  await settled();
+  await browser.open().runtime.sendMessage({ type: "hide", unsaved: true });
+  assert.ok(chrome.ports[0].disconnected);
+  document.getElementById("again").click();
+  await settled();
+  assert.equal(chrome.ports.length, 1);
+  assert.equal(document.getElementById("status").dataset.state, "hidden");
+});

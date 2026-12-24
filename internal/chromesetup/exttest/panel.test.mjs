@@ -468,3 +468,32 @@ test("only what the panel shows is asked of asagao", async () => {
   await p.after(REREAD);
   assert.deepEqual([...new Set(p.host.calls)].sort(), ["hello", "page", "poll"]);
 });
+
+test("a panel opened after a hiding that could not be written is hidden too, until it is shown", async () => {
+  const browser = fakeBrowser();
+  const p = await open({ browser });
+  browser.local.fail.set = true;
+  await p.press("隠す");
+  const q = await open({ browser });
+  nothingShown(q, "opened after");
+  assert.equal(q.chrome.ports.length, 0);
+
+  // it is not shown while that cannot be told to all
+  browser.local.fail.set = false;
+  browser.session.fail.remove = true;
+  await q.press("もう一度出す");
+  nothingShown(q, "still told hidden");
+  browser.session.fail.remove = false;
+  await q.press("もう一度出す");
+  assert.ok(q.main.includes("ログイン画面"));
+  assert.ok((await open({ browser })).main.includes("ログイン画面"));
+});
+
+test("the clock set back does not stop the reading each minute", async () => {
+  const p = await open();
+  const { now: clock } = Date;
+  const set = mock.method(Date, "now", () => clock() - 3_600_000);
+  await p.after(POLL);
+  set.mock.restore();
+  assert.equal(p.host.count("page"), 2);
+});

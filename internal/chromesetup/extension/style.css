@@ -243,6 +243,14 @@ header :focus-visible {
   padding: 9px 14px;
 }
 
+.pulls .row {
+  flex-wrap: wrap;
+}
+
+.pulls .grow {
+  flex-basis: 12em;
+}
+
 .row > .small {
   flex: none;
 }

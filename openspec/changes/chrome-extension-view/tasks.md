@@ -43,11 +43,11 @@
 
 ## 4. パネル: このページと、隠す (design-panel.md 2.1・2.2・4・5・6 章)
 
-- [ ] 4.1 `extension/lib.js`・`views.js`・`style.css`: タスク・プロジェクトの画面、相対の時刻、写すコマンド、明・暗
-- [ ] 4.2 `extension/panel.js`: 今のページを見る、`connectNative` と 2 秒の `poll`、古い答えを捨てる、つなぎ直し (5 章)
-- [ ] 4.3 状態の表 (5 章) の全部の画面
-- [ ] 4.4 隠す・もう一度出す (6 章)。`panel.js`・`sw.js`
-- [ ] 4.5 テスト: design-panel.md 7 章のうち、ここまでの画面。作り物の store でカンプの Main・project・states と照合
+- [x] 4.1 `extension/lib.js`・`views.js`・`style.css`: タスク・プロジェクトの画面、相対の時刻、写すコマンド、明・暗
+- [x] 4.2 `extension/panel.js`: 今のページを見る、`connectNative` と 2 秒の `poll`、古い答えを捨てる、つなぎ直し (5 章)
+- [x] 4.3 状態の表 (5 章) の全部の画面
+- [x] 4.4 隠す・もう一度出す (6 章)。`panel.js`・`sw.js`
+- [x] 4.5 テスト: design-panel.md 7 章のうち、ここまでの画面。作り物の store でカンプの Main・project・states と照合
 
 ## 5. 手元にないタスクを 1 件取る (design-pull.md)
 

@@ -1,7 +1,7 @@
 // The side panel: what this computer has about the page the user looks at (design-panel.md).
 
 import { BUILD } from "./build.js";
-import { onHidden, readHidden } from "./hidden.js";
+import { onHidden, readHidden, writeHidden } from "./hidden.js";
 import { HostError, PROTOCOL, connect } from "./host.js";
 import { GUIDES, checkPage, connection, language, pageURL, screenOf, taskURL } from "./lib.js";
 import { makeViews } from "./views.js";
@@ -73,12 +73,7 @@ export function start(document, chrome) {
     const tell = (m) => chrome.runtime.sendMessage({ type: "hide", ...m }).catch(() => {}); // (nobody else is open)
     tell({});
     writing++;
-    let written = true;
-    try {
-      await chrome.storage.local.set({ hidden: true });
-    } catch {
-      written = false;
-    }
+    const written = await writeHidden(chrome, true, () => mine === presses);
     writing--;
     if (written || mine !== presses) return;
     hide(true);
@@ -88,12 +83,7 @@ export function start(document, chrome) {
   async function show() {
     const before = hides;
     const mine = ++presses;
-    let written = true;
-    try {
-      await chrome.storage.local.set({ hidden: false });
-    } catch {
-      written = false;
-    }
+    const written = await writeHidden(chrome, false, () => mine === presses);
     if (mine !== presses || before !== hides) return; // hidden again meanwhile
     if (written) {
       reveal();
@@ -234,10 +224,11 @@ export function start(document, chrome) {
       }
       const now = await ask("poll");
       const nowTurn = JSON.stringify(now?.turn);
-      if (greeted || stale || lastError || now?.rev !== rev || nowTurn !== turn || conn !== helloConn || Date.now() - readAt >= REREAD) {
+      if (greeted || stale || lastError || now?.rev !== rev || nowTurn !== turn || conn !== helloConn || Math.abs(Date.now() - readAt) >= REREAD) {
         if (!greeted) await sayHello();
         trouble = null;
         await load();
+        if (mine !== epoch) return;
       }
       rev = now?.rev;
       turn = nowTurn;

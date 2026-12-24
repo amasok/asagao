@@ -30,7 +30,10 @@ function fakeStorage(name, all) {
       }
     },
     async remove(key) {
+      if (area.fail.remove) throw new Error("no storage");
+      const oldValue = data[key];
       delete data[key];
+      if (oldValue !== undefined) for (const c of all) c.storage.onChanged.fire({ [key]: { oldValue } }, name);
     },
   };
   return area;
