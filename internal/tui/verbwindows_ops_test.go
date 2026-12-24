@@ -228,7 +228,7 @@ func TestDeleteSettlesAndQueuesOnce(t *testing.T) {
 // answerDelete chooses 削除する.
 func (h *harness) answerDelete() {
 	h.t.Helper()
-	if h.m.picker == nil || h.m.picker.kind != pickBulkDelete {
+	if !h.titled(tDelBulkAsk) {
 		h.t.Fatalf("not asked; status %q", h.m.status)
 	}
 	if h.m.picker.cursor != 0 {

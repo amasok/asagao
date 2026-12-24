@@ -440,7 +440,7 @@ func TestAttackMarksComeBeforeTheHeading(t *testing.T) {
 		switch {
 		case key == "x" && (h.m.bulkAsk == nil || len(h.m.bulkAsk.tasks) != 2):
 			t.Errorf("x: not the two marked; status %q", h.m.status)
-		case key == "d" && (h.m.picker == nil || h.m.picker.kind != pickBulkDelete):
+		case key == "d" && !h.titled(tDelBulkAsk):
 			t.Errorf("d: not the two marked; status %q", h.m.status)
 		case key == "e" && h.m.prompt.mode == promptRenameSection:
 			t.Error("e renames the section")

@@ -88,37 +88,32 @@ func (m *Model) showProjectFields(msg projectFieldsMsg) {
 		}
 		return
 	}
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickProjectFields {
-		cursor = m.picker.cursor
-	}
-	p := &picker{kind: pickProjectFields, project: msg.project, cursor: cursor,
-		title: tProjectFieldsKeys.F(l, m.currentScope().name)}
+	p := &picker{keepOpen: true, remade: fieldsOf(msg.project), title: tProjectFieldsKeys.F(l, m.currentScope().name)}
 	for _, f := range msg.fields {
 		mark := map[bool]string{true: "[✓] ", false: "[ ] "}[f.Attached]
 		item := pickerItem{label: mark + termsafe.String(f.Name), value: f.GID, checked: f.Attached, hint: f.Type}
 		if f.Pending {
 			item.hint = tUnsentSuffix.F(l, f.Type)
 		}
+		item.act = func(m *Model) tea.Cmd { return m.toggleProjectField(msg.project, item) }
 		p.items = append(p.items, item)
 	}
-	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
-	if m.picker != nil && m.picker.kind == pickProjectFields {
-		p.carrySearch(m.picker)
-	}
-	m.picker = p
+	m.showAgain(p)
 }
 
+// fieldsOf tells the chooser of the fields of project (remade).
+func fieldsOf(project string) string { return "fields of " + project }
+
 // toggleProjectField adds the field to the project, or (after asking) removes it.
-func (m *Model) toggleProjectField(p *picker, item pickerItem) tea.Cmd {
+func (m *Model) toggleProjectField(project string, item pickerItem) tea.Cmd {
 	if item.checked {
 		name := pickerName(item.label)
-		project, field := p.project, item.value
+		field := item.value
 		m.picker = newConfirm(m.lang, pickActs, tFieldRemoveAsk.F(m.lang, name), nil,
 			pickerItem{label: tFieldRemove.In(m.lang), hint: name, act: func(m *Model) tea.Cmd { return m.setProjectField(project, field, name, false) }})
 		return nil
 	}
-	return m.setProjectField(p.project, item.value, pickerName(item.label), true)
+	return m.setProjectField(project, item.value, pickerName(item.label), true)
 }
 
 // pickerName is a toggle item's label without its mark.
@@ -164,7 +159,7 @@ func (m *Model) updateProjectFields(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case projectFieldSetMsg:
 		m.status = msg.status
-		if m.picker != nil && m.picker.kind == pickProjectFields && msg.reload.err == nil {
+		if m.picker.sameChooser(fieldsOf(msg.reload.project)) && msg.reload.err == nil {
 			m.showProjectFields(msg.reload)
 		}
 		return m.afterWrite(), true

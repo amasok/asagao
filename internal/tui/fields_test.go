@@ -24,8 +24,8 @@ func TestMultiEnumQuickTogglesKeepEachOther(t *testing.T) {
 	}
 	h.m.showFieldPicker(d.TaskSummary, d.CustomFields[0])
 	p := h.m.picker
-	first := h.m.toggleFieldOption(p, p.items[0])  // A on: being saved
-	second := h.m.toggleFieldOption(p, p.items[1]) // B on: queued, with A
+	first := p.items[0].act(h.m)  // A on: being saved
+	second := p.items[1].act(h.m) // B on: queued, with A
 	if second != nil || !p.items[0].checked || !p.items[1].checked {
 		t.Fatalf("second toggle: cmd %v, items %+v", second, p.items)
 	}
@@ -73,11 +73,11 @@ func TestQueuedTogglesOfDifferentFieldsAreKept(t *testing.T) {
 	d, _ := st.GetTask(ctx, "t1")
 	h.m.showFieldPicker(d.TaskSummary, d.CustomFields[0])
 	p1 := h.m.picker
-	saveCF := h.m.toggleFieldOption(p1, p1.items[0]) // cf: A, being saved
-	h.m.toggleFieldOption(p1, p1.items[1])           // cf: A+B, queued
+	saveCF := p1.items[0].act(h.m) // cf: A, being saved
+	p1.items[1].act(h.m)           // cf: A+B, queued
 	h.m.showFieldPicker(d.TaskSummary, d.CustomFields[1])
 	p2 := h.m.picker
-	saveCG := h.m.toggleFieldOption(p2, p2.items[1]) // cg: B, its own save
+	saveCG := p2.items[1].act(h.m) // cg: B, its own save
 	h.run(saveCG)
 	h.run(saveCF)
 	d, _ = st.GetTask(ctx, "t1")

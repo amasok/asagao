@@ -24,8 +24,8 @@ func TestFieldExtraQueuedToggleStatusBefore(t *testing.T) {
 	d, _ := st.GetTask(ctx, "t1")
 	h.m.showFieldPicker(d.TaskSummary, d.CustomFields[0])
 	p := h.m.picker
-	first := h.m.toggleFieldOption(p, p.items[0])  // A on: being saved
-	second := h.m.toggleFieldOption(p, p.items[1]) // B on: queued with A
+	first := p.items[0].act(h.m)  // A on: being saved
+	second := p.items[1].act(h.m) // B on: queued with A
 	if second != nil {
 		t.Fatal("second was not queued")
 	}

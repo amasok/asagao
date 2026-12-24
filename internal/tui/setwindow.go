@@ -24,9 +24,6 @@ import (
 // letter for each and a digit for the custom fields; s s is the due date. The choosers of
 // the values are those of フィールドを編集 (bulkedit.go) and of the detail view.
 
-// tagsManage is the item of the tags' chooser that opens their names and colors.
-const tagsManage = "\x00manage"
-
 // shared is the value of the tasks of the window open: the one all have, or that they
 // differ.
 func (m *Model) shared(value func(t readmodel.TaskSummary) string) string {
@@ -296,18 +293,18 @@ func fieldOption(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
 }
 
 // chooseField goes on to the value of the field value names (editDue …), as the field list
-// of フィールドを編集 does (editFieldChosen).
+// of フィールドを編集 does (editFieldOf, editMarkedField).
 func (m *Model) chooseField(value string) tea.Cmd {
 	w := m.act
-	p := &picker{kind: pickEditFields, task: w.tasks[0], detail: w.detail, fields: w.fields, project: w.project}
-	if w.bulk {
-		p.bulk = slices.Clone(w.tasks)
-		if strings.HasPrefix(value, editField) { // (a local-only task may have none)
-			p.bulk = slices.DeleteFunc(p.bulk, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() && !hasDeskFields(t) })
-			m.bulkDeskSkipped = len(w.tasks) - len(p.bulk)
-		}
+	if !w.bulk {
+		return m.editFieldOf(w.tasks[0], w.detail, w.fields, value)
 	}
-	return m.editFieldChosen(p, pickerItem{value: value})
+	tasks := slices.Clone(w.tasks)
+	if strings.HasPrefix(value, editField) { // (a local-only task may have none)
+		tasks = slices.DeleteFunc(tasks, func(t readmodel.TaskSummary) bool { return t.Place.IsDesk() && !hasDeskFields(t) })
+		m.bulkDeskSkipped = len(w.tasks) - len(tasks)
+	}
+	return m.editMarkedField(tasks, w.fields, value)
 }
 
 // githubSetRows are the fields of a GitHub Project's items: s its date, then the digits.
@@ -460,38 +457,46 @@ func (m *Model) showBulkFollowers(msg bulkFollowersMsg) {
 		m.status = tBulkGone.In(l)
 		return
 	}
-	p := &picker{kind: pickBulkFollower, tagged: msg.follows}
+	p := &picker{}
 	p.setBulk(tasks, tBulkFollowersTitle, l)
 	for _, u := range msg.users {
 		hint := tBulkTagNone.In(l)
 		if n := countIn(msg.follows[u.GID], tasks); n > 0 {
 			hint = tBulkTagOn.N(l, n, n)
 		}
-		p.items = append(p.items, pickerItem{label: one(u.Name), value: u.GID, hint: hint})
+		p.items = append(p.items, pickerItem{label: one(u.Name), hint: hint, act: func(m *Model) tea.Cmd {
+			m.showBulkFollower(p.bulk, u.GID, one(u.Name), msg.follows[u.GID])
+			return nil
+		}})
 	}
 	m.picker = p
 }
 
-// bulkFollowerChosen is the person chosen, then whether to add or take them off.
-func (m *Model) bulkFollowerChosen(p *picker, item pickerItem) tea.Cmd {
-	l := m.lang
-	if p.kind == pickBulkFollower {
-		has := countIn(p.tagged[item.value], p.bulk)
-		q := &picker{kind: pickBulkFollowerAction, tagged: p.tagged, tag: item.value}
-		q.setBulk(p.bulk, tBulkFollowerTitle, l, item.label)
-		if n := len(p.bulk) - has; n > 0 {
-			q.items = append(q.items, pickerItem{label: tBulkFollowerAdd.N(l, n, n), value: "+" + item.label})
-		}
-		if has > 0 {
-			q.items = append(q.items, pickerItem{label: tBulkFollowerRemove.N(l, has, has), value: "-" + item.label})
-		}
-		m.picker = q
-		return nil
+// showBulkFollower chooses whether to add the person user, named name, to tasks or take them
+// off; follows are the gids of the tasks they follow.
+func (m *Model) showBulkFollower(tasks []readmodel.TaskSummary, user, name string, follows []string) {
+	l, has := m.lang, countIn(follows, tasks)
+	p := &picker{}
+	p.setBulk(tasks, tBulkFollowerTitle, l, name)
+	set := func(on bool) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd { return m.askFollow(p.bulk, user, name, follows, on) }
 	}
-	user, on, name := p.tag, strings.HasPrefix(item.value, "+"), item.value[1:]
-	had := func(t readmodel.TaskSummary) bool { return slices.Contains(p.tagged[user], t.GID) }
+	if n := len(tasks) - has; n > 0 {
+		p.items = append(p.items, pickerItem{label: tBulkFollowerAdd.N(l, n, n), act: set(true)})
+	}
+	if has > 0 {
+		p.items = append(p.items, pickerItem{label: tBulkFollowerRemove.N(l, has, has), act: set(false)})
+	}
+	m.picker = p
+}
+
+// askFollow confirms adding user, named name, to the followers of tasks (on), or taking them
+// off; follows are the gids of the tasks they follow.
+func (m *Model) askFollow(tasks []readmodel.TaskSummary, user, name string, follows []string, on bool) tea.Cmd {
+	l := m.lang
+	had := func(t readmodel.TaskSummary) bool { return slices.Contains(follows, t.GID) }
 	var change []readmodel.TaskSummary
-	for _, t := range p.bulk {
+	for _, t := range tasks {
 		if had(t) != on {
 			change = append(change, t)
 		}
@@ -514,5 +519,5 @@ func (m *Model) bulkFollowerChosen(p *picker, item pickerItem) tea.Cmd {
 			return relations.SetFollower(ctx, t.GID, user, on)
 		}
 	}
-	return m.ask(plan, p.bulk, tBulkAllThat.N(l, len(p.bulk), len(p.bulk)))
+	return m.ask(plan, tasks, tBulkAllThat.N(l, len(tasks), len(tasks)))
 }

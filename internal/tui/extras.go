@@ -61,28 +61,27 @@ func (m *Model) openFollowersFor(task readmodel.TaskSummary) tea.Cmd {
 }
 
 func (m *Model) showFollowers(msg followersMsg) {
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickFollowers {
-		cursor = m.picker.cursor
-	}
-	p := &picker{kind: pickFollowers, title: tExtraFollowersTitle.F(m.lang, truncateRunes(msg.task.Name, 30)), task: msg.task, cursor: cursor}
+	p := &picker{keepOpen: true, remade: followersOf(msg.task), title: tExtraFollowersTitle.F(m.lang, truncateRunes(msg.task.Name, 30))}
 	for _, u := range msg.users {
 		mark := "[ ]"
 		if msg.has[u.GID] {
 			mark = "[✓]"
 		}
-		p.items = append(p.items, pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.has[u.GID]})
+		item := pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.has[u.GID]}
+		item.act = func(m *Model) tea.Cmd { return m.toggleFollower(msg.task, item) }
+		p.items = append(p.items, item)
 	}
-	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
-	if m.picker != nil && m.picker.kind == pickFollowers {
-		p.carrySearch(m.picker)
-	}
-	m.picker = p
+	m.showAgain(p)
 }
 
+// followersOf and projectsOf tell the choosers of t's followers and projects (remade).
+func followersOf(t readmodel.TaskSummary) string { return "followers of " + t.GID }
+func projectsOf(t readmodel.TaskSummary) string  { return "projects of " + t.GID }
+
+// relationToggledMsg: a value of the chooser of (remade) was put on or off for task.
 type relationToggledMsg struct {
 	task readmodel.TaskSummary
-	kind pickerKind
+	of   string
 }
 
 func (m *Model) toggleFollower(t readmodel.TaskSummary, item pickerItem) tea.Cmd {
@@ -91,7 +90,7 @@ func (m *Model) toggleFollower(t readmodel.TaskSummary, item pickerItem) tea.Cmd
 		if err := relations.SetFollower(m.ctx, t.GID, item.value, !item.checked); err != nil {
 			return writeDoneMsg{err: err}
 		}
-		return relationToggledMsg{task: t, kind: pickFollowers}
+		return relationToggledMsg{task: t, of: followersOf(t)}
 	}
 }
 
@@ -107,10 +106,6 @@ func (m *Model) openProjects() tea.Cmd {
 }
 
 func (m *Model) showProjects(task readmodel.TaskSummary) {
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickProjects {
-		cursor = m.picker.cursor
-	}
 	in := map[string]bool{}
 	if m.detail.task != nil && m.detail.task.GID == task.GID {
 		task = m.detail.task.TaskSummary // freshest memberships
@@ -118,7 +113,7 @@ func (m *Model) showProjects(task readmodel.TaskSummary) {
 	for _, ms := range task.Memberships {
 		in[ms.ProjectGID] = true
 	}
-	p := &picker{kind: pickProjects, title: tExtraProjectsTitle.F(m.lang, truncateRunes(task.Name, 30)), task: task, cursor: cursor}
+	p := &picker{keepOpen: true, remade: projectsOf(task), title: tExtraProjectsTitle.F(m.lang, truncateRunes(task.Name, 30))}
 	for _, sc := range m.scopes {
 		if sc.kind != scopeProject {
 			continue
@@ -127,17 +122,15 @@ func (m *Model) showProjects(task readmodel.TaskSummary) {
 		if in[sc.project] {
 			mark = "[✓]"
 		}
-		p.items = append(p.items, pickerItem{label: mark + " " + sc.name, value: sc.project, checked: in[sc.project]})
+		item := pickerItem{label: mark + " " + sc.name, value: sc.project, checked: in[sc.project]}
+		item.act = func(m *Model) tea.Cmd { return m.toggleProject(task, item) }
+		p.items = append(p.items, item)
 	}
 	if len(p.items) == 0 {
 		m.status = tExtraNoProjects.In(m.lang)
 		return
 	}
-	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
-	if m.picker != nil && m.picker.kind == pickProjects {
-		p.carrySearch(m.picker)
-	}
-	m.picker = p
+	m.showAgain(p)
 }
 
 func (m *Model) toggleProject(t readmodel.TaskSummary, item pickerItem) tea.Cmd {
@@ -150,7 +143,7 @@ func (m *Model) toggleProject(t readmodel.TaskSummary, item pickerItem) tea.Cmd 
 		if err == nil {
 			t = d.TaskSummary
 		}
-		return relationToggledMsg{task: t, kind: pickProjects}
+		return relationToggledMsg{task: t, of: projectsOf(t)}
 	}
 }
 

@@ -106,7 +106,7 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 // item that did it at once would be one enter away (Issue #386).
 func TestDeletesAreAskedFirst(t *testing.T) {
 	t.Parallel()
-	doing := []string{"deleteTask", "deleteSection", "deleteTag", "deleteBrief", "deleteView", "deleteTime",
+	doing := []string{"deleteTask", "runBulkDelete", "deleteSection", "deleteTag", "deleteBrief", "deleteView", "deleteTime",
 		"deleteComment", "deleteAttachment", "clearDetached", "archive", "reset"}
 	unused := map[string]bool{}
 	for _, d := range doing {

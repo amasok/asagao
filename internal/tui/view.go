@@ -29,7 +29,7 @@ func (m *Model) View() tea.View {
 	v.ReportFocus = m.deps.LastInput != nil
 	// The mouse only while the chooser of what is shown is open (design-picker.md 3.1): a
 	// drag reorders its items. Elsewhere the terminal keeps its own selection of text.
-	if m.picker != nil && m.picker.kind == pickCardFields {
+	if m.picker != nil && m.picker.cards != nil {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
 	return v

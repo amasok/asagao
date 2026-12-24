@@ -124,7 +124,7 @@ func TestNewOptionNotOfferedWhenRefused(t *testing.T) {
 func TestProjectFieldsToggle(t *testing.T) {
 	h, _ := setupFieldHarness(t, store.CFEnum)
 	h.run(h.m.loadProjectFields("p1"))
-	if h.m.picker == nil || h.m.picker.kind != pickProjectFields || len(h.m.picker.items) != 2 {
+	if !h.titled(tProjectFieldsKeys) || len(h.m.picker.items) != 2 {
 		t.Fatalf("picker = %+v; status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("メモ")

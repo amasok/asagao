@@ -142,25 +142,38 @@ func (m *Model) openTagEditorFor(task readmodel.TaskSummary) tea.Cmd {
 }
 
 func (m *Model) showTagEditor(msg taskTagsMsg) {
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickTags {
-		cursor = m.picker.cursor // refresh in place after a toggle
-	}
-	p := &picker{kind: pickTags, title: tTagsTitle.F(m.lang, truncateRunes(msg.task.Name, 30)), task: msg.task, cursor: cursor}
+	p := &picker{keepOpen: true, remade: tagsOf(msg.task), title: tTagsTitle.F(m.lang, truncateRunes(msg.task.Name, 30))}
 	for _, tag := range msg.all {
 		mark := "[ ]"
 		if msg.has[tag.GID] {
 			mark = "[✓]"
 		}
-		p.items = append(p.items, pickerItem{label: mark + " #" + tag.Name, value: tag.GID, checked: msg.has[tag.GID]})
+		item := pickerItem{label: mark + " #" + tag.Name, value: tag.GID, checked: msg.has[tag.GID]}
+		item.act = func(m *Model) tea.Cmd { return m.toggleTag(msg.task, item) }
+		p.items = append(p.items, item)
 	}
-	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+", keep: true}) // (to make the tag looked for)
+	p.items = append(p.items, pickerItem{label: tTagNew.In(m.lang), value: "+", keep: true, act: func(m *Model) tea.Cmd { // (to make the tag looked for)
+		m.picker = nil
+		return m.startNewTag(msg.task)
+	}})
 	if m.act != nil {
-		p.items = append(p.items, pickerItem{label: tWinTagsEdit.In(m.lang), value: tagsManage})
+		p.items = append(p.items, pickerItem{label: tWinTagsEdit.In(m.lang), act: func(m *Model) tea.Cmd { // (their names and colors)
+			m.picker, m.act = nil, nil
+			return m.openTagManager()
+		}})
 	}
-	p.cursor = min(p.cursor, len(p.items)-1)
-	if m.picker != nil && m.picker.kind == pickTags {
-		p.carrySearch(m.picker)
+	m.showAgain(p)
+}
+
+// tagsOf tells the chooser of t's tags (remade).
+func tagsOf(t readmodel.TaskSummary) string { return "tags of " + t.GID }
+
+// showAgain shows p, with the cursor and the words typed of the chooser open when that is the
+// same one (remade), read again after one of its items was put on or off.
+func (m *Model) showAgain(p *picker) {
+	if old := m.picker; old.sameChooser(p.remade) {
+		p.cursor = clamp(old.cursor, 0, len(p.items)-1)
+		p.carrySearch(old)
 	}
 	m.picker = p
 }

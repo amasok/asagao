@@ -3,8 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -456,22 +454,13 @@ func (m *Model) pickGroupAxis() tea.Cmd {
 		m.status = tMoveNoTask.In(m.lang)
 		return nil
 	}
-	gs := slices.Clone(m.list.grouping)
-	p := &picker{kind: pickGroupAxis, title: tMoveAxisTitle.In(m.lang), axes: gs}
-	for i, g := range gs {
-		p.items = append(p.items, pickerItem{label: tMoveAxisLevel.F(m.lang, i+1, g.Label(m.lang)), value: strconv.Itoa(i)})
+	p := &picker{title: tMoveAxisTitle.In(m.lang)}
+	for i, g := range m.list.grouping { // (the axes as they were when m was pressed)
+		p.items = append(p.items, pickerItem{label: tMoveAxisLevel.F(m.lang, i+1, g.Label(m.lang)),
+			act: func(m *Model) tea.Cmd { return m.moveAlong(g) }})
 	}
 	m.picker = p
 	return nil
-}
-
-// groupAxisChosen opens the chooser of the axis chosen in p (pickGroupAxis).
-func (m *Model) groupAxisChosen(p *picker, item pickerItem) tea.Cmd {
-	i, err := strconv.Atoi(item.value)
-	if err != nil || i < 0 || i >= len(p.axes) {
-		return nil
-	}
-	return m.moveAlong(p.axes[i])
 }
 
 // openGroupValuePicker lets the user choose the group (an option of the field g, or 未設定)
@@ -488,9 +477,12 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		task, tasks = *t, nil
 	}
 	groups, bucket := projectGroups(m.lang, m.currentScope(), g, nil)
-	p := &picker{kind: pickGroupValue, title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30)), task: task, axis: g}
+	p := &picker{title: tFieldTitle.F(m.lang, g.Field.Name, truncateRunes(task.Name, 30))}
+	// g is the axis chosen (design 3.3), not necessarily the list's first
+	move := func(m *Model, to taskGroup) tea.Cmd { return m.moveToGroup(task, g, to) }
 	if tasks != nil {
 		p.setBulk(tasks, tBulkFieldTitle, m.lang, g.Field.Name)
+		move = func(m *Model, to taskGroup) tea.Cmd { return m.askGroup(p.bulk, g, to) }
 	}
 	current := -1
 	if tasks == nil {
@@ -500,41 +492,39 @@ func (m *Model) openGroupValuePicker(g grouping) tea.Cmd {
 		if !gr.Settable {
 			continue
 		}
-		item := pickerItem{label: gr.Name, value: gr.Key}
+		item := pickerItem{label: gr.Name, value: gr.Key, act: func(m *Model) tea.Cmd { return move(m, gr) }}
 		if i == current {
 			item.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, item)
-		p.groups = append(p.groups, gr)
 	}
 	m.picker = p
 	return nil
 }
 
-// groupValueChosen moves the tasks of p (pickGroupValue) to the group chosen: one task as
-// H / L moves its card, the marked ones after the confirmation.
-func (m *Model) groupValueChosen(p *picker, item pickerItem) tea.Cmd {
-	i := slices.IndexFunc(p.groups, func(g taskGroup) bool { return g.Key == item.value })
-	gr := p.axis // the axis chosen (design 3.3), not necessarily the list's first
-	if i >= 0 && gr.Kind == app.GroupByGitHubField {
-		if p.bulk == nil {
-			return m.moveCard(p.task, gr, p.groups[i])
-		}
-		f := readmodel.GitHubFieldValue{ID: gr.Field.GID, Name: gr.Field.Name}
-		return m.changeGitHubField(p.bulk, f, p.groups[i].Value, p.groups[i].Name, true, 0)
-	}
-	if i < 0 || gr.Kind != groupField {
+// moveToGroup moves t to the group to of axis, as H / L moves its card.
+func (m *Model) moveToGroup(t readmodel.TaskSummary, axis grouping, to taskGroup) tea.Cmd {
+	if axis.Kind != app.GroupByGitHubField && axis.Kind != groupField {
 		return nil
 	}
-	if p.bulk == nil {
-		return m.moveCard(p.task, gr, p.groups[i])
+	return m.moveCard(t, axis, to)
+}
+
+// askGroup confirms moving the marked tasks to the group to of axis.
+func (m *Model) askGroup(tasks []readmodel.TaskSummary, axis grouping, to taskGroup) tea.Cmd {
+	switch axis.Kind {
+	case app.GroupByGitHubField:
+		f := readmodel.GitHubFieldValue{ID: axis.Field.GID, Name: axis.Field.Name}
+		return m.changeGitHubField(tasks, f, to.Value, to.Name, true, 0)
+	case groupField:
+		var value any
+		if to.Value != "" {
+			value = to.Value
+		}
+		return m.askField(tasks, groupFieldView(axis), value, to.Name)
 	}
-	var value any
-	if v := p.groups[i].Value; v != "" {
-		value = v
-	}
-	return m.askField(p.bulk, groupFieldView(gr), value, p.groups[i].Name)
+	return nil
 }
 
 // groupFieldView is the field grouped by, as a field to set.

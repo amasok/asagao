@@ -127,7 +127,7 @@ func confirmsAsked() []struct {
 			m.confirmDeleteBrief()
 		}},
 		{"take a field off a project", func(m *Model) {
-			m.toggleProjectField(&picker{project: "p1"}, pickerItem{label: "[✓] 優先度", value: "f1", checked: true})
+			m.toggleProjectField("p1", pickerItem{label: "[✓] 優先度", value: "f1", checked: true})
 		}},
 		{"archive a local project", func(m *Model) { project(m, true); m.confirmArchive() }},
 		{"reset", func(m *Model) { m.showResetConfirm(0, 0, 0) }},

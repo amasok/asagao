@@ -191,7 +191,7 @@ func (h *harness) appendTo(name string) {
 func (h *harness) tagPicker() {
 	h.t.Helper()
 	h.run(h.m.openTagPicker())
-	if h.m.picker == nil || h.m.picker.kind != pickTag {
+	if h.m.picker == nil || !strings.HasPrefix(h.m.picker.title, tTagFilterTitle.In(h.m.lang)) {
 		h.t.Fatalf("no chooser of the tags: %q", h.m.status)
 	}
 }

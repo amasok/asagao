@@ -60,7 +60,7 @@ func TestDeskViewAttackColumnsNone(t *testing.T) {
 		t.Fatalf("columns %v %v (%q)", got, ok, h.m.status)
 	}
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser: %q", h.m.status)
 	}
 	h.pickLabel("期日") // toggles the due date off

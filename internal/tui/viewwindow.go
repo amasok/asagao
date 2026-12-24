@@ -361,7 +361,7 @@ func (m *Model) openViewFrame() tea.Cmd {
 
 // cardFieldsWindow reports whether the items shown are being chosen in the window of v.
 func (m *Model) cardFieldsWindow() bool {
-	return m.act != nil && m.act.show != nil && m.picker != nil && m.picker.kind == pickCardFields
+	return m.act != nil && m.act.show != nil && m.picker != nil && m.picker.cards != nil
 }
 
 // frameFocused reports whether the keys go to the frame.

@@ -19,7 +19,7 @@ func TestProjectFieldsPlanRefused(t *testing.T) {
 		}
 		h := projectHarness(t, st, nil)
 		h.run(h.m.loadProjectFields("p1"))
-		if h.m.picker != nil && h.m.picker.kind == pickProjectFields {
+		if h.m.picker.sameChooser(fieldsOf("p1")) {
 			t.Fatalf("refused %v: no field to offer, picker %+v", refused, h.m.picker)
 		}
 		plan, notFetched := strings.Contains(h.m.status, "無料プラン"), strings.Contains(h.m.status, "まだ取得されていません")

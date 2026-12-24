@@ -131,7 +131,7 @@ func TestDeskCardFieldsDueOnly(t *testing.T) {
 		t.Fatalf("shown %v", got)
 	}
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser: %q", h.m.status)
 	}
 	var values []string
