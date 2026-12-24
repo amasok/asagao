@@ -8,7 +8,8 @@ import (
 )
 
 // Reading what a running TUI is doing, and asking it to end when nothing would be lost
-// (Issues #368, #369, openspec/changes/tui-quit design.md): the requests status and quit.
+// (Issues #368, #369, openspec/changes/archive/2026-12-24-tui-quit design.md): the requests
+// status and quit.
 // The requests info and open, and their answers, are as before them: a TUI and a caller of
 // different versions still reach each other.
 

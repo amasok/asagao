@@ -23,5 +23,5 @@
 - [x] 2.5 `internal/cli/open.go` の `openList`・`writeOpenList`・`openCmd` の説明。`internal/cli/quit.go` (新規): `quitCmd`・`runQuit`・頼み直し・結果の文と終了コード。`root.go` に足す
 - [x] 2.6 文書: design.md 5 章の表 (`docs/cli.md`・`docs/tui.md` と `docs/en/` を同じコミットで)
 - [x] 2.7 テスト: design.md 6 章 (1〜7)
-- [ ] 2.8 セキュリティの観点を入れたレビュー (ソケットの入力・同時実行・書いた中身が出ないこと)
-- [ ] 2.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive tui-quit -y`)。`tui-navigation` の `## Purpose` に外から終わらせることを足し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 2.8 セキュリティの観点を入れたレビュー (ソケットの入力・同時実行・書いた中身が出ないこと)
+- [x] 2.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive tui-quit -y`)。`tui-navigation` の `## Purpose` に外から終わらせることを足し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする

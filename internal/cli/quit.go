@@ -12,8 +12,8 @@ import (
 	"github.com/amasok/asagao/internal/webctl"
 )
 
-// asagao quit (Issue #368, openspec/changes/tui-quit design.md 2 章): asks a running TUI to
-// end, as the user's q does, when nothing would be lost, and returns once its process ended.
+// asagao quit (Issue #368, openspec/changes/archive/2026-12-24-tui-quit design.md 2 章): asks a
+// running TUI to end, as the user's q does, when nothing would be lost, and returns once its process ended.
 // The exit codes are asagao open's: 0 it ended, 1 the arguments, 2 it was kept (or still
 // ends), 3 no TUI to end.
 

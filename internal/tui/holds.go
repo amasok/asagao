@@ -7,8 +7,8 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// What the user would lose, in one table (Issues #368, #369, openspec/changes/tui-quit
-// design-state.md 1 章): asagao open asks whether moving to another place loses something
+// What the user would lose, in one table (Issues #368, #369,
+// openspec/changes/archive/2026-12-24-tui-quit design-state.md 1 章): asagao open asks whether moving to another place loses something
 // (composing), asagao quit whether ending does (unsaved). A field added to Model must be
 // sorted into it, or said not to matter: TestHoldsSortEveryField fails until it is.
 

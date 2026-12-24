@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Ending asagao from outside (Issues #368, #369, openspec/changes/tui-quit design-state.md
-// 2 and 3 章): Closing is the program's model. It has the Model inside, counts the commands
+// Ending asagao from outside (Issues #368, #369,
+// openspec/changes/archive/2026-12-24-tui-quit design-state.md 2 and 3 章): Closing is the program's model. It has the Model inside, counts the commands
 // under way, and ends as q does when another process asks and nothing would be lost.
 //
 // Every command counts, from when it is returned until its result was handled by Update (a
