@@ -152,6 +152,12 @@ func TestPullOnlyEveryWriteToolSendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat := addChatTurn(t, wire.UseCases(r.st), "", app.AskScopeTask, "1002", "どうする？", applyAnswer)
+	// A store with a record refuses, in a test, a write that names no writer, as every store
+	// does in asagao itself (approval.ErrNoWriter, Issue #385): every tool that writes, called
+	// below, says who calls.
+	r.st.SetAudit(audit.New("mcp", func() (settings.AuditConfig, error) {
+		return settings.AuditConfig{File: filepath.Join(dir, "audit.log")}, nil
+	}))
 	cs := connectAsEn(t, r.s, "claude-code")
 
 	called := map[string]bool{}

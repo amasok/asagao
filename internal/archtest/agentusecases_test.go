@@ -17,8 +17,10 @@ import (
 // UseCases.
 
 // personUseCases are the files that may name each method of app.UseCases (called or not),
-// besides internal/app.
+// besides internal/app; and the call of an agent, which one place fills in with who calls
+// and --require-confirm.
 var personUseCases = map[string][]string{
+	"AgentCall": {"internal/mcpserver/desk.go"},
 	"ForTUI":    {"internal/cli/tui.go"},
 	"ForDryRun": {"internal/cli/dryrun.go"},
 	"WithDesk": {"internal/cli/root.go", "internal/cli/desk_github.go",
@@ -54,6 +56,81 @@ func personUseCaseUses(fset *token.FileSet, f *ast.File, pkg, rel string) []stri
 	return bad
 }
 
+// tuiWriters are the packages that may say that the user at the TUI writes (audit.Who of
+// desk.ByTUI): the only writer the store lets write without a decision on approvals.
+var tuiWriters = []string{"internal/tui", "scripts/demodata"}
+
+// freshContexts are the files of the entry points and the use cases that may start from an
+// empty context (context.Background, TODO). A write with one names no writer, which the
+// store refuses in asagao but not in every test (approval.ErrNoWriter): a new file here
+// must not write tasks, comments or the outbox with it, or must put the writer in it.
+var freshContexts = []string{
+	"internal/cli/audit.go",      // startAudit, which puts the writer
+	"internal/cli/errjson.go",    // the root of every command, before startAudit
+	"internal/cli/agentwatch.go", // the watcher's own row
+	"internal/mcpserver/watch.go",
+	"internal/tui/outwindow.go",  // the command that copies a text
+	"internal/webui/register.go", // the servers' shutdown
+	"internal/webui/server.go",
+}
+
+// entryPoints are the packages freshContexts is about.
+var entryPoints = []string{"internal/app", "internal/cli", "internal/mcpserver", "internal/tui", "internal/webui", "internal/chromehost"}
+
+// writerUses are the contexts in f that name no writer, or the TUI's, where they may not.
+func writerUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
+	var bad []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && id.Name == "context" && (x.Sel.Name == "Background" || x.Sel.Name == "TODO") &&
+				slices.Contains(entryPoints, pkg) && !slices.Contains(freshContexts, rel) {
+				bad = append(bad, fset.Position(x.Pos()).String()+": context."+x.Sel.Name+" names no writer (see freshContexts)")
+			}
+		case *ast.CompositeLit:
+			sel, ok := x.Type.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Who" || slices.Contains(tuiWriters, pkg) {
+				return true
+			}
+			ast.Inspect(x, func(n ast.Node) bool {
+				lit, isLit := n.(*ast.BasicLit)
+				id, isID := n.(*ast.Ident)
+				if (isLit && lit.Value == `"tui"`) || (isID && id.Name == "ByTUI") {
+					bad = append(bad, fset.Position(n.Pos()).String()+": a Who of the TUI outside "+strings.Join(tuiWriters, ", "))
+				}
+				return true
+			})
+		}
+		return true
+	})
+	return bad
+}
+
+// The check finds a context without a writer and the TUI's writer, where they may not be.
+func TestWriterUsesFind(t *testing.T) {
+	src := `package x
+var a = context.Background()
+var b = context.TODO()
+var c = audit.WithWho(ctx, audit.Who{By: desk.ByTUI})
+var d = audit.Who{By: "tui"}
+var e = audit.Who{By: by}`
+	for _, c := range []struct {
+		pkg, file string
+		want      int
+	}{
+		{"internal/mcpserver", "x.go", 4}, {"internal/mcpserver", "watch.go", 2}, {"internal/tui", "x.go", 2}, {"internal/sync", "x.go", 2},
+	} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "x.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := writerUses(fset, f, c.pkg, c.pkg+"/"+c.file); len(got) != c.want {
+			t.Errorf("%s/%s: %v, want %d", c.pkg, c.file, got, c.want)
+		}
+	}
+}
+
 func TestPersonUseCasesCallers(t *testing.T) {
 	g := loadModule(t)
 	var bad []string
@@ -66,11 +143,12 @@ func TestPersonUseCasesCallers(t *testing.T) {
 				t.Fatal(err)
 			}
 			bad = append(bad, personUseCaseUses(fset, f, path, path+"/"+name)...)
+			bad = append(bad, writerUses(fset, f, path, path+"/"+name)...)
 		}
 	}
 	sort.Strings(bad)
 	if len(bad) > 0 {
-		t.Errorf("use cases that write as a person or without a confirm token, where they may not be taken:\n\t%s", strings.Join(bad, "\n\t"))
+		t.Errorf("writes as a person, without a writer or without a confirm token, where they may not be:\n\t%s", strings.Join(bad, "\n\t"))
 	}
 }
 
@@ -88,8 +166,9 @@ func (s *Server) a(ctx context.Context) {
 		pkg, file string
 		want      int
 	}{
-		{"internal/mcpserver", "x.go", 5}, {"internal/webui", "x.go", 3}, {"internal/app", "x.go", 0},
-		{"internal/cli", "tui.go", 2}, {"internal/cli", "dryrun.go", 2}, {"internal/cli", "root.go", 2},
+		{"internal/mcpserver", "x.go", 7}, {"internal/mcpserver", "desk.go", 5}, {"internal/webui", "x.go", 5},
+		{"internal/app", "x.go", 0},
+		{"internal/cli", "tui.go", 4}, {"internal/cli", "dryrun.go", 4}, {"internal/cli", "root.go", 4},
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, "x.go", src, 0)
