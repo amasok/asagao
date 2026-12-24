@@ -765,6 +765,9 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	}
 	out := s.written(ctx, r, in.GID)
 	if linkErr != nil {
+		if out.Note != "" { // what became of the rest: not sent yet, part of it discarded
+			return nil, WriteOutput{}, i18n.Errorf(tErrLinksOnlyFailedAnd, out.Note, linkErr)
+		}
 		return nil, WriteOutput{}, i18n.Errorf(tErrLinksOnlyFailed, linkErr)
 	}
 	if !linkEdit.Empty() {

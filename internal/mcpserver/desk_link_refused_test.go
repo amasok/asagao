@@ -98,7 +98,7 @@ func TestUpdateTaskLinkFailsAfterTheRest(t *testing.T) {
 		BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`)
 	cs := connectAsEn(t, deskServer(t, st), "test")
 	msg := wantError(t, cs, "update_task", map[string]any{"gid": "t1", "name": "新しい名前", "add_local_projects": []string{p}},
-		"the other changes were made", "disk trouble")
+		"the other changes were taken (do not give them again; ", "on the next sync", "disk trouble")
 	if strings.Count(msg, "disk trouble") != 1 {
 		t.Errorf("error = %q", msg)
 	}

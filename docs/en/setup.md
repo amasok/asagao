@@ -246,7 +246,7 @@ There are three kinds of lines (`event`).
 | `note` | More about it (`changes_cut`, ...) |
 | `verified` | A change whose send was uncertain was found sent by the next sync |
 
-Tokens, HTTP headers, URL queries and the body of `asagao api` are never written; token forms in an error's text are replaced with `[redacted]`. Control characters and characters that change the text direction are written as `\uXXXX`, so `cat` or `tail -f` cannot drive the terminal.
+Tokens, HTTP headers, URL queries and the body of `asagao api` are never written; token forms in an error's text are replaced with `[redacted]`. Control characters, characters that change the text direction and invisible tag characters are written as `\uXXXX`, so `cat` or `tail -f` cannot drive the terminal.
 
 ### Reading it with jq
 
