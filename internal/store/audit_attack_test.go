@@ -305,12 +305,13 @@ func TestAuditAttackOtherWritesAreRecorded(t *testing.T) {
 	}
 }
 
-// A huge value (a 3 MB note) makes a line within the cap, still one JSON line.
+// A huge value (a 3 MB note, with the longest name) makes a line within the cap, still one
+// JSON line.
 func TestAuditAttackHugeValuesStayWithinTheLine(t *testing.T) {
 	s, path, _ := auditStoreAt(t)
 	ctx := asTUI(context.Background())
-	huge := strings.Repeat("あ", 1<<20)
-	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"notes": huge, "name": huge}, testNow))
+	huge, name := strings.Repeat("あ", 1<<20), strings.Repeat("あ", 1024)
+	must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"notes": huge, "name": name}, testNow))
 	raw := rawAudit(t, path)
 	if len(raw) > audit.MaxLine {
 		t.Fatalf("line is %d bytes (max %d)", len(raw), audit.MaxLine)
