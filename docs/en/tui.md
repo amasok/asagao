@@ -162,6 +162,8 @@ When it ended at a request from outside, the terminal says so in one line, back 
 Ended at a request from outside (asagao quit)
 ```
 
+Keys typed right after it ended go to the shell, not to the TUI.
+
 ### The socket and its safety
 
 - The TUI puts its socket (0600) in a folder only the user may use (`~/.local/state/asagao/tui/`, 0700), and takes requests only from the same OS user's processes. A TUI of other data (an asagao of another `XDG_DATA_HOME`) is not handed anything.
