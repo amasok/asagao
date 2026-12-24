@@ -334,7 +334,10 @@ func upsertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 			if m.Project == nil {
 				continue
 			}
-			if err := tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", m.Project.GID).Scan(&tagWS); err == nil && tagWS != "" {
+			if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", m.Project.GID), &tagWS); err != nil {
+				return err
+			}
+			if tagWS != "" {
 				break
 			}
 		}

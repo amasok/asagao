@@ -105,11 +105,17 @@ func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, s
 		if conflict == nil {
 			conflict = map[string]any{}
 		}
-		if op, err := getOpTx(ctx, tx, id); err == nil {
-			if p, err := outbox.PayloadOf[outbox.GitHubSetField](*op); err == nil {
-				// one line: it is shown in a row of the outbox
-				conflict["display"] = strings.Join(strings.Fields(githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])), " ")
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if p, err := outbox.PayloadOf[outbox.GitHubSetField](*op); err == nil {
+			display, err := githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])
+			if err != nil {
+				return err
 			}
+			// one line: it is shown in a row of the outbox
+			conflict["display"] = strings.Join(strings.Fields(display), " ")
 		}
 		b, err := json.Marshal(conflict)
 		if err != nil {
@@ -122,35 +128,36 @@ func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, s
 
 // githubValueDisplayTx is value v of field of project as shown: the name of the option or
 // iteration it is (by the definition kept), else v itself ("" for none).
-func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string, v any) string {
+func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string, v any) (string, error) {
 	if v == nil {
-		return ""
+		return "", nil
 	}
 	var raw string
-	if err := tx.QueryRowContext(ctx, "SELECT fields FROM gh_projects WHERE id = ? AND id <> ''", project).Scan(&raw); err == nil {
-		var fields []ghmodel.ProjectField
-		if termsafe.Unmarshal([]byte(raw), &fields) == nil {
-			for _, f := range fields {
-				if f.ID != field {
-					continue
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT fields FROM gh_projects WHERE id = ? AND id <> ''", project), &raw); err != nil {
+		return "", err
+	}
+	var fields []ghmodel.ProjectField
+	if termsafe.Unmarshal([]byte(raw), &fields) == nil { // ("" does not read: none)
+		for _, f := range fields {
+			if f.ID != field {
+				continue
+			}
+			for _, o := range f.Options {
+				if o.ID == v {
+					return o.Name, nil
 				}
-				for _, o := range f.Options {
-					if o.ID == v {
-						return o.Name
-					}
-				}
-				for _, it := range f.Iterations {
-					if it.ID == v {
-						return it.Title
-					}
+			}
+			for _, it := range f.Iterations {
+				if it.ID == v {
+					return it.Title, nil
 				}
 			}
 		}
 	}
 	if n, ok := v.(float64); ok {
-		return strconv.FormatFloat(n, 'f', -1, 64)
+		return strconv.FormatFloat(n, 'f', -1, 64), nil
 	}
-	return termsafe.String(fmt.Sprint(v))
+	return termsafe.String(fmt.Sprint(v)), nil
 }
 
 // MarkGitHubOpFailed records why GitHub refused entry id.

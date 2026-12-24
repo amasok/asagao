@@ -278,6 +278,16 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return nil
 }
 
+// scanIfAny scans row into dest. No row is no error, and leaves dest as it is; anything
+// else that stops the read is one, so that what could not be read is not taken for what is
+// not there (Issue #384; archtest, TestStoreReadErrorsAreKept).
+func scanIfAny(row *sql.Row, dest ...any) error {
+	if err := row.Scan(dest...); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
+}
+
 // SyncState is a small key/value table for sync bookkeeping (last sync times, sync tokens).
 func (s *Store) SyncState(ctx context.Context, key string) (string, error) {
 	var v string

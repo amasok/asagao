@@ -171,8 +171,12 @@ func planSendFields(ctx context.Context, q dbQuerier, send []readmodel.DeskTaskR
 			case !optionsUsable(*d, v):
 				drop(r, d, desk.DroppedOptionGone)
 			default:
+				display, err := valueDisplay(ctx, q, *d, v)
+				if err != nil {
+					return p, err
+				}
 				p.values[t.GID] = append(p.values[t.GID], sendValue{field: r.FieldGID, name: d.Name, text: d.Type == CFText, value: v,
-					display: valueDisplay(ctx, q, *d, v), api: CustomFieldAPIValue(d.Type, v)})
+					display: display, api: CustomFieldAPIValue(d.Type, v)})
 			}
 		}
 		if prj := p.project[t.GID]; prj != "" {
@@ -181,7 +185,9 @@ func planSendFields(ctx context.Context, q dbQuerier, send []readmodel.DeskTaskR
 				continue
 			}
 			var name string
-			_ = q.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", prj).Scan(&name)
+			if err := scanIfAny(q.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", prj), &name); err != nil {
+				return p, err
+			}
 			p.subProj = append(p.subProj, readmodel.DeskSubtaskProject{TaskGID: t.GID, TaskName: t.Name, ProjectGID: prj, ProjectName: name})
 		}
 	}

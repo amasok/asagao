@@ -301,10 +301,16 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 	scope, account := "", ""
 	if op.Place == outbox.PlaceGitHub {
 		scope = outbox.PlaceGitHub
-		account = githubViewerLoginTx(ctx, tx)
+		if account, err = githubViewerLoginTx(ctx, tx); err != nil {
+			return err
+		}
 	} else {
-		scope = approvalScopeTx(ctx, tx, op)
-		_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&account)
+		if scope, err = approvalScopeTx(ctx, tx, op); err != nil {
+			return err
+		}
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID), &account); err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account, rationale, building, lane)
 		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account,
@@ -335,20 +341,25 @@ func decodeRationale(s string) string {
 // approvalScopeTx is the Asana workspace of what op (an approval's first entry) changes:
 // its task's, its project's or its section's project's, else the first workspace of the
 // cache (one workspace: the only one).
-func approvalScopeTx(ctx context.Context, tx *sql.Tx, op *Op) string {
-	if ws, err := taskWorkspace(ctx, tx, op.TaskGID); err == nil && ws != "" {
-		return ws
+func approvalScopeTx(ctx context.Context, tx *sql.Tx, op *Op) (string, error) {
+	ws, err := taskWorkspace(ctx, tx, op.TaskGID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return "", err
 	}
-	var ws string
-	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(
+	if ws != "" {
+		return ws, nil
+	}
+	if err := scanIfAny(tx.QueryRowContext(ctx, `SELECT COALESCE(
 		(SELECT workspace_gid FROM projects WHERE gid = ?1 AND workspace_gid <> ''),
 		(SELECT p.workspace_gid FROM sections s JOIN projects p ON p.gid = s.project_gid WHERE s.gid = ?1 AND p.workspace_gid <> ''),
-		'')`, op.TaskGID).Scan(&ws)
-	if ws != "" {
-		return ws
+		'')`, op.TaskGID), &ws); err != nil {
+		return "", err
 	}
-	_ = tx.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1").Scan(&ws)
-	return ws
+	if ws != "" {
+		return ws, nil
+	}
+	err = scanIfAny(tx.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1"), &ws)
+	return ws, err
 }
 
 // finishQueueTx writes the summary and the fingerprint of approval id again, from the
@@ -377,34 +388,41 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summaryOfOps(ctx, tx, ops), fp, id)
+	summary, err := summaryOfOps(ctx, tx, ops)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summary, fp, id)
 	return err
 }
 
 // summaryOfOps is the summary of an approval whose entries are ops (in order): the fields
 // they change, the first name there is of what they change, and how many targets there are
 // besides the first (design-batch.md 4 章); never the reason.
-func summaryOfOps(ctx context.Context, q dbQuerier, ops []Op) string {
+func summaryOfOps(ctx context.Context, q dbQuerier, ops []Op) (string, error) {
 	var fields, targets []string
 	name := ""
 	for _, op := range ops {
 		if name == "" {
-			name = targetName(ctx, q, op)
+			var err error
+			if name, err = targetName(ctx, q, op); err != nil {
+				return "", err
+			}
 		}
 		if !slices.Contains(targets, op.TaskGID) {
 			targets = append(targets, op.TaskGID)
 		}
 		fields = append(fields, approval.SummaryWords(op)...)
 	}
-	return approval.SummaryOf(name, max(0, len(targets)-1), fields)
+	return approval.SummaryOf(name, max(0, len(targets)-1), fields), nil
 }
 
 // targetName is the name of what op changes, as the outbox list shows it ("" if unknown).
-func targetName(ctx context.Context, q dbQuerier, op Op) string {
+func targetName(ctx context.Context, q dbQuerier, op Op) (string, error) {
 	var name sql.NullString
-	_ = q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
-		(SELECT name FROM projects WHERE gid = ?1))`, op.TaskGID).Scan(&name)
-	return name.String
+	err := scanIfAny(q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
+		(SELECT name FROM projects WHERE gid = ?1))`, op.TaskGID), &name)
+	return name.String, err
 }
 
 // SealApproval closes approval id once its call ended: nothing more is added to it, and

@@ -207,7 +207,9 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 			return err
 		}
 		var name string
-		_ = tx.QueryRowContext(ctx, "SELECT name FROM sections WHERE gid = ?", move.Section).Scan(&name)
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM sections WHERE gid = ?", move.Section), &name); err != nil {
+			return err
+		}
 		op.Kind, op.TaskGID, op.State, op.LastError = OpMoveTask, real, OpPending, ""
 		if err := outbox.SetPayload(op, outbox.MoveTask{Project: move.Project, Section: move.Section, SectionName: name}); err != nil {
 			return err

@@ -99,10 +99,10 @@ func finishPull(b *readmodel.PullSummary, none, missing bool, reviews, requests 
 
 // githubViewerLoginTx is the GitHub login kept, read in tx ("" when there is none): the
 // account of an approval of GitHub's changes (approvals.go, Issue #246).
-func githubViewerLoginTx(ctx context.Context, tx *sql.Tx) string {
+func githubViewerLoginTx(ctx context.Context, tx *sql.Tx) (string, error) {
 	var v string
-	_ = tx.QueryRowContext(ctx, "SELECT value FROM gh_state WHERE key = ?", keyGHViewerLogin).Scan(&v)
-	return v
+	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM gh_state WHERE key = ?", keyGHViewerLogin), &v)
+	return v, err
 }
 
 func (s *Store) viewerLogin(ctx context.Context) (string, error) {

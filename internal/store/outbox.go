@@ -369,7 +369,9 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 		return err
 	}
 	var parent string
-	_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid).Scan(&parent)
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid), &parent); err != nil {
+		return err
+	}
 	if err := dropQueuedWhere(ctx, tx, "task_gid = ?", gid); err != nil {
 		return err
 	}

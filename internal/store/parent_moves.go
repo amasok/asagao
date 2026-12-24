@@ -182,13 +182,20 @@ func (s *Store) UnsentMovesOut(ctx context.Context, id int64, gid string) (readm
 	if err != nil {
 		return moves, err
 	}
-	named := func(gids []string) (tasks []readmodel.TaskName) {
-		for _, g := range gids {
-			tasks = append(tasks, readmodel.TaskName{GID: g, Name: taskLabel(ctx, s.db, g)})
+	var named readmodel.MovesOut
+	for _, l := range []struct {
+		gids  []string
+		tasks *[]readmodel.TaskName
+	}{{out, &named.Out}, {unsure, &named.Unsure}, {back, &named.Back}} {
+		for _, g := range l.gids {
+			name, err := taskLabel(ctx, s.db, g)
+			if err != nil {
+				return moves, err
+			}
+			*l.tasks = append(*l.tasks, readmodel.TaskName{GID: g, Name: name})
 		}
-		return tasks
 	}
-	return readmodel.MovesOut{Out: named(out), Unsure: named(unsure), Back: named(back)}, nil
+	return named, nil
 }
 
 func deleteCheckKey(id int64, subtask string) string {
@@ -234,11 +241,11 @@ func (s *Store) WithdrawDelete(ctx context.Context, id int64, subtask string) ([
 	return out, err
 }
 
-func taskLabel(ctx context.Context, q dbQuerier, gid string) string {
-	if name := taskName(ctx, q, gid); name != "" {
-		return name
+func taskLabel(ctx context.Context, q dbQuerier, gid string) (string, error) {
+	if name, err := taskName(ctx, q, gid); err != nil || name != "" {
+		return name, err
 	}
-	return gid
+	return gid, nil
 }
 
 // dropSetParent drops set_parent entry op, undoing its change (discardOpTx). A task whose
@@ -271,7 +278,11 @@ func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 		if err != nil {
 			return err
 		}
-		pulled = taskCacheStr(ctx, tx, op.TaskGID, "parent_gid") != gave
+		now, err := taskCacheStr(ctx, tx, op.TaskGID, "parent_gid")
+		if err != nil {
+			return err
+		}
+		pulled = now != gave
 	}
 	if !pulled {
 		if err := undoers[OpSetParent](ctx, tx, op); err != nil {
@@ -305,7 +316,11 @@ func dropSetParent(ctx context.Context, tx *sql.Tx, op *Op) error {
 				return err
 			}
 			if back.in {
-				if err := withdrawDelete(ctx, tx, &d, taskLabel(ctx, tx, g)); err != nil {
+				name, err := taskLabel(ctx, tx, g)
+				if err != nil {
+					return err
+				}
+				if err := withdrawDelete(ctx, tx, &d, name); err != nil {
 					return err
 				}
 				break
@@ -397,7 +412,11 @@ func setParentSent(ctx context.Context, tx *sql.Tx, op *Op) error {
 			return err
 		}
 	}
-	if taskCacheStr(ctx, tx, op.TaskGID, "parent_gid") != shown {
+	cached, err := taskCacheStr(ctx, tx, op.TaskGID, "parent_gid")
+	if err != nil {
+		return err
+	}
+	if cached != shown {
 		if err := setParent(ctx, tx, op.TaskGID, shown); err != nil {
 			return err
 		}

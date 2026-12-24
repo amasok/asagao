@@ -419,7 +419,11 @@ func summarizeApprovalTx(ctx context.Context, tx *sql.Tx, id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summaryOfOps(ctx, tx, ops), fp, id)
+	summary, err := summaryOfOps(ctx, tx, ops)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summary, fp, id)
 	return err
 }
 

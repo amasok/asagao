@@ -160,7 +160,9 @@ func deskTaskFields(ctx context.Context, q dbQuerier, t readmodel.DeskTaskRow, s
 		}
 		display := r.Display
 		if has && optionsUsable(d, v) { // the options' and people's names now (renamed in Asana)
-			display = valueDisplay(ctx, q, d, v)
+			if display, err = valueDisplay(ctx, q, d, v); err != nil {
+				return nil, nil, err
+			}
 		}
 		view := d.view(v, display, important[g])
 		if has && !optionsUsable(d, v) { // shown as written, not a choice any more
@@ -650,7 +652,7 @@ func (w *deskWrite) checkField(usable []string, fieldGID string, value any, has 
 			}
 		}
 	}
-	return valueDisplay(w.ctx, w.tx, d, value), nil
+	return valueDisplay(w.ctx, w.tx, d, value)
 }
 
 // fieldChanged records a change of task t's field values: the task changed, by whom.

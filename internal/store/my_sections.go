@@ -106,7 +106,9 @@ func (s *Store) MoveMySectionLocal(ctx context.Context, gid, sectionGID string, 
 		if err != nil {
 			return notFound(err, "task "+gid)
 		}
-		_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&me)
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID), &me); err != nil {
+			return err
+		}
 		if me == "" || assignee != me {
 			return ErrNotMine
 		}
@@ -154,7 +156,9 @@ func upsertAssigneeSection(ctx context.Context, tx *sql.Tx, t model.Task, worksp
 		return err
 	}
 	var me string
-	_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&me)
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID), &me); err != nil {
+		return err
+	}
 	if gid != "" && workspace != "" && t.Assignee != nil && t.Assignee.GID == me {
 		// A section of my list only known from the task (its name, if the list was not read).
 		if _, err := tx.ExecContext(ctx, `INSERT INTO my_task_sections(gid, workspace_gid, name, position) VALUES(?, ?, ?, 1 << 30)

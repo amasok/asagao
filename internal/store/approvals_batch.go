@@ -256,7 +256,11 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 				take(r)
 				continue
 			}
-			addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: r.TaskGID, Name: targetName(ctx, tx, r),
+			name, err := targetName(ctx, tx, r)
+			if err != nil {
+				return nil, nil, err
+			}
+			addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: r.TaskGID, Name: name,
 				Op: string(r.Kind), ApprovalID: r.ApprovalID, Seq: r.ApprovalSeq})
 			if r.Kind == OpCreateTask && gid.IsLocal(r.TaskGID) && !seen[r.TaskGID] {
 				seen[r.TaskGID] = true
@@ -276,7 +280,9 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 			}
 			if n == 0 {
 				var name sql.NullString
-				_ = tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", sub).Scan(&name)
+				if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", sub), &name); err != nil {
+					return nil, nil, err
+				}
 				addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideLocalTask, GID: sub, Name: name.String})
 			}
 			if !seen[sub] {
