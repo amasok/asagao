@@ -39,7 +39,7 @@ Asana のタブ (app.asana.com)
 | `side` | `nav.SidebarCollapsibleSection` のうち、`a[href*="/project/"]` を 1 つ以上含むものがちょうど 1 つ | その直後 |
 
 - ④ は、詳細の作りが変わってコメント欄 (Asana に送られる入力欄) との位置関係が分からなくなったときに、置かないためのもの。
-- `side` の nav の組は複数ありうる (お気に入りなど)。2 つ以上が当たれば置かない。実機で段 2 に確かめる (9 章)。
+- `side` の nav の組は複数ありうる (お気に入りなど)。2 つ以上が当たれば置かない。実機で段 2 に確かめる (design-check.md)。
 - 「見えている」は `getClientRects().length > 0`。
 - 明暗は、クラス名ではなく、置く所の親の `getComputedStyle(…).color` の明るさで決める (文字が明るければ暗い画面)。`body` のクラス `DesignTokenThemeSelectors-theme--…` は、変わったことに気づくために見張るだけ。名前が変わっても、次に枠を置くときに合う。
 
@@ -48,7 +48,7 @@ Asana のタブ (app.asana.com)
 1. 起動したら service worker に `inline` を送り、出してよい場所の一覧 (`show`) をもらう。答えが無ければ何も置かない。
 2. `MutationObserver` (`document.body` の `childList`・`subtree` と、`body` の `class`) で見張る。知らせはまとめ、200 ミリ秒に 1 回だけ調べる。初めに「枠がまだ正しい所にあるか」を見て、あれば終わる (ふだんの重さは、つながっているかを見る 1 回だけ)。
 3. 枠が無ければ 2.1 で探して置く。目印が欠けたら、置いてある枠も外す。
-4. **置き直しのけんかを避ける。** Asana が枠を消し続けるときのために、同じ `location.href` のまま 10 秒に 5 回置き直したら、`href` が変わるまで諦める。
+4. **置き直しのけんかを避ける。** 同じ `location.href` のまま、10 秒に 5 回か、合わせて 20 回置き直したら、`href` が変わるまで諦める。
 5. 置けている場所の一覧が変わるたびに `placed` を送る。パネルの案内 (design-view.md 4 章) に使う。
 6. 自分が置いたもの (枠と、段 4 の印) のほかは、足さず、動かさず、書き換えない。
 7. 拡張を読み込み直すと、開いているページの古い `inline.js` は `chrome.runtime` を呼べなくなる。気づいたら (`chrome.runtime?.id` が無い、送信が例外になる)、枠と印を外して見張りを止める。新しい `inline.js` は、そのページを読み込み直すまで入らない (入れるには `scripting` の権限が要るので、足さない)。パネルが案内する。
@@ -57,9 +57,10 @@ Asana のタブ (app.asana.com)
 
 ### 2.3 受信トレイの URL
 
-調べた結果: `pages.js` は設定と初めの画面で、URL は読んでいない。URL は `lib.js` の `pageURL` が `?` と `#` を落として受け口に渡し、`internal/domain/commitref/url.go` の `TaskGIDFromURL` が読む。**`/1/<ws>/inbox/<i>/item/<t>/story/<s>` は今は読めず、「決まらないページ」になる。** ほかの 2 つの形 (`/project/<p>/task/<t>`、`/list`・`/board`) は読める。
+調べた結果: `pages.js` は設定と初めの画面で、URL は読んでいない。URL は `lib.js` の `pageURL` が `?` と `#` を落として受け口に渡し、`internal/domain/commitref/url.go` の `TaskGIDFromURL` が読む。**`/1/<ws>/inbox/<i>/item/<t>/story/<s>` は今は読めず、「決まらないページ」になる。** ほかの 2 つの形 (`/project/<p>/task/<t>`、`/list`・`/board`) は読める。発言の URL (`…/task/<t>/comment/<c>`) も読めない。
 
-- `url.go` の「全体がタスクの URL か」の式 (`taskURLFullRE`) にだけ、`1/<数字>/inbox/<数字>/item/<数字>(/story/<数字>)?` を足す。コミットや PR の文から拾う式 (`taskURLRE`、`pull.go`) には足さない (受信トレイの URL は書いた人にしか開けず、拾う意味が無い)。
+- `url.go` の「全体がタスクの URL か」の式 (`taskURLFullRE`) にだけ、`1/<数字>/inbox/<数字>/item/<数字>(/story/<数字>)?` と、タスクの後ろの `/comment/<数字>` を足す。コミットや PR の文から拾う式 (`taskURLRE`、`pull.go`) には足さない (受信トレイの URL は書いた人にしか開けず、拾う意味が無い)。
+- **`lib.js` の `showsTask` にも同じ形を足す。** 食い違うと、受信トレイで開いているタスクを「あなたの番」の「開く」で押したとき、同じタスクなのにページを読み込み直し、Asana に書きかけの文を失わせる。
 - `TaskGIDFromURL` は CLI・MCP の引数にも使うので、そこでも同じ URL を渡せるようになる。
 - `item` がタスクでない知らせ (プロジェクトの更新など) もありうる。そのときは、この PC に無い番号になるだけで、詳細の目印も無いので枠は出ない。パネルには「まだ同期していません」が出て、押しても「見つからない」で終わる。害が無いので分けない。
 
@@ -80,6 +81,7 @@ Asana のタブ (app.asana.com)
 
 **content script に渡さないもの**: 名前・文・書き手・時刻・エラーの種類・「隠している」かどうか (隠すと `show` が空になるだけ)。段 4 の印だけが例外で、件数が渡る。
 
+- タブへの知らせは `tabs.sendMessage(…, {frameId: 0})` で送る (付けないと、枠にも届く)。
 - `window.postMessage` は使わない。高さも service worker を通す。`postMessage` だと、ページのプログラムにも届き、`event.origin` から拡張の ID が出るおそれがあるため。
 - 明暗と場所は枠の `src` の `#` で渡す。ページが書き換えても、色と、どの欄の形かが変わるだけで、出るのはそのタブの URL の中身。
 
@@ -101,7 +103,7 @@ content script の知らせは信用しない。偽っても起きるのは、�
 4. 答えが来たら、`hidden` と `chrome.tabs.get(tab.id).url` を読み直す。隠れたか、URL が変わっていれば、中身を渡さず `{moved: true}`。
 5. 枠は `checkPage` を通し、自分の場所と `kind` が合うときだけ出す。
 
-同じタブ・場所・URL の `read` が重なったら、1 つの答えを分け合う。ページが枠をたくさん作って asagao を何度も起動させないよう、1 つのタブで 1 分に 30 回までとし、超えたら `busy` を返す。この 2 つだけは service worker の変数に持つ (止まって消えても、守りが初めからになるだけ)。
+同じタブ・場所・URL の `read` が重なったら、1 つの答えを分け合う (書いたあとの読み直しは分け合わない。書く前の答えを受け取らないため)。読むのは 1 つのタブ・場所につき同時に 1 つで、待っている間に URL が何度変わっても、次に読むのは最後のものだけ。ページが枠をたくさん作って asagao を何度も起動させないよう、**場所ごとに 1 分 60 回**までとし、超えたら `busy` を返す。枠は 5 秒後に 1 回だけ読み直す。これらは service worker の変数に持つ (止まって消えても、守りが初めからになるだけ)。
 
 ### 3.4 ページから見えるもの・できること
 
@@ -111,8 +113,8 @@ content script の知らせは信用しない。偽っても起きるのは、�
 | 枠があること・場所 | 見える | 拡張を入れていることは分かる。隠さない |
 | **枠の高さ** | 見える | **よい。** ローカルのものがあるか・おおよその量が分かる。文は 6 行、件数はサブタスク 5・発言 3、高さは 640 までで切るので、それより細かいことは分からない。いやなら場所ごとに切れる (6 章) |
 | 押したこと | おおよそ分かる (フォーカスが枠に移る) | よい |
-| 拡張の ID | `use_dynamic_url` で `src` に出ない | ID は公開しているもので、秘密として頼らない |
-| URL を次々に変えて、タスクごとの高さを調べる | できる | 分かるのは、ローカルのものの有無と量だけ。1 分 30 回の上限で遅くなる |
+| 拡張の ID | `use_dynamic_url` で `src` に出ない (Chrome 130 から。前の版は無視するので、下限を 130 にする) | ID は公開しているもので、秘密として頼らない |
+| URL を次々に変えて、タスクごとの高さを調べる | できる | 分かるのは、ローカルのものの有無と量だけ。1 分 60 回の上限で遅くなる |
 | 枠を作る・動かす・透明にして重ねる | できる | 見るだけの枠では、パネルが開くだけ。書くほうの守りは design-write.md 3 章 |
 
 守る相手は、Asana のページに入り込んだプログラム (Asana の不具合、ほかの拡張がページに入れたもの)。`<all_urls>` などの強い権限を持つほかの拡張や、同じ PC で動くプログラムからは守れない (docs/chrome.md「守れないこと」に足す)。
@@ -122,7 +124,7 @@ content script の知らせは信用しない。偽っても起きるのは、�
 - manifest の CSP に `frame-ancestors https://app.asana.com` を足す。`web_accessible_resources` の `matches` とで 2 重。CSP は拡張のページ全部に効くが、パネル・設定は枠に入らないので変わらない (段 1 で確かめる。効かない・受け付けないなら `matches` と 3.2 だけにする)。
 - 枠のページも、起動時に `window.top !== window` と `location.ancestorOrigins` が `https://app.asana.com` の 1 つだけであることを見て、違えば何も読まない。
 - 名前と文は `textContent` だけ (`views.js` の `said`)。今ある Go のテスト (`forbidden`) は新しいファイルにもそのまま効く。加えて、`inline.js` に `chrome.storage`・`connectNative`・`sendNativeMessage`・`chrome.tabs`・`postMessage` が無いことをテストで見る。
-- **`storage.local` を content script から読み書きできないようにする。** 既定では読めるので、`sw.js` の先頭で `chrome.storage.local.setAccessLevel({accessLevel: "TRUSTED_CONTEXTS"})` を呼ぶ。`session` は既定で読めない。古い Chrome で断られたら、そのまま動かす (`local` にあるのは隠す・設定・読んだ印だけで、名前や文は無い。乗っ取られたページが「隠す」を解けてしまうので、段 1 で 120 と今の版の両方で確かめ、120 で効かなければ `minimum_chrome_version` を上げる)。
+- **`storage.local` を content script から読み書きできないようにする。** 既定では読めるので、`sw.js` の先頭で `chrome.storage.local.setAccessLevel({accessLevel: "TRUSTED_CONTEXTS"})` を呼ぶ。`session` は既定で読めない。`local` にあるのは隠す・設定・読んだ印だけだが、書ければ「隠す」を解けてしまう。段 1 で 130 と今の版で確かめ、130 で効かなければ下限を上げる。
 
 ## 4. 更新のしかた
 
@@ -131,10 +133,16 @@ content script の知らせは信用しない。偽っても起きるのは、�
 | きっかけ | 気づき方 |
 |---|---|
 | 枠ができた・タブが見えた | 読み込み・`visibilitychange` |
-| ページを移った | 枠が `chrome.tabs.onUpdated` で自分のタブの `url` を見る。**すぐ中身を消してから**読む |
+| ページを移った | 枠が `chrome.tabs.onUpdated` で自分のタブの `url` を見る。`pageURL` を通した値が前と同じ (`?`・`#` だけの変化) なら何もしない。違えば下の表 |
 | ローカルのものが変わった | パネルが開いていれば、パネルが 2 秒ごとの `poll` の `rev` を `storage.session` に書き、枠は `onChanged` で知る。`rev` は値の比べにしか使わない番号で、中身は無い |
 | 何も知らせが無い | 60 秒ごと |
 | 自分が書いた (段 3) | 書き終わったとき |
+
+| 場所 | URL が変わったら |
+|---|---|
+| `task` | **すぐ中身を消して**高さ 0 にし、読む |
+| `project` | 中身だけを見えなくし (`visibility`)、高さは保って読む。同じプロジェクトなら戻し、違えば入れ替える。右のペインでタスクを次々に開いても、下の一覧が動かない |
+| `side` | 何もしない (URL と関係が無い) |
 
 - タスクを替えると Asana は詳細を作り直すので枠も新しくなるが、URL が変わるのと作り直されるのの、どちらが先かは決まっていない。URL の変化で消して読み直すので、**前のタスクの中身が新しいタスクの詳細に残らない**。
 - service worker は `sendNativeMessage` を 1 回するだけで、起こし続けない。1 回の CPU は 30〜75 ミリ秒 (前の設計の実測)。
@@ -182,6 +190,7 @@ content script の知らせは信用しない。偽っても起きるのは、�
 ## 8. manifest と権限の確認
 
 ```json
+"minimum_chrome_version": "130",
 "content_scripts": [{ "matches": ["https://app.asana.com/*"], "js": ["inline.js"], "run_at": "document_idle" }],
 "web_accessible_resources": [{ "resources": ["inline.html"], "matches": ["https://app.asana.com/*"], "use_dynamic_url": true }],
 "content_security_policy": { "extension_pages": "…今のまま…; frame-ancestors https://app.asana.com" }
@@ -197,32 +206,21 @@ content script の知らせは信用しない。偽っても起きるのは、�
 
 ## 9. まだ確かめていないことと、だめだったときの形
 
-| 確かめること | 段 | だめなら |
-|---|---|---|
-| 枠の中のクリックで `chrome.sidePanel.open({windowId})` を呼べるか (文書では、拡張のページでの操作なら呼べる。iframe の中とは書いていない) | 1 | クリックで service worker に送り、そこで開く。それもだめなら、ボタンの代わりに「アイコンを押すとパネルが開きます」と出す |
-| CSP の `frame-ancestors`、`setAccessLevel`、Chrome 120 での `use_dynamic_url` | 1 | 3.5 のとおり。`use_dynamic_url` が動かない版があれば `minimum_chrome_version` を上げる |
-| 暗い画面の実際の見た目、枠の角の透け | 1 | 色を直す。透けないなら角を丸めない |
-| ほかの拡張との重なり (同じ所に置く・ページを書き換えるもの) | 1 | 2.2 の 4 で諦める。原因は探さない |
-| 入力中に Asana が詳細を作り直すことがあるか | 3 | 書きかけを残す (design-write.md 4 章) |
-| `side` の組がいくつ当たるか (お気に入り・ポートフォリオ)、サイドバーを畳んだとき | 2 | 目印を足すか、置かない |
-| `project` が、マイタスク・ボード・カレンダーでどう当たるか | 2 | 当たらない表示では出さない |
-| `IntersectionObserver` の `trackVisibility` が、Asana の上で正しく「見えている」と言うか | 3 | design-write.md 3 章 |
-| 一覧の行から gid を読めるか | 4 | 読めなければ段 4 をやめる |
-
-確かめた結果は `design-check.md` に書く (名前・URL・番号は書かない)。確かめは、テスト用の Asana と Chrome for Testing、作り物の store で行う。
+`design-check.md` に書く。
 
 ## 10. 決めること
 
-1. **枠から書くとき、Touch ID を求めるか** → おすすめ: 求めない (design-write.md 3 章)。
+1. **枠から書くとき、Touch ID を求めるか** → おすすめ: 求めない (design-write.md 3 章)。求めないと、Chrome を外から操作するエージェントも、あなたの返事として書ける。
 2. **ローカルのものが無いタスクに、1 行の欄を出すか** → おすすめ: 段 3 (書けるようになる) から出す。段 1・2 では、出しても押すものが無いので出さない。設定で切れる。
 3. **パネルの「このページ」にも、同じ入力欄を置くか** → おすすめ: 置く。枠を置けないとき・枠に何か重なって送れないときの代わりになる。守りは枠より強い (ページが重なれない)。
+4. **枠があると、Claude in Chrome などのブラウザ操作がそのタブで止まると分かったら、どうするか** (段 1 で確かめる。報告はあるが未確認) → おすすめ: 続けて、出すものがある所にだけ枠を置き、サイドバーと 1 行の欄は初めを切にする (design-check.md)。ほかに、全部を初めは切にする、止まるのを受け入れて今の形のまま、がある。
 
 ## 11. 仕様・ADR・文書
 
 - **仕様**: 「ローカルの中身はサイドパネルにだけ出す」(Asana のページに何も書かず、content script を持たない) を、「ローカルの中身は拡張のページの中にだけ出す」に書き換える。ページに書いてよいのは、空の枠と、利用者が入にしたときの件数だけ。`local-tasks` (書き手)・`agent-watch` (待ちを起こす書き手) も変わる。
 - **ADR 0015** (新規、段 1)「Asana のページの中には、拡張の枠だけを置く」: 決めたこと = 中身は拡張のページの枠の中だけ、content script に中身を渡さない、出すものは service worker がタブの URL から決める、目印が欠けたら置かない、枠から書けるのはローカルのコメントを足すことだけ。却下した案 = ページに直接書く (中身が Asana の側に見える)、閉じた shadow root (同じページの中なので、書き換えられた DOM の関数で読まれる)、押すと小さい窓が開くだけ (溶け込まない)。
 - **ADR 0013** の「結果」に、段 3 で「書く命令は `pull_task` と `add_comment` の 2 つ。どちらも `cli` が渡す関数 1 つ」を足し、0015 を指す。`Reader` には書く関数を足さない。
-- **`docs/chrome.md`** (と `docs/en/`): 「Asana のページの中」(出る場所・絵・パネルとの違い・置けないとき・読み込み直し)、書き方 (段 3)、設定、「安全」の「Asana のページに何も書き込まず」を直し、3.4 の表の要点と「守れないこと」。初めの「書き込みはできません」も段 3 で直す。`docs/local.md` (見る場所、書き手の表)・`docs/agents.md` (起きる書き手)・`docs/cli.md`・`docs/mcp.md` (受信トレイの URL)・`docs/design/architecture.md`・`CLAUDE.md` のパッケージの表。
+- **`docs/chrome.md`** (と `docs/en/`): 「Asana のページの中」(出る場所・絵・パネルとの違い・置けないとき・読み込み直し)、書き方 (段 3)、設定、「安全」の「Asana のページに何も書き込まず」を直し、3.4 の表の要点と「守れないこと」、Chrome の下限 (130)。初めの「書き込みはできません」も段 3 で直す。`docs/local.md` (見る場所、書き手の表)・`docs/agents.md` (起きる書き手)・`docs/cli.md`・`docs/mcp.md` (受信トレイの URL)・`docs/design/architecture.md`・`CLAUDE.md` のパッケージの表。
 
 ## 12. テスト
 

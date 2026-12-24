@@ -19,7 +19,7 @@
 ## 変えないこと
 
 - サイドパネルの今の中身と動き。Asana の HTML が変わって枠を置けなくても、同じものをパネルで見られる。
-- 拡張の権限 (`permissions`・`host_permissions`)。
+- 拡張の権限 (`permissions`・`host_permissions`)。ただし、使える Chrome の下限は 120 から 130 に上がる。
 - 承認の決まり。トークンを拡張に渡さないこと。store の形 (マイグレーションは足さない)。
 - Asana に送る道。枠からもパネルからも、Asana には何も書かない。
 
