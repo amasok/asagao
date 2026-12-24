@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	ghmodel "github.com/amasok/asagao/internal/github/model"
 )
 
 // Issue #393: an approval's entry that was sent (kept, state sent, until the approval ends)
@@ -63,6 +64,31 @@ func TestGoneTaskKeptOnlyForUndelivered(t *testing.T) {
 					t.Errorf("%s, %s: %d entries left of %d", name, state, n, len(states))
 				}
 			}
+		}
+	}
+}
+
+// A subtask with a change not sent stays when its parent, with sent entries only, goes; one
+// with none goes with it.
+func TestGoneParentLeavesTheUndeliveredSubtask(t *testing.T) {
+	ctx := context.Background()
+	for name, drop := range dropsOfT1 {
+		s := attackStore(t)
+		for _, c := range []string{"c1", "c2"} {
+			if _, err := s.db.Exec("INSERT INTO tasks(gid, name, parent_gid) VALUES(?, ?, 't1')", c, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for task, st := range map[string]outbox.State{"t1": outbox.StateSent, "c1": outbox.StateAwaitingApproval} {
+			if _, err := s.db.Exec(`INSERT INTO outbox(kind, task_gid, payload, state, created_at, approval_id, approval_seq)
+				VALUES('update_task', ?, '{"name":"x"}', ?, '2026-12-01T00:00:00Z', ?, 1)`, task, st, apvA); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := drop(ctx, s)
+		must(t, err)
+		if hasTask(t, s, "t1") || !hasTask(t, s, "c1") || hasTask(t, s, "c2") {
+			t.Errorf("%s: t1 %v, c1 %v, c2 %v, want c1 only", name, hasTask(t, s, "t1"), hasTask(t, s, "c1"), hasTask(t, s, "c2"))
 		}
 	}
 }
@@ -193,6 +219,27 @@ func TestResetLeavesSentEntriesOut(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A logout between an approval's issue made (sent) and its add to the project: the desk task
+// is a mark of the issue, not local again (sent again, it would be a second issue).
+func TestGitHubLogoutKeepsTheIssueMade(t *testing.T) {
+	ctx := context.Background()
+	s := openGH(t)
+	projectWithStatus(t, s, "", testNow)
+	g := deskTaskToSend(t, s)
+	sendToGitHub(t, s, g, "amasok/asagao")
+	ops, err := s.PendingGitHubOps(ctx)
+	must(t, err)
+	if _, err := s.db.Exec("UPDATE outbox SET approval_id = ?, approval_seq = 1 WHERE id = ?", apvA, ops[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	must(t, s.GitHubCreateMade(ctx, ops[0].ID, ghmodel.Made{ID: "I_7", Number: 7}, testNow))
+	_, err = s.LogoutGitHub(ctx)
+	must(t, err)
+	if state, dst := sendRow(t, s, g); state != "done" || dst != "gh:I_7" {
+		t.Errorf("the send is %s %s, want done gh:I_7", state, dst)
+	}
 }
 
 // A GitHub logout says, and records as dropped, only what was not sent.
