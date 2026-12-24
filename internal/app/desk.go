@@ -88,6 +88,7 @@ type DeskStore interface {
 	DeskMoveLink(ctx context.Context, task, project, section string, by string, now time.Time) (bool, error)
 	DeskUnlink(ctx context.Context, tasks []string, project string, by string, now time.Time) ([]readmodel.DeskLinkRow, []string, error)
 	DeskEditLinks(ctx context.Context, task string, adds []readmodel.LinkPlace, removes []string, by string, now time.Time) ([]readmodel.DeskLinkResult, []readmodel.DeskLinkRow, error)
+	DeskCheckEditLinks(ctx context.Context, task string, adds []readmodel.LinkPlace, removes []string, by string, now time.Time) error
 	DeskLinkedProjectsOf(ctx context.Context, task string) ([]readmodel.LocalProjectRef, error)
 
 	// The backups (backups/desk-deleted.jsonl, desk-overwritten.jsonl): lines appended

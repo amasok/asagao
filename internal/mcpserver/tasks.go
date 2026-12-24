@@ -720,7 +720,7 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		return nil, WriteOutput{}, err // a *app.FieldError reads "add_followers: …", the argument's name
 	}
 	// the local projects it is listed in (Issue #313, design.md 3.2): checked with the rest
-	// before anything is written, then written here at once (never queued, nor sent)
+	// before anything is written, then written here (never queued, nor sent)
 	dk := s.usecases(ctx).Desk(func() time.Time { return now })
 	linkEdit, err := dk.PlanLinkEdit(ctx, in.GID, in.AddLocalProjects, in.RemoveLocalProjects)
 	if err != nil {
@@ -753,18 +753,24 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 	if err != nil {
 		return nil, WriteOutput{}, err // "custom_fields: …", "append_custom_fields: …"
 	}
-	var linked WriteOutput
-	if !linkEdit.Empty() { // first: a refusal of the store (a limit) leaves the rest unwritten
-		if linked, err = s.writeLinks(ctx, dk, linkEdit, WriteOutput{}); err != nil {
-			return nil, WriteOutput{}, err
-		}
+	// A refusal of the store, of the references (a limit) or of the rest, leaves both
+	// unwritten: the references are checked first and written last.
+	if err := dk.CheckLinkEdit(ctx, linkEdit); err != nil {
+		return nil, WriteOutput{}, err
 	}
-
 	r, err := tasks.Edit(ctx, relations, in.GID, app.TaskEdit{Update: changes, Relations: edit, Fields: fields})
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
+	var linked WriteOutput
+	var linkErr error
+	if !linkEdit.Empty() { // (before the push: it does not wait for Asana)
+		linked, linkErr = s.writeLinks(ctx, dk, linkEdit, WriteOutput{})
+	}
 	out := s.written(ctx, r, in.GID)
+	if linkErr != nil {
+		return nil, WriteOutput{}, i18n.Errorf(tErrLinksOnlyFailed, linkErr)
+	}
 	if !linkEdit.Empty() {
 		out.LocalProjectsAdded, out.LocalProjectsRemoved = linked.LocalProjectsAdded, linked.LocalProjectsRemoved
 		out.Note = addNote(out.Note, tNoteLinksLocal.In(s.Lang))

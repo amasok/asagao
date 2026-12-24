@@ -67,28 +67,49 @@ func (s *Store) DeskLink(ctx context.Context, tasks []string, project, section s
 func (s *Store) DeskEditLinks(ctx context.Context, task string, adds []readmodel.LinkPlace, removes []string, by string,
 	now time.Time) (added []readmodel.DeskLinkResult, removed []readmodel.DeskLinkRow, err error) {
 	err = s.deskTx(ctx, by, now, func(w *deskWrite) error {
-		added, removed = nil, nil
-		for _, p := range removes {
-			if _, err := w.writableProject(p); err != nil {
-				return err
-			}
-			r, _, err := w.unlink(task, p)
-			if err != nil {
-				return err
-			}
-			removed = append(removed, r...)
-		}
-		for _, p := range adds {
-			res, err := w.link([]string{task}, p.ProjectGID, p.SectionGID)
-			if err != nil {
-				return err
-			}
-			added = append(added, res)
-		}
-		return nil
+		var err error
+		added, removed, err = w.editLinks(task, adds, removes)
+		return err
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	return added, removed, nil
+}
+
+// DeskCheckEditLinks reports what DeskEditLinks would refuse, and writes nothing: the same
+// writes, rolled back.
+func (s *Store) DeskCheckEditLinks(ctx context.Context, task string, adds []readmodel.LinkPlace, removes []string, by string, now time.Time) error {
+	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
+		if _, _, err := w.editLinks(task, adds, removes); err != nil {
+			return err
+		}
+		return errDryRun
+	})
+	if errors.Is(err, errDryRun) {
+		return nil
+	}
+	return err
+}
+
+// editLinks is DeskEditLinks in w's transaction.
+func (w *deskWrite) editLinks(task string, adds []readmodel.LinkPlace, removes []string) (added []readmodel.DeskLinkResult, removed []readmodel.DeskLinkRow, err error) {
+	for _, p := range removes {
+		if _, err := w.writableProject(p); err != nil {
+			return nil, nil, err
+		}
+		r, _, err := w.unlink(task, p)
+		if err != nil {
+			return nil, nil, err
+		}
+		removed = append(removed, r...)
+	}
+	for _, p := range adds {
+		res, err := w.link([]string{task}, p.ProjectGID, p.SectionGID)
+		if err != nil {
+			return nil, nil, err
+		}
+		added = append(added, res)
 	}
 	return added, removed, nil
 }
