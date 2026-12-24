@@ -24,51 +24,24 @@ import (
 // revoked and its field read back; at the end of each send the approvals sending are
 // settled (done, failed).
 
-// ApprovalKey is the key that signs the approvals, and the list of the revoked ones
-// (*approvalkey.Key). Without one, no approval's entry is sent.
-type ApprovalKey interface {
-	Verify(msg []byte, sig string) (bool, error)
-	Revoke(id string) error
-	Revoked(id string) (bool, error)
-}
+// ApprovalKey is the approvals' key (*approvalkey.Key).
+type ApprovalKey = approval.Key
 
+// (what the check of the approval itself says is approval.Check.Judge's, as for Asana)
 var (
-	tApvNoRecord     = i18n.New("承認の記録がありません", "there is no record of the approval")
-	tApvNotSending   = i18n.New("承認されていない行です", "the entry was not approved")
-	tApvNoKey        = i18n.New("承認の鍵を使えません: %s", "the approval key cannot be used: %s")
-	tApvRevoked      = i18n.New("取り消された承認です（済んだか捨てた承認は送り直しません）", "the approval was revoked (one done or discarded is not sent again)")
-	tApvTooOld       = i18n.New("古い承認です。承認し直してください", "the approval is too old; approve it again")
-	tApvFingerprint  = i18n.New("承認した後に、承認の行が変わりました（足された・抜かれた・書き換えられた）", "the approval's entries changed after it was approved (added, removed or rewritten)")
-	tApvSignature    = i18n.New("承認の署名が合いません", "the approval's signature does not match")
-	tApvEntryChanged = i18n.New("承認した後に、行の中身が変わりました", "the entry changed after it was approved")
-	tApvGone         = i18n.New("対象がキャッシュから消えました", "what it changes is no longer in the cache")
 	tApvRefused      = i18n.New("GitHub が断りました: %s", "GitHub refused it: %s")
 	tApvFieldChanged = i18n.New("承認した後に、GitHub の「%s」が変わりました", "%s changed on GitHub after it was approved")
 	tApvItemGone     = i18n.New("GitHub に Item がありません: %s", "the item is not on GitHub: %s")
 )
 
-// apvProblemText is why an approval is held, for each problem of approval.Check that holds it.
-var apvProblemText = map[approval.Problem]i18n.Text{
-	approval.ProblemNotSending:   tApvNotSending,
-	approval.ProblemRevoked:      tApvRevoked,
-	approval.ProblemTooOld:       tApvTooOld,
-	approval.ProblemAccount:      tApvFingerprint, // (not checked here: the account is the viewer's, checked by the send)
-	approval.ProblemFingerprint:  tApvFingerprint,
-	approval.ProblemSignature:    tApvSignature,
-	approval.ProblemEntryChanged: tApvEntryChanged,
-}
-
-// key is the approvals' key, nil when there is none.
-func (p *Provider) key() ApprovalKey {
-	if p.cfg.ApprovalKey == nil {
-		return nil
-	}
-	return p.cfg.ApprovalKey
-}
-
 // holdApproval holds the approval of op with reason (its entries not sent wait again).
 func (s *sender) holdApproval(ctx context.Context, op outbox.Op, reason string) error {
 	return s.p.st.HoldGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, termsafe.String(reason))
+}
+
+// failApproval fails the approval of op with reason (its entries not sent wait again).
+func (s *sender) failApproval(ctx context.Context, op outbox.Op, reason string) error {
+	return s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, termsafe.String(reason))
 }
 
 // checkApproved checks entry op of an approval before it is sent (design-send.md 1.1, 1〜5):
@@ -78,25 +51,20 @@ func (s *sender) checkApproved(ctx context.Context, op outbox.Op) (bool, error) 
 	rec, err := s.p.st.GitHubApprovalRecord(ctx, op.ApprovalID)
 	if errors.Is(err, readmodel.ErrNotFound) {
 		s.res.Failed++
-		return false, s.p.st.MarkGitHubOpFailed(ctx, op.ID, kept(tApvNoRecord))
+		return false, s.p.st.MarkGitHubOpFailed(ctx, op.ID, approval.ErrNoRecord.Error())
 	}
 	if err != nil {
 		return false, err
 	}
-	var key approval.Verifier
-	if k := s.p.key(); k != nil {
-		key = k
-	}
-	check := approval.Check{Key: key, Now: s.now(), Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx), Ignore: pushWritten}
-	switch problem, detail := check.Entry(rec.Checked(), op); problem {
-	case approval.ProblemNone:
+	// (no Me: the account is the viewer's, which the send checks once GitHub said it)
+	check := approval.Check{Key: s.p.cfg.ApprovalKey, Now: s.now(), Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx), Ignore: pushWritten}
+	switch verdict, why := check.Judge(rec.Checked(), op); verdict {
+	case approval.VerdictSend:
 		return true, nil
-	case approval.ProblemIncomplete:
-		return false, s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvGone))
-	case approval.ProblemNoKey:
-		return false, s.holdApproval(ctx, op, kept(tApvNoKey, detail))
+	case approval.VerdictFail:
+		return false, s.failApproval(ctx, op, why)
 	default:
-		return false, s.holdApproval(ctx, op, kept(apvProblemText[problem]))
+		return false, s.holdApproval(ctx, op, why)
 	}
 }
 
@@ -121,7 +89,7 @@ func (s *sender) failOp(ctx context.Context, op outbox.Op, why string) error {
 	if op.ApprovalID == "" {
 		return nil
 	}
-	return s.p.st.FailGitHubApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvRefused, why))
+	return s.failApproval(ctx, op, kept(tApvRefused, why))
 }
 
 // realOf gives the item a placeholder became once the push made it ("" when it did not):
@@ -161,9 +129,7 @@ func (s *sender) fieldChanged(ctx context.Context, op outbox.Op, f outbox.GitHub
 // revoked (its state, sent, keeps it from being sent again too), and its field is read back
 // with the others at the end of the send (readBack).
 func (s *sender) approvedSent(op outbox.Op, f outbox.GitHubSetField) {
-	if k := s.p.key(); k != nil {
-		_ = k.Revoke(approval.EntryID(op.ApprovalID, op.ApprovalSeq))
-	}
+	approval.RevokeEntry(s.p.cfg.ApprovalKey, op)
 	if op.Kind == outbox.KindGitHubSetField {
 		s.sentApproved = append(s.sentApproved, sentField{op: op, f: f})
 	}
@@ -225,11 +191,7 @@ func (p *Provider) settleApprovals(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if k := p.key(); k != nil {
-		for _, id := range done {
-			_ = k.Revoke(id) // its entries were removed with it
-		}
-	}
+	approval.RevokeDone(p.cfg.ApprovalKey, done)
 	return nil
 }
 

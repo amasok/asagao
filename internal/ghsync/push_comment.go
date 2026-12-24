@@ -54,8 +54,9 @@ func (s *sender) sendComment(ctx context.Context, op outbox.Op) (stop bool, err 
 	if !s.serverAt.IsZero() {
 		at = s.serverNow()
 	}
-	ok, err := s.p.st.BeginGitHubCreate(ctx, op.ID, at, s.now())
+	ok, err := s.p.st.BeginGitHubCreate(ctx, op, at, s.now())
 	if err != nil || !ok {
+		s.waits[p.Content] = true // changed just now: the next send has it, before those after it
 		return err != nil, err
 	}
 	_, err = s.p.c.AddComment(ctx, nodeID(p.Content), p.Body)

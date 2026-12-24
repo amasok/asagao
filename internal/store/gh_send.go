@@ -348,22 +348,17 @@ func isGitHubMarked(k Kind) bool { return isGitHubCreate(k) || k == outbox.KindG
 // isGitHubSend reports whether k is one of a desk task's send to GitHub.
 func isGitHubSend(k Kind) bool { return isGitHubCreate(k) || k == outbox.KindGitHubAddToProject }
 
-// BeginGitHubCreate marks GitHub's pending entry id (a create, or an add to a project) as
-// being sent at now; serverAt (GitHub's time, from its last answer) is kept as when it was
-// first sent, and the look for it starts again from the newest. false: it is no longer
-// pending.
-func (s *Store) BeginGitHubCreate(ctx context.Context, id int64, serverAt, now time.Time) (bool, error) {
+// BeginGitHubCreate marks GitHub's pending entry checked (a create, a comment, or an add to
+// a project, as the sender read and checked it) as being sent at now; serverAt (GitHub's
+// time, from its last answer) is kept as when it was first sent, and the look for it starts
+// again from the newest. false: it is no longer pending, or no longer what was checked (the
+// next send checks it as it is then).
+func (s *Store) BeginGitHubCreate(ctx context.Context, checked Op, serverAt, now time.Time) (bool, error) {
 	var begun bool
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		op, err := getOpTx(ctx, tx, id)
-		if errors.Is(err, ErrNotFound) {
-			return nil
-		}
-		if err != nil {
+		op, err := pendingGitHubOpTx(ctx, tx, checked)
+		if err != nil || op == nil || !isGitHubSend(op.Kind) && !isGitHubMarked(op.Kind) {
 			return err
-		}
-		if op.Place != outbox.PlaceGitHub || op.State != OpPending || !isGitHubSend(op.Kind) && !isGitHubMarked(op.Kind) {
-			return nil
 		}
 		if op.Kind == outbox.KindGitHubAddComment {
 			p, err := outbox.PayloadOf[outbox.GitHubAddComment](*op)

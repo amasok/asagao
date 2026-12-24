@@ -283,7 +283,7 @@ func TestCommentAttackProcessDied(t *testing.T) {
 		e, g, p := wireEnv(t)
 		e.comment(t, context.Background(), item0, "a", desk.ByTUI)
 		op := e.ops(t)[0]
-		if ok, err := e.st.BeginGitHubCreate(context.Background(), op.ID, e.now, e.now); err != nil || !ok {
+		if ok, err := e.st.BeginGitHubCreate(context.Background(), op, e.now, e.now); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 		if made {

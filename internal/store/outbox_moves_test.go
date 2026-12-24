@@ -94,6 +94,19 @@ func moveRandom(n int) string {
 	return strings.Repeat("a", gid.GitHubNewLen-2) + string(rune('a'+n/10%10)) + string(rune('a'+n%10))
 }
 
+// readAs is entry id as a sender read it: as it is now, but asking value when it is given
+// (it was changed since). Of one that is gone, only the id.
+func readAs(ctx context.Context, s *Store, id int64, value any) Op {
+	op, err := s.GetOp(ctx, id)
+	if err != nil {
+		return Op{ID: id}
+	}
+	if value != nil {
+		op.Payload["value"] = value
+	}
+	return *op
+}
+
 // ok is a call that says nothing but its error.
 func ok(err error) (bool, error) { return true, err }
 
@@ -232,13 +245,13 @@ var moveCases = []moveCase{
 	}},
 
 	{name: "BeginGitHubSend", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.BeginGitHubSend(push(), r.id, "O_a", testNow)
+		return s.BeginGitHubSend(push(), readAs(ctx, s, r.id, nil), testNow)
 	}},
 	{name: "BeginGitHubSend, another value", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.BeginGitHubSend(push(), r.id, "O_b", testNow)
+		return s.BeginGitHubSend(push(), readAs(ctx, s, r.id, "O_b"), testNow)
 	}},
 	{name: "BeginGitHubCreate", kind: outbox.KindGitHubCreateIssue, payload: moveIssue, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.BeginGitHubCreate(push(), r.id, testNow, testNow)
+		return s.BeginGitHubCreate(push(), readAs(ctx, s, r.id, nil), testNow, testNow)
 	}},
 	{name: "ReleaseGitHubOp", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.ReleaseGitHubOp(push(), r.id))
@@ -261,7 +274,7 @@ var moveCases = []moveCase{
 		return ok(err)
 	}},
 	{name: "SettleGitHubField", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.SettleGitHubField(push(), r.id, "O_a", testNow)
+		return s.SettleGitHubField(push(), readAs(ctx, s, r.id, nil), testNow)
 	}},
 	{name: "CompleteGitHubField", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.CompleteGitHubField(push(), r.id, testNow))

@@ -86,7 +86,7 @@ func TestAttackChangeWhileSending(t *testing.T) {
 	st := openGH(t)
 	projectWithStatus(t, st, "O_a", testNow)
 	q := queue(t, st, statusWrite("O_b"))
-	ok, err := st.BeginGitHubSend(ctx, q[0].ID, "O_b", testNow)
+	ok, err := st.BeginGitHubSend(ctx, readAs(ctx, st, q[0].ID, nil), testNow)
 	must(t, err)
 	if !ok {
 		t.Fatal("not begun")

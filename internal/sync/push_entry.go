@@ -3,7 +3,6 @@ package sync
 import (
 	"context"
 	"errors"
-	"reflect"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
@@ -120,15 +119,10 @@ func (p *entryPass) begin(ctx context.Context, id int64) (*outbox.Op, next, erro
 		return nil, nextDone, errors.Join(err, s.Store.CancelSend(context.WithoutCancel(ctx), op.ID, op.SentAt))
 	case now.State != outbox.StateSending:
 		return nil, nextDone, nil // its approval was stopped
-	case !sameChange(*op, *now):
+	case !outbox.SameChange(*op, *now):
 		return nil, nextAgain, s.Store.CancelSend(context.WithoutCancel(ctx), op.ID, op.SentAt)
 	}
 	return op, nextSend, nil
-}
-
-// sameChange reports whether a and b, one entry read twice, make the same change.
-func sameChange(a, b outbox.Op) bool {
-	return a.Kind == b.Kind && a.TaskGID == b.TaskGID && reflect.DeepEqual(a.Payload, b.Payload) && reflect.DeepEqual(a.Base, b.Base)
 }
 
 // look looks in Asana for what op (marked "sending") would do, when it may have arrived

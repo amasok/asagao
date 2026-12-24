@@ -213,7 +213,7 @@ func TestGoneDraftIsReturned(t *testing.T) {
 	sendToGitHub(t, st, g, "")
 	ops, err := st.PendingGitHubOps(ctx)
 	must(t, err)
-	ok, err := st.BeginGitHubCreate(ctx, ops[0].ID, testNow, testNow)
+	ok, err := st.BeginGitHubCreate(ctx, ops[0], testNow, testNow)
 	must(t, err)
 	if !ok {
 		t.Fatal("not begun")

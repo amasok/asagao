@@ -143,7 +143,7 @@ func (s *sender) sendOne(ctx context.Context, op outbox.Op) (stop bool, err erro
 	if stop, err := s.beforeWrite(ctx); err != nil || stop {
 		return stop, err
 	}
-	ok, err := s.p.st.BeginGitHubCreate(ctx, op.ID, s.serverNow(), s.now())
+	ok, err := s.p.st.BeginGitHubCreate(ctx, op, s.serverNow(), s.now())
 	if err != nil || !ok {
 		return err != nil, err
 	}
@@ -209,7 +209,7 @@ func (s *sender) addToProject(ctx context.Context, op outbox.Op) (stop bool, err
 	if stop, err := s.beforeWrite(ctx); err != nil || stop {
 		return stop, err
 	}
-	ok, err := s.p.st.BeginGitHubCreate(ctx, op.ID, s.serverNow(), s.now())
+	ok, err := s.p.st.BeginGitHubCreate(ctx, op, s.serverNow(), s.now())
 	if err != nil || !ok {
 		return err != nil, err
 	}

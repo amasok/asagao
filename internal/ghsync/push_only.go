@@ -101,10 +101,10 @@ func (o *onlyStore) CompleteGitHubField(ctx context.Context, id int64, now time.
 	return o.sent(id, o.Store.CompleteGitHubField(ctx, id, now))
 }
 
-func (o *onlyStore) SettleGitHubField(ctx context.Context, id int64, value any, now time.Time) (bool, error) {
-	done, err := o.Store.SettleGitHubField(ctx, id, value, now)
+func (o *onlyStore) SettleGitHubField(ctx context.Context, checked outbox.Op, now time.Time) (bool, error) {
+	done, err := o.Store.SettleGitHubField(ctx, checked, now)
 	if done {
-		err = o.sent(id, err)
+		err = o.sent(checked.ID, err)
 	}
 	return done, err
 }
