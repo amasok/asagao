@@ -866,7 +866,7 @@ func (m *Model) pickerFooter() [][2]string {
 	}
 	if p.confirm {
 		out := [][2]string{{"enter", tFootChoose.In(l)}}
-		if p.edit != nil || p.editSaid {
+		if p.edit != nil {
 			out = append(out, [2]string{"e", tDeskEditFirst.In(l)})
 		}
 		return append(out, [2]string{"esc", tPickCancel.In(l)})

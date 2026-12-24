@@ -549,11 +549,8 @@ type picker struct {
 	// body: lines that explain a confirmation, wrapped to the pane's width under the title
 	// (the title stays a short question: a pane's title is one line, cut to fit)
 	body []string
-	// edit is what e does in the confirmation of a send: edit it first (desksend.go).
-	// editSaid: the footer offers e, which does nothing (the send of a comment, anchor.go: it
-	// did so before the choosers had acts, and is kept as it was)
-	edit     func(m *Model) tea.Cmd
-	editSaid bool
+	// edit is what e does in the confirmation of a send: edit it first (desksend.go, anchor.go)
+	edit func(m *Model) tea.Cmd
 	// cards: what the cards of a project show is chosen in it (cardfields.go; nil: another
 	// chooser); drag: the shown item dragged there with the mouse; area: where renderPicker
 	// drew the item rows on the screen, for the mouse
