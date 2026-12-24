@@ -64,15 +64,16 @@ func init() {
 
 // readCommentAuthor is the user, and the name they had, as the comment add_comment entry op
 // adds shows its author.
-func readCommentAuthor(ctx context.Context, tx *sql.Tx, op Op) (map[string]any, error) {
+func readCommentAuthor(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any) error {
 	r, err := getStoryRow(ctx, tx, outbox.FieldStr(op, "story_gid"))
 	if errors.Is(err, ErrNotFound) {
-		return nil, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return map[string]any{"author": r.ByGID, "author_name": r.ByName}, nil
+	kept["author"], kept["author_name"] = r.ByGID, r.ByName
+	return nil
 }
 
 // showCommentAuthor gives the comment of op, shown again, the name its author had

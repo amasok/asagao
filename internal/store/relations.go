@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,15 +44,19 @@ func init() {
 
 // readLeftPlace is the section and the place in it of the task in the project entry op
 // takes it out of.
-func readLeftPlace(ctx context.Context, tx *sql.Tx, op Op) (map[string]any, error) {
+func readLeftPlace(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any) error {
 	var section string
 	var position sql.NullInt64
 	err := tx.QueryRowContext(ctx, "SELECT section_gid, position FROM task_memberships WHERE task_gid = ? AND project_gid = ?",
 		op.TaskGID, outbox.FieldStr(op, "project")).Scan(&section, &position)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil
 	}
-	return map[string]any{"section": section, "position": positionValue(position)}, err
+	if err != nil {
+		return err
+	}
+	kept["section"], kept["position"] = section, positionValue(position)
+	return nil
 }
 
 // showLeftPlace puts the task back where it was in the project (readLeftPlace), unless it
@@ -97,7 +100,7 @@ func checkMembershipEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k stri
 			if err := checkMemberTx(ctx, tx, c.op, v); err != nil {
 				return err
 			}
-			c.names["section"], err = leftSectionTx(ctx, tx, c.a, c.op.TaskGID, v)
+			c.names["section"], err = leftSectionTx(ctx, tx, c.op.TaskGID, v)
 			return err
 		}
 	case "section":
@@ -108,16 +111,13 @@ func checkMembershipEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k stri
 }
 
 // leftSectionTx is the section task g is in in project p, which an entry that takes it out
-// holds to give it back (setProjectTx; it is not sent). One not in Asana yet that a does not
-// make itself is left out: the entry would be sent, or discarded, with what makes it.
-func leftSectionTx(ctx context.Context, tx *sql.Tx, a editedApproval, g, p string) (string, error) {
+// holds to give it back (setProjectTx; it is not sent). One not in Asana yet is left out:
+// the entry would wait for what makes it, or be dropped with it (forgetLocalSection).
+func leftSectionTx(ctx context.Context, tx *sql.Tx, g, p string) (string, error) {
 	var s string
 	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", g, p), &s)
-	if err != nil {
+	if err != nil || IsLocalGID(s) {
 		return "", err
-	}
-	if IsLocalGID(s) && !slices.ContainsFunc(a.ops, func(op Op) bool { return op.Kind == OpCreateSection && op.TaskGID == s }) {
-		return "", nil
 	}
 	return s, nil
 }

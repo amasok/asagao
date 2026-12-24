@@ -17,12 +17,12 @@ import (
 
 // keeper is how a kind keeps what its entries do not hold.
 type keeper struct {
-	// read is what the cache shows now of what op changes that op does not hold, by names of
-	// the kind's own (none: nothing to keep). It is read before op is shown, and before it is
-	// undone.
-	read func(ctx context.Context, tx *sql.Tx, op Op) (map[string]any, error)
+	// read puts in kept (what was kept of op before) what the cache shows now of what op
+	// changes that op does not hold, by names of the kind's own. It is read before op is
+	// shown, and before it is undone.
+	read func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any) error
 	// show shows kept again where the cache lost it, once op is undone (undone) or shown
-	// again. It leaves alone what the cache knows.
+	// again. It leaves alone what the cache knows, and may note in kept what it showed.
 	show func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error
 }
 
@@ -48,11 +48,9 @@ func readKeptTx(ctx context.Context, tx *sql.Tx, op Op, had map[string]any) (map
 		out = map[string]any{}
 	}
 	if k := entryEditors[op.Kind].keeper; k != nil {
-		now, err := k.read(ctx, tx, op)
-		if err != nil {
+		if err := k.read(ctx, tx, op, out); err != nil {
 			return nil, err
 		}
-		maps.Copy(out, now)
 	}
 	return out, nil
 }

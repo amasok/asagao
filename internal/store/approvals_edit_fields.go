@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -721,8 +720,9 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 	}
 	switch was, is := setsStatus(op), setsStatus(*next); {
 	case is && !was:
-		if kept[keptCompleted], err = completedBeforeTx(ctx, tx, op, cur["completed"]); err != nil {
-			return err
+		// (keptSeenAt is set once next is shown)
+		if kept[keptCompleted] = cur["completed"]; op.Base["completed"] != nil {
+			kept[keptCompleted] = op.Base["completed"]
 		}
 	case was && !is:
 		// (the agent's own status: its base holds it, outbox.Fold)
@@ -732,6 +732,7 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 			restore["completed"] = v
 		}
 		delete(kept, keptCompleted)
+		delete(kept, keptSeenAt)
 	}
 	if err := applyFields(ctx, tx, op.TaskGID, restore, time.Time{}); err != nil {
 		return err
@@ -765,57 +766,71 @@ func setsStatus(op Op) bool {
 	return approves || custom
 }
 
-// completedBeforeTx is whether the task of update_task entry op was completed before op:
-// what op, or the first update queued after it that changes it, started from, else cur, the
-// cache's now.
-func completedBeforeTx(ctx context.Context, tx *sql.Tx, op Op, cur any) (any, error) {
-	if v, ok := op.Base["completed"]; ok {
-		return v, nil
-	}
-	later, err := opsWhere(ctx, tx, func(l Op) bool { _, ok := outbox.Field(l, "completed"); return ok },
-		"task_gid = ? AND id > ? AND kind = ? AND "+stateSQL("state", outbox.Undelivered), op.TaskGID, op.ID, OpUpdateTask)
-	if err != nil {
-		return nil, err
-	}
-	slices.SortFunc(later, func(x, y Op) int { return cmp.Compare(x.ID, y.ID) })
-	for _, l := range later {
-		if v, ok := l.Base["completed"]; ok {
-			return v, nil
-		}
-	}
-	return cur, nil
-}
-
 // keptCompletedAt is, in what is kept of a task's entry, when the task was completed: not
 // completed clears it, and completed again does not say it (applyFields).
 const keptCompletedAt = "completed_at"
 
+// keptSeenAt is, next to keptCompleted, the time completed the cache had ("" none) once the
+// entry was last shown. A status leaves that time alone: another one now is of a change by
+// the user or in Asana, and says itself whether the task is completed under the status.
+const keptSeenAt = "seen_at"
+
+// completedAtTx is when task g was completed as the cache has it ("" when it does not say).
+func completedAtTx(ctx context.Context, tx *sql.Tx, g string) (string, error) {
+	var at sql.NullString
+	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT completed_at FROM tasks WHERE gid = ?", g), &at)
+	return at.String, err
+}
+
+// followCompleted makes kept follow a change of the task's time completed (at, now) that
+// the entry did not make (keptSeenAt).
+func followCompleted(kept map[string]any, at string) {
+	if _, ok := kept[keptCompleted]; ok && kept[keptSeenAt] != at {
+		kept[keptCompleted], kept[keptSeenAt] = at != "", at
+	}
+}
+
 // taskKeeper keeps of a task's entry when the task was completed, and whether it was before
 // a person's status (refreshUpdateEntry).
 var taskKeeper = &keeper{
-	read: func(ctx context.Context, tx *sql.Tx, op Op) (map[string]any, error) {
+	read: func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any) error {
 		if _, ok := outbox.Field(op, "completed"); !ok && !setsStatus(op) {
-			return nil, nil // (nothing of it changes that)
+			return nil // (nothing of it changes that)
 		}
-		var at sql.NullString
-		err := scanIfAny(tx.QueryRowContext(ctx, "SELECT completed_at FROM tasks WHERE gid = ? AND completed", op.TaskGID), &at)
-		if err != nil || at.String == "" {
-			return nil, err
+		at, err := completedAtTx(ctx, tx, op.TaskGID)
+		if err != nil {
+			return err
 		}
-		return map[string]any{keptCompletedAt: at.String}, nil
+		followCompleted(kept, at)
+		if at != "" {
+			kept[keptCompletedAt] = at
+		}
+		return nil
 	},
 	show: func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error {
-		if v, ok := kept[keptCompleted]; ok && undone {
-			if err := applyFields(ctx, tx, op.TaskGID, map[string]any{"completed": v}, time.Time{}); err != nil {
+		if _, ok := kept[keptCompleted]; ok && undone {
+			at, err := completedAtTx(ctx, tx, op.TaskGID)
+			if err != nil {
+				return err
+			}
+			followCompleted(kept, at)
+			if err := applyFields(ctx, tx, op.TaskGID, map[string]any{"completed": kept[keptCompleted]}, time.Time{}); err != nil {
 				return err
 			}
 		}
 		at, ok := kept[keptCompletedAt]
-		if done, _ := outbox.Field(op, "completed"); !ok || !undone && setsStatus(op) && done != true {
-			return nil // (completed by the status, at another time)
+		// (completed by the status, it is at another time)
+		if done, _ := outbox.Field(op, "completed"); ok && (undone || !setsStatus(op) || done == true) {
+			if _, err := tx.ExecContext(ctx, "UPDATE tasks SET completed_at = ? WHERE gid = ? AND completed AND completed_at IS NULL", at, op.TaskGID); err != nil {
+				return err
+			}
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE tasks SET completed_at = ? WHERE gid = ? AND completed AND completed_at IS NULL", at, op.TaskGID)
-		return err
+		if _, ok := kept[keptCompleted]; ok {
+			var err error
+			kept[keptSeenAt], err = completedAtTx(ctx, tx, op.TaskGID)
+			return err
+		}
+		return nil
 	},
 }
 

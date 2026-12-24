@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -117,6 +118,29 @@ func TestRemoveProjectGivesThePlaceBack(t *testing.T) {
 	want(t, s, "s2@?", "s3@8")
 }
 
+// Nor is one the approval makes itself: the entry stays when what makes the section is
+// taken out, and the approval can still be changed.
+func TestRemoveProjectOutlivesItsSection(t *testing.T) {
+	s := revertStore(t)
+	ctx := asBatch(testApprovalID, "理由")
+	sec, err := s.CreateSectionLocal(ctx, "p1", "新", "", "s1", testNow)
+	must(t, err)
+	commentFirst(t, s, ctx)
+	must(t, s.MoveTaskLocal(ctx, "t1", "p1", sec, testNow))
+	must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}, {3}}))
+	sealed(t, s, testApprovalID)
+	must(t, addRow(t, s, "remove_project", map[string]any{"project": "p1"}))
+	for _, seq := range []int{3, 1} {
+		if changed, err := exclude(s, shownNow(t, s), excludeRange(t, s, seq)); err != nil || changed {
+			t.Fatalf("take out %d: %v %v", seq, changed, err)
+		}
+	}
+	if p := entryOf(t, s, 4).Payload; p["project"] != "p1" {
+		t.Errorf("the person's entry = %v", p)
+	}
+	excludeRange(t, s, 2) // (refused when an entry is gone)
+}
+
 // doneOf is whether task g is completed in the cache, and when.
 func doneOf(t *testing.T, s *Store, g string) string {
 	t.Helper()
@@ -175,6 +199,19 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 			must(t, s.UpdateTaskLocal(asTUI(context.Background()), "t1", map[string]any{"completed": v}, testNow))
 		}
 	}
+	// synced: Asana's own change of completed, over which the queue is applied again
+	synced := func(at any) step {
+		return func(t *testing.T, s *Store) {
+			t.Helper()
+			must(t, s.tx(context.Background(), func(tx *sql.Tx) error {
+				if _, err := tx.Exec("UPDATE tasks SET completed = ?, completed_at = ? WHERE gid = 't1'", at != nil, at); err != nil {
+					return err
+				}
+				return reapplyUpdates(context.Background(), tx, "t1")
+			}))
+		}
+	}
+	unapprove := remove("resource_subtype", "approval_status")
 	name := map[string]any{"name": "一つ目"}
 	for _, c := range []struct {
 		name   string
@@ -201,6 +238,16 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 		{"not completed, on a task completed, discarded", done, name, []step{set(map[string]any{"completed": false}), discard, is("1 " + done)}},
 		{"not completed, then approved: another time", done, name, []step{set(map[string]any{"completed": false}), set(approved), is("0 -"),
 			remove("completed"), is("1 -"), discard, is("1 " + done)}},
+		// (what the user or Asana changed since is not written over by what was kept)
+		{"completed in Asana while taken out, put back, discarded", "", name, []step{set(approved), takeOut, synced(done), putIn, discard, is("1 " + done)}},
+		{"completed in Asana while taken out, put back, removed", "", name, []step{set(approved), takeOut, synced(done), putIn, unapprove, is("1 " + done)}},
+		{"completed in Asana since, removed", "", name, []step{set(approved), synced(done), unapprove, is("1 " + done)}},
+		{"completed in Asana since, discarded", "", name, []step{set(approved), synced(done), discard, is("1 " + done)}},
+		{"reopened in Asana since, removed", done, name, []step{set(approved), synced(nil), unapprove, is("0 -")}},
+		{"reopened in Asana since, discarded", done, name, []step{set(approved), synced(nil), discard, is("0 -")}},
+		{"the user completes it after, discarded", "", name, []step{userSays(true), set(approved), discard, is("1 " + formatTime(testNow))}},
+		{"approved, then not completed added and removed", done, name, []step{set(approved), set(map[string]any{"completed": false}), is("0 -"),
+			remove("completed"), unapprove, is("1 " + done)}},
 		{"the agent's own, removed", "", map[string]any{"name": "一つ目", "resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": "cs1c"},
 			[]step{is("1 -"), remove("resource_subtype", "custom_type", "custom_type_status_option"), is("0 -")}},
 		{"approved, with completed added, both removed", "", name, []step{set(approved), set(map[string]any{"completed": true}),
@@ -226,6 +273,35 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 				f(t, s)
 			}
 		})
+	}
+}
+
+// The user's own completing of the task, queued before the approval, is taken back while a
+// person's status of the approval completes it too: the task is not completed.
+func TestStatusTakenBackAfterTheUserReopens(t *testing.T) {
+	for _, discarded := range []bool{false, true} {
+		s := revertStore(t)
+		execAll(t, s, []string{"UPDATE tasks SET completed = 0, completed_at = NULL WHERE gid = 't1'"})
+		user := asTUI(context.Background())
+		must(t, s.UpdateTaskLocal(user, "t1", map[string]any{"completed": true}, testNow))
+		ctx := asBatch(testApprovalID, "理由")
+		must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "一つ目"}, testNow))
+		oneEntry(t, s, ctx)
+		if _, err := editSet(s, 1, map[string]any{"resource_subtype": "approval", "approval_status": "approved"}); err != nil {
+			t.Fatal(err)
+		}
+		must(t, s.UpdateTaskLocal(user, "t1", map[string]any{"completed": false}, testNow))
+		if h := humanOps(t, s); len(h) != 0 {
+			t.Fatalf("the user's = %+v", h)
+		}
+		if discarded {
+			discard(t, s)
+		} else if _, err := editSet(s, 1, nil, "resource_subtype", "approval_status"); err != nil {
+			t.Fatal(err)
+		}
+		if got := doneOf(t, s, "t1"); got != "0 -" {
+			t.Errorf("discarded %v: %q", discarded, got)
+		}
 	}
 }
 
