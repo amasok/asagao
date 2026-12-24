@@ -190,21 +190,22 @@ func (a *app) agentWaitCmd() *cobra.Command {
 	var watcher string
 	var parent parentPID
 	cmd := &cobra.Command{
-		Use:   "wait [--cursor <cursor>] [--wait <dur>] [--source requests|local|asana]... [--project <name|gid>]... [--only-lane <lane>] [--include-agents] [--watcher <id>] [--parent <pid>]",
+		Use:   "wait [--cursor <cursor>] [--wait <dur>] [--source requests|local|asana]... [--project <name|gid>]... [--only-lane <lane>] [--include-agents] [--watcher <id>] [--parent <pid|auto>]",
 		Short: "Wait until the user asks this agent something, or the local-only data or Asana's tasks change, print it and end",
 		Long: "Wait for something new, print it and end: a request the user made to this agent with @ in the TUI, the user's changes to the local-only data and the outcomes of approvals " +
 			"(rows as local activity's), and what syncs found changed in Asana (rows as task changes'). Names and texts are not shown. While it waits, the user sees the agent as watching.\n" +
 			"An agent runs it in the background with --json: that it ended is what wakes the agent. Then pass the cursor and the watcher of the answer as --cursor and --watcher (or ASAGAO_WATCHER) " +
 			"to the next wait: every row comes at least once, and the agent stays the same watcher. Without --cursor it waits from now.\n" +
 			"status is activity, or timeout when nothing came within --wait (exit code 0 too). has_more: wait again, it returns at once. gap: changes were dropped before they were read: read again the tasks you watch.\n" +
-			"With --parent <pid>, the process of the agent, the wait ends within seconds of that process, and the user no longer sees the agent as watching. status is then parent_gone (exit code 0 too). " +
-			"In the command an agent runs in its shell that is --parent $PPID, written as it is: not in a script nor in sh -c, where $PPID is another process. " +
-			"Where a command with a variable needs the user's approval each time (as in Claude Code), leave --parent out if that keeps the wait from starting. " +
+			"With --parent auto the wait ends within seconds of the agent's process, and the user no longer sees the agent as watching. status is then parent_gone (exit code 0 too). " +
+			"auto looks once, as the wait starts, for the nearest process above asagao that is no shell. Run it so that its shell stays (with the agent's own way to run a command in the background): " +
+			"after nohup … & or nohup sh -c '…' & the shell may have ended, and the agent is not found. A program between that is no shell, such as timeout, is taken for the agent. " +
+			"--parent <pid> names the process instead ($PPID in the command an agent runs in its shell; some agents, as Claude Code, ask the user each time a command has a variable).\n" +
 			"If you still run and get parent_gone, or the error that the process does not run, wait again without --parent: no request is lost. " +
-			"Where the process cannot be watched (in some containers) it says so on standard error, and waits as without --parent.\n" +
+			"Where the process cannot be found or watched (in some containers) it says so on standard error, and waits as without --parent.\n" +
 			"The user's changes are those made in the TUI and asagao web; --include-agents adds other agents' and the CLI's (not your own). An agent whose ASAGAO_ACTOR is not set writes as the CLI. " +
 			"It does not sync: Asana's changes come when the TUI or a sync finds them.",
-		Example: "  asagao agent wait --json\n  asagao agent wait --json --wait 1h --source requests --source local",
+		Example: "  asagao agent wait --json --parent auto\n  asagao agent wait --json --wait 1h --source requests --source local",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if in.Wait < 0 || in.Wait > agentWaitMax { // (before the store is opened)
@@ -220,7 +221,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			if watcher == "" {
 				watcher = usecase.NewWatcherID()
 			}
-			gone, err := a.waitParent(cmd, parent)
+			gone, err := a.waitParent(cmd, &parent)
 			if err != nil {
 				return err
 			}
@@ -287,7 +288,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 	f.StringVar(&in.Lane, "only-lane", "", "Only the local changes written with this lane (--lane is this agent's own)")
 	f.BoolVar(&in.IncludeAgents, "include-agents", false, "Also what other agents and the CLI write locally")
 	f.StringVar(&watcher, "watcher", "", "The watcher of the last answer, to stay the same one (also ASAGAO_WATCHER, which keeps it out of the arguments); keep it to yourself: it takes your requests")
-	f.Var(&parent, "parent", "End the wait when this process does: the agent's, $PPID in the command it runs itself")
+	f.Var(&parent, "parent", "End the wait when the agent's process does: its pid, or auto to find it (the nearest process above that is no shell)")
 	cmd.SetFlagErrorFunc(parentFlagError)
 	return cmd
 }

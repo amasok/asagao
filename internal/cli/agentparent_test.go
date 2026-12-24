@@ -193,6 +193,7 @@ func TestAgentWaitParentRefuses(t *testing.T) {
 	for _, args := range [][]string{
 		{"--parent", ""}, {"--parent", "abc"}, {"--parent", "0x10"}, {"--parent", "+5"}, {"--parent", "-5"}, {"--parent", " 5"}, {"--parent", "5.0"},
 		{"--parent", "2147483648"}, {"--parent", strings.Repeat("9", 100)}, {"--parent", "５"}, {"--parent"},
+		{"--parent", "AUTO"}, {"--parent", "auto "}, {"--parent", "automatic"}, {"--parent", "auto,5"},
 		// an empty $PPID: the next argument is taken for the value
 		{"--parent", "--watcher", id}, {"--parent", "--watcher=" + id}, {"--json", "--parent", "--watcher", id}, {"--parent=", "--watcher", id},
 		{"--parent", strconv.Itoa(os.Getpid())},
@@ -248,11 +249,65 @@ func TestWaitParentStaysGone(t *testing.T) {
 	a := &app{watch: &watchHooks{find: func(int) (func() bool, error) {
 		return func() bool { now := answers[0]; answers = answers[1:]; return now }, nil
 	}}}
-	gone, err := a.waitParent(nil, parentPID{pid: 7531, set: true})
-	if err != nil {
-		t.Fatal(err)
+	a.watch.caller = func() (int, func() bool, error) {
+		gone, err := a.watch.find(0)
+		return 7531, gone, err
 	}
-	if got := fmt.Sprint(gone(), gone(), gone()); got != "false true true" {
-		t.Error(got)
+	for _, p := range []parentPID{{pid: 7531, set: true}, {auto: true, set: true}} {
+		answers = []bool{false, true, false}
+		gone, err := a.waitParent(nil, &p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(gone(), gone(), gone()); got != "false true true" {
+			t.Errorf("%s: %s", p.String(), got)
+		}
+	}
+}
+
+// auto looks for the agent once, and goes on as with its pid.
+func TestAgentWaitParentAuto(t *testing.T) {
+	e := newParentEnv(t)
+	looked := 0
+	e.caller = func() (int, func() bool, error) {
+		looked++
+		pid, _ := strconv.Atoi(agentPID)
+		return pid, func() bool { return e.gone }, nil
+	}
+	out, errOut, err := e.run(context.Background(), "wait", "--wait", "3s", "--parent", "auto")
+	if err != nil || errOut != "" || looked != 1 || !strings.Contains(out, "agent wait --wait 3s --parent auto --cursor ") {
+		t.Errorf("the time is up: %q %q %v, looked %d times", out, errOut, err, looked)
+	}
+	caller := e.caller
+	e = newParentEnv(t) // (the first watcher is still busy)
+	e.caller = caller
+	e.goneAt(3)
+	out, errOut, err = e.run(context.Background(), "wait", "--json", "--parent=auto")
+	if err != nil || e.slept != 3 || decode[agentWaited](t, out).Status != usecase.WaitParentGone {
+		t.Errorf("gone: %q, %v after %d", out, err, e.slept)
+	}
+	if strings.Count(errOut, "\n") != 1 || !strings.Contains(errOut, "pid "+agentPID) || e.watcher().ID != "" || e.finds != 0 {
+		t.Errorf("gone: %q, %+v, %d", errOut, e.watcher(), e.finds)
+	}
+	e.slept, e.gone = 0, false
+	e.goneAt(1)
+	if out, _, err = e.run(context.Background(), "wait", "--parent", "auto"); err != nil || strings.Contains(out, "--parent") {
+		t.Errorf("gone, as text: %q, %v", out, err)
+	}
+}
+
+// One that is not found is said on standard error, and the wait goes on as without it.
+func TestAgentWaitParentAutoNotFound(t *testing.T) {
+	e := newParentEnv(t)
+	e.caller = func() (int, func() bool, error) { return 0, nil, procid.ErrUnknown }
+	out, errOut, err := e.run(context.Background(), "wait", "--json", "--wait", "5s", "--parent", "auto")
+	if err != nil || strings.Count(errOut, "\n") != 1 || !strings.Contains(errOut, "--parent auto") || e.slept != 5 {
+		t.Errorf("%q, %v after %d", errOut, err, e.slept)
+	}
+	if got := decode[agentWaited](t, out); got.Status != usecase.WaitTimeout {
+		t.Errorf("%s", out)
+	}
+	if w := e.watcher(); agentwatch.StateOf(w, e.now) != agentwatch.Busy {
+		t.Errorf("%+v", w)
 	}
 }

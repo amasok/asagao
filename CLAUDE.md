@@ -34,7 +34,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/i18n` | 表示の言語 (日本語・英語) と文言の組 (`New`・`NewN`)、言語の決め方 (`Detect`)、組で書くエラー (`Errorf`・`Message`)。標準ライブラリだけで、どの層からも使える。言語を決めるのは `cli/root.go` の `a.decideLang` だけ (`archtest`。例外は英語の作り物のデータを作る `scripts/demodata`) |
 | `internal/browser` | URL をブラウザで開く |
 | `internal/gitrepo` | git のコマンドを動かす (コミットを読む、フックの置き場所)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
-| `internal/procid` | 前に見たプロセスがまだ動いているか (番号の使い回しとゾンビも見分ける)。`agent wait --parent` が使う (#372)。見るだけで、シグナルは送らず、相手の名前や引数も読まない |
+| `internal/procid` | 前に見たプロセスがまだ動いているか (番号の使い回しとゾンビも見分ける)。`agent wait --parent` が使う (#372)。`--parent auto` のために、シェルを飛ばして呼び出し元を探す (`Caller`)。見るだけで、シグナルは送らず、相手の引数は読まず、名前はパッケージの外へ出さない |
 | `internal/agentask` | `[agent]` のエージェントにタスクについて質問する (#173)。設定のコマンドを新しいセッションで動かし、まとめた文章 (`app` の `AskText`) を標準入力に渡す。トークンの環境変数を外し、時間・大きさに上限、止めたらプロセスグループごと止める。入り口は `os/exec` でなくこれを使う (`archtest`) |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
 | `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`・`storefile`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う) と、移行済みの store をテストごとにコピーする `storefile` (新しいテストの store はこれで作る)。本番のコードからは import しない (`archtest`) |

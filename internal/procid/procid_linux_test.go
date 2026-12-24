@@ -22,9 +22,24 @@ func TestParseStat(t *testing.T) {
 		"empty":                       {"", 0, false, false},
 		"no numbers":                  {"7 (node) S" + head + "x" + tail, 0, false, false},
 	} {
-		start, ended, ok := parseStat([]byte(c.line))
-		if ok != c.ok || ok && (start != c.start || ended != c.ended) {
-			t.Errorf("%s: %d, %v, %v", name, start, ended, ok)
+		p, ended, ok := parseStat([]byte(c.line))
+		if ok != c.ok || ok && (p.start != c.start || ended != c.ended || p.ppid != 1) {
+			t.Errorf("%s: %+v, %v, %v", name, p, ended, ok)
+		}
+	}
+}
+
+func TestParseStatName(t *testing.T) {
+	const tail = " S 4321 7 7 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 98765 1000 200 18446744073709551615\n"
+	for _, name := range []string{"node", "-zsh", "tmux: server", "a) S 1 (b", "(sh)", ")", "a\nb", ""} {
+		p, _, ok := parseStat([]byte("7 (" + name + ")" + tail))
+		if !ok || p.name != name || p.ppid != 4321 || p.start != 98765 {
+			t.Errorf("%q: %+v, %v", name, p, ok)
+		}
+	}
+	for _, line := range []string{") S 1 (" + tail, "7 node" + tail, "7 (node) S x" + tail[7:]} {
+		if p, _, ok := parseStat([]byte(line)); ok {
+			t.Errorf("%q: %+v", line, p)
 		}
 	}
 }

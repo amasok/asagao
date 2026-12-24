@@ -4,4 +4,6 @@ package procid
 
 func readable() error { return ErrUnknown }
 
-func look(int) (uint64, error) { return 0, ErrUnknown }
+func look(int) (seen, error) { return seen{}, ErrUnknown }
+
+func image(int) string { return "" }
