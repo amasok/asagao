@@ -9,7 +9,7 @@ import (
 )
 
 // `task depend` refused at its second task (the two would wait for each other) leaves
-// nothing of the first either (Issue #387, openspec/changes/outbox-core proposal.md, 段 6a).
+// nothing of the first either (Issue #387, openspec/changes/archive/2026-12-25-outbox-core/proposal.md, 段 6a).
 func TestRefusedDependLeavesNothing(t *testing.T) {
 	path := writeCLIEnv(t)
 	ctx := context.Background()

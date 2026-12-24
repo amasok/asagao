@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方、足す窓とコメントの窓が打った文の読み方と送り先を見せること、ローカルのものを上げる確認で設定した語を知らせること (Issue #328)) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
+TUI・CLI・MCP サーバーの 3 つの入り口が、書き込みを受けてからローカルに反映し、outbox に積み、送り、結果を知らせるまでの流れの基準。入り口ごとの違い (タスク作成の欄と、作るときに決める種類・カスタムフィールド、クイック追加の文法、名前の解決、期日と開始日の変え方、知らせ方、足す窓とコメントの窓が打った文の読み方と送り先を見せること、ローカルのものを上げる確認で設定した語を知らせること (Issue #328)) も、今の振る舞いとして書く。outbox に積んだあとの送り方と照合は outbox-push、承認は write-approval が扱う。今の実装は `internal/app` (tasks.go、task_edit.go、create_fields.go、quickadd.go ほか)、`internal/tui` (write.go、quickadd.go ほか)、`internal/cli` (write.go、quickadd.go、project.go)、`internal/mcpserver` (server.go、upload.go)。
 
 ## Requirements
 
@@ -689,6 +689,14 @@ TUI のコメントの書く窓は、Asana に送るか ⌂ ローカルに置�
 #### Scenario: 設定していない
 - **WHEN** `send_warn_words` を書かずに MCP の `send_to_asana` を `dry_run: true` で呼ぶ
 - **THEN** 答えに `warn_words` のキーが無い
+
+### Requirement: Asana のタスクの編集は全部か無しか
+Asana のタスクの 1 回の編集 (欄・タグ・カスタムフィールド・依存・フォロワー・プロジェクト) は、全部を書くか、何も書かないかのどちらかでなければならない (MUST)。`write_batch` では 1 件ごとに当てはめる。ローカルのプロジェクトへの結び付けは Asana の編集ではなく、先に別に書く。
+根拠: Issue #387 (design-task.md 2 章)
+
+#### Scenario: 最後の変更だけ断られる
+- **WHEN** MCP の `update_task` で名前とタグとプロジェクトを一緒に変え、プロジェクトの変更だけが断られる
+- **THEN** エラーになり、名前もタグも変わらず、outbox にも承認待ちにも何も積まれない
 
 ## 未確認
 

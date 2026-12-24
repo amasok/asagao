@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// What an update of a task queues (Issue #387, openspec/changes/outbox-core/design-task.md
+// What an update of a task queues (Issue #387, openspec/changes/archive/2026-12-25-outbox-core/design-task.md
 // 2 章): the entries' kinds, order, payloads and bases, the same however the store writes them.
 
 // editStore is confirmFields with what an update with every argument needs: t1 has the tag

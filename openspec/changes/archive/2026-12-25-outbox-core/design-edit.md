@@ -80,7 +80,7 @@ var kinds = map[outbox.Kind]kindSpec{…}
 
 | 種類 | 今 | あと | 決め方 |
 |---|---|---|---|
-| `delete_section`・`delete_tag`・`mark_notification`・`add_custom_field_setting`・`remove_custom_field_setting` | true | false | **変える**。対象の gid はタスクではない。今は TUI の表と web の編集に「タスクへの変更を足す」が出るが、store が断る |
+| `delete_section`・`delete_tag`・`mark_notification`・`add_custom_field_setting`・`remove_custom_field_setting` | true | false | **変える**。対象の gid はタスクではない。今は TUI の `+` の一覧に「タスクへの変更を足す」が出るが、store が断る (表と web には、直せる行だけを並べるので出ていない) |
 | この版が知らない種類 | true | false | **変える**。何に足すか分からない行に足させない |
 
 使う 5 か所 (`app/webedit.go`、`tui/approval_edit_pick.go`、`tui/approval_table.go` の 2 つ、`webui/edit.go`) は直さない。変わる種類で、TUI と web の足す一覧に行の種類が出ないことをテストで見る。

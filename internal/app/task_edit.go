@@ -10,7 +10,7 @@ import (
 )
 
 // One edit of a task: its fields, relations and custom fields together (Issue #387,
-// openspec/changes/outbox-core/design-task.md 2 章). The entry points resolve the names,
+// openspec/changes/archive/2026-12-25-outbox-core/design-task.md 2 章). The entry points resolve the names,
 // check --allow-write and the confirm tokens, and send; the edit itself is made here.
 
 // TaskEdit is a change to a task with every name resolved: its fields (Tasks.ResolveUpdateFor),

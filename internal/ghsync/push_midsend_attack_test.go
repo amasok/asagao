@@ -16,7 +16,7 @@ import (
 )
 
 // An approval stopped while its entries are on their way to GitHub (Issue #387,
-// openspec/changes/outbox-core/design-state.md 2.3, 3 章): by the refusal of one of the
+// openspec/changes/archive/2026-12-25-outbox-core/design-state.md 2.3, 3 章): by the refusal of one of the
 // entries sent with them, or by the user while GitHub answers.
 
 // newApvEnvN is newApvEnv with n items in PVT_1.

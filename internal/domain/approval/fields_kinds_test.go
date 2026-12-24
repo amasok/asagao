@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
-// The fields of every kind (Issue #387, openspec/changes/outbox-core design-edit.md 3 章):
+// The fields of every kind (Issue #387, openspec/changes/archive/2026-12-25-outbox-core/design-edit.md 3 章):
 // what the functions on them answer, pinned.
 
 // everyField is a payload that holds every doc field any kind has, and what is none.
