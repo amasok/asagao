@@ -6,7 +6,7 @@
 
 - 読むのは、段に書いた章だけ。
 - テストは変えたパッケージの関係するものだけを `go test -race`。store のテストは `storefile`。`gofmt`、`go build ./... && go vet ./...`。拡張を変えたら `npm run -s ext:test`。
-- 実機で確かめるときは、`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を一時フォルダに向け、作り物の store を使う。`install` には必ず `--browser chrome-for-testing` を付け、終わったら `uninstall` する (ふだんの Chrome の設定を書き換えないため)。本物の `store.db` をブランチのビルドで開かない。本物の Asana には書かない (取り込みの確かめ方は design-pull.md 10.7。接続先を変える環境変数・設定・引数は足さない)。
+- 実機で確かめるときは、`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を一時フォルダに向け、作り物の store を使う。`install` には必ず `--browser chrome-for-testing` を付け、確かめる asagao は一時フォルダでない所 (worktree の中など) に置き (一時フォルダのものは断る)、終わったら `uninstall` する (ふだんの Chrome の設定を書き換えないため)。本物の `store.db` をブランチのビルドで開かない。本物の Asana には書かない (取り込みの確かめ方は design-pull.md 10.7。接続先を変える環境変数・設定・引数は足さない)。
 - 文書は段 7 にまとめる。文書と実装を照合するテストが落ちる表だけは、その段で直す (英語版も)。
 - 段ごとにテストとレビューの両方を呼び、レビューにはセキュリティの観点を入れる。
 - **段 7 が終わるまでリリースしない** (拡張だけ、受け口だけでは使えないため)。
