@@ -245,6 +245,12 @@ func TestAttackClosingAskedDuringExec(t *testing.T) {
 			p := tea.NewProgram(c, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler(), tea.WithWindowSize(100, 30))
 			done := make(chan error, 1)
 			go func() { _, err := p.Run(); done <- err }()
+			// (else what Init reads is still counted, and the answer is busy whatever else)
+			for deadline := time.Now().Add(20 * time.Second); c.Activity() != ActivityIdle; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("images %v/%d: never idle: %q", images, i, c.Activity())
+				}
+			}
 			if images {
 				p.Send(imagesReadyMsg{paths: []string{file}})
 			} else {
