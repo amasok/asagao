@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -40,6 +42,15 @@ func TestRegisterEditorRefusesMistakes(t *testing.T) {
 
 // Every editor makes the cache as it was: what it applies, its kind's undo takes back.
 func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
+	tried := map[Kind]bool{}
+	for _, c := range relationRows() {
+		tried[Kind(c.kind)] = true
+	}
+	for k := range entryEditors {
+		if !tried[k] {
+			t.Errorf("no case for %s", k)
+		}
+	}
 	for _, c := range relationRows() {
 		t.Run(c.kind, func(t *testing.T) {
 			s := revertStore(t)
@@ -95,6 +106,58 @@ func execAll(t *testing.T, s *Store, qs []string) {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
+	}
+}
+
+// stackedOn runs f, which must be refused for the user's later change of field, and write
+// nothing.
+func stackedOn(t *testing.T, s *Store, field string, f func() error) {
+	t.Helper()
+	cache, entries := dumpAll(t, s)
+	var st *approval.StackedError
+	if err := f(); !errors.As(err, &st) || st.ID != "" || st.Field != field {
+		t.Errorf("err = %v, want stacked on %s", err, field)
+	}
+	if c2, e2 := dumpAll(t, s); c2 != cache || e2 != entries {
+		t.Errorf("wrote:\n%s", diffDump(cache+entries, c2+e2))
+	}
+}
+
+// A project the approval adds the task to, in which the user then moves it: a move changes
+// the same thing as the membership.
+func TestEditMembershipStackedByLaterMove(t *testing.T) {
+	s := revertStore(t)
+	ctx := asBatch(testApprovalID, "理由")
+	must(t, s.SetProjectLocal(ctx, "t1", "p3", "s6", true, testNow))
+	oneEntry(t, s, ctx)
+	must(t, s.MoveTaskLocal(asTUI(context.Background()), "t1", "p3", "s7", testNow))
+	stackedOn(t, s, "project:p3", func() error {
+		_, err := editSet(s, 1, map[string]any{"project": "p4", "section": ""})
+		return err
+	})
+}
+
+// A row that takes off a link the user added after the approval was queued is refused.
+func TestAddRelationRowStackedByLater(t *testing.T) {
+	user := asTUI(context.Background())
+	for _, c := range []struct {
+		kind, key, value, field string
+		later                   func(s *Store) error
+	}{
+		{"remove_tag", "tag", "g2", "tag:g2", func(s *Store) error {
+			_, err := s.AddTagLocal(user, "t1", "g2", "", testNow)
+			return err
+		}},
+		{"remove_follower", "user", "u3", "follower:u3", func(s *Store) error { return s.SetFollowerLocal(user, "t1", "u3", true, testNow) }},
+		{"remove_project", "project", "p4", "project:p4", func(s *Store) error { return s.SetProjectLocal(user, "t1", "p4", "", true, testNow) }},
+		{"remove_dependency", "dependency", "t7", "dependency:t7", func(s *Store) error { return s.SetDependencyLocal(user, "t1", "t7", true, testNow) }},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			s := revertStore(t)
+			commentBatch(t, s)
+			must(t, c.later(s))
+			stackedOn(t, s, c.field, func() error { return addRow(t, s, c.kind, map[string]any{c.key: c.value}) })
+		})
 	}
 }
 

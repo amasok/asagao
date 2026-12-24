@@ -150,6 +150,7 @@ func revertCases() []revertCase {
 			{field: "notes", set: map[string]any{"notes": "別の説明", "html_notes": "<body>別の説明</body>"}},
 			{field: "due_on", set: map[string]any{"due_on": "2026-12-28"}},
 			{field: "start_on", set: map[string]any{"start_on": "2026-12-02"}},
+			// (not completed clears the time, which completed again does not set)
 			{field: "completed", set: map[string]any{"completed": false}, leaves: "tasks.completed_at 2026-11-13T09:00:00Z → <nil>"},
 			{field: "liked", set: map[string]any{"liked": false}},
 			{field: "assignee", set: map[string]any{"assignee": "u3"}},
