@@ -464,6 +464,22 @@ a kbd {
 .page-keys .vp-doc th:first-child {
   width: 9.5rem;
 }
+/* 狭い端末では、キーの列を細くして、動かさずに説明まで読めるようにする。 */
+@media (max-width: 639px) {
+  .page-keys .vp-doc :is(th, td) {
+    min-width: 0;
+    padding-inline: 0.55em;
+  }
+  .page-keys .vp-doc th:first-child {
+    width: 5.5rem;
+  }
+  .page-keys .vp-doc :is(th, td):nth-child(2):not(:last-child) {
+    width: 5rem;
+  }
+  .page-keys .vp-doc :is(th, td):last-child:not(:first-child) {
+    min-width: 0;
+  }
+}
 .page-keys .vp-doc h3 {
   display: inline-block;
   margin: 1.8rem 1rem 0.2rem 0;

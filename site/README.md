@@ -30,4 +30,4 @@ npm test         # 部品のテスト
 - **キーの早見表**は、`docs/tui.md` の「キー」の表から作ります。どの画面に置くかは `keySheet` です。
 - **やりたいことから探す**は `content/howto.md` に手で書きます。リンクは `docs/` から見た形 (`tui.md#絞り込み`) で書くと、分けたあとのページに付け替わります。
 - トップは `.vitepress/theme/HomePage.vue`、色と字は `.vitepress/theme/style.css` です。
-- 依存は VitePress と、図 (Mermaid) を描くための mermaid だけです。版は固定しています。
+- 依存は VitePress と、図 (Mermaid) を描くための mermaid だけです。版は固定しています。（VitePress が使う Vite 5 には、開発サーバーを外に公開したときの弱点が残っています。`npm run dev` に `--host` を付けないでください。Pages に出すのはビルドしたファイルだけなので、サイトには関係しません。）
