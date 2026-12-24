@@ -102,6 +102,7 @@ jobs:
             ${{ steps.paths.outputs.mod }}
           key: go-test-${{ matrix.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # gofmt と go.mod の検査もここで行う (Go が要る軽いものをまとめる)。
   # 依存と標準ライブラリの既知の脆弱性を、呼んでいるコードに絞って確かめる (#116)。
   # 手元で 10 秒ほどと軽いので、ubuntu だけで PR のたびに回す。新しく見つかった脆弱性は
   # 週 1 回の回で気付く。版は固定し、上げるときはここを書き換える。
@@ -113,6 +114,15 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+      # 版で結果が変わりうるので、go.mod の Go に入っている gofmt を使う (#384)。
+      - name: gofmt
+        run: |
+          out=$(gofmt -l ./cmd ./internal)
+          if [ -n "$out" ]; then
+            echo "gofmt -w をかけていないファイルがあります:"
+            echo "$out"
+            exit 1
+          fi
       # goreleaser も同じことを確かめて止まる。タグを打つ前に気付くため (v0.19.0 で止まった)。
       - run: go mod tidy -diff
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...

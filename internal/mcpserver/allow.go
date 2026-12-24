@@ -38,8 +38,7 @@ func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolReq
 	if !s.approvalRequired() {
 		more = tNoteApprovalNoLonger.In(s.Lang)
 	}
-	// recorded: also resolve_outbox, as its --pull-only refusal is
-	return s.refuseByName(ctx, call, err, more, true)
+	return s.refuseByName(ctx, call, err, more)
 }
 
 var tNoteApprovalNoLonger = i18n.New("(承認必須でなくなったので、サーバーを起動し直すと出ます)",
@@ -87,7 +86,7 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 	if !s.PullOnly || s.ReadOnly || call.Params == nil || !pullOnlyHidden[call.Params.Name] {
 		return nil
 	}
-	return s.refuseByName(ctx, call, &PullOnlyError{Tool: call.Params.Name}, "", false)
+	return s.refuseByName(ctx, call, &PullOnlyError{Tool: call.Params.Name}, "")
 }
 
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
@@ -572,7 +571,7 @@ func (s *Server) refuseNotAllowed(ctx context.Context, call *mcp.CallToolRequest
 	if !writeTools[tool] || s.AllowWrite.AllowsTool(tool) {
 		return nil
 	}
-	return s.refuseByName(ctx, call, &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}, "", false)
+	return s.refuseByName(ctx, call, &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}, "")
 }
 
 // allowInstructions is the paragraph the instructions end with on a server started with

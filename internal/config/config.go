@@ -4,7 +4,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -106,19 +106,22 @@ func WebApprovalEnabled(cfg Config, err error) bool {
 	return err == nil && cfg.WebApproval.Enabled && !cfg.Write.OthersCanWrite
 }
 
+// maxConfigSize is the most config.toml may hold (#383): it is read again and again while
+// asagao runs, and a hand-written one takes a few KiB.
+const maxConfigSize = 1 << 20
+
 // readConfig reads the config file, with what the open file is (its owner and mode, for
-// [agent] command), so that both are of the same file.
+// [agent] command), so that both are of the same file. A symbolic link is followed (a
+// dotfiles folder; Load then takes the file for one others may change). What is not a
+// regular file, or holds more than maxConfigSize, is an error, without waiting on a FIFO.
 func readConfig(path string) ([]byte, fs.FileInfo, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, nil, err
+	b, fi, err := privfile.ReadLimited(path, privfile.FollowLink, maxConfigSize, nil)
+	switch {
+	case errors.Is(err, privfile.ErrTooLarge):
+		return nil, nil, i18n.Errorf(tConfigTooLarge, path)
+	case errors.Is(err, privfile.ErrNotRegular):
+		return nil, nil, i18n.Errorf(tConfigNotRegular, path)
 	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, nil, err
-	}
-	b, err := io.ReadAll(f)
 	return b, fi, err
 }
 

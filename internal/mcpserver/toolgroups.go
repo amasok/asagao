@@ -188,7 +188,7 @@ func (s *Server) refuseNotListed(ctx context.Context, call *mcp.CallToolRequest)
 	if s.Tools.Lists(tool) || !slices.Contains(s.registered, tool) {
 		return nil
 	}
-	return s.refuseByName(ctx, call, &ToolNotListedError{Tool: tool, Group: toolGroups[tool]}, "", false)
+	return s.refuseByName(ctx, call, &ToolNotListedError{Tool: tool, Group: toolGroups[tool]}, "")
 }
 
 var (

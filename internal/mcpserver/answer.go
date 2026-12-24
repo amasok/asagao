@@ -123,19 +123,15 @@ func errorAnswer(text string) *mcp.CallToolResult {
 }
 
 // refuseByName is the answer to a call the server refuses before the tool runs (err: why):
-// nothing is written, and a call of a tool that writes to Asana or GitHub gets its refused
-// line. more is said after the error ("" for nothing). record: a line also for a tool that
-// makes none of its own (auditDone).
-func (s *Server) refuseByName(ctx context.Context, call *mcp.CallToolRequest, err error, more string, record bool) *mcp.CallToolResult {
+// nothing is written, and the call gets its refused line as if the tool had run (auditDone).
+// more is said after the error ("" for nothing).
+func (s *Server) refuseByName(ctx context.Context, call *mcp.CallToolRequest, err error, more string) *mcp.CallToolResult {
 	tool := call.Params.Name
 	notes := &auditNotes{}
 	ctx = s.auditCall(ctx, tool, s.Lane, notes)
 	text := localize(s.Lang, err).Error()
 	if more != "" {
 		text += " " + more
-	}
-	if _, remote := remoteWriteTools[tool]; !remote && record {
-		s.refused(ctx, tool, "", call, err, nil)
 	}
 	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
 		text += "\n" + note

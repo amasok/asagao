@@ -10,6 +10,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -47,7 +48,7 @@ func (f ViewFile) LoadViews() ([]readmodel.SavedView, error) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
-	case errors.Is(err, errFileTooLarge):
+	case errors.Is(err, privfile.ErrTooLarge):
 		return nil, fmt.Errorf("%s: %w", path, readmodel.ErrViewsTooLarge)
 	case err != nil:
 		return nil, err
@@ -102,5 +103,5 @@ func (f ViewFile) SaveViews(vs []readmodel.SavedView) error {
 	if len(header)+len(body) > readmodel.MaxViewsFileSize {
 		return fmt.Errorf("%s: %w", f.path(), readmodel.ErrViewsTooLarge)
 	}
-	return replaceFile(f.path(), ".views-*.toml", header, body)
+	return replaceFile(f.path(), header, body)
 }

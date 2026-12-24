@@ -19,14 +19,19 @@ import (
 )
 
 // The record of the writes (Issue #190): every tool call says who calls (the client,
-// mcp:<name>) and the tool, and is one call; a tool of remoteWriteTools that ends with an
-// error having written nothing gets a refused line (design-record.md 2.3); what the record
-// could not write is told in the call's note (design.md 5).
+// mcp:<name>) and the tool, and is one call; a tool of remoteWriteTools, or resolve_outbox,
+// that ends with an error having written nothing gets a refused line (design-record.md
+// 2.3); what the record could not write is told in the call's note (design.md 5).
 
 // auditTargetKeys are the arguments that name a tool's target (toolSpec.Target says what
 // kind of thing it is), whatever the tool; the first given wins. A tool with a Target has
 // one of them (TestToolSpecTargets).
 var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "project", "entry", "task_gid"}
+
+// resolveOutboxTool sends a queued change again or drops it. It queues no approval, so it
+// is not in remoteWriteTools (which give a tool its lane and its notes on approvals), but
+// its refusals are recorded as theirs are (auditDone, #383).
+const resolveOutboxTool = "resolve_outbox"
 
 // auditCall is ctx for one call of tool: who calls, the call, and notes to collect what
 // the record could not write.
@@ -76,7 +81,7 @@ func (s *Server) endApproval(ctx context.Context) {
 // an error) having written nothing, and returns the note to tell ("" for none).
 func (s *Server) auditDone(ctx context.Context, tool string, req *mcp.CallToolRequest, res *mcp.CallToolResult, err error, notes *auditNotes) string {
 	kind, remote := remoteWriteTools[tool]
-	if remote {
+	if remote || tool == resolveOutboxTool {
 		if s.auditStartErr != nil && s.auditStartTold.CompareAndSwap(false, true) {
 			notes.add(s.auditStartErr) // said once, at the first write (design.md 5)
 		}

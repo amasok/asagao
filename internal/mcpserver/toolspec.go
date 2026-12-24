@@ -28,7 +28,7 @@ const (
 	kindSync
 	// kindLocalWrite writes on this computer (the local-only data, views.toml, links, the
 	// outbox's entries), and is not itself a write queued for Asana or GitHub: a refused
-	// call makes no line in the record (auditDone).
+	// call makes no line in the record, but resolve_outbox's (auditDone).
 	kindLocalWrite
 	// kindRemoteWrite writes to Asana or GitHub, through the outbox or (Direct) at once.
 	kindRemoteWrite
@@ -274,10 +274,10 @@ var toolSpecs = checkedSpecs([]toolSpec{
 	{Name: "unlink_pull_request", Group: "github", Kind: kindLocalWrite, Destructive: hintYes, OpenWorld: hintYes, Desk: true},
 
 	// --- outbox ---
-	// Not a write queued for Asana: it decides one that is. It records itself what it
-	// refuses (resolveOutbox), and is refused with approvals required
+	// Not a write queued for Asana: it decides one that is. Its refusals are recorded as a
+	// remote write's (resolveOutboxTool), and it is refused with approvals required
 	// (app.RefuseWhenApproving).
-	{Name: "resolve_outbox", Group: "outbox", Kind: kindLocalWrite, NotWithApproval: true, Destructive: hintYes, OpenWorld: hintYes},
+	{Name: resolveOutboxTool, Group: "outbox", Kind: kindLocalWrite, NotWithApproval: true, Destructive: hintYes, OpenWorld: hintYes},
 
 	// --- goal ---
 	{Name: "list_goals", Group: "goal", Kind: kindRead},
