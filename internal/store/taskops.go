@@ -471,6 +471,14 @@ func (s *Store) TaskDeletesQueuedIn(ctx context.Context, sectionGID string) (boo
 	return n > 0, err
 }
 
+// TaskDeleteQueued reports whether a delete is queued (in any state) for task gid, or for a
+// task it is a subtask of.
+func (s *Store) TaskDeleteQueued(ctx context.Context, gid string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+deletedTasks+" WHERE gid = ?", gid).Scan(&n)
+	return n > 0, err
+}
+
 // requeue takes entry op out of its place in the queue: saving it adds it at the end
 // (with its base), after the changes queued since. The record has the old number's
 // discarded line (requeued) and, once it is saved, the new number's queued line with the

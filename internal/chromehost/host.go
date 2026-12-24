@@ -1,7 +1,9 @@
 // Package chromehost is the host of asagao's Chrome extension (Issue #367, openspec/changes/
 // chrome-extension-view design.md): Chrome starts `asagao chrome host`, which answers the
 // extension's messages on its standard input and output from the local store. It only reads
-// (Reader): it sends nothing anywhere, reads no token and starts no program.
+// (Reader): it sends nothing anywhere, reads no token and starts no program. The one thing
+// more, getting a task the user asked for from Asana, is a function the cli gives it
+// (Options.PullTask).
 package chromehost
 
 import (
@@ -11,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -40,6 +43,9 @@ type Options struct {
 	Open func(ctx context.Context) (*Store, error)
 	// Busy reports whether an error of the store is its lock.
 	Busy func(err error) bool
+	// PullTask gets the Asana task gid into the store. It limits its own time, and returns
+	// soon once ctx is done, whatever still goes on. Its error is a Code, or one of the store.
+	PullTask func(ctx context.Context, gid string) error
 	// Version is asagao's; Extension the hash of the extension's files in it.
 	Version, Extension string
 	// Log gets the command and the Code of each failure, and nothing else: no name, text or
@@ -51,7 +57,8 @@ type Options struct {
 // command is what the host does for one name.
 type command struct {
 	name string
-	// writes: it may write to the store.
+	// writes: it may write to the store. It is then taken only as the first message, and the
+	// host ends after it: what may write does not stay, nor keeps other commands waiting.
 	writes bool
 	run    func(ctx context.Context, h *host, r request) (any, error)
 }
@@ -66,6 +73,7 @@ var commands = []command{
 	{name: "task", run: task},
 	{name: "queue", run: queue},
 	{name: "answer", run: answer},
+	{name: "pull_task", run: pullTask, writes: true},
 }
 
 // request is a message of the extension, checked.
@@ -103,17 +111,23 @@ type host struct {
 	opt     Options
 	store   *Store
 	replies repliesSeen
+
+	in    io.Reader
+	asked int         // how many messages came, the present one included
+	last  bool        // no message is taken after the present one
+	gone  atomic.Bool // the input ended while a command ran: nobody waits for the answer
 }
 
 // Serve answers the messages of in, one by one in their order, on out until in ends. It
-// also ends after a message too large, and once the store is newer than this asagao: Chrome
-// then starts the asagao that is installed now. Only an out that cannot be written is an
-// error.
+// also ends after a message too large, after a command that may write, and once the store is
+// newer than this asagao: Chrome then starts the asagao that is installed now. Only an out
+// that cannot be written is an error.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, opt Options) error {
-	h := &host{opt: opt}
+	h := &host{opt: opt, in: in}
 	defer h.close()
 	for {
 		body, err := readMessage(in)
+		h.asked++
 		if errors.Is(err, errTooLarge) {
 			h.log("", CodeTooLarge)
 			return h.write(out, "", failure(0, CodeTooLarge))
@@ -122,10 +136,13 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, opt Options) error 
 			return nil // it ended, between two messages or within one
 		}
 		name, res := h.answer(ctx, body)
+		if h.gone.Load() {
+			return nil
+		}
 		if err := h.write(out, name, res); err != nil {
 			return err
 		}
-		if res.Error != nil && res.Error.Code == CodeNewStore {
+		if h.last || res.Error != nil && res.Error.Code == CodeNewStore {
 			return nil
 		}
 	}
@@ -157,15 +174,26 @@ func (h *host) answer(ctx context.Context, body []byte) (string, response) {
 		if c.name != r.cmd {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(ctx, commandTimeout)
-		defer cancel()
+		if c.writes {
+			if h.asked != 1 {
+				h.log(c.name, CodeBadRequest)
+				return c.name, failure(r.id, CodeBadRequest)
+			}
+			h.last = true // (it limits its own time)
+		} else {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, commandTimeout)
+			defer cancel()
+		}
 		data, err := h.run(ctx, c, r)
 		if err != nil {
 			code := codeOf(err, h.opt.Busy)
 			if ctx.Err() != nil {
 				code = CodeBusy // (whatever SQLite says of a read that was stopped)
 			}
-			h.log(c.name, code)
+			if !h.gone.Load() { // (what was stopped did not fail)
+				h.log(c.name, code)
+			}
 			return c.name, failure(r.id, code)
 		}
 		return c.name, response{V: protocolVersion, ID: r.id, OK: true, Data: data}

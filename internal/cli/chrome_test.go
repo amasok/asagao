@@ -42,10 +42,16 @@ type chromeHost struct {
 
 func startChromeHost(t *testing.T, w Wiring, args ...string) *chromeHost {
 	t.Helper()
+	return startChromeHostAt(t, w, "", args...)
+}
+
+// startChromeHostAt is startChromeHost with base as Asana's API.
+func startChromeHostAt(t *testing.T, w Wiring, base string, args ...string) *chromeHost {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	h := &chromeHost{t: t, in: inW, out: outR, done: make(chan error, 1)}
-	cmd := newRoot(&app{wiring: w})
+	cmd := newRoot(&app{wiring: w, baseURL: base})
 	cmd.SetIn(inR)
 	cmd.SetOut(outW)
 	cmd.SetErr(&h.stderr)
@@ -91,11 +97,23 @@ func (h *chromeHost) ask(cmd string) hostAnswer {
 // askWith is ask with arguments: the answer as it is.
 func (h *chromeHost) askWith(cmd, args string) []byte {
 	h.t.Helper()
+	h.send(cmd, args)
+	return h.answer()
+}
+
+// send sends command cmd.
+func (h *chromeHost) send(cmd, args string) {
+	h.t.Helper()
 	h.id++
 	body := fmt.Sprintf(`{"v":1,"id":%d,"lang":"ja","cmd":%q,"args":%s}`, h.id, cmd, args)
 	if _, err := h.in.Write(append(binary.NativeEndian.AppendUint32(nil, uint32(len(body))), body...)); err != nil {
 		h.t.Fatal(err)
 	}
+}
+
+// answer reads one message.
+func (h *chromeHost) answer() []byte {
+	h.t.Helper()
 	var n uint32
 	if err := binary.Read(h.out, binary.NativeEndian, &n); err != nil || n > 1<<20 {
 		h.t.Fatalf("length %d: %v", n, err)

@@ -211,6 +211,12 @@ type Wiring struct {
 	// locked too long (store.IsBusy). Both are for asagao chrome host (Issue #367).
 	OpenStoreReadOnly func(ctx context.Context, path string) (*Local, error)
 	StoreBusy         func(err error) bool
+	// OpenStoreCurrent is OpenStore for a store that is there and of this version, left as it
+	// is but for what is written then (wire.OpenStoreCurrent); StopKeychain ends the reads of
+	// the keychain this process left waiting (wire.StopKeychain; nil: none). Both are for the
+	// one task the Chrome extension's user asks for (chrome_pull.go).
+	OpenStoreCurrent func(ctx context.Context, path string) (*Local, error)
+	StopKeychain     func()
 	// CheckPAT asks Asana whose a Personal Access Token is, retrying once after retryDelay.
 	CheckPAT func(ctx context.Context, token, baseURL string, retryDelay time.Duration, onRetry func(status int, wait time.Duration)) (*model.User, error)
 	// CheckGitHub asks GitHub whose a token is (wire.CheckGitHubToken): a refused token is

@@ -34,6 +34,9 @@ type Reader interface {
 	// Task is a task by its gid, local or in Asana's cache (app.Query.ReadTask);
 	// readmodel.ErrNotFound when there is none.
 	Task(ctx context.Context, gid string) (app.TaskRead, error)
+	// DeleteQueued reports whether a delete of the Asana task, or of one it is under, waits
+	// to be sent (app.Query.TaskDeleteQueued).
+	DeleteQueued(ctx context.Context, gid string) (bool, error)
 	// Tasks are the tasks of a list (app.Query.ListTasksWhere).
 	Tasks(ctx context.Context, in app.TaskList) ([]readmodel.TaskSummary, error)
 	// Anchored is what is on an Asana task here, with the newest comments of its

@@ -43,6 +43,10 @@ func OpenTokenStore(cfg config.AuthConfig) (TokenStore, error) {
 	return tokenstore.New(cfg, tokenstore.ProviderAsana)
 }
 
+// StopKeychain ends the programs this process started for the keychain that still run
+// (tokenstore.StopKeychain).
+func StopKeychain() { tokenstore.StopKeychain() }
+
 // OpenProviderStore is the token store cfg names, for provider p's login.
 func OpenProviderStore(cfg config.AuthConfig, p Provider) (TokenStore, error) {
 	return tokenstore.New(cfg, p)

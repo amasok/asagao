@@ -338,6 +338,7 @@ func (a *app) chromeHostCmd() *cobra.Command {
 			return chromehost.Serve(cmd.Context(), cmd.InOrStdin(), a.jsonOut, chromehost.Options{
 				Open:      a.openChromeStore,
 				Busy:      a.wiring.StoreBusy,
+				PullTask:  a.pullTask,
 				Version:   currentBuild().Version,
 				Extension: chromesetup.Hash(),
 				Log:       cmd.ErrOrStderr(),
@@ -430,6 +431,10 @@ func (r chromeReader) AgentChat(ctx context.Context, id string) (readmodel.Agent
 
 func (r chromeReader) Task(ctx context.Context, gid string) (usecase.TaskRead, error) {
 	return r.st.App.Query().ReadTask(ctx, gid)
+}
+
+func (r chromeReader) DeleteQueued(ctx context.Context, gid string) (bool, error) {
+	return r.st.App.Query().TaskDeleteQueued(ctx, gid)
 }
 
 func (r chromeReader) Tasks(ctx context.Context, in usecase.TaskList) ([]readmodel.TaskSummary, error) {

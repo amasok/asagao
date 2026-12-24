@@ -24,6 +24,15 @@ const (
 	CodeNewStore       Code = "new_store"  // the store is newer than this asagao
 	CodeBusy           Code = "busy"       // the store is locked, or it took too long
 	CodeInternal       Code = "internal"
+
+	// Of pull_task only (design-pull.md 10.6).
+	CodeOffline         Code = "offline"          // Asana was not reached
+	CodeLoginNeeded     Code = "login_needed"     // no login, or Asana does not take it
+	CodeLoginUnreadable Code = "login_unreadable" // the login could not be read, or saved again
+	CodeNoAccess        Code = "no_access"        // Asana has no such task, or does not show it to this login
+	CodeTimeout         Code = "timeout"
+	CodePendingDelete   Code = "pending_delete" // a delete of the task waits to be sent
+	CodePullFailed      Code = "pull_failed"    // anything else
 )
 
 // Error makes a Code the error of a command.
