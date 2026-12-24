@@ -31,8 +31,11 @@ import (
 )
 
 type app struct {
-	wiring  Wiring
-	cfg     settings.Config
+	wiring Wiring
+	cfg    settings.Config
+	// settingsErr is why the settings could not be read (chrome status, which says it).
+	settingsErr error
+
 	json    bool
 	offline bool
 	// startProject, startView, startTask are the root's --project, --view and --task: where
@@ -120,6 +123,9 @@ func newRoot(a *app) *cobra.Command {
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if isChromeHostCmd(cmd) {
 				return a.prepareChromeHost(cmd, args) // who calls first, before anything is read (Issue #367)
+			}
+			if isChromeStatusCmd(cmd) {
+				return a.prepareChromeStatus(cmd)
 			}
 			if cmd.Annotations[annParent] != "" {
 				return nil // a group of commands only prints its help, reading nothing (Issue #212)

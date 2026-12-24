@@ -67,9 +67,10 @@ type hostAnswer struct {
 }
 
 type hostData struct {
-	Rev      string
-	Approval string
-	Turn     struct {
+	Rev       string
+	Approval  string
+	Extension string
+	Turn      struct {
 		Replies, Approvals int
 		Answers            []struct{ ID, End, At string }
 	}
