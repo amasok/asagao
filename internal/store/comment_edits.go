@@ -51,10 +51,9 @@ func init() {
 	e := entryEditor{
 		// (none: keys are compared by the task, where another comment's text is no change of
 		// this one's. Changing, taking out and putting back compare the text, editKeys)
-		keys:  func(Op) []string { return nil },
-		check: func(context.Context, *sql.Tx, *entryCheck, string) error { return nil },
-		// (applyEditTx shows it, once its base is saved)
-		refresh: func(context.Context, *sql.Tx, editedApproval, Op, *Op, []string) error { return nil },
+		keys:    noKeys,
+		check:   noCheck,
+		refresh: noRefresh, // (applyEditTx shows it, once its base is saved)
 	}
 	e.apply = applyCommentEntry
 	registerEditor(e, OpAddComment)

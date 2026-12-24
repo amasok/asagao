@@ -41,8 +41,8 @@ func init() {
 	// shows it again.
 	registerUndo(OpDeleteTask, nothingToUndo[outbox.DeleteTask])
 
-	registerEditor(entryEditor{keys: payloadKeys, check: checkTaskEntry, refresh: refreshCreateEntry, apply: recreateTaskTx}, OpCreateTask)
-	registerEditor(entryEditor{keys: fieldKeys, check: checkTaskEntry, refresh: refreshUpdateEntry,
+	registerEditor(entryEditor{keys: asGiven, check: checkTaskEntry, refresh: refreshCreateEntry, apply: recreateTaskTx}, OpCreateTask)
+	registerEditor(entryEditor{keys: asGiven, check: checkTaskEntry, refresh: refreshUpdateEntry,
 		apply: func(ctx context.Context, tx *sql.Tx, op Op) error {
 			return applyFields(ctx, tx, op.TaskGID, outbox.PayloadFields(op), time.Time{})
 		},

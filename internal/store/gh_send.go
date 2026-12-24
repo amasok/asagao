@@ -634,6 +634,29 @@ func dropPlaceholderTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 	return err
 }
 
+// checkGitHubCreateEntry is the check of the entries that make a draft or an issue: the
+// repository, the title, and the body, whose marker is put back.
+func checkGitHubCreateEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	v := outbox.FieldStr(*c.next, k)
+	switch k {
+	case "repo":
+		return checkGitHubRepoTx(ctx, tx, v)
+	case "title":
+		if err := outbox.CheckGitHubTitle(v); err != nil || v != outbox.GitHubTitle(outbox.StripGitHubMarkers(v)) {
+			return editErr(tEditBadChoice, k, v)
+		}
+		c.names["item_name"] = v
+	case "body":
+		marker := outbox.FieldStr(c.op, "marker")
+		body, err := outbox.GitHubMarkedBody(outbox.GitHubEditableBody(v, marker), marker)
+		if err != nil {
+			return err
+		}
+		c.names["body"] = body
+	}
+	return nil
+}
+
 func init() {
 	// A create dropped: the desk task is local again (maybe on GitHub when it may be there).
 	undoCreate := func(ctx context.Context, tx *sql.Tx, op *Op, _ outbox.GitHubCreate) error {
@@ -641,6 +664,15 @@ func init() {
 	}
 	registerUndo(outbox.KindGitHubCreateDraft, undoCreate)
 	registerUndo(outbox.KindGitHubCreateIssue, undoCreate)
+	registerEditor(entryEditor{
+		keys:  noKeys,
+		check: checkGitHubCreateEntry,
+		refresh: refreshMade(func(ctx context.Context, tx *sql.Tx, op Op) error {
+			p, _ := outbox.BestEffortPayload[outbox.GitHubCreate](op)
+			return setGitHubItemTitleTx(ctx, tx, op.TaskGID, p.Title, p.Repo)
+		}),
+		apply: notPutBack,
+	}, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue)
 	// An add to the project dropped: the issue is made, so the desk task is a mark of it (it
 	// is added to the project on GitHub, by hand).
 	registerUndo(outbox.KindGitHubAddToProject, func(ctx context.Context, tx *sql.Tx, op *Op, p outbox.GitHubAddToProject) error {

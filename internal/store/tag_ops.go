@@ -18,6 +18,36 @@ import (
 func init() {
 	registerUndo(OpUpdateTag, undoUpdateTag)
 	registerUndo(OpDeleteTag, undoDeleteTag)
+	registerEditor(entryEditor{
+		keys:  prefixed("tag."),
+		check: checkUpdateTagEntry,
+		refresh: refreshFields(currentTagFields, func(ctx context.Context, tx *sql.Tx, op Op) error {
+			return reapplyTagEdits(ctx, tx, op.TaskGID)
+		}),
+		apply: applyTagEdit,
+	}, OpUpdateTag)
+}
+
+// checkUpdateTagEntry is the check of the entries that change a tag: its name, its color.
+func checkUpdateTagEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "color" {
+		return checkNameEntry(ctx, tx, c, k)
+	}
+	v := outbox.FieldStr(*c.next, k)
+	if _, err := tag.NormalizeColor(v); err != nil {
+		return editErr(tEditBadChoice, k, v)
+	}
+	return nil
+}
+
+// currentTagFields are the cache's values of the fields an update of tag g changes.
+func currentTagFields(ctx context.Context, tx *sql.Tx, g string) (map[string]any, error) {
+	var name, color string
+	err := tx.QueryRowContext(ctx, "SELECT name, color FROM tags WHERE gid = ?", g).Scan(&name, &color)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return map[string]any{"name": name, "color": color}, err
 }
 
 // Operations on tags themselves (outbox.KindUpdateTag, outbox.KindDeleteTag).
@@ -260,12 +290,21 @@ func reapplyTagEdits(ctx context.Context, tx *sql.Tx, gids ...string) error {
 			}
 			continue
 		}
-		p, _ := outbox.BestEffortPayload[outbox.UpdateTag](op) // (held: as far as it reads)
-		for k, v := range map[string]*string{"name": p.Name, "color": p.Color} {
-			if v != nil {
-				if _, err := tx.ExecContext(ctx, "UPDATE tags SET "+k+" = ? WHERE gid = ?", *v, op.TaskGID); err != nil {
-					return err
-				}
+		if err := applyTagEdit(ctx, tx, op); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyTagEdit shows the name and the color update_tag entry op sets (held: as far as it
+// reads).
+func applyTagEdit(ctx context.Context, tx *sql.Tx, op Op) error {
+	p, _ := outbox.BestEffortPayload[outbox.UpdateTag](op)
+	for k, v := range map[string]*string{"name": p.Name, "color": p.Color} {
+		if v != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE tags SET "+k+" = ? WHERE gid = ?", *v, op.TaskGID); err != nil {
+				return err
 			}
 		}
 	}

@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -61,7 +63,32 @@ func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
 			Payload: map[string]any{"text": "入れました", "story_gid": "local:said"}}},
 		{op: Op{Kind: OpUpdateStory, TaskGID: "t1", Payload: map[string]any{"story": "c9", "text": "二つ目", "html_text": "<body>二つ目</body>"},
 			Base: map[string]any{"text": "元", "html_text": ""}}},
+		// things that are not tasks, and GitHub's (段 4c)
+		{op: Op{Kind: OpUpdateProject, TaskGID: "p1", Payload: map[string]any{"color": "dark-red", "due_on": "2026-12-28", "notes": "新"},
+			Base: map[string]any{"color": "dark-blue", "due_on": "2026-12-20", "notes": "元"}},
+			prep: []string{"UPDATE projects SET color = 'dark-blue', due_on = '2026-12-20', notes = '元' WHERE gid = 'p1'"}},
+		{op: Op{Kind: OpUpdateTag, TaskGID: "g1", Payload: map[string]any{"name": "札", "color": "dark-red"},
+			Base: map[string]any{"name": "急ぎ", "color": "dark-blue"}},
+			prep: []string{"UPDATE tags SET color = 'dark-blue' WHERE gid = 'g1'"}},
+		{op: Op{Kind: OpUpdateBrief, TaskGID: "p1", Payload: map[string]any{"title": "新", "text": "新しい", "html_text": "<body>新しい</body>"},
+			Base: map[string]any{"state": BriefAvailable, "title": "元", "text": "前", "html_text": "<body>前</body>"}},
+			prep: []string{"INSERT OR REPLACE INTO project_overviews(project_gid, brief_state, brief_title, brief_text, brief_html) VALUES('p1', '" +
+				BriefAvailable + "', '元', '前', '<body>前</body>')"}},
+		{op: Op{Kind: OpRenameSection, TaskGID: "s1", Payload: map[string]any{"name": "別の名"}, Base: map[string]any{"name": "元の名"}},
+			prep: []string{"UPDATE sections SET name = '元の名' WHERE gid = 's1'"}},
+		{op: Op{Kind: OpInsertSection, TaskGID: "s1", Payload: map[string]any{"project": "p1", "name": "S1", "after": "s2"},
+			Base: map[string]any{"position": 0.0}}},
+		{op: Op{Kind: OpCreateSection, TaskGID: "local:sec", Payload: map[string]any{"project": "p1", "name": "足す"}}},
+		{op: Op{Kind: OpUpdateTimeEntry, TaskGID: "t1", Payload: map[string]any{"entry": "te1", "duration_minutes": 45.0, "entered_on": "2026-12-18"},
+			Base: map[string]any{"duration_minutes": 30.0, "entered_on": "2026-12-17"}}},
+		{op: Op{Kind: OpMoveMySection, TaskGID: "t1", Payload: map[string]any{"section": "m2", "workspace": "w1"}, Base: map[string]any{"section": "m1"}}},
+		{op: Op{Kind: outbox.KindGitHubSetField, TaskGID: "gh:PVTI_9", Place: outbox.PlaceGitHub,
+			Payload: map[string]any{"project": "gh:PVT_1", "field": "F_text", "type": outbox.FieldText, "value": "新"}, Base: map[string]any{"value": nil}},
+			prep: []string{"INSERT INTO gh_project_items(id, project_id, type, field_values) VALUES('gh:PVTI_9', 'gh:PVT_1', 'ISSUE', '{}')"}},
 	}
+	// (made or said for good when taken out: neither added nor put back)
+	refuses := []Kind{OpCreateStatus, OpAddTimeEntry, OpCreateEnumOption, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue,
+		outbox.KindGitHubAddComment}
 	for _, c := range relationRows() {
 		cases = append(cases, editorCase{Op{Kind: Kind(c.kind), TaskGID: "t1", Payload: c.fields}, c.prep})
 	}
@@ -70,9 +97,16 @@ func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
 		tried[c.op.Kind] = true
 	}
 	for k := range entryEditors {
-		if !tried[k] {
-			t.Errorf("no case for %s", k)
+		if tried[k] == slices.Contains(refuses, k) {
+			t.Errorf("no case for %s, or it has one and refuses", k)
 		}
+	}
+	for _, k := range refuses {
+		if slices.Contains(restorable, k) || slices.Contains(approval.RowKinds, k) {
+			t.Errorf("%s is added or put back", k)
+		}
+		s := revertStore(t)
+		notEditableEntry(t, s, k, func(tx *sql.Tx, op Op) error { return applyEntryTx(context.Background(), tx, op) })
 	}
 	for _, c := range cases {
 		t.Run(string(c.op.Kind), func(t *testing.T) {
@@ -92,6 +126,46 @@ func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
 				t.Errorf("not as before:\n%s", diffDump(before, after))
 			}
 		})
+	}
+}
+
+// notEditableEntry runs f on an entry of kind k, which must be refused as one that is not
+// changed, and write nothing.
+func notEditableEntry(t *testing.T, s *Store, k Kind, f func(*sql.Tx, Op) error) {
+	t.Helper()
+	cache, entries := dumpAll(t, s)
+	var ne *approval.NotEditableError
+	must(t, s.tx(tuiCtx(), func(tx *sql.Tx) error {
+		op := Op{Kind: k, TaskGID: "t1", ApprovalSeq: 7, Payload: map[string]any{"name": "x"}, Base: map[string]any{}}
+		if err := f(tx, op); !errors.As(err, &ne) || ne.Seq != 7 || ne.Kind != string(k) {
+			t.Errorf("%s: err = %v", k, err)
+		}
+		return nil
+	}))
+	if c2, e2 := dumpAll(t, s); c2 != cache || e2 != entries {
+		t.Errorf("%s wrote:\n%s", k, diffDump(cache+entries, c2+e2))
+	}
+}
+
+// An entry of a kind without an editor (one of a newer version too) is refused wherever
+// one is changed: never left unchecked, or the cache as it was.
+func TestKindWithoutEditorIsRefused(t *testing.T) {
+	s := revertStore(t)
+	ctx := context.Background()
+	for _, k := range append(outbox.AllKinds(), "made_up") {
+		if _, ok := entryEditors[k]; ok {
+			continue
+		}
+		touched := []string{"name"}
+		notEditableEntry(t, s, k, func(tx *sql.Tx, op Op) error {
+			next := op
+			return checkEntryTx(ctx, tx, editedApproval{}, op, &next, touched)
+		})
+		notEditableEntry(t, s, k, func(tx *sql.Tx, op Op) error {
+			next := op
+			return refreshEntryTx(ctx, tx, editedApproval{}, op, &next, touched)
+		})
+		notEditableEntry(t, s, k, func(tx *sql.Tx, op Op) error { return applyEntryTx(ctx, tx, op) })
 	}
 }
 

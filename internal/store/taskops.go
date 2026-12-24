@@ -34,7 +34,7 @@ func init() {
 		return restoreSubtaskPosition(ctx, tx, op.TaskGID, base)
 	})
 	registerEditor(entryEditor{
-		keys:    func(Op) []string { return []string{"parent"} },
+		keys:    func(Op, []string) []string { return []string{"parent"} },
 		check:   checkSetParentEntry,
 		refresh: refreshByUndo,
 		apply: func(ctx context.Context, tx *sql.Tx, op Op) error {

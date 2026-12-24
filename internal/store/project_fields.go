@@ -21,6 +21,37 @@ func init() {
 	registerUndo(OpUpdateProject, func(ctx context.Context, tx *sql.Tx, op *Op, _ outbox.UpdateProject) error {
 		return applyProjectFields(ctx, tx, op.TaskGID, op.Base)
 	})
+	registerEditor(entryEditor{
+		keys:  prefixed("project."),
+		check: checkProjectEntry,
+		refresh: refreshFields(currentProjectFields, func(ctx context.Context, tx *sql.Tx, _ Op) error {
+			return reapplyProjectUpdates(ctx, tx)
+		}),
+		apply: applyProjectOp,
+	}, OpUpdateProject)
+}
+
+// checkProjectEntry is the check of a project's entries: a date, the owner, the color (the
+// dates together: checkProjectDatesTx).
+func checkProjectEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	v, _ := outbox.Field(*c.next, k)
+	s, _ := v.(string)
+	switch k {
+	case "start_on", "due_on":
+		if v != nil {
+			return project.ValidateFields(map[string]any{k: v})
+		}
+	case "owner":
+		if s != "" {
+			_, err := checkPersonTx(ctx, tx, c.ws, s)
+			return err
+		}
+	case "color":
+		if _, err := project.NormalizeColor(s); err != nil {
+			return editErr(tEditBadChoice, k, s)
+		}
+	}
+	return nil
 }
 
 // OpUpdateProject changes a project's fields (outbox.KindUpdateProject).
@@ -134,12 +165,17 @@ func reapplyProjectUpdates(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	for _, op := range ops {
-		p, _ := outbox.BestEffortPayload[outbox.UpdateProject](op) // (held: as far as it reads)
-		if err := applyProjectFields(ctx, tx, op.TaskGID, p.Fields()); err != nil {
+		if err := applyProjectOp(ctx, tx, op); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// applyProjectOp shows the fields update_project entry op sets (held: as far as it reads).
+func applyProjectOp(ctx context.Context, tx *sql.Tx, op Op) error {
+	p, _ := outbox.BestEffortPayload[outbox.UpdateProject](op)
+	return applyProjectFields(ctx, tx, op.TaskGID, p.Fields())
 }
 
 // --- teams and favorites (#38) ---

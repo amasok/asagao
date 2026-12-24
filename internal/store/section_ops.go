@@ -22,6 +22,55 @@ func init() {
 	})
 	registerUndo(OpDeleteSection, undoDeleteSection)
 	registerUndo(OpInsertSection, undoInsertSection)
+
+	registerKeys(OpDeleteSection, func(Op) []string { return []string{"section.name", "section.position"} })
+	again := func(ctx context.Context, tx *sql.Tx, op Op) error {
+		return reapplySectionOps(ctx, tx, outbox.FieldStr(op, "project"))
+	}
+	e := entryEditor{keys: sectionKeys, check: checkSectionEntry, apply: applySectionOp}
+	e.refresh = refreshQueued(again)
+	registerEditor(e, OpInsertSection)
+	e.refresh = refreshMade(func(ctx context.Context, tx *sql.Tx, op Op) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", outbox.FieldStr(op, "name"), op.TaskGID); err != nil {
+			return err
+		}
+		return again(ctx, tx, op)
+	})
+	registerEditor(e, OpCreateSection)
+}
+
+// sectionKeys is the keys of a section's entries: its name (which a move holds only to show
+// it) and its place, before or after another one.
+func sectionKeys(op Op, ks []string) []string {
+	var out []string
+	if slices.Contains(ks, "name") && op.Kind != OpInsertSection {
+		out = append(out, "section.name")
+	}
+	if slices.Contains(ks, "before") || slices.Contains(ks, "after") {
+		out = append(out, "section.position")
+	}
+	return out
+}
+
+// checkSectionEntry is the check of the entries that make or move a section: its name, and
+// the section it goes before or after (one of them): of its project, not one another
+// approval makes.
+func checkSectionEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	other := map[string]string{"before": "after", "after": "before"}[k]
+	if other == "" {
+		return checkNameEntry(ctx, tx, c, k)
+	}
+	s := outbox.FieldStr(*c.next, k)
+	switch {
+	case s == "":
+		return nil
+	case outbox.FieldStr(*c.next, other) != "":
+		return editErr(tEditBothPos)
+	case s == c.op.TaskGID:
+		return editErr(tEditSelf)
+	}
+	_, err := checkSectionTx(ctx, tx, c.a, outbox.FieldStr(*c.next, "project"), s)
+	return err
 }
 
 // Section operations of a project (outbox.KindCreateSection, KindDeleteSection,
