@@ -465,7 +465,7 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 - **`get_pull_request_reviews`**: 引数は `task`（ローカルのタスクの `desk:…` も）か `pull_request` のどちらか 1 つ（両方・どちらも無しはエラー）と `include_resolved`（既定 false）。返り値は `{"pull_requests": [...], "note": ""}` で、要素は PR の欄に、人ごとのレビュー（`reviews` の `body`・`submitted_at`）と、スレッド（`threads`: `path`・`line`・`resolved`・`outdated`・`comments` の `author`・`created_at`・`body`）、`details_fetched_at`・`tasks` を足したもの。
   - 読めるのは、asagao が取った PR（タスクに結び付いたもの・見るリポジトリのもの）だけです。ほかの PR は「この PR は asagao が取っていません。`asagao pr link` で結び付けてください」と断ります（トークンで見える任意の非公開の PR を読ませないため）。
   - GitHub につながれば取り直してから返します（同じ PR は 1 分に 1 回まで）。つながらなければキャッシュから返し、`note` に「GitHub につながらないので 2 時間前の情報です」と書きます。
-  - 返り値は合わせて 512 KiB までです。超えたら古いスレッドから省き、`note` に「ほか n 件は省きました (GitHub で見てください)」と書きます。コメントの本文は 1 つ 16 KiB で切ります。
+  - 返り値は合わせて 512 KiB までです。超えたら古いスレッドから省き、`note` に「ほか n 件は省きました (GitHub で見てください)」と書きます。それでも超えるなら、レビューの本文、古いレビュー、後ろの PR の順に省きます（PR を省いたら `note` に「PR は頭の n 件だけです」）。コメントの本文は 1 つ 16 KiB で切ります。
 - **`list_pull_request_links`**: 引数は `repos`（`owner/name` の配列、大文字・小文字を区別しない、100 個まで。形が違えば何も読まずにエラー）と `out`（[ファイルに書き出す](#結果をファイルに書き出すout)）。返り値は `{"links": [...], "total": n}` で、要素は `pull`（`id`・`repo`・`number`・`title`・`url`・`state`・`author`・`external`・`missing`、まだ取れていない PR は `pending: true`）・`task`（タスクの gid か `desk:…`）・`link`（`text` か `manual`。両方なら `manual`）・`actor`（手で結んだ・外した書き手）・`removed`（手で外した組。`get_task` には出ない）。GitHub に送り終えた・消したローカルのタスクへの組は出ません。並びは `repo`・番号・タスクの順で、まだ取れていない PR は最後です。
   - キャッシュだけを読みます（GitHub にも Asana にも問い合わせません）。GitHub を使っていなければ `links` は空です。`repos` を渡すと、まだ取れていない PR の組は出ません。
   - `out` が無く、返り値が 512 KiB を超えるときは、頭から収まる組までを返し、`truncated: true` と `note`（全部は `out` で書き出すか `repos` で絞る）を付けます。`total` は全部の数です。`out` を渡せば全部の組をファイルに書き、返事は `total` と `path` だけです。
