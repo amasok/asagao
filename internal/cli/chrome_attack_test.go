@@ -43,7 +43,8 @@ func rawExec(t *testing.T, path string, queries ...string) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	for _, q := range queries {
+	// (a host that ended may still be closing its store: wait for its lock)
+	for _, q := range append([]string{"PRAGMA busy_timeout = 5000"}, queries...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
