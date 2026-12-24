@@ -46,7 +46,7 @@ func (m *Model) render() string {
 		m.picker.area = pickerArea{} // (set again when the chooser is drawn)
 	}
 	body := m.renderLayers(bodyH) // (layers.go)
-	//(whatever is drawn, the footer, which may be a question, stays on the terminal)
+	// (whatever is drawn, the footer, which may be a question, stays on the terminal)
 	if lines := strings.Split(body, "\n"); len(lines) > bodyH {
 		body = strings.Join(lines[:bodyH], "\n")
 	}

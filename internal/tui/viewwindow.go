@@ -512,8 +512,12 @@ func (m *Model) onFrameSaved(msg viewSavedMsg) bool {
 
 // afterShowPicker settles the window once chooser p opened from it was handled.
 func (m *Model) afterShowPicker(p *picker, key string) {
-	switch {
-	case m.act.show.frame != nil && p.confirm && key != "q": // (a view deleted or not: the frame)
+	switch f := m.act.show.frame; {
+	case f != nil && f.naming: // (it came over the name being typed, which stays)
+		if m.picker == nil {
+			m.picker = p.back
+		}
+	case f != nil && p.confirm && key != "q": // (a view deleted or not: the frame)
 		m.picker = p.back
 	case key == "esc":
 		m.picker = p.back

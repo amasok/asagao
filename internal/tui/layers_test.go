@@ -162,9 +162,34 @@ func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
 	return out
 }
 
+// layerOrder is the order of the layers, written again: a row moved in the table changes
+// who takes the keys. asks: it can be a question, whose answer waits until it was read.
+var layerOrder = []struct {
+	what string
+	asks bool
+}{
+	{layerKeysNotice, false}, {layerBulkAsk, true}, {layerPrompt, false}, {layerAskTo, false}, {layerAskWindow, false},
+	{layerWaitAsk, true}, {layerFrame, true}, {layerPicker, true}, {layerAct, false},
+	{layerWaiting, false}, {layerStatuses, false}, {layerPullReviews, false}, {layerAsk, false}, {layerChatList, false},
+	{layerProposals, false}, {layerOverview, false}, {layerGoals, false}, {layerHelp, false}, {layerMenu, false},
+	{layerSectionMove, false}, {layerTaskMove, false}, {layerSearch, false},
+}
+
 // Every layer says all that is asked of it, and every screen (overlayKind) is one.
 func TestLayersAreWhole(t *testing.T) {
 	t.Parallel()
+	if len(layers) != len(layerOrder) {
+		t.Fatalf("%d layers, %d in layerOrder", len(layers), len(layerOrder))
+	}
+	for i, want := range layerOrder {
+		l := layers[i]
+		if l.what != want.what {
+			t.Errorf("layer %d is %q, not %q", i, l.what, want.what)
+		}
+		if (l.confirm != nil) != want.asks || (l.fits != nil) != want.asks {
+			t.Errorf("%s: a question %v, but confirm %v and fits %v", l.what, want.asks, l.confirm != nil, l.fits != nil)
+		}
+	}
 	seen, opened := map[string]bool{}, map[string]bool{}
 	for _, c := range layerCases() {
 		opened[c.what] = true
@@ -326,6 +351,38 @@ func TestChooserThatComesLeavesWhatIsTyped(t *testing.T) {
 	h.key("esc", "esc") // (typed: asked again)
 	if h.m.prompt.mode != promptNone || h.m.picker == nil || !strings.Contains(h.screen(), "新しい計画") {
 		t.Errorf("the chooser is not there after: %+v\n%s", h.m.picker, h.screen())
+	}
+}
+
+// The name of a view being typed in the frame stays when a chooser that came over it closes,
+// whichever key closes it.
+func TestChooserThatComesLeavesTheNameOfAView(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"enter", "q", "esc"} {
+		h := newHarness(t, 160, 40)
+		h.openScopeOf("p1")
+		h.m.openShow("")
+		h.m.act.show.frame = &viewFrame{naming: true}
+		h.typeText("今週")
+		h.teamsArrive()
+		h.key(key)
+		if w := h.m.act; w == nil || w.show == nil || w.show.frame == nil || !w.show.frame.naming || w.show.frame.name != "今週" {
+			t.Errorf("%s: the name is gone: %+v", key, w)
+		}
+	}
+}
+
+// A press on the items shown, under the notice of the keys, takes none of them.
+func TestPressUnderTheKeysNotice(t *testing.T) {
+	h, _ := cardFieldHarness(t)
+	h.key("v", "p")
+	h.screen()
+	x, y := h.cellOf("担当者")
+	h.m.picker.cursor = 1
+	h.send(keysUsedMsg{before: true})
+	h.press(x, y)
+	if p := h.m.picker; !h.m.keysWin || p.drag != nil || p.cursor != 1 {
+		t.Errorf("the press went under the notice: %+v", p)
 	}
 }
 
