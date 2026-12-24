@@ -1,4 +1,5 @@
-// The page shown when the extension is added (setup.html): whether asagao answers.
+// The page shown when the extension is added (setup.html) and the settings (options.html).
+// Both say whether asagao answers.
 
 import { BUILD } from "./build.js";
 import { onHidden, readHidden } from "./hidden.js";
@@ -66,7 +67,53 @@ export function start(document, chrome) {
   });
   document.getElementById("again").addEventListener("click", ask);
   reload.addEventListener("click", () => chrome.runtime.reload());
+  if (document.getElementById("asana")) setup(document, chrome);
+  if (document.getElementById("badge")) options(document, chrome);
   return ask();
+}
+
+function setup(document, chrome) {
+  document.getElementById("asana").addEventListener("click", () => chrome.tabs.create({ url: "https://app.asana.com/" }));
+  document.getElementById("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+}
+
+// options sets whether the icon has the number (storage.local "badge", true unless it is
+// false: sw.js reads it), and says which keys open the panel.
+function options(document, chrome) {
+  const badge = document.getElementById("badge");
+  const unsaved = document.getElementById("unsaved");
+  const key = document.getElementById("key");
+
+  async function read() {
+    try {
+      badge.checked = (await chrome.storage.local.get("badge")).badge !== false;
+      badge.disabled = false;
+    } catch {
+      badge.disabled = true; // (what it is is not known)
+    }
+  }
+  badge.addEventListener("change", async () => {
+    unsaved.hidden = true;
+    try {
+      await chrome.storage.local.set({ badge: badge.checked });
+    } catch {
+      unsaved.hidden = false;
+      read();
+    }
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.badge) read();
+  });
+  read();
+
+  async function keys() {
+    const all = await chrome.commands.getAll();
+    const { shortcut } = all.find((c) => c.name === "_execute_action") ?? {};
+    key.textContent = shortcut || chrome.i18n.getMessage("optionsNoKey");
+  }
+  keys();
+  document.addEventListener("visibilitychange", keys); // (changed in Chrome's own page meanwhile)
+  document.getElementById("change").addEventListener("click", () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
 }
 
 if (globalThis.document) start(globalThis.document, globalThis.chrome);

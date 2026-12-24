@@ -2,7 +2,7 @@
 // written by agents and by others: they are only ever set as text, and a link or a command
 // is made only of what lib.js found to have the right form.
 
-import { GUIDES, ago, connection, language, pullURL, showCommand, taskURL } from "./lib.js";
+import { GUIDES, ago, approveCommand, badge, connection, isLocal, language, pullURL, showCommand, taskURL } from "./lib.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
@@ -10,6 +10,7 @@ const ICONS = {
   ai: "M5 9h14v10H5zM12 9V5M9 13.5v1M15 13.5v1",
   you: "M12 4a4 4 0 100 8 4 4 0 000-8M5 20c0-4 3-6 7-6s7 2 7 6",
   hide: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6M12 10a2 2 0 100 4 2 2 0 000-4",
+  project: "M6 3h8l4 4v14H6zM14 3v4h4",
   done: "M5 12.5l4.5 4.5L19 7.5",
 };
 
@@ -23,6 +24,18 @@ const PULLS = {
   closed: { label: "pullClosed", tone: "" },
   pending: { label: "pullPending", tone: "" },
   missing: { label: "pullMissing", tone: "" },
+};
+
+const APPROVALS = {
+  awaiting_approval: { label: "approvalAwaiting", tone: "bad" },
+  held: { label: "approvalHeld", tone: "bad" },
+  failed: { label: "approvalFailed", tone: "bad" },
+};
+
+const ENDS = {
+  answered: { label: "answered", tone: "good" },
+  returned: { label: "returned", tone: "warn" },
+  expired: { label: "expired", tone: "" },
 };
 
 // What to do in each state that has only that to show. link is a page of asagao's own
@@ -66,7 +79,9 @@ export function localize(document, chrome) {
 }
 
 // makeViews gives the functions that make each view. t is the text of a key; act has what the
-// buttons do: again, reload, show, back, copy(text, button), openTask(gid), pull(gid, event).
+// buttons do: again, reload, show, back, copy(text, button), openTask(gid), pull(gid, event),
+// openLocal(gid), openReply(gid), moveTo(gid), readAnswer({ id, end }), choose(gid), unfold,
+// go(tab).
 export function makeViews(document, { t, lang, act }) {
   const dot = lang === "ja" ? " ・ " : " · ";
 
@@ -138,15 +153,23 @@ export function makeViews(document, { t, lang, act }) {
 
   const heading = (name, sub) => el("div", { className: "title" }, said("h2", "", named(name)), said("p", "small", sub.filter(Boolean).join(dot)));
 
-  function subtaskRow(s) {
-    return el("li", { className: "row" }, mark(s.completed), said("span", "grow", named(s.name)), s.awaiting ? awaitingChip() : null, small(who(s.assignee)));
+  // pressable is a row that does something, plain one that does not (onclick null).
+  function pressable(onclick, props, ...inside) {
+    if (!onclick) return el("li", { className: "row" }, ...inside);
+    const b = el("button", { type: "button", className: "row open", ...props }, ...inside);
+    b.addEventListener("click", onclick);
+    return el("li", {}, b);
   }
+  const opens = (gid) => (isLocal(gid) ? () => act.openLocal(gid) : null);
+
+  const subtaskRow = (s) =>
+    pressable(opens(s.gid), {}, mark(s.completed), said("span", "grow", named(s.name)), s.awaiting ? awaitingChip() : null, small(who(s.assignee)));
 
   function placedRow(s) {
     const sub = [who(s.assignee), s.subtasks > 0 ? t("subtaskCount", s.subtasks) : ""].filter(Boolean).join(dot);
-    return el(
-      "li",
-      { className: "row" },
+    return pressable(
+      opens(s.gid),
+      {},
       mark(s.completed),
       el("div", { className: "grow" }, said("div", "", named(s.name)), sub ? small(sub) : null),
       s.awaiting ? awaitingChip() : null,
@@ -159,14 +182,12 @@ export function makeViews(document, { t, lang, act }) {
       a.subtasks > 0 ? t("subtaskProgress", `${a.subtasksDone}/${a.subtasks}`) : "",
       a.comments > 0 ? t("commentCount", a.comments) : "",
     ];
-    const inside = [
+    return pressable(
+      taskURL(a.gid) ? () => act.openTask(a.gid) : null,
+      { title: t("openInAsana") },
       el("div", { className: "grow" }, said("div", "", named(a.name)), small(sub.filter(Boolean).join(dot))),
       a.awaiting ? awaitingChip() : null,
-    ];
-    if (!taskURL(a.gid)) return el("li", { className: "row" }, ...inside);
-    const b = el("button", { type: "button", className: "row open", title: t("openInAsana") }, ...inside.filter(Boolean));
-    b.addEventListener("click", () => act.openTask(a.gid));
-    return el("li", {}, b);
+    );
   }
 
   function commentItem(c) {
@@ -229,6 +250,23 @@ export function makeViews(document, { t, lang, act }) {
   function task(d, pull) {
     const out = [heading(d.name, [d.project, d.parent, t("onThisComputer")])];
     if (!d.kept) out.push(unkept(...fetcher(d.gid, pull)));
+    return [...out, ...attached(d)];
+  }
+
+  // desk is a task that is only local.
+  function desk(d) {
+    const state = [d.completed ? t("done") : t("notDone"), who(d.assignee)].filter(Boolean).join(dot);
+    return [
+      heading(d.name, [d.project, d.section, d.parent]),
+      el("div", { className: "line" }, localChip(), mark(d.completed), small(state)),
+      d.notes ? el("div", { className: "notes" }, said("p", "said", d.notes), d.notesCut ? p(t("cut"), "small") : null) : null,
+      ...attached(d),
+    ];
+  }
+
+  // attached is what is on a task: subtasks, conversation and pull requests.
+  function attached(d) {
+    const out = [];
     if (d.subtasksTotal > 0) {
       out.push(
         card(
@@ -277,6 +315,142 @@ export function makeViews(document, { t, lang, act }) {
     return out;
   }
 
+  function local(d) {
+    if (d.projects.length === 0 && d.activity.length === 0) return center(h2(t("noProjects")), p(t("noProjectsText")));
+    const out = [
+      card(
+        [el("h3", { textContent: t("projects") }), small(String(d.projectsTotal))],
+        rows(
+          d.projects.map((x) =>
+            pressable(
+              isLocal(x.gid) ? () => act.choose(x.gid) : null,
+              x.gid === d.project?.gid ? { attrs: { "aria-current": "true" } } : {},
+              icon("project"),
+              said("b", "grow", named(x.name)),
+              chip("", String(x.open)),
+            ),
+          ),
+        ),
+        others(d.projectsTotal - d.projects.length),
+      ),
+    ];
+    if (d.project) {
+      const { name, open, sections, tasksTotal, tasksShown } = d.project;
+      const lists = sections.filter((s) => s.tasks.length > 0);
+      const list = card(
+        [said("h3", "", named(name)), small(t("openCount", open))],
+        ...lists.flatMap((s) => [s.name ? said("p", "small rest", s.name) : null, rows(s.tasks.map(placedRow))]),
+        tasksTotal === 0 ? el("p", { className: "small rest", textContent: t("noOpenTasks") }) : null,
+        others(tasksTotal - tasksShown),
+      );
+      list.className = "card chosen";
+      out.push(list);
+    }
+    if (d.activity.length > 0) out.push(card([el("h3", { textContent: t("activity") })], rows(d.activity.map(activityItem))));
+    return out;
+  }
+
+  const activityItem = (a) =>
+    el(
+      "li",
+      { className: "row" },
+      el("div", { className: "grow" }, said("bdi", "", a.by), " ", t("did", a.verb), " ", said("bdi", "", named(a.name)), a.note ? ` ${a.note}` : null),
+      when(a.at),
+    );
+
+  // ---- What awaits the user
+
+  const queueCard = ({ label, tone }, at, ...children) =>
+    el("li", { className: "card asked" }, el("div", { className: "line" }, chip(tone, label), el("span", { className: "grow" }), when(at)), ...children);
+
+  function replyCard(r) {
+    const can = isLocal(r.gid) || taskURL(r.gid);
+    return queueCard(
+      { label: t("awaiting"), tone: "warn" },
+      r.at,
+      said("b", "", named(r.name)),
+      said("p", "said", r.text),
+      can ? button(t("open"), () => act.openReply(r.gid), "little") : null,
+    );
+  }
+
+  function approvalCard(a, where) {
+    const state = APPROVALS[a.state];
+    const command = approveCommand(a.id, where);
+    const changes = el("p", {}, said("bdi", "", a.by), a.name ? ": " : "", a.name ? said("bdi", "said", a.changes) : null);
+    return queueCard(
+      { label: t(state ? state.label : "approvalAwaiting"), tone: "bad" },
+      a.at,
+      // (what it is about is not always known: the changes say it then)
+      el("div", {}, said("b", "", a.name || a.changes || t("noName")), a.others > 0 ? small(` ${t("andOthers", a.others)}`) : null),
+      changes,
+      command ? copyable(command) : null,
+    );
+  }
+
+  function answerCard(a, again = false) {
+    const end = ENDS[a.end];
+    if (a.loading) return queueCard({ label: t(end.label), tone: end.tone }, a.at, p(t("loadingRow"), "muted"));
+    return queueCard(
+      { label: t(end.label), tone: end.tone },
+      a.at,
+      said("b", "", named(a.name)),
+      a.question ? said("p", "said muted", a.question) : null,
+      el(
+        "div",
+        { className: "line" },
+        button(again ? t("readAgain") : a.end === "answered" ? t("readAnswer") : t("readWhy"), () => act.readAnswer(a), "little"),
+        again ? null : small(t("goesOnceRead")),
+      ),
+    );
+  }
+
+  function queue({ items, others: more, reads, readTotal, cut }, unfolded, where) {
+    const out = [el("div", { className: "title" }, h2(t("yourTurn")), p(t("yourTurnText"), "small"))];
+    const cards = { reply: replyCard, approval: (a) => approvalCard(a, where), answer: (a) => answerCard(a) };
+    if (items.length > 0) out.push(el("ul", { className: "cards" }, ...items.map((x) => cards[x.kind](x))));
+    else if (more === 0) out.push(p(t("nothingAwaits")));
+    if (more > 0) out.push(p(t("others", more), "small"));
+    if (cut) out.push(p(t("answersCut"), "small"));
+    if (readTotal > 0) {
+      const fold = button(`${unfolded ? "▾" : "▸"} ${t("readBefore", readTotal)}`, act.unfold, "fold");
+      fold.setAttribute("aria-expanded", String(unfolded));
+      out.push(fold);
+      if (unfolded) {
+        out.push(p(t("readOnlyHere"), "small"), el("ul", { className: "cards" }, ...reads.map((a) => answerCard(a, true))));
+        if (readTotal > reads.length) out.push(p(t("others", readTotal - reads.length), "small"));
+      }
+    }
+    return out;
+  }
+
+  // answered is how a request ended, with what was asked.
+  function answered(a) {
+    const end = ENDS[a.end];
+    const why = {
+      answered: () => [
+        a.answer ? said("p", "said", a.answer) : null,
+        a.answerCut ? p(t("cut"), "small") : null,
+        a.proposals ? p(t("proposalsInTUI"), a.answer ? "small" : "") : null,
+        !a.answer && !a.proposals ? p(t("emptyAnswer")) : null,
+      ],
+      returned: () => [p(t("returnedText")), a.reason ? said("p", "said", a.reason) : null],
+      expired: () => [p(a.taken ? t("expiredTaken") : t("expiredUntaken"))],
+    }[a.end]();
+    return [
+      heading(a.name, []),
+      card(
+        [el("h3", { textContent: t("youAsked") })],
+        el("div", { className: "body" }, said("p", "said", a.question), a.questionCut ? p(t("cut"), "small") : null),
+      ),
+      card(
+        [chip(end.tone, t(end.label)), said("h3", "", a.by), when(a.at)],
+        el("div", { className: "body" }, ...why),
+      ),
+      p(t("readOnlyHere"), "small"),
+    ];
+  }
+
   const center = (...children) => [el("div", { className: "center" }, ...children.filter(Boolean))];
   const h2 = (s) => el("h2", { textContent: s });
   const p = (s, className = "") => el("p", { textContent: s, className });
@@ -306,8 +480,16 @@ export function makeViews(document, { t, lang, act }) {
     return center(h2(t("absentTaskTitle")), get.length > 0 ? p(t("absentTaskText")) : null, ...get);
   }
 
-  // view is the elements of the state screenOf gave. pull is how getting the task goes (fetcher).
-  function view(state, { page, unsaved, showFailed, pull } = {}) {
+  // view is the elements of the state screenOf gave. pull is how getting the task goes
+  // (fetcher); back, it was opened over another; list is what awaits the user (turnList), of
+  // which the read ones are unfolded or not; where, where the user approves.
+  function view(state, about = {}) {
+    const inside = screen(state, about).filter(Boolean);
+    if (!about.back || state === "hidden" || GUIDES.includes(state)) return inside;
+    return [button(t("back"), act.back, "back"), ...inside];
+  }
+
+  function screen(state, { page, unsaved, showFailed, pull, back, list, unfolded, where }) {
     switch (state) {
       case "hidden":
         return center(
@@ -320,9 +502,21 @@ export function makeViews(document, { t, lang, act }) {
       case "loading":
         return center(p(t("loading"), "muted"));
       case "none":
-        return center(h2(t("noneTitle")));
+        return center(h2(t("noneTitle")), button(t("seeLocal"), () => act.go("local")));
       case "not_found":
-        return center(h2(t("notFoundTitle")), button(t("back"), act.back));
+        return center(h2(t("notFoundTitle")), back ? null : button(t("again"), act.again));
+      case "gone":
+        return center(h2(t("answerGone")));
+      case "moved":
+        return center(h2(t("sentToAsana")), button(t("open"), () => act.moveTo(page.gid)));
+      case "desk":
+        return desk(page.desk);
+      case "local":
+        return local(page);
+      case "turn":
+        return queue(list, unfolded, where);
+      case "answer":
+        return answered(page.answer);
       case "absent_task":
         return absentTask(page.task.gid, pull);
       case "absent_project":
@@ -330,9 +524,9 @@ export function makeViews(document, { t, lang, act }) {
       case "nothing":
         return nothing(page);
       case "task":
-        return task(page.task, pull).filter(Boolean);
+        return task(page.task, pull);
       case "project":
-        return project(page.project).filter(Boolean);
+        return project(page.project);
       default:
         return guide(state);
     }
@@ -341,12 +535,32 @@ export function makeViews(document, { t, lang, act }) {
   return {
     view,
     icon,
-    // foot says how old what is shown may be.
-    foot: (lastSync) => [`${t("lastSync")} `, when(lastSync)],
+    // tabs are the three, of which now is in front; n is how much awaits the user.
+    tabs(now, n) {
+      const tab = (name, label, ...inside) => {
+        const b = el("button", { type: "button", data: { is: `${label} ${name === now}${name === "turn" ? n : ""}` } }, ...inside);
+        if (name === now) b.setAttribute("aria-current", "page");
+        b.addEventListener("click", () => act.go(name));
+        return b;
+      };
+      return [
+        tab("page", t("thisPage"), t("thisPage")),
+        tab("local", t("local"), icon("local"), t("local")),
+        tab("turn", t("yourTurn"), t("yourTurn"), n > 0 ? el("span", { className: "count", textContent: badge(n) }) : null),
+      ];
+    },
+    // foot is the line below: how old what is shown of the page may be, or where to approve.
+    foot(state, lastSync) {
+      if (state === "turn") return [p(t("approveElsewhere"))];
+      if (!lastSync || !["task", "project", "nothing", "absent_task", "absent_project"].includes(state)) return [];
+      return [`${t("lastSync")} `, when(lastSync)];
+    },
     // notices are the lines above the rest: failed, the last reading did not work; files,
-    // asagao has a newer extension; reload, Chrome still runs the earlier one.
-    notices({ failed, files, reload }) {
+    // asagao has a newer extension; reload, Chrome still runs the earlier one;
+    // unmarked, that the answer was read could not be kept.
+    notices({ failed, files, reload, unmarked }) {
       const out = [];
+      if (unmarked) out.push(el("div", { className: "aside" }, p(t("markFailed"))));
       if (failed) out.push(el("div", { className: "aside" }, p(t("notUpdated"))));
       if (files) out.push(el("div", { className: "aside" }, p(t("newerExtension")), copyable("asagao chrome install"), button(t("reload"), act.reload, "little")));
       else if (reload) out.push(el("div", { className: "aside" }, p(t("reloadExtension")), button(t("reload"), act.reload, "little")));

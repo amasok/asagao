@@ -60,11 +60,11 @@
 
 ## 6. パネル: ローカル・あなたの番・件数・設定 (design-panel.md 2.3〜2.6・3・4 章)
 
-- [ ] 6.1 `extension/views.js`・`panel.js`: ローカル、ローカルのタスク、あなたの番、答え。Asana のタブを移す
-- [ ] 6.2 `extension/lib.js` の `tally`、読んだ印 (書く・片付ける)、「読んだ答え」
-- [ ] 6.3 `extension/sw.js`: アラーム、件数、失敗のときの間隔、「隠す」との順
-- [ ] 6.4 `extension/options.html`・`setup.html`・`pages.js`、ショートカット
-- [ ] 6.5 テスト: design-panel.md 7 章の残り。カンプの local・queue・setup・options と照合
+- [x] 6.1 `extension/views.js`・`panel.js`: ローカル、ローカルのタスク、あなたの番、答え。Asana のタブを移す
+- [x] 6.2 `extension/lib.js` の `tally`、読んだ印 (書く・片付ける)、「読んだ答え」
+- [x] 6.3 `extension/sw.js`: アラーム、件数、失敗のときの間隔、「隠す」との順
+- [x] 6.4 `extension/options.html`・`setup.html`・`pages.js`、ショートカット
+- [x] 6.5 テスト: design-panel.md 7 章の残り。カンプの local・queue・setup・options と照合
 
 ## 7. 文書と仕上げ (design.md 8 章)
 

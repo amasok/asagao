@@ -3,7 +3,26 @@
 import { BUILD } from "./build.js";
 import { onHidden, readHidden, writeHidden } from "./hidden.js";
 import { HostError, PROTOCOL, connect } from "./host.js";
-import { GUIDES, checkPage, connection, language, pageURL, screenOf, taskURL } from "./lib.js";
+import {
+  GUIDES,
+  checkAnswer,
+  checkLocal,
+  checkPage,
+  checkProject,
+  checkQueue,
+  checkTask,
+  checkTurn,
+  connection,
+  isLocal,
+  language,
+  listed,
+  pageURL,
+  screenOf,
+  tally,
+  taskURL,
+  turnList,
+} from "./lib.js";
+import { onTurn, readMarks, readTurn, saveTurn, writeMark } from "./turn.js";
 import { makeViews } from "./views.js";
 
 export const POLL = 2000; // between two looks at whether something changed
@@ -23,8 +42,9 @@ const DROPPED = Symbol("dropped"); // thrown for an answer nobody waits for any 
 export function start(document, chrome) {
   const lang = language(chrome.i18n.getUILanguage());
   const t = (key, ...args) => chrome.i18n.getMessage(key, args.map(String));
-  const [hideButton, status, notice, main, foot] = ["hide", "status", "notice", "main", "foot"].map((id) => document.getElementById(id));
-  const views = makeViews(document, { t, lang, act: { again, reload: () => chrome.runtime.reload(), show, back: again, copy, openTask, pull } });
+  const [hideButton, status, tabs, notice, main, foot] = ["hide", "status", "tabs", "notice", "main", "foot"].map((id) => document.getElementById(id));
+  const act = { again, reload: () => chrome.runtime.reload(), show, back, copy, openTask, openLocal, openReply, moveTo, readAnswer, choose, unfold, go, pull };
+  const views = makeViews(document, { t, lang, act });
 
   document.documentElement.lang = lang;
   hideButton.append(views.icon("hide"), t("hide"));
@@ -58,6 +78,8 @@ export function start(document, chrome) {
     hides++;
     if (hidden !== true) {
       main.replaceChildren();
+      put(tabs, []);
+      tabs.hidden = true;
       put(notice, []);
       put(foot, []);
       status.textContent = "";
@@ -118,18 +140,30 @@ export function start(document, chrome) {
   let lastError; // of the last reading, null when it worked
   let oldWorker; // Chrome still runs an earlier service worker
 
+  let tab; // the one in front: "page", "local" or "turn"
+  let over; // what was opened over it, the last in front: { kind: "desk", gid } or { kind: "answer", id, end }, with top, how far what is below was scrolled
+  let chosen; // the gid of the local project whose tasks are listed, undefined for the first
+  let unfolded; // the answers read before are listed
+  let moved; // the user went to another screen, which is not drawn yet: { top }
+
   let target; // the address of the page in front, null when it is none of Asana's, undefined before it is known
   let looks = 0;
-  let answer; // what is known of page shownFor, null when nothing is
+  let answer; // what is known of screen shownFor, null when nothing is
   let shownFor;
+  let shownOver; // it was opened over a tab
   let loads = 0;
   let slow;
-  let stale; // the page is to be read again
+  let stale; // the screen is to be read again
   let readAt; // when it was read last
   let rev;
-  let turn;
+  let polled; // the turn asagao gave last, as JSON
   let drawn = ""; // what main shows, as a string to compare
-  let drawnOf; // the gid of the task or project it shows
+  let drawnOf; // the gid of the task or project it shows, or the screen
+
+  let turn; // what awaits the user, by the storage: null when it is not known
+  let marks; // the answers read here or in another window
+  let counts = 0;
+  let marking; // the answer whose mark was tried last: { key, failed }
 
   let pulling = null; // the task being got from Asana: { gid, conn, timer, slow }
   let pullFailed = null; // the last one that could not be: { gid, error }
@@ -145,8 +179,13 @@ export function start(document, chrome) {
     clearTimeout(timer);
     clearTimeout(slow);
     ticking = connecting = oldWorker = false;
-    hello = helloConn = trouble = lastError = answer = null;
-    target = shownFor = rev = turn = undefined;
+    hello = helloConn = trouble = lastError = answer = turn = marking = moved = null;
+    target = shownFor = rev = polled = chosen = undefined;
+    tab = "page";
+    over = [];
+    unfolded = false;
+    marks = {};
+    counts++;
     stale = true;
     readAt = 0;
   }
@@ -154,6 +193,7 @@ export function start(document, chrome) {
   function begin() {
     stop();
     slow = setTimeout(draw, SLOW);
+    recount();
     look();
     tick();
     chrome.runtime
@@ -190,6 +230,7 @@ export function start(document, chrome) {
   // ask sends one command. An asagao that ended, hangs, or does not fit the store is started
   // anew once, unless once is given.
   async function ask(cmd, args, { once = false } = {}) {
+    if (hidden !== false) throw DROPPED;
     const mine = epoch;
     for (let last = once; ; last = true) {
       const c = link();
@@ -231,15 +272,21 @@ export function start(document, chrome) {
         greeted = true;
       }
       const now = await ask("poll");
-      const nowTurn = JSON.stringify(now?.turn);
-      if (greeted || stale || lastError || now?.rev !== rev || nowTurn !== turn || conn !== helloConn || Math.abs(Date.now() - readAt) >= REREAD) {
+      const given = checkTurn(now?.turn);
+      const nowTurn = JSON.stringify(given);
+      const anew = greeted || stale || lastError || now?.rev !== rev || nowTurn !== polled || conn !== helloConn || Math.abs(Date.now() - readAt) >= REREAD;
+      if (given) {
+        polled = nowTurn;
+        // (the list and the counts are to change together: the list brings its own turn)
+        if (!anew || here().kind !== "turn") count(given);
+      }
+      if (anew) {
         if (!greeted) await sayHello();
         trouble = null;
         await load();
         if (mine !== epoch) return;
       }
       rev = now?.rev;
-      turn = nowTurn;
       connecting = false;
       draw();
     } catch (e) {
@@ -252,11 +299,18 @@ export function start(document, chrome) {
     }
   }
 
-  // load reads the page in front. Of two under way only the last says anything.
+  // here is the screen in front; key tells it from any other.
+  function here() {
+    const { kind, gid, id } = over.at(-1) ?? { kind: tab };
+    const of = kind === "page" ? target : (gid ?? id ?? "");
+    return { kind, gid, id, key: `${kind} ${of}` };
+  }
+
+  // load reads the screen in front. Of two under way only the last says anything.
   async function load() {
-    if (target === undefined) return; // look calls it
+    const { key: at, ...screen } = here();
+    if (screen.kind === "page" && target === undefined) return; // look calls it
     const mine = ++loads;
-    const at = target;
     stale = true;
     clearTimeout(slow);
     if (at !== shownFor) {
@@ -266,12 +320,16 @@ export function start(document, chrome) {
       }, SLOW);
     }
     try {
-      const page = at === null ? { kind: "none" } : checkPage(await ask("page", { url: at }));
+      const page = await read(screen, () => {
+        if (mine !== loads) throw DROPPED;
+      });
       if (mine !== loads) return;
       if (!page) throw new HostError("bad_answer");
       answer = page;
       shownFor = at;
-      stale = false;
+      shownOver = over.length > 0;
+      if (page.kind === "turn") count(page.turn);
+      stale = lacking();
       readAt = Date.now();
       lastError = null;
       clearTimeout(slow);
@@ -281,6 +339,177 @@ export function start(document, chrome) {
       clearTimeout(slow);
       throw e;
     }
+  }
+
+  // read is what asagao has for a screen, checked; null when it answers something else. still
+  // throws when the screen is no longer waited for.
+  async function read({ kind, gid, id }, still) {
+    switch (kind) {
+      case "page":
+        return target === null ? { kind: "none" } : checkPage(await ask("page", { url: target }));
+      case "local":
+        return readLocal(still);
+      case "turn":
+        return readQueue(still);
+    }
+    try {
+      if (kind === "desk") return checkTask(await ask("task", { gid }));
+      const found = checkAnswer(await ask("answer", { id }));
+      return found && { kind: "answer", answer: found };
+    } catch (e) {
+      if (e.code !== "not_found") throw e;
+      return { kind: kind === "desk" ? "not_found" : "gone" };
+    }
+  }
+
+  async function readLocal(still) {
+    const local = checkLocal(await ask("local"));
+    if (!local) return null;
+    still();
+    const gid = (local.projects.find((p) => p.gid === chosen) ?? local.projects[0])?.gid;
+    let project = null;
+    if (isLocal(gid)) {
+      try {
+        project = checkProject(await ask("project", { gid }));
+        if (!project) return null;
+      } catch (e) {
+        if (e.code !== "not_found") throw e; // (deleted since)
+      }
+    }
+    return { kind: "local", ...local, project };
+  }
+
+  // readQueue asks for the answers of the last turn, and once more when the turn that comes
+  // with them has others.
+  async function readQueue(still) {
+    let now = checkTurn(JSON.parse(polled ?? "null")) ?? turn;
+    let queue = null;
+    for (let i = 0; i < 2; i++) {
+      const made = await readMarks(chrome);
+      still();
+      marks = made;
+      const ids = now ? listed(now, marks, unfolded).map((a) => a.id) : [];
+      if (queue && ids.every((id) => queue.answers.some((a) => a.id === id))) break;
+      queue = checkQueue(await ask("queue", { answers: ids }));
+      if (!queue) return null;
+      still();
+      now = queue.turn;
+    }
+    return { kind: "turn", ...queue };
+  }
+
+  // lacking is whether the list has an answer whose name is not here yet.
+  function lacking() {
+    if (answer?.kind !== "turn") return false;
+    const { items, reads } = turnList(answer, marks, unfolded);
+    return [...items, ...reads].some((x) => x.loading);
+  }
+
+  // ---- What awaits the user: the counts, and the answers read
+
+  onTurn(chrome, recount);
+
+  // count is told each turn asagao gives.
+  function count(given) {
+    turn = given;
+    saveTurn(chrome, given).catch(() => {}); // (the other windows learn of it by a poll of their own)
+  }
+
+  // recount reads anew what all windows share.
+  async function recount() {
+    if (hidden !== false) return;
+    const mine = ++counts;
+    try {
+      const [now, made] = await Promise.all([readTurn(chrome), readMarks(chrome)]);
+      if (mine !== counts) return;
+      turn = now;
+      marks = made;
+    } catch {
+      return; // (what is known stays)
+    }
+    stale ||= lacking();
+    if (answer || lastError) draw(); // (else what is read draws)
+  }
+
+  // mark marks the answer in front as read, once it is seen: the counts go by the mark, so
+  // that they stay when it cannot be written.
+  async function mark() {
+    const { kind, id, key } = here();
+    if (kind !== "answer" || shownFor !== key || !answer || trouble || !working() || marking?.key === key) return;
+    const mine = { key, failed: false };
+    marking = mine;
+    const end = answer.answer?.end ?? over.at(-1).end; // (gone, it is as the list said)
+    if (marks[id]?.end === end) return;
+    try {
+      await writeMark(chrome, id, end);
+    } catch {
+      if (marking !== mine) return;
+      mine.failed = true;
+      draw();
+    }
+  }
+
+  // ---- Going from screen to screen
+
+  // enter shows the screen in front now, which the user went to; top is how far down.
+  function enter(top = 0) {
+    moved = { top };
+    marking = null;
+    loads++; // (what was being read is not waited for)
+    clearTimeout(slow);
+    draw();
+    if (hello && !trouble) loadNow();
+  }
+
+  async function loadNow() {
+    const run = epoch;
+    try {
+      await load();
+    } catch (e) {
+      if (run === epoch) failed(e);
+    }
+  }
+
+  function go(to) {
+    if (hidden !== false || (tab === to && over.length === 0)) return;
+    tab = to;
+    over = [];
+    enter();
+  }
+
+  function cover(screen) {
+    if (hidden !== false) return;
+    const { kind, gid, id } = here();
+    if (kind === screen.kind && gid === screen.gid && id === screen.id) return; // (pressed twice)
+    over.push({ ...screen, top: main.scrollTop });
+    enter();
+  }
+
+  function back() {
+    if (hidden !== false || over.length === 0) return;
+    enter(over.pop().top);
+  }
+
+  function openLocal(gid) {
+    if (isLocal(gid)) cover({ kind: "desk", gid });
+  }
+
+  function readAnswer({ id, end }) {
+    cover({ kind: "answer", id, end });
+  }
+
+  // choose lists the tasks of another local project.
+  function choose(gid) {
+    if (hidden !== false) return;
+    chosen = gid;
+    if (hello && !trouble) loadNow();
+  }
+
+  function unfold() {
+    if (hidden !== false) return;
+    unfolded = !unfolded;
+    draw();
+    if (unfolded && hello && !trouble) loadNow();
   }
 
   function failed(e) {
@@ -294,8 +523,8 @@ export function start(document, chrome) {
       clearTimeout(slow);
       answer = null;
       shownFor = undefined;
-    } else if (shownFor !== target) {
-      answer = null; // it is of another page
+    } else if (shownFor !== here().key) {
+      answer = null; // it is of another screen
     }
     draw();
   }
@@ -303,16 +532,21 @@ export function start(document, chrome) {
   // look sees which page is in front, and reads it when it is another.
   async function look() {
     const mine = ++looks;
-    let tab;
+    let seen;
     try {
-      [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      [seen] = await chrome.tabs.query({ active: true, currentWindow: true });
     } catch {
       // (as no page of Asana)
     }
     if (mine !== looks || hidden !== false) return;
-    const next = pageURL(tab?.url);
+    const next = pageURL(seen?.pendingUrl || seen?.url);
     if (next === target) return;
     target = next;
+    if (tab !== "page") return; // (it is read when the user goes there)
+    if (over.length > 0) {
+      over = [];
+      moved = null;
+    }
     stale = true;
     if (!hello || trouble) return; // tick reads it
     if (!working()) {
@@ -321,12 +555,7 @@ export function start(document, chrome) {
       draw();
       return;
     }
-    const run = epoch;
-    try {
-      await load();
-    } catch (e) {
-      if (run === epoch) failed(e);
-    }
+    await loadNow();
   }
 
   function again() {
@@ -367,12 +596,7 @@ export function start(document, chrome) {
     if (!error) {
       stale = true;
       if (!trouble && answer?.task?.gid === gid) {
-        const run = epoch;
-        try {
-          await load();
-        } catch (e) {
-          if (run === epoch) failed(e);
-        }
+        await loadNow();
         if (pulling !== mine) return;
       }
     }
@@ -417,31 +641,47 @@ export function start(document, chrome) {
       synced: !hello || Boolean(hello.last_sync),
       page: answer,
     });
-    const pull = !hidden && answer?.task ? pullOf(answer.task.gid) : {};
-    const now = JSON.stringify([state, answer, unsaved, showFailed, pull]);
+    const about = { page: answer, unsaved, showFailed };
+    if (!hidden) {
+      about.back = answer ? shownOver : over.length > 0;
+      if (answer?.task) about.pull = pullOf(answer.task.gid);
+      if (answer?.kind === "local") about.chosen = answer.project?.gid;
+      if (answer?.kind === "turn") Object.assign(about, { list: turnList(answer, marks, unfolded), unfolded, where: hello?.approval });
+    }
+    const now = JSON.stringify([state, about]);
     if (now !== drawn) {
-      const gid = answer?.[answer.kind]?.gid;
-      const top = gid === drawnOf ? main.scrollTop : 0; // (the same page, read again, stays in its place)
-      main.replaceChildren(...views.view(state, { page: answer, unsaved, showFailed, pull }));
+      const of = answer?.task?.gid ?? answer?.project?.gid ?? shownFor;
+      // (the same page, read again, stays in its place)
+      const top = of === drawnOf || answer?.kind === "local" ? main.scrollTop : 0;
+      main.replaceChildren(...views.view(state, about));
       main.scrollTop = top;
       drawn = now;
-      drawnOf = gid;
+      drawnOf = of;
     }
     if (hidden) return;
+    if (moved && answer && shownFor === here().key) {
+      main.scrollTop = moved.top;
+      main.focus({ preventScroll: true }); // (what was pressed is gone)
+      moved = null;
+    }
     const guide = GUIDES.includes(state);
+    tabs.hidden = guide;
+    put(tabs, guide ? [] : views.tabs(tab, turn ? tally(turn, marks).count : 0));
     status.textContent = connecting ? t("connectingShort") : hello && !lastError ? t("connectedShort") : "";
     put(notice, guide ? [] : views.notices({
       failed: Boolean(lastError && answer),
       files: Boolean(hello && connection({ hello, build: BUILD }).reload),
       reload: oldWorker,
+      unmarked: Boolean(marking?.failed),
     }));
-    put(foot, answer && answer.kind !== "none" && hello?.last_sync ? views.foot(hello.last_sync) : []);
+    put(foot, views.foot(state, hello?.last_sync));
     views.retime(document);
+    mark();
   }
 
   // put puts children in e, unless it has the same already (they are read out when put).
   function put(e, children) {
-    const text = children.map((c) => (typeof c === "string" ? c : (c.dataset.at ?? c.textContent))).join("\n");
+    const text = children.map((c) => (typeof c === "string" ? c : (c.dataset.at ?? c.dataset.is ?? c.textContent))).join("\n");
     if (e.dataset.shown === text) return;
     e.dataset.shown = text;
     e.replaceChildren(...children);
@@ -460,14 +700,39 @@ export function start(document, chrome) {
     setTimeout(() => (button.textContent = t("copy")), 2000);
   }
 
+  // openReply shows the task whose conversation awaits a reply: a local one here, one of Asana
+  // in the page in front.
+  function openReply(gid) {
+    if (isLocal(gid)) openLocal(gid);
+    else moveTo(gid);
+  }
+
+  // moveTo moves the page in front to Asana's task gid, whatever page it is, and shows what
+  // is here about it. Only a press of the user calls it.
+  async function moveTo(gid) {
+    const url = taskURL(gid);
+    if (!url || hidden !== false) return;
+    const run = epoch;
+    try {
+      const [front] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!front || run !== epoch || hidden !== false) return;
+      await chrome.tabs.update(front.id, { url });
+    } catch {
+      return; // (the page cannot be moved: the list stays)
+    }
+    if (run !== epoch || hidden !== false) return;
+    await look();
+    if (run === epoch) go("page");
+  }
+
   // openTask moves the page in front to the task, if it still is the page the task was
   // listed for.
   async function openTask(gid) {
     const url = taskURL(gid);
     const from = shownFor;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!url || !tab || hidden !== false || pageURL(tab.url) !== from) return;
-    await chrome.tabs.update(tab.id, { url });
+    const [front] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!url || !front || hidden !== false || `page ${pageURL(front.url)}` !== from) return;
+    await chrome.tabs.update(front.id, { url });
   }
 }
 

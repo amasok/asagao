@@ -226,6 +226,10 @@ header :focus-visible {
   min-width: 0;
 }
 
+.title p:empty {
+  display: none;
+}
+
 .title h2,
 .center h2 {
   font-size: 17px;
@@ -275,6 +279,7 @@ header :focus-visible {
   border-top: 1px solid var(--line);
 }
 
+.card ul + ul,
 .card .rest + ul {
   border-top: 1px solid var(--line);
 }
@@ -451,4 +456,249 @@ code {
 
 .aside code {
   background: var(--bg);
+}
+
+/* The three tabs of the panel. */
+nav {
+  display: flex;
+  flex: none;
+  gap: 20px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+nav button {
+  gap: 6px;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+nav button:hover {
+  background: none;
+  color: var(--ink);
+}
+
+nav button[aria-current] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+
+nav svg {
+  width: 14px;
+  height: 14px;
+}
+
+.count {
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 12.5px;
+  line-height: 22px;
+}
+
+main:focus {
+  outline: none;
+}
+
+button.back,
+button.fold {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+button.back:hover,
+button.fold:hover {
+  text-decoration: underline;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cards .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.card.asked + .card.asked {
+  border-top: 1px solid var(--line);
+}
+
+.cards .line {
+  width: 100%;
+}
+
+.chosen {
+  overflow: hidden;
+}
+
+.chosen .head {
+  background: var(--accent-bg);
+}
+
+.open[aria-current] {
+  background: var(--soft);
+}
+
+.open[aria-current] .chip {
+  background: var(--bg);
+}
+
+/* setup.html and options.html */
+
+body.page {
+  display: block;
+  height: auto;
+  min-height: 100vh;
+}
+
+.page main {
+  gap: 30px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 44px 20px;
+}
+
+.page.options main {
+  gap: 16px;
+  padding-top: 28px;
+}
+
+.page h1 {
+  font-size: 30px;
+  line-height: 42px;
+}
+
+.page.options h1 {
+  flex: 1;
+  font-size: 26px;
+  line-height: 36px;
+}
+
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.lead img {
+  flex: none;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+
+.steps li {
+  position: relative;
+  padding-inline-start: 56px;
+}
+
+.steps li::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 36px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 36px;
+  text-align: center;
+  content: counter(step);
+  counter-increment: step;
+}
+
+.steps h2 {
+  font-size: 19px;
+  line-height: 34px;
+}
+
+.steps code {
+  display: block;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--bar);
+  color: #fff;
+  user-select: all;
+}
+
+.page #status {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.page #status[data-state="connected"] {
+  background: var(--good-bg);
+  color: var(--good);
+}
+
+.page #status[data-state="connected"]::before {
+  content: "✓ " / "";
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 11px 20px;
+}
+
+.options .head {
+  padding: 9px 20px;
+}
+
+.option input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+kbd {
+  padding: 0 10px;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  font: 500 14px/26px "IBM Plex Mono", Menlo, monospace;
 }

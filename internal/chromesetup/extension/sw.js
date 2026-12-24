@@ -2,7 +2,14 @@
 // variable, and every listener is set here, as the file is read.
 
 import { BUILD } from "./build.js";
-import { onHidden } from "./hidden.js";
+import { onHidden, readHidden } from "./hidden.js";
+import { once } from "./host.js";
+import { badge, checkTurn, language, tally } from "./lib.js";
+import { onTurn, readMarks, readTurn, saveTurn, sweepMarks } from "./turn.js";
+
+const ALARM = "poll";
+const EVERY = 1; // minutes between two looks at how much awaits the user
+const AFTER_FAILURE = 15;
 
 // The icon opens the panel.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -11,20 +18,38 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
     chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   }
+  look();
+});
+chrome.runtime.onStartup.addListener(look);
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM) look();
 });
 
 // Hidden: nothing stays by the icon either, and nothing asks asagao.
 onHidden(chrome, (hidden) => {
-  if (!hidden) return;
-  for (const clear of [
-    () => chrome.action.setBadgeText({ text: "" }),
-    () => chrome.action.setTitle({ title: chrome.i18n.getMessage("actionTitle") }),
-    () => chrome.alarms.clearAll(),
-    () => chrome.storage.session.remove("turn"),
-  ]) {
+  if (!hidden) {
+    schedule(EVERY);
+    paint();
+    return;
+  }
+  clearIcon();
+  for (const clear of [() => chrome.alarms.clearAll(), () => chrome.storage.session.remove("turn")]) {
     // (one that fails does not keep the others from being cleared)
     Promise.resolve().then(clear).catch(() => {});
   }
+});
+
+onTurn(chrome, async () => {
+  paint();
+  // a panel reached asagao: no need to wait the longer time any more
+  if (await readTurn(chrome).catch(() => null)) schedule(EVERY);
+});
+
+// The setting of options.html.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.badge) return;
+  paint();
+  look();
 });
 
 // A panel asks which files the service worker runs: Chrome may keep an earlier one after
@@ -32,3 +57,85 @@ onHidden(chrome, (hidden) => {
 chrome.runtime.onMessage.addListener((m, _sender, answer) => {
   if (m?.type === "build") answer(BUILD);
 });
+
+function clearIcon() {
+  for (const clear of [
+    () => chrome.action.setBadgeText({ text: "" }),
+    () => chrome.action.setTitle({ title: chrome.i18n.getMessage("actionTitle") }),
+  ]) {
+    Promise.resolve().then(clear).catch(() => {});
+  }
+}
+
+// counting is whether the icon is to have the number: not while hidden, nor when the user
+// does not want it.
+async function counting() {
+  if (await readHidden(chrome)) return false;
+  return (await chrome.storage.local.get("badge")).badge !== false;
+}
+
+// paint writes the number by the icon. One is under way at a time, so that the last to begin,
+// which read the latest, is the last to write.
+let painting = Promise.resolve();
+function paint() {
+  painting = painting.then(paintNow).catch(clearIcon);
+}
+
+async function paintNow() {
+  const turn = (await counting()) ? await readTurn(chrome) : null;
+  const n = turn ? tally(turn, await readMarks(chrome)).count : 0;
+  if (n === 0) return clearIcon();
+  await chrome.action.setBadgeBackgroundColor({ color: "#8a2f78" });
+  await chrome.action.setBadgeTextColor({ color: "#fff" });
+  await chrome.action.setBadgeText({ text: badge(n) });
+  await chrome.action.setTitle({ title: chrome.i18n.getMessage("actionTitleCount", [badge(n)]) });
+  if (!(await counting())) clearIcon(); // (hidden meanwhile)
+}
+
+// schedule has the next looks come every so many minutes, unless they do already; none while
+// nothing is counted.
+async function schedule(minutes) {
+  try {
+    if (await counting()) {
+      const alarm = await chrome.alarms.get(ALARM);
+      if (alarm?.periodInMinutes !== minutes) await chrome.alarms.create(ALARM, { periodInMinutes: minutes });
+      if (await counting()) return;
+    }
+    await chrome.alarms.clear(ALARM);
+  } catch {
+    // (it is tried again when the service worker is started next)
+  }
+}
+
+// look asks asagao, once, how much awaits the user.
+async function look() {
+  try {
+    if (!(await counting())) return schedule(EVERY); // (which takes the alarm away)
+    const asked = Date.now();
+    let turn;
+    try {
+      const data = await once(chrome, { lang: language(chrome.i18n.getUILanguage()) }, "poll");
+      turn = checkTurn(data?.turn);
+    } catch (e) {
+      // the store is locked for a while: what was counted stays
+      if (e.code === "busy") return schedule(EVERY);
+    }
+    if (!turn) {
+      await chrome.storage.session.remove("turn");
+      paint();
+      return schedule(AFTER_FAILURE);
+    }
+    await saveTurn(chrome, turn);
+    await schedule(EVERY);
+    paint();
+    await sweepMarks(chrome, turn, asked);
+  } catch {
+    // (the storage failed: the next look tries again)
+  }
+}
+
+// An alarm may be gone, as after the extension was turned off and on.
+chrome.alarms
+  .get(ALARM)
+  .then((alarm) => alarm || schedule(EVERY))
+  .catch(() => {});

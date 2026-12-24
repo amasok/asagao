@@ -13,6 +13,7 @@
 | `panel.html`・`panel.js` | サイドパネル。タブの切り替え、つながり、今のページを見る |
 | `views.js` | 受け取った中身から DOM を作る (`document` を引数で受け取る。ここだけが中身に触る) |
 | `lib.js` | 純粋な関数: 答えの検査、あなたの番の数え方 (2.6)、相対の時刻、URL の組み立て、写すコマンド、状態の決め方 |
+| `hidden.js`・`turn.js` | 窓と service worker が分け合うもの: 「隠す」、最後の `turn` と読んだ印 (2.6) |
 | `host.js` | `connectNative` と `sendNativeMessage` を包み、`id` の対応・時間切れ・エラーの種類を持つ |
 | `setup.html`・`options.html`・`pages.js`・`style.css` | はじめに、設定、見た目 (明・暗) |
 | `build.js` | `install` が書くハッシュ。リポジトリの中では `"dev"` (比べない) |

@@ -39,7 +39,7 @@ test("both languages have every text the files name, with the same placeholders"
     assert.deepEqual(ja[k].placeholders, en[k].placeholders, k);
   }
   const named = [
-    ...["panel.html", "setup.html"].flatMap((f) => [...file(f).matchAll(/data-msg="(\w+)"/g)]),
+    ...["panel.html", "setup.html", "options.html"].flatMap((f) => [...file(f).matchAll(/data-msg="(\w+)"/g)]),
     ...file("manifest.json").matchAll(/__MSG_(\w+)__/g),
     ...["lib.js", "views.js", "panel.js", "pages.js"].flatMap((f) => [
       ...file(f).matchAll(/\b(?:message|title|text|more|label|done): "(\w+)"/g),
@@ -134,4 +134,55 @@ test("told of a hiding that could not be written, the first page does not ask wh
   await settled();
   assert.equal(chrome.ports.length, 1);
   assert.equal(document.getElementById("status").dataset.state, "hidden");
+});
+
+// ---- setup.html and options.html
+
+test("setup.html opens Asana and the settings", async () => {
+  const chrome = fakeChrome();
+  const opened = [];
+  chrome.tabs.create = async ({ url }) => opened.push(url);
+  chrome.runtime.openOptionsPage = async () => opened.push("options");
+  const document = fakeDocument(["status", "again", "reload", "settings", "asana"]);
+  start(document, chrome);
+  document.getElementById("asana").click();
+  document.getElementById("settings").click();
+  assert.deepEqual(opened, ["https://app.asana.com/", "options"]);
+});
+
+const optionsPage = async (browser = fakeBrowser(), shortcut = "⌃⇧A") => {
+  const chrome = browser.open();
+  chrome.commands = { getAll: async () => [{ name: "_execute_action", shortcut }] };
+  const opened = [];
+  chrome.tabs.create = async ({ url }) => opened.push(url);
+  const document = fakeDocument(["status", "again", "reload", "badge", "unsaved", "key", "change"]);
+  const by = (id) => document.getElementById(id);
+  by("unsaved").hidden = true;
+  start(document, chrome);
+  await settled();
+  return { browser, by, opened, async tick(checked) {
+    by("badge").checked = checked;
+    by("badge").change();
+    await settled();
+  } };
+};
+
+test("options.html: the number by the icon, and the keys", async () => {
+  const p = await optionsPage();
+  assert.equal(p.by("badge").checked, true);
+  assert.equal(p.by("key").textContent, "⌃⇧A");
+  await p.tick(false);
+  assert.equal(p.browser.local.data.badge, false);
+  const q = await optionsPage(p.browser, "");
+  assert.equal(q.by("badge").checked, false);
+  assert.equal(q.by("key").textContent, "optionsNoKey");
+  await q.tick(true); // in one window, seen in the other
+  assert.equal(p.by("badge").checked, true);
+  q.by("change").click();
+  assert.deepEqual(q.opened, ["chrome://extensions/shortcuts"]);
+
+  p.browser.local.fail.set = true;
+  await p.tick(false);
+  assert.equal(p.by("unsaved").hidden, false);
+  assert.equal(p.by("badge").checked, true); // as it is
 });

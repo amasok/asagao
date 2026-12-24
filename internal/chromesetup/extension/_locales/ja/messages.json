@@ -52,16 +52,13 @@
     "message": "読み込み直す"
   },
   "setupTitle": {
-    "message": "asagao をはじめる"
+    "message": "Asana の横で asagao を使う"
   },
   "setupUpgrade": {
     "message": "asagao を新しくする"
   },
   "setupInstall": {
-    "message": "Chrome から asagao を呼べるようにする"
-  },
-  "setupOpen": {
-    "message": "Asana を開いて、ツールバーの asagao のアイコンを押す"
+    "message": "この拡張からの呼び出しを許す"
   },
   "hide": {
     "message": "隠す"
@@ -351,5 +348,192 @@
   },
   "show": {
     "message": "もう一度出す"
+  },
+  "actionTitleCount": {
+    "message": "asagao を開く (あなたの番 $N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "thisPage": {
+    "message": "このページ"
+  },
+  "yourTurn": {
+    "message": "あなたの番"
+  },
+  "yourTurnText": {
+    "message": "古い順。開くと、Asana のページも一緒に移ります"
+  },
+  "nothingAwaits": {
+    "message": "あなたの番のものはありません"
+  },
+  "seeLocal": {
+    "message": "ローカルを見る"
+  },
+  "projects": {
+    "message": "プロジェクト"
+  },
+  "openCount": {
+    "message": "未完了 $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "noOpenTasks": {
+    "message": "未完了のタスクはありません"
+  },
+  "noProjects": {
+    "message": "ローカルのプロジェクトは、まだありません"
+  },
+  "noProjectsText": {
+    "message": "ローカルのプロジェクトは、TUI で作れます。"
+  },
+  "activity": {
+    "message": "ローカルの動き"
+  },
+  "did": {
+    "message": "が $VERB$:",
+    "placeholders": {
+      "verb": {
+        "content": "$1"
+      }
+    }
+  },
+  "open": {
+    "message": "開く"
+  },
+  "sentToAsana": {
+    "message": "Asana に送りました"
+  },
+  "approvalAwaiting": {
+    "message": "承認待ち"
+  },
+  "approvalHeld": {
+    "message": "保留"
+  },
+  "approvalFailed": {
+    "message": "失敗"
+  },
+  "andOthers": {
+    "message": "ほか $N$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "approveElsewhere": {
+    "message": "承認はパネルではできません。コマンドを写して、ターミナルで動かしてください。"
+  },
+  "answered": {
+    "message": "答えが来ました"
+  },
+  "returned": {
+    "message": "戻されました"
+  },
+  "expired": {
+    "message": "期限が切れました"
+  },
+  "readAnswer": {
+    "message": "答えを読む"
+  },
+  "readWhy": {
+    "message": "わけを読む"
+  },
+  "readAgain": {
+    "message": "もう一度読む"
+  },
+  "goesOnceRead": {
+    "message": "読むと、ここから消えます"
+  },
+  "loadingRow": {
+    "message": "(読み込み中)"
+  },
+  "answersCut": {
+    "message": "これより古い答えは TUI で見られます"
+  },
+  "readBefore": {
+    "message": "読んだ答え $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "readOnlyHere": {
+    "message": "読んだ印は、この拡張の中だけに残ります。TUI の「答え」の数は、TUI で開くまで減りません。"
+  },
+  "youAsked": {
+    "message": "頼んだこと"
+  },
+  "proposalsInTUI": {
+    "message": "提案は TUI で見られます"
+  },
+  "emptyAnswer": {
+    "message": "答えの文はありません"
+  },
+  "returnedText": {
+    "message": "エージェントが、答えずに戻しました。"
+  },
+  "expiredTaken": {
+    "message": "エージェントが受け取りましたが、答えがないまま期限が切れました。"
+  },
+  "expiredUntaken": {
+    "message": "どのエージェントも受け取らないまま、期限が切れました。"
+  },
+  "answerGone": {
+    "message": "答えはもう残っていません"
+  },
+  "markFailed": {
+    "message": "読んだ印を残せませんでした。数は減りません。"
+  },
+  "setupLead": {
+    "message": "拡張は、この PC の asagao を呼び出すだけです。Asana のトークンは拡張に渡りません。"
+  },
+  "setupUpgradeText": {
+    "message": "この拡張に対応した版が要ります。ほかの入れ方をしたなら、その方法で新しくしてください。"
+  },
+  "setupInstallText": {
+    "message": "ターミナルで 1 回だけ動かします。呼べるのは、この拡張だけです。"
+  },
+  "seeOptions": {
+    "message": "設定を見る"
+  },
+  "openAsana": {
+    "message": "Asana を開く"
+  },
+  "optionsTitle": {
+    "message": "拡張の設定"
+  },
+  "optionsShow": {
+    "message": "見せ方"
+  },
+  "optionsBadge": {
+    "message": "アイコンに「あなたの番」の数を出す"
+  },
+  "optionsBadgeText": {
+    "message": "返事待ち・答え・承認待ちの合計。切ると、パネルを閉じている間は asagao を呼びません"
+  },
+  "optionsFailed": {
+    "message": "設定を残せませんでした。"
+  },
+  "optionsShortcut": {
+    "message": "ショートカット"
+  },
+  "optionsPanel": {
+    "message": "パネルを開く"
+  },
+  "optionsPanelText": {
+    "message": "Chrome の設定で変えられます"
+  },
+  "optionsNoKey": {
+    "message": "なし"
+  },
+  "optionsChange": {
+    "message": "変える"
   }
 }

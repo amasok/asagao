@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ago, checkPage, isHidden, pageURL, pullURL, screenOf, showCommand, taskURL } from "../extension/lib.js";
+import { ago, approveCommand, badge, checkPage, checkQueue, checkTurn, isHidden, listed, pageURL, pullURL, screenOf, showCommand, tally, taskURL, turnList } from "../extension/lib.js";
 import { sample } from "./fakes.mjs";
 
 const page = (name) => checkPage(sample(name));
@@ -109,4 +109,39 @@ test("an answer of any form is made into texts and lists, or is none", () => {
     pulls: [{ repo: "", number: 0, url: null, title: "", status: "", ciFailed: false }],
     pullsTotal: 1,
   });
+});
+
+test("the command to approve is made only of an id of an approval", () => {
+  const id = "apv_abcdefghij234567abcd";
+  assert.equal(approveCommand(id, "web"), `asagao web open ${id}`);
+  for (const where of ["tui", undefined, "odd"]) assert.equal(approveCommand(id, where), `asagao open --approval ${id}`);
+  for (const bad of ["", `${id}\n`, `${id} x`, `${id}#1`, "apv_ABCDEFGHIJ234567ABCD", "apv_abc", `x${id}`, null, undefined, 5]) assert.equal(approveCommand(bad, "web"), null, String(bad));
+});
+
+test("a turn of any form has one form, or is none", () => {
+  for (const x of [null, undefined, 5, "x"]) assert.equal(checkTurn(x), null);
+  const a = { id: "req:00000000000000c1", end: "answered", at: "x" };
+  const odd = [null, { ...a, id: "__proto__" }, { ...a, id: "req:1" }, { ...a, end: "cancelled" }, a];
+  assert.deepEqual(checkTurn({ answers_cut: 1, answers: odd, approvals: -1, replies: "2", name: "x" }), { replies: 0, approvals: 0, answers: [a], answers_cut: false });
+  // (the storage of Chrome does not keep the order of the keys)
+  const { turn } = sample("poll");
+  const turned = Object.fromEntries(Object.entries(turn).reverse());
+  assert.equal(JSON.stringify(checkTurn(turned)), JSON.stringify(checkTurn(turn)));
+});
+
+test("what is counted, listed and left out adds up", () => {
+  const answers = Array.from({ length: 130 }, (_, i) => ({ id: `req:${String(i).padStart(16, "0")}`, end: "answered", at: "" }));
+  const turn = checkTurn({ replies: 70, approvals: 3, answers });
+  const marks = Object.fromEntries(answers.slice(0, 60).map((a) => [a.id, { end: "answered" }]));
+  marks[answers[0].id].end = "returned"; // read when it had ended another way
+  const { count, unread, read } = tally(turn, marks);
+  assert.deepEqual([count, unread.length, read.length], [144, 71, 59]);
+  assert.equal(unread[0].id, answers[129].id); // the oldest
+  assert.equal(listed(turn, marks, false).length, 50);
+  assert.equal(listed(turn, marks, true).length, 100);
+  const queue = checkQueue({ turn, replies: Array(50).fill({ at: "2026-12-24T08:00:00Z" }), approvals: Array(3).fill({}), answers: [] });
+  const list = turnList(queue, marks, true);
+  assert.equal(list.items.length + list.others, count);
+  assert.deepEqual([list.reads.length, list.readTotal], [50, 59]);
+  assert.deepEqual([0, 1, 99, 100].map(badge), ["", "1", "99", "99+"]);
 });
