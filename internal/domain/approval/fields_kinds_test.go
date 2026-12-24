@@ -81,6 +81,33 @@ func TestFieldsOfEveryKind(t *testing.T) {
 	}
 }
 
+// The kinds listed to add are those the table says so of, once each; the table has kinds
+// domain/outbox knows, and what may be added to one or removed is a field of it.
+func TestKindSpecs(t *testing.T) {
+	var rows []outbox.Kind
+	for k, s := range kinds {
+		if !k.Known() {
+			t.Errorf("%s is no kind", k)
+		}
+		if s.row {
+			rows = append(rows, k)
+		}
+		for _, f := range s.optional {
+			if !slices.Contains(s.doc, f) {
+				t.Errorf("%s: %s is optional, but no field", k, f)
+			}
+		}
+		if s.addOnly && len(s.optional) == 0 {
+			t.Errorf("%s: only added, but nothing is", k)
+		}
+	}
+	listed := slices.Sorted(slices.Values(RowKinds))
+	slices.Sort(rows)
+	if !slices.Equal(rows, listed) {
+		t.Errorf("row of %v, RowKinds %v", rows, listed)
+	}
+}
+
 // The kinds about a task are those next to which a person adds a change of it.
 func TestTargetIsTaskOfEveryKind(t *testing.T) {
 	want := []outbox.Kind{outbox.KindAddComment, outbox.KindAddFieldSetting, outbox.KindAddDependency, outbox.KindAddFollower,
