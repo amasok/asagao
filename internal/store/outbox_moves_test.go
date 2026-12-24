@@ -68,7 +68,7 @@ type moveCase struct {
 	payload func(n int) any
 	base    map[string]any
 	// apv is the state of the approvals ("": sending).
-	apv string
+	apv approval.State
 	// all: one call for every entry.
 	all  bool
 	call func(ctx context.Context, s *Store, r moveRow) (done bool, err error)
