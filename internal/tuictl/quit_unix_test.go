@@ -160,6 +160,7 @@ func TestQuitWhileTheLoopStops(t *testing.T) {
 }
 
 func TestQuitAndOpenAtOnce(t *testing.T) {
+	setVar(t, &QuitEvery, 0)
 	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { q.Answer(ReasonRecentInput) })
 	r := Running{Path: l.Path(), Info: testInfo("")}
 	for range 50 {
@@ -186,20 +187,191 @@ func TestQuitAndOpenAtOnce(t *testing.T) {
 // Timing out and claiming at the same moment: closing when it was claimed, and only then.
 func TestQuitClaimAgainstTheTimeout(t *testing.T) {
 	setVar(t, &QueueWait, time.Millisecond)
-	type claim struct{ ok bool }
-	claims := make(chan claim, 1)
+	setVar(t, &QuitEvery, 0)
 	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
 		time.Sleep(QueueWait)
-		claims <- claim{q.Claim()}
+		q.Claim()
 	})
 	for i := range 1000 {
 		state, _ := l.askQuit(time.Now().Add(time.Second))
-		if c := <-claims; c.ok != (state == StateClosing) {
-			t.Fatalf("%d: claimed %v, answered %s", i, c.ok, state)
+		taken(l)
+		l.quitMu.Lock()
+		how, _ := l.asking.result()
+		l.asking = nil // (else the next is told that the TUI ends already)
+		l.quitMu.Unlock()
+		if (how == askTaken) != (state == StateClosing) {
+			t.Fatalf("%d: ended as %d, answered %s", i, how, state)
 		}
-		for len(l.quitting) > 0 {
-			runtime.Gosched()
+	}
+}
+
+// Asking without end: the TUI is handed QuitBurst, then one every QuitEvery, and whoever
+// asks meanwhile still gets the TUI's own answer in time.
+func TestQuitWithoutEnd(t *testing.T) {
+	setVar(t, &QuitEvery, 50*time.Millisecond)
+	var handed atomic.Int32
+	var idle atomic.Bool
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
+		handed.Add(1)
+		if !idle.Load() {
+			q.Answer(ReasonBusy)
+			return
 		}
+		q.Claim()
+	})
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, until := range []time.Duration{time.Millisecond, time.Second} { // (one gives up at once each time)
+		wg.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					l.askQuit(time.Now().Add(until))
+				}
+			}
+		})
+	}
+	start := time.Now()
+	time.Sleep(300 * time.Millisecond)
+	for range 5 {
+		if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateKept || why != ReasonBusy {
+			t.Errorf("among the others: %s %s", state, why)
+		}
+	}
+	n, most := int(handed.Load()), QuitBurst+1+int(time.Since(start)/QuitEvery)
+	if n < QuitBurst || n > most {
+		t.Errorf("handed %d, want %d to %d", n, QuitBurst, most)
+	}
+	idle.Store(true)
+	if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateClosing {
+		t.Errorf("kept out: %s %s", state, why)
+	}
+	close(stop)
+	wg.Wait()
+}
+
+// What asagao quit does with a busy TUI, a few times over, is not slowed down.
+func TestQuitBurstIsNotSlowed(t *testing.T) {
+	setVar(t, &QuitEvery, time.Minute)
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityBusy, func(q *QuitAsk) { q.Answer(ReasonBusy) })
+	for i := range QuitBurst {
+		if _, why := l.askQuit(time.Now().Add(time.Second)); why != ReasonBusy {
+			t.Fatalf("%d: %s", i, why)
+		}
+	}
+	if _, why := l.askQuit(time.Now().Add(50 * time.Millisecond)); why != ReasonNotAnswering {
+		t.Errorf("past the burst: %s", why)
+	}
+}
+
+// Two callers at once: the TUI is asked once, and both are told that it ended.
+func TestQuitTwoAtOnce(t *testing.T) {
+	asks := make(chan *QuitAsk, 2)
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { asks <- q })
+	r := Running{Path: l.Path(), Info: testInfo("")}
+	outs := make(chan QuitOutcome, 3)
+	quit := func() { outs <- Quit(r) }
+	go quit()
+	q := <-asks
+	go quit()
+	for wait := time.Now().Add(time.Second); ; time.Sleep(time.Millisecond) {
+		q.mu.Lock()
+		n := q.waiting
+		q.mu.Unlock()
+		if n == 2 {
+			break
+		}
+		if time.Now().After(wait) {
+			t.Fatal("the second does not wait for the same request")
+		}
+	}
+	if !q.Claim() {
+		t.Fatal("not claimed")
+	}
+	go quit() // between the claim and the end: the TUI, which is ending, does not look at it
+	<-asks
+	l.Close()
+	heldConns.mu.Lock() // the process ends
+	if n := len(heldConns.cs); n != 3 {
+		t.Errorf("%d told that it ends", n)
+	}
+	for _, c := range heldConns.cs {
+		c.Close()
+	}
+	heldConns.mu.Unlock()
+	for range 3 {
+		if out := <-outs; out.State != StateClosed {
+			t.Errorf("%+v", out)
+		}
+	}
+}
+
+// The TUI decided to end, and takes longer than QueueWait for it: whoever asks meanwhile is
+// told that it ends, not that it does not answer.
+func TestQuitWhileTheTUIEndsSlowly(t *testing.T) {
+	setVar(t, &QueueWait, 50*time.Millisecond)
+	var claimed atomic.Bool
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
+		if claimed.CompareAndSwap(false, true) && !q.Claim() {
+			t.Error("not claimed")
+		}
+	})
+	for i := range 3 {
+		if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateClosing {
+			t.Errorf("%d: %s %s", i, state, why)
+		}
+	}
+}
+
+// One of two callers gives up: it is told that it was not answered, the other that the TUI ends.
+func TestQuitOneOfTwoGivesUp(t *testing.T) {
+	asks := make(chan *QuitAsk, 1)
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { asks <- q })
+	other := make(chan string, 1)
+	go func() {
+		state, _ := l.askQuit(time.Now().Add(QueueWait))
+		other <- state
+	}()
+	q := <-asks
+	if state, why := l.askQuit(time.Now().Add(20 * time.Millisecond)); state != StateKept || why != ReasonNotAnswering {
+		t.Errorf("the one that gave up: %s %s", state, why)
+	}
+	if !q.Claim() {
+		t.Error("not claimed for the other")
+	}
+	if state := <-other; state != StateClosing {
+		t.Errorf("the other: %s", state)
+	}
+}
+
+func TestStatusLooksAtTheTUISoOften(t *testing.T) {
+	setVar(t, &StatusEvery, time.Minute)
+	var looked atomic.Int32
+	l, err := Listen(Options{Dir: shortDir(t), Info: testInfo(""), Version: "0.22.0",
+		Activity: func() string { looked.Add(1); return ActivityIdle },
+		Deliver:  func(Request, time.Time, chan<- string) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(l.Close)
+	status := func() {
+		if got := raw(t, l.Path(), []byte(`{"v":1,"op":"status"}`)); got != `{"version":"0.22.0","activity":"idle"}` {
+			t.Errorf("status: %s", got)
+		}
+	}
+	for range 20 {
+		status()
+	}
+	if n := looked.Load(); n != 1 {
+		t.Errorf("looked %d times", n)
+	}
+	l.quitMu.Lock()
+	l.saidAt = time.Now().Add(-StatusEvery)
+	l.quitMu.Unlock()
+	if status(); looked.Load() != 2 {
+		t.Error("not looked at again")
 	}
 }
 

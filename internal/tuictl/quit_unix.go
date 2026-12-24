@@ -24,9 +24,19 @@ import (
 func (l *Listener) answerStatus(c *net.UnixConn) {
 	s := Status{Version: l.o.Version}
 	if l.o.Activity != nil {
-		s.Activity = l.o.Activity()
+		s.Activity = l.lastActivity()
 	}
 	_, _ = c.Write(encode(s))
+}
+
+// lastActivity is what the TUI is doing, asked StatusEvery at most.
+func (l *Listener) lastActivity() string {
+	l.quitMu.Lock()
+	defer l.quitMu.Unlock()
+	if l.saidAt.IsZero() || time.Since(l.saidAt) >= StatusEvery {
+		l.activity, l.saidAt = l.o.Activity(), time.Now()
+	}
+	return l.activity
 }
 
 // answerQuit answers a quit with Until until. held is true when the TUI ends: c is then left
@@ -48,50 +58,79 @@ func (l *Listener) answerQuit(c *net.UnixConn, until time.Time) (held bool) {
 	return true
 }
 
-// askQuit hands the TUI a request to end and waits for what it decides, QueueWait and until
-// at most. After it returned StateKept, the TUI does not end for this request any more.
+// askQuit asks the TUI to end and waits for what it decides, QueueWait and until at most.
+// Callers at the same time wait for the same request, and are answered the same. One that
+// comes after the TUI decided to end is told so once it ends (l.quit), or when the time is
+// over: it answers nothing any more. After it returned
+// StateKept, the TUI does not end for this caller any more (it may for another that still
+// waits).
 func (l *Listener) askQuit(until time.Time) (state, reason string) {
-	select {
-	case l.quitting <- struct{}{}: // (one at a time: the last one was taken by the TUI's loop)
-	default:
-		return StateKept, l.lateReason()
+	l.quitMu.Lock()
+	q := l.asking
+	if q == nil || !q.join(until) {
+		if q != nil {
+			state, _ := q.result()
+			l.leaving = l.leaving || state == askTaken
+		}
+		q = newQuitAsk(until)
+		l.asking = q
+		go l.hand(q, QuitBurst, QuitEvery)
 	}
-	q := newQuitAsk(until)
-	go func() { // (it blocks while the TUI's loop stops, for an editor)
-		defer func() { <-l.quitting }()
-		l.o.Quit(q)
-	}()
+	ends := l.leaving
+	l.quitMu.Unlock()
 	t := time.NewTimer(min(QueueWait, time.Until(until)))
 	defer t.Stop()
 	select {
-	case <-q.taken:
-		return StateClosing, ""
-	case why := <-q.reply:
-		return StateKept, why
+	case <-q.over:
 	case <-l.quit: // it ends by itself (the user's q)
-		select {
-		case why := <-q.reply:
-			return StateKept, why
-		default:
-			return StateClosing, ""
-		}
+		ends = true
 	case <-t.C:
+		q.giveUp()
 	}
-	if !q.giveUp() {
-		return StateClosing, "" // (claimed at the same moment)
+	switch state, why := q.result(); {
+	case state == askKept:
+		return StateKept, why
+	case state == askTaken || ends:
+		return StateClosing, ""
+	}
+	return StateKept, l.lateReason()
+}
+
+// hand hands q to the TUI, one at a time and every apart once burst came together; not at
+// all when nobody waits for q any more. It blocks while the TUI's loop stops, for an editor.
+func (l *Listener) hand(q *QuitAsk, burst int, every time.Duration) {
+	select {
+	case l.quitting <- struct{}{}:
+		defer func() { <-l.quitting }()
+	case <-q.over:
+		return
+	}
+	t := time.NewTimer(time.Until(l.quitNext.Add(-time.Duration(burst-1) * every))) // (not taken off Until's result, which is as low as it goes at first)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-q.over:
+	case <-l.quit:
 	}
 	select {
-	case why := <-q.reply:
-		return StateKept, why
+	case <-q.over: // (it does not count)
+		return
+	case <-l.quit:
+		return
 	default:
-		return StateKept, l.lateReason()
 	}
+	now := time.Now()
+	if l.quitNext.Before(now) {
+		l.quitNext = now
+	}
+	l.quitNext = l.quitNext.Add(every)
+	l.o.Quit(q)
 }
 
 // lateReason is why the TUI is kept when it does not answer in time: writing when that is
 // what it said it was doing last (an editor is open), else not_answering.
 func (l *Listener) lateReason() string {
-	if l.o.Activity != nil && l.o.Activity() == ActivityWriting {
+	if l.o.Activity != nil && l.lastActivity() == ActivityWriting {
 		return ReasonWriting
 	}
 	return ReasonNotAnswering
