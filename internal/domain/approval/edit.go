@@ -28,8 +28,8 @@ var (
 		"your unsent change changes the same field (%s); discard or send it first")
 	tExcludeAll = i18n.New("全部の変更を外すことになります。外さずに、この承認待ちを捨ててください",
 		"that takes every change out; discard this approval instead")
-	tExcludeOutside = i18n.New("外すと、承認の外のもの (%s) も消えます。先にそれを動かすか消してください",
-		"taking it out would remove what is not this approval's too (%s); move or delete that first")
+	tExcludeOutside = i18n.New("外すと、承認の外のもの (%s) も消えるか変わります。先にそれを動かすか消してください",
+		"taking it out would remove or change what is not this approval's too (%s); move or delete that first")
 	tNotEditor = i18n.New("承認待ちの書き換えと外すのは、TUI だけでできます",
 		"only the TUI changes approvals or takes their entries out")
 )

@@ -16,8 +16,8 @@ var (
 	tApvExclAnd    = i18n.New("と、", ", and ")
 	tApvExcludeAll = i18n.New("全部の変更を外すことになります。この承認待ちを捨てますか? y/n",
 		"that takes every change out. Discard this approval? y/n")
-	tApvExcludeOutside = i18n.New("外すと、承認の外のものも消えます。先にそれを動かすか消してください:",
-		"taking it out would remove what is not this approval's too; move or delete it first:")
+	tApvExcludeOutside = i18n.New("外すと、承認の外のものも消えるか変わります。先にそれを動かすか消してください:",
+		"taking it out would remove or change what is not this approval's too; move or delete it first:")
 	tApvExcluded = i18n.NewN("%d 行を外しました。中身を確かめてから a で承認してください", "%d change taken out. Look at what is left before approving it with a", "%d changes taken out. Look at what is left before approving it with a")
 
 	tApvEditedBanner = i18n.New("✎ %s が %s に書き換えました。中身を確かめてから a で承認してください",

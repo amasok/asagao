@@ -30,6 +30,28 @@ func TestEveryKindHasANeedRule(t *testing.T) {
 	}
 }
 
+// What only one change makes goes with it when it is taken out (Issue #422): every kind
+// that makes or creates something is decided on.
+func TestMadeOnlyBy(t *testing.T) {
+	type p = map[string]any
+	const item = "gh:new:abcdefghijklmnopqrstuv"
+	made := map[Kind]string{KindCreateTask: "local:t", KindDuplicateTask: "local:t", KindCreateSection: "local:t", KindCreateEnumOption: "local:t",
+		KindAddComment: "local:c", KindUploadAttachment: "local:a", KindAddTimeEntry: "local:e", KindCreateStatus: "local:u",
+		KindGitHubCreateDraft: item, KindGitHubCreateIssue: item, KindGitHubAddToProject: item}
+	for _, k := range AllKinds() {
+		op := Op{Kind: k, TaskGID: "local:t", Payload: p{"tag": "local:g", "story_gid": "local:c", "attachment": "local:a", "entry": "local:e", "status": "local:u"}}
+		if made[k] == item {
+			op.TaskGID = item
+		}
+		if got := MadeOnlyBy(op); got != made[k] {
+			t.Errorf("%s makes %q, want %q", k, got, made[k])
+		}
+	}
+	if got := MadeOnlyBy(Op{Kind: KindCreateSection, TaskGID: "12"}); got != "" {
+		t.Errorf("a section there already: %q", got)
+	}
+}
+
 func TestNeeds(t *testing.T) {
 	type p = map[string]any
 	op := func(id int64, k Kind, task string, payload p) Op {

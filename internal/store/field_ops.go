@@ -24,7 +24,7 @@ func init() {
 		keys:    noKeys,
 		check:   checkNameEntry,
 		refresh: refreshMade(renameLocalOptionTx),
-		apply:   notPutBack,
+		apply:   putOptionTx,
 	}, OpCreateEnumOption)
 }
 
@@ -380,6 +380,20 @@ func scanIDsQuery(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]int
 	return scanIDs(rows)
 }
 
+// putOptionTx shows again the option create_enum_option entry op makes, as it was queued:
+// the last of its field's options, when they are known.
+func putOptionTx(ctx context.Context, tx *sql.Tx, op Op) error {
+	field := outbox.FieldStr(op, "field")
+	d, err := getFieldDef(ctx, tx, field)
+	if errors.Is(err, ErrNotFound) || err == nil && !d.OptionsKnown {
+		return nil
+	}
+	if err != nil || slices.ContainsFunc(d.Options, func(o EnumOptionView) bool { return o.GID == op.TaskGID }) {
+		return err
+	}
+	return writeFieldOptions(ctx, tx, field, append(d.Options, EnumOptionView{GID: op.TaskGID, Name: outbox.FieldStr(op, "name"), Enabled: true}))
+}
+
 // undoCreateEnumOption drops an option created offline whose creation is discarded: it
 // goes from the field's options, and from every value that uses it (the changes that only
 // set it are dropped with it; a task created offline is created without it).
@@ -410,16 +424,35 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		}
 		return v
 	}
+	naming, err := scanIDsQuery(ctx, tx, `SELECT id FROM outbox WHERE instr(payload, ?) > 0`, `"`+local+`"`)
+	if err != nil {
+		return err
+	}
 	ids, err := rewriteFieldValues(ctx, tx, local, drop)
 	if err != nil {
 		return err
 	}
+	var approvals []string // whose entries changed
+	changed := func(o *Op) {
+		if o.ApprovalID != "" && !slices.Contains(approvals, o.ApprovalID) {
+			approvals = append(approvals, o.ApprovalID)
+		}
+	}
 	// The changes that used it: dropped if they set only it or nothing is left to send,
-	// else sent without it.
+	// else sent without it. Another approval's that only follows it (in its base) stays: it
+	// was not said to go (entryClosureTx, Issue #422).
 	for _, id := range ids {
 		o, err := getOpTx(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		changed(o)
+		if o.ApprovalID != "" && !slices.Contains(naming, id) {
+			// (shown again: undoing the one before it put that one's base in the cache)
+			if err := applyCustomFieldOp(ctx, tx, *o, false); err != nil {
+				return err
+			}
+			continue
 		}
 		// Nothing left (it set just that option), or back to Asana's value: nothing to send.
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](*o)
@@ -472,8 +505,9 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		if err := saveOp(ctx, tx, o); err != nil {
 			return err
 		}
+		changed(o)
 	}
-	return nil
+	return finishQueuesTx(ctx, tx, approvals)
 }
 
 // --- project settings ---

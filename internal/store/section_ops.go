@@ -315,6 +315,7 @@ func forgetLocalSection(ctx context.Context, tx *sql.Tx, gid string) error {
 	if err != nil {
 		return err
 	}
+	var approvals []string               // whose entries changed
 	for i := len(ops) - 1; i >= 0; i-- { // undo the latest first
 		op := &ops[i]
 		var err error
@@ -337,8 +338,14 @@ func forgetLocalSection(ctx context.Context, tx *sql.Tx, gid string) error {
 		if err != nil {
 			return err
 		}
+		if op.ApprovalID != "" && !slices.Contains(approvals, op.ApprovalID) {
+			approvals = append(approvals, op.ApprovalID)
+		}
 	}
 	if err := dropQueuedWhere(ctx, tx, "task_gid = ?", gid); err != nil {
+		return err
+	}
+	if err := finishQueuesTx(ctx, tx, approvals); err != nil {
 		return err
 	}
 	for _, q := range []string{

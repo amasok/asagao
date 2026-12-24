@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -201,12 +202,14 @@ func abandonApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time
 }
 
 // entryClosureTx gathers, from the entries seqs of approval id (all of them when nil),
-// what goes with them (Issue #294, design-edit.md 3.2): every entry of the outbox that
-// names a task they create (a create_task's local: gid, as its task or in its payload:
-// a parent, a position, a dependency, …) and every local subtask of one, and again for
-// the tasks those create. inside are the entries of the approval gathered (those given
-// among them); outside what is not the approval's (another approval's or the user's
-// entries, local subtasks it does not create), each once.
+// what goes with them (Issue #294, design-edit.md 3.2; Issue #422): every entry of the
+// outbox that names what they make (outbox.MadeOnlyBy: a task, a section, an option, …, as
+// its task or in its payload: a parent, a position, a dependency, …) and every local
+// subtask of a task they make, and again for what those make. inside are the entries of
+// the approval gathered (those given among them); outside what is not the approval's
+// (another approval's or the user's entries, local subtasks it does not create), each
+// once: some of them stay, without the section or the option they name
+// (forgetLocalSection, undoCreateEnumOption).
 func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (inside []Op, outside []readmodel.ApprovalOutside, err error) {
 	all, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
 	if err != nil {
@@ -216,15 +219,19 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 	inIDs := map[int64]bool{}
 	var queue []string
 	seen := map[string]bool{}
+	made := map[string]bool{} // in queue, but not a task
 	take := func(op Op) {
 		if inIDs[op.ID] {
 			return
 		}
 		inIDs[op.ID] = true
 		inside = append(inside, op)
-		if op.Kind == OpCreateTask && gid.IsLocal(op.TaskGID) && !seen[op.TaskGID] {
-			seen[op.TaskGID] = true
-			queue = append(queue, op.TaskGID)
+		if op.State == outbox.StateSent { // (not undone: it is there)
+			return
+		}
+		if g := outbox.MadeOnlyBy(op); g != "" && !seen[g] {
+			seen[g], made[g] = true, op.Kind != OpCreateTask && op.Kind != OpDuplicateTask
+			queue = append(queue, g)
 		}
 	}
 	for _, op := range all {
@@ -260,10 +267,14 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 			}
 			addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: r.TaskGID, Name: name,
 				Op: string(r.Kind), ApprovalID: r.ApprovalID, Seq: r.ApprovalSeq})
-			if r.Kind == OpCreateTask && gid.IsLocal(r.TaskGID) && !seen[r.TaskGID] {
+			// (a task made in a section, or with an option, stays: what names it does too)
+			if !made[g] && r.Kind == OpCreateTask && gid.IsLocal(r.TaskGID) && !seen[r.TaskGID] {
 				seen[r.TaskGID] = true
 				queue = append(queue, r.TaskGID)
 			}
+		}
+		if made[g] {
+			continue
 		}
 		// its local subtasks: the approval's when one of its entries creates them
 		subs, err := queryStrings(ctx, tx, "SELECT gid FROM tasks WHERE parent_gid = ? AND gid LIKE 'local:%' ORDER BY gid", g)
@@ -272,8 +283,8 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 		}
 		for _, sub := range subs {
 			var n int
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE approval_id = ? AND kind = ? AND task_gid = ?",
-				id, string(OpCreateTask), sub).Scan(&n); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE approval_id = ? AND kind IN (?, ?) AND task_gid = ?",
+				id, string(OpCreateTask), string(OpDuplicateTask), sub).Scan(&n); err != nil {
 				return nil, nil, err
 			}
 			if n == 0 {

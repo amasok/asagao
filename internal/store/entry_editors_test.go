@@ -79,6 +79,7 @@ func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
 		{op: Op{Kind: OpInsertSection, TaskGID: "s1", Payload: map[string]any{"project": "p1", "name": "S1", "after": "s2"},
 			Base: map[string]any{"position": 0.0}}},
 		{op: Op{Kind: OpCreateSection, TaskGID: "local:sec", Payload: map[string]any{"project": "p1", "name": "足す"}}},
+		{op: Op{Kind: OpCreateEnumOption, TaskGID: "local:opt", Payload: map[string]any{"field": "cf1", "field_name": "優先度", "name": "中"}}},
 		{op: Op{Kind: OpUpdateTimeEntry, TaskGID: "t1", Payload: map[string]any{"entry": "te1", "duration_minutes": 45.0, "entered_on": "2026-12-18"},
 			Base: map[string]any{"duration_minutes": 30.0, "entered_on": "2026-12-17"}}},
 		{op: Op{Kind: OpMoveMySection, TaskGID: "t1", Payload: map[string]any{"section": "m2", "workspace": "w1"}, Base: map[string]any{"section": "m1"}}},
@@ -87,7 +88,7 @@ func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
 			prep: []string{"INSERT INTO gh_project_items(id, project_id, type, field_values) VALUES('gh:PVTI_9', 'gh:PVT_1', 'ISSUE', '{}')"}},
 	}
 	// (made or said for good when taken out: neither added nor put back)
-	refuses := []Kind{OpCreateStatus, OpAddTimeEntry, OpCreateEnumOption, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue,
+	refuses := []Kind{OpCreateStatus, OpAddTimeEntry, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue,
 		outbox.KindGitHubAddComment}
 	for _, c := range relationRows() {
 		cases = append(cases, editorCase{Op{Kind: Kind(c.kind), TaskGID: "t1", Payload: c.fields}, c.prep})

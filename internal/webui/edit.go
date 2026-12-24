@@ -55,7 +55,7 @@ var (
 	tPreviewAdded  = i18n.New("[%d] ＋ %s", "[%d] + %s")
 	tPreviewOut    = i18n.New("[%d] を外す: %s", "[%d] taken out: %s")
 	tPreviewGroup  = i18n.New("組 (%s) で一緒に外れます: %s", "taken out with their group (%s): %s")
-	tPreviewDep    = i18n.New("外すタスクを指すので一緒に外れます: %s", "taken out as they name a task taken out: %s")
+	tPreviewDep    = i18n.New("外す変更が作るものを指すので一緒に外れます: %s", "taken out as they name what one taken out makes: %s")
 	tPreviewFPNote = i18n.New("指紋は変わります。保存したあと、もう一度中身を見て承認してください", "the fingerprint changes; once saved, look at the content again and approve it")
 	tTooManyEdit   = i18n.New("確かめるのと候補を読むのは、それぞれ 1 秒に 2 回までです。少し待ってください", "changes are checked, and choices read, at most twice a second each; wait a little")
 	tPreviewNone   = i18n.New("変わるものはありません", "nothing changes")

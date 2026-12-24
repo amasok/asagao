@@ -509,7 +509,7 @@ func (s *Store) ApprovalExcludeRange(ctx context.Context, id string, seqs []int)
 }
 
 // excludeRangeTx gathers what taking entries seqs of approval a (id) out takes with them
-// (design-edit.md 3.2): the entries that name a task one of them creates, and the local
+// (design-edit.md 3.2): the entries that name what one of them makes, and the local
 // subtasks of those (entryClosureTx), and the entries of the same groups (Edits.Groups),
 // again for what that adds, until nothing more is added. inside are the entries gathered.
 func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval, seqs []int) (readmodel.ExcludeRange, []Op, error) {
