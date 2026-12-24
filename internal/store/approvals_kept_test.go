@@ -184,6 +184,11 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 		{"pending on a task completed, removed", done, name, []step{
 			set(map[string]any{"resource_subtype": "approval", "approval_status": "pending"}), is("0 " + done),
 			remove("resource_subtype", "approval_status"), is("1 " + done)}},
+		{"not completed, on a task completed, removed", done, name, []step{set(map[string]any{"completed": false}), is("0 -"),
+			remove("completed"), is("1 " + done)}},
+		{"not completed, on a task completed, discarded", done, name, []step{set(map[string]any{"completed": false}), discard, is("1 " + done)}},
+		{"not completed, then approved: another time", done, name, []step{set(map[string]any{"completed": false}), set(approved), is("0 -"),
+			remove("completed"), is("1 -"), discard, is("1 " + done)}},
 		{"the agent's own, removed", "", map[string]any{"name": "一つ目", "resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": "cs1c"},
 			[]step{is("1 -"), remove("resource_subtype", "custom_type", "custom_type_status_option"), is("0 -")}},
 		{"approved, with completed added, both removed", "", name, []step{set(approved), set(map[string]any{"completed": true}),

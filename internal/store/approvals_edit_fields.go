@@ -715,7 +715,7 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 			delete(next.Base, k)
 		}
 	}
-	kept, err := readKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq))
+	kept, err := readChangedTx(ctx, tx, a, op, *next)
 	if err != nil {
 		return err
 	}
@@ -737,7 +737,20 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 		return err
 	}
 	a.keep(op.ApprovalSeq, kept)
-	return reapplyTaskTx(ctx, tx, op.TaskGID)
+	if err := reapplyTaskTx(ctx, tx, op.TaskGID); err != nil {
+		return err
+	}
+	return showKeptTx(ctx, tx, *next, kept, false)
+}
+
+// readChangedTx is what is kept of a task's entry op of a before the cache shows next in
+// its place: what either changes.
+func readChangedTx(ctx context.Context, tx *sql.Tx, a editedApproval, op, next Op) (map[string]any, error) {
+	kept, err := readKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq))
+	if err != nil {
+		return nil, err
+	}
+	return readKeptTx(ctx, tx, next, kept)
 }
 
 // keptCompleted is, in what is kept of an update_task entry, whether the task was completed
@@ -773,20 +786,46 @@ func completedBeforeTx(ctx context.Context, tx *sql.Tx, op Op, cur any) (any, er
 	return cur, nil
 }
 
-// taskKeeper keeps of a task's entry whether it was completed before a status completed it.
+// keptCompletedAt is, in what is kept of a task's entry, when the task was completed: not
+// completed clears it, and completed again does not say it (applyFields).
+const keptCompletedAt = "completed_at"
+
+// taskKeeper keeps of a task's entry when the task was completed, and whether it was before
+// a person's status (refreshUpdateEntry).
 var taskKeeper = &keeper{
-	read: func(context.Context, *sql.Tx, Op) (map[string]any, error) { return nil, nil },
+	read: func(ctx context.Context, tx *sql.Tx, op Op) (map[string]any, error) {
+		if _, ok := outbox.Field(op, "completed"); !ok && !setsStatus(op) {
+			return nil, nil // (nothing of it changes that)
+		}
+		var at sql.NullString
+		err := scanIfAny(tx.QueryRowContext(ctx, "SELECT completed_at FROM tasks WHERE gid = ? AND completed", op.TaskGID), &at)
+		if err != nil || at.String == "" {
+			return nil, err
+		}
+		return map[string]any{keptCompletedAt: at.String}, nil
+	},
 	show: func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error {
 		if v, ok := kept[keptCompleted]; ok && undone {
-			return applyFields(ctx, tx, op.TaskGID, map[string]any{"completed": v}, time.Time{})
+			if err := applyFields(ctx, tx, op.TaskGID, map[string]any{"completed": v}, time.Time{}); err != nil {
+				return err
+			}
 		}
-		return nil
+		at, ok := kept[keptCompletedAt]
+		if done, _ := outbox.Field(op, "completed"); !ok || !undone && setsStatus(op) && done != true {
+			return nil // (completed by the status, at another time)
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE tasks SET completed_at = ? WHERE gid = ? AND completed AND completed_at IS NULL", at, op.TaskGID)
+		return err
 	},
 }
 
 // refreshCreateEntry is the refresh of create_task: the task it makes gets next's fields
 // (those next does not set, none) and place.
-func refreshCreateEntry(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op, next *Op, touched []string) error {
+func refreshCreateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
+	kept, err := readChangedTx(ctx, tx, a, op, *next)
+	if err != nil {
+		return err
+	}
 	vals := map[string]any{}
 	for _, k := range touched {
 		switch k {
@@ -809,7 +848,11 @@ func refreshCreateEntry(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op
 	if err := refreshCreatePlaceTx(ctx, tx, op, *next, touched); err != nil {
 		return err
 	}
-	return reapplyTaskTx(ctx, tx, op.TaskGID)
+	a.keep(op.ApprovalSeq, kept)
+	if err := reapplyTaskTx(ctx, tx, op.TaskGID); err != nil {
+		return err
+	}
+	return showKeptTx(ctx, tx, *next, kept, false)
 }
 
 // refreshCreatePlaceTx shows a create's project, section, parent and custom fields changed.

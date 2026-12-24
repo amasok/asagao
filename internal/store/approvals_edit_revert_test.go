@@ -149,8 +149,7 @@ func revertCases() []revertCase {
 			{field: "notes", set: map[string]any{"notes": "別の説明", "html_notes": "<body>別の説明</body>"}},
 			{field: "due_on", set: map[string]any{"due_on": "2026-12-28"}},
 			{field: "start_on", set: map[string]any{"start_on": "2026-12-02"}},
-			// (not completed clears the time, which completed again does not set)
-			{field: "completed", set: map[string]any{"completed": false}, leaves: "tasks.completed_at 2026-11-13T09:00:00Z → <nil>"},
+			{field: "completed", set: map[string]any{"completed": false}},
 			{field: "liked", set: map[string]any{"liked": false}},
 			{field: "assignee", set: map[string]any{"assignee": "u3"}},
 		}},
@@ -173,6 +172,14 @@ func revertCases() []revertCase {
 			{field: "assignee", set: map[string]any{"assignee": "u3"}},
 			{field: "project", set: map[string]any{"project": "p2", "section": "s4"}},
 			{field: "section", set: map[string]any{"section": "s2"}},
+		}},
+		{name: "completed held", kind: OpCreateTask, queue: func(t *testing.T, s *Store, ctx context.Context) {
+			g, err := s.CreateTaskLocal(ctx, NewTask{Name: "作る", WorkspaceGID: "w1"}, testNow)
+			must(t, err)
+			must(t, s.UpdateTaskLocal(ctx, g, map[string]any{"completed": true}, testNow))
+			oneEntry(t, s, ctx)
+		}, edits: []revertEdit{
+			{field: "completed", set: map[string]any{"completed": false}},
 		}},
 		{name: "a parent held", kind: OpCreateTask, queue: queueCreate(NewTask{ParentGID: "t5"}), edits: []revertEdit{
 			{field: "parent", set: map[string]any{"parent": "t6"}},

@@ -162,8 +162,9 @@ func TestEditTaskEntryNames(t *testing.T) {
 // are as before, but for what leaves says (what asagao does now, not what it should do).
 func TestExcludeThenRestoreEveryKind(t *testing.T) {
 	leaves := map[string]string{
-		"update_task/fields held": "tasks.completed_at 2026-11-13T09:00:00Z → <nil>", // (the entry holds no time)
-		"add_comment/queued":      "stories.created_by_name me → Me",                 // (read from the users again)
+		"update_task/fields held":    "tasks.completed_at 2026-11-13T09:00:00Z → <nil>", // (the entry holds no time)
+		"create_task/completed held": "tasks.completed_at 2026-11-13T09:00:00Z → <nil>",
+		"add_comment/queued":         "stories.created_by_name me → Me", // (read from the users again)
 	}
 	tried := map[Kind]bool{}
 	for _, c := range append(revertCases(), revertCase{name: "a milestone with a custom field", kind: OpCreateTask,
