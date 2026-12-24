@@ -61,6 +61,7 @@ func (f *File) Save(_ context.Context, c *Credentials) error {
 	// an old version wrote "token.json.tmp": do not leave a copy of a token lying around
 	// (Remove does not follow a symbolic link)
 	_ = os.Remove(f.Path + ".tmp")
+	privfile.RemoveTemps(dir) // nor that of a Save that was stopped
 	return privfile.Replace(f.Path, privfile.ReplaceLink, b)
 }
 

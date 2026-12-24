@@ -102,6 +102,10 @@ func (s *Details) saveDownload(ctx context.Context, url, name, path string) erro
 		return err
 	}
 	privfile.RemoveTemps(dir) // a stopped download's: up to maxAttachmentSize each
+	// an old version's, unless it may be downloading now
+	if fi, err := os.Lstat(path + ".tmp"); err == nil && time.Since(fi.ModTime()) > time.Hour {
+		_ = os.Remove(path + ".tmp")
+	}
 	return privfile.Replace(path, privfile.ReplaceLink, data)
 }
 

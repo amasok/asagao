@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/amasok/asagao/internal/privfile"
 )
 
 // Another asagao is downloading the same attachment, with its temporary file half written:
@@ -38,5 +41,27 @@ func TestDownloadAttachmentLeavesAnothersTemp(t *testing.T) {
 	}
 	if a, err := st.GetAttachment(context.Background(), "11"); err != nil || a.LocalPath != path {
 		t.Errorf("recorded %+v, %v", a, err)
+	}
+}
+
+// What downloads stopped long ago left (an old version's name too) goes with the next one.
+func TestDownloadAttachmentRemovesOldTemps(t *testing.T) {
+	s, _, cache, _ := attachmentAttackSetup(t, func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":{"gid":"11","name":"x.png","host":"asana","download_url":"https://files.example/11","parent":{"gid":"t1"}}}`)
+	})
+	old := time.Now().Add(-24 * time.Hour)
+	for _, n := range []string{"11-x.png.tmp", privfile.TempPrefix + "1"} {
+		if err := os.WriteFile(filepath.Join(cache, n), []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(cache, n), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.DownloadAttachment(context.Background(), "t1", "11"); err != nil {
+		t.Fatal(err)
+	}
+	if ents, err := os.ReadDir(cache); err != nil || len(ents) != 1 || ents[0].Name() != "11-x.png" {
+		t.Errorf("files = %v, %v", ents, err)
 	}
 }
