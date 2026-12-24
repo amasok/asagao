@@ -14,12 +14,10 @@ import (
 // Choosers for fields that have a fixed set of values, so nothing has to be typed:
 // due date (common dates + "日付を入力…"), the list filter and the task's tags.
 
-// chooserState is what a chooser acts on that outlives it: the next chooser or prompt of
-// the same change reads it.
+// chooserState is what a chooser acts on that outlives it: the next chooser of the same
+// change reads it.
 type chooserState struct {
-	tag            readmodel.TagCount    // the tag being renamed (sectiontags.go)
-	timeTask       readmodel.TaskSummary // the task whose time entries are shown (timetracking.go)
-	sectionProject string                // project whose sections to choose from (detail project line)
+	sectionProject string // project whose sections to choose from (detail project line)
 }
 
 // --- due date ---
@@ -50,30 +48,27 @@ func (m *Model) setDue(t readmodel.TaskSummary, due string) tea.Cmd {
 }
 
 func (m *Model) startDuePrompt(t readmodel.TaskSummary) tea.Cmd {
-	m.openPrompt(promptDue)
-	m.prompt.dueTask, m.prompt.bulkDue = t, nil
-	due := t.DueOn
+	due, notice := t.DueOn, ""
 	if f, ok := m.awaitingField(t.GID, "due_on"); ok { // Asana's value, not the agent's (approval.go)
 		due, _ = f.Base.(string)
-		m.prompt.notice = tApvEditNotice.F(m.lang, shortID(f.ApprovalID))
+		notice = tApvEditNotice.F(m.lang, shortID(f.ApprovalID))
 	}
-	m.prompt.input.SetValue(due)
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.askDate(promptState{mode: promptDue, title: tPromptDue.In(m.lang), hint: tPromptDueHint.In(m.lang), value: due, notice: notice},
+		func(m *Model, _ *promptState, due string) tea.Cmd { return m.setDue(t, due) })
 }
 
-func (m *Model) submitDue(input string) tea.Cmd {
-	// the prompt is closed: its marked tasks are done with even if the date is wrong
-	tasks := m.prompt.bulkDue
-	m.prompt.bulkDue = nil
-	due, err := app.ParseDue(input, m.deps.Now())
-	if err != nil {
-		return func() tea.Msg { return writeDoneMsg{err: err} }
+// askDate opens p, an input for a date, or none when nothing is typed; set does what enter
+// does with the date read.
+func (m *Model) askDate(p promptState, set func(m *Model, p *promptState, day string) tea.Cmd) tea.Cmd {
+	p.clears = true
+	p.submit = func(m *Model, p *promptState, typed string) tea.Cmd {
+		day, err := app.ParseDue(typed, m.deps.Now())
+		if err != nil {
+			return func() tea.Msg { return writeDoneMsg{err: err} }
+		}
+		return set(m, p, day)
 	}
-	if tasks != nil {
-		return m.askDue(tasks, due)
-	}
-	return m.setDue(m.prompt.dueTask, due)
+	return m.openPrompt(p)
 }
 
 // --- list filter ---
@@ -191,13 +186,13 @@ func (m *Model) toggleTag(t readmodel.TaskSummary, item pickerItem) tea.Cmd {
 type tagToggledMsg struct{ task readmodel.TaskSummary }
 
 func (m *Model) startNewTag(t readmodel.TaskSummary) tea.Cmd {
-	m.openPrompt(promptNewTag)
-	m.prompt.tagTask = t
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptNewTag, title: tPromptNewTag.In(m.lang), hint: tPromptNewTagHint.In(m.lang),
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.addNewTag(t, name) }})
 }
 
-func (m *Model) submitNewTag(name string) tea.Cmd {
-	relations, t, l := m.relations(m.deps.Now()), m.prompt.tagTask, m.lang
+// addNewTag makes the tag name and puts it on t.
+func (m *Model) addNewTag(t readmodel.TaskSummary, name string) tea.Cmd {
+	relations, l := m.relations(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if err := relations.AddNewTag(m.ctx, t.GID, name); err != nil {
 			return writeDoneMsg{err: err}

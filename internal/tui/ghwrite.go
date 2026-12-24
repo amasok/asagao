@@ -201,29 +201,26 @@ func (m *Model) editGitHubField(items []readmodel.TaskSummary, f readmodel.GitHu
 		m.picker = m.githubValuePicker(items, f, bulk, skipped)
 		return nil
 	}
-	m.openPrompt(promptGitHubField)
-	m.prompt.ghItems, m.prompt.ghField, m.prompt.ghBulk, m.prompt.ghSkipped = items, f, bulk, skipped
-	m.prompt.input.Prompt = oneline.String(f.Name) + ": "
+	hint := tGitHubTextPlaceholder
 	switch f.Type {
 	case ghmodel.FieldDate:
-		m.prompt.input.Placeholder = tGitHubDatePlaceholder.In(m.lang)
+		hint = tGitHubDatePlaceholder
 	case ghmodel.FieldNumber:
-		m.prompt.input.Placeholder = tGitHubNumberPlaceholder.In(m.lang)
-	default:
-		m.prompt.input.Placeholder = tGitHubTextPlaceholder.In(m.lang)
+		hint = tGitHubNumberPlaceholder
 	}
-	if !bulk {
-		m.prompt.input.SetValue(oneline.Fold(f.Value))
-		m.prompt.input.CursorEnd()
+	p := promptState{mode: promptGitHubField, title: oneline.String(f.Name) + ": ", hint: hint.In(m.lang), clears: true}
+	if bulk {
+		p.marked = items
+	} else {
+		p.value = oneline.Fold(f.Value)
 	}
-	return m.prompt.input.Focus()
-}
-
-// submitGitHubField is enter in the prompt of editGitHubField.
-func (m *Model) submitGitHubField(input string) tea.Cmd {
-	items, f, bulk, skipped := m.prompt.ghItems, m.prompt.ghField, m.prompt.ghBulk, m.prompt.ghSkipped
-	m.prompt.ghItems = nil
-	return m.changeGitHubField(items, f, input, input, bulk, skipped)
+	p.submit = func(m *Model, p *promptState, typed string) tea.Cmd {
+		if bulk { // (those still listed)
+			items = p.marked
+		}
+		return m.changeGitHubField(items, f, typed, typed, bulk, skipped)
+	}
+	return m.openPrompt(p)
 }
 
 // githubValuePicker is the chooser of single select or iteration field f (design 3 章): its

@@ -94,11 +94,9 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 	if open {
 		cursor = m.picker.cursor
 	}
-	m.choosing.timeTask = task
 	title := tTimeTitle.N(m.lang, len(es.Entries), len(es.Entries), truncateRunes(task.Name, 30), es.Total)
 	items := []pickerItem{{label: tTimeAdd.In(m.lang), act: func(m *Model) tea.Cmd {
-		m.openPrompt(promptTimeAdd)
-		return m.prompt.input.Focus()
+		return m.askTime(promptState{mode: promptTimeAdd}, func(m *Model, duration, day string) tea.Cmd { return m.addTime(task, duration, day) })
 	}}}
 	for _, e := range es.Entries {
 		day := e.EnteredOn
@@ -137,24 +135,32 @@ func timeEntriesOf(task readmodel.TaskSummary) string { return "time entries of 
 func (m *Model) openTimeActions(task readmodel.TaskSummary, gid, label string) {
 	l := m.lang
 	m.picker = &picker{title: tTimeEntryTitle.F(l, strings.TrimSpace(label)), items: []pickerItem{
-		{label: tTimeEdit.In(l), act: func(m *Model) tea.Cmd { return m.startTimeEdit(gid) }},
+		{label: tTimeEdit.In(l), act: func(m *Model) tea.Cmd { return m.startTimeEdit(task, gid) }},
 		{label: tItemDeleteDots.In(l), act: func(m *Model) tea.Cmd { m.confirmDeleteTime(task, gid); return nil }},
 		{label: tTimeBack.In(l), act: func(m *Model) tea.Cmd { return m.loadTimeEntries(task, false) }},
 	}}
 }
 
-// startTimeEdit asks for the time and the day of entry gid.
-func (m *Model) startTimeEdit(gid string) tea.Cmd {
+// askTime opens p, an input for a time and, after it, the day ("": today); write does what
+// enter does with them.
+func (m *Model) askTime(p promptState, write func(m *Model, duration, day string) tea.Cmd) tea.Cmd {
+	p.title, p.hint = tPromptTime.In(m.lang), tPromptTimeHint.In(m.lang)
+	p.submit = func(m *Model, _ *promptState, typed string) tea.Cmd {
+		duration, day, _ := strings.Cut(typed, " ")
+		return write(m, duration, strings.TrimSpace(day))
+	}
+	return m.openPrompt(p)
+}
+
+// startTimeEdit asks for the time and the day of entry gid of the task.
+func (m *Model) startTimeEdit(task readmodel.TaskSummary, gid string) tea.Cmd {
 	e, err := m.timeTracking(m.deps.Now()).Entry(m.ctx, gid)
 	if err != nil {
 		m.status = errText(m.lang, err)
 		return nil
 	}
-	m.openPrompt(promptTimeEdit)
-	m.prompt.timeEntry = gid
-	m.prompt.input.SetValue(e.Duration + " " + e.EnteredOn)
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.askTime(promptState{mode: promptTimeEdit, value: e.Duration + " " + e.EnteredOn},
+		func(m *Model, duration, day string) tea.Cmd { return m.editTime(task, gid, duration, day) })
 }
 
 // confirmDeleteTime asks before deleting entry gid of the task; either answer shows the
@@ -170,16 +176,15 @@ func (m *Model) deleteTime(task readmodel.TaskSummary, gid string) tea.Cmd {
 	return m.timeWrite(task, func() error { return tracking.Delete(m.ctx, gid) }, tTimeDeleted.In(m.lang))
 }
 
-// submitTime records (promptTimeAdd) or changes (promptTimeEdit) an entry from what was
-// typed: the time, then optionally the day.
-func (m *Model) submitTime(kind promptKind, input string) tea.Cmd {
-	duration, day, _ := strings.Cut(strings.TrimSpace(input), " ")
-	day = strings.TrimSpace(day)
-	tracking, task := m.timeTracking(m.deps.Now()), m.choosing.timeTask
-	if kind == promptTimeEdit {
-		gid := m.prompt.timeEntry
-		return m.timeWrite(task, func() error { return tracking.Edit(m.ctx, gid, duration, day) }, tTimeChanged.In(m.lang))
-	}
+// editTime changes entry gid of the task.
+func (m *Model) editTime(task readmodel.TaskSummary, gid, duration, day string) tea.Cmd {
+	tracking := m.timeTracking(m.deps.Now())
+	return m.timeWrite(task, func() error { return tracking.Edit(m.ctx, gid, duration, day) }, tTimeChanged.In(m.lang))
+}
+
+// addTime records a time on the task.
+func (m *Model) addTime(task readmodel.TaskSummary, duration, day string) tea.Cmd {
+	tracking := m.timeTracking(m.deps.Now())
 	return m.timeWrite(task, func() error {
 		_, err := tracking.Add(m.ctx, task.GID, duration, day)
 		return err

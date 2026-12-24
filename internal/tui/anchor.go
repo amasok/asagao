@@ -736,10 +736,11 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 	} else {
 		body = append(body, lines...)
 	}
+	edit := func(m *Model) tea.Cmd { return m.editToSend(pv) }
 	m.picker = newConfirm(l, tAnchorSendAsk.In(l), body,
 		pickerItem{label: tAnchorSend.In(l), act: func(m *Model) tea.Cmd { return m.sendComment(pv) }},
-		pickerItem{label: tAnchorSendEdited.In(l), act: func(m *Model) tea.Cmd { return m.editToSend(pv) }})
-	m.picker.editSaid, m.picker.warn = true, warnLines(l, pv.WarnWords, nil, nil)
+		pickerItem{label: tAnchorSendEdited.In(l), act: edit})
+	m.picker.edit, m.picker.warn = edit, warnLines(l, pv.WarnWords, nil, nil)
 }
 
 // sendComment sends the comment of preview pv, as the user confirmed it.

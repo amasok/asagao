@@ -202,6 +202,28 @@ func init() {
 		}
 		return setGitHubItemValueTx(ctx, tx, op.TaskGID, p.Field, p.Type, op.Base["value"])
 	})
+	registerEditor(entryEditor{
+		keys:  itemFieldKeys,
+		check: checkGitHubFieldEntry,
+		refresh: refreshQueued(func(ctx context.Context, tx *sql.Tx, op Op) error {
+			return reapplyGitHubFieldOps(ctx, tx, op.TaskGID)
+		}),
+		apply: applyGitHubFieldOp,
+	}, outbox.KindGitHubSetField)
+}
+
+// checkGitHubFieldEntry is the check of a GitHub field's entries: the value, as its
+// project's definition takes it.
+func checkGitHubFieldEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "value" {
+		return nil
+	}
+	v, display, err := checkGitHubValueTx(ctx, tx, *c.next)
+	if err != nil {
+		return err
+	}
+	c.names["value"], c.names["display"] = v, display
+	return nil
 }
 
 // PendingGitHubOps returns GitHub's pending entries, oldest first: an approval's among them

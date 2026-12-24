@@ -244,6 +244,10 @@ func payloadStr(p map[string]any, k string) string { s, _ := p[k].(string); retu
 // the names it shows of them, and then checks all of its fields go together (3.1): those
 // that do not any more (not touched) are an approval.ReselectError.
 func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
+	e, ok := entryEditors[op.Kind]
+	if !ok {
+		return notEditable(op)
+	}
 	ws, err := editWorkspaceTx(ctx, tx, op)
 	if err != nil {
 		return err
@@ -253,20 +257,11 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 		return err
 	}
 	for _, k := range touched {
-		v, holds := outbox.Field(*next, k)
-		if !holds {
+		if _, holds := outbox.Field(*next, k); !holds {
 			continue
 		}
-		if e, ok := entryEditors[op.Kind]; ok {
-			if err := e.check(ctx, tx, &entryCheck{a: a, ws: ws, op: op, next: next, names: names}, k); err != nil {
-				return err
-			}
-			continue
-		}
-		if isObjectKind(op.Kind) {
-			if _, err := checkObjectFieldTx(ctx, tx, a, ws, op, next, k, v, names); err != nil {
-				return err
-			}
+		if err := e.check(ctx, tx, &entryCheck{a: a, ws: ws, op: op, next: next, names: names}, k); err != nil {
+			return err
 		}
 	}
 	if err := outbox.MergeFields(next, names); err != nil {
@@ -612,17 +607,20 @@ func reselectTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) 
 }
 
 // entryKeys are the keys entry op changes as entries stacked on it are compared
-// (approval.FieldKey'd), as its kind's editor says: a task's fields, a custom field, a
-// create's fields, a tag, a follower, a project's membership, a dependency or the parent of
-// a task. Else those of a thing that is not a task, or a GitHub item's field (fieldKeys).
-func entryKeys(op Op) []string {
+// (approval.FieldKey'd), as its kind's editor says (else registerKeys): a task's fields, a
+// custom field, a create's fields, a tag, a follower, a project's membership, a dependency
+// or the parent of a task, what it changes of another thing, or a GitHub item's field.
+func entryKeys(op Op) []string { return entryKeysOf(op, payloadKeys(op)) }
+
+// entryKeysOf is entryKeys for payload keys ks of op.
+func entryKeysOf(op Op, ks []string) []string {
 	if e, ok := entryEditors[op.Kind]; ok {
-		return e.keys(op)
+		return e.keys(op, ks)
 	}
-	if ks := objectKeys(op, payloadKeys(op)); ks != nil {
-		return ks
+	if keys, ok := otherKeys[op.Kind]; ok {
+		return keys(op)
 	}
-	return fieldKeys(op)
+	return nil
 }
 
 // payloadKeys are the payload keys of entry op, sorted.
@@ -634,7 +632,7 @@ func applyEntryTx(ctx context.Context, tx *sql.Tx, op Op) error {
 	if e, ok := entryEditors[op.Kind]; ok {
 		return e.apply(ctx, tx, op)
 	}
-	return nil
+	return notEditable(op)
 }
 
 // moveBaseTx records in base where task g is in project now (its section and place), as a
@@ -696,10 +694,7 @@ func refreshEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, ne
 	if e, ok := entryEditors[op.Kind]; ok {
 		return e.refresh(ctx, tx, a, op, next, touched)
 	}
-	if isObjectKind(op.Kind) {
-		return refreshObjectTx(ctx, tx, a, op, next, touched)
-	}
-	return nil
+	return notEditable(op)
 }
 
 // refreshUpdateEntry is the refresh of update_task: the fields touched go back to what they

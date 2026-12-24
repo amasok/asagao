@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 )
@@ -293,8 +294,13 @@ func TestAttackDetailRenameUsesOpenProjectSection(t *testing.T) {
 	h.m.selectInBoard("t1")
 	h.key("enter")
 	h.byName("rename_section")
-	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s1" {
-		t.Fatalf("mode %v rename %q status %q, want a rename of s1", h.m.prompt.mode, h.m.prompt.renameGID, h.m.status)
+	if h.m.prompt.mode != promptRenameSection {
+		t.Fatalf("mode %q status %q, want a rename of s1", h.m.prompt.mode, h.m.status)
+	}
+	h.typeOver("新しい名前")
+	h.key("enter")
+	if got := h.opsOf(outbox.KindRenameSection); !slices.Equal(got, []string{"s1"}) {
+		t.Fatalf("renamed %q status %q, want s1", got, h.m.status)
 	}
 }
 
@@ -326,8 +332,8 @@ func TestAttackSavedSearchRoundTrip(t *testing.T) {
 		t.Fatal("| opened the chooser during a saved search")
 	}
 	h.key("E")
-	if h.m.prompt.mode == promptRenameSection && h.m.prompt.renameGID != "" {
-		t.Logf("E during a saved search renamed %q", h.m.prompt.renameGID)
+	if h.m.prompt.mode == promptRenameSection {
+		t.Logf("E during a saved search renames %q", h.m.prompt.value)
 	}
 	h.key("esc")
 	h.m.list.saved = nil

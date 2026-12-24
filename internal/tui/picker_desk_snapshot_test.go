@@ -42,9 +42,6 @@ func deskLeft(h *harness) string {
 		}
 		say("it says", "%q %q %q hints %q", p.rows, p.body, p.foot, hints)
 	}
-	if h.m.prompt.mode == promptNewProject {
-		say("a new project", "local %v", h.m.prompt.newProjectLocal)
-	}
 	ctx, q, st := context.Background(), h.m.deps.App.Query(), storeOf(h.m)
 	tasksOf := func(project string) []string {
 		ts, err := q.ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: project}, Where: app.WhereLocal})

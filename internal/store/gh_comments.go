@@ -108,4 +108,19 @@ func (s *Store) GitHubCommentMade(ctx context.Context, id int64) error {
 func init() {
 	// Dropped before it was sent: nothing of it is in the cache.
 	registerUndo(outbox.KindGitHubAddComment, nothingToUndo[outbox.GitHubAddComment])
+	registerEditor(entryEditor{keys: noKeys, check: checkGitHubCommentEntry, refresh: noRefresh, apply: notPutBack}, outbox.KindGitHubAddComment)
+}
+
+// checkGitHubCommentEntry is the check of a GitHub comment's entries: the body, whose marker
+// is put back.
+func checkGitHubCommentEntry(_ context.Context, _ *sql.Tx, c *entryCheck, k string) error {
+	if k != "body" {
+		return nil
+	}
+	body, err := outbox.GitHubCommentEdited(outbox.FieldStr(*c.next, k), outbox.FieldStr(c.op, "marker"))
+	if err != nil {
+		return err
+	}
+	c.names["body"] = body
+	return nil
 }

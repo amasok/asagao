@@ -54,7 +54,7 @@ func TestAppendPromptTabSwitchesSeparator(t *testing.T) {
 		t.Fatalf("the detail:\n%s", h.screen())
 	}
 	h.appendTo("PR")
-	if s := norm(h.screen()); !strings.Contains(s, "今: https://example.com/pull/1 ⏎ https://example.com/pull/2") || h.m.prompt.fieldSep != outbox.AppendSepSpace {
+	if s := norm(h.screen()); !strings.Contains(s, "今: https://example.com/pull/1 ⏎ https://example.com/pull/2") || h.m.prompt.text.sep != outbox.AppendSepSpace {
 		t.Fatalf("reopened:\n%s", h.screen())
 	}
 	// After a newline, the same text with a space changes nothing.

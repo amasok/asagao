@@ -1,0 +1,120 @@
+add_comment
+  has text:long
+  keys text html_text
+add_custom_field_setting
+add_dependency
+  has dependency:task
+  keys dependency
+add_follower
+  has user:person
+  keys user
+add_project
+  has project:project section:section
+  add section
+  remove section
+  keys project section
+add_tag
+  has tag:tag
+  keys tag
+add_time_entry
+  has duration_minutes:number entered_on:date
+  keys duration_minutes entered_on
+create_enum_option
+  has name:text
+  keys name
+create_section
+  has name:text before:section after:section
+  add before after
+  remove after before
+  keys name before after
+create_status
+  has title:text text:long status_type:status_type
+  keys title text html_text status_type
+create_task
+  has name:text notes:long due_on:date start_on:date completed:bool liked:bool assignee:person resource_subtype:subtype approval_status:approval custom_type:custom_type custom_type_status_option:custom_status project:project section:section parent:task custom_fields.cf1:field custom_fields.cf2:field
+  add notes due_on start_on completed liked assignee resource_subtype approval_status custom_type custom_type_status_option project section parent
+  remove approval_status assignee completed custom_fields.cf1 custom_type custom_type_status_option due_on liked notes parent project resource_subtype section start_on
+  keys name notes html_notes due_on start_on completed liked assignee resource_subtype approval_status custom_type custom_type_status_option project section parent custom_fields
+delete_attachment
+delete_section
+delete_story
+delete_tag
+delete_task
+delete_time_entry
+duplicate_task
+github.add_comment
+  has body:long
+  keys body
+github.add_to_project
+github.create_draft
+  has title:text body:long
+  keys title body
+github.create_issue
+  has title:text body:long repo:repo
+  add body
+  keys title body repo
+github.set_field
+  has value:github_value
+  keys value
+insert_section
+  has before:section after:section
+  add before after
+  keys before after
+mark_notification
+move_my_section
+  has section:my_section
+  keys section
+move_task
+  has project:project section:section insert_before:task insert_after:task
+  add insert_before insert_after
+  remove insert_after insert_before
+  keys project section insert_before insert_after
+remove_custom_field_setting
+remove_dependency
+  has dependency:task
+  keys dependency
+remove_follower
+  has user:person
+  keys user
+remove_project
+  has project:project
+  keys project
+remove_tag
+  has tag:tag
+  keys tag
+rename_section
+  has name:text
+  keys name
+set_custom_field
+  has value:field
+  keys value
+set_parent
+  has parent:task insert_before:task insert_after:task
+  add insert_before insert_after
+  remove insert_after insert_before
+  keys parent insert_before insert_after
+update_project
+  has notes:long owner:person start_on:date due_on:date color:color
+  add notes owner start_on due_on color
+  remove color due_on notes owner start_on
+  keys notes html_notes owner start_on due_on color
+update_project_brief
+  has title:text text:long
+  keys title text html_text
+update_story
+  has text:long
+  keys text html_text
+update_tag
+  has name:text color:color
+  add name color
+  keys name color
+update_task
+  has name:text notes:long due_on:date start_on:date completed:bool liked:bool assignee:person resource_subtype:subtype approval_status:approval custom_type:custom_type custom_type_status_option:custom_status
+  add name notes due_on start_on completed liked assignee resource_subtype approval_status custom_type custom_type_status_option
+  remove approval_status assignee completed custom_type custom_type_status_option due_on liked name notes resource_subtype start_on
+  keys name notes html_notes due_on start_on completed liked assignee resource_subtype approval_status custom_type custom_type_status_option
+update_time_entry
+  has duration_minutes:number entered_on:date
+  keys duration_minutes entered_on
+upload_attachment
+made_up

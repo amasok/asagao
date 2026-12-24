@@ -80,9 +80,16 @@ func TestAttackNestedSectionKeysNeverQueueChildKey(t *testing.T) {
 			h.m.list.cursor = i
 			h.m.status = ""
 			h.byName(key)
-			if h.m.prompt.mode != promptNone {
-				if strings.Contains(h.m.prompt.renameGID, "|") || strings.Contains(h.m.prompt.newSectionAfter, "|") {
-					t.Fatalf("%s on row %d: prompt carries a child key %q %q", key, i, h.m.prompt.renameGID, h.m.prompt.newSectionAfter)
+			switch h.m.prompt.mode {
+			case promptRenameSection: // (what it renames is among the changes queued, below)
+				h.typeText("x")
+				h.key("enter")
+				if len(h.opsOf(outbox.KindRenameSection)) == 0 {
+					t.Fatalf("%s on row %d renamed nothing: %q", key, i, h.m.status)
+				}
+			case promptNewSection:
+				if hint := h.m.prompt.hint; hint != tSectionAddAfter.F(h.m.lang, "家具") && hint != tSectionAddAfter.F(h.m.lang, "手続き") {
+					t.Fatalf("%s on row %d: %q", key, i, hint)
 				}
 				h.key("esc")
 			}
@@ -110,8 +117,8 @@ func TestAttackNestedSectionOnChildHeader(t *testing.T) {
 	child := h.rowOfHeader("Partner", 1)
 	h.m.list.cursor = child
 	h.byName("rename_section")
-	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" {
-		t.Fatalf("E on a child header: mode %v gid %q status %q\n%s", h.m.prompt.mode, h.m.prompt.renameGID, h.m.status, h.dumpRows())
+	if h.m.prompt.mode != promptRenameSection || h.m.prompt.value != "手続き" { // (s2)
+		t.Fatalf("E on a child header: mode %q of %q status %q\n%s", h.m.prompt.mode, h.m.prompt.value, h.m.status, h.dumpRows())
 	}
 	h.key("esc")
 	h.m.list.cursor = child
@@ -122,8 +129,8 @@ func TestAttackNestedSectionOnChildHeader(t *testing.T) {
 	h.key("esc")
 	h.m.list.cursor = child
 	h.byName("new_section")
-	if h.m.prompt.mode != promptNewSection || h.m.prompt.newSectionAfter != "s2" {
-		t.Fatalf("n on a child header: mode %v after %q", h.m.prompt.mode, h.m.prompt.newSectionAfter)
+	if h.m.prompt.mode != promptNewSection || h.m.prompt.hint != tSectionAddAfter.F(h.m.lang, "手続き") { // (s2)
+		t.Fatalf("n on a child header: mode %q, %q", h.m.prompt.mode, h.m.prompt.hint)
 	}
 	h.key("esc")
 	if len(h.ops()) != 0 {
@@ -187,8 +194,8 @@ func TestAttackOneAxisSectionKeysUnchanged(t *testing.T) {
 	h := nestedHarness(t, "section")
 	h.m.selectInList("t4")
 	h.byName("rename_section")
-	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" {
-		t.Fatalf("one axis E: %v %q", h.m.prompt.mode, h.m.prompt.renameGID)
+	if h.m.prompt.mode != promptRenameSection || h.m.prompt.value != "手続き" { // (s2)
+		t.Fatalf("one axis E: %q %q", h.m.prompt.mode, h.m.prompt.value)
 	}
 	h.key("esc")
 	// grouped by the assignee alone: sections do not apply

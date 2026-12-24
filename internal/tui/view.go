@@ -596,8 +596,8 @@ func (m *Model) renderFooterLines() string {
 		m.prompt.input.Prompt = flat(m.prompt.input.Prompt) // (it can hold a field's name)
 		// the width of what is typed: the line less the prompt before it
 		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
-		if m.prompt.mode == promptFieldAppend { // the value now and after, above it (Issue #165)
-			above, below := m.appendPromptLines()
+		if e := m.addingText(); e != nil { // the value now and after, above it (Issue #165)
+			above, below := m.appendPromptLines(e)
 			if m.textFieldPrompt() { // (from the s window: tab goes round the three ways)
 				below = m.hintLine(m.textFieldFooter(), windowHints, m.width)
 			}

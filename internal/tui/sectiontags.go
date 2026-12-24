@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -150,16 +149,17 @@ func (m *Model) startNewSection() tea.Cmd {
 		return nil
 	}
 	_, section, name := m.sectionHere()
-	m.openPrompt(promptNewSection)
-	m.prompt.newSectionAfter = section
+	hint := tPromptAddHint.In(m.lang)
 	if section != "" {
-		m.prompt.input.Placeholder = tSectionAddAfter.F(m.lang, name)
+		hint = tSectionAddAfter.F(m.lang, name)
 	}
-	return m.prompt.input.Focus()
+	project := m.currentProject()
+	return m.openPrompt(promptState{mode: promptNewSection, title: tPromptNewSection.In(m.lang), hint: hint,
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.createSection(project, section, name) }})
 }
 
-func (m *Model) createSection(name string) tea.Cmd {
-	project, after := m.currentProject(), m.prompt.newSectionAfter
+// createSection adds a section named name to project after the section after ("": the end).
+func (m *Model) createSection(project, after, name string) tea.Cmd {
 	if project == "" {
 		return nil
 	}
@@ -274,11 +274,8 @@ func (m *Model) openTagActions(t readmodel.TagCount) {
 }
 
 func (m *Model) startRenameTag(t readmodel.TagCount) tea.Cmd {
-	m.choosing.tag = t
-	m.openPrompt(promptRenameTag)
-	m.prompt.input.SetValue(t.Name)
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptRenameTag, title: tPromptTagName.In(m.lang), hint: tPromptRenameHint.In(m.lang), value: t.Name,
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.renameTag(t, name) }})
 }
 
 func (m *Model) confirmDeleteTag(t readmodel.TagCount) {
@@ -341,11 +338,10 @@ func (m *Model) deleteTag(t readmodel.TagCount) tea.Cmd {
 	}
 }
 
-// submitTagName renames the tag startRenameTag asked about.
-func (m *Model) submitTagName(name string) tea.Cmd {
-	name = strings.TrimSpace(name)
-	if name == m.choosing.tag.Name {
+// renameTag renames t; the name it has already changes nothing.
+func (m *Model) renameTag(t readmodel.TagCount, name string) tea.Cmd {
+	if name == t.Name {
 		return nil
 	}
-	return m.updateTag(m.choosing.tag, map[string]any{"name": name}, tTagRenamed.F(m.lang, name))
+	return m.updateTag(t, map[string]any{"name": name}, tTagRenamed.F(m.lang, name))
 }
