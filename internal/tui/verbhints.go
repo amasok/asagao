@@ -57,26 +57,23 @@ func (m *Model) synced() bool {
 	return !m.offline() && !m.syncState.running && !m.syncState.busy && !m.syncState.last.IsZero()
 }
 
-// verbHints are the hints for what is shown: the verbs that can be used here, with
-// the keys in force. The movement is never among them.
+// overviewHints are the hints of the overview over the whole screen (overviewpane.go).
+func (m *Model) overviewHints() [][2]string {
+	l := m.lang
+	out := [][2]string{{"j k", tFootScroll.In(l)}}
+	if m.overviewNote() != "" {
+		out = append(out, [2]string{"e", tVerbWrite.In(l)})
+		if o := m.overviewView.data; o != nil && o.Brief != nil {
+			out = append(out, [2]string{"d", tOvDeleteBrief.In(l)})
+		}
+	}
+	return append(out, [2]string{"esc", tFootClose.In(l)}, [2]string{"?", tFootHelp.In(l)})
+}
+
+// verbHints are the hints of the panes: the verbs that can be used here, with the keys in
+// force. The movement is never among them.
 func (m *Model) verbHints() [][2]string {
 	l := m.lang
-	switch {
-	case m.showing(overlayOverview) && m.picker == nil: // (overviewpane.go)
-		out := [][2]string{{"j k", tFootScroll.In(l)}}
-		if m.overviewNote() != "" {
-			out = append(out, [2]string{"e", tVerbWrite.In(l)})
-			if o := m.overviewView.data; o != nil && o.Brief != nil {
-				out = append(out, [2]string{"d", tOvDeleteBrief.In(l)})
-			}
-		}
-		return append(out, [2]string{"esc", tFootClose.In(l)}, [2]string{"?", tFootHelp.In(l)})
-	case m.showing(overlayGoals) && m.picker == nil:
-		return m.goalHints()
-	}
-	if m.overlay != overlayNone || m.picker != nil {
-		return m.footerHints()
-	}
 	help := [2]string{"?", tFootHelp.In(l)}
 	if m.narrow() {
 		help[1] = ""

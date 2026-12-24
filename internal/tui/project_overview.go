@@ -46,9 +46,6 @@ func (m *Model) loadOverview(project string) tea.Cmd {
 }
 
 func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.picker != nil { // the confirmation of d, over the overview
-		return m.handlePickerKey(msg)
-	}
 	switch key := msg.String(); key {
 	case "esc", "q":
 		m.closeOverlay(overlayOverview)

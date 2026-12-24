@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// EditTaskLocal (Issue #387, openspec/changes/outbox-core/design-task.md 2 章).
+// EditTaskLocal (Issue #387, openspec outbox-core design-task.md 2 章).
 
 // everyPart is an edit of t1 of setupTextField with every part, each taking every branch.
 func everyPart() readmodel.TaskEdit {

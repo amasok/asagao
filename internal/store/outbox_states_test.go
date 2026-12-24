@@ -14,7 +14,7 @@ import (
 )
 
 // Which states of an entry each lookup of the outbox takes (Issue #387,
-// openspec/changes/outbox-core/design-state.md 1 章): for every place that chooses entries
+// openspec outbox-core design-state.md 1 章): for every place that chooses entries
 // by their state, an entry of each state, and whether it is chosen. The lists below are
 // written out, not taken from the code.
 

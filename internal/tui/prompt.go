@@ -102,6 +102,31 @@ func (m *Model) closePrompt() {
 	m.prompt = promptState{input: m.prompt.input}
 }
 
+// questionTyped reports whether what is typed is the question of the window that asks the
+// agent.
+func (m *Model) questionTyped() bool { return m.askWin != nil && m.prompt.mode == promptAsk }
+
+// renderPrompt draws the window that is typed in over back; the other inputs are in the
+// footer, under the chooser they were opened from.
+func (m *Model) renderPrompt(back string, h int) string {
+	switch {
+	case m.writing(): // (writewindow.go)
+		return m.renderWrite(back, h)
+	case m.questionTyped(): // (in its row: askverbs.go)
+		return m.renderAskWindow(back, h)
+	case m.picker != nil && m.act == nil && m.askWin == nil: // (the time entries)
+		return m.renderChooser(back, h)
+	}
+	return back
+}
+
+// typeInPrompt is a key while an input is open.
+func (m *Model) typeInPrompt(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	model, cmd := m.handlePromptKey(msg)
+	m.afterPrompt(msg.String())
+	return model, cmd
+}
+
 func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.writing() { // (the windows: writewindow.go)
 		return m.handleWriteKey(msg)

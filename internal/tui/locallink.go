@@ -326,6 +326,10 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 // last; ✓ on those the task is listed in.
 func (m *Model) showLinkProjects(msg linkProjectsMsg) {
 	l := m.lang
+	if msg.marked && len(stillShown(msg.tasks, m.shownTasks())) == 0 { // (gone while the projects were read)
+		m.status = tBulkGone.In(l)
+		return
+	}
 	c := deskChoice{linkTasks: msg.tasks, marked: msg.marked}
 	p := &picker{title: tLinkPickProject.In(l)}
 	var archived []pickerItem

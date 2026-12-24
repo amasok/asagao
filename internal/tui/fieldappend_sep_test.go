@@ -10,6 +10,26 @@ import (
 // Issue #187 (design 3.1, 3.4, 6 章): tab in the append prompt switches the separator
 // between a space and a newline, and a newline is shown as ⏎ on one line.
 
+// The hint of what is added goes when tab comes round to replacing, which shows it in an
+// empty field.
+func TestReplacingAnEmptyFieldHasItsOwnHint(t *testing.T) {
+	h := appendHarness(t)
+	h.openPlacedDetail("t1", itemCustomField, "PR")
+	h.appendTo("PR")
+	added, own := tAppendPlaceholder.In(h.m.lang), tFieldHintText.In(h.m.lang)
+	if got := h.m.prompt.input.Placeholder; got != added {
+		t.Fatalf("adding: the hint %q", got)
+	}
+	h.key("tab", "tab")
+	if got := h.m.prompt.input.Placeholder; h.m.addingText() != nil || got != own {
+		t.Errorf("replacing: the hint %q, want %q", got, own)
+	}
+	h.key("tab")
+	if got := h.m.prompt.input.Placeholder; got != added {
+		t.Errorf("adding again: the hint %q", got)
+	}
+}
+
 func TestAppendPromptTabSwitchesSeparator(t *testing.T) {
 	h := appendHarness(t)
 	h.openPlacedDetail("t1", itemCustomField, "PR")

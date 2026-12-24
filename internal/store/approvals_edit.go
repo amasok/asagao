@@ -80,6 +80,9 @@ func editableApprovalTx(ctx context.Context, tx *sql.Tx, id string) (editedAppro
 		return a, ErrApprovalNotReady
 	}
 	a.edits = approval.ParseEdits(raw, termsafe.Unmarshal)
+	if a.edits.Kept == nil {
+		a.edits.Kept = map[string]map[string]any{} // (shared by the copies of a: keep)
+	}
 	if a.ops, err = opsWhere(ctx, tx, nil, "approval_id = ?", id); err != nil {
 		return a, err
 	}
@@ -676,10 +679,14 @@ func excludeBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r re
 				a.edits.AddedRows = slices.DeleteFunc(a.edits.AddedRows, func(s int) bool { return s == op.ApprovalSeq })
 				continue
 			}
+			kept, err := readKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq))
+			if err != nil {
+				return err
+			}
 			agent := ee.AgentPayload(outbox.PayloadFields(op)) // (a map of its own)
 			a.edits.Excluded = append(a.edits.Excluded, approval.ExcludedEntry{Seq: op.ApprovalSeq, Kind: string(op.Kind),
 				Target: op.TaskGID, AgentAfter: agent, Step: step, OutboxID: op.ID, Place: op.Place, Base: op.Base,
-				Payload: op.Payload, CreatedAt: op.CreatedAt, Edit: ee})
+				Payload: op.Payload, CreatedAt: op.CreatedAt, Edit: ee, Kept: kept})
 		}
 		if len(a.edits.AddedRows) == 0 {
 			a.edits.AddedRows = nil
@@ -687,8 +694,11 @@ func excludeBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r re
 		if len(a.edits.Entries) == 0 {
 			a.edits.Entries = nil
 		}
-		if err := undoApprovalOpsTx(ctx, tx, slices.Clone(inside)); err != nil {
+		if err := undoApprovalOpsTx(ctx, tx, slices.Clone(inside), a.edits.Kept); err != nil {
 			return err
+		}
+		for _, op := range inside {
+			a.keep(op.ApprovalSeq, nil)
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE approvals SET op_count = max(0, op_count - ?) WHERE id = ?", len(inside), r.ID); err != nil {
 			return err

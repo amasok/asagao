@@ -326,7 +326,7 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	vs := m.shownValues(format.ConflictValuesApart(l, op))
 	for _, valW := range []int{inner * 2, inner, inner / 2, 12} {
 		m.waiting.ask.lines = m.resolveLines(op, action, vs, max(4, valW))
-		if m.askFits() {
+		if m.askFits(layerOf(layerWaitAsk)) {
 			break
 		}
 	}

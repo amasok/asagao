@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
-// What a person's change of an approval's entry does, by kind (Issue #387, openspec/changes/
+// What a person's change of an approval's entry does, by kind (Issue #387, openspec
 // outbox-core design-edit.md 2 章): each file that queues a domain's entries registers its
 // kinds' editor next to their undo. An entry of a kind without one is not changed, added or
 // put back (notEditable).
@@ -32,6 +32,8 @@ type entryEditor struct {
 	// apply shows in the cache what the entry does, as when it was queued (notPutBack for a
 	// kind that is neither added nor put back, and makes or says something new).
 	apply func(ctx context.Context, tx *sql.Tx, op Op) error
+	// keeper keeps what the cache shows and the entry does not hold (nil: it holds all).
+	keeper *keeper
 }
 
 // refreshFunc is an entryEditor's refresh.
@@ -50,7 +52,7 @@ var entryEditors = map[Kind]entryEditor{}
 
 // registerEditor sets how entries of kinds are changed. It is called from init functions:
 // a kind registered twice or unknown to domain/outbox, or an editor without one of its
-// functions (base aside), is a programming error.
+// functions (base and keeper aside), is a programming error.
 func registerEditor(e entryEditor, kinds ...Kind) {
 	for _, k := range kinds {
 		if !k.Known() {
@@ -172,9 +174,12 @@ func refreshFields(cur func(ctx context.Context, tx *sql.Tx, g string) (map[stri
 
 // refreshByUndo is the refresh of a kind whose change is undone and done again as a whole:
 // op undone (as when it is discarded), next's base made again, next applied, and what is
-// queued on the task applied again.
-func refreshByUndo(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op, next *Op, _ []string) error {
+// queued on the task applied again. What was kept of op is shown again, next's kept.
+func refreshByUndo(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, _ []string) error {
 	if err := undoers[op.Kind](ctx, tx, &op); err != nil {
+		return err
+	}
+	if err := showKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq), true); err != nil {
 		return err
 	}
 	e := entryEditors[op.Kind]
@@ -183,6 +188,11 @@ func refreshByUndo(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op, nex
 			return err
 		}
 	}
+	kept, err := readKeptTx(ctx, tx, *next, nil)
+	if err != nil {
+		return err
+	}
+	a.keep(op.ApprovalSeq, kept)
 	if err := e.apply(ctx, tx, *next); err != nil {
 		return err
 	}

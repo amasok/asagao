@@ -14,7 +14,7 @@ import (
 )
 
 // Every kind of entry a person changes, each of its fields changed and put back: the whole
-// cache, the entries and the fingerprint are as before (Issue #387, openspec/changes/
+// cache, the entries and the fingerprint are as before (Issue #387, openspec
 // outbox-core design.md 3 章の 4). What is not put back is written in the case (leaves,
 // refused): it is what asagao does now, not what it should do.
 
@@ -134,8 +134,7 @@ func taskEdits() []revertEdit {
 		{field: "liked", set: map[string]any{"liked": true}},
 		{field: "assignee", set: map[string]any{"assignee": "u3"}},
 		{field: "resource_subtype", set: map[string]any{"resource_subtype": "milestone"}},
-		{field: "approval_status", set: map[string]any{"resource_subtype": "approval", "approval_status": "approved"},
-			leaves: "tasks.completed 0 → 1"}, // (approved completes the task: not taken back)
+		{field: "approval_status", set: map[string]any{"resource_subtype": "approval", "approval_status": "approved"}},
 		{field: "custom_type", set: map[string]any{"resource_subtype": "custom", "custom_type": "ct1"}},
 		{field: "custom_type_status_option", set: map[string]any{"resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": "cs1b"}},
 	}
@@ -150,8 +149,7 @@ func revertCases() []revertCase {
 			{field: "notes", set: map[string]any{"notes": "別の説明", "html_notes": "<body>別の説明</body>"}},
 			{field: "due_on", set: map[string]any{"due_on": "2026-12-28"}},
 			{field: "start_on", set: map[string]any{"start_on": "2026-12-02"}},
-			// (not completed clears the time, which completed again does not set)
-			{field: "completed", set: map[string]any{"completed": false}, leaves: "tasks.completed_at 2026-11-13T09:00:00Z → <nil>"},
+			{field: "completed", set: map[string]any{"completed": false}},
 			{field: "liked", set: map[string]any{"liked": false}},
 			{field: "assignee", set: map[string]any{"assignee": "u3"}},
 		}},
@@ -174,6 +172,14 @@ func revertCases() []revertCase {
 			{field: "assignee", set: map[string]any{"assignee": "u3"}},
 			{field: "project", set: map[string]any{"project": "p2", "section": "s4"}},
 			{field: "section", set: map[string]any{"section": "s2"}},
+		}},
+		{name: "completed held", kind: OpCreateTask, queue: func(t *testing.T, s *Store, ctx context.Context) {
+			g, err := s.CreateTaskLocal(ctx, NewTask{Name: "作る", WorkspaceGID: "w1"}, testNow)
+			must(t, err)
+			must(t, s.UpdateTaskLocal(ctx, g, map[string]any{"completed": true}, testNow))
+			oneEntry(t, s, ctx)
+		}, edits: []revertEdit{
+			{field: "completed", set: map[string]any{"completed": false}},
 		}},
 		{name: "a parent held", kind: OpCreateTask, queue: queueCreate(NewTask{ParentGID: "t5"}), edits: []revertEdit{
 			{field: "parent", set: map[string]any{"parent": "t6"}},
@@ -236,13 +242,11 @@ func revertCases() []revertCase {
 		{name: "queued", kind: OpRemoveProject, queue: queueErr(func(s *Store, ctx context.Context) error {
 			return s.SetProjectLocal(ctx, "t1", "p1", "", false, testNow)
 		}), edits: []revertEdit{
-			// (it holds the section the task was in, which a person has no field to choose)
-			{field: "project", set: map[string]any{"project": "p2"}, refused: "section"},
+			{field: "project", set: map[string]any{"project": "p2"}},
 		}},
 		{name: "added", kind: OpRemoveProject, row: &readmodel.AddRow{Kind: "remove_project", Target: "t1", Fields: map[string]any{"project": "p1"}},
 			edits: []revertEdit{
-				// (an entry a person adds does not hold the section, nor any its place)
-				{field: "project", set: map[string]any{"project": "p2"}, leaves: "task_memberships.section_gid s3 → ; task_memberships.position 0 → <nil>"},
+				{field: "project", set: map[string]any{"project": "p2"}},
 			}},
 		{name: "queued", kind: OpAddDependency, queue: queueErr(func(s *Store, ctx context.Context) error {
 			return s.SetDependencyLocal(ctx, "t1", "t2", true, testNow)
