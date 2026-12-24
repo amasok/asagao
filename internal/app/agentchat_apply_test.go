@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -24,6 +25,20 @@ func (e *deskEnv) chatTurn(scope app.AskScope, target, answer string) string {
 		Question: "どうする？", Answer: answer})
 	e.must(err)
 	return added.ChatID
+}
+
+// A conversation that is not there is ErrNotFound, in the words that name it.
+func TestAgentChatGone(t *testing.T) {
+	e := newDeskEnv(t)
+	id := "chat:00000000000000ff"
+	_, err := e.uc.AgentChats(e.clock).Get(e.ctx, id)
+	if !errors.Is(err, readmodel.ErrNotFound) {
+		t.Fatalf("%v", err)
+	}
+	ja, en := i18n.Message(i18n.Ja, err), i18n.Message(i18n.En, err)
+	if !strings.Contains(ja, id) || !strings.Contains(en, id) || ja == en {
+		t.Errorf("%q, %q", ja, en)
+	}
 }
 
 func (e *deskEnv) proposals() *app.Proposals { return e.uc.Proposals(e.clock, i18n.Ja) }

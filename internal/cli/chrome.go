@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/chromehost"
 	"github.com/amasok/asagao/internal/chromesetup"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
@@ -421,4 +422,44 @@ func (r chromeReader) ApprovalList(ctx context.Context) (readmodel.ApprovalList,
 
 func (r chromeReader) AgentRequests(ctx context.Context) ([]agentwatch.Request, error) {
 	return r.st.App.AgentRequests(time.Now).List(ctx)
+}
+
+func (r chromeReader) AgentChat(ctx context.Context, id string) (readmodel.AgentChat, error) {
+	return r.st.App.AgentChats(time.Now).Get(ctx, id)
+}
+
+func (r chromeReader) Task(ctx context.Context, gid string) (usecase.TaskRead, error) {
+	return r.st.App.Query().ReadTask(ctx, gid)
+}
+
+func (r chromeReader) Tasks(ctx context.Context, in usecase.TaskList) ([]readmodel.TaskSummary, error) {
+	return r.st.App.Query().ListTasksWhere(ctx, in)
+}
+
+func (r chromeReader) Anchored(ctx context.Context, gid string, newest int) (readmodel.DeskAnchored, error) {
+	return r.st.App.Query().Anchored(ctx, gid, newest)
+}
+
+func (r chromeReader) AnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error) {
+	return r.st.App.Query().AnchorSummaries(ctx)
+}
+
+func (r chromeReader) Pulls(ctx context.Context, gid string) (usecase.TaskPullsView, error) {
+	return r.st.App.Query().PullsOfTask(ctx, gid)
+}
+
+func (r chromeReader) Project(ctx context.Context, gid string) (*readmodel.ProjectOverview, error) {
+	return r.st.App.Query().ProjectOverview(ctx, gid)
+}
+
+func (r chromeReader) ProjectSections(ctx context.Context, gid string) ([]readmodel.SectionView, error) {
+	return r.st.App.Query().ProjectSections(ctx, gid)
+}
+
+func (r chromeReader) DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error) {
+	return r.st.App.Query().DeskProjects(ctx)
+}
+
+func (r chromeReader) DeskActivity(ctx context.Context, newest int) ([]readmodel.DeskActivity, error) {
+	return r.st.App.Query().DeskActivity(ctx, 0, newest)
 }

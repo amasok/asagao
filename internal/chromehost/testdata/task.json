@@ -1,0 +1,56 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "task": {
+      "gid": "desk:00000000000000b1",
+      "name": "リリースの手順を書く",
+      "completed": false,
+      "assignee": "agent",
+      "project": "リリースの準備",
+      "notes": "- 版を上げる\n- 控えを取る",
+      "subtasks": [
+        {
+          "gid": "desk:00000000000000b2",
+          "name": "版を上げる",
+          "completed": true,
+          "assignee": "agent"
+        },
+        {
+          "gid": "desk:00000000000000b3",
+          "name": "控えを取る",
+          "completed": false,
+          "assignee": "me"
+        }
+      ],
+      "subtasks_total": 2,
+      "subtasks_done": 1,
+      "comments": [
+        {
+          "by": "AI claude",
+          "ai": true,
+          "at": "2026-12-24T06:00:00Z",
+          "text": "控えは毎回取りますか。"
+        }
+      ],
+      "comments_total": 1,
+      "awaiting": true,
+      "pulls": [
+        {
+          "repo": "example/web",
+          "number": 128,
+          "url": "https://github.com/example/web/pull/128",
+          "title": "文言をそろえる",
+          "status": "changes_requested",
+          "ci_failed": true
+        },
+        {
+          "title": "",
+          "status": "pending"
+        }
+      ],
+      "pulls_total": 2
+    }
+  }
+}

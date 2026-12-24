@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "kind": "task",
+    "task": {
+      "gid": "1200000000000001",
+      "kept": true,
+      "name": "ログイン画面の文言を直す",
+      "project": "Web サイト改修",
+      "subtasks": [
+        {
+          "gid": "desk:00000000000000e1",
+          "name": "文言の一覧を作る",
+          "completed": true,
+          "assignee": "agent"
+        },
+        {
+          "gid": "desk:00000000000000e2",
+          "name": "英語の画面の文字数を測る",
+          "completed": false,
+          "assignee": "agent"
+        },
+        {
+          "gid": "desk:00000000000000e3",
+          "name": "レビューで見せる画面を撮る",
+          "completed": false,
+          "assignee": "me"
+        }
+      ],
+      "subtasks_total": 3,
+      "subtasks_done": 1,
+      "comments": [
+        {
+          "by": "あなた",
+          "ai": false,
+          "at": "2026-12-24T08:00:00Z",
+          "text": "一覧ができたら教えてください。"
+        },
+        {
+          "by": "AI claude",
+          "ai": true,
+          "at": "2026-12-24T08:48:00Z",
+          "text": "「Sign in」にそろえてよいですか。"
+        }
+      ],
+      "comments_total": 2,
+      "awaiting": true,
+      "pulls": [
+        {
+          "repo": "example/web",
+          "number": 128,
+          "url": "https://github.com/example/web/pull/128",
+          "title": "文言をそろえる",
+          "status": "changes_requested",
+          "ci_failed": true
+        },
+        {
+          "title": "",
+          "status": "pending"
+        }
+      ],
+      "pulls_total": 2
+    }
+  }
+}

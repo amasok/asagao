@@ -22,16 +22,22 @@ const chromehostPkg = "internal/chromehost"
 // chromehostImports are the only packages it may import.
 var chromehostImports = []string{
 	"bytes", "cmp", "context", "crypto/sha256", "encoding/binary", "encoding/hex", "encoding/json", "errors", "fmt",
-	"io", "io/fs", "slices", "time", "unicode/utf8",
+	"io", "io/fs", "slices", "strconv", "strings", "time", "unicode/utf8",
+	modulePath + "internal/domain/agentchat",
 	modulePath + "internal/domain/agentwatch",
 	modulePath + "internal/domain/approval",
+	modulePath + "internal/domain/commitref",
+	modulePath + "internal/domain/desk",
+	modulePath + "internal/domain/pullreq",
+	modulePath + "internal/i18n",
 	modulePath + "internal/readmodel",
+	modulePath + "internal/ui/format",
 }
 
 // chromehostAppNames are the only names of internal/app it may use, each a type of what is
-// read or a function without effects. None yet; never UseCases, Remote, Desk, Tasks,
-// Approvals nor AgentRequests, which write.
-var chromehostAppNames = []string{}
+// read, or of what to read, or a function without effects. Never UseCases, Remote, Desk,
+// Tasks, Approvals nor AgentRequests, which write.
+var chromehostAppNames = []string{"PullOf", "TaskList", "TaskPullsView", "TaskRead", "WhereAsana", "WhereLocal", "WhereWritable"}
 
 // chromehostUses are the uses in f, a file of internal/chromehost, of what it may not use.
 func chromehostUses(fset *token.FileSet, f *ast.File, appNames []string) []string {
