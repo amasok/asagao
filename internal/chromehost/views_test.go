@@ -105,6 +105,11 @@ func TestReadsFail(t *testing.T) {
 		if name == "page-none" { // (it reads nothing)
 			continue
 		}
+		// (a command that may write answers nothing once the input ended)
+		serve := serve
+		if name == "pull-task" {
+			serve = serveOpen
+		}
 		if got := serve(t, f.options(), frame(`{"v":1,"id":1,"lang":"ja",`+m+`}`)); len(got) != 1 || got[0] != want {
 			t.Errorf("%s: %s", name, got)
 		}
