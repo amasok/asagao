@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -115,7 +116,7 @@ type (
 
 func (msg apvExcludeMsg) handle(m *Model) tea.Cmd {
 	l, v := m.lang, m.apv.screen
-	if v == nil || v.id != msg.id {
+	if v == nil || v.id != msg.id || v.phase != apvWriting { // (closed meanwhile, maybe opened again)
 		return nil
 	}
 	v.ended(apvWriting)
@@ -139,62 +140,111 @@ func (msg apvExcludeMsg) handle(m *Model) tea.Cmd {
 
 func (msg apvChangedMsg) handle(m *Model) tea.Cmd {
 	l, v := m.lang, m.apv.screen
-	if v != nil && v.id == msg.id {
-		v.ended(apvWriting)
+	if v == nil || v.id != msg.id {
+		return m.changedElsewhere(msg)
 	}
+	v.ended(apvWriting)
 	switch {
 	case stale(msg.err): // decided (on the web, …), gone or changed meanwhile: nothing was written
 		m.forgetPreview(msg.id)
 		cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
-		if msg.left != "" { // (its screen may have been closed)
-			m.apv.screen.leftAt = msg.left
-		}
+		m.apv.screen.noteLeft(msg.left)
 		m.sayNoting(tApvError.F(l, errText(l, msg.err)))
 		return cmd
 	case msg.err != nil:
 		var re *approval.ReselectError
-		if v != nil && v.edit != nil && errors.As(msg.err, &re) { // marked on the draft, kept
+		if v.edit != nil && errors.As(msg.err, &re) { // marked on the draft, kept
 			v.edit.reselect = re.Fields
 		}
 		m.status = tApvError.F(l, errText(l, msg.err))
-		if msg.left != "" && (v == nil || v.id != msg.id || v.edit == nil) { // (no draft of it any more)
+		if msg.left != "" && (v.edit == nil || v.edit.left != msg.left) { // (not the draft shown any more)
 			m.sayLeft(m.status + " " + tEditKept.F(l, msg.left))
 		}
 		return nil
 	case msg.changed:
 		m.forgetPreview(msg.id)
 		cmd := m.openApproval(msg.id)
-		if msg.left != "" {
-			m.apv.screen.leftAt = msg.left
-		}
+		m.apv.screen.noteLeft(msg.left)
 		m.sayNoting(tApvChangedSince.In(l))
 		return cmd
 	}
 	if msg.left != "" { // saved
 		_ = os.Remove(msg.left)
-		if v != nil && v.edit != nil && v.edit.left == msg.left {
+		if v.edit != nil && v.edit.left == msg.left {
 			v.edit.left = ""
 		}
 	}
 	m.forgetPreview(msg.id)
 	cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals(), m.reloadShown())
-	if v != nil && (msg.added > 0 || msg.restored > 0) {
-		v.edit = nil
-	}
+	m.sayNoting(msg.said(l)) // (a draft not saved, of another change)
+	return cmd
+}
+
+// said is what was written, in l.
+func (msg apvChangedMsg) said(l i18n.Lang) string {
 	switch {
 	case msg.excluded > 0:
-		m.status = tApvExcluded.N(l, msg.excluded, msg.excluded)
+		return tApvExcluded.N(l, msg.excluded, msg.excluded)
 	case msg.restored > 0:
-		m.status = tApvRestored.N(l, msg.restored, msg.restored)
+		return tApvRestored.N(l, msg.restored, msg.restored)
 	case msg.added > 0:
-		m.status = tApvRowAdded.N(l, msg.added, msg.added)
-	case v != nil && v.edit == nil && !msg.dropped:
-		m.status = tApvEditNone.In(l)
-	default:
-		m.status = tApvEditSaved.In(l)
+		return tApvRowAdded.N(l, msg.added, msg.added)
 	}
-	m.sayNoting(m.status) // (a draft not saved, of another change)
-	return cmd
+	return tApvEditSaved.In(l)
+}
+
+// changedElsewhere is the answer about an approval whose screen was closed meanwhile: the
+// one shown now, if any, and its draft stay as they are. What became of it is said, with its
+// name, and where the draft not saved is.
+func (m *Model) changedElsewhere(msg apvChangedMsg) tea.Cmd {
+	l := m.lang
+	said, kept := msg.said(l), true
+	switch {
+	case msg.err != nil:
+		said = tApvError.F(l, errText(l, msg.err))
+	case msg.changed:
+		said = tApvChangedSince.In(l)
+	default:
+		kept = false
+	}
+	said = m.ofApproval(msg.id, said)
+	switch {
+	case msg.left == "":
+		m.status = said
+	case kept:
+		m.sayLeft(said + " " + tEditKept.F(l, msg.left))
+	default:
+		_ = os.Remove(msg.left)
+		m.status = said
+	}
+	if msg.err != nil && !stale(msg.err) { // (nothing changed)
+		return nil
+	}
+	m.forgetPreview(msg.id)
+	if m.apv.chosen == msg.id { // what it holds changed: chosen again with a key (as in the list's)
+		m.apv.chosen = ""
+	}
+	return tea.Batch(m.loadApprovals(), m.reloadShown())
+}
+
+// ofApproval is s, said of approval id while its screen is not the one shown.
+func (m *Model) ofApproval(id, s string) string {
+	name := shortApproval(id)
+	if i := m.approvalIndexAll(id); i >= 0 {
+		name = ansi.Truncate(m.approvalName(m.apv.all[i]), arriveWidth, "…")
+	}
+	return name + ": " + s
+}
+
+// noteLeft notes that the editor's file left was not saved, with one noted before.
+func (v *approvalView) noteLeft(left string) {
+	switch {
+	case left == "" || left == v.leftAt:
+	case v.leftAt == "":
+		v.leftAt = left
+	default:
+		v.leftAt += ", " + left
+	}
 }
 
 func (msg apvEditorDoneMsg) handle(m *Model) tea.Cmd { return m.onApvEditorDone(msg) }

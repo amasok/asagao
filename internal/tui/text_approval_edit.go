@@ -6,7 +6,6 @@ import "github.com/amasok/asagao/internal/i18n"
 var (
 	tApvEditSaved = i18n.New("書き換えました。中身を確かめてから a で承認してください",
 		"Changed. Look at what it holds again before approving it with a")
-	tApvEditNone   = i18n.New("何も変えていません", "nothing was changed")
 	tApvEditSaving = i18n.New("保存しています…", "Saving…")
 
 	tApvExcludeMore = i18n.New("%s を外すと、%s も外れます。%d 行を外しますか (残るのは %d 行)? y/n",
