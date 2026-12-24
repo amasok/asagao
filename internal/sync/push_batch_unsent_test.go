@@ -12,8 +12,9 @@ import (
 // failingStore fails the nth call of the method named fail.
 type failingStore struct {
 	PushStore
-	fail string
-	n    int
+	fail   string
+	n      int
+	cancel context.CancelFunc // the push is canceled as it fails
 }
 
 var errStore = errors.New("disk")
@@ -23,6 +24,9 @@ func (f *failingStore) failed(method string) bool {
 		return false
 	}
 	f.n--
+	if f.n == 0 {
+		f.cancel()
+	}
 	return f.n == 0
 }
 
@@ -47,7 +51,7 @@ func (f *failingStore) CountAttempt(ctx context.Context, id int64, now time.Time
 	return f.PushStore.CountAttempt(ctx, id, now)
 }
 
-// A batch that stops before anything of it is sent leaves its entries as they were: queued,
+// A batch that stops (canceled too) before anything of it is sent leaves its entries as they were: queued,
 // no attempt counted, and their sent_at of before (Issue #415). The next push sends them.
 func TestBatchStoppedBeforeSendPutsBack(t *testing.T) {
 	ctx := context.Background()
@@ -70,8 +74,10 @@ func TestBatchStoppedBeforeSendPutsBack(t *testing.T) {
 				t.Fatalf("group of %d %v", len(group), err)
 			}
 			real := p.Store
-			p.Store = &failingStore{PushStore: real, fail: method, n: 3}
-			if _, err := pass.pushBatch(ctx, group); !errors.Is(err, errStore) {
+			pushCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			p.Store = &failingStore{PushStore: real, fail: method, n: 3, cancel: cancel}
+			if _, err := pass.pushBatch(pushCtx, group); !errors.Is(err, errStore) {
 				t.Fatalf("err = %v", err)
 			}
 			if got := len(sentLines(w, "PUT")); got != 0 {
