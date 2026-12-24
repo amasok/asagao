@@ -92,19 +92,19 @@ var layers []layer
 
 func init() {
 	type (
-		keyMsg = tea.KeyPressMsg
-		takes  = func(*Model, keyMsg) (tea.Model, tea.Cmd)
+		press = tea.KeyPressMsg
+		takes = func(*Model, press) (tea.Model, tea.Cmd)
 	)
 	shown := func(k overlayKind) func(*Model) bool { return func(m *Model) bool { return m.showing(k) } }
 	// what takes the key by its name, and what gives only the command
 	named := func(f func(*Model, string) (tea.Model, tea.Cmd)) takes {
-		return func(m *Model, msg keyMsg) (tea.Model, tea.Cmd) { return f(m, msg.String()) }
+		return func(m *Model, msg press) (tea.Model, tea.Cmd) { return f(m, msg.String()) }
 	}
 	namedCmd := func(f func(*Model, string) tea.Cmd) takes {
-		return func(m *Model, msg keyMsg) (tea.Model, tea.Cmd) { return m, f(m, msg.String()) }
+		return func(m *Model, msg press) (tea.Model, tea.Cmd) { return m, f(m, msg.String()) }
 	}
-	cmd := func(f func(*Model, keyMsg) tea.Cmd) takes {
-		return func(m *Model, msg keyMsg) (tea.Model, tea.Cmd) { return m, f(m, msg) }
+	cmd := func(f func(*Model, press) tea.Cmd) takes {
+		return func(m *Model, msg press) (tea.Model, tea.Cmd) { return m, f(m, msg) }
 	}
 	layers = []layer{
 		{
