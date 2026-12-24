@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/childenv"
 )
 
 // OnePassword stores the refresh token (or a Personal Access Token) and client secret in a
@@ -139,7 +141,7 @@ func (o *OnePassword) op(ctx context.Context, stdin []byte, args ...string) ([]b
 	if _, err := exec.LookPath("op"); err != nil {
 		return nil, errors.New("1Password CLI (op) not found: install it and enable the desktop app integration (https://developer.1password.com/docs/cli/get-started/)")
 	}
-	cmd := exec.CommandContext(ctx, "op", args...)
+	cmd := opCommand(ctx, args...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -149,6 +151,12 @@ func (o *OnePassword) op(ctx context.Context, stdin []byte, args ...string) ([]b
 		return nil, &opError{msg: strings.TrimSpace(stderr.String()), err: err}
 	}
 	return stdout.Bytes(), nil
+}
+
+func opCommand(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "op", args...)
+	cmd.Env = childenv.Environ() // (op's own OP_ variables stay)
+	return cmd
 }
 
 type opError struct {

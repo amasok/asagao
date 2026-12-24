@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/amasok/asagao/internal/childenv"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -108,7 +109,7 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 
 	cmd := exec.Command(path, c.argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = childEnv(os.Environ(), dir, c.requireApproval)
+	cmd.Env = childEnv(childenv.Environ(), dir, c.requireApproval)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()

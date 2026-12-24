@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/amasok/asagao/internal/childenv"
 )
 
 // Attachments come from other people (anyone who can comment on a task), so opening one
@@ -19,9 +21,15 @@ import (
 // Hooks replaced in tests.
 var (
 	goos       = runtime.GOOS
-	startCmd   = func(name string, args ...string) error { return exec.Command(name, args...).Start() }
+	startCmd   = func(name string, args ...string) error { return command(name, args...).Start() }
 	quarantine = markQuarantine
 )
+
+func command(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.Env = childenv.Environ()
+	return cmd
+}
 
 // riskyExts run code, change settings or open other locations when opened.
 var riskyExts = map[string]bool{}
