@@ -222,11 +222,26 @@ user, user verify: every =
 approval, approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
 gone: =
 
+## HoldApproval, a create
+user, user verify: every =
+approval, approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+gone: =
+
+## HoldApproval, GitHub's create
+user, user verify: every =
+approval, approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+gone: =
+
 ## SettleApprovals
 user, user verify: every =
 approval, approval verify: = | = | = | awaiting_approval -conflict | = | gone
 
 ## ApproveApproval
+user, user verify: every !not found
+approval, approval verify: n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | =
+gone: !not found
+
+## ApproveApproval, a create
 user, user verify: every !not found
 approval, approval verify: n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | =
 gone: !not found
