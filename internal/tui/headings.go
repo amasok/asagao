@@ -366,14 +366,46 @@ func (m *Model) keepSectionMove() {
 	m.showSectionMove()
 }
 
-// headingLost is the keys dropped right after the heading under the cursor went away with
-// all the others, and the cursor to a task: x or d was meant for the heading.
-func (m *Model) headingLost(id string) bool {
-	if id != "complete" && id != "delete_task" || m.headLostAt.IsZero() {
+// rowLost reports whether what was under the cursor of the list (or the board) has only just
+// gone with a reload, and the cursor on to another: a key that writes was meant for the one
+// before.
+func (m *Model) rowLost() bool {
+	if m.rowLostAt.IsZero() {
 		return false
 	}
-	d := m.deps.Now().Sub(m.headLostAt)
+	d := m.deps.Now().Sub(m.rowLostAt)
 	return d >= 0 && d < confirmSettle
+}
+
+// lostReads are the actions on a task that write nothing to it, and lostWrites those that do
+// but do not say they need one (or, of groupVerb, open the window that does).
+var (
+	lostReads  = []string{"local_thread", "ask_agent", "images", "browser", "copy_link"}
+	lostWrites = []string{"send_to_asana", "delete_anchored", "inbox_read", "rename_section", "change", "move_to"}
+)
+
+// meantForLost reports whether a would write to the row the cursor has only just gone on to
+// by itself. The marked ones, the detail's task and a window's are what they were.
+func (m *Model) meantForLost(a action) bool {
+	if !m.rowLost() || m.act != nil || m.markCount() > 0 || m.keyContext()&(ctxList|ctxBoard) == 0 || m.showing(overlayWaiting) {
+		return false
+	}
+	return slices.Contains(lostWrites, a.id) || a.home == groupTask && a.needTask && !slices.Contains(lostReads, a.id)
+}
+
+// cursorRowID is the row of the list, or the card of the board, under the cursor ("": a
+// heading, or none).
+func (m *Model) cursorRowID() string {
+	if m.boardActive() {
+		if t := m.boardSelected(); t != nil {
+			return t.GID
+		}
+		return ""
+	}
+	if i := m.list.cursor; i >= 0 && i < len(m.list.rows) {
+		return m.list.rows[i].id()
+	}
+	return ""
 }
 
 // keepHeading puts the cursor back on heading key after a reload: on the nearest one when
@@ -392,7 +424,7 @@ func (m *Model) keepHeading(key string, near int) {
 		}
 	}
 	m.selectInListNear("", 0)
-	m.headLostAt = m.deps.Now()
+	m.rowLostAt = m.deps.Now()
 }
 
 // --- the right pane ---

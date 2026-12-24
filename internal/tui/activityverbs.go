@@ -186,6 +186,9 @@ func (m *Model) activityKey(key string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	act := *a
+	if cmd != cmdOut && m.rowLost() { // (the key was for the one that has just gone)
+		return nil, true
+	}
 	switch cmd {
 	case cmdWaive:
 		return m.markActivitySeen(act.ID), true
