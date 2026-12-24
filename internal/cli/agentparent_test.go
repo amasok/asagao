@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/wire"
 )
 
-// agent wait --parent (Issue #372, openspec/changes/agent-wait-parent design.md).
+// agent wait --parent (Issue #372, openspec/changes/archive/2026-12-24-agent-wait-parent design.md).
 
 // agentPID is the agent's process in these tests: agentWaitEnv.find knows no other.
 const agentPID = "7531"

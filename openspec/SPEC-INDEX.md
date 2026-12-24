@@ -7,7 +7,7 @@
 | 領域 | 概要 | 要件数 |
 |---|---|---|
 | [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 46 |
-| [agent-watch](specs/agent-watch/spec.md) | 開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`a… | 9 |
+| [agent-watch](specs/agent-watch/spec.md) | 開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`a… | 13 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
@@ -92,7 +92,7 @@ Claude Code などの AI エージェントが asagao を使うときの入り�
 
 ## agent-watch — agent-watch Specification
 
-開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`agent wait`)、その間「見張り中」として TUI に出て、`@` からの頼みごとを 1 回だけ受け取って答える流れを決める (Issue #361)。見張りの状態、だれが頼めてだれが答えられるか、期限切れ・取り消し・見失わないための見せ方を含む。 頼みごとは承認の代わりにならない。Asana への書き込みの確認と承認、記録そのものの中身、Asana との同期は扱わない (それぞれの領域が持つ)。質問をまとめる文章と会話の残し方、`[agent]` のコマンドに聞くことは ask-agent が扱う。 主な実装は `internal/domain/agentwatch`・`internal/app` (agentwait.go・agentwatch.go・ask_watcher.go)・`internal/store` (agentwatch.go) と各入り口。
+開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`agent wait`)、その間「見張り中」として TUI に出て、`@` からの頼みごとを 1 回だけ受け取って答える流れを決める (Issue #361)。見張りの状態、待たせたエージェントが落ちたときの片付け (`agent wait --parent`)、だれが頼めてだれが答えられるか、期限切れ・取り消し・見失わないための見せ方を含む。 頼みごとは承認の代わりにならない。Asana への書き込みの確認と承認、記録そのものの中身、Asana との同期は扱わない (それぞれの領域が持つ)。質問をまとめる文章と会話の残し方、`[agent]` のコマンドに聞くことは ask-agent が扱う。 主な実装は `internal/domain/agentwatch`・`internal/app` (agentwait.go・agentwatch.go・ask_watcher.go)・`internal/store` (agentwatch.go)・`internal/procid` と各入り口。
 
 - 新しい動きを待って返す
 - 取りこぼさずに続きから待つ
@@ -103,6 +103,10 @@ Claude Code などの AI エージェントが asagao を使うときの入り�
 - 答えが来ないときに利用者が抜けられる
 - 頼みごとを作れるのは TUI の利用者だけ
 - 頼みごとの文章と、承認の決まり
+- 待たせたエージェントがいなくなったら待つのをやめる
+- 待たせたエージェントを自分で見つける
+- 見る相手の pid を待つ前に確かめる
+- 使い方のブロックで見る相手を渡させる
 
 詳細: [specs/agent-watch/spec.md](specs/agent-watch/spec.md)
 

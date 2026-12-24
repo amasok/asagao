@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/asagao/internal/procid"
 )
 
-// agent wait --parent (Issue #372, openspec/changes/agent-wait-parent design.md): the wait
-// ends with the agent that started it.
+// agent wait --parent (Issue #372, openspec/changes/archive/2026-12-24-agent-wait-parent
+// design.md): the wait ends with the agent that started it.
 
 // parentAuto is the --parent that has asagao find the agent's process (procid.Caller).
 const parentAuto = "auto"
