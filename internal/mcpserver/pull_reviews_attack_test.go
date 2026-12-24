@@ -191,3 +191,88 @@ func TestCapReviewsEdges(t *testing.T) {
 		t.Errorf("empty output: %d", n)
 	}
 }
+
+// The bound holds whatever takes the room (Issue #427): after the texts the oldest reviews
+// go, then the last pull requests; a review is counted once, whether its text went before.
+func TestCapReviewsWithoutTexts(t *testing.T) {
+	mk := func(pulls, reviews int) PullReviewsOutput {
+		out := PullReviewsOutput{PullRequests: []app.PullReviews{}}
+		for i := range pulls {
+			p := app.PullReviews{ID: fmt.Sprintf("PR_%d", i), Title: strings.Repeat("題", 80), Threads: []ghmodel.Thread{}, Reviews: []ghmodel.ReviewBody{}}
+			for j := range reviews {
+				p.Reviews = append(p.Reviews, ghmodel.ReviewBody{Author: fmt.Sprintf("u%d", j), State: "commented", Body: "b",
+					SubmittedAt: testNow.Add(time.Duration(j) * time.Minute)})
+			}
+			out.PullRequests = append(out.PullRequests, p)
+		}
+		return out
+	}
+	size := func(out PullReviewsOutput) int {
+		b, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(b)
+	}
+
+	out := mk(2, 100)
+	bound := size(out) / 2
+	n := capReviews(&out, bound)
+	if got := size(out); got > bound {
+		t.Errorf("reviews without texts: %d bytes, bound %d", got, bound)
+	}
+	kept := len(out.PullRequests[0].Reviews) + len(out.PullRequests[1].Reviews)
+	if len(out.PullRequests) != 2 || kept == 0 || kept == 200 || n != 200 { // (every one lost its text, or went)
+		t.Errorf("%d pull requests, %d reviews kept, %d counted", len(out.PullRequests), kept, n)
+	}
+	for _, p := range out.PullRequests {
+		if l := len(p.Reviews); l == 0 || p.Reviews[l-1].Author != "u99" || p.Reviews[0].Author == "u0" {
+			t.Errorf("not the oldest went: %+v", p.Reviews)
+		}
+	}
+
+	out = mk(50, 3)
+	bound = size(mk(10, 0))
+	capReviews(&out, bound)
+	if len(out.PullRequests) != 10 || out.PullRequests[0].ID != "PR_0" || size(out) > bound {
+		t.Errorf("%d pull requests kept, %d bytes, bound %d", len(out.PullRequests), size(out), bound)
+	}
+
+	// every bound down to an empty answer
+	whole := size(mk(3, 3))
+	for bound := size(PullReviewsOutput{PullRequests: []app.PullReviews{}}); bound <= whole; bound++ {
+		out := mk(3, 3)
+		if capReviews(&out, bound); size(out) > bound {
+			t.Fatalf("%d bytes, bound %d", size(out), bound)
+		}
+	}
+}
+
+// The whole answer, its note too, is within 512 KiB when the reviews alone are over it, and
+// the note says how many pull requests went.
+func TestMCPReviewsBoundWithManyReviews(t *testing.T) {
+	st := keepPulls(t, 8, func(i int) (ghmodel.Pull, ghmodel.Details) {
+		var rs []ghmodel.ReviewBody
+		for j := range 40 {
+			rs = append(rs, ghmodel.ReviewBody{Author: fmt.Sprintf("u%d-%s", j, strings.Repeat("a", 4000)), State: "commented"})
+		}
+		return ghmodel.Pull{ID: fmt.Sprintf("PR_%d", 10+i), Repo: "amasok/asagao", Number: 10 + i, State: "open", UpdatedAt: testNow,
+			Title: strings.Repeat("t", 100<<10)}, ghmodel.Details{Reviews: rs}
+	})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
+	var out PullReviewsOutput
+	res := call(t, cs, "get_pull_request_reviews", map[string]any{"task": prTask}, &out)
+	if msg := toolError(res); msg != "" {
+		t.Fatal(msg)
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	if len(b) > maxReviewsOutput {
+		t.Errorf("%d bytes of output, bound %d", len(b), maxReviewsOutput)
+	}
+	if len(out.PullRequests) == 0 || len(out.PullRequests) >= 8 {
+		t.Fatalf("%d pull requests", len(out.PullRequests))
+	}
+	if !strings.Contains(out.Note, "省きました") || !strings.Contains(out.Note, "PR は頭の") {
+		t.Errorf("note %q", out.Note)
+	}
+}

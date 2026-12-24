@@ -331,6 +331,10 @@ func TestWebKeysRemove(t *testing.T) {
 		t.Fatal("removed on n")
 	}
 	f.press("x")
+	if cmd := f.press("y"); cmd != nil || f.m.wk.ask == nil { // (a finger too quick: not read yet)
+		t.Fatalf("y at once answered: %+v", f.m.wk)
+	}
+	f.clock.add(confirmSettle)
 	f.step(f.step(f.press("y")))
 	if f.creds.count() != 0 || !strings.Contains(f.m.wk.status, "鍵 3a9f02c1 を消しました") {
 		t.Fatalf("count %d, status %q", f.creds.count(), f.m.wk.status)

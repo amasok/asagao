@@ -127,7 +127,9 @@ func (f *fakeChats) UpdateAgentChatApplied(context.Context, string, int,
 	return readmodel.ErrNotFound
 }
 
-func (f *fakeChats) DeskHolding(context.Context, []string) (string, error) { return "", nil }
+func (f *fakeChats) DeskHolding(context.Context, string, time.Time, time.Time, []string) (string, error) {
+	return "", nil
+}
 
 func (f *fakeChats) LatestAgentChat(context.Context, string, string) (string, error) {
 	return f.chat.ID, nil

@@ -53,7 +53,7 @@ npm run -s ext:test         # Chrome 拡張 (internal/chromesetup/extension) を
 
 CI は PR のとき ubuntu で `go vet`・`go test -race`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (README.md・README.ja.md・docs/ の変更でも、文書と実装の照合のテストのために回る)。変わっていないパッケージは前に通った結果を使う (テストの中で `go build`・`go list` を動かすパッケージを足したら、ci.yml の `-count=1` の一覧にも足す)。main へのマージのあとにも、次の PR が使うキャッシュを作るために回る。macOS は週に 1 回と手動 (`gh workflow run CI`) だけで、このときは全部を走らせる。PR はいくつかの作業をまとめて 1 つにする。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 
-- **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しないので、通っていないファイルがそのまま入ってしまう。`gofmt -l ./cmd ./internal` が空になってからコミットする。
+- **コミットの前に `gofmt -w` をかける。** `gofmt -l ./cmd ./internal` が空になってからコミットする。CI (`vuln` ジョブ) も同じことを確かめ、空でなければ落ちる。
 
 ## 守ること
 

@@ -338,6 +338,24 @@ func TestUnsentMarks(t *testing.T) {
 	}
 }
 
+// What was marked while the marked ones before were being dropped stays marked.
+func TestUnsentMarkedMeanwhileStays(t *testing.T) {
+	h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)
+	h.onUnsent("top")
+	h.key("V", "j", "V", "d")
+	clk.at = clk.at.Add(time.Second)
+	late := h.keyHeld("y")
+	h.onUnsent("form")
+	h.key("V")
+	for _, msg := range late {
+		h.send(msg)
+	}
+	id := opOf(t, st, "form").ID
+	if p := h.m.waiting.picked; opOf(t, st, "top") != nil || len(p) != 1 || !p[id] {
+		t.Errorf("marks %v, want %d only (%s)", p, id, h.m.status)
+	}
+}
+
 // The keys the tab had before v0.20.0 say where they went, and do nothing.
 func TestUnsentMovedKeys(t *testing.T) {
 	h, st, _ := waitingHand(t, settings.KeymapVerbs, 160, 40)

@@ -196,6 +196,36 @@ func TestReadLimited(t *testing.T) {
 	}
 }
 
+// The start of a file too long is of the file that was opened and checked, whatever its name
+// is by then: a FIFO put in its place is neither waited on nor read (Issue #427).
+func TestReadLimitedHeadOfTheOpenFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	put(t, path, "123456", 0o600)
+	swap := func(fs.FileInfo) error {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		return syscall.Mkfifo(path, 0o600)
+	}
+	b, fi, err := ReadLimitedHead(path, FollowLink, 5, 3, swap)
+	if !errors.Is(err, ErrTooLarge) || string(b) != "123" || fi == nil || fi.Size() != 6 {
+		t.Errorf("%q, %v, %v", b, fi, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	put(t, path, "123456", 0o600)
+	if b, _, err := ReadLimited(path, FollowLink, 5, nil); !errors.Is(err, ErrTooLarge) || b != nil {
+		t.Errorf("without a head: %q, %v", b, err)
+	}
+	if b, _, err := ReadLimitedHead(path, FollowLink, 6, 3, nil); err != nil || string(b) != "123456" {
+		t.Errorf("within the limit: %q, %v", b, err)
+	}
+	if b, _, err := ReadLimitedHead(path, FollowLink, 2, 512, nil); !errors.Is(err, ErrTooLarge) || string(b) != "123" {
+		t.Errorf("a head past what was read: %q, %v", b, err)
+	}
+}
+
 // Only old temporary files go: another process may be writing the young ones.
 func TestRemoveTempsKeepsTheYoung(t *testing.T) {
 	dir := t.TempDir()

@@ -151,6 +151,13 @@ var ErrSymlink = errors.New("a symbolic link")
 // say); its error is returned as it is. The FileInfo is the open file's; with ErrNotRegular
 // it is what was found.
 func ReadLimited(path string, link Link, max int64, check func(fs.FileInfo) error) ([]byte, fs.FileInfo, error) {
+	return ReadLimitedHead(path, link, max, 0, check)
+}
+
+// ReadLimitedHead is ReadLimited, but with ErrTooLarge it also returns the first head bytes
+// of the file, to say what the file is: of the same open file, as the path may name another
+// by then (Issue #427).
+func ReadLimitedHead(path string, link Link, max int64, head int, check func(fs.FileInfo) error) ([]byte, fs.FileInfo, error) {
 	look, flags := os.Stat, os.O_RDONLY|openNoWait
 	switch link {
 	case FollowLink:
@@ -191,8 +198,9 @@ func ReadLimited(path string, link Link, max int64, check func(fs.FileInfo) erro
 		return nil, fi, err
 	}
 	if int64(len(b)) > max {
+		start := append([]byte(nil), b[:min(head, len(b))]...)
 		clear(b) // (it may hold a secret)
-		return nil, fi, fmt.Errorf("%s: %w", path, ErrTooLarge)
+		return start, fi, fmt.Errorf("%s: %w", path, ErrTooLarge)
 	}
 	return b, fi, nil
 }

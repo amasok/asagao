@@ -30,8 +30,12 @@ func (h *harness) listedGIDs() []string {
 	return out
 }
 
-// settle lets the time pass in which a question just opened is not answered.
+// settle lets the time pass in which a question just opened is not answered, and the row the
+// cursor went on to by itself not written to.
 func (h *harness) settle() {
+	if !h.m.rowLostAt.IsZero() {
+		h.m.rowLostAt = h.m.rowLostAt.Add(-time.Second)
+	}
 	h.m.confirmAt = h.m.confirmAt.Add(-time.Second)
 	h.m.proposals.settledAt = h.m.proposals.settledAt.Add(-time.Second)
 	if !h.m.waiting.settleAt.IsZero() {
