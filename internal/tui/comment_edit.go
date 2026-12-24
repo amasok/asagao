@@ -183,9 +183,10 @@ func (m *Model) rewriteComment(c readmodel.StoryView) tea.Cmd {
 		md = strings.TrimSpace(richtext.ToEditableMarkdown(c.HTMLText))
 	}
 	template := commentTemplate(m.lang)
+	task := m.detail.task.GID // (the task c is of: another may be shown once the file is written)
 	return func() tea.Msg {
 		path, err := writeTemp("asagao-comment-*.md", template+md+"\n")
-		return commentReadyMsg{gid: m.detail.task.GID, story: c.GID, original: md, path: path, err: err}
+		return commentReadyMsg{gid: task, story: c.GID, original: md, path: path, err: err}
 	}
 }
 
