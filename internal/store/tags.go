@@ -220,7 +220,7 @@ func tagOf(op Op) string {
 // reapplyTagOps applies the unsent tag changes of a task again. One whose tag does not
 // read (held) has nothing to apply.
 func reapplyTagOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	ops, err := opsWhere(ctx, tx, nil, "task_gid = ? AND kind IN (?, ?) AND state <> 'failed'", taskGID, OpAddTag, OpRemoveTag)
+	ops, err := opsWhere(ctx, tx, nil, "task_gid = ? AND kind IN (?, ?) AND state NOT IN ('failed', 'sent')", taskGID, OpAddTag, OpRemoveTag)
 	if err != nil {
 		return err
 	}

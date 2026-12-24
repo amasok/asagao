@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 )
@@ -126,7 +127,7 @@ func applyRelation(ctx context.Context, tx *sql.Tx, op Op, undo bool) error {
 
 // reapplyRelationOps keeps unsent follower/project changes after a pull.
 func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state <> 'failed' ORDER BY id`,
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`,
 		taskGID, OpAddFollower, OpRemoveFollower, OpAddProject, OpRemoveProject)
 	if err != nil {
 		return err
@@ -210,6 +211,10 @@ func (s *Store) TaskFollowers(ctx context.Context, taskGID string) ([]UserRef, e
 func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now time.Time) (string, error) {
 	if IsLocalGID(gid) {
 		return "", i18n.Errorf(tLocalDuplicate)
+	}
+	// (only a name given: the one made of the original's can be a little over the limit)
+	if err := desk.CheckNameLen(name); err != nil {
+		return "", err
 	}
 	copyGID := newLocalGID()
 	err := s.tx(ctx, func(tx *sql.Tx) error {

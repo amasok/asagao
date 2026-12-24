@@ -87,7 +87,7 @@ func (w *deskWrite) placedProject(g string) (string, error) {
 func (w *deskWrite) placedSection(project, section string) (string, error) {
 	if section == "" { // (one made offline, "local:…", is not one yet: it is not taken)
 		err := w.tx.QueryRowContext(w.ctx, `SELECT gid FROM sections WHERE project_gid = ? AND gid NOT LIKE 'local:%'
-			AND gid NOT IN (SELECT task_gid FROM outbox WHERE kind = ?)
+			AND gid NOT IN (SELECT task_gid FROM outbox WHERE kind = ? AND state <> 'sent')
 			ORDER BY position, rowid LIMIT 1`, project, OpDeleteSection).Scan(&section)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil
@@ -121,7 +121,7 @@ func (w *deskWrite) placedSection(project, section string) (string, error) {
 // its delete waits in the outbox: it is going away.
 func (w *deskWrite) checkNotDeleted(kind Kind, g string, refused i18n.Text) error {
 	var n int
-	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM outbox WHERE kind = ? AND task_gid = ?", kind, g).Scan(&n); err != nil {
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT count(*) FROM outbox WHERE kind = ? AND task_gid = ? AND state <> 'sent'", kind, g).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {

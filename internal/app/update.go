@@ -119,6 +119,9 @@ func (t *Tasks) resolveAsanaUpdate(ctx context.Context, gid string, in UpdateTas
 	if !in.TaskDeps.Empty() { // (an Asana task's are relations: RelationsInput)
 		return TaskUpdate{}, errors.New("the dependencies of an Asana task are changed as its relations")
 	}
+	if err := t.checkUpdateLens(ctx, gid, u); err != nil {
+		return TaskUpdate{}, err
+	}
 	if err := t.resolveKind(ctx, gid, in, &u); err != nil {
 		return TaskUpdate{}, err
 	}
@@ -170,6 +173,9 @@ func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) (Write
 func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) error {
 	if !u.Deps.Empty() { // (an Asana task's are relations: Relations.Apply)
 		return errors.New("the dependencies of an Asana task are changed as its relations")
+	}
+	if err := t.checkUpdateLens(ctx, gid, u); err != nil {
+		return err
 	}
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"name": u.Name, "due_on": u.Due, "start_on": u.Start, "assignee": u.Assignee,

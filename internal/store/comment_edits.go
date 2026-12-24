@@ -360,7 +360,7 @@ func findStoryOp(ctx context.Context, tx *sql.Tx, kind Kind, gid, states string)
 // they name is the one Asana created for it, for a local gid already sent (resolveResult);
 // one whose payload does not read entirely (held) is applied as far as it reads.
 func reapplyStoryOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	ops, err := opsWhere(ctx, tx, nil, "kind IN (?, ?) AND state <> 'failed'", OpUpdateStory, OpDeleteStory)
+	ops, err := opsWhere(ctx, tx, nil, "kind IN (?, ?) AND state NOT IN ('failed', 'sent')", OpUpdateStory, OpDeleteStory)
 	if err != nil {
 		return err
 	}
@@ -408,7 +408,7 @@ func updateReadFields(ctx context.Context, tx *sql.Tx, table string, op Op, fiel
 
 // reapplyAttachmentDeletes removes again a task's attachments whose delete is queued.
 func reapplyAttachmentDeletes(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	deleted, err := resolvedRefs(ctx, tx, resultPrefixAttachment, "kind = ? AND state <> 'failed'", OpDeleteAttachment)
+	deleted, err := resolvedRefs(ctx, tx, resultPrefixAttachment, "kind = ? AND state NOT IN ('failed', 'sent')", OpDeleteAttachment)
 	if err != nil {
 		return err
 	}

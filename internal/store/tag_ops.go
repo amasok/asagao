@@ -234,7 +234,7 @@ func (s *Store) ApplyTag(ctx context.Context, t model.Tag) error {
 // renamed or recolored tag keeps its new name and color, a deleted one stays deleted.
 // With gids, only those tags are looked at.
 func reapplyTagEdits(ctx context.Context, tx *sql.Tx, gids ...string) error {
-	q := "SELECT id FROM outbox WHERE kind IN (?, ?) AND state <> 'failed'"
+	q := "SELECT id FROM outbox WHERE kind IN (?, ?) AND state NOT IN ('failed', 'sent')"
 	args := []any{OpUpdateTag, OpDeleteTag}
 	if len(gids) > 0 {
 		q += " AND task_gid IN (" + strings.TrimSuffix(strings.Repeat("?,", len(gids)), ",") + ")"

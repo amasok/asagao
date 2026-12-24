@@ -121,6 +121,9 @@ func (t *Tasks) create(ctx context.Context, in CreateTaskInput) (string, gid.Pla
 
 // createInAsana creates an Asana task in the cache, queued in the outbox.
 func (t *Tasks) createInAsana(ctx context.Context, in CreateTaskInput, now time.Time) (string, error) {
+	if err := checkCreateLens(in); err != nil {
+		return "", err
+	}
 	nt := task.NewTask{Name: in.Name, ParentGID: in.Parent}
 	if in.Notes != "" {
 		nt.HTMLNotes, nt.Notes = t.Text.TaskNotes(in.Notes)

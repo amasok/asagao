@@ -145,24 +145,8 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 				}
 			}
 		}
-		// Children first; deleting tasks and stories also clears the full-text indexes
-		// (triggers).
-		for _, table := range []string{
-			"task_memberships", "task_tags", "task_followers", "task_details", "attachments", "stories",
-			"time_entries",
-			"task_custom_fields", "project_custom_fields", "custom_fields", "task_dependencies", "task_refs",
-			"tasks", "sections", "project_members", "status_updates", "projects", "tags", "users",
-			"workspaces", "sync_state",
-			"notifications",
-			"goal_supports", "goals", "time_periods", "portfolio_items", "portfolios",
-			// the conversations with the agent sum up the old account's tasks (Issue #262)
-			"agent_chat_turns", "agent_chats",
-			// and so does what the user asked a watching agent (Issue #361; the watchers stay)
-			"agent_requests",
-		} {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-				return err
-			}
+		if err := emptyTablesTx(ctx, tx); err != nil { // (which ones, and why not the others: tables.go)
+			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE place = 'asana'"); err != nil {
 			return err

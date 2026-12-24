@@ -1136,7 +1136,7 @@ func findCustomFieldOp(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string
 
 // reapplyCustomFieldOps keeps unsent custom field changes after a pull.
 func reapplyCustomFieldOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind = ? AND state <> 'failed' ORDER BY id`,
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind = ? AND state NOT IN ('failed', 'sent') ORDER BY id`,
 		taskGID, OpSetCustomField)
 	if err != nil {
 		return err

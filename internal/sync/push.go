@@ -189,43 +189,51 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 	defer func() { // report what is still queued (offline, waiting, or to be verified)
 		res.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(context.WithoutCancel(ctx))
 	}()
-	verified := map[int64]bool{} // checked in Asana during this push (at most once each)
 	// The account is checked only before dropping anything (dropGone), not here: only Run
 	// changes the stored account (SyncedMeGID/SetMeGID), and Run refuses to when Asana answers as
 	// another account, so the stored one stays the account the local data belongs to.
 	drops.res = &res // this pass's counts
+	if err := s.pushOps(ctx, ops, &res, drops); err != nil {
+		_ = s.settleApprovals(ctx) // what was sent before it stopped counts, wherever it did
+		return res, last, err
+	}
+	return res, last, s.settleApprovals(ctx)
+}
+
+// pushOps sends ops in order, those that can go together in batches. An error stops it.
+func (s *Pusher) pushOps(ctx context.Context, ops []outbox.Op, res *PushResult, drops *dropState) error {
+	verified := map[int64]bool{} // checked in Asana during this push (at most once each)
 	for i := 0; i < len(ops); {
 		if err := ctx.Err(); err != nil {
-			return res, last, err
+			return err
 		}
 		// Updates to tasks that already exist in Asana, one after another in the queue, go
 		// out together (POST /batch, see batch.go).
 		group, err := s.batchGroup(ctx, ops[i:])
 		if err != nil {
-			return res, last, err
+			return err
 		}
 		if len(group) >= 2 {
-			again, err := s.pushBatch(ctx, group, &res, drops)
+			again, err := s.pushBatch(ctx, group, res, drops)
 			if err != nil {
-				return res, last, err
+				return err
 			}
 			for _, b := range group {
 				if again[b.op.ID] { // e.g. check Asana right away after a 5xx, as for one entry
-					if err := s.pushEntry(ctx, b.op, 1, verified, &res, drops); err != nil {
-						return res, last, err
+					if err := s.pushEntry(ctx, b.op, 1, verified, res, drops); err != nil {
+						return err
 					}
 				}
 			}
 			i += len(group)
 			continue
 		}
-		if err := s.pushEntry(ctx, ops[i], 0, verified, &res, drops); err != nil {
-			_ = s.settleApprovals(ctx) // what was sent before it stopped counts
-			return res, last, err
+		if err := s.pushEntry(ctx, ops[i], 0, verified, res, drops); err != nil {
+			return err
 		}
 		i++
 	}
-	return res, last, s.settleApprovals(ctx)
+	return nil
 }
 
 // beforePass puts the outbox in order before its entries are sent, holding the push lock.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
@@ -59,6 +60,12 @@ func updateTaskLocal(ctx context.Context, tx *sql.Tx, gid string, changes map[st
 	cur, modifiedAt, err := currentFields(ctx, tx, gid)
 	if err != nil {
 		return err
+	}
+	// (a name longer in Asana, given again, is not refused: Issue #383)
+	if name, ok := changes["name"].(string); ok && name != cur["name"] {
+		if err := desk.CheckNameLen(name); err != nil {
+			return err
+		}
 	}
 	subtype, _ := cur["resource_subtype"].(string)
 	if err := task.CheckApproval(subtype, changes); err != nil {
@@ -321,8 +328,11 @@ func restorePosition(ctx context.Context, tx *sql.Tx, gid, projectGID string, ba
 // CreateTaskLocal inserts a task with a temporary "local:" gid and queues its creation.
 // Its type and custom fields (Issue #280) are written in the same transaction: the fields
 // fold into the create, a custom type is an update sent after it (#59). Any error writes
-// nothing.
+// nothing. A name too long is refused (its notes are checked where their Markdown is, app).
 func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) (string, error) {
+	if err := desk.CheckNameLen(nt.Name); err != nil {
+		return "", err
+	}
 	var gid string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -758,10 +768,13 @@ func applyFields(ctx context.Context, tx *sql.Tx, gid string, fields map[string]
 }
 
 // reapplyUpdates re-applies unsent update_task payloads for a task (after a pull overwrote it).
-// An unreadable payload (held) is applied as far as it reads.
+// An unreadable payload (held) is applied as far as it reads. One failed is not in Asana,
+// whose value is shown; one sent (an approval's, kept until the approval ends) is, and what
+// Asana has now is shown over it, as over any change sent (Issue #383). The other reapply*
+// leave the same two out.
 func reapplyUpdates(ctx context.Context, tx *sql.Tx, gid string) error {
 	ops, err := opsTx(ctx, tx, `SELECT id FROM outbox
-		WHERE task_gid = ? AND kind IN (?, ?) AND state <> 'failed' ORDER BY id`, gid, OpUpdateTask, OpMoveTask)
+		WHERE task_gid = ? AND kind IN (?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`, gid, OpUpdateTask, OpMoveTask)
 	if err != nil {
 		return err
 	}

@@ -223,7 +223,7 @@ func (s *Store) TimeEntryTask(ctx context.Context, gid string) (string, error) {
 // TimeEntries returns a task's time tracking entries in the cache, newest day first.
 func (s *Store) TimeEntries(ctx context.Context, taskGID string) (readmodel.TimeEntries, error) {
 	out := readmodel.TimeEntries{TaskGID: taskGID, Entries: []readmodel.TimeEntryView{}}
-	changed, err := resolvedRefs(ctx, s.db, resultPrefixTimeEntry, "kind IN (?, ?)", OpUpdateTimeEntry, OpDeleteTimeEntry)
+	changed, err := resolvedRefs(ctx, s.db, resultPrefixTimeEntry, "kind IN (?, ?) AND state <> 'sent'", OpUpdateTimeEntry, OpDeleteTimeEntry)
 	if err != nil {
 		return out, err
 	}
@@ -369,7 +369,7 @@ func reapplyTimeEntryOps(ctx context.Context, tx *sql.Tx, taskGID string) error 
 	// In the order they were made; the entry they name is the one Asana created for it, for a
 	// local gid already sent (resolveResult). One whose payload does not read entirely
 	// (held) is applied as far as it reads.
-	ops, err := opsWhere(ctx, tx, nil, "kind IN (?, ?) AND state <> 'failed'", OpUpdateTimeEntry, OpDeleteTimeEntry)
+	ops, err := opsWhere(ctx, tx, nil, "kind IN (?, ?) AND state NOT IN ('failed', 'sent')", OpUpdateTimeEntry, OpDeleteTimeEntry)
 	if err != nil {
 		return err
 	}
