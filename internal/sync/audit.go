@@ -243,6 +243,11 @@ func (w *auditedPushStore) MarkOpFailed(ctx context.Context, id int64, cause err
 	return w.PushStore.MarkOpFailed(ctx, id, cause)
 }
 
+func (w *auditedPushStore) MarkOpFailedVerify(ctx context.Context, id int64, cause error) error {
+	w.line(ctx, id, audit.ResultFailed, audit.ReasonOf(failCode(ctx, cause), cause))
+	return w.PushStore.MarkOpFailedVerify(ctx, id, cause)
+}
+
 func (w *auditedPushStore) DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) ([]readmodel.Discard, error) {
 	w.line(ctx, id, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonGone, Message: msgTargetGone})
 	ctx = w.dropping(ctx, id, audit.Reason{Code: audit.ReasonGone, Message: msgWithGone})

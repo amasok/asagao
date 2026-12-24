@@ -790,7 +790,20 @@ func (s *Pusher) handleError(ctx context.Context, op outbox.Op, cause error) (ve
 	}
 	if verify && op.Attempts >= maxSendAttempts {
 		// Asana keeps failing on this change (e.g. a server bug its data triggers): show it.
-		return false, s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tFailedAttempts, op.Attempts, cause))
+		failed := i18n.Errorf(tFailedAttempts, op.Attempts, cause)
+		if op.ApprovalID != "" {
+			// Its approval may be approved again, which sends it again: what it creates is
+			// looked for first, as the last request may have been applied (Issue #387). (The
+			// user's own is sent as it is when they retry it.)
+			safe, err := s.Store.SafeToResend(ctx, op)
+			if err != nil {
+				return false, err
+			}
+			if !safe {
+				return false, s.Store.MarkOpFailedVerify(ctx, op.ID, failed)
+			}
+		}
+		return false, s.Store.MarkOpFailed(ctx, op.ID, failed)
 	}
 	if verify {
 		return true, s.Store.MarkOpVerify(ctx, op.ID, cause.Error())

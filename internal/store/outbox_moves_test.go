@@ -129,6 +129,9 @@ var moveCases = []moveCase{
 	{name: "MarkOpFailed", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpFailed(push(), r.id, errors.New("refused")))
 	}},
+	{name: "MarkOpFailedVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.MarkOpFailedVerify(push(), r.id, errors.New("refused")))
+	}},
 	{name: "RecoverInterruptedOps, safe to send again", all: true, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		_, _, err := s.RecoverInterruptedOps(push())
 		return ok(err)
@@ -272,6 +275,18 @@ var moveCases = []moveCase{
 	}},
 	{name: "FailApproval", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.FailApproval(push(), r.approval, "why"))
+	}},
+	{name: "HoldApproval, a create", kind: OpAddComment, payload: moveComment, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.HoldApproval(push(), r.approval, "why"))
+	}},
+	{name: "HoldApproval, GitHub's create", kind: outbox.KindGitHubCreateIssue, payload: moveIssue, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.HoldApproval(push(), r.approval, "why"))
+	}},
+	{name: "ApproveApproval, a create", kind: OpAddComment, payload: moveComment, apv: approval.StateHeld, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		req := approveReq(r.approval)
+		req.Fingerprint, _ = s.ApprovalFingerprint(ctx, r.approval, nil)
+		changed, err := s.ApproveApproval(moveUser(), req)
+		return !changed, err
 	}},
 	{name: "SettleApprovals", all: true, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		_, err := s.SettleApprovals(push(), testNow)

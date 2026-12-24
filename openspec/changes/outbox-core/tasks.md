@@ -30,12 +30,12 @@
 
 ## 2b. GitHub の行と承認 (design-state.md 2 章)
 
-- [ ] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`。`store/gh_outbox.go`: `queueGitHubFieldTx`
-- [ ] 2b.2 `domain/approval/moves.go`・`store/approvals_move.go` (新規): 承認の表と `moveApprovalTx`
-- [ ] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
-- [ ] 2b.4 `ghsync/push.go` `sendBatch`: 断られたプロジェクトの行を先に全部失敗にし、そのあと残りを `BeginGitHubSend` する (design-state.md 2.3 の 13)
-- [ ] 2b.5 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
-- [ ] 2b.6 `sync/push.go` `handleError`: 5xx が上限 (`maxSendAttempts`) まで続いて failed にする作成・コメントに `verify` を付ける (design-state.md 2.3 の 14)。承認し直すと二重になることを、再現テストで先に確かめる
+- [x] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`。`store/gh_outbox.go`: `queueGitHubFieldTx`
+- [x] 2b.2 `domain/approval/moves.go`・`store/approvals_move.go` (新規): 承認の表と `moveApprovalTx`
+- [x] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
+- [x] 2b.4 `ghsync/push.go` `sendBatch`: 断られたプロジェクトの行を先に全部失敗にし、そのあと残りを `BeginGitHubSend` する (design-state.md 2.3 の 13)
+- [x] 2b.5 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
+- [x] 2b.6 `sync/push.go` `handleError`: 5xx が上限 (`maxSendAttempts`) まで続いて failed にする作成・コメントに `verify` を付ける (design-state.md 2.3 の 14)。承認し直すと二重になることは、再現テスト (`app/approvals_giveup_attack_test.go`) で確かめた。付けるのは承認の行だけ
 
 ## 3. push の 1 件 (design-push.md)
 

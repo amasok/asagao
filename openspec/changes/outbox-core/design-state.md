@@ -126,7 +126,7 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 | 1 | `MarkOpVerify`・`MarkOpFailed`・`MarkOpConflict` と GitHub の 2 つは、元の状態を見ない。`sent` の行も戻しうる (届いた記録は書けたのにエラーが返ったとき) | **変える**。`sent` から動かさない。戻すと、届いたものを送り直す側になる |
 | 2 | 送っている途中に承認が止まることがある。GitHub は最大 10 行を 1 回で送り、同じ承認の 1 行が断られると兄弟の行も awaiting_approval に戻る。Asana も、送っている間に利用者がサブタスクを元の親に戻すと、その親の削除を含む承認が止まる (`withdrawDelete`)。どちらもそのあと「届いた」で sent になる | **変えない** (`Arrive` はどこからでも)。もう届いているので、断ると承認し直したときに二重に送る |
 | 3 | 2 の場面で要求の全体に返事が無いと、awaiting_approval → pending + `verify`。承認は止まっているのに pending の行が残る (`approval.Check` が止めるので送られはしない) | **変える**。awaiting_approval のまま `verify` を付ける。承認し直しても `ApproveApproval` は `verify` を消さないので、照合は必ず通る |
-| 4 | 2 の場面で、返事が来る前にプロセスが終わると、行は awaiting_approval で `verify` が無い。`recoverInterrupted` は sending の行しか見ない。承認し直すと照合せずに送る (コメントなどは二重になる) | **変える**。`Stop` が sending の行に印を付ける。更新など再送が安全なものには付けない (印があると `checkApproved` が Asana の今の値との比べを省くため) |
+| 4 | 2 の場面で、返事が来る前にプロセスが終わると、行は awaiting_approval で `verify` が無い。`recoverInterrupted` は sending の行しか見ない。承認し直すと照合せずに送る (コメントなどは二重になる) | **変える**。`Stop` が sending の行に印を付ける。更新など再送が安全なものには付けない (印があると `checkApproved` が Asana の今の値との比べを省くため)。止まったあとに 429・401 (処理していない) が返っても、印は残る (照合が 1 回増えるだけ。ただし、プロジェクト・親・担当のどれも無い `create_task` のように照合で決められない行は失敗のままになり、捨てて作り直す。二重に作るよりよい) |
 | 5 | 2 の場面で承認し直されて pending になった行に「分からない」が来ると、pending + `verify` になる | **変えない**。元の状態を sending だけに絞ると印が付かず、二重に送る |
 | 6 | 競合に気づくのは、Asana は送信中、GitHub は送る前 | **変えない**。作りの違いで、行き先は同じ |
 | 7 | `Refuse`・`Differ` は止まった承認の行も failed・conflict にする | **変えない**。理由が行に残り、承認し直しも捨てるのも、その行を扱える |
@@ -136,7 +136,7 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 | 11 | `retryOpTx`・`keepLocalTx`・`CompleteCreate`・`GitHubCreateMade` は、awaiting_approval・sent からでも pending にする | **変える** (断る)。承認の行は `ensureResolvable` や「承認の外の行だけ」の条件で先に外れるので、届かないマス。表に無いものを書かない |
 | 12 | `WithdrawStartOn` などは、sending でない行も pending にして書き換える | **変える** (エラーにして何も書かない)。承認の行は先に止めるので、承認の外の行だけが来て、いつも sending。届かないマス |
 | 13 | `sendBatch` は、行ごとに「断られたプロジェクトなら失敗にする」と「送り始める」を続けて行う。同じ承認の行が先に送り始められ、あとの行の失敗で承認が止まっても、先の行はそのまま送られる | **変える**。先に断られたプロジェクトの行を全部失敗にし、そのあと残りを送り始める。止まった承認の行は pending でないので、送られない |
-| 14 | 5xx が上限 (5 回) まで続いた行は、`handleError` が failed にするだけで `verify` を付けない (その前の照合で `ClearVerify` が消している)。最後の要求が届いていると、承認し直したときに照合せずに送り、作成やコメントが二重になる (2a のレビューで見つけた。再現は 2b で先に確かめる) | **変える** (2b)。failed にするときに `verify` も付ける。`ApproveApproval` は `verify` を消さないので、承認し直しても照合する。利用者のやり直し (`retryOpTx`) は今までどおり |
+| 14 | 5xx が上限 (5 回) まで続いた行は、`handleError` が failed にするだけで `verify` を付けない (その前の照合で `ClearVerify` が消している)。最後の要求が届いていると、承認し直したときに照合せずに送り、作成やコメントが二重になる (2a のレビューで見つけ、2b の再現テストで、承認し直したコメントが 2 つになることを確かめた) | **変える** (2b)。**承認の行で、再送が安全でないとき**は、failed にするときに `verify` も付ける (`MarkOpFailedVerify`)。`ApproveApproval` は `verify` を消さないので、承認し直しても照合する。承認の外の行には付けない: 利用者のやり直し (`retryOpTx`) は今までどおり照合せずに送るので二重送信は防げず、付けると直す操作 (`ReplaceOp`) が「確認中」で断られるだけになる |
 
 ### 2.4 表の漏れを出荷しないために
 

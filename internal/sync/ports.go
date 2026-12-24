@@ -159,6 +159,8 @@ type PushStore interface {
 	LocalResult(ctx context.Context, kind readmodel.ResultKind, gid string) (real string, waiting bool, err error)
 	MarkOpConflict(ctx context.Context, id int64, server map[string]any) error
 	MarkOpFailed(ctx context.Context, id int64, cause error) error
+	// MarkOpFailedVerify is MarkOpFailed for an entry that may be in Asana all the same.
+	MarkOpFailedVerify(ctx context.Context, id int64, cause error) error
 	MarkOpVerify(ctx context.Context, id int64, note string) error
 	AsanaOutboxCounts(ctx context.Context) (pending int, conflict int, failed int, err error)
 	PendingNotificationMarks(ctx context.Context, op outbox.Op, limit int) ([]outbox.Op, error)

@@ -48,24 +48,15 @@ var stateNameExceptions = []stateNameException{
 // stateNameFree are the files that make the conditions, and the moves.
 var stateNameFree = []string{"outbox_states.go", "outbox_move.go"}
 
-// The state of an entry is changed in one place, moveOpTx of outbox_move.go, by the table of
-// domain/outbox (Next, Issue #387): no other file of internal/store sets the column in an
-// UPDATE of the outbox, to a name or a parameter. Not seen: a SET put together from two
-// literals (UPDATE outbox in one, state = in the next).
-const outboxMoveFile = "outbox_move.go"
-
-// stateWriteExceptions are the writes not moved to the table yet (tasks.md 2b): the list is
-// to be empty then.
-var stateWriteExceptions = []stateNameException{
-	{"approvals_send.go", "ApproveApproval", 1, "2b.3"},
-	{"approvals_send.go", "stopApprovalTx", 1, "2b.3"},
-	{"gh_push.go", "BeginGitHubSend", 1, "2b.1"},
-	{"gh_push.go", "MarkGitHubOpConflict", 1, "2b.1"},
-	{"gh_push.go", "MarkGitHubOpFailed", 1, "2b.1"},
-	{"gh_push.go", "MarkGitHubOpVerify", 1, "2b.1"},
-	{"gh_push.go", "ReleaseGitHubOp", 1, "2b.1"},
-	{"gh_send.go", "BeginGitHubCreate", 1, "2b.1"},
-}
+// The state of an entry, and of an approval, is changed in one place each, by the table of
+// its domain package (Next, Issue #387): moveOpTx of outbox_move.go, moveApprovalTx of
+// approvals_move.go. No other file of internal/store sets the column, to a name or a
+// parameter: in an UPDATE of the table, in what an INSERT does on a conflict, or by
+// replacing the row. An UPDATE whose literal ends where an assignment is to come (SET " + …,
+// or a comma) is taken for one that does. (A row's first state is its INSERT's.) Not seen:
+// a table's name, or assignments, put in the text by the code around it ("SET %s", or
+// "SET verify = 1" + rest).
+var stateMoveFiles = map[string]string{"outbox": "outbox_move.go", "approvals": "approvals_move.go"}
 
 // stateCompare is a comparison of a state column with one of the names, or with a name put
 // in the text by the code around it ("state = '" + …, "state = '%s'").
@@ -83,10 +74,23 @@ var (
 	// stateAssign is an assignment to the state column at the start of one of a SET's.
 	stateAssign = regexp.MustCompile("(?is)^\\s*(?:[\"`\\[]?state[\"`\\]]?\\s*=|\\([^()]*\\bstate\\b[^()]*\\)\\s*=)")
 	stateSetEnd = regexp.MustCompile(`(?i)^(?:WHERE|FROM|RETURNING)\b`)
-	// outboxUpdate is what comes before the SET of an UPDATE of the outbox.
-	outboxUpdate = regexp.MustCompile("(?is)\\bUPDATE\\s+(?:OR\\s+\\w+\\s+)?(?:main\\s*\\.\\s*)?[\"`\\[]?outbox[\"`\\]]?\\s+(?:AS\\s+\\w+\\s+|\\w+\\s+)?$")
-	stateWord    = regexp.MustCompile(`(?i)\bstate\b`)
+	stateWord   = regexp.MustCompile(`(?i)\bstate\b`)
+	// tableSet is, by table, what comes before a SET of its columns: its UPDATE's, or that
+	// of an INSERT's ON CONFLICT … DO UPDATE.
+	tableSet = tableRegexps("(?is)(?:\\bUPDATE\\s+(?:OR\\s+\\w+\\s+)?%s\\s+(?:AS\\s+\\w+\\s+|\\w+\\s+)?|\\bINTO\\s+%[1]s\\b[^;]*\\bDO\\s+UPDATE\\s+)$")
+	// tableReplace is, by table, a statement that replaces its rows.
+	tableReplace = tableRegexps(`(?is)\bREPLACE\s+INTO\s+%s(?:\W|$)`)
 )
+
+// tableRegexps makes, for each table whose state is checked, the regexp of format, whose %s
+// is the table's name as SQL writes it.
+func tableRegexps(format string) map[string]*regexp.Regexp {
+	out := map[string]*regexp.Regexp{}
+	for table := range stateMoveFiles {
+		out[table] = regexp.MustCompile(fmt.Sprintf(format, "(?:main\\s*\\.\\s*)?[\"`\\[]?"+table+"[\"`\\]]?"))
+	}
+	return out
+}
 
 // setAssignments are the starts of the assignments of the SET whose list starts at from:
 // up to its WHERE, not the commas within parentheses or quotes.
@@ -115,34 +119,41 @@ func setAssignments(sql string, from int) []int {
 	return out
 }
 
-// stateAssignments are where one SQL text sets a state column, outbox only those of an
-// UPDATE of the outbox.
-func stateAssignments(sql string, outbox bool) (at []int) {
+// stateAssignments are where one SQL text sets a state column: any table's, or (table not
+// "") that table's only, and where its SET goes on in another text.
+func stateAssignments(sql, table string) (at []int) {
 	for _, m := range stateSet.FindAllStringIndex(sql, -1) {
-		if outbox && !outboxUpdate.MatchString(sql[:m[0]]) {
+		if table != "" && !tableSet[table].MatchString(sql[:m[0]]) {
 			continue
 		}
 		for _, a := range setAssignments(sql, m[1]) {
 			if s := stateAssign.FindString(sql[a:]); s != "" {
 				at = append(at, a+stateWord.FindStringIndex(s)[0])
+			} else if table != "" && strings.TrimSpace(sql[a:]) == "" {
+				at = append(at, m[0])
 			}
 		}
 	}
 	return at
 }
 
-// stateWrites are the assignments to the outbox's state column in one SQL text.
-func stateWrites(sql string) []string {
-	var out []string
-	for _, at := range stateAssignments(sql, true) {
-		out = append(out, strings.TrimSpace(sql[at:min(len(sql), at+20)]))
+// stateWrites finds the writes of table's state column in one SQL text.
+func stateWrites(table string) func(sql string) []string {
+	return func(sql string) []string {
+		var out []string
+		for _, at := range stateAssignments(sql, table) {
+			out = append(out, strings.TrimSpace(sql[at:min(len(sql), at+20)]))
+		}
+		for _, m := range tableReplace[table].FindAllString(sql, -1) {
+			out = append(out, strings.TrimSpace(m))
+		}
+		return out
 	}
-	return out
 }
 
 // stateComparisons are the comparisons in one SQL text.
 func stateComparisons(sql string) []string {
-	set := stateAssignments(sql, false)
+	set := stateAssignments(sql, "")
 	var out []string
 	for _, m := range stateCompare.FindAllStringIndex(sql, -1) {
 		if !slices.Contains(set, m[0]) {
@@ -232,19 +243,40 @@ func TestOutboxStatesAreComparedBySets(t *testing.T) {
 		"a state of the outbox written in SQL (use stateSQL with a set of domain/outbox):")
 }
 
-func TestOutboxStateIsSetInOnePlace(t *testing.T) {
+func TestStatesAreSetInOnePlace(t *testing.T) {
 	fset, files := storeFiles(t)
-	if files[outboxMoveFile] == nil {
-		t.Fatalf("no %s", outboxMoveFile)
+	for table, only := range stateMoveFiles {
+		if files[only] == nil {
+			t.Fatalf("no %s", only)
+		}
+		if len(stateNameUses(fset, only, files[only], stateWrites(table))) == 0 {
+			t.Errorf("%s: no write of the state of %s found", only, table)
+		}
+		var found []stateNameUse
+		for name, f := range files {
+			if name != only {
+				found = append(found, stateNameUses(fset, name, f, stateWrites(table))...)
+			}
+		}
+		report(t, stateNameProblems(found, nil),
+			"the state of a row of "+table+" set outside "+only+" (use an event of its domain package):")
 	}
-	var found []stateNameUse
-	for name, f := range files {
-		if name != outboxMoveFile {
-			found = append(found, stateNameUses(fset, name, f, stateWrites)...)
+}
+
+// The writes of a table's state are found whatever the table is.
+func TestStateWritesOfApprovals(t *testing.T) {
+	for sql, want := range map[string]int{
+		"UPDATE approvals SET state = ?, reason = ? WHERE id = ?":                               1,
+		"UPDATE approvals SET ":                                                                 1,
+		"UPDATE approvals SET building = ? WHERE id = ? AND state = ?":                          0,
+		"INSERT INTO approvals(id, state) VALUES(?, ?) ON CONFLICT(id) DO UPDATE SET state = 1": 1,
+		"UPDATE outbox SET state = ?":                                                           0,
+		"UPDATE outbox SET approvals = 1, state = ?":                                            0,
+	} {
+		if got := stateWrites("approvals")(sql); len(got) != want {
+			t.Errorf("%q: %q, want %d", sql, got, want)
 		}
 	}
-	report(t, stateNameProblems(found, stateWriteExceptions),
-		"the state of an outbox entry set outside moveOpTx (use an event of domain/outbox):")
 }
 
 func TestStateWrites(t *testing.T) {
@@ -267,8 +299,22 @@ func TestStateWrites(t *testing.T) {
 		"UPDATE outbox_old SET state = ?":                                                 0,
 		"INSERT INTO outbox(state) VALUES(?)":                                             0,
 		"SELECT state = 'sent' FROM outbox":                                               0,
+		// put together from more than one text
+		"UPDATE outbox SET ":               1,
+		"UPDATE outbox SET verify = 1,\n ": 1,
+		"UPDATE outbox SET verify = ":      0, // the value of verify
+		"UPDATE item_links SET ":           0,
+		// an INSERT that finds the row there
+		"INSERT INTO outbox(id, state) VALUES(?, ?) ON CONFLICT(id) DO UPDATE SET verify = 1, state = excluded.state": 1,
+		"INSERT INTO outbox(id, state) VALUES(?, ?) ON CONFLICT DO UPDATE SET verify = 1":                             0,
+		"INSERT INTO item_links(state) SELECT id FROM outbox ON CONFLICT DO UPDATE SET state = excluded.state":        0,
+		"INSERT INTO outbox(id) VALUES(1); INSERT INTO x(id) VALUES(1) ON CONFLICT DO UPDATE SET state = 1":           0,
+		"INSERT OR REPLACE INTO outbox(id, state) VALUES(?, ?)":                                                       1,
+		"REPLACE INTO \"outbox\" VALUES(?)":                                                                           1,
+		"INSERT OR REPLACE INTO outbox_old(state) VALUES(?)":                                                          0,
+		"UPDATE outbox SET payload = replace(payload, ?1, ?2) WHERE id = ?":                                           0,
 	} {
-		if got := stateWrites(sql); len(got) != want {
+		if got := stateWrites("outbox")(sql); len(got) != want {
 			t.Errorf("%q: %q, want %d", sql, got, want)
 		}
 	}
@@ -319,7 +365,7 @@ func (s *Store) read() {
 	s.q("UPDATE outbox SET state = 'pending' WHERE id = ?")
 }
 `)
-	if got := stateNameUses(fset, "x.go", f, stateWrites); len(got) != 1 || got[0].decl != "read" {
+	if got := stateNameUses(fset, "x.go", f, stateWrites("outbox")); len(got) != 1 || got[0].decl != "read" {
 		t.Errorf("writes: %+v", got)
 	}
 	found := stateNameUses(fset, "x.go", f, stateComparisons)
