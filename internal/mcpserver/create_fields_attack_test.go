@@ -117,7 +117,7 @@ func TestAttackCreateFieldsAllowWriteLoopholes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cs := connect(t, &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "b"), AllowWrite: a})
+			cs := connect(t, &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "b"), AllowWrite: a})
 			args := map[string]any{"name": "作るもの", "project": "p1"}
 			for k, v := range tc.args {
 				args[k] = v
@@ -147,7 +147,7 @@ func TestAttackCreateFieldsAllowWriteLoopholes(t *testing.T) {
 // they are refused and nothing is written.
 func TestAttackCreateFieldsLocalOnly(t *testing.T) {
 	st := seedFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	// an approval: refused, nothing written
 	res := call(t, cs, "create_task", map[string]any{"name": "L", "project": "p1", "local_only": true, "resource_subtype": "approval"}, nil)
 	if msg := toolError(res); !strings.Contains(msg, "resource_subtype") || !strings.Contains(msg, `"approval"`) {

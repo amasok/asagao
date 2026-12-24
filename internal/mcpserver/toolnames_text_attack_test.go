@@ -359,7 +359,7 @@ func TestToolPrefixAttackNoPrefixIdentity(t *testing.T) {
 	if empty != zero {
 		t.Errorf("empty prefix is not the zero value")
 	}
-	s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: empty}
+	s := &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: empty}
 	s.New(context.Background())
 	if s.publicTools != nil {
 		t.Errorf("publicTools was filled with no prefix")

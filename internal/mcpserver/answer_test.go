@@ -12,7 +12,7 @@ import (
 // parts addTool looks for (Issue #385): a Note written by hand would never be cleaned of
 // control characters, nor tell what the record could not write.
 func TestAnswersEmbedTheirParts(t *testing.T) {
-	s := &Server{App: wire.UseCases(seedNumeric(t)), ContextDir: t.TempDir()}
+	s := &Server{app: wire.AgentUseCases(seedNumeric(t)), ContextDir: t.TempDir()}
 	s.New(context.Background())
 	noted, awaiting := reflect.TypeFor[notedAnswer](), reflect.TypeFor[awaitingAnswer]()
 	for i, n := range s.registered {

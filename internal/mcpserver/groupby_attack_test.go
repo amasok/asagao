@@ -44,7 +44,7 @@ func TestListTasksGroupByControlChars(t *testing.T) {
 		CustomFields: []asana.CustomField{{GID: "cf", Name: "作業", ResourceSubtype: "enum", EnumValue: &asana.EnumOption{GID: "zz", Name: "不明" + evil}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for _, by := range []string{"section", "assignee", "cf", "承認", "ない\x1b[2J"} {
 		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_tasks", Arguments: map[string]any{"project": "新居", "completion": "all", "group_by": by}})
 		if err != nil {
@@ -69,7 +69,7 @@ func TestListTasksGroupByControlChars(t *testing.T) {
 // accepts it (the call is not an error) and each group's tasks is an array; with an empty
 // result, groups does not make the call fail.
 func TestListTasksGroupByNullTasksAccepted(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	for _, args := range []map[string]any{
 		{"project": "新居", "completion": "all", "group_by": "section"},
 		{"project": "新居", "completion": "completed", "group_by": "assignee"}, // none completed
@@ -116,7 +116,7 @@ func TestListTasksGroupByOddValues(t *testing.T) {
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", []asana.CustomFieldSetting{{CustomField: f}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for _, blank := range []string{" ", "\t\n"} {
 		res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "group_by": blank}, nil)
 		if msg := toolError(res); msg == "" || !strings.Contains(msg, `"section"`) {
@@ -141,7 +141,7 @@ func TestListTasksGroupByIgnoresStoredTUIGrouping(t *testing.T) {
 	if err := st.SetSyncState(context.Background(), "ui:group_by:p1", "assignee"); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var out groupsOut
 	call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all"}, &out)
 	if len(out.Groups) != 0 || len(out.Tasks) != 3 {

@@ -142,7 +142,7 @@ func (a *deskAsana) syncer(st *store.Store) func(context.Context) (*sync.Syncer,
 
 // deskServer is an offline server over st that keeps its desk backups in a temporary folder.
 func deskServer(t *testing.T, st *store.Store) *Server {
-	return &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups")}
+	return &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups")}
 }
 
 func taskNames(ts []readmodel.TaskSummary) []string {
@@ -687,7 +687,7 @@ func TestInstructionsTellLocalOnly(t *testing.T) {
 
 // A read-only server has none of the new writes.
 func TestDeskToolsNotReadOnly(t *testing.T) {
-	cs := connectAsEn(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true}, "test")
+	cs := connectAsEn(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true}, "test")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -80,7 +80,7 @@ func (s *Server) markNotifications(ctx context.Context, _ *mcp.CallToolRequest, 
 	} else if len(gids) == 0 {
 		return nil, MarkNotificationsOutput{}, i18n.Errorf(tErrMarkWhich)
 	}
-	notifications := s.App.Notifications(s.Now)
+	notifications := s.usecases(ctx).Notifications(s.Now)
 	n, err := notifications.Mark(ctx, gids, read)
 	if err != nil {
 		return nil, MarkNotificationsOutput{}, err

@@ -28,7 +28,7 @@ const approvalToolNote = " With approvals required, the write waits for the user
 // before it failed, saying so (the approval's ID and fingerprint): the agent is not to
 // write them again. err as it is for a call that queued none.
 func (s *Server) awaitingErr(ctx context.Context, err error) error {
-	if s.App == nil {
+	if s.app == nil {
 		return err
 	}
 	// a batch's error says itself what became of what it queued (taken back, or left
@@ -37,7 +37,7 @@ func (s *Server) awaitingErr(ctx context.Context, err error) error {
 	if errors.As(err, &be) || errors.Is(err, approval.ErrBatchLeft) {
 		return err
 	}
-	call, ok := s.App.ApprovalOf(ctx)
+	call, ok := s.app.ApprovalOf(ctx)
 	if !ok {
 		return err
 	}
@@ -51,10 +51,10 @@ var tErrAwaitingApproval = i18n.New(
 // awaitingPush reports whether the call of ctx queued writes awaiting approval: its push
 // right away is not made (nothing of it can be sent), and the answer says so instead.
 func (s *Server) awaitingPush(ctx context.Context) bool {
-	if s.App == nil {
+	if s.app == nil {
 		return false
 	}
-	_, ok := s.App.ApprovalOf(ctx)
+	_, ok := s.app.ApprovalOf(ctx)
 	return ok
 }
 

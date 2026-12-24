@@ -68,7 +68,7 @@ func newFooterMCP(t *testing.T, footer string) (*footerMCP, string) {
 	}
 	srv.DataFunc("POST /tasks/{gid}/stories", rec)
 	srv.DataFunc("PUT /stories/{gid}", rec)
-	e.s = &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"),
+	e.s = &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL

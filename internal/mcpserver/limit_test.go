@@ -22,7 +22,7 @@ func TestReadToolLimitsAreCapped(t *testing.T) {
 	if err := st.UpsertTasks(ctx, tasks); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for _, tc := range []struct {
 		tool string
 		args map[string]any

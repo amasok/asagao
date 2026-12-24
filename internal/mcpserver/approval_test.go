@@ -32,7 +32,7 @@ func approvalServer(t *testing.T) (*Server, *store.Store, *int) {
 	for _, route := range []string{"PUT /tasks/t1", "POST /tasks/t1/stories", "POST /projects", "POST /batch"} {
 		srv.DataFunc(route, func(*http.Request) string { writes++; return `{"gid":"t1"}` })
 	}
-	s := &Server{App: wire.UseCases(st), RequireApproval: true, BackupDir: filepath.Join(t.TempDir(), "backups"),
+	s := &Server{app: wire.AgentUseCases(st), RequireApproval: true, BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL

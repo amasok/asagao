@@ -21,9 +21,9 @@ import (
 // take_agent_request and answer_agent_request (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-ask.md 3・4 章).
 
-// tuiAsks are the use cases of the TUI's user on s's store.
-func tuiAsks(s *Server) *app.AgentRequests {
-	return s.App.WithDesk("tui", "").AgentRequests(func() time.Time { return testNow })
+// tuiAsks are the use cases of the TUI's user on st, the server's store.
+func tuiAsks(st *store.Store) *app.AgentRequests {
+	return wire.UseCases(st).ForTUI("").AgentRequests(func() time.Time { return testNow })
 }
 
 // askServer makes s wait once and asks it in as the user does in the TUI: the request's id.
@@ -33,7 +33,7 @@ func askServer(t *testing.T, s *Server, st *store.Store, cs *mcp.ClientSession, 
 	mustCall(t, cs, "wait_for_activity", map[string]any{"cursor": "l0.a0"}, nil)
 	poll.Until(t, "it takes requests", func() bool { return watcherOf(t, st).Takes })
 	in.Watcher = s.watcherID()
-	r, _, err := tuiAsks(s).Create(context.Background(), in)
+	r, _, err := tuiAsks(st).Create(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestTakeAndAnswerAgentRequest(t *testing.T) {
 		t.Errorf("%+v", out)
 	}
 	wantError(t, cs, "answer_agent_request", map[string]any{"id": id, "answer": "b"}, "closed: ")
-	ch, err := s.App.AgentChats(s.Now).Get(context.Background(), out.Chat)
+	ch, err := wire.UseCases(st).AgentChats(s.Now).Get(context.Background(), out.Chat)
 	if err != nil || len(ch.TurnList) != 1 || ch.TurnList[0].Answer != "desk:0123456789abcdef です" || ch.TurnList[0].AnsweredBy != "mcp:claude-code" || ch.TurnList[0].AskedBy != "tui" {
 		t.Errorf("%+v, %v", ch, err)
 	}
@@ -83,7 +83,7 @@ func TestTakeAndAnswerAgentRequest(t *testing.T) {
 	}
 	wantError(t, cs, "answer_agent_request", map[string]any{"id": id, "return_reason": strings.Repeat("x", 501)}, "500")
 	mustCall(t, cs, "answer_agent_request", map[string]any{"id": id, "return_reason": "できない"}, &out)
-	r, err := tuiAsks(s).Get(context.Background(), id)
+	r, err := tuiAsks(st).Get(context.Background(), id)
 	if err != nil || out.Status != "returned" || out.Chat != "" || r.State != agentwatch.Returned || r.Reason != "できない" {
 		t.Errorf("%+v, %+v, %v", out, r, err)
 	}
@@ -112,7 +112,7 @@ func TestAgentRequestOfAnotherServer(t *testing.T) {
 	s, st := watchServer(t)
 	cs := connectAsEn(t, s, "claude-code")
 	id := askServer(t, s, st, cs, askT1)
-	o := &Server{App: wire.UseCases(st), Tools: toolSet(t, "core,watch"), Lane: "app", TUIFolder: "/home/someone/asagao"}
+	o := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "core,watch"), Lane: "app", TUIFolder: "/home/someone/asagao"}
 	t.Cleanup(o.StopWatching)
 	other := connectAsEn(t, o, "claude-code")
 	refused := func() {
@@ -211,7 +211,7 @@ func TestTakeAgentRequestPrefix(t *testing.T) {
 	poll.Until(t, "it takes requests", func() bool { return watcherOf(t, st).Takes })
 	in := askT1
 	in.Watcher, in.Question = s.watcherID(), "list_tasks とは？"
-	r, _, err := tuiAsks(s).Create(context.Background(), in)
+	r, _, err := tuiAsks(st).Create(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}

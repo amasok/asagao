@@ -47,7 +47,7 @@ func multiFilterServer(t *testing.T) *Server {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return &Server{App: wire.UseCases(st), Now: func() time.Time { return testNow }}
+	return &Server{app: wire.AgentUseCases(st), Now: func() time.Time { return testNow }}
 }
 
 // The list arguments of list_tasks and search_tasks, alone and with the single ones.

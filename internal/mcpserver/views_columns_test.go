@@ -23,7 +23,7 @@ func TestViewColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "views.toml")
-	s := &Server{App: wire.UseCases(st), Views: config.ViewFile{Path: path}, BackupDir: filepath.Join(filepath.Dir(path), "backups")}
+	s := &Server{app: wire.AgentUseCases(st), Views: config.ViewFile{Path: path}, BackupDir: filepath.Join(filepath.Dir(path), "backups")}
 	cs := connectEn(t, s)
 
 	var saved SaveViewOutput

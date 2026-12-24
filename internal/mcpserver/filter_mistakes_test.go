@@ -19,7 +19,7 @@ func TestFilterMistakesAreErrors(t *testing.T) {
 		Tags: []asana.Ref{{GID: "g1", Name: "買い物"}}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Now: func() time.Time { return testNow }})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Now: func() time.Time { return testNow }})
 	for _, tc := range []struct {
 		args map[string]any
 		want []string // in the error

@@ -14,7 +14,7 @@ import (
 func TestCreateTaskErrorText(t *testing.T) {
 	st := seed(t)
 	ctx := context.Background()
-	cs := connect(t, &Server{App: wire.UseCases(st)}) // offline
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)}) // offline
 	errText := func(_ string, err error) string {
 		if err == nil {
 			t.Fatal("expected an error")

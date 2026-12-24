@@ -35,7 +35,7 @@ func TestAuditResolveOutboxRefused(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "audit.log")
 			log := audit.New("mcp", func() (settings.AuditConfig, error) { return settings.AuditConfig{File: path}, nil })
 			st.SetAudit(log)
-			s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "all"), Audit: log}
+			s := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "all"), Audit: log}
 			cs := connectAsEn(t, s, "claude-code")
 			approval(tc.later)
 			wantError(t, cs, "resolve_outbox", map[string]any{"id": 999, "action": "discard"})

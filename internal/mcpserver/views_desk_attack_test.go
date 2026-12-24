@@ -28,7 +28,7 @@ func deskViewsServerStore(t *testing.T) (*Server, string, *store.Store) {
 	t.Helper()
 	st := seedViews(t)
 	path := filepath.Join(t.TempDir(), "views.toml")
-	return &Server{App: wire.UseCases(st), Views: config.ViewFile{Path: path},
+	return &Server{app: wire.AgentUseCases(st), Views: config.ViewFile{Path: path},
 		BackupDir: filepath.Join(filepath.Dir(path), "backups")}, path, st
 }
 

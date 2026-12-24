@@ -21,7 +21,7 @@ func TestAgentChatMarkedIsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: u})
+	cs := connect(t, &Server{app: u.ForAgents()})
 	var list ListAgentChatsOutput
 	call(t, cs, "list_agent_chats", map[string]any{}, &list)
 	if len(list.Chats) != 1 || list.Chats[0].Scope != "marked" || !slices.Equal(list.Chats[0].MarkedGIDs, []string{"t1", "t2"}) {

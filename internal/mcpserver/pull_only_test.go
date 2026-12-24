@@ -75,7 +75,7 @@ func newPullOnlyRig(t *testing.T) *pullOnlyRig {
 		},
 		GitHub: func(context.Context) (app.Provider, error) { return prov, nil }})
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
-	s := &Server{App: uc, Remote: remote, PullOnly: true, BackupDir: filepath.Join(t.TempDir(), "backups"),
+	s := &Server{app: uc.ForAgents(), Remote: remote, PullOnly: true, BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Views: config.ViewFile{Path: filepath.Join(t.TempDir(), "views.toml")}}
 	return &pullOnlyRig{s: s, st: st, asana: a, gh: f}
 }
@@ -151,7 +151,7 @@ func TestPullOnlyEveryWriteToolSendsNothing(t *testing.T) {
 		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s2"}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	chat := addChatTurn(t, r.s.App, "", app.AskScopeTask, "1002", "どうする？", applyAnswer)
+	chat := addChatTurn(t, wire.UseCases(r.st), "", app.AskScopeTask, "1002", "どうする？", applyAnswer)
 	cs := connectAsEn(t, r.s, "claude-code")
 
 	called := map[string]bool{}

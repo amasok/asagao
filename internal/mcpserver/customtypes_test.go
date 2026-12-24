@@ -21,7 +21,7 @@ func TestGetTaskCustomType(t *testing.T) {
 		CustomType:  &asana.Ref{GID: "ct1"}, CustomTypeStatusOption: &asana.Ref{GID: "cs2"}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var out struct {
 		Task struct {
 			ResourceSubtype string                `json:"resource_subtype"`

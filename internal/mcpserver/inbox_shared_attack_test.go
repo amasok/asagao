@@ -32,7 +32,7 @@ func TestListInboxByState(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			cs := connect(t, &Server{App: wire.UseCases(st)})
+			cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 			var out InboxOutput
 			call(t, cs, "list_inbox", map[string]any{}, &out)
 			if out.Available != tc.available || len(out.Notifications) != tc.notes || out.Notifications == nil || out.Unread != tc.unread {

@@ -127,7 +127,7 @@ func fieldsServer(t *testing.T, st *store.Store, path string, values ...string) 
 	t.Helper()
 	log := audit.New("mcp", func() (settings.AuditConfig, error) { return settings.AuditConfig{File: path}, nil })
 	st.SetAudit(log)
-	return connectAsEn(t, &Server{App: wire.UseCases(st), Audit: log, AllowWrite: mustAllow(t, values...),
+	return connectAsEn(t, &Server{app: wire.AgentUseCases(st), Audit: log, AllowWrite: mustAllow(t, values...),
 		BackupDir: filepath.Join(t.TempDir(), "backups")}, "claude-code")
 }
 
@@ -237,7 +237,7 @@ func TestAllowWriteDeskFields(t *testing.T) {
 	var w WriteOutput
 	mustCall(t, full, "create_task", map[string]any{"name": "棚を測る", "local_only": true, "project": "p1"}, &w)
 	g := w.TaskGID
-	cs := connectAsEn(t, &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "b"),
+	cs := connectAsEn(t, &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "b"),
 		AllowWrite: mustAllow(t, "update_task:custom_fields=優先度")}, "claude-code")
 	mustCall(t, cs, "update_task", map[string]any{"gid": g, "custom_fields": map[string]any{"優先度": "高"}}, nil)
 	mustCall(t, cs, "update_task", map[string]any{"gid": g, "dry_run": true, "custom_fields": map[string]any{"cf1": "中"}}, nil)
@@ -308,7 +308,7 @@ func TestAllowWriteUpdateTaskDescription(t *testing.T) {
 		{[]string{"update_task"}, ""},
 		{nil, ""},
 	} {
-		s := &Server{App: wire.UseCases(seed(t)), AllowWrite: mustAllow(t, c.allow...)}
+		s := &Server{app: wire.AgentUseCases(seed(t)), AllowWrite: mustAllow(t, c.allow...)}
 		var desc string
 		for tool, err := range connectEn(t, s).Tools(context.Background(), nil) {
 			if err != nil {

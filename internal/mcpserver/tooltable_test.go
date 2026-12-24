@@ -95,7 +95,7 @@ func toolTable(t *testing.T) string {
 	outAnns := map[string]*mcp.Tool{} // as the one with --out-dir does
 	answers := map[string]reflect.Type{}
 	for _, m := range modes {
-		m.s.App = wire.UseCases(seedNumeric(t)) // every plan's tools
+		m.s.app = wire.AgentUseCases(seedNumeric(t)) // every plan's tools
 		m.s.ContextDir = t.TempDir()
 		cs := connect(t, m.s)
 		for tool, err := range cs.Tools(context.Background(), nil) {

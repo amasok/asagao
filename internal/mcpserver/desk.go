@@ -53,9 +53,10 @@ const maxClientName = 64
 
 // usecases is the use cases for the call of ctx: the desk is written as the MCP client that
 // called (mcp:<clientInfo.name>, as the middleware put it in ctx), with what it deletes
-// or overwrites kept in BackupDir.
+// or overwrites kept in BackupDir, and custom fields and comments on Asana are refused
+// without a confirm token while one is required (require_confirm.go).
 func (s *Server) usecases(ctx context.Context) *app.UseCases {
-	return s.App.WithDesk(s.actor(ctx), s.BackupDir)
+	return s.app.For(app.AgentCall{By: s.actor(ctx), BackupDir: s.BackupDir, RequireConfirm: s.RequireConfirm})
 }
 
 // clientActor is who the client of session ss writes as: "mcp:<name>" by the name it

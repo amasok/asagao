@@ -19,7 +19,7 @@ const openTimeout = 2 * time.Minute
 // completed ones). It returns a note for the agent when tasks are still missing, and what
 // was fetched (nil if nothing).
 func (s *Server) openProject(ctx context.Context, gid string) (string, *readmodel.OpenResult) {
-	o := s.App.OpenProject(ctx, s.remote(), gid, openTimeout, func(ctx context.Context) error {
+	o := s.usecases(ctx).OpenProject(ctx, s.remote(), gid, openTimeout, func(ctx context.Context) error {
 		_, err := s.asana(ctx)
 		return err
 	})

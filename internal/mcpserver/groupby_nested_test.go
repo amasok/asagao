@@ -52,7 +52,7 @@ func (o nestedOut) summary() []string {
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestListTasksGroupByNested(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	for _, tc := range []struct {
 		by   string
 		want []string
@@ -111,7 +111,7 @@ func TestListTasksGroupByNestedRedact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t)), OutDir: d})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t)), OutDir: d})
 	for _, by := range []string{"section,assignee", "作業ステータス,assignee", "assignee,section"} {
 		if msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "新居", "group_by": by, "redact": true}, nil)); !strings.Contains(msg, "group_by assignee") {
 			t.Errorf("%s with redact: %q", by, msg)

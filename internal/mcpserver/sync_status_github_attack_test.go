@@ -13,7 +13,7 @@ import (
 // an empty list), whatever else it says.
 func TestAttackSyncStatusWithoutGitHubHasNoProviders(t *testing.T) {
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var status SyncStatusOutput
 	res := call(t, cs, "sync_status", nil, &status)
 	if status.Providers != nil {
@@ -30,7 +30,7 @@ func TestAttackSyncStatusWithoutGitHubHasNoProviders(t *testing.T) {
 func TestAttackSyncStatusShowsGitHubOnlyWhileItHasState(t *testing.T) {
 	ctx := context.Background()
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	gen, err := st.GitHubGeneration(ctx)
 	if err != nil {
 		t.Fatal(err)

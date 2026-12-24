@@ -45,7 +45,7 @@ func (s *Server) commentWrite(ctx context.Context, tool string, op app.CommentOp
 	if confirm != nil && strings.TrimSpace(*confirm) == "" {
 		return WriteOutput{}, errConfirmEmpty
 	}
-	comments := s.comments(ctx)
+	comments := s.usecases(ctx).Comments(s.Now)
 	if dryRun {
 		plan, err := comments.Plan(ctx, op)
 		if err != nil {

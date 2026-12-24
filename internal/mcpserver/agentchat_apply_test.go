@@ -22,7 +22,7 @@ const applyAnswer = "答えです。\n\n```asagao-proposals\n" +
 func TestApplyAgentChatProposals(t *testing.T) {
 	st := seedNumeric(t)
 	u := wire.UseCases(st)
-	s := &Server{App: u, BackupDir: filepath.Join(t.TempDir(), "backups")}
+	s := &Server{app: u.ForAgents(), BackupDir: filepath.Join(t.TempDir(), "backups")}
 	cs := connectAs(t, s, "claude-code")
 	id := addChatTurn(t, u, "", app.AskScopeTask, "1002", "どうする？", applyAnswer)
 
@@ -78,7 +78,7 @@ func TestApplyAgentChatProposals(t *testing.T) {
 // deskTaskCount is how many local-only tasks there are.
 func deskTaskCount(t *testing.T, s *Server) int {
 	t.Helper()
-	tasks, err := s.App.Query().ListTasksWhere(context.Background(), app.TaskList{Where: app.WhereLocal})
+	tasks, err := s.query().ListTasksWhere(context.Background(), app.TaskList{Where: app.WhereLocal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func deskTaskCount(t *testing.T, s *Server) int {
 // The modes: not with --read-only; with --allow-write only when named (refused by name
 // otherwise); the hook allows its dry run alone, with --tool-prefix too.
 func TestApplyAgentChatProposalsModes(t *testing.T) {
-	ro := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true})
+	ro := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true})
 	if slices.Contains(listedTools(t, ro), "apply_agent_chat_proposals") {
 		t.Error("listed with --read-only")
 	}

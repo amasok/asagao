@@ -40,7 +40,7 @@ func activityStore(t *testing.T) (*Server, *sql.DB) {
 	if _, err := db.Exec(`INSERT INTO desk_meta(key, value) VALUES('activity_dropped', '1')`); err != nil {
 		t.Fatal(err)
 	}
-	return &Server{App: wire.UseCases(st), ReadOnly: true}, db
+	return &Server{app: wire.AgentUseCases(st), ReadOnly: true}, db
 }
 
 // 9: the read-only server has list_local_activity, and it returns what `local activity

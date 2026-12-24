@@ -22,7 +22,7 @@ func TestUpdateTaskAppendTooLongWritesNothing(t *testing.T) {
 		CustomFields: []asana.CustomField{{GID: "cf4", Name: "PR", ResourceSubtype: "text", TextValue: &long, DisplayValue: &long}}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	before := take(t, st, "t1")
 	wantError(t, cs, "update_task", map[string]any{"gid": "t1", "name": "新しい名前",
 		"append_custom_fields": map[string]any{"PR": "https://example.com/pull/" + strings.Repeat("9", 40)}}, "PR")

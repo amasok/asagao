@@ -22,7 +22,7 @@ func TestThreadNoteSingular(t *testing.T) {
 
 // A limit of 1 that cuts the groups says "the first 1 task", not "1 tasks" (Issue #201).
 func TestListTasksGroupByLimitOneSingular(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	var out groupsOut
 	res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "section", "limit": 1}, &out)
 	if msg := toolError(res); msg != "" {

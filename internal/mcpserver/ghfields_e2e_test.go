@@ -114,7 +114,7 @@ func githubServerStore(t *testing.T, f *fakegithub.Server) (*Server, *store.Stor
 		t.Fatal(err)
 	}
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
-	return &Server{App: uc, Remote: withGitHub(ghsync.New(c, st, ghsync.Config{Generation: gen}))}, st
+	return &Server{app: uc.ForAgents(), Remote: withGitHub(ghsync.New(c, st, ghsync.Config{Generation: gen}))}, st
 }
 
 // get_task gives an agent every field of the item's project with its id and choices, and

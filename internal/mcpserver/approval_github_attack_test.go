@@ -58,7 +58,7 @@ func newGHAttackEnv(t *testing.T) *ghAttackEnv {
 		Sleep: func(context.Context, time.Duration) error { return nil }})
 	remote := withGitHub(prov)
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
-	s := &Server{App: uc, Remote: remote, RequireApproval: true}
+	s := &Server{app: uc.ForAgents(), Remote: remote, RequireApproval: true}
 	return &ghAttackEnv{f: f, clock: clock, ghApprovalEnv: &ghApprovalEnv{t: t, s: s, st: st, items: items, prov: prov,
 		apv: &app.Approvals{Store: st, Key: key, Remote: remote},
 		tui: audit.WithWho(ctx, audit.Who{By: "tui"})}}
@@ -219,7 +219,7 @@ func TestApprovalGitHubReadToolsDoNotSeal(t *testing.T) {
 	if sealedAt() != "" {
 		t.Fatal("sealed at the start")
 	}
-	ro := connectAsEn(t, &Server{App: wire.UseCases(e.st), ReadOnly: true}, "reader")
+	ro := connectAsEn(t, &Server{app: wire.AgentUseCases(e.st), ReadOnly: true}, "reader")
 	var list readmodel.ApprovalList
 	mustCall(t, ro, "list_approvals", map[string]any{}, &list)
 	if len(list.Approvals) != 1 || list.Approvals[0].ID != apvStale {

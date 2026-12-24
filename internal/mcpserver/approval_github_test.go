@@ -54,7 +54,7 @@ func newGHApprovalEnv(t *testing.T) *ghApprovalEnv {
 	prov := ghsync.New(c, st, ghsync.Config{Generation: gen, ApprovalKey: key, Sleep: func(context.Context, time.Duration) error { return nil }})
 	remote := withGitHub(prov)
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
-	s := &Server{App: uc, Remote: remote, RequireApproval: true}
+	s := &Server{app: uc.ForAgents(), Remote: remote, RequireApproval: true}
 	return &ghApprovalEnv{t: t, s: s, st: st, items: items, prov: prov,
 		apv: &app.Approvals{Store: st, Key: key, Remote: remote},
 		tui: audit.WithWho(ctx, audit.Who{By: "tui"})}

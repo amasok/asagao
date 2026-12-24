@@ -28,7 +28,7 @@ func TestCommentEditTools(t *testing.T) {
 	if err := st.ReplaceAttachments(ctx, "t1", []asana.Attachment{{GID: "a1", Name: "図面.pdf"}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 
 	res, err := cs.ListTools(ctx, nil)
 	if err != nil {

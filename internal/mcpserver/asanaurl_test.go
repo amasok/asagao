@@ -28,7 +28,7 @@ func TestToolsTakeAsanaURLs(t *testing.T) {
 		Memberships: []asana.Membership{{Project: ref("1210000000000001")}}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for _, u := range []string{
 		"https://app.asana.com/0/1210000000000001/1210000000000002",
 		"https://app.asana.com/0/0/1210000000000002/f",

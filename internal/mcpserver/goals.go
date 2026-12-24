@@ -53,7 +53,7 @@ type PortfolioOutput struct {
 	answerNote
 }
 
-func (s *Server) goals() *app.Goals { return s.App.Goals(s.Now) }
+func (s *Server) goals(ctx context.Context) *app.Goals { return s.usecases(ctx).Goals(s.Now) }
 
 // planProbeTimeout bounds asking Asana, when the server starts, whether the plan offers
 // goals and portfolios (Server.ProbePlan): both at once, within it, before the server
@@ -64,9 +64,9 @@ const planProbeTimeout = 5 * time.Second
 // plan.Portfolios).
 func (s *Server) available(ctx context.Context, feature string) bool {
 	if feature == plan.Portfolios {
-		return s.goals().PortfoliosAvailable(ctx)
+		return s.goals(ctx).PortfoliosAvailable(ctx)
 	}
-	return s.goals().Available(ctx)
+	return s.goals(ctx).Available(ctx)
 }
 
 // offered reports whether the goal tools (plan.Goals) or the portfolio tools
@@ -74,7 +74,7 @@ func (s *Server) available(ctx context.Context, feature string) bool {
 // Asana told (Issue #239: before the first fetch nothing is refused, so a plan without them
 // listed them; probePlan asks first).
 func (s *Server) offered(ctx context.Context, feature string) bool {
-	return s.available(ctx, feature) && (!s.ProbePlan || s.goals().Known(ctx, feature))
+	return s.available(ctx, feature) && (!s.ProbePlan || s.goals(ctx).Known(ctx, feature))
 }
 
 // probePlan asks Asana, with ProbePlan, whether the plan offers what the cache does not
@@ -86,7 +86,7 @@ func (s *Server) probePlan(ctx context.Context) {
 	}
 	var ask []string
 	for _, f := range []string{plan.Goals, plan.Portfolios} {
-		if s.available(ctx, f) && !s.goals().Known(ctx, f) {
+		if s.available(ctx, f) && !s.goals(ctx).Known(ctx, f) {
 			ask = append(ask, f)
 		}
 	}
@@ -146,7 +146,7 @@ func (s *Server) refresh(ctx context.Context, f func(app.AsanaOnline) error) str
 func (s *Server) listGoals(ctx context.Context, _ *mcp.CallToolRequest, in ListGoalsInput) (*mcp.CallToolResult, GoalsOutput, error) {
 	var out GoalsOutput
 	out.Note = s.refresh(ctx, func(sy app.AsanaOnline) error { return sy.FetchGoals(ctx) })
-	l, err := s.goals().List(ctx, in.Period)
+	l, err := s.goals(ctx).List(ctx, in.Period)
 	if err != nil {
 		return nil, out, err
 	}
@@ -191,7 +191,7 @@ func isDigits(s string) bool {
 
 func (s *Server) getGoal(ctx context.Context, _ *mcp.CallToolRequest, in GoalInput) (*mcp.CallToolResult, GoalOutput, error) {
 	var out GoalOutput
-	goals := s.goals()
+	goals := s.goals(ctx)
 	out.Note = s.fetchOne(ctx, in.Goal, goals.ResolveGoal,
 		func(sy app.AsanaOnline) error { return sy.FetchGoals(ctx) },
 		func(sy app.AsanaOnline, gid string) error { return sy.FetchGoal(ctx, gid) })
@@ -211,7 +211,7 @@ func (s *Server) getGoal(ctx context.Context, _ *mcp.CallToolRequest, in GoalInp
 func (s *Server) listPortfolios(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, PortfoliosOutput, error) {
 	var out PortfoliosOutput
 	out.Note = s.refresh(ctx, func(sy app.AsanaOnline) error { return sy.FetchPortfolios(ctx) })
-	ps, err := s.goals().Portfolios(ctx)
+	ps, err := s.goals(ctx).Portfolios(ctx)
 	if err != nil {
 		return nil, out, err
 	}
@@ -221,7 +221,7 @@ func (s *Server) listPortfolios(ctx context.Context, _ *mcp.CallToolRequest, _ s
 
 func (s *Server) getPortfolio(ctx context.Context, _ *mcp.CallToolRequest, in PortfolioInput) (*mcp.CallToolResult, PortfolioOutput, error) {
 	var out PortfolioOutput
-	goals := s.goals()
+	goals := s.goals(ctx)
 	out.Note = s.fetchOne(ctx, in.Portfolio, goals.ResolvePortfolio,
 		func(sy app.AsanaOnline) error { return sy.FetchPortfolios(ctx) },
 		func(sy app.AsanaOnline, gid string) error { return sy.FetchPortfolio(ctx, gid) })

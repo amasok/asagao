@@ -30,7 +30,7 @@ import (
 func watchServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	st := seed(t)
-	s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "core,watch"), Lane: "app", TUIFolder: "/home/someone/asagao", beatEvery: time.Hour}
+	s := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "core,watch"), Lane: "app", TUIFolder: "/home/someone/asagao", beatEvery: time.Hour}
 	t.Cleanup(s.StopWatching)
 	return s, st
 }
@@ -62,7 +62,7 @@ func startWait(t *testing.T, cs *mcp.ClientSession, args map[string]any) (stop f
 
 func addRow(t *testing.T, s *Server, st *store.Store) {
 	t.Helper()
-	if _, err := s.App.WithDesk("tui", "").Desk(time.Now).CreateProject(context.Background(), desk.NewProject{Name: "SECRET-NAME"}); err != nil {
+	if _, err := wire.UseCases(st).ForTUI("").Desk(time.Now).CreateProject(context.Background(), desk.NewProject{Name: "SECRET-NAME"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -303,7 +303,7 @@ func TestStopWatchingWhileWaiting(t *testing.T) {
 
 // The group is small enough to add (design-wait.md 1 章).
 func TestWatchToolBudget(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t)), Tools: toolSet(t, "watch")})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), Tools: toolSet(t, "watch")})
 	sizes, sum := measureTools(t, cs)
 	n := utf8.RuneCountInString(groupInstructions["watch"])
 	t.Logf("watch: %d tools, descriptions+schemas %d, paragraph %d", len(sizes), sum, n)

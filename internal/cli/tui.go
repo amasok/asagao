@@ -90,8 +90,9 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 			return fmt.Errorf("config [keys]: unknown action %q (see `asagao keys`)", id)
 		}
 	}
-	// the TUI writes local-only data as itself, not as the CLI (openStore)
-	deps := tui.Deps{App: st.App.WithDesk(desk.ByTUI, backupDir()), SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
+	// the TUI writes local-only data as itself, not as the CLI (openStore), and the person at
+	// it is never asked for a confirm token
+	deps := tui.Deps{App: st.App.ForTUI(backupDir()), SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
 		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys, Keymap: a.cfg.UI.Keymap, ConfigFile: xdg.ConfigFile(),
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,

@@ -110,6 +110,8 @@ func (a *app) openDryRun(ctx context.Context, st *Local) (_ *Local, err error) {
 	}
 	cp.SetAttachmentDir(filepath.Join(dir, "attachments")) // never the real files
 	cp.SetAudit(nil)                                       // a dry run writes nothing (Issue #190)
+	// the copy is written for real to show what would change: no confirm token (Issue #189)
+	cp.App = cp.App.ForDryRun()
 	before, err := cp.App.Query().ListOps(ctx)
 	if err != nil {
 		return fail(errors.Join(err, cp.Close()))
