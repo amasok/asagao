@@ -368,6 +368,35 @@ func (r chooserRun) after() string {
 	return out.String()
 }
 
+// What is chosen for a part of the task shown looks it up when chosen: the detail gone
+// meanwhile, nothing is written nor asked.
+func TestChoicesLookUpTheDetail(t *testing.T) {
+	t.Parallel()
+	parts := []string{"a comment", "an attachment", "clear a detached value?", "a pull request", "a pull request to link again"}
+	for _, c := range choosersOpened() {
+		if !slices.Contains(parts, c.name) {
+			continue
+		}
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := c.open(t, i18n.Ja)
+			p := r.m.picker
+			r.m.detail.task = nil
+			for i, it := range p.items {
+				if it.act == nil {
+					continue
+				}
+				r.m.picker = p
+				r.m.status = ""
+				p.cursor = i
+				if _, cmd := r.m.handlePickerKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil || r.m.picker != nil || r.m.status != "" {
+					t.Errorf("%q still does something: %v, %q", it.label, r.m.picker, r.m.status)
+				}
+			}
+		})
+	}
+}
+
 // Every chooser looks as it did, in both languages, and each of its items leads where it
 // did (Issue #386): what a choice does is told by the item, not by its label.
 func TestPickerSnapshot(t *testing.T) {
