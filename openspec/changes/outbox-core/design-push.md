@@ -40,9 +40,9 @@ type next int // nextDone (この行は終わり)・nextAgain (もう 1 回)・n
 5. 作成を待つ (`waitsForCreate`)。
 6. 承認を確かめる (`checkApproved`)。
 7. `BeginSend`。
-8. **足す**: もう一度読み、payload・base・種類・対象が 1〜6 で確かめたものと違えば、`ReleaseOp` で戻して `nextAgain`。
+8. **足す**: もう一度読む。行が無いか、もう sending でなければ `nextDone` (送っている間に捨てられた・承認が止まった)。payload・base・種類・対象が 1〜6 で確かめたものと違えば、送らずに戻して `nextAgain`。
 
-8 は動きを**変える**。今は 1 と 7 の間に利用者の編集がその行に畳み込まれると、変わる前の中身を送り、成功すると行を消すので、あとの編集が失われる (コードを読んだだけで、再現はまだ。`pushBatch` は同じ理由で、もう読み直している)。送っていないので `ReleaseNotSent` (回数を 1 つ戻す) ではなく `ReleaseOp` を使う。承認の行でも同じで、確かめていない中身は送らない。段数の上限 (4 回) の中で数えるので、編集が続いても止まる。
+8 は動きを**変える**。今は 1 と 7 の間に利用者の編集がその行に畳み込まれると、変わる前の中身を送り、成功すると行を消すので、あとの編集が失われる (コードを読んだだけで、再現はまだ。`pushBatch` は同じ理由で、もう読み直している)。戻すときは、`BeginSend` が入れた `sent_at` も前の値に戻す (store に `CancelSend(ctx, id, sentAt)` を足す。Event は `Release`)。残すと「届いたかもしれない行」と見なされ、承認が止まったときに直すことも外すこともできなくなる。承認の行でも同じで、確かめていない中身は送らない。段数の上限 (4 回) の中で数えるので、編集が続いても止まる。
 
 ### 2.2 照合の結果の型
 
@@ -64,6 +64,8 @@ type lookResult struct { kind lookKind; out outcome; err error }
 func lookOf(out outcome, m match, err error) lookResult // 純粋。今の switch の順番を 1 回だけ書く
 ```
 
+`lookMissing` で `ClearVerify` が消せなかったら、照合の間に承認が止まっているので送らず `nextDone` にする (design-state.md 2.3 の 9。`PushStore` の `ClearVerify` は `(bool, error)` を返す形に、段 2a で変え、送らない判定もそこで今の `pushEntry` に足す)。
+
 `reconcile` と `find` は変えず、`look` が `lookOf(s.reconcile(…))` で受ける。`lookMissing` になるのは「エラーが無く `notFound`」のときだけで、知らない `match` は `lookAmbiguous` にする (今は知らない値が「送る」になる。今ある値では動きは同じ)。
 
 ### 2.3 取り下げのインターフェース
@@ -78,7 +80,7 @@ type withdrawal interface {
 ```
 
 - 5 つの型が実装する。`handleOutcome` の 5 つの `case` と、`isApprovalStop` の 5 つの型の並びが、それぞれ 1 つになる。
-- `withdraw` を呼ぶのは 1 か所だけにし、そこで `op.ApprovalID` が空でなければ呼ばずに `approvalHeld` のエラーを返す。送信のすぐあとの判定と合わせて**二重の守り**になる。
+- `withdraw` を呼ぶのは 1 か所だけにし、その関数が `op.ApprovalID` を見て、承認の行なら `withdraw` を呼ばずに「`ReleaseNotSent` で戻し、承認を held にし、push は続ける」(今の `isApprovalStop` のあとと同じ) に進む。止めるか取り下げるかの分かれ道が 1 か所だけになる。
 - 実装しないもの: `startOnIgnored` (もう届いている)、`fieldWaits` (送っていないので待つ)、`approvalHeld` (承認の側の止め方)。型のコメントに理由を書く。
 - `startOnWithdrawn` は元のエラーを `Unwrap` する。今と同じく、通信断・429・401・404・読めない・待つ の判定を先にし、取り下げはそのあとに見る。
 - 理由の文は今と同じ (`fieldsWithdrawn` は `tApvCreateFields`、ほかは `tApvPartly`)。
@@ -94,5 +96,5 @@ type withdrawal interface {
 
 1. design.md 3 章の 3 の総当たりを、今のコードに先に足す。
 2. `lookOf` の表 (エラーと `match` の組の全部)。
-3. `withdrawal`: `internal/sync` の `Withdrawn` で終わる型と `fieldBeforeChanged` が、全部 `withdrawal` を実装していること。5 つのそれぞれが起きる答えを偽 Asana が返し、承認が held、payload が 1 バイトも変わらない、2 回目の書き込みが無いこと。
+3. `withdrawal`: `internal/sync` の `Withdrawn` で終わる型と `fieldBeforeChanged` が、全部 `withdrawal` を実装していること。承認の行で 5 つのそれぞれが起きる答えを偽 Asana が返し、2 回目の書き込みが無いこと。`fieldBeforeChanged` のほかは、承認が held で payload が 1 バイトも変わらない。`fieldBeforeChanged` は store が行を先に片付けるので、今の結果をそのまま固定する。
 4. 2.1 の 8: `BeginSend` の直前に同じ行へ編集を入れる (`PushStore` を包んだ偽物で差し込む)。送られるのは編集のあとの中身で、1 回だけ。承認の行なら、payload を書き換えると送られず held。

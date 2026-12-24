@@ -9,7 +9,7 @@
 | `mcpserver/tasks.go` `updateTask` (785・789 行) | `UpdateHere` → `Relations.Apply` |
 | `mcpserver/tasks.go` `updateDeskTask` (641・645 行) | 同じ (ローカルだけのタスク) |
 | `app/batch.go` `Batch.write` の update (513・518 行) | 同じ |
-| `cli/write.go` のタグ・依存 (285・529 行)、`app/fieldchange.go` `WriteFields` (337 行) | `Relations.Apply` だけ |
+| `cli/write.go` のタグ・フォロワー・プロジェクト・依存 (285・346・363・529 行)、`app/fieldchange.go` `WriteFields` (337 行) | `Relations.Apply` だけ |
 | `tui/edit.go`・`bulk.go`・`deps.go`・`writewindow.go`、`cli/write.go` のほか | `UpdateHere` だけ |
 
 途中で断られると前の分が残る。承認待ちに積むときは、半分だけの承認依頼になりうる。
@@ -57,7 +57,7 @@ func (s *Store) EditTaskLocal(ctx context.Context, gid string, e readmodel.TaskE
 - 入り口に残すもの: `--allow-write` の確かめ、確認札 (dry-run) の流れ、`*FieldError` を引数の名前に直すこと、出力、送信 (ADR 0008)。
 - `Tasks.Edit` に入るもの: 長さの上限 (`checkUpdateLens`)、書けない置き場所の拒否、説明の変換、確認札が必須のときの拒否、store への 1 回の呼び出し。全部の確かめを、書く前に行う。
 - 確認札の必須は今 `Relations` が持つ (`Guarded`)。`Edit` は `r.required` をそのまま見る。フィールドがあるのに `r` が無ければエラー。`Tasks` に同じ設定を持たせると渡し忘れる場所が増えるので、持たせない。まとめ書きは自分の札を確かめたあとなので、今と同じく `Guarded` でない `Relations` を渡す。
-- ローカルだけのタスク (desk) は outbox を通らない。`Tasks.Edit` は desk なら今の 2 つ (`updateOnDesk` → `Desk.SetFields`) を順に呼ぶ。1 つのトランザクションには**しない** (送信にも承認にも関わらない)。
+- ローカルだけのタスク (desk) は outbox を通らない。`Tasks.Edit` は desk なら、今の MCP と同じく、先に `Desk.CheckFields` でフィールドの値を全部確かめてから、`updateOnDesk` → `Desk.SetFields` を順に呼ぶ。1 つのトランザクションには**しない** (送信にも承認にも関わらない)。
 - MCP のローカルのプロジェクトへの結び付け (`writeLinks`) は、今と同じく先に別に書く。ここで断られたら残りは書かない。
 
 ### 変わる動き

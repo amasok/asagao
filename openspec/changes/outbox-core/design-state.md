@@ -16,7 +16,7 @@
 | `Foldable` あとの変更を合わせてよい | pending・conflict | `stateIn(ctx, "'pending', 'conflict'")` | outbox.go (450) ほか `stateIn` の呼び出し |
 | `NotSending` 送信中でない | sending 以外 | `<> 'sending'` | notifications.go (80)、comment_edits.go (496) |
 
-1 か所か 2 か所でだけ使う組 (pending だけ、pending と failed: comment_edits.go (117)、field_ops.go (484)) は、名前を付けず `StateSet{…}` をその場で書いて渡す。section_ops.go (366) の「失敗した作成も当て直す」は、作成だけの例外としてその関数に理由を書いて残す。
+1 か所か 2 か所でだけ使う組 (pending だけ、pending と failed: comment_edits.go (117・199)、time_entries.go (142)、field_ops.go (484)) は、名前を付けず `StateSet{…}` をその場で書いて渡す。section_ops.go (366) の「失敗した作成も当て直す」は、作成だけの例外としてその関数に理由を書いて残す。
 
 ### 1.2 直したあとの形
 
@@ -77,6 +77,7 @@ func Next(ev Event, from State) (to State, ok bool)
 type opCols struct { … } // state と一緒に変える列 (verify・attempts・sent_at・last_sent_at・last_error・conflict)。nil は触らない
 
 // moveOpTx は行を読み、表にある移り変わりのときだけ書く。moved が false なら行はそのまま。
+// 行が無いときも moved = false で、エラーにしない (送っている間に捨てられた行。今の UPDATE と同じ)。
 func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCols) (moved bool, err error)
 ```
 
@@ -84,7 +85,8 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 - 今 `s.db.ExecContext` の 1 文で書いている関数は `s.tx` にする。`s.tx` は、承認待ちに積む ctx のとき、封をする前の承認の要約と指紋を作り直す。書き込みのすぐあとに送る入り口の ctx で `Mark*` を呼んでも、承認の要約と指紋が変わらないことをテストで見る。
 - 公開関数の名前と引数は変えない。中身が `moveOpTx` の呼び出しになり、Asana と GitHub で同じ形の関数は中で共通にする。
 - 行を作る (`INSERT`) ときの状態は、`pending` か `awaiting_approval` だけ。
-- `saveOp` は、もうある行の `state` を書かない。payload と一緒に状態も変える所は、`saveOp` のあとに `moveOpTx` を呼ぶ: outbox.go (263、畳み込みで競合が無くなったとき)、outbox_replace.go (73)、outbox_richtext.go (85)、comment_edits.go (214)、time_entries.go (154)、gh_outbox.go (87)、gh_send.go (472)、outbox_send.go (232)、customtypes_write.go (272)、task_dates.go (149)、create_fields_withdraw.go (169)。`saveOp` は、渡された `op.State` が DB と違えばエラーにする (移し忘れを見つけるため)。
+- `saveOp` は、もうある行の状態を自分では書かない。DB の状態と `op.State` が違うときだけ、中で `moveOpTx` を `Requeue` で呼び、動かなければエラーにして全部を戻す。比べるのは、承認待ちに積む ctx で awaiting_approval に直したあと (comment_edits.go (214)・time_entries.go (154) は pending を入れてから呼ぶ)。これで、`outbox.Fold` が競合を解いて pending にする所 (outbox_local.go (155)、project_fields.go (96)) も含め、呼ぶ側を直さずに表を通る。
+- 別の Event で移る 5 か所だけ、`saveOpAs(ctx, tx, op, ev)` を呼ぶ: `Shrink` は customtypes_write.go (272)・task_dates.go (149)・create_fields_withdraw.go (169)、`Follow` は outbox_send.go (232)・gh_send.go (472)。
 
 ### 2.2 outbox の行の表
 
@@ -107,13 +109,13 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 | `Refuse` 断られた・送れない | failed | failed | failed | failed | failed | — | `MarkOpFailed` / `MarkGitHubOpFailed` |
 | `Shrink` 一部を取り下げて残りを送る | — | pending | — | — | — | — | `WithdrawStartOn`・`withdrawType`・`WithdrawCreateFields` / なし |
 | `Requeue` 利用者がやり直す・直す・合わせる | pending | — | pending | pending | — | — | `retryOpTx`・`keepLocalTx`・`replaceOpTx`・`FitQueuedRichText`・畳み込み |
-| `Approve` 承認した | pending | pending | pending | pending | pending | — | `ApproveApproval` |
+| `Approve` 承認した | pending | pending (下) | pending | pending | pending | — | `ApproveApproval` |
 | `Stop` 承認が止まった | awaiting_approval | awaiting_approval (下) | awaiting_approval | awaiting_approval | = | — | `stopApprovalTx` |
 
-- `Stop` で sending だった行は、送っている途中かもしれない。`Recover` と同じく、再送が安全でなければ `verify` を付ける。
-- `Shrink` と `Begin` 以外で表に無いときは `moved = false` を返すだけ。`Shrink` は payload も書き換えるので、エラーにして全部を戻す。
+- `Stop` と `Approve` で sending だった行は、送っている途中かもしれない。`Recover` と同じく、再送が安全でなければ `verify` を付ける (`Approve` の sending は、`Stop` が残さないので起きないはず。念のため)。
+- 表に無いときは `moved = false` を返すだけ。payload も一緒に書き換える `Requeue` (`saveOp`)・`Shrink`・`Follow` は、呼ぶ側がエラーにして全部を戻す。
 - 行が消えるのは表に入れない (今のまま)。承認の外の行が届いたときの `finishSentTx` の削除は、`Arrive` と同じ理由で**どの状態でも消す**。利用者が捨てる `DiscardOp` は sending を断る。
-- `CountAttempt` は状態を見ない (要求は出るので必ず数える)。`HoldOp` は今までどおり pending のときだけ。`ClearVerify` は sending のときだけにする。照合の間に承認が止まって承認し直されたら、`verify` を消さずに残す (安全な側)。
+- `CountAttempt` は状態を見ない (要求は出るので必ず数える)。`HoldOp` は今までどおり pending のときだけ。`ClearVerify` は sending のときだけにする。消せたかを返し、**消せなければ送らない** (2.3 の 9)。
 
 ### 2.3 今のコードと表の違い
 
@@ -123,12 +125,16 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 |---|---|---|
 | 1 | `MarkOpVerify`・`MarkOpFailed`・`MarkOpConflict` と GitHub の 2 つは、元の状態を見ない。`sent` の行も戻しうる (届いた記録は書けたのにエラーが返ったとき) | **変える**。`sent` から動かさない。戻すと、届いたものを送り直す側になる |
 | 2 | 送っている途中に承認が止まることがある。GitHub は最大 10 行を 1 回で送り、同じ承認の 1 行が断られると兄弟の行も awaiting_approval に戻る。Asana も、送っている間に利用者がサブタスクを元の親に戻すと、その親の削除を含む承認が止まる (`withdrawDelete`)。どちらもそのあと「届いた」で sent になる | **変えない** (`Arrive` はどこからでも)。もう届いているので、断ると承認し直したときに二重に送る |
-| 3 | 2 の場面で返事が分からないと、awaiting_approval → pending + `verify`。承認は止まっているのに pending の行が残る (`approval.Check` が止めるので送られはしない) | **変える**。awaiting_approval のまま `verify` を付ける。承認し直しても `ApproveApproval` は `verify` を消さないので、照合は必ず通る |
+| 3 | 2 の場面で要求の全体に返事が無いと、awaiting_approval → pending + `verify`。承認は止まっているのに pending の行が残る (`approval.Check` が止めるので送られはしない) | **変える**。awaiting_approval のまま `verify` を付ける。承認し直しても `ApproveApproval` は `verify` を消さないので、照合は必ず通る |
 | 4 | 2 の場面で、返事が来る前にプロセスが終わると、行は awaiting_approval で `verify` が無い。`recoverInterrupted` は sending の行しか見ない。承認し直すと照合せずに送る (コメントなどは二重になる) | **変える**。`Stop` が sending の行に印を付ける。更新など再送が安全なものには付けない (印があると `checkApproved` が Asana の今の値との比べを省くため) |
 | 5 | 2 の場面で承認し直されて pending になった行に「分からない」が来ると、pending + `verify` になる | **変えない**。元の状態を sending だけに絞ると印が付かず、二重に送る |
 | 6 | 競合に気づくのは、Asana は送信中、GitHub は送る前 | **変えない**。作りの違いで、行き先は同じ |
 | 7 | `Refuse`・`Differ` は止まった承認の行も failed・conflict にする | **変えない**。理由が行に残り、承認し直しも捨てるのも、その行を扱える |
 | 8 | `retryOpTx`・`keepLocalTx` は、store では pending・conflict・failed のどれからでも動く。`app` の `resolve` が、retry は failed、keep_local は conflict に絞る | **変えない**。store は表まで、細かい絞りは app |
+| 9 | 照合の通信の間に承認が止まっても、`ClearVerify` は状態を見ずに `verify` を消し、そのまま送る。中身は承認したものだが、止まった承認の行を送ってしまう | **変える**。`ClearVerify` は sending のときだけ消し、消せたかを返す。消せなければ送らずに終わる |
+| 10 | `MarkOpVerify` は conflict・failed も pending にし、`MarkOpConflict` は failed も conflict にする | **変える** (表のとおり、状態を変えない)。送っている間にこの状態になる道は無く、来たとしても、利用者に見せている状態を隠さない |
+| 11 | `retryOpTx`・`keepLocalTx`・`CompleteCreate`・`GitHubCreateMade` は、awaiting_approval・sent からでも pending にする | **変える** (断る)。承認の行は `ensureResolvable` や「承認の外の行だけ」の条件で先に外れるので、届かないマス。表に無いものを書かない |
+| 12 | `WithdrawStartOn` などは、sending でない行も pending にして書き換える | **変える** (エラーにして何も書かない)。承認の行は先に止めるので、承認の外の行だけが来て、いつも sending。届かないマス |
 
 ### 2.4 表の漏れを出荷しないために
 
@@ -162,4 +168,6 @@ done・discarded・abandoned からはどこへも行かない。今 `from ...st
 2. 1 と同じで 5xx が返る (サーバーは作っている)。承認し直すと照合で見つかり、コメントは 1 つ。
 3. 2 と同じで、答える前に承認し直す。コメントは 1 つ。
 4. 1 と同じで、答えの前に送る側をやめる (プロセスが終わった形)。承認し直すとコメントは 1 つ。**今のコードでは 2 つになる見込み** (2.3 の 4)。直す段 (2b) まで `t.Skip` にせず、今の数を期待値に書いて、2b で直す。
-5. GitHub: 同じ承認の 3 行を 1 回で送り、1 行目が FORBIDDEN、2 行目が成功、3 行目が答えなし。2 行目は送り直されず、3 行目は承認待ちのまま `verify`、承認し直すと送る前に今の値を読む。
+5. GitHub: 同じ承認の 2 行を 1 回で送り、1 行目が FORBIDDEN、2 行目が成功。2 行目は `sent` になり、承認し直しても送られない。
+6. GitHub: 前の 10 行でプロジェクト P が断られたあと、次の 10 行に、同じ承認の別のプロジェクトの行と P の行がこの順で入る。P の行は送る前に失敗になって承認が止まり、送り始めていた別の行の要求には返事が無い。その行は承認待ちのまま `verify`、承認し直すと GitHub の今の値を読んでから決める (返事はあるがその行だけ書かれていないときは、今と同じく失敗)。
+7. 照合の要求の間に承認が止まる。答えが「無い」でも、コメントは送られない (2.3 の 9。今のコードでは送られる見込み)。

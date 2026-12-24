@@ -8,7 +8,7 @@
 - design に「変える」と書いたもの以外の期待値を変えない。変えたくなったら、止めてリーダーに知らせる。
 - テストとレビューの両方を呼ぶ。レビューの観点に、二重送信と承認の安全を入れる。
 - 文書 (`docs/`) は使い勝手が変わらないので触らない。`docs/design/` に関数の名前が出ていれば、その段で直す。
-- 仕様の archive は最後の段の PR で行う。
+- 仕様の archive は、3 と 6b のうちあとに入る PR で 1 回だけ行う。CLAUDE.md は「同じ PR 内でアーカイブまで」だが、`openspec archive` は変更をまるごと移すので、段ごとにはできない。それまでは、変わった動きは `openspec/changes/outbox-core/specs/` にある。
 
 ## 1. 状態の型と、行を選ぶ条件 (design-state.md 1・3 章)
 
@@ -23,16 +23,17 @@
 - [ ] 2a.1 `domain/outbox/moves.go` (新規): `Event`・`Next` と、全部のマスのテスト
 - [ ] 2a.2 `store/outbox_move.go` (新規): `opCols`・`moveOpTx`
 - [ ] 2a.3 `store/outbox_send.go`: `BeginSend`・`ReleaseNotSent`・`ReleaseOp`・`MarkOpVerify`・`ClearVerify`・`recoverInterrupted`・`CompleteCreate`。`store/outbox.go`: `MarkOpConflict`・`MarkOpFailed`・`retryOpTx`・`keepLocalTx`。`store/approvals_send.go`: `finishSentTx`
-- [ ] 2a.4 `saveOp` が `state` を書かない形に。呼ぶ側: `outbox_replace.go` `replaceOpTx`、`outbox_richtext.go` `FitQueuedRichText`、`comment_edits.go`、`time_entries.go`、`customtypes_write.go` `withdrawType`、`task_dates.go` `WithdrawStartOn`、`create_fields_withdraw.go` `WithdrawCreateFields`
-- [ ] 2a.5 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
-- [ ] 2a.6 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
+- [ ] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate` が使う。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
+- [ ] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
+- [ ] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
+- [ ] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
 
 ## 2b. GitHub の行と承認 (design-state.md 2 章)
 
 - [ ] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`・`GitHubCreateMade`。`store/gh_outbox.go`: `queueGitHubFieldTx`
 - [ ] 2b.2 `domain/approval/moves.go`・`store/approvals_move.go` (新規): 承認の表と `moveApprovalTx`
 - [ ] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
-- [ ] 2b.4 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.6 と同じ確かめ
+- [ ] 2b.4 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
 
 ## 3. push の 1 件 (design-push.md)
 
@@ -40,7 +41,7 @@
 - [ ] 3.2 `sync/reconcile.go` か `push_entry.go` に `lookKind`・`lookResult`・`lookOf` とその表のテスト
 - [ ] 3.3 `sync/push_entry.go` (新規): `entryPass` と `entry`・`begin`・`look`・`send`。`push.go` の `pushOps`・`batch.go` の `pushBatch`・`push_only.go` の `onlyPass.send` を合わせる
 - [ ] 3.4 `withdrawal`: 5 つの型、`handleOutcome`、`approval_send.go` の `isApprovalStop`
-- [ ] 3.5 `begin` の読み直し (design-push.md 2.1 の 8) とテスト
+- [ ] 3.5 `begin` の読み直し (design-push.md 2.1 の 8)、`store` の `CancelSend` とテスト
 
 ## 4a. 承認の編集: 関係 (design-edit.md 2 章)
 
@@ -62,7 +63,7 @@
 ## 5. 承認の編集の値の読み取り (design-edit.md 4 章)
 
 - [ ] 5.1 テスト: 全部の種類 × 直せる欄で、今の値の表
-- [ ] 5.2 `app/approvals_edit_values.go` (新規): `valueReaders`。`app/approvals_edit.go` の `editField` を短くし、知らない欄をエラーに
+- [ ] 5.2 `domain/approval/fields.go` に `HasField`。`app/approvals_edit_values.go` (新規): `valueReaders`。`app/approvals_edit.go` の `editField` を短くし、知らない欄をエラーに
 
 ## 6a. タスクの編集を 1 トランザクションに (design-task.md 2 章)
 
@@ -78,6 +79,6 @@
 - [ ] 6b.1 テスト: 5 種類の件を含む札の文字列を固定
 - [ ] 6b.2 `app/batch_ops.go` (新規): `batchOp`・`refs`・5 つの型と登録。`app/batch.go` の `batchStep`・`write`・`batchCheck` の種類ごとの関数を移す
 
-## 7. 最後の段の PR で
+## 7. 3 と 6b のうち、あとに入る PR で
 
 - [ ] 7.1 `OPENSPEC_TELEMETRY=0 openspec archive outbox-core -y`。`outbox-push` の `## Purpose` のファイルの一覧を直し、`npm run spec:index` の差分を含めて別のコミットに

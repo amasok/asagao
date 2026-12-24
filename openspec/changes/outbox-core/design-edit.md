@@ -97,11 +97,11 @@ type valueReader func(ctx context.Context, a *Approvals, es ApprovalEditStore, i
 var valueReaders = map[approval.FieldType]valueReader{ approval.TypePerson: readPerson, approval.TypeColor: readColor, … }
 ```
 
-- `editField` がするのは 3 つだけ: (1) 欄がその種類の `approval.DocFields`・`AddableFields` に無ければ `approval.NotEditableError`、(2) 型の関数を呼ぶ、(3) 返った値を `set` に入れる。
+- `editField` がするのは 3 つだけ: (1) その種類が持ちうる欄 (`kindDoc` にあるか) でなければ `approval.NotEditableError`、(2) 型の関数を呼ぶ、(3) 返った値を `set` に入れる。
 - `TypeText`・`TypeLong`・`TypeDate`・`TypeBool` は、今は欄の名前の `switch` にある。`TypeText` は `name`・`title`、`TypeLong` は `notes`・`text`・`body` で変換が違うので、その関数の中で欄の名前で分ける。無い名前はエラー。
 - **今と同じに保つこと**: 説明は今ある形 (`html_notes` か `notes`) で書く。コメント・状況報告・概要で変換が違う。GitHub の題と本文は印を取り除いてから長さを見て、印は store が付け直す。時刻は `a.now()`。
-- 呼ぶ側は 3 つ: 行の編集 (`entryRequest`)、`rowRequests`、`app/outbox.go` の `Replace`。前の 2 つは `payload` の空の行や足せる欄を渡すことがあり、`Replace` は `approval.OneField` の欄を渡す。(1) で正しい欄を断らないことを、下の表のテストで見る。
+- 呼ぶ側は 3 つ: 行の編集 (`entryRequest`)、`rowRequests`、`app/outbox.go` の `Replace`。`rowRequests` は payload の空の行を渡すので、(1) は payload を見る `DocFields` では判定できない (正しい欄まで断る)。domain に `approval.HasField(kind, field)` を足し、`allowedKey` と同じ一覧で見る。
 
 **変える**のは、`rowRequests` に知らない欄を渡したときだけ (黙って捨てる → エラー。何も書かない)。
 
-テスト: `RowKinds` の全部 × その種類に無い欄。全部の `FieldType` に関数があること。全部の種類 × `DocFields` で、直す前と同じ値になる表 (直す前に足す)。
+テスト: `RowKinds` の全部で、要る欄は通り、その種類に無い欄は断られること。全部の `FieldType` に関数があること。全部の種類 × `DocFields` で、直す前と同じ値になる表 (直す前に足す)。
