@@ -483,7 +483,7 @@ func (m *Model) helpAllLines(w int) []string {
 				continue
 			}
 			seen[a.id] = true
-			add(groupTitle(m.lang, g), helpKeyRow{now: a.keysShown(), label: a.label, before: a.keysBefore(), names: names[a.id]})
+			add(groupTitle(m.lang, g), helpKeyRow{now: m.keysHere(a), label: a.label, before: a.keysBefore(), names: names[a.id]})
 		}
 	}
 	for s := range screenEnd {

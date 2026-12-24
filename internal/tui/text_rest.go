@@ -66,7 +66,7 @@ var (
 	tImgFetchFailed   = i18n.New("画像を取得できませんでした", "Could not fetch the images")
 	tImgSomeFailed    = i18n.New("一部の画像を取得できませんでした: %s", "Could not fetch some images: %s")
 	tImgLabel         = i18n.New("[画像%d]", "[image %d]")
-	tImgHintShow      = i18n.New("（i で表示）", " (i shows it)")
+	tImgHintShow      = i18n.New("（o i で表示）", " (o i shows it)")
 	tImgHintLoading   = i18n.New("（読み込み中…）", " (loading...)")
 	tImgHintError     = i18n.New("（表示できません: %s）", " (cannot show it: %s)")
 	tImgHintPreparing = i18n.New("（表示準備中…）", " (preparing...)")

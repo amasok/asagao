@@ -157,7 +157,7 @@ func (m *Model) canCreateHere() bool {
 }
 
 // rememberPlace keeps where a new task goes from now on: the section of the task selected,
-// and the calendar's day.
+// or of the heading or the board's empty column the cursor is on, and the calendar's day.
 func (m *Model) rememberPlace() {
 	p := &m.prompt
 	p.placed, p.section, p.sectionName, p.due = true, "", "", ""
@@ -166,7 +166,13 @@ func (m *Model) rememberPlace() {
 	}
 	sc := m.currentScope()
 	t := m.selectedTask()
-	if sc.kind != scopeProject || t == nil {
+	if sc.kind != scopeProject {
+		return
+	}
+	if t == nil {
+		if !m.calendarActive() {
+			_, p.section, p.sectionName = m.sectionHere()
+		}
 		return
 	}
 	for _, ms := range t.Memberships {

@@ -338,9 +338,13 @@ func (m *Model) githubSetRows(items []readmodel.TaskSummary) []windowRow {
 		}
 		return r
 	}
-	due := windowRow{key: "s", label: tEditFieldsDue.In(l), why: tWinNoDateField.In(l)}
-	if !w.loaded && why == "" { // (not read yet: what it is about is known in a moment)
-		due.why, due.stays = "", true
+	due := windowRow{key: "s", label: tEditFieldsDue.In(l), why: why}
+	switch {
+	case why != "": // (only read: whether it has a date field or not)
+	case w.loaded:
+		due.why = tWinNoDateField.In(l)
+	default: // (not read yet: what it is about is known in a moment)
+		due.stays = true
 		due.act = func(m *Model) tea.Cmd { m.act.pending = "s"; return nil }
 	}
 	if i := slices.IndexFunc(w.gh, func(f readmodel.GitHubFieldValue) bool { return f.Type == ghmodel.FieldDate }); i >= 0 {

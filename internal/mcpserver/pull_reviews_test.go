@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,22 +24,33 @@ type ghProvider struct {
 	pulls   int
 	pushes  int
 	pushRes readmodel.PushResult
+
+	mu sync.Mutex // of the counts: the tools may call it at the same time
+}
+
+func (p *ghProvider) count(n *int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	*n++
 }
 
 func (p *ghProvider) Place() gid.Place { return gid.PlaceGitHub }
 func (p *ghProvider) Sync(context.Context, readmodel.SyncOptions) (readmodel.SyncResult, error) {
 	return readmodel.SyncResult{}, nil
 }
-func (p *ghProvider) Details(context.Context, string) error { p.details++; return p.err }
+func (p *ghProvider) Details(context.Context, string) error {
+	p.count(&p.details)
+	return p.err
+}
 func (p *ghProvider) Push(context.Context) (readmodel.PushResult, error) {
-	p.pushes++
+	p.count(&p.pushes)
 	return p.pushRes, p.err
 }
 func (p *ghProvider) PushOnly(context.Context, []int64) (readmodel.SendOnly, error) {
 	return readmodel.SendOnly{}, p.err
 }
 func (p *ghProvider) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
-	p.pulls++
+	p.count(&p.pulls)
 	return p.fetched, nil
 }
 

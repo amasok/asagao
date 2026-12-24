@@ -217,6 +217,7 @@ var (
 	tSideOverdue     = i18n.New("期限切れ %d", "%d overdue")
 	tSideHeadKeys    = i18n.New("見出しの上で効くキー", "Keys on a heading")
 	tSideAddSection  = i18n.New("次にセクションを足す", "add a section after it")
+	tSideAddTask     = i18n.New("ここにタスクを足す", "add a task here")
 	tSideRename      = i18n.New("名前を変える", "rename")
 	tSideMove        = i18n.New("j k で上下に動かす", "move it with j k")
 	tSideDeleteEmpty = i18n.New("消す (空のときだけ)", "delete (when it is empty)")

@@ -139,6 +139,7 @@ func newRoot(a *app) *cobra.Command {
 			}
 			cfg, err := a.wiring.LoadSettings()
 			if err != nil {
+				a.decideLang(cfg) // (what could be read of it: the error too is in the user's language)
 				if isWebCmd(cmd) {
 					return webRefused(tWebBadConfig, err.Error()) // off, exit code 2 (design.md 1 章の 1)
 				}
