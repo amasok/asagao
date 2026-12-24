@@ -2,15 +2,20 @@
 <html>
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
     <title>asagao</title>
+    <link rel="stylesheet" href="style.css" />
     <script type="module" src="panel.js"></script>
   </head>
-  <body>
-    <h1>asagao</h1>
-    <p id="status" role="status" data-msg="connecting"></p>
-    <p>
-      <button id="again" type="button" data-msg="again"></button>
-      <button id="reload" type="button" data-msg="reload" hidden></button>
-    </p>
+  <body class="panel">
+    <header>
+      <img src="icons/32.png" alt="" width="20" height="20" />
+      <h1>asagao</h1>
+      <button id="hide" type="button" class="bare" hidden></button>
+      <span id="status" role="status"></span>
+    </header>
+    <div id="notice" role="status"></div>
+    <main id="main"></main>
+    <footer id="foot"></footer>
   </body>
 </html>

@@ -62,5 +62,252 @@
   },
   "setupOpen": {
     "message": "Asana を開いて、ツールバーの asagao のアイコンを押す"
+  },
+  "hide": {
+    "message": "隠す"
+  },
+  "connectedShort": {
+    "message": "接続中"
+  },
+  "connectingShort": {
+    "message": "つないでいます…"
+  },
+  "loading": {
+    "message": "読み込んでいます…"
+  },
+  "local": {
+    "message": "ローカル"
+  },
+  "awaiting": {
+    "message": "返事待ち"
+  },
+  "ai": {
+    "message": "AI"
+  },
+  "you": {
+    "message": "あなた"
+  },
+  "done": {
+    "message": "済み"
+  },
+  "notDone": {
+    "message": "未完了"
+  },
+  "noName": {
+    "message": "(名前なし)"
+  },
+  "justNow": {
+    "message": "たった今"
+  },
+  "copy": {
+    "message": "写す"
+  },
+  "copied": {
+    "message": "写しました"
+  },
+  "copyFailed": {
+    "message": "写せませんでした"
+  },
+  "others": {
+    "message": "ほかに $N$ 件 (TUI で見られます)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "earlier": {
+    "message": "前に $N$ 件 (TUI で読めます)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "onThisComputer": {
+    "message": "この PC にだけあるもの"
+  },
+  "subtasks": {
+    "message": "サブタスク"
+  },
+  "subtaskCount": {
+    "message": "サブタスク $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "subtaskProgress": {
+    "message": "サブタスク $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "comments": {
+    "message": "会話"
+  },
+  "commentCount": {
+    "message": "会話 $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cut": {
+    "message": "長いので、ここまでです。続きは TUI で読めます"
+  },
+  "replyInTUI": {
+    "message": "返事は TUI で書けます"
+  },
+  "pullDraft": {
+    "message": "下書き"
+  },
+  "pullChanges": {
+    "message": "要修正"
+  },
+  "pullApproved": {
+    "message": "承認済み"
+  },
+  "pullInReview": {
+    "message": "レビュー中"
+  },
+  "pullOpen": {
+    "message": "オープン"
+  },
+  "pullMerged": {
+    "message": "マージ済み"
+  },
+  "pullClosed": {
+    "message": "クローズ"
+  },
+  "pullPending": {
+    "message": "まだ取っていません"
+  },
+  "pullMissing": {
+    "message": "見つかりません"
+  },
+  "ciFailed": {
+    "message": "CI 失敗"
+  },
+  "placedHere": {
+    "message": "このプロジェクトに置いた、ローカルのタスク"
+  },
+  "anchored": {
+    "message": "ローカルのものが付いたタスク"
+  },
+  "openInAsana": {
+    "message": "Asana でこのタスクを開く"
+  },
+  "notKept": {
+    "message": "Asana の中身は手元にありません"
+  },
+  "lastSync": {
+    "message": "最後の同期:"
+  },
+  "notUpdated": {
+    "message": "更新できませんでした"
+  },
+  "newerExtension": {
+    "message": "拡張を新しくできます。ターミナルで動かしてから、「読み込み直す」を押してください。"
+  },
+  "reloadExtension": {
+    "message": "Chrome が前の拡張を動かしています。「読み込み直す」を押してください。"
+  },
+  "runInTerminal": {
+    "message": "ターミナルで動かしてください。"
+  },
+  "runThenReload": {
+    "message": "ターミナルで動かしてから、「読み込み直す」を押してください。"
+  },
+  "unreachableTitle": {
+    "message": "この PC の asagao を呼べません"
+  },
+  "unreachableMore": {
+    "message": "Chromium などでは --browser も付けます。直らなければ、会社の決まりで止められていないか chrome://policy で確かめ、次のコマンドで調べてください。"
+  },
+  "oldAsagaoTitle": {
+    "message": "asagao が古いので、つなげません"
+  },
+  "oldAsagaoMore": {
+    "message": "ほかの入れ方をしたなら、その方法で新しくしてください。"
+  },
+  "oldExtensionTitle": {
+    "message": "拡張が古いので、つなげません"
+  },
+  "noStoreTitle": {
+    "message": "asagao は、まだ同期していません"
+  },
+  "noStoreText": {
+    "message": "ターミナルで asagao を起動して、Asana にログインしてください。"
+  },
+  "gettingStarted": {
+    "message": "はじめかたを読む"
+  },
+  "oldStoreTitle": {
+    "message": "手元のデータが前の版のままです"
+  },
+  "oldStoreText": {
+    "message": "ターミナルで asagao を 1 度起動してください。"
+  },
+  "badConfigTitle": {
+    "message": "asagao の設定ファイルに誤りがあります"
+  },
+  "badConfigText": {
+    "message": "次のコマンドで場所を見られます。"
+  },
+  "failedTitle": {
+    "message": "更新できませんでした"
+  },
+  "failedText": {
+    "message": "asagao から答えをもらえませんでした。しばらくすると、また試します。"
+  },
+  "notFoundTitle": {
+    "message": "見つかりません"
+  },
+  "back": {
+    "message": "← 戻る"
+  },
+  "noneTitle": {
+    "message": "Asana のタスクかプロジェクトを開いてください"
+  },
+  "absentTaskTitle": {
+    "message": "このタスクは、まだ手元にありません"
+  },
+  "absentTaskText": {
+    "message": "ターミナルで取ると、ローカルのものを付けられます。"
+  },
+  "absentProjectTitle": {
+    "message": "このプロジェクトは、まだ手元にありません"
+  },
+  "absentProjectText": {
+    "message": "TUI で開くと、手元に入ります。"
+  },
+  "nothingTitle": {
+    "message": "ローカルのものは、まだありません"
+  },
+  "nothingTask": {
+    "message": "ローカルのサブタスクと会話は、TUI で足せます。"
+  },
+  "nothingProject": {
+    "message": "ローカルのタスクは、TUI で置けます。"
+  },
+  "hiddenTitle": {
+    "message": "中身を隠しています"
+  },
+  "hiddenText": {
+    "message": "「もう一度出す」を押すまで、件数も出しません。"
+  },
+  "hideUnsaved": {
+    "message": "隠したことを残せませんでした。Chrome を起動し直すと、また出ます。"
+  },
+  "showFailed": {
+    "message": "もう一度出せませんでした。Chrome を起動し直してから、押してください。"
+  },
+  "show": {
+    "message": "もう一度出す"
   }
 }

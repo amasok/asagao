@@ -62,5 +62,252 @@
   },
   "setupOpen": {
     "message": "Open Asana, and press asagao's icon in the toolbar"
+  },
+  "hide": {
+    "message": "Hide"
+  },
+  "connectedShort": {
+    "message": "Connected"
+  },
+  "connectingShort": {
+    "message": "Connecting…"
+  },
+  "loading": {
+    "message": "Loading…"
+  },
+  "local": {
+    "message": "Local"
+  },
+  "awaiting": {
+    "message": "Awaiting reply"
+  },
+  "ai": {
+    "message": "AI"
+  },
+  "you": {
+    "message": "You"
+  },
+  "done": {
+    "message": "Done"
+  },
+  "notDone": {
+    "message": "Not done"
+  },
+  "noName": {
+    "message": "(no name)"
+  },
+  "justNow": {
+    "message": "just now"
+  },
+  "copy": {
+    "message": "Copy"
+  },
+  "copied": {
+    "message": "Copied"
+  },
+  "copyFailed": {
+    "message": "Not copied"
+  },
+  "others": {
+    "message": "$N$ more (see the TUI)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "earlier": {
+    "message": "$N$ earlier (read them in the TUI)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "onThisComputer": {
+    "message": "Only on this computer"
+  },
+  "subtasks": {
+    "message": "Subtasks"
+  },
+  "subtaskCount": {
+    "message": "Subtasks: $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "subtaskProgress": {
+    "message": "Subtasks: $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "comments": {
+    "message": "Conversation"
+  },
+  "commentCount": {
+    "message": "Comments: $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cut": {
+    "message": "Cut here, as it is long. Read the rest in the TUI"
+  },
+  "replyInTUI": {
+    "message": "Write your reply in the TUI"
+  },
+  "pullDraft": {
+    "message": "Draft"
+  },
+  "pullChanges": {
+    "message": "Changes requested"
+  },
+  "pullApproved": {
+    "message": "Approved"
+  },
+  "pullInReview": {
+    "message": "In review"
+  },
+  "pullOpen": {
+    "message": "Open"
+  },
+  "pullMerged": {
+    "message": "Merged"
+  },
+  "pullClosed": {
+    "message": "Closed"
+  },
+  "pullPending": {
+    "message": "Not fetched yet"
+  },
+  "pullMissing": {
+    "message": "Not found"
+  },
+  "ciFailed": {
+    "message": "CI failed"
+  },
+  "placedHere": {
+    "message": "Local tasks placed in this project"
+  },
+  "anchored": {
+    "message": "Tasks with something local"
+  },
+  "openInAsana": {
+    "message": "Open this task in Asana"
+  },
+  "notKept": {
+    "message": "What Asana has of it is not on this computer"
+  },
+  "lastSync": {
+    "message": "Last sync:"
+  },
+  "notUpdated": {
+    "message": "Could not update this"
+  },
+  "newerExtension": {
+    "message": "A newer extension is available. Run this in a terminal, then press Reload."
+  },
+  "reloadExtension": {
+    "message": "Chrome still runs the earlier extension. Press Reload."
+  },
+  "runInTerminal": {
+    "message": "Run this in a terminal."
+  },
+  "runThenReload": {
+    "message": "Run this in a terminal, then press Reload."
+  },
+  "unreachableTitle": {
+    "message": "The asagao on this computer cannot be reached"
+  },
+  "unreachableMore": {
+    "message": "For Chromium and others, add --browser. If that does not help, check chrome://policy to see whether your company blocks it, then run:"
+  },
+  "oldAsagaoTitle": {
+    "message": "This asagao is too old"
+  },
+  "oldAsagaoMore": {
+    "message": "If you installed it another way, upgrade it that way."
+  },
+  "oldExtensionTitle": {
+    "message": "This extension is too old"
+  },
+  "noStoreTitle": {
+    "message": "asagao has not synced yet"
+  },
+  "noStoreText": {
+    "message": "Start asagao in a terminal, and log in to Asana."
+  },
+  "gettingStarted": {
+    "message": "Read how to get started"
+  },
+  "oldStoreTitle": {
+    "message": "The local data is of an earlier version"
+  },
+  "oldStoreText": {
+    "message": "Start asagao in a terminal once."
+  },
+  "badConfigTitle": {
+    "message": "asagao's settings file has a mistake"
+  },
+  "badConfigText": {
+    "message": "This tells where."
+  },
+  "failedTitle": {
+    "message": "Could not read it"
+  },
+  "failedText": {
+    "message": "asagao did not answer. It is tried again in a while."
+  },
+  "notFoundTitle": {
+    "message": "Not found"
+  },
+  "back": {
+    "message": "← Back"
+  },
+  "noneTitle": {
+    "message": "Open a task or a project in Asana"
+  },
+  "absentTaskTitle": {
+    "message": "This task is not on this computer yet"
+  },
+  "absentTaskText": {
+    "message": "Get it in a terminal to put local things on it."
+  },
+  "absentProjectTitle": {
+    "message": "This project is not on this computer yet"
+  },
+  "absentProjectText": {
+    "message": "Open it in the TUI to bring it here."
+  },
+  "nothingTitle": {
+    "message": "Nothing local yet"
+  },
+  "nothingTask": {
+    "message": "Add local subtasks and comments in the TUI."
+  },
+  "nothingProject": {
+    "message": "Place local tasks here in the TUI."
+  },
+  "hiddenTitle": {
+    "message": "The contents are hidden"
+  },
+  "hiddenText": {
+    "message": "Nothing is shown, counts included, until you press Show again."
+  },
+  "hideUnsaved": {
+    "message": "This could not be saved: it is shown again after Chrome restarts."
+  },
+  "showFailed": {
+    "message": "It could not be shown. Restart Chrome, then press it again."
+  },
+  "show": {
+    "message": "Show again"
   }
 }

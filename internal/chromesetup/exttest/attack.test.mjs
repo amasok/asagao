@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { HostError, connect, once } from "../extension/host.js";
 import { connection } from "../extension/lib.js";
 import { start } from "../extension/pages.js";
-import { event, fakeChrome, fakeDocument, settled } from "./fakes.mjs";
+import { event, fakeBrowser, fakeChrome, fakeDocument, settled } from "./fakes.mjs";
 
 const file = (name) => readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8");
 const is = (code) => (e) => e instanceof HostError && e.code === code;
@@ -68,10 +68,12 @@ test("asagao cannot be started: the page says so, and asking again works once it
   const chrome = fakeChrome();
   const document = page();
   start(document, chrome);
+  await settled();
   chrome.ports[0].die(); // as Chrome does when there is no setting
   await settled();
   assert.equal(state(document), "unreachable");
   document.getElementById("again").click();
+  await settled();
   chrome.ports[1].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
   await settled();
   assert.equal(state(document), "connected");
@@ -81,7 +83,9 @@ test("an old port that ends after it was asked again says nothing", async () => 
   const chrome = fakeChrome();
   const document = page();
   start(document, chrome);
+  await settled();
   document.getElementById("again").click();
+  await settled();
   chrome.ports[1].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
   await settled();
   chrome.ports[0].onDisconnect.fire(chrome.ports[0]);
@@ -95,6 +99,7 @@ test("what asagao said before it ended by itself stays", async () => {
     const chrome = fakeChrome();
     const document = page();
     start(document, chrome);
+    await settled();
     chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: false, error: { code } });
     await settled();
     chrome.ports[0].die();
@@ -105,6 +110,7 @@ test("what asagao said before it ended by itself stays", async () => {
   const chrome = fakeChrome();
   const document = page();
   start(document, chrome);
+  await settled();
   chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
   chrome.ports[0].die();
   await settled();
@@ -112,30 +118,57 @@ test("what asagao said before it ended by itself stays", async () => {
 });
 
 test("every page has the elements its script looks for", () => {
-  for (const name of ["panel.html", "setup.html"]) {
+  for (const [name, script, ids] of [
+    ["panel.html", "panel.js", ["hide", "status", "notice", "main", "foot"]],
+    ["setup.html", "pages.js", ["status", "again", "reload"]],
+  ]) {
     const html = file(name);
-    assert.match(html, /<script type="module" src="panel\.js">/, name);
-    for (const id of ["status", "again", "reload"]) assert.ok(html.includes(`id="${id}"`), `${name} ${id}`);
+    assert.ok(html.includes(`<script type="module" src="${script}">`), name);
+    for (const id of ids) assert.ok(html.includes(`id="${id}"`), `${name} ${id}`);
     assert.doesNotMatch(html, /<script(?![^>]*src=)|\son\w+=|style=/, `${name}: what the CSP stops`);
   }
 });
 
 test("the service worker sets everything as it is read, and opens setup.html only when added", async () => {
-  const opened = [];
-  const behaviors = [];
-  const installed = event();
-  globalThis.chrome = {
-    sidePanel: { setPanelBehavior: (b) => behaviors.push(b) },
-    runtime: { onInstalled: installed, getURL: (p) => `chrome-extension://x/${p}` },
-    tabs: { create: (t) => opened.push(t) },
-  };
+  const did = [];
+  const note = (name) => async (x) => void did.push([name, x]);
+  const chrome = fakeBrowser().open();
+  Object.assign(chrome.runtime, { onInstalled: event(), getURL: (p) => `chrome-extension://x/${p}` });
+  chrome.tabs.create = note("open");
+  chrome.sidePanel = { setPanelBehavior: note("behavior") };
+  chrome.action = { setBadgeText: () => Promise.reject(new Error("fails")), setTitle: note("title") };
+  chrome.alarms = { clearAll: note("alarms") };
+  chrome.storage.session.data.turn = { replies: 1 };
+  globalThis.chrome = chrome;
   try {
     await import("../extension/sw.js");
-    assert.deepEqual(behaviors, [{ openPanelOnActionClick: true }]);
-    for (const reason of ["update", "chrome_update", "shared_module_update"]) installed.fire({ reason });
-    assert.deepEqual(opened, []);
-    installed.fire({ reason: "install" });
-    assert.deepEqual(opened, [{ url: "chrome-extension://x/setup.html" }]);
+    assert.deepEqual(did.splice(0), [["behavior", { openPanelOnActionClick: true }]]);
+    for (const reason of ["update", "chrome_update", "shared_module_update"]) chrome.runtime.onInstalled.fire({ reason });
+    assert.deepEqual(did, []);
+    chrome.runtime.onInstalled.fire({ reason: "install" });
+    assert.deepEqual(did.splice(0), [["open", { url: "chrome-extension://x/setup.html" }]]);
+
+    // which files it runs
+    const answers = [];
+    for (const m of [{ type: "build" }, { type: "hide" }, null, "build"]) chrome.runtime.onMessage.fire(m, {}, (a) => answers.push(a));
+    assert.deepEqual(answers, ["dev"]);
+    await settled();
+    did.length = 0;
+
+    // hidden, by the storage and by a panel that could not write it: all is cleared, even
+    // when one of them fails
+    const cleared = [["title", { title: "actionTitle" }], ["alarms", undefined]];
+    await chrome.storage.local.set({ hidden: true });
+    await settled();
+    assert.deepEqual(did.splice(0), cleared);
+    assert.deepEqual(chrome.storage.session.data, {});
+    chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, {}, () => {});
+    await settled();
+    assert.deepEqual(did.splice(0), cleared);
+    await chrome.storage.local.set({ hidden: false });
+    await settled();
+    assert.deepEqual(did, []);
+    assert.equal(chrome.ports.length, 0);
   } finally {
     delete globalThis.chrome;
   }
