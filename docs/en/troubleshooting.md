@@ -66,6 +66,16 @@ asagao tells you when the URLs in the task's PR field (a custom field in Asana) 
 
 When it says there is no `[agent]` (`No [agent] is set`), write `command` or `exchange_dir` under `[agent]` in the config file ([Settings](agents.md#settings)). Timeouts and stopping are in [Stopping](agents.md#stopping). The settings are read at startup: restart asagao after changing them.
 
+## The Chrome extension
+
+### The panel does not connect to asagao, or the extension cannot be loaded
+
+`asagao chrome status` says what is wrong and how to put it right. After an upgrade, run `asagao chrome install` again and press "Reload" in the panel. A company's Chrome may stop it by policy: what to look for in `chrome://policy` is in [When your company's Chrome does not allow it](chrome.md#when-your-companys-chrome-does-not-allow-it).
+
+### "Get this task" fails
+
+`ASANA_TOKEN` and `HTTPS_PROXY` of your shell usually do not reach the asagao Chrome starts. Run the `asagao task show <gid>` in the panel in a terminal ([Getting a task that is not synced yet](chrome.md#getting-a-task-that-is-not-synced-yet)).
+
 ## The record of the writes
 
 ### The audit log cannot be written

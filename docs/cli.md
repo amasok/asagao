@@ -324,6 +324,9 @@ $ asagao task list --where github --project amasok/1
 | `keys` | キー設定（`config.toml` の `[keys]`）で使える操作名の一覧。設定したキーがほかの操作と重なっていれば注意を出す（[見た目とキーの設定](tui.md#見た目とキーの設定)） |
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
+| `chrome install [--browser <ブラウザ>]` | Chrome の拡張から asagao を呼べるようにし、拡張のファイルを書き出す（[Chrome の拡張](chrome.md)）。`--browser` は `chrome`（既定）・`chromium`・`chrome-for-testing`。asagao を新しくしたあとにも動かす。macOS と Linux だけ |
+| `chrome uninstall [--browser <ブラウザ>]` | 呼べないようにし、`install` が書いたファイルを消す（ほかのブラウザがまだ使うなら、拡張のファイルは残す）。拡張そのものは `chrome://extensions` で外す |
+| `chrome status [--browser <ブラウザ>]` | 拡張から呼べるかを調べ、直し方を出す。何も変えない |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
 | `quit [--lane <レーン> \| --to <pid>]` | 動いている TUI を、書きかけが無いときだけ終わらせる（[`asagao quit`](#asagao-quit)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |

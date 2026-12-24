@@ -13,6 +13,7 @@ The Japanese pages are the originals; these are translations kept in step with t
 - [TUI](tui.md): the screens, marks and colors, keys (the space menu), quick add, the editor, images, themes and key settings
 - [CLI](cli.md): the commands and filters, git integration, calling the API directly. `asagao <command> --help` covers the same in English.
 - [asagao web](web.md): approve AI's writes in the browser with a passkey (Touch ID), `web open`, from a dashboard
+- [The Chrome extension](chrome.md): a side panel beside Asana with the local tasks and conversations, and what awaits your reply, an answer or your approval. How to install it, hide it, and what to do when your company's Chrome does not allow it
 
 ## For AI agents
 

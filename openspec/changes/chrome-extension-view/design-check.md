@@ -13,7 +13,7 @@
 | 確かめたこと | 結果 |
 |---|---|
 | `key` から計算した ID と、Chrome の出す ID | 同じ |
-| CSP の `default-src 'none'`、`externally_connectable` の `{"ids": []}` | 受け付ける。manifest の警告も無い |
+| CSP の `default-src 'none'`、`externally_connectable` の `{"ids": []}` | 受け付ける。`externally_connectable` には「どこからもつながらない」という注意が `chrome://extensions` に付くが、そのまま動く (段 7 で見た) |
 | macOS で受け口に渡る引数と環境 | 引数は origin の 1 つだけ。`PATH` は `/usr/bin:/bin:/usr/sbin:/sbin` で、`/opt/homebrew/bin` は無い |
 | ポートを切ったとき・`sendNativeMessage` の答えのあと | 標準入力がすぐ閉じ、signal は来ない。閉じても動き続けていると、2 秒ほどで強制終了 (SIGKILL) される。今の受け口は、閉じたらすぐ終わる |
 | 設定ファイルをどこから読むか (macOS) | プロフィールのフォルダの下の `NativeMessagingHosts/`。`--user-data-dir` を付けると、そのフォルダの下だけを読む。**Chrome for Testing は `Google/Chrome for Testing/` で、公式の文書の `Google/ChromeForTesting/` からは読まない** (片方ずつ置いて確かめた)。`install` を読むほうに合わせた |
@@ -29,6 +29,16 @@
 **`poll` の重さ** (作り物の store、700 KB): パネルのつなぎっぱなしでは、初めの 1 回が 38 ミリ秒、あとは 1 ミリ秒未満。service worker の `sendNativeMessage` は 1 回 24 ミリ秒 (20 回の真ん中)。1 回だけのプロセスの CPU は 27 ミリ秒 (30 回の真ん中、いちばん長くて 50 ミリ秒) で、100 ミリ秒より小さいので、間隔は 1 分のままにする。
 
 大きな作り物の store (690 MB: タスク 5 万、コメント 10 万、ローカルのコメント 1 万、返事待ち約 1,700、終わった頼みごと 2,000) でも、1 回だけのプロセスの CPU は 73 ミリ秒 (30 回の真ん中、いちばん長くて 75 ミリ秒) で、100 ミリ秒より小さい。パネルを閉じたまま CLI でコメントを書くと、1 分以内にアイコンの数が変わった。
+
+### 通しの確認 (段 7)
+
+同じやり方 (一時の `HOME`、作り物の store、`install --browser chrome-for-testing` が書いたスクリプトをそのまま使う) で、入れる → 見る → 1 件取る → 答えを読む → 隠す → 起動し直す → `install` し直して読み込み直す → 外す、を通した。1 件取るところは、`pull_task` にだけ決まった答えを返す代わりの受け口を使った。
+
+- 答えを読むと一覧・見出し・アイコンの数が 1 減り、store の「見た」時刻は付かない。
+- 「開く」: Asana のタブならそのタブが移り、もうそのタスクなら読み込み直さず、ほかのサイトなら新しいタブで開いて前のページは残る。
+- 隠すと受け口のプロセスが終わり、数とアラームが消え、Chrome を起動し直しても隠れたまま。
+- 拡張のファイルが古いと、中身の上に案内が出て、`install` と「読み込み直す」で消える。
+- `uninstall` のあと、Chrome に残った拡張のパネルは `ERR_FILE_NOT_FOUND` になる。`chrome://extensions` で外すよう、コマンドと文書に書いてある。
 
 ### まだ確かめていないこと
 

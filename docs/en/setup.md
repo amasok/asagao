@@ -317,6 +317,8 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 | Changes not sent yet from before a reset | `~/.local/share/asagao/backups/reset-<date and time>-….json` (one for each reset) |
 | The record of the writes | Where `[audit] file` says ([Record the writes](#record-the-writes-optional); e.g. `~/.local/state/asagao/audit.jsonl`, permissions 600, appended to) |
 | The local store from before a migration | `~/.local/share/asagao/backups/store-v<version>-<UTC date and time>.db` (permissions 600; the newest 3 are kept). Used in "Going back to an earlier version after updating" below |
+| The Chrome extension | `~/.local/share/asagao/chrome/` (permissions 700): the extension's files (`extension/`) and the script Chrome starts (`host`), written by `asagao chrome install` and deleted by `asagao chrome uninstall` ([The Chrome extension](chrome.md)) |
+| The setting that lets Chrome call asagao | `NativeMessagingHosts/io.github.amasok.asagao.json` (permissions 600) in Chrome's folder: `~/Library/Application Support/Google/Chrome/` on macOS, `~/.config/google-chrome/` on Linux |
 
 ## Going back to an earlier version after updating
 

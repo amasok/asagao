@@ -1,6 +1,6 @@
 # asagao の文書
 
-English: [en/README.md](en/README.md) (getting started, TUI, CLI, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting)
+English: [en/README.md](en/README.md) (getting started, TUI, CLI, the Chrome extension, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting)
 
 最初の 1 回の通し方 → 入り口ごと → しくみと機能 → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
 
@@ -14,6 +14,7 @@ English: [en/README.md](en/README.md) (getting started, TUI, CLI, setup, sync, l
 - [コマンド (CLI)](cli.md): コマンドの一覧と絞り込み、git 連携、API を直接呼ぶ
 - [MCP サーバー](mcp.md): ツールとプロンプト、ローカルのタスク、instructions の全文、許可の設定、添付できるフォルダ、Docker Sandboxes（sbx）
 - [asagao web](web.md): AI の書き込みの承認をブラウザで passkey（Touch ID）でする、`web open`、ダッシュボードから
+- [Chrome の拡張](chrome.md): Asana の横のサイドパネルで、ローカルのタスク・会話と、返事待ち・答え・承認待ちを見る。入れ方、隠す、会社の Chrome で使えないとき
 - [AI エージェントから使う](agents.md): `.asana.json`、`--dry-run`、作業メモにローカルのタスクを使う、追記と確認札、人の名前を伏せる、`[agent]` に聞く、CLAUDE.md に貼るブロック
 
 ## しくみと機能
