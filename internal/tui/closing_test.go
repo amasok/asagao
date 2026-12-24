@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 // Ending asagao from outside (closing.go; openspec tui-quit design-state.md 4 章).
@@ -43,10 +44,9 @@ func (q *quitting) Answer(why string) { q.why = why }
 // loop runs a Closing as the program does: every command in a goroutine, the messages one
 // at a time (here, when the test says so).
 type loop struct {
-	t     *testing.T
-	c     *Closing
-	msgs  chan tea.Msg
-	looks int // the deskTicks handled
+	t    *testing.T
+	c    *Closing
+	msgs chan tea.Msg
 }
 
 // closingLoop is a loop over m, begun. m may have run before: what it does is counted from
@@ -80,28 +80,39 @@ func (l *loop) start(cmd tea.Cmd) {
 // send hands msg over, and starts what comes of it.
 func (l *loop) send(msg tea.Msg) {
 	l.t.Helper()
-	if d, ok := msg.(doneMsg); ok {
-		if _, look := d.msg.(deskTickMsg); look {
-			l.looks++
-		}
-	}
 	_, cmd := l.c.Update(msg)
 	l.start(cmd)
 }
 
-// until hands the messages over until ok.
+// until hands the messages over until ok. It looks again and again: the count moves without
+// a message too, and nothing tells.
 func (l *loop) until(what string, ok func() bool) {
 	l.t.Helper()
-	deadline := time.After(20 * time.Second)
-	for !ok() {
-		select {
-		case msg := <-l.msgs:
-			l.send(msg)
-		case <-time.After(5 * time.Millisecond): // (the count moves without a message too)
-		case <-deadline:
-			l.t.Fatalf("never %s: %s (status %q)", what, l.c.Activity(), l.c.m.status)
+	came := false
+	defer func() {
+		if !came {
+			l.t.Logf("not %s: %s (status %q)", what, l.c.Activity(), l.c.m.status)
 		}
-	}
+	}()
+	poll.Until(l.t, what, func() bool {
+		for !ok() {
+			select {
+			case msg := <-l.msgs:
+				l.send(msg)
+			default:
+				return false
+			}
+		}
+		came = true
+		return true
+	})
+}
+
+// untilIdle waits until the real program of c is idle: its own goroutines move the count,
+// and it tells nobody.
+func untilIdle(t *testing.T, c *Closing) {
+	t.Helper()
+	poll.Until(t, "the program is idle", func() bool { return c.Activity() == ActivityIdle })
 }
 
 func (l *loop) untilActivity(want string) {
@@ -123,6 +134,15 @@ func (l *loop) ask() string {
 		}
 	}
 	return q.why
+}
+
+// askSettled asks until it is not busy, and gives why not: what a background command brought
+// (a look, the detail of the task under the cursor) counts until it was handled, and may come
+// at any moment, just after the TUI was idle too.
+func (l *loop) askSettled() (why string) {
+	l.t.Helper()
+	l.until("not busy", func() bool { why = l.ask(); return why != QuitBusy })
+	return why
 }
 
 // --- the count ---
@@ -358,7 +378,7 @@ func TestClosingWaitsForAWrite(t *testing.T) {
 		l.send(msg)
 		if !fails {
 			l.untilActivity(ActivityIdle)
-			if why := l.ask(); why != "" {
+			if why := l.askSettled(); why != "" {
 				t.Errorf("after it: %q", why)
 			}
 			continue
@@ -374,7 +394,7 @@ func TestClosingWaitsForAWrite(t *testing.T) {
 		l.send(keyMsg("j"))
 		l.untilActivity(ActivityIdle)
 		c.add(time.Minute)
-		if why := l.ask(); why != "" {
+		if why := l.askSettled(); why != "" {
 			t.Errorf("after a key: %q", why)
 		}
 	}
@@ -423,8 +443,9 @@ func (p *gatedPort) RunWith(_ context.Context, o readmodel.SyncOptions) (res rea
 func syncingLoop(t *testing.T, p *gatedPort) *loop {
 	t.Helper()
 	now := testNow
-	d := onStore(viewsStore(t), Deps{Now: func() time.Time { return now }, DeskPoll: 100 * time.Millisecond,
-		Remote: connecting(func(context.Context) (app.AsanaPort, error) { return p, nil })})
+	d := onStore(viewsStore(t), Deps{Now: func() time.Time { return now },
+		DeskPoll: time.Hour, // (the tests send the looks)
+		Remote:   connecting(func(context.Context) (app.AsanaPort, error) { return p, nil })})
 	d.App = d.App.WithDesk(desk.ByTUI, t.TempDir())
 	l := closingLoop(t, New(context.Background(), d))
 	l.start(l.c.Init())
@@ -471,13 +492,12 @@ func TestClosingIdleWhileSyncing(t *testing.T) {
 		}
 		l.reached(p, "fetching")
 		l.untilActivity(ActivityIdle)
-		// ten looks, each handled whole
+		// ten looks, each handled whole; the next one is waited for all the time
 		for range 10 {
-			before := l.looks
-			l.until("a look", func() bool { return l.looks > before })
+			l.send(deskTickMsg{})
 			l.untilActivity(ActivityIdle)
 		}
-		if why := l.ask(); why != "" {
+		if why := l.askSettled(); why != "" {
 			t.Errorf("fetching: %q", why)
 		}
 		close(p.on)
@@ -491,7 +511,7 @@ func TestClosingShutsTheGate(t *testing.T) {
 	l := syncingLoop(t, p)
 	l.reached(p, "connecting")
 	l.untilActivity(ActivityIdle)
-	if why := l.ask(); why != "" {
+	if why := l.askSettled(); why != "" {
 		t.Fatalf("not ended: %q", why)
 	}
 	close(p.on)
@@ -579,11 +599,11 @@ func TestQuitAfterInput(t *testing.T) {
 		do(l)
 		l.untilActivity(ActivityIdle)
 		c.add(1900 * time.Millisecond)
-		if why := l.ask(); why != QuitRecentInput {
+		if why := l.askSettled(); why != QuitRecentInput {
 			t.Errorf("%s, 1.9 seconds: %q", name, why)
 		}
 		c.add(100 * time.Millisecond)
-		if why := l.ask(); why != "" {
+		if why := l.askSettled(); why != "" {
 			t.Errorf("%s, 2 seconds: %q", name, why)
 		}
 	}
@@ -639,13 +659,7 @@ func TestQuitEndsTheProgram(t *testing.T) {
 		p := tea.NewProgram(c, tea.WithInput(in), tea.WithOutput(io.Discard), tea.WithoutSignalHandler(), tea.WithWindowSize(100, 30))
 		done := make(chan error, 1)
 		go func() { _, err := p.Run(); done <- err }()
-		deadline := time.Now().Add(20 * time.Second)
-		for c.Activity() != ActivityIdle {
-			if time.Now().After(deadline) {
-				t.Fatalf("never idle: %q", c.Activity())
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
+		untilIdle(t, c)
 		if outside {
 			p.Send(QuitAsked(&quitting{}))
 		} else {

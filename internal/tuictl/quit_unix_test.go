@@ -5,6 +5,7 @@ package tuictl
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,7 +19,10 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 // Asking a TUI to end over its socket (quit_unix.go; openspec tui-quit design.md 6 章).
@@ -49,6 +53,12 @@ func listenQuit(t *testing.T, dir string, in Info, activity string, quit func(*Q
 	return l
 }
 
+// quitOnly is a TUI that takes quits (askQuit) without a socket, for a bubble of synctest.
+func quitOnly(activity string, quit func(*QuitAsk)) *Listener {
+	return &Listener{o: Options{Activity: func() string { return activity }, Quit: quit},
+		quitting: make(chan struct{}, 1), quit: make(chan struct{})}
+}
+
 func quitLine(until time.Duration) []byte {
 	return encode(Request{V: 1, Op: OpQuit, Until: time.Now().Add(until).UnixMilli()})
 }
@@ -70,10 +80,10 @@ func TestStatusAndQuitOverTheSocket(t *testing.T) {
 	}
 	// not counted as opens, however many
 	for range MaxOpensPerMinute + 5 {
-		taken(l)
+		taken(t, l)
 		raw(t, l.Path(), quitLine(time.Second))
 	}
-	taken(l)
+	taken(t, l)
 	r := Running{Path: l.Path(), Info: testInfo("")}
 	if k := Send(r, openReq()); k != KindOpened {
 		t.Errorf("open after the quits: %s", k)
@@ -101,17 +111,22 @@ func TestQuitOffIsNotHandedOver(t *testing.T) {
 // A TUI that does not take the request in time never ends for it, and the reason is what it
 // said it was doing last.
 func TestQuitLateIsNeverClaimed(t *testing.T) {
-	setVar(t, &QueueWait, 100*time.Millisecond)
-	for activity, reason := range map[string]string{ActivityWriting: ReasonWriting, ActivityIdle: ReasonNotAnswering, "": ReasonNotAnswering} {
-		asks := make(chan *QuitAsk, 1)
-		l := listenQuit(t, shortDir(t), testInfo(""), activity, func(q *QuitAsk) { asks <- q })
-		if out := Quit(Running{Path: l.Path(), Info: testInfo("")}); out.State != StateKept || out.Reason != reason {
-			t.Errorf("%q: %+v", activity, out)
+	synctest.Test(t, func(t *testing.T) {
+		for activity, reason := range map[string]string{ActivityWriting: ReasonWriting, ActivityIdle: ReasonNotAnswering, "": ReasonNotAnswering} {
+			asks := make(chan *QuitAsk, 1)
+			l := quitOnly(activity, func(q *QuitAsk) { asks <- q })
+			start := time.Now()
+			if state, why := l.askQuit(start.Add(QuitFuture)); state != StateKept || why != reason {
+				t.Errorf("%q: %s %s", activity, state, why)
+			}
+			if d := time.Since(start); d != QueueWait {
+				t.Errorf("%q: answered after %v", activity, d)
+			}
+			if (<-asks).Claim() {
+				t.Errorf("%q: claimed after the answer", activity)
+			}
 		}
-		if (<-asks).Claim() {
-			t.Errorf("%q: claimed after the answer", activity)
-		}
-	}
+	})
 }
 
 // While the TUI's loop stops, requests do not pile up; an open does not take their place,
@@ -138,12 +153,9 @@ func TestQuitWhileTheLoopStops(t *testing.T) {
 	if handed.Load() != 1 {
 		t.Errorf("handed %d", handed.Load())
 	}
-	for i := 0; runtime.NumGoroutine() > before+3; i++ {
-		if i > 100 {
-			t.Fatalf("%d goroutines, %d before", runtime.NumGoroutine(), before)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	poll.Until(t, fmt.Sprintf("as many goroutines as before (%d), or 3 more", before), func() bool {
+		return runtime.NumGoroutine() <= before+3
+	})
 	close(block)
 	if last.Load().Claim() {
 		t.Error("claimed when the loop went on")
@@ -174,10 +186,8 @@ func TestQuitAndOpenAtOnce(t *testing.T) {
 			t.Errorf("open: %s", k)
 		}
 		wg.Wait()
-		for len(l.conns) > 0 { // (an answer's slot is free a moment later)
-			time.Sleep(time.Millisecond)
-		}
-		taken(l)
+		poll.Until(t, "the slots of the answers are free", func() bool { return len(l.conns) == 0 })
+		taken(t, l)
 		l.mu.Lock()
 		l.opens = nil // (not the limit of opens)
 		l.mu.Unlock()
@@ -186,84 +196,96 @@ func TestQuitAndOpenAtOnce(t *testing.T) {
 
 // Timing out and claiming at the same moment: closing when it was claimed, and only then.
 func TestQuitClaimAgainstTheTimeout(t *testing.T) {
-	setVar(t, &QueueWait, time.Millisecond)
 	setVar(t, &QuitEvery, 0)
-	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
-		time.Sleep(QueueWait)
-		q.Claim()
-	})
-	for i := range 1000 {
-		state, _ := l.askQuit(time.Now().Add(time.Second))
-		taken(l)
-		l.quitMu.Lock()
-		how, _ := l.asking.result()
-		l.asking = nil // (else the next is told that the TUI ends already)
-		l.quitMu.Unlock()
-		if (how == askTaken) != (state == StateClosing) {
-			t.Fatalf("%d: ended as %d, answered %s", i, how, state)
+	synctest.Test(t, func(t *testing.T) {
+		l := quitOnly(ActivityIdle, func(q *QuitAsk) {
+			time.Sleep(QueueWait) // (by the bubble's clock: the timeout is at the same time)
+			q.Claim()
+		})
+		claimed := 0
+		for i := range 1000 {
+			state, _ := l.askQuit(time.Now().Add(QuitFuture))
+			synctest.Wait()
+			l.quitMu.Lock()
+			how, _ := l.asking.result()
+			l.asking = nil // (else the next is told that the TUI ends already)
+			l.quitMu.Unlock()
+			if (how == askTaken) != (state == StateClosing) {
+				t.Fatalf("%d: ended as %d, answered %s", i, how, state)
+			}
+			if how == askTaken {
+				claimed++
+			}
 		}
-	}
+		t.Logf("claimed %d times", claimed)
+	})
 }
 
 // Asking without end: the TUI is handed QuitBurst, then one every QuitEvery, and whoever
 // asks meanwhile still gets the TUI's own answer in time.
 func TestQuitWithoutEnd(t *testing.T) {
-	setVar(t, &QuitEvery, 50*time.Millisecond)
-	var handed atomic.Int32
-	var idle atomic.Bool
-	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
-		handed.Add(1)
-		if !idle.Load() {
-			q.Answer(ReasonBusy)
-			return
-		}
-		q.Claim()
-	})
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	for _, until := range []time.Duration{time.Millisecond, time.Second} { // (one gives up at once each time)
-		wg.Go(func() {
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-					l.askQuit(time.Now().Add(until))
-				}
+	synctest.Test(t, func(t *testing.T) {
+		var handed atomic.Int32
+		var idle atomic.Bool
+		l := quitOnly(ActivityIdle, func(q *QuitAsk) {
+			handed.Add(1)
+			if !idle.Load() {
+				q.Answer(ReasonBusy)
+				return
 			}
+			q.Claim()
 		})
-	}
-	start := time.Now()
-	time.Sleep(300 * time.Millisecond)
-	for range 5 {
-		if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateKept || why != ReasonBusy {
-			t.Errorf("among the others: %s %s", state, why)
+		stop := make(chan struct{})
+		var wg sync.WaitGroup
+		for _, until := range []time.Duration{time.Millisecond, time.Second} { // (one gives up at once each time)
+			wg.Go(func() {
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						l.askQuit(time.Now().Add(until))
+					}
+				}
+			})
 		}
-	}
-	n, most := int(handed.Load()), QuitBurst+1+int(time.Since(start)/QuitEvery)
-	if n < QuitBurst || n > most {
-		t.Errorf("handed %d, want %d to %d", n, QuitBurst, most)
-	}
-	idle.Store(true)
-	if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateClosing {
-		t.Errorf("kept out: %s %s", state, why)
-	}
-	close(stop)
-	wg.Wait()
+		start := time.Now()
+		time.Sleep(6 * QuitEvery)
+		for range 5 {
+			if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateKept || why != ReasonBusy {
+				t.Errorf("among the others: %s %s", state, why)
+			}
+		}
+		n, most := int(handed.Load()), QuitBurst+1+int(time.Since(start)/QuitEvery)
+		if n < QuitBurst || n > most {
+			t.Errorf("handed %d, want %d to %d", n, QuitBurst, most)
+		}
+		idle.Store(true)
+		if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateClosing {
+			t.Errorf("kept out: %s %s", state, why)
+		}
+		close(stop)
+		wg.Wait()
+	})
 }
 
 // What asagao quit does with a busy TUI, a few times over, is not slowed down.
 func TestQuitBurstIsNotSlowed(t *testing.T) {
-	setVar(t, &QuitEvery, time.Minute)
-	l := listenQuit(t, shortDir(t), testInfo(""), ActivityBusy, func(q *QuitAsk) { q.Answer(ReasonBusy) })
-	for i := range QuitBurst {
-		if _, why := l.askQuit(time.Now().Add(time.Second)); why != ReasonBusy {
-			t.Fatalf("%d: %s", i, why)
+	synctest.Test(t, func(t *testing.T) {
+		l := quitOnly(ActivityBusy, func(q *QuitAsk) { q.Answer(ReasonBusy) })
+		start := time.Now()
+		for i := range QuitBurst {
+			if _, why := l.askQuit(time.Now().Add(time.Second)); why != ReasonBusy {
+				t.Fatalf("%d: %s", i, why)
+			}
 		}
-	}
-	if _, why := l.askQuit(time.Now().Add(50 * time.Millisecond)); why != ReasonNotAnswering {
-		t.Errorf("past the burst: %s", why)
-	}
+		if d := time.Since(start); d != 0 {
+			t.Errorf("the burst took %v", d)
+		}
+		if _, why := l.askQuit(time.Now().Add(QuitEvery - time.Millisecond)); why != ReasonNotAnswering {
+			t.Errorf("past the burst: %s", why)
+		}
+	})
 }
 
 // Two callers at once: the TUI is asked once, and both are told that it ended.
@@ -276,17 +298,11 @@ func TestQuitTwoAtOnce(t *testing.T) {
 	go quit()
 	q := <-asks
 	go quit()
-	for wait := time.Now().Add(time.Second); ; time.Sleep(time.Millisecond) {
+	poll.Until(t, "the second waits for the same request", func() bool {
 		q.mu.Lock()
-		n := q.waiting
-		q.mu.Unlock()
-		if n == 2 {
-			break
-		}
-		if time.Now().After(wait) {
-			t.Fatal("the second does not wait for the same request")
-		}
-	}
+		defer q.mu.Unlock()
+		return q.waiting == 2
+	})
 	if !q.Claim() {
 		t.Fatal("not claimed")
 	}
@@ -311,39 +327,42 @@ func TestQuitTwoAtOnce(t *testing.T) {
 // The TUI decided to end, and takes longer than QueueWait for it: whoever asks meanwhile is
 // told that it ends, not that it does not answer.
 func TestQuitWhileTheTUIEndsSlowly(t *testing.T) {
-	setVar(t, &QueueWait, 50*time.Millisecond)
-	var claimed atomic.Bool
-	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
-		if claimed.CompareAndSwap(false, true) && !q.Claim() {
-			t.Error("not claimed")
+	synctest.Test(t, func(t *testing.T) {
+		var claimed atomic.Bool
+		l := quitOnly(ActivityIdle, func(q *QuitAsk) {
+			if claimed.CompareAndSwap(false, true) && !q.Claim() {
+				t.Error("not claimed")
+			}
+		})
+		for i := range 3 {
+			if state, why := l.askQuit(time.Now().Add(QuitFuture)); state != StateClosing {
+				t.Errorf("%d: %s %s", i, state, why)
+			}
 		}
 	})
-	for i := range 3 {
-		if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateClosing {
-			t.Errorf("%d: %s %s", i, state, why)
-		}
-	}
 }
 
 // One of two callers gives up: it is told that it was not answered, the other that the TUI ends.
 func TestQuitOneOfTwoGivesUp(t *testing.T) {
-	asks := make(chan *QuitAsk, 1)
-	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { asks <- q })
-	other := make(chan string, 1)
-	go func() {
-		state, _ := l.askQuit(time.Now().Add(QueueWait))
-		other <- state
-	}()
-	q := <-asks
-	if state, why := l.askQuit(time.Now().Add(20 * time.Millisecond)); state != StateKept || why != ReasonNotAnswering {
-		t.Errorf("the one that gave up: %s %s", state, why)
-	}
-	if !q.Claim() {
-		t.Error("not claimed for the other")
-	}
-	if state := <-other; state != StateClosing {
-		t.Errorf("the other: %s", state)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		asks := make(chan *QuitAsk, 1)
+		l := quitOnly(ActivityIdle, func(q *QuitAsk) { asks <- q })
+		other := make(chan string, 1)
+		go func() {
+			state, _ := l.askQuit(time.Now().Add(QueueWait))
+			other <- state
+		}()
+		q := <-asks
+		if state, why := l.askQuit(time.Now().Add(20 * time.Millisecond)); state != StateKept || why != ReasonNotAnswering {
+			t.Errorf("the one that gave up: %s %s", state, why)
+		}
+		if !q.Claim() {
+			t.Error("not claimed for the other")
+		}
+		if state := <-other; state != StateClosing {
+			t.Errorf("the other: %s", state)
+		}
+	})
 }
 
 func TestStatusLooksAtTheTUISoOften(t *testing.T) {
@@ -587,10 +606,9 @@ func TestListQuitAnothersPID(t *testing.T) {
 }
 
 // taken waits until the request handed last has left its place for the next.
-func taken(l *Listener) {
-	for len(l.quitting) > 0 {
-		time.Sleep(time.Millisecond)
-	}
+func taken(t *testing.T, l *Listener) {
+	t.Helper()
+	poll.Until(t, "the place of the quit is free", func() bool { return len(l.quitting) == 0 })
 }
 
 func TestListQuitMoreThanItReads(t *testing.T) {
@@ -608,9 +626,9 @@ func TestListQuitMoreThanItReads(t *testing.T) {
 // quitChild is a TUI's process that the tests ask to end.
 type quitChild struct {
 	Dir, Name string
-	Delay     time.Duration // between closing and its end
-	Never     bool          // it does not end
-	Fall      bool          // it claims, and is killed at once
+	Held      bool // after closing, it ends only once its standard input does (stillRuns)
+	Never     bool // it does not end (but with the test's process: its standard input does then)
+	Fall      bool // it is killed instead of ending by itself
 }
 
 const quitChildEnv = "ASAGAO_TEST_QUIT_CHILD"
@@ -640,27 +658,54 @@ func TestQuitHelperProcess(t *testing.T) {
 	}
 	fmt.Println("ready")
 	<-claimed
+	in := bufio.NewReader(os.Stdin)
 	if c.Never {
-		time.Sleep(time.Minute)
+		_, _ = io.Copy(io.Discard, in)
 	}
 	l.Close()
-	for end := time.Now().Add(c.Delay); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for c.Held {
+		if _, err := in.ReadString('\n'); err != nil {
+			break
+		}
 		runtime.GC() // (the connection answered closing must not be collected)
+		fmt.Println("here")
 	}
 	if c.Fall {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
-		time.Sleep(time.Minute)
+		select {}
 	}
 	lock.Release()
 	os.Exit(0)
 }
 
+// runningChild is a quitChild's process, with its standard input and output.
+type runningChild struct {
+	*exec.Cmd
+	in  io.WriteCloser
+	out *bufio.Reader
+}
+
+// stillRuns waits until a Held child, answered closing, says that it still runs.
+func (c *runningChild) stillRuns(t *testing.T) {
+	t.Helper()
+	if _, err := io.WriteString(c.in, "?\n"); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := c.out.ReadString('\n'); err != nil || line != "here\n" {
+		t.Fatalf("the child said %q %v", line, err)
+	}
+}
+
 // startQuitChild starts c, ready to be asked. It is killed when the test ends.
-func startQuitChild(t *testing.T, c quitChild) *exec.Cmd {
+func startQuitChild(t *testing.T, c quitChild) *runningChild {
 	t.Helper()
 	b, _ := json.Marshal(c)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestQuitHelperProcess$", "-test.count=1")
 	cmd.Env = append(os.Environ(), quitChildEnv+"="+string(b))
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -669,24 +714,38 @@ func startQuitChild(t *testing.T, c quitChild) *exec.Cmd {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "ready\n" {
+	child := &runningChild{Cmd: cmd, in: in, out: bufio.NewReader(out)}
+	if line, err := child.out.ReadString('\n'); err != nil || line != "ready\n" {
 		t.Fatalf("the child said %q %v", line, err)
 	}
-	return cmd
+	return child
 }
 
 func TestQuitReturnsOnceTheProcessEnded(t *testing.T) {
 	for name, fall := range map[string]bool{"ends": false, "falls": true} {
 		t.Run(name, func(t *testing.T) {
 			dir := shortDir(t)
-			cmd := startQuitChild(t, quitChild{Dir: dir, Name: "prj", Delay: 300 * time.Millisecond, Fall: fall})
-			start := time.Now()
-			out, err := QuitNamed(dir, "prj", testStore)
-			if err != nil || out.State != StateClosed || out.TUI.Info.PID != cmd.Process.Pid {
-				t.Fatalf("%+v %v", out, err)
+			setVar(t, &CloseWait, time.Minute) // (the process ends when the test says so)
+			child := startQuitChild(t, quitChild{Dir: dir, Name: "prj", Held: true, Fall: fall})
+			var out QuitOutcome
+			var err error
+			returned := make(chan struct{})
+			go func() {
+				defer close(returned)
+				out, err = QuitNamed(dir, "prj", testStore)
+			}()
+			for range 20 { // (each a collection there, and a way there and back: longer than the end of a connection takes)
+				child.stillRuns(t)
 			}
-			if d := time.Since(start); d < 300*time.Millisecond {
-				t.Errorf("returned after %v, before the process ended", d)
+			select {
+			case <-returned:
+				t.Fatalf("returned before the process ended: %+v %v", out, err)
+			default:
+			}
+			child.in.Close()
+			<-returned
+			if err != nil || out.State != StateClosed || out.TUI.Info.PID != child.Process.Pid {
+				t.Fatalf("%+v %v", out, err)
 			}
 			lock, _, err := TryLockName(dir, "prj")
 			if err != nil || lock == nil {
@@ -717,6 +776,22 @@ func TestQuitUnnamedAndNotEnding(t *testing.T) {
 	}
 }
 
+// waitStopped waits until the child pid, sent SIGSTOP, has stopped.
+func waitStopped(t *testing.T, pid int) {
+	t.Helper()
+	for {
+		var ws syscall.WaitStatus
+		_, err := syscall.Wait4(pid, &ws, syscall.WUNTRACED, nil)
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil || ws.Exited() || ws.Signaled() { // (Stopped is false for SIGSTOP on macOS)
+			t.Fatalf("not stopped: %v %v", ws, err)
+		}
+		return
+	}
+}
+
 // A stopped process: kept, and once it goes on, it does not end for what was asked.
 func TestQuitStoppedProcess(t *testing.T) {
 	dir := shortDir(t)
@@ -728,7 +803,7 @@ func TestQuitStoppedProcess(t *testing.T) {
 	if err := stopped.Process.Signal(syscall.SIGSTOP); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	waitStopped(t, stopped.Process.Pid)
 	startQuitChild(t, quitChild{Dir: dir})
 	all, silent, err := ListQuit(dir, testStore)
 	if err != nil || len(all) != 1 || !slices.Equal(silent, []int{stopped.Process.Pid}) {
@@ -740,10 +815,23 @@ func TestQuitStoppedProcess(t *testing.T) {
 	if out := Quit(list[0]); out.State != StateKept || out.Reason != ReasonNotAnswering {
 		t.Errorf("stopped: %+v", out)
 	}
+	// a request like it comes after it, from a caller that stays: once that one is answered,
+	// the first was taken too
+	c, err := net.Dial("unix", list[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.Write(quitLine(-time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
 	if err := stopped.Process.Signal(syscall.SIGCONT); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
+	_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
+	if got, err := io.ReadAll(c); err != nil || !strings.Contains(string(got), `"state":"kept"`) {
+		t.Errorf("once it goes on: %q %v", got, err)
+	}
 	if all, _, _ := ListQuit(dir, testStore); len(all) != 2 {
 		t.Errorf("it ended after the caller had gone: %v", all)
 	}

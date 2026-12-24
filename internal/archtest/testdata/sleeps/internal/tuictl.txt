@@ -1,4 +1,1 @@
 1 quit_attack_test.go
-1 quit_test.go
-11 quit_unix_test.go
-10 tuictl_attack_test.go

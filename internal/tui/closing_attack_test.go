@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	stdsync "sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -223,62 +224,131 @@ type answered struct {
 func (a *answered) Claim() bool       { a.claimed.Store(true); a.why <- ""; return true }
 func (a *answered) Answer(why string) { a.why <- why }
 
+// heldChild is a child process that says when it has the screen, and has it until it is let
+// go.
+type heldChild struct {
+	cmd   *exec.Cmd
+	began *os.File // it writes a line there
+	gate  *os.File // it reads there until this is closed
+}
+
+func newHeldChild(t *testing.T) *heldChild {
+	t.Helper()
+	began, says, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads, gate, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, f := range []*os.File{began, says, reads, gate} {
+			f.Close() // (gate may be closed already)
+		}
+	})
+	c := &heldChild{cmd: exec.Command("sh", "-c", `echo >&3; read -r x <&4; exit 0`), began: began, gate: gate}
+	c.cmd.ExtraFiles = []*os.File{says, reads}
+	return c
+}
+
+func (c *heldChild) waitBegan(t *testing.T) {
+	t.Helper()
+	_ = c.began.SetReadDeadline(time.Now().Add(20 * time.Second))
+	if _, err := c.began.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("the child never began: %v", err)
+	}
+}
+
+// childEnded is the message of a child's end, on its way to the Model.
+type childEnded struct{ msg tea.Msg }
+
 // Asked while an editor or the images have the screen (the real program, tea.ExecProcess),
 // it never ends, whichever of the request and the child's end is handled first.
 func TestAttackClosingAskedDuringExec(t *testing.T) {
 	t.Parallel()
+	const (
+		requestFirst = "the request first"
+		endFirst     = "the child's end first"
+		either       = "as they come"
+	)
 	for _, images := range []bool{false, true} {
-		for i := range 8 {
-			dir := t.TempDir()
-			began, file := filepath.Join(dir, "began"), filepath.Join(dir, "edited.md")
-			if err := os.WriteFile(file, []byte("x\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			child := func() *exec.Cmd { return exec.Command("sh", "-c", `: >"$1"; sleep 0.2`, "sh", began) }
-			h, _ := arriveHarness(t, viewsStore(t))
-			h.m.deps.RunEditor = func(_ string, done func(error) tea.Msg) tea.Cmd { return tea.ExecProcess(child(), done) }
-			h.m.deps.ViewImages = func([]string) tea.Cmd {
-				return tea.ExecProcess(child(), func(error) tea.Msg { return ImagesClosed() })
-			}
-			c := NewClosing(h.m)
-			// (no input: a child would wait for the end of a pipe's)
-			p := tea.NewProgram(c, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler(), tea.WithWindowSize(100, 30))
-			done := make(chan error, 1)
-			go func() { _, err := p.Run(); done <- err }()
-			// (else what Init reads is still counted, and the answer is busy whatever else)
-			for deadline := time.Now().Add(20 * time.Second); c.Activity() != ActivityIdle; time.Sleep(time.Millisecond) {
-				if time.Now().After(deadline) {
-					t.Fatalf("images %v/%d: never idle: %q", images, i, c.Activity())
+		for i, order := range []string{requestFirst, endFirst, either, either, either} {
+			t.Run(fmt.Sprintf("images %v/%s/%d", images, order, i), func(t *testing.T) {
+				file := filepath.Join(t.TempDir(), "edited.md")
+				if err := os.WriteFile(file, []byte("x\n"), 0o600); err != nil {
+					t.Fatal(err)
 				}
-			}
-			if images {
-				p.Send(imagesReadyMsg{paths: []string{file}})
-			} else {
-				p.Send(editReadyMsg{gid: "t1", path: file})
-			}
-			for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
-				if _, err := os.Stat(began); err == nil {
-					break
-				} else if time.Now().After(deadline) {
-					t.Fatalf("images %v/%d: the child never began (%s)", images, i, c.Activity())
+				child := newHeldChild(t)
+				h, _ := arriveHarness(t, viewsStore(t))
+				h.m.deps.RunEditor = func(_ string, done func(error) tea.Msg) tea.Cmd {
+					return tea.ExecProcess(child.cmd, func(err error) tea.Msg { return childEnded{done(err)} })
 				}
-			}
-			q := &answered{why: make(chan string, 1)}
-			p.Send(QuitAsked(q))
-			select {
-			case why := <-q.why:
-				if why == "" || q.claimed.Load() {
-					t.Fatalf("images %v/%d: it ends over the child", images, i)
+				h.m.deps.ViewImages = func([]string) tea.Cmd {
+					return tea.ExecProcess(child.cmd, func(error) tea.Msg { return childEnded{ImagesClosed()} })
 				}
-			case <-time.After(20 * time.Second):
-				t.Fatalf("images %v/%d: no answer", images, i)
-			}
-			p.Quit()
-			select {
-			case <-done:
-			case <-time.After(20 * time.Second):
-				t.Fatalf("images %v/%d: it does not end", images, i)
-			}
+				c := NewClosing(h.m)
+				ended := make(chan tea.Msg, 1) // the child's end came to the loop
+				filter := func(_ tea.Model, msg tea.Msg) tea.Msg {
+					end, ok := msg.(childEnded)
+					if !ok {
+						return msg
+					}
+					ended <- end.msg
+					if order == requestFirst {
+						return nil // (the test sends it once the request was answered)
+					}
+					return end.msg
+				}
+				// (no input: a child would wait for the end of a pipe's)
+				p := tea.NewProgram(c, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler(), tea.WithWindowSize(100, 30),
+					tea.WithFilter(filter))
+				done := make(chan error, 1)
+				go func() { _, err := p.Run(); done <- err }()
+				untilIdle(t, c) // (else what Init reads is still counted, and the answer is busy whatever else)
+				if images {
+					p.Send(imagesReadyMsg{paths: []string{file}})
+				} else {
+					p.Send(editReadyMsg{gid: "t1", path: file})
+				}
+				child.waitBegan(t)
+				childEnd := func() tea.Msg {
+					t.Helper()
+					select {
+					case msg := <-ended:
+						return msg
+					case <-time.After(20 * time.Second):
+						t.Fatal("the child's end never came")
+						return nil
+					}
+				}
+				q := &answered{why: make(chan string, 1)}
+				if order == endFirst {
+					child.gate.Close()
+					childEnd()
+					p.Send(QuitAsked(q)) // (the loop takes it after the end's Update)
+				} else {
+					go p.Send(QuitAsked(q)) // (the loop takes it once the child ended)
+					child.gate.Close()
+				}
+				select {
+				case why := <-q.why:
+					if why == "" || q.claimed.Load() {
+						t.Fatal("it ends over the child")
+					}
+				case <-time.After(20 * time.Second):
+					t.Fatal("no answer")
+				}
+				if order == requestFirst {
+					p.Send(childEnd())
+				}
+				p.Quit()
+				select {
+				case <-done:
+				case <-time.After(20 * time.Second):
+					t.Fatal("it does not end")
+				}
+			})
 		}
 	}
 }
@@ -427,39 +497,53 @@ func TestAttackClosingProposalsMadeLate(t *testing.T) {
 
 // --- a real sync against the decision to end ---
 
-// writesAsana is a fake Asana that counts what is written to it.
-func writesAsana(t *testing.T, writes *atomic.Int32, connect time.Duration, delay func()) *fakeasana.Server {
+// writesAsana is a fake Asana that counts what is written to it. came is called as each
+// request comes, before anything is done for it.
+func writesAsana(t *testing.T, writes *atomic.Int32, came func()) *fakeasana.Server {
 	srv := fakeasana.New(t)
 	srv.NotFound()
-	srv.DataFunc("GET /users/me", func(*http.Request) string {
-		time.Sleep(connect) // (the send begins only after it)
-		return `{"gid":"me","name":"Me"}`
-	})
-	srv.Data("/workspaces", `[{"gid":"w1","name":"WS"}]`)
-	srv.Data("GET /projects", `[]`)
-	srv.Data("GET /tasks", `[]`)
-	srv.Handle("PUT /tasks/{gid}", func(w http.ResponseWriter, r *http.Request) {
-		delay()
+	answer := func(pattern string, data func(r *http.Request) string) {
+		srv.DataFunc(pattern, func(r *http.Request) string { came(); return data(r) })
+	}
+	is := func(data string) func(*http.Request) string { return func(*http.Request) string { return data } }
+	answer("GET /users/me", is(`{"gid":"me","name":"Me"}`))
+	answer("/workspaces", is(`[{"gid":"w1","name":"WS"}]`))
+	answer("GET /projects", is(`[]`))
+	answer("GET /tasks", is(`[]`))
+	answer("PUT /tasks/{gid}", func(r *http.Request) string {
 		writes.Add(1)
-		fakeasana.WriteData(w, fmt.Sprintf(`{"gid":%q,"name":"x","completed":true}`, r.PathValue("gid")))
+		return fmt.Sprintf(`{"gid":%q,"name":"x","completed":true}`, r.PathValue("gid"))
 	})
-	srv.DataFunc("GET /tasks/{gid}", func(r *http.Request) string {
+	answer("GET /tasks/{gid}", func(r *http.Request) string {
 		return fmt.Sprintf(`{"gid":%q,"name":"ソファを買う","completed":false}`, r.PathValue("gid"))
 	})
-	srv.Handle("POST /batch", func(w http.ResponseWriter, _ *http.Request) {
-		delay()
+	answer("POST /batch", func(*http.Request) string {
 		writes.Add(1)
-		fakeasana.WriteData(w, `[{"status_code":200,"body":{"data":{"gid":"t1","name":"x","completed":true}}}]`)
+		return `[{"status_code":200,"body":{"data":{"gid":"t1","name":"x","completed":true}}}]`
 	})
 	return srv
 }
 
 type watchedPort struct {
 	*sync.Syncer
-	done chan error
+	done    chan error
+	sending *atomic.Bool // between BeginSend and its end
+	gate    func()       // called before BeginSend (it may be nil)
 }
 
 func (p watchedPort) RunWith(ctx context.Context, o readmodel.SyncOptions) (readmodel.SyncResult, error) {
+	begin := o.BeginSend
+	o.BeginSend = func() (func(), bool) {
+		if p.gate != nil {
+			p.gate()
+		}
+		end, ok := begin()
+		if !ok {
+			return end, false
+		}
+		p.sending.Store(true)
+		return func() { p.sending.Store(false); end() }, true
+	}
 	res, err := p.Syncer.RunWith(ctx, o)
 	p.done <- err
 	return res, err
@@ -473,66 +557,145 @@ type claimSeen struct {
 func (c *claimSeen) Claim() bool   { c.at = c.writes.Load(); return true }
 func (c *claimSeen) Answer(string) {}
 
-// Asked to end again and again while a real sync connects, sends and fetches: whenever it
-// is decided, nothing reaches Asana after.
+// Asked to end at each request of a real sync, while it connects, sends and fetches: whenever
+// it is decided, nothing reaches Asana after.
 func TestAttackClosingRealSyncSendsNothingAfter(t *testing.T) {
 	t.Parallel()
-	ended, before, after := 0, 0, 0
-	for i := range 40 {
-		ctx := context.Background()
-		st := fixtureStore(t)
-		if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"completed": true}, testNow); err != nil {
-			t.Fatal(err)
+	before, sending, after := 0, 0, 0
+	for n := int32(1); ; n++ {
+		s := endAtRequest(t, n)
+		switch {
+		case s.sending:
+			sending++
+		case s.writes == 0:
+			before++
+		default:
+			after++
 		}
-		if ops, err := st.PendingOps(ctx); err != nil || len(ops) != 1 {
-			t.Fatalf("not queued: %+v %v", ops, err)
+		if !s.came { // (asked once the sync was over: it has no more requests)
+			break
 		}
-		var writes atomic.Int32
-		// (odd ones connect slowly: asked to end before the send; even ones send at once)
-		srv := writesAsana(t, &writes, time.Duration(i%2)*150*time.Millisecond, func() { time.Sleep(time.Duration(i%3) * time.Millisecond) })
-		api := asana.NewClient(srv.Client())
-		api.BaseURL, api.MaxRetries = srv.URL, 0
-		port := watchedPort{Syncer: &sync.Syncer{API: api, Store: st}, done: make(chan error, 8)}
-		d := onStore(st, Deps{Now: func() time.Time { return testNow },
-			Remote: connecting(func(context.Context) (app.AsanaPort, error) { return port, nil })})
-		l := closingLoop(t, New(ctx, d))
-		l.start(l.c.Init())
-		time.Sleep(time.Duration(i) * 700 * time.Microsecond)
-		q := &claimSeen{writes: &writes}
-		deadline := time.Now().Add(20 * time.Second)
-		for !l.c.EndedFromOutside() {
-			if _, cmd := l.c.Update(QuitAsked(q)); cmd != nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("%d: never ends: %q %q", i, l.c.Activity(), l.c.m.status)
-			}
-			select {
-			case msg := <-l.msgs:
-				l.send(msg)
-			default:
-				time.Sleep(100 * time.Microsecond)
+		if n > 100 {
+			t.Fatal("the sync never ends")
+		}
+	}
+	if before == 0 || sending == 0 || after == 0 {
+		t.Errorf("asked %d times before anything was sent, %d while sending, %d after", before, sending, after)
+	}
+}
+
+// The same, asked at the very moment the sync is about to send: whichever comes first.
+func TestAttackClosingAgainstTheSend(t *testing.T) {
+	t.Parallel()
+	before := 0
+	const times = 10
+	for range times {
+		for _, n := range []int32{atGate, pastGate} {
+			if endAtRequest(t, n).writes == 0 {
+				before++
 			}
 		}
-		var err error
+	}
+	t.Logf("ended %d times of %d before it sent", before, 2*times)
+}
+
+// endAtRequest's n for the moment the sync asks whether it may send: asked to end as the sync
+// is let go (it is asked first, mostly), and once it goes (the sync is first, mostly).
+const (
+	atGate   = 0
+	pastGate = -1
+)
+
+// endedSync is how endAtRequest went: whether the sync had that many requests, whether it
+// was sending then, and the writes when it was decided to end.
+type endedSync struct {
+	came, sending bool
+	writes        int32
+}
+
+// endAtRequest runs a sync that has a change to send, and asks to end from its request n on
+// until it is decided. The request waits until it was asked once; at the gate, the sync goes
+// on as it is asked.
+func endAtRequest(t *testing.T, n int32) (out endedSync) {
+	t.Helper()
+	ctx := context.Background()
+	st := fixtureStore(t)
+	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"completed": true}, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if ops, err := st.PendingOps(ctx); err != nil || len(ops) != 1 {
+		t.Fatalf("not queued: %+v %v", ops, err)
+	}
+	var writes, requests atomic.Int32
+	came, on, goes := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	goOn := stdsync.OnceFunc(func() { close(on) })
+	stop := stdsync.OnceFunc(func() { close(came); <-on; close(goes) })
+	srv := writesAsana(t, &writes, func() {
+		if requests.Add(1) == n {
+			stop()
+		}
+	})
+	t.Cleanup(goOn) // (before the server's Close, which waits for the request)
+	api := asana.NewClient(srv.Client())
+	api.BaseURL, api.MaxRetries = srv.URL, 0
+	port := watchedPort{Syncer: &sync.Syncer{API: api, Store: st}, done: make(chan error, 8), sending: &atomic.Bool{}}
+	if n <= atGate {
+		port.gate = stop
+	}
+	d := onStore(st, Deps{Now: func() time.Time { return testNow },
+		Remote: connecting(func(context.Context) (app.AsanaPort, error) { return port, nil })})
+	l := closingLoop(t, New(ctx, d))
+	l.start(l.c.Init())
+	var err error
+	over := false
+	l.until(fmt.Sprintf("request %d", n), func() bool {
+		select {
+		case <-came:
+			out.came = true
+		case err = <-port.done:
+			over = true
+		default:
+		}
+		return out.came || over
+	})
+	q := &claimSeen{writes: &writes}
+	ended := func() bool {
+		if !l.c.EndedFromOutside() {
+			l.c.Update(QuitAsked(q))
+		}
+		return l.c.EndedFromOutside()
+	}
+	if n <= atGate {
+		l.untilActivity(ActivityIdle) // (else what Init reads still counts, and it is busy)
+		goOn()
+		if n == pastGate {
+			<-goes
+		}
+	} else if out.came && port.sending.Load() {
+		out.sending = true
+		if ended() {
+			t.Fatalf("request %d: ended while a change was being sent", n)
+		}
+		goOn()
+	}
+	l.until("ended", ended)
+	goOn()
+	if !over {
 		select {
 		case err = <-port.done:
 		case <-time.After(20 * time.Second):
-			t.Fatalf("%d: the sync never returned", i)
-		}
-		ended++
-		if got := writes.Load(); got != q.at {
-			t.Fatalf("%d: %d writes when it was decided to end, %d after the sync (%v)", i, q.at, got, err)
-		}
-		if q.at == 0 {
-			before++
-			ops, oerr := st.PendingOps(ctx)
-			if oerr != nil || len(ops) != 1 || ops[0].Verify {
-				t.Fatalf("%d: nothing was sent, but the outbox is %+v %v (%v)", i, ops, oerr, err)
-			}
-		} else {
-			after++
+			t.Fatalf("request %d: the sync never returned", n)
 		}
 	}
-	t.Logf("ended %d times: %d before anything was sent, %d after", ended, before, after)
+	out.writes = q.at
+	if got := writes.Load(); got != q.at {
+		t.Fatalf("request %d: %d writes when it was decided to end, %d after the sync (%v)", n, q.at, got, err)
+	}
+	if q.at == 0 {
+		ops, oerr := st.PendingOps(ctx)
+		if oerr != nil || len(ops) != 1 || ops[0].Verify {
+			t.Fatalf("request %d: nothing was sent, but the outbox is %+v %v (%v)", n, ops, oerr, err)
+		}
+	}
+	return out
 }
