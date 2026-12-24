@@ -37,6 +37,7 @@ func registerEditor(e entryEditor, kinds ...Kind) // 2 回登録したら panic 
 - 効き目を当てる SQL は、書き込みと同じ関数を使う。`AddTagLocal`・`RemoveTagLocal` から `applyTagTx` を取り出し、`apply` もそれを呼ぶ。ほかは、もう共通の関数がある (`applyRelation`・`applyDependency`・`applyCustomFieldOp`・`reapplyMove`・`setParent`)。
 - 「もうある・無い」の確かめ (`presentTx`) は、関係の `apply` の前に置いたまま。書き込みの側は「もうあれば何もしない」なので、確かめは共通にしない。
 - 移行の間は、登録があればそれを、無ければ今の `switch` を使う。4c で `switch` を消し、登録が無い種類は `approval.NotEditableError` にする。
+- 直せない種類でも、あとに積まれると「同じ物への変更」になるもの (`delete_section`・`delete_time_entry`) は、比べる鍵だけを `registerKeys` で登録する (4c)。
 
 | 段 | 種類 | 消すもの |
 |---|---|---|
