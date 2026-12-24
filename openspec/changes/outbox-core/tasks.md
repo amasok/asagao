@@ -23,17 +23,18 @@
 - [ ] 2a.1 `domain/outbox/moves.go` (新規): `Event`・`Next` と、全部のマスのテスト
 - [ ] 2a.2 `store/outbox_move.go` (新規): `opCols`・`moveOpTx`
 - [ ] 2a.3 `store/outbox_send.go`: `BeginSend`・`ReleaseNotSent`・`ReleaseOp`・`MarkOpVerify`・`ClearVerify`・`recoverInterrupted`・`CompleteCreate`。`store/outbox.go`: `MarkOpConflict`・`MarkOpFailed`・`retryOpTx`・`keepLocalTx`。`store/approvals_send.go`: `finishSentTx`
-- [ ] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate` が使う。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
+- [ ] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate`、`store/gh_send.go` `GitHubCreateMade` が使う (`GitHubCreateMade` も 2a で直す。残すと、Issue ができたことを記録できない)。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
 - [ ] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
 - [ ] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
 - [ ] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
 
 ## 2b. GitHub の行と承認 (design-state.md 2 章)
 
-- [ ] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`・`GitHubCreateMade`。`store/gh_outbox.go`: `queueGitHubFieldTx`
+- [ ] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`。`store/gh_outbox.go`: `queueGitHubFieldTx`
 - [ ] 2b.2 `domain/approval/moves.go`・`store/approvals_move.go` (新規): 承認の表と `moveApprovalTx`
 - [ ] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
-- [ ] 2b.4 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
+- [ ] 2b.4 `ghsync/push.go` `sendBatch`: 断られたプロジェクトの行を先に全部失敗にし、そのあと残りを `BeginGitHubSend` する (design-state.md 2.3 の 13)
+- [ ] 2b.5 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
 
 ## 3. push の 1 件 (design-push.md)
 
