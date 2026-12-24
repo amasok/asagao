@@ -27,7 +27,7 @@ func listTree(t *testing.T, s *Server, extra map[string]any) TasksOutput {
 // The limit counts every row: exactly the number of rows is not cut, one less is; a
 // limit of n is the first n of the unlimited list.
 func TestAttackSubtasksLimitEdge(t *testing.T) {
-	s := &Server{App: wire.UseCases(seedTree(t))}
+	s := &Server{app: wire.AgentUseCases(seedTree(t))}
 	all := listTree(t, s, nil)
 	n := len(all.Tasks)
 	for lim := 1; lim <= n+1; lim++ {
@@ -48,7 +48,7 @@ func TestAttackSubtasksDeletedHidden(t *testing.T) {
 	if _, err := st.DeleteTaskLocal(context.Background(), "s1", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	out := listTree(t, &Server{App: wire.UseCases(st)}, map[string]any{"completion": "all"})
+	out := listTree(t, &Server{app: wire.AgentUseCases(st)}, map[string]any{"completion": "all"})
 	for _, n := range names(out.Tasks) {
 		if n == "S1" || n == "G" {
 			t.Errorf("%s listed under a queued delete: %v", n, names(out.Tasks))
@@ -66,7 +66,7 @@ func TestAttackSubtasksLoop(t *testing.T) {
 		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	out := listTree(t, &Server{App: wire.UseCases(st)}, map[string]any{"completion": "all"})
+	out := listTree(t, &Server{app: wire.AgentUseCases(st)}, map[string]any{"completion": "all"})
 	seen := map[string]bool{}
 	for _, tk := range out.Tasks {
 		if seen[tk.GID] {
@@ -82,7 +82,7 @@ func TestAttackSubtasksLoop(t *testing.T) {
 // Local (desk) project, group_by, and where=local with subtasks are refused, with no text from
 // the agent's other arguments echoed raw.
 func TestAttackSubtasksRefusedCombos(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedTree(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedTree(t))})
 	for name, args := range map[string]map[string]any{
 		"desk project": {"project": "desk:x", "include_subtasks": true},
 		"where local":  {"where": "desk", "include_subtasks": true},

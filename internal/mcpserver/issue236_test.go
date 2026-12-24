@@ -25,7 +25,7 @@ func TestGetTaskNotFoundSaysWhatAsanaSaid(t *testing.T) {
 	st := seed(t)
 	srv := fakeasana.New(t)
 	srv.Error("GET /tasks/", http.StatusNotFound, "task: Unknown object: 999999999")
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st}, nil
@@ -38,7 +38,7 @@ func TestGetTaskNotFoundSaysWhatAsanaSaid(t *testing.T) {
 
 // A gid with a space around it shows the space (quoted).
 func TestGetTaskNotFoundQuotesTheGID(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	msg := toolError(call(t, cs, "get_task", map[string]any{"gid": "t1 ", "offline": true}, nil))
 	if !strings.Contains(msg, `"t1 "`) {
 		t.Errorf("get_task of a gid with a space: %q", msg)
@@ -48,7 +48,7 @@ func TestGetTaskNotFoundQuotesTheGID(t *testing.T) {
 // A section not found lists the project's sections; a name not found says to check the
 // name, not the gid.
 func TestSectionNotFoundListsTheSections(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "p1", "section": "家"}, nil))
 	if !strings.Contains(msg, `"家具", "手続き"`) || !strings.Contains(msg, "check the name or gid") {
 		t.Errorf("an unknown section: %q", msg)
@@ -61,7 +61,7 @@ func TestSectionNotFoundListsTheSections(t *testing.T) {
 
 // An option an enum field does not have names the options and add_missing_options.
 func TestUnknownOptionSaysAddMissingOptions(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seedFields(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seedFields(t))})
 	msg := toolError(call(t, cs, "update_task", map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "最高"}}, nil))
 	if !strings.Contains(msg, "高, 中") || !strings.Contains(msg, "add_missing_options: true") {
 		t.Errorf("an unknown option: %q", msg)
@@ -77,7 +77,7 @@ func TestUnknownOptionSaysAddMissingOptions(t *testing.T) {
 // no one.
 func TestMentionHowTo(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	tools, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestMentionHowTo(t *testing.T) {
 
 // search_tasks says its own defaults (everyone, open and completed); list_tasks keeps its.
 func TestSearchTasksDescribesItsDefaults(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	tools, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func propertyDescription(t *testing.T, tool *mcp.Tool, name string) string {
 // standup follows the server: read-only only when it is.
 func TestStandupFollowsReadOnly(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: readOnly})
+		cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: readOnly})
 		text, err := getPrompt(t, cs, "standup", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -172,7 +172,7 @@ func TestStandupFollowsReadOnly(t *testing.T) {
 
 // A prompt that fails on its arguments is invalid params (-32602), not code 0.
 func TestPromptErrorsAreInvalidParams(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	for _, tc := range []struct {
 		name string
 		args map[string]string
@@ -191,7 +191,7 @@ func TestPromptErrorsAreInvalidParams(t *testing.T) {
 
 // get_local_thread and list_time_entries of a gid that is nowhere are errors, not empty.
 func TestUnknownGIDIsAnError(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	for _, tc := range []struct {
 		tool string
 		args map[string]any

@@ -32,7 +32,7 @@ func TestSearchTasksRemoteNamesFromAsana(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	s := &Server{App: wire.UseCases(st), ReadOnly: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	s := &Server{app: wire.AgentUseCases(st), ReadOnly: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL, api.MaxRetries = srv.URL, 0
 		return &sync.Syncer{API: api, Store: st, PullOnly: true}, nil

@@ -1,28 +1,20 @@
 package mcpserver
 
-import (
-	"context"
-
-	"github.com/amasok/asagao/internal/app"
-)
-
 // A confirm token is required (Issue #189): with `asagao mcp --require-confirm`
 // (Server.RequireConfirm), or while [write] require_confirm is on (read again at every
 // write; a settings file that cannot be read counts as on), a change of an Asana task's
-// custom fields and a comment on Asana are refused without the token of a dry run.
+// custom fields and a comment on Asana are refused without the token of a dry run. The use
+// cases of a call refuse them (usecases, app.AgentUseCases.For).
 
 // required says whether a confirm token is required now.
 func (s *Server) required() (bool, error) {
 	if s.RequireConfirm {
 		return true, nil
 	}
-	if s.App == nil {
+	if s.app == nil {
 		return false, nil
 	}
-	if read := s.App.RequireConfirm(); read != nil {
-		return read()
-	}
-	return false, nil
+	return s.app.ConfirmRequired()
 }
 
 // requiredAtStart is whether the descriptions and the instructions say that a token is
@@ -31,18 +23,6 @@ func (s *Server) required() (bool, error) {
 func (s *Server) requiredAtStart() bool {
 	on, err := s.required()
 	return on || err != nil
-}
-
-// relations is the use cases on a task's relations, refusing custom fields without a token
-// while one is required.
-func (s *Server) relations(ab *app.UseCases, clock app.Clock) *app.Relations {
-	return ab.Relations(clock).Guarded(s.required)
-}
-
-// comments is the comment use cases for the call of ctx, refusing a comment on Asana
-// without a token while one is required.
-func (s *Server) comments(ctx context.Context) *app.Comments {
-	return s.usecases(ctx).Comments(s.Now).Guarded(s.required)
 }
 
 // Words of the descriptions while a token is required (decided when the server starts, as

@@ -55,7 +55,7 @@ func planServer(t *testing.T, st *store.Store, f *planAsana) *Server {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	return &Server{App: wire.UseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	return &Server{app: wire.AgentUseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		api.MaxRetries = 0
@@ -169,7 +169,7 @@ func TestPlanProbeListsWhatThePlanOffers(t *testing.T) {
 // is empty anyway).
 func TestPlanProbeOffline(t *testing.T) {
 	st := seed(t)
-	s := &Server{App: wire.UseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	s := &Server{app: wire.AgentUseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		return nil, errors.New("offline")
 	}, nil)}
 	got := listed(t, s)

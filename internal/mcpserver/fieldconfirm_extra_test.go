@@ -110,7 +110,7 @@ func TestFieldExtraDeskLocalProjectTask(t *testing.T) {
 // Hostile appends are refused through MCP, by every route, and nothing is written or queued.
 func TestFieldExtraAppendHostileInput(t *testing.T) {
 	st := confirmFields(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	before := take(t, st, "t1")
 	bad := map[string]string{
 		"1 KiB + 1":   strings.Repeat("a", 1025),
@@ -168,7 +168,7 @@ func TestFieldExtraAppendHostileInput(t *testing.T) {
 
 func TestFieldExtraTokenLengthsAndShapes(t *testing.T) {
 	st := confirmFields(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	set := map[string]any{"優先度": "高"}
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": set}, &w)
@@ -198,7 +198,7 @@ func TestFieldExtraTokenLengthsAndShapes(t *testing.T) {
 // and Asana is untouched. With the value still at the base it goes, appended to Asana's own value.
 func TestFieldExtraOfflineConfirmThenSyncBeforeChanged(t *testing.T) {
 	a, st, online := onlineFields(t)
-	off := connectEn(t, &Server{App: online.App})
+	off := connectEn(t, &Server{app: online.app})
 	var w WriteOutput
 	args := map[string]any{"gid": "t1", "custom_fields": map[string]any{"優先度": "高"}}
 	mustCall(t, off, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": args["custom_fields"]}, &w)
@@ -231,7 +231,7 @@ func TestFieldExtraOfflineConfirmThenSyncBeforeChanged(t *testing.T) {
 // when Asana's value is still the base (the cache's copy is not byte-for-byte Asana's).
 func TestFieldExtraOfflineAppendThenAsanaAddedText(t *testing.T) {
 	a, st, online := onlineFields(t)
-	off := connectEn(t, &Server{App: online.App})
+	off := connectEn(t, &Server{app: online.app})
 	var w WriteOutput
 	mustCall(t, off, "update_task", map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}}, &w)
 	if w.Sent || opCount(t, st) != 1 {
@@ -255,7 +255,7 @@ func TestFieldExtraOfflineAppendThenAsanaAddedText(t *testing.T) {
 func TestFieldExtraOfflineConfirmedAppend(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		a, st, online := onlineFields(t)
-		off := connectEn(t, &Server{App: online.App})
+		off := connectEn(t, &Server{app: online.app})
 		args := map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}}
 		var w WriteOutput
 		mustCall(t, off, "update_task", map[string]any{"gid": "t1", "dry_run": true, "append_custom_fields": args["append_custom_fields"]}, &w)

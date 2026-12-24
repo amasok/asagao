@@ -21,7 +21,7 @@ func TestInstructionsWithoutCore(t *testing.T) {
 	}
 	for _, tools := range []string{"time", "list_tasks,get_task", "comment_edit"} {
 		for _, pullOnly := range []bool{false, true} {
-			ins := connectEn(t, &Server{App: wire.UseCases(seed(t)), Tools: toolSet(t, tools), PullOnly: pullOnly,
+			ins := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), Tools: toolSet(t, tools), PullOnly: pullOnly,
 				RequireConfirm: true, RequireApproval: true}).InitializeResult().Instructions
 			for tool, g := range toolGroups {
 				if g == "core" && !strings.Contains(","+tools+",", ","+tool+",") && namesTool(ins, tool) {

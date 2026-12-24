@@ -33,7 +33,7 @@ func TestRedactTools(t *testing.T) {
 	}, at); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 
 	var got GetTaskOutput
 	call(t, cs, "get_task", map[string]any{"gid": "t3", "offline": true, "redact": true}, &got)

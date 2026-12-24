@@ -63,7 +63,7 @@ func redactSeed(t *testing.T) *store.Store {
 
 // include_subtasks: every row of the tree, subtasks and their subtasks included.
 func TestRedactAttackIncludeSubtasks(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(redactSeed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(redactSeed(t))})
 	var out TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{"project": "新居", "assignee": "any", "include_subtasks": true, "redact": true}, &out)
 	b, _ := json.Marshal(out)
@@ -84,7 +84,7 @@ func TestRedactAttackIncludeSubtasks(t *testing.T) {
 
 // group_by section and by a field: the tasks inside the groups.
 func TestRedactAttackGroups(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(redactSeed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(redactSeed(t))})
 	var out TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{"project": "新居", "assignee": "any", "group_by": "section", "redact": true}, &out)
 	b, _ := json.Marshal(out)
@@ -106,7 +106,7 @@ func TestRedactAttackGroups(t *testing.T) {
 
 // get_task: every field, the people custom field, subtasks, followers, stories.
 func TestRedactAttackGetTaskFields(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(redactSeed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(redactSeed(t))})
 	var got GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": "pa", "offline": true, "redact": true, "include_activity": true}, &got)
 	b, _ := json.Marshal(got)
@@ -153,7 +153,7 @@ func TestRedactAttackOutFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(redactSeed(t)), OutDir: d})
+	cs := connect(t, &Server{app: wire.AgentUseCases(redactSeed(t)), OutDir: d})
 	read := func(p string) string {
 		t.Helper()
 		b, err := os.ReadFile(p)
@@ -217,7 +217,7 @@ func TestRedactAttackNoMeYet(t *testing.T) {
 	if err := st.ReplaceStories(ctx, "t1", []asana.Story{{GID: "c", Type: "comment", Text: "x", CreatedBy: &o2, CreatedAt: testNow}}, testNow); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var list TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{"project": "新居", "assignee": "any", "redact": true}, &list)
 	b, _ := json.Marshal(list)
@@ -238,7 +238,7 @@ func TestRedactAttackNoMeYet(t *testing.T) {
 
 // redact: false is the same as leaving it out, and keeps everything.
 func TestRedactAttackFalseIsAsBefore(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(redactSeed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(redactSeed(t))})
 	raw := func(args map[string]any) string {
 		res := call(t, cs, "get_task", args, nil)
 		b, _ := json.Marshal(res.StructuredContent)
@@ -268,7 +268,7 @@ func TestRedactAttackKeepsTextAndNames(t *testing.T) {
 		Assignee: &asana.Ref{GID: "u2", Name: "Other-Person"}, Workspace: ref("w1"), Memberships: []asana.Membership{{Project: ref("p1"), Section: ref("s1")}}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var got GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": "n1", "offline": true, "redact": true}, &got)
 	if got.Task.Name != "Other-Person に連絡" || !strings.Contains(got.DescriptionMarkdown, "Other-Person へ") {
@@ -294,7 +294,7 @@ func TestRedactAttackPullRequests(t *testing.T) {
 	if _, err := st.SaveGitHub(ctx, gen, readmodel.GitHubSave{Pulls: []readmodel.PulledPR{pr}}, testNow); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var plain GetTaskOutput
 	mustCall(t, cs, "get_task", map[string]any{"gid": prTask, "offline": true}, &plain)
 	pb, _ := json.Marshal(plain.PullRequests)

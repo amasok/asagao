@@ -35,7 +35,7 @@ func TestToolsAreAddedThroughAddTool(t *testing.T) {
 // tools/list describes no tool's output (Issue #239: the output schemas were 157KB of its
 // 227KB), and a tool's result is still JSON, in structuredContent and its text.
 func TestToolsListHasNoOutputSchema(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir()})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir()})
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

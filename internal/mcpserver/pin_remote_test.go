@@ -30,7 +30,7 @@ func pinServer(t *testing.T, st *store.Store, srv *httptest.Server, readOnly boo
 	t.Helper()
 	var mu stdsync.Mutex
 	made := 0
-	return &Server{App: wire.UseCases(st), ReadOnly: readOnly,
+	return &Server{app: wire.AgentUseCases(st), ReadOnly: readOnly,
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			mu.Lock()
 			made++

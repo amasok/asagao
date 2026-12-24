@@ -33,7 +33,7 @@ func noControl(t *testing.T, what, s string) {
 
 func onlineServer(t *testing.T, st *store.Store, srv *fakeasana.Server) *Server {
 	t.Helper()
-	return &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	return &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		api.MaxRetries = 0
@@ -59,7 +59,7 @@ func TestAttack236SectionListCap(t *testing.T) {
 		if err := st.ReplaceSections(context.Background(), "p1", sectionsOf(tc.n)); err != nil {
 			t.Fatal(err)
 		}
-		cs := connectEn(t, &Server{App: wire.UseCases(st)})
+		cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 		msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "p1", "section": "nope"}, nil))
 		if got := strings.Contains(msg, "…"); got != tc.dots {
 			t.Errorf("%d sections: ellipsis %v: %q", tc.n, got, msg)
@@ -82,7 +82,7 @@ func TestAttack236SectionNone(t *testing.T) {
 	if err := st.ReplaceSections(context.Background(), "p1", nil); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "p1", "section": "x"}, nil))
 	if !strings.Contains(msg, "no sections") || strings.Contains(msg, ": )") || strings.Contains(msg, "()") {
 		t.Errorf("a project without sections: %q", msg)
@@ -96,7 +96,7 @@ func TestAttack236ControlCharacters(t *testing.T) {
 	if err := st.ReplaceSections(context.Background(), "p1", []asana.Section{{GID: "sx", Name: "A" + evil}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	for _, tc := range []struct {
 		tool string
 		args map[string]any
@@ -189,7 +189,7 @@ func TestAttack236TimeEntriesOnlineEmpty(t *testing.T) {
 // Offline (no Remote): a cached task with no entries is empty; whitespace around the gid
 // is shown in the error.
 func TestAttack236TimeEntriesOffline(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	if res := call(t, cs, "list_time_entries", map[string]any{"task": "t1"}, nil); res.IsError {
 		t.Errorf("cached task offline: %s", toolError(res))
 	}
@@ -259,7 +259,7 @@ func TestAttack236OptionHints(t *testing.T) {
 	if err := st.SetFieldOptionsLocked(ctx, "cf5", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	hint := "add_missing_options: true"
 
 	// multi_enum: unknown option hints
@@ -301,7 +301,7 @@ func TestAttack236OptionHints(t *testing.T) {
 // Bare @name: the places it must and must not note.
 func TestAttack236BareMentionEdges(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	const note = "mentions no one"
 	for _, tc := range []struct {
 		text string
@@ -339,7 +339,7 @@ func TestAttack236BareMentionEdges(t *testing.T) {
 // A failure of the store is -32603, a bad argument is -32602; the message has no controls.
 func TestAttack236PromptErrorCodes(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	for _, tc := range []struct {
 		name string
 		args map[string]string
@@ -381,7 +381,7 @@ func TestAttack236PromptErrorCodes(t *testing.T) {
 
 // An unknown prompt keeps the SDK's own code (it is not wrapped as invalid params).
 func TestAttack236UnknownPrompt(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 	_, err := cs.GetPrompt(context.Background(), &mcp.GetPromptParams{Name: "nope"})
 	var w *jsonrpc.Error
 	if !errors.As(err, &w) || w.Code == 0 {
@@ -392,7 +392,7 @@ func TestAttack236UnknownPrompt(t *testing.T) {
 // The standup prompt follows ReadOnly with a project too.
 func TestAttack236StandupReadOnlyWithProject(t *testing.T) {
 	for _, ro := range []bool{false, true} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: ro})
+		cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: ro})
 		for _, name := range []string{"standup", "triage_overdue", "weekly_review"} {
 			text, err := getPrompt(t, cs, name, map[string]string{"project": "p1"})
 			if err != nil {

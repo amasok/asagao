@@ -49,8 +49,8 @@ type DeleteTimeEntryOutput struct {
 	TimeEntry *readmodel.TimeEntryView `json:"time_entry,omitempty"`
 }
 
-func (s *Server) timeTracking() *app.TimeTracking {
-	return s.App.TimeTracking(s.Now)
+func (s *Server) timeTracking(ctx context.Context) *app.TimeTracking {
+	return s.usecases(ctx).TimeTracking(s.Now)
 }
 
 // addTimeTrackingTools adds the tools that read time tracking (New adds them where a
@@ -89,7 +89,7 @@ func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in
 			out.Note = tNoteFromCache.F(s.Lang, i18n.Message(s.Lang, err))
 		}
 	}
-	es, err := s.timeTracking().List(ctx, in.Task)
+	es, err := s.timeTracking(ctx).List(ctx, in.Task)
 	if err != nil {
 		return nil, out, err
 	}
@@ -105,7 +105,7 @@ func (s *Server) listTimeEntries(ctx context.Context, _ *mcp.CallToolRequest, in
 }
 
 func (s *Server) addTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in AddTimeEntryInput) (*mcp.CallToolResult, WriteOutput, error) {
-	g, err := s.timeTracking().Add(ctx, in.Task, in.Duration, in.Date)
+	g, err := s.timeTracking(ctx).Add(ctx, in.Task, in.Duration, in.Date)
 	if err != nil {
 		return nil, WriteOutput{}, err
 	}
@@ -116,7 +116,7 @@ func (s *Server) updateTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in
 	if in.Duration == "" && in.Date == "" {
 		return nil, WriteOutput{}, i18n.Errorf(tTimeDurationDate)
 	}
-	if err := s.timeTracking().Edit(ctx, in.GID, in.Duration, in.Date); err != nil {
+	if err := s.timeTracking(ctx).Edit(ctx, in.GID, in.Duration, in.Date); err != nil {
 		return nil, WriteOutput{}, err
 	}
 	return nil, s.push(ctx, ""), nil
@@ -124,14 +124,14 @@ func (s *Server) updateTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in
 
 func (s *Server) deleteTimeEntry(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTimeEntryInput) (*mcp.CallToolResult, DeleteTimeEntryOutput, error) {
 	if in.DryRun {
-		e, err := s.timeTracking().PlanDelete(ctx, in.GID)
+		e, err := s.timeTracking(ctx).PlanDelete(ctx, in.GID)
 		if err != nil {
 			return nil, DeleteTimeEntryOutput{}, err
 		}
 		return nil, DeleteTimeEntryOutput{WriteOutput: WriteOutput{TaskGID: e.TaskGID, Note: tNoteDeleteTimeEntryDryRun.In(s.Lang)},
 			DryRun: true, TimeEntry: &e}, nil
 	}
-	if err := s.timeTracking().Delete(ctx, in.GID); err != nil {
+	if err := s.timeTracking(ctx).Delete(ctx, in.GID); err != nil {
 		return nil, DeleteTimeEntryOutput{}, err
 	}
 	return nil, DeleteTimeEntryOutput{WriteOutput: s.push(ctx, "")}, nil

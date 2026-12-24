@@ -49,7 +49,7 @@ type Relations struct {
 	Clock Clock
 	// Desk takes the custom field values of local-only tasks (Issue #151 段 3).
 	Desk *Desk
-	// required says whether a confirm token is required (Guarded; nil: never).
+	// required says whether a confirm token is required (UseCases.confirm; nil: never).
 	required func() (bool, error)
 }
 

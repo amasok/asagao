@@ -12,7 +12,7 @@ import (
 // again, though the task's comments are back to what they were at the dry run.
 func TestAddCommentConfirmNotReusedAfterDelete(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	args := map[string]any{"gid": "t1", "text": "直しました", "dry_run": true}
 	var w WriteOutput
 	mustCall(t, cs, "add_comment", args, &w)

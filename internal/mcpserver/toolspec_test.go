@@ -124,7 +124,7 @@ func TestToolSpecReadsDoNotSoundLikeWrites(t *testing.T) {
 
 // A tool whose Target says a kind has an argument its refused line takes the gid from.
 func TestToolSpecTargets(t *testing.T) {
-	s := &Server{App: wire.UseCases(seedNumeric(t)), ContextDir: t.TempDir()}
+	s := &Server{app: wire.AgentUseCases(seedNumeric(t)), ContextDir: t.TempDir()}
 	seen := 0
 	for tool, err := range connect(t, s).Tools(context.Background(), nil) {
 		if err != nil {

@@ -36,7 +36,7 @@ func seedTree(t *testing.T) *store.Store {
 }
 
 func TestListTasksTypeAndSubtasks(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedTree(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedTree(t))})
 
 	var out TasksOutput
 	call(t, cs, "list_tasks", map[string]any{"project": "新居", "type": "milestone"}, &out)
@@ -73,7 +73,7 @@ func TestListTasksTypeAndSubtasks(t *testing.T) {
 
 // The rows alone more than the limit, with nothing under them: still said in note.
 func TestListTasksSubtasksCutRows(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))}) // t1..t3, no subtasks
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))}) // t1..t3, no subtasks
 	var out TasksOutput
 	call(t, cs, "list_tasks", map[string]any{"project": "新居", "include_subtasks": true, "limit": 2}, &out)
 	if out.Count != 2 || !strings.Contains(out.Note, "limit") {
@@ -87,7 +87,7 @@ func TestListTasksSubtasksCutRows(t *testing.T) {
 }
 
 func TestListTasksSubtasksRefused(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedTree(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedTree(t))})
 	for name, args := range map[string]map[string]any{
 		"group_by": {"project": "新居", "include_subtasks": true, "group_by": "section"},
 		"where":    {"include_subtasks": true, "where": "all"},

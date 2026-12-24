@@ -44,7 +44,7 @@ func TestAttackFieldsPlanNoteAlone(t *testing.T) {
 	if err := st.SetProjectCustomFieldsRefused(ctx, "p1", true); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var out ProjectOutput
 	call(t, cs, "get_project", map[string]any{"project": "p1"}, &out)
 	if strings.HasPrefix(out.Note, ";") || !strings.HasPrefix(out.Note, "custom_fields is empty") {

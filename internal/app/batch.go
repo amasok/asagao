@@ -145,10 +145,17 @@ type Batch struct {
 // Batch is the batch use case (names: see Tasks.Names). The writes are not guarded by
 // require_confirm one by one: the batch asks for its own token instead (design-batch.md
 // 2.1).
+//
+// A dry run's copy (ForDryRun) asks the settings too: the batch's dry run says its token.
 func (u *UseCases) Batch(clock Clock, names NameFinder) *Batch {
-	return &Batch{Store: u.ports.Batches, Tasks: u.Tasks(clock, names), Relations: u.Relations(clock),
-		Comments: u.Comments(clock), Sections: u.Sections(clock), TaskOps: u.TaskOps(clock),
-		Key: u.ports.ApprovalKey, Clock: clock, Required: u.ports.RequireConfirm}
+	required := u.ports.RequireConfirm
+	if u.confirm == confirmAlways {
+		required = u.confirmRequired()
+	}
+	w := u.withConfirm(confirmNever)
+	return &Batch{Store: u.ports.Batches, Tasks: w.Tasks(clock, names), Relations: w.Relations(clock),
+		Comments: w.Comments(clock), Sections: w.Sections(clock), TaskOps: w.TaskOps(clock),
+		Key: u.ports.ApprovalKey, Clock: clock, Required: required}
 }
 
 var (

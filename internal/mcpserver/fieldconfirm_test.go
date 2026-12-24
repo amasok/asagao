@@ -110,7 +110,7 @@ func onlineFields(t *testing.T) (*fieldAsana, *store.Store, *Server) {
 		}
 		fakeasana.WriteData(w, a.taskJSON())
 	})
-	srv := &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	srv := &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(fake.Client())
 		api.BaseURL, api.MaxRetries = fake.URL, 0
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
@@ -129,7 +129,7 @@ func opCount(t *testing.T, st *store.Store) int {
 
 func TestUpdateTaskFieldDryRunWritesNothing(t *testing.T) {
 	st := confirmFields(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	before := take(t, st, "t1")
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true,
@@ -164,7 +164,7 @@ func TestUpdateTaskFieldDryRunWritesNothing(t *testing.T) {
 
 func TestUpdateTaskFieldDryRunWithoutToken(t *testing.T) {
 	st := confirmFields(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true,
 		"custom_fields": map[string]any{"優先度": "中"}, "append_custom_fields": map[string]any{"PR": "A"}}, &w)
@@ -182,7 +182,7 @@ func TestUpdateTaskFieldDryRunWithoutToken(t *testing.T) {
 
 func TestUpdateTaskFieldConfirmRefusals(t *testing.T) {
 	st := confirmFields(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var w WriteOutput
 	mustCall(t, cs, "update_task", map[string]any{"gid": "t1", "dry_run": true, "custom_fields": map[string]any{"優先度": "高"}}, &w)
 	token := w.Confirm

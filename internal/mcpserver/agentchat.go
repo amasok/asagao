@@ -53,7 +53,7 @@ func (s *Server) chatHistory(ctx context.Context, chat string, in app.AskInput) 
 	if err != nil {
 		return nil, err
 	}
-	chats := s.App.AgentChats(s.Now)
+	chats := s.usecases(ctx).AgentChats(s.Now)
 	id := chat
 	if strings.EqualFold(chat, chatLast) {
 		if id, err = chats.Latest(ctx, scope, target); err != nil {
@@ -279,7 +279,7 @@ func (s *Server) listAgentChats(ctx context.Context, _ *mcp.CallToolRequest, in 
 		}
 		f.Scopes = []string{string(scope)}
 	}
-	list, err := s.App.AgentChats(s.Now).List(ctx, f)
+	list, err := s.usecases(ctx).AgentChats(s.Now).List(ctx, f)
 	if err != nil {
 		return nil, ListAgentChatsOutput{}, err
 	}
@@ -293,7 +293,7 @@ func (s *Server) listAgentChats(ctx context.Context, _ *mcp.CallToolRequest, in 
 }
 
 func (s *Server) getAgentChat(ctx context.Context, _ *mcp.CallToolRequest, in GetAgentChatInput) (*mcp.CallToolResult, GetAgentChatOutput, error) {
-	ch, err := s.App.AgentChats(s.Now).Get(ctx, in.Chat)
+	ch, err := s.usecases(ctx).AgentChats(s.Now).Get(ctx, in.Chat)
 	if err != nil {
 		return nil, GetAgentChatOutput{}, err
 	}

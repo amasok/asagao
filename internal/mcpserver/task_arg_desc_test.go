@@ -27,7 +27,7 @@ var notTaskArgs = map[string]bool{
 // Every tool's gid, task and task_gid argument that names a task (all of them, but the
 // ones in notTaskArgs) is described the same, in tools/list.
 func TestTaskArgumentsDescribedAlike(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))})
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

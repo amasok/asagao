@@ -17,7 +17,7 @@ func TestUpdateProjectStepNamesInJapanese(t *testing.T) {
 	_ = st.UpsertUsers(context.Background(), []asana.User{{GID: "u2", Name: "Partner"}})
 	api := &projectAPI{failPath: "archive"}
 	srv := api.server(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		c := asana.NewClient(srv.Client())
 		c.BaseURL = srv.URL
 		return &sync.Syncer{API: c, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil

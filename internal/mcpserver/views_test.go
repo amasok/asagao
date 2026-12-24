@@ -47,7 +47,7 @@ func seedViews(t *testing.T) *store.Store {
 func viewsServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "views.toml")
-	return &Server{App: wire.UseCases(seedViews(t)), Views: config.ViewFile{Path: path},
+	return &Server{app: wire.AgentUseCases(seedViews(t)), Views: config.ViewFile{Path: path},
 		BackupDir: filepath.Join(filepath.Dir(path), "backups")}, path
 }
 

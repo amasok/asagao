@@ -16,7 +16,7 @@ import (
 )
 
 func (s *Server) deleteAttachment(ctx context.Context, _ *mcp.CallToolRequest, in DeleteAttachmentInput) (*mcp.CallToolResult, DeleteAttachmentOutput, error) {
-	copies := s.App.Copies("", s.Now)
+	copies := s.usecases(ctx).Copies("", s.Now)
 	if in.DryRun {
 		a, task, err := copies.PlanDetach(ctx, in.GID)
 		if err != nil {
@@ -86,7 +86,7 @@ func (s *Server) uploadAttachment(ctx context.Context, _ *mcp.CallToolRequest, i
 		return nil, WriteOutput{}, err
 	}
 	defer f.Close()
-	copies := s.App.Copies(s.CacheDir, s.Now)
+	copies := s.usecases(ctx).Copies(s.CacheDir, s.Now)
 	if _, err := copies.AttachFile(ctx, in.TaskGID, f); err != nil {
 		return nil, WriteOutput{}, err
 	}

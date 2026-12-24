@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/settings"
+	"github.com/amasok/asagao/internal/wire"
 )
 
 // Attacks on take_agent_request and answer_agent_request (Issue #361,
@@ -34,7 +35,7 @@ func TestAttackRequestWithApprovalAndAudit(t *testing.T) {
 	watcher := s.watcherID()
 	secret := strings.TrimPrefix(watcher, "w:")
 	o, _ := watchServer(t)
-	o.App, o.Tools = s.App, nil
+	o.app, o.Tools = s.app, nil
 	other := connectAsEn(t, o, "other")
 
 	said := func(who *mcp.ClientSession, name string, args map[string]any) (string, bool) {
@@ -131,7 +132,7 @@ func TestAttackRequestToolsAtOnce(t *testing.T) {
 			}
 			return map[string]any{"id": id, "answer": "a"}
 		}, "closed: ")
-		r, err := tuiAsks(s).Get(context.Background(), id)
+		r, err := tuiAsks(st).Get(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +150,7 @@ func TestAttackRequestToolsAtOnce(t *testing.T) {
 			t.Errorf("%s: %d turns", r.State, turns)
 		}
 		for _, c := range chats.Chats {
-			if err := s.App.AgentChats(s.Now).Delete(context.Background(), c.ID); err != nil {
+			if err := wire.UseCases(st).AgentChats(s.Now).Delete(context.Background(), c.ID); err != nil {
 				t.Fatal(err)
 			}
 		}

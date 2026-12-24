@@ -40,7 +40,7 @@ func concurrentCalls(t *testing.T, cs *mcp.ClientSession, name string, args map[
 // Issue #194: the same confirm sent at once many times writes once.
 func TestAttackAddCommentConfirmConcurrent(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var w WriteOutput
 	mustCall(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "同時", "dry_run": true}, &w)
 	if ok := concurrentCalls(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "同時", "confirm": w.Confirm}, 10); ok != 1 {
@@ -55,7 +55,7 @@ func TestAttackAddCommentConfirmConcurrent(t *testing.T) {
 // back to what it was (edited back by hand) and sent again.
 func TestAttackUpdateDeleteCommentConfirmUsedOnce(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var added WriteOutput
 	mustCall(t, cs, "add_comment", map[string]any{"gid": "t1", "text": "最初"}, &added)
 	ctx := context.Background()

@@ -58,22 +58,22 @@ func (s *Server) approvalRequired() bool {
 	if s.RequireApproval {
 		return true
 	}
-	if s.App == nil {
+	if s.app == nil {
 		return false
 	}
-	required, err := s.App.ApprovalRequired()
+	required, err := s.app.ApprovalRequired()
 	return required || err != nil
 }
 
 // endApproval seals the approval of the call of ctx, which ended (approval.go).
 func (s *Server) endApproval(ctx context.Context) {
 	// (the clock is read only for a call that waits: a write reads it once, #229)
-	if _, queued := approval.QueueFrom(ctx); queued && s.App != nil {
+	if _, queued := approval.QueueFrom(ctx); queued && s.app != nil {
 		now := time.Now()
 		if s.Now != nil {
 			now = s.Now()
 		}
-		_ = s.App.EndApproval(ctx, now)
+		_ = s.app.EndApproval(ctx, now)
 	}
 }
 

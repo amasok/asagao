@@ -209,6 +209,10 @@ func UseCases[S UseCaseStore](st S) *app.UseCases {
 	}, richtext.Converter{})
 }
 
+// AgentUseCases are UseCases as the agents' entry point holds them (app.AgentUseCases):
+// what mcpserver.Server.SetUseCases makes of them, for the server's own tests.
+func AgentUseCases[S UseCaseStore](st S) *app.AgentUseCases { return UseCases(st).ForAgents() }
+
 // reloadSendWarnWords reads [local] send_warn_words from config.toml again, at every
 // preview of a send (Issue #328).
 func reloadSendWarnWords() ([]string, error) {
