@@ -197,6 +197,48 @@ func TestApprovalLateAnswersLeaveTheOther(t *testing.T) {
 	}
 }
 
+func TestApprovalDiscardedLateLeavesTheOther(t *testing.T) {
+	st, h := lateHarness(t)
+	h.cursorOnApproval(editApvID)
+	h.key("d")
+	late := h.keyHeld("y")
+	v := h.typeInOther()
+	h.m.apv.queue = []string{editApvID, "apv_gggggggggggggggggggg"}
+	h.m.apv.picked = map[string]bool{editApvID: true, lateApvID: true}
+	for _, msg := range late {
+		h.send(msg)
+	}
+	if got := approvalState(t, st, editApvID); got != approval.StateDiscarded {
+		t.Fatalf("not discarded: %s", got)
+	}
+	if q := h.m.apv.queue; len(q) != 1 || q[0] == editApvID {
+		t.Errorf("queue %v", q)
+	}
+	if p := h.m.apv.picked; len(p) != 1 || !p[lateApvID] {
+		t.Errorf("marks %v", p)
+	}
+	if s := h.m.status; !strings.HasSuffix(s, ": "+tApvDiscarded.In(h.m.lang)) {
+		t.Errorf("status %q does not say which was discarded", s)
+	}
+	h.stillTyping(st, v)
+}
+
+// The one shown goes with its queue; a draft's file left in it is told.
+func TestApprovalDiscardedClosesItsScreen(t *testing.T) {
+	_, h := lateHarness(t)
+	h.cursorOnApproval(editApvID)
+	h.key("e")
+	h.m.apv.queue = []string{lateApvID}
+	h.m.apv.screen.edit = &apvEdit{left: "/x/draft.md"}
+	h.send(approvalDiscardedMsg{ids: []string{editApvID}})
+	if h.m.apv.screen != nil || len(h.m.apv.queue) != 0 {
+		t.Fatalf("screen %+v, queue %v", h.m.apv.screen, h.m.apv.queue)
+	}
+	if !strings.Contains(h.m.status, "/x/draft.md") || !h.m.leftSaid {
+		t.Errorf("status %q", h.m.status)
+	}
+}
+
 // The question about taking changes out is asked only of the screen that asked for it.
 func TestApprovalTakeOutAskedOfItsScreen(t *testing.T) {
 	_, h := lateHarness(t)
