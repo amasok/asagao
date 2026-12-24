@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -28,7 +29,11 @@ type ResetBackup struct {
 // ResetResult says what ResetWithBackup did (readmodel.ResetResult).
 type ResetResult = readmodel.ResetResult
 
-// UnsentCount is the number of outbox entries not in Asana (any state).
+// asanaUndelivered is the condition of the outbox entries a reset loses: Asana's that are
+// not there yet. GitHub's stay (#106), and an approval's that was sent is there (#393).
+var asanaUndelivered = "place = 'asana' AND " + stateSQL("state", outbox.Undelivered)
+
+// UnsentCount is the number of outbox entries not in Asana (outbox.Undelivered).
 func (s *Store) UnsentCount(ctx context.Context) (int, error) {
 	n, _, err := s.UnsentState(ctx)
 	return n, err
@@ -37,7 +42,7 @@ func (s *Store) UnsentCount(ctx context.Context) (int, error) {
 // UnsentState is the number of unsent changes and the id of the newest one (0 if none):
 // what a user confirms before a reset (see ResetUpTo).
 func (s *Store) UnsentState(ctx context.Context) (n int, newest int64, err error) {
-	err = s.db.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE place = 'asana'").Scan(&n, &newest)
+	err = s.db.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE "+asanaUndelivered).Scan(&n, &newest)
 	return n, newest, err
 }
 
@@ -48,7 +53,7 @@ func (s *Store) UnsentState(ctx context.Context) (n int, newest int64, err error
 // changes to a new file in backupDir; if that fails nothing is deleted.
 func (s *Store) ResetWithBackup(ctx context.Context, backupDir string, upTo int64, now time.Time) (ResetResult, error) {
 	var res ResetResult
-	ops, err := s.queryOps(ctx, "WHERE o.place = 'asana'") // GitHub's stay (#106)
+	ops, err := s.queryOps(ctx, "WHERE o.place = 'asana' AND "+stateSQL("o.state", outbox.Undelivered)) // (asanaUndelivered)
 	if err != nil {
 		return res, err
 	}

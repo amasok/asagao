@@ -17,9 +17,9 @@ var ErrUnsentChanges = readmodel.ErrUnsentChanges
 // can be used with another Asana account. It is one transaction, taken under the push
 // lock (ErrPushBusy if another process is sending).
 //
-// unsent is the number of outbox entries not in Asana (pending, sending, failed or
-// conflict). If there are any and force is false, nothing is deleted and the error is
-// ErrUnsentChanges; with force they are deleted too.
+// unsent is the number of outbox entries not in Asana (outbox.Undelivered). If there are
+// any and force is false, nothing is deleted and the error is ErrUnsentChanges; with force
+// they are deleted too. An approval's entry that was sent just goes: it is in Asana.
 //
 // Unsent changes deleted with force are kept as dropped changes (PendingDiscards, with
 // their payload), like changes to things deleted in Asana.
@@ -64,7 +64,7 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 			return err
 		}
 		var maxID int64
-		if err := tx.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE place = 'asana'").Scan(&unsent, &maxID); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*), COALESCE(max(id), 0) FROM outbox WHERE "+asanaUndelivered).Scan(&unsent, &maxID); err != nil {
 			return err
 		}
 		if upTo != AnyUnsent && maxID > upTo {
@@ -112,7 +112,7 @@ func (s *Store) ResetUpTo(ctx context.Context, upTo int64, now time.Time) (unsen
 		if err := bumpAsanaRev(ctx, tx); err != nil {
 			return err
 		}
-		idRows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE place = 'asana' ORDER BY id")
+		idRows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE "+asanaUndelivered+" ORDER BY id")
 		if err != nil {
 			return err
 		}

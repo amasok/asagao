@@ -23,6 +23,9 @@ func TestMayPrune(t *testing.T) {
 		{"linked and queued", PruneCandidate{Linked: true, Queued: true}, false, false},
 		{"linked subtask of a returned parent", PruneCandidate{Linked: true, HasParent: true, ParentReturned: true}, false, true}, // recorded, though kept
 		{"linked subtask of a parent not returned", PruneCandidate{Linked: true, HasParent: true}, true, true},
+		{"sent", PruneCandidate{Sent: true}, true, true},
+		{"sent and returned", PruneCandidate{Sent: true, Returned: true}, false, false},
+		{"sent and queued", PruneCandidate{Sent: true, Queued: true}, false, false},
 	} {
 		if got := MayPrune(tc.c); got != tc.prune {
 			t.Errorf("%s: MayPrune = %v, want %v", tc.name, got, tc.prune)

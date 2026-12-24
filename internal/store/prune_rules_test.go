@@ -14,8 +14,8 @@ import (
 // PruneTasks keeps its rules in the WHERE of one DELETE (see task.MayPrune for why). This
 // checks that the SQL deletes exactly the tasks task.MayPrune allows, and remembers exactly
 // those task.RememberRef says, for every combination of what decides it: a top-level task
-// and its subtask, each returned or not, queued (in each outbox state) or not, and linked
-// by a dependency (on either side) or not.
+// and its subtask, each returned or not, queued (in each state not delivered) or not, with
+// an entry sent or not, and linked by a dependency (on either side) or not.
 func TestPruneTasksFollowsTaskRules(t *testing.T) {
 	ctx := context.Background()
 	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
@@ -25,13 +25,14 @@ func TestPruneTasksFollowsTaskRules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	type flags struct{ returned, queued, linked bool }
+	type flags struct{ returned, queued, linked, sent bool }
 	all := func(f func(flags)) {
-		for i := range 8 {
-			f(flags{i&1 != 0, i&2 != 0, i&4 != 0})
+		for i := range 16 {
+			f(flags{i&1 != 0, i&2 != 0, i&4 != 0, i&8 != 0})
 		}
 	}
-	states := []outbox.State{OpPending, OpConflict, OpFailed, OpSending}
+	states := outbox.Undelivered
+	const insert = "INSERT INTO outbox(kind, task_gid, payload, state, created_at) VALUES(?, ?, '{}', ?, '2026-11-17T00:00:00Z')"
 
 	keep := map[string]bool{"anchor": true}
 	want := map[string]task.PruneCandidate{}
@@ -50,8 +51,10 @@ func TestPruneTasksFollowsTaskRules(t *testing.T) {
 			keep[gid] = true
 		}
 		if f.queued {
-			exec("INSERT INTO outbox(kind, task_gid, payload, state, created_at) VALUES(?, ?, '{}', ?, '2026-11-17T00:00:00Z')",
-				OpUpdateTask, gid, states[n%len(states)])
+			exec(insert, OpUpdateTask, gid, states[n%len(states)])
+		}
+		if f.sent {
+			exec(insert, OpUpdateTask, gid, outbox.StateSent)
 		}
 		if f.linked {
 			if n%2 == 0 {
@@ -63,14 +66,14 @@ func TestPruneTasksFollowsTaskRules(t *testing.T) {
 	}
 	all(func(pf flags) {
 		all(func(cf flags) {
-			p := fmt.Sprintf("p-%v-%v-%v", pf.returned, pf.queued, pf.linked)
-			c := fmt.Sprintf("c-%v-%v-%v/%s", cf.returned, cf.queued, cf.linked, p)
+			p := fmt.Sprintf("p-%v-%v-%v-%v", pf.returned, pf.queued, pf.linked, pf.sent)
+			c := fmt.Sprintf("c-%v-%v-%v-%v/%s", cf.returned, cf.queued, cf.linked, cf.sent, p)
 			if _, ok := want[p]; !ok {
 				setUp(p, "", pf)
-				want[p] = task.PruneCandidate{Returned: pf.returned, Queued: pf.queued, Linked: pf.linked}
+				want[p] = task.PruneCandidate{Returned: pf.returned, Queued: pf.queued, Linked: pf.linked, Sent: pf.sent}
 			}
 			setUp(c, p, cf)
-			want[c] = task.PruneCandidate{Returned: cf.returned, Queued: cf.queued, Linked: cf.linked, HasParent: true, ParentReturned: pf.returned}
+			want[c] = task.PruneCandidate{Returned: cf.returned, Queued: cf.queued, Linked: cf.linked, Sent: cf.sent, HasParent: true, ParentReturned: pf.returned}
 		})
 	})
 	if err := s.UpsertTasks(ctx, tasks); err != nil {

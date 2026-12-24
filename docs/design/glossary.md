@@ -13,7 +13,7 @@
 | 全件の同期 (full sync) | 期間を区切らずに取り、取れなかったタスクを片付ける (prune)。24 時間に 1 回、または初回 | `Result.Full` |
 | poll | `modified_since` で、前回の poll から変わったものを取ること。1 時間に 1 回 | `Result.Poll` |
 | Events の差分 | プロジェクトごとの Events API の token から、変わったタスクだけを取ること | `Syncer.readEvents` |
-| 片付け (prune) | 全件の同期で、取れなかったタスクをキャッシュから消すこと。outbox に操作があるものは消さない | `store.PruneTasks` |
+| 片付け (prune) | 全件の同期で、取れなかったタスクをキャッシュから消すこと。まだ届いていない操作が outbox にあるものは消さない | `store.PruneTasks` |
 | Asana の時計 | Asana の応答の Date ヘッダーで測った時刻。`modified_since` と記録する時刻はこれで決める | `API.ClockOffset()` |
 | push のロック | `store.db.push.lock` の排他ロック。送信・同期全体・初期化は 1 つのプロセスだけが行う | `store.TryLockPush`, `ErrPushBusy` |
 | 置き場所 (place) | もの (タスク・プロジェクトなど) がどこのものか。Asana・ローカル (`desk:`)・GitHub (`gh:`)・分からないもの | `gid.Place`, `gid.PlaceOf` |

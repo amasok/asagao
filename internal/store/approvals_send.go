@@ -81,6 +81,13 @@ func (s *Store) GetApprovalRecord(ctx context.Context, id string) (ApprovalRecor
 			return r, err
 		}
 		ops = snappedOps(raw)
+		for i := range ops { // (as ApprovalOps names those not removed)
+			if ops[i].TaskName == "" {
+				if ops[i].TaskName, err = targetName(ctx, s.db, ops[i]); err != nil {
+					return r, err
+				}
+			}
+		}
 	}
 	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
 	r.Ops = ops
