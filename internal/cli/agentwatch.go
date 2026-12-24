@@ -116,7 +116,7 @@ func (a *app) agentTakeCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&watcher, "watcher", "", agentWatcherHelp)
 	f.BoolVar(&again, "again", false, "Print the text of a request you already took once more")
-	f.BoolVar(&a.redact, "redact", false, "Name the people of the material by role; descriptions and comment texts are not changed")
+	f.BoolVar(&a.redact, "redact", false, "Name the people of the material by role; names written in task names, descriptions, comments, the question and the earlier turns stay")
 	return cmd
 }
 
