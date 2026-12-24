@@ -30,7 +30,36 @@ type wireGitHub struct {
 	// mode of the next AddComment ("" for success); record says whether it is still made.
 	mode   string
 	record bool
-	hold   chan struct{} // an AddComment waits for it
+	hold   chan struct{} // an AddComment waits for it,
+	held   chan struct{} // having told so here
+	// late is told of an AddComment that is not answered in time (mode "slow").
+	late chan struct{}
+}
+
+// holdComments makes an AddComment tell held and wait for hold.
+func (g *wireGitHub) holdComments() {
+	g.hold, g.held = make(chan struct{}), make(chan struct{}, 2)
+}
+
+// wireLimit is the client's time limit: no test waits for it.
+const wireLimit = 30 * time.Second
+
+// lateTransport ends a request that GitHub leaves unanswered as the client's time limit
+// does, once GitHub has it.
+type lateTransport struct{ late <-chan struct{} }
+
+func (l lateTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancelCause(r.Context())
+	answered := make(chan struct{})
+	defer close(answered)
+	go func() {
+		select {
+		case <-l.late:
+			cancel(context.DeadlineExceeded)
+		case <-answered:
+		}
+	}()
+	return http.DefaultTransport.RoundTrip(r.WithContext(ctx))
 }
 
 func (g *wireGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,13 +77,14 @@ func (g *wireGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(req.Query, "addComment"):
 		g.mu.Lock()
 		g.posts++
-		mode, record, hold := g.mode, g.record, g.hold
+		mode, record, hold, held := g.mode, g.record, g.hold, g.held
 		g.mode = ""
 		if mode == "" || record {
 			g.made = append(g.made, req.Variables["b"].(string))
 		}
 		g.mu.Unlock()
 		if hold != nil {
+			held <- struct{}{}
 			<-hold
 		}
 		switch mode {
@@ -70,7 +100,8 @@ func (g *wireGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				c.Close()
 			}
 		case "slow":
-			time.Sleep(600 * time.Millisecond)
+			g.late <- struct{}{}
+			<-r.Context().Done() // the client gave up
 		case "wrong":
 			io.WriteString(w, `{"data":null,"errors":[{"message":"Something went wrong while executing your query"}]}`)
 		case "nothing":
@@ -120,15 +151,16 @@ func wireEnv(t *testing.T) (*pushEnv, *wireGitHub, *Provider) {
 	t.Helper()
 	e := newPushEnv(t, 1)
 	// (a fixed clock: the handler may still run while the test moves e.now)
-	g := &wireGitHub{now: func() time.Time { return t0 }}
+	g := &wireGitHub{now: func() time.Time { return t0 }, late: make(chan struct{})}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
-	return e, g, wireProvider(t, e, e.st, srv.URL)
+	return e, g, wireProvider(t, e, e.st, g, srv.URL)
 }
 
-func wireProvider(t *testing.T, e *pushEnv, st *store.Store, url string) *Provider {
+func wireProvider(t *testing.T, e *pushEnv, st *store.Store, g *wireGitHub, url string) *Provider {
 	t.Helper()
-	c, err := github.New("ghp_attack", github.WithEndpoint(url), github.WithHTTPClient(&http.Client{Timeout: 300 * time.Millisecond}),
+	hc := &http.Client{Timeout: wireLimit, Transport: lateTransport{g.late}}
+	c, err := github.New("ghp_attack", github.WithEndpoint(url), github.WithHTTPClient(hc),
 		github.WithClock(func() time.Time { return e.now }))
 	if err != nil {
 		t.Fatal(err)
@@ -207,24 +239,30 @@ func TestCommentAttackLimits(t *testing.T) {
 	}
 }
 
+// awaitHeld waits until GitHub holds an AddComment.
+func awaitHeld(t *testing.T, g *wireGitHub) {
+	t.Helper()
+	select {
+	case <-g.held:
+	case <-time.After(wireLimit):
+		close(g.hold)
+		t.Fatal("no comment was sent")
+	}
+}
+
 // The send is canceled (the process is told to stop) while GitHub makes the comment: the
 // entry left is looked for, not posted again.
 func TestCommentAttackCanceledWhileSent(t *testing.T) {
 	e, g, p := wireEnv(t)
 	e.comment(t, context.Background(), item0, "a", desk.ByTUI)
-	g.hold = make(chan struct{})
+	g.holdComments()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		_, _ = p.Push(ctx)
 	}()
-	for {
-		if posts, _ := g.count(); posts == 1 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	awaitHeld(t, g)
 	cancel()
 	<-done
 	close(g.hold)
@@ -275,7 +313,8 @@ func TestCommentAttackProcessDied(t *testing.T) {
 // Two processes push at once: one holds GitHub's lock, and the comment is posted once.
 func TestCommentAttackTwoPushes(t *testing.T) {
 	e := newPushEnv(t, 1)
-	g := &wireGitHub{now: func() time.Time { return t0 }, hold: make(chan struct{})}
+	g := &wireGitHub{now: func() time.Time { return t0 }}
+	g.holdComments()
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
 	other, err := store.Open(context.Background(), e.st.Path())
@@ -283,19 +322,14 @@ func TestCommentAttackTwoPushes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { other.Close() })
-	ps := []*Provider{wireProvider(t, e, e.st, srv.URL), wireProvider(t, e, other, srv.URL)}
+	ps := []*Provider{wireProvider(t, e, e.st, g, srv.URL), wireProvider(t, e, other, g, srv.URL)}
 	e.comment(t, context.Background(), item0, "a", desk.ByTUI)
 	errs := make(chan error, 2)
 	go func() {
 		_, err := ps[0].Push(context.Background())
 		errs <- err
 	}()
-	for {
-		if posts, _ := g.count(); posts == 1 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	awaitHeld(t, g)
 	if res, err := ps[1].Push(context.Background()); !res.Busy || err == nil {
 		t.Errorf("the second push: %+v %v", res, err)
 	}

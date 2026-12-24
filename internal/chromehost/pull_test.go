@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -105,33 +105,35 @@ func TestPullTaskFails(t *testing.T) {
 
 // The input ends while the task is got: that is stopped, and nothing is answered.
 func TestPullTaskStopsWithTheInput(t *testing.T) {
-	opt := (&fakeStore{}).options()
-	started := make(chan struct{})
-	opt.PullTask = func(ctx context.Context, _ string) error {
-		close(started)
-		<-ctx.Done()
-		return nil
-	}
-	r, w := io.Pipe()
-	var out bytes.Buffer
-	done := make(chan error, 1)
-	go func() { done <- Serve(context.Background(), r, &out, opt) }()
-	if _, err := io.WriteString(w, pullMsg(`{"gid":"1"}`)+frame(pollMsg)); err != nil { // (more is no end)
-		t.Fatal(err)
-	}
-	<-started
-	select {
-	case <-done:
-		t.Fatal("it ended before its input")
-	case <-time.After(50 * time.Millisecond):
-	}
-	w.Close()
-	select {
-	case err := <-done:
-		if err != nil || out.Len() > 0 {
-			t.Errorf("%v, %q", err, out.String())
+	synctest.Test(t, func(t *testing.T) {
+		opt := (&fakeStore{}).options()
+		started, stopped := false, false
+		opt.PullTask = func(ctx context.Context, _ string) error {
+			started = true
+			<-ctx.Done()
+			stopped = true
+			return nil
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("it goes on")
-	}
+		r, w := io.Pipe()
+		var out bytes.Buffer
+		done := make(chan error, 1)
+		go func() { done <- Serve(context.Background(), r, &out, opt) }()
+		if _, err := io.WriteString(w, pullMsg(`{"gid":"1"}`)+frame(pollMsg)); err != nil { // (more is no end)
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if !started || stopped || len(done) > 0 {
+			t.Fatalf("before the end of its input: started %v, stopped %v, ended %v", started, stopped, len(done) > 0)
+		}
+		w.Close()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if err != nil || out.Len() > 0 {
+				t.Errorf("%v, %q", err, out.String())
+			}
+		default:
+			t.Fatal("it goes on")
+		}
+	})
 }

@@ -20,9 +20,9 @@ import (
 )
 
 // The record of the writes (Issue #190): every tool call says who calls (the client,
-// mcp:<name>) and the tool, and is one call; a tool of remoteWriteTools that ends with an
-// error having written nothing gets a refused line (design-record.md 2.3); what the record
-// could not write is told in the call's note (design.md 5).
+// mcp:<name>) and the tool, and is one call; a tool of remoteWriteTools, or resolve_outbox,
+// that ends with an error having written nothing gets a refused line (design-record.md
+// 2.3); what the record could not write is told in the call's note (design.md 5).
 
 // remoteWriteTools are the tools that write to Asana or GitHub, with what kind of thing
 // their target argument (auditTargetKeys) names ("" for none). A call of one that works
@@ -41,6 +41,11 @@ var remoteWriteTools = map[string]string{
 	"send_to_asana": "task", "send_comment_to_asana": "comment", "send_to_github": "task",
 	"write_batch": "", // Issue #294: one refused line for the batch (the error says which write)
 }
+
+// resolveOutboxTool sends a queued change again or drops it. It queues no approval, so it
+// is not in remoteWriteTools (which give a tool its lane and its notes on approvals), but
+// its refusals are recorded as theirs are (auditDone, #383).
+const resolveOutboxTool = "resolve_outbox"
 
 // dryRunTools are the tools of remoteWriteTools that have dry_run: only their dry run
 // writes nothing. dry_run given to another tool is not a dry run, and does not keep its
@@ -103,7 +108,7 @@ func (s *Server) endApproval(ctx context.Context) {
 // an error) having written nothing, and returns the note to tell ("" for none).
 func (s *Server) auditDone(ctx context.Context, tool string, req *mcp.CallToolRequest, res *mcp.CallToolResult, err error, notes *auditNotes) string {
 	kind, remote := remoteWriteTools[tool]
-	if remote {
+	if remote || tool == resolveOutboxTool {
 		if s.auditStartErr != nil && s.auditStartTold.CompareAndSwap(false, true) {
 			notes.add(s.auditStartErr) // said once, at the first write (design.md 5)
 		}

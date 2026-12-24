@@ -153,8 +153,15 @@ func (a *app) dryRunSend(ctx context.Context, out io.Writer, st *Local, ids []in
 	return nil
 }
 
+// triedError is the error of an outbox send that went as far as sending: what did not arrive
+// is still queued, or may have reached the service with the answer lost. It was not refused,
+// so the record gets no refused line (startAudit); the push writes what became of a change.
+type triedError struct{ error }
+
+func (e *triedError) Unwrap() error { return e.error }
+
 // sendOnly sends ids alone and says what became of them: an error when one did not arrive.
-func (a *app) sendOnly(ctx context.Context, out io.Writer, st *Local, ids []int64) error {
+func (a *app) sendOnly(ctx context.Context, out io.Writer, st *Local, ids []int64) (err error) {
 	if _, err := st.App.Outbox().PlanSend(ctx, ids); err != nil { // (refuses what cannot be chosen)
 		return err
 	}
@@ -163,6 +170,13 @@ func (a *app) sendOnly(ctx context.Context, out io.Writer, st *Local, ids []int6
 	})
 	if err != nil {
 		return err
+	}
+	if rep.Asana != nil || rep.GitHub != nil {
+		defer func() {
+			if err != nil {
+				err = &triedError{err}
+			}
+		}()
 	}
 	if a.json {
 		if err := a.printJSON(a.sendResult(rep)); err != nil {

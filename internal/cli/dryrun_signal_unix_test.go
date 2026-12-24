@@ -4,10 +4,13 @@ package cli
 
 import (
 	"os"
+	"os/signal"
 	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 // Stopped by a signal (Ctrl-C), a dry run removes its copy before the process ends.
@@ -43,14 +46,25 @@ func TestDryRunUnwatch(t *testing.T) {
 	old := exitOnSignal
 	exitOnSignal = func() { called <- struct{}{} }
 	t.Cleanup(func() { exitOnSignal = old })
+	// (the signal below must not end the tests)
+	got := make(chan os.Signal, 1)
+	signal.Notify(got, syscall.SIGINT)
+	defer signal.Stop(got)
 	cp := t.TempDir()
 	unwatch := removeOnSignal(cp)
+	const watching = "cli.removeOnSignal.func"
+	poll.Until(t, "it watches", func() bool { return running(watching) })
 	unwatch()
 	unwatch() // twice is fine
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	<-got
+	waitEnded(t, watching)
 	select {
 	case <-called:
 		t.Fatal("exited")
-	case <-time.After(50 * time.Millisecond):
+	default:
 	}
 	if _, err := os.Stat(cp); err != nil {
 		t.Errorf("removed after unwatch: %v", err)

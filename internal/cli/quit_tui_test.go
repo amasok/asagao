@@ -7,15 +7,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	gosync "sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/tuictl"
 )
 
@@ -37,6 +40,8 @@ type realTUI struct {
 	cmd *exec.Cmd
 	pty *os.File
 	end chan struct{} // closed when the process ended
+	// drained is closed when all it wrote was read, after it ended.
+	drained chan struct{}
 
 	mu  gosync.Mutex
 	out []byte
@@ -46,6 +51,25 @@ func (r *realTUI) output() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return string(r.out)
+}
+
+// last waits until it ended, and gives all that it wrote.
+func (r *realTUI) last(t *testing.T) string {
+	t.Helper()
+	for what, c := range map[string]chan struct{}{"it ended": r.end, "its output was read": r.drained} {
+		select {
+		case <-c:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("not within 30s: %s: %q", what, r.output())
+		}
+	}
+	return r.output()
+}
+
+// waitText waits until text is drawn.
+func (r *realTUI) waitText(t *testing.T, text string) {
+	t.Helper()
+	poll.Until(t, "drawn: "+text, func() bool { return strings.Contains(ansi.Strip(r.output()), text) })
 }
 
 func (r *realTUI) press(t *testing.T, keys string) {
@@ -74,7 +98,7 @@ func startTUI(t *testing.T, args string) *realTUI {
 	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 30, Col: 100}); err != nil {
 		t.Fatal(err)
 	}
-	r := &realTUI{pty: m, end: make(chan struct{})}
+	r := &realTUI{pty: m, end: make(chan struct{}), drained: make(chan struct{})}
 	r.cmd = exec.Command(os.Args[0], "-test.run=^TestTUIHelperProcess$", "-test.count=1")
 	r.cmd.Env = append(os.Environ(), tuiChildEnv+"="+args, "TERM=xterm-256color")
 	r.cmd.Stdin, r.cmd.Stdout, r.cmd.Stderr = tty, tty, tty
@@ -83,6 +107,7 @@ func startTUI(t *testing.T, args string) *realTUI {
 		t.Fatal(err)
 	}
 	go func() {
+		defer close(r.drained) // (the terminal ends once no process has it open)
 		buf := make([]byte, 4096)
 		for {
 			n, err := m.Read(buf)
@@ -103,20 +128,22 @@ func startTUI(t *testing.T, args string) *realTUI {
 func waitActivity(t *testing.T, r *realTUI, activity string) {
 	t.Helper()
 	last := ""
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+	defer func() {
+		if t.Failed() {
+			t.Logf("listed: %s\n%q", last, r.output())
+		}
+	}()
+	poll.Until(t, "the TUI is "+activity, func() bool {
 		out, _, _ := runSplit(t, testWiring(), "open", "--list", "--json")
 		var l struct{ TUIs []openTUIJSON }
 		if err := json.Unmarshal([]byte(out), &l); err != nil {
 			t.Fatalf("%q: %v", out, err)
 		}
 		last = out
-		for _, x := range l.TUIs {
-			if x.PID == r.cmd.Process.Pid && x.Activity == activity && x.Version == currentBuild().Version {
-				return
-			}
-		}
-	}
-	t.Fatalf("not %s: %s\n%q", activity, last, r.output())
+		return slices.ContainsFunc(l.TUIs, func(x openTUIJSON) bool {
+			return x.PID == r.cmd.Process.Pid && x.Activity == activity && x.Version == currentBuild().Version
+		})
+	})
 }
 
 func quitJSON(t *testing.T, args ...string) (tuictl.QuitResult, int) {
@@ -140,17 +167,11 @@ func TestQuitTheTUIAndStartItAgain(t *testing.T) {
 	}
 	second := startTUI(t, "--offline --lane prj-a") // (at once: not exit code 4)
 	waitActivity(t, second, tuictl.ActivityIdle)
-	<-first.end
+	out := first.last(t)
 	if code := first.cmd.ProcessState.ExitCode(); code != 0 {
 		t.Errorf("the TUI's exit code %d", code)
 	}
-	for range 100 { // (the pty's reader may be behind)
-		if strings.Contains(first.output(), tTUIEndedFromOutside.In(i18n.Ja)) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if out := first.output(); !strings.HasSuffix(strings.TrimSpace(out), tTUIEndedFromOutside.In(i18n.Ja)) {
+	if !strings.HasSuffix(strings.TrimSpace(out), tTUIEndedFromOutside.In(i18n.Ja)) {
 		t.Errorf("the terminal after: %q", out)
 	}
 }
@@ -163,8 +184,12 @@ func TestQuitTheTUIWhileWriting(t *testing.T) {
 	r.press(t, "/")
 	waitActivity(t, r, tuictl.ActivityWriting)
 	r.press(t, "himitsu")
-	time.Sleep(2500 * time.Millisecond) // (drawn, and past recent_input)
-	before := r.output()
+	r.waitText(t, "himitsu")
+	// what a key draws is known from one before the quit
+	r.press(t, "X")
+	r.waitText(t, "himitsuX")
+	r.press(t, "Y")
+	r.waitText(t, "himitsuXY")
 	out, errOut, code := runSplit(t, testWiring(), "quit", "--json")
 	var j tuictl.QuitResult
 	if err := json.Unmarshal([]byte(out), &j); err != nil || code != 2 || j.State != "kept" || j.Reason != "writing" {
@@ -174,20 +199,33 @@ func TestQuitTheTUIWhileWriting(t *testing.T) {
 	if strings.Contains(out+errOut+list, "himitsu") {
 		t.Error("what is written is said")
 	}
-	time.Sleep(300 * time.Millisecond)
-	if after := r.output(); after != before {
-		t.Errorf("the screen changed: %q", strings.TrimPrefix(after, before))
+	// the next keys are drawn as the one before, with nothing in between (the second shows
+	// all that was drawn with the first)
+	r.press(t, "Z")
+	r.waitText(t, "himitsuXYZ")
+	r.press(t, "W")
+	r.waitText(t, "himitsuXYZW")
+	_, drawn, _ := strings.Cut(ansi.Strip(r.output()), "himitsuX")
+	before, drawn, _ := strings.Cut(drawn, "himitsuXY")
+	quit, drawn, _ := strings.Cut(drawn, "himitsuXYZ")
+	next, _, _ := strings.Cut(drawn, "himitsuXYZW")
+	key := strings.NewReplacer("X", "", "Y", "", "Z", "", " ", "")
+	for _, after := range []string{quit, next} {
+		if key.Replace(after) != key.Replace(before) {
+			t.Errorf("the screen changed: %q, by a key alone %q", after, before)
+		}
 	}
 	r.press(t, "\x1b")
 	waitActivity(t, r, tuictl.ActivityIdle)
 	if j, code := quitJSON(t); code != 2 || j.Reason != "recent_input" {
 		t.Errorf("right after a key: %d %+v", code, j)
 	}
-	time.Sleep(2100 * time.Millisecond)
 	if j, code := quitJSON(t, "--to", "999999"); code != 3 || j.State != "not_running" {
 		t.Errorf("another pid: %d %+v", code, j)
 	}
-	if j, code := quitJSON(t); code != 0 || j.State != "closed" || j.Lane != "" {
+	// a moment after the key it ends
+	poll.Until(t, "the key is not recent", func() bool { j, code = quitJSON(t); return j.Reason != "recent_input" })
+	if code != 0 || j.State != "closed" || j.Lane != "" {
 		t.Errorf("idle: %d %+v", code, j)
 	}
 	if socks, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_STATE_HOME"), "asagao", "tui", "*.sock")); len(socks) != 0 {
@@ -202,13 +240,7 @@ func TestQKeyEndsWithoutTheLine(t *testing.T) {
 	r := startTUI(t, "--offline")
 	waitActivity(t, r, tuictl.ActivityIdle)
 	r.press(t, "q")
-	select {
-	case <-r.end:
-	case <-time.After(10 * time.Second):
-		t.Fatalf("q does not end it: %q", r.output())
-	}
-	time.Sleep(100 * time.Millisecond)
-	if r.cmd.ProcessState.ExitCode() != 0 || strings.Contains(r.output(), "asagao quit") {
-		t.Errorf("after q: %v %q", r.cmd.ProcessState, r.output())
+	if out := r.last(t); r.cmd.ProcessState.ExitCode() != 0 || strings.Contains(out, "asagao quit") {
+		t.Errorf("after q: %v %q", r.cmd.ProcessState, out)
 	}
 }

@@ -3,6 +3,7 @@
 package tuictl
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -12,9 +13,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 // Attacks on the TUIs' sockets (Issue #297 段 1, design-socket.md and design-name.md).
@@ -201,14 +205,34 @@ func TestAttackOneRequestPerConnection(t *testing.T) {
 	if strings.Count(got, "\n") != 0 {
 		t.Errorf("two answers: %s", got)
 	}
-	time.Sleep(50 * time.Millisecond)
-	if n := delivered.Load(); n != 1 {
-		t.Errorf("delivered %d", n)
+	handMark(t, l2)
+	if n := delivered.Load(); n != 1+1 {
+		t.Errorf("delivered %d with the mark, want 2", n)
+	}
+}
+
+// handMark hands l's TUI an open of the test's own, the way the others go once they are taken
+// (one at a time, in their order), and waits until it has it: what was handed over before
+// came before it.
+func handMark(t *testing.T, l *Listener) {
+	t.Helper()
+	l.mu.Lock()
+	waits := l.pend
+	l.mu.Unlock()
+	if waits != nil {
+		t.Errorf("an open still waits to be handed over: %+v", waits.req)
+	}
+	reply := make(chan string, 1)
+	l.enqueue(&pending{req: Request{V: 1, Op: OpOpen, From: "cli", Task: "mark"}, at: time.Now(), reply: reply})
+	select {
+	case <-reply:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the mark was not handed over")
 	}
 }
 
 func TestAttackFifthConnectionIsClosed(t *testing.T) {
-	setVar(t, &ConnTimeout, 3*time.Second)
+	setVar(t, &ConnTimeout, time.Minute) // (no place is freed by it)
 	dir := shortDir(t)
 	l := listen(t, dir, testInfo(""), nil, StateOpened)
 	var idle []net.Conn
@@ -217,24 +241,25 @@ func TestAttackFifthConnectionIsClosed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { c.Close() })
 		idle = append(idle, c)
 	}
-	time.Sleep(150 * time.Millisecond) // (all accepted, each holding a place)
-	start := time.Now()
-	if got := raw(t, l.Path(), []byte(`{"v":1,"op":"info"}`)); got != "" {
-		t.Errorf("the 5th connection was answered: %s", got)
+	poll.Until(t, "all are accepted, each holding a place", func() bool { return len(l.conns) == MaxConns })
+	fifth, err := net.Dial("unix", l.Path())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if time.Since(start) > time.Second {
-		t.Errorf("the 5th connection waited %v", time.Since(start))
+	defer fifth.Close()
+	_, _ = fifth.Write([]byte(`{"v":1,"op":"info"}`))
+	_ = fifth.SetReadDeadline(time.Now().Add(20 * time.Second))
+	if got, err := io.ReadAll(fifth); len(got) != 0 || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("the 5th connection was not closed at once: %q %v", got, err)
 	}
 	// once one is let go, a new one is answered
 	idle[0].Close()
-	time.Sleep(100 * time.Millisecond)
+	poll.Until(t, "its place is free", func() bool { return len(l.conns) < MaxConns })
 	if got := raw(t, l.Path(), []byte(`{"v":1,"op":"info"}`)); !strings.HasPrefix(got, `{"info":`) {
 		t.Errorf("after a place was freed: %q", got)
-	}
-	for _, c := range idle {
-		c.Close()
 	}
 }
 
@@ -248,11 +273,9 @@ func TestAttackSlowRequestTimesOut(t *testing.T) {
 	}
 	defer c.Close()
 	_, _ = c.Write([]byte(`{"v":1,"op":"in`)) // never finished
-	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	start := time.Now()
-	_, _ = io.ReadAll(c)
-	if time.Since(start) > time.Second {
-		t.Errorf("a half request held the connection for %v", time.Since(start))
+	_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
+	if _, err := io.ReadAll(c); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("a half request holds the connection")
 	}
 }
 
@@ -622,44 +645,54 @@ func TestAttackSendNamedAnswersWhileTheLockIsTaken(t *testing.T) {
 }
 
 func TestAttackTryLockNameSurvivesTheSharedCheck(t *testing.T) {
-	setVar(t, &LockEvery, 30*time.Millisecond)
-	dir := shortDir(t)
-	l, _, err := TryLockName(dir, "prj")
-	if err != nil || l == nil {
-		t.Fatal(err)
-	}
-	l.Release()
-	// open's check: a shared lock held for a moment
-	hold := func(d time.Duration) {
-		f, err := os.Open(filepath.Join(dir, nameLockName("prj")))
-		if err != nil {
-			t.Error(err)
-			return
+	// (a lock that is held is refused at once: nothing here waits but by the clock)
+	synctest.Test(t, func(t *testing.T) {
+		dir := shortDir(t)
+		l, _, err := TryLockName(dir, "prj")
+		if err != nil || l == nil {
+			t.Fatal(err)
 		}
-		if err := unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
-			t.Error(err)
+		l.Release()
+		// open's check: a shared lock held for a moment
+		hold := func(d time.Duration) (released chan struct{}) {
+			f, err := os.Open(filepath.Join(dir, nameLockName("prj")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+				t.Error(err)
+			}
+			released = make(chan struct{})
+			go func() {
+				defer close(released)
+				time.Sleep(d)
+				f.Close()
+			}()
+			return released
 		}
-		go func() {
-			time.Sleep(d)
-			f.Close()
-		}()
-	}
-	hold(50 * time.Millisecond)
-	l, holder, err := TryLockName(dir, "prj")
-	if err != nil || l == nil {
-		t.Fatalf("refused by the moment's check: %v %d %v", l, holder, err)
-	}
-	l.Release()
-	// a hold that outlasts the tries: refused, with no holder
-	hold(2 * time.Second)
-	start := time.Now()
-	l, holder, err = TryLockName(dir, "prj")
-	if err != nil || l != nil || holder != 0 {
-		t.Errorf("a long hold: %v %d %v", l, holder, err)
-	}
-	if time.Since(start) < time.Duration(LockTries-1)*LockEvery {
-		t.Errorf("tried %d times in %v", LockTries, time.Since(start))
-	}
+		start := time.Now()
+		released := hold(LockEvery * 3 / 2)
+		l, holder, err := TryLockName(dir, "prj")
+		if err != nil || l == nil {
+			t.Fatalf("refused by the moment's check: %v %d %v", l, holder, err)
+		}
+		if d := time.Since(start); d != 2*LockEvery {
+			t.Errorf("taken after %v", d)
+		}
+		l.Release()
+		<-released
+		// a hold that outlasts the tries: refused, with no holder
+		start = time.Now()
+		released = hold(time.Minute)
+		l, holder, err = TryLockName(dir, "prj")
+		if err != nil || l != nil || holder != 0 {
+			t.Errorf("a long hold: %v %d %v", l, holder, err)
+		}
+		if d := time.Since(start); d != time.Duration(LockTries-1)*LockEvery {
+			t.Errorf("tried %d times in %v", LockTries, d)
+		}
+		<-released
+	})
 }
 
 func TestAttackLockHeldUnderOtherFiles(t *testing.T) {
@@ -772,7 +805,7 @@ func TestAttackNamedSocketRemadeByARequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	time.Sleep(50 * time.Millisecond)
+	poll.Until(t, "the connection is accepted", func() bool { return len(l.conns) == 1 })
 	if err := os.Remove(l.Path()); err != nil {
 		t.Fatal(err)
 	}
@@ -829,10 +862,18 @@ func TestAttackNamedGivesUp(t *testing.T) {
 	if o, _ := SendNamed(dir, "prj", testStore, openReq()); o.Kind != KindNotRunning {
 		t.Errorf("after giving up: %+v", o)
 	}
+	// its goroutines end by themselves, Close or not: the events are all there
+	ended := make(chan struct{})
+	go func() { l.wg.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(20 * time.Second):
+		t.Fatal("it still watches after it gave up")
+	}
 	select {
 	case e := <-events:
 		t.Errorf("a second event %v", e)
-	case <-time.After(150 * time.Millisecond):
+	default:
 	}
 }
 
@@ -869,7 +910,7 @@ func TestAttackNamedSocketPathBecomesAFolder(t *testing.T) {
 // once, as Listen does not remove them either (Issue #299).
 func TestAttackNamedSocketPathBecomesAFileOrLink(t *testing.T) {
 	setVar(t, &WatchEvery, 20*time.Millisecond)
-	setVar(t, &RemakeEvery, time.Second)
+	setVar(t, &RemakeEvery, time.Minute) // (one that tries again does not give up in time)
 	for _, kind := range []string{"file", "link"} {
 		dir := shortDir(t)
 		events := make(chan Event, 4)
@@ -887,7 +928,6 @@ func TestAttackNamedSocketPathBecomesAFileOrLink(t *testing.T) {
 		} else if err := os.Symlink(target, tmp); err != nil {
 			t.Fatal(err)
 		}
-		start := time.Now()
 		if err := os.Rename(tmp, p); err != nil { // in one step: never missing
 			t.Fatal(err)
 		}
@@ -898,9 +938,6 @@ func TestAttackNamedSocketPathBecomesAFileOrLink(t *testing.T) {
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s: did not give up", kind)
-		}
-		if d := time.Since(start); d >= RemakeEvery {
-			t.Errorf("%s: gave up after %v: tried again", kind, d)
 		}
 		if fi, err := os.Lstat(p); err != nil {
 			t.Errorf("%s: removed: %v", kind, err)
@@ -1048,15 +1085,15 @@ func TestAttackOffNamedAndUnnamed(t *testing.T) {
 		if _, _, k := Choose(list, "/", 0); name == "" && k != KindOff {
 			t.Errorf("Choose over an off TUI: %q", k)
 		}
-		time.Sleep(30 * time.Millisecond)
-		if delivered.Load() != 0 {
-			t.Errorf("name %q: delivered while off", name)
-		}
 		// off is not counted as an open: info and off after any number of tries
 		for range MaxOpensPerMinute + 3 {
 			if k := Send(list[0], openReq()); k != KindOff {
 				t.Fatalf("off after many: %q", k)
 			}
+		}
+		handMark(t, l)
+		if n := delivered.Load(); n != 1 {
+			t.Errorf("name %q: %d delivered while off", name, n-1)
 		}
 	}
 }
@@ -1089,10 +1126,14 @@ func TestAttackDeliverBlockedQueuesAndLastWins(t *testing.T) {
 		t.Fatalf("A: %q", k)
 	}
 	kinds := make(chan Kind, 2)
-	go func() { kinds <- send("B") }()
-	time.Sleep(100 * time.Millisecond)
-	go func() { kinds <- send("C") }()
-	time.Sleep(100 * time.Millisecond)
+	for _, task := range []string{"B", "C"} {
+		go func() { kinds <- send(task) }()
+		poll.Until(t, task+" waits to be handed over", func() bool {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return l.pend != nil && l.pend.req.Task == task
+		})
+	}
 	close(block)
 	for range 2 {
 		select {
@@ -1104,11 +1145,16 @@ func TestAttackDeliverBlockedQueuesAndLastWins(t *testing.T) {
 			t.Fatal("an open was not answered")
 		}
 	}
-	time.Sleep(150 * time.Millisecond)
+	poll.Until(t, "C is handed over", func() bool { // (it may have been answered queued before)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.pend == nil
+	})
+	handMark(t, l)
 	mu.Lock()
 	defer mu.Unlock()
-	if strings.Join(got, ",") != "A,C" {
-		t.Errorf("delivered %v, want A then C (B replaced by C)", got)
+	if strings.Join(got, ",") != "A,C,mark" {
+		t.Errorf("delivered %v, want A then C (B replaced by C), then the mark", got)
 	}
 }
 

@@ -87,14 +87,26 @@ func TestAskAttackPromptOnly(t *testing.T) {
 	}
 
 	marker := filepath.Join(t.TempDir(), "ran")
-	askEnv(t, "touch "+marker+"; echo ran")
+	askEnv(t, "echo ran >> "+marker+"; echo ran")
 	out, _, err = runAsk(t, "", "t1", "--prompt-only", "q")
 	if err != nil || strings.Contains(out, "ran\n") && !strings.Contains(out, "## 質問") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	time.Sleep(100 * time.Millisecond)
+	ranOnce(t, marker)
+}
+
+// ranOnce asks a question that runs the agent, which adds a line to marker each time it
+// runs: the questions before it ran nothing.
+func ranOnce(t *testing.T, marker string) {
+	t.Helper()
 	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("--prompt-only ran the agent")
+		t.Error("the agent ran before it was asked")
+	}
+	if _, errOut, err := runAsk(t, "", "t1", "q"); err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	if b, err := os.ReadFile(marker); err != nil || string(b) != "ran\n" {
+		t.Errorf("the agent ran for more than the one question: %q %v", b, err)
 	}
 }
 
@@ -156,7 +168,7 @@ func TestAskAttackQuestionFromStdin(t *testing.T) {
 // GitHub's items, tasks that are not there, and bad questions run nothing.
 func TestAskAttackRefusals(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
-	askEnv(t, "touch "+marker+"; cat")
+	askEnv(t, "echo ran >> "+marker+"; cat")
 	for _, args := range [][]string{
 		{"gh:PVTI_x", "q"}, {"gh:PVTI_x", "--prompt-only", "q"},
 		{"nope", "q"}, {"nope", "--prompt-only", "q"},
@@ -170,10 +182,7 @@ func TestAskAttackRefusals(t *testing.T) {
 			t.Errorf("%v: GitHub's item is refused before anything is fetched: %v %q", args, err, errOut)
 		}
 	}
-	time.Sleep(100 * time.Millisecond)
-	if _, err := os.Stat(marker); err == nil {
-		t.Error("an agent was run for a refused question")
-	}
+	ranOnce(t, marker)
 	if _, _, err := runAsk(t, ""); err == nil {
 		t.Error("no task")
 	}

@@ -8,6 +8,7 @@ var (
 	tNotDir           = i18n.New("トークンの保存先 %s がフォルダではありません", "the token store %s is not a folder")
 	tFileNotRegular   = i18n.New("トークンのファイル %s が通常のファイルではありません (%v)", "the token file %s is not a regular file (%v)")
 	tLinkNotRegular   = i18n.New("トークンのファイル %s のリンク先が通常のファイルではありません (%v)", "the token file %s points to something that is not a regular file (%v)")
+	tFileTooLarge     = i18n.New("トークンのファイル %s が大きすぎるので読みません (64 KiB まで)", "the token file %s is too large to read (at most 64 KiB)")
 	tSubjectFile      = i18n.New("トークンのファイル %s", "the token file %s")
 	tSubjectDir       = i18n.New("トークンのフォルダ %s", "the token folder %s")
 	tSubjectLinkFile  = i18n.New("トークンの保存先 %s はシンボリックリンクで、リンク先のファイル %s", "the file %[2]s that the token store %[1]s (a symbolic link) points to")

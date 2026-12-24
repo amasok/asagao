@@ -9,17 +9,24 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
-// helper process: waits for the start file, then migrates and prints the result.
+// helper process: says that it is ready, waits for the start file (looking without a pause,
+// so that all start at once), then migrates and prints the result.
 func TestMigrateHelperProcess(t *testing.T) {
 	if os.Getenv("ASAGAO_MIGRATE_HELPER") == "" {
 		t.Skip("helper")
 	}
 	start := os.Getenv("ASAGAO_MIGRATE_START")
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+	writeFile(t, os.Getenv("ASAGAO_MIGRATE_READY"), "ready")
+	for deadline := time.Now().Add(time.Minute); ; {
 		if _, err := os.Stat(start); err == nil {
 			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not started")
 		}
 	}
 	if err := MigrateLegacyDirs(); err != nil {
@@ -42,14 +49,15 @@ func TestAttackMigrateConcurrentProcesses(t *testing.T) {
 			}
 		}
 		start := filepath.Join(root, "go")
+		ready := func(i int) string { return filepath.Join(root, fmt.Sprintf("ready%d", i)) }
 		var wg sync.WaitGroup
 		outs := make([]string, 6)
 		for i := range outs {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				cmd := exec.Command(os.Args[0], "-test.run=^TestMigrateHelperProcess$")
-				cmd.Env = append(os.Environ(), "ASAGAO_MIGRATE_HELPER=1", "ASAGAO_MIGRATE_START="+start)
+				cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMigrateHelperProcess$")
+				cmd.Env = append(os.Environ(), "ASAGAO_MIGRATE_HELPER=1", "ASAGAO_MIGRATE_START="+start, "ASAGAO_MIGRATE_READY="+ready(i))
 				b, err := cmd.CombinedOutput()
 				outs[i] = string(b)
 				if err != nil {
@@ -57,7 +65,14 @@ func TestAttackMigrateConcurrentProcesses(t *testing.T) {
 				}
 			}()
 		}
-		time.Sleep(300 * time.Millisecond)
+		poll.Until(t, "the processes are ready", func() bool {
+			for i := range outs {
+				if _, err := os.Stat(ready(i)); err != nil {
+					return false
+				}
+			}
+			return true
+		})
 		writeFile(t, start, "go")
 		wg.Wait()
 		for i, o := range outs {

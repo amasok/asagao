@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
@@ -78,37 +77,27 @@ func TestUpsertTasksLetsOtherWritersIn(t *testing.T) {
 	tasks := bulkTasks(n, "t")
 
 	done := make(chan struct{})
-	var wg sync.WaitGroup
-	var mu sync.Mutex
+	var took time.Duration
+	go func() {
+		defer close(done)
+		start := time.Now()
+		err = s.UpsertTasks(ctx, tasks)
+		took = time.Since(start)
+	}()
 	var worst time.Duration
 	var writes int
 	var otherErr error
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; ; i++ {
-			select {
-			case <-done:
-				return
-			case <-time.After(20 * time.Millisecond):
-			}
-			start := time.Now()
-			_, err := other.ExecContext(ctx, "INSERT OR REPLACE INTO sync_state(key, value) VALUES ('other', ?)", strconv.Itoa(i))
-			d := time.Since(start)
-			mu.Lock()
-			worst = max(worst, d)
-			writes++
-			if err != nil && otherErr == nil {
-				otherErr = fmt.Errorf("write %d after %v: %w", i, d, err)
-			}
-			mu.Unlock()
+	for awaitWriteLock(t, path, done) { // each write begins while the tasks are written
+		start := time.Now()
+		_, err := other.ExecContext(ctx, "INSERT OR REPLACE INTO sync_state(key, value) VALUES ('other', ?)", strconv.Itoa(writes))
+		d := time.Since(start)
+		worst = max(worst, d)
+		if err != nil && otherErr == nil {
+			otherErr = fmt.Errorf("write %d after %v: %w", writes, d, err)
 		}
-	}()
-	start = time.Now()
-	err = s.UpsertTasks(ctx, tasks)
-	took := time.Since(start)
-	close(done)
-	wg.Wait()
+		writes++
+	}
+	<-done
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,16 +192,17 @@ func TestUpsertTasksFailurePartWay(t *testing.T) {
 
 // Cancelled between two transactions, UpsertTasks stops at once with the context's error.
 func TestUpsertTasksCancelledBetweenTransactions(t *testing.T) {
-	setWriteSlices(t, time.Minute)
+	const yield = time.Minute
+	setWriteSlices(t, yield)
 	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(100*time.Millisecond, cancel)
+	defer cancel()
 	start := time.Now()
-	err := s.UpsertTasks(ctx, bulkTasks(3, "t"))
+	err := s.UpsertTasks(onWait(ctx, inWriteYield, cancel), bulkTasks(3, "t"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("UpsertTasks = %v, want context.Canceled", err)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d >= yield {
 		t.Fatalf("UpsertTasks took %v after the cancel", d)
 	}
 	if got := storedTasks(t, s); len(got) != 1 || got["t0"] != [2]int{1, 1} {

@@ -424,7 +424,7 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 	return func() { s.githubSends.giveBack(now) }, nil
 }
 
-func (s *Server) resolveOutbox(ctx context.Context, call *mcp.CallToolRequest, in ResolveOutboxInput) (*mcp.CallToolResult, WriteOutput, error) {
+func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in ResolveOutboxInput) (*mcp.CallToolResult, WriteOutput, error) {
 	// With the approvals required, the outbox is the user's to resolve, in the TUI: an
 	// agent neither drops nor overrides the user's changes, nor its own awaiting (#246).
 	if err := app.RefuseWhenApproving(ctx); err != nil {
@@ -436,12 +436,9 @@ func (s *Server) resolveOutbox(ctx context.Context, call *mcp.CallToolRequest, i
 	}
 	// --pull-only (Issue #272): discard and keep_remote drop a queued change unsent; on a
 	// server that sends nothing, an agent does not drop what the user (or it) queued.
-	// retry and keep_local only queue again. The refusal is recorded (reason pull_only):
-	// resolve_outbox is not in remoteWriteTools, so auditDone would not.
+	// retry and keep_local only queue again. The refusal is recorded (reason pull_only).
 	if s.PullOnly && (action == app.Discard || action == app.KeepRemote) {
-		err := &PullOnlyDropError{Action: action}
-		s.refused(ctx, "resolve_outbox", "", call, err, nil)
-		return nil, WriteOutput{}, err
+		return nil, WriteOutput{}, &PullOnlyDropError{Action: action}
 	}
 	giveBack, err := s.takeGitHubResend(ctx, in.ID, action)
 	if err != nil {

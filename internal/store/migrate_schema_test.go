@@ -60,7 +60,7 @@ func TestOpenNewerSchemaFailsFast(t *testing.T) {
 			if !strings.Contains(err.Error(), strconv.Itoa(future)) || !strings.Contains(err.Error(), strconv.Itoa(len(migrations))) {
 				t.Fatalf("err = %q, want both db version %d and supported %d", err.Error(), future, len(migrations))
 			}
-			if elapsed >= 2*time.Second {
+			if elapsed >= busyTimeout {
 				t.Fatalf("Open took %v, want fast failure without 5s busy retry", elapsed)
 			}
 
@@ -80,7 +80,7 @@ func TestOpenNewerSchemaFailsFast(t *testing.T) {
 			if !errors.Is(errLocked, ErrNewerSchema) {
 				t.Fatalf("locked err = %v, want errors.Is(_, ErrNewerSchema)", errLocked)
 			}
-			if elapsedLocked >= 2*time.Second {
+			if elapsedLocked >= busyTimeout {
 				t.Fatalf("locked Open took %v, want fast failure without 5s busy wait", elapsedLocked)
 			}
 

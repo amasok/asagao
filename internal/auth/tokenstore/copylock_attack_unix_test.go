@@ -9,15 +9,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
-// dirStore is a Store kept in a file, so several processes share it. Save is slow and
-// logs every call, to catch a second create.
-type dirStore struct{ dir, name string }
+// dirStore is a Store kept in a file, so several processes share it. Save logs every call,
+// to catch a second create, and calls saving (if set) before it writes; Load calls loaded
+// (if set) when it has read a login.
+type dirStore struct {
+	dir, name      string
+	loaded, saving func()
+}
 
 func (d *dirStore) Name() string            { return "dir" }
 func (d *dirStore) CachesAccessToken() bool { return true }
@@ -29,6 +37,9 @@ func (d *dirStore) Load(context.Context) (*Credentials, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d.loaded != nil {
+		d.loaded()
+	}
 	var c Credentials
 	return &c, json.Unmarshal(b, &c)
 }
@@ -36,33 +47,63 @@ func (d *dirStore) Save(_ context.Context, c *Credentials) error {
 	f, _ := os.OpenFile(filepath.Join(d.dir, d.name+".log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	f.WriteString(c.RefreshToken + "\n")
 	f.Close()
-	time.Sleep(150 * time.Millisecond)
+	if d.saving != nil {
+		d.saving()
+	}
 	b, _ := json.Marshal(c)
 	return os.WriteFile(filepath.Join(d.dir, d.name), b, 0o600)
 }
 func (d *dirStore) Delete(context.Context) error { return os.Remove(filepath.Join(d.dir, d.name)) }
 
-func helperStore(dir string) *withLegacy {
-	return &withLegacy{
-		Store:    &dirStore{dir, "cur"},
-		legacy:   &dirStore{dir, "old"},
-		lockPath: filepath.Join(dir, "cfg", ".login.lock"),
-	}
+// askedContext calls asked when it is asked whether it is done: lockCopy does so when it
+// finds the lock held, and nothing else here does.
+type askedContext struct {
+	context.Context
+	asked func()
 }
 
+func (c askedContext) Done() <-chan struct{} {
+	c.asked()
+	return c.Context.Done()
+}
+
+// TestCopyLockHelperProcess is one of the processes of runHelpers. Each marks that it is in
+// it (a file at-<id>): a copier once it has read the old login, before it takes the lock;
+// the saver once it finds the lock held. Whoever saves (and so should hold the lock) goes
+// on only when all are, so that all of them always want to write at the same time.
 func TestCopyLockHelperProcess(t *testing.T) {
 	dir := os.Getenv("ASAGAO_LOCK_HELPER")
 	if dir == "" {
 		t.Skip("helper")
 	}
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-		if _, err := os.Stat(filepath.Join(dir, "go")); err == nil {
-			break
+	n, err := strconv.Atoi(os.Getenv("ASAGAO_LOCK_PROCS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := func() {
+		if err := os.WriteFile(filepath.Join(dir, "at-"+os.Getenv("ASAGAO_LOCK_ID")), nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
-	s := helperStore(dir)
+	s := &withLegacy{
+		Store: &dirStore{dir: dir, name: "cur", saving: func() {
+			mark()
+			poll.Until(t, "all processes want to write", func() bool {
+				at, _ := filepath.Glob(filepath.Join(dir, "at-*"))
+				return len(at) == n
+			})
+		}},
+		legacy:   &dirStore{dir: dir, name: "old", loaded: mark},
+		lockPath: filepath.Join(dir, "cfg", ".login.lock"),
+	}
+	if os.Getenv("ASAGAO_LOCK_SECOND") != "" {
+		poll.Until(t, "another process is saving", func() bool {
+			_, err := os.Stat(filepath.Join(dir, "cur.log"))
+			return err == nil
+		})
+	}
 	if v := os.Getenv("ASAGAO_LOCK_SAVE"); v != "" {
-		if err := s.Save(context.Background(), &Credentials{RefreshToken: v}); err != nil {
+		if err := s.Save(askedContext{context.Background(), mark}, &Credentials{RefreshToken: v}); err != nil {
 			os.Exit(3)
 		}
 		return
@@ -73,7 +114,9 @@ func TestCopyLockHelperProcess(t *testing.T) {
 	}
 }
 
-func runHelpers(t *testing.T, dir string, saveVal string, n int) {
+// runHelpers runs n processes that copy the old login of dir or, the first one when saveVal
+// is set, save that. saverFirst says who begins to save before the others start.
+func runHelpers(t *testing.T, dir string, saveVal string, saverFirst bool, n int) {
 	t.Helper()
 	var wg sync.WaitGroup
 	for i := range n {
@@ -81,17 +124,20 @@ func runHelpers(t *testing.T, dir string, saveVal string, n int) {
 		go func() {
 			defer wg.Done()
 			cmd := exec.Command(os.Args[0], "-test.run=^TestCopyLockHelperProcess$")
-			cmd.Env = append(os.Environ(), "ASAGAO_LOCK_HELPER="+dir)
-			if saveVal != "" && i == 0 {
+			cmd.Env = append(os.Environ(), "ASAGAO_LOCK_HELPER="+dir,
+				"ASAGAO_LOCK_ID="+strconv.Itoa(i), "ASAGAO_LOCK_PROCS="+strconv.Itoa(n))
+			saver := saveVal != "" && i == 0
+			if saver {
 				cmd.Env = append(cmd.Env, "ASAGAO_LOCK_SAVE="+saveVal)
+			}
+			if saveVal != "" && saver != saverFirst {
+				cmd.Env = append(cmd.Env, "ASAGAO_LOCK_SECOND=1")
 			}
 			if b, err := cmd.CombinedOutput(); err != nil {
 				t.Errorf("proc %d: %v %s", i, err, b)
 			}
 		}()
 	}
-	time.Sleep(300 * time.Millisecond)
-	os.WriteFile(filepath.Join(dir, "go"), nil, 0o600)
 	wg.Wait()
 }
 
@@ -99,9 +145,9 @@ func runHelpers(t *testing.T, dir string, saveVal string, n int) {
 func TestAttackCopyOnceAcrossProcesses(t *testing.T) {
 	for run := range 3 {
 		dir := t.TempDir()
-		(&dirStore{dir, "old"}).Save(context.Background(), &Credentials{RefreshToken: "OLD"})
+		(&dirStore{dir: dir, name: "old"}).Save(context.Background(), &Credentials{RefreshToken: "OLD"})
 		os.Remove(filepath.Join(dir, "old.log"))
-		runHelpers(t, dir, "", 6)
+		runHelpers(t, dir, "", false, 6)
 		b, _ := os.ReadFile(filepath.Join(dir, "cur.log"))
 		if n := len(strings.Fields(string(b))); n != 1 {
 			t.Fatalf("run %d: %d creates: %q", run, n, b)
@@ -111,15 +157,15 @@ func TestAttackCopyOnceAcrossProcesses(t *testing.T) {
 
 // A login saved while another process copies the old one is not overwritten by the copy.
 func TestAttackCopyDoesNotOverwriteConcurrentSave(t *testing.T) {
-	for run := range 3 {
+	for run := range 4 {
 		dir := t.TempDir()
-		(&dirStore{dir, "old"}).Save(context.Background(), &Credentials{RefreshToken: "OLD"})
-		runHelpers(t, dir, "NEW", 3)
-		c, err := (&dirStore{dir, "cur"}).Load(context.Background())
+		(&dirStore{dir: dir, name: "old"}).Save(context.Background(), &Credentials{RefreshToken: "OLD"})
+		// the saver runs before the copy (copy sees it, does not copy), then after (overwrites with NEW)
+		runHelpers(t, dir, "NEW", run%2 == 0, 3)
+		c, err := (&dirStore{dir: dir, name: "cur"}).Load(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		// the saver ran either before the copy (copy sees it, does not copy) or after (overwrites with NEW)
 		if c.RefreshToken != "NEW" {
 			t.Fatalf("run %d: current login is %q, the new login was lost", run, c.RefreshToken)
 		}
@@ -171,19 +217,22 @@ func TestAttackCtxCancelledWhileWaiting(t *testing.T) {
 	}
 	defer hold()
 	s, cur, _ := legacyWith(t, lock)
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	c, err := s.Load(ctx)
-	if err != nil || c.RefreshToken != "OLD" || cur.saves != 0 {
-		t.Fatalf("Load = %+v %v saves=%d", c, err, cur.saves)
-	}
-	if time.Since(start) > 3*time.Second {
-		t.Errorf("waited %v", time.Since(start))
-	}
-	if err := s.Save(ctx, &Credentials{RefreshToken: "NEW"}); err != nil || cur.c.RefreshToken != "NEW" {
-		t.Fatalf("Save: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		const until = 200 * time.Millisecond
+		ctx, cancel := context.WithTimeout(context.Background(), until)
+		defer cancel()
+		start := time.Now()
+		c, err := s.Load(ctx)
+		if err != nil || c.RefreshToken != "OLD" || cur.saves != 0 {
+			t.Fatalf("Load = %+v %v saves=%d", c, err, cur.saves)
+		}
+		if d := time.Since(start); d != until {
+			t.Errorf("waited %v, want until ctx ended (%v)", d, until)
+		}
+		if err := s.Save(ctx, &Credentials{RefreshToken: "NEW"}); err != nil || cur.c.RefreshToken != "NEW" {
+			t.Fatalf("Save: %v", err)
+		}
+	})
 }
 
 // The lock is released after Load and Save (a second call does not wait 30s).
@@ -199,7 +248,7 @@ func TestAttackLockReleased(t *testing.T) {
 		t.Fatal(err)
 	}
 	un()
-	if time.Since(start) > 2*time.Second {
+	if time.Since(start) >= copyLockWait {
 		t.Errorf("slow: %v", time.Since(start))
 	}
 }
