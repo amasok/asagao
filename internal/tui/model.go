@@ -49,7 +49,8 @@ type Deps struct {
 	// where the OS's command would fill that computer's clipboard: only OSC 52 is sent.
 	RemoteSession bool
 	Now           func() time.Time
-	// ViewImages shows image files (e.g. by running the image viewer with tea.ExecProcess).
+	// ViewImages shows image files (e.g. by running the image viewer with tea.ExecProcess);
+	// its command ends with ImagesClosed.
 	ViewImages func(paths []string) tea.Cmd
 	// InlineImages draws images inside the detail pane with kitty Unicode placeholders.
 	InlineImages bool
@@ -420,7 +421,8 @@ type Model struct {
 	askWin        *askWindow      // the window that asks the agent (verbs: askverbs.go)
 	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
 	proposals     proposalsScreen // the proposals of a turn (proposals.go)
-	rewritten     map[proposalTurn]rewritten
+	// rewritten are the proposals written again, by turn (proposals.go)
+	rewritten map[proposalTurn]rewritten
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -450,6 +452,9 @@ type Model struct {
 		tries   int
 	}
 	status string // transient message for the footer
+	// leftSaid: status said what the user wrote and could not be saved, or the file it was
+	// left in, and no key was pressed since (sayLeft, holds.go)
+	leftSaid bool
 	// auditNotes is what the record of the writes could not write, to tell (audit.go).
 	auditNotes *auditNotes
 
@@ -463,6 +468,7 @@ type Model struct {
 	// is held, and asked about once it closes).
 	arrive     arriveState
 	editorOpen bool
+	work       *work // the commands under way (closing.go; nil: not counted)
 
 	// what only Asana has: its sync, outbox, inbox, plan, templates and custom fields
 	asanaState
@@ -809,7 +815,7 @@ type detailLoadSoonMsg struct {
 func (m *Model) loadDetailSoon(gid string) tea.Cmd {
 	m.detail.seq++
 	seq := m.detail.seq
-	return tea.Tick(detailLoadDelay, func(time.Time) tea.Msg { return detailLoadSoonMsg{seq: seq, gid: gid} })
+	return m.background(tea.Tick(detailLoadDelay, func(time.Time) tea.Msg { return detailLoadSoonMsg{seq: seq, gid: gid} }))
 }
 
 func (m *Model) startSync() tea.Cmd { return m.startSyncAsked(false) }
@@ -823,9 +829,11 @@ func (m *Model) startSyncAsked(asked bool) tea.Cmd {
 	m.syncState.running = true
 	remote, now := m.deps.Remote, m.deps.Now
 	desk := m.deps.App.Desk(now)
-	return func() tea.Msg {
+	// (only what it sends counts as work: closing.go)
+	o := readmodel.SyncOptions{DeferCompleted: true, Interactive: asked, BeginSend: m.beginSend()}
+	return m.background(func() tea.Msg {
 		// the incomplete tasks are shown first (fetchCompleted)
-		res, err := remote.Sync(m.ctx, readmodel.SyncOptions{DeferCompleted: true, Interactive: asked})
+		res, err := remote.Sync(m.ctx, o)
 		// After the push, the desk is put right (what was sent, what came back); the tasks
 		// that may be in Asana are looked for there when the sync reached it (offline: only
 		// what the store can tell).
@@ -835,9 +843,12 @@ func (m *Model) startSyncAsked(asked bool) tea.Cmd {
 				check = c
 			}
 		}
-		settleDesk(m.ctx, desk, check)
+		if end, eerr := o.Sending(); eerr == nil {
+			defer end()
+			settleDesk(m.ctx, desk, check)
+		}
 		return syncDoneMsg{res: res, err: err, at: now()}
-	}
+	})
 }
 
 // After another process was found syncing, a sync is tried again after busyRetryMin,
@@ -857,14 +868,14 @@ func busyRetryDelay(n int) time.Duration {
 }
 
 func (m *Model) retrySyncAfter(d time.Duration) tea.Cmd {
-	return tea.Tick(d, func(time.Time) tea.Msg { return syncTickMsg{} })
+	return m.background(tea.Tick(d, func(time.Time) tea.Msg { return syncTickMsg{} }))
 }
 
 func (m *Model) scheduleSync() tea.Cmd {
 	if m.deps.SyncInterval <= 0 {
 		return nil
 	}
-	return tea.Tick(m.deps.SyncInterval, func(time.Time) tea.Msg { return syncTickMsg{} })
+	return m.background(tea.Tick(m.deps.SyncInterval, func(time.Time) tea.Msg { return syncTickMsg{} }))
 }
 
 func (m *Model) fetchDetails(gid string) tea.Cmd {
@@ -873,11 +884,11 @@ func (m *Model) fetchDetails(gid string) tea.Cmd {
 		return nil
 	}
 	m.detail.fetchingFor = gid
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 		defer cancel()
 		return detailFetchedMsg{gid: gid, err: syncer.FetchDetails(ctx, gid)}
-	}
+	})
 }
 
 func (m *Model) openURL(url string) tea.Cmd {
@@ -898,9 +909,13 @@ func (m *Model) openURL(url string) tea.Cmd {
 // Update handles a message, then keeps the detail pane's width in step with the layout and
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if e, ok := msg.(editorDoneMsg); ok { // (arrive.go: the editor closed)
-		m.editorOpen = false
+	switch e := msg.(type) { // (arrive.go: the editor closed, or the images)
+	case editorDoneMsg:
+		m.editorOpen, m.arrive.backAt = false, m.deps.Now()
 		msg = e.msg
+	case imagesClosedMsg:
+		m.arrive.imagesOpen, m.arrive.backAt = false, m.deps.Now()
+		return m, nil
 	}
 	// what another process asks to open, and the keys right after moving to it (before
 	// startStop: a key dropped there does not drop the start it made; arrive.go)
@@ -1363,7 +1378,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
 		return m, nil
 	}
-	m.status = ""
+	m.status, m.leftSaid = "", false
 
 	// modal layers first: text input, overlays, the space menu
 	switch {
@@ -1926,7 +1941,7 @@ func (m *Model) debounceDetail(gid string) tea.Cmd {
 	if m.asana() == nil || !app.Can(gid, capability.OpFetch) { // (the desk's tasks are never asked of Asana)
 		return nil
 	}
-	return tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} })
+	return m.background(tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} }))
 }
 
 func (m *Model) needsDetailFetch() bool {

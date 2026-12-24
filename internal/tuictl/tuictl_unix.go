@@ -159,8 +159,10 @@ func holderOf(dir, name string) int {
 // lockHeld reports whether a TUI holds the lock of name: a shared lock is tried and let go
 // at once. A lock file that cannot be opened (other than missing) counts as held: no second
 // TUI is started over it.
-func lockHeld(dir, name string) bool {
-	f, err := openLockFile(filepath.Join(dir, nameLockName(name)), os.O_RDONLY)
+func lockHeld(dir, name string) bool { return lockFileHeld(filepath.Join(dir, nameLockName(name))) }
+
+func lockFileHeld(path string) bool {
+	f, err := openLockFile(path, os.O_RDONLY)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false
 	}
@@ -201,6 +203,14 @@ type Options struct {
 	// OnEvent is told when a named TUI's socket was made again or given up (it may be nil).
 	// It is called from the socket's goroutine and must not block.
 	OnEvent func(Event)
+	// Version is asagao's (asagao --version's number) and Activity what the TUI is doing
+	// (Activity*; "" when not known yet), for status. Activity is called from the socket's
+	// goroutines and must not block.
+	Version  string
+	Activity func() string
+	// Quit hands the TUI a request to end. Like Deliver, it may block. nil: quit is not
+	// known, as in a TUI of an earlier version.
+	Quit func(*QuitAsk)
 }
 
 // Listener is a TUI's socket.
@@ -224,6 +234,8 @@ type Listener struct {
 	opens []time.Time
 	pend  *pending
 	wake  chan struct{}
+
+	quitting chan struct{} // holds one while Options.Quit runs
 }
 
 type pending struct {
@@ -273,6 +285,8 @@ func Listen(o Options) (*Listener, error) {
 		quit:  make(chan struct{}),
 		check: make(chan struct{}, 1),
 		wake:  make(chan struct{}, 1),
+
+		quitting: make(chan struct{}, 1),
 	}
 	if err := l.listen(); err != nil {
 		return nil, err
@@ -394,7 +408,12 @@ func (l *Listener) info() Info {
 
 // answer answers one request of c, when its other end is the same uid.
 func (l *Listener) answer(c *net.UnixConn) {
-	defer c.Close()
+	held := false // (answered closing: the process's end closes c)
+	defer func() {
+		if !held {
+			c.Close()
+		}
+	}()
 	if uid, err := webctl.PeerUID(c); err != nil || !peerOK(uid) {
 		return
 	}
@@ -402,7 +421,7 @@ func (l *Listener) answer(c *net.UnixConn) {
 	var req Request
 	dec := json.NewDecoder(io.LimitReader(c, MaxRequest))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil || req.V != 1 || (req.Op != OpInfo && req.Op != OpOpen) {
+	if err := dec.Decode(&req); err != nil || !req.known(time.Now()) || (req.Op == OpQuit && l.o.Quit == nil) {
 		_, _ = c.Write(encode(Answer{Error: ErrBadRequest}))
 		return
 	}
@@ -412,9 +431,16 @@ func (l *Listener) answer(c *net.UnixConn) {
 		default:
 		}
 	}
-	if req.Op == OpInfo {
+	switch req.Op {
+	case OpInfo:
 		in := l.info()
 		_, _ = c.Write(encode(Answer{Info: &in}))
+		return
+	case OpStatus:
+		l.answerStatus(c)
+		return
+	case OpQuit:
+		held = l.answerQuit(c, time.UnixMilli(req.Until))
 		return
 	}
 	at := time.Now()
@@ -675,14 +701,15 @@ func ownSocket(path string) bool {
 }
 
 // probe asks the socket at path (named base in the folder) for its info and checks it
-// (validInfo, and the other end's pid is the info's).
-func probe(path, base, store string, timeout time.Duration) (Running, bool, error) {
+// (validInfo, and the other end's pid is the info's): ok. When it is not ok, only
+// Info.Store is to be read of r.
+func probe(path, base, store string, timeout time.Duration) (r Running, ok bool, err error) {
 	in, peer, err := askInfo(path, timeout)
 	if err != nil {
 		return Running{}, false, err
 	}
 	if !validInfo(in, base, store, time.Now()) || (peer > 0 && peer != in.PID) {
-		return Running{}, false, nil
+		return Running{Info: Info{Store: in.Store}}, false, nil
 	}
 	return Running{Path: path, Info: in}, true, nil
 }
@@ -695,18 +722,31 @@ func probe(path, base, store string, timeout time.Duration) (Running, bool, erro
 // never removed here (only the TUI holding its lock does). Files of other names, and those
 // that are not a socket of the user's own, are not touched.
 func List(dir, store string) ([]Running, error) {
-	if err := checkDir(dir); err != nil {
-		return nil, err
+	out, _, err := survey(dir, store)
+	if len(out) > MaxLive {
+		out = out[:MaxLive]
 	}
-	names, err := sockNames(dir)
+	return out, err
+}
+
+// survey is List without MaxLive, and silent: the pids of the sockets whose process runs but
+// did not answer as a TUI, or was not asked in time (silentLane for one with a lane; 0: there
+// are more sockets than MaxRead). A TUI that answered as of another store is not one of them.
+func survey(dir, store string) (out []Running, silent []int, err error) {
+	if err := checkDir(dir); err != nil {
+		return nil, nil, err
+	}
+	names, more, err := sockNames(dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if more {
+		silent = append(silent, 0)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), ListTimeout)
 	defer cancel()
 	var (
 		mu  sync.Mutex
-		out []Running
 		wg  sync.WaitGroup
 		sem = make(chan struct{}, ListParallel)
 	)
@@ -715,61 +755,89 @@ func List(dir, store string) ([]Running, error) {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 		}
-		if ctx.Err() != nil {
-			break
+		if ctx.Err() != nil { // (not asked: it may run)
+			if pid := silentPID(dir, base); pid != 0 {
+				mu.Lock()
+				silent = append(silent, pid)
+				mu.Unlock()
+			}
+			continue
 		}
 		wg.Go(func() {
 			defer func() { <-sem }()
-			r, ok := listOne(ctx, dir, base, store)
+			r, ok, pid := listOne(ctx, dir, base, store)
+			mu.Lock()
+			defer mu.Unlock()
 			if ok {
-				mu.Lock()
 				out = append(out, r)
-				mu.Unlock()
+			} else if pid != 0 {
+				silent = append(silent, pid)
 			}
 		})
 	}
 	wg.Wait()
 	SortRecent(out)
-	if len(out) > MaxLive {
-		out = out[:MaxLive]
-	}
-	return out, nil
+	return out, silent, nil
 }
 
-// sockNames are the names of the socket files in dir (MaxRead at most).
-func sockNames(dir string) ([]string, error) {
+// silentPID is the pid of the socket base in dir when its process runs and is the user's (a
+// socket left behind may have the pid of someone else's since); silentLane when it is of a
+// lane whose lock is held; 0 otherwise.
+func silentPID(dir, base string) int {
+	pid, key, ok := sockFile(base)
+	if !ok || !ownSocket(filepath.Join(dir, base)) {
+		return 0
+	}
+	if key != "" {
+		if lockFileHeld(filepath.Join(dir, "n-"+key+".lock")) {
+			return silentLane
+		}
+		return 0
+	}
+	if unix.Kill(pid, 0) != nil {
+		return 0
+	}
+	return pid
+}
+
+// sockNames are the names of the socket files in dir (MaxRead at most; more: there are
+// others).
+func sockNames(dir string) (names []string, more bool, err error) {
 	f, err := os.Open(dir)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer f.Close()
-	var names []string
-	for len(names) < MaxRead {
+	for {
 		ents, err := f.ReadDir(64)
 		for _, e := range ents {
-			if _, _, ok := sockFile(e.Name()); ok && len(names) < MaxRead {
-				names = append(names, e.Name())
+			if _, _, ok := sockFile(e.Name()); !ok {
+				continue
 			}
+			if len(names) == MaxRead {
+				return names, true, nil
+			}
+			names = append(names, e.Name())
 		}
 		if err != nil {
-			break // (io.EOF: all read)
+			return names, false, nil // (io.EOF: all read)
 		}
 	}
-	return names, nil
 }
 
-// listOne asks the socket base in dir, and removes an unnamed one left behind.
-func listOne(ctx context.Context, dir, base, store string) (Running, bool) {
+// listOne asks the socket base in dir, and removes an unnamed one left behind. silent is
+// its pid when it did not answer as a TUI though its process runs (silentPID).
+func listOne(ctx context.Context, dir, base, store string) (r Running, ok bool, silent int) {
 	path := filepath.Join(dir, base)
 	if !ownSocket(path) {
-		return Running{}, false
+		return Running{}, false, 0
 	}
 	timeout := DialTimeout
 	if dl, ok := ctx.Deadline(); ok {
 		timeout = min(timeout, time.Until(dl))
 	}
 	if timeout <= 0 {
-		return Running{}, false
+		return Running{}, false, silentPID(dir, base)
 	}
 	r, ok, err := probe(path, base, store, timeout)
 	if err != nil {
@@ -777,9 +845,12 @@ func listOne(ctx context.Context, dir, base, store string) (Running, bool) {
 		if key == "" && (errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT)) && !alive(pid) && ownSocket(path) {
 			_ = os.Remove(path)
 		}
-		return Running{}, false
+		return Running{}, false, silentPID(dir, base)
 	}
-	return r, ok
+	if !ok && r.Info.Store == store {
+		silent = silentPID(dir, base) // (a TUI of this store, whose answer is not one to use)
+	}
+	return r, ok, silent
 }
 
 // alive reports whether the process pid exists (kill(pid, 0) is not ESRCH).

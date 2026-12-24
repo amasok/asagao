@@ -202,6 +202,7 @@ func TestGitHubCommentRefusedIsKept(t *testing.T) {
 	if !ok || err != nil || len([]rune(string(b))) != outbox.MaxGitHubNotes+1 {
 		t.Errorf("said %q (%v)", h.m.status, err)
 	}
+	leftIsSaid(t, h)
 	_ = os.Remove(path)
 }
 

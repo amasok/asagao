@@ -23,6 +23,38 @@ func (r Running) JSON() *TUIJSON {
 		Folder: in.Folder, LastInputAt: in.LastInputAt.Format(time.RFC3339)}
 }
 
+// ListedJSON is a running TUI in asagao open --list --json: TUIJSON's fields, and the
+// version and the activity of a TUI that says them (Issue #369).
+type ListedJSON struct {
+	*TUIJSON
+	Version  string `json:"version,omitempty"`
+	Activity string `json:"activity,omitempty"`
+}
+
+// JSON is l as asagao open --list --json says it.
+func (l Listed) JSON() ListedJSON {
+	return ListedJSON{TUIJSON: l.Running.JSON(), Version: l.Status.Version, Activity: l.Status.Activity}
+}
+
+// QuitResult is asagao quit --json (v 1, Issue #368). Lane is the TUI's, or the one asked
+// for; "" for a TUI without one and when none was chosen.
+type QuitResult struct {
+	V      int    `json:"v"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	PID    int    `json:"pid,omitempty"`
+	Lane   string `json:"lane"`
+}
+
+// JSON is out as asagao quit --json says it; lane is --lane's.
+func (out QuitOutcome) JSON(lane string) QuitResult {
+	j := QuitResult{V: 1, State: out.State, Reason: out.Reason, Lane: lane}
+	if out.TUI != nil {
+		j.PID, j.Lane = out.TUI.Info.PID, out.TUI.Info.Name
+	}
+	return j
+}
+
 // Result is the answer (v 1). Detail is MCP's only: what a refusal was (design.md 4 章).
 type Result struct {
 	V          int      `json:"v"`

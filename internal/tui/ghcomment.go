@@ -72,7 +72,7 @@ func (m *Model) addGitHubComment(item, to, text string) tea.Cmd {
 	return func() tea.Msg {
 		if _, err := uc.Add(ctx, item, text, nil); err != nil {
 			if path, werr := writeTemp("asagao-comment-*.md", text); werr == nil { // (what was typed is not lost)
-				err = errors.New(tDeskNotSavedKept.F(l, errText(l, err), path))
+				err = &leftError{errors.New(tDeskNotSavedKept.F(l, errText(l, err), path))}
 			}
 			return githubFieldsQueuedMsg{err: err}
 		}

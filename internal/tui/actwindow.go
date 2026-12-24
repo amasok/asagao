@@ -491,6 +491,8 @@ func inStep(cmd tea.Cmd, seq, step int) tea.Cmd {
 				}
 			}
 			return out
+		case quietMsg: // (out of the count: run by work.run, closing.go)
+			return quietMsg{cmd: inStep(msg.cmd, seq, step)}
 		default:
 			return actStepMsg{seq: seq, step: step, msg: msg}
 		}

@@ -27,6 +27,23 @@ type SyncOptions struct {
 	Interactive bool
 	// Progress receives human-readable progress messages (nil: none).
 	Progress func(format string, args ...any)
+	// BeginSend is asked before anything is sent (nil: it always may be): ok false means
+	// that asagao is ending, and nothing is sent any more (ErrEnding); end is called once
+	// that sending is over (Issue #368).
+	BeginSend func() (end func(), ok bool)
+}
+
+// Sending asks BeginSend before something is sent: ErrEnding when nothing may be, else end,
+// to call once it is over (never nil).
+func (o SyncOptions) Sending() (end func(), err error) {
+	if o.BeginSend == nil {
+		return func() {}, nil
+	}
+	end, ok := o.BeginSend()
+	if !ok {
+		return func() {}, ErrEnding
+	}
+	return end, nil
 }
 
 // PlaceError is an error of a place's service (app.Remote): its text is the error's, and

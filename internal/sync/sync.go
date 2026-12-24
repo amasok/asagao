@@ -63,6 +63,17 @@ func (s *Puller) Run(ctx context.Context, forceFull bool) (Result, error) {
 	return res, err
 }
 
+// sending runs send, which sends queued changes, unless asagao is ending (readmodel.ErrEnding:
+// nothing is even marked as being sent).
+func (s *Puller) sending(send func() error) error {
+	end, err := s.asked.Sending()
+	if err != nil {
+		return err
+	}
+	defer end()
+	return send()
+}
+
 func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	started := s.clock()
 	res := Result{Full: forceFull}
@@ -136,7 +147,10 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	drops := &dropState{} // one account check and one drop limit for the whole sync
 	if s.PullOnly {
 		res.Push.Remaining, _, _, _ = s.Store.AsanaOutboxCounts(ctx)
-	} else if res.Push, lastSent, err = s.Pusher.pushLocked(ctx, drops); err != nil {
+	} else if err = s.sending(func() error {
+		res.Push, lastSent, err = s.Pusher.pushLocked(ctx, drops)
+		return err
+	}); err != nil {
 		return res, fmt.Errorf("could not send the changes not sent yet: %w", err)
 	}
 
@@ -312,7 +326,10 @@ func (s *Puller) run(ctx context.Context, forceFull bool) (Result, error) {
 	// Changes queued by other processes during the pull (they were told this sync sends them).
 	if s.PullOnly {
 		// Nothing is sent: they stay queued for a process that may push.
-	} else if res.Push, _, err = s.Pusher.catchUp(ctx, res.Push, lastSent, drops); err != nil {
+	} else if err = s.sending(func() error {
+		res.Push, _, err = s.Pusher.catchUp(ctx, res.Push, lastSent, drops)
+		return err
+	}); err != nil {
 		return res, fmt.Errorf("could not send the changes not sent yet: %w", err)
 	}
 	if err := s.Store.SetLastSyncAt(ctx, stamp, res.Skipped); err != nil {

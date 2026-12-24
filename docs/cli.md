@@ -325,6 +325,7 @@ $ asagao task list --where github --project amasok/1
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
+| `quit [--lane <レーン> \| --to <pid>]` | 動いている TUI を、書きかけが無いときだけ終わらせる（[`asagao quit`](#asagao-quit)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
 
 ### `asagao open`
@@ -349,7 +350,7 @@ asagao open --list
 | `--lane <レーン>` | `asagao --lane <レーン>` で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には渡さない（承認待ちに付けるレーンではない） |
 | `--to <pid>` | TUI の pid か、TUI の親（ペインのシェル）の pid で決める（親で当たる TUI が 2 つ以上なら 3）。`--lane` とは一緒に使えない |
 | `--folder <F>` | このフォルダから呼んだものとして選ぶ（既定は今のフォルダ）。`--lane` とは一緒に使えない |
-| `--list` | 動いている TUI を並べるだけで、何も渡さない。`▸` は、`--lane` も `--to` も無い `open` が選ぶ TUI |
+| `--list` | 動いている TUI を、版と状態を付けて並べるだけで、何も渡さない。`▸` は、`--lane` も `--to` も無い `open` が選ぶ TUI |
 
 ```
 $ asagao open --lane prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
@@ -357,9 +358,10 @@ $ asagao open --lane prj-billing --task 1203455468597469; echo $?
 error: レーン prj-billing の asagao の TUI は動いていません
 3
 $ asagao open --list
-  レーン        pid    起動したフォルダ  最後の操作
-  prj-security  48213  ~/prj/security    10:40
-▸ -             52230  ~/src/madoguchi   09:20
+  レーン        pid    起動したフォルダ  最後の操作   版      状態
+  prj-security  48213  ~/prj/security    10:40        0.21.0  書きかけ
+▸ -             52230  ~/src/madoguchi   09:20        0.22.0  なし
+  prj-old       31877  ~/prj/old         12/20 18:02  -       -
 ```
 
 | とき | 終了コード |
@@ -387,9 +389,67 @@ $ asagao open --list
 - `state`: `opened`（移った）・`held`（届けただけ）・`queued`（TUI が 1.5 秒のうちに答えなかった。届いてはいる）。
 - `chosen_by`: `lane`・`to`・`only`（1 つだけ）・`folder`（フォルダが合った）・`recent`（最後に操作した）。`lane` はレーンの無い TUI なら `""`。
 - 届かないとき: `{"v": 1, "delivered": false, "reason": "not_running", "lane": "prj-security", "candidates": 0}`。`reason` は `not_running`・`lane_mismatch`・`other_store`（`--lane` で、答えた TUI のレーン・データが違った）・`off`・`too_many`・`bad_target`・`ambiguous_lane`・`not_answering`・`refused`。
-- `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形>, …]}`（最後に操作した順。無ければ `[]` で終了コード 0）。
+- `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形に、version と activity を足したもの>, …]}`（最後に操作した順。無ければ `[]` で終了コード 0）。
+  - `version`: その TUI の版。`asagao --version` の番号と同じ文字列です（`"0.22.0"`。番号の分からないビルドは `"dev"`）。
+  - `activity`: `idle`（いま閉じても失うものが無い）・`writing`（閉じると消えるものがある）・`busy`（途中で切りたくない処理がある）。表では「なし」「書きかけ」「処理中」です。何を書いているかは出しません。
+  - この 2 つは、前の版の TUI と、すぐに答えなかった TUI では**出ません**（表では `-`）。「分からない」とみなして、閉じないでください。
+  - `activity` は聞いた瞬間の値です。閉じるときは、これを見て自分で止めるのではなく、[`asagao quit`](#asagao-quit) に任せてください。`idle` でも、キーを押した直後なら `quit` は残します。
 
 起動の `asagao --lane <レーン>` は、同じレーンの TUI がもう動いていれば TUI を開かずに終了コード 4 で終わります（`--json` なら標準出力に `{"v": 1, "running": true, "lane": "prj-security", "pid": 48213}`）。
+
+### `asagao quit`
+
+動いている TUI に、終わるよう頼みます。TUI は、失うものが無いときだけ `q` と同じ終わり方をします。そうでなければ何も変えずに動き続け、あとで終わることもありません。書きかけを捨てて終わらせる方法はありません。TUI が何を「書きかけ」とみなすかは [外から終わらせる](tui.md#外から終わらせる) にあります。
+
+```
+asagao quit [--lane <レーン> | --to <pid>] [--json]
+```
+
+| 引数 | 終わらせる TUI |
+|---|---|
+| `--lane <レーン>` | `asagao --lane <レーン>` で起動した TUI だけ |
+| `--to <pid>` | その pid の TUI か、親（ペインのシェル）がその pid の TUI（親で当たる TUI が 2 つ以上なら 3） |
+| どちらも無し | レーンの無い TUI が 1 つだけ動いているときの、その TUI。2 つ以上ならどれも終わらせない（`ambiguous`）。`open` と違い、フォルダや最後の操作では選ばない |
+
+| 結果 | `--json`（標準出力） | 終了コード |
+|---|---|---|
+| 終わった | `{"v": 1, "state": "closed", "pid": 48213, "lane": "prj-a"}` | 0 |
+| 残した | `{"v": 1, "state": "kept", "reason": "writing", "pid": 48213, "lane": "prj-a"}` | 2 |
+| 終わると答えたが、10 秒のうちに終わらない | `{"v": 1, "state": "closing", "pid": 48213, "lane": "prj-a"}` | 2 |
+| 動いていない・Windows | `{"v": 1, "state": "not_running", "lane": "prj-a"}` | 3 |
+| 引数の誤り（`--lane` と `--to` の両方・形の誤り） | なし | 1 |
+
+> [!IMPORTANT]
+> 終了コード 2 のときは `state` を見てください。`kept` は「残った」、`closing` は「終わる途中」です。`closing` なら、少し待ってから `asagao quit` を頼み直せます（終わっていれば 3）。
+
+`--json` が無ければ、結果を標準エラーに 1 行で出します（「asagao (prj-a, pid 48213) が終わりました」「asagao (prj-a, pid 48213) を残しました: 書きかけがあります」など）。`pid` は、相手を 1 つに決められたときだけ付きます。`lane` は、レーンの無い TUI と、相手を決めなかったときは `""` です。
+
+| `reason` | いつ |
+|---|---|
+| `writing` | 閉じると消えるものがある（エディタを開いている間も） |
+| `busy` | 書き込みや送信など、途中で切りたくない処理がある。一瞬のものもあるので、`asagao quit` は 1 秒まで頼み直してから答える |
+| `recent_input` | 最後のキーかクリック（エディタや画像の全画面から戻ったときも）から 2 秒たっていない |
+| `off` | TUI が外からの頼みを受けない設定（`[ui] remote_open = false`） |
+| `not_answering` | TUI が答えない（画像の全画面の間・止めたプロセスなど） |
+| `unsupported` | `quit` を知らない前の版の TUI。何度頼んでも同じなので、TUI で `q` を押して閉じる |
+| `ambiguous` | 相手を 1 つに決められない。どれにも頼んでいない |
+
+- 0 で返ったときは、TUI のプロセスが終わっていて、すぐに同じレーンで `asagao --lane <レーン>` を起動できます。
+- `not_answering` は「確かめられなかった」で、「残った」の保証ではありません。ちょうど終わると決めたところで止まった TUI は、動き出してから終わることがあります。
+- `off` の TUI と、動いているのに答えない TUI も「2 つ以上」に数えます。残りの 1 つを勝手に選ばないためです。
+- `--to` の pid の TUI が見つからず、動いているのに答えない TUI があるときは、それかもしれないので `not_answering` で残します（親の pid で 1 つ当たっていても同じです）。
+- 終わる途中の TUI に `asagao open` で渡した開く先は、`queued` と答えても失われます。
+- `ASAGAO_LANE` は読みません。`open` の 1 分 10 回には数えません。
+
+新しい版を入れたあと、古い版で動いているレーンの TUI だけを起こし直す例です（`start_tab` は、新しい tab で `asagao --lane <レーン>` を動かすお使いのコマンド）。
+
+```sh
+new=$(asagao --version | awk '{print $3}')
+asagao open --list --json | jq -r --arg v "$new" '.tuis[] | select(.version != $v and .lane != "") | .lane' |
+while read -r lane; do
+  asagao quit --lane "$lane" && start_tab "$lane"   # 0 のときだけ起こし直す
+done
+```
 
 ### 削除のコマンドと確認（`rm` / `delete`・`--yes`）
 
@@ -432,6 +492,8 @@ $ asagao open --list
 | エラー（`--json` なし） | | `error: …` | 1 |
 | `asagao open` の TUI が断った・答えない | 結果の JSON（`--json`。`"delivered": false`） | エラー | 2 |
 | `asagao open` の渡す TUI が無い | 結果の JSON（`--json`。`"reason": "not_running"`） | エラー | 3 |
+| `asagao quit` が TUI を残した・まだ終わらない | 結果の JSON（`--json`。`"state": "kept"` か `"closing"`） | エラー | 2 |
+| `asagao quit` の終わらせる TUI が無い | 結果の JSON（`--json`。`"state": "not_running"`） | エラー | 3 |
 | `asagao --lane <レーン>` のレーンの TUI がもう動いている | `{"v": 1, "running": true, …}`（`--json`） | エラー | 4 |
 | `--dry-run` の途中で止めた（Ctrl-C など） | | | 130 |
 

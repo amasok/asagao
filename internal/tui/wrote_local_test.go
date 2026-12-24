@@ -148,6 +148,7 @@ func TestLocalCommentNotSavedStays(t *testing.T) {
 		if got := keptFile(t, h.m.status); !strings.Contains(got, long) {
 			t.Errorf("%s: kept %d bytes", keymap, len(got))
 		}
+		leftIsSaid(t, h)
 	}
 }
 

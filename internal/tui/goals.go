@@ -118,7 +118,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 	if !fetch || syncer == nil {
 		return cached
 	}
-	return tea.Batch(cached, func() tea.Msg {
+	return tea.Batch(cached, m.background(func() tea.Msg {
 		var err error
 		if portfolios {
 			err = syncer.FetchPortfolios(ctx)
@@ -126,7 +126,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 			err = syncer.FetchGoals(ctx)
 		}
 		return load(true, err)
-	})
+	}))
 }
 
 // loadGoalDetail shows a cached goal or portfolio, then refreshes it from Asana.
@@ -149,7 +149,7 @@ func (m *Model) loadGoalDetail(page goalPage, fetch bool) tea.Cmd {
 	if !fetch || syncer == nil {
 		return cached
 	}
-	return tea.Batch(cached, func() tea.Msg {
+	return tea.Batch(cached, m.background(func() tea.Msg {
 		var err error
 		if page.portfolio != "" {
 			err = syncer.FetchPortfolio(ctx, page.portfolio)
@@ -157,7 +157,7 @@ func (m *Model) loadGoalDetail(page goalPage, fetch bool) tea.Cmd {
 			err = syncer.FetchGoal(ctx, page.goal)
 		}
 		return load(true, err)
-	})
+	}))
 }
 
 // fresh reports whether an answer of a load is to be shown: it is of the latest load, and
