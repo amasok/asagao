@@ -414,9 +414,10 @@ type Model struct {
 
 	// layers over the panes and the overlay: a chooser, and the inputs in the footer
 	picker   *picker
-	choosing chooserState // pickers.go
-	asked    hereState    // the last chooser whose choices are read first (forhere.go)
-	prompt   promptState  // prompt.go
+	choosing chooserState    // pickers.go
+	asked    hereState       // the last chooser whose choices are read first (forhere.go)
+	teams    []teamChoiceMsg // the choices of a team that wait for what is open to close (project_overview.go)
+	prompt   promptState     // prompt.go
 	search   searchState
 	bulkAsk  *bulkPlan // a change to the marked tasks waiting for y/n (bulk.go)
 	// bulkDeskSkipped: the local-only tasks an Asana-only bulk change left out, until its
@@ -920,6 +921,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before, asked := m.picker, m.confirming()
 	m.startStop(msg)                         // a key or a click before the start is decided drops it
 	model, cmd := m.update(namesOnLine(msg)) // (names.go)
+	m.teamsAfter()                           // (project_overview.go)
 	m.noteConfirm(asked)
 	m.arriveAfter()      // (a held place is asked about once what was being written closes)
 	m.fixListZoomFocus() // (nothing but the list is drawn while it is alone; layout.go)

@@ -47,6 +47,7 @@ const (
 	holdQueue          = "the approvals still to show, and a draft's file"
 	holdLeftSaid       = "what only the bottom line says was left"
 	holdArrived        = "a place to open held"
+	holdTeams          = "the name of a new project, whose team is asked once what is open closes"
 )
 
 // holds are all of them, but what is open over the panes: each layer says itself what is
@@ -98,6 +99,7 @@ var holds = []hold{
 		return m.stillOpen(overlayWaiting) &&
 			(len(m.apv.queue) > 0 || m.apv.screen != nil && m.apv.screen.leftAt != "")
 	}},
+	{holdTeams, false, true, func(m *Model) bool { return len(m.teams) > 0 }}, // (asked wherever the user is by then)
 	{holdLeftSaid, false, true, func(m *Model) bool { return m.leftSaid }},
 	{holdArrived, false, true, func(m *Model) bool { // (forgotten by itself: arriveAfter)
 		a := m.arrive.held

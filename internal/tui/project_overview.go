@@ -279,6 +279,10 @@ func (msg teamChoiceMsg) handle(m *Model) tea.Cmd {
 		m.status = errText(m.lang, msg.err)
 		return nil
 	}
+	if !m.teamsMayOpen() {
+		m.teams = append(m.teams, msg)
+		return nil
+	}
 	items := make([]pickerItem, 0, len(msg.teams))
 	for _, t := range msg.teams {
 		items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
@@ -294,4 +298,22 @@ type teamChoiceMsg struct {
 	name  string
 	teams []readmodel.TeamView
 	err   error
+}
+
+// teamsMayOpen reports whether the choice of the team can open now: it comes wherever the
+// user is by then (forhere.go whenLeft), and takes the place of no other chooser, neither
+// one open nor one asked for here. Nor does it open under what is over the choosers, which
+// may open one itself.
+func (m *Model) teamsMayOpen() bool {
+	return m.picker == nil && !m.coversChoosers() && !m.askedHere()
+}
+
+// teamsAfter opens the next choice of a team that waited, once nothing is over the screen.
+func (m *Model) teamsAfter() {
+	if len(m.teams) == 0 || m.act != nil || !m.teamsMayOpen() {
+		return
+	}
+	next := m.teams[0]
+	m.teams = m.teams[1:]
+	next.handle(m)
 }
