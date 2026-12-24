@@ -342,7 +342,8 @@ func TestWebAttackNoSession(t *testing.T) {
 func TestWebAttackIdleCounting(t *testing.T) {
 	e := newWebEnv(t)
 	e.queueTwo()
-	s := e.start(func(o *Options) { o.idlePoll = 5 * time.Millisecond })
+	var goesOn func(*Server)
+	s := e.start(func(o *Options) { goesOn = idleLooks(t, o) })
 	b := e.browser()
 	sa := e.screen(b, apvA)
 	e.clock.add(14 * time.Minute)
@@ -351,10 +352,7 @@ func TestWebAttackIdleCounting(t *testing.T) {
 	}
 	e.clock.add(14 * time.Minute)
 	b.do("GET", "/api/results/x", nil)
-	time.Sleep(50 * time.Millisecond)
-	if isClosed(s.Done()) {
-		t.Fatal("stopped within 15 minutes of a begin")
-	}
+	goesOn(s) // within 15 minutes of a begin
 	e.clock.add(2 * time.Minute)
 	waitDone(t, s.Done(), "the idle stop")
 }

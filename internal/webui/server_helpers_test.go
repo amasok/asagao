@@ -23,6 +23,7 @@ import (
 	"github.com/amasok/asagao/internal/store"
 	gosync "github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/testsupport/fakeasana"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/testsupport/storefile"
 )
 
@@ -278,23 +279,48 @@ func (e *webEnv) finish(b *browser, req finishRequest) (int, string) {
 // results waits for a begin's results in b.
 func (e *webEnv) results(b *browser, begin string) []result {
 	e.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
+	var r resultsResponse
+	poll.Until(e.t, "the results are there", func() bool { // (as the page does: it is not told)
 		code, body, _ := b.do("GET", "/api/results/"+begin, nil)
 		if code != 200 {
 			e.t.Fatalf("results = %d %s", code, body)
 		}
-		var r resultsResponse
+		r = resultsResponse{}
 		if err := json.Unmarshal(body, &r); err != nil {
 			e.t.Fatal(err)
 		}
-		if r.Done {
-			return r.Results
+		return r.Done
+	})
+	return r.Results
+}
+
+// idleLooks makes o's server look often whether it is idle, and gives what waits until it
+// has looked, from now on, and went on.
+func idleLooks(t *testing.T, o *Options) (goesOn func(s *Server)) {
+	o.idlePoll = 5 * time.Millisecond
+	asked, now := make(chan struct{}), o.Now
+	o.Now = func() time.Time {
+		select {
+		case asked <- struct{}{}:
+		default: // (nobody waits for it)
 		}
-		time.Sleep(20 * time.Millisecond)
+		return now()
 	}
-	e.t.Fatal("no results")
-	return nil
+	return func(s *Server) {
+		t.Helper()
+		// With no request under way, only the look asks for the time: that it asks again
+		// says that the look before did not stop the server. (The third is for a request
+		// whose answer was read a moment ago.)
+		for range 3 {
+			select {
+			case <-asked:
+			case <-s.Done():
+				t.Fatal("the server stopped")
+			case <-time.After(30 * time.Second):
+				t.Fatal("the server does not look whether it is idle")
+			}
+		}
+	}
 }
 
 func outcomeOf(rs []result, id string) result {
