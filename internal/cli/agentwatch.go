@@ -188,14 +188,19 @@ func (a *app) agentAnswerCmd() *cobra.Command {
 func (a *app) agentWaitCmd() *cobra.Command {
 	var in usecase.WaitInput
 	var watcher string
+	var parent parentPID
 	cmd := &cobra.Command{
-		Use:   "wait [--cursor <cursor>] [--wait <dur>] [--source requests|local|asana]... [--project <name|gid>]... [--only-lane <lane>] [--include-agents] [--watcher <id>]",
+		Use:   "wait [--cursor <cursor>] [--wait <dur>] [--source requests|local|asana]... [--project <name|gid>]... [--only-lane <lane>] [--include-agents] [--watcher <id>] [--parent <pid>]",
 		Short: "Wait until the user asks this agent something, or the local-only data or Asana's tasks change, print it and end",
 		Long: "Wait for something new, print it and end: a request the user made to this agent with @ in the TUI, the user's changes to the local-only data and the outcomes of approvals " +
 			"(rows as local activity's), and what syncs found changed in Asana (rows as task changes'). Names and texts are not shown. While it waits, the user sees the agent as watching.\n" +
 			"An agent runs it in the background with --json: that it ended is what wakes the agent. Then pass the cursor and the watcher of the answer as --cursor and --watcher (or ASAGAO_WATCHER) " +
 			"to the next wait: every row comes at least once, and the agent stays the same watcher. Without --cursor it waits from now.\n" +
 			"status is activity, or timeout when nothing came within --wait (exit code 0 too). has_more: wait again, it returns at once. gap: changes were dropped before they were read: read again the tasks you watch.\n" +
+			"With --parent <pid>, the process of the agent, the wait ends within seconds of that process, and the user no longer sees the agent as watching. status is then parent_gone (exit code 0 too). " +
+			"In the command an agent runs in its shell that is --parent $PPID, written as it is: not in a script nor in sh -c, where $PPID is another process. " +
+			"If you still run and get parent_gone, or the error that the process does not run, wait again without --parent: no request is lost. " +
+			"Where the process cannot be watched (in some containers) it says so on standard error, and waits as without --parent.\n" +
 			"The user's changes are those made in the TUI and asagao web; --include-agents adds other agents' and the CLI's (not your own). An agent whose ASAGAO_ACTOR is not set writes as the CLI. " +
 			"It does not sync: Asana's changes come when the TUI or a sync finds them.",
 		Example: "  asagao agent wait --json\n  asagao agent wait --json --wait 1h --source requests --source local",
@@ -213,6 +218,10 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			}
 			if watcher == "" {
 				watcher = usecase.NewWatcherID()
+			}
+			gone, err := a.waitParent(cmd, parent)
+			if err != nil {
+				return err
 			}
 
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
@@ -233,7 +242,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			end := func() {}
 			if in.Wait > 0 { // (0 only looks: the agent does not watch)
 				cwd, _ := os.Getwd()
-				rec := &cliWatcher{store: activity.Store, now: a.agentNow(), w: agentwatch.Watcher{ID: watcher, By: activity.By, Lane: a.lane, Folder: cwd,
+				rec := &cliWatcher{store: activity.Store, now: a.agentNow(), gone: gone, w: agentwatch.Watcher{ID: watcher, By: activity.By, Lane: a.lane, Folder: cwd,
 					Projects: in.Projects, Takes: in.Waits(usecase.WaitRequests), Via: agentwatch.ViaCLI, Waiting: 1}}
 				err := rec.begin(ctx)
 				if errors.Is(err, agentwatch.ErrWatcherBusy) || errors.Is(err, agentwatch.ErrBadWatcher) {
@@ -241,7 +250,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 				} else if err != nil && ctx.Err() == nil {
 					fmt.Fprintln(cmd.ErrOrStderr(), tAgentNotRecorded.F(a.lang, i18n.Message(a.lang, err)))
 				}
-				in.Each, end = func() { rec.beat(ctx) }, rec.end
+				in.Each, in.Gone, end = func() { rec.beat(ctx) }, gone, rec.end
 			}
 			res, err := activity.Wait(ctx, in)
 			end()
@@ -250,6 +259,9 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			}
 			if err != nil {
 				return err
+			}
+			if res.Status == usecase.WaitParentGone {
+				fmt.Fprintln(cmd.ErrOrStderr(), tAgentParentGone.F(a.lang, parent.pid))
 			}
 			if a.json {
 				return a.printJSON(struct {
@@ -260,7 +272,10 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			if fromEnv {
 				watcher = "" // (the next command reads it there too)
 			}
-			return printAgentWait(termsafe.Writer(cmd.OutOrStdout()), a.lang, res, watcher, agentWaitAgain(cmd, in, res.Cursor, watcher))
+			if gone != nil && gone() {
+				parent = parentPID{} // (the next command would be refused)
+			}
+			return printAgentWait(termsafe.Writer(cmd.OutOrStdout()), a.lang, res, watcher, agentWaitAgain(cmd, in, res.Cursor, watcher, parent))
 		},
 	}
 	f := cmd.Flags()
@@ -271,6 +286,8 @@ func (a *app) agentWaitCmd() *cobra.Command {
 	f.StringVar(&in.Lane, "only-lane", "", "Only the local changes written with this lane (--lane is this agent's own)")
 	f.BoolVar(&in.IncludeAgents, "include-agents", false, "Also what other agents and the CLI write locally")
 	f.StringVar(&watcher, "watcher", "", "The watcher of the last answer, to stay the same one (also ASAGAO_WATCHER, which keeps it out of the arguments); keep it to yourself: it takes your requests")
+	f.Var(&parent, "parent", "End the wait when this process does: the agent's, $PPID in the command it runs itself")
+	cmd.SetFlagErrorFunc(parentFlagError)
 	return cmd
 }
 
@@ -289,6 +306,8 @@ type cliWatcher struct {
 	w        agentwatch.Watcher
 	recorded bool
 	last     time.Time
+	// gone reports whether the agent it waits for ended (--parent; nil: not known).
+	gone func() bool
 }
 
 func (r *cliWatcher) write(ctx context.Context, do func(ctx context.Context) error) error {
@@ -319,18 +338,22 @@ func (r *cliWatcher) beat(ctx context.Context) {
 	_ = r.begin(ctx)
 }
 
-// end says that it no longer waits (also after Ctrl-C, whose context is done).
+// end says that it no longer waits (also after Ctrl-C, whose context is done), or puts the
+// watcher away when its agent ended: nobody works on what came.
 func (r *cliWatcher) end() {
 	if r.recorded {
 		_ = r.write(context.Background(), func(ctx context.Context) error {
+			if r.gone != nil && r.gone() {
+				return r.store.EndWatcher(ctx, r.w.ID, r.now())
+			}
 			return r.store.BeatWatcher(ctx, r.w.ID, 0, r.w.Takes, r.now())
 		})
 	}
 }
 
 // agentWaitAgain is the command that goes on from cursor, as cmd was given (in: its
-// projects as gids). None of its words needs quoting.
-func agentWaitAgain(cmd *cobra.Command, in usecase.WaitInput, cursor, watcher string) string {
+// projects as gids; parent: not given once it ended). None of its words needs quoting.
+func agentWaitAgain(cmd *cobra.Command, in usecase.WaitInput, cursor, watcher string, parent parentPID) string {
 	words := []string{"asagao", "agent", "wait"}
 	add := func(flag, v string) {
 		if v != "" {
@@ -353,6 +376,7 @@ func agentWaitAgain(cmd *cobra.Command, in usecase.WaitInput, cursor, watcher st
 	if in.IncludeAgents {
 		words = append(words, "--include-agents")
 	}
+	add("--parent", parent.String())
 	add("--cursor", cursor)
 	add("--watcher", watcher)
 	return strings.Join(words, " ")

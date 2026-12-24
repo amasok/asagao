@@ -147,8 +147,9 @@ func changeOne(res sql.Result, err error) error {
 	return nil
 }
 
-// EndWatcher forgets watcher id: its MCP server ends. With a request that has not ended it
-// stays, as one not heard of any more, so that the user sees that it is gone.
+// EndWatcher forgets watcher id: its MCP server ends, or the agent that ran agent wait did.
+// With a request that has not ended it stays, as one not heard of any more and without the
+// end of a wait (agentwatch.StateOf), so that the user sees that it is gone.
 func (s *Store) EndWatcher(ctx context.Context, id string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		asked, err := watchersAsked(ctx, tx, now)
@@ -159,8 +160,8 @@ func (s *Store) EndWatcher(ctx context.Context, id string, now time.Time) error 
 			_, err := tx.ExecContext(ctx, "DELETE FROM agent_watchers WHERE id = ?", id)
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE agent_watchers SET waiting = 0, ended_at = ?, seen_at = ? WHERE id = ?",
-			formatTime(now), formatTime(now.Add(-agentwatch.Fresh-time.Second)), id)
+		_, err = tx.ExecContext(ctx, "UPDATE agent_watchers SET waiting = 0, ended_at = '', seen_at = ? WHERE id = ?",
+			formatTime(now.Add(-agentwatch.Fresh-time.Second)), id)
 		return err
 	})
 }

@@ -156,6 +156,11 @@ asagao agent wait --json                                   # the first time
 ASAGAO_WATCHER=<watcher> asagao agent wait --json --cursor <cursor>   # from the second on
 ```
 
+When the agent dies, an `agent wait` in the background stays until its time is up, and the TUI goes on showing the agent as watching. With `--parent <pid>`, the process id of the agent, the wait ends within seconds of that process and the agent is no longer shown as watching. The requests made to it are not lost.
+
+- When `status` is `parent_gone` while the agent still runs, the id was that of another process: wait again with the `cursor` and the `watcher` it returned, without `--parent`. Leave `--parent` out too after the error that the process does not run.
+- Where the process cannot be watched, such as in some containers, it says "cannot be watched here" on standard error and waits as without `--parent`.
+
 When the agent cannot be kept waiting (something else starts it, or the lines are kept in a file), use `asagao watch`. A watcher keeps `asagao watch --jsonl --state <file>` running and adds its lines to a file, and the agent waits on that file with `tail -F`. Leave out your own writes by `by` ([Watching with watch](local.md#watching-with-watch)).
 
 When agents work in several projects, the watcher can choose which agent to wake by a row's `lane` (the lane of the TUI, MCP server or CLI that wrote it; [Telling projects' approvals apart by lane](#telling-projects-approvals-apart-by-lane-lane) below). A row the user wrote in a TUI started with `--lane prj-a` (`by: "tui"`, `lane: "prj-a"`), for example, wakes the prj-a agent. A lane is an unchecked label: use it only to choose whom to wake. Trust as the user's writes only the rows with `by: "tui"`, and take the lanes of the `mcp:`, `cli` and `cli:agent` rows and of the approvals' rows (`approval_*`) as what agents say of themselves (an approval's row has the lane the asking agent put on the approval, not that of the entry point that approved it). The rows of a task an agent sent with no approval required (`sent` and so on, `by: "system"`) have no lane: tie what was sent by `task_gid`.

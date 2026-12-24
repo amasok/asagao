@@ -83,6 +83,8 @@ var layers = map[string]layer{
 	// Character and line differences for the approval view (#290): pure, but splits text
 	// into graphemes with uax29, so it is an adapter the entry points may use.
 	"internal/textdiff": layerAdapter,
+	// Whether a process that ran before still runs (#372): agent wait --parent.
+	"internal/procid": layerAdapter,
 
 	"internal/asana/model":  layerShared,
 	"internal/github/model": layerShared,
@@ -146,7 +148,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl", "internal/chromesetup"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl", "internal/chromesetup", "internal/procid"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and
@@ -166,7 +168,7 @@ var entryToEntry = map[string][]string{
 // using a module, delete it here, so that the permission does not stay behind.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/auth/tokenstore", "internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl"},
+	"golang.org/x/sys":                {"internal/auth/tokenstore", "internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl", "internal/procid"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
 	"golang.org/x/text":               {"internal/mcpserver", "internal/richtext"}, // file names compared as macOS does (#126); words found whatever their width and case (#328)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},

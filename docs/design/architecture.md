@@ -58,6 +58,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/gitrepo` | adapter | (#112 で `cli/git.go` から移した) | なし (標準ライブラリだけ) | git のコマンドを動かして、コミットとフックの置き場所を読む |
 | `internal/agentask` | adapter | (#173 で足した) | なし (標準ライブラリだけ) | `[agent]` のエージェントに質問する。設定のコマンドを新しいセッションで動かし、まとめた文章を標準入力に渡して答えを受ける (トークンの環境変数を外す、時間と大きさの上限、止めたらプロセスグループごと止める)。unix だけ |
 | `internal/textdiff` | adapter | (#290 で足した) | clipperhouse/uax29 (書記素) | 文字 (書記素) と行の差分。頭とお尻を除いた Myers の差分と近い編集のまとめ。編集の数と歩数で打ち切る (時間では打ち切らない)。承認待ちの画面が使う。入り口から使ってよい |
+| `internal/procid` | adapter | (#372 で足した) | x/sys (macOS の `sysctl`。Linux は `/proc` を標準ライブラリで読む) | 前に見たプロセスがまだ動いているか。番号と開始時刻で見分け、ゾンビは終わったとみなす。読めないだけでは終わったとしない。シグナルは送らない。`asagao agent wait --parent` が使う。macOS と Linux だけ (ほかは「分からない」と返す) |
 | `internal/termsafe` | 共通 | 同じ | なし | 端末の制御文字の除去 |
 | `internal/settings` | 共有の型 | (d4b で `internal/config` の `Config` などの型と `Default` を移した。config に別名) | なし | 設定の型と既定値。ファイルや TOML は読まない |
 | `internal/audit` | 共有の型 | (#190 で足した) | なし (標準ライブラリだけ) | 書き込みの記録 (監査ログ)。だれが書くか (`Who`) と push の中の印 (`Internal`)、1 回の呼び出しの印を ctx で運び、行を作って (文字列の上限・制御文字・秘密の置き換え) `privfile.AppendLine` で追記する。`[audit]` は組み立てが渡す関数で毎回読む |
@@ -92,6 +93,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
    - `webctl`: `asagao web` のロック・ソケット・裏での起動 (#247)。`cli` の `web`・`web open` と `webui` のサーバーが使う。
    - `chromesetup`: Chrome 拡張のファイルとつなぐ設定 (#367)。`cli` の `chrome install`・`uninstall`・`status` が使う。
    - `textdiff`: 文字と行の差分 (#290)。TUI の承認待ちの画面が、前と後の値の違いを出すのに使う。
+   - `procid`: プロセスがまだ動いているか (#372)。`cli` の `agent wait --parent` が使う。
    - `store`・`asana`・`config`・`tokenstore` は、入り口から import しない (組み立てだけ)。
 5. **入り口から入り口**: `cli` が `tui`・`mcpserver`・`chromehost` を import するのはよい (`cli` は、TUI・MCP サーバー・Chrome 拡張の受け口を起動するコマンドの入り口)。ほかの向きはない。
 6. **組み立て** (`internal/wire`、`cmd/asagao`) だけが、全部を import してよい。

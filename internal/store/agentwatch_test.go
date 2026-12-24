@@ -184,6 +184,52 @@ func TestEndWatcher(t *testing.T) {
 	}
 }
 
+// A watcher of the CLI whose agent ended is gone at once, whatever it took before (Issue
+// #372): no request is made to it any more, and the one it did not take stays. It watches
+// again when it waits again.
+func TestEndWatcherOfTheCLI(t *testing.T) {
+	for name, before := range map[string]func(e *watchEnv){
+		"took none": func(*watchEnv) {},
+		"answered one": func(e *watchEnv) {
+			r := e.ask(1, "")
+			e.take(r)
+			_, err := e.s.AnswerAgentRequest(e.ctx, r.ID, r.Watcher, "a", e.now)
+			must(e.t, err)
+		},
+		"works on one": func(e *watchEnv) { e.take(e.ask(1, "")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newWatchEnv(t)
+			e.put(cliWatcher(1))
+			before(e)
+			e.now = e.now.Add(5 * time.Second)
+			r := e.ask(1, "")
+			must(t, e.s.EndWatcher(e.ctx, watcherID(1), e.now))
+			w, ok := e.watcher(1)
+			if !ok || agentwatch.StateOf(w, e.now) != agentwatch.Gone || !agentwatch.Lost(w, e.request(r.ID), e.now) {
+				t.Errorf("ended: %+v, %v", w, ok)
+			}
+			if _, err := e.s.AddAgentRequest(e.ctx, askOf(1, ""), "", e.now); !errors.Is(err, agentwatch.ErrWatcherGone) {
+				t.Errorf("a new request: %v", err)
+			}
+			e.now = e.now.Add(time.Second)
+			e.put(cliWatcher(1))
+			if w, _ = e.watcher(1); agentwatch.StateOf(w, e.now) != agentwatch.Watching {
+				t.Errorf("waits again: %+v", w)
+			}
+			rs, err := e.s.WaitingRequestsFor(e.ctx, watcherID(1), e.now)
+			if must(t, err); len(rs) != 1 || rs[0].ID != r.ID {
+				t.Errorf("the request it did not take: %+v", rs)
+			}
+			// an end of its own is one as ever
+			must(t, e.s.BeatWatcher(e.ctx, watcherID(1), 0, false, e.now))
+			if w, _ = e.watcher(1); agentwatch.StateOf(w, e.now) != agentwatch.Busy {
+				t.Errorf("ended its wait: %+v", w)
+			}
+		})
+	}
+}
+
 func TestWatchersFull(t *testing.T) {
 	e := newWatchEnv(t)
 	e.put(mcpWatcher(1))
