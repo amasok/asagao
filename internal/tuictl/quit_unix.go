@@ -60,21 +60,26 @@ func (l *Listener) answerQuit(c *net.UnixConn, until time.Time) (held bool) {
 
 // askQuit asks the TUI to end and waits for what it decides, QueueWait and until at most.
 // Callers at the same time wait for the same request, and are answered the same. One that
-// comes after the TUI decided to end is answered once it ends (l.quit). After it returned
+// comes after the TUI decided to end is told so once it ends (l.quit), or when the time is
+// over: it answers nothing any more. After it returned
 // StateKept, the TUI does not end for this caller any more (it may for another that still
 // waits).
 func (l *Listener) askQuit(until time.Time) (state, reason string) {
 	l.quitMu.Lock()
 	q := l.asking
 	if q == nil || !q.join(until) {
+		if q != nil {
+			state, _ := q.result()
+			l.leaving = l.leaving || state == askTaken
+		}
 		q = newQuitAsk(until)
 		l.asking = q
 		go l.hand(q, QuitBurst, QuitEvery)
 	}
+	ends := l.leaving
 	l.quitMu.Unlock()
 	t := time.NewTimer(min(QueueWait, time.Until(until)))
 	defer t.Stop()
-	ends := false
 	select {
 	case <-q.over:
 	case <-l.quit: // it ends by itself (the user's q)
@@ -125,7 +130,7 @@ func (l *Listener) hand(q *QuitAsk, burst int, every time.Duration) {
 // lateReason is why the TUI is kept when it does not answer in time: writing when that is
 // what it said it was doing last (an editor is open), else not_answering.
 func (l *Listener) lateReason() string {
-	if l.o.Activity != nil && l.o.Activity() == ActivityWriting {
+	if l.o.Activity != nil && l.lastActivity() == ActivityWriting {
 		return ReasonWriting
 	}
 	return ReasonNotAnswering

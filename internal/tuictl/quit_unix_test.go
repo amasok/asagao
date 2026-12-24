@@ -197,6 +197,7 @@ func TestQuitClaimAgainstTheTimeout(t *testing.T) {
 		taken(l)
 		l.quitMu.Lock()
 		how, _ := l.asking.result()
+		l.asking = nil // (else the next is told that the TUI ends already)
 		l.quitMu.Unlock()
 		if (how == askTaken) != (state == StateClosing) {
 			t.Fatalf("%d: ended as %d, answered %s", i, how, state)
@@ -304,6 +305,44 @@ func TestQuitTwoAtOnce(t *testing.T) {
 		if out := <-outs; out.State != StateClosed {
 			t.Errorf("%+v", out)
 		}
+	}
+}
+
+// The TUI decided to end, and takes longer than QueueWait for it: whoever asks meanwhile is
+// told that it ends, not that it does not answer.
+func TestQuitWhileTheTUIEndsSlowly(t *testing.T) {
+	setVar(t, &QueueWait, 50*time.Millisecond)
+	var claimed atomic.Bool
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) {
+		if claimed.CompareAndSwap(false, true) && !q.Claim() {
+			t.Error("not claimed")
+		}
+	})
+	for i := range 3 {
+		if state, why := l.askQuit(time.Now().Add(time.Second)); state != StateClosing {
+			t.Errorf("%d: %s %s", i, state, why)
+		}
+	}
+}
+
+// One of two callers gives up: it is told that it was not answered, the other that the TUI ends.
+func TestQuitOneOfTwoGivesUp(t *testing.T) {
+	asks := make(chan *QuitAsk, 1)
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { asks <- q })
+	other := make(chan string, 1)
+	go func() {
+		state, _ := l.askQuit(time.Now().Add(QueueWait))
+		other <- state
+	}()
+	q := <-asks
+	if state, why := l.askQuit(time.Now().Add(20 * time.Millisecond)); state != StateKept || why != ReasonNotAnswering {
+		t.Errorf("the one that gave up: %s %s", state, why)
+	}
+	if !q.Claim() {
+		t.Error("not claimed for the other")
+	}
+	if state := <-other; state != StateClosing {
+		t.Errorf("the other: %s", state)
 	}
 }
 

@@ -240,6 +240,7 @@ type Listener struct {
 
 	quitMu   sync.Mutex
 	asking   *QuitAsk // the last quit: what comes while it is under way waits for it too
+	leaving  bool     // an earlier one was claimed: the TUI ends
 	activity string   // what the TUI said it was doing
 	saidAt   time.Time
 }

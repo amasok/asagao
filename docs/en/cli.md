@@ -440,7 +440,7 @@ Without `--json`, the result is one line on stderr ("asagao (prj-a, pid 48213) e
 - TUIs that are `off`, and those that run but do not answer, count among "more than one", so that the one left is not chosen by guess.
 - When no TUI answers with `--to`'s own pid and there is one that runs but does not answer, it may be that one: the result is `not_answering` (even when one TUI has that parent).
 - A place handed by `asagao open` to a TUI that is ending is lost, even when the answer is `queued`.
-- `ASAGAO_LANE` is not read. It does not count among the 10 `open`s in a minute. Asked over and over, the TUI looks once every half a second from the 21st time on, and the answer comes that much later (none is refused for asking often). Those that ask at the same time get the same answer.
+- `ASAGAO_LANE` is not read. It does not count among the 10 `open`s in a minute. Asked over and over, the TUI looks once every half a second from the 21st time on, and the answer comes that much later (none is refused for asking often). For those that ask at the same time, it looks once.
 
 After a new version is installed, this starts again only the TUIs with a lane that run an older one (`start_tab` is your own command that runs `asagao --lane <lane>` in a new tab):
 
