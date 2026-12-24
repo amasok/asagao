@@ -28,7 +28,7 @@ func TestLocalCloseStopsTheConnection(t *testing.T) {
 		close(stopped)
 		return nil, load.Err()
 	}}}
-	waiting, cancel := context.WithTimeout(ctx, 3*time.Second)
+	waiting, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() { _ = a.remote(waiting, st).Connect(waiting, gid.PlaceAsana) }()
 	<-started
@@ -37,7 +37,7 @@ func TestLocalCloseStopsTheConnection(t *testing.T) {
 	}
 	select {
 	case <-stopped:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the token was still being read after the store was closed")
 	}
 

@@ -61,7 +61,12 @@ func startPull(t *testing.T, w Wiring, base, gid string) *chromeHost {
 // itself, and tell nothing but the code anywhere.
 func pull(t *testing.T, w Wiring, base, gid string) string {
 	t.Helper()
-	h := startPull(t, w, base, gid)
+	return pulled(t, startPull(t, w, base, gid))
+}
+
+// pulled is the rest of pull, for a host of startPull.
+func pulled(t *testing.T, h *chromeHost) string {
+	t.Helper()
 	b := h.answer()
 	var a hostAnswer
 	if err := json.Unmarshal(b, &a); err != nil {
@@ -505,8 +510,10 @@ func TestChromePullHiddenWhileReadingTheLogin(t *testing.T) {
 	if took := time.Since(start); took > 5*time.Second || s.stops.Load() == 0 {
 		t.Errorf("ended after %v, stopped %d times", took, s.stops.Load())
 	}
+	const reading = "cli.(*chromePull).connect"
+	mustBeRunning(t, reading)
 	close(s.stopped)
-	time.Sleep(100 * time.Millisecond)
+	waitEnded(t, reading)
 	if s.opened.Load() || len(srv.Requests()) > 0 {
 		t.Errorf("opened %v, asked %v", s.opened.Load(), srv.Paths())
 	}
@@ -584,8 +591,12 @@ func TestChromePullHiddenWhileRefreshing(t *testing.T) {
 			w.StopKeychain = func() { stops.Add(1) }
 			h := startPull(t, w, fakePull(t).URL, pullGID)
 			reached(t, asked)
-			if !late {
-				time.AfterFunc(100*time.Millisecond, func() { close(answer) })
+			if !late { // the token comes once the host knows that it is hidden
+				const input = "chromehost.pullTask.func" // (reads the input to its end, and cancels)
+				mustBeRunning(t, input)
+				h.in.Close()
+				waitEnded(t, input)
+				close(answer)
 			}
 			if err := h.end(); err != nil {
 				t.Error(err)

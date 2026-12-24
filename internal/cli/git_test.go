@@ -429,32 +429,29 @@ type fakeGitAsana struct {
 	calls     []string
 	completed map[string]bool
 	stories   map[string][]map[string]any
-	gets      []string      // GET requests for tasks (recorded when they come in)
-	delay     time.Duration // before answering anything
+	gets      []string // GET requests for tasks (recorded when they come in)
+	stuck     bool     // nothing is answered: a request ends when it is given up
 }
 
 var tagRE = regexp.MustCompile(`<[^>]*>`)
 
 func (f *fakeGitAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(r.Body) // (first: the server sees that the caller is gone once it is read)
 	f.mu.Lock()
-	delay := f.delay
+	stuck := f.stuck
 	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/tasks/") {
 		f.gets = append(f.gets, r.URL.Path)
 	}
 	f.mu.Unlock()
-	if delay > 0 {
-		select {
-		case <-time.After(delay):
-		case <-r.Context().Done():
-			return
-		}
+	if stuck {
+		<-r.Context().Done()
+		return
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var body struct {
 		Data map[string]any `json:"data"`
 	}
-	raw, _ := io.ReadAll(r.Body)
 	_ = json.Unmarshal(raw, &body)
 	if r.Method != http.MethodGet {
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
@@ -631,7 +628,7 @@ func TestGitScanHookDoesNotWait(t *testing.T) {
 	hookPushTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { hookPushTimeout = old })
 	fake.mu.Lock()
-	fake.delay = 10 * time.Second
+	fake.stuck = true
 	fake.mu.Unlock()
 	start := time.Now()
 	out, errOut, err := run("git", "scan", "--hook", "-C", repo, "HEAD")
@@ -658,7 +655,7 @@ func TestGitScanHookDoesNotWait(t *testing.T) {
 	}
 	// Asana fast again: the hook sends right away, still without refreshing.
 	fake.mu.Lock()
-	fake.delay = 0
+	fake.stuck = false
 	fake.mu.Unlock()
 	gitCommit(t, repo, "#"+gitB)
 	out, errOut, err = run("git", "scan", "--hook", "-C", repo, "HEAD")
