@@ -46,8 +46,8 @@ export function start(document, chrome) {
     const mine = hides;
     const now = await readHidden(chrome);
     if (mine !== hides || writing > 0) return;
-    if (now) hide();
-    else reveal();
+    if (!now) reveal();
+    else if (hidden !== true) hide(); // (else a "Show again" under way would be dropped)
   }
 
   // hide takes everything away at once: what is shown, what was read, what is waited for.

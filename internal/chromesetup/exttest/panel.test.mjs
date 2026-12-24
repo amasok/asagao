@@ -489,6 +489,25 @@ test("a panel opened after a hiding that could not be written is hidden too, unt
   assert.ok((await open({ browser })).main.includes("ログイン画面"));
 });
 
+test("one press shows it again though the news of it are read before all is written", async () => {
+  const browser = fakeBrowser();
+  const p = await open({ browser });
+  browser.local.fail.set = true;
+  await p.press("隠す");
+  const q = await open({ browser });
+  browser.local.fail.set = false;
+  const { remove } = browser.session;
+  browser.session.remove = async (key) => {
+    await settled();
+    await settled();
+    // (nobody hears of this one: the press alone is to show it)
+    q.chrome.storage.onChanged = p.chrome.storage.onChanged = { fire() {} };
+    return remove(key);
+  };
+  await q.press("もう一度出す");
+  assert.ok(q.main.includes("ログイン画面"));
+});
+
 test("the clock set back does not stop the reading each minute", async () => {
   const p = await open();
   const { now: clock } = Date;
