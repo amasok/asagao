@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/task"
 )
 
-// Tasks.Edit (Issue #387, openspec/changes/outbox-core/design-task.md 2 章): a task's
+// Tasks.Edit (Issue #387, openspec/changes/archive/2026-12-25-outbox-core/design-task.md 2 章): a task's
 // fields, relations and custom fields, all or none, under one check of the confirm token.
 
 func TestEditWithFieldsNeedsTheToken(t *testing.T) {

@@ -59,7 +59,7 @@ var taskDoc = []string{"name", "notes", "due_on", "start_on", "completed", "like
 var projectDoc = []string{"notes", "owner", "start_on", "due_on", "color"}
 
 // kindSpec is how a person changes the entries of a kind (Issue #387, openspec/changes/
-// outbox-core design-edit.md 3 章).
+// archive/2026-12-25-outbox-core design-edit.md 3 章).
 type kindSpec struct {
 	// doc are the doc fields changed (custom_fields.<gid> of a create aside).
 	doc []string

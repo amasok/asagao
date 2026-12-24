@@ -84,4 +84,4 @@
 
 ## 7. 3 と 6b のうち、あとに入る PR で
 
-- [ ] 7.1 `OPENSPEC_TELEMETRY=0 openspec archive outbox-core -y`。`outbox-push` の `## Purpose` のファイルの一覧を直し、`npm run spec:index` の差分を含めて別のコミットに
+- [x] 7.1 `OPENSPEC_TELEMETRY=0 openspec archive outbox-core -y`。`outbox-push` の `## Purpose` のファイルの一覧を直し、`npm run spec:index` の差分を含めて別のコミットに
