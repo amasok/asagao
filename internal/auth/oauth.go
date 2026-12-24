@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/auth/tokenstore"
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/netlimit"
 )
 
 const (
@@ -44,14 +45,17 @@ func OAuthConfig(cfg config.AuthConfig, clientSecret, redirectURL string) *oauth
 
 // noRedirect is ctx with the HTTP client oauth2 sends with (http.DefaultClient unless ctx
 // has one) refusing redirects: what goes to the token endpoint (the code, the client
-// secret, the refresh token) is not sent on to another host. A 3xx answer is an error.
+// secret, the refresh token) is not sent on to another host. A 3xx answer is an error. So is
+// one that does not come (netlimit): the refresh holds up every request behind it, and no
+// request's context reaches it.
 func noRedirect(ctx context.Context) context.Context {
-	hc := *http.DefaultClient
+	hc := http.DefaultClient
 	if c, ok := ctx.Value(oauth2.HTTPClient).(*http.Client); ok && c != nil {
-		hc = *c
+		hc = c
 	}
+	hc = netlimit.Client(hc)
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return context.WithValue(ctx, oauth2.HTTPClient, &hc)
+	return context.WithValue(ctx, oauth2.HTTPClient, hc)
 }
 
 func LocalRedirectURL(port int) string { return fmt.Sprintf("http://localhost:%d/callback", port) }

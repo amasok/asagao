@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの保存先 (keychain / 1Password / ファイル) の選び方、更新したトークンの保存、ログインしていないときの知らせ方を書く。コンテキストは「認証」(docs/design/context-map.md)。今の実装は `internal/auth` (oauth.go、tokensource.go)、`internal/auth/tokenstore`、`internal/cli/auth.go`、`internal/config`。
+Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの保存先 (keychain / 1Password / ファイル) の選び方、更新したトークンの保存、ログインしていないときの知らせ方、環境変数の秘密をほかのコマンドに渡さないことを書く。コンテキストは「認証」(docs/design/context-map.md)。今の実装は `internal/auth` (oauth.go、tokensource.go)、`internal/auth/tokenstore`、`internal/cli/auth.go`、`internal/config`。
 
 ## Requirements
 
@@ -121,6 +121,14 @@ OAuth のトークンを更新したら、refresh token が変わったとき (�
 #### Scenario: ファイルから keychain へ移す
 - **WHEN** 保存先が `file` のときに `auth migrate --to keychain` を実行する
 - **THEN** keychain に保存してからファイルを消し、PAT は残る (TestAuthMigrateKeepsPAT)
+
+### Requirement: 動かすコマンドに Asana の秘密を渡さない
+git・gh・op・ブラウザや添付を開くコマンドを動かすとき、asagao は環境変数 `ASANA_TOKEN`・`ASANA_CLIENT_SECRET` を外す (MUST)。そのコマンドが使うもの (`GH_TOKEN`、`OP_SERVICE_ACCOUNT_TOKEN` など) は残す。asagao 自身と、利用者のエディタには、そのまま渡す。
+根拠: internal/childenv/childenv.go; TestCommandsDoNotGetTheToken, TestGHEnvironment, TestOPWithoutAsanaSecrets
+
+#### Scenario: gh のトークンを借りる
+- **WHEN** `ASANA_TOKEN` と `GH_TOKEN` を設定して、asagao が `gh auth token` を動かす
+- **THEN** gh には `GH_TOKEN` だけが渡る
 
 ## 未確認
 

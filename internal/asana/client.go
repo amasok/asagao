@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -21,7 +23,7 @@ const DefaultBaseURL = "https://app.asana.com/api/1.0"
 
 type Client struct {
 	BaseURL    string
-	HTTP       *http.Client // must add the Authorization header (e.g. oauth2.NewClient)
+	HTTP       *http.Client // must add the Authorization header and give up on a silent connection (auth.Source.Client)
 	MaxRetries int
 	// MaxRetryDelay caps the wait before a retry, including one asked for by Retry-After
 	// (0: no cap). An interactive check sets it so that it does not keep the user waiting.
@@ -256,14 +258,19 @@ const MaxResponse = 128 << 20
 
 // readBody reads the body of resp. One longer than the limit is model.ErrTooLarge and
 // nothing of it is used; that of a redirect or an error (>= 300) is left out, as its
-// status says enough.
-func (c *Client) readBody(resp *http.Response) ([]byte, error) {
+// status says enough. One that stopped coming (a timeout) is a *url.Error, as when no answer
+// begins (http.Client.Do).
+func (c *Client) readBody(method, u string, resp *http.Response) ([]byte, error) {
 	limit := c.maxResponse
 	if limit == 0 {
 		limit = MaxResponse
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			return nil, &url.Error{Op: method, URL: u, Err: err}
+		}
 		return nil, err
 	}
 	if int64(len(b)) <= limit {
@@ -311,7 +318,7 @@ func (c *Client) send(ctx context.Context, method, u string, payload []byte, cos
 			return nil, err
 		}
 		c.observeDate(resp.Header, time.Now())
-		b, err := c.readBody(resp)
+		b, err := c.readBody(method, u, resp)
 		resp.Body.Close()
 		if err != nil {
 			return nil, err

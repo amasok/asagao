@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/amasok/asagao/internal/childenv"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -72,5 +73,11 @@ var start = func(rawURL string) error {
 	default:
 		return errors.New("unsupported OS: " + runtime.GOOS)
 	}
-	return exec.Command(cmd, rawURL).Start()
+	return command(cmd, rawURL).Start()
+}
+
+func command(name, rawURL string) *exec.Cmd {
+	cmd := exec.Command(name, rawURL)
+	cmd.Env = childenv.Environ()
+	return cmd
 }

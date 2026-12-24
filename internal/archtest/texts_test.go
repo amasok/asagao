@@ -115,9 +115,9 @@ var noJapanesePackages = []string{
 	"internal/readmodel", "internal/store",
 	// stage 4: the other adapters
 	"internal/agentask", "internal/approvalkey", "internal/asana", "internal/asana/model", "internal/auth",
-	"internal/auth/tokenstore", "internal/browser", "internal/config", "internal/ghsync",
+	"internal/auth/tokenstore", "internal/browser", "internal/childenv", "internal/config", "internal/ghsync",
 	"internal/github", "internal/github/model", "internal/gitrepo", "internal/imageview",
-	"internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",
+	"internal/netlimit", "internal/privfile", "internal/repoctx", "internal/richtext", "internal/sync",
 	"internal/wire",
 	// stage 5: the use cases
 	"internal/app",
