@@ -45,70 +45,12 @@ func (m *Model) render() string {
 	if m.picker != nil {
 		m.picker.area = pickerArea{} // (set again when the chooser is drawn)
 	}
-	body := m.renderScreen(bodyH, lipgloss.Height(header))
-	switch { // (a window over whatever is shown: actwindow.go, askwindow.go)
-	case m.askToOpen(): // (in place of the window it is chosen for)
-		body = m.renderPickerOver(body, m.windowSize(askWinWidth, bodyH), bodyH)
-	case m.askWin != nil && !m.writing():
-		body = m.renderAskWindow(body, bodyH)
-	case m.waiting.ask != nil && m.chatScreen():
-		body = m.renderWaitAsk(body, bodyH)
-	case m.act != nil && m.bulkAsk == nil && m.prompt.mode == promptNone:
-		body = m.renderAct(body, bodyH)
-	case m.pickerAsWindow():
-		want := actWidth
-		if m.picker.confirm {
-			want = confirmWidth
-		}
-		body = m.renderPickerOver(body, m.windowSize(want, bodyH), bodyH)
-	case m.bulkAsk != nil:
-		body = m.renderBulkAsk(body, bodyH)
-	case m.writing(): // (writewindow.go)
-		body = m.renderWrite(body, bodyH)
-	}
-	if m.keysWin {
-		body = m.renderKeysNotice(body, bodyH)
-	}
-	// (whatever is drawn, the footer, which may be a question, stays on the terminal)
+	body := m.renderLayers(bodyH) // (layers.go)
+	//(whatever is drawn, the footer, which may be a question, stays on the terminal)
 	if lines := strings.Split(body, "\n"); len(lines) > bodyH {
 		body = strings.Join(lines[:bodyH], "\n")
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
-}
-
-// renderScreen is what is shown between the header, headerH high, and the footer, without
-// the window over it.
-func (m *Model) renderScreen(bodyH, headerH int) string {
-	var body string
-	picker := m.picker != nil && !m.pickerAsWindow()
-	switch {
-	case m.showing(overlayHelp):
-		body = m.renderHelp(m.width, bodyH)
-	case m.showing(overlayWaiting) && !(picker && (m.lanePickerOpen() || !m.waitingTakes())): // (a chooser is drawn over it)
-		body = m.renderWaiting(m.width, bodyH)
-	case m.showing(overlayStatuses):
-		body = m.renderStatuses(m.width, bodyH)
-	case m.showing(overlayPullReviews):
-		body = m.renderPullReviews(m.width, bodyH)
-	case m.showing(overlayAsk):
-		body = m.renderAsk(m.width, bodyH)
-	case m.showing(overlayChatList):
-		body = m.renderChatList(m.width, bodyH)
-	case m.showing(overlayProposals):
-		body = m.renderProposals(m.width, bodyH)
-	case m.showing(overlayOverview) && !picker: // (a confirmation of the overview is shown over it)
-		body = m.renderOverview(m.width, bodyH)
-	case m.showing(overlayGoals):
-		body = m.renderGoals(m.width, bodyH)
-	case picker:
-		body = m.renderPicker(m.width, bodyH)
-		m.picker.area.top += headerH // (the rows above the body)
-	case m.showing(overlayMenu):
-		body = m.renderMore(m.renderBody(bodyH), bodyH)
-	default:
-		body = m.renderBody(bodyH)
-	}
-	return body
 }
 
 // --- layout ---

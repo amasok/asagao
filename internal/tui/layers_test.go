@@ -153,7 +153,8 @@ func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
 	if !strings.Contains(seen, up.mark) {
 		wrong(wrongDraw, up.mark+" is not seen")
 	}
-	if low.mark != "" && !of && up.what != layerKeysNotice && strings.Contains(seen, low.mark) {
+	stays := of || up.what == layerKeysNotice || up.id() == layerPrompt && low.what == layerPicker // (typed in the footer)
+	if low.mark != "" && !stays && strings.Contains(seen, low.mark) {
 		wrong(wrongDraw, low.mark+" is seen")
 	}
 	h.key("esc")
@@ -164,6 +165,39 @@ func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
 		wrong(wrongKeys, "esc closed what is under it")
 	}
 	return out
+}
+
+// Every layer says all that is asked of it, and every screen (overlayKind) is one.
+func TestLayersAreWhole(t *testing.T) {
+	t.Parallel()
+	seen, opened := map[string]bool{}, map[string]bool{}
+	for _, c := range layerCases() {
+		opened[c.what] = true
+	}
+	for _, l := range layers {
+		if seen[l.what] {
+			t.Errorf("two layers are %q", l.what)
+		}
+		seen[l.what] = true
+		ways := 0
+		for _, has := range []bool{l.window != nil, l.screen != nil, l.inPanes} {
+			if has {
+				ways++
+			}
+		}
+		if ways != 1 {
+			t.Errorf("%s: drawn in %d ways", l.what, ways)
+		}
+		if !opened[l.what] {
+			t.Errorf("%s: not in layerCases", l.what)
+		}
+	}
+	for k := overlayNone + 1; k < overlayEnd; k++ {
+		m := Model{overlay: k}
+		if l := m.top(); l == nil || l.screen == nil {
+			t.Errorf("screen %d is not in layers", k)
+		}
+	}
 }
 
 func TestUppermostLayerIsSeenAndTakesTheKeys(t *testing.T) {
@@ -195,11 +229,10 @@ func TestUppermostLayerIsSeenAndTakesTheKeys(t *testing.T) {
 // not the uppermost of the table: where the lists of the code differ from one another.
 var notByTable = map[string]map[string][]string{
 	wrongDraw: {
-		layerBulkAsk: {layerPrompt, layerAskTo, layerAskWindow, layerPicker},
-		layerPrompt:  {layerAskTo, layerAskWindow, layerWaitAsk, layerPicker},
+		layerBulkAsk: {layerPrompt},
+		layerPrompt:  {layerAskTo, layerAskWindow},
 
-		layerPrompt + inWindow: {layerAskTo, layerPicker},
-		layerWaitAsk:           {layerFrame, layerPicker, layerAct},
+		layerPrompt + inWindow: nil,
 	},
 	wrongFoot: {
 		layerKeysNotice: {layerPrompt, layerPrompt + inWindow, layerAskTo, layerAskWindow, layerSearch},

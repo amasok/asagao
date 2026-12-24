@@ -104,7 +104,7 @@ func checkOneLineNames(t *testing.T, h *harness, height int) {
 		t.Errorf("%d lines on a terminal of %d\n%s", n, height, screen)
 	}
 	bodyH := h.m.bodyHeight()
-	if n := lipgloss.Height(h.m.renderScreen(bodyH, headerHeight)); n > bodyH {
+	if n := lipgloss.Height(h.m.renderLayers(bodyH)); n > bodyH {
 		t.Errorf("the screen is %d lines, with room for %d\n%s", n, bodyH, screen)
 	}
 	if row := brokenRow(screen); row != "" {

@@ -677,10 +677,7 @@ func (m *Model) waitingBand() string {
 
 func (m *Model) renderWaiting(w, h int) string {
 	body := m.renderWaitingTab(w, h)
-	if m.waiting.ask != nil {
-		return m.renderWaitAsk(body, h)
-	}
-	if m.waiting.edit != nil {
+	if m.waiting.edit != nil && m.waiting.ask == nil { // (a question takes its place)
 		return m.renderUnsentEdit(body, h)
 	}
 	return body
