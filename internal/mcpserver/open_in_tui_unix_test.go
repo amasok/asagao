@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/tuictl"
 	"github.com/amasok/asagao/internal/wire"
 )
@@ -27,9 +28,15 @@ func tuiSockDir(t *testing.T) string {
 	return d
 }
 
+// playedTUI is a TUI that fakeTUI plays, with what it is handed.
+type playedTUI struct {
+	got  <-chan tuictl.Request
+	self tuictl.Running
+}
+
 // fakeTUI listens in dir as a TUI (named name, or none) that answers state, and gives
 // what it is handed.
-func fakeTUI(t *testing.T, dir, name string, accepts bool, state string) <-chan tuictl.Request {
+func fakeTUI(t *testing.T, dir, name string, accepts bool, state string) playedTUI {
 	t.Helper()
 	got := make(chan tuictl.Request, 16)
 	start := time.Now().Add(-time.Minute).Truncate(time.Second)
@@ -50,7 +57,7 @@ func fakeTUI(t *testing.T, dir, name string, accepts bool, state string) <-chan 
 		t.Fatal(err)
 	}
 	t.Cleanup(l.Close)
-	return got
+	return playedTUI{got: got, self: tuictl.Running{Path: l.Path(), Info: o.Info}}
 }
 
 func openServer(t *testing.T, dir string) *Server {
@@ -58,10 +65,10 @@ func openServer(t *testing.T, dir string) *Server {
 	return &Server{App: wire.UseCases(seed(t)), TUIDir: dir, TUIStore: openTestStore, TUIFolder: "/tmp"}
 }
 
-func received(t *testing.T, got <-chan tuictl.Request) tuictl.Request {
+func received(t *testing.T, tui playedTUI) tuictl.Request {
 	t.Helper()
 	select {
-	case r := <-got:
+	case r := <-tui.got:
 		return r
 	case <-time.After(5 * time.Second):
 		t.Fatal("the TUI was handed nothing")
@@ -69,12 +76,30 @@ func received(t *testing.T, got <-chan tuictl.Request) tuictl.Request {
 	return tuictl.Request{}
 }
 
-func nothingReceived(t *testing.T, got <-chan tuictl.Request) {
+// nothingReceived fails the test when the TUI was handed anything not received yet. It hands
+// the TUI a request of its own, by the same socket, and looks at what came before it (a TUI
+// that takes no more this minute refuses that one: then at what is there once it has).
+func nothingReceived(t *testing.T, tui playedTUI) {
 	t.Helper()
-	select {
-	case r := <-got:
-		t.Fatalf("the TUI was handed %+v", r)
-	case <-time.After(100 * time.Millisecond):
+	mark := tuictl.Request{V: 1, Op: tuictl.OpOpen, From: "the test's mark", Task: "1"}
+	var answer tuictl.Kind
+	poll.Until(t, "the TUI answers", func() bool { // (one whose socket was moved makes it again)
+		answer = tuictl.Send(tui.self, mark)
+		return answer != tuictl.KindNotRunning
+	})
+	switch {
+	case answer.Delivered():
+		if r := received(t, tui); r != mark {
+			t.Fatalf("the TUI was handed %+v", r)
+		}
+	case answer == tuictl.KindTooMany:
+		select {
+		case r := <-tui.got:
+			t.Fatalf("the TUI was handed %+v", r)
+		default:
+		}
+	default:
+		t.Fatalf("the TUI answered the mark %s", answer)
 	}
 }
 

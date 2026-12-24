@@ -7,6 +7,7 @@ import (
 	stdsync "sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -103,33 +104,35 @@ func TestAttackLateCallDoesNotTouchTheNewConnection(t *testing.T) {
 
 // The caller's cancel does not cancel the connection, and its values reach Connect.
 func TestAttackCallerCancelDoesNotCancelTheConnection(t *testing.T) {
-	release := make(chan struct{})
-	f := &fakePort{}
-	r := NewRemote(RemoteConfig{Connect: func(ctx context.Context) (AsanaPort, error) {
-		<-release
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		f := &fakePort{}
+		r := NewRemote(RemoteConfig{Connect: func(ctx context.Context) (AsanaPort, error) {
+			<-release
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if ctx.Value(ctxKey{}) != "v" {
+				return nil, errors.New("value lost")
+			}
+			return f, nil
+		}})
+		ctx, cancel := context.WithCancel(context.WithValue(context.Background(), ctxKey{}, "v"))
+		res := make(chan error, 1)
+		go func() { res <- r.Connect(ctx, gid.PlaceAsana) }()
+		synctest.Wait() // it waits for the connection
+		cancel()
+		if err := <-res; !errors.Is(err, context.Canceled) {
+			t.Fatalf("Connect = %v", err)
 		}
-		if ctx.Value(ctxKey{}) != "v" {
-			return nil, errors.New("value lost")
+		close(release)
+		if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil {
+			t.Fatalf("the connection that went on: %v", err)
 		}
-		return f, nil
-	}})
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), ctxKey{}, "v"))
-	res := make(chan error, 1)
-	go func() { res <- r.Connect(ctx, gid.PlaceAsana) }()
-	time.Sleep(20 * time.Millisecond)
-	cancel()
-	if err := <-res; !errors.Is(err, context.Canceled) {
-		t.Fatalf("Connect = %v", err)
-	}
-	close(release)
-	if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil {
-		t.Fatalf("the connection that went on: %v", err)
-	}
-	if _, err := r.Sync(context.Background(), readmodel.SyncOptions{}); err != nil || !r.Online(gid.PlaceAsana) {
-		t.Fatalf("Sync = %v, online %v", err, r.Online(gid.PlaceAsana))
-	}
+		if _, err := r.Sync(context.Background(), readmodel.SyncOptions{}); err != nil || !r.Online(gid.PlaceAsana) {
+			t.Fatalf("Sync = %v, online %v", err, r.Online(gid.PlaceAsana))
+		}
+	})
 }
 
 // A context already done: a new connection is not waited for.
@@ -263,25 +266,27 @@ func TestAttackConnectLimitHoldsWhenConnectIgnoresItsContext(t *testing.T) {
 
 // A failed connection reaches every waiting caller, from one connect.
 func TestAttackSharedConnectionFailure(t *testing.T) {
-	release := make(chan struct{})
-	var calls atomic.Int32
-	r := NewRemote(RemoteConfig{LoginHelp: loginHelp, Connect: func(context.Context) (AsanaPort, error) {
-		calls.Add(1)
-		<-release
-		return nil, errLogin
-	}})
-	errs := make(chan error, 5)
-	for range 5 {
-		go func() { errs <- r.Connect(context.Background(), gid.PlaceAsana) }()
-	}
-	time.Sleep(20 * time.Millisecond)
-	close(release)
-	for range 5 {
-		if err := <-errs; !errors.Is(err, errLogin) {
-			t.Fatalf("err = %v", err)
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var calls atomic.Int32
+		r := NewRemote(RemoteConfig{LoginHelp: loginHelp, Connect: func(context.Context) (AsanaPort, error) {
+			calls.Add(1)
+			<-release
+			return nil, errLogin
+		}})
+		errs := make(chan error, 5)
+		for range 5 {
+			go func() { errs <- r.Connect(context.Background(), gid.PlaceAsana) }()
 		}
-	}
-	if calls.Load() != 1 {
-		t.Fatalf("connected %d times", calls.Load())
-	}
+		synctest.Wait() // all of them wait for the connection
+		close(release)
+		for range 5 {
+			if err := <-errs; !errors.Is(err, errLogin) {
+				t.Fatalf("err = %v", err)
+			}
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("connected %d times", calls.Load())
+		}
+	})
 }

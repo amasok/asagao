@@ -27,7 +27,7 @@ func TestUnreachableAttackShapes(t *testing.T) {
 	defer i18n.SetDefault(i18n.Default())
 	// a real timeout through the http client
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(300 * time.Millisecond)
+		<-r.Context().Done() // no answer: until the client gives up
 	}))
 	defer srv.Close()
 	c := &http.Client{Timeout: 50 * time.Millisecond}

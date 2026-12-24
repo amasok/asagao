@@ -17,29 +17,22 @@ import (
 	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/wire"
 )
 
 // wait_for_activity and the server as a watcher (Issue #361, openspec/changes/archive/2026-12-23-agent-watch
 // design-wait.md).
 
-// watchServer is a server that lists the group watch.
+// watchServer is a server that lists the group watch. It has no beat in the time of a test:
+// what the tests see written was written when a wait began or ended (a test of the beat sets
+// beatEvery).
 func watchServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	st := seed(t)
-	s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "core,watch"), Lane: "app", TUIFolder: "/home/someone/asagao"}
+	s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "core,watch"), Lane: "app", TUIFolder: "/home/someone/asagao", beatEvery: time.Hour}
 	t.Cleanup(s.StopWatching)
 	return s, st
-}
-
-// eventually fails the test when ok does not become true within 2 seconds.
-func eventually(t *testing.T, what string, ok func() bool) {
-	t.Helper()
-	for end := time.Now().Add(2 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("not within 2 seconds: %s", what)
-		}
-	}
 }
 
 func watcherOf(t *testing.T, st *store.Store) agentwatch.Watcher {
@@ -87,7 +80,7 @@ func TestWaitForActivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, done := startWait(t, cs, map[string]any{"cursor": out.Cursor, "wait_sec": 60})
-	eventually(t, "it watches", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "it watches", func() bool { return watcherOf(t, st).Waiting == 1 })
 	w := watcherOf(t, st)
 	if w.By != "mcp:claude-code" || w.Lane != "app" || w.Folder != "asagao" || w.Via != agentwatch.ViaMCP || !w.Takes {
 		t.Errorf("watcher %+v", w)
@@ -105,7 +98,7 @@ func TestWaitForActivity(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the user's change did not wake it")
 	}
-	eventually(t, "it no longer waits", func() bool { return watcherOf(t, st).Waiting == 0 })
+	poll.Until(t, "it no longer waits", func() bool { return watcherOf(t, st).Waiting == 0 })
 	// the next wait is the same watcher; the server's end forgets it
 	mustCall(t, cs, "wait_for_activity", map[string]any{"cursor": out.Cursor, "wait_sec": 60}, &out)
 	if len(out.Local.Items) == 0 {
@@ -126,21 +119,21 @@ func TestWaitForActivityShort(t *testing.T) {
 	cs := connectEn(t, s)
 	addRow(t, s, st)
 	mustCall(t, cs, "wait_for_activity", map[string]any{"cursor": "l0.a0"}, nil)
-	eventually(t, "it is recorded", func() bool {
+	poll.Until(t, "it is recorded", func() bool {
 		w := watcherOf(t, st)
 		return w.ID != "" && w.Waiting == 0 && agentwatch.StateOf(w, testNow) == agentwatch.Busy
 	})
 }
 
-// A call cancelled and a connection closed end within 2 seconds.
+// A call cancelled and a connection closed end then, not with the wait's 10 minutes or a beat.
 func TestWaitForActivityEnds(t *testing.T) {
 	s, st := watchServer(t)
 	cs := connectEn(t, s)
 	args := map[string]any{"wait_sec": 600}
 	cancel, _ := startWait(t, cs, args)
-	eventually(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
 	cancel()
-	eventually(t, "cancelled", func() bool { return watcherOf(t, st).Waiting == 0 })
+	poll.Until(t, "cancelled", func() bool { return watcherOf(t, st).Waiting == 0 })
 
 	// the client's process ends: its end of the pipes is closed
 	s, st = watchServer(t)
@@ -157,10 +150,10 @@ func TestWaitForActivityEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	startWait(t, cs, args)
-	eventually(t, "it waits again", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "it waits again", func() bool { return watcherOf(t, st).Waiting == 1 })
 	toServer.Close()
 	fromServer.Close()
-	eventually(t, "closed", func() bool { return watcherOf(t, st).Waiting == 0 })
+	poll.Until(t, "closed", func() bool { return watcherOf(t, st).Waiting == 0 })
 	select {
 	case <-ran:
 	case <-time.After(2 * time.Second):
@@ -176,10 +169,10 @@ func TestWaitForActivityAtOnce(t *testing.T) {
 		stop, _ := startWait(t, cs, map[string]any{"wait_sec": 600})
 		stops = append(stops, stop)
 	}
-	eventually(t, "4 wait", func() bool { return watcherOf(t, st).Waiting == waitsAtOnce })
+	poll.Until(t, "4 wait", func() bool { return watcherOf(t, st).Waiting == waitsAtOnce })
 	wantError(t, cs, "wait_for_activity", map[string]any{"wait_sec": 1}, "at most 4")
 	stops[0]()
-	eventually(t, "3 wait", func() bool { return watcherOf(t, st).Waiting == waitsAtOnce-1 })
+	poll.Until(t, "3 wait", func() bool { return watcherOf(t, st).Waiting == waitsAtOnce-1 })
 	mustCall(t, cs, "wait_for_activity", map[string]any{"wait_sec": 1}, nil)
 }
 
@@ -189,11 +182,11 @@ func TestWaitForActivityBeats(t *testing.T) {
 	s.beatEvery = 10 * time.Millisecond
 	cs := connectEn(t, s)
 	startWait(t, cs, map[string]any{"wait_sec": 600})
-	eventually(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
 	if err := st.EndWatcher(context.Background(), watcherOf(t, st).ID, testNow); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "it is written again", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "it is written again", func() bool { return watcherOf(t, st).Waiting == 1 })
 }
 
 func TestWaitForActivityRefuses(t *testing.T) {
@@ -231,7 +224,7 @@ func TestWaitForActivityReadOnly(t *testing.T) {
 	if len(out.Local.Items) == 0 {
 		t.Errorf("%+v", out)
 	}
-	eventually(t, "it is recorded", func() bool { return watcherOf(t, st).ID != "" })
+	poll.Until(t, "it is recorded", func() bool { return watcherOf(t, st).ID != "" })
 	if watcherOf(t, st).Takes {
 		t.Error("a read-only server takes requests")
 	}
@@ -265,14 +258,14 @@ func TestWatcherTakes(t *testing.T) {
 	s, st := watchServer(t)
 	cs := connectEn(t, s)
 	stop, _ := startWait(t, cs, map[string]any{"wait_sec": 600, "sources": []string{"local"}})
-	eventually(t, "one waits", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "one waits", func() bool { return watcherOf(t, st).Waiting == 1 })
 	if watcherOf(t, st).Takes {
 		t.Error("it does not wait for requests")
 	}
 	startWait(t, cs, map[string]any{"wait_sec": 600})
-	eventually(t, "the other takes them", func() bool { w := watcherOf(t, st); return w.Waiting == 2 && w.Takes })
+	poll.Until(t, "the other takes them", func() bool { w := watcherOf(t, st); return w.Waiting == 2 && w.Takes })
 	stop()
-	eventually(t, "still", func() bool { w := watcherOf(t, st); return w.Waiting == 1 && w.Takes })
+	poll.Until(t, "still", func() bool { w := watcherOf(t, st); return w.Waiting == 1 && w.Takes })
 }
 
 func allowOf(t *testing.T, tools ...string) *WriteAllow {

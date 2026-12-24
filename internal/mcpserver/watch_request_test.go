@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -30,7 +31,7 @@ func askServer(t *testing.T, s *Server, st *store.Store, cs *mcp.ClientSession, 
 	t.Helper()
 	addRow(t, s, st)
 	mustCall(t, cs, "wait_for_activity", map[string]any{"cursor": "l0.a0"}, nil)
-	eventually(t, "it takes requests", func() bool { return watcherOf(t, st).Takes })
+	poll.Until(t, "it takes requests", func() bool { return watcherOf(t, st).Takes })
 	in.Watcher = s.watcherID()
 	r, _, err := tuiAsks(s).Create(context.Background(), in)
 	if err != nil {
@@ -166,7 +167,7 @@ func TestAgentRequestToolsListed(t *testing.T) {
 			t.Errorf("%s: %v, takes %v", name, got, s.takesRequests())
 		}
 		startWait(t, cs, map[string]any{"wait_sec": 600})
-		eventually(t, name+" waits", func() bool { return watcherOf(t, st).Waiting == 1 })
+		poll.Until(t, name+" waits", func() bool { return watcherOf(t, st).Waiting == 1 })
 		if watcherOf(t, st).Takes != c.takes {
 			t.Errorf("%s: recorded otherwise", name)
 		}
@@ -207,7 +208,7 @@ func TestTakeAgentRequestPrefix(t *testing.T) {
 	}
 	addRow(t, s, st)
 	startWaitNamed(map[string]any{"cursor": "l0.a0"}, "zz_wait_for_activity")
-	eventually(t, "it takes requests", func() bool { return watcherOf(t, st).Takes })
+	poll.Until(t, "it takes requests", func() bool { return watcherOf(t, st).Takes })
 	in := askT1
 	in.Watcher, in.Question = s.watcherID(), "list_tasks とは？"
 	r, _, err := tuiAsks(s).Create(context.Background(), in)

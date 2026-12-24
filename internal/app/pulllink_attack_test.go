@@ -7,6 +7,7 @@ import (
 	stdsync "sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	ghmodel "github.com/amasok/asagao/internal/github/model"
@@ -181,15 +182,19 @@ func TestManualLinkMaxIsPassed(t *testing.T) {
 	}
 }
 
-// pullCounter is a provider that answers slowly and counts the asks.
+// pullCounter is a provider that counts the asks, and answers once release is closed (nil:
+// at once).
 type pullCounter struct {
 	fakeProvider
-	asks atomic.Int32
+	asks    atomic.Int32
+	release chan struct{}
 }
 
 func (p *pullCounter) Pull(context.Context, readmodel.PullSpec) (readmodel.FetchedPull, error) {
 	p.asks.Add(1)
-	time.Sleep(10 * time.Millisecond)
+	if p.release != nil {
+		<-p.release
+	}
 	return readmodel.FetchedPull{}, ghmodel.ErrPullNotFound
 }
 
@@ -209,26 +214,31 @@ func TestFetchPullEarlierReadingStillWaits(t *testing.T) {
 	}
 }
 
-// Many callers at the same time ask GitHub once for a pull request.
+// Many callers at the same time ask GitHub once for a pull request: while it has not
+// answered, the others are told to wait.
 func TestFetchPullConcurrentOneAsk(t *testing.T) {
-	p := &pullCounter{}
-	r := NewRemote(RemoteConfig{GitHub: func(context.Context) (Provider, error) { return p, nil }})
-	var wg stdsync.WaitGroup
-	var lately atomic.Int32
-	for range 40 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, err := r.FetchPull(context.Background(), readmodel.PullSpec{Repo: "o/r", Number: 1})
-			if errors.Is(err, ErrPullFetchedLately) {
-				lately.Add(1)
-			}
-		}()
-	}
-	wg.Wait()
-	if p.asks.Load() != 1 || lately.Load() != 39 {
-		t.Errorf("asks = %d, told to wait = %d", p.asks.Load(), lately.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		p := &pullCounter{release: make(chan struct{})}
+		r := NewRemote(RemoteConfig{GitHub: func(context.Context) (Provider, error) { return p, nil }})
+		var wg stdsync.WaitGroup
+		var lately atomic.Int32
+		for range 40 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := r.FetchPull(context.Background(), readmodel.PullSpec{Repo: "o/r", Number: 1})
+				if errors.Is(err, ErrPullFetchedLately) {
+					lately.Add(1)
+				}
+			}()
+		}
+		synctest.Wait() // every caller was told, or waits for GitHub
+		if p.asks.Load() != 1 || lately.Load() != 39 {
+			t.Errorf("asks = %d, told to wait = %d", p.asks.Load(), lately.Load())
+		}
+		close(p.release)
+		wg.Wait()
+	})
 }
 
 // The repository's case does not make a second ask; a failed fetch counts as an ask (a
