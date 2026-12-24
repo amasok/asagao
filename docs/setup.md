@@ -307,7 +307,7 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 
 | もの | 場所 |
 |---|---|
-| 設定 | `~/.config/asagao/config.toml` |
+| 設定 | `~/.config/asagao/config.toml`（1 MiB まで） |
 | 保存した検索 | `~/.config/asagao/searches.toml`（権限 600） |
 | プロジェクトの名前付きビュー | `~/.config/asagao/views.toml`（権限 600。[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
 | キャッシュ | `~/.local/share/asagao/store.db`（SQLite、権限 600）。Asana のキャッシュと、[ローカルだけのタスク](local.md)が入っている。消す前に `asagao local export` でローカルを書き出す |

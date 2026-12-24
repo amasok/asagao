@@ -9,7 +9,11 @@ import (
 	"path/filepath"
 
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/privfile"
 )
+
+// maxTokenFile is the most a token file may hold: tokens take a few KiB (#383).
+const maxTokenFile = 64 << 10
 
 // File stores credentials as JSON in a 0600 file. Fallback for environments without a keychain.
 type File struct {
@@ -25,7 +29,8 @@ func (f *File) Name() string            { return "file" }
 func (f *File) CachesAccessToken() bool { return true }
 
 // Load reads the credentials. A token file that is not a regular file, or a symbolic link
-// to a file someone else could have written, is refused (readPrivate).
+// to a file someone else could have written, or larger than maxTokenFile, is refused
+// (readPrivate).
 func (f *File) Load(context.Context) (*Credentials, error) {
 	b, err := readPrivate(f.Path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -41,9 +46,8 @@ func (f *File) Load(context.Context) (*Credentials, error) {
 	return &c, nil
 }
 
-// Save writes the credentials to a new temporary file in the same folder (a random name,
-// created exclusively, so neither a leftover file nor a symbolic link is reused), makes it
-// 0600, syncs it and renames it over the token file. The folder is made 0700 as well
+// Save replaces the token file whole (0600, privfile.Replace); when it is a symbolic link,
+// the link itself is replaced, not what it points to. The folder is made 0700 as well
 // (privateDir; a folder that is a symbolic link is checked instead, see file_unix.go).
 func (f *File) Save(_ context.Context, c *Credentials) error {
 	b, err := json.MarshalIndent(c, "", "  ")
@@ -57,36 +61,7 @@ func (f *File) Save(_ context.Context, c *Credentials) error {
 	// an old version wrote "token.json.tmp": do not leave a copy of a token lying around
 	// (Remove does not follow a symbolic link)
 	_ = os.Remove(f.Path + ".tmp")
-
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(f.Path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	done := false
-	defer func() {
-		if !done {
-			tmp.Close()
-			os.Remove(tmp.Name())
-		}
-	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		return err
-	}
-	if _, err := tmp.Write(b); err != nil {
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	// Rename replaces the token file itself, even if it is a symbolic link.
-	if err := os.Rename(tmp.Name(), f.Path); err != nil {
-		return err
-	}
-	done = true
-	return nil
+	return privfile.Replace(f.Path, privfile.ReplaceLink, b)
 }
 
 func (f *File) Delete(context.Context) error {

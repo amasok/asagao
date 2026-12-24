@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/xdg"
@@ -85,7 +86,8 @@ func (s *Details) cacheDir() string {
 	return filepath.Join(xdg.CacheDir(), "attachments")
 }
 
-// saveDownload downloads url to path (through a temporary file).
+// saveDownload downloads url to path, which gets the whole file at once: another asagao
+// downloading the same one at the same time has a temporary file of its own.
 func (s *Details) saveDownload(ctx context.Context, url, name, path string) error {
 	download := s.Download
 	if download == nil {
@@ -95,14 +97,12 @@ func (s *Details) saveDownload(ctx context.Context, url, name, path string) erro
 	if err != nil {
 		return i18n.Errorf(tDownload, name, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	privfile.RemoveTemps(dir) // a stopped download's: up to maxAttachmentSize each
+	return privfile.Replace(path, privfile.ReplaceLink, data)
 }
 
 var digits = regexp.MustCompile(`^[0-9]+$`)
