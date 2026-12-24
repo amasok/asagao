@@ -223,7 +223,7 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 	hf := nestedHarness(t, "field:cf")
 	hf.m.selectInList("t1")
 	hf.key("m", "m")
-	if !hf.titled(tFieldTitle) {
+	if !hf.titled(tFieldTitle) || !slices.Equal(hf.pickerLabels(), []string{"未着手", "進行中", "未設定"}) {
 		t.Fatalf("field alone m: %+v", hf.m.picker)
 	}
 }
