@@ -66,8 +66,8 @@ type SearchOutput struct {
 	Count int                     `json:"count"`
 	// RemoteFound is how many tasks Asana found (before the other filters).
 	RemoteFound int `json:"remote_found,omitempty"`
-	// Note says how Asana was searched, or why it could not be.
-	Note string `json:"note,omitempty"`
+	// The note says how Asana was searched, or why it could not be.
+	answerNote
 }
 
 type TasksOutput struct {
@@ -76,8 +76,8 @@ type TasksOutput struct {
 	Count int                     `json:"count"`
 	// Groups are the tasks grouped as group_by says (list_tasks with group_by only).
 	Groups []app.GroupedTasks `json:"groups,omitempty"`
-	// Note says which tasks are not in the cache yet (a project not fetched, #54).
-	Note string `json:"note,omitempty"`
+	// The note says which tasks are not in the cache yet (a project not fetched, #54).
+	answerNote
 	// Fetched is what was fetched from Asana for the project first (#54): tasks, requests.
 	Fetched *readmodel.OpenResult `json:"fetched,omitempty"`
 	// Path is the file out wrote (#163); the tasks are then in the file, not here.
@@ -138,9 +138,9 @@ type GetTaskOutput struct {
 	// there is none ([] and 0); not asked for, they are left out.
 	Activity      []ActivityOutput `json:"activity,omitzero"`
 	ActivityTotal *int             `json:"activity_total,omitempty"`
-	// Note explains when the cache was used because Asana could not be reached, or that a
-	// local-only task was sent to Asana.
-	Note string `json:"note,omitempty"`
+	// The note explains when the cache was used because Asana could not be reached, or that
+	// a local-only task was sent to Asana.
+	answerNote
 	// MovedTo is the Asana task a local-only (desk:) task was sent as; MemoTask the
 	// local-only task that holds the comments not sent with it.
 	MovedTo  string `json:"moved_to,omitempty"`
@@ -198,16 +198,11 @@ type SendCommentToAsanaOutput struct {
 	// State is the comment's send: sending (queued: sent at the next sync), done, ...
 	State string `json:"state,omitempty"`
 	// Sent is true when the comment reached Asana.
-	Sent    bool                    `json:"sent"`
-	Note    string                  `json:"note,omitempty"`
+	answerSent
+	answerNote
 	DryRun  *app.CommentSendPreview `json:"dry_run,omitempty"`
 	Confirm string                  `json:"confirm,omitempty"`
-	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
-	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
-	ApprovalID       string `json:"approval_id,omitempty"`
-	Fingerprint      string `json:"fingerprint,omitempty"`
-	// Lane is the lane of the approval (Issue #303; absent for none).
-	Lane string `json:"lane,omitempty"`
+	answerApproval
 }
 
 type AddLocalCommentInput struct {
@@ -228,7 +223,7 @@ type GetLocalThreadOutput struct {
 	Comments   []LocalCommentOutput `json:"comments"`
 	Total      int                  `json:"total"`
 	NextOffset int                  `json:"next_offset,omitempty"`
-	Note       string               `json:"note"`
+	answerNoteAlways
 }
 
 type CommentOutput struct {
@@ -280,9 +275,9 @@ type SyncStatusOutput struct {
 type SyncOutput struct {
 	Result readmodel.SyncResult `json:"result"`
 	Status SyncStatusOutput     `json:"status"`
-	// Note says why nothing was synced (another asagao process is syncing), or which
+	// The note says why nothing was synced (another asagao process is syncing), or which
 	// projects could not be synced (result.skipped, #222).
-	Note string `json:"note,omitempty"`
+	answerNote
 }
 
 type CreateTaskInput struct {
@@ -433,7 +428,7 @@ type AttachmentOutput struct {
 	Name      string `json:"name"`
 	LocalPath string `json:"local_path"`
 	IsImage   bool   `json:"is_image"`
-	Note      string `json:"note,omitempty"`
+	answerNote
 }
 
 type WriteOutput struct {
@@ -446,14 +441,14 @@ type WriteOutput struct {
 	CommentGID string `json:"comment_gid,omitempty"`
 	// Sent is true when the change reached Asana; false means it is queued locally, or (with
 	// LocalOnly) that there is nothing to send.
-	Sent bool `json:"sent"`
+	answerSent
 	// LocalOnly is set for a write to local-only (desk:) data: kept on this computer only.
 	LocalOnly bool `json:"local_only,omitempty"`
 	// LocalProjectsAdded and LocalProjectsRemoved are the local projects (desk: gids) an
 	// Asana task was listed in or taken off by update_task (Issue #313): on this computer only.
 	LocalProjectsAdded   []string `json:"local_projects_added,omitempty"`
 	LocalProjectsRemoved []string `json:"local_projects_removed,omitempty"`
-	Note                 string   `json:"note,omitempty"`
+	answerNote
 	// Discarded lists queued changes dropped because what they change was deleted in Asana,
 	// or (a custom field change written with a confirm token) changed there (reason says).
 	Discarded []readmodel.Discard `json:"discarded,omitempty"`
@@ -467,13 +462,7 @@ type WriteOutput struct {
 	// goes, the whole text and who sees it; nothing was written.
 	GitHubCommentDryRun *app.GitHubCommentPlan `json:"github_comment_dry_run,omitempty"`
 	Confirm             string                 `json:"confirm,omitempty"`
-	// AwaitingApproval, ApprovalID and Fingerprint (its first 12 digits) say that the
-	// call's writes wait for the user's approval in the TUI (Issue #246): nothing was sent.
-	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
-	ApprovalID       string `json:"approval_id,omitempty"`
-	Fingerprint      string `json:"fingerprint,omitempty"`
-	// Lane is the lane of the approval (Issue #303; absent for none).
-	Lane string `json:"lane,omitempty"`
+	answerApproval
 }
 
 type UsersOutput struct {

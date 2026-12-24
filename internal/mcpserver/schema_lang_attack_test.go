@@ -57,10 +57,10 @@ func TestAddToolLanguagePerServer(t *testing.T) {
 		ctx := context.Background()
 		s := &Server{Lang: lang}
 		srv := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "0"}, nil)
-		addTool(s, srv, &mcp.Tool{Name: "a"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+		addTool(s, srv, readSpec("a"), &mcp.Tool{}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 			return nil, nil, i18n.Errorf(tAtkPlain)
 		})
-		addTool(s, srv, &mcp.Tool{Name: "ok"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+		addTool(s, srv, readSpec("ok"), &mcp.Tool{}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 			return nil, map[string]string{"k": "v"}, nil
 		})
 		ct, st := mcp.NewInMemoryTransports()

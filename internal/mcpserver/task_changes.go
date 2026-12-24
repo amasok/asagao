@@ -24,7 +24,7 @@ type ListTaskChangesInput struct {
 
 // addTaskChangesTool registers list_task_changes.
 func (s *Server) addTaskChangesTool(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "list_task_changes", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+	addTool(s, srv, specOf("list_task_changes"), &mcp.Tool{
 		Description: "List the changes the syncs found to my Asana tasks, and to anyone's listed in a local project by reference (their subtasks too), newest first: " +
 			"each item has seq, at (when it was recorded here, not Asana's modified_at), op, task_gid, project_gids and local_project_gids " +
 			"(the local projects listing it; always there on a task not mine). op is task_added (a task of mine came in), task_changed (changed: " +

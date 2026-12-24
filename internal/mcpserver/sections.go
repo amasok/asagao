@@ -62,22 +62,22 @@ type DeleteTagOutput struct {
 	Tag    *readmodel.TagCount `json:"tag,omitempty"`
 }
 
-func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
+func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server) {
 	if s.App.Sections(s.Now).Available(ctx) {
-		addTool(s, srv, &mcp.Tool{Name: "create_section", Annotations: write(false),
+		addTool(s, srv, specOf("create_section"), &mcp.Tool{
 			Description: "Create a section (a list/column) in a project. Works offline: tasks can be moved to it right away " +
 				"with move_task (use the returned section_gid)."}, s.createSection)
-		addTool(s, srv, &mcp.Tool{Name: "move_section", Annotations: write(false),
+		addTool(s, srv, specOf("move_section"), &mcp.Tool{
 			Description: "Reorder the sections of a project: move a section just before or just after another one."}, s.moveSection)
-		addTool(s, srv, &mcp.Tool{Name: "delete_section", Annotations: write(true),
+		addTool(s, srv, specOf("delete_section"), &mcp.Tool{
 			Description: "Delete an empty section of a project (move its tasks elsewhere first). " +
 				"It cannot be undone in Asana: call it with dry_run first to see the section that would be deleted, " +
 				"and ask the user before deleting."}, s.deleteSection)
 	}
 	if s.App.Tags(s.Now).Available(ctx) {
-		addTool(s, srv, &mcp.Tool{Name: "update_tag", Annotations: write(true),
+		addTool(s, srv, specOf("update_tag"), &mcp.Tool{
 			Description: "Rename a tag and/or change its color (it changes on every task that has it)."}, s.updateTag)
-		addTool(s, srv, &mcp.Tool{Name: "delete_tag", Annotations: write(true),
+		addTool(s, srv, specOf("delete_tag"), &mcp.Tool{
 			Description: "Delete a tag: it is removed from every task. It cannot be undone in Asana: " +
 				"call it with dry_run first, tell the user how many tasks have it and ask before deleting."}, s.deleteTag)
 	}
@@ -170,7 +170,7 @@ func (s *Server) deleteTag(ctx context.Context, _ *mcp.CallToolRequest, in Delet
 
 type MySectionsOutput struct {
 	Sections []readmodel.SectionView `json:"sections"`
-	Note     string                  `json:"note,omitempty"`
+	answerNote
 }
 
 func (s *Server) listMySections(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, MySectionsOutput, error) {
