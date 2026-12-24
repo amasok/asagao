@@ -13,7 +13,7 @@ import (
 )
 
 // The entries of a task's fields, custom fields, move, parent and comments (Issue #387 段
-// 4b, openspec/changes/outbox-core design-edit.md 2 章): what is refused, what is shown and
+// 4b, openspec outbox-core design-edit.md 2 章): what is refused, what is shown and
 // what comes back when one is taken out and put back.
 
 // commentFirst queues [1], a comment on t2, so that what is queued next is not the only

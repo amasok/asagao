@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
-// What a person's change of an approval's entry does, by kind (Issue #387, openspec/changes/
+// What a person's change of an approval's entry does, by kind (Issue #387, openspec
 // outbox-core design-edit.md 2 章): each file that queues a domain's entries registers its
 // kinds' editor next to their undo. An entry of a kind without one is not changed, added or
 // put back (notEditable).

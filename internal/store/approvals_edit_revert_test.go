@@ -14,7 +14,7 @@ import (
 )
 
 // Every kind of entry a person changes, each of its fields changed and put back: the whole
-// cache, the entries and the fingerprint are as before (Issue #387, openspec/changes/
+// cache, the entries and the fingerprint are as before (Issue #387, openspec
 // outbox-core design.md 3 章の 4). What is not put back is written in the case (leaves,
 // refused): it is what asagao does now, not what it should do.
 
