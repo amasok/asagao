@@ -22,16 +22,12 @@ type hold struct {
 
 // The names of the rows of holds (the tests say which field each of them sees).
 const (
-	holdLayer          = "a prompt, a chooser or a window"
-	holdSearch         = "the search being typed"
-	holdBulk           = "the question of a bulk change"
-	holdMoving         = "a section or a task being moved"
 	holdSendAfter      = "a local task edited before it is sent"
 	holdAskMove        = "the question whether to move"
 	holdEditor         = "the editor"
 	holdPasskeys       = "the passkeys' screen"
 	holdMenuTyping     = "a name typed in the space window"
-	holdChatList       = "the conversations' search and question"
+	holdChatList       = "the conversations' search"
 	holdMarks          = "the marks of the tasks and the notifications"
 	holdDiscard        = "the question to discard approvals"
 	holdUnsentShown    = "a change not sent, on the screen"
@@ -43,7 +39,6 @@ const (
 	holdApprovalOff    = "an approval being changed, under the help"
 	holdApprovalSend   = "an approval being sent or written"
 	holdAskShown       = "the conversation's screen"
-	holdKeysNotice     = "the notice of the keys"
 	holdProposals      = "the proposals' screen"
 	holdProposalMarks  = "what was chosen among the proposals"
 	holdRewritten      = "proposals written again and not made"
@@ -54,27 +49,18 @@ const (
 	holdArrived        = "a place to open held"
 )
 
-// holds are all of them.
+// holds are all of them, but what is open over the panes: each layer says itself what is
+// lost of it (loses: layers.go), or that what is in it decides, which has rows here.
 var holds = []hold{
-	{holdLayer, true, true, func(m *Model) bool {
-		return m.prompt.mode != promptNone || m.picker != nil || m.act != nil || m.askWin != nil
-	}},
-	{holdSearch, true, true, func(m *Model) bool { return m.search.active }},
-	{holdBulk, true, true, func(m *Model) bool { return m.bulkAsk != nil }},
-	{holdMoving, true, true, func(m *Model) bool { return m.secMove != nil || m.taskMove != nil }},
 	{holdSendAfter, true, true, func(m *Model) bool { return m.sendAfterEdit != nil }},
 	{holdAskMove, true, true, func(m *Model) bool { return m.arrive.askFor != nil }},
 	{holdEditor, true, true, func(m *Model) bool { return m.editorOpen }},
 	{holdPasskeys, true, true, func(m *Model) bool { return m.wk != nil }},
 	{holdMenuTyping, true, true, func(m *Model) bool { return m.showing(overlayMenu) && m.win.search.typing }},
-	{holdChatList, true, true, func(m *Model) bool {
-		return m.showing(overlayChatList) && (m.waiting.ask != nil || m.chatList.finding)
-	}},
+	{holdChatList, true, true, func(m *Model) bool { return m.showing(overlayChatList) && m.chatList.finding }},
 	{holdMarks, true, true, func(m *Model) bool { return m.markCount() > 0 }},
 	{holdDiscard, true, true, func(m *Model) bool { return m.apv.asking }},
-	{holdUnsentShown, true, true, func(m *Model) bool {
-		return m.showing(overlayWaiting) && (m.waiting.ask != nil || m.waiting.edit != nil)
-	}},
+	{holdUnsentShown, true, true, func(m *Model) bool { return m.showing(overlayWaiting) && m.waiting.edit != nil }},
 	{holdUnsent, false, true, func(m *Model) bool { return m.waiting.ask != nil || m.waiting.edit != nil }},
 	{holdUnsentMarks, true, true, func(m *Model) bool { return m.showing(overlayWaiting) && len(m.waiting.picked) > 0 }},
 	// (elsewhere they are not seen, and opening the screen again drops them: resetWaiting)
@@ -89,7 +75,6 @@ var holds = []hold{
 	{holdAskShown, true, false, func(m *Model) bool { // (closing it stops the question and drops its answer)
 		return m.stillOpen(overlayAsk)
 	}},
-	{holdKeysNotice, true, false, func(m *Model) bool { return m.keysWin }}, // (nothing written, but it is read first)
 	{holdProposals, true, false, func(m *Model) bool {
 		return m.stillOpen(overlayProposals)
 	}},
@@ -125,6 +110,9 @@ var holds = []hold{
 // then is only held, and asked about once it closes. An input opened empty counts (moving
 // closes it).
 func (m *Model) composing() bool {
+	if m.layerOpen(func(l *layer) bool { return l.loses == loseByMoving || l.loses == loseByBoth }) {
+		return true
+	}
 	for i := range holds {
 		if holds[i].move && holds[i].on(m) {
 			return true
@@ -136,6 +124,9 @@ func (m *Model) composing() bool {
 // unsaved reports whether ending asagao now would lose something the user wrote, chose or
 // was told only here.
 func (m *Model) unsaved() bool {
+	if m.layerOpen(func(l *layer) bool { return l.loses == loseByBoth }) {
+		return true
+	}
 	for i := range holds {
 		if holds[i].end && holds[i].on(m) {
 			return true

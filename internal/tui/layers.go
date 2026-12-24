@@ -312,6 +312,16 @@ func (m *Model) top() *layer {
 	return nil
 }
 
+// layerOpen reports whether a layer of those that are is open, maybe under another.
+func (m *Model) layerOpen(are func(*layer) bool) bool {
+	for i := range layers {
+		if l := &layers[i]; are(l) && l.open(m) {
+			return true
+		}
+	}
+	return false
+}
+
 // layerOf is the layer named what (layer*).
 func layerOf(what string) *layer {
 	return &layers[slices.IndexFunc(layers, func(l layer) bool { return l.what == what })]

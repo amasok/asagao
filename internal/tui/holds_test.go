@@ -29,14 +29,16 @@ type heldField struct {
 }
 
 var heldFields = []heldField{
-	{"act", 0, holdLayer, "me", func(m *Model) { m.act = &actWindow{} }},
-	{"picker", 0, holdLayer, "me", func(m *Model) { m.picker = &picker{} }},
-	{"askWin", 0, holdLayer, "me", func(m *Model) { m.askWin = &askWindow{} }},
-	{"prompt", 0, holdLayer, "me", func(m *Model) { m.prompt.mode = promptDue }},
-	{"search.active", 0, holdSearch, "me", func(m *Model) { m.search.active = true }},
-	{"bulkAsk", 0, holdBulk, "me", func(m *Model) { m.bulkAsk = &bulkPlan{} }},
-	{"secMove", 0, holdMoving, "me", func(m *Model) { m.secMove = &sectionMove{} }},
-	{"taskMove", 0, holdMoving, "me", func(m *Model) { m.taskMove = &taskMove{} }},
+	{"act", 0, layerAct, "me", func(m *Model) { m.act = &actWindow{} }},
+	{"act", 0, layerFrame, "me", func(m *Model) { m.act = &actWindow{show: &showState{frame: &viewFrame{}}} }},
+	{"picker", 0, layerPicker, "me", func(m *Model) { m.picker = &picker{} }},
+	{"askWin", 0, layerAskWindow, "me", func(m *Model) { m.askWin = &askWindow{} }},
+	{"askWin", 0, layerAskTo, "me", func(m *Model) { m.askWin, m.picker = &askWindow{}, &picker{remade: askToChooser} }},
+	{"prompt", 0, layerPrompt, "me", func(m *Model) { m.prompt.mode = promptDue }},
+	{"search.active", 0, layerSearch, "me", func(m *Model) { m.search.active = true }},
+	{"bulkAsk", 0, layerBulkAsk, "me", func(m *Model) { m.bulkAsk = &bulkPlan{} }},
+	{"secMove", 0, layerSectionMove, "me", func(m *Model) { m.secMove = &sectionMove{} }},
+	{"taskMove", 0, layerTaskMove, "me", func(m *Model) { m.taskMove = &taskMove{} }},
 	{"sendAfterEdit", 0, holdSendAfter, "me", func(m *Model) { m.sendAfterEdit = &deskChoice{} }},
 	{"arrive.askFor", 0, holdAskMove, "me", func(m *Model) { m.arrive.askFor = &arrival{} }},
 	{"arrive.held", 0, holdArrived, "e", func(m *Model) { m.arrive.held = &arrival{at: m.deps.Now()} }},
@@ -44,8 +46,8 @@ var heldFields = []heldField{
 	{"wk", 0, holdPasskeys, "me", func(m *Model) { m.wk = &webKeys{} }},
 	{"win.search", overlayMenu, holdMenuTyping, "me", func(m *Model) { m.win.search.typing = true }},
 	{"chatList.finding", overlayChatList, holdChatList, "me", func(m *Model) { m.chatList.finding = true }},
-	{"waiting.ask", overlayChatList, holdChatList, "me", func(m *Model) { m.waiting.ask = &waitAsk{} }},
-	{"waiting.ask", overlayWaiting, holdUnsentShown, "me", func(m *Model) { m.waiting.ask = &waitAsk{} }},
+	{"waiting.ask", overlayChatList, layerWaitAsk, "me", func(m *Model) { m.waiting.ask = &waitAsk{} }},
+	{"waiting.ask", overlayWaiting, layerWaitAsk, "me", func(m *Model) { m.waiting.ask = &waitAsk{} }},
 	{"waiting.ask", 0, holdUnsent, "e", func(m *Model) { m.waiting.ask = &waitAsk{} }},
 	{"waiting.edit", overlayWaiting, holdUnsentShown, "me", func(m *Model) { m.waiting.edit = &unsentEdit{} }},
 	{"waiting.edit", 0, holdUnsent, "e", func(m *Model) { m.waiting.edit = &unsentEdit{} }},
@@ -68,7 +70,7 @@ var heldFields = []heldField{
 	{"overlay", 0, holdAskShown, "m", func(m *Model) { m.overlay = overlayAsk }},
 	{"helpFrom", overlayHelp, holdAskShown, "m", func(m *Model) { m.helpFrom = overlayAsk }},
 	{"helpFrom", overlayHelp, holdProposals, "m", func(m *Model) { m.helpFrom = overlayProposals }},
-	{"keysWin", 0, holdKeysNotice, "m", func(m *Model) { m.keysWin = true }},
+	{"keysWin", 0, layerKeysNotice, "m", func(m *Model) { m.keysWin = true }},
 	{"overlay", overlayNone, holdProposals, "m", func(m *Model) { m.overlay = overlayProposals }},
 	{"proposals.picked", overlayNone, holdProposalMarks, "me", func(m *Model) { m.overlay, m.proposals.picked = overlayProposals, map[int]bool{1: true} }},
 	{"proposals.dropped", overlayNone, holdProposalMarks, "me", func(m *Model) { m.overlay, m.proposals.dropped = overlayProposals, map[int]bool{1: true} }},
@@ -230,7 +232,7 @@ func TestHoldsSortEveryField(t *testing.T) {
 	}
 }
 
-// Every row of holds is put on by a field, and says what moving and ending lose.
+// Every row of holds, and every layer that is lost, is put on by a field, and says what moving and ending lose.
 func TestHoldsRows(t *testing.T) {
 	t.Parallel()
 	rows, used := map[string]hold{}, map[string]bool{}
@@ -239,6 +241,11 @@ func TestHoldsRows(t *testing.T) {
 			t.Errorf("two rows are %q", r.what)
 		}
 		rows[r.what] = r
+	}
+	for i := range layers { // (the layers that say it themselves: layers.go)
+		if l := &layers[i]; l.loses == loseByMoving || l.loses == loseByBoth {
+			rows[l.what] = hold{what: l.what, on: l.open}
+		}
 	}
 	h, _ := arriveHarness(t, viewsStore(t))
 	clean := *h.m
