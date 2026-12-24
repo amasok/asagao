@@ -196,13 +196,14 @@ func TestAttackApprovalRowKeepsReasonAndNamesOut(t *testing.T) {
 	const secret = "ひみつの理由-ZZ9"
 	must(t, s.FailApproval(ctx, apvA, secret))
 	dump := func() string {
-		rs, err := s.db.Query("SELECT at, by, action, target_gid, project_gid, project_gids, sent_to, approval_id, approval_kind FROM desk_activity")
+		// (without at: the real clock's date can be the due date looked for below)
+		rs, err := s.db.Query("SELECT by, action, target_gid, project_gid, project_gids, sent_to, approval_id, approval_kind FROM desk_activity")
 		must(t, err)
 		defer rs.Close()
 		var sb strings.Builder
 		for rs.Next() {
-			var c [9]string
-			must(t, rs.Scan(&c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6], &c[7], &c[8]))
+			var c [8]string
+			must(t, rs.Scan(&c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6], &c[7]))
 			sb.WriteString(strings.Join(c[:], "|") + "\n")
 		}
 		return sb.String()
