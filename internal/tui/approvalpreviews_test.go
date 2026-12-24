@@ -34,7 +34,7 @@ func TestApprovalPreviewsBounded(t *testing.T) {
 	if n := len(h.m.apv.previews); n != maxPreviews {
 		t.Errorf("%d previews kept, want %d", n, maxPreviews)
 	}
-	if p := h.m.apv.previews["apv10"]; p == nil || !p.loading {
+	if p := h.m.apv.previews["apv10"]; p == nil || p.phase != apvLoading {
 		t.Errorf("the cursor's preview was forgotten: %+v", p)
 	}
 	for _, id := range []string{"gone", "apv00", "apv01", "apv19"} {

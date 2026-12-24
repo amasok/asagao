@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -79,7 +78,7 @@ func (m *Model) cursorPreview() *approvalView {
 
 // previewReady reports whether p was read without an error.
 func (m *Model) previewReady(p *approvalView) bool {
-	return p != nil && !p.loading && p.err == nil
+	return p != nil && p.phase != apvLoading && p.err == nil
 }
 
 // previewStale reports whether p was read too long ago to approve it.
@@ -125,7 +124,7 @@ func (m *Model) wantPreview(byKey bool) tea.Cmd {
 		return nil
 	}
 	id := m.cursorApprovalID()
-	if p := m.apv.previews[id]; id == "" || p != nil && (p.loading || p.err == nil && !m.previewStale(p) || p.err != nil && !byKey) {
+	if p := m.apv.previews[id]; id == "" || p != nil && (p.phase == apvLoading || p.err == nil && !m.previewStale(p) || p.err != nil && !byKey) {
 		return nil
 	}
 	m.apv.previewSeq++
@@ -150,18 +149,24 @@ func (m *Model) loadPreview() tea.Cmd {
 		return nil
 	}
 	it := m.apv.items[m.apv.cursor]
-	if p := m.apv.previews[it.ID]; m.previewReady(p) && !m.previewStale(p) || p != nil && p.loading {
+	if p := m.apv.previews[it.ID]; m.previewReady(p) && !m.previewStale(p) || p != nil && p.phase == apvLoading {
 		return nil
 	}
 	if m.apv.previews == nil {
 		m.apv.previews = map[string]*approvalView{}
 	}
 	m.apv.previewLoadSeq++
-	seq, sent, failed := m.apv.previewLoadSeq, it.State == approval.StateDone, buildFailed(it)
+	seq, kind := m.apv.previewLoadSeq, apvToDecide
+	switch {
+	case it.State == approval.StateDone:
+		kind = apvDone
+	case buildFailed(it):
+		kind = apvNotBuilt
+	}
 	m.apv.previewLoading = it.ID
-	m.apv.previews[it.ID] = &approvalView{id: it.ID, loading: true, sent: sent, failed: failed, preview: true, loadSeq: seq}
+	m.apv.previews[it.ID] = &approvalView{id: it.ID, kind: kind, phase: apvLoading, preview: true, loadSeq: seq}
 	m.trimPreviews()
-	return m.prepareCmd(approvalPreparedMsg{id: it.ID, sent: sent, failed: failed, preview: true, listFP: it.Fingerprint, listState: it.State, loadSeq: seq})
+	return m.prepareCmd(approvalPreparedMsg{id: it.ID, kind: kind, preview: true, listFP: it.Fingerprint, listState: it.State, loadSeq: seq})
 }
 
 // maxPreviews is the most previews kept while the overlay is open: each may hold a large
@@ -197,16 +202,17 @@ func (m *Model) onPreviewPrepared(msg approvalPreparedMsg) tea.Cmd {
 	again := m.apv.previewAgain
 	m.apv.previewAgain = false
 	p := m.apv.previews[msg.id]
-	if p != nil && p.loading && p.loadSeq == msg.loadSeq {
+	if p != nil && p.phase == apvLoading && p.loadSeq == msg.loadSeq {
 		i := m.approvalIndex(msg.id)
 		if i < 0 || m.apv.items[i].Fingerprint != msg.listFP || m.apv.items[i].State != msg.listState {
 			m.forgetPreview(msg.id) // it changed while it was read: read again
 			return m.wantPreview(false)
 		}
-		p.loading, p.sc, p.err, p.top = false, msg.sc, msg.err, 0
+		p.ended(apvLoading)
+		p.kind, p.sc, p.err, p.top = msg.kind, msg.sc, msg.err, 0
 		p.forgetLines()
-		p.names, p.people, p.sent, p.results, p.changes = msg.names, msg.people, msg.sent, msg.results, msg.changes
-		p.failed, p.outside = msg.failed, msg.outside
+		p.names, p.people, p.results, p.changes = msg.names, msg.people, msg.results, msg.changes
+		p.outside = msg.outside
 		p.listFP, p.listState = msg.listFP, msg.listState
 		p.loadedAt = m.deps.Now()
 		p.readAt = p.loadedAt.Local().Format("01/02 15:04")
@@ -237,37 +243,29 @@ func (m *Model) approveFromPreview() tea.Cmd {
 		return nil
 	}
 	it := m.apv.items[m.apv.cursor]
-	if !it.Choosable() {
-		m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
-		return nil
-	}
 	p := m.apv.previews[it.ID]
-	switch {
-	case p != nil && p.loading:
-		m.status = tApvLoadFirst.In(m.lang)
-		return nil
-	case !m.previewReady(p):
+	switch m.mayApprove(it.ID, p, fromPreview) {
+	case approveYes:
+		return m.approveShown(p, true)
+	case approveNotListed, approveNotChoosable, approveNotBuilt, approveDone:
+		m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
+	case approveUnderWay: // (once: a second a while it is approved sends nothing more)
+		if p.phase == apvLoading {
+			m.status = tApvLoadFirst.In(m.lang)
+		}
+	case approveUnread:
 		m.status = tApvLoadFirst.In(m.lang)
 		return m.wantPreview(true)
-	case m.previewStale(p):
+	case approveStale:
 		m.forgetPreview(it.ID)
 		m.status = tApvLoadFirst.In(m.lang)
 		return m.loadPreview()
-	case m.apv.armed != it.ID:
+	case approveUnseen:
 		m.status = tApvLookFirst.In(m.lang)
-		return nil
-	case p.cut: // a changed line was left out of what was drawn: not approved unseen
+	case approveCut: // a changed line was left out of what was drawn: not approved unseen
 		m.status = tApvCutNoList.F(m.lang, one(it.ID))
-		return nil
-	case p.approving:
-		return nil // (once: a second a while it is approved sends nothing more)
 	}
-	p.approving = true
-	apv, shown := m.approvals(), app.ShownOf(p.sc)
-	return func() tea.Msg {
-		res, err := apv.Approve(m.ctx, []app.Shown{shown})
-		return approvalApprovedMsg{id: shown.ID, res: res, err: err, preview: true}
-	}
+	return nil
 }
 
 // previewBodyHeight is how many lines of the preview scroll.
@@ -330,7 +328,7 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 	p := m.apv.previews[it.ID]
 	var body []string
 	switch {
-	case p == nil || p.loading:
+	case p == nil || p.phase == apvLoading:
 		body = []string{m.st.dim.Render(tApvLoading.In(l))}
 	case p.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(l, m.apvErrText(p.err))), inner)

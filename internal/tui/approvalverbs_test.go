@@ -349,7 +349,7 @@ func TestApprovalGuardsInBothKeymaps(t *testing.T) {
 	t.Parallel()
 	for _, keymap := range bothKeymaps {
 		for name, spoil := range map[string]func(h *harness, st *store.Store){
-			"loading": func(h *harness, _ *store.Store) { h.m.apv.previews[boardApvLogin].loading = true },
+			"loading": func(h *harness, _ *store.Store) { h.m.apv.previews[boardApvLogin].phase = apvLoading },
 			"old": func(h *harness, _ *store.Store) {
 				h.m.apv.previews[boardApvLogin].loadedAt = h.m.deps.Now().Add(-6 * time.Minute)
 			},

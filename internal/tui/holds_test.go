@@ -62,8 +62,8 @@ var heldFields = []heldField{
 		m.helpFrom, m.apv.screen = overlayWaiting, &approvalView{edit: &apvEdit{}}
 	}},
 	{"approvalView.edit", overlayWaiting, holdApproval, "me", func(m *Model) { m.apv.screen = &approvalView{edit: &apvEdit{}} }},
-	{"approvalView.approving", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{approving: true} }},
-	{"approvalView.busy", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{busy: true} }},
+	{"approvalView.phase", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{phase: apvApproving} }},
+	{"approvalView.phase", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{phase: apvWriting} }},
 	{"approvalView.leftAt", overlayWaiting, holdQueue, "e", func(m *Model) { m.apv.screen = &approvalView{leftAt: "/x"} }},
 	{"overlay", 0, holdAskShown, "m", func(m *Model) { m.overlay = overlayAsk }},
 	{"helpFrom", overlayHelp, holdAskShown, "m", func(m *Model) { m.helpFrom = overlayAsk }},
@@ -96,7 +96,7 @@ var wholeFields = []string{"act", "picker", "askWin", "prompt", "bulkAsk", "secM
 // busyFields are looked at while something is written or sent (busyNow, closing.go).
 var busyFields = strings.Fields(`
 	askView.phase askView.req askView.placing asks.running
-	approvalView.approving approvalView.busy apv.previews
+	approvalView.phase apv.previews
 	outboxView.send githubPush.running proposals.applying
 	asanaState.fieldSaving asanaState.fieldQueued cardFieldsState.cardFieldsSaving cardFieldsState.cardFieldsQueued
 `)
@@ -114,8 +114,8 @@ var viewFields = map[string]string{
 	"apv": `all armed chosen cursor filter items listTop openPending pos previewAgain previewLoadSeq
 		previewLoading previewSeq results section settleUntil total tracked want wantPending`,
 	// (table: its values are the store's, but the one in edit)
-	"approvalView": `changes cut failed id lines linesKey listFP listState loadSeq loadedAt loading local err names now
-		outside people preview readAt results review sc sent showAgent table top`,
+	"approvalView": `changes cut id kind lines linesKey listFP listState loadSeq loadedAt local err names now
+		outside people preview readAt results review sc showAgent table top`,
 	// (backAt, imagesOpen, lastInput: recent_input, whyNot)
 	"arrive":     "askAt backAt imagesOpen lastInput movedAt notice readSeq scopesRead settleUntil",
 	"asanaState": "inbox inboxUnread outbox planOff planSeq syncState tmpl",

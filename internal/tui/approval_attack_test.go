@@ -176,7 +176,7 @@ func TestApprovalAttackApproveAfterDiscardedElsewhere(t *testing.T) {
 	goOnline(h.m, syncer)
 	h.openApprovals()
 	h.key("enter")
-	if h.m.apv.screen == nil || h.m.apv.screen.loading {
+	if h.m.apv.screen == nil || h.m.apv.screen.phase == apvLoading {
 		t.Fatal("not shown")
 	}
 	if err := st.DiscardApproval(context.Background(), tuiApvID, testNow, false); err != nil {

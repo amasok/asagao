@@ -112,7 +112,7 @@ func TestApprovalScreenTermsafe(t *testing.T) {
 	h := storeHarness(t, st, 120, 40)
 	h.openApprovals()
 	h.key("enter")
-	if h.m.apv.screen == nil || h.m.apv.screen.loading {
+	if h.m.apv.screen == nil || h.m.apv.screen.phase == apvLoading {
 		t.Fatalf("enter does not show the approval: %+v", h.m.apv.screen)
 	}
 	raw := h.m.render()
@@ -288,7 +288,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 		h.m.apv.cursor = i
 	}
 	h.key("enter")
-	if v := h.m.apv.screen; v == nil || !v.sent {
+	if v := h.m.apv.screen; v == nil || v.kind != apvDone {
 		t.Fatalf("enter on a done approval does not show it: %+v", v)
 	}
 	if s := h.screen(); !strings.Contains(s, "読み直した値: 2026-12-24") {
@@ -296,7 +296,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 	}
 	h.key("a")
 	h.key("d")
-	if h.m.apv.asking || h.m.waiting.ask != nil || h.m.apv.screen == nil || !h.m.apv.screen.sent {
+	if h.m.apv.asking || h.m.waiting.ask != nil || h.m.apv.screen == nil || h.m.apv.screen.kind != apvDone {
 		t.Error("a or d act on a done approval")
 	}
 }

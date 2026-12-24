@@ -429,7 +429,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 	}
 	switch key {
 	case "esc", "q":
-		if v.edit != nil && !v.busy { // a value that could not be saved
+		if v.edit != nil && v.phase != apvWriting { // a value that could not be saved
 			m.dropDraft(v)
 			m.status = tApvDraftGone.In(l)
 			return nil
@@ -443,7 +443,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 		m.leaveWaiting()
 		return nil
 	}
-	if v.busy || v.loading || v.approving {
+	if v.phase != apvReady {
 		return nil
 	}
 	if v.err != nil {
@@ -501,7 +501,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 // dropDraft forgets the value being typed, with the file kept of it.
 func (m *Model) dropDraft(v *approvalView) {
 	if v.edit != nil {
-		if !v.busy { // (being saved: removed once it is, apvChangedMsg)
+		if v.phase != apvWriting { // (being saved: removed once it is, apvChangedMsg)
 			v.edit.dropLeft()
 		}
 		if v.edit.path != "" {
@@ -560,7 +560,7 @@ func (m *Model) editCell(v *approvalView, row tableRow) tea.Cmd {
 // written for it.
 func (m *Model) cellDone(v *approvalView, canceled, none bool) tea.Cmd {
 	e := v.edit
-	if e == nil || e.input != nil || e.pick != nil || e.row != nil || v.busy {
+	if e == nil || e.input != nil || e.pick != nil || e.row != nil || v.phase == apvWriting {
 		return nil
 	}
 	for f, val := range maps.Clone(e.draft) {
@@ -647,7 +647,7 @@ func (m *Model) leaveOut(v *approvalView, row tableRow) tea.Cmd {
 		m.status = tApvNotRemovable.F(l, row.label)
 		return nil
 	}
-	v.busy = true
+	v.phase = apvWriting
 	apv, shown := m.approvals(), app.ShownOf(v.sc)
 	return func() tea.Msg {
 		changed, err := apv.EditEntry(m.ctx, shown, ch)
@@ -675,15 +675,14 @@ func (m *Model) askExclude(v *approvalView, rng readmodel.ExcludeRange) {
 // tableApprovesNow reports whether a in v's table approves at once: nobody changed what the
 // agent wrote, and a on the list would approve it (approveFromPreview), which shows the same.
 func (m *Model) tableApprovesNow(v *approvalView) bool {
-	i := m.apv.cursor
-	if i >= len(m.apv.items) || m.apv.items[i].ID != v.id || !m.apv.items[i].Choosable() || m.apv.want == v.id || m.anyPicked() {
+	if m.cursorApprovalID() != v.id || m.apv.want == v.id || m.anyPicked() || v.sc.Approval.EditedBy != "" {
 		return false
 	}
-	if _, _, split := m.approvalSplitNow(); !split || v.loading || v.err != nil || v.edit != nil || v.sc.Approval.EditedBy != "" {
+	if _, _, split := m.approvalSplitNow(); !split {
 		return false
 	}
 	p := m.apv.previews[v.id]
-	return m.previewReady(p) && !m.previewStale(p) && m.apv.armed == v.id && !p.cut && !p.approving &&
+	return m.mayApprove(v.id, v, fromScreen) == approveYes && m.mayApprove(v.id, p, fromPreview) == approveYes &&
 		reflect.DeepEqual(app.ShownOf(p.sc), app.ShownOf(v.sc))
 }
 
@@ -854,7 +853,7 @@ func (m *Model) renderTable(v *approvalView, w, h int) string {
 	l, inner := m.lang, max(10, w-4)
 	title := tApvTableTitle.In(l)
 	switch {
-	case v.loading:
+	case v.phase == apvLoading:
 		return m.box(title, "", []string{m.st.dim.Render(tApvReading.In(l))}, w, h, m.st.accent)
 	case v.err != nil:
 		return m.box(title, "", wrapLines(m.st.errorText.Render(tApvError.F(l, m.apvErrText(v.err))), inner), w, h, m.st.accent)

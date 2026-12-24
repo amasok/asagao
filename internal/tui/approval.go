@@ -85,29 +85,23 @@ var approvalSettleKeys = []string{"a", "enter", "d", "x", "e", "y", "space"}
 
 // approvalView is the screen of one approval, or its preview below the list.
 type approvalView struct {
-	id        string
-	loading   bool // Prepare has not answered yet
-	approving bool // a was pressed: Approve has not answered yet
-	sc        readmodel.ApprovalScreen
-	readAt    string
-	err       error
-	leftAt    string // a file of the editor whose draft was dropped, not saved, as this was read again
-	top       int
-	names     map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
-	people    map[string]string   // the cached names of the people and workspaces named by gid
+	id     string
+	kind   apvKind  // what it is shown for (approvalmay.go)
+	phase  apvPhase // what it waits for
+	sc     readmodel.ApprovalScreen
+	readAt string
+	err    error
+	leftAt string // a file of the editor whose draft was dropped, not saved, as this was read again
+	top    int
+	names  map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
+	people map[string]string   // the cached names of the people and workspaces named by gid
 	// now are the values Asana has of the fields of a task the table offers to add, by task.
 	now map[string]app.EditDoc
 	// local: what the creates of local-only tasks do with their own assignee and
 	// prerequisites (Issue #296), by the placeholder they create.
-	local map[string]*readmodel.ApprovalLocalView
-	// sent: an approval done, shown to read what was read back after it was sent (results);
-	// nothing is approved nor discarded there.
-	sent    bool
-	results []readmodel.ApprovalResult
-	// failed: a batch that failed to be built (Issue #294), shown to be discarded only,
-	// with what is not its own but would go with it (outside).
-	failed  bool
-	outside []readmodel.ApprovalOutside
+	local   map[string]*readmodel.ApprovalLocalView
+	results []readmodel.ApprovalResult  // (apvDone)
+	outside []readmodel.ApprovalOutside // (apvNotBuilt)
 	// preview: shown below the list (its reason is cut to 3 lines).
 	preview bool
 	// changes are the fields each entry changes, with their differences worked out when it
@@ -131,12 +125,11 @@ type approvalView struct {
 
 	// Changing it (approval_table.go, approval_edit.go, Issue #294 段 3): table is what it
 	// sends shown as the table that rewrites it; review: a in the table asked to see it before
-	// it is approved with a again; edit the entry being changed; busy while one is written;
-	// showAgent: v shows the agent's texts against the person's.
+	// it is approved with a again; edit the entry being changed; showAgent: v shows the
+	// agent's texts against the person's.
 	table     *apvTable
 	review    bool
 	edit      *apvEdit
-	busy      bool
 	showAgent bool
 }
 
@@ -166,7 +159,7 @@ func (m *Model) viewLines(v *approvalView, inner int) []string {
 		return v.lines
 	}
 	v.cut = false
-	if v.sent {
+	if v.kind == apvDone {
 		v.lines = m.sentLines(v, inner)
 	} else {
 		v.lines = m.approvalScreenLines(v, inner)
@@ -234,16 +227,15 @@ type (
 	}
 	approvalPreparedMsg struct {
 		id      string
+		kind    apvKind
 		sc      readmodel.ApprovalScreen
 		names   map[string]taskName
 		people  map[string]string
 		now     map[string]app.EditDoc // (approval_table.go)
 		local   map[string]*readmodel.ApprovalLocalView
-		sent    bool
 		results []readmodel.ApprovalResult
 		err     error
 		changes [][]fieldChange
-		failed  bool // a batch that failed to be built (Approvals.Failed)
 		outside []readmodel.ApprovalOutside
 		// preview: read for the preview below the list (not the screen); listFP and
 		// listState as the list had them when the read started; loadSeq the read.
@@ -341,13 +333,14 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		if v == nil || v.id != msg.id {
 			return nil, true // closed meanwhile
 		}
-		v.loading, v.sc, v.err, v.top = false, msg.sc, msg.err, 0
+		v.ended(apvLoading)
+		v.kind, v.sc, v.err, v.top = msg.kind, msg.sc, msg.err, 0
 		v.forgetLines()
 		m.settleCursor()
-		v.names, v.people, v.sent, v.results = msg.names, msg.people, msg.sent, msg.results
+		v.names, v.people, v.results = msg.names, msg.people, msg.results
 		v.now = msg.now
 		v.local = msg.local
-		v.failed, v.outside = msg.failed, msg.outside
+		v.outside = msg.outside
 		v.changes, v.loadedAt = msg.changes, m.deps.Now()
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
 		if m.status == tApvReading.In(m.lang) {
@@ -452,7 +445,7 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 	}
 	for id, p := range m.apv.previews { // what changed is read again
 		i := m.approvalIndexAll(id)
-		if i < 0 || (!p.loading && (p.listFP != list[i].Fingerprint || p.listState != list[i].State)) {
+		if i < 0 || (p.phase != apvLoading && (p.listFP != list[i].Fingerprint || p.listState != list[i].State)) {
 			m.forgetPreview(id)
 			if m.apv.chosen == id { // what it holds changed: chosen again with a key
 				m.apv.chosen = ""
@@ -569,7 +562,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		}
 		if p := m.cursorPreview(); split && m.previewReady(p) && !m.previewStale(p) { // what was read, not read again
 			v := *p
-			v.top, v.approving, v.preview = 0, false, false
+			v.top, v.phase, v.preview = 0, apvReady, false
 			v.forgetLines() // (the reason in full, not the preview's 3 lines)
 			m.apv.screen = &v
 			m.settleCursor()
@@ -656,13 +649,13 @@ func (m *Model) askDiscard(ids []string) tea.Cmd {
 // openFailed shows a batch that failed to be built: what it holds (the cache's values;
 // Asana is not read) and what would go with it, to discard it.
 func (m *Model) openFailed(id string) tea.Cmd {
-	m.apv.screen = &approvalView{id: id, loading: true, failed: true}
-	return m.prepareCmd(approvalPreparedMsg{id: id, failed: true})
+	m.apv.screen = &approvalView{id: id, kind: apvNotBuilt, phase: apvLoading}
+	return m.prepareCmd(approvalPreparedMsg{id: id, kind: apvNotBuilt})
 }
 
 // openApproval shows the screen of approval id, reading its values before from Asana.
 func (m *Model) openApproval(id string) tea.Cmd {
-	v := &approvalView{id: id, loading: true}
+	v := &approvalView{id: id, phase: apvLoading}
 	was := m.apv.screen
 	if was != nil && was.id == id { // (read again: shown as it was)
 		v.table, v.review = was.table, was.review
@@ -678,18 +671,18 @@ func (m *Model) openApproval(id string) tea.Cmd {
 // openSent shows approval id, done, with what was read back after it was sent (design-tui.md
 // 4 章): nothing is approved nor discarded there.
 func (m *Model) openSent(id string) tea.Cmd {
-	m.apv.screen = &approvalView{id: id, loading: true, sent: true}
-	return m.prepareCmd(approvalPreparedMsg{id: id, sent: true})
+	m.apv.screen = &approvalView{id: id, kind: apvDone, phase: apvLoading}
+	return m.prepareCmd(approvalPreparedMsg{id: id, kind: apvDone})
 }
 
 // prepareCmd reads the approval of msg as its screen shows it, in a command: what it holds
 // with the values before read from Asana again (Prepare), the tasks' names as Asana has
 // them, the people's names, and the differences (worked out here, not while drawing). One
-// done (msg.sent) is read with what was read back after it was sent.
+// done (apvDone) is read with what was read back after it was sent.
 func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 	apv, st := m.approvals(), m.deps.App
 	return func() tea.Msg {
-		if msg.failed {
+		if msg.kind == apvNotBuilt {
 			msg.sc, msg.outside, msg.err = apv.Failed(m.ctx, msg.id)
 			msg.names, msg.people = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc)
 			if msg.err == nil {
@@ -697,7 +690,7 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 			}
 			return msg
 		}
-		if msg.sent {
+		if msg.kind == apvDone {
 			msg.sc, msg.results, msg.err = apv.Sent(m.ctx, msg.id)
 			msg.people = apv.Names(m.ctx, msg.sc)
 			return msg
@@ -771,21 +764,9 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		d, _ := pageDelta(key, page, m.approvalBodyHeight())
 		v.top = max(0, v.top+d)
 	case "a":
-		if v.failed {
-			m.status = tApvBuildHelp.In(m.lang)
-			return nil
-		}
-		if v.loading || v.approving || v.err != nil || v.sent {
-			return nil // (once: a second a while it is approved sends nothing more)
-		}
-		v.approving = true
-		apv, shown := m.approvals(), app.ShownOf(v.sc)
-		return func() tea.Msg {
-			res, err := apv.Approve(m.ctx, []app.Shown{shown})
-			return approvalApprovedMsg{id: shown.ID, res: res, err: err}
-		}
+		return m.approveFromScreen(v)
 	case "d":
-		if v.loading || v.approving || v.sent {
+		if v.phase != apvReady || v.kind == apvDone {
 			return nil
 		}
 		return m.askDiscard([]string{v.id})
@@ -795,7 +776,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 
 // excludeNow takes rng out of what v holds.
 func (m *Model) excludeNow(v *approvalView, rng readmodel.ExcludeRange) tea.Cmd {
-	v.busy = true
+	v.phase = apvWriting
 	apv, shown := m.approvals(), app.ShownOf(v.sc)
 	return func() tea.Msg {
 		changed, err := apv.Exclude(m.ctx, shown, rng)
@@ -817,10 +798,10 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 	// (another screen opened meanwhile is left alone; one approved from its preview has none)
 	shown := !msg.preview && v != nil && v.id == msg.id
 	if shown {
-		v.approving = false
+		v.ended(apvApproving)
 	}
 	if p := m.apv.previews[msg.id]; p != nil {
-		p.approving = false
+		p.ended(apvApproving)
 	}
 	if msg.err != nil {
 		m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
@@ -1024,7 +1005,7 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	title := tApvTitle.F(m.lang, shortID(v.id), m.apv.pos, max(1, m.apv.total))
 	var body []string
 	switch {
-	case v.loading:
+	case v.phase == apvLoading:
 		body = []string{m.st.dim.Render(tApvReading.In(m.lang))}
 	case v.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, m.apvErrText(v.err))), inner)
@@ -1032,7 +1013,7 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 		body = m.viewLines(v, inner)
 	}
 	var warn []string
-	if v.cut && !v.loading && v.err == nil { // stays above what scrolls: it is never scrolled away
+	if v.cut && v.phase != apvLoading && v.err == nil { // stays above what scrolls: it is never scrolled away
 		warn = wrapLines(m.st.errorText.Render(tApvCutWarn.F(m.lang, one(v.id))), inner)
 	}
 	bodyH := max(1, h-3-2-len(warn))
@@ -1044,9 +1025,9 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	}
 	note := m.st.dim.Render(tApvTableNote.In(m.lang))
 	switch {
-	case v.sent || v.failed:
+	case v.kind != apvToDecide:
 		note = ""
-	case v.review && !v.loading && v.err == nil:
+	case v.review && v.phase != apvLoading && v.err == nil:
 		note = m.st.today.Render(tApvAgain.In(m.lang))
 	}
 	lines = append(lines, m.moreBelow(len(body)-(v.top+bodyH)), note)
@@ -1115,7 +1096,7 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 		}
 		add(m.st.errorText.Render(why + ": " + one(rec.Reason)))
 	}
-	if v.failed { // a batch that failed to be built: never approved (Issue #294)
+	if v.kind == apvNotBuilt { // a batch that failed to be built: never approved (Issue #294)
 		add(m.st.errorText.Render(tApvBuildHelp.In(l)))
 	}
 	if b := m.editedBanner(v); b != "" { // a person changed it (approval_edit.go)
