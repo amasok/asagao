@@ -189,7 +189,7 @@ func TestApprovedEntryChangedJustBeforeSend(t *testing.T) {
 func TestWithdrawals(t *testing.T) {
 	withdrawals := map[string]withdrawal{
 		"customTypeWithdrawn": &customTypeWithdrawn{reason: "why"},
-		"fieldsWithdrawn":     &fieldsWithdrawn{reason: "why", answer: "why"},
+		"fieldsWithdrawn":     &fieldsWithdrawn{fields: []readmodel.RefusedField{{Name: "P"}}, reason: "why", answer: "answer"},
 		"milestoneWithdrawn":  &milestoneWithdrawn{reason: "why"},
 		"startOnWithdrawn":    &startOnWithdrawn{reason: "why"},
 		"fieldBeforeChanged":  &fieldBeforeChanged{d: readmodel.Discard{Reason: "why"}},
@@ -223,8 +223,15 @@ func TestWithdrawals(t *testing.T) {
 		if !names[name] {
 			t.Errorf("no type %s", name)
 		}
-		if !strings.Contains(w.approvalReason(), "why") || !holdsApproval(fmt.Errorf("wrapped: %w", w)) {
-			t.Errorf("%s: %q does not hold an approval", name, w.approvalReason())
+		reason := kept(tApvPartly, "why")
+		if name == "fieldsWithdrawn" {
+			reason = kept(tApvCreateFields, "P", "answer")
+		}
+		if got := w.approvalReason(); got != reason {
+			t.Errorf("%s holds the approval with %q, want %q", name, got, reason)
+		}
+		if !holdsApproval(fmt.Errorf("wrapped: %w", w)) {
+			t.Errorf("%s does not hold an approval", name)
 		}
 	}
 	for _, err := range []error{nil, &startOnIgnored{}, fieldWaits{}, &model.Error{Status: 400}} {

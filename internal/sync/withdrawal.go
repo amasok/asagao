@@ -13,7 +13,8 @@ import (
 // the approval is held (entryPass.takeOut).
 //
 // Errors that look alike and are not one, each for a reason its type says: startOnIgnored,
-// fieldWaits, approvalHeld.
+// fieldWaits, approvalHeld. One must not wrap an answer handleOutcome handles before it (no
+// answer, a 401, 404 or 429): it would not be taken for a withdrawal there.
 type withdrawal interface {
 	error
 	// approvalReason is why the approval of the entry is held.
