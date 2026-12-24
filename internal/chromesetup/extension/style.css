@@ -426,6 +426,10 @@ button.open:hover {
   max-width: 100%;
 }
 
+.command > .small {
+  flex: none;
+}
+
 code {
   min-width: 0;
   padding: 8px 12px;

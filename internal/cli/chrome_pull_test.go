@@ -23,6 +23,7 @@ import (
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/chromehost"
 	"github.com/amasok/asagao/internal/config"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/testsupport/fakeasana"
 )
@@ -177,6 +178,17 @@ func TestChromePullTask(t *testing.T) {
 	}
 	if err := h.end(); err != nil {
 		t.Error(err)
+	}
+}
+
+// Whatever it is asked, the Remote of a pull writes nothing to Asana.
+func TestChromePullRemoteOnlyPulls(t *testing.T) {
+	r := (&app{wiring: testWiring()}).pullRemote(func(context.Context) (usecase.AsanaPort, error) {
+		return nil, errors.New("connected")
+	})
+	defer r.Close()
+	if w, err := r.Writer(context.Background()); w != nil || !errors.Is(err, readmodel.ErrPullOnly) {
+		t.Errorf("%v, %v", w, err)
 	}
 }
 

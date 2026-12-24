@@ -65,16 +65,11 @@ func (a *app) pullTask(ctx context.Context, g string) error {
 	base, end := context.WithCancel(context.WithoutCancel(ctx))
 	defer end()
 	read := sync.OnceFunc(func() { close(p.read) })
-	r := usecase.NewRemote(usecase.RemoteConfig{
-		Connect: func(conn context.Context) (port usecase.AsanaPort, err error) {
-			defer read()
-			defer recoverPull(&err)
-			return p.connect(base, conn)
-		},
-		ConnectLimit: 2 * pullLoginLimit, // (the caller's limit comes first)
-		LoginHelp:    a.wiring.LoginHelp,
+	r := a.pullRemote(func(conn context.Context) (port usecase.AsanaPort, err error) {
+		defer read()
+		defer recoverPull(&err)
+		return p.connect(base, conn)
 	})
-	r.RestrictToPull()
 	defer r.Close()
 
 	login, cancel := context.WithTimeout(ctx, pullLoginLimit)
@@ -107,6 +102,17 @@ func (a *app) pullTask(ctx context.Context, g string) error {
 		}
 	}
 	return a.pullCode(get, err)
+}
+
+// pullRemote is a Remote that refuses to write to Asana.
+func (a *app) pullRemote(connect func(context.Context) (usecase.AsanaPort, error)) *usecase.Remote {
+	r := usecase.NewRemote(usecase.RemoteConfig{
+		Connect:      connect,
+		ConnectLimit: 2 * pullLoginLimit, // (the caller's limit comes first)
+		LoginHelp:    a.wiring.LoginHelp,
+	})
+	r.RestrictToPull()
+	return r
 }
 
 func recoverPull(err *error) {
