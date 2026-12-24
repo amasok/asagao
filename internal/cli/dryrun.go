@@ -365,7 +365,10 @@ var resolveLabels = map[usecase.ResolveAction]i18n.Text{
 // dryRunResolve resolves outbox entry id on the copy (so that the same checks run) and
 // says what it would do.
 func (a *app) dryRunResolve(cmd *cobra.Command, d *dryRunStore, id int64, act usecase.ResolveAction) error {
-	r, err := d.app.Outbox().Resolve(cmd.Context(), id, act)
+	// a dry run's writes do not wait for approval (startAudit), but what the command itself
+	// would refuse is refused here too: decided as for the command
+	ctx := usecase.DecideApproval(cmd.Context(), a.approvalRequired(), a.actor(), commandWords(cmd), a.lane)
+	r, err := d.app.Outbox().Resolve(ctx, id, act)
 	if err != nil {
 		return err
 	}

@@ -46,9 +46,10 @@ func DecideApproval(ctx context.Context, required bool, by, tool, lane string) c
 	return approval.WithDecision(ctx, approval.Queue(id, by, tool).WithLane(lane))
 }
 
-// RefuseWhenApproving is approval.ErrRequired for a call whose writes wait for approval:
+// refuseWhenApproving is approval.ErrRequired for a call whose writes wait for approval:
 // the agents' outbox tools (resolve, retry, discard) are the user's then (design.md 3.4).
-func RefuseWhenApproving(ctx context.Context) error {
+// The use cases of the outbox ask it (Outbox.Resolve): no entry point has to.
+func refuseWhenApproving(ctx context.Context) error {
 	if _, ok := approval.QueueFrom(ctx); ok {
 		return approval.ErrRequired
 	}

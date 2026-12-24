@@ -52,14 +52,14 @@ func TestApprovalAttackDecideApproval(t *testing.T) {
 			t.Fatalf("decision %+v (seen %v)", q, seen[q.ID()])
 		}
 		seen[q.ID()] = true
-		if err := RefuseWhenApproving(ctx); !errors.Is(err, ErrApprovalRequired) {
+		if err := refuseWhenApproving(ctx); !errors.Is(err, ErrApprovalRequired) {
 			t.Fatalf("outbox tool in a call that waits: %v", err)
 		}
 	}
-	if err := RefuseWhenApproving(context.Background()); err != nil {
+	if err := refuseWhenApproving(context.Background()); err != nil {
 		t.Fatalf("no decision: %v", err)
 	}
-	if err := RefuseWhenApproving(DecideApproval(context.Background(), false, "cli", "x", "")); err != nil {
+	if err := refuseWhenApproving(DecideApproval(context.Background(), false, "cli", "x", "")); err != nil {
 		t.Fatalf("off: %v", err)
 	}
 }

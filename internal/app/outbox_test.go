@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -77,6 +78,46 @@ func (f *outboxStore) RetryShown(_ context.Context, shown outbox.Op) (bool, erro
 func (f *outboxStore) DiscardShown(_ context.Context, shown outbox.Op) (bool, error) {
 	f.calls = append(f.calls, fmt.Sprint("DiscardShown ", shown.ID))
 	return f.changed, f.err
+}
+
+// Issue #385: the use cases of the outbox refuse a call whose writes wait for approval
+// themselves, before anything else: no entry point can forget to. The store is not read, and
+// the checks of the entry point do not run.
+func TestOutboxRefusesACallThatWaitsForApproval(t *testing.T) {
+	waits := DecideApproval(context.Background(), true, "mcp:x", "resolve_outbox", "")
+	shown := outbox.Op{ID: 7, Kind: outbox.KindUpdateTask, TaskGID: "t1", State: outbox.StateConflict}
+	for _, action := range []ResolveAction{KeepLocal, KeepRemote, Retry, Discard, "no such action"} {
+		st := &outboxStore{getErr: errors.New("the store was read")}
+		o := &Outbox{Store: st}
+		_, err := o.Resolve(waits, 7, action, func() error { return errors.New("the check ran") })
+		if !errors.Is(err, ErrApprovalRequired) {
+			t.Errorf("%s: err = %v", action, err)
+		}
+		if _, _, err := o.ResolveShown(waits, shown, action); !errors.Is(err, ErrApprovalRequired) {
+			t.Errorf("%s, shown: err = %v", action, err)
+		}
+		if _, err := o.Replace(waits, shown, "x", time.Time{}); !errors.Is(err, ErrApprovalRequired) {
+			t.Errorf("replace: err = %v", err)
+		}
+		if len(st.calls) != 0 {
+			t.Errorf("%s: calls %v", action, st.calls)
+		}
+	}
+}
+
+// The checks of the entry point run in order, before the store is read,
+// and the first that fails is Resolve's error.
+func TestOutboxResolveRunsTheChecksFirst(t *testing.T) {
+	st := &outboxStore{getErr: errors.New("the store was read")}
+	refused := errors.New("refused")
+	var ran []string
+	first := func() error { ran = append(ran, "first"); return nil }
+	second := func() error { ran = append(ran, "second"); return refused }
+	third := func() error { ran = append(ran, "third"); return nil }
+	_, err := (&Outbox{Store: st}).Resolve(context.Background(), 7, Discard, first, second, third)
+	if !errors.Is(err, refused) || !slices.Equal(ran, []string{"first", "second"}) {
+		t.Errorf("err %v, ran %v", err, ran)
+	}
 }
 
 // ResolveShown leaves the comparison to the store (it reads nothing before: what it read
