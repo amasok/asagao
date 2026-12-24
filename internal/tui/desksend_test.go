@@ -674,8 +674,7 @@ func TestPickerBodyWraps(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 80, 30)
 	long := strings.Repeat("とても長い説明の文です。", 12)
-	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "消しますか？", body: []string{long, "短い行"},
-		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}}}
+	h.m.picker = newConfirm(i18n.Ja, pickDesk, "消しますか？", []string{long, "短い行"}, pickerItem{label: "消す", value: deskYes})
 	s := h.screen()
 	joined := ""
 	for _, l := range strings.Split(s, "\n") {

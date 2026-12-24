@@ -156,13 +156,13 @@ func (m *Model) handleTimePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			m.prompt.input.CursorEnd()
 			return m.prompt.input.Focus(), true
 		case "delete":
-			m.picker = &picker{kind: pickTimeDelete, title: tTimeDeleteAsk.In(m.lang), task: p.task,
-				items: []pickerItem{{label: tPickCancel.In(m.lang), value: "back"}, {label: tPickDelete.In(m.lang), value: gid}}}
+			m.picker = newConfirm(m.lang, pickTimeDelete, tTimeDeleteAsk.In(m.lang), nil, pickerItem{label: tPickDelete.In(m.lang), value: gid})
+			m.picker.task = p.task
 			return nil, true
 		}
 		return m.loadTimeEntries(p.task, false), true // 戻る
 	case pickTimeDelete:
-		if item.value == "back" {
+		if item.value == "" { // やめる
 			return m.loadTimeEntries(p.task, false), true
 		}
 		tracking, task, gid := m.timeTracking(m.deps.Now()), p.task, item.value

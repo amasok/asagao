@@ -234,11 +234,12 @@ func (m *Model) handleSectionMove(key string) tea.Cmd {
 			before = mv.order[1]
 		}
 		sections, ctx, l := m.sections(m.deps.Now()), m.ctx, m.lang
+		section, name := mv.section, mv.name
 		return func() tea.Msg {
-			if _, err := sections.ReorderHere(ctx, mv.section, before, after); err != nil {
+			if _, err := sections.ReorderHere(ctx, section, before, after); err != nil {
 				return writeDoneMsg{err: err}
 			}
-			return writeDoneMsg{status: tSectionMoved.F(l, mv.name)}
+			return writeDoneMsg{status: tSectionMoved.F(l, name)}
 		}
 	}
 	return nil

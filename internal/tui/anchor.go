@@ -733,9 +733,10 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 	} else {
 		body = append(body, lines...)
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv},
-		title: tAnchorSendAsk.In(l), body: body, warn: warnLines(l, pv.WarnWords, nil, nil),
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorSend.In(l), value: anchorSendNow}, {label: tAnchorSendEdited.In(l), value: anchorSendEdit}}}
+	m.picker = newConfirm(l, pickAnchor, tAnchorSendAsk.In(l), body,
+		pickerItem{label: tAnchorSend.In(l), value: anchorSendNow}, pickerItem{label: tAnchorSendEdited.In(l), value: anchorSendEdit})
+	m.picker.anchor = &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv}
+	m.picker.warn = warnLines(l, pv.WarnWords, nil, nil)
 }
 
 const (
@@ -1013,8 +1014,8 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	if c != nil && c.SendState() == readmodel.CommentSent {
 		body = append(body, tAnchorSentStays.In(l))
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAsk.In(l), body: body,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickAnchor, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l), value: deskYes})
+	m.picker.anchor = &ch
 	if s != nil { // (a comment's text stays under the question)
 		m.askNamed()
 	}
@@ -1300,6 +1301,7 @@ func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
 	}
 	l := m.lang
 	what := tAnchorDeleteWhat.F(l, msg.data.Name, len(ch.subtasks), len(ch.comments))
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAll.In(l), body: []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickAnchor, tAnchorDeleteAll.In(l), []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
+		pickerItem{label: tAnchorDelete.In(l), value: deskYes})
+	m.picker.anchor = &ch
 }

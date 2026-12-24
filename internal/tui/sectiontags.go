@@ -219,8 +219,7 @@ func (m *Model) confirmDeleteSection() tea.Cmd {
 		m.status = tSectionNoneToDelete.In(m.lang)
 		return nil
 	}
-	m.picker = &picker{kind: pickDeleteSection, title: tSectionDeleteAsk.F(m.lang, name),
-		items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: section, hint: name}}}
+	m.picker = newConfirm(m.lang, pickDeleteSection, tSectionDeleteAsk.F(m.lang, name), nil, pickerItem{label: tPickDelete.In(m.lang), value: section, hint: name})
 	return nil
 }
 
@@ -353,9 +352,7 @@ func (m *Model) handleSectionTagPicker(p *picker, item pickerItem) (tea.Cmd, boo
 		case "color":
 			m.openTagColors(t)
 		case "delete":
-			m.picker = &picker{kind: pickDeleteTag,
-				title: tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total),
-				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: t.GID}}}
+			m.picker = newConfirm(m.lang, pickDeleteTag, tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total), nil, pickerItem{label: tPickDelete.In(m.lang), value: t.GID})
 		}
 		return nil, true
 	case pickTagColor:

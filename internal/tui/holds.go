@@ -78,25 +78,24 @@ var holds = []hold{
 	{holdUnsent, false, true, func(m *Model) bool { return m.waiting.ask != nil || m.waiting.edit != nil }},
 	{holdUnsentMarks, true, true, func(m *Model) bool { return m.showing(overlayWaiting) && len(m.waiting.picked) > 0 }},
 	// (elsewhere they are not seen, and opening the screen again drops them: resetWaiting)
-	{holdUnsentMarksOff, false, true, func(m *Model) bool { return m.waitingUnderHelp() && len(m.waiting.picked) > 0 }},
+	{holdUnsentMarksOff, false, true, func(m *Model) bool { return m.underHelp(overlayWaiting) && len(m.waiting.picked) > 0 }},
 	{holdApprovalMarks, true, true, func(m *Model) bool { return len(m.apv.picked) > 0 }}, // (kept off the screen)
 	{holdApproval, true, true, func(m *Model) bool { return m.showing(overlayWaiting) && m.apv.screen.changing() }},
-	{holdApprovalOff, false, true, func(m *Model) bool { return m.waitingUnderHelp() && m.apv.screen.changing() }},
+	{holdApprovalOff, false, true, func(m *Model) bool { return m.underHelp(overlayWaiting) && m.apv.screen.changing() }},
 	{holdApprovalSend, true, false, func(m *Model) bool { // (ending: busyNow)
 		v := m.apv.screen
 		return m.showing(overlayWaiting) && v != nil && (v.approving || v.busy)
 	}},
 	{holdAskShown, true, false, func(m *Model) bool { // (closing it stops the question and drops its answer)
-		return m.showing(overlayAsk) || m.showing(overlayHelp) && m.helpFrom == overlayAsk
+		return m.stillOpen(overlayAsk)
 	}},
 	{holdKeysNotice, true, false, func(m *Model) bool { return m.keysWin }}, // (nothing written, but it is read first)
 	{holdProposals, true, false, func(m *Model) bool {
-		return m.showing(overlayProposals) || m.showing(overlayHelp) && m.helpFrom == overlayProposals
+		return m.stillOpen(overlayProposals)
 	}},
 	{holdProposalMarks, false, true, func(m *Model) bool {
 		v := &m.proposals
-		return (m.showing(overlayProposals) || m.showing(overlayHelp) && m.helpFrom == overlayProposals) &&
-			(anyOn(v.picked) || anyOn(v.dropped))
+		return m.stillOpen(overlayProposals) && (anyOn(v.picked) || anyOn(v.dropped))
 	}},
 	{holdRewritten, false, true, func(m *Model) bool {
 		for _, w := range m.rewritten {
@@ -108,11 +107,10 @@ var holds = []hold{
 	}},
 	{holdConversation, false, true, func(m *Model) bool { return m.askView.unkept() }},
 	{holdUnderList, true, false, func(m *Model) bool { // (moveTo drops it: Issue #373; ending: holdConversation)
-		return (m.showing(overlayChatList) || m.showing(overlayHelp) && m.helpFrom == overlayChatList) &&
-			m.chatList.fromAsk && m.askView.unkept()
+		return m.stillOpen(overlayChatList) && m.chatList.fromAsk && m.askView.unkept()
 	}},
 	{holdQueue, false, true, func(m *Model) bool {
-		return (m.showing(overlayWaiting) || m.waitingUnderHelp()) &&
+		return m.stillOpen(overlayWaiting) &&
 			(len(m.apv.queue) > 0 || m.apv.screen != nil && m.apv.screen.leftAt != "")
 	}},
 	{holdLeftSaid, false, true, func(m *Model) bool { return m.leftSaid }},
@@ -145,9 +143,6 @@ func (m *Model) unsaved() bool {
 	}
 	return false
 }
-
-// waitingUnderHelp: the help is open over what waits, which closing it goes back to.
-func (m *Model) waitingUnderHelp() bool { return m.showing(overlayHelp) && m.waiting.helpBack }
 
 // changing reports whether something of the approval is being changed (Issue #294).
 func (v *approvalView) changing() bool { return v != nil && v.edit != nil }

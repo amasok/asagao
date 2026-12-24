@@ -47,8 +47,7 @@ func (m *Model) showResetConfirm(unsent int, newest int64, deskTasks int) {
 	if deskTasks > 0 { // the desk is not part of the cache (design.md 5 章)
 		body = []string{tResetDeskKept.N(l, deskTasks, deskTasks)}
 	}
-	m.picker = &picker{kind: pickReset, title: title, body: body,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: confirm, value: strconv.FormatInt(newest, 10)}}}
+	m.picker = newConfirm(l, pickReset, title, body, pickerItem{label: confirm, value: strconv.FormatInt(newest, 10)})
 }
 
 // reset runs after the confirmation; value is the newest unsent change the user agreed to

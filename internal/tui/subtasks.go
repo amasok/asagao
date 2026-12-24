@@ -192,6 +192,7 @@ func truncateRunes(s string, n int) string {
 // --- assignee ---
 
 type usersLoadedMsg struct {
+	task  string // the task it was asked for: for no other does the chooser open
 	users []readmodel.UserRef
 	err   error
 }
@@ -205,16 +206,18 @@ func (m *Model) openAssigneePicker() tea.Cmd {
 		m.showLocalAssigneePicker(t, nil)
 		return nil
 	}
-	st := m.deps.App
+	st, task := m.deps.App, t.GID
 	return func() tea.Msg {
 		users, err := st.Query().ListUsers(m.ctx)
-		return usersLoadedMsg{users: users, err: err}
+		return usersLoadedMsg{task: task, users: users, err: err}
 	}
 }
 
-func (m *Model) showAssigneePicker(users []readmodel.UserRef) {
+// showAssigneePicker opens the chooser for task, unless another one is acted on by now
+// (the selection moved while the members were read).
+func (m *Model) showAssigneePicker(task string, users []readmodel.UserRef) {
 	t := m.actionTask()
-	if t == nil {
+	if t == nil || t.GID != task {
 		return
 	}
 	me, _ := m.deps.App.Query().MeGID(m.ctx)

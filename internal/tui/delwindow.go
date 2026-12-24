@@ -237,8 +237,8 @@ func (m *Model) showBulkDelete(msg bulkDeleteMsg) {
 		}
 		return
 	}
-	p := &picker{kind: pickBulkDelete, del: msg.del,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tPickDelete.In(l), value: deskYes}}}
+	p := newConfirm(l, pickBulkDelete, "", nil, pickerItem{label: tPickDelete.In(l), value: deskYes})
+	p.del = msg.del
 	p.setBulk(tasks, tDelBulkAsk, l)
 	p.rebody = func(p *picker) {
 		p.body = p.del.body(l, p.bulk)
