@@ -281,6 +281,29 @@ func TestOptionsOutsideAreNamed(t *testing.T) {
 	}
 }
 
+// Three approvals: one makes the option, one sets it, one sets another value over that.
+// Without the first, the last one's value is still what is shown.
+func TestDiscardMakerShowsTheLastValue(t *testing.T) {
+	const apvC = "apv_cccccccccccccccccccc"
+	s := madeStore(t)
+	execAll(t, s, []string{
+		`UPDATE custom_fields SET enum_options = '[{"gid":"m1","name":"甲","enabled":true},{"gid":"m2","name":"乙","enabled":true}]' WHERE gid = 'cfm'`,
+		`INSERT OR REPLACE INTO task_custom_fields(task_gid, field_gid, value, display) VALUES('t1', 'cfm', '["m1"]', '甲')`,
+	})
+	option := newOption(t, s, asQueue(apvA, "x"), "cfm")
+	sealed(t, s, apvA)
+	setFields(t, s, asQueue(apvC, "x"), "t1", readmodel.FieldWrite{FieldGID: "cfm", Value: []string{"m1", option}})
+	sealed(t, s, apvC)
+	setFields(t, s, asQueue(apvB, "x"), "t1", readmodel.FieldWrite{FieldGID: "cfm", Value: []string{"m2"}})
+	sealed(t, s, apvB)
+	must(t, s.DiscardApproval(tuiCtx(), apvA, testNow, false))
+	var value string
+	must(t, s.db.QueryRow("SELECT value FROM task_custom_fields WHERE task_gid = 't1' AND field_gid = 'cfm'").Scan(&value))
+	if value != `["m2"]` {
+		t.Errorf("shown: %s", value)
+	}
+}
+
 // Another approval's entries that follow what a discarded one made stay whole, and their
 // fingerprint is of what they hold now.
 func TestDiscardMakerKeepsOtherApprovals(t *testing.T) {

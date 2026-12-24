@@ -448,6 +448,10 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		}
 		changed(o)
 		if o.ApprovalID != "" && !slices.Contains(naming, id) {
+			// (shown again: undoing the one before it put that one's base in the cache)
+			if err := applyCustomFieldOp(ctx, tx, *o, false); err != nil {
+				return err
+			}
 			continue
 		}
 		// Nothing left (it set just that option), or back to Asana's value: nothing to send.
