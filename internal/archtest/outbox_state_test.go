@@ -20,7 +20,8 @@ import (
 // The states of other tables have some of the same names: those are listed in
 // stateNameExceptions, with why. Setting the column (SET state = 'pending') is not a
 // comparison, nor is one with a parameter (state = ?), whose value has the type. Tests are
-// not checked. Not seen: a comparison cut in two literals, unless it is cut at the name.
+// not checked. Not seen: a comparison cut in two literals, unless it is cut at the name, and
+// one written in another way (CASE state WHEN 'sent', 'sent' = state, state LIKE 'sent').
 
 // stateNameException is a declaration that compares another table's state with n names.
 type stateNameException struct {
