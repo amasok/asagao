@@ -429,7 +429,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		if msg.err != nil {
 			m.status = tWriteUsersError.F(m.lang, i18n.Message(m.lang, msg.err))
 		} else {
-			m.showAssigneePicker(msg.users)
+			m.showAssigneePicker(msg.task, msg.users)
 		}
 		return m, nil, true
 	case tagsLoadedMsg:
