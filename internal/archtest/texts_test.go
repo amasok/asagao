@@ -145,6 +145,8 @@ var noJapanesePackages = []string{
 	"internal/chromesetup",
 	// made with no text of its own: the approval diff (#290)
 	"internal/textdiff",
+	// made with no text of its own: whether a process still runs (#372)
+	"internal/procid",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
 	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
 	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",

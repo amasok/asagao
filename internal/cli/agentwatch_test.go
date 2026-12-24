@@ -32,6 +32,10 @@ type agentWaitEnv struct {
 	each  func(n int)
 	lane  string
 	stdin string
+	// find is the processes --parent finds (nil: the real ones).
+	find func(pid int) (func() bool, error)
+	// caller is the one --parent auto finds (nil: the real one).
+	caller func() (int, func() bool, error)
 }
 
 func newAgentWaitEnv(t *testing.T) *agentWaitEnv {
@@ -53,6 +57,8 @@ func (e *agentWaitEnv) run(ctx context.Context, args ...string) (stdout, stderr 
 			}
 			return ctx.Err()
 		},
+		find:   e.find,
+		caller: e.caller,
 	}}
 	cmd := newRoot(a)
 	var out, errOut bytes.Buffer
