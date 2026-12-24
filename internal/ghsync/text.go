@@ -47,6 +47,7 @@ var (
 	tNoIssueRight     = i18n.New("リポジトリ %s に Issue を作る権利がありません", "you may not create issues in repository %s")
 	tNoIssues         = i18n.New("リポジトリ %s は Issue を受け付けていません", "repository %s does not take issues")
 	tCommentLook      = i18n.New("%s へのコメントが届いたか確かめられませんでした (%s)。次の同期で確かめ直します", "whether the comment on %s was made could not be checked (%s); the next sync checks again")
+	tCommentUnsure    = i18n.New("GitHub にコメントが届いたか自動で確かめられませんでした (そのあとのコメントが多すぎて探しきれません)。GitHub で確認して、届いていれば破棄し、届いていなければ破棄してから書き直してください", "whether the comment reached GitHub could not be checked automatically (too many comments after it to look through). Check on GitHub: discard it if it did, or discard it and write it again if it did not")
 	tNoCommentScope   = i18n.New("トークンにコメントを書く権限がありません (repo。公開のリポジトリだけなら public_repo)", "the token may not write comments (it needs repo, or public_repo for public repositories only)")
 	tNoCommentScopeGH = i18n.New("トークンにコメントを書く権限 (repo) がありません。gh auth refresh -s repo で足せます", "the token may not write comments (it needs repo); gh auth refresh -s repo adds it")
 	tNoIssueRightHere = i18n.New("このリポジトリに Issue を作る権利がありません", "you may not create issues in this repository")
