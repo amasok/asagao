@@ -324,7 +324,8 @@ func TestWebScreensRate(t *testing.T) {
 func TestWebIdleStop(t *testing.T) {
 	e := newWebEnv(t)
 	e.queueTwo()
-	s := e.start(func(o *Options) { o.idlePoll = 5 * time.Millisecond })
+	var goesOn func(*Server)
+	s := e.start(func(o *Options) { goesOn = idleLooks(t, o) })
 	b := e.browser()
 	e.clock.add(14 * time.Minute)
 	e.screen(b, apvA) // a POST
@@ -332,10 +333,7 @@ func TestWebIdleStop(t *testing.T) {
 	if code, _, _ := b.do("GET", "/api/approvals", nil); code != 200 {
 		t.Fatalf("list = %d", code)
 	}
-	time.Sleep(50 * time.Millisecond)
-	if isClosed(s.Done()) {
-		t.Fatal("stopped within 15 minutes of a POST")
-	}
+	goesOn(s)                    // within 15 minutes of a POST
 	e.clock.add(2 * time.Minute) // the list's read did not count
 	waitDone(t, s.Done(), "the idle stop")
 }
@@ -343,23 +341,27 @@ func TestWebIdleStop(t *testing.T) {
 // The server stops once the store's version changed.
 func TestWebVersionStop(t *testing.T) {
 	e := newWebEnv(t)
-	changed := make(chan bool, 1)
+	changed := make(chan bool)
 	s := e.start(func(o *Options) {
 		o.VersionPoll = 5 * time.Millisecond
-		o.VersionChanged = func(context.Context) (bool, error) {
+		o.VersionChanged = func(ctx context.Context) (bool, error) {
 			select {
 			case v := <-changed:
 				return v, nil
-			default:
-				return false, nil
+			case <-ctx.Done():
+				return false, ctx.Err()
 			}
 		}
 	})
-	time.Sleep(30 * time.Millisecond)
-	if isClosed(s.Done()) {
-		t.Fatal("stopped before the version changed")
+	for _, v := range []bool{false, false, true} { // (that it looks again says that it goes on)
+		select {
+		case changed <- v:
+		case <-s.Done():
+			t.Fatal("stopped before the version changed")
+		case <-time.After(30 * time.Second):
+			t.Fatal("the version is not looked at")
+		}
 	}
-	changed <- true
 	waitDone(t, s.Done(), "the version's stop")
 }
 

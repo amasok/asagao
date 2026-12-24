@@ -69,36 +69,27 @@ func TestAttackTimeoutKillsTermIgnoringGroup(t *testing.T) {
 func TestAttackCancelKillsTermIgnoringGroup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	body := "trap '' TERM\n(trap '' TERM; exec sleep 60) &\necho $! > " + pidFile + "\nwhile :; do sleep 1; done"
-	ctx, cancel := context.WithCancel(context.Background())
 	c := attackCmd([]string{script(t, body)}, time.Minute)
-	// Cancel once the grandchild exists, not after a fixed sleep (flaky under load).
-	go func() {
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			if b, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(b)) != "" {
-				break
-			}
-		}
-		cancel()
-	}()
-	_, err := c.Ask(ctx, "")
-	if !errors.Is(err, context.Canceled) {
+	if _, err := askCancelled(t, c, pidFile); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
 	mustBeGone(t, readPid(t, pidFile))
 }
 
-// A context that is already done starts nothing.
+// A context that is already done starts nothing: starting this command is an error of its own.
 func TestAttackCancelledBeforeStartRunsNothing(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "ran")
+	file := filepath.Join(t.TempDir(), "agent")
+	if err := os.WriteFile(file, []byte("#!/no/such/interpreter\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := attackCmd([]string{file}, time.Minute)
+	if _, err := c.Ask(context.Background(), "q"); err == nil || errors.Is(err, context.Canceled) {
+		t.Fatalf("started: %v", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := attackCmd([]string{script(t, "touch "+marker+"; echo hi")}, time.Minute).Ask(ctx, "q")
-	if !errors.Is(err, context.Canceled) {
+	if _, err := c.Ask(ctx, "q"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
-	}
-	time.Sleep(100 * time.Millisecond)
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("the command was run")
 	}
 }
 
@@ -127,6 +118,7 @@ func TestAttackOverflowStopsGroup(t *testing.T) {
 func TestAttackNormalEndWithGrandchildHoldingOutput(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	c := attackCmd([]string{script(t, "sleep 60 &\necho $! > "+pidFile+"\necho answer\nexit 0")}, time.Minute)
+	c.grace = 40 * time.Second // (what it would wait for the grandchild)
 	start := time.Now()
 	ans, err := c.Ask(context.Background(), "")
 	if err != nil {
@@ -135,7 +127,7 @@ func TestAttackNormalEndWithGrandchildHoldingOutput(t *testing.T) {
 	if strings.TrimSpace(ans.Text) != "answer" {
 		t.Fatalf("answer %q", ans.Text)
 	}
-	if d := time.Since(start); d > 400*time.Millisecond {
+	if d := time.Since(start); d > 20*time.Second {
 		t.Errorf("took %v: waited for the grandchild", d)
 	}
 	mustBeGone(t, readPid(t, pidFile))
@@ -184,8 +176,9 @@ func TestAttackLargeInput(t *testing.T) {
 	if err != nil || strings.TrimSpace(ans.Text) != strconv.Itoa(len(big)) {
 		t.Fatalf("read: %q (want %d) %v", ans.Text, len(big), err)
 	}
-	// It reads a little and goes on without reading the rest.
-	ans, err = attackCmd([]string{script(t, "head -c 10 >/dev/null; sleep 0.3; echo done")}, 20*time.Second).Ask(context.Background(), big)
+	// It reads a little and goes on without reading the rest (more than a pipe holds: the
+	// writer is held up until the command ends).
+	ans, err = attackCmd([]string{script(t, "head -c 10 >/dev/null; echo done")}, 20*time.Second).Ask(context.Background(), big)
 	if err != nil || strings.TrimSpace(ans.Text) != "done" {
 		t.Fatalf("partly read: %q %v", ans.Text, err)
 	}
@@ -231,40 +224,34 @@ func TestAttackEnvAllNames(t *testing.T) {
 }
 
 // The working folder is a new empty temporary folder, and it is gone afterwards (also
-// after a timeout).
+// after the command was stopped with a file in it).
 func TestAttackWorkDirIsEmptyAndRemoved(t *testing.T) {
-	for _, slow := range []bool{false, true} {
-		body := "pwd -P; ls -A | wc -l; touch leftover"
-		if slow {
-			body += "; sleep 30"
-		}
-		c := attackCmd([]string{script(t, body)}, 10*time.Second)
-		ctx := context.Background()
-		if slow {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, 800*time.Millisecond)
-			defer cancel()
-		}
-		ans, err := c.Ask(ctx, "")
-		if !slow && err != nil {
-			t.Fatal(err)
-		}
-		if slow && err == nil {
-			t.Fatal("no error for a stopped command")
-		}
-		if slow {
-			continue // the output is not returned for a stopped command: see below
-		}
-		lines := strings.Fields(ans.Text)
-		if len(lines) != 2 || lines[1] != "0" {
-			t.Fatalf("pwd and file count: %q", ans.Text)
-		}
-		if !strings.HasPrefix(filepath.Base(lines[0]), "asagao-ask-") {
-			t.Errorf("folder %q", lines[0])
-		}
-		if _, err := os.Stat(lines[0]); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("the folder is left: %v", err)
-		}
+	ans, err := attackCmd([]string{script(t, "pwd -P; ls -A | wc -l; touch leftover")}, 10*time.Second).Ask(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Fields(ans.Text)
+	if len(lines) != 2 || lines[1] != "0" {
+		t.Fatalf("pwd and file count: %q", ans.Text)
+	}
+	if !strings.HasPrefix(filepath.Base(lines[0]), "asagao-ask-") {
+		t.Errorf("folder %q", lines[0])
+	}
+	if _, err := os.Stat(lines[0]); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the folder is left: %v", err)
+	}
+
+	file := filepath.Join(t.TempDir(), "folder")
+	c := attackCmd([]string{script(t, "touch leftover; pwd -P > "+file+"; sleep 30")}, time.Minute)
+	if _, err := askCancelled(t, c, file); err == nil {
+		t.Fatal("no error for a stopped command")
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(strings.TrimSpace(string(b))); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the folder of the stopped command is left: %v", err)
 	}
 }
 

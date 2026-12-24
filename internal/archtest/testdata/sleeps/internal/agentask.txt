@@ -1,4 +1,0 @@
-2 command_attack_test.go
-1 command_unix_test.go
-3 folder_attack_unix_test.go
-3 folder_test.go

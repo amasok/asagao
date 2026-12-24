@@ -359,17 +359,17 @@ func TestChromeHostAttackWhileWritten(t *testing.T) {
 	var first struct{ Rev string }
 	h.data("poll", "{}", &first)
 
-	stop := make(chan struct{})
+	// each question lets one more write go: they run at the same time
+	turns := make(chan struct{})
 	var wg sync.WaitGroup
 	written := 0
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for {
-			select {
-			case <-stop:
-				return
-			default:
+		failed := false
+		for range turns {
+			if failed {
+				continue
 			}
 			g, err := me.CreateTask(ctx, desk.NewTask{ProjectGID: k.project, Name: "増える"})
 			if err == nil {
@@ -377,20 +377,21 @@ func TestChromeHostAttackWhileWritten(t *testing.T) {
 			}
 			if err != nil {
 				t.Error(err)
-				return
+				failed = true
+				continue
 			}
 			written++
-			time.Sleep(2 * time.Millisecond)
 		}
 	}()
 	for range 15 {
 		for _, m := range k.messages() {
+			turns <- struct{}{}
 			if got := string(h.askWith(m.cmd, m.args)); !strings.Contains(got[:40], `"ok":true`) {
 				t.Errorf("%s: %.300s", m.cmd, got)
 			}
 		}
 	}
-	close(stop)
+	close(turns)
 	wg.Wait()
 
 	var last struct{ Rev string }
