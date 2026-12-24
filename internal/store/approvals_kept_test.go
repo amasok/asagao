@@ -229,6 +229,56 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 	}
 }
 
+// A link an approval adds, which the user then takes off and adds again, is the approval's
+// alone again: the user's two changes cancel each other, and nothing of theirs is queued.
+// So it goes with the approval, as Asana never has it (Issue #407 の 5).
+func TestLinkAddedAgainGoesWithItsApproval(t *testing.T) {
+	type write = func(s *Store, ctx context.Context, add bool) error
+	for _, c := range []struct {
+		name, count string
+		set         write
+	}{
+		{"tag", "SELECT count(*) FROM task_tags WHERE task_gid = 't1' AND tag_gid = 'g3'", func(s *Store, ctx context.Context, add bool) error {
+			if !add {
+				return s.RemoveTagLocal(ctx, "t1", "g3", testNow)
+			}
+			_, err := s.AddTagLocal(ctx, "t1", "g3", "", testNow)
+			return err
+		}},
+		{"follower", "SELECT count(*) FROM task_followers WHERE task_gid = 't1' AND user_gid = 'u4'", func(s *Store, ctx context.Context, add bool) error {
+			return s.SetFollowerLocal(ctx, "t1", "u4", add, testNow)
+		}},
+		{"project", "SELECT count(*) FROM task_memberships WHERE task_gid = 't1' AND project_gid = 'p5'", func(s *Store, ctx context.Context, add bool) error {
+			return s.SetProjectLocal(ctx, "t1", "p5", "", add, testNow)
+		}},
+		{"dependency", "SELECT count(*) FROM task_dependencies WHERE task_gid = 't1' AND dependency_gid = 't7'", func(s *Store, ctx context.Context, add bool) error {
+			return s.SetDependencyLocal(ctx, "t1", "t7", add, testNow)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := revertStore(t)
+			ctx, user := asBatch(testApprovalID, "理由"), asTUI(context.Background())
+			must(t, c.set(s, ctx, true))
+			oneEntry(t, s, ctx)
+			must(t, c.set(s, user, false))
+			must(t, c.set(s, user, true))
+			if got := cacheStr(t, s, c.count); got != "1" {
+				t.Errorf("added again: %s", got)
+			}
+			if h := humanOps(t, s); len(h) != 0 {
+				t.Errorf("the user's = %+v", h)
+			}
+			discard(t, s)
+			if got := cacheStr(t, s, c.count); got != "0" {
+				t.Errorf("discarded: %s", got)
+			}
+			if ops := allOps(t, s); len(ops) != 0 {
+				t.Errorf("left = %+v", ops)
+			}
+		})
+	}
+}
+
 // What is kept is of the local display: an entry a person changed has the base, and so the
 // fingerprint, it would have without it.
 func TestKeptIsNotInTheEntry(t *testing.T) {
