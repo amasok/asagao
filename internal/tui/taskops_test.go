@@ -18,7 +18,7 @@ func TestDeleteTaskAsksFirst(t *testing.T) {
 	}
 	gid, name := sel.GID, sel.Name
 	h.key("d")
-	if p := h.m.picker; p == nil || p.kind != pickDeleteTask || !strings.Contains(p.title, name) {
+	if !h.choosing("やめる", "削除する") || !strings.Contains(h.m.picker.title, name) {
 		t.Fatalf("no confirmation:\n%s", h.screen())
 	}
 	h.key("enter") // やめる

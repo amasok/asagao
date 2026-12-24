@@ -470,9 +470,7 @@ func (m *Model) updateLocalLink(msg tea.Msg) (tea.Cmd, bool) {
 		case msg.listed:
 			m.confirmUnlink(msg.task, msg.project, msg.name)
 		default: // an Asana subtask: Asana's delete, said so
-			m.picker = newConfirm(m.lang, pickDeleteTask, m.deleteQuestion(msg.task, msg.plan), []string{tDelAsanaSubtask.In(m.lang)},
-				pickerItem{label: tPickDelete.In(m.lang), value: msg.task.GID})
-			m.picker.task = msg.task
+			m.askDeleteTask(msg.task, msg.plan, []string{tDelAsanaSubtask.In(m.lang)})
 		}
 		return nil, true
 	}

@@ -131,7 +131,7 @@ func TestTemplatesFromTheMenu(t *testing.T) {
 		}
 	}
 	h.do("task_from_template")
-	if p := h.m.picker; p == nil || p.kind != pickTaskTemplate || len(p.items) != 1 || p.items[0].label != "週次レビュー" {
+	if !h.choosing("週次レビュー") {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.key("enter")
@@ -143,7 +143,7 @@ func TestTemplatesFromTheMenu(t *testing.T) {
 	}
 
 	h.do("project_from_template")
-	if p := h.m.picker; p == nil || p.kind != pickProjectTemplate || !strings.Contains(p.items[0].hint, "今日") {
+	if !h.choosing("新居テンプレ") || !strings.Contains(h.m.picker.items[0].hint, "今日") {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.key("enter")

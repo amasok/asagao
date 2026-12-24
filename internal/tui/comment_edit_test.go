@@ -90,7 +90,7 @@ func TestRewriteAndDeleteMyComment(t *testing.T) {
 	// delete, but cancel at the confirmation
 	h.cursorTo(itemComment)
 	h.key("j", "d")
-	if h.m.picker == nil || h.m.picker.kind != pickConfirmDel || !strings.Contains(h.screen(), "取り消せません") {
+	if !h.choosing("やめる", "削除する") || !strings.Contains(h.screen(), "取り消せません") {
 		t.Fatalf("no confirmation:\n%s", h.screen())
 	}
 	h.key("enter") // やめる

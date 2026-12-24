@@ -93,6 +93,11 @@ func (h *harness) detailOf(g string) readmodel.TaskDetail {
 	return *d
 }
 
+// choosing reports whether the chooser open has these items, by their labels, and no other.
+func (h *harness) choosing(labels ...string) bool {
+	return h.m.picker != nil && slices.EqualFunc(h.m.picker.items, labels, func(it pickerItem, label string) bool { return it.label == label })
+}
+
 // chooseItem chooses the i-th item of the chooser open, as enter does.
 func chooseItem(m *Model, i int) {
 	m.picker.cursor = i
@@ -381,6 +386,11 @@ func TestPickerSnapshot(t *testing.T) {
 						t.Fatalf("nothing opened (%s)", r.m.status)
 					}
 					n = len(r.m.picker.items)
+					for _, it := range r.m.picker.items {
+						if it.act == nil && it.label != tPickCancel.In(l) {
+							t.Errorf("choosing %q does nothing", it.label)
+						}
+					}
 					fmt.Fprintf(&out, "== %s (%v)\n%s", c.name, l, r.look())
 				}
 				for at := range n {

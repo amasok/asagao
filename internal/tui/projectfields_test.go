@@ -135,7 +135,7 @@ func TestProjectFieldsToggle(t *testing.T) {
 		t.Fatalf("picker after add = %+v", h.m.picker)
 	}
 	h.pickLabel("優先度")
-	if h.m.picker.kind != pickRemoveField {
+	if !h.choosing("やめる", "外す") {
 		t.Fatalf("no confirmation: %+v", h.m.picker)
 	}
 	h.pickLabel("やめる")

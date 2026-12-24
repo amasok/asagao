@@ -125,50 +125,47 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 	m.picker = p
 }
 
-// handleTimePicker runs the choice made in the pickers of this file.
-func (m *Model) handleTimePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	switch p.kind {
-	case pickTimeEntries:
-		if item.value == "+" {
-			m.openPrompt(promptTimeAdd)
-			return m.prompt.input.Focus(), true
-		}
-		l := m.lang
-		m.picker = &picker{kind: pickTimeAction, title: tTimeEntryTitle.F(l, strings.TrimSpace(item.label)), task: p.task,
-			items: []pickerItem{
-				{label: tTimeEdit.In(l), value: "edit\x00" + item.value},
-				{label: tItemDeleteDots.In(l), value: "delete\x00" + item.value},
-				{label: tTimeBack.In(l), value: "back"},
-			}}
-		return nil, true
-	case pickTimeAction:
-		action, gid, _ := strings.Cut(item.value, "\x00")
-		switch action {
-		case "edit":
-			e, err := m.timeTracking(m.deps.Now()).Entry(m.ctx, gid)
-			if err != nil {
-				m.status = errText(m.lang, err)
-				return nil, true
-			}
-			m.openPrompt(promptTimeEdit)
-			m.prompt.timeEntry = gid
-			m.prompt.input.SetValue(e.Duration + " " + e.EnteredOn)
-			m.prompt.input.CursorEnd()
-			return m.prompt.input.Focus(), true
-		case "delete":
-			m.picker = newConfirm(m.lang, pickTimeDelete, tTimeDeleteAsk.In(m.lang), nil, pickerItem{label: tPickDelete.In(m.lang), value: gid})
-			m.picker.task = p.task
-			return nil, true
-		}
-		return m.loadTimeEntries(p.task, false), true // 戻る
-	case pickTimeDelete:
-		if item.value == "" { // やめる
-			return m.loadTimeEntries(p.task, false), true
-		}
-		tracking, task, gid := m.timeTracking(m.deps.Now()), p.task, item.value
-		return m.timeWrite(task, func() error { return tracking.Delete(m.ctx, gid) }, tTimeDeleted.In(m.lang)), true
+// timeEntryChosen offers what can be done with the entry chosen in pickTimeEntries, or
+// asks for a new one.
+func (m *Model) timeEntryChosen(p *picker, item pickerItem) tea.Cmd {
+	if item.value == "+" {
+		m.openPrompt(promptTimeAdd)
+		return m.prompt.input.Focus()
 	}
-	return nil, false
+	l, task, gid := m.lang, p.task, item.value
+	m.picker = &picker{title: tTimeEntryTitle.F(l, strings.TrimSpace(item.label)), items: []pickerItem{
+		{label: tTimeEdit.In(l), act: func(m *Model) tea.Cmd { return m.startTimeEdit(gid) }},
+		{label: tItemDeleteDots.In(l), act: func(m *Model) tea.Cmd { m.confirmDeleteTime(task, gid); return nil }},
+		{label: tTimeBack.In(l), act: func(m *Model) tea.Cmd { return m.loadTimeEntries(task, false) }},
+	}}
+	return nil
+}
+
+// startTimeEdit asks for the time and the day of entry gid.
+func (m *Model) startTimeEdit(gid string) tea.Cmd {
+	e, err := m.timeTracking(m.deps.Now()).Entry(m.ctx, gid)
+	if err != nil {
+		m.status = errText(m.lang, err)
+		return nil
+	}
+	m.openPrompt(promptTimeEdit)
+	m.prompt.timeEntry = gid
+	m.prompt.input.SetValue(e.Duration + " " + e.EnteredOn)
+	m.prompt.input.CursorEnd()
+	return m.prompt.input.Focus()
+}
+
+// confirmDeleteTime asks before deleting entry gid of the task; either answer shows the
+// entries again.
+func (m *Model) confirmDeleteTime(task readmodel.TaskSummary, gid string) {
+	m.picker = newConfirm(m.lang, pickActs, tTimeDeleteAsk.In(m.lang), nil,
+		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTime(task, gid) }})
+	m.picker.items[0].act = func(m *Model) tea.Cmd { return m.loadTimeEntries(task, false) }
+}
+
+func (m *Model) deleteTime(task readmodel.TaskSummary, gid string) tea.Cmd {
+	tracking := m.timeTracking(m.deps.Now())
+	return m.timeWrite(task, func() error { return tracking.Delete(m.ctx, gid) }, tTimeDeleted.In(m.lang))
 }
 
 // submitTime records (promptTimeAdd) or changes (promptTimeEdit) an entry from what was

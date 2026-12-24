@@ -35,7 +35,7 @@ func typeRunes(h *harness, s string) {
 func TestPickerSearchAttackEmptyQuery(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.picker = numberedPicker(pickReset, 5)
+	h.m.picker = numberedPicker(pickActs, 5)
 	h.m.picker.cursor = 3
 	h.key("/", "enter")
 	p := h.m.picker

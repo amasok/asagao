@@ -398,7 +398,7 @@ func TestListZoomKeys(t *testing.T) {
 	if h.m.listZoom {
 		t.Fatal("Z bound to delete_task zoomed the list")
 	}
-	if h.m.picker == nil || h.m.picker.kind != pickDeleteTask {
+	if !h.choosing("やめる", "削除する") {
 		t.Errorf("Z did not ask to delete:\n%s", h.screen())
 	}
 	h.key("esc")

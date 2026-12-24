@@ -131,7 +131,7 @@ var viewFields = map[string]string{
 	"cal":             "day month tasks",
 	"cardFieldsState": "cardFields cardFieldsGen cardFieldsKnown cardFieldsLocal cardFieldsProject",
 	"chatList":        "all asks cursor err items nAll nTarget query target top",
-	"choosing":        "newProjectName sectionProject tag tags timeTask", // (with the picker or the prompt open)
+	"choosing":        "sectionProject tag timeTask", // (with the picker or the prompt open)
 	"deps": `Accent Agent App Audit AuthScopes BackupDir CacheDir ConfigFile CopyText DeskPoll InlineImages
 		KeyBindings Keymap Lane Lang LastInput Now OpenLoopback OpenURL PrepareApprovalKey Remote RemoteNotice
 		RemoteSession RunEditor Searches Start SyncInterval Theme ViewImages Views WebApproval

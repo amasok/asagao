@@ -28,7 +28,8 @@ type place struct {
 	overlay              overlayKind
 	act, step            int
 	picker               pickerKind
-	pickerOf             string // the task or the project of the chooser open
+	pickerOf             string  // the task or the project of the chooser open
+	chooser              *picker // the chooser itself, when its kind says nothing (pickActs)
 	picking              bool
 	prompt               promptKind
 	bulkAsk, askWin, out bool
@@ -49,6 +50,9 @@ func (m *Model) here() place {
 	}
 	if k := m.picker; k != nil {
 		p.picking, p.picker, p.pickerOf = true, k.kind, k.task.GID+k.project
+		if k.kind == pickActs {
+			p.chooser = k
+		}
 	}
 	switch {
 	case m.act != nil || m.picker != nil: // (about what they were opened on, whatever the cursor is on)

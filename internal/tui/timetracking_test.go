@@ -90,7 +90,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 
 	// The new entry (newest day) is first: change it.
 	h.key("j", "enter")
-	if h.m.picker == nil || h.m.picker.kind != pickTimeAction {
+	if !h.choosing("時間・日を直す…", "削除する…", "戻る") {
 		t.Fatalf("no actions:\n%s", h.screen())
 	}
 	h.key("enter") // 時間・日を直す…
@@ -105,7 +105,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 
 	// Delete asks first; "やめる" keeps it.
 	h.key("j", "enter", "j", "enter")
-	if h.m.picker == nil || h.m.picker.kind != pickTimeDelete {
+	if !h.choosing("やめる", "削除する") {
 		t.Fatalf("no confirmation:\n%s", h.screen())
 	}
 	h.key("enter") // やめる

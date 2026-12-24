@@ -280,10 +280,9 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		items := make([]pickerItem, 0, len(msg.teams))
 		for _, t := range msg.teams {
-			items = append(items, pickerItem{label: t.Name, value: t.GID})
+			items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
 		}
-		m.choosing.newProjectName = msg.name
-		m.picker = &picker{kind: pickTeam, title: tTeamChoice.F(m.lang, msg.name), items: items}
+		m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items}
 		return nil, true
 	}
 	return nil, false

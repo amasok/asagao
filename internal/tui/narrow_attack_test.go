@@ -356,24 +356,25 @@ func TestNarrowAttackSavedRowsKinds(t *testing.T) {
 	}
 }
 
-// Deleting a tag takes it off by gid only; cancelling or another tag leaves the filter.
+// Deleting a tag takes it off by gid only; cancelling leaves the filter.
 func TestNarrowAttackDeleteTagByGID(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g1", name: "買い物"}, {gid: "g2", name: "手続き系"}}
-	h.m.choosing.tag = readmodel.TagCount{GID: "g2", Name: "買い物"}                   // the name of the other one
-	h.m.handleSectionTagPicker(&picker{kind: pickDeleteTag}, pickerItem{value: ""}) // やめる
-	h.m.handleSectionTagPicker(&picker{kind: pickDeleteTag}, pickerItem{value: "g1"})
+	named := readmodel.TagCount{GID: "g2", Name: "買い物"} // the name of the other one
+	h.m.confirmDeleteTag(named)
+	chooseItem(h.m, 0) // やめる
 	if len(h.m.list.tagFilters) != 2 {
 		t.Fatalf("left without a delete: %v", h.m.list.tagFilters)
 	}
-	h.m.handleSectionTagPicker(&picker{kind: pickDeleteTag}, pickerItem{value: "g2"})
+	h.m.confirmDeleteTag(named)
+	chooseItem(h.m, 1)
 	if !reflect.DeepEqual(h.m.list.tagFilters, []namedGID{{gid: "g1", name: "買い物"}}) {
 		t.Fatalf("%v", h.m.list.tagFilters)
 	}
 	// not in the filter: nothing added
-	h.m.choosing.tag = readmodel.TagCount{GID: "g9"}
-	h.m.handleSectionTagPicker(&picker{kind: pickDeleteTag}, pickerItem{value: "g9"})
+	h.m.confirmDeleteTag(readmodel.TagCount{GID: "g9"})
+	chooseItem(h.m, 1)
 	if len(h.m.list.tagFilters) != 1 {
 		t.Fatalf("a tag not in the filter was added: %v", h.m.list.tagFilters)
 	}

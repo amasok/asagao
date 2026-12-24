@@ -180,21 +180,18 @@ func (m *Model) setParent(t readmodel.TaskSummary, parent, parentName string) te
 	}
 }
 
-// handleTaskOpPicker handles a choice in this file's pickers.
-func (m *Model) handleTaskOpPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	switch p.kind {
-	case pickDeleteTask:
-		if item.value == "" {
-			return nil, true // やめる
-		}
-		return m.deleteTask(item.value), true
-	case pickParent:
-		if item.value == "\x00none" {
-			return m.setParent(p.task, "", ""), true
-		}
-		return m.setParent(p.task, item.value, item.label), true
+// parentChosen makes the item chosen in pickParent the parent of the task.
+func (m *Model) parentChosen(p *picker, item pickerItem) tea.Cmd {
+	if item.value == "\x00none" {
+		return m.setParent(p.task, "", "")
 	}
-	return nil, false
+	return m.setParent(p.task, item.value, item.label)
+}
+
+// askDeleteTask asks before deleting t in Asana; body says more above the answers.
+func (m *Model) askDeleteTask(t readmodel.TaskSummary, plan readmodel.DeletePlan, body []string) {
+	m.picker = newConfirm(m.lang, pickActs, m.deleteQuestion(t, plan), body,
+		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTask(t.GID) }})
 }
 
 // updateTaskOps handles the messages of this file.
@@ -205,8 +202,7 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		m.picker = newConfirm(m.lang, pickDeleteTask, m.deleteQuestion(msg.task, msg.plan), nil, pickerItem{label: tPickDelete.In(m.lang), value: msg.task.GID})
-		m.picker.task = msg.task
+		m.askDeleteTask(msg.task, msg.plan, nil)
 		return nil, true
 	case taskDeletedMsg:
 		if msg.err != nil {

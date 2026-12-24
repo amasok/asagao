@@ -35,7 +35,7 @@ func TestResetAsksWithUnsentCount(t *testing.T) {
 	_ = st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ローカル"}, testNow)
 
 	h.run(h.m.startReset())
-	if h.m.picker == nil || h.m.picker.kind != pickReset || !strings.Contains(h.m.picker.title, "2 件") ||
+	if !h.choosing("やめる", "未送信の 2 件ごと初期化する") || !strings.Contains(h.m.picker.title, "2 件") ||
 		!strings.Contains(h.m.picker.title, "破棄した変更の一覧（!）") {
 		t.Fatalf("confirmation = %+v", h.m.picker)
 	}

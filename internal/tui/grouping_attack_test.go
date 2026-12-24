@@ -171,7 +171,7 @@ func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
 				if h.m.prompt.mode == promptRenameSection {
 					t.Fatalf("%s board=%v: %s opened the rename prompt", by, board, k)
 				}
-				if h.m.picker != nil && h.m.picker.kind == pickDeleteSection {
+				if h.m.picker != nil {
 					t.Fatalf("%s board=%v: %s offered to delete a section", by, board, k)
 				}
 			}
