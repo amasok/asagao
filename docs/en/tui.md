@@ -104,7 +104,7 @@ Without `--lane` and `--to`, it is chosen among the TUIs without a lane, in this
 
 The TUI usually moves there at once, and the bottom line says "Opened from outside: …". In these cases it does not move but **only holds** the place, with `↪ a place to open arrived (ctrl+o)` on the right of the bottom line (`↪ (ctrl+o)` or `↪` when it is narrow):
 
-- Something is being written: an input on the bottom line (a comment, a name, a due date and so on), the search, a chooser, a y/n question, an editor, an approval being sent, the passkeys' screen, the screen of a question to the agent, the draft of an approval's change, tasks marked or approvals chosen
+- Something is being written: an input on the bottom line (a comment, a name, a due date and so on), the search, a chooser, a y/n question, an editor, an approval being sent, the passkeys' screen, the screen of a question to the agent (and the list of conversations opened from it, while an answer that could not be saved or a question that could not be asked is left there), the draft of an approval's change, tasks marked or approvals chosen
 - Within 2 seconds of the last key (a key being typed does not act on the screen that replaced the one it was meant for)
 - `--approval` while the list of the approvals or an approval's screen is open
 - A second one within a second of moving

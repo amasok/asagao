@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go/ast"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -771,23 +772,46 @@ func TestQuitMarksOffTheScreen(t *testing.T) {
 	}
 }
 
-// A conversation asagao open moved away from (from the list opened over it) is not gone back
-// to: what it could not keep does not hold the end for ever.
+// A conversation under the list opened from it: asagao open moves away when all of it is
+// kept, and nothing holds the end after. What only the screen has is not dropped: the place
+// is only held, the help over the list or not (Issue #373).
 func TestQuitAfterMovingFromAConversation(t *testing.T) {
 	t.Parallel()
-	h, _ := talkJa(t, 160, 40)
-	h.openTalk()
-	h.m.askView.turns = append(h.m.askView.turns, askTurn{question: "q", err: errors.New("x")})
-	h.key("tab")
-	if !h.m.showing(overlayChatList) || !h.m.unsaved() {
-		t.Fatalf("not the list over it: overlay %v", h.m.overlay)
-	}
-	h.m.deps.Now = func() time.Time { return boardNow.Add(time.Hour) }
-	if got := h.arrive(cliOpen(StartAt{Task: "top"})); got != OpenOpened {
-		t.Fatalf("answer %q", got)
-	}
-	if h.m.unsaved() {
-		t.Error("a screen nobody can go back to is held")
+	for _, help := range []bool{false, true} {
+		for _, unkept := range []bool{false, true} {
+			h, _ := talkJa(t, 160, 40)
+			h.openTalk()
+			if unkept {
+				h.m.askView.turns = append(h.m.askView.turns, askTurn{question: "q", notKept: errors.New("x")})
+			}
+			turns := len(h.m.askView.turns)
+			h.key("tab")
+			if !h.m.showing(overlayChatList) || h.m.unsaved() != unkept {
+				t.Fatalf("not the list over it: overlay %v", h.m.overlay)
+			}
+			if help {
+				h.key("?")
+			}
+			over := h.m.overlay
+			h.m.deps.Now = func() time.Time { return boardNow.Add(time.Hour) }
+			got := h.arrive(cliOpen(StartAt{Task: "top"}))
+			if !unkept {
+				if got != OpenOpened || h.m.overlay != overlayNone || h.m.unsaved() {
+					t.Errorf("help %v, all kept: answer %q, overlay %v, unsaved %v", help, got, h.m.overlay, h.m.unsaved())
+				}
+				continue
+			}
+			if got != OpenHeld || h.m.overlay != over || h.m.arrive.held == nil || !strings.Contains(h.footer(), "↪") {
+				t.Errorf("help %v, not kept: answer %q, overlay %v, footer %q", help, got, h.m.overlay, h.footer())
+			}
+			if help {
+				h.key("esc")
+			}
+			h.key("esc")
+			if !h.m.showing(overlayAsk) || len(h.m.askView.turns) != turns {
+				t.Errorf("help %v: not back on the conversation: overlay %v, %d turns", help, h.m.overlay, len(h.m.askView.turns))
+			}
+		}
 	}
 }
 
