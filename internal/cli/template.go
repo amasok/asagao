@@ -139,7 +139,7 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 				return err
 			}
 			if a.dryRun {
-				if err := task.CheckNameLen(name); err != nil {
+				if err := task.CheckNameLen(name); err != nil && name != args[1] { // (the template's own is taken)
 					return err
 				}
 				return a.dryRunPlan(cmd, plannedChange{Kind: "instantiate_task",
@@ -199,7 +199,7 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 				}
 			}
 			if a.dryRun {
-				if err := task.CheckNameLen(in.Name); err != nil {
+				if err := task.CheckNameLen(in.Name); err != nil && in.Name != args[0] { // (the template's own is taken)
 					return err
 				}
 				return a.dryRunPlan(cmd, plannedChange{Kind: "instantiate_project",

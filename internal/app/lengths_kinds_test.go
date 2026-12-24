@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/richtext"
 )
 
 // Every text and name that is sent to Asana has a limit (Issues #385, #393). The fields
@@ -270,6 +271,69 @@ func TestLongAsanaValuesGivenAgain(t *testing.T) {
 	if _, err := e.uc.Briefs(e.clock).SaveHere(e.ctx, "p9", app.BriefInput{Markdown: &other}); !errors.Is(err, task.ErrTooLong) {
 		t.Errorf("another long brief: %.200v", err)
 	}
+}
+
+// Asana writes the same content otherwise than we do: what it is edited as, given again, is
+// still the same, and one character more is not.
+func TestLongRichTextGivenAgain(t *testing.T) {
+	ref := func(g string) *asana.Ref { return &asana.Ref{GID: g} }
+	for name, start := range map[string]string{
+		"a mention":   `<a data-asana-gid="123" data-asana-type="user" href="https://app.asana.com/0/123">@Ken</a> `,
+		"quotes":      `it's "x" &quot;y&quot; `,
+		"line breaks": "<ul>\n<li>a</li>\n</ul>\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newDeskEnv(t)
+			html := "<body>" + start + longText + "\n</body>"
+			e.must(e.st.UpsertProjects(e.ctx, "w1", []asana.Project{{GID: "p9", Name: "P", Notes: longText, HTMLNotes: html, Members: []asana.Ref{{GID: "me"}}}}, "me"))
+			e.must(e.st.UpsertTasks(e.ctx, []asana.Task{{GID: "t9", Name: "x", Notes: longText, HTMLNotes: html, Workspace: ref("w1"),
+				Memberships: []asana.Membership{{Project: ref("p9")}}}}))
+			e.must(e.st.ReplaceStories(e.ctx, "t9", []asana.Story{{GID: "c9", Type: "comment", Text: longText, HTMLText: html, CreatedBy: ref("me")}}, e.now))
+			writes := map[string]func(md string) error{
+				"task": func(md string) error {
+					_, err := e.tasks().ResolveUpdateFor(e.ctx, "t9", app.UpdateTaskInput{Notes: &md})
+					return err
+				},
+				"project": func(md string) error {
+					_, err := e.projects().UpdateHere(e.ctx, "p9", app.ProjectUpdate{Notes: &md})
+					return err
+				},
+				"comment, planned": func(md string) error {
+					_, err := e.comments().Plan(e.ctx, app.CommentOp{Op: app.CommentOpEdit, GID: "c9", MD: md})
+					return err
+				},
+				"comment": func(md string) error {
+					_, err := e.comments().Edit(e.ctx, "c9", md)
+					return err
+				},
+			}
+			md := richtext.ToEditableMarkdown(html)
+			for what, write := range writes {
+				if err := write(md + "い"); !errors.Is(err, task.ErrTooLong) {
+					t.Errorf("%s, another: %.200v", what, err)
+				}
+				if err := write(md); err != nil {
+					t.Errorf("%s, the same: %.200v", what, err)
+				}
+			}
+		})
+	}
+}
+
+// A batch that changes a long name of Asana's and gives it back writes nothing: the second
+// write would be refused after the first.
+func TestBatchLongNameGivenBack(t *testing.T) {
+	e := newDeskEnv(t)
+	e.must(e.st.UpsertTasks(e.ctx, []asana.Task{{GID: "t9", Name: longName, Workspace: &asana.Ref{GID: "w1"},
+		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}))
+	_, err := e.uc.Batch(e.clock, nil).Run(e.ctx, app.BatchInput{Writes: []app.BatchWrite{
+		w("update_task", "", map[string]any{"gid": "t9", "name": "短く"}),
+		w("update_task", "", map[string]any{"gid": "t9", "name": longName}),
+	}})
+	if !errors.Is(err, task.ErrTooLong) {
+		t.Errorf("err = %.200v", err)
+	}
+	e.noOutbox()
 }
 
 // A copy is named after the original within the limit: the original's name is what is cut.

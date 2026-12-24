@@ -24,18 +24,20 @@ var conversions = []string{"TaskNotes", "Comment", "StatusUpdate", "ProjectBrief
 // uncheckedConversions are the uses outside lengths.go, "file: function: name", and why
 // each needs no check there.
 var uncheckedConversions = map[string]string{
-	"comment_footer.go: footedComment: Comment":       "what commentToAsana calls once it has checked",
-	"comment_footer.go: withoutFooter: Comment":       "only read, to find the footer",
-	"comments_confirm.go: planDesk: Comment":          "the comment there is now, to show",
-	"warnwords.go: notesWarnTexts: TaskNotes":         "only read, for the words to warn about",
-	"warnwords.go: commentWarnText: Comment":          "only read, for the words to warn about",
-	"desk_thread_send.go: SendComment: footedComment": "a local comment: checked when it was written (domain/desk)",
-	"desk_thread_send.go: SendComment: Comment":       "a local comment: checked when it was written (domain/desk)",
-	"desk_send.go: sendToAsana: TaskNotes":            "a local task's: checked when it was written (domain/desk)",
-	"desk_send.go: SendProject: TaskNotes":            "a local task's: checked when it was written (domain/desk)",
-	"desk_send.go: sentComment: footedComment":        "a local comment: checked when it was written (domain/desk)",
-	"desk_send.go: sentComment: Comment":              "a local comment: checked when it was written (domain/desk)",
-	"ask_tree.go: askNotes: TaskNotes":                "Query.TaskNotes, a read",
+	"comment_footer.go: footedComment: Comment":         "what commentToAsana calls once it has checked",
+	"comment_footer.go: footedComment: Comment (use 2)": "the same, with a footer",
+	"desk_send.go: sentComment: Comment (use 2)":        "a local comment, when its footer cannot be added",
+	"comment_footer.go: withoutFooter: Comment":         "only read, to find the footer",
+	"comments_confirm.go: planDesk: Comment":            "the comment there is now, to show",
+	"warnwords.go: notesWarnTexts: TaskNotes":           "only read, for the words to warn about",
+	"warnwords.go: commentWarnText: Comment":            "only read, for the words to warn about",
+	"desk_thread_send.go: SendComment: footedComment":   "a local comment: checked when it was written (domain/desk)",
+	"desk_thread_send.go: SendComment: Comment":         "a local comment: checked when it was written (domain/desk)",
+	"desk_send.go: sendToAsana: TaskNotes":              "a local task's: checked when it was written (domain/desk)",
+	"desk_send.go: SendProject: TaskNotes":              "a local task's: checked when it was written (domain/desk)",
+	"desk_send.go: sentComment: footedComment":          "a local comment: checked when it was written (domain/desk)",
+	"desk_send.go: sentComment: Comment":                "a local comment: checked when it was written (domain/desk)",
+	"ask_tree.go: askNotes: TaskNotes":                  "Query.TaskNotes, a read",
 }
 
 func TestAsanaTextsAreChecked(t *testing.T) {
@@ -105,7 +107,11 @@ func conversionsIn(fset *token.FileSet, file string, f *ast.File) map[string]tok
 				id, _ = n.Fun.(*ast.Ident)
 			}
 			if id != nil && slices.Contains(conversions, id.Name) {
-				out[file+": "+in+": "+id.Name] = fset.Position(id.Pos())
+				k := file + ": " + in + ": " + id.Name
+				for n := 2; out[k].Line > 0; n++ { // (each use needs its own reason)
+					k = fmt.Sprintf("%s: %s: %s (use %d)", file, in, id.Name, n)
+				}
+				out[k] = fset.Position(id.Pos())
 			}
 			return true
 		})
@@ -117,7 +123,7 @@ func TestConversionsAreFound(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "x.go", `package app
 func a() { h, p := s.Text.TaskNotes(md) }
-func b() { f := s.Text.Comment; g(footedComment(x)) }
+func b() { f := s.Text.Comment; g(footedComment(x)); s.Text.Comment(y) }
 var c = x.StatusUpdate
 func d() { _ = readmodel.Made{Comment: x} }
 `, parser.SkipObjectResolution)
@@ -125,7 +131,7 @@ func d() { _ = readmodel.Made{Comment: x} }
 		t.Fatal(err)
 	}
 	got := slices.Sorted(maps.Keys(conversionsIn(fset, "x.go", f)))
-	want := []string{"x.go: (no function): StatusUpdate", "x.go: a: TaskNotes", "x.go: b: Comment", "x.go: b: footedComment"}
+	want := []string{"x.go: (no function): StatusUpdate", "x.go: a: TaskNotes", "x.go: b: Comment", "x.go: b: Comment (use 2)", "x.go: b: footedComment"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

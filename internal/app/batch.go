@@ -316,6 +316,8 @@ type vfield struct {
 // vtask is what the checks know of a task, as the writes before would leave it.
 type vtask struct {
 	ws, subtype, parent, due, start string
+	// renamed, renoted: a write of the batch gives it a name, a description
+	renamed, renoted bool
 }
 
 // batchCheck reads and checks a batch's writes before any is written.
@@ -945,6 +947,24 @@ func (c *batchCheck) update(s *checkedStep) error {
 	}
 	if a.Name != nil && strings.TrimSpace(*a.Name) == "" { // (the lengths: ResolveUpdate, below)
 		return i18n.Errorf(tBatchNeed, "name")
+	}
+	// What a write before changes is no longer what the cache has: a long value that comes
+	// back to it would be refused once the writes before are made.
+	if a.Name != nil {
+		if t.renamed {
+			if err := task.CheckNameLen(*a.Name); err != nil {
+				return err
+			}
+		}
+		t.renamed = true
+	}
+	if a.Notes != nil {
+		if t.renoted {
+			if err := task.CheckNotesLen(*a.Notes); err != nil {
+				return err
+			}
+		}
+		t.renoted = true
 	}
 	for _, d := range []struct {
 		arg string

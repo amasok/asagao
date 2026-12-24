@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -29,9 +30,39 @@ func (w written) is(html, plain string) bool {
 	return w.html == html || w.html == "" && w.plain == plain
 }
 
+// editableText gives Asana's rich text back as the Markdown it is edited as
+// (richtext.Converter has it).
+type editableText interface {
+	EditableMarkdown(html string) string
+}
+
+// same reports whether md, which convert makes html and plain, says what w does. Asana
+// writes the same content otherwise than we do (what a mention or a link holds, quotes, line
+// breaks), so what w is edited as is converted too, and the two compared.
+func (w written) same(t RichText, md, html, plain string, convert func(md string) (html, plain string, err error)) bool {
+	if w.is(html, plain) {
+		return true
+	}
+	et, ok := t.(editableText)
+	if !ok || w.html == "" {
+		return false
+	}
+	was := strings.TrimSpace(et.EditableMarkdown(w.html))
+	if md = strings.TrimSpace(md); md == was {
+		return true
+	}
+	wasHTML, _, err := convert(was)
+	if err != nil {
+		return false
+	}
+	html, _, err = convert(md)
+	return err == nil && html == wasHTML
+}
+
 // toAsana converts md once check lets its length through. Over the limit it is converted
-// only to see whether it is what is there now (now; nil: a new text, or not known).
-func toAsana(md string, check func(string) error, now func() (written, error), convert func(md string) (html, plain string, err error)) (html, plain string, err error) {
+// only to see whether it is what is there now (now; nil: a new text, or not known; t reads
+// it back).
+func toAsana(t RichText, md string, check func(string) error, now func() (written, error), convert func(md string) (html, plain string, err error)) (html, plain string, err error) {
 	tooLong := check(md)
 	if tooLong == nil {
 		return convert(md)
@@ -49,7 +80,7 @@ func toAsana(md string, check func(string) error, now func() (written, error), c
 	if html, plain, err = convert(md); err != nil {
 		return "", "", err
 	}
-	if !was.is(html, plain) {
+	if !was.same(t, md, html, plain, convert) {
 		return "", "", tooLong
 	}
 	return html, plain, nil
@@ -57,7 +88,7 @@ func toAsana(md string, check func(string) error, now func() (written, error), c
 
 // notesToAsana converts a description (a task's, a project's).
 func notesToAsana(t RichText, md string, now func() (written, error)) (html, plain string, err error) {
-	return toAsana(md, task.CheckNotesLen, now, func(md string) (string, string, error) {
+	return toAsana(t, md, task.CheckNotesLen, now, func(md string) (string, string, error) {
 		h, p := t.TaskNotes(md)
 		return h, p, nil
 	})
@@ -66,13 +97,13 @@ func notesToAsana(t RichText, md string, now func() (written, error)) (html, pla
 // commentToAsana converts a comment, ending with line, the agent's footer ("": none), which
 // counts in the length.
 func commentToAsana(t RichText, md, line string, now func() (written, error)) (html, plain string, err error) {
-	return toAsana(md, func(md string) error { return checkFootedLen(md, line) }, now,
+	return toAsana(t, md, func(md string) error { return checkFootedLen(md, line) }, now,
 		func(md string) (string, string, error) { return footedComment(t, md, line) })
 }
 
 // statusToAsana converts the body of a status update.
 func statusToAsana(t RichText, md string) (html, plain string, err error) {
-	return toAsana(md, task.CheckBodyLen, nil, func(md string) (string, string, error) {
+	return toAsana(t, md, task.CheckBodyLen, nil, func(md string) (string, string, error) {
 		h, p := t.StatusUpdate(md)
 		return h, p, nil
 	})
@@ -80,7 +111,7 @@ func statusToAsana(t RichText, md string) (html, plain string, err error) {
 
 // briefToAsana converts the body of a brief that is not what it was (original).
 func briefToAsana(t BriefText, md, original string) (html, plain string, err error) {
-	return toAsana(md, task.CheckBodyLen, nil, func(md string) (string, string, error) {
+	return toAsana(nil, md, task.CheckBodyLen, nil, func(md string) (string, string, error) {
 		return t.ProjectBrief(md, original)
 	})
 }
