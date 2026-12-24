@@ -150,7 +150,7 @@ var noJapanesePackages = []string{
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
 	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
 	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",
-	"internal/testsupport/storefile", "internal/xdg",
+	"internal/testsupport/poll", "internal/testsupport/storefile", "internal/xdg",
 }
 
 // TestNoJapaneseTableCoversAll: every package but the developers' tools (scripts/, not
