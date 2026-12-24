@@ -26,7 +26,7 @@
 - [x] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate`、`store/gh_send.go` `GitHubCreateMade` が使う (`GitHubCreateMade` も 2a で直す。残すと、Issue ができたことを記録できない)。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
 - [x] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
 - [x] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
-- [ ] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
+- [x] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
 
 ## 2b. GitHub の行と承認 (design-state.md 2 章)
 
@@ -35,6 +35,7 @@
 - [ ] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
 - [ ] 2b.4 `ghsync/push.go` `sendBatch`: 断られたプロジェクトの行を先に全部失敗にし、そのあと残りを `BeginGitHubSend` する (design-state.md 2.3 の 13)
 - [ ] 2b.5 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
+- [ ] 2b.6 `sync/push.go` `handleError`: 5xx が上限 (`maxSendAttempts`) まで続いて failed にする作成・コメントに `verify` を付ける (design-state.md 2.3 の 14)。承認し直すと二重になることを、再現テストで先に確かめる
 
 ## 3. push の 1 件 (design-push.md)
 
@@ -43,6 +44,7 @@
 - [ ] 3.3 `sync/push_entry.go` (新規): `entryPass` と `entry`・`begin`・`look`・`send`。`push.go` の `pushOps`・`batch.go` の `pushBatch`・`push_only.go` の `onlyPass.send` を合わせる
 - [ ] 3.4 `withdrawal`: 5 つの型、`handleOutcome`、`approval_send.go` の `isApprovalStop`
 - [ ] 3.5 `begin` の読み直し (design-push.md 2.1 の 8)、`store` の `CancelSend` とテスト
+- [ ] 3.6 `sync/audit.go` `auditedPushStore`: `MarkOpFailed`・`MarkOpConflict` で行が動かなかったとき (もう `sent` など) は、記録に失敗・競合を書かない
 
 ## 4a. 承認の編集: 関係 (design-edit.md 2 章)
 
