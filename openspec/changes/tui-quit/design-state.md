@@ -175,6 +175,13 @@ func (c *Closing) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 `Closing` は `View`・`Init` を `Model` に渡すだけ。`runTUI` は `tea.NewProgram(tui.NewClosing(m), …)` にし、`Closing.EndedFromOutside()` で終わりの 1 行を出す。
 
+### 3.1 実装で足したもの
+
+- 画像を表示している間 (`arrive.imagesOpen`) も `recent_input` で断る。頼みは、画像を閉じてループが動き出すまで待っていることがあるため。
+- 答えを置いている間 (`askView.placing`) と、GitHub への送信中 (`githubPush.running`) も、状態で見る `busy` に入れる (2.4)。
+- `loadApprovals` に `background` を付けるのは、2 秒ごとの確認から呼ぶ所だけ。ほかの所からの読み直しは数える (2.2)。
+- `asagao open` で移ったとき、もう戻れない答え済みの会話を空にする。残すと、見えない問答でずっと `writing` になるため (1.2)。
+
 ## 4. テスト (TUI)
 
 1. 1.3 の 3 つ (項目の一覧・表の列・overlay と prompt)。`composing()` は今のテストがそのまま通る。

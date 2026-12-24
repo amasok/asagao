@@ -119,10 +119,15 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 		deps.Lane = lock.Name()
 	}
 	m := tui.New(ctx, deps)
-	p := tea.NewProgram(tui.NewClosing(m), tea.WithContext(ctx))
-	sock.setProgram(p)
+	closing := tui.NewClosing(m)
+	p := tea.NewProgram(closing, tea.WithContext(ctx))
+	sock.setProgram(p, closing)
 	_, err = p.Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
+	if err == nil && closing.EndedFromOutside() {
+		// (the user did not end it: it must not look as if it had fallen)
+		fmt.Fprintln(cmd.ErrOrStderr(), tTUIEndedFromOutside.In(a.lang))
+	}
 	return err
 }
 

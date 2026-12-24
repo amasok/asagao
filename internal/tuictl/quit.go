@@ -1,0 +1,198 @@
+package tuictl
+
+import (
+	"regexp"
+	"slices"
+	"sync/atomic"
+	"time"
+)
+
+// Reading what a running TUI is doing, and asking it to end when nothing would be lost
+// (Issues #368, #369, openspec/changes/tui-quit design.md): the requests status and quit.
+// The requests info and open, and their answers, are as before them: a TUI and a caller of
+// different versions still reach each other.
+
+var (
+	// QuitFuture is how far ahead a quit's Until may be.
+	QuitFuture = 5 * time.Second
+	// QuitGrace is how long after Until the caller still waits for the answer.
+	QuitGrace = 500 * time.Millisecond
+	// CloseWait is how long the caller waits for a TUI that answered closing to end.
+	CloseWait = 10 * time.Second
+)
+
+// How asking a TUI to end ended (QuitOutcome.State, asagao quit --json's state). A TUI
+// answers StateKept or StateClosing.
+const (
+	StateClosed     = "closed"      // its process ended
+	StateKept       = "kept"        // it does not end (Reason says why), nor later
+	StateClosing    = "closing"     // it said it ends, but still runs
+	StateNotRunning = "not_running" // there is none to ask
+)
+
+// Why a TUI was kept (ReasonNotAnswering is one too).
+const (
+	ReasonWriting     = "writing"      // something would be lost
+	ReasonBusy        = "busy"         // something is being written or sent
+	ReasonRecentInput = "recent_input" // a key was pressed a moment ago
+	ReasonOff         = "off"          // [ui] remote_open = false
+	ReasonUnsupported = "unsupported"  // a TUI of an earlier version, which knows no quit
+	ReasonAmbiguous   = "ambiguous"    // more than one it could be: none was asked
+)
+
+// What a TUI is doing (Status.Activity).
+const (
+	ActivityIdle    = "idle"
+	ActivityWriting = "writing"
+	ActivityBusy    = "busy"
+)
+
+// Status is a TUI's answer to status: its version (asagao --version's number) and what it
+// is doing. Unknown fields are skipped when it is read.
+type Status struct {
+	Version  string `json:"version,omitempty"`
+	Activity string `json:"activity,omitempty"`
+}
+
+var versionRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$`)
+
+// checked is s when both its values are of their form, else nothing of it.
+func (s Status) checked() Status {
+	switch s.Activity {
+	case ActivityIdle, ActivityWriting, ActivityBusy:
+		if versionRE.MatchString(s.Version) {
+			return s
+		}
+	}
+	return Status{}
+}
+
+// Listed is a running TUI as asagao open --list shows it. Status is empty when the TUI did
+// not say it (one of an earlier version).
+type Listed struct {
+	Running
+	Status Status
+}
+
+// QuitAnswer is a TUI's answer to quit: StateClosing, or StateKept with the Reason; or an
+// Error. Unknown fields are skipped when it is read.
+type QuitAnswer struct {
+	State  string `json:"state,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// outcome is a as the caller takes it: closing, or kept with a reason it knows.
+func (a QuitAnswer) outcome() (state, reason string) {
+	switch {
+	case a.Error == ErrBadRequest: // (the request is well formed: the TUI does not know it)
+		return StateKept, ReasonUnsupported
+	case a.Error != "":
+		return StateKept, ReasonNotAnswering
+	case a.State == StateClosing:
+		return StateClosing, ""
+	case a.State == StateKept && slices.Contains([]string{ReasonWriting, ReasonBusy, ReasonRecentInput, ReasonOff}, a.Reason):
+		return StateKept, a.Reason
+	}
+	return StateKept, ReasonNotAnswering
+}
+
+// QuitOutcome is how asking a TUI to end ended. TUI is the one chosen (nil when there was
+// none; only its pid is known when it does not answer).
+type QuitOutcome struct {
+	State  string
+	Reason string // of StateKept
+	TUI    *Running
+}
+
+// The states of a QuitAsk: it leaves askWaiting once.
+const (
+	askWaiting int32 = iota
+	askTaken
+	askGivenUp
+)
+
+// QuitAsk is a request to end, handed to the TUI (Options.Quit): the TUI calls Claim once it
+// decided to end, and ends only when it is true; else it calls Answer with why it does not.
+type QuitAsk struct {
+	until time.Time // by the wall clock: it goes on while the computer sleeps
+	state atomic.Int32
+	taken chan struct{} // closed by the Claim that is true
+	reply chan string
+}
+
+func newQuitAsk(until time.Time) *QuitAsk {
+	return &QuitAsk{until: until, taken: make(chan struct{}), reply: make(chan string, 1)}
+}
+
+// Claim reports whether the TUI may still end: the caller waits for it. It is true once at
+// most. It does not wait.
+func (q *QuitAsk) Claim() bool {
+	if !time.Now().Before(q.until) || !q.state.CompareAndSwap(askWaiting, askTaken) {
+		return false
+	}
+	close(q.taken)
+	return true
+}
+
+// Answer says why the TUI does not end (Reason*). It does not wait; only the first counts.
+func (q *QuitAsk) Answer(reason string) {
+	select {
+	case q.reply <- reason:
+	default:
+	}
+}
+
+// giveUp ends the wait: Claim is false from now on. false when it was claimed already.
+func (q *QuitAsk) giveUp() bool { return q.state.CompareAndSwap(askWaiting, askGivenUp) }
+
+// ChooseQuit picks the TUI to ask to end (design.md 2.1) from those ListQuit read: list
+// answered; silent are the pids of those without a lane that run, or may, but did not (0:
+// not known). to is --to's pid (0 for none).
+//
+//   - to: as Choose (the TUI's pid, or its parent's).
+//   - otherwise the only TUI without a lane. Unlike an open it is never guessed by folder or
+//     by the last input: ending the wrong one cannot be undone. With more than one, counting
+//     those that take nothing from outside and the silent ones, none is (ReasonAmbiguous).
+//
+// out.State is "" when a TUI was chosen.
+func ChooseQuit(list []Running, silent []int, to int) (r Running, out QuitOutcome) {
+	kept := func(reason string, r *Running) (Running, QuitOutcome) {
+		return Running{}, QuitOutcome{State: StateKept, Reason: reason, TUI: r}
+	}
+	notAnswering := func(pid int) (Running, QuitOutcome) {
+		if pid <= 0 {
+			return kept(ReasonNotAnswering, nil)
+		}
+		return kept(ReasonNotAnswering, &Running{Info: Info{PID: pid}})
+	}
+	if to > 0 {
+		if slices.Contains(silent, to) {
+			return notAnswering(to)
+		}
+		switch r, _, kind := Choose(list, "", to); kind {
+		case "":
+			return r, QuitOutcome{}
+		case KindOff:
+			return kept(ReasonOff, &r)
+		}
+		return Running{}, QuitOutcome{State: StateNotRunning}
+	}
+	var unnamed []Running
+	for _, x := range list {
+		if x.Info.Name == "" {
+			unnamed = append(unnamed, x)
+		}
+	}
+	switch n := len(unnamed) + len(silent); {
+	case n == 0:
+		return Running{}, QuitOutcome{State: StateNotRunning}
+	case n > 1:
+		return kept(ReasonAmbiguous, nil)
+	case len(silent) == 1:
+		return notAnswering(silent[0])
+	case !unnamed[0].Info.Accepts:
+		return kept(ReasonOff, &unnamed[0])
+	}
+	return unnamed[0], QuitOutcome{}
+}
