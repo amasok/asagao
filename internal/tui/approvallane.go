@@ -114,12 +114,8 @@ func (m *Model) laneEmptyLine() string {
 	return tApvLaneEmpty.F(m.lang, m.laneWord(m.apv.filter), hidden, m.laneKey())
 }
 
-// The values of the lane chooser's items.
-const (
-	laneAll    = "*"
-	laneNone   = "-"
-	lanePrefix = "l:"
-)
+// laneChooser is the chooser of the lane (picker.remade).
+const laneChooser = "lanes"
 
 // openLanePicker opens n's chooser (design.md 5.1): All, the lanes of the approvals
 // listed with how many (the TUI's own first, even with none), and no lane when some have
@@ -139,12 +135,13 @@ func (m *Model) openLanePicker() tea.Cmd {
 		}
 	}
 	type row struct {
-		label, value string
-		n            int
+		label string
+		f     laneFilter
+		n     int
 	}
-	rows := []row{{tApvAllLanes.In(m.lang), laneAll, total}}
+	rows := []row{{tApvAllLanes.In(m.lang), laneFilter{}, total}}
 	if own := m.deps.Lane; own != "" {
-		rows = append(rows, row{one(own) + "  " + tApvThisTUI.In(m.lang), lanePrefix + own, counts[own]})
+		rows = append(rows, row{one(own) + "  " + tApvThisTUI.In(m.lang), laneFilter{on: true, lane: own}, counts[own]})
 	}
 	lanes := make([]string, 0, len(counts))
 	for l := range counts {
@@ -154,26 +151,22 @@ func (m *Model) openLanePicker() tea.Cmd {
 	}
 	slices.Sort(lanes)
 	for _, l := range lanes {
-		rows = append(rows, row{one(l), lanePrefix + l, counts[l]})
+		rows = append(rows, row{one(l), laneFilter{on: true, lane: l}, counts[l]})
 	}
 	if none > 0 {
-		rows = append(rows, row{tApvNoLane.In(m.lang), laneNone, none})
+		rows = append(rows, row{tApvNoLane.In(m.lang), laneFilter{on: true}, none})
 	}
 	w := 0
 	for _, r := range rows {
 		w = max(w, ansi.StringWidth(r.label))
 	}
-	p := &picker{kind: pickApprovalLane, title: tApvLanePickTitle.In(m.lang)}
-	cur := laneAll
-	if f := m.apv.filter; f.on && f.lane == "" {
-		cur = laneNone
-	} else if f.on {
-		cur = lanePrefix + f.lane
-	}
+	p := &picker{remade: laneChooser, title: tApvLanePickTitle.In(m.lang)}
 	for i, r := range rows {
 		label := r.label + strings.Repeat(" ", w-ansi.StringWidth(r.label))
-		p.items = append(p.items, pickerItem{label: label, value: r.value, hint: strconv.Itoa(r.n)})
-		if r.value == cur {
+		p.items = append(p.items, pickerItem{label: label, hint: strconv.Itoa(r.n), act: func(m *Model) tea.Cmd {
+			return m.filterApprovalsBy(r.f)
+		}})
+		if r.f == m.apv.filter {
 			p.cursor = i
 		}
 	}
@@ -181,30 +174,19 @@ func (m *Model) openLanePicker() tea.Cmd {
 	return nil
 }
 
-// handleLanePicker filters the approvals by the lane chosen in n's chooser.
-func (m *Model) handleLanePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	if p.kind != pickApprovalLane {
-		return nil, false
+// filterApprovalsBy shows the approvals of f, chosen in n's chooser.
+func (m *Model) filterApprovalsBy(f laneFilter) tea.Cmd {
+	if f.lane != "" && !approval.ValidLane(f.lane) {
+		return nil
 	}
-	switch {
-	case item.value == laneAll:
-		m.setLaneFilter(laneFilter{})
-	case item.value == laneNone:
-		m.setLaneFilter(laneFilter{on: true})
-	default:
-		lane, ok := strings.CutPrefix(item.value, lanePrefix)
-		if !ok || !approval.ValidLane(lane) {
-			return nil, true
-		}
-		m.setLaneFilter(laneFilter{on: true, lane: lane})
-	}
+	m.setLaneFilter(f)
 	m.showApprovalCursor()
-	return m.chooseApproval(), true
+	return m.chooseApproval()
 }
 
 // lanePickerOpen reports whether n's chooser is open (over the outbox overlay: it takes
 // the keys before it).
-func (m *Model) lanePickerOpen() bool { return m.picker != nil && m.picker.kind == pickApprovalLane }
+func (m *Model) lanePickerOpen() bool { return m.picker.sameChooser(laneChooser) }
 
 // showWanted moves the filter to the lane of approval id when it hides it (asagao open
 // --approval: an approval is never opened hidden, design.md 6.1): it reports whether it

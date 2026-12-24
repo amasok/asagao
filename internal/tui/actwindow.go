@@ -866,12 +866,12 @@ func (m *Model) pickerFooter() [][2]string {
 	}
 	if p.confirm {
 		out := [][2]string{{"enter", tFootChoose.In(l)}}
-		if p.editable() {
+		if p.edit != nil || p.editSaid {
 			out = append(out, [2]string{"e", tDeskEditFirst.In(l)})
 		}
 		return append(out, [2]string{"esc", tPickCancel.In(l)})
 	}
-	if p.kind == pickAskTo {
+	if p.sameChooser(askToChooser) {
 		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootBack.In(l)}}
 	}
 	back := tFootClose.In(l)

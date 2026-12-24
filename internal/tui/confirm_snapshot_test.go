@@ -96,10 +96,10 @@ func confirmsAsked() []struct {
 			m.startDeskCopy()
 		}},
 		{"copy to the desk", func(m *Model) {
-			m.showCopyConfirm(deskCopyAskMsg{c: deskChoice{kind: deskChoiceCopy, task: task}, d: &readmodel.TaskDetail{TaskSummary: task}, dest: "作業メモ"})
+			m.showCopyConfirm(deskCopyAskMsg{c: deskChoice{task: task}, d: &readmodel.TaskDetail{TaskSummary: task}, dest: "作業メモ"})
 		}},
 		{"copy or move to the desk", func(m *Model) {
-			m.showCopyConfirm(deskCopyAskMsg{c: deskChoice{kind: deskChoiceCopy, task: task}, d: &readmodel.TaskDetail{TaskSummary: task}, dest: "作業メモ", online: true})
+			m.showCopyConfirm(deskCopyAskMsg{c: deskChoice{task: task}, d: &readmodel.TaskDetail{TaskSummary: task}, dest: "作業メモ", online: true})
 		}},
 		{"send a project", func(m *Model) {
 			m.showProjectSendConfirm(deskChoice{local: "p9", localName: "作業メモ", teamName: "開発", task: task, comments: 2, links: 2, linksFound: 1,

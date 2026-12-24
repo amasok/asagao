@@ -111,7 +111,7 @@ func TestAnchorScreen(t *testing.T) {
 	}
 	// d deletes the agent's comment, after asking (やめる first).
 	h.key("G", "k", "d")
-	if h.m.picker == nil || h.m.picker.items[h.m.picker.cursor].value == deskYes {
+	if h.m.picker == nil || h.m.picker.items[h.m.picker.cursor].label != tPickCancel.In(h.m.lang) {
 		t.Fatalf("d should ask, やめる first: %+v", h.m.picker)
 	}
 	h.key("j", "enter")

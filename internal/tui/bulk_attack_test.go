@@ -136,6 +136,37 @@ func TestBulkChoiceIsForTheTasksStillListed(t *testing.T) {
 	}
 }
 
+// Every chooser esc goes back to from a question is for the tasks still listed, not only the
+// one that asked it: the tags, two steps back.
+func TestBulkChoosersFurtherBackAreForTheTasksStillListed(t *testing.T) {
+	t.Parallel()
+	st := chooserStore(t)
+	h := projectHarness(t, st, nil)
+	h.markRows("t1", "t2", "t3", "t4")
+	h.key("s", "t")
+	h.pickLabel("買い物")
+	h.pickLabel("付ける")
+	if h.m.bulkAsk == nil {
+		t.Fatalf("nothing is asked (%s)", h.m.status)
+	}
+	h.dropFromList("t3")
+	h.key("n", "esc")
+	if p := h.m.picker; p == nil || p.title != tBulkTagsTitle.N(h.m.lang, 3, 3) {
+		t.Fatalf("not back at the tags of the 3 tasks left: %+v (%s)", p, h.m.status)
+	}
+	h.pickLabel("買い物")
+	h.pickLabel("付ける")
+	h.key("y")
+	var changed []string
+	for _, op := range h.ops() {
+		changed = append(changed, op.TaskGID)
+	}
+	slices.Sort(changed)
+	if !slices.Equal(changed, []string{"t2", "t4"}) { // (t1 has it already)
+		t.Errorf("changed %v (%s)", changed, h.m.status)
+	}
+}
+
 // The same for the choosers opened from フィールドを編集 and the like, also when the list was
 // read again first (what they say of the tasks is then made again), and for the prompts and
 // the choosers they lead to.

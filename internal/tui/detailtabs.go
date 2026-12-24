@@ -303,7 +303,7 @@ func (m *Model) tabVerb(id string) (tea.Cmd, bool) {
 				return nil, true
 			}
 			task := d.GID
-			m.picker = newConfirm(l, pickActs, tPullUnlinkAsk.F(l, pullRef(p)), []string{tPullUnlinkBody.In(l)},
+			m.picker = newConfirm(l, tPullUnlinkAsk.F(l, pullRef(p)), []string{tPullUnlinkBody.In(l)},
 				pickerItem{label: tFootUnlink.In(l), act: func(m *Model) tea.Cmd { return m.unlinkPull(task, p.ID) }})
 			return nil, true
 		case "open_out":

@@ -355,7 +355,7 @@ func TestPageKeysPickerSelectedDrawn(t *testing.T) {
 				for i := range 60 {
 					items = append(items, pickerItem{label: fmt.Sprintf("項目%02d", i), value: fmt.Sprint(i)})
 				}
-				h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "選ぶ",
+				h.m.picker = &picker{title: "選ぶ",
 					body: []string{strings.Repeat("長い説明 ", 25)}, items: items}
 				keys := []string{"ctrl+f", "ctrl+f", "ctrl+d", "ctrl+f", "ctrl+b", "ctrl+u", "ctrl+b", "ctrl+f", "pgdown", "pgup"}
 				for _, k := range keys {

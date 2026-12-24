@@ -140,7 +140,7 @@ func (m *Model) confirmDeleteItem(d *readmodel.TaskDetail, action, gid string) {
 	if app.Can(gid, capability.OpRestore) {
 		after = tDelRestorable.F(l, deskActivity(l))
 	}
-	m.picker = newConfirm(l, pickActs, tDelAsk.F(l, what, after), nil, pickerItem{label: tPickDelete.In(l), act: func(m *Model) tea.Cmd {
+	m.picker = newConfirm(l, tDelAsk.F(l, what, after), nil, pickerItem{label: tPickDelete.In(l), act: func(m *Model) tea.Cmd {
 		if action == "delete-attachment" {
 			return m.deleteAttachment(gid)
 		}

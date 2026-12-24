@@ -109,7 +109,7 @@ func (m *Model) toggleProjectField(project string, item pickerItem) tea.Cmd {
 	if item.checked {
 		name := pickerName(item.label)
 		field := item.value
-		m.picker = newConfirm(m.lang, pickActs, tFieldRemoveAsk.F(m.lang, name), nil,
+		m.picker = newConfirm(m.lang, tFieldRemoveAsk.F(m.lang, name), nil,
 			pickerItem{label: tFieldRemove.In(m.lang), hint: name, act: func(m *Model) tea.Cmd { return m.setProjectField(project, field, name, false) }})
 		return nil
 	}

@@ -354,7 +354,7 @@ func (m *Model) confirmArchive() tea.Cmd {
 	} else if _, ok := m.online(); !ok {
 		return nil
 	}
-	m.picker = newConfirm(l, pickActs, title, body,
+	m.picker = newConfirm(l, title, body,
 		pickerItem{label: tArchiveDo.In(l), act: func(m *Model) tea.Cmd { return m.archive(project) }})
 	return nil
 }

@@ -160,7 +160,7 @@ func (m *Model) startTimeEdit(gid string) tea.Cmd {
 // confirmDeleteTime asks before deleting entry gid of the task; either answer shows the
 // entries again.
 func (m *Model) confirmDeleteTime(task readmodel.TaskSummary, gid string) {
-	m.picker = newConfirm(m.lang, pickActs, tTimeDeleteAsk.In(m.lang), nil,
+	m.picker = newConfirm(m.lang, tTimeDeleteAsk.In(m.lang), nil,
 		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTime(task, gid) }})
 	m.picker.items[0].act = func(m *Model) tea.Cmd { return m.loadTimeEntries(task, false) }
 }

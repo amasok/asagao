@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,7 +196,7 @@ func TestLinkAttackTildeOfReferenceHasNoMoveMarkedToo(t *testing.T) {
 	h.key("m", "l")
 	if h.m.picker != nil {
 		for _, it := range h.m.picker.items {
-			if it.value == deskMoveFromAsana {
+			if it.label == tDeskMove.In(h.m.lang) {
 				t.Fatalf("~ with references marked offers the move: %+v", h.m.picker.items)
 			}
 		}
@@ -215,7 +216,7 @@ func TestLinkAttackTildeOnOpenedSubtaskHasNoMove(t *testing.T) {
 		t.Fatalf("~ opened nothing: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana {
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("~ on an opened subtask offers the move: %+v", h.m.picker.items)
 		}
 	}
@@ -239,7 +240,7 @@ func TestLinkAttackDetailOfReferenceHasNoAsanaMoveOrDelete(t *testing.T) {
 		h.key(k...)
 		if h.m.picker != nil {
 			for _, it := range h.m.picker.items {
-				if it.value == deskMoveFromAsana {
+				if it.label == tDeskMove.In(h.m.lang) {
 					t.Fatalf("%v: the move is offered", k)
 				}
 			}
@@ -350,7 +351,7 @@ func TestLinkAttackMissingReference(t *testing.T) {
 		t.Fatalf("~: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana || it.value == deskCopyOnly || it.value == deskLinkTo {
+		if it.label == tDeskMove.In(h.m.lang) || it.label == tDeskCopyOnly.In(h.m.lang) || it.label == tLinkMenu.F(h.m.lang, markLocal) {
 			t.Errorf("~ on a missing reference offers %q", it.label)
 		}
 	}
@@ -367,6 +368,70 @@ func TestLinkAttackMissingReference(t *testing.T) {
 	a.noOutbox(t, "space Z on a missing reference")
 }
 
+// A marked task that leaves the list while the local project, or its section, is chosen is
+// not listed there; one task marked and gone lists nothing.
+func TestLinkAttackMarkedAreThoseStillListed(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		marks []string
+		gone  func(h *harness)
+		want  []string
+	}{
+		{"at the project", []string{"t1", "t3", "t4"}, func(h *harness) {
+			h.dropFromList("t3")
+			h.pickLabel("倉庫")
+		}, []string{"t1", "t4"}},
+		{"at the section", []string{"t1", "t3", "t4"}, func(h *harness) {
+			h.pickLabel("倉庫")
+			h.dropFromList("t3")
+		}, []string{"t1", "t4"}},
+		{"back at the project", []string{"t1", "t3", "t4"}, func(h *harness) {
+			h.pickLabel("倉庫")
+			h.dropFromList("t3")
+			h.key("esc")
+			h.pickLabel("倉庫")
+		}, []string{"t1", "t4"}},
+		{"the only one", []string{"t3"}, func(h *harness) {
+			h.pickLabel("倉庫")
+			h.dropFromList("t3")
+		}, nil},
+	} {
+		_, st, _, _ := linkHarness(t)
+		w := newDeskWriter(t, st, desk.ByCLI, testNow.Add(-time.Hour))
+		p := w.project("倉庫")
+		w.section(p, "棚")
+		w.section(p, "床")
+		h := deskHarness(t, st, 140, 50)
+		h.openScopeOf("p1")
+		h.markRows(c.marks...)
+		if len(c.marks) > 1 {
+			h.key("m", "l")
+		} else { // (without the window of m, which would close with its only task)
+			h.run(h.m.startLink(*h.m.actionTask()))
+		}
+		if h.m.picker == nil {
+			t.Fatalf("%s: no chooser (%s)", c.name, h.m.status)
+		}
+		c.gone(h)
+		h.pickLabel("棚")
+		ls, err := st.DeskLinksOf(context.Background(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, l := range ls {
+			got = append(got, l.TaskGID)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: listed %v, want %v (%s)", c.name, got, c.want, h.m.status)
+		}
+		if c.want == nil && h.m.status != tBulkGone.In(h.m.lang) {
+			t.Errorf("%s: status %q", c.name, h.m.status)
+		}
+	}
+}
+
 func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h
@@ -378,7 +443,7 @@ func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 		t.Fatalf("~: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana {
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("online ~ on a reference offers the move: %+v", h.m.picker.items)
 		}
 	}
@@ -391,7 +456,7 @@ func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 		t.Fatalf("~ on a subtask: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana {
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("online ~ on an opened subtask offers the move: %+v", h.m.picker.items)
 		}
 	}

@@ -529,7 +529,7 @@ func TestEditFirstSendsNothing(t *testing.T) {
 	}
 	h.key("e")
 	h.wantQueued("after the editor")
-	if h.m.picker == nil || h.m.picker.desk == nil || h.m.picker.desk.kind != deskChoiceSend || !strings.Contains(h.screen(), "API を移す案") {
+	if !h.titled(tDeskSendAskTo) || !strings.Contains(h.screen(), "API を移す案") {
 		t.Fatalf("the question does not come again; status %q\n%s", h.m.status, h.screen())
 	}
 	h.key("enter") // やめる
