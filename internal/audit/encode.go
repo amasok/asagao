@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/i18n"
@@ -311,6 +312,8 @@ func stringSize(s string) int {
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
+		case r > 0xffff && needsEscape(r):
+			n += 12
 		case r == utf8.RuneError && size == 1, r < 0x20, r == '<', r == '>', r == '&', needsEscape(r):
 			n += 6
 		case r == '"', r == '\\':
@@ -364,10 +367,11 @@ func marshalLine(l line) ([]byte, error) {
 
 // escapeLine writes as \uXXXX the characters a terminal or a viewer acts on that
 // encoding/json leaves as they are: DEL, C1, the ones that change the direction of the
-// text, the line and paragraph separators and the byte order mark; and $ and `, so that a
-// shell that reads the file (an rc it was pointed at) finds no command substitution in
-// it (Issue #204). They can only be in
-// strings (the rest of the JSON is ASCII), where \uXXXX reads back as the same character.
+// text, the line and paragraph separators, the byte order mark and the invisible tag
+// characters (all that termsafe drops, and more); and $ and `, so that a shell that reads
+// the file (an rc it was pointed at) finds no command substitution in it (Issue #204).
+// They can only be in strings (the rest of the JSON is ASCII), where \uXXXX (two of them
+// past U+FFFF) reads back as the same character.
 func escapeLine(b []byte) []byte {
 	var out []byte
 	for i := 0; i < len(b); {
@@ -376,7 +380,11 @@ func escapeLine(b []byte) []byte {
 			if out == nil {
 				out = append(make([]byte, 0, len(b)+32), b[:i]...)
 			}
-			out = fmt.Appendf(out, `\u%04x`, r)
+			if hi, lo := utf16.EncodeRune(r); hi != unicode.ReplacementChar { // past U+FFFF: a pair
+				out = fmt.Appendf(out, `\u%04x\u%04x`, hi, lo)
+			} else {
+				out = fmt.Appendf(out, `\u%04x`, r)
+			}
 		} else if out != nil {
 			out = append(out, b[i:i+n]...)
 		}
@@ -394,9 +402,11 @@ func needsEscape(r rune) bool {
 		return true
 	case r == 0x7f, r >= 0x80 && r <= 0x9f:
 		return true
-	case r == 0x200e, r == 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+	case r == 0x061c, r == 0x200e, r == 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
 		return true
 	case r == 0x2028, r == 0x2029, r == 0xfeff:
+		return true
+	case r >= 0xe0000 && r <= 0xe007f: // tag characters: invisible, they can hide text
 		return true
 	}
 	return false
