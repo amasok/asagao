@@ -33,7 +33,10 @@ func (s *Store) BatchTask(ctx context.Context, g string) (readmodel.BatchTask, e
 			return t, err
 		}
 		var parent string
-		if err := s.db.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", cur).Scan(&parent); err != nil || parent == "" {
+		if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", cur), &parent); err != nil {
+			return t, err
+		}
+		if parent == "" {
 			return t, nil
 		}
 		cur = parent

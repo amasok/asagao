@@ -78,6 +78,23 @@ func TestApprovalWhoseAccountCannotBeRead(t *testing.T) {
 	wantOverflow(t, "ListUserContacts", err)
 }
 
+// A task whose parent cannot be read is not one of no workspace: a batch would let it by.
+func TestBatchTaskWhoseParentCannotBeRead(t *testing.T) {
+	s := attackStore(t)
+	ctx := context.Background()
+	execT(t, s, "INSERT INTO tasks(gid, name, parent_gid) VALUES('c1', 'x', 'c2'), ('c2', 'x', 'c3'), ('c3', 'x', '')")
+	if b, err := s.BatchTask(ctx, "c1"); err != nil || b.WorkspaceGID != "" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	// c2's parent fails; the read of c1 itself does not
+	execT(t, s, "PRAGMA foreign_keys = 0")
+	execT(t, s, "ALTER TABLE tasks RENAME TO tasks_kept")
+	execT(t, s, `CREATE VIEW tasks AS SELECT gid, workspace_gid, resource_subtype, due_on, start_on,
+		CASE WHEN gid = 'c2' THEN abs(-9223372036854775807 - 1) ELSE parent_gid END AS parent_gid FROM tasks_kept`)
+	_, err := s.BatchTask(ctx, "c1")
+	wantOverflow(t, "BatchTask", err)
+}
+
 // A follower whose name cannot be read is not queued without one; one the cache lacks is.
 func TestFollowerWhoseNameCannotBeRead(t *testing.T) {
 	s := attackStore(t)

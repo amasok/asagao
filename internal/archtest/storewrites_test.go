@@ -19,7 +19,9 @@ import (
 // So in internal/store's own code the database itself (a field or a variable named db) is
 // only read: QueryContext and QueryRowContext (of no statement that writes), a transaction
 // begun with ReadOnly, or handed to a function as an argument. All else is a use that
-// storeWriteExceptions must list, with why. Tests are not checked.
+// storeWriteExceptions must list, with why. Tests are not checked. Not seen: a statement
+// that writes given to QueryContext or QueryRowContext in a variable, or by a function the
+// database was handed to.
 
 // storeWriteException is a function that may use the database in another way.
 type storeWriteException struct {
@@ -45,7 +47,7 @@ type storeUse struct {
 	line          int
 }
 
-var writingSQL = regexp.MustCompile(`(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE|DROP|ALTER|VACUUM)\b`)
+var writingSQL = regexp.MustCompile(`(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE\s+(OR\s+\w+\s+)?["\w]+\s+SET|DELETE\s+FROM|CREATE|DROP|ALTER|VACUUM)\b`)
 
 // storeFiles parses internal/store's own files, by name.
 func storeFiles(t *testing.T) (*token.FileSet, map[string]*ast.File) {

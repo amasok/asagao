@@ -259,6 +259,8 @@ func (s *Store) DeskCommentTarget(ctx context.Context, task, by string) (readmod
 		if row.ProjectGID != "" {
 			if p, err := deskProjectRow(ctx, s.db, row.ProjectGID); err == nil {
 				t.Projects = append(t.Projects, desk.OneLine(p.Name))
+			} else if !errors.Is(err, ErrNotFound) {
+				return t, err
 			}
 		}
 	}
