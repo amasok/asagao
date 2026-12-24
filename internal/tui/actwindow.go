@@ -634,9 +634,6 @@ func (m *Model) actNote() string {
 // actFooter are the hints of the window open.
 func (m *Model) actFooter() [][2]string {
 	w, l := m.act, m.lang
-	if m.frameFocused() {
-		return m.showFooter()
-	}
 	choose, esc := [2]string{"enter", tFootChoose.In(l)}, [2]string{"esc", tFootClose.In(l)}
 	if w.search.typing {
 		return [][2]string{{"↑ ↓", tFootMove.In(l)}, choose, {"esc", tFootBack.In(l)}}

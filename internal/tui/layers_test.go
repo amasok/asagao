@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -119,14 +121,7 @@ func apart(up, low string) bool {
 	return true
 }
 
-// What layerWrongs looks at.
-const (
-	wrongDraw = "draw"
-	wrongFoot = "foot"
-	wrongKeys = "keys"
-)
-
-// layerWrongs opens up over low and tells what does not go to up, as "draw: why".
+// layerWrongs opens up over low and tells what does not go to up.
 func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
 	open := func(cases ...layerCase) *harness {
 		m := *clean
@@ -138,7 +133,7 @@ func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
 	}
 	alone, h := open(up), open(low, up)
 	var out []string
-	wrong := func(of, why string) { out = append(out, of+": "+why) }
+	wrong := func(why string) { out = append(out, why) }
 	if top := h.m.top(); top == nil || top.what != up.what {
 		t.Fatalf("%s over %s: the uppermost is %+v", up.what, low.what, top)
 	}
@@ -147,22 +142,22 @@ func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
 	verb := low.what == layerAct || low.what == layerFrame
 	of := up.what == layerPicker && verb
 	if foot, want := h.m.renderFooter(), alone.m.renderFooter(); foot != want && !of && !(up.what == layerBulkAsk && verb) {
-		wrong(wrongFoot, ansi.Strip(foot)+", not "+ansi.Strip(want))
+		wrong("the footer is " + ansi.Strip(foot) + ", not " + ansi.Strip(want))
 	}
 	seen := h.screen()
 	if !strings.Contains(seen, up.mark) {
-		wrong(wrongDraw, up.mark+" is not seen")
+		wrong(up.mark + " is not seen")
 	}
 	stays := of || up.what == layerKeysNotice || up.id() == layerPrompt && low.what == layerPicker // (typed in the footer)
 	if low.mark != "" && !stays && strings.Contains(seen, low.mark) {
-		wrong(wrongDraw, low.mark+" is seen")
+		wrong(low.mark + " is seen")
 	}
 	h.key("esc")
 	if layers[layerNamed(up.what)].open(h.m) {
-		wrong(wrongKeys, "esc did not close it")
+		wrong("esc did not close it")
 	}
 	if !layers[layerNamed(low.what)].open(h.m) {
-		wrong(wrongKeys, "esc closed what is under it")
+		wrong("esc closed what is under it")
 	}
 	return out
 }
@@ -188,6 +183,9 @@ func TestLayersAreWhole(t *testing.T) {
 		if ways != 1 {
 			t.Errorf("%s: drawn in %d ways", l.what, ways)
 		}
+		if l.open == nil || l.keys == nil || (l.hints == nil) == (l.foot == nil) || l.loses == 0 {
+			t.Errorf("%s: whether it is open, its keys, its footer (one way) or what is lost of it is not said", l.what)
+		}
 		if !opened[l.what] {
 			t.Errorf("%s: not in layerCases", l.what)
 		}
@@ -210,57 +208,79 @@ func TestUppermostLayerIsSeenAndTakesTheKeys(t *testing.T) {
 			if layerNamed(up.what) >= layerNamed(low.what) || !apart(up.what, low.what) {
 				continue
 			}
-			wrongs := layerWrongs(t, h.m, up, low)
-			for _, of := range []string{wrongDraw, wrongFoot, wrongKeys} {
-				i := slices.IndexFunc(wrongs, func(s string) bool { return strings.HasPrefix(s, of) })
-				known, ok := notByTable[of][up.id()]
-				if !ok {
-					known = notByTable[of][up.what]
-				}
-				if slices.Contains(known, low.id()) != (i >= 0) {
-					t.Errorf("%s over %s: %s as the table says: %v: %q", up.id(), low.id(), of, i < 0, wrongs)
-				}
+			for _, wrong := range layerWrongs(t, h.m, up, low) {
+				t.Errorf("%s over %s: %s", up.id(), low.id(), wrong)
 			}
 		}
 	}
 }
 
-// notByTable are what is under each layer that is drawn, or takes the keys, though it is
-// not the uppermost of the table: where the lists of the code differ from one another.
-var notByTable = map[string]map[string][]string{
-	wrongDraw: {
-		layerBulkAsk: {layerPrompt},
-		layerPrompt:  {layerAskTo, layerAskWindow},
-
-		layerPrompt + inWindow: nil,
-	},
-	wrongFoot: {
-		layerKeysNotice: {layerPrompt, layerPrompt + inWindow, layerAskTo, layerAskWindow, layerSearch},
-		layerBulkAsk:    {layerPrompt, layerPrompt + inWindow, layerAskTo, layerAskWindow, layerSearch},
-		layerPrompt:     {layerAskTo, layerAskWindow},
-
-		layerPrompt + inWindow: nil,
-
-		layerWaitAsk:     {layerFrame, layerPicker, layerAct, layerSectionMove, layerTaskMove, layerSearch},
-		layerFrame:       {layerSearch},
-		layerPicker:      {layerSearch},
-		layerAct:         {layerSearch},
-		layerWaiting:     inPanes,
-		layerStatuses:    inPanes,
-		layerPullReviews: inPanes,
-		layerAsk:         inPanes,
-		layerChatList:    inPanes,
-		layerProposals:   inPanes,
-		layerOverview:    inPanes,
-		layerGoals:       inPanes,
-		layerHelp:        inPanes,
-		layerMenu:        inPanes,
-		layerSectionMove: {layerSearch},
-		layerTaskMove:    {layerSearch},
-	},
+// A view that could not be saved asks its name again, maybe under a question that was opened
+// meanwhile: the footer is of the question, which the keys answer.
+func TestNameAskedAgainUnderAQuestion(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.openScopeOf("p1")
+	task := readmodel.TaskSummary{GID: "t1", Name: "ソファを買う"}
+	h.m.bulkAsk = &bulkPlan{title: "まとめて変えますか", tasks: []readmodel.TaskSummary{task}, all: []readmodel.TaskSummary{task}}
+	h.send(viewSavedMsg{project: h.m.viewsProject(), name: "今週", kind: viewSaveNew, err: errors.New("x")})
+	if h.m.prompt.mode != promptViewName {
+		t.Fatalf("not asked again: %v", h.m.prompt.mode)
+	}
+	if s := h.screen(); !strings.Contains(s, "まとめて変えますか") || strings.Contains(s, one(tPromptViewName.In(i18n.Ja))) {
+		t.Errorf("not only the question is seen:\n%s", s)
+	}
+	h.key("esc")
+	if s := h.screen(); h.m.bulkAsk != nil || !strings.Contains(s, one(tPromptViewName.In(i18n.Ja))) || h.m.prompt.input.Value() != "今週" {
+		t.Errorf("the name is not asked after:\n%s", s)
+	}
 }
 
-var inPanes = []string{layerSectionMove, layerTaskMove, layerSearch}
+// The notice of the keys is read at the start, maybe after the user began to search.
+func TestKeysNoticeOverTheSearch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.key("/")
+	h.typeText("牛")
+	h.send(keysUsedMsg{before: true})
+	if foot := ansi.Strip(h.m.renderFooter()); !h.m.keysWin || strings.Contains(foot, "牛") || !strings.Contains(foot, "esc") {
+		t.Errorf("the footer is not the notice's: %q", foot)
+	}
+	h.key("esc")
+	h.typeText("乳")
+	if h.m.keysWin || h.m.search.input.Value() != "牛乳" {
+		t.Errorf("the search did not go on: %q", h.m.search.input.Value())
+	}
+}
+
+// A question under what is typed takes none of its keys, and is only just opened when it is
+// seen: what was typed last does not answer it.
+func TestQuestionUnderWhatIsTyped(t *testing.T) {
+	t.Parallel()
+	now := boardNow
+	h := newHarness(t, 160, 40)
+	h.m.deps.Now = func() time.Time { return now }
+	h.openScopeOf("p1")
+	h.m.openCreate()
+	h.typeText("a")
+	done := false
+	h.m.picker = newConfirm(i18n.Ja, "消しますか", nil, pickerItem{label: "消す", act: func(*Model) tea.Cmd { done = true; return nil }})
+	h.m.confirmAt = now
+	h.typeText("y b")
+	if v := h.m.prompt.input.Value(); v != "ay b" {
+		t.Errorf("typed %q", v)
+	}
+	now = now.Add(time.Hour)
+	h.m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	h.m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if h.m.prompt.mode != promptNone || h.m.confirming() == nil {
+		t.Fatalf("the question is not seen: prompt %v", h.m.prompt.mode)
+	}
+	h.m.Update(keyEnter())
+	if h.m.picker == nil || done {
+		t.Error("enter answered it at once")
+	}
+}
 
 // teamsArrive are the teams read to put a new project in one: they come wherever the user
 // is by then (forhere.go whenLeft).

@@ -72,6 +72,9 @@ func shownIDs(h *harness) []string {
 
 // 12 章の 7: a TUI of a lane opens ! filtered by it, says 2/5 and the 3 hidden; f shows
 // all, and changing the filter takes off what V chose.
+// lanePickerOpen reports whether f's chooser is open.
+func (m *Model) lanePickerOpen() bool { return m.picker.sameChooser(laneChooser) }
+
 func TestApprovalLaneFilter(t *testing.T) {
 	h := laneHarness(t, laneStore(t), "prj-a")
 	h.openApprovals()

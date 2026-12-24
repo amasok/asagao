@@ -1,6 +1,10 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // What can be open over the panes, the uppermost first, in one table (Issue #386): the one
 // that takes the keys is the one drawn and the one the footer is of. Several can be open at
@@ -10,13 +14,14 @@ import tea "charm.land/bubbletea/v2"
 // Not in it: the question whether to move to a place another process asked for (arrive.go),
 // which takes the end of whatever footer is shown, and y before anything else does.
 
-// layer is something that can be open over the panes.
+// layer is something that can be open over the panes. A new one says all of these but those
+// said to be optional (TestLayersAreWhole).
 type layer struct {
 	what string // its name (layer*)
 	open func(*Model) bool
 
-	// keys is a key pressed while it is the uppermost. keepsSaid: the key leaves what the
-	// bottom line says.
+	// keys is a key pressed while it is the uppermost. keepsSaid (optional): the key leaves
+	// what the bottom line says.
 	keys      func(m *Model, msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	keepsSaid bool
 
@@ -25,9 +30,35 @@ type layer struct {
 	window  func(m *Model, back string, h int) string
 	screen  func(m *Model, w, h int) string
 	inPanes bool
-	// shows: the window under it stays seen too
+	// shows (optional): the window under it stays seen too
 	shows bool
+
+	// The footer: its hints, in whose place what the last key did is said; or all of it.
+	// few (optional): as few hints as the panes have on a narrow terminal.
+	hints func(*Model) [][2]string
+	few   bool
+	foot  func(*Model) string
+
+	// confirm (optional) is the question it is, to tell a new one from it (nil: none now):
+	// a key pressed too early does not answer it (window.go). fits (optional) reports
+	// whether it can be read whole in a window at r: else it closes (askwindow.go).
+	confirm func(*Model) any
+	fits    func(m *Model, r windowRect) bool
+
+	// loses is what is lost of it by moving to another place, or by ending asagao (holds.go)
+	loses loss
 }
+
+// loss is what loses what is open: moving to another place (asagao open), ending asagao.
+type loss int
+
+const (
+	_            loss = iota // (not said)
+	loseNothing              // it is only read, and opened again
+	loseByMoving             // moving closes it
+	loseByBoth
+	loseByState // what is in it decides: rows of holds
+)
 
 // The names of the layers.
 const (
@@ -77,22 +108,32 @@ func init() {
 	}
 	layers = []layer{
 		{
-			what:   layerKeysNotice,
-			open:   func(m *Model) bool { return m.keysWin },
-			keys:   namedCmd((*Model).handleKeysNotice),
-			window: (*Model).renderKeysNotice, shows: true, keepsSaid: true,
+			what:      layerKeysNotice,
+			open:      func(m *Model) bool { return m.keysWin },
+			keys:      namedCmd((*Model).handleKeysNotice),
+			keepsSaid: true,
+			window:    (*Model).renderKeysNotice,
+			shows:     true,
+			hints:     func(m *Model) [][2]string { return [][2]string{{"esc", tFootClose.In(m.lang)}} },
+			loses:     loseByMoving, // (nothing written, but it is read first)
 		},
 		{
-			what:   layerBulkAsk,
-			open:   func(m *Model) bool { return m.bulkAsk != nil },
-			keys:   named((*Model).handleBulkKey),
-			window: (*Model).renderBulkAsk,
+			what:    layerBulkAsk,
+			open:    func(m *Model) bool { return m.bulkAsk != nil },
+			keys:    named((*Model).handleBulkKey),
+			window:  (*Model).renderBulkAsk,
+			hints:   (*Model).bulkAskFooter,
+			confirm: func(m *Model) any { return m.bulkAsk },
+			fits:    (*Model).bulkAskFits,
+			loses:   loseByBoth,
 		},
 		{
 			what:   layerPrompt,
 			open:   func(m *Model) bool { return m.prompt.mode != promptNone },
 			keys:   (*Model).typeInPrompt,
 			window: (*Model).renderPrompt,
+			foot:   (*Model).promptFoot,
+			loses:  loseByBoth,
 		},
 		{ // (in the place of the window it is chosen for)
 			what: layerAskTo,
@@ -101,36 +142,54 @@ func init() {
 			window: func(m *Model, back string, h int) string {
 				return m.renderPickerOver(back, m.windowSize(askWinWidth, h), h)
 			},
+			foot:  (*Model).askWindowFoot,
+			loses: loseByBoth,
 		},
 		{
 			what:   layerAskWindow,
 			open:   func(m *Model) bool { return m.askWin != nil },
 			keys:   namedCmd((*Model).handleAskWindowKey),
 			window: (*Model).renderAskWindow,
+			foot:   (*Model).askWindowFoot,
+			loses:  loseByBoth,
 		},
 		{
-			what:   layerWaitAsk,
-			open:   func(m *Model) bool { return m.waiting.ask != nil && (m.showing(overlayWaiting) || m.chatScreen()) },
-			keys:   namedCmd((*Model).handleWaitAsk),
-			window: (*Model).renderWaitAsk,
+			what:    layerWaitAsk,
+			open:    func(m *Model) bool { return m.waiting.ask != nil && (m.showing(overlayWaiting) || m.chatScreen()) },
+			keys:    namedCmd((*Model).handleWaitAsk),
+			window:  (*Model).renderWaitAsk,
+			hints:   (*Model).waitAskFooter,
+			confirm: func(m *Model) any { return m.waiting.ask },
+			fits:    (*Model).waitAskFits,
+			loses:   loseByBoth,
 		},
 		{ // (of the window of v, beside the items shown: viewwindow.go)
-			what:   layerFrame,
-			open:   (*Model).frameFocused,
-			keys:   cmd((*Model).handleFrameKey),
-			window: (*Model).renderAct,
+			what:    layerFrame,
+			open:    (*Model).frameFocused,
+			keys:    cmd((*Model).handleFrameKey),
+			window:  (*Model).renderAct,
+			hints:   (*Model).showFooter,
+			confirm: func(m *Model) any { return m.act.show.frame.question() },
+			fits:    func(m *Model, r windowRect) bool { return m.picker == nil || m.pickerFits(r) }, // (beside it)
+			loses:   loseByBoth,
 		},
 		{
-			what:   layerPicker,
-			open:   func(m *Model) bool { return m.picker != nil },
-			keys:   (*Model).handleChooserKey,
-			window: (*Model).renderChooser,
+			what:    layerPicker,
+			open:    func(m *Model) bool { return m.picker != nil },
+			keys:    (*Model).handleChooserKey,
+			window:  (*Model).renderChooser,
+			hints:   (*Model).pickerFooter,
+			confirm: (*Model).pickerQuestion,
+			fits:    (*Model).pickerFits,
+			loses:   loseByBoth,
 		},
 		{
 			what:   layerAct,
 			open:   func(m *Model) bool { return m.act != nil },
 			keys:   (*Model).handleActKey,
 			window: (*Model).renderAct,
+			hints:  (*Model).actFooter,
+			loses:  loseByBoth,
 		},
 
 		// the screens, one at a time (overlay.go)
@@ -139,60 +198,80 @@ func init() {
 			open:   shown(overlayWaiting),
 			keys:   named((*Model).handleWaitingKey),
 			screen: (*Model).renderWaiting,
+			hints:  (*Model).waitingFooter, few: true,
+			loses: loseByState,
 		},
 		{
 			what:   layerStatuses,
 			open:   shown(overlayStatuses),
 			keys:   named((*Model).handleStatusKey),
-			screen: (*Model).renderStatuses,
+			screen: (*Model).renderStatuses, // (tells its keys itself)
+			hints:  (*Model).footerHints, few: true,
+			loses: loseNothing,
 		},
 		{
 			what:   layerPullReviews,
 			open:   shown(overlayPullReviews),
 			keys:   named((*Model).handlePullReviewsKey),
-			screen: (*Model).renderPullReviews,
+			screen: (*Model).renderPullReviews, // (tells its keys itself)
+			hints:  (*Model).footerHints, few: true,
+			loses: loseNothing,
 		},
 		{
 			what:   layerAsk,
 			open:   shown(overlayAsk),
 			keys:   named((*Model).handleAskKey),
 			screen: (*Model).renderAsk,
+			hints:  (*Model).askFooter, few: true,
+			loses: loseByState,
 		},
 		{
 			what:   layerChatList,
 			open:   shown(overlayChatList),
 			keys:   cmd((*Model).handleChatListKey),
 			screen: (*Model).renderChatList,
+			hints:  (*Model).chatListFooter, few: true,
+			loses: loseByState,
 		},
 		{
 			what:   layerProposals,
 			open:   shown(overlayProposals),
 			keys:   namedCmd((*Model).handleProposalsKey),
 			screen: (*Model).renderProposals,
+			hints:  (*Model).proposalsFooter, few: true,
+			loses: loseByState,
 		},
 		{
 			what:   layerOverview,
 			open:   shown(overlayOverview),
 			keys:   (*Model).handleOverviewKey,
 			screen: (*Model).renderOverview,
+			hints:  (*Model).overviewHints, few: true,
+			loses: loseNothing,
 		},
 		{
 			what:   layerGoals,
 			open:   shown(overlayGoals),
 			keys:   named((*Model).handleGoalKey),
 			screen: (*Model).renderGoals,
+			hints:  (*Model).goalHints, few: true,
+			loses: loseNothing,
 		},
 		{
 			what:   layerHelp,
 			open:   shown(overlayHelp),
 			keys:   (*Model).handleHelpKey,
 			screen: (*Model).renderHelp,
+			hints:  (*Model).helpFooter,
+			loses:  loseByState, // (what the screen it is over holds)
 		},
 		{
 			what:   layerMenu,
 			open:   shown(overlayMenu),
 			keys:   (*Model).handleMoreKey,
 			screen: func(m *Model, _, h int) string { return m.renderMore(m.renderBody(h), h) },
+			hints:  (*Model).moreFooter,
+			loses:  loseByState,
 		},
 
 		// in the panes
@@ -201,18 +280,24 @@ func init() {
 			open:    func(m *Model) bool { return m.secMove != nil },
 			keys:    namedCmd((*Model).handleSectionMove),
 			inPanes: true,
+			hints:   (*Model).sectionMoveFooter,
+			loses:   loseByBoth,
 		},
 		{
 			what:    layerTaskMove,
 			open:    func(m *Model) bool { return m.taskMove != nil },
 			keys:    namedCmd((*Model).handleTaskMove),
 			inPanes: true,
+			hints:   (*Model).taskMoveFooter,
+			loses:   loseByBoth,
 		},
 		{ // (typed in the footer)
 			what:    layerSearch,
 			open:    func(m *Model) bool { return m.search.active },
 			keys:    (*Model).handleSearchKey,
 			inPanes: true,
+			foot:    (*Model).searchFoot,
+			loses:   loseByBoth,
 		},
 	}
 }
@@ -225,6 +310,11 @@ func (m *Model) top() *layer {
 		}
 	}
 	return nil
+}
+
+// layerOf is the layer named what (layer*).
+func layerOf(what string) *layer {
+	return &layers[slices.IndexFunc(layers, func(l layer) bool { return l.what == what })]
 }
 
 // topIs reports whether the uppermost layer open is what (layer*).

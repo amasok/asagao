@@ -847,8 +847,8 @@ func (m *Model) waitingFooter() [][2]string {
 		help[1] = ""
 	}
 	tab := [2]string{"tab", tFootWaitTabs.In(l)}
-	if m.waiting.ask != nil {
-		return m.waitAskFooter()
+	if m.wk != nil { // (the passkeys' screen tells its keys itself)
+		return m.footerHints()
 	}
 	switch m.apv.section {
 	case sectionApprovals:

@@ -163,31 +163,31 @@ func (m *Model) bulkAskFooter() [][2]string {
 	return [][2]string{{"enter", tAskDo.In(m.lang)}, {"esc", back.In(m.lang)}}
 }
 
-// askFits reports whether all that the confirmation open says can be read, but for names of
+// askFits reports whether all that the confirmation of l says can be read, but for names of
 // a long list.
-func (m *Model) askFits() bool {
+func (m *Model) askFits(l *layer) bool {
 	bodyH := m.bodyHeight()
-	if bodyH < minConfirmH {
-		return false
-	}
-	r := m.windowSize(confirmWidth, bodyH)
-	switch {
-	case m.bulkAsk != nil:
-		_, lines := m.bulkAskLines(r)
-		return len(lines) <= r.maxH-2
-	case m.waiting.ask != nil:
-		_, lines := m.waitAskLines(r)
-		return len(lines) <= r.maxH-2
-	case m.picker != nil && m.pickerAsWindow():
-		_, head := m.windowHead(r)
-		return len(head) <= m.windowHeadRoom(r)
-	}
-	return true
+	return bodyH >= minConfirmH && (l.fits == nil || l.fits(m, m.windowSize(confirmWidth, bodyH)))
+}
+
+func (m *Model) bulkAskFits(r windowRect) bool {
+	_, lines := m.bulkAskLines(r)
+	return len(lines) <= r.maxH-2
+}
+
+func (m *Model) waitAskFits(r windowRect) bool {
+	_, lines := m.waitAskLines(r)
+	return len(lines) <= r.maxH-2
+}
+
+func (m *Model) pickerFits(r windowRect) bool {
+	_, head := m.windowHead(r)
+	return len(head) <= m.windowHeadRoom(r)
 }
 
 // tooLow drops the confirmation open when it cannot be read, and says so.
 func (m *Model) tooLow() bool {
-	if m.height == 0 || m.confirming() == nil || m.askFits() {
+	if m.height == 0 || m.confirming() == nil || m.askFits(m.top()) {
 		return false
 	}
 	m.bulkAsk, m.picker, m.act, m.waiting.ask = nil, nil, nil, nil
