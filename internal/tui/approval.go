@@ -489,7 +489,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	if m.deps.Now().Before(m.apv.settleUntil) && slices.Contains(approvalSettleKeys, key) {
 		return m, nil // (just opened by another process: a key being typed decides nothing)
 	}
-	if m.waitSettling() && (key == "a" || key == "d") && !m.typingApproval() {
+	if cmd := m.commandFor(screenApprovals, key); m.waitSettling() && (cmd == cmdApprove || cmd == cmdDiscard) && !m.typingApproval() {
 		return m, nil // (the cursor just went on to the next one: a key pressed twice decides on one only)
 	}
 	if m.apv.asking {
@@ -736,8 +736,8 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		return m.handleTableKey(v, key)
 	}
 	page := max(1, m.approvalBodyHeight()/2)
-	switch key {
-	case "e": // the table that rewrites it (approval_table.go)
+	switch m.commandFor(screenApprovals, key) { // (as on the list)
+	case cmdEdit: // the table that rewrites it (approval_table.go)
 		if changeable(v) {
 			v.table, v.review = &apvTable{}, false
 		}
@@ -753,7 +753,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		return nil
 	case "esc", "q":
 		m.apv.screen, m.apv.queue = nil, nil
-	case "!":
+	case cmdCloseScreen:
 		m.apv.screen, m.apv.queue = nil, nil
 		m.closeOverlay(overlayWaiting)
 	case "j", "down":
@@ -763,9 +763,9 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		d, _ := pageDelta(key, page, m.approvalBodyHeight())
 		v.top = max(0, v.top+d)
-	case "a":
+	case cmdApprove:
 		return m.approveFromScreen(v)
-	case "d":
+	case cmdDiscard:
 		if v.phase != apvReady || v.kind == apvDone {
 			return nil
 		}

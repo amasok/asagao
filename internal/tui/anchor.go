@@ -637,12 +637,12 @@ func (m *Model) localTakes(key string) bool {
 	if m.overlay != overlayNone || !m.localFocused() || m.search.active {
 		return false
 	}
-	switch key {
-	case "enter", "esc", "q", "backspace", "j", "down", "k", "up", "g", "home", "G", "end":
+	_, page := pageDelta(key, 1, 1)
+	_, moves := cursorKey(key, 0, 1)
+	switch cmd := m.commandFor(screenAnchor, key); {
+	case page, moves, cmd == cmdCloseScreen, cmd == "enter", cmd == "q", cmd == "backspace":
 	default:
-		if _, page := pageDelta(key, 1, 1); !page {
-			return false
-		}
+		return false
 	}
 	return !slices.ContainsFunc(m.available(), func(a action) bool { return slices.Contains(a.shortcut, key) }) // (the user's [keys])
 }
@@ -659,6 +659,10 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		v.off = max(0, v.off+d)
 		return nil
 	}
+	if to, ok := cursorKey(key, v.cursor, n); ok {
+		move(to)
+		return nil
+	}
 	_, c := m.anchorItem(v.cursor)
 	switch cmd := m.commandFor(screenAnchor, key); cmd {
 	case "enter":
@@ -668,16 +672,8 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		case c != nil:
 			v.full = c.GID
 		}
-	case "esc", "q", "backspace", cmdCloseScreen:
+	case "q", "backspace", cmdCloseScreen: // (esc)
 		return m.leaveLocal(cmd)
-	case "j", "down":
-		move(v.cursor + 1)
-	case "k", "up":
-		move(v.cursor - 1)
-	case "g", "home":
-		move(0)
-	case "G", "end":
-		move(n - 1)
 	}
 	return nil
 }
