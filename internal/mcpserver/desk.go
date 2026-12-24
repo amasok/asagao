@@ -100,7 +100,7 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 			return res, nil
 		}
 		if err := s.refuseDesk(ctx, call.Params); err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+			return errorAnswer(err.Error()), nil
 		}
 		return next(ctx, method, req)
 	}
@@ -216,8 +216,8 @@ type SendToAsanaOutput struct {
 	TaskGID    string `json:"task_gid,omitempty"`
 	ProjectGID string `json:"project_gid,omitempty"`
 	// Sent is true when what was sent reached Asana; false while it waits for the next sync.
-	Sent bool   `json:"sent"`
-	Note string `json:"note,omitempty"`
+	answerSent
+	answerNote
 	// Moved is where each local task went; Kept what stayed on this computer (named so,
 	// not KeptLocal: an entry point names no field that ends in Local, see archtest).
 	Moved []readmodel.DeskMove `json:"moved"`
@@ -234,11 +234,7 @@ type SendToAsanaOutput struct {
 	// that, not being in the cache (Issue #313).
 	LinksAdded   []string `json:"links_added,omitempty"`
 	LinksDropped int      `json:"links_dropped,omitempty"`
-	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
-	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
-	ApprovalID       string `json:"approval_id,omitempty"`
-	Fingerprint      string `json:"fingerprint,omitempty"`
-	Lane             string `json:"lane,omitempty"`
+	answerApproval
 }
 
 func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
@@ -430,8 +426,8 @@ type CopyToLocalInput struct {
 type CopyToLocalOutput struct {
 	TaskGID   string `json:"task_gid"`
 	LocalOnly bool   `json:"local_only"`
-	Sent      bool   `json:"sent"`
-	Note      string `json:"note,omitempty"`
+	answerSent
+	answerNote
 	// Tasks is how many tasks were made (the task and its subtasks), Comments how many
 	// comments were copied, Dropped what could not be copied.
 	Tasks    int      `json:"tasks"`
@@ -473,13 +469,13 @@ type DeleteLocalProjectOutput struct {
 	Name       string `json:"name"`
 	DryRun     bool   `json:"dry_run,omitempty"`
 	// What the delete takes (or took) with the project.
-	Sections  int    `json:"sections"`
-	Tasks     int    `json:"tasks"`
-	Comments  int    `json:"comments"`
-	Links     int    `json:"links,omitempty"` // Asana tasks listed in it by reference (Issue #313): taken off, not deleted
-	LocalOnly bool   `json:"local_only"`
-	Sent      bool   `json:"sent"`
-	Note      string `json:"note,omitempty"`
+	Sections  int  `json:"sections"`
+	Tasks     int  `json:"tasks"`
+	Comments  int  `json:"comments"`
+	Links     int  `json:"links,omitempty"` // Asana tasks listed in it by reference (Issue #313): taken off, not deleted
+	LocalOnly bool `json:"local_only"`
+	answerSent
+	answerNote
 }
 
 func (s *Server) deleteLocalProject(ctx context.Context, _ *mcp.CallToolRequest, in DeleteLocalProjectInput) (*mcp.CallToolResult, DeleteLocalProjectOutput, error) {

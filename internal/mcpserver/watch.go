@@ -60,7 +60,7 @@ type WaitForActivityInput struct {
 // WaitForActivityOutput is the wait's result; Note says what to do with requests.
 type WaitForActivityOutput struct {
 	app.WaitResult
-	Note string `json:"note,omitempty"`
+	answerNote
 }
 
 // addWatchTools registers the group watch: with --read-only only the wait, which writes
@@ -96,7 +96,7 @@ type TakeAgentRequestInput struct {
 // TakeAgentRequestOutput is the request taken; Note says how to end it.
 type TakeAgentRequestOutput struct {
 	app.TakenRequest
-	Note string `json:"note"`
+	answerNoteAlways
 }
 
 // takeAgentRequest gives a request to the server's own watcher: no argument names one.
@@ -134,7 +134,7 @@ type AnswerAgentRequestOutput struct {
 	Status string `json:"status"`
 	Chat   string `json:"chat,omitempty"`
 	Turn   int    `json:"turn,omitempty"`
-	Note   string `json:"note"`
+	answerNoteAlways
 }
 
 func (s *Server) answerAgentRequest(ctx context.Context, _ *mcp.CallToolRequest, in AnswerAgentRequestInput) (*mcp.CallToolResult, AnswerAgentRequestOutput, error) {

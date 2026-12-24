@@ -183,20 +183,12 @@ func (s *Server) refuseNotListed(ctx context.Context, call *mcp.CallToolRequest)
 	}
 	tool := call.Params.Name
 	if isRetired(tool) {
-		err := &RetiredToolError{Tool: tool}
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Localize(s.Lang)}}}
+		return errorAnswer((&RetiredToolError{Tool: tool}).Localize(s.Lang))
 	}
 	if s.Tools.Lists(tool) || !slices.Contains(s.registered, tool) {
 		return nil
 	}
-	err := &ToolNotListedError{Tool: tool, Group: toolGroups[tool]}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := err.Localize(s.Lang)
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, &ToolNotListedError{Tool: tool, Group: toolGroups[tool]}, "", false)
 }
 
 var (

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -173,37 +172,4 @@ func (n *auditNotes) text(l i18n.Lang) string {
 		return ""
 	}
 	return i18n.Message(l, n.errs[0])
-}
-
-// withAuditNote adds note to a tool's answer: to its error, else to its output's note
-// (a string field Note), else as a text of its own after the output's JSON.
-func withAuditNote[Out any](res *mcp.CallToolResult, out Out, err error, note string) (*mcp.CallToolResult, Out, error) {
-	if err != nil {
-		return res, out, &localizedError{msg: err.Error() + "\n" + note, err: err}
-	}
-	if res != nil && res.IsError {
-		res.Content = append(res.Content, &mcp.TextContent{Text: note})
-		return res, out, nil
-	}
-	v := reflect.ValueOf(&out).Elem()
-	if v.Kind() == reflect.Pointer && !v.IsNil() {
-		v = v.Elem()
-	}
-	if v.Kind() == reflect.Struct {
-		if f := v.FieldByName("Note"); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
-			f.SetString(addNote(f.String(), note))
-			return res, out, nil
-		}
-	}
-	if res == nil {
-		res = &mcp.CallToolResult{}
-	}
-	if res.Content == nil {
-		b, jerr := json.Marshal(out)
-		if jerr == nil {
-			res.Content = []mcp.Content{&mcp.TextContent{Text: string(b)}}
-		}
-	}
-	res.Content = append(res.Content, &mcp.TextContent{Text: note})
-	return res, out, nil
 }

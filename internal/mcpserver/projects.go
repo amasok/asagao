@@ -52,7 +52,7 @@ type ProjectOutput struct {
 	// others (include_available_fields), which update_project_custom_fields can add.
 	CustomFields          []readmodel.ProjectFieldView `json:"custom_fields"`
 	AvailableCustomFields []readmodel.ProjectFieldView `json:"available_custom_fields,omitempty"`
-	Note                  string                       `json:"note,omitempty"`
+	answerNote
 }
 
 // BriefOutput is a project's brief (update_project_brief changes it). State is none,
@@ -186,8 +186,8 @@ type ProjectWriteOutput struct {
 	// it is queued locally.
 	Sent *bool `json:"sent,omitempty"`
 	// LocalOnly is set for a local-only (desk:) project: kept on this computer only.
-	LocalOnly bool   `json:"local_only,omitempty"`
-	Note      string `json:"note,omitempty"`
+	LocalOnly bool `json:"local_only,omitempty"`
+	answerNote
 }
 
 // localProjectOutput is the output of a write to local-only project g.

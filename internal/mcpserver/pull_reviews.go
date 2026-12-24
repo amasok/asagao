@@ -36,7 +36,7 @@ type PullReviewsInput struct {
 
 type PullReviewsOutput struct {
 	PullRequests []app.PullReviews `json:"pull_requests"`
-	Note         string            `json:"note"`
+	answerNoteAlways
 }
 
 // taskGIDRe is a task's gid as task takes it: an Asana task's, or a local-only task's

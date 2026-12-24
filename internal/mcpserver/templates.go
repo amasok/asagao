@@ -27,12 +27,12 @@ type ListProjectTemplatesInput struct {
 
 type TaskTemplatesOutput struct {
 	Templates []model.TaskTemplate `json:"templates"`
-	Note      string               `json:"note,omitempty"`
+	answerNote
 }
 
 type ProjectTemplatesOutput struct {
 	Templates []model.ProjectTemplate `json:"templates"`
-	Note      string                  `json:"note,omitempty"`
+	answerNote
 }
 
 type TaskFromTemplateInput struct {
@@ -61,8 +61,8 @@ type MadeOutput struct {
 	Name string `json:"name"`
 	// Pending: Asana was still filling it in (subtasks, tasks); the rest arrives with the
 	// next sync.
-	Pending bool   `json:"pending,omitempty"`
-	Note    string `json:"note,omitempty"`
+	Pending bool `json:"pending,omitempty"`
+	answerNote
 }
 
 func (s *Server) addTemplateReadTools(srv *mcp.Server) {

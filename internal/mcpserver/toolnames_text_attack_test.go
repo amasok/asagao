@@ -30,7 +30,8 @@ var (
 )
 
 type attackOut struct {
-	Note     string                  `json:"note,omitempty"`
+	answerNote
+
 	Warnings []readmodel.Warning     `json:"warnings,omitempty"`
 	Reason   string                  `json:"reason,omitempty"`
 	Items    []map[string]any        `json:"items,omitempty"`

@@ -30,8 +30,8 @@ type PullLinksOutput struct {
 	Links     *[]readmodel.PullLinkPair `json:"links,omitempty"`
 	Total     int                       `json:"total"`
 	Truncated bool                      `json:"truncated,omitempty"`
-	Note      string                    `json:"note,omitempty"`
-	Path      string                    `json:"path,omitempty"`
+	answerNote
+	Path string `json:"path,omitempty"`
 }
 
 func (s *Server) addPullLinkIndexTool(srv *mcp.Server) {

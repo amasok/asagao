@@ -31,25 +31,15 @@ func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolReq
 	if !s.approvalNoted || call.Params == nil || !approvalHidden[call.Params.Name] || !slices.Contains(s.registered, call.Params.Name) {
 		return nil
 	}
-	tool := call.Params.Name
-	err := app.ErrApprovalDirect
-	if tool == "resolve_outbox" {
+	err, more := app.ErrApprovalDirect, ""
+	if toolSpecs[call.Params.Name].NotWithApproval { // (resolve_outbox)
 		err = app.ErrApprovalRequired
 	}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := localize(s.Lang, err).Error()
 	if !s.approvalRequired() {
-		text += " " + tNoteApprovalNoLonger.In(s.Lang)
+		more = tNoteApprovalNoLonger.In(s.Lang)
 	}
-	if _, remote := remoteWriteTools[tool]; !remote {
-		// resolve_outbox: auditDone writes no line for it (as its --pull-only refusal)
-		s.refused(ctx, tool, "", call, err, nil)
-	}
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	// recorded: also resolve_outbox, as its --pull-only refusal is
+	return s.refuseByName(ctx, call, err, more, true)
 }
 
 var tNoteApprovalNoLonger = i18n.New("(承認必須でなくなったので、サーバーを起動し直すと出ます)",
@@ -97,15 +87,7 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 	if !s.PullOnly || s.ReadOnly || call.Params == nil || !pullOnlyHidden[call.Params.Name] {
 		return nil
 	}
-	tool := call.Params.Name
-	err := &PullOnlyError{Tool: tool}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := err.Localize(s.Lang)
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, &PullOnlyError{Tool: call.Params.Name}, "", false)
 }
 
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
@@ -590,14 +572,7 @@ func (s *Server) refuseNotAllowed(ctx context.Context, call *mcp.CallToolRequest
 	if !writeTools[tool] || s.AllowWrite.AllowsTool(tool) {
 		return nil
 	}
-	err := &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := err.Localize(s.Lang)
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}, "", false)
 }
 
 // allowInstructions is the paragraph the instructions end with on a server started with

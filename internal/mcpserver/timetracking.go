@@ -21,7 +21,7 @@ type TimeEntriesInput struct {
 
 type TimeEntriesOutput struct {
 	readmodel.TimeEntries
-	Note string `json:"note,omitempty"`
+	answerNote
 }
 
 type AddTimeEntryInput struct {

@@ -170,7 +170,7 @@ func (s *Server) deleteTag(ctx context.Context, _ *mcp.CallToolRequest, in Delet
 
 type MySectionsOutput struct {
 	Sections []readmodel.SectionView `json:"sections"`
-	Note     string                  `json:"note,omitempty"`
+	answerNote
 }
 
 func (s *Server) listMySections(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, MySectionsOutput, error) {

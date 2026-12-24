@@ -127,21 +127,17 @@ type SendToGitHubInput struct {
 
 type SendToGitHubOutput struct {
 	// TaskGID is the GitHub project item the desk task became (gh:new:… until it is made).
-	TaskGID string               `json:"task_gid,omitempty"`
-	Sent    bool                 `json:"sent"`
-	Note    string               `json:"note,omitempty"`
-	Moved   []readmodel.DeskMove `json:"moved"`
-	Kept    []string             `json:"kept_local"`
+	TaskGID string `json:"task_gid,omitempty"`
+	answerSent
+	answerNote
+	Moved []readmodel.DeskMove `json:"moved"`
+	Kept  []string             `json:"kept_local"`
 	// Warnings are what GitHub's send had to say (two made with the same marker, …).
 	Warnings []string               `json:"warnings,omitempty"`
 	DryRun   *app.GitHubSendPreview `json:"dry_run,omitempty"`
 	// Confirm is the confirm of a dry run, to send it (once, within 10 minutes).
 	Confirm string `json:"confirm,omitempty"`
-	// AwaitingApproval, ApprovalID, Fingerprint: as WriteOutput's (Issue #246).
-	AwaitingApproval bool   `json:"awaiting_approval,omitempty"`
-	ApprovalID       string `json:"approval_id,omitempty"`
-	Fingerprint      string `json:"fingerprint,omitempty"`
-	Lane             string `json:"lane,omitempty"`
+	answerApproval
 }
 
 func (s *Server) addGitHubSendTool(srv *mcp.Server) {

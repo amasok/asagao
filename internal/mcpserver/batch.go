@@ -35,19 +35,16 @@ type WriteBatchInput struct {
 
 // WriteBatchOutput is write_batch's answer.
 type WriteBatchOutput struct {
-	Sent             bool                   `json:"sent"`
-	AwaitingApproval bool                   `json:"awaiting_approval,omitempty"`
-	ApprovalID       string                 `json:"approval_id,omitempty"`
-	Fingerprint      string                 `json:"fingerprint,omitempty"`
-	Lane             string                 `json:"lane,omitempty"`
-	DryRun           bool                   `json:"dry_run,omitempty"`
-	Confirm          string                 `json:"confirm,omitempty"`
-	Writes           []app.BatchWriteResult `json:"writes"`
-	ReasonKept       bool                   `json:"reason_kept"`
+	answerSent
+	answerApproval
+	DryRun     bool                   `json:"dry_run,omitempty"`
+	Confirm    string                 `json:"confirm,omitempty"`
+	Writes     []app.BatchWriteResult `json:"writes"`
+	ReasonKept bool                   `json:"reason_kept"`
 	// Error is why the batch stopped at a write, when the writes before it were written
 	// (they do not wait for approval).
 	Error string `json:"error,omitempty"`
-	Note  string `json:"note,omitempty"`
+	answerNote
 }
 
 const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_task, update_task, move_task, set_parent, add_comment). " +

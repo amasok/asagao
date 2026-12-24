@@ -97,7 +97,7 @@ type AgentChatSummaryOutput struct {
 // ListAgentChatsOutput is list_agent_chats' result.
 type ListAgentChatsOutput struct {
 	Chats []AgentChatSummaryOutput `json:"chats"`
-	Note  string                   `json:"note"`
+	answerNoteAlways
 }
 
 // GetAgentChatInput is get_agent_chat's arguments.
@@ -199,8 +199,8 @@ type ApplyAgentChatProposalsOutput struct {
 	Made      []ProposalMadeOutput      `json:"made"`
 	NotMade   []ProposalNotMadeOutput   `json:"not_made"`
 	LocalOnly bool                      `json:"local_only"`
-	Sent      bool                      `json:"sent"`
-	Note      string                    `json:"note"`
+	answerSent
+	answerNoteAlways
 }
 
 // GetAgentChatOutput is get_agent_chat's result.
@@ -208,7 +208,7 @@ type GetAgentChatOutput struct {
 	AgentChatSummaryOutput
 	TurnList   []AgentChatTurnOutput `json:"turn_list"`
 	NextOffset int                   `json:"next_offset,omitempty"`
-	Note       string                `json:"note"`
+	answerNoteAlways
 }
 
 // addAgentChatTools registers list_agent_chats and get_agent_chat (read only: also with

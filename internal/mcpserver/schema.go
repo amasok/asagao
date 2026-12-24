@@ -162,22 +162,6 @@ func (s *Server) callLane(req *mcp.CallToolRequest) (string, error) {
 	return *args.Lane, nil
 }
 
-// cleanNote drops the terminal control characters from the Note of *out, a struct or a
-// pointer to one: a note can say an error with text from outside (i18n.Message(err)), and
-// JSON leaves DEL, the C1 controls and bidi characters as they are (Issue #201).
-func cleanNote[Out any](out *Out) {
-	v := reflect.ValueOf(out).Elem()
-	if v.Kind() == reflect.Pointer && !v.IsNil() {
-		v = v.Elem()
-	}
-	if v.Kind() != reflect.Struct {
-		return
-	}
-	if f := v.FieldByName("Note"); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
-		f.SetString(termsafe.String(f.String()))
-	}
-}
-
 // localize writes err in l when it can (i18n.Message); the error stays underneath, so
 // errors.Is and errors.As still see it. The text has no terminal control characters: an
 // error can carry what the agent passed (a gid, a path) or what a service said (Issue #201).

@@ -25,7 +25,7 @@ type ListGoalsInput struct {
 
 type GoalsOutput struct {
 	readmodel.GoalList
-	Note string `json:"note,omitempty"`
+	answerNote
 }
 
 type GoalInput struct {
@@ -36,12 +36,12 @@ type GoalOutput struct {
 	Goal readmodel.GoalDetail `json:"goal"`
 	// Markdown is the goal's description as Markdown.
 	Markdown string `json:"markdown"`
-	Note     string `json:"note,omitempty"`
+	answerNote
 }
 
 type PortfoliosOutput struct {
 	Portfolios []readmodel.PortfolioView `json:"portfolios"`
-	Note       string                    `json:"note,omitempty"`
+	answerNote
 }
 
 type PortfolioInput struct {
@@ -50,7 +50,7 @@ type PortfolioInput struct {
 
 type PortfolioOutput struct {
 	Portfolio readmodel.PortfolioDetail `json:"portfolio"`
-	Note      string                    `json:"note,omitempty"`
+	answerNote
 }
 
 func (s *Server) goals() *app.Goals { return s.App.Goals(s.Now) }
