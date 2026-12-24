@@ -388,6 +388,7 @@ When no answer came to a create request (timeout, lost connection, 5xx), asagao 
 - Found: that is taken as the one sent. If there are two or more with the same marker, the oldest is taken. For drafts and Issues, you are told to delete the others in GitHub (in `warnings` of `asagao sync`, the CLI and MCP); for comments, you are not told.
 - Not found: if 1 minute has passed since it was last sent, it is created again.
 - Could not look through all: the next sync continues looking from where it stopped.
+- Too many comments to look through: when more than about 450 other comments were written or updated on that Issue or PR after the send, one send cannot look through them all, so asagao cannot say the comment is not there. So as not to write it twice, it does not send it again by itself: the comment stops as failed, with the reason "whether the comment reached GitHub could not be checked automatically". Check on GitHub: discard it if it is there, or discard it and write it again if it is not (if you choose to send it again, it is looked for once more first).
 - A task that came back to local without knowing the result (the TUI's "may be on GitHub", `maybe_on_github` in `--json`) can be sent again only to the same Project as before (the same repository for an Issue), and is looked for before sending. It cannot be sent to other destinations or to Asana (if the Project a draft was sent to is gone from GitHub, it can be sent anywhere).
 
 #### Sending from an agent

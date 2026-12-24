@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -145,15 +146,23 @@ func TestCommentMarkerOfOthersNotTaken(t *testing.T) {
 	}
 }
 
-// A look the reads of one send do not finish goes on in the next, then starts again from
-// the newest before the comment is sent again: one that appeared meanwhile is found.
+// others puts n comments of others on issue, newer than any the test sends.
+func (e *pushEnv) others(issue string, n int) {
+	s := e.f.sends()
+	for i := range n {
+		s.comments[issue] = append(s.comments[issue], fakeMade{id: "IC_x" + strconv.Itoa(i), body: "x", creator: "U_o", at: t0.Add(time.Hour)})
+	}
+}
+
+// One on an issue with more newer comments than one send can look at is never known not to
+// be there: once looked for to the end it is shown to the user as failed, not sent again and
+// not looked for for ever (Issue #415). Tried again, it is looked for from the newest.
 func TestCommentLookInParts(t *testing.T) {
 	e := newSendEnv(t, 0)
 	s := e.f.sends()
-	for i := range 700 {
-		s.comments[issue0] = append(s.comments[issue0], fakeMade{id: "IC_x" + strconv.Itoa(i), body: "x", creator: "U_o", at: t0.Add(time.Hour)})
-	}
+	e.others(issue0, 700)
 	e.comment(t, context.Background(), item0, "a", desk.ByTUI)
+	lines := e.recordTo(t)
 	s.fail["comment"] = []error{lostErr}
 	e.p.Push(context.Background())
 	e.now = e.now.Add(5 * time.Minute)
@@ -162,16 +171,112 @@ func TestCommentLookInParts(t *testing.T) {
 		t.Fatalf("after one send: %+v", op)
 	}
 	e.now = e.now.Add(time.Minute)
-	e.push(t)
-	op, _ := outbox.PayloadOf[outbox.GitHubAddComment](e.ops(t)[0])
-	if op.Cursor != "" || e.asks("comment ") != 1 {
-		t.Fatalf("at the end of a look in parts: %+v, sent %d times", op, e.asks("comment "))
+	res := e.push(t)
+	row := e.ops(t)[0]
+	op, _ := outbox.PayloadOf[outbox.GitHubAddComment](row)
+	if res.Failed != 1 || row.State != outbox.StateFailed || row.LastError != kept(tCommentUnsure) || op.Cursor != "" || op.Seen != 0 || e.asks("comment ") != 1 {
+		t.Fatalf("at the end of a look in parts: %+v, %+v, sent %d times", res, row, e.asks("comment "))
+	}
+	if r, _ := byOp(lines())[float64(row.ID)]["reason"].(map[string]any); r["code"] != audit.ReasonAmbiguous {
+		t.Errorf("recorded %v", r)
+	}
+	looks := e.asks("find comments")
+	e.now = e.now.Add(time.Minute)
+	if e.push(t); e.asks("find comments") != looks {
+		t.Error("looked for again by itself")
 	}
 	// it was there after all, the newest now
 	s.comments[issue0] = append(s.comments[issue0], fakeMade{id: "IC_late", body: op.Body, creator: "U_me", at: t0.Add(time.Hour)})
-	e.now = e.now.Add(time.Minute)
+	if err := e.st.RetryOp(audit.Internal(context.Background()), row.ID); err != nil {
+		t.Fatal(err)
+	}
 	if res := e.push(t); res.Sent != 1 || e.asks("comment ") != 1 {
 		t.Errorf("result %+v, sent %d times", res, e.asks("comment "))
+	}
+}
+
+// Two lost comments share the reads of a send: a look cut short for that alone, which a
+// send of its own can finish, starts again from the newest, and the user is not asked.
+func TestCommentLookCutByAnother(t *testing.T) {
+	e := newPushEnv(t, 2)
+	e.f.sends().clock = func() time.Time { return e.now }
+	const issue1 = "I_PVTI_PVT_1_1"
+	e.others(issue0, 300)
+	e.others(issue1, 300)
+	e.comment(t, context.Background(), item0, "a", desk.ByTUI)
+	e.comment(t, context.Background(), "PVTI_PVT_1_1", "b", desk.ByTUI)
+	e.f.sends().fail["comment"] = []error{lostErr, lostErr}
+	e.p.Push(context.Background())
+	e.p.Push(context.Background())
+	if n := e.asks("comment "); n != 2 {
+		t.Fatalf("sent %d times", n)
+	}
+	cut := false
+	for range 4 {
+		e.now = e.now.Add(2 * time.Minute)
+		if res := e.push(t); res.Failed != 0 {
+			t.Fatalf("result %+v", res)
+		}
+		for _, op := range e.ops(t) {
+			p, _ := outbox.PayloadOf[outbox.GitHubAddComment](op)
+			cut = cut || p.Cursor != ""
+		}
+	}
+	if !cut || e.asks("comment ") != 4 || len(e.ops(t)) != 0 || len(e.comments(issue0)) != 301 || len(e.comments(issue1)) != 301 {
+		t.Errorf("cut %v, sent %d times, left %+v", cut, e.asks("comment "), e.ops(t))
+	}
+}
+
+// A look cut short again and again ends too: what the looks from the newest saw adds up.
+func TestCommentLookCutAgainAndAgainEnds(t *testing.T) {
+	e := newSendEnv(t, 0)
+	e.others(issue0, 300)
+	e.comment(t, context.Background(), item0, "a", desk.ByTUI)
+	e.f.sends().fail["comment"] = []error{lostErr}
+	e.p.Push(context.Background())
+	id := e.ops(t)[0].ID
+	for i, want := range []outbox.State{outbox.StatePending, outbox.StateFailed} {
+		e.now = e.now.Add(2 * time.Minute)
+		p, _ := outbox.PayloadOf[outbox.GitHubAddComment](e.ops(t)[0])
+		if err := e.st.SetGitHubCreateLook(context.Background(), id, "150", p.Seen+150); err != nil { // cut after three pages
+			t.Fatal(err)
+		}
+		e.push(t)
+		if op := e.ops(t)[0]; op.State != want {
+			t.Fatalf("look %d: %+v", i, op)
+		}
+	}
+	if e.asks("comment ") != 1 {
+		t.Errorf("sent %d times", e.asks("comment "))
+	}
+}
+
+// An approved comment that cannot be known to be there fails its approval, saying so (GitHub
+// refused nothing); approved again, it is looked for before anything is sent.
+func TestCommentUnsureApproval(t *testing.T) {
+	e := newApvEnv(t)
+	e.others(issue0, 700)
+	e.comment(t, e.agent(apvX), item0, "見ました", "mcp:x")
+	if err := e.st.SealApproval(context.Background(), apvX, e.now); err != nil {
+		t.Fatal(err)
+	}
+	e.approve(t, apvX)
+	e.f.sends().fail["comment"] = []error{lostErr}
+	for range 3 {
+		e.pushLoose()
+		e.now = e.now.Add(2 * time.Minute)
+	}
+	if s, why := e.state(t, apvX); s != approval.StateFailed || why != kept(tCommentUnsure) {
+		t.Fatalf("state %s (%s)", s, why)
+	}
+	e.approve(t, apvX)
+	looks := e.asks("find comments")
+	for range 2 {
+		e.push(t)
+		e.now = e.now.Add(2 * time.Minute)
+	}
+	if s, _ := e.state(t, apvX); s != approval.StateFailed || e.asks("find comments") == looks || e.asks("comment ") != 1 {
+		t.Errorf("approved again: state %s, %d looks, sent %d times", s, e.asks("find comments")-looks, e.asks("comment "))
 	}
 }
 
