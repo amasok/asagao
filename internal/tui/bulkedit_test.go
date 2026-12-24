@@ -83,12 +83,12 @@ func (h *harness) opsOf(kind outbox.Kind) []string {
 	return out
 }
 
-// editFields opens space $ (フィールドを編集) and picks the item label.
+// editFields opens フィールドを編集 and picks the item label.
 func (h *harness) editFields(label string) {
 	h.t.Helper()
-	h.menu("$")
+	h.byName("edit_fields")
 	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
-		h.t.Fatalf("space $ should open the field list, status %q", h.m.status)
+		h.t.Fatalf("no field list, status %q", h.m.status)
 	}
 	h.pickLabel(label)
 }
@@ -99,7 +99,7 @@ func TestEditFieldsList(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
-	h.menu("$")
+	h.byName("edit_fields")
 	p := h.m.picker
 	if p == nil || p.kind != pickEditFields || p.title != "2 件のフィールドを編集" {
 		t.Fatalf("picker = %+v", p)
@@ -150,9 +150,7 @@ func TestBulkChangeEnumField(t *testing.T) {
 		t.Fatalf("values = %q (no disabled option)", got)
 	}
 	h.pickLabel("進行中")
-	if f := h.footer(); !strings.Contains(f, "2 件の「作業ステータス」を「進行中」にします（1 件はすでに「進行中」） (y/n)") {
-		t.Fatalf("should ask, leaving out t2: %q", f)
-	}
+	h.wantAsk("「作業ステータス」を 進行中 に変えますか", 2, 1) // leaving out t2
 	if ops := h.fieldOps(); len(ops) != 0 {
 		t.Fatalf("nothing before y: %v", ops)
 	}
@@ -171,9 +169,10 @@ func TestBulkChangeEnumField(t *testing.T) {
 	if !strings.Contains(h.footer(), "2 件の「作業ステータス」を「進行中」にしました") {
 		t.Fatalf("result %q", h.footer())
 	}
-	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") {
-		t.Fatalf("the marks stay after the change: %v", h.m.list.marked)
+	if len(h.m.list.marked) != 0 {
+		t.Fatalf("the marks go after the change: %v", h.m.list.marked)
 	}
+	h.markRows("t1", "t2", "t3")
 	// all have it now: nothing is asked
 	h.editFields("作業ステータス")
 	if it := h.m.picker.items[h.m.picker.cursor]; it.hint != "現在" || !strings.Contains(it.label, "進行中") {
@@ -192,9 +191,7 @@ func TestBulkClearEnumField(t *testing.T) {
 	h.markRows("t1", "t4")
 	h.editFields("作業ステータス")
 	h.pickLabel("（未設定にする）")
-	if f := h.footer(); !strings.Contains(f, "1 件の「作業ステータス」を未設定にします（1 件はすでに未設定） (y/n)") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("「作業ステータス」を未設定にしますか", 1, 1)
 	h.key("y")
 	if v := h.fieldValue("t1", "cf"); v != nil {
 		t.Fatalf("t1 = %v, want cleared", v)
@@ -222,8 +219,9 @@ func TestBulkReplaceMultiEnumField(t *testing.T) {
 		t.Fatalf("toggles = %q", got)
 	}
 	h.pickLabel("→ 選んだ値に置き換える")
-	if f := h.footer(); !strings.Contains(f, "2 件の「ラベル」を「B」に置き換えます（ほかの値は外れます） (y/n)") {
-		t.Fatalf("footer = %q", f)
+	h.wantAsk("「ラベル」を B に変えますか", 2, 0)
+	if s := h.screen(); !strings.Contains(s, "置き換えます (ほかの値は外れます)") {
+		t.Fatalf("it does not say that the others go:\n%s", s)
 	}
 	h.key("y")
 	for _, gid := range []string{"t1", "t2"} {
@@ -235,6 +233,7 @@ func TestBulkReplaceMultiEnumField(t *testing.T) {
 		t.Fatalf("ops = %v", ops)
 	}
 	// the shared value is ticked at first; the same again is nothing to do
+	h.markRows("t1", "t2")
 	h.editFields("ラベル")
 	if got := h.pickerLabels(); !slices.Equal(got[:3], []string{"[ ] A", "[✓] B", "[ ] C"}) {
 		t.Fatalf("shared value = %q", got)
@@ -256,9 +255,7 @@ func TestBulkNumberField(t *testing.T) {
 	}
 	h.typeText("3")
 	h.key("enter")
-	if f := h.footer(); !strings.Contains(f, "2 件の「見積」を「3」にします (y/n)") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("「見積」を 3 に変えますか", 2, 0)
 	h.key("y")
 	for _, gid := range []string{"t1", "t2"} {
 		if v := h.fieldValue(gid, "est"); v != 3.0 {
@@ -279,21 +276,20 @@ func TestBulkNumberField(t *testing.T) {
 func TestBulkStartDate(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
-	h.markRows("t1", "t2", "t4")              // t4 has no due date
-	h.key(" ", "d", "G", "k", "enter", "esc") // a due date prompt for them, left: its words must not stay
+	h.markRows("t1", "t2", "t4") // t4 has no due date
+	h.typeDue()
+	h.key("esc", "q") // a due date prompt for them, left: its words must not stay
 	h.editFields("開始日")
 	if h.m.picker == nil || h.m.picker.kind != pickBulkStart {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
-	h.pickLabel("日付を入力")
+	h.pickLabel("日付を入れる")
 	if h.m.prompt.mode != promptBulkStart || h.m.prompt.input.Prompt != "3 件の開始日: " || !strings.Contains(h.m.prompt.input.Placeholder, "開始日なし") {
 		t.Fatalf("prompt = %v %q %q", h.m.prompt.mode, h.m.prompt.input.Prompt, h.m.prompt.input.Placeholder)
 	}
 	h.typeText("2026-11-05")
 	h.key("enter")
-	if f := h.footer(); !strings.Contains(f, "3 件の開始日を") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("開始日を ", 3, 0)
 	h.key("y")
 	for gid, due := range map[string]string{"t1": "2026-11-20", "t2": "2026-11-10"} {
 		d, _ := storeOf(h.m).GetTask(context.Background(), gid)
@@ -316,9 +312,7 @@ func TestBulkDoneFromFieldList(t *testing.T) {
 	h.markRows("t1", "t2")
 	h.editFields("完了 / 未完了")
 	h.pickLabel("完了にする")
-	if f := h.footer(); !strings.Contains(f, "2 件を完了にします (y/n)") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("2 件を済みにしますか", 2, 0)
 	h.key("y")
 	if !h.completed("t1") || !h.completed("t2") || h.completed("t3") {
 		t.Fatal("t1 and t2 should be completed")
@@ -343,14 +337,13 @@ func TestBulkTags(t *testing.T) {
 		t.Fatalf("actions = %q", got)
 	}
 	h.pickLabel("付ける")
-	if f := h.footer(); !strings.Contains(f, "1 件に「買い物」を付けます（1 件はすでに付いている） (y/n)") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("タグ「買い物」を付けますか", 1, 1)
 	h.key("y")
 	if got := h.opsOf(outbox.KindAddTag); !slices.Equal(got, []string{"t2"}) {
 		t.Fatalf("add_tag = %v", got)
 	}
 	// both have it now: only 外す is offered
+	h.markRows("t1", "t2")
 	h.editFields("タグ")
 	h.pickLabel("買い物")
 	if got := h.pickerLabels(); !slices.Equal(got, []string{"外す（2 件から）"}) {
@@ -383,6 +376,7 @@ func TestBulkResultCountsOnlyJoinedConflicts(t *testing.T) {
 		t.Fatalf("result = %q", f)
 	}
 	// completing joins t1's update_task entry, which is in conflict
+	h.markRows("t1", "t3")
 	h.editFields("完了 / 未完了")
 	h.pickLabel("完了にする")
 	h.key("y")
@@ -398,7 +392,7 @@ func TestEditFieldsValuesAfterReload(t *testing.T) {
 	st, ctx := bulkFieldStore(t), context.Background()
 	h := projectHarness(t, st, nil)
 	h.markRows("t1", "t2")
-	h.menu("$")
+	h.byName("edit_fields")
 	hint := func(label string) string {
 		for _, it := range h.m.picker.items {
 			if strings.TrimSpace(it.label) == label {
@@ -472,7 +466,7 @@ func TestEditFieldsNotOneProject(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
 	h.markRows("t1", "t6")
-	h.menu("$")
+	h.byName("edit_fields")
 	var disabled []string
 	for _, it := range h.m.picker.items {
 		if it.disabled {
@@ -521,11 +515,8 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.chooseGroup("作業ステータス")
-	if a, ok := mustAvailable(h.m, "m"); !ok || a.label != "「作業ステータス」の値を変更（グループ分け中）" {
-		t.Fatalf("menu entry = %+v", a)
-	}
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
 		t.Fatalf("m should choose a value: %+v, status %q", h.m.picker, h.m.status)
 	}
@@ -545,11 +536,9 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 
 	h.markRows("t1", "t4")
 	h.m.selectInList("t4")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("未着手")
-	if f := h.footer(); !strings.Contains(f, "2 件の「作業ステータス」を「未着手」にします (y/n)") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("「作業ステータス」を 未着手 に変えますか", 2, 0)
 	h.key("y")
 	if h.fieldValue("t1", "cf") != "a" || h.fieldValue("t4", "cf") != "a" {
 		t.Fatalf("t1 %v t4 %v", h.fieldValue("t1", "cf"), h.fieldValue("t4", "cf"))
@@ -561,7 +550,7 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 		t.Fatalf("the section must not change: %+v", d.Memberships)
 	}
 	// the field list starts on what the list is grouped by
-	h.menu("$")
+	h.byName("edit_fields")
 	if it := h.m.picker.items[h.m.picker.cursor]; strings.TrimSpace(it.label) != "作業ステータス" || !strings.Contains(it.hint, "グループ分けの基準") {
 		t.Fatalf("cursor on %+v", it)
 	}
@@ -571,19 +560,13 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 func TestMoveWhileGroupedByAssigneeOrSection(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
-	if a, _ := mustAvailable(h.m, "m"); a.label != "セクションを移動" {
-		t.Fatalf("label = %q", a.label)
-	}
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickSection {
 		t.Fatalf("by sections m moves: %+v", h.m.picker)
 	}
-	h.key("esc")
+	h.key("esc", "esc")
 	h.chooseGroup("担当者")
-	if a, _ := mustAvailable(h.m, "m"); a.label != "担当者を変更（グループ分け中）" {
-		t.Fatalf("label = %q", a.label)
-	}
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
 		t.Fatalf("by assignee m assigns: %+v", h.m.picker)
 	}
@@ -591,17 +574,16 @@ func TestMoveWhileGroupedByAssigneeOrSection(t *testing.T) {
 
 func shiftKey(code rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: code, Mod: tea.ModShift} }
 
-// J / K (shift+↓ / shift+↑) mark the selected task and the one moved to; a marked task
-// stays marked.
+// shift+↓ / shift+↑ mark the selected task and the one moved to; a marked task stays marked.
 func TestMarkRange(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil) // 家具: t1; 手続き: t2 t3 t4
 	h.m.selectInList("t1")
-	h.key("J", "J")
+	h.key("shift+down", "shift+down")
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") || h.selected() != "t3" {
 		t.Fatalf("marked %v, at %q", h.m.list.marked, h.selected())
 	}
-	h.key("K", "K") // back up: nothing is unmarked
+	h.key("shift+up", "shift+up") // back up: nothing is unmarked
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") || h.selected() != "t1" {
 		t.Fatalf("marked %v, at %q", h.m.list.marked, h.selected())
 	}
@@ -613,28 +595,24 @@ func TestMarkRange(t *testing.T) {
 	if !reflectKeys(h.m.list.marked, "t2", "t3", "t4") || h.selected() != "t3" {
 		t.Fatalf("shift: marked %v, at %q", h.m.list.marked, h.selected())
 	}
-	if f := h.footer(); !strings.Contains(f, "V/J/K") || !strings.Contains(f, "space $ 編集") {
-		t.Fatalf("footer = %q", f)
-	}
 }
 
-// ctrl+v (space &) marks every shown task of the selected task's group, or unmarks them all.
+// mark_group marks every shown task of the selected task's group, or unmarks them all.
 func TestMarkGroup(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.m.selectInList("t3")
-	ctrlV := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t2", "t3", "t4") {
 		t.Fatalf("手続き: %v", h.m.list.marked)
 	}
 	h.m.selectInList("t1")
-	h.menu("&")
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3", "t4") {
 		t.Fatalf("家具 too: %v", h.m.list.marked)
 	}
 	h.m.selectInList("t4")
-	h.send(ctrlV) // all of 手続き marked: unmark them
+	h.byName("mark_group") // all of 手続き marked: unmark them
 	if !reflectKeys(h.m.list.marked, "t1") {
 		t.Fatalf("手続き unmarked: %v", h.m.list.marked)
 	}

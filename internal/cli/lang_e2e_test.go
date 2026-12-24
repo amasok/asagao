@@ -193,26 +193,30 @@ func e2eTUI(t *testing.T) {
 	h.key("esc")
 	// each place in the sidebar, counted from the top (My Tasks)
 	for i, place := range []struct{ name, header string }{
-		{"recent updates", " asagao  Recent updates "},
-		{"local activity", " asagao  ⌂ Local activity "}, // (under the title ⌂ Local)
-		{"awaiting reply", " asagao  ⌂ Awaiting reply "}, // (always under local activity, #282)
-		{"agents waiting", " asagao  ⌂ Agents waiting "}, // (always under awaiting reply, #296)
-		{"progress", " asagao  ⌂ Progress "},
-		{"project Home", " asagao  Home "},
+		{"recent updates", "Recent updates "},
+		{"local activity", "⌂ Local activity "}, // (under the title ⌂ Local)
+		{"project Home", "Home "},
 	} {
 		h.key("h", "g")
 		for range i + 1 {
 			h.key("j")
 		}
 		h.key("l")
-		check(place.name, place.header)
-		if place.name == "awaiting reply" || place.name == "agents waiting" { // (a tab of what waits)
-			check(place.name, "To reply (0)", "AI is waiting (0)")
-			h.key("esc")
+		check(place.name)
+		if first, _, _ := strings.Cut(h.screen(), "\n"); !strings.HasPrefix(strings.TrimSpace(first), place.header) {
+			t.Errorf("%s: the header is %q", place.name, first)
 		}
 	}
-	h.key("h")
-	h.key("l")
+	// what waits, a tab for each
+	h.key("!")
+	for _, want := range []string{"Nothing awaits approval", "[To reply 0]", "[AI is waiting 0]", "[Not sent 0]"} {
+		check("waiting: "+want, want)
+		h.key("tab")
+	}
+	h.key("esc")
+	h.key(" ", "g", "p")
+	check("progress", "⌂ Progress")
+	h.key("h", "g", "j", "j", "j", "j", "l") // (its row is in the sidebar while it is open)
 	check("project list", "Furniture")
 	h.key("enter")
 	check("project detail", "Comments 2", "For the living room")
@@ -220,22 +224,21 @@ func e2eTUI(t *testing.T) {
 	check("project detail, comments", "[Comments 2]", "Measured the room")
 	h.key("]")
 	check("project detail, local", "[⌂ Local 1]", "Ask Bob about the color")
-	h.key("esc")
-	h.key("v")
+	h.key("esc", "esc") // (the first goes back to the tab of the fields)
+	h.key("v", "2")
 	check("board", "Paperwork")
-	h.key("v")
+	h.key("v", "3")
 	check("timeline")
-	h.key("v")
+	h.key("v", "4")
 	check("calendar")
-	h.key("v")
-	for _, c := range []struct{ name, key, want string }{
-		{"overview", "O", "Project overview (Home)"},
-		{"status updates", "U", "Status updates (Home)"},
-		{"goals", "Q", "Goals"},
-		{"portfolios", "l", "Portfolios"},
-		{"outbox", "!", "Nothing awaits approval"},
+	h.key("v", "1")
+	for _, c := range []struct{ name, group, key, want string }{
+		{"overview", "p", "o", "0 / 2 done"},
+		{"status updates", "p", "l", "Status updates (Home)"},
+		{"goals", "g", "g", "Goals"},
+		{"portfolios", "g", "f", "Portfolios"},
 	} {
-		h.key(" ", c.key)
+		h.key(" ", c.group, c.key)
 		check(c.name, c.want)
 		h.key("esc")
 	}

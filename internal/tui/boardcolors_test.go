@@ -17,19 +17,24 @@ import (
 
 // Issue #268: the colors of a card's text, its tags' chips and its border.
 
-// The assignee is blue-green, a due date ahead green, today orange, past red, the fields
-// muted; a done card's assignee and due date are muted.
+// Who does it and a due date ahead are muted, today orange, past red, a choice in its
+// option's color (muted without one); a done card's are muted, all of them.
 func TestCardTextColorsByKind(t *testing.T) {
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "色", DueOn: "2026-11-20", Assignee: &readmodel.UserRef{Name: "山田"},
 		CustomFields: []readmodel.CustomFieldView{important("優先度", "高")}}
 	box := m.cardBox(task, 24, 20, cardToday, false)
 	due := shortDue(m.lang, task.DueOn, testNow)
-	if !strings.Contains(box[2], m.st.who.Render("@山田")) || !strings.Contains(box[2], m.st.due.Render(due)) {
+	if !strings.Contains(box[2], m.st.dim.Render(" · 山田")) || !strings.Contains(box[2], m.st.dim.Render(due)) {
 		t.Errorf("assignee / due ahead: %q", box[2])
 	}
-	if !strings.Contains(box[3], m.st.dim.Render(padRight("[高]", 22))) {
-		t.Errorf("fields not muted: %q", box[3])
+	if !strings.Contains(box[3], m.st.dim.Render("高")) {
+		t.Errorf("a choice without a color not muted: %q", box[3])
+	}
+	task.CustomFields[0].Color = "red"
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color("#e8384f")).Render("高")
+	if box = m.cardBox(task, 24, 20, cardToday, false); !strings.Contains(box[3], red) {
+		t.Errorf("a choice not in its color: %q", box[3])
 	}
 	for _, c := range []struct {
 		due   string
@@ -43,8 +48,33 @@ func TestCardTextColorsByKind(t *testing.T) {
 	}
 	task.Completed = true
 	box = m.cardBox(task, 24, 20, cardToday, false)
-	if !strings.Contains(box[2], m.st.dim.Render("@山田")) || !strings.Contains(box[2], m.st.dim.Render(shortDue(m.lang, task.DueOn, testNow))) {
+	if !strings.Contains(box[2], m.st.dim.Render(" · 山田")) || !strings.Contains(box[2], m.st.dim.Render(shortDue(m.lang, task.DueOn, testNow))) {
 		t.Errorf("a done card's assignee / due not muted: %q", box[2])
+	}
+	if strings.Contains(box[3], red) || !strings.Contains(box[3], m.st.dim.Render("高")) {
+		t.Errorf("a done card's choice not muted: %q", box[3])
+	}
+}
+
+// Tags are #name in one color, whatever their colors in Asana; a GitHub label is its name; a
+// done card's are muted.
+func TestCardTagsOneColor(t *testing.T) {
+	_, m := cardModel(t)
+	task := &readmodel.TaskSummary{Name: "札", Tags: []string{"赤", "黄", "無", "柄"}, TagColors: []string{"red", "yellow", "", "plaid"}}
+	box := strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
+	for _, want := range []string{"#赤", "#黄", "#無", "#柄"} {
+		if !strings.Contains(box, m.st.who.Render(want)) {
+			t.Errorf("no %q in\n%q", want, box)
+		}
+	}
+	gh := &readmodel.TaskSummary{Name: "gh", Place: gid.PlaceGitHub, GitHub: &readmodel.GitHubItem{Type: "issue", Repo: "o/r", Number: 1, Labels: []string{"bug"}}}
+	if box := strings.Join(m.cardBox(gh, 40, 20, cardToday, false), "\n"); !strings.Contains(box, m.st.who.Render("bug")) {
+		t.Errorf("no GitHub label: %q", box)
+	}
+	task.Completed = true
+	box = strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
+	if strings.Contains(box, m.st.who.Render("#赤")) || !strings.Contains(box, m.st.dim.Render("#赤")) {
+		t.Errorf("a done card's tags not muted: %q", box)
 	}
 }
 
@@ -52,30 +82,31 @@ func chipStyle(hex, fg string) lipgloss.Style {
 	return lipgloss.NewStyle().Background(lipgloss.Color(hex)).Foreground(lipgloss.Color(fg))
 }
 
-// A tag is a chip on its Asana color with dark text; no color, an unknown one and a GitHub
-// label are gray chips; a done card's chips are gray.
-func TestCardTagChips(t *testing.T) {
+// In the list's column a tag is a chip on its Asana color with dark text; no color, an
+// unknown one and a GitHub label are gray chips; a done task's chips are gray. An empty name
+// between the tags does not shift the colors.
+func TestTagChips(t *testing.T) {
 	_, m := cardModel(t)
-	task := &readmodel.TaskSummary{Name: "札", Tags: []string{"赤", "黄", "無", "柄"}, TagColors: []string{"red", "yellow", "", "plaid"}}
-	box := strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
-	for _, want := range []string{
+	chips := func(task *readmodel.TaskSummary) string {
+		return m.renderChips(m.cardTags(task, 40, 1)[0], 40, task.Completed)
+	}
+	task := &readmodel.TaskSummary{Name: "札", Tags: []string{"", "赤", "黄", "\n", "無", "柄"}, TagColors: []string{"blue", "red", "yellow", "green", "", "plaid"}}
+	want := []string{
 		chipStyle("#e8384f", "#1a1a1a").Render(" 赤 "),
 		chipStyle("#eec300", "#1a1a1a").Render(" 黄 "),
 		m.st.chipGray.Render(" 無 "),
 		m.st.chipGray.Render(" 柄 "),
-	} {
-		if !strings.Contains(box, want) {
-			t.Errorf("no %q in\n%q", want, box)
-		}
+	}
+	if got := chips(task); !strings.HasPrefix(got, strings.Join(want, " ")) {
+		t.Errorf("chips %q, want %q", got, want)
 	}
 	gh := &readmodel.TaskSummary{Name: "gh", Place: gid.PlaceGitHub, GitHub: &readmodel.GitHubItem{Type: "issue", Repo: "o/r", Number: 1, Labels: []string{"bug"}}}
-	if box := strings.Join(m.cardBox(gh, 40, 20, cardToday, false), "\n"); !strings.Contains(box, m.st.chipGray.Render(" bug ")) {
-		t.Errorf("GitHub label not a gray chip: %q", box)
+	if got := chips(gh); !strings.Contains(got, m.st.chipGray.Render(" bug ")) {
+		t.Errorf("GitHub label not a gray chip: %q", got)
 	}
 	task.Completed = true
-	box = strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
-	if strings.Contains(box, "#e8384f") || strings.Contains(box, "232;56;79") || !strings.Contains(box, m.st.chipGray.Foreground(m.st.muted).Render(" 赤 ")) {
-		t.Errorf("a done card's chips not gray: %q", box)
+	if got := chips(task); strings.Contains(got, "232;56;79") || !strings.Contains(got, m.st.chipGray.Foreground(m.st.muted).Render(" 赤 ")) {
+		t.Errorf("a done task's chips not gray: %q", got)
 	}
 }
 
@@ -91,8 +122,8 @@ func TestChipTextDark(t *testing.T) {
 	}
 }
 
-// Six tags 20 wide: two lines and +n; a chip wider than the card is cut with …; TagColors
-// shorter than Tags does not fail.
+// Six tags 20 wide: two lines, the last ending in … for what is left; a tag wider than the
+// card is cut with ….
 func TestCardTagWrap(t *testing.T) {
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"ひとつめ", "ふたつめ", "みっつめ", "よっつめ", "いつつめ", "むっつめ"}, TagColors: []string{"red"}}
@@ -103,12 +134,9 @@ func TestCardTagWrap(t *testing.T) {
 			tags = append(tags, r)
 		}
 	}
-	if len(tags) != 2 || tags[0].kind != cardRowTags || tags[1].kind != cardRowTags2 || tags[1].more == 0 || !strings.HasSuffix(tags[1].text, fmt.Sprintf(" +%d", tags[1].more)) {
+	if len(tags) != 2 || tags[0].kind != cardRowTags || tags[1].kind != cardRowTags2 ||
+		tags[0].text != "#ひとつめ #ふたつめ" || tags[1].text != "#みっつめ #よっつめ …" && tags[1].text != "#みっつめ #よっつめ" {
 		t.Fatalf("tag rows %+v", tags)
-	}
-	shown := len(tags[0].chips) + len(tags[1].chips)
-	if shown+tags[1].more != 6 {
-		t.Errorf("%d shown + %d more != 6", shown, tags[1].more)
 	}
 	for _, r := range tags {
 		if w := ansi.StringWidth(r.text); w > 20 {
@@ -118,19 +146,19 @@ func TestCardTagWrap(t *testing.T) {
 	checkBoxWidths(t, m.cardBox(task, 22, 20, cardToday, false), 22)
 
 	long := &readmodel.TaskSummary{Name: "x", Tags: []string{strings.Repeat("長", 20)}}
-	r := m.cardRows(long, 16, 20)[1]
-	if r.kind != cardRowTags || !strings.Contains(r.text, "…") || ansi.StringWidth(r.text) > 16 {
-		t.Errorf("long chip %+v", r)
+	r := m.cardRows(long, 16, 20)[2]
+	if r.kind != cardRowTags || !strings.HasPrefix(r.text, "#長") || !strings.HasSuffix(r.text, "…") || ansi.StringWidth(r.text) > 16 {
+		t.Errorf("long tag %+v", r)
 	}
 	checkBoxWidths(t, m.cardBox(long, 18, 20, cardToday, false), 18)
 }
 
-// A card of 6 lines of content in 7 rows loses the fields; in 6 the tags' second line too,
-// the first then ending in +n.
+// A card of 5 lines of content in 6 rows loses the tags' second line, the first then ending
+// in … when it has room.
 func TestCardTrimTags2(t *testing.T) {
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "abcdef ghijkl mnopq", DueOn: "2026-11-20", Assignee: &readmodel.UserRef{Name: "me"},
-		Tags:         []string{"aaaa", "bbbb", "cccc", "dddd"},
+		Tags:         []string{"aaaa", "bbbb", "cccc", "dd"},
 		CustomFields: []readmodel.CustomFieldView{important("x", "高")}}
 	kinds := func(rows int) ([]cardRowKind, []cardRow) {
 		var k []cardRowKind
@@ -140,18 +168,15 @@ func TestCardTrimTags2(t *testing.T) {
 		}
 		return k, rs
 	}
-	all := []cardRowKind{cardRowName, cardRowName2, cardRowWho, cardRowTags, cardRowTags2, cardRowFields}
-	if k, _ := kinds(8); fmt.Sprint(k) != fmt.Sprint(all) {
-		t.Fatalf("rows 8: %v", k)
-	}
-	if k, _ := kinds(7); fmt.Sprint(k) != fmt.Sprint(all[:5]) {
-		t.Errorf("rows 7: %v", k)
+	all := []cardRowKind{cardRowName, cardRowName2, cardRowWho, cardRowTags, cardRowTags2}
+	if k, rs := kinds(7); fmt.Sprint(k) != fmt.Sprint(all) || rs[3].text != "#aaaa #bbbb" || rs[4].text != "#cccc #dd 高" {
+		t.Fatalf("rows 7: %v %+v", k, rs)
 	}
 	k, rs := kinds(6)
 	if fmt.Sprint(k) != fmt.Sprint(all[:4]) {
 		t.Fatalf("rows 6: %v", k)
 	}
-	if last := rs[3]; last.more == 0 || len(last.chips)+last.more != 4 || !strings.HasSuffix(last.text, fmt.Sprintf(" +%d", last.more)) {
+	if last := rs[3]; last.text != "#aaaa #bbbb …" {
 		t.Errorf("rows 6: tags %+v", last)
 	}
 	if k, _ := kinds(5); fmt.Sprint(k) != fmt.Sprint(all[:3]) {
@@ -166,6 +191,7 @@ func TestCardKindBorder(t *testing.T) {
 	_, m := cardModel(t)
 	top := "╭" + strings.Repeat("─", 18) + "╮"
 	gold := lipgloss.NewStyle().Foreground(m.st.milestone)
+	plain := lipgloss.NewStyle().Foreground(m.st.line)
 	for _, c := range []struct {
 		name  string
 		task  *readmodel.TaskSummary
@@ -174,8 +200,8 @@ func TestCardKindBorder(t *testing.T) {
 		{"milestone", &readmodel.TaskSummary{Name: "初回", ResourceSubtype: "milestone"}, gold},
 		{"approval", &readmodel.TaskSummary{Name: "予算", ResourceSubtype: "approval"}, lipgloss.NewStyle().Foreground(m.st.approvalColor)},
 		{"local", &readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手元", Place: gid.PlaceDesk}, lipgloss.NewStyle().Foreground(m.st.local)},
-		{"plain", &readmodel.TaskSummary{Name: "普通"}, m.st.dim},
-		{"github", &readmodel.TaskSummary{Name: "gh", ResourceSubtype: "approval", Place: gid.PlaceGitHub, GitHub: &readmodel.GitHubItem{Type: "issue", Repo: "o/r", Number: 1}}, m.st.dim},
+		{"plain", &readmodel.TaskSummary{Name: "普通"}, plain},
+		{"github", &readmodel.TaskSummary{Name: "gh", ResourceSubtype: "approval", Place: gid.PlaceGitHub, GitHub: &readmodel.GitHubItem{Type: "issue", Repo: "o/r", Number: 1}}, plain},
 	} {
 		if box := m.cardBox(c.task, 20, 20, cardToday, false); box[0] != c.style.Render(top) {
 			t.Errorf("%s: border %q", c.name, box[0])
@@ -183,12 +209,12 @@ func TestCardKindBorder(t *testing.T) {
 	}
 	ms := &readmodel.TaskSummary{Name: "初回", ResourceSubtype: "milestone"}
 	name, spans := m.cardName(ms)
-	if !strings.HasPrefix(name, "☐ ◆ 初回") || strings.HasSuffix(name, "◆") || len(spans) != 1 || spans[0].role != spanMilestone {
+	if !strings.HasPrefix(name, "◆ 初回") || strings.HasSuffix(name, "◆") || len(spans) != 1 || spans[0].role != spanMilestone {
 		t.Errorf("milestone name %q spans %+v", name, spans)
 	}
 	m.focus = paneSidebar
 	box := m.cardBox(ms, 20, 20, cardToday, true)
-	if box[0] != gold.Render("┏"+strings.Repeat("━", 18)+"┓") || !strings.Contains(box[1], gold.Render("◆")) {
+	if box[0] != gold.Render("┏"+strings.Repeat("━", 18)+"┓") || !strings.Contains(box[1], strings.TrimSuffix(gold.Render("◆"), "\x1b[m")) {
 		t.Errorf("selected milestone: %q", box[:2])
 	}
 }

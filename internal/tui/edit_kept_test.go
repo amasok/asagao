@@ -16,7 +16,6 @@ import (
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 )
 
@@ -40,12 +39,22 @@ func leftFile(t *testing.T, h *harness, path, want string) {
 	if !strings.Contains(h.m.status, path) {
 		t.Errorf("status %q does not say %s", h.m.status, path)
 	}
+	leftIsSaid(t, h)
 	w, height := h.m.width, h.m.height
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		h.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		pathOnScreen(t, h, path)
 	}
 	h.send(tea.WindowSizeMsg{Width: w, Height: height})
+}
+
+// leftIsSaid checks that asagao does not end over a status that names what was left: until
+// a key is pressed (sayLeft).
+func leftIsSaid(t *testing.T, h *harness) {
+	t.Helper()
+	if !h.m.leftSaid || !h.m.unsaved() {
+		t.Errorf("asagao could end over %q", h.m.status)
+	}
 }
 
 // pathOnScreen checks that the whole of path can be read on h's screen, over as many lines
@@ -159,66 +168,40 @@ func TestApprovalEditorFileKeptUntilSaved(t *testing.T) {
 	for name, meanwhile := range map[string]func(*testing.T, *harness, *store.Store, string){
 		"decided": discard, "changed": change, "saved": nil,
 	} {
-		for _, keymap := range bothKeymaps {
-			t.Run(name+"/"+keymap, func(t *testing.T) {
-				t.Parallel()
-				var path string
-				edit := func(h *harness, from string, then func()) {
-					run := fakeEditor(t, func(s string) string {
-						if !strings.Contains(s, from) {
-							t.Errorf("file = %q", s)
-						}
-						return strings.Replace(s, from, "due_on: 2026-12-26", 1)
-					})
-					h.m.deps.RunEditor = func(p string, done func(error) tea.Msg) tea.Cmd {
-						path = p
-						if then != nil {
-							then()
-						}
-						return run(p, done)
-					}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var path string
+			h, st := waitingJa(t, 160, 40)
+			h.openLogin()
+			const from = "due_on: 2026-12-22"
+			run := fakeEditor(t, func(s string) string {
+				if !strings.Contains(s, from) {
+					t.Errorf("file = %q", s)
 				}
-				var h *harness
-				if keymap == settings.KeymapClassic {
-					st := fixtureStore(t)
-					twoChanges(t, st)
-					h = storeHarness(t, st, 140, 50)
-					edit(h, "due_on: 2026-12-24", nil)
-					h.openApprovals()
-					h.key("enter", "e", "1", "enter", "E")
-					if _, err := os.Stat(path); err != nil {
-						t.Fatalf("removed before it is saved: %v (%s)", err, h.m.status)
-					}
-					if meanwhile != nil {
-						meanwhile(t, h, st, editApvID)
-					}
-					h.key("s")
-				} else {
-					var st *store.Store
-					h, st = waitingJa(t, 160, 40)
-					h.openLogin()
-					edit(h, "due_on: 2026-12-22", func() {
-						if meanwhile != nil {
-							meanwhile(t, h, st, boardApvLogin)
-						}
-					})
-					h.key("e")
-					h.tableOn("due_on")
-					h.key("e")
-				}
-				if path == "" {
-					t.Fatalf("no editor: %s\n%s", h.m.status, h.screen())
-				}
-				if meanwhile == nil {
-					if _, err := os.Stat(path); !os.IsNotExist(err) || strings.Contains(h.m.status, path) {
-						t.Errorf("the file once saved: %v (%s)", err, h.m.status)
-					}
-					return
-				}
-				defer os.Remove(path)
-				leftFile(t, h, path, "due_on: 2026-12-26")
+				return strings.Replace(s, from, "due_on: 2026-12-26", 1)
 			})
-		}
+			h.m.deps.RunEditor = func(p string, done func(error) tea.Msg) tea.Cmd {
+				path = p
+				if meanwhile != nil {
+					meanwhile(t, h, st, boardApvLogin)
+				}
+				return run(p, done)
+			}
+			h.key("e")
+			h.tableOn("due_on")
+			h.key("e")
+			if path == "" {
+				t.Fatalf("no editor: %s\n%s", h.m.status, h.screen())
+			}
+			if meanwhile == nil {
+				if _, err := os.Stat(path); !os.IsNotExist(err) || strings.Contains(h.m.status, path) {
+					t.Errorf("the file once saved: %v (%s)", err, h.m.status)
+				}
+				return
+			}
+			defer os.Remove(path)
+			leftFile(t, h, path, "due_on: 2026-12-26")
+		})
 	}
 }
 

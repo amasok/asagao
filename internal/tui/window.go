@@ -100,7 +100,7 @@ func (m *Model) windowRowLine(r windowRow, keyW, w int, selected bool) string {
 // footRule is the thin line of the boards between a window's rows and the hint under them,
 // where it takes no line from either: body and foot are how many they have of room.
 func (m *Model) footRule(body, foot, room, inner int) []string {
-	if !m.verbs() || foot == 0 || body+foot+1 > room {
+	if foot == 0 || body+foot+1 > room {
 		return nil
 	}
 	return []string{m.ruleLine(inner)}
@@ -252,7 +252,7 @@ func (m *Model) tabLine(names []string, on int, off map[int]bool, local bool) st
 	return strings.Join(out, " ")
 }
 
-// hintLine is the hints of a footer in one line w wide, as they are drawn in verbs: at most
+// hintLine is the hints of a footer in one line w wide: at most
 // n of them, the keys as key caps. When they do not fit, the last ones are left out but the
 // last one when it is "?" or "esc".
 func (m *Model) hintLine(hints [][2]string, n, w int) string {
@@ -321,9 +321,9 @@ func (m *Model) noteConfirm(before any) {
 	}
 }
 
-// tooSoon reports whether key answers a confirmation that was only just opened (verbs).
+// tooSoon reports whether key answers a confirmation that was only just opened.
 func (m *Model) tooSoon(key string) bool {
-	if !m.verbs() || m.confirming() == nil || !slices.Contains(confirmKeys, key) {
+	if m.confirming() == nil || !slices.Contains(confirmKeys, key) {
 		return false
 	}
 	d := m.deps.Now().Sub(m.confirmAt)

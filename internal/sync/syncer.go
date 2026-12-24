@@ -151,6 +151,7 @@ func (s *Syncer) RunWith(ctx context.Context, o readmodel.SyncOptions) (Result, 
 	if o.Progress != nil {
 		p.Progress = o.Progress
 	}
+	p.asked = o
 	return p.Run(ctx, o.ForceFull)
 }
 

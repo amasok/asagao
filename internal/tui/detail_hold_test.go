@@ -38,13 +38,8 @@ func eachHold(t *testing.T, g string, f func(t *testing.T, h *harness, st *store
 						h.key("enter")
 					} else {
 						h.key("tab")
-						if !h.m.inDetail() { // (classic's tab goes on past the list)
-							h.key("l")
-						}
 					}
-					if keymap == settings.KeymapVerbs {
-						h.showTab(tab)
-					}
+					h.showTab(tab)
 					if !h.m.inDetail() || h.m.zoom != zoom || h.m.detail.task.GID != g {
 						t.Fatalf("not on %s:\n%s", g, h.screen())
 					}

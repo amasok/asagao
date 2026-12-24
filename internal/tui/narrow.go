@@ -154,7 +154,7 @@ func hasGID(xs []namedGID, gid string) bool {
 func (n narrowing) badges(w int) []string { return n.badgesJoined(w, "|", "&") }
 
 // badgesJoined are the badges with their values joined by or, and by and where all must
-// match (verbs puts spaces around them: board 3-1).
+// match (with spaces around them: board 3-1).
 func (n narrowing) badgesJoined(w int, or, and string) []string {
 	var out []string
 	// add puts one badge: prefix once, then the values joined by sep.
@@ -304,10 +304,6 @@ func hasField(fs []fieldFilter, f fieldFilter) bool {
 		}
 	}
 	return false
-}
-
-func (m *Model) showFieldFilterPicker(opts []readmodel.FieldOption) {
-	m.showFieldFilterPickerOf(opts, "")
 }
 
 // showFieldFilterPickerOf shows only the values of the field gid ("": of every field).

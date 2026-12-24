@@ -177,28 +177,6 @@ func (m *Model) handleBoardKey(key string) (tea.Model, tea.Cmd) {
 		m.board.row = 0
 	case "G", "end":
 		m.board.row = len(cols[m.board.col].tasks) - 1
-	case cmdCardLeft, cmdCardRight:
-		t := m.boardSelected()
-		if t == nil {
-			return m, nil
-		}
-		if t.GitHub != nil && (m.list.grouping.First().Kind != app.GroupByGitHubField || !m.githubWritable()) { // the card stays: so does the cursor
-			m.status = tGitHubReadOnly.In(m.lang)
-			return m, nil
-		}
-		step := -1
-		if cmd == cmdCardRight {
-			step = 1
-		}
-		target := m.board.col + step
-		for target >= 0 && target < len(cols) && !cols[target].Settable { // e.g. a disabled option
-			target += step
-		}
-		if target < 0 || target >= len(cols) {
-			return m, nil
-		}
-		m.board.col = target
-		return m, m.moveCard(*t, m.list.grouping.First(), cols[target].taskGroup)
 	case "enter":
 		return m, m.openDetail()
 	default:
@@ -341,45 +319,24 @@ func (m *Model) renderBoardColumns(w, h int) string {
 		if m.currentScope().local { // a local project's are all local-only: no ⌂ count
 			local = 0
 		}
-		title := fmt.Sprintf("%s%s (%s)", dotText(col.Color), lineName(col.Name), countWithLocal(len(col.tasks), local))
-		if m.verbs() { // (the count on the right, what is below under the cards: board 3-3)
-			title = lineName(col.Name)
-			right := countWithLocal(len(col.tasks), local)
-			if above > 0 {
-				right += fmt.Sprintf(" ↑%d", above)
-			}
-			if below > 0 && len(lines) < rows {
-				lines = append(lines, m.st.dim.Render(tColBelow.F(m.lang, below)))
-			} else if below > 0 {
-				right += fmt.Sprintf(" ↓%d", below)
-			}
-			if i == m.board.colOffset+visible-1 && i < len(cols)-1 {
-				right += " ›"
-			}
-			if i == m.board.colOffset && i > 0 {
-				title = "‹ " + title
-			}
-			title = ansi.Truncate(title, max(1, inner-2-ansi.StringWidth(right)), "…")
-			panes = append(panes, m.titledPane(title, col.Color, right, lines, colW, h, m.focus == paneList && i == m.board.col))
-			continue
-		}
+		// the count on the right, what is below under the cards (board 3-3)
+		title, right := lineName(col.Name), countWithLocal(len(col.tasks), local)
 		if above > 0 {
-			title += fmt.Sprintf(" ↑%d", above)
+			right += fmt.Sprintf(" ↑%d", above)
 		}
-		if below > 0 {
-			if above > 0 {
-				title += fmt.Sprintf("↓%d", below)
-			} else {
-				title += fmt.Sprintf(" ↓%d", below)
-			}
+		if below > 0 && len(lines) < rows {
+			lines = append(lines, m.st.dim.Render(tColBelow.F(m.lang, below)))
+		} else if below > 0 {
+			right += fmt.Sprintf(" ↓%d", below)
+		}
+		if i == m.board.colOffset+visible-1 && i < len(cols)-1 {
+			right += " ›"
 		}
 		if i == m.board.colOffset && i > 0 {
 			title = "‹ " + title
 		}
-		if i == m.board.colOffset+visible-1 && i < len(cols)-1 {
-			title += " ›"
-		}
-		panes = append(panes, m.dotPane(title, col.Color, lines, colW, h, m.focus == paneList && i == m.board.col))
+		title = ansi.Truncate(title, max(1, inner-2-ansi.StringWidth(right)), "…")
+		panes = append(panes, m.titledPane(title, col.Color, right, lines, colW, h, m.focus == paneList && i == m.board.col))
 	}
 	return strings.Join(joinColumns(panes), "\n")
 }
@@ -416,7 +373,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 		return m.highlight(line, w, true, m.focus == paneList)
 	}
 	// Drawn in parts as a list's row (Issue #268 design 6 章): the name in the terminal's
-	// color, ◆ gold, the approval's mark purple, the rest muted, the due date by dueStyle.
+	// color, ◆ gold, the approval's mark purple, the rest muted, the due date by listDueStyle.
 	content := lipgloss.NewStyle()
 	switch {
 	case sending:
@@ -431,7 +388,7 @@ func (m *Model) cardLine(t *readmodel.TaskSummary, w int, today string, selected
 	spans = clipSpans(spans, 0, keptLen(name, cut), 0)
 	line += m.renderSpans(padRight(cut, nameW), spans, content, sending || t.Completed)
 	if due != "" {
-		line += " " + m.dueStyle(t, today).Render(due)
+		line += " " + m.listDueStyle(t, today).Render(due)
 	}
 	return line
 }
@@ -594,9 +551,7 @@ const (
 	// narrow.go (pickTag, pickFieldFilter too)
 	pickAssigneeFilter // narrow the list by assignee: toggles
 	// views.go
-	pickView             // the project's named views, and saving, overwriting, deleting one
-	pickDeleteViewTarget // the view to delete
-	pickDeleteView       // confirm deleting it
+	pickDeleteView // confirm deleting a named view
 	// cardfields.go
 	pickCardFields // the fields the board's cards show: toggles
 	pickCopy       // copy the task's URL, link or gid (copy.go, Issue #287)
@@ -604,7 +559,7 @@ const (
 	pickLocalAssignee // a local-only task's own assignee: me, an agent or none (Issue #296)
 	pickApprovalLane  // the approvals' filter by lane (approvallane.go, Issue #303)
 
-	// the windows of verbs (Issue #326)
+	// of the windows by verb (Issue #326)
 	pickBulkFollower       // someone to add to, or take off, the marked tasks (setwindow.go)
 	pickBulkFollowerAction // which of the two
 	pickAttachment         // the attachment to open (outwindow.go)
@@ -939,10 +894,12 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if cmd, ok := m.handleTimePicker(p, item); ok {
 			return m, cmd
 		}
-		if cmd, ok := m.handleViewPicker(p, item); ok {
-			return m, cmd
-		}
 		switch p.kind {
+		case pickDeleteView: // (viewwindow.go; "": it is kept)
+			if item.value == "" {
+				return m, nil
+			}
+			return m, m.deleteView(item.value)
 		case pickDayTask:
 			return m, m.openTaskDetail(item.value)
 		case pickFieldOf:

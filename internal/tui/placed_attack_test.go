@@ -68,8 +68,7 @@ func TestPlacedAttackSingleKeysStayOnDesk(t *testing.T) {
 	h.m.selectInList(plan)
 	h.key("x")
 	h.m.selectInList(mine)
-	h.space()
-	h.key("Z")
+	h.key("d")
 	if h.m.picker == nil {
 		t.Fatalf("no delete dialog:\n%s", h.screen())
 	}
@@ -125,24 +124,20 @@ func TestPlacedAttackAddOnGoneSectionTask(t *testing.T) {
 func TestPlacedAttackEscResetsToAsana(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
-	h.key("a")
-	h.key("tab")
-	h.key("tab")
-	if !strings.Contains(h.addLines()[0], "[タスク]  ⌂ ローカル") {
-		t.Errorf("two tabs:\n%s", h.screen())
+	h.key("a", "tab", "tab", "tab")
+	if !strings.Contains(h.addLines()[0], "[タスク]  サブタスク   ⌂ ローカル") {
+		t.Errorf("all the tabs:\n%s", h.screen())
 	}
-	h.key("tab")
+	h.addLocal()
 	h.key("esc")
 	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  サブタスク   ⌂ ローカル") {
 		t.Errorf("reopened: %q", ls)
 	}
 	// One tab is chosen at a time.
-	h.key("tab")
-	h.key("tab")
-	h.key("tab")
-	if ls := h.addLines(); !strings.Contains(ls[0], "タスク  [⌂ ローカル]") {
-		t.Errorf("three tabs: %q", ls)
+	h.addLocal()
+	if ls := h.addLines(); !strings.Contains(ls[0], "サブタスク  [⌂ ローカル]") {
+		t.Errorf("the local tab: %q", ls)
 	}
 }
 
@@ -151,12 +146,12 @@ func TestPlacedAttackSubtaskEscResets(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.selectTaskNamed("ソファを買う")
-	h.key("S")
+	h.byName("add_subtask")
 	h.key("tab")
 	h.key("esc")
-	h.key("S")
+	h.byName("add_subtask")
 	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]  ⌂ ローカル") {
-		t.Errorf("S again: %q", ls)
+		t.Errorf("again: %q", ls)
 	}
 }
 
@@ -165,16 +160,16 @@ func TestPlacedAttackNoSwitchElsewhere(t *testing.T) {
 	t.Parallel()
 	h, _, plan, _ := placedHarness(t)
 	h.m.selectInList(plan)
-	h.key("S")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[⌂ サブタスク]") || strings.Contains(ls[0], "⌂ ローカル") {
-		t.Errorf("S on a local-only task: %q", ls)
+	h.byName("add_subtask")
+	if ls := h.addLines(); !strings.Contains(ls[0], "[⌂ サブタスク]") {
+		t.Errorf("a subtask of a local-only task: %q", ls)
 	}
 	h.key("esc")
 	h.key("/")
 	h.typeText("ソファ")
 	h.key("enter")
 	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  サブタスク   ⌂ ローカル") {
 		t.Errorf("a while searching: %q", ls)
 	}
 	h.key("tab")
@@ -205,7 +200,7 @@ func TestPlacedAttackGoneSectionNameControlChars(t *testing.T) {
 	}
 	for _, view := range []string{"list", "board"} {
 		if view == "board" {
-			h.key("v")
+			h.key("v", "v")
 			for _, c := range h.m.boardColumns() {
 				if strings.ContainsAny(c.Name, "\x1b\n\r\x07") {
 					t.Errorf("column: %q", c.Name)
@@ -232,10 +227,9 @@ func TestPlacedAttackMoveIntoOfflineSection(t *testing.T) {
 	}
 	h.run(h.m.loadScopes())
 	h.run(h.m.loadTasks())
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard(plan)
-	h.key("L")
-	h.key("L")
+	h.moveCardTo("新しい")
 	r, err := st.DeskTaskRecord(ctx, plan)
 	if err != nil {
 		t.Fatal(err)
@@ -263,16 +257,15 @@ func TestPlacedAttackSidebarCountFollows(t *testing.T) {
 	}
 	want("start", "⌂2")
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("三つ目")
-	h.key("enter")
+	h.key("enter", "esc")
 	want("made", "⌂3")
 	h.m.selectInList(plan)
 	h.key("x")
 	want("completed", "⌂2")
 	h.m.selectInList(mine)
-	h.space()
-	h.key("Z")
+	h.key("d")
 	if h.m.picker == nil {
 		t.Fatalf("selected %q status %q\n%s", h.selected(), h.m.status, h.screen())
 	}

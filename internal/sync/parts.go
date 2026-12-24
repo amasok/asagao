@@ -39,6 +39,8 @@ type Puller struct {
 	// PullOnly and DeferCompleted: see Syncer.
 	PullOnly       bool
 	DeferCompleted bool
+	// asked is what this sync was asked to do (RunWith): Run asks its BeginSend before it sends.
+	asked readmodel.SyncOptions
 }
 
 // progress sends a progress message, if anyone listens.

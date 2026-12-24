@@ -19,17 +19,17 @@ func TestAskFooterShowsTheAnswersKeys(t *testing.T) {
 		listOnly      []string
 	}{
 		{i18n.Ja,
-			[]string{"j/k 移動", "ctrl+d/u スクロール", "d ローカルの会話に置く", "a 続けて聞く", "n 新しい会話", "l 会話の一覧", "esc 閉じる"},
-			[]string{"j/k 移動", "a もう一度聞く", "esc 閉じる"},
+			[]string{"@ 続けて聞く", "o コピー", "tab 全部の会話", "m ローカルの会話に置く"},
+			[]string{"@ もう一度聞く", "tab 全部の会話"},
 			[]string{"esc やめる"},
-			[]string{"y 置く", "n 置かない"},
-			[]string{"a 追加", "x 完了", "space メニュー", "? ヘルプ"}},
+			[]string{"y はい", "esc やめる"},
+			[]string{"a 追加", "x 済み", "space ほか"}},
 		{i18n.En,
-			[]string{"j/k move", "ctrl+d/u scroll", "d put on local notes", "a ask on", "n new chat", "l chats", "esc close"},
-			[]string{"j/k move", "a ask again", "esc close"},
+			[]string{"@ ask on", "o copy", "tab all of them", "m put on local notes"},
+			[]string{"@ ask again", "tab all of them"},
 			[]string{"esc stop"},
-			[]string{"y put", "n don't put"},
-			[]string{"a add", "x done", "space menu", "? help"}},
+			[]string{"y ", "esc Cancel"},
+			[]string{"a add", "x done", "space more"}},
 	}
 	for _, c := range cases {
 		t.Run(c.lang.String(), func(t *testing.T) {
@@ -55,16 +55,18 @@ func TestAskFooterShowsTheAnswersKeys(t *testing.T) {
 			}
 			check("answered", c.want, c.listOnly)
 
-			h.m.askView.confirmCut = true
-			check("confirming a cut answer", c.cut, append([]string{"d "}, c.listOnly...))
-			h.m.askView.confirmCut = false
+			h.m.askView.turns[h.m.askView.open].truncated = true
+			h.key("m")
+			check("confirming a cut answer", c.cut, append([]string{"m "}, c.listOnly...))
+			h.key("n")
+			h.m.status = ""
 
 			h.m.askView.turns[h.m.askView.open].err = errors.New("boom")
-			check("failed", c.wantErr, append([]string{"d "}, c.listOnly...))
+			check("failed", c.wantErr, append([]string{c.want[3]}, c.listOnly...))
 			h.m.askView.turns[h.m.askView.open].err = nil
 
 			h.m.askView.phase = askWaiting
-			check("waiting", c.wait, append([]string{"a "}, c.listOnly...))
+			check("waiting", c.wait, append([]string{"@ "}, c.listOnly...))
 			h.m.askView.phase = askAnswered
 
 			h.key("esc") // closed: the task list's keys again
@@ -72,7 +74,7 @@ func TestAskFooterShowsTheAnswersKeys(t *testing.T) {
 			if h.m.showing(overlayAsk) {
 				t.Fatalf("esc did not close the answer")
 			}
-			check("closed", c.listOnly[:2], nil)
+			check("closed", c.listOnly[1:], nil)
 		})
 	}
 }

@@ -91,7 +91,7 @@ func TestLinkAttackMoveKeysQueueNothing(t *testing.T) {
 	for _, name := range []string{"転居届を出す", "ソファを買う"} {
 		a := linkAttackHarness(t)
 		a.h.selectTaskNamed(name)
-		a.h.key("m")
+		a.h.key("m", "m")
 		a.h.pickLabel("あとで")
 		a.confirmAnything()
 		a.noOutbox(t, "m on "+name)
@@ -104,10 +104,10 @@ func TestLinkAttackMarkedMixedBulkMove(t *testing.T) {
 	h.selectTaskNamed("ソファを買う")
 	h.key("l") // opens サイズを測る, 予算を決める
 	h.markRows(a.local, "t2", "t1", "t1a", "t1b")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("あとで")
-	if !strings.Contains(h.footer(), "移せ") {
-		t.Errorf("the ask does not say the opened subtasks are left out: %q", h.footer())
+	if s := h.screen(); !strings.Contains(s, "移せ") {
+		t.Errorf("the ask does not say the opened subtasks are left out:\n%s", s)
 	}
 	h.key("y")
 	a.noOutbox(t, "bulk m with local, references and opened subtasks")
@@ -137,7 +137,7 @@ func TestLinkAttackMarkedOnlySubtasksBulkMoveRefused(t *testing.T) {
 	h.selectTaskNamed("ソファを買う")
 	h.key("l")
 	h.markRows("t1a", "t1b")
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker != nil {
 		h.pickLabel("あとで")
 	}
@@ -161,8 +161,7 @@ func TestLinkAttackSpaceZOnReferenceNeverDeletesInAsana(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h
 	h.selectTaskNamed("転居届を出す")
-	h.space()
-	h.key("Z")
+	h.key("d")
 	s := h.screen()
 	if strings.Contains(s, "Asana から消します") || !strings.Contains(s, "外しますか") {
 		t.Fatalf("not the take-off question:\n%s", s)
@@ -175,12 +174,15 @@ func TestLinkAttackSpaceZOnReferenceNeverDeletesInAsana(t *testing.T) {
 	a.noOutbox(t, "space Z default")
 	// with a mark on the row too
 	h.markRows("t2")
-	h.space()
-	h.key("Z")
-	if h.m.picker != nil {
-		h.pickLabel("外す")
+	h.key("d")
+	if s := h.screen(); !strings.Contains(s, "「窓口」から外すだけです (Asana のタスクは変わりません)") {
+		t.Fatalf("d with a reference marked:\n%s", s)
 	}
-	a.noOutbox(t, "space Z (marked)")
+	h.pickLabel("削除する")
+	if got := linkSectionOf(t, a.st, a.p, "t2"); got != "" {
+		t.Errorf("t2 still listed in %q", got)
+	}
+	a.noOutbox(t, "d (marked)")
 	if _, err := a.st.GetTask(context.Background(), "t2"); err != nil {
 		t.Fatalf("t2 gone: %v", err)
 	}
@@ -190,7 +192,7 @@ func TestLinkAttackTildeOfReferenceHasNoMoveMarkedToo(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h
 	h.markRows("t2", "t3", a.local)
-	h.key("~")
+	h.key("m", "l")
 	if h.m.picker != nil {
 		for _, it := range h.m.picker.items {
 			if it.value == deskMoveFromAsana {
@@ -208,7 +210,7 @@ func TestLinkAttackTildeOnOpenedSubtaskHasNoMove(t *testing.T) {
 	h.selectTaskNamed("ソファを買う")
 	h.key("l")
 	h.selectTaskNamed("サイズを測る")
-	h.key("~")
+	h.key("m", "l")
 	if h.m.picker == nil {
 		t.Fatalf("~ opened nothing: %q", h.m.status)
 	}
@@ -228,8 +230,12 @@ func TestLinkAttackDetailOfReferenceHasNoAsanaMoveOrDelete(t *testing.T) {
 	if h.m.detail.task == nil {
 		t.Fatalf("no detail:\n%s", h.screen())
 	}
-	// m, Z, ~ from the detail
-	for _, k := range [][]string{{"m"}, {"Z"}, {"~"}} {
+	// what m offers and d, from the detail
+	for _, k := range [][]string{{"m", "m"}, {"m", "u"}, {"m", "l"}, {"d"}} {
+		if h.m.detail.task == nil || h.m.focus != paneDetail { // (closed by the one before)
+			h.selectTaskNamed("ソファを買う")
+			h.key("enter")
+		}
 		h.key(k...)
 		if h.m.picker != nil {
 			for _, it := range h.m.picker.items {
@@ -244,15 +250,6 @@ func TestLinkAttackDetailOfReferenceHasNoAsanaMoveOrDelete(t *testing.T) {
 		}
 		a.noOutbox(t, "detail "+strings.Join(k, ""))
 	}
-	h.space()
-	h.key("Z")
-	if h.m.picker != nil {
-		if strings.Contains(h.screen(), "Asana から消します") {
-			t.Fatalf("space Z in the detail asks to delete in Asana:\n%s", h.screen())
-		}
-		a.confirmAnything()
-	}
-	a.noOutbox(t, "detail space Z")
 	if _, err := a.st.GetTask(context.Background(), "t2"); err != nil {
 		t.Fatalf("t2 gone: %v", err)
 	}
@@ -265,12 +262,12 @@ func TestLinkAttackOpenedSubtaskMoveAndDelete(t *testing.T) {
 	h.key("l")
 	h.selectTaskNamed("予算を決める")
 	// m and the detail's m
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "Asana のサブタスクは移せません") {
 		t.Fatalf("m: picker %v status %q", h.m.picker, h.m.status)
 	}
 	h.key("enter")
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "Asana のサブタスクは移せません") { // (design 5 章: refused up front)
 		t.Fatalf("m in the subtask's detail: picker %v status %q", h.m.picker, h.m.status)
 	}
@@ -278,8 +275,7 @@ func TestLinkAttackOpenedSubtaskMoveAndDelete(t *testing.T) {
 	h.key("esc")
 	// space Z says it is Asana's delete; answering やめる queues nothing
 	h.selectTaskNamed("予算を決める")
-	h.space()
-	h.key("Z")
+	h.key("d")
 	if !strings.Contains(h.screen(), "Asana から消します") {
 		t.Fatalf("no words saying it deletes in Asana:\n%s", h.screen())
 	}
@@ -290,7 +286,7 @@ func TestLinkAttackOpenedSubtaskMoveAndDelete(t *testing.T) {
 func TestLinkAttackBoardHLQueueNothing(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatalf("no board:\n%s", h.screen())
 	}
@@ -310,11 +306,11 @@ func TestLinkAttackBoardHLQueueNothing(t *testing.T) {
 	}
 	g := h.m.selectedTask().GID
 	before := linkSectionOf(t, a.st, a.p, g)
-	h.key("L")
-	h.key("H")
-	h.key("L")
-	a.noOutbox(t, "board H/L")
-	_ = before
+	h.moveCardTo("あとで")
+	a.noOutbox(t, "board m m")
+	if now := linkSectionOf(t, a.st, a.p, g); now == before || now != a.secs[len(a.secs)-1] {
+		t.Errorf("%s in %q, was in %q: want あとで (status %q)", g, now, before, h.m.status)
+	}
 }
 
 func TestLinkAttackMissingReference(t *testing.T) {
@@ -341,7 +337,7 @@ func TestLinkAttackMissingReference(t *testing.T) {
 		t.Errorf("no word of why: %q", h.m.status)
 	}
 	// m moves its section (this computer only)
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("あとで")
 	if got := linkSectionOf(t, a.st, a.p, "t2"); got != a.secs[len(a.secs)-1] {
 		t.Errorf("m: t2 in %q (status %q)", got, h.m.status)
@@ -349,7 +345,7 @@ func TestLinkAttackMissingReference(t *testing.T) {
 	a.noOutbox(t, "m on a missing reference")
 	// ~ offers only taking it off
 	h.selectTaskNamed("転居届を出す")
-	h.key("~")
+	h.key("m", "l")
 	if h.m.picker == nil {
 		t.Fatalf("~: %q", h.m.status)
 	}
@@ -358,10 +354,9 @@ func TestLinkAttackMissingReference(t *testing.T) {
 			t.Errorf("~ on a missing reference offers %q", it.label)
 		}
 	}
-	h.key("esc")
-	// space Z takes it off, asks first
-	h.space()
-	h.key("Z")
+	h.key("q", "q")
+	// d takes it off, asks first
+	h.key("d")
 	if h.m.picker == nil || strings.Contains(h.screen(), "Asana から消します") {
 		t.Fatalf("space Z on a missing reference: picker %v\n%s", h.m.picker, h.screen())
 	}
@@ -378,7 +373,7 @@ func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 	syncer, _ := fakeTaskAsana(t, a.st)
 	goOnline(h.m, syncer)
 	h.selectTaskNamed("転居届を出す")
-	h.key("~")
+	h.key("m", "l")
 	if h.m.picker == nil {
 		t.Fatalf("~: %q", h.m.status)
 	}
@@ -391,7 +386,7 @@ func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 	h.selectTaskNamed("ソファを買う")
 	h.key("l")
 	h.selectTaskNamed("サイズを測る")
-	h.key("~")
+	h.key("m", "l")
 	if h.m.picker == nil {
 		t.Fatalf("~ on a subtask: %q", h.m.status)
 	}

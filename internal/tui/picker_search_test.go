@@ -39,7 +39,7 @@ func TestPickerSearchAssigneeKeepsChosenAndClear(t *testing.T) {
 		t.Fatalf("the cursor goes to the match: %q", p.items[p.cursor].value)
 	}
 	s := h.screen()
-	if !strings.Contains(s, "/PAR") || !strings.Contains(s, "Partner") {
+	if !strings.Contains(s, "/ PAR") || !strings.Contains(s, "Partner") {
 		t.Fatalf("the words shown:\n%s", s)
 	}
 	h.key("j") // typed, not a move
@@ -71,7 +71,7 @@ func TestPickerSearchAssigneeKeepsChosenAndClear(t *testing.T) {
 
 func TestPickerSearchNoMatch(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("T")
+	h.tagPicker()
 	h.key("/", "z", "z", "z")
 	if s := h.screen(); !strings.Contains(s, "一致するものがありません") {
 		t.Fatalf("no match:\n%s", s)
@@ -85,11 +85,13 @@ func TestPickerSearchNoMatch(t *testing.T) {
 
 func TestPickerSearchEscWhileTypingEmptyCloses(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("T", "/", "esc")
+	h.tagPicker()
+	h.key("/", "esc")
 	if h.m.picker != nil {
 		t.Fatal("esc with no words closes")
 	}
-	h.key("T", "/", "x", "esc")
+	h.tagPicker()
+	h.key("/", "x", "esc")
 	if h.m.picker == nil || h.m.picker.search.query != "" || h.m.picker.search.typing {
 		t.Fatalf("esc with words clears them: %+v", h.m.picker)
 	}
@@ -97,7 +99,8 @@ func TestPickerSearchEscWhileTypingEmptyCloses(t *testing.T) {
 
 func TestPickerSearchMultibyteAndControls(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("T", "/")
+	h.tagPicker()
+	h.key("/")
 	h.send(tea.KeyPressMsg{Code: '手', Text: "手続\x1b[31m"})
 	p := h.m.picker
 	if q := p.search.query; !strings.HasPrefix(q, "手続") || strings.ContainsAny(q, "\x1b\x00\n") {

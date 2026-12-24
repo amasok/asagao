@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The words of verbs for what a task's row and card show under its name (Issue #326, openspec
+// The words for what a task's row and card show under its name (Issue #326, openspec
 // tui-verbs, boards 2-1, 3-3 and 8-4): 佐藤 花子, #文言, 高.
 
 // styledWord is a word and its color.
@@ -22,7 +22,7 @@ type styledWord struct {
 	kind  chipKind
 }
 
-// whoWord is who does t, without the @ of classic ("": nobody).
+// whoWord is cardWho without the @ ("": nobody).
 func (m *Model) whoWord(t *readmodel.TaskSummary) string {
 	who := cardWho(m.lang, t)
 	if t.GitHub != nil {
@@ -109,7 +109,7 @@ func (m *Model) rowWords(t *readmodel.TaskSummary, items []string) []string {
 // with ….
 func (m *Model) cardWords(t *readmodel.TaskSummary, items []string, cw, lines int) []cardRow {
 	var words []styledWord
-	if chips := m.verbChips(t); len(chips) > 0 {
+	if chips := m.taskChips(t); len(chips) > 0 {
 		words = append(words, styledWord{text: chips[0].text, chip: true, kind: chips[0].kind})
 	}
 	for _, it := range items {

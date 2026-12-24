@@ -129,40 +129,14 @@ func (m *Model) colText(t *readmodel.TaskSummary, item string, now time.Time) st
 	return m.cardFieldTextOf(t, []string{item})
 }
 
-// colParts are t's values of the items cols shows but the due date (the second line puts it
-// first), in their colors, without gaps or widths (openspec tui-charm design-2.md 2.2): the
-// assignee, the tags as chips, the fields' values; muted when faded. None for no value.
-func (m *Model) colParts(t *readmodel.TaskSummary, cols *listCols, faded bool) []string {
-	if m.verbs() {
-		items := m.shownItems()
-		if m.narrow() { // (board 9-4: when and who)
-			items = slices.DeleteFunc(slices.Clone(items), func(it string) bool { return it != cardItemAssignee })
-		}
-		return m.rowWords(t, items)
+// colParts are t's values of the items shown but the due date (the second line puts it
+// first), without gaps or widths (rowWords).
+func (m *Model) colParts(t *readmodel.TaskSummary) []string {
+	items := m.shownItems()
+	if m.narrow() { // (board 9-4: when and who)
+		items = slices.DeleteFunc(slices.Clone(items), func(it string) bool { return it != cardItemAssignee })
 	}
-	now := m.deps.Now()
-	var out []string
-	for _, it := range cols.items {
-		switch it {
-		case cardItemDue:
-			continue
-		case cardItemTags:
-			if rows := m.cardTags(t, listColTagsMax, 1); len(rows) > 0 {
-				out = append(out, m.renderChips(rows[0], listColTagsMax, faded))
-			}
-			continue
-		}
-		text := m.colText(t, it, now)
-		if text == "" {
-			continue
-		}
-		style := m.st.dim
-		if it == cardItemAssignee && !faded {
-			style = m.st.who
-		}
-		out = append(out, style.Render(ansi.Truncate(text, listColFieldMax, "…")))
-	}
-	return out
+	return m.rowWords(t, items)
 }
 
 // colCells are t's columns (each after its gap), in their colors (design.md 5 章): muted

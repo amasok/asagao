@@ -7,8 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // cellOf is the screen cell where text is drawn (it is drawn once), from the screen as
@@ -78,7 +76,7 @@ func TestCardFieldsMouseMode(t *testing.T) {
 	if got := h.m.View().MouseMode; got != tea.MouseModeNone {
 		t.Fatalf("board: %v", got)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	if got := h.m.View().MouseMode; got != tea.MouseModeCellMotion {
 		t.Fatalf(`": %v`, got)
 	}
@@ -96,7 +94,7 @@ func TestCardFieldsMouseMode(t *testing.T) {
 // writes once, when it is let go; the moves on the way are not written.
 func TestCardFieldsMouseDrag(t *testing.T) {
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.screen()
 	if got := h.checkedCardFields(); !slices.Equal(got, []string{"assignee", "due", "tags", "field:101"}) {
 		t.Fatalf("checked %v", got)
@@ -133,7 +131,7 @@ func TestCardFieldsMouseDrag(t *testing.T) {
 	if p == nil || p.drag != nil || p.items[p.cursor].value != "assignee" {
 		t.Fatal("the drag did not end with the cursor on the item")
 	}
-	if !strings.Contains(h.screen(), "ドラッグでも並べ替え") {
+	if !strings.Contains(h.screen(), "K J で順番を入れ替える") {
 		t.Fatalf("note after the drag:\n%s", h.screen())
 	}
 }
@@ -141,7 +139,7 @@ func TestCardFieldsMouseDrag(t *testing.T) {
 // Dragged past the shown items, the item stops at the last (or the first) of them.
 func TestCardFieldsMouseDragStopsAtTheEnds(t *testing.T) {
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.screen()
 	x, y := h.cellOf("担当者")
 	_, below := h.cellOf("メモ") // a row not shown
@@ -164,7 +162,7 @@ func TestCardFieldsMouseDragStopsAtTheEnds(t *testing.T) {
 // writes nothing; a press outside the items, another button and the wheel do nothing.
 func TestCardFieldsMouseNoDrag(t *testing.T) {
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.screen()
 	x, y := h.cellOf("メモ")
 	h.press(x, y)
@@ -180,7 +178,7 @@ func TestCardFieldsMouseNoDrag(t *testing.T) {
 	}
 	cursor := h.m.picker.cursor
 	_, title := h.cellOf("表示する項目")
-	_, note := h.cellOf("ドラッグでも並べ替え")
+	_, note := h.cellOf("K J で順番を入れ替える")
 	for _, c := range [][2]int{{x, title}, {x, note}, {0, y}, {h.m.width - 1, y}} {
 		h.press(c[0], c[1])
 		if p := h.m.picker; p == nil || p.drag != nil || p.cursor != cursor {
@@ -200,7 +198,7 @@ func TestCardFieldsMouseNoDrag(t *testing.T) {
 // esc while dragging puts the order back and keeps the chooser open.
 func TestCardFieldsMouseEsc(t *testing.T) {
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.screen()
 	x, y := h.cellOf("担当者")
 	h.press(x, y)
@@ -218,7 +216,7 @@ func TestCardFieldsMouseEsc(t *testing.T) {
 	if got := storedCardFields(t, st, "p1"); got != "" {
 		t.Fatalf("written: %s", got)
 	}
-	if !strings.Contains(h.screen(), "ドラッグでも並べ替え") {
+	if !strings.Contains(h.screen(), "K J で順番を入れ替える") {
 		t.Fatal("the note did not come back")
 	}
 }
@@ -226,7 +224,7 @@ func TestCardFieldsMouseEsc(t *testing.T) {
 // Under the words typed, a press does not drag (it says why).
 func TestCardFieldsMouseSearched(t *testing.T) {
 	h, st := cardFieldHarness(t)
-	h.key(`"`, "/", "期", "enter")
+	h.key("v", "p", "/", "期", "enter")
 	h.screen()
 	x, y := h.cellOf("期日")
 	h.press(x, y)
@@ -242,7 +240,7 @@ func TestCardFieldsMouseSearched(t *testing.T) {
 // When the project changed while dragging, letting go writes nothing.
 func TestCardFieldsMouseProjectChanged(t *testing.T) {
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.screen()
 	x, y := h.cellOf("担当者")
 	h.press(x, y)
@@ -264,7 +262,7 @@ func TestCardFieldsMouseProjectChanged(t *testing.T) {
 // drawn under it, not the one that would be there unscrolled.
 func TestCardFieldsMouseScrolled(t *testing.T) {
 	h, _ := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("field:103")
 	for height := 20; height > 5; height-- {
 		h.send(tea.WindowSizeMsg{Width: 100, Height: height})
@@ -279,25 +277,5 @@ func TestCardFieldsMouseScrolled(t *testing.T) {
 	h.press(x, y)
 	if d := h.m.picker.drag; d == nil || d.item != "tags" {
 		t.Fatalf("pressed tags, dragging %+v", d)
-	}
-}
-
-// With the views' tabs above the panes, the rows are found below them.
-func TestCardFieldsMouseUnderTabs(t *testing.T) {
-	st := viewsStore(t)
-	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "全部", Status: "all"})
-	h := viewsHarness(t, st, f)
-	if !h.m.viewTabsShown() {
-		t.Fatal("no tabs")
-	}
-	h.key(`"`)
-	h.screen()
-	shown := slices.Clone(h.m.shownItems())
-	x, y := h.cellOf("担当者")
-	_, to := h.cellOf("期日")
-	h.press(x, y)
-	h.release(x, to)
-	if got := h.m.shownItems(); slices.Index(got, "assignee") != slices.Index(shown, "due") {
-		t.Fatalf("shown %v (before %v)", got, shown)
 	}
 }

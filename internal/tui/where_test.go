@@ -33,25 +33,40 @@ func whereHarness(t *testing.T, vs ...readmodel.SavedView) (*harness, config.Vie
 	return h, f
 }
 
-// chooseWhere picks w in f's chooser.
+// placeChoosable says whether the window of f lets the place be chosen.
+func (h *harness) placeChoosable() bool {
+	h.t.Helper()
+	for _, r := range h.m.actRows() {
+		if r.id == "place" {
+			return r.why == "" && r.turn != nil
+		}
+	}
+	h.t.Fatalf("no row of the place:\n%s", h.screen())
+	return false
+}
+
+// chooseWhere turns the row of f's window to w, and closes it.
 func (h *harness) chooseWhere(w listWhere) {
 	h.t.Helper()
 	h.key("f")
-	p := h.m.picker
-	if p == nil || p.kind != pickFilter {
-		h.t.Fatal("f opened no filter chooser")
+	if h.m.act == nil || h.m.act.kind != windowFilter {
+		h.t.Fatalf("f opened no window (%s)", h.m.status)
 	}
-	for i, it := range p.items {
-		if it.value == filterValueWhere+w.name() {
-			if it.disabled {
-				h.t.Fatalf("%s is disabled: %s", w.name(), it.hint)
-			}
-			p.cursor = i
-			h.key("enter")
-			return
+	if !h.m.actCursorTo("place") {
+		h.t.Fatal("no row of the place")
+	}
+	if r := h.m.actRows()[h.m.act.cursor]; r.why != "" {
+		h.t.Fatalf("the place is disabled: %s", r.why)
+	}
+	for range 3 {
+		if h.m.shownWhere() != w {
+			h.key("right")
 		}
 	}
-	h.t.Fatalf("no %s in %+v", w.name(), p.items)
+	if h.m.shownWhere() != w {
+		h.t.Fatalf("%s is not reached (%s)", w.name(), h.m.status)
+	}
+	h.key("esc")
 }
 
 // listedNames are the names of the tasks listed, local-only ones as "⌂ name".
@@ -89,7 +104,7 @@ func TestWhereInAsanaProject(t *testing.T) {
 	if got := h.listedNames(); len(got) != 1 || got[0] != "⌂ 手元のメモ" {
 		t.Fatalf("local only: %v", got)
 	}
-	if s := h.screen(); !strings.Contains(s, "[⌂ ローカルだけ]") {
+	if s := h.screen(); !hasBadge(s) {
 		t.Errorf("no badge in the header:\n%s", s)
 	}
 	h.chooseWhere(whereAsana)
@@ -97,7 +112,7 @@ func TestWhereInAsanaProject(t *testing.T) {
 	if hasName(got, "⌂ 手元のメモ") || !hasName(got, "ソファを買う") {
 		t.Fatalf("Asana only: %v", got)
 	}
-	if s := h.screen(); !strings.Contains(s, "[Asana だけ]") {
+	if s := h.screen(); !hasBadge(s) {
 		t.Errorf("no badge in the header:\n%s", s)
 	}
 
@@ -137,7 +152,7 @@ func TestWhereAddedNotShownSaysSo(t *testing.T) {
 	h.chooseWhere(whereLocal)
 	before := h.m.selectedTask()
 	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ サブタスク   ⌂ ローカル") {
 		t.Fatalf("a in an Asana project: %q", ls)
 	}
 	h.typeText("Asana に足す")
@@ -149,10 +164,11 @@ func TestWhereAddedNotShownSaysSo(t *testing.T) {
 		t.Errorf("the selection moved: %+v -> %+v", before, got)
 	}
 
+	h.key("esc")
 	h.chooseWhere(whereAsana)
 	before = h.m.selectedTask()
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("ローカルに足す")
 	h.key("enter")
 	if !strings.Contains(h.m.status, "ローカルに追加しました（Asana には送りません。今の表示では見えません）: ローカルに足す") || len(h.ops()) != 1 {
@@ -163,6 +179,7 @@ func TestWhereAddedNotShownSaysSo(t *testing.T) {
 	}
 
 	// shown where it is made: the usual words
+	h.key("esc")
 	h.chooseWhere(whereAll)
 	h.key("a")
 	h.typeText("両方で足す")
@@ -189,7 +206,7 @@ func TestWhereAddedInLocalProjectSearch(t *testing.T) {
 	h.chooseWhere(whereLocal)
 	h.key("a")
 	h.typeText("メモの続き")
-	h.key("enter")
+	h.key("enter", "esc")
 	if strings.Contains(h.m.status, "Asana に追加しました") || len(h.ops()) != 0 {
 		t.Errorf("local only: %q, %d ops", h.m.status, len(h.ops()))
 	}
@@ -211,21 +228,18 @@ func TestWhereNotOnMyTasksOrLocalProject(t *testing.T) {
 	if h.m.whereApplies() {
 		t.Fatal("where applies on My Tasks")
 	}
-	if s := h.screen(); strings.Contains(s, "ローカルだけ]") {
+	if s := h.screen(); hasBadge(s) {
 		t.Errorf("badge on My Tasks:\n%s", s)
 	}
 	if got := h.listedNames(); !hasName(got, "ソファを買う") {
 		t.Errorf("My Tasks narrowed: %v", got)
 	}
 	h.key("f")
-	for _, it := range h.m.picker.items {
-		if strings.HasPrefix(it.value, filterValueWhere) && (!it.disabled || it.hint != "プロジェクトと検索だけ") {
-			t.Errorf("not disabled on My Tasks: %+v", it)
-		}
+	if h.placeChoosable() || !strings.Contains(h.screen(), "プロジェクトと検索だけ") {
+		t.Errorf("the place can be chosen on My Tasks:\n%s", h.screen())
 	}
-	// the cursor is on the status now, below the heading
-	if it := h.m.picker.items[h.m.picker.cursor]; it.value != filterValueStatus+"0" {
-		t.Errorf("cursor on %+v", it)
+	if r := h.m.actRows()[h.m.act.cursor]; r.id != "status" {
+		t.Errorf("cursor on %+v", r)
 	}
 	h.key("esc")
 	if h.m.list.where != whereLocal {

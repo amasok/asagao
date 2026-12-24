@@ -318,7 +318,7 @@ $ asagao task list --where github --project amasok/1
 | `watch [--jsonl] [--source local\|asana] [--after <seq>] [--after-asana <seq>] [--state <file>] [--sync <dur>] [--interval <dur>] [--once] [--project <name or gid>]...` | Print each change to the local-only data, and each change a sync found to my Asana tasks (and those listed by reference), as it happens, oldest first, until Ctrl-C. `--source` prints one of them only (both by default). `--jsonl` prints one line of JSON a change (`source: "local"` or `"asana"`). It starts after the seq of `--after` (local), `--after-asana` (Asana) or the `--state` file, and otherwise from now. `--state` is the file that keeps where to go on from (`{"local": 1045, "asana": 19}`; at least once; 0600, a symbolic link is refused). `--sync` runs a sync that only fetches at start and then every so long (5m to 24h; without it Asana is not reached; [`watch --sync` and sends delayed](sync.md#watch---sync-and-sends-delayed)). `--interval` is 1s to 1m (default 2s). `--once` stops once it has caught up (after one sync with `--sync`). `--project` prints only that project's lines (for a local project, those of the tasks it lists too) and the gaps (repeat it; the seqs of `--state` go past the lines left out) ([Watching with watch](local.md#watching-with-watch)) |
 | `agent wait [--cursor <cursor>] [--wait <dur>] [--source requests\|local\|asana]... [--project <name or gid>]... [--only-lane <lane>] [--include-agents] [--watcher <id>]` | For agents. Waits until there is something new (what the user writes and the outcomes of approvals, the changes a sync found in Asana, requests made to the agent), returns it once and ends. `--cursor` is the last answer's `cursor` (from now without it). `--wait` is how long to wait (10m by default, 0 to 24h; 0 only looks); the exit code is 0 also when the time is up. `--source`, `--project` and `--only-lane` narrow it. `--include-agents` wakes for what other agents and the CLI write too. `--watcher` is the last answer's `watcher` (also in the environment variable `ASAGAO_WATCHER`). While it waits, the TUI shows the agent as watching ([Noticing the user's writes](agents.md#noticing-the-users-writes)) |
 | `agent list` | Shows the agents watching now (name, lane, folder, watching or busy) and the requests still going on. It never shows a watcher's id |
-| `agent take <request-id> [--watcher <id>] [--again] [--redact]` | For agents. Takes a request made to the agent and prints the text of the question and the material. It can be taken once; `--again` prints the text once more when it was lost. `--redact` names the material's people by role ([Asking an agent that is watching](agents.md#asking-an-agent-that-is-watching)) |
+| `agent take <request-id> [--watcher <id>] [--again] [--redact]` | For agents. Takes a request made to the agent and prints the text of the question and the material. It can be taken once; `--again` prints the text once more when it was lost. `--redact` names the material's people by role; names in the question, the turns so far, task names, descriptions and comments stay ([Asking an agent that is watching](agents.md#asking-an-agent-that-is-watching)) |
 | `agent answer <request-id> (--file <path\|-> \| --return <reason>) [--watcher <id>]` | For agents. Answers a request it took (Markdown, at most 64 KiB; `-` is standard input), or gives it back with the reason (at most 500 characters). The answer is kept in the user's conversation and not sent to Asana. Refused once the user cancelled |
 | `local export [--output <file>]` | Write out the local-only data as JSON (standard output by default. The file is created as 0600, and it does not write through symbolic links; [Keeping data safe](local.md#keeping-data-safe)) |
 | `reset [--yes]` | Reset the local data (Asana's cache and the changes not sent yet). For using another Asana account, or rebuilding the cache. It does not remove the login or the [local-only tasks](local.md). With changes not sent yet, `--yes` (`-y`; the former `--force` works the same) is needed, and before removing anything it writes the changes not sent yet and the record of discarded changes to `~/.local/share/asagao/backups/reset-<date and time>-….json` (if it cannot write them, nothing is removed). The next `sync` fetches everything again. The same as `space i` in the TUI |
@@ -326,6 +326,7 @@ $ asagao task list --where github --project amasok/1
 | `context` | Show this folder's `.asana.json` (the project, section and task you are working on) |
 | `agent-guide` | Show the usage for AI agents (the block to paste into CLAUDE.md) |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <lane>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
+| `quit [--lane <lane> \| --to <pid>]` | End a running TUI, only when nothing is being written ([`asagao quit`](#asagao-quit)) |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
 
 ### `asagao open`
@@ -350,7 +351,7 @@ common: [--lane <lane> | --to <pid>] [--folder <F>] [--json]
 | `--lane <lane>` | Hand it only to the TUI started with `asagao --lane <lane>`. When none runs, 3, and no other TUI is handed it (not the lane approvals are labeled with) |
 | `--to <pid>` | Name the TUI by its pid, or its parent's (its pane's shell; 3 when two TUIs have that parent). Not with `--lane` |
 | `--folder <F>` | Choose as if called in this folder (the current one by default). Not with `--lane` |
-| `--list` | Only list the running TUIs, handing nothing. `▸` marks the TUI an `open` without `--lane` and `--to` chooses |
+| `--list` | Only list the running TUIs, with their version and state, handing nothing. `▸` marks the TUI an `open` without `--lane` and `--to` chooses |
 
 ```
 $ asagao open --lane prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
@@ -358,9 +359,10 @@ $ asagao open --lane prj-billing --task 1203455468597469; echo $?
 error: No asagao TUI of the lane prj-billing is running
 3
 $ asagao open --list
-  lane          pid    started in       last input
-  prj-security  48213  ~/prj/security   10:40
-▸ -             52230  ~/src/madoguchi  09:20
+  lane          pid    started in       last input   version  state
+  prj-security  48213  ~/prj/security   10:40        0.21.0   writing
+▸ -             52230  ~/src/madoguchi  09:20        0.22.0   idle
+  prj-old       31877  ~/prj/old        12/20 18:02  -        -
 ```
 
 | When | Exit code |
@@ -388,9 +390,67 @@ $ asagao open --list
 - `state`: `opened` (moved), `held` (only held), `queued` (the TUI did not answer within 1.5 seconds; it has it).
 - `chosen_by`: `lane`, `to`, `only` (the only one), `folder` (its folder matched), `recent` (used last). `lane` is `""` for a TUI without a lane.
 - When it was not handed: `{"v": 1, "delivered": false, "reason": "not_running", "lane": "prj-security", "candidates": 0}`. `reason` is `not_running`, `lane_mismatch` or `other_store` (with `--lane`: the TUI that answered had another lane or other data), `off`, `too_many`, `bad_target`, `ambiguous_lane`, `not_answering` or `refused`.
-- `--list --json`: `{"v": 1, "tuis": [<as tui above>, …]}` (the one used last first; `[]` and exit code 0 when none).
+- `--list --json`: `{"v": 1, "tuis": [<as tui above, with version and activity>, …]}` (the one used last first; `[]` and exit code 0 when none).
+  - `version`: the TUI's version, the same string as the number of `asagao --version` (`"0.22.0"`; `"dev"` for a build that does not know it).
+  - `activity`: `idle` (nothing would be lost by ending it now), `writing` (something would be lost) or `busy` (something is under way that is better not cut short). What is being written is never told.
+  - A TUI of an earlier version, or one that did not answer at once, has **neither** (`-` in the table). Take it as "not known", and do not end it.
+  - `activity` is as of the moment it was asked. To end a TUI, do not decide by it and stop the process yourself: leave it to [`asagao quit`](#asagao-quit). Even an `idle` one is kept right after a key was pressed.
 
 Starting the TUI with `asagao --lane <lane>` ends with exit code 4 without opening it when a TUI of the lane runs already (with `--json`, `{"v": 1, "running": true, "lane": "prj-security", "pid": 48213}` on stdout).
+
+### `asagao quit`
+
+Asks a running TUI to end. The TUI ends as `q` does, only when nothing would be lost. Otherwise nothing of it changes, it goes on running, and it does not end later either. There is no way to end it and throw away what is being written. What the TUI takes as being written is in [Ending it from outside](tui.md#ending-it-from-outside).
+
+```
+asagao quit [--lane <lane> | --to <pid>] [--json]
+```
+
+| Flag | The TUI it ends |
+|---|---|
+| `--lane <lane>` | Only the one started with `asagao --lane <lane>` |
+| `--to <pid>` | The one of that pid, or whose parent (its pane's shell) has it (3 when two TUIs have that parent) |
+| Neither | The TUI without a lane, when only one runs. With more, none is ended (`ambiguous`). Unlike `open`, it is not chosen by folder or by the last input |
+
+| Result | `--json` (stdout) | Exit code |
+|---|---|---|
+| It ended | `{"v": 1, "state": "closed", "pid": 48213, "lane": "prj-a"}` | 0 |
+| It was kept | `{"v": 1, "state": "kept", "reason": "writing", "pid": 48213, "lane": "prj-a"}` | 2 |
+| It said it ends, but has not within 10 seconds | `{"v": 1, "state": "closing", "pid": 48213, "lane": "prj-a"}` | 2 |
+| None runs, Windows | `{"v": 1, "state": "not_running", "lane": "prj-a"}` | 3 |
+| Wrong arguments (both `--lane` and `--to`, a wrong form) | Nothing | 1 |
+
+> [!IMPORTANT]
+> On exit code 2, look at `state`: `kept` is "it stays", `closing` is "it is ending". On `closing`, wait a little and run `asagao quit` again (3 when it has ended).
+
+Without `--json`, the result is one line on stderr ("asagao (prj-a, pid 48213) ended", "asagao (prj-a, pid 48213) was kept: something is being written" and so on). `pid` is there only when one TUI could be told. `lane` is `""` for a TUI without a lane and when none was chosen.
+
+| `reason` | When |
+|---|---|
+| `writing` | Something would be lost (also while an editor is open) |
+| `busy` | Something is under way that is better not cut short, such as a write or a sending. It may last a moment only, so `asagao quit` asks again for up to a second before it answers |
+| `recent_input` | Less than 2 seconds since the last key or click (or since coming back from an editor or the full-screen images) |
+| `off` | The TUI takes nothing from outside (`[ui] remote_open = false`) |
+| `not_answering` | The TUI does not answer (the full-screen images, a stopped process and so on) |
+| `unsupported` | A TUI of an earlier version, which does not know `quit`. Asking again changes nothing: press `q` in it |
+| `ambiguous` | It cannot be told which one: none was asked |
+
+- When it returns 0, the TUI's process has ended, and `asagao --lane <lane>` can be started for the same lane at once.
+- `not_answering` is "it could not be checked", not a promise that it stays. A TUI that stopped just as it had decided to end may end once it goes on.
+- TUIs that are `off`, and those that run but do not answer, count among "more than one", so that the one left is not chosen by guess.
+- When no TUI answers with `--to`'s own pid and there is one that runs but does not answer, it may be that one: the result is `not_answering` (even when one TUI has that parent).
+- A place handed by `asagao open` to a TUI that is ending is lost, even when the answer is `queued`.
+- `ASAGAO_LANE` is not read. It does not count among the 10 `open`s in a minute. Asked over and over, the TUI looks once every half a second from the 21st time on, and the answer comes that much later (none is refused for asking often). For those that ask at the same time, it looks once.
+
+After a new version is installed, this starts again only the TUIs with a lane that run an older one (`start_tab` is your own command that runs `asagao --lane <lane>` in a new tab):
+
+```sh
+new=$(asagao --version | awk '{print $3}')
+asagao open --list --json | jq -r --arg v "$new" '.tuis[] | select(.version != $v and .lane != "") | .lane' |
+while read -r lane; do
+  asagao quit --lane "$lane" && start_tab "$lane"   # only on 0
+done
+```
 
 ### Delete commands and confirmation (`rm` / `delete`, `--yes`)
 
@@ -433,6 +493,8 @@ When a command with `--json` fails, it writes the error as one line of JSON as *
 | Error (without `--json`) | | `error: …` | 1 |
 | `asagao open`: the TUI refused or does not answer | The result's JSON (`--json`; `"delivered": false`) | The error | 2 |
 | `asagao open`: no TUI to hand it to | The result's JSON (`--json`; `"reason": "not_running"`) | The error | 3 |
+| `asagao quit`: the TUI was kept, or has not ended yet | The result's JSON (`--json`; `"state": "kept"` or `"closing"`) | The error | 2 |
+| `asagao quit`: no TUI to end | The result's JSON (`--json`; `"state": "not_running"`) | The error | 3 |
 | `asagao --lane <lane>`: a TUI of the lane runs already | `{"v": 1, "running": true, …}` (`--json`) | The error | 4 |
 | Stopped during `--dry-run` (Ctrl-C and so on) | | | 130 |
 

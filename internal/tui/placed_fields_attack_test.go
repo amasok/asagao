@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +20,8 @@ import (
 // Attack tests for Issue #151 段 3b (local values of custom fields on placed local-only
 // tasks, TUI).
 
-// A local value whose option Asana disabled sits in （使えない選択肢）: H and L from there
-// go nowhere, and an Asana task's card cannot be moved into it.
+// A local value whose option Asana disabled sits in （使えない選択肢）: its card can
+// leave it, and neither it nor an Asana task's card can be moved into it.
 func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 	t.Parallel()
 	h, st, plan := placedFieldsHarness(t)
@@ -29,39 +30,31 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.chooseGroup("優先度")
-	h.key("v")
+	h.key("v", "v")
 	h.run(h.m.loadTasks())
 	h.m.selectInBoard(plan)
 	cols := h.m.boardColumns()
 	if c := cols[h.m.board.col]; c.Name != app.UnusableOptionGroup(i18n.Ja) {
 		t.Fatalf("column %q: %v", c.Name, h.columns())
 	}
-	// leaving to a usable option is fine; coming back into the unusable one is not
-	for _, k := range []string{"H", "L", "H", "L", "L", "H", "H", "L"} {
-		h.key(k)
-		h.m.selectInBoard(plan)
-		v := deskValue(t, st, plan, "pf1")
-		if v != "hi" && v != "lo" && v != nil {
-			t.Fatalf("after %s the value is %v (%s)", k, v, h.m.status)
-		}
-		if v == "lo" {
-			for _, k2 := range []string{"H", "L", "H", "L"} {
-				h.key(k2)
-				if c := h.m.boardColumns()[h.m.board.col]; c.Name == app.UnusableOptionGroup(i18n.Ja) {
-					t.Fatalf("%s put the cursor in the column that is not a target (%s)", k2, h.m.status)
-				}
-				h.m.selectInBoard(plan)
-				if v2 := deskValue(t, st, plan, "pf1"); v2 == "hi" {
-					t.Fatalf("%s moved the card into the disabled option (%s)", k2, h.m.status)
-				}
-			}
-			break
-		}
+	// leaving to a usable option is fine; coming back into the unusable one is not offered
+	want := []string{"低", "未設定"}
+	h.key("m", "m")
+	if got := h.pickerLabels(); !slices.Equal(got, want) {
+		t.Fatalf("m m offers %q, want %q", got, want)
 	}
-	// an Asana task: L must not land in the unusable column
-	h.m.selectInBoard("t1")
-	for i := 0; i < 4; i++ {
-		h.key("L")
+	pickAt(t, h, "field:pf1:lo")
+	if v := deskValue(t, st, plan, "pf1"); v != "lo" {
+		t.Fatalf("the value is %v (%s)", v, h.m.status)
+	}
+	// an Asana task cannot be moved into the unusable column either
+	for _, id := range []string{plan, "t1"} {
+		h.m.selectInBoard(id)
+		h.key("m", "m")
+		if got := h.pickerLabels(); !slices.Equal(got, want) {
+			t.Errorf("m m on %s offers %q, want %q", id, got, want)
+		}
+		h.key("esc", "esc")
 	}
 	for _, op := range h.ops() {
 		if strings.Contains(fmt.Sprint(op.Payload), "hi") {
@@ -102,7 +95,7 @@ func TestPlacedFieldsAttackDollarOnLocalProject(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("下書き")
-	h.menu("$")
+	h.byName("edit_fields")
 	if h.m.picker != nil && h.m.picker.kind == pickEditFields {
 		t.Fatalf("$ opened the field list on a local project's task")
 	}
@@ -254,7 +247,7 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 	check("detail")
 	h.key("esc")
 	h.m.selectInList(plan)
-	h.menu("$")
+	h.byName("edit_fields")
 	check("field list")
 	for _, l := range h.pickerLabels() {
 		// (termsafe keeps a newline: the same for Asana's tasks, not new in 3b)
@@ -262,15 +255,16 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 			t.Errorf("label %q", l)
 		}
 	}
-	h.key("esc")
-	h.chooseGroup(name)
+	h.key("q")
+	h.m.picker = nil
+	h.chooseGroup(termsafe.String(bad))
 	check("list groups")
 	for _, hd := range h.headers() {
 		if strings.ContainsAny(hd, "\x1b\x07\n\r") {
 			t.Errorf("header %q", hd)
 		}
 	}
-	h.key("v")
+	h.key("v", "v")
 	check("board")
 	for _, c := range h.m.boardColumns() {
 		if strings.ContainsAny(c.Name, "\x1b\x07\n\r") {
@@ -298,19 +292,21 @@ func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openScopeOf("p1")
 	h.chooseGroup("優先度")
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard(plan)
 	if tk := h.m.boardSelected(); tk == nil || tk.SendingTo == "" {
 		t.Fatalf("the task is not shown as sending: %+v", tk)
 	}
 	before := len(h.ops())
-	for _, k := range []string{"H", "L"} {
-		h.key(k)
-		if v := deskValue(t, st, plan, "pf1"); v != "hi" {
-			t.Errorf("%s changed the value: %v", k, v)
-		}
+	h.key("m", "m")
+	if h.m.picker != nil {
+		t.Errorf("m m offers the values: %v", h.pickerLabels())
 	}
-	h.menu("$")
+	h.key("q")
+	if v := deskValue(t, st, plan, "pf1"); v != "hi" {
+		t.Errorf("m m changed the value: %v", v)
+	}
+	h.byName("edit_fields")
 	if h.m.picker != nil && h.m.picker.kind == pickEditFields {
 		t.Errorf("$ opened on a task being sent")
 	}
@@ -324,7 +320,7 @@ func TestPlacedFieldsAttackMixedAssigneeOnlyAsana(t *testing.T) {
 	t.Parallel()
 	h, _, plan := placedFieldsHarness(t)
 	h.markRows("t1", plan)
-	h.menu("$")
+	h.byName("edit_fields")
 	if h.m.picker == nil {
 		t.Fatalf("no picker: %s", h.m.status)
 	}

@@ -117,10 +117,10 @@ func TestViewColumnsAttackOverwriteOtherView(t *testing.T) {
 		readmodel.SavedView{Project: "1001", Name: "B", Status: "all"})
 	h := viewsHarness(t, st, f)
 	h.key("1") // A
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("tags")
 	h.key("enter")
-	h.key("esc")
+	h.key("q")
 	if got := h.m.shownItems(); !slices.Equal(got, []string{"due", "tags"}) {
 		t.Fatalf("shown %v", got)
 	}
@@ -141,7 +141,7 @@ func TestViewColumnsAttackOverwriteOtherView(t *testing.T) {
 	if shown := h.m.shownItems(); !slices.Equal(shown, []string{"due", "tags"}) {
 		t.Errorf("after overwriting B the cards show %v, not B's columns", shown)
 	}
-	if h.tabsChanged() {
+	if h.viewChanged() {
 		t.Errorf("B is marked changed right after it was overwritten")
 	}
 }
@@ -164,10 +164,10 @@ func TestViewColumnsAttackProjectMove(t *testing.T) {
 	if _, ok := h.m.viewItems(); ok {
 		t.Fatal("1002 uses a view's columns")
 	}
-	h.key(`"`) // choosing in 1002 writes 1002's choice, not the view's
+	h.key("v", "p") // choosing in 1002 writes 1002's choice, not the view's
 	h.cursorToCardField("due")
 	h.key("enter")
-	h.key("esc")
+	h.key("q")
 	if raw := storedCardFields(t, st, "1001"); raw != "" {
 		t.Fatalf("1001's choice written from 1002: %s", raw)
 	}
@@ -200,16 +200,16 @@ func TestViewColumnsAttackReselect(t *testing.T) {
 		if got := h.m.shownItems(); !slices.Equal(got, want[k]) {
 			t.Fatalf("view %s shows %v, want %v", k, got, want[k])
 		}
-		if h.tabsChanged() {
+		if h.viewChanged() {
 			t.Fatalf("view %s marked changed", k)
 		}
 	}
 	// A's own change does not follow to B.
 	h.key("1")
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("tags")
 	h.key("enter")
-	h.key("esc")
+	h.key("q")
 	h.key("2")
 	if got := h.m.shownItems(); !slices.Equal(got, cardItemWords) {
 		t.Fatalf("B shows %v", got)
@@ -318,7 +318,7 @@ func TestViewColumnsAttackOwnNotStoredAndReads(t *testing.T) {
 	h.key("1")
 	gen := h.m.cardFieldsGen
 	old := loadedMsgs(h.m.loadList())
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("assignee")
 	h.key("K")
 	h.shiftKey(true)
@@ -349,7 +349,7 @@ func TestViewColumnsAttackMoveEdges(t *testing.T) {
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Columns: []string{"due"}})
 	h := viewsHarness(t, st, f)
 	h.key("1")
-	h.key(`"`)
+	h.key("v", "p")
 	// one shown item: J, K, shift+up/down do nothing
 	h.cursorToCardField("due")
 	for _, k := range []string{"J", "K"} {
@@ -426,7 +426,7 @@ func TestViewColumnsAttackHostileViewsFile(t *testing.T) {
 					t.Fatalf("hostile item %q", it)
 				}
 			}
-			h.key(`"`)
+			h.key("v", "p")
 			if h.m.picker != nil {
 				for _, it := range h.m.picker.items {
 					if strings.ContainsAny(it.label, "\x1b‮") {

@@ -15,14 +15,14 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The headings of the list in verbs (Issue #326, board 8-2): [ and ] stop on them, and the
-// verbs act there on the section, or on the tasks in it. In a board's empty column they act
-// on the column's section. And the right pane, which says what works on the marked tasks
-// (board 4-1) or on the heading.
+// The headings of the list (Issue #326, board 8-2): [ and ] stop on them, and the verbs act
+// there on the section, or on the tasks in it. In a board's empty column they act on the
+// column's section. And the right pane, which says what works on the marked tasks (board
+// 4-1) or on the heading.
 
-// headingRow is the heading the cursor of the list is on (nil: none, or classic).
+// headingRow is the heading the cursor of the list is on (nil: none).
 func (m *Model) headingRow() *row {
-	if !m.verbs() || len(m.scopes) == 0 || m.keyContext() != ctxList || m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
+	if len(m.scopes) == 0 || m.keyContext() != ctxList || m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
 		return nil
 	}
 	if r := &m.list.rows[m.list.cursor]; groupHeader(*r) {
@@ -35,9 +35,9 @@ func (m *Model) headingRow() *row {
 // board that has no card to act on.
 func (m *Model) onHeading() bool { return m.headingRow() != nil || m.emptyColumn() }
 
-// emptyColumn reports whether the board's column has no card (verbs).
+// emptyColumn reports whether the board's column has no card.
 func (m *Model) emptyColumn() bool {
-	return m.verbs() && len(m.scopes) > 0 && m.keyContext() == ctxBoard && len(m.boardColumns()) > 0 && m.boardSelected() == nil
+	return len(m.scopes) > 0 && m.keyContext() == ctxBoard && len(m.boardColumns()) > 0 && m.boardSelected() == nil
 }
 
 // headingSection is the section the heading is of, ok false for a heading of another kind
@@ -99,13 +99,13 @@ func (m *Model) headingTakes(id string) bool {
 		return false
 	}
 	_, _, section := m.headingSection()
-	return m.verbs() && section && m.headingRow() != nil && len(m.markedTasks()) == 0
+	return section && m.headingRow() != nil && len(m.markedTasks()) == 0
 }
 
 // moveToWithoutTask: m also moves a heading, a local project of the sidebar, and a task of
 // the calendar's day (chosen first).
 func (m *Model) moveToWithoutTask() bool {
-	if !m.verbs() || len(m.scopes) == 0 {
+	if len(m.scopes) == 0 {
 		return false
 	}
 	switch m.keyContext() {
@@ -117,7 +117,7 @@ func (m *Model) moveToWithoutTask() bool {
 
 // headingsReady: the list has headings to stop on (the timeline's [ ] move the days).
 func (m *Model) headingsReady() bool {
-	return m.verbs() && len(m.scopes) > 0 && !m.timelineActive() && (!m.currentScope().kind.deskList() || m.activityListed())
+	return len(m.scopes) > 0 && !m.timelineActive() && (!m.currentScope().kind.deskList() || m.activityListed())
 }
 
 // jumpHeading moves the cursor to the next heading (dir 1), or the one before it.
@@ -389,7 +389,7 @@ func (m *Model) keepHeading(key string, near int) {
 // sidePane is what the right pane says in place of the task's detail: about the marked
 // tasks, or the heading (ok false: neither).
 func (m *Model) sidePane(w, h int) (title string, lines []string, ok bool) {
-	if !m.verbs() || m.focus == paneDetail || m.zoom {
+	if m.focus == paneDetail || m.zoom {
 		return "", nil, false
 	}
 	if tasks := m.markedTasks(); len(tasks) > 0 {
@@ -558,9 +558,6 @@ func (m *Model) waitingCount() (n int, bad bool) {
 // verbElsewhere says why key does nothing where the verb has nothing to act on ("": nothing
 // to say).
 func (m *Model) verbElsewhere(key string) string {
-	if !m.verbs() {
-		return ""
-	}
 	l, ctx := m.lang, m.keyContext()
 	id := ""
 	for _, a := range m.withBindings(m.actions()) {

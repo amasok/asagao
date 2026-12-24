@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
@@ -47,7 +45,7 @@ func (h *harness) sectionOf(task string) string {
 func TestNestedMoveSecondAxis(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupAxis {
 		t.Fatalf("m should ask which axis: %+v status %q", h.m.picker, h.m.status)
 	}
@@ -78,7 +76,7 @@ func TestNestedMoveSecondAxis(t *testing.T) {
 
 	// the first axis: the assignee's chooser (as m grouped by the assignee alone)
 	h.m.selectInList("t2")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("1 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
 		t.Fatalf("the first axis should offer the assignees: %+v status %q", h.m.picker, h.m.status)
@@ -93,7 +91,7 @@ func TestNestedMoveSecondAxis(t *testing.T) {
 func TestNestedMoveFirstAxisField(t *testing.T) {
 	h := nestedHarness(t, "field:cf,assignee")
 	h.m.selectInList("t4")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("1 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
 		t.Fatalf("the first axis should offer its values: %+v", h.m.picker)
@@ -114,7 +112,7 @@ func TestNestedMoveFirstAxisField(t *testing.T) {
 func TestNestedMoveSectionAxis(t *testing.T) {
 	h := nestedHarness(t, "assignee,section")
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("2 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickSection {
 		t.Fatalf("the section axis should offer the sections: %+v status %q", h.m.picker, h.m.status)
@@ -136,7 +134,7 @@ func TestNestedMoveMarked(t *testing.T) {
 	h.m.selectInList("t4")
 	h.key("V")
 	h.m.list.cursor = 0 // on the parent header: the marks still go
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupAxis {
 		t.Fatalf("m with marks should ask which axis: %+v status %q", h.m.picker, h.m.status)
 	}
@@ -166,7 +164,7 @@ func TestNestedMoveOnHeader(t *testing.T) {
 	if !h.m.list.rows[0].parent {
 		t.Fatal("row 0 should be the parent header")
 	}
-	h.key("m")
+	h.byName("move") // (m on a heading is about its section)
 	if h.m.picker != nil || h.m.status != tMoveNoTask.In(h.m.lang) {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
 	}
@@ -174,7 +172,7 @@ func TestNestedMoveOnHeader(t *testing.T) {
 		t.Fatalf("label %q", got)
 	}
 	// the board: the first axis only (design 4)
-	h.key("v")
+	h.key("v", "v")
 	if got := h.m.moveLabel(); !strings.Contains(got, "担当者") {
 		t.Fatalf("board label %q", got)
 	}
@@ -183,15 +181,14 @@ func TestNestedMoveOnHeader(t *testing.T) {
 // ctrl+v: on a task its group of the second axis; on a parent header all its tasks shown.
 func TestNestedMarkGroup(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
-	ctrlV := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
 	h.m.selectInList("t2")
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t2") {
 		t.Fatalf("進行中 of Me: %v", h.m.list.marked)
 	}
-	h.send(ctrlV)       // unmark
-	h.m.list.cursor = 0 // Me
-	h.send(ctrlV)
+	h.byName("mark_group") // unmark
+	h.m.list.cursor = 0    // Me
+	h.key("V")
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") {
 		t.Fatalf("Me: %v", h.m.list.marked)
 	}
@@ -202,7 +199,7 @@ func TestNestedMarkGroup(t *testing.T) {
 func TestNestedRenameSection(t *testing.T) {
 	h := nestedHarness(t, "section,assignee")
 	h.m.selectInList("t4") // 手続き › Partner
-	h.menu("E")
+	h.byName("rename_section")
 	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" || h.m.prompt.input.Value() != "手続き" {
 		t.Fatalf("prompt %v gid %q value %q, status %q", h.m.prompt.mode, h.m.prompt.renameGID, h.m.prompt.input.Value(), h.m.status)
 	}
@@ -214,14 +211,14 @@ func TestNestedRenameSection(t *testing.T) {
 	}
 	// on the parent header too
 	h.m.list.cursor = 0
-	h.menu("E")
+	h.byName("rename_section")
 	if h.m.prompt.renameGID != "s1" {
 		t.Fatalf("on 家具: gid %q", h.m.prompt.renameGID)
 	}
 	h.key("esc")
-	// J moves the parent's section
+	// down moves the parent's section
 	h.m.selectInList("t1")
-	h.menu("J")
+	h.byName("section_down")
 	if got := h.opsOf(outbox.KindInsertSection); !slices.Equal(got, []string{"s1"}) {
 		t.Fatalf("reorder ops = %v, status %q", got, h.m.status)
 	}
@@ -231,7 +228,7 @@ func TestNestedRenameSection(t *testing.T) {
 func TestNestedSectionKeysNeedSectionsFirst(t *testing.T) {
 	h := nestedHarness(t, "assignee,section")
 	h.m.selectInList("t1")
-	h.menu("E")
+	h.byName("rename_section")
 	if h.m.prompt.mode != promptNone || h.m.status != tSectionsOnlyBySection.In(h.m.lang) {
 		t.Fatalf("prompt %v status %q", h.m.prompt.mode, h.m.status)
 	}

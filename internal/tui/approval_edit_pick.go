@@ -84,9 +84,6 @@ type apvOptionsMsg struct {
 // editor, a value of a list opens it, a date, a number or a short text is typed.
 func (m *Model) editField(v *approvalView, f string) tea.Cmd {
 	e := v.edit
-	if e.removed[f] || e.revert[f] {
-		return nil
-	}
 	switch typ := approval.TypeOf(e.kind, f); {
 	case typ == approval.TypeBool:
 		if e.draft[f] == "true" {

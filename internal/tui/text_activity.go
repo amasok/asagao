@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The words of ⌂ ローカルの動き in verbs (activityverbs.go, board 9-1).
+// The words of ⌂ ローカルの動き (activityverbs.go, board 9-1).
 var (
 	tActsPane     = i18n.New("動き", "Activity")
 	tActsUnseen   = i18n.NewN("見ていない変更 %d", "%d unseen change", "%d unseen changes")
@@ -103,7 +103,7 @@ var actsFields = map[string]i18n.Text{
 }
 
 // actsDid is what a change did, as a sentence says it (board 9-1); the other actions are
-// said as in classic (deskActivityVerb).
+// said by deskActivityVerb.
 var actsDid = map[desk.Action]i18n.Text{
 	desk.ActionCreateTask:     tActsCreateTask,
 	desk.ActionUpdateTask:     tActsUpdateTask,

@@ -48,14 +48,14 @@ func TestBulkEditAttackReloadDropsHiddenTask(t *testing.T) {
 		"start chooser": func(h *harness) {
 			h.editFields("開始日")
 			h.dropFromList("t2")
-			h.pickLabel("日付を入力")
+			h.pickLabel("日付を入れる")
 			h.typeText("2026-11-01")
 			h.key("enter")
 			h.key("y")
 		},
 		"start prompt": func(h *harness) {
 			h.editFields("開始日")
-			h.pickLabel("日付を入力")
+			h.pickLabel("日付を入れる")
 			h.dropFromList("t2")
 			h.typeText("2026-11-01")
 			h.key("enter")
@@ -105,11 +105,12 @@ func TestBulkEditAttackStartNoneKeepsDue(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("開始日")
-	h.pickLabel("日付を入力")
+	h.pickLabel("日付を入れる")
 	h.typeText("2026-11-05")
 	h.key("enter", "y")
+	h.markRows("t1", "t2")
 	h.editFields("開始日")
-	h.pickLabel("日付を入力")
+	h.pickLabel("日付を入れる")
 	h.typeText("2026-11-05")
 	h.key("enter")
 	if h.m.bulkAsk != nil || !strings.Contains(h.m.status, "すべてすでに") {
@@ -117,9 +118,7 @@ func TestBulkEditAttackStartNoneKeepsDue(t *testing.T) {
 	}
 	h.editFields("開始日")
 	h.pickLabel("開始日なし")
-	if f := h.footer(); !strings.Contains(f, "2 件の開始日をなしにします") {
-		t.Fatalf("footer = %q", f)
-	}
+	h.wantAsk("開始日をなしにしますか", 2, 0)
 	h.key("y")
 	for gid, due := range map[string]string{"t1": "2026-11-20", "t2": "2026-11-10"} {
 		d, _ := storeOf(h.m).GetTask(context.Background(), gid)
@@ -135,7 +134,7 @@ func TestBulkEditAttackStartAfterDue(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("開始日")
-	h.pickLabel("日付を入力")
+	h.pickLabel("日付を入れる")
 	h.typeText("2026-11-15") // after t2's due date, before t1's
 	h.key("enter", "y")
 	d1, _ := storeOf(h.m).GetTask(context.Background(), "t1")
@@ -175,9 +174,7 @@ func TestBulkEditAttackSameNameTagsByGID(t *testing.T) {
 	h.m.picker.cursor = i
 	h.key("enter")
 	h.pickLabel("付ける")
-	if f := h.footer(); !strings.Contains(f, "1 件に「買い物」を付けます") {
-		t.Fatalf("only t2 lacks g1: %q", f)
-	}
+	h.wantAsk("タグ「買い物」を付けますか", 1, 1) // only t2 lacks g1
 	h.key("y")
 	if got := h.opsOf(outbox.KindAddTag); !slices.Equal(got, []string{"t2"}) {
 		t.Fatalf("add_tag = %v", got)
@@ -200,7 +197,7 @@ func TestBulkEditAttackTermsafe(t *testing.T) {
 	}
 	h := projectHarness(t, st, nil)
 	h.markRows("t1", "t2")
-	h.menu("$")
+	h.byName("edit_fields")
 	h.key("G")
 	h.key("enter")
 	if h.m.picker == nil {
@@ -214,9 +211,6 @@ func TestBulkEditAttackTermsafe(t *testing.T) {
 	}
 	if p := h.m.bulkAsk; p != nil {
 		s := p.question(2) + p.done(2)
-		if p.already != nil {
-			s += p.already(1)
-		}
 		if strings.ContainsAny(s, "\x1b\x07") {
 			t.Fatalf("plan not termsafe: %q", s)
 		}
@@ -268,8 +262,8 @@ func TestBulkEditAttackMultiDisabledOption(t *testing.T) {
 	h.editFields("ラベル")
 	h.pickLabel("B")
 	h.pickLabel("→ 選んだ値に置き換える")
-	if f := h.footer(); !strings.Contains(f, "1 件は一覧にない値も外れます") {
-		t.Fatalf("footer = %q", f)
+	if s := h.screen(); !strings.Contains(s, "1 件は一覧にない値も外れます") {
+		t.Fatalf("the value not listed:\n%s", s)
 	}
 	h.key("y")
 	for _, gid := range []string{"t1", "t2"} {
@@ -283,14 +277,14 @@ func TestBulkEditAttackMultiDisabledOption(t *testing.T) {
 	}
 }
 
-// J / K at the ends of the list, on headers, collapsed groups, and in the inbox.
+// shift+↓ / shift+↑ at the ends of the list, on headers, collapsed groups, and in the inbox.
 func TestBulkEditAttackMarkRangeEdges(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.key("g")
-	h.key("K") // at the top
+	h.key("shift+up") // at the top
 	h.key("G")
-	h.key("J") // at the bottom
+	h.key("shift+down") // at the bottom
 	last := h.selected()
 	if last == "" {
 		t.Fatal("no selection at the bottom")
@@ -303,7 +297,7 @@ func TestBulkEditAttackMarkRangeEdges(t *testing.T) {
 	// collapsed group: the marks never point at hidden tasks
 	h.m.selectInList("t1")
 	h.key("-")
-	h.key("J", "J", "J")
+	h.key("shift+down", "shift+down", "shift+down")
 	shown := h.m.shownTasks()
 	for gid := range h.m.list.marked {
 		if _, ok := shown[gid]; !ok {
@@ -315,6 +309,6 @@ func TestBulkEditAttackMarkRangeEdges(t *testing.T) {
 	hi := &harness{t: t, m: m}
 	hi.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	hi.run(m.Init())
-	hi.key("h", "j", "j", "j", "j", "j") // wander; whichever scope it is, J must not panic
-	hi.key("l", "J", "K")
+	hi.key("h", "j", "j", "j", "j", "j") // wander; whichever scope it is, marking must not panic
+	hi.key("l", "shift+down", "shift+up")
 }

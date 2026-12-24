@@ -9,7 +9,7 @@ var markWords = []struct {
 	means i18n.Text
 }{
 	{markLocal, tMarkLocal}, {markGitHub, tMarkGitHub}, {markSending, tMarkSending}, {markPending, tMarkPending},
-	{markAwaiting, tMarkAwaiting}, {markReply, tMarkReply}, {markConflict, tMarkConflict}, {markFailed, tMarkFailed},
+	{markAwaiting, tMarkAwaiting}, {markConflict, tMarkConflict}, {markFailed, tMarkFailed},
 	{markUnfetched, tMarkUnfetched}, {markMyTasks, tMarkMyTasks}, {markInbox, tMarkInbox}, {markRecent, tMarkRecent},
 	{markDot, tMarkDot}, {markOpen, tMarkOpen}, {markDone, tMarkDone}, {markSubtasks, tMarkSubtasks},
 	{markExpanded, tMarkExpanded}, {markFolded, tMarkFolded}, {markChild, tMarkChild}, {markParent, tMarkParent},
@@ -23,7 +23,6 @@ var (
 	tMarkSending   = i18n.New("Asana に上げている途中のローカルのタスク", "A local task being sent to Asana")
 	tMarkPending   = i18n.New("まだ Asana に送っていない変更", "A change not sent to Asana yet")
 	tMarkAwaiting  = i18n.New("あなたの承認を待っているエージェントの変更", "An agent's change awaiting your approval")
-	tMarkReply     = i18n.New("AI が返事を待っているローカルの会話", "A local conversation where an agent waits for your reply")
 	tMarkConflict  = i18n.New("競合: Asana でも変わっていて、どちらを採るか選ぶ変更", "Conflict: changed in Asana too, you choose which to keep")
 	tMarkFailed    = i18n.New("失敗: Asana が受け付けなかった変更", "Failed: a change Asana refused")
 	tMarkUnfetched = i18n.New("まだタスクを取っていないプロジェクト", "A project whose tasks are not fetched yet")
@@ -87,7 +86,7 @@ var (
 	tScreenCalendar     = i18n.New("カレンダーの画面", "The calendar")
 )
 
-// The lines of the help's この画面 in verbs (helpVerbs).
+// The lines of the help's この画面 (helpVerbs).
 var (
 	tVerbAdd      = i18n.New("足す", "add")
 	tVerbAddOn    = i18n.New("enter で続けて", "enter goes on")

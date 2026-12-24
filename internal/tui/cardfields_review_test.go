@@ -62,7 +62,7 @@ func TestCardFieldsSavedSearchKeepsChoice(t *testing.T) {
 	if !slices.Equal(h.m.cardFields.items, withWords("102", "103")) {
 		t.Fatalf("with a saved search: %v", h.m.cardFields)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("field:101")
 	h.key("enter")
 	if got := storedCardFields(t, st, "p1"); got != storedChoice(withWords("102", "103", "101")...) {
@@ -78,7 +78,7 @@ func TestCardFieldsChooserBeforeTasksRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.m.cardFields, h.m.cardFieldsProject = cardChoice{}, "" // the tasks' read has not come yet
-	h.key(`"`)
+	h.key("v", "p")
 	if got := h.checkedCardFields(); !slices.Equal(got, withWords("103")) {
 		t.Fatalf("checked %v, want what is stored", got)
 	}
@@ -101,7 +101,7 @@ func TestCardFieldsChooserTexts(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	h.key(`"`)
+	h.key("v", "p")
 	if !strings.Contains(h.m.picker.title, "選んだ項目 4") {
 		t.Errorf("title %q counts a field the project no longer has", h.m.picker.title)
 	}

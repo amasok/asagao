@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
-	"github.com/amasok/asagao/internal/textdiff"
 )
 
 var attackHostile = "a\x1b[31mb\x1b]0;t\x07" + string([]rune{0x202e, 0x2066, 0x200b, 0xfeff}) + "evil\u0085\x9b31m\r\nz\x00\x7f"
@@ -46,7 +45,7 @@ func badRune(s string) (rune, bool) {
 }
 
 // Hostile values draw nothing the terminal acts on and every line stays within the width,
-// colors or not, wide or narrow; the lines are as many with or without differences marked.
+// colors or not, wide or narrow.
 func TestOutboxItemsHostileAndWidths(t *testing.T) {
 	h := newHarness(t, 100, 30)
 	for _, nc := range []bool{false, true} {
@@ -54,17 +53,11 @@ func TestOutboxItemsHostileAndWidths(t *testing.T) {
 		for _, op := range attackOps() {
 			for inner := 6; inner <= 130; inner += 7 {
 				for _, sel := range []bool{false, true} {
-					bud := textdiff.NewBudget(textdiff.ApprovalSteps)
-					lines := h.m.opItemLines(op, sel, inner, bud)
-					plain := h.m.opItemLines(op, sel, inner, nil)
-					if len(lines) != len(plain) {
-						t.Fatalf("%v inner %d: %d lines marked, %d unmarked", op.Kind, inner, len(lines), len(plain))
-					}
-					for _, l := range lines {
+					for _, l := range h.m.unsentLines(op, sel, inner) {
 						if r, bad := badRune(l); bad {
 							t.Fatalf("%v inner %d noColor %v: %U in %q", op.Kind, inner, nc, r, l)
 						}
-						if w := ansi.StringWidth(l); w > inner {
+						if w := ansi.StringWidth(l); inner > 40 && w > inner { // (narrower, the screen cuts the line of the keys)
 							t.Fatalf("%v inner %d: width %d: %q", op.Kind, inner, w, ansi.Strip(l))
 						}
 					}
@@ -74,24 +67,24 @@ func TestOutboxItemsHostileAndWidths(t *testing.T) {
 	}
 }
 
-// A value holding the marks is not marked, and one of megabytes costs bounded time.
+// A value that looks like a marked difference is shown as it is, and one of megabytes costs
+// bounded time.
 func TestConflictRowsMarksAndHugeValue(t *testing.T) {
 	h := newHarness(t, 100, 30)
 	h.m.noColor = true
 	op := outbox.Op{Kind: outbox.KindUpdateTask, State: outbox.StateConflict, TaskName: "t",
 		Payload: map[string]any{"notes": "x{+a+}"}, Conflict: map[string]any{"notes": "x[-b-]"}}
-	rows := strings.Join(h.m.conflictRows(op, 90, textdiff.NewBudget(textdiff.ApprovalSteps)), "\n")
-	if strings.Count(rows, "{+") != 1 || strings.Count(rows, "[-") != 1 {
+	rows := strings.Join(h.m.unsentLines(op, false, 90), "\n")
+	if n := strings.Count(rows, "x{+a+}"); n == 0 || strings.Count(rows, "{+") != n || strings.Count(rows, "[-") != strings.Count(rows, "x[-b-]") {
 		t.Errorf("marks added to a value that holds marks: %q", rows)
 	}
 	huge := strings.Repeat("ab\n", 2<<20)
 	op.Payload, op.Conflict = map[string]any{"notes": huge}, map[string]any{"notes": huge + "z"}
 	start := time.Now()
 	for i := 0; i < 3; i++ {
-		h.m.conflictRows(op, 90, textdiff.NewBudget(textdiff.ApprovalSteps))
+		h.m.unsentLines(op, false, 90)
 	}
-	// (the screen draws them every frame: format.ConflictValues reads the whole value
-	// before the screen cuts it to conflictValueMax)
+	// (the screen draws them every frame: format.ConflictValues reads the whole value)
 	if d := time.Since(start) / 3; d > 100*time.Millisecond {
 		t.Errorf("a conflict of 6 MB values takes %v a frame", d)
 	}
@@ -114,14 +107,12 @@ func TestOutboxCursorMatchesDrawn(t *testing.T) {
 			h.m.outboxView.cursor = c
 			h.m.showOpCursor()
 			line, n := h.m.outboxCursorLine()
-			lines, cl, cn := h.m.outboxLayout(max(10, h.m.width-4), textdiff.NewBudget(textdiff.ApprovalSteps))
+			lines, cl, cn := h.m.outboxLayout(max(10, h.m.width-4), true)
 			if cl != line || cn != n {
 				t.Fatalf("%v cursor %d: %d+%d vs drawn %d+%d", size, c, line, n, cl, cn)
 			}
-			for k := 0; k < n; k++ {
-				if !strings.HasPrefix(ansi.Strip(lines[cl+k]), "┃") {
-					t.Fatalf("%v cursor %d: line %d of the item is not thick: %q", size, c, k, lines[cl+k])
-				}
+			if !strings.HasPrefix(ansi.Strip(lines[cl]), "┃") {
+				t.Fatalf("%v cursor %d: the chosen item is not marked: %q", size, c, lines[cl])
 			}
 			if cl+cn < len(lines) && strings.HasPrefix(ansi.Strip(lines[cl+cn]), "┃") {
 				t.Fatalf("%v cursor %d: the chosen item goes on past its %d lines", size, c, cn)

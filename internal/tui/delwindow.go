@@ -54,9 +54,6 @@ type bulkDeleteMsg struct {
 // deleteKey is d: the marked tasks, else the row of the detail the cursor is on (a subtask,
 // an attachment, a comment of mine, a value that no longer fits), else the task.
 func (m *Model) deleteKey() tea.Cmd {
-	if !m.verbs() {
-		return m.confirmDeleteTask()
-	}
 	if tasks := m.markedTasks(); len(tasks) > 0 {
 		return m.planBulkDelete(tasks)
 	}

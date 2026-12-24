@@ -31,6 +31,8 @@ var (
 	tTUILaneNoSock   = i18n.New("レーン %s の外から開く口を作れません: %s", "The socket to open from outside for the lane %s cannot be made: %s")
 	tTUILaneNotHere  = i18n.New("この OS では TUI に --lane を使えません (動いている TUI に渡せないため)", "--lane cannot be given to the TUI on this system (a running TUI cannot be reached)")
 	tTUILaneNotFound = i18n.New("レーン %s の asagao の TUI は動いていません", "No asagao TUI of the lane %s is running")
+	// what the terminal says after asagao quit ended the TUI (Issue #368)
+	tTUIEndedFromOutside = i18n.New("外からの頼み (asagao quit) で終わりました", "Ended at a request from outside (asagao quit)")
 )
 
 // exitLaneRunning is the exit code of asagao --lane when the lane's TUI already runs
@@ -80,9 +82,20 @@ func (a *app) tuiLaneLock(cmd *cobra.Command) (*tuictl.NameLock, string, error) 
 // for it (setProgram).
 type tuiSocket struct {
 	ln    *tuictl.Listener
-	ready chan struct{} // closed once p is set
+	ready chan struct{} // closed once p and c are set
 	done  chan struct{} // closed when the TUI ended (what waits gives up)
 	p     *tea.Program
+	c     *tui.Closing // p's model
+}
+
+// activity is what the TUI is doing ("" before its program began), for asagao open --list.
+func (s *tuiSocket) activity() string {
+	select {
+	case <-s.ready:
+		return s.c.Activity()
+	default:
+		return ""
+	}
 }
 
 // program is the TUI's program once it exists (nil when the TUI ended first).
@@ -140,6 +153,12 @@ func (a *app) listenTUI(lock *tuictl.NameLock, dir string, last *atomic.Int64) (
 					StartAt: tui.StartAt{Task: req.Task, Project: req.Project, View: req.View}}, reply))
 			}
 		},
+		Version: currentBuild().Version, Activity: s.activity,
+		Quit: func(ask *tuictl.QuitAsk) {
+			if p := s.program(); p != nil {
+				p.Send(tui.QuitAsked(ask))
+			}
+		},
 		OnEvent: func(e tuictl.Event) {
 			ev := tui.RemoteRemade
 			if e == tuictl.EventGaveUp {
@@ -158,12 +177,12 @@ func (a *app) listenTUI(lock *tuictl.NameLock, dir string, last *atomic.Int64) (
 	return s, "", nil
 }
 
-// setProgram lets the requests waiting go into p.
-func (s *tuiSocket) setProgram(p *tea.Program) {
+// setProgram lets the requests waiting go into p, whose model is c.
+func (s *tuiSocket) setProgram(p *tea.Program, c *tui.Closing) {
 	if s == nil {
 		return
 	}
-	s.p = p
+	s.p, s.c = p, c
 	close(s.ready)
 }
 

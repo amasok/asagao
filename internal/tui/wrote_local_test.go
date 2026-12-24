@@ -42,7 +42,7 @@ func TestLocalCommentFromDetailIsShown(t *testing.T) {
 				}
 				h.typeText("手元の控え")
 				want := "手元の控え"
-				if editor && keymap == settings.KeymapVerbs {
+				if editor {
 					h.send(ctrl('e'))
 					want += "\n\n続き"
 				} else {
@@ -62,13 +62,16 @@ func TestLocalCommentFromDetailIsShown(t *testing.T) {
 	}
 }
 
-// C on the ⌂ tab of classic, with the selection elsewhere.
+// c ctrl+e on the ⌂ tab, with the selection elsewhere.
 func TestLocalCommentByEditorIsSelected(t *testing.T) {
 	t.Parallel()
-	h := verbsHarness(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + "二つめ\n" })})
-	h.key("enter", "]", "]", "c")
+	h := verbsHarness(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + "二つめ\n" })})
+	h.key("enter")
+	h.showTab(tabLocal)
+	h.key("c")
 	h.typeText("一つめ")
-	h.key("enter", "g", "C")
+	h.key("enter", "g", "c")
+	h.ctrl('e')
 	h.wantWritten("login", "二つめ")
 }
 
@@ -148,6 +151,7 @@ func TestLocalCommentNotSavedStays(t *testing.T) {
 		if got := keptFile(t, h.m.status); !strings.Contains(got, long) {
 			t.Errorf("%s: kept %d bytes", keymap, len(got))
 		}
+		leftIsSaid(t, h)
 	}
 }
 
@@ -155,54 +159,39 @@ func TestLocalCommentNotSavedStays(t *testing.T) {
 // stays open for the next one.
 func TestLocalSubtaskFromDetailIsShown(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range bothKeymaps {
-		for _, editor := range []bool{false, true} {
-			if editor && keymap == settings.KeymapClassic {
-				continue // (ctrl+e goes to the end of the line)
+	for _, editor := range []bool{false, true} {
+		h := verbsHarness(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + "\n本文\n" })})
+		// (its window has a local subtask for an Asana task put in a local project)
+		d := h.m.deps.App.Desk(h.m.deps.Now)
+		p, err := d.CreateProject(context.Background(), desk.NewProject{Name: "控えの置き場"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.LinkTasks(context.Background(), []string{"login"}, p, ""); err != nil {
+			t.Fatal(err)
+		}
+		h.run(h.m.reloadShown())
+		h.openScopeOf(p)
+		h.m.selectInList("login")
+		h.key("enter", "a", "tab")
+		if !h.m.localWrite() || h.m.shownTab() != tabFields || h.m.detail.task.GID != "login" {
+			t.Fatalf("not in 項目 with the local window:\n%s", h.screen())
+		}
+		for _, n := range []string{"一つめ", "二つめ"} {
+			h.typeText(n)
+			if editor {
+				h.send(ctrl('e'))
+			} else {
+				h.key("enter")
 			}
-			h := verbsHarness(t, i18n.Ja, keymap, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + "\n本文\n" })})
-			if keymap == settings.KeymapClassic {
-				h.key("enter", "S", "tab")
-			} else { // (its window has a local subtask for an Asana task put in a local project)
-				d := h.m.deps.App.Desk(h.m.deps.Now)
-				p, err := d.CreateProject(context.Background(), desk.NewProject{Name: "控えの置き場"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := d.LinkTasks(context.Background(), []string{"login"}, p, ""); err != nil {
-					t.Fatal(err)
-				}
-				h.run(h.m.reloadShown())
-				h.openScopeOf(p)
-				h.m.selectInList("login")
-				h.key("enter", "a", "tab")
-			}
-			if !h.m.localWrite() || h.m.shownTab() != tabFields || h.m.detail.task.GID != "login" {
-				t.Fatalf("%s: not in 項目 with the local window:\n%s", keymap, h.screen())
-			}
-			names := []string{"一つめ"}
-			if keymap == settings.KeymapVerbs {
-				names = append(names, "二つめ")
-			}
-			for _, n := range names {
-				h.typeText(n)
-				if editor {
-					h.send(ctrl('e'))
-				} else {
-					h.key("enter")
-				}
-			}
-			if keymap == settings.KeymapVerbs {
-				if !h.m.writing() || !h.m.localWrite() {
-					t.Errorf("the window closed")
-				}
-				h.key("esc")
-			}
-			last := names[len(names)-1]
-			s, _ := h.m.anchorItem(h.m.anchorView.cursor)
-			if !h.m.localFocused() || s == nil || s.Name != last || !strings.Contains(h.screen(), last) || len(h.ops()) != 0 {
-				t.Errorf("%s, editor %v: %q is not shown and selected (%+v, ops %+v, status %q):\n%s", keymap, editor, last, s, h.ops(), h.m.status, h.screen())
-			}
+		}
+		if !h.m.writing() || !h.m.localWrite() {
+			t.Errorf("the window closed")
+		}
+		h.key("esc")
+		s, _ := h.m.anchorItem(h.m.anchorView.cursor)
+		if !h.m.localFocused() || s == nil || s.Name != "二つめ" || !strings.Contains(h.screen(), "二つめ") || len(h.ops()) != 0 {
+			t.Errorf("editor %v: not shown and selected (%+v, ops %+v, status %q):\n%s", editor, s, h.ops(), h.m.status, h.screen())
 		}
 	}
 }
@@ -211,7 +200,8 @@ func TestLocalSubtaskFromDetailIsShown(t *testing.T) {
 func TestBriefClosedLeavesNoFile(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	h := overviewHarness(t, briefStoreWith(t, nil), func(s string) string { return s })
-	h.key(" ", "O", "b")
+	h.do("overview")
+	h.key("e", "b")
 	left, err := os.ReadDir(os.TempDir())
 	for _, f := range left {
 		if strings.HasPrefix(f.Name(), "asagao-brief-") {

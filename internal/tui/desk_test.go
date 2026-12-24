@@ -203,7 +203,7 @@ func TestDeskSidebarNameOnOneLine(t *testing.T) {
 	if l := side[at]; !strings.HasPrefix(l, "⌂ 一行目 二行目 三行目") {
 		t.Errorf("the name should be on one line: %q", l)
 	}
-	if at+1 >= len(side) || side[at+1] != "Asana" {
+	if next := slices.IndexFunc(side[at+1:], func(l string) bool { return l != "" }); next < 0 || side[at+1+next] != "Asana" {
 		t.Errorf("the Asana heading should follow the project's line:\n%s", strings.Join(side, "\n"))
 	}
 	for _, l := range side {
@@ -241,40 +241,36 @@ func TestDeskPaneTitleAndWhoChangedIt(t *testing.T) {
 	h.openDeskProject("作業メモ")
 
 	s := h.screen()
-	if !strings.Contains(s, "⌂ 作業メモ — Asana には送りません (3)") {
-		t.Fatalf("the list's title should say it stays local:\n%s", s)
+	head := func() string { return norm(strings.Split(h.screen(), "\n")[0]) }
+	if !strings.Contains(norm(s), "⌂ 作業メモ 3 件") || !strings.HasPrefix(head(), "⌂ 作業メモ ローカル") {
+		t.Fatalf("the list's title and the header should say it stays local:\n%s", s)
 	}
-	line := func(name string) string { return itemOf(t, s, name) } // (who is on the second line)
+	line := func(name string) string { return itemOf(t, s, "☐ "+name) } // (who is on the second line)
 	if l := line("AI が書いた手順"); !strings.Contains(l, "AI·2分") || !strings.Contains(l, "今日") {
 		t.Errorf("an agent's task shows AI and when: %q", l)
 	}
 	if l := line("CLI が書いた手順"); !strings.Contains(l, "CLI·昨日") {
 		t.Errorf("the CLI's task shows CLI and when: %q", l)
 	}
-	if l := line("自分で書いた手順"); strings.Contains(l, "·") {
+	if l := line("自分で書いた手順"); strings.Contains(l, "·1分") || strings.Contains(l, "自分·") {
 		t.Errorf("the user's own change shows nothing: %q", l)
 	}
 	if strings.Contains(s, markPending) {
 		t.Errorf("local-only tasks never show %s:\n%s", markPending, s)
 	}
-	// The header: the local project's name, and the agent's last change.
-	header := strings.Split(s, "\n")[0]
-	if !strings.Contains(header, "⌂ 作業メモ") || !strings.Contains(header, "⌂ AI 2分") {
-		t.Errorf("header: %q", header)
-	}
 
 	// The board, the timeline and the calendar say it too.
 	for _, view := range []string{"ボード", "タイムライン", "カレンダー"} {
-		h.key("v")
-		if s := h.screen(); !strings.Contains(s, "⌂ 作業メモ — Asana には送りません") {
-			t.Errorf("%s should say the project stays local:\n%s", view, s)
+		h.key("v", "v")
+		if hd := head(); !strings.HasPrefix(hd, "⌂ 作業メモ ローカル") {
+			t.Errorf("%s should say the project stays local: %q", view, hd)
 		}
 	}
-	h.key("v") // back to the list
-	// Alone on a narrow screen too.
+	h.key("v", "v") // back to the list
+	// Alone on a narrow screen, its mark.
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 30})
-	if s := h.screen(); !strings.Contains(s, "⌂ 作業メモ — Asana には送りません") {
-		t.Errorf("one pane on a narrow screen should say it too:\n%s", s)
+	if hd := head(); !strings.HasPrefix(hd, "⌂ 作業メモ") {
+		t.Errorf("one pane on a narrow screen should say it too: %q", hd)
 	}
 }
 
@@ -296,7 +292,9 @@ func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "AI·2分") {
 		t.Fatalf("a list 40 wide inside shows who:\n%s", s)
 	}
-	h.key(">") // the detail wider: the list less than 40 inside
+	for range 3 {
+		h.key("}") // the detail wider: the list less than 40 inside
+	}
 	if _, lw, _ := h.m.paneWidths(); lw-6 >= deskWhoMinWidth {
 		t.Fatalf("the items should be narrower than %d inside: %d", deskWhoMinWidth, lw-6)
 	}
@@ -304,7 +302,9 @@ func TestDeskWhoMovesToTheDetailWhenNarrow(t *testing.T) {
 	if strings.Contains(s, "AI·") {
 		t.Errorf("a list narrower than 40 inside leaves who out:\n%s", s)
 	}
-	for _, want := range []string{"⌂ ローカルだけ", "作った人", "最後に変えた人", "AI claude"} {
+	h.key("tab")
+	s = h.screen()
+	for _, want := range []string{"⌂ ローカルだけ", "作った人", "変えた人", "AI claude"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the detail should show %q:\n%s", want, s)
 		}
@@ -320,7 +320,7 @@ func TestDeskDetailLeavesOutAsanaItems(t *testing.T) {
 	h.openDeskProject(desk.DefaultProjectName(i18n.Ja))
 	h.key("tab") // into the detail: its empty items show too
 	s := h.screen()
-	if !strings.Contains(s, "⌂ ローカルだけ — Asana には送りません") || !strings.Contains(s, "期日") {
+	if !strings.Contains(s, "⌂ ローカルだけ ・ Asana には出ません") || !strings.Contains(s, "期日") {
 		t.Fatalf("the detail of a local-only task:\n%s", s)
 	}
 	// its own assignee and prerequisites (Issue #296), not Asana's
@@ -367,7 +367,7 @@ func TestDeskSendingAndMaybeInAsana(t *testing.T) {
 	h := deskHarness(t, st, 140, 30)
 	h.openDeskProject("作業メモ")
 	s := h.screen()
-	if l := norm(itemOf(t, s, "API の移行案")); !strings.Contains(l, "⇡ API の移行案") || !strings.Contains(l, "→ 新居プロジェクト (上げています)") {
+	if l := norm(itemOf(t, s, "⇡ API の移行案")); !strings.Contains(l, "⇡ API の移行案") || !strings.Contains(l, "→ 新居プロジェクト (上げています)") {
 		t.Fatalf("a task being sent shows where it goes:\n%s", s)
 	}
 	// It can be selected; enter goes to the Asana task it is sent as.
@@ -447,25 +447,13 @@ func TestDeskActivityList(t *testing.T) {
 		t.Fatalf("not on ローカルの動き: %+v", h.m.currentScope())
 	}
 	s := h.screen()
-	want := []string{"09:00 AI claude 完了 再現テストを書く", "09:00 AI claude 追加 再現テストを書く"}
-	norm := strings.Join(strings.Fields(s), " ")
-	for _, w := range want {
-		if !strings.Contains(norm, w) {
+	for _, w := range []string{"AI claude ・ 09:59 ・ 足した", "AI claude ・ 09:00 ・ 済みにした", "作業メモ"} {
+		if !strings.Contains(s, w) {
 			t.Errorf("ローカルの動き should have %q:\n%s", w, s)
 		}
 	}
-	if !strings.Contains(s, "作業メモ") || !strings.Contains(norm, "11/11 10:00 AI claude 作成 作業メモ (プロジェクト)") {
-		t.Errorf("rows of another day have the date; the project is named:\n%s", s)
-	}
-	if strings.Index(norm, "完了 再現テストを書く") > strings.Index(norm, "追加 再現テストを書く") {
+	if strings.Index(s, "09:59") > strings.Index(s, "09:00 ・ 済みにした") {
 		t.Errorf("newest first:\n%s", s)
-	}
-	// Opened, the unread count is gone (and stays gone: it is remembered).
-	if side := strings.Join(h.sidebar(), "\n"); strings.Contains(side, "⌂ ローカルの動き  4") {
-		t.Errorf("the count should be gone once ローカルの動き is opened:\n%s", side)
-	}
-	if h.m.desk.seen == 0 {
-		t.Errorf("what was seen should be kept")
 	}
 	// No task's operation here.
 	h.key("l")
@@ -482,21 +470,10 @@ func TestDeskActivityList(t *testing.T) {
 	if n, _ := st.DeskCounts(context.Background()); n != before || h.m.prompt.mode != promptNone {
 		t.Errorf("x or a did something in ローカルの動き: %+v (before %+v), prompt %v", n, before, h.m.prompt.mode)
 	}
-	// enter on a task's row goes to the task, in its project.
+	// enter on a task's row opens the task.
 	h.key("g", "enter")
-	if !h.m.currentScope().local || h.selected() != g {
-		t.Errorf("enter should go to %s in 作業メモ: scope %+v, selected %q", g, h.m.currentScope(), h.selected())
-	}
-
-	// Narrow: no project column.
-	h.key("h")
-	h.run(h.m.moveScope(2 - h.m.scopeCursor))
-	h.send(tea.WindowSizeMsg{Width: 50, Height: 30})
-	h.m.focus = paneList
-	for _, l := range strings.Split(h.screen(), "\n") {
-		if strings.Contains(l, "再現テストを書く") && strings.Contains(l, "作業メモ") {
-			t.Errorf("a narrow ローカルの動き leaves the project out: %q", l)
-		}
+	if h.m.detailGID() != g || !h.m.zoom {
+		t.Errorf("enter should open %s: %q (zoom %v)", g, h.m.detailGID(), h.m.zoom)
 	}
 }
 
@@ -621,77 +598,48 @@ func TestDeskFirstProjectByAnAgentOffline(t *testing.T) {
 	}
 }
 
-func TestDeskHeaderAIAndWhatIsLeftOut(t *testing.T) {
+func TestDeskHeaderWhatIsLeftOut(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-2*time.Minute))
-	ai.project("作業メモのとても長い名前のプロジェクト")
+	name := "作業メモのとても長い名前のプロジェクトで、画面の幅に収まらないくらいのもの"
+	ai.project(name)
 	h := deskHarness(t, st, 160, 30)
-	h.openDeskProject("作業メモのとても長い名前のプロジェクト")
-	h.m.outbox.pending = 3
+	h.openDeskProject(name)
+	h.chooseFilter(filterAll)
+	h.m.outbox.failed = 3
 	header := func() string { return strings.Split(h.screen(), "\n")[0] }
 	full := header()
-	for _, want := range []string{"⌂ 作業メモのとても長い", "[未完了]", "⌂ AI 2分", "↑ 未送信 3", "○ オフライン"} {
+	for _, want := range []string{"⌂ 作業メモのとても長い", "ローカル", "すべて", "! 待っているもの 3", "○ オフライン"} {
 		if !strings.Contains(full, want) {
 			t.Fatalf("header should have %q: %q", want, full)
 		}
 	}
 	width := func(s string) int { return ansi.StringWidth(s) }
-	// ① the scope's name (the pane's title says it), ② ⌂ AI, ③ the counts; the sync's
-	// state and the filter stay.
-	steps := []struct {
-		gone, kept []string
-	}{
-		{[]string{"作業メモ"}, []string{"⌂ AI 2分", "↑ 未送信 3"}},
-		{[]string{"作業メモ", "⌂ AI"}, []string{"↑ 未送信 3"}},
-		{[]string{"作業メモ", "⌂ AI", "未送信"}, nil},
-	}
-	w := width(full)
-	for i, st := range steps {
-		for ; w > 20; w-- {
-			h.send(tea.WindowSizeMsg{Width: w, Height: 30})
-			if hd := header(); !strings.Contains(hd, st.gone[len(st.gone)-1]) {
-				break
-			}
-		}
+	// The scope's name goes first (the pane's title says it); the count, the sync's state and
+	// the filter stay. On a narrow screen the name is cut, and the count is in short.
+	gone := false
+	for w := width(full); w >= 30; w-- {
+		h.send(tea.WindowSizeMsg{Width: w, Height: 30})
 		hd := header()
-		for _, g := range st.gone {
-			if strings.Contains(hd, g) {
-				t.Errorf("step %d (width %d): %q should be gone: %q", i+1, w, g, hd)
-			}
-		}
-		for _, k := range append(st.kept, "[未完了]", "○ オフライン") {
-			if !strings.Contains(hd, k) {
-				t.Errorf("step %d (width %d): %q should stay: %q", i+1, w, k, hd)
-			}
-		}
 		if width(hd) > w {
-			t.Errorf("header wider than the screen (%d): %q", w, hd)
+			t.Fatalf("header wider than the screen (%d): %q", w, hd)
+		}
+		if h.m.narrow() {
+			if !strings.Contains(hd, "⌂ 作業メ") || !strings.Contains(hd, "! 3") {
+				t.Fatalf("narrow (%d): %q", w, hd)
+			}
+			continue
+		}
+		gone = gone || !strings.Contains(hd, "作業メモ")
+		for _, k := range []string{"! 待っているもの 3", "すべて", "○ オフライン"} {
+			if !strings.Contains(hd, k) {
+				t.Fatalf("width %d: %q should stay: %q", w, k, hd)
+			}
 		}
 	}
-
-	// More than 10 minutes ago: dim; more than a day: not shown.
-	h.send(tea.WindowSizeMsg{Width: 160, Height: 30})
-	h.m.deps.Now = func() time.Time { return testNow.Add(3 * time.Hour) }
-	if hd := header(); !strings.Contains(hd, "⌂ AI 3時間") {
-		t.Errorf("3 hours ago: %q", hd)
-	}
-	h.m.deps.Now = func() time.Time { return testNow.Add(25 * time.Hour) }
-	if hd := header(); strings.Contains(hd, "⌂ AI") {
-		t.Errorf("a day ago is not shown: %q", hd)
-	}
-}
-
-func TestDeskHeaderAIColor(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, 140, 30)
-	h.m.desk.acts = []readmodel.DeskActivity{{ID: 1, By: "mcp:claude", At: testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)}}
-	if got, want := h.m.deskHeaderAI(), h.m.st.localText.Render("⌂ AI 2分"); got != want {
-		t.Errorf("within 10 minutes in the local color: %q, want %q", got, want)
-	}
-	h.m.desk.acts[0].At = testNow.Add(-20 * time.Minute).Format(time.RFC3339Nano)
-	if got, want := h.m.deskHeaderAI(), h.m.st.dim.Render("⌂ AI 20分"); got != want {
-		t.Errorf("after 10 minutes dim: %q, want %q", got, want)
+	if !gone {
+		t.Error("the name is never left out")
 	}
 }
 

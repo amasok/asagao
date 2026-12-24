@@ -12,12 +12,9 @@ import (
 )
 
 // Projects whose tasks are fetched when they are opened (#54). The sidebar marks a project
-// whose tasks are not cached (unfetchedMark). Once the cursor rests on one, it is recorded
+// whose tasks are not cached (markUnfetched). Once the cursor rests on one, it is recorded
 // as a project to sync and, online, its incomplete tasks are fetched, then its completed
 // ones. Offline (or while another sync runs), the next sync fetches it.
-
-// unfetchedMark marks a project in the sidebar whose tasks are not cached yet.
-const unfetchedMark = markUnfetched + " "
 
 // openDelay is how long the cursor must rest on a project before it is fetched: moving
 // through the list fetches nothing.
@@ -44,11 +41,11 @@ type (
 // cursor rested on it for openDelay.
 func (m *Model) openProjectLater() tea.Cmd {
 	sc := m.currentScope()
-	if sc.kind != scopeProject || sc.fetched || m.overviewPaneShown() { // (verbs: with the overview, askOverview)
+	if sc.kind != scopeProject || sc.fetched || m.overviewPaneShown() { // (with the overview, askOverview)
 		return nil
 	}
 	gid := sc.project
-	return tea.Tick(openDelay, func(time.Time) tea.Msg { return projectOpenTickMsg{gid: gid} })
+	return m.background(tea.Tick(openDelay, func(time.Time) tea.Msg { return projectOpenTickMsg{gid: gid} }))
 }
 
 // openProject records the project as one to sync and fetches its tasks (completed: the
@@ -67,12 +64,12 @@ func (m *Model) openProject(gid string, completed bool) tea.Cmd {
 			return projectOpenedMsg{gid: gid, err: err, res: readmodel.OpenResult{}}
 		}
 	}
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
 		defer cancel()
 		res, err := remote.OpenProject(ctx, gid, completed)
 		return projectOpenedMsg{gid: gid, completed: completed, res: res, err: err}
-	}
+	})
 }
 
 func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
@@ -129,8 +126,8 @@ func (m *Model) fetchCompleted() tea.Cmd {
 		return nil
 	}
 	m.syncState.running = true
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		res, err := remote.FetchCompleted(m.ctx)
 		return completedFetchedMsg{res: res, err: err}
-	}
+	})
 }

@@ -22,7 +22,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
-	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/tui"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -94,7 +93,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	// the TUI writes local-only data as itself, not as the CLI (openStore)
 	deps := tui.Deps{App: st.App.WithDesk(desk.ByTUI, backupDir()), SyncInterval: tuiSyncInterval, OpenURL: browser.Open, ViewImages: a.viewImages,
 		InlineImages: a.inlineImages(), RunEditor: a.runEditor,
-		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys, Keymap: a.cfg.UI.KeymapName(), ConfigFile: xdg.ConfigFile(),
+		Theme: a.cfg.UI.Theme, Accent: a.cfg.UI.Accent, KeyBindings: keys, Keymap: a.cfg.UI.Keymap, ConfigFile: xdg.ConfigFile(),
 		CacheDir: filepath.Join(xdg.CacheDir(), "attachments"), BackupDir: backupDir(), AuthScopes: a.cfg.Auth.Scopes,
 		Searches: a.wiring.Searches, Views: a.wiring.Views, DeskPoll: tui.DeskPollInterval, Lang: a.lang, Audit: a.wiring.Audit,
 		Start: start, CopyText: copyText, RemoteSession: remoteSession(os.Getenv)}
@@ -119,10 +118,15 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 		deps.Lane = lock.Name()
 	}
 	m := tui.New(ctx, deps)
-	p := tea.NewProgram(m, tea.WithContext(ctx))
-	sock.setProgram(p)
+	closing := tui.NewClosing(m)
+	p := tea.NewProgram(closing, tea.WithContext(ctx))
+	sock.setProgram(p, closing)
 	_, err = p.Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
+	if err == nil && closing.EndedFromOutside() {
+		// (the user did not end it: it must not look as if it had fallen)
+		fmt.Fprintln(cmd.ErrOrStderr(), tTUIEndedFromOutside.In(a.lang))
+	}
 	return err
 }
 
@@ -181,11 +185,11 @@ func (a *app) viewImages(paths []string) tea.Cmd {
 	if protocol == imageview.ProtocolOpen || err != nil {
 		return func() tea.Msg {
 			_ = imageview.OpenExternal(paths...)
-			return nil
+			return tui.ImagesClosed()
 		}
 	}
 	args := append([]string{"image-view", "--protocol", protocol}, paths...)
-	return tea.ExecProcess(exec.Command(self, args...), func(error) tea.Msg { return nil })
+	return tea.ExecProcess(exec.Command(self, args...), func(error) tea.Msg { return tui.ImagesClosed() })
 }
 
 // inlineImages reports whether to draw images inside the detail pane (kitty Unicode
@@ -224,21 +228,18 @@ func (a *app) keysCmd() *cobra.Command {
 		Short: "List the TUI's action names (for changing keys in [keys] of config.toml)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fmt.Fprintln(cmd.OutOrStdout(), tKeysExample.In(a.lang))
-			keymap := a.cfg.UI.KeymapName()
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintf(w, "  %s\t%s\t%s\n", "", settings.KeymapVerbs, settings.KeymapClassic)
 			for _, k := range tui.DefaultKeys() {
-				fmt.Fprintf(w, "  %s\t%s\t%s\n", k.ID, k.Verbs, k.Classic)
+				fmt.Fprintf(w, "  %s\t%s\n", k.ID, k.Keys)
 			}
 			if err := w.Flush(); err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "\n"+tKeysKeymap.F(a.lang, keymap))
-			if n := tui.ClassicNotice(a.lang, keymap); n != "" {
-				fmt.Fprintln(cmd.OutOrStdout(), n)
+			if n := tui.ClassicNotice(a.lang, a.cfg.UI.Keymap); n != "" {
+				fmt.Fprintln(cmd.OutOrStdout(), "\n"+n)
 			}
 			if keys, err := a.cfg.KeyBindings(); err == nil {
-				for _, c := range append(tui.KeyConflicts(a.lang, keymap, keys), tui.LostKeys(a.lang, keymap, keys)...) {
+				for _, c := range append(tui.KeyConflicts(a.lang, keys), tui.LostKeys(a.lang, keys)...) {
 					fmt.Fprintln(cmd.ErrOrStderr(), tKeysConflict.F(a.lang, c))
 				}
 			}

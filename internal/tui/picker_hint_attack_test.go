@@ -32,10 +32,7 @@ func TestAttackPickerHintNarrow(t *testing.T) {
 	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDest}, title: "どこに上げますか？",
 		items: []pickerItem{{label: "あ", hint: "ヒントA"}, {label: "い", hint: "ヒントB"}}}
 	got := h.m.render()
-	if !strings.Contains(got, h.m.st.dim.Render("ヒントB")) {
+	if !strings.HasPrefix(sgrOf(got, "ヒントB"), sgrOf(h.m.st.dim.Render("x"), "x")) {
 		t.Error("the hint of the row not selected is not dim")
-	}
-	if strings.Contains(got, h.m.st.dim.Render("ヒントA")) {
-		t.Error("the hint of the selected row is dim")
 	}
 }

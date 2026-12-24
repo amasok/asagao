@@ -87,7 +87,7 @@ func TestAttackGitHubBulkChooserRetitle(t *testing.T) {
 		}
 		ids = ids[:3]
 		h.markRows(ids...)
-		h.key("space", "$")
+		h.byName("edit_fields")
 		if h.m.picker == nil {
 			t.Fatalf("%v: no field chooser (%s)", c.l, h.m.status)
 		}
@@ -305,7 +305,7 @@ func TestAttackEnglishEditorsEndToEnd(t *testing.T) {
 		seen = append(seen, s)
 		return strings.Replace(s, "status: on_track", "status: at_risk", 1) + "It slipped a week.\n"
 	})
-	hs.key(" ", "O", "W")
+	hs.do("write_status")
 	if len(seen) != 1 {
 		t.Fatalf("the editor ran %d times (%s)", len(seen), hs.m.status)
 	}
@@ -315,7 +315,7 @@ func TestAttackEnglishEditorsEndToEnd(t *testing.T) {
 	if got := hs.footer(); i18n.HasJapanese(got) || !strings.Contains(got, "Posted") {
 		t.Errorf("after posting: footer %q (status %q)", got, hs.m.status)
 	}
-	hs.key(" ", "O", "U")
+	hs.do("statuses")
 	if s := hs.screen(); !strings.Contains(s, "It slipped a week.") {
 		t.Errorf("the posted update is not listed:\n%s", s)
 	}
@@ -324,7 +324,7 @@ func TestAttackEnglishEditorsEndToEnd(t *testing.T) {
 	seen = nil
 	hs = englishHarness(t, st, 100, 30)
 	hs.m.deps.RunEditor = fakeEditor(t, func(s string) string { return s })
-	hs.key(" ", "O", "W")
+	hs.do("write_status")
 	if hs.m.status == "" || i18n.HasJapanese(hs.m.status) {
 		t.Errorf("cancelled: %q", hs.m.status)
 	}
@@ -338,7 +338,8 @@ func TestAttackEnglishEditorsEndToEnd(t *testing.T) {
 		}
 		return strings.Replace(s, "due_on: 2026-12-31", "due_on: 2027-01-15", 1)
 	})
-	hs.key(" ", "O", "e")
+	hs.do("overview")
+	hs.key("e", "i")
 	if got := hs.footer(); i18n.HasJapanese(got) || strings.Contains(got, "unreadable") {
 		t.Errorf("after editing the project: footer %q", got)
 	}
@@ -352,7 +353,8 @@ func TestAttackEnglishEditorsEndToEnd(t *testing.T) {
 	hs.m.deps.RunEditor = fakeEditor(t, func(string) string {
 		return projectDoc{Owner: "me", StartOn: "2026-11-01", DueOn: "2027-02-01", Color: "dark-green", Body: "Move by the end of the year"}.Text(i18n.Ja)
 	})
-	hs.key(" ", "O", "e")
+	hs.do("overview")
+	hs.key("e", "i")
 	o, err = hs.m.deps.App.Query().ProjectOverview(context.Background(), "p1")
 	if err != nil || o.DueOn != "2027-02-01" {
 		t.Errorf("a Japanese file: due %q, %v (status %q)", o.DueOn, err, hs.m.status)

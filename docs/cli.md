@@ -317,7 +317,7 @@ $ asagao task list --where github --project amasok/1
 | `watch [--jsonl] [--source local\|asana] [--after <seq>] [--after-asana <seq>] [--state <file>] [--sync <dur>] [--interval <dur>] [--once] [--project <名前か gid>]...` | ローカルのデータへの変更と、同期で分かった自分の Asana のタスク（と参照で並べたタスク）の変更を、起きるたびに古い順に 1 行ずつ出し続ける（Ctrl-C で終わる）。`--source` で片方だけ（既定は両方）。`--jsonl` は 1 行 1 件の JSON（`source: "local"` か `"asana"`）。始めるのは `--after`（ローカル）・`--after-asana`（Asana）・`--state` のファイルの番号の後から、無ければ今から。`--state` は続きの番号を書くファイル（`{"local": 1045, "asana": 19}`。少なくとも 1 回。0600、シンボリックリンクは断る）。`--sync` は取り込むだけの同期を起動時とその間ごとに回す（5m〜24h。付けなければ Asana につながない。[`watch --sync` と送信の遅れ](sync.md#watch---sync-と送信の遅れ)）。`--interval` は 1s〜1m（既定 2s）。`--once` は追いついたら終わる（`--sync` なら 1 回同期してから）。`--project` はそのプロジェクト（ローカルなら、並べたタスクも）の行と `gap` だけ（繰り返せる。`--state` の番号は捨てた行の分も進む）（[watch で見張る](local.md#watch-で見張る)） |
 | `agent wait [--cursor <cursor>] [--wait <dur>] [--source requests\|local\|asana]... [--project <名前か gid>]... [--only-lane <レーン>] [--include-agents] [--watcher <id>]` | エージェントが使う。新しい動き（利用者の書き込みと承認の結果・同期で分かった Asana の変更・自分あての頼みごと）があるまで待ち、1 回で返して終わる。`--cursor` は前の答えの `cursor`（省くと今から）。`--wait` は待つ長さ（既定 10m、0〜24h。0 は見るだけ）で、時間切れでも終了コードは 0。`--source`・`--project`・`--only-lane` で絞る。`--include-agents` はほかのエージェントと CLI の書き込みでも起きる。`--watcher` は前の答えの `watcher`（環境変数 `ASAGAO_WATCHER` でも渡せる）。待つあいだ TUI に見張りとして出る（[利用者の書き込みに気づく](agents.md#利用者の書き込みに気づく)） |
 | `agent list` | いま見張っているエージェント（名前・レーン・フォルダ・見張り中か応対中か）と、続いている頼みごとを出す。見張りの id は出さない |
-| `agent take <頼みごとの id> [--watcher <id>] [--again] [--redact]` | エージェントが使う。自分あての頼みごとを受け取り、質問と材料の文章を出す。受け取れるのは 1 回だけで、文章を失ったときは `--again`。`--redact` で材料の人の名前を伏せる（[見張り中のエージェントに頼む](agents.md#見張り中のエージェントに頼む)） |
+| `agent take <頼みごとの id> [--watcher <id>] [--again] [--redact]` | エージェントが使う。自分あての頼みごとを受け取り、質問と材料の文章を出す。受け取れるのは 1 回だけで、文章を失ったときは `--again`。`--redact` で材料の人の名前を伏せる（質問・前のやりとり・タスク名・説明・コメントの文に入っている名前は残る）（[見張り中のエージェントに頼む](agents.md#見張り中のエージェントに頼む)） |
 | `agent answer <頼みごとの id> (--file <path\|-> \| --return <理由>) [--watcher <id>]` | エージェントが使う。受け取った頼みごとに答える（Markdown、64 KiB まで。`-` は標準入力）か、理由（500 文字まで）を付けて戻す。答えは利用者の会話に残り、Asana には送らない。利用者が取り消したあとは断る |
 | `local export [--output <file>]` | ローカルだけのデータを JSON で書き出す（既定は標準出力。ファイルは 0600 で作り、シンボリックリンクには書かない。[データの安全](local.md#データの安全)） |
 | `reset [--yes]` | キャッシュ（Asana から取り込んだデータと未送信の変更）を初期化する。別の Asana アカウントで使うときや、キャッシュを作り直したいとき。ログイン情報と[ローカルだけのタスク](local.md)は消さない。未送信の変更があるときは `--yes`（`-y`。前からの `--force` も同じ）が要り、消す前に未送信の変更と破棄した変更の記録を `~/.local/share/asagao/backups/reset-<日時>-….json` に書き出す（書き出せなければ何も消さない）。次の `sync` で取り込み直す。TUI の `space i` と同じ |
@@ -325,6 +325,7 @@ $ asagao task list --where github --project amasok/1
 | `context` | このフォルダの `.asana.json`（作業中のプロジェクト・セクション・タスク）を表示 |
 | `agent-guide` | AI エージェント向けの使い方（CLAUDE.md に貼るブロック）を表示 |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
+| `quit [--lane <レーン> \| --to <pid>]` | 動いている TUI を、書きかけが無いときだけ終わらせる（[`asagao quit`](#asagao-quit)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
 
 ### `asagao open`
@@ -349,7 +350,7 @@ asagao open --list
 | `--lane <レーン>` | `asagao --lane <レーン>` で起動した TUI だけに渡す。無ければ 3 で、ほかの TUI には渡さない（承認待ちに付けるレーンではない） |
 | `--to <pid>` | TUI の pid か、TUI の親（ペインのシェル）の pid で決める（親で当たる TUI が 2 つ以上なら 3）。`--lane` とは一緒に使えない |
 | `--folder <F>` | このフォルダから呼んだものとして選ぶ（既定は今のフォルダ）。`--lane` とは一緒に使えない |
-| `--list` | 動いている TUI を並べるだけで、何も渡さない。`▸` は、`--lane` も `--to` も無い `open` が選ぶ TUI |
+| `--list` | 動いている TUI を、版と状態を付けて並べるだけで、何も渡さない。`▸` は、`--lane` も `--to` も無い `open` が選ぶ TUI |
 
 ```
 $ asagao open --lane prj-security --approval apv_k3m9x2b7q4h8d1w6c5ra
@@ -357,9 +358,10 @@ $ asagao open --lane prj-billing --task 1203455468597469; echo $?
 error: レーン prj-billing の asagao の TUI は動いていません
 3
 $ asagao open --list
-  レーン        pid    起動したフォルダ  最後の操作
-  prj-security  48213  ~/prj/security    10:40
-▸ -             52230  ~/src/madoguchi   09:20
+  レーン        pid    起動したフォルダ  最後の操作   版      状態
+  prj-security  48213  ~/prj/security    10:40        0.21.0  書きかけ
+▸ -             52230  ~/src/madoguchi   09:20        0.22.0  なし
+  prj-old       31877  ~/prj/old         12/20 18:02  -       -
 ```
 
 | とき | 終了コード |
@@ -387,9 +389,67 @@ $ asagao open --list
 - `state`: `opened`（移った）・`held`（届けただけ）・`queued`（TUI が 1.5 秒のうちに答えなかった。届いてはいる）。
 - `chosen_by`: `lane`・`to`・`only`（1 つだけ）・`folder`（フォルダが合った）・`recent`（最後に操作した）。`lane` はレーンの無い TUI なら `""`。
 - 届かないとき: `{"v": 1, "delivered": false, "reason": "not_running", "lane": "prj-security", "candidates": 0}`。`reason` は `not_running`・`lane_mismatch`・`other_store`（`--lane` で、答えた TUI のレーン・データが違った）・`off`・`too_many`・`bad_target`・`ambiguous_lane`・`not_answering`・`refused`。
-- `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形>, …]}`（最後に操作した順。無ければ `[]` で終了コード 0）。
+- `--list --json`: `{"v": 1, "tuis": [<上の tui と同じ形に、version と activity を足したもの>, …]}`（最後に操作した順。無ければ `[]` で終了コード 0）。
+  - `version`: その TUI の版。`asagao --version` の番号と同じ文字列です（`"0.22.0"`。番号の分からないビルドは `"dev"`）。
+  - `activity`: `idle`（いま閉じても失うものが無い）・`writing`（閉じると消えるものがある）・`busy`（途中で切りたくない処理がある）。表では「なし」「書きかけ」「処理中」です。何を書いているかは出しません。
+  - この 2 つは、前の版の TUI と、すぐに答えなかった TUI では**出ません**（表では `-`）。「分からない」とみなして、閉じないでください。
+  - `activity` は聞いた瞬間の値です。閉じるときは、これを見て自分で止めるのではなく、[`asagao quit`](#asagao-quit) に任せてください。`idle` でも、キーを押した直後なら `quit` は残します。
 
 起動の `asagao --lane <レーン>` は、同じレーンの TUI がもう動いていれば TUI を開かずに終了コード 4 で終わります（`--json` なら標準出力に `{"v": 1, "running": true, "lane": "prj-security", "pid": 48213}`）。
+
+### `asagao quit`
+
+動いている TUI に、終わるよう頼みます。TUI は、失うものが無いときだけ `q` と同じ終わり方をします。そうでなければ何も変えずに動き続け、あとで終わることもありません。書きかけを捨てて終わらせる方法はありません。TUI が何を「書きかけ」とみなすかは [外から終わらせる](tui.md#外から終わらせる) にあります。
+
+```
+asagao quit [--lane <レーン> | --to <pid>] [--json]
+```
+
+| 引数 | 終わらせる TUI |
+|---|---|
+| `--lane <レーン>` | `asagao --lane <レーン>` で起動した TUI だけ |
+| `--to <pid>` | その pid の TUI か、親（ペインのシェル）がその pid の TUI（親で当たる TUI が 2 つ以上なら 3） |
+| どちらも無し | レーンの無い TUI が 1 つだけ動いているときの、その TUI。2 つ以上ならどれも終わらせない（`ambiguous`）。`open` と違い、フォルダや最後の操作では選ばない |
+
+| 結果 | `--json`（標準出力） | 終了コード |
+|---|---|---|
+| 終わった | `{"v": 1, "state": "closed", "pid": 48213, "lane": "prj-a"}` | 0 |
+| 残した | `{"v": 1, "state": "kept", "reason": "writing", "pid": 48213, "lane": "prj-a"}` | 2 |
+| 終わると答えたが、10 秒のうちに終わらない | `{"v": 1, "state": "closing", "pid": 48213, "lane": "prj-a"}` | 2 |
+| 動いていない・Windows | `{"v": 1, "state": "not_running", "lane": "prj-a"}` | 3 |
+| 引数の誤り（`--lane` と `--to` の両方・形の誤り） | なし | 1 |
+
+> [!IMPORTANT]
+> 終了コード 2 のときは `state` を見てください。`kept` は「残った」、`closing` は「終わる途中」です。`closing` なら、少し待ってから `asagao quit` を頼み直せます（終わっていれば 3）。
+
+`--json` が無ければ、結果を標準エラーに 1 行で出します（「asagao (prj-a, pid 48213) が終わりました」「asagao (prj-a, pid 48213) を残しました: 書きかけがあります」など）。`pid` は、相手を 1 つに決められたときだけ付きます。`lane` は、レーンの無い TUI と、相手を決めなかったときは `""` です。
+
+| `reason` | いつ |
+|---|---|
+| `writing` | 閉じると消えるものがある（エディタを開いている間も） |
+| `busy` | 書き込みや送信など、途中で切りたくない処理がある。一瞬のものもあるので、`asagao quit` は 1 秒まで頼み直してから答える |
+| `recent_input` | 最後のキーかクリック（エディタや画像の全画面から戻ったときも）から 2 秒たっていない |
+| `off` | TUI が外からの頼みを受けない設定（`[ui] remote_open = false`） |
+| `not_answering` | TUI が答えない（画像の全画面の間・止めたプロセスなど） |
+| `unsupported` | `quit` を知らない前の版の TUI。何度頼んでも同じなので、TUI で `q` を押して閉じる |
+| `ambiguous` | 相手を 1 つに決められない。どれにも頼んでいない |
+
+- 0 で返ったときは、TUI のプロセスが終わっていて、すぐに同じレーンで `asagao --lane <レーン>` を起動できます。
+- `not_answering` は「確かめられなかった」で、「残った」の保証ではありません。ちょうど終わると決めたところで止まった TUI は、動き出してから終わることがあります。
+- `off` の TUI と、動いているのに答えない TUI も「2 つ以上」に数えます。残りの 1 つを勝手に選ばないためです。
+- `--to` の pid の TUI が見つからず、動いているのに答えない TUI があるときは、それかもしれないので `not_answering` で残します（親の pid で 1 つ当たっていても同じです）。
+- 終わる途中の TUI に `asagao open` で渡した開く先は、`queued` と答えても失われます。
+- `ASAGAO_LANE` は読みません。`open` の 1 分 10 回には数えません。続けて頼むと、21 回目からは TUI が確かめるのが 0.5 秒に 1 回になり、その分だけ答えが遅れます（回数が多くても断りません）。同時に頼んだものは、まとめて 1 回だけ確かめます。
+
+新しい版を入れたあと、古い版で動いているレーンの TUI だけを起こし直す例です（`start_tab` は、新しい tab で `asagao --lane <レーン>` を動かすお使いのコマンド）。
+
+```sh
+new=$(asagao --version | awk '{print $3}')
+asagao open --list --json | jq -r --arg v "$new" '.tuis[] | select(.version != $v and .lane != "") | .lane' |
+while read -r lane; do
+  asagao quit --lane "$lane" && start_tab "$lane"   # 0 のときだけ起こし直す
+done
+```
 
 ### 削除のコマンドと確認（`rm` / `delete`・`--yes`）
 
@@ -432,6 +492,8 @@ $ asagao open --list
 | エラー（`--json` なし） | | `error: …` | 1 |
 | `asagao open` の TUI が断った・答えない | 結果の JSON（`--json`。`"delivered": false`） | エラー | 2 |
 | `asagao open` の渡す TUI が無い | 結果の JSON（`--json`。`"reason": "not_running"`） | エラー | 3 |
+| `asagao quit` が TUI を残した・まだ終わらない | 結果の JSON（`--json`。`"state": "kept"` か `"closing"`） | エラー | 2 |
+| `asagao quit` の終わらせる TUI が無い | 結果の JSON（`--json`。`"state": "not_running"`） | エラー | 3 |
 | `asagao --lane <レーン>` のレーンの TUI がもう動いている | `{"v": 1, "running": true, …}`（`--json`） | エラー | 4 |
 | `--dry-run` の途中で止めた（Ctrl-C など） | | | 130 |
 

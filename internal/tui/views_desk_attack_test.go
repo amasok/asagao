@@ -35,8 +35,7 @@ func TestDeskViewAttackOverwriteFromRichState(t *testing.T) {
 	}
 	h.m.list.grouping = groupings{{Kind: groupAssignee}}
 
-	h.key("`")
-	h.pickLabel("「A」を今の表示で上書き")
+	h.writeOverView("A")
 	got := loadedViews(t, f)
 	want := readmodel.SavedView{Project: p, Name: "A", Mode: "board", Status: "overdue"}
 	if len(got) != 1 || !got[0].Same(want) {
@@ -60,7 +59,7 @@ func TestDeskViewAttackColumnsNone(t *testing.T) {
 	if got, ok := h.m.viewItems(); !ok || !slices.Equal(got, []string{cardItemDue}) {
 		t.Fatalf("columns %v %v (%q)", got, ok, h.m.status)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %q", h.m.status)
 	}
@@ -72,8 +71,8 @@ func TestDeskViewAttackColumnsNone(t *testing.T) {
 	if got := h.m.shownItems(); len(got) != 0 {
 		t.Fatalf("shown %v", got)
 	}
-	h.key("`")
-	h.pickLabel("「期日あり」を今の表示で上書き")
+	h.key("esc") // the window
+	h.writeOverView("期日あり")
 	got := loadedViews(t, f)
 	if len(got) != 1 || !slices.Equal(got[0].Columns, []string{"none"}) {
 		t.Fatalf("saved %+v (status %q)", got, h.m.status)
@@ -81,8 +80,6 @@ func TestDeskViewAttackColumnsNone(t *testing.T) {
 	if _, err := (app.Views{File: f}).List(p); err != nil {
 		t.Fatalf("not read back: %v", err)
 	}
-	h.key("`")
-	h.key("esc")
 	h.key("1")
 	if got, ok := h.m.viewItems(); !ok || len(got) != 0 {
 		t.Fatalf("none read back as %v %v", got, ok)
@@ -134,7 +131,7 @@ func TestDeskViewAttackNotInMyTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []scopeKind{scopeMyTasks} {
-		openScope(t, h, kind)
+		h.openScopeKind(kind)
 		if h.m.viewsProject() != "" {
 			t.Fatalf("scope %v has views of %q", kind, h.m.viewsProject())
 		}
@@ -143,9 +140,9 @@ func TestDeskViewAttackNotInMyTasks(t *testing.T) {
 		if h.m.picker != nil || h.m.list.filter != before && kind == scopeMyTasks {
 			t.Fatalf("scope %v: digit acted (%q)", kind, h.m.status)
 		}
-		h.key("`")
-		if h.m.picker != nil && h.m.picker.kind == pickView {
-			t.Fatalf("scope %v: ` listed views", kind)
+		h.key("v", "s")
+		if h.m.act != nil && h.m.act.show.frame != nil {
+			t.Fatalf("scope %v: v s opened the frame", kind)
 		}
 		h.key("esc")
 	}
@@ -154,27 +151,24 @@ func TestDeskViewAttackNotInMyTasks(t *testing.T) {
 	}
 }
 
-// Without views a local project's header is one line, also after its last view is gone.
-func TestDeskViewAttackHeaderHeight(t *testing.T) {
+// Without views a local project's header has none, also after its last view is gone.
+func TestDeskViewAttackHeader(t *testing.T) {
 	st := viewsStore(t)
 	f := viewsFile(t)
 	h, p := deskViewsHarness(t, st, f)
-	if h.m.headerHeight() != 1 {
-		t.Fatalf("height %d", h.m.headerHeight())
-	}
 	if err := f.SaveViews([]readmodel.SavedView{{Project: p, Name: "全部", Status: "all"}}); err != nil {
 		t.Fatal(err)
 	}
 	h.key("1")
-	if h.m.headerHeight() != 2 {
-		t.Fatalf("height with a view %d", h.m.headerHeight())
+	if !strings.Contains(h.screen(), "  1 全部  ") {
+		t.Fatalf("the view is not said:\n%s", h.screen())
 	}
 	if err := f.SaveViews(nil); err != nil {
 		t.Fatal(err)
 	}
 	h.openProject("1001")
 	h.openProject(p)
-	if h.m.headerHeight() != 1 || strings.Contains(h.screen(), "全部") {
-		t.Fatalf("height %d:\n%s", h.m.headerHeight(), h.screen())
+	if strings.Contains(h.screen(), "全部") {
+		t.Fatalf("a view that is gone:\n%s", h.screen())
 	}
 }

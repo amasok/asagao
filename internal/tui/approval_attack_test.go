@@ -39,7 +39,7 @@ func TestApprovalAttackChoosable(t *testing.T) {
 	}
 }
 
-// enter, space, a and d on an unsealed approval do nothing to it.
+// enter, V, a, e and d on an unsealed approval do nothing to it.
 func TestApprovalAttackUnsealedCannotBeChosen(t *testing.T) {
 	st := fixtureStore(t)
 	ctx := audit0(tuiApvID)
@@ -47,10 +47,10 @@ func TestApprovalAttackUnsealedCannotBeChosen(t *testing.T) {
 		t.Fatal(err)
 	} // not sealed
 	h := storeHarness(t, st, 120, 40)
-	h.key("!")
-	for _, k := range []string{"space", "enter", "a", "d"} {
+	h.openApprovals()
+	for _, k := range []string{"V", "*", "enter", "a", "e", "d"} {
 		h.key(k)
-		if h.m.apv.screen != nil || h.m.apv.ask != nil || h.m.apv.picked[tuiApvID] {
+		if h.m.apv.screen != nil || h.m.waiting.ask != nil || h.m.apv.picked[tuiApvID] {
 			t.Fatalf("%s acts on an unsealed approval: %+v", k, h.m.apv)
 		}
 	}
@@ -90,16 +90,14 @@ func TestApprovalAttackHeldCanBeShownAgain(t *testing.T) {
 	if err := setApprovalState(h.m, st, tuiApvID, approval.StateSending); err != nil {
 		t.Fatal(err)
 	}
-	h.key("!")
-	h.key("enter")
-	h.key("space")
-	h.key("a")
+	h.openApprovals()
+	h.key("enter", "V", "a")
 	if h.m.apv.screen != nil || h.m.apv.picked[tuiApvID] {
 		t.Errorf("a sending approval can be chosen: %+v", h.m.apv)
 	}
 }
 
-// Several chosen with space: a shows them one by one, esc drops the rest.
+// Several chosen with V: a shows them one by one, esc drops the rest.
 func TestApprovalAttackChosenShownOneByOne(t *testing.T) {
 	st := fixtureStore(t)
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
@@ -110,9 +108,7 @@ func TestApprovalAttackChosenShownOneByOne(t *testing.T) {
 	})
 	h := storeHarness(t, st, 120, 40)
 	h.openApprovals()
-	h.key("space")
-	h.key("j")
-	h.key("space")
+	h.key("V", "j", "V")
 	if len(h.m.apv.picked) != 2 {
 		t.Fatalf("picked = %v", h.m.apv.picked)
 	}
@@ -135,7 +131,8 @@ func TestApprovalAttackChosenShownOneByOne(t *testing.T) {
 	}
 }
 
-// Discarding asks first: any key but y keeps the approval; d on several asks about all.
+// Discarding asks first: any key but y and enter keeps the approval, and those, pressed at
+// once, too.
 func TestApprovalAttackDiscardNeedsY(t *testing.T) {
 	st := fixtureStore(t)
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
@@ -143,14 +140,27 @@ func TestApprovalAttackDiscardNeedsY(t *testing.T) {
 	})
 	h := storeHarness(t, st, 120, 40)
 	h.openApprovals()
-	for _, k := range []string{"n", "enter", "Y", "esc", "d"} {
-		h.key("d")
+	for _, k := range []string{"n", "d", "a", "x", "space", "esc"} {
+		if h.m.waiting.ask == nil {
+			h.key("d")
+		}
+		if h.m.waiting.ask == nil {
+			t.Fatalf("d does not ask (before %q)", k)
+		}
 		h.key(k)
 		if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 			t.Fatalf("d then %q discarded: %s", k, got)
 		}
 		if !h.m.showApprovals() {
-			h.key("!")
+			t.Fatalf("d then %q closed the screen", k)
+		}
+	}
+	h.key("d")
+	for _, k := range []string{"y", "enter"} {
+		_, cmd := h.m.Update(keyMsg(k)) // (no time passes)
+		h.run(cmd)
+		if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
+			t.Fatalf("d %s at once discarded: %s", k, got)
 		}
 	}
 }
@@ -244,10 +254,10 @@ func TestApprovalAttackListMark(t *testing.T) {
 	})
 	h := storeHarness(t, st, 120, 40)
 	s := h.screen()
-	if !strings.Contains(s, markAwaiting) {
-		t.Errorf("no %s in the list:\n%s", markAwaiting, s)
+	if strings.Count(s, "要承認") != 1 {
+		t.Errorf("not said in the list:\n%s", s)
 	}
-	if strings.Contains(s, markPending) {
+	if strings.Contains(s, markPending) || strings.Contains(s, "↑") {
 		t.Errorf("an awaiting task is marked pending:\n%s", s)
 	}
 }

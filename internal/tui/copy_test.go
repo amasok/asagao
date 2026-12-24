@@ -17,7 +17,6 @@ import (
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/settings"
 )
 
 func TestCopyURLOK(t *testing.T) {
@@ -206,32 +205,37 @@ func clipboardOf(cmd tea.Cmd, want string) bool {
 	return false
 }
 
+// copyMenu opens the menu of what to copy, by its name.
+func (h *harness) copyMenu() {
+	h.t.Helper()
+	h.byName("copy_link")
+	if !copyMenuOpen(h) {
+		h.t.Fatalf("no copy menu (status %q)", h.m.status)
+	}
+}
+
 func TestCopyMenuRowsAndKeys(t *testing.T) {
 	link := `[見積もり \[v2\] 先方](` + copyTaskURL + `)`
 	for _, tt := range []struct {
 		keys []string
 		want string
 	}{
-		{[]string{"y", "u"}, copyTaskURL},
-		{[]string{"y", "m"}, link},
-		{[]string{"y", "g"}, copyTaskGID},
-		{[]string{"y", "y"}, copyTaskURL},
-		{[]string{"y", "j", "enter"}, link},
-		{[]string{":"}, ""}, // (space : below)
+		{[]string{"menu", "u"}, copyTaskURL},
+		{[]string{"menu", "m"}, link},
+		{[]string{"menu", "g"}, copyTaskGID},
+		{[]string{"menu", "y"}, copyTaskURL},
+		{[]string{"menu", "j", "enter"}, link},
+		{[]string{"o", "u"}, copyTaskURL}, // (the window of o copies at once)
+		{[]string{"o", "l"}, link},
+		{[]string{"o", "g"}, copyTaskGID},
 	} {
 		fc := &fakeCopy{name: "pbcopy"}
 		h := copyHarness(t, Deps{CopyText: fc.copy})
-		if tt.keys[0] == ":" {
-			h.key(" ", ":")
-			if h.m.picker == nil || h.m.picker.kind != pickCopy {
-				t.Fatalf("space : did not open the copy menu")
-			}
-			continue
-		}
-		h.key(tt.keys[:len(tt.keys)-1]...)
-		p := h.m.picker
-		if p == nil || p.kind != pickCopy {
-			t.Fatalf("%v: no copy menu", tt.keys)
+		if tt.keys[0] == "menu" {
+			h.copyMenu()
+			h.key(tt.keys[1 : len(tt.keys)-1]...)
+		} else {
+			h.key(tt.keys[0])
 		}
 		last := keyMsg(tt.keys[len(tt.keys)-1])
 		if tt.keys[len(tt.keys)-1] == "enter" {
@@ -245,7 +249,7 @@ func TestCopyMenuRowsAndKeys(t *testing.T) {
 		if got := fc.texts(); len(got) != 1 || got[0] != tt.want {
 			t.Errorf("%v: CopyText got %q, want %q", tt.keys, got, tt.want)
 		}
-		if h.m.picker != nil {
+		if h.m.picker != nil || h.m.act != nil {
 			t.Errorf("%v: the menu stayed open", tt.keys)
 		}
 		if !strings.HasPrefix(h.m.status, "コピーしました: ") {
@@ -257,11 +261,13 @@ func TestCopyMenuRowsAndKeys(t *testing.T) {
 func TestCopyMenuEscCopiesNothing(t *testing.T) {
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
-	h.key("y", "esc")
+	h.copyMenu()
+	h.key("esc")
 	if h.m.picker != nil || len(fc.texts()) != 0 {
 		t.Fatalf("esc: picker %v, copied %q", h.m.picker, fc.texts())
 	}
-	h.key("y", "G", "/")
+	h.copyMenu()
+	h.key("G", "/")
 	if h.m.picker == nil || h.m.picker.search.typing || h.m.picker.cursor != 0 {
 		t.Fatalf("G and / should do nothing in the copy menu")
 	}
@@ -272,7 +278,7 @@ func TestCopyLocalTaskOnlyGID(t *testing.T) {
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
 	tk.GID, tk.Place, tk.PermalinkURL = "desk:3f9a0c1e7b2d4a68", localgid.PlaceDesk, ""
-	h.key("y")
+	h.copyMenu()
 	p := h.m.picker
 	if p == nil || !p.items[0].disabled || !p.items[1].disabled || p.items[2].disabled || p.cursor != 2 {
 		t.Fatalf("rows: %+v cursor %d", p.items, p.cursor)
@@ -294,13 +300,13 @@ func TestCopyGitHubDraftAndBadURL(t *testing.T) {
 	h := copyHarness(t, Deps{})
 	tk := h.m.selectedTask()
 	tk.PermalinkURL = "https://example.com/x"
-	h.key("y")
+	h.copyMenu()
 	if p := h.m.picker; !p.items[0].disabled || p.items[0].hint != "URL の形が正しくありません" {
 		t.Fatalf("bad URL: %+v", p.items[0])
 	}
 	h.key("esc")
 	tk.PermalinkURL = "javascript:alert(1)"
-	h.key("y")
+	h.copyMenu()
 	if p := h.m.picker; !p.items[1].disabled {
 		t.Fatalf("javascript: %+v", p.items[1])
 	}
@@ -335,7 +341,7 @@ func TestCopyStatusLines(t *testing.T) {
 	} {
 		fc := &fakeCopy{err: tt.err}
 		h := copyHarness(t, tt.d(fc))
-		h.key("y", "g")
+		h.key("o", "g")
 		if !strings.HasPrefix(h.m.status, tt.want) {
 			t.Errorf("%s: status %q, want %q", tt.name, h.m.status, tt.want)
 		}
@@ -349,11 +355,11 @@ func TestCopyKeepsTargetAndLastResult(t *testing.T) {
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
-	h.key("y")
+	h.copyMenu()
 	tk.GID = "999" // the list read again while the menu is open
 	h.key("g")
 	if got := fc.texts(); len(got) != 1 || got[0] != copyTaskGID {
-		t.Fatalf("copied %q, want the task of when y was pressed", got)
+		t.Fatalf("copied %q, want the task of when the menu was opened", got)
 	}
 	// two copies whose results come back in the opposite order: the last one stays
 	h.m.copySeq = 5
@@ -375,7 +381,7 @@ func TestCopyKeysRebound(t *testing.T) {
 	if !slices.Equal(onY, []string{"complete"}) {
 		t.Fatalf("y is bound to %v, want only complete", onY)
 	}
-	if KeyConflicts(i18n.Ja, settings.KeymapClassic, map[string][]string{"complete": {"y"}}) != nil {
+	if KeyConflicts(i18n.Ja, map[string][]string{"complete": {"y"}}) != nil {
 		t.Errorf("a conflict was told for y")
 	}
 	h = copyHarness(t, Deps{KeyBindings: map[string][]string{"copy_link": {"Y"}}})
@@ -385,7 +391,7 @@ func TestCopyKeysRebound(t *testing.T) {
 	}
 	h.key("esc", "y")
 	if h.m.picker != nil {
-		t.Fatalf("y still opens the menu after copy_link was rebound")
+		t.Fatalf("y opens the menu after copy_link was bound to Y")
 	}
 }
 
@@ -403,7 +409,7 @@ func TestCopySidebarProjects(t *testing.T) {
 		t.Fatalf("the project's permalink_url is not in its scope: %q", got)
 	}
 	h.m.scopes[h.m.scopeCursor].permalink = "https://app.asana.com/0/1209"
-	h.key("y")
+	h.copyMenu()
 	p := h.m.picker
 	if p == nil || !strings.Contains(p.title, "プロジェクト") || p.items[0].disabled {
 		t.Fatalf("sidebar project menu: %+v", p)
@@ -415,7 +421,7 @@ func TestCopySidebarProjects(t *testing.T) {
 	// a local project: only its gid
 	h.m.scopes[h.m.scopeCursor].local = true
 	h.m.scopes[h.m.scopeCursor].project = "desk:abc"
-	h.key("y")
+	h.copyMenu()
 	if p := h.m.picker; !p.items[0].disabled || p.items[2].disabled {
 		t.Fatalf("local project rows: %+v", p.items)
 	}
@@ -424,7 +430,8 @@ func TestCopySidebarProjects(t *testing.T) {
 	h.m.scopes[h.m.scopeCursor].local = false
 	h.m.scopes[h.m.scopeCursor].project = "gh:PVT_x"
 	h.m.scopes[h.m.scopeCursor].gh = &readmodel.GitHubProjectInfo{URL: "https://github.com/orgs/o/projects/1"}
-	h.key("y", "u")
+	h.copyMenu()
+	h.key("u")
 	if got := fc.texts(); len(got) != 2 || got[1] != "https://github.com/orgs/o/projects/1" {
 		t.Fatalf("copied %q", got)
 	}

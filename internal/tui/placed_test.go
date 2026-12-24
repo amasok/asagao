@@ -56,19 +56,16 @@ func TestPlacedListedInAsanaProject(t *testing.T) {
 	if l := h.lineOf("ソファを買う"); strings.Contains(l, "☐ ⌂") {
 		t.Errorf("an Asana task's row: %q", l)
 	}
-	if !strings.Contains(h.screen(), "タスク (6 ⌂2)") {
-		t.Errorf("the title:\n%s", h.screen())
-	}
 	if side := norm(strings.Join(h.sidebar(), "\n")); !strings.Contains(side, "新居プロジェクト ⌂2") {
 		t.Errorf("sidebar:\n%s", side)
 	}
 	// The board: cards with ⌂, counts per column.
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("v did not show the board")
 	}
 	s := norm(h.screen())
-	for _, want := range []string{"家具 (2 ⌂1)", "手続き (4 ⌂1)", "⌂ 計測の手順を決める"} {
+	for _, want := range []string{"家具 2 ⌂1", "手続き 4 ⌂1", "⌂ 計測の手順を決める"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the board lacks %q:\n%s", want, h.screen())
 		}
@@ -92,7 +89,7 @@ func TestPlacedSectionNotFound(t *testing.T) {
 	if len(headers) == 0 || headers[len(headers)-1] != "⌂ セクションが見つかりません（元: 手続き）" {
 		t.Fatalf("headers: %v", headers)
 	}
-	h.key("v")
+	h.key("v", "v")
 	cols := h.m.boardColumns()
 	last := cols[len(cols)-1]
 	if !strings.HasPrefix(last.Name, "⌂ セクションが見つかりません") || len(last.tasks) != 1 || last.tasks[0].GID != mine || last.Settable {
@@ -101,17 +98,16 @@ func TestPlacedSectionNotFound(t *testing.T) {
 	if got := h.columns(); !slices.Equal(got, []string{"家具 **", "その他 ***", "⌂ セクションが見つかりません（元: 手続き） *"}) {
 		t.Errorf("columns: %v (Asana's tasks of the gone section are under その他, as before)", got)
 	}
-	// No card is moved there: L from the column before it stays.
+	// No card is moved there: it is not among the places.
 	h.m.selectInBoard("t1")
-	before := len(h.ops())
-	h.key("L")
-	if len(h.ops()) != before {
-		t.Errorf("t1 was moved: %+v", h.ops())
+	h.key("m", "m")
+	if got := h.pickerLabels(); len(got) == 0 || slices.ContainsFunc(got, func(l string) bool { return strings.Contains(l, "見つかりません") }) {
+		t.Errorf("places for t1: %v", got)
 	}
+	h.key("q")
 	// Its card can be moved out, to a section of the project.
 	h.m.selectInBoard(mine)
-	h.key("H")
-	h.key("H")
+	h.moveCardTo("家具")
 	if r, err := st.DeskTaskRecord(ctx, mine); err != nil || r.SectionGID != "s1" {
 		t.Errorf("moved out: %+v %v", r, err)
 	}
@@ -123,11 +119,11 @@ func TestPlacedAddWithTab(t *testing.T) {
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う") // (in 家具)
 	h.key("a")
-	if !strings.Contains(h.addLines()[0], "[タスク]  ⌂ ローカル") {
+	if !strings.Contains(h.addLines()[0], "[タスク]  サブタスク   ⌂ ローカル") {
 		t.Fatalf("a:\n%s", h.screen())
 	}
-	h.key("tab")
-	if !strings.Contains(h.addLines()[0], "タスク  [⌂ ローカル]") {
+	h.key("tab", "tab")
+	if !strings.Contains(h.addLines()[0], "サブタスク  [⌂ ローカル]") {
 		t.Fatalf("tab:\n%s", h.screen())
 	}
 	h.typeText("見積もりの下書き 明日")
@@ -143,8 +139,8 @@ func TestPlacedAddWithTab(t *testing.T) {
 		t.Errorf("status %q ops %+v", h.m.status, h.ops())
 	}
 	// Not remembered: Asana again.
-	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+	h.key("esc", "a")
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ サブタスク   ⌂ ローカル") {
 		t.Fatalf("a again: %q", ls)
 	}
 	h.typeText("Asana のタスク")
@@ -153,11 +149,11 @@ func TestPlacedAddWithTab(t *testing.T) {
 		t.Errorf("ops: %+v", h.ops())
 	}
 
-	// S on an Asana task: tab makes a local-only subtask of it.
-	h.key("g")
+	// A local-only subtask of an Asana task: a in its ⌂ tab.
+	h.key("esc", "g")
 	h.selectTaskNamed("ソファを買う")
-	h.key("S")
-	h.key("tab")
+	h.openLocal()
+	h.key("a")
 	h.typeText("採寸する")
 	h.key("enter")
 	a, err := st.DeskAnchored(ctx, "t1", 10)
@@ -188,13 +184,13 @@ func TestPlacedNotOnUnsent(t *testing.T) {
 	if h.selected() != unsent {
 		t.Fatalf("selected %q", h.selected())
 	}
-	h.key("S")
-	if s := h.screen(); strings.Contains(s, "▸") {
-		t.Errorf("S on a task not sent yet offers the desk:\n%s", s)
+	h.byName("add_subtask")
+	if l := h.addLines()[0]; !strings.Contains(l, "[サブタスク]") || strings.Contains(l, "⌂ サブタスク") {
+		t.Errorf("a subtask of a task not sent yet offers the desk: %q", l)
 	}
 	h.key("esc")
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("置き場所の確認")
 	h.key("enter")
 	tasks, err := st.DeskTasks(ctx, readmodel.TaskFilter{ProjectGID: "p1"})
@@ -219,7 +215,7 @@ func TestPlacedNotOnUnsent(t *testing.T) {
 func TestPlacedNoSwitchInLocalProject(t *testing.T) {
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
-	ai.project("メモ帳")
+	ai.task(desk.NewTask{ProjectGID: ai.project("メモ帳"), Name: "メモ"})
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("メモ帳")
 	h.key("a")
@@ -232,9 +228,9 @@ func TestPlacedNoSwitchInLocalProject(t *testing.T) {
 // H / L on the board move a local-only card to another section on the desk.
 func TestPlacedBoardMove(t *testing.T) {
 	h, st, plan, _ := placedHarness(t)
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard(plan)
-	h.key("L")
+	h.moveCardTo("手続き")
 	if r, err := st.DeskTaskRecord(context.Background(), plan); err != nil || r.ProjectGID != "p1" || r.SectionGID != "s2" {
 		t.Fatalf("moved: %+v %v", r, err)
 	}

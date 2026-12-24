@@ -507,7 +507,7 @@ func TestPickerSearchAttackTagEditorReload(t *testing.T) {
 func TestPickerSearchAttackCardFieldsKeepWords(t *testing.T) {
 	t.Parallel()
 	h, _ := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %v", h.m.status)
 	}
@@ -545,7 +545,7 @@ func TestPickerSearchAttackCardFieldsKeepWords(t *testing.T) {
 func TestPickerSearchAttackTagFilterKeepsWordsAcrossToggle(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("T")
+	h.tagPicker()
 	h.key("/", "手")
 	h.key("enter")
 	p := h.m.picker

@@ -13,7 +13,7 @@ import (
 )
 
 // Issue #282 in the TUI (design.md 4 章, 8 章 の 7): the local conversations awaiting the
-// user's reply, on the rows, in the sidebar's ⌂ 返事待ち and its list, in the detail.
+// user's reply, on the rows, in the header's count, in the tab 返事待ち (!) and in the detail.
 
 // awaitingHarness has a local-only task the agent asked about 2 minutes ago ("API の移行
 // 案"), one it only made ("手順", no comment), and the thread of Asana task t1 the agent
@@ -61,7 +61,7 @@ func TestAwaitingRowMarks(t *testing.T) {
 	if line := ansi.Strip(h.m.taskLine(listTask(h, h.taskGIDNamed("手順")), 0, 120, today)); strings.Contains(line, reply) {
 		t.Errorf("a task without a question is not marked: %q", line)
 	}
-	if l := screenRow(t, h.screen(), "API の移行案"); !strings.Contains(l, reply) || strings.Contains(l, "?") {
+	if l := screenRow(t, h.screen(), "☐ API の移行案"); !strings.Contains(l, reply) || strings.Contains(l, "?") {
 		t.Errorf("on the screen, the chip: %q", l)
 	}
 	cols := &listCols{items: []string{"due"}, widths: []int{7}, width: 9}
@@ -76,10 +76,10 @@ func TestAwaitingRowMarks(t *testing.T) {
 		t.Errorf("narrow: %q", line)
 	}
 
-	// An Asana task whose thread awaits: ? and the time of the agent's question.
+	// An Asana task whose thread awaits: the same chip, after what hangs on it.
 	h2, _ := anchoredHarness(t)
-	if s := norm(itemOf(t, h2.screen(), "☐ ソファを買う")); !strings.Contains(s, "ソファを買う ⌂ 1/2 ? AI·2分") || !strings.Contains(s, "新居プロジェクト") {
-		t.Errorf("the row of t1 lacks ?:\n%s", h2.screen())
+	if s := norm(itemOf(t, h2.screen(), "☐ ソファを買う")); !strings.Contains(s, "ソファを買う ⌂ 1/2 返事待ち") || !strings.Contains(s, "新居プロジェクト") {
+		t.Errorf("the row of t1 lacks the chip:\n%s", h2.screen())
 	}
 }
 
@@ -95,54 +95,39 @@ func (h *harness) taskGIDNamed(name string) string {
 	return ""
 }
 
-func TestAwaitingSidebarAndList(t *testing.T) {
-	h, _, _ := awaitingHarness(t, 160)
-	side := norm(strings.Join(h.sidebar(), "\n"))
-	if !strings.Contains(side, "⌂ ローカルの動き") || !strings.Contains(side, "⌂ 返事待ち 2") {
-		t.Fatalf("sidebar:\n%s", side)
+func TestAwaitingTab(t *testing.T) {
+	h, _, asked := awaitingHarness(t, 160)
+	if n := h.awaitingCount(); n != 2 {
+		t.Fatalf("the header counts %d:\n%s", n, h.screen())
 	}
-	if strings.Index(side, "⌂ 返事待ち") < strings.Index(side, "⌂ ローカルの動き") {
-		t.Errorf("⌂ 返事待ち comes under ⌂ ローカルの動き:\n%s", side)
-	}
-	h.openScopeKind(scopeDeskAwaiting)
+	h.openTab(sectionReplies)
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ 返事待ち (2)", "API の移行案 返事待ち", "AI claude 2分 · ⌂ 作業メモ · │ 移行は 2 段に分けますか? それとも 1 回で",
-		"ソファを買う 返事待ち", "AI claude 1時間 · 新居プロジェクト ⌂ 会話 · │ 遅延の閾値を 200px に"} {
+	for _, want := range []string{"[返事待ち 2]", "API の移行案", "AI claude", "⌂ 作業メモ", "│ 移行は 2 段に分けますか? それとも 1 回で",
+		"ソファを買う", "新居プロジェクト の ⌂ 会話", "│ 遅延の閾値を 200px に"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("返事待ち lacks %q:\n%s", want, h.screen())
 		}
 	}
-	if strings.Index(s, "API の移行案") > strings.Index(s, "ソファを買う 返事待ち") {
-		t.Errorf("the newest question first:\n%s", h.screen())
+	if strings.Index(s, "API の移行案") < strings.Index(s, "ソファを買う") {
+		t.Errorf("the oldest question first:\n%s", h.screen())
 	}
-	for _, a := range h.m.available() {
-		if a.group == groupTask {
-			t.Errorf("返事待ち offers %s", a.id)
-		}
-	}
-	// enter: the local-only task's detail; the Asana task's ; screen.
+	// enter: the ⌂ tab of the Asana task; the local-only task's own conversation.
+	h.openReply("t1")
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "返事待ち") {
-		t.Errorf("項目 does not say that it awaits a reply:\n%s", s)
-	}
-	h.showTab(tabTalk)
-	if got := h.m.detailGID(); got == "" || !strings.HasPrefix(got, "desk:") || !strings.Contains(h.screen(), tAwaitingHead.F(h.m.lang, "c")) {
-		t.Errorf("enter on a local-only task opens its detail with the heading (%q):\n%s", got, h.screen())
+	if !h.m.localFocused() || h.m.anchorView.gid != "t1" || !strings.Contains(h.screen(), "返事待ち") {
+		t.Fatalf("enter on a thread opens its ⌂ tab, which says that it awaits a reply:\n%s", h.screen())
 	}
 	h.key("esc")
-	h.openScopeKind(scopeDeskAwaiting)
-	h.key("j")
+	h.openReply(asked)
 	h.key("enter")
-	if !h.m.localFocused() || h.m.anchorView.gid != "t1" {
-		t.Fatalf("enter on a thread opens its ; screen:\n%s", h.screen())
-	}
-	if !strings.Contains(h.screen(), "会話 1 件  ? 返事待ち — c で返事") {
-		t.Errorf("the ; screen says it awaits a reply:\n%s", h.screen())
+	h.showTab(tabTalk)
+	if got := h.m.detailGID(); got != asked || !strings.Contains(h.screen(), "返事待ち") {
+		t.Errorf("enter on a local-only task opens its detail (%q):\n%s", got, h.screen())
 	}
 }
 
 // The user's reply takes the task off the list and the count, the cursor staying in place;
-// with none left the list says so and the sidebar keeps its line.
+// with none left the header says nothing waits, and the tab stays at 0.
 func TestAwaitingReplyTakesItOff(t *testing.T) {
 	st := fixtureStore(t)
 	ctx := context.Background()
@@ -157,58 +142,33 @@ func TestAwaitingReplyTakesItOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := deskHarness(t, st, 160, 40)
-	h.openScopeKind(scopeDeskAwaiting)
-	if h.m.selectedAwaitingRow() == nil || h.m.selectedAwaitingRow().task.GID != asked {
-		t.Fatalf("the first row is the newest question: %+v", h.m.selectedAwaitingRow())
+	h.openTab(sectionReplies)
+	if g := h.m.waitingGID(); g != "t1" {
+		t.Fatalf("the first row is the oldest question: %q", g)
 	}
 	me := newDeskWriter(t, st, desk.ByTUI, testNow)
-	if _, err := me.d.AddComment(ctx, asked, "2 段で"); err != nil {
-		t.Fatal(err)
-	}
-	h.tick()
-	if a := h.m.selectedAwaitingRow(); a == nil || a.task.GID != "t1" {
-		t.Errorf("the cursor goes to the next row: %+v\n%s", a, h.screen())
-	}
-	if side := norm(strings.Join(h.sidebar(), "\n")); !strings.Contains(side, "⌂ 返事待ち 1") {
-		t.Errorf("the count goes down:\n%s", side)
-	}
 	if _, err := me.d.AddComment(ctx, "t1", "200px で"); err != nil {
 		t.Fatal(err)
 	}
 	h.tick()
-	if s := h.screen(); !strings.Contains(s, tAwaitingNone.In(h.m.lang)) {
+	h.run(h.m.reloadShown()) // (an open tab is read again after what is done in the TUI)
+	if g := h.m.waitingGID(); g != asked {
+		t.Errorf("the cursor goes to the next row: %q\n%s", g, h.screen())
+	}
+	h.key("esc")
+	if n := h.awaitingCount(); n != 1 {
+		t.Errorf("the count goes down: %d", n)
+	}
+	if _, err := me.d.AddComment(ctx, asked, "2 段で"); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	if n := h.awaitingCount(); n != 0 {
+		t.Errorf("none left: %d", n)
+	}
+	h.openTab(sectionReplies)
+	if s := norm(h.screen()); !strings.Contains(s, "[返事待ち 0]") || strings.Contains(s, "ソファを買う") {
 		t.Errorf("none left:\n%s", s)
-	}
-	side := h.sidebar()
-	found := false
-	for _, l := range side {
-		if norm(l) == "⌂ 返事待ち" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("the line stays, without a count, at 0:\n%s", strings.Join(side, "\n"))
-	}
-}
-
-// Without any question the line is there all the same (no line coming and going).
-func TestAwaitingSidebarLineAtZero(t *testing.T) {
-	st := fixtureStore(t)
-	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Hour))
-	ai.task(desk.NewTask{ProjectGID: ai.project("作業メモ"), Name: "手順"})
-	h := deskHarness(t, st, 160, 40)
-	n := 0
-	for _, s := range h.m.scopes {
-		if s.kind == scopeDeskAwaiting {
-			n++
-		}
-	}
-	if n != 1 || !strings.Contains(norm(strings.Join(h.sidebar(), "\n")), "⌂ 返事待ち") {
-		t.Errorf("⌂ 返事待ち once, at 0 too (%d):\n%s", n, strings.Join(h.sidebar(), "\n"))
-	}
-	h.openScopeKind(scopeDeskAwaiting)
-	if s := h.screen(); !strings.Contains(s, tAwaitingNone.In(h.m.lang)) {
-		t.Errorf("an empty list says so:\n%s", s)
 	}
 }
 
@@ -217,9 +177,8 @@ func TestAwaitingThreadDetailHeading(t *testing.T) {
 	h, _ := anchoredHarness(t)
 	h.selectTaskNamed("ソファを買う")
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 70})
-	h.key("enter")
-	h.showTab(tabLocal)
-	if s := h.screen(); !strings.Contains(s, "? 返事待ち — c で返事") {
+	h.openLocal()
+	if s := norm(h.screen()); !strings.Contains(s, "AI claude 09:58 返事待ち") || !strings.Contains(h.footer(), "c 返事を書く") {
 		t.Errorf("the detail's local thread says it awaits a reply:\n%s", s)
 	}
 }

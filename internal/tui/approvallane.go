@@ -101,21 +101,6 @@ func (m *Model) laneCounts() (shown, hidden int) {
 	return
 }
 
-// ownLaneAwaiting is how many approvals of the TUI's own lane await (the status line's
-// "(prj-security 2)"; 0 for a TUI without a lane).
-func (m *Model) ownLaneAwaiting() int {
-	if m.deps.Lane == "" {
-		return 0
-	}
-	n := 0
-	for _, it := range m.apv.all {
-		if it.State == approval.StateAwaiting && it.Lane == m.deps.Lane {
-			n++
-		}
-	}
-	return n
-}
-
 // laneBand says how the list is filtered and how many are hidden (under the tabs).
 func (m *Model) laneBand() string {
 	_, hidden := m.laneCounts()
@@ -128,14 +113,7 @@ func (m *Model) laneBand() string {
 }
 
 // laneKey is the key that opens the chooser of the lane.
-func (m *Model) laneKey() string {
-	for _, k := range screenKeys[screenApprovals] {
-		if k.command == cmdLane {
-			return k.keysIn(m.verbs())[0]
-		}
-	}
-	return ""
-}
+func (m *Model) laneKey() string { return m.screenKeyOf(screenApprovals, cmdLane) }
 
 // laneEmptyLine is the list's line when the filter shows none.
 func (m *Model) laneEmptyLine() string {

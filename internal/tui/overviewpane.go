@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// The overview of verbs (Issue #326, openspec tui-verbs design-3.md 5 章, board 8-1): with
+// The overview (Issue #326, openspec tui-verbs design-3.md 5 章, board 8-1): with
 // the cursor on a project of the sidebar, its overview takes the place of the list and the
 // detail; space p o shows the same on the whole screen. It is drawn from the cache at once;
 // Asana is asked once the cursor has rested, about the project it rests on only.
@@ -71,13 +71,13 @@ type (
 
 // overviewPaneShown reports whether the overview is shown beside the sidebar.
 func (m *Model) overviewPaneShown() bool {
-	return m.verbs() && m.focus == paneSidebar && !m.narrow() && !m.zoom && !m.hideSidebar && !m.listZoomed() &&
+	return m.focus == paneSidebar && !m.narrow() && !m.zoom && !m.hideSidebar && !m.listZoomed() &&
 		len(m.scopes) > 0 && m.currentProject() != "" && m.search.query == "" && !m.search.active && m.list.saved == nil
 }
 
 // overviewFor is the project whose overview is shown ("": none is).
 func (m *Model) overviewFor() string {
-	if m.verbs() && m.showing(overlayOverview) || m.overviewPaneShown() {
+	if m.showing(overlayOverview) || m.overviewPaneShown() {
 		return m.currentProject()
 	}
 	return ""
@@ -86,9 +86,6 @@ func (m *Model) overviewFor() string {
 // followOverview reads the overview of the project now shown when it is another than before
 // msg, and again after what changes it.
 func (m *Model) followOverview(msg tea.Msg) tea.Cmd {
-	if !m.verbs() {
-		return nil
-	}
 	p := m.overviewFor()
 	if m.ov.waiting && p != "" && p == m.ov.project && m.asana() != nil { // (connected since)
 		m.ov.waiting = false
@@ -104,7 +101,7 @@ func (m *Model) followOverview(msg tea.Msg) tea.Cmd {
 		}
 		m.overviewView.offset = 0
 		seq := m.ov.seq
-		return tea.Batch(m.readOverview(), tea.Tick(overviewDelay, func(time.Time) tea.Msg { return overviewRestedMsg{seq} }))
+		return tea.Batch(m.readOverview(), m.background(tea.Tick(overviewDelay, func(time.Time) tea.Msg { return overviewRestedMsg{seq} })))
 	}
 	if p == "" {
 		return nil
@@ -238,12 +235,12 @@ func (m *Model) askOverview() tea.Cmd {
 		return open
 	}
 	seq, project, base := m.ov.seq, sc.project, m.ctx
-	return tea.Batch(open, func() tea.Msg {
+	return tea.Batch(open, m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(base, overviewTimeout)
 		defer cancel()
 		_ = asana.FetchStatusUpdates(ctx, project)
 		return overviewAskedMsg{seq: seq, err: asana.FetchProjectOverview(ctx, project)}
-	})
+	}))
 }
 
 // --- drawing it ---
@@ -270,8 +267,8 @@ func (m *Model) overviewNote() string {
 	return tOvWrite.F(m.lang, m.actionKey("write_project"))
 }
 
-// renderOverviewScreen is the overview on the whole screen (verbs).
-func (m *Model) renderOverviewScreen(w, h int) string {
+// renderOverview is the overview on the whole screen.
+func (m *Model) renderOverview(w, h int) string {
 	lines := m.overviewLines(max(1, w-4), true)
 	m.overviewView.offset = clamp(m.overviewView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(tVerbOverview.In(m.lang), lines[m.overviewView.offset:], w, h, true)

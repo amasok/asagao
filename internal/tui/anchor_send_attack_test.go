@@ -28,9 +28,8 @@ func commentHarnessWriter(t *testing.T, text string) (*harness, *deskWriter, str
 	}
 	h := deskHarness(t, st, 120, 40)
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
-	h.key("G")
-	h.key("~")
+	h.openLocal()
+	h.key("G", "m")
 	if h.m.picker == nil || h.m.picker.anchor == nil {
 		t.Fatalf("no confirmation: %q", h.m.status)
 	}
@@ -77,7 +76,7 @@ func TestAttackSendConfirmHidesNothingSilently(t *testing.T) {
 	}
 }
 
-// 送る twice in a row (the second u on a sending comment) queues once; a stale
+// 送る twice in a row (the second m on a sending comment) queues once; a stale
 // confirmation (the comment changed behind it) does not send.
 func TestAttackSendConfirmStale(t *testing.T) {
 	h, ai, g := commentHarnessWriter(t, "古い本文")

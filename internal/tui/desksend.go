@@ -122,7 +122,7 @@ const (
 	deskCopyOnly      = "copy"
 	deskMoveFromAsana = "move"
 	deskYes           = "yes"
-	deskEditFirst     = "edit" // (verbs) the editor, then this confirmation again
+	deskEditFirst     = "edit" // the editor, then this confirmation again
 	deskNewLocal      = "local"
 	deskNewAsana      = "asana"
 )
@@ -403,7 +403,7 @@ func (m *Model) startDeskSend() tea.Cmd {
 	return m.startTaskSend(m.deskSelected(), sendAny)
 }
 
-// sendTo is what a local task may be sent to: the m window of verbs has a row for each.
+// sendTo is what a local task may be sent to: the m window has a row for each.
 type sendTo int
 
 const (
@@ -576,7 +576,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 		subs, comments = max(0, len(p.Tasks)-1), len(p.Comments)
 	}
 	l := m.lang
-	body := []string{tDeskArrow.F(l, c.task.Name, c.deskDestination())}
+	var body []string
 	// A milestone stays one, and the subtasks that are milestones are counted (Issue #293,
 	// design.md 6.4); the first of p.Tasks is the task itself.
 	what, milestones := "", 0
@@ -587,25 +587,14 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 			}
 		}
 	}
-	switch {
-	case milestones > 0:
+	if milestones > 0 {
 		what = tDeskAlsoMilestones.N(l, subs, subs, milestones)
-	case subs > 0 && !m.verbs(): // (verbs: in 上げるもの)
-		what = tDeskAlsoSubtasks.N(l, subs, subs)
 	}
 	if p != nil && len(p.Tasks) > 0 && p.Tasks[0].ResourceSubtype == desk.SubtypeMilestone {
 		if what == "" {
 			what = tDeskSendMilestone.In(l)
 		} else {
 			what = tDeskTwoSentences.F(l, tDeskSendMilestone.In(l), what)
-		}
-	}
-	if comments > 0 && !m.verbs() {
-		stay := tDeskCommentsStay.N(l, comments, comments)
-		if what == "" {
-			what = stay
-		} else {
-			what = tDeskTwoSentences.F(l, what, stay)
 		}
 	}
 	if what != "" {
@@ -627,20 +616,17 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 			items = append(items, pickerItem{label: tDeskSendCommentsFields.N(l, comments, comments, c.subProjects), value: deskSendComments + deskSendFields})
 		}
 	}
-	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items}
+	items = append(items, pickerItem{label: tDeskEditFirst.In(l), value: deskEditFirst})
+	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAskTo.In(l), body: body, items: items,
+		rows: m.sendRows(c, subs, comments, members), foot: tDeskSendNotifies.In(l)}
 	if p != nil {
 		pk.warn = warnLines(l, p.WarnWords, p.CommentWarnWords, c.warnFields)
-	}
-	if m.verbs() { // (board 5-2: where to and what first)
-		pk.title = tDeskSendAskTo.In(l)
-		pk.rows, pk.body, pk.foot = m.sendRows(c, subs, comments, members), body[1:], tDeskSendNotifies.In(l)
-		pk.items = append(pk.items, pickerItem{label: tDeskEditFirst.In(l), value: deskEditFirst})
 	}
 	m.picker = pk
 }
 
-// sendRows are the first rows of the confirmation of a send in verbs: where to, who sees
-// it, what goes and what stays.
+// sendRows are the first rows of the confirmation of a send (board 5-2): where to, who
+// sees it, what goes and what stays.
 func (m *Model) sendRows(c deskChoice, subs, comments, members int) [][2]string {
 	l := m.lang
 	to := one(c.projectName)
@@ -1034,10 +1020,9 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 	m.askNamed()
 }
 
-// askNamed puts what is deleted, the first line under the question, in the question itself
-// (verbs).
+// askNamed puts what is deleted, the first line under the question, in the question itself.
 func (m *Model) askNamed() {
-	if p := m.picker; m.verbs() && len(p.body) > 0 {
+	if p := m.picker; len(p.body) > 0 {
 		p.title, p.body = tDelThis.F(m.lang, one(p.body[0])), p.body[1:]
 	}
 }
@@ -1346,7 +1331,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 	d, sections := m.deps.App.Desk(func() time.Time { return now }), m.sections(now)
 	l := m.lang
 	notSaved := func(why string) tea.Msg {
-		return writeDoneMsg{status: tDeskNotSavedKept.F(l, why, path), failed: true}
+		return writeDoneMsg{status: tDeskNotSavedKept.F(l, why, path), failed: true, left: true}
 	}
 	return func() tea.Msg {
 		ctx := m.ctx
@@ -1392,7 +1377,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 				err = sections.MoveHere(ctx, gid, project, section)
 			}
 			if err != nil {
-				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true}
+				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true, left: true}
 			}
 			n++
 		}

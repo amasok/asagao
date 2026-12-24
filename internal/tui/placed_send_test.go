@@ -25,9 +25,9 @@ func TestPlacedSendConfirm(t *testing.T) {
 	}
 	h.run(h.m.reloadShown())
 	h.m.selectInList(plan)
-	h.key("~")
+	h.key("m", "u")
 	s := h.pickerText()
-	for _, want := range []string{"Asana に上げますか？", "「計測の手順を決める」→", "家具", "サブタスク 1 件も上げます",
+	for _, want := range []string{"Asana に上げますか", "上げる先  新居プロジェクト › 家具", "上げるもの", "サブタスク 1 件",
 		"サブタスク 1 件のローカルの値は送らず、メモに残します。", "上げる", "値も送る（サブタスクを「"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the confirmation lacks %q:\n%s", want, s)
@@ -81,7 +81,7 @@ func TestPlacedSendPlaceGone(t *testing.T) {
 	if tk := h.m.selectedTask(); tk == nil || tk.GID != plan {
 		t.Fatalf("not selected: %+v", tk)
 	}
-	h.key("~")
+	h.key("m", "u")
 	s := h.pickerText()
 	if !strings.Contains(s, "を上げる先") || !strings.Contains(s, "★ マイタスク") || strings.Contains(s, "エラー") {
 		t.Fatalf("where to:\n%s", s)
@@ -113,8 +113,8 @@ func TestAnchorSubtaskSendAndMove(t *testing.T) {
 			h.m.anchorView.cursor = i
 		}
 	}
-	h.key("~")
-	if s := h.pickerText(); !strings.Contains(s, "「直す」→ 「ソファを買う」のサブタスク") {
+	h.key("m", "u")
+	if s := h.pickerText(); !strings.Contains(s, "上げる先  「ソファを買う」のサブタスク") {
 		t.Fatalf("the confirmation:\n%s", s)
 	}
 	h.choose("上げる")
@@ -133,9 +133,12 @@ func TestAnchorSubtaskSendAndMove(t *testing.T) {
 			h.m.anchorView.cursor = i
 		}
 	}
-	h.key("m")
+	h.key("m", "p")
 	h.choose(markLocal + " 作業メモ")
-	if !strings.Contains(h.m.status, "ローカルのプロジェクトに動かしました: 値つき（カスタムフィールドの値 1 件は詳細の「外れたフィールド」に残ります）") {
+	if h.m.status != "「値つき」を ⌂ 作業メモ へ移しました" {
 		t.Errorf("status %q", h.m.status)
 	}
+	h.key("esc")
+	h.openDeskProject("作業メモ")
+	h.openPlacedDetail(g, itemDetachedField, "優先度")
 }

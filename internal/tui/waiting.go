@@ -53,7 +53,7 @@ type waitingScreen struct {
 	edit     *unsentEdit    // another value being written for a change not sent (unsent.go)
 	picked   map[int64]bool // the changes not sent that are marked (V, *)
 	// settleAt is when the cursor went on to the next one by itself: a and d are not taken
-	// for confirmSettle after it (verbs).
+	// for confirmSettle after it.
 	settleAt time.Time
 	// settleDraw is the approval it went on to, until its preview is drawn (settleAt is then
 	// counted again: what cannot be read yet is not decided on).
@@ -109,7 +109,7 @@ func (m *Model) waitingTakes() bool {
 		return false
 	}
 	over := m.picker != nil || m.act != nil
-	return !over || m.waiting.ask != nil || m.apv.section == sectionApprovals || m.wk != nil || m.apv.screen != nil || m.apv.ask != nil
+	return !over || m.waiting.ask != nil || m.apv.section == sectionApprovals || m.wk != nil || m.apv.screen != nil
 }
 
 // --- opening, reading ---
@@ -118,7 +118,7 @@ func (m *Model) waitingTakes() bool {
 func (m *Model) resetWaiting(section int) {
 	m.openOverlay(overlayWaiting)
 	m.outboxView.top = 0
-	m.apv.section, m.apv.screen, m.apv.queue, m.apv.ask = section, nil, nil, nil
+	m.apv.section, m.apv.screen, m.apv.queue = section, nil, nil
 	m.forgetPreviews()
 	m.apv.listTop = 0
 	m.waiting = waitingScreen{seq: m.waiting.seq}
@@ -339,33 +339,29 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.handleUnsentEditKey(key)
 	}
 	m.waiting.choose = 0
-	if key == "?" && m.verbs() && m.apv.screen != nil && !m.typingApproval() && !m.apv.asking {
+	if key == "?" && m.apv.screen != nil && !m.typingApproval() && !m.apv.asking {
 		m.openHelp()
 		m.waiting.helpBack = true
 		return m, nil
 	}
-	if m.apv.screen == nil && m.apv.ask == nil && !m.apv.asking {
+	if m.apv.screen == nil && !m.apv.asking {
 		switch m.commandFor(screenOutbox, key) { // (the same on the four tabs)
-		case cmdPasskeys:
-			return m, m.openWebKeys()
 		case cmdOtherTab:
 			return m, m.turnWaiting(1)
 		case cmdPrevTab:
 			return m, m.turnWaiting(-1)
 		}
-		if m.verbs() {
-			switch key {
-			case "?":
-				m.openHelp()
-				m.waiting.helpBack = true
-				return m, nil
-			case "space":
-				m.leaveWaiting()
-				return m, m.openMore()
-			}
+		switch key {
+		case "?":
+			m.openHelp()
+			m.waiting.helpBack = true
+			return m, nil
+		case "space":
+			m.leaveWaiting()
+			return m, m.openMore()
 		}
 	}
-	if m.showApprovals() || m.apv.screen != nil || m.apv.ask != nil {
+	if m.showApprovals() || m.apv.screen != nil {
 		return m.handleApprovalKey(key)
 	}
 	if m.apv.section == sectionUnsent {
@@ -472,7 +468,7 @@ func (m *Model) handleWaitingRows(key string) tea.Cmd {
 		r := m.waitingReplyRow()
 		return m.waiveReply(r.reply, !r.waived)
 	case cmdAsk:
-		return m.openAskPrompt(askTaskTarget(task, app.AskScopeTree), "")
+		return m.openAskWindow(askTaskTarget(task, app.AskScopeTree), "")
 	case cmdOut:
 		return m.openWaitingAct(windowOut, task)
 	case cmdSet:
@@ -559,15 +555,15 @@ type waitAsk struct {
 	do    func(m *Model) tea.Cmd
 }
 
-// handleWaitAsk answers the question: only y (and enter in verbs) does it, n and esc leave
+// handleWaitAsk answers the question: only y and enter do it, n and esc leave
 // it; any other key does nothing, so that d pressed twice neither answers nor hides it.
 func (m *Model) handleWaitAsk(key string) tea.Cmd {
 	ask := m.waiting.ask
-	switch {
-	case key == "y", m.verbs() && (key == "enter" || key == "Y"):
+	switch key {
+	case "y", "enter", "Y":
 		m.waiting.ask = nil
 		return ask.do(m)
-	case key == "n", key == "esc", key == "q":
+	case "n", "esc", "q":
 		m.waiting.ask = nil
 		m.status = tWaitStopped.In(m.lang)
 	}
@@ -606,9 +602,9 @@ func (m *Model) waitAskFooter() [][2]string {
 }
 
 // waitSettling reports whether a or d comes too soon after the cursor went on to the next
-// one by itself (verbs).
+// one by itself.
 func (m *Model) waitSettling() bool {
-	if !m.verbs() || m.waiting.settleAt.IsZero() {
+	if m.waiting.settleAt.IsZero() {
 		return false
 	}
 	d := m.deps.Now().Sub(m.waiting.settleAt)
@@ -617,7 +613,7 @@ func (m *Model) waitSettling() bool {
 
 // --- drawing ---
 
-// waitingHeadName is the name in the header: 待っているもの, and how many (verbs).
+// waitingHeadName is the name in the header: 待っているもの, and how many.
 func (m *Model) waitingHeadName() string {
 	if v := m.apv.screen; v != nil && m.wk == nil { // (boards 6-2)
 		name := shortID(v.id)
@@ -665,9 +661,6 @@ func (m *Model) waitingApprovalCount() string {
 func (m *Model) waitingTabs(w int) string {
 	l := m.lang
 	replies, agents, unsent := m.repliesWaiting(), m.agentsWaiting(), len(m.outboxView.ops)
-	if !m.verbs() {
-		return m.st.label.Render(tWaitClassicTabs.F(l, m.waitingApprovalCount(), replies, agents, unsent))
-	}
 	line := func(waits i18n.Text) string {
 		return m.tabLine([]string{tWaitTabApprovals.In(l) + " " + m.waitingApprovalCount(), tWaitTabReplies.In(l) + " " + strconv.Itoa(replies),
 			waits.In(l) + " " + strconv.Itoa(agents), tWaitTabUnsent.In(l) + " " + strconv.Itoa(unsent)}, m.apv.section, nil, false)
@@ -699,7 +692,7 @@ func (m *Model) renderWaiting(w, h int) string {
 
 func (m *Model) renderWaitingTab(w, h int) string {
 	switch {
-	case m.wk != nil, m.apv.screen != nil, m.apv.ask != nil, m.apv.section == sectionApprovals, m.apv.section == sectionUnsent:
+	case m.wk != nil, m.apv.screen != nil, m.apv.section == sectionApprovals, m.apv.section == sectionUnsent:
 		return m.renderOutbox(w, h)
 	}
 	inner := max(10, w-4)
@@ -733,9 +726,6 @@ func (m *Model) renderWaitingTab(w, h int) string {
 		}
 	}
 	bodyH := h - 2
-	if !m.verbs() { // (the line of its title)
-		bodyH--
-	}
 	room := max(1, bodyH-len(head))
 	var foot []string
 	if legend := strings.Split(wrapText(tWaitLegend.In(m.lang), inner, ""), "\n"); len(rows)+len(legend)+1 <= room {
@@ -754,9 +744,6 @@ func (m *Model) renderWaitingTab(w, h int) string {
 		lines = append(lines, "")
 	}
 	lines = append(lines, foot...)
-	if !m.verbs() {
-		return m.pane(tWaitTitle.In(m.lang), lines, w, h, true)
-	}
 	return m.boxPane(lines, w, h, true)
 }
 
@@ -885,20 +872,11 @@ func (m *Model) waitingFooter() [][2]string {
 	}
 	switch m.apv.section {
 	case sectionApprovals:
-		return m.approvalFooter() // (approvalsplit.go)
+		return m.approvalFooter() // (approvalverbs.go)
 	case sectionUnsent:
-		if m.verbs() {
-			return m.unsentFooter()
-		}
-		return m.outboxFooter()
+		return m.unsentFooter()
 	case sectionReplies:
-		if !m.verbs() {
-			return [][2]string{{"j/k", tFootMove.In(l)}, {"c", tFootReply.In(l)}, {"enter", tFootThread.In(l)}, {"x", tFootNoReply.In(l)}, tab, {"esc", tFootClose.In(l)}}
-		}
 		return [][2]string{tab, {"c", tFootReply.In(l)}, {"enter", tFootThread.In(l)}, {"x", tFootNoReply.In(l)}, {"@", tFootAsk.In(l)}, help}
-	}
-	if !m.verbs() {
-		return [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootDetail.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, tab, {"esc", tFootClose.In(l)}}
 	}
 	return [][2]string{tab, {"x", tFootMarkDone.In(l)}, {"enter", tFootDetail.In(l)}, {"s", tFootSet.In(l)}, {"@", tFootAsk.In(l)}, help}
 }

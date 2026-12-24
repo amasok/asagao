@@ -40,7 +40,7 @@ func TestTimelineAttackColumnsAligned(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("v", "v")
+	h.key("v", "3")
 	for _, gid := range []string{"a1", "a2", "a3"} {
 		h.selectTask(gid)
 		h.key("l")
@@ -94,7 +94,7 @@ func TestTimelineAttackOddDates(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("b", "v", "v")
+	h.key("v", "b", "3")
 	h.send(teaSize(100, 50))
 	h.screen() // the first draw follows the selected task, once
 	h.key(".")
@@ -112,10 +112,10 @@ func TestTimelineAttackOddDates(t *testing.T) {
 	if got := h.ganttOf("里程標遠"); !strings.Contains(got, "▶") {
 		t.Errorf("far milestone: %q", got)
 	}
-	if got := h.ganttOf("全期間"); strings.Trim(strings.ReplaceAll(got, "█", ""), " ") != "" || !strings.HasPrefix(got, "█") {
+	if got := noToday(h.ganttOf("全期間")); strings.Trim(strings.ReplaceAll(got, "█", ""), " ") != "" || !strings.HasPrefix(got, "█") {
 		t.Errorf("a bar covering everything fills the chart: %q\n%s", got, h.screen())
 	}
-	if got := strings.Trim(strings.ReplaceAll(h.ganttOf("壊れた"), "│", ""), " "); got != "" {
+	if got := strings.Trim(strings.ReplaceAll(h.ganttOf("壊れた"), "┆", ""), " "); got != "" {
 		t.Errorf("invalid dates should draw nothing: %q", got)
 	}
 	// selecting each of them (the view follows) must not panic or overflow
@@ -146,13 +146,15 @@ func TestTimelineAttackYearCrossing(t *testing.T) {
 	h := timelineHarness(t)
 	h.send(teaSize(140, 30))
 	h.screen() // the first draw follows the selected task, once
-	for range 7 {
+	for h.m.tlOrigin().AddDate(0, 0, h.m.tlShownDays()-1).Year() == 2026 {
 		h.key("]")
 	}
-	s := h.screen()
-	title := strings.SplitN(strings.SplitN(s, "タイムライン 2", 3)[len(strings.SplitN(s, "タイムライン 2", 3))-1], "\n", 2)[0]
-	if !strings.Contains(s, "2027年1月") || !strings.Contains(title, "〜2027/") {
+	if s := h.screen(); !strings.Contains(s, "12/31 1/1 ") || strings.Contains(s, "2027") {
 		t.Fatalf("year crossing:\n%s", s)
+	}
+	h.key("]") // all in the next year: it is said
+	if s := h.screen(); !strings.Contains(s, "│ 2027 ") {
+		t.Fatalf("the next year:\n%s", s)
 	}
 }
 
@@ -215,11 +217,11 @@ func TestTimelineAttackScopeSwitch(t *testing.T) {
 	if h.m.timelineActive() || strings.Contains(h.screen(), "タイムライン") {
 		t.Fatal("My Tasks has no timeline")
 	}
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.calendarActive() || h.m.timelineActive() {
 		t.Fatal("v in My Tasks: calendar")
 	}
-	h.key("v")
+	h.key("v", "v")
 	if h.m.calendarActive() || h.m.timelineActive() {
 		t.Fatal("v in My Tasks: list")
 	}
@@ -245,7 +247,7 @@ func TestTimelineAttackControlChars(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("v", "v")
+	h.key("v", "3")
 	raw := h.m.render()
 	if strings.ContainsAny(raw, "\x00\x07\r\t") || strings.Contains(raw, "\x1b[2J") || strings.Contains(raw, "\x1b]0") {
 		t.Fatalf("control characters in output: %q", raw)
@@ -289,20 +291,20 @@ func TestTimelineAttackStaleDetailIgnored(t *testing.T) {
 func TestTimelineAttackEdgesAndDone(t *testing.T) {
 	t.Parallel()
 	st := timelineStore(t)
-	days := timelineLayout(140-4, 2).days
+	days := daysLayout(140-4, 0).days
 	edge := func(d int) string {
-		return time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC).AddDate(0, 0, days+d).Format(time.DateOnly)
+		return time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC).AddDate(0, 0, days+d).Format(time.DateOnly)
 	}
 	if err := st.UpsertTasks(context.Background(), []asana.Task{
-		tlTask("e1", "左端", func(x *asana.Task) { x.DueOn = "2026-11-05" }),
-		tlTask("e2", "左端内", func(x *asana.Task) { x.DueOn = "2026-11-06" }),
+		tlTask("e1", "左端", func(x *asana.Task) { x.DueOn = "2026-11-09" }),
+		tlTask("e2", "左端内", func(x *asana.Task) { x.DueOn = "2026-11-10" }),
 		tlTask("e4", "右端外", func(x *asana.Task) { x.DueOn = edge(0) }),
 		tlTask("e5", "右端内", func(x *asana.Task) { x.DueOn = edge(-1) }),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("b", "v", "v")
+	h.key("v", "b", "3")
 	h.screen()
 	h.key(".")
 	if got := h.ganttOf("左端"); !strings.HasPrefix(got, "◀") {

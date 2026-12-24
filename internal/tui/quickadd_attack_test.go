@@ -118,7 +118,7 @@ func TestQuickAddAttackCalendarDayPriority(t *testing.T) {
 	st := quickAddStore(t)
 	h := projectHarness(t, st, nil)
 	for i := 0; i < 4 && !h.m.calendarActive(); i++ {
-		h.key("v")
+		h.key("v", "v")
 	}
 	if !h.m.calendarActive() {
 		t.Skip("cannot reach the calendar")

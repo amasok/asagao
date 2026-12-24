@@ -27,7 +27,7 @@ import (
 // The tab of the changes that have not reached Asana (Issue #326, openspec tui-verbs
 // design-4.md 3 章, board 6-3). a goes on with one (ours over a conflict, sent again, all
 // sent), e writes another value in it, d drops it. Whatever overwrites or drops is asked
-// first, in both sets of keys, and done only while the change is as it was shown
+// first, and done only while the change is as it was shown
 // (app.Outbox.ResolveShown and Replace).
 
 // unsentRank is where a change is listed: conflicts, failures, unsent, then those nothing is
@@ -65,7 +65,7 @@ func (m *Model) setUnsent(ops []outbox.Op, who map[int64]string) {
 	v.cursor = clamp(v.cursor, 0, max(0, len(ops)-1))
 	now := m.unsentOp()
 	moved := was != nil && now != nil && now.ID != was.ID
-	if moved && m.verbs() {
+	if moved {
 		m.waiting.settleAt = m.deps.Now()
 	}
 	for id := range m.waiting.picked { // (what is gone has no mark)
@@ -86,10 +86,11 @@ func (m *Model) unsentOp() *outbox.Op {
 	return nil
 }
 
-// --- the keys of verbs ---
+// --- the keys ---
 
-// handleUnsentVerbs are the keys of the tab in verbs that are not those of classic.
-func (m *Model) handleUnsentVerbs(cmd string) (tea.Cmd, bool) {
+// handleUnsentKey runs command cmd of the tab on the changes not sent (ok false: it is not
+// one of them; moving and leaving are handleOutboxKey's).
+func (m *Model) handleUnsentKey(cmd string) (tea.Cmd, bool) {
 	op := m.unsentOp()
 	switch cmd {
 	case cmdPick:
@@ -531,7 +532,7 @@ func (m *Model) openUnsentEdit(op outbox.Op) tea.Cmd {
 		return m.runEditor(path, func(err error) tea.Msg { return unsentEditorMsg{op: op, path: path, err: err} })
 	}
 	e := &apvEdit{kind: op.Kind, target: op.TaskGID, op: op, fields: []string{f}, shown: doc, draft: copyDoc(doc),
-		removed: map[string]bool{}, revert: map[string]bool{}, labels: labelsOf(op), fieldNames: map[string]string{}}
+		labels: labelsOf(op), fieldNames: map[string]string{}}
 	w := &unsentEdit{op: op, field: f, typ: approval.TypeOf(op.Kind, f), v: &approvalView{edit: e}}
 	m.waiting.edit = w
 	switch {
@@ -596,7 +597,7 @@ func (m *Model) handleUnsentEditKey(key string) tea.Cmd {
 		}
 		_ = m.handleApvPickKey(w.v, key)
 	} else if e.input != nil {
-		_ = m.handleApprovalEditKey(w.v, key)
+		_ = m.handleTypedValue(w.v, key)
 	}
 	if e.pick != nil || e.input != nil {
 		return nil
@@ -672,10 +673,10 @@ func (m *Model) onUnsentReplaced(msg unsentReplacedMsg) tea.Cmd {
 		m.waiting.edit = nil
 	}
 	if said != "" {
-		if msg.path != "" { // (what was written is not lost)
-			said = tUnsentKept.F(l, said, msg.path)
-		}
 		m.status = said
+		if msg.path != "" { // (what was written is not lost)
+			m.sayLeft(tUnsentKept.F(l, said, msg.path))
+		}
 		return m.reloadShown()
 	}
 	if msg.path != "" {
@@ -695,12 +696,12 @@ func (m *Model) onUnsentReplaced(msg unsentReplacedMsg) tea.Cmd {
 func (m *Model) onUnsentEditor(msg unsentEditorMsg) tea.Cmd {
 	l := m.lang
 	if msg.err != nil {
-		m.status = tUnsentKept.F(l, tEditEditorError.F(l, errText(l, msg.err)), msg.path)
+		m.sayLeft(tUnsentKept.F(l, tEditEditorError.F(l, errText(l, msg.err)), msg.path))
 		return nil
 	}
 	f, err := os.Open(msg.path)
 	if err != nil {
-		m.status = tEditUnreadable.F(l, errText(l, err), msg.path)
+		m.sayLeft(tEditUnreadable.F(l, errText(l, err), msg.path))
 		return nil
 	}
 	defer f.Close()
@@ -710,7 +711,7 @@ func (m *Model) onUnsentEditor(msg unsentEditorMsg) tea.Cmd {
 		if err != nil {
 			why = errText(l, err)
 		}
-		m.status = tEditUnreadable.F(l, why, msg.path)
+		m.sayLeft(tEditUnreadable.F(l, why, msg.path))
 		return nil
 	}
 	text := strings.TrimSpace(string(raw))
@@ -837,7 +838,8 @@ func (m *Model) unsentWhat(op outbox.Op) string {
 			}
 		}
 	}
-	return one(format.DescribeChange(m.lang, op))
+	// (drawn every frame: a value of megabytes is cut before it is decoded)
+	return one(format.DescribeChange(m.lang, outbox.ClipTexts(op, format.ConflictValueMax+1)))
 }
 
 // unsentValue is a value in conflict as the tab shows it.
@@ -1018,7 +1020,7 @@ func (m *Model) unsentLines(op outbox.Op, selected bool, inner int) []string {
 	return out
 }
 
-// unsentFooter are the keys of the tab in verbs.
+// unsentFooter are the keys of the tab.
 func (m *Model) unsentFooter() [][2]string {
 	l := m.lang
 	help := [2]string{"?", tFootHelp.In(l)}

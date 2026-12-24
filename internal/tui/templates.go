@@ -96,14 +96,14 @@ func (m *Model) fetchTaskTemplates(project string, open bool) tea.Cmd {
 	}
 	m.tmpl.fetching[key] = true
 	syncer, ctx, st, now := m.asana(), m.ctx, m.deps.App, m.deps.Now()
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		// A 402 in the project's workspace less than a day ago: not asked again yet.
 		if ws, _ := st.Query().ProjectWorkspace(ctx, project); !open && !st.Query().TemplatesOffered(ctx, plan.TaskTemplates, ws, now) {
 			return taskTemplatesMsg{project: project, err: &readmodel.TemplatePlanError{Feature: plan.TaskTemplates}, open: open}
 		}
 		list, err := syncer.TaskTemplates(ctx, project)
 		return taskTemplatesMsg{project: project, list: list, err: err, open: open}
-	}
+	})
 }
 
 func (m *Model) fetchProjectTemplates(open bool) tea.Cmd {
@@ -115,10 +115,10 @@ func (m *Model) fetchProjectTemplates(open bool) tea.Cmd {
 	}
 	m.tmpl.fetching["project"] = true
 	syncer, ctx := m.asana(), m.ctx
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		list, err := syncer.ProjectTemplates(ctx, "")
 		return projectTemplatesMsg{list: list, err: err, open: open}
-	}
+	})
 }
 
 // startTaskFromTemplate shows the current project's task templates to choose from.

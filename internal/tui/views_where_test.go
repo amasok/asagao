@@ -18,8 +18,7 @@ func TestViewWhereKeptOnOverwrite(t *testing.T) {
 		t.Fatalf("flow %+v", vs)
 	}
 	h.chooseFilter(filterAll)
-	h.key("`")
-	h.pickLabel("上書き")
+	h.overwriteChosen()
 	got := loadedViews(t, f)
 	if len(got) != 1 || got[0].Where != "local" || got[0].Status != "all" {
 		t.Fatalf("after overwrite %+v (status %q)", got, h.m.status)

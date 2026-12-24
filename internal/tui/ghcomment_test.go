@@ -202,6 +202,7 @@ func TestGitHubCommentRefusedIsKept(t *testing.T) {
 	if !ok || err != nil || len([]rune(string(b))) != outbox.MaxGitHubNotes+1 {
 		t.Errorf("said %q (%v)", h.m.status, err)
 	}
+	leftIsSaid(t, h)
 	_ = os.Remove(path)
 }
 
@@ -260,7 +261,7 @@ func TestGitHubCommentWindowSizes(t *testing.T) {
 					}
 				}
 				h.key("esc")
-				if keymap == settings.KeymapVerbs && !h.m.writing() {
+				if !h.m.writing() {
 					t.Error("esc threw away what was typed at once")
 				}
 			}

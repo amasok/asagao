@@ -16,10 +16,6 @@ var (
 	tWaitTabAgentsShort = i18n.New("AI", "AI")
 	tWaitTabUnsent      = i18n.New("未送信", "Not sent")
 
-	// (classic: the line as it was, with the two tabs new)
-	tWaitClassicTabs = i18n.New("承認待ち (%s)    返事待ち (%d)    AI が待っている (%d)    未送信 (%d)    [tab で切り替え]",
-		"Awaiting approval (%s)    To reply (%d)    AI is waiting (%d)    Unsent (%d)    [tab switches]")
-
 	tWaitRepliesNote = i18n.New("AI があなたの返事を待っています。古い順。", "AI is waiting for your reply. Oldest first.")
 	tWaitAgentsNote  = i18n.New("あなたが終えると、AI が次に進めます。", "AI goes on once you finish these.")
 	tWaitLegend      = i18n.New("承認待ち: AI の書き込みを見て決める ・ AI が待っている: あなたが終えると AI が動ける ・ 未送信: Asana に届いていない変更",
@@ -51,7 +47,6 @@ var (
 	tFootDetail   = i18n.New("詳細", "detail")
 	tFootWaitTabs = i18n.New("次のタブ", "next tab")
 
-	tCmdWaitTab   = i18n.New("次 / 前のタブ", "Next / previous tab")
 	tCmdReply     = i18n.New("返事を書く", "Reply")
 	tCmdWaive     = i18n.New("返事は不要 / 戻す", "No reply needed / put it back")
 	tCmdAskIt     = i18n.New("AI に頼む", "Ask an agent")

@@ -28,16 +28,13 @@ func (m *Model) inboxListed() bool {
 	return m.currentScope().kind == scopeInbox && m.search.query == "" && m.list.saved == nil
 }
 
-// inboxVerbs are the actions about the task of the notification under the cursor that verbs
-// offers in the list. The others are the task's: enter opens it.
+// inboxVerbs are the actions about the task of the notification under the cursor that
+// the list offers. The others are the task's: enter opens it.
 var inboxVerbs = []string{"comment", "comment_editor", "open_out", "browser", "copy_link", "images", "local_thread"}
 
-// inboxHides reports whether a is not offered in the inbox's list in verbs (design-screens.md
+// inboxHides reports whether a is not offered in the inbox's list (design-screens.md
 // 5 章): what would change the task of a notification, but a comment, and adding one.
 func (m *Model) inboxHides(a action) bool {
-	if !m.verbs() {
-		return false
-	}
 	if a.needInbox {
 		return !m.inboxListed()
 	}
@@ -49,7 +46,7 @@ func (m *Model) inboxHides(a action) bool {
 
 // inboxHiddenKey is what to say for key when it is of an action inboxHides ("" when not).
 func (m *Model) inboxHiddenKey(key string) string {
-	if !m.verbs() || !m.inboxListed() || m.keyContext() != ctxList {
+	if !m.inboxListed() || m.keyContext() != ctxList {
 		return ""
 	}
 	for _, a := range m.withBindings(m.actions()) {
@@ -60,8 +57,8 @@ func (m *Model) inboxHiddenKey(key string) string {
 	return ""
 }
 
-// inboxMarking reports whether V and * mark notifications: verbs only.
-func (m *Model) inboxMarking() bool { return m.verbs() && m.inboxListed() }
+// inboxMarking reports whether V and * mark notifications.
+func (m *Model) inboxMarking() bool { return m.inboxListed() }
 
 // markInboxRows marks the notifications of rows, or unmarks them when all are marked.
 func (m *Model) markInboxRows(rows []row) (n int, marked bool) {

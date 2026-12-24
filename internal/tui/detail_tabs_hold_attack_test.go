@@ -87,20 +87,16 @@ func TestLocalTabAddWindowKeepsItsTask(t *testing.T) {
 // Once the keys leave the held task for the list, the detail shows what the list selects.
 func TestLocalTabLetsGo(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		h, st := detailOn(t, i18n.Ja, keymap, 160, 40, Deps{Now: (&clock{at: boardNow}).now})
-		h.key("tab", "]", "]")
-		completeElsewhere(t, h, st)
-		h.key("esc")
-		if keymap == settings.KeymapVerbs { // (esc turns to 項目 first: still on the held task)
-			if h.m.detail.task.GID != "login" {
-				t.Fatalf("%s: turned to %s", keymap, h.m.detail.task.GID)
-			}
-			h.key("esc")
-		}
-		sel := h.m.selectedTask()
-		if h.m.focus == paneDetail || sel == nil || h.m.detail.task == nil || h.m.detail.task.GID != sel.GID || h.m.detail.pinned {
-			t.Errorf("%s: focus %d, selected %+v, detail %s, pinned %v", keymap, h.m.focus, sel, h.m.detailGID(), h.m.detail.pinned)
-		}
+	h, st := detailOn(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{Now: (&clock{at: boardNow}).now})
+	h.key("tab", "]", "]")
+	completeElsewhere(t, h, st)
+	h.key("esc") // (turns to 項目 first: still on the held task)
+	if h.m.detail.task.GID != "login" {
+		t.Fatalf("turned to %s", h.m.detail.task.GID)
+	}
+	h.key("esc")
+	sel := h.m.selectedTask()
+	if h.m.focus == paneDetail || sel == nil || h.m.detail.task == nil || h.m.detail.task.GID != sel.GID || h.m.detail.pinned {
+		t.Errorf("focus %d, selected %+v, detail %s, pinned %v", h.m.focus, sel, h.m.detailGID(), h.m.detail.pinned)
 	}
 }

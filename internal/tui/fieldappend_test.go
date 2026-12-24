@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/store"
 )
 
-// Issue #165 (design 6 章): + on a text field of the detail appends to it, showing the
+// Issue #165 (design 6 章): tab on a text field of the s window appends to it, showing the
 // value now and after; a saved change says before → after.
 
 func appendHarness(t *testing.T) *harness {
@@ -43,13 +43,10 @@ func (h *harness) selectDetailField(name string) {
 func TestAppendToTextFieldFromDetail(t *testing.T) {
 	h := appendHarness(t)
 	h.openPlacedDetail("t1", itemCustomField, "PR")
-	h.key("+")
-	if h.m.prompt.mode != promptFieldAppend {
-		t.Fatalf("+ on PR: mode %v, status %q", h.m.prompt.mode, h.m.status)
-	}
+	h.appendTo("PR")
 	h.typeText("https://example.com/pull/1")
 	if s := norm(h.screen()); !strings.Contains(s, "今: （空）") || !strings.Contains(s, "後: https://example.com/pull/1") ||
-		!strings.Contains(s, "enter 追記") {
+		!strings.Contains(s, "tab 入れ方: 後ろに足す (空白)") {
 		t.Fatalf("the prompt:\n%s", h.screen())
 	}
 	h.key("enter")
@@ -66,13 +63,13 @@ func TestAppendToTextFieldFromDetail(t *testing.T) {
 
 	// Again: the value now, and after with the separator; a text already there changes nothing.
 	h.selectDetailField("PR")
-	h.key("+")
+	h.appendTo("PR")
 	h.typeText("https://example.com/pull/1")
 	if s := norm(h.screen()); !strings.Contains(s, "後: https://example.com/pull/1（変わりません）") {
 		t.Fatalf("already there:\n%s", h.screen())
 	}
-	h.key("esc")
-	h.key("+")
+	h.key("esc", "q") // (the line, then the window of s)
+	h.appendTo("PR")
 	h.typeText("https://example.com/pull/2")
 	if s := norm(h.screen()); !strings.Contains(s, "今: https://example.com/pull/1") ||
 		!strings.Contains(s, "後: https://example.com/pull/1 https://example.com/pull/2") {
@@ -92,13 +89,13 @@ func TestAppendToTextFieldFromDetail(t *testing.T) {
 func TestAppendRefusedOutsideTextFields(t *testing.T) {
 	h := appendHarness(t)
 	h.openPlacedDetail("t1", itemCustomField, "優先度")
-	h.key("+")
+	h.byName("append_field")
 	if h.m.prompt.mode != promptNone || h.m.status != "追記できるのはテキストの項目だけです" {
-		t.Fatalf("+ on an enum: mode %v, status %q", h.m.prompt.mode, h.m.status)
+		t.Fatalf("append on an enum: mode %v, status %q", h.m.prompt.mode, h.m.status)
 	}
 	// An invisible character typed in is refused, not saved.
 	h.selectDetailField("PR")
-	h.key("+")
+	h.appendTo("PR")
 	h.m.prompt.input.SetValue("a" + string(rune(0x200b)) + "b") // (a zero-width space)
 	if s := norm(h.screen()); strings.Contains(s, "後: a") {
 		t.Fatalf("an invisible character was taken:\n%s", h.screen())

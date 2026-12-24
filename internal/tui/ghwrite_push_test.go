@@ -136,11 +136,11 @@ func TestGitHubPushQueuedWhileSending(t *testing.T) {
 	}
 }
 
-// H / L on a card of a Project only read: the cursor stays in its column.
+// Moving a card of a Project only read: the cursor stays in its column.
 func TestGitHubReadOnlyBoardCursorStays(t *testing.T) {
 	h, _, _ := newGitHubHarnessWith(t, 200, 60, false)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatalf("no board (%s)", h.m.status)
 	}
@@ -150,11 +150,9 @@ func TestGitHubReadOnlyBoardCursorStays(t *testing.T) {
 			t.Fatal("no card PVTI_2")
 		}
 	}
-	for _, k := range []string{"L", "H"} {
-		before := h.m.board.col
-		h.key(k)
-		if h.m.board.col != before || h.m.status != tGitHubReadOnly.In(h.m.lang) {
-			t.Errorf("%s: column %d → %d, said %q", k, before, h.m.board.col, h.m.status)
-		}
+	before := h.m.board.col
+	h.key("m", "m")
+	if h.m.picker != nil || h.m.board.col != before || !strings.HasSuffix(h.m.status, tGitHubReadOnly.In(h.m.lang)) {
+		t.Errorf("column %d → %d, said %q", before, h.m.board.col, h.m.status)
 	}
 }

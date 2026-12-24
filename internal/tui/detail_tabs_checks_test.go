@@ -40,64 +40,71 @@ func (h *harness) allTabItems() (items map[string]bool, text string) {
 	return items, ansi.Strip(text)
 }
 
-// Nothing the detail had is lost: for each kind of task, what can be chosen in classic can
-// be in verbs, in one of its tabs.
+// Nothing the detail had before its tabs is lost: for each kind of task, what could be
+// chosen there can be in one of the tabs.
 func TestNoDetailRowIsLost(t *testing.T) {
 	t.Parallel()
 	type read struct {
 		items map[string]bool
 		text  string
 	}
-	got := map[string]map[string]read{}
-	for _, keymap := range []string{settings.KeymapClassic, settings.KeymapVerbs} {
-		h, st := detailOn(t, i18n.Ja, keymap, 160, 40, Deps{})
-		ctx := context.Background()
-		if err := st.UpsertTasks(ctx, []asana.Task{
-			{GID: "9001", Name: "承認してもらう", ResourceSubtype: "approval", ApprovalStatus: "pending", CreatedAt: boardNow, ModifiedAt: boardNow, NumLikes: 2,
-				Memberships: []asana.Membership{{Project: &asana.Ref{GID: seeWeb}, Section: &asana.Ref{GID: "doing"}}}},
-			{GID: "9002", Name: "出す日", ResourceSubtype: "milestone", DueOn: "2026-12-25", CreatedAt: boardNow, ModifiedAt: boardNow,
-				Memberships: []asana.Membership{{Project: &asana.Ref{GID: seeWeb}, Section: &asana.Ref{GID: "doing"}}}},
-		}); err != nil {
-			t.Fatal(err)
-		}
-		h.run(h.m.reloadShown())
-		got[keymap] = map[string]read{}
-		one := func(name string, open func()) {
-			open()
-			if h.m.detail.task == nil {
-				t.Fatalf("%s %s: no detail\n%s", keymap, name, h.screen())
-			}
-			h.m.zoom, h.m.focus = true, paneDetail
-			h.m.refreshDetailView()
-			items, text := h.allTabItems()
-			got[keymap][name] = read{items, text}
-			h.m.zoom, h.m.focus, h.m.detail.stack, h.m.detail.tab = false, paneList, nil, tabFields
-			h.run(h.m.reloadShown())
-		}
-		for _, name := range []string{"トップページの案を決める", "承認してもらう", "出す日", "ログイン画面の文言を直す"} {
-			one(name, func() {
-				i := slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.task != nil && r.task.Name == name })
-				if i < 0 {
-					t.Fatalf("%s: no task %s", keymap, name)
-				}
-				h.m.list.cursor = i
-				h.run(h.m.reloadShown())
-			})
-		}
-		one("subtask", func() { h.run(h.m.pushDetail("en")) })
-		one("API の移行案", func() { h.openTask("API の移行案") })
-		h.openGitHubProject("acme/1")
-		one("item", func() {})
+	got := map[string]read{}
+	h, st := detailJa(t, 160, 40)
+	ctx := context.Background()
+	if err := st.UpsertTasks(ctx, []asana.Task{
+		{GID: "9001", Name: "承認してもらう", ResourceSubtype: "approval", ApprovalStatus: "pending", CreatedAt: boardNow, ModifiedAt: boardNow, NumLikes: 2,
+			Memberships: []asana.Membership{{Project: &asana.Ref{GID: seeWeb}, Section: &asana.Ref{GID: "doing"}}}},
+		{GID: "9002", Name: "出す日", ResourceSubtype: "milestone", DueOn: "2026-12-25", CreatedAt: boardNow, ModifiedAt: boardNow,
+			Memberships: []asana.Membership{{Project: &asana.Ref{GID: seeWeb}, Section: &asana.Ref{GID: "doing"}}}},
+	}); err != nil {
+		t.Fatal(err)
 	}
-	for name, was := range got[settings.KeymapClassic] {
-		now := got[settings.KeymapVerbs][name]
-		if len(was.items) < 2 || len(now.items) < 2 {
-			t.Fatalf("%s: nothing to compare: %d, %d items", name, len(was.items), len(now.items))
+	h.run(h.m.reloadShown())
+	one := func(name string, open func()) {
+		open()
+		if h.m.detail.task == nil {
+			t.Fatalf("%s: no detail\n%s", name, h.screen())
 		}
-		for it := range was.items {
-			if !now.items[it] {
-				t.Errorf("%s: item %s of classic is in no tab of verbs", name, it)
+		h.m.zoom, h.m.focus = true, paneDetail
+		h.m.refreshDetailView()
+		items, text := h.allTabItems()
+		got[name] = read{items, text}
+		h.m.zoom, h.m.focus, h.m.detail.stack, h.m.detail.tab = false, paneList, nil, tabFields
+		h.run(h.m.reloadShown())
+	}
+	for _, name := range []string{"トップページの案を決める", "承認してもらう", "出す日", "ログイン画面の文言を直す"} {
+		one(name, func() {
+			i := slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.task != nil && r.task.Name == name })
+			if i < 0 {
+				t.Fatalf("no task %s", name)
 			}
+			h.m.list.cursor = i
+			h.run(h.m.reloadShown())
+		})
+	}
+	one("subtask", func() { h.run(h.m.pushDetail("en")) })
+	one("API の移行案", func() { h.openTask("API の移行案") })
+	h.openGitHubProject("acme/1")
+	one("item", func() {})
+	// what the detail of the keys before (classic, until v0.22.0) had
+	any := []itemKind{itemName, itemAssignee, itemDue, itemCompleted, itemNotes, itemAddSubtask, itemAddComment, itemSubtype, itemAddDependency, itemAddDependent, itemStart, itemAddPull}
+	asanas := append(slices.Clone(any), itemTags, itemLike, itemFollowers, itemProjects, itemAddAttachment)
+	fields := []itemKind{itemCustomField, itemCustomField, itemCustomField}
+	for name, was := range map[string][]itemKind{ // (a kind twice: its sub 0 and 1)
+		"トップページの案を決める": slices.Concat(asanas, fields, []itemKind{itemSection, itemPull}),
+		"承認してもらう":      slices.Concat(asanas, fields, []itemKind{itemSection, itemApproval}),
+		"出す日":          slices.Concat(asanas, fields, []itemKind{itemSection}),
+		"ログイン画面の文言を直す": slices.Concat(asanas, fields, []itemKind{itemSection, itemSubtask, itemSubtask, itemAttachment, itemComment, itemPull}),
+		"subtask":      append(slices.Clone(asanas), itemParent),
+		"API の移行案":     slices.Concat(any, []itemKind{itemSection, itemSubtask, itemSubtask, itemSubtask, itemComment, itemComment, itemComment, itemComment, itemComment}),
+		"item":         {itemGitHubField, itemGitHubField},
+	} {
+		sub := map[itemKind]int{}
+		for _, kind := range was {
+			if it := fmt.Sprintf("%d/%d", kind, sub[kind]); !got[name].items[it] {
+				t.Errorf("%s: item %s is in no tab", name, it)
+			}
+			sub[kind]++
 		}
 	}
 	for name, wants := range map[string][]string{
@@ -109,7 +116,7 @@ func TestNoDetailRowIsLost(t *testing.T) {
 		"subtask":  {"ログイン画面の文言を直す", "親タスク"},
 		"item":     {"Iteration 3", "enhancement", "@me", "https://github.com/acme/web/issues/142", "読むだけなら権利は要りません", "web#143"},
 	} {
-		text := got[settings.KeymapVerbs][name].text
+		text := got[name].text
 		for _, want := range wants {
 			if name == "出す日" && want == "金曜" {
 				continue
@@ -294,17 +301,17 @@ func TestTalkTabKeepsWhoseItIs(t *testing.T) {
 	}
 }
 
-// ; on another task's ⌂ and back: the tab it was pressed on.
+// To another task's ⌂ and back: the tab it was opened on.
 func TestLocalTabGoesBackToItsTab(t *testing.T) {
 	t.Parallel()
-	h, _ := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
+	h, _ := detailOn(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{})
 	h.key("enter")
 	h.showTab(tabTalk)
 	h.run(h.m.openAnchor("lazy", "画像の遅延読み込み"))
 	if !h.m.localFocused() || h.m.detail.task.GID != "lazy" {
 		t.Fatalf("not on the ⌂ of lazy:\n%s", h.screen())
 	}
-	h.key(";")
+	h.key("esc")
 	if h.m.detail.task.GID != "login" || h.m.shownTab() != tabTalk {
 		t.Errorf("back on %s, tab %d", h.m.detail.task.GID, h.m.shownTab())
 	}
@@ -315,7 +322,7 @@ func TestLocalTabGoesBackToItsTab(t *testing.T) {
 func TestLocalTabHeldBesideTheList(t *testing.T) {
 	t.Parallel()
 	for _, leave := range []string{"esc", "tab"} {
-		h, st := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
+		h, st := detailOn(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{})
 		h.key("tab", "]", "]")
 		login := verbLogin(seeWeb)
 		login.Completed, login.ModifiedAt = true, boardNow.Add(time.Minute)
@@ -328,6 +335,9 @@ func TestLocalTabHeldBesideTheList(t *testing.T) {
 			t.Fatalf("not held:\n%s", h.screen())
 		}
 		h.key(leave)
+		if leave == "esc" { // (the first one turns back to 項目)
+			h.key(leave)
+		}
 		if s := h.m.selectedTask(); h.m.inDetail() || s == nil || s.GID == "login" || h.m.detail.task.GID != s.GID {
 			t.Errorf("%s: the list is on %+v, the detail on %s", leave, s, h.m.detail.task.GID)
 		}
@@ -342,8 +352,6 @@ func TestLocalTabLetsGoForAPlaceToOpen(t *testing.T) {
 		name, keymap string
 		keys         []string
 	}{
-		{"classic ;", settings.KeymapClassic, []string{";"}},
-		{"classic ]", settings.KeymapClassic, []string{"enter", "]", "]"}},
 		{"verbs ]", settings.KeymapVerbs, []string{"enter", "]", "]"}},
 		{"verbs beside the list", settings.KeymapVerbs, []string{"tab", "]", "]"}},
 	} {
@@ -380,20 +388,6 @@ func TestLocalTabLetsGoForAPlaceToOpen(t *testing.T) {
 					t.Errorf("%s, held %v: on project %s", w.name, held, s.project)
 				}
 			}
-		}
-	}
-}
-
-// Only the tab's own keys, its turning and the panes work on the ⌂ tab in classic, as on its
-// own screen before.
-func TestLocalTabClassicKeys(t *testing.T) {
-	t.Parallel()
-	h, _ := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
-	h.key(";")
-	for _, k := range []string{"?", "!", "r"} {
-		h.key(k)
-		if h.m.overlay != overlayNone || h.m.picker != nil || h.m.syncState.running || !h.m.localFocused() {
-			t.Errorf("%s did something:\n%s", k, h.screen())
 		}
 	}
 }
@@ -527,8 +521,7 @@ func TestNarrowDetail(t *testing.T) {
 	}
 }
 
-// The chips of the rows (boards 2-1, 3-3, 8-4 and 9-4): words, one per row on the right, and
-// classic's stay.
+// The chips of the rows (boards 2-1, 3-3, 8-4 and 9-4): words, one per row on the right.
 func TestRowChips(t *testing.T) {
 	t.Parallel()
 	line := func(h *harness, name string) string {
@@ -554,10 +547,6 @@ func TestRowChips(t *testing.T) {
 	if l := line(h, "トップページの案を決める"); strings.Contains(l, "要修正") || !strings.Contains(l, " PR ") {
 		t.Errorf("narrow: %q", l)
 	}
-	h, _ = detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
-	if l := line(h, "ページの読み込みを速くする"); strings.Contains(l, "CI 成功") {
-		t.Errorf("classic: %q", l)
-	}
 }
 
 // What one chip says: the first thing to do wins, and being well is said only alone.
@@ -567,7 +556,7 @@ func TestVerbChipsOrder(t *testing.T) {
 	row := &readmodel.TaskSummary{GID: "x"}
 	words := func() string {
 		var out []string
-		for _, c := range h.m.verbChips(row) {
+		for _, c := range h.m.taskChips(row) {
 			out = append(out, c.text)
 		}
 		return strings.Join(out, ",")

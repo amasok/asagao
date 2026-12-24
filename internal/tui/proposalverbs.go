@@ -17,10 +17,10 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The proposals of a turn in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 3 章,
+// The proposals of a turn (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 3 章,
 // board 7-3): a makes the marked ones (or the cursor's) once asked, e writes the name and
 // the text again in the editor, d takes one off this screen only. What may be made, and
-// where, is told by app.Proposals as in classic (proposals.go).
+// where, is told by app.Proposals (proposals.go).
 
 const proposalsWide = 100 // the least width the text is beside the list at
 
@@ -66,8 +66,8 @@ func (m *Model) chosenProposals() []app.ProposalState {
 	return nil
 }
 
-// handleProposalVerbs takes the keys of the screen in verbs.
-func (m *Model) handleProposalVerbs(key string) tea.Cmd {
+// handleProposalsKey takes the keys of the screen.
+func (m *Model) handleProposalsKey(key string) tea.Cmd {
 	v := &m.proposals
 	if v.applying {
 		return nil
@@ -214,6 +214,9 @@ func (m *Model) dropProposals() {
 	for _, st := range list {
 		v.dropped[st.N] = true
 		delete(v.picked, st.N)
+		if w, ok := m.rewritten[proposalTurn{chat: v.tp.Chat.ID, turn: v.tp.Turn}]; ok {
+			w.dropped[st.N] = true
+		}
 	}
 	v.settledAt = m.deps.Now()
 	left := len(m.shownProposals())
@@ -262,7 +265,7 @@ func (m *Model) proposalDoc(st app.ProposalState) string {
 // file, and where is said.
 func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 	l, v := m.lang, &m.proposals
-	kept := func(why string) { m.status = tPropBodyKept.F(l, why, msg.path) }
+	kept := func(why string) { m.sayLeft(tPropBodyKept.F(l, why, msg.path)) }
 	if msg.err != nil {
 		kept(tEditEditorError.F(l, errText(l, msg.err)))
 		return
@@ -281,7 +284,7 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 	}
 	f, err := os.Open(msg.path)
 	if err != nil {
-		m.status = tEditUnreadable.F(l, errText(l, err), msg.path)
+		m.sayLeft(tEditUnreadable.F(l, errText(l, err), msg.path))
 		return
 	}
 	defer f.Close()
@@ -319,15 +322,17 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 		kept(i18n.Message(l, err))
 		return
 	}
+	w := m.rewrittenOf(v.tp.Chat.ID, v.tp.Turn) // (its maps are the screen's, unless they were forgotten meanwhile)
 	if name != "" {
-		v.names[st.N] = name
+		v.names[st.N], w.names[st.N] = name, name
 	}
-	v.bodies[st.N] = body
+	v.bodies[st.N], w.bodies[st.N] = body, body
+	w.fixed(*st)
 	_ = os.Remove(msg.path)
 	m.status = tPropFixed.F(l, st.N)
 }
 
-// proposalsMade is what Apply did, in verbs: the screen stays with those made marked, until
+// proposalsMade is what Apply did: the screen stays with those made marked, until
 // none is left to make; then the place they were made at is shown.
 func (m *Model) proposalsMade(res app.ApplyResult) tea.Cmd {
 	v := &m.proposals
@@ -380,8 +385,8 @@ func (m *Model) proposalsMade(res app.ApplyResult) tea.Cmd {
 	return tea.Batch(m.reloadShown(), open)
 }
 
-// proposalVerbsFooter are the keys of the screen in verbs (board 7-3).
-func (m *Model) proposalVerbsFooter() [][2]string {
+// proposalsFooter are the keys of the screen (board 7-3).
+func (m *Model) proposalsFooter() [][2]string {
 	l, v := m.lang, &m.proposals
 	switch {
 	case v.applying:
@@ -395,9 +400,9 @@ func (m *Model) proposalVerbsFooter() [][2]string {
 
 // --- drawing ---
 
-// renderProposalVerbs draws the screen in w×h: the proposals, and the text of the one under
+// renderProposals draws the screen in w×h: the proposals, and the text of the one under
 // the cursor beside them (below them on a narrow terminal).
-func (m *Model) renderProposalVerbs(w, h int) string {
+func (m *Model) renderProposals(w, h int) string {
 	l, v := m.lang, &m.proposals
 	items := m.shownProposals()
 	v.cursor = clamp(v.cursor, 0, max(0, len(items)-1))

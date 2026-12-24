@@ -117,8 +117,8 @@ func TestValidate(t *testing.T) {
 		// [ui] keymap (#326)
 		{"[ui]\nkeymap = \"\"\n", ""},
 		{"[ui]\nkeymap = \"verbs\"\n", ""},
-		{"[ui]\nkeymap = \"classic\"\n", ""},
-		{"[ui]\nkeymap = \"vim\"\n", `ui.keymap: unknown value "vim" (want verbs or classic)`},
+		{"[ui]\nkeymap = \"classic\"\n", ""}, // (gone, but who has it written still starts)
+		{"[ui]\nkeymap = \"vim\"\n", `ui.keymap: unknown value "vim" (want verbs)`},
 		// [ui] language (#184)
 		{"[ui]\nlanguage = \"\"\n", ""},
 		{"[ui]\nlanguage = \"auto\"\n", ""},

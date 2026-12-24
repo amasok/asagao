@@ -113,7 +113,6 @@ type viewsThen int
 const (
 	viewsJustLoad viewsThen = iota
 	viewsThenDigit
-	viewsThenPicker
 	// viewsThenName applies the view named by --view where the TUI starts (start.go)
 	viewsThenName
 )
@@ -496,18 +495,16 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 	if msg.then != viewsJustLoad && (m.picker != nil || m.prompt.mode != promptNone || m.search.active || m.bulkAsk != nil) {
 		return nil // something else was opened while the views were read: it stays
 	}
-	switch msg.then {
-	case viewsThenDigit:
-		switch {
-		case len(m.vw.views) == 0:
-			m.status = tViewsNone.F(m.lang, m.actionKey("views"))
-		case msg.digit > len(m.vw.views):
-			m.status = tViewsNoNumber.F(m.lang, msg.digit)
-		default:
-			return m.applyView(m.vw.views[msg.digit-1])
-		}
-	case viewsThenPicker:
-		m.showViewPicker()
+	if msg.then != viewsThenDigit {
+		return nil
+	}
+	switch {
+	case len(m.vw.views) == 0:
+		m.status = tViewsNone.F(m.lang, m.actionKey("views"))
+	case msg.digit > len(m.vw.views):
+		m.status = tViewsNoNumber.F(m.lang, msg.digit)
+	default:
+		return m.applyView(m.vw.views[msg.digit-1])
 	}
 	return nil
 }
@@ -674,51 +671,6 @@ func missingSummary(l i18n.Lang, n missingValues) string {
 	return strings.Join(parts, tViewMissingJoin.In(l))
 }
 
-// --- the list of the views (`) ---
-
-// Values of the view chooser's items that are not a view (a view's is viewItemPrefix and
-// its name).
-const (
-	viewItemPrefix   = "view\x00"
-	viewItemSave     = "\x00save"
-	viewItemOverride = "\x00overwrite"
-	viewItemDelete   = "\x00delete"
-)
-
-// openViewPicker reads the views again and lists them.
-func (m *Model) openViewPicker() tea.Cmd {
-	if m.viewsProject() == "" {
-		m.status = tViewsProjectOnly.In(m.lang)
-		return nil
-	}
-	return m.loadViews(viewsThenPicker, 0)
-}
-
-// viewSummary is a view's mode and conditions as the header writes them.
-func (m *Model) viewSummary(lv loadedView) string {
-	l := m.lang
-	parts := []string{viewModeLabel(l, lv.flow.Mode)}
-	if lv.flow.Status != "" {
-		f := filterMode(max(0, slices.Index(readmodel.ViewStatuses, lv.flow.Status)))
-		parts = append(parts, f.Label(l))
-	}
-	if w := whereOf(lv.flow.Where); w != whereAll {
-		parts = append(parts, w.label(l))
-	}
-	parts = append(parts, lv.narrow.badges(m.width)...)
-	if gs := lv.groups; gs.Nested() || gs.First().Kind != groupSection {
-		parts = append(parts, gs.Label(l))
-	}
-	if cols := lv.flow.Columns; cols != nil {
-		n := len(cols)
-		if slices.Equal(cols, []string{viewColumnNone}) {
-			n = 0
-		}
-		parts = append(parts, tViewColumnsCount.F(l, n))
-	}
-	return strings.Join(parts, "  ")
-}
-
 func viewModeLabel(l i18n.Lang, mode string) string {
 	switch mode {
 	case "board":
@@ -731,7 +683,7 @@ func viewModeLabel(l i18n.Lang, mode string) string {
 	return tViewModeList.In(l)
 }
 
-// viewTabName is a view's name for a tab, its number first (none past 9).
+// viewTabName is a view's name with its number first (none past 9).
 func viewTabName(i int, name string, cut int) string {
 	s := lineName(name)
 	if cut > 0 && ansi.StringWidth(s) > cut {
@@ -743,104 +695,6 @@ func viewTabName(i int, name string, cut int) string {
 	return s
 }
 
-func (m *Model) showViewPicker() {
-	l := m.lang
-	vs := m.viewsHere()
-	if m.vw.err != nil { // the file cannot be read: nothing is written
-		m.status = tViewsLoadFailed.F(l, termsafe.String(i18n.Message(l, m.vw.err)))
-		return
-	}
-	active, dirty := m.activeView()
-	p := &picker{kind: pickView, title: tViewsTitle.F(l, termsafe.String(m.currentScope().name))}
-	for i, v := range vs {
-		hint := m.viewSummary(v)
-		if i == active {
-			if dirty {
-				hint += "  " + tViewChanged.In(l)
-			} else {
-				hint += "  " + tViewCurrent.In(l)
-			}
-		}
-		num := "  "
-		if i < 9 {
-			num = string(rune('1'+i)) + " "
-		}
-		p.items = append(p.items, pickerItem{label: num + termsafe.String(v.saved.Name), value: viewItemPrefix + v.saved.Name, name: v.saved.Name, hint: hint})
-	}
-	if len(vs) > 0 {
-		p.items = append(p.items, pickerItem{label: "────────", header: true})
-	}
-	if m.list.saved != nil { // what is shown is a saved search's, which a view cannot hold
-		p.items = append(p.items, pickerItem{label: tViewSaveNew.In(l), hint: tViewSavedSearchShown.In(l), disabled: true})
-	} else {
-		p.items = append(p.items, pickerItem{label: tViewSaveNew.In(l), value: viewItemSave})
-	}
-	if active >= 0 && dirty {
-		name := vs[active].saved.Name
-		p.items = append(p.items, pickerItem{label: tViewOverwrite.F(l, termsafe.String(name)), value: viewItemOverride, name: name})
-	}
-	if len(vs) > 0 {
-		p.items = append(p.items, pickerItem{label: tViewDeleteOne.In(l), value: viewItemDelete})
-	}
-	if active >= 0 {
-		p.cursor = active
-	}
-	p.cursor = nextChoosable(p.items, p.cursor, 1)
-	m.picker = p
-}
-
-// handleViewPicker runs the choice of a chooser of this file; ok is false for others.
-func (m *Model) handleViewPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	switch p.kind {
-	case pickView:
-		switch item.value {
-		case viewItemSave:
-			m.openPrompt(promptViewName)
-			return m.prompt.input.Focus(), true
-		case viewItemOverride:
-			return m.overwriteView(item.name), true
-		case viewItemDelete:
-			m.showDeleteViewTarget()
-			return nil, true
-		}
-		if name, ok := strings.CutPrefix(item.value, viewItemPrefix); ok {
-			for _, v := range m.viewsHere() {
-				if v.saved.Name == name {
-					return m.applyView(v), true
-				}
-			}
-		}
-		return nil, true
-	case pickDeleteViewTarget:
-		name, ok := strings.CutPrefix(item.value, viewItemPrefix)
-		if !ok {
-			return nil, true
-		}
-		m.picker = &picker{kind: pickDeleteView, title: tViewDeleteAsk.F(m.lang, termsafe.String(name)),
-			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: name}}}
-		return nil, true
-	case pickDeleteView:
-		if item.value == "" {
-			return nil, true // やめる
-		}
-		return m.deleteView(item.value), true
-	}
-	return nil, false
-}
-
-func (m *Model) showDeleteViewTarget() {
-	vs := m.viewsHere()
-	p := &picker{kind: pickDeleteViewTarget, title: tViewDeleteTitle.In(m.lang)}
-	for i, v := range vs {
-		p.items = append(p.items, pickerItem{label: viewTabName(i, v.saved.Name, 0), value: viewItemPrefix + v.saved.Name, hint: m.viewSummary(v)})
-	}
-	if len(p.items) == 0 {
-		m.status = tViewsNone.F(m.lang, m.actionKey("views"))
-		return
-	}
-	m.picker = p
-}
-
 // --- saving, overwriting, deleting ---
 
 type viewSaveKind int
@@ -849,7 +703,7 @@ const (
 	viewSaveNew viewSaveKind = iota
 	viewSaveOverwrite
 	viewSaveDelete
-	viewSaveRename // (verbs: viewwindow.go)
+	viewSaveRename
 )
 
 type viewSavedMsg struct {
@@ -1028,16 +882,8 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 	return m.loadViews(viewsJustLoad, 0)
 }
 
-// --- the tabs ---
-
-// viewTabsShown reports whether the tabs' line is drawn under the header: the project open
-// has views and neither search words nor a saved search are shown.
-func (m *Model) viewTabsShown() bool {
-	return !m.verbs() && len(m.viewsHere()) > 0 && m.search.query == "" && m.list.saved == nil
-}
-
-// headView is the view shown, for the header of verbs, which has no tabs (board 3-2): its
-// digit and name, with * once something else than it is shown ("": none).
+// headView is the view shown, for the header (board 3-2): its digit and name, with * once
+// something else than it is shown ("": none).
 func (m *Model) headView() string {
 	i, changed := m.activeView()
 	if i < 0 || m.search.query != "" {
@@ -1050,73 +896,5 @@ func (m *Model) headView() string {
 	return s
 }
 
-// headerHeight is the lines above the panes: the header, and the tabs when shown.
-func (m *Model) headerHeight() int {
-	if m.viewTabsShown() {
-		return 2
-	}
-	return 1
-}
-
-// renderViewTabs draws the tabs' line (design.md 3.1): "  [1 担当者別*]  2 期限切れ  ` ビュー".
-// Names are cut to 12 columns; when the tabs still do not fit, those around the active
-// one are shown with ‹ › at the ends, and the hint on the right is left out.
-func (m *Model) renderViewTabs() string {
-	if !m.viewTabsShown() {
-		return ""
-	}
-	vs := m.viewsHere()
-	active, dirty := m.activeView()
-	tabs := make([]string, len(vs))
-	for i, v := range vs {
-		s := viewTabName(i, v.saved.Name, 12)
-		if i == active {
-			if dirty {
-				s += "*"
-			}
-			tabs[i] = m.st.selected.Render("[" + s + "]")
-		} else {
-			tabs[i] = " " + s + " "
-		}
-	}
-	width := func(lo, hi int) int { // tabs lo..hi with their gaps and marks
-		w := 1
-		for i := lo; i <= hi; i++ {
-			w += ansi.StringWidth(tabs[i]) + 1
-		}
-		if lo > 0 {
-			w += 2
-		}
-		if hi < len(tabs)-1 {
-			w += 2
-		}
-		return w
-	}
-	hint := m.st.dim.Render(m.actionKey("views") + " " + tViewsTabHint.In(m.lang))
-	lo, hi := 0, len(tabs)-1
-	if width(lo, hi)+ansi.StringWidth(hint)+1 <= m.width {
-		line := " " + strings.Join(tabs, " ")
-		return line + strings.Repeat(" ", max(1, m.width-ansi.StringWidth(line)-ansi.StringWidth(hint))) + hint
-	}
-	if width(lo, hi) > m.width {
-		lo, hi = max(0, active), max(0, active)
-		for grown := true; grown; {
-			grown = false
-			if hi+1 < len(tabs) && width(lo, hi+1) <= m.width {
-				hi, grown = hi+1, true
-			}
-			if lo > 0 && width(lo-1, hi) <= m.width {
-				lo, grown = lo-1, true
-			}
-		}
-	}
-	line := " "
-	if lo > 0 {
-		line += "‹ "
-	}
-	line += strings.Join(tabs[lo:hi+1], " ")
-	if hi < len(tabs)-1 {
-		line += " ›"
-	}
-	return ansi.Truncate(line, m.width, "")
-}
+// headerHeight is the lines above the panes: the header.
+const headerHeight = 1

@@ -630,7 +630,7 @@ func (m *Model) cardFieldsBox(r windowRect) string {
 	if !r.alone {
 		y = max(0, min(r.y, m.bodyHeight()-len(all)-2)) // (as layWindow puts it)
 	}
-	p.area = pickerArea{top: m.headerHeight() + y + 1, left: r.x + 2, right: r.x + r.w - 3, rows: rows}
+	p.area = pickerArea{top: headerHeight + y + 1, left: r.x + 2, right: r.x + r.w - 3, rows: rows}
 	return box
 }
 

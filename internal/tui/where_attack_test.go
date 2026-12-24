@@ -39,9 +39,11 @@ func whereAttackHarness(t *testing.T, lang i18n.Lang, vs ...readmodel.SavedView)
 	return h, f
 }
 
+// hasBadge says whether the header of the screen s says where its tasks are.
 func hasBadge(s string) bool {
-	return strings.Contains(s, "ローカルだけ]") || strings.Contains(s, "Asana だけ]") ||
-		strings.Contains(s, "Local only]") || strings.Contains(s, "Asana only]")
+	s = strings.Split(s, "\n")[0]
+	return strings.Contains(s, "ローカルだけ") || strings.Contains(s, "Asana だけ") ||
+		strings.Contains(s, "Local only") || strings.Contains(s, "Asana only")
 }
 
 func TestWhereAttackKeptOnLocalProjectAndBack(t *testing.T) {
@@ -66,7 +68,7 @@ func TestWhereAttackKeptOnLocalProjectAndBack(t *testing.T) {
 	if got := h.listedNames(); hasName(got, "⌂ 手元のメモ") {
 		t.Errorf("Asana only did not work after coming back: %v", got)
 	}
-	if s := h.screen(); !strings.Contains(s, "[Asana だけ]") {
+	if s := h.screen(); !hasBadge(s) {
 		t.Errorf("no badge after coming back:\n%s", s)
 	}
 }
@@ -113,10 +115,8 @@ func TestWhereAttackSavedSearch(t *testing.T) {
 		t.Errorf("g refused in a saved search: %q", h.m.status)
 	}
 	h.key("f")
-	for _, it := range h.m.picker.items {
-		if strings.HasPrefix(it.value, filterValueWhere) && !it.disabled {
-			t.Errorf("where choosable in a saved search: %+v", it)
-		}
+	if h.placeChoosable() {
+		t.Errorf("where choosable in a saved search:\n%s", h.screen())
 	}
 }
 
@@ -329,52 +329,50 @@ func TestWhereAttackViewMarks(t *testing.T) {
 	}
 }
 
-func TestWhereAttackPickerCursorAndHeaders(t *testing.T) {
+func TestWhereAttackWindowCursor(t *testing.T) {
 	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	for _, w := range []listWhere{whereAll, whereLocal, whereAsana} {
 		for st := range filterCount {
 			h.m.list.where, h.m.list.filter = w, st
 			h.key("f")
-			p := h.m.picker
-			if it := p.items[p.cursor]; it.header || it.disabled || it.value != filterValueStatus+string(rune('0'+int(st))) {
-				t.Fatalf("where=%v filter=%v: cursor on %+v", w, st, it)
+			rows := h.m.actRows()
+			if r := rows[h.m.act.cursor]; r.id != "status" {
+				t.Fatalf("where=%v filter=%v: cursor on %+v", w, st, r)
 			}
-			// moving over every row never stops on a heading
-			for range 2 * len(p.items) {
-				h.key("j")
-				if it := h.m.picker.items[h.m.picker.cursor]; it.header {
-					t.Fatalf("cursor on a heading %+v", it)
+			// moving over every row changes nothing, and stays on the rows
+			for _, k := range []string{"j", "k"} {
+				for range 2 * len(rows) {
+					h.key(k)
+					if c := h.m.act.cursor; c < 0 || c >= len(rows) {
+						t.Fatalf("%s: cursor %d of %d", k, c, len(rows))
+					}
 				}
 			}
-			for range 2 * len(p.items) {
-				h.key("k")
-				if it := h.m.picker.items[h.m.picker.cursor]; it.header {
-					t.Fatalf("cursor up on a heading %+v", it)
-				}
+			if h.m.list.where != w || h.m.list.filter != st {
+				t.Fatalf("where %v → %v, filter %v → %v", w, h.m.list.where, st, h.m.list.filter)
 			}
 			h.key("esc")
 		}
 	}
 }
 
-func TestWhereAttackPickerSearch(t *testing.T) {
+func TestWhereAttackWindowSearch(t *testing.T) {
 	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.Ja)
 	h.key("f")
 	h.key("/")
 	h.typeText("だけ")
-	p := h.m.picker
-	if p == nil {
-		t.Fatal("picker gone")
+	if h.m.act == nil {
+		t.Fatal("window gone")
 	}
-	_ = p
 	h.screen()
 	h.key("enter") // leave typing
 	h.key("j", "k", "enter")
 	// whatever it chose, nothing crashed and the list is consistent
 	h.screen()
 	// a query that matches nothing
+	h.m.act, h.m.picker = nil, nil
 	h.key("f")
 	h.key("/")
 	h.typeText("zzzzzz")
@@ -408,19 +406,15 @@ func TestWhereAttackEnglish(t *testing.T) {
 	t.Parallel()
 	h, _ := whereAttackHarness(t, i18n.En)
 	h.key("f")
-	var labels []string
-	for _, it := range h.m.picker.items {
-		labels = append(labels, it.label+"|"+it.hint)
-	}
-	s := strings.Join(labels, "\n")
-	for _, want := range []string{"Status", "Show tasks", "Asana and local", markLocal + " Local only", "Asana only"} {
+	s := h.flat()
+	for _, want := range []string{"Status", "Place", "Asana and " + markLocal + " local"} {
 		if !strings.Contains(s, want) {
-			t.Errorf("no %q in f's chooser:\n%s", want, s)
+			t.Errorf("no %q in f's window:\n%s", want, s)
 		}
 	}
 	h.key("esc")
 	h.chooseWhere(whereLocal)
-	if s := h.screen(); !strings.Contains(s, "["+markLocal+" Local only]") {
+	if s := h.screen(); !strings.Contains(strings.Split(s, "\n")[0], markLocal+" Local only") {
 		t.Errorf("no English badge:\n%s", s)
 	}
 	h.chooseFilter(filterCompleted)
@@ -432,14 +426,5 @@ func TestWhereAttackEnglish(t *testing.T) {
 	h.m.searchAsana()
 	if !strings.Contains(h.m.status, "Showing local tasks only (f to change)") {
 		t.Errorf("English g refusal: %q", h.m.status)
-	}
-	// on My Tasks: disabled, with the English why
-	h.m.search.query = ""
-	h.key("esc", "h", "g", "l")
-	h.key("f")
-	for _, it := range h.m.picker.items {
-		if strings.HasPrefix(it.value, filterValueWhere) && it.hint != "Projects and search only" {
-			t.Errorf("English why: %+v", it)
-		}
 	}
 }

@@ -303,7 +303,7 @@ func TestStartStatusLine(t *testing.T) {
 	t.Parallel()
 	st := viewsStore(t)
 	long := strings.Repeat("長", 40)
-	h := startHarness(t, st, StartAt{Project: long}, nil, false, map[string][]string{"complete": {"~"}})
+	h := startHarness(t, st, StartAt{Project: long}, nil, false, map[string][]string{"sidebar": {"\\"}, "hide_detail": {"\\"}})
 	s := h.m.status
 	if !strings.HasPrefix(s, "注意: ") || !strings.Contains(s, " · プロジェクト「") || strings.Contains(s, long) || !strings.Contains(s, "…") {
 		t.Errorf("status %q", s)

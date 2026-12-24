@@ -7,7 +7,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/settings"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/sync"
 	"github.com/amasok/asagao/internal/wire"
@@ -24,8 +23,22 @@ var testStores stdsync.Map // *app.UseCases → localStore
 
 // onStore is d over st: the use cases wire makes over it and, unless d has a Remote, one
 // that never connects and gives what is cached (the attachments downloaded before), as
-// cli gives the TUI offline.
+// cli gives the TUI offline. The user was told already that the keys changed
+// (keysnotice_test.go starts on newOnStore).
 func onStore(st localStore, d Deps) Deps {
+	if s, ok := st.(interface {
+		LayoutState(context.Context) (string, error)
+		SetLayoutState(context.Context, string) error
+	}); ok {
+		if v, err := s.LayoutState(context.Background()); err == nil && v == "" {
+			_ = s.SetLayoutState(context.Background(), `{"keys_notice":true}`)
+		}
+	}
+	return newOnStore(st, d)
+}
+
+// newOnStore is onStore for a user who was told nothing yet.
+func newOnStore(st localStore, d Deps) Deps {
 	d.App = wire.UseCases(st)
 	if d.Remote == nil {
 		d.Remote = app.NewRemote(app.RemoteConfig{
@@ -34,16 +47,6 @@ func onStore(st localStore, d Deps) Deps {
 		})
 	}
 	testStores.Store(d.App, st)
-	if d.Keymap == settings.KeymapVerbs { // (told already that the keys changed: keysnotice_test.go has its own start)
-		if s, ok := st.(interface {
-			LayoutState(context.Context) (string, error)
-			SetLayoutState(context.Context, string) error
-		}); ok {
-			if v, err := s.LayoutState(context.Background()); err == nil && v == "" {
-				_ = s.SetLayoutState(context.Background(), `{"keys_notice":true}`)
-			}
-		}
-	}
 	return d
 }
 

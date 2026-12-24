@@ -28,10 +28,6 @@ func (m *Model) scopeKey() string {
 		return "desk-progress"
 	} else if sc.kind == scopeDeskMissing {
 		return "desk-missing"
-	} else if sc.kind == scopeDeskAwaiting {
-		return "desk-awaiting"
-	} else if sc.kind == scopeDeskWaitingAgents {
-		return "desk-waiting-agents"
 	}
 	return "my"
 }

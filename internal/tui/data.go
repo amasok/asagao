@@ -61,10 +61,6 @@ func queryRows(ctx context.Context, l i18n.Lang, st *app.UseCases, sc scope, g g
 		return deskActivityRows(ctx, l, st)
 	case scopeDeskProgress, scopeDeskMissing:
 		return anchorRows(ctx, l, st, sc.kind == scopeDeskMissing, filter)
-	case scopeDeskAwaiting:
-		return awaitingRows(ctx, l, st)
-	case scopeDeskWaitingAgents:
-		return waitingAgentRows(ctx, l, st)
 	case scopeInbox:
 		return inboxRows(ctx, l, st, now, sc.notice)
 	case scopeRecent:

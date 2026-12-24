@@ -87,7 +87,7 @@ func TestDeskMilestoneSendConfirm(t *testing.T) {
 		{"milestone with subtasks", desk.SubtypeMilestone, []string{desk.SubtypeMilestone, ""}, "◆ マイルストーンのまま上げます。サブタスク 2 件（うちマイルストーン 1 件）も上げます。", false},
 		{"milestone alone", desk.SubtypeMilestone, nil, "◆ マイルストーンのまま上げます。", false},
 		{"task with a milestone", "", []string{desk.SubtypeMilestone}, "サブタスク 1 件（うちマイルストーン 1 件）も上げます。", true},
-		{"plain", "", []string{"", ""}, "サブタスク 2 件も上げます。", true},
+		{"plain", "", []string{"", ""}, "サブタスク 2", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st := fixtureStore(t)
@@ -100,12 +100,12 @@ func TestDeskMilestoneSendConfirm(t *testing.T) {
 			h := deskHarness(t, st, 160, 40)
 			h.openDeskProject("依頼 A 対応")
 			h.selectTaskNamed("設計の合意")
-			h.key("~")
+			h.key("m", "u")
 			h.choose("新居プロジェクト")
 			h.choose("手続き")
 			p := h.m.picker
-			if p == nil || len(p.body) < 2 || p.body[1] != c.want {
-				t.Fatalf("confirm body = %q", p.body)
+			if p == nil || !strings.Contains(h.pickerText(), c.want) {
+				t.Fatalf("confirm lacks %q:\n%s", c.want, h.pickerText())
 			}
 			if c.noMilestoneTip && strings.Contains(strings.Join(p.body, "\n"), "マイルストーンのまま") {
 				t.Errorf("a task's confirm says milestone: %q", p.body)
@@ -136,7 +136,7 @@ func TestDeskMilestoneCardName(t *testing.T) {
 	_, m := cardModel(t)
 	ms := &readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "設計の合意", Place: gid.PlaceDesk, ResourceSubtype: "milestone"}
 	name, spans := m.cardName(ms)
-	if !strings.HasPrefix(name, "☐ ⌂ ◆ 設計の合意") || strings.Count(name, "◆") != 1 {
+	if !strings.HasPrefix(name, "⌂ ◆ 設計の合意") || strings.Count(name, "◆") != 1 {
 		t.Errorf("name %q", name)
 	}
 	if len(spans) != 2 || spans[0].role != spanLocal || name[spans[0].start:spans[0].end] != markLocal ||
@@ -148,7 +148,7 @@ func TestDeskMilestoneCardName(t *testing.T) {
 		t.Errorf("border %q", box[0])
 	}
 	plain := &readmodel.TaskSummary{GID: "desk:0123456789abcdee", Name: "手元", Place: gid.PlaceDesk}
-	if name, spans := m.cardName(plain); !strings.HasPrefix(name, "☐ ⌂ 手元") || len(spans) != 1 || spans[0].role != spanLocal {
+	if name, spans := m.cardName(plain); !strings.HasPrefix(name, "⌂ 手元") || len(spans) != 1 || spans[0].role != spanLocal {
 		t.Errorf("local task %q %+v", name, spans)
 	}
 }

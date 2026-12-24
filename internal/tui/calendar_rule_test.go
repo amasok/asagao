@@ -21,9 +21,10 @@ func TestCalendarRuleReachesTheEdge(t *testing.T) {
 				continue
 			}
 			rules++
-			// the rule runs up to the space before the pane's right border
-			if !strings.HasSuffix(strings.TrimRight(line, " "), "─ │") && !strings.HasSuffix(strings.TrimRight(line, " "), "─│") {
-				t.Errorf("width %d: the rule stops short: %q", w, line)
+			// the rule closes the grid at the last column: one day less than a full week's
+			// remainder may stay free (seven columns of the same width)
+			if free := w - ansi.StringWidth(strings.TrimRight(line, " ")); free < 0 || free >= 7 {
+				t.Errorf("width %d: the rule stops %d short: %q", w, free, line)
 				break
 			}
 		}

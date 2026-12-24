@@ -106,7 +106,7 @@ func TestCreateTaskQuickAddAssigneeInMyTasks(t *testing.T) {
 	if d := created("頼む"); d.Assignee == nil || d.Assignee.GID != "u2" {
 		t.Errorf("assignee %+v", d.Assignee)
 	}
-	h.key("a")
+	h.key("esc", "a")
 	h.typeText("自分で")
 	h.key("enter")
 	if d := created("自分で"); d.Assignee == nil || d.Assignee.GID != "me" {
@@ -114,15 +114,22 @@ func TestCreateTaskQuickAddAssigneeInMyTasks(t *testing.T) {
 	}
 }
 
-// The subtask prompt (S) reads them too.
+// The subtask tab reads them too.
 func TestCreateSubtaskQuickAdd(t *testing.T) {
 	st := quickAddStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil)
-	h.key("S")
+	h.byName("add_subtask")
 	h.typeText("配送日を決める @me +3d #急ぎ")
 	h.key("enter")
-	got := h.m.selectedTask()
+	ops := h.ops()
+	if len(ops) == 0 || ops[0].Kind != store.OpCreateTask {
+		t.Fatalf("ops %+v (%s)", ops, h.m.status)
+	}
+	got, err := st.GetTask(context.Background(), ops[0].TaskGID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got == nil || got.Name != "配送日を決める" || got.DueOn != "2026-11-16" || got.ParentGID != "t1" ||
 		got.Assignee == nil || got.Assignee.GID != "me" || !slices.Equal(got.Tags, []string{"急ぎ"}) {
 		t.Fatalf("new subtask: %+v", got)

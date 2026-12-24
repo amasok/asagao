@@ -85,9 +85,8 @@ func TestUnsentAsksOfLongValues(t *testing.T) {
 	t.Parallel()
 	head := strings.Repeat("同じ前置きの文。", 200)
 	for _, size := range [][2]int{{160, 24}, {160, 30}, {90, 24}, {60, 24}, {60, 40}} {
-		for _, c := range [][2]string{{settings.KeymapVerbs, "a"}, {settings.KeymapVerbs, "d"}, {settings.KeymapClassic, "l"}, {settings.KeymapClassic, "s"}} {
-			key := c[1]
-			h, st, clk := waitingHand(t, c[0], size[0], size[1])
+		for _, key := range []string{"a", "d"} {
+			h, st, clk := waitingHand(t, settings.KeymapVerbs, size[0], size[1])
 			ctx := context.Background()
 			if err := st.UpdateTaskLocal(ctx, "speed", map[string]any{"notes": head + "こちらの末尾"}, boardNow); err != nil {
 				t.Fatal(err)
@@ -114,22 +113,19 @@ func TestUnsentAsksOfLongValues(t *testing.T) {
 			}
 			clk.at = clk.at.Add(time.Second)
 			h.key("y")
-			if op := opOf(t, st, "speed"); (key == "a" || key == "l") != (op != nil) || op != nil && op.State != outbox.StatePending {
+			if op := opOf(t, st, "speed"); (key == "a") != (op != nil) || op != nil && op.State != outbox.StatePending {
 				t.Errorf("%v %s: op left %v (%s)", size, key, op != nil, h.m.status)
 			}
 		}
 	}
 }
 
-// Whatever overwrites Asana or drops a change is asked first, in both sets of keys: another
-// key, the same one again too, leaves the question and does nothing.
+// Whatever overwrites Asana or drops a change is asked first: another key, the same one
+// again too, leaves the question and does nothing.
 func TestUnsentAsksFirst(t *testing.T) {
-	for _, c := range []struct{ keymap, task, key string }{
-		{settings.KeymapVerbs, "top", "a"}, {settings.KeymapVerbs, "top", "d"}, {settings.KeymapVerbs, "news", "d"}, {settings.KeymapVerbs, "form", "d"},
-		{settings.KeymapClassic, "top", "l"}, {settings.KeymapClassic, "top", "s"}, {settings.KeymapClassic, "top", "d"}, {settings.KeymapClassic, "form", "d"},
-	} {
-		t.Run(c.keymap+" "+c.task+" "+c.key, func(t *testing.T) {
-			h, st, clk := waitingHand(t, c.keymap, 160, 40)
+	for _, c := range []struct{ task, key string }{{"top", "a"}, {"top", "d"}, {"news", "d"}, {"form", "d"}} {
+		t.Run(c.task+" "+c.key, func(t *testing.T) {
+			h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)
 			h.onUnsent(c.task)
 			was := *opOf(t, st, c.task)
 			h.key(c.key)
@@ -149,7 +145,7 @@ func TestUnsentAsksFirst(t *testing.T) {
 			clk.at = clk.at.Add(time.Second)
 			h.key("y")
 			op := opOf(t, st, c.task)
-			if keep := c.key == "a" || c.key == "l"; keep != (op != nil) {
+			if keep := c.key == "a"; keep != (op != nil) {
 				t.Errorf("after y: %+v (%s)", op, h.m.status)
 			} else if keep && (op.State != outbox.StatePending || op.Base["due_on"] != "2026-12-25") {
 				t.Errorf("op = %+v", op)
@@ -164,11 +160,7 @@ func TestUnsentYesToAnOldValue(t *testing.T) {
 	inBothKeymaps(t, func(t *testing.T, keymap string) {
 		h, st, clk := waitingHand(t, keymap, 160, 40)
 		h.onUnsent("top")
-		key := "a"
-		if keymap == settings.KeymapClassic {
-			key = "l"
-		}
-		h.key(key)
+		h.key("a")
 		if err := st.MarkOpConflict(context.Background(), opOf(t, st, "top").ID, map[string]any{"due_on": "2026-12-28"}); err != nil {
 			t.Fatal(err)
 		}
@@ -346,7 +338,7 @@ func TestUnsentMarks(t *testing.T) {
 	}
 }
 
-// The keys of classic that verbs does not have say where they went, and do nothing.
+// The keys the tab had before v0.20.0 say where they went, and do nothing.
 func TestUnsentMovedKeys(t *testing.T) {
 	h, st, _ := waitingHand(t, settings.KeymapVerbs, 160, 40)
 	for _, c := range [][2]string{{"top", "l"}, {"top", "s"}, {"news", "R"}} {

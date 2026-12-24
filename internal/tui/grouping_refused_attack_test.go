@@ -12,7 +12,7 @@ func TestAttackGroupByChooserStaleRefusedWithFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
 		t.Fatalf("| should open the chooser, status %q", h.m.status)
 	}

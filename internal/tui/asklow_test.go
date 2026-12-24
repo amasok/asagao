@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/settings"
 )
 
 // A question about a change not sent is answered only when all of it can be read, in either
@@ -20,10 +19,7 @@ func TestUnsentQuestionOnLowTerminal(t *testing.T) {
 	inBothKeymaps(t, func(t *testing.T, keymap string) {
 		for _, size := range [][2]int{{160, 24}, {60, 14}, {50, 10}, {40, 8}, {30, 6}} {
 			for i := range 4 {
-				first, key := i%2 == 0, []string{"d", "l"}[i/2]
-				if keymap == settings.KeymapVerbs && key == "l" {
-					key = "d" // (it opens the choice there)
-				}
+				first, key := i%2 == 0, []string{"d", "a"}[i/2]
 				t.Run(fmt.Sprintf("%dx%d/%d", size[0], size[1], i), func(t *testing.T) {
 					t.Parallel()
 					h, st, c := waitingHand(t, keymap, 160, 40)
@@ -69,18 +65,4 @@ func TestUnsentQuestionOnLowTerminal(t *testing.T) {
 			}
 		}
 	})
-}
-
-// The other questions of classic are as they were: only the window is dropped.
-func TestClassicOtherQuestionsStayOnLowTerminal(t *testing.T) {
-	t.Parallel()
-	h := verbsHarness(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
-	h.key("*", "x")
-	if h.m.bulkAsk == nil {
-		t.Fatalf("not asked: %s", h.m.status)
-	}
-	h.send(tea.WindowSizeMsg{Width: 100, Height: 10})
-	if h.m.bulkAsk == nil || !strings.Contains(h.screen(), "(y/n)") {
-		t.Errorf("the question went (%s)\n%s", h.m.status, h.screen())
-	}
 }

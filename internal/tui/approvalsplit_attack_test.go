@@ -123,17 +123,23 @@ func TestAttackApprovePreviewAgeBoundary(t *testing.T) {
 	}
 }
 
-// After the approval under the cursor is discarded, the cursor lands on another one: one a
-// does not approve it. Likewise when the list is read again with it gone while armed.
+// After the approval under the cursor is discarded, the cursor lands on another one: an a
+// pressed at once does not approve it, drawn or not.
 func TestAttackArmedDoesNotCarryOver(t *testing.T) {
 	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.screen()
 	h.key("d", "y") // discards the first; the cursor is on the second
-	h.screen()
-	h.key("a")
-	if got := approvalState(t, st, tuiApvID2); got != approval.StateAwaiting {
-		t.Fatalf("one a approved the one the cursor landed on after a discard: %s", got)
+	if got := approvalState(t, st, tuiApvID); got != approval.StateDiscarded || h.m.cursorApprovalID() != tuiApvID2 {
+		t.Fatalf("the first is %s, the cursor on %s", got, h.m.cursorApprovalID())
+	}
+	for range 2 {
+		_, cmd := h.m.Update(keyMsg("a")) // (no time passes)
+		h.run(cmd)
+		if got := approvalState(t, st, tuiApvID2); got != approval.StateAwaiting {
+			t.Fatalf("one a approved the one the cursor landed on after a discard: %s", got)
+		}
+		h.screen()
 	}
 }
 

@@ -91,7 +91,7 @@ func (s *Server) addWatchTools(srv *mcp.Server) {
 type TakeAgentRequestInput struct {
 	ID     string `json:"id" jsonschema:"the request's id (req:...)"`
 	Again  bool   `json:"again,omitempty" jsonschema:"true: the text once more, of a request you took"`
-	Redact bool   `json:"redact,omitempty" jsonschema:"name the material's people by role, as get_task's"`
+	Redact bool   `json:"redact,omitempty" jsonschema:"name the material's people by role, as get_task's; names in the question and the turns so far stay"`
 }
 
 // TakeAgentRequestOutput is the request taken; Note says how to end it.

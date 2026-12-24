@@ -34,10 +34,8 @@ type ApprovalItem struct {
 	// Sealed: its call ended (one not sealed is still being written: not shown for approving).
 	Sealed bool `json:"-"`
 	// SentOps is how many of its entries were sent (a failed one shows "送った n/m", Issue
-	// #294 design-batch.md 7 章); RationaleHead the first line of its batch's reason, as
-	// the agent wrote it (only the TUI's list shows it, faint: never in a list's JSON).
-	SentOps       int    `json:"-"`
-	RationaleHead string `json:"-"`
+	// #294 design-batch.md 7 章).
+	SentOps int `json:"-"`
 	// What the TUI's list shows of it (Issue #326, board 6-1): the name Asana has of what
 	// its first entry changes (never one an agent's change awaiting approval gives it; ""
 	// when it is not cached), how many other things it changes, the project of the first and

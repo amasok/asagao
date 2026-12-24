@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,16 +14,14 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The project overview (O): the project's description, owner, dates, color, progress,
-// latest status and brief. It is read from the cache and refreshed from Asana when online;
-// e edits the fields in the editor (queued like any other change, offline too).
+// The project overview on the whole screen (drawn by overviewpane.go, whose followOverview
+// reads it and asks Asana), and the editor for the project's fields (queued like any other
+// change, offline too).
 
 type overviewLoadedMsg struct {
 	project  string
 	overview *readmodel.ProjectOverview
 	err      error
-	// fetchErr is why the refresh from Asana failed (the overview is the cached one).
-	fetchErr error
 }
 
 func (m *Model) openOverview() tea.Cmd {
@@ -37,45 +34,26 @@ func (m *Model) openOverview() tea.Cmd {
 	if m.overviewView.data != nil && m.overviewView.data.GID != project {
 		m.overviewView.data = nil
 	}
-	if m.verbs() { // (read and asked by followOverview, overviewpane.go)
-		return nil
-	}
-	return m.loadOverview(project, true)
+	return nil
 }
 
-// loadOverview shows the cached overview, then (if fetch and online) refreshes it from
-// Asana and shows it again.
-func (m *Model) loadOverview(project string, fetch bool) tea.Cmd {
-	st, syncer := m.deps.App, m.asana()
-	load := func() overviewLoadedMsg {
+// loadOverview reads the cached overview of project.
+func (m *Model) loadOverview(project string) tea.Cmd {
+	st := m.deps.App
+	return func() tea.Msg {
 		o, err := st.Query().ProjectOverview(m.ctx, project)
 		return overviewLoadedMsg{project: project, overview: o, err: err}
 	}
-	cached := func() tea.Msg { return load() }
-	if !fetch || syncer == nil {
-		return cached
-	}
-	return tea.Batch(cached, func() tea.Msg {
-		_ = syncer.FetchStatusUpdates(m.ctx, project)
-		err := syncer.FetchProjectOverview(m.ctx, project)
-		msg := load()
-		msg.fetchErr = err
-		return msg
-	})
 }
 
 func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.picker != nil { // the confirmation of B, over the overview
+	if m.picker != nil { // the confirmation of d, over the overview
 		return m.handlePickerKey(msg)
 	}
-	key := msg.String()
-	if m.verbs() && slices.Contains([]string{"O", "b", "B", "U", "W"}, key) { // (keys of classic)
-		return m, nil
-	}
-	switch key {
-	case "esc", "q", "O":
+	switch key := msg.String(); key {
+	case "esc", "q":
 		m.closeOverlay(overlayOverview)
-		if m.overviewView.back && m.verbs() && key != "q" {
+		if m.overviewView.back && key != "q" {
 			m.openOverlay(overlayGoals)
 		}
 	case "j", "down":
@@ -88,117 +66,15 @@ func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		d, _ := pageDelta(key, 10, m.overlayHeight())
 		m.overviewView.offset = max(0, m.overviewView.offset+d)
 	case "?":
-		if m.verbs() {
-			m.openHelp()
-		}
+		m.openHelp()
 	case "e":
-		if m.verbs() {
-			return m, m.openWriteProject()
-		}
-		return m, m.editProject()
+		return m, m.openWriteProject()
 	case "d":
-		if m.verbs() && m.gate("overview") == "" {
+		if m.gate("overview") == "" {
 			return m, m.confirmDeleteBrief()
 		}
-	case "b":
-		return m, m.editBrief()
-	case "B":
-		return m, m.confirmDeleteBrief()
-	case "U":
-		m.closeOverlay(overlayOverview)
-		return m, m.openStatuses()
-	case "W":
-		m.closeOverlay(overlayOverview)
-		return m, m.writeStatus()
 	}
 	return m, nil
-}
-
-func (m *Model) renderOverview(w, h int) string {
-	if m.verbs() {
-		return m.renderOverviewScreen(w, h)
-	}
-	o := m.overviewView.data
-	l := m.lang
-	help := tOverviewKeys.In(l)
-	if o != nil && o.BriefState != readmodel.BriefUnavailable { // Asana gives the brief
-		help = tOverviewKeysBrief.In(l)
-	}
-	lines := []string{m.st.dim.Render(help), ""}
-	if o == nil {
-		lines = append(lines, m.st.dim.Render(tLoading.In(l)))
-		return m.pane(tOverviewTitle.F(l, m.currentScope().name), lines, w, h, true)
-	}
-	field := func(label i18n.Text, v string) {
-		if v != "" {
-			lines = append(lines, m.st.dim.Render(label.In(l)+": ")+v)
-		}
-	}
-	if o.Favorite {
-		field(tOverviewFavorite, "★")
-	}
-	field(tLabelTeam, o.TeamName)
-	if o.Owner != nil {
-		field(tLabelOwner, o.Owner.Name)
-	} else {
-		field(tLabelOwner, m.st.dim.Render(tOverviewNone.In(l)))
-	}
-	if o.StartOn != "" || o.DueOn != "" {
-		field(tLabelPeriod, strings.TrimSpace(tSpan.F(l, o.StartOn, o.DueOn)))
-	}
-	field(tOverviewColor, o.Color)
-	if o.Counts != nil {
-		field(tLabelProgress, progressBar(l, o.Counts, max(10, min(30, w-30))))
-	} else if o.FetchedAt == "" {
-		field(tLabelProgress, m.st.dim.Render(tFetchOnline.In(l)))
-	}
-	if o.Status != nil {
-		field(tLabelLatestStatus, m.statusBadge(o.Status.StatusType)+" "+o.Status.Title+"  "+
-			m.st.dim.Render(o.Status.Author+"  "+commentTime(l, o.Status.CreatedAt, m.deps.Now())))
-	}
-	if o.Pending {
-		lines = append(lines, m.st.today.Render(tOverviewPending.In(l)))
-	}
-	lines = append(lines, "", m.st.headerScope.Render(tLabelNotes.In(l)))
-	if notes := m.markdown(textMarkdown(o.HTMLNotes, o.Notes), max(10, w-6)); notes != "" {
-		lines = append(lines, strings.Split(notes, "\n")...)
-	} else {
-		lines = append(lines, m.st.dim.Render(tOverviewNoNotes.In(l)))
-	}
-	switch {
-	case o.Brief != nil:
-		title := tOverviewBrief.In(l)
-		if o.Brief.Title != "" {
-			title = tOverviewBriefNamed.F(l, o.Brief.Title)
-		}
-		lines = append(lines, "", m.st.headerScope.Render(title))
-		if o.BriefPending {
-			lines = append(lines, m.st.today.Render(tOverviewBriefPending.In(l)))
-		}
-		lines = append(lines, strings.Split(m.markdown(textMarkdown(o.Brief.HTMLText, o.Brief.Text), max(10, w-6)), "\n")...)
-	case o.BriefPending: // deleted here, not sent yet
-		lines = append(lines, "", m.st.headerScope.Render(tOverviewBrief.In(l)), m.st.today.Render(tOverviewBriefDeleting.In(l)))
-	case o.BriefState == readmodel.BriefNone:
-		lines = append(lines, "", m.st.headerScope.Render(tOverviewBrief.In(l)), m.st.dim.Render(tOverviewNoBrief.In(l)))
-	}
-	m.overviewView.offset = clamp(m.overviewView.offset, 0, max(0, len(lines)-overlayRows(h)))
-	return m.pane(tOverviewTitle.F(l, o.Name), lines[m.overviewView.offset:], w, h, true)
-}
-
-// progressBar is "■■■□□□ 12 / 30 件完了（40%）" (and the milestones, if any), in l.
-func progressBar(l i18n.Lang, c *readmodel.TaskCounts, width int) string {
-	done := 0
-	if c.Tasks > 0 {
-		done = c.CompletedTasks * width / c.Tasks
-	}
-	s := strings.Repeat("■", done) + strings.Repeat("□", width-done) + tProgressTasks.F(l, c.CompletedTasks, c.Tasks)
-	if c.Tasks > 0 {
-		s += tProgressPercent.F(l, c.CompletedTasks*100/c.Tasks)
-	}
-	if c.Milestones > 0 {
-		s += tProgressMilestones.F(l, c.CompletedMilestones, c.Milestones)
-	}
-	return s
 }
 
 // --- editing the project in the editor ---
@@ -323,17 +199,17 @@ func (m *Model) editProject() tea.Cmd {
 
 func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	doc, err := parseProjectDoc(string(data))
 	if err != nil {
-		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
+		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
 		return nil
 	}
 	in := doc.input(msg.original)
@@ -351,7 +227,7 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 		}
 		if err != nil {
 			err = fieldMessage(l, err)
-			return projectEditedMsg{project: gid, err: i18n.Errorf(tProjectEditKept, err, path)}
+			return projectEditedMsg{project: gid, err: &leftError{i18n.Errorf(tProjectEditKept, err, path)}}
 		}
 		os.Remove(path)
 		return projectEditedMsg{project: gid, status: tProjectChanged.In(l)}
@@ -380,9 +256,6 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.overviewView.data = msg.overview
-		if msg.fetchErr != nil && m.showing(overlayOverview) {
-			m.status = tProjectCachedPart.F(m.lang, i18n.Message(m.lang, msg.fetchErr))
-		}
 		return nil, true
 	case projectEditReadyMsg:
 		if msg.err != nil {
@@ -396,11 +269,11 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyProjectEdit(msg), true
 	case projectEditedMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.sayErr(tWriteError.F(m.lang, i18n.Message(m.lang, msg.err)), msg.err)
 			return nil, true
 		}
 		m.status = msg.status
-		return tea.Batch(m.afterWrite(), m.loadOverview(msg.project, false)), true
+		return tea.Batch(m.afterWrite(), m.loadOverview(msg.project)), true
 	case teamChoiceMsg:
 		if msg.err != nil {
 			m.status = msg.err.Error()

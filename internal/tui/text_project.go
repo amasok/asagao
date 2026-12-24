@@ -49,27 +49,13 @@ var (
 	tMembersFailed      = i18n.New("メンバーを変更できませんでした: %w", "Could not change the members: %w")
 )
 
-// The overview of a project and its editing (project_overview.go). The keys' lines fit 76
-// columns in English (an 80-column screen's pane).
+// The overview of a project and its editing (project_overview.go).
 var (
-	tOverviewKeys          = i18n.New("j/k スクロール  e 編集（エディタ）  U ステータス更新  W ステータスを書く  esc 閉じる", "j/k scroll  e edit (editor)  U statuses  W write a status  esc close")
-	tOverviewKeysBrief     = i18n.New("j/k スクロール  e 編集（エディタ）  b ブリーフを書く  B ブリーフを削除  U ステータス更新  W ステータスを書く  esc 閉じる", "j/k scroll  e edit  b brief  B delete brief  U statuses  W post  esc close")
-	tOverviewTitle         = i18n.New("プロジェクトの概要（%s）", "Project overview (%s)")
-	tOverviewFavorite      = i18n.New("お気に入り", "Favorite")
-	tOverviewNone          = i18n.New("（なし）", "(none)")
-	tOverviewColor         = i18n.New("色", "Color")
 	tOverviewPending       = i18n.New("（変更は未送信です）", "(changes not sent yet)")
-	tOverviewNoNotes       = i18n.New("（説明はありません。e で書けます）", "(no notes; e writes them)")
 	tOverviewBrief         = i18n.New("ブリーフ", "Brief")
-	tOverviewBriefNamed    = i18n.New("ブリーフ「%s」", "Brief \"%s\"")
 	tOverviewBriefPending  = i18n.New("（ブリーフの変更は未送信です）", "(brief changes not sent yet)")
 	tOverviewBriefDeleting = i18n.New("（ブリーフの削除は未送信です）", "(brief deletion not sent yet)")
-	tOverviewNoBrief       = i18n.New("（ブリーフはありません。b で書けます）", "(no brief; b writes one)")
-	// tProgressTasks follows the bar: "■■□□ 12 / 30 件完了（40%）  マイルストーン 1 / 2".
-	tProgressTasks      = i18n.New(" %d / %d 件完了", " %d / %d done")
-	tProgressPercent    = i18n.New("（%d%%）", " (%d%%)")
-	tProgressMilestones = i18n.New("  マイルストーン %d / %d", "  milestones %d / %d")
-	tProjectHelp        = i18n.New(`# asagao: プロジェクトの設定です。保存してエディタを閉じると変更します（オフラインでも積み、同期で送ります）。
+	tProjectHelp           = i18n.New(`# asagao: プロジェクトの設定です。保存してエディタを閉じると変更します（オフラインでも積み、同期で送ります）。
 # owner: me・ユーザー名・none（外す）
 # start_on / due_on: 2026-12-01・today・+3d（空欄で外す。開始日には期日が必要）
 # color: dark-… / light-…（pink green blue red teal brown orange purple warm-gray）・none
@@ -104,14 +90,8 @@ var (
 	tPortfolioArchived = i18n.New("（アーカイブ済み）", " (archived)")
 	tGoalsLoading      = i18n.New("ゴール・ポートフォリオ", "Goals and portfolios")
 	tGoalsBack         = i18n.New("esc 戻る", "esc back")
-	tPortfoliosTitle   = i18n.New("ポートフォリオ（自分がオーナーのもの）", "Portfolios (owned by me)")
-	tPortfoliosKeys    = i18n.New("j/k 選ぶ  enter 開く  r 取り直す  esc 閉じる", "j/k choose  enter open  r reload  esc close")
-	tPortfoliosKeysTab = i18n.New("j/k 選ぶ  enter 開く  tab ゴール  r 取り直す  esc 閉じる", "j/k choose  enter open  tab goals  r reload  esc close")
 	tPortfoliosNone    = i18n.New("（ポートフォリオはありません。Asana の API では自分がオーナーのものだけが見えます）", "(no portfolios: Asana's API shows only those you own)")
 	tGoalsTitle        = i18n.New("ゴール", "Goals")
-	tGoalsTitleCurrent = i18n.New("ゴール（今日を含む期間）", "Goals (current periods)")
-	tGoalsKeys         = i18n.New("j/k 選ぶ  enter 開く  c 今の期間だけ / すべて  r 取り直す  esc 閉じる", "j/k choose  enter open  c current / all  r reload  esc close")
-	tGoalsKeysTab      = i18n.New("j/k 選ぶ  enter 開く  c 今の期間だけ / すべて  tab ポートフォリオ  r 取り直す  esc 閉じる", "j/k choose  enter open  c current / all  tab portfolios  r reload  esc close")
 	tGoalsNone         = i18n.New("（ゴールはありません）", "(no goals)")
 	tKindSubgoal       = i18n.New("サブゴール", "Subgoal")
 	tKindProject       = i18n.New("プロジェクト", "Project")
@@ -126,9 +106,7 @@ var (
 	tDeskNotSent    = i18n.New("Asana には送りません", "not sent to Asana")
 	tAnchorProgress = i18n.New("進み具合", "Progress")
 	// the local conversations awaiting the user's reply (awaiting.go, Issue #282)
-	tAwaitingScope     = i18n.New("返事待ち", "Awaiting reply")
 	tAwaitingNone      = i18n.New("返事待ちはありません", "Nothing awaits your reply")
-	tAwaitingHead      = i18n.New("? 返事待ち — %s で返事", "? Awaiting reply — %s to reply")
 	tAwaitingThread    = i18n.New("会話", "thread")
 	tAnchorMissing     = i18n.New("置き場所が見つからない", "Not found")
 	tAnchorMissingMark = i18n.New("(見つかりません)", "(not found)")
@@ -136,12 +114,8 @@ var (
 		"<!-- asagao: write a comment of the local thread in Markdown and save it (not sent to Asana). Close it empty to cancel. -->")
 	tAnchorThreadMark   = i18n.New("%s 会話 %d", "%s thread %d")
 	tAnchorBarThread    = i18n.New("会話 %d", "thread %d")
-	tAnchorSubtasks     = i18n.New("ローカルのサブタスク", "Local subtasks")
-	tAnchorThread       = i18n.New("ローカルの会話", "Local thread")
-	tAnchorTitle        = i18n.New("%s に付けたローカルのもの", "Local on %s")
 	tAnchorSubtasksHead = i18n.New("ローカルのサブタスク %s", "Local subtasks %s")
 	tAnchorNoSubtasks   = i18n.New("  （まだありません。a で足します）", "  (none yet; a adds one)")
-	tAnchorThreadHead   = i18n.NewN("会話 %d 件", "Thread: %d comment", "Thread: %d comments")
 	tAnchorNoThread     = i18n.New("  （まだありません。c で書きます）", "  (none yet; c writes one)")
 	tAnchorMore         = i18n.New(" … 続きがあります（enter で全文）", " ... more (enter: all of it)")
 	tAnchorCommentIs    = i18n.New("この発言は %s", "This comment: %s")
@@ -169,9 +143,6 @@ var (
 	tAnchorDeleteAsk    = i18n.New("消しますか？", "Delete it?")
 	tAnchorDelete       = i18n.New("消す", "Delete")
 	tAnchorDetached     = i18n.NewN("（カスタムフィールドの値 %d 件は詳細の「外れたフィールド」に残ります）", " (%d custom field value stays in the detail's \"Fields it no longer has\")", " (%d custom field values stay in the detail's \"Fields it no longer has\")")
-	tAnchorNoLocal      = i18n.New("動かせるローカルのプロジェクトがありません", "No local project to move it to")
-	tAnchorMoveTitle    = i18n.New("「%s」をローカルのプロジェクトに動かす", "Move \"%s\" to a local project")
-	tAnchorMoved        = i18n.New("ローカルのプロジェクトに動かしました: %s%s", "Moved to a local project: %s%s")
 	// tAnchorDeleted's second argument is where it can be put back (⌂ ローカルの動き).
 	tAnchorDeleted      = i18n.New("消しました: %s（「%s」から戻せます）", "Deleted: %s (it can be put back from \"%s\")")
 	tAnchorDeletedAll   = i18n.New("消しました: %s のローカルのサブタスクと会話（「%s」からまとめて戻せます）", "Deleted the local subtasks and thread of %s (they can be put back from \"%s\")")

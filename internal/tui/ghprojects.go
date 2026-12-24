@@ -99,24 +99,6 @@ func (m *Model) githubFreshness() (string, bool) {
 	return text, ok
 }
 
-// githubHeading is the heading of GitHub's Projects in the sidebar: 「◇ GitHub」 and, at
-// the right, when they were fetched.
-func (m *Model) githubHeading(w int) string {
-	title := markGitHub + " GitHub"
-	right, ok := m.githubFreshness()
-	room := w - ansi.StringWidth(title) - 1
-	if room < 4 || right == "" {
-		return m.st.githubHead.Render(ansi.Truncate(title, max(1, w), "…"))
-	}
-	right = ansi.Truncate(right, room, "…")
-	style := m.st.dim
-	if !ok {
-		style = m.st.errorText
-	}
-	gap := max(1, w-ansi.StringWidth(title)-ansi.StringWidth(right))
-	return m.st.githubHead.Render(title) + strings.Repeat(" ", gap) + style.Render(right)
-}
-
 // githubMissingShort is why a Project is not fetched, in a few words of l (the sidebar).
 func githubMissingShort(l i18n.Lang, missing string) string {
 	switch missing {
@@ -145,49 +127,6 @@ func githubMissingGuide(l i18n.Lang, missing string) string {
 
 // githubUnfetched reports whether the Project of s could not be read (no items to list).
 func githubUnfetched(s scope) bool { return s.gh != nil && (s.project == "" || s.gh.Missing != "") }
-
-// githubScopeLine is a GitHub Project's line in the sidebar: 「◇ owner/number title」 and, at
-// the right, its open items, or why it is not fetched. A closed Project's name is faint.
-func (m *Model) githubScopeLine(s scope, w int, selected bool) string {
-	const indent = "  "
-	mark := markGitHub + " "
-	name := oneline.String(s.gh.Spec)
-	if s.name != "" && s.name != s.gh.Spec {
-		name += " " + s.name
-	}
-	right := ""
-	switch {
-	case githubUnfetched(s):
-		right = githubMissingShort(m.lang, s.gh.Missing)
-	case s.open > 0:
-		right = fmt.Sprint(s.open)
-	}
-	gap := 0
-	if right != "" {
-		gap = 1
-	}
-	nameW := max(1, w-ansi.StringWidth(indent+mark)-ansi.StringWidth(right)-gap)
-	name = padRight(ansi.Truncate(name, nameW, "…"), nameW)
-	if selected {
-		plain := indent + mark + name
-		if right != "" {
-			plain += " " + right
-		}
-		return m.highlight(plain, w, true, m.focus == paneSidebar)
-	}
-	if s.gh.Closed {
-		name = m.st.dim.Render(name)
-	}
-	line := indent + m.st.githubText.Render(markGitHub) + " " + name
-	switch {
-	case right == "":
-	case githubUnfetched(s):
-		line += " " + m.st.errorText.Render(right)
-	default:
-		line += " " + right
-	}
-	return line
-}
 
 // githubPaneTitle is the list's title in a GitHub Project: 「◇ owner/number title · Status
 // で分ける」("" elsewhere).
@@ -469,9 +408,9 @@ func (m *Model) githubHides(a action, hasMarked bool) bool {
 	return false
 }
 
-// githubHiddenKey is what is said when key (a shortcut, or a key of the menu) is that of
-// an action hidden on GitHub's things ("" when it is not).
-func (m *Model) githubHiddenKey(key string, menu bool) string {
+// githubHiddenKey is what is said when key is the shortcut of an action hidden on GitHub's
+// things ("" when it is not).
+func (m *Model) githubHiddenKey(key string) string {
 	if len(m.scopes) == 0 {
 		return ""
 	}
@@ -484,11 +423,7 @@ func (m *Model) githubHiddenKey(key string, menu bool) string {
 		if a.ctx&ctx == 0 || !m.githubHides(a, hasMarked) {
 			continue
 		}
-		keys := a.shortcut
-		if menu {
-			keys = []string{a.key}
-		}
-		if slices.Contains(keys, key) {
+		if slices.Contains(a.shortcut, key) {
 			if a.id == "tag_filter" || a.id == "field_filter" {
 				return tGitHubFiltersRefused.In(m.lang)
 			}
@@ -621,11 +556,11 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 	m.detail.ghAsked[id] = now
 	m.detail.ghFetching = id
 	remote := m.deps.Remote
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 		defer cancel()
 		return githubItemFetchedMsg{id: id, err: remote.Details(ctx, id)}
-	}
+	})
 }
 
 // updateGitHub handles the messages of this file.
@@ -708,10 +643,8 @@ func (m *Model) renderGitHubItem(x *detailDraw, d *readmodel.TaskDetail) {
 		m.renderVerbTalk(x, d)
 	case tab == tabPulls:
 		m.renderGitHubPulls(x, d)
-	case m.verbs():
-		m.renderVerbGitHubFields(x, d)
 	default:
-		m.renderGitHubFields(x, d)
+		m.renderVerbGitHubFields(x, d)
 	}
 }
 
@@ -743,17 +676,6 @@ func (m *Model) githubRights(d *readmodel.TaskDetail) string {
 		s += tGitHubCanTalk.F(m.lang, m.actionKey("comment"))
 	}
 	return s
-}
-
-func (m *Model) githubAuthor(g *readmodel.GitHubItem) string {
-	if g.Author == "" {
-		return ""
-	}
-	who := tGitHubAuthor.F(m.lang, oneline.String(g.Author))
-	if g.External {
-		who = m.outsider() + who
-	}
-	return who
 }
 
 // renderGitHubPulls draws the pull request the item is, or those linked to it.
@@ -867,99 +789,4 @@ func (m *Model) renderVerbGitHubFields(x *detailDraw, d *readmodel.TaskDetail) {
 		x.line(m.st.dim.Render(fresh))
 	}
 	x.line(m.st.dim.Render(strings.TrimSpace(m.githubRights(d))))
-}
-
-// renderGitHubFields draws 項目 in classic.
-func (m *Model) renderGitHubFields(x *detailDraw, d *readmodel.TaskDetail) {
-	g, w := d.GitHub, x.w
-	lang := m.lang
-	canUpdate := githubCanUpdate(d)
-	b, line := &x.b, x.line
-	if len(m.detail.stack) > 1 {
-		line(m.st.dim.Render(tGitHubBack.In(lang)))
-	}
-	line(m.st.githubHead.Render(tGitHubItem.F(lang, markGitHub)) + m.st.dim.Render(m.githubRights(d)))
-	title := oneline.String(d.Name)
-	if d.Completed {
-		title = markDone + " " + title
-	}
-	b.WriteString(lipgloss.NewStyle().Width(w).Bold(true).Render(title) + "\n")
-
-	var heads []string
-	if g.Type == ghmodel.ItemDraft {
-		heads = append(heads, githubKind(lang, g))
-	} else {
-		heads = append(heads, githubKind(lang, g)+" "+oneline.String(fmt.Sprintf("%s#%d", g.Repo, g.Number)))
-		if s := pullreq.StateLabel(lang, g.State); s != "" {
-			heads = append(heads, s)
-		}
-	}
-	if s := m.githubAuthor(g); s != "" {
-		heads = append(heads, s)
-	}
-	line(strings.Join(heads, " · "))
-	line(m.st.dim.Render(oneline.String(d.PermalinkURL)))
-	b.WriteString("\n")
-
-	const labelW = 12
-	indent := "" // room for the cursor (▸) of the fields that can be changed
-	if canUpdate {
-		indent = " "
-	}
-	field := func(label, value string) {
-		if value == "" {
-			return
-		}
-		label = padRight(ansi.Truncate(oneline.String(label), labelW, "…"), labelW)
-		line(indent + m.st.label.Render(label) + " " + value)
-	}
-	project := oneline.String(g.Project.Spec)
-	if g.Project.Title != "" {
-		project += " " + oneline.String(g.Project.Title)
-	}
-	field("Project", project)
-	var who []string
-	for _, a := range g.Assignees {
-		who = append(who, "@"+oneline.String(a))
-	}
-	field(tGitHubAssignees.In(lang), strings.Join(who, " · "))
-	var labels []string
-	for _, l := range g.Labels {
-		labels = append(labels, oneline.String(l))
-	}
-	field(tGitHubLabels.In(lang), strings.Join(labels, " · "))
-	// The project's fields: one without a value too while it can be changed (—), the cursor
-	// on them; ↑ a change not sent to GitHub yet.
-	pending := m.githubPendingFields(d.GID)
-	for i, f := range g.Fields {
-		value := githubFieldValue(lang, f)
-		if value == "" {
-			if !canUpdate {
-				continue
-			}
-			value = m.st.dim.Render("—")
-		}
-		if pending[f.ID] {
-			value += " " + markPending
-		}
-		label := padRight(ansi.Truncate(oneline.String(f.Name), labelW, "…"), labelW)
-		text := m.st.label.Render(label) + " " + value
-		if !canUpdate || f.ID == "" {
-			line(indent + text)
-			continue
-		}
-		if x.item(itemGitHubField, i) {
-			x.row(true, "▸"+text)
-		} else {
-			line(indent + text)
-		}
-	}
-
-	fresh, ok := m.githubDetailFreshness(d)
-	right := m.st.dim.Render(fresh)
-	if !ok {
-		right = m.st.errorText.Render(fresh)
-	}
-	b.WriteString("\n" + spread(m.st.sectionHeader.Render(tGitHubBody.In(lang)), right, w) + "\n")
-	m.githubBody(x, d, 2)
 }

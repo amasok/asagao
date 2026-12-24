@@ -112,8 +112,7 @@ func (h *harness) wantStatus(want string) {
 	}
 }
 
-// Opening the changes does not mark them seen in verbs: x does, down from the cursor. In
-// classic opening does, as before.
+// Opening the changes does not mark them seen: x does, down from the cursor.
 func TestActivitySeenOnlyWithX(t *testing.T) {
 	t.Parallel()
 	h := activityOver(t, settings.KeymapVerbs, 160, 40)
@@ -142,14 +141,6 @@ func TestActivitySeenOnlyWithX(t *testing.T) {
 	h.wantStatus("もう見たことにしてあります")
 	if n := h.m.deskUnread(); n != 4 {
 		t.Errorf("an older one brought it to %d", n)
-	}
-
-	c := activityOver(t, settings.KeymapClassic, 160, 40)
-	if n := c.m.deskUnread(); n != 0 {
-		t.Errorf("classic: %d unseen after opening", n)
-	}
-	if s := c.screen(); strings.Contains(s, "変わったところ") || strings.Contains(s, "▾ 今日") {
-		t.Errorf("classic is drawn as verbs:\n%s", s)
 	}
 }
 

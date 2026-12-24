@@ -36,18 +36,3 @@ func TestDocSectionBoundariesAttack(t *testing.T) {
 		t.Errorf("last section is empty: %q", got)
 	}
 }
-
-// spaceMenuProblems on a small document: an escaped pipe in a key cell (`\|`), keys
-// joined with " / ", and a table row with a link or a code span in later columns must
-// not make a correct table fail, and a wrong one must.
-func TestSpaceMenuProblemsRowShapesAttack(t *testing.T) {
-	var sb strings.Builder
-	sb.WriteString("### M\n\n")
-	for _, g := range groupOrder {
-		sb.WriteString("#### " + groupTitle(0, g) + "\n\n| Key | Meaning |\n|---|---|\n")
-	}
-	// no key rows at all: every group with actions must be reported
-	if got := spaceMenuProblems(sb.String(), "### M", 0); len(got) == 0 {
-		t.Error("tables with no rows passed")
-	}
-}

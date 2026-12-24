@@ -126,6 +126,9 @@ func (h *harness) run(cmd tea.Cmd) {
 
 func (h *harness) key(keys ...string) {
 	for _, k := range keys {
+		if h.m.deps.Now().Equal(testNow) { // (a clock that stands still: a question asked can be answered)
+			h.settle()
+		}
 		var msg tea.KeyPressMsg
 		switch k {
 		case "tab":
@@ -168,7 +171,7 @@ func TestMyTasksGroupedByDue(t *testing.T) {
 	if h.selected() != "t2" {
 		t.Fatalf("first task should be selected, got %q", h.selected())
 	}
-	if !strings.Contains(s, "詳細") || !strings.Contains(s, "2026/11/10(火)") {
+	if !strings.Contains(s, "詳細") || !strings.Contains(s, "11/10 (火)") {
 		t.Errorf("detail pane not rendered:\n%s", s)
 	}
 }
@@ -193,16 +196,15 @@ func TestNavigation(t *testing.T) {
 	}
 
 	// Switch to the project in the sidebar: tasks grouped by section, all assignees.
-	h.key("h", "j", "j", "j", "j", "j")
+	h.key("h", "j", "j", "j", "j", "j", "enter")
+	if h.m.focus != paneList {
+		t.Fatalf("enter on sidebar should focus the list")
+	}
 	s := h.screen()
 	for _, want := range []string{"家具", "手続き", "ガスの契約"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("project view missing %q:\n%s", want, s)
 		}
-	}
-	h.key("enter")
-	if h.m.focus != paneList {
-		t.Fatalf("enter on sidebar should focus the list")
 	}
 	h.key("tab")
 	if h.m.focus != paneDetail {
@@ -228,7 +230,7 @@ func TestSearchAndFilter(t *testing.T) {
 	}
 
 	h.chooseFilter(filterDueWeek)
-	if s := h.screen(); strings.Contains(s, "ソファを買う") == false || !strings.Contains(s, "[7 日以内が期限]") {
+	if s := h.screen(); strings.Contains(s, "ソファを買う") == false || !strings.Contains(s, "マイタスク  7 日以内") {
 		t.Fatalf("due-within-week filter:\n%s", s)
 	}
 	h.chooseFilter(filterOverdue)
@@ -249,7 +251,7 @@ func TestNarrowLayoutShowsOnePane(t *testing.T) {
 		t.Fatalf("narrow layout should show only the focused pane:\n%s", s)
 	}
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "詳細") {
+	if s := h.screen(); !strings.Contains(s, "[項目]") {
 		t.Fatalf("enter should open the detail pane:\n%s", s)
 	}
 	h.key("q")
@@ -306,15 +308,15 @@ func TestToggleCompleteOffline(t *testing.T) {
 			t.Fatalf("completed task should leave the open-tasks list:\n%s", s)
 		}
 	}
-	if !strings.Contains(s, "↑ 未送信 1") {
-		t.Fatalf("header should show the pending change:\n%s", s)
+	if h.m.outbox.pending != 1 {
+		t.Fatalf("%d changes pending:\n%s", h.m.outbox.pending, s)
 	}
 	h.chooseFilter(filterCompleted)
-	if !strings.Contains(h.screen(), "転居届を出す ↑") {
+	if !strings.Contains(itemOf(t, h.screen(), "┃ ☑ 転居届を出す"), "↑ 未送信") {
 		t.Fatalf("completed task should be marked as unsent:\n%s", h.screen())
 	}
 	h.key("x") // reopen: reverts the change entirely
-	if strings.Contains(h.screen(), "未送信") {
+	if h.m.outbox.pending != 0 || strings.Contains(h.screen(), "↑ 未送信") {
 		t.Fatalf("reverting should clear the pending change:\n%s", h.screen())
 	}
 }
@@ -325,9 +327,9 @@ func TestCreateTaskInProject(t *testing.T) {
 	h.key("h", "j", "j", "j", "j", "j", "l") // project 新居プロジェクト, focus list (first task is in 家具)
 	h.key("a")
 	h.typeText("カーテンを買う due:明日")
-	h.key("enter")
+	h.key("enter", "esc")
 	s := h.screen()
-	if !strings.Contains(s, "カーテンを買う ↑") {
+	if !strings.Contains(itemOf(t, s, "☐ カーテンを買う"), "↑ 未送信") {
 		t.Fatalf("created task should appear, marked unsent:\n%s", s)
 	}
 	if got := h.m.selectedTask(); got == nil || got.Name != "カーテンを買う" || got.DueOn != "2026-11-14" {
@@ -350,7 +352,7 @@ func TestCommentAndOutboxOverlay(t *testing.T) {
 	}
 	h.key("!")
 	s := h.screen()
-	if !strings.Contains(s, "未送信の変更") || !strings.Contains(s, "転居届を出す") || !strings.Contains(s, "コメント「区役所は9時から」") {
+	if !strings.Contains(s, "[未送信 1]") || !strings.Contains(s, "転居届を出す") || !strings.Contains(s, "コメント「区役所は9時から」") {
 		t.Fatalf("outbox overlay:\n%s", s)
 	}
 	h.key("d", "y") // discard
@@ -367,9 +369,9 @@ func TestPromptEscCancels(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.key("a")
-	h.typeText("やめる")
-	h.key("esc")
-	if h.m.prompt.mode != promptNone || strings.Contains(h.screen(), "やめる") {
+	h.typeText("書きかけ")
+	h.key("esc", "esc") // (it asks once more)
+	if h.m.prompt.mode != promptNone || strings.Contains(h.screen(), "書きかけ") {
 		t.Fatal("esc should cancel without creating")
 	}
 }
@@ -411,17 +413,17 @@ func newHarnessWithExtras(t *testing.T, w, h int) *harness {
 func TestBoardViewAndCardMoves(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 30)
-	h.key("v") // My Tasks: list -> calendar (no board outside projects)
+	h.key("v", "v") // My Tasks: list -> calendar (no board outside projects)
 	if h.m.boardActive() || !h.m.calendarActive() {
 		t.Fatal("v in My Tasks should switch to the calendar")
 	}
-	h.key("v")                                    // back to the list
-	h.key("h", "j", "j", "j", "j", "j", "l", "v") // open the project, show the board
+	h.key("v", "v")                                    // back to the list
+	h.key("h", "j", "j", "j", "j", "j", "l", "v", "v") // open the project, show the board
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
-	s := h.screen()
-	for _, want := range []string{"[ボード]", "家具 (1)", "手続き (3)", "ソファを買う", "ガスの契約"} {
+	s := h.flat()
+	for _, want := range []string{"ボード", "家具  1", "手続き  3", "ソファを買う", "ガスの契約"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("board missing %q:\n%s", want, s)
 		}
@@ -429,15 +431,15 @@ func TestBoardViewAndCardMoves(t *testing.T) {
 	if h.selected() != "t1" {
 		t.Fatalf("selected %q", h.selected())
 	}
-	h.key("L") // move ソファ to 手続き
-	if s := h.screen(); !strings.Contains(s, "家具 (0)") || !strings.Contains(s, "手続き (4)") || !strings.Contains(s, "↑ 未送信 1") {
+	h.moveCardTo("手続き") // move ソファ
+	if s := h.flat(); !strings.Contains(s, "家具  0") || !strings.Contains(s, "手続き  4") || h.m.outbox.pending != 1 {
 		t.Fatalf("card should move to the next column:\n%s", s)
 	}
 	if h.selected() != "t1" || h.m.board.col != 1 {
 		t.Fatalf("cursor should follow the moved card: %q col %d", h.selected(), h.m.board.col)
 	}
-	h.key("H") // and back: the move cancels out
-	if s := h.screen(); !strings.Contains(s, "家具 (1)") || strings.Contains(s, "未送信") {
+	h.moveCardTo("家具") // and back: the move cancels out
+	if s := h.flat(); !strings.Contains(s, "家具  1") || h.m.outbox.pending != 0 {
 		t.Fatalf("moving back should cancel the move:\n%s", s)
 	}
 	h.key("l", "j")
@@ -445,7 +447,7 @@ func TestBoardViewAndCardMoves(t *testing.T) {
 		t.Fatalf("j in column should move down, got %q", h.selected())
 	}
 	h.key("enter")
-	if !h.m.zoom || !strings.Contains(h.screen(), "詳細（z / esc で戻る）") {
+	if !h.m.zoom || !strings.Contains(h.screen(), "[項目]") {
 		t.Fatalf("enter on a card should open the zoomed detail:\n%s", h.screen())
 	}
 	h.key("esc", "v", "v") // board -> calendar -> list
@@ -464,21 +466,21 @@ func TestZoomShowsAllComments(t *testing.T) {
 	if !strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") {
 		t.Fatalf("the side pane should show every comment:\n%s", s)
 	}
-	h.key("z")
+	h.key("enter")
 	s = h.screen()
 	if !strings.Contains(s, "コメント1番") || !strings.Contains(s, "コメント5番") || strings.Contains(s, "★ マイタスク") {
 		t.Fatalf("zoom should show every comment, full screen:\n%s", s)
 	}
-	h.key("z")
+	h.key("esc")
 	if h.m.zoom || h.m.focus != paneList {
-		t.Fatal("z should toggle the zoom off")
+		t.Fatal("esc should leave the full screen")
 	}
 }
 
 func TestTagFilter(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 30)
-	h.key("T")
+	h.tagPicker()
 	s := h.screen()
 	if !strings.Contains(s, "タグで絞り込む") || !strings.Contains(s, "#買い物") || !strings.Contains(s, "#手続き系") {
 		t.Fatalf("tag picker:\n%s", s)
@@ -499,7 +501,8 @@ func TestTagFilter(t *testing.T) {
 	if len(gids) != 1 || gids[0] != want || !strings.Contains(h.screen(), "#"+tag) {
 		t.Fatalf("tag %q: rows %v", tag, gids)
 	}
-	h.key("T", "g", "enter") // "絞り込みを外す"
+	h.tagPicker()
+	h.key("g", "enter") // "絞り込みを外す"
 	if len(h.m.list.tagFilters) != 0 {
 		t.Fatal("first picker item should clear the filter")
 	}
@@ -509,8 +512,8 @@ func TestMoveWithSectionPicker(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 30)
 	h.key("G") // ソファを買う in My Tasks (one project → picker allowed)
-	h.key("m")
-	if s := h.screen(); !strings.Contains(s, "移動先のセクション（新居プロジェクト）") || !strings.Contains(s, "現在") {
+	h.key("m", "m")
+	if s := h.screen(); !strings.Contains(s, "╭ 別のセクションへ ─") || !strings.Contains(s, "手続き") || !strings.Contains(s, "現在") {
 		t.Fatalf("section picker:\n%s", s)
 	}
 	h.key("j", "enter")
@@ -524,7 +527,7 @@ func TestBoardAndZoomFitTerminal(t *testing.T) {
 	t.Parallel()
 	for _, size := range [][2]int{{140, 30}, {90, 20}} {
 		h := newHarnessWithExtras(t, size[0], size[1])
-		h.key("h", "j", "j", "j", "j", "j", "l", "v")
+		h.key("h", "j", "j", "j", "j", "j", "l", "v", "v")
 		for _, step := range []string{"board", "zoom"} {
 			if step == "zoom" {
 				h.key("enter")
@@ -571,7 +574,7 @@ func TestCollapseSections(t *testing.T) {
 	}
 	h.key("-") // collapse 家具 (cursor on t1)
 	s := h.screen()
-	if !strings.Contains(s, "▸ 家具 (1)") || slices.Contains(h.visibleGIDs(), "t1") {
+	if !strings.Contains(s, "▸ 家具  1") || slices.Contains(h.visibleGIDs(), "t1") {
 		t.Fatalf("家具 should be collapsed:\n%s", s)
 	}
 	if h.selected() != "" || h.m.list.rows[h.m.list.cursor].key != "s1" {
@@ -593,15 +596,12 @@ func TestCollapseSections(t *testing.T) {
 	}
 
 	h2.key("_")
-	if got := h2.visibleGIDs(); len(got) != 0 || !strings.Contains(h2.screen(), "▸ 手続き (3)") {
+	if got := h2.visibleGIDs(); len(got) != 0 || !strings.Contains(h2.screen(), "▸ 手続き  3") {
 		t.Fatalf("_ should collapse all:\n%s", h2.screen())
 	}
 	h2.key("=")
 	if got := h2.visibleGIDs(); len(got) != 4 {
 		t.Fatalf("= should expand all: %v", got)
-	}
-	if !strings.Contains(h2.screen(), "タスク (4)") {
-		t.Fatal("title counts all tasks")
 	}
 }
 
@@ -609,16 +609,18 @@ func TestRenameSectionFromListAndBoard(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
-	h.key("j", "E") // cursor in 手続き
+	h.key("j") // cursor in 手続き
+	h.byName("rename_section")
 	if h.m.prompt.input.Value() != "手続き" {
 		t.Fatalf("prompt should be prefilled, got %q", h.m.prompt.input.Value())
 	}
 	h.typeText("（役所）")
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "▾ 手続き（役所）") || !strings.Contains(s, "↑ 未送信 1") {
+	if s := h.screen(); !strings.Contains(s, "▾ 手続き（役所）") || h.m.outbox.pending != 1 {
 		t.Fatalf("renamed section:\n%s", s)
 	}
-	h.key("v", "E") // board opens on the selected task's column (手続き（役所）)
+	h.key("v", "v") // board opens on the selected task's column (手続き（役所）)
+	h.byName("rename_section")
 	if h.m.prompt.input.Value() != "手続き（役所）" {
 		t.Fatalf("board rename should target the column, got %q", h.m.prompt.input.Value())
 	}
@@ -644,18 +646,19 @@ func TestViewImages(t *testing.T) {
 
 	var viewed []string
 	h := projectHarness(t, st, func(paths []string) tea.Cmd { viewed = paths; return nil })
-	s := h.screen()
-	for _, want := range []string{"添付ファイル (2)", "画像 1 件（space i で全画面表示）", "[画像] plan.png", "2KB", "✓保存済み", "[ファイル] 見積.pdf"} {
+	h.key("enter")
+	s := h.flat()
+	for _, want := range []string{"添付 2", "plan.png  2 KB  ✓保存済み", "見積.pdf"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("detail missing %q:\n%s", want, s)
 		}
 	}
-	h.key("i") // offline: uses the cached file, skips the non-image
+	h.key("esc", "o", "i") // offline: uses the cached file, skips the non-image
 	if len(viewed) != 1 || viewed[0] != cached {
 		t.Fatalf("viewed %v", viewed)
 	}
 
-	h.key("j", "i") // t2 has no attachments
+	h.key("j", "o", "i") // t2 has no attachments
 	if !strings.Contains(h.screen(), "添付ファイルはまだ取得していません") && !strings.Contains(h.screen(), "画像はありません") {
 		t.Fatalf("status for no images:\n%s", h.screen())
 	}
@@ -673,10 +676,10 @@ func TestInlineImagesInNotes(t *testing.T) {
 	var viewed []string
 	h := projectHarness(t, st, func(p []string) tea.Cmd { viewed = p; return nil })
 	s := h.screen()
-	if strings.Contains(s, "get_asset") || !strings.Contains(s, "[画像1]") || !strings.Contains(s, "画像 1 件（space i で全画面表示）") {
+	if strings.Contains(s, "get_asset") || !strings.Contains(s, "[画像1]") {
 		t.Fatalf("inline image link should be shown as [画像1]:\n%s", s)
 	}
-	h.key("i") // offline and not cached: cannot fetch
+	h.key("o", "i") // offline and not cached: cannot fetch
 	if len(viewed) != 0 || !strings.Contains(h.screen(), "オフラインのため画像を取得できません") {
 		t.Fatalf("offline inline image:\n%s", h.screen())
 	}
@@ -714,18 +717,18 @@ func TestDetailWidthAndSidebar(t *testing.T) {
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
 	_, _, before := h.m.paneWidths()
-	h.key(">", ">")
+	h.key("}", "}")
 	_, lw, after := h.m.paneWidths()
 	if after <= before || h.m.detailRatio != 60 {
-		t.Fatalf("> should widen the detail: %d -> %d (ratio %d)", before, after, h.m.detailRatio)
+		t.Fatalf("} should widen the detail: %d -> %d (ratio %d)", before, after, h.m.detailRatio)
 	}
-	h.key(">", ">", ">", ">")
+	h.key("}", "}", "}", "}")
 	if _, lw, _ = h.m.paneWidths(); lw < minListWidth {
 		t.Fatalf("list must stay usable, got %d", lw)
 	}
-	h.key("b")
+	h.key("v", "b", "esc")
 	if sw, _, _ := h.m.paneWidths(); sw != 0 || strings.Contains(h.screen(), "★ マイタスク") {
-		t.Fatal("b should hide the sidebar")
+		t.Fatal("v b should hide the sidebar")
 	}
 	// Layout is remembered across restarts.
 	m2 := New(context.Background(), onStore(st, Deps{Now: func() time.Time { return testNow }}))
@@ -830,7 +833,7 @@ func TestSubtaskTree(t *testing.T) {
 			t.Fatalf("expanded tree missing %q:\n%s", want, s)
 		}
 	}
-	if !strings.Contains(s, "タスク (4)") {
+	if !strings.Contains(s, "▾ 家具  1") {
 		t.Fatal("expanded subtasks should not change the task count")
 	}
 	h.key("j", "l") // into サイズを測る, expand it
@@ -849,7 +852,7 @@ func TestSubtaskTree(t *testing.T) {
 	if d, _ := st.GetTask(context.Background(), "t1a"); !d.Completed || !d.Pending {
 		t.Fatalf("subtask should be completed locally: %+v", d.TaskSummary)
 	}
-	h.key("v") // board: subtasks are not cards
+	h.key("v", "v") // board: subtasks are not cards
 	if strings.Contains(h.screen(), "予算を決める") {
 		t.Fatalf("board should not show subtasks as cards:\n%s", h.screen())
 	}
@@ -873,14 +876,14 @@ func TestCreateSubtask(t *testing.T) {
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil)
-	h.key("S")
+	h.key("a", "tab")
 	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]") || !strings.Contains(ls[1], "「ソファを買う」") {
 		t.Fatalf("prompt:\n%s", h.screen())
 	}
 	h.typeText("配送日を決める due:明日")
-	h.key("enter")
+	h.key("enter", "esc")
 	s := h.screen()
-	if !strings.Contains(itemOf(t, s, "☐ ソファを買う"), "▾3") || !strings.Contains(s, "└ ☐ 配送日を決める ↑") {
+	if !strings.Contains(itemOf(t, s, "☐ ソファを買う"), "▾3") || !strings.Contains(itemOf(t, s, "└ ☐ 配送日を決める"), "↑ 未送信") {
 		t.Fatalf("new subtask should appear under its expanded parent:\n%s", s)
 	}
 	if got := h.m.selectedTask(); got == nil || got.Name != "配送日を決める" || got.DueOn != "2026-11-14" || got.ParentGID != "t1" {
@@ -893,9 +896,9 @@ func TestChangeAssignee(t *testing.T) {
 	st := fixtureStore(t)
 	addSubtasks(t, st)
 	h := projectHarness(t, st, nil) // ソファを買う, assigned to Me
-	h.key("@")
-	s := h.screen()
-	for _, want := range []string{"担当者（ソファを買う）", "Me（自分）  現在", "Partner", "（未割り当て）"} {
+	h.key("s", "a")
+	s := h.flat()
+	for _, want := range []string{"項目を変える", "╭ 担当者 ─", "Me（自分）  現在", "Partner", "（未割り当て）"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("assignee picker missing %q:\n%s", want, s)
 		}
@@ -905,7 +908,7 @@ func TestChangeAssignee(t *testing.T) {
 	if d.Assignee == nil || d.Assignee.GID != "u2" || !d.Pending {
 		t.Fatalf("assignee should be Partner: %+v", d.Assignee)
 	}
-	h.key("@", "G", "enter") // unassign
+	h.key("s", "a", "G", "enter") // unassign
 	if d, _ := st.GetTask(context.Background(), "t1"); d.Assignee != nil {
 		t.Fatalf("should be unassigned: %+v", d.Assignee)
 	}
@@ -934,12 +937,12 @@ func TestDetailSubtaskNavigation(t *testing.T) {
 	if !strings.Contains(s, "← backspace で戻る") || !strings.Contains(s, "サイズを測る") || !strings.Contains(s, "メジャーを買う") {
 		t.Fatalf("subtask detail:\n%s", s)
 	}
-	h.key("S")
+	h.key("a", "tab")
 	h.typeText("巻き尺を借りる")
-	h.key("enter")
+	h.key("enter", "esc")
 	d, _ := st.GetTask(context.Background(), "t1a")
 	if len(d.Subtasks) != 2 || !strings.Contains(h.screen(), "巻き尺を借りる") {
-		t.Fatalf("S in the detail should add a subtask to the shown task:\n%s", h.screen())
+		t.Fatalf("a tab in the detail should add a subtask to the shown task:\n%s", h.screen())
 	}
 	if h.m.detailGID() != "t1a" {
 		t.Fatalf("detail should stay on the subtask, got %q", h.m.detailGID())
@@ -956,11 +959,17 @@ func TestDetailSubtaskNavigation(t *testing.T) {
 
 // chooseFilter picks a filter from the f chooser.
 func (h *harness) chooseFilter(f filterMode) {
-	h.key("f", "g")
-	for range int(f) {
-		h.key("j")
+	h.t.Helper()
+	h.key("f") // (its cursor is on the status)
+	for range filterCount {
+		if h.m.list.filter != f {
+			h.key("right")
+		}
 	}
-	h.key("enter")
+	if h.m.list.filter != f {
+		h.t.Fatalf("the status %v is not reached (%s)", f, h.m.status)
+	}
+	h.key("esc")
 }
 
 // cursorToSubtask moves the detail cursor onto a subtask.
@@ -1076,7 +1085,8 @@ func TestCommentInEditor(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("C")
+	h.key("c")
+	h.send(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	d, _ := st.GetTask(context.Background(), "t2")
 	if len(d.Stories) != 1 || !strings.Contains(d.Stories[0].HTMLText, "<strong>明日</strong>") || !strings.Contains(d.Stories[0].Text, "明日行きます") {
 		t.Fatalf("comment = %+v", d.Stories)
@@ -1094,32 +1104,33 @@ func TestWhichKeyMenu(t *testing.T) {
 	h := projectHarness(t, st, nil)
 	h.key("space")
 	s := h.screen()
-	for _, want := range []string{"メニュー", "タスク", "表示", "その他", "期日を変更", "担当者を変更", "タグを付ける / 外す", "表示を切り替え", "今すぐ同期"} {
+	for _, want := range []string{"ほかの操作", "タスク", "プロジェクト", "行き先", "複製する", "メンバー", "今すぐ同期"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("menu missing %q:\n%s", want, s)
 		}
 	}
-	h.key("d") // space d: due date chooser
-	if h.m.picker == nil || h.m.picker.kind != pickDue {
-		t.Fatalf("space d should open the due chooser:\n%s", h.screen())
+	h.key("t", "d") // space t d: duplicate
+	if h.m.prompt.mode != promptDuplicate {
+		t.Fatalf("space t d should ask the copy's name:\n%s", h.screen())
 	}
 	h.key("esc", "space", "esc")
-	if h.m.showing(overlayMenu) || h.m.picker != nil {
+	if h.m.showing(overlayMenu) || h.m.prompt.mode != promptNone {
 		t.Fatal("esc should close the menu")
 	}
 
 	// In the sidebar there is no task: task actions are not offered.
-	h.key("h", "space")
-	if s := h.screen(); strings.Contains(s, "期日を変更") || !strings.Contains(s, "絞り込み") {
-		t.Fatalf("sidebar menu should only offer what applies there:\n%s", s)
+	h.key("h", "space", "t", "d")
+	if h.m.prompt.mode != promptNone || !h.m.showing(overlayMenu) {
+		t.Fatalf("duplicate done in the sidebar:\n%s", h.screen())
 	}
-	h.key("Z")
-	if !strings.Contains(h.screen(), "「Z」はここでは使えません") {
-		t.Fatal("unknown menu key should be reported")
+	h.key("esc", "esc", "space", "Z")
+	if h.m.overlay != overlayMenu || h.m.prompt.mode != promptNone || h.m.picker != nil {
+		t.Fatal("unknown menu key should do nothing")
 	}
+	h.key("esc")
 
 	h.key("?")
-	if s := h.screen(); !strings.Contains(s, "ヘルプ") || !strings.Contains(s, "移動（この画面）") {
+	if s := h.screen(); !strings.Contains(s, "ヘルプ") || !strings.Contains(s, "この画面") {
 		t.Fatalf("help:\n%s", s)
 	}
 }
@@ -1145,7 +1156,7 @@ func TestDetailFieldsAreChosenFromLists(t *testing.T) {
 
 	cursorTo(itemDue)
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "明日") || !strings.Contains(s, "日付を入力…") || !strings.Contains(s, "期日なし") {
+	if s := h.screen(); !strings.Contains(s, "明日") || !strings.Contains(s, "日付を入れる…") || !strings.Contains(s, "期日なし") {
 		t.Fatalf("due chooser:\n%s", s)
 	}
 	h.key("g", "j", "enter") // 明日
@@ -1191,7 +1202,7 @@ func TestTagEditor(t *testing.T) {
 		Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}})
 	_ = st.UpsertTags(ctx, []asana.Tag{{GID: "g2", Name: "急ぎ"}}) // a workspace tag no task uses yet
 	h := projectHarness(t, st, nil)
-	h.key("space", "t")
+	h.key("s", "t")
 	s := h.screen()
 	if !strings.Contains(s, "[✓] #買い物") || !strings.Contains(s, "[ ] #急ぎ") || !strings.Contains(s, "＋ 新しいタグを作る…") {
 		t.Fatalf("tag chooser:\n%s", s)
@@ -1201,7 +1212,7 @@ func TestTagEditor(t *testing.T) {
 		t.Fatalf("toggle should keep the chooser open with the new state:\n%s", h.screen())
 	}
 	h.key("j", "space") // 買い物 off
-	h.key("G", "enter")
+	h.pickLabel("＋ 新しいタグを作る…")
 	h.typeText("家具")
 	h.key("enter")
 	tags, _ := st.TaskTags(ctx, "t1")
@@ -1221,7 +1232,7 @@ func TestTagEditor(t *testing.T) {
 		t.Fatalf("ops = %v", kinds)
 	}
 	// Toggling back cancels instead of queueing another change.
-	h.key("space", "t", "g", "enter")
+	h.key("q", "s", "t", "g", "enter")
 	if ops, _ := st.ListOps(ctx); len(ops) != 2 {
 		t.Fatalf("removing a just-added tag should cancel it: %d ops", len(ops))
 	}
@@ -1257,9 +1268,9 @@ func TestCalendarView(t *testing.T) {
 	_ = st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "WS"}})
 	h := projectHarness(t, st, nil)
 	h.key("h", "g", "l") // back to My Tasks
-	h.key("v")
+	h.key("v", "v")
 	s := h.screen()
-	for _, want := range []string{"[カレンダー]", "カレンダー 2026年11月", "13 今日", "電気の契約", "転居届を出す", "ソファを買う"} {
+	for _, want := range []string{"カレンダー ・ 2026 年 11 月", "月 ", "日 ", "13", "電気の契約", "転居届を出す", "ソファを買う"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("calendar missing %q:\n%s", want, s)
 		}
@@ -1285,19 +1296,19 @@ func TestCalendarView(t *testing.T) {
 	}
 	h.key("a")
 	h.typeText("内見")
-	h.key("enter")
+	h.key("enter", "esc")
 	if s := h.screen(); !strings.Contains(s, "内見") {
 		t.Fatalf("a in the calendar should add a task on the selected day:\n%s", s)
 	}
-	h.key("n") // next month
-	if s := h.screen(); !strings.Contains(s, "2026年12月") || strings.Contains(s, "内見") {
-		t.Fatalf("n should show December:\n%s", s)
+	h.key("]") // next month
+	if s := h.screen(); !strings.Contains(s, "2026 年 12 月") || strings.Contains(s, "内見") {
+		t.Fatalf("] should show December:\n%s", s)
 	}
 	h.key(".")
-	if !strings.Contains(h.screen(), "2026年11月") {
+	if !strings.Contains(h.screen(), "2026 年 11 月") {
 		t.Fatal(". should return to today")
 	}
-	h.key("v")
+	h.key("v", "v")
 	if h.m.calendarActive() {
 		t.Fatal("v should go back to the list")
 	}
@@ -1349,7 +1360,7 @@ func TestKeyBindingsAndTheme(t *testing.T) {
 		t.Fatal("d should complete after rebinding complete = d")
 	}
 	h.key("?")
-	if !strings.Contains(h.screen(), "d / space x") {
+	if !strings.Contains(h.flat(), "d  済みにする") {
 		t.Fatalf("help should show the rebound key:\n%s", h.screen())
 	}
 	h.send(tea.BackgroundColorMsg{})
@@ -1402,7 +1413,7 @@ func TestDetailExtras(t *testing.T) {
 	if d, _ := st.GetTask(ctx, "t1"); len(d.Memberships) != 2 {
 		t.Fatalf("memberships = %+v", d.Memberships)
 	}
-	if !strings.Contains(h.screen(), "家計 / 今月") {
+	if !strings.Contains(h.screen(), "家計 › 今月") || !strings.Contains(h.screen(), "新居プロジェクト › 家具") {
 		t.Fatalf("second project line:\n%s", h.screen())
 	}
 	file := filepath.Join(t.TempDir(), "図面.png")
@@ -1411,10 +1422,10 @@ func TestDetailExtras(t *testing.T) {
 	h.key("enter")
 	h.typeText(file)
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "[画像] 図面.png") {
+	if s := h.flat(); !strings.Contains(s, "添付 1") || !strings.Contains(s, "図面.png  3 B  ✓保存済み ↑") {
 		t.Fatalf("attached file:\n%s", s)
 	}
-	h.key("space", "D")
+	h.key("space", "t", "d")
 	h.key("enter") // accept "ソファを買う のコピー"
 	tasks, _ := st.ListTasks(ctx, store.TaskFilter{Query: "のコピー"})
 	if len(tasks) != 1 || tasks[0].Name != "ソファを買う のコピー" {
@@ -1435,11 +1446,11 @@ func TestProjectStatusInTUI(t *testing.T) {
 	h := &harness{t: t, m: m}
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
-	h.key("h", "j", "j", "j", "j", "j", "l")
-	if s := h.screen(); !strings.Contains(s, "新居プロジェクト [遅れ]") {
-		t.Fatalf("header should show the latest status:\n%s", s)
+	h.key("h", "j", "j", "j", "j", "j")
+	if s := h.screen(); !strings.Contains(s, "遅れ") {
+		t.Fatalf("the overview should show the latest status:\n%s", s)
 	}
-	h.key("space", "U")
+	h.key("space", "p", "l")
 	s := h.screen()
 	if !strings.Contains(s, "ステータス更新（新居プロジェクト）") || !strings.Contains(s, "[遅れ]  先週") || !strings.Contains(s, "見積待ち") {
 		t.Fatalf("status view:\n%s", s)
@@ -1449,15 +1460,16 @@ func TestProjectStatusInTUI(t *testing.T) {
 	if len(ups) != 2 || ups[0].StatusType != "on_track" || !strings.Contains(ups[0].HTMLText, "<strong>手配</strong>") {
 		t.Fatalf("new status = %+v", ups)
 	}
-	if !strings.Contains(h.screen(), "新居プロジェクト [順調]") {
-		t.Fatalf("header should show the new status:\n%s", h.screen())
+	h.key("esc")
+	if s := h.screen(); !strings.Contains(s, "順調") {
+		t.Fatalf("the overview should show the new status:\n%s", s)
 	}
 	// Online-only actions explain themselves when offline.
-	h.key("space", "M")
+	h.key("space", "p", "m")
 	if !strings.Contains(h.screen(), "オフラインのためできません") {
 		t.Fatalf("members offline:\n%s", h.screen())
 	}
-	h.key("space", "N")
+	h.byName("new_project")
 	if h.m.prompt.mode != promptNone {
 		t.Fatal("new project must not prompt while offline")
 	}
@@ -1475,7 +1487,7 @@ func boardHarness(t *testing.T) (*harness, *store.Store) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -1494,7 +1506,7 @@ func pendingOps(t *testing.T, st *store.Store) int {
 func TestBoardRightEdge(t *testing.T) {
 	t.Parallel()
 	h, st := boardHarness(t)
-	if s := h.screen(); !strings.Contains(s, "その他 (1)") || !strings.Contains(s, "手続き (3)") {
+	if s := h.flat(); !strings.Contains(s, "その他  1") || !strings.Contains(s, "手続き  3") {
 		t.Fatalf("board should have an その他 column:\n%s", s)
 	}
 	h.key("l", "j") // 手続き, second card
@@ -1502,16 +1514,17 @@ func TestBoardRightEdge(t *testing.T) {
 		t.Fatalf("col %d selected %q, want col 1 t3", h.m.board.col, h.selected())
 	}
 
-	// L into "その他" (no section gid) is refused: no move, cursor stays.
-	h.key("L")
-	if h.m.board.col != 1 || h.selected() != "t3" || pendingOps(t, st) != 0 {
-		t.Fatalf("L into その他 should do nothing: col %d selected %q pending %d", h.m.board.col, h.selected(), pendingOps(t, st))
+	// "その他" (no section gid) is no place to move to.
+	h.key("m", "m")
+	if slices.ContainsFunc(h.pickerLabels(), func(l string) bool { return strings.Contains(l, "その他") }) {
+		t.Fatalf("その他 offered: %v", h.pickerLabels())
 	}
-	if s := h.screen(); !strings.Contains(s, "手続き (3)") || !strings.Contains(s, "その他 (1)") {
-		t.Fatalf("columns changed:\n%s", s)
+	h.key("q")
+	if h.m.board.col != 1 || h.selected() != "t3" || pendingOps(t, st) != 0 {
+		t.Fatalf("closed: col %d selected %q pending %d", h.m.board.col, h.selected(), pendingOps(t, st))
 	}
 
-	// l to the last column, then l / L there do nothing.
+	// l to the last column, then l there does nothing.
 	h.key("l")
 	if h.m.board.col != 2 || h.selected() != "t6" {
 		t.Fatalf("l should reach その他: col %d selected %q", h.m.board.col, h.selected())
@@ -1520,32 +1533,23 @@ func TestBoardRightEdge(t *testing.T) {
 	if h.m.board.col != 2 || h.selected() != "t6" {
 		t.Fatalf("l on the last column should stay: col %d selected %q", h.m.board.col, h.selected())
 	}
-	h.key("L")
-	if h.m.board.col != 2 || h.selected() != "t6" || pendingOps(t, st) != 0 {
-		t.Fatalf("L on the last column should do nothing: col %d selected %q pending %d", h.m.board.col, h.selected(), pendingOps(t, st))
-	}
 
-	// H out of その他 moves the card into a real section.
-	h.key("H")
+	// Out of その他 the card moves into a real section.
+	h.moveCardTo("手続き")
 	if h.m.board.col != 1 || h.selected() != "t6" || pendingOps(t, st) != 1 {
-		t.Fatalf("H should move the card to 手続き: col %d selected %q pending %d", h.m.board.col, h.selected(), pendingOps(t, st))
+		t.Fatalf("m m should move the card to 手続き: col %d selected %q pending %d", h.m.board.col, h.selected(), pendingOps(t, st))
 	}
-	if s := h.screen(); !strings.Contains(s, "手続き (4)") || strings.Contains(s, "その他") {
+	if s := h.flat(); !strings.Contains(s, "手続き  4") || strings.Contains(s, "その他") {
 		t.Fatalf("その他 should disappear once empty:\n%s", s)
-	}
-	// With その他 gone, 手続き is the last column: L does nothing.
-	h.key("L")
-	if h.m.board.col != 1 || pendingOps(t, st) != 1 {
-		t.Fatalf("L on the last section should do nothing: col %d pending %d", h.m.board.col, pendingOps(t, st))
 	}
 }
 
 func TestBoardLeftEdgeAndRows(t *testing.T) {
 	t.Parallel()
 	h, st := boardHarness(t)
-	h.key("H") // first column: nothing to the left
+	h.moveCardTo("家具") // where it is
 	if h.m.board.col != 0 || h.selected() != "t1" || pendingOps(t, st) != 0 {
-		t.Fatalf("H on the first column should do nothing: col %d selected %q", h.m.board.col, h.selected())
+		t.Fatalf("a move to its own column should do nothing: col %d selected %q", h.m.board.col, h.selected())
 	}
 	h.key("l", "G")
 	if h.selected() != "t4" {
@@ -1692,7 +1696,7 @@ func TestCalendarMonthMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("h", "g", "l", "v") // My Tasks calendar
+	h.key("h", "g", "l", "v", "v") // My Tasks calendar
 	day := func() string { return h.m.cal.day.Format(time.DateOnly) }
 	month := func() string { return h.m.cal.month.Format("2006-01") }
 	loaded := func(due string) bool { return len(h.m.cal.tasks[due]) > 0 }
@@ -1700,17 +1704,17 @@ func TestCalendarMonthMoves(t *testing.T) {
 	if month() != "2026-11" || !loaded("2026-11-13") {
 		t.Fatalf("calendar should open on November: %s", month())
 	}
-	h.key("n")
+	h.key("]")
 	if day() != "2026-12-13" || month() != "2026-12" || !loaded("2026-12-30") || loaded("2026-11-13") {
-		t.Fatalf("n: day %s month %s; December tasks should be loaded", day(), month())
+		t.Fatalf("]: day %s month %s; December tasks should be loaded", day(), month())
 	}
 	// The grid shows whole weeks, so tasks just outside the month are loaded too.
 	if !loaded("2027-01-01") {
 		t.Fatal("December's grid should include 2027-01-01")
 	}
-	h.key("p", "p")
+	h.key("[", "[")
 	if day() != "2026-10-13" || month() != "2026-10" || !loaded("2026-10-31") {
-		t.Fatalf("p p: day %s month %s", day(), month())
+		t.Fatalf("[ [: day %s month %s", day(), month())
 	}
 	h.key("]")
 	if day() != "2026-11-13" || month() != "2026-11" {
@@ -1734,12 +1738,12 @@ func TestCalendarMonthMoves(t *testing.T) {
 
 	// A new month keeps the day, but never runs past the month's last day.
 	for _, tc := range []struct{ from, key, want string }{
-		{"2026-10-31", "n", "2026-11-30"},
-		{"2027-01-31", "n", "2027-02-28"},
-		{"2028-01-31", "n", "2028-02-29"},
-		{"2027-03-31", "p", "2027-02-28"},
-		{"2026-12-31", "n", "2027-01-31"},
-		{"2027-01-15", "p", "2026-12-15"},
+		{"2026-10-31", "]", "2026-11-30"},
+		{"2027-01-31", "]", "2027-02-28"},
+		{"2028-01-31", "]", "2028-02-29"},
+		{"2027-03-31", "[", "2027-02-28"},
+		{"2026-12-31", "]", "2027-01-31"},
+		{"2027-01-15", "[", "2026-12-15"},
 	} {
 		from, _ := time.ParseInLocation(time.DateOnly, tc.from, time.Local)
 		h.m.cal.day = from

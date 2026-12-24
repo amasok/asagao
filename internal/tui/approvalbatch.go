@@ -111,13 +111,3 @@ func (m *Model) entryMark(op outbox.Op, groups []string) string {
 	}
 	return s
 }
-
-// discardAskLines are the lines asking whether to discard approvals whose discarding
-// takes outside with it: those named first (design-batch.md 3 章).
-func (m *Model) discardAskLines(outside []readmodel.ApprovalOutside) []string {
-	out := []string{m.st.errorText.Render(tApvOutsideHead.In(m.lang))}
-	for _, s := range m.outsideLines(outside) {
-		out = append(out, "  "+s)
-	}
-	return append(out, "", tApvDiscardYN.In(m.lang))
-}

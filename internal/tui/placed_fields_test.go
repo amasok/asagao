@@ -104,9 +104,9 @@ func TestPlacedFieldsDetailAndEdit(t *testing.T) {
 
 	h.key("esc")
 	h.m.selectInList(plan)
-	h.menu("$")
+	h.byName("edit_fields")
 	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
-		t.Fatalf("$ on a placed local task: %q", h.m.status)
+		t.Fatalf("the fields of a placed local task: %q", h.m.status)
 	}
 	labels := strings.Join(h.pickerLabels(), "|")
 	// (担当者 is its own assignee, Issue #296; Asana's tags are not offered)
@@ -127,8 +127,9 @@ func TestPlacedFieldsBulkMixed(t *testing.T) {
 	h.markRows("t1", plan)
 	h.editFields("優先度")
 	h.pickLabel("低")
-	if f := norm(h.footer()); !strings.Contains(f, "Asana 1 件 (送ります)・ローカル 1 件 (送りません)") {
-		t.Fatalf("footer %q", f)
+	h.wantAsk("「優先度」を 低 に変えますか", 2, 0)
+	if s := norm(h.screen()); !strings.Contains(s, "Asana 1 件 (送ります)・⌂ 1 件 (送りません)") {
+		t.Fatalf("the question:\n%s", h.screen())
 	}
 	h.key("y")
 	if v := deskValue(t, st, plan, "pf1"); v != "lo" {
@@ -144,12 +145,12 @@ func TestPlacedFieldsBulkMixed(t *testing.T) {
 func TestPlacedFieldsGroupsAndBoard(t *testing.T) {
 	h, st, plan := placedFieldsHarness(t)
 	h.chooseGroup("優先度")
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard(plan)
 	if c := h.m.boardColumns()[h.m.board.col]; c.Name != "高" {
 		t.Fatalf("column %q: %v", c.Name, h.columns())
 	}
-	h.key("L")
+	h.moveCardTo("低")
 	if v := deskValue(t, st, plan, "pf1"); v != "lo" || len(h.ops()) != 0 {
 		t.Fatalf("優先度 = %v ops %+v (%s)", v, h.ops(), h.m.status)
 	}
@@ -158,7 +159,7 @@ func TestPlacedFieldsGroupsAndBoard(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	h.key("H") // back to 高
+	h.moveCardTo("高")
 	if err := st.ReplaceProjectCustomFields(ctx, "p1", placedFieldSettings(true, true)); err != nil {
 		t.Fatal(err)
 	}

@@ -93,7 +93,7 @@ func TestLocalLinkMoveChangesSectionOnly(t *testing.T) {
 	h, st, p, secs := linkHarness(t)
 	before := opsCount(t, st)
 	h.selectTaskNamed("転居届を出す")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("あとで")
 	if got := linkSectionOf(t, st, p, "t2"); got != secs[len(secs)-1] {
 		t.Fatalf("section %q, want あとで (%v); status %q", got, secs, h.m.status)
@@ -107,8 +107,7 @@ func TestLocalLinkSpaceZTakesItOff(t *testing.T) {
 	h, st, p, _ := linkHarness(t)
 	before := opsCount(t, st)
 	h.selectTaskNamed("転居届を出す")
-	h.space()
-	h.key("Z")
+	h.key("d")
 	if h.m.picker == nil || !strings.Contains(h.screen(), "この窓口から外しますか") {
 		t.Fatalf("no confirmation to take it off:\n%s", h.screen())
 	}
@@ -135,15 +134,16 @@ func TestLocalLinkCompleteGoesToAsana(t *testing.T) {
 	if n := opsCount(t, st); n != before+1 {
 		t.Fatalf("x queued %d entries, want 1 (status %q)", n-before, h.m.status)
 	}
-	if s := h.screen(); !strings.Contains(s, "↑") {
-		t.Errorf("no ↑ on the reference:\n%s", s)
+	h.chooseFilter(filterAll)
+	if s := norm(itemOf(t, h.screen(), "☑ 転居届を出す")); !strings.Contains(s, "↑ 未送信") {
+		t.Errorf("the reference does not say it is not sent:\n%s", s)
 	}
 }
 
 func TestLocalLinkTildeHasNoMove(t *testing.T) {
 	h, _, _, _ := linkHarness(t)
 	h.selectTaskNamed("転居届を出す")
-	h.key("~")
+	h.key("m", "l")
 	if h.m.picker == nil {
 		t.Fatalf("~ opened nothing (status %q)", h.m.status)
 	}
@@ -165,12 +165,11 @@ func TestLocalLinkOpenedSubtaskRefusesMoveAndDeletesInAsanaOnlyAsked(t *testing.
 	h.selectTaskNamed("ソファを買う")
 	h.key("l") // open its subtasks
 	h.selectTaskNamed("サイズを測る")
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "Asana のサブタスクは移せません") {
 		t.Fatalf("m on an opened subtask: picker %v status %q", h.m.picker, h.m.status)
 	}
-	h.space()
-	h.key("Z")
+	h.key("d")
 	if s := h.screen(); !strings.Contains(s, "Asana から消します") {
 		t.Fatalf("space Z on an opened subtask does not say it deletes in Asana:\n%s", s)
 	}
@@ -192,7 +191,7 @@ func TestLocalLinkTildeHasNoMoveOnline(t *testing.T) {
 			h.key("l")
 		}
 		h.selectTaskNamed(name)
-		h.key("~")
+		h.key("m", "l")
 		if h.m.picker == nil {
 			t.Fatalf("%s: ~ opened nothing (status %q)", name, h.m.status)
 		}
@@ -215,8 +214,7 @@ func TestLocalLinkSpaceZAfterUnlinkInDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := opsCount(t, st)
-	h.space()
-	h.key("Z")
+	h.key("d")
 	if s := h.screen(); strings.Contains(s, "Asana から消します") || (h.m.picker != nil && h.m.picker.kind == pickDeleteTask) {
 		t.Fatalf("Asana's delete offered for a reference taken off:\n%s", s)
 	}
@@ -242,7 +240,7 @@ func TestLocalLinkListFromAsanaProject(t *testing.T) {
 	h, st, p, secs := linkHarness(t)
 	h.openProject("p1")
 	h.selectTaskNamed("電気の契約")
-	h.key("~")
+	h.key("m", "l")
 	h.pickLabel("⌂ ローカルのプロジェクトに並べる")
 	h.pickLabel("⌂ 窓口")
 	h.pickLabel("今週")

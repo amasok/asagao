@@ -63,11 +63,11 @@ func (m *Model) confirmDeleteOf(t readmodel.TaskSummary, opened bool) tea.Cmd {
 	}
 }
 
-// taskQuoted is task t, named name, in the question about deleting it: verbs says that it is
-// a subtask, as d in the detail deletes the row chosen and not the task shown.
+// taskQuoted is task t, named name, in the question about deleting it: a subtask is said to
+// be one, as d in the detail deletes the row chosen and not the task shown.
 func (m *Model) taskQuoted(t readmodel.TaskSummary, name string) string {
 	sub := m.selectedSubtask()
-	if m.verbs() && (t.ParentGID != "" || sub != nil && sub.GID == t.GID) {
+	if t.ParentGID != "" || sub != nil && sub.GID == t.GID {
 		return tDelSubtask.F(m.lang, name)
 	}
 	return tAnchorQuoted.F(m.lang, name)

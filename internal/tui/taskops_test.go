@@ -17,7 +17,7 @@ func TestDeleteTaskAsksFirst(t *testing.T) {
 		t.Fatal("no task selected")
 	}
 	gid, name := sel.GID, sel.Name
-	h.key("space", "Z")
+	h.key("d")
 	if p := h.m.picker; p == nil || p.kind != pickDeleteTask || !strings.Contains(p.title, name) {
 		t.Fatalf("no confirmation:\n%s", h.screen())
 	}
@@ -25,7 +25,7 @@ func TestDeleteTaskAsksFirst(t *testing.T) {
 	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
 		t.Fatalf("queued after やめる: %+v", ops)
 	}
-	h.key("space", "Z", "j", "enter") // 削除する
+	h.key("d", "j", "enter") // 削除する
 	ops, _ := st.ListOps(ctx)
 	if len(ops) != 1 || ops[0].Kind != "delete_task" || ops[0].TaskGID != gid {
 		t.Fatalf("outbox %+v", ops)
@@ -50,7 +50,7 @@ func TestSetParentFromTheMenu(t *testing.T) {
 		t.Fatal("no task selected")
 	}
 	gid := sel.GID
-	h.key("space", "p")
+	h.key("m", "o")
 	p := h.m.picker
 	if p == nil || p.kind != pickParent || len(p.items) == 0 {
 		t.Fatalf("no parent chooser:\n%s", h.screen())

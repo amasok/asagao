@@ -192,9 +192,9 @@ func validate(c Config) error {
 		return fmt.Errorf("ui.theme: unknown value %q (want auto, dark or light)", c.UI.Theme)
 	}
 	switch c.UI.Keymap {
-	case "", settings.KeymapVerbs, settings.KeymapClassic:
+	case "", settings.KeymapVerbs, settings.KeymapClassic: // (classic is gone, but a file that says so still starts)
 	default:
-		return fmt.Errorf("ui.keymap: unknown value %q (want verbs or classic)", c.UI.Keymap)
+		return fmt.Errorf("ui.keymap: unknown value %q (want verbs)", c.UI.Keymap)
 	}
 	switch c.UI.Language {
 	case "", "auto", "ja", "en":

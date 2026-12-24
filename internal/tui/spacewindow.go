@@ -11,8 +11,8 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The space window of verbs (Issue #326, board 9-2): the actions without a key of their own
-// in four groups, and every action by its name (/). classic keeps its menu (keymap.go).
+// The space window (Issue #326, board 9-2): the actions without a key of their own in four
+// groups, and every action by its name (/).
 
 // moreColumn is one group of the space window: its title, the key that opens it alone, and
 // its rows.
@@ -25,7 +25,7 @@ type moreColumn struct {
 func (m *Model) openMore() tea.Cmd {
 	m.openOverlay(overlayMenu)
 	m.win = window{kind: windowMore, cursor: -1}
-	return tea.Batch(m.loadPlan(), m.prefetchTemplates()) // as the menu: recheck the 402 marks (#68) and the templates
+	return tea.Batch(m.loadPlan(), m.prefetchTemplates()) // recheck the 402 marks (#68) and the templates
 }
 
 // moreColumns are the groups shown, without those that have nothing to do here.
@@ -87,7 +87,7 @@ func (m *Model) moreFound() []windowRow {
 			continue
 		}
 		seen[a.id] = true
-		row := windowRow{label: a.label, value: m.keysShown(a)}
+		row := windowRow{label: a.label, value: a.keysShown()}
 		if h, ok := verbHomeOf(a.id); ok && h.keys.group != "" { // (as in its group)
 			row.label = verbGroupTitle(m.lang, h.keys.group) + " › " + moreLabel(m.lang, a)
 		}
@@ -111,15 +111,12 @@ func (m *Model) moreFound() []windowRow {
 }
 
 // keysShown are the keys that reach a, for a list of actions: its direct keys, or its place
-// with space or in a window ("" when classic has none).
-func (m *Model) keysShown(a action) string {
+// with space or in a window.
+func (a action) keysShown() string {
 	if len(a.shortcut) > 0 {
 		return strings.Join(a.shortcut, " ")
 	}
-	if a.key == "" && !m.verbs() {
-		return ""
-	}
-	return a.menuPath(m.verbs())
+	return a.menuPath()
 }
 
 // moreRows are the rows the cursor moves through.

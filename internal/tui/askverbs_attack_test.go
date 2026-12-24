@@ -2,14 +2,12 @@ package tui
 
 import (
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -206,20 +204,5 @@ func TestActivityAttackNarrow(t *testing.T) {
 	h.openScopeKind(scopeDeskActivity)
 	if n := shown(); n != all || h.m.activityWords() != "" {
 		t.Errorf("opened again: %d of %d, narrowed by %q", n, all, h.m.activityWords())
-	}
-}
-
-// classic has none of it: . keeps its prompt, and the marked scope is not offered.
-func TestAskAttackClassicUnchanged(t *testing.T) {
-	t.Parallel()
-	a, _ := talkAgent(talkAnswer)
-	h := verbsOn(t, talkStore(t), i18n.Ja, settings.KeymapClassic, 160, 40, Deps{Agent: a})
-	h.markThree()
-	h.key(".")
-	if h.m.askWin != nil {
-		t.Fatal("classic opens the window")
-	}
-	if h.m.prompt.mode == promptAsk && slices.Contains(h.m.prompt.ask.scopes(), app.AskScopeMarked) {
-		t.Errorf("classic offers %v", h.m.prompt.ask.scopes())
 	}
 }

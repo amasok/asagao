@@ -336,10 +336,9 @@ func TestAttackFilterCountFollows(t *testing.T) {
 // The weeks of the grid of every month of some years: Monday to Sunday, the whole month.
 func TestAttackSeeingCalendarMonths(t *testing.T) {
 	t.Parallel()
-	h, _, _ := seeOn(t, i18n.Ja, 160, 40)
 	for i := range 12 * 9 {
 		month := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.Local).AddDate(0, i, 0)
-		start, end := h.m.calendarRange(month)
+		start, end := calendarRange(month)
 		last := month.AddDate(0, 1, -1)
 		days := daysBetween(dayOf(start), dayOf(end)) + 1
 		if start.Weekday() != time.Monday || end.Weekday() != time.Sunday || start.After(month) || end.Before(last) ||
@@ -360,53 +359,56 @@ func (h *harness) attackListedNames() []string {
 	return out
 }
 
-// Every narrowing of a local project in verbs is that of classic's choosers.
-func TestAttackFilterDeskAsClassic(t *testing.T) {
+// The narrowings of a local project by who does its tasks.
+func TestAttackFilterDesk(t *testing.T) {
 	t.Parallel()
 	d, _ := seeDeps(t)
 	v := verbsOn(t, seeStore(t), i18n.Ja, settings.KeymapVerbs, 160, 50, d)
-	d2, _ := seeDeps(t)
-	c := verbsOn(t, seeStore(t), i18n.Ja, settings.KeymapClassic, 160, 50, d2)
 	v.openDeskProject("作業メモ")
-	c.openDeskProject("作業メモ")
+	wants := map[string][]string{"me": {"テストを足す", "仕様を確かめる", "文書を直す"}, "agent": {"API の移行案"}, "none": nil}
 	for _, who := range deskAssigneeValues[1:] {
+		want, ok := wants[who]
+		if !ok {
+			t.Errorf("%q: not checked", who)
+		}
 		v.key("f")
 		v.m.actCursorTo("desk")
 		for v.m.list.deskAssignee != who {
 			v.key("l")
 		}
-		c.run(c.m.chooseFilter(filterValueDeskAssignee + who))
-		// (two stores: the local tasks' gids differ, their names do not)
-		if got, want := v.attackListedNames(), c.attackListedNames(); !slices.Equal(got, want) || len(got) == 0 && who == deskAssigneeValues[1] {
-			t.Errorf("%q: %v, classic %v", who, got, want)
+		if got := v.attackListedNames(); !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", who, got, want)
 		}
 		v.key("f")
-		c.run(c.m.chooseFilter(filterValueDeskAssignee))
 	}
 }
 
-// On マイタスク, with words searched for and with a saved search shown, every status with a
-// tag lists what classic's choosers list.
-func TestAttackFilterElsewhereAsClassic(t *testing.T) {
+// On マイタスク, with words searched for and with a saved search shown, what every status
+// lists, alone and with a tag (one that no task listed has is not offered).
+func TestAttackFilterElsewhere(t *testing.T) {
 	t.Parallel()
-	for name, open := range map[string]func(h *harness){
-		"my tasks": func(h *harness) { h.openMyTasks() },
-		"query": func(h *harness) {
+	for name, c := range map[string]struct {
+		open func(h *harness)
+		// the tasks of each status, and of each with #文言
+		all, tagged [filterCount][]string
+	}{
+		"my tasks": {func(h *harness) { h.openMyTasks() },
+			[filterCount][]string{filterOpen: {"login", "speed", "phone", "en"}, filterDueWeek: {"login", "speed", "phone"}, filterCompleted: {"size", "plan", "ja"},
+				filterAll: {"login", "speed", "phone", "size", "plan", "en", "ja"}},
+			[filterCount][]string{filterOpen: {"login"}, filterDueWeek: {"login"}, filterCompleted: {"size", "plan", "ja"}, filterAll: {"login"}}},
+		"query": {func(h *harness) {
 			h.key("/")
 			h.typeText("ログ")
 			h.key("enter")
-		},
-		"saved search": func(h *harness) { h.run(h.m.applySavedSearch("急ぎの未割り当て")) },
+		}, [filterCount][]string{filterOpen: {"login"}, filterDueWeek: {"login"}, filterAll: {"login"}},
+			[filterCount][]string{filterOpen: {"login"}, filterDueWeek: {"login"}, filterAll: {"login"}}},
+		"saved search": {open: func(h *harness) { h.run(h.m.applySavedSearch("急ぎの未割り当て")) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			st := seeStore(t)
 			d, _ := seeDeps(t)
-			v := verbsOn(t, st, i18n.Ja, settings.KeymapVerbs, 160, 50, d)
-			d2, _ := seeDeps(t)
-			c := verbsOn(t, st, i18n.Ja, settings.KeymapClassic, 160, 50, d2)
-			open(v)
-			open(c)
+			v := verbsOn(t, seeStore(t), i18n.Ja, settings.KeymapVerbs, 160, 50, d)
+			c.open(v)
 			for f := range filterCount {
 				for _, tag := range []string{"", "#文言", "#急ぎ"} {
 					v.key("f")
@@ -414,18 +416,21 @@ func TestAttackFilterElsewhereAsClassic(t *testing.T) {
 					for v.m.list.filter != f {
 						v.key("l")
 					}
-					c.run(c.m.chooseFilter(filterValueStatus + fmt.Sprint(int(f))))
-					v.m.list.tagFilters, c.m.list.tagFilters = nil, nil
+					v.m.list.tagFilters = nil
 					v.run(v.m.filtered(true))
-					c.run(c.m.loadTasks())
-					if tag != "" && slices.ContainsFunc(v.m.actRows(), func(r windowRow) bool { return strings.HasSuffix(ansi.Strip(r.label), tag) }) {
+					offered := slices.ContainsFunc(v.m.actRows(), func(r windowRow) bool { return strings.HasSuffix(ansi.Strip(r.label), tag) })
+					if tag != "" && offered {
 						v.chooseRow(tag)
-						c.run(c.m.openTagPicker())
-						c.choose("[ ] " + tag)
-						c.key("esc")
 					}
-					if got, want := v.listedGIDs(), c.listedGIDs(); !slices.Equal(got, want) {
-						t.Errorf("status %v %s: %v, classic %v", f, tag, got, want)
+					want := c.all[f]
+					if tag == "#文言" {
+						want = c.tagged[f]
+					}
+					if got := v.listedGIDs(); !slices.Equal(got, want) {
+						t.Errorf("status %v %s: %v, want %v", f, tag, got, want)
+					}
+					if tag == "#急ぎ" && offered {
+						t.Errorf("status %v: #急ぎ is offered, of no task listed", f)
 					}
 					v.key("esc")
 				}

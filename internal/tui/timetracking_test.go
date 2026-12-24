@@ -52,7 +52,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 	h, st := timeHarness(t, false)
 	ctx := context.Background()
 	task := h.selected()
-	h.key(" ", "h")
+	h.do("time")
 	if h.m.picker == nil || h.m.picker.kind != pickTimeEntries {
 		t.Fatalf("no time entries:\n%s", h.screen())
 	}
@@ -133,7 +133,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 // Asana refusing time tracking (402) closes the list, says why, and hides the menu item.
 func TestTimeEntriesPaymentRequiredInTUI(t *testing.T) {
 	h, st := timeHarness(t, true)
-	h.key(" ", "h")
+	h.do("time")
 	if h.m.picker != nil && h.m.picker.kind == pickTimeEntries {
 		t.Fatalf("list still open:\n%s", h.screen())
 	}
@@ -149,8 +149,7 @@ func TestTimeEntriesPaymentRequiredInTUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadPlan())
-	h.key(" ")
-	if strings.Contains(h.screen(), "作業時間を見る") {
-		t.Errorf("menu still offers time tracking:\n%s", h.screen())
+	if h.offers("time") {
+		t.Error("the space window still offers time tracking")
 	}
 }

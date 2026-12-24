@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -44,6 +45,7 @@ func outboxAction(t *testing.T, h *harness, i int, key string) unsentDoneMsg {
 	t.Helper()
 	h.run(h.m.loadOutbox())
 	h.m.outboxView.cursor = i
+	h.settle()
 	_, cmd := h.m.handleOutboxKey(key)
 	if h.m.waiting.ask != nil {
 		cmd = h.m.handleWaitAsk("y")
@@ -85,9 +87,10 @@ func TestOutboxActionsCheckState(t *testing.T) {
 	if err := st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ローカル"}, testNow); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"l", "s", "R"} { // conflict / conflict / failed only
-		if msg := outboxAction(t, h, 0, key); msg.err == nil {
-			t.Errorf("%q on a pending entry should be refused", key)
+	h.run(h.m.loadOutbox())
+	for _, act := range []app.ResolveAction{app.KeepLocal, app.KeepRemote, app.Retry} { // conflict / conflict / failed only
+		if msg, ok := h.m.resolveShown(*h.m.unsentOp(), act)().(unsentDoneMsg); !ok || msg.err == nil {
+			t.Errorf("%v on a pending entry should be refused", act)
 		}
 	}
 	ops, _ := st.ListOps(ctx)
@@ -95,7 +98,7 @@ func TestOutboxActionsCheckState(t *testing.T) {
 		t.Fatalf("refused actions must keep the entry: %+v", ops)
 	}
 	_ = st.MarkOpConflict(ctx, ops[0].ID, map[string]any{"name": "サーバー"})
-	if msg := outboxAction(t, h, 0, "l"); msg.err != nil || msg.done != 1 || len(msg.refresh) != 0 {
+	if msg := outboxAction(t, h, 0, "a"); msg.err != nil || msg.done != 1 || len(msg.refresh) != 0 {
 		t.Fatalf("keep local = %+v", msg)
 	}
 	if op, _ := st.GetOp(ctx, ops[0].ID); op.State != store.OpPending || op.Base["name"] != "サーバー" {
@@ -121,14 +124,14 @@ func TestOutboxShowsSendingAndVerify(t *testing.T) {
 	}
 	h.key("!")
 	s := h.screen()
-	for _, want := range []string{"送信中  ", "自動確認中  ", "Asana への反映を待っています", "操作は不要です"} {
+	for _, want := range []string{"送信中  ", "自動確認中  ", "送れたか確かめています。次の同期で決まります"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("outbox missing %q:\n%s", want, s)
 		}
 	}
 	// the resolve keys do nothing on the entry being sent
 	h.m.outboxView.cursor = len(h.m.outboxView.ops) - 1 // (listed last)
-	for _, key := range []string{"l", "s", "d", "R"} {
+	for _, key := range []string{"a", "e", "d"} {
 		h.m.status = ""
 		if _, cmd := h.m.handleOutboxKey(key); cmd != nil || !strings.Contains(h.m.status, "送信中") {
 			t.Errorf("%q on a sending entry: cmd=%v status=%q", key, cmd != nil, h.m.status)
@@ -161,7 +164,7 @@ func TestOutboxDetailLinesAligned(t *testing.T) {
 		return 0
 	}
 	desc := col("名前を「ローカル」に変更")
-	for _, detail := range []string{"こちら ローカル   Asana サーバー", "名前を「ローカル2」に変更", "Asana への反映を待っています"} {
+	for _, detail := range []string{"こちら  ローカル", "名前を「ローカル2」に変更", "送れたか確かめています"} {
 		if got := col(detail); got != desc {
 			t.Errorf("%q starts at column %d, the description at %d", detail, got, desc)
 		}
@@ -212,7 +215,7 @@ func TestDiscardStatusUsesBoundKey(t *testing.T) {
 	}{
 		{nil, "（! で一覧）"},
 		{map[string][]string{"outbox": {"O"}}, "（O で一覧）"},
-		{map[string][]string{"outbox": {}}, "（space ! で一覧）"},
+		{map[string][]string{"outbox": {}}, "（space / で一覧）"},
 	} {
 		m := New(context.Background(), onStore(fixtureStore(t), Deps{Now: func() time.Time { return testNow }, KeyBindings: tc.bindings}))
 		if got := m.discardStatus(ds); !strings.HasSuffix(got, tc.want) {

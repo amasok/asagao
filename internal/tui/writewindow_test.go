@@ -12,7 +12,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/settings"
 )
@@ -51,6 +50,7 @@ func TestWriteEditorKeepsNotesNotSaved(t *testing.T) {
 	if got := keptFile(t, h.m.status); !strings.Contains(got, long) || !strings.Contains(got, "計測") {
 		t.Errorf("kept %d bytes", len(got))
 	}
+	leftIsSaid(t, h)
 }
 
 // Where it is kept is read whole on the screen, however long the name and the path are:
@@ -290,17 +290,11 @@ func TestWriteAnchorEditorNotInAsana(t *testing.T) {
 	}
 }
 
-// classic: enter sends a comment with @ in it as it is, as ever; the calendar's day is said.
-func TestClassicWriteAsEver(t *testing.T) {
+// a on the calendar adds with its day as the due date, and says so.
+func TestAddOnCalendarSaysItsDay(t *testing.T) {
 	t.Parallel()
-	h := verbsHarness(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
-	h.key("c")
-	h.typeText("お願い @鈴")
-	h.key("enter")
-	if h.m.writing() || h.countOf(outbox.KindAddComment) != 1 {
-		t.Errorf("writing %v, %+v", h.m.writing(), h.ops())
-	}
-	h.key("v", "v", "v")
+	h := verbsJa(t, 160, 40)
+	h.key("v", "4")
 	if !h.m.calendarActive() {
 		t.Fatal("no calendar")
 	}

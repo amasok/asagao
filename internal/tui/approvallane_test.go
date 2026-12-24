@@ -72,8 +72,8 @@ func shownIDs(h *harness) []string {
 	return ids
 }
 
-// 12 章の 7: a TUI of a lane opens ! filtered by it, says 2/5 and the 3 hidden; n shows
-// all, and changing the filter takes off what space chose.
+// 12 章の 7: a TUI of a lane opens ! filtered by it, says 2/5 and the 3 hidden; f shows
+// all, and changing the filter takes off what V chose.
 func TestApprovalLaneFilter(t *testing.T) {
 	h := laneHarness(t, laneStore(t), "prj-a")
 	h.openApprovals()
@@ -81,7 +81,7 @@ func TestApprovalLaneFilter(t *testing.T) {
 		t.Fatalf("shown %v", ids)
 	}
 	s := norm(h.screen())
-	for _, want := range []string{"承認待ち (2/5)", "レーン prj-a で絞っています · ほかに 3 件", "n レーンで絞る"} {
+	for _, want := range []string{"[承認待ち 2/5]", "レーン prj-a で絞っています · ほかに 3 件", "f 切り替え"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the screen lacks %q:\n%s", want, h.screen())
 		}
@@ -89,13 +89,13 @@ func TestApprovalLaneFilter(t *testing.T) {
 	if strings.Contains(s, "B の 1") {
 		t.Errorf("a hidden approval is listed:\n%s", h.screen())
 	}
-	h.space()
+	h.key("V")
 	if len(h.m.apv.picked) != 1 {
 		t.Fatalf("picked %v", h.m.apv.picked)
 	}
-	h.key("n")
+	h.key("f")
 	if !h.m.lanePickerOpen() {
-		t.Fatalf("n did not open the chooser:\n%s", h.screen())
+		t.Fatalf("f did not open the chooser:\n%s", h.screen())
 	}
 	labels := h.pickerLabels()
 	if len(labels) != 4 || !strings.HasPrefix(labels[0], "全部") || !strings.Contains(labels[1], "prj-a") ||
@@ -111,24 +111,23 @@ func TestApprovalLaneFilter(t *testing.T) {
 		t.Fatalf("filter %+v items %d", h.m.apv.filter, len(h.m.apv.items))
 	}
 	if len(h.m.apv.picked) != 0 {
-		t.Errorf("what space chose is kept: %v", h.m.apv.picked)
+		t.Errorf("what V chose is kept: %v", h.m.apv.picked)
 	}
-	if s := norm(h.screen()); !strings.Contains(s, "承認待ち (5)") {
+	if s := norm(h.screen()); !strings.Contains(s, "[承認待ち 5]") {
 		t.Errorf("not all of them:\n%s", h.screen())
 	}
 }
 
-// The list's rows name their lane; the status line says all that await with the TUI's own
-// lane's beside them.
+// The list's rows name their lane; the header counts all that await, not only the TUI's own
+// lane's.
 func TestApprovalLaneRowsAndStatus(t *testing.T) {
 	h := laneHarness(t, laneStore(t), "prj-a")
-	h.openApprovals()
-	s := norm(h.screen())
-	if !strings.Contains(s, "prj-a · ") {
-		t.Errorf("the rows do not name their lane:\n%s", h.screen())
+	if s := norm(h.seeHead()); !strings.Contains(s, "待っているもの 5") {
+		t.Errorf("the header does not count all of them:\n%s", s)
 	}
-	if !strings.Contains(s, "承認待ち 5 (prj-a 2)") {
-		t.Errorf("the status line does not count all of them:\n%s", h.screen())
+	h.openApprovals()
+	if s := norm(h.screen()); !strings.Contains(s, "prj-a ・ mcp:claude ・ ") {
+		t.Errorf("the rows do not name their lane:\n%s", h.screen())
 	}
 }
 
@@ -166,7 +165,7 @@ func TestApprovalLaneWaitsForHidden(t *testing.T) {
 		t.Fatalf("shown %v", ids)
 	}
 	h.key("enter")
-	for _, want := range []string{laneApvB1, "レーン prj-b", "n で全部を出す"} {
+	for _, want := range []string{laneApvB1, "レーン prj-b", "f で全部を出す"} {
 		if !strings.Contains(h.m.status, want) {
 			t.Errorf("status %q lacks %q", h.m.status, want)
 		}
@@ -245,14 +244,14 @@ func TestApprovalLaneWaitsForHiddenOnA(t *testing.T) {
 	})
 	h := laneHarness(t, st, "prj-a")
 	h.openApprovals()
-	h.space()
+	h.key("V")
 	h.key("a")
 	h.key("a")
 	if approvalState(t, st, laneApvA1) != approval.StateAwaiting {
 		t.Fatal("approved before the one queued earlier")
 	}
 	said := strings.Join(strings.Fields(strings.ReplaceAll(h.m.status+" "+h.screen(), "│", "")), "") // (the screen wraps it)
-	for _, want := range []string{laneApvB1, "レーンprj-b", "nで全部を出す"} {
+	for _, want := range []string{laneApvB1, "レーンprj-b", "fで全部を出す"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("not said %q:\n%s", want, said)
 		}

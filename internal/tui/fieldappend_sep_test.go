@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
 // Issue #187 (design 3.1, 3.4, 6 章): tab in the append prompt switches the separator
@@ -11,26 +13,30 @@ import (
 func TestAppendPromptTabSwitchesSeparator(t *testing.T) {
 	h := appendHarness(t)
 	h.openPlacedDetail("t1", itemCustomField, "PR")
-	h.key("+")
+	h.appendTo("PR")
 	h.typeText("https://example.com/pull/1")
 	h.key("enter")
 
 	h.selectDetailField("PR")
-	h.key("+")
-	if s := norm(h.screen()); !strings.Contains(s, "tab 区切り: 空白") {
+	h.appendTo("PR")
+	if s := norm(h.screen()); !strings.Contains(s, "tab 入れ方: 後ろに足す (空白)") {
 		t.Fatalf("the prompt opens with a space:\n%s", h.screen())
 	}
 	h.typeText("https://example.com/pull/2")
 	h.key("tab")
-	if s := norm(h.screen()); !strings.Contains(s, "tab 区切り: 改行") ||
+	if s := norm(h.screen()); !strings.Contains(s, "tab 入れ方: 後ろに足す (改行)") ||
 		!strings.Contains(s, "後: https://example.com/pull/1 ⏎ https://example.com/pull/2") {
 		t.Fatalf("after tab:\n%s", h.screen())
 	}
 	if h.m.prompt.input.Value() != "https://example.com/pull/2" {
 		t.Fatalf("tab changed the text: %q", h.m.prompt.input.Value())
 	}
+	h.key("tab") // (replaces it: what is typed stays)
+	if s := norm(h.screen()); !strings.Contains(s, "tab 入れ方: 置き換える") || h.m.prompt.input.Value() != "https://example.com/pull/2" {
+		t.Fatalf("tab to replacing:\n%s", h.screen())
+	}
 	h.key("tab")
-	if s := norm(h.screen()); !strings.Contains(s, "tab 区切り: 空白") ||
+	if s := norm(h.screen()); !strings.Contains(s, "tab 入れ方: 後ろに足す (空白)") ||
 		!strings.Contains(s, "後: https://example.com/pull/1 https://example.com/pull/2") {
 		t.Fatalf("tab again:\n%s", h.screen())
 	}
@@ -47,9 +53,8 @@ func TestAppendPromptTabSwitchesSeparator(t *testing.T) {
 	if s := norm(h.screen()); !strings.Contains(s, "https://example.com/pull/1 ⏎ https://example.com/pull/2") {
 		t.Fatalf("the detail:\n%s", h.screen())
 	}
-	h.key("+")
-	if s := norm(h.screen()); !strings.Contains(s, "今: https://example.com/pull/1 ⏎ https://example.com/pull/2") ||
-		!strings.Contains(s, "tab 区切り: 空白") {
+	h.appendTo("PR")
+	if s := norm(h.screen()); !strings.Contains(s, "今: https://example.com/pull/1 ⏎ https://example.com/pull/2") || h.m.prompt.fieldSep != outbox.AppendSepSpace {
 		t.Fatalf("reopened:\n%s", h.screen())
 	}
 	// After a newline, the same text with a space changes nothing.
@@ -57,7 +62,7 @@ func TestAppendPromptTabSwitchesSeparator(t *testing.T) {
 	if s := norm(h.screen()); !strings.Contains(s, "（変わりません）") {
 		t.Fatalf("already there:\n%s", h.screen())
 	}
-	h.key("esc")
+	h.key("esc", "q")
 
 	// enter does not open the one-line prompt on it: its line breaks would become spaces.
 	h.selectDetailField("PR")

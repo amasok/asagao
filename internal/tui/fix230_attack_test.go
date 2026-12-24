@@ -99,24 +99,23 @@ func TestEmptyReasonNotOnOtherLists(t *testing.T) {
 	}
 }
 
-// The zoomed detail with a subtask opened keeps "z / esc"; English says "back" too; the
-// footer is not shown wrong after leaving the zoom.
+// The zoomed detail's footer has its own keys, in English too, also once the cursor moved.
 func TestZoomFooterSubtaskAndEnglish(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 140, 40)
 	h.m.lang = i18n.En
-	h.key("G", "z")
+	h.key("G", "enter")
 	if !h.m.zoom {
 		t.Fatal("no zoom")
 	}
 	foot := ansi.Strip(h.m.renderFooter())
-	if !strings.Contains(foot, "z / esc") || strings.Contains(foot, "close") || i18n.HasJapanese(foot) {
+	if !strings.Contains(foot, "tab next tab") || !strings.Contains(foot, "? help") || i18n.HasJapanese(foot) {
 		t.Errorf("en zoom footer: %q", foot)
 	}
 	h.key("j", "j")
 	if h.m.zoom {
 		foot = ansi.Strip(h.m.renderFooter())
-		if !strings.Contains(foot, "z / esc") {
+		if !strings.Contains(foot, "tab next tab") {
 			t.Errorf("after moving: %q", foot)
 		}
 	}

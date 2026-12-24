@@ -55,18 +55,18 @@ func TestProjectOverviewAndEdit(t *testing.T) {
 		s = strings.Replace(s, "\nowner: me\n", "\nowner: Partner\n", 1)
 		return s + "\n- 荷造り\n"
 	})
-	h.key(" ", "O")
+	h.do("overview")
 	screen := h.screen()
-	for _, want := range []string{"プロジェクトの概要", "オーナー: Me", "期間: 〜 2026-12-31", "色: dark-green", "1 / 4 件完了（25%）", "年内に引っ越す"} {
+	for _, want := range []string{"│ 概要 ", "オーナー Me", "〜 12/31", "0 / 4 完了", "年内に引っ越す"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("overview lacks %q:\n%s", want, screen)
 		}
 	}
-	if strings.Contains(screen, "ブリーフ") {
+	if strings.Contains(screen, "│ ブリーフ ") {
 		t.Fatalf("an unavailable brief is shown:\n%s", screen)
 	}
 
-	h.key("e")
+	h.key("e", "i")
 	for _, want := range []string{"owner: me\n", "due_on: 2026-12-31\n", "color: dark-green\n", "**年内**に引っ越す"} {
 		if !strings.Contains(seen, want) {
 			t.Fatalf("editor file lacks %q:\n%s", want, seen)
@@ -84,7 +84,7 @@ func TestProjectOverviewAndEdit(t *testing.T) {
 	if _, due := ops[0].Payload["due_on"]; due {
 		t.Fatalf("an unchanged field was queued: %v", ops[0].Payload)
 	}
-	if screen := h.screen(); !strings.Contains(screen, "色: light-blue") || !strings.Contains(screen, "未送信") {
+	if screen := h.screen(); !strings.Contains(screen, "オーナー Partner ・ 12/01 〜 12/31") || !strings.Contains(screen, "未送信") || !strings.Contains(screen, "荷造り") {
 		t.Fatalf("the overview was not reloaded:\n%s", screen)
 	}
 	h.key("esc")
@@ -98,7 +98,8 @@ func TestProjectOverviewAndEdit(t *testing.T) {
 func TestProjectEditUnchanged(t *testing.T) {
 	st := overviewStore(t)
 	h := overviewHarness(t, st, func(s string) string { return s })
-	h.key(" ", "O", "e")
+	h.do("overview")
+	h.key("e", "i")
 	if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
 		t.Fatalf("queued without a change: %+v", ops)
 	}
@@ -118,7 +119,8 @@ func TestProjectEditInvalid(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st := overviewStore(t)
 			h := overviewHarness(t, st, edit)
-			h.key(" ", "O", "e")
+			h.do("overview")
+			h.key("e", "i")
 			if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
 				t.Fatalf("queued: %+v", ops)
 			}
@@ -150,7 +152,7 @@ func TestSidebarGroupsByFavoriteAndTeam(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
 	screen := h.screen()
-	order := []string{"★ お気に入り", "趣味", "会社", "仕事", "家族", "新居プロジェクト"}
+	order := []string{"│ お気に入り", "趣味", "会社", "仕事", "家族", "新居プロジェクト"}
 	idx := 0
 	for _, w := range order {
 		i := strings.Index(screen[idx:], w)
@@ -159,7 +161,7 @@ func TestSidebarGroupsByFavoriteAndTeam(t *testing.T) {
 		}
 		idx += i + len(w)
 	}
-	h.key("h", "j", "j", "j", "j", "j")
+	h.key("h", "j", "j", "j")
 	if sc := h.m.currentScope(); sc.project != "p3" {
 		t.Fatalf("cursor on %+v, want the favorite p3", sc)
 	}
@@ -209,7 +211,7 @@ func TestNewProjectAsksForTheTeam(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
 	h.run(m.Init())
 	goOnline(m, &sync.Syncer{API: api, Store: st})
-	h.key(" ", "N")
+	h.byName("new_project")
 	// with the desk, where it goes is asked first: Asana (online)
 	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[1].value != deskNewAsana {
 		t.Fatalf("where picker = %+v", m.picker)

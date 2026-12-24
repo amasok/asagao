@@ -25,7 +25,7 @@ const (
 	itemSelected                      // the thick bar in the accent, the chosen background
 	itemSelectedBlur                  // the thick bar, muted, in a pane without the focus
 	itemBare                          // the thin bar and no background (the one-line form)
-	itemMarked                        // one with a mark, not chosen (verbs, board 4-1)
+	itemMarked                        // one with a mark, not chosen (board 4-1)
 )
 
 // selectedBar is the thick bar of the item selected.
@@ -153,14 +153,11 @@ func clearsBackground(params string) bool {
 type chipKind int
 
 const (
-	chipApprove chipKind = iota // needs the user's approval: purple
-	chipPending                 // Asana's approval not decided yet: purple text
-	chipDanger                  // held, failed, a PR to fix: red
-	chipWarn                    // a conflict, awaiting a reply: yellow
+	chipPending chipKind = iota // Asana's approval not decided yet: purple text
 	chipMuted                   // unsent: gray
 	chipDim                     // sent: faint text, no background
 
-	// Those of verbs (boards 2-1, 3-3 and 8-4).
+	// (boards 2-1, 3-3 and 8-4)
 	chipAsk    // an agent's change to approve
 	chipFix    // a pull request to fix
 	chipAsked  // a question awaiting the reply, a review under way
@@ -177,31 +174,10 @@ type taskChip struct {
 // taskChips are t's chips in their order (design.md 1.2): 要承認 (an agent's change awaits
 // the user's approval), 承認待ち (an Asana approval not decided yet), PR 要修正 (a linked
 // pull request asks for changes or its CI failed), 返事待ち (an agent awaits the user's
-// reply on a local-only task). The list shows the first on the right of the first line.
+// reply), and when there is nothing for the user to do, how its pull request is (レビュー中,
+// CI 成功). On a narrow terminal a pull request to fix is just PR (board 9-4). The list
+// shows the first on the right of the first line.
 func (m *Model) taskChips(t *readmodel.TaskSummary) []taskChip {
-	if m.verbs() {
-		return m.verbChips(t)
-	}
-	var out []taskChip
-	if t.AwaitingApproval {
-		out = append(out, taskChip{tChipApprove.In(m.lang), chipApprove})
-	}
-	if t.GitHub == nil && t.ResourceSubtype == "approval" && !t.Completed && approvalUndecided(t) {
-		out = append(out, taskChip{tChipPending.In(m.lang), chipPending})
-	}
-	if pr, ok := m.list.pulls[t.GID]; ok && pr.NeedsFix {
-		out = append(out, taskChip{tChipPRFix.In(m.lang), chipDanger})
-	}
-	if t.AwaitingReply && t.Place.IsDesk() {
-		out = append(out, taskChip{tChipReply.In(m.lang), chipWarn})
-	}
-	return out
-}
-
-// verbChips are t's chips in verbs: those of taskChips, an agent's question on an Asana
-// task too, and when there is nothing for the user to do, how its pull request is
-// (レビュー中, CI 成功). On a narrow terminal a pull request to fix is just PR (board 9-4).
-func (m *Model) verbChips(t *readmodel.TaskSummary) []taskChip {
 	l := m.lang
 	var out []taskChip
 	if t.AwaitingApproval {
@@ -232,14 +208,14 @@ func (m *Model) verbChips(t *readmodel.TaskSummary) []taskChip {
 	return out
 }
 
-// chipSaysPull reports whether t's chips say how its pull request is (verbs), so that its
-// mark is not written again.
+// chipSaysPull reports whether t's chips say how its pull request is, so that its mark is
+// not written again.
 func (m *Model) chipSaysPull(t *readmodel.TaskSummary) bool {
 	pr, ok := m.list.pulls[t.GID]
-	if !m.verbs() || !ok {
+	if !ok {
 		return false
 	}
-	return pr.NeedsFix || slices.ContainsFunc(m.verbChips(t), func(c taskChip) bool {
+	return pr.NeedsFix || slices.ContainsFunc(m.taskChips(t), func(c taskChip) bool {
 		return c.kind == chipGood && pr.Status == pullreq.Open || c.kind == chipAsked && c.text == pr.Status.Label(m.lang)
 	})
 }
@@ -254,14 +230,8 @@ func (m *Model) chip(text string, kind chipKind) string {
 	}
 	st := lipgloss.NewStyle()
 	switch kind {
-	case chipApprove:
-		st = st.Background(m.st.approvalColor).Foreground(m.st.chipFg.light)
 	case chipPending:
 		st = m.st.approval
-	case chipDanger:
-		st = st.Background(m.st.chipDanger).Foreground(m.st.chipFg.light)
-	case chipWarn:
-		st = st.Background(m.st.chipWarn).Foreground(m.st.chipFg.dark)
 	case chipAsk:
 		st = m.st.chipAsk
 	case chipFix:

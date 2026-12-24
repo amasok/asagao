@@ -49,7 +49,8 @@ type Deps struct {
 	// where the OS's command would fill that computer's clipboard: only OSC 52 is sent.
 	RemoteSession bool
 	Now           func() time.Time
-	// ViewImages shows image files (e.g. by running the image viewer with tea.ExecProcess).
+	// ViewImages shows image files (e.g. by running the image viewer with tea.ExecProcess);
+	// its command ends with ImagesClosed.
 	ViewImages func(paths []string) tea.Cmd
 	// InlineImages draws images inside the detail pane with kitty Unicode placeholders.
 	InlineImages bool
@@ -59,7 +60,8 @@ type Deps struct {
 	Accent string
 	// KeyBindings rebinds action shortcuts: action id -> keys (see ActionIDs).
 	KeyBindings map[string][]string
-	// Keymap is the set of keys: settings.KeymapVerbs, or KeymapClassic (also "", Issue #326).
+	// Keymap is [ui] keymap as written: with settings.KeymapClassic the user is told that
+	// those keys are gone (keysnotice.go).
 	Keymap string
 	// ConfigFile is the settings file, told by キーの設定 (help.go).
 	ConfigFile string
@@ -154,7 +156,6 @@ const (
 	whereAll listWhere = iota
 	whereLocal
 	whereAsana
-	whereCount
 )
 
 // name is w as a view writes it (readmodel.ViewWheres).
@@ -232,23 +233,14 @@ const (
 	// scopeDeskMissing ⌂ 置き場所が見つからない: those no longer in the cache (anchor.go).
 	scopeDeskProgress
 	scopeDeskMissing
-	// scopeDeskAwaiting is ⌂ 返事待ち: the local conversations awaiting the user's reply
-	// (Issue #282, awaiting.go).
-	scopeDeskAwaiting
-	// scopeDeskWaitingAgents is ⌂ AI が待っている: the user's local-only tasks agents' tasks
-	// wait on (Issue #296, deskassignee.go). A list of tasks: their operations work there.
-	scopeDeskWaitingAgents
 )
 
 // deskList reports whether k is a list of the local-only data that is not of tasks
-// (手元の動き, 進み具合, 置き場所が見つからない, 返事待ち): no task's operation there.
+// (手元の動き, 進み具合, 置き場所が見つからない): no task's operation there, and marked ⌂ in
+// the header.
 func (k scopeKind) deskList() bool {
-	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing || k == scopeDeskAwaiting
+	return k == scopeDeskActivity || k == scopeDeskProgress || k == scopeDeskMissing
 }
-
-// deskOnly reports whether k lists the local-only data only (a deskList, or ⌂ AI が待っている,
-// a list of local-only tasks): marked ⌂ in the header.
-func (k scopeKind) deskOnly() bool { return k.deskList() || k == scopeDeskWaitingAgents }
 
 type scope struct {
 	kind     scopeKind
@@ -294,25 +286,18 @@ type row struct {
 	// act is a row of 手元の動き (desk.go), in the local project actProject (its name).
 	act        *readmodel.DeskActivity
 	actProject string
-	actLines   bool // act is drawn as an item of two lines (verbs: activityverbs.go)
+	actLines   bool // act is drawn as an item of two lines (activityverbs.go)
 	// anchor is a row of 進み具合 or 見つからない (anchor.go): an Asana task something
 	// local-only hangs on; anchorText: the line under it (its newest comment), not selectable
 	anchor     *readmodel.DeskAnchorSummary
 	anchorText bool
-	// awaiting is a row of 返事待ち (awaiting.go): a task whose local conversation awaits
-	// the user's reply; awaitingText: the line under it (the agent's comment), not selectable
-	awaiting     *awaitingItem
-	awaitingText bool
-	// under is a faint line under the task above it, not selectable (a note): the agents'
-	// tasks waiting on it in ⌂ AI が待っている (deskassignee.go).
-	under string
 }
 
 // selectable rows: tasks, notifications, activity, collapsed group headers (so they can be
 // expanded again), empty sections (so they can be renamed, moved or deleted) and the
 // headers of the first of two axes (design 3.1).
 func (r row) selectable() bool {
-	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText) ||
+	return r.task != nil || r.notif != nil || r.act != nil || (r.anchor != nil && !r.anchorText) ||
 		r.collapsed || r.empty || r.parent
 }
 
@@ -321,7 +306,7 @@ func (r row) indent() string { return strings.Repeat("  ", r.level) }
 
 // isHeader reports whether r is a group header (or a note).
 func (r row) isHeader() bool {
-	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil && r.awaiting == nil
+	return r.task == nil && r.notif == nil && r.act == nil && r.anchor == nil
 }
 
 // id identifies a row for keeping the selection across reloads: an inbox row by its
@@ -334,8 +319,6 @@ func (r row) id() string {
 		return fmt.Sprintf("activity:%d", r.act.ID)
 	case r.anchor != nil && !r.anchorText:
 		return "anchor:" + r.anchor.TaskGID
-	case r.awaiting != nil && !r.awaitingText:
-		return "awaiting:" + r.awaiting.task.GID
 	case r.task != nil:
 		return r.task.GID
 	}
@@ -389,10 +372,9 @@ type Model struct {
 
 	// overlay is the screen shown over the panes, one at a time (overlay.go)
 	overlay   overlayKind
-	menuPage  int         // the page of the menu shown, when it is too high for the screen
 	help      helpState   // the help (help.go)
 	helpFrom  overlayKind // the screen the help was opened over, and goes back to (overlayNone: the panes)
-	win       window      // the space window of verbs (spacewindow.go)
+	win       window      // the space window (spacewindow.go)
 	windowSeq int         // counts the write windows opened (writewindow.go)
 	confirmAt time.Time   // when the confirmation open was opened (window.go tooSoon)
 	// keysWin: the window that tells the keys changed is open; keysTold: it is settled
@@ -417,10 +399,11 @@ type Model struct {
 	askView       askScreen       // a question to the agent and its answer (ask.go)
 	agents        agentsState     // the agents that watch, and what was asked them (askwatch.go)
 	asks          *askRuns        // the questions being asked (StopAgent waits for them)
-	askWin        *askWindow      // the window that asks the agent (verbs: askverbs.go)
+	askWin        *askWindow      // the window that asks the agent (askverbs.go)
 	chatList      chatListScreen  // the conversations with the agent kept (chatlist.go)
 	proposals     proposalsScreen // the proposals of a turn (proposals.go)
-	rewritten     map[proposalTurn]rewritten
+	// rewritten are the proposals written again, by turn (proposals.go)
+	rewritten map[proposalTurn]rewritten
 	// githubLoginSaid: the GitHub login problem was said once already (pulls.go)
 	githubLoginSaid bool
 	// ghView is GitHub's state when the sidebar was read (the heading of its Projects)
@@ -450,6 +433,9 @@ type Model struct {
 		tries   int
 	}
 	status string // transient message for the footer
+	// leftSaid: status said what the user wrote and could not be saved, or the file it was
+	// left in, and no key was pressed since (sayLeft, holds.go)
+	leftSaid bool
 	// auditNotes is what the record of the writes could not write, to tell (audit.go).
 	auditNotes *auditNotes
 
@@ -463,6 +449,7 @@ type Model struct {
 	// is held, and asked about once it closes).
 	arrive     arriveState
 	editorOpen bool
+	work       *work // the commands under way (closing.go; nil: not counted)
 
 	// what only Asana has: its sync, outbox, inbox, plan, templates and custom fields
 	asanaState
@@ -530,8 +517,8 @@ func New(ctx context.Context, deps Deps) *Model {
 	if deps.Theme == "light" {
 		m.dark = false
 	}
-	m.st = m.stylesNow()
-	if c := append(KeyConflicts(m.lang, m.keymap(), deps.KeyBindings), LostKeys(m.lang, m.keymap(), deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
+	m.st = newStyles(m.dark, m.deps.Accent)
+	if c := append(KeyConflicts(m.lang, deps.KeyBindings), LostKeys(m.lang, deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
 	if n := ClassicNotice(m.lang, deps.Keymap); n != "" { // (keysnotice.go)
@@ -809,7 +796,7 @@ type detailLoadSoonMsg struct {
 func (m *Model) loadDetailSoon(gid string) tea.Cmd {
 	m.detail.seq++
 	seq := m.detail.seq
-	return tea.Tick(detailLoadDelay, func(time.Time) tea.Msg { return detailLoadSoonMsg{seq: seq, gid: gid} })
+	return m.background(tea.Tick(detailLoadDelay, func(time.Time) tea.Msg { return detailLoadSoonMsg{seq: seq, gid: gid} }))
 }
 
 func (m *Model) startSync() tea.Cmd { return m.startSyncAsked(false) }
@@ -823,9 +810,11 @@ func (m *Model) startSyncAsked(asked bool) tea.Cmd {
 	m.syncState.running = true
 	remote, now := m.deps.Remote, m.deps.Now
 	desk := m.deps.App.Desk(now)
-	return func() tea.Msg {
+	// (only what it sends counts as work: closing.go)
+	o := readmodel.SyncOptions{DeferCompleted: true, Interactive: asked, BeginSend: m.beginSend()}
+	return m.background(func() tea.Msg {
 		// the incomplete tasks are shown first (fetchCompleted)
-		res, err := remote.Sync(m.ctx, readmodel.SyncOptions{DeferCompleted: true, Interactive: asked})
+		res, err := remote.Sync(m.ctx, o)
 		// After the push, the desk is put right (what was sent, what came back); the tasks
 		// that may be in Asana are looked for there when the sync reached it (offline: only
 		// what the store can tell).
@@ -835,9 +824,12 @@ func (m *Model) startSyncAsked(asked bool) tea.Cmd {
 				check = c
 			}
 		}
-		settleDesk(m.ctx, desk, check)
+		if end, eerr := o.Sending(); eerr == nil {
+			defer end()
+			settleDesk(m.ctx, desk, check)
+		}
 		return syncDoneMsg{res: res, err: err, at: now()}
-	}
+	})
 }
 
 // After another process was found syncing, a sync is tried again after busyRetryMin,
@@ -857,14 +849,14 @@ func busyRetryDelay(n int) time.Duration {
 }
 
 func (m *Model) retrySyncAfter(d time.Duration) tea.Cmd {
-	return tea.Tick(d, func(time.Time) tea.Msg { return syncTickMsg{} })
+	return m.background(tea.Tick(d, func(time.Time) tea.Msg { return syncTickMsg{} }))
 }
 
 func (m *Model) scheduleSync() tea.Cmd {
 	if m.deps.SyncInterval <= 0 {
 		return nil
 	}
-	return tea.Tick(m.deps.SyncInterval, func(time.Time) tea.Msg { return syncTickMsg{} })
+	return m.background(tea.Tick(m.deps.SyncInterval, func(time.Time) tea.Msg { return syncTickMsg{} }))
 }
 
 func (m *Model) fetchDetails(gid string) tea.Cmd {
@@ -873,11 +865,11 @@ func (m *Model) fetchDetails(gid string) tea.Cmd {
 		return nil
 	}
 	m.detail.fetchingFor = gid
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 		defer cancel()
 		return detailFetchedMsg{gid: gid, err: syncer.FetchDetails(ctx, gid)}
-	}
+	})
 }
 
 func (m *Model) openURL(url string) tea.Cmd {
@@ -898,9 +890,13 @@ func (m *Model) openURL(url string) tea.Cmd {
 // Update handles a message, then keeps the detail pane's width in step with the layout and
 // sends any inline images that need (re)sending.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if e, ok := msg.(editorDoneMsg); ok { // (arrive.go: the editor closed)
-		m.editorOpen = false
+	switch e := msg.(type) { // (arrive.go: the editor closed, or the images)
+	case editorDoneMsg:
+		m.editorOpen, m.arrive.backAt = false, m.deps.Now()
 		msg = e.msg
+	case imagesClosedMsg:
+		m.arrive.imagesOpen, m.arrive.backAt = false, m.deps.Now()
+		return m, nil
 	}
 	// what another process asks to open, and the keys right after moving to it (before
 	// startStop: a key dropped there does not drop the start it made; arrive.go)
@@ -1043,7 +1039,7 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // fixed by config
 		}
 		m.dark = msg.IsDark()
-		m.st = m.stylesNow()
+		m.st = newStyles(m.dark, m.deps.Accent)
 		m.refreshDetailView()
 		return nil, true
 	case tea.ColorProfileMsg:
@@ -1146,7 +1142,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 		}
 	}
 	m.keepSectionMove()
-	seen := m.applyDesk(msg)
+	m.applyDesk(msg)
 	after := m.currentScope()
 	// The inbox became (un)available, or the local project open is gone.
 	if before.kind != after.kind || before.project != after.project {
@@ -1157,14 +1153,14 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 		if !made && m.inDetail() { // (another list comes; the task being read stays: holdDetail)
 			m.pinDetail()
 		}
-		return tea.Batch(seen, m.loadTasks())
+		return m.loadTasks()
 	}
 	// Group headers use section names from the scope, so reload when they changed
 	// (e.g. after a rename or a sync).
 	if !slices.Equal(before.sections, after.sections) || githubScopeChanged(before, after) {
-		return tea.Batch(seen, m.loadTasks())
+		return m.loadTasks()
 	}
-	return seen
+	return nil
 }
 
 func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
@@ -1363,14 +1359,14 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
 		return m, nil
 	}
-	m.status = ""
+	m.status, m.leftSaid = "", false
 
 	// modal layers first: text input, overlays, the space menu
 	switch {
 	case m.bulkAsk != nil:
 		return m.handleBulkKey(key)
 	case m.prompt.mode != promptNone:
-		if key == "tab" && m.verbs() && m.textFieldPrompt() { // (setwindow.go)
+		if key == "tab" && m.textFieldPrompt() { // (setwindow.go)
 			m.switchTextField()
 			return m, nil
 		}
@@ -1393,12 +1389,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePullReviewsKey(key)
 	case m.showing(overlayAsk):
 		return m.handleAskKey(key)
-	case m.showing(overlayChatList) && m.verbs():
-		return m, m.handleChatListVerbs(msg)
 	case m.showing(overlayChatList):
-		return m.handleChatListKey(key)
+		return m, m.handleChatListKey(msg)
 	case m.showing(overlayProposals):
-		return m.handleProposalsKey(key)
+		return m, m.handleProposalsKey(key)
 	case m.showing(overlayOverview) && m.act == nil: // (e's window is over it)
 		return m.handleOverviewKey(msg)
 	case m.showing(overlayGoals):
@@ -1422,19 +1416,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.handleAnchorKey(key)
 	case m.search.active:
 		return m.handleSearchKey(msg)
-	case m.showing(overlayMenu) && m.verbs():
-		return m.handleMoreKey(msg)
 	case m.showing(overlayMenu):
-		switch {
-		case slices.Contains(menuNext, key):
-			m.turnMenuPage(+1)
-			return m, nil
-		case slices.Contains(menuPrev, key):
-			m.turnMenuPage(-1)
-			return m, nil
-		}
-		m.closeOverlay(overlayMenu)
-		return m, m.runMenuKey(key)
+		return m.handleMoreKey(msg)
 	case m.showing(overlayHelp):
 		return m.handleHelpKey(msg)
 	}
@@ -1445,12 +1428,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// keys that mean the same everywhere
 	switch key {
 	case "space":
-		if m.verbs() {
-			return m, m.openMore()
-		}
-		m.openOverlay(overlayMenu)
-		m.menuPage = 0
-		return m, tea.Batch(m.loadPlan(), m.prefetchTemplates()) // recheck 402 marks (#68) and templates when opening the menu
+		return m, m.openMore()
 	case "?":
 		m.openHelp()
 		return m, nil
@@ -1505,12 +1483,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "G", "end":
 			return m, m.moveScope(len(m.scopes))
 		case "enter", "l", "right":
-			switch m.currentScope().kind { // (tabs of what waits: waiting.go)
-			case scopeDeskAwaiting:
-				return m, m.openWaitingAt(sectionReplies)
-			case scopeDeskWaitingAgents:
-				return m, m.openWaitingAt(sectionAgents)
-			}
 			m.focus = paneList
 		default:
 			page := m.sidebarRows()
@@ -1554,9 +1526,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			if a := m.selectedAnchorRow(); a != nil { // 進み具合, 見つからない (anchor.go)
 				return m, m.openAnchor(a.TaskGID, a.Name)
-			}
-			if a := m.selectedAwaitingRow(); a != nil { // 返事待ち (awaiting.go)
-				return m, m.openAwaiting(a)
 			}
 			if t := m.selectedTask(); t != nil && t.SendingTo != "" {
 				return m, m.openTaskDetail(t.SendingTo) // the Asana task it is being sent as
@@ -1619,7 +1588,7 @@ func (m *Model) back(key string) tea.Cmd {
 		return nil
 	case key == "q":
 		return tea.Quit
-	case m.verbs() && key == "esc" && !m.hideSidebar: // nothing left to close: the pane on the left
+	case key == "esc" && !m.hideSidebar: // nothing left to close: the pane on the left
 		m.focus = paneSidebar
 	}
 	return nil
@@ -1649,10 +1618,8 @@ func (m *Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.search.input.Blur()
 		m.focus = paneList
 		return m, nil
-	case "tab": // Asana's too (verbs; found by its action's own rules: remotesearch.go)
-		if m.verbs() {
-			return m, m.searchAsana()
-		}
+	case "tab": // Asana's too (found by its action's own rules: remotesearch.go)
+		return m, m.searchAsana()
 	case "up", "ctrl+p":
 		return m, m.moveList(-1) // move through results while typing
 	case "down", "ctrl+n":
@@ -1684,14 +1651,8 @@ func (m *Model) setProjects(ps, deskPs []readmodel.ProjectView, deskOn bool, ghP
 	scopes := []scope{{kind: scopeMyTasks, name: tDeskMyTasks.In(m.lang)}, m.inboxScope()}
 	if deskOn {
 		scopes = append(scopes, scope{kind: scopeDeskActivity, name: tDeskActivityName.In(m.lang)})
-		if !m.verbs() { // (in verbs they are tabs of what waits: waiting.go)
-			// (always, under 手元の動き: a line that came and went would move the cursor)
-			scopes = append(scopes, scope{kind: scopeDeskAwaiting, name: tAwaitingScope.In(m.lang), open: len(m.desk.awaiting)})
-			// (always, under 返事待ち: Issue #296, design-tui.md 7.2)
-			scopes = append(scopes, scope{kind: scopeDeskWaitingAgents, name: tWaitingAgentsScope.In(m.lang), open: m.desk.waitingAgents})
-		}
 		for _, s := range m.anchorScopes() {
-			if m.verbs() && s.kind == scopeDeskProgress && current.kind != s.kind { // (only while it is open: goProgress)
+			if s.kind == scopeDeskProgress && current.kind != s.kind { // (only while it is open: goProgress)
 				continue
 			}
 			scopes = append(scopes, s)
@@ -1741,7 +1702,7 @@ func (m *Model) moveScope(delta int) tea.Cmd {
 	m.list.saved = nil // the sidebar leaves a saved search
 	m.list.cursor, m.list.offset = 0, 0
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
-	return tea.Batch(m.loadTasks(), m.openProjectLater(), m.markDeskSeen())
+	return tea.Batch(m.loadTasks(), m.openProjectLater())
 }
 
 // setRows replaces the list, keeping the selected task if it is still there.
@@ -1758,7 +1719,7 @@ func (m *Model) placeRows(rows []row) tea.Cmd {
 	}
 	prevRow := prev
 	if !m.boardActive() && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) &&
-		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].awaiting != nil || m.list.rows[m.list.cursor].actLines) {
+		(m.list.rows[m.list.cursor].notif != nil || m.list.rows[m.list.cursor].actLines) {
 		prevRow = m.list.rows[m.list.cursor].id()
 	}
 	// When a reload of the same scope drops the selected task (completed, moved away), keep
@@ -1926,7 +1887,7 @@ func (m *Model) debounceDetail(gid string) tea.Cmd {
 	if m.asana() == nil || !app.Can(gid, capability.OpFetch) { // (the desk's tasks are never asked of Asana)
 		return nil
 	}
-	return tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} })
+	return m.background(tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return detailDebounceMsg{gid: gid} }))
 }
 
 func (m *Model) needsDetailFetch() bool {

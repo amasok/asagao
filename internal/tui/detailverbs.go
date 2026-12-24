@@ -68,23 +68,18 @@ func (x *detailDraw) text() string {
 	return strings.TrimRight(s[cut:], "\n")
 }
 
-// selectedLine is the row the cursor is on: in verbs its colors stay on the background of
-// the items selected (the boards' sel).
+// selectedLine is the row the cursor is on: its colors stay on the background of the items
+// selected (the boards' sel).
 func (m *Model) selectedLine(text string, w int) string {
 	text = ansi.Truncate(text, w, "…")
-	if !m.verbs() || m.noColor {
+	if m.noColor {
 		return m.highlight(ansi.Strip(text), w, true, true)
 	}
 	return onBackground(padRight(text, w), m.st.itemSelBg)
 }
 
 // headStyle is the style of the headings within the detail.
-func (m *Model) headStyle() lipgloss.Style {
-	if m.verbs() {
-		return m.st.paneTitle
-	}
-	return m.st.sectionHeader
-}
+func (m *Model) headStyle() lipgloss.Style { return m.st.paneTitle }
 
 // placeName is a membership as 「プロジェクト › セクション」.
 func placeName(ms readmodel.MembershipView) string {
@@ -726,11 +721,11 @@ func (m *Model) awaitingNames(d *readmodel.TaskDetail) []string {
 	return out
 }
 
-// detailFoot is what stays under the text of 項目 (verbs): beside the list how much is in
+// detailFoot is what stays under the text of 項目: beside the list how much is in
 // the other tabs, and with the focus which change of an agent awaits the user's approval.
 func (m *Model) detailFoot(w int) []string {
 	d, l := m.detail.task, m.lang
-	if !m.verbs() || d == nil || d.GitHub != nil || d.Place.IsDesk() || m.shownTab() != tabFields {
+	if d == nil || d.GitHub != nil || d.Place.IsDesk() || m.shownTab() != tabFields {
 		return nil
 	}
 	if m.focus != paneDetail && !m.zoom {

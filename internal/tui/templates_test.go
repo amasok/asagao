@@ -125,14 +125,12 @@ func templateHarness(t *testing.T, online bool) (*harness, *templateFake, *store
 
 func TestTemplatesFromTheMenu(t *testing.T) {
 	h, f, st, _ := templateHarness(t, true)
-	h.key("space")
-	s := h.screen()
-	for _, want := range []string{"テンプレートからタスクを作る", "テンプレートからプロジェクトを作る", "このプロジェクトを複製"} {
-		if !strings.Contains(s, want) {
-			t.Fatalf("menu lacks %s:\n%s", want, s)
+	for _, id := range []string{"task_from_template", "project_from_template", "duplicate_project"} {
+		if !h.offers(id) {
+			t.Fatalf("%s is not offered", id)
 		}
 	}
-	h.key("G")
+	h.do("task_from_template")
 	if p := h.m.picker; p == nil || p.kind != pickTaskTemplate || len(p.items) != 1 || p.items[0].label != "週次レビュー" {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
@@ -144,7 +142,7 @@ func TestTemplatesFromTheMenu(t *testing.T) {
 		t.Errorf("task not stored: %+v %v", d, err)
 	}
 
-	h.key("space", "B")
+	h.do("project_from_template")
 	if p := h.m.picker; p == nil || p.kind != pickProjectTemplate || !strings.Contains(p.items[0].hint, "今日") {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
@@ -165,7 +163,7 @@ func TestTemplatesFromTheMenu(t *testing.T) {
 	for h.m.currentProject() != "p1" { // the sidebar now has the new project too
 		h.key("h", "k", "l")
 	}
-	h.key("space", "S")
+	h.do("duplicate_project")
 	if h.m.prompt.mode != promptDuplicateProject || h.m.prompt.input.Value() != "新居プロジェクト のコピー" {
 		t.Fatalf("prompt %v %q", h.m.prompt.mode, h.m.prompt.input.Value())
 	}
@@ -180,12 +178,11 @@ func TestTemplatesHiddenWithoutTemplates(t *testing.T) {
 	for _, tc := range []string{"empty", "402"} {
 		h, f, st, now := templateHarness(t, true)
 		f.empty, f.status402 = tc == "empty", tc == "402"
-		h.key("space")
-		s := h.screen()
-		if strings.Contains(s, "テンプレートから") || !strings.Contains(s, "このプロジェクトを複製") {
-			t.Fatalf("%s: menu:\n%s", tc, s)
+		if h.offers("task_from_template") || h.offers("project_from_template") || !h.offers("duplicate_project") {
+			t.Fatalf("%s: offered with no template, or duplicating is not", tc)
 		}
-		h.key("G") // the key does nothing either
+		h.key("space", "t", "n") // the keys do nothing either
+		h.m.closeOverlay(overlayMenu)
 		if h.m.picker != nil || len(f.posts) != 0 {
 			t.Fatalf("%s: G opened %+v / sent %v", tc, h.m.picker, f.posts)
 		}
@@ -213,30 +210,26 @@ func TestTemplatesHiddenWithoutTemplates(t *testing.T) {
 			// restart, #68), offering them once Asana has some.
 			f.status402 = false
 			*now = now.Add(25 * time.Hour)
-			h.key("space")
-			if f.gets["GET /task_templates"] != gets+1 || !strings.Contains(h.screen(), "テンプレートからタスクを作る") ||
-				!strings.Contains(h.screen(), "テンプレートからプロジェクトを作る") {
-				t.Errorf("not offered a day later (%d gets):\n%s", f.gets["GET /task_templates"]-gets, h.screen())
+			if one, two := h.offers("task_from_template"), h.offers("project_from_template"); f.gets["GET /task_templates"] != gets+1 || !one || !two {
+				t.Errorf("not offered a day later (%d gets): %v, %v", f.gets["GET /task_templates"]-gets, one, two)
 			}
 			continue
 		}
 		// After templateTTL they are looked for again, and offered once there are some.
 		f.empty = false
 		*now = now.Add(templateTTL)
-		h.key("space")
-		if !strings.Contains(h.screen(), "テンプレートからタスクを作る") {
-			t.Errorf("not offered after templates appeared:\n%s", h.screen())
+		if !h.offers("task_from_template") {
+			t.Error("not offered after templates appeared")
 		}
 	}
 }
 
 func TestTemplatesOffline(t *testing.T) {
 	h, f, _, _ := templateHarness(t, false)
-	h.key("space")
-	if s := h.screen(); strings.Contains(s, "テンプレートから") {
-		t.Fatalf("offered offline:\n%s", s)
+	if h.offers("task_from_template") || h.offers("project_from_template") {
+		t.Fatal("offered offline")
 	}
-	h.key("S")
+	h.do("duplicate_project")
 	if !strings.Contains(h.screen(), "オフラインのためできません") || h.m.prompt.mode != promptNone {
 		t.Fatalf("duplicate offline: %q", h.m.status)
 	}
@@ -260,9 +253,8 @@ func TestTemplatesFailedFetchWaits(t *testing.T) {
 	}
 	f.status500 = false
 	*now = now.Add(templateTTL)
-	h.key("space")
-	if !strings.Contains(h.screen(), "テンプレートからタスクを作る") {
-		t.Errorf("not offered after the fetch worked:\n%s", h.screen())
+	if !h.offers("task_from_template") {
+		t.Error("not offered after the fetch worked")
 	}
 }
 
@@ -276,8 +268,7 @@ func TestTemplatesMarkOfAnotherWorkspace(t *testing.T) {
 		}
 	}
 	h.run(h.m.loadPlan())
-	h.key("space")
-	if s := h.screen(); !strings.Contains(s, "テンプレートからタスクを作る") || !strings.Contains(s, "テンプレートからプロジェクトを作る") {
-		t.Fatalf("hidden by another workspace's mark:\n%s", s)
+	if !h.offers("task_from_template") || !h.offers("project_from_template") {
+		t.Fatal("hidden by another workspace's mark")
 	}
 }
