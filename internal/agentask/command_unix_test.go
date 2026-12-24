@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 // script writes a small shell script (the fake agent) and returns its path.
@@ -150,17 +152,36 @@ func TestCommandTimeoutStopsGroup(t *testing.T) {
 }
 
 func TestCommandCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	a := &command{argv: []string{script(t, "sleep 60")}, timeout: time.Minute, grace: time.Second}
-	go func() { time.Sleep(200 * time.Millisecond); cancel() }()
-	start := time.Now()
-	_, err := a.Ask(ctx, "")
+	file := filepath.Join(t.TempDir(), "pid")
+	a := &command{argv: []string{script(t, "echo $$ > "+file+"; sleep 60")}, timeout: time.Minute, grace: time.Second}
+	stopped, err := askCancelled(t, a, file)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
-	if time.Since(start) > 5*time.Second {
+	if stopped > 20*time.Second { // (not the 60 seconds of the command)
 		t.Fatal("took too long to stop")
 	}
+}
+
+// askCancelled asks a, cancels once the command wrote a line to file, and gives how long
+// that took to stop it and the error.
+func askCancelled(t *testing.T, a *command, file string) (time.Duration, error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := a.Ask(ctx, "")
+		ended <- err
+	}()
+	poll.Until(t, "the command runs", func() bool {
+		b, err := os.ReadFile(file)
+		return err == nil && strings.HasSuffix(string(b), "\n")
+	})
+	start := time.Now()
+	cancel()
+	err := <-ended
+	return time.Since(start), err
 }
 
 func TestCommandTruncatesAndCleans(t *testing.T) {

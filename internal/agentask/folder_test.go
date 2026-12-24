@@ -5,8 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/asagao/internal/privfile"
@@ -21,38 +23,59 @@ func fastFolder(t *testing.T, timeout time.Duration) (*folder, string) {
 	return &folder{open: open, timeout: timeout, poll: 10 * time.Millisecond, settle: 50 * time.Millisecond}, dir
 }
 
-// answerWith waits for the question in dir and answers it by a rename, as the receiver
-// is told to; it sends the question it read.
-func answerWith(t *testing.T, dir, answer string) <-chan string {
+// ask asks f, whose folder is dir, text in a synctest bubble: its waits take no time. Once
+// the question is there, onQuestion is called with the paths of the answer and of the
+// question (nil: nobody answers).
+func ask(t *testing.T, f *folder, dir, text string, onQuestion func(answer, question string)) (ans Answer, err error) {
 	t.Helper()
-	got := make(chan string, 1)
+	synctest.Test(t, func(t *testing.T) {
+		ans, err = askIn(t, context.Background(), f, dir, text, onQuestion)
+	})
+	return ans, err
+}
+
+// askIn is ask within a bubble.
+func askIn(t *testing.T, ctx context.Context, f *folder, dir, text string, onQuestion func(answer, question string)) (ans Answer, err error) {
+	t.Helper()
+	before := questions(dir)
+	done := make(chan struct{})
 	go func() {
-		for range 500 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				b, _ := os.ReadFile(qs[0])
-				tmp := filepath.Join(dir, ".answer.tmp")
-				_ = os.WriteFile(tmp, []byte(answer), 0o600)
-				_ = os.Rename(tmp, strings.TrimSuffix(qs[0], ".question.md")+".answer.md")
-				got <- string(b)
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		got <- ""
+		defer close(done)
+		ans, err = f.Ask(ctx, text)
 	}()
-	return got
+	synctest.Wait() // it wrote the question, and waits for the time to look
+	if onQuestion != nil {
+		asked := slices.DeleteFunc(questions(dir), func(q string) bool { return slices.Contains(before, q) })
+		if len(asked) == 1 {
+			onQuestion(strings.TrimSuffix(asked[0], ".question.md")+".answer.md", asked[0])
+		} else {
+			t.Errorf("the questions written: %v", asked)
+		}
+	}
+	<-done
+	return ans, err
+}
+
+func questions(dir string) []string {
+	qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
+	return qs
 }
 
 func TestFolderAnswerRenamedIn(t *testing.T) {
 	f, dir := fastFolder(t, 10*time.Second)
-	got := answerWith(t, dir, "答え\x1b[31m です")
-	ans, err := f.Ask(context.Background(), "まとめた文章")
+	got := ""
+	ans, err := ask(t, f, dir, "まとめた文章", func(answer, question string) {
+		b, _ := os.ReadFile(question)
+		got = string(b)
+		tmp := filepath.Join(dir, ".answer.tmp") // (as the receiver is told to)
+		_ = os.WriteFile(tmp, []byte("答え\x1b[31m です"), 0o600)
+		_ = os.Rename(tmp, answer)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := <-got; q != "まとめた文章" {
-		t.Errorf("question %q", q)
+	if got != "まとめた文章" {
+		t.Errorf("question %q", got)
 	}
 	if strings.Contains(ans.Text, "\x1b") || !strings.Contains(ans.Text, "答え") {
 		t.Errorf("answer %q", ans.Text)
@@ -65,31 +88,23 @@ func TestFolderAnswerRenamedIn(t *testing.T) {
 
 func TestFolderQuestionIs0600(t *testing.T) {
 	f, dir := fastFolder(t, 10*time.Second)
-	mode := make(chan os.FileMode, 1)
-	go func() {
-		for range 500 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				fi, _ := os.Lstat(qs[0])
-				mode <- fi.Mode()
-				_ = os.WriteFile(strings.TrimSuffix(qs[0], ".question.md")+".answer.md", []byte("ok"), 0o600)
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
+	var mode os.FileMode
+	if _, err := ask(t, f, dir, "q", func(answer, question string) {
+		if fi, err := os.Lstat(question); err == nil {
+			mode = fi.Mode()
 		}
-		mode <- 0
-	}()
-	if _, err := f.Ask(context.Background(), "q"); err != nil {
+		_ = os.WriteFile(answer, []byte("ok"), 0o600)
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if m := <-mode; m != 0o600 {
-		t.Errorf("question mode %v", m)
+	if mode != 0o600 {
+		t.Errorf("question mode %v", mode)
 	}
 }
 
 func TestFolderTimeoutRemovesQuestion(t *testing.T) {
 	f, dir := fastFolder(t, 200*time.Millisecond)
-	_, err := f.Ask(context.Background(), "q")
+	_, err := ask(t, f, dir, "q", nil)
 	if err == nil || !strings.Contains(err.Error(), "答えが返りませんでした") {
 		t.Fatalf("err %v", err)
 	}
@@ -102,17 +117,7 @@ func TestFolderAnswerSymlinkRefused(t *testing.T) {
 	f, dir := fastFolder(t, 5*time.Second)
 	outside := filepath.Join(t.TempDir(), "secret")
 	_ = os.WriteFile(outside, []byte("secret"), 0o600)
-	go func() {
-		for range 500 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				_ = os.Symlink(outside, strings.TrimSuffix(qs[0], ".question.md")+".answer.md")
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-	}()
-	_, err := f.Ask(context.Background(), "q")
+	_, err := ask(t, f, dir, "q", func(answer, _ string) { _ = os.Symlink(outside, answer) })
 	if !errors.Is(err, errNotRegular) {
 		t.Fatalf("err %v", err)
 	}
@@ -124,7 +129,7 @@ func TestFolderTooManyFiles(t *testing.T) {
 		name := filepath.Join(dir, "ask-"+hex32(i)+".question.md")
 		_ = os.WriteFile(name, []byte("x"), 0o600)
 	}
-	_, err := f.Ask(context.Background(), "q")
+	_, err := ask(t, f, dir, "q", nil)
 	if err == nil || !strings.Contains(err.Error(), "100 個") {
 		t.Fatalf("err %v", err)
 	}
