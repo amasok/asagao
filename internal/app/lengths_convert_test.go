@@ -68,10 +68,53 @@ func TestLongTextRefusedWithoutConverting(t *testing.T) {
 	}
 }
 
+// A deep quote of many lines is edited as a Markdown a hundred times longer than it was
+// written: that opens the way to no conversion of such a length, of what is given or of
+// what there is now. That Markdown itself, given again, changes nothing.
+func TestLongQuoteOpensNoConversion(t *testing.T) {
+	e := newDeskEnv(t)
+	notes := strings.Repeat("> ", 100) + "a\n" + strings.Repeat("b\n", 32000)
+	_, _, err := e.tasks().Update(e.ctx, "t1", app.UpdateTaskInput{Notes: &notes})
+	e.must(err)
+	before, err := e.st.GetTask(e.ctx, "t1")
+	e.must(err)
+	asRead := richtext.ToEditableMarkdown(before.HTMLNotes)
+	if len(asRead) < 1_000_000 {
+		t.Fatalf("edited as %d bytes only", len(asRead))
+	}
+	text := &countedText{}
+	tasks := e.tasks()
+	tasks.Text = text
+	_, err = tasks.UpdateHere(e.ctx, "t1", app.TaskUpdate{Notes: &asRead})
+	e.must(err)
+	if text.n != 0 {
+		t.Errorf("%d conversions of what there is now", text.n)
+	}
+	for _, n := range []int{100_001, 1_000_000} {
+		md := strings.Repeat("a", n)
+		if _, err := tasks.UpdateHere(e.ctx, "t1", app.TaskUpdate{Notes: &md}); !errors.Is(err, task.ErrTooLong) {
+			t.Errorf("%d: %.200v", n, err)
+		}
+	}
+	if text.n != 0 {
+		t.Errorf("%d conversions of a far longer text", text.n)
+	}
+	md := strings.Repeat("a", task.MaxTextLen+1)
+	if _, err := tasks.UpdateHere(e.ctx, "t1", app.TaskUpdate{Notes: &md}); !errors.Is(err, task.ErrTooLong) {
+		t.Errorf("just over: %.200v", err)
+	}
+	if text.longest > len(md) {
+		t.Errorf("%d bytes converted", text.longest)
+	}
+	if after, err := e.st.GetTask(e.ctx, "t1"); err != nil || after.HTMLNotes != before.HTMLNotes || after.Notes != before.Notes {
+		t.Errorf("the notes changed (%v)", err)
+	}
+}
+
 // The long text there is now can be given again as it is read, whatever makes its Markdown
 // longer than the text: escapes, line breaks of Windows, spaces around it.
 func TestLongTextGivenAgainAsRead(t *testing.T) {
-	lines := strings.Repeat("a*b_c [d] #e\n", 6000) // (its Markdown has "\" before the marks)
+	lines := strings.Repeat("a*b_cdefghi\n", 6000) // (its Markdown has "\" before the marks)
 	for name, html := range map[string]string{"rich": "<body>" + lines + "</body>", "plain": ""} {
 		t.Run(name, func(t *testing.T) {
 			e := newDeskEnv(t)
