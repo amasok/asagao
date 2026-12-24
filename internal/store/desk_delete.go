@@ -39,11 +39,21 @@ func (s *Store) DeskTaskDeletion(ctx context.Context, g string) (readmodel.DeskR
 // DeskDeleteTask deletes a local-only task with its subtasks and comments, after handing
 // them to keep (nil: nothing kept), and returns them.
 func (s *Store) DeskDeleteTask(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	return s.DeskDeleteTaskShown(ctx, g, by, readmodel.DeleteAll, now, keep)
+}
+
+// DeskDeleteTaskShown is DeskDeleteTask done only while no more than shown subtasks
+// (counted with theirs) go with the task, compared in the transaction: else nothing is
+// deleted (readmodel.ErrMoreSubtasks).
+func (s *Store) DeskDeleteTaskShown(ctx context.Context, g string, by string, shown int, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
 	var out readmodel.DeskRows
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		var err error
 		if out, err = deskTaskDeletion(w.ctx, w.tx, g); err != nil {
 			return err
+		}
+		if shown != readmodel.DeleteAll && len(out.Tasks)-1 > shown {
+			return readmodel.ErrMoreSubtasks
 		}
 		t := out.Tasks[0]
 		anchor, err := anchorOf(w.ctx, w.tx, t)
@@ -123,11 +133,21 @@ func (s *Store) DeskProjectDeletion(ctx context.Context, g string) (readmodel.De
 // handing them to keep (nil: nothing kept), and returns them. The default project (作業
 // メモ) may be deleted: the next task without a project makes a new one.
 func (s *Store) DeskDeleteProject(ctx context.Context, g string, by string, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
+	return s.DeskDeleteProjectShown(ctx, g, by, readmodel.DeleteAll, now, keep)
+}
+
+// DeskDeleteProjectShown is DeskDeleteProject done only while the project has no more than
+// shown tasks (subtasks too), compared in the transaction: else nothing is deleted
+// (readmodel.ErrMoreTasks).
+func (s *Store) DeskDeleteProjectShown(ctx context.Context, g string, by string, shown int, now time.Time, keep func(readmodel.DeskRows) error) (readmodel.DeskRows, error) {
 	var out readmodel.DeskRows
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		var err error
 		if out, err = deskProjectDeletion(w.ctx, w.tx, g); err != nil {
 			return err
+		}
+		if shown != readmodel.DeleteAll && len(out.Tasks) > shown {
+			return readmodel.ErrMoreTasks
 		}
 		if err := w.keepRows(keep, &out); err != nil {
 			return err

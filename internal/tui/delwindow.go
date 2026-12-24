@@ -329,24 +329,10 @@ func (m *Model) runBulkDelete(del *bulkDelete, tasks []readmodel.TaskSummary) te
 			_, _, err = desk.UnlinkTasks(ctx, []string{r.task.GID}, del.project)
 			return err
 		case delLocal:
-			plan, err := desk.PlanDeleteTask(ctx, r.task.GID)
-			if err != nil {
-				return deskDeleteErr(err)
-			}
-			if len(plan.Tasks)-1 > r.subtasks {
-				return i18n.Errorf(tDelMoreReason)
-			}
-			_, err = desk.DeleteTask(ctx, r.task.GID)
+			_, err := desk.DeleteTaskShown(ctx, r.task.GID, r.subtasks)
 			return deskDeleteErr(err)
 		}
-		plan, err := ops.PlanDelete(ctx, r.task.GID)
-		if err != nil {
-			return deskDeleteErr(err)
-		}
-		if plan.Subtasks > r.subtasks {
-			return i18n.Errorf(tDelMoreReason)
-		}
-		_, _, err = ops.Delete(ctx, r.task.GID)
+		_, _, err := ops.DeleteShown(ctx, r.task.GID, r.subtasks)
 		return deskDeleteErr(err)
 	}
 	return func() tea.Msg {

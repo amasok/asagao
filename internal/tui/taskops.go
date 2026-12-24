@@ -90,10 +90,11 @@ func (m *Model) deleteQuestion(t readmodel.TaskSummary, p readmodel.DeletePlan) 
 	return tDelAsk.F(l, what, note)
 }
 
-func (m *Model) deleteTask(gid string) tea.Cmd {
+// deleteTask deletes task gid, asked about with subtasks subtasks: not with more.
+func (m *Model) deleteTask(gid string, subtasks int) tea.Cmd {
 	ops, l := m.taskOps(m.deps.Now()), m.lang
 	return func() tea.Msg {
-		plan, _, err := ops.Delete(m.ctx, gid)
+		plan, _, err := ops.DeleteShown(m.ctx, gid, subtasks)
 		if err != nil {
 			return taskDeletedMsg{err: deskDeleteErr(err)}
 		}
@@ -183,7 +184,7 @@ func (m *Model) setParent(t readmodel.TaskSummary, parent, parentName string) te
 // askDeleteTask asks before deleting t in Asana; body says more above the answers.
 func (m *Model) askDeleteTask(t readmodel.TaskSummary, plan readmodel.DeletePlan, body []string) {
 	m.picker = newConfirm(m.lang, m.deleteQuestion(t, plan), body,
-		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTask(t.GID) }})
+		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTask(t.GID, plan.Subtasks) }})
 }
 
 func (msg deletePlanMsg) handle(m *Model) tea.Cmd {

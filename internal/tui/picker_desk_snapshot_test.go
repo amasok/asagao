@@ -360,7 +360,7 @@ func deskChoosers() []chooserCase {
 		{"the section to move to", moving(move(false, 2))},
 		{"the section to move the marked to", moving(move(true, 2))},
 		{"send a comment to Asana?", anchored(func(h *harness) { h.key("G", "m") })},
-		{"delete what hangs on a task: a subtask?", anchored(func(h *harness) { h.key("g", "j"); h.m.confirmAnchorDelete() })},
+		{"delete what hangs on a task: a subtask?", anchored(func(h *harness) { h.key("g", "j"); h.run(h.m.confirmAnchorDelete()) })},
 		{"delete what hangs on a task: a comment?", func(t *testing.T, l i18n.Lang) chooserRun {
 			h, _ := anchoredHarness(t)
 			for _, c := range []string{"自分のメモ", "もう一つ"} {

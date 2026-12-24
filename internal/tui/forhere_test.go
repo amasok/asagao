@@ -289,6 +289,8 @@ var readersForHere = map[string]string{
 	"openDependencyTargets":     "dependencyTargets asks",
 	"openDeskDependencyTargets": "dependencyTargets asks",
 	"readDeskPreview":           "deskPreview and onSendEdited ask",
+	"readGitHubPreview":         "deskGitHubPreview and deskGitHubSend ask",
+	"readProjectSend":           "startProjectSend and deskSendProject ask",
 	"bulkTagsFor":               "bulkTags asks; else only for the chooser still open",
 	"loadProjectFields":         "openProjectFields asks",
 	"setProjectField":           "only for the chooser still open",

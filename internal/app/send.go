@@ -33,13 +33,14 @@ type SendInput struct {
 
 // DeskAsanaTarget is where in Asana a desk task goes: one of Project (with Section),
 // Parent or MyTasks (DeskSendInput says how each is given); none for a task placed on
-// Asana: where it is placed. WithSubtaskFields: DeskSendInput's.
+// Asana: where it is placed. WithSubtaskFields and Shown: DeskSendInput's.
 type DeskAsanaTarget struct {
 	Project           string
 	Section           string
 	Parent            string
 	MyTasks           bool
 	WithSubtaskFields bool
+	Shown             *DeskSendShown
 }
 
 // ErrSendUnsupported refuses a send between places that have no way to send (senders).
@@ -107,5 +108,5 @@ func sendDeskToAsana(d *Desk, ctx context.Context, in SendInput, check DeskCheck
 	}
 	return d.sendToAsana(ctx, DeskSendInput{GID: in.From, Project: t.Project, Section: t.Section, Parent: t.Parent,
 		MyTasks: t.MyTasks, WithSubtaskFields: t.WithSubtaskFields, IncludeSubtasks: in.Subtasks, IncludeComments: in.Comments,
-		DryRun: in.DryRun}, check)
+		DryRun: in.DryRun, Shown: t.Shown}, check)
 }

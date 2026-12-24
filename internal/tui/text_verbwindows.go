@@ -196,7 +196,6 @@ var (
 	tDelDidN        = i18n.NewN("%d 件を消しました", "Deleted %d task", "Deleted %d tasks")
 	tDelDidUnlinkN  = i18n.NewN("%d 件を外しました", "Took %d off", "Took %d off")
 	tDelGoneReason  = i18n.New("もう並んでいません", "no longer listed")
-	tDelMoreReason  = i18n.New("サブタスクが増えていたので消しませんでした", "it has more subtasks than asked about, so it was left")
 )
 
 // The headings and the right pane (headings.go, boards 4-1 and 8-2).

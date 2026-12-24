@@ -40,7 +40,7 @@ cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
 item "やめる" ""
 item "消す" ""
-╭ サブタスク「寸法を測る」（サブタスクも一緒に）を消しますか？ ────────────╮
+╭ サブタスク「寸法を測る」とサブタスク 2 件を消しますか？ ─────────────────╮
 │ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
 │                                                                          │
 │ やめる                                                                   │
@@ -469,7 +469,7 @@ cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
 item "Cancel" ""
 item "Delete" ""
-╭ Delete subtask "寸法を測る" (with its subtasks)? ────────────────────────╮
+╭ Delete subtask "寸法を測る" and 2 subtasks? ─────────────────────────────╮
 │ It is not in Asana. What is deleted can be put back from "⌂ Local        │
 │ activity"                                                                │
 │                                                                          │

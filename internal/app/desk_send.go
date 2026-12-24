@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -28,18 +29,19 @@ type DeskSendStore interface {
 	DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error)
 	// Whether an agent may send the tasks (Issue #296): not one the user must check.
 	DeskCheckAgentSend(ctx context.Context, by string, gids []string, subtasks bool, project string) error
-	// The links between local-only tasks (Issue #296): those of some tasks, and queuing
-	// those a project's send made both sides of.
-	DeskDepRows(ctx context.Context, gids []string) ([]readmodel.DeskDepRow, error)
-	DeskQueueSentDeps(ctx context.Context, gids []string, queued []readmodel.DeskDepRow, by string, now time.Time) ([]readmodel.DeskDepRow, error)
-	DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error)
-	// The texts of the custom fields that go with them (Issue #328).
-	DeskSentFieldTexts(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskSentFieldText, error)
+	// The links between local-only tasks (Issue #296): queuing those a project's send made
+	// both sides of (shown, nil for all: the ones the confirmation showed).
+	DeskQueueShownDeps(ctx context.Context, gids []string, queued []readmodel.DeskDepRow, shown func(readmodel.DeskDepRow) bool,
+		by string, now time.Time) ([]readmodel.DeskDepRow, error)
+	// What sends would send, read at one moment: for a dry run and a confirmation.
+	DeskPlanSends(ctx context.Context, ins ...readmodel.DeskSend) ([]readmodel.DeskSendPlan, error)
+	DeskPlanProjectSend(ctx context.Context, g string) (readmodel.DeskProjectSendPlan, error)
 	SettleDeskSends(ctx context.Context, now time.Time) (int, error)
 	DeskMaybeSends(ctx context.Context) ([]readmodel.DeskMaybe, error)
 	DeskSettleMaybe(ctx context.Context, g string, found readmodel.SentTask, by string, now time.Time) error
 
-	DeskClaimProjectSend(ctx context.Context, g string, by string, now time.Time) (readmodel.DeskProjectClaim, error)
+	// check (nil: none) is given what is sent as the right to send is taken: an error refuses.
+	DeskClaimProjectSendShown(ctx context.Context, g string, check func(readmodel.DeskProjectSendPlan) error, by string, now time.Time) (readmodel.DeskProjectClaim, error)
 	DeskRetryProjectSend(ctx context.Context, g string, since time.Time, by string, now time.Time) (bool, error)
 	DeskProjectSendFailed(ctx context.Context, g string, since time.Time, unknown bool, by string, now time.Time) error
 	DeskProjectSentWith(ctx context.Context, g, real string, keepLinks bool, by string, now time.Time) error
@@ -122,6 +124,9 @@ type DeskSendInput struct {
 	// putting them in the project of those fields (Issue #151 段 4; by default they are kept
 	// in the memo task).
 	WithSubtaskFields bool
+	// Shown (nil: not compared) is DeskSendPreview.Shown of the confirmation the user
+	// answered: what is sent must still be that (else ErrDeskSendChanged, nothing sent).
+	Shown *DeskSendShown
 }
 
 // DeskSendOutput is what Send did (readmodel.DeskSendResult), or with DryRun what it
@@ -158,6 +163,14 @@ type DeskSendPreview struct {
 	// confirmation that offers to send them too.
 	WarnWords        []WarnWord `json:"warn_words,omitempty"`
 	CommentWarnWords []WarnWord `json:"-"`
+	// For a confirmation: Target is where it goes; FieldProjects the projects the subtasks
+	// would be put in if their local values were sent too, and FieldWarnWords the words only
+	// in those values; Shown what the send is to be given (DeskSendInput.Shown). All of the
+	// preview but KeptSubtasks is read at one moment.
+	Target         readmodel.DeskSendTarget       `json:"-"`
+	FieldProjects  []readmodel.DeskSubtaskProject `json:"-"`
+	FieldWarnWords []WarnWord                     `json:"-"`
+	Shown          *DeskSendShown                 `json:"-"`
 }
 
 // ProjectSendLinks counts the Asana tasks listed in local project g by reference (Issue
@@ -196,24 +209,16 @@ type DeskPreviewDep struct {
 	Name       string `json:"name,omitempty"`
 }
 
-// SendDeps is DeskSendDeps of a send of the local-only tasks tasks, together (one send:
-// a task with its subtasks, or a project's tasks).
-func (d *Desk) SendDeps(ctx context.Context, tasks []readmodel.DeskTaskRow) (DeskSendDeps, error) {
+// sendDeps is DeskSendDeps of a send of the local-only tasks tasks, together (one send:
+// a task with its subtasks, or a project's tasks), links those any of them is a side of.
+func (d *Desk) sendDeps(ctx context.Context, tasks []readmodel.DeskTaskRow, links []readmodel.DeskDepRow) (DeskSendDeps, error) {
 	var out DeskSendDeps
-	st, err := d.sendStore()
-	if err != nil {
-		return out, err
-	}
 	in := map[string]bool{}
 	for _, t := range tasks {
 		in[t.GID] = true
 		if t.Assignee != "" {
 			out.Assignee = AssigneeNotSent
 		}
-	}
-	links, err := st.DeskDepRows(ctx, taskGIDsOf(tasks))
-	if err != nil {
-		return out, err
 	}
 	for _, l := range links {
 		p := DeskPreviewDep{Task: l.TaskGID, Dependency: l.DependencyGID}
@@ -238,26 +243,18 @@ func (d *Desk) SendDeps(ctx context.Context, tasks []readmodel.DeskTaskRow) (Des
 	return out, nil
 }
 
-// ProjectSendDeps is SendDeps of local project g's send: every task of it still on the
+// ProjectSendDeps is sendDeps of local project g's send: every task of it still on the
 // desk.
 func (d *Desk) ProjectSendDeps(ctx context.Context, g string) (DeskSendDeps, error) {
 	st, err := d.sendStore()
 	if err != nil {
 		return DeskSendDeps{}, err
 	}
-	_, toSend, _, err := st.DeskProjectSendRows(ctx, g)
+	plan, err := st.DeskPlanProjectSend(ctx, g)
 	if err != nil {
 		return DeskSendDeps{}, err
 	}
-	var all []readmodel.DeskTaskRow
-	for _, t := range toSend {
-		rows, err := st.DeskSendRows(ctx, t.GID, true)
-		if err != nil {
-			return DeskSendDeps{}, err
-		}
-		all = append(all, rows.Tasks...)
-	}
-	return d.SendDeps(ctx, all)
+	return d.sendDeps(ctx, projectTasks(plan), plan.Deps)
 }
 
 // DeskPreviewTask is a task of a send's dry run.
@@ -304,7 +301,7 @@ func (d *Desk) Send(ctx context.Context, in DeskSendInput, check DeskChecker) (D
 	}
 	return d.SendTo(ctx, SendInput{From: in.GID, To: gid.PlaceAsana,
 		Target: DeskAsanaTarget{Project: in.Project, Section: in.Section, Parent: in.Parent, MyTasks: in.MyTasks,
-			WithSubtaskFields: in.WithSubtaskFields},
+			WithSubtaskFields: in.WithSubtaskFields, Shown: in.Shown},
 		Comments: in.IncludeComments, Subtasks: in.IncludeSubtasks, DryRun: in.DryRun}, check)
 }
 
@@ -356,6 +353,9 @@ func (d *Desk) sendToAsana(ctx context.Context, in DeskSendInput, check DeskChec
 			TaskNotes: d.Text.TaskNotes, Comment: comment}
 		if in.DryRun {
 			return d.preview(ctx, st, in, send)
+		}
+		if in.Shown != nil {
+			send.Check = in.Shown.check(in.WithSubtaskFields, in.IncludeComments)
 		}
 		if in.IncludeComments {
 			if me, err := st.Me(ctx); err == nil {
@@ -477,18 +477,21 @@ func (d *Desk) sendTarget(ctx context.Context, st DeskSendStore, in DeskSendInpu
 
 // preview is Send's dry run: what it would send, from the desk as it is.
 func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, send readmodel.DeskSend) (DeskSendOutput, error) {
-	rows, err := st.DeskSendRows(ctx, in.GID, in.IncludeSubtasks)
+	// as asked, without the subtasks' local values, and with them
+	without, with := send, send
+	without.WithSubtaskFields, with.WithSubtaskFields = false, true
+	plans, err := st.DeskPlanSends(ctx, send, without, with)
 	if err != nil {
 		return DeskSendOutput{}, err
 	}
+	rows := plans[0]
 	// a dry run says what the send would refuse (Issue #296, design.md 4.2)
 	if err := st.DeskCheckAgentSend(ctx, d.By, taskGIDsOf(rows.Tasks), false, ""); err != nil {
 		return DeskSendOutput{}, err
 	}
-	p := &DeskSendPreview{Tasks: []DeskPreviewTask{}, Comments: []DeskPreviewComment{}, CommentsSent: in.IncludeComments}
-	if p.DroppedFields, p.SubtaskProjects, err = st.DeskSendFields(ctx, send); err != nil {
-		return DeskSendOutput{}, err
-	}
+	p := &DeskSendPreview{Tasks: []DeskPreviewTask{}, Comments: []DeskPreviewComment{}, CommentsSent: in.IncludeComments,
+		DroppedFields: rows.DroppedFields, SubtaskProjects: rows.SubtaskProjects,
+		Target: rows.Target, FieldProjects: plans[2].SubtaskProjects, Shown: showSend(plans[1], plans[2])}
 	kept := map[string]bool{}
 	for _, f := range p.DroppedFields {
 		if f.Reason == desk.DroppedSubtask {
@@ -502,7 +505,7 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 	for _, t := range rows.Tasks {
 		p.Tasks = append(p.Tasks, DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype))
 	}
-	if p.DeskSendDeps, err = d.SendDeps(ctx, rows.Tasks); err != nil { // (Issue #296)
+	if p.DeskSendDeps, err = d.sendDeps(ctx, rows.Tasks, rows.Deps); err != nil { // (Issue #296)
 		return DeskSendOutput{}, err
 	}
 	for _, c := range rows.Comments {
@@ -513,15 +516,22 @@ func (d *Desk) preview(ctx context.Context, st DeskSendStore, in DeskSendInput, 
 		return DeskSendOutput{}, err
 	}
 	if len(words) > 0 {
-		texts := d.taskWarnTexts(rows.Tasks, false)
-		fields, err := st.DeskSentFieldTexts(ctx, send)
-		if err != nil {
-			return DeskSendOutput{}, err
+		texts := func(plan readmodel.DeskSendPlan) []warnText {
+			out := d.taskWarnTexts(plan.Tasks, false)
+			for _, f := range plan.Fields {
+				if f.Text {
+					out = append(out, warnText{WarnInField, f.Field, f.Display})
+				}
+			}
+			return out
 		}
-		for _, f := range fields {
-			texts = append(texts, warnText{WarnInField, f.Field, f.Text})
+		p.WarnWords, p.CommentWarnWords = d.warnWords(words, texts(rows), d.commentWarnTexts(rows.Comments, rows.Tasks, false), in.IncludeComments)
+		all, _ := d.warnWords(words, texts(plans[2]), nil, false)
+		for _, w := range all {
+			if !slices.ContainsFunc(p.WarnWords, func(o WarnWord) bool { return o.Word == w.Word }) {
+				p.FieldWarnWords = append(p.FieldWarnWords, w)
+			}
 		}
-		p.WarnWords, p.CommentWarnWords = d.warnWords(words, texts, d.commentWarnTexts(rows.Comments, rows.Tasks, false), in.IncludeComments)
 	}
 	if !in.IncludeSubtasks {
 		subs, err := st.DeskSendRows(ctx, in.GID, true)
@@ -624,6 +634,11 @@ type DeskSendProjectInput struct {
 	// too, in the section of the same name (Issue #313, 決めたこと 1 (b)); otherwise they
 	// are only taken off.
 	IncludeLinks bool
+	// Shown (nil: not compared) is DeskProjectSendPreview.Shown of the confirmation the
+	// user answered: the project must still be that (else ErrDeskSendChanged, nothing made
+	// or sent). What changes once the project is made is left for the next send
+	// (ErrDeskSendLeft).
+	Shown *DeskProjectSendShown
 }
 
 // DeskSendProjectOutput is what SendProject did: the Asana project, where each task went,
@@ -693,7 +708,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		return out, err
 	}
 	now := d.Clock()
-	claim, err := st.DeskClaimProjectSend(ctx, in.GID, d.By, now)
+	claim, err := st.DeskClaimProjectSendShown(ctx, in.GID, in.Shown.check(in.IncludeComments, in.IncludeLinks), d.By, now)
 	if err != nil {
 		return out, err
 	}
@@ -737,6 +752,8 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		}
 	}
 	out.ProjectGID = real
+	// (its sections and references are as they were shown: the desk refuses to change those
+	// of a project being sent; its tasks may change until each is sent)
 	sections, toSend, _, err := st.DeskProjectSendRows(ctx, in.GID)
 	if err != nil {
 		return out, err
@@ -769,7 +786,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	for _, t := range toSend {
 		res, err := st.DeskSendTask(ctx, readmodel.DeskSend{TaskGID: t.GID,
 			Target:          readmodel.DeskSendTarget{Project: real, Section: secs[nameOf[t.SectionGID]]},
-			IncludeSubtasks: true, IncludeComments: in.IncludeComments,
+			IncludeSubtasks: true, IncludeComments: in.IncludeComments, Check: in.Shown.checkTask(t.GID, in.IncludeComments),
 			TaskNotes: d.Text.TaskNotes, Comment: comment, Author: d.author(ctx, st, in.IncludeComments)}, d.By, d.Clock())
 		if err != nil {
 			if firstErr == nil {
@@ -788,7 +805,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 	}
 	// the links between tasks of this send that their own sends could not queue (the
 	// other side was not sent yet): Asana's dependencies too (Issue #296, design-send.md 6.2)
-	more, err := st.DeskQueueSentDeps(ctx, sent, queued, d.By, d.Clock())
+	more, err := st.DeskQueueShownDeps(ctx, sent, queued, in.Shown.hasDep, d.By, d.Clock())
 	if err != nil {
 		return out, err
 	}
@@ -849,30 +866,6 @@ func (d *Desk) sendLinks(ctx context.Context, st DeskSendStore, in DeskSendProje
 		}
 	}
 	return firstErr
-}
-
-// ProjectSendComments counts the comments sending local project g with IncludeComments
-// would send: those not sent yet of its tasks still on the desk (and their subtasks), for
-// the confirmation. It is a read only: whether the project or something in it is being
-// sent is SendProject's to tell (ErrDeskProjectSending, ErrDeskProjectPending), not a
-// reason to refuse here.
-func (d *Desk) ProjectSendComments(ctx context.Context, g string) (int, error) {
-	if d == nil || d.Store == nil {
-		return 0, errNoDesk
-	}
-	_, toSend, _, err := d.Store.DeskProjectSendRows(ctx, g)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, t := range toSend {
-		rows, err := d.Store.DeskSendRows(ctx, t.GID, true)
-		if err != nil {
-			return 0, err
-		}
-		n += len(rows.Comments)
-	}
-	return n, nil
 }
 
 // sentComment is readmodel.DeskSend.Comment for the comments sent with a task

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
@@ -21,6 +23,7 @@ type deskGitHubChoice struct {
 	repo                 string // "" a draft
 	status               string // "" none
 	statuses, repos      []string
+	digest               string // of what the confirmation shows ("": not read)
 }
 
 type (
@@ -135,23 +138,40 @@ func (c deskChoice) onGitHub(set func(gh *deskGitHubChoice)) deskChoice {
 
 // githubSendInput is what sending c to GitHub asks of Desk.SendTo.
 func (c deskChoice) githubSendInput(dry bool) app.SendInput {
-	return app.SendInput{From: c.task.GID, To: localgid.PlaceGitHub, Subtasks: true, DryRun: dry,
+	in := app.SendInput{From: c.task.GID, To: localgid.PlaceGitHub, Subtasks: true, DryRun: dry,
 		Target: app.DeskGitHubTarget{Project: c.gh.project, Repo: c.gh.repo, Status: c.gh.status}}
+	if shown := c.gh.digest; !dry && shown != "" {
+		in.Confirm = func(digest string) error {
+			if digest != shown {
+				return app.ErrDeskSendChanged
+			}
+			return nil
+		}
+	}
+	return in
 }
 
 // deskGitHubPreview reads what sending c would send, for the confirmation.
-func (m *Model) deskGitHubPreview(c deskChoice) tea.Cmd {
+func (m *Model) deskGitHubPreview(c deskChoice) tea.Cmd { return m.forHere(m.readGitHubPreview(c)) }
+
+func (m *Model) readGitHubPreview(c deskChoice) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	ctx := m.ctx
-	return m.forHere(func() tea.Msg {
+	return func() tea.Msg {
 		out, err := d.SendTo(ctx, c.githubSendInput(true), nil)
+		if p := out.GitHub; p != nil {
+			c = c.onGitHub(func(gh *deskGitHubChoice) { gh.digest = p.Digest })
+		}
 		return deskGitHubPreviewMsg{c: c, preview: out.GitHub, err: err}
-	})
+	}
 }
 
 // showGitHubConfirm is the confirmation of a send to GitHub (design 8 章 TUI のモック).
 func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
 	l := m.lang
+	if p != nil && p.Title != "" { // (as it is sent: the list may be older)
+		c.task.Name = p.Title
+	}
 	body := []string{tAnchorQuoted.F(l, c.task.Name), tDeskGitHubTo.F(l, c.gh.projectName)}
 	if c.gh.repo != "" {
 		body = append(body, tDeskGitHubAsIssue.F(l, c.gh.repo))
@@ -182,20 +202,27 @@ func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
 	m.picker = newConfirm(l, tDeskGitHubAsk.In(l), body, pickerItem{label: tDeskGitHubSend.In(l),
 		act: func(m *Model) tea.Cmd { return m.deskGitHubSend(c) }})
 	if p != nil {
-		m.picker.warn = warnLines(l, p.WarnWords, nil, nil)
+		m.picker.warn = c.changedLines(l, warnLines(l, p.WarnWords, nil, nil))
 	}
 }
 
-// deskGitHubSend queues the send of c to GitHub; it is sent right away when online.
+// deskGitHubSend queues the send of c to GitHub; it is sent right away when online. As
+// deskSend, it asks again when what is sent is not what was shown.
 func (m *Model) deskGitHubSend(c deskChoice) tea.Cmd {
 	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	ctx := m.ctx
-	return func() tea.Msg {
-		if _, err := d.SendTo(ctx, c.githubSendInput(false), nil); err != nil {
+	return m.forHere(func() tea.Msg {
+		_, err := d.SendTo(ctx, c.githubSendInput(false), nil)
+		if errors.Is(err, app.ErrDeskSendChanged) {
+			c := c
+			c.changed = true
+			return m.readGitHubPreview(c)()
+		}
+		if err != nil {
 			return deskGitHubSentMsg{err: err}
 		}
 		return deskGitHubSentMsg{said: tDeskGitHubSending.F(l, termsafe.String(c.task.Name), markGitHub+" "+c.gh.project)}
-	}
+	})
 }
 
 func (msg deskGitHubChoicesMsg) handle(m *Model) tea.Cmd {

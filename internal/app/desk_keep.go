@@ -154,12 +154,19 @@ func (d *Desk) checkAgentDelete(ctx context.Context, rows readmodel.DeskRows, er
 // in backups/desk-deleted.jsonl (when that fails, nothing is deleted). Something being
 // sent to Asana is not deleted.
 func (d *Desk) DeleteTask(ctx context.Context, g string) (DeskDeleted, error) {
+	return d.DeleteTaskShown(ctx, g, readmodel.DeleteAll)
+}
+
+// DeleteTaskShown is DeleteTask for a task the user was told that subtasks subtasks
+// (counted with theirs) go with: with more by now nothing is deleted
+// (readmodel.ErrMoreSubtasks).
+func (d *Desk) DeleteTaskShown(ctx context.Context, g string, subtasks int) (DeskDeleted, error) {
 	if err := d.ready(); err != nil {
 		return DeskDeleted{}, err
 	}
 	now := d.Clock()
 	var out DeskDeleted
-	rows, err := d.Store.DeskDeleteTask(ctx, g, d.By, now, d.keeper("task", g, "", now, &out.BackupPath))
+	rows, err := d.Store.DeskDeleteTaskShown(ctx, g, d.By, subtasks, now, d.keeper("task", g, "", now, &out.BackupPath))
 	out.Rows = rows
 	return out, err
 }
@@ -176,12 +183,18 @@ func (d *Desk) PlanDeleteProject(ctx context.Context, g string) (readmodel.DeskR
 // DeleteProject deletes a local-only project with its sections, tasks and comments, kept
 // first as DeleteTask keeps them.
 func (d *Desk) DeleteProject(ctx context.Context, g string) (DeskDeleted, error) {
+	return d.DeleteProjectShown(ctx, g, readmodel.DeleteAll)
+}
+
+// DeleteProjectShown is DeleteProject for a project the user was told that tasks tasks
+// (subtasks too) go with: with more by now nothing is deleted (readmodel.ErrMoreTasks).
+func (d *Desk) DeleteProjectShown(ctx context.Context, g string, tasks int) (DeskDeleted, error) {
 	if err := d.ready(); err != nil {
 		return DeskDeleted{}, err
 	}
 	now := d.Clock()
 	var out DeskDeleted
-	rows, err := d.Store.DeskDeleteProject(ctx, g, d.By, now, d.keeper("project", g, "", now, &out.BackupPath))
+	rows, err := d.Store.DeskDeleteProjectShown(ctx, g, d.By, tasks, now, d.keeper("project", g, "", now, &out.BackupPath))
 	out.Rows = rows
 	return out, err
 }

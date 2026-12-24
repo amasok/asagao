@@ -977,33 +977,22 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 func (m *Model) confirmAnchorDelete() tea.Cmd {
 	s, c := m.anchorItem(m.anchorView.cursor)
 	l := m.lang
-	var gid, name, what string
 	switch {
-	case s != nil:
-		gid, name = s.GID, s.Name
-		what = m.taskQuoted(m.anchorSubtask(*s), s.Name)
-		if s.NumSubtasks > 0 {
-			what += tAnchorWithSubtasks.In(l)
-		}
-	case c != nil && !desk.CanDeleteComment(desk.ByTUI, c.CreatedBy):
+	case s != nil: // (looked up first: the question says how many go with it)
+		return m.confirmDeskDelete(deskChoice{task: m.anchorSubtask(*s), inTab: true})
+	case c == nil:
+		return nil
+	case !desk.CanDeleteComment(desk.ByTUI, c.CreatedBy):
 		m.status = format.NotAuthor(l, c.CreatedBy, false, true)
 		return nil
-	case c != nil:
-		gid, name = c.GID, tAnchorCommentOf.F(l, format.ThreadWho(l, c.CreatedBy))
-		what = name + ": " + desk.CommentHead(c.TextMD)
-	default:
-		return nil
 	}
-	body := []string{what, tDeskDeleteKept.F(l, deskActivity(l))}
-	if c != nil && c.SendState() == readmodel.CommentSent {
+	gid, name := c.GID, tAnchorCommentOf.F(l, format.ThreadWho(l, c.CreatedBy))
+	body := []string{name + ": " + desk.CommentHead(c.TextMD), tDeskDeleteKept.F(l, deskActivity(l))}
+	if c.SendState() == readmodel.CommentSent {
 		body = append(body, tAnchorSentStays.In(l))
 	}
-	comment := s == nil
 	m.picker = newConfirm(l, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l),
-		act: func(m *Model) tea.Cmd { return m.deleteAnchorItem(gid, name, comment) }})
-	if s != nil { // (a comment's text stays under the question)
-		m.askNamed()
-	}
+		act: func(m *Model) tea.Cmd { return m.deleteAnchorItem(gid, name) }})
 	return nil
 }
 
@@ -1018,18 +1007,12 @@ func (m *Model) detachedNote(g string) string {
 	return tAnchorDetached.N(m.lang, n, n)
 }
 
-// deleteAnchorItem deletes the local subtask gid, or the local comment (comment), called
-// name, that hangs on an Asana task.
-func (m *Model) deleteAnchorItem(gid, name string, comment bool) tea.Cmd {
+// deleteAnchorItem deletes the local comment gid, called name, that hangs on an Asana task
+// (its local subtasks: deskDelete).
+func (m *Model) deleteAnchorItem(gid, name string) tea.Cmd {
 	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	return func() tea.Msg {
-		var err error
-		if comment {
-			_, err = d.DeleteComment(m.ctx, gid)
-		} else {
-			_, err = d.DeleteTask(m.ctx, gid)
-		}
-		if err != nil {
+		if _, err := d.DeleteComment(m.ctx, gid); err != nil {
 			return writeDoneMsg{err: deskDeleteErr(err)}
 		}
 		return writeDoneMsg{status: tAnchorDeleted.F(l, name, deskActivity(l))}
