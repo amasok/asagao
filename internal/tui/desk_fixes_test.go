@@ -161,6 +161,7 @@ func TestDeskCommentNotSavedIsKept(t *testing.T) {
 	kept := func(want string) {
 		t.Helper()
 		i := strings.Index(h.m.status, "。内容は ")
+		leftIsSaid(t, h)
 		if !strings.Contains(h.m.status, "保存できませんでした (") || i < 0 {
 			t.Fatalf("status %q", h.m.status)
 		}
@@ -203,6 +204,7 @@ func TestDeskCommentTooLongIsKept(t *testing.T) {
 	kept := func(want string) {
 		t.Helper()
 		i := strings.Index(h.m.status, "。内容は ")
+		leftIsSaid(t, h)
 		if !strings.Contains(h.m.status, "保存できませんでした (") || !strings.Contains(h.m.status, "長すぎます") || i < 0 {
 			t.Fatalf("status %q", h.m.status)
 		}

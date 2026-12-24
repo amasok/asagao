@@ -48,7 +48,7 @@ func (m *Model) openProjectLater() tea.Cmd {
 		return nil
 	}
 	gid := sc.project
-	return tea.Tick(openDelay, func(time.Time) tea.Msg { return projectOpenTickMsg{gid: gid} })
+	return m.background(tea.Tick(openDelay, func(time.Time) tea.Msg { return projectOpenTickMsg{gid: gid} }))
 }
 
 // openProject records the project as one to sync and fetches its tasks (completed: the
@@ -67,12 +67,12 @@ func (m *Model) openProject(gid string, completed bool) tea.Cmd {
 			return projectOpenedMsg{gid: gid, err: err, res: readmodel.OpenResult{}}
 		}
 	}
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
 		defer cancel()
 		res, err := remote.OpenProject(ctx, gid, completed)
 		return projectOpenedMsg{gid: gid, completed: completed, res: res, err: err}
-	}
+	})
 }
 
 func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
@@ -129,8 +129,8 @@ func (m *Model) fetchCompleted() tea.Cmd {
 		return nil
 	}
 	m.syncState.running = true
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		res, err := remote.FetchCompleted(m.ctx)
 		return completedFetchedMsg{res: res, err: err}
-	}
+	})
 }

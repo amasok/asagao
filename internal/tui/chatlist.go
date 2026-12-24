@@ -136,6 +136,7 @@ func (m *Model) deleteChat(id string) tea.Cmd {
 		m.status = tChatListDeleteError.F(m.lang, errText(m.lang, err))
 		return nil
 	}
+	m.forgetRewritten(id)
 	if m.askView.chatID == id && m.askView.phase == askAnswered {
 		m.askView = askScreen{seq: m.askView.seq}
 		m.chatList.fromAsk = false

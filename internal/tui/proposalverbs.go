@@ -214,6 +214,9 @@ func (m *Model) dropProposals() {
 	for _, st := range list {
 		v.dropped[st.N] = true
 		delete(v.picked, st.N)
+		if w, ok := m.rewritten[proposalTurn{chat: v.tp.Chat.ID, turn: v.tp.Turn}]; ok {
+			w.dropped[st.N] = true
+		}
 	}
 	v.settledAt = m.deps.Now()
 	left := len(m.shownProposals())
@@ -262,7 +265,7 @@ func (m *Model) proposalDoc(st app.ProposalState) string {
 // file, and where is said.
 func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 	l, v := m.lang, &m.proposals
-	kept := func(why string) { m.status = tPropBodyKept.F(l, why, msg.path) }
+	kept := func(why string) { m.sayLeft(tPropBodyKept.F(l, why, msg.path)) }
 	if msg.err != nil {
 		kept(tEditEditorError.F(l, errText(l, msg.err)))
 		return
@@ -281,7 +284,7 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 	}
 	f, err := os.Open(msg.path)
 	if err != nil {
-		m.status = tEditUnreadable.F(l, errText(l, err), msg.path)
+		m.sayLeft(tEditUnreadable.F(l, errText(l, err), msg.path))
 		return
 	}
 	defer f.Close()
@@ -319,10 +322,12 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 		kept(i18n.Message(l, err))
 		return
 	}
+	w := m.rewrittenOf(v.tp.Chat.ID, v.tp.Turn) // (its maps are the screen's, unless they were forgotten meanwhile)
 	if name != "" {
-		v.names[st.N] = name
+		v.names[st.N], w.names[st.N] = name, name
 	}
-	v.bodies[st.N] = body
+	v.bodies[st.N], w.bodies[st.N] = body, body
+	w.fixed(*st)
 	_ = os.Remove(msg.path)
 	m.status = tPropFixed.F(l, st.N)
 }

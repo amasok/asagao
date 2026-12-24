@@ -1346,7 +1346,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 	d, sections := m.deps.App.Desk(func() time.Time { return now }), m.sections(now)
 	l := m.lang
 	notSaved := func(why string) tea.Msg {
-		return writeDoneMsg{status: tDeskNotSavedKept.F(l, why, path), failed: true}
+		return writeDoneMsg{status: tDeskNotSavedKept.F(l, why, path), failed: true, left: true}
 	}
 	return func() tea.Msg {
 		ctx := m.ctx
@@ -1392,7 +1392,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 				err = sections.MoveHere(ctx, gid, project, section)
 			}
 			if err != nil {
-				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true}
+				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true, left: true}
 			}
 			n++
 		}

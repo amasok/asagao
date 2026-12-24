@@ -104,7 +104,7 @@ func (m *Model) followOverview(msg tea.Msg) tea.Cmd {
 		}
 		m.overviewView.offset = 0
 		seq := m.ov.seq
-		return tea.Batch(m.readOverview(), tea.Tick(overviewDelay, func(time.Time) tea.Msg { return overviewRestedMsg{seq} }))
+		return tea.Batch(m.readOverview(), m.background(tea.Tick(overviewDelay, func(time.Time) tea.Msg { return overviewRestedMsg{seq} })))
 	}
 	if p == "" {
 		return nil
@@ -238,12 +238,12 @@ func (m *Model) askOverview() tea.Cmd {
 		return open
 	}
 	seq, project, base := m.ov.seq, sc.project, m.ctx
-	return tea.Batch(open, func() tea.Msg {
+	return tea.Batch(open, m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(base, overviewTimeout)
 		defer cancel()
 		_ = asana.FetchStatusUpdates(ctx, project)
 		return overviewAskedMsg{seq: seq, err: asana.FetchProjectOverview(ctx, project)}
-	})
+	}))
 }
 
 // --- drawing it ---

@@ -119,7 +119,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 		deps.Lane = lock.Name()
 	}
 	m := tui.New(ctx, deps)
-	p := tea.NewProgram(m, tea.WithContext(ctx))
+	p := tea.NewProgram(tui.NewClosing(m), tea.WithContext(ctx))
 	sock.setProgram(p)
 	_, err = p.Run()
 	m.StopAgent() // a question still being asked: its processes are stopped first
@@ -181,11 +181,11 @@ func (a *app) viewImages(paths []string) tea.Cmd {
 	if protocol == imageview.ProtocolOpen || err != nil {
 		return func() tea.Msg {
 			_ = imageview.OpenExternal(paths...)
-			return nil
+			return tui.ImagesClosed()
 		}
 	}
 	args := append([]string{"image-view", "--protocol", protocol}, paths...)
-	return tea.ExecProcess(exec.Command(self, args...), func(error) tea.Msg { return nil })
+	return tea.ExecProcess(exec.Command(self, args...), func(error) tea.Msg { return tui.ImagesClosed() })
 }
 
 // inlineImages reports whether to draw images inside the detail pane (kitty Unicode

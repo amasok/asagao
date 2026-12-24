@@ -219,7 +219,7 @@ func (m *Model) prepareInline() tea.Cmd {
 			return inlineLoadedMsg{gid: gid, png: png, pxW: w, pxH: h, err: err}
 		})
 	}
-	return tea.Batch(cmds...)
+	return m.background(tea.Batch(cmds...))
 }
 
 func (m *Model) onInlineLoaded(msg inlineLoadedMsg) {
