@@ -1,0 +1,184 @@
+# What a push does with one entry, for each answer of Asana (push_outcomes_test.go): the
+# requests that write, the entries left (state, n=<attempts>, verify, unsent: no sent_at,
+# err: last_error set, rewritten: its payload changed), the push's result, and why it stopped.
+#
+# look: an entry that may have arrived is looked for first, and the list answers so.
+# send: an entry is sent, and the first request answers so.
+# part: Asana does not take a part of the entry.
+
+look comment: there (user) => []; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+look comment: there (approval) => []; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+look comment: not there (user) => [POST /tasks/t1/stories x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+look comment: not there (approval) => [POST /tasks/t1/stories x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+look comment: not there yet (user) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+look comment: not there yet (approval) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+look comment: several (user) => []; left [add_comment failed n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+look comment: several (approval) => []; left [add_comment awaiting_approval n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+look comment: 401 (user) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+look comment: 401 (approval) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+look comment: 403 (user) => []; left [add_comment failed n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+look comment: 403 (approval) => []; left [add_comment awaiting_approval n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+look comment: 404 (user) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+look comment: 404 (approval) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+look comment: 429 (user) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+look comment: 429 (approval) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+look comment: 500 (user) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+look comment: 500 (approval) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+look comment: no answer (user) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+look comment: no answer (approval) => []; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+look create: there (user) => []; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+look create: there (approval) => []; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+look create: there without its start date (user) => []; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+look create: there without its start date (approval) => []; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1; approval done
+look create: not there (user) => [POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+look create: not there (approval) => [POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+look create: not there yet (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+look create: not there yet (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+look create: several (user) => []; left [create_task failed n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+look create: several (approval) => []; left [create_task awaiting_approval n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+look create: 401 (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+look create: 401 (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+look create: 403 (user) => []; left [create_task failed n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+look create: 403 (approval) => []; left [create_task awaiting_approval n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+look create: 404 (user) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+look create: 404 (approval) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+look create: 429 (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+look create: 429 (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+look create: 500 (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+look create: 500 (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+look create: no answer (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+look create: no answer (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+look create+move: there (user) => [POST /sections/s1/addTask x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+look create+move: there (approval) => [POST /sections/s1/addTask x1]; left []; sent 2 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+look create+move: there without its start date (user) => [POST /sections/s1/addTask x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+look create+move: there without its start date (approval) => [POST /sections/s1/addTask x1]; left []; sent 2 conflicts 0 failed 0 remaining 0 discarded 1; approval done
+look create+move: not there (user) => [POST /sections/s1/addTask x1, POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+look create+move: not there (approval) => [POST /sections/s1/addTask x1, POST /tasks x1]; left []; sent 2 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+look create+move: not there yet (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+look create+move: not there yet (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+look create+move: several (user) => []; left [create_task failed n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+look create+move: several (approval) => []; left [create_task awaiting_approval n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+look create+move: 401 (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+look create+move: 401 (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+look create+move: 403 (user) => []; left [create_task failed n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+look create+move: 403 (approval) => []; left [create_task awaiting_approval n=1 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+look create+move: 404 (user) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+look create+move: 404 (approval) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+look create+move: 429 (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+look create+move: 429 (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+look create+move: 500 (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+look create+move: 500 (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+look create+move: no answer (user) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+look create+move: no answer (approval) => []; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send comment: done (user) => [POST /tasks/t1/stories x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send comment: done (approval) => [POST /tasks/t1/stories x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send comment: 400 (user) => [POST /tasks/t1/stories x1]; left [add_comment failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send comment: 400 (approval) => [POST /tasks/t1/stories x1]; left [add_comment awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send comment: 401 (user) => [POST /tasks/t1/stories x1]; left [add_comment pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+send comment: 401 (approval) => [POST /tasks/t1/stories x1]; left [add_comment pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+send comment: 403 (user) => [POST /tasks/t1/stories x1]; left [add_comment failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send comment: 403 (approval) => [POST /tasks/t1/stories x1]; left [add_comment awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send comment: 404 (user) => [POST /tasks/t1/stories x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+send comment: 404 (approval) => [POST /tasks/t1/stories x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+send comment: 429 (user) => [POST /tasks/t1/stories x1]; left [add_comment pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+send comment: 429 (approval) => [POST /tasks/t1/stories x1]; left [add_comment pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+send comment: 500 (user) => [POST /tasks/t1/stories x1]; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+send comment: 500 (approval) => [POST /tasks/t1/stories x1]; left [add_comment pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+send comment: no answer (user) => [POST /tasks/t1/stories x1]; left [add_comment pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send comment: no answer (approval) => [POST /tasks/t1/stories x1]; left [add_comment pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send comment: 500, but done (user) => [POST /tasks/t1/stories x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send comment: 500, but done (approval) => [POST /tasks/t1/stories x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send comment: no answer, but done (user) => [POST /tasks/t1/stories x1]; left [add_comment pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send comment: no answer, but done (approval) => [POST /tasks/t1/stories x1]; left [add_comment pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send comment: 500 until given up (user) => [POST /tasks/t1/stories x1]; left [add_comment failed n=5 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send comment: 500 until given up (approval) => [POST /tasks/t1/stories x1]; left [add_comment awaiting_approval n=5 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send create: done (user) => [POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send create: done (approval) => [POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send create: 400 (user) => [POST /tasks x1]; left [create_task failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send create: 400 (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send create: 401 (user) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+send create: 401 (approval) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+send create: 403 (user) => [POST /tasks x1]; left [create_task failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send create: 403 (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send create: 404 (user) => [POST /tasks x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+send create: 404 (approval) => [POST /tasks x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+send create: 429 (user) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+send create: 429 (approval) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+send create: 500 (user) => [POST /tasks x1]; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+send create: 500 (approval) => [POST /tasks x1]; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+send create: no answer (user) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send create: no answer (approval) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send create: 500, but done (user) => [POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send create: 500, but done (approval) => [POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send create: no answer, but done (user) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send create: no answer, but done (approval) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send create: 500 until given up (user) => [POST /tasks x1]; left [create_task failed n=5 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send create: 500 until given up (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=5 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send create+move: done (user) => [POST /sections/s1/addTask x1, POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send create+move: done (approval) => [POST /sections/s1/addTask x1, POST /tasks x1]; left []; sent 2 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send create+move: 400 (user) => [POST /tasks x1]; left [create_task failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send create+move: 400 (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send create+move: 401 (user) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+send create+move: 401 (approval) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+send create+move: 403 (user) => [POST /tasks x1]; left [create_task failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send create+move: 403 (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send create+move: 404 (user) => [POST /tasks x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+send create+move: 404 (approval) => [POST /tasks x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+send create+move: 429 (user) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+send create+move: 429 (approval) => [POST /tasks x1]; left [create_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+send create+move: 500 (user) => [POST /tasks x1]; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+send create+move: 500 (approval) => [POST /tasks x1]; left [create_task pending n=1 verify err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
+send create+move: no answer (user) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send create+move: no answer (approval) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send create+move: 500, but done (user) => [POST /sections/s1/addTask x1, POST /tasks x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send create+move: 500, but done (approval) => [POST /sections/s1/addTask x1, POST /tasks x1]; left []; sent 2 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send create+move: no answer, but done (user) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send create+move: no answer, but done (approval) => [POST /tasks x1]; left [create_task pending n=1 verify]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send create+move: 500 until given up (user) => [POST /tasks x1]; left [create_task failed n=5 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send create+move: 500 until given up (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=5 verify err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send update: done (user) => [PUT /tasks/t1 x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send update: done (approval) => [PUT /tasks/t1 x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send update: 400 (user) => [PUT /tasks/t1 x1]; left [update_task failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send update: 400 (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send update: 401 (user) => [PUT /tasks/t1 x1]; left [update_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 401
+send update: 401 (approval) => [PUT /tasks/t1 x1]; left [update_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 401; approval sending
+send update: 403 (user) => [PUT /tasks/t1 x1]; left [update_task failed n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send update: 403 (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=1 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+send update: 404 (user) => [PUT /tasks/t1 x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+send update: 404 (approval) => [PUT /tasks/t1 x1]; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1; approval failed
+send update: 429 (user) => [PUT /tasks/t1 x1]; left [update_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: 429
+send update: 429 (approval) => [PUT /tasks/t1 x1]; left [update_task pending n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: 429; approval sending
+send update: 500 (user) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send update: 500 (approval) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send update: no answer (user) => [PUT /tasks/t1 x1]; left [update_task pending n=1]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send update: no answer (approval) => [PUT /tasks/t1 x1]; left [update_task pending n=1]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send update: 500, but done (user) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0
+send update: 500, but done (approval) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 0; approval done
+send update: no answer, but done (user) => [PUT /tasks/t1 x1]; left [update_task pending n=1]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0; stopped: network
+send update: no answer, but done (approval) => [PUT /tasks/t1 x1]; left [update_task pending n=1]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; stopped: network; approval sending
+send update: 500 until given up (user) => [PUT /tasks/t1 x1]; left [update_task failed n=5 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0
+send update: 500 until given up (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=5 err]; sent 0 conflicts 0 failed 1 remaining 0 discarded 0; approval failed
+part start date, 402 (user) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part start date, 402 (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part start date, not sent (user) => [PUT /tasks/t1 x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part start date, not sent (approval) => []; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part milestone (user) => [PUT /tasks/t1 x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part milestone (approval) => []; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part milestone alone (user) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+part milestone alone (approval) => []; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part custom type, 400 (user) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part custom type, 400 (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part custom type, 402 (user) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part custom type, 402 (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part custom type, 403 (user) => [PUT /tasks/t1 x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part custom type, 403 (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part custom type, ignored (user) => [PUT /tasks/t1 x1]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part custom type, ignored (approval) => [PUT /tasks/t1 x1]; left [update_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part create's custom fields, 400 (user) => [POST /tasks x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part create's custom fields, 400 (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part create's custom fields, 402 (user) => [POST /tasks x2]; left []; sent 1 conflicts 0 failed 0 remaining 0 discarded 1
+part create's custom fields, 402 (approval) => [POST /tasks x1]; left [create_task awaiting_approval n=0]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part field no longer as confirmed (user) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 1
+part field no longer as confirmed (approval) => []; left []; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval held
+part field not readable (user) => []; left [set_custom_field pending n=0 err]; sent 0 conflicts 0 failed 0 remaining 1 discarded 0
+part field not readable (approval) => []; left [set_custom_field pending n=0 err]; sent 0 conflicts 0 failed 0 remaining 0 discarded 0; approval sending
