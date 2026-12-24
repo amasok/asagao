@@ -75,8 +75,10 @@ func TestHeadingAddsTheFirstTask(t *testing.T) {
 func TestHeadingAddsASectionWhileNarrowed(t *testing.T) {
 	t.Parallel()
 	for name, hide := range map[string]func(h *harness){
-		"filter": func(h *harness) { h.m.list.filter = filterOverdue },
-		"tag":    func(h *harness) { h.m.list.tagFilters = []namedGID{{gid: "none", name: "none"}} },
+		"filter":         func(h *harness) { h.m.list.filter = filterOverdue },
+		"tag":            func(h *harness) { h.m.list.tagFilters = []namedGID{{gid: "none", name: "none"}} },
+		"local assignee": func(h *harness) { h.m.list.deskAssignee = "agent" },
+		"local deps":     func(h *harness) { h.m.list.deskDeps = deskDepsBlocked },
 	} {
 		h := emptyProject(t, true)
 		hide(h)

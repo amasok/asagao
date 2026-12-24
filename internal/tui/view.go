@@ -793,6 +793,7 @@ func (m *Model) emptyListLines() []string {
 func (m *Model) listNarrowed() bool {
 	n := m.narrowing()
 	return m.search.query != "" || m.list.saved != nil || len(n.tags) > 0 || len(n.fields) > 0 || len(n.assignees) > 0 ||
+		n.deskAssignee != "" || n.deskDeps != "" ||
 		m.list.filter != filterAll && m.list.filter != filterOpen || m.shownWhere() != whereAll
 }
 
