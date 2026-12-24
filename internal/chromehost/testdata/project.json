@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "gid": "desk:00000000000000a1",
+    "name": "リリースの準備",
+    "open": 4,
+    "sections": [
+      {
+        "name": "",
+        "tasks": [
+          {
+            "gid": "desk:00000000000000b1",
+            "name": "リリースの手順を書く",
+            "completed": false,
+            "assignee": "agent",
+            "subtasks": 2,
+            "awaiting": true
+          }
+        ]
+      },
+      {
+        "name": "進行中",
+        "tasks": [
+          {
+            "gid": "desk:00000000000000b5",
+            "name": "画面を撮る",
+            "completed": false
+          }
+        ]
+      },
+      {
+        "name": "レビュー",
+        "tasks": [
+          {
+            "gid": "desk:00000000000000b4",
+            "name": "お知らせの下書き",
+            "completed": false,
+            "assignee": "me"
+          }
+        ]
+      }
+    ],
+    "tasks_total": 3
+  }
+}

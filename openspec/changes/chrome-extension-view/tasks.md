@@ -34,12 +34,12 @@
 
 ## 3. 中身を読む命令 (design.md 3.2〜3.5 章、design-read.md 5 章)
 
-- [ ] 3.1 `internal/chromehost/page.go`: `page` (`commitref` で読む、タスク・プロジェクト・`none`)
-- [ ] 3.2 `internal/chromehost/local.go`: `local`・`project`・`task`
-- [ ] 3.3 `internal/chromehost/queue.go`: `queue`・`answer`。`turn` は `poll` と同じ関数で作る。`internal/app/agentchat.go` の `AgentChats.Get` が `ErrNotFound` を包むように直す
-- [ ] 3.4 `internal/chromehost/views.go`: 返す型と切り詰め (3.4 の表)
-- [ ] 3.5 `internal/chromehost/testdata/`: 命令ごとの答えの見本。Go のテストが作り、段 4〜6 の Node のテストが読む (形のずれに気づくため)
-- [ ] 3.6 テスト: 上限の最悪の場合が 1,000,000 バイトに収まる、見張りの id・パス・トークンがどこにも出ない、読む命令の前後で store が変わらない、`answers` の 100 個の上限と、もう無い id、手元に無いタスクにローカルのものが付いている、GitHub を使わない設定、`desk:` でない gid
+- [x] 3.1 `internal/chromehost/page.go`: `page` (`commitref` で読む、タスク・プロジェクト・`none`)
+- [x] 3.2 `internal/chromehost/local.go`: `local`・`project`・`task`
+- [x] 3.3 `internal/chromehost/queue.go`: `queue`・`answer`。`turn` は `poll` と同じ関数で作る。`internal/app/agentchat.go` の `AgentChats.Get` が `ErrNotFound` を包むように直す
+- [x] 3.4 `internal/chromehost/views.go`: 返す型と切り詰め (3.4 の表)
+- [x] 3.5 `internal/chromehost/testdata/`: 命令ごとの答えの見本。Go のテストが作り、段 4〜6 の Node のテストが読む (形のずれに気づくため)
+- [x] 3.6 テスト: 上限の最悪の場合が 1,000,000 バイトに収まる、見張りの id・パス・トークンがどこにも出ない、読む命令の前後で store が変わらない、`answers` の 100 個の上限と、もう無い id、手元に無いタスクにローカルのものが付いている、GitHub を使わない設定、`desk:` でない gid
 
 ## 4. パネル: このページと、隠す (design-panel.md 2.1・2.2・4・5・6 章)
 

@@ -2,6 +2,7 @@ package chromehost
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -9,12 +10,15 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -32,6 +36,81 @@ type fakeStore struct {
 	list     []readmodel.ApprovalListItem
 	requests []agentwatch.Request
 	closed   bool
+
+	awaiting  []readmodel.AwaitingReply // in place of replies
+	chats     map[string]readmodel.AgentChat
+	reads     map[string]app.TaskRead
+	anchored  map[string]readmodel.DeskAnchored
+	pulls     app.TaskPullsView
+	project   *readmodel.ProjectOverview
+	sections  []readmodel.SectionView
+	local     []readmodel.TaskSummary // what Tasks gives of the desk
+	asana     []readmodel.TaskSummary // and of the cache
+	summaries []readmodel.DeskAnchorSummary
+	projects  []readmodel.ProjectView
+	activity  []readmodel.DeskActivity
+	asked     []app.TaskList
+}
+
+func (f *fakeStore) AgentChat(_ context.Context, id string) (readmodel.AgentChat, error) {
+	if c, ok := f.chats[id]; ok {
+		return c, f.err
+	}
+	return readmodel.AgentChat{}, cmp.Or(f.err, fmt.Errorf("chat: %w", readmodel.ErrNotFound))
+}
+func (f *fakeStore) Task(_ context.Context, g string) (app.TaskRead, error) {
+	if r, ok := f.reads[g]; ok {
+		return r, f.err
+	}
+	return app.TaskRead{}, cmp.Or(f.err, fmt.Errorf("task %s: %w", g, readmodel.ErrNotFound))
+}
+
+// Tasks gives those of the filter's gids, of the places asked for: the rest of the filter is
+// app.Query's.
+func (f *fakeStore) Tasks(_ context.Context, in app.TaskList) ([]readmodel.TaskSummary, error) {
+	f.asked = append(f.asked, in)
+	var out []readmodel.TaskSummary
+	for _, of := range []struct {
+		at gid.Place
+		ts []readmodel.TaskSummary
+	}{{gid.PlaceDesk, f.local}, {gid.PlaceAsana, f.asana}} {
+		for _, t := range of.ts {
+			if in.Where.Has(of.at) && (in.Filter.GIDs == nil || slices.Contains(in.Filter.GIDs, t.GID)) {
+				out = append(out, t)
+			}
+		}
+	}
+	return out, f.err
+}
+func (f *fakeStore) Anchored(_ context.Context, g string, newest int) (readmodel.DeskAnchored, error) {
+	a := f.anchored[g]
+	a.Comments = a.Comments[max(0, len(a.Comments)-newest):]
+	return a, f.err
+}
+func (f *fakeStore) AnchorSummaries(context.Context) ([]readmodel.DeskAnchorSummary, error) {
+	return f.summaries, f.err
+}
+func (f *fakeStore) Pulls(_ context.Context, g string) (app.TaskPullsView, error) {
+	v := f.pulls
+	if _, ok := f.reads[g]; !ok {
+		v.Pulls = nil
+	}
+	return v, f.err
+}
+func (f *fakeStore) Project(context.Context, string) (*readmodel.ProjectOverview, error) {
+	if f.project == nil {
+		return nil, cmp.Or(f.err, fmt.Errorf("project: %w", readmodel.ErrNotFound))
+	}
+	return f.project, f.err
+}
+func (f *fakeStore) ProjectSections(context.Context, string) ([]readmodel.SectionView, error) {
+	return f.sections, f.err
+}
+func (f *fakeStore) DeskProjects(context.Context) ([]readmodel.ProjectView, error) {
+	return f.projects, f.err
+}
+func (f *fakeStore) DeskActivity(_ context.Context, newest int) ([]readmodel.DeskActivity, error) {
+	return f.activity[:min(newest, len(f.activity))], f.err
 }
 
 func (f *fakeStore) read() error {
@@ -47,6 +126,9 @@ func (f *fakeStore) Stats(context.Context) (readmodel.Stats, error) {
 func (f *fakeStore) Revs(context.Context) (readmodel.Revs, error) { return f.revs, f.read() }
 func (f *fakeStore) AwaitingReplies(context.Context) ([]readmodel.AwaitingReply, error) {
 	f.counted++
+	if f.awaiting != nil {
+		return f.awaiting, f.err
+	}
 	return make([]readmodel.AwaitingReply, f.replies), f.err
 }
 func (f *fakeStore) ApprovalList(context.Context) (readmodel.ApprovalList, error) {
@@ -190,7 +272,8 @@ func TestCommands(t *testing.T) {
 	for _, c := range commands {
 		got = append(got, fmt.Sprint(c.name, " ", c.writes))
 	}
-	if want := []string{"hello false", "poll false"}; fmt.Sprint(got) != fmt.Sprint(want) {
+	want := []string{"hello false", "poll false", "page false", "local false", "project false", "task false", "queue false", "answer false"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("commands = %v, want %v", got, want)
 	}
 }

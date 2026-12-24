@@ -57,7 +57,15 @@ func ParseAgentChatID(s string) (string, error) {
 	return agentChatPrefix + s, nil
 }
 
-// Get is conversation id with its turns.
+// chatGoneError is a conversation that is not there: readmodel.ErrNotFound, in the words
+// that name it.
+type chatGoneError struct{ id string }
+
+func (e *chatGoneError) Error() string               { return e.Localize(i18n.Default()) }
+func (e *chatGoneError) Localize(l i18n.Lang) string { return tChatNotFound.F(l, e.id) }
+func (e *chatGoneError) Unwrap() error               { return readmodel.ErrNotFound }
+
+// Get is conversation id with its turns; readmodel.ErrNotFound when it is not there.
 func (c *AgentChats) Get(ctx context.Context, id string) (readmodel.AgentChat, error) {
 	id, err := ParseAgentChatID(id)
 	if err != nil {
@@ -65,7 +73,7 @@ func (c *AgentChats) Get(ctx context.Context, id string) (readmodel.AgentChat, e
 	}
 	ch, err := c.Store.AgentChat(ctx, id)
 	if errors.Is(err, readmodel.ErrNotFound) {
-		return readmodel.AgentChat{}, i18n.Errorf(tChatNotFound, id)
+		return readmodel.AgentChat{}, &chatGoneError{id: id}
 	}
 	return ch, err
 }

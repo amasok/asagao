@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "rev": "3d03ab9e3e5c306807a0795ad61ea8cb",
+    "turn": {
+      "replies": 1,
+      "approvals": 2,
+      "answers": [
+        {
+          "id": "req:00000000000000c1",
+          "end": "answered",
+          "at": "2026-12-24T08:56:00Z"
+        },
+        {
+          "id": "req:00000000000000c2",
+          "end": "returned",
+          "at": "2026-12-24T08:40:00Z"
+        },
+        {
+          "id": "req:00000000000000c3",
+          "end": "expired",
+          "at": "2026-12-24T08:00:00Z"
+        }
+      ],
+      "answers_cut": false
+    }
+  }
+}

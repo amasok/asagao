@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "kind": "task",
+    "task": {
+      "gid": "1200000000000002",
+      "kept": false,
+      "name": "前に見たときの名前",
+      "subtasks": [
+        {
+          "gid": "desk:00000000000000e4",
+          "name": "手元で調べる",
+          "completed": false
+        }
+      ],
+      "subtasks_total": 1,
+      "subtasks_done": 0,
+      "comments": [],
+      "comments_total": 0,
+      "awaiting": false,
+      "pulls": []
+    }
+  }
+}

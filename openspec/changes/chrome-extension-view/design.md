@@ -135,7 +135,7 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 | `project` | `gid` (`desk:`) | そのプロジェクトの未完了のタスク |
 | `task` | `gid` (`desk:`) | ローカルのタスク 1 件 (説明・サブタスク・会話・PR) |
 | `queue` | `answers` (`req:` 100 個まで) | 返事待ちと承認待ち (それぞれ古い 50 件) と、渡した id の答えの見出し。同じときに数えた `turn` |
-| `answer` | `id` (`req:`) | 頼みごと 1 件の質問と答え (戻された・期限切れなら、その理由) と `end` |
+| `answer` | `id` (`req:`) | 頼みごと 1 件の質問と答え (戻された・期限切れなら、その理由) と `end`。提案のブロックは答えから除き、`proposals: true` を付ける (答えが空でも `answer` は出す。パネルは「提案は TUI で見られます」と添える) |
 | `pull_task` | `gid` (数字だけ) | 空。Asana から 1 件取って手元に入れる (design-pull.md) |
 
 命令の表は `chromehost` の 1 か所に置き、表に無い名前は `unknown_command`。

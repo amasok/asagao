@@ -1,0 +1,73 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "turn": {
+      "replies": 1,
+      "approvals": 2,
+      "answers": [
+        {
+          "id": "req:00000000000000c1",
+          "end": "answered",
+          "at": "2026-12-24T08:56:00Z"
+        },
+        {
+          "id": "req:00000000000000c2",
+          "end": "returned",
+          "at": "2026-12-24T08:40:00Z"
+        },
+        {
+          "id": "req:00000000000000c3",
+          "end": "expired",
+          "at": "2026-12-24T08:00:00Z"
+        }
+      ],
+      "answers_cut": false
+    },
+    "replies": [
+      {
+        "gid": "1200000000000001",
+        "name": "ログイン画面の文言を直す",
+        "by": "AI claude",
+        "at": "2026-12-24T08:48:00Z",
+        "text": "「Sign in」にそろえてよいですか。"
+      }
+    ],
+    "approvals": [
+      {
+        "id": "apv_aaaaaaaaaaaaaaaaaaaa",
+        "state": "awaiting_approval",
+        "name": "お問い合わせフォームを直す",
+        "others": 1,
+        "by": "AI claude",
+        "at": "2026-12-24T08:59:00Z",
+        "changes": "期日 2026-12-25 → 2026-12-27"
+      },
+      {
+        "id": "apv_bbbbbbbbbbbbbbbbbbbb",
+        "state": "held",
+        "name": "",
+        "by": "AI claude",
+        "at": "2026-12-24T08:59:30Z",
+        "changes": "作成: 英語の画面を撮る"
+      }
+    ],
+    "answers": [
+      {
+        "id": "req:00000000000000c2",
+        "end": "returned",
+        "at": "2026-12-24T08:40:00Z",
+        "name": "リリースの手順を書く",
+        "question": "手順を見直して"
+      },
+      {
+        "id": "req:00000000000000c1",
+        "end": "answered",
+        "at": "2026-12-24T08:56:00Z",
+        "name": "ログイン画面の文言を直す",
+        "question": "英語の文言の候補を 3 つ出して"
+      }
+    ]
+  }
+}

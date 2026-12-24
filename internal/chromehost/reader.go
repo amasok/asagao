@@ -3,6 +3,7 @@ package chromehost
 import (
 	"context"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -26,6 +27,30 @@ type Reader interface {
 	// AgentRequests are the requests kept, the State of each what it is now
 	// (app.AgentRequests.List). Their watchers' ids are never to be sent.
 	AgentRequests(ctx context.Context) ([]agentwatch.Request, error)
+	// AgentChat is a conversation with its turns (app.AgentChats.Get); readmodel.ErrNotFound
+	// when it was deleted.
+	AgentChat(ctx context.Context, id string) (readmodel.AgentChat, error)
+
+	// Task is a task by its gid, local or in Asana's cache (app.Query.ReadTask);
+	// readmodel.ErrNotFound when there is none.
+	Task(ctx context.Context, gid string) (app.TaskRead, error)
+	// Tasks are the tasks of a list (app.Query.ListTasksWhere).
+	Tasks(ctx context.Context, in app.TaskList) ([]readmodel.TaskSummary, error)
+	// Anchored is what is on an Asana task here, with the newest comments of its
+	// conversation (app.Query.Anchored), whether or not the task is in the cache.
+	Anchored(ctx context.Context, gid string, newest int) (readmodel.DeskAnchored, error)
+	// AnchorSummaries are all the Asana tasks something is on here, the last changed first
+	// (app.Query.AnchorSummaries).
+	AnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error)
+	// Pulls are the pull requests linked to a task (app.Query.PullsOfTask).
+	Pulls(ctx context.Context, gid string) (app.TaskPullsView, error)
+	// Project is an Asana project of the cache, readmodel.ErrNotFound when it is not there;
+	// ProjectSections its sections in their order.
+	Project(ctx context.Context, gid string) (*readmodel.ProjectOverview, error)
+	ProjectSections(ctx context.Context, gid string) ([]readmodel.SectionView, error)
+	// DeskProjects are the local projects, DeskActivity the newest things done on the desk.
+	DeskProjects(ctx context.Context) ([]readmodel.ProjectView, error)
+	DeskActivity(ctx context.Context, newest int) ([]readmodel.DeskActivity, error)
 }
 
 // Store is a local store opened to read only.

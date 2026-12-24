@@ -13,6 +13,8 @@ import (
 	"io"
 	"time"
 	"unicode/utf8"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // ExtensionID is the only extension the host answers: what Chrome makes of the public key in
@@ -58,6 +60,12 @@ type command struct {
 var commands = []command{
 	{name: "hello", run: hello},
 	{name: "poll", run: poll},
+	{name: "page", run: page},
+	{name: "local", run: local},
+	{name: "project", run: project},
+	{name: "task", run: task},
+	{name: "queue", run: queue},
+	{name: "answer", run: answer},
 }
 
 // request is a message of the extension, checked.
@@ -66,6 +74,14 @@ type request struct {
 	lang string // "ja" or "en"
 	cmd  string
 	args json.RawMessage // nil when there are none
+}
+
+// language is the language of the few words the host makes (who, and what they did).
+func (r request) language() i18n.Lang {
+	if r.lang == "en" {
+		return i18n.En
+	}
+	return i18n.Ja
 }
 
 type response struct {

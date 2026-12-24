@@ -61,7 +61,7 @@ func poll(ctx context.Context, h *host, r request) (any, error) {
 	if err := decodeArgs(r, &struct{}{}); err != nil {
 		return nil, err
 	}
-	n, err := h.look(ctx)
+	n, err := h.look(ctx, false)
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +94,7 @@ type nowSeen struct {
 	turn      *turn
 	approvals []readmodel.ApprovalListItem // those that may be chosen, in the list's order
 	requests  []agentwatch.Request
+	replies   []readmodel.AwaitingReply // only when they were asked for
 }
 
 // repliesSeen is the last count of the replies awaited.
@@ -104,8 +105,9 @@ type repliesSeen struct {
 }
 
 // look reads what awaits the user and the revision of it all. The revisions are read first:
-// what changes after them is in the next look's, at the latest.
-func (h *host) look(ctx context.Context) (nowSeen, error) {
+// what changes after them is in the next look's, at the latest. With replies, the replies
+// awaited are read, not only counted (and the count is of those read).
+func (h *host) look(ctx context.Context, replies bool) (nowSeen, error) {
 	var n nowSeen
 	rd := h.store.Reader
 	revs, err := rd.Revs(ctx)
@@ -123,12 +125,11 @@ func (h *host) look(ctx context.Context) (nowSeen, error) {
 		return n, err
 	}
 	now := h.opt.Now()
-	if age := now.Sub(h.replies.at); h.replies.rev != n.rev || age < 0 || age >= repliesFor {
-		aw, err := rd.AwaitingReplies(ctx)
-		if err != nil {
+	if age := now.Sub(h.replies.at); replies || h.replies.rev != n.rev || age < 0 || age >= repliesFor {
+		if n.replies, err = rd.AwaitingReplies(ctx); err != nil {
 			return n, err
 		}
-		h.replies = repliesSeen{rev: n.rev, n: len(aw), at: now}
+		h.replies = repliesSeen{rev: n.rev, n: len(n.replies), at: now}
 	}
 	for _, it := range list.Approvals {
 		if choosable(it.ApprovalItem) {
@@ -163,9 +164,13 @@ func answersOf(rs []agentwatch.Request) (ends []answerEnd, cut bool) {
 	}
 	ends = make([]answerEnd, 0, len(unseen)) // ([] in the JSON, not null)
 	for _, r := range unseen {
-		ends = append(ends, answerEnd{ID: r.ID, End: string(r.State), At: stamp(endedAt(r))})
+		ends = append(ends, endOf(r))
 	}
 	return ends, cut
+}
+
+func endOf(r agentwatch.Request) answerEnd {
+	return answerEnd{ID: r.ID, End: string(r.State), At: stamp(endedAt(r))}
 }
 
 // endedAt is when r ended: one that expired may not be recorded as closed yet.

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/chromehost"
 	"github.com/amasok/asagao/internal/config"
@@ -79,8 +80,19 @@ type hostData struct {
 // ask sends command cmd and reads its answer: nothing but messages may be on the output.
 func (h *chromeHost) ask(cmd string) hostAnswer {
 	h.t.Helper()
+	b := h.askWith(cmd, "{}")
+	var a hostAnswer
+	if err := json.Unmarshal(b, &a); err != nil || a.ID != h.id {
+		h.t.Fatalf("%s: %v", b, err)
+	}
+	return a
+}
+
+// askWith is ask with arguments: the answer as it is.
+func (h *chromeHost) askWith(cmd, args string) []byte {
+	h.t.Helper()
 	h.id++
-	body := fmt.Sprintf(`{"v":1,"id":%d,"lang":"ja","cmd":%q}`, h.id, cmd)
+	body := fmt.Sprintf(`{"v":1,"id":%d,"lang":"ja","cmd":%q,"args":%s}`, h.id, cmd, args)
 	if _, err := h.in.Write(append(binary.NativeEndian.AppendUint32(nil, uint32(len(body))), body...)); err != nil {
 		h.t.Fatal(err)
 	}
@@ -92,11 +104,7 @@ func (h *chromeHost) ask(cmd string) hostAnswer {
 	if _, err := io.ReadFull(h.out, b); err != nil {
 		h.t.Fatal(err)
 	}
-	var a hostAnswer
-	if err := json.Unmarshal(b, &a); err != nil || a.ID != h.id {
-		h.t.Fatalf("%s: %v", b, err)
-	}
-	return a
+	return b
 }
 
 // end closes the input and waits for the host, which writes nothing more.
@@ -348,6 +356,101 @@ func TestChromeHostPoll(t *testing.T) {
 	}
 }
 
+// keptWatcher is the watcher of keepLocal's requests.
+const keptWatcher = "0123456789abcdef0123456789abcdef"
+
+// keptLocal is what keepLocal kept.
+type keptLocal struct{ project, task, answered, returned string }
+
+// keepLocal keeps in the store something for every command to read: Asana's project 2001
+// with task 1001, a task 1002 that left the cache with a local subtask on it, a local
+// project with a task that awaits a reply, and an answered and a returned request.
+func keepLocal(t *testing.T, path string) keptLocal {
+	t.Helper()
+	ctx := audit.WithWho(context.Background(), audit.Who{By: "tui", Tool: "test"})
+	st, err := wire.OpenStore(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(g string, err error) string {
+		t.Helper()
+		must(err)
+		return g
+	}
+	must(st.UpsertProjects(ctx, "w1", []asana.Project{{GID: "2001", Name: "引っ越し", Members: []asana.Ref{{GID: "me"}}}}, "me"))
+	must(st.ReplaceSections(ctx, "2001", []asana.Section{{GID: "3001", Name: "前半"}}))
+	in := func(g, name string) asana.Task {
+		return asana.Task{GID: g, Name: name, Notes: "Asana の説明", Workspace: &asana.Ref{GID: "w1"},
+			Memberships: []asana.Membership{{Project: &asana.Ref{GID: "2001"}, Section: &asana.Ref{GID: "3001"}}}}
+	}
+	must(st.UpsertTasks(ctx, []asana.Task{in("1003", "棚を測る"), in("1002", "消えるタスク")}))
+
+	uc := wire.UseCases(st)
+	past := func() time.Time { return time.Now().Add(-time.Minute) }
+	me, ai := uc.WithDesk(desk.ByTUI, t.TempDir()).Desk(past), uc.WithDesk("mcp:x", t.TempDir()).Desk(time.Now)
+	var k keptLocal
+	k.project = id(me.CreateProject(ctx, desk.NewProject{Name: "手元"}))
+	k.task = id(me.CreateTask(ctx, desk.NewTask{ProjectGID: k.project, Name: "調べる", NotesMD: "手元の説明"}))
+	id(me.CreateTask(ctx, desk.NewTask{ParentGID: k.task, Name: "手元の子"}))
+	id(ai.AddComment(ctx, k.task, "どちらにしますか"))
+	id(me.CreateTask(ctx, desk.NewTask{ProjectGID: "2001", SectionGID: "3001", Name: "置いたタスク"}))
+	id(me.CreateTask(ctx, desk.NewTask{ParentGID: "1003", Name: "棚の子"}))
+	id(ai.AddComment(ctx, "1003", "幅は何cmですか"))
+	id(me.CreateTask(ctx, desk.NewTask{ParentGID: "1002", Name: "残った子"}))
+	if n, err := st.DeleteGoneTasks(ctx, []string{"1002"}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+
+	now := time.Now()
+	w := agentwatch.Watcher{ID: "w:" + keptWatcher, By: "mcp:x", Takes: true, Via: agentwatch.ViaMCP, Waiting: 1}
+	must(st.PutWatcher(ctx, w, now))
+	ask := func(question string) string {
+		r, err := st.AddAgentRequest(ctx, agentwatch.Request{Watcher: w.ID, Scope: string(usecase.AskScopeTask), TargetGID: k.task,
+			TargetName: "調べる", Question: question, AskedBy: desk.ByTUI}, "", now)
+		must(err)
+		_, err = st.TakeAgentRequest(ctx, r.ID, w.ID, false, now)
+		must(err)
+		return r.ID
+	}
+	k.returned = ask("調べて")
+	must(st.ReturnAgentRequest(ctx, k.returned, w.ID, "できません", now))
+	k.answered = ask("もう一度")
+	_, err = st.AnswerAgentRequest(ctx, k.answered, w.ID, "こうしました", now)
+	must(err)
+	return k
+}
+
+type hostMessage struct {
+	cmd, args string
+	want      []string // each in the answer
+}
+
+func (k keptLocal) messages() []hostMessage {
+	url := func(s string) string { return `{"url":"https://app.asana.com/` + s + `"}` }
+	return []hostMessage{
+		{"page", url("0/2001/1003"), []string{`"kept":true,"name":"棚を測る","project":"引っ越し"`, "棚の子", "幅は何cmですか", `"comments_total":1,"awaiting":true`}},
+		{"page", url("0/2001/1002"), []string{`"kept":false,"name":"消えるタスク"`, "残った子"}},
+		{"page", url("0/0/9999"), []string{`"kept":false,"name":""`, `"subtasks":[]`, `"comments":[]`}},
+		{"page", url("0/2001/list"), []string{`"kept":true,"name":"引っ越し"`, `"name":"前半","tasks":[{`, "置いたタスク", `"tasks_total":1`, `"gid":"1003"`, `"anchored_total":1`}},
+		{"page", url("0/2999"), []string{`"kept":false`, `"sections":[]`, `"anchored":[]`}},
+		{"page", url("0/home"), []string{`{"kind":"none"}`}},
+		{"local", "{}", []string{k.project, "手元", "調べる"}},
+		{"project", `{"gid":"` + k.project + `"}`, []string{"調べる", `"tasks_total":1`, `"awaiting":true`}},
+		{"task", `{"gid":"` + k.task + `"}`, []string{"手元の説明", "手元の子", "どちらにしますか", `"awaiting":true`}},
+		{"queue", `{"answers":["` + k.returned + `","` + k.answered + `"]}`, []string{`"replies":2,"approvals":1`, "幅は何cmですか", "どちらにしますか", "牛乳を買う",
+			`"id":"` + k.returned + `","end":"returned"`, `"id":"` + k.answered + `","end":"answered"`}},
+		{"answer", `{"id":"` + k.answered + `"}`, []string{"もう一度", "こうしました"}},
+		{"answer", `{"id":"` + k.returned + `"}`, []string{"調べて", `"reason":"できません"`}},
+	}
+}
+
 // The host's commands leave the store and its folder as they were, and ask Asana nothing.
 func TestChromeHostWritesNothing(t *testing.T) {
 	c := newApprovalCLI(t, reqCfg, 0o600, "agent")
@@ -373,6 +476,7 @@ func TestChromeHostWritesNothing(t *testing.T) {
 		}
 		return out
 	}
+	kept := keepLocal(t, c.dbPath)
 	before, files := sum(), names()
 	w := testWiring()
 	w.OpenStore = func(context.Context, string) (*Local, error) {
@@ -385,8 +489,35 @@ func TestChromeHostWritesNothing(t *testing.T) {
 	}
 	h.ask("hello")
 	h.ask("nothing")
+	for _, m := range kept.messages() {
+		got := string(h.askWith(m.cmd, m.args))
+		if !strings.Contains(got, `"ok":true`) {
+			t.Errorf("%s %s: %s", m.cmd, m.args, got)
+		}
+		for _, want := range m.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s %s: no %s in %s", m.cmd, m.args, want, got)
+			}
+		}
+		// neither a watcher's id, a folder, the token, SQL nor what is Asana's to show;
+		// and no pulls, with GitHub not in use
+		for _, no := range []string{keptWatcher, config.DataDir(), filepath.Dir(config.FilePath()), "store.db", "test-pat", "SELECT", "Asana の説明", "pulls"} {
+			if strings.Contains(got, no) {
+				t.Errorf("%s %s: %q is in %s", m.cmd, m.args, no, got)
+			}
+		}
+	}
+	for _, m := range [][2]string{{"answer", `{"id":"req:00000000000000ff"}`}, {"task", `{"gid":"desk:00000000000000ff"}`}, {"project", `{"gid":"desk:00000000000000ff"}`}} {
+		if got := string(h.askWith(m[0], m[1])); !strings.HasSuffix(got, `"ok":false,"error":{"code":"not_found"}}`) {
+			t.Errorf("%s: %s", m[0], got)
+		}
+	}
 	if err := h.end(); err != nil {
 		t.Error(err)
+	}
+	if got := h.stderr.String(); got != "asagao chrome host: -: unknown_command\nasagao chrome host: answer: not_found\n"+
+		"asagao chrome host: task: not_found\nasagao chrome host: project: not_found\n" { // (only the kinds)
+		t.Errorf("stderr %q", got)
 	}
 	if sum() != before {
 		t.Error("the store changed")

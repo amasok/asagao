@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "id": "req:00000000000000c1",
+    "end": "answered",
+    "at": "2026-12-24T08:56:00Z",
+    "name": "ログイン画面の文言を直す",
+    "question": "英語の文言の候補を 3 つ出して",
+    "by": "AI claude-code",
+    "answer": "1. Sign in\n2. Log in\n3. Continue"
+  }
+}
