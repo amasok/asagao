@@ -10,6 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // A window is a frame drawn over the panes, which stay seen behind it (Issue #326,
@@ -295,6 +297,14 @@ const confirmSettle = 400 * time.Millisecond
 // confirmKeys are the keys that answer a confirmation.
 var confirmKeys = []string{"enter", "y", "Y", "space"}
 
+// newConfirm is a question asked before something is done: やめる first, where the cursor
+// is, then the answers that do it. It is the only way to make one (a test checks it): being
+// marked as one keeps a key pressed too early from answering it (tooSoon).
+func newConfirm(l i18n.Lang, kind pickerKind, title string, body []string, answers ...pickerItem) *picker {
+	return &picker{kind: kind, title: title, body: body, confirm: true,
+		items: append([]pickerItem{{label: tPickCancel.In(l)}}, answers...)}
+}
+
 // confirming is the confirmation open, to tell a new one from it (nil: none).
 func (m *Model) confirming() any {
 	switch {
@@ -304,11 +314,8 @@ func (m *Model) confirming() any {
 		return m.waiting.ask
 	case m.frameFocused() && m.act.show.frame.asking != "": // (over a view: it cannot be put back)
 		return m.act.show.frame.question()
-	case m.picker != nil:
-		cancel := tPickCancel.In(m.lang) // (every confirmation has it among its rows)
-		if len(m.picker.body) > 0 || slices.ContainsFunc(m.picker.items, func(it pickerItem) bool { return it.label == cancel }) {
-			return m.picker
-		}
+	case m.picker != nil && m.picker.confirm:
+		return m.picker
 	}
 	return nil
 }

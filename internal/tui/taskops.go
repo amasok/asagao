@@ -205,8 +205,8 @@ func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		m.picker = &picker{kind: pickDeleteTask, title: m.deleteQuestion(msg.task, msg.plan), task: msg.task,
-			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: msg.task.GID}}}
+		m.picker = newConfirm(m.lang, pickDeleteTask, m.deleteQuestion(msg.task, msg.plan), nil, pickerItem{label: tPickDelete.In(m.lang), value: msg.task.GID})
+		m.picker.task = msg.task
 		return nil, true
 	case taskDeletedMsg:
 		if msg.err != nil {

@@ -348,17 +348,15 @@ func (m *Model) confirmArchive() tea.Cmd {
 		return nil
 	}
 	name, l := m.currentScope().name, m.lang
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tArchiveDo.In(l), value: project}}
+	archive := pickerItem{label: tArchiveDo.In(l), value: project}
 	if m.currentScope().local { // on this computer only: no need of Asana
-		m.picker = &picker{kind: pickArchive, title: tArchiveAsk.F(l, name),
-			body:  []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)},
-			items: items}
+		m.picker = newConfirm(l, pickArchive, tArchiveAsk.F(l, name), []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)}, archive)
 		return nil
 	}
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	m.picker = &picker{kind: pickArchive, title: tArchiveAskAsana.F(l, name), items: items}
+	m.picker = newConfirm(l, pickArchive, tArchiveAskAsana.F(l, name), nil, archive)
 	return nil
 }
 
