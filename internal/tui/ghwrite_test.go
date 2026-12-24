@@ -81,7 +81,7 @@ func TestGitHubDetailChangesAField(t *testing.T) {
 		t.Errorf("footer %s", f)
 	}
 	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickGitHubField {
+	if h.m.picker == nil || !strings.HasPrefix(h.m.picker.title, "Status を選ぶ") {
 		t.Fatalf("no chooser (%s)", h.m.status)
 	}
 	if got, want := h.pickerLabels(), []string{"● Todo", "● In Progress", "● Done", "─────────", "  値を消す"}; !slices.Equal(got, want) {
@@ -208,7 +208,7 @@ func TestGitHubListMarksAndM(t *testing.T) {
 		t.Fatalf("marked %v", h.m.list.marked)
 	}
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
+	if !h.titled(tBulkFieldTitle) {
 		t.Fatalf("no chooser (%s)", h.m.status)
 	}
 	h.choose("Done")
@@ -228,7 +228,7 @@ func TestGitHubBulkEditFields(t *testing.T) {
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1", "gh:PVTI_4")
 	h.byName("edit_fields")
-	if h.m.picker == nil || h.m.picker.kind != pickGitHubFields {
+	if !h.titled(tGitHubEditMarked) {
 		t.Fatalf("no field chooser (%s)", h.m.status)
 	}
 	if got := h.pickerLabels(); !slices.Equal(got, []string{"Status", "Iteration", "見積もり"}) {

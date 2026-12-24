@@ -731,19 +731,6 @@ func (m *Model) askAssign(tasks []readmodel.TaskSummary, user, name string) tea.
 	return cmd
 }
 
-// bulkPicked is the choice made in a picker opened for the marked tasks.
-func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
-	switch p.kind {
-	case pickBulkDelete:
-		if item.value == deskYes {
-			return m.runBulkDelete(p)
-		}
-	case pickBulkFollower, pickBulkFollowerAction:
-		return m.bulkFollowerChosen(p, item)
-	}
-	return nil
-}
-
 // sectionNamed is the name of section gid among secs (なし: none of them).
 func sectionNamed(l i18n.Lang, secs []readmodel.SectionView, gid string) string {
 	for _, s := range secs {

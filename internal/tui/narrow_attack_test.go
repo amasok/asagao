@@ -268,7 +268,7 @@ func TestNarrowAttackMyTasksAssignee(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 	h.run(h.m.openAssigneeFilterPicker())
-	if h.m.picker == nil || h.m.picker.kind != pickAssigneeFilter {
+	if h.m.picker == nil || !strings.HasPrefix(h.m.picker.title, "担当者で絞り込む") {
 		t.Fatalf("no chooser: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {

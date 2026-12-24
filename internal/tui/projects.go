@@ -228,7 +228,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 	case membersMsg:
 		if msg.err != nil {
 			m.status = errText(m.lang, msg.err)
-		} else if !msg.again || m.picker != nil && m.picker.kind == pickMembers && m.picker.project == msg.project {
+		} else if !msg.again || m.picker.sameChooser(membersOf(msg.project)) {
 			m.showMembers(msg)
 		}
 		return nil, true
@@ -421,25 +421,21 @@ func (m *Model) loadMembers(project string, again bool) tea.Cmd {
 }
 
 func (m *Model) showMembers(msg membersMsg) {
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickMembers {
-		cursor = m.picker.cursor
-	}
-	p := &picker{kind: pickMembers, project: msg.project, cursor: cursor,
-		title: tMembersTitle.F(m.lang, m.currentScope().name)}
+	p := &picker{keepOpen: true, remade: membersOf(msg.project), title: tMembersTitle.F(m.lang, m.currentScope().name)}
 	for _, u := range msg.users {
 		mark := "[ ]"
 		if msg.members[u.GID] {
 			mark = "[✓]"
 		}
-		p.items = append(p.items, pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.members[u.GID]})
+		item := pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.members[u.GID]}
+		item.act = func(m *Model) tea.Cmd { return m.toggleMember(msg.project, item) }
+		p.items = append(p.items, item)
 	}
-	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
-	if m.picker != nil && m.picker.kind == pickMembers {
-		p.carrySearch(m.picker)
-	}
-	m.picker = p
+	m.showAgain(p)
 }
+
+// membersOf tells the chooser of the members of project (remade).
+func membersOf(project string) string { return "members of " + project }
 
 func (m *Model) toggleMember(project string, item pickerItem) tea.Cmd {
 	online, ok := m.onlineWrites()

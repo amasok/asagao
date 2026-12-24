@@ -1,10 +1,6 @@
 package tui
 
-import (
-	tea "charm.land/bubbletea/v2"
-
-	"github.com/amasok/asagao/internal/readmodel"
-)
+import tea "charm.land/bubbletea/v2"
 
 // A chooser whose choices are read first opens when they come, which may be after the user
 // went elsewhere (Issue #386). So what it reads is asked with forHere: it carries the number
@@ -28,7 +24,6 @@ type place struct {
 	overlay              overlayKind
 	act, step            int
 	picker               pickerKind
-	pickerOf             string  // the task or the project of the chooser open
 	remade               string  // what it is of, when it may be made again in its place
 	chooser              *picker // else the chooser itself, when its kind says nothing (pickActs)
 	picking              bool
@@ -50,7 +45,7 @@ func (m *Model) here() place {
 		p.act, p.step = m.act.seq, m.act.step
 	}
 	if k := m.picker; k != nil {
-		p.picking, p.picker, p.pickerOf, p.remade = true, k.kind, k.task.GID+k.project, k.remade
+		p.picking, p.picker, p.remade = true, k.kind, k.remade
 		if k.kind == pickActs && k.remade == "" {
 			p.chooser = k
 		}
@@ -149,12 +144,6 @@ func (m *Model) followHere(msg tea.Msg, before place) {
 	if before.task = now.task; before == now {
 		m.asked.at = now
 	}
-}
-
-// choosingFor reports whether the chooser of kind for t is still open: only then is it shown
-// again once a value of it was put on or off.
-func (m *Model) choosingFor(kind pickerKind, t readmodel.TaskSummary) bool {
-	return m.picker != nil && m.picker.kind == kind && m.picker.task.GID == t.GID
 }
 
 // What was written is told, and what was typed is kept, wherever the user is.

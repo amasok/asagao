@@ -96,7 +96,7 @@ func TestPlacedFieldsAttackDollarOnLocalProject(t *testing.T) {
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("下書き")
 	h.byName("edit_fields")
-	if h.m.picker != nil && h.m.picker.kind == pickEditFields {
+	if h.titled(tEditFieldsTitle) {
 		t.Fatalf("$ opened the field list on a local project's task")
 	}
 	if len(h.ops()) != 0 {
@@ -307,7 +307,7 @@ func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
 		t.Errorf("m m changed the value: %v", v)
 	}
 	h.byName("edit_fields")
-	if h.m.picker != nil && h.m.picker.kind == pickEditFields {
+	if h.titled(tEditFieldsTitle) {
 		t.Errorf("$ opened on a task being sent")
 	}
 	if len(h.ops()) != before {

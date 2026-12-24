@@ -87,7 +87,7 @@ func (h *harness) opsOf(kind outbox.Kind) []string {
 func (h *harness) editFields(label string) {
 	h.t.Helper()
 	h.byName("edit_fields")
-	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+	if !h.titled(tBulkEditFieldsTitle) && !h.titled(tEditFieldsTitle) {
 		h.t.Fatalf("no field list, status %q", h.m.status)
 	}
 	h.pickLabel(label)
@@ -101,7 +101,7 @@ func TestEditFieldsList(t *testing.T) {
 	h.markRows("t1", "t2")
 	h.byName("edit_fields")
 	p := h.m.picker
-	if p == nil || p.kind != pickEditFields || p.title != "2 件のフィールドを編集" {
+	if p == nil || p.title != "2 件のフィールドを編集" {
 		t.Fatalf("picker = %+v", p)
 	}
 	var got []string
@@ -205,7 +205,7 @@ func TestBulkReplaceMultiEnumField(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.markRows("t1", "t2")
 	h.editFields("ラベル")
-	if h.m.picker == nil || h.m.picker.kind != pickBulkFieldMulti || !strings.Contains(h.m.picker.note, "置き換え") {
+	if !h.titled(tBulkFieldTitle) || !h.m.picker.keepOpen || !strings.Contains(h.m.picker.note, "置き換え") {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.pickLabel("→ 選んだ値に置き換える") // nothing chosen (the values differ)
@@ -280,7 +280,7 @@ func TestBulkStartDate(t *testing.T) {
 	h.typeDue()
 	h.key("esc", "q") // a due date prompt for them, left: its words must not stay
 	h.editFields("開始日")
-	if h.m.picker == nil || h.m.picker.kind != pickBulkStart {
+	if !h.titled(tBulkStartTitle) {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.pickLabel("日付を入れる")
@@ -326,7 +326,7 @@ func TestBulkTags(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil) // t1 has 買い物
 	h.markRows("t1", "t2")
 	h.editFields("タグ")
-	if h.m.picker == nil || h.m.picker.kind != pickBulkTag {
+	if !h.titled(tBulkTagsTitle) {
 		t.Fatalf("picker = %+v, status %q", h.m.picker, h.m.status)
 	}
 	if it := h.m.picker.items[0]; it.label != "買い物" || it.hint != "1 件に付いている" {
@@ -414,7 +414,7 @@ func TestEditFieldsValuesAfterReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+	if !h.titled(tBulkEditFieldsTitle) && !h.titled(tEditFieldsTitle) {
 		t.Fatalf("the list should stay open: %+v", h.m.picker)
 	}
 	if got := hint("期日"); !strings.HasPrefix(got, "すべて") {
@@ -437,7 +437,7 @@ func TestEditFieldsValuesAfterReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if h.m.picker == nil || h.m.picker.kind != pickBulkTag {
+	if !h.titled(tBulkTagsTitle) {
 		t.Fatalf("the tag list should stay open: %+v", h.m.picker)
 	}
 	if got := hint("買い物"); got != "2 件に付いている" {
@@ -480,7 +480,7 @@ func TestEditFieldsNotOneProject(t *testing.T) {
 	i := slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return strings.TrimSpace(it.label) == "セクション" })
 	h.m.picker.cursor = i
 	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+	if !h.titled(tBulkEditFieldsTitle) && !h.titled(tEditFieldsTitle) {
 		t.Fatal("a disabled item must not be chosen")
 	}
 }
@@ -504,7 +504,7 @@ func TestEditFieldsOfSelectedTask(t *testing.T) {
 	// a multi-choice field: the detail view's toggles, written at once
 	h.m.selectInList("t4")
 	h.editFields("ラベル")
-	if h.m.picker == nil || h.m.picker.kind != pickFieldMulti {
+	if p := h.m.picker; p == nil || !p.keepOpen || p.bulk != nil || !strings.HasPrefix(p.title, "ラベル（") {
 		t.Fatalf("the detail view's multi chooser: %+v", h.m.picker)
 	}
 }
@@ -517,7 +517,7 @@ func TestMoveWhileGroupedByField(t *testing.T) {
 	h.chooseGroup("作業ステータス")
 	h.m.selectInList("t1")
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
+	if !h.titled(tFieldTitle) {
 		t.Fatalf("m should choose a value: %+v, status %q", h.m.picker, h.m.status)
 	}
 	if got := h.pickerLabels(); !slices.Equal(got, []string{"未着手", "進行中", "未設定"}) {

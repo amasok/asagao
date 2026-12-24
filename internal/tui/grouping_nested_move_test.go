@@ -46,7 +46,7 @@ func TestNestedMoveSecondAxis(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupAxis {
+	if !h.titled(tMoveAxisTitle) {
 		t.Fatalf("m should ask which axis: %+v status %q", h.m.picker, h.m.status)
 	}
 	if got, want := h.pickerLabels(), []string{"1 段目: 担当者", "2 段目: 作業ステータス"}; !slices.Equal(got, want) || h.m.picker.cursor != 0 {
@@ -56,7 +56,7 @@ func TestNestedMoveSecondAxis(t *testing.T) {
 		t.Fatalf("title %q", h.m.picker.title)
 	}
 	h.pickLabel("2 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
+	if !h.titled(tFieldTitle) {
 		t.Fatalf("the second axis should offer its values: %+v", h.m.picker)
 	}
 	h.pickLabel("進行中")
@@ -93,7 +93,7 @@ func TestNestedMoveFirstAxisField(t *testing.T) {
 	h.m.selectInList("t4")
 	h.key("m", "m")
 	h.pickLabel("1 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
+	if !h.titled(tFieldTitle) {
 		t.Fatalf("the first axis should offer its values: %+v", h.m.picker)
 	}
 	h.pickLabel("未着手")
@@ -135,11 +135,11 @@ func TestNestedMoveMarked(t *testing.T) {
 	h.key("V")
 	h.m.list.cursor = 0 // on the parent header: the marks still go
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupAxis {
+	if !h.titled(tMoveAxisTitle) {
 		t.Fatalf("m with marks should ask which axis: %+v status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("2 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupValue || len(h.m.picker.bulk) != 2 {
+	if !h.titled(tBulkFieldTitle) || len(h.m.picker.bulk) != 2 {
 		t.Fatalf("the marked tasks' value chooser: %+v", h.m.picker)
 	}
 	h.pickLabel("進行中")

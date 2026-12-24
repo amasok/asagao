@@ -212,7 +212,7 @@ func narrowTitle(l i18n.Lang, plain i18n.Text, counted i18n.Text, n int, args ..
 // off), then the others by name.
 func (m *Model) showTagPicker(tags []readmodel.TagCount) {
 	l := m.lang
-	p := &picker{kind: pickTag, note: tNarrowPickerKeys.In(l), items: []pickerItem{
+	p := &picker{keepOpen: true, note: tNarrowPickerKeys.In(l), items: []pickerItem{
 		{label: tNarrowClear.In(l), value: narrowClear, keep: true},
 		{value: narrowMatch, hint: tTagMatchHint.In(l), keep: true},
 	}}
@@ -239,8 +239,18 @@ func (m *Model) showTagPicker(tags []readmodel.TagCount) {
 	if len(p.items) == 2 {
 		p.cursor = 0
 	}
+	p.eachActs((*Model).pickTagFilter)
 	m.picker = p
 	m.refreshTagPicker(p)
+}
+
+// eachActs makes choosing an item of p call choose with it. The item given is the one as it
+// was made (its value and name); whether it is on is asked of the list's narrowing.
+func (p *picker) eachActs(choose func(m *Model, p *picker, item pickerItem) tea.Cmd) {
+	for i := range p.items {
+		item := p.items[i]
+		p.items[i].act = func(m *Model) tea.Cmd { return choose(m, p, item) }
+	}
 }
 
 // refreshTagPicker shows in p what the list is narrowed by now.
@@ -280,6 +290,7 @@ func (m *Model) pickTagFilter(p *picker, item pickerItem) tea.Cmd {
 		m.list.tagFilters = toggleNamed(m.list.tagFilters, namedGID{gid: item.value, name: item.name})
 	}
 	m.refreshTagPicker(p)
+	p.settle() // (taken off, an item that only stayed goes)
 	m.list.toTop()
 	return m.loadTasks()
 }
@@ -313,7 +324,7 @@ func (m *Model) showFieldFilterPickerOf(opts []readmodel.FieldOption, only strin
 		return
 	}
 	l := m.lang
-	p := &picker{kind: pickFieldFilter, only: only, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
+	p := &picker{keepOpen: true, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
 	hints := map[string]string{}
 	for _, o := range opts {
 		hints[fieldOptionValue(fieldFilter{field: o.FieldGID, fieldName: o.FieldName, value: o.Option})] = tFieldFilterOpen.F(l, o.Tasks)
@@ -332,6 +343,7 @@ func (m *Model) showFieldFilterPickerOf(opts []readmodel.FieldOption, only strin
 		}
 	}
 	p.cursor = min(1, len(p.items)-1)
+	p.eachActs(func(m *Model, p *picker, item pickerItem) tea.Cmd { return m.pickFieldFilter(p, only, item) })
 	m.picker = p
 	m.refreshFieldPicker(p)
 }
@@ -347,16 +359,18 @@ func (m *Model) refreshFieldPicker(p *picker) {
 	}
 }
 
-// pickFieldFilter toggles the field value chosen (or clears them all) and reloads the list.
-func (m *Model) pickFieldFilter(p *picker, item pickerItem) tea.Cmd {
+// pickFieldFilter toggles the field value chosen (or clears them all, or those of the field
+// only) and reloads the list.
+func (m *Model) pickFieldFilter(p *picker, only string, item pickerItem) tea.Cmd {
 	if item.value == narrowClear {
 		m.list.fieldFilters = slices.DeleteFunc(slices.Clone(m.list.fieldFilters), func(f fieldFilter) bool {
-			return p.only == "" || f.field == p.only
+			return only == "" || f.field == only
 		})
 	} else if f, ok := parseFieldOption(item.value); ok {
 		m.toggleFieldFilter(f)
 	}
 	m.refreshFieldPicker(p)
+	p.settle()
 	m.list.toTop()
 	return m.loadTasks()
 }
@@ -438,7 +452,7 @@ func (m *Model) showAssigneeFilterPicker(msg assigneeFilterMsg) {
 		m.status = tAssigneeFilterNone.In(l)
 		return
 	}
-	p := &picker{kind: pickAssigneeFilter, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
+	p := &picker{keepOpen: true, note: tNarrowPickerKeys.In(l), items: []pickerItem{{label: tNarrowClear.In(l), value: narrowClear, keep: true}}}
 	for _, chosen := range []bool{true, false} {
 		for _, x := range people {
 			if hasGID(m.list.assigneeFilters, x.gid) == chosen {
@@ -447,6 +461,7 @@ func (m *Model) showAssigneeFilterPicker(msg assigneeFilterMsg) {
 		}
 	}
 	p.cursor = 1
+	p.eachActs((*Model).pickAssigneeFilter)
 	m.picker = p
 	m.refreshAssigneePicker(p)
 }
@@ -471,6 +486,7 @@ func (m *Model) pickAssigneeFilter(p *picker, item pickerItem) tea.Cmd {
 		m.list.assigneeFilters = toggleNamed(m.list.assigneeFilters, namedGID{gid: item.value, name: item.name})
 	}
 	m.refreshAssigneePicker(p)
+	p.settle()
 	m.list.toTop()
 	return m.loadTasks()
 }

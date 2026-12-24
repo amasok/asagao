@@ -464,7 +464,7 @@ func TestPickerSearchAttackTagEditorReload(t *testing.T) {
 		t.Fatal("no task selected")
 	}
 	h.run(h.m.openTagEditorFor(*task))
-	if h.m.picker == nil || h.m.picker.kind != pickTags {
+	if !h.m.picker.sameChooser(tagsOf(*task)) {
 		t.Fatalf("no tag editor: %v", h.m.status)
 	}
 	p := h.m.picker
@@ -480,7 +480,7 @@ func TestPickerSearchAttackTagEditorReload(t *testing.T) {
 	cur := h.m.picker.items[h.m.picker.cursor]
 	h.key("enter") // toggle a tag; the editor reloads through tagToggledMsg
 	p = h.m.picker
-	if p == nil || p.kind != pickTags {
+	if !p.sameChooser(tagsOf(*task)) {
 		t.Fatalf("editor gone: %+v", p)
 	}
 	if p.search.query != "手" {
@@ -496,8 +496,7 @@ func TestPickerSearchAttackTagEditorReload(t *testing.T) {
 	mustSelectable(t, p, "after 2nd reload")
 	// words while a reload arrives mid-typing keeps typing on
 	h.key("/", "x")
-	p = h.m.picker
-	h.run(h.m.openTagEditorFor(p.task))
+	h.run(h.m.openTagEditorFor(*task))
 	if h.m.picker == nil || h.m.picker.search.query != "手x" || !h.m.picker.search.typing {
 		t.Fatalf("reload mid typing: %+v", h.m.picker.search)
 	}
@@ -508,7 +507,7 @@ func TestPickerSearchAttackCardFieldsKeepWords(t *testing.T) {
 	t.Parallel()
 	h, _ := cardFieldHarness(t)
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser: %v", h.m.status)
 	}
 	var first pickerItem

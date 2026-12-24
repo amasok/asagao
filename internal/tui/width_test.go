@@ -396,7 +396,7 @@ func TestTUIEnglishBulkFailureCounted(t *testing.T) {
 	hs := openBulk(t, 80, 24, "t1", "t2", "t3")
 	hs.byName("edit_fields")
 	p := hs.m.picker
-	if p == nil || p.kind != pickEditFields {
+	if !hs.titled(tBulkEditFieldsTitle) {
 		t.Fatalf("no field list:\n%s", hs.screen())
 	}
 	var start string

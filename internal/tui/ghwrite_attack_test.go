@@ -249,8 +249,8 @@ func TestAttackMarkedGitHubItemsGetNoAsanaWrites(t *testing.T) {
 		if h.m.bulkAsk != nil {
 			h.key("y")
 		}
-		if h.m.picker != nil && h.m.picker.kind != pickGitHubFields && h.m.picker.kind != pickGroupValue {
-			t.Errorf("%v opened %v", ks, h.m.picker.kind)
+		if h.m.picker != nil && !h.titled(tGitHubEditMarked) && !h.titled(tBulkFieldTitle) {
+			t.Errorf("%v opened %v", ks, h.m.picker.title)
 		}
 		h.m.picker, h.m.bulkAsk = nil, nil
 		h.m.prompt.mode = promptNone

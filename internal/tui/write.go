@@ -415,16 +415,16 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		}
 		return m, nil, true
 	case relationToggledMsg:
-		if !m.choosingFor(msg.kind, msg.task) { // closed meanwhile
+		if !m.picker.sameChooser(msg.of) { // closed meanwhile
 			return m, m.afterWrite(), true
 		}
-		if msg.kind == pickFollowers {
+		if msg.of == followersOf(msg.task) {
 			return m, tea.Batch(m.afterWrite(), m.openFollowersFor(msg.task)), true
 		}
 		m.showProjects(msg.task)
 		return m, m.afterWrite(), true
 	case tagToggledMsg:
-		if !m.choosingFor(pickTags, msg.task) { // closed meanwhile
+		if !m.picker.sameChooser(tagsOf(msg.task)) { // closed meanwhile
 			return m, m.afterWrite(), true
 		}
 		return m, tea.Batch(m.afterWrite(), m.openTagEditorFor(msg.task)), true

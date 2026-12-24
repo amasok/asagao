@@ -170,7 +170,7 @@ func TestCardFieldsChooseAndReset(t *testing.T) {
 		t.Fatalf("not chosen: %q, want [高]", got)
 	}
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser: %v", h.m.status)
 	}
 	if got := h.checkedCardFields(); !slices.Equal(got, withWords("101")) {
@@ -403,7 +403,7 @@ func TestCardFieldsGitHub(t *testing.T) {
 		t.Fatalf("not chosen: %q", got)
 	}
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser: %s", h.m.status)
 	}
 	if got := h.checkedCardFields(); !slices.Equal(got, cardItemWords) {
@@ -499,7 +499,7 @@ func TestCardFieldsOnTheList(t *testing.T) {
 		t.Fatal("board still active")
 	}
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser on the list: %q", h.m.status)
 	}
 	h.key("esc", "esc")
@@ -508,7 +508,7 @@ func TestCardFieldsOnTheList(t *testing.T) {
 		t.Fatalf("at %q", h.m.currentProject())
 	}
 	h.key("l", "v", "p")
-	if h.m.picker != nil && h.m.picker.kind == pickCardFields {
+	if h.m.picker != nil && h.m.picker.cards != nil {
 		t.Fatal("chooser on My Tasks")
 	}
 	for _, a := range h.m.available() {
@@ -634,7 +634,7 @@ func TestCardFieldsOrderKeysPastUnlisted(t *testing.T) {
 func TestCardFieldsOrderKeysOtherChooser(t *testing.T) {
 	t.Parallel()
 	h, st := cardFieldHarness(t)
-	h.m.picker = &picker{kind: pickTags, items: []pickerItem{{label: "a", value: "a", checked: true}, {label: "b", value: "b", checked: true}}, cursor: 1}
+	h.m.picker = &picker{keepOpen: true, items: []pickerItem{{label: "a", value: "a", checked: true}, {label: "b", value: "b", checked: true}}, cursor: 1}
 	h.key("K")
 	if h.m.picker == nil || h.m.picker.items[0].value != "a" || storedCardFields(t, st, "p1") != "" {
 		t.Fatal("K acted in another chooser")

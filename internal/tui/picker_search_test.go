@@ -140,8 +140,8 @@ func TestPickerSearchHeadersAndPlainPicker(t *testing.T) {
 }
 
 func TestPickerSearchKeptOnReload(t *testing.T) {
-	old := &picker{kind: pickFollowers, search: pickerSearch{query: "car"}}
-	p := &picker{kind: pickFollowers, items: []pickerItem{{label: "[ ] Bob", value: "b"}, {label: "[ ] Carol", value: "c"}}}
+	old := &picker{search: pickerSearch{query: "car"}}
+	p := &picker{items: []pickerItem{{label: "[ ] Bob", value: "b"}, {label: "[ ] Carol", value: "c"}}}
 	p.carrySearch(old)
 	if p.search.query != "car" || p.items[p.cursor].value != "c" {
 		t.Fatalf("carried: %+v", p)

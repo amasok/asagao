@@ -105,7 +105,7 @@ func TestPlacedFieldsDetailAndEdit(t *testing.T) {
 	h.key("esc")
 	h.m.selectInList(plan)
 	h.byName("edit_fields")
-	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+	if !h.titled(tEditFieldsTitle) {
 		t.Fatalf("the fields of a placed local task: %q", h.m.status)
 	}
 	labels := strings.Join(h.pickerLabels(), "|")

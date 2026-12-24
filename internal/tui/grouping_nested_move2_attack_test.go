@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Marked tasks, the second axis a section: only the sections change, the assignees stay.
@@ -88,25 +89,17 @@ func TestAttackNestedMoveSectionFirstAssigneeSecond(t *testing.T) {
 	}
 }
 
-// A stale value chooser (a key no group has, or a zero axis) writes nothing.
-func TestAttackNestedGroupValueChosenStale(t *testing.T) {
+// The value of an axis that is no field (a zero one) writes nothing, for one task or the
+// marked ones.
+func TestAttackNestedGroupValueOfNoField(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
-	h.key("m", "m")
-	h.pickLabel("2 段目")
-	p := h.m.picker
-	if p == nil || p.kind != pickGroupValue {
-		t.Fatalf("picker %+v", p)
-	}
-	for _, v := range []string{"", "zzz", "|", "a|b"} {
-		if cmd := h.m.groupValueChosen(p, pickerItem{value: v}); cmd != nil && v != "" {
-			t.Fatalf("value %q returned a command", v)
-		}
-	}
-	zero := *p
-	zero.axis = grouping{}
-	if cmd := h.m.groupValueChosen(&zero, pickerItem{value: "b"}); cmd != nil {
+	one, to := *h.m.actionTask(), taskGroup{Key: "b", Value: "b", Name: "進行中", Settable: true}
+	if cmd := h.m.moveToGroup(one, grouping{}, to); cmd != nil {
 		t.Fatal("zero axis returned a command")
+	}
+	if cmd := h.m.askGroup([]readmodel.TaskSummary{one}, grouping{}, to); cmd != nil || h.m.bulkAsk != nil {
+		t.Fatal("zero axis asked for the marked ones")
 	}
 	if got := h.ops(); len(got) != 0 {
 		t.Fatalf("ops %+v", got)
@@ -123,7 +116,7 @@ func TestAttackNestedStaleAxisChooser(t *testing.T) {
 	h.key("esc")
 	h.m.list.grouping = h.m.list.grouping[:1]
 	h.m.list.cursor = 0
-	if cmd := h.m.groupAxisChosen(p, pickerItem{value: "1"}); cmd != nil && h.m.picker == nil {
+	if cmd := p.items[1].act(h.m); cmd != nil && h.m.picker == nil {
 		t.Fatalf("cmd without picker")
 	}
 	if got := h.ops(); len(got) != 0 {

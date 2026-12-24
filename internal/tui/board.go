@@ -485,53 +485,23 @@ func joinColumns(panes []string) []string {
 type pickerKind int
 
 const (
-	pickActs  pickerKind = iota // each item has what choosing it does (pickerItem.act)
-	pickTag                     // narrow the list by tag: toggles (narrow.go)
-	pickAskTo                   // whom a question goes to (askwatch.go)
-	pickTags
-	pickFollowers
-	pickProjects
-	pickMembers
-	pickFieldMulti    // a multi_enum custom field: toggles
-	pickFieldFilter   // filter by a custom field option
-	pickProjectFields // the custom fields of a project: toggles (projectfields.go)
-	// bulkfields.go
-	pickEditFields     // フィールドを編集: the field to change
-	pickBulkField      // the value of an enum field for the marked tasks
-	pickBulkFieldMulti // the values of a multi_enum field for the marked tasks: toggles
-	pickBulkStart      // the start date of the marked tasks
-	pickDone           // completed or not
-	pickBulkTag        // a tag to add to / remove from the marked tasks
-	pickBulkTagAction  // add or remove it
-	pickGroupValue     // the group to move to (m while grouped by a field; grouping.go)
-	pickGroupAxis      // which of two axes m changes (grouping.go, #241)
-	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
-	pickAnchor         // deleting or moving what hangs on an Asana task (anchor.go)
-	// ghwrite.go
-	pickGitHubField  // the value of a field of GitHub's items
-	pickGitHubFields // the field of GitHub's items to change ($)
-	// narrow.go (pickTag, pickFieldFilter too)
-	pickAssigneeFilter // narrow the list by assignee: toggles
-	// cardfields.go
-	pickCardFields   // the fields the board's cards show: toggles
-	pickApprovalLane // the approvals' filter by lane (approvallane.go, Issue #303)
-
-	// of the windows by verb (Issue #326)
-	pickBulkFollower       // someone to add to, or take off, the marked tasks (setwindow.go)
-	pickBulkFollowerAction // which of the two
-	pickBulkDelete         // delete the marked tasks? (delwindow.go)
+	pickActs         pickerKind = iota // each item has what choosing it does (pickerItem.act)
+	pickAskTo                          // whom a question goes to (askwatch.go)
+	pickDesk                           // sending to Asana, copying to the desk, deleting there (desksend.go)
+	pickAnchor                         // deleting or moving what hangs on an Asana task (anchor.go)
+	pickApprovalLane                   // the approvals' filter by lane (approvallane.go, Issue #303)
 )
 
 type pickerItem struct {
 	label, value, hint string
-	// act is what choosing the item does (pickActs), the chooser closed already; nil:
-	// nothing (やめる). It keeps what the chooser was opened for, the task or a gid, and
-	// looks up in m what may have changed since.
+	// act is what choosing the item does (pickActs), the chooser closed already unless it
+	// stays open (picker.keepOpen); nil: nothing (やめる). It keeps what the chooser was
+	// opened for, the task or a gid, and looks up in m what may have changed since.
 	act func(m *Model) tea.Cmd
 	// name: the plain name the label shows (an assignee's, without the mark of me), for
 	// what is said after the choice
 	name    string
-	checked bool // pickTags: the task has this tag
+	checked bool // chosen already, where several can be (keepOpen)
 	// strong: a part of the label shown bold, but on the selected row (narrow.go: the way
 	// the tags match)
 	strong string
@@ -573,28 +543,19 @@ type picker struct {
 	confirm bool
 	// remade says what a chooser of pickActs is of, when it is made again in its own place
 	// (its entries read again): the new one is the same chooser to the user (sameChooser)
-	remade  string
-	task    readmodel.TaskSummary
-	project string
-	field   readmodel.CustomFieldView // pickFieldMulti
+	remade string
+	// keepOpen: it stays open when an item is chosen, to choose more; space chooses too. An
+	// act that is done with it closes it itself.
+	keepOpen bool
 	// bulk: the marked tasks the choice is for (bulk.go). Those no longer listed leave it
-	// (pruneMarks): an act reads it when it is chosen, it does not keep the tasks.
+	// (pruneMarks): an act reads it when it is chosen, it does not keep the tasks. So what
+	// makes the items again puts them, and their acts, on the chooser that is open.
 	bulk []readmodel.TaskSummary
 	// retitle says the title for n marked tasks (setBulk): when some leave the list
 	retitle func(n int) string
-	// fields: the custom fields to choose from (pickEditFields); groups: the groups
-	// (pickGroupValue); detail: the one task (pickEditFields without marks)
-	fields []readmodel.CustomFieldView
-	groups []taskGroup
-	detail *readmodel.TaskDetail
-	// axis: the axis whose groups p.groups are (pickGroupValue); axes: the two to choose
-	// from (pickGroupAxis), as they were when m was pressed
-	axis grouping
-	axes groupings
-	// tagged: the gids of the marked tasks that have each tag (pickBulkTag, …Action);
-	// tag: the tag chosen (pickBulkTagAction)
-	tagged map[string][]string
-	tag    string
+	// refresh says again what it says of the marked tasks, after the list was read again
+	// (refreshBulkPicker); nil: nothing to say again
+	refresh func(m *Model) tea.Cmd
 	// note: a line shown above the items (how to choose)
 	note string
 	// body: lines that explain a confirmation, wrapped to the pane's width under the title
@@ -604,19 +565,12 @@ type picker struct {
 	desk *deskChoice
 	// anchor: what a chooser about what hangs on an Asana task is for (anchor.go)
 	anchor *anchorChoice
-	// ghField: the field of GitHub's items chosen (pickGitHubField); ghFields: those to
-	// choose from (pickGitHubFields); ghSkipped: Asana's tasks marked, left out (ghwrite.go)
-	ghField   readmodel.GitHubFieldValue
-	ghFields  []readmodel.GitHubFieldValue
-	ghSkipped int
-	// cardChoices, cardState: the fields the board's cards can show (pickCardFields;
-	// cardfields.go)
-	cardChoices []readmodel.CardFieldChoice
-	cardState   app.CardFieldsState
-	// drag: the shown item dragged with the mouse (pickCardFields; cardfields.go);
-	// area: where renderPicker drew the item rows on the screen, for the mouse
-	drag *cardFieldsDrag
-	area pickerArea
+	// cards: what the cards of a project show is chosen in it (cardfields.go; nil: another
+	// chooser); drag: the shown item dragged there with the mouse; area: where renderPicker
+	// drew the item rows on the screen, for the mouse
+	cards *cardFieldsOf
+	drag  *cardFieldsDrag
+	area  pickerArea
 	// search: the words the items are narrowed by (pickersearch.go)
 	search pickerSearch
 	// copying: the copy menu, with keys of its own and no narrowing (copy.go, Issue #287)
@@ -632,12 +586,8 @@ type picker struct {
 	top   int
 	names int
 	warn  []string
-	// del: the marked tasks to delete (pickBulkDelete; delwindow.go); rebody says the body
-	// again when some leave the list
-	del    *bulkDelete
+	// rebody says the body again when some of the marked tasks leave the list (delwindow.go)
 	rebody func(p *picker)
-	// only: the field whose values are listed (pickFieldFilter; "": every field's)
-	only string
 }
 
 // sameChooser reports whether p is the chooser what (remade), as it is now or made again.
@@ -748,7 +698,7 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "G", "end":
 		p.cursor = p.next(len(p.items)-1, -1)
 	case "K", "shift+up", "J", "shift+down": // the shown items' order (cardfields.go)
-		if p.kind == pickCardFields {
+		if p.cards != nil {
 			d := 1
 			if key == "K" || key == "shift+up" {
 				d = -1
@@ -768,51 +718,12 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		item := p.items[p.cursor]
-		var cmd tea.Cmd
-		switch p.kind { // multi-select choosers stay open
-		case pickTags:
-			if item.value == "+" {
-				m.picker = nil
-				return m, m.startNewTag(p.task)
+		if !p.keepOpen {
+			if key == "space" {
+				return m, nil
 			}
-			if item.value == tagsManage { // (setwindow.go)
-				m.picker, m.act = nil, nil
-				return m, m.openTagManager()
-			}
-			return m, m.toggleTag(p.task, item)
-		case pickFollowers:
-			return m, m.toggleFollower(p.task, item)
-		case pickProjects:
-			return m, m.toggleProject(p.task, item)
-		case pickMembers:
-			return m, m.toggleMember(p.project, item)
-		case pickProjectFields:
-			return m, m.toggleProjectField(p, item)
-		case pickFieldMulti:
-			return m, m.toggleFieldOption(p, item)
-		case pickBulkFieldMulti:
-			cmd = m.toggleBulkOption(p, item)
-			p.settle() // (taken off, an item that only stayed goes)
-			return m, cmd
-		case pickTag: // the narrowings (narrow.go)
-			cmd = m.pickTagFilter(p, item)
-			p.settle()
-			return m, cmd
-		case pickFieldFilter:
-			cmd = m.pickFieldFilter(p, item)
-			p.settle()
-			return m, cmd
-		case pickAssigneeFilter:
-			cmd = m.pickAssigneeFilter(p, item)
-			p.settle()
-			return m, cmd
-		case pickCardFields:
-			return m, m.pickCardField(p, item)
+			m.picker = nil
 		}
-		if key == "space" {
-			return m, nil
-		}
-		m.picker = nil
 		if p.kind == pickActs {
 			if item.act == nil {
 				return m, nil
@@ -831,15 +742,6 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if cmd, ok := m.handleAnchorPicker(p, item); ok {
 			return m, cmd
-		}
-		if cmd, ok := m.handleGitHubPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleEditFieldsPicker(p, item); ok {
-			return m, cmd
-		}
-		if p.bulk != nil {
-			return m, m.bulkPicked(p, item)
 		}
 	}
 	return m, nil

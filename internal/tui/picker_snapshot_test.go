@@ -747,7 +747,7 @@ func TestPickerSnapshot(t *testing.T) {
 					}
 					n = len(r.m.picker.items)
 					for _, it := range r.m.picker.items {
-						if r.m.picker.kind == pickActs && it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
+						if it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
 							t.Errorf("choosing %q does nothing", it.label)
 						}
 					}

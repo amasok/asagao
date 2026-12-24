@@ -236,11 +236,11 @@ func (m *Model) showBulkDelete(msg bulkDeleteMsg) {
 		}
 		return
 	}
-	p := newConfirm(l, pickBulkDelete, "", nil, pickerItem{label: tPickDelete.In(l), value: deskYes})
-	p.del = msg.del
+	var p *picker
+	p = newConfirm(l, pickActs, "", nil, pickerItem{label: tPickDelete.In(l), act: func(m *Model) tea.Cmd { return m.runBulkDelete(msg.del, p.bulk) }})
 	p.setBulk(tasks, tDelBulkAsk, l)
 	p.rebody = func(p *picker) {
-		p.body = p.del.body(l, p.bulk)
+		p.body = msg.del.body(l, p.bulk)
 		p.names = slices.Index(p.body, "")
 	}
 	p.rebody(p)
@@ -300,10 +300,10 @@ func (d *bulkDelete) body(l i18n.Lang, tasks []readmodel.TaskSummary) []string {
 	return out
 }
 
-// runBulkDelete deletes the tasks asked about that are still shown, one by one.
-func (m *Model) runBulkDelete(p *picker) tea.Cmd {
-	rows, covered := p.del.split(p.bulk)
-	del, now := p.del, m.deps.Now
+// runBulkDelete deletes tasks, those del was asked about that are still shown, one by one.
+func (m *Model) runBulkDelete(del *bulkDelete, tasks []readmodel.TaskSummary) tea.Cmd {
+	rows, covered := del.split(tasks)
+	now := m.deps.Now
 	ops, desk, ctx, l := m.taskOps(now()), m.deps.App.Desk(now), m.ctx, m.lang
 	coveredGIDs := map[string][]string{} // the marked tasks that go with each deleted one
 	if covered > 0 {

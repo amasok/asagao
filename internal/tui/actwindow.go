@@ -207,7 +207,7 @@ func (m *Model) pruneAct() {
 	if w == nil || len(w.tasks) == 0 {
 		return
 	}
-	if m.picker != nil && m.picker.kind == pickProjects { // (its toggles may take it off this list)
+	if m.picker.sameChooser(projectsOf(w.tasks[0])) { // (its toggles may take it off this list)
 		return
 	}
 	switch {
@@ -659,7 +659,7 @@ func (m *Model) actFooter() [][2]string {
 // pickerAsWindow reports whether the chooser open is drawn in a window over the panes.
 func (m *Model) pickerAsWindow() bool {
 	p := m.picker
-	return p != nil && (p.kind != pickCardFields || m.cardFieldsWindow())
+	return p != nil && (p.cards == nil || m.cardFieldsWindow())
 }
 
 // windowHeadRoom is how many lines windowHead can have in a window at r, with room left for
