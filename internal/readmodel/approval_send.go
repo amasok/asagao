@@ -12,7 +12,7 @@ import (
 // (Issue #246, design.md 4 章, design-send.md 1.1).
 type ApprovalRecord struct {
 	ID          string
-	State       string
+	State       approval.State
 	Account     string
 	Fingerprint string
 	ApprovedBy  string

@@ -220,7 +220,7 @@ func (m *Model) onPreviewPrepared(msg approvalPreparedMsg) tea.Cmd {
 // anyPicked reports whether some approvals are chosen with space.
 func (m *Model) anyPicked() bool {
 	for _, it := range m.apv.items {
-		if m.apv.picked[it.ID] && choosable(it) {
+		if m.apv.picked[it.ID] && it.Choosable() {
 			return true
 		}
 	}
@@ -237,7 +237,7 @@ func (m *Model) approveFromPreview() tea.Cmd {
 		return nil
 	}
 	it := m.apv.items[m.apv.cursor]
-	if !choosable(it) {
+	if !it.Choosable() {
 		m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
 		return nil
 	}

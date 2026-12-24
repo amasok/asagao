@@ -51,7 +51,7 @@ func storeHarness(t *testing.T, st *store.Store, w, h int) *harness {
 	return hs
 }
 
-func approvalState(t *testing.T, st *store.Store, id string) string {
+func approvalState(t *testing.T, st *store.Store, id string) approval.State {
 	t.Helper()
 	rec, err := st.GetApprovalRecord(context.Background(), id)
 	if err != nil {

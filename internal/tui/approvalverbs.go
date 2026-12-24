@@ -39,12 +39,12 @@ func (m *Model) nextApproval(id string) tea.Cmd {
 	}
 	next := -1
 	for j := i + 1; j < len(m.apv.items) && next < 0; j++ {
-		if choosable(m.apv.items[j]) {
+		if m.apv.items[j].Choosable() {
 			next = j
 		}
 	}
 	for j := i - 1; j >= 0 && next < 0; j-- {
-		if choosable(m.apv.items[j]) {
+		if m.apv.items[j].Choosable() {
 			next = j
 		}
 	}
@@ -68,7 +68,7 @@ func (m *Model) pickAllApprovals() {
 	all := true
 	var ids []string
 	for _, it := range m.apv.items {
-		if choosable(it) {
+		if it.Choosable() {
 			ids = append(ids, it.ID)
 			all = all && m.apv.picked[it.ID]
 		}

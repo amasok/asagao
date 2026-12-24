@@ -676,7 +676,7 @@ func (m *Model) askExclude(v *approvalView, rng readmodel.ExcludeRange) {
 // agent wrote, and a on the list would approve it (approveFromPreview), which shows the same.
 func (m *Model) tableApprovesNow(v *approvalView) bool {
 	i := m.apv.cursor
-	if i >= len(m.apv.items) || m.apv.items[i].ID != v.id || !choosable(m.apv.items[i]) || m.apv.want == v.id || m.anyPicked() {
+	if i >= len(m.apv.items) || m.apv.items[i].ID != v.id || !m.apv.items[i].Choosable() || m.apv.want == v.id || m.anyPicked() {
 		return false
 	}
 	if _, _, split := m.approvalSplitNow(); !split || v.loading || v.err != nil || v.edit != nil || v.sc.Approval.EditedBy != "" {

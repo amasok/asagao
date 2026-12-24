@@ -39,7 +39,7 @@ const (
 // their copies and signatures.
 type Record struct {
 	ID          string
-	State       string
+	State       State
 	Account     string
 	Fingerprint string
 	ApprovedBy  string

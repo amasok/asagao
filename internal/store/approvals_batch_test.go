@@ -18,14 +18,12 @@ import (
 // asBatch is an agent's call (mcp:x) building batch id, with reason.
 func asBatch(id, reason string) context.Context {
 	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:x", Tool: "write_batch"})
-	d := approval.Queue(id, "mcp:x", "write_batch")
-	d.Building, d.Rationale = true, reason
-	return approval.WithDecision(ctx, d)
+	return approval.WithDecision(ctx, approval.Queue(id, "mcp:x", "write_batch").ForBatch(reason))
 }
 
 func tuiCtx() context.Context { return audit.WithWho(context.Background(), audit.Who{By: "tui"}) }
 
-func approvalRow(t *testing.T, s *Store, id string) (state string, building int, rationale string) {
+func approvalRow(t *testing.T, s *Store, id string) (state approval.State, building int, rationale string) {
 	t.Helper()
 	must(t, s.db.QueryRow("SELECT state, building, rationale FROM approvals WHERE id = ?", id).Scan(&state, &building, &rationale))
 	return state, building, decodeRationale(rationale)

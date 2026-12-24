@@ -20,7 +20,7 @@ func stackDue(t *testing.T, s *Store, id, gid, due string) {
 	sealed(t, s, id)
 }
 
-func setApprovalState(t *testing.T, s *Store, id, st string) {
+func setApprovalState(t *testing.T, s *Store, id string, st approval.State) {
 	t.Helper()
 	if _, err := s.db.Exec("UPDATE approvals SET state = ? WHERE id = ?", st, id); err != nil {
 		t.Fatal(err)

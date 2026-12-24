@@ -119,13 +119,13 @@ func (a *app) approvalCmd() *cobra.Command {
 }
 
 // apvStateWord is an approval's state as the CLI shows it.
-func (a *app) apvStateWord(state string) string {
-	t, ok := map[string]i18n.Text{approval.StateAwaiting: tApvAwaiting, approval.StateSending: tApvSending,
+func (a *app) apvStateWord(state approval.State) string {
+	t, ok := map[approval.State]i18n.Text{approval.StateAwaiting: tApvAwaiting, approval.StateSending: tApvSending,
 		approval.StateHeld: tApvHeld, approval.StateFailed: tApvFailed, approval.StateDone: tApvDone,
 		approval.StateDiscarded: tApvDropped, approval.StateAbandoned: tApvAbandoned,
 		approval.StateBuildFailed: tApvBuilding}[state]
 	if !ok {
-		return apvOne(state)
+		return apvOne(string(state))
 	}
 	return t.In(a.lang)
 }

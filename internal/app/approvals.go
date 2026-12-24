@@ -16,7 +16,7 @@ import (
 // ApprovalStore is the approvals of the store.
 type ApprovalStore interface {
 	SealApproval(ctx context.Context, id string, now time.Time) error
-	ApprovalState(ctx context.Context, id string) (state, fingerprint string, ops int, err error)
+	ApprovalState(ctx context.Context, id string) (state approval.State, fingerprint string, ops int, err error)
 	ApprovalCounts(ctx context.Context) (awaiting, held int, err error)
 	SealStaleApprovals(ctx context.Context, now time.Time) error
 }
@@ -43,9 +43,7 @@ func DecideApproval(ctx context.Context, required bool, by, tool, lane string) c
 	if err != nil {
 		return ctx
 	}
-	d := approval.Queue(id, by, tool)
-	d.Lane = lane
-	return approval.WithDecision(ctx, d)
+	return approval.WithDecision(ctx, approval.Queue(id, by, tool).WithLane(lane))
 }
 
 // RefuseWhenApproving is approval.ErrRequired for a call whose writes wait for approval:
@@ -71,11 +69,11 @@ func (u *UseCases) ApprovalOf(ctx context.Context) (ApprovalCall, bool) {
 	if !ok || u.ports.Approvals == nil {
 		return ApprovalCall{}, false
 	}
-	state, fp, n, err := u.ports.Approvals.ApprovalState(ctx, d.ID)
+	state, fp, n, err := u.ports.Approvals.ApprovalState(ctx, d.ID())
 	if err != nil || n == 0 || state != approval.StateAwaiting {
 		return ApprovalCall{}, false
 	}
-	return ApprovalCall{ID: d.ID, Fingerprint: fp, Ops: n, Lane: d.Lane}, true
+	return ApprovalCall{ID: d.ID(), Fingerprint: fp, Ops: n, Lane: d.Lane()}, true
 }
 
 // EndApproval seals the approval of the call of ctx, once it ended: nothing more is added
@@ -87,10 +85,10 @@ func (u *UseCases) EndApproval(ctx context.Context, now time.Time) error {
 	}
 	ctx = context.WithoutCancel(ctx)
 	// a call that queued nothing (a read) has no approval: no write to seal it
-	if _, _, _, err := u.ports.Approvals.ApprovalState(ctx, d.ID); err != nil {
+	if _, _, _, err := u.ports.Approvals.ApprovalState(ctx, d.ID()); err != nil {
 		return nil
 	}
-	return u.ports.Approvals.SealApproval(ctx, d.ID, now)
+	return u.ports.Approvals.SealApproval(ctx, d.ID(), now)
 }
 
 // ApprovalCounts returns how many approvals await the user and how many are held,

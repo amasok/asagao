@@ -116,9 +116,10 @@ type approvalView struct {
 
 	// A preview: the list's fingerprint and state of the approval when it was read (a change
 	// of either forgets it), when it was read, and the read it waits for.
-	listFP, listState string
-	loadedAt          time.Time
-	loadSeq           int
+	listFP    string
+	listState approval.State
+	loadedAt  time.Time
+	loadSeq   int
 
 	// lines are its lines as last drawn, for linesKey (viewLines): drawn again only when the
 	// width, the language, the colors or what it holds change (forgetLines).
@@ -246,9 +247,10 @@ type (
 		outside []readmodel.ApprovalOutside
 		// preview: read for the preview below the list (not the screen); listFP and
 		// listState as the list had them when the read started; loadSeq the read.
-		preview           bool
-		listFP, listState string
-		loadSeq           int
+		preview   bool
+		listFP    string
+		listState approval.State
+		loadSeq   int
 	}
 	approvalApprovedMsg struct {
 		id      string
@@ -297,13 +299,7 @@ func buildFailed(it readmodel.ApprovalItem) bool { return it.State == approval.S
 
 // discardable reports whether d may discard it: one that may be chosen, or a batch that
 // failed to be built.
-func discardable(it readmodel.ApprovalItem) bool { return choosable(it) || buildFailed(it) }
-
-// choosable reports whether an approval may be shown to approve or discard: its call
-// ended, and it awaits, is held or failed (not sending, done nor discarded).
-func choosable(it readmodel.ApprovalItem) bool {
-	return it.Sealed && slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, it.State)
-}
+func discardable(it readmodel.ApprovalItem) bool { return it.Choosable() || buildFailed(it) }
 
 // approvalCounts are how many approvals await the user, and how many are held or failed
 // (all of them: the filter hides none from the status line).
@@ -395,8 +391,6 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 	prevID := m.cursorApprovalID()
 	var list []readmodel.ApprovalItem
 	for _, it := range items {
-		active := slices.Contains([]string{approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed,
-			approval.StateBuildFailed}, it.State)
 		if m.apv.tracked[it.ID] {
 			said := ""
 			switch it.State {
@@ -420,7 +414,7 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 				m.status = said
 			}
 		}
-		if active || m.apv.results[it.ID] != "" {
+		if it.State.Listed() || m.apv.results[it.ID] != "" {
 			list = append(list, it)
 		}
 	}
@@ -452,7 +446,7 @@ func (m *Model) onApprovalsLoaded(items []readmodel.ApprovalItem) {
 		m.apv.chosen, m.apv.armed = "", ""
 	}
 	for id := range m.apv.picked {
-		if i := m.approvalIndex(id); i < 0 || !choosable(m.apv.items[i]) { // (and those hidden)
+		if i := m.approvalIndex(id); i < 0 || !m.apv.items[i].Choosable() { // (and those hidden)
 			delete(m.apv.picked, id)
 		}
 	}
@@ -484,12 +478,12 @@ func (m *Model) approvalIndex(id string) int {
 func (m *Model) chosenApprovals() []string {
 	var ids []string
 	for _, it := range m.apv.items {
-		if m.apv.picked[it.ID] && choosable(it) {
+		if m.apv.picked[it.ID] && it.Choosable() {
 			ids = append(ids, it.ID)
 		}
 	}
 	if len(ids) == 0 && m.apv.cursor < len(m.apv.items) {
-		if it := m.apv.items[m.apv.cursor]; choosable(it) {
+		if it := m.apv.items[m.apv.cursor]; it.Choosable() {
 			ids = []string{it.ID}
 		}
 	}
@@ -545,7 +539,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		it := m.apv.items[m.apv.cursor]
-		if !choosable(it) {
+		if !it.Choosable() {
 			m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
 			return m, nil
 		}
@@ -569,7 +563,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		if buildFailed(it) { // to see what it holds and discard it (Issue #294)
 			return m, m.openFailed(it.ID)
 		}
-		if it.State != approval.StateDone && !choosable(it) {
+		if it.State != approval.StateDone && !it.Choosable() {
 			m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
 			return m, nil
 		}
@@ -618,7 +612,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		it := m.apv.items[m.apv.cursor]
-		if !choosable(it) {
+		if !it.Choosable() {
 			m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(it))
 			return m, nil
 		}

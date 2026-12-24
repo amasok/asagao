@@ -171,7 +171,8 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 	r.Before = cleanBefore(r.Before)
 	ctx = approval.Managing(ctx)
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		var state, sealed, account string
+		var state approval.State
+		var sealed, account string
 		var count, building int
 		err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, op_count, building FROM approvals WHERE id = ?", r.ID).Scan(&state, &sealed, &account, &count, &building)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -181,8 +182,7 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 			return err
 		}
 		// a batch's approval being built, or that failed to be, is never approved (Issue #294)
-		if sealed == "" || building != approval.BuildDone ||
-			!slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state) {
+		if !approval.Choosable(state, sealed != "") || building != approval.BuildDone {
 			return ErrApprovalNotReady
 		}
 		ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", r.ID)
@@ -260,7 +260,7 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 	}
 	ctx = withDropWhy(approval.Managing(ctx), audit.ReasonUserDiscarded)
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var state string
+		var state approval.State
 		err := tx.QueryRowContext(ctx, "SELECT state FROM approvals WHERE id = ?", id).Scan(&state)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -358,8 +358,8 @@ func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 
 // stopApprovalTx puts the entries of approval id not sent back awaiting approval and
 // gives it state with reason (held, failed), when it is in one of from.
-func stopApprovalTx(ctx context.Context, tx *sql.Tx, id, state, reason string, from ...string) error {
-	var cur string
+func stopApprovalTx(ctx context.Context, tx *sql.Tx, id string, state approval.State, reason string, from ...approval.State) error {
+	var cur approval.State
 	err := tx.QueryRowContext(ctx, "SELECT state FROM approvals WHERE id = ?", id).Scan(&cur)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

@@ -12,7 +12,8 @@ import (
 // Issue #246 段 1: the decision of a call, what a call queued, and the seal when it ends.
 
 type fakeApprovals struct {
-	state, fp string
+	state     approval.State
+	fp        string
 	ops       int
 	err       error
 	sealed    []string
@@ -26,7 +27,7 @@ func (f *fakeApprovals) SealApproval(ctx context.Context, id string, _ time.Time
 	f.sealCtxOK = append(f.sealCtxOK, ctx.Err() == nil)
 	return nil
 }
-func (f *fakeApprovals) ApprovalState(context.Context, string) (string, string, int, error) {
+func (f *fakeApprovals) ApprovalState(context.Context, string) (approval.State, string, int, error) {
 	return f.state, f.fp, f.ops, f.err
 }
 func (f *fakeApprovals) ApprovalCounts(context.Context) (int, int, error) {
@@ -40,17 +41,17 @@ func (f *fakeApprovals) SealStaleApprovals(context.Context, time.Time) error {
 
 func TestApprovalAttackDecideApproval(t *testing.T) {
 	d, ok := approval.DecisionFrom(DecideApproval(context.Background(), false, "mcp:x", "update_task", ""))
-	if !ok || d.Queue {
+	if !ok || !d.IsOff() {
 		t.Fatalf("not required: %+v %v", d, ok)
 	}
 	seen := map[string]bool{}
 	for i := 0; i < 50; i++ {
 		ctx := DecideApproval(context.Background(), true, "mcp:x", "update_task", "")
 		q, ok := approval.QueueFrom(ctx)
-		if !ok || !approval.ValidID(q.ID) || q.By != "mcp:x" || q.Tool != "update_task" || seen[q.ID] {
-			t.Fatalf("decision %+v (seen %v)", q, seen[q.ID])
+		if !ok || !approval.ValidID(q.ID()) || q.By() != "mcp:x" || q.Tool() != "update_task" || seen[q.ID()] {
+			t.Fatalf("decision %+v (seen %v)", q, seen[q.ID()])
 		}
-		seen[q.ID] = true
+		seen[q.ID()] = true
 		if err := RefuseWhenApproving(ctx); !errors.Is(err, ErrApprovalRequired) {
 			t.Fatalf("outbox tool in a call that waits: %v", err)
 		}
@@ -107,7 +108,7 @@ func TestApprovalAttackEndApprovalSealsWithACancelledContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, _ := approval.QueueFrom(ctx)
-	if len(f.sealed) != 1 || f.sealed[0] != q.ID || !f.sealCtxOK[0] {
+	if len(f.sealed) != 1 || f.sealed[0] != q.ID() || !f.sealCtxOK[0] {
 		t.Fatalf("sealed %v (ctx ok %v)", f.sealed, f.sealCtxOK)
 	}
 	for _, c := range []context.Context{context.Background(), DecideApproval(context.Background(), false, "cli", "x", "")} {

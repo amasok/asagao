@@ -279,16 +279,21 @@ func TestApprovalAttackIDsAreNotShared(t *testing.T) {
 	}
 }
 
-// A Decision{Queue: true} with no ID (not made by DecideApproval) is refused: it is never
-// written as the user's, pending, to be sent.
+// A Queue decision with no ID, or the zero Decision (made by neither Off nor Queue), is
+// refused whoever writes: it is never written as the user's, pending, to be sent.
 func TestApprovalAttackQueueDecisionWithoutIDIsNotTheUsers(t *testing.T) {
-	s := attackStore(t)
-	empty := approval.WithDecision(audit.WithWho(context.Background(), audit.Who{By: "mcp:x", Tool: "update_task"}), approval.Decision{Queue: true})
-	if err := s.UpdateTaskLocal(empty, "t2", map[string]any{"name": "e"}, testNow); err == nil {
-		for _, op := range allOps(t, s) {
-			if op.ApprovalID == "" && op.State == OpPending {
-				t.Fatalf("written as the user's: %+v", op)
-			}
+	for name, d := range map[string]approval.Decision{"no ID": approval.Queue("", "mcp:x", "update_task"), "zero": {}} {
+		for _, by := range []string{"mcp:x", "cli", "tui"} {
+			t.Run(name+"/"+by, func(t *testing.T) {
+				s := attackStore(t)
+				ctx := approval.WithDecision(audit.WithWho(context.Background(), audit.Who{By: by, Tool: "update_task"}), d)
+				if err := s.UpdateTaskLocal(ctx, "t2", map[string]any{"name": "e"}, testNow); !errors.Is(err, approval.ErrUndecided) {
+					t.Errorf("err = %v", err)
+				}
+				if ops := allOps(t, s); len(ops) != 0 {
+					t.Errorf("queued: %+v", ops)
+				}
+			})
 		}
 	}
 }
@@ -296,8 +301,8 @@ func TestApprovalAttackQueueDecisionWithoutIDIsNotTheUsers(t *testing.T) {
 // An approval that is no longer awaiting (approved or settled between the transactions of its
 // call) takes nothing more, and what the refused write did to the cache is rolled back.
 func TestApprovalAttackNoJoiningAfterTheStateMoved(t *testing.T) {
-	for _, state := range []string{approval.StateSending, approval.StateHeld, approval.StateDone, approval.StateDiscarded, approval.StateFailed} {
-		t.Run(state, func(t *testing.T) {
+	for _, state := range []approval.State{approval.StateSending, approval.StateHeld, approval.StateDone, approval.StateDiscarded, approval.StateFailed} {
+		t.Run(string(state), func(t *testing.T) {
 			s := attackStore(t)
 			ctx := asQueue(apvA, "update_task")
 			must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "一つ目"}, testNow))
