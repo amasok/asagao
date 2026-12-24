@@ -215,7 +215,7 @@ func importRule(from, to string) string {
 		switch lt {
 		case layerAdapter:
 			if !slices.Contains(entryAdapters, to) {
-				return "entry points import only the adapters auth, richtext, imageview, browser, gitrepo, agentask, clipboard and webctl; the others are left to the wiring (rule 4)"
+				return "entry points import only the adapters auth, richtext, imageview, browser, gitrepo, agentask, clipboard, webctl and the others in entryAdapters; the others are left to the wiring (rule 4)"
 			}
 		case layerEntry:
 			if !slices.Contains(entryToEntry[from], to) {

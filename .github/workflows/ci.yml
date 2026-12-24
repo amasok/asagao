@@ -16,6 +16,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/**'
+      - 'internal/chromesetup/**'
       - 'docs/**'
       - 'README.md'
       - 'README.ja.md'
@@ -129,6 +130,18 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run spec:validate
+
+  # Chrome 拡張 (internal/chromesetup/extension) の JavaScript のテスト (#367)。Node に入っている道具だけで
+  # 動くので、npm の依存は入れない。権限・CSP・使ってはいけない書き方は、Go のテストが見る。
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm run ext:test
 
   # scripts/land.sh (取り込みと PR の手順)・フック・design.md の大きさの検査の確認。gh は偽物に差し替え、
   # git と bash (フックは python3) だけで一時ディレクトリの中で動くので軽い (数秒)。
