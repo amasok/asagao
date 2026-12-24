@@ -147,7 +147,7 @@ func deskAnchorSummaries(ctx context.Context, q dbQuerier) ([]readmodel.DeskAnch
 	}
 	for _, w := range awaiting {
 		if a := byGID[w.TaskGID]; a != nil {
-			a.AwaitingReply, a.AwaitingAt = true, w.At
+			a.AwaitingReply = true
 		}
 	}
 	out := make([]readmodel.DeskAnchorSummary, 0, len(order))

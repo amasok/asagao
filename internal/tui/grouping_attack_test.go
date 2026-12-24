@@ -78,15 +78,19 @@ func TestAttackNoEnabledOptions(t *testing.T) {
 		if got := h.headers(); !slices.Equal(got, []string{"未設定"}) {
 			t.Fatalf("%s headers = %v", name, got)
 		}
-		h.key("v", "v")
+		h.key("v", "2")
 		if got := h.columns(); !slices.Equal(got, []string{"未設定 ****"}) {
 			t.Fatalf("%s columns = %v", name, got)
 		}
-		h.key("H", "L") // the only column
-		if n := len(h.ops()); n != 0 {
-			t.Fatalf("%d ops from H/L in a single column", n)
+		h.key("m", "m") // the only column
+		if got := h.pickerLabels(); !slices.Equal(got, []string{"未設定"}) {
+			t.Fatalf("%s: m m offers %q", name, got)
 		}
-		h.key("v", "v")
+		h.key("enter")
+		if n := len(h.ops()); n != 0 {
+			t.Fatalf("%d ops from m m in a single column", n)
+		}
+		h.key("v", "1")
 	}
 }
 

@@ -156,7 +156,6 @@ const (
 	whereAll listWhere = iota
 	whereLocal
 	whereAsana
-	whereCount
 )
 
 // name is w as a view writes it (readmodel.ViewWheres).

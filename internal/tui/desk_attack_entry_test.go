@@ -132,7 +132,7 @@ func TestDeskAttackEveryKeyQueuesNothing(t *testing.T) {
 		keys = append(keys, string(r))
 	}
 	keys = append(keys, "tab", "enter", "esc")
-	for _, view := range []string{"", "v", "vv", "vvv", "vvvv"} {
+	for _, view := range []string{"", "v", "v2", "v3", "v4"} { // (v: the window open)
 		for _, where := range []string{"list", "sidebar", "detail"} {
 			t.Run(fmt.Sprintf("%q %s", view, where), func(t *testing.T) {
 				t.Parallel()
@@ -185,7 +185,7 @@ func TestDeskAttackNarrowAndLow(t *testing.T) {
 	t.Parallel()
 	for _, size := range [][2]int{{40, 24}, {30, 12}, {20, 10}, {40, 6}, {80, 5}, {40, 8}} {
 		w, hgt := size[0], size[1]
-		for _, view := range []string{"", "v", "vv", "vvv"} {
+		for _, view := range []string{"", "v", "v2", "v3", "v4"} { // (v: the window open)
 			t.Run(fmt.Sprintf("%dx%d %q", w, hgt, view), func(t *testing.T) {
 				t.Parallel()
 				st := fixtureStore(t)
@@ -248,10 +248,9 @@ func TestDeskAttackTickKeepsDialog(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("#123 を直す手順")
-	h.key("Z")
-	before := h.screen()
+	h.key("d")
 	if h.m.picker == nil {
-		t.Skipf("Z opens no dialog:\n%s", before)
+		t.Fatalf("d opens no dialog:\n%s", h.screen())
 	}
 	n := "AI が変えた"
 	if _, err := agent.d.UpdateTask(context.Background(), task, desk.TaskChanges{Name: &n}); err != nil {

@@ -32,10 +32,9 @@ type styles struct {
 	label                             lipgloss.Style
 	keyCap                            lipgloss.Style // a key, drawn as a key cap (window.go)
 	localText, localHead              lipgloss.Style
-	// githubText and githubHead are the color of GitHub's Projects (Issue #105): always
-	// next to the mark ◇.
-	githubText, githubHead lipgloss.Style
-	border                 lipgloss.Border
+	// githubText is the color of GitHub's Projects (Issue #105): always next to the mark ◇.
+	githubText lipgloss.Style
+	border     lipgloss.Border
 
 	// The items of a list (item.go, openspec tui-charm design.md 1.1): their backgrounds
 	// and bar, their plain text, and the backgrounds of a difference (approvaldiff.go).
@@ -96,7 +95,7 @@ func newStyles(dark bool, accent string) styles {
 	s.footerKey = fg(bright).Bold(true)
 	s.localText, s.localHead = fg(s.local), fg(s.local)
 	github := c("#6f42c1", "#b392f0")
-	s.githubText, s.githubHead = fg(github), fg(github).Bold(true)
+	s.githubText = fg(github)
 	s.who = fg(c("#00727f", "#7fd6ea"))
 	s.approval = fg(s.approvalColor)
 	s.hintText = fg(text)

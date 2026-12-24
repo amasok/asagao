@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +20,8 @@ import (
 // Attack tests for Issue #151 段 3b (local values of custom fields on placed local-only
 // tasks, TUI).
 
-// A local value whose option Asana disabled sits in （使えない選択肢）: H and L from there
-// go nowhere, and an Asana task's card cannot be moved into it.
+// A local value whose option Asana disabled sits in （使えない選択肢）: its card can
+// leave it, and neither it nor an Asana task's card can be moved into it.
 func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 	t.Parallel()
 	h, st, plan := placedFieldsHarness(t)
@@ -36,32 +37,24 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 	if c := cols[h.m.board.col]; c.Name != app.UnusableOptionGroup(i18n.Ja) {
 		t.Fatalf("column %q: %v", c.Name, h.columns())
 	}
-	// leaving to a usable option is fine; coming back into the unusable one is not
-	for _, k := range []string{"H", "L", "H", "L", "L", "H", "H", "L"} {
-		h.key(k)
-		h.m.selectInBoard(plan)
-		v := deskValue(t, st, plan, "pf1")
-		if v != "hi" && v != "lo" && v != nil {
-			t.Fatalf("after %s the value is %v (%s)", k, v, h.m.status)
-		}
-		if v == "lo" {
-			for _, k2 := range []string{"H", "L", "H", "L"} {
-				h.key(k2)
-				if c := h.m.boardColumns()[h.m.board.col]; c.Name == app.UnusableOptionGroup(i18n.Ja) {
-					t.Fatalf("%s put the cursor in the column that is not a target (%s)", k2, h.m.status)
-				}
-				h.m.selectInBoard(plan)
-				if v2 := deskValue(t, st, plan, "pf1"); v2 == "hi" {
-					t.Fatalf("%s moved the card into the disabled option (%s)", k2, h.m.status)
-				}
-			}
-			break
-		}
+	// leaving to a usable option is fine; coming back into the unusable one is not offered
+	want := []string{"低", "未設定"}
+	h.key("m", "m")
+	if got := h.pickerLabels(); !slices.Equal(got, want) {
+		t.Fatalf("m m offers %q, want %q", got, want)
 	}
-	// an Asana task: L must not land in the unusable column
-	h.m.selectInBoard("t1")
-	for i := 0; i < 4; i++ {
-		h.key("L")
+	pickAt(t, h, "field:pf1:lo")
+	if v := deskValue(t, st, plan, "pf1"); v != "lo" {
+		t.Fatalf("the value is %v (%s)", v, h.m.status)
+	}
+	// an Asana task cannot be moved into the unusable column either
+	for _, id := range []string{plan, "t1"} {
+		h.m.selectInBoard(id)
+		h.key("m", "m")
+		if got := h.pickerLabels(); !slices.Equal(got, want) {
+			t.Errorf("m m on %s offers %q, want %q", id, got, want)
+		}
+		h.key("esc", "esc")
 	}
 	for _, op := range h.ops() {
 		if strings.Contains(fmt.Sprint(op.Payload), "hi") {

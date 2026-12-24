@@ -149,7 +149,8 @@ var viewFields = map[string]string{
 	"pullView":  "err id lines offset title",
 	"search":    "input query remote",
 	"st": `accent approval approvalColor bar border chipAsk chipAsked chipFg chipFix chipGray chipMark chipText
-		chipUnsent danger diffAddWord diffDelWord dim done due errorText footer footerKey githubHead githubText header headerFilter headerScope hintText itemBar
+		chipUnsent danger diffAddWord diffDelWord dim done due errorText footer footerKey githubText
+		header headerFilter headerScope hintText itemBar
 		itemBg itemBlurBg itemSelBg keyCap label line lineFocus local localHead localText markBar markBg milestone
 		muted ok overdue paneTitle sectionHeader selected selectedBlur tag tlEven tlOdd tlSel today warn who
 		windowBg windowSel`,
