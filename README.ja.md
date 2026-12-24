@@ -9,6 +9,8 @@
 
 [English](README.md)
 
+**使い方サイト**: <https://amasok.github.io/asagao/>（日本語。サイト内検索・やりたいことから探す・キーの早見表）
+
 ![asagao の TUI。マイタスクを動き、タスクを開き、プロジェクトをボードで見て、担当・期日・タグ付きでタスクを足し、space メニューを出す](docs/images/demo.gif)
 
 <sub>画面の中のプロジェクト・タスク・人名は、説明のための架空のものです（[scripts/demodata](scripts/demodata/try.sh) で作っています）。</sub>

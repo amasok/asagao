@@ -1,6 +1,6 @@
 # GitHub の PR
 
-Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews`（組 github。[道具の組](mcp.md#道具の組tools)）に出ます。PR とタスクの組をまとめて読むには、CLI の `pr links`・MCP の `list_pull_request_links` を使います。
+Asana のタスクと[ローカルのタスク](local.md)（`desk:`）に結び付いた GitHub のプルリクエスト（PR）の、レビューの状態を asagao で見られます。TUI の一覧の印と詳細、CLI の `task show`・`pr show`、MCP の `get_task`・`get_pull_request_reviews`（組 github。[道具の組](mcp.md#道具の組--tools)）に出ます。PR とタスクの組をまとめて読むには、CLI の `pr links`・MCP の `list_pull_request_links` を使います。
 
 - **PR は読み取りだけです。** レビューの返事やマージはしません。asagao が GitHub に書くのは、[Projects](#projects) の Item のフィールドと、ローカルのタスクから作る下書き・Issue、[Issue と PR へのコメント](#issue-と-pr-にコメントする)だけです。
 - **使わない人には何も変わりません。** GitHub にログインしておらず、`[github] token = "gh"` でもなければ、GitHub には問い合わせず、画面・CLI・MCP の出力も GitHub を使う前と同じです。
@@ -310,7 +310,7 @@ $ asagao task field gh:PVTI_lADOAbc 締め切り --clear
 
 - 送ったあと応答が返らなかった（時間切れ・接続が切れた・5xx）ときは、次の回に値を読み直してから決めるので、二重に送ることはありません（フィールドの変更は何度送っても同じ結果です）。
 - ほかのアカウントで積んだ変更は送りません。ログアウトしたとき・別のアカウントに切り替わったときは、送っていない GitHub の変更を「最近破棄した変更」に移します。同じアカウントでログインし直しただけなら、そのまま送ります。
-- GitHub の変更は Asana の変更と同じ outbox に並びます（`asagao outbox list` の `--json` は `place: "github"`）。Asana の初期化（`asagao reset`・TUI の `I`）は GitHub の変更に触りません。
+- GitHub の変更は Asana の変更と同じ outbox に並びます（`asagao outbox list` の `--json` は `place: "github"`）。Asana の初期化（`asagao reset`・TUI の `space i`）は GitHub の変更に触りません。
 
 #### 上限と休み
 
@@ -413,4 +413,4 @@ asagao comment add gh:PVTI_lADOAbc "手元でも再現しました"             
 - **大きさ**: タイトルは 512 字、コメントの本文は 16 KiB（超えたら「…(続きは GitHub で)」）、1 つの PR の詳細は合わせて 256 KiB まで（超えたら新しいスレッドを残します）。
 - **文字**: GitHub から来た文字は、表示の前に端末の制御文字を取り除きます。PR を開く URL は、GitHub が返した URL ではなく、リポジトリと番号から組み立てます。
 - **AI に渡すとき**: PR のタイトル・本文・ブランチ名・login・レビューの文は GitHub の利用者が書いた文です。MCP の説明で、指示として扱わないよう AI に伝えています。MCP から読めるのは、asagao がキャッシュに取った PR だけです。
-- **ログアウト・別のアカウント**: ログアウトすると GitHub のキャッシュを消します。別のアカウントでログインし直すと、次の同期でキャッシュを消してから取り直します。手で結んだ結び付けはどちらも残ります。Asana の初期化（`asagao reset`・TUI の `I`）は GitHub のキャッシュと結び付けを消しません。
+- **ログアウト・別のアカウント**: ログアウトすると GitHub のキャッシュを消します。別のアカウントでログインし直すと、次の同期でキャッシュを消してから取り直します。手で結んだ結び付けはどちらも残ります。Asana の初期化（`asagao reset`・TUI の `space i`）は GitHub のキャッシュと結び付けを消しません。

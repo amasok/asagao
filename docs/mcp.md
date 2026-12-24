@@ -29,7 +29,7 @@ flowchart LR
 - TUI でできる操作は、MCP でもすべてできます（表示の切り替えなど画面の操作と、Asana のタスクをローカルに「移す」を除く）。
 - エージェントの作業メモは、Asana に送らない[ローカルだけのタスク](local.md)（gid が `desk:…`）に置けます（[下の説明](#ローカルのタスク)）。
 
-目次: [道具の組](#道具の組tools) / [ツール](#ツール) / [ローカルのタスク](#ローカルのタスク) / [書き込みを絞る](#書き込みを絞るallow-write) / [何も送らない](#何も送らないpull-only) / [道具名に接頭辞を付ける](#道具名に接頭辞を付けるtool-prefix) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
+目次: [道具の組](#道具の組--tools) / [ツール](#ツール) / [ローカルのタスク](#ローカルのタスク) / [書き込みを絞る](#書き込みを絞る--allow-write) / [何も送らない](#何も送らない--pull-only) / [道具名に接頭辞を付ける](#道具名に接頭辞を付ける--tool-prefix) / [instructions](#instructions) / [許可の設定（Claude Code）](#許可の設定claude-code) / [プロンプト](#プロンプト) / [添付できるフォルダ](#添付できるフォルダ) / [Docker Sandboxes](#docker-sandboxessbxの中の-claude-code-から使う)
 
 ## 道具の組（`--tools`）
 
@@ -153,7 +153,7 @@ tools = ["core", "view"]
 | ツール | 内容 |
 |--------|------|
 | `create_task` | タスクを作成（`start_on` で開始日も。`due_on` が要る）。`resource_subtype`（種類）と `custom_fields`（プロジェクトのカスタムフィールド）も 1 回で決められる（[`create_task` の種類とカスタムフィールド](#create_task-の種類とカスタムフィールド)）。`local_only: true` でローカルのタスク（[作り先](#作り先)） |
-| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`）・`assignee`（`me`・`agent`・`""`）・前提（`add_dependencies` など、ローカルのタスクどうし）だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)）。Asana のタスクを `add_local_projects`（ローカルのプロジェクトかそのセクションの名前・`desk:` の gid の配列、20 個まで）でローカルのプロジェクトに[参照で並べ](local.md#asana-のタスクを並べる参照)、`remove_local_projects` で外す（手元だけ。Asana には送らない。並べ済みならセクションを移す） |
+| `update_task` | 完了 / 未完了・名前・説明（マークダウン）・期日・開始日（`start_on`。期日が要り、期日より後にはできない）・担当者・タグ・フォロワー・いいね・所属プロジェクト・カスタムフィールド・種類（[カスタムタイプ](features.md#カスタムタイプ)とそのステータスも）を変更（`add_missing_options` で、選択式に無い選択肢を足して設定する。`append_custom_fields` でテキストに追記、`dry_run`・`confirm` で前と後を確かめてから書く。[カスタムフィールドの追記と確認札](#カスタムフィールドの追記と確認札)）。ローカルのタスクは `name`・`notes`・`completed`・`due_on`・`start_on`・`resource_subtype`（`default_task` か `milestone`）・`assignee`（`me`・`agent`・`""`）・前提（`add_dependencies` など、ローカルのタスクどうし）だけ。GitHub の Project の Item（`gh:PVTI_…`）は `custom_fields`（Project のフィールド）だけ（[GitHub の Project](#github-の-project)）。Asana のタスクを `add_local_projects`（ローカルのプロジェクトかそのセクションの名前・`desk:` の gid の配列、20 個まで）でローカルのプロジェクトに[参照で並べ](local.md#asana-のタスクを並べる参照)、`remove_local_projects` で外す（ローカルだけ。Asana には送らない。並べ済みならセクションを移す） |
 | `duplicate_task` / `upload_attachment` | 複製 / ファイルを添付（添付できるフォルダは[下記](#添付できるフォルダ)） |
 | `delete_attachment` | 添付ファイルを削除（送ったら取り消せない。`dry_run` で消える添付を見せ、利用者に聞いてから。[削除の `dry_run`](#削除の-dry_run)） |
 | `move_task` | 別のセクションへ移動・セクションの中で並べ替え（`insert_before` / `insert_after`）。ローカルのタスクはローカルのプロジェクトの中で動かす（`project` だけなら先頭のセクションへ） |
@@ -247,7 +247,7 @@ tools = ["core", "view"]
 設定 `[audit] file` を書くと、道具が Asana と GitHub に書いた変更を 1 行 1 件の JSON で記録します（[書き込みを記録する](setup.md#書き込みを記録する任意)）。行の `by` は `mcp:<クライアントの名前>`、`tool` は道具の名前です。記録を読む道具はありません（エージェントに記録を返さないため）。
 
 - 記録が書けないとき（ファイルが使えない、`[audit]` の値が誤っている、設定が読めない）も、書き込みはそのまま進めます。そのことを、書き込みの道具の返事の `note` に出します（サーバーの起動のときに分かったことは、最初の書き込みの返事に 1 回）。`sync` で送った結果が書けないときは `sync` の返事の `note` に出ます。
-- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞るallow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）と、積まれた変更を捨てる `resolve_outbox` の `discard`・`keep_remote` を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らないpull-only)）。`--tools` で出していない組の道具を断ったときは、`reason.code` が `tool_not_listed` の行です（[道具の組](#道具の組tools)）。承認必須のときに `resolve_outbox` を断ったときも `refused` の行を書きます。
+- Asana・GitHub に書く道具が何も書かずに断ったときは `refused` の行を書きます。`dry_run` を持つ道具の許可にある dry run と、ローカルだけの書き込みでは書きません（許可にない書き込みは `dry_run` でも記録します）。`asagao mcp --read-only` では書き込みの道具がないので、行は出ません。`--allow-write` で許していない書き込みを断ったときは、`reason.code` が `not_allowed` の `refused` の行です（[書き込みを絞る](#書き込みを絞る--allow-write)）。`--pull-only` で、すぐ Asana に書く道具（隠した道具・ローカルのプロジェクトを送る `send_to_asana` など）と、積まれた変更を捨てる `resolve_outbox` の `discard`・`keep_remote` を断ったときは、`reason.code` が `pull_only` の行です（[何も送らない](#何も送らない--pull-only)）。`--tools` で出していない組の道具を断ったときは、`reason.code` が `tool_not_listed` の行です（[道具の組](#道具の組--tools)）。承認必須のときに `resolve_outbox` を断ったときも `refused` の行を書きます。
 - `save_view`・`rename_view`・`delete_view` は、保存・名前の変更・削除をしたときに `place` が `local`、`target` の `kind` が `view`（`gid` がプロジェクト、`name` がビューの名前）の `result` の行を書きます（`changes` の `view` に前と後）。`--allow-write` で許していないときも含め、断ったときの行は書きません。
 
 ### 承認待ち（`[write] approval`）
@@ -548,7 +548,7 @@ GitHub を使っているとき（[GitHub の PR を見る](github.md)）だけ�
 
 ## 書き込みを絞る（`--allow-write`）
 
-コンテナや sandbox の中のエージェントに渡すときなど、書ける範囲を決めておきたいときは、起動の引数 `--allow-write` で許す書き込みを並べます。書いたものだけを許し、ほかの書き込みの道具は一覧に出さず、名前で呼ばれても断ります。読み取りの道具と `sync` は、許さなくても使えます。`--allow-write` に書いた書き込みの道具は、`--tools` で出していない組のものでも一覧に出します（[道具の組](#道具の組tools)）。
+コンテナや sandbox の中のエージェントに渡すときなど、書ける範囲を決めておきたいときは、起動の引数 `--allow-write` で許す書き込みを並べます。書いたものだけを許し、ほかの書き込みの道具は一覧に出さず、名前で呼ばれても断ります。読み取りの道具と `sync` は、許さなくても使えます。`--allow-write` に書いた書き込みの道具は、`--tools` で出していない組のものでも一覧に出します（[道具の組](#道具の組--tools)）。
 
 ```sh
 # PR の欄への追記と、ステータスの欄の変更だけ
@@ -636,7 +636,7 @@ Asana・GitHub に書く呼び出しを断ったときは、[書き込みの記�
 | プロンプトと instructions | 提案だけの形 | 書ける形。送らないことを書く（[instructions](#instructions)） | 書ける形のまま。許したものを 1 段落足す（[instructions](#instructions)） |
 
 - `--read-only` と `--allow-write`、`--read-only` と `--pull-only` は一緒には使えません。`--pull-only` と `--allow-write` は一緒に使えます。`--allow-write` を付けなければ、今までどおり全部許します。
-- **送ることは、全部許可と同じです。** `sync` と、書いた直後の送りは、未送信の変更をすべて送ります。利用者が TUI・CLI で積んだ変更も送られます（中身はエージェントには選べません。競合を上書きする `resolve_outbox` は、許さなければ出ません）。ローカルだけの道具（`add_local_comment` など）だけを許しても、`sync` は未送信の変更を送ります。`sync` の `pull_only: true` は、付けるかどうかをエージェントが決める引数で、守りにはなりません（書いた直後の送りも、未送信の変更をすべて送ります）。利用者の変更を送らせたくないときは、`--pull-only`（書ける）か `--read-only`（書けない）で起動してください（[何も送らない](#何も送らないpull-only)）。
+- **送ることは、全部許可と同じです。** `sync` と、書いた直後の送りは、未送信の変更をすべて送ります。利用者が TUI・CLI で積んだ変更も送られます（中身はエージェントには選べません。競合を上書きする `resolve_outbox` は、許さなければ出ません）。ローカルだけの道具（`add_local_comment` など）だけを許しても、`sync` は未送信の変更を送ります。`sync` の `pull_only: true` は、付けるかどうかをエージェントが決める引数で、守りにはなりません（書いた直後の送りも、未送信の変更をすべて送ります）。利用者の変更を送らせたくないときは、`--pull-only`（書ける）か `--read-only`（書けない）で起動してください（[何も送らない](#何も送らない--pull-only)）。
 - CLI（`asagao` のコマンド）には同じ仕組みがありません。絞りたいエージェントには MCP だけを渡します（[AI エージェントから使う](agents.md#コンテナのエージェントに渡すとき)）。
 
 ## 何も送らない（`--pull-only`）
@@ -747,7 +747,7 @@ Asana tasks from a local cache that asagao keeps in sync.
   GitHub items' fields need none.
 ```
 
-`--pull-only` で起動したときは、書き込みの段落と `local:…` の gid の文が替わり、次の全文になります（[何も送らない](#何も送らないpull-only)）。
+`--pull-only` で起動したときは、書き込みの段落と `local:…` の gid の文が替わり、次の全文になります（[何も送らない](#何も送らない--pull-only)）。
 
 ```text
 Asana tasks from a local cache that asagao keeps in sync.
@@ -908,7 +908,7 @@ Claude Code の許可はツール名ごとなので、「ローカルへの書�
 | `list_local_activity` | いつも許可（ローカルのデータへの変更の記録を読むだけ。名前と本文は返さない） |
 | `apply_agent_chat_proposals` | `dry_run` が JSON の真偽値の `true` で、`confirm` が無いときだけ（何も書かない）。本当に作る呼び出しは、作るのがローカルだけでも許可しない（ほかのエージェントの答えから書くので、クライアントの確認に任せる） |
 | `save_view` | 新しく保存するときだけ許可（`overwrite` が無いか `false`）。上書き（`overwrite: true`）は利用者のタブの見え方を変えるので許可しない（文字列・`null`・大文字小文字の違う `Overwrite` も許可しない） |
-| `update_task`（Asana のタスクにも） | `gid` と、`add_local_projects`・`remove_local_projects`（文字列の配列）だけの呼び出し（参照で並べる・外すのは手元だけ）。ほかのキーが 1 つでもあれば許可しない |
+| `update_task`（Asana のタスクにも） | `gid` と、`add_local_projects`・`remove_local_projects`（文字列の配列）だけの呼び出し（参照で並べる・外すのはローカルだけ）。ほかのキーが 1 つでもあれば許可しない |
 | `move_task` | `gid` が `desk:` で始まり、`project`・`section` が無いか `desk:` で始まる |
 | `set_parent` | `gid` が `desk:` で始まり、`parent` が `desk:` で始まるか空（親から外す） |
 | `create_section`・`rename_section`・`move_section`・`delete_section`・`update_project` | `project` が `desk:` で始まる（名前では許可しない） |
@@ -916,7 +916,7 @@ Claude Code の許可はツール名ごとなので、「ローカルへの書�
 
 - 入力のどこかに `desk:` があるか、のような調べ方はしません。Asana のタスクの説明（`notes`）に `desk:` と書いてあっても許可しません。
 - ツール名は `mcp__<登録名>__<ツール>` の形で、`<登録名>` は `claude mcp add` で付けた名前です。`asana` 以外の名前で登録したときは、`matcher` と `--server` をその名前にします（`--server` の既定は `asana`）。違う登録名のツールは許可しません。
-- `asagao mcp` を `--tool-prefix` 付きで動かすサーバーには、フックにも同じ値を `--tool-prefix` で渡します（`asagao hook allow-local-only --server asana --tool-prefix asagao_`）。ツール名は `mcp__<登録名>__<接頭辞><ツール>` になり、接頭辞の後ろで上の表を引きます。接頭辞の無い名前は許可しません。フックに渡し忘れたときは何も許可せず、ふつうの確認になります（守りは減りません）。誤った値のときは何も出力せず、標準エラーに 1 行出して終了コード 1 で終わります（Claude Code はふつうの確認にします）。[道具名に接頭辞を付ける](#道具名に接頭辞を付けるtool-prefix)。
+- `asagao mcp` を `--tool-prefix` 付きで動かすサーバーには、フックにも同じ値を `--tool-prefix` で渡します（`asagao hook allow-local-only --server asana --tool-prefix asagao_`）。ツール名は `mcp__<登録名>__<接頭辞><ツール>` になり、接頭辞の後ろで上の表を引きます。接頭辞の無い名前は許可しません。フックに渡し忘れたときは何も許可せず、ふつうの確認になります（守りは減りません）。誤った値のときは何も出力せず、標準エラーに 1 行出して終了コード 1 で終わります（Claude Code はふつうの確認にします）。[道具名に接頭辞を付ける](#道具名に接頭辞を付ける--tool-prefix)。
 - **`send_to_asana` は許可リストに入れません。** ほかの人に見えるようになる操作なので、毎回利用者が確かめます。settings.json の `permissions.allow` にも入れないでください。
 - **`send_comment_to_asana` も同じです。** Asana のコメントは通知が飛び、取り消せません。毎回の確認が守りの境目です。
 - **`send_to_github` も同じです。** settings.json の `permissions.allow` に入れないでください。確認札は `dry_run` を飛ばすことを防ぐだけで、送るかどうかを確かめるのは、この毎回の確認です。
@@ -1056,7 +1056,7 @@ sbx mcp load asana --sandbox <sandbox の名前>
 
 登録するときの注意:
 
-- ホストで動く MCP サーバーは、あなたの権限で動きます（`sbx help mcp add` の "Local servers run on the host with your full permissions"）。sandbox の中のエージェントに Asana を書き換えさせたくないときは、読み取りだけで登録します: `--args mcp,--read-only`（`--args` はカンマで区切ります）。決まった書き込みだけを許すなら `--allow-write`（[書き込みを絞る](#書き込みを絞るallow-write)）。欄をカンマで並べる値は `--args` で割られるので、欄ごとに `--allow-write` を分けて書きます。
+- ホストで動く MCP サーバーは、あなたの権限で動きます（`sbx help mcp add` の "Local servers run on the host with your full permissions"）。sandbox の中のエージェントに Asana を書き換えさせたくないときは、読み取りだけで登録します: `--args mcp,--read-only`（`--args` はカンマで区切ります）。決まった書き込みだけを許すなら `--allow-write`（[書き込みを絞る](#書き込みを絞る--allow-write)）。欄をカンマで並べる値は `--args` で割られるので、欄ごとに `--allow-write` を分けて書きます。
 - `--dir` に作業するリポジトリを指定すると、その `.asana.json`（[AI エージェントから使う](agents.md#asanajson)）を `get_context` などで使い、`upload_attachment` でそのフォルダの中のファイルを送れます（上の[添付できるフォルダ](#添付できるフォルダ)の決まり）。sandbox はワークスペースをホストと同じ絶対パスでマウントするので、中のエージェントが見ているパスのまま渡せます。リポジトリごとに名前を変えて登録してもかまいません（`asana-myrepo` など）。
 - `--static-mcp` は sandbox を作るときにだけ決まります。作ったあとに足すときは `sbx mcp load` を使います。
 

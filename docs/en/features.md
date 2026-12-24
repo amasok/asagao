@@ -8,7 +8,7 @@ Features you can use from any of the TUI, the CLI and MCP. Custom types, time tr
 | [Time tracking](#time-tracking) | Paid (from Advanced) | `space t h` | `time` | `*_time_entry` |
 | [Templates](#templates) | Depends on the plan | `space t n` / `space p n` / `space p d` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [Saved searches](#saved-searches) | Any | `f` | `searches` | `list_saved_searches` / `run_saved_search` |
-| [Named views of a project](#named-views-of-a-project) | Any | The tabs' row (`1`-`9`, `` ` ``) | `views` / `task list --view` | `list_views` / `save_view` / `rename_view` / `delete_view` (group view; [Tool groups](mcp.md#tool-groups---tools)) / `list_tasks`' `view` |
+| [Named views of a project](#named-views-of-a-project) | Any | `1`-`9` to switch, `v s` to save | `views` / `task list --view` | `list_views` / `save_view` / `rename_view` / `delete_view` (group view; [Tool groups](mcp.md#tool-groups---tools)) / `list_tasks`' `view` |
 
 ## Custom types
 
@@ -24,7 +24,7 @@ On Asana's paid plans (from Starter), you can create your own kinds of task (bug
 
 ## Time tracking
 
-On Asana's paid plans (from Advanced), you can record time worked on a task, day by day. Use `h` in the space menu in the TUI, `time` in the CLI, and the `*_time_entry` tools in MCP.
+On Asana's paid plans (from Advanced), you can record time worked on a task, day by day. Use `space t h` in the TUI, `time` in the CLI, and the `*_time_entry` tools in MCP.
 
 | What you enter | How to write it |
 |---|---|
