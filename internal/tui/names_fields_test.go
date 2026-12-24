@@ -198,7 +198,7 @@ var drawnNames = map[string]string{
 	"askTarget": "markedName projectName taskName", "briefDoc": "Title", "bulkDelete": "name",
 	"deskChoice": "localName projectName sectionName teamName", "deskGitHubChoice": "projectName", "fieldChange": "label",
 	"fieldFilter": "fieldName", "groupBySetMsg": "label", "linkAskMsg": "name", "missingValues": "tags", "namedGID": "name",
-	"overviewGroup": "name", "remoteEventMsg": "name", "taskDoc": "Name",
+	"overviewGroup": "name", "promptState": "title", "remoteEventMsg": "name", "taskDoc": "Name",
 	"taskName": "name", "teamChoiceMsg": "name", "viewSavedMsg": "name", "waitingAgent": "names",
 	"writeState": "parentName sectionName",
 }

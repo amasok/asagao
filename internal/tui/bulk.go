@@ -126,9 +126,7 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 // change that is being chosen or confirmed to the tasks still shown (as they are now):
 // what was marked when the key was pressed may have been hidden by a reload since.
 func (m *Model) pruneMarks() {
-	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.bulkDue == nil && m.prompt.bulkField == nil && m.prompt.bulkStart == nil &&
-		!(m.prompt.ghBulk && m.prompt.ghItems != nil) &&
-		(m.picker == nil || m.picker.bulk == nil) {
+	if len(m.list.marked) == 0 && m.bulkAsk == nil && m.prompt.marked == nil && (m.picker == nil || m.picker.bulk == nil) {
 		return
 	}
 	shown := m.shownTasks()
@@ -145,16 +143,6 @@ func (m *Model) pruneMarks() {
 			m.bulkAsk, m.status = nil, gone
 		}
 	}
-	// the prompt for a field of GitHub's marked items
-	if m.prompt.ghBulk && m.prompt.ghItems != nil {
-		if m.prompt.ghItems = stillShown(m.prompt.ghItems, shown); len(m.prompt.ghItems) == 0 {
-			m.prompt.ghItems, m.status = nil, gone
-			if m.prompt.mode == promptGitHubField {
-				m.prompt.mode = promptNone
-				m.prompt.input.Blur()
-			}
-		}
-	}
 	if p := m.picker; p != nil && p.bulk != nil {
 		if p.bulk = stillShown(p.bulk, shown); len(p.bulk) == 0 {
 			m.picker, m.status = nil, gone
@@ -169,19 +157,10 @@ func (m *Model) pruneMarks() {
 		}
 	}
 	// a prompt for the marked tasks (a date, a field's value)
-	for _, pr := range []struct {
-		tasks *[]readmodel.TaskSummary
-		mode  promptKind
-	}{{&m.prompt.bulkDue, promptDue}, {&m.prompt.bulkStart, promptBulkStart}, {&m.prompt.bulkField, promptBulkField}} {
-		if *pr.tasks == nil {
-			continue
-		}
-		if *pr.tasks = stillShown(*pr.tasks, shown); len(*pr.tasks) == 0 {
-			*pr.tasks, m.status = nil, gone
-			if m.prompt.mode == pr.mode {
-				m.prompt.mode = promptNone
-				m.prompt.input.Blur()
-			}
+	if m.prompt.marked != nil {
+		if m.prompt.marked = stillShown(m.prompt.marked, shown); len(m.prompt.marked) == 0 {
+			m.closePrompt()
+			m.status = gone
 		}
 	}
 }
@@ -652,9 +631,8 @@ func (m *Model) bulkDue(tasks []readmodel.TaskSummary) tea.Cmd {
 	p := &picker{items: m.dateItems()}
 	chooseDate(p.items, func(m *Model, due string) tea.Cmd { return m.askDue(p.bulk, due) },
 		func(m *Model) tea.Cmd {
-			m.openPrompt(promptDue)
-			m.prompt.bulkDue = p.bulk
-			return m.prompt.input.Focus()
+			return m.askDate(promptState{mode: promptDue, title: tPromptDue.In(m.lang), hint: tPromptDueHint.In(m.lang), marked: p.bulk},
+				func(m *Model, p *promptState, due string) tea.Cmd { return m.askDue(p.marked, due) })
 		})
 	p.setBulk(tasks, tBulkDueTitle, m.lang)
 	m.picker = p

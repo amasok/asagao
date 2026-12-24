@@ -32,7 +32,7 @@ var heldFields = []heldField{
 	{"act", 0, holdLayer, "me", func(m *Model) { m.act = &actWindow{} }},
 	{"picker", 0, holdLayer, "me", func(m *Model) { m.picker = &picker{} }},
 	{"askWin", 0, holdLayer, "me", func(m *Model) { m.askWin = &askWindow{} }},
-	{"prompt", 0, holdLayer, "me", func(m *Model) { m.prompt.mode = promptNone + 1 }},
+	{"prompt", 0, holdLayer, "me", func(m *Model) { m.prompt.mode = promptDue }},
 	{"search.active", 0, holdSearch, "me", func(m *Model) { m.search.active = true }},
 	{"bulkAsk", 0, holdBulk, "me", func(m *Model) { m.bulkAsk = &bulkPlan{} }},
 	{"secMove", 0, holdMoving, "me", func(m *Model) { m.secMove = &sectionMove{} }},
@@ -131,7 +131,7 @@ var viewFields = map[string]string{
 	"cal":             "day month tasks",
 	"cardFieldsState": "cardFields cardFieldsGen cardFieldsKnown cardFieldsLocal cardFieldsProject",
 	"chatList":        "all asks cursor err items nAll nTarget query target top",
-	"choosing":        "sectionProject tag timeTask", // (with the picker or the prompt open)
+	"choosing":        "sectionProject", // (with the picker open)
 	"deps": `Accent Agent App Audit AuthScopes BackupDir CacheDir ConfigFile CopyText DeskPoll InlineImages
 		KeyBindings Keymap Lane Lang LastInput Now OpenLoopback OpenURL PrepareApprovalKey Remote RemoteNotice
 		RemoteSession RunEditor Searches Start SyncInterval Theme ViewImages Views WebApproval

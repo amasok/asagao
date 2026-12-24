@@ -42,12 +42,9 @@ func (m *Model) openGitHubComment(t readmodel.TaskSummary) tea.Cmd {
 		m.status = errText(m.lang, readmodel.ErrGitHubNotMadeYet)
 		return nil
 	}
-	m.openPrompt(promptComment)
-	p := &m.prompt
-	p.commentGID, p.parentName, p.followers = t.GID, t.Name, -1
-	p.ghTo, p.ghType = oneline.String(outbox.GitHubRef(t.GitHub.Repo, t.GitHub.Number)), t.GitHub.Type
-	p.tabs = []writeTab{{mode: promptComment}}
-	return p.area.Focus()
+	gid, to := t.GID, oneline.String(outbox.GitHubRef(t.GitHub.Repo, t.GitHub.Number))
+	return m.openWriteComment(writeState{commentGID: gid, parentName: t.Name, ghTo: to, ghType: t.GitHub.Type,
+		tabs: []writeTab{{mode: promptComment, send: func(m *Model, text string) tea.Cmd { return m.addGitHubComment(gid, to, text) }}}})
 }
 
 // githubCommenting reports whether the write window open is one of a comment on GitHub.

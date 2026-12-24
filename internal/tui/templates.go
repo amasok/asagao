@@ -30,11 +30,6 @@ type templateState struct {
 	task     map[string]taskTemplates // by project gid
 	project  projectTemplates
 	fetching map[string]bool // "task:<project>" / "project"
-	// chosen is the project template whose project's name is being asked for
-	// (promptTemplateProject).
-	chosen model.ProjectTemplate
-	// dupProject is the project being duplicated (promptDuplicateProject).
-	dupProject string
 }
 
 type taskTemplates struct {
@@ -212,19 +207,16 @@ func (m *Model) makeTaskFromTemplate(project, gid string) tea.Cmd {
 func (m *Model) chooseProjectTemplate(gid string) tea.Cmd {
 	for _, t := range m.tmpl.project.list {
 		if t.GID == gid {
-			m.tmpl.chosen = t
-			m.openPrompt(promptTemplateProject)
-			m.prompt.input.SetValue(t.Name)
-			m.prompt.input.CursorEnd()
-			return m.prompt.input.Focus()
+			return m.openPrompt(promptState{mode: promptTemplateProject, title: tPromptTemplateProject.In(m.lang), hint: tPromptProjectHint.In(m.lang), value: t.Name,
+				submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.makeProjectFromTemplate(t, name) }})
 		}
 	}
 	return nil
 }
 
-func (m *Model) makeProjectFromTemplate(name string) tea.Cmd {
+// makeProjectFromTemplate makes a project named name from tmpl.
+func (m *Model) makeProjectFromTemplate(tmpl model.ProjectTemplate, name string) tea.Cmd {
 	online, ok := m.onlineWrites()
-	tmpl := m.tmpl.chosen
 	if !ok || tmpl.GID == "" {
 		return nil
 	}
@@ -244,17 +236,15 @@ func (m *Model) startDuplicateProject() tea.Cmd {
 	if p == "" {
 		return nil
 	}
-	m.tmpl.dupProject = p
-	m.openPrompt(promptDuplicateProject)
-	m.prompt.input.SetValue(task.CopyName(m.lang, m.currentScope().name))
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptDuplicateProject, title: tPromptCopyProject.In(m.lang), hint: tPromptProjectHint.In(m.lang),
+		value:  task.CopyName(m.lang, m.currentScope().name),
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.duplicateProject(p, name) }})
 }
 
-func (m *Model) duplicateProject(name string) tea.Cmd {
+// duplicateProject makes a copy of project named name.
+func (m *Model) duplicateProject(project, name string) tea.Cmd {
 	online, ok := m.onlineWrites()
-	project := m.tmpl.dupProject
-	if !ok || project == "" {
+	if !ok {
 		return nil
 	}
 	m.status = tTmplCopyingProject.In(m.lang)

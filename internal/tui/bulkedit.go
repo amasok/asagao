@@ -439,11 +439,9 @@ func (m *Model) editMarkedField(tasks []readmodel.TaskSummary, fields []readmode
 		m.showBulkFieldPicker(tasks, f)
 		return nil
 	}
-	m.openPrompt(promptBulkField)
-	m.prompt.bulkField, m.prompt.fieldEdit = tasks, f
-	m.prompt.input.Prompt = tBulkFieldTitle.N(m.lang, len(tasks), len(tasks), f.Name) + ": "
-	m.prompt.input.Placeholder = fieldPlaceholder(m.lang, f.Type)
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptBulkField, title: tBulkFieldTitle.N(m.lang, len(tasks), len(tasks), f.Name) + ": ",
+		hint: fieldPlaceholder(m.lang, f.Type), clears: true, marked: tasks,
+		submit: func(m *Model, p *promptState, typed string) tea.Cmd { return m.askTypedField(p.marked, f, typed) }})
 }
 
 // pickedField is the one of fields that value, chosen in the field list, names.
@@ -511,26 +509,11 @@ func (m *Model) showBulkStart(tasks []readmodel.TaskSummary) {
 	p.setBulk(tasks, tBulkStartTitle, m.lang)
 	p.items[len(p.items)-1].label = tBulkNoStart.In(m.lang)
 	chooseDate(p.items, func(m *Model, start string) tea.Cmd { return m.askStart(p.bulk, start) }, func(m *Model) tea.Cmd {
-		m.openPrompt(promptBulkStart)
-		m.prompt.bulkStart = p.bulk
-		m.prompt.input.Prompt = tBulkStartTitle.N(m.lang, len(p.bulk), len(p.bulk)) + ": "
-		return m.prompt.input.Focus()
+		return m.askDate(promptState{mode: promptBulkStart, title: tBulkStartTitle.N(m.lang, len(p.bulk), len(p.bulk)) + ": ",
+			hint: tPromptStartHint.In(m.lang), marked: p.bulk},
+			func(m *Model, p *promptState, start string) tea.Cmd { return m.askStart(p.marked, start) })
 	})
 	m.picker = p
-}
-
-// submitBulkStart reads the start date typed for the marked tasks (promptBulkStart).
-func (m *Model) submitBulkStart(input string) tea.Cmd {
-	tasks := m.prompt.bulkStart
-	m.prompt.bulkStart = nil
-	if tasks == nil {
-		return nil
-	}
-	start, err := app.ParseDue(input, m.deps.Now())
-	if err != nil {
-		return func() tea.Msg { return writeDoneMsg{err: err} }
-	}
-	return m.askStart(tasks, start)
 }
 
 // askStart confirms setting the start date of tasks to start ("" none). The store refuses
@@ -810,13 +793,8 @@ func (m *Model) applyBulkOptions(p *picker, f readmodel.CustomFieldView) tea.Cmd
 	return m.askField(p.bulk, f, gids, strings.Join(names, tBulkListSep.In(m.lang)))
 }
 
-// submitBulkField reads the value typed for the marked tasks (promptBulkField).
-func (m *Model) submitBulkField(input string) tea.Cmd {
-	tasks, f := m.prompt.bulkField, m.prompt.fieldEdit
-	m.prompt.bulkField = nil
-	if tasks == nil {
-		return nil
-	}
+// askTypedField is askField for the value typed, input.
+func (m *Model) askTypedField(tasks []readmodel.TaskSummary, f readmodel.CustomFieldView, input string) tea.Cmd {
 	value, err := m.relations(m.deps.Now()).ParseFieldValue(m.ctx, f.GID, input)
 	if err != nil {
 		return func() tea.Msg { return writeDoneMsg{err: err} }

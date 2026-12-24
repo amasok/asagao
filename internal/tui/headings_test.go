@@ -119,8 +119,8 @@ func TestSectionAddedByNameWithoutATask(t *testing.T) {
 	}
 	h.key("esc", "esc", "esc")
 	h.byName("new_section")
-	if h.m.prompt.mode != promptNewSection || h.m.prompt.newSectionAfter != "h2" {
-		t.Errorf("prompt %v after %q", h.m.prompt.mode, h.m.prompt.newSectionAfter)
+	if h.m.prompt.mode != promptNewSection || h.m.prompt.hint != tSectionAddAfter.F(h.m.lang, "面接") { // (h2)
+		t.Errorf("prompt %q: %q", h.m.prompt.mode, h.m.prompt.hint)
 	}
 }
 

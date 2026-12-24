@@ -5,9 +5,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -198,7 +201,7 @@ func promptsOpened() []promptCase {
 		})},
 		{"change a time entry", "45m 2026-11-12", 0, on(func(h *harness) {
 			h.run(h.m.loadTimeEntries(summary(h, "t1"), false))
-			h.run(h.m.startTimeEdit("te1"))
+			h.run(h.m.startTimeEdit(*h.m.selectedTask(), "te1"))
 		})},
 		{"link a pull request to the task selected", "o/r#7", 0, on(func(h *harness) {
 			h.m.selectInList("t2")
@@ -236,6 +239,39 @@ func promptsOpened() []promptCase {
 	}
 }
 
+// promptNames are the names of every input (the promptName constants), but promptNone.
+func promptNames(t *testing.T) []promptName {
+	t.Helper()
+	var out []promptName
+	_, files := tuiFiles(t)
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			v, ok := n.(*ast.ValueSpec)
+			if !ok {
+				return true
+			}
+			if typ, ok := v.Type.(*ast.Ident); !ok || typ.Name != "promptName" || len(v.Values) != 1 {
+				return true
+			}
+			s, err := strconv.Unquote(v.Values[0].(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if k := promptName(s); k != promptNone {
+				if slices.Contains(out, k) {
+					t.Fatalf("two inputs are named %q", k)
+				}
+				out = append(out, k)
+			}
+			return true
+		})
+	}
+	if len(out) < 20 {
+		t.Fatalf("only %d inputs found", len(out))
+	}
+	return out
+}
+
 // askLogin is what @ asks about on the task selected.
 func (h *harness) askLogin() askTarget {
 	h.key("@")
@@ -255,7 +291,7 @@ func (h *harness) typeOver(s string) {
 func TestPromptSnapshot(t *testing.T) {
 	t.Parallel()
 	cases := promptsOpened()
-	outs, seen := make([]string, len(cases)), make([]promptKind, len(cases))
+	outs, seen := make([]string, len(cases)), make([]promptName, len(cases))
 	t.Run("each", func(t *testing.T) {
 		for i, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
@@ -335,13 +371,9 @@ func TestPromptSnapshot(t *testing.T) {
 	if t.Failed() {
 		return
 	}
-	for k := promptNone + 1; k < promptEnd; k++ {
-		found := false
-		for _, s := range seen {
-			found = found || s == k
-		}
-		if !found {
-			t.Errorf("the input %d is not opened", k)
+	for _, k := range promptNames(t) {
+		if !slices.Contains(seen, k) {
+			t.Errorf("the input %q is not opened", k)
 		}
 	}
 	got, path := strings.Join(outs, ""), filepath.Join("testdata", "prompt_snapshot.golden")

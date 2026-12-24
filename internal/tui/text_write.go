@@ -14,7 +14,7 @@ var (
 	tSelfMark   = i18n.New("%s（自分）", "%s (me)")
 )
 
-// The prompts (write.go openPrompt) and their placeholders.
+// The titles of the inputs (prompt.go openPrompt) and their hints.
 var (
 	tPromptSectionName     = i18n.New("セクション名: ", "Section name: ")
 	tPromptRenameHint      = i18n.New("Enter で変更 / Esc で取り消し", "Enter: rename / Esc: cancel")
@@ -40,31 +40,7 @@ var (
 	tPromptAttachHint      = i18n.New("~/Downloads/見積書.pdf（ファイルのパス）", "~/Downloads/quote.pdf (the file's path)")
 	tPromptAddPull         = i18n.New("結び付ける PR: ", "PR to link: ")
 	tPromptAddPullHint     = i18n.New("PR の URL か owner/name#番号", "The PR's URL or owner/name#number")
-	tPromptAsk             = i18n.New("エージェントに聞く: ", "Ask the agent: ")
 )
-
-// promptTexts are the prompt and its placeholder of each kind (no placeholder: none). The
-// kinds written in a window (writewindow.go) are not here: their window names them.
-var promptTexts = map[promptKind][2]*i18n.Text{
-	promptRenameSection:    {&tPromptSectionName, &tPromptRenameHint},
-	promptNewSection:       {&tPromptNewSection, &tPromptAddHint},
-	promptRenameTag:        {&tPromptTagName, &tPromptRenameHint},
-	promptTimeAdd:          {&tPromptTime, &tPromptTimeHint},
-	promptTimeEdit:         {&tPromptTime, &tPromptTimeHint},
-	promptDue:              {&tPromptDue, &tPromptDueHint},
-	promptStart:            {&tPromptStart, &tPromptStartHint},
-	promptBulkStart:        {&tPromptStart, &tPromptStartHint},
-	promptNewTag:           {&tPromptNewTag, &tPromptNewTagHint},
-	promptDuplicate:        {&tPromptDuplicate, nil},
-	promptNewProject:       {&tPromptNewProject, &tPromptProjectHint},
-	promptTemplateProject:  {&tPromptTemplateProject, &tPromptProjectHint},
-	promptDuplicateProject: {&tPromptCopyProject, &tPromptProjectHint},
-	promptDepSearch:        {&tPromptDepSearch, &tPromptDepSearchHint},
-	promptAttach:           {&tPromptAttach, &tPromptAttachHint},
-	promptAddPull:          {&tPromptAddPull, &tPromptAddPullHint},
-	promptAsk:              {&tPromptAsk, nil},
-	promptViewName:         {&tPromptViewName, &tPromptViewNameHint},
-}
 
 // The task prompt (write.go) and what is said after writing.
 var (

@@ -251,7 +251,7 @@ func TestBulkDuePickerAndPrompt(t *testing.T) {
 		}
 	}
 	// a later single-task date prompt is not taken for the marked tasks
-	if h.m.prompt.bulkDue != nil {
+	if h.m.prompt.marked != nil {
 		t.Fatal("the bulk date prompt should be done")
 	}
 }
@@ -325,8 +325,8 @@ func TestBulkDatePromptEscForgetsTasks(t *testing.T) {
 	h.markRows("t2", "t3")
 	h.typeDue()
 	h.key("esc")
-	if h.m.prompt.bulkDue != nil {
-		t.Fatalf("esc should forget the bulk date prompt: %+v", h.m.prompt.bulkDue)
+	if h.m.prompt.marked != nil {
+		t.Fatalf("esc should forget the bulk date prompt: %+v", h.m.prompt.marked)
 	}
 }
 

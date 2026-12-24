@@ -773,7 +773,7 @@ func TestPickerSnapshot(t *testing.T) {
 					r.key("enter")
 					fmt.Fprintf(&out, "-> %q\n%s", it.label, r.after())
 					if k := r.m.prompt.mode; k != promptNone { // (what it is for is told by what it changes)
-						typed := map[promptKind]string{promptDue: "2026-12-25", promptBulkStart: "2026-11-01", promptStart: "2026-11-01",
+						typed := map[promptName]string{promptDue: "2026-12-25", promptBulkStart: "2026-11-01", promptStart: "2026-11-01",
 							promptTimeAdd: "1h30m 昨日", promptTimeEdit: "45m 昨日"}[k]
 						if typed == "" {
 							typed = "8"

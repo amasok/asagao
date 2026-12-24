@@ -36,16 +36,13 @@ func (m *Model) setStart(t readmodel.TaskSummary, start string) tea.Cmd {
 }
 
 func (m *Model) startStartPrompt(t readmodel.TaskSummary) tea.Cmd {
-	m.openPrompt(promptStart)
-	m.prompt.dueTask, m.prompt.bulkDue = t, nil
-	start := m.detailStartOn(t.GID)
+	start, notice := m.detailStartOn(t.GID), ""
 	if f, ok := m.awaitingField(t.GID, "start_on"); ok { // Asana's value, not the agent's (approval.go)
 		start, _ = f.Base.(string)
-		m.prompt.notice = tApvEditNotice.F(m.lang, shortID(f.ApprovalID))
+		notice = tApvEditNotice.F(m.lang, shortID(f.ApprovalID))
 	}
-	m.prompt.input.SetValue(start)
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.askDate(promptState{mode: promptStart, title: tPromptStart.In(m.lang), hint: tPromptStartHint.In(m.lang), value: start, notice: notice},
+		func(m *Model, _ *promptState, start string) tea.Cmd { return m.setStart(t, start) })
 }
 
 // detailStartOn is the start date of task gid when it is the one in the detail ("" else).
@@ -54,12 +51,4 @@ func (m *Model) detailStartOn(gid string) string {
 		return m.detail.task.StartOn
 	}
 	return ""
-}
-
-func (m *Model) submitStart(input string) tea.Cmd {
-	start, err := app.ParseDue(input, m.deps.Now())
-	if err != nil {
-		return func() tea.Msg { return writeDoneMsg{err: err} }
-	}
-	return m.setStart(m.prompt.dueTask, start)
 }
