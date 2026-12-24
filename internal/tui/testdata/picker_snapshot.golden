@@ -432,12 +432,18 @@ item "No due date" ""
     projects: ["新居プロジェクト"]
     queued: update_task t1 {"due_on":"2026-11-16"}
 -> "日付を入れる…"
-    prompt: "期日: 2026-12-01 / 明日 / +3d（空欄で期日なし）" "2026-11-20" entry "" dep "" false
-    typed for: "t1" "" field "" marked []
+    prompt: "期日: 2026-12-01 / 明日 / +3d（空欄で期日なし）" "2026-11-20" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "2026-12-25"
+    status: 期日を 2026…/25(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-12-25"}
 -> "期日なし"
     status: 期日をなしにしました: ソファを買う
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -538,13 +544,27 @@ item "No due date" ""
     queued: update_task t1 {"due_on":"2026-11-16"}
     queued: update_task t3 {"due_on":"2026-11-16"}
 -> "日付を入れる…"
-    prompt: "期日: 2026-12-01 / 明日 / +3d（空欄で期日なし）" "" entry "" dep "" false
-    typed for: "" "" field "" marked ["t1" "t3"]
+    prompt: "期日: 2026-12-01 / 明日 / +3d（空欄で期日なし）" "" notice ""
     window: frame false
     at: "p1" overlay false pane 1 zoom false detail "t4" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "2026-12-25"
+    asked: "期日を 12/25 (金) に変えますか" for ["t1" "t3"] of ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の期日を 2026…/25(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-12-25"}
+    queued: update_task t3 {"due_on":"2026-12-25"}
 -> "期日なし"
     asked: "期日をなしにしますか" for ["t1" "t3"] of ["t1" "t3"]
     window: frame false
@@ -623,12 +643,18 @@ item "No start date" "current"
     projects: ["新居プロジェクト"]
     queued: update_task t1 {"start_on":"2026-11-16"}
 -> "日付を入れる…"
-    prompt: "開始日: 2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）" "" entry "" dep "" false
-    typed for: "t1" "" field "" marked []
+    prompt: "開始日: 2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "2026-11-01"
+    status: 開始日を 2026…/01(日) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"start_on":"2026-11-01"}
 -> "開始日なし"
     status: 開始日をなしにしました: ソファを買う
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -675,12 +701,19 @@ item "(clear)" ""
     projects: ["新居プロジェクト"]
     queued: set_custom_field t1 {"display":"進行中","field":"cf","field_name":"作業ステータス","type":"enum","value":"b"}
 -> "＋ 選択肢を足して設定する…"
-    prompt: "新しい選択肢（作業ステータス）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" entry "" dep "" false
-    typed for: "" "t1" field "cf" marked []
+    prompt: "新しい選択肢（作業ステータス）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: 「作業ステータス」を「8」にしました（選択肢「8」は同期のときに Asana に足します）
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_enum_option local:… {"field":"cf","field_name":"作業ステータス","name":"8","workspace":"w1"}
+    queued: set_custom_field t1 {"display":"8","field":"cf","field_name":"作業ステータス","type":"enum","value":"local:…"}
 -> "（空にする）"
     status: 「作業ステータス」: 未着手 → （空）
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -718,12 +751,19 @@ item "(clear)" "current"
     projects: ["新居プロジェクト"]
     queued: set_custom_field t1 {"display":"高","field":"cf","field_name":"優先度","type":"enum","value":"a"}
 -> "＋ 選択肢を足して設定する…"
-    prompt: "新しい選択肢（優先度）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" entry "" dep "" false
-    typed for: "" "t1" field "cf" marked []
+    prompt: "新しい選択肢（優先度）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" notice ""
     at: "" overlay false pane 1 zoom false detail "t2" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: 「優先度」を「8」にしました（選択肢「8」は同期のときに Asana に足します）
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_enum_option local:… {"field":"cf","field_name":"優先度","name":"8","workspace":"w1"}
+    queued: set_custom_field t1 {"display":"8","field":"cf","field_name":"優先度","type":"enum","value":"local:…"}
 -> "（空にする）"
     status: 「優先度」: （空） → （空）
     at: "" overlay false pane 1 zoom false detail "t2" stack []
@@ -835,11 +875,19 @@ item "2026-11-10(Tue)30m     Me" ""
 │ 2026-11-10(Tue)30m     Me                                                │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "＋ 作業時間を記録する…"
-    prompt: "作業時間: 1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）" "" entry "" dep "" false
+    prompt: "作業時間: 1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "1h30m 昨日"
+    status: 作業時間を記録しました: 1h30m
+    chooser: "作業時間（ソファを買う）  合計 2h（2 件）" cursor 0 ["＋ 作業時間を記録する…" "2026-11-12(木) 1h30m   Me" "2026-11-10(火) 30m     Me"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: add_time_entry t1 {"duration_minutes":90,"entered_on":"2026-11-12","entry":"local:…"}
 -> "2026-11-10(火) 30m     Me"
     chooser: "作業時間 2026-11-10(火) 30m     Me" cursor 0 ["時間・日を直す…" "削除する…" "戻る"]
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -1458,7 +1506,13 @@ item "ガスの契約" ""
 │ ガスの契約                                                               │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "＋ タスク名で検索…"
-    prompt: "タスクを検索: タスク名の一部" "" entry "" dep "t1" false
+    prompt: "タスクを検索: タスク名の一部" "" notice ""
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> typed "8"
+    chooser: "待つタスクを選ぶ（ソファを買う が待つ）  検索: 8" cursor 0 ["＋ タスク名で検索…"]
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
@@ -1489,7 +1543,13 @@ item "ガスの契約" ""
 │ ガスの契約                                                               │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "＋ タスク名で検索…"
-    prompt: "タスクを検索: タスク名の一部" "" entry "" dep "t1" true
+    prompt: "タスクを検索: タスク名の一部" "" notice ""
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> typed "8"
+    chooser: "待たせるタスクを選ぶ（ソファを買う を待つ）  検索: 8" cursor 0 ["＋ タスク名で検索…"]
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
@@ -1885,11 +1945,18 @@ item "Delete" "it leaves 1 cached task"
 │ Delete                                           it leaves 1 cached task │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "名前を変える"
-    prompt: "タグ名: Enter で変更 / Esc で取り消し" "買い物" entry "" dep "" false
+    prompt: "タグ名: Enter で変更 / Esc で取り消し" "買い物" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: タグの名前を変えました: #8
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 4 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_tag g1 {"name":"8"}
 -> "色を変える"
     chooser: "#買い物 の色" cursor 4 ["色なし" "dark-pink（hot-pink）" "dark-green（green）" "dark-blue（blue）" "dark-red（red）" "dark-teal（aqua）" "dark-brown（yellow）" "dark-orange（orange）" "dark-purple（indigo）" "dark-warm-gray（cool-gray）" "light-pink（magenta）" "light-green（yellow-green）" "light-blue（blue）" "light-red（pink）" "light-teal（blue-green）" "light-yellow（yellow）" "light-orange（yellow-orange）" "light-purple（purple）" "light-warm-gray（cool-gray）"]
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -2073,11 +2140,19 @@ item "Back" ""
 │ Back                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "時間・日を直す…"
-    prompt: "作業時間: 1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）" "30m 2026-11-10" entry "te1" dep "" false
+    prompt: "作業時間: 1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）" "30m 2026-11-10" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "45m 昨日"
+    status: 作業時間を直しました
+    chooser: "作業時間（ソファを買う）  合計 45m（1 件）" cursor 0 ["＋ 作業時間を記録する…" "2026-11-12(木) 45m     Me"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_time_entry t1 {"duration_minutes":45,"entered_on":"2026-11-12","entry":"te1"}
 -> "削除する…"
     chooser: "この作業時間の記録を削除しますか？（Asana に送ったあとは取り消せません）" cursor 0 ["やめる" "削除する"]
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -2435,11 +2510,18 @@ item "新居テンプレ" "dates from today"
 │ 新居テンプレ                                            dates from today │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "新居テンプレ"
-    prompt: "テンプレートから作るプロジェクト: プロジェクト名（すぐ Asana に作られます）" "新居テンプレ" entry "" dep "" false
+    prompt: "テンプレートから作るプロジェクト: プロジェクト名（すぐ Asana に作られます）" "新居テンプレ" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: プロジェクトを作りました: 新しい家
+    at: "p9" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新しい家" "新居プロジェクト"]
+    posted: POST /project_templates/pt1/instantiateProject {"data":{"name":"8","public":false,"requested_dates":[{"gid":"d1","value":"…"}]}}
 == a saved search (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
@@ -2617,12 +2699,18 @@ item "見積           " "Number  none"
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
 -> "見積          "
-    prompt: "見積: 数値（空欄で空にする）" "" entry "" dep "" false
-    typed for: "" "t1" field "est" marked []
+    prompt: "見積: 数値（空欄で空にする）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: 「見積」: （空） → 8
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_custom_field t1 {"display":"8","field":"est","field_name":"見積","type":"number","value":8}
 == the fields of the marked (ja)
 cursor 4 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
@@ -2726,12 +2814,25 @@ item "見積           " "Number  all none"
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
 -> "見積          "
-    prompt: "2 件の見積: 数値（空欄で空にする）" "" entry "" dep "" false
-    typed for these: ["t1" "t2"] field "est" "" bulk false skipped 0
+    prompt: "2 件の見積: 数値（空欄で空にする）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t3" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    asked: "「見積」を 8 に変えますか" for ["t1" "t2"] of ["t1" "t2"]
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の「見積」を「8」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_custom_field t1 {"display":"8","field":"est","field_name":"見積","type":"number","value":8}
+    queued: set_custom_field t2 {"display":"8","field":"est","field_name":"見積","type":"number","value":8}
 == completed or not (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
@@ -2888,12 +2989,25 @@ item "No start date" ""
     projects: ["新居プロジェクト"]
     queued: update_task t1 {"start_on":"2026-11-16"}
 -> "日付を入れる…"
-    prompt: "2 件の開始日: 2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）" "" entry "" dep "" false
-    typed for these: ["t1" "t2"] field "" "" bulk false skipped 0
+    prompt: "2 件の開始日: 2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t3" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "2026-11-01"
+    asked: "開始日を 11/1 (日) に変えますか" for ["t1" "t2"] of ["t1" "t2"]
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の開始日を 2026…/01(日) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"start_on":"2026-11-01"}
+    queued: update_task t2 {"start_on":"2026-11-01"}
 -> "開始日なし"
     status: すべてすでに開始日がありません
     at: "p1" overlay false pane 1 zoom false detail "t3" stack []
@@ -3679,12 +3793,18 @@ item "見積もり" "3"
     pulls: [], removed 0
     projects: ["新居プロジェクト" "asagao" "amasok/9"]
 -> "見積もり"
-    prompt: "見積もり: 数値（空欄で消す）" "3" entry "" dep "" false
-    typed for these: ["gh:PVTI_1"] field "" "F_E" bulk false skipped 0
+    prompt: "見積もり: 数値（空欄で消す）" "3" notice ""
     at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_1" stack []
     list: 9 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト" "asagao" "amasok/9"]
+-> typed "8"
+    status: 見積もり を 8 にしました (次の同期で GitHub に送ります)
+    at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_1" stack []
+    list: 9 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト" "asagao" "amasok/9"]
+    queued: github.set_field gh:PVTI_1 {"by":"tui","display":"8","field":"F_E","field_name":"見積もり","item_name":"Projects を読む]52;c;aGk=","project":"gh:PVT_1","type":"number","value":8,"viewer":"U_me"}
 == the fields of marked items of GitHub (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
@@ -3722,12 +3842,25 @@ item "見積もり" ""
     pulls: [], removed 0
     projects: ["新居プロジェクト" "asagao" "amasok/9"]
 -> "見積もり"
-    prompt: "見積もり: 数値（空欄で消す）" "" entry "" dep "" false
-    typed for these: ["gh:PVTI_1" "gh:PVTI_4"] field "" "F_E" bulk true skipped 0
+    prompt: "見積もり: 数値（空欄で消す）" "" notice ""
     at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_3" stack []
     list: 9 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト" "asagao" "amasok/9"]
+-> typed "8"
+    asked: "「見積もり」を 8 に変えますか" for ["gh:PVTI_1" "gh:PVTI_4"] of ["gh:PVTI_1" "gh:PVTI_4"]
+    at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_3" stack []
+    list: 9 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト" "asagao" "amasok/9"]
+-> y
+    status: 2 件の 見積もり を 8 にしました (次の同期で GitHub に送ります)
+    at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_4" stack []
+    list: 9 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト" "asagao" "amasok/9"]
+    queued: github.set_field gh:PVTI_1 {"by":"tui","display":"8","field":"F_E","field_name":"見積もり","item_name":"Projects を読む]52;c;aGk=","project":"gh:PVT_1","type":"number","value":8,"viewer":"U_me"}
+    queued: github.set_field gh:PVTI_4 {"by":"tui","display":"8","field":"F_E","field_name":"見積もり","item_name":"README を書く","project":"gh:PVT_1","type":"number","value":8,"viewer":"U_me"}
 == the status of an item of GitHub (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
@@ -3892,12 +4025,18 @@ item "+ New tag..." ""
     projects: ["新居プロジェクト"]
     queued: remove_tag t1 {"tag":"g1","tag_name":"買い物"}
 -> "＋ 新しいタグを作る…"
-    prompt: "新しいタグ: タグ名" "" entry "" dep "" false
-    tag typed for: "t1"
+    prompt: "新しいタグ: タグ名" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: タグを付けました: #8
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: add_tag t1 {"tag":"local:…","tag_name":"8","workspace":"w1"}
 == the tags of a task, from the window of s (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
@@ -3941,13 +4080,19 @@ item "Change the tags' names and colors…" ""
     projects: ["新居プロジェクト"]
     queued: remove_tag t1 {"tag":"g1","tag_name":"買い物"}
 -> "＋ 新しいタグを作る…"
-    prompt: "新しいタグ: タグ名" "" entry "" dep "" false
-    tag typed for: "t1"
+    prompt: "新しいタグ: タグ名" "" notice ""
     window: frame false
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: タグを付けました: #8
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: add_tag t1 {"tag":"local:…","tag_name":"8","workspace":"w1"}
 -> "タグの名前・色を変える…"
     chooser: "どのタグを変えますか" cursor 0 ["#手続き系" "#買い物"]
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
@@ -4145,12 +4290,19 @@ item "+ Add an option and set it…" ""
     projects: ["新居プロジェクト"]
     queued: set_custom_field t1 {"display":"A, C","field":"lb","field_name":"ラベル","type":"multi_enum","value":["la","lc"]}
 -> "＋ 選択肢を足して設定する…"
-    prompt: "新しい選択肢（ラベル）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" entry "" dep "" false
-    typed for: "" "t1" field "lb" marked []
+    prompt: "新しい選択肢（ラベル）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" notice ""
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: 「ラベル」を「A, 8」にしました（選択肢「8」は同期のときに Asana に足します）
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_enum_option local:… {"field":"lb","field_name":"ラベル","name":"8","workspace":"w1"}
+    queued: set_custom_field t1 {"display":"A, 8","field":"lb","field_name":"ラベル","type":"multi_enum","value":["la","local:…"]}
 == the values of a field, or a new one (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
@@ -4178,12 +4330,19 @@ item "+ Add an option and set it…" ""
     projects: ["新居プロジェクト"]
     queued: set_custom_field t1 {"display":"高","field":"cf","field_name":"優先度","type":"multi_enum","value":["a"]}
 -> "＋ 選択肢を足して設定する…"
-    prompt: "新しい選択肢（優先度）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" entry "" dep "" false
-    typed for: "" "t1" field "cf" marked []
+    prompt: "新しい選択肢（優先度）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" notice ""
     at: "" overlay false pane 1 zoom false detail "t2" stack []
     list: 6 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["新居プロジェクト"]
+-> typed "8"
+    status: 「優先度」を「8」にしました（選択肢「8」は同期のときに Asana に足します）
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_enum_option local:… {"field":"cf","field_name":"優先度","name":"8","workspace":"w1"}
+    queued: set_custom_field t1 {"display":"8","field":"cf","field_name":"優先度","type":"multi_enum","value":["local:…"]}
 == the tags to narrow by (ja)
 cursor 2 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
@@ -6274,15 +6433,25 @@ item "⌂ Make it here" "not sent to Asana"
 │ ⌂ Make it here                                         not sent to Asana │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "⌂ ローカルに作る"
-    prompt: "新しいプロジェクト: プロジェクト名（ローカルだけ。Asana には送りません）" "" entry "" dep "" false
+    prompt: "新しいプロジェクト: プロジェクト名（ローカルだけ。Asana には送りません）" "" notice ""
     at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
     list: 3 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["作業メモ" "新居プロジェクト"]
-    a new project: local true
     local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
     changed: create_task 来週の発表 by tui
     changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> typed "8"
+    status: ローカルのプロジェクトを作りました: 8
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "8" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "8" sent false tasks [] links []
+    changed: create_project 8 by tui
+    changed: create_task 来週の発表 by tui
     changed: add_comment #123 を直す手順 by tui
 == where to make a project, online (ja)
 cursor 0 confirm false
@@ -6303,23 +6472,42 @@ item "Make it in Asana" "made in Asana right away"
 │ Make it in Asana                                made in Asana right away │
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "⌂ ローカルに作る"
-    prompt: "新しいプロジェクト: プロジェクト名（ローカルだけ。Asana には送りません）" "" entry "" dep "" false
+    prompt: "新しいプロジェクト: プロジェクト名（ローカルだけ。Asana には送りません）" "" notice ""
     at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
     list: 3 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["作業メモ" "新居プロジェクト"]
-    a new project: local true
     local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
     changed: create_task 来週の発表 by tui
     changed: add_comment #123 を直す手順 by tui
     changed: add_comment #123 を直す手順 by tui
+-> typed "8"
+    status: ローカルのプロジェクトを作りました: 8
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "8" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "8" sent false tasks [] links []
+    changed: create_project 8 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
 -> "Asana に作る"
-    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "" entry "" dep "" false
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "" notice ""
     at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
     list: 3 rows, filter 0, tags []
     pulls: [], removed 0
     projects: ["作業メモ" "新居プロジェクト"]
-    a new project: local false
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> typed "8"
+    status: プロジェクトを作りました: 8
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
     local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
     changed: create_task 来週の発表 by tui
     changed: add_comment #123 を直す手順 by tui

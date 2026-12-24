@@ -320,8 +320,7 @@ func (m *Model) activateItem() tea.Cmd {
 	case itemPull:
 		return m.openPullActions(it.sub)
 	case itemAddPull:
-		m.openPrompt(promptAddPull)
-		return m.prompt.input.Focus()
+		return m.askPull(d.GID)
 	case itemPullsRemoved:
 		return m.openPullsRemoved()
 	case itemTags:

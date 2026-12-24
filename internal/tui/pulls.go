@@ -393,15 +393,14 @@ func (m *Model) unlinkPull(task, id string) tea.Cmd {
 	}
 }
 
-// linkPull links the pull request typed in the prompt to the task shown.
-func (m *Model) linkPull(value string) tea.Cmd {
-	gid := m.prompt.pullTask // (from the space window: the task selected)
-	if gid == "" {
-		if m.detail.task == nil {
-			return nil
-		}
-		gid = m.detail.task.GID
-	}
+// askPull asks for the pull request to link to task gid.
+func (m *Model) askPull(gid string) tea.Cmd {
+	return m.openPrompt(promptState{mode: promptAddPull, title: tPromptAddPull.In(m.lang), hint: tPromptAddPullHint.In(m.lang),
+		submit: func(m *Model, _ *promptState, typed string) tea.Cmd { return m.linkPull(gid, typed) }})
+}
+
+// linkPull links the pull request value names (its URL, owner/name#number) to task gid.
+func (m *Model) linkPull(gid, value string) tea.Cmd {
 	spec, err := app.ParsePullSpec(value, false)
 	if err != nil {
 		m.status = errText(m.lang, err)

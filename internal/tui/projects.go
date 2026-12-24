@@ -290,8 +290,7 @@ func (m *Model) startNewProject() tea.Cmd {
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	m.openPrompt(promptNewProject)
-	return m.prompt.input.Focus()
+	return m.startNewProjectAt(false)
 }
 
 // createProject creates a project in the only team there is, or asks which team when

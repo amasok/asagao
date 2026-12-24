@@ -1136,12 +1136,12 @@ func (m *Model) chooseNewProjectPlace() tea.Cmd {
 
 // startNewProjectAt asks the name of a new project on the desk (local), or in Asana.
 func (m *Model) startNewProjectAt(local bool) tea.Cmd {
-	m.openPrompt(promptNewProject)
-	m.prompt.newProjectLocal = local
+	hint, create := tPromptProjectHint, (*Model).createProject
 	if local {
-		m.prompt.input.Placeholder = tDeskProjectName.In(m.lang)
+		hint, create = tDeskProjectName, (*Model).createLocalProject
 	}
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptNewProject, title: tPromptNewProject.In(m.lang), hint: hint.In(m.lang),
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return create(m, name) }})
 }
 
 func (m *Model) createLocalProject(name string) tea.Cmd {

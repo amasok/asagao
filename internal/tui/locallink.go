@@ -252,11 +252,17 @@ func (m *Model) unlink(c deskChoice) tea.Cmd {
 // it off.
 func (m *Model) linkItems(c deskChoice, listedHere bool) []pickerItem {
 	l := m.lang
-	label := tLinkMenu.F(l, markLocal)
+	link := pickerItem{label: tLinkMenu.F(l, markLocal), act: func(m *Model) tea.Cmd { return m.startLink(c.task) }}
 	if n := len(m.linkCandidates(nil)); n > 0 {
-		label = tLinkMenuMarked.N(l, n, markLocal, n)
+		link = pickerItem{label: tLinkMenuMarked.N(l, n, markLocal, n), act: func(m *Model) tea.Cmd {
+			if len(m.linkCandidates(nil)) == 0 { // (gone meanwhile: not c's task in their place)
+				m.status = tBulkGone.In(m.lang)
+				return nil
+			}
+			return m.startLink(c.task)
+		}}
 	}
-	items := []pickerItem{{label: label, act: func(m *Model) tea.Cmd { return m.startLink(c.task) }}}
+	items := []pickerItem{link}
 	if listedHere {
 		items = append(items, unlinkItem(l, c))
 	}

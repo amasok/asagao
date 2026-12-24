@@ -296,8 +296,13 @@ func TestGroupByDetailRenamesTaskSection(t *testing.T) {
 	h.run(h.m.loadDetail("t2"))
 	h.key("enter")
 	h.byName("rename_section")
-	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" || h.m.prompt.input.Value() != "手続き" {
-		t.Fatalf("prompt %v gid %q value %q, status %q", h.m.prompt.mode, h.m.prompt.renameGID, h.m.prompt.input.Value(), h.m.status)
+	if h.m.prompt.mode != promptRenameSection || h.m.prompt.input.Value() != "手続き" {
+		t.Fatalf("prompt %q value %q, status %q", h.m.prompt.mode, h.m.prompt.input.Value(), h.m.status)
+	}
+	h.typeOver("届け出")
+	h.key("enter")
+	if got := h.opsOf(outbox.KindRenameSection); !slices.Equal(got, []string{"s2"}) {
+		t.Fatalf("renamed %v, status %q", got, h.m.status)
 	}
 }
 

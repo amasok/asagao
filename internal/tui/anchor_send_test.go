@@ -72,6 +72,30 @@ func TestAnchorEditThenSend(t *testing.T) {
 	h.openLocal()
 	h.key("G", "m")
 	h.pickLabel("直してから送る")
+	h.editedToSend()
+}
+
+// e in the confirmation does the same: the bottom line offers it.
+func TestAnchorEditThenSendByKey(t *testing.T) {
+	h, _ := anchoredHarness(t)
+	h.m.deps.RunEditor = fakeEditor(t, func(s string) string {
+		return strings.Replace(s, "期限切れ", "期限切れでした。今日中に直します", 1)
+	})
+	h.selectTaskNamed("ソファを買う")
+	h.openLocal()
+	h.key("G", "m")
+	if f := h.footer(); !strings.Contains(f, "e 直してから上げる") {
+		t.Fatalf("the bottom line does not offer e: %q", f)
+	}
+	h.key("e")
+	h.editedToSend()
+}
+
+// editedToSend checks that the text edited is the user's new comment, asked about and not
+// sent yet.
+func (h *harness) editedToSend() {
+	t := h.t
+	t.Helper()
 	cs := h.threadComments()
 	if len(cs) != 2 || cs[0].TextMD != "原因は\nセッションの\n期限切れ\n4 行目" || cs[1].CreatedBy != desk.ByTUI ||
 		!strings.Contains(cs[1].TextMD, "今日中に直します") {

@@ -26,7 +26,7 @@ type place struct {
 	remade               string  // what the chooser is of, when it may be made again in its place
 	chooser              *picker // else the chooser itself
 	picking              bool
-	prompt               promptKind
+	prompt               promptName
 	bulkAsk, askWin, out bool
 }
 

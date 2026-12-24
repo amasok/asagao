@@ -282,21 +282,36 @@ func (m *Model) typeQuestion(key, value string) tea.Cmd {
 		value = w.typed
 	}
 	w.typed = ""
-	m.openPrompt(promptAsk)
-	m.prompt.ask = w.target
+	target := w.target
 	if key == askGoOnKey {
 		ch := m.askLast()
-		m.prompt.ask.chat, m.prompt.ask.turn = ch.ID, len(ch.TurnList)+1
+		target.chat, target.turn = ch.ID, len(ch.TurnList)+1
 	}
-	m.prompt.input.Prompt, m.prompt.input.Placeholder = "", ""
-	m.prompt.input.SetValue(value)
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptAsk, value: value, ask: target, // (its row in the window is its title)
+		submit:     func(m *Model, p *promptState, question string) tea.Cmd { return m.startAsk(p.ask, question) },
+		onTab:      func(m *Model) { m.turnAskScope(1) },
+		onShiftTab: func(m *Model) { m.turnAskScope(-1) },
+		onEsc:      (*Model).keepQuestion})
+}
+
+// keepQuestion keeps what is typed of a question when its input closes to choose whom to
+// ask: it is typed again then.
+func (m *Model) keepQuestion() {
+	if m.askWin == nil {
+		return
+	}
+	if _, ok := m.askToRow(); ok {
+		m.askWin.typed = m.prompt.input.Value()
+	}
 }
 
 // turnAskScope goes to the next scope (d 1) or the one before; not while going on with a
 // conversation, whose scope is settled.
 func (m *Model) turnAskScope(d int) {
 	w := m.askWin
+	if w == nil {
+		return
+	}
 	ss := w.target.windowScopes()
 	if len(ss) < 2 || m.prompt.mode == promptAsk && m.prompt.ask.chat != "" {
 		return

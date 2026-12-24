@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // dropFromList simulates a reload that no longer lists gid.
@@ -164,6 +166,56 @@ func TestBulkChoosersFurtherBackAreForTheTasksStillListed(t *testing.T) {
 	slices.Sort(changed)
 	if !slices.Equal(changed, []string{"t2", "t4"}) { // (t1 has it already)
 		t.Errorf("changed %v (%s)", changed, h.m.status)
+	}
+}
+
+// Back at a chooser, its items count the tasks still listed too, not only its title: how
+// many have the tag, or follow, and how many can be changed.
+func TestBulkChoosersFurtherBackCountTheTasksStillListed(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		key, item, act string
+		none           func(l i18n.Lang) string // what is offered for the 2 tasks left
+	}{
+		"tags":      {"t", "買い物", "付ける", func(l i18n.Lang) string { return tBulkTagAdd.N(l, 2, 2) }},
+		"followers": {"w", "Partner", "足す", func(l i18n.Lang) string { return tBulkFollowerAdd.N(l, 2, 2) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, ctx := chooserStore(t), context.Background()
+			if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "ソファを買う", Assignee: &asana.Ref{GID: "me", Name: "Me"},
+				Tags: []asana.Ref{{GID: "g1", Name: "買い物"}}, Followers: []asana.Ref{{GID: "u2", Name: "Partner"}},
+				Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}); err != nil {
+				t.Fatal(err)
+			}
+			h := projectHarness(t, st, nil)
+			h.markRows("t1", "t2", "t4") // (t1 has the tag and the follower)
+			h.key("s", c.key)
+			hint := func() string {
+				i := slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return it.label == c.item })
+				if i < 0 {
+					t.Fatalf("no %s in %q", c.item, h.pickerLabels())
+				}
+				return h.m.picker.items[i].hint
+			}
+			if got := hint(); got != tBulkTagOn.N(h.m.lang, 1, 1) {
+				t.Fatalf("before: %q", got)
+			}
+			h.pickLabel(c.item)
+			h.pickLabel(c.act)
+			if h.m.bulkAsk == nil {
+				t.Fatalf("nothing is asked (%s)", h.m.status)
+			}
+			h.dropFromList("t1")
+			h.key("n")
+			if got, want := h.pickerLabels(), []string{c.none(h.m.lang)}; !slices.Equal(got, want) {
+				t.Errorf("one step back: %q, want %q", got, want)
+			}
+			h.key("esc")
+			if got := hint(); got != tBulkTagNone.In(h.m.lang) {
+				t.Errorf("two steps back: %q", got)
+			}
+		})
 	}
 }
 

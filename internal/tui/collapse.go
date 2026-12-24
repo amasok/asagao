@@ -337,11 +337,8 @@ func (m *Model) startRenameSection() tea.Cmd {
 		m.status = tRenameNoSection.In(m.lang)
 		return nil
 	}
-	m.openPrompt(promptRenameSection)
-	m.prompt.renameGID = gid
-	m.prompt.input.SetValue(name)
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptRenameSection, title: tPromptSectionName.In(m.lang), hint: tPromptRenameHint.In(m.lang), value: name,
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.renameSection(gid, name) }})
 }
 
 func (m *Model) renameSection(gid, name string) tea.Cmd {
