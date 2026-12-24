@@ -52,9 +52,10 @@ var stateNameFree = []string{"outbox_states.go", "outbox_move.go"}
 // its domain package (Next, Issue #387): moveOpTx of outbox_move.go, moveApprovalTx of
 // approvals_move.go. No other file of internal/store sets the column, to a name or a
 // parameter: in an UPDATE of the table, in what an INSERT does on a conflict, or by
-// replacing the row. An UPDATE whose assignments go on in another literal (SET " + …) is
-// taken for one that does. (A row's first state is its INSERT's.) Not seen: a table's name
-// put in the text by the code around it.
+// replacing the row. An UPDATE whose literal ends where an assignment is to come (SET " + …,
+// or a comma) is taken for one that does. (A row's first state is its INSERT's.) Not seen:
+// a table's name, or assignments, put in the text by the code around it ("SET %s", or
+// "SET verify = 1" + rest).
 var stateMoveFiles = map[string]string{"outbox": "outbox_move.go", "approvals": "approvals_move.go"}
 
 // stateCompare is a comparison of a state column with one of the names, or with a name put

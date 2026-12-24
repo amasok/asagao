@@ -22,7 +22,9 @@ const (
 	EventFinish
 	// EventDiscard: the user threw it away.
 	EventDiscard
-	// EventAbandon: its batch was taken back before it was finished.
+	// EventAbandon: its batch was taken back before it was finished. Taking back its entries
+	// must not hold it first (EventHoldForParent): a batch has no deletes, so it does not.
+	// One that could would need StateHeld here.
 	EventAbandon
 )
 

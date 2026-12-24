@@ -126,7 +126,7 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 | 1 | `MarkOpVerify`・`MarkOpFailed`・`MarkOpConflict` と GitHub の 2 つは、元の状態を見ない。`sent` の行も戻しうる (届いた記録は書けたのにエラーが返ったとき) | **変える**。`sent` から動かさない。戻すと、届いたものを送り直す側になる |
 | 2 | 送っている途中に承認が止まることがある。GitHub は最大 10 行を 1 回で送り、同じ承認の 1 行が断られると兄弟の行も awaiting_approval に戻る。Asana も、送っている間に利用者がサブタスクを元の親に戻すと、その親の削除を含む承認が止まる (`withdrawDelete`)。どちらもそのあと「届いた」で sent になる | **変えない** (`Arrive` はどこからでも)。もう届いているので、断ると承認し直したときに二重に送る |
 | 3 | 2 の場面で要求の全体に返事が無いと、awaiting_approval → pending + `verify`。承認は止まっているのに pending の行が残る (`approval.Check` が止めるので送られはしない) | **変える**。awaiting_approval のまま `verify` を付ける。承認し直しても `ApproveApproval` は `verify` を消さないので、照合は必ず通る |
-| 4 | 2 の場面で、返事が来る前にプロセスが終わると、行は awaiting_approval で `verify` が無い。`recoverInterrupted` は sending の行しか見ない。承認し直すと照合せずに送る (コメントなどは二重になる) | **変える**。`Stop` が sending の行に印を付ける。更新など再送が安全なものには付けない (印があると `checkApproved` が Asana の今の値との比べを省くため)。止まったあとに 429・401 (処理していない) が返っても、印は残る (照合が 1 回増えるだけ) |
+| 4 | 2 の場面で、返事が来る前にプロセスが終わると、行は awaiting_approval で `verify` が無い。`recoverInterrupted` は sending の行しか見ない。承認し直すと照合せずに送る (コメントなどは二重になる) | **変える**。`Stop` が sending の行に印を付ける。更新など再送が安全なものには付けない (印があると `checkApproved` が Asana の今の値との比べを省くため)。止まったあとに 429・401 (処理していない) が返っても、印は残る (照合が 1 回増えるだけ。ただし、プロジェクト・親・担当のどれも無い `create_task` のように照合で決められない行は失敗のままになり、捨てて作り直す。二重に作るよりよい) |
 | 5 | 2 の場面で承認し直されて pending になった行に「分からない」が来ると、pending + `verify` になる | **変えない**。元の状態を sending だけに絞ると印が付かず、二重に送る |
 | 6 | 競合に気づくのは、Asana は送信中、GitHub は送る前 | **変えない**。作りの違いで、行き先は同じ |
 | 7 | `Refuse`・`Differ` は止まった承認の行も failed・conflict にする | **変えない**。理由が行に残り、承認し直しも捨てるのも、その行を扱える |
