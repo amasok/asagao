@@ -20,7 +20,7 @@
 
 ```go
 type entryEditor struct {
-	keys    func(op Op) []string // 積み重なりを比べる鍵
+	keys    func(op Op, ks []string) []string // 積み重なりを比べる鍵 (ks は比べる payload の鍵: 全部か、人が触った欄だけ)
 	check   func(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error // 欄 k の値を確かめ、見せる名前を c に入れる
 	base    func(ctx context.Context, tx *sql.Tx, op Op, next *Op) error // 対象が変わったときに base を取り直す (nil: そのまま)
 	refresh func(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error // キャッシュを op から next へ
@@ -57,7 +57,7 @@ func registerEditor(e entryEditor, kinds ...Kind) // 2 回登録したら panic 
 | GitHub の欄 | する | しない |
 | 親 | しない | する |
 
-「しない」の 3 つは**変えない**。承認を捨てたときの親は `dropSetParent` が、コメントと GitHub の直しは `applyEditTx`・`refreshObjectTx` が別に扱っている。違いが 1 つの表で見えるようにするところまでにする。
+「しない」の 3 つは**変えない**。承認を捨てたときの親は `dropSetParent` が、コメントと GitHub の直しは `applyEditTx` と種類の `refresh` が別に扱っている。違いが 1 つの表で見えるようにするところまでにする。
 
 ## 3. domain の一覧を 1 つに (段 4c)
 
@@ -97,7 +97,7 @@ type valueReader func(ctx context.Context, a *Approvals, es ApprovalEditStore, i
 var valueReaders = map[approval.FieldType]valueReader{ approval.TypePerson: readPerson, approval.TypeColor: readColor, … }
 ```
 
-- `editField` がするのは 3 つだけ: (1) その種類が持ちうる欄 (`kindDoc` にあるか) でなければ `approval.NotEditableError`、(2) 型の関数を呼ぶ、(3) 返った値を `set` に入れる。
+- `editField` がするのは 3 つだけ: (1) その種類が持ちうる欄 (`kinds` の `doc` にあるか) でなければ `approval.NotEditableError`、(2) 型の関数を呼ぶ、(3) 返った値を `set` に入れる。
 - `TypeText`・`TypeLong`・`TypeDate`・`TypeBool` は、今は欄の名前の `switch` にある。`TypeText` は `name`・`title`、`TypeLong` は `notes`・`text`・`body` で変換が違うので、その関数の中で欄の名前で分ける。無い名前はエラー。
 - **今と同じに保つこと**: 説明は今ある形 (`html_notes` か `notes`) で書く。コメント・状況報告・概要で変換が違う。GitHub の題と本文は印を取り除いてから長さを見て、印は store が付け直す。時刻は `a.now()`。
 - 呼ぶ側は 3 つ: 行の編集 (`entryRequest`)、`rowRequests`、`app/outbox.go` の `Replace`。`rowRequests` は payload の空の行を渡すので、(1) は payload を見る `DocFields` では判定できない (正しい欄まで断る)。domain に `approval.HasField(kind, field)` を足し、`allowedKey` と同じ一覧で見る。

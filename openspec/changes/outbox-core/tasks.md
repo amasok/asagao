@@ -59,9 +59,9 @@
 
 ## 4c. 承認の編集: プロジェクトなどと GitHub、domain の一覧
 
-- [ ] 4c.1 `project_fields.go`・`project_brief.go`・`section_ops.go`・`sections.go`・`tag_ops.go`・`field_ops.go`・`my_sections.go`・`time_entries.go`・状況報告・`gh_*.go` に登録。`approvals_edit_objects.go` の `switch` を消し、登録の無い種類をエラーに
-- [ ] 4c.2 全部の種類の `DocFields`・`AddableFields`・`Removable`・`TypeOf` を固定するテスト → `domain/approval/fields.go` を `kindSpec` の 1 つの表に
-- [ ] 4c.3 `TargetIsTask` を `outbox.SubjectOf` から求め、TUI と web の足す一覧をテストで見る
+- [x] 4c.1 `project_fields.go`・`project_brief.go`・`section_ops.go`・`sections.go`・`tag_ops.go`・`field_ops.go`・`my_sections.go`・`time_entries.go`・状況報告・`gh_*.go` に登録。`approvals_edit_objects.go` の `switch` を消し、登録の無い種類をエラーに
+- [x] 4c.2 全部の種類の `DocFields`・`AddableFields`・`Removable`・`TypeOf` を固定するテスト → `domain/approval/fields.go` を `kindSpec` の 1 つの表に
+- [x] 4c.3 `TargetIsTask` を `outbox.SubjectOf` から求め、TUI と web の足す一覧をテストで見る
 
 ## 5. 承認の編集の値の読み取り (design-edit.md 4 章)
 

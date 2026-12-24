@@ -16,7 +16,9 @@ func TestApprovalPlusListsRowsByKind(t *testing.T) {
 	none := []outbox.Kind{outbox.KindCreateStatus, outbox.KindUpdateProject, outbox.KindUpdateProjectBrief,
 		outbox.KindCreateSection, outbox.KindRenameSection, outbox.KindInsertSection, outbox.KindUpdateTag, outbox.KindCreateEnumOption,
 		outbox.KindGitHubSetField, outbox.KindGitHubCreateDraft, outbox.KindGitHubCreateIssue, outbox.KindGitHubAddToProject,
-		outbox.KindGitHubAddComment}
+		outbox.KindGitHubAddComment,
+		outbox.KindDeleteSection, outbox.KindDeleteTag, outbox.KindMarkNotification, outbox.KindAddFieldSetting,
+		outbox.KindRemoveFieldSetting, "made_up"}
 	h := newHarness(t, 140, 50)
 	for _, k := range append(outbox.AllKinds(), "made_up") {
 		op := outbox.Op{Kind: k, ApprovalSeq: 1, TaskGID: "x1"}

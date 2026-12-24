@@ -124,16 +124,11 @@ var RowKinds = []outbox.Kind{outbox.KindAddTag, outbox.KindRemoveTag, outbox.Kin
 	outbox.KindAddProject, outbox.KindRemoveProject, outbox.KindAddDependency, outbox.KindRemoveDependency,
 	outbox.KindSetCustomField, outbox.KindSetParent, outbox.KindMoveTask}
 
-// notTask are the kinds of entry changed whose target is not a task (a project, a section,
-// a tag, an option): no change of a task is added next to them.
-var notTask = []outbox.Kind{outbox.KindCreateStatus, outbox.KindUpdateProject, outbox.KindUpdateProjectBrief,
-	outbox.KindCreateSection, outbox.KindRenameSection, outbox.KindInsertSection, outbox.KindUpdateTag,
-	outbox.KindCreateEnumOption}
-
-// TargetIsTask reports whether an entry of kind k is about a task (an Asana task: the
-// changes a person adds are of it).
+// TargetIsTask reports whether an entry of kind k is about a task (an Asana task, or one it
+// makes: the changes a person adds are of it).
 func TargetIsTask(k outbox.Kind) bool {
-	return !slices.Contains(notTask, k) && !strings.HasPrefix(string(k), "github.")
+	s := outbox.SubjectOf(k)
+	return s == outbox.SubjectTask || s == outbox.SubjectNewTask
 }
 
 // HasField reports whether an entry of kind k may have doc field f, whatever it holds now

@@ -110,13 +110,13 @@ func TestKindSpecs(t *testing.T) {
 
 // The kinds about a task are those next to which a person adds a change of it.
 func TestTargetIsTaskOfEveryKind(t *testing.T) {
-	want := []outbox.Kind{outbox.KindAddComment, outbox.KindAddFieldSetting, outbox.KindAddDependency, outbox.KindAddFollower,
+	want := []outbox.Kind{outbox.KindAddComment, outbox.KindAddDependency, outbox.KindAddFollower,
 		outbox.KindAddProject, outbox.KindAddTag, outbox.KindAddTimeEntry, outbox.KindCreateTask, outbox.KindDeleteAttachment,
-		outbox.KindDeleteSection, outbox.KindDeleteStory, outbox.KindDeleteTag, outbox.KindDeleteTask, outbox.KindDeleteTimeEntry,
-		outbox.KindDuplicateTask, outbox.KindMarkNotification, outbox.KindMoveMySection, outbox.KindMoveTask,
-		outbox.KindRemoveDependency, outbox.KindRemoveFieldSetting, outbox.KindRemoveFollower, outbox.KindRemoveProject,
+		outbox.KindDeleteStory, outbox.KindDeleteTask, outbox.KindDeleteTimeEntry,
+		outbox.KindDuplicateTask, outbox.KindMoveMySection, outbox.KindMoveTask,
+		outbox.KindRemoveDependency, outbox.KindRemoveFollower, outbox.KindRemoveProject,
 		outbox.KindRemoveTag, outbox.KindSetCustomField, outbox.KindSetParent, outbox.KindUpdateStory, outbox.KindUpdateTask,
-		outbox.KindUpdateTimeEntry, outbox.KindUploadAttachment, "made_up"}
+		outbox.KindUpdateTimeEntry, outbox.KindUploadAttachment}
 	for _, k := range kindsAndUnknown() {
 		if got := TargetIsTask(k); got != slices.Contains(want, k) {
 			t.Errorf("%s is about a task: %v", k, got)
