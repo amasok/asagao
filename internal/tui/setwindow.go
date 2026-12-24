@@ -374,7 +374,8 @@ func (m *Model) switchTextField() {
 		if typed == "" {
 			typed = now
 		}
-		m.openFieldPrompt(e.task, e.field, promptState{title: tWinReplace.F(m.lang, one(e.field.Name)) + ": ", hint: m.prompt.hint, value: typed})
+		m.openFieldPrompt(e.task, e.field, promptState{title: tWinReplace.F(m.lang, one(e.field.Name)) + ": ",
+			hint: fieldPlaceholder(m.lang, e.field.Type), value: typed}) // (not the hint of what is added)
 	default: // (replacing)
 		if typed == now { // (not touched: nothing to add)
 			typed = ""

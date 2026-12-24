@@ -305,16 +305,18 @@ func newConfirm(l i18n.Lang, title string, body []string, answers ...pickerItem)
 		items: append([]pickerItem{{label: tPickCancel.In(l)}}, answers...)}
 }
 
-// confirming is the confirmation open, to tell a new one from it (nil: none).
+// confirming is the confirmation that takes the keys, to tell a new one from it (nil: none).
+// One under what is open now is one again, only just opened, once that closes.
 func (m *Model) confirming() any {
-	switch {
-	case m.bulkAsk != nil:
-		return m.bulkAsk
-	case m.waiting.ask != nil && (m.showing(overlayWaiting) || m.chatScreen()):
-		return m.waiting.ask
-	case m.frameFocused() && m.act.show.frame.asking != "": // (over a view: it cannot be put back)
-		return m.act.show.frame.question()
-	case m.picker != nil && m.picker.confirm:
+	if l := m.top(); l != nil && l.confirm != nil {
+		return l.confirm(m)
+	}
+	return nil
+}
+
+// pickerQuestion is the chooser open, when it is a confirmation.
+func (m *Model) pickerQuestion() any {
+	if m.picker.confirm {
 		return m.picker
 	}
 	return nil

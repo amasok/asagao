@@ -364,10 +364,9 @@ func (m *Model) cardFieldsWindow() bool {
 	return m.act != nil && m.act.show != nil && m.picker != nil && m.picker.cards != nil
 }
 
-// frameFocused reports whether the keys go to the frame.
+// frameFocused reports whether the keys go to the frame rather than the window beside it.
 func (m *Model) frameFocused() bool {
-	return m.act != nil && m.act.show != nil && m.act.show.frame != nil && (m.picker == nil || m.cardFieldsWindow()) &&
-		m.prompt.mode == promptNone && m.bulkAsk == nil
+	return m.act != nil && m.act.show != nil && m.act.show.frame != nil && (m.picker == nil || m.cardFieldsWindow())
 }
 
 // handleFrameKey handles key in the frame.
@@ -513,8 +512,12 @@ func (m *Model) onFrameSaved(msg viewSavedMsg) bool {
 
 // afterShowPicker settles the window once chooser p opened from it was handled.
 func (m *Model) afterShowPicker(p *picker, key string) {
-	switch {
-	case m.act.show.frame != nil && p.confirm && key != "q": // (a view deleted or not: the frame)
+	switch f := m.act.show.frame; {
+	case f != nil && f.naming: // (it came over the name being typed, which stays)
+		if m.picker == nil {
+			m.picker = p.back
+		}
+	case f != nil && p.confirm && key != "q": // (a view deleted or not: the frame)
 		m.picker = p.back
 	case key == "esc":
 		m.picker = p.back

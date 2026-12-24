@@ -451,6 +451,22 @@ func TestLinkAttackMarkedGoneBeforeListing(t *testing.T) {
 	}
 }
 
+// The same with all of them gone while the local projects are read: no chooser opens, whose
+// choice would list nothing.
+func TestLinkAttackMarkedGoneWhileReading(t *testing.T) {
+	_, st, _, _ := linkHarness(t)
+	newDeskWriter(t, st, desk.ByCLI, testNow.Add(-time.Hour)).project("倉庫")
+	h := deskHarness(t, st, 140, 50)
+	h.openScopeOf("p1")
+	h.markRows("t3")
+	read := h.m.startLink(*h.m.actionTask())
+	h.dropFromList("t3")
+	h.run(read)
+	if h.m.picker != nil || h.m.status != tBulkGone.In(h.m.lang) {
+		t.Errorf("chooser %+v, status %q", h.m.picker, h.m.status)
+	}
+}
+
 func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h

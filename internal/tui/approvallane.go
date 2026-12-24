@@ -184,10 +184,6 @@ func (m *Model) filterApprovalsBy(f laneFilter) tea.Cmd {
 	return m.chooseApproval()
 }
 
-// lanePickerOpen reports whether n's chooser is open (over the outbox overlay: it takes
-// the keys before it).
-func (m *Model) lanePickerOpen() bool { return m.picker.sameChooser(laneChooser) }
-
 // showWanted moves the filter to the lane of approval id when it hides it (asagao open
 // --approval: an approval is never opened hidden, design.md 6.1): it reports whether it
 // is shown then, and says on the bottom line that the filter changed.
