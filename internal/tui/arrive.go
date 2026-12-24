@@ -373,6 +373,11 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 		m.apv.screen, m.apv.queue = nil, nil
 	}
 	m.overlay, m.askWin = overlayNone, nil
+	if m.askView.phase == askAnswered {
+		// (the conversation a list was opened from: nothing goes back to it any more, so what
+		// it could not keep does not hold asagao quit either; holdConversation)
+		m.askView = askScreen{seq: m.askView.seq}
+	}
 	by := ""
 	if a.isAgent && byKey {
 		by = ansi.Truncate(termsafe.String(a.agent), arriveFromWidth, "…")

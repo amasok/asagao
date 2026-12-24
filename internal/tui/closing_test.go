@@ -772,6 +772,51 @@ func TestQuitMarksOffTheScreen(t *testing.T) {
 	}
 }
 
+// A conversation asagao open moved away from (from the list opened over it) is not gone back
+// to: what it could not keep does not hold the end for ever.
+func TestQuitAfterMovingFromAConversation(t *testing.T) {
+	t.Parallel()
+	h, _ := talkJa(t, 160, 40)
+	h.openTalk()
+	h.m.askView.turns = append(h.m.askView.turns, askTurn{question: "q", err: errors.New("x")})
+	h.key("tab")
+	if !h.m.showing(overlayChatList) || !h.m.unsaved() {
+		t.Fatalf("not the list over it: overlay %v", h.m.overlay)
+	}
+	h.m.deps.Now = func() time.Time { return boardNow.Add(time.Hour) }
+	if got := h.arrive(cliOpen(StartAt{Task: "top"})); got != OpenOpened {
+		t.Fatalf("answer %q", got)
+	}
+	if h.m.unsaved() {
+		t.Error("a screen nobody can go back to is held")
+	}
+}
+
+// Proposals made after their screen was closed are over.
+func TestQuitProposalsMadeOffTheScreen(t *testing.T) {
+	t.Parallel()
+	h, _ := talkJa(t, 160, 40)
+	h.m.proposals.seq, h.m.proposals.applying = 7, true
+	h.send(proposalsAppliedMsg{seq: 6})
+	if !h.m.busyNow() {
+		t.Error("another screen's ended it")
+	}
+	h.send(proposalsAppliedMsg{seq: 7})
+	if h.m.busyNow() {
+		t.Error("busy for ever")
+	}
+}
+
+// A row's command out of the count is run, and still brings its message for its step.
+func TestInStepKeepsBackground(t *testing.T) {
+	t.Parallel()
+	m := &Model{work: &work{}}
+	msg := m.work.count(inStep(m.background(thing(1)), 2, 3))()
+	if d, ok := msg.(doneMsg); !ok || d.msg != (actStepMsg{seq: 2, step: 3, msg: thingMsg{1}}) {
+		t.Errorf("gave %#v", msg)
+	}
+}
+
 // A place to open, and an answer waited for from a watcher, in the real screens.
 func TestQuitWhileAWatcherAnswers(t *testing.T) {
 	t.Parallel()

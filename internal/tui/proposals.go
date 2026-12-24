@@ -418,6 +418,9 @@ func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
 	}
 	if !m.showing(overlayProposals) || done.seq != m.proposals.seq || !m.proposals.applying {
 		// (closed meanwhile: what was made still shows on the local screens)
+		if done.seq == m.proposals.seq {
+			m.proposals.applying = false // (over, for busyNow)
+		}
 		if done.err == nil && len(done.res.Made) > 0 {
 			return m.reloadShown(), true
 		}
