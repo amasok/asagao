@@ -16,7 +16,7 @@ npm ci --ignore-scripts          # once: installs OpenSpec, used only in develop
 npm run -s spec:validate         # when you change openspec/
 ```
 
-CI does not check gofmt, so please run it yourself.
+CI checks gofmt too, and fails when it prints a file.
 
 - **Features are designed before they are built.** A change in how asagao is used starts as an OpenSpec change in `openspec/changes/<change>/` (proposal, design with screen mockups, tasks, specs), and is implemented once the design is agreed in the issue. Bug fixes can go straight to a pull request.
 - **Never write to a real Asana from tests.** Tests use fake servers (`httptest`; for new tests, the fakes in `internal/testsupport`: `fakeasana`, `fakegithub`). Do not use your own token, keychain or `~/.config/asagao` in tests.
