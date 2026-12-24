@@ -34,6 +34,8 @@ const (
 const (
 	WaitActivity = "activity"
 	WaitTimeout  = "timeout"
+	// WaitParentGone: the one waited for ended (WaitInput.Gone), and nothing was new.
+	WaitParentGone = "parent_gone"
 )
 
 const (
@@ -116,6 +118,9 @@ type WaitInput struct {
 	// its error (the store's file was replaced) ends the wait.
 	Each  func()
 	Moved func() error
+	// Gone reports whether the agent the wait is for ended (nil: not looked at). It is asked
+	// before each look; once it did, that look is the last one.
+	Gone func() bool
 }
 
 // Check refuses what cannot be waited for. The entry points call it before anything else.
@@ -204,8 +209,8 @@ func parseSeq(s string) (int64, error) {
 	return strconv.ParseInt(s, 10, 64)
 }
 
-// Wait waits as in says, until there is something to return or the time is up. The error is
-// ctx's once it is done.
+// Wait waits as in says, until there is something to return, the agent is gone or the time
+// is up (the first of these when several are so). The error is ctx's once it is done.
 func (a *Activity) Wait(ctx context.Context, in WaitInput) (WaitResult, error) {
 	if err := in.Check(); err != nil {
 		return WaitResult{}, err
@@ -225,6 +230,7 @@ func (a *Activity) Wait(ctx context.Context, in WaitInput) (WaitResult, error) {
 		if in.Each != nil {
 			in.Each()
 		}
+		gone := in.Gone != nil && in.Gone() // (before the look: what came until then is read)
 		res, err := w.look(ctx)
 		left := in.Wait - a.Now().Sub(start)
 		switch {
@@ -235,13 +241,23 @@ func (a *Activity) Wait(ctx context.Context, in WaitInput) (WaitResult, error) {
 			if in.Wait == 0 {
 				return WaitResult{}, err
 			}
-			if left <= 0 && fails < waitMaxFailures && last.Status != "" {
-				return last, nil // (what it did not read comes after its cursor)
+			// (what it did not read comes after the cursor of last)
+			if gone && last.Status != "" {
+				last.Status = WaitParentGone
+				return last, nil
 			}
-			if fails >= waitMaxFailures || left <= 0 {
+			if left <= 0 && fails < waitMaxFailures && last.Status != "" {
+				return last, nil
+			}
+			if gone || fails >= waitMaxFailures || left <= 0 {
 				return WaitResult{}, i18n.Errorf(tWaitGiveUp, fails, err)
 			}
-		case res.Status == WaitActivity || left <= 0:
+		case res.Status == WaitActivity:
+			return res, nil
+		case gone:
+			res.Status = WaitParentGone
+			return res, nil
+		case left <= 0:
 			return res, nil
 		default:
 			fails, last = 0, res

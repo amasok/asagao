@@ -435,6 +435,70 @@ func TestWaitLastLookFails(t *testing.T) {
 	}
 }
 
+// The agent ends (Issue #372): one more look, then what is new, or that it is gone.
+func TestWaitGone(t *testing.T) {
+	const at = 3
+	busy := errors.New("busy")
+	for name, c := range map[string]struct {
+		wait time.Duration
+		// before is called when the agent ends, before the last look.
+		before func(e *waitEnv)
+		// broken: no look works.
+		broken bool
+		status string
+		cursor string
+		err    error
+	}{
+		"nothing new":           {wait: time.Hour, status: app.WaitParentGone, cursor: "l1.a0"},
+		"a row came with it":    {wait: time.Hour, before: func(e *waitEnv) { e.row("tui", "", "add_comment", "") }, status: app.WaitActivity, cursor: "l2.a0"},
+		"a row left out":        {wait: time.Hour, before: func(e *waitEnv) { e.row("system", "", "add_comment", "") }, status: app.WaitParentGone, cursor: "l2.a0"},
+		"the time is up too":    {wait: at * time.Second, status: app.WaitParentGone, cursor: "l1.a0"},
+		"the last look fails":   {wait: time.Hour, before: func(e *waitEnv) { e.row("tui", "", "add_comment", ""); e.fail = busy }, status: app.WaitParentGone, cursor: "l1.a0"},
+		"it fails, the time up": {wait: at * time.Second, before: func(e *waitEnv) { e.fail = busy }, status: app.WaitParentGone, cursor: "l1.a0"},
+		"no look worked":        {wait: time.Hour, broken: true, err: busy},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newWaitEnv(t)
+			e.row("tui", "", "add_comment", "")
+			if c.broken {
+				e.fail = busy
+			}
+			gone := false
+			e.each = func(n int) {
+				if n == at {
+					gone = true
+					if c.before != nil {
+						c.before(e)
+					}
+				}
+			}
+			res, err := e.a.Wait(e.ctx, app.WaitInput{Wait: c.wait, Gone: func() bool { return gone }})
+			if !errors.Is(err, c.err) || res.Status != c.status || res.Cursor != c.cursor || e.slept != at {
+				t.Errorf("%+v, %v after %d", res, err, e.slept)
+			}
+			if c.status == app.WaitParentGone && (len(res.Requests)+len(res.Local.Items)+len(res.Asana.Items) != 0 || res.Requests == nil || res.Local.Items == nil) {
+				t.Errorf("rows: %+v", res)
+			}
+		})
+	}
+}
+
+// What comes after the look for the agent is read by the same look: a request too.
+func TestWaitGoneWithRequest(t *testing.T) {
+	e := newWaitEnv(t)
+	tui, _ := e.asking()
+	res := e.wait(app.WaitInput{Watcher: testWatcher, Wait: time.Hour, Gone: func() bool {
+		if e.slept < 2 {
+			return false
+		}
+		e.must(tui.Create(e.ctx, askTask("q")))
+		return true
+	}})
+	if res.Status != app.WaitActivity || len(res.Requests) != 1 {
+		t.Errorf("%+v", res)
+	}
+}
+
 func TestWaitCancelled(t *testing.T) {
 	e := newWaitEnv(t)
 	ctx, cancel := context.WithCancel(e.ctx)

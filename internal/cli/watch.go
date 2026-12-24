@@ -58,6 +58,10 @@ type watchHooks struct {
 	// sync replaces the sync of --sync; syncWait the wait between two.
 	sync     func(ctx context.Context) error
 	syncWait func(ctx context.Context, d time.Duration) error
+	// find replaces procid.Find for agent wait --parent (app.findProcess).
+	find func(pid int) (gone func() bool, err error)
+	// caller replaces procid.Caller for --parent auto (app.findCaller).
+	caller func() (pid int, gone func() bool, err error)
 }
 
 // watchSource is what watch reads of the local activity: usecase.Query.

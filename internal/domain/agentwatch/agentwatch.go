@@ -75,7 +75,8 @@ type Watcher struct {
 	ReadOnly bool
 	Via      Via
 	// Since is when it began to watch, SeenAt when it last said it is there, EndedAt when
-	// its last wait ended (zero: none did).
+	// its last wait ended (zero: none did, or it was put away since, its agent having
+	// ended).
 	Since, SeenAt, EndedAt time.Time
 	// Waiting is how many of its calls wait now, as it last said.
 	Waiting int
@@ -146,6 +147,10 @@ func StateOf(w Watcher, now time.Time) State {
 	case w.SeenAt.Sub(now) >= Fresh: // the clock went back
 		return Gone
 	case w.Via == ViaMCP && !fresh(w, now):
+		return Gone
+	case w.Via == ViaCLI && w.Waiting == 0 && w.EndedAt.IsZero():
+		// put away with its agent (Issue #372), whatever it took before: one that only ended
+		// its wait has when
 		return Gone
 	case w.Waiting > 0 && fresh(w, now):
 		return Watching
