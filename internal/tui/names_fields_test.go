@@ -337,7 +337,7 @@ var lined = []tea.Msg{scopesLoadedMsg{}, tasksLoadedMsg{}, calendarLoadedMsg{}, 
 
 // allMsgs are the messages of the package, each once (TestMessagesAreListed).
 var allMsgs = []tea.Msg{
-	actLoadedMsg{}, actStepMsg{}, activitySideMsg{}, addPreviewMsg{}, agentsReadMsg{}, anchorDeleteAskMsg{},
+	actLoadedMsg{}, activitySideMsg{}, addPreviewMsg{}, agentsReadMsg{}, anchorDeleteAskMsg{},
 	anchorEditDoneMsg{}, anchorEditReadyMsg{}, anchorLoadedMsg{}, approvalApprovedMsg{},
 	approvalDiscardPreviewMsg{}, approvalDiscardedMsg{}, approvalPreparedMsg{}, approvalPreviewTickMsg{},
 	approvalsLoadedMsg{}, apvChangedMsg{}, apvEditorDoneMsg{}, apvExcludeMsg{}, apvOptionsMsg{}, askDoneMsg{},
@@ -350,7 +350,7 @@ var allMsgs = []tea.Msg{
 	detailLoadSoonMsg{}, detailLoadedMsg{}, doneMsg{}, editDoneMsg{}, editFieldsMsg{}, editReadyMsg{}, editorDoneMsg{},
 	fieldPickerMsg{}, fieldSetMsg{}, fieldsOfMsg{}, filterLoadedMsg{}, followersMsg{}, githubFieldsMsg{},
 	githubFieldsQueuedMsg{}, githubItemFetchedMsg{}, githubPushAgainMsg{}, githubPushedMsg{}, goalDetailMsg{},
-	goalFilledMsg{}, goalListMsg{}, groupBySetMsg{}, groupFieldsMsg{}, imagesClosedMsg{}, imagesReadyMsg{},
+	goalFilledMsg{}, goalListMsg{}, groupBySetMsg{}, groupFieldsMsg{}, hereMsg{}, imagesClosedMsg{}, imagesReadyMsg{},
 	inlineLoadedMsg{}, keysUsedMsg{}, layoutLoadedMsg{}, linkAskMsg{}, linkProjectsMsg{}, localProjectsMsg{},
 	membersMsg{}, openArrivedMsg{}, outboxLoadedMsg{}, overviewAskedMsg{}, overviewLoadedMsg{}, overviewReadMsg{},
 	overviewRestedMsg{}, parentCandidatesMsg{}, planLoadedMsg{}, projectDoneMsg{}, projectEditDoneMsg{},
