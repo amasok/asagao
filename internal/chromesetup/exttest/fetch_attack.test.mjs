@@ -165,7 +165,11 @@ test("got, but the page cannot be read again: the button does not stay off", asy
     await p.fire(0, p.ok(0));
     await p.after(30_000); // (a page not answered is asked anew once)
     delete p.say.page;
+    await p.go(url(ABSENT2));
+    await p.after(REREAD);
+    assert.equal(p.button?.disabled, false, `${say}: ${p.main}`);
     p.kept.add(ABSENT);
+    await p.go(url(ABSENT));
     await p.after(REREAD);
     assert.ok(p.main.includes(`取れた ${ABSENT}`), `${say}: ${p.main}`);
     assert.equal(p.pulls.length, 1);
