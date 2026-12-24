@@ -436,9 +436,6 @@ func (s *Store) GitHubProjectCanUpdate(ctx context.Context, project string) (boo
 // SetGitHubProjectCannotUpdate records that GitHub refused a change of project's items
 // (FORBIDDEN): it is taken as read-only until a sync of its definition says otherwise.
 func (s *Store) SetGitHubProjectCannotUpdate(ctx context.Context, project string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE gh_projects SET can_update = 0 WHERE id = ?", project)
+	_, err := s.exec(ctx, "UPDATE gh_projects SET can_update = 0 WHERE id = ?", project)
 	return err
 }

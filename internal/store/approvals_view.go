@@ -308,7 +308,10 @@ func (s *Store) GetApproval(ctx context.Context, id string) (readmodel.ApprovalS
 		if _, done := src.TaskNames[op.TaskGID]; done || op.TaskGID == "" {
 			continue
 		}
-		name := targetName(ctx, s.db, op)
+		name, err := targetName(ctx, s.db, op)
+		if err != nil {
+			return src, err
+		}
 		fields, err := awaitingFields(ctx, s.db, op.TaskGID)
 		if err != nil {
 			return src, err

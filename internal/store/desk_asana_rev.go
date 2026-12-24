@@ -103,7 +103,9 @@ func BumpAsanaRevAsForTest(ctx context.Context, s *Store, tok string) error {
 }
 
 func (s *Store) bumpAsanaRevAs(ctx context.Context, tok string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// Not s.tx: it is not refused to asagao web (a revision is none of what it may not
+	// change), and summarizes no approval.
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return err
 	}

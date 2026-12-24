@@ -368,8 +368,12 @@ func (w *deskWrite) queueSentDeps(sentAs map[string]string, skip []readmodel.Des
 		}) {
 			continue // queued already, by the send of their group
 		}
+		name, err := taskName(w.ctx, w.tx, dep)
+		if err != nil {
+			return nil, err
+		}
 		op := Op{Kind: OpAddDependency, TaskGID: waiting, State: OpPending, CreatedAt: formatTime(now)}
-		if err := outbox.SetPayload(&op, outbox.Dependency{Dependency: dep, DependencyName: taskName(w.ctx, w.tx, dep)}); err != nil {
+		if err := outbox.SetPayload(&op, outbox.Dependency{Dependency: dep, DependencyName: name}); err != nil {
 			return nil, err
 		}
 		if err := applyDependency(w.ctx, w.tx, op, false); err != nil {

@@ -317,8 +317,6 @@ func (s *Store) CompleteCreateSection(ctx context.Context, id int64, local, real
 }
 
 func replaceLocalSectionGID(ctx context.Context, tx *sql.Tx, local, real string) error {
-	var position int
-	_ = tx.QueryRowContext(ctx, "SELECT position FROM sections WHERE gid = ?", local).Scan(&position)
 	quoted := func(g string) string { return `"` + g + `"` }
 	for _, q := range []struct {
 		sql  string

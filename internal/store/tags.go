@@ -144,7 +144,9 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 func (s *Store) RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var name string
-		_ = tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID).Scan(&name)
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID), &name); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?", taskGID, tagGID)
 		if err != nil {
 			return err

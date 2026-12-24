@@ -106,9 +106,6 @@ func (s *Store) SectionName(ctx context.Context, gid string) (string, error) {
 
 // ApplySectionName records the server's name for a section (after a push).
 func (s *Store) ApplySectionName(ctx context.Context, gid, name string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, gid)
+	_, err := s.exec(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, gid)
 	return err
 }
