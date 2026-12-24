@@ -30,6 +30,8 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 	}
 	// Kinds that are questions and choosers both.
 	both := []string{"pickDesk", "pickAnchor"}
+	// The answers of those that do what is asked.
+	doing := []string{"deskYes", "deskSendPlain", "deskSendComments", "deskCopyOnly", "deskMoveFromAsana", "deskUnlinkHere", "deskGitHubSendIt", "anchorSendNow"}
 
 	set, files := tuiFiles(t)
 	kinds, unused := map[string]bool{}, maps.Clone(byHand)
@@ -66,6 +68,12 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 			if !isNamed(n.Type, "picker") {
 				return
 			}
+			ast.Inspect(n, func(in ast.Node) bool { // (the kinds that are both: by what an answer does)
+				if id, ok := in.(*ast.Ident); ok && slices.Contains(doing, id.Name) {
+					t.Errorf("%s: %s offers %s by hand: ask with newConfirm", at(id), fn, id.Name)
+				}
+				return true
+			})
 			for _, e := range n.Elts {
 				kv, ok := e.(*ast.KeyValueExpr)
 				if !ok {
