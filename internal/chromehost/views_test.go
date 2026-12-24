@@ -274,6 +274,10 @@ func TestSections(t *testing.T) {
 	if tasks[0].Name != "a" {
 		t.Error("the tasks given were moved")
 	}
+	unnamed := []readmodel.TaskSummary{{Memberships: []readmodel.MembershipView{{SectionGID: "s1", SectionName: "Untitled section"}}}}
+	if got := sectionsOf(unnamed, order, 3); len(got) != 1 || got[0].Name != "" {
+		t.Errorf("a section without a name of its own: %+v", got)
+	}
 	if got := sectionsOf(nil, order, 3); got == nil || len(got) != 0 {
 		t.Errorf("%v", got)
 	}
@@ -306,17 +310,18 @@ func TestQueueOrderAndTurn(t *testing.T) {
 }
 
 func TestChangesOf(t *testing.T) {
-	val := func(v any) *any { return &v }
-	it := func(fs ...readmodel.ApprovalChangeField) readmodel.ApprovalListItem {
-		return readmodel.ApprovalListItem{ApprovalItem: readmodel.ApprovalItem{Summary: "kept"}, Changes: []readmodel.ApprovalChange{{Fields: fs}}}
+	change := func(on, op, name string, after any) readmodel.ApprovalChange {
+		return readmodel.ApprovalChange{TargetGID: on, Op: op, Fields: []readmodel.ApprovalChangeField{{Name: name, After: after}}}
+	}
+	it := func(omitted int, cs ...readmodel.ApprovalChange) readmodel.ApprovalListItem {
+		return readmodel.ApprovalListItem{ApprovalItem: readmodel.ApprovalItem{Summary: "kept"}, Changes: cs, ChangesOmitted: omitted}
 	}
 	for want, in := range map[string]readmodel.ApprovalListItem{
-		"kept":                         it(),
-		"期日 a → b, 名前 → c":             it(readmodel.ApprovalChangeField{Name: "due_on", Before: val("a"), After: "b"}, readmodel.ApprovalChangeField{Name: "name", After: "c"}),
-		"見積もり → 1200000":               it(readmodel.ApprovalChangeField{Name: "見積もり", Before: val(nil), After: 1.2e6}),
-		"期日 a → （空）":                   it(readmodel.ApprovalChangeField{Name: "due_on", Before: val("a")}),
-		"メモ + x y":                     it(readmodel.ApprovalChangeField{Name: "メモ", Append: []string{"x", "y"}}),
-		strings.Repeat("あ", 299) + "…": it(readmodel.ApprovalChangeField{Name: strings.Repeat("あ", 400)}),
+		"kept":              it(0, readmodel.ApprovalChange{Op: "update_task"}),
+		"添付: report.txt, …": it(3, change("1", "upload_attachment", "name", "report.txt")),
+		// of two tasks, only what changes of the first
+		"期日 → b, コメント: hello":          it(0, change("1", "update_task", "due_on", "b"), change("2", "update_task", "name", "x"), change("1", "add_comment", "text", "hello")),
+		strings.Repeat("あ", 299) + "…": it(0, change("1", "set_custom_field", strings.Repeat("あ", 400), "")),
 	} {
 		if got := changesOf(0, in); got != want {
 			t.Errorf("got %q, want %q", got, want)
@@ -375,7 +380,7 @@ func worstStore() *fakeStore {
 		it := apv("apv_"+fmt.Sprintf("%020d", i), approval.StateAwaiting, true)
 		it.ID = "apv_" + strings.Repeat("a", 18) + string(rune('a'+i/26%26)) + string(rune('a'+i%26))
 		it.CreatedAt, it.CreatedBy, it.Target, it.Others = at, by, text, 1<<40
-		it.Changes = []readmodel.ApprovalChange{{Fields: []readmodel.ApprovalChangeField{{Name: text, Before: &before, After: text}}}}
+		it.Changes = []readmodel.ApprovalChange{{Op: "set_custom_field", Fields: []readmodel.ApprovalChangeField{{Name: text, Before: &before, After: text}}}}
 		f.list = append(f.list, it)
 		f.requests = append(f.requests, agentwatch.Request{ID: fmt.Sprintf("req:%016x", i), WatcherBy: "mcp:" + by, State: agentwatch.Answered,
 			TargetName: text, Question: text, ChatID: "chat:00000000000000d1", TurnSeq: 1, ClosedAt: testNow})
@@ -431,8 +436,8 @@ func TestWorstAnswersFit(t *testing.T) {
 	}
 	var a answerData
 	data(t, f, "answer", `{"id":"`+sampleAnswered+`"}`, &a)
-	if !a.AnswerCut || !a.QuestionCut || a.Answer != long(maxAnswerText) {
-		t.Errorf("answer cut %v, question cut %v, %d", a.AnswerCut, a.QuestionCut, len(a.Answer))
+	if !a.AnswerCut || !a.QuestionCut || *a.Answer != long(maxAnswerText) || a.Proposals {
+		t.Errorf("answer cut %v, question cut %v, %d", a.AnswerCut, a.QuestionCut, len(*a.Answer))
 	}
 	var d taskData
 	data(t, f, "task", `{"gid":"`+sampleDeskTask+`"}`, &d)
@@ -454,7 +459,7 @@ func TestNoWatcherID(t *testing.T) {
 	c.TurnList[1].Truncated, c.TurnList[1].Answer = true, "before\n```asagao-proposals\n{\"kind\":\"memo\",\"text\":\"x\"}\n```\nafter"
 	var a answerData
 	data(t, f, "answer", `{"id":"`+sampleAnswered+`"}`, &a)
-	if !a.AnswerCut || strings.Contains(a.Answer, "memo") || !strings.Contains(a.Answer, "before") {
+	if !a.AnswerCut || !a.Proposals || a.Answer == nil || strings.Contains(*a.Answer, "memo") || !strings.Contains(*a.Answer, "before") {
 		t.Errorf("%+v", a)
 	}
 }

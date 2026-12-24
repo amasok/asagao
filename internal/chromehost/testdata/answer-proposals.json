@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "id": "req:00000000000000c5",
+    "end": "answered",
+    "at": "2026-12-21T09:00:00Z",
+    "name": "リリースの手順を書く",
+    "question": "サブタスクに分けて",
+    "by": "AI claude-code",
+    "answer": "",
+    "proposals": true
+  }
+}

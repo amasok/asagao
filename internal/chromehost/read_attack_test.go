@@ -321,7 +321,7 @@ func TestAttackLimitsExactly(t *testing.T) {
 		var ans, ret answerData
 		data(t, f, "answer", `{"id":"`+sampleAnswered+`"}`, &ans)
 		data(t, f, "answer", `{"id":"`+sampleReturned+`"}`, &ret)
-		if ans.AnswerCut != cutWant || ans.QuestionCut != cutWant || utf8.RuneCountInString(ans.Answer) != maxAnswerText ||
+		if ans.AnswerCut != cutWant || ans.QuestionCut != cutWant || utf8.RuneCountInString(*ans.Answer) != maxAnswerText ||
 			utf8.RuneCountInString(ans.Question) != maxQuestionText || utf8.RuneCountInString(ret.Reason) != maxReasonText {
 			t.Errorf("over %d: answer %v, question %v, reason %d", over, ans.AnswerCut, ans.QuestionCut, utf8.RuneCountInString(ret.Reason))
 		}
@@ -353,7 +353,7 @@ func TestAttackEndsOrderAndExpired(t *testing.T) {
 	var taken, not answerData
 	data(t, f, "answer", `{"id":"req:00000000000000a9"}`, &taken)
 	data(t, f, "answer", `{"id":"req:00000000000000a1"}`, &not)
-	if !taken.Taken || not.Taken || taken.Answer != "" || taken.Reason != "" {
+	if !taken.Taken || not.Taken || taken.Answer != nil || taken.Reason != "" {
 		t.Errorf("%+v %+v", taken, not)
 	}
 	// one still open has no answer, one seen in the TUI still has

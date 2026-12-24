@@ -2,9 +2,7 @@ package chromehost
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -148,7 +146,7 @@ func pullOf(d readmodel.PullDetail) pull {
 	return p
 }
 
-// section is the tasks of a section, "" for those in none.
+// section is the tasks of a section, "" for those in none, or in one the user did not name.
 type section struct {
 	Name  string    `json:"name"`
 	Tasks []taskRow `json:"tasks"`
@@ -183,7 +181,7 @@ func sectionsOf(tasks []readmodel.TaskSummary, order []readmodel.SectionView, mo
 	for i, t := range tasks[:min(len(tasks), most)] {
 		g, name := in(t)
 		if i == 0 || g != last {
-			out = append(out, section{Name: line(name, maxName)})
+			out = append(out, section{Name: sectionName(name)})
 		}
 		s := &out[len(out)-1]
 		s.Tasks, last = append(s.Tasks, taskRowOf(t)), g
@@ -252,38 +250,33 @@ func isDeskGID(g string) bool {
 // isAsanaGID reports whether g has the form of a gid Asana gives: 1 to 32 digits.
 func isAsanaGID(g string) bool { return len(g) <= 32 && digits([]byte(g)) }
 
-// changesOf says in l what the approval it changes: its first fields, each with what it was
-// and will be, in at most maxExcerpt characters; the summary it was kept with when its
-// entries give no field.
+// changesOf says in l what the approval it changes of the first thing it is about (the row
+// says how many others there are), in at most maxExcerpt characters; the summary it was kept
+// with when its entries do not tell.
 func changesOf(l i18n.Lang, it readmodel.ApprovalListItem) string {
 	var parts []string
 	for _, c := range it.Changes {
-		for _, f := range c.Fields {
-			parts = append(parts, changeOf(l, f))
+		if c.TargetGID != it.Changes[0].TargetGID {
+			continue
+		}
+		if s := format.ApprovalChange(l, c); s != "" {
+			parts = append(parts, s)
 		}
 	}
 	if len(parts) == 0 {
 		return line(it.Summary, maxExcerpt)
 	}
+	if it.ChangesOmitted > 0 {
+		parts = append(parts, "…")
+	}
 	return line(strings.Join(parts, ", "), maxExcerpt)
 }
 
-func changeOf(l i18n.Lang, f readmodel.ApprovalChangeField) string {
-	say := func(v any) string {
-		switch v := v.(type) {
-		case nil:
-			return format.FieldValueShown(l, "", 0)
-		case float64: // (not 1e+06)
-			return strconv.FormatFloat(v, 'f', -1, 64)
-		}
-		return fmt.Sprint(v)
+// sectionName is the name of a section to be shown: "" for the one Asana makes by itself (as
+// the TUI and the CLI leave it out).
+func sectionName(s string) string {
+	if s == "(no section)" || s == "Untitled section" {
+		return ""
 	}
-	s := cmp.Or(format.FieldLabel(l, f.Name), f.Name) + " "
-	if f.Before != nil && *f.Before != nil {
-		s += say(*f.Before) + " "
-	}
-	if len(f.Append) > 0 {
-		return s + "+ " + strings.Join(f.Append, " ")
-	}
-	return s + "→ " + say(f.After)
+	return line(s, maxName)
 }

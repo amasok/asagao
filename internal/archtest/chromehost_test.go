@@ -22,7 +22,7 @@ const chromehostPkg = "internal/chromehost"
 // chromehostImports are the only packages it may import.
 var chromehostImports = []string{
 	"bytes", "cmp", "context", "crypto/sha256", "encoding/binary", "encoding/hex", "encoding/json", "errors", "fmt",
-	"io", "io/fs", "slices", "strconv", "strings", "time", "unicode/utf8",
+	"io", "io/fs", "slices", "strings", "time", "unicode/utf8",
 	modulePath + "internal/domain/agentchat",
 	modulePath + "internal/domain/agentwatch",
 	modulePath + "internal/domain/approval",

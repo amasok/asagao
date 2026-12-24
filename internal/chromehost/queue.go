@@ -127,9 +127,6 @@ func approvalRowOf(l i18n.Lang, it readmodel.ApprovalListItem) approvalRow {
 	if approval.ValidID(it.ID) {
 		a.ID = it.ID
 	}
-	if it.Target == "" { // (what it makes is not in Asana yet: its summary has the name)
-		a.Changes = line(it.Summary, maxExcerpt)
-	}
 	return a
 }
 
@@ -150,9 +147,12 @@ type answerData struct {
 	QuestionCut bool   `json:"question_cut,omitempty"`
 	// By is the agent it was made to.
 	By string `json:"by"`
-	// Answer is there when it was answered; AnswerCut when that is not the whole of it.
-	Answer    string `json:"answer,omitempty"`
-	AnswerCut bool   `json:"answer_cut,omitempty"`
+	// Answer is there when it was answered, "" when the agent only made proposals; AnswerCut
+	// when that is not the whole of it. Proposals: it made some, left out here (the TUI has
+	// them).
+	Answer    *string `json:"answer,omitempty"`
+	AnswerCut bool    `json:"answer_cut,omitempty"`
+	Proposals bool    `json:"proposals,omitempty"`
 	// Reason is why it was given back.
 	Reason string `json:"reason,omitempty"`
 	// Taken: of one that expired, the agent took it but did not answer; else none took it.
@@ -188,8 +188,9 @@ func answer(ctx context.Context, h *host, r request) (any, error) {
 			return nil, err
 		}
 		// (as the TUI shows it: without the block of proposals, which is for asagao)
-		out.Answer, out.AnswerCut = cut(agentchat.WithoutBlock(t.Answer), maxAnswerText)
-		out.AnswerCut = out.AnswerCut || t.Truncated
+		said := agentchat.WithoutBlock(t.Answer)
+		text, over := cut(said, maxAnswerText)
+		out.Answer, out.AnswerCut, out.Proposals = &text, over || t.Truncated, said != t.Answer
 	case agentwatch.Returned:
 		out.Reason = line(q.Reason, maxReasonText)
 	case agentwatch.Expired:

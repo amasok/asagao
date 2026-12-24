@@ -36,6 +36,7 @@ const (
 	sampleReturned    = "req:00000000000000c2"
 	sampleExpired     = "req:00000000000000c3"
 	sampleAnswerGone  = "req:00000000000000c4"
+	sampleProposed    = "req:00000000000000c5" // answered with nothing but proposals
 	sampleApproval    = "apv_aaaaaaaaaaaaaaaaaaaa"
 	sampleApprovalNew = "apv_bbbbbbbbbbbbbbbbbbbb"
 )
@@ -58,7 +59,8 @@ func sampleStore() *fakeStore {
 		awaiting: []readmodel.AwaitingReply{awaiting},
 		list: []readmodel.ApprovalListItem{
 			{ApprovalItem: readmodel.ApprovalItem{ID: sampleApprovalNew, State: approval.StateHeld, Sealed: true, CreatedBy: "mcp:claude-code",
-				CreatedAt: ago(30 * time.Second), Summary: "create_task: 英語の画面を撮る"}},
+				CreatedAt: ago(30 * time.Second), Summary: "create_task: 英語の画面を撮る"},
+				Changes: []readmodel.ApprovalChange{{Seq: 1, Op: "create_task", Fields: []readmodel.ApprovalChangeField{{Name: "name", After: "英語の画面を撮る"}}}}},
 			{ApprovalItem: readmodel.ApprovalItem{ID: sampleApproval, State: approval.StateAwaiting, Sealed: true, CreatedBy: "mcp:claude-code",
 				CreatedAt: ago(time.Minute), Target: "お問い合わせフォームを直す", Others: 1, Summary: "due_on: お問い合わせフォームを直す"},
 				Changes: []readmodel.ApprovalChange{{Seq: 1, Op: "update_task", Fields: []readmodel.ApprovalChangeField{{Name: "due_on", Before: &before, After: after}}}}},
@@ -72,10 +74,14 @@ func sampleStore() *fakeStore {
 				Question: "手順を短くして", ExpiresAt: testNow.Add(-time.Hour), TakenAt: testNow.Add(-25 * time.Hour)},
 			{ID: sampleAnswerGone, Watcher: watcher, State: agentwatch.Answered, TargetName: "消した会話", ChatID: "chat:00000000000000d9", TurnSeq: 1,
 				ClosedAt: testNow.Add(-48 * time.Hour), SeenAt: testNow},
+			{ID: sampleProposed, Watcher: watcher, WatcherBy: "mcp:claude-code", State: agentwatch.Answered, TargetName: "リリースの手順を書く",
+				Question: "サブタスクに分けて", ChatID: "chat:00000000000000d2", TurnSeq: 1, ClosedAt: testNow.Add(-72 * time.Hour), SeenAt: testNow},
 		},
 		chats: map[string]readmodel.AgentChat{"chat:00000000000000d1": {TurnList: []readmodel.AgentChatTurn{
 			{Seq: 1, Question: "前の質問", Answer: "前の答え"},
-			{Seq: 2, Question: "英語の文言の候補を 3 つ出して", Answer: "1. Sign in\n2. Log in\n3. Continue"}}}},
+			{Seq: 2, Question: "英語の文言の候補を 3 つ出して", Answer: "1. Sign in\n2. Log in\n3. Continue"}}},
+			"chat:00000000000000d2": {TurnList: []readmodel.AgentChatTurn{
+				{Seq: 1, Question: "サブタスクに分けて", Answer: "```asagao-proposals\n{\"kind\":\"subtask\",\"name\":\"版を上げる\"}\n```\n"}}}},
 		reads: map[string]app.TaskRead{
 			sampleTask: {Task: &readmodel.TaskDetail{TaskSummary: readmodel.TaskSummary{GID: sampleTask, Name: "ログイン画面の文言を直す", AwaitingReply: true,
 				Memberships: []readmodel.MembershipView{{ProjectGID: sampleProject, ProjectName: "Web サイト改修"}}},
@@ -136,6 +142,7 @@ var samples = map[string]string{
 	"answer-answered":  `"cmd":"answer","args":{"id":"` + sampleAnswered + `"}`,
 	"answer-returned":  `"cmd":"answer","args":{"id":"` + sampleReturned + `"}`,
 	"answer-expired":   `"cmd":"answer","args":{"id":"` + sampleExpired + `"}`,
+	"answer-proposals": `"cmd":"answer","args":{"id":"` + sampleProposed + `"}`,
 	"answer-gone":      `"cmd":"answer","args":{"id":"` + sampleAnswerGone + `"}`,
 }
 

@@ -159,7 +159,7 @@ func task(ctx context.Context, h *host, r request) (any, error) {
 	out.Notes, out.NotesCut = cut(t.Notes, maxNotes)
 	if len(t.Memberships) > 0 {
 		m := t.Memberships[0]
-		out.Project, out.Section = line(m.ProjectName, maxName), line(m.SectionName, maxName)
+		out.Project, out.Section = line(m.ProjectName, maxName), sectionName(m.SectionName)
 	}
 	if t.ParentGID != "" {
 		out.Parent = &parentRef{GID: gidOut(t.ParentGID), Name: line(t.ParentName, maxName)}
