@@ -21,7 +21,7 @@ import (
 
 func init() {
 	registerUndo(OpSetCustomField, undoWith[outbox.SetCustomField](applyCustomFieldOp))
-	registerEditor(entryEditor{keys: fieldKeys, check: checkCustomFieldEntry, refresh: refreshByUndo,
+	registerEditor(entryEditor{keys: itemFieldKeys, check: checkCustomFieldEntry, refresh: refreshByUndo,
 		apply: func(ctx context.Context, tx *sql.Tx, op Op) error { return applyCustomFieldOp(ctx, tx, op, false) },
 	}, OpSetCustomField)
 }
@@ -775,7 +775,7 @@ func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID strin
 	var display string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
-		display, err = s.setCustomFieldTx(ctx, tx, taskGID, readmodel.FieldWrite{FieldGID: fieldGID, Value: value}, now)
+		display, err = setCustomFieldTx(ctx, tx, taskGID, readmodel.FieldWrite{FieldGID: fieldGID, Value: value}, now)
 		return err
 	})
 	return display, err
@@ -789,61 +789,72 @@ func (s *Store) SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID strin
 // as SetCustomFieldLocal does, an append appending its text to the value as it is now. It
 // returns each value as text, in order.
 func (s *Store) SetCustomFieldsLocal(ctx context.Context, taskGID string, writes []readmodel.FieldWrite, now time.Time) ([]string, error) {
-	out := make([]string, len(writes))
+	seen := map[string]bool{}
+	for _, w := range writes {
+		if seen[w.FieldGID] {
+			return nil, i18n.Errorf(tFieldTwice, w.FieldGID)
+		}
+		seen[w.FieldGID] = true
+	}
+	var out []string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		seen := map[string]bool{}
-		for _, w := range writes {
-			if seen[w.FieldGID] {
-				return i18n.Errorf(tFieldTwice, w.FieldGID)
-			}
-			seen[w.FieldGID] = true
-			if !w.Confirmed {
-				continue
-			}
-			cur, _, err := currentCustomField(ctx, tx, taskGID, w.FieldGID)
-			if err != nil {
-				return err
-			}
-			if !sameValue(normalizeCFValue(w.Expect), cur) {
-				return ErrFieldConfirm
-			}
-			if unsent, err := fieldUnsent(ctx, tx, taskGID, w.FieldGID); err != nil {
-				return err
-			} else if unsent {
-				return ErrFieldConfirm
-			}
-		}
-		for i, w := range writes {
-			if len(w.NewOptions) > 0 {
-				d, err := getFieldDef(ctx, tx, w.FieldGID)
-				if err != nil {
-					return err
-				}
-				value := normalizeCFValue(w.Value)
-				for _, name := range w.NewOptions {
-					gid, _, err := addEnumOptionTx(ctx, tx, w.FieldGID, name, now)
-					if err != nil {
-						return err
-					}
-					if d.Type == CFEnum {
-						value = gid
-						continue
-					}
-					gids, _ := value.([]string)
-					if !slices.Contains(gids, gid) {
-						value = append(slices.Clone(gids), gid)
-					}
-				}
-				w.Value = value
-			}
-			var err error
-			if out[i], err = s.setCustomFieldTx(ctx, tx, taskGID, w, now); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		out, err = setCustomFieldsTx(ctx, tx, taskGID, writes, now)
+		return err
 	})
 	return out, err
+}
+
+// setCustomFieldsTx is SetCustomFieldsLocal in tx. A field given twice is written twice,
+// in order.
+func setCustomFieldsTx(ctx context.Context, tx *sql.Tx, taskGID string, writes []readmodel.FieldWrite, now time.Time) ([]string, error) {
+	for _, w := range writes {
+		if !w.Confirmed {
+			continue
+		}
+		cur, _, err := currentCustomField(ctx, tx, taskGID, w.FieldGID)
+		if err != nil {
+			return nil, err
+		}
+		if !sameValue(normalizeCFValue(w.Expect), cur) {
+			return nil, ErrFieldConfirm
+		}
+		if unsent, err := fieldUnsent(ctx, tx, taskGID, w.FieldGID); err != nil {
+			return nil, err
+		} else if unsent {
+			return nil, ErrFieldConfirm
+		}
+	}
+	out := make([]string, len(writes))
+	for i, w := range writes {
+		if len(w.NewOptions) > 0 {
+			d, err := getFieldDef(ctx, tx, w.FieldGID)
+			if err != nil {
+				return nil, err
+			}
+			value := normalizeCFValue(w.Value)
+			for _, name := range w.NewOptions {
+				gid, _, err := addEnumOptionTx(ctx, tx, w.FieldGID, name, now)
+				if err != nil {
+					return nil, err
+				}
+				if d.Type == CFEnum {
+					value = gid
+					continue
+				}
+				gids, _ := value.([]string)
+				if !slices.Contains(gids, gid) {
+					value = append(slices.Clone(gids), gid)
+				}
+			}
+			w.Value = value
+		}
+		var err error
+		if out[i], err = setCustomFieldTx(ctx, tx, taskGID, w, now); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // ErrFieldConfirm is readmodel.ErrFieldConfirm.
@@ -884,7 +895,7 @@ func (s *Store) FieldValueDisplay(ctx context.Context, fieldGID string, value an
 // it (SetCustomFieldLocal). Folded into the field's unsent change (Issue #165, design
 // 3.3): an append to an append adds its text to the ones to append; any other change makes
 // it a set; a change written without a confirm token is not confirmed.
-func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string, w readmodel.FieldWrite, now time.Time) (string, error) {
+func setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string, w readmodel.FieldWrite, now time.Time) (string, error) {
 	fieldGID := w.FieldGID
 	value := normalizeCFValue(w.Value)
 	// An option added offline that Asana created meanwhile (the caller still held its

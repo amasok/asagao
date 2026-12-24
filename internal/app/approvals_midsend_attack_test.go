@@ -20,7 +20,7 @@ import (
 )
 
 // An approval stopped while one of its entries is on its way to Asana (Issue #387,
-// openspec/changes/outbox-core/design-state.md 2.3, 3 章): its delete of a task is taken
+// openspec/changes/archive/2026-12-25-outbox-core/design-state.md 2.3, 3 章): its delete of a task is taken
 // back when the user puts a subtask back under that task (store's withdrawDelete). What
 // arrived must be recorded all the same, and nothing is to be sent twice once the approval
 // is approved again.

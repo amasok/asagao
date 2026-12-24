@@ -59,9 +59,9 @@
 
 ## 4c. 承認の編集: プロジェクトなどと GitHub、domain の一覧
 
-- [ ] 4c.1 `project_fields.go`・`project_brief.go`・`section_ops.go`・`sections.go`・`tag_ops.go`・`field_ops.go`・`my_sections.go`・`time_entries.go`・状況報告・`gh_*.go` に登録。`approvals_edit_objects.go` の `switch` を消し、登録の無い種類をエラーに
-- [ ] 4c.2 全部の種類の `DocFields`・`AddableFields`・`Removable`・`TypeOf` を固定するテスト → `domain/approval/fields.go` を `kindSpec` の 1 つの表に
-- [ ] 4c.3 `TargetIsTask` を `outbox.SubjectOf` から求め、TUI と web の足す一覧をテストで見る
+- [x] 4c.1 `project_fields.go`・`project_brief.go`・`section_ops.go`・`sections.go`・`tag_ops.go`・`field_ops.go`・`my_sections.go`・`time_entries.go`・状況報告・`gh_*.go` に登録。`approvals_edit_objects.go` の `switch` を消し、登録の無い種類をエラーに
+- [x] 4c.2 全部の種類の `DocFields`・`AddableFields`・`Removable`・`TypeOf` を固定するテスト → `domain/approval/fields.go` を `kindSpec` の 1 つの表に
+- [x] 4c.3 `TargetIsTask` を `outbox.SubjectOf` から求め、TUI と web の足す一覧をテストで見る
 
 ## 5. 承認の編集の値の読み取り (design-edit.md 4 章)
 
@@ -70,18 +70,18 @@
 
 ## 6a. タスクの編集を 1 トランザクションに (design-task.md 2 章)
 
-- [ ] 6a.1 テスト: 全部の引数を渡したときに積まれる行の表
-- [ ] 6a.2 store の関数を分ける: `tags.go`・`names.go`・`relations.go`・`dependencies.go`・`customfields.go`・`field_ops.go`・`read.go` の `FirstSection`
-- [ ] 6a.3 `readmodel` の `TaskEdit`、`store/task_edit.go` (新規) の `EditTaskLocal`、`app` のポート
-- [ ] 6a.4 `app/task_edit.go` (新規) の `Tasks.Edit`。`app/update.go` の `updateInAsana`・`app/relations.go` の `Apply` を寄せる
-- [ ] 6a.5 `mcpserver/tasks.go` の `updateTask`・`updateDeskTask`、`app/batch.go` の `Batch.write` の update を `Tasks.Edit` に
-- [ ] 6a.6 テスト: 途中で断られたら何も残らない (MCP・まとめ書き・CLI)、接続 1 本の store、確認札が必須のとき
+- [x] 6a.1 テスト: 全部の引数を渡したときに積まれる行の表
+- [x] 6a.2 store の関数を分ける: `tags.go`・`names.go`・`relations.go`・`dependencies.go`・`customfields.go`・`field_ops.go`・`read.go` の `FirstSection`
+- [x] 6a.3 `readmodel` の `TaskEdit`、`store/task_edit.go` (新規) の `EditTaskLocal`、`app` のポート
+- [x] 6a.4 `app/task_edit.go` (新規) の `Tasks.Edit`。`app/update.go` の `updateInAsana`・`app/relations.go` の `Apply` を寄せる
+- [x] 6a.5 `mcpserver/tasks.go` の `updateTask`・`updateDeskTask`、`app/batch.go` の `Batch.write` の update を `Tasks.Edit` に
+- [x] 6a.6 テスト: 途中で断られたら何も残らない (MCP・まとめ書き・CLI)、接続 1 本の store、確認札が必須のとき
 
 ## 6b. まとめ書きの 1 件の型 (design-task.md 3 章)
 
-- [ ] 6b.1 テスト: 5 種類の件を含む札の文字列を固定
-- [ ] 6b.2 `app/batch_ops.go` (新規): `batchOp`・`refs`・5 つの型と登録。`app/batch.go` の `batchStep`・`write`・`batchCheck` の種類ごとの関数を移す
+- [x] 6b.1 テスト: 5 種類の件を含む札の文字列を固定
+- [x] 6b.2 `app/batch_ops.go` (新規): `batchOp`・`refs`・5 つの型と登録。`app/batch.go` の `batchStep`・`write`・`batchCheck` の種類ごとの関数を移す
 
 ## 7. 3 と 6b のうち、あとに入る PR で
 
-- [ ] 7.1 `OPENSPEC_TELEMETRY=0 openspec archive outbox-core -y`。`outbox-push` の `## Purpose` のファイルの一覧を直し、`npm run spec:index` の差分を含めて別のコミットに
+- [x] 7.1 `OPENSPEC_TELEMETRY=0 openspec archive outbox-core -y`。`outbox-push` の `## Purpose` のファイルの一覧を直し、`npm run spec:index` の差分を含めて別のコミットに

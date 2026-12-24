@@ -220,7 +220,7 @@ func TestEditFieldUnknown(t *testing.T) {
 }
 
 // The value of every field a person changes, of every kind, as it is written to the entry
-// (Issue #387, openspec/changes/outbox-core design-edit.md 4 章): what a value a person
+// (Issue #387, openspec/changes/archive/2026-12-25-outbox-core/design-edit.md 4 章): what a value a person
 // wrote becomes, in an entry that holds every field (held), its texts plain only (plain) or
 // none of what may be added (absent), without the conversion of texts (held-noconv,
 // absent-noconv), and in an entry added (row). The golden file was made from the code

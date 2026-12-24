@@ -20,6 +20,25 @@ func init() {
 		_, err := tx.ExecContext(ctx, "DELETE FROM status_updates WHERE gid = ?", gid)
 		return err
 	})
+	registerEditor(entryEditor{
+		keys:  noKeys,
+		check: checkStatusEntry,
+		refresh: refreshMade(func(ctx context.Context, tx *sql.Tx, op Op) error {
+			p, _ := outbox.BestEffortPayload[outbox.CreateStatus](op)
+			_, err := tx.ExecContext(ctx, "UPDATE status_updates SET status_type = ?, title = ?, text = ?, html_text = ? WHERE gid = ?",
+				p.StatusType, p.Title, p.Text, p.HTMLText, p.Status)
+			return err
+		}),
+		apply: notPutBack,
+	}, OpCreateStatus)
+}
+
+// checkStatusEntry is the check of a status update's entries: how the project is.
+func checkStatusEntry(_ context.Context, _ *sql.Tx, c *entryCheck, k string) error {
+	if v := outbox.FieldStr(*c.next, k); k == "status_type" && !project.IsStatusType(v) {
+		return editErr(tEditBadChoice, k, v)
+	}
+	return nil
 }
 
 // OpCreateStatus posts a project status update (outbox.KindCreateStatus).

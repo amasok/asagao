@@ -2,7 +2,7 @@
 
 ## Purpose
 
-ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、利用者による解決、選んだ変更と先に要るものだけを送ること (Issue #331) を書く。GitHub に固有の送り方は github-write が扱う。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/store` (outbox.go、outbox_send.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)、`internal/domain/outbox/needs.go`・`internal/app/sendonly.go` (選んだものだけ送る)。
+ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、状態の移り変わり (Issue #387)、利用者による解決、選んだ変更と先に要るものだけを送ること (Issue #331) を書く。GitHub に固有の送り方は github-write が扱う。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/domain/outbox` (state.go・moves.go: 状態と移り変わりの表)、`internal/store` (outbox.go、outbox_states.go、outbox_move.go、outbox_send.go、task_edit.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、push_entry.go、withdrawal.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)、`internal/domain/outbox/needs.go`・`internal/app/sendonly.go` (選んだものだけ送る)。
 
 ## Requirements
 
@@ -23,8 +23,8 @@ outbox の操作の種類は 37 個で、そのうちタスク (とコメント�
 - **THEN** `create_enum_option` の操作が積まれ、`task_gid` は選択肢のローカル gid、payload に `field`・`field_name`・`name` が入る
 
 ### Requirement: 操作の状態
-操作の状態は `pending`・`sending`・`conflict`・`failed` の 4 つ (MUST)。ほかに「自動確認中」の印 `verify` と、`sent_at`・`last_sent_at`・`attempts` を持つ。`sending` は未送信の数に入れる。
-根拠: outbox.go:35-37, :57-63, :406-411; outbox_send.go:29; store/describe.go:16-40
+操作の状態は `pending`・`sending`・`conflict`・`failed`・`awaiting_approval`・`sent` の 6 つ (MUST)。`awaiting_approval` は承認を待つ行、`sent` は届いた承認の行だけが持ち、承認が終わるまで残る。ほかに「自動確認中」の印 `verify` と、`sent_at`・`last_sent_at`・`attempts` を持つ。`sending` は未送信の数に入れ、承認の行は入れない。
+根拠: internal/domain/outbox (状態の定数と移り変わりの表)、Issue #387 (design-state.md)
 
 #### Scenario: タスク名を変える
 - **WHEN** 送っていないタスクの名前を変える
@@ -813,6 +813,22 @@ asagao は、TUI の「未送信」のタブの `a` と CLI の `outbox send <id
 #### Scenario: 前提の作成が失敗している
 - **WHEN** 作成が失敗しているタスクの期日の変更を選んで送る
 - **THEN** 何も届かず、先に片付ける変更の名前が出る
+
+### Requirement: 届いたかもしれない操作の記録を失わない
+操作が届いたと分かったら、送っている間に状態が変わっていても、届いたと記録しなければならない (MUST)。届いたと記録した承認の行は、ほかの状態に戻さない。届いたか分からず、もう一度送ると二重になりうる操作には、送っている間に承認が止まっていても `verify` を付け、次に送る前に照合する。5xx が続いて `failed` にする承認の行も同じ (承認の外の行は、利用者がやり直すとそのまま送る)。照合している間に承認が止まったら、送らない。
+根拠: Issue #387 (design-state.md 2.2〜2.3)
+
+#### Scenario: 送っている間に承認が止まり、承認し直す
+- **WHEN** 承認の `add_comment` を送っている間にその承認が止まり、Asana はコメントを作ったが答えは 5xx で、利用者が承認し直す
+- **THEN** 送る前に Asana を照合して見つけ、コメントは 1 つだけになる
+
+### Requirement: 送る直前に変わった操作は確かめ直す
+送れるかを確かめてから送り始めるまでの間に操作の中身が変わったら、送らずに戻し、変わった中身で確かめ直してから送らなければならない (MUST)。
+根拠: Issue #387 (design-push.md 2.1)
+
+#### Scenario: 送り始める直前の編集
+- **WHEN** 期日の変更を送り始める直前に、同じタスクの名前を変えて同じ操作に合わさる
+- **THEN** 期日と名前の両方が Asana に届き、名前の変更は失われない
 
 ## 未確認
 

@@ -6,7 +6,7 @@
 
 | 集約 | 根 (root) | 中に含むもの | 1 つのトランザクションの例 |
 |---|---|---|---|
-| タスク | タスク (gid) | メンバーシップ、タグ、フォロワー、カスタムフィールドの値、依存、詳細、そのタスクへの未送信の操作 | `UpdateTaskLocal`、`upsertTaskTx` (取り込みと当て直し) |
+| タスク | タスク (gid) | メンバーシップ、タグ、フォロワー、カスタムフィールドの値、依存、詳細、そのタスクへの未送信の操作 | `UpdateTaskLocal`、`EditTaskLocal` (欄・タグ・フィールド・依存・フォロワー・プロジェクトをまとめて)、`upsertTaskTx` (取り込みと当て直し) |
 | 送信待ちの操作 | outbox の 1 行 (id) | payload、base、conflict、状態、verify、試した回数 | `BeginSend`、`Complete*`、`Mark*`、`DiscardOp` |
 | コメント | story (gid) | 本文 (text と html_text の組) | `AddRichCommentLocal` |
 | status update | status (gid) | 種類、題、本文の組 | `CreateStatusLocal` |

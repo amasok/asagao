@@ -157,22 +157,20 @@ func (t *Tasks) resolveAsanaUpdate(ctx context.Context, gid string, in UpdateTas
 }
 
 // UpdateHere applies resolved changes to the task gid, locally and queued in the outbox,
-// in one transaction (the store's UpdateTaskLocal). An update that changes nothing writes
-// nothing and is not an error. The errors are the store's, as they are (an empty name, an
-// approval status on a task that is not an approval, a start date without a due date or
-// after it, a start date where the plan lacks it (*ErrPlanUnavailable), a task not in the
-// cache).
+// in one transaction: Edit without relations or custom fields. An update that changes
+// nothing writes nothing and is not an error. The errors are the store's, as they are (an
+// empty name, an approval status on a task that is not an approval, a start date without a
+// due date or after it, a start date where the plan lacks it (*ErrPlanUnavailable), a task
+// not in the cache).
 func (t *Tasks) UpdateHere(ctx context.Context, gid string, u TaskUpdate) (WriteResult, error) {
-	if err := t.backend(route(gid)).updateTask(ctx, gid, u); err != nil {
-		return WriteResult{}, err
-	}
-	return wroteTo(gid, gid), nil
+	return t.Edit(ctx, nil, gid, TaskEdit{Update: u})
 }
 
-// updateInAsana is UpdateHere for an Asana task.
-func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) error {
-	if !u.Deps.Empty() { // (an Asana task's are relations: Relations.Apply)
-		return errors.New("the dependencies of an Asana task are changed as its relations")
+// updateChanges is u, for the Asana task gid, as the store takes it: by Asana's names of
+// the fields, with the description converted to rich text.
+func (t *Tasks) updateChanges(ctx context.Context, gid string, u TaskUpdate) (map[string]any, error) {
+	if !u.Deps.Empty() { // (an Asana task's are relations: TaskEdit.Relations)
+		return nil, errors.New("the dependencies of an Asana task are changed as its relations")
 	}
 	changes := map[string]any{}
 	for key, v := range map[string]*string{"name": u.Name, "due_on": u.Due, "start_on": u.Start, "assignee": u.Assignee,
@@ -190,14 +188,11 @@ func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) err
 	if u.Notes != nil {
 		html, plain, err := notesToAsana(t.Text, *u.Notes, t.notesNow(ctx, gid))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		changes["html_notes"], changes["notes"] = html, plain
 	}
-	if len(changes) == 0 {
-		return nil
-	}
-	return t.Store.UpdateTaskLocal(ctx, gid, changes, t.Clock())
+	return changes, nil
 }
 
 // Update resolves the input and applies it (ResolveUpdateFor, then UpdateHere). Nothing is

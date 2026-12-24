@@ -630,32 +630,10 @@ func (s *Server) updateDeskTask(ctx context.Context, in UpdateTaskInput) (*mcp.C
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err) // "custom_fields: …", "append_custom_fields: …"
 	}
-	if len(fields) > 0 {
-		// All of it, or none: the values are checked (nothing written), then the task's
-		// changes are written (and checked by the store), then the values.
-		if err := s.usecases(ctx).Desk(s.Now).CheckFields(ctx, in.GID, fields); err != nil {
-			return nil, WriteOutput{}, deskError(err)
-		}
-		var r app.WriteResult
-		if changes.Count() > 0 {
-			if r, err = tasks.UpdateHere(ctx, in.GID, changes); err != nil {
-				return nil, WriteOutput{}, deskError(err)
-			}
-		}
-		if err := relations.Apply(ctx, in.GID, app.RelationEdit{}, fields); err != nil {
-			return nil, WriteOutput{}, deskError(err)
-		}
-		if changes.Count() == 0 {
-			return nil, s.localOnlyOutput(in.GID), nil
-		}
-		out := s.written(ctx, r, in.GID)
-		s.noteAssignedMe(&out, changes.Assignee)
-		return nil, out, nil
-	}
-	if changes.Count() == 0 {
+	if changes.Count() == 0 && len(fields) == 0 {
 		return nil, WriteOutput{}, i18n.Errorf(tErrTaskNothing)
 	}
-	r, err := tasks.UpdateHere(ctx, in.GID, changes)
+	r, err := tasks.Edit(ctx, relations, in.GID, app.TaskEdit{Update: changes, Fields: fields})
 	if err != nil {
 		return nil, WriteOutput{}, deskError(err)
 	}
@@ -782,11 +760,8 @@ func (s *Server) updateTask(ctx context.Context, _ *mcp.CallToolRequest, in Upda
 		}
 	}
 
-	r, err := tasks.UpdateHere(ctx, in.GID, changes)
+	r, err := tasks.Edit(ctx, relations, in.GID, app.TaskEdit{Update: changes, Relations: edit, Fields: fields})
 	if err != nil {
-		return nil, WriteOutput{}, err
-	}
-	if err := relations.Apply(ctx, in.GID, edit, fields); err != nil {
 		return nil, WriteOutput{}, err
 	}
 	out := s.written(ctx, r, in.GID)

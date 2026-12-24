@@ -141,6 +141,8 @@ func (a *WriteAllow) batchAllow(c app.BatchCheck) error {
 			kind = *c.Kind
 		}
 		return a.createAllowed(kind, c.Fields)
+	case app.BatchMoveTask, app.BatchSetParent, app.BatchAddComment: // allowed or not as a whole
+		return nil
 	}
-	return nil
+	return &WriteNotAllowedError{Tool: c.Op, Allow: a} // a kind nobody said how to check
 }

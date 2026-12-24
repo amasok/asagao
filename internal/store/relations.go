@@ -106,42 +106,40 @@ func relationTarget(op Op) string {
 	return ""
 }
 
-// queueRelation applies a follower/project change and queues it; doing the opposite of a
+// queueRelationTx applies a follower/project change and queues it; doing the opposite of a
 // pending change cancels it instead.
-func (s *Store) queueRelation(ctx context.Context, kind Kind, taskGID string, p any, now time.Time) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		op := Op{Kind: kind, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)}
-		if err := outbox.SetPayload(&op, p); err != nil {
-			return err
-		}
-		var exists int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM tasks WHERE gid = ?", taskGID).Scan(&exists); err != nil {
-			return err
-		}
-		if exists == 0 {
-			return fmt.Errorf("task %s: %w", taskGID, ErrNotFound)
-		}
-		if err := applyRelation(ctx, tx, op, false); err != nil {
-			return err
-		}
-		target := relationTarget(op)
-		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), opposite(kind), taskGID)
-		ops, err := opsWhere(ctx, tx, func(o Op) bool { return target != "" && relationTarget(o) == target }, where, args...)
-		if err != nil {
-			return err
-		}
-		n, err := deleteOps(ctx, tx, ops)
-		if err != nil {
-			return fmt.Errorf("cancel unsent %s: %w", opposite(kind), err)
-		}
-		if n > 0 {
-			return nil
-		}
-		if IsLocalGID(taskGID) && (kind == OpAddProject || kind == OpRemoveProject) {
-			return i18n.Errorf(tLocalProjects)
-		}
-		return saveOp(ctx, tx, &op)
-	})
+func queueRelationTx(ctx context.Context, tx *sql.Tx, kind Kind, taskGID string, p any, now time.Time) error {
+	op := Op{Kind: kind, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)}
+	if err := outbox.SetPayload(&op, p); err != nil {
+		return err
+	}
+	var exists int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM tasks WHERE gid = ?", taskGID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return fmt.Errorf("task %s: %w", taskGID, ErrNotFound)
+	}
+	if err := applyRelation(ctx, tx, op, false); err != nil {
+		return err
+	}
+	target := relationTarget(op)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), opposite(kind), taskGID)
+	ops, err := opsWhere(ctx, tx, func(o Op) bool { return target != "" && relationTarget(o) == target }, where, args...)
+	if err != nil {
+		return err
+	}
+	n, err := deleteOps(ctx, tx, ops)
+	if err != nil {
+		return fmt.Errorf("cancel unsent %s: %w", opposite(kind), err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if IsLocalGID(taskGID) && (kind == OpAddProject || kind == OpRemoveProject) {
+		return i18n.Errorf(tLocalProjects)
+	}
+	return saveOp(ctx, tx, &op)
 }
 
 // applyRelation writes (or, with undo, reverts) a follower/project change locally.
@@ -205,38 +203,48 @@ func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
 
 // SetFollowerLocal makes a user follow (or stop following) a task.
 func (s *Store) SetFollowerLocal(ctx context.Context, taskGID, userGID string, follow bool, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return setFollowerTx(ctx, tx, taskGID, userGID, follow, now) })
+}
+
+// setFollowerTx is SetFollowerLocal in tx.
+func setFollowerTx(ctx context.Context, tx *sql.Tx, taskGID, userGID string, follow bool, now time.Time) error {
 	var name string
-	if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", userGID), &name); err != nil {
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", userGID), &name); err != nil {
 		return err
 	}
 	kind := OpAddFollower
 	if !follow {
 		kind = OpRemoveFollower
 	}
-	return s.queueRelation(ctx, kind, taskGID, outbox.Follower{User: userGID, UserName: name}, now)
+	return queueRelationTx(ctx, tx, kind, taskGID, outbox.Follower{User: userGID, UserName: name}, now)
 }
 
 // SetProjectLocal adds a task to a project (into section, or the first section) or removes it.
 func (s *Store) SetProjectLocal(ctx context.Context, taskGID, projectGID, sectionGID string, add bool, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return setProjectTx(ctx, tx, taskGID, projectGID, sectionGID, add, now) })
+}
+
+// setProjectTx is SetProjectLocal in tx.
+func setProjectTx(ctx context.Context, tx *sql.Tx, taskGID, projectGID, sectionGID string, add bool, now time.Time) error {
 	var name string
-	if err := s.db.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", projectGID).Scan(&name); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", projectGID).Scan(&name); err != nil {
 		return notFound(err, "project "+projectGID)
 	}
 	kind := OpAddProject
 	if add {
 		if sectionGID == "" {
 			var err error
-			if sectionGID, err = s.FirstSection(ctx, projectGID); err != nil {
+			if sectionGID, err = firstSection(ctx, tx, projectGID); err != nil {
 				return err
 			}
 		}
 	} else {
 		kind = OpRemoveProject
-		if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", taskGID, projectGID), &sectionGID); err != nil {
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", taskGID, projectGID), &sectionGID); err != nil {
 			return err
 		}
 	}
-	return s.queueRelation(ctx, kind, taskGID, outbox.ProjectMembership{Project: projectGID, ProjectName: name, Section: &sectionGID}, now)
+	return queueRelationTx(ctx, tx, kind, taskGID, outbox.ProjectMembership{Project: projectGID, ProjectName: name, Section: &sectionGID}, now)
 }
 
 // TaskFollowers returns who follows a task.

@@ -22,7 +22,7 @@ import (
 
 // The values a person writes in the fields of an approval's entry, read as the type of the
 // field takes them (approval.TypeOf) and checked as the writes check them (openspec/
-// changes/outbox-core design-edit.md 4 章). A type added to approval.FieldType needs its
+// changes/archive/2026-12-25-outbox-core design-edit.md 4 章). A type added to approval.FieldType needs its
 // reader in valueReaders.
 
 // editInput is what a person wrote (value) in doc field field of entry op.

@@ -22,6 +22,12 @@ func init() {
 		_, err := tx.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, op.TaskGID)
 		return err
 	})
+	registerEditor(entryEditor{
+		keys:    sectionKeys,
+		check:   checkNameEntry,
+		refresh: refreshQueued(func(ctx context.Context, tx *sql.Tx, _ Op) error { return reapplySectionRenames(ctx, tx) }),
+		apply:   applySectionRename,
+	}, OpRenameSection)
 }
 
 // OpRenameSection renames a section (outbox.KindRenameSection).
@@ -80,18 +86,22 @@ func reapplySectionRenames(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	renames := map[string]string{}
 	for _, op := range ops {
-		if p, _ := outbox.BestEffortPayload[outbox.RenameSection](op); p.Name != "" {
-			renames[op.TaskGID] = p.Name
-		}
-	}
-	for gid, name := range renames {
-		if _, err := tx.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, gid); err != nil {
+		if err := applySectionRename(ctx, tx, op); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// applySectionRename shows the name rename_section entry op gives (none it does not read).
+func applySectionRename(ctx context.Context, tx *sql.Tx, op Op) error {
+	p, _ := outbox.BestEffortPayload[outbox.RenameSection](op)
+	if p.Name == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", p.Name, op.TaskGID)
+	return err
 }
 
 // SectionName returns a section's (local) name.

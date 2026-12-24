@@ -21,8 +21,7 @@ import (
 // FieldOptionStore is the part of the local cache that adding options needs.
 // *store.Store satisfies it.
 type FieldOptionStore interface {
-	AddEnumOptionLocal(ctx context.Context, fieldGID, name string, now time.Time) (gid string, created bool, err error)
-	SetCustomFieldLocal(ctx context.Context, taskGID, fieldGID string, value any, now time.Time) (string, error)
+	SetCustomFieldsLocal(ctx context.Context, taskGID string, writes []readmodel.FieldWrite, now time.Time) ([]string, error)
 	TaskWorkspace(ctx context.Context, taskGID string) (string, error)
 	DefaultWorkspace(ctx context.Context) (string, error)
 	PlanRefusedAt(ctx context.Context, feature, workspaceGID string) (time.Time, bool, error)
@@ -184,7 +183,7 @@ func (u *FieldOptions) SetWithNewOption(ctx context.Context, taskGID string, f r
 }
 
 // Set adds fv's new options to its field (in order) and sets field of task taskGID to its
-// value with them. It returns the value as text.
+// value with them, both or neither. It returns the value as text.
 func (u *FieldOptions) Set(ctx context.Context, taskGID string, fv FieldValue) (string, error) {
 	if isDesk(taskGID) { // its local value (段 3)
 		if len(fv.NewOptions) > 0 {
@@ -198,27 +197,12 @@ func (u *FieldOptions) Set(ctx context.Context, taskGID string, fv FieldValue) (
 	if err := requireConfirm(u.required); err != nil { // Issue #189
 		return "", err
 	}
-	return setFieldValue(ctx, u.Store, u.Clock(), taskGID, fv)
-}
-
-// setFieldValue is FieldOptions.Set with a store and a time.
-func setFieldValue(ctx context.Context, st FieldOptionStore, now time.Time, taskGID string, fv FieldValue) (string, error) {
-	value := fv.Value
-	for _, name := range fv.NewOptions {
-		gid, _, err := st.AddEnumOptionLocal(ctx, fv.Field.GID, name, now)
-		if err != nil {
-			return "", err
-		}
-		if fv.Field.Type == readmodel.CFEnum {
-			value = gid
-			continue
-		}
-		gids, _ := value.([]string)
-		if !slices.Contains(gids, gid) {
-			value = append(slices.Clone(gids), gid)
-		}
+	shown, err := u.Store.SetCustomFieldsLocal(ctx, taskGID,
+		[]readmodel.FieldWrite{{FieldGID: fv.Field.GID, Value: fv.Value, NewOptions: fv.NewOptions}}, u.Clock())
+	if err != nil {
+		return "", err
 	}
-	return st.SetCustomFieldLocal(ctx, taskGID, fv.Field.GID, value, now)
+	return shown[0], nil
 }
 
 // --- project settings ---
