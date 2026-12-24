@@ -724,6 +724,13 @@ func CheckSectionName(name string) error { return checkName(name) }
 // empty: whether it is too long.
 func CheckComment(md string) error { return checkLen(tCommentLong, md, MaxTextLen) }
 
+// CheckNameLen reports a name that is too long, and nothing else: an Asana task's, whose
+// other rules are Asana's (Issue #383).
+func CheckNameLen(name string) error { return checkLen(tNameLong, name, MaxNameLen) }
+
+// CheckNotesLen reports a description (Markdown) that is too long.
+func CheckNotesLen(md string) error { return checkNotes(md) }
+
 // The longest name (of a project, section or task) and text (notes, a comment) that can
 // be written, in characters (#115). Local-only writes are allowed without asking, so an
 // agent steered by what it read could otherwise fill the store and the backup files

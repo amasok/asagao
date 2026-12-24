@@ -1177,6 +1177,14 @@ func (c *batchCheck) comment(s *checkedStep) error {
 	if err := text("text", a.Text, desk.MaxTextLen); err != nil {
 		return err
 	}
+	// (with the footer it ends with, as Comments.Add counts it: nothing is written before)
+	line, err := c.b.Comments.agentFooter()
+	if err != nil {
+		return err
+	}
+	if err := checkFootedLen(a.Text, line); err != nil {
+		return err
+	}
 	if _, err := c.task("gid", a.GID, true); err != nil {
 		return err
 	}

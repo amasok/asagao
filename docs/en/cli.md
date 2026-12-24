@@ -153,6 +153,8 @@ For local tasks (`desk:…`), the `task show`, `complete`, `reopen`, `type`, `mo
 
 `--dry-run` works for local writes too. They cannot be seen as outbox differences, so they are shown in `planned` with kinds starting with `desk_`, as in `{"kind": "desk_create_task", "local_only": true, …}` ([Using asagao from AI agents](agents.md#--dry-run)).
 
+A task's name is up to 1,024 characters; descriptions and comments up to 65,000 (Asana tasks and local-only tasks alike, counted as the Markdown given). Over the limit, it is refused and nothing is written.
+
 ### Appending and confirm tokens (task field)
 
 ```

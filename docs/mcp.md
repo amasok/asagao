@@ -183,6 +183,8 @@ tools = ["core", "view"]
 | `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
 | `save_view` / `rename_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 名前の変更 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`・`where`（`"all"`（既定。Asana とローカルの両方）・`"local"`・`"asana"`）・`columns`（TUI の行に出す項目を出す順に。`"assignee"`・`"due"`・`"tags"`・`"field:<名前か gid>"`、何も出さないなら `["none"]`。無いか `[]` ならプロジェクトの設定に従う）。タグ・項目・人・列のフィールドの名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`project` はローカルのプロジェクト（`desk:…` か名前。両方に当たる名前は Asana のほう）も受け、そのビューは `mode`・`status`・`columns` の `"due"`・`"none"` だけ（`where: "local"` は受けて書かない。[ローカルのプロジェクトのビュー](features.md#ローカルのプロジェクトのビュー)） |
 
+長さには上限があります。タスクの名前は 1,024 文字、説明とコメントは 65,000 文字までです（マークダウンのまま数え、コメントは末尾に付ける 1 行も入れて数えます。`write_batch`・ローカルのタスクと同じ）。超えると「説明が長すぎます（65000 文字まで、70000 文字あります）」のように断り、何も書きません。Asana にもともとある長い名前や説明は、そのまま残せます（ほかの項目だけを変えられます）。
+
 ### 削除の `dry_run`
 
 `delete_tag`・`delete_section`・`delete_time_entry`・`delete_attachment` は、`delete_task` と同じく `dry_run: true` を取ります。何も消さず、消える対象と `note` を返します。流れは「`dry_run: true` で呼ぶ → 返った対象を利用者に見せる → 同意したら `dry_run` なしで同じ引数で呼ぶ」です。

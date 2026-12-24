@@ -84,11 +84,11 @@ func TestAgentFooterAdded(t *testing.T) {
 }
 
 // Many copies of the line at the end are taken out in linear time: an agent cannot make
-// a write spin for a long time (the path without a token has no length limit).
+// a write spin for a long time (as many as the longest comment holds, Issue #383).
 func TestAgentFooterManyLinesFast(t *testing.T) {
 	e := footerEnv(t, "🤖 {by}")
 	const line = "🤖 mcp:claude-code"
-	md := "本文\n" + strings.Repeat(line+"\n", 30000)
+	md := "本文\n" + strings.Repeat(line+"\n", 3500)
 	start := time.Now()
 	_, err := e.comments().Add(e.ctx, "t1", md)
 	e.must(err)

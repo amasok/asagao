@@ -153,6 +153,8 @@ asagao search 手順 --where local
 
 `--dry-run` はローカルの書き込みでも使えます。outbox の差では見えないので、`planned` に `{"kind": "desk_create_task", "local_only": true, …}` のように `desk_` で始まる種類で出します（[AI エージェントから使う](agents.md#--dry-run)）。
 
+タスクの名前は 1,024 文字、説明とコメントは 65,000 文字までです（Asana のタスクもローカルのタスクも同じ。マークダウンのまま数えます）。超えると断り、何も書きません。
+
 ### 追記と確認札（task field）
 
 ```
