@@ -205,6 +205,38 @@ func choosersOpened() []struct {
 			h.t.Fatalf("%d tasks that day", n)
 		}
 	}
+	// the chooser of フィールドを編集 for the marked tasks, and value chosen in it
+	editing := func(h *harness, value string, marked ...string) {
+		h.markRows(marked...)
+		h.byName("edit_fields")
+		h.chooseValue(value)
+	}
+	tagged := func(h *harness, name string) int {
+		return slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return it.label == name })
+	}
+	followedStore := func(t *testing.T) *store.Store {
+		st := chooserStore(t)
+		if err := st.UpsertTasks(context.Background(), []asana.Task{{GID: "t1", Name: "ソファを買う", Followers: []asana.Ref{{GID: "u2", Name: "Partner"}},
+			Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	grouped := func(by string, open func(h *harness)) opener {
+		return func(t *testing.T, l i18n.Lang) chooserRun { return inDesk(nestedHarness(t, by), l, open) }
+	}
+	items := func(open func(h *harness)) opener {
+		return func(t *testing.T, l i18n.Lang) chooserRun {
+			h, _, _ := newGitHubHarnessWith(t, 140, 50, true)
+			h.openGitHubProject("amasok/1")
+			return inDesk(h, l, open)
+		}
+	}
+	options := []readmodel.FieldOption{{FieldGID: "cf", FieldName: "作業ステータス", Option: "未着手", Tasks: 1},
+		{FieldGID: "cf", FieldName: "作業ステータス", Option: "進行中", Tasks: 2}, {FieldGID: "f2", FieldName: "優先度", Option: "高", Tasks: 1}}
+	narrowed := func(h *harness) {
+		h.m.list.fieldFilters = []fieldFilter{{field: "f2", fieldName: "優先度", value: "高"}, {field: "cf", fieldName: "作業ステータス", value: "進行中"}}
+	}
 	return []struct {
 		name string
 		open func(t *testing.T, l i18n.Lang) chooserRun
@@ -394,6 +426,141 @@ func choosersOpened() []struct {
 		{"a project template", online(func(h *harness) { h.run(h.m.startProjectFromTemplate()) })},
 		{"a saved search", on(func(h *harness) { h.savedSearches() })},
 		{"a saved search, one shown", on(func(h *harness) { h.savedSearches(); h.pickLabel("今週"); h.savedSearches() })},
+		{"the fields of a task", over(bulkFieldStore, func(h *harness) { h.byName("edit_fields") })},
+		{"the fields of the marked", over(bulkFieldStore, func(h *harness) { h.markRows("t1", "t2"); h.byName("edit_fields") })},
+		{"completed or not", on(func(h *harness) { h.m.showDonePicker(h.detailOf("t1").TaskSummary, nil) })},
+		{"completed or not, for the marked", over(bulkFieldStore, func(h *harness) { editing(h, editDone, "t1", "t2") })},
+		{"a start date for the marked", over(bulkFieldStore, func(h *harness) { editing(h, editStart, "t1", "t2") })},
+		{"a tag for the marked", on(func(h *harness) { editing(h, editTags, "t1", "t2") })},
+		{"add or take off a tag", on(func(h *harness) { editing(h, editTags, "t1", "t2"); chooseItem(h.m, tagged(h, "買い物")) })},
+		{"a follower for the marked", over(followedStore, func(h *harness) { h.markRows("t1", "t2"); h.run(h.m.bulkFollowers()) })},
+		{"add or take off a follower", over(followedStore, func(h *harness) {
+			h.markRows("t1", "t2")
+			h.run(h.m.bulkFollowers())
+			chooseItem(h.m, tagged(h, "Partner"))
+		})},
+		{"the value of a field for the marked", over(bulkFieldStore, func(h *harness) { editing(h, editField+"cf", "t1", "t2") })},
+		{"the values of a field for the marked", over(bulkFieldStore, func(h *harness) { editing(h, editField+"lb", "t1", "t2") })},
+		{"the values of a field for the marked, two put on", over(bulkFieldStore, func(h *harness) {
+			editing(h, editField+"lb", "t1", "t2")
+			chooseItem(h.m, 2)
+			chooseItem(h.m, 0)
+		})},
+		{"delete the marked?", on(func(h *harness) { h.markRows("t1", "t4"); h.key("d") })},
+		{"delete marked local tasks?", notes(func(h *harness, memo string) {
+			h.markRows(h.taskGIDNamed("仕様を確かめる"), memo)
+			h.key("d")
+		})},
+		{"the group to move to", grouped("field:cf", func(h *harness) { h.m.selectInList("t1"); h.key("m", "m") })},
+		{"the group to move the marked to", grouped("field:cf", func(h *harness) { h.markRows("t1", "t2"); h.key("m", "m") })},
+		{"the axis to move along", grouped("assignee,field:cf", func(h *harness) { h.m.selectInList("t1"); h.key("m", "m") })},
+		{"the axis to move the marked along", grouped("assignee,field:cf", func(h *harness) { h.markRows("t1", "t2"); h.key("m", "m") })},
+		{"the group to move an item of GitHub to", items(func(h *harness) { h.m.selectInList("gh:PVTI_1"); h.key("m", "m") })},
+		{"the group to move marked items of GitHub to", items(func(h *harness) { h.markRows("gh:PVTI_1", "gh:PVTI_4"); h.key("m", "m") })},
+		{"the fields of an item of GitHub", items(func(h *harness) { h.m.selectInList("gh:PVTI_1"); h.byName("edit_fields") })},
+		{"the fields of marked items of GitHub", items(func(h *harness) { h.markRows("gh:PVTI_1", "gh:PVTI_4"); h.byName("edit_fields") })},
+		{"the status of an item of GitHub", items(func(h *harness) { h.m.selectInList("gh:PVTI_1"); h.byName("edit_fields"); chooseItem(h.m, 0) })},
+		{"the iteration of marked items of GitHub", items(func(h *harness) {
+			h.markRows("gh:PVTI_1", "gh:PVTI_4")
+			h.byName("edit_fields")
+			chooseItem(h.m, 1)
+		})},
+		{"the tags of a task", on(func(h *harness) { h.run(h.m.openTagEditor()) })},
+		{"the tags of a task, from the window of s", on(func(h *harness) { h.key("s"); h.run(h.m.openTagEditor()) })},
+		{"the followers of a task", over(followedStore, func(h *harness) { h.run(h.m.openFollowers()) })},
+		{"the projects of a task", over(func(t *testing.T) *store.Store {
+			st := chooserStore(t)
+			if err := st.UpsertProjects(context.Background(), "w1", []asana.Project{{GID: "p1", Name: "新居プロジェクト", Members: []asana.Ref{{GID: "me"}}},
+				{GID: "p2", Name: "旅行", Members: []asana.Ref{{GID: "me"}}}}, "me"); err != nil {
+				t.Fatal(err)
+			}
+			return st
+		}, func(h *harness) { h.run(h.m.openProjects()) })},
+		{"the members of a project", online(func(h *harness) { h.run(h.m.openMembers()) })},
+		{"the fields of a project", on(func(h *harness) { h.run(h.m.loadProjectFields("p1")) })},
+		{"the values of a field", over(bulkFieldStore, func(h *harness) { h.m.showFieldPicker(h.detailOf("t1").TaskSummary, h.field("lb")) })},
+		{"the values of a field, or a new one", func(t *testing.T, l i18n.Lang) chooserRun {
+			h, _ := setupFieldHarness(t, store.CFMultiEnum)
+			h.m.lang = l
+			h.m.showFieldPicker(h.detailOf("t1").TaskSummary, h.field("cf"))
+			return chooserRun{harness: h}
+		}},
+		{"the tags to narrow by", on(func(h *harness) { h.run(h.m.openTagPicker()) })},
+		{"the tags to narrow by, two put on", on(func(h *harness) { tag(h); h.run(h.m.openTagPicker()) })},
+		{"the values to narrow by", over(groupingStore, func(h *harness) { narrowed(h); h.m.showFieldFilterPickerOf(options, "") })},
+		{"the values of one field to narrow by", over(groupingStore, func(h *harness) { narrowed(h); h.m.showFieldFilterPickerOf(options[:2], "cf") })},
+		{"the people to narrow by", on(func(h *harness) { h.run(h.m.openAssigneeFilterPicker()) })},
+		{"the people to narrow by, one put on", on(func(h *harness) {
+			h.m.list.assigneeFilters = []namedGID{{gid: "u2", name: "Partner"}}
+			h.run(h.m.openAssigneeFilterPicker())
+		})},
+		{"what cards show", over(cardFieldStore, func(h *harness) { h.key("v", "v"); h.key("v", "p") })},
+		{"what cards show, chosen, a width set", over(cardFieldStore, func(h *harness) {
+			h.key("v", "v")
+			h.m.board.colW = 30
+			h.key("v", "p")
+			h.cursorToCardField("due")
+			h.key("enter")
+		})},
+		{"what cards show, in a view", func(t *testing.T, l i18n.Lang) chooserRun {
+			h := viewsHarness(t, viewsStore(t), viewsFile(t, readmodel.SavedView{Project: "1001", Name: "全部", Status: "all"}))
+			return inDesk(h, l, func(h *harness) { h.key("1"); h.key("v", "p") })
+		}},
+		{"what cards show, in a view of its own", func(t *testing.T, l i18n.Lang) chooserRun {
+			h := viewsHarness(t, viewsStore(t), viewsFile(t, readmodel.SavedView{Project: "1001", Name: "全部", Status: "all"}))
+			return inDesk(h, l, func(h *harness) {
+				h.key("1")
+				h.key("v", "p")
+				h.cursorToCardField(cardFieldsOwnView)
+				h.key("enter")
+			})
+		}},
+	}
+}
+
+// keepOpen are the choosers that stay open when something is chosen, to choose more: space
+// chooses there too.
+var keepOpen = []string{
+	"the values of a field for the marked", "the values of a field for the marked, two put on",
+	"the tags of a task", "the tags of a task, from the window of s", "the followers of a task", "the projects of a task",
+	"the members of a project", "the fields of a project", "the values of a field", "the values of a field, or a new one",
+	"the tags to narrow by", "the tags to narrow by, two put on", "the values to narrow by", "the values of one field to narrow by",
+	"the people to narrow by", "the people to narrow by, one put on",
+	"what cards show", "what cards show, chosen, a width set", "what cards show, in a view", "what cards show, in a view of its own",
+}
+
+// Space chooses what enter does where the chooser stays open, and does nothing elsewhere.
+func TestSpaceChoosesWhereTheChooserStays(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{}
+	for _, c := range choosersOpened() {
+		known[c.name] = true
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			enter, space := c.open(t, i18n.Ja), c.open(t, i18n.Ja)
+			last := func(r chooserRun) { r.m.picker.cursor = nextChoosable(r.m.picker.items, len(r.m.picker.items)-1, -1) }
+			last(enter)
+			last(space)
+			if space.m.picker.copying { // (with keys of its own: copy.go)
+				return
+			}
+			space.m.status = ""
+			before, open := space.after(), space.m.picker
+			enter.key("enter")
+			space.space()
+			if slices.Contains(keepOpen, c.name) {
+				if got, want := space.after(), enter.after(); got != want {
+					t.Errorf("space does\n%s\nenter\n%s", got, want)
+				}
+			} else if got := space.after(); got != before || space.m.picker != open {
+				t.Errorf("space does\n%s\nbefore\n%s", got, before)
+			}
+		})
+	}
+	for _, name := range keepOpen {
+		if !known[name] {
+			t.Errorf("no chooser is %q", name)
+		}
 	}
 }
 
@@ -448,6 +615,19 @@ func (r chooserRun) after() string {
 		if p.dueTask.GID != "" || p.fieldTask.GID != "" || p.bulkDue != nil {
 			say("typed for", "%q %q field %q marked %q", hideMade(p.dueTask.GID), hideMade(p.fieldTask.GID), p.fieldEdit.GID, shownGIDs(p.bulkDue))
 		}
+		if marked := slices.Concat(p.bulkStart, p.bulkField, p.ghItems); marked != nil {
+			say("typed for these", "%q field %q %q bulk %v skipped %d", shownGIDs(marked), p.fieldEdit.GID, p.ghField.ID, p.ghBulk, p.ghSkipped)
+		}
+		if p.tagTask.GID != "" {
+			say("tag typed for", "%q", p.tagTask.GID)
+		}
+	}
+	if n := m.list; len(n.fieldFilters)+len(n.assigneeFilters) > 0 || n.tagsAll {
+		say("narrowed", "fields %+v people %+v all the tags %v", n.fieldFilters, n.assigneeFilters, n.tagsAll)
+	}
+	if m.boardActive() || len(m.cardFieldsLocal)+len(m.list.viewCols) > 0 {
+		_, own := m.viewItems()
+		say("cards", "%q width %d, the project's %v, the view's own %v", m.shownItems(), m.board.colW, m.cardFields.items != nil, own)
 	}
 	if p := m.bulkAsk; p != nil {
 		say("asked", "%q for %q of %q", p.title, shownGIDs(p.tasks), shownGIDs(p.all))
@@ -567,14 +747,14 @@ func TestPickerSnapshot(t *testing.T) {
 					}
 					n = len(r.m.picker.items)
 					for _, it := range r.m.picker.items {
-						if it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
+						if r.m.picker.kind == pickActs && it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
 							t.Errorf("choosing %q does nothing", it.label)
 						}
 					}
 					fmt.Fprintf(&out, "== %s (%v)\n%s", c.name, l, r.look())
 				}
 				for at := range n {
-					if at > 2 && at < n-1 && n > 8 { // (the colors: all alike)
+					if at > 2 && at < n-1 && n > 8 && !strings.HasPrefix(c.name, "the fields") { // (the colors: all alike)
 						continue
 					}
 					r := c.open(t, i18n.Ja)
