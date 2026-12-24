@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/amasok/asagao/internal/audit"
@@ -296,7 +297,11 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if err != nil {
 			return err
 		}
-		if err := undoApprovalOpsTx(ctx, tx, ops); err != nil {
+		kept, err := keptOfTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := undoApprovalOpsTx(ctx, tx, ops, kept); err != nil {
 			return err
 		}
 		if err := mustMoveApprovalTx(ctx, tx, id, approval.EventDiscard, approvalCols{finishedAt: new(formatTime(now))}); err != nil {
@@ -310,8 +315,9 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 // others undone as the user's discard of an entry undoes it: the cache goes back), gives
 // the entries of other approvals queued later on the same fields their base
 // (rebaseLaterTx) and applies again what is left queued for the same tasks. It is what
-// discarding an approval and taking a batch back (AbandonApproval) share.
-func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
+// discarding an approval and taking a batch back (AbandonApproval) share. kept is what is
+// kept of the entries, by seq (approval.Edits.Kept): shown again as each is undone.
+func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op, kept map[string]map[string]any) error {
 	// the last first: what a later entry did is undone before what an earlier one did
 	slices.SortStableFunc(ops, func(a, b Op) int { return b.ApprovalSeq - a.ApprovalSeq })
 	var tasks []string
@@ -331,6 +337,9 @@ func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		}
 		op.State = OpPending // undone as an entry not sent
 		if err := discardOpTx(ctx, tx, op); err != nil {
+			return err
+		}
+		if err := showKeptTx(ctx, tx, *op, kept[strconv.Itoa(op.ApprovalSeq)], true); err != nil {
 			return err
 		}
 	}

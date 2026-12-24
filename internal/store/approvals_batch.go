@@ -194,7 +194,7 @@ func abandonApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time
 		_, err := tx.ExecContext(ctx, "UPDATE approvals SET building = ? WHERE id = ?", approval.BuildFailed, id)
 		return outside, err
 	}
-	if err := undoApprovalOpsTx(ctx, tx, ops); err != nil {
+	if err := undoApprovalOpsTx(ctx, tx, ops, nil); err != nil {
 		return nil, err
 	}
 	return nil, mustMoveApprovalTx(ctx, tx, id, approval.EventAbandon, approvalCols{building: new(approval.BuildDone), finishedAt: new(formatTime(now))})

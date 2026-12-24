@@ -25,6 +25,10 @@ type Edits struct {
 	// AddedRows are the entries a person added (by seq; design-fields.md 6.3): no agent
 	// wrote them. One taken out is dropped from here, not kept in Excluded.
 	AddedRows []int `json:"added_rows,omitempty"`
+	// Kept is, by seq, what the store's cache showed that the entry (its payload and base)
+	// does not hold, to show it again (Issue #407). It is for the local display only: it is
+	// neither sent nor in the fingerprint.
+	Kept map[string]map[string]any `json:"kept,omitempty"`
 	// History is who changed it and when (up to MaxEditHistory, the oldest dropped).
 	History []EditStep `json:"history,omitempty"`
 }
@@ -116,6 +120,8 @@ type ExcludedEntry struct {
 	CreatedAt  string         `json:"created_at,omitempty"`
 	// Edit is what a person had changed of it (put back with it).
 	Edit EntryEdit `json:"edit,omitzero"`
+	// Kept is what the cache showed that the entry does not hold (Edits.Kept).
+	Kept map[string]any `json:"kept,omitempty"`
 }
 
 // EditStep is one change by a person (ApprovedBy's value) at At, of the entries Seqs:

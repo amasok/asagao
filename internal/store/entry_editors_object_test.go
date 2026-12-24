@@ -15,8 +15,8 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The entries of things that are not tasks, and GitHub's (Issue #387 段 4c, openspec/
-// changes/outbox-core design-edit.md 2 章): what each changes as entries are compared, what
+// The entries of things that are not tasks, and GitHub's (Issue #387 段 4c, openspec
+// outbox-core design-edit.md 2 章): what each changes as entries are compared, what
 // is refused with which words, and what is under a later change.
 
 // What every kind of entry changes, as those stacked on it are compared: of a kind that is

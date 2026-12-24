@@ -982,7 +982,7 @@ asagao は、キャッシュにある Asana のタスクを、上げていない
 - **THEN** 参照のセクションが変わり、outbox は増えない
 
 ### Requirement: 参照の行での編集は元の Asana のタスクに効く
-参照の行での、セクションを移す・外す以外の操作 (完了・期日・名前・説明・担当者・タグ・フィールド・コメントなど) は、元の Asana のタスクへの今の書き込みと同じ道 (outbox・承認・`--allow-write`・`--pull-only`) を通らなければならない (MUST)。MCP の `update_task` で `add_local_projects`・`remove_local_projects` をほかの項目と一緒に受けたときは、全部を確かめてどれかが誤っていれば何も変えず、参照は承認に積まずにすぐ書き、ほかの項目は今の道を通す。
+参照の行での、セクションを移す・外す以外の操作 (完了・期日・名前・説明・担当者・タグ・フィールド・コメントなど) は、元の Asana のタスクへの今の書き込みと同じ道 (outbox・承認・`--allow-write`・`--pull-only`) を通らなければならない (MUST)。MCP の `update_task` で `add_local_projects`・`remove_local_projects` をほかの項目と一緒に受けたときは、全部を確かめてどれかが誤っていれば何も変えず、ほかの項目は今の道を通し、それが断られなければ、参照は承認に積まずにその場で書く。
 根拠: Issue #313 (design.md 3.2・5 章)
 
 #### Scenario: 参照の行で完了にする

@@ -281,6 +281,18 @@ func (d *Desk) EditLinks(ctx context.Context, e LinkEdit) ([]readmodel.DeskLinkR
 	return d.Store.DeskEditLinks(ctx, e.Task, e.Adds, e.Removes, d.By, d.Clock())
 }
 
+// CheckLinkEdit reports what the store would refuse of e (a limit, a project sent since),
+// writing nothing: for a caller that writes something else before EditLinks.
+func (d *Desk) CheckLinkEdit(ctx context.Context, e LinkEdit) error {
+	if e.Empty() {
+		return nil
+	}
+	if err := d.ready(); err != nil {
+		return err
+	}
+	return d.Store.DeskCheckEditLinks(ctx, e.Task, e.Adds, e.Removes, d.By, d.Clock())
+}
+
 // LinkedProjects are the local projects Asana task g is listed in (design.md 3.3).
 func (d *Desk) LinkedProjects(ctx context.Context, g string) ([]readmodel.LocalProjectRef, error) {
 	if d == nil || d.Store == nil {

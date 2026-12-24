@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -37,8 +38,38 @@ func init() {
 	e = entryEditor{keys: keyOf("project:", "project"), check: checkMembershipEntry, refresh: refreshByUndo}
 	e.apply = link.adding(write)
 	registerEditor(e, OpAddProject)
-	e.apply = link.removing(write)
+	e.apply, e.keeper = link.removing(write), &keeper{read: readLeftPlace, show: showLeftPlace}
 	registerEditor(e, OpRemoveProject)
+}
+
+// readLeftPlace is the section and the place in it of the task in the project entry op
+// takes it out of.
+func readLeftPlace(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any) error {
+	var section string
+	var position sql.NullInt64
+	err := tx.QueryRowContext(ctx, "SELECT section_gid, position FROM task_memberships WHERE task_gid = ? AND project_gid = ?",
+		op.TaskGID, outbox.FieldStr(op, "project")).Scan(&section, &position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	kept["section"], kept["position"] = section, positionValue(position)
+	return nil
+}
+
+// showLeftPlace puts the task back where it was in the project (readLeftPlace), unless it
+// is in another section, or has a place, there by now, or the section is gone.
+func showLeftPlace(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error {
+	if !undone {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE task_memberships SET section_gid = ?1, position = ?2
+		WHERE task_gid = ?3 AND project_gid = ?4 AND section_gid IN (?1, '') AND position IS NULL
+			AND (?1 = '' OR EXISTS (SELECT 1 FROM sections WHERE gid = ?1))`,
+		kept["section"], kept["position"], op.TaskGID, outbox.FieldStr(op, "project"))
+	return err
 }
 
 // checkFollowerEntry is the check of a follower's entries: the person.
@@ -66,13 +97,29 @@ func checkMembershipEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k stri
 		}
 		c.names["project_name"] = name
 		if c.op.Kind == OpRemoveProject {
-			return checkMemberTx(ctx, tx, c.op, v)
+			if err := checkMemberTx(ctx, tx, c.op, v); err != nil {
+				return err
+			}
+			c.names["section"], err = leftSectionTx(ctx, tx, c.op.TaskGID, v)
+			return err
 		}
 	case "section":
 		_, err := checkSectionTx(ctx, tx, c.a, outbox.FieldStr(*c.next, "project"), v)
 		return err
 	}
 	return nil
+}
+
+// leftSectionTx is the section task g is in in project p, which an entry that takes it out
+// holds to give it back (setProjectTx; it is not sent). One not in Asana yet is left out:
+// the entry would wait for what makes it, or be dropped with it (forgetLocalSection).
+func leftSectionTx(ctx context.Context, tx *sql.Tx, g, p string) (string, error) {
+	var s string
+	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", g, p), &s)
+	if err != nil || IsLocalGID(s) {
+		return "", err
+	}
+	return s, nil
 }
 
 // Followers, extra projects, duplicates and uploads. Like the other local edits they are

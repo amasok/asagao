@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/settings"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 var testTS = time.Date(2026, 12, 7, 10, 15, 3, 120_000_000, time.FixedZone("JST", 9*3600))
@@ -217,7 +218,8 @@ func TestHideIsNotShownWhenShrinking(t *testing.T) {
 }
 
 func TestControlCharactersEscaped(t *testing.T) {
-	chars := []rune{0x1b, 0x07, 0x00, '\n', '\r', '\t', 0x7f, 0x80, 0x9b, 0x9f, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069, 0x2028, 0x2029, 0xfeff}
+	chars := []rune{0x1b, 0x07, 0x00, '\n', '\r', '\t', 0x7f, 0x80, 0x9b, 0x9f, 0x061c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069, 0x2028, 0x2029, 0xfeff,
+		0xe0000, 0xe0041, 0xe007f}
 	for _, r := range chars {
 		s := "a" + string(r) + "b"
 		m, b := encodeMap(t, Record{Event: EventQueued, By: s, Target: &Target{Name: s}, Changes: []Field{Changed("notes", s, s)},
@@ -228,6 +230,17 @@ func TestControlCharactersEscaped(t *testing.T) {
 		if m["by"] != s {
 			t.Errorf("U+%04X does not read back: %q", r, m["by"])
 		}
+	}
+	// what termsafe takes off the screen is not in the line as it is either
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if utf8.ValidRune(r) && r >= 0x20 && !termsafe.Safe(string(r)) && !needsEscape(r) {
+			t.Errorf("U+%04X is not escaped", r)
+		}
+	}
+	// the size reckoned holds for the ones of two \uXXXX too
+	tags := strings.Repeat(string(rune(0xe0041)), 1000)
+	if j, _ := json.Marshal(tags); stringSize(tags) != len(escapeLine(j)) {
+		t.Errorf("size %d, written %d", stringSize(tags), len(escapeLine(j)))
 	}
 	// invalid UTF-8 becomes U+FFFD
 	_, b := encodeMap(t, Record{Event: EventQueued, By: "a\xffb"}, "")
