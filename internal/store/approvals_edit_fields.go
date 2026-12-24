@@ -721,8 +721,9 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 	switch was, is := setsStatus(op), setsStatus(*next); {
 	case is && !was:
 		// (keptSeenAt is set once next is shown)
-		if kept[keptCompleted] = cur["completed"]; op.Base["completed"] != nil {
-			kept[keptCompleted] = op.Base["completed"]
+		kept[keptCompleted] = cur["completed"]
+		if v, ok := op.Base["completed"]; ok {
+			kept[keptCompleted] = v
 		}
 	case was && !is:
 		// (the agent's own status: its base holds it, outbox.Fold)
