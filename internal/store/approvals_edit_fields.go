@@ -271,58 +271,39 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 				continue
 			}
 		}
+		if e, ok := entryEditors[op.Kind]; ok {
+			if err := e.check(ctx, tx, &entryCheck{a: a, ws: ws, op: op, next: next, names: names}, k); err != nil {
+				return err
+			}
+			continue
+		}
 		switch k {
-		case "assignee", "user":
-			if s == "" && k == "assignee" {
-				continue
-			}
-			name, err := checkPersonTx(ctx, tx, ws, s)
-			if err != nil {
-				return err
-			}
-			if k == "user" {
-				names["user_name"] = name
-			}
-		case "project":
-			name, err := checkProjectTx(ctx, tx, ws, s)
-			if err != nil {
-				return err
-			}
-			if op.Kind != OpCreateTask && op.Kind != OpMoveTask {
-				names["project_name"] = name
-			}
-			if op.Kind == OpMoveTask || op.Kind == OpRemoveProject {
-				var n int
-				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_memberships WHERE task_gid = ? AND project_gid = ?", op.TaskGID, s).Scan(&n); err != nil {
-					return err
-				}
-				// a move's or a removal's project is one the task is in (before op: its own
-				// is undone first, so the one it had counts)
-				if n == 0 && outbox.FieldStr(op, "project") != s {
-					return editErr(tEditNotMember, s)
-				}
-			}
-		case "section":
+		case "assignee":
 			if s == "" {
 				continue
 			}
-			proj, name, err := sectionOfTx(ctx, tx, s)
-			if err != nil {
+			if _, err := checkPersonTx(ctx, tx, ws, s); err != nil {
 				return err
 			}
-			if proj == "" || proj != payloadStr(p, "project") {
-				return editErr(tEditNoSection, s)
+		case "project":
+			if _, err := checkProjectTx(ctx, tx, ws, s); err != nil {
+				return err
 			}
-			if gid.IsLocal(s) {
-				if err := localOfOthersTx(ctx, tx, a, s); err != nil {
+			if op.Kind == OpMoveTask {
+				if err := checkMemberTx(ctx, tx, op, s); err != nil {
 					return err
 				}
 			}
-			if op.Kind == OpMoveTask {
+		case "section":
+			name, err := checkSectionTx(ctx, tx, a, payloadStr(p, "project"), s)
+			if err != nil {
+				return err
+			}
+			if s != "" && op.Kind == OpMoveTask {
 				names["section_name"] = name
 			}
-		case "parent", "dependency", "insert_before", "insert_after":
-			if s == "" && k != "dependency" {
+		case "parent", "insert_before", "insert_after":
+			if s == "" {
 				continue
 			}
 			name, err := checkTaskRefTx(ctx, tx, a, ws, op.TaskGID, s)
@@ -341,26 +322,11 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 					return editErr(tEditCycle)
 				}
 				set("parent_name", name)
-			case "dependency":
-				var n int
-				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_dependencies WHERE task_gid = ? AND dependency_gid = ?", s, op.TaskGID).Scan(&n); err != nil {
-					return err
-				}
-				if n > 0 {
-					return editErr(tEditDepCycle)
-				}
-				names["dependency_name"] = name
 			default:
 				if err := checkSiblingTx(ctx, tx, *next, s); err != nil {
 					return err
 				}
 			}
-		case "tag":
-			name, err := checkTagTx(ctx, tx, a, ws, s)
-			if err != nil {
-				return err
-			}
-			names["tag_name"] = name
 		case "resource_subtype":
 			if !slices.Contains(task.Subtypes, s) && !(s == task.SubtypeCustom && payloadStr(p, "custom_type") != "") {
 				return editErr(tEditBadChoice, k, s)
@@ -403,6 +369,40 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 		return err
 	}
 	return reselectTx(ctx, tx, op, *next, touched)
+}
+
+// checkMemberTx checks that the task of entry op is in project p (before op: its own is
+// undone first, so the project it had counts).
+func checkMemberTx(ctx context.Context, tx *sql.Tx, op Op, p string) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_memberships WHERE task_gid = ? AND project_gid = ?", op.TaskGID, p).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 && outbox.FieldStr(op, "project") != p {
+		return editErr(tEditNotMember, p)
+	}
+	return nil
+}
+
+// checkSectionTx checks that s ("" is none) is a section of project, and when local not
+// one another approval makes, and gives its name.
+func checkSectionTx(ctx context.Context, tx *sql.Tx, a editedApproval, project, s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	proj, name, err := sectionOfTx(ctx, tx, s)
+	if err != nil {
+		return "", err
+	}
+	if proj == "" || proj != project {
+		return "", editErr(tEditNoSection, s)
+	}
+	if gid.IsLocal(s) {
+		if err := localOfOthersTx(ctx, tx, a, s); err != nil {
+			return "", err
+		}
+	}
+	return name, nil
 }
 
 // localOfOthersTx refuses local gid g when another approval's unsent entry makes it.
@@ -624,23 +624,14 @@ func reselectTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) 
 // a create's fields, and a tag, a follower, a project's membership, a dependency or the
 // parent of a task.
 func entryKeys(op Op) []string {
-	one := func(prefix, k string) []string {
-		if s := outbox.FieldStr(op, k); s != "" {
-			return []string{prefix + s}
-		}
-		return nil
+	if e, ok := entryEditors[op.Kind]; ok {
+		return e.keys(op)
 	}
 	switch op.Kind {
 	case OpCreateTask:
 		return slices.Sorted(maps.Keys(outbox.PayloadFields(op)))
-	case OpAddTag, OpRemoveTag:
-		return one("tag:", "tag")
-	case OpAddFollower, OpRemoveFollower:
-		return one("follower:", "user")
-	case OpAddProject, OpRemoveProject, OpMoveTask:
-		return one("project:", "project")
-	case OpAddDependency, OpRemoveDependency:
-		return one("dependency:", "dependency")
+	case OpMoveTask: // (as a project's membership)
+		return keyOf("project:", "project")(op)
 	case OpSetParent:
 		return []string{"parent"}
 	}
@@ -650,62 +641,13 @@ func entryKeys(op Op) []string {
 	return fieldKeys(op)
 }
 
-// presentTx reports whether the relation entry op adds or removes is in the cache now.
-func presentTx(ctx context.Context, tx *sql.Tx, op Op) (bool, string, error) {
-	var q, what string
-	var arg string
-	switch op.Kind {
-	case OpAddTag, OpRemoveTag:
-		q, arg = "SELECT count(*) FROM task_tags WHERE task_gid = ? AND tag_gid = ?", outbox.FieldStr(op, "tag")
-		what = outbox.FieldStr(op, "tag_name")
-	case OpAddFollower, OpRemoveFollower:
-		q, arg = "SELECT count(*) FROM task_followers WHERE task_gid = ? AND user_gid = ?", outbox.FieldStr(op, "user")
-		what = outbox.FieldStr(op, "user_name")
-	case OpAddProject, OpRemoveProject:
-		q, arg = "SELECT count(*) FROM task_memberships WHERE task_gid = ? AND project_gid = ?", outbox.FieldStr(op, "project")
-		what = outbox.FieldStr(op, "project_name")
-	case OpAddDependency, OpRemoveDependency:
-		q, arg = "SELECT count(*) FROM task_dependencies WHERE task_gid = ? AND dependency_gid = ?", outbox.FieldStr(op, "dependency")
-		what = outbox.FieldStr(op, "dependency_name")
-	default:
-		return false, "", nil
-	}
-	if what == "" {
-		what = arg
-	}
-	var n int
-	err := tx.QueryRowContext(ctx, q, op.TaskGID, arg).Scan(&n)
-	return n > 0, what, err
-}
-
-// applyEntryTx shows in the cache what entry op does (as when it was queued): a relation
-// added or removed (refused when the task has it already, or does not have it), a custom
-// field's value, a move, a parent.
+// applyEntryTx shows in the cache what entry op does (as when it was queued): as its kind's
+// editor says, or a custom field's value, a move, a parent.
 func applyEntryTx(ctx context.Context, tx *sql.Tx, op Op) error {
+	if e, ok := entryEditors[op.Kind]; ok {
+		return e.apply(ctx, tx, op)
+	}
 	switch op.Kind {
-	case OpAddTag, OpRemoveTag, OpAddFollower, OpRemoveFollower, OpAddProject, OpRemoveProject, OpAddDependency, OpRemoveDependency:
-		has, what, err := presentTx(ctx, tx, op)
-		if err != nil {
-			return err
-		}
-		adds := op.Kind == OpAddTag || op.Kind == OpAddFollower || op.Kind == OpAddProject || op.Kind == OpAddDependency
-		switch {
-		case adds && has:
-			return editErr(tEditHas, what)
-		case !adds && !has:
-			return editErr(tEditHasNot, what)
-		}
-		switch op.Kind {
-		case OpAddTag:
-			_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO task_tags(task_gid, tag_gid) VALUES(?, ?)", op.TaskGID, outbox.FieldStr(op, "tag"))
-		case OpRemoveTag:
-			_, err = tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?", op.TaskGID, outbox.FieldStr(op, "tag"))
-		case OpAddDependency, OpRemoveDependency:
-			err = applyDependency(ctx, tx, op, false)
-		default:
-			err = applyRelation(ctx, tx, op, false)
-		}
-		return err
 	case OpSetCustomField:
 		return applyCustomFieldOp(ctx, tx, op, false)
 	case OpMoveTask:
@@ -776,6 +718,9 @@ func zeroField(k string) any {
 // a field added, a move to another project), and what was queued later on the task done
 // again. next's Base is written here, not saved.
 func refreshEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
+	if e, ok := entryEditors[op.Kind]; ok {
+		return e.refresh(ctx, tx, a, op, next, touched)
+	}
 	g := op.TaskGID
 	if isObjectKind(op.Kind) {
 		return refreshObjectTx(ctx, tx, a, op, next, touched)
@@ -895,18 +840,6 @@ func refreshCreatePlaceTx(ctx context.Context, tx *sql.Tx, op, next Op, touched 
 			if err := applyCustomField(ctx, tx, g, f, v, display); err != nil {
 				return err
 			}
-		}
-	}
-	return nil
-}
-
-// reapplyTaskTx applies again what is queued and not sent on task g: its fields, tags,
-// custom fields, relations, dependencies and parent.
-func reapplyTaskTx(ctx context.Context, tx *sql.Tx, g string) error {
-	for _, f := range []func(context.Context, *sql.Tx, string) error{reapplyUpdates, reapplyTagOps, reapplyCustomFieldOps,
-		reapplyRelationOps, reapplyDependencyOps, reapplySetParent} {
-		if err := f(ctx, tx, g); err != nil {
-			return err
 		}
 	}
 	return nil

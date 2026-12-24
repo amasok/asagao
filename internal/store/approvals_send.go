@@ -337,20 +337,8 @@ func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		return err
 	}
 	for _, gid := range tasks {
-		if err := reapplyUpdates(ctx, tx, gid); err != nil {
+		if err := reapplyDiscardedTx(ctx, tx, gid); err != nil {
 			return err
-		}
-		if err := reapplyTagOps(ctx, tx, gid); err != nil {
-			return err
-		}
-		// the user's entries of the same task left (a custom field, a comment's edit, a
-		// relation) are applied again: the user's value stays shown (design-tui.md 6 章)
-		for _, reapply := range []func(context.Context, *sql.Tx, string) error{
-			reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps, reapplyGitHubFieldOps,
-		} {
-			if err := reapply(ctx, tx, gid); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

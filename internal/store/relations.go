@@ -24,6 +24,55 @@ func init() {
 	registerUndo(OpRemoveFollower, undoWith[outbox.Follower](applyRelation))
 	registerUndo(OpAddProject, undoWith[outbox.ProjectMembership](applyRelation))
 	registerUndo(OpRemoveProject, undoWith[outbox.ProjectMembership](applyRelation))
+
+	write := func(ctx context.Context, tx *sql.Tx, op Op) error { return applyRelation(ctx, tx, op, false) }
+	link := relation{count: "SELECT count(*) FROM task_followers WHERE task_gid = ? AND user_gid = ?", key: "user", name: "user_name"}
+	e := entryEditor{keys: keyOf("follower:", "user"), check: checkFollowerEntry, refresh: refreshByUndo}
+	e.apply = link.adding(write)
+	registerEditor(e, OpAddFollower)
+	e.apply = link.removing(write)
+	registerEditor(e, OpRemoveFollower)
+
+	link = relation{count: "SELECT count(*) FROM task_memberships WHERE task_gid = ? AND project_gid = ?", key: "project", name: "project_name"}
+	e = entryEditor{keys: keyOf("project:", "project"), check: checkMembershipEntry, refresh: refreshByUndo}
+	e.apply = link.adding(write)
+	registerEditor(e, OpAddProject)
+	e.apply = link.removing(write)
+	registerEditor(e, OpRemoveProject)
+}
+
+// checkFollowerEntry is the check of a follower's entries: the person.
+func checkFollowerEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "user" {
+		return nil
+	}
+	name, err := checkPersonTx(ctx, tx, c.ws, outbox.FieldStr(*c.next, k))
+	if err != nil {
+		return err
+	}
+	c.names["user_name"] = name
+	return nil
+}
+
+// checkMembershipEntry is the check of the entries that add a task to a project or take it
+// out: the project (one the task is in, to take it out) and the section of it.
+func checkMembershipEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	v := outbox.FieldStr(*c.next, k)
+	switch k {
+	case "project":
+		name, err := checkProjectTx(ctx, tx, c.ws, v)
+		if err != nil {
+			return err
+		}
+		c.names["project_name"] = name
+		if c.op.Kind == OpRemoveProject {
+			return checkMemberTx(ctx, tx, c.op, v)
+		}
+	case "section":
+		_, err := checkSectionTx(ctx, tx, c.a, outbox.FieldStr(*c.next, "project"), v)
+		return err
+	}
+	return nil
 }
 
 // Followers, extra projects, duplicates and uploads. Like the other local edits they are

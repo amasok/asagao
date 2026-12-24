@@ -15,6 +15,36 @@ import (
 func init() {
 	registerUndo(OpAddDependency, undoWith[outbox.Dependency](applyDependency))
 	registerUndo(OpRemoveDependency, undoWith[outbox.Dependency](applyDependency))
+
+	write := func(ctx context.Context, tx *sql.Tx, op Op) error { return applyDependency(ctx, tx, op, false) }
+	link := relation{count: "SELECT count(*) FROM task_dependencies WHERE task_gid = ? AND dependency_gid = ?", key: "dependency", name: "dependency_name"}
+	e := entryEditor{keys: keyOf("dependency:", "dependency"), check: checkDependencyEntry, refresh: refreshByUndo}
+	e.apply = link.adding(write)
+	registerEditor(e, OpAddDependency)
+	e.apply = link.removing(write)
+	registerEditor(e, OpRemoveDependency)
+}
+
+// checkDependencyEntry is the check of a dependency's entries: the task waited for, which
+// does not itself wait for the entry's.
+func checkDependencyEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "dependency" {
+		return nil
+	}
+	dep := outbox.FieldStr(*c.next, k)
+	name, err := checkTaskRefTx(ctx, tx, c.a, c.ws, c.op.TaskGID, dep)
+	if err != nil {
+		return err
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_dependencies WHERE task_gid = ? AND dependency_gid = ?", dep, c.op.TaskGID).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return editErr(tEditDepCycle)
+	}
+	c.names["dependency_name"] = name
+	return nil
 }
 
 // Dependencies: a task waits for its dependencies; its dependents wait for it. Each link is
