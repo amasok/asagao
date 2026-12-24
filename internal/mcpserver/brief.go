@@ -15,8 +15,8 @@ import (
 // get_project_brief was merged into it), whose tables and embeds are asana-html blocks to
 // keep as they are; update_project_brief creates, replaces or deletes it through the outbox.
 
-func (s *Server) addBriefWriteTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	addTool(s, srv, &mcp.Tool{Name: "update_project_brief", Annotations: write(true),
+func (s *Server) addBriefWriteTools(srv *mcp.Server) {
+	addTool(s, srv, specOf("update_project_brief"), &mcp.Tool{
 		Description: "Create or change a project's brief (title and/or the whole Markdown body, as get_project's brief gives it), " +
 			"or delete it (delete: true; ask the user first, it cannot be undone once sent). Queued, sent now if Asana is " +
 			"reachable; a brief changed in Asana meanwhile becomes a conflict (sync_status.outbox, resolve_outbox)."}, s.updateBrief)

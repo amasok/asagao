@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -24,41 +23,15 @@ import (
 // that ends with an error having written nothing gets a refused line (design-record.md
 // 2.3); what the record could not write is told in the call's note (design.md 5).
 
-// remoteWriteTools are the tools that write to Asana or GitHub, with what kind of thing
-// their target argument (auditTargetKeys) names ("" for none). A call of one that works
-// on the local-only data alone (LocalOnlyHookRules), or is a dry run (dryRunTools) the
-// server allows, is not refused.
-var remoteWriteTools = map[string]string{
-	"create_task": "", "update_task": "task", "delete_task": "task", "duplicate_task": "task",
-	"move_task": "task", "set_parent": "task", "upload_attachment": "task", "delete_attachment": "attachment",
-	"add_comment": "task", "update_comment": "comment", "delete_comment": "comment",
-	"add_time_entry": "task", "update_time_entry": "time_entry", "delete_time_entry": "time_entry",
-	"create_section": "project", "rename_section": "section", "move_section": "section", "delete_section": "section",
-	"update_tag": "tag", "delete_tag": "tag", "mark_notifications": "",
-	"create_project": "", "update_project": "project", "update_project_brief": "project",
-	"update_project_custom_fields": "project", "create_status_update": "project", "duplicate_project": "project",
-	"create_task_from_template": "project", "create_project_from_template": "",
-	"send_to_asana": "task", "send_comment_to_asana": "comment", "send_to_github": "task",
-	"write_batch": "", // Issue #294: one refused line for the batch (the error says which write)
-}
+// auditTargetKeys are the arguments that name a tool's target (toolSpec.Target says what
+// kind of thing it is), whatever the tool; the first given wins. A tool with a Target has
+// one of them (TestToolSpecTargets).
+var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "project", "entry", "task_gid"}
 
 // resolveOutboxTool sends a queued change again or drops it. It queues no approval, so it
 // is not in remoteWriteTools (which give a tool its lane and its notes on approvals), but
 // its refusals are recorded as theirs are (auditDone, #383).
 const resolveOutboxTool = "resolve_outbox"
-
-// dryRunTools are the tools of remoteWriteTools that have dry_run: only their dry run
-// writes nothing. dry_run given to another tool is not a dry run, and does not keep its
-// refused line out of the record (Issue #204).
-var dryRunTools = map[string]bool{
-	"update_task": true, "delete_task": true, "add_comment": true, "update_comment": true, "delete_comment": true,
-	"send_to_asana": true, "send_comment_to_asana": true, "send_to_github": true,
-	"delete_tag": true, "delete_section": true, "delete_time_entry": true, "delete_attachment": true,
-	"write_batch": true,
-}
-
-// auditTargetKeys are the arguments that name a tool's target, the first given wins.
-var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "project", "entry"}
 
 // auditCall is ctx for one call of tool: who calls, the call, and notes to collect what
 // the record could not write.
@@ -204,37 +177,4 @@ func (n *auditNotes) text(l i18n.Lang) string {
 		return ""
 	}
 	return i18n.Message(l, n.errs[0])
-}
-
-// withAuditNote adds note to a tool's answer: to its error, else to its output's note
-// (a string field Note), else as a text of its own after the output's JSON.
-func withAuditNote[Out any](res *mcp.CallToolResult, out Out, err error, note string) (*mcp.CallToolResult, Out, error) {
-	if err != nil {
-		return res, out, &localizedError{msg: err.Error() + "\n" + note, err: err}
-	}
-	if res != nil && res.IsError {
-		res.Content = append(res.Content, &mcp.TextContent{Text: note})
-		return res, out, nil
-	}
-	v := reflect.ValueOf(&out).Elem()
-	if v.Kind() == reflect.Pointer && !v.IsNil() {
-		v = v.Elem()
-	}
-	if v.Kind() == reflect.Struct {
-		if f := v.FieldByName("Note"); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
-			f.SetString(addNote(f.String(), note))
-			return res, out, nil
-		}
-	}
-	if res == nil {
-		res = &mcp.CallToolResult{}
-	}
-	if res.Content == nil {
-		b, jerr := json.Marshal(out)
-		if jerr == nil {
-			res.Content = []mcp.Content{&mcp.TextContent{Text: string(b)}}
-		}
-	}
-	res.Content = append(res.Content, &mcp.TextContent{Text: note})
-	return res, out, nil
 }
