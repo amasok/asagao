@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -66,13 +67,32 @@ func checkMembershipEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k stri
 		}
 		c.names["project_name"] = name
 		if c.op.Kind == OpRemoveProject {
-			return checkMemberTx(ctx, tx, c.op, v)
+			if err := checkMemberTx(ctx, tx, c.op, v); err != nil {
+				return err
+			}
+			c.names["section"], err = leftSectionTx(ctx, tx, c.a, c.op.TaskGID, v)
+			return err
 		}
 	case "section":
 		_, err := checkSectionTx(ctx, tx, c.a, outbox.FieldStr(*c.next, "project"), v)
 		return err
 	}
 	return nil
+}
+
+// leftSectionTx is the section task g is in in project p, which an entry that takes it out
+// holds to give it back (setProjectTx; it is not sent). One not in Asana yet that a does not
+// make itself is left out: the entry would be sent, or discarded, with what makes it.
+func leftSectionTx(ctx context.Context, tx *sql.Tx, a editedApproval, g, p string) (string, error) {
+	var s string
+	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", g, p), &s)
+	if err != nil {
+		return "", err
+	}
+	if IsLocalGID(s) && !slices.ContainsFunc(a.ops, func(op Op) bool { return op.Kind == OpCreateSection && op.TaskGID == s }) {
+		return "", nil
+	}
+	return s, nil
 }
 
 // Followers, extra projects, duplicates and uploads. Like the other local edits they are

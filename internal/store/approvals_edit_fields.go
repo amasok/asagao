@@ -527,9 +527,9 @@ func reselectTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) 
 	touchedAny := func(ks ...string) bool {
 		return slices.ContainsFunc(ks, func(k string) bool { return slices.Contains(touched, k) })
 	}
-	_, hasSection := p["section"]
 	project := payloadStr(p, "project")
-	if touchedAny("project") && hasSection {
+	// (not of an entry that takes the task out of a project: its section is not chosen)
+	if touchedAny("project") && approval.HasField(next.Kind, "section") {
 		if s := payloadStr(p, "section"); s != "" {
 			if proj, _, err := sectionOfTx(ctx, tx, s); err != nil {
 				return err
