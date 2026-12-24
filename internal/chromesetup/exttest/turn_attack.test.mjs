@@ -574,8 +574,10 @@ test("hidden while the number is written, with a turn that cannot be taken away:
   const w = await worker();
   const g = gate();
   w.browser.session.fail.remove = true; // (so that no later painting puts it right)
-  wrap(w.chrome.action, "setBadgeText", g, (o) => o.text !== "");
   await w.alarm();
+  wrap(w.chrome.action, "setBadgeText", g, (o) => o.text !== "");
+  await w.browser.local.set({ [`read:${req(0xc1)}`]: { end: "answered", at: NOW } }); // (one painting only)
+  await calm();
   await w.browser.local.set({ hidden: true });
   await calm();
   g.open();
