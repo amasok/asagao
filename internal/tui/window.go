@@ -330,9 +330,12 @@ func (m *Model) noteConfirm(before any) {
 	}
 }
 
-// tooSoon reports whether key answers a confirmation that was only just opened.
+// tooSoon reports whether key answers a confirmation that was only just opened, or answers
+// or closes a chooser that only just came by itself: it was for what closed before it.
 func (m *Model) tooSoon(key string) bool {
-	if m.confirming() == nil || !slices.Contains(confirmKeys, key) {
+	late := m.topIs(layerPicker) && m.picker.late
+	if !(late && (key == "esc" || key == "q")) &&
+		!((late || m.confirming() != nil) && slices.Contains(confirmKeys, key)) {
 		return false
 	}
 	d := m.deps.Now().Sub(m.confirmAt)

@@ -360,6 +360,55 @@ func TestTeamsWaitForTheChooserOpen(t *testing.T) {
 	}
 }
 
+// A choice of a team that opened while something was still being read or written waits again
+// when what comes of it opens a question in its place.
+func TestTeamsWaitAgainWhenReplaced(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.m.picker = &picker{title: "先に開いた", items: []pickerItem{{label: "x", act: func(m *Model) tea.Cmd {
+		m.picker = nil
+		return func() tea.Msg { return resetDoneMsg{err: readmodel.ErrUnsentChanges} } // (asked again)
+	}}}}
+	h.teamsArrive()
+	h.key("enter")
+	if !h.titled(tResetAsk) || len(h.m.teams) != 1 {
+		t.Fatalf("the question did not come, or the name is gone: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+	h.key("esc")
+	if !h.choosesTeam() || len(h.m.teams) != 0 {
+		t.Fatalf("the choice of a team did not come back: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+	h.key("esc")
+	if h.m.picker != nil || len(h.m.teams) != 0 {
+		t.Errorf("closed by the user, it came again: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+}
+
+// A key pressed twice on what was open neither chooses the team nor closes the choice of it.
+func TestTeamsDropEarlyKeys(t *testing.T) {
+	t.Parallel()
+	for _, k := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: tea.KeyEscape}, {Code: 'q', Text: "q"}} {
+		h := newHarness(t, 160, 40)
+		now := testNow
+		h.m.deps.Now = func() time.Time { return now }
+		h.m.picker = &picker{title: "先に開いた", items: []pickerItem{{label: "x", act: func(m *Model) tea.Cmd {
+			m.picker = nil
+			return nil
+		}}}}
+		h.teamsArrive()
+		h.send(k)
+		h.send(k)
+		if !h.choosesTeam() {
+			t.Errorf("%s twice answered the choice of a team", k)
+		}
+		now = now.Add(confirmSettle)
+		h.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+		if h.m.picker != nil {
+			t.Errorf("%s: the choice of a team does not close", k)
+		}
+	}
+}
+
 // What was asked for and never comes keeps the choice of a team no longer than the user
 // stays there.
 func TestTeamsDoNotWaitForEver(t *testing.T) {

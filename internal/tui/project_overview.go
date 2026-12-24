@@ -287,7 +287,7 @@ func (msg teamChoiceMsg) handle(m *Model) tea.Cmd {
 	for _, t := range msg.teams {
 		items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
 	}
-	m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items}
+	m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items, team: &msg}
 	return nil
 }
 
@@ -309,11 +309,19 @@ func (m *Model) teamsMayOpen() bool {
 }
 
 // teamsAfter opens the next choice of a team that waited, once nothing is over the screen.
-func (m *Model) teamsAfter() {
+// before is the chooser open before msg: a choice of a team whose place something read or
+// written took (not the user, by a key) waits again, for the name typed is only there.
+func (m *Model) teamsAfter(msg tea.Msg, before *picker) {
+	if _, own := msg.(ownMsg); own && before != nil && before.team != nil && m.picker != before {
+		m.teams = append([]teamChoiceMsg{*before.team}, m.teams...)
+	}
 	if len(m.teams) == 0 || m.act != nil || !m.teamsMayOpen() {
 		return
 	}
 	next := m.teams[0]
 	m.teams = m.teams[1:]
 	next.handle(m)
+	if m.picker != nil {
+		m.picker.late, m.confirmAt = true, m.deps.Now() // (tooSoon)
+	}
 }
