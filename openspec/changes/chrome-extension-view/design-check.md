@@ -1,25 +1,41 @@
-# 設計: 未確認のことと、実機での確かめ方
+# 設計: 実機で確かめたこと
 
 `design.md` の 9 章。
 
-## 9. 未確認 (段 2 で実機で確かめる)
+## 9. 実機での確かめ (段 2)
 
-`XDG_*` を一時フォルダに向けた store と、Chrome for Testing (146 以上。それより前は Chrome と同じ場所を使う) で確かめる。`install` には必ず `--browser chrome-for-testing` を付け、終わったら `uninstall` する。ホストの設定ファイルの場所は `XDG_*` で動かず、別のプロフィールでも同じなので、付け忘れるとふだんの Chrome の設定を書き換える。本物の `store.db` は使わない。鍵の確かめは、受け口の代わりの使い捨てのスクリプトと、`security create-keychain` で作った使い捨ての鍵束・偽の値で行い、ふだんの鍵束・1Password・トークンには触らない。違ったときの逃げ道を右に書く。
+2026-12-24 に、macOS 27.2 と Chrome for Testing 159 で確かめた。`HOME`・`CFFIXED_USER_HOME`・`XDG_*` を一時フォルダに向け、作り物の store (`scripts/demodata`)・一時のプロフィール・使い捨ての鍵束を使い、通信は手元の偽のサーバーに向けた (本物の Asana にはつないでいない)。画面から起動したのと同じ環境にするため、`env -i /usr/bin/open -n -a` で起動した (`open` だけだと、シェルの環境変数がそのまま渡る)。
 
-| 確かめること | 違ったら |
+`install` を試すときは、これからも `HOME` を一時フォルダに向け、`--browser chrome-for-testing` を付ける。設定ファイルの場所は `XDG_*` で動かないので、忘れるとふだんの Chrome の設定を書き換える。
+
+### 確かめたこと
+
+| 確かめたこと | 結果 |
 |---|---|
-| `key` から計算した ID と、Chrome の出す ID が同じ | 鍵の形式 (DER の SubjectPublicKeyInfo の想定) を直す |
-| macOS・Linux で第 1 引数のほかに何が来るか、終わるときに signal が来るか | 余分は無視する作り。読むだけなので途中で止められてもよい |
-| `--user-data-dir` を付けたとき、設定ファイルをどこから読むか | 確かめ方だけの問題 |
-| Linux で `XDG_CONFIG_HOME` を設定しているとき、設定ファイルをどこから読むか | 従うなら `install` の場所も合わせる。確かめるまでは文書の `~/.config` に書き、変数があれば注意を出す |
-| `chrome.runtime.reload()` で、書き直したファイルが読まれるか | 「読み込み直す」を、`chrome://extensions` の更新ボタンの案内に替える |
-| CSP の `default-src 'none'` を受け付けるか | `connect-src 'none'` などを 1 つずつ書く |
-| パネルの `tabs.query` が、パネルのある窓のタブを返すか。`tabs.onActivated`・`onUpdated` が `host_permissions` だけで届くか | 届かなければ 2 秒ごとに `tabs.query` で見る |
-| `_execute_action` のショートカットでパネルが開くか | `chrome.commands` で `sidePanel.open()` を呼ぶ |
-| 窓を隠したとき、パネルの `visibilityState` が変わるか | 変わらなければ、見えていない間も `poll` を続ける |
-| ブラウザの再起動のあと、アイコンの数が残るか | `onStartup` で消してから数え直す (どちらでも動く) |
-| 画面から起動した Chrome の下で `/usr/bin/security` が鍵を読めるか。鍵束が閉じているとき窓が出るか、受け口が終わったあと窓が残るか。`PATH` に何があるか | 読めなければ `login_unreadable` の文とコマンドの案内だけになる。窓の文 (10.1) を実際に合わせる |
-| ポートを切ったとき、受け口の標準入力が閉じるか、すぐ止められるか | すぐ止められても、書き込みはトランザクションごとなので壊れない |
-| `storage.onChanged` (`local`・`session`) が、止まっている service worker を起こすか | 起きなければ、書いたパネルが `runtime.sendMessage` で知らせる |
-| 会社の決まり (`NativeMessagingUserLevelHosts` など) で止められたときのエラーの文 | 「呼べません」の画面に、いつも `chrome://policy` を添える |
-| 今の Asana の URL の形 (受信トレイ・検索・マイタスクから開いたタスク)、`/0/0/<gid>/f` で開けるか | `commitref/url.go` に形を足すかを決める。足すまでは「決まらない」の画面 |
+| `key` から計算した ID と、Chrome の出す ID | 同じ |
+| CSP の `default-src 'none'`、`externally_connectable` の `{"ids": []}` | 受け付ける。manifest の警告も無い |
+| macOS で受け口に渡る引数と環境 | 引数は origin の 1 つだけ。`PATH` は `/usr/bin:/bin:/usr/sbin:/sbin` で、`/opt/homebrew/bin` は無い |
+| ポートを切ったとき・`sendNativeMessage` の答えのあと | 標準入力がすぐ閉じ、signal は来ない。閉じても動き続けていると、2 秒ほどで強制終了 (SIGKILL) される。今の受け口は、閉じたらすぐ終わる |
+| 設定ファイルをどこから読むか (macOS) | プロフィールのフォルダの下の `NativeMessagingHosts/`。`--user-data-dir` を付けると、そのフォルダの下だけを読む。**Chrome for Testing は `Google/Chrome for Testing/` で、公式の文書の `Google/ChromeForTesting/` からは読まない** (片方ずつ置いて確かめた)。`install` を読むほうに合わせた |
+| `chrome.runtime.reload()` で書き直したファイルが読まれるか | service worker もページも新しくなる。ただし、開いているパネルとページは閉じる。**「デベロッパー モード」が切だと、読み込み直したところで拡張が止まる**ので、`install` の文に「入れたままにする」と書いた |
+| パネルの `tabs.query({active, currentWindow})` | パネルのある窓のタブを返す (ほかの窓が前にあっても)。`https://app.asana.com/` の URL は読め、ほかのサイトの URL は出ない |
+| `tabs.onActivated`・`onUpdated`・`windows.onFocusChanged` | `host_permissions` だけで届く。ページの中の移動 (`history.pushState`) でも `onUpdated` に `url` が来る。ほかの窓のタブの分も届くので、`tabs.query` で読み直す |
+| パネルの `visibilityState` | 窓をしまうと `hidden`、戻すと `visible`。**ほかの窓にすっかり覆われても `hidden`** になり、見えるとまた `visible` |
+| `storage.onChanged` | `local` も `session` も、止まっている service worker を起こす |
+| アイコンを押す | パネルが開く |
+| 画面から起動した Chrome の下で、`/usr/bin/security` が鍵を読めるか | 鍵束が開いていれば、窓を出さずに読める (18 ミリ秒)。**閉じていれば macOS のパスワードの窓が出る。待っている `security` は、受け口が終わっても残り、`security` を止めても窓は 1 分以上残った** (そのあと消えていた。なぜ消えたかは見ていない) |
+| 会社の決まりで止められたときの文 (`chrome://policy/test` で試した) | `NativeMessagingBlocklist` は "Access to the native messaging host was disabled by the system administrator."。`NativeMessagingUserLevelHosts` が切だと "Specified native messaging host not found." で、`install` していないときと見分けられない。「呼べません」の画面に、いつも `chrome://policy` を添える |
+
+**`poll` の重さ** (作り物の store、700 KB): パネルのつなぎっぱなしでは、初めの 1 回が 38 ミリ秒、あとは 1 ミリ秒未満。service worker の `sendNativeMessage` は 1 回 24 ミリ秒 (20 回の真ん中)。1 回だけのプロセスの CPU は 27 ミリ秒 (30 回の真ん中、いちばん長くて 50 ミリ秒) で、100 ミリ秒より小さいので、間隔は 1 分のままにする。
+
+### まだ確かめていないこと
+
+| 確かめること | 今の扱い |
+|---|---|
+| ⌃⇧A を実際に押してパネルが開くか (キーを送るには、画面の操作の許可が要る)。Chrome に割り当てられていることと、同じ動きのアイコンで開くことは確かめた | 開かなければ `chrome.commands` で `sidePanel.open()` を呼ぶ。段 6 で人が押して確かめる |
+| ブラウザの再起動のあと、アイコンの数が残るか。コマンドの引数で読み込んだ拡張では消えたが、画面から読み込んだ拡張では確かめていない | `onStartup` で消してから数え直す (どちらでも動く) |
+| 今の Asana の URL の形 (受信トレイ・検索・マイタスクから開いたタスク)、`/0/0/<gid>/f` で開けるか (本物の Asana が要る) | `commitref/url.go` に形を足すかを決める。足すまでは「決まらない」の画面 |
+| 大きな store での `poll` の CPU | 段 6 で、大きな作り物の store で測る。100 ミリ秒を超えたら 5 分に延ばす |
+| Linux で、第 1 引数のほかに何が来るか、終わるときに signal が来るか | 余分は無視する作り。読むだけなので途中で止められてもよい |
+| Linux で `XDG_CONFIG_HOME` を設定しているとき、設定ファイルをどこから読むか | 文書の `~/.config` に書き、変数があれば注意を出す |
+| ふだんの Google Chrome と Chromium の設定ファイルの場所 | 公式の文書のとおり (プロフィールのフォルダの下で、上の結果とも合う)。ふだんの Chrome には触らないため、試していない |

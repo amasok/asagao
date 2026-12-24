@@ -77,6 +77,9 @@ var layers = map[string]layer{
 	// The TUIs' sockets (#297): asagao open and MCP hand a running TUI a place to open. The
 	// cli joins it to the TUI; the TUI does not import it (tuiForbidden).
 	"internal/tuictl": layerAdapter,
+	// The Chrome extension's files, and what lets Chrome call asagao (#367): written, removed
+	// and looked at by asagao chrome.
+	"internal/chromesetup": layerAdapter,
 	// Character and line differences for the approval view (#290): pure, but splits text
 	// into graphemes with uax29, so it is an adapter the entry points may use.
 	"internal/textdiff": layerAdapter,
@@ -143,7 +146,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl", "internal/chromesetup"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and

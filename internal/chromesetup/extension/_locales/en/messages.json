@@ -1,0 +1,66 @@
+{
+  "description": {
+    "message": "Shows what your local asagao has beside Asana: local-only tasks, notes and replies."
+  },
+  "actionTitle": {
+    "message": "Open asagao"
+  },
+  "connecting": {
+    "message": "Connecting to asagao…"
+  },
+  "connected": {
+    "message": "Connected to asagao $VERSION$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "newerFiles": {
+    "message": "Connected to asagao $VERSION$. A newer extension is available: run asagao chrome install in a terminal, then press Reload.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "unreachable": {
+    "message": "asagao cannot be reached. Run asagao chrome install in a terminal (with --browser for Chromium and others). If that does not help, look at asagao chrome status and chrome://policy."
+  },
+  "oldAsagao": {
+    "message": "This asagao is too old. Upgrade it (brew upgrade asagao, or the way you installed it)."
+  },
+  "oldExtension": {
+    "message": "This extension is too old. Run asagao chrome install in a terminal, then press Reload."
+  },
+  "noStore": {
+    "message": "asagao has not synced yet. Start asagao in a terminal and log in to Asana."
+  },
+  "oldStore": {
+    "message": "The local data is of an earlier version. Start asagao in a terminal once."
+  },
+  "badConfig": {
+    "message": "asagao's settings file has a mistake. asagao chrome status says where."
+  },
+  "failed": {
+    "message": "asagao did not answer."
+  },
+  "again": {
+    "message": "Try again"
+  },
+  "reload": {
+    "message": "Reload"
+  },
+  "setupTitle": {
+    "message": "Getting started with asagao"
+  },
+  "setupUpgrade": {
+    "message": "Upgrade asagao"
+  },
+  "setupInstall": {
+    "message": "Let Chrome call asagao"
+  },
+  "setupOpen": {
+    "message": "Open Asana, and press asagao's icon in the toolbar"
+  }
+}

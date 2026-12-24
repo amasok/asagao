@@ -189,7 +189,7 @@ func (d *Dir) Write(name string, b []byte) (_ string, err error) {
 			_ = root.Remove(tmp)
 		}
 	}()
-	if err := writeAll(f, b); err != nil {
+	if err := writeAll(f, b, 0o600); err != nil {
 		return "", err
 	}
 	if err := root.Rename(tmp, name); err != nil {
@@ -327,7 +327,7 @@ func (d *Dir) Create(name string, b []byte) (err error) {
 	}
 	// After a link the temporary name goes; after a rename there is none.
 	defer func() { _ = root.Remove(tmp) }()
-	if err := writeAll(f, b); err != nil {
+	if err := writeAll(f, b, 0o600); err != nil {
 		return err
 	}
 	// A link fails when the name is there, at once (a rename would replace it).

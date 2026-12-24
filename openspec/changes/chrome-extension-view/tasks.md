@@ -6,7 +6,7 @@
 
 - 読むのは、段に書いた章だけ。
 - テストは変えたパッケージの関係するものだけを `go test -race`。store のテストは `storefile`。`gofmt`、`go build ./... && go vet ./...`。拡張を変えたら `npm run -s ext:test`。
-- 実機で確かめるときは、`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を一時フォルダに向け、作り物の store を使う。`install` には必ず `--browser chrome-for-testing` を付け、終わったら `uninstall` する (ふだんの Chrome の設定を書き換えないため)。本物の `store.db` をブランチのビルドで開かない。本物の Asana には書かない (取り込みの確かめ方は design-pull.md 10.7。接続先を変える環境変数・設定・引数は足さない)。
+- 実機で確かめるときは、`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を一時フォルダに向け、作り物の store を使う。`install` には必ず `--browser chrome-for-testing` を付け、確かめる asagao は一時フォルダでない所 (worktree の中など) に置き (一時フォルダのものは断る)、終わったら `uninstall` する (ふだんの Chrome の設定を書き換えないため)。本物の `store.db` をブランチのビルドで開かない。本物の Asana には書かない (取り込みの確かめ方は design-pull.md 10.7。接続先を変える環境変数・設定・引数は足さない)。
 - 文書は段 7 にまとめる。文書と実装を照合するテストが落ちる表だけは、その段で直す (英語版も)。
 - 段ごとにテストとレビューの両方を呼び、レビューにはセキュリティの観点を入れる。
 - **段 7 が終わるまでリリースしない** (拡張だけ、受け口だけでは使えないため)。
@@ -23,13 +23,14 @@
 
 ## 2. つなぐ・外すと、拡張の骨組み (design.md 2・7.3 章、design-check.md、design-panel.md 1 章)
 
-- [ ] 2.1 鍵の組を作り、公開鍵を `extension/manifest.json` の `key` に、ID を `chromehost.ExtensionID` に書く。秘密鍵は残さない。Go のテストで照合
-- [ ] 2.2 `internal/chromesetup/` (新規): `paths.go` (ブラウザごとの場所)、`target.go` (更新しても動くパス)、`install.go` (`Install`・`Uninstall`・`Status`、スクリプトの引用)、`embed.go` (同梱とハッシュ)
-- [ ] 2.3 `internal/cli/chrome.go`: `install`・`uninstall`・`status` と `--browser`。文は `text_chrome.go`
-- [ ] 2.4 `extension/` の骨組み: `manifest.json`、`sw.js`、`host.js`、`panel.html`・`panel.js` (つながったかだけを出す)、`setup.html`、`_locales`、`build.js`
-- [ ] 2.5 `exttest/`、`package.json` の `ext:test`、`.github/workflows/ci.yml` の job `extension` と `paths`。manifest の権限・CSP・使ってはいけない書き方の Go のテスト
+- [x] 2.1 鍵の組を作り、公開鍵を `extension/manifest.json` の `key` に、ID を `chromehost.ExtensionID` に書く。秘密鍵は残さない。Go のテストで照合
+- [x] 2.2 `internal/chromesetup/` (新規): `paths.go` (ブラウザごとの場所)、`target.go` (更新しても動くパス)、`install.go` (`Install`・`Uninstall`・`Status`、スクリプトの引用)、`embed.go` (同梱とハッシュ)
+- [x] 2.3 `internal/cli/chrome.go`: `install`・`uninstall`・`status` と `--browser`。文は `text_chrome.go`
+- [x] 2.4 `extension/` の骨組み: `manifest.json`、`sw.js`、`host.js`、`panel.html`・`panel.js` (つながったかだけを出す)、`setup.html`、`_locales`、`build.js`
+- [x] 2.5 `exttest/`、`package.json` の `ext:test`、`.github/workflows/ci.yml` の job `extension` と `paths`。manifest の権限・CSP・使ってはいけない書き方の Go のテスト
 - [ ] 2.6 **実機の確認**: design-check.md の表を全部、macOS で (Linux は CI で `install` の場所だけ)。1 回の `poll` の時間と CPU も測る。鍵束・`PATH`・ポートを切ったときの受け口・`storage.onChanged` もここで見る (鍵は使い捨ての鍵束とスクリプトで)。結果で設計と design-check.md を直し、「未確認」を消す。使う人の動きが変わる違い (鍵を読めない、など) は、リーダーに知らせる
-- [ ] 2.7 テスト: `'` や空白のあるパス、リンク・他人の書けるフォルダ、2 度の `install`、途中の失敗、`Caskroom`・`go run` の断り、`uninstall` がほかのファイルに触らない
+  - macOS で大半は済み。残り: ⌃⇧A を実際に押す、画面から読み込んだ拡張のアイコンの数が再起動のあと残るか、本物の Asana の URL の形、大きな store での `poll`、Linux (理由と今の扱いは design-check.md)
+- [x] 2.7 テスト: `'` や空白のあるパス、リンク・他人の書けるフォルダ、2 度の `install`、途中の失敗、`Caskroom`・`go run` の断り、`uninstall` がほかのファイルに触らない
 
 ## 3. 中身を読む命令 (design.md 3.2〜3.5 章、design-read.md 5 章)
 

@@ -1,0 +1,66 @@
+{
+  "description": {
+    "message": "Asana の横に、手元の asagao にあるローカルのタスクや会話を出します。"
+  },
+  "actionTitle": {
+    "message": "asagao を開く"
+  },
+  "connecting": {
+    "message": "asagao につないでいます…"
+  },
+  "connected": {
+    "message": "asagao $VERSION$ につながっています。",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "newerFiles": {
+    "message": "asagao $VERSION$ につながっています。拡張を新しくできます。ターミナルで asagao chrome install を動かしてから、「読み込み直す」を押してください。",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "unreachable": {
+    "message": "asagao を呼べません。ターミナルで asagao chrome install を動かしてください (Chromium などでは --browser も付けます)。動かしても直らなければ、asagao chrome status と chrome://policy を見てください。"
+  },
+  "oldAsagao": {
+    "message": "asagao が古いので、つなげません。asagao を新しくしてください (brew upgrade asagao。ほかの入れ方なら、その方法で)。"
+  },
+  "oldExtension": {
+    "message": "拡張が古いので、つなげません。ターミナルで asagao chrome install を動かしてから、「読み込み直す」を押してください。"
+  },
+  "noStore": {
+    "message": "asagao はまだ同期していません。ターミナルで asagao を起動して、Asana にログインしてください。"
+  },
+  "oldStore": {
+    "message": "手元のデータが前の版のままです。ターミナルで asagao を 1 度起動してください。"
+  },
+  "badConfig": {
+    "message": "asagao の設定ファイルに誤りがあります。asagao chrome status で場所を見てください。"
+  },
+  "failed": {
+    "message": "asagao から答えをもらえませんでした。"
+  },
+  "again": {
+    "message": "もう一度つなぐ"
+  },
+  "reload": {
+    "message": "読み込み直す"
+  },
+  "setupTitle": {
+    "message": "asagao をはじめる"
+  },
+  "setupUpgrade": {
+    "message": "asagao を新しくする"
+  },
+  "setupInstall": {
+    "message": "Chrome から asagao を呼べるようにする"
+  },
+  "setupOpen": {
+    "message": "Asana を開いて、ツールバーの asagao のアイコンを押す"
+  }
+}

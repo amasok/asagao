@@ -31,8 +31,11 @@ import (
 )
 
 type app struct {
-	wiring  Wiring
-	cfg     settings.Config
+	wiring Wiring
+	cfg    settings.Config
+	// settingsErr is why the settings could not be read (chrome status, which says it).
+	settingsErr error
+
 	json    bool
 	offline bool
 	// startProject, startView, startTask are the root's --project, --view and --task: where
@@ -121,6 +124,9 @@ func newRoot(a *app) *cobra.Command {
 			if isChromeHostCmd(cmd) {
 				return a.prepareChromeHost(cmd, args) // who calls first, before anything is read (Issue #367)
 			}
+			if isChromeStatusCmd(cmd) {
+				return a.prepareChromeStatus(cmd)
+			}
 			if cmd.Annotations[annParent] != "" {
 				return nil // a group of commands only prints its help, reading nothing (Issue #212)
 			}
@@ -136,7 +142,10 @@ func newRoot(a *app) *cobra.Command {
 				if isWebCmd(cmd) {
 					return webRefused(tWebBadConfig, err.Error()) // off, exit code 2 (design.md 1 章の 1)
 				}
-				return err
+				if commandWords(cmd) != "chrome uninstall" { // (it needs none of them)
+					return err
+				}
+				cfg = settings.Default()
 			}
 			a.cfg = cfg
 			a.decideLang(cfg)

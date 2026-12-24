@@ -15,9 +15,10 @@ import (
 	"unicode/utf8"
 )
 
-// ExtensionID is the only extension the host answers. It is a stand-in until the
-// extension's key is made (tasks.md 2.1): no key is known to give this ID.
-const ExtensionID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+// ExtensionID is the only extension the host answers: what Chrome makes of the public key in
+// the extension's manifest (internal/chromesetup/extension; a test of internal/cli compares
+// them). The private key was not kept.
+const ExtensionID = "phllaladfgfloaplakgfjpcifjhepdjb"
 
 // Origin is what Chrome gives the host as its first argument when that extension calls.
 const Origin = "chrome-extension://" + ExtensionID + "/"
