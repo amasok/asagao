@@ -20,8 +20,8 @@ any: = | pending | = | = | = | =
 gone: =
 
 ## MarkOpVerify
-user, approval: +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err
-user verify, approval verify: +err | pending +err | pending +err | pending +err | pending +err | pending +err
+user, approval: +verify +err | pending +verify +err | +verify +err | +verify +err | +verify +err | =
+user verify, approval verify: +err | pending +err | +err | +err | +err | =
 gone: =
 
 ## HoldOp
@@ -29,16 +29,16 @@ any: +err | = | = | = | = | =
 gone: =
 
 ## ClearVerify
-user, approval: every -err
-user verify, approval verify: every -verify -err
-gone: =
+user, approval: no | -err | no | no | no | no
+user verify, approval verify: no | -verify -err | no | no | no | no
+gone: no
 
 ## MarkOpConflict
-any: conflict +conflict | conflict +conflict | +conflict | conflict +conflict | conflict +conflict | conflict +conflict
+any: conflict +conflict | conflict +conflict | +conflict | = | conflict +conflict | =
 gone: =
 
 ## MarkOpFailed
-any: failed +err | failed +err | failed +err | +err | failed +err | failed +err
+any: failed +err | failed +err | failed +err | +err | failed +err | =
 gone: =
 
 ## RecoverInterruptedOps, safe to send again
@@ -78,14 +78,14 @@ approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sen
 gone: =
 
 ## CompleteCreate, a move left
-user: kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err
-user verify: kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err
+user: kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | !state | !state
+user verify: kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | !state | !state
 approval: sent new move_task pending | sent new move_task pending | sent new move_task pending | sent new move_task pending | sent new move_task pending | new move_task pending
 approval verify: sent -verify new move_task pending | sent -verify new move_task pending | sent -verify new move_task pending | sent -verify new move_task pending | sent -verify new move_task pending | -verify new move_task pending
 gone: !not found
 
 ## WithdrawStartOn
-any: = | pending | pending | pending | pending | pending
+any: !state | pending | !state | !state | !state | !state
 gone: !not found
 
 ## WithdrawStartOn, no start date
@@ -93,7 +93,7 @@ any: = | pending | = | = | = | =
 gone: !not found
 
 ## WithdrawMilestone
-any: = | pending | pending | pending | pending | pending
+any: !state | pending | !state | !state | !state | !state
 gone: !not found
 
 ## WithdrawMilestone, not one
@@ -101,23 +101,23 @@ any: = | pending | = | = | = | =
 gone: !not found
 
 ## WithdrawCreateFields
-any: = | pending | pending | pending | pending | pending
+any: !state | pending | !state | !state | !state | !state
 gone: !not found
 
 ## RetryOp
-user: n=0 -err | !sending | pending n=0 -err | pending n=0 -err | pending n=0 -err | pending n=0 -err
-user verify: -verify n=0 -err | !sending | pending -verify n=0 -err | pending -verify n=0 -err | pending -verify n=0 -err | pending -verify n=0 -err
+user: n=0 -err | !sending | pending n=0 -err | pending n=0 -err | !state | !state
+user verify: -verify n=0 -err | !sending | pending -verify n=0 -err | pending -verify n=0 -err | !state | !state
 approval, approval verify: every !the approval's
 gone: !not found
 
 ## RetryOp, GitHub's create
-user: +verify n=0 -err | !sending | pending +verify n=0 -err | pending +verify n=0 -err | pending +verify n=0 -err | pending +verify n=0 -err
-user verify: n=0 -err | !sending | pending n=0 -err | pending n=0 -err | pending n=0 -err | pending n=0 -err
+user: +verify n=0 -err | !sending | pending +verify n=0 -err | pending +verify n=0 -err | !state | !state
+user verify: n=0 -err | !sending | pending n=0 -err | pending n=0 -err | !state | !state
 approval, approval verify: every !the approval's
 gone: !not found
 
 ## ResolveKeepLocal
-user, user verify: -err -conflict | !sending | pending -err -conflict | pending -err -conflict | pending -err -conflict | pending -err -conflict
+user, user verify: -err -conflict | !sending | pending -err -conflict | pending -err -conflict | !state | !state
 approval, approval verify: every !the approval's
 gone: !not found
 
@@ -202,8 +202,8 @@ approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sen
 gone: !not found
 
 ## GitHubCreateMade, an issue
-user: kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err
-user verify: kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err
+user: kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | !state | !state
+user verify: kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | !state | !state
 approval: sent new github.add_to_project pending | sent new github.add_to_project pending | sent new github.add_to_project pending | sent new github.add_to_project pending | sent new github.add_to_project pending | new github.add_to_project pending
 approval verify: sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | -verify new github.add_to_project pending
 gone: !not found

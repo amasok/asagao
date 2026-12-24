@@ -121,7 +121,7 @@ var moveCases = []moveCase{
 		return ok(s.HoldOp(push(), r.id, "note"))
 	}},
 	{name: "ClearVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return ok(s.ClearVerify(push(), r.id))
+		return s.ClearVerify(push(), r.id)
 	}},
 	{name: "MarkOpConflict", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpConflict(push(), r.id, map[string]any{"name": "server"}))
@@ -433,6 +433,8 @@ func moveError(err error) string {
 		return "!sending"
 	case errors.Is(err, ErrNotFound):
 		return "!not found"
+	case errors.Is(err, errOpState):
+		return "!state"
 	case errors.Is(err, ErrApprovalFold), errors.As(err, &used):
 		return "!the approval's"
 	case errors.Is(err, ErrApprovalNotReady):

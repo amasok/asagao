@@ -122,7 +122,8 @@ type PushStore interface {
 	ApplyTag(ctx context.Context, t model.Tag) error
 	ApplyTimeEntry(ctx context.Context, e model.TimeEntry) error
 	BeginSend(ctx context.Context, id int64, now time.Time) (bool, error)
-	ClearVerify(ctx context.Context, id int64) error
+	// ClearVerify is false when the entry is no longer being sent: it must not be sent then.
+	ClearVerify(ctx context.Context, id int64) (bool, error)
 	CompleteBriefOp(ctx context.Context, id int64, projectGID string, brief *model.ProjectBrief) error
 	CompleteComment(ctx context.Context, id int64, localGID string, taskGID string, st model.Story) error
 	CompleteCreate(ctx context.Context, id int64, local string, real string, move *outbox.MoveTarget) error
