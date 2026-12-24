@@ -56,52 +56,55 @@ func allDesk(tasks []readmodel.TaskSummary) bool {
 // me, an agent, none; for t, or for the marked tasks bulk (all local-only).
 func (m *Model) showLocalAssigneePicker(t *readmodel.TaskSummary, bulk []readmodel.TaskSummary) {
 	l := m.lang
-	p := &picker{kind: pickLocalAssignee, title: tLocalAssigneeTitle.In(l)}
+	p := &picker{title: tLocalAssigneeTitle.In(l)}
 	current := "-" // (marked tasks: none is current)
+	choose := func(m *Model, who, name string) tea.Cmd { return m.askLocalAssign(p.bulk, who, name) }
 	if t != nil {
-		p.task, current = *t, t.LocalAssignee
+		task := *t
+		current = task.LocalAssignee
+		choose = func(m *Model, who, name string) tea.Cmd {
+			return m.updateTask(task, localAssignee(who), tLocalAssigneeChanged.F(m.lang, desk.OneLine(task.Name), name))
+		}
 	} else {
 		p.setBulk(bulk, tLocalAssigneeBulkTitle, l)
 	}
-	for _, it := range []pickerItem{
-		{label: tLocalAssigneeMe.In(l), value: desk.AssigneeMe},
-		{label: tLocalAssigneeAgent.In(l), value: desk.AssigneeAgent},
-		{label: tLocalAssigneeNone.In(l), value: ""},
+	for _, c := range []struct{ who, name string }{
+		{desk.AssigneeMe, tLocalAssigneeMe.In(l)},
+		{desk.AssigneeAgent, tLocalAssigneeAgent.In(l)},
+		{"", tLocalAssigneeNone.In(l)},
 	} {
-		if it.value == current {
+		it := pickerItem{label: c.name, act: func(m *Model) tea.Cmd { return choose(m, c.who, c.name) }}
+		if c.who == current {
 			it.hint = tCurrent.In(l)
 			p.cursor = len(p.items)
 		}
-		it.name = it.label
 		p.items = append(p.items, it)
 	}
 	m.picker = p
 }
 
-// handleLocalAssigneePicker sets the assignee chosen in showLocalAssigneePicker's picker:
-// at once for one task, after y for the marked ones.
-func (m *Model) handleLocalAssigneePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	if p.kind != pickLocalAssignee {
-		return nil, false
+// localAssignee is the change that makes who ("" none) the assignee of a local-only task.
+func localAssignee(who string) app.TaskUpdate {
+	if who == "" {
+		who = desk.AssigneeNone
 	}
-	l, v := m.lang, item.value
-	if v == "" {
-		v = desk.AssigneeNone
-	}
-	u := app.TaskUpdate{Assignee: &v}
-	if p.bulk == nil {
-		return m.updateTask(p.task, u, tLocalAssigneeChanged.F(l, desk.OneLine(p.task.Name), item.label)), true
-	}
+	return app.TaskUpdate{Assignee: &who}
+}
+
+// askLocalAssign confirms making who ("" none), named name, the assignee of the local-only
+// tasks.
+func (m *Model) askLocalAssign(tasks []readmodel.TaskSummary, who, name string) tea.Cmd {
+	l := m.lang
 	var change []readmodel.TaskSummary
-	for _, t := range p.bulk {
-		if t.LocalAssignee != item.value {
+	for _, t := range tasks {
+		if t.LocalAssignee != who {
 			change = append(change, t)
 		}
 	}
-	return m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, item.label),
-		done: counted(tBulkDidAssign, l, item.label), apply: updateAll(u),
-		title: tAskAssign.F(l, item.label), now: m.assigneeShown, then: item.label},
-		p.bulk, tBulkAllAssigned.F(l, item.label)), true
+	return m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, name),
+		done: counted(tBulkDidAssign, l, name), apply: updateAll(localAssignee(who)),
+		title: tAskAssign.F(l, name), now: m.assigneeShown, then: name},
+		tasks, tBulkAllAssigned.F(l, name))
 }
 
 // colsShowAssignee reports whether a list's columns show the assignee (cardWho shows a

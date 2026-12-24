@@ -43,14 +43,14 @@ func TestDeskGroupsBySectionsOnly(t *testing.T) {
 		t.Errorf("a local project is grouped by %+v", g)
 	}
 	h.key("v", "g")
-	if p := h.m.picker; p == nil || p.kind != pickGroupBy || len(p.items) != 1 || p.items[0].label != "セクション" {
-		t.Fatalf("| on a local project: %+v (%q)", p, h.m.status)
+	if !h.titled(tGroupByTitle) || !h.choosing("セクション") {
+		t.Fatalf("| on a local project: %+v (%q)", h.m.picker, h.m.status)
 	}
 	h.key("esc", "esc")
 	h.selectTaskNamed("来週の発表")
 	h.key("m", "m")
-	if p := h.m.picker; p == nil || p.kind != pickSection {
-		t.Errorf("m on a local project: %+v (%q)", p, h.m.status)
+	if !h.titled(tMoveSectionTitle) {
+		t.Errorf("m on a local project: %+v (%q)", h.m.picker, h.m.status)
 	}
 }
 

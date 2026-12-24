@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -189,19 +188,10 @@ func (m *Model) openAttachments(d *readmodel.TaskDetail) tea.Cmd {
 	if len(d.Attachments) == 1 {
 		return m.openAttachmentOf(d, d.Attachments[0])
 	}
-	p := &picker{kind: pickAttachment, title: tWinAttachments.In(m.lang), detail: d}
+	p := &picker{title: tWinAttachments.In(m.lang)}
 	for _, a := range d.Attachments {
-		p.items = append(p.items, pickerItem{label: one(a.Name), value: a.GID})
+		p.items = append(p.items, pickerItem{label: one(a.Name), act: func(m *Model) tea.Cmd { return m.openAttachmentOf(d, a) }})
 	}
 	m.picker = p
 	return nil
-}
-
-// attachmentChosen opens the attachment item of p.
-func (m *Model) attachmentChosen(p *picker, item pickerItem) tea.Cmd {
-	i := slices.IndexFunc(p.detail.Attachments, func(a readmodel.AttachmentView) bool { return a.GID == item.value })
-	if i < 0 {
-		return nil
-	}
-	return m.openAttachmentOf(p.detail, p.detail.Attachments[i])
 }

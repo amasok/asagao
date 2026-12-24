@@ -166,7 +166,7 @@ func TestBulkMoveContinuesPastAFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.key("m", "m")
-	if p := h.m.picker; p == nil || p.kind != pickSection || len(p.bulk) != 3 {
+	if p := h.m.picker; !h.titled(tBulkSectionTitle) || len(p.bulk) != 3 {
 		t.Fatalf("section picker for the marked tasks: %+v\n%s", p, h.screen())
 	}
 	h.key("g", "enter") // 家具: t1 is already there

@@ -461,7 +461,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	}
 	before := len(h.ops())
 	h.key("s", "a") // its own assignee: me / AI / none, not Asana's people
-	if h.m.picker == nil || h.m.picker.kind != pickLocalAssignee {
+	if !h.titled(tLocalAssigneeTitle) {
 		t.Errorf("s a: status %q picker %+v", h.m.status, h.m.picker)
 	}
 	h.key("q")
@@ -499,7 +499,7 @@ func TestDeskMixedMarks(t *testing.T) {
 	h.key("enter")
 	h.markRows("t1", l1, l2)
 	h.key("s", "a")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee || len(h.m.picker.bulk) != 1 {
+	if !h.titled(tBulkAssigneeTitle) || len(h.m.picker.bulk) != 1 {
 		t.Fatalf("assignee picker = %+v (%q)", h.m.picker, h.m.status)
 	}
 	h.choose("Partner")

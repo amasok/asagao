@@ -29,7 +29,8 @@ type place struct {
 	act, step            int
 	picker               pickerKind
 	pickerOf             string  // the task or the project of the chooser open
-	chooser              *picker // the chooser itself, when its kind says nothing (pickActs)
+	remade               string  // what it is of, when it may be made again in its place
+	chooser              *picker // else the chooser itself, when its kind says nothing (pickActs)
 	picking              bool
 	prompt               promptKind
 	bulkAsk, askWin, out bool
@@ -49,8 +50,8 @@ func (m *Model) here() place {
 		p.act, p.step = m.act.seq, m.act.step
 	}
 	if k := m.picker; k != nil {
-		p.picking, p.picker, p.pickerOf = true, k.kind, k.task.GID+k.project
-		if k.kind == pickActs {
+		p.picking, p.picker, p.pickerOf, p.remade = true, k.kind, k.task.GID+k.project, k.remade
+		if k.kind == pickActs && k.remade == "" {
 			p.chooser = k
 		}
 	}

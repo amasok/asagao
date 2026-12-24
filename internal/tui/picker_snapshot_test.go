@@ -104,6 +104,22 @@ func (h *harness) choosing(labels ...string) bool {
 	return h.m.picker != nil && slices.EqualFunc(h.m.picker.items, labels, func(it pickerItem, label string) bool { return it.label == label })
 }
 
+// titled reports whether the chooser open has the title t, whatever is said in it: of
+// which task, for how many.
+func (h *harness) titled(t i18n.Text) bool {
+	if h.m.picker == nil {
+		return false
+	}
+	words := titleBlank.Split(t.In(h.m.lang), -1)
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	return regexp.MustCompile("^" + strings.Join(words, ".*") + "$").MatchString(h.m.picker.title)
+}
+
+// titleBlank is where a title says something of its own.
+var titleBlank = regexp.MustCompile(`%(\[\d+\])?[a-z]`)
+
 // chooseItem chooses the i-th item of the chooser open, as enter does.
 func chooseItem(m *Model, i int) {
 	m.picker.cursor = i
@@ -551,7 +567,7 @@ func TestPickerSnapshot(t *testing.T) {
 					}
 					n = len(r.m.picker.items)
 					for _, it := range r.m.picker.items {
-						if r.m.picker.kind == pickActs && it.act == nil && it.label != tPickCancel.In(l) {
+						if it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
 							t.Errorf("choosing %q does nothing", it.label)
 						}
 					}

@@ -207,7 +207,7 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 	h := nestedHarness(t, "assignee")
 	h.m.selectInList("t1")
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tAssigneeTitle) {
 		t.Fatalf("one axis m: %+v", h.m.picker)
 	}
 	h.key("esc", "esc") // the chooser, then the window it is in

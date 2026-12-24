@@ -357,7 +357,7 @@ func TestTUIEnglishDueChooser(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1", "t2")
 	hs.key("s", "s")
-	if hs.m.picker == nil || hs.m.picker.kind != pickDue {
+	if !hs.titled(tBulkDueTitle) {
 		t.Fatalf("no chooser:\n%s", hs.screen())
 	}
 	checkScreen(t, "due chooser", pickerBody(hs.screen()), 80)

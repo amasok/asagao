@@ -308,8 +308,7 @@ func (m *Model) pickDayMove() tea.Cmd {
 	case 1:
 		return m.moveDayOf(tasks[0])
 	}
-	m.openDayPicker()
-	m.picker.kind, m.picker.title = pickDayMove, tCalMoveWhich.In(m.lang)
+	m.listDay(tCalMoveWhich.In(m.lang), (*Model).dayMoveChosen)
 	return nil
 }
 

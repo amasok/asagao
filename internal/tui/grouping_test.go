@@ -77,11 +77,11 @@ func (h *harness) columns() []string {
 func (h *harness) chooseGroup(label string) {
 	h.t.Helper()
 	h.key("v", "g")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+	if !h.titled(tGroupByTitle1) && !h.titled(tGroupByTitle) {
 		h.t.Fatalf("v g should open the grouping chooser, status %q", h.m.status)
 	}
 	h.pickLabel(label)
-	if h.m.picker != nil && h.m.picker.kind == pickGroupBy2 { // one axis: 分けない
+	if h.titled(tGroupByTitle2) { // one axis: 分けない
 		h.pickLabel("分けない")
 	}
 }
@@ -90,11 +90,11 @@ func (h *harness) chooseGroup(label string) {
 func (h *harness) chooseGroups(first, second string) {
 	h.t.Helper()
 	h.key("v", "g")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+	if !h.titled(tGroupByTitle1) {
 		h.t.Fatalf("v g should open the grouping chooser, status %q", h.m.status)
 	}
 	h.pickLabel(first)
-	if h.m.picker == nil || h.m.picker.kind != pickGroupBy2 {
+	if !h.titled(tGroupByTitle2) {
 		h.t.Fatalf("the first step should open the second, status %q", h.m.status)
 	}
 	h.pickLabel(second)
@@ -351,7 +351,7 @@ func TestGroupByChooserPlanRefused(t *testing.T) {
 		}
 		h := projectHarness(t, st, nil)
 		h.key("v", "g")
-		if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+		if !h.titled(tGroupByTitle1) {
 			t.Fatalf("| should open the chooser, status %q", h.m.status)
 		}
 		if got := strings.Contains(h.m.status, "無料プラン"); got != refused {

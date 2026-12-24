@@ -66,7 +66,7 @@ func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {
 	if !ok {
 		return nil, false
 	}
-	open := m.picker != nil && m.picker.kind == pickTimeEntries && m.choosing.timeTask.GID == msg2.task.GID
+	open := m.picker.sameChooser(timeEntriesOf(msg2.task))
 	switch {
 	case app.IsPlanUnavailable(msg2.fetchErr):
 		if open {
@@ -90,13 +90,16 @@ func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {
 }
 
 func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEntries) {
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickTimeEntries {
+	cursor, open := 0, m.picker.sameChooser(timeEntriesOf(task))
+	if open {
 		cursor = m.picker.cursor
 	}
 	m.choosing.timeTask = task
 	title := tTimeTitle.N(m.lang, len(es.Entries), len(es.Entries), truncateRunes(task.Name, 30), es.Total)
-	items := []pickerItem{{label: tTimeAdd.In(m.lang), value: "+"}}
+	items := []pickerItem{{label: tTimeAdd.In(m.lang), act: func(m *Model) tea.Cmd {
+		m.openPrompt(promptTimeAdd)
+		return m.prompt.input.Focus()
+	}}}
 	for _, e := range es.Entries {
 		day := e.EnteredOn
 		if d, err := time.Parse(time.DateOnly, e.EnteredOn); err == nil {
@@ -116,29 +119,28 @@ func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEnt
 		if e.Pending {
 			hint = tUnsent.In(m.lang)
 		}
-		items = append(items, pickerItem{label: label, value: e.GID, hint: hint})
+		items = append(items, pickerItem{label: label, hint: hint,
+			act: func(m *Model) tea.Cmd { m.openTimeActions(task, e.GID, label); return nil }})
 	}
-	p := &picker{kind: pickTimeEntries, title: title, items: items, task: task, cursor: min(cursor, len(items)-1)}
-	if m.picker != nil && m.picker.kind == pickTimeEntries {
+	p := &picker{remade: timeEntriesOf(task), title: title, items: items, cursor: min(cursor, len(items)-1)}
+	if open {
 		p.carrySearch(m.picker)
 	}
 	m.picker = p
 }
 
-// timeEntryChosen offers what can be done with the entry chosen in pickTimeEntries, or
-// asks for a new one.
-func (m *Model) timeEntryChosen(p *picker, item pickerItem) tea.Cmd {
-	if item.value == "+" {
-		m.openPrompt(promptTimeAdd)
-		return m.prompt.input.Focus()
-	}
-	l, task, gid := m.lang, p.task, item.value
-	m.picker = &picker{title: tTimeEntryTitle.F(l, strings.TrimSpace(item.label)), items: []pickerItem{
+// timeEntriesOf tells the chooser of task's entries (remade): it is made again when they
+// were read from Asana.
+func timeEntriesOf(task readmodel.TaskSummary) string { return "time entries of " + task.GID }
+
+// openTimeActions offers what can be done with entry gid of task, shown as label.
+func (m *Model) openTimeActions(task readmodel.TaskSummary, gid, label string) {
+	l := m.lang
+	m.picker = &picker{title: tTimeEntryTitle.F(l, strings.TrimSpace(label)), items: []pickerItem{
 		{label: tTimeEdit.In(l), act: func(m *Model) tea.Cmd { return m.startTimeEdit(gid) }},
 		{label: tItemDeleteDots.In(l), act: func(m *Model) tea.Cmd { m.confirmDeleteTime(task, gid); return nil }},
 		{label: tTimeBack.In(l), act: func(m *Model) tea.Cmd { return m.loadTimeEntries(task, false) }},
 	}}
-	return nil
 }
 
 // startTimeEdit asks for the time and the day of entry gid.

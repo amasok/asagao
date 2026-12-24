@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/domain/desk"
 )
 
 // dropFromList simulates a reload that no longer lists gid.
@@ -67,6 +69,68 @@ func TestBulkAttackReloadWhilePickerOpenDropsHiddenTask(t *testing.T) {
 	h.key("enter", "y")
 	if d, _ := storeOf(h.m).GetTask(context.Background(), "t3"); d.Assignee != nil && d.Assignee.GID == "u2" {
 		t.Fatal("hidden t3 got the assignee change")
+	}
+}
+
+// A chooser for the marked tasks acts on those still listed when the choice is made, not on
+// those it was opened for; also when it is the one esc of the question goes back to.
+func TestBulkChoiceIsForTheTasksStillListed(t *testing.T) {
+	t.Parallel()
+	open := map[string]struct {
+		keys   []string
+		choose int
+	}{
+		"section":  {[]string{"m", "m"}, 0},
+		"assignee": {[]string{"s", "a"}, 2},
+		"due":      {[]string{"s", "s"}, 1},
+	}
+	for name, o := range open {
+		for _, asked := range []bool{false, true} {
+			h := projectHarness(t, fixtureStore(t), nil)
+			h.markRows("t2", "t3", "t4")
+			h.key(o.keys...)
+			if asked {
+				h.m.picker.cursor = o.choose
+				h.key("enter")
+				h.dropFromList("t3")
+				h.key("esc")
+			} else {
+				h.dropFromList("t3")
+			}
+			if h.m.picker == nil {
+				t.Fatalf("%s: no chooser (%s)", name, h.m.status)
+			}
+			h.m.picker.cursor = o.choose
+			h.key("enter")
+			if p := h.m.bulkAsk; p == nil || len(p.all) != 2 {
+				t.Fatalf("%s, asked before %v: %+v (%s)", name, asked, p, h.m.status)
+			}
+			h.key("y")
+			ops := h.ops()
+			for _, op := range ops {
+				if op.TaskGID == "t3" {
+					t.Errorf("%s, asked before %v: t3, no longer listed, was changed", name, asked)
+				}
+			}
+			if len(ops) != 2 {
+				t.Errorf("%s, asked before %v: %d changes", name, asked, len(ops))
+			}
+		}
+	}
+
+	st := fixtureStore(t)
+	spec, _, memo := assigneeDesk(t, st)
+	h := deskHarness(t, st, 140, 40)
+	h.openDeskProject("調べもの")
+	h.markRows(spec, memo)
+	h.key("s", "a")
+	h.dropFromList(spec)
+	h.pickLabel("AI")
+	h.key("y")
+	for g, want := range map[string]string{spec: desk.AssigneeMe, memo: desk.AssigneeAgent} {
+		if r := h.deskTask(g); r.Assignee != want {
+			t.Errorf("%s has %q, want %q (%s)", r.Name, r.Assignee, want, h.m.status)
+		}
 	}
 }
 

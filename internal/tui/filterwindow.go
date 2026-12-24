@@ -556,7 +556,7 @@ func (m *Model) filtered(counts bool) tea.Cmd {
 
 // openDepsFilter chooses what a local-only task waits for.
 func (m *Model) openDepsFilter() tea.Cmd {
-	p := &picker{kind: pickFilter, title: tSeeDeps.In(m.lang)}
+	p := &picker{title: tSeeDeps.In(m.lang)}
 	for _, it := range m.deskFilterItems() {
 		if !strings.HasPrefix(it.value, filterValueDeskDeps) {
 			continue
@@ -564,6 +564,8 @@ func (m *Model) openDepsFilter() tea.Cmd {
 		if it.value == filterValueDeskDeps+m.list.deskDeps {
 			p.cursor = len(p.items)
 		}
+		value := it.value
+		it.act = func(m *Model) tea.Cmd { return m.chooseFilter(value) }
 		p.items = append(p.items, it)
 	}
 	m.picker = p
@@ -589,10 +591,11 @@ func (m *Model) showFieldOf(msg fieldsOfMsg) {
 		m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
 		return
 	}
-	p := &picker{kind: pickFieldOf, title: tSeeFields.In(m.lang), options: msg.options}
+	p := &picker{title: tSeeFields.In(m.lang)}
 	add := func(gid, name string) {
 		if !slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.value == gid }) {
-			p.items = append(p.items, pickerItem{label: one(name), value: gid, name: name})
+			p.items = append(p.items, pickerItem{label: one(name), name: name, value: gid, // (the value: countFieldOf)
+				act: func(m *Model) tea.Cmd { m.openFieldValues(msg.options, gid); return nil }})
 		}
 	}
 	for _, f := range m.list.fieldFilters { // (one gone from the cache can be taken off)
@@ -625,10 +628,10 @@ func (m *Model) countFieldOf(p *picker) {
 	}
 }
 
-// fieldOfChosen opens the values of the field chosen in p.
-func (m *Model) fieldOfChosen(p *picker, item pickerItem) {
-	opts := slices.DeleteFunc(slices.Clone(p.options), func(o readmodel.FieldOption) bool { return o.FieldGID != item.value })
-	m.showFieldFilterPickerOf(opts, item.value)
+// openFieldValues chooses among the values of field, those of options (every field's).
+func (m *Model) openFieldValues(options []readmodel.FieldOption, field string) {
+	opts := slices.DeleteFunc(slices.Clone(options), func(o readmodel.FieldOption) bool { return o.FieldGID != field })
+	m.showFieldFilterPickerOf(opts, field)
 }
 
 // openFilter is the action filter and its kin: the window on their heading.

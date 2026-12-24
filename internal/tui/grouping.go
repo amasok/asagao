@@ -201,9 +201,12 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 	if msg.project != m.currentProject() {
 		return
 	}
-	p := &picker{kind: pickGroupBy, title: tGroupByTitle.In(m.lang), project: msg.project}
+	p := &picker{title: tGroupByTitle.In(m.lang)}
 	current := msg.current.First().Stored() // (the second is chosen in the second step)
+	choose := func(m *Model, item pickerItem) tea.Cmd { return m.setGroupBy(msg.project, item) }
 	add := func(item pickerItem) {
+		chosen := item
+		item.act = func(m *Model) tea.Cmd { return choose(m, chosen) }
 		if item.value == current {
 			item.hint = strings.TrimSpace(tCurrent.In(m.lang) + "  " + item.hint)
 			p.cursor = len(p.items)
@@ -233,7 +236,7 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 	}
 	// An Asana project: the first of two steps (design 2 章).
 	p.title = tGroupByTitle1.In(m.lang)
-	p.groupBy = &groupByChoice{fields: msg.fields, current: msg.current}
+	choose = func(m *Model, item pickerItem) tea.Cmd { return m.groupByFirstChosen(msg, item) }
 	for _, it := range m.groupAxisItems(msg.fields, grouping{}, false) {
 		add(it)
 	}
@@ -241,14 +244,6 @@ func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
 		m.status = tGroupFieldsPlan.In(m.lang)
 	}
 	m.picker = p
-}
-
-// groupByChoice is what the grouping chooser of an Asana project carries from its first
-// step (pickGroupBy) to its second (pickGroupBy2).
-type groupByChoice struct {
-	fields  []readmodel.GroupField
-	current groupings
-	first   grouping // pickGroupBy2: the first axis chosen
 }
 
 // groupAxisItems are the axes the chooser offers: sections, the project's single-choice
@@ -278,17 +273,16 @@ func (m *Model) groupAxisItems(fields []readmodel.GroupField, first grouping, sk
 	return items
 }
 
-// groupByFirstChosen is enter in the chooser's first step: for an Asana project, the second
-// step (what to group the first axis's groups by, or 分けない); else the grouping is set.
-// Nothing is stored before the second step's enter; its esc leaves the grouping as it was.
-func (m *Model) groupByFirstChosen(p *picker, item pickerItem) tea.Cmd {
-	if p.groupBy == nil || item.checked { // a local or GitHub project; a read-only field
-		return m.setGroupBy(p.project, item)
+// groupByFirstChosen is enter in the first step of an Asana project's chooser, made of c:
+// it opens the second (what to group the first axis's groups by, or 分けない). Nothing is
+// stored before the second step's enter; its esc leaves the grouping as it was.
+func (m *Model) groupByFirstChosen(c groupFieldsMsg, item pickerItem) tea.Cmd {
+	if item.checked { // a read-only field: refused
+		return m.setGroupBy(c.project, item)
 	}
-	c := *p.groupBy
-	c.first = app.StoredGrouping(item.value, c.fields)
-	firstLabel := c.first.Label(m.lang)
-	q := &picker{kind: pickGroupBy2, title: tGroupByTitle2.F(m.lang, firstLabel), project: p.project, groupBy: &c}
+	first := app.StoredGrouping(item.value, c.fields)
+	firstLabel := first.Label(m.lang)
+	q := &picker{title: tGroupByTitle2.F(m.lang, firstLabel)}
 	// the second axis now: marked 現在 when the first stays as it is
 	current := "-" // (no item has it)
 	if c.current.First().Stored() == item.value {
@@ -305,7 +299,7 @@ func (m *Model) groupByFirstChosen(p *picker, item pickerItem) tea.Cmd {
 	if current == "" {
 		items[0].hint = tCurrent.In(m.lang)
 	}
-	for _, it := range m.groupAxisItems(c.fields, c.first, true) {
+	for _, it := range m.groupAxisItems(c.fields, first, true) {
 		axis := it.value
 		if axis == "" {
 			axis = "section"
@@ -316,10 +310,13 @@ func (m *Model) groupByFirstChosen(p *picker, item pickerItem) tea.Cmd {
 		}
 		if !it.checked {
 			second := app.StoredGrouping(it.value, c.fields)
-			gs := groupings{c.first, second}
+			gs := groupings{first, second}
 			it.value, it.name = gs.Stored(), gs.Label(m.lang)
 		}
 		items = append(items, it)
+	}
+	for i, it := range items {
+		items[i].act = func(m *Model) tea.Cmd { return m.setGroupBy(c.project, it) }
 	}
 	q.items = items
 	m.picker = q

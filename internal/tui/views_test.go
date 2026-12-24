@@ -374,7 +374,7 @@ func TestViewLoadDoesNotReplaceAnotherChooser(t *testing.T) {
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"}))
 	cmd := h.m.loadViews(viewsThenDigit, 1)
-	other := &picker{kind: pickSection}
+	other := &picker{title: "t"}
 	h.m.picker = other
 	h.run(cmd)
 	if h.m.picker != other || h.m.list.filter != filterOpen {

@@ -20,12 +20,16 @@ func TestAssigneePickerOnlyForItsTask(t *testing.T) {
 	}
 	h.send(came)
 	if p := h.m.picker; p != nil {
-		t.Fatalf("the chooser opened for %s, asked for %s", p.task.GID, asked)
+		t.Fatalf("the chooser %q opened, asked for %s", p.title, asked)
 	}
 
 	h.key("k")
 	h.send(came)
-	if p := h.m.picker; p == nil || p.kind != pickAssignee || p.task.GID != asked {
-		t.Fatalf("no chooser for %s: %+v", asked, p)
+	if !h.titled(tAssigneeTitle) {
+		t.Fatalf("no chooser for %s: %+v", asked, h.m.picker)
+	}
+	h.pickLabel("Partner")
+	if h.assigneeOf(asked) != "u2" {
+		t.Fatalf("not assigned: %s (%s)", asked, h.m.status)
 	}
 }

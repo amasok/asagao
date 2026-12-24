@@ -78,7 +78,7 @@ func TestNestedMoveSecondAxis(t *testing.T) {
 	h.m.selectInList("t2")
 	h.key("m", "m")
 	h.pickLabel("1 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tAssigneeTitle) {
 		t.Fatalf("the first axis should offer the assignees: %+v status %q", h.m.picker, h.m.status)
 	}
 	h.key("esc")
@@ -114,7 +114,7 @@ func TestNestedMoveSectionAxis(t *testing.T) {
 	h.m.selectInList("t1")
 	h.key("m", "m")
 	h.pickLabel("2 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickSection {
+	if !h.titled(tMoveSectionTitle) {
 		t.Fatalf("the section axis should offer the sections: %+v status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("手続き")

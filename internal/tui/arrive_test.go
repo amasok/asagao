@@ -387,7 +387,7 @@ func TestArriveComposingStates(t *testing.T) {
 	t.Parallel()
 	for name, set := range map[string]func(m *Model){
 		"search":      func(m *Model) { m.search.active = true },
-		"picker":      func(m *Model) { m.picker = &picker{kind: pickLocalAssignee, title: "担当"} },
+		"picker":      func(m *Model) { m.picker = &picker{title: "担当"} },
 		"bulk ask":    func(m *Model) { m.bulkAsk = &bulkPlan{} },
 		"apv ask":     func(m *Model) { m.overlay = overlayWaiting; m.waiting.ask = &waitAsk{} },
 		"apv asking":  func(m *Model) { m.apv.asking = true },

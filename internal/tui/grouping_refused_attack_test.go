@@ -13,7 +13,7 @@ func TestAttackGroupByChooserStaleRefusedWithFields(t *testing.T) {
 	}
 	h := projectHarness(t, st, nil)
 	h.key("v", "g")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+	if !h.titled(tGroupByTitle1) {
 		t.Fatalf("| should open the chooser, status %q", h.m.status)
 	}
 	if strings.Contains(h.m.status, "無料プラン") {

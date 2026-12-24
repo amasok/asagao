@@ -259,7 +259,7 @@ func TestWhereAttackCalendarDayList(t *testing.T) {
 	h.m.cal.day = time.Date(2026, 11, 10, 0, 0, 0, 0, testNow.Location())
 	h.run(h.m.loadTasks())
 	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickDayTask {
+	if !h.titled(tCalDayTasks) {
 		t.Fatal("no day list")
 	}
 	marked := 0
