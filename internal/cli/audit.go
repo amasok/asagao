@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -82,7 +83,8 @@ func (a *app) startAudit(cmd *cobra.Command) {
 		a.refusing[cmd] = true
 		cmd.RunE = func(c *cobra.Command, args []string) error {
 			err := run(c, args)
-			if err != nil && !a.dryRun && !onDesk(c, args) && audit.CallLines(c.Context()) == 0 {
+			tried := (*triedError)(nil)
+			if err != nil && !errors.As(err, &tried) && !a.dryRun && !onDesk(c, args) && audit.CallLines(c.Context()) == 0 {
 				a.refused(c, args, err)
 			}
 			return err

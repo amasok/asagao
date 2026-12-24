@@ -25,8 +25,8 @@ func TestAuditResolveOutboxRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name, atStart, later, code string
 	}{
-		{"required later", "off", "required", ""},
-		{"required from the start", "required", "required", ""},
+		{"required later", "off", "required", audit.ReasonOther},
+		{"required from the start", "required", "required", audit.ReasonOther},
 		{"no such entry", "off", "off", audit.ReasonNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -45,7 +45,7 @@ func TestAuditResolveOutboxRefused(t *testing.T) {
 			}
 			r, _ := ls[0]["reason"].(map[string]any)
 			if ls[0]["event"] != "refused" || ls[0]["tool"] != "resolve_outbox" || ls[0]["by"] != "mcp:claude-code" ||
-				r["code"] == "" || tc.code != "" && r["code"] != tc.code {
+				r["code"] != tc.code {
 				t.Errorf("line = %v", ls[0])
 			}
 			if ops, err := st.ListOps(context.Background()); err != nil || len(ops) != 0 {
