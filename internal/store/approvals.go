@@ -96,8 +96,8 @@ var ErrWebWrite = approval.ErrWebWrite
 // webWrite is ErrWebWrite for a context of asagao web (audit.ByWeb, Issue #247 design.md
 // 2.1) that is not the approvals' own (approval.Managing: approving, sealing those whose
 // call never ended): the browser's entry point only approves, so the store refuses any
-// other change of the outbox, the cache or the local data it would make (every write
-// transaction, s.tx, the outbox's guards and the writes outside a transaction). Marking
+// other change of the outbox, the cache or the local data it would make (every write goes
+// through s.tx, s.exec's too; the outbox's guards say it as well). Marking
 // it as the push's own (audit.Internal) does not let it through: the push asagao web
 // runs carries no web writer (design.md 2.1).
 func webWrite(ctx context.Context) error {

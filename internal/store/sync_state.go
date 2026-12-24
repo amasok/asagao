@@ -509,10 +509,7 @@ func (s *Store) SetCardFields(ctx context.Context, projectGID, raw string) error
 
 // ClearCardFields forgets the choice: the cards show the important fields again.
 func (s *Store) ClearCardFields(ctx context.Context, projectGID string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "DELETE FROM sync_state WHERE key = ?", keyCardFields+projectGID)
+	_, err := s.exec(ctx, "DELETE FROM sync_state WHERE key = ?", keyCardFields+projectGID)
 	return err
 }
 

@@ -39,10 +39,7 @@ var ErrOpSending = readmodel.ErrOpSending
 // longer pending (sent, discarded or resolved by someone else in the meantime). An entry
 // being verified keeps its first sent_at, so the check looks back far enough.
 func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (bool, error) {
-	if err := webWrite(ctx); err != nil {
-		return false, err
-	}
-	res, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'sending',
+	res, err := s.exec(ctx, `UPDATE outbox SET state = 'sending',
 		sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
 		WHERE id = ? AND state = 'pending'`, formatTime(now), id)
 	if err != nil {
@@ -55,29 +52,20 @@ func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (bool, e
 // CountAttempt records that entry id is about to be sent (attempts counts requests that
 // may have reached Asana; see sync.maxSendAttempts).
 func (s *Store) CountAttempt(ctx context.Context, id int64, now time.Time) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET attempts = attempts + 1, last_sent_at = ? WHERE id = ?", formatTime(now), id)
+	_, err := s.exec(ctx, "UPDATE outbox SET attempts = attempts + 1, last_sent_at = ? WHERE id = ?", formatTime(now), id)
 	return err
 }
 
 // ReleaseNotSent puts back an entry whose request never left (no connection): the attempt
 // counted for it is taken back.
 func (s *Store) ReleaseNotSent(ctx context.Context, id int64) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1) WHERE id = ? AND state = 'sending'", id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1) WHERE id = ? AND state = 'sending'", id)
 	return err
 }
 
 // ReleaseOp puts an entry that was not sent (e.g. we are offline) back in the queue.
 func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
 	return err
 }
 
@@ -85,30 +73,21 @@ func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
 // next push checks Asana before sending it again. note (may be empty) is shown as its
 // last_error meanwhile.
 func (s *Store) MarkOpVerify(ctx context.Context, id int64, note string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'pending', verify = 1, last_error = ? WHERE id = ?", note, id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending', verify = 1, last_error = ? WHERE id = ?", note, id)
 	return err
 }
 
 // HoldOp records why a pending entry is not sent (this version cannot read it, see
 // sync/unreadable.go): it stays in the queue as it is, note shown as its last error.
 func (s *Store) HoldOp(ctx context.Context, id int64, note string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET last_error = ? WHERE id = ? AND state = 'pending'", note, id)
+	_, err := s.exec(ctx, "UPDATE outbox SET last_error = ? WHERE id = ? AND state = 'pending'", note, id)
 	return err
 }
 
 // ClearVerify records that Asana does not have what entry id would create, so it is sent
 // again (and gets a new sent_at).
 func (s *Store) ClearVerify(ctx context.Context, id int64) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET verify = 0, last_error = '' WHERE id = ?", id)
+	_, err := s.exec(ctx, "UPDATE outbox SET verify = 0, last_error = '' WHERE id = ?", id)
 	return err
 }
 

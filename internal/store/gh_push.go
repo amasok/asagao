@@ -78,10 +78,7 @@ func (s *Store) SettleGitHubField(ctx context.Context, id int64, value any, now 
 // ReleaseGitHubOp puts back GitHub's entry id, not sent (a pause, the budget spent): its
 // attempt is taken back.
 func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1)
+	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1)
 		WHERE id = ? AND state = 'sending' AND place = 'github'`, id)
 	return err
 }
@@ -89,10 +86,7 @@ func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
 // MarkGitHubOpVerify puts back GitHub's entry id, which may have reached GitHub: the next
 // send reads GitHub's value first.
 func (s *Store) MarkGitHubOpVerify(ctx context.Context, id int64, note string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'pending', verify = 1, last_error = ?
+	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', verify = 1, last_error = ?
 		WHERE id = ? AND place = 'github'`, note, id)
 	return err
 }
@@ -161,10 +155,7 @@ func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string
 
 // MarkGitHubOpFailed records why GitHub refused entry id.
 func (s *Store) MarkGitHubOpFailed(ctx context.Context, id int64, msg string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ? AND place = 'github'", msg, id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ? AND place = 'github'", msg, id)
 	return err
 }
 
