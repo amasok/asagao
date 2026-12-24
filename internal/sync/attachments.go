@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,7 +96,7 @@ func (s *Details) saveDownload(ctx context.Context, url, name, path string) erro
 	}
 	data, err := download(ctx, url)
 	if err != nil {
-		return i18n.Errorf(tDownload, name, err)
+		return i18n.Errorf(tDownload, name, withoutURL(err))
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -107,6 +108,28 @@ func (s *Details) saveDownload(ctx context.Context, url, name, path string) erro
 		_ = os.Remove(path + ".tmp")
 	}
 	return privfile.Replace(path, privfile.ReplaceLink, data)
+}
+
+// withoutURL is err of a download without the URL it was for, or was redirected to: a
+// pre-signed one lets whoever sees it read the file. The host stays.
+func withoutURL(err error) error {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err
+	}
+	host := "?"
+	if u, perr := url.Parse(ue.URL); perr == nil && u.Host != "" {
+		host = termsafe.String(u.Host)
+	}
+	for next := ue; errors.As(ue.Err, &next); {
+		ue = next
+	}
+	// A URL that cannot be read, the first or a redirect's, is quoted in the cause too.
+	msg := ue.Err.Error()
+	if ue.Op == "parse" || strings.ContainsAny(msg, "?%") || strings.Contains(msg, "://") || strings.Contains(msg, "Location") {
+		return fmt.Errorf("%s: invalid URL", host)
+	}
+	return fmt.Errorf("%s: %w", host, ue.Err)
 }
 
 var digits = regexp.MustCompile(`^[0-9]+$`)
