@@ -658,19 +658,8 @@ func pruneProjects(ctx context.Context, tx *sql.Tx, workspaceGID string, keep []
 		return err
 	}
 	for _, gid := range stale {
-		for _, q := range []string{
-			"DELETE FROM sections WHERE project_gid = ?",
-			"DELETE FROM project_members WHERE project_gid = ?",
-			"DELETE FROM status_updates WHERE project_gid = ?",
-			"DELETE FROM project_custom_fields WHERE project_gid = ?",
-			"DELETE FROM task_memberships WHERE project_gid = ?",
-			"DELETE FROM project_favorites WHERE project_gid = ?",
-			"DELETE FROM project_overviews WHERE project_gid = ?",
-			"DELETE FROM projects WHERE gid = ?",
-		} {
-			if _, err := tx.ExecContext(ctx, q, gid); err != nil {
-				return err
-			}
+		if err := deleteRowsOfTx(ctx, tx, func(e tableEntry) string { return e.project }, gid); err != nil {
+			return err
 		}
 	}
 	return pruneProjectKeys(ctx, tx)
@@ -724,21 +713,19 @@ func (s *Store) PruneWorkspaces(ctx context.Context, keep []model.Workspace) err
 				return err
 			}
 			for _, q := range []string{
-				"DELETE FROM teams WHERE workspace_gid = ?",
-				"DELETE FROM project_favorites WHERE workspace_gid = ?",
 				"DELETE FROM sync_state WHERE key = '" + keyTeams + "' || ?",
 				"DELETE FROM sync_state WHERE key = '" + keyMyTasks + "' || ?",
 				"DELETE FROM goal_supports WHERE goal_gid IN (SELECT gid FROM goals WHERE workspace_gid = ?)",
-				"DELETE FROM goals WHERE workspace_gid = ?",
-				"DELETE FROM time_periods WHERE workspace_gid = ?",
 				"UPDATE portfolios SET mine = 0 WHERE workspace_gid = ?",
 				"DELETE FROM sync_state WHERE key IN ('" + keyGoals + "' || ?1, '" + keyPortfolios + "' || ?1, '" + keyUserTaskList + "' || ?1, '" + keyWorkspaceCustomFields + "' || ?1)",
 				"DELETE FROM sync_state WHERE key GLOB '" + keyPlanUnavailable + "*:' || ?", // its 402s (planKey)
-				"DELETE FROM workspaces WHERE gid = ?",
 			} {
 				if _, err := tx.ExecContext(ctx, q, gid); err != nil {
 					return err
 				}
+			}
+			if err := deleteRowsOfTx(ctx, tx, func(e tableEntry) string { return e.workspace }, gid); err != nil {
+				return err
 			}
 		}
 		if len(stale) > 0 {
