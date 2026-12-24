@@ -17,45 +17,8 @@ import (
 // --tools or [mcp] tools names; core alone by default. A tool not listed is refused by
 // name (refuseNotListed).
 
-// toolGroups is each tool's group, by its internal name (design.md 1.1). A tool New
-// registers MUST be here (toolgroups_test.go); toolNameList is made of its keys.
-var toolGroups = func() map[string]string {
-	groups := map[string][]string{
-		"core": {"list_tasks", "search_tasks", "get_task", "list_projects", "get_project", "list_users", "sync",
-			"sync_status", "get_context", "get_attachment", "list_local_activity", "list_task_changes", "create_task",
-			"update_task", "move_task", "add_comment", "add_local_comment", "get_local_thread", "send_comment_to_asana",
-			"send_to_asana", "write_batch", "delete_task", "list_approvals", "get_approval", "open_in_tui",
-			"link_pull_request", "list_pull_request_links"},
-		"project": {"create_project", "update_project", "update_project_custom_fields", "update_project_brief",
-			"create_status_update", "duplicate_project", "duplicate_task", "create_section", "rename_section",
-			"move_section", "delete_section", "set_parent"},
-		"local":        {"copy_to_local", "delete_local_project"},
-		"template":     {"list_project_templates", "list_task_templates", "create_task_from_template", "create_project_from_template"},
-		"time":         {"list_time_entries", "add_time_entry", "update_time_entry", "delete_time_entry"},
-		"tag":          {"list_tags", "update_tag", "delete_tag"},
-		"view":         {"list_views", "save_view", "rename_view", "delete_view", "list_saved_searches", "run_saved_search", "list_my_sections"},
-		"agent_chat":   {"list_agent_chats", "get_agent_chat", "apply_agent_chat_proposals"},
-		"inbox":        {"list_inbox", "mark_notifications"},
-		"attachment":   {"upload_attachment", "delete_attachment"},
-		"comment_edit": {"update_comment", "delete_comment"},
-		"github":       {"send_to_github", "get_pull_request_reviews", "unlink_pull_request"},
-		"outbox":       {"resolve_outbox"},
-		"goal":         {"list_goals", "get_goal", "list_portfolios", "get_portfolio"},
-		"watch":        {"wait_for_activity", "take_agent_request", "answer_agent_request"},
-	}
-	out := map[string]string{}
-	for g, tools := range groups {
-		for _, t := range tools {
-			if _, dup := out[t]; dup {
-				panic("mcpserver: " + t + " is in two groups")
-			}
-			out[t] = g
-		}
-	}
-	return out
-}()
-
-// groupOrder is the order the groups are said in (errors, the help, docs/mcp.md).
+// groupOrder are the groups, in the order they are said in (errors, the help, docs/mcp.md).
+// Which tool is in which: toolSpec.Group (toolspec.go).
 var groupOrder = []string{"core", "project", "local", "template", "time", "tag", "view", "agent_chat", "inbox",
 	"attachment", "comment_edit", "github", "outbox", "goal", "watch"}
 
@@ -220,20 +183,12 @@ func (s *Server) refuseNotListed(ctx context.Context, call *mcp.CallToolRequest)
 	}
 	tool := call.Params.Name
 	if isRetired(tool) {
-		err := &RetiredToolError{Tool: tool}
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Localize(s.Lang)}}}
+		return errorAnswer((&RetiredToolError{Tool: tool}).Localize(s.Lang))
 	}
 	if s.Tools.Lists(tool) || !slices.Contains(s.registered, tool) {
 		return nil
 	}
-	err := &ToolNotListedError{Tool: tool, Group: toolGroups[tool]}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := err.Localize(s.Lang)
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, &ToolNotListedError{Tool: tool, Group: toolGroups[tool]}, "")
 }
 
 var (

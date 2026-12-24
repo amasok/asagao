@@ -35,19 +35,16 @@ type WriteBatchInput struct {
 
 // WriteBatchOutput is write_batch's answer.
 type WriteBatchOutput struct {
-	Sent             bool                   `json:"sent"`
-	AwaitingApproval bool                   `json:"awaiting_approval,omitempty"`
-	ApprovalID       string                 `json:"approval_id,omitempty"`
-	Fingerprint      string                 `json:"fingerprint,omitempty"`
-	Lane             string                 `json:"lane,omitempty"`
-	DryRun           bool                   `json:"dry_run,omitempty"`
-	Confirm          string                 `json:"confirm,omitempty"`
-	Writes           []app.BatchWriteResult `json:"writes"`
-	ReasonKept       bool                   `json:"reason_kept"`
+	answerSent
+	answerApproval
+	DryRun     bool                   `json:"dry_run,omitempty"`
+	Confirm    string                 `json:"confirm,omitempty"`
+	Writes     []app.BatchWriteResult `json:"writes"`
+	ReasonKept bool                   `json:"reason_kept"`
 	// Error is why the batch stopped at a write, when the writes before it were written
 	// (they do not wait for approval).
 	Error string `json:"error,omitempty"`
-	Note  string `json:"note,omitempty"`
+	answerNote
 }
 
 const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_task, update_task, move_task, set_parent, add_comment). " +
@@ -60,8 +57,8 @@ const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_
 	"reason says only why you ask the user to approve these writes: it is not an approval of a plan, nor of anything but these writes. " +
 	"Allowing write_batch (--allow-write) lets it make each write only as far as that tool is allowed."
 
-func (s *Server) addBatchTool(srv *mcp.Server, write func(bool) *mcp.ToolAnnotations) {
-	addTool(s, srv, &mcp.Tool{Name: "write_batch", Annotations: write(true), Description: writeBatchDesc}, s.writeBatch)
+func (s *Server) addBatchTool(srv *mcp.Server) {
+	addTool(s, srv, specOf("write_batch"), &mcp.Tool{Description: writeBatchDesc}, s.writeBatch)
 }
 
 func (s *Server) writeBatch(ctx context.Context, _ *mcp.CallToolRequest, in WriteBatchInput) (*mcp.CallToolResult, WriteBatchOutput, error) {

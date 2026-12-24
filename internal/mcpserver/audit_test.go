@@ -69,6 +69,22 @@ func TestAuditMCPWriteIsTheClients(t *testing.T) {
 	}
 }
 
+// A refused upload_attachment says which task it was for: its argument is task_gid, not
+// task or gid as the other tools' (Issue #385).
+func TestAuditRefusedUploadNamesItsTask(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log")
+	cs := connectAs(t, auditServer(t, path), "claude-code")
+	wantError(t, cs, "upload_attachment", map[string]any{"task_gid": "1002", "path": "/nowhere/a.txt"})
+	ls := auditLines(t, path)
+	if len(ls) != 1 {
+		t.Fatalf("lines = %v", ls)
+	}
+	target, _ := ls[0]["target"].(map[string]any)
+	if ls[0]["event"] != "refused" || target["kind"] != "task" || target["gid"] != "1002" {
+		t.Errorf("line = %v", ls[0])
+	}
+}
+
 // A write tool that fails having written nothing is refused, with its target as given and
 // the reason; a huge target keeps the line small; a call on the local-only data alone, and
 // a read tool, are not recorded.

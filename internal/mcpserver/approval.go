@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"reflect"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -24,45 +23,6 @@ var (
 
 // approvalToolNote is the sentence the write tools' descriptions end with then.
 const approvalToolNote = " With approvals required, the write waits for the user's approval in asagao's TUI (awaiting_approval)."
-
-// markAwaiting sets in *out (a struct, or a pointer to one, with AwaitingApproval) that
-// the call of ctx queued its writes awaiting approval: AwaitingApproval, ApprovalID,
-// Fingerprint (12 digits), Sent false and the note. Nothing when it queued none.
-func (s *Server) markAwaiting(ctx context.Context, out any) {
-	if s.App == nil {
-		return
-	}
-	call, ok := s.App.ApprovalOf(ctx)
-	if !ok {
-		return
-	}
-	v := reflect.ValueOf(out).Elem()
-	if v.Kind() == reflect.Pointer && !v.IsNil() {
-		v = v.Elem()
-	}
-	if v.Kind() != reflect.Struct {
-		return
-	}
-	f := v.FieldByName("AwaitingApproval")
-	if !f.IsValid() || !f.CanSet() || f.Kind() != reflect.Bool {
-		return
-	}
-	f.SetBool(true)
-	set := func(name string, val string) {
-		if g := v.FieldByName(name); g.IsValid() && g.CanSet() && g.Kind() == reflect.String {
-			g.SetString(val)
-		}
-	}
-	set("ApprovalID", call.ID)
-	set("Fingerprint", approval.ShortFingerprint(call.Fingerprint))
-	set("Lane", call.Lane) // Issue #303 ("" for none: not in the JSON)
-	if g := v.FieldByName("Sent"); g.IsValid() && g.CanSet() && g.Kind() == reflect.Bool {
-		g.SetBool(false)
-	}
-	if g := v.FieldByName("Note"); g.IsValid() && g.CanSet() && g.Kind() == reflect.String {
-		g.SetString(addNote(g.String(), tNoteAwaitingApproval.In(s.Lang)))
-	}
-}
 
 // awaitingErr is err, the error of a call of ctx that queued writes awaiting approval
 // before it failed, saying so (the approval's ID and fingerprint): the agent is not to

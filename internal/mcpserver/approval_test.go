@@ -41,6 +41,25 @@ func approvalServer(t *testing.T) (*Server, *store.Store, *int) {
 	return s, st, &writes
 }
 
+// The writes to a project say so too (Issue #385: their answer had no fields for it, and
+// looked like a write queued to be sent).
+func TestApprovalRequiredSaysSoOfProjects(t *testing.T) {
+	s, st, writes := approvalServer(t)
+	cs := connectAsEn(t, s, "claude-code")
+	var w ProjectWriteOutput
+	mustCall(t, cs, "update_project", map[string]any{"project": "p1", "notes": "n", "lane": "app"}, &w)
+	if w.Sent == nil || *w.Sent || !w.AwaitingApproval || w.ApprovalID == "" || len(w.Fingerprint) != 12 ||
+		w.Lane != "app" || !strings.Contains(w.Note, "get_approval") {
+		t.Fatalf("answer = %+v", w)
+	}
+	if a, err := st.ListApprovals(t.Context(), false); err != nil || len(a) != 1 || a[0].ID != w.ApprovalID {
+		t.Fatalf("approvals = %+v, %v", a, err)
+	}
+	if *writes != 0 {
+		t.Errorf("%d writes reached Asana", *writes)
+	}
+}
+
 func TestApprovalRequiredQueuesTheWrites(t *testing.T) {
 	s, st, writes := approvalServer(t)
 	cs := connectAsEn(t, s, "claude-code")
