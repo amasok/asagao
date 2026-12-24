@@ -203,7 +203,9 @@ func (s *Server) getGoal(ctx context.Context, _ *mcp.CallToolRequest, in GoalInp
 		return nil, out, err
 	}
 	out.Goal = *g
-	out.Markdown = editableMarkdown(g.HTMLNotes, g.Notes)
+	md := newMarkdowns()
+	out.Markdown = md.text("markdown", g.HTMLNotes, g.Notes)
+	out.Note = md.note(s.Lang, out.Note)
 	out.Goal.HTMLNotes = ""
 	return nil, out, nil
 }
