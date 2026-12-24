@@ -304,7 +304,10 @@ func TestEveryNameNotPutOnOneLineIsKnown(t *testing.T) {
 	}
 }
 
-// nameField are the fields that hold a name, by what they are called.
+// nameField are the fields that hold a name, by what they are called. Of the messages not in
+// lined only these are looked at: a name in a field called otherwise (FieldOption.Option), or
+// one of drawnNames drawn as it is in another place, is not found (flat still keeps it on
+// one line).
 var nameField = regexp.MustCompile(`(?i)\.\w*(name|title|label|header|tags|login|author|person|people)s?$`)
 
 // msgTypes are the names of the message types of the package.
