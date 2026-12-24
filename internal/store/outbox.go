@@ -94,12 +94,14 @@ func (s *Store) GetOp(ctx context.Context, id int64) (*Op, error) {
 	return &ops[0], nil
 }
 
+// queryOps returns the entries where selects, each with the name of what it changes: one
+// that left the cache by the name remembered of it (task_refs).
 func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.kind, o.task_gid, COALESCE(t.name, sec.name, pr.name), o.payload, o.base,
+	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.kind, o.task_gid, COALESCE(t.name, sec.name, pr.name, r.name), o.payload, o.base,
 		o.base_modified_at, o.state, o.conflict, o.last_error, o.attempts, o.created_at, o.sent_at, o.last_sent_at, o.verify, o.place,
 		o.approval_id, o.approval_seq, o.approved, o.signature
 		FROM outbox o LEFT JOIN tasks t ON t.gid = o.task_gid LEFT JOIN sections sec ON sec.gid = o.task_gid
-		LEFT JOIN projects pr ON pr.gid = o.task_gid `+where+` ORDER BY o.id`, args...)
+		LEFT JOIN projects pr ON pr.gid = o.task_gid LEFT JOIN task_refs r ON r.gid = o.task_gid `+where+` ORDER BY o.id`, args...)
 	if err != nil {
 		return nil, err
 	}

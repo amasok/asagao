@@ -392,9 +392,9 @@ func (k githubOverlay) over(it *ghmodel.ProjectItem) {
 	}
 }
 
-// discardGitHubOpsTx moves every GitHub entry to the dropped changes with reason (a
+// discardGitHubOpsTx moves every GitHub entry not sent to the dropped changes with reason (a
 // logout, another account), undoing nothing: GitHub's cache goes with them. It returns how
-// many it moved.
+// many it moved. An approval's entry that was sent just goes: it is on GitHub (Issue #393).
 func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason string, now time.Time) (int, error) {
 	if err := refuseWipe(ctx); err != nil {
 		return 0, err
@@ -403,7 +403,7 @@ func (s *Store) discardGitHubOpsTx(ctx context.Context, tx *sql.Tx, reason strin
 	if err != nil {
 		return 0, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' ORDER BY id`)
+	rows, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' AND `+stateSQL("state", outbox.Undelivered)+` ORDER BY id`)
 	if err != nil {
 		return 0, err
 	}

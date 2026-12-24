@@ -421,7 +421,7 @@ func summaryOfOps(ctx context.Context, q dbQuerier, ops []Op) (string, error) {
 func targetName(ctx context.Context, q dbQuerier, op Op) (string, error) {
 	var name sql.NullString
 	err := scanIfAny(q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM sections WHERE gid = ?1),
-		(SELECT name FROM projects WHERE gid = ?1))`, op.TaskGID), &name)
+		(SELECT name FROM projects WHERE gid = ?1), (SELECT name FROM task_refs WHERE gid = ?1))`, op.TaskGID), &name)
 	return name.String, err
 }
 

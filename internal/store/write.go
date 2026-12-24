@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
 func (s *Store) UpsertUser(ctx context.Context, u model.User) error {
@@ -528,6 +529,17 @@ func (s *Store) ProjectTaskTree(ctx context.Context, projectGID string) ([]strin
 	return gids, rows.Err()
 }
 
+// The conditions PruneTasks and DeleteGoneTasks share, on a row of tasks.
+var (
+	// notUndelivered: no change of the task is still to reach its place. An approval's entry
+	// that was sent is kept until the approval ends, but does not keep the task (Issue #393).
+	notUndelivered = "gid NOT IN (SELECT task_gid FROM outbox WHERE " + stateSQL("state", outbox.Undelivered) + ")"
+	// stillNamed: something left names the task once it is gone, so its name is remembered
+	// (task_refs): a dependency, or an approval's sent entry (targetName, queryOps).
+	stillNamed = `(gid IN (SELECT dependency_gid FROM task_dependencies) OR gid IN (SELECT task_gid FROM task_dependencies)
+		OR gid IN (SELECT task_gid FROM outbox WHERE ` + stateSQL("state", outbox.StateSet{outbox.StateSent}) + "))"
+)
+
 // PruneTasks deletes tasks that a full sync did not return (deleted in Asana, moved out of
 // synced projects, or completed before the retention window). Subtasks of kept tasks are kept.
 // The WHERE clauses below are task.MayPrune and task.RememberRef, in one DELETE
@@ -546,16 +558,15 @@ func (s *Store) PruneTasks(ctx context.Context, keep map[string]bool) (int64, er
 				return err
 			}
 		}
-		// Tasks linked by a dependency stay known by name and state (task_refs).
+		// Tasks still named by something stay known by name and state (task_refs).
 		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO task_refs(gid, name, completed, resource_subtype)
 			SELECT gid, name, completed, resource_subtype FROM tasks
-			WHERE gid NOT IN (SELECT gid FROM keep_tasks) AND gid NOT IN (SELECT task_gid FROM outbox)
-			  AND (gid IN (SELECT dependency_gid FROM task_dependencies) OR gid IN (SELECT task_gid FROM task_dependencies))`); err != nil {
+			WHERE gid NOT IN (SELECT gid FROM keep_tasks) AND `+notUndelivered+` AND `+stillNamed); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM tasks
 			WHERE gid NOT IN (SELECT gid FROM keep_tasks)
-			  AND gid NOT IN (SELECT task_gid FROM outbox)
+			  AND `+notUndelivered+`
 			  AND (parent_gid = '' OR parent_gid NOT IN (SELECT gid FROM keep_tasks))`)
 		if err != nil {
 			return err
@@ -570,8 +581,8 @@ func (s *Store) PruneTasks(ctx context.Context, keep map[string]bool) (int64, er
 }
 
 // DeleteGoneTasks removes tasks Asana says are deleted or no longer visible to us, with
-// their subtasks. Like PruneTasks, a task with queued changes is kept (sending them finds
-// out it is gone, see sync.dropGone), and tasks linked by a dependency stay known by name.
+// their subtasks. Like PruneTasks, a task with changes not sent is kept (sending them finds
+// out it is gone, see sync.dropGone), and tasks still named by something stay known by name.
 func (s *Store) DeleteGoneTasks(ctx context.Context, gids []string) (int64, error) {
 	if len(gids) == 0 {
 		return 0, nil
@@ -586,13 +597,12 @@ func (s *Store) DeleteGoneTasks(ctx context.Context, gids []string) (int64, erro
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, sub+`INSERT OR REPLACE INTO task_refs(gid, name, completed, resource_subtype)
 			SELECT gid, name, completed, resource_subtype FROM tasks
-			WHERE gid IN (SELECT gid FROM sub) AND gid NOT IN (SELECT task_gid FROM outbox)
-			  AND (gid IN (SELECT dependency_gid FROM task_dependencies) OR gid IN (SELECT task_gid FROM task_dependencies))`, string(b)); err != nil {
+			WHERE gid IN (SELECT gid FROM sub) AND `+notUndelivered+` AND `+stillNamed, string(b)); err != nil {
 			return err
 		}
 		// the tasks of mine that go are recorded (task_removed, Issue #279)
 		goneGIDs, err := queryStrings(ctx, tx, sub+`SELECT gid FROM tasks
-			WHERE gid IN (SELECT gid FROM sub) AND gid NOT IN (SELECT task_gid FROM outbox)`, string(b))
+			WHERE gid IN (SELECT gid FROM sub) AND `+notUndelivered, string(b))
 		if err != nil {
 			return err
 		}
@@ -600,7 +610,7 @@ func (s *Store) DeleteGoneTasks(ctx context.Context, gids []string) (int64, erro
 			return err
 		}
 		res, err := tx.ExecContext(ctx, sub+`DELETE FROM tasks
-			WHERE gid IN (SELECT gid FROM sub) AND gid NOT IN (SELECT task_gid FROM outbox)`, string(b))
+			WHERE gid IN (SELECT gid FROM sub) AND `+notUndelivered, string(b))
 		if err != nil {
 			return err
 		}
