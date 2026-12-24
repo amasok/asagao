@@ -166,10 +166,10 @@ func (m *Model) undoChange(act readmodel.DeskActivity) tea.Cmd {
 		return nil
 	}
 	d, c := m.deps.App.Desk(m.deps.Now), deskChoice{kind: deskChoiceUndo, act: act}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		changed, err := d.Changed(m.ctx, act.ID)
 		return deskUndoAskMsg{c: c, changed: changed, err: err}
-	}
+	})
 }
 
 // showUndoConfirm asks whether to put back what can be, saying what stays (やめる first).

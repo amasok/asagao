@@ -431,26 +431,23 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 }
 
 func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in ResolveOutboxInput) (*mcp.CallToolResult, WriteOutput, error) {
-	// With the approvals required, the outbox is the user's to resolve, in the TUI: an
-	// agent neither drops nor overrides the user's changes, nor its own awaiting (#246).
-	if err := app.RefuseWhenApproving(ctx); err != nil {
-		return nil, WriteOutput{}, err
-	}
-	action, err := app.ParseResolveAction(in.Action)
-	if err != nil {
-		return nil, WriteOutput{}, err
-	}
-	// --pull-only (Issue #272): discard and keep_remote drop a queued change unsent; on a
-	// server that sends nothing, an agent does not drop what the user (or it) queued.
-	// retry and keep_local only queue again. The refusal is recorded (reason pull_only).
-	if s.PullOnly && (action == app.Discard || action == app.KeepRemote) {
-		return nil, WriteOutput{}, &PullOnlyDropError{Action: action}
-	}
-	giveBack, err := s.takeGitHubResend(ctx, in.ID, action)
-	if err != nil {
-		return nil, WriteOutput{}, err
-	}
-	r, err := s.usecases(ctx).Outbox().Resolve(ctx, in.ID, action)
+	action, giveBack := app.ResolveAction(in.Action), func() {}
+	// With the approvals required, Resolve refuses it, before these checks.
+	r, err := s.usecases(ctx).Outbox().Resolve(ctx, in.ID, action, func() error {
+		_, err := app.ParseResolveAction(in.Action)
+		return err
+	}, func() error {
+		// --pull-only (Issue #272): discard and keep_remote drop a queued change unsent; on a
+		// server that sends nothing, an agent does not drop what the user (or it) queued.
+		// retry and keep_local only queue again. The refusal is recorded (reason pull_only).
+		if s.PullOnly && (action == app.Discard || action == app.KeepRemote) {
+			return &PullOnlyDropError{Action: action}
+		}
+		return nil
+	}, func() (err error) {
+		giveBack, err = s.takeGitHubResend(ctx, in.ID, action)
+		return err
+	})
 	if err != nil {
 		giveBack()
 		return nil, WriteOutput{}, err

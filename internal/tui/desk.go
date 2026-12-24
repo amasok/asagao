@@ -459,7 +459,8 @@ func deskDeleteErr(err error) error {
 	return &deskDeleteError{err: err}
 }
 
-// errText is err as the status line says it: the errors of the desk (a local task deleted
+// errText is err as the screens say it, all of them (error_words_test.go; none writes
+// err.Error() or i18n.Message itself): the errors of the desk (a local task deleted
 // by another process, sent to Asana, put back twice, ...) in l, the others as
 // i18n.Message writes them (in l when they are made of pairs). It has no terminal control
 // characters: an error can carry text from outside (Issue #201).

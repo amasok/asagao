@@ -122,6 +122,7 @@ var (
 	tEditEditorError      = i18n.New("エディタがエラーで終了しました: %s", "The editor ended with an error: %s")
 	tEditEditorLeft       = i18n.New("エディタがエラーで終了しました（内容は %s に残っています）: %s", "The editor ended with an error (what is written is kept in %s): %s")
 	tEditUnreadable       = i18n.New("編集内容を読めませんでした（%s）。内容は %s に残っています", "Could not read the edit (%s). It is kept in %s")
+	tErrorOf              = i18n.New("%s: %w", "%s: %w") // a field, and its error
 	tEditNoChange         = i18n.New("変更はありません", "No changes")
 	tEditUpdated          = i18n.NewN("タスクを更新しました（%d 項目）", "Updated the task (%d field)", "Updated the task (%d fields)")
 	tEditCommentCancelled = i18n.New("コメントを取り消しました", "Cancelled the comment")

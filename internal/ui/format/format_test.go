@@ -13,7 +13,7 @@ import (
 )
 
 func TestOpStateLabel(t *testing.T) {
-	for state, want := range map[string]string{
+	for state, want := range map[outbox.State]string{
 		outbox.StatePending:  "未送信",
 		outbox.StateConflict: "競合",
 		outbox.StateFailed:   "失敗",
@@ -28,7 +28,7 @@ func TestOpStateLabel(t *testing.T) {
 
 func TestOpLabel(t *testing.T) {
 	for _, tc := range []struct {
-		state  string
+		state  outbox.State
 		verify bool
 		want   string
 	}{

@@ -314,9 +314,9 @@ func TestBusyNow(t *testing.T) {
 		"answered":             {func(m *Model) { m.askView.phase = askAnswered }, false},
 		"the answer put":       {func(m *Model) { m.askView.placing = true }, true},
 		"a question returning": {func(m *Model) { m.asks = &askRuns{}; m.asks.running.Add(1) }, true},
-		"approving":            {func(m *Model) { m.apv.screen = &approvalView{approving: true} }, true},
-		"an approval written":  {func(m *Model) { m.apv.screen = &approvalView{busy: true} }, true},
-		"a preview approved":   {func(m *Model) { m.apv.previews = map[string]*approvalView{"a": {approving: true}} }, true},
+		"approving":            {func(m *Model) { m.apv.screen = &approvalView{phase: apvApproving} }, true},
+		"an approval written":  {func(m *Model) { m.apv.screen = &approvalView{phase: apvWriting} }, true},
+		"a preview approved":   {func(m *Model) { m.apv.previews = map[string]*approvalView{"a": {phase: apvApproving}} }, true},
 		"a preview read":       {func(m *Model) { m.apv.previews = map[string]*approvalView{"a": {}} }, false},
 		"proposals made":       {func(m *Model) { m.proposals.applying = true }, true},
 		"GitHub sent to":       {func(m *Model) { m.githubPush.running = true }, true},
@@ -844,12 +844,13 @@ func TestQuitProposalsMadeOffTheScreen(t *testing.T) {
 	}
 }
 
-// A row's command out of the count is run, and still brings its message for its step.
-func TestInStepKeepsBackground(t *testing.T) {
+// What is read for a chooser, out of the count, is run and still brings its message with the
+// number of the last asking.
+func TestForHereKeepsBackground(t *testing.T) {
 	t.Parallel()
 	m := &Model{work: &work{}}
-	msg := m.work.count(inStep(m.background(thing(1)), 2, 3))()
-	if d, ok := msg.(doneMsg); !ok || d.msg != (actStepMsg{seq: 2, step: 3, msg: thingMsg{1}}) {
+	msg := m.work.count(m.forHere(m.forHere(m.background(thing(1)))))()
+	if d, ok := msg.(doneMsg); !ok || d.msg != (hereMsg{seq: 2, msg: thingMsg{1}}) {
 		t.Errorf("gave %#v", msg)
 	}
 }

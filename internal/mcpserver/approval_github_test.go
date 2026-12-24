@@ -94,7 +94,7 @@ func (e *ghApprovalEnv) push() readmodel.PushResult {
 	return res
 }
 
-func (e *ghApprovalEnv) state(id string) (string, string) {
+func (e *ghApprovalEnv) state(id string) (approval.State, string) {
 	e.t.Helper()
 	rec, err := e.st.GetApprovalRecord(context.Background(), id)
 	if err != nil {

@@ -41,7 +41,7 @@ var ErrOpSending = readmodel.ErrOpSending
 func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (bool, error) {
 	res, err := s.exec(ctx, `UPDATE outbox SET state = 'sending',
 		sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
-		WHERE id = ? AND state = 'pending'`, formatTime(now), id)
+		WHERE id = ? AND `+stateSQL("state", outbox.StateSet{OpPending}), formatTime(now), id)
 	if err != nil {
 		return false, err
 	}
@@ -59,13 +59,13 @@ func (s *Store) CountAttempt(ctx context.Context, id int64, now time.Time) error
 // ReleaseNotSent puts back an entry whose request never left (no connection): the attempt
 // counted for it is taken back.
 func (s *Store) ReleaseNotSent(ctx context.Context, id int64) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1) WHERE id = ? AND state = 'sending'", id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1) WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
 	return err
 }
 
 // ReleaseOp puts an entry that was not sent (e.g. we are offline) back in the queue.
 func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
 	return err
 }
 
@@ -80,7 +80,7 @@ func (s *Store) MarkOpVerify(ctx context.Context, id int64, note string) error {
 // HoldOp records why a pending entry is not sent (this version cannot read it, see
 // sync/unreadable.go): it stays in the queue as it is, note shown as its last error.
 func (s *Store) HoldOp(ctx context.Context, id int64, note string) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET last_error = ? WHERE id = ? AND state = 'pending'", note, id)
+	_, err := s.exec(ctx, "UPDATE outbox SET last_error = ? WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpPending}), note, id)
 	return err
 }
 
@@ -124,7 +124,7 @@ func (s *Store) RecoverInterruptedOps(ctx context.Context) (requeued, verify int
 // sender holds its own lock: it requeues its own entries only).
 func (s *Store) recoverInterrupted(ctx context.Context, place string) (requeued, verify int, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE state = 'sending' AND place = ? ORDER BY id", place)
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE "+stateSQL("state", outbox.StateSet{OpSending})+" AND place = ? ORDER BY id", place)
 		if err != nil {
 			return err
 		}

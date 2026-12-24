@@ -144,7 +144,7 @@ func TestSendWarnWordsLowScreens(t *testing.T) {
 						t.Fatal(err)
 					}
 					c := deskChoice{kind: deskChoiceSend, task: read.Task.TaskSummary, project: "p1", projectName: "新居"}
-					preview := h.m.deskPreview(c)().(deskPreviewMsg)
+					preview := h.m.readDeskPreview(c)().(deskPreviewMsg)
 					if preview.err != nil || len(preview.preview.WarnWords) != 1 || len(preview.preview.CommentWarnWords) != 1 {
 						t.Fatalf("%+v", preview)
 					}

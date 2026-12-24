@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
 var testNow = time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
@@ -341,8 +342,8 @@ func TestPruneProjectsRemovesRelatedRows(t *testing.T) {
 }
 
 func TestEditLocalTaskWhileItsCreateIsSendingOrFailed(t *testing.T) {
-	for _, state := range []string{OpSending, OpFailed} {
-		t.Run(state, func(t *testing.T) {
+	for _, state := range []outbox.State{OpSending, OpFailed} {
+		t.Run(string(state), func(t *testing.T) {
 			s := newTestStore(t)
 			ctx := context.Background()
 			gid, err := s.CreateTaskLocal(ctx, NewTask{ProjectGID: "p1", SectionGID: "s1", Name: "新規"}, testNow)

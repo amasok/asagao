@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -1700,7 +1701,7 @@ func TestPushChildWaitsForFailedParentCreate(t *testing.T) {
 	}
 	ops, _ := st.ListOps(ctx)
 	for _, op := range ops {
-		if want := map[bool]string{true: store.OpFailed, false: store.OpPending}[op.Kind == store.OpCreateTask && op.TaskGID == parent]; op.State != want {
+		if want := map[bool]outbox.State{true: store.OpFailed, false: store.OpPending}[op.Kind == store.OpCreateTask && op.TaskGID == parent]; op.State != want {
 			t.Fatalf("entry %+v: state %s, want %s", op, op.State, want)
 		}
 	}

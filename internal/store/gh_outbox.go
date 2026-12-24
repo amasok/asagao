@@ -213,7 +213,7 @@ func (s *Store) PendingGitHubOps(ctx context.Context) ([]Op, error) {
 
 // UnsentGitHubOps is UnsentOps for GitHub's entries.
 func (s *Store) UnsentGitHubOps(ctx context.Context) ([]Op, error) {
-	return s.queryOps(ctx, "WHERE o.state <> ? AND o.place = 'github'", outbox.StateSent)
+	return s.queryOps(ctx, "WHERE "+stateSQL("o.state", outbox.Undelivered)+" AND o.place = 'github'")
 }
 
 // GitHubOutboxRemaining counts GitHub's entries a sync of the user still sends, as
@@ -221,7 +221,7 @@ func (s *Store) UnsentGitHubOps(ctx context.Context) ([]Op, error) {
 // (what a pull-only sync leaves, Issue #272).
 func (s *Store) GitHubOutboxRemaining(ctx context.Context) (n int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox
-		WHERE place = 'github' AND state IN ('pending', 'sending') AND approval_id = ''`).Scan(&n)
+		WHERE place = 'github' AND `+stateSQL("state", outbox.Waiting)+` AND approval_id = ''`).Scan(&n)
 	return
 }
 
@@ -326,8 +326,7 @@ func githubQueuedValuesTx(ctx context.Context, tx *sql.Tx, at string) (githubOve
 		}
 	}
 	ops, err := tx.QueryContext(ctx, `SELECT `+opColumns+` FROM outbox WHERE place = 'github' AND kind = ?
-		AND state IN (?, ?, ?) ORDER BY id`,
-		outbox.KindGitHubSetField, outbox.StatePending, outbox.StateSending, outbox.StateConflict)
+		AND `+stateSQL("state", outbox.Overlaid)+` ORDER BY id`, outbox.KindGitHubSetField)
 	if err != nil {
 		return nil, err
 	}

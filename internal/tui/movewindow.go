@@ -192,10 +192,10 @@ type localProjectsMsg struct {
 
 func (m *Model) pickLocalProject(tasks []readmodel.TaskSummary) tea.Cmd {
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		ps, err := st.Query().DeskProjects(ctx)
 		return localProjectsMsg{tasks: tasks, projects: ps, err: err}
-	}
+	})
 }
 
 func (m *Model) showLocalProjects(msg localProjectsMsg) {

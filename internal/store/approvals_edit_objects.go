@@ -429,7 +429,7 @@ func reapplyObjectTx(ctx context.Context, tx *sql.Tx, op Op) error {
 // reapplyMySectionMoves shows again the My Tasks sections task g's entries not sent move
 // it to (the newest last).
 func reapplyMySectionMoves(ctx context.Context, tx *sql.Tx, g string) error {
-	ops, err := opsWhere(ctx, tx, nil, "kind = ? AND task_gid = ? AND state NOT IN (?, ?)", OpMoveMySection, g, OpFailed, outbox.StateSent)
+	ops, err := opsWhere(ctx, tx, nil, "kind = ? AND task_gid = ? AND "+stateSQL("state", outbox.Reapplied), OpMoveMySection, g)
 	if err != nil {
 		return err
 	}

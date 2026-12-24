@@ -111,7 +111,7 @@ func applyDependency(ctx context.Context, tx *sql.Tx, op Op, undo bool) error {
 // reapplyDependencyOps keeps unsent dependency changes of a task (either side) after a pull.
 func reapplyDependencyOps(ctx context.Context, tx *sql.Tx, gid string) error {
 	ops, err := opsWhere(ctx, tx, func(op Op) bool { return op.TaskGID == gid || dependencyIs(gid)(op) },
-		"kind IN (?, ?) AND state NOT IN ('failed', 'sent')", OpAddDependency, OpRemoveDependency)
+		"kind IN (?, ?) AND "+stateSQL("state", outbox.Reapplied), OpAddDependency, OpRemoveDependency)
 	if err != nil {
 		return err
 	}
@@ -187,7 +187,7 @@ func (s *Store) SetDependencyLocal(ctx context.Context, taskGID, dependencyGID s
 		if err := applyDependency(ctx, tx, op, false); err != nil {
 			return err
 		}
-		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), opposite, taskGID)
+		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), opposite, taskGID)
 		unsent, err := opsWhere(ctx, tx, dependencyIs(dependencyGID), where, args...)
 		if err != nil {
 			return err
@@ -248,7 +248,7 @@ func (s *Store) taskDependencies(ctx context.Context, gid string, dependents boo
 		self, other = other, self
 	}
 	// The dependencies added and not sent yet (waiting task → the one it waits for).
-	adds, err := opsWhere(ctx, s.db, nil, "kind = ? AND state <> 'sent'", OpAddDependency)
+	adds, err := opsWhere(ctx, s.db, nil, "kind = ? AND "+stateSQL("state", outbox.Undelivered), OpAddDependency)
 	if err != nil {
 		return nil, err
 	}

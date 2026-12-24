@@ -39,7 +39,7 @@ var rowNeeds = map[Kind][]string{
 // the user's, queued after entry id from (the approval's first), changes on task g one of
 // keys.
 func laterStackedTx(ctx context.Context, tx *sql.Tx, approvalID, g string, from int64, keys []string) error {
-	later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ?", g, from, outbox.StateSent, approvalID)
+	later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND "+stateSQL("state", outbox.Undelivered)+" AND approval_id <> ?", g, from, approvalID)
 	if err != nil {
 		return err
 	}

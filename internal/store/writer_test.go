@@ -31,7 +31,7 @@ func TestWriteWithoutWriterIsRefused(t *testing.T) {
 	for name, ctx := range map[string]context.Context{
 		"no writer":                   ctx,
 		"empty writer":                audit.WithWho(ctx, audit.Who{Tool: "update_task"}),
-		"a decision without a writer": approval.WithDecision(ctx, approval.Decision{}),
+		"a decision without a writer": approval.WithDecision(ctx, approval.Off()),
 	} {
 		for what, write := range map[string]func() error{
 			"a new entry": func() error { _, err := s.AddCommentLocal(ctx, "t1", "x", UserRef{}, testNow); return err },

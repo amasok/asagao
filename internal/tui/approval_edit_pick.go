@@ -341,7 +341,7 @@ func (m *Model) rowValue(v *approvalView, val, name string) tea.Cmd {
 	}
 	row := app.RowInput{Kind: e.row.kind, Target: e.target, Doc: e.row.doc}
 	e.row = nil
-	v.busy = true
+	v.phase = apvWriting
 	m.status = tApvEditSaving.In(m.lang)
 	apv, shown := m.approvals(), app.ShownOf(v.sc)
 	return func() tea.Msg {

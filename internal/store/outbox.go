@@ -69,7 +69,7 @@ func (s *Store) PendingOps(ctx context.Context) ([]Op, error) {
 // UnsentOps returns every entry that is not in its place yet, whatever its state, those of
 // approvals too: what a send of some of them alone is decided on (outbox.Needs, Issue #331).
 func (s *Store) UnsentOps(ctx context.Context) ([]Op, error) {
-	return s.queryOps(ctx, "WHERE o.state <> ?", outbox.StateSent)
+	return s.queryOps(ctx, "WHERE "+stateSQL("o.state", outbox.Undelivered))
 }
 
 // ListOps returns the outbox's entries but those of approvals (Issue #246: they are the
@@ -131,11 +131,15 @@ func (s *Store) queryOps(ctx context.Context, where string, args ...any) ([]Op, 
 	return ops, rows.Err()
 }
 
+// outboxCounts are the columns of the counts below: the entries waiting, in conflict and
+// failed.
+var outboxCounts = "COALESCE(SUM(" + stateSQL("state", outbox.Waiting) + "), 0), COALESCE(SUM(" +
+	stateSQL("state", outbox.StateSet{OpConflict}) + "), 0), COALESCE(SUM(" + stateSQL("state", outbox.StateSet{OpFailed}) + "), 0)"
+
 // OutboxCounts returns the number of entries per state. Entries being sent count as pending
 // (they have not reached Asana yet).
 func (s *Store) OutboxCounts(ctx context.Context) (pending, conflict, failed int, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(state IN ('pending', 'sending')), 0), COALESCE(SUM(state = 'conflict'), 0), COALESCE(SUM(state = 'failed'), 0)
+	err = s.db.QueryRowContext(ctx, `SELECT `+outboxCounts+`
 		FROM outbox WHERE approval_id = ''`).Scan(&pending, &conflict, &failed)
 	return
 }
@@ -143,8 +147,7 @@ func (s *Store) OutboxCounts(ctx context.Context) (pending, conflict, failed int
 // AsanaOutboxCounts is OutboxCounts of Asana's entries only: what Asana's push says is
 // still to send (GitHub's entries go with GitHub's provider, Issue #106).
 func (s *Store) AsanaOutboxCounts(ctx context.Context) (pending, conflict, failed int, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(state IN ('pending', 'sending')), 0), COALESCE(SUM(state = 'conflict'), 0), COALESCE(SUM(state = 'failed'), 0)
+	err = s.db.QueryRowContext(ctx, `SELECT `+outboxCounts+`
 		FROM outbox WHERE place = 'asana' AND approval_id = ''`).Scan(&pending, &conflict, &failed)
 	return
 }
@@ -389,7 +392,7 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 
 func findOp(ctx context.Context, tx *sql.Tx, kind Kind, gid string) (*Op, error) {
 	var id int64
-	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), kind, gid)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), kind, gid)
 	err := tx.QueryRowContext(ctx, "SELECT id FROM outbox WHERE "+where+" ORDER BY id DESC LIMIT 1", args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -443,7 +446,7 @@ func ensureCreateQueued(ctx context.Context, tx *sql.Tx, gid string) error {
 // findUpdateOp returns the pending or conflicted update_task entry of a task.
 func findUpdateOp(ctx context.Context, tx *sql.Tx, gid string) (*Op, error) {
 	var id int64
-	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpUpdateTask, gid)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.Foldable), OpUpdateTask, gid)
 	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE `+where+`
 		ORDER BY id DESC LIMIT 1`, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {

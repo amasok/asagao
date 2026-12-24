@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 
@@ -199,17 +198,17 @@ func (m *Model) editProject() tea.Cmd {
 
 func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	doc, err := parseProjectDoc(string(data))
 	if err != nil {
-		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
+		m.sayLeft(tDocUnreadable.F(m.lang, errText(m.lang, err), msg.path))
 		return nil
 	}
 	in := doc.input(msg.original)
@@ -227,7 +226,7 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 		}
 		if err != nil {
 			err = fieldMessage(l, err)
-			return projectEditedMsg{project: gid, err: &leftError{i18n.Errorf(tProjectEditKept, err, path)}}
+			return projectEditedMsg{project: gid, err: &leftError{errors.New(tProjectEditKept.F(l, errText(l, err), path))}}
 		}
 		os.Remove(path)
 		return projectEditedMsg{project: gid, status: tProjectChanged.In(l)}
@@ -239,7 +238,7 @@ func fieldMessage(l i18n.Lang, err error) error {
 	var fe *app.FieldError
 	if errors.As(err, &fe) {
 		if label := project.FieldLabel(l, fe.Field); label != "" {
-			return fmt.Errorf("%s: %w", label, fe.Err)
+			return i18n.Errorf(tErrorOf, label, fe.Err)
 		}
 	}
 	return err
@@ -252,14 +251,14 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(m.lang, msg.err)
 			return nil, true
 		}
 		m.overviewView.data = msg.overview
 		return nil, true
 	case projectEditReadyMsg:
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(m.lang, msg.err)
 			return nil, true
 		}
 		return m.runEditor(msg.path, func(err error) tea.Msg {
@@ -269,14 +268,14 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyProjectEdit(msg), true
 	case projectEditedMsg:
 		if msg.err != nil {
-			m.sayErr(tWriteError.F(m.lang, i18n.Message(m.lang, msg.err)), msg.err)
+			m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
 			return nil, true
 		}
 		m.status = msg.status
 		return tea.Batch(m.afterWrite(), m.loadOverview(msg.project)), true
 	case teamChoiceMsg:
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(m.lang, msg.err)
 			return nil, true
 		}
 		items := make([]pickerItem, 0, len(msg.teams))

@@ -398,9 +398,9 @@ func TestArriveComposingStates(t *testing.T) {
 		"ask overlay": func(m *Model) { m.overlay = overlayAsk },
 		"proposals":   func(m *Model) { m.overlay = overlayProposals },
 		"chat list y": func(m *Model) { m.overlay = overlayChatList; m.waiting.ask = &waitAsk{} },
-		"approving":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{approving: true} },
+		"approving":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{phase: apvApproving} },
 		"apv draft":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{edit: &apvEdit{}} },
-		"apv busy":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{busy: true} },
+		"apv busy":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{phase: apvWriting} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

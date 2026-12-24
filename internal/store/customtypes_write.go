@@ -235,7 +235,7 @@ func (s *Store) withdrawType(ctx context.Context, id int64, reason string, appli
 		}
 		if len(goes) == 0 { // nothing of the type: leave the entry as it is
 			rest = op
-			_, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND state = 'sending'", id)
+			_, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
 			return err
 		}
 		if d, err = s.recordDiscard(ctx, tx, &withdrawn, reason, now); err != nil {

@@ -12,7 +12,7 @@ import (
 // web_path of list and show follows the approval's state (Issue #247 段 4, design.md 5 章):
 // /a/<ID> while asagao web may approve it (awaiting, held, failed), "" otherwise.
 func TestAttackWebPathFollowsTheState(t *testing.T) {
-	for st, want := range map[string]bool{
+	for st, want := range map[approval.State]bool{
 		approval.StateAwaiting:  true,
 		approval.StateHeld:      true,
 		approval.StateFailed:    true,
@@ -20,7 +20,7 @@ func TestAttackWebPathFollowsTheState(t *testing.T) {
 		approval.StateDone:      false,
 		approval.StateDiscarded: false,
 	} {
-		t.Run(st, func(t *testing.T) {
+		t.Run(string(st), func(t *testing.T) {
 			e := newApvEnv(t)
 			ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:x", Tool: "update_task"})
 			ctx = approval.WithDecision(ctx, approval.Queue(apvID, "mcp:x", "update_task"))

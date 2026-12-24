@@ -1,5 +1,7 @@
 package readmodel
 
+import "github.com/amasok/asagao/internal/domain/approval"
+
 // ApprovalItem is one approval of the agents' writes as a list shows it (Issue #246,
 // design-read.md 2 章, the TUI's list of design-tui.md 2 章).
 type ApprovalItem struct {
@@ -12,9 +14,9 @@ type ApprovalItem struct {
 	CreatedBy   string `json:"created_by"`
 	// Lane is the lane the agent gave when it asked (Issue #303: "" for none, always in
 	// the JSON): only a label to filter by, never checked, never who asked.
-	Lane      string `json:"lane"`
-	CreatedAt string `json:"created_at"`
-	State     string `json:"state"`
+	Lane      string         `json:"lane"`
+	CreatedAt string         `json:"created_at"`
+	State     approval.State `json:"state"`
 	// ScopeName is the name of the workspace Scope is in the cache ("" when it is not).
 	ScopeName string `json:"scope_name,omitempty"`
 	// Reason is why it is held or failed, or why a delete of one being sent waits (Issue
@@ -45,6 +47,9 @@ type ApprovalItem struct {
 	Where  string `json:"-"`
 	Places int    `json:"-"`
 }
+
+// Choosable reports whether it may be shown to approve or discard (approval.Choosable).
+func (it ApprovalItem) Choosable() bool { return approval.Choosable(it.State, it.Sealed) }
 
 // ApprovalTool is ApprovalItem.Tool of asagao's approvals.
 const ApprovalTool = "asagao"

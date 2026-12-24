@@ -15,7 +15,7 @@ import (
 var attackHostile = "a\x1b[31mb\x1b]0;t\x07" + string([]rune{0x202e, 0x2066, 0x200b, 0xfeff}) + "evil\u0085\x9b31m\r\nz\x00\x7f"
 
 func attackOps() []outbox.Op {
-	mk := func(k outbox.Kind, state string, p, c map[string]any) outbox.Op {
+	mk := func(k outbox.Kind, state outbox.State, p, c map[string]any) outbox.Op {
 		return outbox.Op{ID: 1, Kind: k, State: state, TaskGID: "1", TaskName: attackHostile, Payload: p, Conflict: c}
 	}
 	return []outbox.Op{

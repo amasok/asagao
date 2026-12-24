@@ -201,7 +201,7 @@ func (s *Store) ReplaceLocalTagGID(ctx context.Context, local, real string) erro
 // cancelUnsentTag removes the pending entries of kind (add_tag or remove_tag) of task
 // taskGID for tag tagGID, and returns how many it removed.
 func cancelUnsentTag(ctx context.Context, tx *sql.Tx, kind Kind, taskGID, tagGID string) (int, error) {
-	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), kind, taskGID)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), kind, taskGID)
 	ops, err := opsWhere(ctx, tx, func(op Op) bool { return tagGID != "" && tagOf(op) == tagGID }, where, args...)
 	if err != nil {
 		return 0, err
@@ -226,7 +226,7 @@ func tagOf(op Op) string {
 // reapplyTagOps applies the unsent tag changes of a task again. One whose tag does not
 // read (held) has nothing to apply.
 func reapplyTagOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	ops, err := opsWhere(ctx, tx, nil, "task_gid = ? AND kind IN (?, ?) AND state NOT IN ('failed', 'sent')", taskGID, OpAddTag, OpRemoveTag)
+	ops, err := opsWhere(ctx, tx, nil, "task_gid = ? AND kind IN (?, ?) AND "+stateSQL("state", outbox.Reapplied), taskGID, OpAddTag, OpRemoveTag)
 	if err != nil {
 		return err
 	}

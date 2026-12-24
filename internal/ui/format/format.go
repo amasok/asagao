@@ -53,7 +53,7 @@ func BriefForbiddenMessage(l i18n.Lang) string { return tBriefForbidden.In(l) }
 var ErrBriefForbidden = i18n.Errorf(tBriefForbidden)
 
 // OpStateLabel is the name of an outbox entry's state in l.
-func OpStateLabel(l i18n.Lang, state string) string {
+func OpStateLabel(l i18n.Lang, state outbox.State) string {
 	switch state {
 	case outbox.StatePending:
 		return tStatePending.In(l)
@@ -64,7 +64,7 @@ func OpStateLabel(l i18n.Lang, state string) string {
 	case outbox.StateSending:
 		return tStateSending.In(l)
 	}
-	return termsafe.String(state)
+	return termsafe.String(string(state))
 }
 
 // OpLabel is OpStateLabel, except that a queued entry Asana may already have applied

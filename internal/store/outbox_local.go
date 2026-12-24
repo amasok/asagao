@@ -272,7 +272,7 @@ func (s *Store) MoveTaskAtLocal(ctx context.Context, gid, projectGID, sectionGID
 }
 
 func findMoveOp(ctx context.Context, tx *sql.Tx, gid, projectGID string) (*Op, error) {
-	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), OpMoveTask, gid)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), OpMoveTask, gid)
 	rows, err := tx.QueryContext(ctx, "SELECT id FROM outbox WHERE "+where+" ORDER BY id DESC", args...)
 	if err != nil {
 		return nil, err
@@ -773,7 +773,7 @@ func applyFields(ctx context.Context, tx *sql.Tx, gid string, fields map[string]
 // leave the same two out.
 func reapplyUpdates(ctx context.Context, tx *sql.Tx, gid string) error {
 	ops, err := opsTx(ctx, tx, `SELECT id FROM outbox
-		WHERE task_gid = ? AND kind IN (?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`, gid, OpUpdateTask, OpMoveTask)
+		WHERE task_gid = ? AND kind IN (?, ?) AND `+stateSQL("state", outbox.Reapplied)+` ORDER BY id`, gid, OpUpdateTask, OpMoveTask)
 	if err != nil {
 		return err
 	}

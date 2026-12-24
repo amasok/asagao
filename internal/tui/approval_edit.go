@@ -122,7 +122,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		if v == nil || v.id != msg.id {
 			return nil
 		}
-		v.busy = false
+		v.ended(apvWriting)
 		rng := msg.rng
 		switch {
 		case stale(msg.err): // decided, gone or changed meanwhile: read it again
@@ -142,7 +142,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 	case apvChangedMsg:
 		v := m.apv.screen
 		if v != nil && v.id == msg.id {
-			v.busy = false
+			v.ended(apvWriting)
 		}
 		switch {
 		case stale(msg.err): // decided (on the web, …), gone or changed meanwhile: nothing was written
@@ -232,7 +232,7 @@ func (m *Model) excludeQuestion(rng readmodel.ExcludeRange) string {
 
 // changeable reports whether v may be changed now: read, approvable, nothing under way.
 func changeable(v *approvalView) bool {
-	return !v.loading && !v.approving && !v.busy && v.err == nil && !v.sent && !v.failed
+	return v.phase == apvReady && v.err == nil && v.kind == apvToDecide
 }
 
 // restoreSeq puts back change seq of v, taken out, with all that was taken out with it.
@@ -243,7 +243,7 @@ func (m *Model) restoreSeq(v *approvalView, seq int) tea.Cmd {
 		return nil
 	}
 	step := v.sc.Approval.Edits.Excluded[i].Step
-	v.busy = true
+	v.phase = apvWriting
 	m.status = ""
 	apv, shown := m.approvals(), app.ShownOf(v.sc)
 	n := 0
@@ -279,7 +279,7 @@ func (m *Model) takeOut(v *approvalView, seq int) tea.Cmd {
 	if _, ok := m.unsentEntry(v, seq); !ok {
 		return nil
 	}
-	v.busy = true
+	v.phase = apvWriting
 	m.status = ""
 	apv, id := m.approvals(), v.id
 	return func() tea.Msg {
@@ -445,7 +445,7 @@ func (m *Model) handleTypedValue(v *approvalView, key string) tea.Cmd {
 // saveApvEdit saves the draft of v's change.
 func (m *Model) saveApvEdit(v *approvalView) tea.Cmd {
 	e := v.edit
-	v.busy = true
+	v.phase = apvWriting
 	m.status = tApvEditSaving.In(m.lang)
 	apv, shown := m.approvals(), app.ShownOf(v.sc)
 	ch := app.EntryChange{Seq: e.seq, Before: copyDoc(e.shown), After: app.EditDoc{}}
@@ -539,7 +539,7 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		text = apvDocText(m.lang, v.id, e)
 		p, err := writeTemp("asagao-approval-*.md", text)
 		if err != nil {
-			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, err))
+			m.status = tEditStartError.F(m.lang, errText(m.lang, err))
 			return nil
 		}
 		path = p

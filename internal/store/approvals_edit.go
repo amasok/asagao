@@ -65,7 +65,8 @@ type editedApproval struct {
 // (approval.ErrIncomplete when one is gone).
 func editableApprovalTx(ctx context.Context, tx *sql.Tx, id string) (editedApproval, error) {
 	a := editedApproval{id: id}
-	var state, sealed, raw string
+	var state approval.State
+	var sealed, raw string
 	var building, count int
 	err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, building, op_count, edits FROM approvals WHERE id = ?", id).
 		Scan(&state, &sealed, &a.account, &building, &count, &raw)
@@ -75,8 +76,7 @@ func editableApprovalTx(ctx context.Context, tx *sql.Tx, id string) (editedAppro
 	if err != nil {
 		return a, err
 	}
-	if sealed == "" || building != approval.BuildDone ||
-		!slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state) {
+	if !approval.Choosable(state, sealed != "") || building != approval.BuildDone {
 		return a, ErrApprovalNotReady
 	}
 	a.edits = approval.ParseEdits(raw, termsafe.Unmarshal)
@@ -453,8 +453,8 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 		if story == "" {
 			return nil
 		}
-		later, err = opsWhere(ctx, tx, nil, "id > ? AND state <> ? AND approval_id <> ? AND kind IN (?, ?) AND instr(payload, ?) > 0",
-			op.ID, outbox.StateSent, op.ApprovalID, OpUpdateStory, OpDeleteStory, `"`+story+`"`)
+		later, err = opsWhere(ctx, tx, nil, "id > ? AND "+stateSQL("state", outbox.Undelivered)+" AND approval_id <> ? AND kind IN (?, ?) AND instr(payload, ?) > 0",
+			op.ID, op.ApprovalID, OpUpdateStory, OpDeleteStory, `"`+story+`"`)
 		if err != nil {
 			return err
 		}
@@ -465,8 +465,8 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 		}
 		return nil
 	}
-	later, err = opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ?",
-		op.TaskGID, op.ID, outbox.StateSent, op.ApprovalID)
+	later, err = opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND "+stateSQL("state", outbox.Undelivered)+" AND approval_id <> ?",
+		op.TaskGID, op.ID, op.ApprovalID)
 	if err != nil {
 		return err
 	}

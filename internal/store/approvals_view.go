@@ -22,13 +22,13 @@ const maxListedApprovals = 200
 // approvalListCols are the columns listApprovals reads: the item, how many of its entries
 // were sent (a failed one's) and its reason (only its first line is kept, for the TUI). Why
 // one being sent waits is the note of its delete (Issue #341).
-const approvalListCols = `id, scope, kind, summary, fingerprint, created_by, created_at,
+var approvalListCols = `id, scope, kind, summary, fingerprint, created_by, created_at,
 	CASE WHEN building = 2 AND state = 'awaiting_approval' THEN 'build_failed' ELSE state END,
 	CASE WHEN state = 'sending' THEN COALESCE((SELECT last_error FROM outbox WHERE approval_id = approvals.id
-		AND kind = 'delete_task' AND state = 'pending' AND last_error <> '' ORDER BY approval_seq LIMIT 1), '') ELSE reason END,
+		AND kind = 'delete_task' AND ` + stateSQL("state", outbox.StateSet{OpPending}) + ` AND last_error <> '' ORDER BY approval_seq LIMIT 1), '') ELSE reason END,
 	mismatch, sealed_at <> '',
 	max(op_count, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)), rationale <> '', edited_by <> '',
-	(SELECT count(*) FROM outbox WHERE approval_id = approvals.id AND state = 'sent'), lane`
+	(SELECT count(*) FROM outbox WHERE approval_id = approvals.id AND ` + stateSQL("state", outbox.StateSet{outbox.StateSent}) + `), lane`
 
 // readLane is an approval's lane as the store keeps it, read back: one that is not
 // approval.ValidLane (the store written to directly) is read as no lane (Issue #303
@@ -46,7 +46,7 @@ func readLane(lane string) string {
 // up to 200. A batch's approval being built is never listed, nor one that failed to be
 // without all: neither may be approved (Issue #294, design-batch.md 3 章).
 func (s *Store) ListApprovals(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error) {
-	const cols = approvalListCols
+	cols := approvalListCols
 	items, err := s.listApprovals(ctx, `SELECT `+cols+` FROM approvals WHERE state IN (?, ?, ?, ?) AND building = 0 ORDER BY created_at, id`,
 		approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed)
 	if err != nil {

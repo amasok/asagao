@@ -87,10 +87,10 @@ func (m *Model) deskGitHubChosen(c deskChoice, item pickerItem) tea.Cmd {
 	c.gh = &deskGitHubChoice{project: spec, projectName: item.label}
 	d := m.deps.App.Desk(m.deps.Now)
 	ctx := m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		ch, err := d.GitHubSendChoices(ctx, spec)
 		return deskGitHubChoicesMsg{c: c, choices: ch, err: err}
-	}
+	})
 }
 
 // showGitHubForm asks the form of the send: a draft, or an issue of one of the repos (asked
@@ -135,10 +135,10 @@ func (c deskChoice) githubSendInput(dry bool) app.SendInput {
 func (m *Model) deskGitHubPreview(c deskChoice) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	ctx := m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		out, err := d.SendTo(ctx, c.githubSendInput(true), nil)
 		return deskGitHubPreviewMsg{c: c, preview: out.GitHub, err: err}
-	}
+	})
 }
 
 // showGitHubConfirm is the confirmation of a send to GitHub (design 8 章 TUI のモック).

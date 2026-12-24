@@ -80,8 +80,8 @@ func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error
 	if d, ok := approval.QueueFrom(ctx); ok {
 		return modeQueue, d, nil
 	}
-	// a Queue decision without a valid ID never writes as the user's
-	if d, ok := approval.DecisionFrom(ctx); ok && d.Queue {
+	// a Queue decision without an ID, or a zero one, never writes as the user's
+	if d, ok := approval.DecisionFrom(ctx); ok && !d.IsOff() {
 		return modeQueue, d, approval.ErrUndecided
 	}
 	w, ok := audit.WhoFrom(ctx)
@@ -183,7 +183,7 @@ func guardRowsWhere(ctx context.Context, tx *sql.Tx, where string, args ...any) 
 func guardApproval(mode approvalMode, d approval.Decision, aid string) error {
 	switch mode {
 	case modeQueue:
-		if aid != d.ID {
+		if aid != d.ID() {
 			return approval.ErrFold
 		}
 	case modeUser:
@@ -204,7 +204,7 @@ func foldScope(ctx context.Context) (string, []any) {
 	case err != nil:
 		return "0", nil // a write refused (saveOp says why) folds into nothing
 	case mode == modeQueue:
-		return "approval_id = ?", []any{d.ID}
+		return "approval_id = ?", []any{d.ID()}
 	case mode == modeUser:
 		return "approval_id = ''", nil
 	}
@@ -217,16 +217,6 @@ func scoped(ctx context.Context, where string, args ...any) (string, []any) {
 	return "(" + where + ") AND " + cond, append(slices.Clip(args), extra...)
 }
 
-// stateIn is the condition on the state of the entries a lookup folds into: states (a
-// list of quoted states), or, for a call whose writes wait for approval, its entries'
-// state (they are never pending, conflicted or failed).
-func stateIn(ctx context.Context, states string) string {
-	if mode, _, _ := approvalModeOf(ctx); mode == modeQueue {
-		return "state = '" + outbox.StateAwaitingApproval + "'"
-	}
-	return "state IN (" + states + ")"
-}
-
 // inFoldScope reports whether entry op is one foldScope(ctx) selects (for the entries
 // read before they are picked in Go).
 func inFoldScope(ctx context.Context, op Op) bool {
@@ -235,7 +225,7 @@ func inFoldScope(ctx context.Context, op Op) bool {
 	case err != nil:
 		return false
 	case mode == modeQueue:
-		return op.ApprovalID == d.ID
+		return op.ApprovalID == d.ID()
 	case mode == modeUser:
 		return op.ApprovalID == ""
 	}
@@ -245,9 +235,10 @@ func inFoldScope(ctx context.Context, op Op) bool {
 // queueOp prepares the new entry op of a Queue context (decision d): it joins its
 // approval (made with its first entry), waits for approval, and gets the next number.
 func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error {
-	var sealed, state, by, lane string
+	var sealed, by, lane string
+	var state approval.State
 	var building int
-	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building, lane FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building, &lane)
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building, lane FROM approvals WHERE id = ?", d.ID()).Scan(&sealed, &state, &by, &building, &lane)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := createApprovalTx(ctx, tx, d, op); err != nil {
@@ -255,14 +246,14 @@ func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error
 		}
 	case err != nil:
 		return err
-	case sealed != "" || state != approval.StateAwaiting || by != d.By || lane != d.Lane || building == approval.BuildFailed:
+	case sealed != "" || state != approval.StateAwaiting || by != d.By() || lane != d.Lane() || building == approval.BuildFailed:
 		return approval.ErrSealed
 	}
 	var seq int
-	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(max(approval_seq), 0) FROM outbox WHERE approval_id = ?", d.ID).Scan(&seq); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(max(approval_seq), 0) FROM outbox WHERE approval_id = ?", d.ID()).Scan(&seq); err != nil {
 		return err
 	}
-	op.ApprovalID, op.ApprovalSeq = d.ID, seq+1
+	op.ApprovalID, op.ApprovalSeq = d.ID(), seq+1
 	op.State = outbox.StateAwaitingApproval
 	return nil
 }
@@ -270,10 +261,11 @@ func queueOp(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error
 // checkOpen refuses a change of the entries of approval d once it is sealed or no longer
 // awaiting (approval.ErrSealed).
 func checkOpen(ctx context.Context, tx *sql.Tx, d approval.Decision) error {
-	var sealed, state, by, lane string
+	var sealed, by, lane string
+	var state approval.State
 	var building int
-	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building, lane FROM approvals WHERE id = ?", d.ID).Scan(&sealed, &state, &by, &building, &lane)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By || lane != d.Lane || building == approval.BuildFailed) {
+	err := tx.QueryRowContext(ctx, "SELECT sealed_at, state, created_by, building, lane FROM approvals WHERE id = ?", d.ID()).Scan(&sealed, &state, &by, &building, &lane)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (sealed != "" || state != approval.StateAwaiting || by != d.By() || lane != d.Lane() || building == approval.BuildFailed) {
 		return approval.ErrSealed
 	}
 	return err
@@ -281,28 +273,28 @@ func checkOpen(ctx context.Context, tx *sql.Tx, d approval.Decision) error {
 
 // createApprovalTx records approval d, made by the first entry op of its call.
 func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *Op) error {
-	if !approval.ValidID(d.ID) || strings.Contains(d.ID, "#") {
+	if !approval.ValidID(d.ID()) || strings.Contains(d.ID(), "#") {
 		return approval.ErrUndecided
 	}
 	// an ID is made once: one taken back (abandoned) or gone with another is never made
 	// again (design-batch.md 3 章)
 	var n int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM approvals WHERE id = ?", d.ID).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM approvals WHERE id = ?", d.ID()).Scan(&n); err != nil {
 		return err
 	} else if n > 0 {
 		return approval.ErrSealed
 	}
-	rationale, err := approval.CheckRationale(d.Rationale)
+	rationale, err := approval.CheckRationale(d.Rationale())
 	if err != nil {
 		return err
 	}
 	// the lane is the agent's, checked by the entry point already: checked again, so that
 	// the column holds only "" or approval.ValidLane whatever calls this (design.md 3.2)
-	if err := approval.CheckLane(d.Lane); err != nil {
+	if err := approval.CheckLane(d.Lane()); err != nil {
 		return err
 	}
 	building := approval.BuildDone
-	if d.Building {
+	if d.Building() {
 		building = approval.BuildBuilding
 	}
 	scope, account := "", ""
@@ -320,8 +312,8 @@ func createApprovalTx(ctx context.Context, tx *sql.Tx, d approval.Decision, op *
 		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO approvals(id, scope, kind, created_by, created_at, state, account, rationale, building, lane)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, scope, d.Tool, d.By, formatTime(time.Now()), approval.StateAwaiting, account,
-		encodeRationale(rationale), building, d.Lane)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID(), scope, d.Tool(), d.By(), formatTime(time.Now()), approval.StateAwaiting, account,
+		encodeRationale(rationale), building, d.Lane())
 	return err
 }
 
@@ -373,7 +365,8 @@ func approvalScopeTx(ctx context.Context, tx *sql.Tx, op *Op) (string, error) {
 // entries it holds now (at the end of each transaction of its call: what the call folded
 // or cancelled counts).
 func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
-	var account, state string
+	var account string
+	var state approval.State
 	err := tx.QueryRowContext(ctx, "SELECT account, state FROM approvals WHERE id = ?", id).Scan(&account, &state)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -504,7 +497,7 @@ func (s *Store) ApprovalCounts(ctx context.Context) (awaiting, held int, err err
 
 // ApprovalState returns the state, the fingerprint and the number of entries of
 // approval id (ErrNotFound when there is none).
-func (s *Store) ApprovalState(ctx context.Context, id string) (state, fingerprint string, ops int, err error) {
+func (s *Store) ApprovalState(ctx context.Context, id string) (state approval.State, fingerprint string, ops int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT state, fingerprint, (SELECT count(*) FROM outbox WHERE approval_id = approvals.id)
 		FROM approvals WHERE id = ?`, id).Scan(&state, &fingerprint, &ops)
 	if errors.Is(err, sql.ErrNoRows) {
