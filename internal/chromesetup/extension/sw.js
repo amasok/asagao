@@ -117,8 +117,8 @@ async function look() {
       const data = await once(chrome, { lang: language(chrome.i18n.getUILanguage()) }, "poll");
       turn = checkTurn(data?.turn);
     } catch (e) {
-      // the store is locked for a while: what was counted stays
-      if (e.code === "busy") return schedule(EVERY);
+      // for a while only, as when the store is locked: what was counted stays
+      if (["busy", "timeout"].includes(e.code)) return schedule(EVERY);
     }
     if (!turn) {
       await chrome.storage.session.remove("turn");

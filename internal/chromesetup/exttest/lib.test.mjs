@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ago, approveCommand, badge, checkPage, checkQueue, checkTurn, isHidden, listed, pageURL, pullURL, screenOf, showCommand, tally, taskURL, turnList } from "../extension/lib.js";
+import { ago, approveCommand, badge, checkPage, checkQueue, checkTurn, isHidden, listed, pageURL, pullURL, screenOf, showCommand, showsTask, tally, taskURL, turnList } from "../extension/lib.js";
 import { sample } from "./fakes.mjs";
 
 const page = (name) => checkPage(sample(name));
@@ -144,4 +144,13 @@ test("what is counted, listed and left out adds up", () => {
   assert.equal(list.items.length + list.others, count);
   assert.deepEqual([list.reads.length, list.readTotal], [50, 59]);
   assert.deepEqual([0, 1, 99, 100].map(badge), ["", "1", "99", "99+"]);
+});
+
+test("which page is of a task", () => {
+  for (const url of ["https://app.asana.com/0/0/12/f", "https://app.asana.com/0/9/12", "https://app.asana.com/1/1/project/9/task/12", "https://app.asana.com/1/1/task/12/comment/5"]) {
+    assert.equal(showsTask(url, "12"), true, url);
+  }
+  for (const [url, gid] of [["https://app.asana.com/1/1/project/12/list", "12"], ["https://app.asana.com/0/12/list", "12"], ["https://app.asana.com/0/0/123/f", "12"], [null, "12"], ["https://app.asana.com/1/1/task", undefined]]) {
+    assert.equal(showsTask(url, gid), false, String(url));
+  }
 });

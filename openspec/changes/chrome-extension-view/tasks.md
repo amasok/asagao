@@ -29,7 +29,7 @@
 - [x] 2.4 `extension/` の骨組み: `manifest.json`、`sw.js`、`host.js`、`panel.html`・`panel.js` (つながったかだけを出す)、`setup.html`、`_locales`、`build.js`
 - [x] 2.5 `exttest/`、`package.json` の `ext:test`、`.github/workflows/ci.yml` の job `extension` と `paths`。manifest の権限・CSP・使ってはいけない書き方の Go のテスト
 - [ ] 2.6 **実機の確認**: design-check.md の表を全部、macOS で (Linux は CI で `install` の場所だけ)。1 回の `poll` の時間と CPU も測る。鍵束・`PATH`・ポートを切ったときの受け口・`storage.onChanged` もここで見る (鍵は使い捨ての鍵束とスクリプトで)。結果で設計と design-check.md を直し、「未確認」を消す。使う人の動きが変わる違い (鍵を読めない、など) は、リーダーに知らせる
-  - macOS で大半は済み。残り: ⌃⇧A を実際に押す、画面から読み込んだ拡張のアイコンの数が再起動のあと残るか、本物の Asana の URL の形、大きな store での `poll`、Linux (理由と今の扱いは design-check.md)
+  - macOS で大半は済み。残り: ⌃⇧A を実際に押す、画面から読み込んだ拡張のアイコンの数が再起動のあと残るか、本物の Asana の URL の形、Linux (理由と今の扱いは design-check.md)
 - [x] 2.7 テスト: `'` や空白のあるパス、リンク・他人の書けるフォルダ、2 度の `install`、途中の失敗、`Caskroom`・`go run` の断り、`uninstall` がほかのファイルに触らない
 
 ## 3. 中身を読む命令 (design.md 3.2〜3.5 章、design-read.md 5 章)

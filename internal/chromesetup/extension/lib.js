@@ -87,6 +87,13 @@ export function taskURL(gid) {
   return digits.test(gid) ? `https://app.asana.com/0/0/${gid}/f` : null;
 }
 
+// showsTask tells whether url, as pageURL gave it, is of the Asana task gid.
+export function showsTask(url, gid) {
+  if (!url || !digits.test(gid)) return false;
+  const parts = new URL(url).pathname.split("/").filter(Boolean);
+  return (parts[0] === "0" && parts[2] === gid) || (parts.includes("task") && parts[parts.indexOf("task") + 1] === gid);
+}
+
 // showCommand is the command that gets an Asana task, null when gid is not of the form of one.
 export function showCommand(gid) {
   return digits.test(gid) ? `asagao task show ${gid}` : null;
@@ -271,7 +278,7 @@ const isEnd = (a) => requestID.test(a.id) && a.end !== "";
 // two that say the same are the same as JSON. It has no name and no text, only counts, ids
 // and times.
 export function checkTurn(turn) {
-  if (turn === null || typeof turn !== "object") return null;
+  if (!Array.isArray(turn?.answers)) return null;
   return {
     replies: count(turn.replies),
     approvals: count(turn.approvals),
@@ -328,7 +335,7 @@ export function checkQueue(data) {
 export function turnList(queue, marks, unfolded) {
   const { count: all, unread, read } = tally(queue.turn, marks);
   const rows = new Map(queue.answers.map((a) => [a.id, a]));
-  const answers = (ends) => ends.slice(0, SHOWN).map((a) => ({ kind: "answer", ...(rows.get(a.id) ?? { ...a, name: "", question: "", loading: true }) }));
+  const answers = (ends) => ends.slice(0, SHOWN).map((a) => ({ ...(rows.get(a.id) ?? { name: "", question: "", loading: true }), ...a, kind: "answer" }));
   const items = [
     ...queue.replies.map((r) => ({ kind: "reply", ...r })),
     ...queue.approvals.map((a) => ({ kind: "approval", ...a })),

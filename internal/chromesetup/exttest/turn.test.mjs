@@ -194,7 +194,7 @@ test("a local task that went to Asana, and one that is gone", async () => {
   await p.press("文言の一覧を作る");
   p.has("Asana に送りました");
   await p.press("開く");
-  assert.deepEqual(p.chrome.moved, [[7, { url: TASK }]]);
+  assert.deepEqual(p.chrome.moved, []); // (its page is in front already)
   p.has("ログイン画面の文言を直す");
   p.host.say.task = "not_found";
   await p.press("文言の一覧を作る");

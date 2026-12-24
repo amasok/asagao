@@ -584,3 +584,108 @@ test("hidden while the number is written, with a turn that cannot be taken away:
   await calm();
   assert.equal(w.icon.text, "");
 });
+
+test("a row of an answer with an end of another kind", async () => {
+  const host = newHost();
+  host.say.queue = (args) => {
+    const d = host.data("queue", args);
+    return { ...d, answers: d.answers.map((a) => ({ ...a, end: "declined" })) };
+  };
+  const p = await open({ host });
+  await p.tab("あなたの番");
+  await p.after(POLL * 2);
+  assert.equal(p.cards, 6, p.main);
+});
+
+test("show again that cannot be written leaves the others hidden", async () => {
+  const browser = fakeBrowser();
+  const w = await worker({ browser });
+  const p = await open({ browser });
+  browser.local.fail.set = true;
+  await p.press("隠す");
+  await p.press("もう一度出す");
+  assert.ok(p.main.includes("中身を隠しています"));
+  await w.alarm();
+  const q = await open({ browser });
+  assert.deepEqual([w.asked, w.icon.text, q.main.includes("中身を隠しています")], [0, "", true]);
+});
+
+test("another tab chosen while the page is moved", async () => {
+  const p = await open();
+  await p.tab("あなたの番");
+  const g = gate();
+  const before = p.chrome.tabs.update;
+  p.chrome.tabs.update = async (...a) => (await g.wait, before(...a));
+  await p.press("開く");
+  await p.tab("ローカル");
+  g.open();
+  await calm();
+  assert.ok(p.main.includes("ローカルの動き"), p.main);
+});
+
+test("the failure of one screen is not said of the next while it is read", async () => {
+  const p = await open();
+  p.host.say.local = "busy";
+  await p.tab("ローカル");
+  p.host.say.queue = () => undefined;
+  await p.tab("あなたの番");
+  await p.after(1000);
+  assert.ok(!p.main.includes("更新できません") && p.main.includes("読み込"), p.main);
+});
+
+test("a turn that is none of its shape clears no mark", async () => {
+  const browser = fakeBrowser();
+  const w = await worker({ browser, say: { turn: [] } });
+  await browser.local.set({ [`read:${req(1)}`]: { end: "answered", at: NOW - 120_000 } });
+  await w.alarm();
+  assert.equal(marks(browser).length, 1);
+});
+
+test("open, of the task that is in front already: the page is not loaded anew", async () => {
+  for (const url of [TASK, "https://app.asana.com/1/1/project/1200000000000009/task/1200000000000001?focus=true"]) {
+    const p = await open({ url });
+    await p.tab("あなたの番");
+    await p.press("開く");
+    assert.deepEqual(p.chrome.moved, []);
+    assert.equal(p.document.body.all.find((e) => e.attributes["aria-current"] === "page").textContent, "このページ");
+  }
+});
+
+test("no answer in time, once: the number by the icon stays", async () => {
+  const w = await worker();
+  await w.alarm();
+  w.say = () => new Promise(() => {});
+  w.chrome.alarms.onAlarm.fire({ name: "poll" });
+  await calm();
+  mock.timers.tick(12_000);
+  await calm();
+  assert.deepEqual([w.icon.text, w.alarms.poll.periodInMinutes], ["6", 1]);
+});
+
+test("the service worker cannot reach asagao, but the panel does: its count stays", async () => {
+  const p = await open();
+  await p.browser.session.remove("turn");
+  await calm();
+  assert.equal(p.count, "6");
+});
+
+test("the button pressed keeps the focus when the screen is made anew", async () => {
+  const p = await open();
+  await p.tab("ローカル");
+  const find = () => p.by("main").querySelectorAll("button").find((b) => b.textContent.includes("作業メモ"));
+  let held;
+  const { focus } = Object.getPrototypeOf(find());
+  Object.getPrototypeOf(find()).focus = function () {
+    held = this;
+  };
+  try {
+    const before = (p.document.activeElement = find());
+    p.host.say.local = { ...sample("local"), activity: [] };
+    p.host.turn.replies = 0;
+    await p.after(POLL);
+    assert.notEqual(find(), before);
+    assert.equal(held, find());
+  } finally {
+    Object.getPrototypeOf(find()).focus = focus;
+  }
+});

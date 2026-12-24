@@ -16,11 +16,13 @@ export async function readHidden(chrome) {
 }
 
 // writeHidden is whether storage.local could be told that it is hidden, or that it is shown.
-// It is not shown unless both could be told. still is whether the user has not pressed
+// It is not shown unless both could be told, storage.local first: else what the other one
+// hid would be shown elsewhere. still is whether the user has not pressed
 // otherwise since.
 export async function writeHidden(chrome, hidden, still) {
   try {
-    await Promise.all([chrome.storage.local.set({ hidden }), hidden ? null : chrome.storage.session.remove("hidden")]);
+    await chrome.storage.local.set({ hidden });
+    if (!hidden) await chrome.storage.session.remove("hidden");
     return true;
   } catch {
     if (hidden && still()) await chrome.storage.session.set({ hidden }).catch(() => {});

@@ -18,6 +18,7 @@ import {
   listed,
   pageURL,
   screenOf,
+  showsTask,
   tally,
   taskURL,
   turnList,
@@ -422,7 +423,8 @@ export function start(document, chrome) {
     try {
       const [now, made] = await Promise.all([readTurn(chrome), readMarks(chrome)]);
       if (mine !== counts) return;
-      turn = now;
+      // (the service worker takes it away when it cannot reach asagao: this panel may)
+      if (now || !polled || trouble) turn = now;
       marks = made;
     } catch {
       return; // (what is known stays)
@@ -454,7 +456,7 @@ export function start(document, chrome) {
   // enter shows the screen in front now, which the user went to; top is how far down.
   function enter(top = 0) {
     moved = { top };
-    marking = null;
+    marking = lastError = null; // (they were of the screen before)
     loads++; // (what was being read is not waited for)
     clearTimeout(slow);
     draw();
@@ -645,7 +647,6 @@ export function start(document, chrome) {
     if (!hidden) {
       about.back = answer ? shownOver : over.length > 0;
       if (answer?.task) about.pull = pullOf(answer.task.gid);
-      if (answer?.kind === "local") about.chosen = answer.project?.gid;
       if (answer?.kind === "turn") Object.assign(about, { list: turnList(answer, marks, unfolded), unfolded, where: hello?.approval });
     }
     const now = JSON.stringify([state, about]);
@@ -653,8 +654,10 @@ export function start(document, chrome) {
       const of = answer?.task?.gid ?? answer?.project?.gid ?? shownFor;
       // (the same page, read again, stays in its place)
       const top = of === drawnOf || answer?.kind === "local" ? main.scrollTop : 0;
+      const held = focused();
       main.replaceChildren(...views.view(state, about));
       main.scrollTop = top;
+      refocus(held);
       drawn = now;
       drawnOf = of;
     }
@@ -678,6 +681,18 @@ export function start(document, chrome) {
     views.retime(document);
     mark();
   }
+
+  // focused is the button of main that has the focus, by its place and text: main is made
+  // anew when something in it changes, and the same button is to have it again.
+  function focused() {
+    const at = [...main.querySelectorAll("button")].indexOf(document.activeElement);
+    return at < 0 ? null : { at, text: label(document.activeElement) };
+  }
+  function refocus(held) {
+    const b = held && main.querySelectorAll("button")[held.at];
+    if (b && label(b) === held.text) b.focus({ preventScroll: true });
+  }
+  const label = (b) => b.textContent.replace(/^[▸▾]/, "");
 
   // put puts children in e, unless it has the same already (they are read out when put).
   function put(e, children) {
@@ -713,14 +728,16 @@ export function start(document, chrome) {
     const url = taskURL(gid);
     if (!url || hidden !== false) return;
     const run = epoch;
+    const from = here().key;
     try {
       const [front] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!front || run !== epoch || hidden !== false) return;
-      await chrome.tabs.update(front.id, { url });
+      // (loading the page anew could lose what the user was writing in it)
+      if (!showsTask(pageURL(front.pendingUrl || front.url), gid)) await chrome.tabs.update(front.id, { url });
     } catch {
       return; // (the page cannot be moved: the list stays)
     }
-    if (run !== epoch || hidden !== false) return;
+    if (run !== epoch || hidden !== false || here().key !== from) return; // (gone elsewhere meanwhile)
     await look();
     if (run === epoch) go("page");
   }
