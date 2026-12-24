@@ -36,7 +36,8 @@ func flat(line string) string {
 	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(line)
 }
 
-// namesOnLine is msg with the names in it on one line.
+// namesOnLine is msg with the names in it on one line. The tests find the names by
+// themselves (names_fields_test.go): one left out here fails there.
 func namesOnLine(msg tea.Msg) tea.Msg {
 	switch msg := msg.(type) {
 	case scopesLoadedMsg:
@@ -44,12 +45,35 @@ func namesOnLine(msg tea.Msg) tea.Msg {
 			for i := range ps {
 				ps[i].Name, ps[i].TeamName = lineName(ps[i].Name), lineName(ps[i].TeamName)
 				lineSections(ps[i].Sections)
+				if gh := ps[i].GitHub; gh != nil {
+					for j := range gh.Fields {
+						gh.Fields[j].Name = lineName(gh.Fields[j].Name)
+						lineStrings(gh.Fields[j].Options)
+					}
+				}
 			}
 		}
+		for i := range msg.acts {
+			msg.acts[i].Name = lineName(msg.acts[i].Name)
+		}
+		for i := range msg.anchors {
+			lineAnchor(&msg.anchors[i])
+		}
+		msg.deskDefault = lineName(msg.deskDefault)
+		return msg
 	case tasksLoadedMsg:
 		for i := range msg.rows {
-			msg.rows[i].header = lineName(msg.rows[i].header)
-			lineTask(msg.rows[i].task)
+			lineRow(&msg.rows[i])
+		}
+		for i := range msg.grouping {
+			lineGroupField(&msg.grouping[i].Field)
+		}
+		for gid, a := range msg.anchors {
+			lineAnchor(&a)
+			msg.anchors[gid] = a
+		}
+		if msg.cardKnown != nil {
+			lineStrings(msg.cardKnown.names)
 		}
 	case calendarLoadedMsg:
 		for _, ts := range msg.tasks {
@@ -57,12 +81,85 @@ func namesOnLine(msg tea.Msg) tea.Msg {
 		}
 	case groupFieldsMsg:
 		for i := range msg.fields {
-			msg.fields[i].Name = lineName(msg.fields[i].Name)
+			lineGroupField(&msg.fields[i])
+		}
+		for i := range msg.current {
+			lineGroupField(&msg.current[i].Field)
 		}
 	case detailLoadedMsg:
 		lineDetail(msg.d)
+		msg.anchored.Name = lineName(msg.anchored.Name)
+		lineTasks(msg.anchored.Subtasks)
+		for i := range msg.pulls.Pulls {
+			linePull(&msg.pulls.Pulls[i].PullSummary)
+		}
+		for i := range msg.pulls.RemovedByAI {
+			linePull(&msg.pulls.RemovedByAI[i])
+		}
+		if msg.gh != nil && msg.gh.pull != nil {
+			linePull(&msg.gh.pull.PullSummary)
+		}
+		return msg
 	}
 	return msg
+}
+
+func lineRow(r *row) {
+	r.header = lineName(r.header)
+	lineTask(r.task)
+	if r.act != nil {
+		r.act.Name = lineName(r.act.Name)
+	}
+	if r.anchor != nil {
+		lineAnchor(r.anchor)
+	}
+	if n := r.notif; n != nil {
+		n.ActorName, n.TargetName = lineName(n.ActorName), lineName(n.TargetName)
+	}
+}
+
+func lineAnchor(a *readmodel.DeskAnchorSummary) {
+	a.Name, a.Project = lineName(a.Name), lineName(a.Project)
+}
+
+func linePull(p *readmodel.PullSummary) { p.Title = lineName(p.Title) }
+
+func lineStrings(ss []string) {
+	for i := range ss {
+		ss[i] = lineName(ss[i])
+	}
+}
+
+func lineGroupField(f *readmodel.GroupField) {
+	f.Name = lineName(f.Name)
+	lineOptions(f.Options)
+}
+
+func lineOptions(os []readmodel.EnumOptionView) {
+	for i := range os {
+		os[i].Name = lineName(os[i].Name)
+	}
+}
+
+// lineGitHub puts the names of an item of a GitHub Project on one line.
+func lineGitHub(it *readmodel.GitHubItem) {
+	it.Project.Title = lineName(it.Project.Title)
+	lineStrings(it.Labels)
+	for i := range it.Fields {
+		f := &it.Fields[i]
+		f.Name = lineName(f.Name)
+		for j := range f.Options {
+			f.Options[j].Name = lineName(f.Options[j].Name)
+		}
+		for j := range f.Iterations {
+			f.Iterations[j].Title = lineName(f.Iterations[j].Title)
+		}
+	}
+	if it.GitHubItemDetails != nil {
+		for i := range it.LinkedPulls {
+			it.LinkedPulls[i].Title = lineName(it.LinkedPulls[i].Title)
+		}
+	}
 }
 
 func lineSections(ss []readmodel.SectionView) {
@@ -88,9 +185,7 @@ func lineTasks(ts []readmodel.TaskSummary) {
 func lineFields(fs []readmodel.CustomFieldView) {
 	for i := range fs {
 		fs[i].Name = lineName(fs[i].Name)
-		for j := range fs[i].Options {
-			fs[i].Options[j].Name = lineName(fs[i].Options[j].Name)
-		}
+		lineOptions(fs[i].Options)
 	}
 }
 
@@ -104,8 +199,9 @@ func lineTask(t *readmodel.TaskSummary) {
 		ms := &t.Memberships[i]
 		ms.ProjectName, ms.SectionName = lineName(ms.ProjectName), lineName(ms.SectionName)
 	}
-	for i := range t.Tags {
-		t.Tags[i] = lineName(t.Tags[i])
+	lineStrings(t.Tags)
+	if t.GitHub != nil {
+		lineGitHub(t.GitHub)
 	}
 	for i := range t.Ancestors {
 		t.Ancestors[i].Name = lineName(t.Ancestors[i].Name)
