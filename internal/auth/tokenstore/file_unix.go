@@ -4,7 +4,6 @@ package tokenstore
 
 import (
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 )
 
 // privateDir creates dir (0700) if needed and makes sure only the owner can read it: an
@@ -63,37 +63,28 @@ func privateDir(dir string) error {
 // put there in the meantime) or a symbolic link to one. Either must be ours and not writable
 // by anyone else: in a folder others can write to (a link to /tmp/..., say), someone else
 // could have put a token of theirs there, and we would act as them (#73). Anything else
-// (a folder, a FIFO, ...) is refused, and a link to nothing is no file (fs.ErrNotExist).
+// (a folder, a FIFO, a file larger than maxTokenFile, ...) is refused, and a link to
+// nothing is no file (fs.ErrNotExist).
 func readPrivate(path string) ([]byte, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
 	link := fi.Mode()&fs.ModeSymlink != 0
-	if !link && !fi.Mode().IsRegular() {
-		return nil, i18n.Errorf(tFileNotRegular, showPath(path), fi.Mode().Type())
+	how, notRegular := privfile.RefuseLink, tFileNotRegular
+	if link {
+		how, notRegular = privfile.FollowLink, tLinkNotRegular
 	}
-	// O_NONBLOCK: opening a FIFO a link points to does not wait for a writer
-	flags := os.O_RDONLY | syscall.O_NONBLOCK
-	if !link {
-		flags |= syscall.O_NOFOLLOW
+	b, st, err := privfile.ReadLimited(path, how, maxTokenFile, func(st fs.FileInfo) error {
+		return ownedUnwritable(path, st, link)
+	})
+	switch {
+	case errors.Is(err, privfile.ErrNotRegular):
+		return nil, i18n.Errorf(notRegular, showPath(path), st.Mode().Type())
+	case errors.Is(err, privfile.ErrTooLarge):
+		return nil, i18n.Errorf(tFileTooLarge, showPath(path))
 	}
-	f, err := os.OpenFile(path, flags, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, i18n.Errorf(tLinkNotRegular, showPath(path), st.Mode().Type())
-	}
-	if err := ownedUnwritable(path, st, link); err != nil {
-		return nil, err
-	}
-	return io.ReadAll(f)
+	return b, err
 }
 
 // ownedUnwritable checks that fi (what is at path, or what the link at path points to) is

@@ -12,7 +12,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 )
 
 // FileName is the key's file in asagao's settings folder.
@@ -153,8 +153,7 @@ func (k *Key) read() ([]byte, error) {
 
 // readFile reads the file what at path: looked at with Lstat (not a link, a regular file
 // of the user's, 0600), opened without following a link or waiting on a FIFO, the same
-// file, at most max bytes (more is tTooLarge; Size for the key, whose wrong size the
-// caller says).
+// file, at most max bytes (more is tTooLarge, or tKeySize for the key).
 func (k *Key) readFile(what i18n.Text, path string, max int64) ([]byte, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
@@ -163,35 +162,21 @@ func (k *Key) readFile(what i18n.Text, path string, max int64) ([]byte, error) {
 	if err := k.checkFile(what, path, fi); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|openFlags, 0)
-	if err != nil {
-		if isLinkErr(err) {
-			return nil, i18n.Errorf(tSwapped, what, path)
+	b, _, err := privfile.ReadLimited(path, privfile.RefuseLink, max, func(st fs.FileInfo) error {
+		if !os.SameFile(fi, st) {
+			return i18n.Errorf(tSwapped, what, path)
 		}
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !os.SameFile(fi, st) {
-		return nil, i18n.Errorf(tSwapped, what, path)
-	}
-	if err := k.checkFile(what, path, st); err != nil {
-		return nil, err
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max {
-		if what == tKeyWhat {
-			return b, nil // the caller says its size is wrong
-		}
+		return k.checkFile(what, path, st)
+	})
+	switch {
+	case errors.Is(err, privfile.ErrSymlink), errors.Is(err, privfile.ErrNotRegular):
+		return nil, i18n.Errorf(tSwapped, what, path) // it was a regular file just now
+	case errors.Is(err, privfile.ErrTooLarge) && what == tKeyWhat:
+		return nil, i18n.Errorf(tKeySize, path)
+	case errors.Is(err, privfile.ErrTooLarge):
 		return nil, i18n.Errorf(tTooLarge, what, path)
 	}
-	return b, nil
+	return b, err
 }
 
 // checkDir checks the key's folder: not a link itself, and, where it really is (the
@@ -353,7 +338,7 @@ func (k *Key) Revoke(id string) error {
 	if b.Len() > maxRevoked {
 		return i18n.Errorf(tTooLarge, tRevokedWhat, k.revokedPath())
 	}
-	return k.replaceList(dir, b.Bytes())
+	return privfile.Replace(k.revokedPath(), privfile.ReplaceLink, b.Bytes())
 }
 
 // openLock opens (making it) the lock file of the list, checked as the list is.
@@ -375,31 +360,6 @@ func (k *Key) openLock(dir string) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
-}
-
-// replaceList writes the list b to a temporary file in dir and renames it over the list.
-func (k *Key) replaceList(dir string, b []byte) error {
-	f, err := os.CreateTemp(dir, "."+RevokedFile+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	_, err = f.Write(b)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, k.revokedPath()); err != nil {
-		return err
-	}
-	syncDir(dir)
-	return nil
 }
 
 // parseLine reads a line of the list: the ID and when it was revoked.
