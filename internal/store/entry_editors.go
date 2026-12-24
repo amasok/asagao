@@ -10,8 +10,8 @@ import (
 
 // What a person's change of an approval's entry does, by kind (Issue #387, openspec/changes/
 // outbox-core design-edit.md 2 章): each file that queues a domain's entries registers its
-// kinds' editor next to their undo. A kind not registered yet goes through the switches of
-// approvals_edit_fields.go and approvals_edit_objects.go.
+// kinds' editor next to their undo. A kind not registered yet (a thing's that is not a
+// task) goes through the switches of approvals_edit_objects.go.
 
 // entryEditor is how an entry of a kind is changed. base may be nil (the entry's base stays).
 type entryEditor struct {

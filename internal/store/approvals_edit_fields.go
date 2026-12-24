@@ -248,28 +248,14 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 	if err != nil {
 		return err
 	}
-	p := outbox.PayloadFields(*next) // (read as its kind's struct)
-	names := map[string]any{}        // (the names it shows, written at the end)
-	set := func(k, v string) {
-		if _, ok := outbox.Field(*next, k); ok || op.Kind != OpCreateTask {
-			names[k] = v
-		}
-	}
+	names := map[string]any{} // (the names it shows, written at the end)
 	if err := checkGitHubLoginTx(ctx, tx, op); err != nil {
 		return err
 	}
 	for _, k := range touched {
 		v, holds := outbox.Field(*next, k)
-		s, _ := v.(string)
 		if !holds {
 			continue
-		}
-		if isObjectKind(op.Kind) {
-			if handled, err := checkObjectFieldTx(ctx, tx, a, ws, op, next, k, v, names); err != nil {
-				return err
-			} else if handled {
-				continue
-			}
 		}
 		if e, ok := entryEditors[op.Kind]; ok {
 			if err := e.check(ctx, tx, &entryCheck{a: a, ws: ws, op: op, next: next, names: names}, k); err != nil {
@@ -277,98 +263,104 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 			}
 			continue
 		}
-		switch k {
-		case "assignee":
-			if s == "" {
-				continue
-			}
-			if _, err := checkPersonTx(ctx, tx, ws, s); err != nil {
+		if isObjectKind(op.Kind) {
+			if _, err := checkObjectFieldTx(ctx, tx, a, ws, op, next, k, v, names); err != nil {
 				return err
 			}
-		case "project":
-			if _, err := checkProjectTx(ctx, tx, ws, s); err != nil {
-				return err
-			}
-			if op.Kind == OpMoveTask {
-				if err := checkMemberTx(ctx, tx, op, s); err != nil {
-					return err
-				}
-			}
-		case "section":
-			name, err := checkSectionTx(ctx, tx, a, payloadStr(p, "project"), s)
-			if err != nil {
-				return err
-			}
-			if s != "" && op.Kind == OpMoveTask {
-				names["section_name"] = name
-			}
-		case "parent", "insert_before", "insert_after":
-			if s == "" {
-				continue
-			}
-			name, err := checkTaskRefTx(ctx, tx, a, ws, op.TaskGID, s)
-			if err != nil {
-				return err
-			}
-			switch k {
-			case "parent":
-				// (as SetParentLocal: Asana would delete it with that parent)
-				if err := refuseDeleted(ctx, tx, s); err != nil {
-					return err
-				}
-				if cyc, err := parentCycleTx(ctx, tx, op.TaskGID, s); err != nil {
-					return err
-				} else if cyc {
-					return editErr(tEditCycle)
-				}
-				set("parent_name", name)
-			default:
-				if err := checkSiblingTx(ctx, tx, *next, s); err != nil {
-					return err
-				}
-			}
-		case "resource_subtype":
-			if !slices.Contains(task.Subtypes, s) && !(s == task.SubtypeCustom && payloadStr(p, "custom_type") != "") {
-				return editErr(tEditBadChoice, k, s)
-			}
-		case "approval_status":
-			if !slices.Contains(task.ApprovalStatuses, s) {
-				return editErr(tEditBadChoice, k, s)
-			}
-		case "custom_type":
-			projects, err := entryProjectsTx(ctx, tx, *next)
-			if err != nil {
-				return err
-			}
-			if ok, err := customTypeOkTx(ctx, tx, s, projects); err != nil {
-				return err
-			} else if !ok {
-				return editErr(tEditBadChoice, k, s)
-			}
-		case "custom_type_status_option":
-			ct := payloadStr(p, "custom_type")
-			if ct == "" && op.Kind == OpUpdateTask {
-				if ct, err = taskCacheStr(ctx, tx, op.TaskGID, "custom_type_gid"); err != nil {
-					return err
-				}
-			}
-			if ok, err := statusOfTx(ctx, tx, ct, s); err != nil {
-				return err
-			} else if !ok {
-				return editErr(tEditBadChoice, k, s)
-			}
-		case "value":
-			v, display, err := checkFieldValueTx(ctx, tx, op, *next)
-			if err != nil {
-				return err
-			}
-			names["value"], names["display"] = v, display
 		}
 	}
 	if err := outbox.MergeFields(next, names); err != nil {
 		return err
 	}
 	return reselectTx(ctx, tx, op, *next, touched)
+}
+
+// checkTaskEntry is the check of the entries of a task's fields: its update, and its create
+// (with the project, section and parent it is made in).
+func checkTaskEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	v := outbox.FieldStr(*c.next, k)
+	switch k {
+	case "assignee":
+		if v == "" {
+			return nil
+		}
+		_, err := checkPersonTx(ctx, tx, c.ws, v)
+		return err
+	case "project":
+		_, err := checkProjectTx(ctx, tx, c.ws, v)
+		return err
+	case "section":
+		_, err := checkSectionTx(ctx, tx, c.a, outbox.FieldStr(*c.next, "project"), v)
+		return err
+	case "parent":
+		_, err := checkParentTx(ctx, tx, c, v)
+		return err
+	case "resource_subtype":
+		if !slices.Contains(task.Subtypes, v) && !(v == task.SubtypeCustom && outbox.FieldStr(*c.next, "custom_type") != "") {
+			return editErr(tEditBadChoice, k, v)
+		}
+	case "approval_status":
+		if !slices.Contains(task.ApprovalStatuses, v) {
+			return editErr(tEditBadChoice, k, v)
+		}
+	case "custom_type":
+		projects, err := entryProjectsTx(ctx, tx, *c.next)
+		if err != nil {
+			return err
+		}
+		if ok, err := customTypeOkTx(ctx, tx, v, projects); err != nil {
+			return err
+		} else if !ok {
+			return editErr(tEditBadChoice, k, v)
+		}
+	case "custom_type_status_option":
+		ct := outbox.FieldStr(*c.next, "custom_type")
+		if ct == "" && c.op.Kind == OpUpdateTask {
+			var err error
+			if ct, err = taskCacheStr(ctx, tx, c.op.TaskGID, "custom_type_gid"); err != nil {
+				return err
+			}
+		}
+		if ok, err := statusOfTx(ctx, tx, ct, v); err != nil {
+			return err
+		} else if !ok {
+			return editErr(tEditBadChoice, k, v)
+		}
+	}
+	return nil
+}
+
+// checkParentTx checks parent ("" is none) of the task of an entry, and gives its name: a
+// task (checkTaskRefTx) not being deleted (as SetParentLocal: Asana would delete the
+// entry's with it), nor under the entry's.
+func checkParentTx(ctx context.Context, tx *sql.Tx, c *entryCheck, parent string) (string, error) {
+	if parent == "" {
+		return "", nil
+	}
+	name, err := checkTaskRefTx(ctx, tx, c.a, c.ws, c.op.TaskGID, parent)
+	if err != nil {
+		return "", err
+	}
+	if err := refuseDeleted(ctx, tx, parent); err != nil {
+		return "", err
+	}
+	if cyc, err := parentCycleTx(ctx, tx, c.op.TaskGID, parent); err != nil {
+		return "", err
+	} else if cyc {
+		return "", editErr(tEditCycle)
+	}
+	return name, nil
+}
+
+// checkAnchorTx checks anchor ("" is none), the task entry c.next puts its task next to.
+func checkAnchorTx(ctx context.Context, tx *sql.Tx, c *entryCheck, anchor string) error {
+	if anchor == "" {
+		return nil
+	}
+	if _, err := checkTaskRefTx(ctx, tx, c.a, c.ws, c.op.TaskGID, anchor); err != nil {
+		return err
+	}
+	return checkSiblingTx(ctx, tx, *c.next, anchor)
 }
 
 // checkMemberTx checks that the task of entry op is in project p (before op: its own is
@@ -620,44 +612,27 @@ func reselectTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) 
 }
 
 // entryKeys are the keys entry op changes as entries stacked on it are compared
-// (approval.FieldKey'd): a task's fields, a custom field, a GitHub item's field (fieldKeys),
-// a create's fields, and a tag, a follower, a project's membership, a dependency or the
-// parent of a task.
+// (approval.FieldKey'd), as its kind's editor says: a task's fields, a custom field, a
+// create's fields, a tag, a follower, a project's membership, a dependency or the parent of
+// a task. Else those of a thing that is not a task, or a GitHub item's field (fieldKeys).
 func entryKeys(op Op) []string {
 	if e, ok := entryEditors[op.Kind]; ok {
 		return e.keys(op)
 	}
-	switch op.Kind {
-	case OpCreateTask:
-		return slices.Sorted(maps.Keys(outbox.PayloadFields(op)))
-	case OpMoveTask: // (as a project's membership)
-		return keyOf("project:", "project")(op)
-	case OpSetParent:
-		return []string{"parent"}
-	}
-	if ks := objectKeys(op, slices.Sorted(maps.Keys(outbox.PayloadFields(op)))); ks != nil {
+	if ks := objectKeys(op, payloadKeys(op)); ks != nil {
 		return ks
 	}
 	return fieldKeys(op)
 }
 
-// applyEntryTx shows in the cache what entry op does (as when it was queued): as its kind's
-// editor says, or a custom field's value, a move, a parent.
+// payloadKeys are the payload keys of entry op, sorted.
+func payloadKeys(op Op) []string { return slices.Sorted(maps.Keys(outbox.PayloadFields(op))) }
+
+// applyEntryTx shows in the cache what entry op does (as when it was queued), as its kind's
+// editor says.
 func applyEntryTx(ctx context.Context, tx *sql.Tx, op Op) error {
 	if e, ok := entryEditors[op.Kind]; ok {
 		return e.apply(ctx, tx, op)
-	}
-	switch op.Kind {
-	case OpSetCustomField:
-		return applyCustomFieldOp(ctx, tx, op, false)
-	case OpMoveTask:
-		return reapplyMove(ctx, tx, op)
-	case OpSetParent:
-		p, _ := outbox.BestEffortPayload[outbox.SetParent](op)
-		if err := setParent(ctx, tx, op.TaskGID, p.Parent); err != nil {
-			return err
-		}
-		return placeSubtask(ctx, tx, op.TaskGID, p.Parent, insertPosition(p.InsertBefore, p.InsertAfter))
 	}
 	return nil
 }
@@ -713,79 +688,65 @@ func zeroField(k string) any {
 }
 
 // refreshEntryTx makes the cache show entry next instead of op (the fields touched,
-// payload keys): what op did is undone (as when it is discarded; a create's fields go back
-// to none), next's done as it is queued (its base made again where its value decides it:
-// a field added, a move to another project), and what was queued later on the task done
-// again. next's Base is written here, not saved.
+// payload keys), as its kind's editor says: what op did is undone (as when it is discarded;
+// a create's fields go back to none), next's done as it is queued (its base made again
+// where its value decides it: a field added, a move to another project), and what was
+// queued later on the task done again. next's Base is written here, not saved.
 func refreshEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
 	if e, ok := entryEditors[op.Kind]; ok {
 		return e.refresh(ctx, tx, a, op, next, touched)
 	}
-	g := op.TaskGID
 	if isObjectKind(op.Kind) {
 		return refreshObjectTx(ctx, tx, a, op, next, touched)
 	}
-	switch op.Kind {
-	case OpAddComment, OpUpdateStory: // (applyEditTx)
-		return nil
-	case OpUpdateTask:
-		cur, _, err := currentFields(ctx, tx, g)
-		if err != nil {
-			return err
+	return nil
+}
+
+// refreshUpdateEntry is the refresh of update_task: the fields touched go back to what they
+// were before the entry, and the updates queued are applied again (next's among them).
+func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
+	cur, _, err := currentFields(ctx, tx, op.TaskGID)
+	if err != nil {
+		return err
+	}
+	restore := map[string]any{}
+	for _, k := range touched {
+		if _, ok := next.Base[k]; !ok { // a field added: its before is what was before this entry
+			next.Base[k] = beforeValue(a, op, k, cur[k])
 		}
-		restore := map[string]any{}
-		for _, k := range touched {
-			if _, ok := next.Base[k]; !ok { // a field added: its before is what was before this entry
-				next.Base[k] = beforeValue(a, op, k, cur[k])
-			}
-			restore[k] = next.Base[k]
-			if _, holds := outbox.Field(*next, k); !holds {
-				delete(next.Base, k)
-			}
-		}
-		if err := applyFields(ctx, tx, g, restore, time.Time{}); err != nil {
-			return err
-		}
-	case OpCreateTask:
-		vals := map[string]any{}
-		for _, k := range touched {
-			switch k {
-			case "project", "section", "parent", "custom_fields", "workspace", "name_name":
-				continue
-			}
-			if v, ok := outbox.Field(*next, k); ok {
-				vals[k] = v
-			} else {
-				vals[k] = zeroField(k)
-			}
-		}
-		if err := applyFields(ctx, tx, g, vals, time.Time{}); err != nil {
-			return err
-		}
-		if err := refreshCreatePlaceTx(ctx, tx, op, *next, touched); err != nil {
-			return err
-		}
-	default:
-		undo, ok := undoers[op.Kind]
-		if !ok {
-			return nil
-		}
-		if err := undo(ctx, tx, &op); err != nil {
-			return err
-		}
-		switch {
-		case op.Kind == OpMoveTask && outbox.FieldStr(op, "project") != outbox.FieldStr(*next, "project"):
-			base, err := moveBaseTx(ctx, tx, g, outbox.FieldStr(*next, "project"))
-			if err != nil {
-				return err
-			}
-			next.Base = base
-		}
-		if err := applyEntryTx(ctx, tx, *next); err != nil {
-			return err
+		restore[k] = next.Base[k]
+		if _, holds := outbox.Field(*next, k); !holds {
+			delete(next.Base, k)
 		}
 	}
-	return reapplyTaskTx(ctx, tx, g)
+	if err := applyFields(ctx, tx, op.TaskGID, restore, time.Time{}); err != nil {
+		return err
+	}
+	return reapplyTaskTx(ctx, tx, op.TaskGID)
+}
+
+// refreshCreateEntry is the refresh of create_task: the task it makes gets next's fields
+// (those next does not set, none) and place.
+func refreshCreateEntry(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op, next *Op, touched []string) error {
+	vals := map[string]any{}
+	for _, k := range touched {
+		switch k {
+		case "project", "section", "parent", "custom_fields", "workspace":
+			continue
+		}
+		if v, ok := outbox.Field(*next, k); ok {
+			vals[k] = v
+		} else {
+			vals[k] = zeroField(k)
+		}
+	}
+	if err := applyFields(ctx, tx, op.TaskGID, vals, time.Time{}); err != nil {
+		return err
+	}
+	if err := refreshCreatePlaceTx(ctx, tx, op, *next, touched); err != nil {
+		return err
+	}
+	return reapplyTaskTx(ctx, tx, op.TaskGID)
 }
 
 // refreshCreatePlaceTx shows a create's project, section, parent and custom fields changed.

@@ -21,6 +21,12 @@ var partPorts = map[string][2]string{
 	"Projects":  {"ProjectsAPI", "ProjectsStore"},
 }
 
+// partHolders are the types that do a part's work holding it in a field: what they call
+// through it (p.s.Store.M, or s.Store.M after s := p.s) is called by the part.
+var partHolders = map[string]struct{ part, field string }{
+	"entryPass": {"Pusher", "s"}, // (push_entry.go)
+}
+
 // TestPartsAskOnlyForWhatTheyUse checks that every method a part's port lists itself (not
 // through a shared port it embeds, such as PlanStore) is called by that part: a port must
 // not grow back into the whole API or store (#71).
@@ -48,6 +54,12 @@ func TestPartsAskOnlyForWhatTheyUse(t *testing.T) {
 			}
 			for _, field := range typ.List {
 				part := partOf(field.Type)
+				if h, ok := partHolders[part]; ok {
+					for _, name := range field.Names {
+						collectHeldCalls(body, name.Name+"."+h.field, partPorts[h.part], used)
+					}
+					continue
+				}
 				ports, ok := partPorts[part]
 				if !ok {
 					continue
@@ -113,6 +125,22 @@ func g(s *Goals) { _ = func(p *Goals) { p.API.Goals(nil, "") } }
 	}
 }
 
+// The calls through a holder are seen, both ways, and another field's are not.
+func TestPortsCheckerSeesCallsOfHolders(t *testing.T) {
+	src := `package sync
+func (p *entryPass) f() { s := p.s; s.Store.A(); p.s.Store.B(); p.t.Store.C(); u := p.t; u.Store.D() }
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := map[string]map[string]bool{}
+	collectHeldCalls(f.Decls[0].(*ast.FuncDecl).Body, "p.s", partPorts["Pusher"], used)
+	if u := used["PushStore"]; len(u) != 2 || !u["A"] || !u["B"] {
+		t.Errorf("used = %v, want A and B", used)
+	}
+}
+
 func parseSyncSources(t *testing.T) []*ast.File {
 	t.Helper()
 	names, err := filepath.Glob("*.go")
@@ -145,6 +173,36 @@ func partOf(expr ast.Expr) string {
 	return ""
 }
 
+// pathOf is expr written as names and dots ("p.s"), "" when it is anything else.
+func pathOf(expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		if x := pathOf(e.X); x != "" {
+			return x + "." + e.Sel.Name
+		}
+	}
+	return ""
+}
+
+// collectHeldCalls is collectCalls of path ("p.s") and of the variables body sets to it.
+func collectHeldCalls(body ast.Node, path string, ports [2]string, used map[string]map[string]bool) {
+	collectCalls(body, path, ports, used)
+	ast.Inspect(body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || len(as.Lhs) != len(as.Rhs) {
+			return true
+		}
+		for i, r := range as.Rhs {
+			if id, ok := as.Lhs[i].(*ast.Ident); ok && pathOf(r) == path {
+				collectCalls(body, id.Name, ports, used)
+			}
+		}
+		return true
+	})
+}
+
 // collectCalls records the methods called as v.API.M and v.Store.M in body.
 func collectCalls(body ast.Node, v string, ports [2]string, used map[string]map[string]bool) {
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -156,7 +214,7 @@ func collectCalls(body ast.Node, v string, ports [2]string, used map[string]map[
 		if !ok {
 			return true
 		}
-		if id, ok := inner.X.(*ast.Ident); !ok || id.Name != v {
+		if pathOf(inner.X) != v {
 			return true
 		}
 		port := ""

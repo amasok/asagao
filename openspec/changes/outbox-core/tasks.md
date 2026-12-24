@@ -54,8 +54,8 @@
 
 ## 4b. 承認の編集: タスクの欄・フィールド・移動・親・文
 
-- [ ] 4b.1 `customfields.go`・`order.go`・`taskops.go`・`outbox_local.go`・`comment_edits.go` に登録
-- [ ] 4b.2 `approvals_edit_fields.go` の `applyEntryTx`・`refreshEntryTx`・`checkEntryTx` の `switch` を消す
+- [x] 4b.1 `customfields.go`・`order.go`・`taskops.go`・`outbox_local.go`・`comment_edits.go` に登録
+- [x] 4b.2 `approvals_edit_fields.go` の `applyEntryTx`・`refreshEntryTx`・`checkEntryTx` の `switch` を消す
 
 ## 4c. 承認の編集: プロジェクトなどと GitHub、domain の一覧
 
