@@ -129,6 +129,23 @@ func TestAttackQuitSkewedUntil(t *testing.T) {
 	}
 }
 
+// Each of the two guards alone: past its until a request is not claimed, though not given up
+// yet (a computer that slept); given up, it is not claimed, though until is still ahead.
+func TestAttackQuitClaimGuards(t *testing.T) {
+	if newQuitAsk(time.Now().Add(-time.Millisecond)).Claim() {
+		t.Error("claimed past until")
+	}
+	setVar(t, &QueueWait, 50*time.Millisecond)
+	asks := make(chan *QuitAsk, 1)
+	l := listenQuit(t, shortDir(t), testInfo(""), ActivityIdle, func(q *QuitAsk) { asks <- q })
+	if state, reason := l.askQuit(time.Now().Add(time.Minute)); state != StateKept || reason != ReasonNotAnswering {
+		t.Errorf("%s %s", state, reason)
+	}
+	if (<-asks).Claim() {
+		t.Error("claimed after it was answered kept")
+	}
+}
+
 // More callers than MaxConns while the TUI does not take the request: none is told that the
 // TUI ended or is not running, and none of the asks can be claimed afterwards.
 func TestAttackQuitCrowd(t *testing.T) {
