@@ -4810,3 +4810,2362 @@ item "[ ] 優先度" "Single-select"
     pulls: [], removed 0
     projects: ["実家" "新居"]
     views: ["全部"]
+== where to send a local task (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "★ マイタスク" "自分に割り当てて"
+item "新居プロジェクト" ""
+╭ 「#123 を直す手順」を上げる先 ───────────────────────────────────────────╮
+│ ★ マイタスク                                            自分に割り当てて │
+│ 新居プロジェクト                                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+== where to send a local task (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "★ My Tasks" "assigned to you"
+item "新居プロジェクト" ""
+╭ Send "#123 を直す手順" to ───────────────────────────────────────────────╮
+│ ★ My Tasks                                               assigned to you │
+│ 新居プロジェクト                                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "★ マイタスク"
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "コメント 2 件も上げる" "直してから上げる"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [["上げる先" "マイタスク"] ["見える人" "自分 (プロジェクトに入れるまで)"] ["上げるもの" "#123 を直す手順 と サブタスク 2"] ["残るもの" "⌂ 会話 2 件はローカルに残ります"]] ["担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "新居プロジェクト"
+    chooser: "「新居プロジェクト」のセクション" cursor 0 ["家具" "手続き"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [] [] "" hints ["" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== where to send a local task, GitHub too (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "★ マイタスク" "自分に割り当てて"
+item "Asana" ""
+item "新居プロジェクト" ""
+item "◇ GitHub" ""
+item "◇ amasok/1 asagao" ""
+╭ 「#123 を直す手順」を上げる先 ───────────────────────────────────────────╮
+│ ★ マイタスク                                            自分に割り当てて │
+│ Asana                                                                    │
+│ 新居プロジェクト                                                         │
+│ ◇ GitHub                                                                 │
+│ ◇ amasok/1 asagao                                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+== where to send a local task, GitHub too (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "★ My Tasks" "assigned to you"
+item "Asana" ""
+item "新居プロジェクト" ""
+item "◇ GitHub" ""
+item "◇ amasok/1 asagao" ""
+╭ Send "#123 を直す手順" to ───────────────────────────────────────────────╮
+│ ★ My Tasks                                               assigned to you │
+│ Asana                                                                    │
+│ 新居プロジェクト                                                         │
+│ ◇ GitHub                                                                 │
+│ ◇ amasok/1 asagao                                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "★ マイタスク"
+    status: エラー: send_to_asana: my_tasks needs the default workspace (log in and sync first): ワークスペースがありません。先に `asagao sync` を実行してください
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "新居プロジェクト"
+    chooser: "「新居プロジェクト」のセクション" cursor 0 ["家具" "手続き"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] [] "" hints ["" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "◇ amasok/1 asagao"
+    chooser: "形" cursor 0 ["下書き" "Issue  amasok/asagao" "Issue  amasok/web"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] [] "" hints ["Project の下書き" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== which GitHub Project to send a local task to (ja)
+cursor 1 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "◇ GitHub" ""
+item "◇ amasok/1 asagao" ""
+╭ 「#123 を直す手順」を上げる先 ───────────────────────────────────────────╮
+│ ◇ GitHub                                                                 │
+│ ◇ amasok/1 asagao                                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+== which GitHub Project to send a local task to (en)
+cursor 1 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "◇ GitHub" ""
+item "◇ amasok/1 asagao" ""
+╭ Send "#123 を直す手順" to ───────────────────────────────────────────────╮
+│ ◇ GitHub                                                                 │
+│ ◇ amasok/1 asagao                                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "◇ amasok/1 asagao"
+    chooser: "形" cursor 0 ["下書き" "Issue  amasok/asagao" "Issue  amasok/web"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] [] "" hints ["Project の下書き" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== the section to send a local task to (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "家具" ""
+item "手続き" ""
+╭ 「新居プロジェクト」のセクション ────────────────────────────────────────╮
+│ 家具                                                                     │
+│ 手続き                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the section to send a local task to (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "家具" ""
+item "手続き" ""
+╭ Section of "新居プロジェクト" ───────────────────────────────────────────╮
+│ 家具                                                                     │
+│ 手続き                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "家具"
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "コメント 2 件も上げる" "直してから上げる"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [["上げる先" "新居プロジェクト › 家具"] ["見える人" "メンバー 1 人"] ["上げるもの" "#123 を直す手順 と サブタスク 2"] ["残るもの" "⌂ 会話 2 件はローカルに残ります"]] ["担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "手続き"
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "コメント 2 件も上げる" "直してから上げる"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [["上げる先" "新居プロジェクト › 手続き"] ["見える人" "メンバー 1 人"] ["上げるもの" "#123 を直す手順 と サブタスク 2"] ["残るもの" "⌂ 会話 2 件はローカルに残ります"]] ["担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send a local task? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
+item "やめる" ""
+item "上げる" ""
+item "直してから上げる" ""
+╭ Asana に上げますか ──────────────────────────────────────────────────────╮
+│ 上げる先    マイタスク                                                   │
+│ 見える人    自分 (プロジェクトに入れるまで)                              │
+│ 上げるもの  来週の発表                                                   │
+│ 担当 (自分 / AI) は Asana に送りません                                   │
+│ 上げると Asana のメンバーに見え、ローカルからは外れます。                │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ やめる                                                                   │
+│ 上げる                                                                   │
+│ 直してから上げる                                                         │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ 上げると、メンバーに通知が飛びます                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a local task? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Edit, then send" ""
+╭ Send it to Asana? ───────────────────────────────────────────────────────╮
+│ To       My Tasks                                                        │
+│ Seen by  only me (until it is in a project)                              │
+│ Sent     来週の発表                                                      │
+│ The assignee (me / AI) is not sent to Asana                              │
+│ Once sent, the Asana members see it, and it leaves here.                 │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Edit, then send                                                          │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Sending it notifies the members                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "上げる"
+    status: Asana に上げます: 来週の発表 → マイタスク
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"assignee":"me","name":"来週の発表","workspace":"w1"}
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending true"] links []
+    changed: send 来週の発表 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "直してから上げる"
+    status: 変更はありません
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "直してから上げる"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [["上げる先" "マイタスク"] ["見える人" "自分 (プロジェクトに入れるまで)"] ["上げるもの" "来週の発表"]] ["担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send a local task with comments? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
+item "やめる" ""
+item "上げる" ""
+item "コメント 2 件も上げる" ""
+item "直してから上げる" ""
+╭ Asana に上げますか ──────────────────────────────────────────────────────╮
+│ 上げる先    新居プロジェクト › 手続き                                    │
+│ 見える人    メンバー 1 人                                                │
+│ 上げるもの  #123 を直す手順 と サブタスク 2                              │
+│ 残るもの    ⌂ 会話 2 件はローカルに残ります                              │
+│ 担当 (自分 / AI) は Asana に送りません                                   │
+│ 上げると Asana のメンバーに見え、ローカルからは外れます。                │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ やめる                                                                   │
+│ 上げる                                                                   │
+│ コメント 2 件も上げる                                                    │
+│ 直してから上げる                                                         │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ 上げると、メンバーに通知が飛びます                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a local task with comments? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Send it with its 2 comments" ""
+item "Edit, then send" ""
+╭ Send it to Asana? ───────────────────────────────────────────────────────╮
+│ To       新居プロジェクト › 手続き                                       │
+│ Seen by  1 member                                                        │
+│ Sent     #123 を直す手順 and 2 subtasks                                  │
+│ Stays    ⌂ 2 comments stay in Local                                      │
+│ The assignee (me / AI) is not sent to Asana                              │
+│ Once sent, the Asana members see it, and it leaves here.                 │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Send it with its 2 comments                                              │
+│ Edit, then send                                                          │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Sending it notifies the members                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "上げる"
+    status: Asana に上げます: #123 を直す手順 → 新居プロジェクト / 手続き
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"name":"#123 を直す手順","project":"p1","section":"s2","workspace":"w1"}
+    queued: create_task local:… {"name":"再現テストを書く","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"直す","parent":"local:…","workspace":"w1"}
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending false"] links []
+    changed: send #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "コメント 2 件も上げる"
+    status: Asana に上げます: #123 を直す手順 → 新居プロジェクト / 手続き
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"name":"#123 を直す手順","project":"p1","section":"s2","workspace":"w1"}
+    queued: create_task local:… {"name":"再現テストを書く","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"直す","parent":"local:…","workspace":"w1"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e調べたこと\u003c/body\u003e","story_gid":"local:…","text":"調べたこと"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e次にやること\u003c/body\u003e","story_gid":"local:…","text":"次にやること"}
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending false"] links []
+    changed: send #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "直してから上げる"
+    status: 変更はありません
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "コメント 2 件も上げる" "直してから上げる"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [["上げる先" "新居プロジェクト › 手続き"] ["見える人" "メンバー 1 人"] ["上げるもの" "#123 を直す手順 と サブタスク 2"] ["残るもの" "⌂ 会話 2 件はローカルに残ります"]] ["担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send a placed task, its subtasks' values too? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
+item "やめる" ""
+item "上げる" ""
+item "値も送る（サブタスクを「新居プロジェクト」にも入れる）" ""
+item "直してから上げる" ""
+╭ Asana に上げますか ──────────────────────────────────────────────────────╮
+│ 上げる先    新居プロジェクト › 家具                                      │
+│ 見える人    メンバー 1 人                                                │
+│ 上げるもの  計測の手順を決める と サブタスク 1                           │
+│ サブタスク 1 件のローカルの値は送らず、メモに残します。                  │
+│ 担当 (自分 / AI) は Asana に送りません                                   │
+│ 上げると Asana のメンバーに見え、ローカルからは外れます。                │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ やめる                                                                   │
+│ 上げる                                                                   │
+│ 値も送る（サブタスクを「新居プロジェクト」にも入れる）                   │
+│ 直してから上げる                                                         │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ 上げると、メンバーに通知が飛びます                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a placed task, its subtasks' values too? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Send the values too (put the subtasks in \"新居プロジェクト\" too)" ""
+item "Edit, then send" ""
+╭ Send it to Asana? ───────────────────────────────────────────────────────╮
+│ To       新居プロジェクト › 家具                                         │
+│ Seen by  1 member                                                        │
+│ Sent     計測の手順を決める and 1 subtask                                │
+│ The local values of 1 subtask are not sent but kept in its notes.        │
+│ The assignee (me / AI) is not sent to Asana                              │
+│ Once sent, the Asana members see it, and it leaves here.                 │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Send the values too (put the subtasks in "新居プロジェクト" too)         │
+│ Edit, then send                                                          │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Sending it notifies the members                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    placed: ["計測の手順を決める@家具 due  sending false"]
+    changed: update_task 寸法を測る by cli
+    changed: create_task 寸法を測る by cli
+    changed: update_task 計測の手順を決める by mcp:claude-code
+-> "上げる"
+    status: Asana に上げます: 計測の手順を決める → 新居プロジェクト / 家具
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 8 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"計測の手順を決める","project":"p1","section":"s1","workspace":"w1"}
+    queued: create_task local:… {"name":"寸法を測る","parent":"local:…","workspace":"w1"}
+    placed: ["計測の手順を決める@家具 due  sending true"]
+    changed: send 計測の手順を決める by tui
+    changed: update_task 寸法を測る by cli
+    changed: create_task 寸法を測る by cli
+-> "値も送る（サブタスクを「新居プロジェクト」にも入れる）"
+    status: Asana に上げます: 計測の手順を決める → 新居プロジェクト / 家具
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 10 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"計測の手順を決める","project":"p1","section":"s1","workspace":"w1"}
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"寸法を測る","parent":"local:…","project":"p1","workspace":"w1"}
+    placed: ["計測の手順を決める@家具 due  sending true"]
+    changed: send 計測の手順を決める by tui
+    changed: update_task 寸法を測る by cli
+    changed: create_task 寸法を測る by cli
+-> "直してから上げる"
+    status: 変更はありません
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "値も送る（サブタスクを「新居プロジェクト」にも入れる）" "直してから上げる"]
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    it says: [["上げる先" "新居プロジェクト › 家具"] ["見える人" "メンバー 1 人"] ["上げるもの" "計測の手順を決める と サブタスク 1"]] ["サブタスク 1 件のローカルの値は送らず、メモに残します。" "担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" "" ""]
+    placed: ["計測の手順を決める@家具 due  sending false"]
+    changed: update_task 寸法を測る by cli
+    changed: create_task 寸法を測る by cli
+    changed: update_task 計測の手順を決める by mcp:claude-code
+== send a placed task, comments and values too? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
+item "やめる" ""
+item "上げる" ""
+item "コメント 1 件も上げる" ""
+item "値も送る（サブタスクを「新居プロジェクト」にも入れる）" ""
+item "コメント 1 件と値も送る（サブタスクを「新居プロジェクト」にも入れる）" ""
+item "直してから上げる" ""
+╭ Asana に上げますか ──────────────────────────────────────────────────────╮
+│ 上げる先    新居プロジェクト › 家具                                      │
+│ 見える人    メンバー 1 人                                                │
+│ 上げるもの  計測の手順を決める と サブタスク 1                           │
+│ 残るもの    ⌂ 会話 1 件はローカルに残ります                              │
+│ サブタスク 1 件のローカルの値は送らず、メモに残します。                  │
+│ 担当 (自分 / AI) は Asana に送りません                                   │
+│ 上げると Asana のメンバーに見え、ローカルからは外れます。                │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ やめる                                                                   │
+│ 上げる                                                                   │
+│ コメント 1 件も上げる                                                    │
+│ 値も送る（サブタスクを「新居プロジェクト」にも入れる）                   │
+│ コメント 1 件と値も送る（サブタスクを「新居プロジェクト」にも入れる）    │
+│ 直してから上げる                                                         │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ 上げると、メンバーに通知が飛びます                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a placed task, comments and values too? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Send it with its 1 comment" ""
+item "Send the values too (put the subtasks in \"新居プロジェクト\" too)" ""
+item "Send its 1 comment and the values (put the subtasks in \"新居プロジェクト\" too)" ""
+item "Edit, then send" ""
+╭ Send it to Asana? ───────────────────────────────────────────────────────╮
+│ To       新居プロジェクト › 家具                                         │
+│ Seen by  1 member                                                        │
+│ Sent     計測の手順を決める and 1 subtask                                │
+│ Stays    ⌂ 1 comment stays in Local                                      │
+│ The local values of 1 subtask are not sent but kept in its notes.        │
+│ The assignee (me / AI) is not sent to Asana                              │
+│ Once sent, the Asana members see it, and it leaves here.                 │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Send it with its 1 comment                                               │
+│ Send the values too (put the subtasks in "新居プロジェクト" too)         │
+│ Send its 1 comment and the values (put the subtasks in "新居プロジェク…  │
+│ Edit, then send                                                          │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Sending it notifies the members                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    placed: ["計測の手順を決める@家具 due  sending false"]
+    changed: add_comment 計測の手順を決める by cli
+    changed: update_task 寸法を測る by cli
+    changed: create_task 寸法を測る by cli
+-> "上げる"
+    status: Asana に上げます: 計測の手順を決める → 新居プロジェクト / 家具
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 8 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"計測の手順を決める","project":"p1","section":"s1","workspace":"w1"}
+    queued: create_task local:… {"name":"寸法を測る","parent":"local:…","workspace":"w1"}
+    placed: ["計測の手順を決める@家具 due  sending true"]
+    changed: send 計測の手順を決める by tui
+    changed: add_comment 計測の手順を決める by cli
+    changed: update_task 寸法を測る by cli
+-> "コメント 1 件も上げる"
+    status: Asana に上げます: 計測の手順を決める → 新居プロジェクト / 家具
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 8 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"計測の手順を決める","project":"p1","section":"s1","workspace":"w1"}
+    queued: create_task local:… {"name":"寸法を測る","parent":"local:…","workspace":"w1"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e調べたこと\u003c/body\u003e","story_gid":"local:…","text":"調べたこと"}
+    placed: ["計測の手順を決める@家具 due  sending true"]
+    changed: send 計測の手順を決める by tui
+    changed: add_comment 計測の手順を決める by cli
+    changed: update_task 寸法を測る by cli
+-> "値も送る（サブタスクを「新居プロジェクト」にも入れる）"
+    status: Asana に上げます: 計測の手順を決める → 新居プロジェクト / 家具
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 10 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"計測の手順を決める","project":"p1","section":"s1","workspace":"w1"}
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"寸法を測る","parent":"local:…","project":"p1","workspace":"w1"}
+    placed: ["計測の手順を決める@家具 due  sending true"]
+    changed: send 計測の手順を決める by tui
+    changed: add_comment 計測の手順を決める by cli
+    changed: update_task 寸法を測る by cli
+-> "コメント 1 件と値も送る（サブタスクを「新居プロジェクト」にも入れる）"
+    status: Asana に上げます: 計測の手順を決める → 新居プロジェクト / 家具
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 10 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"計測の手順を決める","project":"p1","section":"s1","workspace":"w1"}
+    queued: create_task local:… {"custom_fields":{"pf1":"hi"},"name":"寸法を測る","parent":"local:…","project":"p1","workspace":"w1"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e調べたこと\u003c/body\u003e","story_gid":"local:…","text":"調べたこと"}
+    placed: ["計測の手順を決める@家具 due  sending true"]
+    changed: send 計測の手順を決める by tui
+    changed: add_comment 計測の手順を決める by cli
+    changed: update_task 寸法を測る by cli
+-> "直してから上げる"
+    status: 変更はありません
+    chooser: "Asana に上げますか" cursor 0 ["やめる" "上げる" "コメント 1 件も上げる" "値も送る（サブタスクを「新居プロジェクト」にも入れる）" "コメント 1 件と値も送る（サブタスクを「新居プロジェクト」にも入れる）" "直してから上げる"]
+    at: "p1" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    it says: [["上げる先" "新居プロジェクト › 家具"] ["見える人" "メンバー 1 人"] ["上げるもの" "計測の手順を決める と サブタスク 1"] ["残るもの" "⌂ 会話 1 件はローカルに残ります"]] ["サブタスク 1 件のローカルの値は送らず、メモに残します。" "担当 (自分 / AI) は Asana に送りません" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "上げると、メンバーに通知が飛びます" hints ["" "" "" "" "" ""]
+    placed: ["計測の手順を決める@家具 due  sending false"]
+    changed: add_comment 計測の手順を決める by cli
+    changed: update_task 寸法を測る by cli
+    changed: create_task 寸法を測る by cli
+== copy an Asana task to the desk? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "ローカルに写す (Asana にも残す)" ""
+item "⌂ ローカルのプロジェクトに並べる" ""
+╭ ローカルに写しますか？ ──────────────────────────────────────────────────╮
+│ 「電気の契約」→ ⌂ 作業メモ                                               │
+│ 写らないもの: 担当者                                                     │
+│ 移すには、オンラインで Asana からタスクを取り直す必要があります (いまは  │
+│ 写すことだけできます)。                                                  │
+│                                                                          │
+│ やめる                                                                   │
+│ ローカルに写す (Asana にも残す)                                          │
+│ ⌂ ローカルのプロジェクトに並べる                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+== copy an Asana task to the desk? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Copy it here (keep it in Asana)" ""
+item "⌂ List in a local project" ""
+╭ Copy it here? ───────────────────────────────────────────────────────────╮
+│ "電気の契約" → ⌂ Work notes                                              │
+│ Not copied: assignee                                                     │
+│ Moving it needs the task fetched again from Asana online (for now it can │
+│ only be copied).                                                         │
+│                                                                          │
+│ Cancel                                                                   │
+│ Copy it here (keep it in Asana)                                          │
+│ ⌂ List in a local project                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "ローカルに写す (Asana にも残す)"
+    status: ローカルに写しました: 電気の契約（作業メモ）。写らなかったもの: assignee
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "作業メモ" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    local project: "作業メモ" sent false tasks ["電気の契約@無題のセクション due 2026-11-13 sending false"] links []
+    changed: copy 電気の契約 by tui
+    changed: create_project 作業メモ by tui
+    changed: create_section 床 by cli
+-> "⌂ ローカルのプロジェクトに並べる"
+    chooser: "並べるローカルのプロジェクト" cursor 0 ["⌂ 窓口" "⌂ 受付" "⌂ 倉庫"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== copy or move an Asana task to the desk? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "ローカルに写す (Asana にも残す)" ""
+item "ローカルに移す (Asana からは削除)" ""
+item "⌂ ローカルのプロジェクトに並べる" ""
+╭ ローカルに写しますか？ ──────────────────────────────────────────────────╮
+│ 「task」→ ⌂ 作業メモ                                                     │
+│ 移すと Asana から削除します。                                            │
+│ 送る前なら ! で取り消せます。                                            │
+│                                                                          │
+│ やめる                                                                   │
+│ ローカルに写す (Asana にも残す)                                          │
+│ ローカルに移す (Asana からは削除)                                        │
+│ ⌂ ローカルのプロジェクトに並べる                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+== copy or move an Asana task to the desk? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Copy it here (keep it in Asana)" ""
+item "Move it here (delete it from Asana)" ""
+item "⌂ List in a local project" ""
+╭ Copy it here? ───────────────────────────────────────────────────────────╮
+│ "task" → ⌂ Work notes                                                    │
+│ Moving it deletes it from Asana.                                         │
+│ Until it is sent, ! takes it back.                                       │
+│                                                                          │
+│ Cancel                                                                   │
+│ Copy it here (keep it in Asana)                                          │
+│ Move it here (delete it from Asana)                                      │
+│ ⌂ List in a local project                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "ローカルに写す (Asana にも残す)"
+    status: ローカルに写しました: 電気の契約（作業メモ）
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "作業メモ" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    local project: "作業メモ" sent false tasks ["task@無題のセクション due  sending false"] links []
+    changed: copy task by tui
+    changed: create_project 作業メモ by tui
+    changed: create_section 床 by cli
+-> "ローカルに移す (Asana からは削除)"
+    status: ローカルに移しました: 電気の契約（作業メモ）。Asana のタスクは削除します
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "作業メモ" "新居プロジェクト"]
+    queued: delete_task t3 {"name":"task"}
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    local project: "作業メモ" sent false tasks ["task@無題のセクション due  sending false"] links []
+    changed: move_in task by tui
+    changed: create_project 作業メモ by tui
+    changed: create_section 床 by cli
+-> "⌂ ローカルのプロジェクトに並べる"
+    chooser: "並べるローカルのプロジェクト" cursor 0 ["⌂ 窓口" "⌂ 受付" "⌂ 倉庫"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== copy a listed task? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "ローカルに写す (Asana にも残す)" ""
+item "⌂ ローカルのプロジェクトに並べる" ""
+item "⇢ この窓口から外す" ""
+╭ ローカルに写しますか？ ──────────────────────────────────────────────────╮
+│ 「転居届を出す」→ ⌂ 作業メモ                                             │
+│ 写らないもの: 担当者                                                     │
+│                                                                          │
+│ やめる                                                                   │
+│ ローカルに写す (Asana にも残す)                                          │
+│ ⌂ ローカルのプロジェクトに並べる                                         │
+│ ⇢ この窓口から外す                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== copy a listed task? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Copy it here (keep it in Asana)" ""
+item "⌂ List in a local project" ""
+item "⇢ Take it off this project" ""
+╭ Copy it here? ───────────────────────────────────────────────────────────╮
+│ "転居届を出す" → ⌂ Work notes                                            │
+│ Not copied: assignee                                                     │
+│                                                                          │
+│ Cancel                                                                   │
+│ Copy it here (keep it in Asana)                                          │
+│ ⌂ List in a local project                                                │
+│ ⇢ Take it off this project                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "ローカルに写す (Asana にも残す)"
+    status: ローカルに写しました: 転居届を出す（作業メモ）。写らなかったもの: assignee
+    at: "desk:…" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "作業メモ" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    local project: "作業メモ" sent false tasks ["転居届を出す@無題のセクション due 2026-11-10 sending false"] links []
+    changed: copy 転居届を出す by tui
+    changed: create_project 作業メモ by tui
+    changed: create_section 床 by cli
+-> "⌂ ローカルのプロジェクトに並べる"
+    chooser: "並べるローカルのプロジェクト" cursor 0 ["✓ ⌂ 窓口" "⌂ 受付" "⌂ 倉庫"]
+    at: "desk:…" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+    it says: [] [] "" hints ["並べ済み (選ぶとセクションを移す)" "" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "⇢ この窓口から外す"
+    chooser: "「転居届を出す」をこの窓口から外しますか?" cursor 0 ["やめる" "外す"]
+    at: "desk:…" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+    it says: [] ["Asana のタスクは変わりません。"] "" hints ["" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== take a lost reference off? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "⇢ この窓口から外す" ""
+╭ 「転居届を出す」は Asana に見つかりません ───────────────────────────────╮
+│ Asana のタスクは変わりません。                                           │
+│                                                                          │
+│ やめる                                                                   │
+│ ⇢ この窓口から外す                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== take a lost reference off? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "⇢ Take it off this project" ""
+╭ "転居届を出す" is not found in Asana ────────────────────────────────────╮
+│ The Asana task does not change.                                          │
+│                                                                          │
+│ Cancel                                                                   │
+│ ⇢ Take it off this project                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "⇢ この窓口から外す"
+    chooser: "「転居届を出す」をこの窓口から外しますか?" cursor 0 ["やめる" "外す"]
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+    it says: [] ["Asana のタスクは変わりません。"] "" hints ["" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== take a reference off? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "外す" ""
+╭ 「転居届を出す」をこの窓口から外しますか? ───────────────────────────────╮
+│ Asana のタスクは変わりません。                                           │
+│                                                                          │
+│ やめる                                                                   │
+│ 外す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== take a reference off? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Take it off" ""
+╭ Take "転居届を出す" off this project? ───────────────────────────────────╮
+│ The Asana task does not change.                                          │
+│                                                                          │
+│ Cancel                                                                   │
+│ Take it off                                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "外す"
+    status: ⇢ 「転居届を出す」を外しました (Asana のタスクは変わりません)
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: unlink_task 転居届を出す by tui
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+== the local project to list a task in (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "✓ ⌂ 窓口" "並べ済み (選ぶとセクションを移す)"
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ 並べるローカルのプロジェクト ────────────────────────────────────────────╮
+│ ✓ ⌂ 窓口                               並べ済み (選ぶとセクションを移す) │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the local project to list a task in (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "✓ ⌂ 窓口" "listed (choose it to move the section)"
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ The local project to list it in ─────────────────────────────────────────╮
+│ ✓ ⌂ 窓口                          listed (choose it to move the section) │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "✓ ⌂ 窓口"
+    chooser: "「窓口」のセクション" cursor 2 ["無題のセクション" "今週" "あとで"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" "現在"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "⌂ 受付"
+    status: ⇢ 「ソファを買う」を「受付」の「無題のセクション」に並べました (Asana には送りません)
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links ["t1@無題のセクション"]
+    local project: "倉庫" sent false tasks [] links []
+    changed: link_task ソファを買う by tui
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+-> "⌂ 倉庫"
+    chooser: "「倉庫」のセクション" cursor 0 ["無題のセクション" "棚" "床"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== the local project to list the marked in (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "⌂ 窓口" ""
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ 並べるローカルのプロジェクト ────────────────────────────────────────────╮
+│ ⌂ 窓口                                                                   │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the local project to list the marked in (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "⌂ 窓口" ""
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ The local project to list it in ─────────────────────────────────────────╮
+│ ⌂ 窓口                                                                   │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "⌂ 窓口"
+    chooser: "「窓口」のセクション" cursor 0 ["無題のセクション" "今週" "あとで"]
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+-> "⌂ 受付"
+    status: ⇢ 2 件を「受付」の「無題のセクション」に並べました (Asana には送りません)
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links ["t3@無題のセクション" "t4@無題のセクション"]
+    local project: "倉庫" sent false tasks [] links []
+    changed: link_task ガスの契約 by tui
+    changed: link_task 電気の契約 by tui
+    changed: create_section 床 by cli
+-> "⌂ 倉庫"
+    chooser: "「倉庫」のセクション" cursor 0 ["無題のセクション" "棚" "床"]
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== the section to list a task in (ja)
+cursor 2 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "無題のセクション" ""
+item "今週" ""
+item "あとで" "現在"
+╭ 「窓口」のセクション ────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 今週                                                                     │
+│ あとで                                                              現在 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the section to list a task in (en)
+cursor 2 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "無題のセクション" ""
+item "今週" ""
+item "あとで" "current"
+╭ The section of 窓口 ─────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 今週                                                                     │
+│ あとで                                                           current │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "無題のセクション"
+    status: ⇢ 「ソファを買う」を「窓口」の「無題のセクション」に並べました (Asana には送りません)
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t1@無題のセクション" "t2@今週"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: move_link ソファを買う by tui
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+-> "今週"
+    status: ⇢ 「ソファを買う」を「窓口」の「今週」に並べました (Asana には送りません)
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@今週"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: move_link ソファを買う by tui
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+-> "あとで"
+    status: もう「窓口」の「あとで」に並べてあります
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "受付" "倉庫" "新居プロジェクト"]
+    local project: "窓口" sent false tasks ["計測の手順を決める@無題のセクション due  sending false"] links ["t2@今週" "t1@あとで"]
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by cli
+    changed: create_section 棚 by cli
+    changed: create_project 倉庫 by cli
+== the team of a local project sent (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "営業" ""
+item "開発" ""
+╭ 「作業メモ」を作るチーム ────────────────────────────────────────────────╮
+│ 営業                                                                     │
+│ 開発                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the team of a local project sent (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "営業" ""
+item "開発" ""
+╭ Team for "作業メモ" ─────────────────────────────────────────────────────╮
+│ 営業                                                                     │
+│ 開発                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "営業"
+    chooser: "Asana に上げますか？" cursor 0 ["やめる" "上げる" "コメント 2 件も上げる" "参照も入れる: いいえ (切り替える)"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [] ["⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 営業）" "タスク 2 件を上げます。コメント 2 件はローカルに残ります。" "担当 (自分 / AI) は Asana に送りません" "⇢ 並べた Asana のタスク 1 件: 新しいプロジェクトには入れず、外します" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links ["t2@無題のセクション"]
+    changed: link_task 転居届を出す by cli
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "開発"
+    chooser: "Asana に上げますか？" cursor 0 ["やめる" "上げる" "コメント 2 件も上げる" "参照も入れる: いいえ (切り替える)"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [] ["⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）" "タスク 2 件を上げます。コメント 2 件はローカルに残ります。" "担当 (自分 / AI) は Asana に送りません" "⇢ 並べた Asana のタスク 1 件: 新しいプロジェクトには入れず、外します" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links ["t2@無題のセクション"]
+    changed: link_task 転居届を出す by cli
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send a local project? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "上げる" ""
+item "コメント 2 件も上げる" ""
+item "参照も入れる: いいえ (切り替える)" ""
+╭ Asana に上げますか？ ────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）                 │
+│ タスク 2 件を上げます。コメント 2 件はローカルに残ります。               │
+│ 担当 (自分 / AI) は Asana に送りません                                   │
+│ ⇢ 並べた Asana のタスク 1 件: 新しいプロジェクトには入れず、外します     │
+│ 上げると Asana のメンバーに見え、ローカルからは外れます。                │
+│                                                                          │
+│ やめる                                                                   │
+│ 上げる                                                                   │
+│ コメント 2 件も上げる                                                    │
+│ 参照も入れる: いいえ (切り替える)                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a local project? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Send it with its 2 comments" ""
+item "Put the references in too: no (switch)" ""
+╭ Send it to Asana? ───────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ → A new Asana project (team: 開発)                            │
+│ 2 tasks are sent. Its 2 comments stay here.                              │
+│ The assignee (me / AI) is not sent to Asana                              │
+│ ⇢ 1 Asana task listed by reference: taken off, not put in the new        │
+│ project                                                                  │
+│ Once sent, the Asana members see it, and it leaves here.                 │
+│                                                                          │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Send it with its 2 comments                                              │
+│ Put the references in too: no (switch)                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links ["t2@無題のセクション"]
+    changed: link_task 転居届を出す by cli
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "上げる"
+    status: Asana に上げました: 作業メモ（4/4）
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"name":"#123 を直す手順","project":"p77","section":"s77","workspace":"w1"}
+    queued: create_task local:… {"name":"再現テストを書く","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"直す","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"来週の発表","project":"p77","section":"s77","workspace":"w1"}
+    local project: "作業メモ" sent true tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending true"] links []
+    changed: send 来週の発表 by tui
+    changed: send #123 を直す手順 by tui
+    changed: unlink_task 転居届を出す by system
+    asked: POST /projects {"data":{"name":"作業メモ","team":"tm2","workspace":"w1"}}
+    asked: POST /projects/p77/sections {"data":{"name":"無題のセクション"}}
+-> "コメント 2 件も上げる"
+    status: Asana に上げました: 作業メモ（4/4）
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"name":"#123 を直す手順","project":"p77","section":"s77","workspace":"w1"}
+    queued: create_task local:… {"name":"再現テストを書く","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"直す","parent":"local:…","workspace":"w1"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e調べたこと\u003c/body\u003e","story_gid":"local:…","text":"調べたこと"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e次にやること\u003c/body\u003e","story_gid":"local:…","text":"次にやること"}
+    queued: create_task local:… {"name":"来週の発表","project":"p77","section":"s77","workspace":"w1"}
+    local project: "作業メモ" sent true tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending true"] links []
+    changed: send 来週の発表 by tui
+    changed: send #123 を直す手順 by tui
+    changed: unlink_task 転居届を出す by system
+    asked: POST /projects {"data":{"name":"作業メモ","team":"tm2","workspace":"w1"}}
+    asked: POST /projects/p77/sections {"data":{"name":"無題のセクション"}}
+-> "参照も入れる: いいえ (切り替える)"
+    chooser: "Asana に上げますか？" cursor 3 ["やめる" "上げる" "コメント 2 件も上げる" "参照も入れる: はい (切り替える)"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [] ["⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 開発）" "タスク 2 件を上げます。コメント 2 件はローカルに残ります。" "担当 (自分 / AI) は Asana に送りません" "⇢ 並べた Asana のタスク 1 件: 新しいプロジェクトの同じ名前のセクションにも入れます (Asana に送ります)" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links ["t2@無題のセクション"]
+    changed: link_task 転居届を出す by cli
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send a local project, what it lists too? (ja)
+cursor 3 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "上げる" ""
+item "コメント 2 件も上げる" ""
+item "参照も入れる: はい (切り替える)" ""
+╭ Asana に上げますか？ ────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 営業）                 │
+│ タスク 2 件を上げます。コメント 2 件はローカルに残ります。               │
+│ 担当 (自分 / AI) は Asana に送りません                                   │
+│ ⇢ 並べた Asana のタスク 1 件: 新しいプロジェクトの同じ名前のセクションに │
+│ も入れます (Asana に送ります)                                            │
+│ 上げると Asana のメンバーに見え、ローカルからは外れます。                │
+│                                                                          │
+│ やめる                                                                   │
+│ 上げる                                                                   │
+│ コメント 2 件も上げる                                                    │
+│ 参照も入れる: はい (切り替える)                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a local project, what it lists too? (en)
+cursor 3 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Send it with its 2 comments" ""
+item "Put the references in too: yes (switch)" ""
+╭ Send it to Asana? ───────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ → A new Asana project (team: 営業)                            │
+│ 2 tasks are sent. Its 2 comments stay here.                              │
+│ The assignee (me / AI) is not sent to Asana                              │
+│ ⇢ 1 Asana task listed by reference: put in the new project's section of  │
+│ the same name too (sent to Asana)                                        │
+│ Once sent, the Asana members see it, and it leaves here.                 │
+│                                                                          │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Send it with its 2 comments                                              │
+│ Put the references in too: yes (switch)                                  │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links ["t2@無題のセクション"]
+    changed: link_task 転居届を出す by cli
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "上げる"
+    status: Asana に上げました: 作業メモ（4/4）
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"name":"#123 を直す手順","project":"p77","section":"s77","workspace":"w1"}
+    queued: create_task local:… {"name":"再現テストを書く","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"直す","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"来週の発表","project":"p77","section":"s77","workspace":"w1"}
+    queued: add_project t2 {"project":"p77","project_name":"作業メモ","section":"s77"}
+    local project: "作業メモ" sent true tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending true"] links []
+    changed: unlink_task 転居届を出す by system
+    changed: send 来週の発表 by tui
+    changed: send #123 を直す手順 by tui
+    asked: POST /projects {"data":{"name":"作業メモ","team":"tm1","workspace":"w1"}}
+    asked: POST /projects/p77/sections {"data":{"name":"無題のセクション"}}
+-> "コメント 2 件も上げる"
+    status: Asana に上げました: 作業メモ（4/4）
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    queued: create_task local:… {"name":"#123 を直す手順","project":"p77","section":"s77","workspace":"w1"}
+    queued: create_task local:… {"name":"再現テストを書く","parent":"local:…","workspace":"w1"}
+    queued: create_task local:… {"name":"直す","parent":"local:…","workspace":"w1"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e調べたこと\u003c/body\u003e","story_gid":"local:…","text":"調べたこと"}
+    queued: add_comment local:… {"html_text":"\u003cbody\u003e次にやること\u003c/body\u003e","story_gid":"local:…","text":"次にやること"}
+    queued: create_task local:… {"name":"来週の発表","project":"p77","section":"s77","workspace":"w1"}
+    queued: add_project t2 {"project":"p77","project_name":"作業メモ","section":"s77"}
+    local project: "作業メモ" sent true tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending true"] links []
+    changed: unlink_task 転居届を出す by system
+    changed: send 来週の発表 by tui
+    changed: send #123 を直す手順 by tui
+    asked: POST /projects {"data":{"name":"作業メモ","team":"tm1","workspace":"w1"}}
+    asked: POST /projects/p77/sections {"data":{"name":"無題のセクション"}}
+-> "参照も入れる: はい (切り替える)"
+    chooser: "Asana に上げますか？" cursor 3 ["やめる" "上げる" "コメント 2 件も上げる" "参照も入れる: いいえ (切り替える)"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    it says: [] ["⌂ 作業メモ → 新しい Asana のプロジェクト（チーム: 営業）" "タスク 2 件を上げます。コメント 2 件はローカルに残ります。" "担当 (自分 / AI) は Asana に送りません" "⇢ 並べた Asana のタスク 1 件: 新しいプロジェクトには入れず、外します" "上げると Asana のメンバーに見え、ローカルからは外れます。"] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links ["t2@無題のセクション"]
+    changed: link_task 転居届を出す by cli
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== delete a local task? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "消す" ""
+╭ 「#123 を直す手順」とサブタスク 2 件を消しますか？ ──────────────────────╮
+│ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
+│                                                                          │
+│ やめる                                                                   │
+│ 消す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a local task? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete "#123 を直す手順" and 2 subtasks? ────────────────────────────────╮
+│ It is not in Asana. What is deleted can be put back from "⌂ Local        │
+│ activity"                                                                │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "消す"
+    status: 消しました: #123 を直す手順（「⌂ ローカルの動き」から戻せます）
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["来週の発表@無題のセクション due  sending false"] links []
+    changed: delete_task #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== delete a local project? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "消す" ""
+╭ 「作業メモ」とタスク 4 件を消しますか？ ─────────────────────────────────╮
+│ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
+│                                                                          │
+│ やめる                                                                   │
+│ 消す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a local project? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete "作業メモ" and 4 tasks? ──────────────────────────────────────────╮
+│ It is not in Asana. What is deleted can be put back from "⌂ Local        │
+│ activity"                                                                │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "消す"
+    status: 消しました: 作業メモ（「⌂ ローカルの動き」から戻せます）
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    changed: delete_project 作業メモ by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== put a deleted task back? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "戻す" ""
+╭ 「#123 を直す手順」とサブタスク 2 件を戻しますか？ ──────────────────────╮
+│ 「#123 を直す手順」とサブタスク 2 件                                     │
+│ 元のプロジェクト（無ければ「作業メモ」）に戻します。                     │
+│                                                                          │
+│ やめる                                                                   │
+│ 戻す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== put a deleted task back? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Put back" ""
+╭ Put back "#123 を直す手順" and 2 subtasks? ──────────────────────────────╮
+│ "#123 を直す手順" and 2 subtasks                                         │
+│ It goes back to its project (or to "Work notes" when that is gone).      │
+│                                                                          │
+│ Cancel                                                                   │
+│ Put back                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks [] links []
+    changed: delete_task 来週の発表 by tui
+    changed: delete_task #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+-> "戻す"
+    status: 戻しました: #123 を直す手順
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false"] links []
+    changed: restore #123 を直す手順 by tui
+    changed: delete_task 来週の発表 by tui
+    changed: delete_task #123 を直す手順 by tui
+== put a change back? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "戻す" ""
+╭ 「#123 を直す手順」を前の値に戻しますか？ ───────────────────────────────╮
+│ 期日を「なし」に戻します。                                               │
+│                                                                          │
+│ やめる                                                                   │
+│ 戻す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== put a change back? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Put back" ""
+╭ Put "#123 を直す手順" back to what it was before? ───────────────────────╮
+│ This puts back Due (to "none").                                          │
+│                                                                          │
+│ Cancel                                                                   │
+│ Put back                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due 2026-12-01 sending false" "来週の発表@無題のセクション due 2026-12-02 sending false"] links []
+    changed: update_task 来週の発表 by tui
+    changed: update_task #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+-> "戻す"
+    status: 「#123 を直す手順」の期日を戻しました。
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due 2026-12-02 sending false"] links []
+    changed: update_task #123 を直す手順 by tui
+    changed: update_task 来週の発表 by tui
+    changed: update_task #123 を直す手順 by tui
+== where to make a project (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "⌂ ローカルに作る" "Asana には送りません"
+╭ 新しいプロジェクトを作る場所 ────────────────────────────────────────────╮
+│ ⌂ ローカルに作る                                    Asana には送りません │
+╰──────────────────────────────────────────────────────────────────────────╯
+== where to make a project (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "⌂ Make it here" "not sent to Asana"
+╭ Where to make the new project ───────────────────────────────────────────╮
+│ ⌂ Make it here                                         not sent to Asana │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "⌂ ローカルに作る"
+    prompt: "新しいプロジェクト: プロジェクト名（ローカルだけ。Asana には送りません）" "" entry "" dep "" false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    a new project: local true
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== where to make a project, online (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "⌂ ローカルに作る" "Asana には送りません"
+item "Asana に作る" "すぐ Asana に作られます"
+╭ 新しいプロジェクトを作る場所 ────────────────────────────────────────────╮
+│ ⌂ ローカルに作る                                    Asana には送りません │
+│ Asana に作る                                     すぐ Asana に作られます │
+╰──────────────────────────────────────────────────────────────────────────╯
+== where to make a project, online (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "⌂ Make it here" "not sent to Asana"
+item "Make it in Asana" "made in Asana right away"
+╭ Where to make the new project ───────────────────────────────────────────╮
+│ ⌂ Make it here                                         not sent to Asana │
+│ Make it in Asana                                made in Asana right away │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "⌂ ローカルに作る"
+    prompt: "新しいプロジェクト: プロジェクト名（ローカルだけ。Asana には送りません）" "" entry "" dep "" false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    a new project: local true
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "Asana に作る"
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "" entry "" dep "" false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+    a new project: local false
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== a draft or an issue (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "下書き" "Project の下書き"
+item "Issue  amasok/asagao" ""
+item "Issue  amasok/web" ""
+╭ 形 ──────────────────────────────────────────────────────────────────────╮
+│ 下書き                                                  Project の下書き │
+│ Issue  amasok/asagao                                                     │
+│ Issue  amasok/web                                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a draft or an issue (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Draft" "a draft in the Project"
+item "Issue  amasok/asagao" ""
+item "Issue  amasok/web" ""
+╭ Form ────────────────────────────────────────────────────────────────────╮
+│ Draft                                             a draft in the Project │
+│ Issue  amasok/asagao                                                     │
+│ Issue  amasok/web                                                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "下書き"
+    chooser: "Status" cursor 0 ["Todo" "In Progress" "Done" "（付けない）"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] [] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "Issue  amasok/asagao"
+    chooser: "Status" cursor 0 ["Todo" "In Progress" "Done" "（付けない）"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] [] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "Issue  amasok/web"
+    chooser: "Status" cursor 0 ["Todo" "In Progress" "Done" "（付けない）"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] [] "" hints ["" "" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== the Status of what is sent to GitHub (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "Todo" ""
+item "In Progress" ""
+item "Done" ""
+item "（付けない）" ""
+╭ Status ──────────────────────────────────────────────────────────────────╮
+│ Todo                                                                     │
+│ In Progress                                                              │
+│ Done                                                                     │
+│ （付けない）                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the Status of what is sent to GitHub (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Todo" ""
+item "In Progress" ""
+item "Done" ""
+item "(none)" ""
+╭ Status ──────────────────────────────────────────────────────────────────╮
+│ Todo                                                                     │
+│ In Progress                                                              │
+│ Done                                                                     │
+│ (none)                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "Todo"
+    chooser: "GitHub に送りますか？" cursor 0 ["やめる" "送る"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] ["「#123 を直す手順」" "行き先  ◇ amasok/1 asagao" "形  Issue（amasok/web）" "Status  Todo" "サブタスク 2 件は本文のチェックリストにします" "コメント 2 件は送りません（ローカルのメモに残します）" "送ると、この Project を見られる人に見えます。" "（オフラインです。次の同期で GitHub に送ります）"] "" hints ["" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "In Progress"
+    chooser: "GitHub に送りますか？" cursor 0 ["やめる" "送る"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] ["「#123 を直す手順」" "行き先  ◇ amasok/1 asagao" "形  Issue（amasok/web）" "Status  In Progress" "サブタスク 2 件は本文のチェックリストにします" "コメント 2 件は送りません（ローカルのメモに残します）" "送ると、この Project を見られる人に見えます。" "（オフラインです。次の同期で GitHub に送ります）"] "" hints ["" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "Done"
+    chooser: "GitHub に送りますか？" cursor 0 ["やめる" "送る"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] ["「#123 を直す手順」" "行き先  ◇ amasok/1 asagao" "形  Issue（amasok/web）" "Status  Done" "サブタスク 2 件は本文のチェックリストにします" "コメント 2 件は送りません（ローカルのメモに残します）" "送ると、この Project を見られる人に見えます。" "（オフラインです。次の同期で GitHub に送ります）"] "" hints ["" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "（付けない）"
+    chooser: "GitHub に送りますか？" cursor 0 ["やめる" "送る"]
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    it says: [] ["「#123 を直す手順」" "行き先  ◇ amasok/1 asagao" "形  Issue（amasok/web）" "サブタスク 2 件は本文のチェックリストにします" "コメント 2 件は送りません（ローカルのメモに残します）" "送ると、この Project を見られる人に見えます。" "（オフラインです。次の同期で GitHub に送ります）"] "" hints ["" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send an issue to GitHub? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "送る" ""
+╭ GitHub に送りますか？ ───────────────────────────────────────────────────╮
+│ 「#123 を直す手順」                                                      │
+│ 行き先 ◇ amasok/1 asagao                                                 │
+│ 形 Issue（amasok/web）                                                   │
+│ Status In Progress                                                       │
+│ サブタスク 2 件は本文のチェックリストにします                            │
+│ コメント 2 件は送りません（ローカルのメモに残します）                    │
+│ 送ると、この Project を見られる人に見えます。                            │
+│ （オフラインです。次の同期で GitHub に送ります）                         │
+│                                                                          │
+│ やめる                                                                   │
+│ 送る                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send an issue to GitHub? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+╭ Send it to GitHub? ──────────────────────────────────────────────────────╮
+│ "#123 を直す手順"                                                        │
+│ To ◇ amasok/1 asagao                                                     │
+│ Form Issue (amasok/web)                                                  │
+│ Status In Progress                                                       │
+│ 2 subtasks become a checklist in the body                                │
+│ 2 comments are not sent (kept in the local notes)                        │
+│ Once sent, whoever can see this Project sees it.                         │
+│ (Offline: the next sync sends it to GitHub)                              │
+│                                                                          │
+│ Cancel                                                                   │
+│ Send                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "送る"
+    status: GitHub に送ります: #123 を直す手順 → ◇ amasok/1 (次の同期で GitHub に送ります)
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    queued: github.create_issue gh:new:… {"body":"- [ ] 再現テストを書く\n- [ ] 直す\n\n\u003c!-- asagao:send:… --\u003e","by":"tui","cursor":"","from":"desk:…","item_name":"#123 を直す手順","marker":"…","project":"gh:PVT_1","repo":"amasok/web","seen":0,"server_at":"","title":"#123 を直す手順","viewer":"U_me"}
+    queued: github.set_field gh:new:… {"by":"tui","display":"In Progress","field":"F_S","field_name":"Status","item_name":"#123 を直す手順","project":"gh:PVT_1","type":"single_select","value":"O_P","viewer":"U_me"}
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending false"] links []
+    changed: send #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== send a draft to GitHub? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "送る" ""
+╭ GitHub に送りますか？ ───────────────────────────────────────────────────╮
+│ 「#123 を直す手順」                                                      │
+│ 行き先 ◇ amasok/1 asagao                                                 │
+│ 形 下書き                                                                │
+│ Status Todo                                                              │
+│ サブタスク 2 件は本文のチェックリストにします                            │
+│ コメント 2 件は送りません（ローカルのメモに残します）                    │
+│ 送ると、この Project を見られる人に見えます。                            │
+│ （オフラインです。次の同期で GitHub に送ります）                         │
+│                                                                          │
+│ やめる                                                                   │
+│ 送る                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a draft to GitHub? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+╭ Send it to GitHub? ──────────────────────────────────────────────────────╮
+│ "#123 を直す手順"                                                        │
+│ To ◇ amasok/1 asagao                                                     │
+│ Form Draft                                                               │
+│ Status Todo                                                              │
+│ 2 subtasks become a checklist in the body                                │
+│ 2 comments are not sent (kept in the local notes)                        │
+│ Once sent, whoever can see this Project sees it.                         │
+│ (Offline: the next sync sends it to GitHub)                              │
+│                                                                          │
+│ Cancel                                                                   │
+│ Send                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+    changed: add_comment #123 を直す手順 by tui
+-> "送る"
+    status: GitHub に送ります: #123 を直す手順 → ◇ amasok/1 (次の同期で GitHub に送ります)
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト" "asagao" "amasok/9"]
+    queued: github.create_draft gh:new:… {"body":"- [ ] 再現テストを書く\n- [ ] 直す\n\n\u003c!-- asagao:send:… --\u003e","by":"tui","cursor":"","from":"desk:…","item_name":"#123 を直す手順","marker":"…","project":"gh:PVT_1","repo":"","seen":0,"server_at":"","title":"#123 を直す手順","viewer":"U_me"}
+    queued: github.set_field gh:new:… {"by":"tui","display":"Todo","field":"F_S","field_name":"Status","item_name":"#123 を直す手順","project":"gh:PVT_1","type":"single_select","value":"O_T","viewer":"U_me"}
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending true" "来週の発表@無題のセクション due  sending false"] links []
+    changed: send #123 を直す手順 by tui
+    changed: create_task 来週の発表 by tui
+    changed: add_comment #123 を直す手順 by tui
+== the local project to move to (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "⌂ 作業メモ" "現在"
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ 別のプロジェクトへ ──────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ                                                          現在 │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the local project to move to (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "⌂ 作業メモ" "current"
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ To another project ──────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ                                                       current │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "⌂ 作業メモ"
+    status: 「#123 を直す手順」を ⌂ 作業メモ へ移しました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["来週の発表@無題のセクション due  sending false" "#123 を直す手順@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+-> "⌂ 受付"
+    status: 「#123 を直す手順」を ⌂ 受付 へ移しました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks ["#123 を直す手順@無題のセクション due  sending false"] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+-> "⌂ 倉庫"
+    chooser: "「倉庫」のセクション" cursor 0 ["無題のセクション" "棚" "床"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+== the local project to move the marked to (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "⌂ 作業メモ" ""
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ 別のプロジェクトへ ──────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ                                                               │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the local project to move the marked to (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "⌂ 作業メモ" ""
+item "⌂ 受付" ""
+item "⌂ 倉庫" ""
+╭ To another project ──────────────────────────────────────────────────────╮
+│ ⌂ 作業メモ                                                               │
+│ ⌂ 受付                                                                   │
+│ ⌂ 倉庫                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "⌂ 作業メモ"
+    asked: "⌂ 作業メモ へ移しますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+-> y
+    status: 2 件を「⌂ 作業メモ」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: move_task 来週の発表 by tui
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+-> "⌂ 受付"
+    asked: "⌂ 受付 へ移しますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+-> y
+    status: 2 件を「⌂ 受付」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks [] links []
+    local project: "受付" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: move_task 来週の発表 by tui
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+-> "⌂ 倉庫"
+    chooser: "「倉庫」のセクション" cursor 0 ["無題のセクション" "棚" "床"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    it says: [] [] "" hints ["" "" ""]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+== the section to move to (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "無題のセクション" ""
+item "棚" ""
+item "床" ""
+╭ 「倉庫」のセクション ────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 棚                                                                       │
+│ 床                                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the section to move to (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "無題のセクション" ""
+item "棚" ""
+item "床" ""
+╭ The section of 倉庫 ─────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 棚                                                                       │
+│ 床                                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "無題のセクション"
+    status: 「#123 を直す手順」を ⌂ 倉庫 › 無題のセクション へ移しました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks ["#123 を直す手順@無題のセクション due  sending false"] links []
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+-> "棚"
+    status: 「#123 を直す手順」を ⌂ 倉庫 › 棚 へ移しました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks ["#123 を直す手順@棚 due  sending false"] links []
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+-> "床"
+    status: 「#123 を直す手順」を ⌂ 倉庫 › 床 へ移しました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks ["#123 を直す手順@床 due  sending false"] links []
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+== the section to move the marked to (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "無題のセクション" ""
+item "棚" ""
+item "床" ""
+╭ 「倉庫」のセクション ────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 棚                                                                       │
+│ 床                                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the section to move the marked to (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "無題のセクション" ""
+item "棚" ""
+item "床" ""
+╭ The section of 倉庫 ─────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 棚                                                                       │
+│ 床                                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "無題のセクション"
+    asked: "⌂ 倉庫 › 無題のセクション へ移しますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+-> y
+    status: 2 件を「⌂ 倉庫 › 無題のセクション」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks [] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    changed: move_task 来週の発表 by tui
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+-> "棚"
+    asked: "⌂ 倉庫 › 棚 へ移しますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+-> y
+    status: 2 件を「⌂ 倉庫 › 棚」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks [] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks ["#123 を直す手順@棚 due  sending false" "来週の発表@棚 due  sending false"] links []
+    changed: move_task 来週の発表 by tui
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+-> "床"
+    asked: "⌂ 倉庫 › 床 へ移しますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 3 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks ["#123 を直す手順@無題のセクション due  sending false" "来週の発表@無題のセクション due  sending false"] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks [] links []
+    changed: create_section 床 by tui
+    changed: create_section 棚 by tui
+    changed: create_project 倉庫 by tui
+-> y
+    status: 2 件を「⌂ 倉庫 › 床」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "受付" "倉庫" "新居プロジェクト"]
+    local project: "作業メモ" sent false tasks [] links []
+    local project: "受付" sent false tasks [] links []
+    local project: "倉庫" sent false tasks ["#123 を直す手順@床 due  sending false" "来週の発表@床 due  sending false"] links []
+    changed: move_task 来週の発表 by tui
+    changed: move_task #123 を直す手順 by tui
+    changed: create_section 床 by tui
+== send a comment to Asana? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
+item "やめる" ""
+item "送る" ""
+item "直してから送る" ""
+╭ Asana のコメントとして送りますか？ ──────────────────────────────────────╮
+│ 行き先: ソファを買う (新居プロジェクト)                                  │
+│ 書いた人: AI claude あなたのコメントとして送られ、メンバーに通知が飛びま │
+│ す。                                                                     │
+│ │ 原因は                                                                 │
+│ │ セッションの                                                           │
+│ │ 期限切れ                                                               │
+│ │ 4 行目                                                                 │
+│                                                                          │
+│ やめる                                                                   │
+│ 送る                                                                     │
+│ 直してから送る                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== send a comment to Asana? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Send" ""
+item "Edit, then send" ""
+╭ Send it as an Asana comment? ────────────────────────────────────────────╮
+│ To: ソファを買う (新居プロジェクト)                                      │
+│ By: AI claude Sent as your comment: the members are notified.            │
+│ │ 原因は                                                                 │
+│ │ セッションの                                                           │
+│ │ 期限切れ                                                               │
+│ │ 4 行目                                                                 │
+│                                                                          │
+│ Cancel                                                                   │
+│ Send                                                                     │
+│ Edit, then send                                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()"]
+    changed: add_comment ソファを買う by mcp:claude-code
+    changed: create_task 直す by mcp:claude-code
+    changed: complete_task 再現テストを書く by mcp:claude-code
+-> "送る"
+    status: 次の同期で Asana に送ります: ソファを買う
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: add_comment t1 {"html_text":"\u003cbody\u003e原因は\nセッションの\n期限切れ\n4 行目\u003c/body\u003e","story_gid":"local:…","text":"原因は\nセッションの\n期限切れ\n4 行目"}
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 (sending)"]
+    changed: send_comment ソファを買う by tui
+    changed: add_comment ソファを買う by mcp:claude-code
+    changed: create_task 直す by mcp:claude-code
+-> "直してから送る"
+    chooser: "Asana のコメントとして送りますか？" cursor 0 ["やめる" "送る" "直してから送る"]
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    it says: [] ["行き先: ソファを買う (新居プロジェクト)" "書いた人: あなた   あなたのコメントとして送られ、メンバーに通知が飛びます。" "│ 原因は" "│ セッションの" "│ 期限切れでした" "│ 4 行目"] "" hints ["" "" ""]
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()" "tui: 原因は\nセッションの\n期限切れでした\n4 行目 ()"]
+    changed: add_comment ソファを買う by tui
+    changed: add_comment ソファを買う by mcp:claude-code
+    changed: create_task 直す by mcp:claude-code
+== delete what hangs on a task: a subtask? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "消す" ""
+╭ サブタスク「直す」を消しますか？ ────────────────────────────────────────╮
+│ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
+│                                                                          │
+│ やめる                                                                   │
+│ 消す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete what hangs on a task: a subtask? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete subtask "直す"? ──────────────────────────────────────────────────╮
+│ It is not in Asana. What is deleted can be put back from "⌂ Local        │
+│ activity"                                                                │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()"]
+    changed: add_comment ソファを買う by mcp:claude-code
+    changed: create_task 直す by mcp:claude-code
+    changed: complete_task 再現テストを書く by mcp:claude-code
+-> "消す"
+    status: 消しました: 直す（「⌂ ローカルの動き」から戻せます）
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    on t1: ["再現テストを書く"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()"]
+    changed: delete_task 直す by tui
+    changed: add_comment ソファを買う by mcp:claude-code
+    changed: create_task 直す by mcp:claude-code
+== delete what hangs on a task: a comment? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "消す" ""
+╭ 消しますか？ ────────────────────────────────────────────────────────────╮
+│ あなた の発言: 自分のメモ                                                │
+│ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
+│                                                                          │
+│ やめる                                                                   │
+│ 消す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete what hangs on a task: a comment? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete it? ──────────────────────────────────────────────────────────────╮
+│ You's comment: 自分のメモ                                                │
+│ It is not in Asana. What is deleted can be put back from "⌂ Local        │
+│ activity"                                                                │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()" "tui: 自分のメモ ()" "tui: もう一つ ()"]
+    changed: add_comment ソファを買う by tui
+    changed: add_comment ソファを買う by tui
+    changed: add_comment ソファを買う by mcp:claude-code
+-> "消す"
+    status: 消しました: あなた の発言（「⌂ ローカルの動き」から戻せます）
+    at: "" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()" "tui: もう一つ ()"]
+    changed: delete_comment ソファを買う by tui
+    changed: add_comment ソファを買う by tui
+    changed: add_comment ソファを買う by tui
+== delete all that hangs on a task? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "消す" ""
+╭ まとめて消しますか？ ────────────────────────────────────────────────────╮
+│ 「ソファを買う」のローカルのサブタスク 2 件と会話の発言 1 件             │
+│ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
+│                                                                          │
+│ やめる                                                                   │
+│ 消す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete all that hangs on a task? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete them all? ────────────────────────────────────────────────────────╮
+│ "ソファを買う": local subtasks 2, thread comments 1                      │
+│ It is not in Asana. What is deleted can be put back from "⌂ Local        │
+│ activity"                                                                │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    on t1: ["再現テストを書く" "直す"] ["mcp:claude-code: 原因は\nセッションの\n期限切れ\n4 行目 ()"]
+    changed: create_task ほかのタスクの下 by mcp:claude-code
+    changed: add_comment ソファを買う by mcp:claude-code
+    changed: create_task 直す by mcp:claude-code
+-> "消す"
+    status: 消しました: ソファを買う のローカルのサブタスクと会話（「⌂ ローカルの動き」からまとめて戻せます）
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    changed: delete_anchored ソファを買う by tui
+    changed: create_task ほかのタスクの下 by mcp:claude-code
+    changed: add_comment ソファを買う by mcp:claude-code
+== whom to ask (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["esc" "戻る"]]
+item "◉ AI claude-code  app   asagao" "1 分前から"
+item "◉ AI codex        app   asagao" "5 分前から"
+item "◉ AI gemini       docs  asagao" "9 分前から"
+item "◉ AI reader       app   asagao" "頼みごとを待っていません"
+item "  claude" "新しく起動します ([agent])"
+╭ 渡す先 ──────────────────────────────────────────────────────────────────╮
+│ ◉ AI claude-code  app   asagao                                1 分前から │
+│ ◉ AI codex        app   asagao                                5 分前から │
+│ ◉ AI gemini       docs  asagao                                9 分前から │
+│ ◉ AI reader       app   asagao                  頼みごとを待っていません │
+│   claude                                      新しく起動します ([agent]) │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ 名前とレーンは、エージェントが名乗ったものです                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== whom to ask (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["esc" "back"]]
+item "◉ AI claude-code  app   asagao" "for 1m"
+item "◉ AI codex        app   asagao" "for 5m"
+item "◉ AI gemini       docs  asagao" "for 9m"
+item "◉ AI reader       app   asagao" "not waiting for requests"
+item "  claude" "started anew ([agent])"
+╭ To ──────────────────────────────────────────────────────────────────────╮
+│ ◉ AI claude-code  app   asagao                                    for 1m │
+│ ◉ AI codex        app   asagao                                    for 5m │
+│ ◉ AI gemini       docs  asagao                                    for 9m │
+│ ◉ AI reader       app   asagao                  not waiting for requests │
+│   claude                                          started anew ([agent]) │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Names and lanes are what the agents say they are                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "◉ AI claude-code  app   asagao"
+    at: "1001" overlay false pane 1 zoom false detail "login" stack []
+    list: 14 rows, filter 0, tags []
+    pulls: ["gh:PR_131"], removed 0
+    projects: ["作業メモ" "ブログ下書き" "Web サイト改修" "採用 2027" "社内勉強会" "開発"]
+    asks: to 1 "mcp:claude-code" lane "app", chosen true, row 6
+-> "◉ AI codex        app   asagao"
+    at: "1001" overlay false pane 1 zoom false detail "login" stack []
+    list: 14 rows, filter 0, tags []
+    pulls: ["gh:PR_131"], removed 0
+    projects: ["作業メモ" "ブログ下書き" "Web サイト改修" "採用 2027" "社内勉強会" "開発"]
+    asks: to 1 "mcp:codex" lane "app", chosen true, row 6
+-> "◉ AI gemini       docs  asagao"
+    at: "1001" overlay false pane 1 zoom false detail "login" stack []
+    list: 14 rows, filter 0, tags []
+    pulls: ["gh:PR_131"], removed 0
+    projects: ["作業メモ" "ブログ下書き" "Web サイト改修" "採用 2027" "社内勉強会" "開発"]
+    asks: to 1 "mcp:gemini" lane "docs", chosen true, row 6
+-> "  claude"
+    at: "1001" overlay false pane 1 zoom false detail "login" stack []
+    list: 14 rows, filter 0, tags []
+    pulls: ["gh:PR_131"], removed 0
+    projects: ["作業メモ" "ブログ下書き" "Web サイト改修" "採用 2027" "社内勉強会" "開発"]
+    asks: to 2 "" lane "", chosen true, row 6
+== the lane of the approvals (ja)
+cursor 1 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "全部             " "5"
+item "prj-a  (この TUI)" "2"
+item "prj-b            " "2"
+item "レーンなし       " "1"
+╭ 承認のレーンで絞る ──────────────────────────────────────────────────────╮
+│ 全部                                                                   5 │
+│ prj-a  (この TUI)                                                      2 │
+│ prj-b                                                                  2 │
+│ レーンなし                                                             1 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the lane of the approvals (en)
+cursor 1 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "All              " "5"
+item "prj-a  (this TUI)" "2"
+item "prj-b            " "2"
+item "no lane          " "1"
+╭ Filter the approvals by lane ────────────────────────────────────────────╮
+│ All                                                                    5 │
+│ prj-a  (this TUI)                                                      2 │
+│ prj-b                                                                  2 │
+│ no lane                                                                1 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "全部             "
+    at: "" overlay true pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    lane: {on:false lane:} shows ["apv_laneaaaaaaaaaaaaaaa2" "apv_laneaaaaaaaaaaaaaaa3" "apv_lanebbbbbbbbbbbbbbb2" "apv_lanebbbbbbbbbbbbbbb3" "apv_lanennnnnnnnnnnnnnn2"], on "apv_laneaaaaaaaaaaaaaaa2", chosen 0
+-> "prj-a  (この TUI)"
+    at: "" overlay true pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    lane: {on:true lane:prj-a} shows ["apv_laneaaaaaaaaaaaaaaa2" "apv_laneaaaaaaaaaaaaaaa3"], on "apv_laneaaaaaaaaaaaaaaa2", chosen 1
+-> "prj-b            "
+    at: "" overlay true pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    lane: {on:true lane:prj-b} shows ["apv_lanebbbbbbbbbbbbbbb2" "apv_lanebbbbbbbbbbbbbbb3"], on "apv_lanebbbbbbbbbbbbbbb2", chosen 0
+-> "レーンなし       "
+    at: "" overlay true pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    lane: {on:true lane:} shows ["apv_lanennnnnnnnnnnnnnn2"], on "apv_lanennnnnnnnnnnnnnn2", chosen 0

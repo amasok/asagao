@@ -34,6 +34,13 @@ type chooserRun struct {
 	*harness
 	seen *[]string
 	fake *templateFake
+	more func(h *harness) string // what else is told of where a choice led (nil: nothing)
+}
+
+// chooserCase is a chooser of the snapshot: its name, and what opens it.
+type chooserCase struct {
+	name string
+	open func(t *testing.T, l i18n.Lang) chooserRun
 }
 
 // openedChooser opens the TUI over st, on t1 of the project p1, and then the chooser.
@@ -127,10 +134,7 @@ func chooseItem(m *Model, i int) {
 }
 
 // choosersOpened opens each chooser the snapshot has, by its name.
-func choosersOpened() []struct {
-	name string
-	open func(t *testing.T, l i18n.Lang) chooserRun
-} {
+func choosersOpened() []chooserCase {
 	type opener = func(t *testing.T, l i18n.Lang) chooserRun
 	on := func(open func(h *harness)) opener {
 		return func(t *testing.T, l i18n.Lang) chooserRun { return openedChooser(t, l, chooserStore(t), open) }
@@ -237,10 +241,7 @@ func choosersOpened() []struct {
 	narrowed := func(h *harness) {
 		h.m.list.fieldFilters = []fieldFilter{{field: "f2", fieldName: "優先度", value: "高"}, {field: "cf", fieldName: "作業ステータス", value: "進行中"}}
 	}
-	return []struct {
-		name string
-		open func(t *testing.T, l i18n.Lang) chooserRun
-	}{
+	return append([]chooserCase{
 		{"a section", on(func(h *harness) { h.m.openSectionPicker() })},
 		{"a section for the marked", on(func(h *harness) { h.markRows("t1", "t2", "t4"); h.key("m", "m") })},
 		{"a local section for the marked", func(t *testing.T, l i18n.Lang) chooserRun {
@@ -515,7 +516,7 @@ func choosersOpened() []struct {
 				h.key("enter")
 			})
 		}},
-	}
+	}, deskChoosers()...)
 }
 
 // keepOpen are the choosers that stay open when something is chosen, to choose more: space
@@ -564,13 +565,14 @@ func TestSpaceChoosesWhereTheChooserStays(t *testing.T) {
 	}
 }
 
-// what a run makes anew each time: local gids, temporary files
+// what a run makes anew each time: local gids, the marks of what is sent to GitHub,
+// temporary files
 var (
-	madeGID  = regexp.MustCompile(`\b(local|desk):[0-9a-f]{8,}`)
+	madeGID  = regexp.MustCompile(`\b((?:local|desk|gh:new|asagao:send):|marker":")[0-9a-z]{8,}`)
 	madePath = regexp.MustCompile(`(/[^\s/"]+)+/(reset-\S+json)?`)
 )
 
-func hideMade(s string) string { return madeGID.ReplaceAllString(s, "$1:…") }
+func hideMade(s string) string { return madeGID.ReplaceAllString(s, "$1…") }
 
 // look is the chooser open: its words and keys, the item the cursor is on, the window.
 func (h *harness) look() string {
@@ -696,6 +698,9 @@ func (r chooserRun) after() string {
 			}
 		}
 	}
+	if r.more != nil {
+		out.WriteString(r.more(r.harness))
+	}
 	return out.String()
 }
 
@@ -747,7 +752,7 @@ func TestPickerSnapshot(t *testing.T) {
 					}
 					n = len(r.m.picker.items)
 					for _, it := range r.m.picker.items {
-						if it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
+						if r.m.picker.kind == pickActs && it.act == nil && it.choosable() && it.label != tPickCancel.In(l) {
 							t.Errorf("choosing %q does nothing", it.label)
 						}
 					}
