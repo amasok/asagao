@@ -24,7 +24,7 @@ import (
 // design-batch.md 2・3 章): MCP's write_batch and `asagao batch run` give up to
 // approval.MaxBatch writes to Asana tasks in one call. Every write is checked before any
 // is written; then they are written in order by the use cases one write uses
-// (Tasks.Create, Tasks.UpdateHere, Sections.MoveAt, TaskOps.SetParent, Comments.Add),
+// (Tasks.Create, Tasks.Edit, Sections.MoveAt, TaskOps.SetParent, Comments.Add),
 // with the same context. When the call's writes wait for approval, they are one approval,
 // made being built and finished only once every write was queued (all of it, or none of
 // it: one refused takes back what was queued); else they are written in order up to the
@@ -515,20 +515,10 @@ func (b *Batch) write(ctx context.Context, s batchStep, made map[string]string, 
 		if err != nil {
 			return r, g, err
 		}
-		if changes.Count() > 0 {
-			if r, err = b.Tasks.UpdateHere(ctx, g, changes); err != nil {
-				return r, g, err
-			}
+		if changes.Count() > 0 || len(fields) > 0 { // all of the write, or none of it
+			r, err = b.Tasks.Edit(ctx, b.Relations, g, TaskEdit{Update: changes, Fields: fields})
 		}
-		if len(fields) > 0 {
-			if err := b.Relations.Apply(ctx, g, RelationEdit{}, fields); err != nil {
-				return r, g, err
-			}
-			if changes.Count() == 0 {
-				r = wroteTo(g, g)
-			}
-		}
-		return r, g, nil
+		return r, g, err
 	case s.move != nil:
 		g := real(s.move.GID)
 		r, err := b.Sections.MoveAt(ctx, g, s.move.Project, s.move.Section,

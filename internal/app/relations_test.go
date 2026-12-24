@@ -17,6 +17,7 @@ import (
 // not in the maps does not resolve; a write to failWrite fails.
 type relationStore struct {
 	calls     []string
+	edits     int // the calls of EditTaskLocal
 	users     map[string]string
 	projects  map[string]string
 	tasks     map[string]string
@@ -67,8 +68,34 @@ func (f *relationStore) ResolveTagEdit(_ context.Context, add, remove []string) 
 	return e, nil
 }
 
-func (f *relationStore) ApplyTagEdit(_ context.Context, taskGID string, e task.TagEdit, now time.Time) error {
-	return f.write("ApplyTagEdit", "%s add=%d remove=%d at=%s", taskGID, len(e.Add), len(e.Remove), now.Format(time.TimeOnly))
+// EditTaskLocal records the parts of an edit as the writes of each alone, in the store's
+// order.
+func (f *relationStore) EditTaskLocal(ctx context.Context, taskGID string, e readmodel.TaskEdit, now time.Time) error {
+	f.edits++
+	if err := f.write("ApplyTagEdit", "%s add=%d remove=%d at=%s", taskGID, len(e.Tags.Add), len(e.Tags.Remove), now.Format(time.TimeOnly)); err != nil {
+		return err
+	}
+	for _, w := range e.Fields {
+		if _, err := f.SetCustomFieldLocal(ctx, taskGID, w.FieldGID, w.Value, now); err != nil {
+			return err
+		}
+	}
+	for _, d := range e.Dependencies {
+		if err := f.SetDependencyLocal(ctx, d.Task, d.Dependency, d.Add, now); err != nil {
+			return err
+		}
+	}
+	for _, l := range e.Followers {
+		if err := f.SetFollowerLocal(ctx, taskGID, l.GID, l.On, now); err != nil {
+			return err
+		}
+	}
+	for _, l := range e.Projects {
+		if err := f.SetProjectLocal(ctx, taskGID, l.GID, "", l.On, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *relationStore) AddTagLocal(_ context.Context, taskGID, tagGID, tagName string, now time.Time) (string, error) {
@@ -137,10 +164,6 @@ func (f *relationStore) ParseCustomFieldValue(_ context.Context, fieldGID string
 		return nil, fmt.Errorf("bad value %v", input)
 	}
 	return fmt.Sprintf("parsed(%v)", input), nil
-}
-
-func (f *relationStore) AddEnumOptionLocal(_ context.Context, fieldGID, name string, _ time.Time) (string, bool, error) {
-	return "opt-" + name, true, f.write("AddEnumOptionLocal", "%s %s", fieldGID, name)
 }
 
 func (f *relationStore) PlanRefusedAt(context.Context, string, string) (time.Time, bool, error) {
@@ -300,14 +323,17 @@ func TestRelationsApplyOrderAndClock(t *testing.T) {
 	}
 	want := []string{
 		"ApplyTagEdit t-1 add=1 remove=0 at=10:00:01",
-		"SetCustomFieldLocal t-1 f-est 3.5 at=10:00:02",
-		"SetCustomFieldLocal t-1 f-pri <nil> at=10:00:03",
-		"SetDependencyLocal t-1 waits for t-2 true at=10:00:04",
-		"SetDependencyLocal t-3 waits for t-1 false at=10:00:05",
-		`SetFollowerLocal t-1 u-sato true at=10:00:06`,
-		`SetFollowerLocal t-1 u-me false at=10:00:07`,
-		`SetProjectLocal t-1 p-work section="" true at=10:00:08`,
-		`SetProjectLocal t-1 p-home section="" false at=10:00:09`,
+		"SetCustomFieldLocal t-1 f-est 3.5 at=10:00:01",
+		"SetCustomFieldLocal t-1 f-pri <nil> at=10:00:01",
+		"SetDependencyLocal t-1 waits for t-2 true at=10:00:01",
+		"SetDependencyLocal t-3 waits for t-1 false at=10:00:01",
+		`SetFollowerLocal t-1 u-sato true at=10:00:01`,
+		`SetFollowerLocal t-1 u-me false at=10:00:01`,
+		`SetProjectLocal t-1 p-work section="" true at=10:00:01`,
+		`SetProjectLocal t-1 p-home section="" false at=10:00:01`,
+	}
+	if st.edits != 1 {
+		t.Errorf("%d calls of EditTaskLocal, want one (all of it, or none)", st.edits)
 	}
 	if !slices.Equal(st.calls, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(st.calls, "\n"), strings.Join(want, "\n"))

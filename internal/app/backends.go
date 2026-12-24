@@ -282,7 +282,7 @@ func (d deskSections) moveTaskAt(ctx context.Context, taskGID, project, section 
 type taskBackend interface {
 	createTask(ctx context.Context, in CreateTaskInput, now time.Time) (string, error)
 	resolveUpdate(ctx context.Context, g string, in UpdateTaskInput) (TaskUpdate, error)
-	updateTask(ctx context.Context, g string, u TaskUpdate) error
+	editTask(ctx context.Context, r *Relations, g string, e TaskEdit) error
 }
 
 func (t *Tasks) backend(p gid.Place) taskBackend {
@@ -306,8 +306,8 @@ func (a asanaTasks) resolveUpdate(ctx context.Context, g string, in UpdateTaskIn
 	return a.t.resolveAsanaUpdate(ctx, g, in)
 }
 
-func (a asanaTasks) updateTask(ctx context.Context, g string, u TaskUpdate) error {
-	return a.t.updateInAsana(ctx, g, u)
+func (a asanaTasks) editTask(ctx context.Context, r *Relations, g string, e TaskEdit) error {
+	return a.t.editInAsana(ctx, r, g, e)
 }
 
 // deskTasks writes the local-only tasks (Desk).
@@ -321,6 +321,6 @@ func (d deskTasks) resolveUpdate(_ context.Context, g string, in UpdateTaskInput
 	return d.t.resolveDeskUpdate(g, in)
 }
 
-func (d deskTasks) updateTask(ctx context.Context, g string, u TaskUpdate) error {
-	return d.t.updateOnDesk(ctx, g, u)
+func (d deskTasks) editTask(ctx context.Context, r *Relations, g string, e TaskEdit) error {
+	return d.t.editOnDesk(ctx, r, g, e)
 }

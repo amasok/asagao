@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -64,15 +65,24 @@ func (s *Store) ResolveTagEdit(ctx context.Context, add, remove []string) (TagEd
 	return e, nil
 }
 
-// ApplyTagEdit tags and untags a task (creating new tags) and queues the changes.
+// ApplyTagEdit tags and untags a task (creating new tags) and queues the changes, all of
+// them or none.
 func (s *Store) ApplyTagEdit(ctx context.Context, taskGID string, e TagEdit, now time.Time) error {
+	if e.Empty() {
+		return nil
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error { return applyTagEditTx(ctx, tx, taskGID, e, now) })
+}
+
+// applyTagEditTx is ApplyTagEdit in tx.
+func applyTagEditTx(ctx context.Context, tx *sql.Tx, taskGID string, e TagEdit, now time.Time) error {
 	for _, a := range e.Add {
-		if _, err := s.AddTagLocal(ctx, taskGID, a.GID, a.Name, now); err != nil {
+		if _, err := addTagTx(ctx, tx, taskGID, a.GID, a.Name, now); err != nil {
 			return fmt.Errorf("add tag %q: %w", a.GID+a.Name, err)
 		}
 	}
 	for _, gid := range e.Remove {
-		if err := s.RemoveTagLocal(ctx, taskGID, gid, now); err != nil {
+		if err := removeTagTx(ctx, tx, taskGID, gid, now); err != nil {
 			return fmt.Errorf("remove tag %q: %w", gid, err)
 		}
 	}
