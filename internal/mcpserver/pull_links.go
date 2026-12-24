@@ -30,19 +30,17 @@ type PullLinksOutput struct {
 	Links     *[]readmodel.PullLinkPair `json:"links,omitempty"`
 	Total     int                       `json:"total"`
 	Truncated bool                      `json:"truncated,omitempty"`
-	Note      string                    `json:"note,omitempty"`
-	Path      string                    `json:"path,omitempty"`
+	answerNote
+	Path string `json:"path,omitempty"`
 }
 
 func (s *Server) addPullLinkIndexTool(srv *mcp.Server) {
-	ann := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 	outNote := ""
 	if s.OutDir != nil { // (out writes a file: as list_tasks)
-		ann = &mcp.ToolAnnotations{}
 		outNote = " out writes every pair as JSON to that file name in " + s.OutDir.Path() +
 			" (the folder asagao mcp --out-dir named; created 0600, replacing only a file written there before) and returns only total and path."
 	}
-	addTool(s, srv, &mcp.Tool{Name: "list_pull_request_links", Annotations: ann,
+	addTool(s, srv, specOf("list_pull_request_links"), &mcp.Tool{
 		Description: "List every pair of a GitHub pull request and a task (Asana's or desk:…) in the cache at once. " +
 			"Each pair: pull (id, repo, number, title, url, state, author, external, missing, " +
 			"pending: not fetched yet), task (its gid), link (\"text\": read from the pull request; \"manual\": linked by hand), " +

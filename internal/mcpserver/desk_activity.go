@@ -25,7 +25,7 @@ type ListLocalActivityInput struct {
 
 // addActivityTool registers list_local_activity.
 func (s *Server) addActivityTool(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "list_local_activity", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+	addTool(s, srv, specOf("list_local_activity"), &mcp.Tool{
 		Description: fmt.Sprintf("List the changes to the local-only data, newest first: each item has seq, at, "+
 			"by (who wrote: tui is the user in the TUI; mcp:<name> is the name an MCP client gave, not a proof), "+
 			"lane (the writer's, or an approval's for its outcome; an unchecked label), op, the gid it is about "+

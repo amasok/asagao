@@ -37,17 +37,35 @@ func inputSchemaWith[In any](descs map[string]string) *jsonschema.Schema {
 // the descriptions and docs/mcp.md say what comes back. Every tool is added through here
 // (TestToolsAreAddedThroughAddTool). The error a handler returns is written in s.Lang (the
 // SDK shows err.Error(), #184).
-func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
-	name := t.Name
+//
+// spec is what the tool is (specOf, toolspec.go): t's name and annotations are its. One
+// that does not say what it writes, a write on a --read-only server, or a write that may
+// wait for approval with an answer that cannot say so, is a mistake of the program: it
+// panics, as the server starts.
+func addTool[In, Out any](s *Server, srv *mcp.Server, spec toolSpec, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
+	if err := spec.check(); err != nil {
+		panic(err)
+	}
+	name := spec.Name
+	if t.Name != "" || t.Annotations != nil {
+		panic("mcpserver: tool " + name + ": its name and annotations come from its spec")
+	}
+	if s.ReadOnly && spec.Kind.writes() {
+		panic("mcpserver: tool " + name + " writes, and the server is read-only")
+	}
+	if _, ok := any(new(Out)).(awaitingAnswer); !ok && spec.Kind == kindRemoteWrite && !spec.Direct {
+		panic("mcpserver: tool " + name + ": its answer cannot say that the write waits for approval (awaitingAnswer)")
+	}
+	t.Name, t.Annotations = name, spec.annotations(s.OutDir != nil)
 	s.registered = append(s.registered, name)
 	s.outTypes = append(s.outTypes, reflect.TypeFor[Out]())
-	if _, remote := remoteWriteTools[name]; remote && s.approvalNoted {
+	laned := spec.Kind == kindRemoteWrite
+	if laned && s.approvalNoted {
 		t.Description += approvalToolNote // Issue #246
 	}
-	if _, remote := remoteWriteTools[name]; remote && s.PullOnly && !s.ReadOnly {
+	if laned && s.PullOnly {
 		t.Description += pullOnlyToolNote.In(i18n.En) // Issue #272: "sent at once" above does not hold here
 	}
-	_, laned := remoteWriteTools[name]
 	if laned {
 		t.InputSchema = withLane[In](t.InputSchema) // Issue #303
 	}
@@ -146,22 +164,6 @@ func (s *Server) callLane(req *mcp.CallToolRequest) (string, error) {
 		return "", approval.ErrBadLane
 	}
 	return *args.Lane, nil
-}
-
-// cleanNote drops the terminal control characters from the Note of *out, a struct or a
-// pointer to one: a note can say an error with text from outside (i18n.Message(err)), and
-// JSON leaves DEL, the C1 controls and bidi characters as they are (Issue #201).
-func cleanNote[Out any](out *Out) {
-	v := reflect.ValueOf(out).Elem()
-	if v.Kind() == reflect.Pointer && !v.IsNil() {
-		v = v.Elem()
-	}
-	if v.Kind() != reflect.Struct {
-		return
-	}
-	if f := v.FieldByName("Note"); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
-		f.SetString(termsafe.String(f.String()))
-	}
 }
 
 // localize writes err in l when it can (i18n.Message); the error stays underneath, so
