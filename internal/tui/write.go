@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -22,67 +21,6 @@ import (
 // Writes (complete / create / comment) are applied to the local store immediately and
 // queued in the outbox; a sync is then requested to send them. Offline, they simply wait.
 
-type promptKind int
-
-// promptState is the text input in the footer: its kind and what it changes. Opening a
-// prompt forgets what the one before it changed, so a target left over from an earlier
-// prompt is never taken for this one.
-type promptState struct {
-	input textinput.Model
-	mode  promptKind // promptNone: closed
-	// notice is a line shown above the input: the field has a change awaiting approval, and
-	// the input starts from Asana's value (approval.go)
-	notice string
-
-	commentGID      string                    // promptComment: the task commented on
-	renameGID       string                    // promptRenameSection: the section renamed
-	newSectionAfter string                    // promptNewSection: the section to add it after
-	subtaskParent   string                    // promptSubtask: the parent
-	dueTask         readmodel.TaskSummary     // promptDue and promptStart: the task
-	bulkDue         []readmodel.TaskSummary   // promptDue for the marked tasks (bulk.go)
-	newProjectLocal bool                      // promptNewProject: on the desk, not in Asana (desksend.go)
-	bulkField       []readmodel.TaskSummary   // promptBulkField: the marked tasks (bulkedit.go)
-	bulkStart       []readmodel.TaskSummary   // promptBulkStart: the marked tasks (bulkedit.go)
-	tagTask         readmodel.TaskSummary     // promptNewTag: the task to tag
-	fieldTask       readmodel.TaskSummary     // promptField, promptFieldOption, promptFieldAppend: the task
-	fieldEdit       readmodel.CustomFieldView // promptField, promptFieldOption, promptFieldAppend: the field
-	fieldSep        string                    // promptFieldAppend: the separator, outbox's (tab switches it, Issue #187)
-	depTask         readmodel.TaskSummary     // promptDepSearch: the task
-	depDependents   bool                      // promptDepSearch: add a dependent, not a dependency
-	dupSource       string                    // promptDuplicate: the task duplicated
-	attachTask      string                    // promptAttach: the task attached to
-	timeEntry       string                    // promptTimeEdit: the entry edited
-	// promptGitHubField: GitHub's items whose field ghField is changed (ghwrite.go); ghBulk:
-	// they are the marked ones (asked y/n first); ghSkipped: Asana's tasks marked, left out
-	ghItems   []readmodel.TaskSummary
-	ghField   readmodel.GitHubFieldValue
-	ghBulk    bool
-	ghSkipped int
-	// promptComment on an item of GitHub: where it goes ("owner/name#12") and the item's
-	// type (ghcomment.go)
-	ghTo, ghType string
-	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
-	anchorGID string
-	// promptAsk: what is asked about, as it was chosen when the prompt opened (ask.go)
-	ask askTarget
-	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
-	// 段 2): tab switches between Asana (the default, every time) and the desk (local).
-	canLocal, local bool
-	// localTo is where tab puts the task (Issue #269): the window says it
-	localTo localTarget
-	// pullTask is the task of promptAddPull ("": the one the detail shows)
-	pullTask string
-	// writeState is the rest of the window that adds a task or writes a comment
-	// (writewindow.go)
-	writeState
-	// openScope is the screen promptCreate was opened on: a task is made only there (Issue #269)
-	openScope scopeKey
-	scoped    bool // openScope was set (a opened the prompt)
-	// mustLocal: what is typed was typed as local, and the screen it was reopened on has no
-	// local place: it is not made in Asana (Issue #269)
-	mustLocal bool
-}
-
 // localTarget is where a local-only task made with `a` / `S` and tab goes (Issue #269).
 type localTarget int
 
@@ -93,7 +31,7 @@ const (
 	localUnder                      // under the Asana task (S)
 )
 
-// scopeKey is what identifies a screen for promptState.openScope.
+// scopeKey is what identifies a screen for writeState.openScope.
 type scopeKey struct {
 	kind    scopeKind
 	project string
@@ -138,12 +76,12 @@ func (m *Model) localPlace() localTarget {
 
 // openCreate opens the window that adds a task (a) for the screen open.
 func (m *Model) openCreate() {
-	m.openPrompt(promptCreate)
+	m.openAdd(promptCreate)
 	m.prompt.openScope, m.prompt.scoped = keyOf(m.currentScope()), true
 	if t := m.localPlace(); t != localNone {
 		m.offerLocal(t)
 	}
-	m.setAddTabs()
+	m.setAddTabs(false)
 }
 
 // deskDefaultName is the local default project's name as last read, made one short line
@@ -161,40 +99,6 @@ func safeDeskName(name string) string { return truncateRunes(oneline.String(name
 // placeable reports whether a local-only task can be placed in, or under, Asana's g: one
 // in Asana (not local-only, not GitHub's, not made offline and unsent).
 func placeable(g string) bool { return localgid.IsServer(g) }
-
-const (
-	promptNone promptKind = iota
-	promptCreate
-	promptComment
-	promptRenameSection
-	promptSubtask
-	promptDue
-	promptNewTag
-	promptDuplicate
-	promptAttach
-	promptNewProject
-	promptField     // a custom field (fields.go)
-	promptDepSearch // search for a task to link (deps.go)
-	promptNewSection
-	promptRenameTag
-	promptTimeAdd          // record time on a task (timetracking.go)
-	promptTimeEdit         // change a time tracking entry
-	promptTemplateProject  // name of a project made from a template (templates.go)
-	promptDuplicateProject // name of a project's copy
-	promptFieldOption      // a new option of an enum field (projectfields.go)
-	promptStart            // a task's start date (startdate.go)
-	promptBulkField        // a custom field of the marked tasks (bulkedit.go)
-	promptBulkStart        // the start date of the marked tasks (bulkedit.go)
-	promptAddPull          // a pull request to link to the task shown (pulls.go)
-	promptGitHubField      // a date, number or text field of GitHub's items (ghwrite.go)
-	promptAnchorSubtask    // a local subtask of an Asana task (anchor.go)
-	promptAnchorComment    // a comment of an Asana task's local thread (anchor.go)
-	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
-	promptAsk              // a question to the agent of [agent] about a task (ask.go)
-	promptViewName         // the name of a new named view of the project (views.go)
-
-	promptEnd // (not an input: past the last one, for the test that sorts them all, arrive.go composing)
-)
 
 type outboxCounts struct{ pending, conflict, failed int }
 
@@ -510,124 +414,6 @@ func (m *Model) toggleComplete(t readmodel.TaskSummary) tea.Cmd {
 		return m.updateTask(t, app.TaskUpdate{Completed: &done}, tWriteCompleted.F(m.lang, t.Name))
 	}
 	return m.updateTask(t, app.TaskUpdate{Completed: &done}, tWriteReopened.F(m.lang, t.Name))
-}
-
-func (m *Model) openPrompt(kind promptKind) {
-	m.prompt = promptState{input: m.prompt.input, mode: kind}
-	m.prompt.input.Reset()
-	if p, ok := promptTexts[kind]; ok {
-		m.prompt.input.Prompt, m.prompt.input.Placeholder = p[0].In(m.lang), ""
-		if p[1] != nil {
-			m.prompt.input.Placeholder = p[1].In(m.lang)
-		}
-	}
-	switch kind {
-	case promptCreate, promptSubtask, promptAnchorSubtask:
-		m.prompt.input.Prompt, m.prompt.input.Placeholder = "", ""
-		m.windowSeq++
-		m.prompt.id = m.windowSeq
-	case promptComment, promptAnchorComment:
-		m.prompt.area, m.prompt.followers = newArea(), -1
-	}
-}
-
-func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.writing() { // (the windows: writewindow.go)
-		return m.handleWriteKey(msg)
-	}
-	switch msg.String() {
-	case "esc":
-		if m.askWin != nil && m.prompt.mode == promptAsk {
-			if _, ok := m.askToRow(); ok { // (it may be to choose whom to ask: typed again then)
-				m.askWin.typed = m.prompt.input.Value()
-			}
-		}
-		m.closePrompt() // a bulk date prompt is cancelled too
-		return m, nil
-	case "tab", "shift+tab":
-		if m.askWin != nil && m.prompt.mode == promptAsk { // (what the window shows: askverbs.go)
-			d := 1
-			if msg.String() == "shift+tab" {
-				d = -1
-			}
-			m.turnAskScope(d)
-			return m, nil
-		}
-		if msg.String() == "shift+tab" {
-			break
-		}
-		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
-			m.switchAppendSeparator()
-			return m, nil
-		}
-	case "enter":
-		value := strings.TrimSpace(m.prompt.input.Value())
-		kind := m.prompt.mode
-		m.prompt.mode = promptNone
-		m.prompt.input.Blur()
-		if kind == promptDue { // empty clears the due date
-			return m, m.submitDue(value)
-		}
-		if kind == promptStart { // empty clears the start date
-			return m, m.submitStart(value)
-		}
-		if kind == promptField { // empty clears the field
-			return m, m.submitField(value)
-		}
-		if kind == promptBulkField { // empty clears the field
-			return m, m.submitBulkField(value)
-		}
-		if kind == promptBulkStart { // empty clears the start date
-			return m, m.submitBulkStart(value)
-		}
-		if kind == promptGitHubField { // empty clears the field
-			return m, m.submitGitHubField(value)
-		}
-		if value == "" {
-			return m, nil
-		}
-		switch kind {
-		case promptRenameSection:
-			return m, m.renameSection(m.prompt.renameGID, value)
-		case promptNewSection:
-			return m, m.createSection(value)
-		case promptRenameTag:
-			return m, m.submitTagName(value)
-		case promptTimeAdd, promptTimeEdit:
-			return m, m.submitTime(kind, value)
-		case promptNewTag:
-			return m, m.submitNewTag(value)
-		case promptFieldOption:
-			return m, m.submitNewOption(value)
-		case promptFieldAppend:
-			return m, m.submitAppendField(value)
-		case promptDuplicate:
-			return m, m.duplicate(value)
-		case promptAttach:
-			return m, m.attach(value)
-		case promptAddPull:
-			return m, m.linkPull(value)
-		case promptAsk:
-			return m, m.startAsk(m.prompt.ask, value)
-		case promptViewName: // (as typed: a name with spaces around it is refused, not trimmed)
-			return m, m.saveNewView(m.prompt.input.Value())
-		case promptNewProject:
-			if m.prompt.newProjectLocal {
-				return m, m.createLocalProject(value)
-			}
-			return m, m.createProject(value)
-		case promptTemplateProject:
-			return m, m.makeProjectFromTemplate(value)
-		case promptDuplicateProject:
-			return m, m.duplicateProject(value)
-		case promptDepSearch:
-			return m, m.dependencyTargets(m.prompt.depTask, m.prompt.depDependents, value)
-		}
-		return m, nil
-	}
-	var cmd tea.Cmd
-	m.prompt.input, cmd = m.prompt.input.Update(msg)
-	return m, cmd
 }
 
 // createTask creates a task where planCreate says (the place the add window was opened on).

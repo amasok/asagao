@@ -416,7 +416,7 @@ type Model struct {
 	picker   *picker
 	choosing chooserState // pickers.go
 	asked    hereState    // the last chooser whose choices are read first (forhere.go)
-	prompt   promptState  // write.go
+	prompt   promptState  // prompt.go
 	search   searchState
 	bulkAsk  *bulkPlan // a change to the marked tasks waiting for y/n (bulk.go)
 	// bulkDeskSkipped: the local-only tasks an Asana-only bulk change left out, until its
@@ -1378,10 +1378,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.bulkAsk != nil:
 		return m.handleBulkKey(key)
 	case m.prompt.mode != promptNone:
-		if key == "tab" && m.textFieldPrompt() { // (setwindow.go)
-			m.switchTextField()
-			return m, nil
-		}
 		model, cmd := m.handlePromptKey(msg)
 		m.afterPrompt(key)
 		return model, cmd

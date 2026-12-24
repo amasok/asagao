@@ -432,6 +432,25 @@ func TestLinkAttackMarkedAreThoseStillListed(t *testing.T) {
 	}
 }
 
+// "List in a local project (N marked)" is for the marked ones: with all of them gone before
+// it is chosen, the task the confirmation is of is not listed in their place.
+func TestLinkAttackMarkedGoneBeforeListing(t *testing.T) {
+	_, st, _, _ := linkHarness(t)
+	h := deskHarness(t, st, 140, 50)
+	h.openScopeOf("p1")
+	h.markRows("t3")
+	h.m.selectInList("t4")
+	h.run(h.m.startDeskCopy())
+	if h.m.picker == nil {
+		t.Fatalf("no confirmation (%s)", h.m.status)
+	}
+	h.dropFromList("t3")
+	h.pickLabel(tLinkMenuMarked.N(h.m.lang, 1, markLocal, 1))
+	if h.m.picker != nil || h.m.status != tBulkGone.In(h.m.lang) {
+		t.Errorf("chooser %+v, status %q", h.m.picker, h.m.status)
+	}
+}
+
 func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h

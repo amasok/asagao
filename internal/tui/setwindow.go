@@ -365,46 +365,33 @@ func (m *Model) githubSetRows(items []readmodel.TaskSummary) []windowRow {
 // switchTextField turns the input of a text field from replacing its value to adding after
 // it, with a space, then with a new line, and back (tab in the s window).
 func (m *Model) switchTextField() {
-	p := &m.prompt
-	if p.mode == promptFieldAppend && p.fieldSep == outbox.AppendSepSpace {
-		p.fieldSep = outbox.AppendSepNewline
-		return
-	}
-	t, f, typed := p.fieldTask, p.fieldEdit, p.input.Value()
-	if p.mode == promptFieldAppend {
-		if strings.ContainsAny(fieldInput(f), "\r\n") { // (one line cannot replace several: Issue #187)
-			p.fieldSep = outbox.AppendSepSpace
-			return
-		}
-		m.openPrompt(promptField)
-		m.prompt.fieldTask, m.prompt.fieldEdit = t, f
-		m.prompt.input.Prompt = tWinReplace.F(m.lang, one(f.Name)) + ": "
-		m.prompt.input.SetValue(typed)
+	e, typed := m.prompt.text, m.prompt.input.Value()
+	now := fieldInput(e.field)
+	switch {
+	case e.adds && (e.sep == outbox.AppendSepSpace || strings.ContainsAny(now, "\r\n")): // (one line cannot replace several: Issue #187)
+		e.switchSep()
+	case e.adds:
 		if typed == "" {
-			m.prompt.input.SetValue(fieldInput(f))
+			typed = now
 		}
-	} else {
-		if typed == fieldInput(f) { // (not touched: nothing to add)
+		m.openFieldPrompt(e.task, e.field, promptState{title: tWinReplace.F(m.lang, one(e.field.Name)) + ": ", hint: m.prompt.hint, value: typed})
+	default: // (replacing)
+		if typed == now { // (not touched: nothing to add)
 			typed = ""
 		}
-		m.openAppendPrompt(t, f)
-		m.prompt.input.SetValue(typed)
+		m.openAppendTyped(e.task, e.field, typed)
 	}
-	m.prompt.input.CursorEnd()
-	m.prompt.input.Focus()
 }
 
 // textFieldPrompt reports whether what is typed is a text field's value, from a window.
-func (m *Model) textFieldPrompt() bool {
-	return m.act != nil && (m.prompt.mode == promptFieldAppend || m.prompt.mode == promptField && m.prompt.fieldEdit.Type == readmodel.CFText)
-}
+func (m *Model) textFieldPrompt() bool { return m.act != nil && m.prompt.text != nil }
 
 // textFieldFooter are the hints of that input: which of the three ways is on.
 func (m *Model) textFieldFooter() [][2]string {
 	l, how := m.lang, tWinTextReplace
-	if m.prompt.mode == promptFieldAppend {
+	if e := m.addingText(); e != nil {
 		how = tWinTextSpace
-		if m.prompt.fieldSep == outbox.AppendSepNewline {
+		if e.sep == outbox.AppendSepNewline {
 			how = tWinTextNewline
 		}
 	}
@@ -459,34 +446,43 @@ func (m *Model) showBulkFollowers(msg bulkFollowersMsg) {
 	}
 	p := &picker{}
 	p.setBulk(tasks, tBulkFollowersTitle, l)
-	for _, u := range msg.users {
-		hint := tBulkTagNone.In(l)
-		if n := countIn(msg.follows[u.GID], tasks); n > 0 {
-			hint = tBulkTagOn.N(l, n, n)
+	p.counting(func() []pickerItem {
+		var items []pickerItem
+		for _, u := range msg.users {
+			hint := tBulkTagNone.In(l)
+			if n := countIn(msg.follows[u.GID], p.bulk); n > 0 {
+				hint = tBulkTagOn.N(l, n, n)
+			}
+			items = append(items, pickerItem{label: one(u.Name), value: u.GID, hint: hint, act: func(m *Model) tea.Cmd {
+				m.showBulkFollower(p.bulk, u.GID, one(u.Name), msg.follows[u.GID])
+				return nil
+			}})
 		}
-		p.items = append(p.items, pickerItem{label: one(u.Name), hint: hint, act: func(m *Model) tea.Cmd {
-			m.showBulkFollower(p.bulk, u.GID, one(u.Name), msg.follows[u.GID])
-			return nil
-		}})
-	}
+		return items
+	})
 	m.picker = p
 }
 
 // showBulkFollower chooses whether to add the person user, named name, to tasks or take them
 // off; follows are the gids of the tasks they follow.
 func (m *Model) showBulkFollower(tasks []readmodel.TaskSummary, user, name string, follows []string) {
-	l, has := m.lang, countIn(follows, tasks)
+	l := m.lang
 	p := &picker{}
 	p.setBulk(tasks, tBulkFollowerTitle, l, name)
 	set := func(on bool) func(m *Model) tea.Cmd {
 		return func(m *Model) tea.Cmd { return m.askFollow(p.bulk, user, name, follows, on) }
 	}
-	if n := len(tasks) - has; n > 0 {
-		p.items = append(p.items, pickerItem{label: tBulkFollowerAdd.N(l, n, n), act: set(true)})
-	}
-	if has > 0 {
-		p.items = append(p.items, pickerItem{label: tBulkFollowerRemove.N(l, has, has), act: set(false)})
-	}
+	p.counting(func() []pickerItem {
+		var items []pickerItem
+		has := countIn(follows, p.bulk)
+		if n := len(p.bulk) - has; n > 0 {
+			items = append(items, pickerItem{label: tBulkFollowerAdd.N(l, n, n), value: "+", act: set(true)})
+		}
+		if has > 0 {
+			items = append(items, pickerItem{label: tBulkFollowerRemove.N(l, has, has), value: "-", act: set(false)})
+		}
+		return items
+	})
 	m.picker = p
 }
 

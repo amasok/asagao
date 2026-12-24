@@ -570,9 +570,16 @@ func TestSpaceChoosesWhereTheChooserStays(t *testing.T) {
 var (
 	madeGID  = regexp.MustCompile(`\b((?:local|desk|gh:new|asagao:send):|marker":")[0-9a-z]{8,}`)
 	madePath = regexp.MustCompile(`(/[^\s/"]+)+/(reset-\S+json)?`)
+	// the day a project is made from a template on (Asana's side reads the computer's clock)
+	postedDay = regexp.MustCompile(`"value":"\d{4}-\d\d-\d\d"`)
 )
 
-func hideMade(s string) string { return madeGID.ReplaceAllString(s, "$1…") }
+// madeFile is where the copy of a file attached is kept.
+var madeFile = regexp.MustCompile(`"path":"[^"]*-`)
+
+func hideMade(s string) string {
+	return madeFile.ReplaceAllString(madeGID.ReplaceAllString(s, "$1…"), `"path":"…-`)
+}
 
 // look is the chooser open: its words and keys, the item the cursor is on, the window.
 func (h *harness) look() string {
@@ -613,16 +620,11 @@ func (r chooserRun) after() string {
 		say("chooser", "%q cursor %d %q", p.title, p.cursor, labels)
 	}
 	if p := &m.prompt; p.mode != promptNone {
-		say("prompt", "%q %q entry %q dep %q %v", p.input.Prompt+p.input.Placeholder, p.input.Value(), p.timeEntry, p.depTask.GID, p.depDependents)
-		if p.dueTask.GID != "" || p.fieldTask.GID != "" || p.bulkDue != nil {
-			say("typed for", "%q %q field %q marked %q", hideMade(p.dueTask.GID), hideMade(p.fieldTask.GID), p.fieldEdit.GID, shownGIDs(p.bulkDue))
+		title, typed := p.input.Prompt+p.input.Placeholder, p.input.Value()
+		if m.commenting() { // (its window has no such line)
+			title, typed = "", p.area.Value()
 		}
-		if marked := slices.Concat(p.bulkStart, p.bulkField, p.ghItems); marked != nil {
-			say("typed for these", "%q field %q %q bulk %v skipped %d", shownGIDs(marked), p.fieldEdit.GID, p.ghField.ID, p.ghBulk, p.ghSkipped)
-		}
-		if p.tagTask.GID != "" {
-			say("tag typed for", "%q", p.tagTask.GID)
-		}
+		say("prompt", "%q %q notice %q", title, typed, p.notice)
 	}
 	if n := m.list; len(n.fieldFilters)+len(n.assigneeFilters) > 0 || n.tagsAll {
 		say("narrowed", "fields %+v people %+v all the tags %v", n.fieldFilters, n.assigneeFilters, n.tagsAll)
@@ -690,7 +692,7 @@ func (r chooserRun) after() string {
 		r.fake.mu.Lock()
 		defer r.fake.mu.Unlock()
 		for _, p := range r.fake.posts {
-			say("posted", "%s", strings.TrimSpace(p))
+			say("posted", "%s", postedDay.ReplaceAllString(strings.TrimSpace(p), `"value":"…"`))
 		}
 		for _, get := range slices.Sorted(maps.Keys(r.fake.gets)) {
 			if strings.HasPrefix(get, "GET /attachments/") {
@@ -770,6 +772,16 @@ func TestPickerSnapshot(t *testing.T) {
 					r.m.picker.cursor = at
 					r.key("enter")
 					fmt.Fprintf(&out, "-> %q\n%s", it.label, r.after())
+					if k := r.m.prompt.mode; k != promptNone { // (what it is for is told by what it changes)
+						typed := map[promptName]string{promptDue: "2026-12-25", promptBulkStart: "2026-11-01", promptStart: "2026-11-01",
+							promptTimeAdd: "1h30m 昨日", promptTimeEdit: "45m 昨日"}[k]
+						if typed == "" {
+							typed = "8"
+						}
+						r.typeOver(typed)
+						r.key("enter")
+						fmt.Fprintf(&out, "-> typed %q\n%s", typed, r.after())
+					}
 					if r.m.bulkAsk != nil {
 						r.key("y")
 						fmt.Fprintf(&out, "-> y\n%s", r.after())

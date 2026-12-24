@@ -308,9 +308,7 @@ func (m *Model) startLinkPull() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	m.openPrompt(promptAddPull)
-	m.prompt.pullTask = t.GID
-	return m.prompt.input.Focus()
+	return m.askPull(t.GID)
 }
 
 // linkPullReady: a pull request can be linked to the task selected (as the detail's row).

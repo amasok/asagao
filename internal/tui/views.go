@@ -844,10 +844,11 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 			m.status = tViewSaveFailed.F(l, errText(l, msg.err))
 		}
 		if msg.kind == viewSaveNew && !framed && msg.project == m.viewsProject() && m.prompt.mode == promptNone {
-			m.openPrompt(promptViewName) // the name again, to change it
-			m.prompt.input.SetValue(msg.name)
-			m.prompt.input.CursorEnd()
-			return tea.Batch(m.prompt.input.Focus(), m.loadViews(viewsJustLoad, 0))
+			again := m.openPrompt(promptState{mode: promptViewName, title: tPromptViewName.In(l), hint: tPromptViewNameHint.In(l),
+				value:   msg.name, // the name again, to change it
+				asTyped: true,     // (a name with spaces around it is refused, not trimmed)
+				submit:  func(m *Model, _ *promptState, name string) tea.Cmd { return m.saveNewView(name) }})
+			return tea.Batch(again, m.loadViews(viewsJustLoad, 0))
 		}
 		return m.loadViews(viewsJustLoad, 0)
 	}

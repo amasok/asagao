@@ -163,13 +163,13 @@ func (m *Model) startSubtask() tea.Cmd {
 	if t == nil || m.inSidebar() {
 		return nil
 	}
-	m.openPrompt(promptSubtask)
+	m.openAdd(promptSubtask)
 	m.prompt.subtaskParent, m.prompt.parentName = t.GID, t.Name
 	// Under an Asana task, tab makes it a local-only subtask (Issue #151 段 2).
 	if m.desk.on && !t.Place.IsDesk() && t.GitHub == nil && placeable(t.GID) {
 		m.offerLocal(localUnder)
 	}
-	m.setAddTabs()
+	m.setAddTabs(true)
 	return m.prompt.input.Focus()
 }
 

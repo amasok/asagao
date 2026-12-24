@@ -242,9 +242,8 @@ func (m *Model) showDependencyTargets(msg depCandidatesMsg) {
 }
 
 func (m *Model) startDependencySearch(t readmodel.TaskSummary, dependents bool) tea.Cmd {
-	m.openPrompt(promptDepSearch)
-	m.prompt.depTask, m.prompt.depDependents = t, dependents
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptDepSearch, title: tPromptDepSearch.In(m.lang), hint: tPromptDepSearchHint.In(m.lang),
+		submit: func(m *Model, _ *promptState, words string) tea.Cmd { return m.dependencyTargets(t, dependents, words) }})
 }
 
 // updateDeps handles the messages of this file.

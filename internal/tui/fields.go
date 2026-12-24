@@ -74,13 +74,18 @@ func (m *Model) editCustomField(t readmodel.TaskSummary, f readmodel.CustomField
 			return nil
 		}
 	}
-	m.openPrompt(promptField)
-	m.prompt.fieldTask, m.prompt.fieldEdit, m.prompt.notice = t, f, notice
-	m.prompt.input.Prompt = f.Name + ": "
-	m.prompt.input.Placeholder = fieldPlaceholder(m.lang, f.Type)
-	m.prompt.input.SetValue(fieldInput(f))
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	return m.openFieldPrompt(t, f, promptState{title: f.Name + ": ", hint: fieldPlaceholder(m.lang, f.Type), value: fieldInput(f), notice: notice})
+}
+
+// openFieldPrompt opens p, an input whose value replaces the one of field f of t (nothing
+// typed clears it).
+func (m *Model) openFieldPrompt(t readmodel.TaskSummary, f readmodel.CustomFieldView, p promptState) tea.Cmd {
+	p.mode, p.clears = promptField, true
+	p.submit = func(m *Model, _ *promptState, typed string) tea.Cmd { return m.setTypedField(t, f, typed) }
+	if f.Type == readmodel.CFText {
+		p.text, p.onTab = &textEdit{task: t, field: f}, (*Model).turnTextEdit
+	}
+	return m.openPrompt(p)
 }
 
 // fieldPlaceholder is the hint of the prompt for a value of a field of type typ.
@@ -236,9 +241,9 @@ type queuedField struct {
 	value []string
 }
 
-func (m *Model) submitField(input string) tea.Cmd {
-	relations, t, f := m.relations(m.deps.Now()), m.prompt.fieldTask, m.prompt.fieldEdit
-	value, err := relations.ParseFieldValue(m.ctx, f.GID, input)
+// setTypedField is setField for the value typed, input.
+func (m *Model) setTypedField(t readmodel.TaskSummary, f readmodel.CustomFieldView, input string) tea.Cmd {
+	value, err := m.relations(m.deps.Now()).ParseFieldValue(m.ctx, f.GID, input)
 	if err != nil {
 		return func() tea.Msg { return writeDoneMsg{err: err} }
 	}

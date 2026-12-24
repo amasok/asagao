@@ -28,15 +28,13 @@ func (m *Model) projectFields(now time.Time) *app.ProjectFields {
 
 // startNewOption asks for the name of an option to add to field f and set on task t.
 func (m *Model) startNewOption(t readmodel.TaskSummary, f readmodel.CustomFieldView) tea.Cmd {
-	m.openPrompt(promptFieldOption)
-	m.prompt.fieldTask, m.prompt.fieldEdit = t, f
-	m.prompt.input.Prompt = tNewOptionPrompt.F(m.lang, f.Name)
-	m.prompt.input.Placeholder = tNewOptionHint.In(m.lang)
-	return m.prompt.input.Focus()
+	return m.openPrompt(promptState{mode: promptFieldOption, title: tNewOptionPrompt.F(m.lang, f.Name), hint: tNewOptionHint.In(m.lang),
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.setNewOption(t, f, name) }})
 }
 
-func (m *Model) submitNewOption(name string) tea.Cmd {
-	options, t, f, l := m.fieldOptions(m.deps.Now()), m.prompt.fieldTask, m.prompt.fieldEdit, m.lang
+// setNewOption adds the option name to field f and sets it on t.
+func (m *Model) setNewOption(t readmodel.TaskSummary, f readmodel.CustomFieldView, name string) tea.Cmd {
+	options, l := m.fieldOptions(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		display, err := options.SetWithNewOption(m.ctx, t.GID, f, name)
 		if err != nil {

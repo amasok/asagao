@@ -154,15 +154,15 @@ func (m *Model) startDuplicate() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	m.openPrompt(promptDuplicate)
-	m.prompt.dupSource = t.GID
-	m.prompt.input.SetValue(task.CopyName(m.lang, t.Name)) // (in the language of the screen, design 10 章 3)
-	m.prompt.input.CursorEnd()
-	return m.prompt.input.Focus()
+	src := t.GID
+	return m.openPrompt(promptState{mode: promptDuplicate, title: tPromptDuplicate.In(m.lang),
+		value:  task.CopyName(m.lang, t.Name), // (in the language of the screen, design 10 章 3)
+		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return m.duplicate(src, name) }})
 }
 
-func (m *Model) duplicate(name string) tea.Cmd {
-	copies, src, l := m.copies(m.deps.Now()), m.prompt.dupSource, m.lang
+// duplicate makes a copy of task src named name.
+func (m *Model) duplicate(src, name string) tea.Cmd {
+	copies, l := m.copies(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		gid, err := copies.Duplicate(m.ctx, src, name)
 		if err != nil {
@@ -179,9 +179,9 @@ func (m *Model) startAttach() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	m.openPrompt(promptAttach)
-	m.prompt.attachTask = t.GID
-	return m.prompt.input.Focus()
+	gid := t.GID
+	return m.openPrompt(promptState{mode: promptAttach, title: tPromptAttach.In(m.lang), hint: tPromptAttachHint.In(m.lang),
+		submit: func(m *Model, _ *promptState, path string) tea.Cmd { return m.attach(gid, path) }})
 }
 
 func expandHome(p string) string {
@@ -193,8 +193,9 @@ func expandHome(p string) string {
 	return p
 }
 
-func (m *Model) attach(path string) tea.Cmd {
-	copies, task, l := m.copies(m.deps.Now()), m.prompt.attachTask, m.lang
+// attach attaches the file at path to task.
+func (m *Model) attach(task, path string) tea.Cmd {
+	copies, l := m.copies(m.deps.Now()), m.lang
 	path = expandHome(strings.Trim(path, `"'`))
 	return func() tea.Msg {
 		if _, err := copies.Attach(m.ctx, task, path); err != nil {

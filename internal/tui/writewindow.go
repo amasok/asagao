@@ -22,23 +22,51 @@ import (
 )
 
 // The write windows (Issue #326): a adds a task (board 2-2), c writes a comment (2-5). They
-// are prompts (write.go promptState) drawn over the panes with tabs that say where what is
-// typed goes.
+// are inputs (prompt.go promptState) drawn over the panes with tabs that say where what is
+// typed goes, and what makes it.
 
-// writeTab is a tab of a write window: the kind of prompt it makes and whether it is
-// local-only.
+// writeTab is a tab of a write window: where what is typed goes.
 type writeTab struct {
-	mode  promptKind
-	local bool
+	mode  promptName // the input it is
+	label i18n.Text
+	local bool // stays on this computer
 	off   bool // cannot be used here (a subtask without a task chosen)
+	under bool // a subtask of the window's task, not a task of the screen
+	asIs  bool // the name is taken as typed: no date, person or tag is read in it
+
+	// send makes what enter sends: a comment (its window is closed by then), or a task named
+	// by the line typed.
+	send func(m *Model, text string) tea.Cmd
+	// plan is how a task written in the editor is made; false when it cannot go where the
+	// window was opened any more (nil: a comment)
+	plan func(m *Model) (addPlan, bool)
 }
 
 // writeState is what a write window holds besides its input.
 type writeState struct {
-	id   int            // which window this is (Model.windowSeq): an answer that comes later is only its own
-	area textarea.Model // the text of a comment (a task's name is promptState.input)
-	tabs []writeTab
-	tab  int
+	id      int            // which window this is (Model.windowSeq): an answer that comes later is only its own
+	comment bool           // of a comment, not of a task
+	area    textarea.Model // the text of a comment (a task's name is promptState.input)
+	tabs    []writeTab     // (none: not a write window)
+	tab     int
+
+	commentGID    string // the task commented on (in Asana or on GitHub, or a local-only one)
+	subtaskParent string // the task a subtask goes under
+	anchorGID     string // the Asana task what is local goes on (anchor.go)
+	// a comment on an item of GitHub: where it goes ("owner/name#12") and the item's type
+	// (ghcomment.go)
+	ghTo, ghType string
+	// a task in an Asana project or under an Asana task (Issue #151 段 2): tab switches
+	// between Asana (the default, every time) and the desk (local).
+	canLocal, local bool
+	// localTo is where tab puts the task (Issue #269): the window says it
+	localTo localTarget
+	// openScope is the screen the window was opened on: a task is made only there (Issue #269)
+	openScope scopeKey
+	scoped    bool // openScope was set (a opened the window)
+	// mustLocal: what is typed was typed as local, and the screen it was reopened on has no
+	// local place: it is not made in Asana (Issue #269)
+	mustLocal bool
 
 	parentName string // the task a subtask goes under, or a comment is written on
 	// The place of a new task as it was when the window opened: moving the cursor behind
@@ -72,24 +100,21 @@ const (
 )
 
 // writing reports whether a write window is open.
-func (m *Model) writing() bool {
-	switch m.prompt.mode {
-	case promptCreate, promptSubtask, promptAnchorSubtask, promptComment, promptAnchorComment:
-		return true
-	}
-	return false
-}
+func (m *Model) writing() bool { return len(m.prompt.tabs) > 0 }
 
 // commenting reports whether it is the one of a comment.
-func (m *Model) commenting() bool {
-	return m.prompt.mode == promptComment || m.prompt.mode == promptAnchorComment
+func (m *Model) commenting() bool { return m.prompt.comment }
+
+// writeTo is the tab of the write window that is on (none: the zero tab).
+func (m *Model) writeTo() writeTab {
+	if p := &m.prompt; p.tab >= 0 && p.tab < len(p.tabs) {
+		return p.tabs[p.tab]
+	}
+	return writeTab{}
 }
 
 // localWrite reports whether what is typed stays on this computer.
-func (m *Model) localWrite() bool {
-	p := &m.prompt
-	return p.tab >= 0 && p.tab < len(p.tabs) && p.tabs[p.tab].local
-}
+func (m *Model) localWrite() bool { return m.writeTo().local }
 
 func newArea() textarea.Model {
 	a := textarea.New()
@@ -112,12 +137,54 @@ func (m *Model) offers(id string) bool {
 	return slices.ContainsFunc(m.available(), func(a action) bool { return a.id == id })
 }
 
-// setAddTabs gives the add window, just opened for mode, its tabs.
-func (m *Model) setAddTabs() {
+// openAdd opens the window that adds a task, on the tab mode; its tabs are given after.
+func (m *Model) openAdd(mode promptName) {
+	m.openPrompt(promptState{mode: mode})
+	m.windowSeq++
+	m.prompt.id = m.windowSeq
+}
+
+// openWriteComment opens the window of a comment w, on the first of its tabs.
+func (m *Model) openWriteComment(w writeState) tea.Cmd {
+	w.comment, w.area, w.followers = true, newArea(), -1
+	m.openPrompt(promptState{mode: w.tabs[0].mode, writeState: w})
+	m.prompt.input.Blur() // (typed in the area)
+	return m.prompt.area.Focus()
+}
+
+// The tabs of the window that adds a task.
+
+func createTab(local bool) writeTab {
+	return writeTab{mode: promptCreate, label: tAddTask, local: local, send: (*Model).createTask, plan: (*Model).planCreate}
+}
+
+func subtaskTab(parent string) writeTab {
+	return writeTab{mode: promptSubtask, label: tAddSubtask, under: true, local: app.LocalOnly(parent), off: parent == "",
+		send: func(m *Model, text string) tea.Cmd { return m.createSubtask(parent, text) },
+		plan: func(m *Model) (addPlan, bool) { return m.planSubtask(parent), true }}
+}
+
+// anchorSubtaskTab is for a local subtask of Asana task g (never made in Asana).
+func anchorSubtaskTab(g string) writeTab {
+	return writeTab{mode: promptAnchorSubtask, label: tAddSubtask, under: true, asIs: true, local: true,
+		send: func(m *Model, text string) tea.Cmd { return m.addAnchorSubtask(g, text) },
+		plan: func(m *Model) (addPlan, bool) {
+			return addPlan{in: app.CreateHereInput{Parent: g, Local: true}, done: m.deskAddedHere(), keep: true}, true
+		}}
+}
+
+// anchorCommentTab is for a comment in the local thread of Asana task g.
+func anchorCommentTab(g string) writeTab {
+	return writeTab{mode: promptAnchorComment, label: tCommentToLocal, local: true,
+		send: func(m *Model, text string) tea.Cmd { return m.addAnchorComment(g, text) }}
+}
+
+// setAddTabs gives the add window, just opened, its tabs; sub: for a subtask.
+func (m *Model) setAddTabs(sub bool) {
 	p := &m.prompt
 	sc := m.currentScope()
 	p.tab = 0
-	if p.mode == promptSubtask && !p.scoped { // (S by [keys]: the add window on its second tab)
+	if sub && !p.scoped { // (S by [keys]: the add window on its second tab)
 		p.openScope, p.scoped = keyOf(sc), true
 		p.localTo = m.localPlace()
 		p.canLocal = p.localTo != localNone
@@ -128,11 +195,11 @@ func (m *Model) setAddTabs() {
 			p.subtaskParent, p.parentName = t.GID, t.Name
 		}
 	}
-	sub := writeTab{mode: promptSubtask, local: app.LocalOnly(p.subtaskParent), off: p.subtaskParent == ""}
-	if here := sc.kind == scopeProject && sc.local; here && !sub.local && !sub.off {
+	under := subtaskTab(p.subtaskParent)
+	if here := sc.kind == scopeProject && sc.local; here && !under.local && !under.off {
 		// An Asana task put in a local project: what is typed there stays local under it too
 		// (design-1.md 4 章: both of a local project's tabs are ⌂).
-		sub = writeTab{mode: promptAnchorSubtask, local: true}
+		under = anchorSubtaskTab(p.subtaskParent)
 		p.anchorGID = p.subtaskParent
 		if p.parentName == "" {
 			if t := m.actionTask(); t != nil && t.GID == p.subtaskParent {
@@ -140,11 +207,15 @@ func (m *Model) setAddTabs() {
 			}
 		}
 	}
-	p.tabs = []writeTab{{mode: promptCreate, local: sc.kind == scopeProject && sc.local, off: !m.canCreateHere()}, sub}
+	create := createTab(sc.kind == scopeProject && sc.local)
+	create.off = !m.canCreateHere()
+	p.tabs = []writeTab{create, under}
 	if p.canLocal {
-		p.tabs = append(p.tabs, writeTab{mode: promptCreate, local: true})
+		here := createTab(true)
+		here.label = tAddLocal
+		p.tabs = append(p.tabs, here)
 	}
-	if p.mode == promptSubtask || p.subtaskParent != "" && (m.selectedSubtask() != nil || sc.kind.deskList()) { // (on a subtask's row, or no place for a task)
+	if sub || p.subtaskParent != "" && (m.selectedSubtask() != nil || sc.kind.deskList()) { // (on a subtask's row, or no place for a task)
 		m.switchWriteTab(1)
 	}
 }
@@ -203,9 +274,9 @@ func (m *Model) placeSection(sc scope) string {
 
 // openAnchorAdd opens the add window for a local subtask of Asana task gid (the ⌂ screen).
 func (m *Model) openAnchorAdd(gid, name string) tea.Cmd {
-	m.openPrompt(promptAnchorSubtask)
+	m.openAdd(promptAnchorSubtask)
 	m.prompt.anchorGID, m.prompt.parentName = gid, name
-	m.prompt.tabs = []writeTab{{mode: promptAnchorSubtask, local: true}}
+	m.prompt.tabs = []writeTab{anchorSubtaskTab(gid)}
 	return m.prompt.input.Focus()
 }
 
@@ -215,26 +286,23 @@ func (m *Model) openComment(t readmodel.TaskSummary) tea.Cmd {
 	if t.GitHub != nil || app.OnGitHub(t.GID) {
 		return m.openGitHubComment(t)
 	}
-	m.openPrompt(promptComment)
-	p := &m.prompt
-	p.commentGID, p.parentName, p.followers = t.GID, t.Name, -1
-	p.tabs = []writeTab{{mode: promptComment, local: t.Place.IsDesk()}}
-	if !t.Place.IsDesk() {
-		if m.offers("local_thread") {
-			p.anchorGID = t.GID
-			p.tabs = append(p.tabs, writeTab{mode: promptAnchorComment, local: true})
-		}
-		return tea.Batch(p.area.Focus(), m.loadCommentPeople(t.GID))
+	gid := t.GID
+	w := writeState{commentGID: gid, parentName: t.Name, tabs: []writeTab{{mode: promptComment, label: tCommentToAsana,
+		send: func(m *Model, text string) tea.Cmd { return m.addComment(gid, text) }}}}
+	if t.Place.IsDesk() {
+		w.tabs[0].local, w.tabs[0].label = true, tCommentToLocal
+		return m.openWriteComment(w)
 	}
-	return p.area.Focus()
+	if m.offers("local_thread") {
+		w.anchorGID = gid
+		w.tabs = append(w.tabs, anchorCommentTab(gid))
+	}
+	return tea.Batch(m.openWriteComment(w), m.loadCommentPeople(gid))
 }
 
 // openAnchorComment opens the comment window for the local notes of Asana task gid.
 func (m *Model) openAnchorComment(gid, name string) tea.Cmd {
-	m.openPrompt(promptAnchorComment)
-	m.prompt.anchorGID, m.prompt.parentName = gid, name
-	m.prompt.tabs = []writeTab{{mode: promptAnchorComment, local: true}}
-	return m.prompt.area.Focus()
+	return m.openWriteComment(writeState{anchorGID: gid, parentName: name, tabs: []writeTab{anchorCommentTab(gid)}})
 }
 
 // commentPeopleMsg is who a comment on task gid notifies and who can be mentioned.
@@ -281,7 +349,7 @@ func (m *Model) nextWriteTab(d int) {
 			return
 		}
 	}
-	if slices.ContainsFunc(p.tabs, func(t writeTab) bool { return t.off && t.mode == promptSubtask }) {
+	if slices.ContainsFunc(p.tabs, func(t writeTab) bool { return t.off && t.under }) {
 		m.status = tAddNoTask.In(m.lang)
 	}
 }
@@ -292,12 +360,6 @@ func (m *Model) typedText() string {
 		return m.prompt.area.Value()
 	}
 	return m.prompt.input.Value()
-}
-
-// closePrompt closes the prompt open and forgets what it was for.
-func (m *Model) closePrompt() {
-	m.prompt.input.Blur()
-	m.prompt = promptState{input: m.prompt.input}
 }
 
 func (m *Model) handleWriteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -375,36 +437,21 @@ func (m *Model) submitWrite() tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	to, id := m.writeTo(), p.id
 	if m.commenting() {
-		mode, gid, anchor, to := p.mode, p.commentGID, p.anchorGID, p.ghTo
 		m.closePrompt()
-		if to != "" {
-			return m.addGitHubComment(gid, to, text)
-		}
-		if mode == promptAnchorComment {
-			return m.addAnchorComment(anchor, text)
-		}
-		return m.addComment(gid, text)
+		return to.send(m, text)
 	}
-	kind, id, local := p.mode, p.id, m.localWrite()
 	p.input.Reset()
 	p.preview, p.notice = app.QuickAddResult{}, ""
-	var cmd tea.Cmd
-	switch kind {
-	case promptSubtask:
-		cmd = m.createSubtask(p.subtaskParent, text)
-	case promptAnchorSubtask:
-		cmd = m.addAnchorSubtask(p.anchorGID, text)
-	default:
-		cmd = m.createTask(text) // (it may open the window again with text, reopenCreate)
-	}
+	cmd := to.send(m, text) // (it may open the window again with text, reopenCreate)
 	if cmd == nil {
 		return nil
 	}
 	return tea.Batch(func() tea.Msg {
 		msg := cmd()
 		if d, ok := msg.(writeDoneMsg); ok && d.err != nil {
-			d.typed, d.typedIn, d.typedLocal = text, id, local
+			d.typed, d.typedIn, d.typedLocal = text, id, to.local
 			return d
 		}
 		return msg
@@ -445,16 +492,17 @@ func (m *Model) readTyped() tea.Cmd {
 	p := &m.prompt
 	p.previewSeq++
 	line, now := strings.TrimSpace(p.input.Value()), m.deps.Now()
-	if line == "" || p.mode == promptAnchorSubtask { // (its name is taken as it is)
+	to := m.writeTo()
+	if line == "" || to.asIs {
 		p.preview = app.QuickAddResult{}
 		return nil
 	}
-	if m.localWrite() {
+	if to.local {
 		p.preview, _ = app.ParseQuickAddDates(line, now)
 		return nil
 	}
 	project := ""
-	if p.mode == promptCreate {
+	if !to.under {
 		project = m.currentProject()
 	}
 	id, seq, st := p.id, p.previewSeq, m.deps.App
@@ -537,7 +585,7 @@ func isASCIIAlnum(r rune) bool {
 
 // candidates are the people whose name has what is typed after @, at most maxCandidates.
 func (m *Model) candidates() []readmodel.UserRef {
-	if m.prompt.mode != promptComment || m.localWrite() || m.githubCommenting() || m.prompt.candOff {
+	if !m.commenting() || m.localWrite() || m.githubCommenting() || m.prompt.candOff {
 		return nil
 	}
 	q, ok := m.mentionTyped()
@@ -617,20 +665,19 @@ func (m *Model) writeInEditor() tea.Cmd {
 		}
 	}
 	p, sc, l, now := m.prompt, m.currentScope(), m.lang, m.deps.Now()
-	local := m.localWrite()
+	to := m.writeTo()
+	local := to.local
 	line, st, project := strings.TrimSpace(p.input.Value()), m.deps.App, ""
-	if p.mode == promptCreate {
-		project = m.currentProject()
-	}
 	w.doc = taskDoc{Local: local}
-	if p.mode == promptCreate { // (the calendar's day is not a subtask's)
-		w.doc.Due = p.due
-	}
-	if p.mode == promptCreate && sc.kind == scopeProject && p.localTo != localDefault {
-		w.doc.HasSection, w.doc.Section = true, m.placeSectionName(sc)
-	}
-	if p.mode == promptCreate && sc.kind != scopeProject {
-		w.doc.Assignee = "me"
+	if !to.under {
+		project = m.currentProject()
+		w.doc.Due = p.due // (the calendar's day is not a subtask's)
+		switch {
+		case sc.kind != scopeProject:
+			w.doc.Assignee = "me"
+		case p.localTo != localDefault:
+			w.doc.HasSection, w.doc.Section = true, m.placeSectionName(sc)
+		}
 	}
 	return func() tea.Msg {
 		var err error
@@ -701,7 +748,7 @@ func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 		m.sayLeft(tEditUnreadable.F(m.lang, why, w.path))
 		return m.backToWindow(w)
 	}
-	plan, ok := m.planAdd()
+	plan, ok := m.writeTo().plan(m)
 	if !ok {
 		cmd := m.reopenCreate(w.state.input.Value())
 		m.prompt.notice = tEditKept.F(m.lang, w.path) + " " + m.prompt.notice // (only its line is back in the window)
@@ -905,22 +952,8 @@ func (m *Model) writeTabLine() string {
 	names := make([]string, len(m.prompt.tabs))
 	off := map[int]bool{}
 	for i, t := range m.prompt.tabs {
-		off[i] = t.off
-		switch {
-		case t.mode == promptComment && !t.local:
-			names[i] = tCommentToAsana.In(m.lang)
-		case t.mode == promptComment || t.mode == promptAnchorComment:
-			names[i] = markLocal + " " + tCommentToLocal.In(m.lang)
-		case t.mode == promptAnchorSubtask:
-			names[i] = markLocal + " " + tAddSubtask.In(m.lang)
-		case t.mode == promptSubtask:
-			names[i] = tAddSubtask.In(m.lang)
-		case t.local && i > 0:
-			names[i] = markLocal + " " + tAddLocal.In(m.lang)
-		default:
-			names[i] = tAddTask.In(m.lang)
-		}
-		if t.local && i <= 1 && !strings.HasPrefix(names[i], markLocal) {
+		off[i], names[i] = t.off, t.label.In(m.lang)
+		if t.local {
 			names[i] = markLocal + " " + names[i]
 		}
 	}
@@ -951,12 +984,13 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 	lines = append(lines, m.writeTabLine(), m.field(tAddPlace, m.addPlace()))
 	none := m.st.dim.Render(tAddNone.In(l))
 	hint := tAddHint.In(l)
-	if p.mode == promptAnchorSubtask {
+	to := m.writeTo()
+	if to.asIs {
 		return append(lines, m.said(tAddLocalOnly.In(l), w)...)
 	}
 	r := p.preview
 	due := r.Due
-	if due == "" && p.mode == promptCreate {
+	if due == "" && !to.under {
 		due = p.due
 	}
 	switch {
@@ -967,7 +1001,7 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 	default:
 		lines = append(lines, m.field(tAddDue, none))
 	}
-	if m.localWrite() {
+	if to.local {
 		return append(lines, m.said(tAddLocalHint.In(l), w)...)
 	}
 	why := ""
@@ -987,7 +1021,7 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 		who = tAddMe.In(l)
 	case unread("@＠"):
 		who = why
-	case p.mode == promptCreate && m.currentScope().kind != scopeProject: // (assigned to me: CreateHere)
+	case !to.under && m.currentScope().kind != scopeProject: // (assigned to me: CreateHere)
 		who = tAddMe.In(l)
 	}
 	if len(r.Tags) > 0 {
@@ -1016,7 +1050,7 @@ func (m *Model) addLines(w, room int, edge color.Color) []string {
 func (m *Model) addPlace() string {
 	p, sc := &m.prompt, m.currentScope()
 	switch {
-	case p.mode == promptAnchorSubtask || p.mode == promptSubtask:
+	case m.writeTo().under:
 		return tAddUnder.F(m.lang, truncateRunes(one(p.parentName), 40))
 	case p.local && p.localTo == localDefault:
 		return m.st.localText.Render(markLocal+" ") + m.deskDefaultName()
@@ -1146,18 +1180,6 @@ type addPlan struct {
 	deskDefault bool // in the local default project (作業メモ)
 }
 
-// planAdd is the plan of the add window open; false when a task cannot go where it was
-// opened any more (it is not made anywhere else instead).
-func (m *Model) planAdd() (addPlan, bool) {
-	switch m.prompt.mode {
-	case promptSubtask:
-		return m.planSubtask(m.prompt.subtaskParent), true
-	case promptAnchorSubtask: // (local-only, under an Asana task: never made in Asana)
-		return addPlan{in: app.CreateHereInput{Parent: m.prompt.anchorGID, Local: true}, done: m.deskAddedHere(), keep: true}, true
-	}
-	return m.planCreate()
-}
-
 // planSubtask is the plan of a subtask of parent.
 func (m *Model) planSubtask(parent string) addPlan {
 	p := addPlan{in: app.CreateHereInput{Parent: parent}, done: tSubtaskAdded.In(m.lang), keep: m.inDetail()} // (in the detail view, stay on the parent)
@@ -1169,7 +1191,8 @@ func (m *Model) planSubtask(parent string) addPlan {
 
 // planCreate is the plan of a task in the current context: the selected project (and the
 // section of the task selected when the window opened), or — in My Tasks — the default
-// workspace, assigned to me.
+// workspace, assigned to me. It is false when a task cannot go where the window was opened
+// any more (it is not made anywhere else instead).
 func (m *Model) planCreate() (addPlan, bool) {
 	sc := m.currentScope()
 	if m.prompt.scoped && keyOf(sc) != m.prompt.openScope {

@@ -544,16 +544,16 @@ type picker struct {
 	// refresh says again what it says of the marked tasks, after the list was read again
 	// (refreshBulkPicker); nil: nothing to say again
 	refresh func(m *Model) tea.Cmd
+	// behind: the list was read again while another chooser, or a question, was over it
+	// (pruneBulk): it is refreshed when esc comes back to it (backTo)
+	behind bool
 	// note: a line shown above the items (how to choose)
 	note string
 	// body: lines that explain a confirmation, wrapped to the pane's width under the title
 	// (the title stays a short question: a pane's title is one line, cut to fit)
 	body []string
-	// edit is what e does in the confirmation of a send: edit it first (desksend.go).
-	// editSaid: the footer offers e, which does nothing (the send of a comment, anchor.go: it
-	// did so before the choosers had acts, and is kept as it was)
-	edit     func(m *Model) tea.Cmd
-	editSaid bool
+	// edit is what e does in the confirmation of a send: edit it first (desksend.go, anchor.go)
+	edit func(m *Model) tea.Cmd
 	// cards: what the cards of a project show is chosen in it (cardfields.go; nil: another
 	// chooser); drag: the shown item dragged there with the mouse; area: where renderPicker
 	// drew the item rows on the screen, for the mouse

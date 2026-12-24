@@ -370,10 +370,10 @@ func TestArriveComposingTable(t *testing.T) {
 		}
 	}
 	h.m.overlay = overlayNone
-	for k := promptNone + 1; k < promptEnd; k++ {
+	for _, k := range promptNames(t) {
 		h.m.prompt.mode = k
 		if !h.m.composing() || !h.m.unsaved() {
-			t.Errorf("prompt %d is not being written", k)
+			t.Errorf("the input %q is not being written", k)
 		}
 	}
 	h.m.prompt.mode = promptNone

@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -300,12 +299,16 @@ func TestTUIEnglishBulkAssigneeMeIsNameOnly(t *testing.T) {
 func TestTUIEnglishPromptsFit(t *testing.T) {
 	t.Parallel()
 	const w, h = 80, 24
-	for kind := range promptTexts {
-		name := "prompt " + strconv.Itoa(int(kind))
-		t.Run(name, func(t *testing.T) {
+	names := strings.NewReplacer("見積もり", "Estimate", "見積", "Estimate", "優先度", "Priority", "家具", "Furniture") // (of the data)
+	for _, c := range promptsOpened() {
+		t.Run(c.name, func(t *testing.T) {
+			p := c.open(t, i18n.En).m.prompt
+			if len(p.tabs) > 0 { // (the windows: below)
+				return
+			}
 			hs := openList(t, i18n.En, w, h)
-			hs.m.openPrompt(kind)
-			checkScreen(t, name, hs.screen(), w)
+			hs.m.openPrompt(promptState{mode: p.mode, title: names.Replace(p.title), hint: names.Replace(p.hint), notice: p.notice})
+			checkScreen(t, c.name, hs.screen(), w)
 		})
 	}
 	t.Run("add a task", func(t *testing.T) {

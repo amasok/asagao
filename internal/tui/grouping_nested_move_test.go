@@ -200,8 +200,8 @@ func TestNestedRenameSection(t *testing.T) {
 	h := nestedHarness(t, "section,assignee")
 	h.m.selectInList("t4") // 手続き › Partner
 	h.byName("rename_section")
-	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" || h.m.prompt.input.Value() != "手続き" {
-		t.Fatalf("prompt %v gid %q value %q, status %q", h.m.prompt.mode, h.m.prompt.renameGID, h.m.prompt.input.Value(), h.m.status)
+	if h.m.prompt.mode != promptRenameSection || h.m.prompt.input.Value() != "手続き" {
+		t.Fatalf("prompt %q value %q, status %q", h.m.prompt.mode, h.m.prompt.input.Value(), h.m.status)
 	}
 	h.m.prompt.input.SetValue("届け出")
 	h.key("enter")
@@ -212,10 +212,11 @@ func TestNestedRenameSection(t *testing.T) {
 	// on the parent header too
 	h.m.list.cursor = 0
 	h.byName("rename_section")
-	if h.m.prompt.renameGID != "s1" {
-		t.Fatalf("on 家具: gid %q", h.m.prompt.renameGID)
+	h.typeOver("家具と家電")
+	h.key("enter")
+	if got := h.opsOf(outbox.KindRenameSection); len(got) != 2 || !slices.Contains(got, "s1") {
+		t.Fatalf("on 家具: renamed %v", got)
 	}
-	h.key("esc")
 	// down moves the parent's section
 	h.m.selectInList("t1")
 	h.byName("section_down")

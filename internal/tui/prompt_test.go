@@ -14,16 +14,16 @@ func TestBulkDatePromptParseErrorForgetsTargets(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
 	h.key("s", "s", "G", "k", "enter") // 日付を入れる…
-	if h.m.prompt.mode != promptDue || len(h.m.prompt.bulkDue) != 2 {
-		t.Fatalf("should prompt for the marked tasks: mode=%d bulk=%d", h.m.prompt.mode, len(h.m.prompt.bulkDue))
+	if h.m.prompt.mode != promptDue || len(h.m.prompt.marked) != 2 {
+		t.Fatalf("should prompt for the marked tasks: mode=%q marked=%d", h.m.prompt.mode, len(h.m.prompt.marked))
 	}
 	h.typeText("そのうち")
 	h.key("enter")
 	if h.m.prompt.mode != promptNone {
 		t.Fatal("enter should close the prompt")
 	}
-	if h.m.prompt.bulkDue != nil {
-		t.Errorf("the closed prompt still targets the marked tasks: %d", len(h.m.prompt.bulkDue))
+	if h.m.prompt.marked != nil {
+		t.Errorf("the closed prompt still targets the marked tasks: %d", len(h.m.prompt.marked))
 	}
 	h.m.status = ""
 	h.dropFromList("t2")
@@ -36,11 +36,9 @@ func TestBulkDatePromptParseErrorForgetsTargets(t *testing.T) {
 // Opening a prompt forgets the targets of the one before.
 func TestOpenPromptForgetsEarlierTargets(t *testing.T) {
 	m := &Model{prompt: promptState{input: newInput()}}
-	m.openPrompt(promptComment)
-	m.prompt.commentGID = "t1"
-	m.prompt.bulkDue = []readmodel.TaskSummary{{GID: "t2"}}
-	m.openPrompt(promptCreate)
-	if m.prompt.commentGID != "" || m.prompt.bulkDue != nil || m.prompt.mode != promptCreate {
+	m.openPrompt(promptState{mode: promptComment, marked: []readmodel.TaskSummary{{GID: "t2"}}, writeState: writeState{commentGID: "t1"}})
+	m.openPrompt(promptState{mode: promptCreate})
+	if m.prompt.commentGID != "" || m.prompt.marked != nil || m.prompt.mode != promptCreate {
 		t.Fatalf("targets left over: %+v", m.prompt)
 	}
 }
