@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,6 +101,11 @@ func TestBatchConfirmTokensPinned(t *testing.T) {
 // What the entry point's check is given of each kind, and the entries each queues, in
 // order, once the token is given.
 func TestBatchEveryKindWritten(t *testing.T) {
+	for _, op := range app.BatchOps {
+		if !slices.ContainsFunc(everyWrite(), func(w app.BatchWrite) bool { return w.Op == op }) {
+			t.Errorf("everyWrite has no %s: add one, and its token to TestBatchConfirmTokensPinned", op)
+		}
+	}
 	e := newBatchFieldsEnv(t, prURL1)
 	b := e.confirming()
 	var seen []string

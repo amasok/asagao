@@ -12,10 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/domain/outbox"
-	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -28,7 +25,7 @@ import (
 // with the same context. When the call's writes wait for approval, they are one approval,
 // made being built and finished only once every write was queued (all of it, or none of
 // it: one refused takes back what was queued); else they are written in order up to the
-// first refused one.
+// first refused one. What each kind of write is, checks and does is in batch_ops.go.
 
 // BatchStore is what a batch reads of the cache and of its approval. *store.Store
 // satisfies it.
@@ -49,7 +46,8 @@ const (
 	BatchAddComment = "add_comment"
 )
 
-// BatchOps are the writes a batch takes, in the order the documents list them.
+// BatchOps are the writes a batch takes, in the order the documents list them (what each
+// is: batchOps).
 var BatchOps = []string{BatchCreateTask, BatchUpdateTask, BatchMoveTask, BatchSetParent, BatchAddComment}
 
 // MaxBatchBytes bounds a batch's writes and reason, as JSON.
@@ -238,79 +236,13 @@ func (e *BatchError) Localize(l i18n.Lang) string {
 
 func (e *BatchError) Unwrap() error { return e.Err }
 
-// The arguments of each write (design-batch.md 2.3); a key not here is refused.
-type batchCreateArgs struct {
-	Name            string         `json:"name"`
-	Project         string         `json:"project"`
-	Section         string         `json:"section"`
-	Parent          string         `json:"parent"`
-	Notes           string         `json:"notes"`
-	DueOn           string         `json:"due_on"`
-	StartOn         string         `json:"start_on"`
-	Assignee        string         `json:"assignee"`
-	ResourceSubtype string         `json:"resource_subtype"`
-	CustomFields    map[string]any `json:"custom_fields"`
-}
-
-type batchUpdateArgs struct {
-	GID             string         `json:"gid"`
-	Name            *string        `json:"name"`
-	Notes           *string        `json:"notes"`
-	DueOn           *string        `json:"due_on"`
-	StartOn         *string        `json:"start_on"`
-	Completed       *bool          `json:"completed"`
-	Assignee        *string        `json:"assignee"`
-	ResourceSubtype *string        `json:"resource_subtype"`
-	CustomFields    map[string]any `json:"custom_fields"`
-
-	AppendCustomFields map[string]string `json:"append_custom_fields"`
-	AppendSeparator    *string           `json:"append_separator"`
-}
-
-type batchMoveArgs struct {
-	GID          string `json:"gid"`
-	Project      string `json:"project"`
-	Section      string `json:"section"`
-	InsertBefore string `json:"insert_before"`
-	InsertAfter  string `json:"insert_after"`
-}
-
-type batchParentArgs struct {
-	GID          string  `json:"gid"`
-	Parent       *string `json:"parent"`
-	InsertBefore string  `json:"insert_before"`
-	InsertAfter  string  `json:"insert_after"`
-}
-
-type batchCommentArgs struct {
-	GID  string `json:"gid"`
-	Text string `json:"text"`
-}
-
-// batchStep is one write as checked: what is written (dates made absolute), with its
-// $refs still to replace by the gids the writes before it made.
+// batchStep is one write as given (w) and as checked (op), and the arguments a dry run
+// names (fields).
 type batchStep struct {
 	n      int
 	w      BatchWrite
-	target string // the task it writes ("$ref" for one the batch creates)
 	fields []string
-
-	create  *CreateTaskInput
-	update  *UpdateTaskInput
-	cf      []batchField
-	move    *batchMoveArgs
-	parent  *batchParentArgs
-	comment *batchCommentArgs
-}
-
-// batchField is a custom field an update sets (value, as given) or appends to (add, after
-// sep), by the gid the check resolved: the write looks it up by that gid, never by the
-// name again, as names may move to another field in between (Issue #337, agent-info
-// design.md 2.3).
-type batchField struct {
-	gid, name string
-	value     any
-	add, sep  string
+	op     batchOp
 }
 
 // vfield is what the checks know of a custom field of a task the writes before write: it
@@ -336,7 +268,6 @@ type batchCheck struct {
 	tasks  map[string]*vtask
 	fields map[[2]string]vfield // task and field gids → what the writes before do to it
 	steps  []batchStep
-	needOK bool // it has comments or custom fields (a confirm token, when required)
 }
 
 // Run runs batch in (design-batch.md 3 章).
@@ -345,12 +276,12 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	if b.Store == nil {
 		return res, i18n.Errorf(tBatchNoStore)
 	}
-	reason, steps, needOK, err := b.check(ctx, in)
+	reason, steps, err := b.check(ctx, in)
 	if err != nil {
 		return res, err
 	}
 	token := ""
-	if needOK {
+	if slices.ContainsFunc(steps, func(s batchStep) bool { return s.op.needsConfirm() }) {
 		if err := requireConfirm(b.Required); err != nil {
 			if token, err = b.token(ctx, in, reason, steps); err != nil {
 				return res, err
@@ -360,7 +291,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	if in.DryRun {
 		res.DryRun, res.Confirm = true, token
 		for _, s := range steps {
-			res.Writes = append(res.Writes, BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: s.target, Seqs: []int{}, Fields: s.fields})
+			res.Writes = append(res.Writes, BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: s.op.target(), Seqs: []int{}, Fields: s.fields})
 		}
 		return res, nil
 	}
@@ -373,7 +304,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		ctx = approval.WithDecision(ctx, d)
 		res.ApprovalID, res.ReasonKept = d.ID(), reason != ""
 	}
-	made := map[string]string{} // ref → gid
+	made := refs{}
 	inputs := make([][]int, 0, len(steps))
 	left := 0 // the entries of the approval after the last write
 	for i, s := range steps {
@@ -383,7 +314,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 				return res, b.refused(ctx, &res, steps, i, d, queue, err)
 			}
 		}
-		r, g, err := b.write(ctx, s, made, token != "")
+		r, g, err := s.op.write(ctx, b, made, token != "")
 		if err != nil {
 			return res, b.refused(ctx, &res, steps, i, d, queue, err)
 		}
@@ -489,104 +420,18 @@ func newSeqs(before, after map[int]string) ([]int, int) {
 	return []int{}, 0
 }
 
-// write writes step s, its $refs replaced by the gids made (confirmed: comments go with a
-// token of their own, as a token was required and given for the batch).
-func (b *Batch) write(ctx context.Context, s batchStep, made map[string]string, confirmed bool) (WriteResult, string, error) {
-	real := func(v string) string {
-		if ref, ok := strings.CutPrefix(v, "$"); ok {
-			return made[ref]
-		}
-		return v
-	}
-	switch {
-	case s.create != nil:
-		in := *s.create
-		in.Parent = real(in.Parent)
-		r, err := b.Tasks.Create(ctx, in)
-		return r, r.GID(), err
-	case s.update != nil:
-		g := real(s.target)
-		var r WriteResult
-		changes, err := b.Tasks.ResolveUpdateFor(ctx, g, *s.update)
-		if err != nil {
-			return r, g, err
-		}
-		fields, err := b.checkedFields(ctx, g, s.cf)
-		if err != nil {
-			return r, g, err
-		}
-		if changes.Count() > 0 || len(fields) > 0 { // all of the write, or none of it
-			r, err = b.Tasks.Edit(ctx, b.Relations, g, TaskEdit{Update: changes, Fields: fields})
-		}
-		return r, g, err
-	case s.move != nil:
-		g := real(s.move.GID)
-		r, err := b.Sections.MoveAt(ctx, g, s.move.Project, s.move.Section,
-			model.Position{Before: real(s.move.InsertBefore), After: real(s.move.InsertAfter)})
-		return r, g, err
-	case s.parent != nil:
-		g := real(s.parent.GID)
-		r, err := b.TaskOps.SetParent(ctx, g, real(*s.parent.Parent),
-			model.Position{Before: real(s.parent.InsertBefore), After: real(s.parent.InsertAfter)})
-		return r, g, err
-	case s.comment != nil:
-		g := real(s.comment.GID)
-		op := CommentOp{Op: CommentOpAdd, GID: g, MD: s.comment.Text}
-		if confirmed {
-			p, err := b.Comments.Plan(ctx, op)
-			if err != nil {
-				return WriteResult{}, g, err
-			}
-			if p.Confirm != "" {
-				r, err := b.Comments.Write(ctx, op, &p.Confirm)
-				return r, g, err
-			}
-		}
-		r, err := b.Comments.Add(ctx, g, s.comment.Text)
-		return r, g, err
-	}
-	return WriteResult{}, "", i18n.Errorf(tBatchOp, s.w.Op, strings.Join(BatchOps, ", "))
-}
-
-// checkedFields resolves the fields a write of task taskGID sets and appends to, by the
-// gids its check found. The lookup also takes a name (and a field may be named as
-// another's gid), so one that finds another field is refused: only the field checked, and
-// allowed, is written.
-func (b *Batch) checkedFields(ctx context.Context, taskGID string, in []batchField) ([]FieldValue, error) {
-	out := make([]FieldValue, 0, len(in))
-	for _, f := range in {
-		var got []FieldValue
-		var err error
-		if f.add != "" {
-			got, err = b.Relations.ResolveAppends(ctx, taskGID, f.sep, map[string]string{f.gid: f.add})
-		} else {
-			got, err = b.Relations.ResolveFields(ctx, taskGID, map[string]any{f.gid: f.value})
-		}
-		if err != nil {
-			return nil, err
-		}
-		if len(got) != 1 || got[0].Field.GID != f.gid {
-			return nil, i18n.Errorf(tBatchFieldMoved, f.name)
-		}
-		out = append(out, got[0])
-	}
-	return out, nil
-}
-
 // token is the confirm token of batch in (its writes as given, its reason) as the cache
-// is now: what each comment on a cached task would be confirmed with (it changes once a
-// comment is written with it, so a token adds a batch's comments once).
+// is now (batchOp.confirmPart of each write).
 func (b *Batch) token(ctx context.Context, in BatchInput, reason string, steps []batchStep) (string, error) {
 	var plans []string
 	for _, s := range steps {
-		if s.comment == nil || strings.HasPrefix(s.comment.GID, "$") {
-			continue
-		}
-		p, err := b.Comments.Plan(ctx, CommentOp{Op: CommentOpAdd, GID: s.comment.GID, MD: s.comment.Text})
+		p, err := s.op.confirmPart(ctx, b)
 		if err != nil {
 			return "", &BatchError{N: s.n, Op: s.w.Op, Err: err}
 		}
-		plans = append(plans, p.Confirm)
+		if p != "" {
+			plans = append(plans, p)
+		}
 	}
 	raw, err := json.Marshal([]any{"asagao-batch-v1", in.Writes, reason, plans})
 	if err != nil {
@@ -597,23 +442,23 @@ func (b *Batch) token(ctx context.Context, in BatchInput, reason string, steps [
 }
 
 // check reads and checks every write of in, writing nothing (design-batch.md 3 章の 1).
-func (b *Batch) check(ctx context.Context, in BatchInput) (string, []batchStep, bool, error) {
+func (b *Batch) check(ctx context.Context, in BatchInput) (string, []batchStep, error) {
 	if len(in.Writes) == 0 {
-		return "", nil, false, i18n.Errorf(tBatchEmpty)
+		return "", nil, i18n.Errorf(tBatchEmpty)
 	}
 	if len(in.Writes) > approval.MaxBatch {
-		return "", nil, false, i18n.Errorf(tBatchTooMany, approval.MaxBatch, len(in.Writes))
+		return "", nil, i18n.Errorf(tBatchTooMany, approval.MaxBatch, len(in.Writes))
 	}
 	raw, err := json.Marshal(in.Writes)
 	if err != nil {
-		return "", nil, false, i18n.Errorf(tBatchArgs, err)
+		return "", nil, i18n.Errorf(tBatchArgs, err)
 	}
 	if len(raw)+len(in.Reason) > MaxBatchBytes {
-		return "", nil, false, i18n.Errorf(tBatchTooLarge, MaxBatchBytes)
+		return "", nil, i18n.Errorf(tBatchTooLarge, MaxBatchBytes)
 	}
 	reason, err := approval.CheckRationale(in.Reason)
 	if err != nil {
-		return "", nil, false, err
+		return "", nil, err
 	}
 	c := &batchCheck{b: b, ctx: ctx, refs: map[string]int{}, tasks: map[string]*vtask{}, fields: map[[2]string]vfield{}}
 	for i, w := range in.Writes {
@@ -622,11 +467,11 @@ func (b *Batch) check(ctx context.Context, in BatchInput) (string, []batchStep, 
 			err = in.Allow(s.allow)
 		}
 		if err != nil {
-			return "", nil, false, &BatchError{N: i + 1, Op: w.Op, Err: err}
+			return "", nil, &BatchError{N: i + 1, Op: w.Op, Err: err}
 		}
 		c.steps = append(c.steps, s.batchStep)
 	}
-	return reason, c.steps, c.needOK, nil
+	return reason, c.steps, nil
 }
 
 // checkedStep is a step and what the entry point's check is given of it.
@@ -638,7 +483,8 @@ type checkedStep struct {
 // step reads and checks write n.
 func (c *batchCheck) step(n int, w BatchWrite) (checkedStep, error) {
 	s := checkedStep{batchStep: batchStep{n: n, w: w}, allow: BatchCheck{N: n, Op: w.Op, Args: w.Args}}
-	if !slices.Contains(BatchOps, w.Op) {
+	check, ok := batchOps[w.Op]
+	if !ok {
 		return s, i18n.Errorf(tBatchOp, w.Op, strings.Join(BatchOps, ", "))
 	}
 	for _, k := range []string{"dry_run", "confirm", "local_only"} {
@@ -667,18 +513,7 @@ func (c *batchCheck) step(n int, w BatchWrite) (checkedStep, error) {
 	}
 	slices.Sort(s.fields)
 	var err error
-	switch w.Op {
-	case BatchCreateTask:
-		err = c.create(&s)
-	case BatchUpdateTask:
-		err = c.update(&s)
-	case BatchMoveTask:
-		err = c.move(&s)
-	case BatchSetParent:
-		err = c.setParent(&s)
-	case BatchAddComment:
-		err = c.comment(&s)
-	}
+	s.op, err = check(c, &s)
 	if err == nil && w.Ref != "" {
 		c.refs[w.Ref] = n
 	}
@@ -833,352 +668,5 @@ func (c *batchCheck) assignee(v string) error {
 	if v != "me" && g != v { // (found by name, not by its gid)
 		return i18n.Errorf(tBatchAssignee)
 	}
-	return nil
-}
-
-func (c *batchCheck) create(s *checkedStep) error {
-	var a batchCreateArgs
-	if err := decode(s.w.Args, &a); err != nil {
-		return err
-	}
-	a.Name = strings.TrimSpace(a.Name)
-	if a.Name == "" {
-		return i18n.Errorf(tBatchNeed, "name")
-	}
-	if err := checkCreateLens(a.Name, a.Notes); err != nil {
-		return err
-	}
-	t := &vtask{}
-	nt := task.NewTask{Name: a.Name}
-	switch {
-	case a.Parent != "":
-		if a.Project != "" || a.Section != "" {
-			return i18n.Errorf(tBatchBoth)
-		}
-		p, err := c.task("parent", a.Parent, true)
-		if err != nil {
-			return err
-		}
-		t.ws, t.parent = p.ws, a.Parent
-		nt.ParentGID = a.Parent
-	case a.Project != "":
-		if err := c.project("project", a.Project); err != nil {
-			return err
-		}
-		if a.Section != "" {
-			if err := c.section(a.Section, a.Project); err != nil {
-				return err
-			}
-		}
-		t.ws, nt.ProjectGID = c.ws, a.Project
-	case a.Section != "":
-		return i18n.Errorf(tBatchSectionNo)
-	default:
-		ws, err := c.b.Tasks.Store.DefaultWorkspace(c.ctx)
-		if err != nil {
-			return err
-		}
-		if err := c.workspace("workspace", ws); err != nil {
-			return err
-		}
-		t.ws = ws
-	}
-	var err error
-	if t.due, err = c.date("due_on", a.DueOn); err != nil {
-		return err
-	}
-	if t.start, err = c.date("start_on", a.StartOn); err != nil {
-		return err
-	}
-	if err := task.CheckDates(t.start, t.due, false); err != nil {
-		return &FieldError{Field: "start_on", Err: err}
-	}
-	if err := c.assignee(a.Assignee); err != nil {
-		return err
-	}
-	in := CreateTaskInput{Name: a.Name, Parent: a.Parent, Project: a.Project, Section: a.Section, Notes: a.Notes,
-		Due: t.due, Start: t.start, Assignee: a.Assignee, Subtype: a.ResourceSubtype, Fields: a.CustomFields}
-	nt.StartOn = t.start
-	if strings.HasPrefix(nt.ParentGID, "$") { // (its fields are not of a project)
-		nt.ParentGID = "local:"
-	}
-	kind := CreateKind{}
-	check := in
-	check.Parent = nt.ParentGID
-	check.Allow = func(k CreateKind, f []FieldValue) error {
-		kind, s.allow.Fields = k, f
-		return nil
-	}
-	if err := c.b.Tasks.createKindAndFields(c.ctx, check, &nt, c.b.Tasks.Clock()); err != nil {
-		return err
-	}
-	s.allow.Kind = &kind
-	t.subtype = nt.Subtype
-	if t.subtype == "" {
-		t.subtype = "default_task"
-	}
-	if len(a.CustomFields) > 0 {
-		c.needOK = true
-	}
-	s.create = &in
-	s.target = "$" + s.w.Ref
-	if s.w.Ref == "" {
-		s.target = ""
-	} else {
-		c.tasks["$"+s.w.Ref] = t
-	}
-	return nil
-}
-
-func (c *batchCheck) update(s *checkedStep) error {
-	var a batchUpdateArgs
-	if err := decode(s.w.Args, &a); err != nil {
-		return err
-	}
-	if a.GID == "" {
-		return i18n.Errorf(tBatchNeed, "gid")
-	}
-	t, err := c.task("gid", a.GID, true)
-	if err != nil {
-		return err
-	}
-	if a.Name != nil && strings.TrimSpace(*a.Name) == "" { // (the lengths: ResolveUpdate, below)
-		return i18n.Errorf(tBatchNeed, "name")
-	}
-	// What a write before changes is no longer what the cache has: a long value that comes
-	// back to it would be refused once the writes before are made.
-	if a.Name != nil {
-		if t.renamed {
-			if err := task.CheckNameLen(*a.Name); err != nil {
-				return err
-			}
-		}
-		t.renamed = true
-	}
-	if a.Notes != nil {
-		if t.renoted {
-			if err := task.CheckNotesLen(*a.Notes); err != nil {
-				return err
-			}
-		}
-		t.renoted = true
-	}
-	for _, d := range []struct {
-		arg string
-		v   *string
-	}{{"due_on", a.DueOn}, {"start_on", a.StartOn}} {
-		if d.v != nil {
-			abs, err := c.date(d.arg, *d.v)
-			if err != nil {
-				return err
-			}
-			*d.v = abs
-		}
-	}
-	if a.Assignee != nil {
-		if err := c.assignee(*a.Assignee); err != nil {
-			return err
-		}
-	}
-	in := UpdateTaskInput{Name: a.Name, Notes: a.Notes, Due: a.DueOn, Start: a.StartOn, Assignee: a.Assignee,
-		Subtype: a.ResourceSubtype, Completed: a.Completed}
-	ref := strings.HasPrefix(a.GID, "$")
-	var changes TaskUpdate
-	if ref {
-		changes, err = c.b.Tasks.ResolveUpdate(c.ctx, in)
-	} else {
-		changes, err = c.b.Tasks.ResolveUpdateFor(c.ctx, a.GID, in)
-	}
-	if err != nil {
-		return err
-	}
-	cf, err := c.updateFields(s, a, ref)
-	if err != nil {
-		return err
-	}
-	if changes.Count() == 0 && len(cf) == 0 {
-		return i18n.Errorf(tBatchNothing)
-	}
-	// the dates and the type, as the writes before leave the task
-	after := map[string]any{}
-	subtype, start, due := t.subtype, t.start, t.due
-	if changes.Subtype != nil {
-		after["resource_subtype"], subtype = *changes.Subtype, *changes.Subtype
-	}
-	if changes.Start != nil {
-		after["start_on"], start = *changes.Start, *changes.Start
-	}
-	if changes.Due != nil {
-		due = *changes.Due
-	}
-	if err := task.CheckMilestoneStart(t.subtype, t.start, after); err != nil {
-		return &FieldError{Field: "start_on", Err: err}
-	}
-	if changes.Due != nil || changes.Start != nil {
-		if err := task.CheckDates(start, due, changes.Due != nil && due == ""); err != nil {
-			return &FieldError{Field: "start_on", Err: err}
-		}
-	}
-	t.subtype, t.start, t.due = subtype, start, due
-	s.update, s.cf, s.target = &in, cf, a.GID
-	return nil
-}
-
-// updateFields reads and checks the custom fields an update sets and appends to (Issue
-// #337, agent-info design.md 2): as update_task alone does, and against the writes before
-// it. A field one of them appended to cannot be set (the text would be lost) nor the other
-// way round; one appended to twice is checked with the first text added. Fields are told
-// apart by their gid. ref: the task is one the batch creates, whose values go in its
-// create_task.
-func (c *batchCheck) updateFields(s *checkedStep, a batchUpdateArgs, ref bool) ([]batchField, error) {
-	sep, err := AppendSeparatorArg(a.AppendSeparator, len(a.AppendCustomFields))
-	if err != nil {
-		return nil, err
-	}
-	if len(a.CustomFields)+len(a.AppendCustomFields) == 0 {
-		return nil, nil
-	}
-	if ref {
-		return nil, i18n.Errorf(tBatchRefFields)
-	}
-	sets, err := c.b.Relations.ResolveFields(c.ctx, a.GID, a.CustomFields)
-	if err != nil {
-		return nil, err
-	}
-	adds, err := c.b.Relations.ResolveAppends(c.ctx, a.GID, sep, a.AppendCustomFields)
-	if err != nil {
-		return nil, err
-	}
-	s.allow.Fields, s.allow.Appends = sets, adds
-	c.needOK = true
-	all := slices.Concat(sets, adds)
-	if err := CheckFieldsOnce(all); err != nil {
-		return nil, err
-	}
-	for i, f := range all {
-		was, ok := c.fields[[2]string{a.GID, f.Field.GID}]
-		if ok && was.appended != (f.Append != "") {
-			return nil, i18n.Errorf(tBatchFieldMixed, f.Field.Name)
-		}
-		if ok && was.appended {
-			all[i].Field.Value, all[i].Field.Display = was.value, was.value
-		}
-	}
-	if len(adds) > 0 { // what the texts make is not too long, before anything is written
-		if _, err := c.b.Relations.PlanFields(c.ctx, a.GID, all); err != nil {
-			return nil, err
-		}
-	}
-	names := slices.Sorted(maps.Keys(a.CustomFields)) // (the order sets are in)
-	out := make([]batchField, 0, len(all))
-	for i, f := range all {
-		bf := batchField{gid: f.Field.GID, name: f.Field.Name, add: f.Append, sep: f.Separator}
-		v := vfield{appended: f.Append != ""}
-		if v.appended {
-			cur, _ := f.Field.Value.(string)
-			v.value, _ = outbox.AppendTextSep(cur, f.Append, f.Separator)
-		} else {
-			bf.value = a.CustomFields[names[i]]
-		}
-		c.fields[[2]string{a.GID, bf.gid}] = v
-		out = append(out, bf)
-	}
-	return out, nil
-}
-
-func (c *batchCheck) move(s *checkedStep) error {
-	var a batchMoveArgs
-	if err := decode(s.w.Args, &a); err != nil {
-		return err
-	}
-	if a.GID == "" {
-		return i18n.Errorf(tBatchNeed, "gid")
-	}
-	if a.Project == "" {
-		return i18n.Errorf(tBatchNeed, "project")
-	}
-	if _, err := c.task("gid", a.GID, true); err != nil {
-		return err
-	}
-	if err := c.project("project", a.Project); err != nil {
-		return err
-	}
-	if a.Section != "" {
-		if err := c.section(a.Section, a.Project); err != nil {
-			return err
-		}
-	}
-	for _, p := range []struct{ arg, v string }{{"insert_before", a.InsertBefore}, {"insert_after", a.InsertAfter}} {
-		if p.v != "" {
-			if _, err := c.task(p.arg, p.v, true); err != nil {
-				return err
-			}
-		}
-	}
-	s.move, s.target = &a, a.GID
-	return nil
-}
-
-func (c *batchCheck) setParent(s *checkedStep) error {
-	var a batchParentArgs
-	if err := decode(s.w.Args, &a); err != nil {
-		return err
-	}
-	if a.GID == "" {
-		return i18n.Errorf(tBatchNeed, "gid")
-	}
-	if a.Parent == nil {
-		return i18n.Errorf(tBatchNeed, "parent")
-	}
-	t, err := c.task("gid", a.GID, true)
-	if err != nil {
-		return err
-	}
-	if *a.Parent != "" {
-		if *a.Parent == a.GID {
-			return i18n.Errorf(tBatchSelf)
-		}
-		if _, err := c.task("parent", *a.Parent, true); err != nil {
-			return err
-		}
-	}
-	for _, p := range []struct{ arg, v string }{{"insert_before", a.InsertBefore}, {"insert_after", a.InsertAfter}} {
-		if p.v != "" {
-			if _, err := c.task(p.arg, p.v, true); err != nil {
-				return err
-			}
-		}
-	}
-	if t != nil {
-		t.parent = *a.Parent
-	}
-	s.parent, s.target = &a, a.GID
-	return nil
-}
-
-func (c *batchCheck) comment(s *checkedStep) error {
-	var a batchCommentArgs
-	if err := decode(s.w.Args, &a); err != nil {
-		return err
-	}
-	if a.GID == "" {
-		return i18n.Errorf(tBatchNeed, "gid")
-	}
-	if strings.TrimSpace(a.Text) == "" {
-		return i18n.Errorf(tBatchNeed, "text")
-	}
-	// (with the footer it ends with, as Comments.Add counts it: nothing is written before)
-	line, err := c.b.Comments.agentFooter()
-	if err != nil {
-		return err
-	}
-	if err := checkFootedLen(a.Text, line); err != nil {
-		return err
-	}
-	if _, err := c.task("gid", a.GID, true); err != nil {
-		return err
-	}
-	c.needOK = true
-	s.comment, s.target = &a, a.GID
 	return nil
 }

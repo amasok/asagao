@@ -79,8 +79,8 @@
 
 ## 6b. まとめ書きの 1 件の型 (design-task.md 3 章)
 
-- [ ] 6b.1 テスト: 5 種類の件を含む札の文字列を固定
-- [ ] 6b.2 `app/batch_ops.go` (新規): `batchOp`・`refs`・5 つの型と登録。`app/batch.go` の `batchStep`・`write`・`batchCheck` の種類ごとの関数を移す
+- [x] 6b.1 テスト: 5 種類の件を含む札の文字列を固定
+- [x] 6b.2 `app/batch_ops.go` (新規): `batchOp`・`refs`・5 つの型と登録。`app/batch.go` の `batchStep`・`write`・`batchCheck` の種類ごとの関数を移す
 
 ## 7. 3 と 6b のうち、あとに入る PR で
 
