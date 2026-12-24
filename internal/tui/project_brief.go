@@ -190,19 +190,14 @@ func (m *Model) deleteBrief(gid string) tea.Cmd {
 	}
 }
 
-// updateBrief handles the messages of this file.
-func (m *Model) updateBrief(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case briefEditReadyMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return briefEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, isNew: msg.isNew, err: err}
-		}), true
-	case briefEditDoneMsg:
-		return m.applyBriefEdit(msg), true
+func (msg briefEditReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
 	}
-	return nil, false
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return briefEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, isNew: msg.isNew, err: err}
+	})
 }
+
+func (msg briefEditDoneMsg) handle(m *Model) tea.Cmd { return m.applyBriefEdit(msg) }

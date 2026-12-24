@@ -277,38 +277,38 @@ func writeTemp(pattern, content string) (string, error) {
 	return f.Name(), err
 }
 
-func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case editReadyMsg:
-		if msg.err != nil {
-			m.sendAfterEdit = nil
-			m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return editDoneMsg{gid: msg.gid, path: msg.path, original: msg.original, changedAt: msg.changedAt, err: err}
-		}), true
-	case editDoneMsg:
-		cmd, send := m.applyEdit(msg), m.sendAfterEdit
+func (msg editReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
 		m.sendAfterEdit = nil
-		if send == nil || cmd == nil || send.task.GID != msg.gid {
-			return cmd, true
-		}
-		c := *send
-		return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: c} }, true // (desksend.go)
-	case commentReadyMsg:
-		if msg.err != nil {
-			m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return commentDoneMsg{gid: msg.gid, path: msg.path, story: msg.story, original: msg.original, err: err}
-		}), true
-	case commentDoneMsg:
-		return m.applyComment(msg), true
+		m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return editDoneMsg{gid: msg.gid, path: msg.path, original: msg.original, changedAt: msg.changedAt, err: err}
+	})
 }
+
+func (msg editDoneMsg) handle(m *Model) tea.Cmd {
+	cmd, send := m.applyEdit(msg), m.sendAfterEdit
+	m.sendAfterEdit = nil
+	if send == nil || cmd == nil || send.task.GID != msg.gid {
+		return cmd
+	}
+	c := *send
+	return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: c} } // (desksend.go)
+}
+
+func (msg commentReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return commentDoneMsg{gid: msg.gid, path: msg.path, story: msg.story, original: msg.original, err: err}
+	})
+}
+
+func (msg commentDoneMsg) handle(m *Model) tea.Cmd { return m.applyComment(msg) }
 
 // applyEdit reads the edited file and queues the changes.
 func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {

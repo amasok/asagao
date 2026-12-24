@@ -362,7 +362,7 @@ func choosersOpened() []chooserCase {
 		{"delete a task?", on(func(h *harness) { h.run(h.m.confirmDeleteTask()) })},
 		{"delete an Asana subtask?", on(func(h *harness) {
 			d := h.detailOf("t2")
-			h.m.updateLocalLink(linkAskMsg{task: d.TaskSummary, plan: readmodel.DeletePlan{Name: d.Name}})
+			linkAskMsg{task: d.TaskSummary, plan: readmodel.DeletePlan{Name: d.Name}}.handle(h.m)
 		})},
 		{"delete a section?", func(t *testing.T, l i18n.Lang) chooserRun {
 			st := chooserStore(t)

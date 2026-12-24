@@ -60,11 +60,9 @@ func (g *webReg) stop() {
 	}
 }
 
-// The screen's messages: each names its screen, so that one of a screen closed is only
-// cleaned up after.
+// The screen's messages: each names its screen, so that one of a screen closed only stops
+// what it left running.
 type (
-	wkMsg interface{ owner() *webKeys }
-
 	wkLoadedMsg struct {
 		w    *webKeys
 		list []webauthn.Credential
@@ -93,12 +91,6 @@ type (
 	}
 )
 
-func (m wkLoadedMsg) owner() *webKeys      { return m.w }
-func (m wkStartedMsg) owner() *webKeys     { return m.w }
-func (m wkReceivedMsg) owner() *webKeys    { return m.w }
-func (m wkInterruptedMsg) owner() *webKeys { return m.w }
-func (m wkDoneMsg) owner() *webKeys        { return m.w }
-
 // openWebKeys opens the passkeys' screen over the outbox overlay, or says why it does not
 // open.
 func (m *Model) openWebKeys() tea.Cmd {
@@ -117,16 +109,6 @@ func (m *Model) openWebKeys() tea.Cmd {
 	w := &webKeys{deps: d, lang: m.lang, ctx: m.ctx, now: d.Now}
 	m.wk = w
 	return w.load()
-}
-
-// updateWebKeys handles the screen's messages; one of a screen closed only stops what it
-// left running.
-func (m *Model) updateWebKeys(msg tea.Msg) (tea.Cmd, bool) {
-	wm, ok := msg.(wkMsg)
-	if !ok {
-		return nil, false
-	}
-	return wm.owner().update(wm), true
 }
 
 // handleWebKeysKey is a key while the passkeys' screen is open.
@@ -158,82 +140,91 @@ func (w *webKeys) close() {
 	}
 }
 
-// update handles one of the screen's messages.
-func (w *webKeys) update(msg wkMsg) tea.Cmd {
-	switch msg := msg.(type) {
-	case wkLoadedMsg:
-		if msg.err != nil {
-			w.setErr(msg.err)
-			return nil
-		}
-		w.list, w.loaded = msg.list, true
-		w.cursor = max(min(w.cursor, len(w.list)-1), 0)
-	case wkStartedMsg:
-		if msg.reg != w.reg { // called off meanwhile: the server started is stopped
-			if msg.r != nil {
-				return func() tea.Msg { msg.r.Close(); return nil }
-			}
-			return nil
-		}
-		if msg.err != nil {
-			w.reg = nil
-			w.setErr(msg.err)
-			return nil
-		}
-		msg.reg.r, msg.reg.opened = msg.r, w.now()
-		reg := msg.reg
-		return func() tea.Msg {
-			cred, err := reg.r.Received(reg.ctx)
-			return wkReceivedMsg{w: w, reg: reg, cred: cred, err: err}
-		}
-	case wkReceivedMsg:
-		if msg.reg != w.reg {
-			return nil
-		}
-		reg := msg.reg
-		if msg.err != nil {
-			w.reg = nil
-			if errors.Is(msg.err, app.ErrWebRegistrationInterrupted) || errors.Is(msg.err, app.ErrWebRegistrationTimeout) {
-				w.setErr(msg.err)
-			} else {
-				w.status, w.isErr = tWkNotRegistered.F(w.lang, errText(w.lang, msg.err)), true
-			}
-			return func() tea.Msg { reg.stop(); return nil }
-		}
-		cred := msg.cred
-		reg.cred, reg.at = &cred, w.now()
-		// Something breaking in while the user is asked calls it off.
-		return func() tea.Msg {
-			select {
-			case <-reg.r.Interrupted():
-				return wkInterruptedMsg{w: w, reg: reg}
-			case <-reg.ctx.Done():
-				return nil
-			}
-		}
-	case wkInterruptedMsg:
-		if msg.reg != w.reg {
-			return nil
-		}
-		w.reg = nil
-		if reg := msg.reg; reg.cred != nil && w.now().Sub(reg.at) >= app.WebRegistrationHold {
-			// the server stopped waiting for y (nothing broke in)
-			w.setErr(app.ErrWebRegistrationTimeout)
-		} else {
-			w.setErr(app.ErrWebRegistrationInterrupted)
-		}
-		reg := msg.reg
-		return func() tea.Msg { reg.stop(); return nil }
-	case wkDoneMsg:
-		w.busy = false
-		if msg.err != nil {
-			w.setErr(msg.err)
-		} else {
-			w.setStatus(msg.status)
-		}
-		return w.load()
+func (msg wkLoadedMsg) handle(*Model) tea.Cmd {
+	w := msg.w
+	if msg.err != nil {
+		w.setErr(msg.err)
+		return nil
 	}
+	w.list, w.loaded = msg.list, true
+	w.cursor = max(min(w.cursor, len(w.list)-1), 0)
 	return nil
+}
+
+func (msg wkStartedMsg) handle(*Model) tea.Cmd {
+	w := msg.w
+	if msg.reg != w.reg { // called off meanwhile: the server started is stopped
+		if msg.r != nil {
+			return func() tea.Msg { msg.r.Close(); return nil }
+		}
+		return nil
+	}
+	if msg.err != nil {
+		w.reg = nil
+		w.setErr(msg.err)
+		return nil
+	}
+	msg.reg.r, msg.reg.opened = msg.r, w.now()
+	reg := msg.reg
+	return func() tea.Msg {
+		cred, err := reg.r.Received(reg.ctx)
+		return wkReceivedMsg{w: w, reg: reg, cred: cred, err: err}
+	}
+}
+
+func (msg wkReceivedMsg) handle(*Model) tea.Cmd {
+	w := msg.w
+	if msg.reg != w.reg {
+		return nil
+	}
+	reg := msg.reg
+	if msg.err != nil {
+		w.reg = nil
+		if errors.Is(msg.err, app.ErrWebRegistrationInterrupted) || errors.Is(msg.err, app.ErrWebRegistrationTimeout) {
+			w.setErr(msg.err)
+		} else {
+			w.status, w.isErr = tWkNotRegistered.F(w.lang, errText(w.lang, msg.err)), true
+		}
+		return func() tea.Msg { reg.stop(); return nil }
+	}
+	cred := msg.cred
+	reg.cred, reg.at = &cred, w.now()
+	// Something breaking in while the user is asked calls it off.
+	return func() tea.Msg {
+		select {
+		case <-reg.r.Interrupted():
+			return wkInterruptedMsg{w: w, reg: reg}
+		case <-reg.ctx.Done():
+			return nil
+		}
+	}
+}
+
+func (msg wkInterruptedMsg) handle(*Model) tea.Cmd {
+	w := msg.w
+	if msg.reg != w.reg {
+		return nil
+	}
+	w.reg = nil
+	if reg := msg.reg; reg.cred != nil && w.now().Sub(reg.at) >= app.WebRegistrationHold {
+		// the server stopped waiting for y (nothing broke in)
+		w.setErr(app.ErrWebRegistrationTimeout)
+	} else {
+		w.setErr(app.ErrWebRegistrationInterrupted)
+	}
+	reg := msg.reg
+	return func() tea.Msg { reg.stop(); return nil }
+}
+
+func (msg wkDoneMsg) handle(*Model) tea.Cmd {
+	w := msg.w
+	w.busy = false
+	if msg.err != nil {
+		w.setErr(msg.err)
+	} else {
+		w.setStatus(msg.status)
+	}
+	return w.load()
 }
 
 // key handles a key on the screen: closed when it goes back to the outbox overlay.

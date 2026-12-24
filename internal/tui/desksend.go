@@ -1156,66 +1156,71 @@ func (m *Model) createLocalProject(name string) tea.Cmd {
 	}
 }
 
-// updateDeskSend handles the messages of this file.
-func (m *Model) updateDeskSend(msg tea.Msg) (tea.Cmd, bool) {
-	if cmd, ok := m.updateDeskGitHub(msg); ok {
-		return cmd, true
+func (msg sendEditedMsg) handle(m *Model) tea.Cmd { return m.onSendEdited(msg) }
+
+func (msg deskPreviewMsg) handle(m *Model) tea.Cmd {
+	if msg.c.placed && errors.Is(msg.err, app.ErrSendPlaceGone) {
+		// where it was placed is gone: where to, chosen (not GitHub: a placed task
+		// does not go there)
+		m.openSendDest(msg.c.task, sendAsana)
+		m.status = tDeskPlaceGone.In(m.lang)
+		return nil
 	}
-	if cmd, ok := m.updateLocalLink(msg); ok {
-		return cmd, true
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	switch msg := msg.(type) {
-	case deskPreviewMsg:
-		if msg.c.placed && errors.Is(msg.err, app.ErrSendPlaceGone) {
-			// where it was placed is gone: where to, chosen (not GitHub: a placed task
-			// does not go there)
-			m.openSendDest(msg.c.task, sendAsana)
-			m.status = tDeskPlaceGone.In(m.lang)
-			return nil, true
-		}
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showSendConfirm(msg.c, msg.preview, msg.members)
-	case deskCopyAskMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showCopyConfirm(msg)
-	case deskDeleteAskMsg:
-		if errors.Is(msg.err, readmodel.ErrDeskSending) {
-			name := msg.c.task.Name
-			if msg.c.isProject {
-				name = msg.c.localName
-			}
-			m.status = tDeskDeleteSendingNamed.F(m.lang, termsafe.String(name))
-			return nil, true
-		}
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showDeleteConfirm(msg)
-	case deskRestoreAskMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showRestoreConfirm(msg)
-	case deskUndoAskMsg:
-		m.showUndoConfirm(msg)
-	case deskTeamsMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showProjectTeams(msg)
-	default:
-		return nil, false
+	m.showSendConfirm(msg.c, msg.preview, msg.members)
+	return nil
+}
+
+func (msg deskCopyAskMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, true
+	m.showCopyConfirm(msg)
+	return nil
+}
+
+func (msg deskDeleteAskMsg) handle(m *Model) tea.Cmd {
+	if errors.Is(msg.err, readmodel.ErrDeskSending) {
+		name := msg.c.task.Name
+		if msg.c.isProject {
+			name = msg.c.localName
+		}
+		m.status = tDeskDeleteSendingNamed.F(m.lang, termsafe.String(name))
+		return nil
+	}
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.showDeleteConfirm(msg)
+	return nil
+}
+
+func (msg deskRestoreAskMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.showRestoreConfirm(msg)
+	return nil
+}
+
+func (msg deskUndoAskMsg) handle(m *Model) tea.Cmd {
+	m.showUndoConfirm(msg)
+	return nil
+}
+
+func (msg deskTeamsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.showProjectTeams(msg)
+	return nil
 }
 
 // deskCountLocal is how many local-only tasks there are, for the reset's confirmation

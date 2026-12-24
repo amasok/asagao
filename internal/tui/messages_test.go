@@ -5,8 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"maps"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -31,11 +30,11 @@ func isTeaMsg(e ast.Expr) bool {
 	return ok && x.Name == "tea" && s.Sel.Name == "Msg"
 }
 
-// takers are the functions that take each message type: those given a tea.Msg that say
-// whether they took it, and the two Updates.
+// takers are the functions that take each message type by looking at it: those given a
+// tea.Msg that say whether they took it, and the two Updates.
 func takers(t *testing.T) map[string][]string {
 	t.Helper()
-	out, wk := map[string][]string{}, []string{}
+	out := map[string][]string{}
 	take := func(fn string, e ast.Expr) {
 		if id, ok := e.(*ast.Ident); ok && strings.HasSuffix(id.Name, "Msg") {
 			out[id.Name] = append(out[id.Name], fn)
@@ -46,9 +45,6 @@ func takers(t *testing.T) map[string][]string {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Recv == nil {
 				continue
-			}
-			if id, ok := fn.Recv.List[0].Type.(*ast.Ident); ok && fn.Name.Name == "owner" {
-				wk = append(wk, id.Name)
 			}
 			ps, rs := fn.Type.Params.List, fn.Type.Results
 			if len(ps) != 1 || !isTeaMsg(ps[0].Type) || rs == nil {
@@ -73,32 +69,28 @@ func takers(t *testing.T) map[string][]string {
 			})
 		}
 	}
-	for _, name := range wk {
-		out[name] = append(out[name], out["wkMsg"]...)
-	}
-	delete(out, "wkMsg")
+	delete(out, "ownMsg") // (handle)
 	return out
 }
 
 // Every message is taken, and in one place: one taken nowhere is dropped without a word,
-// and of two places the later one never sees it.
+// and of two places the later one never sees it. Those of allMsgs are by their handle (the
+// compiler looks); those of outerMsgs are looked for, once, before it.
 func TestMessagesAreTakenOnce(t *testing.T) {
 	t.Parallel()
-	inside := map[string]string{ // what takes it asks the other for it
-		"resetAskMsg":  "updateReset",
-		"resetDoneMsg": "updateReset",
-	}
-	inCommands := []string{"quietMsg"} // (work.run and markHere take it: it never comes to an Update)
 	got := takers(t)
-	for _, name := range msgTypes(t) {
-		by := slices.DeleteFunc(slices.Clone(got[name]), func(fn string) bool { return fn == inside[name] })
-		if len(by) != 1 && !slices.Contains(inCommands, name) {
+	for _, m := range outerMsgs {
+		name := reflect.TypeOf(m).Name()
+		if _, ok := m.(ownMsg); ok {
+			t.Errorf("%s has a handle: put it in allMsgs", name)
+		}
+		if by := got[name]; len(by) != 1 && name != "quietMsg" { // (work.run and markHere take that one: it never comes to an Update)
 			t.Errorf("%s is taken by %v, want one place", name, by)
 		}
 		delete(got, name)
 	}
 	if len(got) > 0 {
-		t.Errorf("taken, but no message of the package: %v", slices.Sorted(maps.Keys(got)))
+		t.Errorf("taken before their handle: %v", got)
 	}
 }
 

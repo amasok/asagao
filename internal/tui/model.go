@@ -939,88 +939,36 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg), m.followActivity())
 }
 
+// ownMsg is a message of the package: it says itself what the Model does with it, so that it
+// is taken in one place, and one that nothing takes does not compile (allMsgs in the
+// tests). Not those that Update or the Closing take before (outerMsgs there): they wrap
+// another, or are not for the screen.
+type ownMsg interface {
+	handle(m *Model) tea.Cmd
+}
+
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if msg, ok := msg.(ownMsg); ok {
+		return m, msg.handle(m)
+	}
+	// Bubble Tea's.
 	if cmd, ok := m.updateCardFieldsMouse(msg); ok { // (the mouse is on only for it: view.go)
-		return m, cmd
-	}
-	if cmd, ok := m.updateEdit(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateOverview(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateOverviewPane(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateBrief(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateGoals(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateProjects(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateTemplates(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateSearches(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateViews(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateDesk(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateAnchor(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateCopy(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateAsk(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateProposals(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateApprovals(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateWebKeys(msg); ok {
 		return m, cmd
 	}
 	if cmd, ok := m.updateScreen(msg); ok {
 		return m, cmd
 	}
-	if cmd, ok := m.updateLoaded(msg); ok {
-		return m, cmd
-	}
-	if cmd, ok := m.updateSync(msg); ok {
-		return m, cmd
-	}
-	if msg, ok := msg.(tea.KeyPressMsg); ok {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
 		model, cmd := m.handleKey(msg)
 		if follow := m.letGoDetail(); follow != nil {
 			cmd = tea.Batch(cmd, follow)
 		}
 		return model, cmd
-	}
-	if model, cmd, ok := m.updateLazy(msg); ok {
-		return model, cmd
-	}
-	if model, cmd, ok := m.updatePulls(msg); ok {
-		return model, cmd
-	}
-	if cmd, ok := m.updateGitHub(msg); ok {
-		return m, cmd
-	}
-	if model, cmd, ok := m.updateWrite(msg); ok {
-		return model, cmd
-	}
-	if cmd, ok := m.updateWriteWindow(msg); ok {
-		return m, cmd
+	case tea.PasteMsg:
+		if cmd, ok := m.paste(msg); ok {
+			return m, cmd
+		}
 	}
 
 	if m.search.active {
@@ -1031,21 +979,31 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// updateScreen handles what changes how the screen is drawn: its size and colours, the
-// layout, inline images, the calendar's tasks and a status line.
+func (msg inlineLoadedMsg) handle(m *Model) tea.Cmd {
+	m.onInlineLoaded(msg)
+	return nil
+}
+
+func (msg calendarLoadedMsg) handle(m *Model) tea.Cmd {
+	m.onCalendarLoaded(msg)
+	return nil
+}
+
+func (msg layoutLoadedMsg) handle(m *Model) tea.Cmd {
+	m.applyLayout(msg)
+	return m.checkKeysNotice()
+}
+
+func (msg keysUsedMsg) handle(m *Model) tea.Cmd { return m.onKeysUsed(msg) } // (keysnotice.go)
+
+func (msg statusMsg) handle(m *Model) tea.Cmd {
+	m.status = string(msg)
+	return nil
+}
+
+// updateScreen handles what the terminal says of the screen: its size and colours.
 func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
-	case inlineLoadedMsg:
-		m.onInlineLoaded(msg)
-		return nil, true
-	case calendarLoadedMsg:
-		m.onCalendarLoaded(msg)
-		return nil, true
-	case layoutLoadedMsg:
-		m.applyLayout(msg)
-		return m.checkKeysNotice(), true
-	case keysUsedMsg: // (keysnotice.go)
-		return m.onKeysUsed(msg), true
 	case tea.BackgroundColorMsg:
 		if m.deps.Theme == "dark" || m.deps.Theme == "light" {
 			return nil, true // fixed by config
@@ -1067,64 +1025,59 @@ func (m *Model) updateScreen(msg tea.Msg) (tea.Cmd, bool) {
 		m.ensureListVisible()             // (lower or higher: one line or two, fewer or more items)
 		m.tooLow()                        // (a question that can no longer be read is not answered)
 		return m.wantPreview(false), true // (high enough now to split the approvals)
-	case statusMsg:
-		m.status = string(msg)
-		return nil, true
 	}
 	return nil, false
 }
 
-// updateLoaded handles what was read from the cache (the sidebar, the list, the detail)
-// and what was fetched from Asana for the detail.
-func (m *Model) updateLoaded(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case scopesLoadedMsg:
-		cmd := m.onScopesLoaded(msg)
-		if msg.seq == m.scopesSeq && msg.err == nil {
-			m.arrive.scopesRead = true                     // (a place to open that arrives now is looked for at once: arrive.go)
-			cmd = tea.Batch(cmd, m.startOnScopes(msg.seq)) // where to start (start.go)
-		}
-		return cmd, true
-	case tasksLoadedMsg:
-		cmd := m.onTasksLoaded(msg)
-		if msg.seq == m.list.seq {
-			cmd = tea.Batch(cmd, m.startOnTasks(msg.seq))
-		}
-		return cmd, true
-	case startTaskReadMsg:
-		return m.onStartTaskRead(msg), true
-	case taskOrderMsg:
-		return m.onTaskOrder(msg), true
-	case detailLoadedMsg:
-		return m.onDetailLoaded(msg), true
-	case detailLoadSoonMsg:
-		if msg.seq != m.detail.seq || msg.gid != m.detailGID() {
-			return nil, true // the cursor moved on
-		}
-		return m.loadDetail(msg.gid), true
-	case detailDebounceMsg:
-		if msg.gid != m.detailGID() || !m.needsDetailFetch() {
-			return nil, true
-		}
-		return m.fetchDetails(msg.gid), true
-	case remoteSearchMsg:
-		return m.remoteSearchDone(msg), true
-	case detailFetchedMsg:
-		return m.onDetailFetched(msg), true
+// What was read from the cache (the sidebar, the list, the detail) and what was fetched
+// from Asana for the detail.
+
+func (msg scopesLoadedMsg) handle(m *Model) tea.Cmd {
+	cmd := m.onScopesLoaded(msg)
+	if msg.seq == m.scopesSeq && msg.err == nil {
+		m.arrive.scopesRead = true                     // (a place to open that arrives now is looked for at once: arrive.go)
+		cmd = tea.Batch(cmd, m.startOnScopes(msg.seq)) // where to start (start.go)
 	}
-	return nil, false
+	return cmd
 }
 
-// updateSync handles a sync's end and its timer.
-func (m *Model) updateSync(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case syncDoneMsg:
-		return m.onSyncDone(msg), true
-	case syncTickMsg:
-		return m.startSync(), true
+func (msg tasksLoadedMsg) handle(m *Model) tea.Cmd {
+	cmd := m.onTasksLoaded(msg)
+	if msg.seq == m.list.seq {
+		cmd = tea.Batch(cmd, m.startOnTasks(msg.seq))
 	}
-	return nil, false
+	return cmd
 }
+
+func (msg startTaskReadMsg) handle(m *Model) tea.Cmd { return m.onStartTaskRead(msg) }
+
+func (msg taskOrderMsg) handle(m *Model) tea.Cmd { return m.onTaskOrder(msg) }
+
+func (msg detailLoadedMsg) handle(m *Model) tea.Cmd { return m.onDetailLoaded(msg) }
+
+func (msg detailLoadSoonMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.detail.seq || msg.gid != m.detailGID() {
+		return nil // the cursor moved on
+	}
+	return m.loadDetail(msg.gid)
+}
+
+func (msg detailDebounceMsg) handle(m *Model) tea.Cmd {
+	if msg.gid != m.detailGID() || !m.needsDetailFetch() {
+		return nil
+	}
+	return m.fetchDetails(msg.gid)
+}
+
+func (msg remoteSearchMsg) handle(m *Model) tea.Cmd { return m.remoteSearchDone(msg) }
+
+func (msg detailFetchedMsg) handle(m *Model) tea.Cmd { return m.onDetailFetched(msg) }
+
+// A sync's end and its timer.
+
+func (msg syncDoneMsg) handle(m *Model) tea.Cmd { return m.onSyncDone(msg) }
+
+func (syncTickMsg) handle(m *Model) tea.Cmd { return m.startSync() }
 
 func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 	if msg.seq != m.scopesSeq { // a newer read was started meanwhile

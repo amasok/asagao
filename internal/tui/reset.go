@@ -60,39 +60,37 @@ func (m *Model) reset(upTo int64) tea.Cmd {
 	}
 }
 
-func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case resetAskMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showResetConfirm(msg.unsent, msg.newest, msg.desk)
-		}
-		return nil, true
-	case resetDoneMsg:
-		switch {
-		case errors.Is(msg.err, readmodel.ErrUnsentChanges):
-			m.status = tResetGrew.In(m.lang)
-			return m.startReset(), true
-		case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
-			m.status = tResetBusy.In(m.lang)
-			return nil, true
-		case msg.err != nil:
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.status = tResetDone.In(m.lang)
-		if msg.res.BackupPath != "" {
-			m.status += tResetBackup.N(m.lang, msg.res.Unsent, msg.res.Unsent, msg.res.BackupPath)
-		}
-		// Show the empty store; tasks are loaded again when the sync (as the logged-in
-		// account) is done. Loading them now would only report that no account is set yet.
-		m.syncState.err, m.outboxView.ops, m.outboxView.discards, m.outboxView.cursor, m.scopeCursor = nil, nil, nil, 0, 0
-		m.list.rows, m.list.all, m.detail.task, m.list.seq = nil, nil, nil, m.list.seq+1
-		m.list.saved = nil
-		return tea.Batch(m.loadScopes(), m.loadOutbox(), m.requestSync()), true
+func (msg resetAskMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showResetConfirm(msg.unsent, msg.newest, msg.desk)
 	}
-	return nil, false
+	return nil
+}
+
+func (msg resetDoneMsg) handle(m *Model) tea.Cmd {
+	switch {
+	case errors.Is(msg.err, readmodel.ErrUnsentChanges):
+		m.status = tResetGrew.In(m.lang)
+		return m.startReset()
+	case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
+		m.status = tResetBusy.In(m.lang)
+		return nil
+	case msg.err != nil:
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.status = tResetDone.In(m.lang)
+	if msg.res.BackupPath != "" {
+		m.status += tResetBackup.N(m.lang, msg.res.Unsent, msg.res.Unsent, msg.res.BackupPath)
+	}
+	// Show the empty store; tasks are loaded again when the sync (as the logged-in
+	// account) is done. Loading them now would only report that no account is set yet.
+	m.syncState.err, m.outboxView.ops, m.outboxView.discards, m.outboxView.cursor, m.scopeCursor = nil, nil, nil, 0, 0
+	m.list.rows, m.list.all, m.detail.task, m.list.seq = nil, nil, nil, m.list.seq+1
+	m.list.saved = nil
+	return tea.Batch(m.loadScopes(), m.loadOutbox(), m.requestSync())
 }
 
 // accountChangedStatus explains a sync stopped by sync.ErrAccountChanged.

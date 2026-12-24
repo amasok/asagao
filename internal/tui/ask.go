@@ -537,54 +537,54 @@ func (m *Model) stopAgent(wait time.Duration) {
 	}
 }
 
-func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case askTickMsg:
-		if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
-			return nil, true
-		}
-		if st := m.requestState(); st != "" && !st.Open() { // (nothing moves any more)
-			return nil, true
-		}
-		return m.askTick(msg.seq), true
-	case askDoneMsg:
-		if m.asks != nil {
-			delete(m.asks.cancels, msg.seq) // (it has returned)
-		}
-		if msg.seq != m.askView.seq || m.askView.phase != askWaiting || m.askView.waitsForRequest() {
-			return nil, true // stopped (Esc), or an older question
-		}
-		if errors.Is(msg.err, agentwatch.ErrAnsweredBefore) {
-			return m.requestNotMade(msg.err), true
-		}
-		m.askDone(msg)
-		if !m.showing(overlayAsk) && m.overlay == overlayNone {
-			m.openOverlay(overlayAsk)
-		}
-		return nil, true
-	case agentsReadMsg:
-		return m.onAgents(msg), true
-	case requestMadeMsg:
-		return m.onRequestMade(msg), true
-	case askPlacedMsg:
-		if msg.seq != m.askView.seq || m.askView.phase != askAnswered {
-			return nil, true
-		}
-		m.askView.placing = false
-		if msg.err != nil {
-			m.sayErr(tAskPlaceError.F(m.lang, errText(m.lang, msg.err)), msg.err) // (the answer stays on its screen)
-			return nil, true
-		}
-		name := m.askView.target.taskName
-		m.closeAsk()
-		m.status = tAskPlaced.In(m.lang)
-		if msg.asanaGID {
-			return m.openAnchor(msg.gid, name), true
-		}
-		m.list.selectAfter = msg.gid // (the list may have been sorted again meanwhile)
-		return m.reloadShown(), true
+func (msg askTickMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.askView.seq || m.askView.phase != askWaiting {
+		return nil
 	}
-	return nil, false
+	if st := m.requestState(); st != "" && !st.Open() { // (nothing moves any more)
+		return nil
+	}
+	return m.askTick(msg.seq)
+}
+
+func (msg askDoneMsg) handle(m *Model) tea.Cmd {
+	if m.asks != nil {
+		delete(m.asks.cancels, msg.seq) // (it has returned)
+	}
+	if msg.seq != m.askView.seq || m.askView.phase != askWaiting || m.askView.waitsForRequest() {
+		return nil // stopped (Esc), or an older question
+	}
+	if errors.Is(msg.err, agentwatch.ErrAnsweredBefore) {
+		return m.requestNotMade(msg.err)
+	}
+	m.askDone(msg)
+	if !m.showing(overlayAsk) && m.overlay == overlayNone {
+		m.openOverlay(overlayAsk)
+	}
+	return nil
+}
+
+func (msg agentsReadMsg) handle(m *Model) tea.Cmd { return m.onAgents(msg) }
+
+func (msg requestMadeMsg) handle(m *Model) tea.Cmd { return m.onRequestMade(msg) }
+
+func (msg askPlacedMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.askView.seq || m.askView.phase != askAnswered {
+		return nil
+	}
+	m.askView.placing = false
+	if msg.err != nil {
+		m.sayErr(tAskPlaceError.F(m.lang, errText(m.lang, msg.err)), msg.err) // (the answer stays on its screen)
+		return nil
+	}
+	name := m.askView.target.taskName
+	m.closeAsk()
+	m.status = tAskPlaced.In(m.lang)
+	if msg.asanaGID {
+		return m.openAnchor(msg.gid, name)
+	}
+	m.list.selectAfter = msg.gid // (the list may have been sorted again meanwhile)
+	return m.reloadShown()
 }
 
 // askDone shows the result of the question asked: the conversation kept, the turn open

@@ -491,17 +491,13 @@ func (m *Model) pickAssigneeFilter(p *picker, item pickerItem) tea.Cmd {
 	return m.loadTasks()
 }
 
-// updateNarrow handles the messages of this file.
-func (m *Model) updateNarrow(msg tea.Msg) (tea.Cmd, bool) {
-	if msg, ok := msg.(assigneeFilterMsg); ok {
-		if msg.err != nil {
-			m.status = tAssigneeFilterError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showAssigneeFilterPicker(msg)
-		}
-		return nil, true
+func (msg assigneeFilterMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tAssigneeFilterError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showAssigneeFilterPicker(msg)
 	}
-	return nil, false
+	return nil
 }
 
 // clearNarrowing takes off every narrowing by tag, field and assignee.

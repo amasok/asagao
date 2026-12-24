@@ -186,35 +186,34 @@ func (m *Model) askDeleteTask(t readmodel.TaskSummary, plan readmodel.DeletePlan
 		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTask(t.GID) }})
 }
 
-// updateTaskOps handles the messages of this file.
-func (m *Model) updateTaskOps(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case deletePlanMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.askDeleteTask(msg.task, msg.plan, nil)
-		return nil, true
-	case taskDeletedMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.status = msg.status
-		// the task is hidden now: back to the list
-		m.detail.stack, m.detail.pinned, m.zoom = nil, false, false
-		if m.focus == paneDetail {
-			m.focus = paneList
-		}
-		return m.afterWrite(), true
-	case parentCandidatesMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showParentCandidates(msg)
-		return nil, true
+func (msg deletePlanMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	m.askDeleteTask(msg.task, msg.plan, nil)
+	return nil
+}
+
+func (msg taskDeletedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.status = msg.status
+	// the task is hidden now: back to the list
+	m.detail.stack, m.detail.pinned, m.zoom = nil, false, false
+	if m.focus == paneDetail {
+		m.focus = paneList
+	}
+	return m.afterWrite()
+}
+
+func (msg parentCandidatesMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.showParentCandidates(msg)
+	return nil
 }

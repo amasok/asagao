@@ -724,21 +724,16 @@ func (m *Model) cardFieldsMove(p *picker, from, to int) tea.Cmd {
 	return cmd
 }
 
-// updateCardFields handles the messages of this file.
-func (m *Model) updateCardFields(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case cardFieldsMsg:
-		if msg.err != nil {
-			m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showCardFields(msg)
-		}
-		return nil, true
-	case cardFieldsSavedMsg:
-		return m.onCardFieldsSaved(msg), true
+func (msg cardFieldsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showCardFields(msg)
 	}
-	return nil, false
+	return nil
 }
+
+func (msg cardFieldsSavedMsg) handle(m *Model) tea.Cmd { return m.onCardFieldsSaved(msg) }
 
 // pickerArea is where renderPicker drew the chooser's lines on the screen: rows[k] is the
 // item on the screen's row top+k (-1: not an item), between the columns left and right.

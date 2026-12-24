@@ -241,48 +241,50 @@ func fieldMessage(l i18n.Lang, err error) error {
 	return err
 }
 
-func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case overviewLoadedMsg:
-		if msg.project != m.currentProject() {
-			return nil, true
-		}
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		m.overviewView.data = msg.overview
-		return nil, true
-	case projectEditReadyMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return projectEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, err: err}
-		}), true
-	case projectEditDoneMsg:
-		return m.applyProjectEdit(msg), true
-	case projectEditedMsg:
-		if msg.err != nil {
-			m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
-			return nil, true
-		}
-		m.status = msg.status
-		return tea.Batch(m.afterWrite(), m.loadOverview(msg.project)), true
-	case teamChoiceMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		items := make([]pickerItem, 0, len(msg.teams))
-		for _, t := range msg.teams {
-			items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
-		}
-		m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items}
-		return nil, true
+func (msg overviewLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.project != m.currentProject() {
+		return nil
 	}
-	return nil, false
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	m.overviewView.data = msg.overview
+	return nil
+}
+
+func (msg projectEditReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return projectEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, err: err}
+	})
+}
+
+func (msg projectEditDoneMsg) handle(m *Model) tea.Cmd { return m.applyProjectEdit(msg) }
+
+func (msg projectEditedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
+		return nil
+	}
+	m.status = msg.status
+	return tea.Batch(m.afterWrite(), m.loadOverview(msg.project))
+}
+
+func (msg teamChoiceMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	items := make([]pickerItem, 0, len(msg.teams))
+	for _, t := range msg.teams {
+		items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
+	}
+	m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items}
+	return nil
 }
 
 // --- the team of a new project ---

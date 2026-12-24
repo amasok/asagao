@@ -113,97 +113,93 @@ type (
 	}
 )
 
-// onApvEditMsg handles the messages of changing an approval.
-func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
-	l := m.lang
-	switch msg := msg.(type) {
-	case apvExcludeMsg:
-		v := m.apv.screen
-		if v == nil || v.id != msg.id {
-			return nil
-		}
-		v.ended(apvWriting)
-		rng := msg.rng
-		switch {
-		case stale(msg.err): // decided, gone or changed meanwhile: read it again
-			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
-			m.sayNoting(tApvError.F(l, errText(l, msg.err)))
-			return cmd
-		case msg.err != nil:
-			m.status = tApvError.F(l, errText(l, msg.err))
-		case len(rng.Outside) > 0:
-			m.status = tApvExcludeOutside.In(l) + " " + strings.Join(m.outsideLines(rng.Outside), ", ")
-		case len(rng.MaybeSent) > 0:
-			m.status = errText(l, &approval.MaybeSentError{Seq: rng.MaybeSent[0]})
-		default: // (in a window over the table)
-			m.askExclude(v, rng)
-		}
+func (msg apvExcludeMsg) handle(m *Model) tea.Cmd {
+	l, v := m.lang, m.apv.screen
+	if v == nil || v.id != msg.id {
 		return nil
-	case apvChangedMsg:
-		v := m.apv.screen
-		if v != nil && v.id == msg.id {
-			v.ended(apvWriting)
-		}
-		switch {
-		case stale(msg.err): // decided (on the web, …), gone or changed meanwhile: nothing was written
-			m.forgetPreview(msg.id)
-			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
-			if msg.left != "" { // (its screen may have been closed)
-				m.apv.screen.leftAt = msg.left
-			}
-			m.sayNoting(tApvError.F(l, errText(l, msg.err)))
-			return cmd
-		case msg.err != nil:
-			var re *approval.ReselectError
-			if v != nil && v.edit != nil && errors.As(msg.err, &re) { // marked on the draft, kept
-				v.edit.reselect = re.Fields
-			}
-			m.status = tApvError.F(l, errText(l, msg.err))
-			if msg.left != "" && (v == nil || v.id != msg.id || v.edit == nil) { // (no draft of it any more)
-				m.sayLeft(m.status + " " + tEditKept.F(l, msg.left))
-			}
-			return nil
-		case msg.changed:
-			m.forgetPreview(msg.id)
-			cmd := m.openApproval(msg.id)
-			if msg.left != "" {
-				m.apv.screen.leftAt = msg.left
-			}
-			m.sayNoting(tApvChangedSince.In(l))
-			return cmd
-		}
-		if msg.left != "" { // saved
-			_ = os.Remove(msg.left)
-			if v != nil && v.edit != nil && v.edit.left == msg.left {
-				v.edit.left = ""
-			}
-		}
-		m.forgetPreview(msg.id)
-		cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals(), m.reloadShown())
-		if v != nil && (msg.added > 0 || msg.restored > 0) {
-			v.edit = nil
-		}
-		switch {
-		case msg.excluded > 0:
-			m.status = tApvExcluded.N(l, msg.excluded, msg.excluded)
-		case msg.restored > 0:
-			m.status = tApvRestored.N(l, msg.restored, msg.restored)
-		case msg.added > 0:
-			m.status = tApvRowAdded.N(l, msg.added, msg.added)
-		case v != nil && v.edit == nil && !msg.dropped:
-			m.status = tApvEditNone.In(l)
-		default:
-			m.status = tApvEditSaved.In(l)
-		}
-		m.sayNoting(m.status) // (a draft not saved, of another change)
+	}
+	v.ended(apvWriting)
+	rng := msg.rng
+	switch {
+	case stale(msg.err): // decided, gone or changed meanwhile: read it again
+		cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
+		m.sayNoting(tApvError.F(l, errText(l, msg.err)))
 		return cmd
-	case apvEditorDoneMsg:
-		return m.onApvEditorDone(msg)
-	case apvOptionsMsg:
-		return m.onApvOptions(msg)
+	case msg.err != nil:
+		m.status = tApvError.F(l, errText(l, msg.err))
+	case len(rng.Outside) > 0:
+		m.status = tApvExcludeOutside.In(l) + " " + strings.Join(m.outsideLines(rng.Outside), ", ")
+	case len(rng.MaybeSent) > 0:
+		m.status = errText(l, &approval.MaybeSentError{Seq: rng.MaybeSent[0]})
+	default: // (in a window over the table)
+		m.askExclude(v, rng)
 	}
 	return nil
 }
+
+func (msg apvChangedMsg) handle(m *Model) tea.Cmd {
+	l, v := m.lang, m.apv.screen
+	if v != nil && v.id == msg.id {
+		v.ended(apvWriting)
+	}
+	switch {
+	case stale(msg.err): // decided (on the web, …), gone or changed meanwhile: nothing was written
+		m.forgetPreview(msg.id)
+		cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
+		if msg.left != "" { // (its screen may have been closed)
+			m.apv.screen.leftAt = msg.left
+		}
+		m.sayNoting(tApvError.F(l, errText(l, msg.err)))
+		return cmd
+	case msg.err != nil:
+		var re *approval.ReselectError
+		if v != nil && v.edit != nil && errors.As(msg.err, &re) { // marked on the draft, kept
+			v.edit.reselect = re.Fields
+		}
+		m.status = tApvError.F(l, errText(l, msg.err))
+		if msg.left != "" && (v == nil || v.id != msg.id || v.edit == nil) { // (no draft of it any more)
+			m.sayLeft(m.status + " " + tEditKept.F(l, msg.left))
+		}
+		return nil
+	case msg.changed:
+		m.forgetPreview(msg.id)
+		cmd := m.openApproval(msg.id)
+		if msg.left != "" {
+			m.apv.screen.leftAt = msg.left
+		}
+		m.sayNoting(tApvChangedSince.In(l))
+		return cmd
+	}
+	if msg.left != "" { // saved
+		_ = os.Remove(msg.left)
+		if v != nil && v.edit != nil && v.edit.left == msg.left {
+			v.edit.left = ""
+		}
+	}
+	m.forgetPreview(msg.id)
+	cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals(), m.reloadShown())
+	if v != nil && (msg.added > 0 || msg.restored > 0) {
+		v.edit = nil
+	}
+	switch {
+	case msg.excluded > 0:
+		m.status = tApvExcluded.N(l, msg.excluded, msg.excluded)
+	case msg.restored > 0:
+		m.status = tApvRestored.N(l, msg.restored, msg.restored)
+	case msg.added > 0:
+		m.status = tApvRowAdded.N(l, msg.added, msg.added)
+	case v != nil && v.edit == nil && !msg.dropped:
+		m.status = tApvEditNone.In(l)
+	default:
+		m.status = tApvEditSaved.In(l)
+	}
+	m.sayNoting(m.status) // (a draft not saved, of another change)
+	return cmd
+}
+
+func (msg apvEditorDoneMsg) handle(m *Model) tea.Cmd { return m.onApvEditorDone(msg) }
+
+func (msg apvOptionsMsg) handle(m *Model) tea.Cmd { return m.onApvOptions(msg) }
 
 // stale reports whether err says the approval is no longer what was shown (decided,
 // gone, an entry missing): the screen is read again, the draft dropped.

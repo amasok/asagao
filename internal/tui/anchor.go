@@ -903,29 +903,31 @@ func (m *Model) editAnchorComment(g string, c *readmodel.DeskCommentRow) tea.Cmd
 	}
 }
 
-func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case anchorLoadedMsg:
-		m.applyAnchor(msg)
-		return nil, true
-	case anchorEditReadyMsg:
-		if msg.err != nil {
-			m.status = tAnchorEditFailed.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, send: msg.send, err: err}
-		}), true
-	case anchorEditDoneMsg:
-		return m.applyAnchorEdit(msg), true
-	case commentSendAskMsg:
-		m.showCommentSend(msg)
-		return nil, true
-	case anchorDeleteAskMsg:
-		m.showAnchorDeleteAll(msg)
-		return nil, true
+func (msg anchorLoadedMsg) handle(m *Model) tea.Cmd {
+	m.applyAnchor(msg)
+	return nil
+}
+
+func (msg anchorEditReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tAnchorEditFailed.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, send: msg.send, err: err}
+	})
+}
+
+func (msg anchorEditDoneMsg) handle(m *Model) tea.Cmd { return m.applyAnchorEdit(msg) }
+
+func (msg commentSendAskMsg) handle(m *Model) tea.Cmd {
+	m.showCommentSend(msg)
+	return nil
+}
+
+func (msg anchorDeleteAskMsg) handle(m *Model) tea.Cmd {
+	m.showAnchorDeleteAll(msg)
+	return nil
 }
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {

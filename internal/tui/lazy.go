@@ -72,50 +72,48 @@ func (m *Model) openProject(gid string, completed bool) tea.Cmd {
 	})
 }
 
-func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case projectOpenTickMsg:
-		sc := m.currentScope()
-		if sc.kind != scopeProject || sc.project != msg.gid || sc.fetched || m.opening == msg.gid {
-			return m, nil, true
-		}
-		return m, m.openProject(msg.gid, false), true
-
-	case projectOpenedMsg:
-		if m.opening == msg.gid {
-			m.opening = ""
-		}
-		switch {
-		case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
-			// Another asagao is syncing: the project is recorded, a sync soon fetches it.
-			// (where to start waits for that sync: startOnSync)
-			return m, m.retrySyncAfter(busyRetryMin), true
-		case msg.err != nil:
-			m.status = tProjectFetchFailed.F(m.lang, errText(m.lang, msg.err))
-			return m, m.startOnOpened(msg), true
-		}
-		// where to start: the task is looked for in the list read after the fetch (start.go)
-		cmds := []tea.Cmd{m.startOnOpened(msg), m.loadScopes(), m.loadTasks()}
-		if msg.res.State == readmodel.TasksOpen && !msg.completed && m.asana() != nil {
-			cmds = append(cmds, m.openProject(msg.gid, true)) // the incomplete ones are shown first
-		}
-		return m, tea.Batch(cmds...), true
-
-	case completedFetchedMsg:
-		m.syncState.running = false
-		if msg.err != nil && !readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy) {
-			m.syncState.err = msg.err // the next sync fetches them
-		} else if s := format.SkippedProjects(m.lang, msg.res.Skipped); s != "" && msg.err == nil {
-			m.status = s // the other projects' completed tasks were fetched (#222)
-		}
-		cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}
-		if m.syncState.again {
-			m.syncState.again = false
-			cmds = append(cmds, m.startSync())
-		}
-		return m, tea.Batch(cmds...), true
+func (msg projectOpenTickMsg) handle(m *Model) tea.Cmd {
+	sc := m.currentScope()
+	if sc.kind != scopeProject || sc.project != msg.gid || sc.fetched || m.opening == msg.gid {
+		return nil
 	}
-	return m, nil, false
+	return m.openProject(msg.gid, false)
+}
+
+func (msg projectOpenedMsg) handle(m *Model) tea.Cmd {
+	if m.opening == msg.gid {
+		m.opening = ""
+	}
+	switch {
+	case readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy):
+		// Another asagao is syncing: the project is recorded, a sync soon fetches it.
+		// (where to start waits for that sync: startOnSync)
+		return m.retrySyncAfter(busyRetryMin)
+	case msg.err != nil:
+		m.status = tProjectFetchFailed.F(m.lang, errText(m.lang, msg.err))
+		return m.startOnOpened(msg)
+	}
+	// where to start: the task is looked for in the list read after the fetch (start.go)
+	cmds := []tea.Cmd{m.startOnOpened(msg), m.loadScopes(), m.loadTasks()}
+	if msg.res.State == readmodel.TasksOpen && !msg.completed && m.asana() != nil {
+		cmds = append(cmds, m.openProject(msg.gid, true)) // the incomplete ones are shown first
+	}
+	return tea.Batch(cmds...)
+}
+
+func (msg completedFetchedMsg) handle(m *Model) tea.Cmd {
+	m.syncState.running = false
+	if msg.err != nil && !readmodel.IsErrorIn(msg.err, readmodel.ErrPushBusy) {
+		m.syncState.err = msg.err // the next sync fetches them
+	} else if s := format.SkippedProjects(m.lang, msg.res.Skipped); s != "" && msg.err == nil {
+		m.status = s // the other projects' completed tasks were fetched (#222)
+	}
+	cmds := []tea.Cmd{m.loadScopes(), m.loadTasks()}
+	if m.syncState.again {
+		m.syncState.again = false
+		cmds = append(cmds, m.startSync())
+	}
+	return tea.Batch(cmds...)
 }
 
 // fetchCompleted fetches the completed tasks a sync left for later (Result.CompletedPending),

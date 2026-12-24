@@ -145,22 +145,19 @@ type projectFieldSetMsg struct {
 	reload projectFieldsMsg
 }
 
-// updateProjectFields handles the messages of this file.
-func (m *Model) updateProjectFields(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case projectFieldsMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showProjectFields(msg)
-		return nil, true
-	case projectFieldSetMsg:
-		m.status = msg.status
-		if m.picker.sameChooser(fieldsOf(msg.reload.project)) && msg.reload.err == nil {
-			m.showProjectFields(msg.reload)
-		}
-		return m.afterWrite(), true
+func (msg projectFieldsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	m.showProjectFields(msg)
+	return nil
+}
+
+func (msg projectFieldSetMsg) handle(m *Model) tea.Cmd {
+	m.status = msg.status
+	if m.picker.sameChooser(fieldsOf(msg.reload.project)) && msg.reload.err == nil {
+		m.showProjectFields(msg.reload)
+	}
+	return m.afterWrite()
 }

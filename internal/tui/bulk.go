@@ -756,16 +756,13 @@ func sectionIn(t readmodel.TaskSummary, project string) string {
 	return ""
 }
 
-func (m *Model) updateBulk(msg tea.Msg) (tea.Cmd, bool) {
-	if msg, ok := msg.(bulkUsersMsg); ok {
-		if msg.err != nil {
-			m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showBulkAssignee(msg)
-		}
-		return nil, true
+func (msg bulkUsersMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showBulkAssignee(msg)
 	}
-	return nil, false
+	return nil
 }
 
 // markGutter is the mark shown before a task in the list while some tasks are marked.

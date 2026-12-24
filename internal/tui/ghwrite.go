@@ -510,39 +510,36 @@ func (m *Model) noteGitHubPush(res *readmodel.PushResult) {
 	}
 }
 
-// updateGitHubWrite handles the messages of this file.
-func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case githubFieldsMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showGitHubFields(msg)
-		}
-		return nil, true
-	case githubFieldsQueuedMsg:
-		if msg.err != nil {
-			m.sayErr(tWriteError.F(m.lang, oneline.String(errText(m.lang, msg.err))), msg.err)
-			return nil, true
-		}
-		m.unmark(msg.items)
-		if msg.queued == 0 {
-			m.status = msg.said
-			return m.reloadShown(), true
-		}
-		note := tGitHubSending.In(m.lang)
-		if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
-			note = tGitHubSendLater.In(m.lang)
-		}
-		m.status = msg.said + " (" + note + ")"
-		return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said)), true
-	case githubPushedMsg:
-		return m.githubPushed(msg), true
-	case githubPushAgainMsg:
-		return m.startGitHubPush(msg.said), true
+func (msg githubFieldsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showGitHubFields(msg)
 	}
-	return nil, false
+	return nil
 }
+
+func (msg githubFieldsQueuedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.sayErr(tWriteError.F(m.lang, oneline.String(errText(m.lang, msg.err))), msg.err)
+		return nil
+	}
+	m.unmark(msg.items)
+	if msg.queued == 0 {
+		m.status = msg.said
+		return m.reloadShown()
+	}
+	note := tGitHubSending.In(m.lang)
+	if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
+		note = tGitHubSendLater.In(m.lang)
+	}
+	m.status = msg.said + " (" + note + ")"
+	return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said))
+}
+
+func (msg githubPushedMsg) handle(m *Model) tea.Cmd { return m.githubPushed(msg) }
+
+func (msg githubPushAgainMsg) handle(m *Model) tea.Cmd { return m.startGitHubPush(msg.said) }
 
 // githubPushed takes a send's report. What it left is sent again: a change queued while it
 // ran at once, the changes another asagao was sending or that came after this send read the

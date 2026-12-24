@@ -300,7 +300,6 @@ var readersForHere = map[string]string{
 	"loadAssigneeFilter":        "openAssigneeFilterPicker asks",
 	"fetchTaskTemplates":        "startTaskFromTemplate asks",
 	"fetchProjectTemplates":     "startProjectFromTemplate asks",
-	"reset":                     "asks again (startReset) when more changed meanwhile",
 	"loadTimeEntries":           "the cached ones are asked for; those fetched only for the chooser still open",
 }
 
@@ -308,10 +307,15 @@ var readersForHere = map[string]string{
 func TestChoosersAreAskedForHere(t *testing.T) {
 	t.Parallel()
 	set, files := tuiFiles(t)
-	fns := map[string]*ast.FuncDecl{}
+	fns, handles := map[string]*ast.FuncDecl{}, map[string]*ast.FuncDecl{} // (handles: by the message)
 	for _, f := range files {
 		for _, d := range f.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+			fd, ok := d.(*ast.FuncDecl)
+			switch {
+			case !ok || fd.Body == nil:
+			case fd.Name.Name == "handle":
+				handles[fd.Recv.List[0].Type.(*ast.Ident).Name] = fd
+			default:
 				fns[fd.Name.Name] = fd
 			}
 		}
@@ -337,7 +341,7 @@ func TestChoosersAreAskedForHere(t *testing.T) {
 					found = true
 				}
 			case *ast.CallExpr:
-				if name := calls(n); fns[name] != nil && !seen[name] && !strings.EqualFold(name, "update") {
+				if name := calls(n); fns[name] != nil && !seen[name] && !strings.EqualFold(name, "update") { // (nor handle, not in fns: another message, looked at by itself)
 					seen[name] = true
 					found = found || opens(fns[name].Body, seen)
 				}
@@ -353,25 +357,10 @@ func TestChoosersAreAskedForHere(t *testing.T) {
 		return ""
 	}
 	openers := map[string]bool{}
-	for fn, fd := range fns {
-		if !strings.HasPrefix(fn, "update") {
-			continue
+	for msg, handle := range handles {
+		if opens(handle.Body, map[string]bool{}) {
+			openers[msg] = true
 		}
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.CaseClause:
-				for _, e := range n.List {
-					if msg := name(e); msg != "" && slices.ContainsFunc(n.Body, func(s ast.Stmt) bool { return opens(s, map[string]bool{}) }) {
-						openers[msg] = true
-					}
-				}
-			case *ast.TypeAssertExpr:
-				if msg := name(n.Type); n.Type != nil && msg != "" && opens(fd.Body, map[string]bool{}) {
-					openers[msg] = true
-				}
-			}
-			return true
-		})
 	}
 	if len(openers) < 30 {
 		t.Fatalf("only %d messages open a chooser: %v", len(openers), openers)

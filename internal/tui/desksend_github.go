@@ -198,35 +198,34 @@ func (m *Model) deskGitHubSend(c deskChoice) tea.Cmd {
 	}
 }
 
-// updateDeskGitHub handles the messages of this file.
-func (m *Model) updateDeskGitHub(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case deskGitHubChoicesMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		return m.showGitHubForm(msg.c.onGitHub(func(gh *deskGitHubChoice) {
-			gh.statuses, gh.repos = msg.choices.Statuses, msg.choices.Repos
-		})), true
-	case deskGitHubPreviewMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showGitHubConfirm(msg.c, msg.preview)
-		return nil, true
-	case deskGitHubSentMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		note := tDeskGitHubNow.In(m.lang)
-		if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
-			note = tDeskGitHubNextSync.In(m.lang)
-		}
-		m.status = msg.said + " (" + note + ")"
-		return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said)), true
+func (msg deskGitHubChoicesMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	return m.showGitHubForm(msg.c.onGitHub(func(gh *deskGitHubChoice) {
+		gh.statuses, gh.repos = msg.choices.Statuses, msg.choices.Repos
+	}))
+}
+
+func (msg deskGitHubPreviewMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.showGitHubConfirm(msg.c, msg.preview)
+	return nil
+}
+
+func (msg deskGitHubSentMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	note := tDeskGitHubNow.In(m.lang)
+	if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
+		note = tDeskGitHubNextSync.In(m.lang)
+	}
+	m.status = msg.said + " (" + note + ")"
+	return tea.Batch(m.reloadShown(), m.pushGitHub(msg.said))
 }

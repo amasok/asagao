@@ -182,37 +182,38 @@ func loadOverviewData(ctx context.Context, l i18n.Lang, st *app.UseCases, sc sco
 	return d, nil
 }
 
-// updateOverviewPane takes what the overview shown waits for.
-func (m *Model) updateOverviewPane(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case overviewReadMsg:
-		if msg.seq != m.ov.seq || msg.read <= m.ov.shown {
-			return nil, true
-		}
-		m.ov.shown = msg.read
-		if msg.err != nil {
-			m.ov.why = errText(m.lang, msg.err)
-			return nil, true
-		}
-		m.ov.data = msg.data
-		m.overviewView.data = &msg.data.o // (what the brief's delete asks about)
-		return nil, true
-	case overviewRestedMsg:
-		if msg.seq != m.ov.seq || m.ov.project == "" {
-			return nil, true
-		}
-		return m.askOverview(), true
-	case overviewAskedMsg:
-		if msg.seq != m.ov.seq || m.ov.project == "" {
-			return nil, true
-		}
-		m.ov.why = ""
-		if msg.err != nil {
-			m.ov.why = tProjectCachedPart.F(m.lang, errText(m.lang, msg.err))
-		}
-		return m.readOverview(), true
+// What the overview shown waits for.
+
+func (msg overviewReadMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.ov.seq || msg.read <= m.ov.shown {
+		return nil
 	}
-	return nil, false
+	m.ov.shown = msg.read
+	if msg.err != nil {
+		m.ov.why = errText(m.lang, msg.err)
+		return nil
+	}
+	m.ov.data = msg.data
+	m.overviewView.data = &msg.data.o // (what the brief's delete asks about)
+	return nil
+}
+
+func (msg overviewRestedMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.ov.seq || m.ov.project == "" {
+		return nil
+	}
+	return m.askOverview()
+}
+
+func (msg overviewAskedMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.ov.seq || m.ov.project == "" {
+		return nil
+	}
+	m.ov.why = ""
+	if msg.err != nil {
+		m.ov.why = tProjectCachedPart.F(m.lang, errText(m.lang, msg.err))
+	}
+	return m.readOverview()
 }
 
 // askOverview asks Asana for the project the cursor rests on: its latest status, counts and
