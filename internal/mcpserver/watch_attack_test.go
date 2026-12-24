@@ -177,6 +177,12 @@ func TestAttackStopWatchingWithWaits(t *testing.T) {
 		cancel()
 		wg.Wait()
 		s.StopWatching()
+		// (CallTool returns when it is cancelled, before the server's side of it has ended)
+		poll.Until(t, "the cancelled calls ended", func() bool {
+			s.watch.mu.Lock()
+			defer s.watch.mu.Unlock()
+			return len(s.watch.waits) == 0
+		})
 		// a call that came after the end records nothing
 		mustCall(t, cs, "wait_for_activity", map[string]any{"wait_sec": 1, "cursor": "l99.a0"}, nil)
 		s.watch.mu.Lock()
