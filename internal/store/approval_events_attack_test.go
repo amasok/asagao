@@ -316,6 +316,7 @@ func TestAttackAsanaChangesOfSubtask(t *testing.T) {
 	must(t, s.UpdateTaskLocal(ctx, "s2", map[string]any{"resource_subtype": "milestone", "name": "N"}, chNew))
 	ops, err := s.ListOps(ctx)
 	must(t, err)
+	beginSend(t, s, ops[0].ID)
 	_, _, err = s.WithdrawMilestone(ctx, ops[0].ID, "r", chNew)
 	must(t, err)
 	// removed

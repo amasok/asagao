@@ -438,7 +438,7 @@ func TestAttackWithdrawCustomTypeVariants(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
 			s := newTestStore(t)
-			id := insertRawOp(t, s, OpUpdateTask, "t1", c.payload, c.base)
+			id := insertSendingOp(t, s, OpUpdateTask, "t1", c.payload, c.base)
 			rest, d, err := s.WithdrawCustomType(ctx, id, "no", false, testNow)
 			must(t, err)
 			if (rest != nil) != c.wantRest {

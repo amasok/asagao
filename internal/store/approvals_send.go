@@ -400,13 +400,13 @@ func (s *Store) FailApproval(ctx context.Context, id, reason string) error {
 }
 
 // finishSentTx is the end of entry id once Asana has it: removed, but kept as sent when
-// it is an approval's (until the approval is done, SettleApprovals).
+// it is an approval's (until the approval is done, SettleApprovals). Whatever state it is
+// in: the other place has it, even when its approval was stopped meanwhile.
 func finishSentTx(ctx context.Context, tx *sql.Tx, id int64) error {
-	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = ?, verify = 0 WHERE id = ? AND approval_id <> ''",
-		outbox.StateSent, id); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ? AND approval_id = ''", id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ? AND approval_id = ''", id)
+	_, err := moveOpTx(ctx, tx, id, outbox.EventArrive, opCols{verify: new(false)}) // (one left is an approval's)
 	return err
 }
 

@@ -136,6 +136,7 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 | 11 | `retryOpTx`・`keepLocalTx`・`CompleteCreate`・`GitHubCreateMade` は、awaiting_approval・sent からでも pending にする | **変える** (断る)。承認の行は `ensureResolvable` や「承認の外の行だけ」の条件で先に外れるので、届かないマス。表に無いものを書かない |
 | 12 | `WithdrawStartOn` などは、sending でない行も pending にして書き換える | **変える** (エラーにして何も書かない)。承認の行は先に止めるので、承認の外の行だけが来て、いつも sending。届かないマス |
 | 13 | `sendBatch` は、行ごとに「断られたプロジェクトなら失敗にする」と「送り始める」を続けて行う。同じ承認の行が先に送り始められ、あとの行の失敗で承認が止まっても、先の行はそのまま送られる | **変える**。先に断られたプロジェクトの行を全部失敗にし、そのあと残りを送り始める。止まった承認の行は pending でないので、送られない |
+| 14 | 5xx が上限 (5 回) まで続いた行は、`handleError` が failed にするだけで `verify` を付けない (その前の照合で `ClearVerify` が消している)。最後の要求が届いていると、承認し直したときに照合せずに送り、作成やコメントが二重になる (2a のレビューで見つけた。再現は 2b で先に確かめる) | **変える** (2b)。failed にするときに `verify` も付ける。`ApproveApproval` は `verify` を消さないので、承認し直しても照合する。利用者のやり直し (`retryOpTx`) は今までどおり |
 
 ### 2.4 表の漏れを出荷しないために
 
