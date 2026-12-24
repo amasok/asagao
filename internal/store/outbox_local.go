@@ -41,11 +41,12 @@ func init() {
 	// shows it again.
 	registerUndo(OpDeleteTask, nothingToUndo[outbox.DeleteTask])
 
-	registerEditor(entryEditor{keys: asGiven, check: checkTaskEntry, refresh: refreshCreateEntry, apply: recreateTaskTx}, OpCreateTask)
+	registerEditor(entryEditor{keys: asGiven, check: checkTaskEntry, refresh: refreshCreateEntry, apply: recreateTaskTx, keeper: taskKeeper}, OpCreateTask)
 	registerEditor(entryEditor{keys: asGiven, check: checkTaskEntry, refresh: refreshUpdateEntry,
 		apply: func(ctx context.Context, tx *sql.Tx, op Op) error {
 			return applyFields(ctx, tx, op.TaskGID, outbox.PayloadFields(op), time.Time{})
 		},
+		keeper: taskKeeper,
 	}, OpUpdateTask)
 }
 

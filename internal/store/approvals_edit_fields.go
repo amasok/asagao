@@ -527,9 +527,9 @@ func reselectTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) 
 	touchedAny := func(ks ...string) bool {
 		return slices.ContainsFunc(ks, func(k string) bool { return slices.Contains(touched, k) })
 	}
-	_, hasSection := p["section"]
 	project := payloadStr(p, "project")
-	if touchedAny("project") && hasSection {
+	// (not of an entry that takes the task out of a project: its section is not chosen)
+	if touchedAny("project") && approval.HasField(next.Kind, "section") {
 		if s := payloadStr(p, "section"); s != "" {
 			if proj, _, err := sectionOfTx(ctx, tx, s); err != nil {
 				return err
@@ -714,15 +714,134 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 			delete(next.Base, k)
 		}
 	}
+	kept, err := readChangedTx(ctx, tx, a, op, *next)
+	if err != nil {
+		return err
+	}
+	switch was, is := setsStatus(op), setsStatus(*next); {
+	case is && !was:
+		// (keptSeenAt is set once next is shown)
+		kept[keptCompleted] = cur["completed"]
+		if v, ok := op.Base["completed"]; ok {
+			kept[keptCompleted] = v
+		}
+	case was && !is:
+		// (the agent's own status: its base holds it, outbox.Fold)
+		if v, ok := kept[keptCompleted]; ok {
+			restore["completed"] = v
+		} else if v, ok := op.Base["completed"]; ok {
+			restore["completed"] = v
+		}
+		delete(kept, keptCompleted)
+		delete(kept, keptSeenAt)
+	}
 	if err := applyFields(ctx, tx, op.TaskGID, restore, time.Time{}); err != nil {
 		return err
 	}
-	return reapplyTaskTx(ctx, tx, op.TaskGID)
+	a.keep(op.ApprovalSeq, kept)
+	if err := reapplyTaskTx(ctx, tx, op.TaskGID); err != nil {
+		return err
+	}
+	return showKeptTx(ctx, tx, *next, kept, false)
+}
+
+// readChangedTx is what is kept of a task's entry op of a before the cache shows next in
+// its place: what either changes.
+func readChangedTx(ctx context.Context, tx *sql.Tx, a editedApproval, op, next Op) (map[string]any, error) {
+	kept, err := readKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq))
+	if err != nil {
+		return nil, err
+	}
+	return readKeptTx(ctx, tx, next, kept)
+}
+
+// keptCompleted is, in what is kept of an update_task entry, whether the task was completed
+// before a person had the entry set a status (setsStatus).
+const keptCompleted = "completed"
+
+// setsStatus reports whether entry op sets a status, which may complete the task or reopen
+// it in the cache (applyFields).
+func setsStatus(op Op) bool {
+	_, approves := outbox.Field(op, "approval_status")
+	_, custom := outbox.Field(op, "custom_type_status_option")
+	return approves || custom
+}
+
+// keptCompletedAt is, in what is kept of a task's entry, when the task was completed: not
+// completed clears it, and completed again does not say it (applyFields).
+const keptCompletedAt = "completed_at"
+
+// keptSeenAt is, next to keptCompleted, the time completed the cache had ("" none) once the
+// entry was last shown. A status leaves that time alone: another one now is of a change by
+// the user or in Asana, and says itself whether the task is completed under the status.
+const keptSeenAt = "seen_at"
+
+// completedAtTx is when task g was completed as the cache has it ("" when it does not say).
+func completedAtTx(ctx context.Context, tx *sql.Tx, g string) (string, error) {
+	var at sql.NullString
+	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT completed_at FROM tasks WHERE gid = ?", g), &at)
+	return at.String, err
+}
+
+// followCompleted makes kept follow a change of the task's time completed (at, now) that
+// the entry did not make (keptSeenAt).
+func followCompleted(kept map[string]any, at string) {
+	if _, ok := kept[keptCompleted]; ok && kept[keptSeenAt] != at {
+		kept[keptCompleted], kept[keptSeenAt] = at != "", at
+	}
+}
+
+// taskKeeper keeps of a task's entry when the task was completed, and whether it was before
+// a person's status (refreshUpdateEntry).
+var taskKeeper = &keeper{
+	read: func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any) error {
+		if _, ok := outbox.Field(op, "completed"); !ok && !setsStatus(op) {
+			return nil // (nothing of it changes that)
+		}
+		at, err := completedAtTx(ctx, tx, op.TaskGID)
+		if err != nil {
+			return err
+		}
+		followCompleted(kept, at)
+		if at != "" {
+			kept[keptCompletedAt] = at
+		}
+		return nil
+	},
+	show: func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error {
+		if _, ok := kept[keptCompleted]; ok && undone {
+			at, err := completedAtTx(ctx, tx, op.TaskGID)
+			if err != nil {
+				return err
+			}
+			followCompleted(kept, at)
+			if err := applyFields(ctx, tx, op.TaskGID, map[string]any{"completed": kept[keptCompleted]}, time.Time{}); err != nil {
+				return err
+			}
+		}
+		at, ok := kept[keptCompletedAt]
+		// (completed by the status, it is at another time)
+		if done, _ := outbox.Field(op, "completed"); ok && (undone || !setsStatus(op) || done == true) {
+			if _, err := tx.ExecContext(ctx, "UPDATE tasks SET completed_at = ? WHERE gid = ? AND completed AND completed_at IS NULL", at, op.TaskGID); err != nil {
+				return err
+			}
+		}
+		if _, ok := kept[keptCompleted]; ok {
+			var err error
+			kept[keptSeenAt], err = completedAtTx(ctx, tx, op.TaskGID)
+			return err
+		}
+		return nil
+	},
 }
 
 // refreshCreateEntry is the refresh of create_task: the task it makes gets next's fields
 // (those next does not set, none) and place.
-func refreshCreateEntry(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op, next *Op, touched []string) error {
+func refreshCreateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next *Op, touched []string) error {
+	kept, err := readChangedTx(ctx, tx, a, op, *next)
+	if err != nil {
+		return err
+	}
 	vals := map[string]any{}
 	for _, k := range touched {
 		switch k {
@@ -735,13 +854,21 @@ func refreshCreateEntry(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op
 			vals[k] = zeroField(k)
 		}
 	}
+	if setsStatus(op) && !setsStatus(*next) { // (what the status completed is as the create says)
+		done, _ := outbox.Field(*next, "completed")
+		vals["completed"] = done == true
+	}
 	if err := applyFields(ctx, tx, op.TaskGID, vals, time.Time{}); err != nil {
 		return err
 	}
 	if err := refreshCreatePlaceTx(ctx, tx, op, *next, touched); err != nil {
 		return err
 	}
-	return reapplyTaskTx(ctx, tx, op.TaskGID)
+	a.keep(op.ApprovalSeq, kept)
+	if err := reapplyTaskTx(ctx, tx, op.TaskGID); err != nil {
+		return err
+	}
+	return showKeptTx(ctx, tx, *next, kept, false)
 }
 
 // refreshCreatePlaceTx shows a create's project, section, parent and custom fields changed.

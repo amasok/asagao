@@ -26,7 +26,7 @@ import (
 
 // What each function that writes an entry's state does to an entry of every state, one of
 // an approval or not, to be verified or not, and to one that is gone (Issue #387,
-// openspec/changes/outbox-core/design.md 3 章の 1). The table is what the code does today;
+// openspec outbox-core design.md 3 章の 1). The table is what the code does today;
 // a cell that changes is a change of behavior (design-state.md 2.3 lists those meant).
 
 // moveStates are the columns of the table.
