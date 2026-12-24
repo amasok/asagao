@@ -45,7 +45,7 @@ func TestToolNameListIsRegistered(t *testing.T) {
 		{ReadOnly: true},
 		{OutDir: out},
 	} {
-		s.App = wire.UseCases(seed(t))
+		s.app = wire.AgentUseCases(seed(t))
 		s.ContextDir = t.TempDir()
 		s.New(context.Background())
 		for _, n := range s.registered {
@@ -170,7 +170,7 @@ func connectWatched(t *testing.T, s *Server) (*mcp.ClientSession, *[][]*mcp.Tool
 // middleware (tools/list gives the tools as registered, the same pointers each time).
 func TestToolPrefixNoneChangesNothing(t *testing.T) {
 	ctx := context.Background()
-	cs, lists := connectWatched(t, &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir()})
+	cs, lists := connectWatched(t, &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir()})
 	names := listedTools(t, cs)
 	listedTools(t, cs)
 	if !slices.Contains(names, "list_tasks") || !slices.Contains(names, "add_comment") {
@@ -197,8 +197,8 @@ func TestToolPrefixNoneChangesNothing(t *testing.T) {
 // without it are unknown, and listing again does not add it twice.
 func TestToolPrefixNames(t *testing.T) {
 	ctx := context.Background()
-	plain := listedTools(t, connect(t, &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir()}))
-	s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
+	plain := listedTools(t, connect(t, &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir()}))
+	s := &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
 	cs, lists := connectWatched(t, s)
 	for range 2 {
 		got := listedTools(t, cs)
@@ -261,7 +261,7 @@ func TestToolPrefixNames(t *testing.T) {
 // not read the (typed nil) result of an error, which would stop the server.
 func TestToolPrefixBadCursor(t *testing.T) {
 	ctx := context.Background()
-	s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
+	s := &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
 	cs := connect(t, s)
 	for range 2 {
 		_, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: "!!bad"})
@@ -336,7 +336,7 @@ func TestToolPrefixRefusedIsRecordedInternally(t *testing.T) {
 		t.Fatalf("outbox %d -> %d", before, after)
 	}
 	// a write --read-only hides is unknown, as it is without a prefix
-	ro := &Server{App: wire.UseCases(seed(t)), ReadOnly: true, ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
+	ro := &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true, ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
 	_, err = connect(t, ro).CallTool(ctx, &mcp.CallToolParams{Name: "asagao_add_comment", Arguments: map[string]any{"gid": "t1", "text": "hi"}})
 	wantUnknown(t, err, "unknown tool", "asagao_add_comment")
 }

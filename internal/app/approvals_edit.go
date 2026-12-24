@@ -2,26 +2,17 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/amasok/asagao/internal/dates"
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
-	"github.com/amasok/asagao/internal/domain/project"
-	"github.com/amasok/asagao/internal/domain/tag"
-	"github.com/amasok/asagao/internal/domain/task"
-	"github.com/amasok/asagao/internal/domain/timetrack"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/settings"
 )
 
 // A person changes an approval before approving it (Issue #294, openspec/changes/
@@ -234,7 +225,8 @@ func (a *Approvals) AddRows(ctx context.Context, shown Shown, rows []RowInput) (
 }
 
 // rowRequests are the store's entries of rows a person adds: each value read as its type
-// takes it.
+// takes it. A field its kind does not have is an approval.NotEditableError; one left empty
+// is not in the entry (but a parent, none, and a custom field's value, cleared).
 func (a *Approvals) rowRequests(ctx context.Context, es ApprovalEditStore, rows []RowInput) ([]readmodel.AddRow, error) {
 	var out []readmodel.AddRow
 	for _, r := range rows {
@@ -243,24 +235,25 @@ func (a *Approvals) rowRequests(ctx context.Context, es ApprovalEditStore, rows 
 		}
 		p := map[string]any{}
 		op := outbox.Op{Kind: r.Kind}
+		if r.Kind == outbox.KindSetCustomField { // which one: "value" is read as it takes it
+			if err := outbox.SetPayload(&op, outbox.SetCustomField{Field: strings.TrimSpace(r.Doc["field"])}); err != nil {
+				return nil, err
+			}
+		}
 		for _, f := range slices.Sorted(maps.Keys(r.Doc)) {
 			v := strings.TrimSpace(r.Doc[f])
-			switch f {
-			case "field":
+			if f == "field" && r.Kind == outbox.KindSetCustomField {
 				p["field"] = v
-			case "value":
-				val, err := a.fieldValue(ctx, es, strings.TrimSpace(r.Doc["field"]), v)
-				if err != nil {
-					return nil, err
-				}
-				p["value"] = val
-			default:
-				if v == "" && f != "parent" {
-					continue
-				}
-				if err := a.editField(ctx, es, op, f, v, p); err != nil {
-					return nil, err
-				}
+				continue
+			}
+			if !approval.HasField(r.Kind, f) {
+				return nil, &approval.NotEditableError{Kind: string(r.Kind), Field: f}
+			}
+			if v == "" && f != "parent" && f != "value" {
+				continue
+			}
+			if err := a.editField(ctx, es, op, f, v, p); err != nil {
+				return nil, err
 			}
 		}
 		out = append(out, readmodel.AddRow{Kind: string(r.Kind), Target: r.Target, Fields: p})
@@ -293,233 +286,6 @@ func (a *Approvals) EditOptions(ctx context.Context, q readmodel.EditOptionsQuer
 	}
 	watched := a.GitHub.Repos() // (only the repositories a send may go to)
 	return slices.DeleteFunc(opts, func(o readmodel.EditOption) bool { return !slices.Contains(watched, o.GID) }), nil
-}
-
-// editField puts in set the payload's values of doc field f of entry op written as v,
-// read as its type takes it (approval.TypeOf) and checked as the writes check them.
-func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outbox.Op, f, v string, set map[string]any) error {
-	has := func(k string) bool { _, ok := op.Payload[k]; return ok }
-	switch approval.TypeOf(op.Kind, f) {
-	case approval.TypePerson:
-		g, err := es.ResolveUser(ctx, strings.TrimSpace(v))
-		if err != nil {
-			return err
-		}
-		if g == "" && f != "assignee" && f != "owner" {
-			return i18n.Errorf(tEditNeedValue, f)
-		}
-		set[f] = g
-		return nil
-	case approval.TypeColor:
-		var c string
-		var err error
-		if op.Kind == outbox.KindUpdateTag {
-			c, err = tag.NormalizeColor(strings.TrimSpace(v))
-		} else {
-			c, err = project.NormalizeColor(strings.TrimSpace(v))
-		}
-		if err != nil {
-			return err
-		}
-		set[f] = c
-		return nil
-	case approval.TypeStatusType:
-		v = strings.TrimSpace(v)
-		if !project.IsStatusType(v) {
-			return i18n.Errorf(tEditBadChoice, f, v)
-		}
-		set[f] = v
-		return nil
-	case approval.TypeNumber: // a time entry's minutes
-		n, err := timetrack.ParseDuration(strings.TrimSpace(v))
-		if err != nil {
-			return err
-		}
-		set[f] = n
-		return nil
-	case approval.TypeRepo:
-		v = strings.ToLower(strings.TrimSpace(v))
-		if !outbox.ValidGitHubRepo(v) {
-			return i18n.Errorf(tEditBadChoice, f, v)
-		}
-		// (as a send is queued: only a repository the settings watch)
-		if !settings.ValidGitHubRepo(v) || !slices.Contains(a.GitHub.Repos(), v) {
-			return fmt.Errorf("%w: %s", ErrGitHubRepoNotWatched, v)
-		}
-		set[f] = v
-		return nil
-	case approval.TypeGitHubValue:
-		project, _ := op.Payload["project"].(string)
-		field, _ := op.Payload["field"].(string)
-		def, err := es.GitHubFieldDef(ctx, project, field)
-		if err != nil {
-			return err
-		}
-		if strings.TrimSpace(v) == "" { // none: the field is cleared
-			set["value"] = nil
-			return nil
-		}
-		val, _, err := fieldValue(def, v, a.now)
-		if err != nil {
-			return err
-		}
-		set["value"] = val
-		return nil
-	case approval.TypeMySection:
-		v = strings.TrimSpace(v)
-		if v == "" {
-			return i18n.Errorf(tEditNeedValue, f)
-		}
-		set[f] = v
-		return nil
-	case approval.TypeProject, approval.TypeSection, approval.TypeTask, approval.TypeTag,
-		approval.TypeCustomType, approval.TypeCustomStatus:
-		v = strings.TrimSpace(v)
-		sectionPos := (op.Kind == outbox.KindCreateSection || op.Kind == outbox.KindInsertSection) && (f == "before" || f == "after")
-		if v == "" && f != "parent" && !strings.HasPrefix(f, "insert_") && !sectionPos {
-			return i18n.Errorf(tEditNeedValue, f)
-		}
-		set[f] = v
-		return nil
-	case approval.TypeSubtype:
-		s, err := task.ParseSubtype(strings.TrimSpace(v))
-		if err != nil {
-			return err
-		}
-		set[f] = s
-		return nil
-	case approval.TypeApproval:
-		s, err := task.ParseApprovalStatus(strings.TrimSpace(v))
-		if err != nil {
-			return err
-		}
-		set[f] = s
-		return nil
-	case approval.TypeFieldValue: // a set_custom_field's value
-		field, _ := op.Payload["field"].(string)
-		val, err := a.fieldValue(ctx, es, field, v)
-		if err != nil {
-			return err
-		}
-		set["value"] = val
-		return nil
-	}
-	github := op.Kind == outbox.KindGitHubCreateDraft || op.Kind == outbox.KindGitHubCreateIssue
-	switch f {
-	case "name":
-		v = strings.TrimSpace(v)
-		if err := desk.CheckSectionName(v); err != nil { // (a name's rule: not empty, 1,024 characters)
-			return err
-		}
-		set["name"] = v
-	case "title":
-		if github { // the markers taken out, one line (design-fields.md 3 章)
-			v = outbox.GitHubTitle(outbox.StripGitHubMarkers(v))
-			if err := outbox.CheckGitHubTitle(v); err != nil {
-				return err
-			}
-			set["title"] = v
-			return nil
-		}
-		v = strings.TrimSpace(v)
-		if err := task.CheckTitleLen(v); err != nil {
-			return err
-		}
-		set["title"] = v
-	case "body": // a GitHub send's: the store puts its marker back last
-		if op.Kind == outbox.KindGitHubAddComment {
-			marker, _ := op.Payload["marker"].(string)
-			body, err := outbox.GitHubCommentEdited(v, marker) // (empty, control characters, too long)
-			if err != nil {
-				return err
-			}
-			set["body"] = outbox.GitHubEditableBody(body, marker)
-			return nil
-		}
-		v = strings.TrimSpace(outbox.StripGitHubMarkers(v))
-		if n := utf8.RuneCountInString(v); n > outbox.MaxGitHubBody {
-			return outbox.ErrGitHubBody
-		}
-		set["body"] = v
-	case "due_on", "start_on", "entered_on":
-		d, err := dates.Parse(strings.TrimSpace(v), a.now())
-		if err != nil || f == "entered_on" && d == "" {
-			return i18n.Errorf(tEditBadDate, f, v)
-		}
-		set[f] = d
-	case "completed", "liked":
-		switch strings.ToLower(strings.TrimSpace(v)) {
-		case "true", "yes", "x", "完了":
-			set[f] = true
-		case "false", "no", "", "未完了":
-			set[f] = false
-		default:
-			return i18n.Errorf(tEditBadBool, v)
-		}
-	case "notes":
-		v = strings.TrimSpace(v)
-		if err := task.CheckNotesLen(v); err != nil { // (also what stays as it is written)
-			return err
-		}
-		adding := !has("html_notes") && !has("notes") // (written as Markdown, as a task's description is)
-		if has("html_notes") || adding && a.Text != nil {
-			if a.Text == nil {
-				return i18n.Errorf(tEditNoText)
-			}
-			html, plain, err := notesToAsana(a.Text, v, nil)
-			if err != nil {
-				return err
-			}
-			set["html_notes"] = html
-			if has("notes") {
-				set["notes"] = plain
-			}
-		} else {
-			set["notes"] = v
-		}
-	case "text":
-		v = strings.TrimSpace(v)
-		if v == "" {
-			return i18n.Errorf(tEditTextEmpty)
-		}
-		check := task.CheckCommentLen
-		if op.Kind == outbox.KindCreateStatus || op.Kind == outbox.KindUpdateProjectBrief {
-			check = task.CheckBodyLen
-		}
-		if err := check(v); err != nil { // (also what stays as it is written)
-			return err
-		}
-		if has("html_text") {
-			if a.Text == nil {
-				return i18n.Errorf(tEditNoText)
-			}
-			var html, plain string
-			var err error
-			switch op.Kind {
-			case outbox.KindCreateStatus:
-				html, plain, err = statusToAsana(a.Text, v)
-			case outbox.KindUpdateProjectBrief: // (its tables and embeds as the agent's kept)
-				bt, ok := a.Text.(BriefText)
-				if !ok {
-					return i18n.Errorf(tEditNoText)
-				}
-				original, _ := op.Payload["html_text"].(string)
-				html, plain, err = briefToAsana(bt, v, original)
-			default:
-				html, plain, err = commentToAsana(a.Text, v, "", nil)
-			}
-			if err != nil {
-				return err
-			}
-			set["html_text"] = html
-			if has("text") {
-				set["text"] = plain
-			}
-		} else {
-			set["text"] = v
-		}
-	}
-	return nil
 }
 
 // ExcludeClosure is what taking entries seqs of approval id out takes with them (the

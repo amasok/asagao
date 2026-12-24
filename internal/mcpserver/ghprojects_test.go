@@ -71,7 +71,7 @@ func projectsSeed(t *testing.T) *store.Store {
 func projectsServer(t *testing.T, gh *ghProvider) (*Server, *store.Store) {
 	st := projectsSeed(t)
 	uc := wire.UseCases(st).WithGitHubScope(app.NewGitHubScope([]string{"amasok/1"}, []string{"amasok/asagao"}, nil))
-	return &Server{App: uc, Remote: withGitHub(gh), Now: func() time.Time { return testNow }}, st
+	return &Server{app: uc.ForAgents(), Remote: withGitHub(gh), Now: func() time.Time { return testNow }}, st
 }
 
 // fresh empties *p before a call decodes into it: decoding into a used slice keeps the

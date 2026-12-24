@@ -63,7 +63,7 @@ type DeleteTagOutput struct {
 }
 
 func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server) {
-	if s.App.Sections(s.Now).Available(ctx) {
+	if s.usecases(ctx).Sections(s.Now).Available(ctx) {
 		addTool(s, srv, specOf("create_section"), &mcp.Tool{
 			Description: "Create a section (a list/column) in a project. Works offline: tasks can be moved to it right away " +
 				"with move_task (use the returned section_gid)."}, s.createSection)
@@ -74,7 +74,7 @@ func (s *Server) addSectionTagTools(ctx context.Context, srv *mcp.Server) {
 				"It cannot be undone in Asana: call it with dry_run first to see the section that would be deleted, " +
 				"and ask the user before deleting."}, s.deleteSection)
 	}
-	if s.App.Tags(s.Now).Available(ctx) {
+	if s.usecases(ctx).Tags(s.Now).Available(ctx) {
 		addTool(s, srv, specOf("update_tag"), &mcp.Tool{
 			Description: "Rename a tag and/or change its color (it changes on every task that has it)."}, s.updateTag)
 		addTool(s, srv, specOf("delete_tag"), &mcp.Tool{
@@ -127,7 +127,7 @@ func (s *Server) deleteSection(ctx context.Context, _ *mcp.CallToolRequest, in D
 }
 
 func (s *Server) updateTag(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTagInput) (*mcp.CallToolResult, WriteOutput, error) {
-	tags := s.App.Tags(s.Now)
+	tags := s.usecases(ctx).Tags(s.Now)
 	t, err := tags.Resolve(ctx, in.Tag)
 	if err != nil {
 		return nil, WriteOutput{}, err
@@ -153,7 +153,7 @@ func (s *Server) updateTag(ctx context.Context, _ *mcp.CallToolRequest, in Updat
 }
 
 func (s *Server) deleteTag(ctx context.Context, _ *mcp.CallToolRequest, in DeleteTagInput) (*mcp.CallToolResult, DeleteTagOutput, error) {
-	tags := s.App.Tags(s.Now)
+	tags := s.usecases(ctx).Tags(s.Now)
 	if in.DryRun {
 		tc, err := tags.PlanDelete(ctx, in.Tag)
 		if err != nil {
@@ -174,7 +174,7 @@ type MySectionsOutput struct {
 }
 
 func (s *Server) listMySections(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, MySectionsOutput, error) {
-	secs, err := s.App.Sections(s.Now).MySections(ctx, "")
+	secs, err := s.usecases(ctx).Sections(s.Now).MySections(ctx, "")
 	if err != nil {
 		return nil, MySectionsOutput{}, err
 	}

@@ -82,7 +82,7 @@ func sizeTable(sizes []toolSize) string {
 // --tool-prefix asagao_) and of --tools all.
 func TestToolListBudget(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Tools: toolSet(t, "core")})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "core")})
 	ins := utf8.RuneCountInString(cs.InitializeResult().Instructions)
 	sizes, sum := measureTools(t, cs)
 	table := sizeTable(sizes)
@@ -109,11 +109,11 @@ func TestToolListBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs = connectEn(t, &Server{App: wire.UseCases(st), Tools: toolSet(t, "core"), RequireApproval: true, ToolPrefix: p})
+	cs = connectEn(t, &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "core"), RequireApproval: true, ToolPrefix: p})
 	sizes, sum = measureTools(t, cs)
 	t.Logf("approval required, --tool-prefix asagao_: instructions %d, %d tools, descriptions+schemas %d",
 		utf8.RuneCountInString(cs.InitializeResult().Instructions), len(sizes), sum)
-	cs = connectEn(t, &Server{App: wire.UseCases(st), Tools: toolSet(t, "all")})
+	cs = connectEn(t, &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "all")})
 	sizes, sum = measureTools(t, cs)
 	t.Logf("--tools all: instructions %d, %d tools, descriptions+schemas %d",
 		utf8.RuneCountInString(cs.InitializeResult().Instructions), len(sizes), sum)

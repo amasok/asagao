@@ -12,7 +12,7 @@ import (
 // written straight before): a local-only task's note and a refusal, in Japanese and English.
 func TestNotesAndErrorsFollowTheLanguage(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), Lang: l})
+		cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), Lang: l})
 		var w WriteOutput
 		mustCall(t, cs, "create_task", map[string]any{"name": "x", "local_only": true}, &w)
 		msg := toolError(call(t, cs, "update_project", map[string]any{"project": "新居"}, nil))

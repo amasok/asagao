@@ -303,7 +303,7 @@ func (s *Server) recordWatching(ctx context.Context) {
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
-	store := s.App.Activity(s.Now).Store
+	store := s.app.Watchers()
 	for {
 		select {
 		case <-ctx.Done():
@@ -369,5 +369,5 @@ func (s *Server) StopWatching() {
 	<-g.done
 	ctx, cancel := context.WithTimeout(context.Background(), watchWriteFor)
 	defer cancel()
-	_ = s.App.Activity(s.Now).Store.EndWatcher(ctx, g.id, s.Now()) // (left, it is gone in 30 seconds)
+	_ = s.app.Watchers().EndWatcher(ctx, g.id, s.Now()) // (left, it is gone in 30 seconds)
 }

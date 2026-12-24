@@ -104,7 +104,7 @@ func prServer(t *testing.T, e prEnvSpec) (*Server, *store.Store) {
 		v, _ := json.Marshal(f.text)
 		prExec(t, st, `INSERT INTO task_custom_fields(task_gid, field_gid, position, value) VALUES('t1',?,?,?)`, f.gid, i, string(v))
 	}
-	return &Server{App: wire.UseCases(st).WithPRField(e.prName)}, st
+	return &Server{app: wire.UseCases(st).WithPRField(e.prName).ForAgents()}, st
 }
 
 func prGet(t *testing.T, s *Server, gid string) (*readmodel.PRFieldMismatch, string) {

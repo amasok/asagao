@@ -39,7 +39,7 @@ func TestAttackSyncToolReportsSkippedProject(t *testing.T) {
 				fmt.Fprint(w, `{"data":[]}`)
 			}
 		}))
-		cs := connect(t, &Server{App: wire.UseCases(st), Lang: lang, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+		cs := connect(t, &Server{app: wire.AgentUseCases(st), Lang: lang, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL
 			api.MaxRetries = 0

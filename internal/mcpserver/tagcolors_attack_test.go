@@ -23,7 +23,7 @@ func TestTagColorsNotInMCP(t *testing.T) {
 		Tags:        []asana.Ref{{GID: "g1", Name: "急ぎ"}}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for name, args := range map[string]map[string]any{
 		"list_tasks":   {"project": "p1", "tag": "急ぎ"},
 		"get_task":     {"gid": "t1"},

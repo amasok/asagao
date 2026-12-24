@@ -30,7 +30,7 @@ func TestToolGroupsCoverEveryTool(t *testing.T) {
 	}
 	registered := map[string]bool{}
 	for _, s := range []*Server{{Tools: all}, {ReadOnly: true, Tools: all}, {OutDir: out, Tools: all}} {
-		s.App = wire.UseCases(seed(t))
+		s.app = wire.AgentUseCases(seed(t))
 		s.ContextDir = t.TempDir()
 		s.New(context.Background())
 		for _, n := range s.registered {

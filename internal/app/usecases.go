@@ -42,7 +42,8 @@ type Ports struct {
 	// AgentSend reads [local] agent_send from the settings again (Desk.AgentSend).
 	AgentSend func() (bool, error)
 	// RequireConfirm reads [write] require_confirm from the settings again (Issue #189):
-	// what the CLI and MCP give to Relations.Guarded and Comments.Guarded (nil: never).
+	// the use cases ask for a confirm token while it says so, but the TUI's and a dry run's
+	// copy's (UseCases.confirm; nil: never).
 	RequireConfirm func() (bool, error)
 	// AgentFooter reads [write] agent_comment_footer from the settings again (Issue #248):
 	// the line added to an agent's Asana comments, "{by}" not filled in ("" or nil: none).
@@ -127,12 +128,15 @@ type UseCases struct {
 	prField string
 	// githubScope: the GitHub Projects the reads show (WithGitHubScope; nil: none).
 	githubScope *GitHubScope
+	// confirm is when a confirm token is required (require_confirm.go). Its zero value asks
+	// the settings: an entry point that says nothing is guarded.
+	confirm confirmMode
 }
 
-// WithDesk is u for an entry point that writes local-only (desk:) data as by (desk.ByTUI,
-// desk.CLIActor(os.Getenv), desk.ByMCPClient(name)), keeping what it deletes or
-// overwrites in backupDir (<data>/asagao/backups, where the reset's backups go). u is not
-// changed: the MCP server makes one for each client.
+// WithDesk is u for the CLI, which writes local-only (desk:) data as by
+// (desk.CLIActor(os.Getenv)), keeping what it deletes or overwrites in backupDir
+// (<data>/asagao/backups, where the reset's backups go). u is not changed. The TUI takes
+// ForTUI, and the MCP server ForAgents (archtest).
 func (u *UseCases) WithDesk(by, backupDir string) *UseCases {
 	c := *u
 	c.deskBy, c.backupDir = by, backupDir
@@ -151,11 +155,6 @@ func (u *UseCases) Desk(clock Clock) *Desk {
 func NewUseCases(ports Ports, text Text) *UseCases {
 	return &UseCases{ports: ports, text: text}
 }
-
-// RequireConfirm is what reads [write] require_confirm (Ports.RequireConfirm; nil: none).
-// The use cases do not use it by themselves (the TUI shares them): the CLI and MCP give it
-// to Relations.Guarded and Comments.Guarded (Issue #189, design.md 7 章).
-func (u *UseCases) RequireConfirm() func() (bool, error) { return u.ports.RequireConfirm }
 
 // ApprovalRequired reads whether the agents' writes wait for approval (Ports.
 // ApprovalRequired; false without one). An error comes with true: the settings that cannot
@@ -222,7 +221,8 @@ func (u *UseCases) Tasks(clock Clock, names NameFinder) *Tasks {
 
 // Comments is the comment use cases.
 func (u *UseCases) Comments(clock Clock) *Comments {
-	return &Comments{Store: u.ports.Comments, Text: u.text, Clock: clock, Desk: u.Desk(clock), footer: u.ports.AgentFooter}
+	return &Comments{Store: u.ports.Comments, Text: u.text, Clock: clock, Desk: u.Desk(clock), footer: u.ports.AgentFooter,
+		required: u.confirmRequired()}
 }
 
 // Status is the status update use cases.
@@ -242,7 +242,7 @@ func (u *UseCases) Projects(clock Clock) *Projects {
 
 // Relations is the use cases on a task's relations.
 func (u *UseCases) Relations(clock Clock) *Relations {
-	return &Relations{Store: u.ports.Relations, Clock: clock, Desk: u.Desk(clock)}
+	return &Relations{Store: u.ports.Relations, Clock: clock, Desk: u.Desk(clock), required: u.confirmRequired()}
 }
 
 // Sections is the use cases on sections.
@@ -265,7 +265,7 @@ func (u *UseCases) Copies(cacheDir string, clock Clock) *Copies {
 
 // FieldOptions is the use cases on a custom field's options.
 func (u *UseCases) FieldOptions(clock Clock) *FieldOptions {
-	return &FieldOptions{Store: u.ports.FieldOptions, Clock: clock, Desk: u.Desk(clock)}
+	return &FieldOptions{Store: u.ports.FieldOptions, Clock: clock, Desk: u.Desk(clock), required: u.confirmRequired()}
 }
 
 // ProjectFields is the use cases on a project's custom fields.

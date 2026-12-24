@@ -64,7 +64,7 @@ func TestInstructionsOnlyListedGroupsAttack(t *testing.T) {
 	for _, c := range confs {
 		t.Run(c.name, func(t *testing.T) {
 			set := toolSet(t, c.tools...)
-			s := &Server{App: wire.UseCases(st), Tools: set}
+			s := &Server{app: wire.AgentUseCases(st), Tools: set}
 			if c.allow != nil {
 				a, err := ParseAllowWrite(c.allow)
 				if err != nil {

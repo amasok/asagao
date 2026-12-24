@@ -26,7 +26,7 @@ func TestAttackMCPNoRemoteAndTypedNil(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			st := seed(t)
-			remote.App = wire.UseCases(st)
+			remote.app = wire.AgentUseCases(st)
 			cs := connect(t, remote)
 			var w WriteOutput
 			call(t, cs, "update_task", map[string]any{"gid": "t1", "completed": true}, &w)
@@ -68,7 +68,7 @@ func TestAttackMCPConcurrentWritesConnectOnce(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	var builds atomic.Int32
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		builds.Add(1)
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL

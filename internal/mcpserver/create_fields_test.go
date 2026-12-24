@@ -19,7 +19,7 @@ import (
 // whose payload has both: the fields in Asana's form, by gid.
 func TestCreateTaskWithTypeAndFields(t *testing.T) {
 	st := seedFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var w WriteOutput
 	call(t, cs, "create_task", map[string]any{"name": "β版リリース", "project": "p1", "due_on": "2026-12-25",
 		"resource_subtype": "milestone", "custom_fields": map[string]any{"優先度": "高", "見積": 3}}, &w)
@@ -62,7 +62,7 @@ func TestCreateTaskWithFieldsRefusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			st := seedFields(t)
 			addTextField(t, st)
-			cs := connect(t, &Server{App: wire.UseCases(st)})
+			cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 			args := map[string]any{"name": "作るもの", "project": "p1"}
 			for k, v := range tc.args {
 				if v == "" {
@@ -88,7 +88,7 @@ func TestCreateTaskWithFieldsRefusals(t *testing.T) {
 func TestCreateTaskFieldsRefusedBeforeQueueing(t *testing.T) {
 	ctx := context.Background()
 	st := seed(t) // p1's fields never read
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	res := call(t, cs, "create_task", map[string]any{"name": "作るもの", "project": "p1",
 		"custom_fields": map[string]any{"優先度": "高"}}, nil)
 	if msg := toolError(res); !strings.Contains(msg, "sync") {
@@ -102,7 +102,7 @@ func TestCreateTaskFieldsRefusedBeforeQueueing(t *testing.T) {
 	if err := st.RecordPlanRefusal(ctx, plan.CustomFields, "w1", testNow.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	cs = connect(t, &Server{App: wire.UseCases(st)})
+	cs = connect(t, &Server{app: wire.AgentUseCases(st)})
 	res = call(t, cs, "create_task", map[string]any{"name": "作るもの", "project": "p1",
 		"custom_fields": map[string]any{"優先度": "高"}}, nil)
 	if msg := toolError(res); msg == "" {
@@ -155,7 +155,7 @@ func TestCreateTaskFieldsFollowUpdateAllow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cs := connect(t, &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "b"), AllowWrite: a})
+		cs := connect(t, &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "b"), AllowWrite: a})
 		args := map[string]any{"name": "作るもの", "project": "p1"}
 		for k, v := range tc.args {
 			args[k] = v

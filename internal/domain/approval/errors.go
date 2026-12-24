@@ -9,6 +9,8 @@ import (
 var (
 	tUndecided = i18n.New("書き込みの承認の方針が決まっていません（入口の誤りです）。書き込みませんでした",
 		"no approval decision for this write (a bug of the entry point); nothing was written")
+	tNoWriter = i18n.New("書き手の分からない書き込みです（入口の誤りです）。書き込みませんでした",
+		"a write that does not say who writes (a bug of the entry point); nothing was written")
 	tFold = i18n.New("承認待ちの変更と、ほかの変更を混ぜられません。書き込みませんでした",
 		"changes awaiting approval and other changes cannot be mixed; nothing was written")
 	tFoldUsed = i18n.New("承認待ち %s がこれを使っています。先に承認待ちを捨ててください",
@@ -33,6 +35,9 @@ var (
 	// ErrUndecided: an agent's write whose context carries no Decision (an entry point
 	// that forgot to decide): never written, never sent.
 	ErrUndecided = i18n.Errorf(tUndecided)
+	// ErrNoWriter: a write whose context names no writer, and is not the push's own
+	// (audit.Internal) nor the approvals' (Managing): never written, never sent (Issue #385).
+	ErrNoWriter = i18n.Errorf(tNoWriter)
 	// ErrFold: a write that would change an entry of another approval, or of the user's.
 	ErrFold = i18n.Errorf(tFold)
 	// ErrSealed: a write added to an approval whose call ended, or not awaiting any more.

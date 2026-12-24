@@ -65,8 +65,8 @@
 
 ## 5. 承認の編集の値の読み取り (design-edit.md 4 章)
 
-- [ ] 5.1 テスト: 全部の種類 × 直せる欄で、今の値の表
-- [ ] 5.2 `domain/approval/fields.go` に `HasField`。`app/approvals_edit_values.go` (新規): `valueReaders`。`app/approvals_edit.go` の `editField` を短くし、知らない欄をエラーに
+- [x] 5.1 テスト: 全部の種類 × 直せる欄で、今の値の表
+- [x] 5.2 `domain/approval/fields.go` に `HasField`。`app/approvals_edit_values.go` (新規): `valueReaders`。`app/approvals_edit.go` の `editField` を短くし、知らない欄をエラーに
 
 ## 6a. タスクの編集を 1 トランザクションに (design-task.md 2 章)
 

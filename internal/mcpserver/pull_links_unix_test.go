@@ -29,7 +29,7 @@ func TestListPullRequestLinksOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := wire.UseCases(st)
-	cs := connect(t, &Server{App: u, OutDir: d})
+	cs := connect(t, &Server{app: u.ForAgents(), OutDir: d})
 	var out PullLinksOutput
 	res := call(t, cs, "list_pull_request_links", map[string]any{"out": "links.json"}, &out)
 	if res.IsError {
@@ -55,7 +55,7 @@ func TestListPullRequestLinksOut(t *testing.T) {
 			t.Errorf("out %q was taken", bad)
 		}
 	}
-	cs = connect(t, &Server{App: u})
+	cs = connect(t, &Server{app: u.ForAgents()})
 	if res := call(t, cs, "list_pull_request_links", map[string]any{"out": "links.json"}, nil); !res.IsError {
 		t.Error("out without --out-dir was taken")
 	}

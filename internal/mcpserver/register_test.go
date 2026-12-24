@@ -23,7 +23,7 @@ func TestNewReadsThePlanUnderItsContext(t *testing.T) {
 		}
 	}
 	registered := func(ctx context.Context) []string {
-		s := &Server{App: wire.UseCases(st), Now: func() time.Time { return testNow }}
+		s := &Server{app: wire.AgentUseCases(st), Now: func() time.Time { return testNow }}
 		s.New(ctx)
 		return s.registered
 	}

@@ -22,7 +22,7 @@ func TestDeskTaskPullRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	// GitHub not in use: none
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var raw map[string]any
 	call(t, cs, "get_task", map[string]any{"gid": g}, &raw)
 	if _, ok := raw["pull_requests"]; ok {
@@ -35,7 +35,7 @@ func TestDeskTaskPullRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	gh := &ghProvider{}
-	cs = connect(t, &Server{App: wire.UseCases(st), Remote: withGitHub(gh), Now: func() time.Time { return testNow }})
+	cs = connect(t, &Server{app: wire.AgentUseCases(st), Remote: withGitHub(gh), Now: func() time.Time { return testNow }})
 	var out GetTaskOutput
 	res := call(t, cs, "get_task", map[string]any{"gid": g}, &out)
 	if msg := toolError(res); msg != "" {

@@ -34,7 +34,7 @@ func (s *Server) updateProjectFields(ctx context.Context, _ *mcp.CallToolRequest
 	if err != nil {
 		return nil, ProjectWriteOutput{}, err
 	}
-	pf := s.App.ProjectFields(s.Now)
+	pf := s.usecases(ctx).ProjectFields(s.Now)
 	if err := pf.Changeable(ctx, gid); err != nil {
 		return nil, ProjectWriteOutput{}, err
 	}

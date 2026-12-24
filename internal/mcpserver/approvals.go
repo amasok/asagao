@@ -44,11 +44,11 @@ func (s *Server) addApprovalReadTools(srv *mcp.Server) {
 }
 
 func (s *Server) listApprovals(ctx context.Context, _ *mcp.CallToolRequest, in ListApprovalsInput) (*mcp.CallToolResult, readmodel.ApprovalList, error) {
-	out, err := s.App.ApprovalReads(s.Now).ListView(ctx, in.All, in.Lane)
+	out, err := s.usecases(ctx).ApprovalReads(s.Now).ListView(ctx, in.All, in.Lane)
 	return nil, out, err
 }
 
 func (s *Server) getApproval(ctx context.Context, _ *mcp.CallToolRequest, in GetApprovalInput) (*mcp.CallToolResult, readmodel.ApprovalShow, error) {
-	out, err := s.App.ApprovalReads(s.Now).ShowView(ctx, in.ID)
+	out, err := s.usecases(ctx).ApprovalReads(s.Now).ShowView(ctx, in.ID)
 	return nil, out, err
 }

@@ -10,7 +10,7 @@ import (
 // Wrong arguments of ask_task's scope and of ask_project (Issue #262 stage 1): each is an
 // error, none returns a text.
 func TestAttackAskScopeArguments(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))})
 	long := strings.Repeat("あ", 2001)
 	for name, c := range map[string]struct {
 		prompt string
@@ -46,7 +46,7 @@ func TestAttackAskScopeArguments(t *testing.T) {
 // ask_project in a read-only server says so, and never asks the agent to call a tool for
 // the Material section's sake.
 func TestAttackAskProjectReadOnlyPreface(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true})
 	text, err := getPrompt(t, cs, "ask_project", map[string]string{"project": "p1", "question": "q"})
 	if err != nil {
 		t.Fatal(err)

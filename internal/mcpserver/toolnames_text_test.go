@@ -214,7 +214,7 @@ func TestToolPrefixVisibleText(t *testing.T) {
 	}
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for mode, set := range modes {
-			s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), Lang: lang, ToolPrefix: toolPrefix(t, "zz_")}
+			s := &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir(), Lang: lang, ToolPrefix: toolPrefix(t, "zz_")}
 			set(s)
 			texts := visibleTexts(t, connect(t, s))
 			for what, text := range texts {
@@ -363,7 +363,7 @@ func TestToolPrefixGuideFields(t *testing.T) {
 	}
 	var types []reflect.Type
 	for _, s := range []*Server{{}, {ReadOnly: true}, {OutDir: od}} {
-		s.App = wire.UseCases(seed(t))
+		s.app = wire.AgentUseCases(seed(t))
 		s.ContextDir = t.TempDir()
 		s.New(context.Background())
 		types = append(types, s.outTypes...)
@@ -435,7 +435,7 @@ func TestToolPrefixKeepsValues(t *testing.T) {
 	if err := st.UpsertProjects(context.Background(), "w1", []asana.Project{{GID: "p9", Name: "get_task"}, {GID: "p8", Name: "standup"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{App: wire.UseCases(st), ContextDir: ctxDir, OutDir: od, Upload: UploadPolicy{Allowed: []string{up}},
+	s := &Server{app: wire.AgentUseCases(st), ContextDir: ctxDir, OutDir: od, Upload: UploadPolicy{Allowed: []string{up}},
 		AllowWrite: allow, ToolPrefix: toolPrefix(t, "zz_"), Lang: i18n.En}
 	cs := connect(t, s)
 	texts := visibleTexts(t, cs)
@@ -466,7 +466,7 @@ func TestToolPrefixKeepsValues(t *testing.T) {
 // by its public name (design.md 3.4-4 (a)).
 func TestToolPrefixRefuseDeskNamesPublic(t *testing.T) {
 	for _, lang := range []i18n.Lang{i18n.En, i18n.Ja} {
-		s := &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), Lang: lang, ToolPrefix: toolPrefix(t, "zz_")}
+		s := &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir(), Lang: lang, ToolPrefix: toolPrefix(t, "zz_")}
 		cs := connect(t, s)
 		for _, tool := range []string{"duplicate_task", "get_attachment"} {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "zz_" + tool, Arguments: map[string]any{"gid": "desk:1"}})

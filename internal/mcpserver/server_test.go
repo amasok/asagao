@@ -131,7 +131,7 @@ func TestToolsListedAndReadOnly(t *testing.T) {
 		{false, []string{"add_comment", "add_local_comment", "add_time_entry", "answer_agent_request", "apply_agent_chat_proposals", "copy_to_local", "create_project", "create_project_from_template", "create_section", "create_status_update", "create_task", "create_task_from_template", "delete_attachment", "delete_comment", "delete_local_project", "delete_section", "delete_tag", "delete_task", "delete_time_entry", "delete_view", "duplicate_project", "duplicate_task", "get_agent_chat", "get_approval", "get_attachment", "get_context", "get_goal", "get_local_thread", "get_portfolio", "get_project", "get_pull_request_reviews", "get_task", "link_pull_request", "list_agent_chats", "list_approvals", "list_goals", "list_inbox", "list_local_activity", "list_my_sections", "list_portfolios", "list_project_templates", "list_projects", "list_pull_request_links", "list_saved_searches", "list_tags", "list_task_changes", "list_task_templates", "list_tasks", "list_time_entries", "list_users", "list_views", "mark_notifications", "move_section", "move_task", "open_in_tui", "rename_section", "rename_view", "resolve_outbox", "run_saved_search", "save_view", "search_tasks", "send_comment_to_asana", "send_to_asana", "send_to_github", "set_parent", "sync", "sync_status", "take_agent_request", "unlink_pull_request", "update_comment", "update_project", "update_project_brief", "update_project_custom_fields", "update_tag", "update_task", "update_time_entry", "upload_attachment", "wait_for_activity", "write_batch"}},
 		{true, []string{"get_agent_chat", "get_approval", "get_attachment", "get_context", "get_goal", "get_local_thread", "get_portfolio", "get_project", "get_pull_request_reviews", "get_task", "list_agent_chats", "list_approvals", "list_goals", "list_inbox", "list_local_activity", "list_my_sections", "list_portfolios", "list_project_templates", "list_projects", "list_pull_request_links", "list_saved_searches", "list_tags", "list_task_changes", "list_task_templates", "list_tasks", "list_time_entries", "list_users", "list_views", "open_in_tui", "run_saved_search", "search_tasks", "sync", "sync_status", "wait_for_activity"}},
 	} {
-		cs := connectEn(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: tc.readOnly})
+		cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: tc.readOnly})
 		res, err := cs.ListTools(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -151,7 +151,7 @@ func TestToolsListedAndReadOnly(t *testing.T) {
 }
 
 func TestReadTools(t *testing.T) {
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t))})
 
 	var tasks TasksOutput
 	call(t, cs, "list_tasks", nil, &tasks)
@@ -202,7 +202,7 @@ func TestReadTools(t *testing.T) {
 
 func TestWritesOfflineAreQueued(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t2", "completed": true}, &w)
@@ -250,7 +250,7 @@ func fakeAsana(t *testing.T) *fakeasana.Server {
 func TestWritesOnlineAreSent(t *testing.T) {
 	st := seed(t)
 	srv := fakeAsana(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
@@ -275,7 +275,7 @@ func TestWritesOnlineAreSent(t *testing.T) {
 func TestCreateSubtaskAndAssignByName(t *testing.T) {
 	st := seed(t)
 	_ = st.UpsertUsers(context.Background(), []asana.User{{GID: "u2", Name: "Partner"}})
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var w WriteOutput
 	call(t, cs, "create_task", map[string]any{"name": "採寸", "parent": "t1"}, &w)
 	var task GetTaskOutput
@@ -299,7 +299,7 @@ func TestMarkdownTagsAndComments(t *testing.T) {
 	st := seed(t)
 	ctx := context.Background()
 	_ = st.UpsertTags(ctx, []asana.Tag{{GID: "g1", Name: "買い物"}})
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t1",
 		"notes":    "## 候補\n- **ニトリ**\n- 無印\n\n![画像](asana:42)",
@@ -337,7 +337,7 @@ func TestMarkdownTagsAndComments(t *testing.T) {
 func TestResolveOutbox(t *testing.T) {
 	st := seed(t)
 	ctx := context.Background()
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	_ = st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ローカル"}, testNow)
 	ops, _ := st.ListOps(ctx)
 	_ = st.MarkOpConflict(ctx, ops[0].ID, map[string]any{"name": "サーバー"})
@@ -371,7 +371,7 @@ func TestGetAttachmentReturnsImage(t *testing.T) {
 	_ = os.WriteFile(path, buf.Bytes(), 0o600)
 	_ = st.UpsertAttachment(ctx, "t1", asana.Attachment{GID: "42", Name: "plan.png"})
 	_ = st.SetAttachmentPath(ctx, "42", path)
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Remote: remoteFor(nil, localSyncer(st))})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(nil, localSyncer(st))})
 	res := call(t, cs, "get_attachment", map[string]any{"gid": "42", "task_gid": "t1"}, nil)
 	if res.IsError || len(res.Content) == 0 {
 		t.Fatalf("result = %+v", res)
@@ -390,7 +390,7 @@ func TestListRecentlyModified(t *testing.T) {
 		{GID: "t2", Name: "転居届を出す", Completed: true, Assignee: &asana.Ref{GID: "me"}, ModifiedAt: testNow.Add(-time.Hour)},
 		{GID: "t3", Name: "電気の契約", ModifiedAt: testNow.AddDate(0, 0, -30)},
 	})
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	var tasks TasksOutput
 	call(t, cs, "list_tasks", map[string]any{"assignee": "any", "modified_within_days": 7}, &tasks)
 	if got := names(tasks.Tasks); !slices.Equal(got, []string{"転居届を出す", "ソファを買う"}) {
@@ -405,7 +405,7 @@ func TestTaskExtras(t *testing.T) {
 	_ = st.UpsertProjects(ctx, "w1", []asana.Project{{GID: "p2", Name: "家計"}}, "me")
 	_ = st.ReplaceSections(ctx, "p2", []asana.Section{{GID: "s9", Name: "今月"}})
 	uploads := t.TempDir()
-	cs := connectEn(t, &Server{App: wire.UseCases(st), CacheDir: t.TempDir(), Upload: UploadPolicy{Allowed: []string{uploads}}})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), CacheDir: t.TempDir(), Upload: UploadPolicy{Allowed: []string{uploads}}})
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t1", "liked": true, "add_followers": []string{"Partner", "me"}, "add_projects": []string{"家計"}}, &w)
 	d, _ := st.GetTask(ctx, "t1")
@@ -432,7 +432,7 @@ func TestTaskExtras(t *testing.T) {
 
 func TestProjectStatusAndOnlineOnly(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)}) // offline
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)}) // offline
 	var w WriteOutput
 	call(t, cs, "create_status_update", map[string]any{"project": "新居", "status": "at_risk", "title": "遅れ気味", "text": "**家具**の到着が遅れる"}, &w)
 	var p ProjectOutput

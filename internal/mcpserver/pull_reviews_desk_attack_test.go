@@ -26,7 +26,7 @@ func TestAttackReviewsDeletedDeskTask(t *testing.T) {
 	if _, err := st.DeskDeleteTask(ctx, g, desk.ByTUI, testNow, func(readmodel.DeskRows) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: withGitHub(&ghProvider{}), Now: func() time.Time { return testNow }})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: withGitHub(&ghProvider{}), Now: func() time.Time { return testNow }})
 	var rv PullReviewsOutput
 	if msg := toolError(call(t, cs, "get_pull_request_reviews", map[string]any{"pull_request": "gh:PR_1"}, &rv)); msg != "" {
 		t.Fatal(msg)

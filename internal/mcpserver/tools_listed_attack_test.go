@@ -29,7 +29,7 @@ func TestToolsListedAttackDirectCallsWriteNothing(t *testing.T) {
 	asana := newDeskAsana(t)
 	st := seedNumeric(t)
 	views := filepath.Join(t.TempDir(), "views.toml")
-	s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "core"),
+	s := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "core"),
 		Views:     config.ViewFile{Path: views},
 		BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
@@ -70,7 +70,7 @@ func TestToolsListedAttackDirectCallsWriteNothing(t *testing.T) {
 func TestToolsListedAttackNameVariants(t *testing.T) {
 	asana := newDeskAsana(t)
 	st := seedNumeric(t)
-	s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "core"),
+	s := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "core"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			return asana.syncer(st)(context.Background())
 		}, nil)}
@@ -154,7 +154,7 @@ func TestToolsListedAttackAllowWriteSaveView(t *testing.T) {
 		t.Fatalf("added = %v", added)
 	}
 	path := filepath.Join(t.TempDir(), "views.toml")
-	s := &Server{App: wire.UseCases(seedViews(t)), Tools: set, AllowWrite: allow, Views: config.ViewFile{Path: path},
+	s := &Server{app: wire.AgentUseCases(seedViews(t)), Tools: set, AllowWrite: allow, Views: config.ViewFile{Path: path},
 		BackupDir: filepath.Join(filepath.Dir(path), "backups")}
 	cs := connectEn(t, s)
 	names := listedNames(t, cs)
@@ -237,7 +237,7 @@ func approvalRig(t *testing.T, tools ...string) (*Server, *store.Store, *deskAsa
 	log := audit.New("mcp", func() (settings.AuditConfig, error) { return settings.AuditConfig{File: path}, nil })
 	st.SetAudit(log)
 	a := newDeskAsana(t)
-	s := &Server{App: wire.UseCases(st), RequireApproval: true, Audit: log,
+	s := &Server{app: wire.AgentUseCases(st), RequireApproval: true, Audit: log,
 		BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			return a.syncer(st)(context.Background())
@@ -331,7 +331,7 @@ func TestApprovalHiddenAttackSettingChangesAfterStart(t *testing.T) {
 	writeConfig(t, "[write]\napproval = \"required\"\n", 0o600)
 	st := seed(t)
 	a := newDeskAsana(t)
-	s := &Server{App: wire.UseCases(st), Tools: toolSet(t, "all"),
+	s := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "all"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) { return a.syncer(st)(context.Background()) }, nil)}
 	cs := connectAsEn(t, s, "claude-code")
 	if slices.Contains(listedNames(t, cs), "duplicate_project") {
@@ -353,7 +353,7 @@ func TestApprovalHiddenAttackSettingChangesAfterStart(t *testing.T) {
 	// not required at the start, required later: listed, and the call is refused by the app
 	writeConfig(t, "[write]\napproval = \"off\"\n", 0o600)
 	a2 := newDeskAsana(t)
-	s2 := &Server{App: wire.UseCases(st), Tools: toolSet(t, "all"),
+	s2 := &Server{app: wire.AgentUseCases(st), Tools: toolSet(t, "all"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) { return a2.syncer(st)(context.Background()) }, nil)}
 	cs2 := connectAsEn(t, s2, "claude-code")
 	if !slices.Contains(listedNames(t, cs2), "duplicate_project") {

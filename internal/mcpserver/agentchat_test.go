@@ -28,7 +28,7 @@ func addChatTurn(t *testing.T, u *app.UseCases, chat string, scope app.AskScope,
 // 段 3), refuse one of another scope or target, and add nothing to it.
 func TestAskChatHistory(t *testing.T) {
 	u := wire.UseCases(seed(t))
-	cs := connect(t, &Server{App: u})
+	cs := connect(t, &Server{app: u.ForAgents()})
 	tree := addChatTurn(t, u, "", app.AskScopeTree, "t1", "木の質問", "木の答え")
 	addChatTurn(t, u, tree, app.AskScopeTree, "t1", "二つ目", "二つ目の答え")
 	proj := addChatTurn(t, u, "", app.AskScopeProject, "p1", "遅れは？", "遅れは 2 件")
@@ -73,7 +73,7 @@ func TestAskChatHistory(t *testing.T) {
 func TestAgentChatTools(t *testing.T) {
 	for _, ro := range []bool{false, true} {
 		u := wire.UseCases(seed(t))
-		cs := connectEn(t, &Server{App: u, ReadOnly: ro})
+		cs := connectEn(t, &Server{app: u.ForAgents(), ReadOnly: ro})
 		big := strings.Repeat("あ", readmodel.MaxAgentChatAnswer/3) // about 21,800 characters
 		id := ""
 		for range 12 {

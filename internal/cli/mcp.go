@@ -119,7 +119,7 @@ Only files it wrote before (0600) are overwritten. It writes even with --read-on
 			}
 			defer st.Close()
 			s := a.mcpServer(mcpOptions{readOnly: readOnly, pullOnly: pullOnly, requireConfirm: requireConfirm, allow: allow, out: out, toolPrefix: prefix, tools: toolSet})
-			s.App = st.App
+			s.SetUseCases(st.App)
 			// The connection outlives the tool call that makes it, so it lives with the
 			// server's context, not the request's (token refresh may write to 1Password).
 			// Offline, it gives the attachments downloaded before.

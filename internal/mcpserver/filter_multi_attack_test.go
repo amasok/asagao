@@ -36,7 +36,7 @@ func distinct(n int, prefix string) []string {
 // the filter's own mistake. The error names the single key.
 func TestFilterListSizeBeforeCacheAttack(t *testing.T) {
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Now: func() time.Time { return testNow }})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Now: func() time.Time { return testNow }})
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestSavedSearchSizeBeforeCacheAttack(t *testing.T) {
 		readmodel.SavedSearch{Name: "多い", Assignees: repeated(101, "")},
 		readmodel.SavedSearch{Name: "長い", Tags: []string{strings.Repeat("a", readmodel.MaxFilterValueLen+1)}},
 	)
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Searches: f, Now: func() time.Time { return testNow }})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Searches: f, Now: func() time.Time { return testNow }})
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestSavedSearchSingleKeyListedAttack(t *testing.T) {
 	if err := f.SaveSearches([]readmodel.SavedSearch{{Name: "一つ", Tag: "急ぎ", Assignee: "me"}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t)), Searches: f})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), Searches: f})
 	var raw map[string]any
 	call(t, cs, "list_saved_searches", nil, &raw)
 	one := raw["searches"].([]any)[0].(map[string]any)

@@ -40,7 +40,7 @@ func newSendEnvMCP(t *testing.T) *sendEnvMCP {
 		e.posted = append(e.posted, fakeasana.Body(r))
 		return `{"gid":"` + strings.Repeat("5", len(e.posted)) + `","type":"comment","resource_subtype":"comment_added","created_by":{"gid":"me"}}`
 	})
-	e.s = &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"),
+	e.s = &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL

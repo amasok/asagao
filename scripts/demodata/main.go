@@ -33,6 +33,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -87,6 +88,9 @@ func run(ctx context.Context, path string, now time.Time, article bool, l i18n.L
 		return fmt.Errorf("%s already exists (give the path of a new store)", path)
 	}
 	lang = l
+	// The outbox's entries are queued as the user's at the TUI: the store refuses a write
+	// that says no writer.
+	ctx = audit.WithWho(ctx, audit.Who{By: desk.ByTUI})
 	// The default local project (作業メモ / Work notes) is named in the language of the
 	// moment when it is made, as asagao names it on a screen in that language.
 	i18n.SetDefault(l)

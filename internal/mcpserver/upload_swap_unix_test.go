@@ -98,7 +98,7 @@ func TestUploadToolSwapRace(t *testing.T) {
 	cache := t.TempDir()
 	secret := write(t, filepath.Join(t.TempDir(), ".ssh", "id_ed25519"))
 	must(t, os.WriteFile(secret, []byte("SECRET-KEY"), 0o600))
-	cs := connect(t, &Server{App: wire.UseCases(st), CacheDir: cache, Upload: UploadPolicy{Allowed: []string{allowed}}})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), CacheDir: cache, Upload: UploadPolicy{Allowed: []string{allowed}}})
 	target := filepath.Join(allowed, "notes.txt")
 	must(t, os.WriteFile(target, []byte("public"), 0o600))
 

@@ -37,7 +37,7 @@ func TestAttackMCPNoteCountsWithdrawnApart(t *testing.T) {
 		api.MaxRetries = 0
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
 	}, nil)
-	cs := connectEn(t, &Server{App: wire.UseCases(st), Remote: remote, Lang: 0})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st), Remote: remote, Lang: 0})
 	var w WriteOutput
 	call(t, cs, "update_task", map[string]any{"gid": "t1", "resource_subtype": "milestone"}, &w)
 	if len(w.Discarded) != 1 || !w.Discarded[0].Withdrawn() || w.Discarded[0].Reason == "" {

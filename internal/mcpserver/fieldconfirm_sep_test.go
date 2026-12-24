@@ -11,7 +11,7 @@ import (
 
 func TestUpdateTaskAppendSeparatorDryRunAndConfirm(t *testing.T) {
 	st := confirmFields(t) // PR is "A"
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	args := map[string]any{"gid": "t1", "append_custom_fields": map[string]any{"PR": "B"}, "append_separator": "newline", "dry_run": true}
 	var w WriteOutput
 	mustCall(t, cs, "update_task", args, &w)
@@ -42,7 +42,7 @@ func TestUpdateTaskAppendSeparatorDryRunAndConfirm(t *testing.T) {
 
 func TestUpdateTaskAppendSeparatorRefusals(t *testing.T) {
 	st := confirmFields(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for name, c := range map[string]struct {
 		args map[string]any
 		want string

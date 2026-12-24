@@ -131,9 +131,9 @@ func TestWriteToolsAreTheHiddenOnes(t *testing.T) {
 	// a store whose plan has every feature (goals, time tracking), and a context folder
 	// (get_context): every tool is registered
 	uc := wire.UseCases(seedNumeric(t))
-	all := &Server{App: uc, ContextDir: t.TempDir()}
+	all := &Server{app: uc.ForAgents(), ContextDir: t.TempDir()}
 	all.New(context.Background())
-	ro := &Server{ReadOnly: true, App: uc, ContextDir: t.TempDir()}
+	ro := &Server{ReadOnly: true, app: uc.ForAgents(), ContextDir: t.TempDir()}
 	ro.New(context.Background())
 	var read []string
 	for _, n := range ro.registered {
@@ -185,7 +185,7 @@ func allowServer(t *testing.T, path string, values ...string) (*Server, *store.S
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"), Audit: log, AllowWrite: a}, st
+	return &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"), Audit: log, AllowWrite: a}, st
 }
 
 func listedTools(t *testing.T, cs *mcp.ClientSession) []string {

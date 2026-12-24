@@ -27,7 +27,7 @@ func noJapaneseIn(t *testing.T, what, s string) {
 }
 
 func TestEnglishPullReviewsArguments(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(reviewsSeed(t)), Lang: i18n.En})
+	cs := connect(t, &Server{app: wire.AgentUseCases(reviewsSeed(t)), Lang: i18n.En})
 	for _, args := range []map[string]any{{}, {"task": prTask, "pull_request": "amasok/asagao#1"}, {"task": "abc"}} {
 		msg := toolError(call(t, cs, "get_pull_request_reviews", args, nil))
 		if msg == "" {
@@ -46,7 +46,7 @@ func TestEnglishPullReviewsNotes(t *testing.T) {
 		}
 		return model.Pull{ID: fmt.Sprintf("PR_%d", 10+i), Repo: "amasok/asagao", Number: 10 + i, State: "open", UpdatedAt: testNow}, model.Details{Threads: th}
 	})
-	srv := &Server{App: wire.UseCases(st), Remote: withGitHub(&ghProvider{err: errors.New("dial tcp: offline")}),
+	srv := &Server{app: wire.AgentUseCases(st), Remote: withGitHub(&ghProvider{err: errors.New("dial tcp: offline")}),
 		Now: func() time.Time { return testNow.Add(2 * time.Hour) }, Lang: i18n.En}
 	var out PullReviewsOutput
 	res := call(t, connect(t, srv), "get_pull_request_reviews", map[string]any{"task": prTask, "include_resolved": true}, &out)
