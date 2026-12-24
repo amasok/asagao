@@ -24,9 +24,6 @@ import (
 // background; the status line says what became of it. A project the viewer may not change
 // is refused by the use case (読み取りだけです).
 
-// githubClear is the value of the item of a field's chooser that clears it.
-const githubClear = "\x00clear"
-
 // githubBulkMax is the most items changed at once (the use case's limit, design 6 章).
 const githubBulkMax = app.MaxGitHubFieldChanges
 
@@ -157,7 +154,7 @@ func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 		return
 	}
 	l, first := m.lang, msg.items[0]
-	p := &picker{kind: pickGitHubFields, ghFields: fields, ghSkipped: msg.skipped}
+	p := &picker{}
 	if msg.bulk {
 		p.setBulk(msg.items, tGitHubEditMarked, l)
 		n := len(msg.items)
@@ -167,7 +164,6 @@ func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 		}
 	} else {
 		p.title = tGitHubEditFields.F(l, truncateRunes(oneline.String(first.Name), 30))
-		p.task = first
 	}
 	for _, f := range fields {
 		hint := ""
@@ -176,9 +172,19 @@ func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 				hint = "—"
 			}
 		}
-		p.items = append(p.items, pickerItem{label: oneline.String(f.Name), value: f.ID, hint: hint})
+		p.items = append(p.items, pickerItem{label: oneline.String(f.Name), hint: hint, act: func(m *Model) tea.Cmd {
+			return m.editGitHubField(p.itemsOr(first), f, msg.bulk, msg.skipped)
+		}})
 	}
 	m.picker = p
+}
+
+// itemsOr are the marked items p is for as they are now, or else the one it was opened for.
+func (p *picker) itemsOr(one readmodel.TaskSummary) []readmodel.TaskSummary {
+	if p.bulk != nil {
+		return p.bulk
+	}
+	return []readmodel.TaskSummary{one}
 }
 
 // --- a field's value ---
@@ -225,15 +231,20 @@ func (m *Model) submitGitHubField(input string) tea.Cmd {
 // the others, the completed last), then 値を消す.
 func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.GitHubFieldValue, bulk bool, skipped int) *picker {
 	l := m.lang
-	p := &picker{kind: pickGitHubField, ghField: f, ghSkipped: skipped}
+	first := items[0]
+	p := &picker{}
+	set := func(value, said string) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			return m.changeGitHubField(p.itemsOr(first), f, value, said, bulk, skipped)
+		}
+	}
 	if bulk {
 		p.setBulk(items, tGitHubChooseMarked, l, oneline.String(f.Name))
 	} else {
 		p.title = tGitHubChoose.F(l, oneline.String(f.Name))
-		if g := items[0].GitHub; g != nil && g.Project.Spec != "" {
+		if g := first.GitHub; g != nil && g.Project.Spec != "" {
 			p.title += " (" + oneline.String(g.Project.Spec) + " " + oneline.String(g.Project.Title) + ")"
 		}
-		p.task = items[0]
 	}
 	current := ""
 	if !bulk {
@@ -243,7 +254,7 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 		}
 	}
 	add := func(label, value, name, hint string) {
-		it := pickerItem{label: label, value: value, hint: hint}
+		it := pickerItem{label: label, hint: hint, act: set(value, strings.TrimSpace(strings.TrimPrefix(label, "● ")))}
 		if !bulk && (value == current || "\x00name:"+name == current) {
 			it.hint = tGitHubCurrent.In(l)
 			p.cursor = len(p.items)
@@ -267,7 +278,7 @@ func (m *Model) githubValuePicker(items []readmodel.TaskSummary, f readmodel.Git
 	if len(p.items) > 0 {
 		p.items = append(p.items, pickerItem{label: "─────────", header: true})
 	}
-	clear := pickerItem{label: tGitHubClear.In(l), value: githubClear}
+	clear := pickerItem{label: tGitHubClear.In(l), act: set("", "")}
 	if !bulk && f.Value == "" {
 		clear.hint = tGitHubCurrent.In(l)
 		p.cursor = len(p.items)
@@ -311,29 +322,6 @@ func githubDays(l i18n.Lang, start, end string) string {
 		return " (" + day(start) + ")"
 	}
 	return " (" + tDaySpan.F(l, day(start), day(end)) + ")"
-}
-
-// handleGitHubPicker handles enter in the choosers of this file.
-func (m *Model) handleGitHubPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	items := p.bulk
-	if items == nil {
-		items = []readmodel.TaskSummary{p.task}
-	}
-	switch p.kind {
-	case pickGitHubFields:
-		i := slices.IndexFunc(p.ghFields, func(f readmodel.GitHubFieldValue) bool { return f.ID == item.value })
-		if i < 0 {
-			return nil, true
-		}
-		return m.editGitHubField(items, p.ghFields[i], p.bulk != nil, p.ghSkipped), true
-	case pickGitHubField:
-		value, said := item.value, strings.TrimSpace(strings.TrimPrefix(item.label, "● "))
-		if value == githubClear {
-			value, said = "", ""
-		}
-		return m.changeGitHubField(items, p.ghField, value, said, p.bulk != nil, p.ghSkipped), true
-	}
-	return nil, false
 }
 
 // --- the change ---

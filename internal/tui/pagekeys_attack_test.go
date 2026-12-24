@@ -355,7 +355,7 @@ func TestPageKeysPickerSelectedDrawn(t *testing.T) {
 				for i := range 60 {
 					items = append(items, pickerItem{label: fmt.Sprintf("項目%02d", i), value: fmt.Sprint(i)})
 				}
-				h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "選ぶ",
+				h.m.picker = &picker{title: "選ぶ",
 					body: []string{strings.Repeat("長い説明 ", 25)}, items: items}
 				keys := []string{"ctrl+f", "ctrl+f", "ctrl+d", "ctrl+f", "ctrl+b", "ctrl+u", "ctrl+b", "ctrl+f", "pgdown", "pgup"}
 				for _, k := range keys {
@@ -378,7 +378,7 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 			t.Parallel()
 			h := projectHarness(t, fixtureStore(t), nil)
 			h.key("v", "g")
-			if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+			if !h.titled(tGroupByTitle1) {
 				t.Fatal("| did not open the chooser")
 			}
 			h.send(keyMsg("ctrl+f"))
@@ -394,7 +394,7 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 			}
 			// enter chooses (and goes on to the second axis, #241); space does nothing in a
 			// single-choice chooser (as before: it toggles only in the multi-select ones)
-			chose := h.m.picker == nil || h.m.picker.kind != pickGroupBy
+			chose := !h.titled(tGroupByTitle1)
 			if chose != (k == "enter") {
 				t.Errorf("%s: chose = %v", k, chose)
 			}

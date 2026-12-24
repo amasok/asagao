@@ -1,10 +1,6 @@
 package tui
 
-import (
-	tea "charm.land/bubbletea/v2"
-
-	"github.com/amasok/asagao/internal/readmodel"
-)
+import tea "charm.land/bubbletea/v2"
 
 // A chooser whose choices are read first opens when they come, which may be after the user
 // went elsewhere (Issue #386). So what it reads is asked with forHere: it carries the number
@@ -27,8 +23,8 @@ type place struct {
 	zoom, searching      bool
 	overlay              overlayKind
 	act, step            int
-	picker               pickerKind
-	pickerOf             string // the task or the project of the chooser open
+	remade               string  // what the chooser is of, when it may be made again in its place
+	chooser              *picker // else the chooser itself
 	picking              bool
 	prompt               promptKind
 	bulkAsk, askWin, out bool
@@ -48,7 +44,10 @@ func (m *Model) here() place {
 		p.act, p.step = m.act.seq, m.act.step
 	}
 	if k := m.picker; k != nil {
-		p.picking, p.picker, p.pickerOf = true, k.kind, k.task.GID+k.project
+		p.picking, p.remade = true, k.remade
+		if k.remade == "" {
+			p.chooser = k
+		}
 	}
 	switch {
 	case m.act != nil || m.picker != nil: // (about what they were opened on, whatever the cursor is on)
@@ -144,12 +143,6 @@ func (m *Model) followHere(msg tea.Msg, before place) {
 	if before.task = now.task; before == now {
 		m.asked.at = now
 	}
-}
-
-// choosingFor reports whether the chooser of kind for t is still open: only then is it shown
-// again once a value of it was put on or off.
-func (m *Model) choosingFor(kind pickerKind, t readmodel.TaskSummary) bool {
-	return m.picker != nil && m.picker.kind == kind && m.picker.task.GID == t.GID
 }
 
 // What was written is told, and what was typed is kept, wherever the user is.

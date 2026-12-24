@@ -20,24 +20,11 @@ import (
 // and read back; at the end of each pass, the approvals sending are settled (done,
 // failed).
 
-// ApprovalKey is the key that signs the approvals, and the list of the revoked ones
-// (*approvalkey.Key). Without one, no approval's entry is sent.
-type ApprovalKey interface {
-	Verify(msg []byte, sig string) (bool, error)
-	Revoke(id string) error
-	Revoked(id string) (bool, error)
-}
+// ApprovalKey is the approvals' key (*approvalkey.Key).
+type ApprovalKey = approval.Key
 
+// (what the check of the approval itself says is approval.Check.Judge's, as for GitHub)
 var (
-	tApvNoRecord     = i18n.New("承認の記録がありません", "there is no record of the approval")
-	tApvNotSending   = i18n.New("承認されていない行です", "the entry was not approved")
-	tApvNoKey        = i18n.New("承認の鍵を使えません: %s", "the approval key cannot be used: %s")
-	tApvRevoked      = i18n.New("取り消された承認です（済んだか捨てた承認は送り直しません）", "the approval was revoked (one done or discarded is not sent again)")
-	tApvTooOld       = i18n.New("古い承認です。承認し直してください", "the approval is too old; approve it again")
-	tApvAccount      = i18n.New("承認したときと違う Asana のアカウントです", "not the Asana account it was approved for")
-	tApvFingerprint  = i18n.New("承認した後に、承認の行が変わりました（足された・抜かれた・書き換えられた）", "the approval's entries changed after it was approved (added, removed or rewritten)")
-	tApvSignature    = i18n.New("承認の署名が合いません", "the approval's signature does not match")
-	tApvEntryChanged = i18n.New("承認した後に、行の中身が変わりました", "the entry changed after it was approved")
 	tApvAsanaChanged = i18n.New("承認した後に、Asana の「%s」が変わりました", "%s changed in Asana after it was approved")
 	tApvConflict     = i18n.New("承認した後に、Asana の値が変わりました", "Asana's values changed after it was approved")
 	tApvPartly       = i18n.New("Asana が一部を受け付けません: %s", "Asana does not take part of it: %s")
@@ -58,17 +45,21 @@ func (s *Pusher) holdApproval(ctx context.Context, op outbox.Op, reason string) 
 	return s.Store.HoldApproval(context.WithoutCancel(ctx), op.ApprovalID, termsafe.String(reason))
 }
 
+// failApproval fails the approval of op with reason (its entries not sent wait again).
+func (s *Pusher) failApproval(ctx context.Context, op outbox.Op, reason string) error {
+	return s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, termsafe.String(reason))
+}
+
 // checkApproved checks entry op of an approval before it is sent (design-send.md 1.1):
 // send is false when it is not to be sent now (its approval was held or failed, or Asana
 // could not be read: it waits). An error stops the push (offline, logged out, the store).
 // withAsana is false for an entry that may have reached Asana already (verify): Asana's
 // values are no longer the before then, and the check of what was sent finds it.
 func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool, res *PushResult, drops *dropState) (send bool, err error) {
-	hold := func(t i18n.Text, args ...any) (bool, error) { return false, s.holdApproval(ctx, op, kept(t, args...)) }
 	rec, err := s.Store.GetApprovalRecord(ctx, op.ApprovalID)
 	if errors.Is(err, readmodel.ErrNotFound) {
 		res.Failed++
-		return false, s.Store.MarkOpFailed(ctx, op.ID, i18n.Errorf(tApvNoRecord))
+		return false, s.Store.MarkOpFailed(ctx, op.ID, approval.ErrNoRecord)
 	}
 	if err != nil {
 		return false, err
@@ -77,19 +68,13 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 	if err != nil {
 		return false, err
 	}
-	var key approval.Verifier
-	if s.Key != nil {
-		key = s.Key
-	}
-	check := approval.Check{Key: key, Now: s.clock(), Me: me, Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx)}
-	switch problem, detail := check.Entry(rec.Checked(), op); problem {
-	case approval.ProblemNone:
-	case approval.ProblemIncomplete:
-		return false, s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvGoneAsana, "-"))
-	case approval.ProblemNoKey:
-		return hold(tApvNoKey, detail)
+	check := approval.Check{Key: s.Key, Now: s.clock(), Me: me, Unmarshal: termsafe.Unmarshal, Real: s.realOf(ctx)}
+	switch verdict, why := check.Judge(rec.Checked(), op); verdict {
+	case approval.VerdictSend:
+	case approval.VerdictFail:
+		return false, s.failApproval(ctx, op, why)
 	default:
-		return hold(problemText[problem])
+		return false, s.holdApproval(ctx, op, why)
 	}
 	c, _ := approval.ParseApproved(op.Approved, termsafe.Unmarshal) // (checked above)
 	if !withAsana {
@@ -107,13 +92,13 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 		if err := s.dropGone(ctx, op, err, drops); err != nil {
 			return false, err
 		}
-		return false, s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvGoneAsana, err.Error()))
+		return false, s.failApproval(ctx, op, kept(tApvGoneAsana, err.Error()))
 	case isRejected(err):
 		if ferr := s.Store.MarkOpFailed(ctx, op.ID, err); ferr != nil {
 			return false, ferr
 		}
 		res.Failed++
-		return false, s.Store.FailApproval(context.WithoutCancel(ctx), op.ApprovalID, kept(tApvRefused, err.Error()))
+		return false, s.failApproval(ctx, op, kept(tApvRefused, err.Error()))
 	default: // a 5xx: it waits for the next push
 		return false, nil
 	}
@@ -123,20 +108,9 @@ func (s *Pusher) checkApproved(ctx context.Context, op outbox.Op, withAsana bool
 		return true, nil
 	}
 	if k := beforeChanged(op, c.Base, now); k != "" {
-		return hold(tApvAsanaChanged, k)
+		return false, s.holdApproval(ctx, op, kept(tApvAsanaChanged, k))
 	}
 	return true, nil
-}
-
-// problemText is why an approval is held, for each problem of approval.Check that holds it.
-var problemText = map[approval.Problem]i18n.Text{
-	approval.ProblemNotSending:   tApvNotSending,
-	approval.ProblemRevoked:      tApvRevoked,
-	approval.ProblemTooOld:       tApvTooOld,
-	approval.ProblemAccount:      tApvAccount,
-	approval.ProblemFingerprint:  tApvFingerprint,
-	approval.ProblemSignature:    tApvSignature,
-	approval.ProblemEntryChanged: tApvEntryChanged,
 }
 
 // realOf gives the gid a local gid became in Asana ("" when it did not): what the push
@@ -164,17 +138,15 @@ func (s *Pusher) afterApprovedSend(ctx context.Context, op outbox.Op, out outcom
 	case err == nil && out == conflicted:
 		return s.holdApproval(ctx, op, kept(tApvConflict))
 	case err != nil && isNotFound(err):
-		return s.Store.FailApproval(wctx, op.ApprovalID, kept(tApvGoneAsana, err.Error()))
+		return s.failApproval(ctx, op, kept(tApvGoneAsana, err.Error()))
 	case err != nil && isRejected(err):
-		return s.Store.FailApproval(wctx, op.ApprovalID, kept(tApvRefused, err.Error()))
+		return s.failApproval(ctx, op, kept(tApvRefused, err.Error()))
 	}
 	now, gerr := s.Store.GetOp(wctx, op.ID)
 	if gerr != nil || now.State != outbox.StateSent {
 		return nil
 	}
-	if s.Key != nil {
-		_ = s.Key.Revoke(approval.EntryID(op.ApprovalID, op.ApprovalSeq)) // the entry's state (sent) keeps it from being sent too
-	}
+	approval.RevokeEntry(s.Key, op)
 	if r := s.readBack(ctx, *now); r != nil {
 		return s.Store.RecordApprovalResult(wctx, op.ApprovalID, *r)
 	}
@@ -188,10 +160,6 @@ func (s *Pusher) settleApprovals(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if s.Key != nil {
-		for _, id := range done {
-			_ = s.Key.Revoke(id) // its entries were removed with it
-		}
-	}
+	approval.RevokeDone(s.Key, done)
 	return nil
 }

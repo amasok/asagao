@@ -69,11 +69,12 @@ func TestGitHubDecisionsCheckTheValue(t *testing.T) {
 	st := openGH(t)
 	projectWithStatus(t, st, "O_a", testNow)
 	q := queue(t, st, statusWrite("O_b"))
+	old := readAs(ctx, st, q[0].ID, nil)
 	queue(t, st, statusWrite("O_c")) // while the sender read O_b
-	if ok, err := st.BeginGitHubSend(ctx, q[0].ID, "O_b", testNow); err != nil || ok {
+	if ok, err := st.BeginGitHubSend(ctx, old, testNow); err != nil || ok {
 		t.Errorf("begun with the old value: %v %v", ok, err)
 	}
-	if ok, err := st.SettleGitHubField(ctx, q[0].ID, "O_b", testNow); err != nil || ok {
+	if ok, err := st.SettleGitHubField(ctx, old, testNow); err != nil || ok {
 		t.Errorf("settled with the old value: %v %v", ok, err)
 	}
 	must(t, st.MarkGitHubOpConflict(ctx, q[0].ID, "O_b", map[string]any{"value": "O_x"}))
@@ -84,10 +85,10 @@ func TestGitHubDecisionsCheckTheValue(t *testing.T) {
 	}
 	// The entry dropped meanwhile (the change went back to GitHub's value): nothing fails.
 	queue(t, st, statusWrite("O_a"))
-	if ok, err := st.SettleGitHubField(ctx, q[0].ID, "O_c", testNow); err != nil || ok {
+	if ok, err := st.SettleGitHubField(ctx, *op, testNow); err != nil || ok {
 		t.Errorf("settled a dropped entry: %v %v", ok, err)
 	}
-	if ok, err := st.BeginGitHubSend(ctx, q[0].ID, "O_c", testNow); err != nil || ok {
+	if ok, err := st.BeginGitHubSend(ctx, *op, testNow); err != nil || ok {
 		t.Errorf("begun a dropped entry: %v %v", ok, err)
 	}
 }

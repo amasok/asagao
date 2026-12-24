@@ -53,7 +53,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 	ctx := context.Background()
 	task := h.selected()
 	h.do("time")
-	if h.m.picker == nil || h.m.picker.kind != pickTimeEntries {
+	if !h.titled(tTimeTitle) {
 		t.Fatalf("no time entries:\n%s", h.screen())
 	}
 	s := h.screen()
@@ -83,14 +83,14 @@ func TestTimeEntriesInTUI(t *testing.T) {
 	if local == "" {
 		t.Fatalf("recorded %+v", es.Entries)
 	}
-	if h.m.picker == nil || h.m.picker.kind != pickTimeEntries || !strings.Contains(h.screen(), "合計 2h（2 件）") ||
+	if !h.titled(tTimeTitle) || !strings.Contains(h.screen(), "合計 2h（2 件）") ||
 		!strings.Contains(h.screen(), "未送信") {
 		t.Fatalf("list not shown again:\n%s", h.screen())
 	}
 
 	// The new entry (newest day) is first: change it.
 	h.key("j", "enter")
-	if h.m.picker == nil || h.m.picker.kind != pickTimeAction {
+	if !h.choosing("時間・日を直す…", "削除する…", "戻る") {
 		t.Fatalf("no actions:\n%s", h.screen())
 	}
 	h.key("enter") // 時間・日を直す…
@@ -105,7 +105,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 
 	// Delete asks first; "やめる" keeps it.
 	h.key("j", "enter", "j", "enter")
-	if h.m.picker == nil || h.m.picker.kind != pickTimeDelete {
+	if !h.choosing("やめる", "削除する") {
 		t.Fatalf("no confirmation:\n%s", h.screen())
 	}
 	h.key("enter") // やめる
@@ -134,7 +134,7 @@ func TestTimeEntriesInTUI(t *testing.T) {
 func TestTimeEntriesPaymentRequiredInTUI(t *testing.T) {
 	h, st := timeHarness(t, true)
 	h.do("time")
-	if h.m.picker != nil && h.m.picker.kind == pickTimeEntries {
+	if h.m.picker != nil {
 		t.Fatalf("list still open:\n%s", h.screen())
 	}
 	if !strings.Contains(h.screen(), "タイムトラッキング") {

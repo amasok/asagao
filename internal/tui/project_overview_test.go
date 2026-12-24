@@ -213,13 +213,13 @@ func TestNewProjectAsksForTheTeam(t *testing.T) {
 	goOnline(m, &sync.Syncer{API: api, Store: st})
 	h.byName("new_project")
 	// with the desk, where it goes is asked first: Asana (online)
-	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[1].value != deskNewAsana {
+	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[1].label != tDeskMakeAsana.In(m.lang) {
 		t.Fatalf("where picker = %+v", m.picker)
 	}
 	h.key("j", "enter")
 	h.typeText("新規")
 	h.key("enter")
-	if m.picker == nil || m.picker.kind != pickTeam || len(m.picker.items) != 2 {
+	if m.picker == nil || m.picker.title != tTeamChoice.F(m.lang, "新規") || len(m.picker.items) != 2 {
 		t.Fatalf("picker = %+v", m.picker)
 	}
 	h.key("j", "enter")

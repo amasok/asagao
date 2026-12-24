@@ -1179,7 +1179,7 @@ func TestDetailFieldsAreChosenFromLists(t *testing.T) {
 
 	cursorTo(itemAssignee)
 	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tAssigneeTitle) {
 		t.Fatal("enter on 担当 should open the member chooser")
 	}
 	h.key("esc")
@@ -1279,7 +1279,7 @@ func TestCalendarView(t *testing.T) {
 		t.Fatal("calendar should show only my tasks with a due date")
 	}
 	h.key("enter") // today: 電気の契約
-	if h.m.picker == nil || h.m.picker.kind != pickDayTask || !strings.Contains(h.screen(), "電気の契約") {
+	if !h.titled(tCalDayTasks) || !strings.Contains(h.screen(), "電気の契約") {
 		t.Fatalf("enter should list the day's tasks:\n%s", h.screen())
 	}
 	h.key("enter")

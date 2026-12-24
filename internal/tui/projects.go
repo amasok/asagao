@@ -228,7 +228,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 	case membersMsg:
 		if msg.err != nil {
 			m.status = errText(m.lang, msg.err)
-		} else if !msg.again || m.picker != nil && m.picker.kind == pickMembers && m.picker.project == msg.project {
+		} else if !msg.again || m.picker.sameChooser(membersOf(msg.project)) {
 			m.showMembers(msg)
 		}
 		return nil, true
@@ -295,7 +295,7 @@ func (m *Model) startNewProject() tea.Cmd {
 }
 
 // createProject creates a project in the only team there is, or asks which team when
-// there are several (pickTeam).
+// there are several (teamChoiceMsg).
 func (m *Model) createProject(name string) tea.Cmd {
 	online, ok := m.onlineWrites()
 	if !ok {
@@ -315,7 +315,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 	})
 }
 
-// createProjectInTeam creates a project in the team chosen in pickTeam.
+// createProjectInTeam creates a project in the team chosen.
 func (m *Model) createProjectInTeam(name, team string) tea.Cmd {
 	online, ok := m.onlineWrites()
 	if !ok || name == "" {
@@ -348,22 +348,18 @@ func (m *Model) confirmArchive() tea.Cmd {
 		return nil
 	}
 	name, l := m.currentScope().name, m.lang
-	archive := pickerItem{label: tArchiveDo.In(l), value: project}
+	title, body := tArchiveAskAsana.F(l, name), []string(nil)
 	if m.currentScope().local { // on this computer only: no need of Asana
-		m.picker = newConfirm(l, pickArchive, tArchiveAsk.F(l, name), []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)}, archive)
+		title, body = tArchiveAsk.F(l, name), []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)}
+	} else if _, ok := m.online(); !ok {
 		return nil
 	}
-	if _, ok := m.online(); !ok {
-		return nil
-	}
-	m.picker = newConfirm(l, pickArchive, tArchiveAskAsana.F(l, name), nil, archive)
+	m.picker = newConfirm(l, title, body,
+		pickerItem{label: tArchiveDo.In(l), act: func(m *Model) tea.Cmd { return m.archive(project) }})
 	return nil
 }
 
 func (m *Model) archive(project string) tea.Cmd {
-	if project == "" {
-		return nil
-	}
 	name, l := m.currentScope().name, m.lang
 	if app.LocalOnly(project) { // on this computer: offline too
 		online := m.deps.App.Online(m.deps.Now, nil)
@@ -425,25 +421,21 @@ func (m *Model) loadMembers(project string, again bool) tea.Cmd {
 }
 
 func (m *Model) showMembers(msg membersMsg) {
-	cursor := 0
-	if m.picker != nil && m.picker.kind == pickMembers {
-		cursor = m.picker.cursor
-	}
-	p := &picker{kind: pickMembers, project: msg.project, cursor: cursor,
-		title: tMembersTitle.F(m.lang, m.currentScope().name)}
+	p := &picker{keepOpen: true, remade: membersOf(msg.project), title: tMembersTitle.F(m.lang, m.currentScope().name)}
 	for _, u := range msg.users {
 		mark := "[ ]"
 		if msg.members[u.GID] {
 			mark = "[✓]"
 		}
-		p.items = append(p.items, pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.members[u.GID]})
+		item := pickerItem{label: mark + " " + u.Name, value: u.GID, checked: msg.members[u.GID]}
+		item.act = func(m *Model) tea.Cmd { return m.toggleMember(msg.project, item) }
+		p.items = append(p.items, item)
 	}
-	p.cursor = clamp(p.cursor, 0, len(p.items)-1)
-	if m.picker != nil && m.picker.kind == pickMembers {
-		p.carrySearch(m.picker)
-	}
-	m.picker = p
+	m.showAgain(p)
 }
+
+// membersOf tells the chooser of the members of project (remade).
+func membersOf(project string) string { return "members of " + project }
 
 func (m *Model) toggleMember(project string, item pickerItem) tea.Cmd {
 	online, ok := m.onlineWrites()

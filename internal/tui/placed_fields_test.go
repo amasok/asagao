@@ -105,7 +105,7 @@ func TestPlacedFieldsDetailAndEdit(t *testing.T) {
 	h.key("esc")
 	h.m.selectInList(plan)
 	h.byName("edit_fields")
-	if h.m.picker == nil || h.m.picker.kind != pickEditFields {
+	if !h.titled(tEditFieldsTitle) {
 		t.Fatalf("the fields of a placed local task: %q", h.m.status)
 	}
 	labels := strings.Join(h.pickerLabels(), "|")
@@ -181,7 +181,7 @@ func TestPlacedFieldsDetachedCleared(t *testing.T) {
 		t.Errorf("the detail:\n%s", s)
 	}
 	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickConfirmDel {
+	if !h.choosing("やめる", "消す") {
 		t.Fatalf("enter should ask first: %+v", h.m.picker)
 	}
 	h.pickLabel("消す")

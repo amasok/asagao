@@ -20,9 +20,9 @@ func (m *Model) openMySectionPicker(t readmodel.TaskSummary) bool {
 	if t.Assignee == nil || t.Assignee.GID != me {
 		return false
 	}
-	p := &picker{kind: pickMySection, title: tMyMoveTitle.In(m.lang), task: t}
+	p := &picker{title: tMyMoveTitle.In(m.lang)}
 	for i, s := range secs {
-		item := pickerItem{label: s.Name, value: s.GID}
+		item := pickerItem{label: s.Name, act: func(m *Model) tea.Cmd { return m.moveMine(t, s.GID, s.Name) }}
 		if t.MySection != nil && t.MySection.GID == s.GID {
 			item.hint = tCurrent.In(m.lang)
 			p.cursor = i

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -22,24 +21,30 @@ import (
 // --- type and approval ---
 
 // openSubtypePicker offers the task types, and the custom types the task's projects offer
-// (#59; none where the plan lacks them). A custom type's value is "custom\x00<gid>".
+// (#59; none where the plan lacks them).
 func (m *Model) openSubtypePicker(d readmodel.TaskDetail) tea.Cmd {
 	t := d.TaskSummary
-	p := &picker{kind: pickSubtype, title: tDepsKindTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
+	p := &picker{title: tDepsKindTitle.F(m.lang, truncateRunes(t.Name, 30))}
 	subtypes, customs := task.Subtypes, d.CustomTypes
 	if t.Place.IsDesk() { // a local task is a task or a milestone (Issue #293, design.md 6.3)
 		subtypes, customs = []string{"default_task", task.SubtypeMilestone}, nil
 		p.note = tDeskKindsLocal.In(m.lang)
 	}
 	for i, v := range subtypes {
-		item := pickerItem{label: task.SubtypeLabel(m.lang, v), value: v}
+		label := task.SubtypeLabel(m.lang, v)
+		item := pickerItem{label: label, act: func(m *Model) tea.Cmd {
+			return m.updateTask(t, app.TaskUpdate{Subtype: &v}, tDepsKindSet.F(m.lang, label))
+		}}
 		if v == t.ResourceSubtype || (t.ResourceSubtype == "" && v == "default_task") {
 			item.hint, p.cursor = tCurrent.In(m.lang), i
 		}
 		p.items = append(p.items, item)
 	}
 	for _, c := range customs {
-		item := pickerItem{label: c.Name, value: task.SubtypeCustom + "\x00" + c.GID, hint: tDepsCustomType.In(m.lang)}
+		item := pickerItem{label: c.Name, hint: tDepsCustomType.In(m.lang), act: func(m *Model) tea.Cmd {
+			custom := task.SubtypeCustom
+			return m.updateTask(t, app.TaskUpdate{Subtype: &custom, CustomType: &c.GID}, tDepsKindSet.F(m.lang, c.Name))
+		}}
 		if t.CustomType != nil && t.CustomType.GID == c.GID {
 			item.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 		}
@@ -55,13 +60,15 @@ func (m *Model) openCustomStatusPicker(d readmodel.TaskDetail) tea.Cmd {
 	if t.CustomType == nil {
 		return nil
 	}
-	p := &picker{kind: pickTypeStatus, title: tDepsStatusTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
+	p := &picker{title: tDepsStatusTitle.F(m.lang, truncateRunes(t.Name, 30))}
 	for _, c := range d.CustomTypes {
 		if c.GID != t.CustomType.GID {
 			continue
 		}
 		for _, st := range c.Statuses {
-			item := pickerItem{label: st.Name, value: st.GID}
+			item := pickerItem{label: st.Name, act: func(m *Model) tea.Cmd {
+				return m.updateTask(t, app.TaskUpdate{CustomTypeStatus: &st.GID}, tDepsStatusSet.F(m.lang, st.Name))
+			}}
 			if st.Complete {
 				item.hint = tDone.In(m.lang)
 			}
@@ -84,9 +91,12 @@ func (m *Model) openApprovalPicker(t readmodel.TaskSummary) tea.Cmd {
 	if current == "" {
 		current = "pending"
 	}
-	p := &picker{kind: pickApproval, title: tDepsApprovalTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t}
+	p := &picker{title: tDepsApprovalTitle.F(m.lang, truncateRunes(t.Name, 30))}
 	for i, v := range []string{"approved", "changes_requested", "rejected", "pending"} {
-		item := pickerItem{label: task.ApprovalLabel(m.lang, v), value: v}
+		label := task.ApprovalLabel(m.lang, v)
+		item := pickerItem{label: label, act: func(m *Model) tea.Cmd {
+			return m.updateTask(t, app.TaskUpdate{Approval: &v}, tDepsApprovalSet.F(m.lang, label))
+		}}
 		if v == current {
 			item.hint, p.cursor = tCurrent.In(m.lang), i
 		}
@@ -111,23 +121,15 @@ func (m *Model) updateTask(t readmodel.TaskSummary, u app.TaskUpdate, status str
 
 // openDependencyActions offers what can be done with a linked task.
 func (m *Model) openDependencyActions(t readmodel.TaskSummary, dep readmodel.DependencyView, dependents bool) tea.Cmd {
-	p := &picker{kind: pickDepAction, title: truncateRunes(dependencyName(dep), 40), task: t, dependents: dependents}
-	p.items = []pickerItem{{label: tDepsOpen.In(m.lang), value: "open\x00" + dep.GID}}
 	remove := tDepsStopWaiting.In(m.lang)
 	if dependents {
 		remove = tDepsStopBlocking.In(m.lang)
 	}
-	p.items = append(p.items, pickerItem{label: remove, value: "remove\x00" + dep.GID})
-	m.picker = p
+	m.picker = &picker{title: truncateRunes(dependencyName(dep), 40), items: []pickerItem{
+		{label: tDepsOpen.In(m.lang), act: func(m *Model) tea.Cmd { return m.pushDetail(dep.GID) }},
+		{label: remove, act: func(m *Model) tea.Cmd { return m.setDependency(t, dep.GID, dependents, false) }},
+	}}
 	return nil
-}
-
-func (m *Model) runDependencyAction(p *picker, value string) tea.Cmd {
-	action, gid, _ := strings.Cut(value, "\x00")
-	if action == "open" {
-		return m.pushDetail(gid)
-	}
-	return m.setDependency(p.task, gid, p.dependents, false)
 }
 
 // setDependency links (or unlinks) task t and other: t waits for other, or with
@@ -218,14 +220,14 @@ func (m *Model) showDependencyTargets(msg depCandidatesMsg) {
 	if msg.query != "" {
 		title += tDepsSearched.F(m.lang, msg.query)
 	}
-	p := &picker{kind: pickDepTarget, title: title, task: msg.task, dependents: msg.dependents}
-	p.items = append(p.items, pickerItem{label: tDepsSearch.In(m.lang), value: "?"})
+	p := &picker{title: title, items: []pickerItem{{label: tDepsSearch.In(m.lang),
+		act: func(m *Model) tea.Cmd { return m.startDependencySearch(msg.task, msg.dependents) }}}}
 	for _, c := range msg.tasks {
 		label := c.Name
 		if b := format.TaskBadges(m.lang, c); b != "" {
 			label += " " + b
 		}
-		item := pickerItem{label: label, value: c.GID}
+		item := pickerItem{label: label, act: func(m *Model) tea.Cmd { return m.setDependency(msg.task, c.GID, msg.dependents, true) }}
 		if c.Completed {
 			item.hint = tDone.In(m.lang)
 		} else if c.DueOn != "" {
@@ -255,29 +257,6 @@ func (m *Model) updateDeps(msg tea.Msg) (tea.Cmd, bool) {
 			m.showDependencyTargets(msg)
 		}
 		return nil, true
-	}
-	return nil, false
-}
-
-// handleDepPicker runs the choice of a chooser of this file; ok is false for other choosers.
-func (m *Model) handleDepPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	switch p.kind {
-	case pickSubtype:
-		if custom, gid, ok := strings.Cut(item.value, "\x00"); ok {
-			return m.updateTask(p.task, app.TaskUpdate{Subtype: &custom, CustomType: &gid}, tDepsKindSet.F(m.lang, item.label)), true
-		}
-		return m.updateTask(p.task, app.TaskUpdate{Subtype: &item.value}, tDepsKindSet.F(m.lang, item.label)), true
-	case pickTypeStatus:
-		return m.updateTask(p.task, app.TaskUpdate{CustomTypeStatus: &item.value}, tDepsStatusSet.F(m.lang, item.label)), true
-	case pickApproval:
-		return m.updateTask(p.task, app.TaskUpdate{Approval: &item.value}, tDepsApprovalSet.F(m.lang, item.label)), true
-	case pickDepAction:
-		return m.runDependencyAction(p, item.value), true
-	case pickDepTarget:
-		if item.value == "?" {
-			return m.startDependencySearch(p.task, p.dependents), true
-		}
-		return m.setDependency(p.task, item.value, p.dependents, true), true
 	}
 	return nil, false
 }

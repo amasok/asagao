@@ -2,8 +2,12 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/domain/desk"
 )
 
 // dropFromList simulates a reload that no longer lists gid.
@@ -68,6 +72,191 @@ func TestBulkAttackReloadWhilePickerOpenDropsHiddenTask(t *testing.T) {
 	if d, _ := storeOf(h.m).GetTask(context.Background(), "t3"); d.Assignee != nil && d.Assignee.GID == "u2" {
 		t.Fatal("hidden t3 got the assignee change")
 	}
+}
+
+// A chooser for the marked tasks acts on those still listed when the choice is made, not on
+// those it was opened for; also when it is the one esc of the question goes back to.
+func TestBulkChoiceIsForTheTasksStillListed(t *testing.T) {
+	t.Parallel()
+	open := map[string]struct {
+		keys   []string
+		choose int
+	}{
+		"section":  {[]string{"m", "m"}, 0},
+		"assignee": {[]string{"s", "a"}, 2},
+		"due":      {[]string{"s", "s"}, 1},
+	}
+	for name, o := range open {
+		for _, asked := range []bool{false, true} {
+			h := projectHarness(t, fixtureStore(t), nil)
+			h.markRows("t2", "t3", "t4")
+			h.key(o.keys...)
+			if asked {
+				h.m.picker.cursor = o.choose
+				h.key("enter")
+				h.dropFromList("t3")
+				h.key("esc")
+			} else {
+				h.dropFromList("t3")
+			}
+			if h.m.picker == nil {
+				t.Fatalf("%s: no chooser (%s)", name, h.m.status)
+			}
+			h.m.picker.cursor = o.choose
+			h.key("enter")
+			if p := h.m.bulkAsk; p == nil || len(p.all) != 2 {
+				t.Fatalf("%s, asked before %v: %+v (%s)", name, asked, p, h.m.status)
+			}
+			h.key("y")
+			ops := h.ops()
+			for _, op := range ops {
+				if op.TaskGID == "t3" {
+					t.Errorf("%s, asked before %v: t3, no longer listed, was changed", name, asked)
+				}
+			}
+			if len(ops) != 2 {
+				t.Errorf("%s, asked before %v: %d changes", name, asked, len(ops))
+			}
+		}
+	}
+
+	st := fixtureStore(t)
+	spec, _, memo := assigneeDesk(t, st)
+	h := deskHarness(t, st, 140, 40)
+	h.openDeskProject("調べもの")
+	h.markRows(spec, memo)
+	h.key("s", "a")
+	h.dropFromList(spec)
+	h.pickLabel("AI")
+	h.key("y")
+	for g, want := range map[string]string{spec: desk.AssigneeMe, memo: desk.AssigneeAgent} {
+		if r := h.deskTask(g); r.Assignee != want {
+			t.Errorf("%s has %q, want %q (%s)", r.Name, r.Assignee, want, h.m.status)
+		}
+	}
+}
+
+// Every chooser esc goes back to from a question is for the tasks still listed, not only the
+// one that asked it: the tags, two steps back.
+func TestBulkChoosersFurtherBackAreForTheTasksStillListed(t *testing.T) {
+	t.Parallel()
+	st := chooserStore(t)
+	h := projectHarness(t, st, nil)
+	h.markRows("t1", "t2", "t3", "t4")
+	h.key("s", "t")
+	h.pickLabel("買い物")
+	h.pickLabel("付ける")
+	if h.m.bulkAsk == nil {
+		t.Fatalf("nothing is asked (%s)", h.m.status)
+	}
+	h.dropFromList("t3")
+	h.key("n", "esc")
+	if p := h.m.picker; p == nil || p.title != tBulkTagsTitle.N(h.m.lang, 3, 3) {
+		t.Fatalf("not back at the tags of the 3 tasks left: %+v (%s)", p, h.m.status)
+	}
+	h.pickLabel("買い物")
+	h.pickLabel("付ける")
+	h.key("y")
+	var changed []string
+	for _, op := range h.ops() {
+		changed = append(changed, op.TaskGID)
+	}
+	slices.Sort(changed)
+	if !slices.Equal(changed, []string{"t2", "t4"}) { // (t1 has it already)
+		t.Errorf("changed %v (%s)", changed, h.m.status)
+	}
+}
+
+// The same for the choosers opened from フィールドを編集 and the like, also when the list was
+// read again first (what they say of the tasks is then made again), and for the prompts and
+// the choosers they lead to.
+func TestBulkFieldChoiceIsForTheTasksStillListed(t *testing.T) {
+	t.Parallel()
+	fields := func(value string) func(h *harness) {
+		return func(h *harness) {
+			h.byName("edit_fields")
+			if value != "" {
+				h.chooseValue(value)
+			}
+		}
+	}
+	marked, gone := []string{"t1", "t2", "t3", "t4"}, "t3"
+	for name, c := range map[string]struct {
+		open   func(h *harness)
+		choose func(h *harness) // to the question, or to what is done
+	}{
+		"the fields, then done":  {fields(""), func(h *harness) { h.chooseValue(editDone); h.pickLabel("完了にする") }},
+		"the fields, then a tag": {fields(""), func(h *harness) { h.chooseValue(editTags); h.pickLabel("買い物"); h.pickLabel("付ける") }},
+		"the fields, then typed": {fields(""), func(h *harness) { h.chooseValue(editField + "est"); h.typeText("8"); h.key("enter") }},
+		"done":                   {fields(editDone), func(h *harness) { h.pickLabel("完了にする") }},
+		"start, typed":           {fields(editStart), func(h *harness) { h.pickLabel("日付を入れる"); h.typeText("2026-11-01"); h.key("enter") }},
+		"start":                  {fields(editStart), func(h *harness) { h.pickLabel("今日") }},
+		"a tag":                  {fields(editTags), func(h *harness) { h.pickLabel("買い物"); h.pickLabel("付ける") }},
+		"add a tag":              {func(h *harness) { fields(editTags)(h); h.pickLabel("買い物") }, func(h *harness) { h.pickLabel("付ける") }},
+		"a follower":             {func(h *harness) { h.run(h.m.bulkFollowers()) }, func(h *harness) { h.pickLabel("Me"); h.pickLabel("足す") }},
+		"add a follower":         {func(h *harness) { h.run(h.m.bulkFollowers()); h.pickLabel("Me") }, func(h *harness) { h.pickLabel("足す") }},
+		"a value":                {fields(editField + "cf"), func(h *harness) { h.pickLabel("未着手") }},
+		"values":                 {fields(editField + "lb"), func(h *harness) { h.pickLabel("B"); h.pickLabel("置き換える") }},
+		"delete":                 {func(h *harness) { h.key("d") }, func(h *harness) { h.pickLabel("削除する") }},
+	} {
+		for _, reloaded := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, read again %v", name, reloaded), func(t *testing.T) {
+				t.Parallel()
+				h := projectHarness(t, bulkFieldStore(t), nil)
+				h.markRows(marked...)
+				c.open(h)
+				if reloaded {
+					h.run(h.m.loadTasks())
+				}
+				h.dropFromList(gone)
+				if h.m.picker == nil {
+					t.Fatalf("no chooser (%s)", h.m.status)
+				}
+				c.choose(h)
+				if h.m.bulkAsk != nil {
+					h.key("y")
+				}
+				changed := map[string]bool{}
+				for _, op := range h.ops() {
+					changed[op.TaskGID] = true
+				}
+				if changed[gone] || len(changed) == 0 {
+					t.Errorf("changed %v (%s)", changed, h.m.status)
+				}
+			})
+		}
+	}
+
+	for name, open := range map[string]func(h *harness){
+		"the group":  func(h *harness) { h.key("m", "m") },
+		"the fields": func(h *harness) { h.byName("edit_fields") },
+		"the value":  func(h *harness) { h.byName("edit_fields"); h.pickLabel("Status") },
+	} {
+		h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
+		h.openGitHubProject("amasok/1")
+		h.markRows("gh:PVTI_1", "gh:PVTI_3", "gh:PVTI_4")
+		open(h)
+		h.dropFromList("gh:PVTI_3")
+		if name == "the fields" {
+			h.pickLabel("Status")
+		}
+		h.pickLabel("Done")
+		h.key("y")
+		if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_1 F_S=O_D", "PVTI_4 F_S=O_D"}) {
+			t.Errorf("%s of GitHub: changed %v (%s)", name, got, h.m.status)
+		}
+	}
+}
+
+// chooseValue chooses the item of the chooser open that has value.
+func (h *harness) chooseValue(value string) {
+	h.t.Helper()
+	i := slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return it.value == value })
+	if i < 0 {
+		h.t.Fatalf("no %s in %q", value, h.pickerLabels())
+	}
+	h.m.picker.cursor = i
+	h.key("enter")
 }
 
 // Same for the free-form date prompt.

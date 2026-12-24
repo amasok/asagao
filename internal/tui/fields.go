@@ -117,14 +117,13 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		return
 	}
 	multi := f.Type == readmodel.CFMultiEnum
-	kind, title := pickField, tFieldTitle.F(m.lang, f.Name, truncateRunes(t.Name, 30))
+	p := &picker{title: tFieldTitle.F(m.lang, f.Name, truncateRunes(t.Name, 30))}
 	if multi {
-		kind, title = pickFieldMulti, title+tFieldMultiKeys.In(m.lang)
+		p.keepOpen, p.remade = true, valuesOf(t, f)
+		p.title += tFieldMultiKeys.In(m.lang)
 	}
-	p := &picker{kind: kind, title: title, task: t, field: f}
-	var old *picker
-	if m.picker != nil && m.picker.kind == kind && m.picker.field.GID == f.GID {
-		p.cursor, old = m.picker.cursor, m.picker // refresh in place after a toggle
+	set := func(value any) func(m *Model) tea.Cmd { // (one value: chosen at once)
+		return func(m *Model) tea.Cmd { return m.setField(t, f, value, false) }
 	}
 	selected := map[string]bool{}
 	switch v := f.Value.(type) {
@@ -139,26 +138,38 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		item := pickerItem{label: o.Name, value: o.GID, checked: selected[o.GID]}
 		if multi {
 			item.label = map[bool]string{true: "[✓] ", false: "[ ] "}[item.checked] + o.Name
-		} else if item.checked {
-			item.hint = tCurrent.In(m.lang)
-			p.cursor = i
+			item.act = func(m *Model) tea.Cmd { return m.toggleFieldOption(p, t, f, o.GID) }
+		} else {
+			item.act = set(o.GID)
+			if item.checked {
+				item.hint = tCurrent.In(m.lang)
+				p.cursor = i
+			}
 		}
 		p.items = append(p.items, item)
 	}
 	if f.CanAddOption && m.planOK(plan.CustomFields) {
-		p.items = append(p.items, pickerItem{label: tFieldAddOption.In(m.lang), value: newOptionValue})
+		p.items = append(p.items, pickerItem{label: tFieldAddOption.In(m.lang), value: newOptionValue,
+			act: func(m *Model) tea.Cmd { m.picker = nil; return m.startNewOption(t, f) }})
 	}
 	if !multi {
-		none := pickerItem{label: tFieldClear.In(m.lang), value: ""}
+		none := pickerItem{label: tFieldClear.In(m.lang), act: set(nil)}
 		if len(selected) == 0 {
 			none.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)
 		}
 		p.items = append(p.items, none)
 	}
-	p.cursor = min(p.cursor, len(p.items)-1)
-	p.carrySearch(old)
+	if multi {
+		m.showAgain(p)
+		return
+	}
 	m.picker = p
+}
+
+// valuesOf tells the chooser of the values of field f of task t (remade).
+func valuesOf(t readmodel.TaskSummary, f readmodel.CustomFieldView) string {
+	return "values of " + fieldKey(t.GID, f.GID)
 }
 
 // fieldSetMsg reports a custom field change; reopen keeps a multi_enum chooser open.
@@ -188,18 +199,14 @@ func (m *Model) setField(t readmodel.TaskSummary, f readmodel.CustomFieldView, v
 	}
 }
 
-// toggleFieldOption adds or removes an option of a multi_enum field. The chooser is
+// toggleFieldOption adds or removes option of the multi_enum field f of t. The chooser p is
 // updated at once, so quick toggles build on each other; the changes are saved one at a
 // time (a toggle made while one is being saved is saved after it, with every toggle so far).
-func (m *Model) toggleFieldOption(p *picker, item pickerItem) tea.Cmd {
-	if item.value == newOptionValue {
-		m.picker = nil
-		return m.startNewOption(p.task, p.field)
-	}
+func (m *Model) toggleFieldOption(p *picker, t readmodel.TaskSummary, f readmodel.CustomFieldView, option string) tea.Cmd {
 	var gids []string
 	for i := range p.items {
 		it := &p.items[i]
-		if it.value == item.value {
+		if it.value == option {
 			it.checked = !it.checked
 			it.label = map[bool]string{true: "[✓] ", false: "[ ] "}[it.checked] + strings.TrimPrefix(strings.TrimPrefix(it.label, "[✓] "), "[ ] ")
 		}
@@ -207,16 +214,16 @@ func (m *Model) toggleFieldOption(p *picker, item pickerItem) tea.Cmd {
 			gids = append(gids, it.value)
 		}
 	}
-	key := fieldKey(p.task.GID, p.field.GID)
+	key := fieldKey(t.GID, f.GID)
 	if m.fieldSaving == nil {
 		m.fieldSaving, m.fieldQueued = map[string]bool{}, map[string]*queuedField{}
 	}
 	if m.fieldSaving[key] {
-		m.fieldQueued[key] = &queuedField{task: p.task, field: p.field, value: gids}
+		m.fieldQueued[key] = &queuedField{task: t, field: f, value: gids}
 		return nil
 	}
 	m.fieldSaving[key] = true
-	return m.setField(p.task, p.field, gids, true)
+	return m.setField(t, f, gids, true)
 }
 
 // fieldKey identifies a field of a task: saves of one field are made one at a time.
@@ -291,7 +298,7 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 	case fieldPickerMsg:
 		if msg.err != nil {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-		} else if msg.field.GID != "" && m.picker != nil && m.picker.kind == pickFieldMulti &&
+		} else if msg.field.GID != "" && m.picker.sameChooser(valuesOf(msg.task, msg.field)) &&
 			!m.fieldSaving[fieldKey(msg.task.GID, msg.field.GID)] {
 			m.showFieldPicker(msg.task, msg.field)
 		}

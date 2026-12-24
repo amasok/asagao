@@ -103,7 +103,7 @@ func TestNarrowAssigneesInProject(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	h.key("h", "j", "j", "j", "j", "j", "l")
 	h.run(h.m.openAssigneeFilterPicker())
-	if h.m.picker == nil || h.m.picker.kind != pickAssigneeFilter {
+	if h.m.picker == nil || !strings.HasPrefix(h.m.picker.title, "担当者で絞り込む") {
 		t.Fatalf("assignee chooser: %q", h.m.status)
 	}
 	if it := h.m.picker.items[1]; it.value != "me" || !strings.Contains(it.label, "自分") {
@@ -186,10 +186,8 @@ func TestNarrowSavedSearchReplacedByKind(t *testing.T) {
 func TestNarrowDeletedTagLeavesFilter(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g1", name: "買い物"}, {gid: "g2", name: "手続き系"}}
-	h.m.choosing.tag = readmodel.TagCount{GID: "g1", Name: "別の名前"}
-	if _, ok := h.m.handleSectionTagPicker(&picker{kind: pickDeleteTag}, pickerItem{value: "g1"}); !ok {
-		t.Fatal("not handled")
-	}
+	h.m.confirmDeleteTag(readmodel.TagCount{GID: "g1", Name: "別の名前"})
+	chooseItem(h.m, 1)
 	if !reflect.DeepEqual(h.m.list.tagFilters, []namedGID{{gid: "g2", name: "手続き系"}}) {
 		t.Fatalf("the deleted tag (by gid) should leave: %v", h.m.list.tagFilters)
 	}
@@ -214,7 +212,7 @@ func TestNarrowFieldPickerToggles(t *testing.T) {
 		{FieldGID: "f1", FieldName: "優先度", Option: "中", Tasks: 1},
 	}, "")
 	p := h.m.picker
-	if p == nil || p.kind != pickFieldFilter || p.items[0].value != narrowClear {
+	if p == nil || !strings.HasPrefix(p.title, "カスタムフィールドで絞り込む") || p.items[0].value != narrowClear {
 		t.Fatalf("chooser: %+v", p)
 	}
 	pickAt(t, h, "f1\x00優先度\x00高")

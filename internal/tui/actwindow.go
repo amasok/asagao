@@ -207,7 +207,7 @@ func (m *Model) pruneAct() {
 	if w == nil || len(w.tasks) == 0 {
 		return
 	}
-	if m.picker != nil && m.picker.kind == pickProjects { // (its toggles may take it off this list)
+	if m.picker.sameChooser(projectsOf(w.tasks[0])) { // (its toggles may take it off this list)
 		return
 	}
 	switch {
@@ -659,7 +659,7 @@ func (m *Model) actFooter() [][2]string {
 // pickerAsWindow reports whether the chooser open is drawn in a window over the panes.
 func (m *Model) pickerAsWindow() bool {
 	p := m.picker
-	return p != nil && (p.kind != pickCardFields || m.cardFieldsWindow())
+	return p != nil && (p.cards == nil || m.cardFieldsWindow())
 }
 
 // windowHeadRoom is how many lines windowHead can have in a window at r, with room left for
@@ -866,12 +866,12 @@ func (m *Model) pickerFooter() [][2]string {
 	}
 	if p.confirm {
 		out := [][2]string{{"enter", tFootChoose.In(l)}}
-		if p.editable() {
+		if p.edit != nil || p.editSaid {
 			out = append(out, [2]string{"e", tDeskEditFirst.In(l)})
 		}
 		return append(out, [2]string{"esc", tPickCancel.In(l)})
 	}
-	if p.kind == pickAskTo {
+	if p.sameChooser(askToChooser) {
 		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootBack.In(l)}}
 	}
 	back := tFootClose.In(l)
@@ -936,6 +936,18 @@ func (m *Model) dateItems() []pickerItem {
 	monday := (int(time.Monday)-int(now.Weekday())+6)%7 + 1
 	items = append(items, item(tDueNextMonday, now.AddDate(0, 0, monday)))
 	return append(items, pickerItem{label: tDueEnter.In(l), value: "?"}, pickerItem{label: tDueNone.In(l), value: ""})
+}
+
+// chooseDate gives items (dateItems) what choosing them does: set, with the date ("" none),
+// or enter, to have one typed.
+func chooseDate(items []pickerItem, set func(m *Model, date string) tea.Cmd, enter func(m *Model) tea.Cmd) {
+	for i := range items {
+		date := items[i].value
+		items[i].act = func(m *Model) tea.Cmd { return set(m, date) }
+		if date == "?" {
+			items[i].act = enter
+		}
+	}
 }
 
 // markCurrent marks the item of items whose value is current, and gives its place (0: none).

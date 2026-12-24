@@ -89,10 +89,10 @@ func (w *auditedStore) GitHubCreateMade(ctx context.Context, id int64, made ghmo
 }
 
 // SettleGitHubField: GitHub already had the value (read before sending), so the entry is
-// sent as found there (verified), if the store still finds it asking that value.
-func (w *auditedStore) SettleGitHubField(ctx context.Context, id int64, value any, now time.Time) (bool, error) {
-	log, op := w.read(ctx, id)
-	done, err := w.Store.SettleGitHubField(ctx, id, value, now)
+// sent as found there (verified), if the store still finds it as it was checked.
+func (w *auditedStore) SettleGitHubField(ctx context.Context, checked outbox.Op, now time.Time) (bool, error) {
+	log, op := w.read(ctx, checked.ID)
+	done, err := w.Store.SettleGitHubField(ctx, checked, now)
 	if err == nil && done && op != nil {
 		w.write(ctx, log, op, audit.ResultSent, nil, true)
 	}

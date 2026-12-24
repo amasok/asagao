@@ -19,24 +19,38 @@ import (
 // Sending GitHub's entries (ghsync's Pusher, Issue #106, design 5・6 章). Every method
 // touches GitHub's entries only (place 'github'); the sender holds GitHub's sync lock.
 
-// BeginGitHubSend marks GitHub's pending entry id as being sent at now, if it still asks
-// value (the value the sender read and sends). false: it is no longer pending, or a change
-// queued meanwhile gave it another value (the next send takes that one).
-func (s *Store) BeginGitHubSend(ctx context.Context, id int64, value any, now time.Time) (bool, error) {
+// BeginGitHubSend marks GitHub's pending entry checked (a field, as the sender read and
+// checked it) as being sent at now. false: it is no longer pending, or no longer makes that
+// change (one queued meanwhile was folded into it): the next send checks it as it is then.
+func (s *Store) BeginGitHubSend(ctx context.Context, checked Op, now time.Time) (bool, error) {
 	var begun bool
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		ok, err := pendingGitHubValueTx(ctx, tx, id, value)
-		if err != nil || !ok {
-			return err
-		}
-		op, err := getOpTx(ctx, tx, id)
-		if err != nil {
+		op, err := pendingGitHubOpTx(ctx, tx, checked)
+		if err != nil || op == nil || op.Kind != outbox.KindGitHubSetField {
 			return err
 		}
 		begun, err = beginCountedTx(ctx, tx, op, op.Verify, now)
 		return err
 	})
 	return begun && err == nil, err
+}
+
+// pendingGitHubOpTx is GitHub's entry checked as it is now, nil when it is no longer pending
+// or is not what the sender checked. It is read in the transaction that takes the entry, so
+// that what is sent is what was checked, or else nothing (Issue #385). Asana's push takes
+// the entry, then reads it again and puts it back: the same, in two steps.
+func pendingGitHubOpTx(ctx context.Context, tx *sql.Tx, checked Op) (*Op, error) {
+	op, err := getOpTx(ctx, tx, checked.ID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if op.Place != outbox.PlaceGitHub || op.State != OpPending || !outbox.SameChange(checked, *op) {
+		return nil, nil
+	}
+	return op, nil
 }
 
 // beginCountedTx moves op to being sent at now, counting the attempt with it (Asana's push
@@ -90,18 +104,18 @@ func pendingGitHubValueTx(ctx context.Context, tx *sql.Tx, id int64, value any) 
 	return outbox.SameGitHubValue(p.Value, value), nil
 }
 
-// SettleGitHubField records that GitHub already has value for entry id (read before
-// sending): the entry goes as sent at now, if it still asks value (true). Otherwise it is
-// left as it is, for the next send.
-func (s *Store) SettleGitHubField(ctx context.Context, id int64, value any, now time.Time) (bool, error) {
+// SettleGitHubField records that GitHub already has what entry checked asks (read before
+// sending): the entry goes as sent at now, if it is still as it was checked (true).
+// Otherwise it is left as it is, for the next send.
+func (s *Store) SettleGitHubField(ctx context.Context, checked Op, now time.Time) (bool, error) {
 	var done bool
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		ok, err := pendingGitHubValueTx(ctx, tx, id, value)
-		if err != nil || !ok {
+		op, err := pendingGitHubOpTx(ctx, tx, checked)
+		if err != nil || op == nil || op.Kind != outbox.KindGitHubSetField {
 			return err
 		}
 		done = true
-		return completeGitHubFieldTx(ctx, tx, id, now)
+		return completeGitHubFieldTx(ctx, tx, op.ID, now)
 	})
 	return done, err
 }

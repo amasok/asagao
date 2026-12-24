@@ -442,14 +442,22 @@ const (
 	cardFieldsOwnView       = "\x00own"
 )
 
+// cardFieldsOf is what the chooser of what cards show is about: the project, and the fields
+// its cards can show.
+type cardFieldsOf struct {
+	project string
+	choices []readmodel.CardFieldChoice
+	state   app.CardFieldsState
+}
+
 func (m *Model) showCardFields(msg cardFieldsMsg) {
 	if msg.project != m.currentProject() { // moved to another project meanwhile
 		return
 	}
 	m.cardFieldsKnown = knownCardFields(msg.project, msg.choices, msg.state)
 	m.takeCardFields(msg.project, msg.stored, msg.gen)
-	p := &picker{kind: pickCardFields, project: msg.project, note: tCardFieldsOrderKeys.In(m.lang),
-		cardChoices: msg.choices, cardState: msg.state}
+	p := &picker{keepOpen: true, note: tCardFieldsOrderKeys.In(m.lang),
+		cards: &cardFieldsOf{project: msg.project, choices: msg.choices, state: msg.state}}
 	m.picker = p
 	m.refreshCardFields(p)
 	p.cursor = nextChoosable(p.items, 0, 1)
@@ -458,7 +466,7 @@ func (m *Model) showCardFields(msg cardFieldsMsg) {
 // cardFieldsShown are the items project's cards show now (shownItems), or while an item
 // is dragged the order it is dragged to (not written until it is let go).
 func (m *Model) cardFieldsShown(p *picker) []string {
-	if p.project != m.currentProject() {
+	if p.cards.project != m.currentProject() {
 		return nil
 	}
 	if p.drag != nil {
@@ -477,18 +485,18 @@ func (m *Model) cardItemLabel(p *picker, item string) (name, hint string, ok boo
 	case cardItemDue:
 		return tCardFieldsDue.In(l), "", true
 	case cardItemTags:
-		if app.OnGitHub(p.project) {
+		if app.OnGitHub(p.cards.project) {
 			return tCardFieldsLabels.In(l), "", true
 		}
 		return tCardFieldsTags.In(l), "", true
 	}
 	id, _ := strings.CutPrefix(item, cardItemField)
-	i := slices.IndexFunc(p.cardChoices, func(c readmodel.CardFieldChoice) bool { return c.ID == id })
-	if i < 0 || p.cardState != app.CardFieldsListed {
+	i := slices.IndexFunc(p.cards.choices, func(c readmodel.CardFieldChoice) bool { return c.ID == id })
+	if i < 0 || p.cards.state != app.CardFieldsListed {
 		return "", "", false
 	}
-	c := p.cardChoices[i]
-	hint = cardFieldTypeName(l, p.project, c.Type)
+	c := p.cards.choices[i]
+	hint = cardFieldTypeName(l, p.cards.project, c.Type)
 	if c.Default {
 		hint = tCardFieldsTypeImportant.F(l, hint)
 	}
@@ -528,7 +536,7 @@ func (m *Model) refreshCardFields(p *picker) {
 			add(&off, w, false)
 		}
 	}
-	for _, ch := range p.cardChoices {
+	for _, ch := range p.cards.choices {
 		if it := cardItemField + ch.ID; !shows(shown, it) {
 			add(&off, it, false)
 		}
@@ -564,13 +572,13 @@ func (m *Model) refreshCardFields(p *picker) {
 	items = append(items, off...)
 	switch {
 	case local: // (no fields to say anything of)
-	case p.cardState == app.CardFieldsPlan:
+	case p.cards.state == app.CardFieldsPlan:
 		items = append(items, pickerItem{label: tFieldsPlan.In(l), disabled: true})
-	case p.cardState == app.CardFieldsNotFetched && app.OnGitHub(p.project):
+	case p.cards.state == app.CardFieldsNotFetched && app.OnGitHub(p.cards.project):
 		items = append(items, pickerItem{label: tCardFieldsGitHubNotFetched.In(l), disabled: true})
-	case p.cardState == app.CardFieldsNotFetched:
+	case p.cards.state == app.CardFieldsNotFetched:
 		items = append(items, pickerItem{label: tFieldsNotFetched.In(l), disabled: true})
-	case p.cardState == app.CardFieldsNone || len(p.cardChoices) == 0:
+	case p.cards.state == app.CardFieldsNone || len(p.cards.choices) == 0:
 		items = append(items, pickerItem{label: tCardFieldsNone.In(l), disabled: true})
 	}
 	cursor := slices.IndexFunc(items, func(it pickerItem) bool { return it.value == at && at != "" })
@@ -578,6 +586,7 @@ func (m *Model) refreshCardFields(p *picker) {
 		cursor = clamp(p.cursor, 0, max(0, len(items)-1))
 	}
 	p.items = items
+	p.eachActs((*Model).pickCardField)
 	p.cursor = p.next(cursor, 1) // (under the words typed, which stay: pickersearch.go)
 }
 
@@ -616,22 +625,22 @@ func countCardFields(items []string) int {
 // shown (last) or not, the view gets its own choice or follows the project's, the
 // project's choice is forgotten, or the column width goes back to automatic.
 func (m *Model) pickCardField(p *picker, item pickerItem) tea.Cmd {
-	if p.project != m.currentProject() {
+	if p.cards.project != m.currentProject() {
 		m.picker = nil
 		return nil
 	}
 	var cmd tea.Cmd
 	switch item.value {
 	case cardFieldsReset:
-		cmd = m.setCardFields(p.project, cardChoice{})
+		cmd = m.setCardFields(p.cards.project, cardChoice{})
 	case cardFieldsAutoWidth:
 		m.board.colW = 0
 		cmd = m.saveLayout()
 	case cardFieldsFollowProject:
-		delete(m.list.viewCols, p.project)
+		delete(m.list.viewCols, p.cards.project)
 	case cardFieldsOwnView:
 		if lv, ok := m.chosenView(); ok {
-			m.setViewCols(viewColumns{project: p.project, view: lv.saved.Name, items: slices.Clone(m.shownItems()), set: true})
+			m.setViewCols(viewColumns{project: p.cards.project, view: lv.saved.Name, items: slices.Clone(m.shownItems()), set: true})
 		}
 	default:
 		shown := m.cardFieldsShown(p)
@@ -663,14 +672,14 @@ func (m *Model) writeShownItems(p *picker, items []string) tea.Cmd {
 		m.setViewCols(vc)
 		return nil
 	}
-	return m.setCardFields(p.project, cardChoice{items: items})
+	return m.setCardFields(p.cards.project, cardChoice{items: items})
 }
 
 // cardFieldsMoveKey moves the shown item under the cursor d places (J・K・shift+↑↓,
 // design-picker.md 2 章): only a shown item, not while the list is searched, not past the
 // ends.
 func (m *Model) cardFieldsMoveKey(p *picker, d int) tea.Cmd {
-	if p.project != m.currentProject() {
+	if p.cards.project != m.currentProject() {
 		m.picker = nil
 		return nil
 	}
@@ -760,11 +769,11 @@ type cardFieldsDrag struct {
 // else (another button, the wheel, outside the items) does nothing.
 func (m *Model) updateCardFieldsMouse(msg tea.Msg) (tea.Cmd, bool) {
 	mm, ok := msg.(tea.MouseMsg)
-	if !ok || m.picker == nil || m.picker.kind != pickCardFields {
+	if !ok || m.picker == nil || m.picker.cards == nil {
 		return nil, false
 	}
 	p := m.picker
-	if p.project != m.currentProject() { // moved to another project: the drag is dropped
+	if p.cards.project != m.currentProject() { // moved to another project: the drag is dropped
 		m.picker = nil
 		return nil, true
 	}

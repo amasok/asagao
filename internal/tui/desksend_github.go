@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"strings"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
@@ -16,14 +14,6 @@ import (
 // destinations list the GitHub Projects synced under ◇ GitHub (the ones the viewer may not
 // change shown, not choosable); one chosen asks the form (a draft, or an issue of a
 // repository of [github] repos), the Status, then confirms what is sent (default: やめる).
-
-const (
-	deskGitHubDest   = "\x00gh:" // the value of a GitHub Project in the destinations: + its owner/number
-	deskGitHubDraft  = "draft"
-	deskGitHubIssue  = "issue:" // + the repository
-	deskGitHubStatus = "status:"
-	deskGitHubSendIt = "send"
-)
 
 // deskGitHubChoice is what a send to GitHub has chosen so far.
 type deskGitHubChoice struct {
@@ -61,15 +51,16 @@ func deskSendingRefusal(l i18n.Lang, t *readmodel.TaskSummary) string {
 	return tDeskSendingRefused.In(l)
 }
 
-// githubDestinations are the GitHub Projects of the sidebar a local task may be sent to,
+// githubDestinations are the GitHub Projects of the sidebar c's local task may be sent to,
 // under a heading (none without GitHub's Projects).
-func (m *Model) githubDestinations() []pickerItem {
+func (m *Model) githubDestinations(c deskChoice) []pickerItem {
 	var items []pickerItem
 	for _, s := range m.scopes {
 		if s.gh == nil || s.gh.Missing != "" || s.project == "" || s.gh.Spec == "" {
 			continue
 		}
-		it := pickerItem{label: markGitHub + " " + s.gh.Spec + " " + s.name, value: deskGitHubDest + s.gh.Spec}
+		spec, label := s.gh.Spec, markGitHub+" "+s.gh.Spec+" "+s.name
+		it := pickerItem{label: label, act: func(m *Model) tea.Cmd { return m.deskGitHubChosen(c, spec, label) }}
 		if !s.gh.CanUpdate {
 			it.disabled, it.hint = true, tDeskGitHubReadOnly.In(m.lang)
 		}
@@ -81,10 +72,10 @@ func (m *Model) githubDestinations() []pickerItem {
 	return append([]pickerItem{{label: markGitHub + " GitHub", header: true}}, items...)
 }
 
-// deskGitHubChosen goes on from a GitHub Project chosen: its choices are read.
-func (m *Model) deskGitHubChosen(c deskChoice, item pickerItem) tea.Cmd {
-	spec := strings.TrimPrefix(item.value, deskGitHubDest)
-	c.gh = &deskGitHubChoice{project: spec, projectName: item.label}
+// deskGitHubChosen goes on from the GitHub Project chosen (spec, shown as name): its
+// choices are read.
+func (m *Model) deskGitHubChosen(c deskChoice, spec, name string) tea.Cmd {
+	c.gh = &deskGitHubChoice{project: spec, projectName: name}
 	d := m.deps.App.Desk(m.deps.Now)
 	ctx := m.ctx
 	return m.forHere(func() tea.Msg {
@@ -99,12 +90,16 @@ func (m *Model) showGitHubForm(c deskChoice) tea.Cmd {
 	if len(c.gh.repos) == 0 {
 		return m.showGitHubStatus(c)
 	}
-	c.kind = deskChoiceGitHubForm
 	l := m.lang
-	p := &picker{kind: pickDesk, desk: &c, title: tDeskGitHubForm.In(l),
-		items: []pickerItem{{label: tDeskGitHubDraft.In(l), value: deskGitHubDraft, hint: tDeskGitHubDraftHint.In(l)}}}
+	as := func(repo string) func(m *Model) tea.Cmd { // ("" a draft)
+		return func(m *Model) tea.Cmd {
+			return m.showGitHubStatus(c.onGitHub(func(gh *deskGitHubChoice) { gh.repo = repo }))
+		}
+	}
+	p := &picker{title: tDeskGitHubForm.In(l),
+		items: []pickerItem{{label: tDeskGitHubDraft.In(l), hint: tDeskGitHubDraftHint.In(l), act: as("")}}}
 	for _, r := range c.gh.repos {
-		p.items = append(p.items, pickerItem{label: "Issue  " + r, value: deskGitHubIssue + r})
+		p.items = append(p.items, pickerItem{label: "Issue  " + r, act: as(r)})
 	}
 	m.picker = p
 	return nil
@@ -115,14 +110,27 @@ func (m *Model) showGitHubStatus(c deskChoice) tea.Cmd {
 	if len(c.gh.statuses) == 0 {
 		return m.deskGitHubPreview(c)
 	}
-	c.kind = deskChoiceGitHubStatus
-	p := &picker{kind: pickDesk, desk: &c, title: "Status"}
-	for _, s := range c.gh.statuses {
-		p.items = append(p.items, pickerItem{label: s, value: deskGitHubStatus + s})
+	with := func(status string) func(m *Model) tea.Cmd { // ("" none)
+		return func(m *Model) tea.Cmd {
+			return m.deskGitHubPreview(c.onGitHub(func(gh *deskGitHubChoice) { gh.status = status }))
+		}
 	}
-	p.items = append(p.items, pickerItem{label: tDeskGitHubNoStatus.In(m.lang), value: deskGitHubStatus})
+	p := &picker{title: "Status"}
+	for _, s := range c.gh.statuses {
+		p.items = append(p.items, pickerItem{label: s, act: with(s)})
+	}
+	p.items = append(p.items, pickerItem{label: tDeskGitHubNoStatus.In(m.lang), act: with("")})
 	m.picker = p
 	return nil
+}
+
+// onGitHub is c with set done to a copy of its choices about GitHub: c, which the chooser
+// esc goes back to keeps, stays as it is.
+func (c deskChoice) onGitHub(set func(gh *deskGitHubChoice)) deskChoice {
+	gh := *c.gh
+	set(&gh)
+	c.gh = &gh
+	return c
 }
 
 // githubSendInput is what sending c to GitHub asks of Desk.SendTo.
@@ -171,9 +179,8 @@ func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
 	if m.deps.Remote == nil || m.deps.Remote.NeverConnects() {
 		body = append(body, tDeskGitHubOffline.In(l))
 	}
-	c.kind = deskChoiceGitHubSend
-	m.picker = newConfirm(l, pickDesk, tDeskGitHubAsk.In(l), body, pickerItem{label: tDeskGitHubSend.In(l), value: deskGitHubSendIt})
-	m.picker.desk = &c
+	m.picker = newConfirm(l, tDeskGitHubAsk.In(l), body, pickerItem{label: tDeskGitHubSend.In(l),
+		act: func(m *Model) tea.Cmd { return m.deskGitHubSend(c) }})
 	if p != nil {
 		m.picker.warn = warnLines(l, p.WarnWords, nil, nil)
 	}
@@ -191,26 +198,6 @@ func (m *Model) deskGitHubSend(c deskChoice) tea.Cmd {
 	}
 }
 
-// handleDeskGitHubPicker runs what was chosen in the pickers of a send to GitHub.
-func (m *Model) handleDeskGitHubPicker(c deskChoice, item pickerItem) tea.Cmd {
-	switch c.kind {
-	case deskChoiceGitHubForm:
-		c.gh.repo = strings.TrimPrefix(item.value, deskGitHubIssue)
-		if item.value == deskGitHubDraft {
-			c.gh.repo = ""
-		}
-		return m.showGitHubStatus(c)
-	case deskChoiceGitHubStatus:
-		c.gh.status = strings.TrimPrefix(item.value, deskGitHubStatus)
-		return m.deskGitHubPreview(c)
-	case deskChoiceGitHubSend:
-		if item.value == deskGitHubSendIt {
-			return m.deskGitHubSend(c)
-		}
-	}
-	return nil // やめる
-}
-
 // updateDeskGitHub handles the messages of this file.
 func (m *Model) updateDeskGitHub(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
@@ -219,11 +206,9 @@ func (m *Model) updateDeskGitHub(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
-		c := msg.c
-		gh := *c.gh
-		gh.statuses, gh.repos = msg.choices.Statuses, msg.choices.Repos
-		c.gh = &gh
-		return m.showGitHubForm(c), true
+		return m.showGitHubForm(msg.c.onGitHub(func(gh *deskGitHubChoice) {
+			gh.statuses, gh.repos = msg.choices.Statuses, msg.choices.Repos
+		})), true
 	case deskGitHubPreviewMsg:
 		if msg.err != nil {
 			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))

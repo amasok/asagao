@@ -28,11 +28,10 @@ type askWindow struct {
 	last  map[app.AskScope]readmodel.AgentChat
 	gives map[app.AskScope]string
 
-	// to is whom it asks, chosen by the user or settled (askwatch.go); choices are those of
-	// the chooser open, projects what the scopes are about.
+	// to is whom it asks, chosen by the user or settled (askwatch.go); projects what the
+	// scopes are about.
 	to       askTo
 	chosen   bool
-	choices  []askTo
 	projects map[app.AskScope][]string
 	needsOK  bool   // the agents' writes to Asana wait for approval
 	replaces string // the request given up once this question is asked ("": none)

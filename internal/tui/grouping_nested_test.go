@@ -47,7 +47,7 @@ func TestGroupByTwoStepsChooser(t *testing.T) {
 		t.Fatalf("title %q", h.m.picker.title)
 	}
 	h.pickLabel("担当者")
-	if h.m.picker == nil || h.m.picker.kind != pickGroupBy2 {
+	if !h.titled(tGroupByTitle2) {
 		t.Fatalf("no second step: %+v", h.m.picker)
 	}
 	if !strings.Contains(h.m.picker.title, "担当者 の中を") {
@@ -105,11 +105,17 @@ func TestGroupByTwoStepsChooser(t *testing.T) {
 
 // A local project has one step only (its sections).
 func TestGroupByLocalProjectOneStep(t *testing.T) {
-	st := groupingStore(t)
-	h := projectHarness(t, st, nil)
-	p := &picker{kind: pickGroupBy, project: "p1"} // no groupBy: a local or GitHub project
-	if cmd := h.m.groupByFirstChosen(p, pickerItem{value: "assignee", name: "担当者"}); cmd == nil || h.m.picker != nil {
-		t.Fatalf("without groupBy the choice should be set at once: picker %+v", h.m.picker)
+	st := fixtureStore(t)
+	assigneeDesk(t, st)
+	h := deskHarness(t, st, 140, 30)
+	h.openDeskProject("調べもの")
+	h.run(h.m.openGroupByPicker())
+	if !h.choosing("セクション") {
+		t.Fatalf("no chooser: %+v (%s)", h.m.picker, h.m.status)
+	}
+	h.key("enter")
+	if h.m.picker != nil || !strings.Contains(h.m.status, "「セクション」でグループ分けします") {
+		t.Fatalf("the choice should be set at once: picker %+v status %q", h.m.picker, h.m.status)
 	}
 }
 

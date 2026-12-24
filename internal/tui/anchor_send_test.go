@@ -29,7 +29,7 @@ func TestAnchorSendComment(t *testing.T) {
 	h.openLocal()
 	h.key("G") // the comment, last
 	h.key("m")
-	if p := h.m.picker; p == nil || p.anchor == nil || p.anchor.op != anchorOpSend {
+	if !h.titled(tAnchorSendAsk) {
 		t.Fatalf("m on a comment: %+v (%s)", h.m.picker, h.m.status)
 	}
 	s := norm(h.screen())
@@ -77,10 +77,10 @@ func TestAnchorEditThenSend(t *testing.T) {
 		!strings.Contains(cs[1].TextMD, "今日中に直します") {
 		t.Fatalf("thread %+v (%s)", cs, h.m.status)
 	}
-	if p := h.m.picker; p == nil || p.anchor == nil || p.anchor.gid != cs[1].GID {
+	if !h.titled(tAnchorSendAsk) {
 		t.Fatalf("not asked about the new comment: %+v (%s)", h.m.picker, h.m.status)
 	}
-	if s := norm(h.screen()); !strings.Contains(s, "書いた人: あなた") {
+	if s := norm(h.screen()); !strings.Contains(s, "書いた人: あなた") || !strings.Contains(s, "今日中に直します") {
 		t.Errorf("confirmation:\n%s", h.screen())
 	}
 	h.pickLabel("やめる")

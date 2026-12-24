@@ -461,7 +461,7 @@ func TestDeskHidesAsanaOnlyActions(t *testing.T) {
 	}
 	before := len(h.ops())
 	h.key("s", "a") // its own assignee: me / AI / none, not Asana's people
-	if h.m.picker == nil || h.m.picker.kind != pickLocalAssignee {
+	if !h.titled(tLocalAssigneeTitle) {
 		t.Errorf("s a: status %q picker %+v", h.m.status, h.m.picker)
 	}
 	h.key("q")
@@ -499,7 +499,7 @@ func TestDeskMixedMarks(t *testing.T) {
 	h.key("enter")
 	h.markRows("t1", l1, l2)
 	h.key("s", "a")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee || len(h.m.picker.bulk) != 1 {
+	if !h.titled(tBulkAssigneeTitle) || len(h.m.picker.bulk) != 1 {
 		t.Fatalf("assignee picker = %+v (%q)", h.m.picker, h.m.status)
 	}
 	h.choose("Partner")
@@ -571,7 +571,7 @@ func TestDeskNewProjectWhere(t *testing.T) {
 	st := fixtureStore(t)
 	h := deskHarness(t, st, 160, 40)
 	h.byName("new_project")
-	if p := h.m.picker; p == nil || len(p.items) != 1 || p.items[0].value != deskNewLocal {
+	if p := h.m.picker; p == nil || len(p.items) != 1 || p.items[0].label != markLocal+" "+tDeskMakeLocal.In(h.m.lang) {
 		t.Fatalf("offline where = %+v", p)
 	}
 	h.key("enter")
@@ -674,7 +674,7 @@ func TestPickerBodyWraps(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 80, 30)
 	long := strings.Repeat("とても長い説明の文です。", 12)
-	h.m.picker = newConfirm(i18n.Ja, pickDesk, "消しますか？", []string{long, "短い行"}, pickerItem{label: "消す", value: deskYes})
+	h.m.picker = newConfirm(i18n.Ja, "消しますか？", []string{long, "短い行"}, pickerItem{label: "消す"})
 	s := h.screen()
 	joined := ""
 	for _, l := range strings.Split(s, "\n") {

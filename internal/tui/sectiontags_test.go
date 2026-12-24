@@ -118,7 +118,7 @@ func TestTUITagManager(t *testing.T) {
 	h := openProjectList(t, st)
 	h.do("manage_tags")
 	h.key("enter") // 急ぎ
-	if h.m.picker == nil || h.m.picker.kind != pickTagAction {
+	if !h.choosing("名前を変える", "色を変える", "削除する") {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.key("j", "enter") // 色を変える

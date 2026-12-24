@@ -55,7 +55,7 @@ func TestSavedSearchPicker(t *testing.T) {
 	))
 	h.savedSearches()
 	p := h.m.picker
-	if p == nil || p.kind != pickSavedSearch || len(p.items) != 2 || p.items[0].label != "今週" {
+	if !h.choosing("今週", "契約") {
 		t.Fatalf("picker: %+v\n%s", p, h.screen())
 	}
 	if !strings.Contains(h.screen(), "due_after=today due_before=+7d") {
@@ -80,7 +80,7 @@ func TestSavedSearchPicker(t *testing.T) {
 
 	// Choosing another resets the filter; a query search finds everyone's.
 	h.savedSearches()
-	if h.m.picker.items[0].value != clearSavedSearch || h.m.picker.cursor != 1 {
+	if h.m.picker.items[0].label != "（解除）" || h.m.picker.cursor != 1 {
 		t.Fatalf("解除 first, cursor on the current one: %+v", h.m.picker)
 	}
 	h.key("j", "enter")

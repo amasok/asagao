@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // messages are what cmd brings, those of its batches one by one.
@@ -89,8 +90,75 @@ func TestOnlyTheLastChooserAskedOpens(t *testing.T) {
 		t.Fatal("the first one opened")
 	}
 	h.send(last[0])
-	if p := h.m.picker; p == nil || p.kind != pickFollowers {
-		t.Fatalf("the last one did not open: %+v", p)
+	if !h.titled(tExtraFollowersTitle) {
+		t.Fatalf("the last one did not open: %+v", h.m.picker)
+	}
+}
+
+// Two choosers whose items say what they do are two places, though neither has a kind: what
+// was asked on the first does not open over the second.
+func TestChooserWithoutKindIsAPlace(t *testing.T) {
+	t.Parallel()
+	for name, leave := range map[string]func(m *Model){
+		"stays":           func(*Model) {},
+		"another chooser": func(m *Model) { m.openTagActions(readmodel.TagCount{GID: "g2", Name: "手続き系"}) },
+	} {
+		h := newHarnessWithExtras(t, 140, 40)
+		h.m.openTagActions(readmodel.TagCount{GID: "g1", Name: "買い物"})
+		late := messages(h.m.openTagEditor())
+		h.m.settleHere()
+		leave(h.m)
+		for _, msg := range late {
+			h.send(msg)
+		}
+		if opened := h.titled(tTagsTitle); opened != (name == "stays") {
+			t.Errorf("%s: opened %v", name, opened)
+		}
+	}
+}
+
+// The time entries read from Asana make their chooser again in its place: it is the same
+// one to the user, with its cursor and the words typed, and what was asked on it still
+// opens. Those of another task neither take its place nor count as it.
+func TestChooserMadeAgainIsTheSamePlace(t *testing.T) {
+	t.Parallel()
+	entries := readmodel.TimeEntries{Entries: []readmodel.TimeEntryView{{GID: "te1", EnteredOn: "2026-11-10", Duration: "30m"}}, Total: "30m"}
+	for _, of := range []string{"t1", "t2"} {
+		h := newHarnessWithExtras(t, 140, 40)
+		h.run(h.m.loadTimeEntries(h.detailOf("t1").TaskSummary, false))
+		h.key("/", "3", "enter")
+		first := h.m.picker
+		if first == nil || first.search.query != "3" {
+			t.Fatalf("no time entries: %+v (%s)", first, h.m.status)
+		}
+		late := messages(h.m.openTagEditor())
+		h.m.settleHere()
+		h.send(timeEntriesMsg{task: h.detailOf(of).TaskSummary, entries: entries, fetched: true})
+		if again := h.m.picker != first; again != (of == "t1") {
+			t.Fatalf("the entries of %s: made again %v", of, again)
+		}
+		if of == "t1" && (h.m.picker.search.query != "3" || h.m.picker.cursor != 1 || len(h.m.picker.items) != 2) {
+			t.Errorf("not as it was: %+v", h.m.picker)
+		}
+		for _, msg := range late {
+			h.send(msg)
+		}
+		if !h.titled(tTagsTitle) {
+			t.Errorf("the entries of %s: what was asked on the chooser did not open", of)
+		}
+	}
+	// another task's entries are another place
+	h := newHarnessWithExtras(t, 140, 40)
+	h.m.showTimeEntries(h.detailOf("t1").TaskSummary, entries)
+	late := messages(h.m.openTagEditor())
+	h.m.settleHere()
+	h.m.showTimeEntries(h.detailOf("t2").TaskSummary, entries)
+	other := h.m.picker
+	for _, msg := range late {
+		h.send(msg)
+	}
+	if h.m.picker != other {
+		t.Error("what was asked on the entries of one task opened over another's")
 	}
 }
 
@@ -106,8 +174,8 @@ func TestChooserOpensAfterReload(t *testing.T) {
 		t.Fatal("the selection did not move")
 	}
 	h.send(late[0])
-	if p := h.m.picker; p == nil || p.task.GID != asked {
-		t.Fatalf("no chooser for %s: %+v", asked, p)
+	if !h.m.picker.sameChooser(tagsOf(readmodel.TaskSummary{GID: asked})) {
+		t.Fatalf("no chooser for %s: %+v", asked, h.m.picker)
 	}
 }
 
@@ -130,6 +198,39 @@ func TestClosedChooserStaysClosed(t *testing.T) {
 		}
 		if h.m.picker != nil {
 			t.Errorf("%s: the chooser came back", name)
+		}
+	}
+}
+
+// A chooser read again after a value of it was saved does not take the place of another of
+// its sort, opened meanwhile.
+func TestSavedChooserLeavesAnotherOpen(t *testing.T) {
+	t.Parallel()
+	h := newHarnessWithExtras(t, 140, 40)
+	one, two := readmodel.TaskSummary{GID: "t1", Name: "x"}, readmodel.TaskSummary{GID: "t2", Name: "y"}
+	field := func(gid string) readmodel.CustomFieldView {
+		return readmodel.CustomFieldView{GID: gid, Name: gid, Type: readmodel.CFMultiEnum, Options: []readmodel.EnumOptionView{{GID: "a", Name: "A"}}}
+	}
+	attached := []readmodel.ProjectFieldView{{GID: "f1", Name: "優先度"}}
+	for _, c := range []struct {
+		name  string
+		open  func()
+		saved tea.Msg
+		again bool
+	}{
+		{"the same field", func() { h.m.showFieldPicker(one, field("f1")) }, fieldPickerMsg{task: one, field: field("f1")}, true},
+		{"another field", func() { h.m.showFieldPicker(one, field("f2")) }, fieldPickerMsg{task: one, field: field("f1")}, false},
+		{"the field of another task", func() { h.m.showFieldPicker(two, field("f1")) }, fieldPickerMsg{task: one, field: field("f1")}, false},
+		{"the same project", func() { h.m.showProjectFields(projectFieldsMsg{project: "p1", fields: attached}) },
+			projectFieldSetMsg{reload: projectFieldsMsg{project: "p1", fields: attached}}, true},
+		{"another project", func() { h.m.showProjectFields(projectFieldsMsg{project: "p2", fields: attached}) },
+			projectFieldSetMsg{reload: projectFieldsMsg{project: "p1", fields: attached}}, false},
+	} {
+		c.open()
+		open := h.m.picker
+		h.send(c.saved)
+		if again := h.m.picker != open; again != c.again {
+			t.Errorf("%s: made again %v", c.name, again)
 		}
 	}
 }
@@ -201,8 +302,6 @@ var readersForHere = map[string]string{
 	"fetchProjectTemplates":     "startProjectFromTemplate asks",
 	"reset":                     "asks again (startReset) when more changed meanwhile",
 	"loadTimeEntries":           "the cached ones are asked for; those fetched only for the chooser still open",
-	"refreshBulkPicker":         "only for the chooser still open",
-	"loadList":                  "only for the chooser still open (refreshBulkPicker)",
 }
 
 // Whatever reads the choices of a chooser asks with forHere.

@@ -314,7 +314,7 @@ func TestCardFieldsAttackChooserCursorAndRedraw(t *testing.T) {
 		t.Fatalf("cursor %d of %v", p.cursor, h.pickerLabels())
 	}
 	// a redraw with no items (no fields, nothing chosen) does not panic
-	h.m.picker = &picker{kind: pickCardFields, project: "p1", cursor: 7}
+	h.m.picker = &picker{cards: &cardFieldsOf{project: "p1"}, cursor: 7}
 	h.m.refreshCardFields(h.m.picker)
 	if c := h.m.picker.cursor; c < 0 || c >= len(h.m.picker.items) {
 		t.Fatalf("cursor %d of %d items", c, len(h.m.picker.items))
@@ -335,7 +335,7 @@ func TestCardFieldsAttackOtherProjectChooser(t *testing.T) {
 	m := h.m
 	h.key("v", "p")
 	p := m.picker
-	p.project = "p2" // the chooser belongs to a project we are not in
+	p.cards.project = "p2" // the chooser belongs to a project we are not in
 	h.m.pickCardField(p, pickerItem{value: "field:101"})
 	if m.picker != nil {
 		t.Error("the chooser of another project stays")
@@ -427,7 +427,7 @@ func TestCardFieldsAttackGitHubDueNotOffered(t *testing.T) {
 	h.key("v", "v")
 	h.m.board.lines = false
 	h.key("v", "p")
-	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
+	if h.m.picker == nil || h.m.picker.cards == nil {
 		t.Fatalf("no chooser: %s", h.m.status)
 	}
 	if ids := h.uncheckedCardFields(); !slices.Equal(ids, fieldItems("F_S", "F_B")) {

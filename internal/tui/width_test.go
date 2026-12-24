@@ -357,7 +357,7 @@ func TestTUIEnglishDueChooser(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1", "t2")
 	hs.key("s", "s")
-	if hs.m.picker == nil || hs.m.picker.kind != pickDue {
+	if !hs.titled(tBulkDueTitle) {
 		t.Fatalf("no chooser:\n%s", hs.screen())
 	}
 	checkScreen(t, "due chooser", pickerBody(hs.screen()), 80)
@@ -396,7 +396,7 @@ func TestTUIEnglishBulkFailureCounted(t *testing.T) {
 	hs := openBulk(t, 80, 24, "t1", "t2", "t3")
 	hs.byName("edit_fields")
 	p := hs.m.picker
-	if p == nil || p.kind != pickEditFields {
+	if !hs.titled(tBulkEditFieldsTitle) {
 		t.Fatalf("no field list:\n%s", hs.screen())
 	}
 	var start string
@@ -449,7 +449,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 	t.Run("delete section", func(t *testing.T) {
 		hs := openList(t, i18n.En, w, h)
 		hs.byName("delete_section")
-		if hs.m.picker == nil || hs.m.picker.kind != pickDeleteSection {
+		if !hs.choosing("Cancel", "Delete") {
 			t.Fatalf("no chooser:\n%s", hs.screen())
 		}
 		checkScreen(t, "delete section", pickerBody(hs.screen()), w)
@@ -464,18 +464,17 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 			t.Fatal(err)
 		}
 		hs.do("manage_tags")
-		p := hs.m.picker
-		if p == nil || p.kind != pickTagManage {
+		if !hs.choosing("#errand") {
 			t.Fatalf("no tag list:\n%s", hs.screen())
 		}
 		checkScreen(t, "tag list", pickerBody(hs.screen()), w)
 		hs.key("enter")
-		if hs.m.picker == nil || hs.m.picker.kind != pickTagAction {
+		if !hs.choosing("Rename", "Change the color", "Delete") {
 			t.Fatalf("no tag actions:\n%s", hs.screen())
 		}
 		checkScreen(t, "tag actions", pickerBody(hs.screen()), w)
 		hs.pickLabel("olor")
-		if hs.m.picker == nil || hs.m.picker.kind != pickTagColor {
+		if p := hs.m.picker; p == nil || p.title != tTagColorTitle.F(i18n.En, "errand") {
 			t.Fatalf("no colors:\n%s", hs.screen())
 		}
 		checkScreen(t, "tag colors", pickerBody(hs.screen()), w)
@@ -484,7 +483,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 		hs := openList(t, i18n.En, w, h)
 		task := hs.m.selectedTask()
 		hs.run(hs.m.openDependencyTargets(*task, false, ""))
-		if hs.m.picker == nil || hs.m.picker.kind != pickDepTarget {
+		if p := hs.m.picker; p == nil || p.items[0].label != tDepsSearch.In(i18n.En) {
 			t.Fatalf("no targets:\n%s", hs.screen())
 		}
 		checkScreen(t, "dependency targets", pickerBody(hs.screen()), w)

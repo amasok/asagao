@@ -92,7 +92,7 @@ func TestAttackGitHubBulkChooserRetitle(t *testing.T) {
 			t.Fatalf("%v: no field chooser (%s)", c.l, h.m.status)
 		}
 		h.pickLabel("Status")
-		if h.m.picker == nil || h.m.picker.kind != pickGitHubField {
+		if !h.titled(tGitHubChooseMarked) {
 			t.Fatalf("%v: no value chooser (%s)", c.l, h.m.status)
 		}
 		if !strings.Contains(h.m.picker.title, c.three) {

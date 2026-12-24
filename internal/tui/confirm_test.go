@@ -28,20 +28,12 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 		"askNamed":           "puts the first line of a newConfirm's body in its title",
 		"deleteKey":          "adds the name to the question of confirmDeleteItem",
 	}
-	// Kinds that are questions and choosers both.
-	both := []string{"pickDesk", "pickAnchor"}
-	// The answers of those that do what is asked.
-	doing := []string{"deskYes", "deskSendPlain", "deskSendComments", "deskCopyOnly", "deskMoveFromAsana", "deskUnlinkHere", "deskGitHubSendIt", "anchorSendNow"}
-
 	set, files := tuiFiles(t)
-	kinds, unused := map[string]bool{}, maps.Clone(byHand)
+	unused := maps.Clone(byHand)
 	made := 0
 	walkFuncs(files, func(_ string, _ []ast.Node, n ast.Node) {
-		if c, ok := n.(*ast.CallExpr); ok && calls(n) == "newConfirm" {
+		if calls(n) == "newConfirm" {
 			made++
-			if k, ok := c.Args[1].(*ast.Ident); ok && !slices.Contains(both, k.Name) {
-				kinds[k.Name] = true
-			}
 		}
 	})
 	if made < 20 {
@@ -68,12 +60,6 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 			if !isNamed(n.Type, "picker") {
 				return
 			}
-			ast.Inspect(n, func(in ast.Node) bool { // (the kinds that are both: by what an answer does)
-				if id, ok := in.(*ast.Ident); ok && slices.Contains(doing, id.Name) {
-					t.Errorf("%s: %s offers %s by hand: ask with newConfirm", at(id), fn, id.Name)
-				}
-				return true
-			})
 			for _, e := range n.Elts {
 				kv, ok := e.(*ast.KeyValueExpr)
 				if !ok {
@@ -82,9 +68,6 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 				key := kv.Key.(*ast.Ident).Name
 				if slices.Contains(asked, key) {
 					hand(fn, kv, key)
-				}
-				if v, ok := kv.Value.(*ast.Ident); ok && key == "kind" && kinds[v.Name] {
-					t.Errorf("%s: %s makes a %s by hand, which newConfirm asks elsewhere", at(kv), fn, v.Name)
 				}
 			}
 		case *ast.AssignStmt:
@@ -99,6 +82,73 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 	})
 	for fn := range unused {
 		t.Errorf("%s sets nothing by hand any more: remove it from the list", fn)
+	}
+}
+
+// What deletes, or takes off for good, is called from the answer of a newConfirm only: an
+// item that did it at once would be one enter away (Issue #386).
+func TestDeletesAreAskedFirst(t *testing.T) {
+	t.Parallel()
+	doing := []string{"deleteTask", "runBulkDelete", "deleteSection", "deleteTag", "deleteBrief", "deleteView", "deleteTime",
+		"deleteComment", "deleteAttachment", "clearDetached", "archive", "reset",
+		"deskDelete", "deskRestore", "deskUndo", "deskGitHubSend", "unlink", "deleteAnchorItem", "deleteAnchored", "sendComment"}
+	unused := map[string]bool{}
+	for _, d := range doing {
+		unused[d] = true
+	}
+	set, files := tuiFiles(t)
+	walkFuncs(files, func(fn string, in []ast.Node, n ast.Node) {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return
+		}
+		name := calls(n)
+		removes := name == "setProjectField" && !isNamed(c.Args[len(c.Args)-1], "true")
+		if s, method := c.Fun.(*ast.SelectorExpr); !removes && (!method || !isNamed(s.X, "m") || !slices.Contains(doing, name)) {
+			return
+		}
+		delete(unused, name)
+		if !slices.ContainsFunc(in, func(up ast.Node) bool { return calls(up) == "newConfirm" }) {
+			t.Errorf("%s: %s calls %s without asking: do it in an answer of newConfirm", set.Position(n.Pos()), fn, name)
+		}
+	})
+	for name := range unused {
+		t.Errorf("nothing calls %s any more: remove it from the list", name)
+	}
+}
+
+// What sends local-only data, or copies or moves an Asana task to the desk, is called only
+// where a question is made of the items that do it, and no other chooser is: those items
+// are put together before newConfirm is given them.
+func TestSendsAreAskedFirst(t *testing.T) {
+	t.Parallel()
+	doing := map[string]bool{"deskSend": true, "deskSendProject": true, "deskCopy": true}
+	set, files := tuiFiles(t)
+	asks, byHand, called := map[string]bool{}, map[string]bool{}, map[string]map[string]token.Position{}
+	walkFuncs(files, func(fn string, _ []ast.Node, n ast.Node) {
+		if l, ok := n.(*ast.CompositeLit); ok && isNamed(l.Type, "picker") {
+			byHand[fn] = true
+		}
+		name := calls(n)
+		if name == "newConfirm" {
+			asks[fn] = true
+		}
+		if doing[name] {
+			if called[name] == nil {
+				called[name] = map[string]token.Position{}
+			}
+			called[name][fn] = set.Position(n.Pos())
+		}
+	})
+	for name := range doing {
+		if len(called[name]) == 0 {
+			t.Errorf("nothing calls %s any more: remove it from the list", name)
+		}
+		for fn, at := range called[name] {
+			if !asks[fn] || byHand[fn] {
+				t.Errorf("%s: %s calls %s without asking: do it in an answer of newConfirm", at, fn, name)
+			}
+		}
 	}
 }
 
@@ -132,7 +182,7 @@ func TestItemNamedCancelIsNoConfirmation(t *testing.T) {
 		h.m.lang = l
 		h.m.openSectionPicker()
 		p := h.m.picker
-		if p == nil || p.kind != pickSection || !slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.label == tPickCancel.In(l) }) {
+		if !h.titled(tMoveSectionTitle) || !slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.label == tPickCancel.In(l) }) {
 			t.Fatalf("%v: no chooser with the section: %+v", l, p)
 		}
 		h.m.confirmAt = h.m.deps.Now()
@@ -169,7 +219,7 @@ func TestConfirmsDropEarlyKeys(t *testing.T) {
 		if strings.HasPrefix(c.name, "what to do") { // (leads to the question)
 			continue
 		}
-		if p.cursor != 0 || p.items[0] != (pickerItem{label: tPickCancel.In(h.m.lang)}) || len(p.items) < 2 {
+		if no := p.items[0]; p.cursor != 0 || no.label != tPickCancel.In(h.m.lang) || no.value != "" || no.hint != "" || len(p.items) < 2 {
 			t.Errorf("%s: the cursor is not on やめる: %d of %+v", c.name, p.cursor, p.items)
 		}
 	}

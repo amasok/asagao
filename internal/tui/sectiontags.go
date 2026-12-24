@@ -218,7 +218,8 @@ func (m *Model) confirmDeleteSection() tea.Cmd {
 		m.status = tSectionNoneToDelete.In(m.lang)
 		return nil
 	}
-	m.picker = newConfirm(m.lang, pickDeleteSection, tSectionDeleteAsk.F(m.lang, name), nil, pickerItem{label: tPickDelete.In(m.lang), value: section, hint: name})
+	m.picker = newConfirm(m.lang, tSectionDeleteAsk.F(m.lang, name), nil,
+		pickerItem{label: tPickDelete.In(m.lang), hint: name, act: func(m *Model) tea.Cmd { return m.deleteSection(section, name) }})
 	return nil
 }
 
@@ -258,28 +259,31 @@ func (m *Model) showTagManager(tags []readmodel.TagCount) {
 		if t.Color != "" {
 			hint += "  " + t.Color
 		}
-		items = append(items, pickerItem{label: "#" + t.Name, value: t.GID, hint: hint})
+		items = append(items, pickerItem{label: "#" + t.Name, hint: hint, act: func(m *Model) tea.Cmd { m.openTagActions(t); return nil }})
 	}
-	m.choosing.tags = tags
-	m.picker = &picker{kind: pickTagManage, title: tTagManageTitle.In(m.lang), items: items}
-}
-
-// tagByGID returns the tag gid from the list shown by showTagManager.
-func (m *Model) tagByGID(gid string) (readmodel.TagCount, bool) {
-	i := slices.IndexFunc(m.choosing.tags, func(t readmodel.TagCount) bool { return t.GID == gid })
-	if i < 0 {
-		return readmodel.TagCount{}, false
-	}
-	return m.choosing.tags[i], true
+	m.picker = &picker{title: tTagManageTitle.In(m.lang), items: items}
 }
 
 func (m *Model) openTagActions(t readmodel.TagCount) {
-	m.choosing.tag = t
-	m.picker = &picker{kind: pickTagAction, title: "#" + t.Name, items: []pickerItem{
-		{label: tTagRename.In(m.lang), value: "rename"},
-		{label: tTagRecolor.In(m.lang), value: "color"},
-		{label: tPickDelete.In(m.lang), value: "delete", hint: tTagDeleteHint.N(m.lang, t.Total, t.Total)},
+	m.picker = &picker{title: "#" + t.Name, items: []pickerItem{
+		{label: tTagRename.In(m.lang), act: func(m *Model) tea.Cmd { return m.startRenameTag(t) }},
+		{label: tTagRecolor.In(m.lang), act: func(m *Model) tea.Cmd { m.openTagColors(t); return nil }},
+		{label: tPickDelete.In(m.lang), hint: tTagDeleteHint.N(m.lang, t.Total, t.Total),
+			act: func(m *Model) tea.Cmd { m.confirmDeleteTag(t); return nil }},
 	}}
+}
+
+func (m *Model) startRenameTag(t readmodel.TagCount) tea.Cmd {
+	m.choosing.tag = t
+	m.openPrompt(promptRenameTag)
+	m.prompt.input.SetValue(t.Name)
+	m.prompt.input.CursorEnd()
+	return m.prompt.input.Focus()
+}
+
+func (m *Model) confirmDeleteTag(t readmodel.TagCount) {
+	m.picker = newConfirm(m.lang, tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total), nil,
+		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTag(t) }})
 }
 
 // openTagColors offers the colors Asana takes in a write (tag.Colors), each labelled with
@@ -300,11 +304,18 @@ func (m *Model) openTagColors(t readmodel.TagCount) {
 	}
 	cursor := 0
 	for i := range items {
-		if items[i].value == current {
+		color, shown := items[i].value, items[i].value
+		if color == "none" {
+			shown = tTagNoColor.In(m.lang)
+		}
+		items[i].act = func(m *Model) tea.Cmd {
+			return m.updateTag(t, map[string]any{"color": color}, tTagRecolored.F(m.lang, t.Name, shown))
+		}
+		if color == current {
 			items[i].hint, cursor = tTagColorNow.In(m.lang), i
 		}
 	}
-	m.picker = &picker{kind: pickTagColor, title: tTagColorTitle.F(m.lang, t.Name), items: items, cursor: cursor}
+	m.picker = &picker{title: tTagColorTitle.F(m.lang, t.Name), items: items, cursor: cursor}
 }
 
 func (m *Model) updateTag(t readmodel.TagCount, changes map[string]any, done string) tea.Cmd {
@@ -318,6 +329,9 @@ func (m *Model) updateTag(t readmodel.TagCount, changes map[string]any, done str
 }
 
 func (m *Model) deleteTag(t readmodel.TagCount) tea.Cmd {
+	if hasGID(m.list.tagFilters, t.GID) { // (a list needing it would be empty)
+		m.list.tagFilters = toggleNamed(m.list.tagFilters, namedGID{gid: t.GID})
+	}
 	tags, l := m.tagUseCases(m.deps.Now()), m.lang
 	return func() tea.Msg {
 		if err := tags.DeleteHere(m.ctx, t.GID); err != nil {
@@ -327,52 +341,7 @@ func (m *Model) deleteTag(t readmodel.TagCount) tea.Cmd {
 	}
 }
 
-// handleSectionTagPicker handles a choice in the pickers of this file.
-func (m *Model) handleSectionTagPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	switch p.kind {
-	case pickDeleteSection:
-		if item.value == "" {
-			return nil, true // やめる
-		}
-		return m.deleteSection(item.value, item.hint), true
-	case pickTagManage:
-		if t, ok := m.tagByGID(item.value); ok {
-			m.openTagActions(t)
-		}
-		return nil, true
-	case pickTagAction:
-		t := m.choosing.tag
-		switch item.value {
-		case "rename":
-			m.openPrompt(promptRenameTag)
-			m.prompt.input.SetValue(t.Name)
-			m.prompt.input.CursorEnd()
-			return m.prompt.input.Focus(), true
-		case "color":
-			m.openTagColors(t)
-		case "delete":
-			m.picker = newConfirm(m.lang, pickDeleteTag, tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total), nil, pickerItem{label: tPickDelete.In(m.lang), value: t.GID})
-		}
-		return nil, true
-	case pickTagColor:
-		label := item.value
-		if label == "none" {
-			label = tTagNoColor.In(m.lang)
-		}
-		return m.updateTag(m.choosing.tag, map[string]any{"color": item.value}, tTagRecolored.F(m.lang, m.choosing.tag.Name, label)), true
-	case pickDeleteTag:
-		if item.value == "" || item.value != m.choosing.tag.GID {
-			return nil, true // やめる
-		}
-		if hasGID(m.list.tagFilters, m.choosing.tag.GID) { // (a list needing it would be empty)
-			m.list.tagFilters = toggleNamed(m.list.tagFilters, namedGID{gid: m.choosing.tag.GID})
-		}
-		return m.deleteTag(m.choosing.tag), true
-	}
-	return nil, false
-}
-
-// submitTagName renames the tag chosen in the tag manager.
+// submitTagName renames the tag startRenameTag asked about.
 func (m *Model) submitTagName(name string) tea.Cmd {
 	name = strings.TrimSpace(name)
 	if name == m.choosing.tag.Name {

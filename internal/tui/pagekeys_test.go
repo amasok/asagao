@@ -222,7 +222,7 @@ func TestPickerPageKeys(t *testing.T) {
 		}
 		items = append(items, pickerItem{label: fmt.Sprintf("項目 %02d", i), value: fmt.Sprint(i)})
 	}
-	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "選ぶ",
+	h.m.picker = &picker{title: "選ぶ",
 		body: []string{strings.Repeat("長い説明 ", 30)}, items: items, cursor: 1}
 	for range 3 {
 		h.send(keyMsg("ctrl+f"))

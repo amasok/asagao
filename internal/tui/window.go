@@ -300,8 +300,8 @@ var confirmKeys = []string{"enter", "y", "Y", "space"}
 // newConfirm is a question asked before something is done: やめる first, where the cursor
 // is, then the answers that do it. It is the only way to make one (a test checks it): being
 // marked as one keeps a key pressed too early from answering it (tooSoon).
-func newConfirm(l i18n.Lang, kind pickerKind, title string, body []string, answers ...pickerItem) *picker {
-	return &picker{kind: kind, title: title, body: body, confirm: true,
+func newConfirm(l i18n.Lang, title string, body []string, answers ...pickerItem) *picker {
+	return &picker{title: title, body: body, confirm: true,
 		items: append([]pickerItem{{label: tPickCancel.In(l)}}, answers...)}
 }
 

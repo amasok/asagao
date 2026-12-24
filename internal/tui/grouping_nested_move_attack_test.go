@@ -116,8 +116,8 @@ func TestAttackNestedSectionOnChildHeader(t *testing.T) {
 	h.key("esc")
 	h.m.list.cursor = child
 	h.byName("delete_section")
-	if p := h.m.picker; p == nil || p.kind != pickDeleteSection || p.items[1].value != "s2" {
-		t.Fatalf("H on a child header: %+v status %q", p, h.m.status)
+	if !h.choosing("やめる", "削除する") || h.m.picker.items[1].hint != "手続き" { // (s2)
+		t.Fatalf("H on a child header: %+v status %q", h.m.picker, h.m.status)
 	}
 	h.key("esc")
 	h.m.list.cursor = child
@@ -207,14 +207,14 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 	h := nestedHarness(t, "assignee")
 	h.m.selectInList("t1")
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tAssigneeTitle) {
 		t.Fatalf("one axis m: %+v", h.m.picker)
 	}
 	h.key("esc", "esc") // the chooser, then the window it is in
 	h.m.list.cursor = 0
 	h.m.status = ""
 	h.byName("move")
-	if h.m.picker != nil && h.m.picker.kind == pickGroupAxis {
+	if h.titled(tMoveAxisTitle) {
 		t.Fatal("axis chooser in a one-axis list")
 	}
 	if h.m.status == tMoveNoTask.In(h.m.lang) {
@@ -223,7 +223,7 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 	hf := nestedHarness(t, "field:cf")
 	hf.m.selectInList("t1")
 	hf.key("m", "m")
-	if hf.m.picker == nil || hf.m.picker.kind != pickGroupValue {
+	if !hf.titled(tFieldTitle) || !slices.Equal(hf.pickerLabels(), []string{"未着手", "進行中", "未設定"}) {
 		t.Fatalf("field alone m: %+v", hf.m.picker)
 	}
 }
@@ -457,23 +457,6 @@ func TestAttackNestedMovePendingFirstAxis(t *testing.T) {
 	}
 	if a := h.assigneeOf("t1"); a != "u2" {
 		t.Fatalf("pending assignee lost: %q", a)
-	}
-}
-
-// The axis chooser's bad input: a value not an index, out of range, or a stale chooser
-// after the grouping changed to one axis, writes nothing.
-func TestAttackNestedAxisChosenGarbage(t *testing.T) {
-	t.Parallel()
-	h := nestedHarness(t, "assignee,field:cf")
-	h.m.selectInList("t1")
-	p := &picker{kind: pickGroupAxis, axes: slices.Clone(h.m.list.grouping)}
-	for _, v := range []string{"", "x", "-1", "2", "99", "1e0"} {
-		if cmd := h.m.groupAxisChosen(p, pickerItem{value: v}); cmd != nil {
-			t.Fatalf("value %q returned a command", v)
-		}
-	}
-	if len(h.ops()) != 0 {
-		t.Fatalf("ops %+v", h.ops())
 	}
 }
 

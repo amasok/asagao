@@ -84,7 +84,7 @@ func TestCardFieldsMouseMode(t *testing.T) {
 	if got := h.m.View().MouseMode; got != tea.MouseModeNone {
 		t.Fatalf("closed: %v", got)
 	}
-	h.m.picker = &picker{kind: pickTags, items: []pickerItem{{label: "a", value: "a"}}}
+	h.m.picker = &picker{keepOpen: true, items: []pickerItem{{label: "a", value: "a"}}}
 	if got := h.m.View().MouseMode; got != tea.MouseModeNone {
 		t.Fatalf("another chooser: %v", got)
 	}
@@ -245,7 +245,7 @@ func TestCardFieldsMouseProjectChanged(t *testing.T) {
 	x, y := h.cellOf("担当者")
 	h.press(x, y)
 	h.moveTo(x, y+2)
-	h.m.picker.project = "p-other" // (the chooser was opened for another project)
+	h.m.picker.cards.project = "p-other" // (the chooser was opened for another project)
 	h.release(x, y+2)
 	if h.m.picker != nil {
 		t.Fatal("the chooser of another project stayed")

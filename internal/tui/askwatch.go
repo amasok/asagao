@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -315,8 +314,11 @@ func (m *Model) askToLines(w int) []string {
 	return m.wrapped(m.st.today, tAskToChoose.In(l), w)
 }
 
+// askToChooser is the chooser of whom the window asks (picker.remade).
+const askToChooser = "ask to"
+
 // openAskTo opens the chooser of whom the window asks. Its rows stay as they are while it
-// is open; the items carry their place in w.choices, not the watchers' ids.
+// is open; the watchers' ids are in what they do, never in what they show.
 func (m *Model) openAskTo() tea.Cmd {
 	m.readAgentsNow()
 	w, l, now := m.askWin, m.lang, m.agents.now.At
@@ -330,8 +332,15 @@ func (m *Model) openAskTo() tea.Cmd {
 			}
 		}
 	}
-	w.choices = nil
-	p := &picker{kind: pickAskTo, title: tAskTo.In(l), foot: tAskToSaid.In(l)}
+	choose := func(to askTo) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			if m.askWin == w { // (not another window's)
+				m.askToChosen(to)
+			}
+			return nil
+		}
+	}
+	p := &picker{remade: askToChooser, title: tAskTo.In(l), foot: tAskToSaid.In(l)}
 	var rows [][3]string
 	for _, x := range ws {
 		hint, off := m.watcherSince(x), false
@@ -354,8 +363,7 @@ func (m *Model) openAskTo() tea.Cmd {
 			p.cursor = len(p.items)
 		}
 		rows = append(rows, [3]string{one(format.WatcherName(x.By)), one(desk.OneLine(x.Lane)), one(desk.OneLine(x.Folder))})
-		p.items = append(p.items, pickerItem{value: strconv.Itoa(len(w.choices)), hint: hint, disabled: off})
-		w.choices = append(w.choices, askTo{agentwatch.ToWatcher, x})
+		p.items = append(p.items, pickerItem{hint: hint, disabled: off, act: choose(askTo{agentwatch.ToWatcher, x})})
 	}
 	hints := 0
 	for _, it := range p.items {
@@ -369,8 +377,7 @@ func (m *Model) openAskTo() tea.Cmd {
 		if w.to.to == agentwatch.ToAgent {
 			p.cursor = len(p.items)
 		}
-		p.items = append(p.items, pickerItem{label: "  " + m.agentName(), value: strconv.Itoa(len(w.choices)), hint: tAskToAgent.In(l)})
-		w.choices = append(w.choices, askTo{to: agentwatch.ToAgent})
+		p.items = append(p.items, pickerItem{label: "  " + m.agentName(), hint: tAskToAgent.In(l), act: choose(askTo{to: agentwatch.ToAgent})})
 	}
 	if len(p.items) == 0 {
 		m.status = tAskNoWatcher.In(l)
@@ -415,14 +422,9 @@ func columns(rows [][3]string, w int) []string {
 	return out
 }
 
-// askToChosen is the choice made in openAskTo's chooser: not one that is gone meanwhile.
-func (m *Model) askToChosen(item pickerItem) {
-	w := m.askWin
-	i, err := strconv.Atoi(item.value)
-	if w == nil || err != nil || i < 0 || i >= len(w.choices) {
-		return
-	}
-	to := w.choices[i]
+// askToChosen has the window ask to, chosen in openAskTo's chooser: not one that is gone
+// meanwhile.
+func (m *Model) askToChosen(to askTo) {
 	if to.to == agentwatch.ToWatcher {
 		m.readAgentsNow()
 		if agentwatch.StateOf(m.agents.now.Watcher(to.w.ID), m.agents.now.At) == agentwatch.Gone {
@@ -430,13 +432,12 @@ func (m *Model) askToChosen(item pickerItem) {
 			return
 		}
 	}
+	w := m.askWin
 	w.to, w.chosen = to, true
 	w.cursor = max(0, m.askRowOf(askToKey))
 }
 
-func (m *Model) askToOpen() bool {
-	return m.askWin != nil && m.picker != nil && m.picker.kind == pickAskTo
-}
+func (m *Model) askToOpen() bool { return m.askWin != nil && m.picker.sameChooser(askToChooser) }
 
 // askTyped opens the window's question again with value typed, as it was.
 func (m *Model) askTyped(t askTarget, value string) tea.Cmd {

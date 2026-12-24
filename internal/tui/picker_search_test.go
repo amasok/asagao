@@ -125,7 +125,7 @@ func TestPickerSearchMultibyteAndControls(t *testing.T) {
 
 func TestPickerSearchHeadersAndPlainPicker(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.picker = &picker{kind: pickReset, title: "t", items: []pickerItem{
+	h.m.picker = &picker{title: "t", items: []pickerItem{
 		{label: "A", header: true}, {label: "apple", value: "1"}, {label: "Banana", value: "2"},
 		{label: "B", header: true}, {label: "cherry", value: "3"},
 	}, cursor: 1}
@@ -140,8 +140,8 @@ func TestPickerSearchHeadersAndPlainPicker(t *testing.T) {
 }
 
 func TestPickerSearchKeptOnReload(t *testing.T) {
-	old := &picker{kind: pickFollowers, search: pickerSearch{query: "car"}}
-	p := &picker{kind: pickFollowers, items: []pickerItem{{label: "[ ] Bob", value: "b"}, {label: "[ ] Carol", value: "c"}}}
+	old := &picker{search: pickerSearch{query: "car"}}
+	p := &picker{items: []pickerItem{{label: "[ ] Bob", value: "b"}, {label: "[ ] Carol", value: "c"}}}
 	p.carrySearch(old)
 	if p.search.query != "car" || p.items[p.cursor].value != "c" {
 		t.Fatalf("carried: %+v", p)

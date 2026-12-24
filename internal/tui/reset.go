@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -46,20 +45,14 @@ func (m *Model) showResetConfirm(unsent int, newest int64, deskTasks int) {
 	if deskTasks > 0 { // the desk is not part of the cache (design.md 5 章)
 		body = []string{tResetDeskKept.N(l, deskTasks, deskTasks)}
 	}
-	m.picker = newConfirm(l, pickReset, title, body, pickerItem{label: confirm, value: strconv.FormatInt(newest, 10)})
+	m.picker = newConfirm(l, title, body,
+		pickerItem{label: confirm, act: func(m *Model) tea.Cmd { return m.reset(newest) }})
 }
 
-// reset runs after the confirmation; value is the newest unsent change the user agreed to
-// lose ("" = cancelled). If a change was queued after it, the store deletes nothing and
-// we ask again with the new count.
-func (m *Model) reset(value string) tea.Cmd {
-	if value == "" {
-		return nil
-	}
-	upTo, err := strconv.ParseInt(value, 10, 64)
-	if err != nil {
-		return nil
-	}
+// reset runs after the confirmation; upTo is the newest unsent change the user agreed to
+// lose. If a change was queued after it, the store deletes nothing and we ask again with
+// the new count.
+func (m *Model) reset(upTo int64) tea.Cmd {
 	st, dir, now := m.deps.App, m.deps.BackupDir, m.deps.Now()
 	return func() tea.Msg {
 		res, err := st.Reset(m.ctx, dir, upTo, now)

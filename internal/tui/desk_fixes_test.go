@@ -43,14 +43,14 @@ func TestDeskGroupsBySectionsOnly(t *testing.T) {
 		t.Errorf("a local project is grouped by %+v", g)
 	}
 	h.key("v", "g")
-	if p := h.m.picker; p == nil || p.kind != pickGroupBy || len(p.items) != 1 || p.items[0].label != "セクション" {
-		t.Fatalf("| on a local project: %+v (%q)", p, h.m.status)
+	if !h.titled(tGroupByTitle) || !h.choosing("セクション") {
+		t.Fatalf("| on a local project: %+v (%q)", h.m.picker, h.m.status)
 	}
 	h.key("esc", "esc")
 	h.selectTaskNamed("来週の発表")
 	h.key("m", "m")
-	if p := h.m.picker; p == nil || p.kind != pickSection {
-		t.Errorf("m on a local project: %+v (%q)", p, h.m.status)
+	if !h.titled(tMoveSectionTitle) {
+		t.Errorf("m on a local project: %+v (%q)", h.m.picker, h.m.status)
 	}
 }
 
@@ -353,7 +353,7 @@ func TestPickerBodyKeepsChoicesWhenLow(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 80, 14)
 	long := strings.Repeat("とても長い説明の文です。", 30)
-	h.m.picker = newConfirm(i18n.Ja, pickDesk, "消しますか？", []string{long, "短い行"}, pickerItem{label: "消す", value: deskYes}, pickerItem{label: "三つ目", value: "3"})
+	h.m.picker = newConfirm(i18n.Ja, "消しますか？", []string{long, "短い行"}, pickerItem{label: "消す"}, pickerItem{label: "三つ目"})
 	s := h.screen()
 	for _, want := range []string{"やめる", "消す", "三つ目", "…"} {
 		if !strings.Contains(s, want) {
@@ -576,9 +576,9 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 		}
 		h.m.picker = nil
 		h.send(tea.WindowSizeMsg{Width: w, Height: 30})
-		h.m.picker = newConfirm(i18n.Ja, pickDesk, "Asana に上げますか？",
+		h.m.picker = newConfirm(i18n.Ja, "Asana に上げますか？",
 			[]string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)},
-			pickerItem{label: "上げる", value: deskSendPlain}, pickerItem{label: "コメント 1 件も上げる", value: deskSendComments})
+			pickerItem{label: "上げる"}, pickerItem{label: "コメント 1 件も上げる"})
 		s, joined := h.screen(), ""
 		for _, l := range strings.Split(s, "\n") {
 			if ansi.StringWidth(l) != w {
@@ -601,7 +601,7 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 	h.key("m", "u")
 	h.choose("★ マイタスク") // (no section to choose)
 	h.m.picker = nil
-	_, cmd := h.m.Update(deskPreviewMsg{c: deskChoice{kind: deskChoiceDest, task: readmodel.TaskSummary{Name: "x"}, myTasks: true, projectName: "マイタスク"}})
+	_, cmd := h.m.Update(deskPreviewMsg{c: deskChoice{task: readmodel.TaskSummary{Name: "x"}, myTasks: true, projectName: "マイタスク"}})
 	if h.m.picker == nil || !clearsScreen(cmd) {
 		t.Errorf("the confirmation does not repaint the screen (picker %v)", h.m.picker != nil)
 	}

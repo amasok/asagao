@@ -225,8 +225,9 @@ func (m *Model) showAssigneePicker(task string, users []readmodel.UserRef) {
 	if t.Assignee != nil {
 		current = t.Assignee.GID
 	}
-	p := &picker{kind: pickAssignee, title: tAssigneeTitle.F(m.lang, truncateRunes(t.Name, 30)), task: *t}
-	for _, item := range m.assigneeItems(users, me) {
+	p, on := &picker{title: tAssigneeTitle.F(m.lang, truncateRunes(t.Name, 30))}, *t
+	items := m.assigneeItems(users, me, func(m *Model, user, name string) tea.Cmd { return m.assign(on, user, name) })
+	for _, item := range items {
 		if item.value == current {
 			item.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)
@@ -236,19 +237,23 @@ func (m *Model) showAssigneePicker(task string, users []readmodel.UserRef) {
 	m.picker = p
 }
 
-// assigneeItems are the members to choose an assignee from (me marked), then unassigned.
-// The name of an item is the member's name, without the mark.
-func (m *Model) assigneeItems(users []readmodel.UserRef, me string) []pickerItem {
+// assigneeItems are the members to choose an assignee from (me marked), then unassigned;
+// assign is what choosing one does, with the member's gid ("" none) and name (without the
+// mark).
+func (m *Model) assigneeItems(users []readmodel.UserRef, me string, assign func(m *Model, user, name string) tea.Cmd) []pickerItem {
+	item := func(label, gid, name string) pickerItem {
+		return pickerItem{label: label, value: gid, name: name, act: func(m *Model) tea.Cmd { return assign(m, gid, name) }}
+	}
 	var items []pickerItem
 	for _, u := range users {
 		label := u.Name
 		if u.GID == me {
 			label = tSelfMark.F(m.lang, u.Name)
 		}
-		items = append(items, pickerItem{label: label, value: u.GID, name: u.Name})
+		items = append(items, item(label, u.GID, u.Name))
 	}
 	none := tUnassigned.In(m.lang)
-	return append(items, pickerItem{label: none, name: none})
+	return append(items, item(none, "", none))
 }
 
 // assign sets the assignee of t to userGID, named name.

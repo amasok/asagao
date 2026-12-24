@@ -39,12 +39,6 @@ const (
 	editField    = "f:" // + the field's gid
 )
 
-// Values of the items of the multi-choice chooser that are not options.
-const (
-	multiApply = "\x00apply"
-	multiClear = "\x00clear"
-)
-
 // editFieldsMsg is what the field list shows, read off the UI.
 type editFieldsMsg struct {
 	bulk    []readmodel.TaskSummary // the marked tasks; nil: detail
@@ -156,9 +150,18 @@ func (m *Model) showEditFields(msg editFieldsMsg) {
 // task of msg.detail), with their values.
 func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMsg) *picker {
 	l := m.lang
-	p := &picker{kind: pickEditFields, title: tEditFieldsTitle.F(l, truncateRunes(tasks[0].Name, 30)), task: tasks[0], detail: msg.detail, project: msg.project}
+	p := &picker{title: tEditFieldsTitle.F(l, truncateRunes(tasks[0].Name, 30))}
+	choose := func(m *Model, value string) tea.Cmd { return m.editFieldOf(tasks[0], msg.detail, msg.fields, value) }
 	if msg.bulk != nil {
 		p.setBulk(tasks, tBulkEditFieldsTitle, l)
+		p.remade = "fields of the marked, " + tasks[0].GID + " first, in " + msg.project
+		p.refresh = func(m *Model) tea.Cmd {
+			q := m.editFieldsPicker(p.bulk, msg)
+			keepCursor(q, p)
+			m.picker = q
+			return nil
+		}
+		choose = func(m *Model, value string) tea.Cmd { return m.editMarkedField(p.bulk, msg.fields, value) }
 	}
 	sum := func(value func(readmodel.TaskSummary) string) string {
 		return summarize(l, tasks, value, msg.bulk != nil)
@@ -221,7 +224,6 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 			if !f.Editable {
 				continue
 			}
-			p.fields = append(p.fields, f)
 			hint := fieldTypeName(l, f.Type) + "  " + sum(func(t readmodel.TaskSummary) string { return fieldDisplay(l, t, f) })
 			fields = append(fields, pickerItem{label: f.Name, value: editField + f.GID, hint: hint})
 		}
@@ -242,8 +244,12 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 		}
 	}
 	for i := range p.items {
-		if it := &p.items[i]; it.choosable() && it.hint != "" {
+		it := &p.items[i]
+		if it.choosable() && it.hint != "" {
 			it.label = padRight(it.label, width)
+		}
+		if value := it.value; it.choosable() {
+			it.act = func(m *Model) tea.Cmd { return choose(m, value) }
 		}
 	}
 	// the cursor starts on what the list is grouped by
@@ -273,21 +279,11 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 
 // refreshBulkPicker recomputes the values a chooser for the marked tasks shows, after the
 // list was reloaded (a sync, say) while it is open: pruneMarks has narrowed p.bulk to the
-// tasks as they are now (Issue #102). The field list is recomputed here; the tags of the
+// tasks as they are now (Issue #102). The field list is recomputed at once; the tags of the
 // tasks are read again (the cmd).
 func (m *Model) refreshBulkPicker() tea.Cmd {
-	p := m.picker
-	if p == nil || p.bulk == nil {
-		return nil
-	}
-	switch p.kind {
-	case pickEditFields:
-		startOK := slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.value == editStart })
-		q := m.editFieldsPicker(p.bulk, editFieldsMsg{bulk: p.bulk, project: p.project, fields: p.fields, startOK: startOK})
-		keepCursor(q, p)
-		m.picker = q
-	case pickBulkTag, pickBulkTagAction:
-		return m.bulkTagsFor(p.bulk, p)
+	if p := m.picker; p != nil && p.refresh != nil {
+		return p.refresh(m)
 	}
 	return nil
 }
@@ -343,36 +339,38 @@ func fieldDisplay(l i18n.Lang, t readmodel.TaskSummary, f readmodel.CustomFieldV
 // fieldTypeName is the type of a custom field as the list shows it.
 func fieldTypeName(l i18n.Lang, t string) string { return format.FieldTypeName(l, t) }
 
-// editFieldChosen goes on to the value of the item chosen in the field list p.
-func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
-	if p.bulk == nil { // one task: as its detail view changes it
-		t := p.task
-		switch item.value {
-		case editAssignee:
-			return m.openAssigneePicker()
-		case editDue:
-			return m.openDuePicker()
-		case editStart:
-			if p.detail != nil {
-				return m.openStartPicker(*p.detail)
-			}
-		case editSection:
-			m.openSectionPicker()
-		case editDone:
-			m.showDonePicker(t, nil)
-		case editTags:
-			return m.openTagEditorFor(t)
-		default:
-			if f, ok := pickedField(p, item); ok {
-				return m.editCustomField(t, f)
-			}
+// editFieldOf goes on to the value of what is chosen in the field list of the one task t
+// (value: editDue …), as its detail view changes it; detail is t read whole (nil: not yet),
+// fields the custom fields offered.
+func (m *Model) editFieldOf(t readmodel.TaskSummary, detail *readmodel.TaskDetail, fields []readmodel.CustomFieldView, value string) tea.Cmd {
+	switch value {
+	case editAssignee:
+		return m.openAssigneePicker()
+	case editDue:
+		return m.openDuePicker()
+	case editStart:
+		if detail != nil {
+			return m.openStartPicker(*detail)
 		}
-		return nil
+	case editSection:
+		m.openSectionPicker()
+	case editDone:
+		m.showDonePicker(t, nil)
+	case editTags:
+		return m.openTagEditorFor(t)
+	default:
+		if f, ok := pickedField(fields, value); ok {
+			return m.editCustomField(t, f)
+		}
 	}
-	tasks := p.bulk
-	switch item.value {
+	return nil
+}
+
+// editMarkedField is editFieldOf for the marked tasks.
+func (m *Model) editMarkedField(tasks []readmodel.TaskSummary, fields []readmodel.CustomFieldView, value string) tea.Cmd {
+	switch value {
 	case editAssignee, editTags: // Asana's only: the local-only tasks marked are left out (and told)
-		if item.value == editAssignee && allDesk(tasks) { // their own assignee (Issue #296)
+		if value == editAssignee && allDesk(tasks) { // their own assignee (Issue #296)
 			m.showLocalAssigneePicker(nil, tasks)
 			return nil
 		}
@@ -382,29 +380,22 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 			return nil
 		}
 		m.bulkDeskSkipped += len(tasks) - len(asana)
-		if item.value == editTags {
+		if value == editTags {
 			return m.bulkTags(asana)
 		}
 		return m.bulkAssignee(asana)
-	}
-	switch item.value {
 	case editDue:
 		return m.bulkDue(tasks)
 	case editStart:
-		items := m.dateItems()
-		items[len(items)-1].label = tBulkNoStart.In(m.lang)
-		m.picker = &picker{kind: pickBulkStart, items: items}
-		m.picker.setBulk(tasks, tBulkStartTitle, m.lang)
+		m.showBulkStart(tasks)
 		return nil
 	case editSection:
 		return m.bulkMove(tasks)
 	case editDone:
-		m.showDonePicker(p.task, tasks)
+		m.showDonePicker(tasks[0], tasks)
 		return nil
-	case editTags:
-		return m.bulkTags(tasks)
 	}
-	f, ok := pickedField(p, item)
+	f, ok := pickedField(fields, value)
 	if !ok {
 		return nil
 	}
@@ -424,28 +415,34 @@ func (m *Model) editFieldChosen(p *picker, item pickerItem) tea.Cmd {
 	return m.prompt.input.Focus()
 }
 
-// pickedField is the custom field of the item chosen in the field list p.
-func pickedField(p *picker, item pickerItem) (readmodel.CustomFieldView, bool) {
-	gid, ok := strings.CutPrefix(item.value, editField)
+// pickedField is the one of fields that value, chosen in the field list, names.
+func pickedField(fields []readmodel.CustomFieldView, value string) (readmodel.CustomFieldView, bool) {
+	gid, ok := strings.CutPrefix(value, editField)
 	if !ok {
 		return readmodel.CustomFieldView{}, false
 	}
-	i := slices.IndexFunc(p.fields, func(f readmodel.CustomFieldView) bool { return f.GID == gid })
+	i := slices.IndexFunc(fields, func(f readmodel.CustomFieldView) bool { return f.GID == gid })
 	if i < 0 {
 		return readmodel.CustomFieldView{}, false
 	}
-	return p.fields[i], true
+	return fields[i], true
 }
 
 // --- 完了 / 未完了 ---
 
 // showDonePicker chooses completed or not, for the marked tasks (bulk) or task.
 func (m *Model) showDonePicker(t readmodel.TaskSummary, bulk []readmodel.TaskSummary) {
-	p := &picker{kind: pickDone, title: tDoneTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t,
-		items: []pickerItem{{label: tDoneComplete.In(m.lang), value: "1"}, {label: tDoneReopen.In(m.lang), value: ""}}}
+	p := &picker{title: tDoneTitle.F(m.lang, truncateRunes(t.Name, 30))}
+	set := func(done bool) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd { return m.setDone(t, done) }
+	}
 	if bulk != nil {
 		p.setBulk(bulk, tBulkDoneTitle, m.lang)
+		set = func(done bool) func(m *Model) tea.Cmd {
+			return func(m *Model) tea.Cmd { return m.askSetDone(p.bulk, done) }
+		}
 	}
+	p.items = []pickerItem{{label: tDoneComplete.In(m.lang), act: set(true)}, {label: tDoneReopen.In(m.lang), act: set(false)}}
 	if bulk == nil {
 		p.items[map[bool]int{true: 0, false: 1}[t.Completed]].hint = tCurrent.In(m.lang)
 		if t.Completed {
@@ -455,36 +452,40 @@ func (m *Model) showDonePicker(t readmodel.TaskSummary, bulk []readmodel.TaskSum
 	m.picker = p
 }
 
-// doneChosen completes (or reopens) the tasks of p.
-func (m *Model) doneChosen(p *picker, item pickerItem) tea.Cmd {
-	done := item.value != ""
-	if p.bulk == nil {
-		status := tWriteCompleted.F(m.lang, p.task.Name)
-		if !done {
-			status = tWriteReopened.F(m.lang, p.task.Name)
-		}
-		return m.updateTask(p.task, app.TaskUpdate{Completed: &done}, status)
+// setDone completes t, or reopens it.
+func (m *Model) setDone(t readmodel.TaskSummary, done bool) tea.Cmd {
+	status := tWriteCompleted.F(m.lang, t.Name)
+	if !done {
+		status = tWriteReopened.F(m.lang, t.Name)
 	}
+	return m.updateTask(t, app.TaskUpdate{Completed: &done}, status)
+}
+
+// askSetDone confirms completing tasks, or reopening them.
+func (m *Model) askSetDone(tasks []readmodel.TaskSummary, done bool) tea.Cmd {
 	var change []readmodel.TaskSummary
-	for _, t := range p.bulk {
+	for _, t := range tasks {
 		if t.Completed != done {
 			change = append(change, t)
 		}
 	}
-	return m.askComplete(change, p.bulk, done)
+	return m.askComplete(change, tasks, done)
 }
 
 // --- 開始日 ---
 
-// bulkStartChosen is the start date chosen for the marked tasks ("?": typed).
-func (m *Model) bulkStartChosen(p *picker, item pickerItem) tea.Cmd {
-	if item.value == "?" {
+// showBulkStart chooses the start date of the marked tasks: a common date, or one typed.
+func (m *Model) showBulkStart(tasks []readmodel.TaskSummary) {
+	p := &picker{items: m.dateItems()}
+	p.setBulk(tasks, tBulkStartTitle, m.lang)
+	p.items[len(p.items)-1].label = tBulkNoStart.In(m.lang)
+	chooseDate(p.items, func(m *Model, start string) tea.Cmd { return m.askStart(p.bulk, start) }, func(m *Model) tea.Cmd {
 		m.openPrompt(promptBulkStart)
 		m.prompt.bulkStart = p.bulk
 		m.prompt.input.Prompt = tBulkStartTitle.N(m.lang, len(p.bulk), len(p.bulk)) + ": "
 		return m.prompt.input.Focus()
-	}
-	return m.askStart(p.bulk, item.value)
+	})
+	m.picker = p
 }
 
 // submitBulkStart reads the start date typed for the marked tasks (promptBulkStart).
@@ -531,10 +532,10 @@ type bulkTagsMsg struct {
 	tasks  []readmodel.TaskSummary
 	tags   []readmodel.TagCount
 	tagged map[string][]string // tag gid -> the gids of the tasks that have it
-	// refresh: the chooser these are read again for, after a reload (refreshBulkPicker);
-	// nil: open the tag list
-	refresh *picker
-	err     error
+	// again: they were read again for a chooser, after a reload (refreshBulkPicker), which
+	// takes them; nil: open the tag list
+	again func(m *Model, msg bulkTagsMsg)
+	err   error
 }
 
 // bulkTags loads the tags, and those of each marked task (by gid, not by name: two tags
@@ -543,8 +544,8 @@ func (m *Model) bulkTags(tasks []readmodel.TaskSummary) tea.Cmd {
 	return m.forHere(m.bulkTagsFor(tasks, nil))
 }
 
-// bulkTagsFor is bulkTags, for the chooser refresh when it is not nil.
-func (m *Model) bulkTagsFor(tasks []readmodel.TaskSummary, refresh *picker) tea.Cmd {
+// bulkTagsFor is bulkTags, taken by again when it is not nil.
+func (m *Model) bulkTagsFor(tasks []readmodel.TaskSummary, again func(m *Model, msg bulkTagsMsg)) tea.Cmd {
 	st, ctx := m.deps.App, m.ctx
 	return func() tea.Msg {
 		tags, err := st.Query().ListTags(ctx)
@@ -561,13 +562,13 @@ func (m *Model) bulkTagsFor(tasks []readmodel.TaskSummary, refresh *picker) tea.
 				tagged[r.GID] = append(tagged[r.GID], t.GID)
 			}
 		}
-		return bulkTagsMsg{tasks: tasks, tags: tags, tagged: tagged, refresh: refresh}
+		return bulkTagsMsg{tasks: tasks, tags: tags, tagged: tagged, again: again}
 	}
 }
 
 func (m *Model) showBulkTags(msg bulkTagsMsg) {
-	if msg.refresh != nil {
-		m.refreshBulkTags(msg)
+	if msg.again != nil {
+		msg.again(m, msg)
 		return
 	}
 	if msg.tasks = stillShown(msg.tasks, m.shownTasks()); len(msg.tasks) == 0 {
@@ -578,53 +579,46 @@ func (m *Model) showBulkTags(msg bulkTagsMsg) {
 		m.status = tBulkNoTags.In(m.lang)
 		return
 	}
-	m.picker = bulkTagPicker(m.lang, msg.tasks, msg.tags, msg.tagged)
+	p := &picker{}
+	p.setBulk(msg.tasks, tBulkTagsTitle, m.lang)
+	p.items = bulkTagItems(m.lang, p, msg.tags, msg.tagged)
+	p.rereadTags(func(msg bulkTagsMsg) []pickerItem { return bulkTagItems(m.lang, p, msg.tags, msg.tagged) })
+	m.picker = p
 }
 
-// bulkTagPicker is the tag list for tasks: each tag with how many of them have it.
-func bulkTagPicker(l i18n.Lang, tasks []readmodel.TaskSummary, tags []readmodel.TagCount, tagged map[string][]string) *picker {
-	p := &picker{kind: pickBulkTag, tagged: tagged}
-	p.setBulk(tasks, tBulkTagsTitle, l)
+// rereadTags makes p, a chooser about the tags of the marked tasks, read them again after a
+// reload (refreshBulkPicker) and make its items of them again, with items.
+func (p *picker) rereadTags(items func(msg bulkTagsMsg) []pickerItem) {
+	p.refresh = func(m *Model) tea.Cmd {
+		return m.bulkTagsFor(p.bulk, func(m *Model, msg bulkTagsMsg) {
+			if m.picker != p || len(msg.tags) == 0 {
+				return // closed meanwhile
+			}
+			// p is changed in place (not replaced), so that what a later reload reads is shown
+			// too, and so that the acts of the new items read the tasks from p, which the next
+			// reload narrows
+			q := &picker{items: items(msg)}
+			keepCursor(q, p)
+			p.items, p.cursor = q.items, q.cursor
+		})
+	}
+}
+
+// bulkTagItems are the tags for p, the tag list of the marked tasks: each with how many of
+// them have it.
+func bulkTagItems(l i18n.Lang, p *picker, tags []readmodel.TagCount, tagged map[string][]string) []pickerItem {
+	var items []pickerItem
 	for _, tg := range tags {
 		hint := tBulkTagNone.In(l)
-		if n := countIn(tagged[tg.GID], tasks); n > 0 {
+		if n := countIn(tagged[tg.GID], p.bulk); n > 0 {
 			hint = tBulkTagOn.N(l, n, n)
 		}
-		p.items = append(p.items, pickerItem{label: tg.Name, value: tg.GID, hint: hint})
+		items = append(items, pickerItem{label: tg.Name, value: tg.GID, hint: hint, act: func(m *Model) tea.Cmd {
+			m.showBulkTag(p.bulk, tg.GID, tg.Name, tagged)
+			return nil
+		}})
 	}
-	return p
-}
-
-// refreshBulkTags shows the tags read again after a reload (refreshBulkPicker) in the
-// chooser they were read for, if it is still open: its tasks as they are shown now.
-func (m *Model) refreshBulkTags(msg bulkTagsMsg) {
-	p := msg.refresh
-	if m.picker != p || len(msg.tags) == 0 {
-		return // closed meanwhile
-	}
-	// p is changed in place (not replaced), so that what a later reload reads is shown too;
-	// the tasks may have been narrowed again meanwhile: p.bulk is what is shown now
-	var q *picker
-	switch p.kind {
-	case pickBulkTag:
-		q = bulkTagPicker(m.lang, p.bulk, msg.tags, msg.tagged)
-		keepCursor(q, p)
-	case pickBulkTagAction:
-		if len(p.items) == 0 {
-			return
-		}
-		q = bulkTagActionPicker(m.lang, p.bulk, msg.tagged, p.tag, p.items[0].value[1:])
-		if p.cursor >= 0 && p.cursor < len(p.items) {
-			for i, it := range q.items {
-				if it.value[0] == p.items[p.cursor].value[0] { // 付ける / 外す
-					q.cursor = i
-				}
-			}
-		}
-	default:
-		return
-	}
-	p.title, p.items, p.cursor, p.tagged = q.title, q.items, q.cursor, q.tagged
+	return items
 }
 
 // countIn is how many of tasks are in gids.
@@ -638,34 +632,39 @@ func countIn(gids []string, tasks []readmodel.TaskSummary) int {
 	return n
 }
 
-// bulkTagChosen offers to add the tag chosen to the marked tasks without it, or remove it
-// from those with it (a choice for no task is not offered).
-func (m *Model) bulkTagChosen(p *picker, item pickerItem) tea.Cmd {
-	m.picker = bulkTagActionPicker(m.lang, p.bulk, p.tagged, item.value, item.label)
-	return nil
+// showBulkTag offers to add the tag (gid, name) to tasks without it, or remove it from those
+// with it (a choice for no task is not offered); tagged: the gids of the tasks with each tag.
+func (m *Model) showBulkTag(tasks []readmodel.TaskSummary, tag, name string, tagged map[string][]string) {
+	p := &picker{}
+	p.setBulk(tasks, tBulkTagTitle, m.lang, name)
+	p.items = bulkTagActions(m.lang, p, tag, name, tagged[tag])
+	p.rereadTags(func(msg bulkTagsMsg) []pickerItem { return bulkTagActions(m.lang, p, tag, name, msg.tagged[tag]) })
+	m.picker = p
 }
 
-// bulkTagActionPicker offers to add the tag (gid, name) to tasks or remove it from them.
-func bulkTagActionPicker(l i18n.Lang, tasks []readmodel.TaskSummary, tagged map[string][]string, tag, name string) *picker {
-	has := countIn(tagged[tag], tasks)
-	q := &picker{kind: pickBulkTagAction, tagged: tagged, tag: tag}
-	q.setBulk(tasks, tBulkTagTitle, l, name)
-	if n := len(tasks) - has; n > 0 {
-		q.items = append(q.items, pickerItem{label: tBulkTagAdd.N(l, n, n), value: "+" + name})
+// bulkTagActions are the items of p, the chooser of showBulkTag; has: the gids of the tasks
+// with the tag.
+func bulkTagActions(l i18n.Lang, p *picker, tag, name string, has []string) []pickerItem {
+	var items []pickerItem
+	add := func(n int, label i18n.Text, value string, on bool) {
+		if n > 0 { // (value: for the cursor, when they are made again)
+			items = append(items, pickerItem{label: label.N(l, n, n), value: value,
+				act: func(m *Model) tea.Cmd { return m.askTag(p.bulk, tag, name, has, on) }})
+		}
 	}
-	if has > 0 {
-		q.items = append(q.items, pickerItem{label: tBulkTagRemove.N(l, has, has), value: "-" + name})
-	}
-	return q
+	n := countIn(has, p.bulk)
+	add(len(p.bulk)-n, tBulkTagAdd, "+", true)
+	add(n, tBulkTagRemove, "-", false)
+	return items
 }
 
-// bulkTagAction confirms adding or removing the tag of p (pickBulkTagAction).
-func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
-	tag, on := p.tag, strings.HasPrefix(item.value, "+")
-	name := termsafe.String(item.value[1:])
+// askTag confirms adding the tag (gid, name) to tasks (on), or removing it from them; has:
+// the gids of the tasks with it.
+func (m *Model) askTag(tasks []readmodel.TaskSummary, tag, name string, has []string, on bool) tea.Cmd {
+	name = termsafe.String(name)
 	var change []readmodel.TaskSummary
-	for _, t := range p.bulk {
-		if slices.Contains(p.tagged[tag], t.GID) != on {
+	for _, t := range tasks {
+		if slices.Contains(has, t.GID) != on {
 			change = append(change, t)
 		}
 	}
@@ -678,7 +677,7 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 		return tAskUntagged.In(l)
 	}
 	plan.title, plan.then = tAskTag.F(l, one(name)), say(on)
-	plan.now = func(t readmodel.TaskSummary) string { return say(slices.Contains(p.tagged[tag], t.GID)) }
+	plan.now = func(t readmodel.TaskSummary) string { return say(slices.Contains(has, t.GID)) }
 	unchanged := tBulkAllTagged.F(l, name)
 	if !on {
 		plan.title = tAskUntag.F(l, one(name))
@@ -689,7 +688,7 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 		relations := m.relations(now)
 		return func(ctx context.Context, t readmodel.TaskSummary) error { return relations.SetTag(ctx, t.GID, tag, on) }
 	}
-	return m.ask(plan, p.bulk, unchanged)
+	return m.ask(plan, tasks, unchanged)
 }
 
 // --- カスタムフィールド ---
@@ -709,26 +708,34 @@ func (m *Model) showBulkFieldPicker(tasks []readmodel.TaskSummary, f readmodel.C
 		current = nil
 	}
 	if f.Type == readmodel.CFMultiEnum {
-		p := &picker{kind: pickBulkFieldMulti, field: f, note: tBulkMultiNote.In(m.lang)}
+		p := &picker{keepOpen: true, note: tBulkMultiNote.In(m.lang)}
 		p.setBulk(tasks, tBulkFieldTitle, m.lang, f.Name)
 		for _, o := range f.Options {
 			on := slices.Contains(current, o.GID)
-			p.items = append(p.items, pickerItem{label: checkbox(on) + o.Name, value: o.GID, checked: on})
+			p.items = append(p.items, pickerItem{label: checkbox(on) + o.Name, value: o.GID, checked: on, act: func(*Model) tea.Cmd {
+				p.toggleOption(o.GID)
+				return nil
+			}})
 		}
-		p.items = append(p.items, pickerItem{label: tBulkMultiApply.In(m.lang), value: multiApply}, pickerItem{label: tBulkFieldUnset.In(m.lang), value: multiClear})
+		p.items = append(p.items,
+			pickerItem{label: tBulkMultiApply.In(m.lang), act: func(m *Model) tea.Cmd { return m.applyBulkOptions(p, f) }},
+			pickerItem{label: tBulkFieldUnset.In(m.lang), act: func(m *Model) tea.Cmd { m.picker = nil; return m.askField(p.bulk, f, nil, "") }})
 		m.picker = p
 		return
 	}
-	p := &picker{kind: pickBulkField, field: f}
+	p := &picker{}
 	p.setBulk(tasks, tBulkFieldTitle, m.lang, f.Name)
+	set := func(value any, name string) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd { return m.askField(p.bulk, f, value, name) }
+	}
 	for _, o := range f.Options {
-		item := pickerItem{label: dotText(o.Color) + o.Name, value: o.GID}
+		item := pickerItem{label: dotText(o.Color) + o.Name, act: set(o.GID, o.Name)}
 		if slices.Contains(current, o.GID) {
 			item.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 		}
 		p.items = append(p.items, item)
 	}
-	none := pickerItem{label: tBulkFieldUnset.In(m.lang), value: ""}
+	none := pickerItem{label: tBulkFieldUnset.In(m.lang), act: set(nil, tBulkFieldUnset.In(m.lang))}
 	if same && isEmptyFieldValue(shared) {
 		none.hint, p.cursor = tCurrent.In(m.lang), len(p.items)
 	}
@@ -743,39 +750,35 @@ func checkbox(on bool) string {
 	return "[ ] "
 }
 
-// toggleBulkOption toggles an option of the multi_enum chooser for the marked tasks, or
-// confirms the chosen ones (置き換える / 未設定にする).
-func (m *Model) toggleBulkOption(p *picker, item pickerItem) tea.Cmd {
-	switch item.value {
-	case multiApply, multiClear:
-		var gids, names []string
-		if item.value == multiApply {
-			for _, it := range p.items {
-				if it.checked {
-					gids = append(gids, it.value)
-					names = append(names, strings.TrimPrefix(it.label, checkbox(true)))
-				}
-			}
-			if len(gids) == 0 {
-				m.status = tBulkMultiNoneChosen.In(m.lang)
-				return nil
-			}
-		}
-		m.picker = nil
-		var value any
-		if len(gids) > 0 {
-			slices.Sort(gids)
-			value = gids
-		}
-		return m.askField(p.bulk, p.field, value, strings.Join(names, tBulkListSep.In(m.lang)))
-	}
+// toggleOption puts the option gid of p, the multi_enum chooser for the marked tasks, on or
+// off: nothing is changed before 置き換える.
+func (p *picker) toggleOption(gid string) {
 	for i := range p.items {
-		if it := &p.items[i]; it.value == item.value {
+		if it := &p.items[i]; it.value == gid {
 			it.checked = !it.checked
 			it.label = checkbox(it.checked) + strings.TrimPrefix(strings.TrimPrefix(it.label, checkbox(true)), checkbox(false))
 		}
 	}
-	return nil
+	p.settle() // (taken off, an item that only stayed goes)
+}
+
+// applyBulkOptions confirms setting f of the marked tasks of p to the options that are on
+// (置き換える), and closes p; with none on it says so.
+func (m *Model) applyBulkOptions(p *picker, f readmodel.CustomFieldView) tea.Cmd {
+	var gids, names []string
+	for _, it := range p.items {
+		if it.checked {
+			gids = append(gids, it.value)
+			names = append(names, strings.TrimPrefix(it.label, checkbox(true)))
+		}
+	}
+	if len(gids) == 0 {
+		m.status = tBulkMultiNoneChosen.In(m.lang)
+		return nil
+	}
+	m.picker = nil
+	slices.Sort(gids)
+	return m.askField(p.bulk, f, gids, strings.Join(names, tBulkListSep.In(m.lang)))
 }
 
 // submitBulkField reads the value typed for the marked tasks (promptBulkField).
@@ -913,33 +916,6 @@ func stringsOf(v any) ([]string, bool) {
 			out = append(out, s)
 		}
 		return out, true
-	}
-	return nil, false
-}
-
-// handleEditFieldsPicker handles a choice in the choosers of this file.
-func (m *Model) handleEditFieldsPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	switch p.kind {
-	case pickEditFields:
-		return m.editFieldChosen(p, item), true
-	case pickDone:
-		return m.doneChosen(p, item), true
-	case pickBulkStart:
-		return m.bulkStartChosen(p, item), true
-	case pickBulkTag:
-		return m.bulkTagChosen(p, item), true
-	case pickBulkTagAction:
-		return m.bulkTagAction(p, item), true
-	case pickGroupValue:
-		return m.groupValueChosen(p, item), true
-	case pickGroupAxis:
-		return m.groupAxisChosen(p, item), true
-	case pickBulkField:
-		var value any
-		if item.value != "" {
-			value = item.value
-		}
-		return m.askField(p.bulk, p.field, value, strings.TrimPrefix(item.label, dotText(optionColor(p.field, item.value)))), true
 	}
 	return nil, false
 }
