@@ -1,25 +1,20 @@
-// What the panel and the first page share: their texts, and whether asagao answers.
+// The page shown when the extension is added (setup.html): whether asagao answers.
 
 import { BUILD } from "./build.js";
+import { onHidden, readHidden } from "./hidden.js";
 import { PROTOCOL, connect } from "./host.js";
 import { connection, language } from "./lib.js";
-
-// localize puts the texts of _locales in the elements that name one (data-msg).
-export function localize(document, chrome) {
-  document.documentElement.lang = language(chrome.i18n.getUILanguage());
-  for (const el of document.querySelectorAll("[data-msg]")) {
-    el.textContent = chrome.i18n.getMessage(el.dataset.msg);
-  }
-}
+import { localize } from "./views.js";
 
 // start fills the page in and shows in #status whether asagao answers; #again asks again,
-// #reload loads the extension again.
+// #reload loads the extension again. While the user hides what asagao has, it is not asked.
 export function start(document, chrome) {
   localize(document, chrome);
   const status = document.getElementById("status");
   const reload = document.getElementById("reload");
   const lang = language(chrome.i18n.getUILanguage());
   let port;
+  let asked = 0;
 
   function show(c, version = "") {
     status.dataset.state = c.state;
@@ -27,31 +22,46 @@ export function start(document, chrome) {
     reload.hidden = !c.reload;
   }
 
-  async function ask() {
+  function hide() {
+    asked++;
     port?.close();
+    port = undefined;
+    show({ state: "hidden", message: "hiddenTitle" });
+  }
+
+  async function ask() {
+    const mine = ++asked;
+    port?.close();
+    port = undefined;
+    const hidden = await readHidden(chrome);
+    if (mine !== asked) return; // asked again meanwhile, or hidden
+    if (hidden) return hide();
     let closed = false;
     let failed = false;
-    const mine = connect(chrome, {
+    const c = connect(chrome, {
       lang,
       onClose() {
         closed = true;
         // (asagao ends by itself after some errors: what it said stays)
-        if (port === mine && !failed) show(connection({ error: { code: "unreachable" } }));
+        if (mine === asked && !failed) show(connection({ error: { code: "unreachable" } }));
       },
     });
-    port = mine;
+    port = c;
     try {
-      const hello = await mine.send("hello");
-      if (port !== mine || closed) return; // asked again meanwhile, or it ended
+      const hello = await c.send("hello");
+      if (mine !== asked || closed) return;
       show(connection({ hello, build: BUILD }), String(hello?.version ?? ""));
     } catch (e) {
       failed = true;
-      if (port !== mine) return;
+      if (mine !== asked) return;
       show(connection({ error: { code: e.code, supported: e.supported, known: PROTOCOL } }));
     }
   }
 
+  onHidden(chrome, (hidden) => (hidden ? hide() : ask()));
   document.getElementById("again").addEventListener("click", ask);
   reload.addEventListener("click", () => chrome.runtime.reload());
   return ask();
 }
+
+if (globalThis.document) start(globalThis.document, globalThis.chrome);

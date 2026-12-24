@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { connection, language } from "../extension/lib.js";
 import { start } from "../extension/pages.js";
-import { fakeChrome, fakeDocument, settled } from "./fakes.mjs";
+import { fakeBrowser, fakeChrome, fakeDocument, settled } from "./fakes.mjs";
 
 const file = (name) => readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8");
 const texts = (lang) => JSON.parse(file(`_locales/${lang}/messages.json`));
@@ -41,7 +41,13 @@ test("both languages have every text the files name, with the same placeholders"
   const named = [
     ...["panel.html", "setup.html"].flatMap((f) => [...file(f).matchAll(/data-msg="(\w+)"/g)]),
     ...file("manifest.json").matchAll(/__MSG_(\w+)__/g),
-    ...file("lib.js").matchAll(/message: "(\w+)"/g),
+    ...["lib.js", "views.js", "panel.js", "pages.js"].flatMap((f) => [
+      ...file(f).matchAll(/\b(?:message|title|text|more|label|done): "(\w+)"/g),
+      ...file(f).matchAll(/\bt\("(\w+)"/g),
+      ...file(f).matchAll(/getMessage\("(\w+)"/g),
+      ...file(f).matchAll(/"(copied|copyFailed|nothingProject|nothingTask)"/g),
+    ]),
+    ...file("sw.js").matchAll(/getMessage\("(\w+)"/g),
   ].map((m) => m[1]);
   assert.ok(named.length > 15);
   assert.deepEqual([...new Set(named)].filter((k) => !(k in ja)), []);
@@ -55,6 +61,7 @@ test("the page says it is connected, then that asagao ended, and asks again", as
   const document = page();
   const status = document.getElementById("status");
   start(document, chrome);
+  await settled();
   assert.equal(document.documentElement.lang, "ja");
   chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1.2.3", extension: "x" } });
   await settled();
@@ -65,6 +72,7 @@ test("the page says it is connected, then that asagao ended, and asks again", as
   chrome.ports[0].die();
   assert.equal(status.dataset.state, "unreachable");
   document.getElementById("again").click();
+  await settled();
   chrome.ports[1].onMessage.fire({ v: 1, id: 1, ok: false, error: { code: "protocol", supported: 2 } });
   await settled();
   assert.equal(status.dataset.state, "old_extension");
@@ -76,6 +84,7 @@ test("an earlier asking says nothing once it was asked again", async () => {
   const chrome = fakeChrome();
   const document = page();
   start(document, chrome);
+  await settled();
   document.getElementById("again").click();
   assert.ok(chrome.ports[0].disconnected);
   await settled();
@@ -83,4 +92,31 @@ test("an earlier asking says nothing once it was asked again", async () => {
   chrome.ports[1].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "2", extension: "x" } });
   await settled();
   assert.equal(document.getElementById("status").dataset.state, "connected");
+});
+
+test("while it is hidden the first page does not ask asagao, and says so", async () => {
+  for (const how of ["before", "after", "unread"]) {
+    const browser = fakeBrowser();
+    const chrome = browser.open();
+    const document = page();
+    if (how === "before") browser.local.data.hidden = true;
+    if (how === "unread") browser.local.fail.get = true;
+    start(document, chrome);
+    await settled();
+    if (how === "after") {
+      await chrome.storage.local.set({ hidden: true });
+      assert.ok(chrome.ports[0].disconnected);
+    } else {
+      assert.equal(chrome.ports.length, 0, how);
+    }
+    const asked = chrome.ports.length;
+    document.getElementById("again").click();
+    await settled();
+    assert.equal(chrome.ports.length, asked, how);
+    assert.equal(document.getElementById("status").dataset.state, "hidden", how);
+    if (how === "unread") continue;
+    await chrome.storage.local.set({ hidden: false });
+    await settled();
+    assert.equal(chrome.ports.length, asked + 1, how);
+  }
 });
