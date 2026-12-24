@@ -157,7 +157,9 @@ func (m *Model) editFieldsPicker(tasks []readmodel.TaskSummary, msg editFieldsMs
 		p.remade = "fields of the marked, " + tasks[0].GID + " first, in " + msg.project
 		p.refresh = func(m *Model) tea.Cmd {
 			q := m.editFieldsPicker(p.bulk, msg)
+			q.back = p.back
 			keepCursor(q, p)
+			q.carrySearch(p)
 			m.picker = q
 			return nil
 		}
@@ -299,6 +301,35 @@ func keepCursor(q, p *picker) {
 			return
 		}
 	}
+}
+
+// putItems puts items in place of p's, the cursor staying on the same one.
+func (p *picker) putItems(items []pickerItem) {
+	q := &picker{items: items}
+	keepCursor(q, p)
+	p.items, p.cursor = q.items, q.cursor
+	p.settle()
+}
+
+// counting gives p, a chooser for the marked tasks, items that count p.bulk: they are made
+// again when some leave the list (refreshBulkPicker).
+func (p *picker) counting(items func() []pickerItem) {
+	p.items = items()
+	p.refresh = func(*Model) tea.Cmd {
+		p.putItems(items())
+		return nil
+	}
+}
+
+// backTo opens p (nil: none), the chooser another was opened from, again; what it says of
+// the marked tasks is said again when the list was read again meanwhile (pruneBulk).
+func (m *Model) backTo(p *picker) tea.Cmd {
+	m.picker = p
+	if p == nil || !p.behind || len(p.bulk) == 0 {
+		return nil
+	}
+	p.behind = false
+	return m.refreshBulkPicker()
 }
 
 // summarize is the value of tasks shown in the field list: the one task's, "すべて <値>"
@@ -597,9 +628,7 @@ func (p *picker) rereadTags(items func(msg bulkTagsMsg) []pickerItem) {
 			// p is changed in place (not replaced), so that what a later reload reads is shown
 			// too, and so that the acts of the new items read the tasks from p, which the next
 			// reload narrows
-			q := &picker{items: items(msg)}
-			keepCursor(q, p)
-			p.items, p.cursor = q.items, q.cursor
+			p.putItems(items(msg))
 		})
 	}
 }

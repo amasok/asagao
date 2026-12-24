@@ -193,7 +193,7 @@ func (p *picker) pruneBulk(shown map[string]readmodel.TaskSummary) {
 		if b.bulk == nil {
 			continue
 		}
-		b.bulk = stillShown(b.bulk, shown)
+		b.bulk, b.behind = stillShown(b.bulk, shown), true
 		if b.retitle != nil {
 			b.title = b.retitle(len(b.bulk))
 		}
@@ -451,7 +451,7 @@ func (m *Model) handleBulkKey(key string) (tea.Model, tea.Cmd) {
 		m.bulkAsk = nil
 		if m.act != nil { // back to the choice of the value, or the window
 			if back != nil && len(back.bulk) > 0 {
-				m.picker = back
+				return m, m.backTo(back)
 			}
 			return m, nil
 		}

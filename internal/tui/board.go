@@ -544,6 +544,9 @@ type picker struct {
 	// refresh says again what it says of the marked tasks, after the list was read again
 	// (refreshBulkPicker); nil: nothing to say again
 	refresh func(m *Model) tea.Cmd
+	// behind: the list was read again while another chooser, or a question, was over it
+	// (pruneBulk): it is refreshed when esc comes back to it (backTo)
+	behind bool
 	// note: a line shown above the items (how to choose)
 	note string
 	// body: lines that explain a confirmation, wrapped to the pane's width under the title

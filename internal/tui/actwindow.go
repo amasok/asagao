@@ -472,7 +472,7 @@ func (m *Model) afterPicker(p *picker, key string) tea.Cmd {
 	}
 	switch {
 	case key == "esc":
-		m.picker = p.back
+		return m.backTo(p.back)
 	case key == "q":
 		m.act = nil
 	case m.picker != nil:

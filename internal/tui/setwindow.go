@@ -459,34 +459,43 @@ func (m *Model) showBulkFollowers(msg bulkFollowersMsg) {
 	}
 	p := &picker{}
 	p.setBulk(tasks, tBulkFollowersTitle, l)
-	for _, u := range msg.users {
-		hint := tBulkTagNone.In(l)
-		if n := countIn(msg.follows[u.GID], tasks); n > 0 {
-			hint = tBulkTagOn.N(l, n, n)
+	p.counting(func() []pickerItem {
+		var items []pickerItem
+		for _, u := range msg.users {
+			hint := tBulkTagNone.In(l)
+			if n := countIn(msg.follows[u.GID], p.bulk); n > 0 {
+				hint = tBulkTagOn.N(l, n, n)
+			}
+			items = append(items, pickerItem{label: one(u.Name), value: u.GID, hint: hint, act: func(m *Model) tea.Cmd {
+				m.showBulkFollower(p.bulk, u.GID, one(u.Name), msg.follows[u.GID])
+				return nil
+			}})
 		}
-		p.items = append(p.items, pickerItem{label: one(u.Name), hint: hint, act: func(m *Model) tea.Cmd {
-			m.showBulkFollower(p.bulk, u.GID, one(u.Name), msg.follows[u.GID])
-			return nil
-		}})
-	}
+		return items
+	})
 	m.picker = p
 }
 
 // showBulkFollower chooses whether to add the person user, named name, to tasks or take them
 // off; follows are the gids of the tasks they follow.
 func (m *Model) showBulkFollower(tasks []readmodel.TaskSummary, user, name string, follows []string) {
-	l, has := m.lang, countIn(follows, tasks)
+	l := m.lang
 	p := &picker{}
 	p.setBulk(tasks, tBulkFollowerTitle, l, name)
 	set := func(on bool) func(m *Model) tea.Cmd {
 		return func(m *Model) tea.Cmd { return m.askFollow(p.bulk, user, name, follows, on) }
 	}
-	if n := len(tasks) - has; n > 0 {
-		p.items = append(p.items, pickerItem{label: tBulkFollowerAdd.N(l, n, n), act: set(true)})
-	}
-	if has > 0 {
-		p.items = append(p.items, pickerItem{label: tBulkFollowerRemove.N(l, has, has), act: set(false)})
-	}
+	p.counting(func() []pickerItem {
+		var items []pickerItem
+		has := countIn(follows, p.bulk)
+		if n := len(p.bulk) - has; n > 0 {
+			items = append(items, pickerItem{label: tBulkFollowerAdd.N(l, n, n), value: "+", act: set(true)})
+		}
+		if has > 0 {
+			items = append(items, pickerItem{label: tBulkFollowerRemove.N(l, has, has), value: "-", act: set(false)})
+		}
+		return items
+	})
 	m.picker = p
 }
 
