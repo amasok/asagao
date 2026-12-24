@@ -21,6 +21,47 @@ func init() {
 	registerUndo(OpRemoveTag, func(ctx context.Context, tx *sql.Tx, op *Op, p outbox.RemoveTag) error {
 		return undoTaskTag(ctx, tx, op, p.Tag)
 	})
+
+	link := relation{count: "SELECT count(*) FROM task_tags WHERE task_gid = ? AND tag_gid = ?", key: "tag", name: "tag_name"}
+	e := entryEditor{keys: keyOf("tag:", "tag"), check: checkTagEntry, refresh: refreshByUndo}
+	e.apply = link.adding(func(ctx context.Context, tx *sql.Tx, op Op) error {
+		_, err := applyTagTx(ctx, tx, op.TaskGID, tagOf(op), true)
+		return err
+	})
+	registerEditor(e, OpAddTag)
+	e.apply = link.removing(func(ctx context.Context, tx *sql.Tx, op Op) error {
+		_, err := applyTagTx(ctx, tx, op.TaskGID, tagOf(op), false)
+		return err
+	})
+	registerEditor(e, OpRemoveTag)
+}
+
+// checkTagEntry is the check of a tag's entries: the tag.
+func checkTagEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "tag" {
+		return nil
+	}
+	name, err := checkTagTx(ctx, tx, c.a, c.ws, outbox.FieldStr(*c.next, k))
+	if err != nil {
+		return err
+	}
+	c.names["tag_name"] = name
+	return nil
+}
+
+// applyTagTx puts tag on the task in the cache (add), or takes it off, and reports whether
+// that changed anything.
+func applyTagTx(ctx context.Context, tx *sql.Tx, taskGID, tag string, add bool) (bool, error) {
+	q := "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?"
+	if add {
+		q = "INSERT OR IGNORE INTO task_tags(task_gid, tag_gid) VALUES(?, ?)"
+	}
+	res, err := tx.ExecContext(ctx, q, taskGID, tag)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // undoTaskTag takes a tag added locally off the task again, or puts one removed back.
@@ -117,11 +158,7 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 				return err
 			}
 		}
-		res, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO task_tags(task_gid, tag_gid) VALUES(?, ?)", taskGID, tagGID)
-		if err != nil {
-			return err
-		}
-		added, err := res.RowsAffected()
+		added, err := applyTagTx(ctx, tx, taskGID, tagGID, true)
 		if err != nil {
 			return err
 		}
@@ -131,7 +168,7 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 		} else if n > 0 {
 			return nil
 		}
-		if added == 0 { // tagged already: nothing to send (#100)
+		if !added { // tagged already: nothing to send (#100)
 			return nil
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpAddTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
@@ -147,11 +184,7 @@ func (s *Store) RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now 
 		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID), &name); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?", taskGID, tagGID)
-		if err != nil {
-			return err
-		}
-		removed, err := res.RowsAffected()
+		removed, err := applyTagTx(ctx, tx, taskGID, tagGID, false)
 		if err != nil {
 			return err
 		}
@@ -160,7 +193,7 @@ func (s *Store) RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now 
 		} else if n > 0 {
 			return nil // it was never sent
 		}
-		if removed == 0 { // not tagged: nothing to send (#100)
+		if !removed { // not tagged: nothing to send (#100)
 			return nil
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpRemoveTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
@@ -235,11 +268,7 @@ func reapplyTagOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
 		if tag == "" {
 			continue
 		}
-		q := "INSERT OR IGNORE INTO task_tags(task_gid, tag_gid) VALUES(?, ?)"
-		if op.Kind == OpRemoveTag {
-			q = "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?"
-		}
-		if _, err := tx.ExecContext(ctx, q, taskGID, tag); err != nil {
+		if _, err := applyTagTx(ctx, tx, taskGID, tag, op.Kind == OpAddTag); err != nil {
 			return err
 		}
 	}

@@ -48,9 +48,9 @@
 
 ## 4a. 承認の編集: 関係 (design-edit.md 2 章)
 
-- [ ] 4a.1 テスト: 直せる全部の種類で、編集して戻すと元どおり
-- [ ] 4a.2 `store/entry_editors.go` (新規): `entryEditor`・`registerEditor`・決まった形の `refresh`・当て直しの表 (`approvals_send.go` の `undoApprovalOpsTx` と `reapplyTaskTx` が使う)
-- [ ] 4a.3 `store/tags.go` から `applyTagTx` を取り出す。`tags.go`・`relations.go`・`dependencies.go` に 8 種類の登録。`approvals_edit_fields.go` の関係の枝を消す
+- [x] 4a.1 テスト: 直せる全部の種類で、編集して戻すと元どおり
+- [x] 4a.2 `store/entry_editors.go` (新規): `entryEditor`・`registerEditor`・決まった形の `refresh`・当て直しの表 (`approvals_send.go` の `undoApprovalOpsTx` と `reapplyTaskTx` が使う)
+- [x] 4a.3 `store/tags.go` から `applyTagTx` を取り出す。`tags.go`・`relations.go`・`dependencies.go` に 8 種類の登録。`approvals_edit_fields.go` の関係の枝を消す
 
 ## 4b. 承認の編集: タスクの欄・フィールド・移動・親・文
 
