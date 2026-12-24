@@ -699,10 +699,10 @@ func (m *Model) startCommentSend(c readmodel.DeskCommentRow) tea.Cmd {
 		return nil
 	}
 	d := m.deps.App.Desk(m.deps.Now)
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c.GID, DryRun: true})
 		return commentSendAskMsg{pv: res.Preview, err: err}
-	}
+	})
 }
 
 // commentSendShown is how many lines of the text the confirmation shows.
@@ -947,14 +947,14 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
 		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
-		return m.savedFrom(msg.path, func() tea.Msg {
+		return m.forHere(m.savedFrom(msg.path, func() tea.Msg {
 			c, err := d.AddComment(m.ctx, g, text)
 			if err != nil {
 				return writeDoneMsg{err: err}
 			}
 			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
 			return commentSendAskMsg{pv: res.Preview, err: err}
-		})
+		}))
 	case msg.comment == "":
 		return m.savedFrom(msg.path, m.putAnchorComment(msg.gid, text))
 	case text == msg.original:
@@ -1277,10 +1277,10 @@ func (m *Model) confirmDeleteAnchored() tea.Cmd {
 		return nil
 	}
 	st, g := m.deps.App, a.TaskGID
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		data, err := st.Query().Anchored(m.ctx, g, 0)
 		return anchorDeleteAskMsg{gid: g, data: oneLineAnchored(data), err: err}
-	}
+	})
 }
 
 func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {

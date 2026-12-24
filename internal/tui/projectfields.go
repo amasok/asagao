@@ -61,7 +61,7 @@ func (m *Model) openProjectFields() tea.Cmd {
 	if project == "" {
 		return nil
 	}
-	return m.loadProjectFields(project)
+	return m.forHere(m.loadProjectFields(project))
 }
 
 func (m *Model) loadProjectFields(project string) tea.Cmd {

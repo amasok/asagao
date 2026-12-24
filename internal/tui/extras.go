@@ -46,7 +46,7 @@ func (m *Model) openFollowers() tea.Cmd {
 
 func (m *Model) openFollowersFor(task readmodel.TaskSummary) tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		users, err := st.Query().ListUsers(m.ctx)
 		if err != nil {
 			return followersMsg{err: err}
@@ -57,7 +57,7 @@ func (m *Model) openFollowersFor(task readmodel.TaskSummary) tea.Cmd {
 			has[u.GID] = true
 		}
 		return followersMsg{task: task, users: users, has: has, err: err}
-	}
+	})
 }
 
 func (m *Model) showFollowers(msg followersMsg) {

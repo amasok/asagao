@@ -423,7 +423,7 @@ func (m *Model) openCardFields() tea.Cmd {
 		return nil
 	}
 	st, gen := m.deps.App, m.cardFieldsGen
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		choices, state, err := st.Query().CardFieldChoices(m.ctx, project)
 		msg := cardFieldsMsg{project: project, choices: choices, state: state, err: err, gen: gen}
 		if err == nil {
@@ -431,7 +431,7 @@ func (m *Model) openCardFields() tea.Cmd {
 			msg.stored, msg.err = parseCardFields(project, raw), rerr
 		}
 		return msg
-	}
+	})
 }
 
 // The values of the chooser's items that are not a shown item.

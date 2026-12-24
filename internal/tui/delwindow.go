@@ -111,7 +111,7 @@ func (m *Model) planBulkDelete(tasks []readmodel.TaskSummary) tea.Cmd {
 			delete(opened, r.task.GID)
 		}
 	}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		del := &bulkDelete{}
 		if inLocal {
 			del.project, del.name = sc.project, sc.name
@@ -174,7 +174,7 @@ func (m *Model) planBulkDelete(tasks []readmodel.TaskSummary) tea.Cmd {
 			}
 		}
 		return bulkDeleteMsg{del: del}
-	}
+	})
 }
 
 // ancestorsOf are the gids of the tasks t is under, the nearest first.
@@ -390,8 +390,6 @@ func (m *Model) updateVerbWindows(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case actLoadedMsg:
 		return m.onActLoaded(msg), true
-	case actStepMsg:
-		return m.onActStep(msg), true
 	case filterLoadedMsg:
 		m.onFilterLoaded(msg)
 	case fieldsOfMsg:

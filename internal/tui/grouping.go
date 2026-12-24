@@ -182,19 +182,19 @@ func (m *Model) openGroupByPicker() tea.Cmd {
 	}
 	st := m.deps.App
 	if app.OnGitHub(project) {
-		return func() tea.Msg {
+		return m.forHere(func() tea.Msg {
 			fields, err := st.Query().GitHubGroupFields(m.ctx, project)
 			return groupFieldsMsg{project: project, fields: fields, current: resolveGrouping(m.ctx, st, project), err: err}
-		}
+		})
 	}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		fields, err := st.Query().ProjectGroupFields(m.ctx, project)
 		var refused bool
 		if err == nil && len(fields) == 0 {
 			refused, err = st.Query().ProjectCustomFieldsRefused(m.ctx, project)
 		}
 		return groupFieldsMsg{project: project, fields: fields, refused: refused, current: resolveGrouping(m.ctx, st, project), err: err}
-	}
+	})
 }
 
 func (m *Model) showGroupByPicker(msg groupFieldsMsg) {

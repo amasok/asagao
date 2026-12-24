@@ -132,7 +132,7 @@ func (m *Model) startTaskFromTemplate() tea.Cmd {
 		return nil
 	}
 	m.status = tTmplFetchingTask.In(m.lang)
-	return m.fetchTaskTemplates(p, true)
+	return m.forHere(m.fetchTaskTemplates(p, true))
 }
 
 func (m *Model) startProjectFromTemplate() tea.Cmd {
@@ -144,7 +144,7 @@ func (m *Model) startProjectFromTemplate() tea.Cmd {
 		return nil
 	}
 	m.status = tTmplFetchingProject.In(m.lang)
-	return m.fetchProjectTemplates(true)
+	return m.forHere(m.fetchProjectTemplates(true))
 }
 
 func (m *Model) showTaskTemplates(project string, list []model.TaskTemplate) {

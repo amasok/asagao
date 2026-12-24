@@ -228,7 +228,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 	case membersMsg:
 		if msg.err != nil {
 			m.status = errText(m.lang, msg.err)
-		} else {
+		} else if !msg.again || m.picker != nil && m.picker.kind == pickMembers && m.picker.project == msg.project {
 			m.showMembers(msg)
 		}
 		return nil, true
@@ -302,7 +302,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 		return nil
 	}
 	st, l := m.deps.App, m.lang
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		team, err := st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(err, readmodel.ErrAmbiguous) {
 			teams, err := st.Query().ListTeams(m.ctx)
@@ -312,7 +312,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 			return projectDoneMsg{err: err}
 		}
 		return createIn(m.ctx, l, online, name, team)
-	}
+	})
 }
 
 // createProjectInTeam creates a project in the team chosen in pickTeam.
@@ -392,6 +392,7 @@ type membersMsg struct {
 	project string
 	users   []readmodel.UserRef
 	members map[string]bool
+	again   bool // for the chooser open, whose member was put in or out: it opens none
 	err     error
 }
 
@@ -403,10 +404,11 @@ func (m *Model) openMembers() tea.Cmd {
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	return m.loadMembers(project)
+	return m.forHere(m.loadMembers(project, false))
 }
 
-func (m *Model) loadMembers(project string) tea.Cmd {
+// loadMembers reads the members of project to choose from; again after one of them changed.
+func (m *Model) loadMembers(project string, again bool) tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
 		users, err := st.Query().ListUsers(m.ctx)
@@ -418,7 +420,7 @@ func (m *Model) loadMembers(project string) tea.Cmd {
 		for _, u := range cur {
 			has[u.GID] = true
 		}
-		return membersMsg{project: project, users: users, members: has, err: err}
+		return membersMsg{project: project, users: users, members: has, again: again, err: err}
 	}
 }
 
@@ -458,6 +460,6 @@ func (m *Model) toggleMember(project string, item pickerItem) tea.Cmd {
 		if err != nil {
 			return membersMsg{err: i18n.Errorf(tMembersFailed, err)}
 		}
-		return m.loadMembers(project)()
+		return m.loadMembers(project, true)()
 	}
 }

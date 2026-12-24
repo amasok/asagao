@@ -130,14 +130,14 @@ func (m *Model) githubEditFields(tasks []readmodel.TaskSummary, bulk bool) tea.C
 		}
 	}
 	st, ctx, first := m.deps.App, m.ctx, items[0].GID
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		t, err := st.Query().GitHubItem(ctx, first)
 		if err != nil {
 			return githubFieldsMsg{err: err}
 		}
 		d := &readmodel.TaskDetail{TaskSummary: t}
 		return githubFieldsMsg{items: items, bulk: bulk, skipped: skipped, fields: t.GitHub.Fields, can: githubCanUpdate(d)}
-	}
+	})
 }
 
 // showGitHubFields opens the chooser of the field $ changes.

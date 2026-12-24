@@ -573,10 +573,10 @@ func (m *Model) openDepsFilter() tea.Cmd {
 // openFieldOf chooses the field whose values to narrow by.
 func (m *Model) openFieldOf() tea.Cmd {
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		opts, err := st.Query().ListFieldOptions(ctx)
 		return fieldsOfMsg{options: opts, err: err}
-	}
+	})
 }
 
 type fieldsOfMsg struct {

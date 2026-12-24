@@ -32,10 +32,10 @@ func (m *Model) searches() app.Searches { return app.Searches{File: m.deps.Searc
 
 func (m *Model) openSavedSearchPicker() tea.Cmd {
 	s := m.searches()
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		ss, err := s.List()
 		return savedSearchesLoadedMsg{searches: ss, err: err}
-	}
+	})
 }
 
 func (m *Model) updateSearches(msg tea.Msg) (tea.Cmd, bool) {

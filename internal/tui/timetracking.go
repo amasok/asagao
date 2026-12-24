@@ -48,7 +48,7 @@ func (m *Model) loadTimeEntries(task readmodel.TaskSummary, fetch bool) tea.Cmd 
 		es, err := tracking.List(m.ctx, task.GID)
 		return timeEntriesMsg{task: task, entries: es, err: err, fetched: fetched, fetchErr: fetchErr}
 	}
-	cached := func() tea.Msg { return load(false, nil) }
+	cached := m.forHere(func() tea.Msg { return load(false, nil) })
 	if !fetch || syncer == nil {
 		return cached
 	}
@@ -196,7 +196,7 @@ type timeWrittenMsg struct {
 
 // timeWrite runs write and shows the task's entries again.
 func (m *Model) timeWrite(task readmodel.TaskSummary, write func() error, done string) tea.Cmd {
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg { // (the entries are shown again after)
 		if err := write(); err != nil {
 			if fe := (*app.FieldError)(nil); errors.As(err, &fe) {
 				err = fe.Err // the time or the day, as typed
@@ -204,5 +204,5 @@ func (m *Model) timeWrite(task readmodel.TaskSummary, write func() error, done s
 			return timeWrittenMsg{done: writeDoneMsg{err: err}, task: task}
 		}
 		return timeWrittenMsg{done: writeDoneMsg{status: done}, task: task}
-	}
+	})
 }

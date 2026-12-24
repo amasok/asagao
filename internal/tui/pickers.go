@@ -127,7 +127,7 @@ func (m *Model) openTagEditor() tea.Cmd {
 
 func (m *Model) openTagEditorFor(task readmodel.TaskSummary) tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		all, err := st.Query().ListTags(m.ctx)
 		if err != nil {
 			return taskTagsMsg{err: err}
@@ -138,7 +138,7 @@ func (m *Model) openTagEditorFor(task readmodel.TaskSummary) tea.Cmd {
 			has[r.GID] = true
 		}
 		return taskTagsMsg{task: task, all: all, has: has, err: err}
-	}
+	})
 }
 
 func (m *Model) showTagEditor(msg taskTagsMsg) {

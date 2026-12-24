@@ -29,10 +29,10 @@ type (
 
 func (m *Model) startReset() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		n, newest, err := st.Query().UnsentState(m.ctx)
 		return resetAskMsg{unsent: n, newest: newest, desk: deskCountLocal(m.ctx, st), err: err}
-	}
+	})
 }
 
 func (m *Model) showResetConfirm(unsent int, newest int64, deskTasks int) {

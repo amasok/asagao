@@ -389,9 +389,9 @@ func (m *Model) openAssigneeFilterPicker() tea.Cmd {
 		return nil
 	}
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		return loadAssigneeFilter(ctx, st.Query())
-	}
+	})
 }
 
 func loadAssigneeFilter(ctx context.Context, q interface {

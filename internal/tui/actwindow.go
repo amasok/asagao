@@ -43,7 +43,7 @@ type actWindow struct {
 	cursor, top int
 	search      pickerSearch
 	choosing    string // the name of the row whose value is being chosen
-	step        int    // counts the rows chosen (actStepMsg)
+	step        int    // counts the rows chosen (forhere.go)
 
 	// what was read for it (loadAct); loaded: it has come
 	loaded  bool
@@ -461,51 +461,9 @@ func (m *Model) runActRow(r windowRow) tea.Cmd {
 		m.act = nil // (done: nothing left to choose)
 	}
 	w.step++
-	if r.stays {
-		return inStep(cmd, w.seq, w.step)
+	if r.stays { // (what is read for its chooser)
+		return m.forHere(cmd)
 	}
-	return cmd
-}
-
-// actStepMsg is what a row that stays read for its chooser: it opens only while the window
-// is still where the row was chosen.
-type actStepMsg struct {
-	seq, step int
-	msg       tea.Msg
-}
-
-// inStep marks what cmd brings as read for the step of window seq.
-func inStep(cmd tea.Cmd, seq, step int) tea.Cmd {
-	if cmd == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		switch msg := cmd().(type) {
-		case nil:
-			return nil
-		case tea.BatchMsg:
-			var out tea.BatchMsg
-			for _, c := range msg {
-				if c != nil {
-					out = append(out, inStep(c, seq, step))
-				}
-			}
-			return out
-		case quietMsg: // (out of the count: run by work.run, closing.go)
-			return quietMsg{cmd: inStep(msg.cmd, seq, step)}
-		default:
-			return actStepMsg{seq: seq, step: step, msg: msg}
-		}
-	}
-}
-
-// onActStep takes msg, unless the window was closed or another row chosen since: a chooser
-// would open for what the user has left, and act on whatever is selected now.
-func (m *Model) onActStep(msg actStepMsg) tea.Cmd {
-	if m.act == nil || m.act.seq != msg.seq || m.act.step != msg.step {
-		return nil
-	}
-	_, cmd := m.update(msg.msg)
 	return cmd
 }
 

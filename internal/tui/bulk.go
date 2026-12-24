@@ -626,10 +626,10 @@ func (m *Model) bulkMove(tasks []readmodel.TaskSummary) tea.Cmd {
 // bulkAssignee loads the members to choose the assignee of the marked tasks.
 func (m *Model) bulkAssignee(tasks []readmodel.TaskSummary) tea.Cmd {
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		users, err := st.Query().ListUsers(ctx)
 		return bulkUsersMsg{tasks: tasks, users: users, err: err}
-	}
+	})
 }
 
 func (m *Model) showBulkAssignee(msg bulkUsersMsg) {

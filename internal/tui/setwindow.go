@@ -432,7 +432,7 @@ func (m *Model) bulkFollowers() tea.Cmd {
 	})
 	m.bulkDeskSkipped = len(m.markedTasks()) - len(tasks)
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		msg := bulkFollowersMsg{tasks: tasks, follows: map[string][]string{}}
 		if msg.users, msg.err = st.Query().ListUsers(ctx); msg.err != nil {
 			return msg
@@ -447,7 +447,7 @@ func (m *Model) bulkFollowers() tea.Cmd {
 			}
 		}
 		return msg
-	}
+	})
 }
 
 func (m *Model) showBulkFollowers(msg bulkFollowersMsg) {

@@ -415,6 +415,7 @@ type Model struct {
 	// layers over the panes and the overlay: a chooser, and the inputs in the footer
 	picker   *picker
 	choosing chooserState // pickers.go
+	asked    hereState    // the last chooser whose choices are read first (forhere.go)
 	prompt   promptState  // write.go
 	search   searchState
 	bulkAsk  *bulkPlan // a change to the marked tasks waiting for y/n (bulk.go)
@@ -898,6 +899,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.arrive.imagesOpen, m.arrive.backAt = false, m.deps.Now()
 		return m, nil
 	}
+	m.settleHere() // (asked outside an Update: Init)
+	if e, ok := msg.(hereMsg); ok {
+		if msg, ok = m.takeHere(e); !ok {
+			return m, nil
+		}
+	}
+	was := m.here()
+	defer func() {
+		m.settleHere()
+		m.followHere(msg, was)
+	}()
 	// what another process asks to open, and the keys right after moving to it (before
 	// startStop: a key dropped there does not drop the start it made; arrive.go)
 	if cmd, done := m.arriveBefore(msg); done {

@@ -242,10 +242,10 @@ type tagsManageMsg struct {
 
 func (m *Model) openTagManager() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		tags, err := st.Query().ListTags(m.ctx)
 		return tagsManageMsg{tags: tags, err: err}
-	}
+	})
 }
 
 func (m *Model) showTagManager(tags []readmodel.TagCount) {
