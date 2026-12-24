@@ -2,11 +2,10 @@ package store
 
 import "github.com/amasok/asagao/internal/i18n"
 
-// The errors of the store, and the words it writes into what it keeps (the name of a
-// copy, the reason a send waits), in both languages (Issue #184). What is kept is written
-// in i18n.Default(), the language of the moment it is written (design.md 5, 10.3).
+// The errors of the store, and the words it writes into what it keeps (the reason a send
+// waits), in both languages (Issue #184). What is kept is written in i18n.Default(), the
+// language of the moment it is written (design.md 5, 10.3).
 var (
-	tCopyName = i18n.New("%s のコピー", "Copy of %s")
 	// A section not found lists the project's sections (#236).
 	tSectionNotFound = i18n.New("セクション %q（このプロジェクトのセクション: %s）: %w", "section %q (the project's sections: %s): %w")
 	tSectionNone     = i18n.New("セクション %q: このプロジェクトにはセクションがありません: %w", "section %q: the project has no sections: %w")
@@ -34,6 +33,7 @@ var (
 	tNotMine      = i18n.New("自分が担当のタスクだけ、マイタスクのセクションを移せます", "only tasks assigned to you can be moved between the sections of My Tasks")
 
 	tAddTagEmpty           = i18n.New("add tag %q: タグ名が空です", "add tag %q: the tag name is empty")
+	tNewTag                = i18n.New("新しいタグ: %w", "new tag: %w")
 	tTagNameEmpty          = i18n.New("タグ名が空です", "the tag name is empty")
 	tTagAmbiguous          = i18n.New("tag %q matches %s (gid で指定してください): %w", "tag %q matches %s (give its gid): %w")
 	tNotificationIDEmpty   = i18n.New("通知の ID が空です", "the notification ID is empty")

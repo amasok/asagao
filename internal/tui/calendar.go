@@ -95,7 +95,7 @@ func (m *Model) loadCalendar() tea.Cmd {
 
 func (m *Model) onCalendarLoaded(msg calendarLoadedMsg) {
 	if msg.err != nil {
-		m.status = msg.err.Error()
+		m.status = errText(m.lang, msg.err)
 		return
 	}
 	m.cal.month, m.cal.tasks = msg.month, msg.tasks

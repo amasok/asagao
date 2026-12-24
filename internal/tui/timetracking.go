@@ -48,7 +48,7 @@ func (m *Model) loadTimeEntries(task readmodel.TaskSummary, fetch bool) tea.Cmd 
 		es, err := tracking.List(m.ctx, task.GID)
 		return timeEntriesMsg{task: task, entries: es, err: err, fetched: fetched, fetchErr: fetchErr}
 	}
-	cached := func() tea.Msg { return load(false, nil) }
+	cached := m.forHere(func() tea.Msg { return load(false, nil) })
 	if !fetch || syncer == nil {
 		return cached
 	}
@@ -72,10 +72,10 @@ func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {
 		if open {
 			m.picker = nil
 		}
-		m.status = msg2.fetchErr.Error()
+		m.status = errText(m.lang, msg2.fetchErr)
 		return m.loadPlan(), true // the menu item goes
 	case msg2.err != nil:
-		m.status = tTimeLoadFailed.F(m.lang, i18n.Message(m.lang, msg2.err))
+		m.status = tTimeLoadFailed.F(m.lang, errText(m.lang, msg2.err))
 		return nil, true
 	case msg2.fetched && !open:
 		return nil, true // closed meanwhile
@@ -147,7 +147,7 @@ func (m *Model) handleTimePicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 		case "edit":
 			e, err := m.timeTracking(m.deps.Now()).Entry(m.ctx, gid)
 			if err != nil {
-				m.status = err.Error()
+				m.status = errText(m.lang, err)
 				return nil, true
 			}
 			m.openPrompt(promptTimeEdit)
@@ -196,7 +196,7 @@ type timeWrittenMsg struct {
 
 // timeWrite runs write and shows the task's entries again.
 func (m *Model) timeWrite(task readmodel.TaskSummary, write func() error, done string) tea.Cmd {
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg { // (the entries are shown again after)
 		if err := write(); err != nil {
 			if fe := (*app.FieldError)(nil); errors.As(err, &fe) {
 				err = fe.Err // the time or the day, as typed
@@ -204,5 +204,5 @@ func (m *Model) timeWrite(task readmodel.TaskSummary, write func() error, done s
 			return timeWrittenMsg{done: writeDoneMsg{err: err}, task: task}
 		}
 		return timeWrittenMsg{done: writeDoneMsg{status: done}, task: task}
-	}
+	})
 }

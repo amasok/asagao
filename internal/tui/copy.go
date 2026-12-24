@@ -342,7 +342,7 @@ func (m *Model) copyDone(msg copyDoneMsg) {
 	case errors.As(msg.err, &re) && re.Code >= 0:
 		m.status = tCopyOSC52Failed.F(l, oneline.String(re.Command), re.Code)
 	default:
-		m.status = tCopyOSC52Error.F(l, oneline.String(i18n.Message(l, msg.err)))
+		m.status = tCopyOSC52Error.F(l, oneline.String(errText(l, msg.err)))
 	}
 }
 

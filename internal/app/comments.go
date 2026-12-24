@@ -112,10 +112,7 @@ func (a asanaComments) add(ctx context.Context, taskGID, md string) (string, err
 	if err != nil {
 		return "", err
 	}
-	if err := checkFootedLen(md, line); err != nil {
-		return "", err
-	}
-	html, plain, err := footedComment(a.c.Text, md, line)
+	html, plain, err := commentToAsana(a.c.Text, md, line, nil)
 	if err != nil {
 		return "", err
 	}
@@ -127,10 +124,7 @@ func (a asanaComments) edit(ctx context.Context, storyGID, md string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkFootedLen(md, line); err != nil && !a.c.sameComment(ctx, storyGID, md, line) {
-		return err
-	}
-	html, plain, err := footedComment(a.c.Text, md, line)
+	html, plain, err := commentToAsana(a.c.Text, md, line, a.c.textNow(ctx, storyGID))
 	if err != nil {
 		return err
 	}

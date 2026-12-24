@@ -539,7 +539,7 @@ func (m *Model) openApvEditor(v *approvalView) tea.Cmd {
 		text = apvDocText(m.lang, v.id, e)
 		p, err := writeTemp("asagao-approval-*.md", text)
 		if err != nil {
-			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, err))
+			m.status = tEditStartError.F(m.lang, errText(m.lang, err))
 			return nil
 		}
 		path = p

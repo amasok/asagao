@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -105,6 +106,9 @@ func (s *Store) CreateSectionLocal(ctx context.Context, projectGID, name, before
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", i18n.Errorf(tSectionNameEmpty)
+	}
+	if err := task.CheckNameLen(name); err != nil {
+		return "", err
 	}
 	if before != "" && after != "" {
 		return "", i18n.Errorf(tSectionBeforeAft)

@@ -70,7 +70,7 @@ func (m *Model) editFields() tea.Cmd {
 	}
 	gid := t.GID
 	if t.Place.IsDesk() { // a local-only task placed in Asana: its local values (Issue #151 段 3)
-		return func() tea.Msg {
+		return m.forHere(func() tea.Msg {
 			r, err := st.Query().ReadTask(ctx, gid)
 			if err == nil && r.Task == nil {
 				err = i18n.Errorf(tBulkDeskSent, gid)
@@ -79,15 +79,15 @@ func (m *Model) editFields() tea.Cmd {
 				return editFieldsMsg{err: err}
 			}
 			return editFieldsMsg{detail: r.Task, fields: r.Task.CustomFields, startOK: true}
-		}
+		})
 	}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		d, err := st.Query().GetTask(ctx, gid)
 		if err != nil {
 			return editFieldsMsg{err: err}
 		}
 		return editFieldsMsg{detail: d, fields: d.CustomFields, startOK: st.Query().StartDateOffered(ctx, gid, now)}
-	}
+	})
 }
 
 // bulkEditFields starts フィールドを編集 for tasks (marked).
@@ -101,13 +101,13 @@ func (m *Model) bulkEditFields(tasks []readmodel.TaskSummary) tea.Cmd {
 	if i := slices.IndexFunc(tasks, func(t readmodel.TaskSummary) bool { return !t.Place.IsDesk() }); i >= 0 {
 		asked = tasks[i].GID
 	}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		msg := editFieldsMsg{bulk: tasks, project: project, startOK: st.Query().StartDateOffered(ctx, asked, now)}
 		if project != "" {
 			msg.fields, msg.err = st.Query().ProjectCustomFields(ctx, project)
 		}
 		return msg
-	}
+	})
 }
 
 // bulkProject is the open project, or the one project all of tasks are in ("" neither).
@@ -539,7 +539,9 @@ type bulkTagsMsg struct {
 
 // bulkTags loads the tags, and those of each marked task (by gid, not by name: two tags
 // can share a name).
-func (m *Model) bulkTags(tasks []readmodel.TaskSummary) tea.Cmd { return m.bulkTagsFor(tasks, nil) }
+func (m *Model) bulkTags(tasks []readmodel.TaskSummary) tea.Cmd {
+	return m.forHere(m.bulkTagsFor(tasks, nil))
+}
 
 // bulkTagsFor is bulkTags, for the chooser refresh when it is not nil.
 func (m *Model) bulkTagsFor(tasks []readmodel.TaskSummary, refresh *picker) tea.Cmd {
@@ -956,14 +958,14 @@ func (m *Model) updateEditFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case editFieldsMsg:
 		if msg.err != nil {
-			m.status = tWriteFieldsError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+			m.status = tWriteFieldsError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showEditFields(msg)
 		}
 		return nil, true
 	case bulkTagsMsg:
 		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showBulkTags(msg)
 		}

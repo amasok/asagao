@@ -191,7 +191,7 @@ func (m *Model) updateOverviewPane(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.ov.shown = msg.read
 		if msg.err != nil {
-			m.ov.why = i18n.Message(m.lang, msg.err)
+			m.ov.why = errText(m.lang, msg.err)
 			return nil, true
 		}
 		m.ov.data = msg.data
@@ -208,7 +208,7 @@ func (m *Model) updateOverviewPane(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.ov.why = ""
 		if msg.err != nil {
-			m.ov.why = tProjectCachedPart.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.ov.why = tProjectCachedPart.F(m.lang, errText(m.lang, msg.err))
 		}
 		return m.readOverview(), true
 	}

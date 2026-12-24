@@ -18,6 +18,16 @@ var (
 	tChoiceLabel   = i18n.New("%s（%s）", "%s (%s)")
 	tChoiceInvalid = i18n.New("%q は使えません。%s のどれかを指定してください", "%q cannot be used. Give one of %s")
 
+	// tCopyName is written to Asana, in the language of the moment.
+	tCopyName = i18n.New("%s のコピー", "Copy of %s")
+
+	tTooLong     = i18n.New("長すぎます", "too long")
+	tNameLong    = i18n.New("名前が%w（%d 文字まで、%d 文字あります）", "the name is %w (up to %d characters, it has %d)")
+	tTitleLong   = i18n.New("タイトルが%w（%d 文字まで、%d 文字あります）", "the title is %w (up to %d characters, it has %d)")
+	tNotesLong   = i18n.New("説明が%w（%d 文字まで、%d 文字あります）", "the description is %w (up to %d characters, it has %d)")
+	tCommentLong = i18n.New("コメントが%w（%d 文字まで、%d 文字あります）", "the comment is %w (up to %d characters, it has %d)")
+	tBodyLong    = i18n.New("本文が%w（%d 文字まで、%d 文字あります）", "the text is %w (up to %d characters, it has %d)")
+
 	tNoChanges         = i18n.New("変更がありません", "there are no changes")
 	tEmptyName         = i18n.New("タスク名が空です", "the task name is empty")
 	tDateFormat        = i18n.New("%s は YYYY-MM-DD で書いてください: %q", "write %s as YYYY-MM-DD: %q")

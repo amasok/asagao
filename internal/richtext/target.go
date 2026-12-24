@@ -100,6 +100,10 @@ func hasLayoutTag(s string) bool {
 	return found(doc)
 }
 
+// EditableMarkdown converts a description's or comment's rich text to the Markdown it is
+// edited as (ToEditableMarkdown).
+func (Converter) EditableMarkdown(htmlText string) string { return ToEditableMarkdown(htmlText) }
+
 // BriefMarkdown converts a project brief's html_text to editable Markdown
 // (BriefToEditableMarkdown).
 func (Converter) BriefMarkdown(htmlText string) string { return BriefToEditableMarkdown(htmlText, nil) }

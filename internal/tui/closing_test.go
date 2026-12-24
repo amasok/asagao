@@ -844,12 +844,13 @@ func TestQuitProposalsMadeOffTheScreen(t *testing.T) {
 	}
 }
 
-// A row's command out of the count is run, and still brings its message for its step.
-func TestInStepKeepsBackground(t *testing.T) {
+// What is read for a chooser, out of the count, is run and still brings its message with the
+// number of the last asking.
+func TestForHereKeepsBackground(t *testing.T) {
 	t.Parallel()
 	m := &Model{work: &work{}}
-	msg := m.work.count(inStep(m.background(thing(1)), 2, 3))()
-	if d, ok := msg.(doneMsg); !ok || d.msg != (actStepMsg{seq: 2, step: 3, msg: thingMsg{1}}) {
+	msg := m.work.count(m.forHere(m.forHere(m.background(thing(1)))))()
+	if d, ok := msg.(doneMsg); !ok || d.msg != (hereMsg{seq: 2, msg: thingMsg{1}}) {
 		t.Errorf("gave %#v", msg)
 	}
 }

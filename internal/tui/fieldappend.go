@@ -33,7 +33,7 @@ func (m *Model) startAppendField() tea.Cmd {
 	f := d.CustomFields[it.sub]
 	switch {
 	case f.Type != readmodel.CFText:
-		m.status = i18n.Message(m.lang, outbox.ErrAppendNotText)
+		m.status = errText(m.lang, outbox.ErrAppendNotText)
 		return nil
 	case !f.Editable:
 		m.status = tFieldReadOnly.F(m.lang, f.Name, f.Type)
@@ -112,14 +112,14 @@ func (m *Model) appendPreview() (now, after string) {
 	}
 	add, err := outbox.CleanAppend(typed)
 	if err != nil {
-		return now, tAppendError.F(m.lang, i18n.Message(m.lang, err))
+		return now, tAppendError.F(m.lang, errText(m.lang, err))
 	}
 	v, changed := outbox.AppendTextSep(cur, add, m.prompt.fieldSep)
 	if !changed {
 		return now, format.OneLineValue(v) + tAppendUnchangedTag.In(m.lang)
 	}
 	if err := outbox.CheckTextFieldSize(m.prompt.fieldEdit.Name, v); err != nil {
-		return now, tAppendError.F(m.lang, i18n.Message(m.lang, err))
+		return now, tAppendError.F(m.lang, errText(m.lang, err))
 	}
 	return now, format.OneLineValue(v)
 }

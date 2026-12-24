@@ -11,7 +11,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/domain/tag"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -116,7 +115,7 @@ func (m *Model) updateSectionTags(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case tagsManageMsg:
 		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.showTagManager(msg.tags)
@@ -242,10 +241,10 @@ type tagsManageMsg struct {
 
 func (m *Model) openTagManager() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		tags, err := st.Query().ListTags(m.ctx)
 		return tagsManageMsg{tags: tags, err: err}
-	}
+	})
 }
 
 func (m *Model) showTagManager(tags []readmodel.TagCount) {

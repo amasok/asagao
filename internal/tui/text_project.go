@@ -65,7 +65,7 @@ var (
 # start_on / due_on: 2026-12-01, today, +3d (empty removes it; a start date needs a due date)
 # color: dark-... / light-... (pink green blue red teal brown orange purple warm-gray), none
 # The notes (Markdown) follow the --- below.`)
-	tProjectEditKept   = i18n.New("%w（内容は %s に残っています）", "%w (it is kept in %s)")
+	tProjectEditKept   = i18n.New("%s（内容は %s に残っています）", "%s (it is kept in %s)")
 	tProjectChanged    = i18n.New("プロジェクトを変更しました", "Changed the project")
 	tProjectCachedPart = i18n.New("Asana から取れなかったため、一部はキャッシュの内容です: %s", "Asana was not reached: part of it is from the cache: %s")
 	tTeamChoice        = i18n.New("「%s」を作るチーム", "The team of \"%s\"")

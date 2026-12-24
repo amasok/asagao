@@ -207,10 +207,10 @@ func (m *Model) openAssigneePicker() tea.Cmd {
 		return nil
 	}
 	st, task := m.deps.App, t.GID
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		users, err := st.Query().ListUsers(m.ctx)
 		return usersLoadedMsg{task: task, users: users, err: err}
-	}
+	})
 }
 
 // showAssigneePicker opens the chooser for task, unless another one is acted on by now

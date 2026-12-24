@@ -117,6 +117,7 @@ var viewFields = map[string]string{
 	"approvalView": `changes cut id kind lines linesKey listFP listState loadSeq loadedAt local err names now
 		outside people preview readAt results review sc showAgent table top`,
 	// (backAt, imagesOpen, lastInput: recent_input, whyNot)
+	"asked":      "at fresh seq",
 	"arrive":     "askAt backAt imagesOpen lastInput movedAt notice readSeq scopesRead settleUntil",
 	"asanaState": "inbox inboxUnread outbox planOff planSeq syncState tmpl",
 	"askTurn":    "answer answeredBy at question seq took truncated",

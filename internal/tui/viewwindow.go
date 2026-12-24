@@ -221,7 +221,7 @@ func (m *Model) viewsWhy() string {
 	case !m.viewsReady():
 		return tShowProject.In(m.lang)
 	case m.vw.project == m.viewsProject() && m.vw.err != nil: // (nothing is written over it)
-		return tViewsLoadFailed.F(m.lang, one(i18n.Message(m.lang, m.vw.err)))
+		return tViewsLoadFailed.F(m.lang, one(errText(m.lang, m.vw.err)))
 	}
 	return ""
 }

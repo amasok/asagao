@@ -57,10 +57,10 @@ func (m *Model) confirmDeleteOf(t readmodel.TaskSummary, opened bool) tea.Cmd {
 		return m.deleteInLocalProject(t, sc, opened)
 	}
 	task, ops := t, m.taskOps(m.deps.Now())
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		plan, err := ops.PlanDelete(m.ctx, task.GID)
 		return deletePlanMsg{task: task, plan: plan, err: deskDeleteErr(err)}
-	}
+	})
 }
 
 // taskQuoted is task t, named name, in the question about deleting it: a subtask is said to
@@ -109,7 +109,7 @@ func (m *Model) openParentPicker() tea.Cmd {
 		return nil
 	}
 	task, st := *t, m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		open := false
 		var tasks []readmodel.TaskSummary
 		filters := []readmodel.TaskFilter{}
@@ -145,7 +145,7 @@ func (m *Model) openParentPicker() tea.Cmd {
 			}
 		}
 		return parentCandidatesMsg{task: task, tasks: out}
-	}
+	})
 }
 
 func (m *Model) showParentCandidates(msg parentCandidatesMsg) {

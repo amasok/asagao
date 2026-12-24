@@ -16,7 +16,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/agentwatch"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/oneline"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -427,7 +426,7 @@ func (m *Model) askToChosen(item pickerItem) {
 	if to.to == agentwatch.ToWatcher {
 		m.readAgentsNow()
 		if agentwatch.StateOf(m.agents.now.Watcher(to.w.ID), m.agents.now.At) == agentwatch.Gone {
-			m.status = i18n.Message(m.lang, agentwatch.ErrWatcherGone)
+			m.status = errText(m.lang, agentwatch.ErrWatcherGone)
 			return
 		}
 	}
@@ -524,7 +523,7 @@ func (m *Model) requestNotMade(err error) tea.Cmd {
 	if errors.Is(err, agentwatch.ErrAnsweredBefore) {
 		cmd := m.showOldAnswer(replaces, question)
 		if m.status == "" {
-			m.status = i18n.Message(m.lang, err)
+			m.status = errText(m.lang, err)
 		}
 		return cmd
 	}
@@ -533,7 +532,7 @@ func (m *Model) requestNotMade(err error) tea.Cmd {
 	m.readAgentsNow()
 	win.cursor = clamp(win.cursor, 0, len(m.askRows())-1)
 	cmd := m.askTyped(t, question)
-	m.status = i18n.Message(m.lang, err)
+	m.status = errText(m.lang, err)
 	return cmd
 }
 
@@ -542,7 +541,7 @@ func (m *Model) requestNotMade(err error) tea.Cmd {
 func (m *Model) showOldAnswer(id, draft string) tea.Cmd {
 	r, err := m.agentRequests().Get(m.ctx, id)
 	if err != nil {
-		m.status = i18n.Message(m.lang, err)
+		m.status = errText(m.lang, err)
 		return nil
 	}
 	cmd := m.showAnswer(r, r.ChatID)
@@ -647,7 +646,7 @@ func (m *Model) followRequest() tea.Cmd {
 	if i < 0 { // (another account was logged in to)
 		delete(m.agents.mine, v.req.ID)
 		m.backFromAsk(false)
-		m.status = i18n.Message(m.lang, &agentwatch.Refused{Why: agentwatch.NotFound})
+		m.status = errText(m.lang, &agentwatch.Refused{Why: agentwatch.NotFound})
 		return nil
 	}
 	asked := v.target.chat
@@ -752,7 +751,7 @@ func (m *Model) notCancelled(err error) string {
 	if agentwatch.WhyOf(err) != "" { // (its text is for the agent)
 		return tAskEndedBefore.In(m.lang)
 	}
-	return i18n.Message(m.lang, err)
+	return errText(m.lang, err)
 }
 
 // tellRequestEnd tells in the footer, for a few seconds, how a request made here ended
