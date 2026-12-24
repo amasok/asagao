@@ -312,7 +312,7 @@ Permissions are not checked in advance. When GitHub refuses because the permissi
 
 - When no answer came back after sending (timeout, lost connection, 5xx), the values are read again before deciding next time, so nothing is sent twice (a field change gives the same result however many times it is sent).
 - Changes queued under another account are not sent. When you log out or switch to another account, the GitHub changes not sent yet are moved to "Changes dropped lately". If you only log in again with the same account, they are sent as they are.
-- GitHub changes line up in the same outbox as Asana changes (`--json` of `asagao outbox list` gives `place: "github"`). Resetting Asana (`asagao reset`, the TUI's `I`) does not touch GitHub changes.
+- GitHub changes line up in the same outbox as Asana changes (`--json` of `asagao outbox list` gives `place: "github"`). Resetting Asana (`asagao reset`, the TUI's `space i`) does not touch GitHub changes.
 
 #### Limits and resting
 
@@ -415,4 +415,4 @@ On 2026-12-03, this was checked on a user's Project (`amasok/2`) and one private
 - **Sizes**: titles up to 512 characters, comment bodies 16 KiB (over that, "…(the rest on GitHub)"), and one PR's detail 256 KiB in all (over that, the newest threads are kept).
 - **Characters**: terminal control characters are removed from text that comes from GitHub before it is shown. The URL that opens a PR is built from the repository and number, not the URL GitHub returned.
 - **When handing it to AI**: PR titles, bodies, branch names, logins and review text are written by GitHub users. MCP's descriptions tell the AI not to treat them as instructions. MCP can read only the PRs asagao has fetched into its cache.
-- **Logging out, another account**: logging out deletes the GitHub cache. Logging in again with another account deletes the cache on the next sync and fetches again. Links made by hand are kept in both cases. Resetting Asana (`asagao reset`, the TUI's `I`) does not delete the GitHub cache or the links.
+- **Logging out, another account**: logging out deletes the GitHub cache. Logging in again with another account deletes the cache on the next sync and fetches again. Links made by hand are kept in both cases. Resetting Asana (`asagao reset`, the TUI's `space i`) does not delete the GitHub cache or the links.

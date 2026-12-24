@@ -271,9 +271,4 @@ export const keyStyle = {
 
 // 元の文書の、見出しに届いていないリンク (文書#書いてある id → 本当の id)。GitHub の見出しの id は
 // 「--」を残すのに、リンクには「--」が無い。元の文書が直ったら、使われていないと知らせるので消す。
-export const linkFixes = {
-  'mcp.md#道具の組tools': '道具の組--tools',
-  'mcp.md#書き込みを絞るallow-write': '書き込みを絞る--allow-write',
-  'mcp.md#何も送らないpull-only': '何も送らない--pull-only',
-  'mcp.md#道具名に接頭辞を付けるtool-prefix': '道具名に接頭辞を付ける--tool-prefix',
-}
+export const linkFixes = {}
