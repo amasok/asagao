@@ -202,7 +202,7 @@ func (s *Pusher) pushPass(ctx context.Context, after int64, drops *dropState) (r
 
 // pushOps sends ops in order, those that can go together in batches. An error stops it.
 func (s *Pusher) pushOps(ctx context.Context, ops []outbox.Op, res *PushResult, drops *dropState) error {
-	verified := map[int64]bool{} // checked in Asana during this push (at most once each)
+	p := &entryPass{s: s, res: res, drops: drops, verified: map[int64]bool{}}
 	for i := 0; i < len(ops); {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -214,13 +214,13 @@ func (s *Pusher) pushOps(ctx context.Context, ops []outbox.Op, res *PushResult, 
 			return err
 		}
 		if len(group) >= 2 {
-			again, err := s.pushBatch(ctx, group, res, drops)
+			again, err := p.pushBatch(ctx, group)
 			if err != nil {
 				return err
 			}
 			for _, b := range group {
 				if again[b.op.ID] { // e.g. check Asana right away after a 5xx, as for one entry
-					if err := s.pushEntry(ctx, b.op, 1, verified, res, drops); err != nil {
+					if err := p.entry(ctx, b.op, 1); err != nil {
 						return err
 					}
 				}
@@ -228,7 +228,7 @@ func (s *Pusher) pushOps(ctx context.Context, ops []outbox.Op, res *PushResult, 
 			i += len(group)
 			continue
 		}
-		if err := s.pushEntry(ctx, ops[i], 0, verified, res, drops); err != nil {
+		if err := p.entry(ctx, ops[i], 0); err != nil {
 			return err
 		}
 		i++
@@ -254,183 +254,12 @@ func (s *Pusher) beforePass(ctx context.Context) error {
 	return err
 }
 
-// pushEntry handles one entry (snapshot as listed when the pass began), from step first
-// on (a step already taken by pushBatch counts). An error stops the push.
-func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, verified map[int64]bool, res *PushResult, drops *dropState) error {
-	// An entry is handled a bounded number of times per push, whatever happens: send,
-	// check + send again, the follow-up move of a create, and that move's retry. What is
-	// left over waits for the next push.
-	for step, again := first, true; again && step < maxStepsPerEntry; step++ {
-		again = false
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		// Re-read: sending an earlier entry may have rewritten this one (a create replaces
-		// the local gid that later comments/updates refer to).
-		op, err := s.Store.GetOp(ctx, snapshot.ID)
-		if errors.Is(err, readmodel.ErrNotFound) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		if op.State != outbox.StatePending || (op.Verify && verified[op.ID]) {
-			break // sent again during this push already: verify on the next one
-		}
-		if held, err := s.holdUnreadable(ctx, *op); err != nil {
-			return err
-		} else if held {
-			break
-		}
-		// An entry naming a gid that is not Asana's (a local-only one, Issue #99; an id of
-		// another service, #107) is never sent: the store does not queue one, and one that
-		// got in anyway (an older build, a bug) fails here. An entry this build cannot read (a
-		// newer one's) is held first, unsent: its text cannot be told from its gids.
-		if derr := outbox.CheckAsanaOnly(*op); derr != nil {
-			if err := s.Store.MarkOpFailed(ctx, op.ID, derr); err != nil {
-				return err
-			}
-			res.Failed++
-			break
-		}
-		wait, err := s.waitsForCreate(ctx, *op)
-		res.Discarded = append(res.Discarded, s.withdrawn...) // (a delete, instead of waiting)
-		s.withdrawn = nil
-		if err != nil {
-			return err
-		} else if wait {
-			break
-		}
-		// An entry of an approval is sent only as the user approved it (Issue #246,
-		// design-send.md 1.1). The move that follows a create it approved is an entry of
-		// its own, outside the approval (store's CompleteCreate).
-		if op.ApprovalID != "" {
-			if send, err := s.checkApproved(ctx, *op, !op.Verify, res, drops); err != nil {
-				return err
-			} else if !send {
-				break
-			}
-		}
-		if ok, err := s.Store.BeginSend(ctx, op.ID, s.clock()); err != nil {
-			return err
-		} else if !ok {
-			break
-		}
-		wasFollowUp := op.Kind != snapshot.Kind
-		var out outcome
-		sendIt := true
-		if op.Verify {
-			verified[op.ID] = true
-			var m match
-			out, m, err = s.reconcile(ctx, *op)
-			switch {
-			case isNotFound(err): // what it changes was deleted in Asana
-				if err := s.dropGone(ctx, *op, err, drops); err != nil {
-					return err
-				}
-				sendIt = false
-			case m == matched && errors.As(err, new(*startOnIgnored)):
-				// Asana has it, without its start date (#62): recorded as after sending it.
-				if again, err = s.handleOutcome(ctx, *op, out, err, wasFollowUp, res, drops); err != nil {
-					return err
-				}
-				sendIt = false
-			case model.IsUnauthorized(err): // the token is rejected: keep it for after a new login
-				if rerr := s.Store.MarkOpVerify(context.WithoutCancel(ctx), op.ID, kept(tNotChecked, err.Error())); rerr != nil {
-					return rerr
-				}
-				return err
-			case isRejected(err): // e.g. not ours (403)
-				if err := s.Store.MarkOpFailed(withFailCode(ctx, audit.ReasonRejected), op.ID, i18n.Errorf(tCheckRefused, err)); err != nil {
-					return err
-				}
-				res.Failed++
-				sendIt = false
-			case err != nil: // could not check: try again on the next push
-				note := kept(tNotChecked, err.Error())
-				if rerr := s.Store.MarkOpVerify(context.WithoutCancel(ctx), op.ID, note); rerr != nil {
-					return rerr
-				}
-				if isNetworkError(err) || isRateLimited(err) {
-					return err
-				}
-				sendIt = false
-			case m == tooEarly: // Asana may not list it yet: check again on the next push
-				if err := s.Store.MarkOpVerify(ctx, op.ID, kept(tWaitingAsana)); err != nil {
-					return err
-				}
-				sendIt = false
-			case m == ambiguous:
-				if err := s.Store.MarkOpFailed(withFailCode(ctx, audit.ReasonAmbiguous), op.ID, i18n.Errorf(tAmbiguous)); err != nil {
-					return err
-				}
-				res.Failed++
-				sendIt = false
-			case m == matched: // Asana has it: recorded without sending it again
-				if !wasFollowUp {
-					res.Sent++
-				}
-				again = out == followUp
-				sendIt = false
-			default: // not in Asana: send it again
-				if cleared, err := s.Store.ClearVerify(ctx, op.ID); err != nil {
-					return err
-				} else if !cleared {
-					// Its approval was stopped while Asana was asked (or it was dropped): it is
-					// not sent, and is checked again once approved again.
-					return nil
-				}
-			}
-		}
-		if !sendIt {
-			if op.ApprovalID != "" { // found in Asana: sent
-				if err := s.afterApprovedSend(ctx, *op, sent, nil); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		if err := s.Store.CountAttempt(ctx, op.ID, s.clock()); err != nil {
-			return err
-		}
-		op.Attempts++
-		if h := handlers[op.Kind]; h.sendAlong != nil && op.ApprovalID == "" {
-			var batched int // entries sent along with this one, whatever happened to it
-			out, batched, err = h.sendAlong(s, ctx, *op)
-			res.Sent += batched
-		} else {
-			out, err = s.send(ctx, *op)
-		}
-		if op.ApprovalID != "" {
-			// what the push would rewrite and send again holds the approval instead (1.2)
-			if reason, stop := isApprovalStop(err); stop {
-				if rerr := s.Store.ReleaseNotSent(context.WithoutCancel(ctx), op.ID); rerr != nil {
-					return rerr
-				}
-				if herr := s.holdApproval(ctx, *op, reason); herr != nil {
-					return herr
-				}
-				break
-			}
-		}
-		sendErr := err
-		if again, err = s.handleOutcome(ctx, *op, out, err, wasFollowUp, res, drops); err != nil {
-			return err
-		}
-		if op.ApprovalID != "" {
-			if err := s.afterApprovedSend(ctx, *op, out, sendErr); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // handleOutcome records what sending op (already marked "sending") gave: out, or the
 // error err. again: handle the entry once more right away (a follow-up, or a check of
 // Asana). An error stops the push (offline, logged out, the store failing); op has been
 // put back in the queue as it should then.
-func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, err error, wasFollowUp bool, res *PushResult, drops *dropState) (again bool, stop error) {
+func (p *entryPass) handleOutcome(ctx context.Context, op outbox.Op, out outcome, err error, wasFollowUp bool) (again bool, stop error) {
+	s, res := p.s, p.res
 	switch {
 	case err == nil:
 		switch {
@@ -448,7 +277,7 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		}
 		return false, err // offline, cancelled or logged out: keep the rest for later
 	case isNotFound(err): // what it changes was deleted in Asana
-		return false, s.dropGone(ctx, op, err, drops)
+		return false, s.dropGone(ctx, op, err, p.drops)
 	case errors.As(err, new(*unreadableError)): // not sent: held for a version that reads it
 		return false, s.holdBackUnreadable(ctx, op, err)
 	case errors.As(err, new(fieldWaits)): // not sent: compared with Asana on the next push (#165)
@@ -518,9 +347,6 @@ func (s *Pusher) handleOutcome(ctx context.Context, op outbox.Op, out outcome, e
 		return verify, nil // verify: check Asana right away (once per push)
 	}
 }
-
-// maxStepsPerEntry bounds how often Push handles one entry (see Push).
-const maxStepsPerEntry = 4
 
 // waitsForCreate reports whether op belongs to a task (or, for a subtask's create or a
 // parent change, a parent) created offline whose create is still queued or failed. It
