@@ -140,12 +140,7 @@ func (m *Model) pruneMarks() {
 	gone := tBulkGone.In(m.lang)
 	if p := m.bulkAsk; p != nil {
 		p.all = stillShown(p.all, shown)
-		if b := p.back; b != nil {
-			b.bulk = stillShown(b.bulk, shown)
-			if b.retitle != nil {
-				b.title = b.retitle(len(b.bulk))
-			}
-		}
+		p.back.pruneBulk(shown)
 		if p.tasks = stillShown(p.tasks, shown); len(p.tasks) == 0 {
 			m.bulkAsk, m.status = nil, gone
 		}
@@ -170,14 +165,7 @@ func (m *Model) pruneMarks() {
 			if p.rebody != nil {
 				p.rebody(p)
 			}
-			for b := p.back; b != nil; b = b.back {
-				if b.bulk != nil {
-					b.bulk = stillShown(b.bulk, shown)
-					if b.retitle != nil {
-						b.title = b.retitle(len(b.bulk))
-					}
-				}
-			}
+			p.back.pruneBulk(shown)
 		}
 	}
 	// a prompt for the marked tasks (a date, a field's value)
@@ -194,6 +182,20 @@ func (m *Model) pruneMarks() {
 				m.prompt.mode = promptNone
 				m.prompt.input.Blur()
 			}
+		}
+	}
+}
+
+// pruneBulk narrows p and every chooser esc goes back to from it to the marked tasks still
+// shown.
+func (p *picker) pruneBulk(shown map[string]readmodel.TaskSummary) {
+	for b := p; b != nil; b = b.back {
+		if b.bulk == nil {
+			continue
+		}
+		b.bulk = stillShown(b.bulk, shown)
+		if b.retitle != nil {
+			b.title = b.retitle(len(b.bulk))
 		}
 	}
 }
