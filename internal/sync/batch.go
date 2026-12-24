@@ -47,8 +47,6 @@ type batchEntry struct {
 	check func(op outbox.Op, server *model.Task) (map[string]any, error)
 	// refresh: read the task again after sending (a move: the answer has no task).
 	refresh bool
-	// alone: send it on its own (it changed after the group was formed).
-	alone bool
 }
 
 // batchGroup returns the entries at the start of ops (as listed when the pass began) that
@@ -111,10 +109,12 @@ type batchSent struct {
 }
 
 // pushBatch sends group (see batchGroup) and records what happened to each entry like
-// entry does. again lists the entries to handle once more right away (e.g. to check
-// Asana after a 5xx). An error stops the push, after every entry has been recorded.
+// entry does. again lists the entries to handle once more right away (one that changed just
+// before it was sent, or to check Asana after a 5xx). An error stops the push, after every
+// entry has been recorded.
 func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again map[int64]bool, err error) {
 	s := p.s
+	again = map[int64]bool{}
 	var live []batchEntry
 	for _, e := range group {
 		if ok, err := s.Store.BeginSend(ctx, e.op.ID, s.clock()); err != nil {
@@ -122,9 +122,10 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 		} else if !ok {
 			continue
 		}
-		// Read it again now that it is "sending": an edit made since the group was formed
-		// may have been joined to it (or reverted it); one made from now on gets an entry of
-		// its own. (No entry here is verified, so the sent_at BeginSend sets is not used.)
+		// Read it again now that it is "sending", as entryPass.begin does: one changed since
+		// the group was formed (an edit joined to it) is not sent with the group, but put back
+		// and handled from the start, all its checks included. (No entry here is verified, so
+		// the sent_at BeginSend sets is not used.)
 		op, err := s.Store.GetOp(ctx, e.op.ID)
 		if errors.Is(err, readmodel.ErrNotFound) {
 			continue
@@ -132,14 +133,14 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 		if err != nil {
 			return nil, err
 		}
-		fresh, ok, err := s.batchEntryFor(ctx, *op)
-		if err != nil {
-			return nil, err
+		if !sameChange(e.op, *op) {
+			if err := s.Store.CancelSend(context.WithoutCancel(ctx), e.op.ID, e.op.SentAt); err != nil {
+				return nil, err
+			}
+			again[e.op.ID] = true
+			continue
 		}
-		if !ok || fresh.task != e.task {
-			fresh = batchEntry{op: *op, task: e.task, alone: true}
-		}
-		e = fresh
+		e.op = *op
 		if err := s.Store.CountAttempt(ctx, e.op.ID, s.clock()); err != nil {
 			return nil, err
 		}
@@ -147,7 +148,6 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 		live = append(live, e)
 	}
 	results := s.sendBatch(ctx, live)
-	again = map[int64]bool{}
 	var stop error
 	for i, e := range live {
 		a, err := p.handleOutcome(ctx, e.op, results[i].out, results[i].err, false)
@@ -166,8 +166,8 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 func (s *Pusher) sendBatch(ctx context.Context, entries []batchEntry) []batchSent {
 	results := make([]batchSent, len(entries))
 	alone := make([]bool, len(entries)) // to send on its own instead
-	for i, e := range entries {
-		alone[i] = e.alone || len(entries) == 1
+	for i := range entries {
+		alone[i] = len(entries) == 1
 	}
 
 	// Compare with the tasks in Asana first (one more batch, reading).
