@@ -4,9 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // Every answer of reconcile (an error or not, with each match) has one meaning, and only
@@ -41,5 +47,59 @@ func TestLookOf(t *testing.T) {
 	}
 	if (lookResult{}).kind != lookAmbiguous {
 		t.Error("the zero lookResult is not the one left to the user")
+	}
+}
+
+// Every type of the package that takes a part out of an entry (…Withdrawn, by its name, and
+// fieldBeforeChanged) is a withdrawal: one that is not would be recorded as another error,
+// and an approval's entry would not hold its approval.
+func TestWithdrawals(t *testing.T) {
+	withdrawals := map[string]withdrawal{
+		"customTypeWithdrawn": &customTypeWithdrawn{reason: "why"},
+		"fieldsWithdrawn":     &fieldsWithdrawn{reason: "why", answer: "why"},
+		"milestoneWithdrawn":  &milestoneWithdrawn{reason: "why"},
+		"startOnWithdrawn":    &startOnWithdrawn{reason: "why"},
+		"fieldBeforeChanged":  &fieldBeforeChanged{d: readmodel.Discard{Reason: "why"}},
+	}
+	names := map[string]bool{"fieldBeforeChanged": true}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if s, ok := n.(*ast.TypeSpec); ok && strings.HasSuffix(s.Name.Name, "Withdrawn") {
+				names[s.Name.Name] = true
+			}
+			return true
+		})
+	}
+	for name := range names {
+		if withdrawals[name] == nil {
+			t.Errorf("%s is not among the withdrawals of this test: it has to be one", name)
+		}
+	}
+	for name, w := range withdrawals {
+		if !names[name] {
+			t.Errorf("no type %s", name)
+		}
+		if !strings.Contains(w.approvalReason(), "why") || !holdsApproval(fmt.Errorf("wrapped: %w", w)) {
+			t.Errorf("%s: %q does not hold an approval", name, w.approvalReason())
+		}
+	}
+	for _, err := range []error{nil, &startOnIgnored{}, fieldWaits{}, &model.Error{Status: 400}} {
+		if holdsApproval(err) {
+			t.Errorf("%T holds an approval", err)
+		}
+	}
+	if !holdsApproval(&approvalHeld{reason: "x"}) {
+		t.Error("approvalHeld does not hold the approval")
 	}
 }

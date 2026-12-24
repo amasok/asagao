@@ -185,20 +185,11 @@ func (p *entryPass) send(ctx context.Context, op outbox.Op, follow bool) (next, 
 	} else {
 		out, err = s.send(ctx, op)
 	}
-	if op.ApprovalID != "" {
-		// what the push would rewrite and send again holds the approval instead (1.2)
-		if reason, stop := isApprovalStop(err); stop {
-			if err := s.Store.ReleaseNotSent(context.WithoutCancel(ctx), op.ID); err != nil {
-				return nextDone, err
-			}
-			return nextDone, s.holdApproval(ctx, op, reason)
-		}
-	}
 	again, stop := p.handleOutcome(ctx, op, out, err, follow)
 	if stop != nil {
 		return nextDone, stop
 	}
-	if op.ApprovalID != "" {
+	if op.ApprovalID != "" && !holdsApproval(err) {
 		if err := s.afterApprovedSend(ctx, op, out, err); err != nil {
 			return nextDone, err
 		}

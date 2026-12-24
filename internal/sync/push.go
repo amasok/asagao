@@ -260,6 +260,8 @@ func (s *Pusher) beforePass(ctx context.Context) error {
 // put back in the queue as it should then.
 func (p *entryPass) handleOutcome(ctx context.Context, op outbox.Op, out outcome, err error, wasFollowUp bool) (again bool, stop error) {
 	s, res := p.s, p.res
+	var held *approvalHeld
+	var part withdrawal
 	switch {
 	case err == nil:
 		switch {
@@ -286,19 +288,10 @@ func (p *entryPass) handleOutcome(ctx context.Context, op outbox.Op, out outcome
 			return false, err
 		}
 		return false, s.Store.HoldOp(ctx, op.ID, termsafe.String(err.Error())) // shown with the entry
-	case errors.As(err, new(*fieldBeforeChanged)): // dropped: Asana's value is not the one confirmed (#165)
-		var w *fieldBeforeChanged
-		errors.As(err, &w)
-		res.Discarded = append(res.Discarded, w.d)
-		return false, nil
-	case errors.As(err, new(*customTypeWithdrawn)): // Asana did not take the custom type (#59)
-		var w *customTypeWithdrawn
-		errors.As(err, &w)
-		return s.withdrawCustomType(ctx, op, w, res)
-	case errors.As(err, new(*fieldsWithdrawn)): // Asana did not take the create's custom fields (#280)
-		var w *fieldsWithdrawn
-		errors.As(err, &w)
-		return s.withdrawCreateFields(ctx, op, w, res)
+	case errors.As(err, &held) && op.ApprovalID != "":
+		return false, p.holdUnsent(ctx, op, held.reason)
+	case errors.As(err, &part): // a part of it is not to be sent
+		return p.takeOut(ctx, op, part)
 	case errors.As(err, new(*startOnIgnored)): // done, but Asana did not keep the start date (#62)
 		var w *startOnIgnored
 		errors.As(err, &w)
@@ -311,19 +304,6 @@ func (p *entryPass) handleOutcome(ctx context.Context, op outbox.Op, out outcome
 			res.Sent++
 		}
 		return out == followUp, w.markErr // the store failing stops the push
-	case errors.As(err, new(*milestoneWithdrawn)): // a milestone would drop the start date in Asana (#62)
-		var w *milestoneWithdrawn
-		errors.As(err, &w)
-		rest, d, err := s.Store.WithdrawMilestone(ctx, op.ID, w.reason, s.clock())
-		if err != nil {
-			return false, err
-		}
-		res.Discarded = append(res.Discarded, d)
-		return rest != nil, nil
-	case errors.As(err, new(*startOnWithdrawn)): // the plan or the due date does not allow the start date
-		var w *startOnWithdrawn
-		errors.As(err, &w)
-		return s.withdrawStartOn(ctx, op, w, res)
 	default:
 		if isRejected(err) && (op.Kind == outbox.KindCreateTask || op.Kind == outbox.KindAddComment) {
 			// Asana refused it and made nothing: a send of a local-only task or comment
@@ -515,7 +495,8 @@ func milestoneStartReason(start string) string {
 // without start dates may do instead of a 402 (#62). The rest of the change was applied
 // and the entry is done; the start date is recorded as a dropped change, with the reason
 // a 402 gives (handleOutcome), and start dates are hidden in the workspace for a while
-// (startOnOutcome). The cache has the task as Asana answered it.
+// (startOnOutcome). The cache has the task as Asana answered it. (Not a withdrawal: Asana
+// has the change already, an approval's too.)
 type startOnIgnored struct {
 	task    string // the task's gid in Asana
 	start   string
@@ -536,7 +517,7 @@ func (e *startOnIgnored) Localize(l i18n.Lang) string {
 // startOnWithdrawn says that an entry's start date cannot be sent (Asana answered 402,
 // or 400 to a start date on a milestone, or the task's due date in Asana no longer allows
 // it) and why: the start date is taken
-// out of the entry and the rest sent again (handleOutcome, withdrawStartOn).
+// out of the entry and the rest sent again (withdrawal).
 type startOnWithdrawn struct {
 	reason string
 	err    error // Asana's answer (nil when nothing was sent)
@@ -550,16 +531,18 @@ func (e *startOnWithdrawn) Error() string {
 }
 func (e *startOnWithdrawn) Unwrap() error { return e.err }
 
-// withdrawStartOn handles a start date that cannot be sent without making the user
+func (e *startOnWithdrawn) approvalReason() string { return kept(tApvPartly, e.Error()) }
+
+// withdraw handles a start date that cannot be sent without making the user
 // decide: the start date is dropped (and reported in res.Discarded, with the reason), and
 // the rest of the entry, if any, is sent again right away. Asana did not apply the
 // request (a 402 or a 400, or it was not sent), so sending the rest again repeats nothing.
-func (s *Pusher) withdrawStartOn(ctx context.Context, op outbox.Op, w *startOnWithdrawn, res *PushResult) (again bool, err error) {
-	rest, d, err := s.Store.WithdrawStartOn(ctx, op.ID, w.reason, s.clock())
+func (e *startOnWithdrawn) withdraw(ctx context.Context, p *entryPass, op outbox.Op) (again bool, err error) {
+	rest, d, err := p.s.Store.WithdrawStartOn(ctx, op.ID, e.reason, p.s.clock())
 	if err != nil {
 		return false, err
 	}
-	res.Discarded = append(res.Discarded, d)
+	p.res.Discarded = append(p.res.Discarded, d)
 	return rest != nil, nil
 }
 

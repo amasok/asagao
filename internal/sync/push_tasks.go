@@ -137,10 +137,21 @@ func milestoneDropsStart(p outbox.UpdateTask, server *model.Task) string {
 }
 
 // milestoneWithdrawn says that an update's change into a milestone was not sent, and why
-// (milestoneDropsStart): it is taken out of the entry and the rest sent (handleOutcome).
+// (milestoneDropsStart): it is taken out of the entry and the rest sent (withdrawal).
 type milestoneWithdrawn struct{ reason string }
 
 func (e *milestoneWithdrawn) Error() string { return e.reason }
+
+func (e *milestoneWithdrawn) approvalReason() string { return kept(tApvPartly, e.Error()) }
+
+func (e *milestoneWithdrawn) withdraw(ctx context.Context, p *entryPass, op outbox.Op) (again bool, err error) {
+	rest, d, err := p.s.Store.WithdrawMilestone(ctx, op.ID, e.reason, p.s.clock())
+	if err != nil {
+		return false, err
+	}
+	p.res.Discarded = append(p.res.Discarded, d)
+	return rest != nil, nil
+}
 
 // startOnBlocked says why an update's start date cannot be sent when it keeps the due
 // date and the due date in Asana no longer allows it (removed, or moved before the start

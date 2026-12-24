@@ -278,7 +278,7 @@ func (s *Pusher) pushCustomField(ctx context.Context, op outbox.Op, p outbox.Set
 // fieldWaits is a confirmed change or an append that could not be compared with Asana's
 // value (Asana refused to give the task's custom fields, cause): it is put back in the
 // queue, unsent, with the reason as its last error, and read again on the next push
-// (Issue #165).
+// (Issue #165). (Not a withdrawal: nothing of it was refused, and it is sent whole later.)
 type fieldWaits struct{ cause error }
 
 func (w fieldWaits) Error() string { return w.Localize(i18n.Default()) }
@@ -295,6 +295,15 @@ func (w fieldWaits) Localize(l i18n.Lang) string {
 type fieldBeforeChanged struct{ d readmodel.Discard }
 
 func (e *fieldBeforeChanged) Error() string { return e.d.Reason }
+
+func (e *fieldBeforeChanged) approvalReason() string { return kept(tApvPartly, e.Error()) }
+
+// withdraw only reports the change: checkFieldNow had the store drop the entry before it
+// returned the error.
+func (e *fieldBeforeChanged) withdraw(_ context.Context, p *entryPass, _ outbox.Op) (again bool, err error) {
+	p.res.Discarded = append(p.res.Discarded, e.d)
+	return false, nil
+}
 
 // checkFieldNow decides a confirmed change or an append (design 3.2) with Asana's value S,
 // read just before, its base B and its value V:

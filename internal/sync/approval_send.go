@@ -47,7 +47,8 @@ var (
 )
 
 // approvalHeld is an error that stops the approval of the entry sent: what was sent
-// would not be what was approved (a file changed, a part Asana does not take).
+// would not be what was approved (a file changed). A part Asana does not take is a
+// withdrawal; this is not one, as there is nothing to take out of the entry.
 type approvalHeld struct{ reason string }
 
 func (e *approvalHeld) Error() string { return e.reason }
@@ -152,30 +153,6 @@ func (s *Pusher) realOf(ctx context.Context) func(string) string {
 		}
 		return ""
 	}
-}
-
-// isApprovalStop reports whether err, the outcome of sending an approval's entry, would
-// make the push rewrite what it sends and send it again (design-send.md 1.2): the
-// approval is held instead.
-func isApprovalStop(err error) (string, bool) {
-	var held *approvalHeld
-	var ct *customTypeWithdrawn
-	var ms *milestoneWithdrawn
-	var so *startOnWithdrawn
-	var fw fieldWaits
-	var fb *fieldBeforeChanged
-	var cf *fieldsWithdrawn
-	switch {
-	case errors.As(err, &held):
-		return held.reason, true
-	case errors.As(err, &cf): // (a 402 was recorded already: createFieldsRefused)
-		return kept(tApvCreateFields, cf.names(), cf.answer), true
-	case errors.As(err, &ct), errors.As(err, &ms), errors.As(err, &so), errors.As(err, &fb):
-		return kept(tApvPartly, err.Error()), true
-	case errors.As(err, &fw):
-		return "", false // not sent: compared with Asana again on the next push
-	}
-	return "", false
 }
 
 // afterApprovedSend is what follows the send of an approval's entry op that gave out and
