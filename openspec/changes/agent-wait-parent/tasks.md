@@ -12,7 +12,7 @@
   - 決定: Claude Code の Manual モードが `$PPID` を止めたので、例は `--parent $PPID` でなく `--parent auto` にする (APPROVED の追記)
 - [x] 1.7 テスト: design.md 8 章 (1〜6)。`procid` は macOS の手元でも回す
 - [x] 1.8 レビュー (誤って終わらないか・頼みごとを失わないか・入力)
-- [x] 1.10 `--parent auto`: `internal/procid` の `Caller` (`climb.go`、OS ごとの親と名前)、`internal/cli/agentparent.go` の値と知らせ、ヘルプ。テストは design.md 8 章の 7・8
+- [x] 1.10 `--parent auto`: `internal/procid` の `Caller` (`caller.go`、OS ごとの親と名前)、`internal/cli/agentparent.go` の値と知らせ、ヘルプ。テストは design.md 8 章の 7・8
 - [x] 1.11 `--parent auto` の確かめ: 一時の `XDG_*` で、エージェント役を止めると `parent_gone` になる。`claude -p` の Manual モードで、`Bash(asagao agent wait *)` を許可すれば止まらず、見つけた相手が Claude Code のプロセスである
-- [ ] 1.12 `auto` のレビュー (正しさ・安全)
-- [ ] 1.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive agent-wait-parent -y`)。`agent-watch` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 1.12 `auto` のレビュー (正しさ・安全)
+- [x] 1.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive agent-wait-parent -y`)。`agent-watch` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
