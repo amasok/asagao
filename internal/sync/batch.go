@@ -133,7 +133,7 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 		if err != nil {
 			return nil, err
 		}
-		if !sameChange(e.op, *op) {
+		if !outbox.SameChange(e.op, *op) {
 			if err := s.Store.CancelSend(context.WithoutCancel(ctx), e.op.ID, e.op.SentAt); err != nil {
 				return nil, err
 			}

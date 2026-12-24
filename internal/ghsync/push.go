@@ -309,10 +309,10 @@ func (s *sender) run(ctx context.Context, ops []outbox.Op) error {
 		default:
 			cur := v.Values[f.Field].Of(f.Type)
 			switch {
-			// Each is done only if the entry still asks f.Value: a change queued while
-			// GitHub was read is left for the next send.
+			// Each is done only if the entry is still what was compared: a change queued
+			// while GitHub was read is left for the next send.
 			case outbox.SameGitHubValue(cur, f.Value): // GitHub has it
-				done, err := s.p.st.SettleGitHubField(ctx, op.ID, f.Value, s.now())
+				done, err := s.p.st.SettleGitHubField(ctx, op, s.now())
 				if err != nil {
 					return err
 				}
@@ -391,7 +391,7 @@ func (s *sender) sendBatch(ctx context.Context, batch []outbox.Op, fields map[in
 	for _, op := range rest {
 		f := fields[op.ID]
 		project := nodeID(f.Project)
-		ok, err := s.p.st.BeginGitHubSend(ctx, op.ID, f.Value, s.now())
+		ok, err := s.p.st.BeginGitHubSend(ctx, op, s.now())
 		if err != nil {
 			return true, err
 		}

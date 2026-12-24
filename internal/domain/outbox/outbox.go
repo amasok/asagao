@@ -6,6 +6,8 @@
 // JSON object in one place (payload.go).
 package outbox
 
+import "reflect"
+
 // Kinds of outbox entries (the outbox kind column).
 const (
 	KindUpdateTask Kind = "update_task"
@@ -158,6 +160,12 @@ type Op struct {
 	ApprovalSeq int    `json:"approval_seq,omitempty"`
 	Approved    string `json:"-"`
 	Signature   string `json:"-"`
+}
+
+// SameChange reports whether a and b, one entry read twice, make the same change: what a
+// push checked and what it takes to send.
+func SameChange(a, b Op) bool {
+	return a.Kind == b.Kind && a.TaskGID == b.TaskGID && reflect.DeepEqual(a.Payload, b.Payload) && reflect.DeepEqual(a.Base, b.Base)
 }
 
 // MoveTarget is where a task created in Asana still has to be moved: a create sends the
