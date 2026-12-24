@@ -244,37 +244,7 @@ func (m *Model) pruneAct() {
 
 // --- the gates ---
 
-// gate says why action id cannot be used on what the window open is about ("": it can).
-func (m *Model) gate(id string) string {
-	l := m.lang
-	i := slices.IndexFunc(m.actions(), func(a action) bool { return a.id == id })
-	if i < 0 {
-		return tMoreOff.In(l)
-	}
-	a := m.actions()[i]
-	marked := len(m.markedTasks()) > 0
-	t := m.actionTask()
-	if why := m.deskSendingWhy(a); why != "" {
-		return why
-	}
-	switch {
-	case m.linkHides(a):
-		return tLinkMissingRefused.In(l)
-	case m.githubHides(a, marked):
-		return tGitHubReadOnly.In(l)
-	case m.deskHides(a, marked):
-		return tOnlyAsanaTasks.In(l)
-	case marked && !a.bulk:
-		return tOneByOne.In(l)
-	case a.plan != "" && !m.planOK(a.plan):
-		return tNotInPlan.In(l)
-	case a.needTask && t == nil && !marked, a.ready != nil && !a.ready(m):
-		return tMoreOff.In(l)
-	}
-	return ""
-}
-
-// gated is row with action id's gate: without act and with why when it is closed.
+// gated is row with action id's gate (whyoff.go): without act and with why when it is closed.
 func (m *Model) gated(id string, r windowRow) windowRow {
 	if why := m.gate(id); why != "" {
 		r.why, r.act = why, nil
