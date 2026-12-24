@@ -17,10 +17,8 @@ import (
 // chooserState is what a chooser acts on that outlives it: the next chooser or prompt of
 // the same change reads it.
 type chooserState struct {
-	tags           []readmodel.TagCount  // the tags the tag manager shows (sectiontags.go)
-	tag            readmodel.TagCount    // the tag being changed
+	tag            readmodel.TagCount    // the tag being renamed (sectiontags.go)
 	timeTask       readmodel.TaskSummary // the task whose time entries are shown (timetracking.go)
-	newProjectName string                // pickTeam: the project to create (projects.go)
 	sectionProject string                // project whose sections to choose from (detail project line)
 }
 

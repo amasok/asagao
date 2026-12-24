@@ -418,7 +418,8 @@ func (m *Model) handleFrameKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.status = tFrameNew.In(m.lang)
 			return nil
 		}
-		q := newConfirm(m.lang, pickDeleteView, tViewDeleteAsk.F(m.lang, one(on)), nil, pickerItem{label: tPickDelete.In(m.lang), value: on})
+		q := newConfirm(m.lang, pickActs, tViewDeleteAsk.F(m.lang, one(on)), nil,
+			pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteView(on) }})
 		q.back = m.picker
 		m.picker = q
 	case "tab", "esc", "backspace":
@@ -513,7 +514,7 @@ func (m *Model) onFrameSaved(msg viewSavedMsg) bool {
 // afterShowPicker settles the window once chooser p opened from it was handled.
 func (m *Model) afterShowPicker(p *picker, key string) {
 	switch {
-	case m.act.show.frame != nil && p.kind == pickDeleteView && key != "q": // (deleted or not: the frame)
+	case m.act.show.frame != nil && p.confirm && key != "q": // (a view deleted or not: the frame)
 		m.picker = p.back
 	case key == "esc":
 		m.picker = p.back

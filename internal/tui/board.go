@@ -480,11 +480,14 @@ func joinColumns(panes []string) []string {
 
 // --- picker (tag filter / move destination) ---
 
+// pickerKind tells the choosers apart whose choice handlePickerKey runs by a switch. They
+// are being moved to pickActs (Issue #386): a new chooser needs no kind.
 type pickerKind int
 
 const (
-	pickTag   pickerKind = iota
-	pickAskTo            // whom a question goes to (askwatch.go)
+	pickActs  pickerKind = iota // each item has what choosing it does (pickerItem.act)
+	pickTag                     // narrow the list by tag: toggles (narrow.go)
+	pickAskTo                   // whom a question goes to (askwatch.go)
 	pickSection
 	pickAssignee
 	pickDue
@@ -494,42 +497,16 @@ const (
 	pickFollowers
 	pickProjects
 	pickMembers
-	pickArchive
-	pickReset
-	pickField       // an enum custom field (fields.go)
-	pickFieldMulti  // a multi_enum custom field: toggles
-	pickFieldFilter // filter by a custom field option
-	pickSubtype     // task type (deps.go)
-	pickApproval    // approval status
-	pickTypeStatus  // status of a custom task type (deps.go)
-	pickDepAction   // open / remove a linked task
-	pickDepTarget   // a task to link
-	pickSavedSearch // a saved search to show (searches.go)
-	pickItemAction  // rewrite / delete my comment, open / delete an attachment (comment_edit.go)
-	pickConfirmDel  // confirm a delete that cannot be undone
-	pickDeleteTask  // confirm deleting a task (taskops.go)
-	pickParent      // a task to make the parent
-	// sectiontags.go
-	pickDeleteSection
-	pickTagManage
-	pickTagAction
-	pickTagColor
-	pickDeleteTag
-	pickMySection // a section of My Tasks (mysections.go)
-	pickTeam      // the team of a new project (project_overview.go)
-	// projectfields.go
-	pickProjectFields
-	pickRemoveField
-	// timetracking.go
-	pickTimeEntries // a task's time tracking entries
-	pickTimeAction  // edit / delete one entry
-	pickTimeDelete  // confirm deleting an entry
-	// templates.go
-	pickTaskTemplate
-	pickProjectTemplate
-	pickStart    // a task's start date (startdate.go)
-	pickGroupBy  // what a project's tasks are grouped by (grouping.go)
-	pickGroupBy2 // the second axis of it, inside the first (#241)
+	pickField         // an enum custom field (fields.go)
+	pickFieldMulti    // a multi_enum custom field: toggles
+	pickFieldFilter   // filter by a custom field option
+	pickParent        // a task to make the parent (taskops.go)
+	pickMySection     // a section of My Tasks (mysections.go)
+	pickProjectFields // the custom fields of a project: toggles (projectfields.go)
+	pickTimeEntries   // a task's time tracking entries (timetracking.go)
+	pickStart         // a task's start date (startdate.go)
+	pickGroupBy       // what a project's tasks are grouped by (grouping.go)
+	pickGroupBy2      // the second axis of it, inside the first (#241)
 	// bulkfields.go
 	pickEditFields     // フィールドを編集: the field to change
 	pickBulkField      // the value of an enum field for the marked tasks
@@ -542,16 +519,11 @@ const (
 	pickGroupAxis      // which of two axes m changes (grouping.go, #241)
 	pickDesk           // sending to Asana, copying to the desk, deleting there (desksend.go)
 	pickAnchor         // deleting or moving what hangs on an Asana task (anchor.go)
-	// pulls.go
-	pickPullAction // read the reviews, open, fetch again, unlink a pull request
-	pickPullRelink // link again a pull request an AI unlinked
 	// ghwrite.go
 	pickGitHubField  // the value of a field of GitHub's items
 	pickGitHubFields // the field of GitHub's items to change ($)
 	// narrow.go (pickTag, pickFieldFilter too)
 	pickAssigneeFilter // narrow the list by assignee: toggles
-	// views.go
-	pickDeleteView // confirm deleting a named view
 	// cardfields.go
 	pickCardFields // the fields the board's cards show: toggles
 	pickCopy       // copy the task's URL, link or gid (copy.go, Issue #287)
@@ -570,6 +542,10 @@ const (
 
 type pickerItem struct {
 	label, value, hint string
+	// act is what choosing the item does (pickActs), the chooser closed already; nil:
+	// nothing (やめる). It keeps what the chooser was opened for, the task or a gid, and
+	// looks up in m what may have changed since.
+	act func(m *Model) tea.Cmd
 	// name: the plain name the label shows (an assignee's, without the mark of me), for
 	// what is said after the choice
 	name    string
@@ -617,8 +593,6 @@ type picker struct {
 	task    readmodel.TaskSummary
 	project string
 	field   readmodel.CustomFieldView // pickField, pickFieldMulti
-	// pickDepAction, pickDepTarget: the chosen task waits for p.task (else p.task waits for it)
-	dependents bool
 	// bulk: the marked tasks the choice is for (pickSection, pickAssignee, pickDue; bulk.go)
 	bulk []readmodel.TaskSummary
 	// retitle says the title for n marked tasks (setBulk): when some leave the list
@@ -853,6 +827,12 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.picker = nil
+		if p.kind == pickActs {
+			if item.act == nil {
+				return m, nil
+			}
+			return m, item.act(m)
+		}
 		if p.kind == pickAskTo {
 			m.askToChosen(item)
 			return m, nil
@@ -878,30 +858,11 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if p.bulk != nil {
 			return m, m.bulkPicked(p, item)
 		}
-		if cmd, ok := m.handleDepPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleTaskOpPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleItemPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handlePullPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleSectionTagPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleTimePicker(p, item); ok {
-			return m, cmd
-		}
 		switch p.kind {
-		case pickDeleteView: // (viewwindow.go; "": it is kept)
-			if item.value == "" {
-				return m, nil
-			}
-			return m, m.deleteView(item.value)
+		case pickParent:
+			return m, m.parentChosen(p, item)
+		case pickTimeEntries:
+			return m, m.timeEntryChosen(p, item)
 		case pickDayTask:
 			return m, m.openTaskDetail(item.value)
 		case pickFieldOf:
@@ -920,27 +881,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				value = item.value
 			}
 			return m, m.setField(p.task, p.field, value, false)
-		case pickRemoveField:
-			if item.value == "" {
-				return m, nil // やめる
-			}
-			return m, m.setProjectField(p.project, item.value, item.hint, false)
-		case pickSavedSearch:
-			return m, m.applySavedSearch(item.value)
 		case pickGroupBy:
 			return m, m.groupByFirstChosen(p, item)
 		case pickGroupBy2:
 			return m, m.setGroupBy(p.project, item)
-		case pickArchive:
-			return m, m.archive(item.value)
-		case pickTeam:
-			return m, m.createProjectInTeam(m.choosing.newProjectName, item.value)
-		case pickTaskTemplate:
-			return m, m.makeTaskFromTemplate(p.project, item.value)
-		case pickProjectTemplate:
-			return m, m.chooseProjectTemplate(item.value)
-		case pickReset:
-			return m, m.reset(item.value)
 		case pickDue:
 			if item.value == "?" {
 				return m, m.startDuePrompt(p.task)

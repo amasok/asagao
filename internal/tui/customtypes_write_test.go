@@ -31,11 +31,7 @@ func TestCustomTypePickers(t *testing.T) {
 	if p == nil || len(p.items) != 4 || p.items[3].label != "バグ" || p.items[3].hint != "カスタムタイプ" {
 		t.Fatalf("type chooser %+v", p)
 	}
-	cmd, ok := h.m.handleDepPicker(p, p.items[3])
-	if !ok {
-		t.Fatal("not handled")
-	}
-	h.run(cmd)
+	h.pickLabel("バグ")
 	d, _ = st.GetTask(ctx, "t1")
 	if d.CustomType == nil || d.CustomType.Name != "バグ" || d.CustomTypeStatus == nil || d.CustomTypeStatus.Name != "対応中" {
 		t.Fatalf("after choosing: %+v %+v", d.CustomType, d.CustomTypeStatus)
@@ -46,11 +42,10 @@ func TestCustomTypePickers(t *testing.T) {
 	}
 	h.m.openCustomStatusPicker(*d)
 	p = h.m.picker
-	if p == nil || p.kind != pickTypeStatus || len(p.items) != 2 || p.cursor != 0 || p.items[1].hint != "完了" {
+	if !h.choosing("対応中", "修正済み") || p.cursor != 0 || p.items[1].hint != "完了" {
 		t.Fatalf("status chooser %+v", p)
 	}
-	cmd, _ = h.m.handleDepPicker(p, p.items[1])
-	h.run(cmd)
+	h.pickLabel("修正済み")
 	if d, _ = st.GetTask(ctx, "t1"); d.CustomTypeStatus.Name != "修正済み" || !d.Completed {
 		t.Fatalf("after status: %+v completed=%v", d.CustomTypeStatus, d.Completed)
 	}

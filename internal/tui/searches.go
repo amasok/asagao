@@ -20,7 +20,7 @@ import (
 // SearchFile is where the saved searches are read (app.SearchFile; config.SearchFile).
 type SearchFile = app.SearchFile
 
-// clearSavedSearch is the picker item that leaves the saved search.
+// clearSavedSearch, for a name, leaves the saved search (applySavedSearch).
 const clearSavedSearch = "\x00clear"
 
 type savedSearchesLoadedMsg struct {
@@ -56,12 +56,15 @@ func (m *Model) showSavedSearchPicker(ss []readmodel.SavedSearch) {
 		m.status = tSavedNone.In(m.lang)
 		return
 	}
-	p := &picker{kind: pickSavedSearch, title: tSavedTitle.In(m.lang)}
+	p := &picker{title: tSavedTitle.In(m.lang)}
+	apply := func(name string) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd { return m.applySavedSearch(name) }
+	}
 	if m.list.saved != nil {
-		p.items = append(p.items, pickerItem{label: tSavedClear.In(m.lang), value: clearSavedSearch, hint: termsafe.String(m.list.saved.Name)})
+		p.items = append(p.items, pickerItem{label: tSavedClear.In(m.lang), hint: termsafe.String(m.list.saved.Name), act: apply(clearSavedSearch)})
 	}
 	for _, s := range ss {
-		item := pickerItem{label: termsafe.String(s.Name), value: s.Name, hint: termsafe.String(strings.Join(s.Conditions(), " "))}
+		item := pickerItem{label: termsafe.String(s.Name), hint: termsafe.String(strings.Join(s.Conditions(), " ")), act: apply(s.Name)}
 		if m.list.saved != nil && m.list.saved.Name == s.Name {
 			item.label += tSavedCurrent.In(m.lang)
 			p.cursor = len(p.items)

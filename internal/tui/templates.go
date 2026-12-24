@@ -151,9 +151,9 @@ func (m *Model) startProjectFromTemplate() tea.Cmd {
 func (m *Model) showTaskTemplates(project string, list []model.TaskTemplate) {
 	items := make([]pickerItem, 0, len(list))
 	for _, t := range list {
-		items = append(items, pickerItem{label: t.Name, value: t.GID})
+		items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.makeTaskFromTemplate(project, t.GID) }})
 	}
-	m.picker = &picker{kind: pickTaskTemplate, title: tTmplTaskTitle.In(m.lang), items: items, project: project}
+	m.picker = &picker{title: tTmplTaskTitle.In(m.lang), items: items}
 }
 
 func (m *Model) showProjectTemplates(list []model.ProjectTemplate) {
@@ -166,9 +166,10 @@ func (m *Model) showProjectTemplates(list []model.ProjectTemplate) {
 		if len(t.RequestedDates) > 0 {
 			hint = append(hint, tTmplDatesToday.In(m.lang))
 		}
-		items = append(items, pickerItem{label: t.Name, value: t.GID, hint: strings.Join(hint, tTmplHintSep.In(m.lang))})
+		items = append(items, pickerItem{label: t.Name, hint: strings.Join(hint, tTmplHintSep.In(m.lang)),
+			act: func(m *Model) tea.Cmd { return m.chooseProjectTemplate(t.GID) }})
 	}
-	m.picker = &picker{kind: pickProjectTemplate, title: tTmplProjectTitle.In(m.lang), items: items}
+	m.picker = &picker{title: tTmplProjectTitle.In(m.lang), items: items}
 }
 
 // makeTaskFromTemplate makes a task from the chosen template (named after it).

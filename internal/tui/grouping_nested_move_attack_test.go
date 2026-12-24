@@ -116,8 +116,8 @@ func TestAttackNestedSectionOnChildHeader(t *testing.T) {
 	h.key("esc")
 	h.m.list.cursor = child
 	h.byName("delete_section")
-	if p := h.m.picker; p == nil || p.kind != pickDeleteSection || p.items[1].value != "s2" {
-		t.Fatalf("H on a child header: %+v status %q", p, h.m.status)
+	if !h.choosing("やめる", "削除する") || h.m.picker.items[1].hint != "手続き" { // (s2)
+		t.Fatalf("H on a child header: %+v status %q", h.m.picker, h.m.status)
 	}
 	h.key("esc")
 	h.m.list.cursor = child

@@ -312,15 +312,36 @@ func (m *Model) openPullActions(i int) tea.Cmd {
 	if p.Pending {
 		name = tPullBeingFetched.In(l)
 	}
-	items := []pickerItem{{label: tPullUnlink.In(l), value: "unlink\x00" + p.ID}}
+	id := p.ID
+	items := []pickerItem{{label: tPullUnlink.In(l), act: func(m *Model) tea.Cmd {
+		if d := m.detail.task; d != nil {
+			return m.unlinkPull(d.GID, id)
+		}
+		return nil
+	}}}
 	if !p.Pending && !p.Missing {
 		items = append([]pickerItem{
-			{label: tPullRead.In(l), value: "read\x00" + p.ID},
-			{label: tPullOpen.In(l), value: "open\x00" + p.ID},
-			{label: tPullFetchAgain.In(l), value: "fetch\x00" + p.ID},
+			{label: tPullRead.In(l), act: func(m *Model) tea.Cmd {
+				if m.detail.task == nil {
+					return nil
+				}
+				return m.openPullReviews(m.pullByID(id))
+			}},
+			{label: tPullOpen.In(l), act: func(m *Model) tea.Cmd {
+				if m.detail.task == nil {
+					return nil
+				}
+				return m.openURL(m.pullByID(id).URL)
+			}},
+			{label: tPullFetchAgain.In(l), act: func(m *Model) tea.Cmd {
+				if d := m.detail.task; d != nil {
+					return m.fetchPullDetails(d.GID, id, true)
+				}
+				return nil
+			}},
 		}, items...)
 	}
-	m.picker = &picker{kind: pickPullAction, title: "PR " + truncateRunes(name, 60), items: items}
+	m.picker = &picker{title: "PR " + truncateRunes(name, 60), items: items}
 	return nil
 }
 
@@ -336,46 +357,30 @@ func (m *Model) openPullsRemoved() tea.Cmd {
 		if p.Repo != "" {
 			label = fmt.Sprintf("%s#%d %s", p.Repo, p.Number, p.Title)
 		}
-		items = append(items, pickerItem{label: truncateRunes(oneline.String(label), 60), value: p.ID,
-			hint: tPullRelinkHint.F(l, oneline.String(p.Actor))})
+		items = append(items, pickerItem{label: truncateRunes(oneline.String(label), 60),
+			hint: tPullRelinkHint.F(l, oneline.String(p.Actor)), act: func(m *Model) tea.Cmd { return m.relinkPull(p.ID) }})
 	}
-	m.picker = &picker{kind: pickPullRelink, title: tPullRelinkTitle.In(l), items: items}
+	m.picker = &picker{title: tPullRelinkTitle.In(l), items: items}
 	return nil
 }
 
-// handlePullPicker runs the choice made in pickPullAction or pickPullRelink.
-func (m *Model) handlePullPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	d := m.detail.task
-	switch p.kind {
-	case pickPullAction:
-		if d == nil {
-			return nil, true
+// pullByID is the pull request id of the task shown, as it is now (the zero value: gone).
+func (m *Model) pullByID(id string) readmodel.PullDetail {
+	for _, p := range m.detail.pulls.Pulls {
+		if p.ID == id {
+			return p
 		}
-		action, id, _ := strings.Cut(item.value, "\x00")
-		var pull readmodel.PullDetail
-		for _, q := range m.detail.pulls.Pulls {
-			if q.ID == id {
-				pull = q
-			}
-		}
-		switch action {
-		case "read":
-			return m.openPullReviews(pull), true
-		case "open":
-			return m.openURL(pull.URL), true
-		case "fetch":
-			return m.fetchPullDetails(d.GID, id, true), true
-		case "unlink":
-			return m.unlinkPull(d.GID, id), true
-		}
-		return nil, true
-	case pickPullRelink:
-		if d == nil || item.value == "" {
-			return nil, true
-		}
-		return m.linkPullSpec(d.GID, readmodel.PullSpec{ID: item.value}, tPullRelinked.In(m.lang)), true
 	}
-	return nil, false
+	return readmodel.PullDetail{}
+}
+
+// relinkPull links again the pull request id, which an agent unlinked from the task shown.
+func (m *Model) relinkPull(id string) tea.Cmd {
+	d := m.detail.task
+	if d == nil || id == "" {
+		return nil
+	}
+	return m.linkPullSpec(d.GID, readmodel.PullSpec{ID: id}, tPullRelinked.In(m.lang))
 }
 
 func (m *Model) unlinkPull(task, id string) tea.Cmd {

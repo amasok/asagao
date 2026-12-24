@@ -181,7 +181,7 @@ func TestPlacedFieldsDetachedCleared(t *testing.T) {
 		t.Errorf("the detail:\n%s", s)
 	}
 	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickConfirmDel {
+	if !h.choosing("やめる", "消す") {
 		t.Fatalf("enter should ask first: %+v", h.m.picker)
 	}
 	h.pickLabel("消す")

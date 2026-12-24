@@ -125,7 +125,7 @@ func TestPickerSearchMultibyteAndControls(t *testing.T) {
 
 func TestPickerSearchHeadersAndPlainPicker(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.picker = &picker{kind: pickReset, title: "t", items: []pickerItem{
+	h.m.picker = &picker{title: "t", items: []pickerItem{
 		{label: "A", header: true}, {label: "apple", value: "1"}, {label: "Banana", value: "2"},
 		{label: "B", header: true}, {label: "cherry", value: "3"},
 	}, cursor: 1}

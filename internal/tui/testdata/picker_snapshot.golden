@@ -1,0 +1,1271 @@
+== the type of a task (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "タスク" "現在"
+item "マイルストーン" ""
+item "承認" ""
+item "バグ" "カスタムタイプ"
+╭ 種類（ソファを買う） ────────────────────────────────────────────────────╮
+│ タスク                                                              現在 │
+│ マイルストーン                                                           │
+│ 承認                                                                     │
+│ バグ                                                      カスタムタイプ │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the type of a task (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Task" "current"
+item "Milestone" ""
+item "Approval" ""
+item "バグ" "custom type"
+╭ Type (ソファを買う) ─────────────────────────────────────────────────────╮
+│ Task                                                             current │
+│ Milestone                                                                │
+│ Approval                                                                 │
+│ バグ                                                         custom type │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "タスク"
+    status: 種類を「タスク」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "マイルストーン"
+    status: 種類を「マイルストーン」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"resource_subtype":"milestone"}
+-> "承認"
+    status: 種類を「承認」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"resource_subtype":"approval"}
+-> "バグ"
+    status: 種類を「バグ」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"custom_type":"ct1","custom_type_status_option":"cs1","resource_subtype":"custom"}
+== the status of a custom type (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "対応中" "現在"
+item "修正済み" "完了"
+╭ ステータス（ソファを買う） ──────────────────────────────────────────────╮
+│ 対応中                                                              現在 │
+│ 修正済み                                                            完了 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the status of a custom type (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "対応中" "current"
+item "修正済み" "complete"
+╭ Status (ソファを買う) ───────────────────────────────────────────────────╮
+│ 対応中                                                           current │
+│ 修正済み                                                        complete │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "対応中"
+    status: ステータスを「対応中」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"custom_type":"ct1","custom_type_status_option":"cs1","resource_subtype":"custom"}
+-> "修正済み"
+    status: ステータスを「修正済み」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"custom_type":"ct1","custom_type_status_option":"cs2","resource_subtype":"custom"}
+== the status of an approval (ja)
+cursor 3 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "承認済み" ""
+item "要修正" ""
+item "却下" ""
+item "承認待ち" "現在"
+╭ 承認（見積の承認） ──────────────────────────────────────────────────────╮
+│ 承認済み                                                                 │
+│ 要修正                                                                   │
+│ 却下                                                                     │
+│ 承認待ち                                                            現在 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the status of an approval (en)
+cursor 3 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Approved" ""
+item "Changes requested" ""
+item "Rejected" ""
+item "Pending" "current"
+╭ Approval (見積の承認) ───────────────────────────────────────────────────╮
+│ Approved                                                                 │
+│ Changes requested                                                        │
+│ Rejected                                                                 │
+│ Pending                                                          current │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "承認済み"
+    status: 承認の状態を「承認済み」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t6 {"approval_status":"approved"}
+-> "要修正"
+    status: 承認の状態を「要修正」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t6 {"approval_status":"changes_requested"}
+-> "却下"
+    status: 承認の状態を「却下」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t6 {"approval_status":"rejected"}
+-> "承認待ち"
+    status: 承認の状態を「承認待ち」にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== a task waited for (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "開く" ""
+item "このタスクを待つのをやめる（依存を外す）" ""
+╭ 転居届を出す ────────────────────────────────────────────────────────────╮
+│ 開く                                                                     │
+│ このタスクを待つのをやめる（依存を外す）                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a task waited for (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Open" ""
+item "Stop waiting for this task (remove the dependency)" ""
+╭ 転居届を出す ────────────────────────────────────────────────────────────╮
+│ Open                                                                     │
+│ Stop waiting for this task (remove the dependency)                       │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "開く"
+    at: "p1" overlay false pane 2 zoom true detail "t2" stack ["t1" "t2"]
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "このタスクを待つのをやめる（依存を外す）"
+    status: 依存関係を外しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: remove_dependency t1 {"dependency":"t2","dependency_name":"転居届を出す"}
+== a task that waits (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "開く" ""
+item "このタスクを待たないようにする（依存を外す）" ""
+╭ 電気の契約 ──────────────────────────────────────────────────────────────╮
+│ 開く                                                                     │
+│ このタスクを待たないようにする（依存を外す）                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a task that waits (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Open" ""
+item "Stop this task waiting (remove the dependency)" ""
+╭ 電気の契約 ──────────────────────────────────────────────────────────────╮
+│ Open                                                                     │
+│ Stop this task waiting (remove the dependency)                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "開く"
+    at: "p1" overlay false pane 2 zoom true detail "t3" stack ["t1" "t3"]
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "このタスクを待たないようにする（依存を外す）"
+    status: 依存関係を外しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: remove_dependency t3 {"dependency":"t1","dependency_name":"ソファを買う"}
+== a task to wait for (ja)
+cursor 1 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "＋ タスク名で検索…" ""
+item "ガスの契約" ""
+╭ 待つタスクを選ぶ（ソファを買う が待つ） ─────────────────────────────────╮
+│ ＋ タスク名で検索…                                                       │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a task to wait for (en)
+cursor 1 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "+ Search by task name…" ""
+item "ガスの契約" ""
+╭ Choose the task to wait for (ソファを買う waits) ────────────────────────╮
+│ + Search by task name…                                                   │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "＋ タスク名で検索…"
+    prompt: "タスクを検索: タスク名の一部" "" entry "" dep "t1" false
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "ガスの契約"
+    status: 依存関係を追加しました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: add_dependency t1 {"dependency":"t4","dependency_name":"ガスの契約"}
+== a task to block, searched (ja)
+cursor 1 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "＋ タスク名で検索…" ""
+item "ガスの契約" ""
+╭ 待たせるタスクを選ぶ（ソファを買う を待つ） 検索: 契約 ──────────────────╮
+│ ＋ タスク名で検索…                                                       │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a task to block, searched (en)
+cursor 1 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "+ Search by task name…" ""
+item "ガスの契約" ""
+╭ Choose the task that waits (for ソファを買う) search: 契約 ──────────────╮
+│ + Search by task name…                                                   │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "＋ タスク名で検索…"
+    prompt: "タスクを検索: タスク名の一部" "" entry "" dep "t1" true
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "ガスの契約"
+    status: 依存関係を追加しました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: add_dependency t4 {"dependency":"t1","dependency_name":"ソファを買う"}
+== a comment (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "書き直す（エディタ）" ""
+item "削除する…" ""
+╭ コメント「自分の文」 ────────────────────────────────────────────────────╮
+│ 書き直す（エディタ）                                                     │
+│ 削除する…                                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a comment (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Rewrite (editor)" ""
+item "Delete..." ""
+╭ Comment "自分の文" ──────────────────────────────────────────────────────╮
+│ Rewrite (editor)                                                         │
+│ Delete...                                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "書き直す（エディタ）"
+    status: コメントは変わっていません
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    outside: "editor <!-- asagao: コメントをマークダウンで書いて保存してください。空のまま閉じると取り消します。 -->\n\n自分の文\n"
+-> "削除する…"
+    chooser: "このコメントを削除しますか？（Asana に送ったあとは取り消せません）" cursor 0 ["やめる" "削除する"]
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== an attachment (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "開く" ""
+item "削除する…" ""
+╭ 添付「図面.pdf」 ────────────────────────────────────────────────────────╮
+│ 開く                                                                     │
+│ 削除する…                                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+== an attachment (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Open" ""
+item "Delete..." ""
+╭ Attachment "図面.pdf" ───────────────────────────────────────────────────╮
+│ Open                                                                     │
+│ Delete...                                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "開く"
+    status: 開けませんでした: オフラインのためダウンロードできません
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する…"
+    chooser: "この添付を削除しますか？（Asana に送ったあとは取り消せません）" cursor 0 ["やめる" "削除する"]
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== delete a comment? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭ このコメントを削除しますか？（Asana に送ったあとは取り消せません） ──────╮
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a comment? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete this comment? (it cannot be undone once sent to Asana) ───────────╮
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: コメントを削除しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_story t1 {"story":"c-me","text":"自分の文"}
+== delete an attachment? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭ この添付を削除しますか？（Asana に送ったあとは取り消せません） ──────────╮
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete an attachment? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete this attachment? (it cannot be undone once sent to Asana) ────────╮
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: 添付を削除しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_attachment t1 {"attachment":"a2","name":"図面.pdf"}
+== clear a detached value? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "消す" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ 外れたフィールド「優先度」のローカルの値を消しますか？（もう書き直せませ │
+│ ん）                                                                     │
+│                                                                          │
+│ やめる                                                                   │
+│ 消す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== clear a detached value? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Clear the local value of the detached field "優先度"? (it can no longer  │
+│ be changed)                                                              │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 2 zoom true detail "desk:…" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    detached: 1
+    projects: ["新居プロジェクト"]
+-> "消す"
+    status: 「優先度」: 高 → （空）（Asana には送りません）
+    at: "p1" overlay false pane 2 zoom true detail "desk:…" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== unlink a pull request? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "外す" ""
+╭ r#7 の結び付けを外しますか？ ────────────────────────────────────────────╮
+│ GitHub の PR はそのままです                                              │
+│                                                                          │
+│ やめる                                                                   │
+│ 外す                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== unlink a pull request? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "unlink" ""
+╭ Unlink r#7? ─────────────────────────────────────────────────────────────╮
+│ The pull request itself does not change                                  │
+│                                                                          │
+│ Cancel                                                                   │
+│ unlink                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "外す"
+    status: PR の結び付けを外しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 1
+    projects: ["新居プロジェクト"]
+== delete a brief? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭ ブリーフを削除しますか？（Asana に送ったあとは取り消せません） ──────────╮
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a brief? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete the brief? (it cannot be undone once sent to Asana) ──────────────╮
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay true pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: ブリーフを削除しました
+    at: "p1" overlay true pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_project_brief p1 {"delete":true}
+== delete a task? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ 「ソファを買う」を削除しますか？（送るまでは「未送信の変更」から取り消せ │
+│ ます）                                                                   │
+│                                                                          │
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a task? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Delete "ソファを買う"? (until it is sent, it can be undone from the      │
+│ unsent changes)                                                          │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: 削除しました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_task t1 {"name":"ソファを買う"}
+== delete an Asana subtask? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ 「転居届を出す」を削除しますか？（送るまでは「未送信の変更」から取り消せ │
+│ ます）                                                                   │
+│ Asana から消します (この窓口に並べたものではなく、Asana のサブタスクで   │
+│ す)                                                                      │
+│                                                                          │
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete an Asana subtask? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Delete "転居届を出す"? (until it is sent, it can be undone from the      │
+│ unsent changes)                                                          │
+│ It is deleted in Asana (an Asana subtask, not one listed in this         │
+│ project)                                                                 │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: 削除しました: 転居届を出す
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_task t2 {"name":"転居届を出す"}
+== delete a section? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" "保留"
+╭──────────────────────────────────────────────────────────────────────────╮
+│ セクション「保留」を削除しますか？（空のセクションだけ。Asana でも元に戻 │
+│ せません）                                                               │
+│                                                                          │
+│ やめる                                                                   │
+│ 削除する                                                            保留 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a section? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" "保留"
+╭ Delete the section "保留"? (empty sections only; Asana cannot undo it) ──╮
+│ Cancel                                                                   │
+│ Delete                                                              保留 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: セクションを削除しました: 保留
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_section s3 {"name":"保留","position":2,"project":"p1"}
+== the tags (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "#手続き系" "1 件"
+item "#買い物" "1 件"
+╭ どのタグを変えますか ────────────────────────────────────────────────────╮
+│ #手続き系                                                           1 件 │
+│ #買い物                                                             1 件 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the tags (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "#手続き系" "1 task"
+item "#買い物" "1 task"
+╭ Which tag to change? ────────────────────────────────────────────────────╮
+│ #手続き系                                                         1 task │
+│ #買い物                                                           1 task │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "#手続き系"
+    chooser: "#手続き系" cursor 0 ["名前を変える" "色を変える" "削除する"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "#買い物"
+    chooser: "#買い物" cursor 0 ["名前を変える" "色を変える" "削除する"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== a tag (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "名前を変える" ""
+item "色を変える" ""
+item "削除する" "キャッシュにあるタスク 1 件から外れます"
+╭ #買い物 ─────────────────────────────────────────────────────────────────╮
+│ 名前を変える                                                             │
+│ 色を変える                                                               │
+│ 削除する                         キャッシュにあるタスク 1 件から外れます │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a tag (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Rename" ""
+item "Change the color" ""
+item "Delete" "it leaves 1 cached task"
+╭ #買い物 ─────────────────────────────────────────────────────────────────╮
+│ Rename                                                                   │
+│ Change the color                                                         │
+│ Delete                                           it leaves 1 cached task │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "名前を変える"
+    prompt: "タグ名: Enter で変更 / Esc で取り消し" "買い物" entry "" dep "" false
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "色を変える"
+    chooser: "#買い物 の色" cursor 4 ["色なし" "dark-pink（hot-pink）" "dark-green（green）" "dark-blue（blue）" "dark-red（red）" "dark-teal（aqua）" "dark-brown（yellow）" "dark-orange（orange）" "dark-purple（indigo）" "dark-warm-gray（cool-gray）" "light-pink（magenta）" "light-green（yellow-green）" "light-blue（blue）" "light-red（pink）" "light-teal（blue-green）" "light-yellow（yellow）" "light-orange（yellow-orange）" "light-purple（purple）" "light-warm-gray（cool-gray）"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    chooser: "タグ「買い物」を削除しますか？（キャッシュにあるタスク 1 件から外れます。Asana でも元に戻せません）" cursor 0 ["やめる" "削除する"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== the color of a tag (ja)
+cursor 4 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "色なし" ""
+item "dark-pink（hot-pink）" ""
+item "dark-green（green）" ""
+item "dark-blue（blue）" ""
+item "dark-red（red）" "いまの色"
+item "dark-teal（aqua）" ""
+item "dark-brown（yellow）" ""
+item "dark-orange（orange）" ""
+item "dark-purple（indigo）" ""
+item "dark-warm-gray（cool-gray）" ""
+item "light-pink（magenta）" ""
+item "light-green（yellow-green）" ""
+item "light-blue（blue）" ""
+item "light-red（pink）" ""
+item "light-teal（blue-green）" ""
+item "light-yellow（yellow）" ""
+item "light-orange（yellow-orange）" ""
+item "light-purple（purple）" ""
+item "light-warm-gray（cool-gray）" ""
+╭ #買い物 の色 ────────────────────────────────────────────────────────────╮
+│ 色なし                                                                   │
+│ dark-pink（hot-pink）                                                    │
+│ dark-green（green）                                                      │
+│ dark-blue（blue）                                                        │
+│ dark-red（red）                                                 いまの色 │
+│ dark-teal（aqua）                                                        │
+│ dark-brown（yellow）                                                     │
+│ dark-orange（orange）                                                    │
+│ dark-purple（indigo）                                                    │
+│ dark-warm-gray（cool-gray）                                              │
+│ light-pink（magenta）                                                    │
+│ light-green（yellow-green）                                              │
+│ light-blue（blue）                                                       │
+│ light-red（pink）                                                        │
+│ light-teal（blue-green）                                                 │
+│ light-yellow（yellow）                                                   │
+│ light-orange（yellow-orange）                                            │
+│ light-purple（purple）                                                   │
+│ light-warm-gray（cool-gray）                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the color of a tag (en)
+cursor 4 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "No color" ""
+item "dark-pink (hot-pink)" ""
+item "dark-green (green)" ""
+item "dark-blue (blue)" ""
+item "dark-red (red)" "current color"
+item "dark-teal (aqua)" ""
+item "dark-brown (yellow)" ""
+item "dark-orange (orange)" ""
+item "dark-purple (indigo)" ""
+item "dark-warm-gray (cool-gray)" ""
+item "light-pink (magenta)" ""
+item "light-green (yellow-green)" ""
+item "light-blue (blue)" ""
+item "light-red (pink)" ""
+item "light-teal (blue-green)" ""
+item "light-yellow (yellow)" ""
+item "light-orange (yellow-orange)" ""
+item "light-purple (purple)" ""
+item "light-warm-gray (cool-gray)" ""
+╭ Color of #買い物 ────────────────────────────────────────────────────────╮
+│ No color                                                                 │
+│ dark-pink (hot-pink)                                                     │
+│ dark-green (green)                                                       │
+│ dark-blue (blue)                                                         │
+│ dark-red (red)                                             current color │
+│ dark-teal (aqua)                                                         │
+│ dark-brown (yellow)                                                      │
+│ dark-orange (orange)                                                     │
+│ dark-purple (indigo)                                                     │
+│ dark-warm-gray (cool-gray)                                               │
+│ light-pink (magenta)                                                     │
+│ light-green (yellow-green)                                               │
+│ light-blue (blue)                                                        │
+│ light-red (pink)                                                         │
+│ light-teal (blue-green)                                                  │
+│ light-yellow (yellow)                                                    │
+│ light-orange (yellow-orange)                                             │
+│ light-purple (purple)                                                    │
+│ light-warm-gray (cool-gray)                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "色なし"
+    status: タグの色を変えました: #買い物 → 色なし
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 4 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "dark-pink（hot-pink）"
+    status: タグの色を変えました: #買い物 → dark-pink
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 4 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_tag g1 {"color":"dark-pink"}
+-> "dark-green（green）"
+    status: タグの色を変えました: #買い物 → dark-green
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 4 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_tag g1 {"color":"dark-green"}
+-> "light-warm-gray（cool-gray）"
+    status: タグの色を変えました: #買い物 → light-warm-gray
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 4 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_tag g1 {"color":"light-warm-gray"}
+== delete a tag? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ タグ「買い物」を削除しますか？（キャッシュにあるタスク 1 件から外れま    │
+│ す。Asana でも元に戻せません）                                           │
+│                                                                          │
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a tag? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Delete the tag "買い物"? (it leaves 1 cached task; Asana cannot undo it) │
+│                                                                          │
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags [{g1 買い物} {g2 手続き系}]
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: タグを削除しました: #買い物（キャッシュにあるタスク 1 件から外しました）
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 3 rows, filter 0, tags [{g2 手続き系}]
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_tag g1 {"color":"","name":"買い物","tasks":["t1"],"workspace":"w1"}
+== a time entry (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "時間・日を直す…" ""
+item "削除する…" ""
+item "戻る" ""
+╭ 作業時間 2026-11-10(火) 30m Me ──────────────────────────────────────────╮
+│ 時間・日を直す…                                                          │
+│ 削除する…                                                                │
+│ 戻る                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a time entry (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Change the time or day..." ""
+item "Delete..." ""
+item "Back" ""
+╭ Time 2026-11-10(Tue)30m Me ──────────────────────────────────────────────╮
+│ Change the time or day...                                                │
+│ Delete...                                                                │
+│ Back                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "時間・日を直す…"
+    prompt: "作業時間: 1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）" "30m 2026-11-10" entry "te1" dep "" false
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する…"
+    chooser: "この作業時間の記録を削除しますか？（Asana に送ったあとは取り消せません）" cursor 0 ["やめる" "削除する"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "戻る"
+    chooser: "作業時間（ソファを買う）  合計 30m（1 件）" cursor 0 ["＋ 作業時間を記録する…" "2026-11-10(火) 30m     Me"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== delete a time entry? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ この作業時間の記録を削除しますか？（Asana に送ったあとは取り消せません） │
+│                                                                          │
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a time entry? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete this time entry? (it cannot be undone once sent to Asana) ────────╮
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    chooser: "作業時間（ソファを買う）  合計 30m（1 件）" cursor 0 ["＋ 作業時間を記録する…" "2026-11-10(火) 30m     Me"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "削除する"
+    status: 作業時間の記録を削除しました
+    chooser: "作業時間（ソファを買う）  合計 0m（0 件）" cursor 0 ["＋ 作業時間を記録する…"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: delete_time_entry t1 {"duration_minutes":30,"entered_on":"2026-11-10","entry":"te1"}
+== a pull request (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "レビューを読む" ""
+item "ブラウザで開く" ""
+item "レビューを取り直す" ""
+item "結び付けを外す" ""
+╭ PR o/r#7 ────────────────────────────────────────────────────────────────╮
+│ レビューを読む                                                           │
+│ ブラウザで開く                                                           │
+│ レビューを取り直す                                                       │
+│ 結び付けを外す                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a pull request (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Read the reviews" ""
+item "Open in the browser" ""
+item "Fetch the reviews again" ""
+item "Unlink" ""
+╭ PR o/r#7 ────────────────────────────────────────────────────────────────╮
+│ Read the reviews                                                         │
+│ Open in the browser                                                      │
+│ Fetch the reviews again                                                  │
+│ Unlink                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "レビューを読む"
+    reviews: gh:PR_7 "o/r#7 のレビュー"
+    at: "p1" overlay true pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "ブラウザで開く"
+    status: ブラウザで開きました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    outside: "browser https://github.com/o/r/pull/7"
+-> "レビューを取り直す"
+    status: GitHub につながらないので取り直せません
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "結び付けを外す"
+    status: PR の結び付けを外しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 1
+    projects: ["新居プロジェクト"]
+== a pull request to link again (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "o/r#7 決済[31mの修正" "結び直す · mcp:claude が外した"
+╭ AI が外した結び付け (選ぶと結び直します) ────────────────────────────────╮
+│ o/r#7 決済[31mの修正                      結び直す · mcp:claude が外した │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a pull request to link again (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "o/r#7 決済[31mの修正" "link again · removed by mcp:claude"
+╭ Links removed by AI (choose one to link it again) ───────────────────────╮
+│ o/r#7 決済[31mの修正                  link again · removed by mcp:claude │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "o/r#7 決済[31mの修正"
+    status: PR を結び直しました
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== take a field off a project? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "外す" "見積"
+╭──────────────────────────────────────────────────────────────────────────╮
+│ カスタムフィールド「見積」をこのプロジェクトから外しますか？（このプロ   │
+│ ジェクトのタスクから、このフィールドと値が外れます）                     │
+│                                                                          │
+│ やめる                                                                   │
+│ 外す                                                                見積 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== take a field off a project? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Remove" "見積"
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Remove the custom field "見積" from this project? (its tasks lose the    │
+│ field and their values)                                                  │
+│                                                                          │
+│ Cancel                                                                   │
+│ Remove                                                              見積 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "外す"
+    status: カスタムフィールド「見積」をプロジェクトから外しました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: remove_custom_field_setting p1 {"field":"pf2","field_name":"見積","workspace":"w1"}
+== archive a project? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "アーカイブする" ""
+╭ 「新居プロジェクト」をアーカイブしますか？（Asana で元に戻せます） ──────╮
+│ やめる                                                                   │
+│ アーカイブする                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== archive a project? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Archive" ""
+╭ Archive "新居プロジェクト"? (it can be undone in Asana) ─────────────────╮
+│ Cancel                                                                   │
+│ Archive                                                                  │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "アーカイブする"
+    status: asana: 404 not in the fake: PUT …/p1
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== archive a local project? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "アーカイブする" ""
+╭ 「作業メモ」をアーカイブしますか？ ──────────────────────────────────────╮
+│ ⌂ ローカルのプロジェクトです（Asana には送りません）。サイドバーから外れ │
+│ ます。                                                                   │
+│ 戻すには asagao project archive --undo "作業メモ"                        │
+│                                                                          │
+│ やめる                                                                   │
+│ アーカイブする                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== archive a local project? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Archive" ""
+╭ Archive "作業メモ"? ─────────────────────────────────────────────────────╮
+│ ⌂ A local project (not sent to Asana). It leaves the sidebar.            │
+│ To undo: asagao project archive --undo "作業メモ"                        │
+│                                                                          │
+│ Cancel                                                                   │
+│ Archive                                                                  │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "desk:…" overlay false pane 1 zoom false detail "" stack []
+    list: 1 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["作業メモ" "新居プロジェクト"]
+-> "アーカイブする"
+    status: アーカイブしました: 作業メモ
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== reset? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "未送信の 1 件ごと初期化する" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ キャッシュを初期化しますか？ Asana に送っていない変更 1 件も消えます。消 │
+│ した変更の内容は、破棄した変更の一覧（!）から確認できます（JSON ファイル │
+│ にも自動でバックアップします）                                           │
+│                                                                          │
+│ やめる                                                                   │
+│ 未送信の 1 件ごと初期化する                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+== reset? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Reset with the 1 unsent change" ""
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Reset the local data? 1 change not sent to Asana is lost too. It can be  │
+│ seen in the list of discarded changes (!) (it is backed up to a JSON     │
+│ file too)                                                                │
+│                                                                          │
+│ Cancel                                                                   │
+│ Reset with the 1 unsent change                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"name":"変えた"}
+-> "未送信の 1 件ごと初期化する"
+    status: キャッシュを初期化しました。ログイン中のアカウントで同期します（未送信の変更 1 件と破棄の記録のバックアップ: …/）
+    at: "" overlay false pane 1 zoom false detail "" stack []
+    list: 0 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: []
+== delete a view? (ja)
+cursor 0 confirm true
+keys [["enter" "選ぶ"] ["esc" "やめる"]]
+item "やめる" ""
+item "削除する" ""
+╭ 「B」を削除しますか ─────────────────────────────────────────────────────╮
+│ やめる                                                                   │
+│ 削除する                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== delete a view? (en)
+cursor 0 confirm true
+keys [["enter" "choose"] ["esc" "Cancel"]]
+item "Cancel" ""
+item "Delete" ""
+╭ Delete “B”? ─────────────────────────────────────────────────────────────╮
+│ Cancel                                                                   │
+│ Delete                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "やめる"
+    window: frame true
+    at: "1001" overlay false pane 1 zoom false detail "501" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["実家" "新居"]
+    views: ["A" "B"]
+-> "削除する"
+    status: ビュー「B」を削除しました
+    window: frame true
+    at: "1001" overlay false pane 1 zoom false detail "501" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["実家" "新居"]
+    views: ["A"]
+== the team of a new project (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "営業" ""
+item "開発" ""
+╭ 「新規」を作るチーム ────────────────────────────────────────────────────╮
+│ 営業                                                                     │
+│ 開発                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the team of a new project (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "営業" ""
+item "開発" ""
+╭ The team of "新規" ──────────────────────────────────────────────────────╮
+│ 営業                                                                     │
+│ 開発                                                                     │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "営業"
+    status: asana: 404 not in the fake: POST /projects
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    posted: POST /projects {"data":{"name":"新規","team":"tm1","workspace":"w1"}}
+-> "開発"
+    status: asana: 404 not in the fake: POST /projects
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    posted: POST /projects {"data":{"name":"新規","team":"tm2","workspace":"w1"}}
+== a task template (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "週次レビュー" ""
+╭ テンプレートからタスクを作る ────────────────────────────────────────────╮
+│ 週次レビュー                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a task template (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "週次レビュー" ""
+╭ Make a task from a template ─────────────────────────────────────────────╮
+│ 週次レビュー                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "週次レビュー"
+    status: タスクを作りました: 週次レビュー
+    at: "p1" overlay false pane 1 zoom false detail "t9" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    posted: POST /task_templates/tt1/instantiateTask {"data":{"name":"週次レビュー"}}
+== a project template (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "新居テンプレ" "日付は今日から"
+╭ テンプレートからプロジェクトを作る ──────────────────────────────────────╮
+│ 新居テンプレ                                              日付は今日から │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a project template (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "新居テンプレ" "dates from today"
+╭ Make a project from a template ──────────────────────────────────────────╮
+│ 新居テンプレ                                            dates from today │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "新居テンプレ"
+    prompt: "テンプレートから作るプロジェクト: プロジェクト名（すぐ Asana に作られます）" "新居テンプレ" entry "" dep "" false
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== a saved search (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "今週" "due_before=+7d"
+item "契約" "query=契約"
+╭ 保存した検索 ────────────────────────────────────────────────────────────╮
+│ 今週                                                      due_before=+7d │
+│ 契約                                                          query=契約 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a saved search (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "今週" "due_before=+7d"
+item "契約" "query=契約"
+╭ Saved searches ──────────────────────────────────────────────────────────╮
+│ 今週                                                      due_before=+7d │
+│ 契約                                                          query=契約 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "今週"
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 4 rows, filter 0, tags []
+    saved search: 今週
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "契約"
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 3 rows, filter 0, tags []
+    saved search: 契約
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== a saved search, one shown (ja)
+cursor 1 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "（解除）" "今週"
+item "今週（現在）" "due_before=+7d"
+item "契約" "query=契約"
+╭ 保存した検索 ────────────────────────────────────────────────────────────╮
+│ （解除）                                                            今週 │
+│ 今週（現在）                                              due_before=+7d │
+│ 契約                                                          query=契約 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a saved search, one shown (en)
+cursor 1 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "(clear)" "今週"
+item "今週 (current)" "due_before=+7d"
+item "契約" "query=契約"
+╭ Saved searches ──────────────────────────────────────────────────────────╮
+│ (clear)                                                             今週 │
+│ 今週 (current)                                            due_before=+7d │
+│ 契約                                                          query=契約 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "（解除）"
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "今週（現在）"
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 4 rows, filter 0, tags []
+    saved search: 今週
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "契約"
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 3 rows, filter 0, tags []
+    saved search: 契約
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]

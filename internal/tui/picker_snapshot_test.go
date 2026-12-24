@@ -1,0 +1,464 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/sync"
+)
+
+var updatePickerSnapshot = flag.Bool("update-picker-snapshot", false, "rewrite testdata/picker_snapshot.golden")
+
+// chooserRun is a chooser opened on a store of its own, and what it reached outside: the
+// pages opened, the texts edited, what was posted to the fake Asana.
+type chooserRun struct {
+	*harness
+	seen *[]string
+	fake *templateFake
+}
+
+// openedChooser opens the TUI over st, on t1 of the project p1, and then the chooser.
+func openedChooser(t *testing.T, l i18n.Lang, st *store.Store, open func(h *harness)) chooserRun {
+	t.Helper()
+	var seen []string
+	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Lang: l, BackupDir: t.TempDir(),
+		OpenURL: func(u string) error { seen = append(seen, "browser "+u); return nil },
+		RunEditor: fakeEditor(t, func(s string) string {
+			seen = append(seen, "editor "+s)
+			return s
+		}),
+		Searches: savedSearchFile(t, readmodel.SavedSearch{Name: "今週", DueBefore: "+7d"}, readmodel.SavedSearch{Name: "契約", Query: "契約"}),
+	})
+	h := &harness{t: t, m: New(context.Background(), d)}
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 50})
+	h.run(h.m.Init())
+	h.key("h")
+	h.openScopeOf("p1")
+	if h.selected() != "t1" {
+		t.Fatalf("on %q, not t1", h.selected())
+	}
+	open(h)
+	return chooserRun{harness: h, seen: &seen}
+}
+
+// chooserStore is a store with what the choosers are about.
+func chooserStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, ctx := fixtureStore(t), context.Background()
+	addFixtureExtras(t, st)
+	keepTUIPull(t, st)
+	me := &asana.Ref{GID: "me", Name: "Me"}
+	for _, err := range []error{
+		st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "家"}}),
+		st.ReplaceStories(ctx, "t1", []asana.Story{{GID: "c-me", Type: "comment", Text: "自分の文", CreatedBy: me, CreatedAt: testNow}}, testNow),
+		st.ReplaceAttachments(ctx, "t1", []asana.Attachment{{GID: "a1", Name: "見積.pdf"}, {GID: "a2", Name: "図面.pdf"}}),
+		st.ReplaceProjectCustomTypes(ctx, "p1", []asana.CustomType{{GID: "ct1", Name: "バグ", StatusOptions: []asana.CustomTypeStatusOption{
+			{GID: "cs1", Name: "対応中", CompletionState: "Incomplete"}, {GID: "cs2", Name: "修正済み", CompletionState: "Complete"}}}}),
+		st.ReplaceProjectCustomFields(ctx, "p1", placedFieldSettings(false, true)),
+		st.ReplaceTimeEntries(ctx, "t1", []asana.TimeEntry{{GID: "te1", DurationMinutes: 30, EnteredOn: "2026-11-10", Assignee: me}}, testNow),
+		st.UpsertTasks(ctx, []asana.Task{{GID: "t6", Name: "見積の承認", ResourceSubtype: "approval", ApprovalStatus: "pending", Assignee: me}}),
+		st.ReplaceDependencies(ctx, "t1", []asana.TaskRef{{GID: "t2", Name: "転居届を出す"}}, []asana.TaskRef{{GID: "t3", Name: "電気の契約"}}),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st
+}
+
+// detailOf is the task g as the detail has it.
+func (h *harness) detailOf(g string) readmodel.TaskDetail {
+	h.t.Helper()
+	d, err := storeOf(h.m).GetTask(context.Background(), g)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return *d
+}
+
+// choosing reports whether the chooser open has these items, by their labels, and no other.
+func (h *harness) choosing(labels ...string) bool {
+	return h.m.picker != nil && slices.EqualFunc(h.m.picker.items, labels, func(it pickerItem, label string) bool { return it.label == label })
+}
+
+// chooseItem chooses the i-th item of the chooser open, as enter does.
+func chooseItem(m *Model, i int) {
+	m.picker.cursor = i
+	m.handlePickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+}
+
+// choosersOpened opens each chooser the snapshot has, by its name.
+func choosersOpened() []struct {
+	name string
+	open func(t *testing.T, l i18n.Lang) chooserRun
+} {
+	type opener = func(t *testing.T, l i18n.Lang) chooserRun
+	on := func(open func(h *harness)) opener {
+		return func(t *testing.T, l i18n.Lang) chooserRun { return openedChooser(t, l, chooserStore(t), open) }
+	}
+	inDetail := func(open func(h *harness, d *readmodel.TaskDetail)) opener {
+		return on(func(h *harness) {
+			h.key("enter")
+			if !h.m.inDetail() || h.m.detail.task.GID != "t1" {
+				h.t.Fatal("not in the detail of t1")
+			}
+			open(h, h.m.detail.task)
+		})
+	}
+	online := func(open func(h *harness)) opener {
+		return func(t *testing.T, l i18n.Lang) chooserRun {
+			f := &templateFake{gets: map[string]int{}}
+			srv := httptest.NewServer(f)
+			t.Cleanup(srv.Close)
+			st := chooserStore(t)
+			r := openedChooser(t, l, st, func(h *harness) {
+				api := asana.NewClient(srv.Client())
+				api.BaseURL, api.MaxRetries = srv.URL, 0
+				goOnline(h.m, &sync.Syncer{API: api, Store: st})
+				open(h)
+			})
+			r.fake = f
+			return r
+		}
+	}
+	tag := func(h *harness) readmodel.TagCount {
+		h.m.list.tagFilters = []namedGID{{gid: "g1", name: "買い物"}, {gid: "g2", name: "手続き系"}}
+		return readmodel.TagCount{GID: "g1", Name: "買い物", Color: "red", Total: 1}
+	}
+	timeOf := func(h *harness, i ...int) {
+		h.run(h.m.loadTimeEntries(h.detailOf("t1").TaskSummary, false))
+		for _, i := range i {
+			chooseItem(h.m, i)
+		}
+	}
+	return []struct {
+		name string
+		open func(t *testing.T, l i18n.Lang) chooserRun
+	}{
+		{"the type of a task", on(func(h *harness) { h.m.openSubtypePicker(h.detailOf("t1")) })},
+		{"the status of a custom type", on(func(h *harness) {
+			h.m.openSubtypePicker(h.detailOf("t1"))
+			h.pickLabel("バグ")
+			h.m.openCustomStatusPicker(h.detailOf("t1"))
+		})},
+		{"the status of an approval", on(func(h *harness) { h.m.openApprovalPicker(h.detailOf("t6").TaskSummary) })},
+		{"a task waited for", inDetail(func(h *harness, d *readmodel.TaskDetail) {
+			h.m.openDependencyActions(d.TaskSummary, d.Dependencies[0], false)
+		})},
+		{"a task that waits", inDetail(func(h *harness, d *readmodel.TaskDetail) {
+			h.m.openDependencyActions(d.TaskSummary, d.Dependents[0], true)
+		})},
+		{"a task to wait for", on(func(h *harness) { h.run(h.m.openDependencyTargets(h.detailOf("t1").TaskSummary, false, "")) })},
+		{"a task to block, searched", on(func(h *harness) {
+			h.run(h.m.openDependencyTargets(h.detailOf("t1").TaskSummary, true, "契約"))
+		})},
+		{"a comment", inDetail(func(h *harness, d *readmodel.TaskDetail) { h.m.openCommentActions(d.Stories[0]) })},
+		{"an attachment", inDetail(func(h *harness, d *readmodel.TaskDetail) { h.m.openAttachmentActions(d.Attachments[1]) })},
+		{"delete a comment?", inDetail(func(h *harness, d *readmodel.TaskDetail) { h.m.confirmDeleteItem(d, "delete-comment", "c-me") })},
+		{"delete an attachment?", inDetail(func(h *harness, d *readmodel.TaskDetail) { h.m.confirmDeleteItem(d, "delete-attachment", "a2") })},
+		{"clear a detached value?", func(t *testing.T, l i18n.Lang) chooserRun {
+			h, st, plan := placedFieldsHarness(t)
+			h.m.lang = l
+			if err := st.ReplaceProjectCustomFields(context.Background(), "p1", placedFieldSettings(false, false)[:0]); err != nil {
+				t.Fatal(err)
+			}
+			h.run(h.m.loadTasks())
+			h.openPlacedDetail(plan, itemDetachedField, "優先度")
+			h.key("enter")
+			return chooserRun{harness: h}
+		}},
+		{"unlink a pull request?", inDetail(func(h *harness, _ *readmodel.TaskDetail) {
+			h.showTab(tabPulls)
+			if !h.reachItem(itemPull) {
+				h.t.Fatal("no pull request")
+			}
+			h.key("d")
+		})},
+		{"delete a brief?", func(t *testing.T, l i18n.Lang) chooserRun {
+			h := overviewHarness(t, briefStoreWith(t, &asana.ProjectBrief{GID: "b1", Title: "目的", Text: "年内"}), func(s string) string { return s })
+			h.m.lang = l
+			h.do("overview")
+			h.m.confirmDeleteBrief()
+			return chooserRun{harness: h}
+		}},
+		{"delete a task?", on(func(h *harness) { h.run(h.m.confirmDeleteTask()) })},
+		{"delete an Asana subtask?", on(func(h *harness) {
+			d := h.detailOf("t2")
+			h.m.updateLocalLink(linkAskMsg{task: d.TaskSummary, plan: readmodel.DeletePlan{Name: d.Name}})
+		})},
+		{"delete a section?", func(t *testing.T, l i18n.Lang) chooserRun {
+			st := chooserStore(t)
+			if err := st.ReplaceSections(context.Background(), "p1", []asana.Section{{GID: "s1", Name: "家具"}, {GID: "s2", Name: "手続き"}, {GID: "s3", Name: "保留"}}); err != nil {
+				t.Fatal(err)
+			}
+			return openedChooser(t, l, st, func(h *harness) {
+				h.key("v", "v") // (an empty section is a column of the board)
+				if !h.m.boardActive() {
+					h.t.Fatal("no board")
+				}
+				h.m.board.col = 2
+				h.m.confirmDeleteSection()
+			})
+		}},
+		{"the tags", on(func(h *harness) { h.run(h.m.openTagManager()) })},
+		{"a tag", on(func(h *harness) { h.m.openTagActions(tag(h)) })},
+		{"the color of a tag", on(func(h *harness) { h.m.openTagActions(tag(h)); chooseItem(h.m, 1) })},
+		{"delete a tag?", on(func(h *harness) { h.m.openTagActions(tag(h)); chooseItem(h.m, 2) })},
+		{"a time entry", on(func(h *harness) { timeOf(h, 1) })},
+		{"delete a time entry?", on(func(h *harness) { timeOf(h, 1, 1) })},
+		{"a pull request", inDetail(func(h *harness, _ *readmodel.TaskDetail) { h.m.openPullActions(0) })},
+		{"a pull request to link again", func(t *testing.T, l i18n.Lang) chooserRun {
+			st := chooserStore(t)
+			if err := st.SetPullLink(context.Background(), readmodel.ManualLink{Pull: "gh:PR_7", Task: "t1", Actor: "mcp:claude", Agent: true, Remove: true}, testNow); err != nil {
+				t.Fatal(err)
+			}
+			return openedChooser(t, l, st, func(h *harness) { h.key("enter"); h.m.openPullsRemoved() })
+		}},
+		{"take a field off a project?", on(func(h *harness) {
+			h.run(h.m.loadProjectFields("p1"))
+			chooseItem(h.m, slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return strings.HasSuffix(it.label, "見積") }))
+		})},
+		{"archive a project?", online(func(h *harness) { h.m.confirmArchive() })},
+		{"archive a local project?", func(t *testing.T, l i18n.Lang) chooserRun {
+			st := fixtureStore(t)
+			p := newDeskWriter(t, st, "mcp:claude-code", testNow).project("作業メモ")
+			h := deskHarness(t, st, 140, 50)
+			h.m.lang = l
+			h.openScopeOf(p)
+			h.m.confirmArchive()
+			return chooserRun{harness: h}
+		}},
+		{"reset?", on(func(h *harness) {
+			if err := storeOf(h.m).UpdateTaskLocal(context.Background(), "t1", map[string]any{"name": "変えた"}, testNow); err != nil {
+				h.t.Fatal(err)
+			}
+			h.run(h.m.startReset())
+		})},
+		{"delete a view?", func(t *testing.T, l i18n.Lang) chooserRun {
+			h := viewsHarness(t, viewsStore(t), viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Mode: "board"},
+				readmodel.SavedView{Project: "1001", Name: "B", Status: "all"}))
+			h.m.lang = l
+			h.toViewFrame("B")
+			h.key("d")
+			return chooserRun{harness: h}
+		}},
+		{"the team of a new project", online(func(h *harness) {
+			h.send(teamChoiceMsg{name: "新規", teams: []readmodel.TeamView{{GID: "tm1", Name: "営業"}, {GID: "tm2", Name: "開発"}}})
+		})},
+		{"a task template", online(func(h *harness) { h.run(h.m.startTaskFromTemplate()) })},
+		{"a project template", online(func(h *harness) { h.run(h.m.startProjectFromTemplate()) })},
+		{"a saved search", on(func(h *harness) { h.savedSearches() })},
+		{"a saved search, one shown", on(func(h *harness) { h.savedSearches(); h.pickLabel("今週"); h.savedSearches() })},
+	}
+}
+
+// what a run makes anew each time: local gids, temporary files
+var (
+	madeGID  = regexp.MustCompile(`\b(local|desk):[0-9a-f]{8,}`)
+	madePath = regexp.MustCompile(`(/[^\s/"]+)+/(reset-\S+json)?`)
+)
+
+func hideMade(s string) string { return madeGID.ReplaceAllString(s, "$1:…") }
+
+// look is the chooser open: its words and keys, the item the cursor is on, the window.
+func (h *harness) look() string {
+	var out strings.Builder
+	p := h.m.picker
+	fmt.Fprintf(&out, "cursor %d confirm %v\nkeys %q\n", p.cursor, h.m.confirming() == any(p), h.m.pickerFooter())
+	for _, it := range p.items {
+		fmt.Fprintf(&out, "item %q %q\n", it.label, it.hint)
+	}
+	fmt.Fprintf(&out, "%s\n", ansi.Strip(h.m.renderPickerOver("", windowRect{w: confirmWidth, maxH: 48}, 48)))
+	return out.String()
+}
+
+// after is where a choice led: the status, what is open next, what was written and sent.
+func (r chooserRun) after() string {
+	var out strings.Builder
+	m := r.m
+	say := func(name, format string, args ...any) {
+		fmt.Fprintf(&out, "    %s: "+format+"\n", append([]any{name}, args...)...)
+	}
+	if m.status != "" {
+		say("status", "%s", madePath.ReplaceAllString(m.status, "…/"))
+	}
+	if p := m.picker; p != nil {
+		var labels []string
+		for _, it := range p.items {
+			labels = append(labels, it.label)
+		}
+		say("chooser", "%q cursor %d %q", p.title, p.cursor, labels)
+	}
+	if p := &m.prompt; p.mode != promptNone {
+		say("prompt", "%q %q entry %q dep %q %v", p.input.Prompt+p.input.Placeholder, p.input.Value(), p.timeEntry, p.depTask.GID, p.depDependents)
+	}
+	if m.act != nil {
+		say("window", "frame %v", m.act.show != nil && m.act.show.frame != nil)
+	}
+	if m.showing(overlayPullReviews) {
+		say("reviews", "%s %q", m.pullView.id, m.pullView.title)
+	}
+	d := ""
+	if m.detail.task != nil {
+		d = m.detail.task.GID
+	}
+	say("at", "%q overlay %v pane %d zoom %v detail %q stack %q", hideMade(m.currentScope().project), m.overlay != overlayNone, m.focus, m.zoom, hideMade(d), m.detail.stack)
+	say("list", "%d rows, filter %d, tags %v", len(m.list.rows), m.list.filter, m.list.tagFilters)
+	if m.list.saved != nil {
+		say("saved search", "%s", m.list.saved.Name)
+	}
+	var pulls []string
+	for _, p := range m.detail.pulls.Pulls {
+		pulls = append(pulls, p.ID)
+	}
+	say("pulls", "%q, removed %d", pulls, len(m.detail.pulls.RemovedByAI))
+	if m.detail.task != nil && len(m.detail.task.DetachedFields) > 0 {
+		say("detached", "%d", len(m.detail.task.DetachedFields))
+	}
+	var names []string
+	for _, sc := range m.scopes {
+		if sc.kind == scopeProject {
+			names = append(names, sc.name)
+		}
+	}
+	say("projects", "%q", names)
+	if vs := m.viewsHere(); len(vs) > 0 {
+		names = nil
+		for _, v := range vs {
+			names = append(names, v.saved.Name)
+		}
+		say("views", "%q", names)
+	}
+	for _, op := range r.ops() {
+		b, err := json.Marshal(op.Payload)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		say("queued", "%s", hideMade(fmt.Sprintf("%s %s %s", op.Kind, op.TaskGID, b)))
+	}
+	if r.seen != nil {
+		for _, s := range *r.seen {
+			say("outside", "%q", s)
+		}
+	}
+	if r.fake != nil {
+		r.fake.mu.Lock()
+		defer r.fake.mu.Unlock()
+		for _, p := range r.fake.posts {
+			say("posted", "%s", strings.TrimSpace(p))
+		}
+	}
+	return out.String()
+}
+
+// What is chosen for a part of the task shown looks it up when chosen: the detail gone
+// meanwhile, nothing is written nor asked.
+func TestChoicesLookUpTheDetail(t *testing.T) {
+	t.Parallel()
+	parts := []string{"a comment", "an attachment", "clear a detached value?", "a pull request", "a pull request to link again"}
+	for _, c := range choosersOpened() {
+		if !slices.Contains(parts, c.name) {
+			continue
+		}
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := c.open(t, i18n.Ja)
+			p := r.m.picker
+			r.m.detail.task = nil
+			for i, it := range p.items {
+				if it.act == nil {
+					continue
+				}
+				r.m.picker = p
+				r.m.status = ""
+				p.cursor = i
+				if _, cmd := r.m.handlePickerKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil || r.m.picker != nil || r.m.status != "" {
+					t.Errorf("%q still does something: %v, %q", it.label, r.m.picker, r.m.status)
+				}
+			}
+		})
+	}
+}
+
+// Every chooser looks as it did, in both languages, and each of its items leads where it
+// did (Issue #386): what a choice does is told by the item, not by its label.
+func TestPickerSnapshot(t *testing.T) {
+	t.Parallel()
+	cases := choosersOpened()
+	outs := make([]string, len(cases))
+	t.Run("each", func(t *testing.T) {
+		for i, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				t.Parallel()
+				var out strings.Builder
+				n := 0
+				for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+					r := c.open(t, l)
+					if r.m.picker == nil {
+						t.Fatalf("nothing opened (%s)", r.m.status)
+					}
+					n = len(r.m.picker.items)
+					for _, it := range r.m.picker.items {
+						if it.act == nil && it.label != tPickCancel.In(l) {
+							t.Errorf("choosing %q does nothing", it.label)
+						}
+					}
+					fmt.Fprintf(&out, "== %s (%v)\n%s", c.name, l, r.look())
+				}
+				for at := range n {
+					if at > 2 && at < n-1 && n > 8 { // (the colors: all alike)
+						continue
+					}
+					r := c.open(t, i18n.Ja)
+					it := r.m.picker.items[at]
+					if !it.choosable() {
+						continue
+					}
+					r.m.picker.cursor = at
+					r.key("enter")
+					fmt.Fprintf(&out, "-> %q\n%s", it.label, r.after())
+				}
+				outs[i] = out.String()
+			})
+		}
+	})
+	if t.Failed() {
+		return
+	}
+	got, path := strings.Join(outs, ""), filepath.Join("testdata", "picker_snapshot.golden")
+	if *updatePickerSnapshot {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		gl, wl := strings.Split(got, "\n"), strings.Split(string(want), "\n")
+		for i := range min(len(gl), len(wl)) {
+			if gl[i] != wl[i] {
+				t.Fatalf("a chooser changed (-update-picker-snapshot rewrites it), line %d:\n got %s\nwant %s", i+1, gl[i], wl[i])
+			}
+		}
+		t.Fatalf("%d lines, want %d", len(gl), len(wl))
+	}
+}

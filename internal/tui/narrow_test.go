@@ -186,10 +186,8 @@ func TestNarrowSavedSearchReplacedByKind(t *testing.T) {
 func TestNarrowDeletedTagLeavesFilter(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g1", name: "買い物"}, {gid: "g2", name: "手続き系"}}
-	h.m.choosing.tag = readmodel.TagCount{GID: "g1", Name: "別の名前"}
-	if _, ok := h.m.handleSectionTagPicker(&picker{kind: pickDeleteTag}, pickerItem{value: "g1"}); !ok {
-		t.Fatal("not handled")
-	}
+	h.m.confirmDeleteTag(readmodel.TagCount{GID: "g1", Name: "別の名前"})
+	chooseItem(h.m, 1)
 	if !reflect.DeepEqual(h.m.list.tagFilters, []namedGID{{gid: "g2", name: "手続き系"}}) {
 		t.Fatalf("the deleted tag (by gid) should leave: %v", h.m.list.tagFilters)
 	}

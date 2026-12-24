@@ -295,7 +295,7 @@ func (m *Model) startNewProject() tea.Cmd {
 }
 
 // createProject creates a project in the only team there is, or asks which team when
-// there are several (pickTeam).
+// there are several (teamChoiceMsg).
 func (m *Model) createProject(name string) tea.Cmd {
 	online, ok := m.onlineWrites()
 	if !ok {
@@ -315,7 +315,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 	})
 }
 
-// createProjectInTeam creates a project in the team chosen in pickTeam.
+// createProjectInTeam creates a project in the team chosen.
 func (m *Model) createProjectInTeam(name, team string) tea.Cmd {
 	online, ok := m.onlineWrites()
 	if !ok || name == "" {
@@ -348,22 +348,18 @@ func (m *Model) confirmArchive() tea.Cmd {
 		return nil
 	}
 	name, l := m.currentScope().name, m.lang
-	archive := pickerItem{label: tArchiveDo.In(l), value: project}
+	title, body := tArchiveAskAsana.F(l, name), []string(nil)
 	if m.currentScope().local { // on this computer only: no need of Asana
-		m.picker = newConfirm(l, pickArchive, tArchiveAsk.F(l, name), []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)}, archive)
+		title, body = tArchiveAsk.F(l, name), []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)}
+	} else if _, ok := m.online(); !ok {
 		return nil
 	}
-	if _, ok := m.online(); !ok {
-		return nil
-	}
-	m.picker = newConfirm(l, pickArchive, tArchiveAskAsana.F(l, name), nil, archive)
+	m.picker = newConfirm(l, pickActs, title, body,
+		pickerItem{label: tArchiveDo.In(l), act: func(m *Model) tea.Cmd { return m.archive(project) }})
 	return nil
 }
 
 func (m *Model) archive(project string) tea.Cmd {
-	if project == "" {
-		return nil
-	}
 	name, l := m.currentScope().name, m.lang
 	if app.LocalOnly(project) { // on this computer: offline too
 		online := m.deps.App.Online(m.deps.Now, nil)

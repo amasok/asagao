@@ -28,8 +28,8 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 		"askNamed":           "puts the first line of a newConfirm's body in its title",
 		"deleteKey":          "adds the name to the question of confirmDeleteItem",
 	}
-	// Kinds that are questions and choosers both.
-	both := []string{"pickDesk", "pickAnchor"}
+	// Kinds that are questions and choosers both (pickActs: TestDeletesAreAskedFirst).
+	both := []string{"pickActs", "pickDesk", "pickAnchor"}
 	// The answers of those that do what is asked.
 	doing := []string{"deskYes", "deskSendPlain", "deskSendComments", "deskCopyOnly", "deskMoveFromAsana", "deskUnlinkHere", "deskGitHubSendIt", "anchorSendNow"}
 
@@ -102,6 +102,37 @@ func TestConfirmsAreMadeByNewConfirm(t *testing.T) {
 	}
 }
 
+// What deletes, or takes off for good, is called from the answer of a newConfirm only: an
+// item that did it at once would be one enter away (Issue #386).
+func TestDeletesAreAskedFirst(t *testing.T) {
+	t.Parallel()
+	doing := []string{"deleteTask", "deleteSection", "deleteTag", "deleteBrief", "deleteView", "deleteTime",
+		"deleteComment", "deleteAttachment", "clearDetached", "archive", "reset"}
+	unused := map[string]bool{}
+	for _, d := range doing {
+		unused[d] = true
+	}
+	set, files := tuiFiles(t)
+	walkFuncs(files, func(fn string, in []ast.Node, n ast.Node) {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return
+		}
+		name := calls(n)
+		removes := name == "setProjectField" && !isNamed(c.Args[len(c.Args)-1], "true")
+		if s, method := c.Fun.(*ast.SelectorExpr); !removes && (!method || !isNamed(s.X, "m") || !slices.Contains(doing, name)) {
+			return
+		}
+		delete(unused, name)
+		if !slices.ContainsFunc(in, func(up ast.Node) bool { return calls(up) == "newConfirm" }) {
+			t.Errorf("%s: %s calls %s without asking: do it in an answer of newConfirm", set.Position(n.Pos()), fn, name)
+		}
+	})
+	for name := range unused {
+		t.Errorf("nothing calls %s any more: remove it from the list", name)
+	}
+}
+
 // isNamed reports whether t is the type name.
 func isNamed(t ast.Expr, name string) bool {
 	id, ok := t.(*ast.Ident)
@@ -169,7 +200,7 @@ func TestConfirmsDropEarlyKeys(t *testing.T) {
 		if strings.HasPrefix(c.name, "what to do") { // (leads to the question)
 			continue
 		}
-		if p.cursor != 0 || p.items[0] != (pickerItem{label: tPickCancel.In(h.m.lang)}) || len(p.items) < 2 {
+		if no := p.items[0]; p.cursor != 0 || no.label != tPickCancel.In(h.m.lang) || no.value != "" || no.hint != "" || len(p.items) < 2 {
 			t.Errorf("%s: the cursor is not on やめる: %d of %+v", c.name, p.cursor, p.items)
 		}
 	}

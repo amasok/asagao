@@ -149,8 +149,21 @@ func (m *Model) actionTask() *readmodel.TaskSummary {
 
 // confirmClearDetached asks before clearing a value its field can no longer have.
 func (m *Model) confirmClearDetached(f readmodel.CustomFieldView) {
-	m.picker = newConfirm(m.lang, pickConfirmDel, tClearDetachedAsk.F(m.lang, f.Name), nil,
-		pickerItem{label: tAnchorDelete.In(m.lang), value: "clear-detached\x00" + f.GID})
+	m.picker = newConfirm(m.lang, pickActs, tClearDetachedAsk.F(m.lang, f.Name), nil,
+		pickerItem{label: tAnchorDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.clearDetached(f.GID) }})
+}
+
+// clearDetached clears the value of field gid that the local-only task shown can no longer
+// have (Issue #151 段 3).
+func (m *Model) clearDetached(gid string) tea.Cmd {
+	if d := m.detail.task; d != nil {
+		for _, f := range d.DetachedFields {
+			if f.GID == gid {
+				return m.setField(d.TaskSummary, f, nil, false)
+			}
+		}
+	}
+	return nil
 }
 
 func (m *Model) currentItem() *detailItem {

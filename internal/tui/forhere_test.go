@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // messages are what cmd brings, those of its batches one by one.
@@ -91,6 +92,28 @@ func TestOnlyTheLastChooserAskedOpens(t *testing.T) {
 	h.send(last[0])
 	if p := h.m.picker; p == nil || p.kind != pickFollowers {
 		t.Fatalf("the last one did not open: %+v", p)
+	}
+}
+
+// Two choosers whose items say what they do are two places, though neither has a kind: what
+// was asked on the first does not open over the second.
+func TestChooserWithoutKindIsAPlace(t *testing.T) {
+	t.Parallel()
+	for name, leave := range map[string]func(m *Model){
+		"stays":           func(*Model) {},
+		"another chooser": func(m *Model) { m.openTagActions(readmodel.TagCount{GID: "g2", Name: "手続き系"}) },
+	} {
+		h := newHarnessWithExtras(t, 140, 40)
+		h.m.openTagActions(readmodel.TagCount{GID: "g1", Name: "買い物"})
+		late := messages(h.m.openTagEditor())
+		h.m.settleHere()
+		leave(h.m)
+		for _, msg := range late {
+			h.send(msg)
+		}
+		if opened := h.m.picker.kind == pickTags; opened != (name == "stays") {
+			t.Errorf("%s: opened %v", name, opened)
+		}
 	}
 }
 

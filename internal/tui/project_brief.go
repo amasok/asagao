@@ -173,7 +173,9 @@ func (m *Model) confirmDeleteBrief() tea.Cmd {
 		m.status = tBriefNone.In(m.lang)
 		return nil
 	}
-	m.picker = newConfirm(m.lang, pickConfirmDel, tBriefDeleteAsk.In(m.lang), nil, pickerItem{label: tPickDelete.In(m.lang), value: "delete-brief\x00" + o.GID})
+	project := o.GID
+	m.picker = newConfirm(m.lang, pickActs, tBriefDeleteAsk.In(m.lang), nil,
+		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteBrief(project) }})
 	return nil
 }
 

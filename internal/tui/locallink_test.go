@@ -215,7 +215,7 @@ func TestLocalLinkSpaceZAfterUnlinkInDetail(t *testing.T) {
 	}
 	before := opsCount(t, st)
 	h.key("d")
-	if s := h.screen(); strings.Contains(s, "Asana から消します") || (h.m.picker != nil && h.m.picker.kind == pickDeleteTask) {
+	if s := h.screen(); strings.Contains(s, "Asana から消します") || h.choosing("やめる", "削除する") {
 		t.Fatalf("Asana's delete offered for a reference taken off:\n%s", s)
 	}
 	if !strings.Contains(h.m.status, "もうこの窓口に並べていません") {
