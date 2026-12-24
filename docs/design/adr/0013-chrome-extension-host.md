@@ -2,7 +2,7 @@
 
 - 状態: 採用 (Issue #367)
 - 日付: 2026-12-24
-- 設計: `openspec/changes/chrome-extension-view/design.md` (0・1・3・7 章)、`design-read.md`
+- 設計: `openspec/changes/archive/2026-12-24-chrome-extension-view/design.md` (0・1・3・7 章)、`design-read.md`
 
 ## 背景
 

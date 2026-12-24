@@ -28,7 +28,7 @@
 - [x] 2.3 `internal/cli/chrome.go`: `install`・`uninstall`・`status` と `--browser`。文は `text_chrome.go`
 - [x] 2.4 `extension/` の骨組み: `manifest.json`、`sw.js`、`host.js`、`panel.html`・`panel.js` (つながったかだけを出す)、`setup.html`、`_locales`、`build.js`
 - [x] 2.5 `exttest/`、`package.json` の `ext:test`、`.github/workflows/ci.yml` の job `extension` と `paths`。manifest の権限・CSP・使ってはいけない書き方の Go のテスト
-- [ ] 2.6 **実機の確認**: design-check.md の表を全部、macOS で (Linux は CI で `install` の場所だけ)。1 回の `poll` の時間と CPU も測る。鍵束・`PATH`・ポートを切ったときの受け口・`storage.onChanged` もここで見る (鍵は使い捨ての鍵束とスクリプトで)。結果で設計と design-check.md を直し、「未確認」を消す。使う人の動きが変わる違い (鍵を読めない、など) は、リーダーに知らせる
+- [ ] 2.6 **実機の確認**: design-check.md の表を全部、macOS で (Linux は CI で `install` の場所だけ)。1 回の `poll` の時間と CPU も測る。鍵束・`PATH`・ポートを切ったときの受け口・`storage.onChanged` もここで見る (鍵は使い捨ての鍵束とスクリプトで)。結果で設計と design-check.md を直し、「未確認」を消す。使う人の動きが変わる違い (鍵を読めない、など) は、リーダーに知らせる → macOS の Chrome for Testing では済み (段 2〜7)。残りは design-check.md の「まだ確かめていないこと」(人の操作・本物の Asana・Linux が要るもの)
   - macOS で大半は済み。残り: ⌃⇧A を実際に押す、画面から読み込んだ拡張のアイコンの数が再起動のあと残るか、本物の Asana の URL の形、Linux (理由と今の扱いは design-check.md)
 - [x] 2.7 テスト: `'` や空白のあるパス、リンク・他人の書けるフォルダ、2 度の `install`、途中の失敗、`Caskroom`・`go run` の断り、`uninstall` がほかのファイルに触らない
 
@@ -70,4 +70,4 @@
 
 - [x] 7.1 `docs/chrome.md` (新規) と design.md 8 章の文書、`docs/en/`、`README.ja.md`・`README.md`。画面の絵は作り物のデータで撮る
 - [x] 7.2 通しの確認: 入れる → 見る → 1 件取る (決まった答えを返す代わりの受け口、design-pull.md 10.7) → 答えを読む → 隠す → `install` し直して読み込み直す → 外す
-- [ ] 7.3 archive (`OPENSPEC_TELEMETRY=0 openspec archive chrome-extension-view -y`)、`chrome-extension`・`store-lifecycle` の `## Purpose`、`npm run spec:index` を、実装とは別のコミットにする
+- [x] 7.3 archive (`OPENSPEC_TELEMETRY=0 openspec archive chrome-extension-view -y`)、`chrome-extension`・`store-lifecycle` の `## Purpose`、`npm run spec:index` を、実装とは別のコミットにする

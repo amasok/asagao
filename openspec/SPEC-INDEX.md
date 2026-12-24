@@ -11,6 +11,7 @@
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
+| [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 14 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
@@ -22,7 +23,7 @@
 | [project-views](specs/project-views/spec.md) | プロジェクトごとに絞り込み・グループ分け・表示の組を名前付きのビューとして保存して切り替える決まり (Issue #242)。ビューの中身 (状態・タグ・項目・… | 14 |
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
-| [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 11 |
+| [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 13 |
 | [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 53 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 13 |
@@ -163,6 +164,27 @@ Asana にログインし、トークンを保存して使う振る舞いの基�
 - 保存先を移す
 
 詳細: [specs/auth-token/spec.md](specs/auth-token/spec.md)
+
+## chrome-extension — chrome-extension (Chrome の拡張)
+
+Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待っているもの (返事待ち・答え・承認待ち) を見せる流れを決める (Issue #367)。拡張が同じ PC の asagao を呼ぶ受け口、呼べるようにする `asagao chrome install`・`uninstall`・`status`、「隠す」と件数を含む。 見るだけで、ローカルのデータにも Asana にも書かない。例外は、利用者が押したときに Asana から 1 件取ってキャッシュに入れることだけ。返事を書く・承認する・送ることは扱わず、TUI と asagao web に案内する (write-approval・web-approval が持つ)。store を読むだけで開く決まりは store-lifecycle が持つ。 主な実装は `internal/chromehost`・`internal/chromesetup` (拡張は `extension/`)・`internal/cli` (chrome*.go)。
+
+- 受け口は決まった拡張の、決まった命令にだけ答える
+- 手元にないタスクを、押したときだけ 1 件取る
+- 受け取る 1 通の検査
+- 返す 1 通は 1 MB に収める
+- 版の食い違いを伝える
+- つなぐコマンド
+- 外すコマンドと、調べるコマンド
+- ローカルの中身はサイドパネルにだけ出す
+- 信用できない文字を HTML にしない
+- このページの中身を出す
+- ローカルのプロジェクトをどのページからでも見る
+- あなたの番を古い順に出し、承認は案内だけにする
+- パネルで読んだ答えは消える
+- 隠している間は何も出さない
+
+詳細: [specs/chrome-extension/spec.md](specs/chrome-extension/spec.md)
 
 ## docs-and-help — docs-and-help Specification
 
@@ -551,7 +573,7 @@ Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Mar
 
 ## store-lifecycle — store-lifecycle (キャッシュの開き方・ロック・移行・初期化)
 
-キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないことを書く。コンテキストは「キャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
+キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないことを書く。Chrome の拡張の受け口のように、移行も片付けもせず、今のまま (読むだけ、または同じ版にだけ書く) で開く開き方も含む。何を読んで見せるかは、それぞれの領域が持つ。コンテキストは「キャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
 
 - 開き方
 - 旧名 asana-tui のフォルダを移す
@@ -564,6 +586,8 @@ Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Mar
 - ゴールとポートフォリオのキャッシュの片付け
 - ローカルの表に触ってよい場所
 - ローカルの表の移行
+- 読むだけで開く
+- 今の版のまま書ける形で開く
 
 詳細: [specs/store-lifecycle/spec.md](specs/store-lifecycle/spec.md)
 

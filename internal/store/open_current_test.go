@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 )
 
-// Opening the store to write as it is (Issue #367, openspec/changes/chrome-extension-view
-// specs/store-lifecycle).
+// Opening the store to write as it is (Issue #367,
+// openspec/changes/archive/2026-12-24-chrome-extension-view specs/store-lifecycle).
 
 func TestOpenCurrentMakesNothing(t *testing.T) {
 	ctx := context.Background()

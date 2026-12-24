@@ -24,8 +24,8 @@ import (
 	"github.com/amasok/asagao/internal/xdg"
 )
 
-// asagao chrome (Issue #367, openspec/changes/chrome-extension-view): the Chrome extension
-// that shows what is on the desk beside Asana. `chrome host` is what Chrome starts; it
+// asagao chrome (Issue #367, openspec/changes/archive/2026-12-24-chrome-extension-view): the
+// Chrome extension that shows what is on the desk beside Asana. `chrome host` is what Chrome starts; it
 // answers on its standard output, where nothing but the messages may be written, and reads
 // the store only. install, uninstall and status are for what lets Chrome start it
 // (internal/chromesetup).

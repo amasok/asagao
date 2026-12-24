@@ -16,8 +16,8 @@ import (
 )
 
 // Getting one Asana task for the Chrome extension, when its user pressed the button (Issue
-// #367, openspec/changes/chrome-extension-view design-pull.md 10 章): as asagao task show
-// gets it, but over a store opened as it is, and with an app.Remote that only fetches.
+// #367, openspec/changes/archive/2026-12-24-chrome-extension-view design-pull.md 10 章): as
+// asagao task show gets it, but over a store opened as it is, and with an app.Remote that only fetches.
 
 // How long its parts may take (variables for the tests).
 var (
