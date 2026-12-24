@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -100,10 +101,13 @@ func (b *Briefs) SaveHere(ctx context.Context, gid string, in BriefInput) (bool,
 	e := readmodel.BriefEdit{Title: cur.Title, HTMLText: cur.HTMLText, Text: cur.Text}
 	changed := false
 	if in.Title != nil && *in.Title != cur.Title {
+		if err := task.CheckTitleLen(*in.Title); err != nil {
+			return false, err
+		}
 		e.Title, changed = *in.Title, true
 	}
 	if in.Markdown != nil && (o.Brief == nil || strings.TrimSpace(*in.Markdown) != strings.TrimSpace(b.Text.BriefMarkdown(cur.HTMLText))) {
-		if e.HTMLText, e.Text, err = b.Text.ProjectBrief(*in.Markdown, cur.HTMLText); err != nil {
+		if e.HTMLText, e.Text, err = briefToAsana(b.Text, *in.Markdown, cur.HTMLText); err != nil {
 			return false, &FieldError{Field: "brief", Err: err}
 		}
 		changed = true

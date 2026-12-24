@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -163,7 +164,7 @@ func (m *Model) startDuplicate() tea.Cmd {
 	}
 	m.openPrompt(promptDuplicate)
 	m.prompt.dupSource = t.GID
-	m.prompt.input.SetValue(tCopyName.F(m.lang, t.Name))
+	m.prompt.input.SetValue(task.CopyName(m.lang, t.Name)) // (in the language of the screen, design 10 章 3)
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }

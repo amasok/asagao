@@ -51,14 +51,12 @@ type ApprovalEditStore interface {
 type EditDoc map[string]string
 
 var (
-	tEditNotesLong = i18n.New("説明が%w（%d 文字まで、%d 文字あります）", "the description is %w (up to %d characters, it has %d)")
 	tEditTextEmpty = i18n.New("本文を空にはできません", "the text cannot be empty")
 	tEditBadDate   = i18n.New("%s の日付が正しくありません: %s", "the date of %s is not valid: %s")
 	tEditBadBool   = i18n.New("completed は true か false です: %s", "completed is true or false: %s")
 	tEditNoText    = i18n.New("承認の書き換えに使う文の変換がありません", "no text conversion to change an approval with")
 	tEditNeedValue = i18n.New("%s を選んでください (送らないなら消す d)", "choose the %s (or remove it with d)")
 	tEditBadChoice = i18n.New("%s に %s は使えません", "%[2]s cannot be the %[1]s")
-	tEditTitleLong = i18n.New("題は %d 文字までです (%d 文字あります)", "a title is up to %d characters (it has %d)")
 )
 
 // Edit changes entry seq of approval shown.ID, by the human entry point of ctx: the fields
@@ -424,8 +422,8 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 			return nil
 		}
 		v = strings.TrimSpace(v)
-		if n := utf8.RuneCountInString(v); n > desk.MaxNameLen {
-			return i18n.Errorf(tEditTitleLong, desk.MaxNameLen, n)
+		if err := task.CheckTitleLen(v); err != nil {
+			return err
 		}
 		set["title"] = v
 	case "body": // a GitHub send's: the store puts its marker back last
@@ -460,15 +458,18 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 		}
 	case "notes":
 		v = strings.TrimSpace(v)
-		if n := utf8.RuneCountInString(v); n > desk.MaxTextLen {
-			return i18n.Errorf(tEditNotesLong, desk.ErrTooLong, desk.MaxTextLen, n)
+		if err := task.CheckNotesLen(v); err != nil { // (also what stays as it is written)
+			return err
 		}
 		adding := !has("html_notes") && !has("notes") // (written as Markdown, as a task's description is)
 		if has("html_notes") || adding && a.Text != nil {
 			if a.Text == nil {
 				return i18n.Errorf(tEditNoText)
 			}
-			html, plain := a.Text.TaskNotes(v)
+			html, plain, err := notesToAsana(a.Text, v, nil)
+			if err != nil {
+				return err
+			}
 			set["html_notes"] = html
 			if has("notes") {
 				set["notes"] = plain
@@ -481,27 +482,34 @@ func (a *Approvals) editField(ctx context.Context, es ApprovalEditStore, op outb
 		if v == "" {
 			return i18n.Errorf(tEditTextEmpty)
 		}
-		if err := desk.CheckComment(v); err != nil {
+		check := task.CheckCommentLen
+		if op.Kind == outbox.KindCreateStatus || op.Kind == outbox.KindUpdateProjectBrief {
+			check = task.CheckBodyLen
+		}
+		if err := check(v); err != nil { // (also what stays as it is written)
 			return err
 		}
 		if has("html_text") {
 			if a.Text == nil {
 				return i18n.Errorf(tEditNoText)
 			}
-			html, plain := a.Text.Comment(v)
+			var html, plain string
+			var err error
 			switch op.Kind {
 			case outbox.KindCreateStatus:
-				html, plain = a.Text.StatusUpdate(v)
+				html, plain, err = statusToAsana(a.Text, v)
 			case outbox.KindUpdateProjectBrief: // (its tables and embeds as the agent's kept)
 				bt, ok := a.Text.(BriefText)
 				if !ok {
 					return i18n.Errorf(tEditNoText)
 				}
 				original, _ := op.Payload["html_text"].(string)
-				var err error
-				if html, plain, err = bt.ProjectBrief(v, original); err != nil {
-					return err
-				}
+				html, plain, err = briefToAsana(bt, v, original)
+			default:
+				html, plain, err = commentToAsana(a.Text, v, "", nil)
+			}
+			if err != nil {
+				return err
 			}
 			set["html_text"] = html
 			if has("text") {

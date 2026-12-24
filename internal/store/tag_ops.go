@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -93,6 +94,11 @@ func (s *Store) UpdateTagLocal(ctx context.Context, tagGID string, changes map[s
 			return err
 		}
 		current["name"], current["color"] = name, color
+		if n, ok := clean["name"].(string); ok && n != name { // (one longer in Asana, given again, is not refused)
+			if err := task.CheckNameLen(n); err != nil {
+				return err
+			}
+		}
 		op, err := findOp(ctx, tx, OpUpdateTag, tagGID)
 		if err != nil {
 			return err

@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/plan"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -244,7 +245,7 @@ func (m *Model) startDuplicateProject() tea.Cmd {
 	}
 	m.tmpl.dupProject = p
 	m.openPrompt(promptDuplicateProject)
-	m.prompt.input.SetValue(tCopyName.F(m.lang, m.currentScope().name))
+	m.prompt.input.SetValue(task.CopyName(m.lang, m.currentScope().name))
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }

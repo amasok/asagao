@@ -28,7 +28,7 @@ type Copies struct {
 	Clock    Clock
 }
 
-// Duplicate duplicates task gid, named name ("" for "… のコピー"), with its subtasks,
+// Duplicate duplicates task gid, named name ("" for task.CopyName's, "… のコピー"), with its subtasks,
 // attachments and followers once it is sent. It returns the copy's local gid. The errors
 // are the store's, as they are.
 func (c *Copies) Duplicate(ctx context.Context, gid, name string) (string, error) {

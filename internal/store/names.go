@@ -49,6 +49,9 @@ func (s *Store) ResolveTagEdit(ctx context.Context, add, remove []string) (TagEd
 		if name == "" {
 			return TagEdit{}, i18n.Errorf(tAddTagEmpty, a)
 		}
+		if err := task.CheckNameLen(name); err != nil { // (a new tag's, before its task is written)
+			return TagEdit{}, i18n.Errorf(tNewTag, err)
+		}
 		e.Add = append(e.Add, TagRef{Name: name})
 	}
 	for _, r := range remove {

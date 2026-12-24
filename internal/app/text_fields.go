@@ -91,6 +91,7 @@ var (
 	// a commit's comment (gitlink.go), written into Asana
 	tGitCompleted = i18n.New("コミット %s で完了にしました:\n\n", "Completed by commit %s:\n\n")
 	tGitMentioned = i18n.New("コミット %s で言及されました:\n\n", "Mentioned in commit %s:\n\n")
+	tGitCut       = i18n.New("（コミットのメッセージが長いため、ここまでで切りました）\n\n", "(The commit message is long: it was cut here)\n\n")
 
 	// .asana.json (workcontext.go)
 	tContextNoSection = i18n.New("プロジェクト「%s」にセクション「%s」が見つかりません", "project \"%s\" has no section \"%s\"")

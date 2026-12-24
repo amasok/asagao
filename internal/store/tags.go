@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -98,6 +99,9 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 			// reuse an existing tag with that name
 			err := tx.QueryRowContext(ctx, "SELECT gid FROM tags WHERE name = ?", tagName).Scan(&tagGID)
 			if errors.Is(err, sql.ErrNoRows) {
+				if err := task.CheckNameLen(tagName); err != nil {
+					return err
+				}
 				tagGID = newLocalGID()
 				if _, err := tx.ExecContext(ctx, "INSERT INTO tags(gid, name, workspace_gid) VALUES(?, ?, ?)", tagGID, tagName, workspace); err != nil {
 					return err
