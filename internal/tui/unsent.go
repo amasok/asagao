@@ -838,7 +838,8 @@ func (m *Model) unsentWhat(op outbox.Op) string {
 			}
 		}
 	}
-	return one(format.DescribeChange(m.lang, op))
+	// (drawn every frame: a value of megabytes is cut before it is decoded)
+	return one(format.DescribeChange(m.lang, outbox.ClipTexts(op, format.ConflictValueMax+1)))
 }
 
 // unsentValue is a value in conflict as the tab shows it.
