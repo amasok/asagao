@@ -486,6 +486,16 @@ func (m *Model) afterPicker(p *picker, key string) tea.Cmd {
 	return nil
 }
 
+// handleChooserKey is a key while a chooser is open, maybe one of a window.
+func (m *Model) handleChooserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	p, key := m.picker, msg.String()
+	if m.cardFieldsWindow() && !p.search.typing && p.drag == nil && (key == "s" || key == "tab") {
+		return m, m.openViewFrame()
+	}
+	model, cmd := m.handlePickerKey(msg)
+	return model, tea.Batch(cmd, m.afterPicker(p, key))
+}
+
 // afterPrompt closes the window once what was typed for it was taken.
 func (m *Model) afterPrompt(key string) {
 	if m.act != nil && key == "enter" && m.prompt.mode == promptNone && m.picker == nil && m.bulkAsk == nil {
@@ -780,6 +790,22 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 		lines = append(lines, "")
 	}
 	return title, lines, names
+}
+
+// renderChooser draws the chooser open over back: beside the window of the verb it is of, in
+// a window of its own, or in the place of the panes.
+func (m *Model) renderChooser(back string, h int) string {
+	switch {
+	case m.act != nil:
+		return m.renderAct(back, h)
+	case !m.pickerAsWindow():
+		body := m.renderPicker(m.width, h)
+		m.picker.area.top += headerHeight // (the rows above the body)
+		return body
+	case m.picker.confirm:
+		return m.renderPickerOver(back, m.windowSize(confirmWidth, h), h)
+	}
+	return m.renderPickerOver(back, m.windowSize(actWidth, h), h)
 }
 
 // renderPickerOver draws the chooser open in a window over back, at r.

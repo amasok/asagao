@@ -1365,69 +1365,18 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
-	if m.keysWin { // (over everything, keysnotice.go)
-		return m, m.handleKeysNotice(key)
-	}
+	top := m.top()      // (layers.go)
 	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
 		return m, nil
 	}
-	m.status, m.leftSaid = "", false
-
-	// modal layers first: text input, overlays, the space menu
-	switch {
-	case m.bulkAsk != nil:
-		return m.handleBulkKey(key)
-	case m.prompt.mode != promptNone:
-		model, cmd := m.handlePromptKey(msg)
-		m.afterPrompt(key)
-		return model, cmd
-	case m.askToOpen(): // (over that window: askwatch.go)
-		return m.handlePickerKey(msg)
-	case m.askWin != nil: // (over whatever is shown: askverbs.go)
-		return m, m.handleAskWindowKey(key)
-	case m.waiting.ask != nil && m.chatScreen():
-		return m, m.handleWaitAsk(key)
-	case m.lanePickerOpen(): // (over the outbox overlay: approvallane.go)
-		return m.handlePickerKey(msg)
-	case m.waitingTakes():
-		return m.handleWaitingKey(key)
-	case m.showing(overlayStatuses):
-		return m.handleStatusKey(key)
-	case m.showing(overlayPullReviews):
-		return m.handlePullReviewsKey(key)
-	case m.showing(overlayAsk):
-		return m.handleAskKey(key)
-	case m.showing(overlayChatList):
-		return m, m.handleChatListKey(msg)
-	case m.showing(overlayProposals):
-		return m, m.handleProposalsKey(key)
-	case m.showing(overlayOverview) && m.act == nil: // (e's window is over it)
-		return m.handleOverviewKey(msg)
-	case m.showing(overlayGoals):
-		return m.handleGoalKey(key)
-	case m.frameFocused(): // (the views' frame of v: viewwindow.go)
-		return m, m.handleFrameKey(msg)
-	case m.picker != nil:
-		p := m.picker
-		if m.cardFieldsWindow() && !p.search.typing && p.drag == nil && (key == "s" || key == "tab") {
-			return m, m.openViewFrame()
-		}
-		model, cmd := m.handlePickerKey(msg)
-		return model, tea.Batch(cmd, m.afterPicker(p, key))
-	case m.act != nil: // (the windows of s, m and o: actwindow.go)
-		return m.handleActKey(msg)
-	case m.secMove != nil:
-		return m, m.handleSectionMove(key)
-	case m.taskMove != nil: // (taskorder.go)
-		return m, m.handleTaskMove(key)
-	case m.localTakes(key): // (after the chooser: its confirmations are over it)
+	if top == nil || !top.keepsSaid {
+		m.status, m.leftSaid = "", false
+	}
+	if top != nil {
+		return top.keys(m, msg)
+	}
+	if m.localTakes(key) {
 		return m, m.handleAnchorKey(key)
-	case m.search.active:
-		return m.handleSearchKey(msg)
-	case m.showing(overlayMenu):
-		return m.handleMoreKey(msg)
-	case m.showing(overlayHelp):
-		return m.handleHelpKey(msg)
 	}
 	if cmd, ok := m.handleTabKey(key); ok { // (detailtabs.go)
 		return m, cmd

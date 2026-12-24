@@ -258,16 +258,68 @@ var notByTable = map[string]map[string][]string{
 		layerSectionMove: {layerSearch},
 		layerTaskMove:    {layerSearch},
 	},
-	wrongKeys: {
-		layerFrame:  screensFirst,
-		layerPicker: screensFirst,
-		layerAct:    screensFirst,
-		layerHelp:   inPanes,
-		layerMenu:   inPanes,
-	},
 }
 
-var (
-	inPanes      = []string{layerSectionMove, layerTaskMove, layerSearch}
-	screensFirst = []string{layerWaiting, layerWaiting + ofApprovals, layerStatuses, layerPullReviews, layerAsk, layerChatList, layerProposals, layerGoals}
-)
+var inPanes = []string{layerSectionMove, layerTaskMove, layerSearch}
+
+// teamsArrive are the teams read to put a new project in one: they come wherever the user
+// is by then (forhere.go whenLeft).
+func (h *harness) teamsArrive() {
+	h.t.Helper()
+	h.send(teamChoiceMsg{name: "新しい計画", teams: []readmodel.TeamView{{GID: "team1", Name: "家"}, {GID: "team2", Name: "仕事"}}})
+	if h.m.picker == nil {
+		h.t.Fatal("no chooser")
+	}
+}
+
+// A chooser that comes over a screen takes the keys, as it is what is seen: the approvals
+// under it are neither chosen nor approved.
+func TestChooserThatComesTakesTheKeysOfTheScreen(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.m.openOverlay(overlayWaiting)
+	h.m.apv.section = sectionApprovals
+	h.teamsArrive()
+	h.key("j")
+	if h.m.picker == nil || h.m.picker.cursor != 1 {
+		t.Fatalf("j did not go to the chooser: %+v", h.m.picker)
+	}
+	h.key("esc")
+	if h.m.picker != nil || !h.m.showing(overlayWaiting) {
+		t.Errorf("esc: chooser %v, the screen %v", h.m.picker != nil, h.m.showing(overlayWaiting))
+	}
+}
+
+// What is being typed stays seen and typed when a chooser comes, and the chooser is there
+// once it closes.
+func TestChooserThatComesLeavesWhatIsTyped(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.openScopeOf("p1")
+	h.m.openCreate()
+	h.typeText("牛乳")
+	h.teamsArrive()
+	h.typeText("を買う")
+	if s := h.screen(); !strings.Contains(s, "牛乳を買う") || strings.Contains(s, "新しい計画") {
+		t.Fatalf("not what is typed is seen:\n%s", s)
+	}
+	h.key("esc", "esc") // (typed: asked again)
+	if h.m.prompt.mode != promptNone || h.m.picker == nil || !strings.Contains(h.screen(), "新しい計画") {
+		t.Errorf("the chooser is not there after: %+v\n%s", h.m.picker, h.screen())
+	}
+}
+
+// What is pasted goes to the uppermost only: not to what is typed under a question.
+func TestPasteGoesToTheUppermost(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.openScopeOf("p1")
+	h.m.openCreate()
+	h.typeText("牛乳")
+	h.send(tea.PasteMsg{Content: "と卵"})
+	h.m.bulkAsk = &bulkPlan{title: "まとめて変えますか"}
+	h.send(tea.PasteMsg{Content: "とパン"})
+	if v := h.m.prompt.input.Value(); v != "牛乳と卵" {
+		t.Errorf("typed: %q", v)
+	}
+}

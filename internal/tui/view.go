@@ -53,6 +53,40 @@ func (m *Model) render() string {
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 
+// renderLayers is what is shown between the header and the footer, h high: the uppermost
+// layer over the screen open, or over the panes.
+func (m *Model) renderLayers(h int) string {
+	var windows []*layer
+	for i := range layers {
+		l := &layers[i]
+		if !l.open(m) {
+			continue
+		}
+		if l.window == nil {
+			break
+		}
+		windows = append(windows, l)
+		if !l.shows {
+			break
+		}
+	}
+	body := m.renderScreen(h)
+	for _, l := range slices.Backward(windows) {
+		body = l.window(m, body, h)
+	}
+	return body
+}
+
+// renderScreen is the screen open, or the panes, without the windows over it.
+func (m *Model) renderScreen(h int) string {
+	for i := range layers {
+		if l := &layers[i]; l.screen != nil && l.open(m) {
+			return l.screen(m, m.width, h)
+		}
+	}
+	return m.renderBody(h)
+}
+
 // --- layout ---
 
 // sidebarAway reports whether the sidebar is not drawn: hidden, or the board, the timeline
