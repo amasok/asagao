@@ -83,10 +83,6 @@ func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolReq
 	if !s.approvalRequired() {
 		text += " " + tNoteApprovalNoLonger.In(s.Lang)
 	}
-	if _, remote := remoteWriteTools[tool]; !remote {
-		// resolve_outbox: auditDone writes no line for it (as its --pull-only refusal)
-		s.refused(ctx, tool, "", call, err, nil)
-	}
 	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
 		text += "\n" + note
 	}
