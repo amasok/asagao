@@ -114,6 +114,9 @@ var moveCases = []moveCase{
 	{name: "ReleaseOp", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.ReleaseOp(push(), r.id))
 	}},
+	{name: "CancelSend", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.CancelSend(push(), r.id, formatTime(testNow)))
+	}},
 	{name: "MarkOpVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpVerify(push(), r.id, "note"))
 	}},

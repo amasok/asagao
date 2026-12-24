@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"reflect"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/audit"
@@ -108,7 +109,26 @@ func (p *entryPass) begin(ctx context.Context, id int64) (*outbox.Op, next, erro
 	if ok, err := s.Store.BeginSend(ctx, op.ID, s.clock()); err != nil || !ok {
 		return nil, nextDone, err
 	}
+	// Read it once more now that it is "sending" (an edit made from now on gets an entry of
+	// its own): an edit may have been joined to it since it was read above. What is sent is
+	// what was checked, or else nothing, and the entry as it is now is checked from the start.
+	// (The entry goes on as read above: a sent_at just set is not when it was first sent.)
+	switch now, err := s.Store.GetOp(ctx, op.ID); {
+	case errors.Is(err, readmodel.ErrNotFound):
+		return nil, nextDone, nil // discarded
+	case err != nil:
+		return nil, nextDone, errors.Join(err, s.Store.CancelSend(context.WithoutCancel(ctx), op.ID, op.SentAt))
+	case now.State != outbox.StateSending:
+		return nil, nextDone, nil // its approval was stopped
+	case !sameChange(*op, *now):
+		return nil, nextAgain, s.Store.CancelSend(context.WithoutCancel(ctx), op.ID, op.SentAt)
+	}
 	return op, nextSend, nil
+}
+
+// sameChange reports whether a and b, one entry read twice, make the same change.
+func sameChange(a, b outbox.Op) bool {
+	return a.Kind == b.Kind && a.TaskGID == b.TaskGID && reflect.DeepEqual(a.Payload, b.Payload) && reflect.DeepEqual(a.Base, b.Base)
 }
 
 // look looks in Asana for what op (marked "sending") would do, when it may have arrived

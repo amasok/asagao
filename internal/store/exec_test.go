@@ -20,6 +20,7 @@ func oneWrites(ctx context.Context, s *Store, id int64) map[string]func() error 
 		"CountAttempt":                 func() error { return s.CountAttempt(ctx, id, testNow) },
 		"ReleaseNotSent":               func() error { return s.ReleaseNotSent(ctx, id) },
 		"ReleaseOp":                    func() error { return s.ReleaseOp(ctx, id) },
+		"CancelSend":                   func() error { return s.CancelSend(ctx, id, "") },
 		"MarkOpVerify":                 func() error { return s.MarkOpVerify(ctx, id, "n") },
 		"HoldOp":                       func() error { return s.HoldOp(ctx, id, "n") },
 		"ClearVerify":                  func() error { _, err := s.ClearVerify(ctx, id); return err },
