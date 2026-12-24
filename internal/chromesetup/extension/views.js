@@ -2,7 +2,7 @@
 // written by agents and by others: they are only ever set as text, and a link or a command
 // is made only of what lib.js found to have the right form.
 
-import { ago, language, pullURL, showCommand, taskURL } from "./lib.js";
+import { GUIDES, ago, connection, language, pullURL, showCommand, taskURL } from "./lib.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
@@ -46,6 +46,17 @@ const GUIDE = {
   failed: { title: "failedTitle", text: "failedText" },
 };
 
+// Why a task could not be got from Asana (pull_task), and what to do: the codes that are only
+// of that. Below each comes the command that gets it in a terminal, unless noCommand.
+const NOT_GOT = {
+  offline: { title: "fetchOffline" },
+  login_needed: { title: "fetchLogin", command: "asagao auth login", more: "fetchLoginMore" },
+  login_unreadable: { title: "fetchUnreadable", more: "fetchWindow" },
+  no_access: { title: "fetchNoAccess" },
+  timeout: { title: "fetchTimeout", more: "fetchWindow" },
+  pending_delete: { title: "fetchPendingDelete", noCommand: true },
+};
+
 // localize puts the texts of _locales in the elements that name one (data-msg).
 export function localize(document, chrome) {
   document.documentElement.lang = language(chrome.i18n.getUILanguage());
@@ -55,7 +66,7 @@ export function localize(document, chrome) {
 }
 
 // makeViews gives the functions that make each view. t is the text of a key; act has what the
-// buttons do: again, reload, show, back, copy(text, button), openTask(gid).
+// buttons do: again, reload, show, back, copy(text, button), openTask(gid), pull(gid, event).
 export function makeViews(document, { t, lang, act }) {
   const dot = lang === "ja" ? " ・ " : " · ";
 
@@ -107,10 +118,10 @@ export function makeViews(document, { t, lang, act }) {
     if (e.textContent !== s) e.textContent = s;
   }
 
-  // copyable is a command and the button that copies it.
-  function copyable(command) {
+  // copyable is a command and the button that copies it, after lead if any.
+  function copyable(command, lead = null) {
     const b = button(t("copy"), () => act.copy(command, b), "little");
-    return el("div", { className: "command" }, el("code", { textContent: command }), b);
+    return el("div", { className: "command" }, lead, el("code", { textContent: command }), b);
   }
 
   // mark is the square before a task. It cannot be pressed: the panel only shows.
@@ -190,11 +201,34 @@ export function makeViews(document, { t, lang, act }) {
   }
 
   // unkept says, above what is local, that the rest of it is not on this computer.
-  const unkept = (command) => el("div", { className: "aside" }, el("p", { textContent: t("notKept") }), command ? copyable(command) : null);
+  const unkept = (...children) => el("div", { className: "aside" }, el("p", { textContent: t("notKept") }), ...children);
 
-  function task(d) {
+  // fetcher is what gets Asana task gid: the button, how it goes, and the command that does
+  // the same. busy is "here" while this task is got, "elsewhere" while another is; slow, it
+  // takes long; error is why it failed.
+  function fetcher(gid, { busy, slow, error } = {}) {
+    const command = showCommand(gid);
+    if (!command) return [];
+    const why = error ? fetchError(error) : {};
+    const b = button(t(busy === "here" ? "fetching" : "fetchTask"), (event) => act.pull(gid, event), "primary");
+    b.disabled = Boolean(busy);
+    return [
+      ...(why.title ? [el("b", { textContent: t(why.title) }), ...steps(why)] : []),
+      b,
+      slow ? p(t("fetchSlow")) : null,
+      p(t("fetchReadOnly"), "small"),
+      why.noCommand ? null : copyable(command, small(t("fetchOr"))),
+    ];
+  }
+  function fetchError(error) {
+    if (Object.hasOwn(NOT_GOT, error.code)) return NOT_GOT[error.code];
+    const { state } = connection({ error });
+    return GUIDES.includes(state) ? GUIDE[state] : { title: "fetchFailed" };
+  }
+
+  function task(d, pull) {
     const out = [heading(d.name, [d.project, d.parent, t("onThisComputer")])];
-    if (!d.kept) out.push(unkept(showCommand(d.gid)));
+    if (!d.kept) out.push(unkept(...fetcher(d.gid, pull)));
     if (d.subtasksTotal > 0) {
       out.push(
         card(
@@ -223,7 +257,7 @@ export function makeViews(document, { t, lang, act }) {
 
   function project(d) {
     const out = [heading(d.name, [d.tasksTotal > 0 ? t("placedHere") : t("onThisComputer")])];
-    if (!d.kept) out.push(unkept(null));
+    if (!d.kept) out.push(unkept());
     for (const s of d.sections) {
       if (s.tasks.length === 0) continue;
       // (those in no section, or in one Asana named by itself, have no heading)
@@ -247,18 +281,19 @@ export function makeViews(document, { t, lang, act }) {
   const h2 = (s) => el("h2", { textContent: s });
   const p = (s, className = "") => el("p", { textContent: s, className });
 
+  // steps are what g (of GUIDE or NOT_GOT) says to do, below its title.
+  const steps = (g) => [
+    g.text ? p(t(g.text)) : null,
+    g.command ? copyable(g.command) : null,
+    g.more ? p(t(g.more), "muted") : null,
+    g.check ? copyable(g.check) : null,
+    g.link ? el("a", { href: g.link[lang], target: "_blank", rel: "noopener noreferrer", textContent: t(g.link.label) }) : null,
+    g.reload ? button(t("reload"), act.reload) : null,
+  ];
+
   function guide(state) {
     const g = GUIDE[state] ?? GUIDE.failed;
-    return center(
-      h2(t(g.title)),
-      p(t(g.text)),
-      g.command ? copyable(g.command) : null,
-      g.more ? p(t(g.more), "muted") : null,
-      g.check ? copyable(g.check) : null,
-      g.link ? el("a", { href: g.link[lang], target: "_blank", rel: "noopener noreferrer", textContent: t(g.link.label) }) : null,
-      g.reload ? button(t("reload"), act.reload) : null,
-      button(t("again"), act.again),
-    );
+    return center(h2(t(g.title)), ...steps(g), button(t("again"), act.again));
   }
 
   function nothing(page) {
@@ -266,13 +301,13 @@ export function makeViews(document, { t, lang, act }) {
     return center(name ? said("p", "muted", name) : null, h2(t("nothingTitle")), p(t(page.kind === "project" ? "nothingProject" : "nothingTask")));
   }
 
-  function absentTask(gid) {
-    const command = showCommand(gid);
-    return center(h2(t("absentTaskTitle")), command ? p(t("absentTaskText")) : null, command ? copyable(command) : null);
+  function absentTask(gid, pull) {
+    const get = fetcher(gid, pull);
+    return center(h2(t("absentTaskTitle")), get.length > 0 ? p(t("absentTaskText")) : null, ...get);
   }
 
-  // view is the elements of the state screenOf gave.
-  function view(state, { page, unsaved, showFailed } = {}) {
+  // view is the elements of the state screenOf gave. pull is how getting the task goes (fetcher).
+  function view(state, { page, unsaved, showFailed, pull } = {}) {
     switch (state) {
       case "hidden":
         return center(
@@ -289,13 +324,13 @@ export function makeViews(document, { t, lang, act }) {
       case "not_found":
         return center(h2(t("notFoundTitle")), button(t("back"), act.back));
       case "absent_task":
-        return absentTask(page.task.gid);
+        return absentTask(page.task.gid, pull);
       case "absent_project":
         return center(h2(t("absentProjectTitle")), p(t("absentProjectText")), copyable("asagao"));
       case "nothing":
         return nothing(page);
       case "task":
-        return task(page.task).filter(Boolean);
+        return task(page.task, pull).filter(Boolean);
       case "project":
         return project(page.project).filter(Boolean);
       default:

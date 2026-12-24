@@ -36,7 +36,7 @@ var (
 	tChromeRowScript    = i18n.New("スクリプト", "Script")
 	tChromeRowTarget    = i18n.New("呼ぶ asagao", "asagao it starts")
 	tChromeRowExtension = i18n.New("拡張のファイル", "Extension's files")
-	tChromeRowStore     = i18n.New("手元のデータ", "Local data")
+	tChromeRowStore     = i18n.New("asagao のデータ", "asagao's data")
 	tChromeRow          = i18n.New("%s: %s", "%s: %s")
 	tChromeRowPath      = i18n.New("%s: %s (%s)", "%s: %s (%s)")
 

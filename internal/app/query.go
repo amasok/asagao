@@ -27,6 +27,8 @@ type QueryStore interface {
 	TaskNotes(ctx context.Context, gids []string) (map[string]readmodel.TaskNote, error)
 	BuildFilter(ctx context.Context, spec readmodel.FilterSpec, now time.Time) (readmodel.TaskFilter, error)
 	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
+	// TaskDeleteQueued: a delete of the task, or of one it is under, waits to be sent.
+	TaskDeleteQueued(ctx context.Context, gid string) (bool, error)
 	TaskSummaries(ctx context.Context, gids []string) (map[string]readmodel.TaskSummary, error)
 	TaskFollowers(ctx context.Context, taskGID string) ([]readmodel.UserRef, error)
 	TaskTags(ctx context.Context, taskGID string) ([]model.Ref, error)

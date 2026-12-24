@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Asana の横に、手元の asagao にあるローカルのタスクや会話を出します。"
+    "message": "Asana の横に、asagao にあるローカルのタスクや会話を出します。"
   },
   "actionTitle": {
     "message": "asagao を開く"
@@ -37,7 +37,7 @@
     "message": "asagao はまだ同期していません。ターミナルで asagao を起動して、Asana にログインしてください。"
   },
   "oldStore": {
-    "message": "手元のデータが前の版のままです。ターミナルで asagao を 1 度起動してください。"
+    "message": "asagao のデータが前の版のままです。ターミナルで asagao を 1 度起動してください。"
   },
   "badConfig": {
     "message": "asagao の設定ファイルに誤りがあります。asagao chrome status で場所を見てください。"
@@ -203,7 +203,7 @@
     "message": "Asana でこのタスクを開く"
   },
   "notKept": {
-    "message": "Asana の中身は手元にありません"
+    "message": "Asana の中身は、まだ同期していません"
   },
   "lastSync": {
     "message": "最後の同期:"
@@ -248,7 +248,7 @@
     "message": "はじめかたを読む"
   },
   "oldStoreTitle": {
-    "message": "手元のデータが前の版のままです"
+    "message": "asagao のデータが前の版のままです"
   },
   "oldStoreText": {
     "message": "ターミナルで asagao を 1 度起動してください。"
@@ -275,16 +275,58 @@
     "message": "Asana のタスクかプロジェクトを開いてください"
   },
   "absentTaskTitle": {
-    "message": "このタスクは、まだ手元にありません"
+    "message": "このタスクは、まだ同期していません"
   },
   "absentTaskText": {
-    "message": "ターミナルで取ると、ローカルのものを付けられます。"
+    "message": "1 件だけ Asana から取ると、ローカルのものを付けられます。"
+  },
+  "fetchTask": {
+    "message": "このタスクを取る"
+  },
+  "fetching": {
+    "message": "取っています…"
+  },
+  "fetchSlow": {
+    "message": "鍵を使う許可の窓が出ていないか、見てください"
+  },
+  "fetchReadOnly": {
+    "message": "Asana から読むだけです。Asana には書きません"
+  },
+  "fetchOr": {
+    "message": "または:"
+  },
+  "fetchFailed": {
+    "message": "取れませんでした"
+  },
+  "fetchOffline": {
+    "message": "Asana につながりません"
+  },
+  "fetchLogin": {
+    "message": "asagao のログインが要ります"
+  },
+  "fetchLoginMore": {
+    "message": "ASANA_TOKEN を使っているなら、下のコマンドで取れます"
+  },
+  "fetchUnreadable": {
+    "message": "Chrome からはログインを読めませんでした"
+  },
+  "fetchWindow": {
+    "message": "パスワードを求める窓が出ていたら閉じてください"
+  },
+  "fetchNoAccess": {
+    "message": "見つからないか、asagao のログインでは見られません"
+  },
+  "fetchTimeout": {
+    "message": "時間内に取れませんでした"
+  },
+  "fetchPendingDelete": {
+    "message": "消す変更を送るところなので、取りません"
   },
   "absentProjectTitle": {
-    "message": "このプロジェクトは、まだ手元にありません"
+    "message": "このプロジェクトは、まだ同期していません"
   },
   "absentProjectText": {
-    "message": "TUI で開くと、手元に入ります。"
+    "message": "TUI で開くと、同期します。"
   },
   "nothingTitle": {
     "message": "ローカルのものは、まだありません"

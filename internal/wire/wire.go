@@ -303,6 +303,17 @@ func OpenStoreReadOnly(ctx context.Context, path string) (*store.Store, error) {
 	return store.OpenReadOnly(ctx, path)
 }
 
+// OpenStoreCurrent opens the local store at path to write, only as it is, for the one task
+// the Chrome extension's user asks for (Issue #367): nothing is made, migrated, copied,
+// settled nor recorded (store.OpenCurrent).
+func OpenStoreCurrent(ctx context.Context, path string) (*store.Store, error) {
+	return store.OpenCurrent(ctx, path)
+}
+
+// StopKeychain ends the programs this process started to read the keychain and that still
+// wait for the user (auth.StopKeychain).
+func StopKeychain() { auth.StopKeychain() }
+
 // The store turns Asana rich text into Markdown for the local-only data (a send that
 // comes back with its description changed in the cache, a copy of an Asana task) with
 // richtext's conversion: the store does not import richtext itself.

@@ -2,6 +2,7 @@ package chromehost
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -144,6 +145,7 @@ var samples = map[string]string{
 	"answer-expired":   `"cmd":"answer","args":{"id":"` + sampleExpired + `"}`,
 	"answer-proposals": `"cmd":"answer","args":{"id":"` + sampleProposed + `"}`,
 	"answer-gone":      `"cmd":"answer","args":{"id":"` + sampleAnswerGone + `"}`,
+	"pull-task":        `"cmd":"pull_task","args":{"gid":"` + sampleAbsent + `"}`,
 }
 
 func TestSamples(t *testing.T) {
@@ -155,7 +157,11 @@ func TestSamples(t *testing.T) {
 			t.Fatal(err)
 		}
 		covered[m.Cmd] = true
-		got := serve(t, sampleStore().options(), frame(`{"v":1,"id":1,"lang":"ja",`+msg+`}`))
+		opt, ask := sampleStore().options(), serve
+		if m.Cmd == "pull_task" { // (the end of the input would stop it)
+			opt.PullTask, ask = func(context.Context, string) error { return nil }, serveOpen
+		}
+		got := ask(t, opt, frame(`{"v":1,"id":1,"lang":"ja",`+msg+`}`))
 		if len(got) != 1 {
 			t.Fatalf("%s: %s", name, got)
 		}

@@ -450,6 +450,9 @@ func TestWorstAnswersFit(t *testing.T) {
 func TestNoWatcherID(t *testing.T) {
 	f := sampleStore()
 	for name, m := range samples {
+		if name == "pull-task" { // (it answers nothing at all)
+			continue
+		}
 		if got := serve(t, f.options(), frame(`{"v":1,"id":1,"lang":"en",`+m+`}`)); strings.Contains(got[0], "0123456789abcdef0123456789abcdef") {
 			t.Errorf("%s: %s", name, got[0])
 		}

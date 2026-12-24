@@ -166,7 +166,7 @@ var entryToEntry = map[string][]string{
 // using a module, delete it here, so that the permission does not stay behind.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl"},
+	"golang.org/x/sys":                {"internal/auth/tokenstore", "internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
 	"golang.org/x/text":               {"internal/mcpserver", "internal/richtext"}, // file names compared as macOS does (#126); words found whatever their width and case (#328)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},

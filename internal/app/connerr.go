@@ -32,6 +32,14 @@ func (e *unreachableError) Localize(l i18n.Lang) string {
 
 func (e *unreachableError) Unwrap() error { return e.err }
 
+// Unreachable reports whether err, of a Remote, is a request that did not reach the service.
+// A login that could not be read or saved in the middle of a request looks the same: ask
+// that first (auth.StoreError).
+func Unreachable(err error) bool {
+	var u *unreachableError
+	return errors.As(err, &u)
+}
+
 // shortenUnreachable makes err short when it is a request that did not reach the service
 // (a *url.Error in its chain); any other error, one the caller stopped (canceled), and one
 // that was never sent (no token, the login replaced, the limiter: RequestNotSent, which

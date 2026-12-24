@@ -51,12 +51,12 @@
 
 ## 5. 手元にないタスクを 1 件取る (design-pull.md)
 
-- [ ] 5.1 `internal/store/open_current.go` (新規): `OpenCurrent`。`store.go` の `tx` に、この開き方のときだけの版の確かめ。消す変更が送信待ちかの読み出し (`taskops.go` の数え方を使う)
-- [ ] 5.2 `internal/wire/wire.go`: `OpenStoreCurrent`。`internal/cli/root.go` の `Wiring`、`cmd/asagao/main.go`。`internal/app/connerr.go`: 届かなかったエラーを見分ける関数。`internal/auth/tokensource.go`: 保存先のエラーの印 (10.6)
-- [ ] 5.3 `internal/cli/chrome_pull.go` (新規): `usecase.NewRemote` の組み立て (`RestrictToPull`、ログインのあとで store を開く、60 秒と 10 秒)、エラーの種類分け
-- [ ] 5.4 `internal/chromehost/pull.go` (新規): `pull_task` (最初の 1 通だけ、標準入力が閉じたらやめる)。命令の表のテスト
-- [ ] 5.5 `extension/`: ボタン、専用のポート、失敗の文 (`views.js`・`panel.js`・`host.js`・`_locales`)
-- [ ] 5.6 テスト: design-pull.md 10.7。レビューには、トークンの漏れ・自動で動かないこと・store の移行の観点を入れる
+- [x] 5.1 `internal/store/open_current.go` (新規): `OpenCurrent`。`store.go` の `tx` に、この開き方のときだけの版の確かめ。消す変更が送信待ちかの読み出し (`taskops.go` の数え方を使う)
+- [x] 5.2 `internal/wire/wire.go`: `OpenStoreCurrent`。`internal/cli/root.go` の `Wiring`、`cmd/asagao/main.go`。`internal/app/connerr.go`: 届かなかったエラーを見分ける関数。`internal/auth/tokensource.go`: 保存先のエラーの印 (10.6)
+- [x] 5.3 `internal/cli/chrome_pull.go` (新規): `usecase.NewRemote` の組み立て (`RestrictToPull`、ログインのあとで store を開く、60 秒と 10 秒)、エラーの種類分け
+- [x] 5.4 `internal/chromehost/pull.go` (新規): `pull_task` (最初の 1 通だけ、標準入力が閉じたらやめる)。命令の表のテスト
+- [x] 5.5 `extension/`: ボタン、専用のポート、失敗の文 (`views.js`・`panel.js`・`host.js`・`_locales`)
+- [x] 5.6 テスト: design-pull.md 10.7。レビューには、トークンの漏れ・自動で動かないこと・store の移行の観点を入れる
 
 ## 6. パネル: ローカル・あなたの番・件数・設定 (design-panel.md 2.3〜2.6・3・4 章)
 

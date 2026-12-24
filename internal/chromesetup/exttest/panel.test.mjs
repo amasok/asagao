@@ -97,7 +97,7 @@ test("a task: its local subtasks, conversation and pull requests", async () => {
 
 test("a task not on this computer, with something local on it", async () => {
   const p = await open({ url: OTHER });
-  assert.ok(p.main.includes("Asana の中身は手元にありません"));
+  assert.ok(p.main.includes("Asana の中身は、まだ同期していません"));
   assert.ok(p.main.includes("asagao task show 1200000000000002"));
   assert.ok(p.main.includes("手元で調べる"));
 });
@@ -161,7 +161,7 @@ test("the other screens", async () => {
   };
   assert.ok((await at("https://example.com/")).main.includes("Asana のタスクかプロジェクトを開いてください"));
   const absent = await at(TASK, sample("page-task-absent"));
-  assert.ok(absent.main.includes("まだ手元にありません") && absent.main.includes("asagao task show 1200000000000003"));
+  assert.ok(absent.main.includes("まだ同期していません") && absent.main.includes("asagao task show 1200000000000003"));
   await absent.press("写す");
   assert.deepEqual(absent.document.copied, ["asagao task show 1200000000000003"]);
   assert.ok((await at(PROJECT, { kind: "project", project: { gid: "9", kept: false } })).main.includes("TUI で開くと"));
@@ -259,7 +259,7 @@ test("an asagao that ended while the window was covered is started again without
 test("started anew once before anything is said; the guide when that is no better", async () => {
   for (const [code, title] of [
     ["new_store", "asagao が古いので"],
-    ["old_store", "手元のデータが前の版"],
+    ["old_store", "asagao のデータが前の版"],
   ]) {
     // an earlier asagao that ran on: the one started anew answers
     const p = await open();

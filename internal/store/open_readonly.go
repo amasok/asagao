@@ -38,10 +38,7 @@ func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
 	s := &Store{db: db, path: path}
 	v, err := s.readVersion(ctx)
 	if err == nil {
-		err = checkSchemaVersion(v)
-	}
-	if err == nil && v < len(migrations) {
-		err = fmt.Errorf("%w (db=%d, supported=%d)", ErrOlderSchema, v, len(migrations))
+		err = checkCurrent(v)
 	}
 	if err != nil {
 		db.Close()

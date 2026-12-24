@@ -50,6 +50,11 @@ type fakeStore struct {
 	projects  []readmodel.ProjectView
 	activity  []readmodel.DeskActivity
 	asked     []app.TaskList
+	deleting  string // the task whose delete is queued
+}
+
+func (f *fakeStore) DeleteQueued(_ context.Context, g string) (bool, error) {
+	return g == f.deleting, f.err
 }
 
 func (f *fakeStore) AgentChat(_ context.Context, id string) (readmodel.AgentChat, error) {
@@ -156,8 +161,21 @@ func frame(body string) string {
 // output fails the test.
 func serve(t *testing.T, opt Options, in string) []string {
 	t.Helper()
+	return serveFrom(t, opt, strings.NewReader(in))
+}
+
+// serveOpen is serve with an input that does not end after in: the host must end by itself.
+func serveOpen(t *testing.T, opt Options, in string) []string {
+	t.Helper()
+	r, w := io.Pipe()
+	defer w.Close()
+	return serveFrom(t, opt, io.MultiReader(strings.NewReader(in), r))
+}
+
+func serveFrom(t *testing.T, opt Options, in io.Reader) []string {
+	t.Helper()
 	var out bytes.Buffer
-	if err := Serve(context.Background(), strings.NewReader(in), &out, opt); err != nil {
+	if err := Serve(context.Background(), in, &out, opt); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -266,13 +284,13 @@ func TestWriteMessageLimit(t *testing.T) {
 	}
 }
 
-// commands are all there are, and none of them writes.
+// commands are all there are, and only the last may write.
 func TestCommands(t *testing.T) {
 	var got []string
 	for _, c := range commands {
 		got = append(got, fmt.Sprint(c.name, " ", c.writes))
 	}
-	want := []string{"hello false", "poll false", "page false", "local false", "project false", "task false", "queue false", "answer false"}
+	want := []string{"hello false", "poll false", "page false", "local false", "project false", "task false", "queue false", "answer false", "pull_task true"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("commands = %v, want %v", got, want)
 	}
