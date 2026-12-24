@@ -170,7 +170,7 @@ var layerOrder = []struct {
 }{
 	{layerKeysNotice, false}, {layerBulkAsk, true}, {layerPrompt, false}, {layerAskTo, false}, {layerAskWindow, false},
 	{layerWaitAsk, true}, {layerFrame, true}, {layerPicker, true}, {layerAct, false},
-	{layerWaiting, false}, {layerStatuses, false}, {layerPullReviews, false}, {layerAsk, false}, {layerChatList, false},
+	{layerWaiting, true}, {layerStatuses, false}, {layerPullReviews, false}, {layerAsk, false}, {layerChatList, false},
 	{layerProposals, false}, {layerOverview, false}, {layerGoals, false}, {layerHelp, false}, {layerMenu, false},
 	{layerSectionMove, false}, {layerTaskMove, false}, {layerSearch, false},
 }

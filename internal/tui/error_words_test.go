@@ -60,6 +60,16 @@ func TestKeptPathStaysWithDeskErrors(t *testing.T) {
 	}
 }
 
+// The name typed for a new project is told when the teams cannot be read: nothing else has it.
+func TestNewProjectNameKeptWithoutTeams(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 140, 40)
+	h.send(teamChoiceMsg{name: "新しい計画", err: errors.New("locked")})
+	if s := h.m.status; !strings.Contains(s, "新しい計画") || !strings.Contains(s, "locked") || !h.m.leftSaid {
+		t.Errorf("status %q, told as left: %v", s, h.m.leftSaid)
+	}
+}
+
 // errText (desk.go) is the only way from an error to the words of a screen.
 func TestErrorsAreSaidByErrText(t *testing.T) {
 	t.Parallel()

@@ -9,6 +9,7 @@ package richtext
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"unicode"
@@ -49,7 +50,39 @@ func ToEditableMarkdownWith(s string, imageDest func(gid string) string) string 
 	return convert(s, true, imageDest)
 }
 
+// ToEditableMarkdownMax is ToEditableMarkdown, stopped when it takes more than max bytes: a
+// quote's marks are written on each of its lines, so many lines in a deep quote make a text
+// hundreds of times as long (Issue #427). It then returns "" and false: never a part, which
+// would lose the rest when it is written back. So it does for a text nested too deeply to be
+// read, which ToEditableMarkdown gives as the HTML it is.
+func ToEditableMarkdownMax(s string, max int) (md string, ok bool) {
+	return convertMax(s, true, nil, max)
+}
+
+// tooLong is what the converter is stopped with (a panic, recovered by convertMax).
+type tooLong struct{}
+
 func convert(s string, editable bool, imageDest func(string) string) string {
+	md, _ := convertMax(s, editable, imageDest, math.MaxInt)
+	return md
+}
+
+func convertMax(s string, editable bool, imageDest func(string) string, max int) (md string, ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, stopped := r.(tooLong); !stopped {
+				panic(r)
+			}
+			md, ok = "", false
+		}
+	}()
+	if md = convertWithin(s, editable, imageDest, max); len(md) > max {
+		return "", false
+	}
+	return md, true
+}
+
+func convertWithin(s string, editable bool, imageDest func(string) string, max int) string {
 	if strings.TrimSpace(s) == "" {
 		return ""
 	}
@@ -60,7 +93,10 @@ func convert(s string, editable bool, imageDest func(string) string) string {
 	// line break right after <pre>, so one more is put there for it to drop (#65)
 	s = preStartBreak.ReplaceAllString(s, "$1\n$2")
 	doc, err := html.Parse(strings.NewReader(s))
-	if err != nil {
+	if err != nil { // (more elements in one another than html.Parse takes)
+		if max < math.MaxInt {
+			panic(tooLong{}) // HTML is not Markdown to write back: it would become text
+		}
 		return s
 	}
 	splitCodeLines(doc)
@@ -68,7 +104,7 @@ func convert(s string, editable bool, imageDest func(string) string) string {
 	moveTextAfterNestedLists(doc)
 	normalizeMarks(doc)
 	moveEdgeSpaceOutOfMarks(doc)
-	c := &converter{editable: editable, imageDest: imageDest}
+	c := &converter{editable: editable, imageDest: imageDest, max: max}
 	c.walk(doc)
 	c.keepTrailingSpace(blockEnds)
 	// For display a space sets delimiters apart: the renderer would show "\ " as it is.
@@ -144,6 +180,7 @@ type converter struct {
 	editable  bool
 	imageDest func(gid string) string
 	b         bytes.Buffer
+	max       int                 // the most bytes b may hold (see tooLong)
 	lists     []listState         // nesting of ul/ol
 	altLists  map[*html.Node]bool // lists written with the other marker (see altMarker)
 	pre       int                 // inside <pre>
@@ -179,6 +216,9 @@ type listState struct {
 func (c *converter) write(s string) {
 	if c.afterList && strings.Trim(s, "> \t\n") != "" {
 		c.afterList = false
+	}
+	if len(s) > c.max-c.b.Len() {
+		panic(tooLong{})
 	}
 	c.b.WriteString(s)
 	if strings.HasSuffix(s, "\n") {

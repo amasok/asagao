@@ -199,7 +199,9 @@ func init() {
 			keys:   named((*Model).handleWaitingKey),
 			screen: (*Model).renderWaiting,
 			hints:  (*Model).waitingFooter, few: true,
-			loses: loseByState,
+			confirm: (*Model).webKeysQuestion,
+			fits:    func(*Model, windowRect) bool { return true }, // (a line of the screen, not a window)
+			loses:   loseByState,
 		},
 		{
 			what:   layerStatuses,

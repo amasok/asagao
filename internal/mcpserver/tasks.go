@@ -17,7 +17,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/richtext"
 )
 
 // --- read tools ---
@@ -480,7 +479,8 @@ func (s *Server) getDeskTask(ctx context.Context, in GetTaskInput) (*mcp.CallToo
 // as Markdown (only: the task's notes, html_notes and stories are not written, Issue #239).
 func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.TaskDetail) {
 	out.Task = &TaskOutput{TaskDetail: d}
-	out.DescriptionMarkdown = editableMarkdown(d.HTMLNotes, d.Notes)
+	md := newMarkdowns()
+	out.DescriptionMarkdown = md.text("description_markdown", d.HTMLNotes, d.Notes)
 	if v, err := s.query().PullsOfTask(ctx, d.GID); err == nil {
 		for _, p := range v.Pulls {
 			out.PullRequests = append(out.PullRequests, p.PullSummary)
@@ -493,7 +493,7 @@ func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.
 		if st.Type != "comment" {
 			continue
 		}
-		c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: editableMarkdown(st.HTMLText, st.Text), Pending: st.Pending,
+		c := CommentOutput{GID: st.GID, CreatedAt: st.CreatedAt, Markdown: md.text("comment "+st.GID, st.HTMLText, st.Text), Pending: st.Pending,
 			Reactions: st.Reactions}
 		if st.CreatedBy != nil {
 			c.Author = st.CreatedBy.Name
@@ -501,14 +501,7 @@ func (s *Server) fillTask(ctx context.Context, out *GetTaskOutput, d *readmodel.
 		}
 		out.Comments = append(out.Comments, c)
 	}
-}
-
-// editableMarkdown renders rich text (or plain text) as Markdown that update_task accepts back.
-func editableMarkdown(htmlText, plain string) string {
-	if htmlText != "" {
-		return richtext.ToEditableMarkdown(htmlText)
-	}
-	return richtext.PlainToEditableMarkdown(plain)
+	out.Note = md.note(s.Lang, out.Note)
 }
 
 // --- write tools ---
