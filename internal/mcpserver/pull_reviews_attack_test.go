@@ -59,7 +59,7 @@ func TestMCPPullTextsAreClean(t *testing.T) {
 			ghmodel.Details{Threads: []ghmodel.Thread{{Path: hostileText, Line: 1, Comments: []ghmodel.Comment{{Author: hostileText, Body: hostileText, CreatedAt: testNow}}}},
 				Reviews: []ghmodel.ReviewBody{{Author: hostileText, State: "approved", Body: hostileText}}}
 	})
-	cs := connect(t, &Server{App: wire.UseCases(st)}) // no remote: offline
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)}) // no remote: offline
 	for _, tc := range []struct {
 		tool string
 		args map[string]any
@@ -116,8 +116,8 @@ func TestMCPPullTextsAreClean(t *testing.T) {
 func TestMCPReviewsOfflineGivesCacheAndNote(t *testing.T) {
 	st := reviewsSeed(t)
 	for name, srv := range map[string]*Server{
-		"cannot connect": {App: wire.UseCases(st), Remote: withGitHub(&ghProvider{err: errors.New("dial tcp: offline")})},
-		"token refused":  {App: wire.UseCases(st), Remote: app.NewRemote(app.RemoteConfig{GitHub: func(context.Context) (app.Provider, error) { return nil, errors.New("no token") }})},
+		"cannot connect": {app: wire.AgentUseCases(st), Remote: withGitHub(&ghProvider{err: errors.New("dial tcp: offline")})},
+		"token refused":  {app: wire.AgentUseCases(st), Remote: app.NewRemote(app.RemoteConfig{GitHub: func(context.Context) (app.Provider, error) { return nil, errors.New("no token") }})},
 	} {
 		cs := connect(t, srv)
 		var out PullReviewsOutput
@@ -145,7 +145,7 @@ func TestMCPReviewsOutputWithinBound(t *testing.T) {
 		}
 		return ghmodel.Pull{ID: fmt.Sprintf("PR_%d", 10+i), Repo: "amasok/asagao", Number: 10 + i, State: "open", UpdatedAt: testNow}, ghmodel.Details{Threads: th, Reviews: rs}
 	})
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	res := call(t, cs, "get_pull_request_reviews", map[string]any{"task": prTask, "include_resolved": true}, nil)
 	if msg := toolError(res); msg != "" {
 		t.Fatal(msg)

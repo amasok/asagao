@@ -225,11 +225,10 @@ func TestAttackStoppedWhileCommentAnswerIsLost(t *testing.T) {
 	e := newMidsend(t)
 	e.approve()
 	e.during(midComment, true, 500, e.stop)
-	// (design-state.md 2.3, 3: pending in an approval that is held. Nothing sends it, but it
-	// is to stay awaiting approval.)
-	e.wantComment("answered 500", "pending", true, 1)
+	// (design-state.md 2.3, 3: awaiting approval as the rest of it, marked all the same)
+	e.wantComment("answered 500", "awaiting_approval", true, 1)
 	e.pushAll()
-	e.wantComment("pushed while held", "pending", true, 1)
+	e.wantComment("pushed while held", "awaiting_approval", true, 1)
 	e.approve()
 	e.pushAll()
 	e.finished(1)
@@ -242,7 +241,7 @@ func TestAttackStoppedAndApprovedWhileCommentAnswerIsLost(t *testing.T) {
 	e.during(midComment, true, 500, func() {
 		e.stop()
 		e.approve()
-		e.wantComment("approved again", "pending", false, 1)
+		e.wantComment("approved again", "pending", true, 1)
 	})
 	e.pushAll()
 	e.finished(1)
@@ -252,7 +251,7 @@ func TestAttackStoppedAndApprovedWhileCommentAnswerIsLost(t *testing.T) {
 }
 
 // 4: the process ends after the approval was stopped and before Asana answered. The store
-// it leaves says nothing of the comment on its way.
+// it leaves says that the comment may be on its way.
 func TestAttackStoppedWhileCommentIsSentAndProcessEnds(t *testing.T) {
 	e := newMidsend(t)
 	e.approve()
@@ -262,12 +261,11 @@ func TestAttackStoppedWhileCommentIsSentAndProcessEnds(t *testing.T) {
 		e.exec("VACUUM INTO ?", left) // the store as a process that ends now leaves it
 	})
 	e.restart(left)
-	// (design-state.md 2.3, 4: it is not marked to be verified, and so posted twice once
-	// approved again. It is to be marked, and posted once.)
-	e.wantComment("left", "awaiting_approval", false, 1)
+	// (design-state.md 2.3, 4: marked to be verified as the approval was stopped)
+	e.wantComment("left", "awaiting_approval", true, 1)
 	e.approve()
 	e.pushAll()
-	e.finished(2)
+	e.finished(1)
 }
 
 // restart goes on with the store at path, as another process.
@@ -303,9 +301,11 @@ func TestAttackStoppedWhileCommentIsLookedFor(t *testing.T) {
 	long := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) // long enough to trust that it is not there
 	e.exec("UPDATE outbox SET sent_at = ?, last_sent_at = ? WHERE kind = 'add_comment'", long, long)
 	e.during(midLook, false, 0, e.stop)
-	// (design-state.md 2.3, 9: it is sent, though the approval was stopped. It is to be left
-	// awaiting approval, unsent.)
-	e.wantComment("not found", "sent", false, 1)
+	// (design-state.md 2.3, 9: the approval was stopped, so it is not sent, and is still to
+	// be verified)
+	e.wantComment("not found", "awaiting_approval", true, 0)
+	e.pushAll()
+	e.wantComment("pushed while held", "awaiting_approval", true, 0)
 	if s, _ := e.state(); s != approval.StateHeld {
 		t.Fatalf("the approval is %s", s)
 	}

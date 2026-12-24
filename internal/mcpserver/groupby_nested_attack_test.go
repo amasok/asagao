@@ -11,7 +11,7 @@ import (
 // Attack tests for Issue #241 stage 1 (MCP).
 
 func TestListTasksGroupByNestedRedactSpellings(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	for _, by := range []string{" Assignee,section", "section, ASSIGNEE ", "作業ステータス,\tassignee"} {
 		if msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "新居", "group_by": by, "redact": true}, nil)); !strings.Contains(msg, "group_by assignee") {
 			t.Errorf("%q with redact: %q", by, msg)
@@ -21,7 +21,7 @@ func TestListTasksGroupByNestedRedactSpellings(t *testing.T) {
 
 // limit counts tasks: parents' counts add up to the limit.
 func TestListTasksGroupByNestedLimit(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	var out nestedOut
 	res := call(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "assignee,section", "limit": 2}, &out)
 	if msg := toolError(res); msg != "" {
@@ -48,7 +48,7 @@ func TestListTasksGroupByNestedLimit(t *testing.T) {
 
 // One level's reply has no "groups" key in its groups and keeps "tasks".
 func TestListTasksGroupByOneLevelUnchanged(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	var out TasksOutput
 	mustCall(t, cs, "list_tasks", map[string]any{"project": "新居", "completion": "all", "group_by": "assignee"}, &out)
 	b, _ := json.Marshal(out)
@@ -60,7 +60,7 @@ func TestListTasksGroupByOneLevelUnchanged(t *testing.T) {
 
 // Empty and odd group_by values: an error that names group_by, not a panic or a 1-level fallback.
 func TestListTasksGroupByNestedOdd(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedGroupBy(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedGroupBy(t))})
 	for _, by := range []string{",", " , ", "assignee,,section", "assignee,section,", "assignee;section"} {
 		if msg := toolError(call(t, cs, "list_tasks", map[string]any{"project": "新居", "group_by": by}, nil)); !strings.Contains(msg, "group_by") {
 			t.Errorf("%q: %q", by, msg)

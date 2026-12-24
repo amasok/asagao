@@ -22,10 +22,26 @@ func insertRawOp(t *testing.T, s *Store, kind Kind, gid, payload, base string) i
 	return id
 }
 
+// insertSendingOp is insertRawOp of an entry being sent: what part of an entry is withdrawn
+// from (Withdraw*, once the other place refused that part).
+func insertSendingOp(t *testing.T, s *Store, kind Kind, gid, payload, base string) int64 {
+	t.Helper()
+	id := insertRawOp(t, s, kind, gid, payload, base)
+	beginSend(t, s, id)
+	return id
+}
+
+func beginSend(t *testing.T, s *Store, id int64) {
+	t.Helper()
+	if ok, err := s.BeginSend(context.Background(), id, testNow); err != nil || !ok {
+		t.Fatalf("begin to send %d: %v, %v", id, ok, err)
+	}
+}
+
 func TestAttackWithdrawStartOnKeepsFutureKeys(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
-	id := insertRawOp(t, s, OpUpdateTask, "t1", `{"name":"x","start_on":"2026-12-01","from_future":{"a":[1]}}`, `{"start_on":"2026-11-01"}`)
+	id := insertSendingOp(t, s, OpUpdateTask, "t1", `{"name":"x","start_on":"2026-12-01","from_future":{"a":[1]}}`, `{"start_on":"2026-11-01"}`)
 	rest, d, err := s.WithdrawStartOn(ctx, id, "plan", testNow)
 	must(t, err)
 	if rest == nil {
@@ -40,7 +56,7 @@ func TestAttackWithdrawStartOnKeepsFutureKeys(t *testing.T) {
 func TestAttackWithdrawStartOnCreateAndOnlyFutureKey(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
-	id := insertRawOp(t, s, OpCreateTask, "local:1", `{"workspace":"w1","name":"n","start_on":"","from_future":1}`, `{}`)
+	id := insertSendingOp(t, s, OpCreateTask, "local:1", `{"workspace":"w1","name":"n","start_on":"","from_future":1}`, `{}`)
 	rest, d, err := s.WithdrawStartOn(ctx, id, "plan", testNow)
 	must(t, err)
 	if rest == nil || d.Payload["start_on"] != "" {
@@ -48,7 +64,7 @@ func TestAttackWithdrawStartOnCreateAndOnlyFutureKey(t *testing.T) {
 	}
 	wantStored(t, s, OpCreateTask, `{"workspace":"w1","name":"n","from_future":1}`)
 	// update with only start_on and a future key: kept (the future key is not ours to drop)
-	id2 := insertRawOp(t, s, OpUpdateTask, "t2", `{"start_on":"2026-12-01","from_future":1}`, `{}`)
+	id2 := insertSendingOp(t, s, OpUpdateTask, "t2", `{"start_on":"2026-12-01","from_future":1}`, `{}`)
 	rest, _, err = s.WithdrawStartOn(ctx, id2, "plan", testNow)
 	must(t, err)
 	if rest == nil {
@@ -59,7 +75,7 @@ func TestAttackWithdrawStartOnCreateAndOnlyFutureKey(t *testing.T) {
 func TestAttackWithdrawStartOnMistypedValue(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
-	id := insertRawOp(t, s, OpUpdateTask, "t1", `{"name":"x","start_on":5}`, `{}`)
+	id := insertSendingOp(t, s, OpUpdateTask, "t1", `{"name":"x","start_on":5}`, `{}`)
 	_, _, err := s.WithdrawStartOn(ctx, id, "plan", testNow)
 	must(t, err)
 	// the value was not readable: it must not be sent as it is, nor lost silently
@@ -72,7 +88,7 @@ func TestAttackWithdrawStartOnMistypedValue(t *testing.T) {
 func TestAttackWithdrawCustomTypeKeepsFutureKeys(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
-	id := insertRawOp(t, s, OpUpdateTask, "t1",
+	id := insertSendingOp(t, s, OpUpdateTask, "t1",
 		`{"name":"x","custom_type":"ct1","custom_type_status_option":"o1","resource_subtype":"custom","from_future":[1]}`,
 		`{"custom_type":"","resource_subtype":"default_task"}`)
 	rest, d, err := s.WithdrawCustomType(ctx, id, "no", false, testNow)
@@ -94,7 +110,7 @@ func TestAttackWithdrawCustomTypeKeepsFutureKeys(t *testing.T) {
 func TestAttackWithdrawCustomTypeNotCustomSubtype(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
-	id := insertRawOp(t, s, OpUpdateTask, "t1", `{"name":"x","custom_type":"ct1","resource_subtype":"milestone"}`, `{}`)
+	id := insertSendingOp(t, s, OpUpdateTask, "t1", `{"name":"x","custom_type":"ct1","resource_subtype":"milestone"}`, `{}`)
 	_, d, err := s.WithdrawCustomType(ctx, id, "no", false, testNow)
 	must(t, err)
 	wantStored(t, s, OpUpdateTask, `{"name":"x","resource_subtype":"milestone"}`)

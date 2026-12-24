@@ -94,6 +94,19 @@ func moveRandom(n int) string {
 	return strings.Repeat("a", gid.GitHubNewLen-2) + string(rune('a'+n/10%10)) + string(rune('a'+n%10))
 }
 
+// readAs is entry id as a sender read it: as it is now, but asking value when it is given
+// (it was changed since). Of one that is gone, only the id.
+func readAs(ctx context.Context, s *Store, id int64, value any) Op {
+	op, err := s.GetOp(ctx, id)
+	if err != nil {
+		return Op{ID: id}
+	}
+	if value != nil {
+		op.Payload["value"] = value
+	}
+	return *op
+}
+
 // ok is a call that says nothing but its error.
 func ok(err error) (bool, error) { return true, err }
 
@@ -114,6 +127,9 @@ var moveCases = []moveCase{
 	{name: "ReleaseOp", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.ReleaseOp(push(), r.id))
 	}},
+	{name: "CancelSend", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.CancelSend(push(), r.id, formatTime(testNow)))
+	}},
 	{name: "MarkOpVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpVerify(push(), r.id, "note"))
 	}},
@@ -121,13 +137,16 @@ var moveCases = []moveCase{
 		return ok(s.HoldOp(push(), r.id, "note"))
 	}},
 	{name: "ClearVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return ok(s.ClearVerify(push(), r.id))
+		return s.ClearVerify(push(), r.id)
 	}},
 	{name: "MarkOpConflict", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpConflict(push(), r.id, map[string]any{"name": "server"}))
 	}},
 	{name: "MarkOpFailed", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpFailed(push(), r.id, errors.New("refused")))
+	}},
+	{name: "MarkOpFailedVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.MarkOpFailedVerify(push(), r.id, errors.New("refused")))
 	}},
 	{name: "RecoverInterruptedOps, safe to send again", all: true, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		_, _, err := s.RecoverInterruptedOps(push())
@@ -226,13 +245,13 @@ var moveCases = []moveCase{
 	}},
 
 	{name: "BeginGitHubSend", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.BeginGitHubSend(push(), r.id, "O_a", testNow)
+		return s.BeginGitHubSend(push(), readAs(ctx, s, r.id, nil), testNow)
 	}},
 	{name: "BeginGitHubSend, another value", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.BeginGitHubSend(push(), r.id, "O_b", testNow)
+		return s.BeginGitHubSend(push(), readAs(ctx, s, r.id, "O_b"), testNow)
 	}},
 	{name: "BeginGitHubCreate", kind: outbox.KindGitHubCreateIssue, payload: moveIssue, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.BeginGitHubCreate(push(), r.id, testNow, testNow)
+		return s.BeginGitHubCreate(push(), readAs(ctx, s, r.id, nil), testNow, testNow)
 	}},
 	{name: "ReleaseGitHubOp", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.ReleaseGitHubOp(push(), r.id))
@@ -255,7 +274,7 @@ var moveCases = []moveCase{
 		return ok(err)
 	}},
 	{name: "SettleGitHubField", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
-		return s.SettleGitHubField(push(), r.id, "O_a", testNow)
+		return s.SettleGitHubField(push(), readAs(ctx, s, r.id, nil), testNow)
 	}},
 	{name: "CompleteGitHubField", kind: outbox.KindGitHubSetField, payload: moveField, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.CompleteGitHubField(push(), r.id, testNow))
@@ -272,6 +291,18 @@ var moveCases = []moveCase{
 	}},
 	{name: "FailApproval", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.FailApproval(push(), r.approval, "why"))
+	}},
+	{name: "HoldApproval, a create", kind: OpAddComment, payload: moveComment, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.HoldApproval(push(), r.approval, "why"))
+	}},
+	{name: "HoldApproval, GitHub's create", kind: outbox.KindGitHubCreateIssue, payload: moveIssue, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.HoldApproval(push(), r.approval, "why"))
+	}},
+	{name: "ApproveApproval, a create", kind: OpAddComment, payload: moveComment, apv: approval.StateHeld, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		req := approveReq(r.approval)
+		req.Fingerprint, _ = s.ApprovalFingerprint(ctx, r.approval, nil)
+		changed, err := s.ApproveApproval(moveUser(), req)
+		return !changed, err
 	}},
 	{name: "SettleApprovals", all: true, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		_, err := s.SettleApprovals(push(), testNow)
@@ -433,6 +464,8 @@ func moveError(err error) string {
 		return "!sending"
 	case errors.Is(err, ErrNotFound):
 		return "!not found"
+	case errors.Is(err, errOpState):
+		return "!state"
 	case errors.Is(err, ErrApprovalFold), errors.As(err, &used):
 		return "!the approval's"
 	case errors.Is(err, ErrApprovalNotReady):

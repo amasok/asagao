@@ -56,7 +56,7 @@ func strs(v any) []string {
 func TestMCPTextIsEnglish(t *testing.T) {
 	ctx := context.Background()
 	for _, readOnly := range []bool{false, true} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: readOnly, ContextDir: t.TempDir()})
+		cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: readOnly, ContextDir: t.TempDir()})
 		checkEnglish(t, "instructions", cs.InitializeResult().Instructions)
 
 		tools, err := cs.ListTools(ctx, nil)

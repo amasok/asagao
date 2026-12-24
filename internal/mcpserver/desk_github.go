@@ -278,7 +278,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 	} else if s.PullOnly {
 		note = append(note, tNoteQueuedPullOnly.In(s.Lang))
 	} else {
-		note = append(note, app.GitHubPushNote(s.Lang, rep, s.App.GitHubViaGH()))
+		note = append(note, app.GitHubPushNote(s.Lang, rep, s.app.GitHubViaGH()))
 	}
 	if len(out.Kept) > 0 {
 		note = append(note, tNoteKeptLocal.F(s.Lang, len(out.Kept)))

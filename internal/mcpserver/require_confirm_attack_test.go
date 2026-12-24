@@ -46,7 +46,7 @@ func TestAttackRequiredFieldsWithEveryOtherArgument(t *testing.T) {
 		"add_dependents": []string{"t2"}, "remove_dependents": []string{"t2"},
 	}
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 	before := take(t, st, "t1")
 	for shape, fields := range fieldShapes {
 		wantAlone := func(args map[string]any) {
@@ -90,7 +90,7 @@ func TestAttackRequiredFieldsWithEveryOtherArgument(t *testing.T) {
 // set of arguments, used twice) writes nothing and does not fall back to the unguarded write.
 func TestAttackRequiredTokenMixups(t *testing.T) {
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 	before := take(t, st, "t1")
 	set := map[string]any{"優先度": "高"}
 	var cTok, fTok WriteOutput
@@ -142,7 +142,7 @@ func TestAttackRequiredTokenMixups(t *testing.T) {
 // something else).
 func TestAttackRequiredGidShapes(t *testing.T) {
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 	before := take(t, st, "t1")
 	shapes := []string{
 		"t1", " t1", "t1 ", "t1\n", "\tt1", "T1", "t1\x00", "t1/../t1", "local:t1", "local:", "desk", "desk ", " desk:x", "DESK:x",
@@ -178,7 +178,7 @@ func TestAttackRequiredGidShapes(t *testing.T) {
 // not covered, not refused, and nothing is queued for Asana. The Asana task is untouched.
 func TestAttackRequiredLocalOnlyPlacedFieldsAreNotCovered(t *testing.T) {
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true, BackupDir: filepath.Join(t.TempDir(), "backups")})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true, BackupDir: filepath.Join(t.TempDir(), "backups")})
 	var w WriteOutput
 	mustCall(t, cs, "create_task", map[string]any{"name": "棚", "local_only": true, "project": "p1", "section": "手続き"}, &w)
 	g := w.TaskGID
@@ -200,7 +200,7 @@ func TestAttackRequiredLocalOnlyPlacedFieldsAreNotCovered(t *testing.T) {
 // changed to "not required" lets the next write through, to "required" refuses it.
 func TestAttackRequiredConcurrentRefusals(t *testing.T) {
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 	before := take(t, st, "t1")
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -245,7 +245,7 @@ func TestAttackRequiredSettingFollowsTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	args := map[string]any{"gid": "t1", "text": "x"}
 	for i, c := range []struct {
 		toml    string
@@ -368,7 +368,7 @@ func TestAttackHookAllowedNeverWrites(t *testing.T) {
 			var cs *mcp.ClientSession
 			fresh := func() {
 				st = requiredStore(t)
-				cs = connect(t, &Server{App: wire.UseCases(st), RequireConfirm: required, BackupDir: filepath.Join(t.TempDir(), "backups")})
+				cs = connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: required, BackupDir: filepath.Join(t.TempDir(), "backups")})
 			}
 			fresh()
 			for _, ex := range extras {

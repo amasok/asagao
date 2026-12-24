@@ -34,7 +34,7 @@ func taskChangesStore(t *testing.T) *Server {
 			t.Fatal(err)
 		}
 	}
-	return &Server{App: wire.UseCases(st), ReadOnly: true}
+	return &Server{app: wire.AgentUseCases(st), ReadOnly: true}
 }
 
 // 10: the read-only server has list_task_changes, and it returns what `task changes

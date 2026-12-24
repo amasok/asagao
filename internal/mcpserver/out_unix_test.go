@@ -24,7 +24,7 @@ func outServer(t *testing.T) (*Server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{App: wire.UseCases(seedTree(t)), OutDir: d}, d.Path()
+	return &Server{app: wire.AgentUseCases(seedTree(t)), OutDir: d}, d.Path()
 }
 
 func TestListTasksOut(t *testing.T) {
@@ -66,7 +66,7 @@ func TestListTasksOut(t *testing.T) {
 }
 
 func TestOutRefused(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedTree(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedTree(t))})
 	if msg := toolError(call(t, cs, "list_tasks", map[string]any{"out": "a.json"}, nil)); !strings.Contains(msg, "--out-dir") {
 		t.Errorf("without --out-dir: %q", msg)
 	}

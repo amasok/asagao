@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/amasok/asagao/internal/audit"
@@ -29,11 +30,13 @@ import (
 //     approval, and the user's change of an entry of an approval (approval.UsedError).
 //   - foldScope keeps the lookups that fold a write into a queued entry, or cancel one,
 //     to the entries of the same approval (Queue) or to those of none (the user's).
-//   - the push's own rewrites (audit.Internal), the approvals' own (approval.Managing)
-//     and a context that says no writer (the store's tests) are let through as before.
-//   - an agent's write whose context carries no decision is refused
-//     (approval.ErrUndecided): an entry point that forgot to decide never gets a write
-//     sent unseen.
+//   - the push's own rewrites (audit.Internal) and the approvals' own (approval.Managing)
+//     are let through as before. They are the only writes that name no writer (archtest
+//     says who may mark a context so).
+//   - a write whose context names no writer is refused (approval.ErrNoWriter, Issue #385),
+//     and so is one whose writer is not the user's and carries no decision
+//     (approval.ErrUndecided): an entry point that forgot to say who writes, or to decide,
+//     never gets a write sent unseen.
 //
 // At the end of each transaction of a Queue context, finishQueueTx writes the approval's
 // summary and fingerprint again; the entry point seals it (SealApproval) when its call ends.
@@ -53,19 +56,20 @@ const SealAfter = approval.SealAfter
 type approvalMode int
 
 const (
-	modeFree  approvalMode = iota // the push's, the approvals' own, or no writer: as before
+	modeFree  approvalMode = iota // the push's, the approvals' own (or unnamedWrites): as before
 	modeQueue                     // a call whose writes wait for approval
 	modeUser                      // a writer whose writes are not held: the user's (TUI, the CLI with approval off)
 )
 
-// agentWriter reports whether by is a writer whose entry point decides for each call
-// (approval.Decision): MCP's and the CLI's.
-func agentWriter(by string) bool {
-	return by == desk.ByCLI || by == desk.ByCLIAgent || by == desk.ByMCP || strings.HasPrefix(by, desk.ByMCP+":")
-}
+// unnamedWrites lets a write that names no writer through as the push's (modeFree), as the
+// tests that fill a store with context.Background() need. It is only ever true in a test
+// binary; writer_test.go turns it off to see what asagao itself does.
+var unnamedWrites = testing.Testing()
 
-// approvalModeOf is the mode of ctx, and its decision when it is modeQueue. An agent's
-// context without a decision is approval.ErrUndecided.
+// approvalModeOf is the mode of ctx, and its decision when it is modeQueue. Only the
+// user's writes at the TUI need no decision: every other writer's entry point decides for
+// each call (MCP's, the CLI's), and without one it is approval.ErrUndecided. No writer at
+// all is approval.ErrNoWriter.
 func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error) {
 	if err := webWrite(ctx); err != nil {
 		return modeUser, approval.Decision{}, err
@@ -81,10 +85,13 @@ func approvalModeOf(ctx context.Context) (approvalMode, approval.Decision, error
 		return modeQueue, d, approval.ErrUndecided
 	}
 	w, ok := audit.WhoFrom(ctx)
-	if !ok {
-		return modeFree, approval.Decision{}, nil
+	if !ok || w.By == "" {
+		if unnamedWrites {
+			return modeFree, approval.Decision{}, nil
+		}
+		return modeUser, approval.Decision{}, approval.ErrNoWriter
 	}
-	if _, decided := approval.DecisionFrom(ctx); !decided && agentWriter(w.By) {
+	if _, decided := approval.DecisionFrom(ctx); !decided && w.By != desk.ByTUI {
 		return modeUser, approval.Decision{}, approval.ErrUndecided
 	}
 	return modeUser, approval.Decision{}, nil
@@ -189,7 +196,7 @@ func guardApproval(mode approvalMode, d approval.Decision, aid string) error {
 
 // foldScope is the condition (on the outbox's columns, without AND) that keeps a lookup
 // for an entry to fold a write into, or to cancel, to those the write of ctx may change:
-// its approval's (Queue), none's (the user's), any (the push's, no writer). It is always
+// its approval's (Queue), none's (the user's), any (the push's). It is always
 // a condition, "1" for any.
 func foldScope(ctx context.Context) (string, []any) {
 	mode, d, err := approvalModeOf(ctx)

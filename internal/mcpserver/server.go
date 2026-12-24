@@ -37,9 +37,11 @@ var pullOnlyToolNote = i18n.New(
 
 // Server holds the dependencies of the MCP tools.
 type Server struct {
-	// App is the use cases over the local cache (internal/wire builds them): the tools
-	// read and write through them, never the store itself.
-	App *app.UseCases
+	// app is the use cases over the local cache (SetUseCases): the tools read through them,
+	// and write through what they give for a call (usecases: written as the client that
+	// calls, with the confirm token asked for), never the store itself. It is not exported,
+	// nor does it give the UseCases it is made of: nothing writes around the guards (#385).
+	app *app.AgentUseCases
 	// Remote is how the tools reach Asana: it connects when a tool first needs it, and
 	// gives the attachments downloaded before while offline. nil: offline only.
 	Remote *app.Remote
@@ -159,6 +161,10 @@ type Server struct {
 	Lang i18n.Lang
 }
 
+// SetUseCases gives the server the use cases over the local cache (internal/wire builds
+// them), before New. It keeps them as an agent's entry point does (app.AgentUseCases).
+func (s *Server) SetUseCases(u *app.UseCases) { s.app = u.ForAgents() }
+
 // sendsNothing reports whether the server never sends (--read-only or --pull-only).
 func (s *Server) sendsNothing() bool { return s.ReadOnly || s.PullOnly }
 
@@ -183,7 +189,7 @@ func (s *Server) asana(ctx context.Context) (app.AsanaOnline, error) {
 }
 
 // query reads the local cache.
-func (s *Server) query() app.Query { return s.App.Query() }
+func (s *Server) query() app.Query { return s.app.Query() }
 
 func (s *Server) listUsers(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, UsersOutput, error) {
 	users, err := s.query().ListUsers(ctx)
@@ -398,7 +404,7 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 	if action != app.Retry && action != app.KeepLocal {
 		return giveBack, nil
 	}
-	op, err := s.App.Outbox().Store.GetOp(ctx, id)
+	op, err := s.usecases(ctx).Outbox().Store.GetOp(ctx, id)
 	if err != nil {
 		return giveBack, err
 	}
@@ -427,7 +433,7 @@ func (s *Server) takeGitHubResend(ctx context.Context, id int64, action app.Reso
 func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in ResolveOutboxInput) (*mcp.CallToolResult, WriteOutput, error) {
 	action, giveBack := app.ResolveAction(in.Action), func() {}
 	// With the approvals required, Resolve refuses it, before these checks.
-	r, err := s.App.Outbox().Resolve(ctx, in.ID, action, func() error {
+	r, err := s.usecases(ctx).Outbox().Resolve(ctx, in.ID, action, func() error {
 		_, err := app.ParseResolveAction(in.Action)
 		return err
 	}, func() error {

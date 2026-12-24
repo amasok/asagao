@@ -233,14 +233,32 @@ func (w *auditedPushStore) RecordStartOnIgnored(ctx context.Context, taskGID, st
 	return w.PushStore.RecordStartOnIgnored(ctx, taskGID, start, reason, now)
 }
 
+// moving writes the result line of entry id, read now, when ev moves it. When it does not
+// (sent already: what followed the record of it failed), the store leaves the entry as it
+// is, and the record does not say otherwise (Issue #387).
+func (w *auditedPushStore) moving(ctx context.Context, id int64, ev outbox.Event, result string, reason *audit.Reason) {
+	log, op := w.read(ctx, id)
+	if op == nil {
+		return
+	}
+	if _, moves := outbox.Next(ev, op.State); moves {
+		w.write(ctx, log, op, result, reason, nil)
+	}
+}
+
 func (w *auditedPushStore) MarkOpConflict(ctx context.Context, id int64, server map[string]any) error {
-	w.line(ctx, id, audit.ResultConflict, nil)
+	w.moving(ctx, id, outbox.EventDiffer, audit.ResultConflict, nil)
 	return w.PushStore.MarkOpConflict(ctx, id, server)
 }
 
 func (w *auditedPushStore) MarkOpFailed(ctx context.Context, id int64, cause error) error {
-	w.line(ctx, id, audit.ResultFailed, audit.ReasonOf(failCode(ctx, cause), cause))
+	w.moving(ctx, id, outbox.EventRefuse, audit.ResultFailed, audit.ReasonOf(failCode(ctx, cause), cause))
 	return w.PushStore.MarkOpFailed(ctx, id, cause)
+}
+
+func (w *auditedPushStore) MarkOpFailedVerify(ctx context.Context, id int64, cause error) error {
+	w.moving(ctx, id, outbox.EventRefuse, audit.ResultFailed, audit.ReasonOf(failCode(ctx, cause), cause))
+	return w.PushStore.MarkOpFailedVerify(ctx, id, cause)
 }
 
 func (w *auditedPushStore) DiscardGoneOp(ctx context.Context, id int64, reason string, now time.Time) ([]readmodel.Discard, error) {

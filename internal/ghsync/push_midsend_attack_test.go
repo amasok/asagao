@@ -125,9 +125,8 @@ func TestAttackSiblingOfARefusedProject(t *testing.T) {
 	if n := e.setsOf(itemN(10)); n != 0 {
 		t.Fatalf("the entry of the refused project was sent %d times", n)
 	}
-	// (design-state.md 2.3, 13: the other project's entry is sent, though the approval was
-	// stopped before the request. It is to be left awaiting approval, unsent.)
-	if n, rows := e.setsOf(other), e.rows(t, apvX); n != 1 || rows["gh:"+other] != "sent" || rows["gh:"+itemN(10)] != "awaiting_approval" {
+	// (design-state.md 2.3, 13: the approval was stopped before the request)
+	if n, rows := e.setsOf(other), e.rows(t, apvX); n != 0 || rows["gh:"+other] != "awaiting_approval" || rows["gh:"+itemN(10)] != "awaiting_approval" {
 		t.Fatalf("the other project's entry was sent %d times; entries %v", n, rows)
 	}
 }
@@ -192,9 +191,8 @@ func TestAttackStoppedWhileFieldIsSent(t *testing.T) {
 			if client.mid != nil {
 				t.Fatal("nothing was sent")
 			}
-			// (design-state.md 2.3, 3: pending in an approval that is held. It is to stay
-			// awaiting approval, to be verified.)
-			if rows := e.rows(t, apvX); rows["gh:"+item0] != "pending verify" {
+			// (design-state.md 2.3, 3: awaiting approval as the rest of it, marked all the same)
+			if rows := e.rows(t, apvX); rows["gh:"+item0] != "awaiting_approval verify" {
 				t.Fatalf("entries %v", rows)
 			}
 			before := e.setsOf(item0)

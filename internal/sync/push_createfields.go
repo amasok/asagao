@@ -19,8 +19,8 @@ import (
 // Asana made nothing on a 4xx, so sending the rest again repeats nothing.
 
 // fieldsWithdrawn says that the custom fields of a create entry cannot be sent, and why:
-// they are taken out and the rest sent again (handleOutcome), or, for an approval's entry,
-// the approval is held (isApprovalStop). It does not wrap Asana's answer: the 402 is not the
+// they are taken out and the rest sent again, or, for an approval's entry, the approval is
+// held (withdrawal). It does not wrap Asana's answer: the 402 is not the
 // start date's (send records no plan.StartOn for it).
 type fieldsWithdrawn struct {
 	fields []readmodel.RefusedField
@@ -98,13 +98,18 @@ func refusalText(e *model.Error) string {
 	return strings.Join(parts, "\n")
 }
 
-// withdrawCreateFields handles fieldsWithdrawn: the fields are taken out of the create
-// (each reported in res.Discarded) and the rest is sent again right away.
-func (s *Pusher) withdrawCreateFields(ctx context.Context, op outbox.Op, w *fieldsWithdrawn, res *PushResult) (again bool, err error) {
-	rest, ds, err := s.Store.WithdrawCreateFields(ctx, op.ID, w.gids(), w.reason, s.clock())
+// approvalReason: (a 402 was recorded already, by createFieldsRefused)
+func (e *fieldsWithdrawn) approvalReason() string {
+	return kept(tApvCreateFields, e.names(), e.answer)
+}
+
+// withdraw takes the fields out of the create (each reported in res.Discarded); the rest
+// is sent again right away.
+func (e *fieldsWithdrawn) withdraw(ctx context.Context, p *entryPass, op outbox.Op) (again bool, err error) {
+	rest, ds, err := p.s.Store.WithdrawCreateFields(ctx, op.ID, e.gids(), e.reason, p.s.clock())
 	if err != nil {
 		return false, err
 	}
-	res.Discarded = append(res.Discarded, ds...)
+	p.res.Discarded = append(p.res.Discarded, ds...)
 	return rest != nil, nil
 }

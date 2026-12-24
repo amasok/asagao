@@ -20,40 +20,42 @@
 
 ## 2a. 移り変わりの表と Asana の行 (design-state.md 2 章)
 
-- [ ] 2a.1 `domain/outbox/moves.go` (新規): `Event`・`Next` と、全部のマスのテスト
-- [ ] 2a.2 `store/outbox_move.go` (新規): `opCols`・`moveOpTx`
-- [ ] 2a.3 `store/outbox_send.go`: `BeginSend`・`ReleaseNotSent`・`ReleaseOp`・`MarkOpVerify`・`ClearVerify`・`recoverInterrupted`・`CompleteCreate`。`store/outbox.go`: `MarkOpConflict`・`MarkOpFailed`・`retryOpTx`・`keepLocalTx`。`store/approvals_send.go`: `finishSentTx`
-- [ ] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate`、`store/gh_send.go` `GitHubCreateMade` が使う (`GitHubCreateMade` も 2a で直す。残すと、Issue ができたことを記録できない)。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
-- [ ] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
-- [ ] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
-- [ ] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
+- [x] 2a.1 `domain/outbox/moves.go` (新規): `Event`・`Next` と、全部のマスのテスト
+- [x] 2a.2 `store/outbox_move.go` (新規): `opCols`・`moveOpTx`
+- [x] 2a.3 `store/outbox_send.go`: `BeginSend`・`ReleaseNotSent`・`ReleaseOp`・`MarkOpVerify`・`ClearVerify`・`recoverInterrupted`・`CompleteCreate`。`store/outbox.go`: `MarkOpConflict`・`MarkOpFailed`・`retryOpTx`・`keepLocalTx`。`store/approvals_send.go`: `finishSentTx`
+- [x] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate`、`store/gh_send.go` `GitHubCreateMade` が使う (`GitHubCreateMade` も 2a で直す。残すと、Issue ができたことを記録できない)。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
+- [x] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
+- [x] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
+- [x] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
 
 ## 2b. GitHub の行と承認 (design-state.md 2 章)
 
-- [ ] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`。`store/gh_outbox.go`: `queueGitHubFieldTx`
-- [ ] 2b.2 `domain/approval/moves.go`・`store/approvals_move.go` (新規): 承認の表と `moveApprovalTx`
-- [ ] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
-- [ ] 2b.4 `ghsync/push.go` `sendBatch`: 断られたプロジェクトの行を先に全部失敗にし、そのあと残りを `BeginGitHubSend` する (design-state.md 2.3 の 13)
-- [ ] 2b.5 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
+- [x] 2b.1 `store/gh_push.go`: `BeginGitHubSend`・`ReleaseGitHubOp`・`MarkGitHubOpVerify`・`MarkGitHubOpConflict`・`MarkGitHubOpFailed`。`store/gh_send.go`: `BeginGitHubCreate`。`store/gh_outbox.go`: `queueGitHubFieldTx`
+- [x] 2b.2 `domain/approval/moves.go`・`store/approvals_move.go` (新規): 承認の表と `moveApprovalTx`
+- [x] 2b.3 `store/approvals_send.go`: `ApproveApproval`・`stopApprovalTx` (sending だった行の印)・`DiscardApproval`・`SettleApprovals`。`store/approvals_batch.go` `abandonApprovalTx`、`store/parent_moves.go` `withdrawDelete`
+- [x] 2b.4 `ghsync/push.go` `sendBatch`: 断られたプロジェクトの行を先に全部失敗にし、そのあと残りを `BeginGitHubSend` する (design-state.md 2.3 の 13)
+- [x] 2b.5 `archtest` の許可リストを空にし、`UPDATE approvals` の `state =` も止める。2a.7 と同じ確かめ
+- [x] 2b.6 `sync/push.go` `handleError`: 5xx が上限 (`maxSendAttempts`) まで続いて failed にする作成・コメントに `verify` を付ける (design-state.md 2.3 の 14)。承認し直すと二重になることは、再現テスト (`app/approvals_giveup_attack_test.go`) で確かめた。付けるのは承認の行だけ
 
 ## 3. push の 1 件 (design-push.md)
 
-- [ ] 3.1 テスト: `sync/push_outcomes_test.go` (1 件の送信の総当たり)
-- [ ] 3.2 `sync/reconcile.go` か `push_entry.go` に `lookKind`・`lookResult`・`lookOf` とその表のテスト
-- [ ] 3.3 `sync/push_entry.go` (新規): `entryPass` と `entry`・`begin`・`look`・`send`。`push.go` の `pushOps`・`batch.go` の `pushBatch`・`push_only.go` の `onlyPass.send` を合わせる
-- [ ] 3.4 `withdrawal`: 5 つの型、`handleOutcome`、`approval_send.go` の `isApprovalStop`
-- [ ] 3.5 `begin` の読み直し (design-push.md 2.1 の 8)、`store` の `CancelSend` とテスト
+- [x] 3.1 テスト: `sync/push_outcomes_test.go` (1 件の送信の総当たり)
+- [x] 3.2 `sync/reconcile.go` か `push_entry.go` に `lookKind`・`lookResult`・`lookOf` とその表のテスト
+- [x] 3.3 `sync/push_entry.go` (新規): `entryPass` と `entry`・`begin`・`look`・`send`。`push.go` の `pushOps`・`batch.go` の `pushBatch`・`push_only.go` の `onlyPass.send` を合わせる
+- [x] 3.4 `withdrawal`: 5 つの型、`handleOutcome`、`approval_send.go` の `isApprovalStop`
+- [x] 3.5 `begin` の読み直し (design-push.md 2.1 の 8)、`store` の `CancelSend` とテスト
+- [x] 3.6 `sync/audit.go` `auditedPushStore`: `MarkOpFailed`・`MarkOpConflict` で行が動かなかったとき (もう `sent` など) は、記録に失敗・競合を書かない
 
 ## 4a. 承認の編集: 関係 (design-edit.md 2 章)
 
-- [ ] 4a.1 テスト: 直せる全部の種類で、編集して戻すと元どおり
-- [ ] 4a.2 `store/entry_editors.go` (新規): `entryEditor`・`registerEditor`・決まった形の `refresh`・当て直しの表 (`approvals_send.go` の `undoApprovalOpsTx` と `reapplyTaskTx` が使う)
-- [ ] 4a.3 `store/tags.go` から `applyTagTx` を取り出す。`tags.go`・`relations.go`・`dependencies.go` に 8 種類の登録。`approvals_edit_fields.go` の関係の枝を消す
+- [x] 4a.1 テスト: 直せる全部の種類で、編集して戻すと元どおり
+- [x] 4a.2 `store/entry_editors.go` (新規): `entryEditor`・`registerEditor`・決まった形の `refresh`・当て直しの表 (`approvals_send.go` の `undoApprovalOpsTx` と `reapplyTaskTx` が使う)
+- [x] 4a.3 `store/tags.go` から `applyTagTx` を取り出す。`tags.go`・`relations.go`・`dependencies.go` に 8 種類の登録。`approvals_edit_fields.go` の関係の枝を消す
 
 ## 4b. 承認の編集: タスクの欄・フィールド・移動・親・文
 
-- [ ] 4b.1 `customfields.go`・`order.go`・`taskops.go`・`outbox_local.go`・`comment_edits.go` に登録
-- [ ] 4b.2 `approvals_edit_fields.go` の `applyEntryTx`・`refreshEntryTx`・`checkEntryTx` の `switch` を消す
+- [x] 4b.1 `customfields.go`・`order.go`・`taskops.go`・`outbox_local.go`・`comment_edits.go` に登録
+- [x] 4b.2 `approvals_edit_fields.go` の `applyEntryTx`・`refreshEntryTx`・`checkEntryTx` の `switch` を消す
 
 ## 4c. 承認の編集: プロジェクトなどと GitHub、domain の一覧
 

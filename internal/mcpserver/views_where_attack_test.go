@@ -41,7 +41,7 @@ func TestViewWhereLocalDoesNotFetchAsana(t *testing.T) {
 	})
 	requests := srv.Paths
 	path := filepath.Join(t.TempDir(), "views.toml")
-	s := &Server{App: wire.UseCases(st), Views: config.ViewFile{Path: path},
+	s := &Server{app: wire.AgentUseCases(st), Views: config.ViewFile{Path: path},
 		BackupDir: filepath.Join(filepath.Dir(path), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())

@@ -37,7 +37,7 @@ func seedPull(t *testing.T) *store.Store {
 func TestLinkPullRequestTools(t *testing.T) {
 	ctx := context.Background()
 	st := seedPull(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var out PullLinkOutput
 	res := call(t, cs, "link_pull_request", map[string]any{"task": prTask, "pull_request": "https://github.com/amasok/asagao/pull/1"}, &out)
 	if msg := toolError(res); msg != "" {
@@ -79,7 +79,7 @@ func TestLinkPullRequestTools(t *testing.T) {
 // count too.
 func TestLinkPullRequestCallsPerHour(t *testing.T) {
 	st := seedPull(t)
-	s := &Server{App: wire.UseCases(st)}
+	s := &Server{app: wire.AgentUseCases(st)}
 	cs := connect(t, s)
 	now := testNow
 	s.Now = func() time.Time { return now }

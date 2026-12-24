@@ -183,13 +183,17 @@ func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]
 	if err != nil {
 		return err
 	}
-	_, err = s.exec(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ?", string(b), id)
-	return err
+	return s.moveOp(ctx, id, outbox.EventDiffer, opCols{conflict: new(string(b))})
 }
 
 func (s *Store) MarkOpFailed(ctx context.Context, id int64, cause error) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ?", cause.Error(), id)
-	return err
+	return s.moveOp(ctx, id, outbox.EventRefuse, opCols{lastError: new(cause.Error())})
+}
+
+// MarkOpFailedVerify is MarkOpFailed for an entry the push gave up on that may have reached
+// Asana all the same: sent again once its approval is approved again, it is checked first.
+func (s *Store) MarkOpFailedVerify(ctx context.Context, id int64, cause error) error {
+	return s.moveOp(ctx, id, outbox.EventRefuse, opCols{verify: new(true), lastError: new(cause.Error())})
 }
 
 // ResolveKeepLocal accepts the server's current values as the new base, so the local
@@ -295,11 +299,8 @@ func retryOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 	// A fresh start: no check in Asana first, and the attempts count from zero again.
 	// But a GitHub create (or comment) sent before is looked for by its marker first, always
 	// (Issue #106, design 7 章): GitHub may have made it.
-	verify := 0
-	if op.Place == outbox.PlaceGitHub && isGitHubMarked(op.Kind) && (op.SentAt != "" || op.Verify) {
-		verify = 1
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', last_error = '', verify = ?, attempts = 0 WHERE id = ?", verify, op.ID); err != nil {
+	verify := op.Place == outbox.PlaceGitHub && isGitHubMarked(op.Kind) && (op.SentAt != "" || op.Verify)
+	if err := mustMoveOpTx(ctx, tx, op.ID, outbox.EventRequeue, opCols{verify: &verify, attempts: new(0), lastError: new("")}); err != nil {
 		return err
 	}
 	op.Attempts = 0
@@ -505,7 +506,22 @@ var ErrNotAsanaInOutbox = outbox.ErrNotAsanaInOutbox
 // rewritten through here, so it refuses one that names a gid that is not Asana's (its
 // task_gid, or a gid key of its payload: outbox.ForeignRefs) with ErrNotAsanaInOutbox,
 // whatever code built it.
+//
+// An entry already in the outbox changes its state only as one queued again does
+// (outbox.EventRequeue): another change is errOpState, with nothing written. A write that
+// changes it for another reason says so with saveOpAs.
 func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
+	return saveOpMoved(ctx, tx, op, outbox.EventRequeue, false)
+}
+
+// saveOpAs is saveOp of an entry in the outbox that ev moves to op.State: errOpState when ev
+// does not happen in the state it is in.
+func saveOpAs(ctx context.Context, tx *sql.Tx, op *Op, ev outbox.Event) error {
+	return saveOpMoved(ctx, tx, op, ev, true)
+}
+
+// saveOpMoved is saveOp and saveOpAs (always: see moveSavedTx).
+func saveOpMoved(ctx context.Context, tx *sql.Tx, op *Op, ev outbox.Event, always bool) error {
 	if err := outbox.CheckPlace(*op); err != nil {
 		return err
 	}
@@ -564,6 +580,9 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 		return err
 	}
 	if op.ID == 0 {
+		if op.State != OpPending && op.State != outbox.StateAwaitingApproval {
+			return fmt.Errorf("a new outbox entry %q: %w", op.State, errOpState)
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO outbox(kind, task_gid, payload, base, base_modified_at, state, conflict, created_at, place,
 			approval_id, approval_seq)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, op.Kind, op.TaskGID, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.CreatedAt,
@@ -577,8 +596,11 @@ func saveOp(ctx context.Context, tx *sql.Tx, op *Op) error {
 		line.finish(tx, op)
 		return bumpAsanaRevUnlessInternal(ctx, tx)
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE outbox SET payload = ?, base = ?, base_modified_at = ?, state = ?, conflict = ?, last_error = ?
-		WHERE id = ?`, string(payload), string(base), op.BaseModifiedAt, op.State, string(conflict), op.LastError, op.ID); err != nil {
+	if err := moveSavedTx(ctx, tx, op, ev, always); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE outbox SET payload = ?, base = ?, base_modified_at = ?, conflict = ?, last_error = ?
+		WHERE id = ?`, string(payload), string(base), op.BaseModifiedAt, string(conflict), op.LastError, op.ID); err != nil {
 		return err
 	}
 	line.finish(tx, op)

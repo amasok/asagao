@@ -18,7 +18,7 @@ func TestAttackMCPMilestoneStartRefused(t *testing.T) {
 		Assignee: &asana.Ref{GID: "me"}, Workspace: &asana.Ref{GID: "w1"}}}); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	for _, args := range []map[string]any{
 		{"gid": "m1", "start_on": "2026-12-01"},
 		{"gid": "m1", "start_on": "2026-12-01", "name": "x"},

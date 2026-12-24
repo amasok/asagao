@@ -165,7 +165,7 @@ type CreateStatusInput struct {
 }
 
 func (s *Server) createStatus(ctx context.Context, _ *mcp.CallToolRequest, in CreateStatusInput) (*mcp.CallToolResult, WriteOutput, error) {
-	statuses := s.App.Status(s.Now)
+	statuses := s.usecases(ctx).Status(s.Now)
 	if _, err := statuses.Create(ctx, app.StatusInput{Project: in.Project, Status: in.Status, Title: in.Title, Text: in.Text}); err != nil {
 		return nil, WriteOutput{}, err
 	}

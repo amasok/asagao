@@ -13,7 +13,7 @@ type Comments struct {
 	Clock Clock
 	// Desk takes the comments of local-only (desk:) tasks.
 	Desk *Desk
-	// required says whether a confirm token is required (Guarded; nil: never).
+	// required says whether a confirm token is required (UseCases.confirm; nil: never).
 	required func() (bool, error)
 	// footer reads [write] agent_comment_footer (Ports.AgentFooter; nil: none).
 	footer func() (string, error)

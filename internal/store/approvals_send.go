@@ -236,14 +236,16 @@ func (s *Store) ApproveApproval(ctx context.Context, r ApproveRequest) (changed 
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE outbox SET base = ?, approved = ?, signature = ?, state = ?, conflict = '{}',
-				last_error = '', attempts = 0 WHERE id = ?`, string(base), copyJSON, sig, OpPending, op.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE outbox SET base = ?, approved = ?, signature = ? WHERE id = ?",
+				string(base), copyJSON, sig, op.ID); err != nil {
+				return err
+			}
+			if err := moveApprovalOpTx(ctx, tx, op.ID, outbox.EventApprove, opCols{lastError: new(""), attempts: new(0)}); err != nil {
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE approvals SET state = ?, fingerprint = ?, approved_by = ?, approved_at = ?, reason = '',
-			finished_at = '' WHERE id = ?`, approval.StateSending, fp, string(r.By), formatApprovedAt(at), r.ID)
-		return err
+		return mustMoveApprovalTx(ctx, tx, r.ID, approval.EventApprove, approvalCols{fingerprint: &fp, approvedBy: new(string(r.By)),
+			approvedAt: new(formatApprovedAt(at)), reason: new(""), finishedAt: new("")})
 	})
 	return changed, err
 }
@@ -268,7 +270,7 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if err != nil {
 			return err
 		}
-		if state == approval.StateDone || state == approval.StateDiscarded || state == approval.StateAbandoned {
+		if _, ok := approval.Next(approval.EventDiscard, state); !ok {
 			return ErrApprovalCannotDiscard
 		}
 		if state == approval.StateSending && !pushHeld {
@@ -297,8 +299,7 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 		if err := undoApprovalOpsTx(ctx, tx, ops); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
-			approval.StateDiscarded, formatTime(now), id); err != nil {
+		if err := mustMoveApprovalTx(ctx, tx, id, approval.EventDiscard, approvalCols{finishedAt: new(formatTime(now))}); err != nil {
 			return err
 		}
 		return logApprovalTx(ctx, tx, note, desk.ActionApprovalRejected, desk.ByTUI, now)
@@ -337,49 +338,11 @@ func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		return err
 	}
 	for _, gid := range tasks {
-		if err := reapplyUpdates(ctx, tx, gid); err != nil {
+		if err := reapplyDiscardedTx(ctx, tx, gid); err != nil {
 			return err
-		}
-		if err := reapplyTagOps(ctx, tx, gid); err != nil {
-			return err
-		}
-		// the user's entries of the same task left (a custom field, a comment's edit, a
-		// relation) are applied again: the user's value stays shown (design-tui.md 6 章)
-		for _, reapply := range []func(context.Context, *sql.Tx, string) error{
-			reapplyCustomFieldOps, reapplyStoryOps, reapplyRelationOps, reapplyDependencyOps, reapplyGitHubFieldOps,
-		} {
-			if err := reapply(ctx, tx, gid); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
-}
-
-// stopApprovalTx puts the entries of approval id not sent back awaiting approval and
-// gives it state with reason (held, failed), when it is in one of from.
-func stopApprovalTx(ctx context.Context, tx *sql.Tx, id string, state approval.State, reason string, from ...approval.State) error {
-	var cur approval.State
-	err := tx.QueryRowContext(ctx, "SELECT state FROM approvals WHERE id = ?", id).Scan(&cur)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil || !slices.Contains(from, cur) {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = ?, conflict = '{}' WHERE approval_id = ? AND "+stateSQL("state", outbox.Undelivered),
-		outbox.StateAwaitingApproval, id); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, reason = ? WHERE id = ?", state, reason, id); err != nil {
-		return err
-	}
-	// its row, only now that its state changed (Issue #292, design 10 章); the reason stays out
-	action := desk.ActionApprovalFailed
-	if state == approval.StateHeld {
-		action = desk.ActionApprovalHeld
-	}
-	return noteApprovalTx(ctx, tx, id, action, desk.BySystem, time.Time{})
 }
 
 // HoldApproval stops approval id with reason (a check before sending did not pass, or
@@ -387,7 +350,7 @@ func stopApprovalTx(ctx context.Context, tx *sql.Tx, id string, state approval.S
 // user to approve it again or discard it.
 func (s *Store) HoldApproval(ctx context.Context, id, reason string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		return stopApprovalTx(ctx, tx, id, approval.StateHeld, reason, approval.StateAwaiting, approval.StateSending)
+		return stopApprovalTx(ctx, tx, id, approval.EventHold, reason)
 	})
 }
 
@@ -395,18 +358,18 @@ func (s *Store) HoldApproval(ctx context.Context, id, reason string) error {
 // entries not sent wait again, for the user to approve it again or discard it.
 func (s *Store) FailApproval(ctx context.Context, id, reason string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		return stopApprovalTx(ctx, tx, id, approval.StateFailed, reason, approval.StateSending)
+		return stopApprovalTx(ctx, tx, id, approval.EventFail, reason)
 	})
 }
 
 // finishSentTx is the end of entry id once Asana has it: removed, but kept as sent when
-// it is an approval's (until the approval is done, SettleApprovals).
+// it is an approval's (until the approval is done, SettleApprovals). Whatever state it is
+// in: the other place has it, even when its approval was stopped meanwhile.
 func finishSentTx(ctx context.Context, tx *sql.Tx, id int64) error {
-	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = ?, verify = 0 WHERE id = ? AND approval_id <> ''",
-		outbox.StateSent, id); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ? AND approval_id = ''", id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ? AND approval_id = ''", id)
+	_, err := moveOpTx(ctx, tx, id, outbox.EventArrive, opCols{verify: new(false)}) // (one left is an approval's)
 	return err
 }
 
@@ -565,9 +528,9 @@ func (s *Store) SettleApprovals(ctx context.Context, now time.Time) (done []stri
 			}
 			switch {
 			case n < a.count:
-				err = stopApprovalTx(ctx, tx, a.id, approval.StateFailed, TApprovalGone.In(i18n.Default()), approval.StateSending)
+				err = stopApprovalTx(ctx, tx, a.id, approval.EventFail, TApprovalGone.In(i18n.Default()))
 			case failed != "":
-				err = stopApprovalTx(ctx, tx, a.id, approval.StateFailed, failed, approval.StateSending)
+				err = stopApprovalTx(ctx, tx, a.id, approval.EventFail, failed)
 			case sent == a.count:
 				var ops []Op
 				if ops, err = opsWhere(ctx, tx, nil, "approval_id = ? AND state = ?", a.id, outbox.StateSent); err != nil {
@@ -582,8 +545,7 @@ func (s *Store) SettleApprovals(ctx context.Context, now time.Time) (done []stri
 					return err
 				}
 				if _, err = tx.ExecContext(ctx, "DELETE FROM outbox WHERE approval_id = ? AND state = ?", a.id, outbox.StateSent); err == nil {
-					_, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, finished_at = ? WHERE id = ?",
-						approval.StateDone, formatTime(now), a.id)
+					err = mustMoveApprovalTx(ctx, tx, a.id, approval.EventFinish, approvalCols{finishedAt: new(formatTime(now))})
 				}
 				if err == nil {
 					err = logApprovalTx(ctx, tx, note, desk.ActionApprovalSent, approvalRowBy(note.approvedBy), now)

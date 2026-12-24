@@ -9,6 +9,55 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
+func init() {
+	registerEditor(entryEditor{
+		keys:    keyOf("project:", "project"), // (as a project's membership)
+		check:   checkMoveEntry,
+		base:    baseMoveEntry,
+		refresh: refreshByUndo,
+		apply:   reapplyMove,
+	}, OpMoveTask)
+}
+
+// checkMoveEntry is the check of a move's entries: the project (one the task is in), the
+// section of it, and the task it goes next to.
+func checkMoveEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	v := outbox.FieldStr(*c.next, k)
+	switch k {
+	case "project":
+		if _, err := checkProjectTx(ctx, tx, c.ws, v); err != nil {
+			return err
+		}
+		return checkMemberTx(ctx, tx, c.op, v)
+	case "section":
+		name, err := checkSectionTx(ctx, tx, c.a, outbox.FieldStr(*c.next, "project"), v)
+		if err != nil {
+			return err
+		}
+		if v != "" {
+			c.names["section_name"] = name
+		}
+	case "insert_before", "insert_after":
+		return checkAnchorTx(ctx, tx, c, v)
+	}
+	return nil
+}
+
+// baseMoveEntry is the base of a move changed to be in another project: where the task is
+// in that one.
+func baseMoveEntry(ctx context.Context, tx *sql.Tx, op Op, next *Op) error {
+	project := outbox.FieldStr(*next, "project")
+	if project == outbox.FieldStr(op, "project") {
+		return nil
+	}
+	base, err := moveBaseTx(ctx, tx, op.TaskGID, project)
+	if err != nil {
+		return err
+	}
+	next.Base = base
+	return nil
+}
+
 // The order of tasks as Asana has it (#51).
 //
 // task_memberships.position is a task's place in its section, tasks.subtask_position its

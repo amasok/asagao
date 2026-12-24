@@ -37,7 +37,7 @@ func requiredStore(t *testing.T) *store.Store {
 // --require-confirm the server says so in its instructions and descriptions.
 func TestRequireConfirmRefusesWithoutToken(t *testing.T) {
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 	before := take(t, st, "t1")
 	for _, c := range []struct {
 		tool string
@@ -89,7 +89,7 @@ func TestRequireConfirmBatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			st := requiredStore(t)
-			cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+			cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 			before := take(t, st, "t1")
 			batch := map[string]any{"writes": []any{w}}
 			wantError(t, cs, "write_batch", batch, "dry_run")
@@ -129,7 +129,7 @@ func TestRequireConfirmWords(t *testing.T) {
 		}
 		return cs.InitializeResult().Instructions, out
 	}
-	ins, d := descs(&Server{App: wire.UseCases(seed(t)), RequireConfirm: true})
+	ins, d := descs(&Server{app: wire.AgentUseCases(seed(t)), RequireConfirm: true})
 	if !strings.HasPrefix(ins, instructions) || !strings.Contains(ins, "requires a confirm token") ||
 		!strings.Contains(ins, "not a proof that the user saw or approved them") {
 		t.Errorf("instructions:\n%s", ins)
@@ -144,11 +144,11 @@ func TestRequireConfirmWords(t *testing.T) {
 	if strings.Contains(d["create_task"], "requires a confirm token") {
 		t.Error("create_task says it")
 	}
-	ins, d = descs(&Server{App: wire.UseCases(seed(t))})
+	ins, d = descs(&Server{app: wire.AgentUseCases(seed(t))})
 	if ins != instructions || strings.Contains(d["add_comment"], "requires a confirm token") {
 		t.Errorf("not required, but said: %s", d["add_comment"])
 	}
-	ins, _ = descs(&Server{App: wire.UseCases(seed(t)), RequireConfirm: true, ReadOnly: true})
+	ins, _ = descs(&Server{app: wire.AgentUseCases(seed(t)), RequireConfirm: true, ReadOnly: true})
 	if ins != instructions {
 		t.Error("a read-only server says it")
 	}
@@ -170,7 +170,7 @@ func TestRequireConfirmSetting(t *testing.T) {
 	}
 	write("[write]\nrequire_confirm = true\n")
 	st := requiredStore(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	args := map[string]any{"gid": "t1", "text": "x"}
 	wantError(t, cs, "add_comment", args, "confirm is required")
 	write("[write\nrequire_confirm = false\n") // broken
@@ -183,7 +183,7 @@ func TestRequireConfirmSetting(t *testing.T) {
 	write("[write]\nrequire_confirm = false\n")
 	var w WriteOutput
 	mustCall(t, cs, "add_comment", args, &w)
-	flagged := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: true})
+	flagged := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: true})
 	wantError(t, flagged, "add_comment", args, "confirm is required")
 }
 
@@ -192,7 +192,7 @@ func TestRequireConfirmSetting(t *testing.T) {
 func TestHookAllowedDryRunsWriteNothing(t *testing.T) {
 	for _, required := range []bool{false, true} {
 		st := requiredStore(t)
-		cs := connect(t, &Server{App: wire.UseCases(st), RequireConfirm: required})
+		cs := connect(t, &Server{app: wire.AgentUseCases(st), RequireConfirm: required})
 		var lt WriteOutput
 		mustCall(t, cs, "create_task", map[string]any{"name": "手元", "local_only": true}, &lt)
 		deskTask := func() string {

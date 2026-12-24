@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -49,30 +50,44 @@ func requireConfirm(required func() (bool, error)) error {
 	return nil
 }
 
-// Guarded is r refusing, while required says so, a change of an Asana task's custom fields
-// without a confirm token (also through its FieldOptions). Only the CLI and MCP make it, on
-// the real store (not a dry run's copy).
-func (r *Relations) Guarded(required func() (bool, error)) *Relations {
-	g := *r
-	g.required = required
-	return &g
+// confirmMode is when the use cases of a UseCases refuse a write without a confirm token.
+// Forgotten, it is the settings' (Issue #385): only ForTUI and ForDryRun take the guard off
+// (archtest says who may call them).
+type confirmMode int
+
+const (
+	confirmBySettings confirmMode = iota // while [write] require_confirm says so (Ports.RequireConfirm)
+	confirmAlways                        // whatever the settings say (`asagao mcp --require-confirm`)
+	confirmNever                         // the TUI's, and a dry run's copy's
+)
+
+// confirmRequired is what the use cases u gives ask whether a token is required (nil: never).
+func (u *UseCases) confirmRequired() func() (bool, error) {
+	switch u.confirm {
+	case confirmNever:
+		return nil
+	case confirmAlways:
+		return func() (bool, error) { return true, nil }
+	}
+	return u.ports.RequireConfirm
 }
 
-// Guarded is c refusing, while required says so, a comment on Asana written without a
-// confirm token. Only the CLI and MCP make it, on the real store.
-func (c *Comments) Guarded(required func() (bool, error)) *Comments {
-	g := *c
-	g.required = required
-	return &g
+func (u *UseCases) withConfirm(m confirmMode) *UseCases {
+	c := *u
+	c.confirm = m
+	return &c
 }
 
-// Guarded is b asking for its token while required says so, not only while [write]
-// require_confirm does (`asagao mcp --require-confirm`).
-func (b *Batch) Guarded(required func() (bool, error)) *Batch {
-	g := *b
-	g.Required = required
-	return &g
+// ForTUI is u for the person at the TUI: the local-only data is written as desk.ByTUI
+// (WithDesk), and no confirm token is ever required. Only the TUI takes it (archtest).
+func (u *UseCases) ForTUI(backupDir string) *UseCases {
+	return u.WithDesk(desk.ByTUI, backupDir).withConfirm(confirmNever)
 }
+
+// ForDryRun is u over the copy of the store a dry run of the CLI writes to, to show what
+// would change: no confirm token is required there. Never give it the real store
+// (archtest: only the CLI's dry run takes it).
+func (u *UseCases) ForDryRun() *UseCases { return u.withConfirm(confirmNever) }
 
 // Required reports whether a write without a token is refused now (ErrConfirmRequired,
 // for an entry point to refuse before it writes anything else), nil when it is not.

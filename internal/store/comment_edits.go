@@ -47,6 +47,37 @@ func init() {
 		return dropChangesOf(ctx, tx, gid, OpDeleteAttachment)
 	})
 	registerUndo(OpDeleteAttachment, undoAttachmentDelete)
+
+	e := entryEditor{
+		// (none: keys are compared by the task, where another comment's text is no change of
+		// this one's. Taking out and putting back compare the text, editKeys; a change of the
+		// text in an approval does not yet)
+		keys:  func(Op) []string { return nil },
+		check: func(context.Context, *sql.Tx, *entryCheck, string) error { return nil },
+		// (applyEditTx shows it, once its base is saved)
+		refresh: func(context.Context, *sql.Tx, editedApproval, Op, *Op, []string) error { return nil },
+	}
+	e.apply = applyCommentEntry
+	registerEditor(e, OpAddComment)
+	e.apply = func(ctx context.Context, tx *sql.Tx, op Op) error { return applyStoryOp(ctx, tx, op.TaskGID, op) }
+	registerEditor(e, OpUpdateStory)
+}
+
+// applyCommentEntry shows the comment of add_comment entry op again: the user's.
+func applyCommentEntry(ctx context.Context, tx *sql.Tx, op Op) error {
+	p, _ := outbox.BestEffortPayload[outbox.AddComment](op)
+	if p.StoryGID == "" {
+		return nil
+	}
+	me := ""
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID), &me); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO stories
+		(gid, task_gid, type, resource_subtype, text, created_by_gid, created_by_name, created_at, html_text)
+		VALUES(?, ?, 'comment', 'comment_added', ?, ?, COALESCE((SELECT name FROM users WHERE gid = ?), ''), ?, ?)`,
+		p.StoryGID, op.TaskGID, p.Text, me, me, op.CreatedAt, p.HTMLText)
+	return err
 }
 
 // Editing and deleting the user's comments, and deleting attachments (#34). As every other
@@ -365,25 +396,29 @@ func reapplyStoryOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
 		return err
 	}
 	for _, op := range ops {
-		ref := refOf(op)
-		if ref == "" {
-			continue
-		}
-		gid, err := resolveResult(ctx, tx, resultPrefixStory, ref)
-		if err != nil {
-			return err
-		}
-		if op.Kind == OpDeleteStory {
-			_, err = tx.ExecContext(ctx, "DELETE FROM stories WHERE task_gid = ? AND gid = ?", taskGID, gid)
-		} else {
-			p, _ := outbox.BestEffortPayload[outbox.UpdateStory](op)
-			err = updateReadFields(ctx, tx, "stories", op, map[string]any{"text": p.Text, "html_text": p.HTMLText}, taskGID, gid)
-		}
-		if err != nil {
+		if err := applyStoryOp(ctx, tx, taskGID, op); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// applyStoryOp applies entry op, an edit or a delete of a comment, to the stories of a task.
+func applyStoryOp(ctx context.Context, tx *sql.Tx, taskGID string, op Op) error {
+	ref := refOf(op)
+	if ref == "" {
+		return nil
+	}
+	gid, err := resolveResult(ctx, tx, resultPrefixStory, ref)
+	if err != nil {
+		return err
+	}
+	if op.Kind == OpDeleteStory {
+		_, err = tx.ExecContext(ctx, "DELETE FROM stories WHERE task_gid = ? AND gid = ?", taskGID, gid)
+		return err
+	}
+	p, _ := outbox.BestEffortPayload[outbox.UpdateStory](op)
+	return updateReadFields(ctx, tx, "stories", op, map[string]any{"text": p.Text, "html_text": p.HTMLText}, taskGID, gid)
 }
 
 // updateReadFields sets the columns of the row (task_gid, gid) of table to the values of

@@ -82,7 +82,7 @@ type FieldOptions struct {
 	// Desk takes the local values of local-only tasks (Issue #151 段 3): no option is
 	// added for them (that is a change to Asana's field).
 	Desk *Desk
-	// required says whether a confirm token is required (Relations.Guarded; nil: never).
+	// required says whether a confirm token is required (UseCases.confirm; nil: never).
 	required func() (bool, error)
 }
 

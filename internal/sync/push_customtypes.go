@@ -41,7 +41,7 @@ func taskUpdateFields(op outbox.Op, p outbox.UpdateTask) map[string]any {
 // customTypeWithdrawn says that Asana did not take an entry's custom type: refused it
 // (4xx; a 402 is the plan's) or answered without applying it (applied: the rest of the
 // entry was applied). The custom type is taken out of the entry and the rest, if any, sent
-// again (handleOutcome, withdrawCustomType), so that it does not hold the rest up.
+// again (withdrawal), so that it does not hold the rest up.
 type customTypeWithdrawn struct {
 	reason  string
 	applied bool
@@ -107,18 +107,20 @@ func customTypeApplied(op outbox.Op, p outbox.UpdateTask, t *model.Task) error {
 	return nil
 }
 
-// withdrawCustomType handles a custom type Asana did not take without making the user
+func (e *customTypeWithdrawn) approvalReason() string { return kept(tApvPartly, e.Error()) }
+
+// withdraw handles a custom type Asana did not take without making the user
 // decide: it is dropped (and reported in res.Discarded, with the reason), and the rest of
 // the entry, if Asana did not apply it, is sent again right away. Asana applied nothing
 // of a refused request, so sending the rest again repeats nothing.
-func (s *Pusher) withdrawCustomType(ctx context.Context, op outbox.Op, w *customTypeWithdrawn, res *PushResult) (again bool, err error) {
-	rest, d, err := s.Store.WithdrawCustomType(ctx, op.ID, w.reason, w.applied, s.clock())
+func (e *customTypeWithdrawn) withdraw(ctx context.Context, p *entryPass, op outbox.Op) (again bool, err error) {
+	rest, d, err := p.s.Store.WithdrawCustomType(ctx, op.ID, e.reason, e.applied, p.s.clock())
 	if err != nil {
 		return false, err
 	}
-	res.Discarded = append(res.Discarded, d)
-	if w.applied {
-		res.Sent++
+	p.res.Discarded = append(p.res.Discarded, d)
+	if e.applied {
+		p.res.Sent++
 	}
 	return rest != nil, nil
 }

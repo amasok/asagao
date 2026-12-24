@@ -167,7 +167,7 @@ func (s *Store) WithdrawCreateFields(ctx context.Context, id int64, fields []str
 			}
 		}
 		op.State = OpPending
-		if err := saveOp(ctx, tx, op); err != nil {
+		if err := saveOpAs(ctx, tx, op, outbox.EventShrink); err != nil {
 			return err
 		}
 		rest = op

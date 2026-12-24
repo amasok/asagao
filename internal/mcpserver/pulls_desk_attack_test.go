@@ -19,7 +19,7 @@ func TestAttackLinkPullRequestDeskTask(t *testing.T) {
 	ctx := context.Background()
 	st := seedPull(t)
 	g := newDeskTask(t, st, "ローカル")
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	args := map[string]any{"task": g, "pull_request": "amasok/asagao#1"}
 	var out PullLinkOutput
 	if msg := toolError(call(t, cs, "link_pull_request", args, &out)); msg != "" || out.Task != g || out.State != "active" || out.Actor != "mcp:test" {

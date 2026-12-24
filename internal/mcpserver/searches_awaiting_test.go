@@ -16,7 +16,7 @@ func TestRunSavedSearchMarksAwaitingReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := searchFile(t, readmodel.SavedSearch{Name: "住民票", Query: "住民票"})
-	cs := connect(t, &Server{App: wire.UseCases(st), Searches: f})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Searches: f})
 	var out RunSavedSearchOutput
 	mustCall(t, cs, "run_saved_search", map[string]any{"name": "住民票"}, &out)
 	if len(out.Tasks) != 1 || out.Tasks[0].GID != "1002" || !out.Tasks[0].AwaitingReply ||

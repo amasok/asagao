@@ -51,7 +51,7 @@ func newAttackRig(t *testing.T, requireFlag, requireConfirm bool) *attackRig {
 		api.BaseURL = fa.URL
 		return &sync.Syncer{API: api, Store: st, RichText: richtext.Converter{}}
 	}
-	srv := &Server{App: wire.UseCases(st), RequireApproval: requireFlag, RequireConfirm: requireConfirm,
+	srv := &Server{app: wire.AgentUseCases(st), RequireApproval: requireFlag, RequireConfirm: requireConfirm,
 		BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote:    remoteFor(func(context.Context) (*sync.Syncer, error) { return mk(), nil }, nil)}
 	return &attackRig{st: st, srv: srv, writes: &writes, syncer: mk}

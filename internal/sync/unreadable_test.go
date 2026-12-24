@@ -145,7 +145,8 @@ func TestUnreadableWhileSendingIsHeld(t *testing.T) {
 	}
 	var res PushResult
 	out, err := s.Pusher().send(ctx, *op)
-	if _, err := s.Pusher().handleOutcome(ctx, *op, out, err, false, &res, &dropState{res: &res}); err != nil {
+	pass := &entryPass{s: s.Pusher(), res: &res, drops: &dropState{res: &res}}
+	if _, err := pass.handleOutcome(ctx, *op, out, err, false); err != nil {
 		t.Fatal(err)
 	}
 	if res.Failed != 0 {

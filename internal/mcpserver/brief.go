@@ -22,8 +22,8 @@ func (s *Server) addBriefWriteTools(srv *mcp.Server) {
 			"reachable; a brief changed in Asana meanwhile becomes a conflict (sync_status.outbox, resolve_outbox)."}, s.updateBrief)
 }
 
-func (s *Server) briefs() *app.Briefs {
-	return s.App.Briefs(s.Now)
+func (s *Server) briefs(ctx context.Context) *app.Briefs {
+	return s.usecases(ctx).Briefs(s.Now)
 }
 
 // briefOutput is get_project's brief from the project's overview (Issue #314): its state
@@ -56,7 +56,7 @@ type UpdateBriefInput struct {
 }
 
 func (s *Server) updateBrief(ctx context.Context, _ *mcp.CallToolRequest, in UpdateBriefInput) (*mcp.CallToolResult, ProjectWriteOutput, error) {
-	briefs := s.briefs()
+	briefs := s.briefs(ctx)
 	if in.Delete {
 		if in.Title != nil || in.Markdown != nil {
 			return nil, ProjectWriteOutput{}, i18n.Errorf(tErrBriefDeleteWith)

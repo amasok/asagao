@@ -52,7 +52,7 @@ func viewsAttackServer(t *testing.T) (*Server, *store.Store, string) {
 	t.Helper()
 	st := seedViewsAttack(t)
 	path := filepath.Join(t.TempDir(), "views.toml")
-	return &Server{App: wire.UseCases(st), Views: config.ViewFile{Path: path},
+	return &Server{app: wire.AgentUseCases(st), Views: config.ViewFile{Path: path},
 		BackupDir: filepath.Join(filepath.Dir(path), "backups")}, st, path
 }
 
