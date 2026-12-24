@@ -114,7 +114,7 @@ func (m *Model) onAgents(msg agentsReadMsg) tea.Cmd {
 		w.needsOK = msg.needsOK
 		w.cursor = clamp(w.cursor, 0, len(m.askRows())-1)
 	}
-	if changed && (m.showing(overlayChatList) || m.showing(overlayHelp) && m.helpFrom == overlayChatList) {
+	if changed && m.stillOpen(overlayChatList) {
 		m.refreshChatList()
 	}
 	cmd := m.followRequest()
