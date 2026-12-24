@@ -109,13 +109,13 @@ tools = ["core", "view"]
 | `list_pull_request_links` | キャッシュにある PR とタスクの組を 1 回で全部（手で外した組も `removed: true` で）。`repos`（`owner/name`、100 個まで）で絞る。GitHub・Asana に問い合わせない。`--read-only` でも使える（[GitHub の PR](#github-の-pr)） |
 | `get_attachment` | 添付ファイル。画像は画像として返すので、AI が中身を見られる |
 | `list_projects` | プロジェクトとセクション（お気に入り → チームの順。`team` で絞る。タスクをまだ取っていないものは `unfetched: true`）。`tasks_synced_at` は、タスクが Asana と合っている時刻（無ければ分からない。[どこまで新しいかを知る](sync.md#どこまで新しいかを知る)）。ローカルのプロジェクトは Asana のあとに `local_only: true` と `open_tasks` 付きで、同期している GitHub の Project はその後に `github` 付きで出る |
-| `get_project` | プロジェクトの説明（マークダウン）・オーナー・期間・色・進み具合・ブリーフ（`brief`。`state` は `none`・`available`・`unavailable`・`empty`（まだ取っていない）、`pending` は未送信の変更。本文は `markdown` で、表などの ```` ```asana-html ```` の囲みは `update_project_brief` に渡すときそのまま残す）・セクション・メンバー・ステータス更新・カスタムフィールド（`include_available_fields` で追加できるワークスペースのフィールドも）。ローカルのプロジェクトなら、名前・セクション・件数。GitHub の Project なら `github`（owner・番号・URL・フィールド・Item の数） |
+| `get_project` | プロジェクトの説明（マークダウン）・オーナー・期間・色・進み具合・ブリーフ（`brief`。`state` は `none`・`available`・`unavailable`・`empty`（まだ取っていない）、`pending` は未送信の変更。本文は `markdown` で、表などの ```` ```asana-html ```` の囲みは `update_project_brief` に渡すときそのまま残す）・セクション・メンバー・ステータス更新・カスタムフィールド（`include_available_fields` で追加できるワークスペースのフィールドも）。長すぎる文は `get_task` と同じく空で返して `note` に書く。ローカルのプロジェクトなら、名前・セクション・件数。GitHub の Project なら `github`（owner・番号・URL・フィールド・Item の数） |
 | `list_my_sections` | マイタスクのセクション（今日・今週・あとで など）を順に。`move_task` の `my_tasks: true` で移すときに使う |
 | `list_tags` | タグとタスク数 |
 | `list_users` | ワークスペースのメンバー（担当者の指定に使う） |
 | `list_saved_searches` / `run_saved_search` | 保存した検索の一覧 / 名前を指定して実行（読み取りだけ。保存・削除は CLI から） |
 | `list_views` | プロジェクトの名前付きビュー（TUI のタブ、`views.toml`）の一覧。`project` で絞る（キャッシュに無い gid も可）。`views list --json` と同じ形（`project_name`、キャッシュに無いプロジェクトは `missing: true`、`number` はプロジェクトの中の番号、`columns` があれば出す。ローカルのプロジェクトのビューは `local: true`、消したものは `missing: true`、上げたものは `sent: true` も）。`list_tasks` に `project` と `view` を渡すと、そのビューの一覧を取れる（[名前付きビュー](features.md#プロジェクトの名前付きビュー)） |
-| `list_goals` / `get_goal` | ゴールの一覧（`period` で期間に絞る。期間の一覧も返す） / ゴールの説明（マークダウン）・進み具合・支えているもの。プランにないワークスペースでは出ない（まだ分からない初めての起動では、起動のときに Asana に聞いてから決める。聞けなければ出さない） |
+| `list_goals` / `get_goal` | ゴールの一覧（`period` で期間に絞る。期間の一覧も返す） / ゴールの説明（マークダウン。長すぎれば `get_task` と同じく空）・進み具合・支えているもの。プランにないワークスペースでは出ない（まだ分からない初めての起動では、起動のときに Asana に聞いてから決める。聞けなければ出さない） |
 | `list_portfolios` / `get_portfolio` | 自分のポートフォリオの一覧 / 中身（プロジェクトとポートフォリオ、最新のステータス）。プランにないワークスペースでは出ない（ゴールと同じく、初めての起動では Asana に聞いてから決める） |
 | `list_task_templates` / `list_project_templates` | タスクテンプレート / プロジェクトテンプレート（求められる日付・役割つき）の一覧。Asana から取る（オンラインのみ） |
 | `list_inbox` | 受信トレイ（Asana の通知）。取得できないときは理由と最近の更新を返す |

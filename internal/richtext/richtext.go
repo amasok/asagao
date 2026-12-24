@@ -53,7 +53,8 @@ func ToEditableMarkdownWith(s string, imageDest func(gid string) string) string 
 // ToEditableMarkdownMax is ToEditableMarkdown, stopped when it takes more than max bytes: a
 // quote's marks are written on each of its lines, so many lines in a deep quote make a text
 // hundreds of times as long (Issue #427). It then returns "" and false: never a part, which
-// would lose the rest when it is written back.
+// would lose the rest when it is written back. So it does for a text nested too deeply to be
+// read, which ToEditableMarkdown gives as the HTML it is.
 func ToEditableMarkdownMax(s string, max int) (md string, ok bool) {
 	return convertMax(s, true, nil, max)
 }
@@ -92,7 +93,10 @@ func convertWithin(s string, editable bool, imageDest func(string) string, max i
 	// line break right after <pre>, so one more is put there for it to drop (#65)
 	s = preStartBreak.ReplaceAllString(s, "$1\n$2")
 	doc, err := html.Parse(strings.NewReader(s))
-	if err != nil {
+	if err != nil { // (more elements in one another than html.Parse takes)
+		if max < math.MaxInt {
+			panic(tooLong{}) // HTML is not Markdown to write back: it would become text
+		}
 		return s
 	}
 	splitCodeLines(doc)

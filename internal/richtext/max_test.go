@@ -45,6 +45,12 @@ func TestToEditableMarkdownMax(t *testing.T) {
 	if md, ok := ToEditableMarkdownMax(deep, 1<<20); ok || md != "" {
 		t.Errorf("a deep quote of %d bytes: %d bytes, %v", len(deep), len(md), ok)
 	}
+	// nested too deeply to be read: not the HTML, which would be written back as text
+	for what, f := range map[string]func(string, int) (string, bool){"text": ToEditableMarkdownMax, "brief": BriefToEditableMarkdownMax} {
+		if md, ok := f(deepQuote(600, 1), 1<<20); ok || md != "" {
+			t.Errorf("%s in 600 quotes: %.40q, %v", what, md, ok)
+		}
+	}
 	if md, ok := ToEditableMarkdownMax("", 0); !ok || md != "" {
 		t.Errorf("empty: %q, %v", md, ok)
 	}
