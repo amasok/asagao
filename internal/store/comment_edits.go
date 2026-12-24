@@ -49,7 +49,9 @@ func init() {
 	registerUndo(OpDeleteAttachment, undoAttachmentDelete)
 
 	e := entryEditor{
-		// (none: a comment's text is compared by the comment, stackedLaterTx, not by the task)
+		// (none: keys are compared by the task, where another comment's text is no change of
+		// this one's. Taking out and putting back compare the text, editKeys; a change of the
+		// text in an approval does not yet)
 		keys:  func(Op) []string { return nil },
 		check: func(context.Context, *sql.Tx, *entryCheck, string) error { return nil },
 		// (applyEditTx shows it, once its base is saved)
