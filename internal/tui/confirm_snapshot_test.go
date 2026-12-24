@@ -133,14 +133,16 @@ func confirmsAsked() []struct {
 		{"reset", func(m *Model) { m.showResetConfirm(0, 0, 0) }},
 		{"reset, changes not sent", func(m *Model) { m.showResetConfirm(3, 42, 5) }},
 		{"delete a tag", func(m *Model) {
-			m.choosing.tag = readmodel.TagCount{GID: "g1", Name: "bug", Total: 4}
-			m.handleSectionTagPicker(&picker{kind: pickTagAction}, pickerItem{value: "delete"})
+			m.openTagActions(readmodel.TagCount{GID: "g1", Name: "bug", Total: 4})
+			chooseItem(m, 2)
 		}},
 		{"delete a task", func(m *Model) {
 			m.updateTaskOps(deletePlanMsg{task: task, plan: readmodel.DeletePlan{Name: task.Name, Subtasks: 3, Queued: 1}})
 		}},
 		{"delete a time entry", func(m *Model) {
-			m.handleTimePicker(&picker{kind: pickTimeAction, task: task}, pickerItem{value: "delete\x00e1"})
+			m.showTimeEntries(task, readmodel.TimeEntries{Entries: []readmodel.TimeEntryView{{GID: "e1"}}})
+			chooseItem(m, 1)
+			chooseItem(m, 1)
 		}},
 	}
 }
@@ -162,9 +164,9 @@ func TestConfirmSnapshot(t *testing.T) {
 			if h.m.confirming() != any(p) {
 				t.Errorf("%s: not a confirmation", c.name)
 			}
-			fmt.Fprintf(&out, "== %s (%v)\ncursor %d task %q project %q\nkeys %q\n", c.name, l, p.cursor, p.task.GID, p.project, h.m.pickerFooter())
+			fmt.Fprintf(&out, "== %s (%v)\ncursor %d\nkeys %q\n", c.name, l, p.cursor, h.m.pickerFooter())
 			for _, it := range p.items {
-				fmt.Fprintf(&out, "item %q %q %q\n", it.label, it.value, it.hint)
+				fmt.Fprintf(&out, "item %q %q\n", it.label, it.hint)
 			}
 			box := h.m.renderPickerOver("", windowRect{w: confirmWidth, maxH: 38}, 38)
 			fmt.Fprintf(&out, "%s\n", ansi.Strip(box))

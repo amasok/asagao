@@ -1,8 +1,8 @@
 == put a change back (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "戻す" "yes" ""
+item "やめる" ""
+item "戻す" ""
 ╭ 「下書き」を前の値に戻しますか？ ────────────────────────────────────────╮
 │ 期日を 11/20 に戻します。                                                │
 │ 説明は、このあとも変わっているので戻しません。                           │
@@ -11,11 +11,11 @@ item "戻す" "yes" ""
 │ 戻す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send a comment (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "送る" "send" ""
-item "直してから送る" "edit" ""
+item "やめる" ""
+item "送る" ""
+item "直してから送る" ""
 ╭ Asana のコメントとして送りますか？ ──────────────────────────────────────╮
 │ ! 「社外秘」が名前にあります                                             │
 │ 行き先: ソファを買う (新居)                                              │
@@ -36,10 +36,10 @@ item "直してから送る" "edit" ""
 │ 直してから送る                                                           │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a subtask of the ⌂ tab (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "消す" "yes" ""
+item "やめる" ""
+item "消す" ""
 ╭ サブタスク「寸法を測る」（サブタスクも一緒に）を消しますか？ ────────────╮
 │ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
 │                                                                          │
@@ -47,10 +47,10 @@ item "消す" "yes" ""
 │ 消す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a comment of the ⌂ tab (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "消す" "yes" ""
+item "やめる" ""
+item "消す" ""
 ╭ 消しますか？ ────────────────────────────────────────────────────────────╮
 │ あなた の発言: 調べたこと                                                │
 │ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
@@ -59,10 +59,10 @@ item "消す" "yes" ""
 │ 消す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete all of the ⌂ tab (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "消す" "yes" ""
+item "やめる" ""
+item "消す" ""
 ╭ まとめて消しますか？ ────────────────────────────────────────────────────╮
 │ 「ソファを買う」のローカルのサブタスク 1 件と会話の発言 1 件             │
 │ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
@@ -71,9 +71,9 @@ item "消す" "yes" ""
 │ 消す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == what to do with a comment only deletable (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "削除する…" "delete-comment\x00desk:2" ""
+item "削除する…" ""
 ╭ コメント「調べたこと」 ──────────────────────────────────────────────────╮
 │ ほかの書き手 (AI claude) のコメントは直せません。新しいコメントとして書  │
 │ いてください                                                             │
@@ -81,28 +81,28 @@ item "削除する…" "delete-comment\x00desk:2" ""
 │ 削除する…                                                                │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a comment (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "delete-comment\x00c1" ""
+item "やめる" ""
+item "削除する" ""
 ╭ このコメントを削除しますか？（Asana に送ったあとは取り消せません） ──────╮
 │ やめる                                                                   │
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete an attachment (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "delete-attachment\x00a1" ""
+item "やめる" ""
+item "削除する" ""
 ╭ この添付を削除しますか？（Asana に送ったあとは取り消せません） ──────────╮
 │ やめる                                                                   │
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete the marked tasks (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "yes" ""
+item "やめる" ""
+item "削除する" ""
 ╭ 印を付けた 2 件を消しますか ─────────────────────────────────────────────╮
 │ 転居届を出す                                                             │
 │ 電気の契約                                                               │
@@ -115,10 +115,10 @@ item "削除する" "yes" ""
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to GitHub (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "送る" "send" ""
+item "やめる" ""
+item "送る" ""
 ╭ GitHub に送りますか？ ───────────────────────────────────────────────────╮
 │ ! 「社外秘」が名前にあります                                             │
 │ 「ソファを買う」                                                         │
@@ -133,11 +133,11 @@ item "送る" "send" ""
 │ 送る                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to Asana (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "上げる" "send" ""
-item "直してから上げる" "edit" ""
+item "やめる" ""
+item "上げる" ""
+item "直してから上げる" ""
 ╭ Asana に上げますか ──────────────────────────────────────────────────────╮
 │ 上げる先    新居 › 家具                                                  │
 │ 見える人    メンバー 4 人                                                │
@@ -152,14 +152,14 @@ item "直してから上げる" "edit" ""
 │ 上げると、メンバーに通知が飛びます                                       │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to Asana, comments and values (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "上げる" "send" ""
-item "コメント 2 件も上げる" "send+comments" ""
-item "値も送る（サブタスクを「新居」にも入れる）" "send+fields" ""
-item "コメント 2 件と値も送る（サブタスクを「新居」にも入れる）" "send+comments+fields" ""
-item "直してから上げる" "edit" ""
+item "やめる" ""
+item "上げる" ""
+item "コメント 2 件も上げる" ""
+item "値も送る（サブタスクを「新居」にも入れる）" ""
+item "コメント 2 件と値も送る（サブタスクを「新居」にも入れる）" ""
+item "直してから上げる" ""
 ╭ Asana に上げますか ──────────────────────────────────────────────────────╮
 │ 上げる先    新居 › 家具                                                  │
 │ 見える人    プロジェクトのメンバー                                       │
@@ -179,11 +179,11 @@ item "直してから上げる" "edit" ""
 │ 上げると、メンバーに通知が飛びます                                       │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to Asana, not read (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["e" "直してから上げる"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "上げる" "send" ""
-item "直してから上げる" "edit" ""
+item "やめる" ""
+item "上げる" ""
+item "直してから上げる" ""
 ╭ Asana に上げますか ──────────────────────────────────────────────────────╮
 │ 上げる先    新居 › 家具                                                  │
 │ 見える人    プロジェクトのメンバー                                       │
@@ -197,10 +197,10 @@ item "直してから上げる" "edit" ""
 │ 上げると、メンバーに通知が飛びます                                       │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == take a lost reference off (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "⇢ この窓口から外す" "unlink" ""
+item "やめる" ""
+item "⇢ この窓口から外す" ""
 ╭ 「転居届を出す」は Asana に見つかりません ───────────────────────────────╮
 │ Asana のタスクは変わりません。                                           │
 │                                                                          │
@@ -208,11 +208,11 @@ item "⇢ この窓口から外す" "unlink" ""
 │ ⇢ この窓口から外す                                                       │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == copy to the desk (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "ローカルに写す (Asana にも残す)" "copy" ""
-item "⌂ ローカルのプロジェクトに並べる" "link" ""
+item "やめる" ""
+item "ローカルに写す (Asana にも残す)" ""
+item "⌂ ローカルのプロジェクトに並べる" ""
 ╭ ローカルに写しますか？ ──────────────────────────────────────────────────╮
 │ 「ソファを買う」→ ⌂ 作業メモ                                             │
 │ 移すには、オンラインで Asana からタスクを取り直す必要があります (いまは  │
@@ -223,12 +223,12 @@ item "⌂ ローカルのプロジェクトに並べる" "link" ""
 │ ⌂ ローカルのプロジェクトに並べる                                         │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == copy or move to the desk (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "ローカルに写す (Asana にも残す)" "copy" ""
-item "ローカルに移す (Asana からは削除)" "move" ""
-item "⌂ ローカルのプロジェクトに並べる" "link" ""
+item "やめる" ""
+item "ローカルに写す (Asana にも残す)" ""
+item "ローカルに移す (Asana からは削除)" ""
+item "⌂ ローカルのプロジェクトに並べる" ""
 ╭ ローカルに写しますか？ ──────────────────────────────────────────────────╮
 │ 「ソファを買う」→ ⌂ 作業メモ                                             │
 │ 移すと Asana から削除します。                                            │
@@ -240,12 +240,12 @@ item "⌂ ローカルのプロジェクトに並べる" "link" ""
 │ ⌂ ローカルのプロジェクトに並べる                                         │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send a project (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "上げる" "send" ""
-item "コメント 2 件も上げる" "send+comments" ""
-item "参照も入れる: はい (切り替える)" "toggle-links" ""
+item "やめる" ""
+item "上げる" ""
+item "コメント 2 件も上げる" ""
+item "参照も入れる: はい (切り替える)" ""
 ╭ Asana に上げますか？ ────────────────────────────────────────────────────╮
 │ ! 「社外秘」が名前にあります                                             │
 │ ! コメントも上げると「社外秘」が入ります                                 │
@@ -261,10 +261,10 @@ item "参照も入れる: はい (切り替える)" "toggle-links" ""
 │ 参照も入れる: はい (切り替える)                                          │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a local task (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "消す" "yes" ""
+item "やめる" ""
+item "消す" ""
 ╭ 「ソファを買う」とサブタスク 2 件を消しますか？ ─────────────────────────╮
 │ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
 │                                                                          │
@@ -272,10 +272,10 @@ item "消す" "yes" ""
 │ 消す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a local project (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "消す" "yes" ""
+item "やめる" ""
+item "消す" ""
 ╭ 「作業メモ」とタスク 3 件を消しますか？ ─────────────────────────────────╮
 │ Asana には残っていません。消したものは「⌂ ローカルの動き」から戻せます   │
 │ ⇢ 並べた Asana のタスク 2 件は外れます (Asana は変わりません。戻すと並べ │
@@ -285,10 +285,10 @@ item "消す" "yes" ""
 │ 消す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == restore (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "戻す" "yes" ""
+item "やめる" ""
+item "戻す" ""
 ╭ 「下書き」とサブタスク 1 件を戻しますか？ ───────────────────────────────╮
 │ 「下書き」とサブタスク 1 件                                              │
 │ 元のプロジェクト（無ければ「作業メモ」）に戻します。                     │
@@ -297,10 +297,10 @@ item "戻す" "yes" ""
 │ 戻す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == clear a detached value (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "消す" "clear-detached\x00f9" ""
+item "やめる" ""
+item "消す" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ 外れたフィールド「優先度」のローカルの値を消しますか？（もう書き直せませ │
 │ ん）                                                                     │
@@ -309,10 +309,10 @@ item "消す" "clear-detached\x00f9" ""
 │ 消す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == take a reference off (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "外す" "yes" ""
+item "やめる" ""
+item "外す" ""
 ╭ 「ソファを買う」をこの窓口から外しますか? ───────────────────────────────╮
 │ Asana のタスクは変わりません。                                           │
 │                                                                          │
@@ -320,10 +320,10 @@ item "外す" "yes" ""
 │ 外す                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete an Asana subtask (ja)
-cursor 0 task "t1" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "t1" ""
+item "やめる" ""
+item "削除する" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ 「ソファを買う」を削除しますか？（送るまでは「未送信の変更」から取り消せ │
 │ ます）                                                                   │
@@ -334,19 +334,19 @@ item "削除する" "t1" ""
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a brief (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "delete-brief\x00p1" ""
+item "やめる" ""
+item "削除する" ""
 ╭ ブリーフを削除しますか？（Asana に送ったあとは取り消せません） ──────────╮
 │ やめる                                                                   │
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == take a field off a project (ja)
-cursor 0 task "" project "p1"
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "外す" "f1" "優先度"
+item "やめる" ""
+item "外す" "優先度"
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ カスタムフィールド「優先度」をこのプロジェクトから外しますか？（このプロ │
 │ ジェクトのタスクから、このフィールドと値が外れます）                     │
@@ -355,10 +355,10 @@ item "外す" "f1" "優先度"
 │ 外す                                                              優先度 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == archive a local project (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "アーカイブする" "p9" ""
+item "やめる" ""
+item "アーカイブする" ""
 ╭ 「作業メモ」をアーカイブしますか？ ──────────────────────────────────────╮
 │ ⌂ ローカルのプロジェクトです（Asana には送りません）。サイドバーから外れ │
 │ ます。                                                                   │
@@ -368,10 +368,10 @@ item "アーカイブする" "p9" ""
 │ アーカイブする                                                           │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == reset (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "初期化する" "0" ""
+item "やめる" ""
+item "初期化する" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ キャッシュを初期化しますか？（ログイン情報は残り、次の同期でログイン中の │
 │ アカウントのデータを取り込みます）                                       │
@@ -380,10 +380,10 @@ item "初期化する" "0" ""
 │ 初期化する                                                               │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == reset, changes not sent (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "未送信の 3 件ごと初期化する" "42" ""
+item "やめる" ""
+item "未送信の 3 件ごと初期化する" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ キャッシュを初期化しますか？ Asana に送っていない変更 3 件も消えます。消 │
 │ した変更の内容は、破棄した変更の一覧（!）から確認できます（JSON ファイル │
@@ -394,10 +394,10 @@ item "未送信の 3 件ごと初期化する" "42" ""
 │ 未送信の 3 件ごと初期化する                                              │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a tag (ja)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "g1" ""
+item "やめる" ""
+item "削除する" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ タグ「bug」を削除しますか？（キャッシュにあるタスク 4 件から外れます。   │
 │ Asana でも元に戻せません）                                               │
@@ -406,10 +406,10 @@ item "削除する" "g1" ""
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a task (ja)
-cursor 0 task "t1" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "t1" ""
+item "やめる" ""
+item "削除する" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ 「ソファを買う」とサブタスク 3 件を削除しますか？（未送信の変更 1 件も消 │
 │ えます。送るまでは「未送信の変更」から取り消せます）                     │
@@ -418,10 +418,10 @@ item "削除する" "t1" ""
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a time entry (ja)
-cursor 0 task "t1" project ""
+cursor 0
 keys [["enter" "選ぶ"] ["esc" "やめる"]]
-item "やめる" "" ""
-item "削除する" "e1" ""
+item "やめる" ""
+item "削除する" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ この作業時間の記録を削除しますか？（Asana に送ったあとは取り消せません） │
 │                                                                          │
@@ -429,10 +429,10 @@ item "削除する" "e1" ""
 │ 削除する                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == put a change back (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Put back" "yes" ""
+item "Cancel" ""
+item "Put back" ""
 ╭ Put "下書き" back to what it was before? ────────────────────────────────╮
 │ This puts back Due (to 11/20).                                           │
 │ Changed again since, so left as it is now: Notes.                        │
@@ -441,11 +441,11 @@ item "Put back" "yes" ""
 │ Put back                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send a comment (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Send" "send" ""
-item "Edit, then send" "edit" ""
+item "Cancel" ""
+item "Send" ""
+item "Edit, then send" ""
 ╭ Send it as an Asana comment? ────────────────────────────────────────────╮
 │ ! "社外秘" is in the name                                                │
 │ To: ソファを買う (新居)                                                  │
@@ -465,10 +465,10 @@ item "Edit, then send" "edit" ""
 │ Edit, then send                                                          │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a subtask of the ⌂ tab (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "yes" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete subtask "寸法を測る" (with its subtasks)? ────────────────────────╮
 │ It is not in Asana. What is deleted can be put back from "⌂ Local        │
 │ activity"                                                                │
@@ -477,10 +477,10 @@ item "Delete" "yes" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a comment of the ⌂ tab (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "yes" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete it? ──────────────────────────────────────────────────────────────╮
 │ You's comment: 調べたこと                                                │
 │ It is not in Asana. What is deleted can be put back from "⌂ Local        │
@@ -490,10 +490,10 @@ item "Delete" "yes" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete all of the ⌂ tab (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "yes" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete them all? ────────────────────────────────────────────────────────╮
 │ "ソファを買う": local subtasks 1, thread comments 1                      │
 │ It is not in Asana. What is deleted can be put back from "⌂ Local        │
@@ -503,9 +503,9 @@ item "Delete" "yes" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == what to do with a comment only deletable (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Delete..." "delete-comment\x00desk:2" ""
+item "Delete..." ""
 ╭ Comment "調べたこと" ────────────────────────────────────────────────────╮
 │ Cannot edit what another writer (AI claude) said: write it as a new      │
 │ comment                                                                  │
@@ -513,28 +513,28 @@ item "Delete..." "delete-comment\x00desk:2" ""
 │ Delete...                                                                │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a comment (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "delete-comment\x00c1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete this comment? (it cannot be undone once sent to Asana) ───────────╮
 │ Cancel                                                                   │
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete an attachment (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "delete-attachment\x00a1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete this attachment? (it cannot be undone once sent to Asana) ────────╮
 │ Cancel                                                                   │
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete the marked tasks (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "yes" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete the 2 marked tasks? ──────────────────────────────────────────────╮
 │ 転居届を出す                                                             │
 │ 電気の契約                                                               │
@@ -548,10 +548,10 @@ item "Delete" "yes" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to GitHub (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Send" "send" ""
+item "Cancel" ""
+item "Send" ""
 ╭ Send it to GitHub? ──────────────────────────────────────────────────────╮
 │ ! "社外秘" is in the name                                                │
 │ "ソファを買う"                                                           │
@@ -566,11 +566,11 @@ item "Send" "send" ""
 │ Send                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to Asana (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Send" "send" ""
-item "Edit, then send" "edit" ""
+item "Cancel" ""
+item "Send" ""
+item "Edit, then send" ""
 ╭ Send it to Asana? ───────────────────────────────────────────────────────╮
 │ To       新居 › 家具                                                     │
 │ Seen by  4 members                                                       │
@@ -585,14 +585,14 @@ item "Edit, then send" "edit" ""
 │ Sending it notifies the members                                          │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to Asana, comments and values (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Send" "send" ""
-item "Send it with its 2 comments" "send+comments" ""
-item "Send the values too (put the subtasks in \"新居\" too)" "send+fields" ""
-item "Send its 2 comments and the values (put the subtasks in \"新居\" too)" "send+comments+fields" ""
-item "Edit, then send" "edit" ""
+item "Cancel" ""
+item "Send" ""
+item "Send it with its 2 comments" ""
+item "Send the values too (put the subtasks in \"新居\" too)" ""
+item "Send its 2 comments and the values (put the subtasks in \"新居\" too)" ""
+item "Edit, then send" ""
 ╭ Send it to Asana? ───────────────────────────────────────────────────────╮
 │ To       新居 › 家具                                                     │
 │ Seen by  the project's members                                           │
@@ -612,11 +612,11 @@ item "Edit, then send" "edit" ""
 │ Sending it notifies the members                                          │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send to Asana, not read (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["e" "Edit, then send"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Send" "send" ""
-item "Edit, then send" "edit" ""
+item "Cancel" ""
+item "Send" ""
+item "Edit, then send" ""
 ╭ Send it to Asana? ───────────────────────────────────────────────────────╮
 │ To       新居 › 家具                                                     │
 │ Seen by  the project's members                                           │
@@ -630,10 +630,10 @@ item "Edit, then send" "edit" ""
 │ Sending it notifies the members                                          │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == take a lost reference off (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "⇢ Take it off this project" "unlink" ""
+item "Cancel" ""
+item "⇢ Take it off this project" ""
 ╭ "転居届を出す" is not found in Asana ────────────────────────────────────╮
 │ The Asana task does not change.                                          │
 │                                                                          │
@@ -641,11 +641,11 @@ item "⇢ Take it off this project" "unlink" ""
 │ ⇢ Take it off this project                                               │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == copy to the desk (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Copy it here (keep it in Asana)" "copy" ""
-item "⌂ List in a local project" "link" ""
+item "Cancel" ""
+item "Copy it here (keep it in Asana)" ""
+item "⌂ List in a local project" ""
 ╭ Copy it here? ───────────────────────────────────────────────────────────╮
 │ "ソファを買う" → ⌂ 作業メモ                                              │
 │ Moving it needs the task fetched again from Asana online (for now it can │
@@ -656,12 +656,12 @@ item "⌂ List in a local project" "link" ""
 │ ⌂ List in a local project                                                │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == copy or move to the desk (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Copy it here (keep it in Asana)" "copy" ""
-item "Move it here (delete it from Asana)" "move" ""
-item "⌂ List in a local project" "link" ""
+item "Cancel" ""
+item "Copy it here (keep it in Asana)" ""
+item "Move it here (delete it from Asana)" ""
+item "⌂ List in a local project" ""
 ╭ Copy it here? ───────────────────────────────────────────────────────────╮
 │ "ソファを買う" → ⌂ 作業メモ                                              │
 │ Moving it deletes it from Asana.                                         │
@@ -673,12 +673,12 @@ item "⌂ List in a local project" "link" ""
 │ ⌂ List in a local project                                                │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == send a project (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Send" "send" ""
-item "Send it with its 2 comments" "send+comments" ""
-item "Put the references in too: yes (switch)" "toggle-links" ""
+item "Cancel" ""
+item "Send" ""
+item "Send it with its 2 comments" ""
+item "Put the references in too: yes (switch)" ""
 ╭ Send it to Asana? ───────────────────────────────────────────────────────╮
 │ ! "社外秘" is in the name                                                │
 │ ! With its comments, "社外秘" goes too                                   │
@@ -695,10 +695,10 @@ item "Put the references in too: yes (switch)" "toggle-links" ""
 │ Put the references in too: yes (switch)                                  │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a local task (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "yes" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete "ソファを買う" and 2 subtasks? ───────────────────────────────────╮
 │ It is not in Asana. What is deleted can be put back from "⌂ Local        │
 │ activity"                                                                │
@@ -707,10 +707,10 @@ item "Delete" "yes" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a local project (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "yes" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete "作業メモ" and 3 tasks? ──────────────────────────────────────────╮
 │ It is not in Asana. What is deleted can be put back from "⌂ Local        │
 │ activity"                                                                │
@@ -721,10 +721,10 @@ item "Delete" "yes" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == restore (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Put back" "yes" ""
+item "Cancel" ""
+item "Put back" ""
 ╭ Put back "下書き" and 1 subtask? ────────────────────────────────────────╮
 │ "下書き" and 1 subtask                                                   │
 │ It goes back to its project (or to "作業メモ" when that is gone).        │
@@ -733,10 +733,10 @@ item "Put back" "yes" ""
 │ Put back                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == clear a detached value (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "clear-detached\x00f9" ""
+item "Cancel" ""
+item "Delete" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ Clear the local value of the detached field "優先度"? (it can no longer  │
 │ be changed)                                                              │
@@ -745,10 +745,10 @@ item "Delete" "clear-detached\x00f9" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == take a reference off (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Take it off" "yes" ""
+item "Cancel" ""
+item "Take it off" ""
 ╭ Take "ソファを買う" off this project? ───────────────────────────────────╮
 │ The Asana task does not change.                                          │
 │                                                                          │
@@ -756,10 +756,10 @@ item "Take it off" "yes" ""
 │ Take it off                                                              │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete an Asana subtask (en)
-cursor 0 task "t1" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "t1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ Delete "ソファを買う"? (until it is sent, it can be undone from the      │
 │ unsent changes)                                                          │
@@ -770,19 +770,19 @@ item "Delete" "t1" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a brief (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "delete-brief\x00p1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete the brief? (it cannot be undone once sent to Asana) ──────────────╮
 │ Cancel                                                                   │
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == take a field off a project (en)
-cursor 0 task "" project "p1"
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Remove" "f1" "優先度"
+item "Cancel" ""
+item "Remove" "優先度"
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ Remove the custom field "優先度" from this project? (its tasks lose the  │
 │ field and their values)                                                  │
@@ -791,10 +791,10 @@ item "Remove" "f1" "優先度"
 │ Remove                                                            優先度 │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == archive a local project (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Archive" "p9" ""
+item "Cancel" ""
+item "Archive" ""
 ╭ Archive "作業メモ"? ─────────────────────────────────────────────────────╮
 │ ⌂ A local project (not sent to Asana). It leaves the sidebar.            │
 │ To undo: asagao project archive --undo "作業メモ"                        │
@@ -803,10 +803,10 @@ item "Archive" "p9" ""
 │ Archive                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == reset (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Reset" "0" ""
+item "Cancel" ""
+item "Reset" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ Reset the local data? (the login stays; the next sync brings in the      │
 │ logged-in account's data)                                                │
@@ -815,10 +815,10 @@ item "Reset" "0" ""
 │ Reset                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == reset, changes not sent (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Reset with the 3 unsent changes" "42" ""
+item "Cancel" ""
+item "Reset with the 3 unsent changes" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ Reset the local data? 3 changes not sent to Asana are lost too. They can │
 │ be seen in the list of discarded changes (!) (they are backed up to a    │
@@ -829,19 +829,19 @@ item "Reset with the 3 unsent changes" "42" ""
 │ Reset with the 3 unsent changes                                          │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a tag (en)
-cursor 0 task "" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "g1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete the tag "bug"? (it leaves 4 cached tasks; Asana cannot undo it) ──╮
 │ Cancel                                                                   │
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a task (en)
-cursor 0 task "t1" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "t1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭──────────────────────────────────────────────────────────────────────────╮
 │ Delete "ソファを買う" and 3 subtasks? (its 1 unsent change goes too;     │
 │ until it is sent, it can be undone from the unsent changes)              │
@@ -850,10 +850,10 @@ item "Delete" "t1" ""
 │ Delete                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────╯
 == delete a time entry (en)
-cursor 0 task "t1" project ""
+cursor 0
 keys [["enter" "choose"] ["esc" "Cancel"]]
-item "Cancel" "" ""
-item "Delete" "e1" ""
+item "Cancel" ""
+item "Delete" ""
 ╭ Delete this time entry? (it cannot be undone once sent to Asana) ────────╮
 │ Cancel                                                                   │
 │ Delete                                                                   │
