@@ -522,26 +522,11 @@ func (m *Model) footerCommon() [][2]string {
 	return [][2]string{{"space", tFootMenu.In(m.lang)}, {"?", tFootHelp.In(m.lang)}}
 }
 
-// footerHints are the few keys shown at the bottom over a screen with keys of its own, and
-// in the lists that are not of tasks (verbHints has those of the rest).
+// footerHints are the few keys shown at the bottom in the lists that are not of tasks
+// (verbHints has those of the rest), and over a screen that tells its keys itself.
 func (m *Model) footerHints() [][2]string {
 	l := m.lang
 	common := m.footerCommon()
-	if m.showing(overlayAsk) { // the agent's answer: only its keys work (ask.go, #185)
-		return m.askFooter()
-	}
-	if m.showing(overlayChatList) { // the conversations: only the list's keys work (chatlist.go)
-		return m.chatListFooter()
-	}
-	if m.showing(overlayProposals) { // the proposals: only their keys work (proposals.go)
-		return m.proposalsFooter()
-	}
-	if m.lanePickerOpen() { // f's chooser over the approvals (approvallane.go)
-		return [][2]string{{"enter", tFootChoose.In(l)}, {"esc", tFootClose.In(l)}}
-	}
-	if m.showing(overlayWaiting) && m.wk == nil {
-		return m.waitingFooter() // (waiting.go)
-	}
 	if hints, ok := m.githubFooterHints(); ok { // GitHub's things are only read (ghprojects.go)
 		return append(hints, common...)
 	}

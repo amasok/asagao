@@ -515,15 +515,16 @@ func (m *Model) readTyped() tea.Cmd {
 func (m *Model) updateWriteWindow(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
-		if m.frameFocused() && m.act.show.frame.naming && !m.act.show.frame.saving { // (a view's name is a line)
-			m.status = ""
-			m.addViewName(one(strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.TrimSpace(msg.Content))))
-			return nil, true
-		}
-		if !m.writing() {
+		switch { // (as the keys: only what is uppermost takes it)
+		case m.topIs(layerSearch):
 			return nil, false
-		}
-		if m.prompt.opening {
+		case m.topIs(layerFrame):
+			if f := m.act.show.frame; f.naming && !f.saving { // (a view's name is a line)
+				m.status = ""
+				m.addViewName(one(strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.TrimSpace(msg.Content))))
+			}
+			return nil, true
+		case !m.topIs(layerPrompt) || !m.writing() || m.prompt.opening:
 			return nil, true
 		}
 		m.status, m.prompt.leaving = "", false

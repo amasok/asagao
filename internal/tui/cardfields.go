@@ -780,7 +780,7 @@ func (m *Model) updateCardFieldsMouse(msg tea.Msg) (tea.Cmd, bool) {
 	mouse := mm.Mouse()
 	switch msg.(type) {
 	case tea.MouseClickMsg:
-		if mouse.Button != tea.MouseLeft || p.drag != nil {
+		if mouse.Button != tea.MouseLeft || p.drag != nil || !m.topIs(layerPicker) && !m.topIs(layerFrame) {
 			return nil, true
 		}
 		i := p.area.at(mouse.X, mouse.Y)

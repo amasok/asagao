@@ -45,30 +45,7 @@ func (m *Model) render() string {
 	if m.picker != nil {
 		m.picker.area = pickerArea{} // (set again when the chooser is drawn)
 	}
-	body := m.renderScreen(bodyH, lipgloss.Height(header))
-	switch { // (a window over whatever is shown: actwindow.go, askwindow.go)
-	case m.askToOpen(): // (in place of the window it is chosen for)
-		body = m.renderPickerOver(body, m.windowSize(askWinWidth, bodyH), bodyH)
-	case m.askWin != nil && !m.writing():
-		body = m.renderAskWindow(body, bodyH)
-	case m.waiting.ask != nil && m.chatScreen():
-		body = m.renderWaitAsk(body, bodyH)
-	case m.act != nil && m.bulkAsk == nil && m.prompt.mode == promptNone:
-		body = m.renderAct(body, bodyH)
-	case m.pickerAsWindow():
-		want := actWidth
-		if m.picker.confirm {
-			want = confirmWidth
-		}
-		body = m.renderPickerOver(body, m.windowSize(want, bodyH), bodyH)
-	case m.bulkAsk != nil:
-		body = m.renderBulkAsk(body, bodyH)
-	case m.writing(): // (writewindow.go)
-		body = m.renderWrite(body, bodyH)
-	}
-	if m.keysWin {
-		body = m.renderKeysNotice(body, bodyH)
-	}
+	body := m.renderLayers(bodyH) // (layers.go)
 	// (whatever is drawn, the footer, which may be a question, stays on the terminal)
 	if lines := strings.Split(body, "\n"); len(lines) > bodyH {
 		body = strings.Join(lines[:bodyH], "\n")
@@ -76,39 +53,38 @@ func (m *Model) render() string {
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 
-// renderScreen is what is shown between the header, headerH high, and the footer, without
-// the window over it.
-func (m *Model) renderScreen(bodyH, headerH int) string {
-	var body string
-	picker := m.picker != nil && !m.pickerAsWindow()
-	switch {
-	case m.showing(overlayHelp):
-		body = m.renderHelp(m.width, bodyH)
-	case m.showing(overlayWaiting) && !(picker && (m.lanePickerOpen() || !m.waitingTakes())): // (a chooser is drawn over it)
-		body = m.renderWaiting(m.width, bodyH)
-	case m.showing(overlayStatuses):
-		body = m.renderStatuses(m.width, bodyH)
-	case m.showing(overlayPullReviews):
-		body = m.renderPullReviews(m.width, bodyH)
-	case m.showing(overlayAsk):
-		body = m.renderAsk(m.width, bodyH)
-	case m.showing(overlayChatList):
-		body = m.renderChatList(m.width, bodyH)
-	case m.showing(overlayProposals):
-		body = m.renderProposals(m.width, bodyH)
-	case m.showing(overlayOverview) && !picker: // (a confirmation of the overview is shown over it)
-		body = m.renderOverview(m.width, bodyH)
-	case m.showing(overlayGoals):
-		body = m.renderGoals(m.width, bodyH)
-	case picker:
-		body = m.renderPicker(m.width, bodyH)
-		m.picker.area.top += headerH // (the rows above the body)
-	case m.showing(overlayMenu):
-		body = m.renderMore(m.renderBody(bodyH), bodyH)
-	default:
-		body = m.renderBody(bodyH)
+// renderLayers is what is shown between the header and the footer, h high: the uppermost
+// layer over the screen open, or over the panes.
+func (m *Model) renderLayers(h int) string {
+	var windows []*layer
+	for i := range layers {
+		l := &layers[i]
+		if !l.open(m) {
+			continue
+		}
+		if l.window == nil {
+			break
+		}
+		windows = append(windows, l)
+		if !l.shows {
+			break
+		}
+	}
+	body := m.renderScreen(h)
+	for _, l := range slices.Backward(windows) {
+		body = l.window(m, body, h)
 	}
 	return body
+}
+
+// renderScreen is the screen open, or the panes, without the windows over it.
+func (m *Model) renderScreen(h int) string {
+	for i := range layers {
+		if l := &layers[i]; l.screen != nil && l.open(m) {
+			return l.screen(m, m.width, h)
+		}
+	}
+	return m.renderBody(h)
 }
 
 // --- layout ---
@@ -580,48 +556,9 @@ func (m *Model) saidBelow(s string, style lipgloss.Style) string {
 }
 
 func (m *Model) renderFooterLines() string {
-	if m.writing() { // (what is said is in the window)
-		return m.hintLine(m.writeFooter(), windowHints, m.width)
-	}
-	if m.askWin != nil { // (what is typed is in the window)
-		if m.status != "" {
-			return m.saidBelow(m.status, m.st.footer)
-		}
-		if m.askToOpen() {
-			return m.hintLine(m.pickerFooter(), windowHints, m.width)
-		}
-		return m.hintLine(m.askWindowFooter(), windowHints, m.width)
-	}
-	if m.prompt.mode != promptNone {
-		m.prompt.input.Prompt = flat(m.prompt.input.Prompt) // (it can hold a field's name)
-		// the width of what is typed: the line less the prompt before it
-		m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
-		if e := m.addingText(); e != nil { // the value now and after, above it (Issue #165)
-			above, below := m.appendPromptLines(e)
-			if m.textFieldPrompt() { // (from the s window: tab goes round the three ways)
-				below = m.hintLine(m.textFieldFooter(), windowHints, m.width)
-			}
-			return strings.Join(append(above, m.prompt.input.View(), below), "\n")
-		}
-		var above []string
-		if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
-			above = append(above, m.saidBelow(m.prompt.notice, m.st.today))
-		}
-		// (textinput pads a placeholder of wide characters with NUL runes, past its width:
-		// spaces instead, cut at the edge)
-		lines := append(above, ansi.Truncate(strings.ReplaceAll(m.prompt.input.View(), "\x00", " "), m.width, ""))
-		if m.textFieldPrompt() {
-			lines = append(lines, m.hintLine(m.textFieldFooter(), windowHints, m.width))
-		}
-		return strings.Join(lines, "\n")
-	}
-	if m.search.active {
-		m.search.input.SetWidth(max(10, m.width-4))
-		below := m.hintLine(m.searchHints(), windowHints, m.width) // (seeinghead.go)
-		if m.status != "" {                                        // (what tab found)
-			below = ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
-		}
-		return m.search.input.View() + "\n" + below
+	top := m.top() // (layers.go)
+	if top != nil && top.foot != nil {
+		return top.foot(m)
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
 		return m.saidBelow(m.status, m.st.footer)
@@ -630,26 +567,66 @@ func (m *Model) renderFooterLines() string {
 		return ansi.Truncate(" "+m.st.footer.Render(oneline.String(n)), m.width, "…")
 	}
 	switch {
-	case m.keysWin:
-		return m.hintLine([][2]string{{"esc", tFootClose.In(m.lang)}}, windowHints, m.width)
-	case m.waiting.ask != nil && m.chatScreen():
-		return m.hintLine(m.waitAskFooter(), windowHints, m.width)
-	case m.bulkAsk != nil: // (the windows: actwindow.go, askwindow.go)
-		return m.hintLine(m.bulkAskFooter(), windowHints, m.width)
-	case m.pickerAsWindow():
-		return m.hintLine(m.pickerFooter(), windowHints, m.width)
-	case m.act != nil:
-		return m.hintLine(m.actFooter(), windowHints, m.width)
-	case m.secMove != nil:
-		return m.hintLine(m.sectionMoveFooter(), windowHints, m.width)
-	case m.taskMove != nil:
-		return m.hintLine(m.taskMoveFooter(), windowHints, m.width)
-	case m.showing(overlayHelp):
-		return m.hintLine(m.helpFooter(), windowHints, m.width)
-	case m.showing(overlayMenu):
-		return m.hintLine(m.moreFooter(), windowHints, m.width)
+	case top == nil:
+		return m.hintLine(m.verbHints(), m.hintCount(), m.width)
+	case top.few:
+		return m.hintLine(top.hints(m), m.hintCount(), m.width)
 	}
-	return m.hintLine(m.verbHints(), m.hintCount(), m.width)
+	return m.hintLine(top.hints(m), windowHints, m.width)
+}
+
+// promptFoot is the footer while an input is open: the input, but for what is typed in a
+// window.
+func (m *Model) promptFoot() string {
+	switch {
+	case m.writing(): // (what is said is in the window)
+		return m.hintLine(m.writeFooter(), windowHints, m.width)
+	case m.questionTyped():
+		return m.askWindowFoot()
+	}
+	m.prompt.input.Prompt = flat(m.prompt.input.Prompt) // (it can hold a field's name)
+	// the width of what is typed: the line less the prompt before it
+	m.prompt.input.SetWidth(max(10, m.width-4-ansi.StringWidth(m.prompt.input.Prompt)))
+	if e := m.addingText(); e != nil { // the value now and after, above it (Issue #165)
+		above, below := m.appendPromptLines(e)
+		if m.textFieldPrompt() { // (from the s window: tab goes round the three ways)
+			below = m.hintLine(m.textFieldFooter(), windowHints, m.width)
+		}
+		return strings.Join(append(above, m.prompt.input.View(), below), "\n")
+	}
+	var above []string
+	if m.prompt.notice != "" { // (approval.go; a task's place changed, write.go)
+		above = append(above, m.saidBelow(m.prompt.notice, m.st.today))
+	}
+	// (textinput pads a placeholder of wide characters with NUL runes, past its width:
+	// spaces instead, cut at the edge)
+	lines := append(above, ansi.Truncate(strings.ReplaceAll(m.prompt.input.View(), "\x00", " "), m.width, ""))
+	if m.textFieldPrompt() {
+		lines = append(lines, m.hintLine(m.textFieldFooter(), windowHints, m.width))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// askWindowFoot is the footer of the window that asks the agent, and of the chooser in its
+// place.
+func (m *Model) askWindowFoot() string {
+	switch {
+	case m.status != "":
+		return m.saidBelow(m.status, m.st.footer)
+	case m.topIs(layerAskTo):
+		return m.hintLine(m.pickerFooter(), windowHints, m.width)
+	}
+	return m.hintLine(m.askWindowFooter(), windowHints, m.width)
+}
+
+// searchFoot is the footer while the search is typed.
+func (m *Model) searchFoot() string {
+	m.search.input.SetWidth(max(10, m.width-4))
+	below := m.hintLine(m.searchHints(), windowHints, m.width) // (seeinghead.go)
+	if m.status != "" {                                        // (what tab found)
+		below = ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
+	}
+	return m.search.input.View() + "\n" + below
 }
 
 // --- pane contents ---

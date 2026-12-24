@@ -100,16 +100,6 @@ type (
 // inSidebar reports whether the keys act on the sidebar: not under what waits.
 func (m *Model) inSidebar() bool { return m.focus == paneSidebar && !m.showing(overlayWaiting) }
 
-// waitingTakes reports whether the keys go to what waits: not to a chooser or a window
-// opened from it.
-func (m *Model) waitingTakes() bool {
-	if !m.showing(overlayWaiting) {
-		return false
-	}
-	over := m.picker != nil || m.act != nil
-	return !over || m.waiting.ask != nil || m.apv.section == sectionApprovals || m.wk != nil || m.apv.screen != nil
-}
-
 // --- opening, reading ---
 
 // resetWaiting puts the screen in its first state on tab section, nothing chosen.
@@ -329,9 +319,6 @@ func (m *Model) waitingTaskOf(g string) *readmodel.TaskSummary {
 func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 	if m.wk != nil { // the passkeys' screen (webkeys.go)
 		return m.handleWebKeysKey(key)
-	}
-	if m.waiting.ask != nil {
-		return m, m.handleWaitAsk(key)
 	}
 	if m.waiting.edit != nil {
 		return m, m.handleUnsentEditKey(key)
@@ -677,10 +664,7 @@ func (m *Model) waitingBand() string {
 
 func (m *Model) renderWaiting(w, h int) string {
 	body := m.renderWaitingTab(w, h)
-	if m.waiting.ask != nil {
-		return m.renderWaitAsk(body, h)
-	}
-	if m.waiting.edit != nil {
+	if m.waiting.edit != nil && m.waiting.ask == nil { // (a question takes its place)
 		return m.renderUnsentEdit(body, h)
 	}
 	return body
@@ -863,8 +847,8 @@ func (m *Model) waitingFooter() [][2]string {
 		help[1] = ""
 	}
 	tab := [2]string{"tab", tFootWaitTabs.In(l)}
-	if m.waiting.ask != nil {
-		return m.waitAskFooter()
+	if m.wk != nil { // (the passkeys' screen tells its keys itself)
+		return m.footerHints()
 	}
 	switch m.apv.section {
 	case sectionApprovals:

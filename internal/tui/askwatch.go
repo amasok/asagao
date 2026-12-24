@@ -734,13 +734,12 @@ func (m *Model) seeRequests(rs ...agentwatch.Request) tea.Cmd {
 // for. Unlike composing, a conversation that is read and marks do not count.
 func (m *Model) occupied() bool {
 	switch {
-	case m.prompt.mode != promptNone, m.search.active, m.askWin != nil, m.editorOpen, m.sendAfterEdit != nil,
+	case m.layerOpen(func(l *layer) bool { return l.screen == nil }):
+		return true
+	case m.editorOpen, m.sendAfterEdit != nil, m.arrive.askFor != nil,
 		m.showing(overlayChatList) && m.chatList.finding, m.showing(overlayMenu) && m.win.search.typing:
 		return true
-	case m.secMove != nil, m.taskMove != nil:
-		return true
-	case m.waiting.ask != nil, m.waiting.edit != nil, m.picker != nil, m.bulkAsk != nil, m.act != nil, m.wk != nil,
-		m.arrive.askFor != nil, m.keysWin, m.apv.asking:
+	case m.waiting.ask != nil, m.waiting.edit != nil, m.wk != nil, m.apv.asking: // (maybe off the screen)
 		return true
 	}
 	v := m.apv.screen
