@@ -337,33 +337,8 @@ func restoreEntryTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 	if n > 0 {
 		op.ID = 0
 	}
-	switch op.Kind {
-	case OpCreateTask:
-		if err := recreateTaskTx(ctx, tx, *op); err != nil {
-			return err
-		}
-	case OpAddComment:
-		p, _ := outbox.BestEffortPayload[outbox.AddComment](*op)
-		if p.StoryGID != "" {
-			me := ""
-			if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID), &me); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO stories
-				(gid, task_gid, type, resource_subtype, text, created_by_gid, created_by_name, created_at, html_text)
-				VALUES(?, ?, 'comment', 'comment_added', ?, ?, COALESCE((SELECT name FROM users WHERE gid = ?), ''), ?, ?)`,
-				p.StoryGID, op.TaskGID, p.Text, me, me, op.CreatedAt, p.HTMLText); err != nil {
-				return err
-			}
-		}
-	case OpUpdateTask:
-		if err := applyFields(ctx, tx, op.TaskGID, outbox.PayloadFields(*op), time.Time{}); err != nil {
-			return err
-		}
-	default:
-		if err := applyEntryTx(ctx, tx, *op); err != nil {
-			return err
-		}
+	if err := applyEntryTx(ctx, tx, *op); err != nil {
+		return err
 	}
 	payload, err := json.Marshal(nonNil(op.Payload))
 	if err != nil {

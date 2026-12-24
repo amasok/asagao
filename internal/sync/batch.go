@@ -27,7 +27,7 @@ import (
 // the changes to one task still reach Asana in the order they were made.
 //
 // What Asana answers to each request is handled like the answer to that entry sent on its
-// own (pushEntry): conflicts, 404 (dropGone), 4xx, 429 and 401. A request it answers with
+// own (entryPass): conflicts, 404 (dropGone), 4xx, 429 and 401. A request it answers with
 // 400 is sent again on its own, which gives the same answer with what it means (e.g. a
 // custom field value in a form Asana does not take). When the batch as a whole fails
 // (offline, 429, 401, a 5xx after the retries), every entry in it is handled as if its own
@@ -60,7 +60,7 @@ func (s *Pusher) batchGroup(ctx context.Context, ops []outbox.Op) ([]batchEntry,
 		if len(group) == model.MaxBatchActions {
 			break
 		}
-		// Re-read like pushEntry: an earlier entry may have rewritten this one.
+		// Re-read like entryPass.begin: an earlier entry may have rewritten this one.
 		op, err := s.Store.GetOp(ctx, snapshot.ID)
 		if errors.Is(err, readmodel.ErrNotFound) {
 			break
@@ -111,9 +111,10 @@ type batchSent struct {
 }
 
 // pushBatch sends group (see batchGroup) and records what happened to each entry like
-// pushEntry does. again lists the entries to handle once more right away (e.g. to check
+// entry does. again lists the entries to handle once more right away (e.g. to check
 // Asana after a 5xx). An error stops the push, after every entry has been recorded.
-func (s *Pusher) pushBatch(ctx context.Context, group []batchEntry, res *PushResult, drops *dropState) (again map[int64]bool, err error) {
+func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again map[int64]bool, err error) {
+	s := p.s
 	var live []batchEntry
 	for _, e := range group {
 		if ok, err := s.Store.BeginSend(ctx, e.op.ID, s.clock()); err != nil {
@@ -149,7 +150,7 @@ func (s *Pusher) pushBatch(ctx context.Context, group []batchEntry, res *PushRes
 	again = map[int64]bool{}
 	var stop error
 	for i, e := range live {
-		a, err := s.handleOutcome(ctx, e.op, results[i].out, results[i].err, false, res, drops)
+		a, err := p.handleOutcome(ctx, e.op, results[i].out, results[i].err, false)
 		if err != nil {
 			if stop == nil {
 				stop = err

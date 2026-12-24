@@ -35,7 +35,8 @@ func (s *Pusher) PushOnly(ctx context.Context, ids []int64) (readmodel.SendOnly,
 
 func (s *Pusher) pushOnlyLocked(ctx context.Context, ids []int64, out *readmodel.SendOnly) (err error) {
 	res := &out.PushResult
-	o := onlyPass{s: s, res: res, drops: &dropState{res: res}, verified: map[int64]bool{}, tried: map[int64]outbox.Op{}, rec: readmodel.NewSendRecord()}
+	push := &entryPass{s: s, res: res, drops: &dropState{res: res}, verified: map[int64]bool{}}
+	o := onlyPass{s: s, res: res, push: push, tried: map[int64]outbox.Op{}, rec: readmodel.NewSendRecord()}
 	var needed outbox.Needed
 	defer func() {
 		after := context.WithoutCancel(ctx) // (what was sent before it stopped counts)
@@ -80,12 +81,11 @@ func (s *Pusher) unsentAsanaOps(ctx context.Context) ([]outbox.Op, error) {
 
 // onlyPass is one PushOnly's sending.
 type onlyPass struct {
-	s        *Pusher
-	res      *PushResult
-	drops    *dropState
-	verified map[int64]bool
-	tried    map[int64]outbox.Op // the entries handled, as they were before
-	rec      readmodel.SendRecord
+	s     *Pusher
+	res   *PushResult
+	push  *entryPass
+	tried map[int64]outbox.Op // the entries handled, as they were before
+	rec   readmodel.SendRecord
 }
 
 // send sends plan in its order, up to the first entry that needs one that must arrive and
@@ -102,7 +102,7 @@ func (o *onlyPass) send(ctx context.Context, plan []outbox.Op) error {
 		sentBefore, dropsBefore := o.res.Sent, len(o.res.Discarded)
 		readOnly := o.res.InboxReadOnly
 		o.res.InboxReadOnly = false
-		err := o.s.pushEntry(ctx, op, 0, o.verified, o.res, o.drops)
+		err := o.push.entry(ctx, op, 0)
 		if o.res.InboxReadOnly { // (no record of it is kept: every one queued is dropped at once)
 			o.rec.Discards[op.ID] = []readmodel.Discard{{Kind: op.Kind, TaskGID: op.TaskGID, TaskName: op.TaskName,
 				Reason: readmodel.InboxReadOnlyMessage(i18n.Default(), nil), Payload: op.Payload}}

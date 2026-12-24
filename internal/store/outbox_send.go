@@ -82,6 +82,13 @@ func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
 	return s.moveOp(ctx, id, outbox.EventRelease, opCols{})
 }
 
+// CancelSend takes back a BeginSend of entry id nothing was sent after (the entry changed
+// just before it): it is queued again with sentAt, the sent_at it had before. With the one
+// BeginSend set it would be taken for an entry that may have arrived.
+func (s *Store) CancelSend(ctx context.Context, id int64, sentAt string) error {
+	return s.moveOp(ctx, id, outbox.EventRelease, opCols{sentAt: &sentAt})
+}
+
 // MarkOpVerify puts back in the queue an entry that may or may not have reached Asana: the
 // next push checks Asana before sending it again. note (may be empty) is shown as its
 // last_error meanwhile. One whose approval was stopped while it was being sent stays

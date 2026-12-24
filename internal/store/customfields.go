@@ -21,6 +21,23 @@ import (
 
 func init() {
 	registerUndo(OpSetCustomField, undoWith[outbox.SetCustomField](applyCustomFieldOp))
+	registerEditor(entryEditor{keys: fieldKeys, check: checkCustomFieldEntry, refresh: refreshByUndo,
+		apply: func(ctx context.Context, tx *sql.Tx, op Op) error { return applyCustomFieldOp(ctx, tx, op, false) },
+	}, OpSetCustomField)
+}
+
+// checkCustomFieldEntry is the check of a custom field's entries: the value, as its field's
+// type takes it.
+func checkCustomFieldEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "value" {
+		return nil
+	}
+	v, display, err := checkFieldValueTx(ctx, tx, c.op, *c.next)
+	if err != nil {
+		return err
+	}
+	c.names["value"], c.names["display"] = v, display
+	return nil
 }
 
 // Custom fields. Values are kept in the form Asana accepts when setting them (PUT

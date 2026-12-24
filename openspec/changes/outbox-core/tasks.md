@@ -39,12 +39,12 @@
 
 ## 3. push の 1 件 (design-push.md)
 
-- [ ] 3.1 テスト: `sync/push_outcomes_test.go` (1 件の送信の総当たり)
-- [ ] 3.2 `sync/reconcile.go` か `push_entry.go` に `lookKind`・`lookResult`・`lookOf` とその表のテスト
-- [ ] 3.3 `sync/push_entry.go` (新規): `entryPass` と `entry`・`begin`・`look`・`send`。`push.go` の `pushOps`・`batch.go` の `pushBatch`・`push_only.go` の `onlyPass.send` を合わせる
-- [ ] 3.4 `withdrawal`: 5 つの型、`handleOutcome`、`approval_send.go` の `isApprovalStop`
-- [ ] 3.5 `begin` の読み直し (design-push.md 2.1 の 8)、`store` の `CancelSend` とテスト
-- [ ] 3.6 `sync/audit.go` `auditedPushStore`: `MarkOpFailed`・`MarkOpConflict` で行が動かなかったとき (もう `sent` など) は、記録に失敗・競合を書かない
+- [x] 3.1 テスト: `sync/push_outcomes_test.go` (1 件の送信の総当たり)
+- [x] 3.2 `sync/reconcile.go` か `push_entry.go` に `lookKind`・`lookResult`・`lookOf` とその表のテスト
+- [x] 3.3 `sync/push_entry.go` (新規): `entryPass` と `entry`・`begin`・`look`・`send`。`push.go` の `pushOps`・`batch.go` の `pushBatch`・`push_only.go` の `onlyPass.send` を合わせる
+- [x] 3.4 `withdrawal`: 5 つの型、`handleOutcome`、`approval_send.go` の `isApprovalStop`
+- [x] 3.5 `begin` の読み直し (design-push.md 2.1 の 8)、`store` の `CancelSend` とテスト
+- [x] 3.6 `sync/audit.go` `auditedPushStore`: `MarkOpFailed`・`MarkOpConflict` で行が動かなかったとき (もう `sent` など) は、記録に失敗・競合を書かない
 
 ## 4a. 承認の編集: 関係 (design-edit.md 2 章)
 
@@ -54,8 +54,8 @@
 
 ## 4b. 承認の編集: タスクの欄・フィールド・移動・親・文
 
-- [ ] 4b.1 `customfields.go`・`order.go`・`taskops.go`・`outbox_local.go`・`comment_edits.go` に登録
-- [ ] 4b.2 `approvals_edit_fields.go` の `applyEntryTx`・`refreshEntryTx`・`checkEntryTx` の `switch` を消す
+- [x] 4b.1 `customfields.go`・`order.go`・`taskops.go`・`outbox_local.go`・`comment_edits.go` に登録
+- [x] 4b.2 `approvals_edit_fields.go` の `applyEntryTx`・`refreshEntryTx`・`checkEntryTx` の `switch` を消す
 
 ## 4c. 承認の編集: プロジェクトなどと GitHub、domain の一覧
 

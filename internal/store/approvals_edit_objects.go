@@ -150,7 +150,7 @@ func onePosition(op Op, upd map[string]any, drop, touched []string) (map[string]
 
 // checkObjectFieldTx checks payload key k (value v, its text s) of entry next (op changed)
 // of a thing that is not a task, writing in names the names it shows of it; handled: k is
-// one of those (else checkEntryTx checks it).
+// one of those (else it has nothing to check).
 func checkObjectFieldTx(ctx context.Context, tx *sql.Tx, a editedApproval, ws string, op Op, next *Op, k string,
 	v any, names map[string]any) (bool, error) {
 	s, _ := v.(string)

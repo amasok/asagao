@@ -42,26 +42,51 @@ func TestRegisterEditorRefusesMistakes(t *testing.T) {
 
 // Every editor makes the cache as it was: what it applies, its kind's undo takes back.
 func TestEveryEditorAppliesWhatItsUndoTakesBack(t *testing.T) {
-	tried := map[Kind]bool{}
+	type editorCase struct {
+		op   Op
+		prep []string
+	}
+	cases := []editorCase{
+		{op: Op{Kind: OpUpdateTask, TaskGID: "t1", Payload: map[string]any{"name": "別", "due_on": "2026-12-28"},
+			Base: map[string]any{"name": "ログイン画面を直す", "due_on": "2026-12-20"}}},
+		{op: Op{Kind: OpCreateTask, TaskGID: "local:made", CreatedAt: formatTime(testNow), Payload: map[string]any{"name": "作る", "workspace": "w1",
+			"parent": "t5", "project": "p1", "section": "s1", "custom_fields": map[string]any{"cf1": "o1"}}}},
+		{op: Op{Kind: OpSetCustomField, TaskGID: "t1", Payload: map[string]any{"field": "cf1", "value": "o2", "display": "低"},
+			Base: map[string]any{"value": "o1", "display": "高"}},
+			prep: []string{`INSERT INTO task_custom_fields(task_gid, field_gid, position, value, display) VALUES('t1', 'cf1', 0, '"o1"', '高')`}},
+		{op: Op{Kind: OpMoveTask, TaskGID: "t1", Payload: map[string]any{"project": "p1", "section": "s2", "insert_after": "t7"},
+			Base: map[string]any{"section": "s1", "position": 0.0, "after": ""}}},
+		{op: Op{Kind: OpSetParent, TaskGID: "t1", Payload: map[string]any{"parent": "t6"}, Base: map[string]any{"parent": ""}}},
+		{op: Op{Kind: OpAddComment, TaskGID: "t1", CreatedAt: formatTime(testNow),
+			Payload: map[string]any{"text": "入れました", "story_gid": "local:said"}}},
+		{op: Op{Kind: OpUpdateStory, TaskGID: "t1", Payload: map[string]any{"story": "c9", "text": "二つ目", "html_text": "<body>二つ目</body>"},
+			Base: map[string]any{"text": "元", "html_text": ""}}},
+	}
 	for _, c := range relationRows() {
-		tried[Kind(c.kind)] = true
+		cases = append(cases, editorCase{Op{Kind: Kind(c.kind), TaskGID: "t1", Payload: c.fields}, c.prep})
+	}
+	tried := map[Kind]bool{}
+	for _, c := range cases {
+		tried[c.op.Kind] = true
 	}
 	for k := range entryEditors {
 		if !tried[k] {
 			t.Errorf("no case for %s", k)
 		}
 	}
-	for _, c := range relationRows() {
-		t.Run(c.kind, func(t *testing.T) {
+	for _, c := range cases {
+		t.Run(string(c.op.Kind), func(t *testing.T) {
 			s := revertStore(t)
 			execAll(t, s, c.prep)
 			before, _ := dumpAll(t, s)
 			must(t, s.tx(tuiCtx(), func(tx *sql.Tx) error {
-				op := Op{Kind: Kind(c.kind), TaskGID: "t1", Payload: c.fields}
-				if err := entryEditors[op.Kind].apply(context.Background(), tx, op); err != nil {
-					return err
-				}
-				return undoers[op.Kind](context.Background(), tx, &op)
+				return entryEditors[c.op.Kind].apply(context.Background(), tx, c.op)
+			}))
+			if shown, _ := dumpAll(t, s); shown == before {
+				t.Error("nothing applied")
+			}
+			must(t, s.tx(tuiCtx(), func(tx *sql.Tx) error {
+				return undoers[c.op.Kind](context.Background(), tx, &c.op)
 			}))
 			if after, _ := dumpAll(t, s); after != before {
 				t.Errorf("not as before:\n%s", diffDump(before, after))

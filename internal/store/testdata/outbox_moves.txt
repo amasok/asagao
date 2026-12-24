@@ -19,6 +19,10 @@ gone: =
 any: = | pending | = | = | = | =
 gone: =
 
+## CancelSend
+any: = | pending sent@ | = | = | = | =
+gone: =
+
 ## MarkOpVerify
 user, approval: +verify +err | pending +verify +err | +verify +err | +verify +err | +verify +err | =
 user verify, approval verify: +err | pending +err | +err | +err | +err | =

@@ -122,6 +122,8 @@ type PushStore interface {
 	ApplyTag(ctx context.Context, t model.Tag) error
 	ApplyTimeEntry(ctx context.Context, e model.TimeEntry) error
 	BeginSend(ctx context.Context, id int64, now time.Time) (bool, error)
+	// CancelSend takes back a BeginSend nothing was sent after; sentAt is the entry's before it.
+	CancelSend(ctx context.Context, id int64, sentAt string) error
 	// ClearVerify is false when the entry is no longer being sent: it must not be sent then.
 	ClearVerify(ctx context.Context, id int64) (bool, error)
 	CompleteBriefOp(ctx context.Context, id int64, projectGID string, brief *model.ProjectBrief) error
