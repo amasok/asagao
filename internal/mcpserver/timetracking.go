@@ -56,17 +56,17 @@ func (s *Server) timeTracking() *app.TimeTracking {
 // addTimeTrackingTools adds the tools that read time tracking (New adds them where a
 // workspace's plan offers it, as it does addTimeTrackingWriteTools).
 func (s *Server) addTimeTrackingTools(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "list_time_entries", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+	addTool(s, srv, specOf("list_time_entries"), &mcp.Tool{
 		Description: "List the time worked on a task (Asana time tracking entries: day, duration, who) and the total. " +
 			"Read from Asana when it is reachable, else from the local cache."}, s.listTimeEntries)
 }
 
-func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server, write func(destructive bool) *mcp.ToolAnnotations) {
-	addTool(s, srv, &mcp.Tool{Name: "add_time_entry", Annotations: write(false),
+func (s *Server) addTimeTrackingWriteTools(srv *mcp.Server) {
+	addTool(s, srv, specOf("add_time_entry"), &mcp.Tool{
 		Description: "Record time worked on a task (an Asana time tracking entry) as me, for a day (default today)."}, s.addTimeEntry)
-	addTool(s, srv, &mcp.Tool{Name: "update_time_entry", Annotations: write(true),
+	addTool(s, srv, specOf("update_time_entry"), &mcp.Tool{
 		Description: "Change the duration and/or the day of a time tracking entry (gid from list_time_entries)."}, s.updateTimeEntry)
-	addTool(s, srv, &mcp.Tool{Name: "delete_time_entry", Annotations: write(true),
+	addTool(s, srv, specOf("delete_time_entry"), &mcp.Tool{
 		Description: "Delete a time tracking entry (gid from list_time_entries). It cannot be undone once sent: " +
 			"call it with dry_run first to see the entry that would be deleted, and ask the user before deleting."}, s.deleteTimeEntry)
 }

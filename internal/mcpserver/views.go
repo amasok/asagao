@@ -76,20 +76,20 @@ func (s *Server) writeViews(ctx context.Context) app.Views {
 }
 
 func (s *Server) addViewTools(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "list_views", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
+	addTool(s, srv, specOf("list_views"), &mcp.Tool{
 		Description: "List the projects' named views (the TUI's tabs, kept in views.toml): project, project_name (empty and missing: true when the cache lacks the project), local (a local project's view; missing: deleted, with sent: sent to Asana), " +
 			"number (its place among the project's views), name, and what it sets (mode, status, tags, tag_match, fields, assignees, group_by, where, columns; left out: the default). " +
 			"list_tasks with project and view lists the tasks a view shows."}, s.listViews)
 	if s.ReadOnly {
 		return
 	}
-	addTool(s, srv, &mcp.Tool{Name: "save_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
+	addTool(s, srv, specOf("save_view"), &mcp.Tool{
 		Description: "Save a named view of an Asana project or a local project (a tab of the TUI, in views.toml on this computer; not in Asana): the mode, status, tags, custom fields, assignees, grouping and where (Asana's tasks, the local-only ones, or both: the default), and the columns the TUI shows (absent: the project's choice). " +
 			"Names of tags, fields, people and field columns are checked against the cache and saved as gids. At most 20 views per project. A local project's view takes mode, status and columns due or none only. " +
 			"overwrite: true replaces the view of the same name. It changes no task, and is not sent anywhere."}, s.saveView)
-	addTool(s, srv, &mcp.Tool{Name: "rename_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)},
+	addTool(s, srv, specOf("rename_view"), &mcp.Tool{
 		Description: "Rename a project's named view (views.toml on this computer), keeping its number and what it sets. A taken name is an error. It changes no task."}, s.renameView)
-	addTool(s, srv, &mcp.Tool{Name: "delete_view", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
+	addTool(s, srv, specOf("delete_view"), &mcp.Tool{
 		Description: "Delete a project's named view (views.toml on this computer). It changes no task."}, s.deleteView)
 }
 

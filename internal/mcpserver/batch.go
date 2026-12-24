@@ -60,8 +60,8 @@ const writeBatchDesc = "Make up to 50 writes to Asana tasks in one call (create_
 	"reason says only why you ask the user to approve these writes: it is not an approval of a plan, nor of anything but these writes. " +
 	"Allowing write_batch (--allow-write) lets it make each write only as far as that tool is allowed."
 
-func (s *Server) addBatchTool(srv *mcp.Server, write func(bool) *mcp.ToolAnnotations) {
-	addTool(s, srv, &mcp.Tool{Name: "write_batch", Annotations: write(true), Description: writeBatchDesc}, s.writeBatch)
+func (s *Server) addBatchTool(srv *mcp.Server) {
+	addTool(s, srv, specOf("write_batch"), &mcp.Tool{Description: writeBatchDesc}, s.writeBatch)
 }
 
 func (s *Server) writeBatch(ctx context.Context, _ *mcp.CallToolRequest, in WriteBatchInput) (*mcp.CallToolResult, WriteBatchOutput, error) {

@@ -145,7 +145,7 @@ type SendToGitHubOutput struct {
 }
 
 func (s *Server) addGitHubSendTool(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "send_to_github", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+	addTool(s, srv, specOf("send_to_github"), &mcp.Tool{
 		Description: "Send a local-only (desk:) task to a GitHub project (of the projects synced, that I may change) as a draft, or as an issue " +
 			"of issue_repo (one of the settings' [github] repos), where other people see it. Use it only when the user asks for it. " +
 			"Call it with dry_run: true first, show the user what would be sent (and what not), then call it again with the same arguments and " +

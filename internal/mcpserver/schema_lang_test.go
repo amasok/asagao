@@ -32,7 +32,7 @@ func TestAddToolLocalizesErrors(t *testing.T) {
 			ctx := context.Background()
 			s := &Server{Lang: c.lang}
 			srv := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "0"}, nil)
-			addTool(s, srv, &mcp.Tool{Name: "fail"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+			addTool(s, srv, readSpec("fail"), &mcp.Tool{}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 				return nil, nil, c.err
 			})
 			ct, st := mcp.NewInMemoryTransports()

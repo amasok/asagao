@@ -49,9 +49,9 @@ type OpenInTUIInput struct {
 }
 
 func (s *Server) addOpenTool(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "open_in_tui",
-		// it moves nothing by itself, but each call shows the user a new place to open
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	// (not idempotent: it moves nothing by itself, but each call shows the user a new place
+	// to open)
+	addTool(s, srv, specOf("open_in_tui"), &mcp.Tool{
 		Description: "Tell the user's running asagao TUI a place to open: a task or a project (view with either), " +
 			"an approval awaiting approval (alone) or the list of the approvals (approvals, alone). " +
 			"The TUI only shows it (↪ on its bottom line); its screen moves only when the user presses ctrl+o. " +

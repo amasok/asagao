@@ -106,46 +106,6 @@ func (s *Server) receive(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
-// LocalOnlyHookRules are the tools `asagao hook allow-local-only` may allow, each with
-// the arguments that make a call of it work on the desk only (app.LocalOnlyRule). Only
-// tools of deskTools are here, and not every one of them: send_to_asana, copy_to_local and
-// delete_local_project are always asked. save_view is here whatever its project (Asana's
-// or a local one, Issue #284): it writes views.toml only (Issue #242); rename_view
-// and delete_view are always asked.
-var LocalOnlyHookRules = map[string]app.LocalOnlyRule{
-	"create_task": {Flag: "local_only", Desk: []string{"parent"}},
-	// DryRun: their dry run writes nothing, wherever they work (Issue #189)
-	// and an Asana task's local projects alone (Issue #313: never sent, design.md 8 章)
-	"update_task": {Desk: []string{"gid"}, DryRun: true,
-		OnlyKeys: app.LocalOnlyKeys{Target: "gid", Lists: []string{"add_local_projects", "remove_local_projects"}}},
-	"delete_task":    {Desk: []string{"gid"}},
-	"add_comment":    {Desk: []string{"gid"}, DryRun: true},
-	"update_comment": {Desk: []string{"gid"}, DryRun: true},
-	"delete_comment": {Desk: []string{"gid"}, DryRun: true},
-	"move_task":      {Desk: []string{"gid"}, DeskOrAbsent: []string{"project", "section"}},
-	"set_parent":     {Desk: []string{"gid"}, DeskOrAbsent: []string{"parent"}}, // under a desk task, or top-level on the desk
-	"create_section": {Desk: []string{"project"}},
-	"rename_section": {Desk: []string{"project"}},
-	"move_section":   {Desk: []string{"project"}},
-	"delete_section": {Desk: []string{"project"}},
-	"update_project": {Desk: []string{"project"}},
-	// A local thread is on this computer only, whatever its arguments (Issue #151).
-	"add_local_comment": {Always: true},
-	"get_local_thread":  {Always: true},
-	// The activity of the local-only data: gids, when, who and what (Issue #267).
-	"list_local_activity": {Always: true},
-	// The conversations with the agent of [agent] are on this computer only (Issue #262).
-	"list_agent_chats": {Always: true},
-	"get_agent_chat":   {Always: true},
-	// Making the proposals writes the desk only, but from another agent's answer: only its
-	// dry run is allowed; a call that makes them is asked (design-proposals.md 4 章).
-	"apply_agent_chat_proposals": {DryRun: true},
-	// A view is a line of views.toml, on this computer only (Issue #242). A new view is
-	// allowed; replacing one (overwrite), renaming one or deleting one (rename_view and
-	// delete_view, no rule) is asked, as it changes what the user's tabs show (Issue #255).
-	"save_view": {Always: true, Unless: []string{"overwrite"}},
-}
-
 // LocalOnlyHookTools lists the tools the hook may allow, sorted.
 func LocalOnlyHookTools() []string { return slices.Sorted(maps.Keys(LocalOnlyHookRules)) }
 
@@ -156,42 +116,6 @@ func LocalOnlyHookTools() []string { return slices.Sorted(maps.Keys(LocalOnlyHoo
 // ToolPrefix, so that only a value ParseToolPrefix took gets here.
 func AllowLocalOnlyCall(server string, prefix ToolPrefix, toolName string, input map[string]any) bool {
 	return app.AllowLocalOnlyCall(LocalOnlyHookRules, server, prefix.String(), toolName, input)
-}
-
-// deskTools are the tools that take local-only data themselves (design.md 3 章, ツールごとの
-// 扱い); every other tool refuses it (refuseDesk).
-var deskTools = map[string]bool{
-	"create_task": true, "update_task": true, "delete_task": true, "move_task": true, "set_parent": true,
-	"add_comment": true, "update_comment": true, "delete_comment": true,
-	"create_section": true, "rename_section": true, "move_section": true, "delete_section": true,
-	"get_task": true, "get_project": true, "list_tasks": true, "search_tasks": true, "list_projects": true,
-	"create_project": true, "update_project": true, "sync_status": true,
-	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
-	"send_to_github":    true, // never in LocalOnlyHookRules: it writes to GitHub whatever its arguments
-	"add_local_comment": true, "get_local_thread": true,
-	"send_comment_to_asana": true,                         // never in LocalOnlyHookRules: it posts to Asana (Issue #151 段 4)
-	"list_agent_chats":      true, "get_agent_chat": true, // a target may be a desk: one (Issue #262)
-	// A desk task takes pull requests linked by hand (Issue #263); never in
-	// LocalOnlyHookRules: they may fetch from GitHub, and an agent's links are kept apart.
-	"link_pull_request": true, "unlink_pull_request": true,
-	// and its pull requests' reviews are read (段 2); never in LocalOnlyHookRules: it
-	// fetches the details from GitHub.
-	"get_pull_request_reviews": true,
-	// It reads the local-only data's activity only (Issue #267).
-	"list_local_activity": true,
-	// Its projects may be local ones, listing Asana tasks by reference (Issue #319); it
-	// only reads. Never in LocalOnlyHookRules: it tells of Asana tasks.
-	"list_task_changes": true,
-	// Its projects too (Issue #361). Never in LocalOnlyHookRules: it tells of Asana tasks.
-	"wait_for_activity": true,
-	// An answer is any text, "desk:..." too, and they work on this computer only (Issue
-	// #361). Never in LocalOnlyHookRules: a request's text holds Asana's.
-	"take_agent_request": true, "answer_agent_request": true,
-	// A local project has named views too (Issue #284): app.ViewProject and ResolveView
-	// check its desk: gid. The three that write do so to views.toml only.
-	"list_views": true, "save_view": true, "rename_view": true, "delete_view": true,
-	// The TUI opens a desk: task or a local project as well (Issue #297); it writes nothing.
-	"open_in_tui": true,
 }
 
 // deskTextArgs are the arguments of the tools that work on Asana only that hold text (a
@@ -250,7 +174,7 @@ func stringArgs(v any) []string {
 // --- the new tools ---
 
 func (s *Server) addDeskTools(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "send_to_asana", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+	addTool(s, srv, specOf("send_to_asana"), &mcp.Tool{
 		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or send a local-only project " +
 			"as a new Asana project with all of its tasks (online only). Use it only when the user asks for it, " +
 			"and call it with dry_run first to show the user what would be sent. A task needs exactly one of project (with section), " +
@@ -259,11 +183,11 @@ func (s *Server) addDeskTools(srv *mcp.Server) {
 			"(dropped_fields) and, unless with_subtask_fields, those of tasks that become subtasks stay in its memo task. " +
 			"moved lists where each desk: gid went (use those Asana gids from then on); kept_local what stayed on this computer. " +
 			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
-	addTool(s, srv, &mcp.Tool{Name: "copy_to_local", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
+	addTool(s, srv, specOf("copy_to_local"), &mcp.Tool{
 		Description: "Copy an Asana task, with its subtasks and comments (as Markdown), into a local-only project " +
 			"(project, default \"作業メモ\" or \"Work notes\"), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
 			"what could not be copied (dropped: attachments, assignee, tags, custom fields, ...)."}, s.copyToLocal)
-	addTool(s, srv, &mcp.Tool{Name: "delete_local_project", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
+	addTool(s, srv, specOf("delete_local_project"), &mcp.Tool{
 		Description: "Delete a local-only (desk:) project with its sections, tasks and comments, on this computer only. " +
 			"Only local-only projects are looked at (Asana projects are never matched, nor changed). Use it only when the user asks for it; " +
 			"dry_run tells what would be deleted. What is deleted is kept in a backup the user can restore in the TUI. " +

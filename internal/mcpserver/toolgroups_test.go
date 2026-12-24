@@ -39,7 +39,7 @@ func TestToolGroupsCoverEveryTool(t *testing.T) {
 	}
 	for n := range registered {
 		if toolGroups[n] == "" {
-			t.Errorf("%s is registered but has no group: write its group in toolGroups (toolgroups.go)", n)
+			t.Errorf("%s is registered but has no group: write its spec in toolSpecs (toolspec.go)", n)
 		}
 	}
 	for n := range toolGroups {
