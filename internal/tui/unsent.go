@@ -184,6 +184,7 @@ func (m *Model) sendUnsent() tea.Cmd {
 // unsentDoneMsg is what was done with changes of the tab: how many, how many were left (not
 // as shown any more, or refused), and what is still to be done.
 type unsentDoneMsg struct {
+	asked   []int64 // the changes it was asked of
 	said    string
 	done    int
 	left    int
@@ -212,6 +213,7 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 	return func() tea.Msg {
 		var msg unsentDoneMsg
 		for _, op := range ops {
+			msg.asked = append(msg.asked, op.ID)
 			do := action(op)
 			if do == "" {
 				msg.left++
@@ -278,13 +280,14 @@ func (m *Model) onUnsentDone(msg unsentDoneMsg) tea.Cmd {
 	default:
 		m.status = msg.said
 	}
-	if msg.done > 0 {
-		m.waiting.picked = nil
+	if msg.done > 0 || len(msg.also) > 0 { // (those marked since keep their marks)
+		for _, id := range slices.Concat(msg.asked, msg.also) {
+			delete(m.waiting.picked, id)
+		}
 	}
 	cmds := []tea.Cmd{m.reloadShown()}
 	if msg.alone {
 		if len(msg.requeued)+len(msg.also) > 0 {
-			m.waiting.picked = nil
 			if msg.left > 0 {
 				m.outboxView.send.note = m.status
 			}
