@@ -117,9 +117,21 @@ func asksValue(op outbox.Op, value any) bool {
 	return err == nil && outbox.SameGitHubValue(p.Value, value)
 }
 
+// failCodeKey carries the reason.code of the entry the push marks failed next.
+type failCodeKey struct{}
+
+// withFailCode says why MarkGitHubOpFailed under ctx fails the entry; without it, other.
+func withFailCode(ctx context.Context, code string) context.Context {
+	return context.WithValue(ctx, failCodeKey{}, code)
+}
+
 // MarkGitHubOpFailed: msg is in the language shown, so the line says the code alone.
 func (w *auditedStore) MarkGitHubOpFailed(ctx context.Context, id int64, msg string) error {
-	w.line(ctx, id, audit.ResultFailed, &audit.Reason{Code: audit.ReasonOther})
+	code, ok := ctx.Value(failCodeKey{}).(string)
+	if !ok {
+		code = audit.ReasonOther
+	}
+	w.line(ctx, id, audit.ResultFailed, &audit.Reason{Code: code})
 	return w.Store.MarkGitHubOpFailed(ctx, id, msg)
 }
 

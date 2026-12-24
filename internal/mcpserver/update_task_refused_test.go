@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/store"
 )
 
-// An update of a task refused part way leaves nothing (Issue #387, openspec/changes/outbox-core
+// An update of a task refused part way leaves nothing (Issue #387, openspec/changes/archive/2026-12-25-outbox-core
 // proposal.md, 段 6a): not the cache, the outbox, an approval, nor the record.
 
 // refuseRow makes the store refuse to queue an entry of kind (the last one of that kind the

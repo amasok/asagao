@@ -124,6 +124,8 @@ type PushStore interface {
 	BeginSend(ctx context.Context, id int64, now time.Time) (bool, error)
 	// CancelSend takes back a BeginSend nothing was sent after; sentAt is the entry's before it.
 	CancelSend(ctx context.Context, id int64, sentAt string) error
+	// CancelCountedSend is CancelSend after a CountAttempt, taken back too.
+	CancelCountedSend(ctx context.Context, id int64, sentAt string) error
 	// ClearVerify is false when the entry is no longer being sent: it must not be sent then.
 	ClearVerify(ctx context.Context, id int64) (bool, error)
 	CompleteBriefOp(ctx context.Context, id int64, projectGID string, brief *model.ProjectBrief) error

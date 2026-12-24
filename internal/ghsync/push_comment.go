@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -18,6 +19,10 @@ import (
 // and one whose answer was lost is looked for by its marker before it is sent again. What
 // GitHub refuses fails that comment only: not its project (writing in it is another right),
 // not its item, and not the other changes (a token that may only write projects).
+
+// CommentsPerSend is how many comments one send can look at: a page of 50 (the client's
+// FindComments) for each of its reads but the one of whose the token is.
+const CommentsPerSend = (PushReads - 1) * 50
 
 func isComment(k outbox.Kind) bool { return k == outbox.KindGitHubAddComment }
 
@@ -86,7 +91,9 @@ func (s *sender) commentMade(ctx context.Context, op outbox.Op) (stop bool, err 
 // from the newest to the end in this send (or back to two minutes before its first send, by
 // GitHub's clock: a comment is not updated before it is made), a minute after it was last
 // sent. A look that went on from an earlier one starts again from the newest next time: the
-// comment may have appeared before where it went on.
+// comment may have appeared before where it went on. But once such looks saw more comments
+// than one send can, none may ever get from the newest to the end in one send: the comment
+// is failed, for the user to check (Issue #415).
 func (s *sender) lookComment(ctx context.Context, op outbox.Op, p outbox.GitHubAddComment) (found *ghmodel.Found, resend, stop bool, err error) {
 	marker := outbox.GitHubMarker(p.Marker)
 	bound := parseTime(p.ServerAt)
@@ -130,11 +137,33 @@ func (s *sender) lookComment(ctx context.Context, op outbox.Op, p outbox.GitHubA
 		if last.IsZero() {
 			last = parseTime(op.SentAt)
 		}
-		if !fromTop || !last.IsZero() && s.now().Sub(last) < ResendAfter && !s.now().Before(last) {
+		switch {
+		case !last.IsZero() && s.now().Sub(last) < ResendAfter && !s.now().Before(last):
 			return nil, false, false, again()
+		case fromTop:
+			return nil, true, false, nil
+		case seen <= CommentsPerSend: // a look of its own may do: seen is kept, so that this ends
+			return nil, false, false, s.p.st.SetGitHubCreateLook(ctx, op.ID, "", seen)
 		}
-		return nil, true, false, nil
+		return nil, false, false, s.commentUnsure(ctx, op)
 	}
+}
+
+// commentUnsure fails comment op, which may be on GitHub or not, and says so: it is not sent
+// again by itself. Tried again, it is looked for from the newest.
+func (s *sender) commentUnsure(ctx context.Context, op outbox.Op) error {
+	if err := s.p.st.SetGitHubCreateLook(ctx, op.ID, "", 0); err != nil {
+		return err
+	}
+	why := kept(tCommentUnsure)
+	if err := s.p.st.MarkGitHubOpFailed(withFailCode(ctx, audit.ReasonAmbiguous), op.ID, why); err != nil {
+		return err
+	}
+	s.res.Failed++
+	if op.ApprovalID == "" {
+		return nil
+	}
+	return s.failApproval(ctx, op, why) // (not failOp's reason: GitHub refused nothing)
 }
 
 // answered reports whether err is an answer of GitHub's (its APIError), not a request that
