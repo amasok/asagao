@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/webauthn"
 )
 
@@ -199,7 +200,7 @@ func (w *WebCredentials) change(reset bool, f func([]webauthn.Credential) ([]web
 	if err != nil || !changed {
 		return err
 	}
-	return w.write(dir, cs)
+	return w.write(cs)
 }
 
 // lock takes the lock of the file (web-credentials.lock in dir, checked as the file is).
@@ -276,8 +277,8 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	return out, nil
 }
 
-// write signs cs and writes the file through a new file (0600) renamed over it.
-func (w *WebCredentials) write(dir string, cs []webauthn.Credential) error {
+// write signs cs and replaces the file whole (0600).
+func (w *WebCredentials) write(cs []webauthn.Credential) error {
 	list := make([]webCredentialJSON, 0, len(cs))
 	for _, c := range cs {
 		list = append(list, webCredentialJSON{
@@ -301,28 +302,7 @@ func (w *WebCredentials) write(dir string, cs []webauthn.Credential) error {
 	if err != nil {
 		return err
 	}
-	// CreateTemp opens a new name with O_EXCL (never through a link) and mode 0600.
-	f, err := os.CreateTemp(dir, ".web-credentials.tmp-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	_, err = f.Write(b)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, w.file.path); err != nil {
-		return err
-	}
-	syncDir(dir)
-	return nil
+	return privfile.Replace(w.file.path, privfile.ReplaceLink, b)
 }
 
 func signedCredentials(raw []byte) []byte {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 const bkName = "desk-deleted.jsonl"
@@ -162,10 +163,16 @@ func TestDeskBackupAttackLockBlocks(t *testing.T) {
 		done <- fmt.Sprint("append ", err)
 	}()
 	go func() { _, err := s.DeskReadBackup(dir, bkName); done <- fmt.Sprint("read ", err) }()
-	select {
-	case r := <-done:
-		t.Fatalf("%s went on while the lock was held", r)
-	case <-time.After(300 * time.Millisecond):
+	poll.Until(t, "the writer and the reader wait for the lock", func() bool {
+		select {
+		case r := <-done:
+			t.Fatalf("%s went on while the lock was held", r)
+		default:
+		}
+		return goroutinesIn("lockFile") == 2
+	})
+	if b, err := os.ReadFile(filepath.Join(dir, bkName)); err != nil || string(b) != `{"n":0}`+"\n" {
+		t.Errorf("written while the lock was held: %q, %v", b, err)
 	}
 	unlock()
 	for range 2 {

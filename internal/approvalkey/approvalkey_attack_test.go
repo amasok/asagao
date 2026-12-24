@@ -124,7 +124,7 @@ func TestAttackRevokeIsTidyAndIdempotent(t *testing.T) {
 	}
 	ents, _ := os.ReadDir(filepath.Dir(k.Path()))
 	for _, e := range ents {
-		if strings.Contains(e.Name(), ".tmp-") {
+		if strings.Contains(e.Name(), "tmp-") {
 			t.Fatalf("temporary file left: %s", e.Name())
 		}
 	}
@@ -391,7 +391,7 @@ func TestAttackConcurrentKeyCreation(t *testing.T) {
 	}
 	ents, _ := os.ReadDir(filepath.Dir(k.Path()))
 	for _, e := range ents {
-		if strings.Contains(e.Name(), ".tmp-") {
+		if strings.Contains(e.Name(), "tmp-") {
 			t.Fatalf("temporary file left: %s", e.Name())
 		}
 	}

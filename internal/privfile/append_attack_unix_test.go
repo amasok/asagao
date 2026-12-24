@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -183,6 +185,7 @@ func TestAppendLineSwapRace(t *testing.T) {
 	v := victim(t, dir)
 	p := filepath.Join(dir, "audit.jsonl")
 	stop := make(chan struct{})
+	var swaps atomic.Int64
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -200,11 +203,13 @@ func TestAppendLineSwapRace(t *testing.T) {
 				_ = os.WriteFile(tmp, nil, 0o600)
 			}
 			_ = os.Rename(tmp, p)
+			swaps.Add(1)
 		}
 	}()
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for time.Now().Before(deadline) {
+	appends := 0
+	for swaps.Load() < 300 || appends < 300 {
 		_ = AppendLine(p, []byte(`{"x":1}`))
+		appends++
 	}
 	close(stop)
 	wg.Wait()
@@ -215,10 +220,6 @@ func TestAppendLineGivesUpOnLock(t *testing.T) {
 	if AppendLockWait != 2*time.Second {
 		t.Errorf("AppendLockWait = %v, want 2s (design-file.md 6.1)", AppendLockWait)
 	}
-	old := AppendLockWait
-	AppendLockWait = 200 * time.Millisecond
-	t.Cleanup(func() { AppendLockWait = old })
-
 	p := filepath.Join(t.TempDir(), "audit.jsonl")
 	must(t, AppendLine(p, []byte("first")))
 	holder, err := os.OpenFile(p, os.O_RDONLY, 0)
@@ -226,13 +227,15 @@ func TestAppendLineGivesUpOnLock(t *testing.T) {
 	defer holder.Close()
 	must(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_EX))
 
-	start := time.Now()
-	if err := AppendLine(p, []byte("second")); err == nil {
-		t.Error("written while another holds the lock")
-	}
-	if d := time.Since(start); d < 150*time.Millisecond || d > 2*time.Second {
-		t.Errorf("gave up after %v", d)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if err := AppendLine(p, []byte("second")); err == nil {
+			t.Error("written while another holds the lock")
+		}
+		if d := time.Since(start); d < AppendLockWait || d > AppendLockWait+2*appendLockPoll {
+			t.Errorf("gave up after %v", d)
+		}
+	})
 	must(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_UN))
 	must(t, AppendLine(p, []byte("third")))
 	b, _ := os.ReadFile(p)

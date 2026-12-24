@@ -91,7 +91,7 @@ func (e *watchHarness) requests() []agentwatch.Request {
 func (e *watchHarness) ask(key string) {
 	e.t.Helper()
 	ch := e.pressLater(key)
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(commandHang)
 	for {
 		select {
 		case msg := <-ch:

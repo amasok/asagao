@@ -274,8 +274,7 @@ func TestChromeHostAttackExpiry(t *testing.T) {
 	defer st.Close()
 	uc := wire.UseCases(st)
 	watcher := agentwatch.Watcher{ID: "w:" + strings.Repeat("b", 32), By: "mcp:x", Takes: true, Via: agentwatch.ViaMCP, Waiting: 1}
-	// asked so long ago that it expires in a few seconds
-	asked := time.Now().Add(-agentwatch.WaitingFor + 4*time.Second)
+	asked := time.Now()
 	if err := st.PutWatcher(ctx, watcher, asked); err != nil {
 		t.Fatal(err)
 	}
@@ -289,11 +288,12 @@ func TestChromeHostAttackExpiry(t *testing.T) {
 	if !before.OK || len(before.Data.Turn.Answers) != 0 {
 		t.Fatalf("before: %+v", before)
 	}
+	// its time comes to be over: only that is written, and it stays recorded as waiting
+	chromeExec(t, c.dbPath, "UPDATE agent_requests SET expires_at = '"+asked.Add(-time.Second).UTC().Format(time.RFC3339)+"' WHERE state = 'waiting'")
 	rs, err := uc.AgentRequests(time.Now).List(ctx)
 	if err != nil || len(rs) != 1 {
 		t.Fatalf("%v %v", rs, err)
 	}
-	time.Sleep(time.Until(rs[0].ExpiresAt) + 50*time.Millisecond)
 	after := h.ask("poll")
 	if !after.OK || len(after.Data.Turn.Answers) != 1 {
 		t.Fatalf("after: %+v", after)

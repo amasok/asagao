@@ -307,7 +307,7 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
 
 | What | Where |
 |---|---|
-| Config | `~/.config/asagao/config.toml` |
+| Config | `~/.config/asagao/config.toml` (at most 1 MiB) |
 | Saved searches | `~/.config/asagao/searches.toml` (permissions 600) |
 | Named views of a project | `~/.config/asagao/views.toml` (permissions 600; [Named views](features.md#named-views-of-a-project)) |
 | Local store | `~/.local/share/asagao/store.db` (SQLite, permissions 600). Holds the Asana cache and the [local-only tasks](local.md). Before deleting it, write out the local data with `asagao local export` |

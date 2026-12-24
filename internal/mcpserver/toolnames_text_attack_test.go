@@ -30,7 +30,8 @@ var (
 )
 
 type attackOut struct {
-	Note     string                  `json:"note,omitempty"`
+	answerNote
+
 	Warnings []readmodel.Warning     `json:"warnings,omitempty"`
 	Reason   string                  `json:"reason,omitempty"`
 	Items    []map[string]any        `json:"items,omitempty"`
@@ -58,7 +59,7 @@ func attackServer(t *testing.T, p string, h func(in attackIn) (*mcp.CallToolResu
 	s := prefixedServer(t, p)
 	s.Lang = i18n.En
 	srv := s.New(ctx)
-	addTool(s, srv, &mcp.Tool{Name: "probe", Description: "probe"}, func(_ context.Context, _ *mcp.CallToolRequest, in attackIn) (*mcp.CallToolResult, attackOut, error) {
+	addTool(s, srv, readSpec("probe"), &mcp.Tool{Description: "probe"}, func(_ context.Context, _ *mcp.CallToolRequest, in attackIn) (*mcp.CallToolResult, attackOut, error) {
 		return h(in)
 	})
 	ct, st := mcp.NewInMemoryTransports()

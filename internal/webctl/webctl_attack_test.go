@@ -3,6 +3,7 @@
 package webctl
 
 import (
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -292,8 +293,9 @@ func fakeServer(t *testing.T, dir string, reply string, hang bool) {
 				defer c.Close()
 				buf := make([]byte, 256)
 				_, _ = c.Read(buf)
-				if hang {
-					time.Sleep(ConnTimeout + time.Second)
+				if hang { // until the other end gives up
+					_ = c.SetReadDeadline(time.Now().Add(30 * time.Second))
+					_, _ = io.Copy(io.Discard, c)
 					return
 				}
 				_, _ = c.Write([]byte(reply))
@@ -342,21 +344,46 @@ func TestAttackRequestURLTimesOut(t *testing.T) {
 func TestAttackWaitURL(t *testing.T) {
 	dir := shortDir(t)
 	start := time.Now()
-	if _, err := WaitURL(dir, "/", 300*time.Millisecond); err == nil || time.Since(start) > 2*time.Second {
+	const wait = 300 * time.Millisecond
+	if _, err := WaitURL(dir, "/", wait); err == nil || time.Since(start) > 2*time.Second {
 		t.Errorf("no server: %v after %v", err, time.Since(start))
+	}
+	if d := time.Since(start); d < wait { // (a socket not there yet is waited for)
+		t.Errorf("no server: gave up after %v", d)
 	}
 	start = time.Now()
 	if _, err := WaitURL(dir, "/a/x", 5*time.Second); err == nil || time.Since(start) > time.Second {
 		t.Errorf("bad path: %v after %v", err, time.Since(start))
 	}
+
+	// The first server only tells that it was asked, and goes without an answer.
+	first, err := net.Listen("unix", filepath.Join(dir, SockName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if err := first.(*net.UnixListener).SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var u string
+	ended := make(chan error, 1)
 	go func() {
-		time.Sleep(400 * time.Millisecond)
-		l, err := Listen(dir, func(p string) (string, error) { return "http://localhost:9" + p + "?t=z", nil })
-		if err == nil {
-			time.AfterFunc(3*time.Second, l.Close)
-		}
+		var err error
+		u, err = WaitURL(dir, "/", 30*time.Second)
+		ended <- err
 	}()
-	if u, err := WaitURL(dir, "/", 3*time.Second); err != nil || u != "http://localhost:9/?t=z" {
+	c, err := first.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	first.Close() // (removes the socket)
+	l, err := Listen(dir, func(p string) (string, error) { return "http://localhost:9" + p + "?t=z", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := <-ended; err != nil || u != "http://localhost:9/?t=z" {
 		t.Errorf("late server: %q %v", u, err)
 	}
 }

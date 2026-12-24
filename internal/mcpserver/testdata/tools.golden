@@ -1,0 +1,655 @@
+add_comment
+  group: core
+  is: write remote(task) dry_run desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[] Always:false Unless:[] DryRun:true OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: confirm dry_run gid! lane text!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+add_local_comment
+  group: core
+  is: write desk
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:true Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: gid! text!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+add_time_entry
+  group: time
+  is: write remote(task)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: date duration! lane task!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+answer_agent_request
+  group: watch
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: answer id! return_reason
+  answer: id status chat? turn? note
+
+apply_agent_chat_proposals
+  group: agent_chat
+  is: write
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:false Unless:[] DryRun:true OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: chat! dry_run pick! turn!
+  answer: chat turn dry_run? picked made not_made local_only sent note
+
+copy_to_local
+  group: local
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"readOnlyHint":false}
+  args: gid! include_comments include_subtasks project section
+  answer: task_gid local_only sent note? tasks comments dropped
+
+create_project
+  group: project
+  is: write remote() desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: lane local_only name! team
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
+
+create_project_from_template
+  group: template
+  is: write remote() pull-only-hidden approval-hidden
+  listed: default out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dates lane name! public roles team template!
+  answer: gid name pending? note?
+
+create_section
+  group: project
+  is: write remote(project) desk
+  hook: {Flag: Desk:[project] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: after before lane name! project!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+create_status_update
+  group: project
+  is: write remote(project)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: lane project! status! text! title
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+create_task
+  group: core
+  is: write remote() desk
+  hook: {Flag:local_only Desk:[parent] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: assignee custom_fields due_on lane local_only name! notes parent project resource_subtype section start_on tags
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+create_task_from_template
+  group: template
+  is: write remote(project) pull-only-hidden approval-hidden
+  listed: default out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: lane name project! template!
+  answer: gid name pending? note?
+
+delete_attachment
+  group: attachment
+  is: write remote(attachment) dry_run
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dry_run gid! lane
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane? dry_run? attachment?
+
+delete_comment
+  group: comment_edit
+  is: write remote(comment) dry_run desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[] Always:false Unless:[] DryRun:true OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: confirm dry_run gid! lane
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+delete_local_project
+  group: local
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: dry_run project!
+  answer: project_gid name dry_run? sections tasks comments links? local_only sent note?
+
+delete_section
+  group: project
+  is: write remote(section) dry_run desk
+  hook: {Flag: Desk:[project] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dry_run lane project! section!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane? dry_run? section?
+
+delete_tag
+  group: tag
+  is: write remote(tag) dry_run
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dry_run lane tag!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane? dry_run? tag?
+
+delete_task
+  group: core
+  is: write remote(task) dry_run desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dry_run gid! lane
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane? dry_run? plan
+
+delete_time_entry
+  group: time
+  is: write remote(time_entry) dry_run
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dry_run gid! lane
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane? dry_run? time_entry?
+
+delete_view
+  group: view
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: name! project!
+  answer: deleted
+
+duplicate_project
+  group: project
+  is: write remote(project) pull-only-hidden approval-hidden
+  listed: default out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: lane name project! team
+  answer: gid name pending? note?
+
+duplicate_task
+  group: project
+  is: write remote(task)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: gid! lane name
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+get_agent_chat
+  group: agent_chat
+  is: read desk
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:true Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: chat! offset
+  answer: id scope target_gid marked_gids? target_name agent created_by created_at updated_at turns first_question turn_list next_offset? note
+
+get_approval
+  group: core
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: id!
+  answer: schema_version read_at approval
+
+get_attachment
+  group: core
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: gid! task_gid!
+  answer: name local_path is_image note?
+
+get_context
+  group: core
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: 
+  answer: found path project? section? task?
+
+get_goal
+  group: goal
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: goal!
+  answer: goal markdown note?
+
+get_local_thread
+  group: core
+  is: read desk
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:true Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: full_text gid! limit offset
+  answer: task_gid name comments total next_offset? note
+
+get_portfolio
+  group: goal
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: portfolio!
+  answer: portfolio note?
+
+get_project
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: include_available_fields project!
+  answer: project markdown owner? start_on? due_on? color? task_counts? brief? pending? members status_updates custom_fields available_custom_fields? note?
+
+get_pull_request_reviews
+  group: github
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: include_resolved pull_request task
+  answer: pull_requests note
+
+get_task
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  annotations (out-dir): {"idempotentHint":false,"readOnlyHint":false}
+  args: gid! include_activity offline out redact
+  answer: task path? count? description_markdown comments activity? activity_total? note? moved_to? memo_task? pull_requests? local_subtasks? local_thread? local_thread_total? local_note?
+
+link_pull_request
+  group: core
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: pull_request! task!
+  answer: task pull_request link state actor
+
+list_agent_chats
+  group: agent_chat
+  is: read desk
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:true Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: limit scope target
+  answer: chats note
+
+list_approvals
+  group: core
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: all lane
+  answer: schema_version read_at approvals
+
+list_goals
+  group: goal
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: period
+  answer: goals period? periods fetched_at? note?
+
+list_inbox
+  group: inbox
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: limit unread
+  answer: available notice? unread notifications recent?
+
+list_local_activity
+  group: core
+  is: read desk
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:true Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: after limit projects since
+  answer: items next_after has_more gap
+
+list_my_sections
+  group: view
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: 
+  answer: sections note?
+
+list_portfolios
+  group: goal
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: 
+  answer: portfolios note?
+
+list_project_templates
+  group: template
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"openWorldHint":true,"readOnlyHint":true}
+  args: team
+  answer: templates note?
+
+list_projects
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: all team
+  answer: projects
+
+list_pull_request_links
+  group: core
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  annotations (out-dir): {"idempotentHint":false,"readOnlyHint":false}
+  args: out repos
+  answer: links? total truncated? note? path?
+
+list_saved_searches
+  group: view
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: 
+  answer: searches
+
+list_tags
+  group: tag
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: 
+  answer: tags
+
+list_task_changes
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: after limit projects
+  answer: items next_after has_more gap
+
+list_task_templates
+  group: template
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"openWorldHint":true,"readOnlyHint":true}
+  args: project!
+  answer: templates note?
+
+list_tasks
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  annotations (out-dir): {"idempotentHint":false,"readOnlyHint":false}
+  args: assignee assignees awaiting_reply blocked blocking blocking_agent completion due_after due_before field fields group_by include_subtasks limit modified_within_days out overdue project redact section tag tag_match tags type view where
+  answer: tasks count groups? note? fetched? path?
+
+list_time_entries
+  group: time
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"openWorldHint":true,"readOnlyHint":true}
+  args: task!
+  answer: task_gid entries total_minutes total fetched_at? note?
+
+list_users
+  group: core
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: 
+  answer: users
+
+list_views
+  group: view
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: project
+  answer: views
+
+mark_notifications
+  group: inbox
+  is: write remote()
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":true,"openWorldHint":true,"readOnlyHint":false}
+  args: all gids lane read
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane? changed
+
+move_section
+  group: project
+  is: write remote(section) desk
+  hook: {Flag: Desk:[project] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: after before lane project! section!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+move_task
+  group: core
+  is: write remote(task) desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[project section] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: gid! insert_after insert_before lane my_tasks project section
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+open_in_tui
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: approval approvals approvals_lane lane project task to_pid view
+  answer: v delivered state? reason? detail? pid? lane chosen_by? candidates tui?
+
+rename_section
+  group: project
+  is: write remote(section) desk
+  hook: {Flag: Desk:[project] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: lane name! project! section!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+rename_view
+  group: view
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: name! new_name! project!
+  answer: view
+
+resolve_outbox
+  group: outbox
+  is: write approval-hidden
+  listed: default pull-only out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: action! id!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+run_saved_search
+  group: view
+  is: read
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: limit name!
+  answer: search tasks count groups? note? fetched? path?
+
+save_view
+  group: view
+  is: write desk
+  hook: {Flag: Desk:[] DeskOrAbsent:[] Always:true Unless:[overwrite] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":true,"openWorldHint":false,"readOnlyHint":false}
+  args: assignees columns fields group_by mode name! overwrite project! status tag_match tags where
+  answer: view overwritten?
+
+search_tasks
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: assignee assignees blocked blocking blocking_agent completion due_after due_before field fields limit modified_within_days overdue project query! redact remote section tag tag_match tags where
+  answer: tasks count remote_found? note?
+
+send_comment_to_asana
+  group: core
+  is: write remote(comment) dry_run desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: confirm dry_run gid! lane
+  answer: gid task_gid story_gid? state? sent note? dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+send_to_asana
+  group: core
+  is: write remote(task) dry_run desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: dry_run gid! include_comments include_links include_subtasks lane my_tasks parent project section team with_subtask_fields
+  answer: task_gid? project_gid? sent note? moved kept_local progress? dry_run? dropped_fields? subtask_projects? links_added? links_dropped? awaiting_approval? approval_id? fingerprint? lane?
+
+send_to_github
+  group: github
+  is: write remote(task) dry_run desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: confirm dry_run gid! issue_repo lane project! status
+  answer: task_gid? sent note? moved kept_local warnings? dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+set_parent
+  group: project
+  is: write remote(task) desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[parent] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: gid! insert_after insert_before lane parent!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+sync
+  group: core
+  is: 
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"openWorldHint":true,"readOnlyHint":false}
+  args: full pull_only
+  answer: result status note?
+
+sync_status
+  group: core
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":true,"readOnlyHint":true}
+  args: 
+  answer: last_sync? skipped? tasks open_tasks pending conflicts failed outbox local_only providers?
+
+take_agent_request
+  group: watch
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false}
+  args: again id! redact
+  answer: id text scope target_gid? marked_gids? turn asked_at note
+
+unlink_pull_request
+  group: github
+  is: write desk
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: pull_request! task!
+  answer: task pull_request link state actor
+
+update_comment
+  group: comment_edit
+  is: write remote(comment) dry_run desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[] Always:false Unless:[] DryRun:true OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: confirm dry_run gid! lane text!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+update_project
+  group: project
+  is: write remote(project) desk
+  hook: {Flag: Desk:[project] DeskOrAbsent:[] Always:false Unless:[] DryRun:false OnlyKeys:{Target: Lists:[]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: add_members archived color due_on lane name notes owner project! remove_members start_on
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
+
+update_project_brief
+  group: project
+  is: write remote(project)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: delete lane markdown project! title
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
+
+update_project_custom_fields
+  group: project
+  is: write remote(project)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: add lane project! remove
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
+
+update_tag
+  group: tag
+  is: write remote(tag)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: color lane name tag!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+update_task
+  group: core
+  is: write remote(task) dry_run desk
+  hook: {Flag: Desk:[gid] DeskOrAbsent:[] Always:false Unless:[] DryRun:true OnlyKeys:{Target:gid Lists:[add_local_projects remove_local_projects]}}
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: add_dependencies add_dependents add_followers add_local_projects add_missing_options add_projects add_tags append_custom_fields append_separator approval_status assignee completed confirm custom_fields custom_type custom_type_status dry_run due_on gid! lane liked name notes remove_dependencies remove_dependents remove_followers remove_local_projects remove_projects remove_tags resource_subtype start_on
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+update_time_entry
+  group: time
+  is: write remote(time_entry)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: date duration gid! lane
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+upload_attachment
+  group: attachment
+  is: write remote(task)
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: lane path! task_gid!
+  answer: task_gid? section_gid? time_entry_gid? comment_gid? sent local_only? local_projects_added? local_projects_removed? note? discarded? dry_run? comment_dry_run? github_comment_dry_run? confirm? awaiting_approval? approval_id? fingerprint? lane?
+
+wait_for_activity
+  group: watch
+  is: read desk
+  listed: default read-only pull-only approval out-dir
+  annotations: {"idempotentHint":false,"readOnlyHint":true}
+  args: cursor include_agents lane projects sources wait_sec
+  answer: status cursor requests local asana note?
+
+write_batch
+  group: core
+  is: write remote() dry_run
+  listed: default pull-only approval out-dir
+  annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
+  args: confirm dry_run lane reason writes!
+  answer: sent awaiting_approval? approval_id? fingerprint? lane? dry_run? confirm? writes reason_kept error? note?
+

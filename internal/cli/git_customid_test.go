@@ -102,7 +102,7 @@ func TestGitScanHookCustomIDSlowAsana(t *testing.T) {
 	hookPushTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { hookPushTimeout = old })
 	fake.mu.Lock()
-	fake.delay = 10 * time.Second
+	fake.stuck = true
 	fake.mu.Unlock()
 	repo := gitRepo(t)
 	gitCommit(t, repo, "fixes asana#ENG-1, see asana#ENG-2")

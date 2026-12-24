@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -62,31 +63,32 @@ func TestRetryBusyReportsCancel(t *testing.T) {
 func TestRetryBusyStaysWithinBudget(t *testing.T) {
 	busy := busyErr(t)
 	const budget = 600 * time.Millisecond
-	t0 := time.Now()
-	var waits []time.Duration
-	err := retryBusy(context.Background(), budget, func(_ context.Context, wait time.Duration) error {
-		waits = append(waits, wait)
-		if time.Since(t0) < budget/2 {
-			return busy // fails at once, like setting journal_mode=WAL
+	synctest.Test(t, func(t *testing.T) {
+		t0 := time.Now()
+		var waits []time.Duration
+		err := retryBusy(context.Background(), budget, func(_ context.Context, wait time.Duration) error {
+			waits = append(waits, wait)
+			if time.Since(t0) < budget/2 {
+				return busy // fails at once, like setting journal_mode=WAL
+			}
+			time.Sleep(wait) // waits for the lock for as long as it is allowed to
+			return busy
+		})
+		if !isBusy(err) {
+			t.Fatalf("want the busy error, got %v", err)
 		}
-		time.Sleep(wait) // waits for the lock for as long as it is allowed to
-		return busy
+		if d := time.Since(t0); d != budget {
+			t.Fatalf("gave up after %v, want the budget %v (waits: %v)", d, budget, waits)
+		}
+		for i, w := range waits {
+			if w > budget {
+				t.Fatalf("try %d may wait %v, more than the budget %v", i, w, budget)
+			}
+		}
+		if len(waits) < 2 {
+			t.Fatalf("tried %d times, want retries while busy", len(waits))
+		}
 	})
-	d := time.Since(t0)
-	if !isBusy(err) {
-		t.Fatalf("want the busy error, got %v", err)
-	}
-	if d > budget+200*time.Millisecond {
-		t.Fatalf("gave up after %v, want about the budget %v (waits: %v)", d, budget, waits)
-	}
-	for i, w := range waits {
-		if w > budget {
-			t.Fatalf("try %d may wait %v, more than the budget %v", i, w, budget)
-		}
-	}
-	if len(waits) < 2 {
-		t.Fatalf("tried %d times, want retries while busy", len(waits))
-	}
 }
 
 // A try that may wait only briefly gives up as busy soon, and the connection it used goes
@@ -98,14 +100,14 @@ func TestMigrateWithinWaitsOnlyAsAllowed(t *testing.T) {
 	rollbackTo(t, a.db, len(migrations)-1)
 	release := holdWriteLock(t, a)
 	t0 := time.Now()
-	err := a.migrateWithin(ctx, 200*time.Millisecond)
+	err := a.migrateWithin(ctx, time.Millisecond)
 	d := time.Since(t0)
 	release()
 	if !isBusy(err) {
 		t.Fatalf("want busy while the lock is held, got %v", err)
 	}
-	if d > 2*time.Second {
-		t.Fatalf("waited %v, want about 200ms (not busy_timeout %v)", d, busyTimeout)
+	if d >= busyTimeout {
+		t.Fatalf("waited %v, want about 1ms (not busy_timeout %v)", d, busyTimeout)
 	}
 	var conns []*sql.Conn
 	for i := range 2 { // both pooled connections: the lock holder's and the try's

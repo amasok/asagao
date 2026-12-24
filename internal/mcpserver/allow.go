@@ -22,47 +22,6 @@ import (
 // narrowed to some of its arguments and, for custom_fields / append_custom_fields, to some
 // fields.
 
-// writeTools are the tools that write (Asana, GitHub, the outbox, the local-only data).
-// A tool here that --allow-write does not allow is not listed and is refused by name.
-// Every write tool MUST also be hidden by --read-only (registered under !ReadOnly): the
-// test that keeps this list right compares the tools registered without --read-only with
-// those registered with it, so a write tool --read-only shows would slip past it.
-var writeTools = map[string]bool{
-	"create_task": true, "update_task": true, "move_task": true, "delete_task": true, "set_parent": true,
-	"duplicate_task": true, "rename_section": true, "create_section": true, "move_section": true,
-	"delete_section": true, "update_tag": true, "delete_tag": true, "update_project_custom_fields": true,
-	"add_time_entry": true, "update_time_entry": true, "delete_time_entry": true,
-	"upload_attachment": true, "delete_attachment": true, "create_status_update": true,
-	"create_project": true, "update_project": true, "update_project_brief": true, "duplicate_project": true,
-	"create_task_from_template": true, "create_project_from_template": true, "resolve_outbox": true,
-	"add_comment": true, "update_comment": true, "delete_comment": true,
-	"send_to_asana": true, "copy_to_local": true, "delete_local_project": true,
-	"add_local_comment": true, "send_comment_to_asana": true, "send_to_github": true,
-	"link_pull_request": true, "unlink_pull_request": true, "mark_notifications": true,
-	"save_view": true, "rename_view": true, "delete_view": true, // views.toml (Issue #242)
-	"apply_agent_chat_proposals": true,                               // the desk, from a saved conversation's proposals (Issue #262)
-	"take_agent_request":         true, "answer_agent_request": true, // a conversation on this computer (Issue #361)
-	// Issue #294: allowed by its own name only (not by the five tools it makes, nor all of
-	// them); each of its writes is checked as that tool (batchAllow)
-	"write_batch": true,
-}
-
-// pullOnlyHidden are the write tools `asagao mcp --pull-only` hides (Issue #272, design.md
-// 3.2): they write Asana at once, not through the outbox, so the app layer refuses them
-// (readmodel.ErrPullOnly). They are not listed and are refused by name, writing nothing.
-var pullOnlyHidden = map[string]bool{
-	"create_task_from_template": true, "create_project_from_template": true, "duplicate_project": true,
-}
-
-// approvalHidden are the write tools a server whose writes waited for approval when it
-// started does not list (Issue #314, design.md 4): with approvals required they are
-// refused whatever their arguments (resolve_outbox: app.RefuseWhenApproving; the others
-// write Asana at once, approval.ErrDirect). They are refused by name, writing nothing.
-var approvalHidden = map[string]bool{
-	"resolve_outbox": true, "create_task_from_template": true, "create_project_from_template": true,
-	"duplicate_project": true,
-}
-
 // refuseApprovalHidden is the answer to a call of a tool approvalHidden hides, by name
 // (design.md 4): the refusal the tool itself gives with approvals required, without
 // calling it, and its refused line as then. When the writes no longer wait for approval,
@@ -72,25 +31,14 @@ func (s *Server) refuseApprovalHidden(ctx context.Context, call *mcp.CallToolReq
 	if !s.approvalNoted || call.Params == nil || !approvalHidden[call.Params.Name] || !slices.Contains(s.registered, call.Params.Name) {
 		return nil
 	}
-	tool := call.Params.Name
-	err := app.ErrApprovalDirect
-	if tool == "resolve_outbox" {
+	err, more := app.ErrApprovalDirect, ""
+	if toolSpecs[call.Params.Name].NotWithApproval { // (resolve_outbox)
 		err = app.ErrApprovalRequired
 	}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := localize(s.Lang, err).Error()
 	if !s.approvalRequired() {
-		text += " " + tNoteApprovalNoLonger.In(s.Lang)
+		more = tNoteApprovalNoLonger.In(s.Lang)
 	}
-	if _, remote := remoteWriteTools[tool]; !remote {
-		// resolve_outbox: auditDone writes no line for it (as its --pull-only refusal)
-		s.refused(ctx, tool, "", call, err, nil)
-	}
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, err, more)
 }
 
 var tNoteApprovalNoLonger = i18n.New("(承認必須でなくなったので、サーバーを起動し直すと出ます)",
@@ -138,15 +86,7 @@ func (s *Server) refusePullOnly(ctx context.Context, call *mcp.CallToolRequest) 
 	if !s.PullOnly || s.ReadOnly || call.Params == nil || !pullOnlyHidden[call.Params.Name] {
 		return nil
 	}
-	tool := call.Params.Name
-	err := &PullOnlyError{Tool: tool}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := err.Localize(s.Lang)
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, &PullOnlyError{Tool: call.Params.Name}, "")
 }
 
 // updateTaskAlways are the arguments of update_task any allowance of it brings: they
@@ -314,20 +254,6 @@ func allowableArgs() []string {
 	return slices.DeleteFunc(updateTaskArgs(), func(a string) bool {
 		return slices.Contains(updateTaskAlways, a) || slices.Contains(updateTaskLocalOnly, a)
 	})
-}
-
-// readTools are the tools the read-only server registers, sync aside: only to say why
-// --allow-write does not take one (a test keeps it right).
-var readTools = map[string]bool{
-	"list_tasks": true, "search_tasks": true, "get_task": true, "get_local_thread": true, "get_attachment": true,
-	"list_projects": true, "list_users": true, "get_project": true,
-	"list_my_sections": true, "list_tags": true, "sync_status": true, "get_pull_request_reviews": true, "list_pull_request_links": true,
-	"list_inbox": true, "list_goals": true, "get_goal": true, "list_portfolios": true, "get_portfolio": true,
-	"list_saved_searches": true, "run_saved_search": true, "get_context": true, "list_time_entries": true,
-	"list_task_templates": true, "list_project_templates": true, "list_approvals": true, "get_approval": true,
-	"list_views": true, "list_agent_chats": true, "get_agent_chat": true, "list_local_activity": true,
-	"list_task_changes": true, "wait_for_activity": true,
-	"open_in_tui": true, // tells the TUI a place to open; writes no data (Issue #297)
 }
 
 // AllowsTool reports whether a allows a call of the write tool name at all (update_task:
@@ -645,14 +571,7 @@ func (s *Server) refuseNotAllowed(ctx context.Context, call *mcp.CallToolRequest
 	if !writeTools[tool] || s.AllowWrite.AllowsTool(tool) {
 		return nil
 	}
-	err := &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}
-	notes := &auditNotes{}
-	ctx = s.auditCall(ctx, tool, s.Lane, notes)
-	text := err.Localize(s.Lang)
-	if note := s.auditDone(ctx, tool, call, nil, err, notes); note != "" {
-		text += "\n" + note
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return s.refuseByName(ctx, call, &WriteNotAllowedError{Tool: tool, Allow: s.AllowWrite}, "")
 }
 
 // allowInstructions is the paragraph the instructions end with on a server started with

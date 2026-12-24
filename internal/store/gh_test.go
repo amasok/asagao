@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/domain/desk"
@@ -140,20 +139,24 @@ func TestResetGitHubWaitsForTheSync(t *testing.T) {
 	must(t, err)
 	hold, err := lockMigrate(ctx, st.githubLockPath(), 0)
 	must(t, err)
-	short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	ended, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if err := st.ResetGitHub(short); !errors.Is(err, context.DeadlineExceeded) {
+	if err := st.ResetGitHub(onWait(ended, inLockMigrate, cancel)); !errors.Is(err, context.Canceled) {
 		t.Errorf("ResetGitHub while the sync holds the lock = %v", err)
 	}
 	if count(t, st, "SELECT count(*) FROM gh_pulls") != 1 {
 		t.Fatal("deleted while the sync held the lock")
 	}
-	done := make(chan error, 1)
-	go func() { done <- st.ResetGitHub(ctx) }()
-	time.Sleep(100 * time.Millisecond)
-	hold()
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	waited := false
+	must(t, st.ResetGitHub(onWait(ctx, inLockMigrate, func() {
+		waited = true
+		if count(t, st, "SELECT count(*) FROM gh_pulls") != 1 {
+			t.Error("deleted while it waited for the lock")
+		}
+		hold()
+	})))
+	if !waited {
+		t.Error("it did not wait for the lock")
 	}
 	if count(t, st, "SELECT count(*) FROM gh_pulls") != 0 {
 		t.Error("not deleted once the lock was free")

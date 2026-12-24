@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,6 +26,8 @@ import (
 const (
 	// annWrite "remote": the command writes to Asana or GitHub; when it ends with an error
 	// having written nothing, the record gets a refused line (design-record.md 2.3).
+	// "outbox": the same, for one that sends or settles changes queued before, and so
+	// queues no approval itself (it takes no lane: laneQueues).
 	annWrite = "asagao/write"
 	// annKind is what its first argument names (the refused line's target), when it does.
 	annKind = "asagao/kind"
@@ -68,7 +72,7 @@ func (a *app) startAudit(cmd *cobra.Command) {
 	ctx = desk.WithLane(ctx, a.lane) // its local activity rows' lane (Issue #315, design 4.1)
 	ctx = audit.WithNotify(ctx, func(err error) { a.tellAudit(cmd, err) })
 	cmd.SetContext(ctx)
-	if cmd.Annotations[annWrite] != "remote" {
+	if cmd.Annotations[annWrite] == "" {
 		return
 	}
 	a.tellAudit(cmd, a.wiring.Audit.Check())
@@ -79,7 +83,8 @@ func (a *app) startAudit(cmd *cobra.Command) {
 		a.refusing[cmd] = true
 		cmd.RunE = func(c *cobra.Command, args []string) error {
 			err := run(c, args)
-			if err != nil && !a.dryRun && !onDesk(c, args) && audit.CallLines(c.Context()) == 0 {
+			tried := (*triedError)(nil)
+			if err != nil && !errors.As(err, &tried) && !a.dryRun && !onDesk(c, args) && audit.CallLines(c.Context()) == 0 {
 				a.refused(c, args, err)
 			}
 			return err
@@ -204,6 +209,10 @@ var remoteWrites = map[string]string{
 	"batch run": "", // Issue #294: one refused line for the batch (the error says which write)
 }
 
+// outboxWrites are the commands that send the changes queued before, or decide what becomes
+// of them (annWrite "outbox"): their refusals are recorded too (#383).
+var outboxWrites = []string{"outbox send", "outbox retry", "outbox resolve", "outbox discard"}
+
 // githubWrites are those of remoteWrites that write to GitHub alone.
 var githubWrites = map[string]bool{}
 
@@ -216,10 +225,16 @@ func onDesk(c *cobra.Command, args []string) bool {
 	return len(args) > 0 && strings.HasPrefix(args[0], "desk:") && !sendsLocal[commandWords(c)]
 }
 
-// annotateWrites marks the commands of remoteWrites under root.
+// annotateWrites marks the commands of remoteWrites and outboxWrites under root.
 func annotateWrites(root *cobra.Command) {
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
+		if slices.Contains(outboxWrites, commandWords(c)) {
+			if c.Annotations == nil {
+				c.Annotations = map[string]string{}
+			}
+			c.Annotations[annWrite] = "outbox"
+		}
 		if kind, ok := remoteWrites[commandWords(c)]; ok {
 			if c.Annotations == nil {
 				c.Annotations = map[string]string{}

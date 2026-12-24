@@ -6,6 +6,9 @@ import "github.com/amasok/asagao/internal/i18n"
 // into the files config makes, in both languages (Issue #184). What is written into a file
 // is in i18n.Default(), the language of the moment it is written.
 var (
+	tConfigTooLarge   = i18n.New("設定ファイル %s が大きすぎるので読みません (1 MiB まで)", "the settings file %s is too large to read (at most 1 MiB)")
+	tConfigNotRegular = i18n.New("設定ファイル %s が普通のファイルではないので読みません", "the settings file %s is not a regular file, so it is not read")
+
 	tAgentBoth          = i18n.New("agent: command と exchange_dir は、どちらか 1 つにしてください", "agent: give only one of command and exchange_dir")
 	tExchangeNUL        = i18n.New("agent.exchange_dir: NUL を含められません", "agent.exchange_dir: it cannot have NUL")
 	tExchangeNotAbs     = i18n.New("agent.exchange_dir: %q は絶対パスか ~/ で始まるパスにしてください", "agent.exchange_dir: make %q an absolute path or a path starting with ~/")
