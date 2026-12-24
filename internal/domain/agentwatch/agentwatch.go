@@ -252,6 +252,13 @@ func RequestStateOf(r Request, now time.Time) RequestState {
 	return r.State
 }
 
+// Unseen reports whether r ended without the user, who has not seen how: what the TUI and
+// the Chrome extension count as answers to look at. r.State is its step now
+// (RequestStateOf).
+func Unseen(r Request) bool {
+	return !r.State.Open() && r.State != Cancelled && r.SeenAt.IsZero()
+}
+
 // Step is what may be done to a request.
 type Step int
 

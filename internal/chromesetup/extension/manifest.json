@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "asagao",
+  "description": "__MSG_description__",
+  "version": "0.1.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuQokBhzxvF1VeKG0d3HcAMWPcNuPBgt2r7tMpoDzQyfgC0Vjzsv04hCeOXGlHdUS6aHGkOSRpG3mRhbqtiXd3tCKVmf1b/RMHS/V5Slp29Zib6VbWNCOrAjv5ewWVGBCfTT+dPOAEe95USIM6URkol7TrDltZZPTkKIlwDEYxaDH0oy3xgQQ7IxX3EODynQdP5jcIEK+9o/ahe1wAJMu4YqiXxe4JU8eHuDRU6UBmsZFF+KS9OI59vtGFt5bvTVIyebuyCbHjgzcH4juGVVCbcVkogiL1CcB3o9aa4PtUbJ9jGv35yMtsG708YPT8Y9g+O1ruyqhud/G4PRrlun36QIDAQAB",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": ["nativeMessaging", "sidePanel", "alarms", "storage"],
+  "host_permissions": ["https://app.asana.com/*"],
+  "incognito": "not_allowed",
+  "externally_connectable": { "ids": [] },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  },
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "action": { "default_title": "__MSG_actionTitle__" },
+  "options_page": "options.html",
+  "side_panel": { "default_path": "panel.html" },
+  "commands": {
+    "_execute_action": { "suggested_key": { "mac": "MacCtrl+Shift+A" } }
+  }
+}

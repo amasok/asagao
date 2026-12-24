@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>asagao</title>
+    <link rel="icon" href="icons/32.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="pages.js"></script>
+  </head>
+  <body class="page">
+    <main>
+      <div class="lead">
+        <img src="icons/128.png" alt="" width="48" height="48" />
+        <div class="grow">
+          <h1 data-msg="setupTitle"></h1>
+          <p class="muted" data-msg="setupLead"></p>
+        </div>
+      </div>
+      <ol class="steps">
+        <li>
+          <h2 data-msg="setupUpgrade"></h2>
+          <p data-msg="setupUpgradeText"></p>
+          <code>brew upgrade asagao</code>
+        </li>
+        <li>
+          <h2 data-msg="setupInstall"></h2>
+          <p data-msg="setupInstallText"></p>
+          <code>asagao chrome install</code>
+        </li>
+      </ol>
+      <div class="lead">
+        <p id="status" role="status" data-msg="connecting"></p>
+        <button id="again" type="button" data-msg="again"></button>
+        <button id="reload" type="button" data-msg="reload" hidden></button>
+        <span class="grow"></span>
+        <button id="settings" type="button" data-msg="seeOptions"></button>
+        <button id="asana" type="button" class="primary" data-msg="openAsana"></button>
+      </div>
+    </main>
+  </body>
+</html>

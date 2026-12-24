@@ -77,6 +77,9 @@ var layers = map[string]layer{
 	// The TUIs' sockets (#297): asagao open and MCP hand a running TUI a place to open. The
 	// cli joins it to the TUI; the TUI does not import it (tuiForbidden).
 	"internal/tuictl": layerAdapter,
+	// The Chrome extension's files, and what lets Chrome call asagao (#367): written, removed
+	// and looked at by asagao chrome.
+	"internal/chromesetup": layerAdapter,
 	// Character and line differences for the approval view (#290): pure, but splits text
 	// into graphemes with uax29, so it is an adapter the entry points may use.
 	"internal/textdiff": layerAdapter,
@@ -107,6 +110,9 @@ var layers = map[string]layer{
 	// The browser's entry point (Issue #247): the TUI's registration of a passkey, then
 	// asagao web (openspec/changes/web-passkey-approval design.md 1 章).
 	"internal/webui": layerEntry,
+	// The Chrome extension's host (Issue #367): answers the extension from the store, and
+	// only reads it (chromehost_test.go, ADR 0013).
+	"internal/chromehost": layerEntry,
 
 	"internal/wire": layerWire,
 	"cmd/asagao":    layerWire,
@@ -140,7 +146,7 @@ var displayOnly = []string{"internal/ui/format"}
 
 // entryAdapters are the adapters that entry points may import (rule 4). store, asana,
 // config and tokenstore are left to the wiring.
-var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl"}
+var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/imageview", "internal/browser", "internal/gitrepo", "internal/agentask", "internal/clipboard", "internal/webctl", "internal/textdiff", "internal/tuictl", "internal/chromesetup"}
 
 // entryExecFiles are the files of the entry points that may import os/exec: the cli starts
 // the TUI, an editor and asagao itself with it. Git is run by internal/gitrepo (#112), and
@@ -148,9 +154,9 @@ var entryAdapters = []string{"internal/auth", "internal/richtext", "internal/ima
 var entryExecFiles = []string{"internal/cli/tui.go", "internal/cli/brief.go"}
 
 // entryToEntry are the entry points that may import other entry points (rule 5): cli starts
-// the TUI and the MCP server.
+// the TUI, the MCP server and the Chrome extension's host.
 var entryToEntry = map[string][]string{
-	"internal/cli": {"internal/tui", "internal/mcpserver"},
+	"internal/cli": {"internal/tui", "internal/mcpserver", "internal/chromehost"},
 }
 
 // external lists, for each external module, the packages that may import it directly
@@ -160,7 +166,7 @@ var entryToEntry = map[string][]string{
 // using a module, delete it here, so that the permission does not stay behind.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl"},
+	"golang.org/x/sys":                {"internal/auth/tokenstore", "internal/store", "internal/imageview", "internal/mcpserver", "internal/webctl", "internal/tuictl"},
 	"golang.org/x/term":               {"internal/imageview", "internal/cli"},
 	"golang.org/x/text":               {"internal/mcpserver", "internal/richtext"}, // file names compared as macOS does (#126); words found whatever their width and case (#328)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},

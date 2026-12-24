@@ -51,7 +51,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/readmodel` | 共有の型 | (#73 で非 DTO 責務を `domain/plan`・`asana/model`・`store`・`ui/format` に分離し、純粋な DTO 層へ整理) | なし | 表示・問い合わせ用の読み取り DTO (`TaskSummary`・`TaskDetail`・`CustomFieldView`・`FilterSpec`・`Discard` など)、型付き `ResultKind`、共通エラー値 (`ErrNotFound`・`ErrPushBusy`・`PlanUnavailableError` など)、保存される値 (`DiscardReasonReset`)。`asana/model` と `domain/plan` を import する |
 | `internal/ui/format` | 共通 | (#73 で `readmodel` から分離) | なし | TUI・CLI・MCP・sync が使う表示フォーマット (日本語と英語は `internal/i18n` の組で持つ、#184) (`StatusLabel`・`ConflictLines`・`DescribeOp`・`OpLabel`・`DiscardLine`・`TaskBadges`・`AccountChangedHelp` など)。保存される値は置かない。adapter は import しない (#82。破棄した変更の要約は、組み立てが `DescribeChange` を `Store.SetDescribeChange` で渡す) |
 | `internal/auth` | adapter | 同じ | x/oauth2 | OAuth、トークンの供給 |
-| `internal/auth/tokenstore` | adapter | 同じ | go-keyring | トークンの保存先 |
+| `internal/auth/tokenstore` | adapter | 同じ | go-keyring、x/sys (macOS で、go-keyring が起動した `security` を止める、#367) | トークンの保存先 |
 | `internal/richtext` | adapter | 同じ | goldmark、x/net/html | Markdown ⇔ rich text の変換。決まりは `domain/rich` を読む |
 | `internal/config` | adapter | 同じ | go-toml | 設定ファイル |
 | `internal/imageview`, `internal/browser` | adapter | 同じ | x/sys、x/term (imageview だけ。browser は標準ライブラリだけ) | 端末と OS |
@@ -69,6 +69,8 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/mcpserver` | 入り口 | 同じ | MCP go-sdk、jsonschema-go (search_tasks の入力のスキーマ、#236)、x/sys (添付を開く)、x/text (macOS のファイル名の比較、#126) | MCP のツール |
 | `internal/webctl` | adapter | (#247 で足した) | x/sys (flock・ソケットの相手の uid) | `asagao web` のロック (`web.lock`)・`web open` が一度きりの URL をもらう UNIX ソケット (`web.sock`、0600、同じ uid だけ)・裏での起動 (`asagao web --serve`、`Setsid`)。フォルダは `$XDG_RUNTIME_DIR/asagao` か `$XDG_STATE_HOME/asagao` (0700、リンク・他人の持ち物を断る)。unix だけ |
 | `internal/webui` | 入り口 | (#247 で足した) | なし (標準ライブラリだけ) | ブラウザの入り口。手元 (`127.0.0.1` と `::1`) だけで待つ Web サーバーの守り (`guard.go`) と、TUI の passkey の登録 (`register.go`)。組み立てが `app.WebRegistrar` として TUI に渡す |
+| `internal/chromesetup` | adapter | (#367 で足した) | なし (標準ライブラリだけ) | Chrome から asagao を呼べるようにする (`asagao chrome install`・`uninstall`・`status`)。同梱した拡張のファイル (`extension/`、`go:embed`)・起動のスクリプト・ブラウザの設定ファイルを書く、消す、調べる |
+| `internal/chromehost` | 入り口 | (#367 で足した) | なし (標準ライブラリだけ) | Chrome 拡張の受け口 (`asagao chrome host`)。標準入出力の 1 通の読み書き、命令の表、入力の検査。読むだけの口 (`Reader`) だけを受け取り、書くユースケース・`app.Remote`・adapter・`net`・`os/exec` を使わない (ADR 0013、archtest) |
 | `internal/cli` | 入り口 | 同じ | cobra、bubbletea、MCP go-sdk、x/term、go-runewidth | コマンド |
 | `internal/wire` | 組み立て | 同じ (d4 で `internal/cli/root.go` から移した。cmd/asagao が `cli.Wiring` で cli に渡す) | なし (adapter を通す) | adapter を作り、app と sync に渡す。adapter を import してよい唯一の場所 |
 | `scripts/realcheck` | 共通 (標準ライブラリだけ) | 同じ | なし | 本物の Asana での確認 (#31)。asagao の実行ファイル (CLI・MCP) を外から動かすので、asagao のパッケージは import しない |
@@ -88,9 +90,10 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
    - `gitrepo`: git のコマンド (`asagao git` がコミットを読み、フックの置き場所を知る)。入り口は `os/exec` で git を直接動かさない (#112)。`os/exec` を import してよいのは、TUI・エディタ・asagao 自身を起動する `cli/tui.go`・`cli/brief.go` だけ (`archtest` の `entryExecFiles`)。
    - `agentask`: `[agent]` のエージェントに質問する (#173)。入り口は設定のコマンドを `os/exec` で直接動かさず、`agentask.Asker` に頼む (組み立ては `wire.Asker`)。
    - `webctl`: `asagao web` のロック・ソケット・裏での起動 (#247)。`cli` の `web`・`web open` と `webui` のサーバーが使う。
+   - `chromesetup`: Chrome 拡張のファイルとつなぐ設定 (#367)。`cli` の `chrome install`・`uninstall`・`status` が使う。
    - `textdiff`: 文字と行の差分 (#290)。TUI の承認待ちの画面が、前と後の値の違いを出すのに使う。
    - `store`・`asana`・`config`・`tokenstore` は、入り口から import しない (組み立てだけ)。
-5. **入り口から入り口**: `cli` が `tui` と `mcpserver` を import するのはよい (`cli` は、TUI と MCP サーバーを起動するコマンドの入り口)。ほかの向きはない。
+5. **入り口から入り口**: `cli` が `tui`・`mcpserver`・`chromehost` を import するのはよい (`cli` は、TUI・MCP サーバー・Chrome 拡張の受け口を起動するコマンドの入り口)。ほかの向きはない。
 6. **組み立て** (`internal/wire`、`cmd/asagao`) だけが、全部を import してよい。
 7. 外部ライブラリは、上の表の「使ってよい外部ライブラリ」の場所でだけ使う。
 

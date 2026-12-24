@@ -325,6 +325,9 @@ $ asagao task list --where github --project amasok/1
 | `keys` | The action names you can use in the key settings (`[keys]` in `config.toml`). Warns when a key you set overlaps another action ([Appearance and key settings](tui.md#appearance-and-key-settings)) |
 | `context` | Show this folder's `.asana.json` (the project, section and task you are working on) |
 | `agent-guide` | Show the usage for AI agents (the block to paste into CLAUDE.md) |
+| `chrome install [--browser <browser>]` | Let the Chrome extension call asagao, and write out the extension's files ([The Chrome extension](chrome.md)). `--browser` is `chrome` (the default), `chromium` or `chrome-for-testing`. Run it after upgrading asagao too. macOS and Linux only |
+| `chrome uninstall [--browser <browser>]` | Stop it from calling asagao, and delete the files `install` wrote (the extension's files stay while another browser uses them). The extension itself is removed in `chrome://extensions` |
+| `chrome status [--browser <browser>]` | Say whether the extension can call asagao, and how to put it right. Changes nothing |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <lane>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
 | `quit [--lane <lane> \| --to <pid>]` | End a running TUI, only when nothing is being written ([`asagao quit`](#asagao-quit)) |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |

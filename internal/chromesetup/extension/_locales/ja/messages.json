@@ -1,0 +1,539 @@
+{
+  "description": {
+    "message": "Asana の横に、asagao にあるローカルのタスクや会話を出します。"
+  },
+  "actionTitle": {
+    "message": "asagao を開く"
+  },
+  "connecting": {
+    "message": "asagao につないでいます…"
+  },
+  "connected": {
+    "message": "asagao $VERSION$ につながっています。",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "newerFiles": {
+    "message": "asagao $VERSION$ につながっています。拡張を新しくできます。ターミナルで asagao chrome install を動かしてから、「読み込み直す」を押してください。",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "unreachable": {
+    "message": "asagao を呼べません。ターミナルで asagao chrome install を動かしてください (Chromium などでは --browser も付けます)。動かしても直らなければ、asagao chrome status と chrome://policy を見てください。"
+  },
+  "oldAsagao": {
+    "message": "asagao が古いので、つなげません。asagao を新しくしてください (brew upgrade asagao。ほかの入れ方なら、その方法で)。"
+  },
+  "oldExtension": {
+    "message": "拡張が古いので、つなげません。ターミナルで asagao chrome install を動かしてから、「読み込み直す」を押してください。"
+  },
+  "noStore": {
+    "message": "asagao はまだ同期していません。ターミナルで asagao を起動して、Asana にログインしてください。"
+  },
+  "oldStore": {
+    "message": "asagao のデータが前の版のままです。ターミナルで asagao を 1 度起動してください。"
+  },
+  "badConfig": {
+    "message": "asagao の設定ファイルに誤りがあります。asagao chrome status で場所を見てください。"
+  },
+  "failed": {
+    "message": "asagao から答えをもらえませんでした。"
+  },
+  "again": {
+    "message": "もう一度つなぐ"
+  },
+  "reload": {
+    "message": "読み込み直す"
+  },
+  "setupTitle": {
+    "message": "Asana の横で asagao を使う"
+  },
+  "setupUpgrade": {
+    "message": "asagao を新しくする"
+  },
+  "setupInstall": {
+    "message": "この拡張からの呼び出しを許す"
+  },
+  "hide": {
+    "message": "隠す"
+  },
+  "connectedShort": {
+    "message": "接続中"
+  },
+  "connectingShort": {
+    "message": "つないでいます…"
+  },
+  "loading": {
+    "message": "読み込んでいます…"
+  },
+  "local": {
+    "message": "ローカル"
+  },
+  "awaiting": {
+    "message": "返事待ち"
+  },
+  "ai": {
+    "message": "AI"
+  },
+  "you": {
+    "message": "あなた"
+  },
+  "done": {
+    "message": "済み"
+  },
+  "notDone": {
+    "message": "未完了"
+  },
+  "noName": {
+    "message": "(名前なし)"
+  },
+  "justNow": {
+    "message": "たった今"
+  },
+  "copy": {
+    "message": "写す"
+  },
+  "copied": {
+    "message": "写しました"
+  },
+  "copyFailed": {
+    "message": "写せませんでした"
+  },
+  "others": {
+    "message": "ほかに $N$ 件 (TUI で見られます)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "earlier": {
+    "message": "前に $N$ 件 (TUI で読めます)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "onThisComputer": {
+    "message": "この PC にだけあるもの"
+  },
+  "subtasks": {
+    "message": "サブタスク"
+  },
+  "subtaskCount": {
+    "message": "サブタスク $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "subtaskProgress": {
+    "message": "サブタスク $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "comments": {
+    "message": "会話"
+  },
+  "commentCount": {
+    "message": "会話 $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cut": {
+    "message": "長いので、ここまでです。続きは TUI で読めます"
+  },
+  "replyInTUI": {
+    "message": "返事は TUI で書けます"
+  },
+  "pullDraft": {
+    "message": "下書き"
+  },
+  "pullChanges": {
+    "message": "要修正"
+  },
+  "pullApproved": {
+    "message": "承認済み"
+  },
+  "pullInReview": {
+    "message": "レビュー中"
+  },
+  "pullOpen": {
+    "message": "オープン"
+  },
+  "pullMerged": {
+    "message": "マージ済み"
+  },
+  "pullClosed": {
+    "message": "クローズ"
+  },
+  "pullPending": {
+    "message": "まだ取っていません"
+  },
+  "pullMissing": {
+    "message": "見つかりません"
+  },
+  "ciFailed": {
+    "message": "CI 失敗"
+  },
+  "placedHere": {
+    "message": "このプロジェクトに置いた、ローカルのタスク"
+  },
+  "anchored": {
+    "message": "ローカルのものが付いたタスク"
+  },
+  "openInAsana": {
+    "message": "Asana でこのタスクを開く"
+  },
+  "notKept": {
+    "message": "Asana の中身は、まだ同期していません"
+  },
+  "lastSync": {
+    "message": "最後の同期:"
+  },
+  "notUpdated": {
+    "message": "更新できませんでした"
+  },
+  "newerExtension": {
+    "message": "拡張を新しくできます。ターミナルで動かしてから、「読み込み直す」を押してください。"
+  },
+  "reloadExtension": {
+    "message": "Chrome が前の拡張を動かしています。「読み込み直す」を押してください。"
+  },
+  "runInTerminal": {
+    "message": "ターミナルで動かしてください。"
+  },
+  "runThenReload": {
+    "message": "ターミナルで動かしてから、「読み込み直す」を押してください。"
+  },
+  "unreachableTitle": {
+    "message": "この PC の asagao を呼べません"
+  },
+  "unreachableMore": {
+    "message": "Chromium などでは --browser も付けます。直らなければ、会社の決まりで止められていないか chrome://policy で確かめ、次のコマンドで調べてください。"
+  },
+  "oldAsagaoTitle": {
+    "message": "asagao が古いので、つなげません"
+  },
+  "oldAsagaoMore": {
+    "message": "ほかの入れ方をしたなら、その方法で新しくしてください。"
+  },
+  "oldExtensionTitle": {
+    "message": "拡張が古いので、つなげません"
+  },
+  "noStoreTitle": {
+    "message": "asagao は、まだ同期していません"
+  },
+  "noStoreText": {
+    "message": "ターミナルで asagao を起動して、Asana にログインしてください。"
+  },
+  "gettingStarted": {
+    "message": "はじめかたを読む"
+  },
+  "oldStoreTitle": {
+    "message": "asagao のデータが前の版のままです"
+  },
+  "oldStoreText": {
+    "message": "ターミナルで asagao を 1 度起動してください。"
+  },
+  "badConfigTitle": {
+    "message": "asagao の設定ファイルに誤りがあります"
+  },
+  "badConfigText": {
+    "message": "次のコマンドで場所を見られます。"
+  },
+  "failedTitle": {
+    "message": "更新できませんでした"
+  },
+  "failedText": {
+    "message": "asagao から答えをもらえませんでした。しばらくすると、また試します。"
+  },
+  "notFoundTitle": {
+    "message": "見つかりません"
+  },
+  "back": {
+    "message": "← 戻る"
+  },
+  "noneTitle": {
+    "message": "Asana のタスクかプロジェクトを開いてください"
+  },
+  "absentTaskTitle": {
+    "message": "このタスクは、まだ同期していません"
+  },
+  "absentTaskText": {
+    "message": "1 件だけ Asana から取ると、ローカルのものを付けられます。"
+  },
+  "fetchTask": {
+    "message": "このタスクを取る"
+  },
+  "fetching": {
+    "message": "取っています…"
+  },
+  "fetchSlow": {
+    "message": "鍵を使う許可の窓が出ていないか、見てください"
+  },
+  "fetchReadOnly": {
+    "message": "Asana から読むだけです。Asana には書きません"
+  },
+  "fetchOr": {
+    "message": "または:"
+  },
+  "fetchFailed": {
+    "message": "取れませんでした"
+  },
+  "fetchOffline": {
+    "message": "Asana につながりません"
+  },
+  "fetchLogin": {
+    "message": "asagao のログインが要ります"
+  },
+  "fetchLoginMore": {
+    "message": "ASANA_TOKEN を使っているなら、下のコマンドで取れます"
+  },
+  "fetchUnreadable": {
+    "message": "Chrome からはログインを読めませんでした"
+  },
+  "fetchWindow": {
+    "message": "パスワードを求める窓が出ていたら閉じてください"
+  },
+  "fetchNoAccess": {
+    "message": "見つからないか、asagao のログインでは見られません"
+  },
+  "fetchTimeout": {
+    "message": "時間内に取れませんでした"
+  },
+  "fetchPendingDelete": {
+    "message": "消す変更を送るところなので、取りません"
+  },
+  "absentProjectTitle": {
+    "message": "このプロジェクトは、まだ同期していません"
+  },
+  "absentProjectText": {
+    "message": "TUI で開くと、同期します。"
+  },
+  "nothingTitle": {
+    "message": "ローカルのものは、まだありません"
+  },
+  "nothingTask": {
+    "message": "ローカルのサブタスクと会話は、TUI で足せます。"
+  },
+  "nothingProject": {
+    "message": "ローカルのタスクは、TUI で置けます。"
+  },
+  "hiddenTitle": {
+    "message": "中身を隠しています"
+  },
+  "hiddenText": {
+    "message": "「もう一度出す」を押すまで、件数も出しません。"
+  },
+  "hideUnsaved": {
+    "message": "隠したことを残せませんでした。Chrome を起動し直すと、また出ます。"
+  },
+  "showFailed": {
+    "message": "もう一度出せませんでした。Chrome を起動し直してから、押してください。"
+  },
+  "show": {
+    "message": "もう一度出す"
+  },
+  "actionTitleCount": {
+    "message": "asagao を開く (あなたの番 $N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "thisPage": {
+    "message": "このページ"
+  },
+  "yourTurn": {
+    "message": "あなたの番"
+  },
+  "yourTurnText": {
+    "message": "古い順。「開く」で、Asana のページも一緒に開きます"
+  },
+  "nothingAwaits": {
+    "message": "あなたの番のものはありません"
+  },
+  "seeLocal": {
+    "message": "ローカルを見る"
+  },
+  "projects": {
+    "message": "プロジェクト"
+  },
+  "openCount": {
+    "message": "未完了 $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "noOpenTasks": {
+    "message": "未完了のタスクはありません"
+  },
+  "noProjects": {
+    "message": "ローカルのプロジェクトは、まだありません"
+  },
+  "noProjectsText": {
+    "message": "ローカルのプロジェクトは、TUI で作れます。"
+  },
+  "activity": {
+    "message": "ローカルの動き"
+  },
+  "did": {
+    "message": "が $VERB$:",
+    "placeholders": {
+      "verb": {
+        "content": "$1"
+      }
+    }
+  },
+  "open": {
+    "message": "開く"
+  },
+  "sentToAsana": {
+    "message": "Asana に送りました"
+  },
+  "approvalAwaiting": {
+    "message": "承認待ち"
+  },
+  "approvalHeld": {
+    "message": "保留"
+  },
+  "approvalFailed": {
+    "message": "失敗"
+  },
+  "andOthers": {
+    "message": "ほか $N$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "approveElsewhere": {
+    "message": "承認はパネルではできません。コマンドを写して、ターミナルで動かしてください。"
+  },
+  "answered": {
+    "message": "答えが来ました"
+  },
+  "returned": {
+    "message": "戻されました"
+  },
+  "expired": {
+    "message": "期限が切れました"
+  },
+  "readAnswer": {
+    "message": "答えを読む"
+  },
+  "readWhy": {
+    "message": "わけを読む"
+  },
+  "readAgain": {
+    "message": "もう一度読む"
+  },
+  "goesOnceRead": {
+    "message": "読むと、ここから消えます"
+  },
+  "loadingRow": {
+    "message": "(読み込み中)"
+  },
+  "answersCut": {
+    "message": "これより古い答えは TUI で見られます"
+  },
+  "readBefore": {
+    "message": "読んだ答え $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "readOnlyHere": {
+    "message": "読んだ印は、この拡張の中だけに残ります。TUI の「答え」の数は、TUI で開くまで減りません。"
+  },
+  "youAsked": {
+    "message": "頼んだこと"
+  },
+  "proposalsInTUI": {
+    "message": "提案は TUI で見られます"
+  },
+  "emptyAnswer": {
+    "message": "答えの文はありません"
+  },
+  "returnedText": {
+    "message": "エージェントが、答えずに戻しました。"
+  },
+  "expiredTaken": {
+    "message": "エージェントが受け取りましたが、答えがないまま期限が切れました。"
+  },
+  "expiredUntaken": {
+    "message": "どのエージェントも受け取らないまま、期限が切れました。"
+  },
+  "answerGone": {
+    "message": "答えはもう残っていません"
+  },
+  "markFailed": {
+    "message": "読んだ印を残せませんでした。数は減りません。"
+  },
+  "setupLead": {
+    "message": "拡張は、この PC の asagao を呼び出すだけです。Asana のトークンは拡張に渡りません。"
+  },
+  "setupUpgradeText": {
+    "message": "この拡張に対応した版が要ります。ほかの入れ方をしたなら、その方法で新しくしてください。"
+  },
+  "setupInstallText": {
+    "message": "ターミナルで 1 回だけ動かします。呼べるのは、この拡張だけです。"
+  },
+  "seeOptions": {
+    "message": "設定を見る"
+  },
+  "openAsana": {
+    "message": "Asana を開く"
+  },
+  "optionsTitle": {
+    "message": "拡張の設定"
+  },
+  "optionsShow": {
+    "message": "見せ方"
+  },
+  "optionsBadge": {
+    "message": "アイコンに「あなたの番」の数を出す"
+  },
+  "optionsBadgeText": {
+    "message": "返事待ち・答え・承認待ちの合計。切ると、パネルを閉じている間は asagao を呼びません"
+  },
+  "optionsFailed": {
+    "message": "設定を残せませんでした。"
+  },
+  "optionsShortcut": {
+    "message": "ショートカット"
+  },
+  "optionsPanel": {
+    "message": "パネルを開く"
+  },
+  "optionsPanelText": {
+    "message": "Chrome の設定で変えられます"
+  },
+  "optionsNoKey": {
+    "message": "なし"
+  },
+  "optionsChange": {
+    "message": "変える"
+  }
+}

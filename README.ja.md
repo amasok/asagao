@@ -24,6 +24,7 @@
 - **人の名前を伏せる**（#169）。CLI の `--redact`、MCP の `redact` で、共有する JSON から人の名前と gid を外します。
 - **GitHub の PR と Project をタスクの隣に。** Asana の PR 欄と結び付いた PR が食い違うと知らせます（#167）。Project の Issue と PR には、コメントも書けます。
 - **タスクについてエージェントに聞く**（#173）。TUI（`@`）・CLI（`asagao task ask`）・MCP（プロンプト `ask_task`）から。
+- **Chrome で Asana の横に**（#367）。サイドパネルに、開いているタスクのローカルのサブタスク・会話・PR と、返事や承認を待っているものを出します（[Chrome の拡張](docs/chrome.md)）。
 - **エディタで編集。** タスクの説明はマークダウンで `$EDITOR` を使って書き、Asana のリッチテキストに変換します。画像は、対応する端末なら端末の中に表示します。
 - **日本語と英語。** TUI・CLI・MCP の表示は、ロケール（`LANG` が `ja` で始まれば日本語、ほかは英語）か、設定の `[ui] language`・環境変数 `ASAGAO_LANG` で決まります（[表示の言語](docs/setup.md#表示の言語)）。CLI のヘルプと MCP の道具の説明は英語です。
 
@@ -93,7 +94,7 @@ asagao                    # TUI を起動（迷ったら space か ? を押す�
 
 目次は [docs/README.md](docs/README.md) にあります（はじめる、入り口ごと、同期とオフライン、ローカルだけのタスク、GitHub、困ったとき）。旧名 asana-tui からの移行は [セットアップ](docs/setup.md#旧名-asana-tui-から) にあります。
 
-README と docs の画像・GIF は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。日本語の画面は `docs/images/`、英語の画面 (英語の架空のデータ) は `docs/images/en/` に置きます (`screenshot.sh ja` / `screenshot.sh en` で片方だけ)。
+README と docs の画像・GIF は `scripts/demodata/screenshot.sh` で撮り直せます（架空のデータを一時フォルダに作って撮るので、ふだんのデータやトークンは使いません）。日本語の画面は `docs/images/`、英語の画面 (英語の架空のデータ) は `docs/images/en/` に置きます (`screenshot.sh ja` / `screenshot.sh en` で片方だけ)。Chrome の拡張の絵 (`chrome-panel.png`) だけは、このスクリプトでは撮れません (架空のデータで手で撮っています)。
 
 ## コントリビュート
 

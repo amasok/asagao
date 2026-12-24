@@ -28,6 +28,7 @@ import (
 	_ "github.com/amasok/asagao/internal/auth"
 	_ "github.com/amasok/asagao/internal/auth/tokenstore"
 	_ "github.com/amasok/asagao/internal/browser"
+	_ "github.com/amasok/asagao/internal/chromesetup"
 	_ "github.com/amasok/asagao/internal/cli"
 	_ "github.com/amasok/asagao/internal/clipboard"
 	_ "github.com/amasok/asagao/internal/config"
@@ -138,6 +139,10 @@ var noJapanesePackages = []string{
 	"internal/webctl",
 	// made with pairs from the start: the TUIs' sockets (#297)
 	"internal/tuictl",
+	// made with no text of its own: the Chrome extension's host (#367)
+	"internal/chromehost",
+	// made with pairs from the start: what lets Chrome call asagao (#367)
+	"internal/chromesetup",
 	// made with no text of its own: the approval diff (#290)
 	"internal/textdiff",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)

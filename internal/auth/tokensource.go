@@ -143,6 +143,14 @@ type persistingSource struct {
 	creds tokenstore.Credentials
 }
 
+// StoreError is a login that could not be read from the token store, or saved in it, while
+// a request was made. The HTTP client wraps it as it does a request that did not get
+// through; this tells the two apart (Issue #367). Its text is that of the error it holds.
+type StoreError struct{ Err error }
+
+func (e *StoreError) Error() string { return e.Err.Error() }
+func (e *StoreError) Unwrap() error { return e.Err }
+
 // errLoginChanged means the store now holds another login, which has been adopted.
 var errLoginChanged = errors.New("the login changed elsewhere. Try again")
 
@@ -194,7 +202,7 @@ func (p *persistingSource) token() (*oauth2.Token, error) {
 			next.AccessToken, next.Expiry = "", time.Time{}
 		}
 		if err := p.store.Save(p.ctx, &next); err != nil {
-			return nil, err
+			return nil, &StoreError{Err: err}
 		}
 		p.creds = next
 	}
@@ -213,7 +221,7 @@ func (p *persistingSource) reload() (changed bool, err error) {
 		return false, ErrNotLoggedIn
 	}
 	if err != nil {
-		return false, err
+		return false, &StoreError{Err: err}
 	}
 	if cur.Method() == tokenstore.MethodOAuth && cur.RefreshToken == p.creds.RefreshToken {
 		return false, nil

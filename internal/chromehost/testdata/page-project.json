@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "data": {
+    "kind": "project",
+    "project": {
+      "gid": "1200000000000009",
+      "kept": true,
+      "name": "Web サイト改修",
+      "sections": [
+        {
+          "name": "",
+          "tasks": [
+            {
+              "gid": "desk:00000000000000b1",
+              "name": "リリースの手順を書く",
+              "completed": false,
+              "assignee": "agent",
+              "subtasks": 2,
+              "awaiting": true
+            }
+          ]
+        },
+        {
+          "name": "進行中",
+          "tasks": [
+            {
+              "gid": "desk:00000000000000b5",
+              "name": "画面を撮る",
+              "completed": false
+            }
+          ]
+        },
+        {
+          "name": "レビュー",
+          "tasks": [
+            {
+              "gid": "desk:00000000000000b4",
+              "name": "お知らせの下書き",
+              "completed": false,
+              "assignee": "me"
+            }
+          ]
+        }
+      ],
+      "tasks_total": 3,
+      "anchored": [
+        {
+          "gid": "1200000000000001",
+          "name": "ログイン画面の文言を直す",
+          "completed": false,
+          "subtasks": 3,
+          "subtasks_done": 1,
+          "comments": 2,
+          "awaiting": true
+        }
+      ],
+      "anchored_total": 1
+    }
+  }
+}

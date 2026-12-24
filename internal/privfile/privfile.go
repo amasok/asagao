@@ -21,7 +21,12 @@ const TempPrefix = ".asagao-tmp-"
 // is refused; the folders on the way may be links (the user chose the path). The file
 // that was at path is replaced, not written into (a hard link's other names keep their
 // contents). The folder must be there.
-func WriteFile(path string, b []byte) (err error) {
+func WriteFile(path string, b []byte) error { return write(path, b, 0o600) }
+
+// WriteExecutable is WriteFile for a program only the user may read, change and run (0700).
+func WriteExecutable(path string, b []byte) error { return write(path, b, 0o700) }
+
+func write(path string, b []byte, mode fs.FileMode) (err error) {
 	if fi, err := os.Lstat(path); err == nil {
 		if fi.Mode()&os.ModeSymlink != 0 {
 			return i18n.Errorf(tSymlink, path)
@@ -41,16 +46,16 @@ func WriteFile(path string, b []byte) (err error) {
 			_ = os.Remove(tmp.Name())
 		}
 	}()
-	if err := writeAll(tmp, b); err != nil {
+	if err := writeAll(tmp, b, mode); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
 }
 
-// writeAll writes b to f, made 0600, synced and closed.
-func writeAll(f *os.File, b []byte) (err error) {
+// writeAll writes b to f, made mode, synced and closed.
+func writeAll(f *os.File, b []byte, mode fs.FileMode) (err error) {
 	defer func() { err = errors.Join(err, f.Close()) }()
-	if err := f.Chmod(0o600); err != nil {
+	if err := f.Chmod(mode); err != nil {
 		return err
 	}
 	if _, err := f.Write(b); err != nil {

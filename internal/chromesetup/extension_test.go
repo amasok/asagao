@@ -1,0 +1,140 @@
+package chromesetup
+
+import (
+	"encoding/json"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The extension's files (design.md 7.3): what it may do is written here once more, so that
+// none of it grows unseen.
+
+// manifestKeys are the only items the manifest has: content_scripts,
+// web_accessible_resources, optional_permissions and the like are not among them.
+var manifestKeys = []string{
+	"action", "background", "commands", "content_security_policy", "default_locale", "description",
+	"externally_connectable", "host_permissions", "icons", "incognito", "key", "manifest_version",
+	"minimum_chrome_version", "name", "options_page", "permissions", "side_panel", "version",
+}
+
+func TestManifest(t *testing.T) {
+	b, err := fs.ReadFile(Extension(), "manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items map[string]json.RawMessage
+	if err := json.Unmarshal(b, &items); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for k := range items {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if !slices.Equal(keys, manifestKeys) {
+		t.Errorf("items %q, want %q", keys, manifestKeys)
+	}
+	for k, want := range map[string]string{
+		"manifest_version":        `3`,
+		"permissions":             `["nativeMessaging","sidePanel","alarms","storage"]`,
+		"host_permissions":        `["https://app.asana.com/*"]`,
+		"incognito":               `"not_allowed"`,
+		"minimum_chrome_version":  `"120"`,
+		"externally_connectable":  `{"ids":[]}`,
+		"content_security_policy": `{"extension_pages":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"}`,
+	} {
+		var got, exp any
+		if json.Unmarshal(items[k], &got) != nil || json.Unmarshal([]byte(want), &exp) != nil {
+			t.Fatal(k)
+		}
+		g, _ := json.Marshal(got)
+		e, _ := json.Marshal(exp)
+		if string(g) != string(e) {
+			t.Errorf("%s: %s, want %s", k, g, e)
+		}
+	}
+}
+
+// forbidden are the ways of writing the extension does not use: those that make HTML or code
+// of a text, that reach the network, or that put something in a page.
+var forbidden = regexp.MustCompile(`(?i)innerHTML|outerHTML|insertAdjacentHTML|setHTML|parseFromString|createContextualFragment|document\.write|srcdoc|` +
+	`\beval\b|new\s+Function|\bFunction\s*\(|\bimport\s*\(|\bfetch\b|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|RTCPeerConnection|\bWorker\s*\(|importScripts|` +
+	`executeScript|insertCSS|registerContentScripts|userScripts|javascript:|\bset(Timeout|Interval)\s*\(\s*["'` + "`" + `]`)
+
+// inHTML is what the pages do not have: a script or a style in them, and a handler.
+var inHTML = regexp.MustCompile(`(?i)<script(?:\s+type="module")?>|<style|\sstyle=|\son\w+\s*=|<(?:iframe|object|embed|base|form)\b|https?:`)
+
+func TestExtensionHasNothingForbidden(t *testing.T) {
+	read := 0
+	err := fs.WalkDir(Extension(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(Extension(), name)
+		if err != nil {
+			return err
+		}
+		read++
+		switch path.Ext(name) {
+		case ".js", ".html":
+			if m := forbidden.FindString(string(b)); m != "" {
+				t.Errorf("%s has %q", name, m)
+			}
+			if path.Ext(name) == ".html" {
+				if m := inHTML.FindString(string(b)); m != "" {
+					t.Errorf("%s has %q", name, m)
+				}
+			}
+		case ".json", ".png", ".css":
+		default:
+			t.Errorf("%s is not a kind of file the extension has", name)
+		}
+		if strings.HasPrefix(path.Base(name), ".") {
+			t.Errorf("%s is shipped", name)
+		}
+		return nil
+	})
+	if err != nil || read < 10 {
+		t.Fatalf("%d files, %v", read, err)
+	}
+	for _, s := range []string{"el.innerHTML = x", "eval(x)", "new Function(x)", "fetch(u)", "new WebSocket(u)", "await import(x)", "setTimeout('x')", "document.write(x)"} {
+		if !forbidden.MatchString(s) {
+			t.Errorf("%q is let through", s)
+		}
+	}
+	for _, s := range []string{`<script>x</script>`, `<p onclick="x">`, `<p style="x">`, `<iframe src="x">`} {
+		if !inHTML.MatchString(s) {
+			t.Errorf("%q is let through", s)
+		}
+	}
+}
+
+// The files install writes: all of the repository's, with _locales; and a name of the
+// extension that is nobody's in formerFiles.
+func TestBundle(t *testing.T) {
+	b := theBundle()
+	for _, want := range []string{"manifest.json", "sw.js", "host.js", "panel.html", "setup.html", "_locales/ja/messages.json", "_locales/en/messages.json", "icons/128.png"} {
+		if !slices.Contains(b.names, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	if slices.Contains(b.names, buildFile) || len(b.hash) != 64 || b.hash != Hash() {
+		t.Errorf("%q, hash %q", b.names, b.hash)
+	}
+	for _, f := range formerFiles {
+		if slices.Contains(b.names, f) || !fs.ValidPath(f) {
+			t.Errorf("formerFiles has %s", f)
+		}
+	}
+	if js, err := fs.ReadFile(Extension(), buildFile); err != nil || !strings.Contains(string(js), `export const BUILD = "dev";`) {
+		t.Errorf("%s %v", js, err)
+	}
+	js, err := fs.ReadFile(Extension(), "host.js")
+	if err != nil || !strings.Contains(string(js), `export const HOST = "`+HostName+`";`) {
+		t.Errorf("host.js does not call %s (%v)", HostName, err)
+	}
+}

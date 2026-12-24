@@ -77,6 +77,8 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 
 `asagao web open [<approval_id>]` は、動いている `asagao web` の一覧（ID を渡せばその承認）を開いて、すぐ終わります。動いていなければ、裏で起動してから開きます。動いている TUI に承認待ちを開くには `asagao open --approval <approval_id>` を使います（[動いている TUI に開く先を渡す](tui.md#動いている-tui-に開く先を渡す)）。
 
+[Chrome の拡張](chrome.md)の「あなたの番」は、`[web_approval]` が有効なら、承認待ちごとにこのコマンドを写せる形で出します。拡張から承認はできません。
+
 - URL は一度きり・60 秒で、そのパスにだけ効きます。トークンはメモリだけに置き、ファイルに書きません。
 - `--print-url` はブラウザを開かず、URL を標準出力に 1 行だけ出します。
 - 動いている `asagao web` とは、自分だけが使える UNIX ソケット（`$XDG_RUNTIME_DIR/asagao/web.sock`、無ければ `~/.local/state/asagao/web.sock`。フォルダは 0700、ソケットは 0600）でやりとりします。相手が別のユーザーなら断ります。フォルダがシンボリックリンク・他人の持ち物・ほかの人も使える、なら使いません。

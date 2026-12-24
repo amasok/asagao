@@ -75,6 +75,10 @@ func (f *fakeQueryStore) GetTask(_ context.Context, gid string) (*readmodel.Task
 	f.rec("GetTask", gid)
 	return qDetail, f.err
 }
+func (f *fakeQueryStore) TaskDeleteQueued(_ context.Context, gid string) (bool, error) {
+	f.rec("TaskDeleteQueued", gid)
+	return true, f.err
+}
 func (f *fakeQueryStore) TaskSummaries(_ context.Context, gids []string) (map[string]readmodel.TaskSummary, error) {
 	f.rec("TaskSummaries", gids)
 	return qByGID, f.err
@@ -228,6 +232,7 @@ func TestQueryCallsTheStore(t *testing.T) {
 		{"ListTasks", func(q Query) ([]any, error) { v, err := q.ListTasks(ctx, qFilter); return []any{v}, err }, []any{qFilter}, []any{qTasks}},
 		{"BuildFilter", func(q Query) ([]any, error) { v, err := q.BuildFilter(ctx, spec, now); return []any{v}, err }, []any{spec, now}, []any{qFilter}},
 		{"GetTask", func(q Query) ([]any, error) { v, err := q.GetTask(ctx, "t1"); return []any{v}, err }, []any{"t1"}, []any{qDetail}},
+		{"TaskDeleteQueued", func(q Query) ([]any, error) { v, err := q.TaskDeleteQueued(ctx, "t1"); return []any{v}, err }, []any{"t1"}, []any{true}},
 		{"TaskSummaries", func(q Query) ([]any, error) { v, err := q.TaskSummaries(ctx, []string{"t1"}); return []any{v}, err }, []any{[]string{"t1"}}, []any{qByGID}},
 		{"TaskFollowers", func(q Query) ([]any, error) { v, err := q.TaskFollowers(ctx, "t1"); return []any{v}, err }, []any{"t1"}, []any{qUsers}},
 		{"TaskTags", func(q Query) ([]any, error) { v, err := q.TaskTags(ctx, "t1"); return []any{v}, err }, []any{"t1"}, []any{qRefs}},

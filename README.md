@@ -27,6 +27,7 @@
 - **Redact people's names** (#169). `--redact` (CLI) and `redact` (MCP) take people's names and gids out of the JSON before it is shared.
 - **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167). You can comment on a Project's issues and PRs too.
 - **Ask an agent about a task** (#173) from the TUI (`@`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
+- **Beside Asana in Chrome** (#367). A side panel shows the local subtasks, conversation and PRs of the task that is open, and what waits for your reply or approval ([the Chrome extension](docs/en/chrome.md)).
 - **Edit in your editor.** Task descriptions are written in Markdown in `$EDITOR` and converted to Asana's rich text. Images are shown in the terminal where it can.
 - **English and Japanese.** The TUI, the CLI and MCP follow the locale (Japanese when `LANG` starts with `ja`, English otherwise), or `[ui] language` in the config file and `ASAGAO_LANG` ([Display language](docs/en/setup.md#display-language)). CLI help and the descriptions of MCP's tools are in English.
 
@@ -92,7 +93,7 @@ The token is kept in the keychain. Where there is no keychain (Linux without Sec
 
 ## Documentation
 
-- In English: [docs/en/README.md](docs/en/README.md): getting started, the TUI, the CLI, setup, sync and offline, local-only tasks, GitHub PRs and Projects, other features, the MCP server, using asagao from AI agents, and troubleshooting.
+- In English: [docs/en/README.md](docs/en/README.md): getting started, the TUI, the CLI, setup, sync and offline, local-only tasks, GitHub PRs and Projects, other features, the MCP server, the Chrome extension, using asagao from AI agents, and troubleshooting.
 - All of it, in Japanese: [docs/README.md](docs/README.md) (Japanese): each way in, sync and offline, local-only tasks, GitHub, and more.
 
 ## Contributing

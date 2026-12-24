@@ -17,7 +17,6 @@ import (
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -30,6 +29,9 @@ type Store struct {
 	// describeChange says what an outbox entry changes, recorded as a dropped change's
 	// summary (see SetDescribeChange; nil records none).
 	describeChange func(Op) string
+	// current makes each write transaction look first whether the store still has this
+	// build's version (OpenCurrent).
+	current bool
 	// backupNotice is why Open migrated without a copy of the store (see BackupNotice).
 	backupNotice string
 	// audit is the record of the writes (SetAudit; nil records nothing, audit.go).
@@ -45,7 +47,7 @@ func (s *Store) SetDescribeChange(f func(Op) string) { s.describeChange = f }
 
 // ErrNewerSchema reports that the local store uses a newer schema version than this build supports.
 // The message says what to do: this build is older than the one that wrote the store.
-var ErrNewerSchema = i18n.Errorf(tNewerSchema)
+var ErrNewerSchema = readmodel.ErrNewerSchema
 
 // Open opens (creating if needed) the database at path with 0600 permissions and migrates
 // it, first copying a store an earlier asagao wrote to backups/ (see migrateWithBackup).
@@ -214,6 +216,12 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
+	}
+	if s.current { // another asagao may have migrated it since it was opened
+		if err := checkCurrentTx(ctx, tx); err != nil {
+			tx.Rollback()
+			return err
+		}
 	}
 	// The record's lines of the transaction are written once it committed (audit.go).
 	var buf *auditBuf

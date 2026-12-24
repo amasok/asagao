@@ -2,7 +2,7 @@
 
 ## Purpose
 
-キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないことを書く。コンテキストは「キャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
+キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないことを書く。Chrome の拡張の受け口のように、移行も片付けもせず、今のまま (読むだけ、または同じ版にだけ書く) で開く開き方も含む。何を読んで見せるかは、それぞれの領域が持つ。コンテキストは「キャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
 
 ## Requirements
 
@@ -101,6 +101,38 @@ store から読む文字列の列は、すべて termsafe を通して端末の�
 #### Scenario: 前の版の store を開く
 - **WHEN** 26 個の移行が当たった store.db を開く
 - **THEN** ローカルの表ができ、キャッシュと outbox はそのまま残る
+
+### Requirement: 読むだけで開く
+`store.OpenReadOnly` は、store を `mode=ro` と `query_only` で開き、フォルダも store のファイルも作らず、移行・控え・片付けをしない (MUST)。スキーマの版がこのビルドと違えば、古いときは `ErrOlderSchema`、新しいときは `ErrNewerSchema` で開かない。読んだ文字は `store.Open` と同じく termsafe を通す。
+根拠: 実装で書く (chrome-extension-view design-read.md 4 章)
+
+#### Scenario: store が無い
+- **WHEN** store のファイルが無い場所を読むだけで開く
+- **THEN** 失敗し、フォルダもファイルもできない
+
+#### Scenario: 古い版の store
+- **WHEN** このビルドより古い版の store を読むだけで開く
+- **THEN** `ErrOlderSchema` を返し、版も中身も変わらず、`backups/` に控えもできない
+
+#### Scenario: 書き込む
+- **WHEN** 読むだけで開いた store で書き込みの関数を呼ぶ
+- **THEN** SQLite が断り、中身は変わらない
+
+#### Scenario: ほかのプロセスが書いている
+- **WHEN** TUI が書いている間に、読むだけで開いて読む
+- **THEN** 読めて、TUI の書き込みも失敗しない
+
+### Requirement: 今の版のまま書ける形で開く
+`store.OpenCurrent` は、もうある、このビルドと同じ版の store だけを書ける形で開き、作成・移行・控え・送信の片付けをしない (MUST)。版が違えば `ErrOlderSchema` か `ErrNewerSchema` で開かない。開いたあとに版が変わったら、書き込みのトランザクションは何も書かずに失敗する。
+根拠: 実装で書く (chrome-extension-view design-pull.md 10.4 章)
+
+#### Scenario: 古い版か、無い store
+- **WHEN** このビルドより古い版の store か、store の無い場所を開く
+- **THEN** 失敗し、版も中身も変わらず、控えも新しいファイルもできない
+
+#### Scenario: 開いている間の移行
+- **WHEN** 開いたあとで、ほかの新しい asagao が store を移行し、それから書く
+- **THEN** 書き込みは `ErrNewerSchema` で失敗し、中身は変わらない
 
 ## 未確認
 

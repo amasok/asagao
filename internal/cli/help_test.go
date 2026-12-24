@@ -67,7 +67,18 @@ func TestHelpIsEnglish(t *testing.T) {
 		t.Fatalf("only %d commands found", len(paths))
 	}
 	for _, p := range paths {
-		help := helpOf(t, p)
+		var help string
+		if strings.Join(p, " ") == "chrome host" {
+			// It has no --help: its first argument is who calls, and nothing else gets an
+			// answer (Issue #367, TestChromeHostRefusesOthers). What a help would say is read.
+			c, _, err := NewRoot(Wiring{}).Find(p)
+			if err != nil || c.Short == "" {
+				t.Fatalf("asagao chrome host: %v", err)
+			}
+			help = c.UsageString() + c.Short + c.Long
+		} else {
+			help = helpOf(t, p)
+		}
 		for _, line := range strings.Split(help, "\n") {
 			rest := line
 			for _, q := range helpQuotes {
