@@ -3,9 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -37,6 +35,9 @@ func (s *Server) deleteAttachment(ctx context.Context, _ *mcp.CallToolRequest, i
 // maxImageBytes keeps images returned to the model reasonably small.
 const maxImageBytes = 4 << 20
 
+// sniffBytes is how much of the start of a file http.DetectContentType looks at.
+const sniffBytes = 512
+
 func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in GetAttachmentInput) (*mcp.CallToolResult, AttachmentOutput, error) {
 	var src app.AttachmentSource
 	src, err := s.asana(ctx)
@@ -65,12 +66,9 @@ func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in G
 	if !out.IsImage {
 		return nil, out, nil
 	}
-	data, fi, err := privfile.ReadLimited(path, privfile.FollowLink, maxImageBytes, nil)
-	tooLarge := errors.Is(err, privfile.ErrTooLarge)
-	if tooLarge { // only its start, for what it is
-		data, err = readHead(path)
-	}
-	if err != nil {
+	data, fi, err := privfile.ReadLimitedHead(path, privfile.FollowLink, maxImageBytes, sniffBytes, nil)
+	tooLarge := errors.Is(err, privfile.ErrTooLarge) // (data is only its start, for what it is)
+	if err != nil && !tooLarge {
 		return nil, out, err
 	}
 	mime := http.DetectContentType(data)
@@ -83,16 +81,6 @@ func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in G
 		&mcp.TextContent{Text: out.Name + " (" + path + ")"},
 	}}
 	return res, out, nil
-}
-
-// readHead reads as much of the start of the file path as http.DetectContentType looks at.
-func readHead(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, 512))
 }
 
 func (s *Server) uploadAttachment(ctx context.Context, _ *mcp.CallToolRequest, in UploadAttachmentInput) (*mcp.CallToolResult, WriteOutput, error) {

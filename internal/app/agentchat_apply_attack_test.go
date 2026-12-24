@@ -261,8 +261,7 @@ func TestProposalsReservationEdgesAttack(t *testing.T) {
 	set := func(l ...readmodel.AgentChatApplied) {
 		e.must(e.st.UpdateAgentChatApplied(e.ctx, id, 1, func([]readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error) { return l, nil }))
 	}
-	e.now = e.now.Add(time.Hour)
-	base := e.now.Add(10 * time.Second) // after the tasks below; the reads use this fixed time
+	base := e.now.Add(time.Hour) // the reads use this fixed time; the tasks below are made just after at(time.Hour)
 	at := func(d time.Duration) string { return base.Add(-d).UTC().Format(time.RFC3339Nano) }
 	fixed := e.uc.Proposals(func() time.Time { return base }, i18n.Ja)
 	foot := func(chat string, n int) string {
@@ -272,11 +271,12 @@ func TestProposalsReservationEdgesAttack(t *testing.T) {
 	// as a line of case 5's notes
 	g11 := e.task(desk.NewTask{ParentGID: "1001", Name: "案 11", NotesMD: foot(id, 11)})
 	e.task(desk.NewTask{ParentGID: "1001", Name: "他の会話の案 3", NotesMD: foot("chat:ffffffffffffffff", 3)})
+	e.now = base
 
 	set(
 		readmodel.AgentChatApplied{N: 1, Hash: tp.Items[0].Hash, At: at(10*time.Minute - time.Second)}, // young: being made
 		readmodel.AgentChatApplied{N: 2, Hash: tp.Items[1].Hash, At: at(10 * time.Minute)},             // stale at exactly 10 min
-		readmodel.AgentChatApplied{N: 3, Hash: tp.Items[2].Hash, At: at(time.Hour)},                    // only another conversation's
+		readmodel.AgentChatApplied{N: 3, Hash: tp.Items[2].Hash, By: deskBy, At: at(time.Hour)},        // only another conversation's
 		readmodel.AgentChatApplied{N: 4, Hash: tp.Items[3].Hash, At: "yesterday"},                      // time unreadable
 		readmodel.AgentChatApplied{N: 5, Hash: tp.Items[4].Hash, At: ""},                               // no time
 		readmodel.AgentChatApplied{N: 1, Hash: "0000000000000000", At: at(time.Hour)},                  // another hash of 1
@@ -302,7 +302,8 @@ func TestProposalsReservationEdgesAttack(t *testing.T) {
 	}
 
 	// 1 must not take 11's end line ("案 1" vs "案 11")
-	set(readmodel.AgentChatApplied{N: 1, Hash: tp.Items[0].Hash, At: at(time.Hour)}, readmodel.AgentChatApplied{N: 11, Hash: tp.Items[10].Hash, At: at(time.Hour)})
+	set(readmodel.AgentChatApplied{N: 1, Hash: tp.Items[0].Hash, By: deskBy, At: at(time.Hour)},
+		readmodel.AgentChatApplied{N: 11, Hash: tp.Items[10].Hash, By: deskBy, At: at(time.Hour)})
 	got, err = fixed.Read(e.ctx, id, 0, true)
 	e.must(err)
 	if len(got.Items[0].Applied) != 0 {
@@ -346,7 +347,6 @@ func TestProposalsReconcileMemoAndLanguageAttack(t *testing.T) {
 		e.must(e.st.UpdateAgentChatApplied(e.ctx, id, 1, func(list []readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error) {
 			for i := range list {
 				list[i].GID = ""
-				list[i].At = e.now.Add(-time.Hour).UTC().Format(time.RFC3339)
 			}
 			return list, nil
 		}))

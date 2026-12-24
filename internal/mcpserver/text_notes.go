@@ -96,6 +96,7 @@ var (
 	tNoteSearchLocalOnly   = i18n.New("Asana を検索できなかったので、キャッシュで見つかったものだけです: %s", "Asana could not be searched; these are the local cache's matches only: %s")
 	tNoteSearchByName      = i18n.New("このワークスペースのプランには Asana の検索の API がないので、Asana ではタスク名の始まりだけを照らし合わせました (説明・コメントは見ていません)。", "The workspace's plan lacks Asana's search API, so Asana matched the start of task names only (not descriptions or comments).")
 	tNoteTaskFromCache     = i18n.New("Asana につながらないので、キャッシュを見せています: %s", "Asana could not be reached; showing the local cache: %s")
+	tNoteMarkdownTooLong   = i18n.New("マークダウンにすると長すぎるので、中身を空にして返した欄があります: %s。Asana では空ではありません (読むなら Asana で)。書き換えると、見えていない中身は消えます。", "Too long as Markdown, so returned empty: %s. In Asana they are not empty (read them there); writing them replaces what is not shown here.")
 	tNoteTaskNotInCache    = i18n.New("Asana のタスク %s はキャッシュにありません (Asana で消されたか、届かない所にあります)。ローカルだけのものは残しています。", "Asana task %s is not in the cache (deleted in Asana, or out of reach); its local-only things are kept.")
 	tNoteMovedUnread       = i18n.New(" (読みに行けませんでした。Asana につながりません: %s)", " (Asana could not be reached to read it: %s)")
 	tNoteStatusFromCache   = i18n.New("状況の報告はキャッシュから: %s", "status updates from the local cache: %s")

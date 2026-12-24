@@ -8,7 +8,6 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/richtext"
 )
 
 // A project's brief (#60): get_project's brief reads it as editable Markdown (Issue #314:
@@ -29,23 +28,11 @@ func (s *Server) briefs(ctx context.Context) *app.Briefs {
 // briefOutput is get_project's brief from the project's overview (Issue #314): its state
 // always (none when it has no brief, empty when it was not fetched yet), and the title
 // and body when it has one.
-func briefOutput(state string, pending bool, title, htmlText, text string, has bool) *BriefOutput {
+func briefOutput(state string, pending bool, title, markdown string) *BriefOutput {
 	if state == "" {
 		state = "empty"
 	}
-	b := &BriefOutput{State: state, Pending: pending}
-	if has {
-		b.Title, b.Markdown = title, briefMarkdown(htmlText, text)
-	}
-	return b
-}
-
-// briefMarkdown is a brief's body as editable Markdown (asana-html blocks kept).
-func briefMarkdown(htmlText, text string) string {
-	if htmlText != "" {
-		return richtext.BriefToEditableMarkdown(htmlText, nil)
-	}
-	return editableMarkdown("", text)
+	return &BriefOutput{State: state, Pending: pending, Title: title, Markdown: markdown}
 }
 
 type UpdateBriefInput struct {

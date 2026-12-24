@@ -107,67 +107,113 @@ func (s *Server) getPullRequestReviews(ctx context.Context, _ *mcp.CallToolReque
 	if failed && !oldest.IsZero() {
 		out.Note = tGitHubAsOf.F(s.Lang, pullreq.Ago(s.Lang, oldest, s.Now()))
 	}
-	if n := capReviews(&out, maxReviewsOutput); n > 0 {
-		out.Note = strings.TrimSpace(out.Note + " " + tPullReviewsMore.F(s.Lang, n))
+	if b, err := json.Marshal(out); err == nil && len(b) > maxReviewsOutput {
+		pulls := len(out.PullRequests)
+		if n := capReviews(&out, maxReviewsOutput-reviewsNoteRoom); n > 0 {
+			out.Note = addNote(out.Note, tPullReviewsMore.F(s.Lang, n))
+		}
+		if kept := len(out.PullRequests); kept < pulls {
+			out.Note = addNote(out.Note, tPullReviewsPulls.F(s.Lang, kept, pulls))
+		}
 	}
 	return nil, out, nil
 }
 
-// capReviews leaves out the oldest threads until out is within max bytes of JSON, and
-// returns how many it left out.
+// reviewsNoteRoom is kept free for what the note says of what was left out.
+const reviewsNoteRoom = 1 << 10
+
+// capReviews makes out at most max bytes of JSON: it leaves out the oldest threads, then the
+// reviews' texts, then the oldest reviews, and at last the last pull requests, each only
+// while out is still over. It returns how many threads and reviews it left out or took the
+// text of (not the pull requests).
 func capReviews(out *PullReviewsOutput, max int) int {
 	b, err := json.Marshal(out)
 	if err != nil || len(b) <= max {
 		return 0
 	}
-	total := len(b)
-	type at struct {
-		pr, th int
-		when   time.Time
-		size   int
-	}
-	var all []at
-	for i, p := range out.PullRequests {
-		for j, t := range p.Threads {
-			tb, _ := json.Marshal(t)
-			all = append(all, at{i, j, threadTime(t), len(tb) + 1})
-		}
-	}
-	slices.SortStableFunc(all, func(a, b at) int { return a.when.Compare(b.when) })
-	drop := map[[2]int]bool{}
+	total, pulls := len(b), out.PullRequests
 	n := 0
-	for _, a := range all {
-		if total <= max {
-			break
-		}
-		drop[[2]int{a.pr, a.th}] = true
-		total -= a.size
-		n++
-	}
-	for i := range out.PullRequests {
-		kept := []ghmodel.Thread{}
-		for j, t := range out.PullRequests[i].Threads {
-			if !drop[[2]int{i, j}] {
-				kept = append(kept, t)
-			}
-		}
-		out.PullRequests[i].Threads = kept
-	}
-	// No thread left and still over: the reviews' texts go too.
-	for i := range out.PullRequests {
-		for j := range out.PullRequests[i].Reviews {
+	leaveOutOldest(pulls, func(p *app.PullReviews) *[]ghmodel.Thread { return &p.Threads }, threadTime, &total, max,
+		func(int, int) { n++ })
+	counted := map[[2]int]bool{} // the reviews without their text now
+	for i := range pulls {
+		for j := range pulls[i].Reviews {
 			if total <= max {
 				return n
 			}
-			if body := out.PullRequests[i].Reviews[j].Body; body != "" {
+			if body := pulls[i].Reviews[j].Body; body != "" {
 				eb, _ := json.Marshal(body)
 				total -= len(eb) - 2
-				out.PullRequests[i].Reviews[j].Body = ""
+				pulls[i].Reviews[j].Body = ""
+				counted[[2]int{i, j}] = true
 				n++
 			}
 		}
 	}
+	leaveOutOldest(pulls, func(p *app.PullReviews) *[]ghmodel.ReviewBody { return &p.Reviews },
+		func(r ghmodel.ReviewBody) time.Time { return r.SubmittedAt }, &total, max,
+		func(pr, i int) {
+			if !counted[[2]int{pr, i}] {
+				n++
+			}
+		})
+	for total > max && len(out.PullRequests) > 0 {
+		last := len(out.PullRequests) - 1
+		total -= jsonItemSize(out.PullRequests[last], last+1)
+		out.PullRequests = out.PullRequests[:last]
+	}
 	return n
+}
+
+// leaveOutOldest takes the oldest items out of the pull requests' lists while total, the
+// bytes of the whole answer's JSON, is over max. gone is told of each (its pull request and
+// its place in the list as it was).
+func leaveOutOldest[T any](pulls []app.PullReviews, list func(*app.PullReviews) *[]T, when func(T) time.Time,
+	total *int, max int, gone func(pr, i int)) {
+	type at struct {
+		pr, i int
+		when  time.Time
+	}
+	var all []at
+	left := make([]int, len(pulls))
+	for pr := range pulls {
+		l := *list(&pulls[pr])
+		left[pr] = len(l)
+		for i, v := range l {
+			all = append(all, at{pr, i, when(v)})
+		}
+	}
+	slices.SortStableFunc(all, func(a, b at) int { return a.when.Compare(b.when) })
+	drop := map[[2]int]bool{}
+	for _, a := range all {
+		if *total <= max {
+			break
+		}
+		*total -= jsonItemSize((*list(&pulls[a.pr]))[a.i], left[a.pr])
+		left[a.pr]--
+		drop[[2]int{a.pr, a.i}] = true
+		gone(a.pr, a.i)
+	}
+	for pr := range pulls {
+		l := list(&pulls[pr])
+		kept := []T{}
+		for i, v := range *l {
+			if !drop[[2]int{pr, i}] {
+				kept = append(kept, v)
+			}
+		}
+		*l = kept
+	}
+}
+
+// jsonItemSize is how many bytes shorter the JSON of a list of n items is without v, one of
+// them: v and, unless it is the only one, a comma.
+func jsonItemSize(v any, n int) int {
+	b, _ := json.Marshal(v)
+	if n > 1 {
+		return len(b) + 1
+	}
+	return len(b)
 }
 
 func threadTime(t ghmodel.Thread) time.Time {

@@ -237,8 +237,9 @@ func footerNeedles(chat string, seq, n int) []string {
 
 // reconcile matches the reservations of turn seq of chat older than ProposalApplyingFor
 // with the desk (design.md 4 章): one whose proposal's end line is on a local-only task or
-// comment gets its gid; the others are taken away, so that the proposal can be made
-// again. Nobody is asked.
+// comment that the reservation's writer made in the ProposalApplyingFor after it gets its
+// gid (the line alone can be written by anyone, Issue #427); the others are taken away, so
+// that the proposal can be made again. Nobody is asked.
 func (p *Proposals) reconcile(ctx context.Context, chat string, seq int, applied []readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error) {
 	now := p.Clock()
 	found := map[int]string{} // index in applied → gid ("" none)
@@ -246,7 +247,12 @@ func (p *Proposals) reconcile(ctx context.Context, chat string, seq int, applied
 		if a.GID != "" || !reservationStale(a, now) {
 			continue
 		}
-		g, err := p.Chats.DeskHolding(ctx, footerNeedles(chat, seq, a.N))
+		found[i] = ""
+		at, err := time.Parse(time.RFC3339Nano, a.At)
+		if err != nil {
+			continue // when it was being made is not known: anything could be taken for it
+		}
+		g, err := p.Chats.DeskHolding(ctx, a.By, at, at.Add(ProposalApplyingFor), footerNeedles(chat, seq, a.N))
 		if err != nil {
 			return nil, err
 		}

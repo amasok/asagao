@@ -105,12 +105,13 @@ func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in Proj
 	if err != nil {
 		return nil, out, err
 	}
-	out.Markdown = editableMarkdown(o.HTMLNotes, o.Notes)
+	md := newMarkdowns()
+	out.Markdown = md.text("markdown", o.HTMLNotes, o.Notes)
 	out.Owner, out.StartOn, out.DueOn, out.Color, out.Counts, out.Pending = o.Owner, o.StartOn, o.DueOn, o.Color, o.Counts, o.Pending
 	if o.Brief != nil {
-		out.Brief = briefOutput(o.BriefState, o.BriefPending, o.Brief.Title, o.Brief.HTMLText, o.Brief.Text, true)
+		out.Brief = briefOutput(o.BriefState, o.BriefPending, o.Brief.Title, md.brief("brief.markdown", o.Brief.HTMLText, o.Brief.Text))
 	} else {
-		out.Brief = briefOutput(o.BriefState, o.BriefPending, "", "", "", false)
+		out.Brief = briefOutput(o.BriefState, o.BriefPending, "", "")
 	}
 	projects, err := s.query().ListProjects(ctx, false)
 	if err != nil {
@@ -152,8 +153,9 @@ func (s *Server) getProject(ctx context.Context, _ *mcp.CallToolRequest, in Proj
 	out.Statuses = []StatusOutput{}
 	for _, u := range updates {
 		out.Statuses = append(out.Statuses, StatusOutput{GID: u.GID, Status: u.StatusType, Title: u.Title, Author: u.Author,
-			CreatedAt: u.CreatedAt, Markdown: editableMarkdown(u.HTMLText, u.Text), Pending: u.Pending})
+			CreatedAt: u.CreatedAt, Markdown: md.text("status update "+u.GID, u.HTMLText, u.Text), Pending: u.Pending})
 	}
+	out.Note = md.note(s.Lang, out.Note)
 	return nil, out, nil
 }
 
