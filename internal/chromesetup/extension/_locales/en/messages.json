@@ -52,16 +52,13 @@
     "message": "Reload"
   },
   "setupTitle": {
-    "message": "Getting started with asagao"
+    "message": "Use asagao beside Asana"
   },
   "setupUpgrade": {
     "message": "Upgrade asagao"
   },
   "setupInstall": {
-    "message": "Let Chrome call asagao"
-  },
-  "setupOpen": {
-    "message": "Open Asana, and press asagao's icon in the toolbar"
+    "message": "Let this extension call it"
   },
   "hide": {
     "message": "Hide"
@@ -351,5 +348,192 @@
   },
   "show": {
     "message": "Show again"
+  },
+  "actionTitleCount": {
+    "message": "Open asagao ($N$ awaiting you)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "thisPage": {
+    "message": "This page"
+  },
+  "yourTurn": {
+    "message": "Your turn"
+  },
+  "yourTurnText": {
+    "message": "Oldest first. Opening one moves the Asana page too"
+  },
+  "nothingAwaits": {
+    "message": "Nothing awaits you"
+  },
+  "seeLocal": {
+    "message": "See what is local"
+  },
+  "projects": {
+    "message": "Projects"
+  },
+  "openCount": {
+    "message": "$N$ open",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "noOpenTasks": {
+    "message": "No open tasks"
+  },
+  "noProjects": {
+    "message": "No local projects yet"
+  },
+  "noProjectsText": {
+    "message": "Make local projects in the TUI."
+  },
+  "activity": {
+    "message": "Local activity"
+  },
+  "did": {
+    "message": "$VERB$:",
+    "placeholders": {
+      "verb": {
+        "content": "$1"
+      }
+    }
+  },
+  "open": {
+    "message": "Open"
+  },
+  "sentToAsana": {
+    "message": "Sent to Asana"
+  },
+  "approvalAwaiting": {
+    "message": "Awaiting approval"
+  },
+  "approvalHeld": {
+    "message": "Held"
+  },
+  "approvalFailed": {
+    "message": "Failed"
+  },
+  "andOthers": {
+    "message": "and $N$ more",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "approveElsewhere": {
+    "message": "You cannot approve in the panel. Copy the command and run it in a terminal."
+  },
+  "answered": {
+    "message": "Answered"
+  },
+  "returned": {
+    "message": "Given back"
+  },
+  "expired": {
+    "message": "Expired"
+  },
+  "readAnswer": {
+    "message": "Read the answer"
+  },
+  "readWhy": {
+    "message": "Read why"
+  },
+  "readAgain": {
+    "message": "Read again"
+  },
+  "goesOnceRead": {
+    "message": "It leaves this list once read"
+  },
+  "loadingRow": {
+    "message": "(loading)"
+  },
+  "answersCut": {
+    "message": "See older answers in the TUI"
+  },
+  "readBefore": {
+    "message": "Answers read: $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "readOnlyHere": {
+    "message": "Only this extension remembers what you read. The TUI counts an answer until you open it there."
+  },
+  "youAsked": {
+    "message": "What you asked"
+  },
+  "proposalsInTUI": {
+    "message": "See the proposals in the TUI"
+  },
+  "emptyAnswer": {
+    "message": "The answer has no text"
+  },
+  "returnedText": {
+    "message": "The agent gave it back without an answer."
+  },
+  "expiredTaken": {
+    "message": "An agent took it, but did not answer in time."
+  },
+  "expiredUntaken": {
+    "message": "No agent took it in time."
+  },
+  "answerGone": {
+    "message": "The answer is gone"
+  },
+  "markFailed": {
+    "message": "That you read it could not be saved. The count stays."
+  },
+  "setupLead": {
+    "message": "The extension only calls the asagao on this computer. It never gets your Asana token."
+  },
+  "setupUpgradeText": {
+    "message": "A version that knows this extension is needed. If you installed it another way, upgrade it that way."
+  },
+  "setupInstallText": {
+    "message": "Run this once in a terminal. Only this extension can call it."
+  },
+  "seeOptions": {
+    "message": "See the settings"
+  },
+  "openAsana": {
+    "message": "Open Asana"
+  },
+  "optionsTitle": {
+    "message": "Extension settings"
+  },
+  "optionsShow": {
+    "message": "Display"
+  },
+  "optionsBadge": {
+    "message": "Show how much awaits you by the icon"
+  },
+  "optionsBadgeText": {
+    "message": "Replies, answers and approvals together. Off, asagao is not called while the panel is closed"
+  },
+  "optionsFailed": {
+    "message": "The setting could not be saved."
+  },
+  "optionsShortcut": {
+    "message": "Shortcut"
+  },
+  "optionsPanel": {
+    "message": "Open the panel"
+  },
+  "optionsPanelText": {
+    "message": "Change it in Chrome's settings"
+  },
+  "optionsNoKey": {
+    "message": "None"
+  },
+  "optionsChange": {
+    "message": "Change"
   }
 }

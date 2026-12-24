@@ -19,21 +19,24 @@ function fakeStorage(name, all) {
     fail: {},
     async get(key) {
       if (area.fail.get) throw new Error("no storage");
+      if (key === null) return structuredClone(data);
       return key in data ? { [key]: structuredClone(data[key]) } : {};
     },
     async set(items) {
       if (area.fail.set) throw new Error("no storage");
       for (const [key, newValue] of Object.entries(items)) {
         const oldValue = data[key];
-        data[key] = newValue;
-        if (oldValue !== newValue) for (const c of all) c.storage.onChanged.fire({ [key]: { oldValue, newValue } }, name);
+        data[key] = structuredClone(newValue);
+        if (JSON.stringify(oldValue) !== JSON.stringify(newValue)) for (const c of all) c.storage.onChanged.fire({ [key]: { oldValue, newValue } }, name);
       }
     },
-    async remove(key) {
+    async remove(keys) {
       if (area.fail.remove) throw new Error("no storage");
-      const oldValue = data[key];
-      delete data[key];
-      if (oldValue !== undefined) for (const c of all) c.storage.onChanged.fire({ [key]: { oldValue } }, name);
+      for (const key of [keys].flat()) {
+        const oldValue = data[key];
+        delete data[key];
+        if (oldValue !== undefined) for (const c of all) c.storage.onChanged.fire({ [key]: { oldValue } }, name);
+      }
     },
   };
   return area;
@@ -135,12 +138,14 @@ export function fakeDocument(ids) {
           textContent: "",
           addEventListener: (name, f) => (on[name] = f),
           click: () => on.click(),
+          change: () => on.change(),
         },
       ];
     }),
   );
   return {
     documentElement: {},
+    addEventListener() {},
     getElementById: (id) => els.get(id),
     querySelectorAll: () => [...els.values()],
   };
@@ -175,6 +180,7 @@ class Element {
   addEventListener(name, f) {
     this.on[name] = f;
   }
+  focus() {}
   click() {
     return this.on.click({ isTrusted: true });
   }
@@ -196,9 +202,9 @@ class Element {
 // panelDocument is the document of panel.html.
 export function panelDocument() {
   const body = new Element("body");
-  const ids = { hide: "button", status: "span", notice: "div", main: "main", foot: "footer" };
+  const ids = { hide: "button", status: "span", tabs: "nav", notice: "div", main: "main", foot: "footer" };
   const els = new Map(Object.entries(ids).map(([id, tag]) => [id, new Element(tag)]));
-  els.get("hide").hidden = true;
+  els.get("hide").hidden = els.get("tabs").hidden = true;
   body.append(...els.values());
   const on = {};
   const document = {
@@ -220,6 +226,40 @@ export function panelDocument() {
   };
   document.defaultView = { navigator: { clipboard: { writeText: async (s) => document.copied.push(s) } } };
   return document;
+}
+
+let workers = 0;
+
+// fakeWorker makes chrome what the service worker has:
+// icon has what is by the icon, alarms the alarms by name. started reads sw.js anew.
+export function fakeWorker(chrome) {
+  const w = { icon: { text: "", title: "" }, alarms: {}, opened: [], fail: {} };
+  Object.assign(chrome.runtime, { onInstalled: event(), onStartup: event(), getURL: (p) => `chrome-extension://x/${p}` });
+  chrome.tabs.create = async ({ url }) => void w.opened.push(url);
+  chrome.sidePanel = { setPanelBehavior: async (b) => void (w.behavior = b) };
+  const set = (name, k) => async (o) => {
+    if (w.fail[name]) throw new Error("fails");
+    w.icon[k] = o[k];
+  };
+  chrome.action = {
+    setBadgeText: set("text", "text"),
+    setTitle: set("title", "title"),
+    setBadgeBackgroundColor: async () => {},
+    setBadgeTextColor: async () => {},
+  };
+  chrome.alarms = {
+    onAlarm: event(),
+    get: async (name) => w.alarms[name],
+    create: async (name, a) => void (w.alarms[name] = { name, ...a }),
+    clear: async (name) => delete w.alarms[name],
+    clearAll: async () => void (w.alarms = {}),
+  };
+  w.started = async () => {
+    globalThis.chrome = chrome;
+    await import(`../extension/sw.js?${++workers}`);
+    await settled();
+  };
+  return w;
 }
 
 // settled lets what was resolved run on.

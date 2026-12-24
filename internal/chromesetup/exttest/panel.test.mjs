@@ -143,7 +143,7 @@ test("texts others wrote stay texts", async () => {
     const has = () => p.main.split(s).length - 1;
     assert.equal(has(), 7, s); // name, project, parent, subtask, who, what, the pull request's title
     const tags = () => p.document.body.all.map((e) => e.tagName);
-    const allowed = ["a", "b", "button", "code", "div", "footer", "h2", "h3", "li", "main", "p", "path", "section", "span", "svg", "time", "ul"];
+    const allowed = ["a", "b", "button", "code", "div", "footer", "h2", "h3", "li", "main", "nav", "p", "path", "section", "span", "svg", "time", "ul"];
     assert.deepEqual(tags().filter((x) => !allowed.includes(x)), []);
     assert.ok(!tags().includes("a") && !tags().includes("code"), "a link or a command was made of it");
     await p.go(PROJECT);

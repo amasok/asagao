@@ -44,13 +44,13 @@ export const GUIDES = ["unreachable", "old_asagao", "old_extension", "no_store",
 // screenOf is the one thing the panel shows (design-panel.md 5): the first of these that is
 // the case. hidden is what the storage has: anything but "not hidden" is hidden. error is a
 // HostError with known, the version of the messages here; synced whether asagao ever synced;
-// page what checkPage gave.
+// page what checkPage gave, or what another screen of the panel shows: its kind names it.
 export function screenOf({ hidden, error, synced, page }) {
   if (isHidden(hidden)) return "hidden";
   if (error) return connection({ error }).state;
   if (!synced) return "no_store";
   if (!page) return "loading";
-  if (page.kind === "none") return "none";
+  if (page.kind !== "task" && page.kind !== "project") return page.kind;
   const it = page[page.kind];
   if (page.kind === "project") {
     if (it.tasksTotal > 0 || it.anchoredTotal > 0) return "project";
@@ -87,9 +87,28 @@ export function taskURL(gid) {
   return digits.test(gid) ? `https://app.asana.com/0/0/${gid}/f` : null;
 }
 
+// showsTask tells whether url, as pageURL gave it, is of the Asana task gid.
+export function showsTask(url, gid) {
+  if (!url || !digits.test(gid)) return false;
+  const parts = new URL(url).pathname.split("/").filter(Boolean);
+  return (parts[0] === "0" && parts[2] === gid) || (parts.includes("task") && parts[parts.indexOf("task") + 1] === gid);
+}
+
 // showCommand is the command that gets an Asana task, null when gid is not of the form of one.
 export function showCommand(gid) {
   return digits.test(gid) ? `asagao task show ${gid}` : null;
+}
+
+// approveCommand is the command that opens approval id where the user approves ("web" or
+// "tui"), null when id is not of the form of one.
+export function approveCommand(id, where) {
+  if (!/^apv_[a-z2-7]{20}$/.test(id)) return null;
+  return where === "web" ? `asagao web open ${id}` : `asagao open --approval ${id}`;
+}
+
+// isLocal tells whether gid is of the form of something local.
+export function isLocal(gid) {
+  return /^desk:[0-9a-f]{16}$/.test(gid);
 }
 
 // pullURL is url when it is the address of a pull request, else null.
@@ -128,6 +147,8 @@ const taskRow = (t) => ({
   subtasks: count(t.subtasks),
   awaiting: t.awaiting === true,
 });
+
+const localSections = (v) => list(v, (s) => ({ name: text(s.name), tasks: list(s.tasks, taskRow) }));
 
 const comment = (c) => ({
   by: text(c.by),
@@ -170,7 +191,7 @@ function asanaTask(t) {
 }
 
 function asanaProject(p) {
-  const sections = list(p.sections, (s) => ({ name: text(s.name), tasks: list(s.tasks, taskRow) }));
+  const sections = localSections(p.sections);
   const anchored = list(p.anchored, (a) => ({
     gid: text(a.gid),
     name: text(a.name),
@@ -201,4 +222,145 @@ export function checkPage(data) {
   if (data.kind === "task" && has("task")) return { kind: "task", task: asanaTask(data.task) };
   if (data.kind === "project" && has("project")) return { kind: "project", project: asanaProject(data.project) };
   return null;
+}
+
+// checkLocal is the answer to "local", null when it is not one.
+export function checkLocal(data) {
+  if (data === null || typeof data !== "object" || !Array.isArray(data.projects)) return null;
+  const projects = list(data.projects, (p) => ({ gid: text(p.gid), name: text(p.name), open: count(p.open) }));
+  return {
+    projects,
+    projectsTotal: Math.max(count(data.projects_total), projects.length),
+    activity: list(data.activity, (a) => ({ by: text(a.by), verb: text(a.verb), name: text(a.name), note: text(a.note), at: text(a.at) })),
+  };
+}
+
+// checkProject is the answer to "project", null when it is not one.
+export function checkProject(data) {
+  if (data === null || typeof data !== "object" || !Array.isArray(data.sections)) return null;
+  const sections = localSections(data.sections);
+  const shown = sections.reduce((n, s) => n + s.tasks.length, 0);
+  return { gid: text(data.gid), name: text(data.name), open: count(data.open), sections, tasksShown: shown, tasksTotal: Math.max(count(data.tasks_total), shown) };
+}
+
+// checkTask is the answer to "task", as a screen: the local task, or where it went; null when
+// it is not one.
+export function checkTask(data) {
+  if (data === null || typeof data !== "object") return null;
+  if (taskURL(data.moved_to)) return { kind: "moved", gid: data.moved_to };
+  const t = data.task;
+  if (t === null || typeof t !== "object") return null;
+  return {
+    kind: "desk",
+    desk: {
+      ...asanaTask({ ...t, parent: t.parent?.name }),
+      completed: t.completed === true,
+      assignee: one(t.assignee, ["me", "agent"]),
+      section: text(t.section),
+      notes: text(t.notes),
+      notesCut: t.notes_cut === true,
+    },
+  };
+}
+
+// ---- What awaits the user (design-panel.md 2.5 and 2.6)
+
+// SHOWN is how many answers are listed: the oldest of those to read, the newest of those read.
+export const SHOWN = 50;
+
+const requestID = /^req:[0-9a-f]{16}$/;
+const ENDS = ["answered", "returned", "expired"];
+
+const answerEnd = (a) => ({ id: text(a.id), end: one(a.end, ENDS), at: text(a.at) });
+const isEnd = (a) => requestID.test(a.id) && a.end !== "";
+
+// checkTurn is the turn of an answer (or of the storage) in one form, null when it is none:
+// two that say the same are the same as JSON. It has no name and no text, only counts, ids
+// and times.
+export function checkTurn(turn) {
+  if (!Array.isArray(turn?.answers)) return null;
+  return {
+    replies: count(turn.replies),
+    approvals: count(turn.approvals),
+    answers: list(turn.answers, answerEnd).filter(isEnd),
+    answers_cut: turn.answers_cut === true,
+  };
+}
+
+// tally counts what awaits the user: the list, its heading and the icon all go by it. marks
+// are the answers read in the extension, by their ids. unread has the oldest first, read the
+// newest.
+export function tally(turn, marks) {
+  const read = [];
+  const unread = [];
+  for (const a of turn.answers) (marks[a.id]?.end === a.end ? read : unread).push(a);
+  unread.reverse(); // (the host gives the newest first)
+  return { count: turn.replies + turn.approvals + unread.length, unread, read };
+}
+
+// badge is how a count is written by the icon.
+export function badge(n) {
+  return n > 99 ? "99+" : n > 0 ? String(n) : "";
+}
+
+// listed are the answers the list has: read ones only when they are unfolded.
+export function listed(turn, marks, unfolded) {
+  const { unread, read } = tally(turn, marks);
+  return [...unread.slice(0, SHOWN), ...(unfolded ? read.slice(0, SHOWN) : [])];
+}
+
+// checkQueue is the answer to "queue", null when it is not one.
+export function checkQueue(data) {
+  const turn = checkTurn(data?.turn);
+  if (!turn) return null;
+  return {
+    turn,
+    replies: list(data.replies, (r) => ({ gid: text(r.gid), name: text(r.name), by: text(r.by), at: text(r.at), text: text(r.text) })),
+    approvals: list(data.approvals, (a) => ({
+      id: text(a.id),
+      state: one(a.state, ["awaiting_approval", "held", "failed"]),
+      name: text(a.name),
+      others: count(a.others),
+      by: text(a.by),
+      at: text(a.at),
+      changes: text(a.changes),
+    })),
+    answers: list(data.answers, (a) => ({ ...answerEnd(a), name: text(a.name), question: text(a.question) })),
+  };
+}
+
+// turnList is what the list shows of queue: items, the three kinds together, the oldest
+// first; others, how many more there are; reads, the answers read before (when unfolded), of
+// readTotal. An answer whose row did not come yet has no name (loading).
+export function turnList(queue, marks, unfolded) {
+  const { count: all, unread, read } = tally(queue.turn, marks);
+  const rows = new Map(queue.answers.map((a) => [a.id, a]));
+  const answers = (ends) => ends.slice(0, SHOWN).map((a) => ({ ...(rows.get(a.id) ?? { name: "", question: "", loading: true }), ...a, kind: "answer" }));
+  const items = [
+    ...queue.replies.map((r) => ({ kind: "reply", ...r })),
+    ...queue.approvals.map((a) => ({ kind: "approval", ...a })),
+    ...answers(unread),
+  ];
+  const time = (x) => Date.parse(x.at) || 0;
+  items.sort((a, b) => time(a) - time(b));
+  return { items, others: Math.max(all - items.length, 0), reads: unfolded ? answers(read) : [], readTotal: read.length, cut: queue.turn.answers_cut };
+}
+
+// checkAnswer is the answer to "answer", null when it is not one.
+export function checkAnswer(data) {
+  if (data === null || typeof data !== "object") return null;
+  const end = answerEnd(data);
+  if (!isEnd(end)) return null;
+  return {
+    ...end,
+    name: text(data.name),
+    question: text(data.question),
+    questionCut: data.question_cut === true,
+    by: text(data.by),
+    answer: text(data.answer),
+    answerCut: data.answer_cut === true,
+    proposals: data.proposals === true,
+    reason: text(data.reason),
+    taken: data.taken === true,
+  };
 }

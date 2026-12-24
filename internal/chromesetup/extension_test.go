@@ -18,7 +18,7 @@ import (
 var manifestKeys = []string{
 	"action", "background", "commands", "content_security_policy", "default_locale", "description",
 	"externally_connectable", "host_permissions", "icons", "incognito", "key", "manifest_version",
-	"minimum_chrome_version", "name", "permissions", "side_panel", "version",
+	"minimum_chrome_version", "name", "options_page", "permissions", "side_panel", "version",
 }
 
 func TestManifest(t *testing.T) {

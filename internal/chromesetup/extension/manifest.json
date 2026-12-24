@@ -21,6 +21,7 @@
   },
   "background": { "service_worker": "sw.js", "type": "module" },
   "action": { "default_title": "__MSG_actionTitle__" },
+  "options_page": "options.html",
   "side_panel": { "default_path": "panel.html" },
   "commands": {
     "_execute_action": { "suggested_key": { "mac": "MacCtrl+Shift+A" } }

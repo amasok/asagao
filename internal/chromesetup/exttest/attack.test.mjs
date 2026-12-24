@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { HostError, connect, once } from "../extension/host.js";
 import { connection } from "../extension/lib.js";
 import { start } from "../extension/pages.js";
-import { event, fakeBrowser, fakeChrome, fakeDocument, settled } from "./fakes.mjs";
+import { fakeBrowser, fakeChrome, fakeDocument, fakeWorker, sample, settled } from "./fakes.mjs";
 
 const file = (name) => readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8");
 const is = (code) => (e) => e instanceof HostError && e.code === code;
@@ -119,8 +119,9 @@ test("what asagao said before it ended by itself stays", async () => {
 
 test("every page has the elements its script looks for", () => {
   for (const [name, script, ids] of [
-    ["panel.html", "panel.js", ["hide", "status", "notice", "main", "foot"]],
-    ["setup.html", "pages.js", ["status", "again", "reload"]],
+    ["panel.html", "panel.js", ["hide", "status", "tabs", "notice", "main", "foot"]],
+    ["setup.html", "pages.js", ["status", "again", "reload", "settings", "asana"]],
+    ["options.html", "pages.js", ["status", "again", "reload", "badge", "unsaved", "key", "change"]],
   ]) {
     const html = file(name);
     assert.ok(html.includes(`<script type="module" src="${script}">`), name);
@@ -129,45 +130,41 @@ test("every page has the elements its script looks for", () => {
   }
 });
 
-test("the service worker sets everything as it is read, and opens setup.html only when added", async () => {
-  const did = [];
-  const note = (name) => async (x) => void did.push([name, x]);
-  const chrome = fakeBrowser().open();
-  Object.assign(chrome.runtime, { onInstalled: event(), getURL: (p) => `chrome-extension://x/${p}` });
-  chrome.tabs.create = note("open");
-  chrome.sidePanel = { setPanelBehavior: note("behavior") };
-  chrome.action = { setBadgeText: () => Promise.reject(new Error("fails")), setTitle: note("title") };
-  chrome.alarms = { clearAll: note("alarms") };
-  chrome.storage.session.data.turn = { replies: 1 };
-  globalThis.chrome = chrome;
+test("the service worker: the icon opens the panel, setup.html is opened only when added, and hidden, all is cleared", async () => {
+  const native = async () => ({ v: 1, id: 1, ok: true, data: sample("poll") });
+  const chrome = fakeBrowser().open({ native });
+  const w = fakeWorker(chrome);
   try {
-    await import("../extension/sw.js");
-    assert.deepEqual(did.splice(0), [["behavior", { openPanelOnActionClick: true }]]);
+    await w.started();
+    assert.deepEqual(w.behavior, { openPanelOnActionClick: true });
     for (const reason of ["update", "chrome_update", "shared_module_update"]) chrome.runtime.onInstalled.fire({ reason });
-    assert.deepEqual(did, []);
+    assert.deepEqual(w.opened, []);
     chrome.runtime.onInstalled.fire({ reason: "install" });
-    assert.deepEqual(did.splice(0), [["open", { url: "chrome-extension://x/setup.html" }]]);
+    assert.deepEqual(w.opened, ["chrome-extension://x/setup.html"]);
 
     // which files it runs
     const answers = [];
-    for (const m of [{ type: "build" }, { type: "hide" }, null, "build"]) chrome.runtime.onMessage.fire(m, {}, (a) => answers.push(a));
+    for (const m of [{ type: "build" }, null, "build"]) chrome.runtime.onMessage.fire(m, {}, (a) => answers.push(a));
     assert.deepEqual(answers, ["dev"]);
-    await settled();
-    did.length = 0;
 
     // hidden, by the storage and by a panel that could not write it: all is cleared, even
     // when one of them fails
-    const cleared = [["title", { title: "actionTitle" }], ["alarms", undefined]];
-    await chrome.storage.local.set({ hidden: true });
-    await settled();
-    assert.deepEqual(did.splice(0), cleared);
-    assert.deepEqual(chrome.storage.session.data, {});
-    chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, {}, () => {});
-    await settled();
-    assert.deepEqual(did.splice(0), cleared);
-    await chrome.storage.local.set({ hidden: false });
-    await settled();
-    assert.deepEqual(did, []);
+    for (const how of ["storage", "message"]) {
+      for (let i = 0; i < 9; i++) await settled();
+      assert.equal(w.icon.text, "6", how);
+      w.fail.title = true;
+      if (how === "storage") await chrome.storage.local.set({ hidden: true });
+      else {
+        chrome.storage.session.data.hidden = true;
+        chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, {}, () => {});
+      }
+      for (let i = 0; i < 9; i++) await settled();
+      assert.equal(w.icon.text, "", how);
+      assert.deepEqual([w.alarms, chrome.storage.session.data.turn], [{}, undefined], how);
+      w.fail = {};
+      await chrome.storage.local.set({ hidden: false });
+      await chrome.storage.session.set({ turn: sample("poll").turn });
+    }
     assert.equal(chrome.ports.length, 0);
   } finally {
     delete globalThis.chrome;
