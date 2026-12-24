@@ -393,7 +393,7 @@ func TestNotesAtTheBottom(t *testing.T) {
 	for _, x := range []struct {
 		h    *harness
 		want []string
-	}{{h, []string{"Asana には送りません。あとから m で上げられます。", "e で名前と本文を直せます"}}, {a, []string{"消したものは e で戻せます"}}} {
+	}{{h, []string{"Asana には送りません。あとから m で上げられます。", "e で名前と本文を直せます"}}, {a, []string{"消したものと変えた値は e で戻せます"}}} {
 		lines := strings.Split(strings.TrimRight(x.h.screen(), "\n"), "\n")
 		last := lines[len(lines)-3] // (the border and the footer are below)
 		for _, w := range x.want {
