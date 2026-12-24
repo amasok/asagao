@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
 
@@ -39,18 +41,46 @@ func keptFile(t *testing.T, said string) string {
 	return string(b)
 }
 
-// The notes that could not be saved are kept in a file, though the task was made.
-func TestWriteEditorKeepsNotesNotSaved(t *testing.T) {
+// With notes that are too long no task is made, in Asana or here: they are kept in a file,
+// and the window is open again with the name (Issue #393).
+func TestWriteEditorKeepsNotesTooLong(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("長", 65001)
-	h := editing(t, func(s string) string { return s + "\n" + long + "\n" })
-	h.key("a", "tab", "tab")
-	h.typeText("計測")
-	h.send(ctrl('e'))
-	if got := keptFile(t, h.m.status); !strings.Contains(got, long) || !strings.Contains(got, "計測") {
-		t.Errorf("kept %d bytes", len(got))
+	for where, keys := range map[string][]string{"asana": {"a"}, "here": {"a", "tab", "tab"}} {
+		st := boardStore(t)
+		h := verbsOn(t, st, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + "\n" + long + "\n" })})
+		h.key(keys...)
+		h.typeText("計測")
+		h.send(ctrl('e'))
+		if got := keptFile(t, h.m.status); !strings.Contains(got, long) || !strings.Contains(got, "計測") {
+			t.Errorf("%s: kept %d bytes", where, len(got))
+		}
+		if !strings.Contains(h.m.status, "長すぎます") || h.m.prompt.input.Value() != "計測" {
+			t.Errorf("%s: said %q, typed %q", where, h.m.status, h.m.prompt.input.Value())
+		}
+		leftIsSaid(t, h)
+		here, err := st.DeskTasks(context.Background(), readmodel.TaskFilter{})
+		made := slices.ContainsFunc(here, func(t readmodel.TaskSummary) bool { return t.Name == "計測" })
+		if err != nil || made || len(h.ops()) != 0 {
+			t.Errorf("%s: a task was made: here %v, %d entries, %v", where, made, len(h.ops()), err)
+		}
 	}
-	leftIsSaid(t, h)
+}
+
+// The name a copy is first given fits, however long the original's (Issue #393).
+func TestDuplicateOfALongName(t *testing.T) {
+	t.Parallel()
+	h := verbsJa(t, 160, 40)
+	task := h.m.actionTask()
+	if task == nil {
+		t.Fatal("no task")
+	}
+	task.Name = strings.Repeat("名", 1024)
+	h.key(" ", "t", "d")
+	got := h.m.prompt.input.Value()
+	if n := len([]rune(got)); h.m.prompt.mode != promptDuplicate || n != 1024 || !strings.HasSuffix(got, "名… のコピー") {
+		t.Errorf("mode %v, %d characters, %q", h.m.prompt.mode, n, got[max(0, len(got)-40):])
+	}
 }
 
 // Where it is kept is read whole on the screen, however long the name and the path are:

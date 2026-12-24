@@ -3,92 +3,192 @@ package app
 import (
 	"context"
 
-	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The lengths of what is written to Asana one at a time (Issue #383): the limits of the
-// local-only data, of write_batch and of the approval screen (desk.MaxNameLen,
-// desk.MaxTextLen), counted as they count, in the characters of the Markdown as written.
-// The names are checked by the store too (CreateTaskLocal, UpdateTaskLocal,
-// DuplicateTaskLocal); the texts only here, where the Markdown is: what Asana gets for it
-// can be shorter by far (a link's text without its URL).
+// The lengths of what is written to Asana (Issues #383, #385, #393), with the limits of
+// domain/task. A text is counted as the Markdown it is written in, which only this layer
+// has: what Asana gets for it can be shorter by far (a link's text without its URL). So the
+// Markdown becomes Asana's rich text only through the functions below, which check it
+// first (archtest's TestAsanaTextsAreChecked). A name is checked by the store, in the
+// transaction that writes it, or by Online for what goes to Asana at once.
+//
+// What came from Asana longer stays, and is not refused when it is given again.
 
-// checkCreateLens reports a task to create in Asana whose name or notes are too long.
-func checkCreateLens(in CreateTaskInput) error {
-	if err := desk.CheckNameLen(in.Name); err != nil {
-		return err
-	}
-	return desk.CheckNotesLen(in.Notes)
+// written is a text as Asana has it, in the two forms the cache keeps.
+type written struct{ html, plain string }
+
+// long reports whether w can be what a Markdown over the limit is converted to: only then
+// is the conversion of so long a text worth it.
+func (w written) long() bool {
+	return len(w.html) > task.MaxTextLen || len(w.plain) > task.MaxTextLen
 }
 
-// taskTextStore is what checkUpdateLens reads (*store.Store has it; without it, a text over
-// the limit is refused as a new one).
-type taskTextStore interface {
-	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
+func (w written) is(html, plain string) bool {
+	return w.html == html || w.html == "" && w.plain == plain
 }
 
-// checkUpdateLens reports a new name or notes too long for the Asana task gid ("": not
-// known, they are taken as changed). What the task has already, longer in Asana, is not
-// refused when it is given again.
-func (t *Tasks) checkUpdateLens(ctx context.Context, gid string, u TaskUpdate) error {
-	var nameErr, notesErr error
-	if u.Name != nil {
-		nameErr = desk.CheckNameLen(*u.Name)
+// toAsana converts md once check lets its length through. Over the limit it is converted
+// only to see whether it is what is there now (now; nil: a new text, or not known).
+func toAsana(md string, check func(string) error, now func() (written, error), convert func(md string) (html, plain string, err error)) (html, plain string, err error) {
+	tooLong := check(md)
+	if tooLong == nil {
+		return convert(md)
 	}
-	if u.Notes != nil {
-		notesErr = desk.CheckNotesLen(*u.Notes)
+	if now == nil {
+		return "", "", tooLong
 	}
-	if nameErr == nil && notesErr == nil {
-		return nil
+	was, err := now()
+	if err != nil {
+		return "", "", err
 	}
-	if st, ok := t.Store.(taskTextStore); ok && gid != "" {
-		now, err := st.GetTask(ctx, gid)
-		if err != nil {
-			return err
-		}
-		if nameErr != nil && *u.Name == now.Name {
-			nameErr = nil
-		}
-		if notesErr != nil && long(now.HTMLNotes, now.Notes) {
-			html, plain := t.Text.TaskNotes(*u.Notes)
-			if html == now.HTMLNotes || now.HTMLNotes == "" && plain == now.Notes {
-				notesErr = nil
-			}
-		}
+	if !was.long() {
+		return "", "", tooLong
 	}
-	if nameErr != nil {
-		return nameErr
+	if html, plain, err = convert(md); err != nil {
+		return "", "", err
 	}
-	return notesErr
+	if !was.is(html, plain) {
+		return "", "", tooLong
+	}
+	return html, plain, nil
+}
+
+// notesToAsana converts a description (a task's, a project's).
+func notesToAsana(t RichText, md string, now func() (written, error)) (html, plain string, err error) {
+	return toAsana(md, task.CheckNotesLen, now, func(md string) (string, string, error) {
+		h, p := t.TaskNotes(md)
+		return h, p, nil
+	})
+}
+
+// commentToAsana converts a comment, ending with line, the agent's footer ("": none), which
+// counts in the length.
+func commentToAsana(t RichText, md, line string, now func() (written, error)) (html, plain string, err error) {
+	return toAsana(md, func(md string) error { return checkFootedLen(md, line) }, now,
+		func(md string) (string, string, error) { return footedComment(t, md, line) })
+}
+
+// statusToAsana converts the body of a status update.
+func statusToAsana(t RichText, md string) (html, plain string, err error) {
+	return toAsana(md, task.CheckBodyLen, nil, func(md string) (string, string, error) {
+		h, p := t.StatusUpdate(md)
+		return h, p, nil
+	})
+}
+
+// briefToAsana converts the body of a brief that is not what it was (original).
+func briefToAsana(t BriefText, md, original string) (html, plain string, err error) {
+	return toAsana(md, task.CheckBodyLen, nil, func(md string) (string, string, error) {
+		return t.ProjectBrief(md, original)
+	})
 }
 
 // checkFootedLen reports an Asana comment too long with line, the agent's footer ("":
-// none), which counts in the length.
+// none).
 func checkFootedLen(md, line string) error {
 	if line != "" {
 		md += "\n\n" + line
 	}
-	return desk.CheckComment(md)
+	return task.CheckCommentLen(md)
 }
 
-// long reports whether a text of Asana's, as rich text or plain, can be what a Markdown
-// over the limit is converted to: only then is the conversion of so long a text worth it.
-func long(html, plain string) bool {
-	return len(html) > desk.MaxTextLen || len(plain) > desk.MaxTextLen
+// checkCreateLens reports a task to create in Asana whose name or notes are too long, for
+// a check before anything is written.
+func checkCreateLens(name, notes string) error {
+	if err := task.CheckNameLen(name); err != nil {
+		return err
+	}
+	return task.CheckNotesLen(notes)
 }
 
-// sameComment reports whether md is what the user's comment storyGID has already: longer
-// in Asana, it is not refused when it is given again.
-func (c *Comments) sameComment(ctx context.Context, storyGID, md, line string) bool {
+// taskTextStore is what the texts of a task now are read with (*store.Store has it;
+// without it, a text over the limit is refused as a new one).
+type taskTextStore interface {
+	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
+}
+
+// notesNow reads the description task gid has (nil: gid is "", not known).
+func (t *Tasks) notesNow(ctx context.Context, gid string) func() (written, error) {
+	st, ok := t.Store.(taskTextStore)
+	if !ok || gid == "" {
+		return nil
+	}
+	return func() (written, error) {
+		d, err := st.GetTask(ctx, gid)
+		if err != nil {
+			return written{}, err
+		}
+		return written{d.HTMLNotes, d.Notes}, nil
+	}
+}
+
+// checkUpdateLens reports a new name or notes too long for the Asana task gid ("": not
+// known, they are taken as changed), before anything else of the same edit is written.
+func (t *Tasks) checkUpdateLens(ctx context.Context, gid string, u TaskUpdate) error {
+	if u.Name != nil {
+		if err := task.CheckNameLen(*u.Name); err != nil {
+			st, ok := t.Store.(taskTextStore)
+			if !ok || gid == "" {
+				return err
+			}
+			now, rerr := st.GetTask(ctx, gid)
+			if rerr != nil {
+				return rerr
+			}
+			if now.Name != *u.Name {
+				return err
+			}
+		}
+	}
+	if u.Notes != nil && task.CheckNotesLen(*u.Notes) != nil {
+		_, _, err := notesToAsana(t.Text, *u.Notes, t.notesNow(ctx, gid))
+		return err
+	}
+	return nil
+}
+
+// projectTextStore is taskTextStore for the projects.
+type projectTextStore interface {
+	ProjectOverview(ctx context.Context, gid string) (*readmodel.ProjectOverview, error)
+}
+
+// notesNow reads the description project gid has.
+func (p *Projects) notesNow(ctx context.Context, gid string) func() (written, error) {
+	st, ok := p.Store.(projectTextStore)
+	if !ok {
+		return nil
+	}
+	return func() (written, error) {
+		o, err := st.ProjectOverview(ctx, gid)
+		if err != nil {
+			return written{}, err
+		}
+		return written{o.HTMLNotes, o.Notes}, nil
+	}
+}
+
+// textNow reads the user's comment storyGID.
+func (c *Comments) textNow(ctx context.Context, storyGID string) func() (written, error) {
 	st, err := c.confirmStore()
 	if err != nil {
-		return false
+		return nil
 	}
-	now, err := st.OwnComment(ctx, storyGID)
-	if err != nil || !long(now.HTMLText, now.Text) {
-		return false
+	return func() (written, error) {
+		now, err := st.OwnComment(ctx, storyGID)
+		if err != nil {
+			return written{}, err
+		}
+		return written{now.HTMLText, now.Text}, nil
 	}
-	html, plain, err := footedComment(c.Text, md, line)
-	return err == nil && now.Text == plain && (now.HTMLText == html || now.HTMLText == "")
+}
+
+// checkNewName reports the name of what is made in Asana at once from a template: too long,
+// unless it is the template's own.
+func checkNewName(name, template string) error {
+	if name == template {
+		return nil
+	}
+	return task.CheckNameLen(name)
 }

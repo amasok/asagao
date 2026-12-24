@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -143,7 +145,10 @@ func (g *GitLink) apply(ctx context.Context, c GitCommit, ref commitref.Ref, dry
 	}
 	// The check above is again in the store's transaction with the writes: another process
 	// handling the same commit meanwhile (the hook and a scan) makes this one a no-op.
-	html, plain := g.Text.Comment(GitComment(i18n.Default(), c, act.Completed)) // written in the language of the moment
+	html, plain, err := commentToAsana(g.Text, GitComment(i18n.Default(), c, act.Completed), "", nil) // written in the language of the moment
+	if err != nil {
+		return act, err
+	}
 	gid, added, err := g.Store.AddCommentOnceLocal(ctx, ref.TaskGID, marker, changes, plain, html, me, g.Clock())
 	if err != nil {
 		return act, err
@@ -158,8 +163,23 @@ func (g *GitLink) apply(ctx context.Context, c GitCommit, ref commitref.Ref, dry
 
 // GitComment is the comment (Markdown) for commit c: what happened, the message in a code
 // block (so that it is not read as Markdown) and the marker. Its words are in l (once
-// written, the comment is Asana's data).
+// written, the comment is Asana's data). A message too long for a comment is cut, and the
+// comment says so: refusing it would stop the scan at that commit (Issue #393).
 func GitComment(l i18n.Lang, c GitCommit, completed bool) string {
+	msg := strings.Trim(c.Message, "\n")
+	whole := gitComment(l, c, completed, msg, false)
+	if task.CheckCommentLen(whole) == nil {
+		return whole
+	}
+	// The longest start of it that fits. The fence is as long as the backticks in what is
+	// kept need, so how much fits is looked for, not counted.
+	cut := func(n int) string { return gitComment(l, c, completed, task.CutText(msg, n), true) }
+	n := sort.Search(task.MaxTextLen, func(n int) bool { return task.CheckCommentLen(cut(n+1)) != nil })
+	return cut(n)
+}
+
+// gitComment is GitComment with msg, the message or (cut) its start.
+func gitComment(l i18n.Lang, c GitCommit, completed bool, msg string, cut bool) string {
 	var b strings.Builder
 	commit := "`" + shortSHA(c.SHA) + "`"
 	if repo := strings.TrimSpace(strings.Map(repoRune, c.Repo)); repo != "" { // in code: "my_repo" is not emphasis
@@ -170,9 +190,11 @@ func GitComment(l i18n.Lang, c GitCommit, completed bool) string {
 	} else {
 		b.WriteString(tGitMentioned.F(l, commit))
 	}
-	msg := strings.Trim(c.Message, "\n")
 	fence := strings.Repeat("`", max(3, longestRun(msg, '`')+1))
 	b.WriteString(fence + "\n" + msg + "\n" + fence + "\n\n")
+	if cut {
+		b.WriteString(tGitCut.In(l))
+	}
 	b.WriteString(commitref.Marker(c.SHA) + "\n")
 	return b.String()
 }

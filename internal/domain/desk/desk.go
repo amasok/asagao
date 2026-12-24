@@ -7,7 +7,6 @@ package desk
 import (
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
@@ -722,23 +721,15 @@ func CheckSectionName(name string) error { return checkName(name) }
 
 // CheckComment reports what is wrong with the text (Markdown) of a comment, beyond being
 // empty: whether it is too long.
-func CheckComment(md string) error { return checkLen(tCommentLong, md, MaxTextLen) }
+func CheckComment(md string) error { return task.CheckCommentLen(md) }
 
-// CheckNameLen reports a name that is too long, and nothing else: an Asana task's, whose
-// other rules are Asana's (Issue #383).
-func CheckNameLen(name string) error { return checkLen(tNameLong, name, MaxNameLen) }
-
-// CheckNotesLen reports a description (Markdown) that is too long.
-func CheckNotesLen(md string) error { return checkNotes(md) }
-
-// The longest name (of a project, section or task) and text (notes, a comment) that can
-// be written, in characters (#115). Local-only writes are allowed without asking, so an
-// agent steered by what it read could otherwise fill the store and the backup files
-// without end. The limits are about Asana's, so that what is written can be sent there.
+// The limits of what is written, and their error: those of Asana's tasks (domain/task).
 const (
-	MaxNameLen = 1024
-	MaxTextLen = 65000
+	MaxNameLen = task.MaxNameLen
+	MaxTextLen = task.MaxTextLen
 )
+
+var ErrTooLong = task.ErrTooLong
 
 var (
 	errEmptyName = i18n.Errorf(tEmptyName)
@@ -757,22 +748,10 @@ func checkName(name string) error {
 	if strings.ContainsAny(name, lineBreaks) {
 		return errNameBreak
 	}
-	return checkLen(tNameLong, name, MaxNameLen)
+	return task.CheckNameLen(name)
 }
 
-func checkNotes(md string) error { return checkLen(tNotesLong, md, MaxTextLen) }
-
-// ErrTooLong is wrapped by the errors for a name or text over its limit: nothing was
-// saved, and an entry point that removed what was typed (the editor's file) keeps it.
-var ErrTooLong = i18n.Errorf(tTooLong)
-
-// checkLen: s is at most limit characters. t says what s is, with %w for ErrTooLong.
-func checkLen(t i18n.Text, s string, limit int) error {
-	if len(s) > limit && utf8.RuneCountInString(s) > limit { // len counts bytes, never fewer
-		return i18n.Errorf(t, ErrTooLong, limit, utf8.RuneCountInString(s))
-	}
-	return nil
-}
+func checkNotes(md string) error { return task.CheckNotesLen(md) }
 
 // checkDates: each date is YYYY-MM-DD, and they follow Asana's rules (task.CheckDates), so
 // that the task can be sent to Asana later as it is.

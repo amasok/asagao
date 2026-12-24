@@ -12,6 +12,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	idgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/project"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -384,6 +385,9 @@ func (a *app) projectCreateCmd() *cobra.Command {
 				return fmt.Errorf("--team: %w", err)
 			}
 			if a.dryRun {
+				if err := task.CheckNameLen(name); err != nil {
+					return err
+				}
 				planned := plannedChange{Kind: "create_project", Description: tProjectPlanCreate.F(a.lang, name)}
 				if teamGID != "" {
 					planned.Payload = map[string]any{"team": teamGID}

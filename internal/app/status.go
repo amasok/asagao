@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/amasok/asagao/internal/domain/capability"
+	"github.com/amasok/asagao/internal/domain/task"
 )
 
 // Status is the project status update use cases.
@@ -41,10 +42,16 @@ func (s *Status) CreateHere(ctx context.Context, in StatusInput) (string, error)
 	if err := needOp(capability.OpStatusUpdate, "create_status_update", in.Project); err != nil {
 		return "", err
 	}
+	if err := task.CheckTitleLen(in.Title); err != nil {
+		return "", err
+	}
 	me, err := s.Store.Me(ctx)
 	if err != nil {
 		return "", err
 	}
-	html, plain := s.Text.StatusUpdate(in.Text)
+	html, plain, err := statusToAsana(s.Text, in.Text)
+	if err != nil {
+		return "", err
+	}
 	return s.Store.CreateStatusLocal(ctx, in.Project, in.Status, in.Title, plain, html, me, s.Clock())
 }

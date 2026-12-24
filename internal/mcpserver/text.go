@@ -32,7 +32,6 @@ var (
 	tCannotFetch      = i18n.New("取れません", "they cannot be fetched")
 	tCannotDuplicate  = i18n.New("複製できません", "it cannot be duplicated")
 	tGiveUser         = i18n.New("ユーザーを指定してください", "give a user")
-	tCopyName         = i18n.New("%s のコピー", "Copy of %s")
 	tSectionNameColor = i18n.New("name か color を指定してください", "give name or color")
 	tTimeDurationDate = i18n.New("duration か date を指定してください", "give duration or date")
 	tResetMenu        = i18n.New("キャッシュを初期化", "Reset local data")

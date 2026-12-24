@@ -153,7 +153,7 @@ For local tasks (`desk:…`), the `task show`, `complete`, `reopen`, `type`, `mo
 
 `--dry-run` works for local writes too. They cannot be seen as outbox differences, so they are shown in `planned` with kinds starting with `desk_`, as in `{"kind": "desk_create_task", "local_only": true, …}` ([Using asagao from AI agents](agents.md#--dry-run)).
 
-A task's name is up to 1,024 characters; descriptions and comments up to 65,000 (Asana tasks and local-only tasks alike, counted as the Markdown given). Over the limit, it is refused and nothing is written.
+Names (of tasks, projects, sections and tags, and the titles of status updates and briefs) are up to 1,024 characters; texts (the descriptions of tasks and projects, comments, the bodies of status updates and briefs) up to 65,000 (Asana's and local-only ones alike, counted as the Markdown given). Over the limit, it is refused and nothing is written. Longer ones already in Asana can stay. When the name of a duplicate is left out and "Copy of …" would be over the limit, the original's name is cut.
 
 ### Appending and confirm tokens (task field)
 
@@ -551,7 +551,7 @@ The ID is looked up in Asana as written (case included), and the task's gid is r
 
 ### What the comment contains, and how it avoids duplicates
 
-The comment contains the commit's short ID, the repository name, the full message, and at the end `asagao-git: <commit ID>`.
+The comment contains the commit's short ID, the repository name, the full message, and at the end `asagao-git: <commit ID>`. A message so long that the comment would be over the limit (65,000 characters) is cut where it fits, followed by "(The commit message is long: it was cut here)".
 
 - **However many times the same commit is read**, nothing is done to a task that has this line (comments are not duplicated, and a task marked incomplete again later is not completed again). An `asagao-git: …` quoted inside the message does not count.
 - Comments made on this computer are also recorded in the local store (so a comment undone with `outbox discard` is not added again when the same commit is read again).

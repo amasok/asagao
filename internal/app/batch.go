@@ -11,11 +11,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
@@ -176,7 +174,6 @@ var (
 	tBatchSectionAt  = i18n.New("section %s は project %s のセクションではありません", "section %s is not a section of project %s")
 	tBatchSectionNo  = i18n.New("section は project と一緒に渡してください", "section needs project")
 	tBatchAssignee   = i18n.New("assignee は me か人の gid で渡してください", "assignee is me or a person's gid")
-	tBatchNameLong   = i18n.New("%s が長すぎます (%d 文字まで)", "%s is too long (up to %d characters)")
 	tBatchNothing    = i18n.New("変えるものがありません", "nothing to change")
 	tBatchSelf       = i18n.New("タスクを自分の親にはできません", "a task cannot be its own parent")
 	tBatchRefFields  = i18n.New("custom_fields・append_custom_fields は使えません。このまとめで作るタスクには create_task の custom_fields で渡してください", "custom_fields and append_custom_fields cannot be used on a task this batch creates: give the values in its create_task's custom_fields")
@@ -840,14 +837,6 @@ func (c *batchCheck) assignee(v string) error {
 	return nil
 }
 
-// text checks the length of a name or a text.
-func text(arg, v string, maxRunes int) error {
-	if utf8.RuneCountInString(v) > maxRunes {
-		return i18n.Errorf(tBatchNameLong, arg, maxRunes)
-	}
-	return nil
-}
-
 func (c *batchCheck) create(s *checkedStep) error {
 	var a batchCreateArgs
 	if err := decode(s.w.Args, &a); err != nil {
@@ -857,10 +846,7 @@ func (c *batchCheck) create(s *checkedStep) error {
 	if a.Name == "" {
 		return i18n.Errorf(tBatchNeed, "name")
 	}
-	if err := text("name", a.Name, desk.MaxNameLen); err != nil {
-		return err
-	}
-	if err := text("notes", a.Notes, desk.MaxTextLen); err != nil {
+	if err := checkCreateLens(a.Name, a.Notes); err != nil {
 		return err
 	}
 	t := &vtask{}
@@ -957,18 +943,8 @@ func (c *batchCheck) update(s *checkedStep) error {
 	if err != nil {
 		return err
 	}
-	if a.Name != nil {
-		if strings.TrimSpace(*a.Name) == "" {
-			return i18n.Errorf(tBatchNeed, "name")
-		}
-		if err := text("name", *a.Name, desk.MaxNameLen); err != nil {
-			return err
-		}
-	}
-	if a.Notes != nil {
-		if err := text("notes", *a.Notes, desk.MaxTextLen); err != nil {
-			return err
-		}
+	if a.Name != nil && strings.TrimSpace(*a.Name) == "" { // (the lengths: ResolveUpdate, below)
+		return i18n.Errorf(tBatchNeed, "name")
 	}
 	for _, d := range []struct {
 		arg string
@@ -1173,9 +1149,6 @@ func (c *batchCheck) comment(s *checkedStep) error {
 	}
 	if strings.TrimSpace(a.Text) == "" {
 		return i18n.Errorf(tBatchNeed, "text")
-	}
-	if err := text("text", a.Text, desk.MaxTextLen); err != nil {
-		return err
 	}
 	// (with the footer it ends with, as Comments.Add counts it: nothing is written before)
 	line, err := c.b.Comments.agentFooter()

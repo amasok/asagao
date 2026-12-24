@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -217,7 +218,7 @@ func (s *Server) duplicateProject(ctx context.Context, _ *mcp.CallToolRequest, i
 		if err != nil {
 			return nil, MadeOutput{}, err
 		}
-		name = tCopyName.F(s.Lang, o.Name)
+		name = task.CopyName(s.Lang, o.Name)
 	}
 	team := ""
 	if strings.TrimSpace(in.Team) != "" {

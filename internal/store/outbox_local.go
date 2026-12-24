@@ -12,7 +12,6 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/commitref"
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
@@ -63,7 +62,7 @@ func updateTaskLocal(ctx context.Context, tx *sql.Tx, gid string, changes map[st
 	}
 	// (a name longer in Asana, given again, is not refused: Issue #383)
 	if name, ok := changes["name"].(string); ok && name != cur["name"] {
-		if err := desk.CheckNameLen(name); err != nil {
+		if err := task.CheckNameLen(name); err != nil {
 			return err
 		}
 	}
@@ -330,7 +329,7 @@ func restorePosition(ctx context.Context, tx *sql.Tx, gid, projectGID string, ba
 // fold into the create, a custom type is an update sent after it (#59). Any error writes
 // nothing. A name too long is refused (its notes are checked where their Markdown is, app).
 func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) (string, error) {
-	if err := desk.CheckNameLen(nt.Name); err != nil {
+	if err := task.CheckNameLen(nt.Name); err != nil {
 		return "", err
 	}
 	var gid string

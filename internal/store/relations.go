@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -212,8 +212,7 @@ func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now ti
 	if IsLocalGID(gid) {
 		return "", i18n.Errorf(tLocalDuplicate)
 	}
-	// (only a name given: the one made of the original's can be a little over the limit)
-	if err := desk.CheckNameLen(name); err != nil {
+	if err := task.CheckNameLen(name); err != nil {
 		return "", err
 	}
 	copyGID := newLocalGID()
@@ -223,7 +222,7 @@ func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now ti
 			return notFound(err, "task "+gid)
 		}
 		if strings.TrimSpace(name) == "" {
-			name = tCopyName.F(i18n.Default(), orig) // (written to Asana: in the language of the moment, design.md 10.3)
+			name = task.CopyName(i18n.Default(), orig) // (written to Asana: in the language of the moment, design.md 10.3)
 		}
 		ts := formatTime(now)
 		for _, q := range []string{

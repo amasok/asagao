@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -81,6 +82,9 @@ func (o *Online) NewProject(ctx context.Context, name, teamGID string, localOnly
 	if err != nil {
 		return WriteResult{}, nil, err
 	}
+	if err := task.CheckNameLen(name); err != nil {
+		return WriteResult{}, nil, err
+	}
 	p, err := w.CreateProject(ctx, name, teamGID)
 	if err != nil {
 		return WriteResult{}, nil, err
@@ -131,6 +135,9 @@ func (o *Online) TaskFromTemplate(ctx context.Context, tmpl model.TaskTemplate, 
 	if err != nil {
 		return nil, err
 	}
+	if err := checkNewName(name, tmpl.Name); err != nil {
+		return nil, err
+	}
 	return w.InstantiateTask(ctx, tmpl, name)
 }
 
@@ -138,6 +145,9 @@ func (o *Online) TaskFromTemplate(ctx context.Context, tmpl model.TaskTemplate, 
 func (o *Online) ProjectFromTemplate(ctx context.Context, tmpl model.ProjectTemplate, in readmodel.ProjectInput) (*readmodel.Made, error) {
 	w, err := o.writer()
 	if err != nil {
+		return nil, err
+	}
+	if err := checkNewName(in.Name, tmpl.Name); err != nil {
 		return nil, err
 	}
 	return w.InstantiateProject(ctx, tmpl, in)
@@ -150,6 +160,9 @@ func (o *Online) CopyProject(ctx context.Context, g, name, teamGID string) (*rea
 	}
 	w, err := o.writer()
 	if err != nil {
+		return nil, err
+	}
+	if err := task.CheckNameLen(name); err != nil {
 		return nil, err
 	}
 	return w.DuplicateProject(ctx, g, name, teamGID)

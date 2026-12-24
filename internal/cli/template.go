@@ -9,6 +9,7 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app" // the cli package has its own type app
 	"github.com/amasok/asagao/internal/asana/model"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -138,6 +139,9 @@ func (a *app) templateNewTaskCmd() *cobra.Command {
 				return err
 			}
 			if a.dryRun {
+				if err := task.CheckNameLen(name); err != nil {
+					return err
+				}
 				return a.dryRunPlan(cmd, plannedChange{Kind: "instantiate_task",
 					Description: tTmplPlanTask.F(a.lang, args[1]),
 					Payload:     map[string]any{"project": gid, "template": args[1], "name": name}})
@@ -195,6 +199,9 @@ func (a *app) templateNewProjectCmd() *cobra.Command {
 				}
 			}
 			if a.dryRun {
+				if err := task.CheckNameLen(in.Name); err != nil {
+					return err
+				}
 				return a.dryRunPlan(cmd, plannedChange{Kind: "instantiate_project",
 					Description: tTmplPlanProject.F(a.lang, args[0], in.Name),
 					Payload:     map[string]any{"template": args[0], "team": in.TeamGID, "dates": in.Dates, "roles": in.Roles, "public": in.Public}})
@@ -245,7 +252,7 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				name = tTmplCopyName.F(a.lang, o.Name)
+				name = task.CopyName(a.lang, o.Name)
 			}
 			teamGID := ""
 			if team != "" {
@@ -254,6 +261,9 @@ func (a *app) projectDuplicateCmd() *cobra.Command {
 				}
 			}
 			if a.dryRun {
+				if err := task.CheckNameLen(name); err != nil {
+					return err
+				}
 				return a.dryRunPlan(cmd, plannedChange{Kind: "duplicate_project",
 					Description: tTmplPlanDuplicate.F(a.lang, name),
 					Payload:     map[string]any{"project": gid, "name": name, "team": teamGID}})
