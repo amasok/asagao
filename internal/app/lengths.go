@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -31,37 +32,79 @@ func (w written) is(html, plain string) bool {
 }
 
 // editableText gives Asana's rich text back as the Markdown it is edited as
-// (richtext.Converter has it).
+// (richtext.Converter has it), and a text without its rich form too.
 type editableText interface {
 	EditableMarkdown(html string) string
+	EditablePlain(plain string) string
 }
 
-// same reports whether md, which convert makes html and plain, says what w does. Asana
-// writes the same content otherwise than we do (what a mention or a link holds, quotes, line
-// breaks), so what w is edited as is converted too, and the two compared.
-func (w written) same(t RichText, md, html, plain string, convert func(md string) (html, plain string, err error)) bool {
+// editable is w as the Markdown it is edited as, "" when t cannot tell.
+func (w written) editable(t RichText) string {
+	et, ok := t.(editableText)
+	switch {
+	case !ok:
+		return ""
+	case w.html == "":
+		return trimText(et.EditablePlain(w.plain))
+	}
+	return trimText(et.EditableMarkdown(w.html))
+}
+
+// trimText is a Markdown without what makes no difference: the space around it, and the
+// line breaks of Windows.
+func trimText(md string) string {
+	return strings.TrimSpace(strings.ReplaceAll(md, "\r\n", "\n"))
+}
+
+// Converting can take the square of the length, so a Markdown over the limit is converted
+// only when it can be the text there is now (canBe): at most maxLonger characters longer
+// than what that is edited as (the same content is seldom written longer), and never over
+// maxConverted. What a text is edited as has no bound of its own: a deep quote of many
+// lines is a hundred times longer.
+const (
+	maxLonger    = 1000
+	maxConverted = 100_000
+)
+
+// canBe reports whether md is short enough to be w, which is edited as was, written again.
+func (w written) canBe(was, md string) bool {
+	n := utf8.RuneCountInString(was)
+	if w.html == "" { // (given again as it is, without the escapes)
+		n = max(n, utf8.RuneCountInString(w.plain))
+	}
+	return utf8.RuneCountInString(md)-strings.Count(md, "\r\n") <= min(n+maxLonger, maxConverted)
+}
+
+// same reports whether md, which convert makes html and plain, says what w, edited as was,
+// does. Asana writes the same content otherwise than we do (what a mention or a link holds,
+// quotes, line breaks), so was is converted too, and the two compared.
+func (w written) same(was, md, html, plain string, convert func(md string) (html, plain string, err error)) bool {
 	if w.is(html, plain) {
 		return true
 	}
-	et, ok := t.(editableText)
-	if !ok || w.html == "" {
-		return false
+	trimmed := trimText(md)
+	if w.html == "" {
+		return was != "" && trimmed == was
 	}
-	was := strings.TrimSpace(et.EditableMarkdown(w.html))
-	if md = strings.TrimSpace(md); md == was {
-		return true
+	if was == "" || utf8.RuneCountInString(was) > maxConverted {
+		return false
 	}
 	wasHTML, _, err := convert(was)
 	if err != nil {
 		return false
 	}
-	html, _, err = convert(md)
-	return err == nil && html == wasHTML
+	if trimmed != md {
+		if html, _, err = convert(trimmed); err != nil {
+			return false
+		}
+	}
+	return html == wasHTML
 }
 
 // toAsana converts md once check lets its length through. Over the limit it is converted
 // only to see whether it is what is there now (now; nil: a new text, or not known; t reads
-// it back).
+// it back), and only when it is no longer than that can be (canBe). Just what that is edited
+// as is not converted at all: the text stays as Asana has it.
 func toAsana(t RichText, md string, check func(string) error, now func() (written, error), convert func(md string) (html, plain string, err error)) (html, plain string, err error) {
 	tooLong := check(md)
 	if tooLong == nil {
@@ -77,10 +120,17 @@ func toAsana(t RichText, md string, check func(string) error, now func() (writte
 	if !was.long() {
 		return "", "", tooLong
 	}
+	edited := was.editable(t)
+	if was.html != "" && edited != "" && trimText(md) == edited {
+		return was.html, was.plain, nil
+	}
+	if !was.canBe(edited, md) {
+		return "", "", tooLong
+	}
 	if html, plain, err = convert(md); err != nil {
 		return "", "", err
 	}
-	if !was.same(t, md, html, plain, convert) {
+	if !was.same(edited, md, html, plain, convert) {
 		return "", "", tooLong
 	}
 	return html, plain, nil

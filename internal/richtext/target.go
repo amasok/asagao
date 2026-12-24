@@ -104,6 +104,19 @@ func hasLayoutTag(s string) bool {
 // edited as (ToEditableMarkdown).
 func (Converter) EditableMarkdown(htmlText string) string { return ToEditableMarkdown(htmlText) }
 
+// EditablePlain is EditableMarkdown for a text the cache has only the plain form of
+// (PlainToEditableMarkdown).
+func (Converter) EditablePlain(plain string) string { return PlainToEditableMarkdown(plain) }
+
+// PlainToEditableMarkdown is FromPlainEditable with the images (links to Asana's assets)
+// written as ToEditableMarkdown writes them.
+func PlainToEditableMarkdown(plain string) string {
+	md := FromPlainEditable(rich.ReplaceInlineAssets(plain, func(gid string) string {
+		return "\n\n" + ImageToken(gid) + "\n\n"
+	}))
+	return ImageTokenRe.ReplaceAllString(md, "!["+editableImageAlt+"]("+assetScheme+"$1)")
+}
+
 // BriefMarkdown converts a project brief's html_text to editable Markdown
 // (BriefToEditableMarkdown).
 func (Converter) BriefMarkdown(htmlText string) string { return BriefToEditableMarkdown(htmlText, nil) }
