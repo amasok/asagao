@@ -302,9 +302,17 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 			if err := laterStackedTx(ctx, tx, r.ID, op.TaskGID, op.ID, editKeys(op)); err != nil {
 				return err
 			}
+			kept, err := readKeptTx(ctx, tx, op, x.Kept)
+			if err != nil {
+				return err
+			}
 			if err := restoreEntryTx(ctx, tx, &op); err != nil {
 				return err
 			}
+			if err := showKeptTx(ctx, tx, op, kept, false); err != nil {
+				return err
+			}
+			a.keep(x.Seq, kept)
 			if !x.Edit.Empty() {
 				if a.edits.Entries == nil {
 					a.edits.Entries = map[string]approval.EntryEdit{}

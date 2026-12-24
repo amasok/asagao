@@ -159,13 +159,8 @@ func TestEditTaskEntryNames(t *testing.T) {
 }
 
 // Every kind that is put back once taken out: the cache, the entries and the fingerprint
-// are as before, but for what leaves says (what asagao does now, not what it should do).
+// are as before.
 func TestExcludeThenRestoreEveryKind(t *testing.T) {
-	leaves := map[string]string{
-		"update_task/fields held":    "tasks.completed_at 2026-11-13T09:00:00Z → <nil>", // (the entry holds no time)
-		"create_task/completed held": "tasks.completed_at 2026-11-13T09:00:00Z → <nil>",
-		"add_comment/queued":         "stories.created_by_name me → Me", // (read from the users again)
-	}
 	tried := map[Kind]bool{}
 	for _, c := range append(revertCases(), revertCase{name: "a milestone with a custom field", kind: OpCreateTask,
 		queue: queueCreate(NewTask{ProjectGID: "p1", SectionGID: "s1", Subtype: "milestone",
@@ -203,7 +198,7 @@ func TestExcludeThenRestoreEveryKind(t *testing.T) {
 				t.Error("the fingerprint is not as before")
 			}
 			c2, e2 := dumpAll(t, s)
-			if got := leftBy(cache+entries, c2+e2); got != leaves[string(c.kind)+"/"+c.name] {
+			if got := leftBy(cache+entries, c2+e2); got != "" {
 				t.Errorf("not as before: %q", got)
 			}
 		})

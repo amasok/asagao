@@ -679,10 +679,14 @@ func excludeBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r re
 				a.edits.AddedRows = slices.DeleteFunc(a.edits.AddedRows, func(s int) bool { return s == op.ApprovalSeq })
 				continue
 			}
+			kept, err := readKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq))
+			if err != nil {
+				return err
+			}
 			agent := ee.AgentPayload(outbox.PayloadFields(op)) // (a map of its own)
 			a.edits.Excluded = append(a.edits.Excluded, approval.ExcludedEntry{Seq: op.ApprovalSeq, Kind: string(op.Kind),
 				Target: op.TaskGID, AgentAfter: agent, Step: step, OutboxID: op.ID, Place: op.Place, Base: op.Base,
-				Payload: op.Payload, CreatedAt: op.CreatedAt, Edit: ee})
+				Payload: op.Payload, CreatedAt: op.CreatedAt, Edit: ee, Kept: kept})
 		}
 		if len(a.edits.AddedRows) == 0 {
 			a.edits.AddedRows = nil

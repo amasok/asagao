@@ -55,10 +55,35 @@ func init() {
 		check:   noCheck,
 		refresh: noRefresh, // (applyEditTx shows it, once its base is saved)
 	}
-	e.apply = applyCommentEntry
+	e.apply, e.keeper = applyCommentEntry, &keeper{read: readCommentAuthor, show: showCommentAuthor}
 	registerEditor(e, OpAddComment)
+	e.keeper = nil
 	e.apply = func(ctx context.Context, tx *sql.Tx, op Op) error { return applyStoryOp(ctx, tx, op.TaskGID, op) }
 	registerEditor(e, OpUpdateStory)
+}
+
+// readCommentAuthor is the user, and the name they had, as the comment add_comment entry op
+// adds shows its author.
+func readCommentAuthor(ctx context.Context, tx *sql.Tx, op Op) (map[string]any, error) {
+	r, err := getStoryRow(ctx, tx, outbox.FieldStr(op, "story_gid"))
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"author": r.ByGID, "author_name": r.ByName}, nil
+}
+
+// showCommentAuthor gives the comment of op, shown again, the name its author had
+// (readCommentAuthor): not when it is another user's now.
+func showCommentAuthor(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error {
+	if undone {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE stories SET created_by_name = ? WHERE gid = ? AND created_by_gid = ?",
+		kept["author_name"], outbox.FieldStr(op, "story_gid"), kept["author"])
+	return err
 }
 
 // applyCommentEntry shows the comment of add_comment entry op again: the user's.

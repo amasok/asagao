@@ -120,6 +120,8 @@ type ExcludedEntry struct {
 	CreatedAt  string         `json:"created_at,omitempty"`
 	// Edit is what a person had changed of it (put back with it).
 	Edit EntryEdit `json:"edit,omitzero"`
+	// Kept is what the cache showed that the entry does not hold (Edits.Kept).
+	Kept map[string]any `json:"kept,omitempty"`
 }
 
 // EditStep is one change by a person (ApprovedBy's value) at At, of the entries Seqs:

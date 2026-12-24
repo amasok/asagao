@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // What the cache shows again once a person's change of an approval, or the approval, is
@@ -153,6 +154,13 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 			t.Fatalf("take out: %v %v", changed, err)
 		}
 	}
+	putIn := func(t *testing.T, s *Store) {
+		t.Helper()
+		if changed, err := s.RestoreApprovalEntries(tuiCtx(), readmodel.RestoreRequest{ID: testApprovalID,
+			Fingerprint: shownNow(t, s), Step: edits(t, s).Excluded[0].Step, At: testNow}); err != nil || changed {
+			t.Fatalf("put back: %v %v", changed, err)
+		}
+	}
 	is := func(want string) step {
 		return func(t *testing.T, s *Store) {
 			t.Helper()
@@ -176,6 +184,10 @@ func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
 	}{
 		{"approved, discarded", "", name, []step{set(approved), is("1 -"), discard, is("0 -")}},
 		{"approved, taken out", "", name, []step{set(approved), takeOut, is("0 -")}},
+		{"approved, taken out, put back, removed", "", name, []step{set(approved), takeOut, putIn, is("1 -"),
+			remove("resource_subtype", "approval_status"), is("0 -")}},
+		{"not completed, on a task completed, taken out, put back, discarded", done, name, []step{set(map[string]any{"completed": false}),
+			takeOut, is("1 " + done), putIn, is("0 -"), discard, is("1 " + done)}},
 		{"a custom status, removed", "", name, []step{set(custom("cs1c")), is("1 -"),
 			remove("resource_subtype", "custom_type", "custom_type_status_option"), is("0 -")}},
 		{"a custom status, discarded", "", name, []step{set(custom("cs1c")), discard, is("0 -")}},
