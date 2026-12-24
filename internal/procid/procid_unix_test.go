@@ -8,7 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"testing"
-	"time"
+
+	"github.com/amasok/asagao/internal/testsupport/poll"
 )
 
 func TestFindSelf(t *testing.T) {
@@ -59,11 +60,7 @@ func TestGoneChild(t *testing.T) {
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(10 * time.Second); !p.Gone(); time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("a zombie is taken to run")
-		}
-	}
+	poll.Until(t, "the killed child, a zombie, is gone", p.Gone)
 	if _, err := Find(pid); !errors.Is(err, ErrGone) {
 		t.Errorf("a zombie: %v", err)
 	}

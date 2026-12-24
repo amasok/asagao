@@ -10,6 +10,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -197,20 +198,25 @@ func TestAppendMoreWaitsForLock(t *testing.T) {
 	must(t, err)
 	defer holder.Close()
 	must(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_EX))
-	unlocked := make(chan struct{})
-	go func() {
-		defer close(unlocked)
-		time.Sleep(300 * time.Millisecond)
-		_ = syscall.Flock(int(holder.Fd()), syscall.LOCK_UN)
-	}()
-	defer func() { <-unlocked }()
-	start := time.Now()
-	if err := AppendLine(p, []byte("2")); err != nil {
-		t.Fatalf("gave up: %v after %v", err, time.Since(start))
-	}
-	if d := time.Since(start); d < 250*time.Millisecond {
-		t.Errorf("did not wait: %v", d)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan error, 1)
+		go func() { done <- AppendLine(p, []byte("2")) }()
+		time.Sleep(AppendLockWait - time.Second)
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Errorf("did not wait: %v", err)
+			done <- err
+		default:
+		}
+		if b, _ := os.ReadFile(p); string(b) != "1\n" {
+			t.Errorf("written while another holds the lock: %q", b)
+		}
+		must(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_UN))
+		if err := <-done; err != nil {
+			t.Errorf("gave up: %v", err)
+		}
+	})
 	if b, _ := os.ReadFile(p); string(b) != "1\n2\n" {
 		t.Errorf("%q", b)
 	}
@@ -227,16 +233,23 @@ func TestAppendMoreReplacedWhileLocked(t *testing.T) {
 	must(t, err)
 	defer holder.Close()
 	must(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_EX))
-	unlocked := make(chan struct{})
-	go func() {
-		defer close(unlocked)
-		time.Sleep(200 * time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = AppendLine(p, []byte("2"))
+		}()
+		synctest.Wait() // it waits for the lock
+		select {
+		case <-done:
+			t.Error("did not wait")
+		default:
+		}
 		tmp := filepath.Join(dir, "tmp")
-		_ = os.Symlink(v, tmp)
-		_ = os.Rename(tmp, p)
-		_ = syscall.Flock(int(holder.Fd()), syscall.LOCK_UN)
-	}()
-	defer func() { <-unlocked }()
-	_ = AppendLine(p, []byte("2"))
+		must(t, os.Symlink(v, tmp))
+		must(t, os.Rename(tmp, p))
+		must(t, syscall.Flock(int(holder.Fd()), syscall.LOCK_UN))
+		<-done
+	})
 	victimKept(t, v)
 }

@@ -55,18 +55,33 @@ func TestOpenNewerSchemaConcurrentWriteLockAndRace(t *testing.T) {
 		stores := make([]*Store, workers)
 		var wg sync.WaitGroup
 		ready := make(chan struct{})
+		// Each has read version < len(migrations) when it waits: one for the write lock
+		// (BeginTx), the others for the lock of the migration that one holds.
+		inTx, inLock := make(chan struct{}, workers), make(chan struct{}, workers)
 		for i := range workers {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
 				<-ready
-				stores[idx], errs[idx] = Open(ctx, path)
+				wctx := onWait(ctx, inWriteLock, func() { inTx <- struct{}{} })
+				wctx = onWait(wctx, inLockMigrate, func() { inLock <- struct{}{} })
+				stores[idx], errs[idx] = Open(wctx, path)
 			}(i)
 		}
 
 		close(ready)
-		// Give goroutines time to read version < len(migrations) and block on BeginTx.
-		time.Sleep(80 * time.Millisecond)
+		limit := time.After(waitLimit)
+		for i := range workers {
+			c := inLock
+			if i == 0 {
+				c = inTx
+			}
+			select {
+			case <-c:
+			case <-limit:
+				t.Fatalf("%d of %d wait", i, workers)
+			}
+		}
 
 		if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", future)); err != nil {
 			_, _ = conn.ExecContext(ctx, "ROLLBACK")
@@ -151,7 +166,7 @@ func TestOpenNewerSchemaConcurrentWriteLockAndRace(t *testing.T) {
 		wg.Wait()
 		elapsed := time.Since(start)
 
-		if elapsed >= 2*time.Second {
+		if elapsed >= busyTimeout {
 			t.Fatalf("concurrent locked Open took %v, want fast failure without busyTimeout", elapsed)
 		}
 		for i := range workers {

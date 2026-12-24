@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
@@ -123,16 +124,23 @@ func TestLockMigrateStopsOnCancel(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "l.lock")
 	hold, err := lockMigrate(context.Background(), path, 0)
 	must(t, err)
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(30 * time.Millisecond); cancel() }()
-	start := time.Now()
-	_, err = lockMigrate(ctx, path, time.Minute)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want Canceled", err)
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("took %v", d)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() {
+			_, err := lockMigrate(ctx, path, time.Minute)
+			done <- err
+		}()
+		synctest.Wait() // it waits for the lock
+		start := time.Now()
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("err = %v, want Canceled", err)
+		}
+		if d := time.Since(start); d != 0 {
+			t.Errorf("went on for %v after the cancel", d)
+		}
+	})
 	// a zero wait gives up with the timeout, not a hang
 	if _, err := lockMigrate(context.Background(), path, 0); !errors.Is(err, errMigrateLockTimeout) {
 		t.Errorf("err = %v, want timeout", err)
@@ -143,6 +151,23 @@ func TestLockMigrateStopsOnCancel(t *testing.T) {
 	un()
 }
 
+// The lock held for longer than the limit is waited for as long as the limit, and no longer.
+func TestLockMigrateGivesUpAtTheLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "l.lock")
+	hold, err := lockMigrate(context.Background(), path, 0)
+	must(t, err)
+	defer hold()
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if _, err := lockMigrate(context.Background(), path, time.Minute); !errors.Is(err, errMigrateLockTimeout) {
+			t.Errorf("err = %v, want timeout", err)
+		}
+		if d := time.Since(start); d < time.Minute || d > time.Minute+time.Second {
+			t.Errorf("gave up after %v, want a minute", d)
+		}
+	})
+}
+
 // Open with a context that ends while another holds the lock returns, migrating nothing.
 func TestOpenCancelledWhileWaitingForLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "store.db")
@@ -150,11 +175,11 @@ func TestOpenCancelledWhileWaitingForLock(t *testing.T) {
 	hold, err := lockMigrate(context.Background(), path+".migrate.lock", 0)
 	must(t, err)
 	defer hold()
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		st, err := Open(ctx, path)
+		st, err := Open(onWait(ctx, inLockMigrate, cancel), path)
 		if err == nil {
 			st.Close()
 		}
@@ -162,10 +187,10 @@ func TestOpenCancelledWhileWaitingForLock(t *testing.T) {
 	}()
 	select {
 	case err := <-done:
-		if err == nil {
-			t.Fatal("opened while locked")
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Open while locked = %v, want Canceled", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(waitLimit): // (shorter than migrateLockWait)
 		t.Fatal("Open did not return after ctx was cancelled")
 	}
 	if got := userVersion(t, path); got != v {

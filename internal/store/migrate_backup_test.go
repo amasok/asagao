@@ -361,6 +361,15 @@ func TestOpenRemovesHalfCopyLeftByKilledProcess(t *testing.T) {
 	}
 }
 
+// migrateAsAnother migrates the store at path as the process that holds the lock does.
+func migrateAsAnother(t *testing.T, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_txlock=immediate")
+	must(t, err)
+	defer db.Close()
+	must(t, migrate(context.Background(), db))
+}
+
 // A process that waited for the lock while another migrated the store does not copy it.
 func TestOpenAfterWaitingForAnotherMigrationDoesNotCopy(t *testing.T) {
 	ctx := context.Background()
@@ -369,28 +378,18 @@ func TestOpenAfterWaitingForAnotherMigrationDoesNotCopy(t *testing.T) {
 	oldStore(t, path, nil)
 	unlock, err := lockMigrate(ctx, path+".migrate.lock", 0)
 	must(t, err)
-	opened := make(chan error, 1)
-	go func() {
-		st, err := Open(ctx, path)
-		if err == nil {
-			st.Close()
-		}
-		opened <- err
-	}()
-	// Open reads the old version and waits for the lock; the holder migrates meanwhile.
-	// (Were Open slower to read it, it would find the store migrated: the test still
-	// passes, it only checks less.)
-	select {
-	case err := <-opened:
-		t.Fatalf("Open returned while the lock was held: %v", err)
-	case <-time.After(500 * time.Millisecond):
-	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_txlock=immediate")
+	// Open has read the old version when it waits for the lock; the holder migrates then.
+	waited := false
+	st, err := Open(onWait(ctx, inLockMigrate, func() {
+		waited = true
+		migrateAsAnother(t, path)
+		unlock()
+	}), path)
 	must(t, err)
-	must(t, migrate(ctx, db))
-	db.Close()
-	unlock()
-	must(t, <-opened)
+	st.Close()
+	if !waited {
+		t.Error("Open did not wait for the lock")
+	}
 	if names := backupNames(t, filepath.Join(dir, "backups")); len(names) != 0 {
 		t.Errorf("copied a store already migrated: %v", names)
 	}
@@ -444,14 +443,15 @@ func TestOpenSameOldStoreAtOnceCopiesOnce(t *testing.T) {
 }
 
 // While another process holds the migration lock past migrateLockWait, Open gives up
-// unless that process has migrated the store meanwhile.
+// unless that process has migrated the store meanwhile. (That it waits for as long as the
+// limit: TestLockMigrateGivesUpAtTheLimit.)
 func TestOpenWaitsForAnotherMigrationAtMostTheLimit(t *testing.T) {
 	ctx := context.Background()
 	old := migrateLockWait
-	migrateLockWait = 300 * time.Millisecond
 	t.Cleanup(func() { migrateLockWait = old })
 
 	t.Run("not migrated", func(t *testing.T) {
+		migrateLockWait = 0
 		path := filepath.Join(t.TempDir(), "store.db")
 		v := oldStore(t, path, nil)
 		unlock, err := lockMigrate(ctx, path+".migrate.lock", 0)
@@ -471,20 +471,23 @@ func TestOpenWaitsForAnotherMigrationAtMostTheLimit(t *testing.T) {
 		unlock, err := lockMigrate(ctx, path+".migrate.lock", 0)
 		must(t, err)
 		defer unlock()
-		done := make(chan error, 1)
-		go func() {
-			time.Sleep(50 * time.Millisecond)
-			db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_txlock=immediate")
-			if err != nil {
-				done <- err
-				return
+		// The store is migrated once Open waits. Where the limit passed before it began to
+		// (a stalled machine), Open gave up rightly: again, with a longer one.
+		for migrateLockWait = 10 * time.Millisecond; ; migrateLockWait *= 2 {
+			migrated := false
+			st, err := Open(onWait(ctx, inLockMigrate, func() {
+				migrateAsAnother(t, path)
+				migrated = true
+			}), path)
+			if !migrated && err != nil && migrateLockWait < waitLimit {
+				continue
 			}
-			defer db.Close()
-			done <- migrate(ctx, db)
-		}()
-		st, err := Open(ctx, path)
-		must(t, <-done)
-		must(t, err)
-		st.Close()
+			must(t, err)
+			st.Close()
+			if !migrated {
+				t.Error("Open did not wait for the lock")
+			}
+			break
+		}
 	})
 }
