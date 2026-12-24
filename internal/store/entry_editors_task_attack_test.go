@@ -183,8 +183,7 @@ func TestEditCreateBeforeLaterRow(t *testing.T) {
 	}
 }
 
-// A kind a person may change has an editor or is checked as a thing that is not a task,
-// not both: else its values would be written unchecked and the cache left as it was.
+// A kind a person may change has an editor, and one with an editor has a field to change.
 func TestEveryKindWithFieldsHasAnEditor(t *testing.T) {
 	docs := []string{"name", "notes", "title", "text", "body", "value", "project", "section", "parent", "tag", "user",
 		"dependency", "insert_before", "before", "after", "status_type", "color", "owner", "duration_minutes", "due_on", "completed"}
@@ -193,8 +192,8 @@ func TestEveryKindWithFieldsHasAnEditor(t *testing.T) {
 		for _, f := range docs {
 			fields = fields || approval.HasField(k, f)
 		}
-		if _, ok := entryEditors[k]; fields && ok == isObjectKind(k) {
-			t.Errorf("%s: editor %v, object kind %v", k, ok, isObjectKind(k))
+		if _, ok := entryEditors[k]; ok != fields {
+			t.Errorf("%s: editor %v, fields %v", k, ok, fields)
 		}
 	}
 }

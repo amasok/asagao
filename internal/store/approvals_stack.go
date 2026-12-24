@@ -98,15 +98,21 @@ func reapplyGitHubFieldOps(ctx context.Context, tx *sql.Tx, g string) error {
 		return err
 	}
 	for _, op := range ops {
-		p, err := outbox.BestEffortPayload[outbox.GitHubSetField](op)
-		if err != nil || p.Field == "" {
-			continue
-		}
-		if err := setGitHubItemValueTx(ctx, tx, g, p.Field, p.Type, p.Value); err != nil {
+		if err := applyGitHubFieldOp(ctx, tx, op); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// applyGitHubFieldOp shows the value github.set_field entry op sets in its item (none when
+// it does not read).
+func applyGitHubFieldOp(ctx context.Context, tx *sql.Tx, op Op) error {
+	p, err := outbox.BestEffortPayload[outbox.GitHubSetField](op)
+	if err != nil || p.Field == "" {
+		return nil
+	}
+	return setGitHubItemValueTx(ctx, tx, op.TaskGID, p.Field, p.Type, p.Value)
 }
 
 // rebaseLaterTx makes again, once the entries ops of an approval were discarded, the base

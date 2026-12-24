@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana/model"
@@ -20,6 +21,41 @@ func init() {
 	registerUndo(OpAddTimeEntry, undoTimeEntryOp)
 	registerUndo(OpUpdateTimeEntry, undoTimeEntryOp)
 	registerUndo(OpDeleteTimeEntry, undoTimeEntryOp)
+
+	keys := func(op Op) []string { return []string{"time:" + outbox.FieldStr(op, "entry")} }
+	registerKeys(OpDeleteTimeEntry, keys)
+	again := func(ctx context.Context, tx *sql.Tx, op Op) error { return reapplyTimeEntryOps(ctx, tx, op.TaskGID) }
+	e := entryEditor{keys: func(op Op, _ []string) []string { return keys(op) }, check: checkTimeEntry}
+	e.refresh, e.apply = refreshQueued(again), func(ctx context.Context, tx *sql.Tx, op Op) error {
+		return applyTimeEntryOp(ctx, tx, op.TaskGID, op)
+	}
+	registerEditor(e, OpUpdateTimeEntry)
+	e.refresh, e.apply = refreshMade(func(ctx context.Context, tx *sql.Tx, op Op) error {
+		p, _ := outbox.BestEffortPayload[outbox.TimeEntry](op)
+		if _, err := tx.ExecContext(ctx, "UPDATE time_entries SET duration_minutes = ?, entered_on = ? WHERE gid = ?",
+			p.DurationMinutes, p.EnteredOn, p.Entry); err != nil {
+			return err
+		}
+		return again(ctx, tx, op)
+	}), notPutBack
+	registerEditor(e, OpAddTimeEntry)
+}
+
+// checkTimeEntry is the check of a time entry's entries: the minutes, the day.
+func checkTimeEntry(_ context.Context, _ *sql.Tx, c *entryCheck, k string) error {
+	v, _ := outbox.Field(*c.next, k)
+	switch k {
+	case "duration_minutes":
+		if n := intValue(v); n <= 0 || n > timetrack.MaxMinutes {
+			return editErr(tEditBadChoice, k, strconv.Itoa(n))
+		}
+	case "entered_on":
+		s, _ := v.(string)
+		if _, err := time.Parse(time.DateOnly, s); err != nil {
+			return editErr(tEditBadChoice, k, s)
+		}
+	}
+	return nil
 }
 
 // Time tracking entries of tasks (#6). As every other write, a change is applied to
@@ -374,24 +410,29 @@ func reapplyTimeEntryOps(ctx context.Context, tx *sql.Tx, taskGID string) error 
 		return err
 	}
 	for _, op := range ops {
-		p, _ := outbox.BestEffortPayload[outbox.TimeEntry](op)
-		if p.Entry == "" {
-			continue
-		}
-		gid, err := resolveResult(ctx, tx, resultPrefixTimeEntry, p.Entry)
-		if err != nil {
-			return err
-		}
-		if op.Kind == OpDeleteTimeEntry {
-			_, err = tx.ExecContext(ctx, "DELETE FROM time_entries WHERE task_gid = ? AND gid = ?", taskGID, gid)
-		} else {
-			err = updateReadFields(ctx, tx, "time_entries", op, map[string]any{"duration_minutes": p.DurationMinutes, "entered_on": p.EnteredOn}, taskGID, gid)
-		}
-		if err != nil {
+		if err := applyTimeEntryOp(ctx, tx, taskGID, op); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// applyTimeEntryOp shows what entry op, an edit or a delete of a time entry, does to it when
+// it is one of task taskGID.
+func applyTimeEntryOp(ctx context.Context, tx *sql.Tx, taskGID string, op Op) error {
+	p, _ := outbox.BestEffortPayload[outbox.TimeEntry](op)
+	if p.Entry == "" {
+		return nil
+	}
+	gid, err := resolveResult(ctx, tx, resultPrefixTimeEntry, p.Entry)
+	if err != nil {
+		return err
+	}
+	if op.Kind == OpDeleteTimeEntry {
+		_, err := tx.ExecContext(ctx, "DELETE FROM time_entries WHERE task_gid = ? AND gid = ?", taskGID, gid)
+		return err
+	}
+	return updateReadFields(ctx, tx, "time_entries", op, map[string]any{"duration_minutes": p.DurationMinutes, "entered_on": p.EnteredOn}, taskGID, gid)
 }
 
 // undoTimeEntryOp puts back what a discarded add, edit or delete of an entry changed locally.

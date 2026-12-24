@@ -21,7 +21,7 @@ import (
 
 func init() {
 	registerUndo(OpSetCustomField, undoWith[outbox.SetCustomField](applyCustomFieldOp))
-	registerEditor(entryEditor{keys: fieldKeys, check: checkCustomFieldEntry, refresh: refreshByUndo,
+	registerEditor(entryEditor{keys: itemFieldKeys, check: checkCustomFieldEntry, refresh: refreshByUndo,
 		apply: func(ctx context.Context, tx *sql.Tx, op Op) error { return applyCustomFieldOp(ctx, tx, op, false) },
 	}, OpSetCustomField)
 }

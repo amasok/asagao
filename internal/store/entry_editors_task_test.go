@@ -265,6 +265,60 @@ func TestEditTaskEntryStackedByLater(t *testing.T) {
 	}
 }
 
+// A comment the user edits (or deletes) after the approval's change of it is not changed
+// under them; another comment of the task is no change of this one. (One the approval adds
+// the user does not edit: it is refused there.)
+func TestEditCommentEntryStackedByLater(t *testing.T) {
+	user := asTUI(context.Background())
+	me := UserRef{GID: "me", Name: "me"}
+	set := map[string]any{"text": "三つ目", "html_text": "<body>三つ目</body>"}
+	edit := func(s *Store, ctx context.Context) (string, error) {
+		return "c9", s.EditCommentLocal(ctx, "c9", "二つ目", "<body>二つ目</body>", testNow)
+	}
+	add := func(s *Store, ctx context.Context) (string, error) {
+		return s.AddRichCommentLocal(ctx, "t1", "入れました", "<body>入れました</body>", me, testNow)
+	}
+	for _, c := range []struct {
+		name  string
+		queue func(s *Store, ctx context.Context) (string, error)
+		later func(s *Store, story string) error
+		free  bool
+	}{
+		{"edited, edited", edit, func(s *Store, g string) error {
+			return s.EditCommentLocal(user, g, "利用者", "<body>利用者</body>", testNow)
+		}, false},
+		{"edited, deleted", edit, func(s *Store, g string) error { return s.DeleteCommentLocal(user, g, testNow) }, false},
+		{"edited, another edited", edit, func(s *Store, _ string) error {
+			return s.EditCommentLocal(user, "c8", "利用者", "<body>利用者</body>", testNow)
+		}, true},
+		{"edited, another added", edit, func(s *Store, _ string) error {
+			_, err := add(s, user)
+			return err
+		}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := revertStore(t)
+			execAll(t, s, []string{`INSERT INTO stories(gid, task_gid, type, resource_subtype, text, created_by_gid, created_at)
+				VALUES('c8', 't1', 'comment', 'comment_added', '別の', 'me', '2026-12-01T00:00:00Z')`})
+			ctx := asBatch(testApprovalID, "理由")
+			story, err := c.queue(s, ctx)
+			must(t, err)
+			oneEntry(t, s, ctx)
+			must(t, c.later(s, story))
+			if !c.free {
+				stackedOn(t, s, "text", func() error { _, err := editSet(s, 1, set); return err })
+				return
+			}
+			if changed, err := editSet(s, 1, set); err != nil || changed {
+				t.Fatalf("edit: %v %v", changed, err)
+			}
+			if got := cacheStr(t, s, "SELECT text FROM stories WHERE gid = ?", story); got != "三つ目" {
+				t.Errorf("text = %q", got)
+			}
+		})
+	}
+}
+
 // A comment taken out is put back whatever other comments of the task are queued since: they
 // change nothing of it.
 func TestRestoreCommentBesideOthers(t *testing.T) {

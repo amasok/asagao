@@ -256,15 +256,8 @@ func editEntryBodyTx(ctx context.Context, tx *sql.Tx, who context.Context, by ap
 		if err := checkProjectDatesTx(ctx, tx, op, next, touched); err != nil {
 			return err
 		}
-		keys := touched
-		switch {
-		case op.Kind == OpUpdateTask || op.Kind == OpCreateTask:
-		case objectKeys(op, touched) != nil:
-			keys = objectKeys(op, touched)
-		default:
-			keys = append(entryKeys(op), entryKeys(next)...)
-		}
-		if err := stackedLaterTx(ctx, tx, op, keys, nil); err != nil {
+		// (of the fields changed alone, as they were and as they are)
+		if err := stackedLaterTx(ctx, tx, op, slices.Concat(editKeysOf(op, touched), editKeysOf(next, touched)), nil); err != nil {
 			return err
 		}
 		key := strconv.Itoa(r.Seq)
@@ -484,16 +477,17 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 	return nil
 }
 
-// editKeys are the fields entry op changes, as stackedLaterTx compares them (fieldKeys,
-// and a create's or a comment's own fields).
-func editKeys(op Op) []string {
+// editKeys are the fields entry op changes, as stackedLaterTx compares them (entryKeys, and
+// a comment's text).
+func editKeys(op Op) []string { return editKeysOf(op, payloadKeys(op)) }
+
+// editKeysOf is editKeys for payload keys ks of op.
+func editKeysOf(op Op, ks []string) []string {
 	switch op.Kind {
-	case OpCreateTask:
-		return slices.Sorted(maps.Keys(outbox.PayloadFields(op)))
 	case OpAddComment, OpUpdateStory:
 		return []string{"text"}
 	}
-	return entryKeys(op)
+	return entryKeysOf(op, ks)
 }
 
 // ApprovalExcludeRange is what taking entries seqs of approval id out takes with them

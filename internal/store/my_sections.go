@@ -19,6 +19,51 @@ func init() {
 		_, err := tx.ExecContext(ctx, "UPDATE tasks SET assignee_section_gid = ? WHERE gid = ?", section, op.TaskGID)
 		return err
 	})
+	registerEditor(entryEditor{
+		keys:  func(Op, []string) []string { return []string{"my_section"} },
+		check: checkMySectionEntry,
+		refresh: refreshQueued(func(ctx context.Context, tx *sql.Tx, op Op) error {
+			return reapplyMySectionMoves(ctx, tx, op.TaskGID)
+		}),
+		apply: applyMySectionMove,
+	}, OpMoveMySection)
+}
+
+// checkMySectionEntry is the check of the entries that move a task in My Tasks: the
+// section, one of the workspace's.
+func checkMySectionEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	if k != "section" {
+		return nil
+	}
+	s := outbox.FieldStr(*c.next, k)
+	var name string
+	err := tx.QueryRowContext(ctx, "SELECT name FROM my_task_sections WHERE gid = ? AND (?2 = '' OR workspace_gid = ?2)", s, c.ws).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return editErr(tEditNoMySection, s)
+	}
+	c.names["section_name"] = name
+	return err
+}
+
+// reapplyMySectionMoves shows again the My Tasks sections task g's entries not sent move
+// it to (the newest last).
+func reapplyMySectionMoves(ctx context.Context, tx *sql.Tx, g string) error {
+	ops, err := opsWhere(ctx, tx, nil, "kind = ? AND task_gid = ? AND "+stateSQL("state", outbox.Reapplied), OpMoveMySection, g)
+	if err != nil {
+		return err
+	}
+	for _, op := range ops {
+		if err := applyMySectionMove(ctx, tx, op); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyMySectionMove shows the task of move_my_section entry op in its section.
+func applyMySectionMove(ctx context.Context, tx *sql.Tx, op Op) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tasks SET assignee_section_gid = ? WHERE gid = ?", outbox.FieldStr(op, "section"), op.TaskGID)
+	return err
 }
 
 // The sections of the user's My Tasks list (#35): the list's sections per workspace, and

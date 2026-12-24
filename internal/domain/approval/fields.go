@@ -55,80 +55,80 @@ const MaxEntries = 100
 var taskDoc = []string{"name", "notes", "due_on", "start_on", "completed", "liked", "assignee",
 	"resource_subtype", "approval_status", "custom_type", "custom_type_status_option"}
 
-// kindDoc are the doc fields of each kind changed (custom_fields.<gid> of a create aside).
-var kindDoc = map[outbox.Kind][]string{
-	outbox.KindUpdateTask:       taskDoc,
-	outbox.KindCreateTask:       append(slices.Clone(taskDoc), "project", "section", "parent"),
-	outbox.KindMoveTask:         {"project", "section", "insert_before", "insert_after"},
-	outbox.KindSetParent:        {"parent", "insert_before", "insert_after"},
-	outbox.KindAddProject:       {"project", "section"},
-	outbox.KindRemoveProject:    {"project"},
-	outbox.KindAddTag:           {"tag"},
-	outbox.KindRemoveTag:        {"tag"},
-	outbox.KindAddFollower:      {"user"},
-	outbox.KindRemoveFollower:   {"user"},
-	outbox.KindAddDependency:    {"dependency"},
-	outbox.KindRemoveDependency: {"dependency"},
-	outbox.KindSetCustomField:   {"value"},
-	outbox.KindAddComment:       {"text"},
-	outbox.KindUpdateStory:      {"text"},
-	// stage 4b
-	outbox.KindCreateStatus:       {"title", "text", "status_type"},
-	outbox.KindUpdateProject:      projectDoc,
-	outbox.KindUpdateProjectBrief: {"title", "text"},
-	outbox.KindCreateSection:      {"name", "before", "after"},
-	outbox.KindRenameSection:      {"name"},
-	outbox.KindInsertSection:      {"before", "after"},
-	outbox.KindUpdateTag:          {"name", "color"},
-	outbox.KindCreateEnumOption:   {"name"},
-	outbox.KindMoveMySection:      {"section"},
-	outbox.KindAddTimeEntry:       {"duration_minutes", "entered_on"},
-	outbox.KindUpdateTimeEntry:    {"duration_minutes", "entered_on"},
-	outbox.KindGitHubSetField:     {"value"},
-	outbox.KindGitHubCreateDraft:  {"title", "body"},
-	outbox.KindGitHubCreateIssue:  {"title", "body", "repo"},
-	outbox.KindGitHubAddComment:   {"body"}, // (never where it goes)
-}
-
 // projectDoc are the doc fields of a project's update.
 var projectDoc = []string{"notes", "owner", "start_on", "due_on", "color"}
 
-// optional are the doc fields of each kind a person may add when it lacks them, or remove
-// (design-fields.md 1・6.1 章). A kind not here has no field to add or remove.
-var optional = map[outbox.Kind][]string{
-	outbox.KindUpdateTask: taskDoc,
-	outbox.KindCreateTask: append(slices.Clone(taskDoc[1:]), "project", "section", "parent"),
-	outbox.KindMoveTask:   {"insert_before", "insert_after"},
-	outbox.KindSetParent:  {"insert_before", "insert_after"},
-	outbox.KindAddProject: {"section"},
-	// stage 4b
-	outbox.KindUpdateProject:     projectDoc,
-	outbox.KindUpdateTag:         {"name", "color"},
-	outbox.KindGitHubCreateIssue: {"body"},
-	// a section's position: one of them (the other goes); a create's none (at the end)
-	outbox.KindCreateSection: {"before", "after"},
-	outbox.KindInsertSection: {"before", "after"},
+// kindSpec is how a person changes the entries of a kind (Issue #387, openspec/changes/
+// outbox-core design-edit.md 3 章).
+type kindSpec struct {
+	// doc are the doc fields changed (custom_fields.<gid> of a create aside).
+	doc []string
+	// optional are those of doc a person may add when it lacks them, or remove
+	// (design-fields.md 1・6.1 章).
+	optional []string
+	// addOnly: the optional fields are added but not removed.
+	addOnly bool
+	// row: a person may add an entry of the kind (RowKinds, which has them in order).
+	row bool
 }
 
-// addOnly are the kinds whose optional fields a person adds but does not remove (the
-// others' are removed too: design-fields.md 1 章).
-var addOnly = []outbox.Kind{outbox.KindUpdateTag, outbox.KindGitHubCreateIssue, outbox.KindInsertSection}
+// kinds are the kinds of entry a person changes. One not here is taken out only.
+var kinds = map[outbox.Kind]kindSpec{
+	outbox.KindUpdateTask: {doc: taskDoc, optional: taskDoc},
+	outbox.KindCreateTask: {
+		doc:      append(slices.Clone(taskDoc), "project", "section", "parent"),
+		optional: append(slices.Clone(taskDoc[1:]), "project", "section", "parent"),
+	},
+	outbox.KindMoveTask: {
+		doc:      []string{"project", "section", "insert_before", "insert_after"},
+		optional: []string{"insert_before", "insert_after"}, row: true,
+	},
+	outbox.KindSetParent: {
+		doc:      []string{"parent", "insert_before", "insert_after"},
+		optional: []string{"insert_before", "insert_after"}, row: true,
+	},
+	outbox.KindAddProject:       {doc: []string{"project", "section"}, optional: []string{"section"}, row: true},
+	outbox.KindRemoveProject:    {doc: []string{"project"}, row: true},
+	outbox.KindAddTag:           {doc: []string{"tag"}, row: true},
+	outbox.KindRemoveTag:        {doc: []string{"tag"}, row: true},
+	outbox.KindAddFollower:      {doc: []string{"user"}, row: true},
+	outbox.KindRemoveFollower:   {doc: []string{"user"}, row: true},
+	outbox.KindAddDependency:    {doc: []string{"dependency"}, row: true},
+	outbox.KindRemoveDependency: {doc: []string{"dependency"}, row: true},
+	outbox.KindSetCustomField:   {doc: []string{"value"}, row: true},
+	outbox.KindAddComment:       {doc: []string{"text"}},
+	outbox.KindUpdateStory:      {doc: []string{"text"}},
 
-// RowKinds are the kinds of entry a person may add to an approval (design-fields.md 6.1).
+	outbox.KindCreateStatus:       {doc: []string{"title", "text", "status_type"}},
+	outbox.KindUpdateProject:      {doc: projectDoc, optional: projectDoc},
+	outbox.KindUpdateProjectBrief: {doc: []string{"title", "text"}},
+	// (a section's position: one of them, the other goes; a create's none, at the end)
+	outbox.KindCreateSection:    {doc: []string{"name", "before", "after"}, optional: []string{"before", "after"}},
+	outbox.KindRenameSection:    {doc: []string{"name"}},
+	outbox.KindInsertSection:    {doc: []string{"before", "after"}, optional: []string{"before", "after"}, addOnly: true},
+	outbox.KindUpdateTag:        {doc: []string{"name", "color"}, optional: []string{"name", "color"}, addOnly: true},
+	outbox.KindCreateEnumOption: {doc: []string{"name"}},
+	outbox.KindMoveMySection:    {doc: []string{"section"}},
+	outbox.KindAddTimeEntry:     {doc: []string{"duration_minutes", "entered_on"}},
+	outbox.KindUpdateTimeEntry:  {doc: []string{"duration_minutes", "entered_on"}},
+
+	outbox.KindGitHubSetField:    {doc: []string{"value"}},
+	outbox.KindGitHubCreateDraft: {doc: []string{"title", "body"}},
+	outbox.KindGitHubCreateIssue: {doc: []string{"title", "body", "repo"}, optional: []string{"body"}, addOnly: true},
+	outbox.KindGitHubAddComment:  {doc: []string{"body"}}, // (never where it goes)
+}
+
+// RowKinds are the kinds of entry a person may add to an approval, in the order they are
+// listed (design-fields.md 6.1): those with row in kinds.
 var RowKinds = []outbox.Kind{outbox.KindAddTag, outbox.KindRemoveTag, outbox.KindAddFollower, outbox.KindRemoveFollower,
 	outbox.KindAddProject, outbox.KindRemoveProject, outbox.KindAddDependency, outbox.KindRemoveDependency,
 	outbox.KindSetCustomField, outbox.KindSetParent, outbox.KindMoveTask}
 
-// notTask are the kinds of entry changed whose target is not a task (a project, a section,
-// a tag, an option): no change of a task is added next to them.
-var notTask = []outbox.Kind{outbox.KindCreateStatus, outbox.KindUpdateProject, outbox.KindUpdateProjectBrief,
-	outbox.KindCreateSection, outbox.KindRenameSection, outbox.KindInsertSection, outbox.KindUpdateTag,
-	outbox.KindCreateEnumOption}
-
-// TargetIsTask reports whether an entry of kind k is about a task (an Asana task: the
-// changes a person adds are of it).
+// TargetIsTask reports whether an entry of kind k is about a task (an Asana task, or one it
+// makes: the changes a person adds are of it).
 func TargetIsTask(k outbox.Kind) bool {
-	return !slices.Contains(notTask, k) && !strings.HasPrefix(string(k), "github.")
+	s := outbox.SubjectOf(k)
+	return s == outbox.SubjectTask || s == outbox.SubjectNewTask
 }
 
 // HasField reports whether an entry of kind k may have doc field f, whatever it holds now
@@ -137,7 +137,7 @@ func HasField(k outbox.Kind, f string) bool {
 	if g, ok := strings.CutPrefix(f, CustomFieldPrefix); ok {
 		return k == outbox.KindCreateTask && g != ""
 	}
-	return slices.Contains(kindDoc[k], f)
+	return slices.Contains(kinds[k].doc, f)
 }
 
 // TypeOf is the type of doc field f of an entry of kind k. (One its kind does not have,
@@ -242,7 +242,7 @@ func DocFields(op outbox.Op) []string {
 		return nil
 	}
 	var out []string
-	for _, f := range kindDoc[op.Kind] {
+	for _, f := range kinds[op.Kind].doc {
 		if has(op.Payload, f) {
 			out = append(out, f)
 		}
@@ -263,7 +263,7 @@ func DocFields(op outbox.Op) []string {
 // create's custom field is added as custom_fields.<gid>, not listed here).
 func AddableFields(op outbox.Op) []string {
 	var out []string
-	for _, f := range optional[op.Kind] {
+	for _, f := range kinds[op.Kind].optional {
 		if !has(op.Payload, f) {
 			out = append(out, f)
 		}
@@ -276,7 +276,8 @@ func Removable(op outbox.Op, f string) bool {
 	if op.Kind == outbox.KindCreateTask && strings.HasPrefix(f, CustomFieldPrefix) {
 		return has(op.Payload, f)
 	}
-	return !slices.Contains(addOnly, op.Kind) && slices.Contains(optional[op.Kind], f) && has(op.Payload, f)
+	s := kinds[op.Kind]
+	return !s.addOnly && slices.Contains(s.optional, f) && has(op.Payload, f)
 }
 
 // EditableFields are the payload keys of entry op a person may change (those of its doc
@@ -335,7 +336,7 @@ func allowedKey(op outbox.Op, k string) bool {
 	if op.Kind == outbox.KindCreateTask && k == "custom_fields" {
 		return true
 	}
-	for _, f := range kindDoc[op.Kind] {
+	for _, f := range kinds[op.Kind].doc {
 		if slices.Contains(PayloadKeys(f), k) {
 			return true
 		}

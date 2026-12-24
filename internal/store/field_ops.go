@@ -20,6 +20,32 @@ func init() {
 	registerUndo(OpCreateEnumOption, undoCreateEnumOption)
 	registerUndo(OpAddFieldSetting, undoFieldSettingOp)
 	registerUndo(OpRemoveFieldSetting, undoFieldSettingOp)
+	registerEditor(entryEditor{
+		keys:    noKeys,
+		check:   checkNameEntry,
+		refresh: refreshMade(renameLocalOptionTx),
+		apply:   notPutBack,
+	}, OpCreateEnumOption)
+}
+
+// renameLocalOptionTx names the option create_enum_option entry op makes as it says (in its
+// field's options as cached).
+func renameLocalOptionTx(ctx context.Context, tx *sql.Tx, op Op) error {
+	field := outbox.FieldStr(op, "field")
+	d, err := getFieldDef(ctx, tx, field)
+	if errors.Is(err, ErrNotFound) || err == nil && !d.OptionsKnown {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	opts := slices.Clone(d.Options)
+	for i := range opts {
+		if opts[i].GID == op.TaskGID {
+			opts[i].Name = outbox.FieldStr(op, "name")
+		}
+	}
+	return writeFieldOptions(ctx, tx, field, opts)
 }
 
 // Changes to custom fields themselves (#37): adding an option to an enum / multi_enum

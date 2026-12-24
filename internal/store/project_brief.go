@@ -15,6 +15,20 @@ import (
 
 func init() {
 	registerUndo(OpUpdateBrief, undoBriefOp)
+	fields := prefixed("brief.")
+	registerEditor(entryEditor{
+		keys: func(op Op, ks []string) []string {
+			if p, _ := outbox.BestEffortPayload[outbox.UpdateProjectBrief](op); p.Delete {
+				return []string{"brief.text", "brief.title"}
+			}
+			return fields(op, ks)
+		},
+		check: noCheck,
+		refresh: refreshQueued(func(ctx context.Context, tx *sql.Tx, op Op) error {
+			return reapplyBriefEdits(ctx, tx, op.TaskGID)
+		}),
+		apply: applyBriefOp,
+	}, OpUpdateBrief)
 }
 
 // OpUpdateBrief creates, changes or deletes a project's brief (outbox.KindUpdateProjectBrief).
@@ -162,11 +176,16 @@ func reapplyBriefEditsBut(ctx context.Context, tx *sql.Tx, projectGID string, ex
 	if op == nil || err != nil {
 		return err
 	}
-	cur, err := readBrief(ctx, tx, projectGID)
+	return applyBriefOp(ctx, tx, *op)
+}
+
+// applyBriefOp shows the brief with what update_project_brief entry op does to it.
+func applyBriefOp(ctx context.Context, tx *sql.Tx, op Op) error {
+	cur, err := readBrief(ctx, tx, op.TaskGID)
 	if err != nil {
 		return err
 	}
-	return writeBrief(ctx, tx, projectGID, briefWith(cur, *op))
+	return writeBrief(ctx, tx, op.TaskGID, briefWith(cur, op))
 }
 
 // briefWith is brief cur with the payload of entry op applied (as far as it reads):
