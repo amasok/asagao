@@ -20,7 +20,7 @@ import (
 // taskOpsBackend is what one place does to reorganize a task.
 type taskOpsBackend interface {
 	planDelete(ctx context.Context, g string) (readmodel.DeletePlan, error)
-	deleteTask(ctx context.Context, g string) (readmodel.DeletePlan, error)
+	deleteTask(ctx context.Context, g string, shown int) (readmodel.DeletePlan, error)
 	setParent(ctx context.Context, g, parent string, pos model.Position) error
 }
 
@@ -40,8 +40,8 @@ func (a asanaTaskOps) planDelete(ctx context.Context, g string) (readmodel.Delet
 	return a.o.Store.PlanDeleteTask(ctx, g)
 }
 
-func (a asanaTaskOps) deleteTask(ctx context.Context, g string) (readmodel.DeletePlan, error) {
-	return a.o.Store.DeleteTaskLocal(ctx, g, a.o.Clock())
+func (a asanaTaskOps) deleteTask(ctx context.Context, g string, shown int) (readmodel.DeletePlan, error) {
+	return a.o.Store.DeleteTaskShownLocal(ctx, g, shown, a.o.Clock())
 }
 
 func (a asanaTaskOps) setParent(ctx context.Context, g, parent string, pos model.Position) error {
@@ -59,12 +59,12 @@ func (d deskTaskOps) planDelete(ctx context.Context, g string) (readmodel.Delete
 	return deskDeletePlan(g, rows), err
 }
 
-func (d deskTaskOps) deleteTask(ctx context.Context, g string) (readmodel.DeletePlan, error) {
+func (d deskTaskOps) deleteTask(ctx context.Context, g string, shown int) (readmodel.DeletePlan, error) {
 	dk, err := needDesk(d.o.Desk)
 	if err != nil {
 		return readmodel.DeletePlan{}, err
 	}
-	del, err := dk.DeleteTask(ctx, g)
+	del, err := dk.DeleteTaskShown(ctx, g, shown)
 	if err != nil {
 		return readmodel.DeletePlan{}, err
 	}

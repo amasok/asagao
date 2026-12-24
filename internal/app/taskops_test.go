@@ -62,8 +62,8 @@ func (f *taskOpsStore) PlanDeleteTask(_ context.Context, gid string) (readmodel.
 	return readmodel.DeletePlan{GID: gid, Name: "n"}, nil
 }
 
-func (f *taskOpsStore) DeleteTaskLocal(_ context.Context, gid string, now time.Time) (readmodel.DeletePlan, error) {
-	return readmodel.DeletePlan{GID: gid, Name: "n"}, f.write("DeleteTaskLocal", "%s at=%s", gid, now.Format(time.TimeOnly))
+func (f *taskOpsStore) DeleteTaskShownLocal(_ context.Context, gid string, shown int, now time.Time) (readmodel.DeletePlan, error) {
+	return readmodel.DeletePlan{GID: gid, Name: "n"}, f.write("DeleteTaskShownLocal", "%s shown=%d at=%s", gid, shown, now.Format(time.TimeOnly))
 }
 
 func (f *taskOpsStore) SetParentLocal(_ context.Context, gid, parent string, pos model.Position, now time.Time) error {
@@ -86,7 +86,7 @@ func TestTaskOps(t *testing.T) {
 	if _, err := o.SetParent(ctx, "t1", "", model.Position{}); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"PlanDeleteTask t1", "DeleteTaskLocal t1 at=10:00:01",
+	want := []string{"PlanDeleteTask t1", "DeleteTaskShownLocal t1 shown=-1 at=10:00:01",
 		`SetParentLocal t1 "t2" before= after=t3 at=10:00:02`, `SetParentLocal t1 "" before= after= at=10:00:03`}
 	if !slices.Equal(st.calls, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(st.calls, "\n"), strings.Join(want, "\n"))

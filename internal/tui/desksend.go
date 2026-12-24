@@ -46,6 +46,7 @@ type deskChoice struct {
 	act              readmodel.DeskActivity // the delete, or the change, put back
 	fields           []string               // the fields of the change put back, as asked
 	isProject        bool                   // deleting a project (not a task)
+	inTab            bool                   // deleting a subtask in the ⌂ tab, which stays open
 	comments         int                    // the comments of the local project sent
 	sendDeps         app.DeskSendDeps       // its assignees and links, as the send treats them (Issue #296)
 	gh               *deskGitHubChoice      // a send to GitHub (desksend_github.go)
@@ -1059,7 +1060,7 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 		body = append(body, markLink+" "+tDeskDeleteLinks.N(l, n, n))
 	}
 	m.picker = newConfirm(l, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l),
-		act: func(m *Model) tea.Cmd { return m.deskDelete(c) }})
+		act: func(m *Model) tea.Cmd { return m.deskDelete(c, len(rows.Tasks)) }})
 	m.askNamed()
 }
 
@@ -1070,19 +1071,28 @@ func (m *Model) askNamed() {
 	}
 }
 
-func (m *Model) deskDelete(c deskChoice) tea.Cmd {
+// deskDelete deletes the local task or project of c, asked about with tasks tasks (the
+// task itself is one): not with more.
+func (m *Model) deskDelete(c deskChoice, tasks int) tea.Cmd {
 	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	return func() tea.Msg {
 		if c.isProject {
-			if _, err := d.DeleteProject(m.ctx, c.local); err != nil {
+			if _, err := d.DeleteProjectShown(m.ctx, c.local, tasks); err != nil {
 				return projectDoneMsg{err: deskDeleteErr(err)}
 			}
 			return projectDoneMsg{status: tAnchorDeleted.F(l, termsafe.String(c.localName), deskActivity(l)), toMyTasks: true}
 		}
-		if _, err := d.DeleteTask(m.ctx, c.task.GID); err != nil {
+		_, err := d.DeleteTaskShown(m.ctx, c.task.GID, tasks-1)
+		done := tAnchorDeleted.F(l, termsafe.String(c.task.Name), deskActivity(l))
+		switch {
+		case err != nil && c.inTab:
+			return writeDoneMsg{err: deskDeleteErr(err)}
+		case err != nil:
 			return taskDeletedMsg{err: deskDeleteErr(err)}
+		case c.inTab:
+			return writeDoneMsg{status: done}
 		}
-		return taskDeletedMsg{status: tAnchorDeleted.F(l, termsafe.String(c.task.Name), deskActivity(l))}
+		return taskDeletedMsg{status: done}
 	}
 }
 

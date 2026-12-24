@@ -50,7 +50,12 @@ func confirmsAsked() []struct {
 			m.showCommentSend(commentSendAskMsg{pv: &app.CommentSendPreview{GID: "desk:2", TaskName: "ソファを買う", Projects: []string{"新居"},
 				Author: "tui", Text: strings.Repeat("行\n", 12), WarnWords: words}})
 		}},
-		{"delete a subtask of the ⌂ tab", func(m *Model) { anchored(m); m.anchorView.cursor = 0; m.confirmAnchorDelete() }},
+		{"delete a subtask of the ⌂ tab", func(m *Model) {
+			anchored(m)
+			m.anchorView.gid = "t1"
+			m.showDeleteConfirm(deskDeleteAskMsg{c: deskChoice{task: m.anchorSubtask(m.anchorView.data.Subtasks[0]), inTab: true},
+				rows: readmodel.DeskRows{Tasks: make([]readmodel.DeskTaskRow, 3)}})
+		}},
 		{"delete a comment of the ⌂ tab", func(m *Model) { anchored(m); m.anchorView.cursor = 1; m.confirmAnchorDelete() }},
 		{"delete all of the ⌂ tab", func(m *Model) {
 			anchored(m)

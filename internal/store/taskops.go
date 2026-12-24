@@ -121,11 +121,23 @@ func planDelete(ctx context.Context, tx *sql.Tx, gid string) (DeletePlan, error)
 // hidden (see deletedTasks) until Push sends it, and discarding the entry brings it back
 // with the changes queued for it. Deleting a task whose delete is queued does nothing.
 func (s *Store) DeleteTaskLocal(ctx context.Context, gid string, now time.Time) (DeletePlan, error) {
+	return s.DeleteTaskShownLocal(ctx, gid, readmodel.DeleteAll, now)
+}
+
+// DeleteTaskShownLocal is DeleteTaskLocal done only while no more than shown subtasks
+// (counted with theirs) go with the task, compared in the transaction: else nothing is
+// deleted (readmodel.ErrMoreSubtasks).
+func (s *Store) DeleteTaskShownLocal(ctx context.Context, gid string, shown int, now time.Time) (DeletePlan, error) {
 	var p DeletePlan
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
-		p, err = deleteTaskTx(ctx, tx, gid, now)
-		return err
+		if p, err = deleteTaskTx(ctx, tx, gid, now); err != nil {
+			return err
+		}
+		if shown != readmodel.DeleteAll && p.Subtasks > shown { // (p is as it was before; this undoes the delete)
+			return readmodel.ErrMoreSubtasks
+		}
+		return nil
 	})
 	return p, err
 }

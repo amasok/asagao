@@ -752,7 +752,7 @@ Keys in the detail:
 | `d` | Delete the task; on a subtask's or an attachment's row, that | Delete your message | Delete the chosen subtask or message | Take off the link |
 | `m` | Move | The same | A message is sent to Asana, a subtask is moved | Move |
 
-`d` says in its question what it deletes.
+`d` says in its question what it deletes. If there are more subtasks by the time you answer, it deletes nothing and says so.
 
 ##### Writing a comment
 

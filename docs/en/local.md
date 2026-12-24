@@ -392,6 +392,7 @@ The proposals of an answer in a conversation with the agent (`task ask`, `projec
 - The TUI's "⌂ Local activity" shows the changes to local data, newest first (who, what, which, in which project). Pressing `e` on a delete line asks "Put back "Research notes" and 2 subtasks?", then puts them back with the same gids in the original project (the work notes project if it is gone). The count is the one from when that line's deletion was made. On a comment's delete line, the comment goes back to its task. Things AI deleted can be restored here too.
 - Linked PRs are not shown while the task is deleted, and show again when it is restored (the links are kept).
 - Things that include a task being sent cannot be deleted (the reason is shown).
+- If there are more subtasks (tasks, for a project) by the time you answer the TUI's confirmation, nothing is deleted and the reason is shown. Deleting it again asks with the number there is now.
 - A local project's [named views](features.md#views-of-a-local-project) are kept when it is deleted. Restored, it has the same gid, so they work as before. While it is deleted, `views list` shows "(not found)", and `views rm --project desk:… <name>` deletes them.
 
 #### Undoing a change

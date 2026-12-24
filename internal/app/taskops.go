@@ -13,7 +13,7 @@ import (
 // need. *store.Store satisfies it.
 type TaskOpsStore interface {
 	PlanDeleteTask(ctx context.Context, gid string) (readmodel.DeletePlan, error)
-	DeleteTaskLocal(ctx context.Context, gid string, now time.Time) (readmodel.DeletePlan, error)
+	DeleteTaskShownLocal(ctx context.Context, gid string, shown int, now time.Time) (readmodel.DeletePlan, error)
 	SetParentLocal(ctx context.Context, gid, parent string, pos model.Position, now time.Time) error
 }
 
@@ -36,7 +36,13 @@ func (o *TaskOps) PlanDelete(ctx context.Context, gid string) (readmodel.DeleteP
 // A local-only (desk:) task is removed at once, with its subtasks and comments, after
 // they are kept in backups/desk-deleted.jsonl (Desk.DeleteTask); Local is set.
 func (o *TaskOps) Delete(ctx context.Context, gid string) (readmodel.DeletePlan, WriteResult, error) {
-	p, err := o.backend(route(gid)).deleteTask(ctx, gid)
+	return o.DeleteShown(ctx, gid, readmodel.DeleteAll)
+}
+
+// DeleteShown is Delete for a task the user was told that subtasks subtasks go with
+// (PlanDelete's Subtasks): with more by now nothing is deleted (readmodel.ErrMoreSubtasks).
+func (o *TaskOps) DeleteShown(ctx context.Context, gid string, subtasks int) (readmodel.DeletePlan, WriteResult, error) {
+	p, err := o.backend(route(gid)).deleteTask(ctx, gid, subtasks)
 	if err != nil {
 		return p, WriteResult{}, err
 	}

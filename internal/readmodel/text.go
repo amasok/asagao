@@ -35,6 +35,8 @@ var (
 
 	tAgentSendLimit = i18n.New("agent だけで送れるのは 1 時間に %d 回 (1 つのタスクに %d 回) までです。次に送れるのは %s です。急ぐときは利用者に TUI で送ってもらってください",
 		"an agent alone can send up to %d times an hour (%d times to one task); the next send is possible at %s. If it is urgent, ask the user to send it in the TUI")
+	tMoreSubtasks     = i18n.New("サブタスクが増えていたので消しませんでした", "it has more subtasks than asked about, so it was left")
+	tMoreTasks        = i18n.New("タスクが増えていたので消しませんでした", "it has more tasks than asked about, so it was left")
 	tDeskPlaceChanged = i18n.New("上げている間にタスクの置き場所が変わったので、上げていません。もう一度試してください",
 		"the task was moved while it was being sent, so it was not sent; try again")
 	tDeskMoveWhole = i18n.New("ローカルに移すときは、サブタスクとコメントもまとめて写します (Asana のタスクを消すと、それらも消えるため)。一部だけなら写してください",

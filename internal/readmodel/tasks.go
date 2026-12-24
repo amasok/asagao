@@ -3,6 +3,7 @@ package readmodel
 import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // PRFieldMismatch is what only one side has of a task's linked pull requests and its PR
@@ -461,6 +462,17 @@ type DeletePlan struct {
 	// Local: the task was never sent to Asana, so it is removed at once and nothing is queued.
 	Local bool `json:"local"`
 }
+
+// DeleteAll, for how many subtasks (tasks, of a project) a delete was said to take: it
+// takes those there are.
+const DeleteAll = -1
+
+// ErrMoreSubtasks and ErrMoreTasks refuse a delete of a task or a local project that would
+// take more subtasks, or tasks, than the user was asked about: nothing is deleted.
+var (
+	ErrMoreSubtasks = i18n.Errorf(tMoreSubtasks)
+	ErrMoreTasks    = i18n.Errorf(tMoreTasks)
+)
 
 // CustomTypeRef is a custom task type (#59) by gid and name.
 type CustomTypeRef struct {

@@ -21,7 +21,7 @@ func (r readOnly) refuse(g string) error { return &ReadOnlyPlaceError{Place: r.p
 func (r readOnly) planDelete(_ context.Context, g string) (readmodel.DeletePlan, error) {
 	return readmodel.DeletePlan{}, r.refuse(g)
 }
-func (r readOnly) deleteTask(_ context.Context, g string) (readmodel.DeletePlan, error) {
+func (r readOnly) deleteTask(_ context.Context, g string, _ int) (readmodel.DeletePlan, error) {
 	return readmodel.DeletePlan{}, r.refuse(g)
 }
 func (r readOnly) setParent(_ context.Context, g, _ string, _ model.Position) error {
