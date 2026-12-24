@@ -736,16 +736,11 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 	} else {
 		body = append(body, lines...)
 	}
-	m.picker = newConfirm(l, pickAnchor, tAnchorSendAsk.In(l), body,
-		pickerItem{label: tAnchorSend.In(l), value: anchorSendNow}, pickerItem{label: tAnchorSendEdited.In(l), value: anchorSendEdit})
-	m.picker.anchor = &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv}
-	m.picker.warn = warnLines(l, pv.WarnWords, nil, nil)
+	m.picker = newConfirm(l, tAnchorSendAsk.In(l), body,
+		pickerItem{label: tAnchorSend.In(l), act: func(m *Model) tea.Cmd { return m.sendComment(pv) }},
+		pickerItem{label: tAnchorSendEdited.In(l), act: func(m *Model) tea.Cmd { return m.editToSend(pv) }})
+	m.picker.editSaid, m.picker.warn = true, warnLines(l, pv.WarnWords, nil, nil)
 }
-
-const (
-	anchorSendNow  = "send"
-	anchorSendEdit = "edit"
-)
 
 // sendComment sends the comment of preview pv, as the user confirmed it.
 func (m *Model) sendComment(pv *app.CommentSendPreview) tea.Cmd {
@@ -979,32 +974,14 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	})
 }
 
-// anchorChoice is what a chooser of the ; screen, or of 進み具合, is for.
-type anchorChoice struct {
-	op        string                  // anchorOpDelete, anchorOpDeleteAll, anchorOpSend
-	send      *app.CommentSendPreview // anchorOpSend: what is sent
-	gid, name string                  // the subtask or comment (anchorOpDelete), the Asana task (anchorOpDeleteAll)
-	comment   bool                    // anchorOpDelete: gid is a comment
-	// anchorOpDeleteAll: what hangs on the task as read for the question (to count it; what
-	// is deleted is what is there then)
-	subtasks, comments []string
-}
-
-const (
-	anchorOpDelete    = "delete"
-	anchorOpDeleteAll = "delete_all"
-	anchorOpSend      = "send"
-)
-
 // confirmAnchorDelete asks before deleting the item selected on the ; screen.
 func (m *Model) confirmAnchorDelete() tea.Cmd {
 	s, c := m.anchorItem(m.anchorView.cursor)
 	l := m.lang
-	var ch anchorChoice
-	var what string
+	var gid, name, what string
 	switch {
 	case s != nil:
-		ch = anchorChoice{op: anchorOpDelete, gid: s.GID, name: s.Name}
+		gid, name = s.GID, s.Name
 		what = m.taskQuoted(m.anchorSubtask(*s), s.Name)
 		if s.NumSubtasks > 0 {
 			what += tAnchorWithSubtasks.In(l)
@@ -1013,8 +990,8 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 		m.status = format.NotAuthor(l, c.CreatedBy, false, true)
 		return nil
 	case c != nil:
-		ch = anchorChoice{op: anchorOpDelete, gid: c.GID, name: tAnchorCommentOf.F(l, format.ThreadWho(l, c.CreatedBy)), comment: true}
-		what = ch.name + ": " + desk.CommentHead(c.TextMD)
+		gid, name = c.GID, tAnchorCommentOf.F(l, format.ThreadWho(l, c.CreatedBy))
+		what = name + ": " + desk.CommentHead(c.TextMD)
 	default:
 		return nil
 	}
@@ -1022,8 +999,9 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	if c != nil && c.SendState() == readmodel.CommentSent {
 		body = append(body, tAnchorSentStays.In(l))
 	}
-	m.picker = newConfirm(l, pickAnchor, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l), value: deskYes})
-	m.picker.anchor = &ch
+	comment := s == nil
+	m.picker = newConfirm(l, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l),
+		act: func(m *Model) tea.Cmd { return m.deleteAnchorItem(gid, name, comment) }})
 	if s != nil { // (a comment's text stays under the question)
 		m.askNamed()
 	}
@@ -1041,52 +1019,35 @@ func (m *Model) detachedNote(g string) string {
 	return tAnchorDetached.N(m.lang, n, n)
 }
 
-func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
-	if p.kind != pickAnchor || p.anchor == nil {
-		return nil, false
+// deleteAnchorItem deletes the local subtask gid, or the local comment (comment), called
+// name, that hangs on an Asana task.
+func (m *Model) deleteAnchorItem(gid, name string, comment bool) tea.Cmd {
+	d, l := m.deps.App.Desk(m.deps.Now), m.lang
+	return func() tea.Msg {
+		var err error
+		if comment {
+			_, err = d.DeleteComment(m.ctx, gid)
+		} else {
+			_, err = d.DeleteTask(m.ctx, gid)
+		}
+		if err != nil {
+			return writeDoneMsg{err: deskDeleteErr(err)}
+		}
+		return writeDoneMsg{status: tAnchorDeleted.F(l, name, deskActivity(l))}
 	}
-	ch, l := *p.anchor, m.lang
-	d := m.deps.App.Desk(m.deps.Now)
-	activity := deskActivity(l)
-	switch ch.op {
-	case anchorOpSend:
-		switch item.value {
-		case anchorSendNow:
-			return m.sendComment(ch.send), true
-		case anchorSendEdit:
-			return m.editToSend(ch.send), true
+}
+
+// deleteAnchored deletes all that hangs on Asana task gid, called name: what is there when
+// it is deleted, at once (what another process deleted meanwhile is not there). One record
+// and one row of 手元の動き put it all back.
+func (m *Model) deleteAnchored(gid, name string) tea.Cmd {
+	d, l := m.deps.App.Desk(m.deps.Now), m.lang
+	return func() tea.Msg {
+		if _, err := d.DeleteAnchored(m.ctx, gid); err != nil {
+			return writeDoneMsg{err: deskDeleteErr(err)}
 		}
-		return nil, true // やめる
-	case anchorOpDelete:
-		if item.value != deskYes {
-			return nil, true
-		}
-		return func() tea.Msg {
-			var err error
-			if ch.comment {
-				_, err = d.DeleteComment(m.ctx, ch.gid)
-			} else {
-				_, err = d.DeleteTask(m.ctx, ch.gid)
-			}
-			if err != nil {
-				return writeDoneMsg{err: deskDeleteErr(err)}
-			}
-			return writeDoneMsg{status: tAnchorDeleted.F(l, ch.name, activity)}
-		}, true
-	case anchorOpDeleteAll:
-		if item.value != deskYes {
-			return nil, true
-		}
-		return func() tea.Msg {
-			// At once, as it is when deleted (what another process deleted meanwhile is
-			// not there): one record and one row of 手元の動き put it all back.
-			if _, err := d.DeleteAnchored(m.ctx, ch.gid); err != nil {
-				return writeDoneMsg{err: deskDeleteErr(err)}
-			}
-			return writeDoneMsg{status: tAnchorDeletedAll.F(l, ch.name, activity)}
-		}, true
+		return writeDoneMsg{status: tAnchorDeletedAll.F(l, name, deskActivity(l))}
 	}
-	return nil, true
 }
 
 // --- the sidebar's 進み具合 and 置き場所が見つからない ---
@@ -1296,20 +1257,13 @@ func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
 		m.status = errText(m.lang, msg.err)
 		return
 	}
-	ch := anchorChoice{op: anchorOpDeleteAll, gid: msg.gid, name: msg.data.Name}
-	for _, s := range msg.data.Subtasks {
-		ch.subtasks = append(ch.subtasks, s.GID)
-	}
-	for _, c := range msg.data.Comments {
-		ch.comments = append(ch.comments, c.GID)
-	}
-	if len(ch.subtasks)+len(ch.comments) == 0 {
-		m.status = tAnchorNothing.In(m.lang)
+	l, name := m.lang, msg.data.Name
+	subtasks, comments := len(msg.data.Subtasks), len(msg.data.Comments)
+	if subtasks+comments == 0 {
+		m.status = tAnchorNothing.In(l)
 		return
 	}
-	l := m.lang
-	what := tAnchorDeleteWhat.F(l, msg.data.Name, len(ch.subtasks), len(ch.comments))
-	m.picker = newConfirm(l, pickAnchor, tAnchorDeleteAll.In(l), []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
-		pickerItem{label: tAnchorDelete.In(l), value: deskYes})
-	m.picker.anchor = &ch
+	what := tAnchorDeleteWhat.F(l, name, subtasks, comments)
+	m.picker = newConfirm(l, tAnchorDeleteAll.In(l), []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
+		pickerItem{label: tAnchorDelete.In(l), act: func(m *Model) tea.Cmd { return m.deleteAnchored(msg.gid, name) }})
 }

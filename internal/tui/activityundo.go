@@ -165,7 +165,7 @@ func (m *Model) undoChange(act readmodel.DeskActivity) tea.Cmd {
 		m.status = tActsOnlyThese.In(m.lang)
 		return nil
 	}
-	d, c := m.deps.App.Desk(m.deps.Now), deskChoice{kind: deskChoiceUndo, act: act}
+	d, c := m.deps.App.Desk(m.deps.Now), deskChoice{act: act}
 	return m.forHere(func() tea.Msg {
 		changed, err := d.Changed(m.ctx, act.ID)
 		return deskUndoAskMsg{c: c, changed: changed, err: err}
@@ -212,10 +212,9 @@ func (m *Model) showUndoConfirm(msg deskUndoAskMsg) {
 		c.fields = append(c.fields, f.Field)
 		what = append(what, m.undoPhrase(f))
 	}
-	m.picker = newConfirm(l, pickDesk, tActsUndoAsk.F(l, truncateRunes(one(c.act.Name), 40)),
+	m.picker = newConfirm(l, tActsUndoAsk.F(l, truncateRunes(one(c.act.Name), 40)),
 		append([]string{tActsUndoWhat.F(l, strings.Join(what, tBulkListSep.In(l)))}, stays...),
-		pickerItem{label: tDeskRestore.In(l), value: deskYes})
-	m.picker.desk = &c
+		pickerItem{label: tDeskRestore.In(l), act: func(m *Model) tea.Cmd { return m.deskUndo(c) }})
 }
 
 // undoPhrase says what f goes back to: "期日を 12/20 に", "説明を前の文に".

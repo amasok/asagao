@@ -149,7 +149,7 @@ func (m *Model) actionTask() *readmodel.TaskSummary {
 
 // confirmClearDetached asks before clearing a value its field can no longer have.
 func (m *Model) confirmClearDetached(f readmodel.CustomFieldView) {
-	m.picker = newConfirm(m.lang, pickActs, tClearDetachedAsk.F(m.lang, f.Name), nil,
+	m.picker = newConfirm(m.lang, tClearDetachedAsk.F(m.lang, f.Name), nil,
 		pickerItem{label: tAnchorDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.clearDetached(f.GID) }})
 }
 

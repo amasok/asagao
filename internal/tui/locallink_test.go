@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,15 +148,15 @@ func TestLocalLinkTildeHasNoMove(t *testing.T) {
 	if h.m.picker == nil {
 		t.Fatalf("~ opened nothing (status %q)", h.m.status)
 	}
-	var values []string
+	var labels []string
 	for _, it := range h.m.picker.items {
-		values = append(values, it.value)
-		if it.value == deskMoveFromAsana {
+		labels = append(labels, it.label)
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("~ on a reference offers the move (a delete in Asana): %+v", h.m.picker.items)
 		}
 	}
-	if !strings.Contains(strings.Join(values, ","), deskUnlinkHere) || !strings.Contains(strings.Join(values, ","), deskLinkTo) {
-		t.Fatalf("~ lacks listing or taking off: %v", values)
+	if !slices.Contains(labels, tLinkMenuUnlink.F(h.m.lang, markLink)) || !slices.Contains(labels, tLinkMenu.F(h.m.lang, markLocal)) {
+		t.Fatalf("~ lacks listing or taking off: %v", labels)
 	}
 }
 
@@ -196,7 +197,7 @@ func TestLocalLinkTildeHasNoMoveOnline(t *testing.T) {
 			t.Fatalf("%s: ~ opened nothing (status %q)", name, h.m.status)
 		}
 		for _, it := range h.m.picker.items {
-			if it.value == deskMoveFromAsana {
+			if it.label == tDeskMove.In(h.m.lang) {
 				t.Fatalf("%s: ~ offers the move online: %+v", name, h.m.picker.items)
 			}
 		}

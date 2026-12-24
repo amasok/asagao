@@ -418,7 +418,7 @@ func (m *Model) handleFrameKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.status = tFrameNew.In(m.lang)
 			return nil
 		}
-		q := newConfirm(m.lang, pickActs, tViewDeleteAsk.F(m.lang, one(on)), nil,
+		q := newConfirm(m.lang, tViewDeleteAsk.F(m.lang, one(on)), nil,
 			pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteView(on) }})
 		q.back = m.picker
 		m.picker = q

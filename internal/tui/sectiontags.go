@@ -218,7 +218,7 @@ func (m *Model) confirmDeleteSection() tea.Cmd {
 		m.status = tSectionNoneToDelete.In(m.lang)
 		return nil
 	}
-	m.picker = newConfirm(m.lang, pickActs, tSectionDeleteAsk.F(m.lang, name), nil,
+	m.picker = newConfirm(m.lang, tSectionDeleteAsk.F(m.lang, name), nil,
 		pickerItem{label: tPickDelete.In(m.lang), hint: name, act: func(m *Model) tea.Cmd { return m.deleteSection(section, name) }})
 	return nil
 }
@@ -282,7 +282,7 @@ func (m *Model) startRenameTag(t readmodel.TagCount) tea.Cmd {
 }
 
 func (m *Model) confirmDeleteTag(t readmodel.TagCount) {
-	m.picker = newConfirm(m.lang, pickActs, tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total), nil,
+	m.picker = newConfirm(m.lang, tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total), nil,
 		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTag(t) }})
 }
 

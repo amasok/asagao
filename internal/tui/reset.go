@@ -45,7 +45,7 @@ func (m *Model) showResetConfirm(unsent int, newest int64, deskTasks int) {
 	if deskTasks > 0 { // the desk is not part of the cache (design.md 5 章)
 		body = []string{tResetDeskKept.N(l, deskTasks, deskTasks)}
 	}
-	m.picker = newConfirm(l, pickActs, title, body,
+	m.picker = newConfirm(l, title, body,
 		pickerItem{label: confirm, act: func(m *Model) tea.Cmd { return m.reset(newest) }})
 }
 

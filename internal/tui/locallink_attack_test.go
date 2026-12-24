@@ -195,7 +195,7 @@ func TestLinkAttackTildeOfReferenceHasNoMoveMarkedToo(t *testing.T) {
 	h.key("m", "l")
 	if h.m.picker != nil {
 		for _, it := range h.m.picker.items {
-			if it.value == deskMoveFromAsana {
+			if it.label == tDeskMove.In(h.m.lang) {
 				t.Fatalf("~ with references marked offers the move: %+v", h.m.picker.items)
 			}
 		}
@@ -215,7 +215,7 @@ func TestLinkAttackTildeOnOpenedSubtaskHasNoMove(t *testing.T) {
 		t.Fatalf("~ opened nothing: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana {
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("~ on an opened subtask offers the move: %+v", h.m.picker.items)
 		}
 	}
@@ -239,7 +239,7 @@ func TestLinkAttackDetailOfReferenceHasNoAsanaMoveOrDelete(t *testing.T) {
 		h.key(k...)
 		if h.m.picker != nil {
 			for _, it := range h.m.picker.items {
-				if it.value == deskMoveFromAsana {
+				if it.label == tDeskMove.In(h.m.lang) {
 					t.Fatalf("%v: the move is offered", k)
 				}
 			}
@@ -350,7 +350,7 @@ func TestLinkAttackMissingReference(t *testing.T) {
 		t.Fatalf("~: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana || it.value == deskCopyOnly || it.value == deskLinkTo {
+		if it.label == tDeskMove.In(h.m.lang) || it.label == tDeskCopyOnly.In(h.m.lang) || it.label == tLinkMenu.F(h.m.lang, markLocal) {
 			t.Errorf("~ on a missing reference offers %q", it.label)
 		}
 	}
@@ -378,7 +378,7 @@ func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 		t.Fatalf("~: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana {
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("online ~ on a reference offers the move: %+v", h.m.picker.items)
 		}
 	}
@@ -391,7 +391,7 @@ func TestLinkAttackTildeOnlineNeverOffersMove(t *testing.T) {
 		t.Fatalf("~ on a subtask: %q", h.m.status)
 	}
 	for _, it := range h.m.picker.items {
-		if it.value == deskMoveFromAsana {
+		if it.label == tDeskMove.In(h.m.lang) {
 			t.Fatalf("online ~ on an opened subtask offers the move: %+v", h.m.picker.items)
 		}
 	}

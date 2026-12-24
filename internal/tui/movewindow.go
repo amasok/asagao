@@ -85,7 +85,7 @@ func (m *Model) moveRows() []windowRow {
 
 	desk := !w.bulk && first.Place.IsDesk()
 	github := windowRow{key: "g", label: tWinSendGitHub.In(l)}
-	switch dests := m.githubDestinations(); {
+	switch dests := m.githubDestinations(deskChoice{task: first}); {
 	case w.bulk:
 		send.why, github.why = tOneByOne.In(l), tOneByOne.In(l)
 	case !desk:
@@ -204,13 +204,14 @@ func (m *Model) showLocalProjects(msg localProjectsMsg) {
 		m.status = tWriteError.F(l, errText(l, msg.err))
 		return
 	}
-	c := deskChoice{kind: deskChoiceMoveProject, linkTasks: msg.tasks, linkProjects: msg.projects}
-	p := &picker{kind: pickDesk, desk: &c, title: tWinToProject.In(l)}
+	c := deskChoice{linkTasks: msg.tasks}
+	p := &picker{title: tWinToProject.In(l)}
 	for _, pr := range msg.projects {
 		if pr.Sent || pr.Archived {
 			continue
 		}
-		it := pickerItem{label: markLocal + " " + one(pr.Name), value: pr.GID, localMark: markLocal}
+		it := pickerItem{label: markLocal + " " + one(pr.Name), localMark: markLocal,
+			act: func(m *Model) tea.Cmd { return m.localProjectChosen(c, pr) }}
 		if len(msg.tasks) == 1 && slices.ContainsFunc(msg.tasks[0].Memberships, func(ms readmodel.MembershipView) bool { return ms.ProjectGID == pr.GID }) {
 			it.hint, p.cursor = tCurrent.In(l), len(p.items)
 		}
@@ -223,21 +224,16 @@ func (m *Model) showLocalProjects(msg localProjectsMsg) {
 	m.picker = p
 }
 
-// localProjectChosen goes on to the section when the project has several.
-func (m *Model) localProjectChosen(c deskChoice, item pickerItem) tea.Cmd {
-	i := slices.IndexFunc(c.linkProjects, func(p readmodel.ProjectView) bool { return p.GID == item.value })
-	if i < 0 {
-		return nil
-	}
-	pr := c.linkProjects[i]
+// localProjectChosen goes on to the section when local project pr has several.
+func (m *Model) localProjectChosen(c deskChoice, pr readmodel.ProjectView) tea.Cmd {
 	c.local, c.localName = pr.GID, one(pr.Name)
 	if len(pr.Sections) < 2 {
 		return m.moveToLocalProject(c, "", "")
 	}
-	c.kind = deskChoiceMoveSection
-	p := &picker{kind: pickDesk, desk: &c, title: tLinkPickSection.F(m.lang, c.localName)}
+	p := &picker{title: tLinkPickSection.F(m.lang, c.localName)}
 	for _, s := range pr.Sections {
-		p.items = append(p.items, pickerItem{label: one(s.Name), value: s.GID})
+		name := one(s.Name)
+		p.items = append(p.items, pickerItem{label: name, act: func(m *Model) tea.Cmd { return m.moveToLocalProject(c, s.GID, name) }})
 	}
 	m.picker = p
 	return nil

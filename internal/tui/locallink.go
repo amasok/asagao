@@ -63,15 +63,6 @@ var (
 	tDeskSendLinksNo    = i18n.New("参照も入れる: いいえ (切り替える)", "Put the references in too: no (switch)")
 )
 
-// deskLinkTo and deskUnlinkHere are the values of ~'s items that list an Asana task in a
-// local project and take it off the one open; deskToggleLinks switches whether a local
-// project sent puts its references in the new Asana project.
-const (
-	deskLinkTo      = "link"
-	deskUnlinkHere  = "unlink"
-	deskToggleLinks = "toggle-links"
-)
-
 type (
 	// linkProjectsMsg: the local projects to list linkTasks in, and those the one task is
 	// listed in already (project → section).
@@ -237,9 +228,9 @@ func (m *Model) onOpenedSubtask() bool {
 // confirmUnlink asks before taking Asana task t off local project project (named name).
 func (m *Model) confirmUnlink(t readmodel.TaskSummary, project, name string) {
 	l := m.lang
-	c := deskChoice{kind: deskChoiceUnlink, task: t, local: project, localName: name}
-	m.picker = newConfirm(l, pickDesk, tUnlinkAsk.F(l, truncateRunes(t.Name, 30)), []string{tUnlinkBody.In(l)}, pickerItem{label: tUnlinkYes.In(l), value: deskYes})
-	m.picker.desk = &c
+	c := deskChoice{task: t, local: project, localName: name}
+	m.picker = newConfirm(l, tUnlinkAsk.F(l, truncateRunes(t.Name, 30)), []string{tUnlinkBody.In(l)}, pickerItem{label: tUnlinkYes.In(l),
+		act: func(m *Model) tea.Cmd { return m.unlink(c) }})
 }
 
 // unlink takes c's task off c's local project.
@@ -255,20 +246,28 @@ func (m *Model) unlink(c deskChoice) tea.Cmd {
 
 // --- ~ : listing in a local project ---
 
-// linkItems are the items ~'s confirmation adds for an Asana task (design.md 5 章): list it
+// linkItems are the items ~'s confirmation adds for c's Asana task (design.md 5 章): list it
 // (and the marked ones) in a local project, and, for a reference of the project open, take
 // it off.
-func (m *Model) linkItems(listedHere bool) []pickerItem {
+func (m *Model) linkItems(c deskChoice, listedHere bool) []pickerItem {
 	l := m.lang
 	label := tLinkMenu.F(l, markLocal)
 	if n := len(m.linkCandidates(nil)); n > 0 {
 		label = tLinkMenuMarked.N(l, n, markLocal, n)
 	}
-	items := []pickerItem{{label: label, value: deskLinkTo}}
+	items := []pickerItem{{label: label, act: func(m *Model) tea.Cmd { return m.startLink(c.task) }}}
 	if listedHere {
-		items = append(items, pickerItem{label: tLinkMenuUnlink.F(l, markLink), value: deskUnlinkHere})
+		items = append(items, unlinkItem(l, c))
 	}
 	return items
+}
+
+// unlinkItem asks to take c's task off c's local project.
+func unlinkItem(l i18n.Lang, c deskChoice) pickerItem {
+	return pickerItem{label: tLinkMenuUnlink.F(l, markLink), act: func(m *Model) tea.Cmd {
+		m.confirmUnlink(c.task, c.local, c.localName)
+		return nil
+	}}
 }
 
 // linkCandidates are the marked Asana tasks that can be listed (not local, not GitHub's,
@@ -320,15 +319,18 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 // last; ✓ on those the task is listed in.
 func (m *Model) showLinkProjects(msg linkProjectsMsg) {
 	l := m.lang
-	c := deskChoice{kind: deskChoiceLinkProject, linkTasks: msg.tasks, linkProjects: msg.projects, linkedIn: msg.listed}
-	p := &picker{kind: pickDesk, desk: &c, title: tLinkPickProject.In(l)}
+	c := deskChoice{linkTasks: msg.tasks}
+	p := &picker{title: tLinkPickProject.In(l)}
 	var archived []pickerItem
 	for _, pr := range msg.projects {
 		if pr.Sent {
 			continue
 		}
-		item := pickerItem{label: markLocal + " " + oneline.String(pr.Name), value: pr.GID}
-		if _, ok := msg.listed[pr.GID]; ok {
+		at, listed := msg.listed[pr.GID]
+		item := pickerItem{label: markLocal + " " + oneline.String(pr.Name), act: func(m *Model) tea.Cmd {
+			return m.linkProjectChosen(c, pr, at, listed)
+		}}
+		if listed {
 			item.label, item.hint = "✓ "+item.label, tLinkHintListed.In(l)
 		}
 		if pr.Archived {
@@ -348,18 +350,9 @@ func (m *Model) showLinkProjects(msg linkProjectsMsg) {
 	m.picker = p
 }
 
-// linkProjectChosen goes on from the local project chosen: its section when it has more
-// than one, then the listing.
-func (m *Model) linkProjectChosen(c deskChoice, item pickerItem) tea.Cmd {
-	var pr *readmodel.ProjectView
-	for i := range c.linkProjects {
-		if c.linkProjects[i].GID == item.value {
-			pr = &c.linkProjects[i]
-		}
-	}
-	if pr == nil {
-		return nil
-	}
+// linkProjectChosen goes on from local project pr chosen: its section when it has more than
+// one (the task may be listed in one of them, at), then the listing.
+func (m *Model) linkProjectChosen(c deskChoice, pr readmodel.ProjectView, at string, listed bool) tea.Cmd {
 	c.local, c.localName = pr.GID, oneline.String(pr.Name)
 	if len(pr.Sections) < 2 {
 		section, name := "", ""
@@ -369,11 +362,10 @@ func (m *Model) linkProjectChosen(c deskChoice, item pickerItem) tea.Cmd {
 		return m.link(c, section, name)
 	}
 	l := m.lang
-	c.kind = deskChoiceLinkSection
-	p := &picker{kind: pickDesk, desk: &c, title: tLinkPickSection.F(l, c.localName)}
-	at, listed := c.linkedIn[pr.GID]
+	p := &picker{title: tLinkPickSection.F(l, c.localName)}
 	for i, s := range pr.Sections {
-		it := pickerItem{label: oneline.String(s.Name), value: s.GID}
+		name := oneline.String(s.Name)
+		it := pickerItem{label: name, act: func(m *Model) tea.Cmd { return m.link(c, s.GID, name) }}
 		if listed && s.GID == at {
 			it.hint, p.cursor = tCurrent.In(l), i
 		}

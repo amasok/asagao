@@ -23,9 +23,8 @@ type place struct {
 	zoom, searching      bool
 	overlay              overlayKind
 	act, step            int
-	picker               pickerKind
-	remade               string  // what it is of, when it may be made again in its place
-	chooser              *picker // else the chooser itself, when its kind says nothing (pickActs)
+	remade               string  // what the chooser is of, when it may be made again in its place
+	chooser              *picker // else the chooser itself
 	picking              bool
 	prompt               promptKind
 	bulkAsk, askWin, out bool
@@ -45,8 +44,8 @@ func (m *Model) here() place {
 		p.act, p.step = m.act.seq, m.act.step
 	}
 	if k := m.picker; k != nil {
-		p.picking, p.picker, p.remade = true, k.kind, k.remade
-		if k.kind == pickActs && k.remade == "" {
+		p.picking, p.remade = true, k.remade
+		if k.remade == "" {
 			p.chooser = k
 		}
 	}

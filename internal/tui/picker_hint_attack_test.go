@@ -12,7 +12,7 @@ import (
 func TestAttackPickerHintNarrow(t *testing.T) {
 	for _, w := range []int{12, 20, 30, 40, 60} {
 		h := newHarness(t, w, 20)
-		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDest}, title: "どこに上げますか？",
+		h.m.picker = &picker{title: "どこに上げますか？",
 			items: []pickerItem{
 				{label: "★ マイタスク", hint: "自分に割り当てて"},
 				{label: "新居", hint: "とても長いヒントとても長いヒントとても長いヒント"},
@@ -29,7 +29,7 @@ func TestAttackPickerHintNarrow(t *testing.T) {
 	}
 	// two hinted rows: the one not selected keeps its dim hint
 	h := newHarness(t, 100, 30)
-	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDest}, title: "どこに上げますか？",
+	h.m.picker = &picker{title: "どこに上げますか？",
 		items: []pickerItem{{label: "あ", hint: "ヒントA"}, {label: "い", hint: "ヒントB"}}}
 	got := h.m.render()
 	if !strings.HasPrefix(sgrOf(got, "ヒントB"), sgrOf(h.m.st.dim.Render("x"), "x")) {

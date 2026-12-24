@@ -182,7 +182,7 @@ func (m *Model) setParent(t readmodel.TaskSummary, parent, parentName string) te
 
 // askDeleteTask asks before deleting t in Asana; body says more above the answers.
 func (m *Model) askDeleteTask(t readmodel.TaskSummary, plan readmodel.DeletePlan, body []string) {
-	m.picker = newConfirm(m.lang, pickActs, m.deleteQuestion(t, plan), body,
+	m.picker = newConfirm(m.lang, m.deleteQuestion(t, plan), body,
 		pickerItem{label: tPickDelete.In(m.lang), act: func(m *Model) tea.Cmd { return m.deleteTask(t.GID) }})
 }
 

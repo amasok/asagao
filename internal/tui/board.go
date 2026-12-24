@@ -480,21 +480,9 @@ func joinColumns(panes []string) []string {
 
 // --- picker (tag filter / move destination) ---
 
-// pickerKind tells the choosers apart whose choice handlePickerKey runs by a switch. They
-// are being moved to pickActs (Issue #386): a new chooser needs no kind.
-type pickerKind int
-
-const (
-	pickActs         pickerKind = iota // each item has what choosing it does (pickerItem.act)
-	pickAskTo                          // whom a question goes to (askwatch.go)
-	pickDesk                           // sending to Asana, copying to the desk, deleting there (desksend.go)
-	pickAnchor                         // deleting or moving what hangs on an Asana task (anchor.go)
-	pickApprovalLane                   // the approvals' filter by lane (approvallane.go, Issue #303)
-)
-
 type pickerItem struct {
 	label, value, hint string
-	// act is what choosing the item does (pickActs), the chooser closed already unless it
+	// act is what choosing the item does, the chooser closed already unless it
 	// stays open (picker.keepOpen); nil: nothing (やめる). It keeps what the chooser was
 	// opened for, the task or a gid, and looks up in m what may have changed since.
 	act func(m *Model) tea.Cmd
@@ -535,14 +523,14 @@ func nextChoosable(items []pickerItem, i, dir int) int {
 }
 
 type picker struct {
-	kind   pickerKind
 	title  string
 	items  []pickerItem
 	cursor int
 	// confirm: a question answered やめる or by doing it (newConfirm), not a choice of a value
 	confirm bool
-	// remade says what a chooser of pickActs is of, when it is made again in its own place
-	// (its entries read again): the new one is the same chooser to the user (sameChooser)
+	// remade says what a chooser is of, when it is made again in its own place (its entries
+	// read again): the new one is the same chooser to the user (sameChooser). The keys and the
+	// drawing that are of one chooser only look for it by this too (askToChooser, laneChooser).
 	remade string
 	// keepOpen: it stays open when an item is chosen, to choose more; space chooses too. An
 	// act that is done with it closes it itself.
@@ -561,10 +549,11 @@ type picker struct {
 	// body: lines that explain a confirmation, wrapped to the pane's width under the title
 	// (the title stays a short question: a pane's title is one line, cut to fit)
 	body []string
-	// desk: what a confirmation about local-only data is for (desksend.go)
-	desk *deskChoice
-	// anchor: what a chooser about what hangs on an Asana task is for (anchor.go)
-	anchor *anchorChoice
+	// edit is what e does in the confirmation of a send: edit it first (desksend.go).
+	// editSaid: the footer offers e, which does nothing (the send of a comment, anchor.go: it
+	// did so before the choosers had acts, and is kept as it was)
+	edit     func(m *Model) tea.Cmd
+	editSaid bool
 	// cards: what the cards of a project show is chosen in it (cardfields.go; nil: another
 	// chooser); drag: the shown item dragged there with the mouse; area: where renderPicker
 	// drew the item rows on the screen, for the mouse
@@ -592,7 +581,7 @@ type picker struct {
 
 // sameChooser reports whether p is the chooser what (remade), as it is now or made again.
 func (p *picker) sameChooser(what string) bool {
-	return p != nil && p.kind == pickActs && p.remade == what
+	return p != nil && p.remade == what
 }
 
 type tagsLoadedMsg struct {
@@ -674,10 +663,10 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch key := msg.String(); key {
-	case "e": // the confirmation of a send: edit it first (desksend.go)
-		if p.editable() && p.desk != nil {
+	case "e":
+		if p.edit != nil {
 			m.picker = nil
-			return m, m.editThenSend(*p.desk)
+			return m, p.edit(m)
 		}
 	case "/":
 		p.search.typing = true
@@ -724,24 +713,8 @@ func (m *Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			m.picker = nil
 		}
-		if p.kind == pickActs {
-			if item.act == nil {
-				return m, nil
-			}
+		if item.act != nil {
 			return m, item.act(m)
-		}
-		if p.kind == pickAskTo {
-			m.askToChosen(item)
-			return m, nil
-		}
-		if cmd, ok := m.handleLanePicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleDeskPicker(p, item); ok {
-			return m, cmd
-		}
-		if cmd, ok := m.handleAnchorPicker(p, item); ok {
-			return m, cmd
 		}
 	}
 	return m, nil

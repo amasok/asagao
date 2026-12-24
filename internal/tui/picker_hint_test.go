@@ -29,7 +29,7 @@ func sgrOf(line, text string) string {
 func TestPickerHintKeepsSelection(t *testing.T) {
 	const hint = "自分に割り当てて"
 	h := newHarness(t, 100, 30)
-	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDest}, title: "どこに上げますか？",
+	h.m.picker = &picker{title: "どこに上げますか？",
 		items: []pickerItem{{label: "★ マイタスク", hint: hint}, {label: "新居の片付けと引っ越しの準備のプロジェクト"}}}
 	line := func() string {
 		for _, l := range strings.Split(h.m.render(), "\n") {
