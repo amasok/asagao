@@ -276,7 +276,7 @@ func (msg projectEditedMsg) handle(m *Model) tea.Cmd {
 
 func (msg teamChoiceMsg) handle(m *Model) tea.Cmd {
 	if msg.err != nil {
-		m.status = errText(m.lang, msg.err)
+		m.sayLeft(tTeamChoice.F(m.lang, one(msg.name)) + ": " + errText(m.lang, msg.err)) // (the name typed is only there)
 		return nil
 	}
 	if !m.teamsMayOpen() {
