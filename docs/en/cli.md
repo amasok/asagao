@@ -438,6 +438,7 @@ Without `--json`, the result is one line on stderr ("asagao (prj-a, pid 48213) e
 - When it returns 0, the TUI's process has ended, and `asagao --lane <lane>` can be started for the same lane at once.
 - `not_answering` is "it could not be checked", not a promise that it stays. A TUI that stopped just as it had decided to end may end once it goes on.
 - TUIs that are `off`, and those that run but do not answer, count among "more than one", so that the one left is not chosen by guess.
+- When no TUI answers with `--to`'s own pid and there is one that runs but does not answer, it may be that one: the result is `not_answering` (even when one TUI has that parent).
 - A place handed by `asagao open` to a TUI that is ending is lost, even when the answer is `queued`.
 - `ASAGAO_LANE` is not read. It does not count among the 10 `open`s in a minute.
 

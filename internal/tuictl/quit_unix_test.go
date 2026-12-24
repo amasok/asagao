@@ -70,8 +70,10 @@ func TestStatusAndQuitOverTheSocket(t *testing.T) {
 	}
 	// not counted as opens, however many
 	for range MaxOpensPerMinute + 5 {
+		taken(l)
 		raw(t, l.Path(), quitLine(time.Second))
 	}
+	taken(l)
 	r := Running{Path: l.Path(), Info: testInfo("")}
 	if k := Send(r, openReq()); k != KindOpened {
 		t.Errorf("open after the quits: %s", k)
@@ -174,6 +176,7 @@ func TestQuitAndOpenAtOnce(t *testing.T) {
 		for len(l.conns) > 0 { // (an answer's slot is free a moment later)
 			time.Sleep(time.Millisecond)
 		}
+		taken(l)
 		l.mu.Lock()
 		l.opens = nil // (not the limit of opens)
 		l.mu.Unlock()
@@ -387,6 +390,34 @@ func TestListQuitSilent(t *testing.T) {
 	fake(t, filepath.Join(dir, pidSockName(os.Getpid())), Answer{Info: &bad})
 	if _, silent, _ = ListQuit(dir, testStore); len(silent) != 2 {
 		t.Errorf("silent %v", silent)
+	}
+	// a lane whose TUI runs (its lock is held)
+	lock, _, err := TryLockName(dir, "prj")
+	if err != nil || lock == nil {
+		t.Fatal("lock", err)
+	}
+	defer lock.Release()
+	if _, silent, _ = ListQuit(dir, testStore); len(silent) != 3 || !slices.Contains(silent, silentLane) {
+		t.Errorf("with a lane: silent %v", silent)
+	}
+}
+
+// A socket left behind whose pid is someone else's process since is not a TUI of the user's.
+func TestListQuitAnothersPID(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may signal every process")
+	}
+	dir := shortDir(t)
+	mkDeadSock(t, filepath.Join(dir, "1.sock"))
+	if _, silent, err := ListQuit(dir, testStore); err != nil || len(silent) != 0 {
+		t.Errorf("silent %v %v", silent, err)
+	}
+}
+
+// taken waits until the request handed last has left its place for the next.
+func taken(l *Listener) {
+	for len(l.quitting) > 0 {
+		time.Sleep(time.Millisecond)
 	}
 }
 

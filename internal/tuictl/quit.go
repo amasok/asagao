@@ -146,11 +146,16 @@ func (q *QuitAsk) Answer(reason string) {
 // giveUp ends the wait: Claim is false from now on. false when it was claimed already.
 func (q *QuitAsk) giveUp() bool { return q.state.CompareAndSwap(askWaiting, askGivenUp) }
 
+// silentLane stands, among the pids of the TUIs that do not answer, for one with a lane: its
+// socket's name does not tell its pid.
+const silentLane = -1
+
 // ChooseQuit picks the TUI to ask to end (design.md 2.1) from those ListQuit read: list
-// answered; silent are the pids of those without a lane that run, or may, but did not (0:
-// not known). to is --to's pid (0 for none).
+// answered; silent are the pids of those that run, or may, but did not (0: not known;
+// silentLane). to is --to's pid (0 for none).
 //
-//   - to: as Choose (the TUI's pid, or its parent's).
+//   - to: the TUI with that pid; else, as Choose, the one whose parent has it, but only when
+//     no TUI is silent: that one's parent, or pid, may be to as well (ReasonNotAnswering).
 //   - otherwise the only TUI without a lane. Unlike an open it is never guessed by folder or
 //     by the last input: ending the wrong one cannot be undone. With more than one, counting
 //     those that take nothing from outside and the silent ones, none is (ReasonAmbiguous).
@@ -170,6 +175,9 @@ func ChooseQuit(list []Running, silent []int, to int) (r Running, out QuitOutcom
 		if slices.Contains(silent, to) {
 			return notAnswering(to)
 		}
+		if len(silent) > 0 && !slices.ContainsFunc(list, func(x Running) bool { return x.Info.PID == to }) {
+			return kept(ReasonNotAnswering, nil)
+		}
 		switch r, _, kind := Choose(list, "", to); kind {
 		case "":
 			return r, QuitOutcome{}
@@ -178,6 +186,7 @@ func ChooseQuit(list []Running, silent []int, to int) (r Running, out QuitOutcom
 		}
 		return Running{}, QuitOutcome{State: StateNotRunning}
 	}
+	silent = slices.DeleteFunc(slices.Clone(silent), func(pid int) bool { return pid == silentLane })
 	var unnamed []Running
 	for _, x := range list {
 		if x.Info.Name == "" {

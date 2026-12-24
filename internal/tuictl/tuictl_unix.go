@@ -159,8 +159,10 @@ func holderOf(dir, name string) int {
 // lockHeld reports whether a TUI holds the lock of name: a shared lock is tried and let go
 // at once. A lock file that cannot be opened (other than missing) counts as held: no second
 // TUI is started over it.
-func lockHeld(dir, name string) bool {
-	f, err := openLockFile(filepath.Join(dir, nameLockName(name)), os.O_RDONLY)
+func lockHeld(dir, name string) bool { return lockFileHeld(filepath.Join(dir, nameLockName(name))) }
+
+func lockFileHeld(path string) bool {
+	f, err := openLockFile(path, os.O_RDONLY)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false
 	}
@@ -727,9 +729,9 @@ func List(dir, store string) ([]Running, error) {
 	return out, err
 }
 
-// survey is List without MaxLive, and silent: the pids of the sockets without a lane whose
-// process runs but did not answer as a TUI, or was not asked in time (0: there are more
-// sockets than MaxRead). A TUI of another store is not one of them.
+// survey is List without MaxLive, and silent: the pids of the sockets whose process runs but
+// did not answer as a TUI, or was not asked in time (silentLane for one with a lane; 0: there
+// are more sockets than MaxRead). A TUI that answered as of another store is not one of them.
 func survey(dir, store string) (out []Running, silent []int, err error) {
 	if err := checkDir(dir); err != nil {
 		return nil, nil, err
@@ -754,7 +756,7 @@ func survey(dir, store string) (out []Running, silent []int, err error) {
 		case <-ctx.Done():
 		}
 		if ctx.Err() != nil { // (not asked: it may run)
-			if pid := silentPID(dir, base); pid > 0 {
+			if pid := silentPID(dir, base); pid != 0 {
 				mu.Lock()
 				silent = append(silent, pid)
 				mu.Unlock()
@@ -768,7 +770,7 @@ func survey(dir, store string) (out []Running, silent []int, err error) {
 			defer mu.Unlock()
 			if ok {
 				out = append(out, r)
-			} else if pid > 0 {
+			} else if pid != 0 {
 				silent = append(silent, pid)
 			}
 		})
@@ -778,11 +780,21 @@ func survey(dir, store string) (out []Running, silent []int, err error) {
 	return out, silent, nil
 }
 
-// silentPID is the pid of the socket base in dir when it is of a TUI without a lane whose
-// process runs (0 otherwise).
+// silentPID is the pid of the socket base in dir when its process runs and is the user's (a
+// socket left behind may have the pid of someone else's since); silentLane when it is of a
+// lane whose lock is held; 0 otherwise.
 func silentPID(dir, base string) int {
 	pid, key, ok := sockFile(base)
-	if !ok || key != "" || !alive(pid) || !ownSocket(filepath.Join(dir, base)) {
+	if !ok || !ownSocket(filepath.Join(dir, base)) {
+		return 0
+	}
+	if key != "" {
+		if lockFileHeld(filepath.Join(dir, "n-"+key+".lock")) {
+			return silentLane
+		}
+		return 0
+	}
+	if unix.Kill(pid, 0) != nil {
 		return 0
 	}
 	return pid

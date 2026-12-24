@@ -178,8 +178,7 @@ func ListStatus(dir, store string) ([]Listed, error) {
 }
 
 // ListQuit reads the TUIs for ChooseQuit: all that answer as TUIs of store (List keeps
-// MaxLive), and silent, the pids of the sockets without a lane whose process runs but does
-// not answer as a TUI (0: there are more sockets than MaxRead).
+// MaxLive), and silent, the pids of those that run but do not answer as a TUI (survey).
 func ListQuit(dir, store string) (list []Running, silent []int, err error) {
 	return survey(dir, store)
 }

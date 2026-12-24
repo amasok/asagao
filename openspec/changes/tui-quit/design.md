@@ -61,7 +61,7 @@ Issue の 5 つに `unsupported`・`ambiguous` を足す。`not_answering` に�
 ### 2.1 相手の決め方
 
 - `--lane`: そのレーンのソケットだけに頼む (`open --lane` と同じ。無ければ 3 で、ほかの TUI には触らない)。答えのレーンやデータが違えば `not_running`。
-- `--to <pid>`: TUI の pid か、親 (ペインのシェル) の pid。`open --to` と同じ `Choose` を使う。`remote_open = false` は `off`。親で当たるものが 2 つ以上なら `not_running` (今の `open` と同じ)。
+- `--to <pid>`: TUI の pid か、親 (ペインのシェル) の pid。`open --to` と同じ `Choose` を使う。`remote_open = false` は `off`。親で当たるものが 2 つ以上なら `not_running` (今の `open` と同じ)。その pid の TUI が答えず、動いているのに答えない TUI (レーン付きはロックで分かる) があれば、親で 1 つ当たっていても選ばず `not_answering`。
 - どちらも無い: **レーンの無い TUI がちょうど 1 つのときだけ**それ。0 なら `not_running`、2 つ以上なら `kept`・`ambiguous` (文は「`--lane` か `--to` で決めてください」)。`open` のようにフォルダや最後の操作では選ばない。開く先を間違えても見て分かるが、閉じる相手の間違いは戻せないため。切ってある TUI と、答えないが pid のプロセスが生きている `<pid>.sock` も数に入れる (残り 1 つを勝手に選ばない)。答えないもの 1 つだけなら `not_answering`。レーンを付けた TUI は選ばない (`open` と同じ)。
 - `ASAGAO_LANE` は読まない (承認待ちの目印で、TUI を選ぶ値ではない)。
 
