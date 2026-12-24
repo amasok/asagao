@@ -126,7 +126,7 @@ func withoutURL(err error) error {
 	}
 	// A URL that cannot be read, the first or a redirect's, is quoted in the cause too.
 	msg := ue.Err.Error()
-	if ue.Op == "parse" || strings.ContainsAny(msg, "?%") || strings.Contains(msg, "://") || strings.Contains(msg, "Location") {
+	if ue.Op == "parse" || strings.Contains(msg, "?") || strings.Contains(msg, "://") || strings.Contains(msg, "parse Location") {
 		return fmt.Errorf("%s: invalid URL", host)
 	}
 	return fmt.Errorf("%s: %w", host, ue.Err)

@@ -82,6 +82,9 @@ func withoutEnv(path string, src any) ([]string, error) {
 	}
 	var whole func(e ast.Expr) bool
 	whole = func(e ast.Expr) bool {
+		if id, ok := e.(*ast.Ident); ok && id.Name == "nil" { // (exec then hands on its own)
+			return true
+		}
 		c, ok := e.(*ast.CallExpr)
 		if !ok {
 			return false
@@ -89,7 +92,12 @@ func withoutEnv(path string, src any) ([]string, error) {
 		if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "append" && len(c.Args) > 0 {
 			return whole(c.Args[0])
 		}
-		return is(c.Fun, "os", "Environ")
+		s, ok := c.Fun.(*ast.SelectorExpr) // os.Environ, or the command's own cmd.Environ
+		if !ok || s.Sel.Name != "Environ" {
+			return false
+		}
+		x, ok := s.X.(*ast.Ident)
+		return !ok || x.Name != "childenv"
 	}
 	var out []string
 	check := func(name string, n ast.Node) {
@@ -146,6 +154,8 @@ func TestWithoutEnvFindsIt(t *testing.T) {
 		{"func f() { c := &exec.Cmd{Path: \"a\"}; c.Run() }", []string{"f"}},
 		{"func f() { c := exec.Command(\"a\"); c.Env = os.Environ() }", []string{"f"}},
 		{"func f() { c := exec.Command(\"a\"); c.Env = append(os.Environ(), \"A=1\") }", []string{"f"}},
+		{"func f() { c := exec.Command(\"a\"); c.Env = nil }", []string{"f"}},
+		{"func f() { c := exec.Command(\"a\"); c.Env = append(c.Environ(), \"A=1\") }", []string{"f"}},
 		{"func f() { c := exec.Command(\"a\"); c.Env = env(); exec.Command(\"b\").Run() }", []string{"f"}},
 		{"func f() { c := exec.Command(\"a\"); c.Env = childenv.Environ() }", nil},
 		{"func f() { c := exec.Command(\"a\"); c.Env = drop(os.Environ()) }", nil},
