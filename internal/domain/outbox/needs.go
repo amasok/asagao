@@ -217,6 +217,25 @@ func madeBy(e *Op) string {
 	return ""
 }
 
+// MadeOnlyBy is the gid, not of a thing sent yet, of what only sending op makes ("" nothing,
+// or it is there already): the changes that name it cannot be kept without op (Issue #422).
+// Not a tag made offline, which the next change that adds it makes.
+func MadeOnlyBy(op Op) string {
+	switch op.Kind {
+	case KindAddTag:
+		return ""
+	case KindGitHubCreateDraft, KindGitHubCreateIssue, KindGitHubAddToProject:
+		if gid.IsGitHubNew(op.TaskGID) {
+			return op.TaskGID
+		}
+		return ""
+	}
+	if made := madeBy(&op); gid.IsLocal(made) {
+		return made
+	}
+	return ""
+}
+
 // namedBy are the gids x names: its tasks, its payload's gids and custom field values.
 func namedBy(x *Op) map[string]bool {
 	out := map[string]bool{}

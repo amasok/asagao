@@ -47,7 +47,7 @@ func (r ApprovalRecord) Checked() approval.Record {
 }
 
 // ApprovalOutside is what is not of an approval but would go with some of its entries (a
-// task they create, Issue #294 design-batch.md 3 章): an entry of the outbox (Kind
+// task or a section they make, …, Issue #294 design-batch.md 3 章): an entry of the outbox (Kind
 // "entry": another approval's, ApprovalID and Seq, or the user's, ApprovalID ""), or a
 // local subtask (Kind "local_task") of a task the approval creates. Name is the cached
 // name of its task ("" when there is none).
@@ -193,10 +193,10 @@ type ExcludeRequest struct {
 }
 
 // ExcludeRange is what taking entries Seqs of an approval out takes with them: Grouped are
-// the entries of the same groups (Groups, their names), Dependent those that name a task
-// one of them creates (and so on, the groups of those too), each once and in order; All
-// their union with Seqs. Outside is what is not the approval's but would go too (then it
-// is not taken out); MaybeSent the entries among them that may have reached Asana (then it
+// the entries of the same groups (Groups, their names), Dependent those that name what
+// one of them makes (and so on, the groups of those too), each once and in order; All
+// their union with Seqs. Outside is what is not the approval's but would go or change too
+// (then nothing is taken out); MaybeSent the entries among them that may have reached Asana (then it
 // is not either); Rest how many entries the approval keeps.
 type ExcludeRange struct {
 	Seqs, Grouped, Dependent, All []int

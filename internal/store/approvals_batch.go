@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/gid"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -200,31 +201,44 @@ func abandonApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time
 	return nil, mustMoveApprovalTx(ctx, tx, id, approval.EventAbandon, approvalCols{building: new(approval.BuildDone), finishedAt: new(formatTime(now))})
 }
 
-// entryClosureTx gathers, from the entries seqs of approval id (all of them when nil),
-// what goes with them (Issue #294, design-edit.md 3.2): every entry of the outbox that
-// names a task they create (a create_task's local: gid, as its task or in its payload:
-// a parent, a position, a dependency, …) and every local subtask of one, and again for
-// the tasks those create. inside are the entries of the approval gathered (those given
-// among them); outside what is not the approval's (another approval's or the user's
-// entries, local subtasks it does not create), each once.
+// entryClosureTx is what goes with the entries seqs of approval id (closureTx) when they
+// are undone: outside leaves out what stays changed.
 func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (inside []Op, outside []readmodel.ApprovalOutside, err error) {
+	inside, outside, _, err = closureTx(ctx, tx, id, seqs)
+	return inside, outside, err
+}
+
+// closureTx gathers, from the entries seqs of approval id (all of them when nil),
+// what goes with them (Issue #294, design-edit.md 3.2; Issue #422): every entry of the
+// outbox that names what they make (outbox.MadeOnlyBy: a task, a section, an option, …, as
+// its task or in its payload: a parent, a position, a dependency, …) and every local
+// subtask of a task they make, and again for what those make. inside are the entries of
+// the approval gathered (those given among them); outside what is not the approval's
+// (another approval's or the user's entries, local subtasks it does not create), each
+// once; altered the entries not the approval's that would stay, without what they name
+// (altersOnly).
+func closureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (inside []Op, outside, altered []readmodel.ApprovalOutside, err error) {
 	all, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	slices.SortStableFunc(all, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
 	inIDs := map[int64]bool{}
 	var queue []string
 	seen := map[string]bool{}
+	made := map[string]bool{} // in queue, but not a task
 	take := func(op Op) {
 		if inIDs[op.ID] {
 			return
 		}
 		inIDs[op.ID] = true
 		inside = append(inside, op)
-		if op.Kind == OpCreateTask && gid.IsLocal(op.TaskGID) && !seen[op.TaskGID] {
-			seen[op.TaskGID] = true
-			queue = append(queue, op.TaskGID)
+		if op.State == outbox.StateSent { // (not undone: it is there)
+			return
+		}
+		if g := outbox.MadeOnlyBy(op); g != "" && !seen[g] {
+			seen[g], made[g] = true, op.Kind != OpCreateTask && op.Kind != OpDuplicateTask
+			queue = append(queue, g)
 		}
 	}
 	for _, op := range all {
@@ -247,7 +261,7 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 		// (quoted: a gid is never a part of another)
 		refs, err := opsWhere(ctx, tx, nil, "task_gid = ? OR instr(payload, ?) > 0", g, `"`+g+`"`)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, r := range refs {
 			if r.ApprovalID == id {
@@ -256,30 +270,40 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 			}
 			name, err := targetName(ctx, tx, r)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
-			addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: r.TaskGID, Name: name,
-				Op: string(r.Kind), ApprovalID: r.ApprovalID, Seq: r.ApprovalSeq})
+			o := readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: r.TaskGID, Name: name,
+				Op: string(r.Kind), ApprovalID: r.ApprovalID, Seq: r.ApprovalSeq}
+			if made[g] && altersOnly(r, g) {
+				if !slices.Contains(altered, o) {
+					altered = append(altered, o)
+				}
+				continue
+			}
+			addOut(o)
 			if r.Kind == OpCreateTask && gid.IsLocal(r.TaskGID) && !seen[r.TaskGID] {
 				seen[r.TaskGID] = true
 				queue = append(queue, r.TaskGID)
 			}
 		}
+		if made[g] {
+			continue
+		}
 		// its local subtasks: the approval's when one of its entries creates them
 		subs, err := queryStrings(ctx, tx, "SELECT gid FROM tasks WHERE parent_gid = ? AND gid LIKE 'local:%' ORDER BY gid", g)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, sub := range subs {
 			var n int
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE approval_id = ? AND kind = ? AND task_gid = ?",
-				id, string(OpCreateTask), sub).Scan(&n); err != nil {
-				return nil, nil, err
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE approval_id = ? AND kind IN (?, ?) AND task_gid = ?",
+				id, string(OpCreateTask), string(OpDuplicateTask), sub).Scan(&n); err != nil {
+				return nil, nil, nil, err
 			}
 			if n == 0 {
 				var name sql.NullString
 				if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", sub), &name); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideLocalTask, GID: sub, Name: name.String})
 			}
@@ -289,5 +313,20 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 			}
 		}
 	}
-	return inside, outside, nil
+	altered = slices.DeleteFunc(altered, func(o readmodel.ApprovalOutside) bool { return slices.Contains(outside, o) })
+	return inside, outside, altered, nil
+}
+
+// altersOnly reports whether entry op, which names g (a section or an option), stays when
+// what makes g is undone, sent without g: a task or a section made, a task added to a
+// project (forgetLocalSection), a value with other options (undoCreateEnumOption).
+func altersOnly(op Op, g string) bool {
+	switch op.Kind {
+	case OpCreateTask, OpAddProject, OpCreateSection:
+		return true
+	case OpSetCustomField:
+		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
+		return !nothingWithout(p.Value, op.Base["value"], g)
+	}
+	return false
 }

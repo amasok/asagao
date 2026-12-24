@@ -509,8 +509,8 @@ func (s *Store) ApprovalExcludeRange(ctx context.Context, id string, seqs []int)
 }
 
 // excludeRangeTx gathers what taking entries seqs of approval a (id) out takes with them
-// (design-edit.md 3.2): the entries that name a task one of them creates, and the local
-// subtasks of those (entryClosureTx), and the entries of the same groups (Edits.Groups),
+// (design-edit.md 3.2): the entries that name what one of them makes, and the local
+// subtasks of those (closureTx), and the entries of the same groups (Edits.Groups),
 // again for what that adds, until nothing more is added. inside are the entries gathered.
 func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval, seqs []int) (readmodel.ExcludeRange, []Op, error) {
 	rng := readmodel.ExcludeRange{Seqs: sortedSeqs(seqs)}
@@ -527,11 +527,12 @@ func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval
 	why := map[int]string{} // what added it: "group" or "dep"
 	var inside []Op
 	for {
-		in, outside, err := entryClosureTx(ctx, tx, id, slices.Sorted(maps.Keys(cur)))
+		in, outside, altered, err := closureTx(ctx, tx, id, slices.Sorted(maps.Keys(cur)))
 		if err != nil {
 			return rng, nil, err
 		}
-		inside, rng.Outside = in, outside
+		// (what would stay changed is not the approval's to change either)
+		inside, rng.Outside = in, append(outside, altered...)
 		grew := false
 		for _, op := range in {
 			if !cur[op.ApprovalSeq] {

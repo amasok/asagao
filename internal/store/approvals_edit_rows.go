@@ -1,12 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -22,7 +24,9 @@ import (
 // transaction, from a human entry point, while the approval holds what was shown.
 
 var (
-	tRestoreKind    = i18n.New("[%d] (%s) は戻せません", "[%d] (%s) cannot be put back")
+	tRestoreKind  = i18n.New("[%d] (%s) は戻せません", "[%d] (%s) cannot be put back")
+	tRestoreMaker = i18n.New("[%d] は、外した [%d] が作るものを指しています。先に [%d] を戻してください",
+		"[%d] names what [%d], taken out, makes; put [%d] back first")
 	tRestoreSeqUsed = i18n.New("[%d] の番号はほかの変更が使っているので戻せません", "[%d] cannot be put back: another change has its number")
 	tRowNeeds       = i18n.New("%s には %s が要ります", "%s needs %s")
 )
@@ -243,12 +247,16 @@ func rowBaseTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 }
 
 // restorable are the kinds of entry a person puts back once taken out (those a task's
-// cache shows again as they were queued).
-var restorable = []Kind{OpCreateTask, OpUpdateTask, OpAddComment, OpAddTag, OpRemoveTag, OpAddFollower, OpRemoveFollower,
-	OpAddProject, OpRemoveProject, OpAddDependency, OpRemoveDependency, OpSetCustomField, OpSetParent, OpMoveTask}
+// cache shows again as they were queued, and the sections and options those name, Issue #422).
+var restorable = append([]Kind{OpCreateTask, OpUpdateTask, OpAddComment, OpAddTag, OpRemoveTag, OpAddFollower, OpRemoveFollower,
+	OpAddProject, OpRemoveProject, OpAddDependency, OpRemoveDependency, OpSetCustomField, OpSetParent, OpMoveTask}, restoredFirst...)
+
+// restoredFirst are those shown before the others put back with them: what they make is
+// named by others, queued earlier too (a move changed to a section made after it).
+var restoredFirst = []Kind{OpCreateSection, OpInsertSection, OpCreateEnumOption}
 
 // RestoreApprovalEntries puts back the entries of approval r.ID taken out at step r.Step
-// (all of them: their groups and the entries naming a task one of them creates went with
+// (all of them: their groups and the entries naming what one of them makes went with
 // them), as a person of a human entry point (editorOf), in one transaction: only when it
 // may be changed and holds what was shown (changed, else), each of a kind the cache shows
 // again (restorable), and none changes what an unsent entry queued after it changes
@@ -287,9 +295,17 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 		if len(a.ops)+len(back) > approval.MaxEntries {
 			return approval.ErrTooMany
 		}
-		slices.SortStableFunc(back, func(x, y approval.ExcludedEntry) int { return x.Seq - y.Seq })
+		later := func(x approval.ExcludedEntry) int {
+			if slices.Contains(restoredFirst, Kind(x.Kind)) {
+				return 0
+			}
+			return 1
+		}
+		slices.SortStableFunc(back, func(x, y approval.ExcludedEntry) int {
+			return cmp.Or(later(x)-later(y), x.Seq-y.Seq)
+		})
 		var seqs []int
-		var tasks []string
+		var tasks, projects []string // projects: of the sections put back
 		for _, x := range back {
 			op := Op{ID: x.OutboxID, Kind: Kind(x.Kind), TaskGID: x.Target, Payload: x.Payload, Base: x.Base, Place: x.Place,
 				State: outbox.StateAwaitingApproval, ApprovalID: r.ID, ApprovalSeq: x.Seq, CreatedAt: x.CreatedAt}
@@ -298,6 +314,11 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 			}
 			if slices.ContainsFunc(a.ops, func(o Op) bool { return o.ApprovalSeq == x.Seq }) { // (a number used again: never put two)
 				return i18n.Errorf(tRestoreSeqUsed, x.Seq)
+			}
+			if m, ok, err := makerLeftOut(op, keep); err != nil {
+				return err
+			} else if ok {
+				return i18n.Errorf(tRestoreMaker, x.Seq, m, m)
 			}
 			if err := laterStackedTx(ctx, tx, r.ID, op.TaskGID, op.ID, editKeys(op)); err != nil {
 				return err
@@ -320,6 +341,9 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 				a.edits.Entries[strconv.Itoa(x.Seq)] = x.Edit
 			}
 			seqs = append(seqs, x.Seq)
+			if p := sectionOpProject(op); p != "" && !slices.Contains(projects, p) {
+				projects = append(projects, p)
+			}
 			if !slices.Contains(tasks, op.TaskGID) {
 				tasks = append(tasks, op.TaskGID)
 			}
@@ -332,10 +356,32 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 		if _, err := tx.ExecContext(ctx, "UPDATE approvals SET op_count = op_count + ? WHERE id = ?", len(seqs), r.ID); err != nil {
 			return err
 		}
+		for _, p := range projects { // (those queued later move sections over them)
+			if err := reapplySectionOps(ctx, tx, p); err != nil {
+				return err
+			}
+		}
+		slices.Sort(seqs)
 		a.edits.Excluded = keep
 		return finishEditTx(ctx, tx, r.ID, by, r.At, &a.edits, approval.EditStep{Seqs: seqs})
 	})
 	return changed, err
+}
+
+// makerLeftOut is the number of the entry of left (taken out, not put back now) that makes
+// what op names, as closureTx finds it: op cannot be there without it.
+func makerLeftOut(op Op, left []approval.ExcludedEntry) (seq int, ok bool, err error) {
+	payload, err := json.Marshal(nonNil(op.Payload))
+	if err != nil {
+		return 0, false, err
+	}
+	for _, x := range left {
+		g := outbox.MadeOnlyBy(Op{Kind: Kind(x.Kind), TaskGID: x.Target, Payload: x.Payload})
+		if g != "" && (op.TaskGID == g || strings.Contains(string(payload), `"`+g+`"`)) {
+			return x.Seq, true, nil
+		}
+	}
+	return 0, false, nil
 }
 
 // restoreEntryTx writes entry op back to the outbox (under its ID when no other entry took

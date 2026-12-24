@@ -24,7 +24,7 @@ func init() {
 		keys:    noKeys,
 		check:   checkNameEntry,
 		refresh: refreshMade(renameLocalOptionTx),
-		apply:   notPutBack,
+		apply:   putOptionTx,
 	}, OpCreateEnumOption)
 }
 
@@ -380,6 +380,41 @@ func scanIDsQuery(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]int
 	return scanIDs(rows)
 }
 
+// withoutOption is value v (stored form) without the option gid (nil: it was all of it).
+func withoutOption(v any, gid string) any {
+	v = mapOption(v, func(g string) string {
+		if g == gid {
+			return ""
+		}
+		return g
+	})
+	if v == "" {
+		return nil
+	}
+	return v
+}
+
+// nothingWithout reports whether a change of a field from base to v has nothing to send
+// without the option gid: v is just that option, or is back to Asana's value.
+func nothingWithout(v, base any, gid string) bool {
+	left := normalizeCFValue(withoutOption(normalizeCFValue(v), gid))
+	return left == nil || sameValue(normalizeCFValue(withoutOption(normalizeCFValue(base), gid)), left)
+}
+
+// putOptionTx shows again the option create_enum_option entry op makes, as it was queued:
+// the last of its field's options, when they are known.
+func putOptionTx(ctx context.Context, tx *sql.Tx, op Op) error {
+	field := outbox.FieldStr(op, "field")
+	d, err := getFieldDef(ctx, tx, field)
+	if errors.Is(err, ErrNotFound) || err == nil && !d.OptionsKnown {
+		return nil
+	}
+	if err != nil || slices.ContainsFunc(d.Options, func(o EnumOptionView) bool { return o.GID == op.TaskGID }) {
+		return err
+	}
+	return writeFieldOptions(ctx, tx, field, append(d.Options, EnumOptionView{GID: op.TaskGID, Name: outbox.FieldStr(op, "name"), Enabled: true}))
+}
+
 // undoCreateEnumOption drops an option created offline whose creation is discarded: it
 // goes from the field's options, and from every value that uses it (the changes that only
 // set it are dropped with it; a task created offline is created without it).
@@ -398,18 +433,7 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		}
 		d.Options = opts
 	}
-	drop := func(v any) any {
-		v = mapOption(v, func(g string) string {
-			if g == local {
-				return ""
-			}
-			return g
-		})
-		if v == "" {
-			return nil
-		}
-		return v
-	}
+	drop := func(v any) any { return withoutOption(v, local) }
 	ids, err := rewriteFieldValues(ctx, tx, local, drop)
 	if err != nil {
 		return err
@@ -421,9 +445,8 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		if err != nil {
 			return err
 		}
-		// Nothing left (it set just that option), or back to Asana's value: nothing to send.
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](*o)
-		if v := normalizeCFValue(p.Value); v == nil || sameValue(normalizeCFValue(o.Base["value"]), v) {
+		if nothingWithout(p.Value, o.Base["value"], local) {
 			if err := applyCustomFieldOp(ctx, tx, *o, true); err != nil {
 				return err
 			}
