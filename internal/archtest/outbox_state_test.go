@@ -45,8 +45,27 @@ var stateNameExceptions = []stateNameException{
 	{"links_send.go", "sendCheckedTx", 1, "item_links: a send looked for"},
 }
 
-// stateNameFree are the files that make the conditions (and the moves, from the next stage).
+// stateNameFree are the files that make the conditions, and the moves.
 var stateNameFree = []string{"outbox_states.go", "outbox_move.go"}
+
+// The state of an entry is changed in one place, moveOpTx of outbox_move.go, by the table of
+// domain/outbox (Next, Issue #387): no other file of internal/store sets the column in an
+// UPDATE of the outbox, to a name or a parameter. Not seen: a SET put together from two
+// literals (UPDATE outbox in one, state = in the next).
+const outboxMoveFile = "outbox_move.go"
+
+// stateWriteExceptions are the writes not moved to the table yet (tasks.md 2b): the list is
+// to be empty then.
+var stateWriteExceptions = []stateNameException{
+	{"approvals_send.go", "ApproveApproval", 1, "2b.3"},
+	{"approvals_send.go", "stopApprovalTx", 1, "2b.3"},
+	{"gh_push.go", "BeginGitHubSend", 1, "2b.1"},
+	{"gh_push.go", "MarkGitHubOpConflict", 1, "2b.1"},
+	{"gh_push.go", "MarkGitHubOpFailed", 1, "2b.1"},
+	{"gh_push.go", "MarkGitHubOpVerify", 1, "2b.1"},
+	{"gh_push.go", "ReleaseGitHubOp", 1, "2b.1"},
+	{"gh_send.go", "BeginGitHubCreate", 1, "2b.1"},
+}
 
 // stateCompare is a comparison of a state column with one of the names, or with a name put
 // in the text by the code around it ("state = '" + …, "state = '%s'").
@@ -60,21 +79,75 @@ var stateCompare = func() *regexp.Regexp {
 }()
 
 var (
-	stateSetEnd  = regexp.MustCompile(`(?i)(?:\bSET\s+|,\s*)$`)
-	stateClauses = regexp.MustCompile(`(?i)\b(?:SET|WHERE|SELECT)\b`)
+	stateSet = regexp.MustCompile(`(?i)\bSET\s`)
+	// stateAssign is an assignment to the state column at the start of one of a SET's.
+	stateAssign = regexp.MustCompile("(?is)^\\s*(?:[\"`\\[]?state[\"`\\]]?\\s*=|\\([^()]*\\bstate\\b[^()]*\\)\\s*=)")
+	stateSetEnd = regexp.MustCompile(`(?i)^(?:WHERE|FROM|RETURNING)\b`)
+	// outboxUpdate is what comes before the SET of an UPDATE of the outbox.
+	outboxUpdate = regexp.MustCompile("(?is)\\bUPDATE\\s+(?:OR\\s+\\w+\\s+)?(?:main\\s*\\.\\s*)?[\"`\\[]?outbox[\"`\\]]?\\s+(?:AS\\s+\\w+\\s+|\\w+\\s+)?$")
+	stateWord    = regexp.MustCompile(`(?i)\bstate\b`)
 )
+
+// setAssignments are the starts of the assignments of the SET whose list starts at from:
+// up to its WHERE, not the commas within parentheses or quotes.
+func setAssignments(sql string, from int) []int {
+	out, depth := []int{from}, 0
+	for i := from; i < len(sql); i++ {
+		switch c := sql[i]; {
+		case c == '\'':
+			for i++; i < len(sql) && sql[i] != '\''; i++ {
+			}
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth--; depth < 0 { // the end of what the SET is in
+				return out
+			}
+		case depth > 0:
+		case c == ';':
+			return out
+		case c == ',':
+			out = append(out, i+1)
+		case strings.ContainsRune(" \t\n)'", rune(sql[i-1])) && stateSetEnd.MatchString(sql[i:]):
+			return out
+		}
+	}
+	return out
+}
+
+// stateAssignments are where one SQL text sets a state column, outbox only those of an
+// UPDATE of the outbox.
+func stateAssignments(sql string, outbox bool) (at []int) {
+	for _, m := range stateSet.FindAllStringIndex(sql, -1) {
+		if outbox && !outboxUpdate.MatchString(sql[:m[0]]) {
+			continue
+		}
+		for _, a := range setAssignments(sql, m[1]) {
+			if s := stateAssign.FindString(sql[a:]); s != "" {
+				at = append(at, a+stateWord.FindStringIndex(s)[0])
+			}
+		}
+	}
+	return at
+}
+
+// stateWrites are the assignments to the outbox's state column in one SQL text.
+func stateWrites(sql string) []string {
+	var out []string
+	for _, at := range stateAssignments(sql, true) {
+		out = append(out, strings.TrimSpace(sql[at:min(len(sql), at+20)]))
+	}
+	return out
+}
 
 // stateComparisons are the comparisons in one SQL text.
 func stateComparisons(sql string) []string {
+	set := stateAssignments(sql, false)
 	var out []string
 	for _, m := range stateCompare.FindAllStringIndex(sql, -1) {
-		before := sql[:m[0]]
-		if stateSetEnd.MatchString(before) { // an assignment, in the list of a SET
-			if c := stateClauses.FindAllString(before, -1); len(c) > 0 && strings.EqualFold(c[len(c)-1], "SET") {
-				continue
-			}
+		if !slices.Contains(set, m[0]) {
+			out = append(out, sql[m[0]:m[1]])
 		}
-		out = append(out, sql[m[0]:m[1]])
 	}
 	return out
 }
@@ -84,9 +157,9 @@ type stateNameUse struct {
 	line             int
 }
 
-// stateNameUses are the comparisons in the string literals of f, with the function or the
-// variable each is in.
-func stateNameUses(fset *token.FileSet, file string, f *ast.File) []stateNameUse {
+// stateNameUses are what find finds (stateComparisons, stateWrites) in the string literals of
+// f, with the function or the variable each is in.
+func stateNameUses(fset *token.FileSet, file string, f *ast.File, find func(sql string) []string) []stateNameUse {
 	var out []stateNameUse
 	in := func(n ast.Node, decl string) {
 		ast.Inspect(n, func(n ast.Node) bool {
@@ -98,7 +171,7 @@ func stateNameUses(fset *token.FileSet, file string, f *ast.File) []stateNameUse
 			if err != nil {
 				return true
 			}
-			for _, c := range stateComparisons(text) {
+			for _, c := range find(text) {
 				out = append(out, stateNameUse{file, decl, c, fset.Position(lit.Pos()).Line})
 			}
 			return true
@@ -135,7 +208,7 @@ func stateNameProblems(found []stateNameUse, exceptions []stateNameException) []
 			out = append(out, fmt.Sprintf("%s %s: an exception without a reason", e.file, e.decl))
 		}
 		if n := len(uses[k]); n != e.n {
-			out = append(out, fmt.Sprintf("%s %s: %d comparisons, the exception is of %d", e.file, e.decl, n, e.n))
+			out = append(out, fmt.Sprintf("%s %s: %d found, the exception is of %d", e.file, e.decl, n, e.n))
 		}
 		delete(uses, k)
 	}
@@ -152,11 +225,53 @@ func TestOutboxStatesAreComparedBySets(t *testing.T) {
 	var found []stateNameUse
 	for name, f := range files {
 		if !slices.Contains(stateNameFree, name) {
-			found = append(found, stateNameUses(fset, name, f)...)
+			found = append(found, stateNameUses(fset, name, f, stateComparisons)...)
 		}
 	}
 	report(t, stateNameProblems(found, stateNameExceptions),
 		"a state of the outbox written in SQL (use stateSQL with a set of domain/outbox):")
+}
+
+func TestOutboxStateIsSetInOnePlace(t *testing.T) {
+	fset, files := storeFiles(t)
+	if files[outboxMoveFile] == nil {
+		t.Fatalf("no %s", outboxMoveFile)
+	}
+	var found []stateNameUse
+	for name, f := range files {
+		if name != outboxMoveFile {
+			found = append(found, stateNameUses(fset, name, f, stateWrites)...)
+		}
+	}
+	report(t, stateNameProblems(found, stateWriteExceptions),
+		"the state of an outbox entry set outside moveOpTx (use an event of domain/outbox):")
+}
+
+func TestStateWrites(t *testing.T) {
+	for sql, want := range map[string]int{
+		"UPDATE outbox SET state = 'pending' WHERE id = ?":                                1,
+		"UPDATE outbox SET verify = 1,\n\t\tstate = ?, last_error = '' WHERE id = ?":      1,
+		"update  outbox\nset state='sent'":                                                1,
+		"UPDATE OR IGNORE outbox AS o SET \"state\" = ?":                                  1,
+		"UPDATE outbox SET (verify, state) = (1, 'pending')":                              1,
+		"UPDATE outbox SET base = (SELECT a, b FROM x WHERE y = 1), state = 'pending'":    1,
+		"UPDATE outbox SET last_error = 'a, state = (', state = ?":                        1,
+		"UPDATE outbox SET verify = 1; UPDATE outbox SET state = ?":                       1,
+		"UPDATE outbox SET state = ":                                                      1, // … + name
+		"UPDATE outbox SET verify = 0 WHERE id = ? AND state = ?":                         0,
+		"UPDATE outbox SET verify = 0 WHERE id IN (1, 2) AND approval_id = '', state = 1": 0,
+		"UPDATE outbox SET verify = CASE WHEN state = 'sending' THEN 1 ELSE 0 END":        0,
+		"UPDATE outbox SET base = 'x, state = 1'":                                         0,
+		"UPDATE outbox SET brief_state = 1, x = state = 'sent'":                           0,
+		"UPDATE approvals SET state = ?":                                                  0,
+		"UPDATE outbox_old SET state = ?":                                                 0,
+		"INSERT INTO outbox(state) VALUES(?)":                                             0,
+		"SELECT state = 'sent' FROM outbox":                                               0,
+	} {
+		if got := stateWrites(sql); len(got) != want {
+			t.Errorf("%q: %q, want %d", sql, got, want)
+		}
+	}
 }
 
 func TestStateComparisons(t *testing.T) {
@@ -174,6 +289,8 @@ func TestStateComparisons(t *testing.T) {
 		"UPDATE outbox SET verify = CASE WHEN state = 'sending' THEN 1 ELSE 0 END":   1,
 		"UPDATE outbox SET verify = 1, state = 'pending', last_error = ?":            0,
 		"UPDATE outbox SET verify = 1 WHERE id = (SELECT max(id), state = 'pending'": 1,
+		"UPDATE outbox SET base = (SELECT a FROM x WHERE y = 1), state = 'pending'":  0,
+		"UPDATE approvals SET base = ?, state = 'held' WHERE state = 'sending'":      1, // the condition
 		"state = '":                   1, // … + name
 		"state = '%s'":                1,
 		"state IN (?, ?)":             0,
@@ -202,7 +319,10 @@ func (s *Store) read() {
 	s.q("UPDATE outbox SET state = 'pending' WHERE id = ?")
 }
 `)
-	found := stateNameUses(fset, "x.go", f)
+	if got := stateNameUses(fset, "x.go", f, stateWrites); len(got) != 1 || got[0].decl != "read" {
+		t.Errorf("writes: %+v", got)
+	}
+	found := stateNameUses(fset, "x.go", f, stateComparisons)
 	if got := stateNameProblems(found, nil); len(got) != 4 {
 		t.Errorf("found %q", got)
 	}

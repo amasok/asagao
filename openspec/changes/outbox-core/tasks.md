@@ -20,12 +20,12 @@
 
 ## 2a. 移り変わりの表と Asana の行 (design-state.md 2 章)
 
-- [ ] 2a.1 `domain/outbox/moves.go` (新規): `Event`・`Next` と、全部のマスのテスト
-- [ ] 2a.2 `store/outbox_move.go` (新規): `opCols`・`moveOpTx`
-- [ ] 2a.3 `store/outbox_send.go`: `BeginSend`・`ReleaseNotSent`・`ReleaseOp`・`MarkOpVerify`・`ClearVerify`・`recoverInterrupted`・`CompleteCreate`。`store/outbox.go`: `MarkOpConflict`・`MarkOpFailed`・`retryOpTx`・`keepLocalTx`。`store/approvals_send.go`: `finishSentTx`
-- [ ] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate`、`store/gh_send.go` `GitHubCreateMade` が使う (`GitHubCreateMade` も 2a で直す。残すと、Issue ができたことを記録できない)。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
-- [ ] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
-- [ ] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
+- [x] 2a.1 `domain/outbox/moves.go` (新規): `Event`・`Next` と、全部のマスのテスト
+- [x] 2a.2 `store/outbox_move.go` (新規): `opCols`・`moveOpTx`
+- [x] 2a.3 `store/outbox_send.go`: `BeginSend`・`ReleaseNotSent`・`ReleaseOp`・`MarkOpVerify`・`ClearVerify`・`recoverInterrupted`・`CompleteCreate`。`store/outbox.go`: `MarkOpConflict`・`MarkOpFailed`・`retryOpTx`・`keepLocalTx`。`store/approvals_send.go`: `finishSentTx`
+- [x] 2a.4 `store/outbox.go` の `saveOp` が表を通る形に。`saveOpAs` を足し、`customtypes_write.go` `withdrawType`・`task_dates.go` `WithdrawStartOn`・`create_fields_withdraw.go` `WithdrawCreateFields`・`CompleteCreate`、`store/gh_send.go` `GitHubCreateMade` が使う (`GitHubCreateMade` も 2a で直す。残すと、Issue ができたことを記録できない)。競合を元の値に戻す編集 (`outbox.Fold`) が今と同じになることをテストで見る
+- [x] 2a.5 `ClearVerify` が消せたかを返す (`sync/ports.go` の `PushStore`)。`sync/push.go` の `pushEntry` は、消せなければ送らない
+- [x] 2a.6 `archtest`: `UPDATE outbox` の `state =` を止め、2b で直すファイルを許可リストに
 - [ ] 2a.7 design-state.md 2.4 の確かめ (仮のコミット) の結果を PR に書く
 
 ## 2b. GitHub の行と承認 (design-state.md 2 章)
