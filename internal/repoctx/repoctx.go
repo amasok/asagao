@@ -13,12 +13,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -118,28 +119,21 @@ func realPath(path string) string {
 // Load reads the .asana.json at path.
 func Load(path string) (*Context, error) {
 	fail := func(err error) (*Context, error) { return nil, i18n.Errorf(tAtPath, path, err) }
-	fi, err := os.Stat(path)
-	if err != nil {
-		return fail(err)
-	}
-	if !fi.Mode().IsRegular() { // a FIFO would block the read
+	// The file opened is the one checked: another may be put in its place at any moment.
+	b, _, err := privfile.ReadLimited(path, privfile.FollowLink, maxSize, func(fi fs.FileInfo) error {
+		// Someone else's file (in a shared folder such as /tmp) must not choose the project.
+		if !ownedByMe(fi) {
+			return i18n.Errorf(tNotMine)
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, privfile.ErrNotRegular): // (a FIFO would block the read)
 		return fail(i18n.Errorf(tNotRegular))
-	}
-	// Someone else's file (in a shared folder such as /tmp) must not choose the project.
-	if !ownedByMe(fi) {
-		return fail(i18n.Errorf(tNotMine))
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return fail(err)
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxSize+1))
-	if err != nil {
-		return fail(err)
-	}
-	if len(b) > maxSize {
+	case errors.Is(err, privfile.ErrTooLarge):
 		return fail(i18n.Errorf(tTooLarge, maxSize>>10))
+	case err != nil:
+		return fail(err)
 	}
 	c, err := Parse(b)
 	if err != nil {
