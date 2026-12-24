@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -138,33 +139,35 @@ func TestQuitAskClaim(t *testing.T) {
 
 // A request with more than one caller: it may be claimed while one of them waits.
 func TestQuitAskJoin(t *testing.T) {
-	in := func(d time.Duration) time.Time { return time.Now().Add(d) }
-	q := newQuitAsk(in(20 * time.Millisecond))
-	if !q.join(in(time.Minute)) || !q.join(in(30*time.Millisecond)) {
-		t.Fatal("not joined")
-	}
-	q.giveUp()
-	time.Sleep(40 * time.Millisecond)
-	if !q.giveUp() || !q.Claim() {
-		t.Error("not claimed while the last caller waits")
-	}
-	if q.join(in(time.Minute)) {
-		t.Error("joined after the claim")
-	}
-	q = newQuitAsk(in(time.Minute))
-	q.join(in(time.Minute))
-	q.giveUp()
-	q.giveUp()
-	if q.join(in(time.Minute)) || q.Claim() {
-		t.Error("joined or claimed after all gave up")
-	}
-	q = newQuitAsk(in(time.Minute))
-	if q.Answer(ReasonBusy); q.join(in(time.Minute)) {
-		t.Error("joined after the answer")
-	}
-	if q = newQuitAsk(in(-time.Millisecond)); q.join(in(time.Minute)) {
-		t.Error("joined past its time")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		in := func(d time.Duration) time.Time { return time.Now().Add(d) }
+		q := newQuitAsk(in(20 * time.Millisecond))
+		if !q.join(in(time.Minute)) || !q.join(in(30*time.Millisecond)) {
+			t.Fatal("not joined")
+		}
+		q.giveUp()
+		time.Sleep(40 * time.Millisecond)
+		if !q.giveUp() || !q.Claim() {
+			t.Error("not claimed while the last caller waits")
+		}
+		if q.join(in(time.Minute)) {
+			t.Error("joined after the claim")
+		}
+		q = newQuitAsk(in(time.Minute))
+		q.join(in(time.Minute))
+		q.giveUp()
+		q.giveUp()
+		if q.join(in(time.Minute)) || q.Claim() {
+			t.Error("joined or claimed after all gave up")
+		}
+		q = newQuitAsk(in(time.Minute))
+		if q.Answer(ReasonBusy); q.join(in(time.Minute)) {
+			t.Error("joined after the answer")
+		}
+		if q = newQuitAsk(in(-time.Millisecond)); q.join(in(time.Minute)) {
+			t.Error("joined past its time")
+		}
+	})
 }
 
 func TestQuitAskClaimAgainstGiveUp(t *testing.T) {

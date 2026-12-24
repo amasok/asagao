@@ -1,3 +1,0 @@
-4 ask_attack_test.go
-6 closing_attack_test.go
-2 closing_test.go

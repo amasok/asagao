@@ -47,6 +47,7 @@ type sleepException struct {
 // sleepExceptions are the waits that stay.
 var sleepExceptions = []sleepException{
 	{"internal/testsupport/poll/poll.go", "Until", 1, "the time between two looks, for what nothing can tell"},
+	{"internal/tuictl/quit_attack_test.go", "drip", 1, "an answer that comes a little at a time must not put off a socket's deadline, which goes by the real clock"},
 }
 
 // sleepsLeft is the folder of the waits not put right yet, one file for each package, so

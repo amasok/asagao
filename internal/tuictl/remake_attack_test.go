@@ -27,7 +27,7 @@ func replaceWith(t *testing.T, p string, make func(tmp string)) {
 
 func TestAttackRemakeLeavesPipeDanglingLinkAndFullFolder(t *testing.T) {
 	setVar(t, &WatchEvery, 20*time.Millisecond)
-	setVar(t, &RemakeEvery, time.Second)
+	setVar(t, &RemakeEvery, time.Minute) // (one that tries again does not give up in time)
 	for name, mk := range map[string]func(tmp string){
 		"fifo": func(tmp string) {
 			if err := syscall.Mkfifo(tmp, 0o600); err != nil {
