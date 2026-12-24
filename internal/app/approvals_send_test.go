@@ -173,7 +173,7 @@ func (e *apvEnv) push() readmodel.PushResult {
 	return res
 }
 
-func (e *apvEnv) state() (string, string) {
+func (e *apvEnv) state() (approval.State, string) {
 	e.t.Helper()
 	rec, err := e.st.GetApprovalRecord(context.Background(), apvID)
 	if err != nil {

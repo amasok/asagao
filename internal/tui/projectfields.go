@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -61,7 +60,7 @@ func (m *Model) openProjectFields() tea.Cmd {
 	if project == "" {
 		return nil
 	}
-	return m.loadProjectFields(project)
+	return m.forHere(m.loadProjectFields(project))
 }
 
 func (m *Model) loadProjectFields(project string) tea.Cmd {
@@ -114,9 +113,9 @@ func (m *Model) showProjectFields(msg projectFieldsMsg) {
 func (m *Model) toggleProjectField(p *picker, item pickerItem) tea.Cmd {
 	if item.checked {
 		name := pickerName(item.label)
-		m.picker = &picker{kind: pickRemoveField, project: p.project,
-			title: tFieldRemoveAsk.F(m.lang, name),
-			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tFieldRemove.In(m.lang), value: item.value, hint: name}}}
+		m.picker = newConfirm(m.lang, pickRemoveField, tFieldRemoveAsk.F(m.lang, name), nil,
+			pickerItem{label: tFieldRemove.In(m.lang), value: item.value, hint: name})
+		m.picker.project = p.project
 		return nil
 	}
 	return m.setProjectField(p.project, item.value, pickerName(item.label), true)
@@ -158,7 +157,7 @@ func (m *Model) updateProjectFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case projectFieldsMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.showProjectFields(msg)

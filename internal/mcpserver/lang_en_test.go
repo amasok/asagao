@@ -108,7 +108,7 @@ func TestEnglishGitHubWritesOfAnHour(t *testing.T) {
 func TestEnglishTextsOfMCP(t *testing.T) {
 	for _, tx := range []i18n.Text{tGitHubCommentsHour, tErrGitHubCommentConfirm, tGitHubWritesHour, tGitHubSendsHour, tGitHubFetchesHour, tGitHubOfflineNote, tGitHubAsOf,
 		tGitHubNoDetails, tGitHubBodyMore, tGitHubOldComments, tPullReviewsMore, tPullReviewsArgs, tPullReviewsTask, tLinkCalls,
-		tCannotConnect, tCannotCreate, tCannotChange, tCannotFetch, tCannotDuplicate, tGiveUser, tCopyName, tSectionNameColor,
+		tCannotConnect, tCannotCreate, tCannotChange, tCannotFetch, tCannotDuplicate, tGiveUser, tSectionNameColor,
 		tTimeDurationDate, tResetMenu} {
 		noJapaneseIn(t, tx.In(i18n.Ja), tx.In(i18n.En))
 	}

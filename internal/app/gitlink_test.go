@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/domain/commitref"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -223,6 +225,38 @@ func TestGitComment(t *testing.T) {
 	}
 	if md := GitComment(i18n.Ja, GitCommit{SHA: "abc", Message: "s"}, true); md != "コミット `abc` で完了にしました:\n\n```\ns\n```\n\nasagao-git: abc\n" {
 		t.Errorf("got %q", md)
+	}
+}
+
+// A message over the limit of a comment is cut where the comment fits (Issue #393): it says
+// so outside the code block, and still ends with the marker.
+func TestGitCommentCutsLongMessages(t *testing.T) {
+	for name, unit := range map[string]string{"letters": "あ", "backticks": "`", "emoji": "👨‍👩‍👧", "lines": "行\n"} {
+		c := GitCommit{SHA: gitSHA, Message: "件名\n\n" + strings.Repeat(unit, task.MaxTextLen), Repo: "repo"}
+		for l, said := range map[i18n.Lang]string{i18n.Ja: "ここまでで切りました", i18n.En: "it was cut here"} {
+			md := GitComment(l, c, false)
+			n := utf8.RuneCountInString(md)
+			if n > task.MaxTextLen || n < task.MaxTextLen-40 {
+				t.Errorf("%s: %d characters", name, n)
+			}
+			body, rest, ok := strings.Cut(md, "\n\n"+tGitCut.In(l))
+			if !ok || !strings.Contains(rest, commitref.Marker(gitSHA)) || !strings.Contains(tGitCut.In(l), said) {
+				t.Fatalf("%s: ends with %q", name, md[max(0, len(md)-200):])
+			}
+			fence := body[strings.LastIndex(body, "\n")+1:]
+			if len(fence) < 3 || strings.Trim(fence, "`") != "" {
+				t.Errorf("%s: the code block ends with %.50q", name, fence)
+			}
+			if unit == "👨‍👩‍👧" && !strings.HasSuffix(strings.TrimSuffix(body, "\n"+fence), unit) {
+				t.Errorf("an emoji is cut")
+			}
+		}
+	}
+	// (one that just fits is whole)
+	c := GitCommit{SHA: gitSHA}
+	c.Message = strings.Repeat("あ", task.MaxTextLen-utf8.RuneCountInString(GitComment(i18n.Ja, c, true)))
+	if md := GitComment(i18n.Ja, c, true); strings.Contains(md, "切りました") || utf8.RuneCountInString(md) != task.MaxTextLen {
+		t.Errorf("a message that fits is cut: %d characters", utf8.RuneCountInString(md))
 	}
 }
 

@@ -11,11 +11,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/approval"
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
@@ -176,7 +174,6 @@ var (
 	tBatchSectionAt  = i18n.New("section %s は project %s のセクションではありません", "section %s is not a section of project %s")
 	tBatchSectionNo  = i18n.New("section は project と一緒に渡してください", "section needs project")
 	tBatchAssignee   = i18n.New("assignee は me か人の gid で渡してください", "assignee is me or a person's gid")
-	tBatchNameLong   = i18n.New("%s が長すぎます (%d 文字まで)", "%s is too long (up to %d characters)")
 	tBatchNothing    = i18n.New("変えるものがありません", "nothing to change")
 	tBatchSelf       = i18n.New("タスクを自分の親にはできません", "a task cannot be its own parent")
 	tBatchRefFields  = i18n.New("custom_fields・append_custom_fields は使えません。このまとめで作るタスクには create_task の custom_fields で渡してください", "custom_fields and append_custom_fields cannot be used on a task this batch creates: give the values in its create_task's custom_fields")
@@ -319,6 +316,8 @@ type vfield struct {
 // vtask is what the checks know of a task, as the writes before would leave it.
 type vtask struct {
 	ws, subtype, parent, due, start string
+	// renamed, renoted: a write of the batch gives it a name, a description
+	renamed, renoted bool
 }
 
 // batchCheck reads and checks a batch's writes before any is written.
@@ -363,9 +362,9 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	}
 	d, queue := approval.QueueFrom(ctx)
 	if queue {
-		d.Building, d.Rationale = true, reason
+		d = d.ForBatch(reason)
 		ctx = approval.WithDecision(ctx, d)
-		res.ApprovalID, res.ReasonKept = d.ID, reason != ""
+		res.ApprovalID, res.ReasonKept = d.ID(), reason != ""
 	}
 	made := map[string]string{} // ref → gid
 	inputs := make([][]int, 0, len(steps))
@@ -373,7 +372,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	for i, s := range steps {
 		var before map[int]string
 		if queue {
-			if before, err = b.Store.ApprovalSeqs(ctx, d.ID); err != nil {
+			if before, err = b.Store.ApprovalSeqs(ctx, d.ID()); err != nil {
 				return res, b.refused(ctx, &res, steps, i, d, queue, err)
 			}
 		}
@@ -387,7 +386,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		}
 		wr := BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: g, Seqs: []int{}}
 		if queue {
-			after, err := b.Store.ApprovalSeqs(ctx, d.ID)
+			after, err := b.Store.ApprovalSeqs(ctx, d.ID())
 			if err != nil {
 				return res, b.refused(ctx, &res, steps, i, d, queue, err)
 			}
@@ -410,13 +409,13 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		for i, s := range steps {
 			groups[i] = s.w.Group
 		}
-		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID, inputs, groups...); err != nil {
+		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID(), inputs, groups...); err != nil {
 			if errors.Is(err, approval.ErrBatchLeft) { // left for the user to discard
 				res.Writes = nil
 				return res, err
 			}
 			if b.Key != nil {
-				_ = b.Key.Revoke(d.ID)
+				_ = b.Key.Revoke(d.ID())
 			}
 			res.ApprovalID, res.ReasonKept = "", false
 			return res, err
@@ -444,7 +443,7 @@ func (b *Batch) refused(ctx context.Context, res *BatchResult, steps []batchStep
 		return be
 	}
 	be.end = batchAbandoned
-	outside, aerr := b.Store.AbandonApproval(context.WithoutCancel(ctx), d.ID)
+	outside, aerr := b.Store.AbandonApproval(context.WithoutCancel(ctx), d.ID())
 	switch {
 	case aerr != nil: // left being built: never approved, taken back once stale
 		be.end = batchStuck
@@ -454,7 +453,7 @@ func (b *Batch) refused(ctx context.Context, res *BatchResult, steps []batchStep
 		res.Outside = outside
 	default:
 		if b.Key != nil {
-			_ = b.Key.Revoke(d.ID)
+			_ = b.Key.Revoke(d.ID())
 		}
 		res.ApprovalID, res.ReasonKept = "", false
 	}
@@ -840,14 +839,6 @@ func (c *batchCheck) assignee(v string) error {
 	return nil
 }
 
-// text checks the length of a name or a text.
-func text(arg, v string, maxRunes int) error {
-	if utf8.RuneCountInString(v) > maxRunes {
-		return i18n.Errorf(tBatchNameLong, arg, maxRunes)
-	}
-	return nil
-}
-
 func (c *batchCheck) create(s *checkedStep) error {
 	var a batchCreateArgs
 	if err := decode(s.w.Args, &a); err != nil {
@@ -857,10 +848,7 @@ func (c *batchCheck) create(s *checkedStep) error {
 	if a.Name == "" {
 		return i18n.Errorf(tBatchNeed, "name")
 	}
-	if err := text("name", a.Name, desk.MaxNameLen); err != nil {
-		return err
-	}
-	if err := text("notes", a.Notes, desk.MaxTextLen); err != nil {
+	if err := checkCreateLens(a.Name, a.Notes); err != nil {
 		return err
 	}
 	t := &vtask{}
@@ -957,18 +945,26 @@ func (c *batchCheck) update(s *checkedStep) error {
 	if err != nil {
 		return err
 	}
+	if a.Name != nil && strings.TrimSpace(*a.Name) == "" { // (the lengths: ResolveUpdate, below)
+		return i18n.Errorf(tBatchNeed, "name")
+	}
+	// What a write before changes is no longer what the cache has: a long value that comes
+	// back to it would be refused once the writes before are made.
 	if a.Name != nil {
-		if strings.TrimSpace(*a.Name) == "" {
-			return i18n.Errorf(tBatchNeed, "name")
+		if t.renamed {
+			if err := task.CheckNameLen(*a.Name); err != nil {
+				return err
+			}
 		}
-		if err := text("name", *a.Name, desk.MaxNameLen); err != nil {
-			return err
-		}
+		t.renamed = true
 	}
 	if a.Notes != nil {
-		if err := text("notes", *a.Notes, desk.MaxTextLen); err != nil {
-			return err
+		if t.renoted {
+			if err := task.CheckNotesLen(*a.Notes); err != nil {
+				return err
+			}
 		}
+		t.renoted = true
 	}
 	for _, d := range []struct {
 		arg string
@@ -1173,9 +1169,6 @@ func (c *batchCheck) comment(s *checkedStep) error {
 	}
 	if strings.TrimSpace(a.Text) == "" {
 		return i18n.Errorf(tBatchNeed, "text")
-	}
-	if err := text("text", a.Text, desk.MaxTextLen); err != nil {
-		return err
 	}
 	// (with the footer it ends with, as Comments.Add counts it: nothing is written before)
 	line, err := c.b.Comments.agentFooter()

@@ -24,9 +24,7 @@ const hostileReason = "ok‮\U000E0041 gnirts\n┌ fake frame\n└──\n指紋
 func batchCall(t *testing.T, st *store.Store, id, reason string, f func(ctx context.Context) error) context.Context {
 	t.Helper()
 	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:claude", Tool: "write_batch"})
-	d := approval.Queue(id, "mcp:claude", "write_batch")
-	d.Building, d.Rationale = true, reason
-	ctx = approval.WithDecision(ctx, d)
+	ctx = approval.WithDecision(ctx, approval.Queue(id, "mcp:claude", "write_batch").ForBatch(reason))
 	if err := f(ctx); err != nil {
 		t.Fatal(err)
 	}

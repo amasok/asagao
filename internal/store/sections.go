@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -41,8 +42,11 @@ func (s *Store) RenameSectionLocal(ctx context.Context, sectionGID, name string,
 		if err != nil {
 			return err
 		}
-		if current == name {
+		if current == name { // (one longer in Asana too: it is not refused)
 			return nil
+		}
+		if err := task.CheckNameLen(name); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, sectionGID); err != nil {
 			return err

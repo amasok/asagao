@@ -611,6 +611,8 @@ type picker struct {
 	title  string
 	items  []pickerItem
 	cursor int
+	// confirm: a question answered やめる or by doing it (newConfirm), not a choice of a value
+	confirm bool
 	// for pickSection
 	task    readmodel.TaskSummary
 	project string
@@ -691,10 +693,10 @@ type tagsLoadedMsg struct {
 
 func (m *Model) openTagPicker() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		tags, err := st.Query().ListTags(m.ctx)
 		return tagsLoadedMsg{tags: tags, err: err}
-	}
+	})
 }
 
 // (showTagPicker: narrow.go)

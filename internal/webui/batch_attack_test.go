@@ -20,9 +20,7 @@ const webWhy = "期日を揃えます‮\U000E0041\nFingerprint: 000000000000 
 func (e *webEnv) queueBatch(id, reason string, groups ...string) {
 	e.t.Helper()
 	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:claude", Tool: "write_batch"})
-	d := approval.Queue(id, "mcp:claude", "write_batch")
-	d.Building, d.Rationale = true, reason
-	ctx = approval.WithDecision(ctx, d)
+	ctx = approval.WithDecision(ctx, approval.Queue(id, "mcp:claude", "write_batch").ForBatch(reason))
 	if err := e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, e.clock.Now()); err != nil {
 		e.t.Fatal(err)
 	}

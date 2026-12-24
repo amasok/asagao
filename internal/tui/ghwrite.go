@@ -130,20 +130,20 @@ func (m *Model) githubEditFields(tasks []readmodel.TaskSummary, bulk bool) tea.C
 		}
 	}
 	st, ctx, first := m.deps.App, m.ctx, items[0].GID
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		t, err := st.Query().GitHubItem(ctx, first)
 		if err != nil {
 			return githubFieldsMsg{err: err}
 		}
 		d := &readmodel.TaskDetail{TaskSummary: t}
 		return githubFieldsMsg{items: items, bulk: bulk, skipped: skipped, fields: t.GitHub.Fields, can: githubCanUpdate(d)}
-	}
+	})
 }
 
 // showGitHubFields opens the chooser of the field $ changes.
 func (m *Model) showGitHubFields(msg githubFieldsMsg) {
 	if !msg.can {
-		m.status = app.ErrGitHubReadOnly.Error()
+		m.status = errText(m.lang, app.ErrGitHubReadOnly)
 		return
 	}
 	var fields []readmodel.GitHubFieldValue
@@ -530,14 +530,14 @@ func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case githubFieldsMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showGitHubFields(msg)
 		}
 		return nil, true
 	case githubFieldsQueuedMsg:
 		if msg.err != nil {
-			m.sayErr(tWriteError.F(m.lang, oneline.String(i18n.Message(m.lang, msg.err))), msg.err)
+			m.sayErr(tWriteError.F(m.lang, oneline.String(errText(m.lang, msg.err))), msg.err)
 			return nil, true
 		}
 		m.unmark(msg.items)

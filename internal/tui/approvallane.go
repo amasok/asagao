@@ -31,13 +31,6 @@ type laneFilter struct {
 // shows reports whether it passes the filter.
 func (f laneFilter) shows(it readmodel.ApprovalItem) bool { return !f.on || it.Lane == f.lane }
 
-// listedState reports whether an approval of state is one the list counts: awaiting,
-// sending, held, failed or failed to be built (not those done here, shown for a while).
-func listedState(state string) bool {
-	return slices.Contains([]string{approval.StateAwaiting, approval.StateSending, approval.StateHeld, approval.StateFailed,
-		approval.StateBuildFailed}, state)
-}
-
 // laneWord names the filter's lane: prj-security, or no lane.
 func (m *Model) laneWord(f laneFilter) string {
 	if f.lane == "" {
@@ -89,7 +82,7 @@ func (m *Model) approvalIndexAll(id string) int {
 // the filter.
 func (m *Model) laneCounts() (shown, hidden int) {
 	for _, it := range m.apv.all {
-		if !listedState(it.State) {
+		if !it.State.Listed() {
 			continue
 		}
 		if m.apv.filter.shows(it) {
@@ -135,7 +128,7 @@ func (m *Model) openLanePicker() tea.Cmd {
 	counts := map[string]int{}
 	total, none := 0, 0
 	for _, it := range m.apv.all {
-		if !listedState(it.State) {
+		if !it.State.Listed() {
 			continue
 		}
 		total++

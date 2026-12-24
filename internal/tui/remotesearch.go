@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -82,7 +81,7 @@ func (m *Model) remoteSearchDone(msg remoteSearchMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		m.status = tRemoteFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+		m.status = tRemoteFailed.F(m.lang, errText(m.lang, msg.err))
 		return nil
 	}
 	m.search.remote = remoteFound{query: msg.query, gids: msg.res.GIDs, byName: msg.res.ByName}

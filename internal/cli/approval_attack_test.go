@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/config"
@@ -265,8 +267,8 @@ func TestApprovalAttackCLIOutboxCommandsAreRefused(t *testing.T) {
 			{"outbox", "resolve", "1", "--keep", "remote"}, {"outbox", "discard", "1", "--dry-run"}, {"outbox", "retry", "1", "--dry-run"},
 		} {
 			out, err := a.run(args...)
-			if err == nil {
-				t.Errorf("actor %q: %v was not refused: %q", actor, args, out)
+			if !errors.Is(err, usecase.ErrApprovalRequired) {
+				t.Errorf("actor %q: %v was not refused: %v %q", actor, args, err, out)
 			}
 		}
 		st := a.store()

@@ -221,7 +221,7 @@ func (m *Model) viewsWhy() string {
 	case !m.viewsReady():
 		return tShowProject.In(m.lang)
 	case m.vw.project == m.viewsProject() && m.vw.err != nil: // (nothing is written over it)
-		return tViewsLoadFailed.F(m.lang, one(i18n.Message(m.lang, m.vw.err)))
+		return tViewsLoadFailed.F(m.lang, one(errText(m.lang, m.vw.err)))
 	}
 	return ""
 }
@@ -418,8 +418,8 @@ func (m *Model) handleFrameKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.status = tFrameNew.In(m.lang)
 			return nil
 		}
-		q := &picker{kind: pickDeleteView, title: tViewDeleteAsk.F(m.lang, one(on)), back: m.picker,
-			items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: on}}}
+		q := newConfirm(m.lang, pickDeleteView, tViewDeleteAsk.F(m.lang, one(on)), nil, pickerItem{label: tPickDelete.In(m.lang), value: on})
+		q.back = m.picker
 		m.picker = q
 	case "tab", "esc", "backspace":
 		m.act.show.frame = nil

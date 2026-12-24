@@ -11,7 +11,6 @@ var (
 	tTmplRole          = i18n.New("  役割: %s  (%s)", "  role: %s  (%s)")
 	tTmplPlanTask      = i18n.New("タスクテンプレート「%s」からタスクを作る", "create a task from task template \"%s\"")
 	tTmplPlanProject   = i18n.New("プロジェクトテンプレート「%s」からプロジェクト「%s」を作る", "create project \"%[2]s\" from project template \"%[1]s\"")
-	tTmplCopyName      = i18n.New("%s のコピー", "Copy of %s")
 	tTmplPlanDuplicate = i18n.New("プロジェクトを「%s」として複製", "duplicate the project as \"%s\"")
 	tTmplMadeTask      = i18n.New("タスクを作りました: %s (%s)", "Created the task: %s (%s)")
 	tTmplMadeProject   = i18n.New("プロジェクトを作りました: %s (%s)", "Created the project: %s (%s)")

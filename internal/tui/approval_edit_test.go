@@ -86,7 +86,7 @@ func TestApprovalEditDueInEditor(t *testing.T) {
 		t.Fatalf("payload = %+v", after)
 	}
 	v := h.m.apv.screen
-	if v == nil || v.edit != nil || v.loading {
+	if v == nil || v.edit != nil || v.phase == apvLoading {
 		t.Fatalf("not read again: %+v", v)
 	}
 	if s := h.screen(); !strings.Contains(s, "12/26 (土)") || strings.Count(s, tApvYouChanged.In(h.m.lang)) != 1 {
@@ -204,7 +204,7 @@ func TestApprovalListEditOpensScreen(t *testing.T) {
 	h.openApprovals()
 	h.key("e")
 	v := h.m.apv.screen
-	if v == nil || v.loading || v.id != editApvID || v.table == nil {
+	if v == nil || v.phase == apvLoading || v.id != editApvID || v.table == nil {
 		t.Fatalf("e on the list = %+v", v)
 	}
 }
@@ -224,7 +224,7 @@ func TestApprovalEditRefusesMaybeSent(t *testing.T) {
 		h.tableOn("due_on")
 		h.m.status = ""
 		h.key(k)
-		if h.m.apv.screen != v || v.edit != nil || v.busy || h.m.waiting.ask != nil || h.m.status == "" {
+		if h.m.apv.screen != v || v.edit != nil || v.phase == apvWriting || h.m.waiting.ask != nil || h.m.status == "" {
 			t.Errorf("%s on a maybe sent entry: %+v (%q)", k, v.edit, h.m.status)
 		}
 	}

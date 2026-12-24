@@ -17,16 +17,6 @@ import (
 // MaxBatch is how many writes one batch may give.
 const MaxBatch = 50
 
-// StateAbandoned is an approval whose batch was taken back before it was finished (a
-// write of it was refused, or it was left being built): its entries are gone, its row is
-// kept so that its ID is never made again (design-batch.md 3 章).
-const StateAbandoned = "abandoned"
-
-// StateBuildFailed is how the lists show an approval whose batch could not be taken back
-// by itself (Build = BuildFailed): it cannot be approved, only discarded. It is never the
-// state column.
-const StateBuildFailed = "build_failed"
-
 // The values of the building column of an approval.
 const (
 	BuildDone     = 0 // built (any approval not of a batch)

@@ -1889,7 +1889,7 @@ Candidate: **IKEA**
 ```
 
 - Closing it without a change changes nothing, and no file is left.
-- When it could not be saved (it cannot be read, it is too long, the editor ended with an error and so on), the file you wrote is not removed, and the bottom line says where it is.
+- When it could not be saved (it cannot be read, it is too long, the editor ended with an error and so on), the file you wrote is not removed, and the bottom line says where it is. When the description of a new task is too long, the task is not made either.
 - The description is converted from Markdown to Asana's rich text before sending, so bold, lists, headings and so on are kept in Asana too. Do not remove the image lines (`![画像](asana:…)`, "画像" meaning image, is the same form in either display language).
 - The file's extension is `.md`, so the editor's Markdown plugins (markview.nvim, markdown-preview.nvim and others for Neovim) work as they are.
 - The editor is looked for in this order: `[ui] editor` in `config.toml`, `$VISUAL`, `$EDITOR`, nvim, vi.

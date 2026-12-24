@@ -237,7 +237,7 @@ func TestApprovalTableClosedWhileSaving(t *testing.T) {
 				t.Fatal(err)
 			}
 			save := h.m.onApvEditorDone(apvEditorDoneMsg{id: v.id, seq: row.seq, path: path, text: string(b)})
-			if !v.busy {
+			if v.phase != apvWriting {
 				t.Fatalf("not being saved: %s", h.m.status)
 			}
 			if refused {

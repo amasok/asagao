@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -46,7 +46,7 @@ func (m *Model) openFollowers() tea.Cmd {
 
 func (m *Model) openFollowersFor(task readmodel.TaskSummary) tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		users, err := st.Query().ListUsers(m.ctx)
 		if err != nil {
 			return followersMsg{err: err}
@@ -57,7 +57,7 @@ func (m *Model) openFollowersFor(task readmodel.TaskSummary) tea.Cmd {
 			has[u.GID] = true
 		}
 		return followersMsg{task: task, users: users, has: has, err: err}
-	}
+	})
 }
 
 func (m *Model) showFollowers(msg followersMsg) {
@@ -163,7 +163,7 @@ func (m *Model) startDuplicate() tea.Cmd {
 	}
 	m.openPrompt(promptDuplicate)
 	m.prompt.dupSource = t.GID
-	m.prompt.input.SetValue(tCopyName.F(m.lang, t.Name))
+	m.prompt.input.SetValue(task.CopyName(m.lang, t.Name)) // (in the language of the screen, design 10 章 3)
 	m.prompt.input.CursorEnd()
 	return m.prompt.input.Focus()
 }
@@ -226,11 +226,11 @@ func (m *Model) openAttachmentOf(d *readmodel.TaskDetail, a readmodel.Attachment
 	return func() tea.Msg {
 		path, err := syncer.DownloadAttachment(m.ctx, taskGID, a.GID)
 		if err != nil {
-			return statusMsg(tExtraOpenError.F(l, i18n.Message(l, err)))
+			return statusMsg(tExtraOpenError.F(l, errText(l, err)))
 		}
 		revealed, err := imageview.OpenFiles(path)
 		if err != nil {
-			return statusMsg(tExtraOpenError.F(l, i18n.Message(l, err)))
+			return statusMsg(tExtraOpenError.F(l, errText(l, err)))
 		}
 		if len(revealed) > 0 {
 			return statusMsg(tExtraRevealed.F(l, a.Name))

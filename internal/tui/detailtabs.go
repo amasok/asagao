@@ -302,8 +302,8 @@ func (m *Model) tabVerb(id string) (tea.Cmd, bool) {
 				m.status = tPullChooseFirst.In(l)
 				return nil, true
 			}
-			m.picker = &picker{kind: pickConfirmDel, title: tPullUnlinkAsk.F(l, pullRef(p)), body: []string{tPullUnlinkBody.In(l)},
-				items: []pickerItem{{label: tPickCancel.In(l)}, {label: tFootUnlink.In(l), value: "unlink-pull\x00" + d.GID + "\x00" + p.ID}}}
+			m.picker = newConfirm(l, pickConfirmDel, tPullUnlinkAsk.F(l, pullRef(p)), []string{tPullUnlinkBody.In(l)},
+				pickerItem{label: tFootUnlink.In(l), value: "unlink-pull\x00" + d.GID + "\x00" + p.ID})
 			return nil, true
 		case "open_out":
 			p, ok := m.selectedPull()

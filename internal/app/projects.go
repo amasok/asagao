@@ -167,7 +167,11 @@ func (a asanaProjects) updateProject(ctx context.Context, gid string, u ProjectU
 		}
 	}
 	if u.Notes != nil {
-		changes["html_notes"], changes["notes"] = p.Text.TaskNotes(*u.Notes)
+		html, plain, err := notesToAsana(p.Text, *u.Notes, p.notesNow(ctx, gid))
+		if err != nil {
+			return err
+		}
+		changes["html_notes"], changes["notes"] = html, plain
 	}
 	if len(changes) == 0 {
 		return nil

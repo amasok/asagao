@@ -688,6 +688,9 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 type commentSendAskMsg struct {
 	pv  *app.CommentSendPreview
 	err error
+	// wrote tells of the comment written just before (直してから送る), for a user who left
+	// meanwhile and is not asked (forhere.go).
+	wrote *writeDoneMsg
 }
 
 // startCommentSend reads what sending comment c sends, then asks (showCommentSend). A
@@ -699,10 +702,10 @@ func (m *Model) startCommentSend(c readmodel.DeskCommentRow) tea.Cmd {
 		return nil
 	}
 	d := m.deps.App.Desk(m.deps.Now)
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c.GID, DryRun: true})
 		return commentSendAskMsg{pv: res.Preview, err: err}
-	}
+	})
 }
 
 // commentSendShown is how many lines of the text the confirmation shows.
@@ -733,9 +736,10 @@ func (m *Model) showCommentSend(msg commentSendAskMsg) {
 	} else {
 		body = append(body, lines...)
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv},
-		title: tAnchorSendAsk.In(l), body: body, warn: warnLines(l, pv.WarnWords, nil, nil),
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorSend.In(l), value: anchorSendNow}, {label: tAnchorSendEdited.In(l), value: anchorSendEdit}}}
+	m.picker = newConfirm(l, pickAnchor, tAnchorSendAsk.In(l), body,
+		pickerItem{label: tAnchorSend.In(l), value: anchorSendNow}, pickerItem{label: tAnchorSendEdited.In(l), value: anchorSendEdit})
+	m.picker.anchor = &anchorChoice{op: anchorOpSend, gid: pv.GID, name: pv.TaskName, send: pv}
+	m.picker.warn = warnLines(l, pv.WarnWords, nil, nil)
 }
 
 const (
@@ -910,7 +914,7 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case anchorEditReadyMsg:
 		if msg.err != nil {
-			m.status = tAnchorEditFailed.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tAnchorEditFailed.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		return m.runEditor(msg.path, func(err error) tea.Msg {
@@ -930,12 +934,12 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	text := dropAnchorTemplate(string(data))
@@ -945,15 +949,20 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		m.status = tCancelled.In(m.lang)
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
-		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
-		return m.savedFrom(msg.path, func() tea.Msg {
+		d, g, l, w := m.deps.App.Desk(m.deps.Now), msg.gid, m.lang, m.writingOn(msg.gid)
+		w.comment = true
+		return m.forHere(m.savedFrom(msg.path, func() tea.Msg {
 			c, err := d.AddComment(m.ctx, g, text)
 			if err != nil {
 				return writeDoneMsg{err: err}
 			}
+			wrote := &writeDoneMsg{status: tAnchorCommented.In(l), wrote: w.made(c)}
 			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
-			return commentSendAskMsg{pv: res.Preview, err: err}
-		})
+			if err != nil {
+				wrote.status += tBulkNote.F(l, errText(l, err))
+			}
+			return commentSendAskMsg{pv: res.Preview, err: err, wrote: wrote}
+		}))
 	case msg.comment == "":
 		return m.savedFrom(msg.path, m.putAnchorComment(msg.gid, text))
 	case text == msg.original:
@@ -1013,8 +1022,8 @@ func (m *Model) confirmAnchorDelete() tea.Cmd {
 	if c != nil && c.SendState() == readmodel.CommentSent {
 		body = append(body, tAnchorSentStays.In(l))
 	}
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAsk.In(l), body: body,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickAnchor, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l), value: deskYes})
+	m.picker.anchor = &ch
 	if s != nil { // (a comment's text stays under the question)
 		m.askNamed()
 	}
@@ -1276,10 +1285,10 @@ func (m *Model) confirmDeleteAnchored() tea.Cmd {
 		return nil
 	}
 	st, g := m.deps.App, a.TaskGID
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		data, err := st.Query().Anchored(m.ctx, g, 0)
 		return anchorDeleteAskMsg{gid: g, data: oneLineAnchored(data), err: err}
-	}
+	})
 }
 
 func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
@@ -1300,6 +1309,7 @@ func (m *Model) showAnchorDeleteAll(msg anchorDeleteAskMsg) {
 	}
 	l := m.lang
 	what := tAnchorDeleteWhat.F(l, msg.data.Name, len(ch.subtasks), len(ch.comments))
-	m.picker = &picker{kind: pickAnchor, anchor: &ch, title: tAnchorDeleteAll.In(l), body: []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickAnchor, tAnchorDeleteAll.In(l), []string{what, tDeskDeleteKept.F(l, deskActivity(l))},
+		pickerItem{label: tAnchorDelete.In(l), value: deskYes})
+	m.picker.anchor = &ch
 }

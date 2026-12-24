@@ -182,19 +182,19 @@ func (m *Model) openGroupByPicker() tea.Cmd {
 	}
 	st := m.deps.App
 	if app.OnGitHub(project) {
-		return func() tea.Msg {
+		return m.forHere(func() tea.Msg {
 			fields, err := st.Query().GitHubGroupFields(m.ctx, project)
 			return groupFieldsMsg{project: project, fields: fields, current: resolveGrouping(m.ctx, st, project), err: err}
-		}
+		})
 	}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		fields, err := st.Query().ProjectGroupFields(m.ctx, project)
 		var refused bool
 		if err == nil && len(fields) == 0 {
 			refused, err = st.Query().ProjectCustomFieldsRefused(m.ctx, project)
 		}
 		return groupFieldsMsg{project: project, fields: fields, refused: refused, current: resolveGrouping(m.ctx, st, project), err: err}
-	}
+	})
 }
 
 func (m *Model) showGroupByPicker(msg groupFieldsMsg) {
@@ -344,14 +344,14 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case groupFieldsMsg:
 		if msg.err != nil {
-			m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showGroupByPicker(msg)
 		}
 		return nil, true
 	case groupBySetMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		if msg.project != m.currentProject() { // moved to another project meanwhile

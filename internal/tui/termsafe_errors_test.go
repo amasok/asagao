@@ -30,7 +30,7 @@ func TestErrorsDrawnWithoutControlCharacters(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		assertNoControl(t, "errText", errText(l, errors.New(evil)))
 	}
-	assertNoControl(t, "image hint", shortError(errors.New(evil), 60))
+	assertNoControl(t, "image hint", shortError(i18n.Ja, errors.New(evil), 60))
 
 	h.m.goals.note = evil
 	assertNoControl(t, "goals", h.m.renderGoals(80, 20))

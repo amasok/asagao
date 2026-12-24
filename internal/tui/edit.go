@@ -282,7 +282,7 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 	case editReadyMsg:
 		if msg.err != nil {
 			m.sendAfterEdit = nil
-			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		return m.runEditor(msg.path, func(err error) tea.Msg {
@@ -294,10 +294,11 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 		if send == nil || cmd == nil || send.task.GID != msg.gid {
 			return cmd, true
 		}
-		return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: *send} }, true // (desksend.go)
+		c := *send
+		return func() tea.Msg { return sendEditedMsg{inner: cmd(), c: c} }, true // (desksend.go)
 	case commentReadyMsg:
 		if msg.err != nil {
-			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		return m.runEditor(msg.path, func(err error) tea.Msg {
@@ -312,12 +313,12 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 // applyEdit reads the edited file and queues the changes.
 func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	msg.original = msg.original.asRead()
@@ -328,7 +329,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	}
 	doc, err := parseTaskDoc(string(data))
 	if err != nil {
-		m.sayLeft(tEditUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
+		m.sayLeft(tEditUnreadable.F(m.lang, errText(m.lang, err), msg.path))
 		return nil
 	}
 	if app.Can(msg.gid, capability.OpEditKeepsFile) { // the file is kept until it is saved (desksend.go)
@@ -364,7 +365,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 		if doc.HasSection && orig.HasSection && doc.Section != orig.Section {
 			project, section, err := sections.ResolveMove(ctx, gid, "", doc.Section)
 			if err != nil {
-				return writeDoneMsg{err: fmt.Errorf("section: %w", err)}
+				return writeDoneMsg{err: i18n.Errorf(tErrorOf, "section", err)}
 			}
 			if err := sections.MoveHere(ctx, gid, project, section); err != nil {
 				return writeDoneMsg{err: err}
@@ -412,12 +413,12 @@ func leftIn(l i18n.Lang, err error, path string) error {
 
 func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	text := stripCommentTemplate(string(data))

@@ -167,7 +167,7 @@ func TestCheckEntryRevoked(t *testing.T) {
 func TestCheckEntryStateAccountAndGone(t *testing.T) {
 	rec, k := checkEnv(t)
 	c := newCheck(k)
-	for _, s := range []string{StateAwaiting, StateHeld, StateDone, StateFailed, ""} {
+	for _, s := range []State{StateAwaiting, StateHeld, StateDone, StateFailed, ""} {
 		r := rec
 		r.State = s
 		if p := c.entry(r, 0); p != ProblemNotSending {

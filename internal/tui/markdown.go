@@ -16,7 +16,6 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/richtext"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Descriptions and comments are rendered as Markdown (converted from Asana's rich text).
@@ -171,7 +170,7 @@ func (m *Model) imageBlock(gid string, width, n int) []string {
 		case m.deps.InlineImages && img != nil && img.loading:
 			hint = tImgHintLoading.In(l)
 		case m.deps.InlineImages && img != nil && img.err != nil:
-			hint = tImgHintError.F(l, shortError(img.err, max(10, width-ansi.StringWidth(label)-20)))
+			hint = tImgHintError.F(l, shortError(l, img.err, max(10, width-ansi.StringWidth(label)-20)))
 		}
 		return []string{ansi.Truncate(label+m.st.dim.Render(hint), max(1, width), "…")}
 	}
@@ -234,7 +233,7 @@ func (m *Model) onInlineLoaded(msg inlineLoadedMsg) {
 		if d := m.detail.task; d != nil {
 			for i, g := range taskImages(d) {
 				if g == msg.gid {
-					m.status = tImgShowFailed.F(m.lang, i+1, i18n.Message(m.lang, msg.err))
+					m.status = tImgShowFailed.F(m.lang, i+1, errText(m.lang, msg.err))
 					break
 				}
 			}
@@ -247,9 +246,9 @@ func (m *Model) onInlineLoaded(msg inlineLoadedMsg) {
 	m.refreshDetailView()
 }
 
-// shortError is err's message on one line, at most width cells.
-func shortError(err error, width int) string {
-	msg := strings.Join(strings.Fields(termsafe.String(err.Error())), " ") // (a file name in it: Issue #201)
+// shortError is err's message in l on one line, at most width cells.
+func shortError(l i18n.Lang, err error, width int) string {
+	msg := strings.Join(strings.Fields(errText(l, err)), " ")
 	return ansi.Truncate(msg, width, "…")
 }
 

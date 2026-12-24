@@ -39,12 +39,12 @@ func (m *Model) nextApproval(id string) tea.Cmd {
 	}
 	next := -1
 	for j := i + 1; j < len(m.apv.items) && next < 0; j++ {
-		if choosable(m.apv.items[j]) {
+		if m.apv.items[j].Choosable() {
 			next = j
 		}
 	}
 	for j := i - 1; j >= 0 && next < 0; j-- {
-		if choosable(m.apv.items[j]) {
+		if m.apv.items[j].Choosable() {
 			next = j
 		}
 	}
@@ -68,7 +68,7 @@ func (m *Model) pickAllApprovals() {
 	all := true
 	var ids []string
 	for _, it := range m.apv.items {
-		if choosable(it) {
+		if it.Choosable() {
 			ids = append(ids, it.ID)
 			all = all && m.apv.picked[it.ID]
 		}
@@ -227,7 +227,7 @@ func (m *Model) changesFirst(v *approvalView, inner int) []string {
 		}
 		add(m.st.errorText.Render(why + ": " + one(rec.Reason)))
 	}
-	if v.failed {
+	if v.kind == apvNotBuilt {
 		add(m.st.errorText.Render(tApvBuildHelp.In(l)))
 	}
 	if b := m.editedBanner(v); b != "" {
@@ -331,9 +331,9 @@ func (m *Model) approvalFooter() [][2]string {
 			approve = tApvFootCheck
 		}
 		return [][2]string{{"a", approve.In(l)}, {"enter", tApvFootValue.In(l)}, {"e", tApvFootAllText.In(l)}, {"d", tApvFootLeave.In(l)}, esc, help}
-	case v.sent:
+	case v.kind == apvDone:
 		return [][2]string{{"ctrl+d", tApvFootMoves.In(l)}, esc}
-	case v.failed:
+	case v.kind == apvNotBuilt:
 		return [][2]string{{"d", tApvFootDiscard.In(l)}, {"ctrl+d", tApvFootMoves.In(l)}, esc}
 	}
 	return [][2]string{{"a", tApvFootAgain.In(l)}, {"e", tApvFootChange.In(l)}, {"d", tApvFootDiscard.In(l)}, {"ctrl+d", tApvFootMoves.In(l)}, esc}
@@ -343,7 +343,7 @@ func (m *Model) approvalFooter() [][2]string {
 // it, how many fields it changes on the right.
 func (m *Model) previewBox(p *approvalView, lines []string, w, h int) string {
 	right := ""
-	if m.previewReady(p) && !p.sent {
+	if m.previewReady(p) && p.kind != apvDone {
 		n := m.places(p)
 		right = m.st.dim.Render(tApvPlaces.N(m.lang, n, n))
 	}

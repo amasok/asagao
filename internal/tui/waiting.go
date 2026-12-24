@@ -47,11 +47,9 @@ type waitingScreen struct {
 	// choose is what still has to be read before the tab ! opens on is settled (a bit each):
 	// 0 once a key was pressed.
 	choose int
-	// helpBack: the help was opened from here, and closing it comes back.
-	helpBack bool
-	ask      *waitAsk
-	edit     *unsentEdit    // another value being written for a change not sent (unsent.go)
-	picked   map[int64]bool // the changes not sent that are marked (V, *)
+	ask    *waitAsk
+	edit   *unsentEdit    // another value being written for a change not sent (unsent.go)
+	picked map[int64]bool // the changes not sent that are marked (V, *)
 	// settleAt is when the cursor went on to the next one by itself: a and d are not taken
 	// for confirmSettle after it.
 	settleAt time.Time
@@ -340,8 +338,7 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 	}
 	m.waiting.choose = 0
 	if key == "?" && m.apv.screen != nil && !m.typingApproval() && !m.apv.asking {
-		m.openHelp()
-		m.waiting.helpBack = true
+		m.openHelpOver(overlayWaiting)
 		return m, nil
 	}
 	if m.apv.screen == nil && !m.apv.asking {
@@ -353,8 +350,7 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 		}
 		switch key {
 		case "?":
-			m.openHelp()
-			m.waiting.helpBack = true
+			m.openHelpOver(overlayWaiting)
 			return m, nil
 		case "space":
 			m.leaveWaiting()

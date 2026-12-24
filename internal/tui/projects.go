@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -227,7 +228,7 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 	case membersMsg:
 		if msg.err != nil {
 			m.status = errText(m.lang, msg.err)
-		} else {
+		} else if !msg.again || m.picker != nil && m.picker.kind == pickMembers && m.picker.project == msg.project {
 			m.showMembers(msg)
 		}
 		return nil, true
@@ -237,17 +238,17 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	status, title, body, err := parseStatusDoc(string(data))
 	if err != nil {
-		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
+		m.sayLeft(tDocUnreadable.F(m.lang, errText(m.lang, err), msg.path))
 		return nil
 	}
 	if body == "" {
@@ -300,8 +301,8 @@ func (m *Model) createProject(name string) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	st := m.deps.App
-	return func() tea.Msg {
+	st, l := m.deps.App, m.lang
+	return m.forHere(func() tea.Msg {
 		team, err := st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(err, readmodel.ErrAmbiguous) {
 			teams, err := st.Query().ListTeams(m.ctx)
@@ -310,8 +311,8 @@ func (m *Model) createProject(name string) tea.Cmd {
 		if err != nil {
 			return projectDoneMsg{err: err}
 		}
-		return createIn(m, online, name, team)
-	}
+		return createIn(m.ctx, l, online, name, team)
+	})
 }
 
 // createProjectInTeam creates a project in the team chosen in pickTeam.
@@ -320,15 +321,16 @@ func (m *Model) createProjectInTeam(name, team string) tea.Cmd {
 	if !ok || name == "" {
 		return nil
 	}
-	return func() tea.Msg { return createIn(m, online, name, team) }
+	l := m.lang
+	return func() tea.Msg { return createIn(m.ctx, l, online, name, team) }
 }
 
-func createIn(m *Model, online *app.Online, name, team string) tea.Msg {
-	_, p, err := online.NewProject(m.ctx, name, team, false)
+func createIn(ctx context.Context, l i18n.Lang, online *app.Online, name, team string) tea.Msg {
+	_, p, err := online.NewProject(ctx, name, team, false)
 	if err != nil {
 		return projectDoneMsg{err: err}
 	}
-	return projectDoneMsg{status: tProjectCreated.F(m.lang, p.Name), selectProject: p.GID}
+	return projectDoneMsg{status: tProjectCreated.F(l, p.Name), selectProject: p.GID}
 }
 
 // archiveLabel is the label of X: a local project is archived on this computer, offline
@@ -346,17 +348,15 @@ func (m *Model) confirmArchive() tea.Cmd {
 		return nil
 	}
 	name, l := m.currentScope().name, m.lang
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tArchiveDo.In(l), value: project}}
+	archive := pickerItem{label: tArchiveDo.In(l), value: project}
 	if m.currentScope().local { // on this computer only: no need of Asana
-		m.picker = &picker{kind: pickArchive, title: tArchiveAsk.F(l, name),
-			body:  []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)},
-			items: items}
+		m.picker = newConfirm(l, pickArchive, tArchiveAsk.F(l, name), []string{tArchiveLocalNote.F(l, markLocal), tArchiveUndo.F(l, name)}, archive)
 		return nil
 	}
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	m.picker = &picker{kind: pickArchive, title: tArchiveAskAsana.F(l, name), items: items}
+	m.picker = newConfirm(l, pickArchive, tArchiveAskAsana.F(l, name), nil, archive)
 	return nil
 }
 
@@ -392,6 +392,7 @@ type membersMsg struct {
 	project string
 	users   []readmodel.UserRef
 	members map[string]bool
+	again   bool // for the chooser open, whose member was put in or out: it opens none
 	err     error
 }
 
@@ -403,10 +404,11 @@ func (m *Model) openMembers() tea.Cmd {
 	if _, ok := m.online(); !ok {
 		return nil
 	}
-	return m.loadMembers(project)
+	return m.forHere(m.loadMembers(project, false))
 }
 
-func (m *Model) loadMembers(project string) tea.Cmd {
+// loadMembers reads the members of project to choose from; again after one of them changed.
+func (m *Model) loadMembers(project string, again bool) tea.Cmd {
 	st := m.deps.App
 	return func() tea.Msg {
 		users, err := st.Query().ListUsers(m.ctx)
@@ -418,7 +420,7 @@ func (m *Model) loadMembers(project string) tea.Cmd {
 		for _, u := range cur {
 			has[u.GID] = true
 		}
-		return membersMsg{project: project, users: users, members: has, err: err}
+		return membersMsg{project: project, users: users, members: has, again: again, err: err}
 	}
 }
 
@@ -458,6 +460,6 @@ func (m *Model) toggleMember(project string, item pickerItem) tea.Cmd {
 		if err != nil {
 			return membersMsg{err: i18n.Errorf(tMembersFailed, err)}
 		}
-		return m.loadMembers(project)()
+		return m.loadMembers(project, true)()
 	}
 }

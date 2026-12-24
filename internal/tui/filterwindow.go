@@ -150,7 +150,7 @@ func (m *Model) loadFilter() tea.Cmd {
 			return msg
 		}
 		if msg.saved, err = searches.List(); err != nil {
-			msg.why = i18n.Message(l, err)
+			msg.why = errText(l, err)
 		}
 		return msg
 	}
@@ -178,7 +178,7 @@ func (m *Model) onFilterLoaded(msg filterLoadedMsg) {
 		return
 	}
 	if msg.err != nil {
-		m.status = tFieldLoadError.F(m.lang, one(i18n.Message(m.lang, msg.err)))
+		m.status = tFieldLoadError.F(m.lang, one(errText(m.lang, msg.err)))
 		return
 	}
 	at := w.filter.at
@@ -573,10 +573,10 @@ func (m *Model) openDepsFilter() tea.Cmd {
 // openFieldOf chooses the field whose values to narrow by.
 func (m *Model) openFieldOf() tea.Cmd {
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		opts, err := st.Query().ListFieldOptions(ctx)
 		return fieldsOfMsg{options: opts, err: err}
-	}
+	})
 }
 
 type fieldsOfMsg struct {
@@ -586,7 +586,7 @@ type fieldsOfMsg struct {
 
 func (m *Model) showFieldOf(msg fieldsOfMsg) {
 	if msg.err != nil {
-		m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
 		return
 	}
 	p := &picker{kind: pickFieldOf, title: tSeeFields.In(m.lang), options: msg.options}

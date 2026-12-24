@@ -25,7 +25,7 @@ type ListGoalsInput struct {
 
 type GoalsOutput struct {
 	readmodel.GoalList
-	Note string `json:"note,omitempty"`
+	answerNote
 }
 
 type GoalInput struct {
@@ -36,12 +36,12 @@ type GoalOutput struct {
 	Goal readmodel.GoalDetail `json:"goal"`
 	// Markdown is the goal's description as Markdown.
 	Markdown string `json:"markdown"`
-	Note     string `json:"note,omitempty"`
+	answerNote
 }
 
 type PortfoliosOutput struct {
 	Portfolios []readmodel.PortfolioView `json:"portfolios"`
-	Note       string                    `json:"note,omitempty"`
+	answerNote
 }
 
 type PortfolioInput struct {
@@ -50,7 +50,7 @@ type PortfolioInput struct {
 
 type PortfolioOutput struct {
 	Portfolio readmodel.PortfolioDetail `json:"portfolio"`
-	Note      string                    `json:"note,omitempty"`
+	answerNote
 }
 
 func (s *Server) goals() *app.Goals { return s.App.Goals(s.Now) }
@@ -111,22 +111,21 @@ func (s *Server) probePlan(ctx context.Context) {
 }
 
 func (s *Server) addGoalTools(ctx context.Context, srv *mcp.Server) {
-	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	s.probePlan(ctx)
 	if s.offered(ctx, plan.Goals) {
-		addTool(s, srv, &mcp.Tool{Name: "list_goals", Annotations: readOnly,
+		addTool(s, srv, specOf("list_goals"), &mcp.Tool{
 			Description: "List the workspace's goals: status (green/yellow/red while open; achieved, partial, missed or dropped once closed), " +
 				"progress (metric), time period, owner. Also lists the time periods (fiscal years, halves, quarters) to narrow by. " +
 				"A metric of kind percentage keeps its values as fractions (target 1 is 100%)."}, s.listGoals)
-		addTool(s, srv, &mcp.Tool{Name: "get_goal", Annotations: readOnly,
+		addTool(s, srv, specOf("get_goal"), &mcp.Tool{
 			Description: "Get a goal: its description (Markdown), status, progress, time period, owner, " +
 				"and what supports it (subgoals, projects, portfolios, tasks). " +
 				"A metric of kind percentage keeps its values as fractions (target 1 is 100%)."}, s.getGoal)
 	}
 	if s.offered(ctx, plan.Portfolios) {
-		addTool(s, srv, &mcp.Tool{Name: "list_portfolios", Annotations: readOnly,
+		addTool(s, srv, specOf("list_portfolios"), &mcp.Tool{
 			Description: "List my portfolios (Asana's API shows only the portfolios I own) with their latest status."}, s.listPortfolios)
-		addTool(s, srv, &mcp.Tool{Name: "get_portfolio", Annotations: readOnly,
+		addTool(s, srv, specOf("get_portfolio"), &mcp.Tool{
 			Description: "Get a portfolio: the projects and portfolios in it, each with its latest status, owner and due date. " +
 				"Projects can then be read with get_project."}, s.getPortfolio)
 	}

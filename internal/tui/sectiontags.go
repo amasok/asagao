@@ -11,7 +11,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/plan"
 	"github.com/amasok/asagao/internal/domain/tag"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -116,7 +115,7 @@ func (m *Model) updateSectionTags(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case tagsManageMsg:
 		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.showTagManager(msg.tags)
@@ -219,8 +218,7 @@ func (m *Model) confirmDeleteSection() tea.Cmd {
 		m.status = tSectionNoneToDelete.In(m.lang)
 		return nil
 	}
-	m.picker = &picker{kind: pickDeleteSection, title: tSectionDeleteAsk.F(m.lang, name),
-		items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: section, hint: name}}}
+	m.picker = newConfirm(m.lang, pickDeleteSection, tSectionDeleteAsk.F(m.lang, name), nil, pickerItem{label: tPickDelete.In(m.lang), value: section, hint: name})
 	return nil
 }
 
@@ -243,10 +241,10 @@ type tagsManageMsg struct {
 
 func (m *Model) openTagManager() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		tags, err := st.Query().ListTags(m.ctx)
 		return tagsManageMsg{tags: tags, err: err}
-	}
+	})
 }
 
 func (m *Model) showTagManager(tags []readmodel.TagCount) {
@@ -353,9 +351,7 @@ func (m *Model) handleSectionTagPicker(p *picker, item pickerItem) (tea.Cmd, boo
 		case "color":
 			m.openTagColors(t)
 		case "delete":
-			m.picker = &picker{kind: pickDeleteTag,
-				title: tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total),
-				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: t.GID}}}
+			m.picker = newConfirm(m.lang, pickDeleteTag, tTagDeleteAsk.N(m.lang, t.Total, t.Name, t.Total), nil, pickerItem{label: tPickDelete.In(m.lang), value: t.GID})
 		}
 		return nil, true
 	case pickTagColor:

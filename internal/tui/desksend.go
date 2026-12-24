@@ -524,7 +524,9 @@ func (c deskChoice) sendInput(comments, dry bool) app.DeskSendInput {
 
 // deskPreview reads what sending c would send, for the confirmation: and, when subtasks
 // would keep their local values, which projects sending them too would put them in.
-func (m *Model) deskPreview(c deskChoice) tea.Cmd {
+func (m *Model) deskPreview(c deskChoice) tea.Cmd { return m.forHere(m.readDeskPreview(c)) }
+
+func (m *Model) readDeskPreview(c deskChoice) tea.Cmd {
 	d, join := m.deps.App.Desk(m.deps.Now), tDeskQuoteJoin.In(m.lang)
 	st, project := m.deps.App, c.project
 	if project == "" && c.placed && len(c.task.Memberships) > 0 {
@@ -606,7 +608,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 	}
 	body = append(body, tDeskSendVisible.In(l))
 	c.kind = deskChoiceSend
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskSend.In(l), value: deskSendPlain}}
+	items := []pickerItem{{label: tDeskSend.In(l), value: deskSendPlain}}
 	if comments > 0 {
 		items = append(items, pickerItem{label: tDeskSendComments.N(l, comments, comments), value: deskSendComments})
 	}
@@ -617,8 +619,8 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 		}
 	}
 	items = append(items, pickerItem{label: tDeskEditFirst.In(l), value: deskEditFirst})
-	pk := &picker{kind: pickDesk, desk: &c, title: tDeskSendAskTo.In(l), body: body, items: items,
-		rows: m.sendRows(c, subs, comments, members), foot: tDeskSendNotifies.In(l)}
+	pk := newConfirm(l, pickDesk, tDeskSendAskTo.In(l), body, items...)
+	pk.desk, pk.rows, pk.foot = &c, m.sendRows(c, subs, comments, members), tDeskSendNotifies.In(l)
 	if p != nil {
 		pk.warn = warnLines(l, p.WarnWords, p.CommentWarnWords, c.warnFields)
 	}
@@ -676,7 +678,7 @@ func (m *Model) onSendEdited(msg sendEditedMsg) tea.Cmd {
 		return cmd
 	}
 	c, st, ctx, l := msg.c, m.deps.App, m.ctx, m.lang
-	return tea.Batch(cmd, func() tea.Msg {
+	return tea.Batch(cmd, m.forHere(func() tea.Msg {
 		t, err := readTaskNow(ctx, st, c.task.GID)
 		if err != nil {
 			return deskPreviewMsg{c: c, err: err}
@@ -685,8 +687,8 @@ func (m *Model) onSendEdited(msg sendEditedMsg) tea.Cmd {
 		if where := placedWhere(l, c.task); c.placed && where != "" {
 			c.projectName = where
 		}
-		return m.deskPreview(c)()
-	})
+		return m.readDeskPreview(c)()
+	}))
 }
 
 // droppedSummary is what a send's confirmation says of the local values not sent: the
@@ -743,15 +745,16 @@ func (m *Model) startDeskCopy() tea.Cmd {
 	if t.Missing { // a reference not found (Issue #313, design.md 6 章): only taking it off
 		c.local, c.localName = sc.project, sc.name
 		l := m.lang
-		m.picker = &picker{kind: pickDesk, desk: &c, title: tLinkMissingTitle.F(l, truncateRunes(t.Name, 30)), body: []string{tUnlinkBody.In(l)},
-			items: []pickerItem{{label: tPickCancel.In(l)}, {label: tLinkMenuUnlink.F(l, markLink), value: deskUnlinkHere}}}
+		m.picker = newConfirm(l, pickDesk, tLinkMissingTitle.F(l, truncateRunes(t.Name, 30)), []string{tUnlinkBody.In(l)},
+			pickerItem{label: tLinkMenuUnlink.F(l, markLink), value: deskUnlinkHere})
+		m.picker.desk = &c
 		return nil
 	}
 	if inLocal {
 		c.local, c.localName = sc.project, sc.name
 	}
 	st, syncer, l, dk := m.deps.App, m.asana(), m.lang, m.deps.App.Desk(m.deps.Now)
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		// In a local project: is it one listed there (a reference), or an Asana subtask
 		// opened under one? Read from the desk (Issue #313).
 		listedHere := false
@@ -771,7 +774,7 @@ func (m *Model) startDeskCopy() tea.Cmd {
 			msg.dest, msg.err = st.Query().DeskDefaultProjectName(m.ctx, l)
 		}
 		return msg
-	}
+	})
 }
 
 // showCopyConfirm is the confirmation of a copy (and, online, of a move).
@@ -794,7 +797,7 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 	if len(dropped) > 0 {
 		body = append(body, tDeskNotCopied.F(l, strings.Join(dropped, tGitHubListSep.In(l))))
 	}
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskCopyOnly.In(l), value: deskCopyOnly}}
+	items := []pickerItem{{label: tDeskCopyOnly.In(l), value: deskCopyOnly}}
 	// In a local project no move (a delete in Asana) is offered: not for a reference, nor
 	// for an Asana subtask opened under one (Issue #313, design.md 5 章).
 	switch {
@@ -816,7 +819,8 @@ func (m *Model) showCopyConfirm(msg deskCopyAskMsg) {
 		body = append(body, tDeskMoveOffline.In(l))
 	}
 	items = append(items, m.linkItems(msg.listedHere)...) // (Issue #313)
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskCopyAsk.In(l), body: body, items: items}
+	m.picker = newConfirm(l, pickDesk, tDeskCopyAsk.In(l), body, items...)
+	m.picker.desk = &c
 }
 
 // deskCopy copies c.task to the desk (作業メモ), or moves it (its delete queued, sent by
@@ -865,7 +869,7 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 	}
 	c := deskChoice{kind: deskChoiceTeam, local: sc.project, localName: sc.name}
 	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: c.local}, Where: app.WhereLocal})
 		if err != nil {
 			return deskTeamsMsg{err: err}
@@ -891,7 +895,7 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 			msg.teams, msg.err = st.Query().ListTeams(m.ctx)
 		}
 		return msg
-	}
+	})
 }
 
 func (m *Model) showProjectTeams(msg deskTeamsMsg) {
@@ -918,7 +922,7 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 		dest = tDeskInTeam.F(l, dest, c.teamName)
 	}
 	what := tDeskSendTasks.N(l, c.task.NumSubtasks, c.task.NumSubtasks)
-	items := []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskSend.In(l), value: deskSendPlain}}
+	items := []pickerItem{{label: tDeskSend.In(l), value: deskSendPlain}}
 	if c.comments > 0 {
 		what = tDeskTwoSentences.F(l, what, tDeskCommentsStay.N(l, c.comments, c.comments))
 		items = append(items, pickerItem{label: tDeskSendComments.N(l, c.comments, c.comments), value: deskSendComments})
@@ -939,8 +943,8 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 		items = append(items, toggle)
 	}
 	body = append(body, tDeskSendVisible.In(l))
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskSendAsk.In(l), body: body, items: items,
-		warn: warnLines(l, c.warn, c.warnComments, nil)}
+	m.picker = newConfirm(l, pickDesk, tDeskSendAsk.In(l), body, items...)
+	m.picker.desk, m.picker.warn = &c, warnLines(l, c.warn, c.warnComments, nil)
 }
 
 // deskSendProject makes the Asana project and sends the tasks (the sync that follows
@@ -960,7 +964,7 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 		status := tDeskSentProject.F(l, name, res.Progress)
 		if err != nil {
 			// some tasks could not be sent (why): the key goes on
-			status += tDeskSendAgain.F(l, termsafe.String(errText(l, err)), key)
+			status += tDeskSendAgain.F(l, errText(l, err), key)
 		}
 		return writeDoneMsg{status: status}
 	}
@@ -973,7 +977,7 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 func (m *Model) confirmDeskDelete(c deskChoice) tea.Cmd {
 	d := m.deps.App.Desk(m.deps.Now)
 	c.kind = deskChoiceDelete
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		var rows readmodel.DeskRows
 		var err error
 		if c.isProject {
@@ -982,7 +986,7 @@ func (m *Model) confirmDeskDelete(c deskChoice) tea.Cmd {
 			rows, err = d.PlanDeleteTask(m.ctx, c.task.GID)
 		}
 		return deskDeleteAskMsg{c: c, rows: rows, err: err}
-	}
+	})
 }
 
 // deleteLocalProject is space Z on a local project in the sidebar.
@@ -1015,8 +1019,8 @@ func (m *Model) showDeleteConfirm(msg deskDeleteAskMsg) {
 	if n := len(rows.Links); n > 0 { // (Issue #313)
 		body = append(body, markLink+" "+tDeskDeleteLinks.N(l, n, n))
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tAnchorDeleteAsk.In(l), body: body,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tAnchorDelete.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tAnchorDeleteAsk.In(l), body, pickerItem{label: tAnchorDelete.In(l), value: deskYes})
+	m.picker.desk = &c
 	m.askNamed()
 }
 
@@ -1048,7 +1052,7 @@ func (m *Model) deskDelete(c deskChoice) tea.Cmd {
 func (m *Model) restoreDeskDeleted(act readmodel.DeskActivity) tea.Cmd {
 	d, st, l := m.deps.App.Desk(m.deps.Now), m.deps.App, m.lang
 	c := deskChoice{kind: deskChoiceRestore, act: act}
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		recs, err := d.Deleted(m.ctx)
 		if err != nil {
 			return deskRestoreAskMsg{c: c, err: err}
@@ -1056,7 +1060,7 @@ func (m *Model) restoreDeskDeleted(act readmodel.DeskActivity) tea.Cmd {
 		msg := deskRestoreAskMsg{c: c, rec: deskDeletedOf(act, recs)}
 		msg.dest, msg.err = st.Query().DeskDefaultProjectName(m.ctx, l)
 		return msg
-	}
+	})
 }
 
 // deskDeletedOf is the record of what the delete act removed among recs (newest first), as
@@ -1118,9 +1122,8 @@ func (m *Model) showRestoreConfirm(msg deskRestoreAskMsg) {
 	case "anchored":
 		where = tDeskRestoreAsana.In(l)
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskRestoreAsk.F(l, what),
-		body:  []string{what, where},
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskRestore.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tDeskRestoreAsk.F(l, what), []string{what, where}, pickerItem{label: tDeskRestore.In(l), value: deskYes})
+	m.picker.desk = &c
 }
 
 func (m *Model) deskRestore(c deskChoice) tea.Cmd {
@@ -1345,7 +1348,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 		if doc.Due != orig.Due {
 			due, err := app.ParseDue(doc.Due, now)
 			if err != nil {
-				return notSaved("due: " + i18n.Message(l, err))
+				return notSaved("due: " + errText(l, err))
 			}
 			c.DueOn = &due
 		}
@@ -1366,9 +1369,9 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 			var ns *app.DeskNotSavedError
 			switch {
 			case errors.As(err, &ns):
-				return notSaved(termsafe.String(errText(l, ns.Err)))
+				return notSaved(errText(l, ns.Err))
 			case err != nil:
-				return notSaved(termsafe.String(errText(l, err)))
+				return notSaved(errText(l, err))
 			}
 		}
 		if doc.HasSection && orig.HasSection && doc.Section != orig.Section {
@@ -1377,7 +1380,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 				err = sections.MoveHere(ctx, gid, project, section)
 			}
 			if err != nil {
-				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true, left: true}
+				return writeDoneMsg{status: tDeskSectionNotKept.F(l, errText(l, err), path), failed: true, left: true}
 			}
 			n++
 		}

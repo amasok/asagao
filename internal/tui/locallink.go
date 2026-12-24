@@ -209,7 +209,7 @@ func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope, sub bool
 		return nil
 	}
 	d, ops, l := m.deps.App.Desk(m.deps.Now), m.taskOps(m.deps.Now()), m.lang
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		msg := linkAskMsg{task: t, project: sc.project, name: sc.name}
 		if msg.listed, _, msg.err = listedIn(m.ctx, d, t.GID, sc.project); msg.err != nil || msg.listed {
 			return msg
@@ -219,7 +219,7 @@ func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope, sub bool
 		}
 		msg.plan, msg.err = ops.PlanDelete(m.ctx, t.GID)
 		return msg
-	}
+	})
 }
 
 // onOpenedSubtask reports whether the task acted on is an Asana subtask opened under a row
@@ -238,8 +238,8 @@ func (m *Model) onOpenedSubtask() bool {
 func (m *Model) confirmUnlink(t readmodel.TaskSummary, project, name string) {
 	l := m.lang
 	c := deskChoice{kind: deskChoiceUnlink, task: t, local: project, localName: name}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tUnlinkAsk.F(l, truncateRunes(t.Name, 30)), body: []string{tUnlinkBody.In(l)},
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tUnlinkYes.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tUnlinkAsk.F(l, truncateRunes(t.Name, 30)), []string{tUnlinkBody.In(l)}, pickerItem{label: tUnlinkYes.In(l), value: deskYes})
+	m.picker.desk = &c
 }
 
 // unlink takes c's task off c's local project.
@@ -297,7 +297,7 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 		return nil
 	}
 	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		msg := linkProjectsMsg{tasks: tasks, listed: map[string]string{}}
 		if msg.projects, msg.err = st.Query().DeskProjects(m.ctx); msg.err != nil {
 			return msg
@@ -313,7 +313,7 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 			}
 		}
 		return msg
-	}
+	})
 }
 
 // showLinkProjects is the chooser of the local project: those not sent, the archived ones
@@ -470,9 +470,9 @@ func (m *Model) updateLocalLink(msg tea.Msg) (tea.Cmd, bool) {
 		case msg.listed:
 			m.confirmUnlink(msg.task, msg.project, msg.name)
 		default: // an Asana subtask: Asana's delete, said so
-			m.picker = &picker{kind: pickDeleteTask, title: m.deleteQuestion(msg.task, msg.plan), task: msg.task,
-				body:  []string{tDelAsanaSubtask.In(m.lang)},
-				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: msg.task.GID}}}
+			m.picker = newConfirm(m.lang, pickDeleteTask, m.deleteQuestion(msg.task, msg.plan), []string{tDelAsanaSubtask.In(m.lang)},
+				pickerItem{label: tPickDelete.In(m.lang), value: msg.task.GID})
+			m.picker.task = msg.task
 		}
 		return nil, true
 	}

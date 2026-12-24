@@ -129,17 +129,17 @@ func (m *Model) editBrief() tea.Cmd {
 
 func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	doc, err := parseBriefDoc(string(data))
 	if err != nil {
-		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
+		m.sayLeft(tDocUnreadable.F(m.lang, errText(m.lang, err), msg.path))
 		return nil
 	}
 	in := doc.input(msg.original)
@@ -156,7 +156,7 @@ func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 			if errors.As(err, &fe) {
 				err = fe.Err
 			}
-			return projectEditedMsg{project: gid, err: &leftError{i18n.Errorf(tProjectEditKept, err, path)}}
+			return projectEditedMsg{project: gid, err: &leftError{errors.New(tProjectEditKept.F(l, errText(l, err), path))}}
 		}
 		os.Remove(path)
 		if !changed {
@@ -173,8 +173,7 @@ func (m *Model) confirmDeleteBrief() tea.Cmd {
 		m.status = tBriefNone.In(m.lang)
 		return nil
 	}
-	m.picker = &picker{kind: pickConfirmDel, title: tBriefDeleteAsk.In(m.lang),
-		items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: "delete-brief\x00" + o.GID}}}
+	m.picker = newConfirm(m.lang, pickConfirmDel, tBriefDeleteAsk.In(m.lang), nil, pickerItem{label: tPickDelete.In(m.lang), value: "delete-brief\x00" + o.GID})
 	return nil
 }
 
@@ -194,7 +193,7 @@ func (m *Model) updateBrief(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case briefEditReadyMsg:
 		if msg.err != nil {
-			m.status = msg.err.Error()
+			m.status = errText(m.lang, msg.err)
 			return nil, true
 		}
 		return m.runEditor(msg.path, func(err error) tea.Msg {

@@ -65,7 +65,8 @@ type editedApproval struct {
 // (approval.ErrIncomplete when one is gone).
 func editableApprovalTx(ctx context.Context, tx *sql.Tx, id string) (editedApproval, error) {
 	a := editedApproval{id: id}
-	var state, sealed, raw string
+	var state approval.State
+	var sealed, raw string
 	var building, count int
 	err := tx.QueryRowContext(ctx, "SELECT state, sealed_at, account, building, op_count, edits FROM approvals WHERE id = ?", id).
 		Scan(&state, &sealed, &a.account, &building, &count, &raw)
@@ -75,8 +76,7 @@ func editableApprovalTx(ctx context.Context, tx *sql.Tx, id string) (editedAppro
 	if err != nil {
 		return a, err
 	}
-	if sealed == "" || building != approval.BuildDone ||
-		!slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, state) {
+	if !approval.Choosable(state, sealed != "") || building != approval.BuildDone {
 		return a, ErrApprovalNotReady
 	}
 	a.edits = approval.ParseEdits(raw, termsafe.Unmarshal)

@@ -41,7 +41,7 @@ func splitHarness(t *testing.T, w, h int) (*harness, *store.Store) {
 func (h *harness) previewLoaded(what string) *approvalView {
 	h.t.Helper()
 	p := h.m.cursorPreview()
-	if p == nil || p.loading || h.m.apv.previewLoading != "" {
+	if p == nil || p.phase == apvLoading || h.m.apv.previewLoading != "" {
 		h.t.Fatalf("%s: the preview is not read: %+v (loading %q)", what, p, h.m.apv.previewLoading)
 	}
 	return p
@@ -232,7 +232,7 @@ func TestApprovalPreviewMovedWhileRead(t *testing.T) {
 	if p := h.previewLoaded("after"); p.id != tuiApvID2 {
 		t.Errorf("the cursor's approval was not read: %s", p.id)
 	}
-	if p := h.m.apv.previews[tuiApvID]; p == nil || p.loading {
+	if p := h.m.apv.previews[tuiApvID]; p == nil || p.phase == apvLoading {
 		t.Error("the first read was lost")
 	}
 }
@@ -260,7 +260,7 @@ func TestApprovalPreviewKeys(t *testing.T) {
 		t.Errorf("back on it: top %d (it starts at its head)", p.top)
 	}
 	_, cmd := h.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if v := h.m.apv.screen; cmd != nil || v == nil || v.loading || v.id != tuiApvID || v == p {
+	if v := h.m.apv.screen; cmd != nil || v == nil || v.phase == apvLoading || v.id != tuiApvID || v == p {
 		t.Fatalf("enter read it again or did not open it: %v %+v", cmd != nil, v)
 	}
 	h.key("j")
@@ -280,7 +280,7 @@ func TestApprovalPreviewApproveGuards(t *testing.T) {
 	}
 	h, st := splitHarness(t, 100, 32)
 	// loading
-	h.m.apv.previews[tuiApvID] = &approvalView{id: tuiApvID, loading: true}
+	h.m.apv.previews[tuiApvID] = &approvalView{id: tuiApvID, phase: apvLoading}
 	if cmd := press(h); cmd != nil || h.m.status != "中身を読んでから承認します" {
 		t.Errorf("loading: %v %q", cmd != nil, h.m.status)
 	}

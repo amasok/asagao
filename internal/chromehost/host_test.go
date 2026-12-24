@@ -414,7 +414,7 @@ func pollOnce(t *testing.T, h *host) polled {
 	return p
 }
 
-func apv(id, state string, sealed bool) readmodel.ApprovalListItem {
+func apv(id string, state approval.State, sealed bool) readmodel.ApprovalListItem {
 	return readmodel.ApprovalListItem{ApprovalItem: readmodel.ApprovalItem{ID: id, State: state, Sealed: sealed}}
 }
 

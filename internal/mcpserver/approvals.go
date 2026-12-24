@@ -29,13 +29,12 @@ type GetApprovalInput struct {
 }
 
 func (s *Server) addApprovalReadTools(srv *mcp.Server) {
-	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
-	addTool(s, srv, &mcp.Tool{Name: "list_approvals", Annotations: readOnly,
+	addTool(s, srv, specOf("list_approvals"), &mcp.Tool{
 		Description: "List the writes waiting for the user's approval (state awaiting_approval), being sent (sending), " +
 			"held or failed (with reason), oldest first; all=true adds the last ones done or discarded. " +
 			"Each has its id (the approval_id a write returned), kind, summary, created_by, lane (an unchecked label, \"\" for none), fingerprint, " +
 			"target_gids and changes (each entry's fields, before and after; cut: shortened, whole in get_approval)." + approvalReadCaution}, s.listApprovals)
-	addTool(s, srv, &mcp.Tool{Name: "get_approval", Annotations: readOnly,
+	addTool(s, srv, specOf("get_approval"), &mcp.Tool{
 		Description: "Get one approval by its id: each change (ops) with the value before and after, what was read back " +
 			"from Asana after it was sent, when it was approved (recorded) and how it ended (result). " +
 			"Use it to see whether a write you made was approved and sent, instead of writing it again. " +

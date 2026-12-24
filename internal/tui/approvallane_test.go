@@ -26,9 +26,7 @@ const (
 func agentCallLane(t *testing.T, st *store.Store, id, lane string, f func(ctx context.Context) error) {
 	t.Helper()
 	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:claude", Tool: "update_task"})
-	d := approval.Queue(id, "mcp:claude", "update_task")
-	d.Lane = lane
-	ctx = approval.WithDecision(ctx, d)
+	ctx = approval.WithDecision(ctx, approval.Queue(id, "mcp:claude", "update_task").WithLane(lane))
 	if err := f(ctx); err != nil {
 		t.Fatal(err)
 	}

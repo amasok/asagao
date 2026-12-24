@@ -14,9 +14,7 @@ import (
 // asQueueLane is asQueue with the approval's lane.
 func asQueueLane(id, tool, lane string) context.Context {
 	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:x", Tool: tool})
-	d := approval.Queue(id, "mcp:x", tool)
-	d.Lane = lane
-	return approval.WithDecision(ctx, d)
+	return approval.WithDecision(ctx, approval.Queue(id, "mcp:x", tool).WithLane(lane))
 }
 
 func TestApprovalLaneIsKeptAndRead(t *testing.T) {
