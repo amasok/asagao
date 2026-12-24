@@ -48,6 +48,7 @@ const (
 	holdProposalMarks  = "what was chosen among the proposals"
 	holdRewritten      = "proposals written again and not made"
 	holdConversation   = "a question or an answer not kept"
+	holdUnderList      = "a question or an answer not kept, under the list of the conversations"
 	holdQueue          = "the approvals still to show, and a draft's file"
 	holdLeftSaid       = "what only the bottom line says was left"
 	holdArrived        = "a place to open held"
@@ -106,6 +107,10 @@ var holds = []hold{
 		return false
 	}},
 	{holdConversation, false, true, func(m *Model) bool { return m.askView.unkept() }},
+	{holdUnderList, true, false, func(m *Model) bool { // (moveTo drops it: Issue #373; ending: holdConversation)
+		return (m.showing(overlayChatList) || m.showing(overlayHelp) && m.helpFrom == overlayChatList) &&
+			m.chatList.fromAsk && m.askView.unkept()
+	}},
 	{holdQueue, false, true, func(m *Model) bool {
 		return (m.showing(overlayWaiting) || m.waitingUnderHelp()) &&
 			(len(m.apv.queue) > 0 || m.apv.screen != nil && m.apv.screen.leftAt != "")

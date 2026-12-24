@@ -442,7 +442,7 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 	}
 	l := m.lang
 	open := [2]string{m.actionKey("browser"), tFootBrowser.In(l)}
-	grouped := m.list.grouping.First().Kind == app.GroupByGitHubField && m.githubWritable() // H/L and m change the field
+	grouped := m.list.grouping.First().Kind == app.GroupByGitHubField && m.githubWritable() // m m changes the field
 	var talk [][2]string                                                                    // (on an issue or a pull request)
 	if m.onGitHubCommentable() {
 		talk = [][2]string{{m.actionKey("comment"), tFootComment.In(l)}}
@@ -460,7 +460,7 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 		if m.inGitHubProject() {
 			hints := [][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}}
 			if grouped {
-				hints = append(hints, [2]string{"H/L", tFootMoveColumn.In(l)})
+				hints = append(hints, [2]string{m.actionKey("move"), tFootMoveColumn.In(l)})
 			}
 			hints = append(append(hints, [2]string{"enter", tFootOpen.In(l)}), talk...)
 			return append(hints, open, [2]string{"v", tFootView.In(l)}), true
@@ -479,7 +479,7 @@ func (m *Model) githubFooterHints() ([][2]string, bool) {
 				hints = append(hints, [2]string{m.actionKey("move"), m.moveHint()})
 			}
 			hints = append(hints, talk...)
-			return append(hints, open, [2]string{"|", tFootGroupBy.In(l)}, [2]string{"v", tFootView.In(l)}, [2]string{"/", tFootSearch.In(l)}), true
+			return append(hints, open, [2]string{m.actionKey("group_by"), tFootGroupBy.In(l)}, [2]string{"v", tFootView.In(l)}, [2]string{"/", tFootSearch.In(l)}), true
 		}
 	}
 	return nil, false

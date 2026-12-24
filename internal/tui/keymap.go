@@ -515,28 +515,27 @@ func (m *Model) contextNavHelp() [][2]string {
 	// ctrl+ is written on both keys: "ctrl+f / b" reads as b alone (the sidebar's key)
 	page := [2]string{"ctrl+f / ctrl+b", tNavPage.In(l)}
 	half := [2]string{"ctrl+d / ctrl+u", tNavHalfPage.In(l)}
-	group := [2]string{"( / )", tNavGroup.In(l)}
 	switch m.keyContext() {
 	case ctxDetail:
 		return [][2]string{{"[ / ]", tNavDetailTab.In(l)}, {"j / k", tNavDetailMove.In(l)}, {"enter", tNavDetailEnter.In(l)}, page,
 			{"ctrl+d / ctrl+u", tNavScroll.In(l)}, {"backspace", tNavBackParent.In(l)}, {"esc / q", tNavCloseDetail.In(l)}}
 	case ctxBoard:
 		return [][2]string{{"h / l", tNavColumn.In(l)}, {"0 / $", tNavEndColumn.In(l)}, {"j / k", tNavCard.In(l)}, page, half,
-			{"H / L", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"'", tNavBoardCards.In(l)}, {`"`, tNavCardFields.In(l)}, {"enter", tNavOpenDetail.In(l)}}
+			{"m m", tNavCardMove.In(l)}, {"{ / }", tNavColumnWidth.In(l)}, {"v l", tNavBoardCards.In(l)}, {"v p", tNavCardFields.In(l)}, {"enter", tNavOpenDetail.In(l)}}
 	case ctxSidebar:
 		return [][2]string{{"j / k", tNavChooseProject.In(l)}, page, half, {"enter / l", tNavToList.In(l)}}
 	case ctxCalendar:
-		return [][2]string{{"h / l", tNavDay.In(l)}, {"j / k", tNavWeek.In(l)}, {"n / p", tNavMonth.In(l)}, {".", tNavToday.In(l)},
+		return [][2]string{{"h / l", tNavDay.In(l)}, {"j / k", tNavWeek.In(l)}, {"[ / ]", tNavMonth.In(l)}, {".", tNavToday.In(l)},
 			{"enter", tNavDayTasks.In(l)}, {"a", tNavDayAdd.In(l)}}
 	}
 	if m.timelineActive() {
 		// 前 / 後 / 待 are the timeline's marks as it draws them (timeline.go)
-		return [][2]string{{"j / k", tNavTask.In(l)}, page, half, group, {"l / →", tNavTimelineOpen.In(l)}, {"h / ←", tNavClose.In(l)},
-			{"[ / ]", tNavWeekShift.In(l)}, {"{ / }", tNavDayWidth.In(l)}, {".", tNavBackToday.In(l)}, {"enter", tNavOpenDetail.In(l)},
+		return [][2]string{{"j / k", tNavTask.In(l)}, page, half, {"( / )", tNavGroup.In(l)}, {"l / →", tNavTimelineOpen.In(l)}, {"h / ←", tNavClose.In(l)},
+			{"[ / ]", tCmdPeriod.In(l)}, {"{ / }", tNavDayWidth.In(l)}, {".", tNavBackToday.In(l)}, {"enter", tNavOpenDetail.In(l)},
 			{tTlBothMarks.In(l), tNavDepBefore.In(l)}, {tTlWaiting.In(l), tNavDepWaiting.In(l)}}
 	}
 	return [][2]string{{"j / k", tNavTask.In(l)}, {"l / →", tNavOpenSubtasks.In(l)}, {"h / ←", tNavClose.In(l)},
-		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, page, half, group, {`"`, tNavCardFields.In(l)}, {"tab", tNavSwitchPane.In(l)}}
+		{"enter", tNavOpenDetail.In(l)}, {"g / G", tNavFirstLast.In(l)}, page, half, {"[ / ]", tNavGroup.In(l)}, {"v p", tNavCardFields.In(l)}, {"tab", tNavSwitchPane.In(l)}}
 }
 
 // keyClearSearch takes the search (/) off the list (back, model.go), after the marks if
@@ -575,22 +574,22 @@ func (m *Model) footerHints() [][2]string {
 	switch m.keyContext() {
 	case ctxDetail:
 		if m.zoom { // the full-screen detail: back as its title says (tPaneDetailZoom, #230)
-			return append([][2]string{{"j/k", tFootItem.In(l)}, {"[ ]", tFootNextTab.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"z / esc", tFootBack.In(l)}}, common...)
+			return append([][2]string{{"j/k", tFootItem.In(l)}, {"[ ]", tFootNextTab.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"esc", tFootBack.In(l)}}, common...)
 		}
 		return append([][2]string{{"j/k", tFootItem.In(l)}, {"[ ]", tFootNextTab.In(l)}, {"enter", tFootChange.In(l)}, {"x", tFootDone.In(l)}, {"e", tFootEdit.In(l)}, {"c", tFootComment.In(l)}, {"backspace", tFootBack.In(l)}, {"esc", tFootClose.In(l)}}, common...)
 	case ctxBoard:
-		return append([][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}, {"H/L", tFootMoveCard.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}}, common...)
+		return append([][2]string{{"h/l", tFootColumn.In(l)}, {"j/k", tFootCard.In(l)}, {"m m", tFootMoveCard.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}}, common...)
 	case ctxSidebar:
 		return append([][2]string{{"j/k", tFootChoose.In(l)}, {"enter", tFootOpenProject.In(l)}, {"/", tFootSearch.In(l)}}, common...)
 	case ctxCalendar:
-		return append([][2]string{{"h/l", tFootDay.In(l)}, {"j/k", tFootWeek.In(l)}, {"n/p", tFootMonth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootDayTasks.In(l)}, {"a", tFootAdd.In(l)}, {"v", tFootView.In(l)}}, common...)
+		return append([][2]string{{"h/l", tFootDay.In(l)}, {"j/k", tFootWeek.In(l)}, {"[ ]", tFootMonth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootDayTasks.In(l)}, {"a", tFootAdd.In(l)}, {"v", tFootView.In(l)}}, common...)
 	}
 	if n := len(m.markedTasks()); n > 0 {
 		return append([][2]string{{tFootMarked.N(l, n, n), ""}, {m.actionKey("complete"), tFootDone.In(l)}, {m.actionKey("move"), m.moveHint()}, {m.actionKey("edit_fields"), tFootEdit.In(l)},
 			{m.markKeys(), tFootMark.In(l)}, {"esc", tFootUnmark.In(l)}}, common...)
 	}
 	if k := m.currentScope().kind; k == scopeDeskProgress || k == scopeDeskMissing { // (anchor.go)
-		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpenLocal.In(l)}, {"space Z", tFootDeleteAll.In(l)}, {"f", tFootFilter.In(l)}}, common...)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootOpenLocal.In(l)}, {"d", tFootDeleteAll.In(l)}, {"f", tFootFilter.In(l)}}, common...)
 	}
 	if m.currentScope().kind == scopeDeskActivity { // no task's operation here (desk.go)
 		enter := tFootToTask.In(l)
@@ -604,7 +603,7 @@ func (m *Model) footerHints() [][2]string {
 			{m.actionKey("inbox_read"), tFootReadUnread.In(l)}, {m.actionKey("inbox_read_all"), tFootAllRead.In(l)}}, common...)
 	}
 	if m.timelineActive() {
-		return append([][2]string{{"j/k", tFootMove.In(l)}, {"l/h", tFootSubtasks.In(l)}, {"[/]", tFootWeek.In(l)}, {"{/}", tFootWidth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootOpen.In(l)}, {m.markKeys(), tFootMark.In(l)}, {"v", tFootView.In(l)}}, common...)
+		return append([][2]string{{"j/k", tFootMove.In(l)}, {"l/h", tFootSubtasks.In(l)}, {"[ ]", tFootPeriods.In(l)}, {"{/}", tFootWidth.In(l)}, {".", tFootToday.In(l)}, {"enter", tFootOpen.In(l)}, {m.markKeys(), tFootMark.In(l)}, {"v", tFootView.In(l)}}, common...)
 	}
 	hints := [][2]string{{"j/k", tFootMove.In(l)}, {"l/h", tFootSubtasks.In(l)}, {"enter", tFootOpen.In(l)}, {"x", tFootDone.In(l)}, {"a", tFootAdd.In(l)}, {"e", tFootEdit.In(l)}}
 	if m.deskReadyToSend() { // a local task (desksend.go)

@@ -94,7 +94,7 @@ var (
 	tBulkFieldTitle      = i18n.NewN("%d 件の%s", "%[2]s of %[1]d task", "%[2]s of %[1]d tasks")
 	tBulkTagsTitle       = i18n.NewN("%d 件のタグ", "Tags of %d task", "Tags of %d tasks")
 	tBulkTagTitle        = i18n.NewN("%d 件に「%s」", "\"%[2]s\" on %[1]d task", "\"%[2]s\" on %[1]d tasks")
-	tBulkNoTags          = i18n.New("タグがありません（1 件のタスクで space t から作れます）", "No tags (space t on one task makes one)")
+	tBulkNoTags          = i18n.New("タグがありません（1 件のタスクで s t から作れます）", "No tags (s t on one task makes one)")
 	tBulkTagNone         = i18n.New("付いていない", "on none")
 	tBulkTagOn           = i18n.NewN("%d 件に付いている", "on %d task", "on %d tasks")
 	tBulkTagAdd          = i18n.NewN("付ける（%d 件に）", "Add (to %d task)", "Add (to %d tasks)")

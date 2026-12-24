@@ -80,6 +80,12 @@ var heldFields = []heldField{
 	{"askTurn.err", 0, holdConversation, "e", func(m *Model) { m.askView.turns = []askTurn{{err: errors.New("x")}} }},
 	{"askTurn.notKept", 0, holdConversation, "e", func(m *Model) { m.askView.turns = []askTurn{{notKept: errors.New("x")}} }},
 	{"askView.back", 0, holdConversation, "e", func(m *Model) { m.askView.back = &askScreen{draft: "q"} }},
+	{"chatList.fromAsk", overlayChatList, holdUnderList, "me", func(m *Model) {
+		m.chatList.fromAsk, m.askView.draft = true, "q"
+	}},
+	{"helpFrom", overlayHelp, holdUnderList, "me", func(m *Model) {
+		m.helpFrom, m.chatList.fromAsk, m.askView.draft = overlayChatList, true, "q"
+	}},
 	{"leftSaid", 0, holdLeftSaid, "e", func(m *Model) { m.leftSaid = true }},
 }
 
@@ -123,7 +129,7 @@ var viewFields = map[string]string{
 	"cache":           "cellH cellW inline inlineDirty md nextImageID",
 	"cal":             "day month tasks",
 	"cardFieldsState": "cardFields cardFieldsGen cardFieldsKnown cardFieldsLocal cardFieldsProject",
-	"chatList":        "all asks cursor err fromAsk items nAll nTarget query target top",
+	"chatList":        "all asks cursor err items nAll nTarget query target top",
 	"choosing":        "newProjectName sectionProject tag tags timeTask", // (with the picker or the prompt open)
 	"deps": `Accent Agent App Audit AuthScopes BackupDir CacheDir ConfigFile CopyText DeskPoll InlineImages
 		KeyBindings Keymap Lane Lang LastInput Now OpenLoopback OpenURL PrepareApprovalKey Remote RemoteNotice

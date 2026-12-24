@@ -24,8 +24,8 @@ var (
 
 // Status updates, creating, archiving and the members (projects.go).
 var (
-	tStatusesKeys  = i18n.New("j/k スクロール  W 新しいステータスを書く  esc 閉じる", "j/k scroll  W write a new status  esc close")
-	tStatusesNone  = i18n.New("ステータス更新はまだありません（W で書く）", "No status updates yet (W writes one)")
+	tStatusesKeys  = i18n.New("j/k スクロール  a 新しいステータスを書く  esc 閉じる", "j/k scroll  a write a new status  esc close")
+	tStatusesNone  = i18n.New("ステータス更新はまだありません（a で書く）", "No status updates yet (a writes one)")
 	tStatusNotSent = i18n.New("（未送信）", "(not sent)")
 	tStatusesTitle = i18n.New("ステータス更新（%s）", "Status updates (%s)")
 	tStatusHelp    = i18n.New(`# asagao: プロジェクトのステータス更新です。保存してエディタを閉じると投稿します（空のまま閉じると取り消し）。

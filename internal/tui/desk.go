@@ -185,11 +185,15 @@ func (m *Model) reloadAsana() tea.Cmd {
 	if g := m.detailGID(); g != "" {
 		cmds = append(cmds, m.loadDetail(g))
 	}
+	if m.showing(overlayWaiting) { // (tasks of Asana are among what agents wait for)
+		cmds = append(cmds, m.loadWaiting())
+	}
 	return tea.Batch(cmds...)
 }
 
 // reloadDesk reads again what shows the desk: the sidebar (with the activity), the list
-// when it shows local-only tasks or the activity, and the detail of a local-only task.
+// when it shows local-only tasks or the activity, the detail of a local-only task, and the
+// conversations that await a reply while they are shown.
 func (m *Model) reloadDesk() tea.Cmd {
 	cmds := []tea.Cmd{m.loadScopes()}
 	if m.deskListShown() {
@@ -203,6 +207,9 @@ func (m *Model) reloadDesk() tea.Cmd {
 	}
 	if m.localShown() {
 		cmds = append(cmds, m.loadAnchor(m.anchorView.gid))
+	}
+	if m.showing(overlayWaiting) {
+		cmds = append(cmds, m.loadWaiting())
 	}
 	return tea.Batch(cmds...)
 }

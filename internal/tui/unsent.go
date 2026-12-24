@@ -922,6 +922,14 @@ func (m *Model) unsentKeys(op outbox.Op, inner int) []string {
 	var out []string
 	line := ""
 	for _, p := range parts {
+		if ansi.StringWidth(p) > inner { // (alone too long: on more lines, never cut)
+			if line != "" {
+				out = append(out, line)
+			}
+			w := wrapLines(p, inner)
+			out, line = append(out, w[:len(w)-1]...), w[len(w)-1]
+			continue
+		}
 		switch {
 		case line == "":
 			line = p

@@ -300,7 +300,7 @@ func (m *Model) choose(v *approvalView, o readmodel.EditOption) tea.Cmd {
 		}
 		kind := outbox.Kind(strings.TrimPrefix(o.GID, "row:"))
 		if changedFields(e) > 0 {
-			m.status = tApvSaveFirst.In(m.lang)
+			m.status = tApvDraftLeft.In(m.lang)
 			return nil
 		}
 		e.row = &apvRow{kind: kind, doc: app.EditDoc{}}

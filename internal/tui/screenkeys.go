@@ -48,11 +48,6 @@ const (
 	cmdPickAll     = ":pick_all"
 	cmdApprove     = ":approve"
 	cmdEdit        = ":edit"
-	cmdEditAll     = ":edit_all"
-	cmdDropField   = ":drop_field"
-	cmdUndoField   = ":undo_field"
-	cmdAddField    = ":add_field"
-	cmdSave        = ":save"
 	cmdMore        = ":more_here"
 	cmdComment     = ":comment"
 	cmdComplete    = ":complete"
@@ -136,12 +131,14 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
-	screenApprovalEdit: {
-		{command: cmdEditAll, label: tCmdEditAll, keys: []string{"E"}},
-		{command: cmdDropField, label: tCmdDropField, keys: []string{"d"}},
-		{command: cmdUndoField, label: tCmdUndoField, keys: []string{"u"}},
-		{command: cmdAddField, label: tCmdAddField, keys: []string{"+"}},
-		{command: cmdSave, label: tCmdSave, keys: []string{"s"}},
+	screenApprovalEdit: { // (only told: the table's handler takes them, handleTableKey)
+		{label: tCmdFixValue, keys: []string{"enter"}},
+		{label: tCmdAddField, keys: []string{"enter"}, before: []string{"+"}},
+		{label: tCmdEditAll, keys: []string{"e"}, before: []string{"E"}},
+		{label: tCmdDropField, keys: []string{"d"}},
+		{label: tCmdUndoField, keys: []string{"d"}, before: []string{"u"}},
+		{label: tCmdApproveSent, keys: []string{"a"}},
+		{label: tCmdToApprovals, keys: []string{"esc"}},
 	},
 	screenAnchor: { // (but for esc, the actions' keys: localVerb)
 		{label: tCmdAddLocal, keys: []string{"a"}},

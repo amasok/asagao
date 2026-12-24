@@ -50,7 +50,6 @@ var (
 	tApvPickLocal      = i18n.New("[%d] %s (この承認で作る)", "[%d] %s (created by this approval)")
 	tApvPickLoading    = i18n.New("読み込んでいます…", "Loading…")
 	tApvPickEmpty      = i18n.New("選べるものがありません", "nothing to choose")
-	tApvSaveFirst      = i18n.New("先に s で保存してから、変更を足してください", "save with s first, then add a change")
 	// stage 4b: the fields of the entries that are not a task's (design-fields.md 2 章)
 	tApvPlusCustomField = i18n.New("カスタムフィールド", "custom field")
 	tApvFieldTitle      = i18n.New("題", "title")

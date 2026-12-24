@@ -104,7 +104,7 @@ Without `--lane` and `--to`, it is chosen among the TUIs without a lane, in this
 
 The TUI usually moves there at once, and the bottom line says "Opened from outside: …". In these cases it does not move but **only holds** the place, with `↪ a place to open arrived (ctrl+o)` on the right of the bottom line (`↪ (ctrl+o)` or `↪` when it is narrow):
 
-- Something is being written: an input on the bottom line (a comment, a name, a due date and so on), the search, a chooser, a y/n question, an editor, an approval being sent, the passkeys' screen, the screen of a question to the agent, the draft of an approval's change, tasks marked or approvals chosen
+- Something is being written: an input on the bottom line (a comment, a name, a due date and so on), the search, a chooser, a y/n question, an editor, an approval being sent, the passkeys' screen, the screen of a question to the agent (and the list of conversations opened from it, while an answer that could not be saved or a question that could not be asked is left there), the draft of an approval's change, tasks marked or approvals chosen
 - Within 2 seconds of the last key (a key being typed does not act on the screen that replaced the one it was meant for)
 - `--approval` while the list of the approvals or an approval's screen is open
 - A second one within a second of moving
@@ -447,7 +447,7 @@ The same verbs act on what is under the cursor. `[` / `]` move to the headings.
 
 | Key | A heading (section) | A project in the sidebar |
 |---|---|---|
-| `a` | Add a section after it | Make a project (local or Asana) |
+| `a` | Add a section after it (with no task in the list, add a task to that section) | Make a project (local or Asana) |
 | `e` | Rename it | Choose what to write (a status, the brief, the description or dates) |
 | `m` | Move it up or down (`j` / `k` as far as you like, `enter` ends) | Send a local project up to Asana |
 | `d` | Delete an empty section (asks first) | Delete a local project with its tasks (asks first; it can be put back from [Local activity](#local-activity)) |
@@ -458,6 +458,8 @@ The same verbs act on what is under the cursor. `[` / `]` move to the headings.
 | `enter` | Fold / open | To the list |
 
 What is done to a heading works in a list grouped by section and on an empty column of the board, where your plan has it. On the date headings of My Tasks, `a` opens the window to add a task.
+
+In a project without a task, `a` on a heading opens the window to add a task too, so that you can add the first one. It is the same when none is shown because the completed ones are hidden (the list says "a to add a task"). When a search, a tag, an assignee and the like leave none, `a` adds a section. A section can always be added by its name: `space /`, then "section".
 
 ## The classic keys, and what replaced them
 

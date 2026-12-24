@@ -374,8 +374,8 @@ func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 	}
 	m.overlay, m.askWin = overlayNone, nil
 	if m.askView.phase == askAnswered {
-		// (the conversation a list was opened from: nothing goes back to it any more, so what
-		// it could not keep does not hold asagao quit either; holdConversation)
+		// (the conversation a list was opened from: nothing goes back to it any more. All of it
+		// is kept: with something only it has, a place is held instead; holdUnderList)
 		m.askView = askScreen{seq: m.askView.seq}
 	}
 	by := ""

@@ -87,7 +87,7 @@ func (m *Model) moreFound() []windowRow {
 			continue
 		}
 		seen[a.id] = true
-		row := windowRow{label: a.label, value: a.keysShown()}
+		row := windowRow{label: a.label, value: m.keysHere(a)}
 		if h, ok := verbHomeOf(a.id); ok && h.keys.group != "" { // (as in its group)
 			row.label = verbGroupTitle(m.lang, h.keys.group) + " › " + moreLabel(m.lang, a)
 		}
@@ -117,6 +117,20 @@ func (a action) keysShown() string {
 		return strings.Join(a.shortcut, " ")
 	}
 	return a.menuPath()
+}
+
+// keysHere are keysShown, but where a on a heading adds a task (addsSection), a section is
+// added by its name only; and v f is in the window of v of the detail alone: elsewhere enter
+// shows it on the whole screen.
+func (m *Model) keysHere(a action) string {
+	switch {
+	case len(a.shortcut) > 0 || len(m.scopes) == 0:
+	case a.id == "new_section" && m.noTasksYet():
+		return "space /"
+	case a.id == "zoom" && m.focus != paneDetail && !m.zoom:
+		return "enter"
+	}
+	return a.keysShown()
 }
 
 // moreRows are the rows the cursor moves through.
