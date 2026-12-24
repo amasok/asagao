@@ -6,6 +6,8 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -108,6 +110,76 @@ func TestEditMoveBase(t *testing.T) {
 				t.Errorf("base = %v (was %v), want section %s", base, was, c.section)
 			}
 		})
+	}
+}
+
+// No assignee is a value of its own: it is not looked for among the people.
+func TestEditClearsAssignee(t *testing.T) {
+	s := revertStore(t)
+	queueTask(map[string]any{"assignee": "u1"})(t, s, asBatch(testApprovalID, "理由"))
+	if _, err := editSet(s, 1, map[string]any{"assignee": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := cacheStr(t, s, "SELECT assignee_gid FROM tasks WHERE gid = 't1'"); got != "" {
+		t.Errorf("assignee = %q", got)
+	}
+}
+
+// A status of the custom type the task has already, the entry holding none.
+func TestEditCustomStatusOfTheCachedType(t *testing.T) {
+	s := revertStore(t)
+	execAll(t, s, []string{"UPDATE tasks SET resource_subtype = 'custom', custom_type_gid = 'ct1' WHERE gid = 't1'"})
+	queueTask(map[string]any{"name": "一"})(t, s, asBatch(testApprovalID, "理由"))
+	if _, err := editSet(s, 1, map[string]any{"custom_type_status_option": "cs1b"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A project the task is not in is what a move is refused for, before its section is.
+func TestEditMoveNamesTheProjectFirst(t *testing.T) {
+	s := revertStore(t)
+	queueErr(func(s *Store, ctx context.Context) error { return s.MoveTaskLocal(ctx, "t1", "p1", "s2", testNow) })(t, s, asBatch(testApprovalID, "理由"))
+	cache, entries := dumpAll(t, s)
+	_, err := editSet(s, 1, map[string]any{"project": "p3", "section": "s3"})
+	refusedAs(t, s, "move", err, tEditNotMember.F(i18n.Ja, "p3"), cache, entries)
+}
+
+// A move that stays in its project keeps what it started from, even when the task it was
+// after has left the section since.
+func TestEditMoveKeepsBaseInItsProject(t *testing.T) {
+	s := revertStore(t)
+	queueErr(func(s *Store, ctx context.Context) error { return s.MoveTaskLocal(ctx, "ta", "p1", "s2", testNow) })(t, s, asBatch(testApprovalID, "理由"))
+	was := entryOf(t, s, 1).Base
+	after, _ := was["after"].(string)
+	if after == "" {
+		t.Fatalf("base = %v", was)
+	}
+	execAll(t, s, []string{"UPDATE task_memberships SET section_gid = 's5' WHERE project_gid = 'p1' AND task_gid = '" + after + "'"})
+	if _, err := editSet(s, 1, map[string]any{"section": "s5"}); err != nil {
+		t.Fatal(err)
+	}
+	if base := entryOf(t, s, 1).Base; !sameJSON(base, was) {
+		t.Errorf("base = %v, was %v", base, was)
+	}
+}
+
+// A create changed while a row a person added sets a field of the task it makes: the row's
+// value stays shown.
+func TestEditCreateBeforeLaterRow(t *testing.T) {
+	s := revertStore(t)
+	queueCreate(NewTask{ProjectGID: "p1", SectionGID: "s1", Fields: []task.FieldSet{{FieldGID: "cf1", Value: "o1"}}})(
+		t, s, asBatch(testApprovalID, "理由"))
+	g := entryOf(t, s, 1).TaskGID
+	if changed, err := s.AddApprovalRows(tuiCtx(), readmodel.AddRowsRequest{ID: testApprovalID, Fingerprint: shownNow(t, s),
+		Rows: []readmodel.AddRow{{Kind: "set_custom_field", Target: g, Fields: map[string]any{"field": "cf1", "value": "o2"}}},
+		At:   testNow}); err != nil || changed {
+		t.Fatalf("add: %v %v", changed, err)
+	}
+	if _, err := editSet(s, 1, map[string]any{"custom_fields": map[string]any{"cf1": nil}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := cacheStr(t, s, "SELECT value FROM task_custom_fields WHERE task_gid = ? AND field_gid = 'cf1'", g); got != `"o2"` {
+		t.Errorf("value = %q", got)
 	}
 }
 
