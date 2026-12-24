@@ -39,8 +39,9 @@ func inputSchemaWith[In any](descs map[string]string) *jsonschema.Schema {
 // SDK shows err.Error(), #184).
 //
 // spec is what the tool is (specOf, toolspec.go): t's name and annotations are its. One
-// that does not say what it writes, or a write on a --read-only server, is a mistake of
-// the program: it panics, as the server starts.
+// that does not say what it writes, a write on a --read-only server, or a write that may
+// wait for approval with an answer that cannot say so, is a mistake of the program: it
+// panics, as the server starts.
 func addTool[In, Out any](s *Server, srv *mcp.Server, spec toolSpec, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
 	if err := spec.check(); err != nil {
 		panic(err)
@@ -51,6 +52,9 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, spec toolSpec, t *mcp.Tool
 	}
 	if s.ReadOnly && spec.Kind.writes() {
 		panic("mcpserver: tool " + name + " writes, and the server is read-only")
+	}
+	if _, ok := any(new(Out)).(awaitingAnswer); !ok && spec.Kind == kindRemoteWrite && !spec.Direct {
+		panic("mcpserver: tool " + name + ": its answer cannot say that the write waits for approval (awaitingAnswer)")
 	}
 	t.Name, t.Annotations = name, spec.annotations(s.OutDir != nil)
 	s.registered = append(s.registered, name)

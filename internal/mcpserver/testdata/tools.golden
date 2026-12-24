@@ -55,7 +55,7 @@ create_project
   listed: default pull-only approval out-dir
   annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
   args: lane local_only name! team
-  answer: project_gid sent? local_only? note?
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
 
 create_project_from_template
   group: template
@@ -586,7 +586,7 @@ update_project
   listed: default pull-only approval out-dir
   annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
   args: add_members archived color due_on lane name notes owner project! remove_members start_on
-  answer: project_gid sent? local_only? note?
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
 
 update_project_brief
   group: project
@@ -594,7 +594,7 @@ update_project_brief
   listed: default pull-only approval out-dir
   annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
   args: delete lane markdown project! title
-  answer: project_gid sent? local_only? note?
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
 
 update_project_custom_fields
   group: project
@@ -602,7 +602,7 @@ update_project_custom_fields
   listed: default pull-only approval out-dir
   annotations: {"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
   args: add lane project! remove
-  answer: project_gid sent? local_only? note?
+  answer: project_gid sent? local_only? note? awaiting_approval? approval_id? fingerprint? lane?
 
 update_tag
   group: tag

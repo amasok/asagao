@@ -95,6 +95,18 @@ func TestAddToolRefusesBadSpecs(t *testing.T) {
 	if got := add(&Server{}, readSpec("x"), &mcp.Tool{Annotations: &mcp.ToolAnnotations{}}); !strings.Contains(got, "come from its spec") {
 		t.Errorf("annotations of its own: %q", got)
 	}
+	for _, direct := range []bool{false, true} {
+		got := panicOf(func() {
+			addTool(&Server{}, mcp.NewServer(&mcp.Implementation{Name: "t", Version: "0"}, nil),
+				toolSpec{Name: "x", Group: "core", Kind: kindRemoteWrite, Direct: direct, Destructive: hintNo}, &mcp.Tool{},
+				func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{ answerNote }, error) {
+					return nil, struct{ answerNote }{}, nil
+				})
+		})
+		if strings.Contains(got, "awaitingAnswer") == direct {
+			t.Errorf("a remote write (Direct %v) that cannot say it waits for approval: %q", direct, got)
+		}
+	}
 }
 
 // A tool whose name says it writes is not declared a read: --read-only would show it.

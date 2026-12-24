@@ -188,7 +188,10 @@ type ProjectWriteOutput struct {
 	// LocalOnly is set for a local-only (desk:) project: kept on this computer only.
 	LocalOnly bool `json:"local_only,omitempty"`
 	answerNote
+	answerApproval
 }
+
+func (o *ProjectWriteOutput) setSent(sent bool) { o.Sent = &sent }
 
 // localProjectOutput is the output of a write to local-only project g.
 func (s *Server) localProjectOutput(g string) ProjectWriteOutput {
