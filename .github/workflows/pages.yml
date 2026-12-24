@@ -1,0 +1,65 @@
+name: Pages
+
+# 使い方サイト (site/) を作り、GitHub Pages (https://amasok.github.io/asagao/) に出す。
+# - PR では、作れることとリンクが切れていないことだけを確かめる (出さない)。
+# - main への push と、main で手で動かしたときに出す。
+# 中身は docs/*.md から作るので、docs/ の変更でも回す。
+on:
+  pull_request:
+    paths: &paths
+      - 'docs/**'
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じ PR に push し直したら、古い回を止める。main では、出している途中のものを止めない。
+concurrency:
+  group: pages-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      # 依存のインストール時のスクリプトは動かさない。
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: site/.vitepress/dist
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Pages に出すための権限は、このジョブだけに渡す。ここではリポジトリのコードも依存も動かさない。
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

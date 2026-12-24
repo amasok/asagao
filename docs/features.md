@@ -8,7 +8,7 @@ TUI・CLI・MCP のどこからでも使える機能です。カスタムタイ�
 | [タイムトラッキング](#タイムトラッキング) | 有料（Advanced から） | `space t h` | `time` | `*_time_entry` |
 | [テンプレート](#テンプレート) | プランによる | `space t n` / `space p n` / `space p d` | `template` / `project duplicate` | `*_template*` / `duplicate_project` |
 | [保存した検索](#保存した検索) | どれでも | `f` | `searches` | `list_saved_searches` / `run_saved_search` |
-| [プロジェクトの名前付きビュー](#プロジェクトの名前付きビュー) | どれでも | タブの行（`1`〜`9`・`` ` ``） | `views` / `task list --view` | `list_views` / `save_view` / `rename_view` / `delete_view`（組 view。[道具の組](mcp.md#道具の組tools)）/ `list_tasks` の `view` |
+| [プロジェクトの名前付きビュー](#プロジェクトの名前付きビュー) | どれでも | `1`〜`9` で切り替え、`v s` で保存 | `views` / `task list --view` | `list_views` / `save_view` / `rename_view` / `delete_view`（組 view。[道具の組](mcp.md#道具の組--tools)）/ `list_tasks` の `view` |
 
 ## カスタムタイプ
 
@@ -24,7 +24,7 @@ Asana の有料プラン（Starter から）では、タスクの種類（バグ
 
 ## タイムトラッキング
 
-Asana の有料プラン（Advanced から）では、タスクに作業時間を日ごとに記録できます。TUI はスペースメニューの `h`、CLI は `time`、MCP は `*_time_entry` のツールで使います。
+Asana の有料プラン（Advanced から）では、タスクに作業時間を日ごとに記録できます。TUI は`space t h`、CLI は `time`、MCP は `*_time_entry` のツールで使います。
 
 | 入れるもの | 書き方 |
 |---|---|

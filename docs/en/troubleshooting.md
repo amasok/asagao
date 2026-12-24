@@ -48,7 +48,7 @@ Some changes, such as adding an option to a custom field, are refused by Asana d
 
 ### A local-only task is missing or gone
 
-Local-only tasks are not removed by a sync, a reset, switching accounts or logging out ([Keeping data safe](local.md#keeping-data-safe)). A deleted one can be brought back: press `enter` on its delete line in the TUI's "⌂ Local activity" ([Deleting and restoring](local.md#deleting-and-restoring)). If one you sent to Asana came back to local, see [Common questions](local.md#common-questions).
+Local-only tasks are not removed by a sync, a reset, switching accounts or logging out ([Keeping data safe](local.md#keeping-data-safe)). A deleted one can be brought back: press `e` on its delete line in the TUI's "⌂ Local activity" ([Deleting and restoring](local.md#deleting-and-restoring)). If one you sent to Asana came back to local, see [Common questions](local.md#common-questions).
 
 ## GitHub
 

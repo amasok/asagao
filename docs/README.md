@@ -2,6 +2,8 @@
 
 English: [en/README.md](en/README.md) (getting started, TUI, CLI, the Chrome extension, setup, sync, local-only tasks, GitHub, other features, MCP, AI agents, troubleshooting)
 
+同じ中身を、検索とキーの早見表の付いた[使い方サイト](https://amasok.github.io/asagao/)でも読めます。
+
 最初の 1 回の通し方 → 入り口ごと → しくみと機能 → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
 
 ## はじめる
