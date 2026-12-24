@@ -22,7 +22,7 @@ go build ./... && go vet ./...
 go test -race ./internal/<pkg>/ -run <関係するテスト>   # 全体は PR の CI に任せる
 ```
 
-- **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しないので、通っていないファイルがそのまま入ってしまう。`gofmt -l ./cmd ./internal` が空になってからコミットする。
+- **コミットの前に `gofmt -w` をかける。** `gofmt -l ./cmd ./internal` が空になってからコミットする。CI (`vuln` ジョブ) も同じことを確かめ、空でなければ落ちる。
 - 出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 - 仕様を変更したときは `npm run -s spec:validate` も通す。
 - CI は PR のときだけ ubuntu で回る (README・docs/ の変更でも、照合のテストのために回る)。CI 枠節約のため、PR はいくつかの作業をまとめて 1 つにする。

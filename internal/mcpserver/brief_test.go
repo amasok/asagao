@@ -41,9 +41,9 @@ func TestProjectBriefTools(t *testing.T) {
 	}
 	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	b := getBrief(t, cs, "新居")
-	// the body as get_project_brief made it (briefMarkdown, asana-html kept)
+	// the body as get_project_brief made it (markdowns.brief, asana-html kept)
 	if b.State != "available" || b.Title != "目的" || b.Pending || !strings.Contains(b.Markdown, "```asana-html\n"+mcpBriefTable+"\n```") ||
-		b.Markdown != briefMarkdown("<body>年内\n"+mcpBriefTable+"</body>", "年内") {
+		b.Markdown != newMarkdowns().brief("", "<body>年内\n"+mcpBriefTable+"</body>", "年内") {
 		t.Fatalf("brief = %+v", b)
 	}
 	var w ProjectWriteOutput

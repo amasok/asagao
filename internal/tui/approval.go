@@ -365,18 +365,44 @@ func (msg approvalDiscardPreviewMsg) handle(m *Model) tea.Cmd {
 }
 
 func (msg approvalDiscardedMsg) handle(m *Model) tea.Cmd {
+	gone := func(id string) bool { return slices.Contains(msg.ids, id) }
+	v := m.apv.screen
+	other := v != nil && !gone(v.id) // another was opened meanwhile: it stays as it is
+	say := func(s string) string {
+		if other && len(msg.ids) == 1 {
+			return m.ofApproval(msg.ids[0], s)
+		}
+		return s
+	}
 	if msg.err != nil {
-		m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
+		m.status = say(tApvError.F(m.lang, m.apvErrText(msg.err)))
 		return m.loadApprovals()
 	}
-	m.status = tApvDiscarded.In(m.lang)
-	m.apv.screen, m.apv.queue, m.apv.picked = nil, nil, nil
 	for _, id := range msg.ids {
 		m.forgetPreview(id)
+		delete(m.apv.picked, id)
 	}
+	if other {
+		m.apv.queue = slices.DeleteFunc(m.apv.queue, gone)
+		m.status = say(tApvDiscarded.In(m.lang))
+		return tea.Batch(m.reloadShown(), m.loadApprovals())
+	}
+	m.closeDecided(tApvDiscarded.In(m.lang))
+	m.apv.queue = nil        // (it goes with the screen, as with esc)
 	m.apv.openPending = true // (the next one is chosen once the list is read)
 	m.settleCursor()
 	return tea.Batch(m.reloadShown(), m.loadApprovals())
+}
+
+// closeDecided closes the screen of an approval just decided on, if one is shown, saying s:
+// with where what was written in the editor for it is.
+func (m *Model) closeDecided(s string) {
+	if v := m.apv.screen; v != nil && v.edit != nil {
+		v.noteLeft(v.edit.path)
+		v.noteLeft(v.edit.left)
+	}
+	m.sayNoting(s)
+	m.apv.screen = nil
 }
 
 // onApprovalsLoaded keeps what was read, and tells what happened to those approved here.
@@ -846,7 +872,7 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 		cmds = append(cmds, m.openApproval(next))
 		m.status = status
 	default:
-		m.apv.screen = nil
+		m.closeDecided(m.status)
 		cmds = append(cmds, m.nextApproval(msg.id))
 	}
 	return tea.Batch(cmds...)

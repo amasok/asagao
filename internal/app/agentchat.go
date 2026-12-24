@@ -26,8 +26,9 @@ type AgentChatStore interface {
 	// with the write lock (agentchat_apply.go).
 	UpdateAgentChatApplied(ctx context.Context, id string, seq int,
 		fn func([]readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error)) error
-	// DeskHolding is a local-only task or comment whose text holds one of texts.
-	DeskHolding(ctx context.Context, texts []string) (string, error)
+	// DeskHolding is the local-only task or comment that by made from from on and before
+	// until, whose last line starts with one of texts ("" for none).
+	DeskHolding(ctx context.Context, by string, from, until time.Time, texts []string) (string, error)
 }
 
 // agentChatPrefix starts a conversation's id ("chat:" and 16 hex digits).

@@ -17,6 +17,7 @@ var (
 	tGitHubBodyMore    = i18n.New("…(続きは GitHub で)", "…(the rest on GitHub)")
 	tGitHubOldComments = i18n.New("古いコメントを省きました (GitHub で見てください)", "older comments were left out (see GitHub)")
 	tPullReviewsMore   = i18n.New("ほか %d 件は省きました (GitHub で見てください)", "%d more were left out (see GitHub)")
+	tPullReviewsPulls  = i18n.New("PR は頭の %d 件だけです (全部で %d 件)", "only the first %d pull requests (of %d)")
 	tPullReviewsArgs   = i18n.New("task か pull_request のどちらか 1 つを指定してください", "give exactly one of task or pull_request")
 	tPullReviewsTask   = i18n.New("task はタスクの gid (数字、ローカルのタスクは desk:…) で指定してください", "task is a task's gid (digits, or desk:… for a local-only task)")
 	tPullLinksMore     = i18n.New("大きいので頭の %d 組だけです (全部で %d 組)。全部は out でファイルに書き出すか、repos で絞ってください", "too large: only the first %d pairs (of %d); write them all to a file with out, or narrow them with repos")

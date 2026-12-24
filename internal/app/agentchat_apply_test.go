@@ -241,7 +241,7 @@ func TestProposalsReservations(t *testing.T) {
 	e.must(err)
 	reserve := func(n int, at time.Time) {
 		e.must(e.st.UpdateAgentChatApplied(e.ctx, id, 1, func(l []readmodel.AgentChatApplied) ([]readmodel.AgentChatApplied, error) {
-			return append(l, readmodel.AgentChatApplied{N: n, Hash: tp.Items[n-1].Hash, By: "cli", At: at.UTC().Format(time.RFC3339)}), nil
+			return append(l, readmodel.AgentChatApplied{N: n, Hash: tp.Items[n-1].Hash, By: deskBy, At: at.UTC().Format(time.RFC3339)}), nil
 		}))
 	}
 	reserve(1, e.now)
@@ -252,9 +252,9 @@ func TestProposalsReservations(t *testing.T) {
 		t.Errorf("made while being made: %v %+v", err, res)
 	}
 	// 11 minutes on: a stale one. What it made is on the desk for 1, not for 2.
-	e.now = e.now.Add(11 * time.Minute)
 	made := e.task(desk.NewTask{ParentGID: "1001", Name: "一つ目",
 		NotesMD: fmt.Sprintf("— エージェントとの会話 %s の回 1 の案 1 から (2026-12-01)", id)})
+	e.now = e.now.Add(11 * time.Minute)
 	reserve(2, e.now.Add(-20*time.Minute))
 	tp, err = e.proposals().Read(e.ctx, id, 0, true)
 	e.must(err)

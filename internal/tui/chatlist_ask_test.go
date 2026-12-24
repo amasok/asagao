@@ -366,7 +366,7 @@ func TestAskWatchNotToldWhileAsked(t *testing.T) {
 	for name, on := range map[string]func(m *Model){
 		"approval y/n":  func(m *Model) { m.openOverlay(overlayWaiting); m.waiting.ask = &waitAsk{} },
 		"approval edit": func(m *Model) { m.openOverlay(overlayWaiting); m.apv.screen = &approvalView{edit: &apvEdit{}} },
-		"passkey y/n":   func(m *Model) { m.wk = &webKeys{ask: "?"} },
+		"passkey y/n":   func(m *Model) { m.wk = &webKeys{ask: &webKeysAsk{text: "?"}} },
 		"arrive y/n":    func(m *Model) { m.arrive.askFor = &arrival{} },
 		"keys notice":   func(m *Model) { m.keysWin = true },
 		"section move":  func(m *Model) { m.secMove = &sectionMove{} },

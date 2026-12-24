@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"html"
 	"io"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -62,11 +63,24 @@ var blockMarkRe = regexp.MustCompile("\n*" + blockMarkOpen + `(\d+)` + blockMark
 // ToEditableMarkdownWith (imageDest may be nil), with its top-level tables and embeds kept
 // as asana-html blocks.
 func BriefToEditableMarkdown(htmlText string, imageDest func(gid string) string) string {
+	md, _ := briefToEditableMarkdown(htmlText, imageDest, math.MaxInt)
+	return md
+}
+
+// BriefToEditableMarkdownMax is BriefToEditableMarkdown bounded as ToEditableMarkdownMax is.
+func BriefToEditableMarkdownMax(htmlText string, max int) (md string, ok bool) {
+	return briefToEditableMarkdown(htmlText, nil, max)
+}
+
+func briefToEditableMarkdown(htmlText string, imageDest func(gid string) string, max int) (string, bool) {
 	rest, blocks := cutBriefBlocks(htmlText)
 	if len(blocks) == 0 {
-		return ToEditableMarkdownWith(htmlText, imageDest)
+		return convertMax(htmlText, true, imageDest, max)
 	}
-	md := ToEditableMarkdownWith(rest, imageDest)
+	md, ok := convertMax(rest, true, imageDest, max)
+	if !ok {
+		return "", false
+	}
 	var out []string
 	for _, line := range strings.Split(md, "\n") {
 		if !strings.Contains(line, blockMarkOpen) {
@@ -89,7 +103,11 @@ func BriefToEditableMarkdown(htmlText string, imageDest func(gid string) string)
 			out = append(out, after)
 		}
 	}
-	return strings.Trim(collapseBlankLines(strings.Join(out, "\n")), "\n")
+	md = strings.Trim(collapseBlankLines(strings.Join(out, "\n")), "\n")
+	if len(md) > max {
+		return "", false
+	}
+	return md, true
 }
 
 var briefMarkRe = regexp.MustCompile(blockMarkOpen + `(\d+)` + blockMarkClose)
