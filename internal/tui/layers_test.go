@@ -1,0 +1,240 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
+)
+
+// What is open over the panes (layers.go): the uppermost is the one drawn, the one the
+// footer is of and the one that takes the keys, whatever is under it (Issue #386).
+
+// layerCase opens a layer, whatever else is open.
+type layerCase struct {
+	what string
+	name string // when there are several of what
+	open func(h *harness)
+	mark string // what is seen of it, and of nothing else ("": a screen, or in the panes)
+}
+
+const (
+	inWindow    = ", in a window"
+	ofApprovals = ", the approvals"
+)
+
+func (c layerCase) id() string { return c.what + c.name }
+
+func layerCases() []layerCase {
+	task := readmodel.TaskSummary{GID: "t1", Name: "ソファを買う"}
+	screen := func(k overlayKind) func(h *harness) { return func(h *harness) { h.m.openOverlay(k) } }
+	askWin := func(h *harness) {
+		h.m.askWin = &askWindow{target: askTarget{task: "t1", taskName: "ソファを買う"}, last: map[app.AskScope]readmodel.AgentChat{},
+			gives: map[app.AskScope]string{}, projects: map[app.AskScope][]string{}}
+	}
+	return []layerCase{
+		{what: layerKeysNotice, open: func(h *harness) { h.m.keysWin = true }, mark: tKeysNoticeTitle.In(i18n.Ja)},
+		{what: layerBulkAsk, mark: "まとめて変えますか", open: func(h *harness) {
+			h.m.bulkAsk = &bulkPlan{title: "まとめて変えますか", tasks: []readmodel.TaskSummary{task}, all: []readmodel.TaskSummary{task}}
+		}},
+		{what: layerPrompt, mark: "名前を入れる: ", open: func(h *harness) {
+			h.m.openPrompt(promptState{mode: promptViewName, title: "名前を入れる: "})
+		}},
+		{what: layerPrompt, name: inWindow, mark: tAddTitle.In(i18n.Ja), open: func(h *harness) { h.m.openCreate() }},
+		{what: layerAskTo, mark: "だれに頼むか", open: func(h *harness) {
+			askWin(h)
+			h.m.picker = &picker{remade: askToChooser, title: "だれに頼むか", items: []pickerItem{{label: "x"}}}
+		}},
+		{what: layerAskWindow, open: askWin, mark: tAskWin.In(i18n.Ja)},
+		{what: layerWaitAsk, mark: "捨てますか", open: func(h *harness) {
+			if h.m.overlay == overlayNone {
+				h.m.openOverlay(overlayWaiting)
+			}
+			h.m.waiting.ask = &waitAsk{title: "捨てますか", do: func(*Model) tea.Cmd { return nil }}
+		}},
+		{what: layerFrame, open: func(h *harness) {
+			h.m.openShow("")
+			h.m.act.show.frame = &viewFrame{}
+		}},
+		{what: layerPicker, mark: "どれにするか", open: func(h *harness) {
+			h.m.picker = &picker{title: "どれにするか", items: []pickerItem{{label: "x"}}}
+		}},
+		{what: layerAct, open: func(h *harness) { h.m.openShow("") }, mark: tShowTitle.In(i18n.Ja)},
+		{what: layerWaiting, open: screen(overlayWaiting)},
+		{what: layerWaiting, name: ofApprovals, open: func(h *harness) {
+			h.m.openOverlay(overlayWaiting)
+			h.m.apv.section = sectionApprovals
+		}},
+		{what: layerStatuses, open: screen(overlayStatuses)},
+		{what: layerPullReviews, open: screen(overlayPullReviews)},
+		{what: layerAsk, open: func(h *harness) {
+			h.m.openOverlay(overlayAsk)
+			h.m.askView = askScreen{phase: askAnswered, question: "q", turns: []askTurn{{question: "q", answer: "a"}}}
+		}},
+		{what: layerChatList, open: screen(overlayChatList)},
+		{what: layerProposals, open: screen(overlayProposals)},
+		{what: layerOverview, open: screen(overlayOverview)},
+		{what: layerGoals, open: screen(overlayGoals)},
+		{what: layerHelp, open: func(h *harness) { h.m.openHelp() }},
+		{what: layerMenu, open: func(h *harness) { h.m.openMore() }},
+		{what: layerSectionMove, open: func(h *harness) {
+			secs := h.m.currentScope().sections
+			h.m.secMove = &sectionMove{project: "p1", section: "s1", name: "家具", orig: secs, order: []string{"s1", "s2"}}
+		}},
+		{what: layerTaskMove, open: func(h *harness) {
+			h.m.taskMove = &taskMove{project: "p1", section: "s2", gid: "t2", name: "転居届を出す", order: []string{"t2"}, from: []string{"t2"}}
+		}},
+		{what: layerSearch, open: func(h *harness) { h.m.search.active = true }},
+	}
+}
+
+func layerNamed(what string) int {
+	return slices.IndexFunc(layers, func(l layer) bool { return l.what == what })
+}
+
+// layerScreens are the screens, of which one is open at a time.
+var layerScreens = []string{layerWaiting, layerStatuses, layerPullReviews, layerAsk, layerChatList, layerProposals, layerOverview,
+	layerGoals, layerHelp, layerMenu}
+
+// apart reports whether up can be open over low as two things: not two screens, nor what is
+// a part of the other.
+func apart(up, low string) bool {
+	screen := func(what string) bool { return slices.Contains(layerScreens, what) }
+	switch {
+	case up == low, screen(up) && screen(low):
+		return false
+	case up == layerAskTo:
+		return low != layerAskWindow && low != layerPicker && low != layerFrame
+	case up == layerFrame:
+		return low != layerPicker && low != layerAct
+	case up == layerWaitAsk && screen(low):
+		return slices.Contains([]string{layerWaiting, layerAsk, layerChatList, layerProposals}, low)
+	}
+	return true
+}
+
+// What layerWrongs looks at.
+const (
+	wrongDraw = "draw"
+	wrongFoot = "foot"
+	wrongKeys = "keys"
+)
+
+// layerWrongs opens up over low and tells what does not go to up, as "draw: why".
+func layerWrongs(t *testing.T, clean *Model, up, low layerCase) []string {
+	open := func(cases ...layerCase) *harness {
+		m := *clean
+		h := &harness{t: t, m: &m}
+		for _, c := range cases {
+			c.open(h)
+		}
+		return h
+	}
+	alone, h := open(up), open(low, up)
+	var out []string
+	wrong := func(of, why string) { out = append(out, of+": "+why) }
+	if top := h.m.top(); top == nil || top.what != up.what {
+		t.Fatalf("%s over %s: the uppermost is %+v", up.what, low.what, top)
+	}
+	// (over the window of a verb a chooser is of it, drawn beside it; esc goes back to the
+	// window, which the footer of a chooser and of the question says)
+	verb := low.what == layerAct || low.what == layerFrame
+	of := up.what == layerPicker && verb
+	if foot, want := h.m.renderFooter(), alone.m.renderFooter(); foot != want && !of && !(up.what == layerBulkAsk && verb) {
+		wrong(wrongFoot, ansi.Strip(foot)+", not "+ansi.Strip(want))
+	}
+	seen := h.screen()
+	if !strings.Contains(seen, up.mark) {
+		wrong(wrongDraw, up.mark+" is not seen")
+	}
+	if low.mark != "" && !of && up.what != layerKeysNotice && strings.Contains(seen, low.mark) {
+		wrong(wrongDraw, low.mark+" is seen")
+	}
+	h.key("esc")
+	if layers[layerNamed(up.what)].open(h.m) {
+		wrong(wrongKeys, "esc did not close it")
+	}
+	if !layers[layerNamed(low.what)].open(h.m) {
+		wrong(wrongKeys, "esc closed what is under it")
+	}
+	return out
+}
+
+func TestUppermostLayerIsSeenAndTakesTheKeys(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.openScopeOf("p1")
+	cases := layerCases()
+	for _, up := range cases {
+		for _, low := range cases {
+			if layerNamed(up.what) >= layerNamed(low.what) || !apart(up.what, low.what) {
+				continue
+			}
+			wrongs := layerWrongs(t, h.m, up, low)
+			for _, of := range []string{wrongDraw, wrongFoot, wrongKeys} {
+				i := slices.IndexFunc(wrongs, func(s string) bool { return strings.HasPrefix(s, of) })
+				known, ok := notByTable[of][up.id()]
+				if !ok {
+					known = notByTable[of][up.what]
+				}
+				if slices.Contains(known, low.id()) != (i >= 0) {
+					t.Errorf("%s over %s: %s as the table says: %v: %q", up.id(), low.id(), of, i < 0, wrongs)
+				}
+			}
+		}
+	}
+}
+
+// notByTable are what is under each layer that is drawn, or takes the keys, though it is
+// not the uppermost of the table: where the lists of the code differ from one another.
+var notByTable = map[string]map[string][]string{
+	wrongDraw: {
+		layerBulkAsk: {layerPrompt, layerAskTo, layerAskWindow, layerPicker},
+		layerPrompt:  {layerAskTo, layerAskWindow, layerWaitAsk, layerPicker},
+
+		layerPrompt + inWindow: {layerAskTo, layerPicker},
+		layerWaitAsk:           {layerFrame, layerPicker, layerAct},
+	},
+	wrongFoot: {
+		layerKeysNotice: {layerPrompt, layerPrompt + inWindow, layerAskTo, layerAskWindow, layerSearch},
+		layerBulkAsk:    {layerPrompt, layerPrompt + inWindow, layerAskTo, layerAskWindow, layerSearch},
+		layerPrompt:     {layerAskTo, layerAskWindow},
+
+		layerPrompt + inWindow: nil,
+
+		layerWaitAsk:     {layerFrame, layerPicker, layerAct, layerSectionMove, layerTaskMove, layerSearch},
+		layerFrame:       {layerSearch},
+		layerPicker:      {layerSearch},
+		layerAct:         {layerSearch},
+		layerWaiting:     inPanes,
+		layerStatuses:    inPanes,
+		layerPullReviews: inPanes,
+		layerAsk:         inPanes,
+		layerChatList:    inPanes,
+		layerProposals:   inPanes,
+		layerOverview:    inPanes,
+		layerGoals:       inPanes,
+		layerHelp:        inPanes,
+		layerMenu:        inPanes,
+		layerSectionMove: {layerSearch},
+		layerTaskMove:    {layerSearch},
+	},
+	wrongKeys: {
+		layerFrame:  screensFirst,
+		layerPicker: screensFirst,
+		layerAct:    screensFirst,
+		layerHelp:   inPanes,
+		layerMenu:   inPanes,
+	},
+}
+
+var (
+	inPanes      = []string{layerSectionMove, layerTaskMove, layerSearch}
+	screensFirst = []string{layerWaiting, layerWaiting + ofApprovals, layerStatuses, layerPullReviews, layerAsk, layerChatList, layerProposals, layerGoals}
+)
