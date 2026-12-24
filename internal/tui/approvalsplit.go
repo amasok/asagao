@@ -129,7 +129,7 @@ func (m *Model) wantPreview(byKey bool) tea.Cmd {
 	}
 	m.apv.previewSeq++
 	seq := m.apv.previewSeq
-	return tea.Tick(approvalPreviewDelay, func(time.Time) tea.Msg { return approvalPreviewTickMsg{seq: seq} })
+	return m.background(tea.Tick(approvalPreviewDelay, func(time.Time) tea.Msg { return approvalPreviewTickMsg{seq: seq} }))
 }
 
 func (m *Model) onPreviewTick(msg approvalPreviewTickMsg) tea.Cmd {

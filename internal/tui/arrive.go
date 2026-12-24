@@ -144,13 +144,25 @@ type arriveState struct {
 	settleUntil time.Time // the keys and clicks before it are dropped (just moved)
 	movedAt     time.Time
 	lastInput   time.Time
-	scopesRead  bool   // the sidebar was read once
-	readSeq     int    // the reads of the starts' tasks (start.go startReadTask), across them
-	notice      string // the named socket given up: said while the status line is empty
+	// backAt is when an editor or the images last gave the screen back: the keys pressed in
+	// them are not seen here, so asagao quit counts it as one (closing.go; open does not).
+	// imagesOpen: the images have the screen (a request to end waiting for the loop to go on
+	// may come before the message that they closed).
+	backAt     time.Time
+	imagesOpen bool
+	scopesRead bool   // the sidebar was read once
+	readSeq    int    // the reads of the starts' tasks (start.go startReadTask), across them
+	notice     string // the named socket given up: said while the status line is empty
 }
 
 // editorDoneMsg wraps what an editor reports when it closes (runEditor).
 type editorDoneMsg struct{ msg tea.Msg }
+
+// imagesClosedMsg: what Deps.ViewImages ran is over.
+type imagesClosedMsg struct{}
+
+// ImagesClosed is the message the command of Deps.ViewImages ends with.
+func ImagesClosed() tea.Msg { return imagesClosedMsg{} }
 
 // runEditor opens path in the user's editor (Deps.RunEditor), marking the editor open
 // until it reports back with done: what arrives meanwhile is asked about once it closes.
@@ -447,41 +459,6 @@ func (m *Model) actionShortcuts(id string) []string {
 		}
 	}
 	return nil
-}
-
-// composing reports whether something is being written or decided that moving to another
-// place would throw away or stop (design.md 2.2): a place that arrives then is only held,
-// and asked about once it closes. An input opened empty counts (moving closes it).
-func (m *Model) composing() bool {
-	switch {
-	case m.keysWin: // (nothing written, but it is read first: keysnotice.go)
-		return true
-	case m.prompt.mode != promptNone, m.search.active, m.picker != nil, m.bulkAsk != nil:
-		return true
-	case m.act != nil, m.secMove != nil, m.taskMove != nil, m.sendAfterEdit != nil, m.askWin != nil:
-		return true
-	case m.arrive.askFor != nil, m.editorOpen, m.wk != nil:
-		return true
-	case m.showing(overlayMenu) && m.win.search.typing:
-		return true // (a name being typed in the space window)
-	case m.apv.ask != nil, m.apv.asking, m.showing(overlayWaiting) && (m.waiting.ask != nil || m.waiting.edit != nil || len(m.waiting.picked) > 0), len(m.apv.picked) > 0, m.markCount() > 0:
-		return true
-	case m.showing(overlayAsk):
-		return true // (closing it stops the question and drops its answer)
-	case m.showing(overlayHelp) && (m.helpFrom == overlayAsk || m.helpFrom == overlayProposals):
-		return true // (the help goes back to it)
-	case m.showing(overlayProposals) && (m.proposals.confirm || m.verbs()), // (what was written again and marked)
-		m.showing(overlayChatList) && (m.chatList.confirm || m.waiting.ask != nil || m.chatList.finding):
-		return true
-	case m.localShown() && m.anchorView.space:
-		return true
-	}
-	if v := m.apv.screen; v != nil && m.showing(overlayWaiting) {
-		// sending it, and the changes of Issue #294 (an entry's number asked, its draft, what
-		// x takes out asked y/n, one being written)
-		return v.approving || v.ask != "" || v.edit != nil || v.exclude != nil || v.excludeAll || v.busy
-	}
-	return false
 }
 
 // arriveFooter puts the mark of a place held on the right of line (the bottom line, cut to

@@ -621,11 +621,11 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 	m.detail.ghAsked[id] = now
 	m.detail.ghFetching = id
 	remote := m.deps.Remote
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 		defer cancel()
 		return githubItemFetchedMsg{id: id, err: remote.Details(ctx, id)}
-	}
+	})
 }
 
 // updateGitHub handles the messages of this file.

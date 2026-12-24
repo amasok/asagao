@@ -72,10 +72,10 @@ func (m *Model) openStatuses() tea.Cmd {
 	if syncer == nil {
 		return load
 	}
-	return tea.Batch(load, func() tea.Msg { // refresh from Asana, then show again
+	return tea.Batch(load, m.background(func() tea.Msg { // refresh from Asana, then show again
 		_ = syncer.FetchStatusUpdates(m.ctx, project)
 		return load()
-	})
+	}))
 }
 
 func (m *Model) handleStatusKey(key string) (tea.Model, tea.Cmd) {
@@ -237,17 +237,17 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	status, title, body, err := parseStatusDoc(string(data))
 	if err != nil {
-		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
+		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
 		return nil
 	}
 	if body == "" {

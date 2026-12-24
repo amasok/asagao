@@ -312,12 +312,12 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Cmd, bool) {
 // applyEdit reads the edited file and queues the changes.
 func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	msg.original = msg.original.asRead()
@@ -328,7 +328,7 @@ func (m *Model) applyEdit(msg editDoneMsg) tea.Cmd {
 	}
 	doc, err := parseTaskDoc(string(data))
 	if err != nil {
-		m.status = tEditUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
+		m.sayLeft(tEditUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
 		return nil
 	}
 	if app.Can(msg.gid, capability.OpEditKeepsFile) { // the file is kept until it is saved (desksend.go)
@@ -407,17 +407,17 @@ func leftIn(l i18n.Lang, err error, path string) error {
 	if errors.As(err, &ns) {
 		err = ns.Err
 	}
-	return errors.New(tDeskNotSavedKept.F(l, ansi.Truncate(oneline.String(errText(l, err)), maxWhy, "…"), path))
+	return &leftError{errors.New(tDeskNotSavedKept.F(l, ansi.Truncate(oneline.String(errText(l, err)), maxWhy, "…"), path))}
 }
 
 func (m *Model) applyComment(msg commentDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	text := stripCommentTemplate(string(data))

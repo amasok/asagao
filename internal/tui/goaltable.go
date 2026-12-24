@@ -136,7 +136,7 @@ func (m *Model) fillGoals() tea.Cmd {
 		return nil
 	}
 	seq := g.seq
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(base, goalFillFor)
 		defer cancel()
 		for _, id := range gids {
@@ -146,7 +146,7 @@ func (m *Model) fillGoals() tea.Cmd {
 			}
 		}
 		return goalFilledMsg{seq}
-	}
+	})
 }
 
 // goalEntry is a row of a table: a goal, or a portfolio or something in one.

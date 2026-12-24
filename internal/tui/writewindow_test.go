@@ -51,6 +51,7 @@ func TestWriteEditorKeepsNotesNotSaved(t *testing.T) {
 	if got := keptFile(t, h.m.status); !strings.Contains(got, long) || !strings.Contains(got, "計測") {
 		t.Errorf("kept %d bytes", len(got))
 	}
+	leftIsSaid(t, h)
 }
 
 // Where it is kept is read whole on the screen, however long the name and the path are:

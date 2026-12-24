@@ -81,7 +81,7 @@ func (m *Model) viewImagesOf(d *readmodel.TaskDetail) tea.Cmd {
 	syncer, l := m.attachments(true), m.lang // offline: cached files only
 	taskGID := d.GID
 	m.status = tImgPreparing.N(l, len(images), len(images))
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		var paths []string
 		var errs []string
 		for _, gid := range images {
@@ -99,7 +99,7 @@ func (m *Model) viewImagesOf(d *readmodel.TaskDetail) tea.Cmd {
 			err = errors.New(strings.Join(errs, " / "))
 		}
 		return imagesReadyMsg{paths: paths, err: err}
-	}
+	})
 }
 
 func (m *Model) onImagesReady(msg imagesReadyMsg) tea.Cmd {
@@ -114,7 +114,9 @@ func (m *Model) onImagesReady(msg imagesReadyMsg) tea.Cmd {
 	if msg.err != nil {
 		m.status = tImgSomeFailed.F(m.lang, msg.err.Error())
 	}
-	return m.deps.ViewImages(msg.paths)
+	cmd := m.deps.ViewImages(msg.paths)
+	m.arrive.imagesOpen = cmd != nil // (until ImagesClosed)
+	return cmd
 }
 
 func formatSize(n int64) string {

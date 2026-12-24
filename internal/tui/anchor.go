@@ -1100,12 +1100,12 @@ func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	text := dropAnchorTemplate(string(data))

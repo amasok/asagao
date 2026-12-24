@@ -52,9 +52,9 @@ func (m *Model) loadTimeEntries(task readmodel.TaskSummary, fetch bool) tea.Cmd 
 	if !fetch || syncer == nil {
 		return cached
 	}
-	return tea.Batch(cached, func() tea.Msg {
+	return tea.Batch(cached, m.background(func() tea.Msg {
 		return load(true, syncer.FetchTimeEntries(m.ctx, task.GID))
-	})
+	}))
 }
 
 func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {

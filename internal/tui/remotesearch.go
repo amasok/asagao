@@ -66,13 +66,13 @@ func (m *Model) searchAsana() tea.Cmd {
 	query, completed := m.search.query, searchCompleted(m.list.filter)
 	asana := m.deps.Remote.Asana() // connects when not online yet
 	m.status = tRemoteSearching.F(m.lang, termsafe.String(query))
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, remoteTimeout)
 		defer cancel()
 		msg := remoteSearchMsg{query: query}
 		msg.res, msg.err = asana.SearchTasks(ctx, query, completed, app.RemoteSearchLimit)
 		return msg
-	}
+	})
 }
 
 func (m *Model) remoteSearchDone(msg remoteSearchMsg) tea.Cmd {

@@ -225,6 +225,7 @@ type (
 		err     error
 		unmark  []string // the marked tasks that are done with (verbs; askwindow.go)
 		failed  bool     // status says that nothing was saved (applyDeskEdit)
+		left    bool     // status names a file in which what was written was left (sayLeft)
 		// typed is the line of the add window that could not be made, typedIn the window it
 		// was typed in (writeState.id) and typedLocal whether it was for this computer only
 		typed      string
@@ -450,11 +451,13 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	case writeDoneMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+			m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
 			m.detail.follow = 0
 			return m, m.keepTyped(msg), true
 		}
-		m.status = msg.status
+		if m.status = msg.status; msg.left {
+			m.sayLeft(msg.status)
+		}
 		m.showWrote(msg.wrote)
 		m.unmark(msg.unmark)
 		if msg.gid != "" {

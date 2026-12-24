@@ -40,12 +40,22 @@ func leftFile(t *testing.T, h *harness, path, want string) {
 	if !strings.Contains(h.m.status, path) {
 		t.Errorf("status %q does not say %s", h.m.status, path)
 	}
+	leftIsSaid(t, h)
 	w, height := h.m.width, h.m.height
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		h.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		pathOnScreen(t, h, path)
 	}
 	h.send(tea.WindowSizeMsg{Width: w, Height: height})
+}
+
+// leftIsSaid checks that asagao does not end over a status that names what was left: until
+// a key is pressed (sayLeft).
+func leftIsSaid(t *testing.T, h *harness) {
+	t.Helper()
+	if !h.m.leftSaid || !h.m.unsaved() {
+		t.Errorf("asagao could end over %q", h.m.status)
+	}
 }
 
 // pathOnScreen checks that the whole of path can be read on h's screen, over as many lines

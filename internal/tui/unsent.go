@@ -672,10 +672,10 @@ func (m *Model) onUnsentReplaced(msg unsentReplacedMsg) tea.Cmd {
 		m.waiting.edit = nil
 	}
 	if said != "" {
-		if msg.path != "" { // (what was written is not lost)
-			said = tUnsentKept.F(l, said, msg.path)
-		}
 		m.status = said
+		if msg.path != "" { // (what was written is not lost)
+			m.sayLeft(tUnsentKept.F(l, said, msg.path))
+		}
 		return m.reloadShown()
 	}
 	if msg.path != "" {
@@ -695,12 +695,12 @@ func (m *Model) onUnsentReplaced(msg unsentReplacedMsg) tea.Cmd {
 func (m *Model) onUnsentEditor(msg unsentEditorMsg) tea.Cmd {
 	l := m.lang
 	if msg.err != nil {
-		m.status = tUnsentKept.F(l, tEditEditorError.F(l, errText(l, msg.err)), msg.path)
+		m.sayLeft(tUnsentKept.F(l, tEditEditorError.F(l, errText(l, msg.err)), msg.path))
 		return nil
 	}
 	f, err := os.Open(msg.path)
 	if err != nil {
-		m.status = tEditUnreadable.F(l, errText(l, err), msg.path)
+		m.sayLeft(tEditUnreadable.F(l, errText(l, err), msg.path))
 		return nil
 	}
 	defer f.Close()
@@ -710,7 +710,7 @@ func (m *Model) onUnsentEditor(msg unsentEditorMsg) tea.Cmd {
 		if err != nil {
 			why = errText(l, err)
 		}
-		m.status = tEditUnreadable.F(l, why, msg.path)
+		m.sayLeft(tEditUnreadable.F(l, why, msg.path))
 		return nil
 	}
 	text := strings.TrimSpace(string(raw))

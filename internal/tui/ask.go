@@ -644,7 +644,7 @@ func (m *Model) askFetchGID(g string) string {
 }
 
 func (m *Model) askTick(seq int) tea.Cmd {
-	return tea.Tick(time.Second, func(time.Time) tea.Msg { return askTickMsg{seq: seq} })
+	return m.background(tea.Tick(time.Second, func(time.Time) tea.Msg { return askTickMsg{seq: seq} }))
 }
 
 // stopAsk stops the question being asked, if any (it returns in its own time).
@@ -713,7 +713,7 @@ func (m *Model) updateAsk(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.askView.placing = false
 		if msg.err != nil {
-			m.status = tAskPlaceError.F(m.lang, errText(m.lang, msg.err)) // (the answer stays on its screen)
+			m.sayErr(tAskPlaceError.F(m.lang, errText(m.lang, msg.err)), msg.err) // (the answer stays on its screen)
 			return nil, true
 		}
 		name := m.askView.target.taskName

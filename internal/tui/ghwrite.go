@@ -537,7 +537,7 @@ func (m *Model) updateGitHubWrite(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case githubFieldsQueuedMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, oneline.String(i18n.Message(m.lang, msg.err)))
+			m.sayErr(tWriteError.F(m.lang, oneline.String(i18n.Message(m.lang, msg.err))), msg.err)
 			return nil, true
 		}
 		m.unmark(msg.items)
@@ -576,9 +576,10 @@ func (m *Model) githubPushed(msg githubPushedMsg) tea.Cmd {
 		m.githubPush.tries++
 		m.status = msg.said + " (" + tGitHubSending.In(m.lang) + ")"
 		said := msg.said
-		return tea.Batch(m.reloadShown(), tea.Tick(githubPushAgainAfter, func(time.Time) tea.Msg {
+		// (what is left stays in the outbox: the next sync sends it)
+		return tea.Batch(m.reloadShown(), m.background(tea.Tick(githubPushAgainAfter, func(time.Time) tea.Msg {
 			return githubPushAgainMsg{said: said}
-		}))
+		})))
 	}
 	m.status = msg.said + " (" + app.GitHubPushNote(m.lang, rep, m.deps.App.GitHubViaGH()) + ")"
 	return m.reloadShown()
