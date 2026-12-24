@@ -2,7 +2,7 @@
 
 ## Purpose
 
-キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないことを書く。Chrome の拡張の受け口のように、移行も片付けもせず、今のまま (読むだけ、または同じ版にだけ書く) で開く開き方も含む。何を読んで見せるかは、それぞれの領域が持つ。コンテキストは「キャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
+キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが同じファイルを同時に使っても壊れないこと、未送信の変更を失わないこと (送り済みの行は未送信に数えない) を書く。Chrome の拡張の受け口のように、移行も片付けもせず、今のまま (読むだけ、または同じ版にだけ書く) で開く開き方も含む。何を読んで見せるかは、それぞれの領域が持つ。コンテキストは「キャッシュ」(docs/design/context-map.md)。今の実装は `internal/store` (store.go、schema.go、lock*.go、reset*.go、termsafe_driver.go)。
 
 ## Requirements
 
@@ -51,8 +51,8 @@ outbox の送信 (push)、同期全体 (`Syncer.Run`)、初期化 (`ResetUpTo`) 
 - **THEN** 初期化は `ErrPushBusy` で止まり、何も消さない
 
 ### Requirement: 未送信の変更があれば初期化しない
-初期化は、指定した番号より新しい outbox の操作があれば `ErrUnsentChanges` を返し、何も消さない (MUST)。消すときは 1 つのトランザクションで、outbox の操作を「破棄した変更」(理由は `reset`) として記録してから、キャッシュの表を消す。バックアップ付きの初期化は、先に操作と破棄の記録を JSON (0700 のフォルダ、fsync) に書き、書けなければ何も消さない。ローカルだけのデータ (`desk_*` の表) は消さない。TUI の初期化の確認には、ローカルのタスクが消えないことと、その件数を書く。
-根拠: internal/store/reset.go:38-130; reset_backup.go:18-110; TestResetRefusesWithUnsentChanges, TestResetDeletesOnlyConfirmedChanges, TestResetWithBackup; ローカルの部分は実装で書く
+初期化は、指定した番号より新しい、届いていない操作 (`outbox.Undelivered`) があれば `ErrUnsentChanges` を返し、何も消さない (MUST)。消すときは 1 つのトランザクションで、その操作を「破棄した変更」(理由は `reset`) として記録してから、キャッシュの表を消す。バックアップ付きの初期化は、先にその操作と破棄の記録を JSON (0700 のフォルダ、fsync) に書き、書けなければ何も消さない。ローカルだけのデータ (`desk_*` の表) は消さない。TUI の初期化の確認には、ローカルのタスクが消えないことと、その件数を書く。
+根拠: store/reset.go; reset_backup.go; TestResetRefusesWithUnsentChanges, TestResetDeletesOnlyConfirmedChanges, TestResetWithBackup; ローカルの部分は実装で書く
 
 #### Scenario: 確認のあとに新しい操作が積まれた
 - **WHEN** 利用者が確認したあとに、ほかのプロセスが新しい操作を積む
@@ -133,6 +133,18 @@ store から読む文字列の列は、すべて termsafe を通して端末の�
 #### Scenario: 開いている間の移行
 - **WHEN** 開いたあとで、ほかの新しい asagao が store を移行し、それから書く
 - **THEN** 書き込みは `ErrNewerSchema` で失敗し、中身は変わらない
+
+### Requirement: 初期化は送り済みの行を未送信に数えない
+承認が片付くまで残る送り済み (`sent`) の行は、初期化の未送信の件数・断る判断・JSON への書き出し・破棄した変更・監査の記録のどれにも入れずに消す (MUST)。GitHub のログアウトとアカウントの切り替えで GitHub の行を消すときも同じ。
+根拠: Issue #393; store/reset.go; reset_backup.go (`asanaUndelivered`); gh_outbox.go (`discardGitHubOpsTx`); TestResetLeavesSentEntriesOut, TestGitHubLogoutLeavesSentEntriesOut, TestGitHubLogoutKeepsTheIssueMade
+
+#### Scenario: 送り済みの行と未送信の行がある
+- **WHEN** 1 件が送り済み、1 件が断られた承認がある store を初期化する
+- **THEN** 未送信は 1 件と数え、破棄した変更に残るのも断られた 1 件だけになる
+
+#### Scenario: 送り済みの行だけがある
+- **WHEN** outbox に送り済みの行だけがある store を、確認なしで初期化する
+- **THEN** 断られずに初期化され、破棄した変更にも監査の記録にも、捨てたとは残らない
 
 ## 未確認
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。応答の来ない Asana との通信を打ち切ることは、送信の分もここで決める。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune。まだ届いていない変更のあるタスクは残し、送り済みの行だけなら消す、Issue #393)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。応答の来ない Asana との通信を打ち切ることは、送信の分もここで決める。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 ## Requirements
 
@@ -170,8 +170,8 @@ Events に出たタスクを batch で取るのが Asana のエラー (再試行
 - **THEN** コメントは書き直した本文のままで、消したコメントや添付は戻らない
 
 ### Requirement: 消えたタスクの片付け
-全件の同期で、ワークスペースが 1 つ以上あるときだけ、今回取れなかったタスクを消す (MUST)。outbox に操作があるタスク (状態を問わない) と、取れたタスクのサブタスクは消さない。依存でつながったタスクは、消す前に `task_refs` に名前と状態を写す。差分の同期では消さない。
-根拠: sync.go:383-386; store/write.go:320-336; TestPruneKeepsLocalTasks, TestRunFullThenIncrementalThenPrune, TestFullSyncEmptyWorkspaceListKeepsTasks, TestOpenDependenciesAfterPrune
+全件の同期で、ワークスペースが 1 つ以上あるときだけ、今回取れなかったタスクを消す (MUST)。まだ届いていない操作 (未送信・送信中・競合・失敗・承認待ち。`outbox.Undelivered`) が outbox にあるタスクと、取れたタスクのサブタスクは消さない。送り済み (`sent`) の行は、残すわけに数えない。差分の同期では消さない。
+根拠: sync.go (`PruneTasks` の呼び出し); store/write.go (`PruneTasks`); Issue #393; TestGoneTaskKeptOnlyForUndelivered, TestPruneKeepsLocalTasks, TestRunFullThenIncrementalThenPrune, TestFullSyncEmptyWorkspaceListKeepsTasks, TestOpenDependenciesAfterPrune
 
 #### Scenario: ワークスペースの一覧が空
 - **WHEN** 全件の同期で Asana がワークスペースを 1 つも返さない
@@ -181,13 +181,21 @@ Events に出たタスクを batch で取るのが Asana のエラー (再試行
 - **WHEN** まだ送っていない作成 (ローカル gid) がある
 - **THEN** 全件の同期でも消さない
 
+#### Scenario: 送り済みの行だけが残るタスク
+- **WHEN** 承認の送り済みの行だけがあるタスクが Asana で消えて、全件の同期をする
+- **THEN** そのタスクはキャッシュから消え、送り済みの行は承認が片付くまで残る
+
 ### Requirement: Asana が見せないタスクは消す
-batch の取得で 404 か 403 になったタスクは、どの同期でもサブタスクごと消す (MUST)。outbox に操作があるタスクは消さない。
+batch の取得で 404 か 403 になったタスクは、どの同期でもサブタスクごと消す (MUST)。まだ届いていない操作が outbox にあるタスクは消さない。送り済みの行だけのタスクは、名前を `task_refs` に写してから消す。
 根拠: internal/asana/events.go:136-137; internal/sync/events.go:139; store/write.go:347-374; TestEventsRemovedAndDeletedTasks, TestEventsKeepUnsentEdits
 
 #### Scenario: 未送信の変更があるタスクが 404
 - **WHEN** 未送信の更新があるタスクが batch で 404 になる
 - **THEN** そのタスクは消えない
+
+#### Scenario: 送り済みの行だけがあるタスクが 404
+- **WHEN** 承認の送り済みの行だけがあるタスクが batch で 404 になる
+- **THEN** そのタスクは消え、承認の送り済みの行は残る
 
 ### Requirement: 受信箱の取り込み
 ワークスペースごとに通知を 100 件まで取り、そのワークスペースの行を置き換える (MUST)。401 と接続のエラーは同期を止める。4xx の拒否でも同期を続ける。どれか 1 つのワークスペースが取れたら状態を OK にし、どれも取れず拒否があったときだけ、最初の拒否の状態 (forbidden・payment など) を記録する。5xx と 429 はキャッシュを残す。通知の対象のタスクは、保存した受信箱の状態が使える (`InboxState().Available()`) ときだけ、1 回に 50 件まで新しい順に取り、上限を超えた分も片付けから守る。
@@ -593,6 +601,14 @@ Asana への要求とトークンの取得・更新は、進みが 60 秒止ま�
 #### Scenario: 遅い回線で大きな添付を送る
 - **WHEN** 添付の送信に 60 秒より長くかかるが、送り続けている
 - **THEN** 打ち切らずに送り終える
+
+### Requirement: 消すタスクの名前は、まだ指すものがあれば残す
+依存でつながったタスクと、承認の送り済みの行があるタスクは、キャッシュから消す前に `task_refs` に名前と状態を写す (MUST)。承認の表示は、キャッシュに無いタスクの名前をここから補う。
+根拠: Issue #393; store/write.go (`stillNamed`), outbox.go (`queryOps`), approvals.go (`targetName`); TestApprovalNamesATaskThatWent, TestApprovalShowsTheSentEntryOfAGoneTask, TestOpenDependenciesAfterPrune
+
+#### Scenario: 消えたタスクの送り済みの行を見る
+- **WHEN** 一部が送り済みで残りが断られた承認を、送り済みの行のタスクが消えたあとに開く
+- **THEN** 送り済みの行はタスクの名前と一緒に出て、承認し直すことも捨てることもできる
 
 ## 未確認
 
