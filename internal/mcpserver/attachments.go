@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/rich"
+	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -63,13 +65,17 @@ func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in G
 	if !out.IsImage {
 		return nil, out, nil
 	}
-	data, err := os.ReadFile(path)
+	data, fi, err := privfile.ReadLimited(path, privfile.FollowLink, maxImageBytes, nil)
+	tooLarge := errors.Is(err, privfile.ErrTooLarge)
+	if tooLarge { // only its start, for what it is
+		data, err = readHead(path)
+	}
 	if err != nil {
 		return nil, out, err
 	}
 	mime := http.DetectContentType(data)
-	if !strings.HasPrefix(mime, "image/") || len(data) > maxImageBytes {
-		out.Note = tNoteNotInline.F(s.Lang, mime, len(data))
+	if !strings.HasPrefix(mime, "image/") || tooLarge {
+		out.Note = tNoteNotInline.F(s.Lang, mime, fi.Size())
 		return nil, out, nil
 	}
 	res := &mcp.CallToolResult{Content: []mcp.Content{
@@ -77,6 +83,16 @@ func (s *Server) getAttachment(ctx context.Context, _ *mcp.CallToolRequest, in G
 		&mcp.TextContent{Text: out.Name + " (" + path + ")"},
 	}}
 	return res, out, nil
+}
+
+// readHead reads as much of the start of the file path as http.DetectContentType looks at.
+func readHead(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 512))
 }
 
 func (s *Server) uploadAttachment(ctx context.Context, _ *mcp.CallToolRequest, in UploadAttachmentInput) (*mcp.CallToolResult, WriteOutput, error) {
