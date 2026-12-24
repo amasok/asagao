@@ -16,7 +16,7 @@
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読んで見せる振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Pro… | 10 |
-| [github-write](specs/github-write/spec.md) | asagao が GitHub に書くことの基準。Item のフィールドを変える、ローカルのタスク (`desk:`) を下書きか Issue として送る (I… | 18 |
+| [github-write](specs/github-write/spec.md) | asagao が GitHub に書くことの基準。Item のフィールドを変える、ローカルのタスク (`desk:`) を下書きか Issue として送る (I… | 19 |
 | [local-tasks](specs/local-tasks/spec.md) | この PC にだけ置き、Asana に送らない「ローカル」のプロジェクト・セクション・タスク・コメント (`desk:`) の基準 (Issue #99)。持て… | 95 |
 | [outbox-push](specs/outbox-push/spec.md) | ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準… | 88 |
 | [place-providers](specs/place-providers/spec.md) | TUI・CLI・MCP サーバーの 3 つの入り口が、置き場所のサービス (今は Asana) に `app.Remote` を通して届くときの基準。接続の持ち… | 7 |
@@ -288,6 +288,7 @@ asagao が GitHub に書くことの基準。Item のフィールドを変える
 - 送れたか分からないコメントは印で照合する
 - 断られたコメントはほかの送信を止めない
 - エージェントの GitHub のコメントの守り
+- 送る直前に変わった GitHub の行は送らない
 
 詳細: [specs/github-write/spec.md](specs/github-write/spec.md)
 
