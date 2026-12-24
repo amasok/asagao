@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -138,6 +139,84 @@ func shownValues(t *testing.T, set map[string]any, err error) string {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// Every type a field can have is read: those of the kinds' fields, and none is left over.
+func TestEveryFieldTypeHasAReader(t *testing.T) {
+	used := map[approval.FieldType]bool{}
+	for _, k := range outbox.AllKinds() {
+		for _, f := range approval.DocFields(valuesOp(k)) {
+			typ := approval.TypeOf(k, f)
+			used[typ] = true
+			if valueReaders[typ] == nil {
+				t.Errorf("%s %s: no reader of %q", k, f, typ)
+			}
+		}
+	}
+	for typ := range valueReaders {
+		if !used[typ] {
+			t.Errorf("%q: no field has it", typ)
+		}
+	}
+}
+
+// An entry a person adds takes the fields of its kind only: another one, even left empty,
+// is refused (it was dropped without a word), and nothing is asked of the store for it.
+func TestRowRequestsUnknownField(t *testing.T) {
+	ctx := context.Background()
+	a := &Approvals{Text: richtext.Converter{}}
+	needs := map[outbox.Kind]EditDoc{
+		outbox.KindAddTag: {"tag": "g1"}, outbox.KindRemoveTag: {"tag": "g1"},
+		outbox.KindAddFollower: {"user": "me"}, outbox.KindRemoveFollower: {"user": "me"},
+		outbox.KindAddProject: {"project": "p1"}, outbox.KindRemoveProject: {"project": "p1"},
+		outbox.KindAddDependency: {"dependency": "t2"}, outbox.KindRemoveDependency: {"dependency": "t2"},
+		outbox.KindSetCustomField: {"field": "cf1", "value": "x"}, outbox.KindSetParent: {"parent": ""},
+		outbox.KindMoveTask: {"project": "p1", "section": "s1"},
+	}
+	unknown := []string{"zzz", "", "Tag", "tag ", "name", "notes", "title", "text", "body", "due_on", "html_notes", "task_gid",
+		"custom_fields", approval.CustomFieldPrefix + "cf1", "field", "value", "user", "tag", "parent", "section"}
+	for _, k := range approval.RowKinds {
+		doc, ok := needs[k]
+		if !ok {
+			t.Errorf("%s: not in the test", k)
+			continue
+		}
+		rows, err := a.rowRequests(ctx, valuesStore{}, []RowInput{{Kind: k, Target: "t1", Doc: doc}})
+		if err != nil || len(rows) != 1 || len(rows[0].Fields) != len(doc) {
+			t.Errorf("%s: its own fields = %+v, %v", k, rows, err)
+		}
+		for _, f := range unknown {
+			if approval.HasField(k, f) || k == outbox.KindSetCustomField && f == "field" {
+				continue
+			}
+			for _, v := range []string{"x", ""} {
+				bad := maps.Clone(doc)
+				bad[f] = v
+				var ne *approval.NotEditableError
+				if _, err := a.rowRequests(ctx, valuesStore{}, []RowInput{{Kind: k, Target: "t1", Doc: bad}}); !errors.As(err, &ne) {
+					t.Errorf("%s: field %q = %q: %v", k, f, v, err)
+				} else if ne.Field != f || ne.Kind != string(k) || f != "" && strings.Contains(i18n.Message(i18n.Ja, err), "[0]") {
+					t.Errorf("%s: field %q: %v", k, f, err)
+				}
+			}
+		}
+	}
+}
+
+// A field its kind does not have, and a custom field of a create (which goes in its map),
+// is refused by editField itself, with nothing put in the payload.
+func TestEditFieldUnknown(t *testing.T) {
+	a := &Approvals{Text: richtext.Converter{}}
+	for _, k := range outbox.AllKinds() {
+		op := valuesOp(k)
+		for _, f := range []string{"zzz", "", "gid", "marker", "html_text", "custom_fields", approval.CustomFieldPrefix + "cf1"} {
+			set := map[string]any{}
+			var ne *approval.NotEditableError
+			if err := a.editField(context.Background(), valuesStore{}, op, f, "x", set); !errors.As(err, &ne) || len(set) != 0 {
+				t.Errorf("%s %q = %v, %v", k, f, set, err)
+			}
+		}
+	}
 }
 
 // The value of every field a person changes, of every kind, as it is written to the entry

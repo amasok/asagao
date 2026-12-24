@@ -37,6 +37,29 @@ func TestEntryEditTouch(t *testing.T) {
 	}
 }
 
+// A kind has the fields that may be added to it, and those CheckEdit lets be written,
+// whatever an entry holds; a custom field only a create has.
+func TestHasField(t *testing.T) {
+	for _, k := range outbox.AllKinds() {
+		for _, f := range AddableFields(outbox.Op{Kind: k}) {
+			if !HasField(k, f) {
+				t.Errorf("%s: %s may be added, but it has none", k, f)
+			}
+		}
+		for _, f := range []string{"", "zzz", "gid", "marker", "html_notes", "html_text", "custom_fields", "field", CustomFieldPrefix} {
+			if HasField(k, f) {
+				t.Errorf("%s has %q", k, f)
+			}
+		}
+		if got := HasField(k, CustomFieldPrefix+"cf1"); got != (k == outbox.KindCreateTask) {
+			t.Errorf("%s has a custom field: %v", k, got)
+		}
+	}
+	if !HasField(outbox.KindAddTag, "tag") || !HasField(outbox.KindSetCustomField, "value") || HasField(outbox.KindAddTag, "user") {
+		t.Error("the fields of add_tag and set_custom_field")
+	}
+}
+
 // CheckEdit takes the fields of a kind and refuses others; a field that must stay cannot
 // be removed.
 func TestCheckEditFields(t *testing.T) {
