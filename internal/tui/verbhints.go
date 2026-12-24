@@ -121,7 +121,11 @@ func (m *Model) verbHints() [][2]string {
 	case m.onHeading() && !github: // (board 8-2)
 		if _, _, section := m.headingSection(); section {
 			if ctx == ctxList {
-				add("add_task", tFootAddSection)
+				adds := tFootAddOnce
+				if m.addsSection() {
+					adds = tFootAddSection
+				}
+				add("add_task", adds)
 			}
 			add("edit", tFootName)
 			add("move_to", tFootMoveHead)

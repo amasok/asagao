@@ -64,7 +64,7 @@ func (m *Model) headingVerb(id string) (tea.Cmd, bool) {
 	_, _, section := m.headingSection()
 	switch id {
 	case "add_task":
-		if m.emptyColumn() || !section || !m.planOK(plan.Sections) {
+		if !m.addsSection() {
 			return nil, false
 		}
 		return m.startNewSection(), true
@@ -90,11 +90,21 @@ func (m *Model) headingVerb(id string) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// addsSection reports whether a adds a section after the one whose heading the cursor is
+// on. In a list without a task it adds a task to that section instead: the first one could
+// not be added otherwise (Issue #374).
+func (m *Model) addsSection() bool {
+	_, _, section := m.headingSection()
+	return section && m.headingRow() != nil && m.planOK(plan.Sections) && !m.noTasksYet()
+}
+
 // headingTakes reports whether the key of id, an action of tasks, acts on the section the
 // cursor is on in place of a task (headingVerb).
 func (m *Model) headingTakes(id string) bool {
 	switch id {
-	case "add_task", "edit", "delete_task":
+	case "add_task":
+		return m.addsSection() && len(m.markedTasks()) == 0
+	case "edit", "delete_task":
 	default:
 		return false
 	}
@@ -449,9 +459,11 @@ func (m *Model) headingPane(w int) []string {
 	out := []string{tSideCount.N(l, n, n) + tSideSep.In(l) + tSideOverdue.F(l, overdue), "", m.st.dim.Render(tSideHeadKeys.In(l))}
 	var keys [][2]string
 	if _, _, section := m.headingSection(); section {
-		if m.planOK(plan.Sections) {
-			keys = append(keys, [2]string{"add_task", tSideAddSection.In(l)})
+		adds := tSideAddTask
+		if m.addsSection() {
+			adds = tSideAddSection
 		}
+		keys = append(keys, [2]string{"add_task", adds.In(l)})
 		keys = append(keys, [2]string{"edit", tSideRename.In(l)})
 		if m.planOK(plan.Sections) {
 			keys = append(keys, [2]string{"move_to", tSideMove.In(l)}, [2]string{"delete_task", tSideDeleteEmpty.In(l)})

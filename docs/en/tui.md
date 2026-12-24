@@ -447,7 +447,7 @@ The same verbs act on what is under the cursor. `[` / `]` move to the headings.
 
 | Key | A heading (section) | A project in the sidebar |
 |---|---|---|
-| `a` | Add a section after it | Make a project (local or Asana) |
+| `a` | Add a section after it (with no task in the list, add a task to that section) | Make a project (local or Asana) |
 | `e` | Rename it | Choose what to write (a status, the brief, the description or dates) |
 | `m` | Move it up or down (`j` / `k` as far as you like, `enter` ends) | Send a local project up to Asana |
 | `d` | Delete an empty section (asks first) | Delete a local project with its tasks (asks first; it can be put back from [Local activity](#local-activity)) |
@@ -458,6 +458,8 @@ The same verbs act on what is under the cursor. `[` / `]` move to the headings.
 | `enter` | Fold / open | To the list |
 
 What is done to a heading works in a list grouped by section and on an empty column of the board, where your plan has it. On the date headings of My Tasks, `a` opens the window to add a task.
+
+In a project without a task, `a` on a heading opens the window to add a task too, so that you can add the first one. It is the same when none is shown because the completed ones are hidden (the list says "a to add a task"). When a search, a tag, an assignee and the like leave none, `a` adds a section. A section can always be added by its name: `space /`, then "section".
 
 ## The classic keys, and what replaced them
 
