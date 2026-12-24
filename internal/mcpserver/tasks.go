@@ -14,7 +14,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/capability"
 	"github.com/amasok/asagao/internal/domain/desk"
 	idgid "github.com/amasok/asagao/internal/domain/gid"
-	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -509,10 +508,7 @@ func editableMarkdown(htmlText, plain string) string {
 	if htmlText != "" {
 		return richtext.ToEditableMarkdown(htmlText)
 	}
-	md := richtext.FromPlainEditable(rich.ReplaceInlineAssets(plain, func(gid string) string {
-		return "\n\n" + richtext.ImageToken(gid) + "\n\n"
-	}))
-	return richtext.ImageTokenRe.ReplaceAllString(md, "![画像](asana:$1)")
+	return richtext.PlainToEditableMarkdown(plain)
 }
 
 // --- write tools ---
