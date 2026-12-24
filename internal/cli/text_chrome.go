@@ -23,11 +23,13 @@ var (
 	tChromeRelative = i18n.New("データのフォルダが絶対パスではありません: %s (XDG_DATA_HOME を絶対パスにしてください)",
 		"the data folder is not an absolute path: %s (make XDG_DATA_HOME one)")
 
-	tChromeRemoved    = i18n.New("%s から asagao を呼べないようにしました。", "%s cannot call asagao any more.")
-	tChromeNotThere   = i18n.New("%s の設定はありませんでした。", "There was no setting for %s.")
-	tChromeOthersUse  = i18n.New("%s がまだ使うので、拡張のファイルは残しました。", "The extension's files were kept: %s still uses them.")
-	tChromeOthersSep  = i18n.New("・", ", ")
-	tChromeLeft       = i18n.New("asagao が書いていないファイルがあるので、%s は残しました。", "%s was kept: it has files asagao did not write.")
+	tChromeRemoved   = i18n.New("%s から asagao を呼べないようにしました。", "%s cannot call asagao any more.")
+	tChromeNotThere  = i18n.New("%s の設定はありませんでした。", "There was no setting for %s.")
+	tChromeOthersUse = i18n.New("%s がまだ使うので、拡張のファイルは残しました。", "The extension's files were kept: %s still uses them.")
+	tChromeOthersSep = i18n.New("・", ", ")
+	tChromeLeft      = i18n.New("asagao が書いていないファイルがあるので、%s は残しました。", "%s was kept: it has files asagao did not write.")
+	tChromeElsewhere = i18n.New("設定が指していた %s は、今のデータのフォルダの外なので残しました。XDG_DATA_HOME を install のときと同じにして、もう一度 uninstall すると消えます。",
+		"%s, which the setting named, was kept: it is outside the present data folder. Run uninstall again with XDG_DATA_HOME as it was for the install to remove it.")
 	tChromeRemoveSelf = i18n.New("拡張そのものは、chrome://extensions で「削除」を押して外してください。",
 		"To take the extension itself away, press \"Remove\" in chrome://extensions.")
 

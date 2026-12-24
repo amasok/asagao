@@ -93,7 +93,7 @@
 - **THEN** スクリプトはそのフォルダの store を読み、ほかの命令は動かない
 
 #### Scenario: 他人が書けるフォルダ
-- **WHEN** データのフォルダにほかの利用者が書ける状態で `install` する
+- **WHEN** データのフォルダか、ホストの設定のフォルダに、ほかの利用者 (グループも) が書ける状態で `install` する
 - **THEN** 断り、ホストの設定ファイルを書かない
 
 ### Requirement: 外すコマンドと、調べるコマンド
@@ -103,6 +103,10 @@
 #### Scenario: ほかのアプリの設定
 - **WHEN** 同じフォルダにほかのアプリのホストの設定がある状態で `uninstall` する
 - **THEN** asagao の設定だけが消える
+
+#### Scenario: データのフォルダが install のときと違う
+- **WHEN** `XDG_DATA_HOME` を設定して `install` し、設定せずに `uninstall` する
+- **THEN** ホストの設定は消え、前のフォルダには触らず、残った場所を 1 行出す
 
 ### Requirement: ローカルの中身はサイドパネルにだけ出す
 拡張は、Asana のページに何も書かず、content script を持たない (MUST)。ページから受け取るのは、開いているタブの URL だけ。権限は `nativeMessaging`・`sidePanel`・`alarms`・`storage` と `https://app.asana.com/*` だけで、名前や文を拡張の保存場所に残さず、どこにも送らない。

@@ -167,7 +167,9 @@ func (a *app) chromeUninstallCmd() *cobra.Command {
 				Removed bool                  `json:"removed"`
 				Others  []chromesetup.Browser `json:"others"`
 				Left    string                `json:"left,omitempty"`
-			}{b, r.Setting, append([]chromesetup.Browser{}, r.Others...), r.Left})
+				// Elsewhere is a folder of another XDG_DATA_HOME, left as it is.
+				Elsewhere string `json:"elsewhere,omitempty"`
+			}{b, r.Setting, append([]chromesetup.Browser{}, r.Others...), r.Left, termsafe.String(r.Elsewhere)})
 		}
 		out := cmd.OutOrStdout()
 		done := tChromeNotThere
@@ -184,6 +186,9 @@ func (a *app) chromeUninstallCmd() *cobra.Command {
 		}
 		if r.Left != "" {
 			fmt.Fprintln(out, tChromeLeft.F(a.lang, r.Left))
+		}
+		if r.Elsewhere != "" { // (what a file said)
+			fmt.Fprintln(out, tChromeElsewhere.F(a.lang, termsafe.String(r.Elsewhere)))
 		}
 		fmt.Fprintln(out, tChromeRemoveSelf.In(a.lang))
 		return nil

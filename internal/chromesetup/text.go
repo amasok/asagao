@@ -8,7 +8,7 @@ var (
 	tNotAbs    = i18n.New("絶対パスではありません: %q", "not an absolute path: %q")
 	tBadPath   = i18n.New("改行か、文字として読めないものを含むパスは使えません: %q", "a path with a newline, or with what is not text, cannot be used: %q")
 	tNotDir    = i18n.New("%s はフォルダではありません (シンボリックリンクも使えません)", "%s is not a folder (nor may it be a symbolic link)")
-	tOpenDir   = i18n.New("%s はほかの人も書けるフォルダです (chmod o-w で外してください)", "others can write in the folder %s (take that away with chmod o-w)")
+	tOpenDir   = i18n.New("%s はほかの人も書けるフォルダです (chmod go-w で外してください)", "others can write in the folder %s (take that away with chmod go-w)")
 	tNotFile   = i18n.New("%s はふつうのファイルではないため、消しません", "%s is not a regular file, so it is not removed")
 
 	tVersioned = i18n.New("今動いている asagao (%s) は、更新すると消えるフォルダにあります。PATH の通った asagao で動かしてください",
