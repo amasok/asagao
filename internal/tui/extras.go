@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -226,11 +225,11 @@ func (m *Model) openAttachmentOf(d *readmodel.TaskDetail, a readmodel.Attachment
 	return func() tea.Msg {
 		path, err := syncer.DownloadAttachment(m.ctx, taskGID, a.GID)
 		if err != nil {
-			return statusMsg(tExtraOpenError.F(l, i18n.Message(l, err)))
+			return statusMsg(tExtraOpenError.F(l, errText(l, err)))
 		}
 		revealed, err := imageview.OpenFiles(path)
 		if err != nil {
-			return statusMsg(tExtraOpenError.F(l, i18n.Message(l, err)))
+			return statusMsg(tExtraOpenError.F(l, errText(l, err)))
 		}
 		if len(revealed) > 0 {
 			return statusMsg(tExtraRevealed.F(l, a.Name))

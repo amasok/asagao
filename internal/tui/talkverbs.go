@@ -234,7 +234,7 @@ func (m *Model) talkAnswer(tn *askTurn, w int) []string {
 	l := m.lang
 	var out []string
 	if tn.err != nil {
-		for _, s := range strings.Split(termsafe.String(errText(l, tn.err)), "\n") { // (with the end of the standard error)
+		for _, s := range strings.Split(errText(l, tn.err), "\n") { // (with the end of the standard error)
 			for _, x := range wrapLines(s, w) {
 				out = append(out, m.st.errorText.Render(x))
 			}

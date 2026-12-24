@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -72,7 +71,7 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case resetAskMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showResetConfirm(msg.unsent, msg.newest, msg.desk)
 		}
@@ -86,7 +85,7 @@ func (m *Model) updateReset(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tResetBusy.In(m.lang)
 			return nil, true
 		case msg.err != nil:
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.status = tResetDone.In(m.lang)

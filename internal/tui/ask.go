@@ -280,7 +280,7 @@ func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 	q, err := app.AskQuestion(question)
 	if err != nil { // (the prompt opens again with what was typed)
 		cmd := m.askTyped(t, question)
-		m.status = i18n.Message(m.lang, err)
+		m.status = errText(m.lang, err)
 		return cmd
 	}
 	to, win := askTo{to: agentwatch.ToAgent}, m.askWin
@@ -294,13 +294,13 @@ func (m *Model) startAsk(t askTarget, question string) tea.Cmd {
 	}
 	if win != nil && t.chat != "" && m.chatWaits(t.chat, win.replaces) { // (whoever is asked: its turns stay in order)
 		cmd := m.askTyped(t, question)
-		m.status = i18n.Message(m.lang, agentwatch.ErrChatWaits)
+		m.status = errText(m.lang, agentwatch.ErrChatWaits)
 		return cmd
 	}
 	var a agentask.Asker
 	if to.to == agentwatch.ToAgent {
 		if a, err = m.agentAsker(); err != nil {
-			m.status = i18n.Message(m.lang, err)
+			m.status = errText(m.lang, err)
 			return nil
 		}
 	}

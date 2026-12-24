@@ -11,7 +11,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // d 消す (Issue #326, design-2.md 5 章): one thing after a question, or the marked tasks.
@@ -356,7 +355,7 @@ func (m *Model) runBulkDelete(p *picker) tea.Cmd {
 		done, unlinked := 0, 0
 		for _, r := range rows {
 			if err := one(r); err != nil {
-				why := reasonKind(termsafe.String(oneline.String(i18n.Message(l, err))))
+				why := reasonKind(oneline.String(errText(l, err)))
 				if failed[why] == 0 {
 					reasons = append(reasons, why)
 				}

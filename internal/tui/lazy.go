@@ -91,7 +91,7 @@ func (m *Model) updateLazy(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			// (where to start waits for that sync: startOnSync)
 			return m, m.retrySyncAfter(busyRetryMin), true
 		case msg.err != nil:
-			m.status = tProjectFetchFailed.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tProjectFetchFailed.F(m.lang, errText(m.lang, msg.err))
 			return m, m.startOnOpened(msg), true
 		}
 		// where to start: the task is looked for in the list read after the fetch (start.go)

@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -158,7 +157,7 @@ func (m *Model) updateProjectFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case projectFieldsMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		m.showProjectFields(msg)

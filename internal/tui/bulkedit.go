@@ -958,14 +958,14 @@ func (m *Model) updateEditFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case editFieldsMsg:
 		if msg.err != nil {
-			m.status = tWriteFieldsError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+			m.status = tWriteFieldsError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showEditFields(msg)
 		}
 		return nil, true
 	case bulkTagsMsg:
 		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showBulkTags(msg)
 		}

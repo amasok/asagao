@@ -15,7 +15,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Acting on several tasks at once: in the task list, tasks are marked (V, or * for all
@@ -480,7 +479,7 @@ func (m *Model) runBulk(plan *bulkPlan) tea.Cmd {
 		failed := map[string]int{}
 		for _, t := range plan.tasks {
 			if err := apply(ctx, t); err != nil {
-				r := reasonKind(termsafe.String(i18n.Message(l, err)))
+				r := reasonKind(errText(l, err))
 				if failed[r] == 0 {
 					reasons = append(reasons, r)
 				}
@@ -787,7 +786,7 @@ func sectionIn(t readmodel.TaskSummary, project string) string {
 func (m *Model) updateBulk(msg tea.Msg) (tea.Cmd, bool) {
 	if msg, ok := msg.(bulkUsersMsg); ok {
 		if msg.err != nil {
-			m.status = tWriteUsersError.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+			m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showBulkAssignee(msg)
 		}

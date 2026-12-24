@@ -18,7 +18,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // s 項目を変える (Issue #326, boards 2-4 and 4-2): everything of a task that can be set, a
@@ -453,7 +452,7 @@ func (m *Model) bulkFollowers() tea.Cmd {
 func (m *Model) showBulkFollowers(msg bulkFollowersMsg) {
 	l := m.lang
 	if msg.err != nil {
-		m.status = tWriteUsersError.F(l, termsafe.String(i18n.Message(l, msg.err)))
+		m.status = tWriteUsersError.F(l, errText(l, msg.err))
 		return
 	}
 	tasks := stillShown(msg.tasks, m.shownTasks())

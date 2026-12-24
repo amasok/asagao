@@ -200,7 +200,7 @@ func (m *Model) makeTaskFromTemplate(project, gid string) tea.Cmd {
 			status += tTmplTaskPending.In(l)
 		}
 		if err != nil {
-			status += tBulkNote.F(l, i18n.Message(l, err))
+			status += tBulkNote.F(l, errText(l, err))
 		}
 		return writeDoneMsg{status: status, gid: made.GID}
 	}
@@ -272,7 +272,7 @@ func madeProject(l i18n.Lang, made *readmodel.Made, err error) tea.Msg {
 		status += tTmplProjectPending.In(l)
 	}
 	if err != nil {
-		status += tBulkNote.F(l, i18n.Message(l, err))
+		status += tBulkNote.F(l, errText(l, err))
 	}
 	return projectDoneMsg{status: status, selectProject: made.GID}
 }
@@ -342,7 +342,7 @@ func (m *Model) templateError(err error, feature string, open bool) bool {
 		m.planOff[feature] = planWindow{from: from, until: until}
 	}
 	if open {
-		m.status = err.Error()
+		m.status = errText(m.lang, err)
 	}
 	return true
 }

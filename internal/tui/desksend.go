@@ -964,7 +964,7 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 		status := tDeskSentProject.F(l, name, res.Progress)
 		if err != nil {
 			// some tasks could not be sent (why): the key goes on
-			status += tDeskSendAgain.F(l, termsafe.String(errText(l, err)), key)
+			status += tDeskSendAgain.F(l, errText(l, err), key)
 		}
 		return writeDoneMsg{status: status}
 	}
@@ -1348,7 +1348,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 		if doc.Due != orig.Due {
 			due, err := app.ParseDue(doc.Due, now)
 			if err != nil {
-				return notSaved("due: " + i18n.Message(l, err))
+				return notSaved("due: " + errText(l, err))
 			}
 			c.DueOn = &due
 		}
@@ -1369,9 +1369,9 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 			var ns *app.DeskNotSavedError
 			switch {
 			case errors.As(err, &ns):
-				return notSaved(termsafe.String(errText(l, ns.Err)))
+				return notSaved(errText(l, ns.Err))
 			case err != nil:
-				return notSaved(termsafe.String(errText(l, err)))
+				return notSaved(errText(l, err))
 			}
 		}
 		if doc.HasSection && orig.HasSection && doc.Section != orig.Section {
@@ -1380,7 +1380,7 @@ func (m *Model) applyDeskEdit(msg editDoneMsg, doc taskDoc) tea.Cmd {
 				err = sections.MoveHere(ctx, gid, project, section)
 			}
 			if err != nil {
-				return writeDoneMsg{status: tDeskSectionNotKept.F(l, termsafe.String(i18n.Message(l, err)), path), failed: true, left: true}
+				return writeDoneMsg{status: tDeskSectionNotKept.F(l, errText(l, err), path), failed: true, left: true}
 			}
 			n++
 		}

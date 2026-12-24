@@ -344,14 +344,14 @@ func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case groupFieldsMsg:
 		if msg.err != nil {
-			m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showGroupByPicker(msg)
 		}
 		return nil, true
 	case groupBySetMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			return nil, true
 		}
 		if msg.project != m.currentProject() { // moved to another project meanwhile

@@ -14,7 +14,6 @@ import (
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/ui/format"
@@ -391,7 +390,7 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 				m.status = m.discardStatus(msg.discards)
 			}
 			if msg.discardErr != nil {
-				m.status = tWriteDiscardsError.F(m.lang, i18n.Message(m.lang, msg.discardErr))
+				m.status = tWriteDiscardsError.F(m.lang, errText(m.lang, msg.discardErr))
 			}
 			m.chooseTab(chooseOutbox)
 		}
@@ -403,14 +402,14 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, m.onReplyWaived(msg), true
 	case taskTagsMsg:
 		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showTagEditor(msg)
 		}
 		return m, nil, true
 	case followersMsg:
 		if msg.err != nil {
-			m.status = tWriteUsersError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showFollowers(msg)
 		}
@@ -433,14 +432,14 @@ func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, m.onImagesReady(msg), true
 	case usersLoadedMsg:
 		if msg.err != nil {
-			m.status = tWriteUsersError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showAssigneePicker(msg.task, msg.users)
 		}
 		return m, nil, true
 	case tagsLoadedMsg:
 		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showTagPicker(msg.tags)
 		}

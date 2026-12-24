@@ -238,17 +238,17 @@ func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, errText(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return nil
 	}
 	status, title, body, err := parseStatusDoc(string(data))
 	if err != nil {
-		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
+		m.sayLeft(tDocUnreadable.F(m.lang, errText(m.lang, err), msg.path))
 		return nil
 	}
 	if body == "" {

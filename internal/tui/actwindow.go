@@ -189,7 +189,7 @@ func (m *Model) onActLoaded(msg actLoadedMsg) tea.Cmd {
 		}
 	}
 	if len(msg.gh) > 0 && !msg.ghCan {
-		w.ghWhy = i18n.Message(m.lang, app.ErrGitHubReadOnly)
+		w.ghWhy = errText(m.lang, app.ErrGitHubReadOnly)
 	}
 	key := w.pending
 	w.pending = ""

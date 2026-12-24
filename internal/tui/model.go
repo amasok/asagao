@@ -880,7 +880,7 @@ func (m *Model) openURL(url string) tea.Cmd {
 	}
 	return func() tea.Msg {
 		if err := open(url); err != nil {
-			return statusMsg(tBrowserFailed.F(m.lang, err.Error()))
+			return statusMsg(tBrowserFailed.F(m.lang, errText(m.lang, err)))
 		}
 		return statusMsg(tBrowserOpened.In(m.lang))
 	}
@@ -1131,7 +1131,7 @@ func (m *Model) onScopesLoaded(msg scopesLoadedMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		m.status = tProjectLoadError.F(m.lang, msg.err.Error())
+		m.status = tProjectLoadError.F(m.lang, errText(m.lang, msg.err))
 		return nil
 	}
 	before, made := m.currentScope(), m.selectProjectAfter != ""
@@ -1183,7 +1183,7 @@ func (m *Model) onTasksLoaded(msg tasksLoadedMsg) tea.Cmd {
 		m.list.rows, m.list.all = nil, nil
 		m.taskMove = nil
 		m.pruneMarks()
-		m.status = msg.err.Error()
+		m.status = errText(m.lang, msg.err)
 		return nil
 	}
 	if msg.collapsed != nil && msg.scope == m.scopeKey() {
@@ -1285,9 +1285,9 @@ func (m *Model) onDetailFetched(msg detailFetchedMsg) tea.Cmd {
 	ask := m.askAfterFetch(msg.gid, msg.err) // a question waiting for these details (ask.go)
 	var attErr *readmodel.AttachmentsError
 	if errors.As(msg.err, &attErr) {
-		m.status = attErr.Error() + attachmentsHint(m.lang, attErr)
+		m.status = errText(m.lang, attErr) + attachmentsHint(m.lang, attErr)
 	} else if msg.err != nil {
-		m.status = tDetailOffline.F(m.lang, msg.err.Error())
+		m.status = tDetailOffline.F(m.lang, errText(m.lang, msg.err))
 		return ask
 	}
 	cmds := []tea.Cmd{ask}
@@ -1958,7 +1958,7 @@ func attachmentsHint(l i18n.Lang, e *readmodel.AttachmentsError) string {
 // shortErr is the start of err in l, without terminal control characters (a sync error
 // can carry what Asana or the network said; Issue #201).
 func shortErr(l i18n.Lang, err error) string {
-	s := strings.Join(strings.Fields(termsafe.String(i18n.Message(l, err))), " ")
+	s := strings.Join(strings.Fields(errText(l, err)), " ")
 	if r := []rune(s); len(r) > 40 {
 		s = string(r[:40]) + "…"
 	}

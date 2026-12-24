@@ -266,7 +266,7 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case fieldSetMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 			if msg.reopen { // show what is stored; later toggles built on the failed one
 				key := fieldKey(msg.task.GID, msg.field)
 				delete(m.fieldSaving, key)
@@ -290,7 +290,7 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 		return m.afterWrite(), true
 	case fieldPickerMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 		} else if msg.field.GID != "" && m.picker != nil && m.picker.kind == pickFieldMulti &&
 			!m.fieldSaving[fieldKey(msg.task.GID, msg.field.GID)] {
 			m.showFieldPicker(msg.task, msg.field)

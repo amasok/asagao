@@ -388,7 +388,7 @@ func (m *Model) onCardFieldsSaved(msg cardFieldsSavedMsg) tea.Cmd {
 		m.touchCardFields(msg.w.project, l.choice)
 	}
 	if msg.err != nil {
-		m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 		if m.pendingCardFields(msg.w.project) == m.cardFieldsSaving { // nothing after it: the next read shows what is stored
 			delete(m.cardFieldsLocal, msg.w.project)
 		}
@@ -720,7 +720,7 @@ func (m *Model) updateCardFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case cardFieldsMsg:
 		if msg.err != nil {
-			m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showCardFields(msg)
 		}
