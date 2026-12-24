@@ -11,9 +11,9 @@ import (
 )
 
 // Shut at any moment of a sync (only while nothing is being sent, as the TUI decides,
-// Issue #368), the gate lets nothing reach GitHub after. The moments are the sync's looks at
-// the clock, which it makes at every step, and those when it asks to send or has sent: the
-// gate is shut at the first of them, then at the second, and so on.
+// Issue #368), the gate lets nothing reach GitHub after. The moments are those when it asks
+// to send or has sent, and its looks at the clock while it sends nothing: the gate is shut
+// at the first of them, then at the second, and so on.
 func TestAttackSyncGateShutAtAnyTime(t *testing.T) {
 	early, late := 0, 0
 	for i := 1; ; i++ {
@@ -22,7 +22,10 @@ func TestAttackSyncGateShutAtAnyTime(t *testing.T) {
 		var mu gosync.Mutex
 		moments, open, shut, at := 0, 0, false, 0
 		moment := func() { // (with mu held)
-			if moments++; moments >= i && !shut && open == 0 {
+			if open > 0 || shut {
+				return
+			}
+			if moments++; moments == i {
 				shut, at = true, e.setCount()
 			}
 		}

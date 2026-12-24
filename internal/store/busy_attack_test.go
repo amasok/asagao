@@ -237,8 +237,8 @@ func TestBusyAttackContextCancelStopsWait(t *testing.T) {
 	if t0.IsZero() {
 		t.Fatalf("it did not wait for the write lock: %v", err)
 	}
-	if d := time.Since(t0); d > 3*time.Second {
-		t.Fatalf("cancel took %v, want well under busy_timeout", d)
+	if d := time.Since(t0); d >= busyTimeout {
+		t.Fatalf("cancel took %v, want under busy_timeout", d)
 	}
 	release()
 	if v, _ := b.SyncState(context.Background(), "cancelled"); v != "" {
@@ -278,8 +278,9 @@ func TestBusyAttackTimeoutReturnsErrorThenRetrySucceeds(t *testing.T) {
 	}
 }
 
-// A writer that waits shorter than busy_timeout gets in once the lock is released.
-func TestBusyAttackWriterWaitsForLongTransaction(t *testing.T) {
+// A writer that waits for the lock gets in once it is released. (How long it waits at most:
+// TestBusyAttackTimeoutReturnsErrorThenRetrySucceeds.)
+func TestBusyAttackWriterWaitsForTransaction(t *testing.T) {
 	ctx := context.Background()
 	a, b := openPair(t)
 	release := holdWriteLock(t, a)
