@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
@@ -40,6 +42,10 @@ func openedChooser(t *testing.T, l i18n.Lang, st *store.Store, open func(h *harn
 	var seen []string
 	d := onStore(st, Deps{Now: func() time.Time { return testNow }, Lang: l, BackupDir: t.TempDir(),
 		OpenURL: func(u string) error { seen = append(seen, "browser "+u); return nil },
+		CopyText: func(_ context.Context, s string) (string, error) {
+			seen = append(seen, "copied "+s)
+			return "copy", nil
+		},
 		RunEditor: fakeEditor(t, func(s string) string {
 			seen = append(seen, "editor "+s)
 			return s
@@ -148,10 +154,116 @@ func choosersOpened() []struct {
 			chooseItem(h.m, i)
 		}
 	}
+	// what is over another store than chooserStore
+	over := func(store func(t *testing.T) *store.Store, open func(h *harness)) opener {
+		return func(t *testing.T, l i18n.Lang) chooserRun { return openedChooser(t, l, store(t), open) }
+	}
+	inDesk := func(h *harness, l i18n.Lang, open func(h *harness)) chooserRun {
+		h.m.lang = l
+		open(h)
+		return chooserRun{harness: h}
+	}
+	notes := func(open func(h *harness, memo string)) opener {
+		return func(t *testing.T, l i18n.Lang) chooserRun {
+			st := fixtureStore(t)
+			_, _, memo := assigneeDesk(t, st)
+			h := deskHarness(t, st, 140, 50)
+			h.openDeskProject("調べもの")
+			return inDesk(h, l, func(h *harness) { open(h, memo) })
+		}
+	}
+	// the calendar of p1, on a day of two tasks
+	twoThatDay := func(t *testing.T) *store.Store {
+		st := chooserStore(t)
+		p1, s2 := &asana.Ref{GID: "p1"}, &asana.Ref{GID: "s2"}
+		if err := st.UpsertTasks(context.Background(), []asana.Task{{GID: "t4", Name: "ガスの契約", DueOn: "2026-11-20",
+			Assignee: &asana.Ref{GID: "u2", Name: "Partner"}, Memberships: []asana.Membership{{Project: p1, Section: s2}}}}); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	onDay := func(h *harness) {
+		h.m.mode, h.m.cal.day = viewCalendar, time.Date(2026, 11, 20, 0, 0, 0, 0, testNow.Location())
+		h.run(h.m.loadTasks())
+		if n := len(h.m.cal.tasks["2026-11-20"]); n != 2 {
+			h.t.Fatalf("%d tasks that day", n)
+		}
+	}
 	return []struct {
 		name string
 		open func(t *testing.T, l i18n.Lang) chooserRun
 	}{
+		{"a section", on(func(h *harness) { h.m.openSectionPicker() })},
+		{"a section for the marked", on(func(h *harness) { h.markRows("t1", "t2", "t4"); h.key("m", "m") })},
+		{"a local section for the marked", func(t *testing.T, l i18n.Lang) chooserRun {
+			h, _, _, _ := linkHarness(t)
+			return inDesk(h, l, func(h *harness) { h.markRows("t1", "t2"); h.key("m", "m") })
+		}},
+		{"a section of my tasks", over(func(t *testing.T) *store.Store {
+			st, ctx := chooserStore(t), context.Background()
+			if err := st.ReplaceMyTaskSections(ctx, "w1", []asana.Section{{GID: "m1", Name: "今日やる"}, {GID: "m2", Name: "あとで"}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "ソファを買う", DueOn: "2026-11-20", Assignee: &asana.Ref{GID: "me", Name: "Me"},
+				Workspace: &asana.Ref{GID: "w1"}, AssigneeSection: model.OptionalRef{Set: true, Ref: &asana.Ref{GID: "m2"}},
+				Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}); err != nil {
+				t.Fatal(err)
+			}
+			return st
+		}, func(h *harness) { h.m.openMySectionPicker(h.detailOf("t1").TaskSummary) })},
+		{"an assignee", on(func(h *harness) { h.run(h.m.openAssigneePicker()) })},
+		{"an assignee for the marked", on(func(h *harness) { h.markRows("t1", "t4"); h.key("s", "a") })},
+		{"a local assignee", notes(func(h *harness, memo string) { h.m.selectInList(memo); h.run(h.m.openAssigneePicker()) })},
+		{"a local assignee for the marked", notes(func(h *harness, memo string) {
+			spec := h.taskGIDNamed("仕様を確かめる")
+			h.markRows(spec, memo)
+			h.key("s", "a")
+		})},
+		{"a due date", on(func(h *harness) { h.run(h.m.openDuePicker()) })},
+		{"a due date for the marked", on(func(h *harness) { h.markRows("t1", "t3"); h.key("s", "s") })},
+		{"a start date", on(func(h *harness) { h.run(h.m.openStartPicker(h.detailOf("t1"))) })},
+		{"the value of a field", over(groupingStore, func(h *harness) { h.m.showFieldPicker(h.detailOf("t1").TaskSummary, h.field("cf")) })},
+		{"the value of a field, or a new one", func(t *testing.T, l i18n.Lang) chooserRun {
+			h, _ := setupFieldHarness(t, store.CFEnum)
+			h.m.lang = l
+			h.m.showFieldPicker(h.detailOf("t1").TaskSummary, h.field("cf"))
+			return chooserRun{harness: h}
+		}},
+		{"a parent", on(func(h *harness) { h.run(h.m.openParentPicker()) })},
+		{"a parent, or none", over(func(t *testing.T) *store.Store {
+			st := chooserStore(t)
+			if err := st.UpsertTasks(context.Background(), []asana.Task{{GID: "t1", Name: "ソファを買う", Parent: &asana.Ref{GID: "t2", Name: "転居届を出す"},
+				Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}}}); err != nil {
+				t.Fatal(err)
+			}
+			return st
+		}, func(h *harness) { h.run(h.m.openParentPicker()) })},
+		{"the time entries", on(func(h *harness) { timeOf(h) })},
+		{"what a local task waits for", notes(func(h *harness, _ string) { h.run(h.m.openDepsFilter()) })},
+		{"the field to narrow by", over(groupingStore, func(h *harness) { h.run(h.m.openFieldOf()) })},
+		{"what to group by", over(groupingStore, func(h *harness) { h.run(h.m.openGroupByPicker()) })},
+		{"what to group by inside", over(groupingStore, func(h *harness) { h.run(h.m.openGroupByPicker()); chooseItem(h.m, 0) })},
+		{"what to group a local project by", notes(func(h *harness, _ string) { h.run(h.m.openGroupByPicker()) })},
+		{"what to group a GitHub Project by", func(t *testing.T, l i18n.Lang) chooserRun {
+			h, _, _ := newGitHubHarness(t, 140, 50)
+			h.openGitHubProject("amasok/1")
+			return inDesk(h, l, func(h *harness) { h.run(h.m.openGroupByPicker()) })
+		}},
+		{"the tasks of a day", over(twoThatDay, func(h *harness) { onDay(h); h.m.openDayPicker() })},
+		{"the task of a day to move", over(twoThatDay, func(h *harness) { onDay(h); h.run(h.m.pickDayMove()) })},
+		{"the attachments", online(func(h *harness) { // (which one is told by what is asked of Asana)
+			d := h.detailOf("t1")
+			h.run(h.m.openAttachments(&d))
+		})},
+		{"what to copy", over(func(t *testing.T) *store.Store {
+			st := chooserStore(t)
+			if err := st.UpsertTasks(context.Background(), []asana.Task{{GID: copyTaskGID, Name: "見積もり [v2]", PermalinkURL: copyTaskURL,
+				Memberships: []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s2"}}}}}); err != nil {
+				t.Fatal(err)
+			}
+			return st
+		}, func(h *harness) { h.m.selectInList(copyTaskGID); h.run(h.m.openCopyMenu()) })},
+		{"what to copy, without a URL", on(func(h *harness) { h.run(h.m.openCopyMenu()) })},
 		{"the type of a task", on(func(h *harness) { h.m.openSubtypePicker(h.detailOf("t1")) })},
 		{"the status of a custom type", on(func(h *harness) {
 			h.m.openSubtypePicker(h.detailOf("t1"))
@@ -289,6 +401,15 @@ func (h *harness) look() string {
 	return out.String()
 }
 
+// shownGIDs are the gids of tasks, those made anew each time hidden.
+func shownGIDs(tasks []readmodel.TaskSummary) []string {
+	var out []string
+	for _, t := range tasks {
+		out = append(out, hideMade(t.GID))
+	}
+	return out
+}
+
 // after is where a choice led: the status, what is open next, what was written and sent.
 func (r chooserRun) after() string {
 	var out strings.Builder
@@ -308,6 +429,15 @@ func (r chooserRun) after() string {
 	}
 	if p := &m.prompt; p.mode != promptNone {
 		say("prompt", "%q %q entry %q dep %q %v", p.input.Prompt+p.input.Placeholder, p.input.Value(), p.timeEntry, p.depTask.GID, p.depDependents)
+		if p.dueTask.GID != "" || p.fieldTask.GID != "" || p.bulkDue != nil {
+			say("typed for", "%q %q field %q marked %q", hideMade(p.dueTask.GID), hideMade(p.fieldTask.GID), p.fieldEdit.GID, shownGIDs(p.bulkDue))
+		}
+	}
+	if p := m.bulkAsk; p != nil {
+		say("asked", "%q for %q of %q", p.title, shownGIDs(p.tasks), shownGIDs(p.all))
+	}
+	if m.list.deskDeps != "" {
+		say("waits", "%s", m.list.deskDeps)
 	}
 	if m.act != nil {
 		say("window", "frame %v", m.act.show != nil && m.act.show.frame != nil)
@@ -364,6 +494,11 @@ func (r chooserRun) after() string {
 		for _, p := range r.fake.posts {
 			say("posted", "%s", strings.TrimSpace(p))
 		}
+		for _, get := range slices.Sorted(maps.Keys(r.fake.gets)) {
+			if strings.HasPrefix(get, "GET /attachments/") {
+				say("fetched", "%s", get)
+			}
+		}
 	}
 	return out.String()
 }
@@ -416,7 +551,7 @@ func TestPickerSnapshot(t *testing.T) {
 					}
 					n = len(r.m.picker.items)
 					for _, it := range r.m.picker.items {
-						if it.act == nil && it.label != tPickCancel.In(l) {
+						if r.m.picker.kind == pickActs && it.act == nil && it.label != tPickCancel.In(l) {
 							t.Errorf("choosing %q does nothing", it.label)
 						}
 					}
@@ -434,6 +569,10 @@ func TestPickerSnapshot(t *testing.T) {
 					r.m.picker.cursor = at
 					r.key("enter")
 					fmt.Fprintf(&out, "-> %q\n%s", it.label, r.after())
+					if r.m.bulkAsk != nil {
+						r.key("y")
+						fmt.Fprintf(&out, "-> y\n%s", r.after())
+					}
 				}
 				outs[i] = out.String()
 			})
