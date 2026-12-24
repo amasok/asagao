@@ -236,10 +236,10 @@ for (const [what, cmd, go, late] of SCREENS) {
 }
 
 test("hidden while the page is being moved by a reply: it does not come back", async () => {
-  for (const at of ["query", "update"]) {
+  for (const at of ["query", "update", "create"]) {
     const browser = fakeBrowser();
     const w = await worker({ browser }); // (it clears what is in storage.session)
-    const p = await open({ browser });
+    const p = await open({ browser, url: at === "create" ? "https://example.com/" : "https://app.asana.com/0/home" });
     await p.tab("あなたの番");
     const g = gate();
     const before = p.chrome.tabs[at];
@@ -255,7 +255,7 @@ test("hidden while the page is being moved by a reply: it does not come back", a
     await p.after(RETRY);
     await nothingLeft(p, w, at);
     assert.equal(p.host.calls.length, calls, at);
-    if (at === "query") assert.deepEqual(p.chrome.moved, []);
+    if (at === "query") assert.deepEqual([p.chrome.moved, p.chrome.opened], [[], []]);
   }
 });
 
@@ -649,6 +649,41 @@ test("open, of the task that is in front already: the page is not loaded anew", 
     assert.deepEqual(p.chrome.moved, []);
     assert.equal(p.document.body.all.find((e) => e.attributes["aria-current"] === "page").textContent, "このページ");
   }
+});
+
+test("open, from a page that is not Asana's: a new tab, and that page stays", async () => {
+  for (const url of ["https://example.com/form", undefined, "https://app.asana.com.evil.example/0/0/1/f"]) {
+    const p = await open({ url: TASK });
+    await p.tab("あなたの番");
+    p.chrome.tab.url = url; // (undefined: Chrome does not tell the extension of other sites)
+    p.chrome.tabs.onUpdated.fire(7, { status: "complete" });
+    await calm();
+    await p.press("開く");
+    assert.deepEqual([p.chrome.moved, p.chrome.opened], [[], [TASK]], url);
+    assert.equal(p.document.body.all.find((e) => e.attributes["aria-current"] === "page").textContent, "このページ");
+    assert.equal(p.host.asked.filter(([c]) => c === "page").at(-1)[1].url, TASK);
+  }
+});
+
+test("open, from another page of Asana: that tab moves, and no other opens", async () => {
+  for (const tab of [{ url: "https://app.asana.com/0/home" }, { url: "https://example.com/", pendingUrl: "https://app.asana.com/0/home" }]) {
+    const p = await open();
+    await p.tab("あなたの番");
+    Object.assign(p.chrome.tab, tab);
+    await p.press("開く");
+    assert.deepEqual([p.chrome.moved, p.chrome.opened], [[[7, { url: TASK }]], []]);
+  }
+});
+
+test("open, and no tab can be made: the list stays", async () => {
+  const p = await open({ url: "https://example.com/" });
+  await p.tab("あなたの番");
+  p.chrome.tabs.create = async () => {
+    throw new Error("no window");
+  };
+  await p.press("開く");
+  assert.equal(p.cards, 6, p.main);
+  assert.deepEqual(p.chrome.moved, []);
 });
 
 test("no answer in time, once: the number by the icon stays", async () => {

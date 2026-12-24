@@ -364,7 +364,7 @@
     "message": "あなたの番"
   },
   "yourTurnText": {
-    "message": "古い順。開くと、Asana のページも一緒に移ります"
+    "message": "古い順。「開く」で、Asana のページも一緒に開きます"
   },
   "nothingAwaits": {
     "message": "あなたの番のものはありません"
