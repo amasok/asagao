@@ -25,6 +25,7 @@ func oneWrites(ctx context.Context, s *Store, id int64) map[string]func() error 
 		"ClearVerify":                  func() error { _, err := s.ClearVerify(ctx, id); return err },
 		"MarkOpConflict":               func() error { return s.MarkOpConflict(ctx, id, map[string]any{"name": "x"}) },
 		"MarkOpFailed":                 func() error { return s.MarkOpFailed(ctx, id, errors.New("x")) },
+		"MarkOpFailedVerify":           func() error { return s.MarkOpFailedVerify(ctx, id, errors.New("x")) },
 		"ReleaseGitHubOp":              func() error { return s.ReleaseGitHubOp(ctx, id) },
 		"MarkGitHubOpVerify":           func() error { return s.MarkGitHubOpVerify(ctx, id, "n") },
 		"MarkGitHubOpFailed":           func() error { return s.MarkGitHubOpFailed(ctx, id, "n") },

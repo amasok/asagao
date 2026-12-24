@@ -129,6 +129,9 @@ var moveCases = []moveCase{
 	{name: "MarkOpFailed", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		return ok(s.MarkOpFailed(push(), r.id, errors.New("refused")))
 	}},
+	{name: "MarkOpFailedVerify", call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
+		return ok(s.MarkOpFailedVerify(push(), r.id, errors.New("refused")))
+	}},
 	{name: "RecoverInterruptedOps, safe to send again", all: true, call: func(ctx context.Context, s *Store, r moveRow) (bool, error) {
 		_, _, err := s.RecoverInterruptedOps(push())
 		return ok(err)

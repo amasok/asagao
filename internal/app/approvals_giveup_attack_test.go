@@ -39,10 +39,9 @@ func TestAttackGivenUpOnACommentThatArrived(t *testing.T) {
 	if s, r := e.state(); s != approval.StateFailed || e.srv.Count(midComment) != limit {
 		t.Fatalf("the approval is %s (%s) after %d requests", s, r, e.srv.Count(midComment))
 	}
-	// (today it is not marked to be verified, and so posted twice once approved again)
-	e.wantComment("given up", "awaiting_approval", false, 1)
+	e.wantComment("given up", "awaiting_approval", true, 1)
 	e.setHook(nil)
 	e.approve()
 	e.pushAll()
-	e.wantComment("approved again", "sent", false, 2) // (the delete still waits for the user's move)
+	e.wantComment("approved again", "sent", false, 1) // (the delete still waits for the user's move)
 }

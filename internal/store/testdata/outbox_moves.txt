@@ -41,6 +41,11 @@ gone: =
 any: failed +err | failed +err | failed +err | +err | failed +err | =
 gone: =
 
+## MarkOpFailedVerify
+user, approval: failed +verify +err | failed +verify +err | failed +verify +err | +verify +err | failed +verify +err | =
+user verify, approval verify: failed +err | failed +err | failed +err | +err | failed +err | =
+gone: =
+
 ## RecoverInterruptedOps, safe to send again
 any: = | pending | = | = | = | =
 
