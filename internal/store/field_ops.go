@@ -380,27 +380,6 @@ func scanIDsQuery(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]int
 	return scanIDs(rows)
 }
 
-// withoutOption is value v (stored form) without the option gid (nil: it was all of it).
-func withoutOption(v any, gid string) any {
-	v = mapOption(v, func(g string) string {
-		if g == gid {
-			return ""
-		}
-		return g
-	})
-	if v == "" {
-		return nil
-	}
-	return v
-}
-
-// nothingWithout reports whether a change of a field from base to v has nothing to send
-// without the option gid: v is just that option, or is back to Asana's value.
-func nothingWithout(v, base any, gid string) bool {
-	left := normalizeCFValue(withoutOption(normalizeCFValue(v), gid))
-	return left == nil || sameValue(normalizeCFValue(withoutOption(normalizeCFValue(base), gid)), left)
-}
-
 // putOptionTx shows again the option create_enum_option entry op makes, as it was queued:
 // the last of its field's options, when they are known.
 func putOptionTx(ctx context.Context, tx *sql.Tx, op Op) error {
@@ -433,20 +412,47 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		}
 		d.Options = opts
 	}
-	drop := func(v any) any { return withoutOption(v, local) }
+	drop := func(v any) any {
+		v = mapOption(v, func(g string) string {
+			if g == local {
+				return ""
+			}
+			return g
+		})
+		if v == "" {
+			return nil
+		}
+		return v
+	}
+	naming, err := scanIDsQuery(ctx, tx, `SELECT id FROM outbox WHERE instr(payload, ?) > 0`, `"`+local+`"`)
+	if err != nil {
+		return err
+	}
 	ids, err := rewriteFieldValues(ctx, tx, local, drop)
 	if err != nil {
 		return err
 	}
+	var approvals []string // whose entries changed
+	changed := func(o *Op) {
+		if o.ApprovalID != "" && !slices.Contains(approvals, o.ApprovalID) {
+			approvals = append(approvals, o.ApprovalID)
+		}
+	}
 	// The changes that used it: dropped if they set only it or nothing is left to send,
-	// else sent without it.
+	// else sent without it. Another approval's that only follows it (in its base) stays: it
+	// was not said to go (entryClosureTx, Issue #422).
 	for _, id := range ids {
 		o, err := getOpTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
+		changed(o)
+		if o.ApprovalID != "" && !slices.Contains(naming, id) {
+			continue
+		}
+		// Nothing left (it set just that option), or back to Asana's value: nothing to send.
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](*o)
-		if nothingWithout(p.Value, o.Base["value"], local) {
+		if v := normalizeCFValue(p.Value); v == nil || sameValue(normalizeCFValue(o.Base["value"]), v) {
 			if err := applyCustomFieldOp(ctx, tx, *o, true); err != nil {
 				return err
 			}
@@ -495,8 +501,9 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 		if err := saveOp(ctx, tx, o); err != nil {
 			return err
 		}
+		changed(o)
 	}
-	return nil
+	return finishQueuesTx(ctx, tx, approvals)
 }
 
 // --- project settings ---

@@ -396,6 +396,16 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 	return err
 }
 
+// finishQueuesTx is finishQueueTx of approvals ids, whose entries an undoing changed.
+func finishQueuesTx(ctx context.Context, tx *sql.Tx, ids []string) error {
+	for _, id := range ids {
+		if err := finishQueueTx(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // summaryOfOps is the summary of an approval whose entries are ops (in order): the fields
 // they change, the first name there is of what they change, and how many targets there are
 // besides the first (design-batch.md 4 章); never the reason.

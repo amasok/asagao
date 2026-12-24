@@ -210,21 +210,21 @@ func TestRestoreRefusedWithoutItsMaker(t *testing.T) {
 }
 
 // What the user queued on a section the approval makes is not the approval's: taking the
-// section out is refused, and nothing goes. A discard says what it removes: the move, not
-// the task made there, which stays (in no section).
+// section out is refused, and nothing goes. A discard names it: the move goes, the task
+// made there stays (in no section).
 func TestExcludeSectionRefusesOutside(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		queue func(t *testing.T, s *Store, section string)
-		gone  int // of the discard
+		left  int // after a discard
 	}{
 		{"a move", func(t *testing.T, s *Store, section string) {
 			must(t, s.MoveTaskLocal(tuiCtx(), "t7", "p1", section, testNow))
-		}, 1},
+		}, 0},
 		{"a task", func(t *testing.T, s *Store, section string) {
 			_, err := s.CreateTaskLocal(tuiCtx(), NewTask{Name: "自分の", WorkspaceGID: "w1", ProjectGID: "p1", SectionGID: section}, testNow)
 			must(t, err)
-		}, 0},
+		}, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := madeStore(t)
@@ -246,12 +246,85 @@ func TestExcludeSectionRefusesOutside(t *testing.T) {
 			}
 			out, err := s.ApprovalOutside(context.Background(), testApprovalID)
 			must(t, err)
-			if len(out) != c.gone {
-				t.Errorf("a discard removes %+v", out)
+			if len(out) != 1 {
+				t.Errorf("a discard names %+v", out)
 			}
 			must(t, s.DiscardApproval(tuiCtx(), testApprovalID, testNow, false))
-			if n := len(allOps(t, s)); n != 1-c.gone {
+			if n := len(allOps(t, s)); n != c.left {
 				t.Errorf("%d of the user's left", n)
+			}
+		})
+	}
+}
+
+// A value of two options the approval makes has nothing left without both: a discard names
+// it, and a batch taken back leaves it.
+func TestOptionsOutsideAreNamed(t *testing.T) {
+	queue := func(t *testing.T, s *Store) {
+		ctx := asBatch(testApprovalID, "理由")
+		a := newOption(t, s, ctx, "cfm")
+		b, _, err := s.AddEnumOptionLocal(ctx, "cfm", "もう一つ", testNow)
+		must(t, err)
+		setFields(t, s, tuiCtx(), "t7", readmodel.FieldWrite{FieldGID: "cfm", Value: []string{a, b}})
+	}
+	s := madeStore(t)
+	queue(t, s)
+	if out, err := s.ApprovalOutside(context.Background(), testApprovalID); err != nil || len(out) != 1 || out[0].GID != "t7" {
+		t.Errorf("outside = %+v %v", out, err)
+	}
+	_, before := dumpAll(t, s)
+	if out, err := s.AbandonApproval(asBatch(testApprovalID, "理由"), testApprovalID); err != nil || len(out) != 1 {
+		t.Errorf("taken back: %+v %v", out, err)
+	}
+	if _, after := dumpAll(t, s); after != before {
+		t.Errorf("entries changed:\n%s", diffDump(before, after))
+	}
+}
+
+// Another approval's entries that follow what a discarded one made stay whole, and their
+// fingerprint is of what they hold now.
+func TestDiscardMakerKeepsOtherApprovals(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		queue func(t *testing.T, s *Store)
+	}{
+		{"a value over one of the option", func(t *testing.T, s *Store) {
+			execAll(t, s, []string{`INSERT OR REPLACE INTO task_custom_fields(task_gid, field_gid, value, display) VALUES('t1', 'cfm', '["m1"]', '甲')`})
+			a, b := asBatch(apvA, "理由"), asBatch(apvB, "理由")
+			setFields(t, s, a, "t1", readmodel.FieldWrite{FieldGID: "cfm", Value: []string{"m1", newOption(t, s, a, "cfm")}})
+			must(t, s.FinishBatch(a, apvA, nil))
+			sealed(t, s, apvA)
+			setFields(t, s, b, "t1", readmodel.FieldWrite{FieldGID: "cfm", Value: []string{"m1"}})
+			must(t, s.UpdateTaskLocal(b, "t1", map[string]any{"name": "B"}, testNow))
+			must(t, s.FinishBatch(b, apvB, nil))
+		}},
+		{"a task in the section", func(t *testing.T, s *Store) {
+			section := newSection(t, s, asQueue(apvA, "create_section"), "新", "")
+			sealed(t, s, apvA)
+			_, err := s.CreateTaskLocal(asQueue(apvB, "create_task"), NewTask{Name: "B の", WorkspaceGID: "w1", ProjectGID: "p1", SectionGID: section}, testNow)
+			must(t, err)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := madeStore(t)
+			c.queue(t, s)
+			sealed(t, s, apvB)
+			n := len(approvalOpsOf(t, s, apvB))
+			must(t, s.DiscardApproval(tuiCtx(), apvA, testNow, false))
+			rec, err := s.GetApprovalRecord(context.Background(), apvB)
+			must(t, err)
+			if len(rec.Ops) != n || rec.OpCount != n {
+				t.Fatalf("%d entries of %d (count %d)", len(rec.Ops), n, rec.OpCount)
+			}
+			fp, err := s.ApprovalFingerprint(context.Background(), apvB, nil)
+			must(t, err)
+			if rec.Fingerprint != fp {
+				t.Error("the fingerprint is not of what it holds")
+			}
+			r := approveReq(apvB)
+			r.Fingerprint = fp
+			if changed, err := s.ApproveApproval(tuiCtx(), r); err != nil || changed {
+				t.Errorf("approve: %v %v", changed, err)
 			}
 		})
 	}

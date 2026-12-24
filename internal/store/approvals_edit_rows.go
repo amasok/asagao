@@ -369,7 +369,7 @@ func (s *Store) RestoreApprovalEntries(ctx context.Context, r readmodel.RestoreR
 }
 
 // makerLeftOut is the number of the entry of left (taken out, not put back now) that makes
-// what op names, as closureTx finds it: op cannot be there without it.
+// what op names, as entryClosureTx finds it: op cannot be there without it.
 func makerLeftOut(op Op, left []approval.ExcludedEntry) (seq int, ok bool, err error) {
 	payload, err := json.Marshal(nonNil(op.Payload))
 	if err != nil {
