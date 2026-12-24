@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -98,6 +99,9 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 			// reuse an existing tag with that name
 			err := tx.QueryRowContext(ctx, "SELECT gid FROM tags WHERE name = ?", tagName).Scan(&tagGID)
 			if errors.Is(err, sql.ErrNoRows) {
+				if err := task.CheckNameLen(tagName); err != nil {
+					return err
+				}
 				tagGID = newLocalGID()
 				if _, err := tx.ExecContext(ctx, "INSERT INTO tags(gid, name, workspace_gid) VALUES(?, ?, ?)", tagGID, tagName, workspace); err != nil {
 					return err
@@ -140,7 +144,9 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 func (s *Store) RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var name string
-		_ = tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID).Scan(&name)
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID), &name); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, "DELETE FROM task_tags WHERE task_gid = ? AND tag_gid = ?", taskGID, tagGID)
 		if err != nil {
 			return err
@@ -220,7 +226,7 @@ func tagOf(op Op) string {
 // reapplyTagOps applies the unsent tag changes of a task again. One whose tag does not
 // read (held) has nothing to apply.
 func reapplyTagOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	ops, err := opsWhere(ctx, tx, nil, "task_gid = ? AND kind IN (?, ?) AND state <> 'failed'", taskGID, OpAddTag, OpRemoveTag)
+	ops, err := opsWhere(ctx, tx, nil, "task_gid = ? AND kind IN (?, ?) AND state NOT IN ('failed', 'sent')", taskGID, OpAddTag, OpRemoveTag)
 	if err != nil {
 		return err
 	}

@@ -16,9 +16,8 @@ import (
 // chrome-extension-view design-pull.md 10.4): it makes no folder and no store, migrates
 // nothing, copies nothing to backups/ and settles nothing. A path with no store is
 // fs.ErrNotExist; a store of another version is ErrOlderSchema or ErrNewerSchema. When
-// another asagao migrates the store later, the writes fail (checkCurrentTx): those
-// within Store.tx, as all of sync's FetchDetails are. A method that writes without it is
-// not to be used on this store.
+// another asagao migrates the store later, the writes fail (checkCurrentTx, by way of
+// beginWrite, which every write begins with).
 func OpenCurrent(ctx context.Context, path string) (*Store, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, err

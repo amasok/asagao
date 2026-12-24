@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -41,8 +42,11 @@ func (s *Store) RenameSectionLocal(ctx context.Context, sectionGID, name string,
 		if err != nil {
 			return err
 		}
-		if current == name {
+		if current == name { // (one longer in Asana too: it is not refused)
 			return nil
+		}
+		if err := task.CheckNameLen(name); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, sectionGID); err != nil {
 			return err
@@ -72,7 +76,7 @@ func (s *Store) RenameSectionLocal(ctx context.Context, sectionGID, name string,
 // reapplySectionRenames keeps unsent renames after a sync replaced the sections. An
 // unreadable payload (held) is applied as far as it reads (a name is never "").
 func reapplySectionRenames(ctx context.Context, tx *sql.Tx) error {
-	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND state <> 'failed' ORDER BY id", OpRenameSection)
+	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND state NOT IN ('failed', 'sent') ORDER BY id", OpRenameSection)
 	if err != nil {
 		return err
 	}
@@ -102,9 +106,6 @@ func (s *Store) SectionName(ctx context.Context, gid string) (string, error) {
 
 // ApplySectionName records the server's name for a section (after a push).
 func (s *Store) ApplySectionName(ctx context.Context, gid, name string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, gid)
+	_, err := s.exec(ctx, "UPDATE sections SET name = ? WHERE gid = ?", name, gid)
 	return err
 }

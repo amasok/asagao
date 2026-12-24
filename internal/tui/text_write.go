@@ -252,9 +252,6 @@ var (
 // Likes, followers, projects, copies and attachments (extras.go), and templates
 // (templates.go).
 var (
-	// tCopyName is the name a copy is given at first: written to Asana in the language of
-	// the screen (design 10 章 3).
-	tCopyName            = i18n.New("%s のコピー", "Copy of %s")
 	tExtraLiked          = i18n.New("いいねしました", "Liked")
 	tExtraUnliked        = i18n.New("いいねを取り消しました", "Unliked")
 	tExtraFollowersTitle = i18n.New("フォロワー（%s）  enter / space で切り替え・esc で閉じる", "Followers (%s)  enter / space: toggle  esc: close")

@@ -244,7 +244,10 @@ func (s *Store) DeskSettleMaybeComment(ctx context.Context, g, story string, by 
 		if story == "" {
 			action = desk.ActionMaybeCleared
 		}
-		name, _ := anchorName(w.ctx, w.tx, c.TaskGID)
+		name, err := anchorName(w.ctx, w.tx, c.TaskGID)
+		if err != nil {
+			return err
+		}
 		return w.log(action, c.TaskGID, "", name)
 	})
 }

@@ -136,7 +136,7 @@ func writeFieldOptions(ctx context.Context, tx *sql.Tx, fieldGID string, opts []
 // localOptions returns the options created offline for a field whose creation is still in
 // the outbox (in any state: a failed one stays visible until it is discarded), in order.
 func localOptions(ctx context.Context, tx *sql.Tx, fieldGID string) ([]EnumOptionView, error) {
-	ops, err := opsWhere(ctx, tx, nil, "kind = ?", OpCreateEnumOption)
+	ops, err := opsWhere(ctx, tx, nil, "kind = ? AND state <> 'sent'", OpCreateEnumOption)
 	if err != nil {
 		return nil, err
 	}
@@ -407,9 +407,11 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 			continue
 		}
 		if known {
-			if err := outbox.EditPayload(o, func(p *outbox.SetCustomField) {
-				p.Display = valueDisplay(ctx, tx, d, normalizeCFValue(p.Value))
-			}); err != nil {
+			display, err := valueDisplay(ctx, tx, d, normalizeCFValue(p.Value))
+			if err != nil {
+				return err
+			}
+			if err := outbox.EditPayload(o, func(p *outbox.SetCustomField) { p.Display = display }); err != nil {
 				return err
 			}
 			if err := saveOp(ctx, tx, o); err != nil {
@@ -527,7 +529,7 @@ func undoFieldSettingOp(ctx context.Context, tx *sql.Tx, op *Op, p outbox.FieldS
 // reapplyFieldSettingOps keeps the unsent changes to a project's fields after a sync
 // replaced them.
 func reapplyFieldSettingOps(ctx context.Context, tx *sql.Tx, projectGID string) error {
-	ids, err := scanIDsQuery(ctx, tx, `SELECT id FROM outbox WHERE kind IN (?, ?) AND task_gid = ? AND state <> 'failed' ORDER BY id`,
+	ids, err := scanIDsQuery(ctx, tx, `SELECT id FROM outbox WHERE kind IN (?, ?) AND task_gid = ? AND state NOT IN ('failed', 'sent') ORDER BY id`,
 		OpAddFieldSetting, OpRemoveFieldSetting, projectGID)
 	if err != nil {
 		return err
@@ -552,9 +554,10 @@ func reapplyFieldSettingOps(ctx context.Context, tx *sql.Tx, projectGID string) 
 }
 
 // FieldSettingQueued reports whether adding the field fieldGID to a project of task
-// taskGID is still in the outbox (in any state): setting its value waits for it.
+// taskGID is still in the outbox, not sent (in any other state): setting its value waits
+// for it.
 func (s *Store) FieldSettingQueued(ctx context.Context, taskGID, fieldGID string) (bool, error) {
-	return anyOpWhere(ctx, s.db, fieldIs(fieldGID), "kind = ? AND task_gid IN (SELECT project_gid FROM task_memberships WHERE task_gid = ?)",
+	return anyOpWhere(ctx, s.db, fieldIs(fieldGID), "kind = ? AND state <> 'sent' AND task_gid IN (SELECT project_gid FROM task_memberships WHERE task_gid = ?)",
 		OpAddFieldSetting, taskGID)
 }
 
@@ -678,7 +681,7 @@ func (s *Store) ProjectFields(ctx context.Context, projectGID string) ([]Project
 		return nil, err
 	}
 	pending := map[string]bool{}
-	settings, err := opsWhere(ctx, s.db, nil, "kind IN (?, ?) AND task_gid = ?", OpAddFieldSetting, OpRemoveFieldSetting, projectGID)
+	settings, err := opsWhere(ctx, s.db, nil, "kind IN (?, ?) AND task_gid = ? AND state <> 'sent'", OpAddFieldSetting, OpRemoveFieldSetting, projectGID)
 	if err != nil {
 		return nil, err
 	}

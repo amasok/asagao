@@ -206,22 +206,49 @@ func migrate(ctx context.Context, db migrator) error {
 	}
 }
 
+// beginWrite begins a write transaction on a store that still has this build's version
+// (looked at only for OpenCurrent's). Only tx, and what says why it does not go through it,
+// begins one (archtest, TestStoreWritesGoThroughTx).
+func (s *Store) beginWrite(ctx context.Context) (*sql.Tx, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if s.current { // another asagao may have migrated it since it was opened
+		if err := checkCurrentTx(ctx, tx); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+	}
+	return tx, nil
+}
+
+// exec runs one statement that writes, in a transaction of its own (tx, whose checks it
+// so passes). Never call it, or a method that does, from within a transaction: it would
+// wait for the write lock its caller holds, until busyTimeout (archtest,
+// TestStoreTxDoesNotNest).
+func (s *Store) exec(ctx context.Context, query string, args ...any) (res sql.Result, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) (err error) {
+		res, err = tx.ExecContext(ctx, query, args...)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
 // tx runs fn in a write transaction. It holds the write lock from the start (see Open), so
-// other writers wait for it: keep fn short, with no network calls in it.
+// other writers wait for it: keep fn short, with no network calls in it, and with no other
+// write of the store's (it would wait for this one).
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	// asagao web writes nothing but its approvals' own (approvals.go, webWrite)
 	if err := webWrite(ctx); err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return err
-	}
-	if s.current { // another asagao may have migrated it since it was opened
-		if err := checkCurrentTx(ctx, tx); err != nil {
-			tx.Rollback()
-			return err
-		}
 	}
 	// The record's lines of the transaction are written once it committed (audit.go).
 	var buf *auditBuf
@@ -251,6 +278,16 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return nil
 }
 
+// scanIfAny scans row into dest. No row is no error, and leaves dest as it is; anything
+// else that stops the read is one, so that what could not be read is not taken for what is
+// not there (Issue #384; archtest, TestStoreReadErrorsAreKept).
+func scanIfAny(row *sql.Row, dest ...any) error {
+	if err := row.Scan(dest...); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
+}
+
 // SyncState is a small key/value table for sync bookkeeping (last sync times, sync tokens).
 func (s *Store) SyncState(ctx context.Context, key string) (string, error) {
 	var v string
@@ -262,10 +299,7 @@ func (s *Store) SyncState(ctx context.Context, key string) (string, error) {
 }
 
 func (s *Store) SetSyncState(ctx context.Context, key, value string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx,
+	_, err := s.exec(ctx,
 		"INSERT INTO sync_state(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
 		key, value)
 	return err

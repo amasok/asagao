@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/tag"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -93,6 +94,11 @@ func (s *Store) UpdateTagLocal(ctx context.Context, tagGID string, changes map[s
 			return err
 		}
 		current["name"], current["color"] = name, color
+		if n, ok := clean["name"].(string); ok && n != name { // (one longer in Asana, given again, is not refused)
+			if err := task.CheckNameLen(n); err != nil {
+				return err
+			}
+		}
 		op, err := findOp(ctx, tx, OpUpdateTag, tagGID)
 		if err != nil {
 			return err
@@ -190,7 +196,9 @@ func (s *Store) DeleteTagLocal(ctx context.Context, tagGID string, now time.Time
 		}
 		if IsLocalGID(tagGID) && unsure == 0 {
 			var real string
-			_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", resultPrefixTag+tagGID).Scan(&real)
+			if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", resultPrefixTag+tagGID), &real); err != nil {
+				return err
+			}
 			if real == "" {
 				return nil // Asana never had it
 			}
@@ -220,11 +228,8 @@ func taggedTasks(ctx context.Context, tx *sql.Tx, tagGID string) ([]string, erro
 
 // ApplyTag records the server's name, color and workspace for a tag (after a push).
 func (s *Store) ApplyTag(ctx context.Context, t model.Tag) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
 	ws := tagWorkspaceGID(t)
-	_, err := s.db.ExecContext(ctx, `UPDATE tags SET name = ?, color = ?,
+	_, err := s.exec(ctx, `UPDATE tags SET name = ?, color = ?,
 		workspace_gid = CASE WHEN ? <> '' THEN ? ELSE workspace_gid END WHERE gid = ?`,
 		t.Name, t.Color, ws, ws, t.GID)
 	return err
@@ -234,7 +239,7 @@ func (s *Store) ApplyTag(ctx context.Context, t model.Tag) error {
 // renamed or recolored tag keeps its new name and color, a deleted one stays deleted.
 // With gids, only those tags are looked at.
 func reapplyTagEdits(ctx context.Context, tx *sql.Tx, gids ...string) error {
-	q := "SELECT id FROM outbox WHERE kind IN (?, ?) AND state <> 'failed'"
+	q := "SELECT id FROM outbox WHERE kind IN (?, ?) AND state NOT IN ('failed', 'sent')"
 	args := []any{OpUpdateTag, OpDeleteTag}
 	if len(gids) > 0 {
 		q += " AND task_gid IN (" + strings.TrimSuffix(strings.Repeat("?,", len(gids)), ",") + ")"

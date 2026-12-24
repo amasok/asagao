@@ -111,7 +111,7 @@ func applyDependency(ctx context.Context, tx *sql.Tx, op Op, undo bool) error {
 // reapplyDependencyOps keeps unsent dependency changes of a task (either side) after a pull.
 func reapplyDependencyOps(ctx context.Context, tx *sql.Tx, gid string) error {
 	ops, err := opsWhere(ctx, tx, func(op Op) bool { return op.TaskGID == gid || dependencyIs(gid)(op) },
-		"kind IN (?, ?) AND state <> 'failed'", OpAddDependency, OpRemoveDependency)
+		"kind IN (?, ?) AND state NOT IN ('failed', 'sent')", OpAddDependency, OpRemoveDependency)
 	if err != nil {
 		return err
 	}
@@ -130,10 +130,10 @@ func dependencyIs(gid string) func(Op) bool {
 }
 
 // taskName returns the name of a cached or referenced task ("" if unknown).
-func taskName(ctx context.Context, q dbQuerier, gid string) string {
+func taskName(ctx context.Context, q dbQuerier, gid string) (string, error) {
 	var name string
-	_ = q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM task_refs WHERE gid = ?1), '')`, gid).Scan(&name)
-	return name
+	err := scanIfAny(q.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM tasks WHERE gid = ?1), (SELECT name FROM task_refs WHERE gid = ?1), '')`, gid), &name)
+	return name, err
 }
 
 // SetDependencyLocal makes taskGID wait for dependencyGID (add) or stop waiting, and
@@ -147,8 +147,13 @@ func (s *Store) SetDependencyLocal(ctx context.Context, taskGID, dependencyGID s
 		return i18n.Errorf(tLocalDependency)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		var name string // (dependencyGID's, the last)
 		for _, gid := range []string{taskGID, dependencyGID} {
-			if taskName(ctx, tx, gid) == "" {
+			var err error
+			if name, err = taskName(ctx, tx, gid); err != nil {
+				return err
+			}
+			if name == "" {
 				var n int
 				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM tasks WHERE gid = ?", gid).Scan(&n); err != nil {
 					return err
@@ -176,7 +181,7 @@ func (s *Store) SetDependencyLocal(ctx context.Context, taskGID, dependencyGID s
 			kind, opposite = opposite, kind
 		}
 		op := Op{Kind: kind, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)}
-		if err := outbox.SetPayload(&op, outbox.Dependency{Dependency: dependencyGID, DependencyName: taskName(ctx, tx, dependencyGID)}); err != nil {
+		if err := outbox.SetPayload(&op, outbox.Dependency{Dependency: dependencyGID, DependencyName: name}); err != nil {
 			return err
 		}
 		if err := applyDependency(ctx, tx, op, false); err != nil {
@@ -206,7 +211,11 @@ func checkNewDependency(ctx context.Context, tx *sql.Tx, taskGID, dependencyGID 
 			return err
 		}
 		if n >= MaxDependencies {
-			return i18n.Errorf(tDependencyLimit, taskName(ctx, tx, gid), MaxDependencies)
+			name, err := taskName(ctx, tx, gid)
+			if err != nil {
+				return err
+			}
+			return i18n.Errorf(tDependencyLimit, name, MaxDependencies)
 		}
 	}
 	// A cycle: dependencyGID already waits (directly or not) for taskGID.
@@ -218,7 +227,15 @@ func checkNewDependency(ctx context.Context, tx *sql.Tx, taskGID, dependencyGID 
 		return err
 	}
 	if cycle > 0 {
-		return i18n.Errorf(tDependencyCycle, taskName(ctx, tx, dependencyGID), taskName(ctx, tx, taskGID))
+		dependency, err := taskName(ctx, tx, dependencyGID)
+		if err != nil {
+			return err
+		}
+		task, err := taskName(ctx, tx, taskGID)
+		if err != nil {
+			return err
+		}
+		return i18n.Errorf(tDependencyCycle, dependency, task)
 	}
 	return nil
 }
@@ -231,7 +248,7 @@ func (s *Store) taskDependencies(ctx context.Context, gid string, dependents boo
 		self, other = other, self
 	}
 	// The dependencies added and not sent yet (waiting task → the one it waits for).
-	adds, err := opsWhere(ctx, s.db, nil, "kind = ?", OpAddDependency)
+	adds, err := opsWhere(ctx, s.db, nil, "kind = ? AND state <> 'sent'", OpAddDependency)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +288,11 @@ func (s *Store) ResolveTaskGID(ctx context.Context, gid string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if taskName(ctx, s.db, real) == "" {
+	name, err := taskName(ctx, s.db, real)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
 		var n int
 		if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM tasks WHERE gid = ?", real).Scan(&n); err != nil {
 			return "", err

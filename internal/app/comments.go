@@ -108,7 +108,11 @@ func (a asanaComments) add(ctx context.Context, taskGID, md string) (string, err
 	if err != nil {
 		return "", err
 	}
-	html, plain, err := a.c.footed(md)
+	line, err := a.c.agentFooter()
+	if err != nil {
+		return "", err
+	}
+	html, plain, err := commentToAsana(a.c.Text, md, line, nil)
 	if err != nil {
 		return "", err
 	}
@@ -116,7 +120,11 @@ func (a asanaComments) add(ctx context.Context, taskGID, md string) (string, err
 }
 
 func (a asanaComments) edit(ctx context.Context, storyGID, md string) error {
-	html, plain, err := a.c.footed(md)
+	line, err := a.c.agentFooter()
+	if err != nil {
+		return err
+	}
+	html, plain, err := commentToAsana(a.c.Text, md, line, a.c.textNow(ctx, storyGID))
 	if err != nil {
 		return err
 	}
@@ -130,15 +138,6 @@ func (c *Comments) agentFooter() (string, error) {
 		return "", nil
 	}
 	return readFooter(c.footer, c.Desk.By)
-}
-
-// footed converts Asana comment md, with the agent's footer (footedComment).
-func (c *Comments) footed(md string) (html, plain string, err error) {
-	line, err := c.agentFooter()
-	if err != nil {
-		return "", "", err
-	}
-	return footedComment(c.Text, md, line)
 }
 
 func (a asanaComments) delete(ctx context.Context, storyGID string) error {

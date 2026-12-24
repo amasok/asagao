@@ -729,6 +729,10 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 		fail := func(err error) tea.Msg { // (only its line goes back to the window)
 			return writeDoneMsg{err: &leftError{errors.New(left + errText(m.lang, err))}, typed: typed, typedIn: id, typedLocal: local}
 		}
+		// (its notes are written after it is made: a task without them would be left)
+		if err := task.CheckNotesLen(doc.Body); err != nil {
+			return fail(err)
+		}
 		where := ""
 		in := plan.in
 		in.Name, in.Tags, in.Subtype, in.CustomType = doc.Name, w.read.Tags, w.read.Subtype, w.read.CustomType

@@ -119,6 +119,9 @@ func (t *Tasks) resolveAsanaUpdate(ctx context.Context, gid string, in UpdateTas
 	if !in.TaskDeps.Empty() { // (an Asana task's are relations: RelationsInput)
 		return TaskUpdate{}, errors.New("the dependencies of an Asana task are changed as its relations")
 	}
+	if err := t.checkUpdateLens(ctx, gid, u); err != nil {
+		return TaskUpdate{}, err
+	}
 	if err := t.resolveKind(ctx, gid, in, &u); err != nil {
 		return TaskUpdate{}, err
 	}
@@ -185,7 +188,11 @@ func (t *Tasks) updateInAsana(ctx context.Context, gid string, u TaskUpdate) err
 		}
 	}
 	if u.Notes != nil {
-		changes["html_notes"], changes["notes"] = t.Text.TaskNotes(*u.Notes)
+		html, plain, err := notesToAsana(t.Text, *u.Notes, t.notesNow(ctx, gid))
+		if err != nil {
+			return err
+		}
+		changes["html_notes"], changes["notes"] = html, plain
 	}
 	if len(changes) == 0 {
 		return nil

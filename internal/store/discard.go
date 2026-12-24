@@ -60,7 +60,9 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 			return err
 		}
 		var parent string
-		_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", taskGID).Scan(&parent)
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", taskGID), &parent); err != nil {
+			return err
+		}
 		for _, id := range ids {
 			op, err := getOpTx(ctx, tx, id)
 			if err != nil {
@@ -218,9 +220,13 @@ func (s *Store) recordDiscard(ctx context.Context, tx *sql.Tx, op *Op, reason st
 // the display describes the change from its kind and payload).
 func recordDiscardTx(ctx context.Context, tx *sql.Tx, describe func(Op) string, op *Op, reason string, now time.Time) (Discard, error) {
 	var name string
-	_ = tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", op.TaskGID).Scan(&name)
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", op.TaskGID), &name); err != nil {
+		return Discard{}, err
+	}
 	if name == "" && op.Kind == OpUpdateProject {
-		_ = tx.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", op.TaskGID).Scan(&name)
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM projects WHERE gid = ?", op.TaskGID), &name); err != nil {
+			return Discard{}, err
+		}
 	}
 	if op.Place == outbox.PlaceGitHub {
 		name = outbox.GitHubItemName(*op)

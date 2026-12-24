@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -126,7 +127,7 @@ func applyRelation(ctx context.Context, tx *sql.Tx, op Op, undo bool) error {
 
 // reapplyRelationOps keeps unsent follower/project changes after a pull.
 func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state <> 'failed' ORDER BY id`,
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`,
 		taskGID, OpAddFollower, OpRemoveFollower, OpAddProject, OpRemoveProject)
 	if err != nil {
 		return err
@@ -156,7 +157,9 @@ func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
 // SetFollowerLocal makes a user follow (or stop following) a task.
 func (s *Store) SetFollowerLocal(ctx context.Context, taskGID, userGID string, follow bool, now time.Time) error {
 	var name string
-	_ = s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", userGID).Scan(&name)
+	if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", userGID), &name); err != nil {
+		return err
+	}
 	kind := OpAddFollower
 	if !follow {
 		kind = OpRemoveFollower
@@ -180,7 +183,9 @@ func (s *Store) SetProjectLocal(ctx context.Context, taskGID, projectGID, sectio
 		}
 	} else {
 		kind = OpRemoveProject
-		_ = s.db.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", taskGID, projectGID).Scan(&sectionGID)
+		if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", taskGID, projectGID), &sectionGID); err != nil {
+			return err
+		}
 	}
 	return s.queueRelation(ctx, kind, taskGID, outbox.ProjectMembership{Project: projectGID, ProjectName: name, Section: &sectionGID}, now)
 }
@@ -211,6 +216,9 @@ func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now ti
 	if IsLocalGID(gid) {
 		return "", i18n.Errorf(tLocalDuplicate)
 	}
+	if err := task.CheckNameLen(name); err != nil {
+		return "", err
+	}
 	copyGID := newLocalGID()
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var orig string
@@ -218,7 +226,7 @@ func (s *Store) DuplicateTaskLocal(ctx context.Context, gid, name string, now ti
 			return notFound(err, "task "+gid)
 		}
 		if strings.TrimSpace(name) == "" {
-			name = tCopyName.F(i18n.Default(), orig) // (written to Asana: in the language of the moment, design.md 10.3)
+			name = task.CopyName(i18n.Default(), orig) // (written to Asana: in the language of the moment, design.md 10.3)
 		}
 		ts := formatTime(now)
 		for _, q := range []string{

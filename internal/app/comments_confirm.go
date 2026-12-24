@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -134,9 +133,6 @@ func (c *Comments) Plan(ctx context.Context, op CommentOp) (CommentPlan, error) 
 		if strings.TrimSpace(op.MD) == "" {
 			return CommentPlan{}, i18n.Errorf(tCommentEmptyPlan)
 		}
-		if err := desk.CheckComment(op.MD); err != nil {
-			return CommentPlan{}, err
-		}
 	case CommentOpDelete:
 	default:
 		return CommentPlan{}, i18n.Errorf(tCommentOpUnknown, op.Op)
@@ -166,12 +162,11 @@ func (c *Comments) Plan(ctx context.Context, op CommentOp) (CommentPlan, error) 
 				return CommentPlan{}, err
 			}
 		}
-		if line != "" { // the footer counts in the length
-			if err := desk.CheckComment(op.MD + "\n\n" + line); err != nil {
-				return CommentPlan{}, err
-			}
+		var now func() (written, error) // (one longer in Asana can be given again as it is)
+		if op.Op == CommentOpEdit && !p.LocalOnly {
+			now = func() (written, error) { return written{p.BeforeHTMLText, p.BeforeText}, nil }
 		}
-		if p.HTMLText, p.Text, err = footedComment(c.Text, op.MD, line); err != nil {
+		if p.HTMLText, p.Text, err = commentToAsana(c.Text, op.MD, line, now); err != nil {
 			return CommentPlan{}, err
 		}
 		if strings.TrimSpace(p.Text) == "" {

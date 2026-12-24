@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
+	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -105,6 +106,9 @@ func (s *Store) CreateSectionLocal(ctx context.Context, projectGID, name, before
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", i18n.Errorf(tSectionNameEmpty)
+	}
+	if err := task.CheckNameLen(name); err != nil {
+		return "", err
 	}
 	if before != "" && after != "" {
 		return "", i18n.Errorf(tSectionBeforeAft)
@@ -313,8 +317,6 @@ func (s *Store) CompleteCreateSection(ctx context.Context, id int64, local, real
 }
 
 func replaceLocalSectionGID(ctx context.Context, tx *sql.Tx, local, real string) error {
-	var position int
-	_ = tx.QueryRowContext(ctx, "SELECT position FROM sections WHERE gid = ?", local).Scan(&position)
 	quoted := func(g string) string { return `"` + g + `"` }
 	for _, q := range []struct {
 		sql  string
@@ -363,7 +365,7 @@ func reapplySectionOps(ctx context.Context, tx *sql.Tx, projectGID string) error
 	// A failed create is kept too: the section (and the tasks moved to it) stay visible
 	// until the user discards it.
 	ops, err := opsWhere(ctx, tx, func(op Op) bool { return projectGID != "" && sectionOpProject(op) == projectGID },
-		"kind IN (?1, ?2, ?3) AND (state <> 'failed' OR kind = ?1)", OpCreateSection, OpDeleteSection, OpInsertSection)
+		"kind IN (?1, ?2, ?3) AND state <> 'sent' AND (state <> 'failed' OR kind = ?1)", OpCreateSection, OpDeleteSection, OpInsertSection)
 	if err != nil {
 		return err
 	}
