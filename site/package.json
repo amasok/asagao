@@ -1,0 +1,21 @@
+{
+  "name": "asagao-site",
+  "private": true,
+  "description": "asagao の使い方サイト (GitHub Pages)。中身は docs/*.md から作る。",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "dev": "npm run -s generate && vitepress dev",
+    "build": "npm run -s generate && vitepress build && node scripts/check.mjs",
+    "preview": "vitepress preview",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "mermaid": "12.4.1",
+    "vitepress": "1.6.4"
+  }
+}
