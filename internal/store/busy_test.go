@@ -58,12 +58,17 @@ func TestWriteTxReadThenWriteDoesNotFailAsBusy(t *testing.T) {
 	<-read
 
 	errB := make(chan error, 1)
-	go func() { errB <- b.SetSyncState(ctx, "b", "1") }()
+	waiting := make(chan struct{})
+	go func() {
+		errB <- b.SetSyncState(onWait(ctx, inWriteLock, func() { close(waiting) }), "b", "1")
+	}()
 	// Let b's write go through (as it did with deferred transactions) or start waiting.
 	select {
 	case err := <-errB:
 		errB <- err
-	case <-time.After(300 * time.Millisecond):
+	case <-waiting:
+	case <-time.After(waitLimit):
+		t.Error("b's write neither goes through nor waits")
 	}
 	close(proceed)
 
