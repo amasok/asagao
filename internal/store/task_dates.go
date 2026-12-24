@@ -121,7 +121,7 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 			return err
 		}
 		if startOn == nil {
-			_, err := tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
+			_, err := moveOpTx(ctx, tx, id, outbox.EventRelease, opCols{})
 			rest = op
 			return err
 		}
@@ -147,7 +147,7 @@ func (s *Store) WithdrawStartOn(ctx context.Context, id int64, reason string, no
 			}
 		} else {
 			op.State = OpPending
-			if err := saveOp(ctx, tx, op); err != nil {
+			if err := saveOpAs(ctx, tx, op, outbox.EventShrink); err != nil {
 				return err
 			}
 			rest = op

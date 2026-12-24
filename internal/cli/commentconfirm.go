@@ -87,7 +87,7 @@ func (a *app) commentWrite(cmd *cobra.Command, st *Local, op usecase.CommentOp) 
 	if err != nil {
 		return writeResult{}, err
 	}
-	comments := st.App.Comments(time.Now).Guarded(requiredOn(st))
+	comments := st.App.Comments(time.Now)
 	var plan *usecase.CommentPlan
 	if a.dryRun {
 		p, err := comments.Plan(cmd.Context(), op)

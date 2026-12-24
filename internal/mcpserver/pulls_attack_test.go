@@ -28,15 +28,15 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) map[string]bool {
 // A read-only server has neither tool; a calling of them is refused and writes nothing.
 func TestPullLinkToolsReadOnly(t *testing.T) {
 	st := seedPull(t)
-	ro := toolNames(t, connect(t, &Server{App: wire.UseCases(st), ReadOnly: true}))
+	ro := toolNames(t, connect(t, &Server{app: wire.AgentUseCases(st), ReadOnly: true}))
 	if ro["link_pull_request"] || ro["unlink_pull_request"] {
 		t.Errorf("a read-only server has %v", ro)
 	}
-	rw := toolNames(t, connect(t, &Server{App: wire.UseCases(st)}))
+	rw := toolNames(t, connect(t, &Server{app: wire.AgentUseCases(st)}))
 	if !rw["link_pull_request"] || !rw["unlink_pull_request"] {
 		t.Errorf("a writing server lacks them: %v", rw)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: true})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), ReadOnly: true})
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "link_pull_request",
 		Arguments: map[string]any{"task": prTask, "pull_request": "amasok/asagao#1"}})
 	if err == nil && !res.IsError {

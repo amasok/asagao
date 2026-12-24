@@ -22,7 +22,7 @@ func TestApprovalReadToolsAttack(t *testing.T) {
 		t.Fatalf("write = %+v", w)
 	}
 
-	ro := connectAsEn(t, &Server{App: wire.UseCases(r.st), ReadOnly: true}, "reader")
+	ro := connectAsEn(t, &Server{app: wire.AgentUseCases(r.st), ReadOnly: true}, "reader")
 	tools, err := ro.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)

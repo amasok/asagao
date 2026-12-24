@@ -64,7 +64,7 @@ const evil = `\u001b]52;c;Zm9v\u0007‮⁦\u0085\u009b[2J`
 func TestApplyAgentChatProposalsControlCharsAttack(t *testing.T) {
 	st := seedNumeric(t)
 	u := wire.UseCases(st)
-	s := &Server{App: u, BackupDir: filepath.Join(t.TempDir(), "backups")}
+	s := &Server{app: u.ForAgents(), BackupDir: filepath.Join(t.TempDir(), "backups")}
 	cs := connectAs(t, s, "claude-code")
 	ans := "答え\n```asagao-proposals\n" +
 		`{"kind":"subtask","name":"N` + evil + `","notes":"T` + evil + `"}` + "\n" +
@@ -98,7 +98,7 @@ func TestApplyAgentChatProposalsControlCharsAttack(t *testing.T) {
 func TestApplyAgentChatProposalsWriterAttack(t *testing.T) {
 	st := seedNumeric(t)
 	u := wire.UseCases(st)
-	s := &Server{App: u, BackupDir: filepath.Join(t.TempDir(), "backups")}
+	s := &Server{app: u.ForAgents(), BackupDir: filepath.Join(t.TempDir(), "backups")}
 	cs := connectAs(t, s, "ev\x1b[2Jil‮")
 	id := addChatTurn(t, u, "", app.AskScopeTask, "1002", "Q", "```asagao-proposals\n"+`{"kind":"subtask","name":"x","by":"tui","created_by":"tui"}`+"\n```\n")
 	var out ApplyAgentChatProposalsOutput
@@ -118,7 +118,7 @@ func TestApplyAgentChatProposalsWriterAttack(t *testing.T) {
 		t.Errorf("outbox %d", len(ops))
 	}
 
-	ro := connectAs(t, &Server{App: u, ReadOnly: true}, "x")
+	ro := connectAs(t, &Server{app: u.ForAgents(), ReadOnly: true}, "x")
 	tools, err := ro.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestApplyAgentChatProposalsWriterAttack(t *testing.T) {
 func TestApplyAgentChatProposalsConcurrentAttack(t *testing.T) {
 	st := seedNumeric(t)
 	u := wire.UseCases(st)
-	s := &Server{App: u, BackupDir: filepath.Join(t.TempDir(), "backups")}
+	s := &Server{app: u.ForAgents(), BackupDir: filepath.Join(t.TempDir(), "backups")}
 	cs := connectAs(t, s, "claude-code")
 	id := addChatTurn(t, u, "", app.AskScopeTask, "1002", "Q", "```asagao-proposals\n"+`{"kind":"subtask","name":"一度"}`+"\n```\n")
 	before := deskTaskCount(t, s)

@@ -16,7 +16,7 @@ import (
 func TestSyncFreshnessShapes(t *testing.T) {
 	ctx := context.Background()
 	st := seed(t)
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	text := func(name string, args map[string]any) string {
 		t.Helper()
 		res := call(t, cs, name, args, nil)

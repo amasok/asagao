@@ -24,11 +24,11 @@ func batchPlanArgs() map[string]any {
 
 // write_batch is not offered with --read-only, and is with --pull-only (it only queues).
 func TestWriteBatchListedByMode(t *testing.T) {
-	ro := connectEn(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true})
+	ro := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true})
 	if slices.Contains(listedTools(t, ro), "write_batch") {
 		t.Error("write_batch listed with --read-only")
 	}
-	po := connectEn(t, &Server{App: wire.UseCases(seed(t)), PullOnly: true})
+	po := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), PullOnly: true})
 	if !slices.Contains(listedTools(t, po), "write_batch") {
 		t.Error("write_batch hidden with --pull-only")
 	}

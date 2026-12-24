@@ -67,7 +67,7 @@ func slimSeed(t *testing.T) (*Server, string) {
 	}
 	s, d := outServer(t)
 	_ = d
-	s.App = wire.UseCases(st)
+	s.app = wire.AgentUseCases(st)
 	return s, "k1"
 }
 
@@ -184,7 +184,7 @@ func TestGetTaskActivityBoundaries(t *testing.T) {
 	mk("e31", MaxActivity+1, false)
 	mk("e0", 0, false)
 	mk("ec", 5, true)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	get := func(g string) GetTaskOutput {
 		var out GetTaskOutput
 		mustCall(t, cs, "get_task", map[string]any{"gid": g, "offline": true, "include_activity": true}, &out)
@@ -207,7 +207,7 @@ func TestGetTaskActivityBoundaries(t *testing.T) {
 // A desk: task: its comments are in comments only (no stories), no activity.
 func TestGetTaskDeskSlim(t *testing.T) {
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var created map[string]any
 	mustCall(t, cs, "create_task", map[string]any{"name": "https://app.asana.com/0/1/2", "notes": "UNIQ-DESK-NOTES", "local_only": true}, &created)
 	g, _ := created["task_gid"].(string)
@@ -270,7 +270,7 @@ func TestAsanaURLArgsMalformed(t *testing.T) {
 // A URL where a text is asked stays: the tools' name, notes and comment text.
 func TestURLInTextArgumentsKept(t *testing.T) {
 	u := "https://app.asana.com/0/1210000000000001/1210000000000002"
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))})
 	var created map[string]any
 	mustCall(t, cs, "create_task", map[string]any{"name": u, "notes": u, "local_only": true}, &created)
 	var got GetTaskOutput
@@ -296,7 +296,7 @@ func TestPlanProbeHangs(t *testing.T) {
 		}
 	}))
 	t.Cleanup(func() { close(release); srv.Close() })
-	s := &Server{App: wire.UseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	s := &Server{app: wire.AgentUseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		api.MaxRetries = 0
@@ -329,7 +329,7 @@ func TestPlanProbeServerErrorsAreNotRemembered(t *testing.T) {
 			fmt.Fprint(w, `{"errors":[{"message":"x"}]}`)
 		}))
 		mk := func() *Server {
-			return &Server{App: wire.UseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+			return &Server{app: wire.AgentUseCases(st), ProbePlan: true, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 				api := asana.NewClient(srv.Client())
 				api.BaseURL = srv.URL
 				api.MaxRetries = 0
@@ -400,7 +400,7 @@ func TestPlanProbeAsksOnlyWhatIsUnknown(t *testing.T) {
 
 // tools/list carries no outputSchema, for any tool.
 func TestNoOutputSchemaAnywhere(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))})
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

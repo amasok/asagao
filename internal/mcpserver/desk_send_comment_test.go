@@ -25,7 +25,7 @@ func TestSendCommentToAsana(t *testing.T) {
 		posted = append(posted, fakeasana.Body(r))
 		return `{"gid":"5001","type":"comment","resource_subtype":"comment_added","created_by":{"gid":"me"}}`
 	})
-	s := &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"),
+	s := &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"),
 		Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL

@@ -225,11 +225,10 @@ func TestAttackStoppedWhileCommentAnswerIsLost(t *testing.T) {
 	e := newMidsend(t)
 	e.approve()
 	e.during(midComment, true, 500, e.stop)
-	// (design-state.md 2.3, 3: pending in an approval that is held. Nothing sends it, but it
-	// is to stay awaiting approval.)
-	e.wantComment("answered 500", "pending", true, 1)
+	// (design-state.md 2.3, 3: awaiting approval as the rest of it, marked all the same)
+	e.wantComment("answered 500", "awaiting_approval", true, 1)
 	e.pushAll()
-	e.wantComment("pushed while held", "pending", true, 1)
+	e.wantComment("pushed while held", "awaiting_approval", true, 1)
 	e.approve()
 	e.pushAll()
 	e.finished(1)
@@ -303,9 +302,11 @@ func TestAttackStoppedWhileCommentIsLookedFor(t *testing.T) {
 	long := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) // long enough to trust that it is not there
 	e.exec("UPDATE outbox SET sent_at = ?, last_sent_at = ? WHERE kind = 'add_comment'", long, long)
 	e.during(midLook, false, 0, e.stop)
-	// (design-state.md 2.3, 9: it is sent, though the approval was stopped. It is to be left
-	// awaiting approval, unsent.)
-	e.wantComment("not found", "sent", false, 1)
+	// (design-state.md 2.3, 9: the approval was stopped, so it is not sent, and is still to
+	// be verified)
+	e.wantComment("not found", "awaiting_approval", true, 0)
+	e.pushAll()
+	e.wantComment("pushed while held", "awaiting_approval", true, 0)
 	if s, _ := e.state(); s != approval.StateHeld {
 		t.Fatalf("the approval is %s", s)
 	}

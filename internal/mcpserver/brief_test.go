@@ -39,7 +39,7 @@ func TestProjectBriefTools(t *testing.T) {
 		&asana.ProjectBrief{GID: "b1", Title: "目的", Text: "年内", HTMLText: "<body>年内\n" + mcpBriefTable + "</body>"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	b := getBrief(t, cs, "新居")
 	// the body as get_project_brief made it (briefMarkdown, asana-html kept)
 	if b.State != "available" || b.Title != "目的" || b.Pending || !strings.Contains(b.Markdown, "```asana-html\n"+mcpBriefTable+"\n```") ||
@@ -95,7 +95,7 @@ func TestGetProjectBriefState(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		cs := connectEn(t, &Server{App: wire.UseCases(st)})
+		cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 		b := getBrief(t, cs, "新居")
 		if b.State != tc.want || (tc.want == "available") != (b.Markdown == "年内") {
 			t.Errorf("%q: brief = %+v", tc.state, b)
@@ -112,7 +112,7 @@ func TestGetProjectBriefRetired(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cs := connectEn(t, &Server{App: wire.UseCases(st), ToolPrefix: p})
+		cs := connectEn(t, &Server{app: wire.AgentUseCases(st), ToolPrefix: p})
 		msg := toolError(call(t, cs, prefix+"get_project_brief", map[string]any{"project": "新居"}, nil))
 		if !strings.Contains(msg, "merged into "+prefix+"get_project:") || !strings.Contains(msg, "brief.state") {
 			t.Errorf("%q: %q", prefix, msg)
@@ -129,7 +129,7 @@ func TestProjectBriefToolRefuses(t *testing.T) {
 	st := seedProjects(t)
 	ctx := context.Background()
 	_ = st.SaveProjectOverview(ctx, "p1", nil, store.BriefNone, nil, time.Now())
-	cs := connectEn(t, &Server{App: wire.UseCases(st)})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(st)})
 	for _, tc := range []struct {
 		args map[string]any
 		want string

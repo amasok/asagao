@@ -49,7 +49,7 @@ func TestSyncPullOnlyLeavesQueued(t *testing.T) {
 				}
 			}))
 			t.Cleanup(srv.Close)
-			cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: tc.readOnly, Lang: i18n.En, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+			cs := connect(t, &Server{app: wire.AgentUseCases(st), ReadOnly: tc.readOnly, Lang: i18n.En, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 				api := asana.NewClient(srv.Client())
 				api.BaseURL = srv.URL
 				return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil
@@ -85,7 +85,7 @@ func TestSyncPullOnlyLeavesQueued(t *testing.T) {
 // The sync tool says what pull_only does, and that it does nothing on a read-only server.
 func TestSyncDescribesPullOnly(t *testing.T) {
 	for _, ro := range []bool{false, true} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: ro})
+		cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: ro})
 		tools, err := cs.ListTools(context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)

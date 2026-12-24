@@ -40,7 +40,7 @@ func projectsStore(t *testing.T) (*Server, string) {
 			t.Fatal(err)
 		}
 	}
-	return &Server{App: wire.UseCases(st), ReadOnly: true}, g
+	return &Server{app: wire.AgentUseCases(st), ReadOnly: true}, g
 }
 
 func TestAttackProjectsArgument(t *testing.T) {

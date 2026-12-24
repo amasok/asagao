@@ -33,7 +33,7 @@ func TestGetTaskSlim(t *testing.T) {
 	if err := st.ReplaceStories(ctx, "s1", stories, at); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	raw := func(args map[string]any) (string, map[string]any) {
 		res := call(t, cs, "get_task", args, nil)
 		if res.IsError {
@@ -98,7 +98,7 @@ func activityTotal(o GetTaskOutput) int {
 // include_activity on a task without history says so: activity [] and activity_total 0
 // (not left out as when it is not asked for).
 func TestGetTaskActivityNone(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))})
 	res := call(t, cs, "get_task", map[string]any{"gid": "t1", "offline": true, "include_activity": true}, nil)
 	b, _ := json.Marshal(res.StructuredContent)
 	if !strings.Contains(string(b), `"activity":[]`) || !strings.Contains(string(b), `"activity_total":0`) {

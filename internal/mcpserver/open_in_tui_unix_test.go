@@ -62,7 +62,7 @@ func fakeTUI(t *testing.T, dir, name string, accepts bool, state string) playedT
 
 func openServer(t *testing.T, dir string) *Server {
 	t.Helper()
-	return &Server{App: wire.UseCases(seed(t)), TUIDir: dir, TUIStore: openTestStore, TUIFolder: "/tmp"}
+	return &Server{app: wire.AgentUseCases(seed(t)), TUIDir: dir, TUIStore: openTestStore, TUIFolder: "/tmp"}
 }
 
 func received(t *testing.T, tui playedTUI) tuictl.Request {

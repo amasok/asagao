@@ -26,7 +26,7 @@ func TestWriteToDeletedTaskReportsDiscard(t *testing.T) {
 		fmt.Fprint(w, `{"errors":[{"message":"task not found"}]}`)
 	}))
 	t.Cleanup(srv.Close)
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 		api := asana.NewClient(srv.Client())
 		api.BaseURL = srv.URL
 		return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil

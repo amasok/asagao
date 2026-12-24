@@ -354,7 +354,7 @@ func TestDeletesNeedNoConfirmToken(t *testing.T) {
 
 // The four tools say dry_run in their input and their description.
 func TestDeleteDryRunDescribed(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seedDeletes(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seedDeletes(t))})
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

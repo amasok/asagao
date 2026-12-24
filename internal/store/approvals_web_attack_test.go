@@ -33,7 +33,7 @@ func TestWebContextDirectWritesRefused(t *testing.T) {
 		"ReleaseOp":           func() error { return s.ReleaseOp(w, 1) },
 		"MarkOpVerify":        func() error { return s.MarkOpVerify(w, 1, "n") },
 		"HoldOp":              func() error { return s.HoldOp(w, 1, "n") },
-		"ClearVerify":         func() error { return s.ClearVerify(w, 1) },
+		"ClearVerify":         func() error { _, err := s.ClearVerify(w, 1); return err },
 		"ReleaseGitHubOp":     func() error { return s.ReleaseGitHubOp(w, 1) },
 		"MarkGitHubOpVerify":  func() error { return s.MarkGitHubOpVerify(w, 1, "n") },
 		"MarkGitHubOpFailed":  func() error { return s.MarkGitHubOpFailed(w, 1, "n") },

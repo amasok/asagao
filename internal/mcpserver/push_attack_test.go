@@ -29,7 +29,7 @@ func TestPushSyncerNotMadeWithTimeoutContext(t *testing.T) {
 	// The connection is made with the Remote's own context, bounded by its connection limit
 	// (app.DefaultConnectLimit, longer than the push's timeout), never with the push's.
 	var hadDeadline []bool
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: remoteFor(func(ctx context.Context) (*sync.Syncer, error) {
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: remoteFor(func(ctx context.Context) (*sync.Syncer, error) {
 		d, ok := ctx.Deadline()
 		hadDeadline = append(hadDeadline, ok && time.Until(d) <= app.DefaultPushTimeout)
 		api := asana.NewClient(srv.Client())

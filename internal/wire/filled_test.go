@@ -36,10 +36,10 @@ var mayBeNil = map[string]string{
 	"app.GitHubFields.Scope":   "nil changes no GitHub Project's item (UseCases.githubScope; Issue #106)",
 	"app.GitHubComments.Scope": "nil comments on no GitHub Project's item (UseCases.githubScope; Issue #327)",
 	"app.GitHubScope.reload":   "nil never reads the settings again (a one-shot command)",
-	// Issue #189: only the CLI and MCP set it (Guarded), not the TUI nor a dry run's copy
-	"app.Relations.required":    "nil never requires a confirm token (Relations.Guarded sets it)",
-	"app.FieldOptions.required": "nil never requires a confirm token (Relations.Guarded sets it)",
-	"app.Comments.required":     "nil never requires a confirm token (Comments.Guarded sets it)",
+	// Issue #189: the TUI, a dry run's copy, and what a batch writes with (it asks for its own)
+	"app.Relations.required":    "nil never requires a confirm token (UseCases.ForTUI, ForDryRun, Batch)",
+	"app.FieldOptions.required": "nil never requires a confirm token (UseCases.ForTUI, ForDryRun, Batch)",
+	"app.Comments.required":     "nil never requires a confirm token (UseCases.ForTUI, ForDryRun, Batch)",
 	// Issue #188: only asagao mcp --allow-write sets it, per call (updateGitHubItem)
 	"app.GitHubFields.Allow": "nil allows every field (no --allow-write)",
 	// Issue #246: the read path of the approvals (ApprovalReads) has neither the key nor a

@@ -38,15 +38,20 @@ var ErrOpSending = readmodel.ErrOpSending
 // BeginSend marks a pending entry as being sent at now. It returns false if the entry is no
 // longer pending (sent, discarded or resolved by someone else in the meantime). An entry
 // being verified keeps its first sent_at, so the check looks back far enough.
-func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (bool, error) {
-	res, err := s.exec(ctx, `UPDATE outbox SET state = 'sending',
-		sent_at = CASE WHEN verify = 1 AND sent_at <> '' THEN sent_at ELSE ? END
-		WHERE id = ? AND `+stateSQL("state", outbox.StateSet{OpPending}), formatTime(now), id)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+func (s *Store) BeginSend(ctx context.Context, id int64, now time.Time) (begun bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var verify bool
+		var sentAt string
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT verify, sent_at FROM outbox WHERE id = ?", id), &verify, &sentAt); err != nil {
+			return err
+		}
+		if !verify || sentAt == "" {
+			sentAt = formatTime(now)
+		}
+		begun, err = moveOpTx(ctx, tx, id, outbox.EventBegin, opCols{sentAt: &sentAt})
+		return err
+	})
+	return begun && err == nil, err
 }
 
 // CountAttempt records that entry id is about to be sent (attempts counts requests that
@@ -59,22 +64,27 @@ func (s *Store) CountAttempt(ctx context.Context, id int64, now time.Time) error
 // ReleaseNotSent puts back an entry whose request never left (no connection): the attempt
 // counted for it is taken back.
 func (s *Store) ReleaseNotSent(ctx context.Context, id int64) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1) WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
-	return err
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var attempts int
+		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT attempts FROM outbox WHERE id = ?", id), &attempts); err != nil {
+			return err
+		}
+		_, err := moveOpTx(ctx, tx, id, outbox.EventRelease, opCols{attempts: new(max(0, attempts-1))})
+		return err
+	})
 }
 
 // ReleaseOp puts an entry that was not sent (e.g. we are offline) back in the queue.
 func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
-	return err
+	return s.moveOp(ctx, id, outbox.EventRelease, opCols{})
 }
 
 // MarkOpVerify puts back in the queue an entry that may or may not have reached Asana: the
 // next push checks Asana before sending it again. note (may be empty) is shown as its
-// last_error meanwhile.
+// last_error meanwhile. One whose approval was stopped while it was being sent stays
+// awaiting approval, marked all the same: approved again, it is checked first.
 func (s *Store) MarkOpVerify(ctx context.Context, id int64, note string) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET state = 'pending', verify = 1, last_error = ? WHERE id = ?", note, id)
-	return err
+	return s.moveOp(ctx, id, outbox.EventUnsure, opCols{verify: new(true), lastError: &note})
 }
 
 // HoldOp records why a pending entry is not sent (this version cannot read it, see
@@ -85,10 +95,16 @@ func (s *Store) HoldOp(ctx context.Context, id int64, note string) error {
 }
 
 // ClearVerify records that Asana does not have what entry id would create, so it is sent
-// again (and gets a new sent_at).
-func (s *Store) ClearVerify(ctx context.Context, id int64) error {
-	_, err := s.exec(ctx, "UPDATE outbox SET verify = 0, last_error = '' WHERE id = ?", id)
-	return err
+// again (and gets a new sent_at). It returns false, and changes nothing, if the entry is no
+// longer being sent (its approval was stopped while Asana was asked): it must not be sent
+// then, and stays to be verified.
+func (s *Store) ClearVerify(ctx context.Context, id int64) (bool, error) {
+	res, err := s.exec(ctx, "UPDATE outbox SET verify = 0, last_error = '' WHERE id = ? AND "+stateSQL("state", outbox.StateSet{OpSending}), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // SafeToResend reports whether sending op twice has the same effect as sending it once.
@@ -150,14 +166,14 @@ func (s *Store) recoverInterrupted(ctx context.Context, place string) (requeued,
 			if err != nil {
 				return err
 			}
+			var c opCols
 			if safe {
-				_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending' WHERE id = ?", id)
 				requeued++
 			} else {
-				_, err = tx.ExecContext(ctx, "UPDATE outbox SET state = 'pending', verify = 1 WHERE id = ?", id)
+				c.verify = new(true)
 				verify++
 			}
-			if err != nil {
+			if _, err := moveOpTx(ctx, tx, id, outbox.EventRecover, c); err != nil {
 				return err
 			}
 		}
@@ -229,7 +245,7 @@ func (s *Store) CompleteCreate(ctx context.Context, id int64, local, real string
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET kind = ?, task_gid = ?, verify = 0, attempts = 0 WHERE id = ?", op.Kind, op.TaskGID, id); err != nil {
 			return err
 		}
-		return saveOp(ctx, tx, op)
+		return saveOpAs(ctx, tx, op, outbox.EventFollow)
 	})
 }
 

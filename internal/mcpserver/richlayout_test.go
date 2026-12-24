@@ -20,7 +20,7 @@ var layoutTag = regexp.MustCompile(`(?i)<(h[1-6]|hr|img|table|tr|td|object)\b`)
 func TestMCPRichTextTagsPerTarget(t *testing.T) {
 	st := seed(t)
 	ctx := context.Background()
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	md := "# 予定\n\n---\n\n![図](asana:42)"
 	var w WriteOutput
 	for _, c := range []struct {

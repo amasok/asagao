@@ -31,7 +31,7 @@ func noRawControl(t *testing.T, what, s string) {
 
 func prefixedServer(t *testing.T, p string) *Server {
 	t.Helper()
-	return &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, p)}
+	return &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, p)}
 }
 
 // Names that are not exactly <prefix><internal name> never reach an internal name, and the
@@ -88,7 +88,7 @@ func TestToolPrefixAttackNames(t *testing.T) {
 // prompts that are not registered.
 func TestToolPrefixAttackHiddenTools(t *testing.T) {
 	ctx := context.Background()
-	ro := &Server{App: wire.UseCases(seed(t)), ReadOnly: true, ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
+	ro := &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true, ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
 	cs := connect(t, ro)
 	for _, n := range toolNameList {
 		_, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "asagao_" + n, Arguments: map[string]any{}})
@@ -102,7 +102,7 @@ func TestToolPrefixAttackHiddenTools(t *testing.T) {
 	if err := st.RecordPlanRefusal(ctx, plan.Goals, "w1", testNow); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{App: wire.UseCases(st), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
+	s := &Server{app: wire.AgentUseCases(st), ContextDir: t.TempDir(), ToolPrefix: toolPrefix(t, "asagao_")}
 	cs = connect(t, s)
 	if slices.Contains(listedTools(t, cs), "asagao_list_goals") {
 		t.Skip("list_goals is not hidden by a plan refusal here")
@@ -153,7 +153,7 @@ func TestToolPrefixAttackAllowWriteRefusals(t *testing.T) {
 func TestToolPrefixAttackConcurrent(t *testing.T) {
 	ctx := context.Background()
 	cs := connect(t, prefixedServer(t, "asagao_"))
-	plain := listedTools(t, connect(t, &Server{App: wire.UseCases(seed(t)), ContextDir: t.TempDir()}))
+	plain := listedTools(t, connect(t, &Server{app: wire.AgentUseCases(seed(t)), ContextDir: t.TempDir()}))
 	var wg stdsync.WaitGroup
 	errs := make(chan error, 400)
 	for i := range 40 {

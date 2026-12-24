@@ -40,7 +40,7 @@ func toldServer(t *testing.T) (*Server, *toldStore) {
 	t.Helper()
 	s, st := watchServer(t)
 	told := &toldStore{Store: st}
-	s.App = wire.UseCases(told)
+	s.app = wire.AgentUseCases(told)
 	return s, told
 }
 
@@ -337,7 +337,7 @@ func TestAttackWaitPrefixAndWatcherID(t *testing.T) {
 	call(map[string]any{"wait_sec": 1})
 	id := s.watcherID()
 	poll.Until(t, "it takes requests", func() bool { w := watcherOf(t, st); return w.ID == id && w.Takes })
-	if _, _, err := s.App.WithDesk("tui", "").AgentRequests(func() time.Time { return testNow }).Create(context.Background(),
+	if _, _, err := tuiAsks(st).Create(context.Background(),
 		app.NewAgentRequest{Watcher: id, Task: "t1", Scope: app.AskScopeTask, TargetName: "SECRET-NAME", Question: "SECRET?"}); err != nil {
 		t.Fatal(err)
 	}

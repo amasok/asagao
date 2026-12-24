@@ -162,13 +162,17 @@ func TestAgentFooterReadEveryTime(t *testing.T) {
 	}
 	writeFooter(t, "[write]\nagent_comment_footer = \"a\\nb\"\n", true)
 	n := commentCount(t, e, "t1")
-	if _, err := e.comments().Add(e.ctx, "t1", "x"); !errors.Is(err, app.ErrFooterUnread) {
+	// (a token is taken as required too, and asked for first: without that guard, the line's)
+	if _, err := e.comments().Add(e.ctx, "t1", "x"); !errors.Is(err, app.ErrConfirmRequired) {
 		t.Errorf("unreadable: %v", err)
+	}
+	if _, err := e.uc.ForDryRun().Comments(e.clock).Add(e.ctx, "t1", "x"); !errors.Is(err, app.ErrFooterUnread) {
+		t.Errorf("unreadable, no token asked for: %v", err)
 	}
 	if _, err := e.comments().Plan(e.ctx, op); !errors.Is(err, app.ErrFooterUnread) {
 		t.Errorf("unreadable plan: %v", err)
 	}
-	if _, err := e.uc.WithDesk(desk.ByTUI, e.backup).Comments(e.clock).Add(e.ctx, "t1", "人"); err != nil {
+	if _, err := e.uc.ForTUI(e.backup).Comments(e.clock).Add(e.ctx, "t1", "人"); err != nil {
 		t.Errorf("a person's comment: %v", err)
 	}
 	if got := commentCount(t, e, "t1"); got != n+1 {

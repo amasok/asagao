@@ -56,7 +56,7 @@ func serverTools(t *testing.T) map[string]bool {
 		t.Fatal(err)
 	}
 	for _, readOnly := range []bool{false, true} {
-		cs := connect(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: readOnly, ContextDir: t.TempDir(), Tools: all})
+		cs := connect(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: readOnly, ContextDir: t.TempDir(), Tools: all})
 		res, err := cs.ListTools(context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -195,7 +195,7 @@ func TestDocsToolGroups(t *testing.T) {
 
 // The documents have the instructions the server gives, all of them, as they are.
 func TestDocsHaveInstructions(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(seed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(seed(t))})
 	ins := cs.InitializeResult().Instructions
 	if ins != instructions || ins == "" {
 		t.Fatalf("the server gives other instructions than the constant: %q", ins)

@@ -46,7 +46,7 @@ func auditServer(t *testing.T, path string) *Server {
 	st := seedNumeric(t)
 	log := audit.New("mcp", func() (settings.AuditConfig, error) { return settings.AuditConfig{File: path}, nil })
 	st.SetAudit(log)
-	return &Server{App: wire.UseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"), Audit: log}
+	return &Server{app: wire.AgentUseCases(st), BackupDir: filepath.Join(t.TempDir(), "backups"), Audit: log}
 }
 
 // A write through MCP is recorded as the client that called, with the tool and the call.

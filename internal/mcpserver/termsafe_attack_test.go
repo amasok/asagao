@@ -99,7 +99,7 @@ func TestToolOutputIsTerminalSafe(t *testing.T) {
 		WorkObjects: []asana.WorkRef{{GID: "e1", ResourceType: "task", Name: "悪い" + attack}}}}))
 	must(st.SetInboxState(ctx, store.InboxState{Status: store.InboxOK}))
 
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	// writes from the MCP client itself are read back safely too
 	for _, w := range []struct {
 		name string

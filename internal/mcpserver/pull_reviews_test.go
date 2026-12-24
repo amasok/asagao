@@ -94,7 +94,7 @@ func TestGetTaskPullRequests(t *testing.T) {
 	if err := st.LinkManual(ctx, "gh:PR_1", prTask, "tui", testNow); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var raw map[string]any
 	call(t, cs, "get_task", map[string]any{"gid": prTask, "offline": true}, &raw)
 	if _, ok := raw["pull_requests"]; ok {
@@ -102,7 +102,7 @@ func TestGetTaskPullRequests(t *testing.T) {
 	}
 
 	st = reviewsSeed(t)
-	cs = connect(t, &Server{App: wire.UseCases(st)})
+	cs = connect(t, &Server{app: wire.AgentUseCases(st)})
 	var out GetTaskOutput
 	call(t, cs, "get_task", map[string]any{"gid": prTask, "offline": true}, &out)
 	if len(out.PullRequests) != 1 {
@@ -122,7 +122,7 @@ func TestGetTaskPullRequests(t *testing.T) {
 func TestGetPullRequestReviews(t *testing.T) {
 	st := reviewsSeed(t)
 	gh := &ghProvider{err: errors.New("dial tcp: no route")}
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: withGitHub(gh), Now: func() time.Time { return testNow }})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: withGitHub(gh), Now: func() time.Time { return testNow }})
 
 	for _, args := range []map[string]any{{}, {"task": prTask, "pull_request": "amasok/asagao#1"}} {
 		if msg := toolError(call(t, cs, "get_pull_request_reviews", args, nil)); msg == "" {
@@ -190,7 +190,7 @@ func TestLinkPullRequestRefusesAnyPullRequest(t *testing.T) {
 	}
 	gh := &ghProvider{fetched: readmodel.FetchedPull{Generation: gen, Pull: readmodel.PulledPR{Pull: ghmodel.Pull{ID: "PR_x", Repo: "someone/private", Number: 5, State: "open"},
 		Refs: []readmodel.PullRef{{TaskGID: prTask}}}}}
-	cs := connect(t, &Server{App: wire.UseCases(st), Remote: withGitHub(gh)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st), Remote: withGitHub(gh)})
 	res := call(t, cs, "link_pull_request", map[string]any{"task": prTask, "pull_request": "someone/private#5"}, nil)
 	if msg := toolError(res); !strings.Contains(msg, "結べません") || gh.pulls != 1 {
 		t.Errorf("linked: %q (%d fetched)", msg, gh.pulls)

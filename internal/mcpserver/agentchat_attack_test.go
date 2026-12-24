@@ -68,7 +68,7 @@ func chatRunes(o GetAgentChatOutput) int {
 // next call (next_offset), never cut and never lost.
 func TestAgentChatReadBoundaryAttack(t *testing.T) {
 	c := newChatAttack(t)
-	cs := connectEn(t, &Server{App: c.u})
+	cs := connectEn(t, &Server{app: c.u.ForAgents()})
 	const id = "chat:00000000000000a1"
 	var turns [][2]string
 	for range 4 {
@@ -104,7 +104,7 @@ func TestAgentChatReadBoundaryAttack(t *testing.T) {
 // cut to the max in all, marked cut, and the next turn is reached with next_offset.
 func TestAgentChatReadFirstTurnOverMaxAttack(t *testing.T) {
 	c := newChatAttack(t)
-	cs := connectEn(t, &Server{App: c.u})
+	cs := connectEn(t, &Server{app: c.u.ForAgents()})
 	const id = "chat:00000000000000b1"
 	big := strings.Repeat("あ", desk.ThreadReadMax+5000)
 	c.rawChat(t, id, "task", "t1", "n", "claude", "tui", [2]string{"質問", big}, [2]string{"次", "答え"})
@@ -145,7 +145,7 @@ func TestAgentChatReadFirstTurnOverMaxAttack(t *testing.T) {
 // next_offset), the largest int does not overflow.
 func TestAgentChatReadOffsetAttack(t *testing.T) {
 	c := newChatAttack(t)
-	cs := connectEn(t, &Server{App: c.u})
+	cs := connectEn(t, &Server{app: c.u.ForAgents()})
 	id := ""
 	for i := range 3 {
 		id = addChatTurn(t, c.u, id, app.AskScopeTask, "t1", "q", strings.Repeat("x", i+1))
@@ -179,7 +179,7 @@ func TestAgentChatReadOffsetAttack(t *testing.T) {
 // any field of a row does not reach the output.
 func TestAgentChatToolsRawRowsAttack(t *testing.T) {
 	c := newChatAttack(t)
-	cs := connectEn(t, &Server{App: c.u})
+	cs := connectEn(t, &Server{app: c.u.ForAgents()})
 	evil := "a\x1b[2Jb\x07c\x00d\x7fe\u009bf‮g\xff\xfeh\xc3\x28i\x1b]0;title\x07"
 	const id = "chat:00000000000000c1"
 	c.rawChat(t, id, "task", "t\x1b1", evil, evil, evil, [2]string{evil, evil})
@@ -217,7 +217,7 @@ func TestAgentChatToolsRawRowsAttack(t *testing.T) {
 // other way is read back) do not reach the text of ask_task / ask_project either.
 func TestAskChatHistoryRawRowAttack(t *testing.T) {
 	st := seed(t)
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	if _, err := st.AddAgentChatTurn(context.Background(), readmodel.AgentChatTurnIn{Scope: "project", TargetGID: "p1", By: "tui",
 		Question: "q\x1b[2J", Answer: "RAWANSWER\x1b]0;x\x07\xff"}, time.Now()); err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestAskChatHistoryRawRowAttack(t *testing.T) {
 // The prompts: id forms, last, other targets, and nothing added to the conversation.
 func TestAskChatArgumentAttack(t *testing.T) {
 	u := wire.UseCases(seed(t))
-	cs := connect(t, &Server{App: u})
+	cs := connect(t, &Server{app: u.ForAgents()})
 	task := addChatTurn(t, u, "", app.AskScopeTask, "t1", "タスクの質問", "タスクの答え")
 	tree := addChatTurn(t, u, "", app.AskScopeTree, "t1", "木の質問", "木の答え")
 	hex := strings.TrimPrefix(task, "chat:")
@@ -281,7 +281,7 @@ func TestAskChatArgumentAttack(t *testing.T) {
 // project is refused; a full conversation (30 turns) is still read by the prompt.
 func TestAskProjectChatAttack(t *testing.T) {
 	u := wire.UseCases(seed(t))
-	cs := connect(t, &Server{App: u})
+	cs := connect(t, &Server{app: u.ForAgents()})
 	if _, err := getPrompt(t, cs, "ask_project", map[string]string{"project": "p1", "question": "q", "chat": "last"}); err == nil {
 		t.Error("last with no conversation: no error")
 	}
@@ -354,8 +354,8 @@ func TestAgentChatDeskAttack(t *testing.T) {
 // listed, read only, and callable; and no write tool appears because of them.
 func TestAgentChatToolsModesAttack(t *testing.T) {
 	for name, mk := range map[string]func(t *testing.T) *Server{
-		"read-only": func(t *testing.T) *Server { return &Server{App: wire.UseCases(seed(t)), ReadOnly: true} },
-		"default":   func(t *testing.T) *Server { return &Server{App: wire.UseCases(seed(t))} },
+		"read-only": func(t *testing.T) *Server { return &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true} },
+		"default":   func(t *testing.T) *Server { return &Server{app: wire.AgentUseCases(seed(t))} },
 		"allow-write": func(t *testing.T) *Server {
 			s, _ := allowServer(t, filepath.Join(t.TempDir(), "audit.log"), "add_comment")
 			return s
@@ -398,7 +398,7 @@ func TestAgentChatToolsModesAttack(t *testing.T) {
 // the cap of 200; the first question cut at 200 characters (not bytes).
 func TestListAgentChatsLimitAttack(t *testing.T) {
 	c := newChatAttack(t)
-	cs := connectEn(t, &Server{App: c.u})
+	cs := connectEn(t, &Server{app: c.u.ForAgents()})
 	long := strings.Repeat("あ", 500)
 	for i := range 210 {
 		c.rawChat(t, "chat:"+strings.Repeat("0", 12)+string("0123456789abcdef"[i/16%16])+string("0123456789abcdef"[i%16])+"0",
@@ -459,7 +459,7 @@ func TestListAgentChatsLimitAttack(t *testing.T) {
 // all; a null or missing chat is an error, not a panic or a conversation.
 func TestGetAgentChatIDAttack(t *testing.T) {
 	u := wire.UseCases(seed(t))
-	cs := connectEn(t, &Server{App: u})
+	cs := connectEn(t, &Server{app: u.ForAgents()})
 	id := addChatTurn(t, u, "", app.AskScopeTask, "t1", "q", "a")
 	hex := strings.TrimPrefix(id, "chat:")
 	for _, ok := range []string{id, strings.ToUpper(id), hex, " " + id + " "} {

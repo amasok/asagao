@@ -470,7 +470,10 @@ func (s *Store) GitHubCreateMade(ctx context.Context, id int64, made ghmodel.Mad
 			}
 			op.Kind = outbox.KindGitHubAddToProject
 			op.State, op.LastError = OpPending, ""
-			if err := savePayload(ctx, tx, op, add); err != nil {
+			if err := outbox.SetPayload(op, add); err != nil {
+				return err
+			}
+			if err := saveOpAs(ctx, tx, op, outbox.EventFollow); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE outbox SET kind = ?, verify = 0, attempts = 0 WHERE id = ?`, op.Kind, id); err != nil {

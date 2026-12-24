@@ -28,7 +28,7 @@ func TestListPullRequestLinks(t *testing.T) {
 	}
 	p := &ghProvider{}
 	u := wire.UseCases(st)
-	cs := connect(t, &Server{App: u, Remote: withGitHub(p), ReadOnly: true})
+	cs := connect(t, &Server{app: u.ForAgents(), Remote: withGitHub(p), ReadOnly: true})
 	tools, err := cs.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func TestListPullRequestLinks(t *testing.T) {
 }
 
 func TestListPullRequestLinksBadRepos(t *testing.T) {
-	cs := connect(t, &Server{App: wire.UseCases(reviewsSeed(t))})
+	cs := connect(t, &Server{app: wire.AgentUseCases(reviewsSeed(t))})
 	many := make([]string, 101)
 	for i := range many {
 		many[i] = "o/r" + strconv.Itoa(i)
@@ -109,7 +109,7 @@ func TestListPullRequestLinksTruncated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cs := connect(t, &Server{App: wire.UseCases(st)})
+	cs := connect(t, &Server{app: wire.AgentUseCases(st)})
 	var out PullLinksOutput
 	res := call(t, cs, "list_pull_request_links", nil, &out)
 	if res.IsError {

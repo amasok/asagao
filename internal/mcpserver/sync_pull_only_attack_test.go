@@ -30,7 +30,7 @@ func TestSyncPullOnlyNothingQueuedNoNote(t *testing.T) {
 			fmt.Fprint(w, `{"data":[]}`)
 		}))
 		t.Cleanup(srv.Close)
-		cs := connect(t, &Server{App: wire.UseCases(st), ReadOnly: ro, Lang: i18n.En, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
+		cs := connect(t, &Server{app: wire.AgentUseCases(st), ReadOnly: ro, Lang: i18n.En, Remote: remoteFor(func(context.Context) (*sync.Syncer, error) {
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL
 			return &sync.Syncer{API: api, Store: st, Cfg: sync.Config{CompletedDays: 14}}, nil

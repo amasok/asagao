@@ -373,8 +373,12 @@ func (s *Pusher) pushEntry(ctx context.Context, snapshot outbox.Op, first int, v
 				again = out == followUp
 				sendIt = false
 			default: // not in Asana: send it again
-				if err := s.Store.ClearVerify(ctx, op.ID); err != nil {
+				if cleared, err := s.Store.ClearVerify(ctx, op.ID); err != nil {
 					return err
+				} else if !cleared {
+					// Its approval was stopped while Asana was asked (or it was dropped): it is
+					// not sent, and is checked again once approved again.
+					return nil
 				}
 			}
 		}

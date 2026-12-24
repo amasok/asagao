@@ -40,11 +40,11 @@ func TestToolsCoreListed(t *testing.T) {
 		}
 	}
 	slices.Sort(core)
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t)), Tools: toolSet(t, "core")})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), Tools: toolSet(t, "core")})
 	if got := listedNames(t, cs); !slices.Equal(got, core) {
 		t.Errorf("core lists %v, want %v", got, core)
 	}
-	cs = connectEn(t, &Server{App: wire.UseCases(seed(t)), Tools: toolSet(t, "core,time")})
+	cs = connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), Tools: toolSet(t, "core,time")})
 	got := toolNames(t, cs)
 	if !got["list_time_entries"] || !got["add_time_entry"] || !got["list_tasks"] || got["save_view"] || got["list_tags"] {
 		t.Errorf("core,time lists %v", listedNames(t, cs))
@@ -93,20 +93,20 @@ func TestToolNotListedRefused(t *testing.T) {
 // tools are unknown to the SDK, --pull-only's and --allow-write's refusals come first.
 func TestToolNotListedAfterOtherRefusals(t *testing.T) {
 	ctx := context.Background()
-	cs := connectEn(t, &Server{App: wire.UseCases(seed(t)), ReadOnly: true, Tools: toolSet(t, "core")})
+	cs := connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), ReadOnly: true, Tools: toolSet(t, "core")})
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "save_view", Arguments: map[string]any{"project": "1001", "name": "x"}})
 	if err == nil && (res == nil || !res.IsError || strings.Contains(toolError(res), "not on this server")) {
 		t.Fatalf("read-only save_view: %+v", res)
 	}
 
-	cs = connectEn(t, &Server{App: wire.UseCases(seed(t)), PullOnly: true, Tools: toolSet(t, "core")})
+	cs = connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), PullOnly: true, Tools: toolSet(t, "core")})
 	wantError(t, cs, "duplicate_project", map[string]any{"project": "1001", "name": "x"}, "--pull-only")
 
 	allow, err := ParseAllowWrite([]string{"add_comment"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs = connectEn(t, &Server{App: wire.UseCases(seed(t)), AllowWrite: allow, Tools: toolSet(t, "core")})
+	cs = connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), AllowWrite: allow, Tools: toolSet(t, "core")})
 	wantError(t, cs, "save_view", map[string]any{"project": "1001", "name": "x"}, "save_view is not allowed on this server")
 }
 
@@ -134,7 +134,7 @@ func TestApprovalHiddenTools(t *testing.T) {
 	}
 
 	// without approvals they are listed
-	cs = connectEn(t, &Server{App: wire.UseCases(seed(t)), Tools: toolSet(t, "all")})
+	cs = connectEn(t, &Server{app: wire.AgentUseCases(seed(t)), Tools: toolSet(t, "all")})
 	got = toolNames(t, cs)
 	for n := range approvalHidden {
 		if !got[n] {

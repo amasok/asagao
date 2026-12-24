@@ -20,7 +20,7 @@ func TestToolErrorsWithoutControlCharacters(t *testing.T) {
 	st := seed(t)
 	allowed := t.TempDir()
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
-		cs := connect(t, &Server{App: wire.UseCases(st), Lang: lang, CacheDir: t.TempDir(), Upload: UploadPolicy{Allowed: []string{allowed}}})
+		cs := connect(t, &Server{app: wire.AgentUseCases(st), Lang: lang, CacheDir: t.TempDir(), Upload: UploadPolicy{Allowed: []string{allowed}}})
 		for _, c := range []struct {
 			tool string
 			args map[string]any

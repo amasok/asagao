@@ -61,10 +61,10 @@ type awaitingAnswer interface {
 // markAwaiting says in out (a pointer to the answer) that the call of ctx queued its
 // writes awaiting approval. Nothing when it queued none, or out is not an awaitingAnswer.
 func (s *Server) markAwaiting(ctx context.Context, out any) {
-	if s.App == nil {
+	if s.app == nil {
 		return
 	}
-	call, ok := s.App.ApprovalOf(ctx)
+	call, ok := s.app.ApprovalOf(ctx)
 	if !ok {
 		return
 	}
