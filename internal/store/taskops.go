@@ -33,6 +33,37 @@ func init() {
 		base["parent"] = parent
 		return restoreSubtaskPosition(ctx, tx, op.TaskGID, base)
 	})
+	registerEditor(entryEditor{
+		keys:    func(Op) []string { return []string{"parent"} },
+		check:   checkSetParentEntry,
+		refresh: refreshByUndo,
+		apply: func(ctx context.Context, tx *sql.Tx, op Op) error {
+			p, _ := outbox.BestEffortPayload[outbox.SetParent](op)
+			if err := setParent(ctx, tx, op.TaskGID, p.Parent); err != nil {
+				return err
+			}
+			return placeSubtask(ctx, tx, op.TaskGID, p.Parent, insertPosition(p.InsertBefore, p.InsertAfter))
+		},
+	}, OpSetParent)
+}
+
+// checkSetParentEntry is the check of a parent change's entries: the parent, and the
+// subtask of it the task goes next to.
+func checkSetParentEntry(ctx context.Context, tx *sql.Tx, c *entryCheck, k string) error {
+	v := outbox.FieldStr(*c.next, k)
+	switch k {
+	case "parent":
+		name, err := checkParentTx(ctx, tx, c, v)
+		if err != nil {
+			return err
+		}
+		if v != "" {
+			c.names["parent_name"] = name
+		}
+	case "insert_before", "insert_after":
+		return checkAnchorTx(ctx, tx, c, v)
+	}
+	return nil
 }
 
 // Position is where a task goes among its siblings (model.Position).

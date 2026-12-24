@@ -40,6 +40,13 @@ func init() {
 	// The task stays in the store, hidden while its delete is queued: dropping the entry
 	// shows it again.
 	registerUndo(OpDeleteTask, nothingToUndo[outbox.DeleteTask])
+
+	registerEditor(entryEditor{keys: payloadKeys, check: checkTaskEntry, refresh: refreshCreateEntry, apply: recreateTaskTx}, OpCreateTask)
+	registerEditor(entryEditor{keys: fieldKeys, check: checkTaskEntry, refresh: refreshUpdateEntry,
+		apply: func(ctx context.Context, tx *sql.Tx, op Op) error {
+			return applyFields(ctx, tx, op.TaskGID, outbox.PayloadFields(op), time.Time{})
+		},
+	}, OpUpdateTask)
 }
 
 // --- local writes ---
