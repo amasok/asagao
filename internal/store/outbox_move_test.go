@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -151,19 +152,32 @@ func TestMovesKeepTheApprovalSealed(t *testing.T) {
 	}
 	before := says()
 	for _, op := range allOps(t, s) {
-		for name, f := range map[string]func() error{
-			"BeginSend":      func() error { _, err := s.BeginSend(ctx, op.ID, testNow); return err },
-			"MarkOpVerify":   func() error { return s.MarkOpVerify(ctx, op.ID, "n") },
-			"MarkOpConflict": func() error { return s.MarkOpConflict(ctx, op.ID, map[string]any{"name": "x"}) },
-			"MarkOpFailed":   func() error { return s.MarkOpFailed(ctx, op.ID, errors.New("x")) },
-			"ReleaseOp":      func() error { return s.ReleaseOp(ctx, op.ID) },
-			"ReleaseNotSent": func() error { return s.ReleaseNotSent(ctx, op.ID) },
-			"ClearVerify":    func() error { _, err := s.ClearVerify(ctx, op.ID); return err },
+		begin := func() error { _, err := s.BeginSend(ctx, op.ID, testNow); return err }
+		var states []outbox.State
+		for _, step := range []struct { // in this order: each finds the user's entry in a state it moves
+			name string
+			do   func() error
+		}{
+			{"BeginSend", begin},
+			{"ClearVerify", func() error { _, err := s.ClearVerify(ctx, op.ID); return err }},
+			{"ReleaseNotSent", func() error { return s.ReleaseNotSent(ctx, op.ID) }},
+			{"BeginSend", begin},
+			{"ReleaseOp", func() error { return s.ReleaseOp(ctx, op.ID) }},
+			{"BeginSend", begin},
+			{"MarkOpVerify", func() error { return s.MarkOpVerify(ctx, op.ID, "n") }},
+			{"MarkOpConflict", func() error { return s.MarkOpConflict(ctx, op.ID, map[string]any{"name": "x"}) }},
+			{"MarkOpFailed", func() error { return s.MarkOpFailed(ctx, op.ID, errors.New("x")) }},
 		} {
-			must(t, f())
+			must(t, step.do())
 			if got := says(); got != before {
-				t.Fatalf("%s of entry %d: the approval says %s, was %s", name, op.ID, got, before)
+				t.Fatalf("%s of entry %d: the approval says %s, was %s", step.name, op.ID, got, before)
 			}
+			now, err := s.GetOp(ctx, op.ID)
+			must(t, err)
+			states = append(states, now.State)
+		}
+		if want := []outbox.State{OpSending, OpSending, OpPending, OpSending, OpPending, OpSending, OpPending, OpConflict, OpFailed}; op.ApprovalID == "" && !slices.Equal(states, want) {
+			t.Errorf("the user's entry went %v, want %v", states, want)
 		}
 	}
 }

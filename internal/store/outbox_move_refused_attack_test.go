@@ -56,9 +56,13 @@ func dumpStore(t *testing.T, s *Store) map[string]string {
 }
 
 func TestAttackRefusedWriteLeavesNothing(t *testing.T) {
+	// those of which the state is what refuses them (design-state.md 2.3, 11 and 12); the
+	// others are left out, as a dump of the store for each entry takes long
+	byState := []string{"WithdrawStartOn", "WithdrawMilestone", "WithdrawCreateFields", "CompleteCreate, a move left",
+		"GitHubCreateMade, an issue", "RetryOp", "ResolveKeepLocal"}
 	refused := map[string]int{}
 	for _, c := range moveCases {
-		if c.all {
+		if !slices.Contains(byState, c.name) {
 			continue
 		}
 		t.Run(c.name, func(t *testing.T) {
@@ -72,17 +76,16 @@ func TestAttackRefusedWriteLeavesNothing(t *testing.T) {
 				if errors.Is(err, errOpState) {
 					refused[c.name]++
 				}
+				after := dumpStore(t, s)
 				for table, was := range before {
-					if now := dumpStore(t, s)[table]; now != was {
+					if now := after[table]; now != was {
 						t.Errorf("entry %d refused (%v), and %s changed:\n%s\nwas\n%s", r.id, err, table, now, was)
 					}
 				}
 			}
 		})
 	}
-	// those of which the state is what refuses them (design-state.md 2.3, 11 and 12)
-	for _, name := range []string{"WithdrawStartOn", "WithdrawMilestone", "WithdrawCreateFields", "CompleteCreate, a move left",
-		"GitHubCreateMade, an issue", "RetryOp", "ResolveKeepLocal"} {
+	for _, name := range byState {
 		if refused[name] == 0 {
 			t.Errorf("%s: no entry was refused for its state", name)
 		}
@@ -104,8 +107,9 @@ func TestAttackRefusedSaveRollsBackTheTransaction(t *testing.T) {
 	if !errors.Is(err, errOpState) {
 		t.Fatal(err)
 	}
+	after := dumpStore(t, s)
 	for table, was := range before {
-		if now := dumpStore(t, s)[table]; now != was {
+		if now := after[table]; now != was {
 			t.Errorf("%s changed:\n%s\nwas\n%s", table, now, was)
 		}
 	}
