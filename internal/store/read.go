@@ -741,7 +741,10 @@ func (s *Store) resolveMoveProject(ctx context.Context, taskGID, project string)
 
 // ListUsers returns known users (workspace members and people seen on tasks), me first.
 func (s *Store) ListUsers(ctx context.Context) ([]UserRef, error) {
-	me, _ := s.SyncState(ctx, keyMeGID)
+	me, err := s.SyncState(ctx, keyMeGID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT gid, CASE WHEN name <> '' THEN name ELSE email END FROM users
 		WHERE name <> '' OR email <> '' ORDER BY gid = ? DESC, name`, me)
 	if err != nil {
@@ -764,7 +767,10 @@ type UserContact = readmodel.UserContact
 
 // ListUserContacts returns known users with their name and email, me first.
 func (s *Store) ListUserContacts(ctx context.Context) ([]UserContact, error) {
-	me, _ := s.SyncState(ctx, keyMeGID)
+	me, err := s.SyncState(ctx, keyMeGID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT gid, name, email FROM users
 		WHERE name <> '' OR email <> '' ORDER BY gid = ? DESC, name`, me)
 	if err != nil {

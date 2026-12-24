@@ -137,9 +137,13 @@ func addRowsBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r re
 			if !slices.Contains(approval.RowKinds, kind) {
 				return &approval.RowKindError{Kind: row.Kind}
 			}
+			cached, err := taskCacheStr(ctx, tx, row.Target, "gid")
+			if err != nil {
+				return err
+			}
 			if !slices.ContainsFunc(a.ops, func(op Op) bool {
 				return op.TaskGID == row.Target && op.Place != outbox.PlaceGitHub && op.Kind != OpDeleteTask
-			}) || taskCacheStr(ctx, tx, row.Target, "gid") == "" {
+			}) || cached == "" {
 				return &approval.NotOfApprovalError{Target: row.Target}
 			}
 			for _, k := range rowNeeds[kind] {
@@ -342,7 +346,9 @@ func restoreEntryTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](*op)
 		if p.StoryGID != "" {
 			me := ""
-			_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID).Scan(&me)
+			if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", keyMeGID), &me); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO stories
 				(gid, task_gid, type, resource_subtype, text, created_by_gid, created_by_name, created_at, html_text)
 				VALUES(?, ?, 'comment', 'comment_added', ?, ?, COALESCE((SELECT name FROM users WHERE gid = ?), ''), ?, ?)`,
@@ -420,7 +426,11 @@ func recreateTaskTx(ctx context.Context, tx *sql.Tx, op Op) error {
 			return err
 		}
 		v := cfStored(p.CustomFields[f])
-		if err := applyCustomField(ctx, tx, op.TaskGID, f, v, valueDisplay(ctx, tx, d, v)); err != nil {
+		display, err := valueDisplay(ctx, tx, d, v)
+		if err != nil {
+			return err
+		}
+		if err := applyCustomField(ctx, tx, op.TaskGID, f, v, display); err != nil {
 			return err
 		}
 	}

@@ -24,7 +24,9 @@ func (s *Store) ApprovalEditOptions(ctx context.Context, q readmodel.EditOptions
 		return nil, err
 	}
 	if ws == "" { // a project's entry (its owner)
-		_ = s.db.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", q.Target).Scan(&ws)
+		if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", q.Target), &ws); err != nil {
+			return nil, err
+		}
 	}
 	if q.Workspace != "" { // asagao web's: the approval's workspace only (design-web-edit.md 2 章)
 		if ws != "" && ws != q.Workspace {

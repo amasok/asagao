@@ -198,7 +198,9 @@ func removeTaskTree(ctx context.Context, tx *sql.Tx, gid string, done int64) ([]
 		return nil, err
 	}
 	var parent string
-	_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid).Scan(&parent)
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid), &parent); err != nil {
+		return nil, err
+	}
 	for _, id := range ids {
 		if err := dropQueued(ctx, tx, id); err != nil {
 			return nil, err

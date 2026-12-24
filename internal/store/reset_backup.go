@@ -64,7 +64,10 @@ func (s *Store) ResetWithBackup(ctx context.Context, backupDir string, upTo int6
 	}
 	discarded = slices.DeleteFunc(discarded, func(d Discard) bool { return d.Place != "" })
 	if len(ops)+len(discarded) > 0 {
-		account, _ := s.SyncState(ctx, keyMeGID)
+		account, err := s.SyncState(ctx, keyMeGID)
+		if err != nil {
+			return res, err
+		}
 		path, err := writeResetBackup(backupDir, ResetBackup{CreatedAt: formatTime(now), Account: account, Outbox: ops, Discarded: discarded}, now)
 		if err != nil {
 			return res, i18n.Errorf(tResetBackupFailed, err)

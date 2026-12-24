@@ -116,13 +116,11 @@ func (s *Store) ReferencedProjects(ctx context.Context, max int) (projects []str
 // forgetLinkProject records that project g was opened: it is no longer one fetched for
 // the references only (ReferencedProjects does not drop it). One statement: a sync that
 // records at the same time is not overwritten.
-func forgetLinkProject(ctx context.Context, db interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, g string) error {
+func (s *Store) forgetLinkProject(ctx context.Context, g string) error {
 	if !asanaGID(g) {
 		return nil
 	}
-	_, err := db.ExecContext(ctx, `UPDATE sync_state SET value = trim(replace(' ' || value || ' ', ' ' || ?1 || ' ', ' '))
+	_, err := s.exec(ctx, `UPDATE sync_state SET value = trim(replace(' ' || value || ' ', ' ' || ?1 || ' ', ' '))
 		WHERE key = ?2 AND instr(' ' || value || ' ', ' ' || ?1 || ' ') > 0`, g, keyLinkProjects)
 	return err
 }

@@ -190,7 +190,9 @@ func (s *Store) DeleteTagLocal(ctx context.Context, tagGID string, now time.Time
 		}
 		if IsLocalGID(tagGID) && unsure == 0 {
 			var real string
-			_ = tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", resultPrefixTag+tagGID).Scan(&real)
+			if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT value FROM sync_state WHERE key = ?", resultPrefixTag+tagGID), &real); err != nil {
+				return err
+			}
 			if real == "" {
 				return nil // Asana never had it
 			}
@@ -220,11 +222,8 @@ func taggedTasks(ctx context.Context, tx *sql.Tx, tagGID string) ([]string, erro
 
 // ApplyTag records the server's name, color and workspace for a tag (after a push).
 func (s *Store) ApplyTag(ctx context.Context, t model.Tag) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
 	ws := tagWorkspaceGID(t)
-	_, err := s.db.ExecContext(ctx, `UPDATE tags SET name = ?, color = ?,
+	_, err := s.exec(ctx, `UPDATE tags SET name = ?, color = ?,
 		workspace_gid = CASE WHEN ? <> '' THEN ? ELSE workspace_gid END WHERE gid = ?`,
 		t.Name, t.Color, ws, ws, t.GID)
 	return err

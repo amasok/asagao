@@ -60,16 +60,16 @@ func saveBaseTx(ctx context.Context, tx *sql.Tx, id int64, base map[string]any) 
 // editWorkspaceTx is the workspace of the task entry op changes (a create's own, or its
 // parent's): "" when it is not known (then a value is not refused for it).
 func editWorkspaceTx(ctx context.Context, tx *sql.Tx, op Op) (string, error) {
-	if ws := objectWorkspaceTx(ctx, tx, op); ws != "" {
-		return ws, nil
+	if ws, err := objectWorkspaceTx(ctx, tx, op); err != nil || ws != "" {
+		return ws, err
 	}
 	if op.Kind == OpCreateTask {
 		if ws := outbox.FieldStr(op, "workspace"); ws != "" {
 			return ws, nil
 		}
 		if p := outbox.FieldStr(op, "parent"); p != "" {
-			if ws, err := taskWorkspace(ctx, tx, p); err == nil {
-				return ws, nil
+			if ws, err := taskWorkspace(ctx, tx, p); !errors.Is(err, ErrNotFound) {
+				return ws, err
 			}
 		}
 	}
@@ -158,7 +158,7 @@ func checkTaskRefTx(ctx context.Context, tx *sql.Tx, a editedApproval, ws, self,
 	if err != nil {
 		return "", err
 	}
-	return taskName(ctx, tx, g), nil
+	return taskName(ctx, tx, g)
 }
 
 // checkTagTx checks tag t: cached, of workspace ws, and when local made by the user or a.
@@ -230,10 +230,10 @@ func entryProjectsTx(ctx context.Context, tx *sql.Tx, next Op) ([]string, error)
 }
 
 // taskCacheStr is a text column of task g in the cache ("" when it is not cached).
-func taskCacheStr(ctx context.Context, tx *sql.Tx, g, col string) string {
+func taskCacheStr(ctx context.Context, tx *sql.Tx, g, col string) (string, error) {
 	var v string
-	_ = tx.QueryRowContext(ctx, "SELECT "+col+" FROM tasks WHERE gid = ?", g).Scan(&v)
-	return v
+	err := scanIfAny(tx.QueryRowContext(ctx, "SELECT "+col+" FROM tasks WHERE gid = ?", g), &v)
+	return v, err
 }
 
 // str is the text of key k of payload p.
@@ -382,7 +382,9 @@ func checkEntryTx(ctx context.Context, tx *sql.Tx, a editedApproval, op Op, next
 		case "custom_type_status_option":
 			ct := payloadStr(p, "custom_type")
 			if ct == "" && op.Kind == OpUpdateTask {
-				ct = taskCacheStr(ctx, tx, op.TaskGID, "custom_type_gid")
+				if ct, err = taskCacheStr(ctx, tx, op.TaskGID, "custom_type_gid"); err != nil {
+					return err
+				}
 			}
 			if ok, err := statusOfTx(ctx, tx, ct, s); err != nil {
 				return err
@@ -467,7 +469,8 @@ func checkFieldValueTx(ctx context.Context, tx *sql.Tx, op, next Op) (any, strin
 	} else if !ok {
 		return nil, "", i18n.Errorf(tFieldNotInProject, d.Name)
 	}
-	return v, valueDisplay(ctx, tx, d, v), nil
+	display, err := valueDisplay(ctx, tx, d, v)
+	return v, display, err
 }
 
 // createFieldsTx checks the custom fields of a create set (field gid → value in the stored
@@ -577,7 +580,10 @@ func reselectTx(ctx context.Context, tx *sql.Tx, op, next Op, touched []string) 
 		}
 		subtype := payloadStr(p, "resource_subtype")
 		if _, ok := p["resource_subtype"]; !ok && next.Kind == OpUpdateTask {
-			subtype = taskCacheStr(ctx, tx, next.TaskGID, "resource_subtype")
+			var err error
+			if subtype, err = taskCacheStr(ctx, tx, next.TaskGID, "resource_subtype"); err != nil {
+				return err
+			}
 		}
 		if _, ok := p["approval_status"]; ok && subtype != "approval" {
 			if touchedAny("resource_subtype") {
@@ -882,7 +888,11 @@ func refreshCreatePlaceTx(ctx context.Context, tx *sql.Tx, op, next Op, touched 
 				return err
 			}
 			v := cfStored(now[f])
-			if err := applyCustomField(ctx, tx, g, f, v, valueDisplay(ctx, tx, d, v)); err != nil {
+			display, err := valueDisplay(ctx, tx, d, v)
+			if err != nil {
+				return err
+			}
+			if err := applyCustomField(ctx, tx, g, f, v, display); err != nil {
 				return err
 			}
 		}

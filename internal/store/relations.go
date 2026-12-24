@@ -157,7 +157,9 @@ func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
 // SetFollowerLocal makes a user follow (or stop following) a task.
 func (s *Store) SetFollowerLocal(ctx context.Context, taskGID, userGID string, follow bool, now time.Time) error {
 	var name string
-	_ = s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", userGID).Scan(&name)
+	if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", userGID), &name); err != nil {
+		return err
+	}
 	kind := OpAddFollower
 	if !follow {
 		kind = OpRemoveFollower
@@ -181,7 +183,9 @@ func (s *Store) SetProjectLocal(ctx context.Context, taskGID, projectGID, sectio
 		}
 	} else {
 		kind = OpRemoveProject
-		_ = s.db.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", taskGID, projectGID).Scan(&sectionGID)
+		if err := scanIfAny(s.db.QueryRowContext(ctx, "SELECT section_gid FROM task_memberships WHERE task_gid = ? AND project_gid = ?", taskGID, projectGID), &sectionGID); err != nil {
+			return err
+		}
 	}
 	return s.queueRelation(ctx, kind, taskGID, outbox.ProjectMembership{Project: projectGID, ProjectName: name, Section: &sectionGID}, now)
 }

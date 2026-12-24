@@ -117,14 +117,14 @@ func (s *Store) WantProject(ctx context.Context, projectGID string) (string, err
 		return readmodel.TasksAll, nil // local-only: never synced, all of it is here (Issue #99)
 	}
 	// opened: synced from now on even when no reference needs it (Issue #313)
-	if err := forgetLinkProject(ctx, s.db, projectGID); err != nil {
+	if err := s.forgetLinkProject(ctx, projectGID); err != nil {
 		return "", err
 	}
 	st, err := s.ProjectTaskState(ctx, projectGID)
 	if err != nil || st != "" {
 		return st, err
 	}
-	if err := wantProject(ctx, s.db, projectGID); err != nil {
+	if err := s.tx(ctx, func(tx *sql.Tx) error { return wantProject(ctx, tx, projectGID) }); err != nil {
 		return "", err
 	}
 	return s.ProjectTaskState(ctx, projectGID)
@@ -132,13 +132,11 @@ func (s *Store) WantProject(ctx context.Context, projectGID string) (string, err
 
 // wantProject records a project as TasksWanted unless it has a state or an events token
 // (another process may have fetched it meanwhile).
-func wantProject(ctx context.Context, db interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, projectGID string) error {
+func wantProject(ctx context.Context, tx *sql.Tx, projectGID string) error {
 	if gid.IsDesk(projectGID) {
 		return nil
 	}
-	_, err := db.ExecContext(ctx, `INSERT INTO sync_state(key, value) SELECT ?, ?
+	_, err := tx.ExecContext(ctx, `INSERT INTO sync_state(key, value) SELECT ?, ?
 		WHERE NOT EXISTS(SELECT 1 FROM sync_state WHERE key = ? AND value <> '')
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE sync_state.value = ''`,
 		keyProjectTasks+projectGID, readmodel.TasksWanted, keyEvents+projectGID)

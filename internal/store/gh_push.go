@@ -78,10 +78,7 @@ func (s *Store) SettleGitHubField(ctx context.Context, id int64, value any, now 
 // ReleaseGitHubOp puts back GitHub's entry id, not sent (a pause, the budget spent): its
 // attempt is taken back.
 func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1)
+	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1)
 		WHERE id = ? AND state = 'sending' AND place = 'github'`, id)
 	return err
 }
@@ -89,10 +86,7 @@ func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
 // MarkGitHubOpVerify puts back GitHub's entry id, which may have reached GitHub: the next
 // send reads GitHub's value first.
 func (s *Store) MarkGitHubOpVerify(ctx context.Context, id int64, note string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = 'pending', verify = 1, last_error = ?
+	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', verify = 1, last_error = ?
 		WHERE id = ? AND place = 'github'`, note, id)
 	return err
 }
@@ -111,11 +105,17 @@ func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, s
 		if conflict == nil {
 			conflict = map[string]any{}
 		}
-		if op, err := getOpTx(ctx, tx, id); err == nil {
-			if p, err := outbox.PayloadOf[outbox.GitHubSetField](*op); err == nil {
-				// one line: it is shown in a row of the outbox
-				conflict["display"] = strings.Join(strings.Fields(githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])), " ")
+		op, err := getOpTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if p, err := outbox.PayloadOf[outbox.GitHubSetField](*op); err == nil {
+			display, err := githubValueDisplayTx(ctx, tx, p.Project, p.Field, server["value"])
+			if err != nil {
+				return err
 			}
+			// one line: it is shown in a row of the outbox
+			conflict["display"] = strings.Join(strings.Fields(display), " ")
 		}
 		b, err := json.Marshal(conflict)
 		if err != nil {
@@ -128,43 +128,41 @@ func (s *Store) MarkGitHubOpConflict(ctx context.Context, id int64, value any, s
 
 // githubValueDisplayTx is value v of field of project as shown: the name of the option or
 // iteration it is (by the definition kept), else v itself ("" for none).
-func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string, v any) string {
+func githubValueDisplayTx(ctx context.Context, tx *sql.Tx, project, field string, v any) (string, error) {
 	if v == nil {
-		return ""
+		return "", nil
 	}
 	var raw string
-	if err := tx.QueryRowContext(ctx, "SELECT fields FROM gh_projects WHERE id = ? AND id <> ''", project).Scan(&raw); err == nil {
-		var fields []ghmodel.ProjectField
-		if termsafe.Unmarshal([]byte(raw), &fields) == nil {
-			for _, f := range fields {
-				if f.ID != field {
-					continue
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT fields FROM gh_projects WHERE id = ? AND id <> ''", project), &raw); err != nil {
+		return "", err
+	}
+	var fields []ghmodel.ProjectField
+	if termsafe.Unmarshal([]byte(raw), &fields) == nil { // ("" does not read: none)
+		for _, f := range fields {
+			if f.ID != field {
+				continue
+			}
+			for _, o := range f.Options {
+				if o.ID == v {
+					return o.Name, nil
 				}
-				for _, o := range f.Options {
-					if o.ID == v {
-						return o.Name
-					}
-				}
-				for _, it := range f.Iterations {
-					if it.ID == v {
-						return it.Title
-					}
+			}
+			for _, it := range f.Iterations {
+				if it.ID == v {
+					return it.Title, nil
 				}
 			}
 		}
 	}
 	if n, ok := v.(float64); ok {
-		return strconv.FormatFloat(n, 'f', -1, 64)
+		return strconv.FormatFloat(n, 'f', -1, 64), nil
 	}
-	return termsafe.String(fmt.Sprint(v))
+	return termsafe.String(fmt.Sprint(v)), nil
 }
 
 // MarkGitHubOpFailed records why GitHub refused entry id.
 func (s *Store) MarkGitHubOpFailed(ctx context.Context, id int64, msg string) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ? AND place = 'github'", msg, id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ? AND place = 'github'", msg, id)
 	return err
 }
 

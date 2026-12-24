@@ -91,19 +91,18 @@ func objectKeys(op Op, ks []string) []string {
 
 // objectWorkspaceTx is the workspace of the thing entry op changes ("" when not known or
 // a task's: editWorkspaceTx reads it).
-func objectWorkspaceTx(ctx context.Context, tx *sql.Tx, op Op) string {
-	var ws string
+func objectWorkspaceTx(ctx context.Context, tx *sql.Tx, op Op) (ws string, err error) {
 	switch op.Kind {
 	case OpUpdateProject, OpCreateStatus, OpUpdateBrief:
-		_ = tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", op.TaskGID).Scan(&ws)
+		err = scanIfAny(tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", op.TaskGID), &ws)
 	case OpCreateSection, OpInsertSection:
-		_ = tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", outbox.FieldStr(op, "project")).Scan(&ws)
+		err = scanIfAny(tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", outbox.FieldStr(op, "project")), &ws)
 	case OpRenameSection:
-		_ = tx.QueryRowContext(ctx, "SELECT p.workspace_gid FROM sections s JOIN projects p ON p.gid = s.project_gid WHERE s.gid = ?", op.TaskGID).Scan(&ws)
+		err = scanIfAny(tx.QueryRowContext(ctx, "SELECT p.workspace_gid FROM sections s JOIN projects p ON p.gid = s.project_gid WHERE s.gid = ?", op.TaskGID), &ws)
 	case OpUpdateTag, OpMoveMySection, OpCreateEnumOption:
 		ws = outbox.FieldStr(op, "workspace")
 	}
-	return ws
+	return ws, err
 }
 
 // isObjectKind reports whether entry kind k changes a thing that is not a task (stage 4b).

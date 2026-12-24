@@ -14,10 +14,7 @@ import (
 )
 
 func (s *Store) UpsertUser(ctx context.Context, u model.User) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO users(gid, name, email) VALUES(?, ?, ?)
+	_, err := s.exec(ctx, `INSERT INTO users(gid, name, email) VALUES(?, ?, ?)
 		ON CONFLICT(gid) DO UPDATE SET name = excluded.name, email = excluded.email`,
 		u.GID, u.Name, u.Email)
 	return err
@@ -337,7 +334,10 @@ func upsertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 			if m.Project == nil {
 				continue
 			}
-			if err := tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", m.Project.GID).Scan(&tagWS); err == nil && tagWS != "" {
+			if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT workspace_gid FROM projects WHERE gid = ?", m.Project.GID), &tagWS); err != nil {
+				return err
+			}
+			if tagWS != "" {
 				break
 			}
 		}

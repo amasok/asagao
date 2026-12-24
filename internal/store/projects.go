@@ -131,9 +131,6 @@ func (s *Store) ProjectMembers(ctx context.Context, projectGID string) ([]UserRe
 // SetProjectArchivedLocal marks a project archived (after Asana accepted it); it disappears
 // from the project list.
 func (s *Store) SetProjectArchivedLocal(ctx context.Context, projectGID string, archived bool) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE projects SET archived = ? WHERE gid = ?", archived, projectGID)
+	_, err := s.exec(ctx, "UPDATE projects SET archived = ? WHERE gid = ?", archived, projectGID)
 	return err
 }

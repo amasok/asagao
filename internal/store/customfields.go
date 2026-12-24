@@ -117,39 +117,36 @@ func formatNumber(v float64, precision int) string {
 	return strconv.FormatFloat(v, 'f', max(0, min(precision, 6)), 64)
 }
 
-// cfDisplay is the text of a value set locally.
-func (s *Store) cfDisplay(ctx context.Context, q dbQuerier, d fieldDef, v any) string {
-	return valueDisplay(ctx, q, d, v)
-}
-
 // valueDisplay is the text of a value set locally (people's names read with q).
-func valueDisplay(ctx context.Context, q dbQuerier, d fieldDef, v any) string {
+func valueDisplay(ctx context.Context, q dbQuerier, d fieldDef, v any) (string, error) {
 	switch x := v.(type) {
 	case nil:
-		return ""
+		return "", nil
 	case float64:
-		return formatNumber(x, d.Precision)
+		return formatNumber(x, d.Precision), nil
 	case string:
 		if d.Type == CFEnum {
 			if o, ok := d.option(x); ok {
-				return o.Name
+				return o.Name, nil
 			}
 		}
-		return x
+		return x, nil
 	case []string:
 		var names []string
 		for _, gid := range x {
 			name := gid
 			if d.Type == CFPeople {
-				_ = q.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", gid).Scan(&name)
+				if err := scanIfAny(q.QueryRowContext(ctx, "SELECT name FROM users WHERE gid = ?", gid), &name); err != nil {
+					return "", err
+				}
 			} else if o, ok := d.option(gid); ok {
 				name = o.Name
 			}
 			names = append(names, name)
 		}
-		return strings.Join(names, ", ")
+		return strings.Join(names, ", "), nil
 	}
-	return fmt.Sprint(v)
+	return fmt.Sprint(v), nil
 }
 
 type dbQuerier interface {
@@ -863,7 +860,7 @@ func (s *Store) FieldValueDisplay(ctx context.Context, fieldGID string, value an
 	if err != nil {
 		return "", err
 	}
-	return valueDisplay(ctx, s.db, d, normalizeCFValue(value)), nil
+	return valueDisplay(ctx, s.db, d, normalizeCFValue(value))
 }
 
 // setCustomFieldTx writes one change w of a custom field of task taskGID in tx and queues
@@ -929,7 +926,9 @@ func (s *Store) setCustomFieldTx(ctx context.Context, tx *sql.Tx, taskGID string
 		if err := d.check(value); err != nil {
 			return err
 		}
-		display = s.cfDisplay(ctx, tx, d, value)
+		if display, err = valueDisplay(ctx, tx, d, value); err != nil {
+			return err
+		}
 		if err := d.checkEnabled(value, curValue); err != nil {
 			return err
 		}

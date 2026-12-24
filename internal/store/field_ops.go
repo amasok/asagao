@@ -407,9 +407,11 @@ func undoCreateEnumOption(ctx context.Context, tx *sql.Tx, op *Op, p outbox.Crea
 			continue
 		}
 		if known {
-			if err := outbox.EditPayload(o, func(p *outbox.SetCustomField) {
-				p.Display = valueDisplay(ctx, tx, d, normalizeCFValue(p.Value))
-			}); err != nil {
+			display, err := valueDisplay(ctx, tx, d, normalizeCFValue(p.Value))
+			if err != nil {
+				return err
+			}
+			if err := outbox.EditPayload(o, func(p *outbox.SetCustomField) { p.Display = display }); err != nil {
 				return err
 			}
 			if err := saveOp(ctx, tx, o); err != nil {

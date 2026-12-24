@@ -176,22 +176,16 @@ func (s *Store) CompleteOp(ctx context.Context, id int64) error {
 }
 
 func (s *Store) MarkOpConflict(ctx context.Context, id int64, server map[string]any) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
 	b, err := json.Marshal(server)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ?", string(b), id)
+	_, err = s.exec(ctx, "UPDATE outbox SET state = 'conflict', conflict = ? WHERE id = ?", string(b), id)
 	return err
 }
 
 func (s *Store) MarkOpFailed(ctx context.Context, id int64, cause error) error {
-	if err := webWrite(ctx); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ?", cause.Error(), id)
+	_, err := s.exec(ctx, "UPDATE outbox SET state = 'failed', last_error = ? WHERE id = ?", cause.Error(), id)
 	return err
 }
 
@@ -375,7 +369,9 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 		return err
 	}
 	var parent string
-	_ = tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid).Scan(&parent)
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT parent_gid FROM tasks WHERE gid = ?", gid), &parent); err != nil {
+		return err
+	}
 	if err := dropQueuedWhere(ctx, tx, "task_gid = ?", gid); err != nil {
 		return err
 	}

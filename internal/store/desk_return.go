@@ -647,7 +647,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 		}
 		if desk.IsAnchor(c.TaskGID) { // a thread comment (段 4): its Asana task
 			t.GID, t.ProjectGID = c.TaskGID, ""
-			t.Name, _ = anchorName(ctx, tx, c.TaskGID)
+			var err error
+			if t.Name, err = anchorName(ctx, tx, c.TaskGID); err != nil {
+				return err
+			}
 		}
 		if err := w.log(action, t.GID, t.ProjectGID, t.Name); err != nil {
 			return err
