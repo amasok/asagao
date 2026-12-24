@@ -453,8 +453,8 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 		if story == "" {
 			return nil
 		}
-		later, err = opsWhere(ctx, tx, nil, "id > ? AND state <> ? AND approval_id <> ? AND kind IN (?, ?) AND instr(payload, ?) > 0",
-			op.ID, outbox.StateSent, op.ApprovalID, OpUpdateStory, OpDeleteStory, `"`+story+`"`)
+		later, err = opsWhere(ctx, tx, nil, "id > ? AND "+stateSQL("state", outbox.Undelivered)+" AND approval_id <> ? AND kind IN (?, ?) AND instr(payload, ?) > 0",
+			op.ID, op.ApprovalID, OpUpdateStory, OpDeleteStory, `"`+story+`"`)
 		if err != nil {
 			return err
 		}
@@ -465,8 +465,8 @@ func stackedLaterTx(ctx context.Context, tx *sql.Tx, op Op, keys []string, skip 
 		}
 		return nil
 	}
-	later, err = opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ?",
-		op.TaskGID, op.ID, outbox.StateSent, op.ApprovalID)
+	later, err = opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND "+stateSQL("state", outbox.Undelivered)+" AND approval_id <> ?",
+		op.TaskGID, op.ID, op.ApprovalID)
 	if err != nil {
 		return err
 	}

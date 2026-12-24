@@ -35,7 +35,7 @@ func TestNeeds(t *testing.T) {
 	op := func(id int64, k Kind, task string, payload p) Op {
 		return Op{ID: id, Kind: k, TaskGID: task, Payload: payload, State: StatePending, Place: "asana"}
 	}
-	in := func(o Op, state string) Op { o.State = state; return o }
+	in := func(o Op, state State) Op { o.State = state; return o }
 	apv := func(o Op, id string) Op { o.ApprovalID = id; return o }
 	gh := func(id int64, k Kind, item string, payload p) Op {
 		o := op(id, k, item, payload)

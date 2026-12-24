@@ -76,7 +76,7 @@ func (s *Store) queueRelation(ctx context.Context, kind Kind, taskGID string, p 
 			return err
 		}
 		target := relationTarget(op)
-		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending'"), opposite(kind), taskGID)
+		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), opposite(kind), taskGID)
 		ops, err := opsWhere(ctx, tx, func(o Op) bool { return target != "" && relationTarget(o) == target }, where, args...)
 		if err != nil {
 			return err
@@ -127,7 +127,7 @@ func applyRelation(ctx context.Context, tx *sql.Tx, op Op, undo bool) error {
 
 // reapplyRelationOps keeps unsent follower/project changes after a pull.
 func reapplyRelationOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND state NOT IN ('failed', 'sent') ORDER BY id`,
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind IN (?, ?, ?, ?) AND `+stateSQL("state", outbox.Reapplied)+` ORDER BY id`,
 		taskGID, OpAddFollower, OpRemoveFollower, OpAddProject, OpRemoveProject)
 	if err != nil {
 		return err

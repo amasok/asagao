@@ -50,7 +50,7 @@ func (s *Store) ReplaceOp(ctx context.Context, shown Op, set map[string]any) (ch
 			return i18n.Errorf(tReplaceVerify)
 		}
 		f, ok := approval.OneField(*op)
-		if !ok || !slices.Contains([]string{OpPending, OpConflict, OpFailed}, op.State) {
+		if !ok || !(outbox.StateSet{OpPending, OpConflict, OpFailed}).Has(op.State) {
 			return i18n.Errorf(tReplaceKind)
 		}
 		return replaceOpTx(ctx, tx, *op, f, set)

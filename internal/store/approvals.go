@@ -210,16 +210,6 @@ func scoped(ctx context.Context, where string, args ...any) (string, []any) {
 	return "(" + where + ") AND " + cond, append(slices.Clip(args), extra...)
 }
 
-// stateIn is the condition on the state of the entries a lookup folds into: states (a
-// list of quoted states), or, for a call whose writes wait for approval, its entries'
-// state (they are never pending, conflicted or failed).
-func stateIn(ctx context.Context, states string) string {
-	if mode, _, _ := approvalModeOf(ctx); mode == modeQueue {
-		return "state = '" + outbox.StateAwaitingApproval + "'"
-	}
-	return "state IN (" + states + ")"
-}
-
 // inFoldScope reports whether entry op is one foldScope(ctx) selects (for the entries
 // read before they are picked in Go).
 func inFoldScope(ctx context.Context, op Op) bool {

@@ -28,7 +28,7 @@ func (p *answerPusher) PushOnly(_ context.Context, ids []int64) (readmodel.SendO
 	return p.res(ids), p.err
 }
 
-func sendTask(id int64, task, state string) outbox.Op {
+func sendTask(id int64, task string, state outbox.State) outbox.Op {
 	return outbox.Op{ID: id, Kind: outbox.KindUpdateTask, TaskGID: task, TaskName: "T" + task, State: state, Payload: map[string]any{"name": "x"}}
 }
 

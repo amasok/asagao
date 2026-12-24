@@ -54,7 +54,7 @@ func fieldKeys(op Op) []string {
 // awaiting: awaiting, held or failed), that changes a field one of id's entries changes
 // ("" when there is none).
 func waitsForTx(ctx context.Context, q dbQuerier, id string) (string, error) {
-	ops, err := opsWhere(ctx, q, nil, "approval_id = ? AND state <> ?", id, outbox.StateSent)
+	ops, err := opsWhere(ctx, q, nil, "approval_id = ? AND "+stateSQL("state", outbox.Undelivered), id)
 	if err != nil {
 		return "", err
 	}
@@ -92,8 +92,8 @@ func (s *Store) ApprovalWaitsFor(ctx context.Context, id string) error {
 // one sent): an approval discarded put back its fields' values, under what another
 // approval queued over them (design-tui.md 6 章).
 func reapplyGitHubFieldOps(ctx context.Context, tx *sql.Tx, g string) error {
-	ops, err := opsWhere(ctx, tx, nil, "place = 'github' AND kind = ? AND task_gid = ? AND state NOT IN (?, ?)",
-		outbox.KindGitHubSetField, g, OpFailed, outbox.StateSent)
+	ops, err := opsWhere(ctx, tx, nil, "place = 'github' AND kind = ? AND task_gid = ? AND "+stateSQL("state", outbox.Reapplied),
+		outbox.KindGitHubSetField, g)
 	if err != nil {
 		return err
 	}
@@ -122,8 +122,8 @@ func rebaseLaterTx(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		if len(keys) == 0 || op.State == outbox.StateSent {
 			continue
 		}
-		later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND state <> ? AND approval_id <> ? AND "+stackedKindsIn,
-			append([]any{op.TaskGID, op.ID, outbox.StateSent, op.ApprovalID}, stackedKinds...)...)
+		later, err := opsWhere(ctx, tx, nil, "task_gid = ? AND id > ? AND "+stateSQL("state", outbox.Undelivered)+" AND approval_id <> ? AND "+stackedKindsIn,
+			append([]any{op.TaskGID, op.ID, op.ApprovalID}, stackedKinds...)...)
 		if err != nil {
 			return err
 		}

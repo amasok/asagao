@@ -367,8 +367,8 @@ func stopApprovalTx(ctx context.Context, tx *sql.Tx, id, state, reason string, f
 	if err != nil || !slices.Contains(from, cur) {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE outbox SET state = ?, conflict = '{}' WHERE approval_id = ? AND state <> ?`,
-		outbox.StateAwaitingApproval, id, outbox.StateSent); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE outbox SET state = ?, conflict = '{}' WHERE approval_id = ? AND "+stateSQL("state", outbox.Undelivered),
+		outbox.StateAwaitingApproval, id); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE approvals SET state = ?, reason = ? WHERE id = ?", state, reason, id); err != nil {
@@ -558,7 +558,8 @@ func (s *Store) SettleApprovals(ctx context.Context, now time.Time) (done []stri
 			var n, sent int
 			var failed string
 			if err := tx.QueryRowContext(ctx, `SELECT count(*), COALESCE(SUM(state = ?2), 0),
-				COALESCE((SELECT last_error FROM outbox WHERE approval_id = ?1 AND state = 'failed' ORDER BY approval_seq LIMIT 1), '')
+				COALESCE((SELECT last_error FROM outbox WHERE approval_id = ?1 AND `+
+				stateSQL("state", outbox.StateSet{OpFailed})+` ORDER BY approval_seq LIMIT 1), '')
 				FROM outbox WHERE approval_id = ?1`, a.id, outbox.StateSent).Scan(&n, &sent, &failed); err != nil {
 				return err
 			}

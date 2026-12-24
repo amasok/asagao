@@ -65,7 +65,7 @@ var ErrWrongState = errors.New("action does not apply to the outbox entry's stat
 // and keep_remote need a conflict, retry needs a failure.
 type StateError struct {
 	ID     int64
-	State  string
+	State  outbox.State
 	Action ResolveAction
 }
 

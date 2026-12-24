@@ -29,10 +29,11 @@ func TestEnglishHasNoJapanese(t *testing.T) {
 	for _, s := range StatusTypes {
 		check("StatusLabel "+s.Value, StatusLabel(en, s.Value))
 	}
-	for _, s := range []string{outbox.StatePending, outbox.StateConflict, outbox.StateFailed, outbox.StateSending} {
-		check("OpStateLabel "+s, OpStateLabel(en, s))
+	for _, st := range []outbox.State{outbox.StatePending, outbox.StateConflict, outbox.StateFailed, outbox.StateSending} {
+		s := string(st)
+		check("OpStateLabel "+s, OpStateLabel(en, st))
 		for _, verify := range []bool{false, true} {
-			op := outbox.Op{State: s, Verify: verify}
+			op := outbox.Op{State: st, Verify: verify}
 			check("OpLabel "+s, OpLabel(en, op))
 			h, text := OpNote(en, op)
 			check("OpNote "+s, h, text)

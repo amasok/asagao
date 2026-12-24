@@ -108,7 +108,7 @@ func TestOutboxResolve(t *testing.T) {
 	)
 	for _, tc := range []struct {
 		action  ResolveAction
-		state   string
+		state   outbox.State
 		call    string // the store write, "" for none
 		push    bool
 		refresh string
@@ -133,7 +133,7 @@ func TestOutboxResolve(t *testing.T) {
 		{"explode", pending, "", false, "", nil}, // an error, but not one of these
 		{"", conflict, "", false, "", nil},
 	} {
-		t.Run(string(tc.action)+"/"+tc.state, func(t *testing.T) {
+		t.Run(string(tc.action)+"/"+string(tc.state), func(t *testing.T) {
 			op := outbox.Op{ID: 7, Kind: outbox.KindUpdateTask, TaskGID: "1200", State: tc.state}
 			st := &outboxStore{op: &op}
 			r, err := (&Outbox{Store: st}).Resolve(context.Background(), 7, tc.action)
@@ -166,7 +166,7 @@ func TestOutboxResolveErrors(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		action ResolveAction
-		state  string
+		state  outbox.State
 	}{
 		{KeepLocal, outbox.StateConflict},
 		{Retry, outbox.StateFailed},

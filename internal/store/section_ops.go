@@ -358,10 +358,11 @@ func (s *Store) SectionCreateQueued(ctx context.Context, gid string) (bool, erro
 // its sections: sections created offline are put back, deleted ones removed again, moves
 // redone (in the order they were made), and renames kept.
 func reapplySectionOps(ctx context.Context, tx *sql.Tx, projectGID string) error {
-	// A failed create is kept too: the section (and the tasks moved to it) stay visible
-	// until the user discards it.
+	// A failed create is applied again too, only here (the other failed changes, and those
+	// of a section, show what Asana has: outbox.Reapplied): there is nothing in Asana to
+	// show, and the section and the tasks moved to it stay visible until the user discards it.
 	ops, err := opsWhere(ctx, tx, func(op Op) bool { return projectGID != "" && sectionOpProject(op) == projectGID },
-		"kind IN (?1, ?2, ?3) AND state <> 'sent' AND (state <> 'failed' OR kind = ?1)", OpCreateSection, OpDeleteSection, OpInsertSection)
+		"kind IN (?1, ?2, ?3) AND ("+stateSQL("state", outbox.Reapplied)+" OR kind = ?1 AND "+stateSQL("state", outbox.StateSet{OpFailed})+")", OpCreateSection, OpDeleteSection, OpInsertSection)
 	if err != nil {
 		return err
 	}

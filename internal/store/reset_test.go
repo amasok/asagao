@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/asagao/internal/asana"
+	"github.com/amasok/asagao/internal/domain/outbox"
 )
 
 func rowCount(t *testing.T, s *Store, table string) int {
@@ -18,8 +19,8 @@ func rowCount(t *testing.T, s *Store, table string) int {
 }
 
 func TestResetRefusesWithUnsentChanges(t *testing.T) {
-	for _, state := range []string{OpPending, OpFailed, OpConflict, OpSending} {
-		t.Run(state, func(t *testing.T) {
+	for _, state := range []outbox.State{OpPending, OpFailed, OpConflict, OpSending} {
+		t.Run(string(state), func(t *testing.T) {
 			s := newTestStore(t)
 			ctx := context.Background()
 			must(t, s.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "未送信"}, testNow))

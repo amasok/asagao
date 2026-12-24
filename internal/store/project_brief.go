@@ -136,7 +136,7 @@ var ErrBriefUnavailable = i18n.Errorf(tBriefUnavailable)
 // waiting to be sent or in conflict (not one being sent, nor a failed one).
 func findBriefOp(ctx context.Context, tx *sql.Tx, projectGID string) (*Op, error) {
 	var id int64
-	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpUpdateBrief, projectGID)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.Foldable), OpUpdateBrief, projectGID)
 	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE `+where+`
 		ORDER BY id DESC LIMIT 1`, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -157,7 +157,7 @@ func reapplyBriefEdits(ctx context.Context, tx *sql.Tx, projectGID string) error
 // reapplyBriefEditsBut is reapplyBriefEdits without entry except (one being discarded).
 // An unreadable payload (held) is applied as far as it reads.
 func reapplyBriefEditsBut(ctx context.Context, tx *sql.Tx, projectGID string, except int64) error {
-	op, err := findLastOp(ctx, tx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND state NOT IN ('failed', 'sent')
+	op, err := findLastOp(ctx, tx, `SELECT id FROM outbox WHERE kind = ? AND task_gid = ? AND `+stateSQL("state", outbox.Reapplied)+`
 		AND id <> ? ORDER BY id DESC LIMIT 1`, OpUpdateBrief, projectGID, except)
 	if op == nil || err != nil {
 		return err

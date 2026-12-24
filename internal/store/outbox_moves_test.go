@@ -569,9 +569,8 @@ func TestOutboxMoves(t *testing.T) {
 
 // The table has every state there is.
 func TestOutboxMovesStates(t *testing.T) {
-	for _, st := range []string{outbox.StatePending, outbox.StateSending, outbox.StateConflict, outbox.StateFailed,
-		outbox.StateAwaitingApproval, outbox.StateSent} {
-		if !slices.Contains(moveStates, st) {
+	for _, st := range outbox.States {
+		if !slices.Contains(moveStates, string(st)) {
 			t.Errorf("no column for %s", st)
 		}
 	}

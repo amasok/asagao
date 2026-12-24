@@ -10,7 +10,7 @@ import (
 func TestAttackNeedsRandom(t *testing.T) {
 	kinds := []Kind{KindUpdateTask, KindAddComment, KindCreateTask, KindDeleteTask, KindSetParent,
 		KindMoveTask, KindDuplicateTask, KindSetCustomField, "from_the_future"}
-	states := []string{StatePending, StatePending, StatePending, StateConflict, StateFailed, StateSending, StateAwaitingApproval, StateSent}
+	states := []State{StatePending, StatePending, StatePending, StateConflict, StateFailed, StateSending, StateAwaitingApproval, StateSent}
 	tasks := []string{"1", "2", "3", "local:a"}
 	r := rand.New(rand.NewPCG(1, 2))
 	for n := range 20000 {

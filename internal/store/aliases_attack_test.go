@@ -11,7 +11,7 @@ func TestE1AliasesKeepValues(t *testing.T) {
 		keyLastSync: "last_sync", keyEvents: "events:", keyCustomFields: "custom_fields:",
 		resultPrefixTask: "gid:", resultPrefixStory: "story:", resultPrefixAttachment: "att:", resultPrefixStatus: "status:", resultPrefixTag: "tag:",
 		string(OpUpdateTask): "update_task", string(OpCreateTask): "create_task", string(OpAddComment): "add_comment", string(OpMoveTask): "move_task",
-		OpPending: "pending", OpConflict: "conflict", OpFailed: "failed", OpSending: "sending",
+		string(OpPending): "pending", string(OpConflict): "conflict", string(OpFailed): "failed", string(OpSending): "sending",
 	} {
 		if got != want {
 			t.Errorf("%q, want %q", got, want)

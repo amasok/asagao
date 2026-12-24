@@ -79,7 +79,7 @@ func TestAttackNotFoundOfWhat(t *testing.T) {
 		reason      string // the discard's, "" for none
 		failed      int
 		itemsLeft   int
-		stateLeft   string // the entry's state when it stays
+		stateLeft   outbox.State // the entry's state when it stays
 		discardWant int
 	}{
 		{"project", "Could not resolve to a node with the global id of 'PVT_1'", ReasonItemGone, 0, 1, "", 1},

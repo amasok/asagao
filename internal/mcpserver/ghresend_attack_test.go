@@ -30,7 +30,7 @@ func queueGitHubFieldOp(t *testing.T, s *Server, st *store.Store) int64 {
 	return 0
 }
 
-func opState(t *testing.T, st *store.Store, id int64) string {
+func opState(t *testing.T, st *store.Store, id int64) outbox.State {
 	t.Helper()
 	op, err := st.GetOp(context.Background(), id)
 	if err != nil {
