@@ -10,7 +10,7 @@
 | [agent-watch](specs/agent-watch/spec.md) | 開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`a… | 13 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
-| [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 13 |
+| [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 14 |
 | [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 14 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
@@ -24,7 +24,7 @@
 | [remote-search](specs/remote-search/spec.md) | キャッシュにないタスク・ユーザー・タグを Asana で探す振る舞いの基準 (Issue #36)。検索 API と typeahead (プランで使えなければ… | 9 |
 | [rich-text](specs/rich-text/spec.md) | Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Markdown を相互に変換する振る舞いの基… | 29 |
 | [store-lifecycle](specs/store-lifecycle/spec.md) | キャッシュ (SQLite の `store.db`) を開く・移行する・排他する・初期化する振る舞いの基準。TUI・CLI・MCP サーバーの複数のプロセスが… | 13 |
-| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 53 |
+| [sync-pull](specs/sync-pull/spec.md) | Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つ… | 54 |
 | [task-export](specs/task-export/spec.md) | タスクの一覧の行の形 (親をたどった `ancestors`、種類の絞り込み、サブタスクを平らに並べること) と、一覧をホストのファイルに書き出す振る舞いの基準… | 14 |
 | [task-filter](specs/task-filter/spec.md) | タスクの絞り込みの決まり。同じ軸に複数の値を指定するとき (Issue #240) は、同じ軸の値は OR、違う軸は AND、タグは「すべて付いている」も選べ、… | 13 |
 | [task-grouping](specs/task-grouping/spec.md) | タスクの一覧を 2 段までの基準でグループ分けする決まり (Issue #241)。TUI での選び方、入れ子の見出しとたたみ方、ボード・カレンダーでの扱い、記… | 5 |
@@ -151,7 +151,7 @@ Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi
 
 ## auth-token — auth-token (認証とトークンの保存)
 
-Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの保存先 (keychain / 1Password / ファイル) の選び方、更新したトークンの保存、ログインしていないときの知らせ方を書く。コンテキストは「認証」(docs/design/context-map.md)。今の実装は `internal/auth` (oauth.go、tokensource.go)、`internal/auth/tokenstore`、`internal/cli/auth.go`、`internal/config`。
+Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの保存先 (keychain / 1Password / ファイル) の選び方、更新したトークンの保存、ログインしていないときの知らせ方、環境変数の秘密をほかのコマンドに渡さないことを書く。コンテキストは「認証」(docs/design/context-map.md)。今の実装は `internal/auth` (oauth.go、tokensource.go)、`internal/auth/tokenstore`、`internal/cli/auth.go`、`internal/config`。
 
 - OAuth は PKCE と state で守る
 - client ID と client secret
@@ -166,6 +166,7 @@ Asana にログインし、トークンを保存して使う振る舞いの基�
 - トークンのファイルは自分のものだけを読む
 - ログインしていないときの知らせ方
 - 保存先を移す
+- 動かすコマンドに Asana の秘密を渡さない
 
 詳細: [specs/auth-token/spec.md](specs/auth-token/spec.md)
 
@@ -601,7 +602,7 @@ Asana の rich text (`html_notes` / `html_text`) と、エディタで書く Mar
 
 ## sync-pull — sync-pull (同期: 取り込み)
 
-Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
+Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。全件・poll (modified_since)・Events API の差分の 3 つの取り方の選び方、記録 (sync_state) を進める時機、失敗したときにキャッシュを壊さないこと、未送信のローカルの変更を上書きしないこと、消えたタスクの片付け (prune)、未送信の変更を送らずに取り込むだけの同期 (`pull_only`・`--pull-only`、Issue #272)、キャッシュを変えたことをほかのプロセスの TUI に知らせる Asana の版数 (`desk_meta.asana_rev`、Issue #283)、取り込みで分かった自分のタスクの変更と取りやめた書き込みの記録 (`asana_changes`、Issue #279。ローカルのプロジェクトに参照で並べたタスクとその子孫は担当がほかの人でも記録し、並べた先の gid を載せる、Issue #319。所属の無いサブタスクは祖先の所属を載せる、Issue #292。読む入り口は agent-support) と、ローカルのプロジェクトに並べた Asana のタスクのプロジェクトも取り込む先に足すこと (50 件まで、Issue #313) を書く。プロジェクトごとにタスクを合わせ終えた時刻 (`tasks_synced_at`) と、最後の同期で飛ばしたプロジェクト (`skipped`) を残すこと、差分に出た変更を取れなかったときに取りこぼさず、同じ取り直しを続けないこともここで決める (Issue #339)。応答の来ない Asana との通信を打ち切ることは、送信の分もここで決める。GitHub の取り込みは扱わない。コンテキストは「同期」(docs/design/context-map.md)。今の実装は `internal/sync` (sync.go の `Syncer.Run`、events.go、inbox.go) と、`internal/store` の upsert と prune。
 
 - 同期は送ってから取り込む
 - アカウントが変わったら何もしない
@@ -656,6 +657,7 @@ Asana の変更をキャッシュに取り込む振る舞い (pull) の基準。
 - 参照で並べたタスクの変更も記録する
 - Asana の変更の記録に並べた先のローカルのプロジェクトを載せる
 - プロジェクトのタスクを合わせた時刻を出す
+- 進みの止まった通信は打ち切る
 
 詳細: [specs/sync-pull/spec.md](specs/sync-pull/spec.md)
 

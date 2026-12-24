@@ -152,7 +152,7 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 
 ### Requirement: 接続のエラーの扱い
 接続のエラーでは、届いていないと分かれば (接続できない、DNS、ログインしていない、トークンの更新の失敗) `pending` に戻して試した回数を戻す (MUST)。それ以外は、再送してよい操作なら `pending`、再送してはいけない操作なら自動確認中にする。どちらも push はそこで止める。
-根拠: push.go:392-405, :419-425, :605-625; TestPushOfflineKeepsQueue, TestPushConnectionDroppedDuringCreate, TestPushOfflineDoesNotCountAttempts
+根拠: push.go:392-405, :419-425, :605-625; TestPushOfflineKeepsQueue, TestPushConnectionDroppedDuringCreate, TestPushOfflineDoesNotCountAttempts, TestPushStalledWriteIsVerified
 
 #### Scenario: オフラインで送る
 - **WHEN** 接続できない状態で push する
@@ -161,6 +161,10 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 #### Scenario: 作成のあとに接続が切れた
 - **WHEN** `create_task` を送ったあと、応答の前に接続が切れる
 - **THEN** 再送せず自動確認中にする
+
+#### Scenario: 作成の応答が来ないので打ち切った
+- **WHEN** `create_task` を送ったあと、応答が来ないまま時間切れになる
+- **THEN** 自動確認中にし、次の push で Asana を見て、届いていれば送り直さない (TestPushStalledWriteIsVerified)
 
 ### Requirement: 自分のコメントだけを変える
 コメントの編集と削除は、自分 (`created_by` がログイン中の利用者) のコメントだけを受け付ける (MUST, #34)。ほかの人のコメント、活動の記録、同期の前 (自分が分からない) は断り、何も積まない。編集は `update_story` (payload に `story`・`text`・`html_text`、base に元の本文)、削除は `delete_story`、添付の削除は `delete_attachment` を積む。削除の base には消した行の全体を入れ、`task_gid` にはタスクを入れる。同じコメントの未送信の編集は 1 つにまとめ、Asana の本文に戻したら操作を消す。破棄すると、編集は元の本文に、削除は消したものを元に戻す。
