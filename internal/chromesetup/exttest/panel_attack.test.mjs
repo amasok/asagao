@@ -335,3 +335,28 @@ test("lists and numbers of a broken shape make no link, no command, no row to pr
     assert.equal(p.document.button("row"), undefined, JSON.stringify(gid));
   }
 });
+
+test("news read before a hide was told does not show again", async () => {
+  const browser = fakeBrowser();
+  const p = await open({ browser });
+  await p.press("隠す");
+  let tell;
+  browser.local.get = () => new Promise((resolve) => (tell = resolve));
+  p.chrome.storage.onChanged.fire({ hidden: { newValue: false } }, "local"); // it reads
+  p.chrome.runtime.onMessage.fire({ type: "hide" }); // meanwhile another window hides
+  tell({ hidden: false });
+  await calm();
+  nothingShown(p, "read before the hide");
+});
+
+test("hidden and shown again while a page is read: the wait of before does not blank it", async () => {
+  const p = await open();
+  p.host.say.page = () => undefined;
+  await p.go(PROJECT);
+  await p.press("隠す");
+  delete p.host.say.page;
+  await p.press("もう一度出す");
+  assert.ok(p.main.includes("進行中"));
+  await p.after(SLOW);
+  assert.ok(p.main.includes("進行中"), p.main);
+});
