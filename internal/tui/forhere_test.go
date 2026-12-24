@@ -2,6 +2,8 @@ package tui
 
 import (
 	"go/ast"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +154,35 @@ func TestLeftBehindIsNotLost(t *testing.T) {
 	}
 }
 
+// 直してから送る writes the comment, then asks: a user who left is told that it was written.
+func TestCommentWrittenBeforeAskingIsTold(t *testing.T) {
+	t.Parallel()
+	for _, left := range []bool{false, true} {
+		h := deskHarness(t, fixtureStore(t), 160, 40)
+		h.selectTaskNamed("ソファを買う")
+		path := filepath.Join(t.TempDir(), "c.md")
+		if err := os.WriteFile(path, []byte("大事な文\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		late := messages(h.m.applyAnchorEdit(anchorEditDoneMsg{gid: "t1", send: true, path: path}))
+		if left {
+			h.key("h")
+		}
+		for _, msg := range late {
+			h.send(msg)
+		}
+		if asked := h.m.picker != nil; asked == left {
+			t.Errorf("left %v: asked %v", left, asked)
+		}
+		if left && !strings.HasPrefix(h.m.status, "ローカルに書きました") {
+			t.Errorf("not told: %q", h.m.status)
+		}
+		if n := len(h.threadCommentsOf("t1")); n != 1 {
+			t.Errorf("left %v: %d comments", left, n)
+		}
+	}
+}
+
 // readersForHere give messages that open a chooser without forHere, and why.
 var readersForHere = map[string]string{
 	"openDependencyTargets":     "dependencyTargets asks",
@@ -169,6 +200,7 @@ var readersForHere = map[string]string{
 	"fetchTaskTemplates":        "startTaskFromTemplate asks",
 	"fetchProjectTemplates":     "startProjectFromTemplate asks",
 	"reset":                     "asks again (startReset) when more changed meanwhile",
+	"loadTimeEntries":           "the cached ones are asked for; those fetched only for the chooser still open",
 	"refreshBulkPicker":         "only for the chooser still open",
 	"loadList":                  "only for the chooser still open (refreshBulkPicker)",
 }
@@ -176,7 +208,7 @@ var readersForHere = map[string]string{
 // Whatever reads the choices of a chooser asks with forHere.
 func TestChoosersAreAskedForHere(t *testing.T) {
 	t.Parallel()
-	_, files := tuiFiles(t)
+	set, files := tuiFiles(t)
 	fns := map[string]*ast.FuncDecl{}
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -246,27 +278,17 @@ func TestChoosersAreAskedForHere(t *testing.T) {
 		t.Fatalf("only %d messages open a chooser: %v", len(openers), openers)
 	}
 	used := map[string]bool{}
-	for fn, fd := range fns {
-		makes, asks := "", false
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.CompositeLit:
-				if msg := name(n.Type); n.Type != nil && openers[msg] {
-					makes = msg
-				}
-			case *ast.CallExpr:
-				asks = asks || calls(n) == "forHere"
-			}
-			return true
-		})
-		if makes == "" || asks {
-			continue
+	walkFuncs(files, func(fn string, in []ast.Node, n ast.Node) {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok || lit.Type == nil || !openers[name(lit.Type)] ||
+			slices.ContainsFunc(in, func(n ast.Node) bool { return calls(n) == "forHere" }) {
+			return
 		}
 		used[fn] = true
 		if readersForHere[fn] == "" {
-			t.Errorf("%s reads %s, which opens a chooser, without forHere (forhere.go): it would open wherever the user is by then", fn, makes)
+			t.Errorf("%s: %s reads %s, which opens a chooser, without forHere (forhere.go): it would open wherever the user is by then", set.Position(n.Pos()), fn, name(lit.Type))
 		}
-	}
+	})
 	for fn := range readersForHere {
 		if !used[fn] {
 			t.Errorf("%s needs no reason any more: remove it from readersForHere", fn)

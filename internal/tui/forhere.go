@@ -124,7 +124,8 @@ func (m *Model) takeHere(msg hereMsg) (tea.Msg, bool) {
 		return msg.msg, true
 	}
 	if l, ok := msg.msg.(leftBehind); ok {
-		return l.whenLeft(), true
+		left := l.whenLeft()
+		return left, left != nil
 	}
 	return nil, false
 }
@@ -156,6 +157,12 @@ func (m *Model) choosingFor(kind pickerKind, t readmodel.TaskSummary) bool {
 func (d writeDoneMsg) whenLeft() tea.Msg   { return d }
 func (d projectDoneMsg) whenLeft() tea.Msg { return d }
 func (w timeWrittenMsg) whenLeft() tea.Msg { return w.done }
+func (c commentSendAskMsg) whenLeft() tea.Msg {
+	if c.wrote == nil {
+		return nil // (only read)
+	}
+	return *c.wrote
+}
 
 // The project's name was typed: the choice of its team comes back rather than lose it.
 func (t teamChoiceMsg) whenLeft() tea.Msg { return t }

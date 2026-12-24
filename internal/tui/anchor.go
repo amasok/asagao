@@ -688,6 +688,9 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 type commentSendAskMsg struct {
 	pv  *app.CommentSendPreview
 	err error
+	// wrote tells of the comment written just before (直してから送る), for a user who left
+	// meanwhile and is not asked (forhere.go).
+	wrote *writeDoneMsg
 }
 
 // startCommentSend reads what sending comment c sends, then asks (showCommentSend). A
@@ -946,14 +949,19 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 		m.status = tCancelled.In(m.lang)
 		return nil
 	case msg.send: // 直してから送る: the user's new comment, then the same question
-		d, g := m.deps.App.Desk(m.deps.Now), msg.gid
+		d, g, l, w := m.deps.App.Desk(m.deps.Now), msg.gid, m.lang, m.writingOn(msg.gid)
+		w.comment = true
 		return m.forHere(m.savedFrom(msg.path, func() tea.Msg {
 			c, err := d.AddComment(m.ctx, g, text)
 			if err != nil {
 				return writeDoneMsg{err: err}
 			}
+			wrote := &writeDoneMsg{status: tAnchorCommented.In(l), wrote: w.made(c)}
 			res, err := d.SendComment(m.ctx, app.CommentSendInput{GID: c, DryRun: true})
-			return commentSendAskMsg{pv: res.Preview, err: err}
+			if err != nil {
+				wrote.status += tBulkNote.F(l, errText(l, err))
+			}
+			return commentSendAskMsg{pv: res.Preview, err: err, wrote: wrote}
 		}))
 	case msg.comment == "":
 		return m.savedFrom(msg.path, m.putAnchorComment(msg.gid, text))
