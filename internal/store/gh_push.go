@@ -123,7 +123,7 @@ func (s *Store) SettleGitHubField(ctx context.Context, checked Op, now time.Time
 // ReleaseGitHubOp puts back GitHub's entry id, not sent (a pause, the budget spent): its
 // attempt is taken back.
 func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
-	return s.gitHubOp(ctx, id, func(tx *sql.Tx) error { return releaseCountedTx(ctx, tx, id) })
+	return s.gitHubOp(ctx, id, func(tx *sql.Tx) error { return releaseCountedTx(ctx, tx, id, opCols{}) })
 }
 
 // MarkGitHubOpVerify puts back GitHub's entry id, which may have reached GitHub: the next

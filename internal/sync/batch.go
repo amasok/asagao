@@ -111,43 +111,13 @@ type batchSent struct {
 // pushBatch sends group (see batchGroup) and records what happened to each entry like
 // entry does. again lists the entries to handle once more right away (one that changed just
 // before it was sent, or to check Asana after a 5xx). An error stops the push, after every
-// entry has been recorded.
+// entry has been recorded (or put back, when nothing was sent yet).
 func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again map[int64]bool, err error) {
-	s := p.s
-	again = map[int64]bool{}
-	var live []batchEntry
-	for _, e := range group {
-		if ok, err := s.Store.BeginSend(ctx, e.op.ID, s.clock()); err != nil {
-			return nil, err
-		} else if !ok {
-			continue
-		}
-		// Read it again now that it is "sending", as entryPass.begin does: one changed since
-		// the group was formed (an edit joined to it) is not sent with the group, but put back
-		// and handled from the start, all its checks included. (No entry here is verified, so
-		// the sent_at BeginSend sets is not used.)
-		op, err := s.Store.GetOp(ctx, e.op.ID)
-		if errors.Is(err, readmodel.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if !outbox.SameChange(e.op, *op) {
-			if err := s.Store.CancelSend(context.WithoutCancel(ctx), e.op.ID, e.op.SentAt); err != nil {
-				return nil, err
-			}
-			again[e.op.ID] = true
-			continue
-		}
-		e.op = *op
-		if err := s.Store.CountAttempt(ctx, e.op.ID, s.clock()); err != nil {
-			return nil, err
-		}
-		e.op.Attempts++
-		live = append(live, e)
+	live, again, err := p.takeBatch(ctx, group)
+	if err != nil {
+		return nil, err
 	}
-	results := s.sendBatch(ctx, live)
+	results := p.s.sendBatch(ctx, live)
 	var stop error
 	for i, e := range live {
 		a, err := p.handleOutcome(ctx, e.op, results[i].out, results[i].err, false)
@@ -160,6 +130,57 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 		again[e.op.ID] = a
 	}
 	return again, stop
+}
+
+// takeBatch marks the entries of group as being sent, their attempts counted (live), and
+// puts back those that changed meanwhile (again). On an error none is taken: nothing was
+// sent, so those already marked are put back as they were.
+func (p *entryPass) takeBatch(ctx context.Context, group []batchEntry) (live []batchEntry, again map[int64]bool, err error) {
+	s := p.s
+	again = map[int64]bool{}
+	var taken []outbox.Op // live, as before it was marked
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, op := range taken {
+			err = errors.Join(err, s.Store.CancelCountedSend(context.WithoutCancel(ctx), op.ID, op.SentAt))
+		}
+	}()
+	for _, e := range group {
+		if ok, err := s.Store.BeginSend(ctx, e.op.ID, s.clock()); err != nil {
+			return nil, nil, err
+		} else if !ok {
+			continue
+		}
+		before := e.op
+		cancel := func() error { return s.Store.CancelSend(context.WithoutCancel(ctx), before.ID, before.SentAt) }
+		// Read it again now that it is "sending", as entryPass.begin does: one changed since
+		// the group was formed (an edit joined to it) is not sent with the group, but put back
+		// and handled from the start, all its checks included. (No entry here is verified, so
+		// the sent_at BeginSend sets is not used.)
+		op, err := s.Store.GetOp(ctx, e.op.ID)
+		if errors.Is(err, readmodel.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, errors.Join(err, cancel())
+		}
+		if !outbox.SameChange(e.op, *op) {
+			if err := cancel(); err != nil {
+				return nil, nil, err
+			}
+			again[e.op.ID] = true
+			continue
+		}
+		e.op = *op
+		if err := s.Store.CountAttempt(ctx, e.op.ID, s.clock()); err != nil {
+			return nil, nil, errors.Join(err, cancel())
+		}
+		e.op.Attempts++
+		live, taken = append(live, e), append(taken, before)
+	}
+	return live, again, nil
 }
 
 // sendBatch sends entries (already marked "sending") and returns what each gave.
