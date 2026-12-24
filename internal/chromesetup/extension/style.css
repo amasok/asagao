@@ -171,6 +171,21 @@ button:hover {
   outline-offset: 2px;
 }
 
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+button.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 button.little {
   flex: none;
   min-height: 28px;

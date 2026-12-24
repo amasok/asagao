@@ -11,6 +11,9 @@ export const RETRY = 10_000; // while the panel says what to do for asagao to an
 export const REREAD = 60_000; // after that long the page is read again: a poll does not tell of pull requests
 export const SLOW = 300; // what is shown stays that long while another page is read
 
+export const PULL_TIMEOUT = 80_000; // longer than the host takes to get a task: 60 and 10 seconds, and some
+export const PULL_SLOW = 3000; // after that long, a window may wait for the user
+
 // After these, asagao is started anew once before anything is said of it: an asagao that ran
 // on over an upgrade answers so, and the one installed now may do.
 const START_ANEW = ["unreachable", "timeout", "new_store", "old_store"];
@@ -21,7 +24,7 @@ export function start(document, chrome) {
   const lang = language(chrome.i18n.getUILanguage());
   const t = (key, ...args) => chrome.i18n.getMessage(key, args.map(String));
   const [hideButton, status, notice, main, foot] = ["hide", "status", "notice", "main", "foot"].map((id) => document.getElementById(id));
-  const views = makeViews(document, { t, lang, act: { again, reload: () => chrome.runtime.reload(), show, back: again, copy, openTask } });
+  const views = makeViews(document, { t, lang, act: { again, reload: () => chrome.runtime.reload(), show, back: again, copy, openTask, pull } });
 
   document.documentElement.lang = lang;
   hideButton.append(views.icon("hide"), t("hide"));
@@ -128,12 +131,17 @@ export function start(document, chrome) {
   let drawn = ""; // what main shows, as a string to compare
   let drawnOf; // the gid of the task or project it shows
 
+  let pulling = null; // the task being got from Asana: { gid, conn, timer, slow }
+  let pullFailed = null; // the last one that could not be: { gid, error }
+
   // stop forgets everything, and ends asagao.
   function stop() {
     epoch = (epoch ?? 0) + 1;
     loads++;
     looks++;
     drop(conn);
+    endPull(pulling);
+    pulling = pullFailed = null;
     clearTimeout(timer);
     clearTimeout(slow);
     ticking = connecting = oldWorker = false;
@@ -332,6 +340,58 @@ export function start(document, chrome) {
     tick();
   }
 
+  // ---- Getting a task from Asana
+
+  // pull gets task gid into asagao (pull_task). Only the user's press of its button calls it:
+  // nothing here does by itself, not even after a failure (design-pull.md 10.1). It has an
+  // asagao of its own, which ends with it: when the panel is hidden, the getting stops.
+  async function pull(gid, event) {
+    if (event?.isTrusted !== true || hidden !== false || pulling) return;
+    const mine = { gid, slow: false };
+    pulling = mine;
+    pullFailed = null;
+    let error = null;
+    try {
+      mine.timer = setTimeout(() => {
+        mine.slow = true;
+        draw();
+      }, PULL_SLOW);
+      mine.conn = connect(chrome, { lang, timeout: PULL_TIMEOUT });
+      draw();
+      await mine.conn.send("pull_task", { gid });
+    } catch (e) {
+      error = { code: e.code ?? "internal", supported: e.supported, known: PROTOCOL };
+    }
+    endPull(mine);
+    if (pulling !== mine) return; // hidden meanwhile
+    if (!error) {
+      stale = true;
+      if (!trouble && answer?.task?.gid === gid) {
+        const run = epoch;
+        try {
+          await load();
+        } catch (e) {
+          if (run === epoch) failed(e);
+        }
+        if (pulling !== mine) return;
+      }
+    }
+    pulling = null;
+    if (error) pullFailed = { gid, error };
+    draw();
+  }
+
+  function endPull(p) {
+    clearTimeout(p?.timer);
+    p?.conn?.close();
+  }
+
+  // pullOf is how getting task gid goes, for the views.
+  function pullOf(gid) {
+    if (pulling) return pulling.gid === gid ? { busy: "here", slow: pulling.slow } : { busy: "elsewhere" };
+    return pullFailed?.gid === gid ? { error: pullFailed.error } : {};
+  }
+
   chrome.tabs.onActivated.addListener(seen);
   chrome.tabs.onUpdated.addListener((_id, change) => {
     if (change.url !== undefined || change.status !== undefined) seen();
@@ -357,11 +417,12 @@ export function start(document, chrome) {
       synced: !hello || Boolean(hello.last_sync),
       page: answer,
     });
-    const now = JSON.stringify([state, answer, unsaved, showFailed]);
+    const pull = !hidden && answer?.task ? pullOf(answer.task.gid) : {};
+    const now = JSON.stringify([state, answer, unsaved, showFailed, pull]);
     if (now !== drawn) {
       const gid = answer?.[answer.kind]?.gid;
       const top = gid === drawnOf ? main.scrollTop : 0; // (the same page, read again, stays in its place)
-      main.replaceChildren(...views.view(state, { page: answer, unsaved, showFailed }));
+      main.replaceChildren(...views.view(state, { page: answer, unsaved, showFailed, pull }));
       main.scrollTop = top;
       drawn = now;
       drawnOf = gid;

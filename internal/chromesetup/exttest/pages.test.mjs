@@ -44,6 +44,7 @@ test("both languages have every text the files name, with the same placeholders"
     ...["lib.js", "views.js", "panel.js", "pages.js"].flatMap((f) => [
       ...file(f).matchAll(/\b(?:message|title|text|more|label|done): "(\w+)"/g),
       ...file(f).matchAll(/\bt\("(\w+)"/g),
+      ...file(f).matchAll(/"(fetching|fetchTask)"/g),
       ...file(f).matchAll(/getMessage\("(\w+)"/g),
       ...file(f).matchAll(/"(copied|copyFailed|nothingProject|nothingTask)"/g),
     ]),

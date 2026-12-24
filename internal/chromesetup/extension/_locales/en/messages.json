@@ -37,7 +37,7 @@
     "message": "asagao has not synced yet. Start asagao in a terminal and log in to Asana."
   },
   "oldStore": {
-    "message": "The local data is of an earlier version. Start asagao in a terminal once."
+    "message": "asagao's data is of an earlier version. Start asagao in a terminal once."
   },
   "badConfig": {
     "message": "asagao's settings file has a mistake. asagao chrome status says where."
@@ -203,7 +203,7 @@
     "message": "Open this task in Asana"
   },
   "notKept": {
-    "message": "What Asana has of it is not on this computer"
+    "message": "What Asana has of it is not synced yet"
   },
   "lastSync": {
     "message": "Last sync:"
@@ -248,7 +248,7 @@
     "message": "Read how to get started"
   },
   "oldStoreTitle": {
-    "message": "The local data is of an earlier version"
+    "message": "asagao's data is of an earlier version"
   },
   "oldStoreText": {
     "message": "Start asagao in a terminal once."
@@ -275,16 +275,58 @@
     "message": "Open a task or a project in Asana"
   },
   "absentTaskTitle": {
-    "message": "This task is not on this computer yet"
+    "message": "This task is not synced yet"
   },
   "absentTaskText": {
-    "message": "Get it in a terminal to put local things on it."
+    "message": "Get just this one from Asana to put local things on it."
+  },
+  "fetchTask": {
+    "message": "Get this task"
+  },
+  "fetching": {
+    "message": "Getting it…"
+  },
+  "fetchSlow": {
+    "message": "See whether a window asks to allow the use of a key"
+  },
+  "fetchReadOnly": {
+    "message": "This only reads from Asana, and writes nothing there"
+  },
+  "fetchOr": {
+    "message": "Or:"
+  },
+  "fetchFailed": {
+    "message": "Could not get it"
+  },
+  "fetchOffline": {
+    "message": "Asana cannot be reached"
+  },
+  "fetchLogin": {
+    "message": "asagao needs you to log in"
+  },
+  "fetchLoginMore": {
+    "message": "If you use ASANA_TOKEN, the command below gets it"
+  },
+  "fetchUnreadable": {
+    "message": "The login could not be read from Chrome"
+  },
+  "fetchWindow": {
+    "message": "If a window asks for a password, close it"
+  },
+  "fetchNoAccess": {
+    "message": "It does not exist, or asagao's login cannot see it"
+  },
+  "fetchTimeout": {
+    "message": "It took too long"
+  },
+  "fetchPendingDelete": {
+    "message": "It is not got: its deletion is about to be sent"
   },
   "absentProjectTitle": {
-    "message": "This project is not on this computer yet"
+    "message": "This project is not synced yet"
   },
   "absentProjectText": {
-    "message": "Open it in the TUI to bring it here."
+    "message": "Open it in the TUI to sync it."
   },
   "nothingTitle": {
     "message": "Nothing local yet"
