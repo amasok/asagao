@@ -75,6 +75,7 @@ export function fakeChrome({ ui = "ja", messages = {}, native, host } = {}) {
     reloads: 0,
     tab: { id: 7, url: "https://app.asana.com/0/0/1200000000000001/f" },
     moved: [],
+    opened: [],
     i18n: {
       getUILanguage: () => ui,
       getMessage: (name, args = []) => [messages[name] ?? name, ...args].join(" ").trim(),
@@ -84,6 +85,11 @@ export function fakeChrome({ ui = "ja", messages = {}, native, host } = {}) {
       onUpdated: event(),
       query: async () => [{ ...chrome.tab }],
       update: async (id, change) => chrome.moved.push([id, change]),
+      // the new tab is in front, and has no address yet
+      create: async ({ url }) => {
+        chrome.opened.push(url);
+        chrome.tab = { id: chrome.tab.id + 1, url: "", pendingUrl: url };
+      },
     },
     windows: { onFocusChanged: event() },
     storage: { local: fakeStorage("local", []), session: fakeStorage("session", []), onChanged: event() },

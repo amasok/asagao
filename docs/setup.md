@@ -317,6 +317,8 @@ Linux（logrotate）: `create` で持ち主と権限を書きます。`copytrunc
 | 初期化の前の未送信の変更 | `~/.local/share/asagao/backups/reset-<日時>-….json`（初期化のたびに 1 つ） |
 | 書き込みの記録 | `[audit] file` に書いた場所（[書き込みを記録する](#書き込みを記録する任意)。例 `~/.local/state/asagao/audit.jsonl`、権限 600、追記） |
 | 移行の前のキャッシュ | `~/.local/share/asagao/backups/store-v<版>-<UTC の日時>.db`（権限 600、新しい 3 つを残す）。下の「更新したあと前の版に戻す」で使う |
+| Chrome の拡張 | `~/.local/share/asagao/chrome/`（権限 700）。`asagao chrome install` が書く拡張のファイル（`extension/`）と、Chrome が起動するスクリプト（`host`）。`asagao chrome uninstall` で消える（[Chrome の拡張](chrome.md)） |
+| Chrome から asagao を呼ぶ設定 | Chrome の設定のフォルダの `NativeMessagingHosts/io.github.amasok.asagao.json`（権限 600）。macOS は `~/Library/Application Support/Google/Chrome/`、Linux は `~/.config/google-chrome/` の下 |
 
 ## 更新したあと前の版に戻す
 

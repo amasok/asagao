@@ -138,7 +138,7 @@ func writeSetting(file string, s setting) error {
 	}
 	if fi, err := os.Stat(dir); err != nil {
 		return err
-	} else if fi.Mode().Perm()&0o002 != 0 {
+	} else if fi.Mode().Perm()&0o022 != 0 {
 		return i18n.Errorf(tOpenDir, dir)
 	}
 	return privfile.WriteFile(file, out.Bytes())
@@ -245,11 +245,16 @@ type Removed struct {
 	Others []Browser
 	// Left is the folder left as it has files asagao did not write ("": none).
 	Left string
+	// Elsewhere is another folder than the one given, which b's setting named and no
+	// browser's does now ("": none): it was left as it is. It is what the setting said, and
+	// may have any character but a newline.
+	Elsewhere string
 }
 
 // Uninstall undoes Install: it removes b's setting and, when no other browser's names the
 // script in dir, what Install wrote in dir. What is not there is no error, and what asagao
-// did not write stays.
+// did not write stays. Another folder the setting names (one of another XDG_DATA_HOME) is
+// told, and not touched.
 func Uninstall(b Browser, dir string) (Removed, error) {
 	var r Removed
 	file, err := HostFile(b)
@@ -263,10 +268,12 @@ func Uninstall(b Browser, dir string) (Removed, error) {
 	case !fi.Mode().IsRegular():
 		return r, i18n.Errorf(tNotFile, file)
 	default:
+		s, _ := readSetting(file)
 		if err := os.Remove(file); err != nil {
 			return r, err
 		}
 		r.Setting = true
+		r.Elsewhere = elsewhere(s.Path, dir)
 	}
 	for _, other := range Browsers {
 		if other != b && uses(other, dir) {
@@ -278,6 +285,27 @@ func Uninstall(b Browser, dir string) (Removed, error) {
 	}
 	r.Left, err = removeFiles(dir)
 	return r, err
+}
+
+// elsewhere is the folder of script, the path of a setting that was removed, when it is
+// there, is a data folder's (asagao/chrome) but not dir, and no browser's setting names it.
+func elsewhere(script, dir string) string {
+	d := filepath.Dir(script)
+	if !filepath.IsAbs(script) || !plainPath(script) || filepath.Base(script) != scriptName || d == filepath.Clean(dir) {
+		return ""
+	}
+	if filepath.Base(d) != "chrome" || filepath.Base(filepath.Dir(d)) != "asagao" {
+		return ""
+	}
+	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
+		return ""
+	}
+	for _, b := range Browsers {
+		if uses(b, d) {
+			return ""
+		}
+	}
+	return d
 }
 
 // uses reports whether b's setting names the script in dir, or cannot be read.

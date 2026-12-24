@@ -90,7 +90,7 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 
 - 対応は macOS と Linux で、公式の文書に場所が書いてある上の 3 つだけ。`chrome-for-testing` は、ふだんの Chrome を触らずに確かめるため。Windows は asagao を配布していないので、断る文を出す。Beta・Canary・Edge・Brave は場所を確かめていないので扱わない。
 - 書く順は 拡張 → スクリプト → 設定。設定が最後なので、初めてのときに途中で失敗しても Chrome は呼べない。どれも隣に書いてから名前を替える。何度動かしても同じ結果になる。
-- `<データ>/chrome` は `webctl.PrivateSubdir` で作り、確かめる (他人が書けるフォルダ・他人のリンクを断る)。`cli` が確かめたフォルダを `chromesetup` に渡す。スクリプトをほかの利用者に差し替えられると、Chrome から何でも動かされるため。設定ファイルは、そこがリンクか、フォルダにだれでも書けるなら断る。
+- `<データ>/chrome` は `webctl.PrivateSubdir` で作り、確かめる (他人が書けるフォルダ・他人のリンクを断る)。`cli` が確かめたフォルダを `chromesetup` に渡す。スクリプトをほかの利用者に差し替えられると、Chrome から何でも動かされるため。設定ファイルは、そこがリンクか、フォルダにほかの人 (グループも) が書けるなら断る。
 - `allowed_origins` は `chrome-extension://<ID>/` の 1 つだけ (ワイルドカードは書けない)。
 
 ### 2.3 brew で更新したあとも動くパス
@@ -104,7 +104,7 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 
 ### 2.4 `uninstall` と `status`
 
-- `uninstall [--browser …]`: その設定ファイルを消す。ほかのブラウザの設定が残っていなければ、`<データ>/chrome/` の中の asagao が書いたものも消す。無くても失敗にしない。拡張そのものは Chrome で外すよう 1 行出す。同梱をやめたファイルは `embed.go` の `formerFiles` に並べ、`install` と `uninstall` が消す。
+- `uninstall [--browser …]`: その設定ファイルを消す。ほかのブラウザの設定が残っていなければ、`<データ>/chrome/` の中の asagao が書いたものも消す。無くても失敗にしない。設定が今と違うデータのフォルダを指していたら (`XDG_DATA_HOME` が違う)、消さずに場所を 1 行出す。拡張そのものは Chrome で外すよう 1 行出す。同梱をやめたファイルは `embed.go` の `formerFiles` に並べ、`install` と `uninstall` が消す。
 - `status` (`chrome host` と同じく `MigrateLegacyDirs`・`startAudit` を通さない): 設定・スクリプト・指す先の `asagao`・拡張のハッシュ・store を読むだけで開けるかを 1 行ずつ出す。直し方が分かるものは、そのコマンドを添える。会社の決まりで止められているかは分からないので、`chrome://policy` を見るよう書く。
 
 ## 3. やりとり

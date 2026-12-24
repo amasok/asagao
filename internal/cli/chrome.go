@@ -24,8 +24,8 @@ import (
 	"github.com/amasok/asagao/internal/xdg"
 )
 
-// asagao chrome (Issue #367, openspec/changes/chrome-extension-view): the Chrome extension
-// that shows what is on the desk beside Asana. `chrome host` is what Chrome starts; it
+// asagao chrome (Issue #367, openspec/changes/archive/2026-12-24-chrome-extension-view): the
+// Chrome extension that shows what is on the desk beside Asana. `chrome host` is what Chrome starts; it
 // answers on its standard output, where nothing but the messages may be written, and reads
 // the store only. install, uninstall and status are for what lets Chrome start it
 // (internal/chromesetup).
@@ -55,9 +55,9 @@ func browserFlag(cmd *cobra.Command) func() (chromesetup.Browser, error) {
 	return func() (chromesetup.Browser, error) { return chromesetup.ParseBrowser(*name) }
 }
 
-// chromeInstallLine is the command that installs for b.
-func chromeInstallLine(b chromesetup.Browser) string {
-	line := "asagao chrome install"
+// chromeLine is the command that does verb ("install", "uninstall") for b.
+func chromeLine(verb string, b chromesetup.Browser) string {
+	line := "asagao chrome " + verb
 	if b != chromesetup.Chrome {
 		line += " --browser " + string(b)
 	}
@@ -167,7 +167,9 @@ func (a *app) chromeUninstallCmd() *cobra.Command {
 				Removed bool                  `json:"removed"`
 				Others  []chromesetup.Browser `json:"others"`
 				Left    string                `json:"left,omitempty"`
-			}{b, r.Setting, append([]chromesetup.Browser{}, r.Others...), r.Left})
+				// Elsewhere is a folder of another XDG_DATA_HOME, left as it is.
+				Elsewhere string `json:"elsewhere,omitempty"`
+			}{b, r.Setting, append([]chromesetup.Browser{}, r.Others...), r.Left, termsafe.String(r.Elsewhere)})
 		}
 		out := cmd.OutOrStdout()
 		done := tChromeNotThere
@@ -184,6 +186,9 @@ func (a *app) chromeUninstallCmd() *cobra.Command {
 		}
 		if r.Left != "" {
 			fmt.Fprintln(out, tChromeLeft.F(a.lang, r.Left))
+		}
+		if r.Elsewhere != "" { // (what a file said)
+			fmt.Fprintln(out, tChromeElsewhere.F(a.lang, termsafe.String(r.Elsewhere), chromeLine("uninstall", b)))
 		}
 		fmt.Fprintln(out, tChromeRemoveSelf.In(a.lang))
 		return nil
@@ -260,7 +265,7 @@ func (a *app) chromeStoreState(ctx context.Context) chromesetup.State {
 // printChromeStatus prints a line for each thing looked at, with what puts it right.
 func (a *app) printChromeStatus(out io.Writer, s chromeStatus) {
 	l := a.lang
-	install := chromeInstallLine(s.Browser)
+	install := chromeLine("install", s.Browser)
 	line := func(t i18n.Text, args ...any) { fmt.Fprintln(out, t.F(l, args...)) }
 	fix := func(how string) { fmt.Fprintln(out, "  "+tChromeFix.F(l, how)) }
 	row := func(name i18n.Text, it chromesetup.Item, says map[chromesetup.State]i18n.Text) {

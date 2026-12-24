@@ -29,7 +29,7 @@ import (
 )
 
 // pull_task of asagao chrome host over a real store and a fake Asana (Issue #367,
-// openspec/changes/chrome-extension-view design-pull.md 10.7).
+// openspec/changes/archive/2026-12-24-chrome-extension-view design-pull.md 10.7).
 
 const pullGID = "1209000000000001"
 

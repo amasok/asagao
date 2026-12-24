@@ -1,4 +1,12 @@
-## ADDED Requirements
+# chrome-extension (Chrome の拡張)
+
+## Purpose
+
+Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待っているもの (返事待ち・答え・承認待ち) を見せる流れを決める (Issue #367)。拡張が同じ PC の asagao を呼ぶ受け口、呼べるようにする `asagao chrome install`・`uninstall`・`status`、「隠す」と件数を含む。
+見るだけで、ローカルのデータにも Asana にも書かない。例外は、利用者が押したときに Asana から 1 件取ってキャッシュに入れることだけ。返事を書く・承認する・送ることは扱わず、TUI と asagao web に案内する (write-approval・web-approval が持つ)。store を読むだけで開く決まりは store-lifecycle が持つ。
+主な実装は `internal/chromehost`・`internal/chromesetup` (拡張は `extension/`)・`internal/cli` (chrome*.go)。
+
+## Requirements
 
 ### Requirement: 受け口は決まった拡張の、決まった命令にだけ答える
 `asagao chrome host` は、第 1 引数が決まった拡張の origin とちょうど同じときだけ動き、`hello`・`poll`・`page`・`local`・`project`・`task`・`queue`・`answer` の 8 つの読む命令と、`pull_task` にだけ答える (MUST)。読む命令は、store を読むだけで開き、Asana・GitHub に問い合わせず、トークンを読まず、ほかのプログラムを起動しない。標準出力にはメッセージのほかを書かない。
@@ -93,7 +101,7 @@
 - **THEN** スクリプトはそのフォルダの store を読み、ほかの命令は動かない
 
 #### Scenario: 他人が書けるフォルダ
-- **WHEN** データのフォルダにほかの利用者が書ける状態で `install` する
+- **WHEN** データのフォルダか、ホストの設定のフォルダに、ほかの利用者 (グループも) が書ける状態で `install` する
 - **THEN** 断り、ホストの設定ファイルを書かない
 
 ### Requirement: 外すコマンドと、調べるコマンド
@@ -103,6 +111,10 @@
 #### Scenario: ほかのアプリの設定
 - **WHEN** 同じフォルダにほかのアプリのホストの設定がある状態で `uninstall` する
 - **THEN** asagao の設定だけが消える
+
+#### Scenario: データのフォルダが install のときと違う
+- **WHEN** `XDG_DATA_HOME` を設定して `install` し、設定せずに `uninstall` する
+- **THEN** ホストの設定は消え、前のフォルダには触らず、残った場所を 1 行出す
 
 ### Requirement: ローカルの中身はサイドパネルにだけ出す
 拡張は、Asana のページに何も書かず、content script を持たない (MUST)。ページから受け取るのは、開いているタブの URL だけ。権限は `nativeMessaging`・`sidePanel`・`alarms`・`storage` と `https://app.asana.com/*` だけで、名前や文を拡張の保存場所に残さず、どこにも送らない。
@@ -145,7 +157,7 @@
 - **THEN** ローカルのプロジェクトが出る
 
 ### Requirement: あなたの番を古い順に出し、承認は案内だけにする
-「あなたの番」は、返事待ち・TUI でもパネルでも見ていない頼みごとの終わり・承認待ち (保留と失敗を含む) を古い順に出し、合計をアイコンに出す (MUST)。返事待ちは TUI と同じ数え方で、承認は、書き終わっていて TUI で承認するか捨てるかを選べるものを数える。承認はできず、`asagao web open <id>` (無効なら `asagao open --approval <id>`) を写せる形で案内する。Asana のタブは、利用者が「開く」を押したときだけ移る。
+「あなたの番」は、返事待ち・TUI でもパネルでも見ていない頼みごとの終わり・承認待ち (保留と失敗を含む) を古い順に出し、合計をアイコンに出す (MUST)。返事待ちは TUI と同じ数え方で、承認は、書き終わっていて TUI で承認するか捨てるかを選べるものを数える。承認はできず、`asagao web open <id>` (無効なら `asagao open --approval <id>`) を写せる形で案内する。Asana のページは、利用者が「開く」を押したときだけ開く。見ているタブが Asana ならそのタブで、違えば新しいタブで開き、ほかのサイトのページを置き換えない。
 根拠: 実装で書く (design-panel.md 2.5・4 章)
 
 #### Scenario: 3 種類がある
@@ -155,6 +167,10 @@
 #### Scenario: 書いている途中の承認
 - **WHEN** エージェントの呼び出しが承認を積んでいる途中で件数を読み、呼び出しが終わったあとにもう一度読む
 - **THEN** 1 回目は数えず、2 回目は数え、開いている「あなたの番」にも出る
+
+#### Scenario: Asana でないページから開く
+- **WHEN** Asana でないサイトを見ているときに、Asana のタスクの返事待ちの「開く」を押す
+- **THEN** 新しいタブでそのタスクが開き、見ていたページは残り、パネルは「このページ」でそのタスクの中身を出す
 
 #### Scenario: パネルを閉じている
 - **WHEN** パネルを閉じている間に、エージェントが返事を求める会話を書く

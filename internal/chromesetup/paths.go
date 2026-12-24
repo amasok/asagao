@@ -1,6 +1,6 @@
 // Package chromesetup writes, removes and looks at what lets Chrome call asagao (Issue
-// #367, openspec/changes/chrome-extension-view design.md 2 章): the extension's files (in
-// the binary, extension/), the script Chrome starts, and the setting that names the script
+// #367, openspec/changes/archive/2026-12-24-chrome-extension-view design.md 2 章): the
+// extension's files (in the binary, extension/), the script Chrome starts, and the setting that names the script
 // to Chrome (a native messaging host's manifest).
 package chromesetup
 
@@ -33,7 +33,8 @@ var Browsers = []Browser{Chrome, Chromium, ChromeForTesting}
 // hostDirs are the folders of the settings: on macOS in ~/Library/Application Support, on
 // Linux in ~/.config. Each is in the browser's folder of profiles. (Chrome's documentation
 // has "ChromeForTesting" for macOS; version 159 reads "Chrome for Testing", its folder of
-// profiles, and not that: openspec/changes/chrome-extension-view/design-check.md.)
+// profiles, and not that:
+// openspec/changes/archive/2026-12-24-chrome-extension-view/design-check.md.)
 var hostDirs = map[string]map[Browser]string{
 	"darwin": {
 		Chrome:           "Library/Application Support/Google/Chrome/NativeMessagingHosts",

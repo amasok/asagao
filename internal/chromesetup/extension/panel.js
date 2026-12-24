@@ -716,14 +716,15 @@ export function start(document, chrome) {
   }
 
   // openReply shows the task whose conversation awaits a reply: a local one here, one of Asana
-  // in the page in front.
+  // on its page.
   function openReply(gid) {
     if (isLocal(gid)) openLocal(gid);
     else moveTo(gid);
   }
 
-  // moveTo moves the page in front to Asana's task gid, whatever page it is, and shows what
-  // is here about it. Only a press of the user calls it.
+  // moveTo shows Asana's task gid and what is here about it: in the tab in front when that is
+  // one of Asana, else in a new one, so that no page of another site is lost. Only a press of
+  // the user calls it.
   async function moveTo(gid) {
     const url = taskURL(gid);
     if (!url || hidden !== false) return;
@@ -732,10 +733,12 @@ export function start(document, chrome) {
     try {
       const [front] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!front || run !== epoch || hidden !== false) return;
+      const page = pageURL(front.pendingUrl || front.url);
+      if (!page) await chrome.tabs.create({ url });
       // (loading the page anew could lose what the user was writing in it)
-      if (!showsTask(pageURL(front.pendingUrl || front.url), gid)) await chrome.tabs.update(front.id, { url });
+      else if (!showsTask(page, gid)) await chrome.tabs.update(front.id, { url });
     } catch {
-      return; // (the page cannot be moved: the list stays)
+      return; // (the page cannot be shown: the list stays)
     }
     if (run !== epoch || hidden !== false || here().key !== from) return; // (gone elsewhere meanwhile)
     await look();

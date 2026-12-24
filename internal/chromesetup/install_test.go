@@ -28,7 +28,7 @@ func setup(t *testing.T) (dir, asagao string) {
 	for _, k := range scriptEnv {
 		t.Setenv(k, "")
 	}
-	dir = filepath.Join(home, "data", "chrome")
+	dir = filepath.Join(home, "data", "asagao", "chrome")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -296,6 +296,54 @@ func TestInstallRefusesPlaces(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(kept); string(b) != "kept" {
 		t.Errorf("written through the setting: %s", b)
+	}
+}
+
+// The settings' folder: refused when its group or anyone may write in it, and not as macOS
+// (0700) and Linux (0755) make it.
+func TestInstallSettingsFolderMode(t *testing.T) {
+	for mode, ok := range map[os.FileMode]bool{0o700: true, 0o755: true, 0o775: false, 0o720: false, 0o702: false} {
+		dir, asagao := setup(t)
+		file := hostFileOf(t, Chrome)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Dir(file), mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := Install(Chrome, dir, asagao, origin); (err == nil) != ok || there(file) != ok {
+			t.Errorf("%o: %v, written %v", mode, err, there(file))
+		}
+	}
+}
+
+// A folder of another XDG_DATA_HOME is told and left, unless a browser still uses it.
+func TestUninstallElsewhere(t *testing.T) {
+	dir, asagao := setup(t)
+	for _, b := range []Browser{Chrome, Chromium} {
+		if err := Install(b, dir, asagao, origin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := filepath.Join(t.TempDir(), "chrome")
+	before := tree(t, dir)
+	if r, err := Uninstall(Chrome, now); err != nil || !r.Setting || r.Elsewhere != "" {
+		t.Errorf("Chromium still uses it: %+v %v", r, err)
+	}
+	if r, err := Uninstall(Chromium, now); err != nil || !r.Setting || r.Elsewhere != dir {
+		t.Errorf("%+v %v", r, err)
+	}
+	if !reflect.DeepEqual(tree(t, dir), before) {
+		t.Error("it was touched")
+	}
+	// what a setting says that names no folder of asagao's
+	for _, path := range []string{"", "host", "/none/at/all/host", asagao, filepath.Join(t.TempDir(), "host"), filepath.Join(dir, "x\n", "host"), dir + "/../chrome/other"} {
+		if err := writeSetting(hostFileOf(t, Chrome), setting{Path: path}); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := Uninstall(Chrome, now); err != nil || !r.Setting || r.Elsewhere != "" {
+			t.Errorf("%q: %+v %v", path, r, err)
+		}
 	}
 }
 

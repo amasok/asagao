@@ -66,6 +66,16 @@ Asana のタスクの PR 欄（カスタムフィールド）の URL と、asaga
 
 「`[agent]` がありません」と出るときは、設定ファイルに `[agent]` の `command` か `exchange_dir` を書きます（[設定](agents.md#設定)）。時間切れ・止め方は [止め方](agents.md#止め方) にあります。設定は起動のときに読むので、変えたら asagao を起動し直してください。
 
+## Chrome の拡張
+
+### パネルが asagao につながらない・拡張を入れられない
+
+`asagao chrome status` で、どこが違うかと直し方を見ます。更新のあとは `asagao chrome install` をもう一度動かし、パネルの「読み込み直す」を押します。会社の Chrome では、ポリシーで止められていることがあります。`chrome://policy` で見る項目は [会社の Chrome で使えないとき](chrome.md#会社の-chrome-で使えないとき) にあります。
+
+### 「このタスクを取る」で取れない
+
+シェルの `ASANA_TOKEN`・`HTTPS_PROXY` は、ふつう Chrome から動く asagao には届きません。パネルに出る `asagao task show <gid>` をターミナルで動かしてください（[まだ同期していないタスクを取る](chrome.md#まだ同期していないタスクを取る)）。
+
 ## 書き込みの記録
 
 ### 書き込みの記録が書けないと出る

@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// The Chrome extension's host only reads (Issue #367, openspec/changes/chrome-extension-view
-// design.md 7.2, ADR 0013). What internal/chromehost may use is listed, not what it may not,
+// The Chrome extension's host only reads (Issue #367,
+// openspec/changes/archive/2026-12-24-chrome-extension-view design.md 7.2, ADR 0013). What internal/chromehost may use is listed, not what it may not,
 // so that a new way to write, to reach the network or to start a program (os, crypto/tls,
 // app.Approvals, …) does not go by unseen: a stage that needs more adds it here, and says why
 // when it is more than a type or a function without effects.

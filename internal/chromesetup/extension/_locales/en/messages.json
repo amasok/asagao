@@ -364,7 +364,7 @@
     "message": "Your turn"
   },
   "yourTurnText": {
-    "message": "Oldest first. Opening one moves the Asana page too"
+    "message": "Oldest first. \"Open\" shows its Asana page too"
   },
   "nothingAwaits": {
     "message": "Nothing awaits you"
