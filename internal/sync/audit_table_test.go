@@ -112,6 +112,10 @@ func (f *tableStore) MarkOpFailed(ctx context.Context, _ int64, _ error) error {
 	f.inner(ctx)
 	return nil
 }
+func (f *tableStore) MarkOpFailedVerify(ctx context.Context, _ int64, _ error) error {
+	f.inner(ctx)
+	return nil
+}
 func (f *tableStore) DiscardGoneOp(ctx context.Context, _ int64, _ string, _ time.Time) ([]readmodel.Discard, error) {
 	f.inner(ctx)
 	return []readmodel.Discard{{ID: 1}}, nil
@@ -267,7 +271,7 @@ func TestAuditWrapperTable(t *testing.T) {
 			if kind == "" {
 				kind = outbox.KindUpdateTask
 			}
-			f.ops[1] = &outbox.Op{ID: 1, Kind: kind, TaskGID: local, Verify: c.verify, Attempts: 2}
+			f.ops[1] = &outbox.Op{ID: 1, Kind: kind, TaskGID: local, State: outbox.StateSending, Verify: c.verify, Attempts: 2}
 			f.handled = c.handled
 			w := withAudit(f)
 			if err := c.call(w); err != nil {
@@ -315,6 +319,33 @@ func TestAuditWrapperTable(t *testing.T) {
 				t.Fatalf("mark = %+v (%v), want %+v", f.drop, f.dropOK, *c.drop)
 			}
 		})
+	}
+}
+
+// A failure or a conflict of an entry the store does not move is not recorded: one that is
+// sent already stays sent (Issue #387). One whose approval was stopped does move.
+func TestAuditWrapperLineOnlyWhenMoved(t *testing.T) {
+	ctx := audit.Internal(context.Background())
+	marks := map[string]func(w PushStore) error{
+		"conflict":      func(w PushStore) error { return w.MarkOpConflict(ctx, 1, nil) },
+		"failed":        func(w PushStore) error { return w.MarkOpFailed(ctx, 1, errors.New("boom")) },
+		"failed verify": func(w PushStore) error { return w.MarkOpFailedVerify(ctx, 1, errors.New("boom")) },
+	}
+	for name, mark := range marks {
+		for _, state := range outbox.States {
+			want := 1
+			if state == outbox.StateSent || (name == "conflict" && state == outbox.StateFailed) {
+				want = 0
+			}
+			f := newTableStore(t)
+			f.ops[1] = &outbox.Op{ID: 1, Kind: outbox.KindUpdateTask, TaskGID: "t1", State: state}
+			if err := mark(withAudit(f)); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(f.lines()); got != want || !f.ran {
+				t.Errorf("%s of an entry %s: %d lines, want %d (the store asked: %v)", name, state, got, want, f.ran)
+			}
+		}
 	}
 }
 
