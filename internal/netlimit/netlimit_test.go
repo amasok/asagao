@@ -5,11 +5,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -188,7 +192,140 @@ func (hang) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, r.Context().Err()
 }
 
-// The connection given up on is not used for the next request (HTTP/2 would keep it).
+// mutable is a connection that can go silent: it stays open, and what is written is lost,
+// or waits (stuck).
+type mutable struct {
+	net.Conn
+	mute   *mute
+	once   sync.Once
+	closed chan struct{}
+}
+
+type mute struct {
+	on    atomic.Bool
+	stuck bool
+}
+
+func (c *mutable) Write(p []byte) (int, error) {
+	if !c.mute.on.Load() {
+		return c.Conn.Write(p)
+	}
+	if c.mute.stuck {
+		<-c.closed
+		return 0, net.ErrClosed
+	}
+	return len(p), nil
+}
+
+func (c *mutable) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+// After a request is given up on, the next one goes over a new connection, though the
+// silent one is shared (HTTP/2) and was still in use: for a write, a read, several at the
+// same time, and a client made anew.
+func TestNextRequestLeavesSilentConnection(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.WriteString(w, r.Proto)
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+
+	for _, tc := range []struct {
+		name string
+		body []byte
+		n    int
+		// stuck: the connection takes nothing more (else what is written is lost).
+		stuck bool
+		anew  bool
+	}{
+		{name: "read", n: 1},
+		{name: "write", body: []byte("a"), n: 1},
+		{name: "stuck write", body: []byte("a"), n: 1, stuck: true},
+		{name: "several", n: 4},
+		{name: "several stuck", n: 4, stuck: true},
+		{name: "default, client made anew", n: 1, anew: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			quiet := &mute{stuck: tc.stuck} // of the connections made from now on
+			var conns []net.Conn
+			defer func() {
+				mu.Lock()
+				defer mu.Unlock()
+				for _, c := range conns {
+					c.Close()
+				}
+			}()
+			base := srv.Client().Transport.(*http.Transport).Clone()
+			base.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				m := &mutable{Conn: c, mute: quiet, closed: make(chan struct{})}
+				conns = append(conns, m)
+				return m, nil
+			}
+			tr := &Transport{Base: base}
+			if tc.anew {
+				old := http.DefaultTransport
+				http.DefaultTransport = base
+				defer func() { http.DefaultTransport = old }()
+				tr = &Transport{}
+			}
+			defer func() { tr.CloseIdleConnections() }()
+			send := func(limit time.Duration) error {
+				resp, err := (&http.Client{Transport: &limited{tr, limit}}).Post(srv.URL, "text/plain", bytes.NewReader(tc.body))
+				if err != nil {
+					return err
+				}
+				defer resp.Body.Close()
+				if b, err := io.ReadAll(resp.Body); err != nil || string(b) != "HTTP/2.0" {
+					return fmt.Errorf("answer %q, %v", b, err)
+				}
+				return nil
+			}
+			if err := send(Stall); err != nil {
+				t.Fatal(err)
+			}
+			quiet.on.Store(true)
+			errs := make(chan error, tc.n)
+			for range tc.n {
+				go func() { errs <- send(20 * time.Millisecond) }()
+			}
+			for range tc.n {
+				wantStall(t, <-errs)
+			}
+			if tc.anew {
+				tr = &Transport{}
+			}
+			mu.Lock()
+			quiet = &mute{}
+			mu.Unlock()
+			if err := send(5 * time.Second); err != nil {
+				t.Fatalf("the next request: %v", err)
+			}
+		})
+	}
+}
+
+// limited sends through t with a limit of its own, sharing t's connections.
+type limited struct {
+	t     *Transport
+	limit time.Duration
+}
+
+func (l *limited) RoundTrip(r *http.Request) (*http.Response, error) {
+	return l.t.roundTrip(r, l.limit)
+}
+
+// A base that is not an *http.Transport is told to close what it can.
 func TestStallDropsConnection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := &pooled{RoundTripper: hang{}}

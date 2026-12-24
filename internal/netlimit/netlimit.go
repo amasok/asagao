@@ -32,6 +32,43 @@ type Transport struct {
 	Base http.RoundTripper
 	// Limit replaces Stall (0: Stall); tests make it short.
 	Limit time.Duration
+
+	own route
+}
+
+// route is where the requests to a base go: the base itself, until one of them was given
+// up on. An HTTP/2 connection is shared and stays open, and the next request would go into
+// the same silence, so from then on they go to a copy of the base, with connections of its
+// own. (Closing the idle ones is not enough: the connection still holds the request being
+// canceled, or others.)
+type route struct {
+	mu   sync.Mutex
+	base *http.Transport
+	now  *http.Transport
+}
+
+// shared is the route of http.DefaultTransport, which all the clients made without a Base
+// use: a client made anew does not go back to the silent connection.
+var shared route
+
+func (r *route) to(base *http.Transport) *http.Transport {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.base != base {
+		r.base, r.now = base, base
+	}
+	return r.now
+}
+
+// leave makes the next requests go elsewhere than used, unless they do already. Those
+// going on with used end there.
+func (r *route) leave(used *http.Transport) {
+	r.mu.Lock()
+	if r.now == used {
+		r.now = used.Clone()
+	}
+	r.mu.Unlock()
+	used.CloseIdleConnections()
 }
 
 // Client is a copy of hc (nil: a client of its own) that sends through a Transport.
@@ -54,11 +91,23 @@ func (e *StallError) Error() string {
 func (e *StallError) Timeout() bool   { return true }
 func (e *StallError) Temporary() bool { return true }
 
-func (t *Transport) base() http.RoundTripper {
-	if t.Base != nil {
-		return t.Base
+// base is what sends the next request, and leave what to call when that one was given up on.
+func (t *Transport) base() (rt http.RoundTripper, leave func()) {
+	base, r := t.Base, &t.own
+	if base == nil {
+		base, r = http.DefaultTransport, &shared
 	}
-	return http.DefaultTransport
+	if ht, ok := base.(*http.Transport); ok {
+		used := r.to(ht)
+		return used, func() { r.leave(used) }
+	}
+	return base, func() { closeIdle(base) }
+}
+
+func closeIdle(rt http.RoundTripper) {
+	if c, ok := rt.(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
 }
 
 func (t *Transport) limit() time.Duration {
@@ -70,16 +119,19 @@ func (t *Transport) limit() time.Duration {
 
 // CloseIdleConnections closes Base's (http.Client.CloseIdleConnections looks for it).
 func (t *Transport) CloseIdleConnections() {
-	if c, ok := t.base().(interface{ CloseIdleConnections() }); ok {
-		c.CloseIdleConnections()
-	}
+	rt, _ := t.base()
+	closeIdle(rt)
 }
 
 // RoundTrip sends req with Base, and gives up on it when it stops making progress. The
 // limit on the answer's body holds while the body is being read.
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.roundTrip(req, t.limit())
+}
+
+func (t *Transport) roundTrip(req *http.Request, limit time.Duration) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
-	w := newWatch(t.limit(), cancel)
+	w := newWatch(limit, cancel)
 	r := req.WithContext(ctx)
 	if req.Body != nil && req.Body != http.NoBody {
 		r.Body = &sending{ReadCloser: req.Body, w: w}
@@ -93,25 +145,22 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 		}
 	}
-	resp, err := t.base().RoundTrip(r)
+	base, leave := t.base()
+	resp, err := base.RoundTrip(r)
 	if stalled := w.stop(); stalled != nil {
 		if resp != nil && resp.Body != nil {
 			resp.Body.Close()
 		}
-		t.dropConnection()
+		leave()
 		return nil, stalled
 	}
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	resp.Body = &receiving{ReadCloser: resp.Body, t: t, cancel: cancel}
+	resp.Body = &receiving{ReadCloser: resp.Body, limit: limit, leave: leave, cancel: cancel}
 	return resp, nil
 }
-
-// dropConnection leaves the connection of a request given up on: with HTTP/2 it is shared
-// and stays open, and the next request would go into the same silence.
-func (t *Transport) dropConnection() { t.CloseIdleConnections() }
 
 // watch cancels a request that makes no progress until its answer begins.
 type watch struct {
@@ -188,7 +237,8 @@ func (b *sending) Read(p []byte) (int, error) {
 // receiving is an answer's body: a read of it that waits longer than the limit fails.
 type receiving struct {
 	io.ReadCloser
-	t      *Transport
+	limit  time.Duration
+	leave  func()
 	cancel context.CancelFunc
 
 	mu      sync.Mutex
@@ -196,8 +246,7 @@ type receiving struct {
 }
 
 func (b *receiving) Read(p []byte) (int, error) {
-	limit := b.t.limit()
-	timer := time.AfterFunc(limit, func() {
+	timer := time.AfterFunc(b.limit, func() {
 		b.mu.Lock()
 		b.stalled = true
 		b.mu.Unlock()
@@ -211,8 +260,8 @@ func (b *receiving) Read(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.stalled {
-		b.t.dropConnection()
-		return n, &StallError{Limit: limit}
+		b.leave()
+		return n, &StallError{Limit: b.limit}
 	}
 	return n, err
 }
