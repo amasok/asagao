@@ -20,8 +20,24 @@
 - **WHEN** エージェントが生きたまま `parent_gone` を受け取り、返った `cursor` と `watcher` で、`--parent` を付けずに待ち直す
 - **THEN** 同じ見張りとして戻り、その間の動きと、残っている頼みごとが返る
 
+### Requirement: 待たせたエージェントを自分で見つける
+`asagao agent wait --parent auto` は、待つ前に 1 回だけ、自分の親から上へたどり、シェルを飛ばして最初に見つかったプロセスを、待たせたエージェントとして見なければならない (MUST)。たどる途中で親が終わった・替わった、親が 0 か 1 かシステムの起動役である、読めない、16 段で見つからない、のどれかなら、推し量ったプロセスを見てはならず (MUST NOT)、そのことを標準エラーに 1 行出して、`--parent` を付けないのと同じに待つ。プロセスの名前は、シェルかどうかを比べることだけに使い、出力に含めない。外のコマンドは動かさない。
+根拠: Issue #372 (agent-wait-parent design.md 9 章)
+
+#### Scenario: シェルを重ねて動かす
+- **WHEN** エージェントがログインシェルから、もう 1 つ `sh -c` を挟んで `asagao agent wait --json --parent auto` を動かし、待っている間に落ちる
+- **THEN** 2 つのシェルでなくエージェントを見ているので、数秒で `parent_gone` を返して終わる
+
+#### Scenario: シェルが先に終わっている
+- **WHEN** 起動したシェルがもう終わり、親が 1 になった `asagao agent wait --parent auto` が始まる
+- **THEN** エージェントを見つけられないことが標準エラーに出て、待ちは続く
+
+#### Scenario: 許可の決まりのあるエージェント
+- **WHEN** Claude Code の Manual モードで `Bash(asagao agent wait *)` を許可し、`asagao agent wait --json --parent auto` を動かす
+- **THEN** 変数が入っていないので、許可を求められずに待ちが始まり、Claude Code が落ちると終わる
+
 ### Requirement: 見る相手の pid を待つ前に確かめる
-`--parent` は、10 進の数でない値・負の数・自分自身・動いていないプロセスを、待つ前にエラーで断らなければならない (MUST)。0 と 1、終わったかどうかをこの環境で読めない相手は、そのことを標準エラーに 1 行出して、`--parent` を付けないのと同じに待つ。別の利用者のプロセスも受ける。相手にシグナルを送らず、相手の名前や引数を出力に含めない。
+`--parent` は、`auto` でも 10 進の数でもない値・負の数・自分自身・動いていないプロセスを、待つ前にエラーで断らなければならない (MUST)。0 と 1、終わったかどうかをこの環境で読めない相手は、そのことを標準エラーに 1 行出して、`--parent` を付けないのと同じに待つ。別の利用者のプロセスも受ける。相手にシグナルを送らず (`auto` でも同じ)、相手の名前や引数を出力に含めない。
 根拠: Issue #372 (agent-wait-parent design.md 2・7 章)
 
 #### Scenario: もういない pid
@@ -33,7 +49,7 @@
 - **THEN** 見張れないことが標準エラーに出て、待ちは続く
 
 ### Requirement: 使い方のブロックで見る相手を渡させる
-`asagao agent-guide` の見張りの例は、`asagao agent wait --json --parent $PPID` としなければならない (MUST)。`$PPID` をスクリプトや `sh -c` の中でなく、自分の動かすコマンドにそのまま書くことと、動いているのに `parent_gone` かエラーになったら `--parent` を外して待ち直すことを添える。
+`asagao agent-guide` の見張りの例は、`asagao agent wait --json --parent auto` としなければならない (MUST)。動いているのに `parent_gone` になったら `--parent` を外して待ち直すことを添える。
 根拠: Issue #372 (agent-wait-parent design.md 6 章)
 
 #### Scenario: ガイドのとおりに待つ

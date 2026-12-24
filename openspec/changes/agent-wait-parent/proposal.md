@@ -9,8 +9,9 @@
 ## 何を変えるか
 
 - `asagao agent wait --parent <pid>`: その pid のプロセスが消えたら待つのをやめ、見張りからすぐ外す。付けなければ今のまま。
+- `asagao agent wait --parent auto`: 相手の pid を asagao が見つける。自分の親から上へたどり、シェルを飛ばした最初のプロセスにする。
 - 結果の `status` に `parent_gone` を足す (`--parent` を付けたときだけ返る)。
-- `agent-guide` と文書の例を `asagao agent wait --json --parent $PPID` にする。
+- `agent-guide` と文書の例を `asagao agent wait --json --parent auto` にする。`$PPID` にしないのは、変数の入ったコマンドを、Claude Code の Manual モードが許可の決まりによらず止めるため (design.md 6 章)。
 - 頼みごとが残ったまま CLI の見張りが終わったとき、TUI が「応対中」でなく、すぐ「いなくなりました」と出す (`store.EndWatcher` の直し)。
 
 ## 変えないこと
@@ -24,4 +25,4 @@
 - MCP の `wait_for_activity`。クライアントを `kill -9` しても、標準入力が閉じてサーバーが終わり、見張りから外れる (design.md 6 章で確かめた)。
 - `asagao watch`。見張りとして記録しないので、この問題が無い。
 - 待っていないとき (答えを受け取って作業している間) に落ちたエージェントを見つけること。今までどおり 2 分で外れる。
-- pid を自分で探すこと (親をたどる)。間に何が挟まるかは使い方で違い、誤って終わる元になる。
+- 頼まれずに親をたどること (たどるのは `--parent auto` のときだけ) と、シェルのほかに挟まるもの (`timeout`・起動役) を飛ばすこと。何が挟まるかは使い方で違い、誤って終わる元になる。
