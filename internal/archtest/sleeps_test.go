@@ -261,18 +261,19 @@ func sleepsIn(fset *token.FileSet, dir string, files map[string]*ast.File, std c
 		p := files[name].Name.Name
 		pkgs[p] = append(pkgs[p], files[name])
 	}
+	checkedAs := map[string]*types.Package{}
 	for p, fs := range pkgs {
 		// Much is not known (the other packages) and some is there twice (files of other
 		// systems): the errors say nothing.
 		conf := types.Config{Importer: std, Error: func(error) {}}
-		_, _ = conf.Check(p, fset, fs, info)
+		checkedAs[p], _ = conf.Check(p, fset, fs, info)
 	}
 	var out []sleep
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if !checked(name) {
 			continue
 		}
-		w := &sleepWalk{info: info, awaited: map[ast.Expr]bool{}}
+		w := &sleepWalk{fset: fset, pkg: checkedAs[files[name].Name.Name], info: info, awaited: map[ast.Expr]bool{}}
 		for _, d := range files[name].Decls {
 			fn := ""
 			if fd, ok := d.(*ast.FuncDecl); ok {
@@ -292,15 +293,37 @@ func sleepsIn(fset *token.FileSet, dir string, files map[string]*ast.File, std c
 
 // sleepWalk looks at the nodes of a file, from the outside in.
 type sleepWalk struct {
+	fset *token.FileSet
+	pkg  *types.Package
 	info *types.Info
 	// awaited are the receives that a select awaits beside something else, and the calls
 	// that were told of with the receive from them.
 	awaited map[ast.Expr]bool
 }
 
+// know finds the types of e when the check of its package passed it over: go/types does not
+// look at the value of a map literal whose key it does not know (a constant of another
+// package).
+func (w *sleepWalk) know(e ast.Expr) {
+	if _, ok := w.info.Types[e]; !ok {
+		_ = types.CheckExpr(w.fset, w.pkg, e.Pos(), e, w.info)
+	}
+}
+
 // look says what n waits for ("": it does not), and whether to look into it.
 func (w *sleepWalk) look(n ast.Node) (what string, into bool) {
 	switch n := n.(type) {
+	case *ast.SelectorExpr:
+		if x, ok := n.X.(*ast.Ident); ok && w.info.Uses[x] == nil {
+			w.know(n)
+		}
+	case *ast.RangeStmt:
+		if call, ok := ast.Unparen(n.X).(*ast.CallExpr); ok {
+			if name := w.of(call.Fun, "time"); name == "After" || name == "Tick" {
+				w.awaited[call] = true
+				return "waits for time." + name + " alone", true
+			}
+		}
 	case *ast.SelectStmt:
 		if len(n.Body.List) < 2 {
 			return "", true
@@ -340,6 +363,7 @@ func (w *sleepWalk) look(n ast.Node) (what string, into bool) {
 		if w.awaited[n] || len(n.Args) == 0 || !slices.Contains([]string{"After", "Tick", "NewTimer", "NewTicker", "AfterFunc"}, name) {
 			return "", true
 		}
+		w.know(n.Args[0])
 		if v := w.info.Types[n.Args[0]].Value; v != nil {
 			if d, ok := constant.Int64Val(constant.ToInt(v)); ok && d > 0 && time.Duration(d) < shortWait {
 				return fmt.Sprintf("time.%s of %s, below %s", name, time.Duration(d), shortWait), true
@@ -363,6 +387,9 @@ func (w *sleepWalk) of(e ast.Expr, path string) string {
 		id = e.Sel
 	default:
 		return ""
+	}
+	if w.info.Uses[id] == nil {
+		w.know(ast.Unparen(e))
 	}
 	if f, ok := w.info.Uses[id].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == path {
 		return f.Name()
@@ -442,6 +469,24 @@ func named(t *testing.T) { time.Sleep(1) } // line 66
 func shadowed(time interface{ Sleep(int) }) { time.Sleep(1) }
 
 var asValue = map[string]any{"sleep": time.Sleep}
+
+// go/types passes over the values of keys it does not know
+var unknownKeys = map[other.K]func(){
+	other.K1: func() { tm.Sleep(1) }, // line 74
+	other.K2: func() {
+		select {
+		case <-time.After(tick): // line 77
+		case <-other.C:
+		}
+	},
+	other.K3: func() { synctest.Test(nil, func(*testing.T) { time.Sleep(1) }) },
+}
+
+func unknownKey() {
+	_ = map[string]struct{ f func() }{other.K1: {f: func() { time.Sleep(1) }}} // line 85
+	for range time.Tick(time.Second) { // line 86
+	}
+}
 `,
 		"x.go": `package x
 
@@ -507,6 +552,10 @@ func onOne() { time.Sleep(1) }
 		"p/x_test.go:62 bubble: time.Sleep",
 		"p/x_test.go:66 named: time.Sleep",
 		"p/x_test.go:70 : time.Sleep",
+		"p/x_test.go:74 : time.Sleep",
+		"p/x_test.go:77 : time.After of 10ms, below 1s",
+		"p/x_test.go:85 unknownKey: time.Sleep",
+		"p/x_test.go:86 unknownKey: waits for time.Tick alone",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n\t%s\nwant\n\t%s", strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
