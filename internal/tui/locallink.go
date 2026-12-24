@@ -68,6 +68,7 @@ type (
 	// listed in already (project → section).
 	linkProjectsMsg struct {
 		tasks    []readmodel.TaskSummary
+		marked   bool // tasks are the marked ones
 		projects []readmodel.ProjectView
 		listed   map[string]string
 		err      error
@@ -290,14 +291,14 @@ func (m *Model) linkCandidates(t *readmodel.TaskSummary) []readmodel.TaskSummary
 
 // startLink opens the chooser of the local project to list t (or the marked tasks) in.
 func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
-	tasks := m.linkCandidates(&t)
+	tasks, marked := m.linkCandidates(&t), len(m.linkCandidates(nil)) > 0
 	if len(tasks) == 0 {
 		m.status = tLinkNoTasks.In(m.lang)
 		return nil
 	}
 	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
 	return m.forHere(func() tea.Msg {
-		msg := linkProjectsMsg{tasks: tasks, listed: map[string]string{}}
+		msg := linkProjectsMsg{tasks: tasks, marked: marked, listed: map[string]string{}}
 		if msg.projects, msg.err = st.Query().DeskProjects(m.ctx); msg.err != nil {
 			return msg
 		}
@@ -319,7 +320,7 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 // last; ✓ on those the task is listed in.
 func (m *Model) showLinkProjects(msg linkProjectsMsg) {
 	l := m.lang
-	c := deskChoice{linkTasks: msg.tasks}
+	c := deskChoice{linkTasks: msg.tasks, marked: msg.marked}
 	p := &picker{title: tLinkPickProject.In(l)}
 	var archived []pickerItem
 	for _, pr := range msg.projects {
@@ -375,8 +376,15 @@ func (m *Model) linkProjectChosen(c deskChoice, pr readmodel.ProjectView, at str
 	return nil
 }
 
-// link lists c's tasks in c's local project, in section (named sectionName).
+// link lists c's tasks in c's local project, in section (named sectionName): of marked
+// ones, those still in the list.
 func (m *Model) link(c deskChoice, section, sectionName string) tea.Cmd {
+	if c.marked {
+		if c.linkTasks = stillShown(c.linkTasks, m.shownTasks()); len(c.linkTasks) == 0 {
+			m.status = tBulkGone.In(m.lang)
+			return nil
+		}
+	}
 	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	gids := make([]string, len(c.linkTasks))
 	for i, t := range c.linkTasks {

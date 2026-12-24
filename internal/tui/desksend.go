@@ -57,6 +57,7 @@ type deskChoice struct {
 	// the tasks listed in, or moved to, the local project (Issue #313, locallink.go;
 	// movewindow.go)
 	linkTasks []readmodel.TaskSummary
+	marked    bool // linkTasks are the marked ones: those no longer listed are left out (link)
 	// a local project sent: how many Asana tasks are listed in it by reference (links),
 	// how many of them are in the cache (linksFound), and whether they go in the new Asana
 	// project too (includeLinks, off by default)
