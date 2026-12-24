@@ -500,7 +500,7 @@ func (c *Client) UploadAttachment(ctx context.Context, parentGID, fileName strin
 	if err := redirected(http.MethodPost, u, resp.StatusCode); err != nil {
 		return nil, err
 	}
-	b, err := c.readBody(resp)
+	b, err := c.readBody(http.MethodPost, u, resp)
 	if err != nil {
 		return nil, err
 	}

@@ -100,6 +100,8 @@ var layers = map[string]layer{
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
 	"internal/privfile": layerCommon,
+	// Giving up on a request that stopped making progress: the standard library only.
+	"internal/netlimit": layerCommon,
 	// The passkeys' checks (Issue #247): the standard library only, no file nor network.
 	"internal/webauthn": layerCommon,
 

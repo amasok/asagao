@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"golang.org/x/oauth2"
+
+	"github.com/amasok/asagao/internal/netlimit"
 )
 
 // TokenError is returned by Source.Token when no token could be had for a request: nobody
@@ -40,11 +42,17 @@ func (s *Source) Token() (*oauth2.Token, error) {
 
 // Client returns an HTTP client that sends the login's token with each request. It goes
 // through s itself (not its embedded TokenSource), so a request without a token fails with
-// a *TokenError.
-func (s *Source) Client(ctx context.Context) *http.Client { return oauth2.NewClient(ctx, s) }
+// a *TokenError. A request that stops making progress is given up on (netlimit); getting
+// the token has limits of its own (noRedirect) and does not count.
+func (s *Source) Client(ctx context.Context) *http.Client { return apiClient(ctx, s) }
 
 // PATClient returns an HTTP client that sends a Personal Access Token, to check it before
-// it is saved.
+// it is saved. It has Client's limits.
 func PATClient(ctx context.Context, token string) *http.Client {
-	return oauth2.NewClient(ctx, patSource(token))
+	return apiClient(ctx, patSource(token))
+}
+
+func apiClient(ctx context.Context, src oauth2.TokenSource) *http.Client {
+	hc, _ := ctx.Value(oauth2.HTTPClient).(*http.Client)
+	return oauth2.NewClient(context.WithValue(ctx, oauth2.HTTPClient, netlimit.Client(hc)), src)
 }
