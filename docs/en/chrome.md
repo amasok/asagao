@@ -67,7 +67,7 @@ What waits for you, oldest first. The total is on the tab and on the icon too.
 
 When the open task is not synced yet, there is "Get this task". It reads that one task (with its subtasks and comments) from Asana with your asagao login, and keeps it on this computer. Nothing is written to Asana. Unless you press it, the extension never asks Asana for anything.
 
-- **The task may be gone after the next full sync**, when it is in no project that is synced ([Sync and offline](sync.md)). The local subtasks and conversations you attached are not deleted: get the task again and they are beside it again.
+- **The task may be gone after the next full sync**, when it is in no project that is synced ([Sync and offline](sync.md)). The local subtasks and conversations you attached are not deleted, and stay in the panel. You can get the task again.
 - The place your login is kept in (the keychain or 1Password) may open a window that asks for permission or a password. **When you stop the getting, by "Hide" or by closing the panel, the macOS password window may stay.** Close it then.
 - **`ASANA_TOKEN` and `HTTPS_PROXY` usually do not reach it.** Variables set in your shell are not passed to a Chrome started from the desktop, nor to the asagao it starts. If you log in with `ASANA_TOKEN`, or need a proxy, copy the `asagao task show <gid>` in the panel and run it in a terminal: it gets the same task, and the panel shows it.
 - It waits up to 60 seconds to read the login and 10 seconds for Asana. It does not try again by itself.
@@ -107,7 +107,7 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 
 - **The extension is not given your token.** All it gets from asagao is what it shows.
 - **Web pages and other extensions cannot call it.** asagao answers this extension only (its ID is `phllaladfgfloaplakgfjpcifjhepdjb`). The extension writes nothing in Asana's pages; all it looks at is the tab's URL, and it can read those of `https://app.asana.com/` only.
-- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, whether to show the number, and the marks of the answers read. It keeps no task names or conversations.
+- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, whether to show the number, and the marks of the answers read; and, until Chrome is closed, the counts and the number, outcome and time of what you asked. It keeps no task names or conversations.
 - **It only reads.** Apart from "Get this task", it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
 
 What it cannot guard against:

@@ -288,10 +288,13 @@ func Uninstall(b Browser, dir string) (Removed, error) {
 }
 
 // elsewhere is the folder of script, the path of a setting that was removed, when it is
-// there, is not dir, and no browser's setting names it.
+// there, is a data folder's (asagao/chrome) but not dir, and no browser's setting names it.
 func elsewhere(script, dir string) string {
 	d := filepath.Dir(script)
 	if !filepath.IsAbs(script) || !plainPath(script) || filepath.Base(script) != scriptName || d == filepath.Clean(dir) {
+		return ""
+	}
+	if filepath.Base(d) != "chrome" || filepath.Base(filepath.Dir(d)) != "asagao" {
 		return ""
 	}
 	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {

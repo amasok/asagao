@@ -28,7 +28,7 @@ func setup(t *testing.T) (dir, asagao string) {
 	for _, k := range scriptEnv {
 		t.Setenv(k, "")
 	}
-	dir = filepath.Join(home, "data", "chrome")
+	dir = filepath.Join(home, "data", "asagao", "chrome")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestUninstallElsewhere(t *testing.T) {
 		t.Error("it was touched")
 	}
 	// what a setting says that names no folder of asagao's
-	for _, path := range []string{"", "host", "/none/at/all/host", asagao, filepath.Join(dir, "x\n", "host"), dir + "/../chrome/other"} {
+	for _, path := range []string{"", "host", "/none/at/all/host", asagao, filepath.Join(t.TempDir(), "host"), filepath.Join(dir, "x\n", "host"), dir + "/../chrome/other"} {
 		if err := writeSetting(hostFileOf(t, Chrome), setting{Path: path}); err != nil {
 			t.Fatal(err)
 		}

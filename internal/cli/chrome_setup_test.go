@@ -132,15 +132,18 @@ func TestChromeInstallAndUninstall(t *testing.T) {
 func TestChromeUninstallElsewhere(t *testing.T) {
 	home, _ := chromeHome(t)
 	was := filepath.Join(home, "was\x1b[31m\u202e")
-	for _, args := range [][]string{{"uninstall"}, {"uninstall", "--json"}} {
+	for _, args := range [][]string{{"uninstall", "--browser", "chromium"}, {"uninstall", "--browser", "chromium", "--json"}} {
 		t.Setenv("XDG_DATA_HOME", was)
-		if code, out, errOut := runChrome(t, testWiring(), "install"); code != 0 {
+		if code, out, errOut := runChrome(t, testWiring(), "install", "--browser", "chromium"); code != 0 {
 			t.Fatalf("%d %s %s", code, out, errOut)
 		}
 		t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 		code, out, _ := runChrome(t, testWiring(), args...)
 		if code != 0 || !strings.Contains(out, filepath.Join("asagao", "chrome")) || strings.ContainsAny(out, "\x1b\u202e") || strings.Contains(out, `\u001b`) {
 			t.Errorf("%v: %d %q", args, code, out)
+		}
+		if len(args) == 3 && !strings.Contains(out, "asagao chrome uninstall --browser chromium") { // (not Chrome's)
+			t.Errorf("the command names no browser: %q", out)
 		}
 		if gone(filepath.Join(was, "asagao", "chrome", "host")) {
 			t.Error("the other folder was touched")

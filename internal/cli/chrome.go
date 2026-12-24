@@ -55,9 +55,9 @@ func browserFlag(cmd *cobra.Command) func() (chromesetup.Browser, error) {
 	return func() (chromesetup.Browser, error) { return chromesetup.ParseBrowser(*name) }
 }
 
-// chromeInstallLine is the command that installs for b.
-func chromeInstallLine(b chromesetup.Browser) string {
-	line := "asagao chrome install"
+// chromeLine is the command that does verb ("install", "uninstall") for b.
+func chromeLine(verb string, b chromesetup.Browser) string {
+	line := "asagao chrome " + verb
 	if b != chromesetup.Chrome {
 		line += " --browser " + string(b)
 	}
@@ -188,7 +188,7 @@ func (a *app) chromeUninstallCmd() *cobra.Command {
 			fmt.Fprintln(out, tChromeLeft.F(a.lang, r.Left))
 		}
 		if r.Elsewhere != "" { // (what a file said)
-			fmt.Fprintln(out, tChromeElsewhere.F(a.lang, termsafe.String(r.Elsewhere)))
+			fmt.Fprintln(out, tChromeElsewhere.F(a.lang, termsafe.String(r.Elsewhere), chromeLine("uninstall", b)))
 		}
 		fmt.Fprintln(out, tChromeRemoveSelf.In(a.lang))
 		return nil
@@ -265,7 +265,7 @@ func (a *app) chromeStoreState(ctx context.Context) chromesetup.State {
 // printChromeStatus prints a line for each thing looked at, with what puts it right.
 func (a *app) printChromeStatus(out io.Writer, s chromeStatus) {
 	l := a.lang
-	install := chromeInstallLine(s.Browser)
+	install := chromeLine("install", s.Browser)
 	line := func(t i18n.Text, args ...any) { fmt.Fprintln(out, t.F(l, args...)) }
 	fix := func(how string) { fmt.Fprintln(out, "  "+tChromeFix.F(l, how)) }
 	row := func(name i18n.Text, it chromesetup.Item, says map[chromesetup.State]i18n.Text) {
