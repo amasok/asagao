@@ -374,16 +374,23 @@ func (s *sender) sendBatch(ctx context.Context, batch []outbox.Op, fields map[in
 	}
 	var sets []ghmodel.FieldSet
 	var begun []outbox.Op
+	// Those of a refused project fail first: that stops their approvals, whose other entries
+	// (awaiting approval then) are not begun (Issue #387).
+	var rest []outbox.Op
 	for _, op := range batch {
-		f := fields[op.ID]
-		project := nodeID(f.Project)
-		if why, ok := s.failedProj[project]; ok {
-			if err := s.failOp(ctx, op, why); err != nil {
-				return true, err
-			}
-			s.res.Failed++
+		why, ok := s.failedProj[nodeID(fields[op.ID].Project)]
+		if !ok {
+			rest = append(rest, op)
 			continue
 		}
+		if err := s.failOp(ctx, op, why); err != nil {
+			return true, err
+		}
+		s.res.Failed++
+	}
+	for _, op := range rest {
+		f := fields[op.ID]
+		project := nodeID(f.Project)
 		ok, err := s.p.st.BeginGitHubSend(ctx, op.ID, f.Value, s.now())
 		if err != nil {
 			return true, err

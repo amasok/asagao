@@ -190,6 +190,12 @@ func (s *Store) MarkOpFailed(ctx context.Context, id int64, cause error) error {
 	return s.moveOp(ctx, id, outbox.EventRefuse, opCols{lastError: new(cause.Error())})
 }
 
+// MarkOpFailedVerify is MarkOpFailed for an entry the push gave up on that may have reached
+// Asana all the same: sent again once its approval is approved again, it is checked first.
+func (s *Store) MarkOpFailedVerify(ctx context.Context, id int64, cause error) error {
+	return s.moveOp(ctx, id, outbox.EventRefuse, opCols{verify: new(true), lastError: new(cause.Error())})
+}
+
 // ResolveKeepLocal accepts the server's current values as the new base, so the local
 // values are sent on the next push (overwriting the other change).
 func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {

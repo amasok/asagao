@@ -19,11 +19,12 @@ var errOpState = errors.New("not in a state for it")
 
 // opCols are the columns written along with the state (nil: left as it is).
 type opCols struct {
-	verify    *bool
-	attempts  *int
-	sentAt    *string
-	lastError *string
-	conflict  *string // JSON
+	verify     *bool
+	attempts   *int
+	sentAt     *string // when it was first sent (since it was last known not to be there)
+	lastSentAt *string
+	lastError  *string
+	conflict   *string // JSON
 }
 
 // moveOpTx moves entry id as ev does, and writes c with it. moved is false when ev does not
@@ -52,6 +53,9 @@ func moveOpTx(ctx context.Context, tx *sql.Tx, id int64, ev outbox.Event, c opCo
 	}
 	if c.sentAt != nil {
 		add("sent_at", *c.sentAt)
+	}
+	if c.lastSentAt != nil {
+		add("last_sent_at", *c.lastSentAt)
 	}
 	if c.lastError != nil {
 		add("last_error", *c.lastError)

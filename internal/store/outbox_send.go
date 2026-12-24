@@ -64,19 +64,29 @@ func (s *Store) CountAttempt(ctx context.Context, id int64, now time.Time) error
 // ReleaseNotSent puts back an entry whose request never left (no connection): the attempt
 // counted for it is taken back.
 func (s *Store) ReleaseNotSent(ctx context.Context, id int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		var attempts int
-		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT attempts FROM outbox WHERE id = ?", id), &attempts); err != nil {
-			return err
-		}
-		_, err := moveOpTx(ctx, tx, id, outbox.EventRelease, opCols{attempts: new(max(0, attempts-1))})
+	return s.tx(ctx, func(tx *sql.Tx) error { return releaseCountedTx(ctx, tx, id) })
+}
+
+// releaseCountedTx puts back entry id, not sent, and takes back the attempt counted for it.
+func releaseCountedTx(ctx context.Context, tx *sql.Tx, id int64) error {
+	var attempts int
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT attempts FROM outbox WHERE id = ?", id), &attempts); err != nil {
 		return err
-	})
+	}
+	_, err := moveOpTx(ctx, tx, id, outbox.EventRelease, opCols{attempts: new(max(0, attempts-1))})
+	return err
 }
 
 // ReleaseOp puts an entry that was not sent (e.g. we are offline) back in the queue.
 func (s *Store) ReleaseOp(ctx context.Context, id int64) error {
 	return s.moveOp(ctx, id, outbox.EventRelease, opCols{})
+}
+
+// CancelSend takes back a BeginSend of entry id nothing was sent after (the entry changed
+// just before it): it is queued again with sentAt, the sent_at it had before. With the one
+// BeginSend set it would be taken for an entry that may have arrived.
+func (s *Store) CancelSend(ctx context.Context, id int64, sentAt string) error {
+	return s.moveOp(ctx, id, outbox.EventRelease, opCols{sentAt: &sentAt})
 }
 
 // MarkOpVerify puts back in the queue an entry that may or may not have reached Asana: the

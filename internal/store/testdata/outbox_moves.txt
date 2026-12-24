@@ -19,6 +19,10 @@ gone: =
 any: = | pending | = | = | = | =
 gone: =
 
+## CancelSend
+any: = | pending sent@ | = | = | = | =
+gone: =
+
 ## MarkOpVerify
 user, approval: +verify +err | pending +verify +err | +verify +err | +verify +err | +verify +err | =
 user verify, approval verify: +err | pending +err | +err | +err | +err | =
@@ -39,6 +43,11 @@ gone: =
 
 ## MarkOpFailed
 any: failed +err | failed +err | failed +err | +err | failed +err | =
+gone: =
+
+## MarkOpFailedVerify
+user, approval: failed +verify +err | failed +verify +err | failed +verify +err | +verify +err | failed +verify +err | =
+user verify, approval verify: failed +err | failed +err | failed +err | +err | failed +err | =
 gone: =
 
 ## RecoverInterruptedOps, safe to send again
@@ -170,8 +179,8 @@ any: = | pending n=1 | = | = | = | =
 gone: =
 
 ## MarkGitHubOpVerify
-user, approval: +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err
-user verify, approval verify: +err | pending +err | pending +err | pending +err | pending +err | pending +err
+user, approval: +verify +err | pending +verify +err | +verify +err | +verify +err | +verify +err | =
+user verify, approval verify: +err | pending +err | +err | +err | +err | =
 gone: =
 
 ## MarkGitHubOpConflict
@@ -179,7 +188,7 @@ any: conflict +conflict | = | = | = | = | =
 gone: =
 
 ## MarkGitHubOpFailed
-any: failed +err | failed +err | failed +err | +err | failed +err | failed +err
+any: failed +err | failed +err | failed +err | +err | failed +err | =
 gone: =
 
 ## RecoverInterruptedGitHubOps, a field
@@ -222,6 +231,18 @@ user, user verify: every =
 approval, approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
 gone: =
 
+## HoldApproval, a create
+user, user verify: every =
+approval: awaiting_approval -conflict | awaiting_approval +verify -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+gone: =
+
+## HoldApproval, GitHub's create
+user, user verify: every =
+approval: awaiting_approval -conflict | awaiting_approval +verify -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+gone: =
+
 ## SettleApprovals
 user, user verify: every =
 approval, approval verify: = | = | = | awaiting_approval -conflict | = | gone
@@ -229,6 +250,12 @@ approval, approval verify: = | = | = | awaiting_approval -conflict | = | gone
 ## ApproveApproval
 user, user verify: every !not found
 approval, approval verify: n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | =
+gone: !not found
+
+## ApproveApproval, a create
+user, user verify: every !not found
+approval: n=0 -err -conflict | pending +verify n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | =
+approval verify: n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | =
 gone: !not found
 
 ## DiscardApproval

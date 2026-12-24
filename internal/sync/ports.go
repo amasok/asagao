@@ -122,6 +122,8 @@ type PushStore interface {
 	ApplyTag(ctx context.Context, t model.Tag) error
 	ApplyTimeEntry(ctx context.Context, e model.TimeEntry) error
 	BeginSend(ctx context.Context, id int64, now time.Time) (bool, error)
+	// CancelSend takes back a BeginSend nothing was sent after; sentAt is the entry's before it.
+	CancelSend(ctx context.Context, id int64, sentAt string) error
 	// ClearVerify is false when the entry is no longer being sent: it must not be sent then.
 	ClearVerify(ctx context.Context, id int64) (bool, error)
 	CompleteBriefOp(ctx context.Context, id int64, projectGID string, brief *model.ProjectBrief) error
@@ -159,6 +161,8 @@ type PushStore interface {
 	LocalResult(ctx context.Context, kind readmodel.ResultKind, gid string) (real string, waiting bool, err error)
 	MarkOpConflict(ctx context.Context, id int64, server map[string]any) error
 	MarkOpFailed(ctx context.Context, id int64, cause error) error
+	// MarkOpFailedVerify is MarkOpFailed for an entry that may be in Asana all the same.
+	MarkOpFailedVerify(ctx context.Context, id int64, cause error) error
 	MarkOpVerify(ctx context.Context, id int64, note string) error
 	AsanaOutboxCounts(ctx context.Context) (pending int, conflict int, failed int, err error)
 	PendingNotificationMarks(ctx context.Context, op outbox.Op, limit int) ([]outbox.Op, error)

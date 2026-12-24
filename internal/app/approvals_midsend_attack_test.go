@@ -241,7 +241,7 @@ func TestAttackStoppedAndApprovedWhileCommentAnswerIsLost(t *testing.T) {
 	e.during(midComment, true, 500, func() {
 		e.stop()
 		e.approve()
-		e.wantComment("approved again", "pending", false, 1)
+		e.wantComment("approved again", "pending", true, 1)
 	})
 	e.pushAll()
 	e.finished(1)
@@ -251,7 +251,7 @@ func TestAttackStoppedAndApprovedWhileCommentAnswerIsLost(t *testing.T) {
 }
 
 // 4: the process ends after the approval was stopped and before Asana answered. The store
-// it leaves says nothing of the comment on its way.
+// it leaves says that the comment may be on its way.
 func TestAttackStoppedWhileCommentIsSentAndProcessEnds(t *testing.T) {
 	e := newMidsend(t)
 	e.approve()
@@ -261,12 +261,11 @@ func TestAttackStoppedWhileCommentIsSentAndProcessEnds(t *testing.T) {
 		e.exec("VACUUM INTO ?", left) // the store as a process that ends now leaves it
 	})
 	e.restart(left)
-	// (design-state.md 2.3, 4: it is not marked to be verified, and so posted twice once
-	// approved again. It is to be marked, and posted once.)
-	e.wantComment("left", "awaiting_approval", false, 1)
+	// (design-state.md 2.3, 4: marked to be verified as the approval was stopped)
+	e.wantComment("left", "awaiting_approval", true, 1)
 	e.approve()
 	e.pushAll()
-	e.finished(2)
+	e.finished(1)
 }
 
 // restart goes on with the store at path, as another process.
