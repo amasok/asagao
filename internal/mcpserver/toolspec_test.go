@@ -118,7 +118,7 @@ func TestToolSpecTargets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if toolSpecs[tool.Name].Target == "" || tool.Name == "upload_attachment" { // (its task_gid is not looked at yet)
+		if toolSpecs[tool.Name].Target == "" {
 			continue
 		}
 		seen++

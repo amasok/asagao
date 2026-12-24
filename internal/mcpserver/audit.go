@@ -27,7 +27,7 @@ import (
 // auditTargetKeys are the arguments that name a tool's target (toolSpec.Target says what
 // kind of thing it is), whatever the tool; the first given wins. A tool with a Target has
 // one of them (TestToolSpecTargets).
-var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "project", "entry"}
+var auditTargetKeys = []string{"gid", "task", "comment", "section", "tag", "project", "entry", "task_gid"}
 
 // auditCall is ctx for one call of tool: who calls, the call, and notes to collect what
 // the record could not write.
