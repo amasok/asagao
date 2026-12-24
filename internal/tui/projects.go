@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -300,7 +301,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	st := m.deps.App
+	st, l := m.deps.App, m.lang
 	return func() tea.Msg {
 		team, err := st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(err, readmodel.ErrAmbiguous) {
@@ -310,7 +311,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 		if err != nil {
 			return projectDoneMsg{err: err}
 		}
-		return createIn(m, online, name, team)
+		return createIn(m.ctx, l, online, name, team)
 	}
 }
 
@@ -320,15 +321,16 @@ func (m *Model) createProjectInTeam(name, team string) tea.Cmd {
 	if !ok || name == "" {
 		return nil
 	}
-	return func() tea.Msg { return createIn(m, online, name, team) }
+	l := m.lang
+	return func() tea.Msg { return createIn(m.ctx, l, online, name, team) }
 }
 
-func createIn(m *Model, online *app.Online, name, team string) tea.Msg {
-	_, p, err := online.NewProject(m.ctx, name, team, false)
+func createIn(ctx context.Context, l i18n.Lang, online *app.Online, name, team string) tea.Msg {
+	_, p, err := online.NewProject(ctx, name, team, false)
 	if err != nil {
 		return projectDoneMsg{err: err}
 	}
-	return projectDoneMsg{status: tProjectCreated.F(m.lang, p.Name), selectProject: p.GID}
+	return projectDoneMsg{status: tProjectCreated.F(l, p.Name), selectProject: p.GID}
 }
 
 // archiveLabel is the label of X: a local project is archived on this computer, offline
