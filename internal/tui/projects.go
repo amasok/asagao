@@ -192,48 +192,50 @@ func parseStatusDoc(s string) (status, title, body string, err error) {
 	return status, title, strings.TrimSpace(strings.Join(lines[end+1:], "\n")), nil
 }
 
-func (m *Model) updateProjects(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case statusesLoadedMsg:
-		if msg.err == nil && msg.project == m.currentProject() {
-			m.statusView.updates = msg.updates
-		}
-		return nil, true
-	case statusEditReadyMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return statusEditDoneMsg{project: msg.project, path: msg.path, err: err}
-		}), true
-	case statusEditDoneMsg:
-		return m.applyStatus(msg), true
-	case projectDoneMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		m.status = msg.status
-		if msg.selectProject != "" {
-			m.selectProjectAfter = msg.selectProject
-		}
-		if msg.toMyTasks {
-			m.scopeCursor = 0
-		}
-		if msg.selectProject != "" || msg.toMyTasks {
-			m.list.saved = nil // the sidebar moves: leave a saved search (searches.go)
-		}
-		return tea.Batch(m.loadScopes(), m.loadTasks()), true
-	case membersMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-		} else if !msg.again || m.picker.sameChooser(membersOf(msg.project)) {
-			m.showMembers(msg)
-		}
-		return nil, true
+func (msg statusesLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.err == nil && msg.project == m.currentProject() {
+		m.statusView.updates = msg.updates
 	}
-	return nil, false
+	return nil
+}
+
+func (msg statusEditReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return statusEditDoneMsg{project: msg.project, path: msg.path, err: err}
+	})
+}
+
+func (msg statusEditDoneMsg) handle(m *Model) tea.Cmd { return m.applyStatus(msg) }
+
+func (msg projectDoneMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	m.status = msg.status
+	if msg.selectProject != "" {
+		m.selectProjectAfter = msg.selectProject
+	}
+	if msg.toMyTasks {
+		m.scopeCursor = 0
+	}
+	if msg.selectProject != "" || msg.toMyTasks {
+		m.list.saved = nil // the sidebar moves: leave a saved search (searches.go)
+	}
+	return tea.Batch(m.loadScopes(), m.loadTasks())
+}
+
+func (msg membersMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+	} else if !msg.again || m.picker.sameChooser(membersOf(msg.project)) {
+		m.showMembers(msg)
+	}
+	return nil
 }
 
 func (m *Model) applyStatus(msg statusEditDoneMsg) tea.Cmd {

@@ -271,21 +271,19 @@ func (m *Model) applyProposals(picked []app.ProposalState) tea.Cmd {
 	}
 }
 
-func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
-	if e, ok := msg.(proposalEditorMsg); ok {
-		m.onProposalEditor(e)
-		return nil, true
+func (msg proposalEditorMsg) handle(m *Model) tea.Cmd {
+	m.onProposalEditor(msg)
+	return nil
+}
+
+func (msg chatsGoneMsg) handle(m *Model) tea.Cmd {
+	for _, id := range msg.chats {
+		m.forgetRewritten(id)
 	}
-	if gone, ok := msg.(chatsGoneMsg); ok {
-		for _, id := range gone.chats {
-			m.forgetRewritten(id)
-		}
-		return nil, true
-	}
-	done, ok := msg.(proposalsAppliedMsg)
-	if !ok {
-		return nil, false
-	}
+	return nil
+}
+
+func (done proposalsAppliedMsg) handle(m *Model) tea.Cmd {
 	if w, ok := m.rewritten[proposalTurn{chat: done.in.Chat, turn: done.in.Turn}]; ok { // (closed meanwhile too)
 		for _, mk := range done.res.Made {
 			w.madeWith(done.in, mk.N)
@@ -297,16 +295,16 @@ func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
 			m.proposals.applying = false // (over, for busyNow)
 		}
 		if done.err == nil && len(done.res.Made) > 0 {
-			return m.reloadShown(), true
+			return m.reloadShown()
 		}
-		return nil, true
+		return nil
 	}
 	if done.err != nil {
 		m.proposals.applying = false
 		m.status = tPropsApplyError.F(m.lang, errText(m.lang, done.err))
-		return nil, true
+		return nil
 	}
-	return m.proposalsMade(done.res), true
+	return m.proposalsMade(done.res)
 }
 
 // proposalsResult says what was made (the gids) and what could not be (why).

@@ -637,12 +637,12 @@ func (m *Model) localTakes(key string) bool {
 	if m.overlay != overlayNone || !m.localFocused() || m.search.active {
 		return false
 	}
-	switch key {
-	case "enter", "esc", "q", "backspace", "j", "down", "k", "up", "g", "home", "G", "end":
+	_, page := pageDelta(key, 1, 1)
+	_, moves := cursorKey(key, 0, 1)
+	switch cmd := m.commandFor(screenAnchor, key); {
+	case page, moves, cmd == cmdCloseScreen, cmd == "enter", cmd == "q", cmd == "backspace":
 	default:
-		if _, page := pageDelta(key, 1, 1); !page {
-			return false
-		}
+		return false
 	}
 	return !slices.ContainsFunc(m.available(), func(a action) bool { return slices.Contains(a.shortcut, key) }) // (the user's [keys])
 }
@@ -659,6 +659,10 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		v.off = max(0, v.off+d)
 		return nil
 	}
+	if to, ok := cursorKey(key, v.cursor, n); ok {
+		move(to)
+		return nil
+	}
 	_, c := m.anchorItem(v.cursor)
 	switch cmd := m.commandFor(screenAnchor, key); cmd {
 	case "enter":
@@ -668,16 +672,8 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		case c != nil:
 			v.full = c.GID
 		}
-	case "esc", "q", "backspace", cmdCloseScreen:
+	case "q", "backspace", cmdCloseScreen: // (esc)
 		return m.leaveLocal(cmd)
-	case "j", "down":
-		move(v.cursor + 1)
-	case "k", "up":
-		move(v.cursor - 1)
-	case "g", "home":
-		move(0)
-	case "G", "end":
-		move(n - 1)
 	}
 	return nil
 }
@@ -903,29 +899,31 @@ func (m *Model) editAnchorComment(g string, c *readmodel.DeskCommentRow) tea.Cmd
 	}
 }
 
-func (m *Model) updateAnchor(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case anchorLoadedMsg:
-		m.applyAnchor(msg)
-		return nil, true
-	case anchorEditReadyMsg:
-		if msg.err != nil {
-			m.status = tAnchorEditFailed.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, send: msg.send, err: err}
-		}), true
-	case anchorEditDoneMsg:
-		return m.applyAnchorEdit(msg), true
-	case commentSendAskMsg:
-		m.showCommentSend(msg)
-		return nil, true
-	case anchorDeleteAskMsg:
-		m.showAnchorDeleteAll(msg)
-		return nil, true
+func (msg anchorLoadedMsg) handle(m *Model) tea.Cmd {
+	m.applyAnchor(msg)
+	return nil
+}
+
+func (msg anchorEditReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tAnchorEditFailed.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return anchorEditDoneMsg{gid: msg.gid, comment: msg.comment, path: msg.path, original: msg.original, send: msg.send, err: err}
+	})
+}
+
+func (msg anchorEditDoneMsg) handle(m *Model) tea.Cmd { return m.applyAnchorEdit(msg) }
+
+func (msg commentSendAskMsg) handle(m *Model) tea.Cmd {
+	m.showCommentSend(msg)
+	return nil
+}
+
+func (msg anchorDeleteAskMsg) handle(m *Model) tea.Cmd {
+	m.showAnchorDeleteAll(msg)
+	return nil
 }
 
 func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {

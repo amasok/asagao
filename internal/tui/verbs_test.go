@@ -51,7 +51,7 @@ func TestVerbKeysUnique(t *testing.T) {
 		by := map[string]string{}
 		for _, k := range screenKeys[s] {
 			for _, key := range k.keys {
-				if by[key] != "" {
+				if by[key] != "" && by[key] != k.command { // (two lines may tell what one command does)
 					t.Errorf("screen %d: %s and %s are both %q", s, by[key], k.command, key)
 				}
 				by[key] = k.command

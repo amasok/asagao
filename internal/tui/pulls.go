@@ -540,36 +540,34 @@ func (m *Model) githubLoginStatus(res readmodel.SyncResult) string {
 	return ""
 }
 
-func (m *Model) updatePulls(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case pullDetailsFetchedMsg:
-		if msg.asked {
-			if msg.err != nil {
-				m.status = tPullFetchFailed.F(m.lang, errText(m.lang, msg.err))
-			} else {
-				m.status = tPullFetched.In(m.lang)
-			}
-		}
-		if msg.err != nil || msg.task != m.detailGID() {
-			return m, nil, true
-		}
-		cmds := []tea.Cmd{m.loadDetail(msg.task)}
-		if m.showing(overlayPullReviews) && m.pullView.id == msg.id {
-			cmds = append(cmds, m.loadPullReviews(msg.id))
-		}
-		return m, tea.Batch(cmds...), true
-	case pullReviewsLoadedMsg:
-		if msg.id != m.pullView.id {
-			return m, nil, true
-		}
+func (msg pullDetailsFetchedMsg) handle(m *Model) tea.Cmd {
+	if msg.asked {
 		if msg.err != nil {
-			m.pullView.err = errText(m.lang, msg.err)
-			m.pullView.lines = nil
+			m.status = tPullFetchFailed.F(m.lang, errText(m.lang, msg.err))
 		} else {
-			m.pullView.err = ""
-			m.pullView.lines = append([]string{}, msg.lines...) // not nil: read
+			m.status = tPullFetched.In(m.lang)
 		}
-		return m, nil, true
 	}
-	return m, nil, false
+	if msg.err != nil || msg.task != m.detailGID() {
+		return nil
+	}
+	cmds := []tea.Cmd{m.loadDetail(msg.task)}
+	if m.showing(overlayPullReviews) && m.pullView.id == msg.id {
+		cmds = append(cmds, m.loadPullReviews(msg.id))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (msg pullReviewsLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.id != m.pullView.id {
+		return nil
+	}
+	if msg.err != nil {
+		m.pullView.err = errText(m.lang, msg.err)
+		m.pullView.lines = nil
+	} else {
+		m.pullView.err = ""
+		m.pullView.lines = append([]string{}, msg.lines...) // not nil: read
+	}
+	return nil
 }

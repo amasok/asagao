@@ -577,6 +577,10 @@ type picker struct {
 	warn  []string
 	// rebody says the body again when some of the marked tasks leave the list (delwindow.go)
 	rebody func(p *picker)
+	// team is what a choice of a team is of (project_overview.go): it waits again when
+	// another chooser takes its place. late: it opened by itself, once something closed.
+	team *teamChoiceMsg
+	late bool
 }
 
 // sameChooser reports whether p is the chooser what (remade), as it is now or made again.

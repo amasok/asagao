@@ -563,26 +563,21 @@ func (m *Model) refreshGitHubItem(d *readmodel.TaskDetail) tea.Cmd {
 	})
 }
 
-// updateGitHub handles the messages of this file.
-func (m *Model) updateGitHub(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case githubItemFetchedMsg:
-		if m.detail.ghFetching == msg.id {
-			m.detail.ghFetching = ""
-		}
-		if m.detail.ghFailed == nil {
-			m.detail.ghFailed = map[string]bool{}
-		}
-		m.detail.ghFailed[msg.id] = msg.err != nil
-		if msg.id != m.detailGID() {
-			return nil, true
-		}
-		if msg.err != nil {
-			m.refreshDetailView() // its heading says GitHub was not reached
-		}
-		return m.loadDetail(msg.id), true
+func (msg githubItemFetchedMsg) handle(m *Model) tea.Cmd {
+	if m.detail.ghFetching == msg.id {
+		m.detail.ghFetching = ""
 	}
-	return nil, false
+	if m.detail.ghFailed == nil {
+		m.detail.ghFailed = map[string]bool{}
+	}
+	m.detail.ghFailed[msg.id] = msg.err != nil
+	if msg.id != m.detailGID() {
+		return nil
+	}
+	if msg.err != nil {
+		m.refreshDetailView() // its heading says GitHub was not reached
+	}
+	return m.loadDetail(msg.id)
 }
 
 // githubDetailFreshness is the right of the body's heading: when the details were fetched,

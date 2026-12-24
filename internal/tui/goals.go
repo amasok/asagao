@@ -172,57 +172,58 @@ func (g *goalScreen) fresh(seq int, fetched bool) bool {
 	return true
 }
 
-func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
+func (msg goalListMsg) handle(m *Model) tea.Cmd {
 	g := &m.goals
-	switch msg := msg.(type) {
-	case goalListMsg:
-		if !g.fresh(msg.seq, msg.fetched) {
-			return nil, true
-		}
-		g.note = ""
-		if msg.err != nil {
-			g.list, g.pfs, g.note = nil, nil, errText(m.lang, msg.err)
-			if app.IsPlanUnavailable(msg.err) {
-				return m.loadPlan(), true
-			}
-			return nil, true
-		}
-		at := m.goalUnderCursor() // (the rows under a goal or a portfolio come later)
-		g.list, g.pfs, g.pfsFetched, g.extra = msg.list, msg.pfs, msg.pfsAt, msg.extra
-		if msg.fetch != nil {
-			g.note = tGoalCached.F(m.lang, errText(m.lang, msg.fetch))
-		}
-		m.goalCursorTo(at)
-		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
-		if msg.fetched && msg.fetch == nil {
-			return m.fillGoals(), true
-		}
-		return nil, true
-	case goalFilledMsg:
-		if msg.seq != g.seq || !m.showing(overlayGoals) || g.detailOpen() {
-			return nil, true
-		}
-		return m.loadGoalList(false), true
-	case goalDetailMsg:
-		if !g.fresh(msg.seq, msg.fetched) {
-			return nil, true
-		}
-		g.note = ""
-		if msg.err != nil {
-			g.note = errText(m.lang, msg.err)
-			if app.IsPlanUnavailable(msg.err) {
-				return m.loadPlan(), true
-			}
-			return nil, true
-		}
-		g.goal, g.pf = msg.goal, msg.pf
-		if msg.fetch != nil {
-			g.note = tGoalCached.F(m.lang, errText(m.lang, msg.fetch))
-		}
-		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
-		return nil, true
+	if !g.fresh(msg.seq, msg.fetched) {
+		return nil
 	}
-	return nil, false
+	g.note = ""
+	if msg.err != nil {
+		g.list, g.pfs, g.note = nil, nil, errText(m.lang, msg.err)
+		if app.IsPlanUnavailable(msg.err) {
+			return m.loadPlan()
+		}
+		return nil
+	}
+	at := m.goalUnderCursor() // (the rows under a goal or a portfolio come later)
+	g.list, g.pfs, g.pfsFetched, g.extra = msg.list, msg.pfs, msg.pfsAt, msg.extra
+	if msg.fetch != nil {
+		g.note = tGoalCached.F(m.lang, errText(m.lang, msg.fetch))
+	}
+	m.goalCursorTo(at)
+	g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
+	if msg.fetched && msg.fetch == nil {
+		return m.fillGoals()
+	}
+	return nil
+}
+
+func (msg goalFilledMsg) handle(m *Model) tea.Cmd {
+	if g := &m.goals; msg.seq != g.seq || !m.showing(overlayGoals) || g.detailOpen() {
+		return nil
+	}
+	return m.loadGoalList(false)
+}
+
+func (msg goalDetailMsg) handle(m *Model) tea.Cmd {
+	g := &m.goals
+	if !g.fresh(msg.seq, msg.fetched) {
+		return nil
+	}
+	g.note = ""
+	if msg.err != nil {
+		g.note = errText(m.lang, msg.err)
+		if app.IsPlanUnavailable(msg.err) {
+			return m.loadPlan()
+		}
+		return nil
+	}
+	g.goal, g.pf = msg.goal, msg.pf
+	if msg.fetch != nil {
+		g.note = tGoalCached.F(m.lang, errText(m.lang, msg.fetch))
+	}
+	g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
+	return nil
 }
 
 // detailOpen reports whether a goal or a portfolio is open (rather than a list), or is

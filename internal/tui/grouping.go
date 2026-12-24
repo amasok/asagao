@@ -334,32 +334,29 @@ func (m *Model) setGroupBy(project string, item pickerItem) tea.Cmd {
 	}
 }
 
-// updateGrouping handles the messages of this file.
-func (m *Model) updateGrouping(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case groupFieldsMsg:
-		if msg.err != nil {
-			m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showGroupByPicker(msg)
-		}
-		return nil, true
-	case groupBySetMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		if msg.project != m.currentProject() { // moved to another project meanwhile
-			return nil, true
-		}
-		m.status = tGroupSet.F(m.lang, msg.label)
-		if msg.none {
-			m.status = tGroupNone.In(m.lang)
-		}
-		m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
-		return m.loadTasks(), true
+func (msg groupFieldsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tFieldLoadError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showGroupByPicker(msg)
 	}
-	return nil, false
+	return nil
+}
+
+func (msg groupBySetMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	if msg.project != m.currentProject() { // moved to another project meanwhile
+		return nil
+	}
+	m.status = tGroupSet.F(m.lang, msg.label)
+	if msg.none {
+		m.status = tGroupNone.In(m.lang)
+	}
+	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
+	return m.loadTasks()
 }
 
 // --- m while grouped (#100) ---

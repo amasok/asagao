@@ -237,140 +237,105 @@ func (m *Model) reloadShown() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *Model) updateWrite(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
-	if cmd, ok := m.updateEditFields(msg); ok {
-		return m, cmd, true
+func (msg outboxLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		return nil
 	}
-	if cmd, ok := m.updateBulk(msg); ok {
-		return m, cmd, true
+	m.outbox = msg.counts
+	m.outboxView.send.all, m.outboxView.send.plan = msg.unsent, nil
+	m.setUnsent(msg.ops, msg.who)
+	m.outboxView.discards = msg.recent
+	if len(msg.discards) > 0 {
+		m.status = m.discardStatus(msg.discards)
 	}
-	if cmd, ok := m.updateVerbWindows(msg); ok {
-		return m, cmd, true
+	if msg.discardErr != nil {
+		m.status = tWriteDiscardsError.F(m.lang, errText(m.lang, msg.discardErr))
 	}
-	if cmd, ok := m.updateGrouping(msg); ok {
-		return m, cmd, true
+	m.chooseTab(chooseOutbox)
+	return nil
+}
+
+func (msg waitingLoadedMsg) handle(m *Model) tea.Cmd {
+	m.onWaitingLoaded(msg)
+	return nil
+}
+
+func (msg replyWaivedMsg) handle(m *Model) tea.Cmd { return m.onReplyWaived(msg) }
+
+func (msg taskTagsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showTagEditor(msg)
 	}
-	if cmd, ok := m.updateCardFields(msg); ok {
-		return m, cmd, true
+	return nil
+}
+
+func (msg followersMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showFollowers(msg)
 	}
-	if cmd, ok := m.updateFields(msg); ok {
-		return m, cmd, true
+	return nil
+}
+
+func (msg relationToggledMsg) handle(m *Model) tea.Cmd {
+	if !m.picker.sameChooser(msg.of) { // closed meanwhile
+		return m.afterWrite()
 	}
-	if cmd, ok := m.updateNarrow(msg); ok {
-		return m, cmd, true
+	if msg.of == followersOf(msg.task) {
+		return tea.Batch(m.afterWrite(), m.openFollowersFor(msg.task))
 	}
-	if cmd, ok := m.updateDeps(msg); ok {
-		return m, cmd, true
+	m.showProjects(msg.task)
+	return m.afterWrite()
+}
+
+func (msg tagToggledMsg) handle(m *Model) tea.Cmd {
+	if !m.picker.sameChooser(tagsOf(msg.task)) { // closed meanwhile
+		return m.afterWrite()
 	}
-	if cmd, ok := m.updateTaskOps(msg); ok {
-		return m, cmd, true
+	return tea.Batch(m.afterWrite(), m.openTagEditorFor(msg.task))
+}
+
+func (msg imagesReadyMsg) handle(m *Model) tea.Cmd { return m.onImagesReady(msg) }
+
+func (msg usersLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showAssigneePicker(msg.task, msg.users)
 	}
-	if cmd, ok := m.updateSectionTags(msg); ok {
-		return m, cmd, true
+	return nil
+}
+
+func (msg tagsLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showTagPicker(msg.tags)
 	}
-	if cmd, ok := m.updateProjectFields(msg); ok {
-		return m, cmd, true
+	return nil
+}
+
+func (msg writeDoneMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
+		m.detail.follow = 0
+		return m.keepTyped(msg)
 	}
-	if cmd, ok := m.updateTimeTracking(msg); ok {
-		return m, cmd, true
+	if m.status = msg.status; msg.left {
+		m.sayLeft(msg.status)
 	}
-	if cmd, ok := m.updateDeskSend(msg); ok {
-		return m, cmd, true
+	m.showWrote(msg.wrote)
+	m.unmark(msg.unmark)
+	if msg.gid != "" {
+		m.list.selectAfter = msg.gid
 	}
-	if cmd, ok := m.updateGitHubWrite(msg); ok {
-		return m, cmd, true
+	if msg.refresh != "" {
+		return tea.Batch(m.afterWrite(), m.fetchDetails(msg.refresh))
 	}
-	if cmd, ok := m.updateUnsent(msg); ok {
-		return m, cmd, true
-	}
-	switch msg := msg.(type) {
-	case outboxLoadedMsg:
-		if msg.err == nil {
-			m.outbox = msg.counts
-			m.outboxView.send.all, m.outboxView.send.plan = msg.unsent, nil
-			m.setUnsent(msg.ops, msg.who)
-			m.outboxView.discards = msg.recent
-			if len(msg.discards) > 0 {
-				m.status = m.discardStatus(msg.discards)
-			}
-			if msg.discardErr != nil {
-				m.status = tWriteDiscardsError.F(m.lang, errText(m.lang, msg.discardErr))
-			}
-			m.chooseTab(chooseOutbox)
-		}
-		return m, nil, true
-	case waitingLoadedMsg:
-		m.onWaitingLoaded(msg)
-		return m, nil, true
-	case replyWaivedMsg:
-		return m, m.onReplyWaived(msg), true
-	case taskTagsMsg:
-		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showTagEditor(msg)
-		}
-		return m, nil, true
-	case followersMsg:
-		if msg.err != nil {
-			m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showFollowers(msg)
-		}
-		return m, nil, true
-	case relationToggledMsg:
-		if !m.picker.sameChooser(msg.of) { // closed meanwhile
-			return m, m.afterWrite(), true
-		}
-		if msg.of == followersOf(msg.task) {
-			return m, tea.Batch(m.afterWrite(), m.openFollowersFor(msg.task)), true
-		}
-		m.showProjects(msg.task)
-		return m, m.afterWrite(), true
-	case tagToggledMsg:
-		if !m.picker.sameChooser(tagsOf(msg.task)) { // closed meanwhile
-			return m, m.afterWrite(), true
-		}
-		return m, tea.Batch(m.afterWrite(), m.openTagEditorFor(msg.task)), true
-	case imagesReadyMsg:
-		return m, m.onImagesReady(msg), true
-	case usersLoadedMsg:
-		if msg.err != nil {
-			m.status = tWriteUsersError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showAssigneePicker(msg.task, msg.users)
-		}
-		return m, nil, true
-	case tagsLoadedMsg:
-		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showTagPicker(msg.tags)
-		}
-		return m, nil, true
-	case resetAskMsg, resetDoneMsg:
-		cmd, _ := m.updateReset(msg)
-		return m, cmd, true
-	case writeDoneMsg:
-		if msg.err != nil {
-			m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
-			m.detail.follow = 0
-			return m, m.keepTyped(msg), true
-		}
-		if m.status = msg.status; msg.left {
-			m.sayLeft(msg.status)
-		}
-		m.showWrote(msg.wrote)
-		m.unmark(msg.unmark)
-		if msg.gid != "" {
-			m.list.selectAfter = msg.gid
-		}
-		if msg.refresh != "" {
-			return m, tea.Batch(m.afterWrite(), m.fetchDetails(msg.refresh)), true
-		}
-		return m, m.afterWrite(), true
-	}
-	return m, nil, false
+	return m.afterWrite()
 }
 
 func (m *Model) writeKey(key string) tea.Cmd {

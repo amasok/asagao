@@ -317,10 +317,14 @@ func (m *Model) approvalFooter() [][2]string {
 		help[1] = ""
 	}
 	esc := [2]string{"esc", tApvFootBack.In(l)}
+	on := func(s screenID) func(cmd string, label i18n.Text) [2]string {
+		return func(cmd string, label i18n.Text) [2]string { return [2]string{m.screenKeyOf(s, cmd), label.In(l)} }
+	}
+	key, discard := on(screenApprovals), on(screenApprovals)(cmdDiscard, tApvFootDiscard)
 	v := m.apv.screen
 	if v == nil {
-		return [][2]string{{"a", tApvFootDecide.In(l)}, {"e", tApvFootChange.In(l)}, {"d", tApvFootDiscard.In(l)}, {"V", tApvFootMark.In(l)},
-			{"tab", tFootWaitTabs.In(l)}, help}
+		return [][2]string{key(cmdApprove, tApvFootDecide), key(cmdEdit, tApvFootChange), discard, key(cmdPick, tApvFootMark),
+			key(cmdOtherTab, tFootWaitTabs), help}
 	}
 	switch {
 	case v.table != nil && m.typingApproval():
@@ -330,13 +334,14 @@ func (m *Model) approvalFooter() [][2]string {
 		if !m.tableApprovesNow(v) {
 			approve = tApvFootCheck
 		}
-		return [][2]string{{"a", approve.In(l)}, {"enter", tApvFootValue.In(l)}, {"e", tApvFootAllText.In(l)}, {"d", tApvFootLeave.In(l)}, esc, help}
+		key = on(screenApprovalEdit)
+		return [][2]string{key(cmdApprove, approve), {"enter", tApvFootValue.In(l)}, key(cmdEdit, tApvFootAllText), key(cmdDiscard, tApvFootLeave), esc, help}
 	case v.kind == apvDone:
 		return [][2]string{{"ctrl+d", tApvFootMoves.In(l)}, esc}
 	case v.kind == apvNotBuilt:
-		return [][2]string{{"d", tApvFootDiscard.In(l)}, {"ctrl+d", tApvFootMoves.In(l)}, esc}
+		return [][2]string{discard, {"ctrl+d", tApvFootMoves.In(l)}, esc}
 	}
-	return [][2]string{{"a", tApvFootAgain.In(l)}, {"e", tApvFootChange.In(l)}, {"d", tApvFootDiscard.In(l)}, {"ctrl+d", tApvFootMoves.In(l)}, esc}
+	return [][2]string{key(cmdApprove, tApvFootAgain), key(cmdEdit, tApvFootChange), discard, {"ctrl+d", tApvFootMoves.In(l)}, esc}
 }
 
 // previewBox draws lines, what the approval under the cursor holds, in a frame named after

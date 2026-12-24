@@ -512,47 +512,51 @@ func (m *Model) readTyped() tea.Cmd {
 	}
 }
 
-func (m *Model) updateWriteWindow(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case tea.PasteMsg:
-		switch { // (as the keys: only what is uppermost takes it)
-		case m.topIs(layerSearch):
-			return nil, false
-		case m.topIs(layerFrame):
-			if f := m.act.show.frame; f.naming && !f.saving { // (a view's name is a line)
-				m.status = ""
-				m.addViewName(one(strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.TrimSpace(msg.Content))))
-			}
-			return nil, true
-		case !m.topIs(layerPrompt) || !m.writing() || m.prompt.opening:
-			return nil, true
-		}
-		m.status, m.prompt.leaving = "", false
-		// Newlines come as \r from some terminals. The characters that reorder or hide text
-		// are dropped: what is seen is what is sent.
-		msg.Content = termsafe.String(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(msg.Content))
-		return m.typeInWindow(msg), true
-	case addPreviewMsg:
-		if msg.id == m.prompt.id && msg.seq == m.prompt.previewSeq && msg.err == nil && m.writing() {
-			m.prompt.preview = msg.r
+// paste is a paste, as the keys: only what is uppermost takes it. taken: it is not for the
+// search's line.
+func (m *Model) paste(msg tea.PasteMsg) (cmd tea.Cmd, taken bool) {
+	switch {
+	case m.topIs(layerSearch):
+		return nil, false
+	case m.topIs(layerFrame):
+		if f := m.act.show.frame; f.naming && !f.saving { // (a view's name is a line)
+			m.status = ""
+			m.addViewName(one(strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.TrimSpace(msg.Content))))
 		}
 		return nil, true
-	case commentPeopleMsg:
-		if m.commenting() && m.prompt.commentGID == msg.gid {
-			m.prompt.followers, m.prompt.users = msg.followers, msg.users
-		}
+	case !m.topIs(layerPrompt) || !m.writing() || m.prompt.opening:
 		return nil, true
-	case writeEditorReadyMsg:
-		if msg.err != nil {
-			m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
-			return m.backToWindow(msg.w), true
-		}
-		return m.runEditor(msg.w.path, func(err error) tea.Msg { return writeEditorDoneMsg{w: msg.w, err: err} }), true
-	case writeEditorDoneMsg:
-		return m.applyWriteEditor(msg), true
 	}
-	return nil, false
+	m.status, m.prompt.leaving = "", false
+	// Newlines come as \r from some terminals. The characters that reorder or hide text
+	// are dropped: what is seen is what is sent.
+	msg.Content = termsafe.String(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(msg.Content))
+	return m.typeInWindow(msg), true
 }
+
+func (msg addPreviewMsg) handle(m *Model) tea.Cmd {
+	if msg.id == m.prompt.id && msg.seq == m.prompt.previewSeq && msg.err == nil && m.writing() {
+		m.prompt.preview = msg.r
+	}
+	return nil
+}
+
+func (msg commentPeopleMsg) handle(m *Model) tea.Cmd {
+	if m.commenting() && m.prompt.commentGID == msg.gid {
+		m.prompt.followers, m.prompt.users = msg.followers, msg.users
+	}
+	return nil
+}
+
+func (msg writeEditorReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
+		return m.backToWindow(msg.w)
+	}
+	return m.runEditor(msg.w.path, func(err error) tea.Msg { return writeEditorDoneMsg{w: msg.w, err: err} })
+}
+
+func (msg writeEditorDoneMsg) handle(m *Model) tea.Cmd { return m.applyWriteEditor(msg) }
 
 // --- mentions ---
 

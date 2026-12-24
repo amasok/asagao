@@ -103,24 +103,21 @@ func (m *Model) tagUseCases(now time.Time) *app.Tags {
 	return m.deps.App.Tags(func() time.Time { return now })
 }
 
-// updateSectionTags handles the messages of this file.
-func (m *Model) updateSectionTags(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case planLoadedMsg:
-		if msg.seq != m.planSeq {
-			return nil, true
-		}
-		m.planOff = msg.off
-		return nil, true
-	case tagsManageMsg:
-		if msg.err != nil {
-			m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showTagManager(msg.tags)
-		return nil, true
+func (msg planLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.seq != m.planSeq {
+		return nil
 	}
-	return nil, false
+	m.planOff = msg.off
+	return nil
+}
+
+func (msg tagsManageMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteTagsError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	m.showTagManager(msg.tags)
+	return nil
 }
 
 // --- sections ---

@@ -723,25 +723,22 @@ func (m *Model) onUnsentEditor(msg unsentEditorMsg) tea.Cmd {
 	return m.replaceUnsent(nil, msg.op, text, msg.path)
 }
 
-// updateUnsent takes the messages of the tab.
-func (m *Model) updateUnsent(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case unsentDoneMsg:
-		return m.onUnsentDone(msg), true
-	case unsentSentMsg:
-		return m.onUnsentSent(msg), true
-	case unsentSendLaterMsg:
-		return m.sendAloneNow(msg.ids, msg.requeued), true
-	case unsentOptionsMsg:
-		m.onUnsentOptions(msg)
-		return nil, true
-	case unsentReplacedMsg:
-		return m.onUnsentReplaced(msg), true
-	case unsentEditorMsg:
-		return m.onUnsentEditor(msg), true
-	}
-	return nil, false
+// The messages of the tab.
+
+func (msg unsentDoneMsg) handle(m *Model) tea.Cmd { return m.onUnsentDone(msg) }
+
+func (msg unsentSentMsg) handle(m *Model) tea.Cmd { return m.onUnsentSent(msg) }
+
+func (msg unsentSendLaterMsg) handle(m *Model) tea.Cmd { return m.sendAloneNow(msg.ids, msg.requeued) }
+
+func (msg unsentOptionsMsg) handle(m *Model) tea.Cmd {
+	m.onUnsentOptions(msg)
+	return nil
 }
+
+func (msg unsentReplacedMsg) handle(m *Model) tea.Cmd { return m.onUnsentReplaced(msg) }
+
+func (msg unsentEditorMsg) handle(m *Model) tea.Cmd { return m.onUnsentEditor(msg) }
 
 // unsentEditLines are the lines of the window: the change, and the list or the line typed.
 func (m *Model) unsentEditLines(w *unsentEdit) []string {

@@ -246,18 +246,13 @@ func (m *Model) startDependencySearch(t readmodel.TaskSummary, dependents bool) 
 		submit: func(m *Model, _ *promptState, words string) tea.Cmd { return m.dependencyTargets(t, dependents, words) }})
 }
 
-// updateDeps handles the messages of this file.
-func (m *Model) updateDeps(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case depCandidatesMsg:
-		if msg.err != nil {
-			m.status = tWriteTasksError.F(m.lang, errText(m.lang, msg.err))
-		} else {
-			m.showDependencyTargets(msg)
-		}
-		return nil, true
+func (msg depCandidatesMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteTasksError.F(m.lang, errText(m.lang, msg.err))
+	} else {
+		m.showDependencyTargets(msg)
 	}
-	return nil, false
+	return nil
 }
 
 // dependencyName is d's name on one line: a local task's (a name an agent gave it) also

@@ -12,6 +12,12 @@ type hereState struct {
 	seq   int
 	at    place
 	fresh bool // asked, and at is not settled yet
+	out   bool // nothing of it came yet
+}
+
+// askedHere reports whether something asked for on this screen may still open here.
+func (m *Model) askedHere() bool {
+	return m.asked.out && (m.asked.fresh || m.here() == m.asked.at)
 }
 
 // place is where the user is: what is open, and what the cursor is on. The windows of the
@@ -79,7 +85,7 @@ func (m *Model) forHere(cmd tea.Cmd) tea.Cmd {
 		return nil
 	}
 	m.asked.seq++
-	m.asked.fresh = true
+	m.asked.fresh, m.asked.out = true, true
 	return markHere(cmd, m.asked.seq)
 }
 
@@ -119,8 +125,11 @@ func (m *Model) settleHere() {
 
 // takeHere is what is taken of msg, if anything.
 func (m *Model) takeHere(msg hereMsg) (tea.Msg, bool) {
-	if msg.seq == m.asked.seq && m.here() == m.asked.at {
-		return msg.msg, true
+	if msg.seq == m.asked.seq {
+		m.asked.out = false
+		if m.here() == m.asked.at {
+			return msg.msg, true
+		}
 	}
 	if l, ok := msg.msg.(leftBehind); ok {
 		left := l.whenLeft()

@@ -427,8 +427,9 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 		none := key == "enter" && p != nil && !p.plus && p.field != plusCustomField
 		return tea.Batch(cmd, m.cellDone(v, key == "esc", none))
 	}
-	switch key {
-	case "esc", "q":
+	cmd := m.commandFor(screenApprovalEdit, key)
+	switch {
+	case key == "esc" || key == "q":
 		if v.edit != nil && v.phase != apvWriting { // a value that could not be saved
 			m.dropDraft(v)
 			m.status = tApvDraftGone.In(l)
@@ -437,7 +438,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 		m.dropDraft(v)
 		m.apv.screen, m.apv.queue = nil, nil
 		return m.wantPreview(false)
-	case "!":
+	case m.commandFor(screenApprovals, key) == cmdCloseScreen:
 		m.dropDraft(v)
 		m.apv.screen, m.apv.queue = nil, nil
 		m.leaveWaiting()
@@ -447,7 +448,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 		return nil
 	}
 	if v.err != nil {
-		if key == "a" || key == "enter" || key == "r" { // (read again)
+		if cmd == cmdApprove || key == "enter" || key == "r" { // (read again)
 			return m.openApproval(v.id)
 		}
 		return nil
@@ -455,19 +456,16 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 	rows := m.tableRows(v)
 	at := t.tableCursor(rows)
 	row := rows[at]
-	switch key {
-	case "j", "down":
-		t.tablePut(rows, at+1)
-	case "k", "up":
-		t.tablePut(rows, at-1)
-	case "g", "home":
-		t.tablePut(rows, 0)
-	case "G", "end":
-		t.tablePut(rows, len(rows)-1)
-	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup": // the frame below
-		d, _ := pageDelta(key, 4, 8)
+	if to, ok := cursorKey(key, at, len(rows)); ok {
+		t.tablePut(rows, to)
+		return nil
+	}
+	if d, ok := pageDelta(key, 4, 8); ok { // the frame below
 		t.detailTop = max(0, t.detailTop+d)
-	case "a":
+		return nil
+	}
+	switch cmd {
+	case cmdApprove:
 		return m.tableApprove(v)
 	case "enter":
 		t.tablePut(rows, at)
@@ -477,7 +475,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 		case tableAdd:
 			return m.addToTable(v)
 		}
-	case "e":
+	case cmdEdit:
 		if row.entry < 0 {
 			m.status = tApvNoEditorFields.In(l)
 			return nil
@@ -491,7 +489,7 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 			v.edit = nil
 		}
 		return cmd
-	case "d":
+	case cmdDiscard:
 		t.tablePut(rows, at)
 		return m.leaveOut(v, row)
 	}

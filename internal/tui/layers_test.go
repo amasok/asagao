@@ -312,8 +312,117 @@ func TestQuestionUnderWhatIsTyped(t *testing.T) {
 func (h *harness) teamsArrive() {
 	h.t.Helper()
 	h.send(teamChoiceMsg{name: "新しい計画", teams: []readmodel.TeamView{{GID: "team1", Name: "家"}, {GID: "team2", Name: "仕事"}}})
-	if h.m.picker == nil {
-		h.t.Fatal("no chooser")
+	if h.m.picker == nil && len(h.m.teams) == 0 {
+		h.t.Fatal("no chooser, nor one that waits")
+	}
+}
+
+// choosesTeam reports whether the chooser of the team is the one open.
+func (h *harness) choosesTeam() bool { return h.titled(tTeamChoice) }
+
+// The choice of a team that comes late takes the place of no chooser: it waits for the one
+// open, for one asked for by what was chosen there, and for another choice of a team.
+func TestTeamsWaitForTheChooserOpen(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	var reads tea.Cmd
+	open := &picker{title: "先に開いた", items: []pickerItem{{label: "x", act: func(m *Model) tea.Cmd {
+		m.picker = nil
+		reads = m.forHere(func() tea.Msg { return savedSearchesLoadedMsg{searches: []readmodel.SavedSearch{{Name: "今週"}}} })
+		return nil
+	}}}}
+	h.m.picker = open
+	h.teamsArrive()
+	h.teamsArrive()
+	if h.m.picker != open {
+		t.Fatalf("the chooser open was replaced: %+v", h.m.picker)
+	}
+	if !h.m.unsaved() {
+		t.Error("the names typed are not held")
+	}
+	h.key("enter")
+	if h.m.picker != nil {
+		t.Fatalf("it did not wait for what was asked: %+v", h.m.picker)
+	}
+	h.run(reads)
+	if !h.choosing("今週") {
+		t.Fatalf("what was asked did not open: %+v", h.m.picker)
+	}
+	for i := range 2 {
+		h.key("esc")
+		if !h.choosesTeam() {
+			t.Fatalf("the choice of a team %d did not come: %+v", i, h.m.picker)
+		}
+	}
+	h.key("esc")
+	if h.m.picker != nil || len(h.m.teams) != 0 {
+		t.Errorf("left: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+}
+
+// A choice of a team that opened while something was still being read or written waits again
+// when what comes of it opens a question in its place.
+func TestTeamsWaitAgainWhenReplaced(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.m.picker = &picker{title: "先に開いた", items: []pickerItem{{label: "x", act: func(m *Model) tea.Cmd {
+		m.picker = nil
+		return func() tea.Msg { return resetDoneMsg{err: readmodel.ErrUnsentChanges} } // (asked again)
+	}}}}
+	h.teamsArrive()
+	h.key("enter")
+	if !h.titled(tResetAsk) || len(h.m.teams) != 1 {
+		t.Fatalf("the question did not come, or the name is gone: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+	h.key("esc")
+	if !h.choosesTeam() || len(h.m.teams) != 0 {
+		t.Fatalf("the choice of a team did not come back: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+	h.key("esc")
+	if h.m.picker != nil || len(h.m.teams) != 0 {
+		t.Errorf("closed by the user, it came again: %+v, %d", h.m.picker, len(h.m.teams))
+	}
+}
+
+// A key pressed twice on what was open neither chooses the team nor closes the choice of it.
+func TestTeamsDropEarlyKeys(t *testing.T) {
+	t.Parallel()
+	for _, k := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: tea.KeyEscape}, {Code: 'q', Text: "q"}} {
+		h := newHarness(t, 160, 40)
+		now := testNow
+		h.m.deps.Now = func() time.Time { return now }
+		h.m.picker = &picker{title: "先に開いた", items: []pickerItem{{label: "x", act: func(m *Model) tea.Cmd {
+			m.picker = nil
+			return nil
+		}}}}
+		h.teamsArrive()
+		h.send(k)
+		h.send(k)
+		if !h.choosesTeam() {
+			t.Errorf("%s twice answered the choice of a team", k)
+		}
+		now = now.Add(confirmSettle)
+		h.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+		if h.m.picker != nil {
+			t.Errorf("%s: the choice of a team does not close", k)
+		}
+	}
+}
+
+// What was asked for and never comes keeps the choice of a team no longer than the user
+// stays there.
+func TestTeamsDoNotWaitForEver(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 160, 40)
+	h.m.forHere(func() tea.Msg { return nil })
+	h.send(statusMsg(""))
+	h.teamsArrive()
+	if h.m.picker != nil {
+		t.Fatal("it did not wait")
+	}
+	h.key("l")
+	if !h.choosesTeam() {
+		t.Errorf("it still waits: %+v", h.m.picker)
 	}
 }
 
@@ -365,6 +474,9 @@ func TestChooserThatComesLeavesTheNameOfAView(t *testing.T) {
 		h.m.act.show.frame = &viewFrame{naming: true}
 		h.typeText("今週")
 		h.teamsArrive()
+		if !h.choosesTeam() {
+			t.Fatal("no chooser over it")
+		}
 		h.key(key)
 		if w := h.m.act; w == nil || w.show == nil || w.show.frame == nil || !w.show.frame.naming || w.show.frame.name != "今週" {
 			t.Errorf("%s: the name is gone: %+v", key, w)

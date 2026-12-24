@@ -21,6 +21,22 @@ func pageDelta(key string, half, page int) (delta int, ok bool) {
 	return 0, false
 }
 
+// cursorKey is where a key that moves by one, or to an end, puts the cursor that is at item
+// at of n (it may be one outside: the caller keeps it in). ok is false for any other key.
+func cursorKey(key string, at, n int) (to int, ok bool) {
+	switch key {
+	case "j", "down":
+		return at + 1, true
+	case "k", "up":
+		return at - 1, true
+	case "g", "home":
+		return 0, true
+	case "G", "end":
+		return n - 1, true
+	}
+	return 0, false
+}
+
 // overlayRows is the number of lines an overlay drawn as one pane h high shows (less its
 // border and title): the ; screen, the AI answer, the overview, the status updates, the
 // pull request reviews and the goals.

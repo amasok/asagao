@@ -38,17 +38,13 @@ func (m *Model) openSavedSearchPicker() tea.Cmd {
 	})
 }
 
-func (m *Model) updateSearches(msg tea.Msg) (tea.Cmd, bool) {
-	loaded, ok := msg.(savedSearchesLoadedMsg)
-	if !ok {
-		return nil, false
+func (msg savedSearchesLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tSavedLoadFailed.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	if loaded.err != nil {
-		m.status = tSavedLoadFailed.F(m.lang, errText(m.lang, loaded.err))
-		return nil, true
-	}
-	m.showSavedSearchPicker(loaded.searches)
-	return nil, true
+	m.showSavedSearchPicker(msg.searches)
+	return nil
 }
 
 func (m *Model) showSavedSearchPicker(ss []readmodel.SavedSearch) {

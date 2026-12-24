@@ -325,6 +325,22 @@ func (m *Model) boardWidth() int {
 	return m.width - sw
 }
 
+// formRenderer draws the form of the project that takes the place of the list and the detail
+// (enter opens the detail full screen); nil when they are shown.
+func (m *Model) formRenderer() func(w, h int) string {
+	switch {
+	case m.zoom:
+		return nil
+	case m.calendarActive():
+		return m.renderCalendar
+	case m.timelineActive():
+		return m.renderTimeline
+	case m.boardActive():
+		return m.renderBoard
+	}
+	return nil
+}
+
 func (m *Model) renderBody(h int) string {
 	sw, lw, dw := m.paneWidths()
 	projects := tPaneProjects.In(m.lang)
@@ -332,46 +348,15 @@ func (m *Model) renderBody(h int) string {
 		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, true)
 		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderOverviewPane(m.width-sw, h))
 	}
-	if m.calendarActive() && !m.zoom {
-		if m.narrow() {
-			if m.focus == paneSidebar {
-				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
-			}
-			return m.renderCalendar(m.width, h)
-		}
-		if sw == 0 {
-			return m.renderCalendar(m.width, h)
+	if form := m.formRenderer(); form != nil {
+		switch {
+		case m.narrow() && m.focus == paneSidebar:
+			return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
+		case m.narrow() || sw == 0:
+			return form(m.width, h)
 		}
 		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
-		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderCalendar(m.width-sw, h))
-	}
-	if m.timelineActive() && !m.zoom {
-		// Like the board, the timeline takes the list and detail area.
-		if m.narrow() {
-			if m.focus == paneSidebar {
-				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
-			}
-			return m.renderTimeline(m.width, h)
-		}
-		if sw == 0 {
-			return m.renderTimeline(m.width, h)
-		}
-		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
-		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderTimeline(m.width-sw, h))
-	}
-	if m.boardActive() && !m.zoom {
-		// The board takes the list and detail area; enter opens the zoomed detail.
-		if m.narrow() {
-			if m.focus == paneSidebar {
-				return m.pane(projects, m.sidebarLines(m.width-4, h-3), m.width, h, true)
-			}
-			return m.renderBoard(m.boardWidth(), h)
-		}
-		if sw == 0 {
-			return m.renderBoard(m.boardWidth(), h)
-		}
-		side := m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar)
-		return lipgloss.JoinHorizontal(lipgloss.Top, side, m.renderBoard(m.boardWidth(), h))
+		return lipgloss.JoinHorizontal(lipgloss.Top, side, form(m.width-sw, h))
 	}
 	var panes []string
 	if sw > 0 {

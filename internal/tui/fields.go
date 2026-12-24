@@ -273,41 +273,38 @@ type fieldPickerMsg struct {
 	err   error
 }
 
-// updateFields handles the messages of this file.
-func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case fieldSetMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			if msg.reopen { // show what is stored; later toggles built on the failed one
-				key := fieldKey(msg.task.GID, msg.field)
-				delete(m.fieldSaving, key)
-				delete(m.fieldQueued, key)
-				return m.reopenFieldPicker(msg.task, msg.field), true
-			}
-			return nil, true
-		}
-		m.status = msg.status
-		if msg.reopen {
+func (msg fieldSetMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		if msg.reopen { // show what is stored; later toggles built on the failed one
 			key := fieldKey(msg.task.GID, msg.field)
-			if q := m.fieldQueued[key]; q != nil { // toggled meanwhile: save that next
-				delete(m.fieldQueued, key)
-				f := q.field
-				f.Display = msg.display // its before is what was just saved
-				return tea.Batch(m.afterWrite(), m.setField(q.task, f, q.value, true)), true
-			}
 			delete(m.fieldSaving, key)
-			return tea.Batch(m.afterWrite(), m.reopenFieldPicker(msg.task, msg.field)), true
+			delete(m.fieldQueued, key)
+			return m.reopenFieldPicker(msg.task, msg.field)
 		}
-		return m.afterWrite(), true
-	case fieldPickerMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-		} else if msg.field.GID != "" && m.picker.sameChooser(valuesOf(msg.task, msg.field)) &&
-			!m.fieldSaving[fieldKey(msg.task.GID, msg.field.GID)] {
-			m.showFieldPicker(msg.task, msg.field)
-		}
-		return nil, true
+		return nil
 	}
-	return nil, false
+	m.status = msg.status
+	if msg.reopen {
+		key := fieldKey(msg.task.GID, msg.field)
+		if q := m.fieldQueued[key]; q != nil { // toggled meanwhile: save that next
+			delete(m.fieldQueued, key)
+			f := q.field
+			f.Display = msg.display // its before is what was just saved
+			return tea.Batch(m.afterWrite(), m.setField(q.task, f, q.value, true))
+		}
+		delete(m.fieldSaving, key)
+		return tea.Batch(m.afterWrite(), m.reopenFieldPicker(msg.task, msg.field))
+	}
+	return m.afterWrite()
+}
+
+func (msg fieldPickerMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+	} else if msg.field.GID != "" && m.picker.sameChooser(valuesOf(msg.task, msg.field)) &&
+		!m.fieldSaving[fieldKey(msg.task.GID, msg.field.GID)] {
+		m.showFieldPicker(msg.task, msg.field)
+	}
+	return nil
 }

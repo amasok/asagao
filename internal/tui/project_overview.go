@@ -241,48 +241,54 @@ func fieldMessage(l i18n.Lang, err error) error {
 	return err
 }
 
-func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case overviewLoadedMsg:
-		if msg.project != m.currentProject() {
-			return nil, true
-		}
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		m.overviewView.data = msg.overview
-		return nil, true
-	case projectEditReadyMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		return m.runEditor(msg.path, func(err error) tea.Msg {
-			return projectEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, err: err}
-		}), true
-	case projectEditDoneMsg:
-		return m.applyProjectEdit(msg), true
-	case projectEditedMsg:
-		if msg.err != nil {
-			m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
-			return nil, true
-		}
-		m.status = msg.status
-		return tea.Batch(m.afterWrite(), m.loadOverview(msg.project)), true
-	case teamChoiceMsg:
-		if msg.err != nil {
-			m.status = errText(m.lang, msg.err)
-			return nil, true
-		}
-		items := make([]pickerItem, 0, len(msg.teams))
-		for _, t := range msg.teams {
-			items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
-		}
-		m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items}
-		return nil, true
+func (msg overviewLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.project != m.currentProject() {
+		return nil
 	}
-	return nil, false
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	m.overviewView.data = msg.overview
+	return nil
+}
+
+func (msg projectEditReadyMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	return m.runEditor(msg.path, func(err error) tea.Msg {
+		return projectEditDoneMsg{project: msg.project, path: msg.path, original: msg.original, err: err}
+	})
+}
+
+func (msg projectEditDoneMsg) handle(m *Model) tea.Cmd { return m.applyProjectEdit(msg) }
+
+func (msg projectEditedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.sayErr(tWriteError.F(m.lang, errText(m.lang, msg.err)), msg.err)
+		return nil
+	}
+	m.status = msg.status
+	return tea.Batch(m.afterWrite(), m.loadOverview(msg.project))
+}
+
+func (msg teamChoiceMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = errText(m.lang, msg.err)
+		return nil
+	}
+	if !m.teamsMayOpen() {
+		m.teams = append(m.teams, msg)
+		return nil
+	}
+	items := make([]pickerItem, 0, len(msg.teams))
+	for _, t := range msg.teams {
+		items = append(items, pickerItem{label: t.Name, act: func(m *Model) tea.Cmd { return m.createProjectInTeam(msg.name, t.GID) }})
+	}
+	m.picker = &picker{title: tTeamChoice.F(m.lang, msg.name), items: items, team: &msg}
+	return nil
 }
 
 // --- the team of a new project ---
@@ -292,4 +298,30 @@ type teamChoiceMsg struct {
 	name  string
 	teams []readmodel.TeamView
 	err   error
+}
+
+// teamsMayOpen reports whether the choice of the team can open now: it comes wherever the
+// user is by then (forhere.go whenLeft), and takes the place of no other chooser, neither
+// one open nor one asked for here. Nor does it open under what is over the choosers, which
+// may open one itself.
+func (m *Model) teamsMayOpen() bool {
+	return m.picker == nil && !m.coversChoosers() && !m.askedHere()
+}
+
+// teamsAfter opens the next choice of a team that waited, once nothing is over the screen.
+// before is the chooser open before msg: a choice of a team whose place something read or
+// written took (not the user, by a key) waits again, for the name typed is only there.
+func (m *Model) teamsAfter(msg tea.Msg, before *picker) {
+	if _, own := msg.(ownMsg); own && before != nil && before.team != nil && m.picker != before {
+		m.teams = append([]teamChoiceMsg{*before.team}, m.teams...)
+	}
+	if len(m.teams) == 0 || m.act != nil || !m.teamsMayOpen() {
+		return
+	}
+	next := m.teams[0]
+	m.teams = m.teams[1:]
+	next.handle(m)
+	if m.picker != nil {
+		m.picker.late, m.confirmAt = true, m.deps.Now() // (tooSoon)
+	}
 }

@@ -57,36 +57,32 @@ func (m *Model) loadTimeEntries(task readmodel.TaskSummary, fetch bool) tea.Cmd 
 	}))
 }
 
-func (m *Model) updateTimeTracking(msg tea.Msg) (tea.Cmd, bool) {
-	if w, ok := msg.(timeWrittenMsg); ok {
-		_, cmd, _ := m.updateWrite(w.done)
-		return tea.Batch(cmd, m.loadTimeEntries(w.task, false)), true
-	}
-	msg2, ok := msg.(timeEntriesMsg)
-	if !ok {
-		return nil, false
-	}
-	open := m.picker.sameChooser(timeEntriesOf(msg2.task))
+func (msg timeWrittenMsg) handle(m *Model) tea.Cmd {
+	return tea.Batch(msg.done.handle(m), m.loadTimeEntries(msg.task, false))
+}
+
+func (msg timeEntriesMsg) handle(m *Model) tea.Cmd {
+	open := m.picker.sameChooser(timeEntriesOf(msg.task))
 	switch {
-	case app.IsPlanUnavailable(msg2.fetchErr):
+	case app.IsPlanUnavailable(msg.fetchErr):
 		if open {
 			m.picker = nil
 		}
-		m.status = errText(m.lang, msg2.fetchErr)
-		return m.loadPlan(), true // the menu item goes
-	case msg2.err != nil:
-		m.status = tTimeLoadFailed.F(m.lang, errText(m.lang, msg2.err))
-		return nil, true
-	case msg2.fetched && !open:
-		return nil, true // closed meanwhile
-	case !msg2.fetched && m.picker != nil && !open:
-		return nil, true // something else was opened meanwhile
+		m.status = errText(m.lang, msg.fetchErr)
+		return m.loadPlan() // the menu item goes
+	case msg.err != nil:
+		m.status = tTimeLoadFailed.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	case msg.fetched && !open:
+		return nil // closed meanwhile
+	case !msg.fetched && m.picker != nil && !open:
+		return nil // something else was opened meanwhile
 	}
-	m.showTimeEntries(msg2.task, msg2.entries)
-	if msg2.fetchErr != nil {
+	m.showTimeEntries(msg.task, msg.entries)
+	if msg.fetchErr != nil {
 		m.picker.title += tTimeFromCache.In(m.lang)
 	}
-	return nil, true
+	return nil
 }
 
 func (m *Model) showTimeEntries(task readmodel.TaskSummary, es readmodel.TimeEntries) {

@@ -345,11 +345,7 @@ func (m *Model) copyDone(msg copyDoneMsg) {
 	}
 }
 
-// updateCopy handles the copy's messages.
-func (m *Model) updateCopy(msg tea.Msg) (tea.Cmd, bool) {
-	if msg, ok := msg.(copyDoneMsg); ok {
-		m.copyDone(msg)
-		return nil, true
-	}
-	return nil, false
+func (msg copyDoneMsg) handle(m *Model) tea.Cmd {
+	m.copyDone(msg)
+	return nil
 }

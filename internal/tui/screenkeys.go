@@ -131,13 +131,13 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
-	screenApprovalEdit: { // (only told: the table's handler takes them, handleTableKey)
+	screenApprovalEdit: { // (handleTableKey; ! closes it too, as on the list under it)
 		{label: tCmdFixValue, keys: []string{"enter"}},
 		{label: tCmdAddField, keys: []string{"enter"}, before: []string{"+"}},
-		{label: tCmdEditAll, keys: []string{"e"}, before: []string{"E"}},
-		{label: tCmdDropField, keys: []string{"d"}},
-		{label: tCmdUndoField, keys: []string{"d"}, before: []string{"u"}},
-		{label: tCmdApproveSent, keys: []string{"a"}},
+		{command: cmdEdit, label: tCmdEditAll, keys: []string{"e"}, before: []string{"E"}},
+		{command: cmdDiscard, label: tCmdDropField, keys: []string{"d"}},
+		{command: cmdDiscard, label: tCmdUndoField, keys: []string{"d"}, before: []string{"u"}},
+		{command: cmdApprove, label: tCmdApproveSent, keys: []string{"a"}},
 		{label: tCmdToApprovals, keys: []string{"esc"}},
 	},
 	screenAnchor: { // (but for esc, the actions' keys: localVerb)

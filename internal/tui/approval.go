@@ -314,69 +314,69 @@ func (m *Model) showApprovals() bool { return m.apv.section == sectionApprovals 
 // anyApprovals reports whether some approvals were read, shown or not.
 func (m *Model) anyApprovals() bool { return len(m.apv.all) > 0 || len(m.apv.items) > 0 }
 
-func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case approvalsLoadedMsg:
-		if msg.err != nil {
-			return nil, true // (read again at the next reload)
-		}
-		m.onApprovalsLoaded(msg.items)
-		m.chooseTab(chooseApprovals)
-		return m.wantPreview(false), true
-	case approvalPreviewTickMsg:
-		return m.onPreviewTick(msg), true
-	case approvalPreparedMsg:
-		if msg.preview {
-			return m.onPreviewPrepared(msg), true
-		}
-		v := m.apv.screen
-		if v == nil || v.id != msg.id {
-			return nil, true // closed meanwhile
-		}
-		v.ended(apvLoading)
-		v.kind, v.sc, v.err, v.top = msg.kind, msg.sc, msg.err, 0
-		v.forgetLines()
-		m.settleCursor()
-		v.names, v.people, v.results = msg.names, msg.people, msg.results
-		v.now = msg.now
-		v.local = msg.local
-		v.outside = msg.outside
-		v.changes, v.loadedAt = msg.changes, m.deps.Now()
-		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
-		if m.status == tApvReading.In(m.lang) {
-			m.sayNoting("")
-		}
-		if msg.err != nil {
-			m.sayNoting(tApvError.F(m.lang, m.apvErrText(msg.err)))
-		}
-		return nil, true
-	case approvalApprovedMsg:
-		return m.onApproved(msg), true
-	case apvExcludeMsg, apvChangedMsg, apvEditorDoneMsg, apvOptionsMsg: // (approval_edit.go)
-		return m.onApvEditMsg(msg), true
-	case approvalDiscardPreviewMsg:
-		m.apv.asking = false
-		if msg.err != nil {
-			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
-			return nil, true
-		}
-		m.confirmDiscard(msg.ids, msg.outside)
-		return nil, true
-	case approvalDiscardedMsg:
-		if msg.err != nil {
-			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
-			return m.loadApprovals(), true
-		}
-		m.status = tApvDiscarded.In(m.lang)
-		m.apv.screen, m.apv.queue, m.apv.picked = nil, nil, nil
-		for _, id := range msg.ids {
-			m.forgetPreview(id)
-		}
-		m.apv.openPending = true // (the next one is chosen once the list is read)
-		m.settleCursor()
-		return tea.Batch(m.reloadShown(), m.loadApprovals()), true
+func (msg approvalsLoadedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		return nil // (read again at the next reload)
 	}
-	return nil, false
+	m.onApprovalsLoaded(msg.items)
+	m.chooseTab(chooseApprovals)
+	return m.wantPreview(false)
+}
+
+func (msg approvalPreviewTickMsg) handle(m *Model) tea.Cmd { return m.onPreviewTick(msg) }
+
+func (msg approvalPreparedMsg) handle(m *Model) tea.Cmd {
+	if msg.preview {
+		return m.onPreviewPrepared(msg)
+	}
+	v := m.apv.screen
+	if v == nil || v.id != msg.id {
+		return nil // closed meanwhile
+	}
+	v.ended(apvLoading)
+	v.kind, v.sc, v.err, v.top = msg.kind, msg.sc, msg.err, 0
+	v.forgetLines()
+	m.settleCursor()
+	v.names, v.people, v.results = msg.names, msg.people, msg.results
+	v.now = msg.now
+	v.local = msg.local
+	v.outside = msg.outside
+	v.changes, v.loadedAt = msg.changes, m.deps.Now()
+	v.readAt = m.deps.Now().Local().Format("01/02 15:04")
+	if m.status == tApvReading.In(m.lang) {
+		m.sayNoting("")
+	}
+	if msg.err != nil {
+		m.sayNoting(tApvError.F(m.lang, m.apvErrText(msg.err)))
+	}
+	return nil
+}
+
+func (msg approvalApprovedMsg) handle(m *Model) tea.Cmd { return m.onApproved(msg) }
+
+func (msg approvalDiscardPreviewMsg) handle(m *Model) tea.Cmd {
+	m.apv.asking = false
+	if msg.err != nil {
+		m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
+		return nil
+	}
+	m.confirmDiscard(msg.ids, msg.outside)
+	return nil
+}
+
+func (msg approvalDiscardedMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
+		return m.loadApprovals()
+	}
+	m.status = tApvDiscarded.In(m.lang)
+	m.apv.screen, m.apv.queue, m.apv.picked = nil, nil, nil
+	for _, id := range msg.ids {
+		m.forgetPreview(id)
+	}
+	m.apv.openPending = true // (the next one is chosen once the list is read)
+	m.settleCursor()
+	return tea.Batch(m.reloadShown(), m.loadApprovals())
 }
 
 // onApprovalsLoaded keeps what was read, and tells what happened to those approved here.
@@ -489,7 +489,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	if m.deps.Now().Before(m.apv.settleUntil) && slices.Contains(approvalSettleKeys, key) {
 		return m, nil // (just opened by another process: a key being typed decides nothing)
 	}
-	if m.waitSettling() && (key == "a" || key == "d") && !m.typingApproval() {
+	if cmd := m.commandFor(screenApprovals, key); m.waitSettling() && (cmd == cmdApprove || cmd == cmdDiscard) && !m.typingApproval() {
 		return m, nil // (the cursor just went on to the next one: a key pressed twice decides on one only)
 	}
 	if m.apv.asking {
@@ -736,8 +736,8 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		return m.handleTableKey(v, key)
 	}
 	page := max(1, m.approvalBodyHeight()/2)
-	switch key {
-	case "e": // the table that rewrites it (approval_table.go)
+	switch m.commandFor(screenApprovals, key) { // (as on the list)
+	case cmdEdit: // the table that rewrites it (approval_table.go)
 		if changeable(v) {
 			v.table, v.review = &apvTable{}, false
 		}
@@ -753,7 +753,7 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		return nil
 	case "esc", "q":
 		m.apv.screen, m.apv.queue = nil, nil
-	case "!":
+	case cmdCloseScreen:
 		m.apv.screen, m.apv.queue = nil, nil
 		m.closeOverlay(overlayWaiting)
 	case "j", "down":
@@ -763,9 +763,9 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		d, _ := pageDelta(key, page, m.approvalBodyHeight())
 		v.top = max(0, v.top+d)
-	case "a":
+	case cmdApprove:
 		return m.approveFromScreen(v)
-	case "d":
+	case cmdDiscard:
 		if v.phase != apvReady || v.kind == apvDone {
 			return nil
 		}

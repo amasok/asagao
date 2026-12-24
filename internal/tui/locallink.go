@@ -463,26 +463,23 @@ func localProjectsLine(l i18n.Lang, ps []readmodel.LocalProjectRef) string {
 	return strings.Join(parts, tDetailListSep.In(l))
 }
 
-// updateLocalLink handles the messages of this file.
-func (m *Model) updateLocalLink(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case linkProjectsMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-			return nil, true
-		}
-		m.showLinkProjects(msg)
-		return nil, true
-	case linkAskMsg:
-		switch {
-		case msg.err != nil:
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-		case msg.listed:
-			m.confirmUnlink(msg.task, msg.project, msg.name)
-		default: // an Asana subtask: Asana's delete, said so
-			m.askDeleteTask(msg.task, msg.plan, []string{tDelAsanaSubtask.In(m.lang)})
-		}
-		return nil, true
+func (msg linkProjectsMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
 	}
-	return nil, false
+	m.showLinkProjects(msg)
+	return nil
+}
+
+func (msg linkAskMsg) handle(m *Model) tea.Cmd {
+	switch {
+	case msg.err != nil:
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+	case msg.listed:
+		m.confirmUnlink(msg.task, msg.project, msg.name)
+	default: // an Asana subtask: Asana's delete, said so
+		m.askDeleteTask(msg.task, msg.plan, []string{tDelAsanaSubtask.In(m.lang)})
+	}
+	return nil
 }

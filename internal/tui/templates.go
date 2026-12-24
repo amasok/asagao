@@ -269,52 +269,49 @@ func madeProject(l i18n.Lang, made *readmodel.Made, err error) tea.Msg {
 	return projectDoneMsg{status: status, selectProject: made.GID}
 }
 
-// updateTemplates handles the messages of this file.
-func (m *Model) updateTemplates(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case taskTemplatesMsg:
-		delete(m.tmpl.fetching, "task:"+msg.project)
-		if m.tmpl.task == nil {
-			m.tmpl.task = map[string]taskTemplates{}
-		}
-		if m.templateError(msg.err, plan.TaskTemplates, msg.open) {
-			// Not looked for again before templateTTL; what was known is kept.
-			c := m.tmpl.task[msg.project]
-			m.tmpl.task[msg.project] = taskTemplates{list: c.list, at: m.deps.Now()}
-			return nil, true
-		}
-		m.tmpl.task[msg.project] = taskTemplates{list: msg.list, at: m.deps.Now()}
-		if msg.open {
-			if len(msg.list) == 0 {
-				m.status = tTmplNoTask.In(m.lang)
-				return nil, true
-			}
-			m.status = ""
-			m.showTaskTemplates(msg.project, msg.list)
-		}
-		return nil, true
-	case projectTemplatesMsg:
-		delete(m.tmpl.fetching, "project")
-		if m.templateError(msg.err, plan.ProjectTemplates, msg.open) {
-			m.tmpl.project.at = m.deps.Now() // not looked for again before templateTTL
-			var pe *readmodel.TemplatePlanError
-			if errors.As(msg.err, &pe) {
-				return m.loadPlan(), true
-			}
-			return nil, true
-		}
-		m.tmpl.project = projectTemplates{list: msg.list, at: m.deps.Now()}
-		if msg.open {
-			if len(msg.list) == 0 {
-				m.status = tTmplNoProject.In(m.lang)
-				return nil, true
-			}
-			m.status = ""
-			m.showProjectTemplates(msg.list)
-		}
-		return nil, true
+func (msg taskTemplatesMsg) handle(m *Model) tea.Cmd {
+	delete(m.tmpl.fetching, "task:"+msg.project)
+	if m.tmpl.task == nil {
+		m.tmpl.task = map[string]taskTemplates{}
 	}
-	return nil, false
+	if m.templateError(msg.err, plan.TaskTemplates, msg.open) {
+		// Not looked for again before templateTTL; what was known is kept.
+		c := m.tmpl.task[msg.project]
+		m.tmpl.task[msg.project] = taskTemplates{list: c.list, at: m.deps.Now()}
+		return nil
+	}
+	m.tmpl.task[msg.project] = taskTemplates{list: msg.list, at: m.deps.Now()}
+	if msg.open {
+		if len(msg.list) == 0 {
+			m.status = tTmplNoTask.In(m.lang)
+			return nil
+		}
+		m.status = ""
+		m.showTaskTemplates(msg.project, msg.list)
+	}
+	return nil
+}
+
+func (msg projectTemplatesMsg) handle(m *Model) tea.Cmd {
+	delete(m.tmpl.fetching, "project")
+	if m.templateError(msg.err, plan.ProjectTemplates, msg.open) {
+		m.tmpl.project.at = m.deps.Now() // not looked for again before templateTTL
+		var pe *readmodel.TemplatePlanError
+		if errors.As(msg.err, &pe) {
+			return m.loadPlan()
+		}
+		return nil
+	}
+	m.tmpl.project = projectTemplates{list: msg.list, at: m.deps.Now()}
+	if msg.open {
+		if len(msg.list) == 0 {
+			m.status = tTmplNoProject.In(m.lang)
+			return nil
+		}
+		m.status = ""
+		m.showProjectTemplates(msg.list)
+	}
+	return nil
 }
 
 // templateError handles a failed fetch: a 402 hides the feature; other errors are shown

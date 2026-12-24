@@ -322,6 +322,20 @@ func (m *Model) layerOpen(are func(*layer) bool) bool {
 	return false
 }
 
+// coversChoosers reports whether something is open that a chooser opened now would be under.
+func (m *Model) coversChoosers() bool {
+	for i := range layers {
+		switch l := &layers[i]; {
+		case l.what == layerFrame: // (gives way to a chooser: frameFocused)
+		case l.what == layerPicker:
+			return false
+		case l.open(m):
+			return true
+		}
+	}
+	return false
+}
+
 // layerOf is the layer named what (layer*).
 func layerOf(what string) *layer {
 	return &layers[slices.IndexFunc(layers, func(l layer) bool { return l.what == what })]

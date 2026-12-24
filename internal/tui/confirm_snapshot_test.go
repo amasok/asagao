@@ -119,7 +119,7 @@ func confirmsAsked() []struct {
 		{"clear a detached value", func(m *Model) { m.confirmClearDetached(readmodel.CustomFieldView{GID: "f9", Name: "優先度"}) }},
 		{"take a reference off", func(m *Model) { m.confirmUnlink(task, "p9", "作業メモ") }},
 		{"delete an Asana subtask", func(m *Model) {
-			m.updateLocalLink(linkAskMsg{task: task, plan: readmodel.DeletePlan{Name: task.Name}})
+			linkAskMsg{task: task, plan: readmodel.DeletePlan{Name: task.Name}}.handle(m)
 		}},
 		{"delete a brief", func(m *Model) {
 			m.overviewView.data = &readmodel.ProjectOverview{Brief: &readmodel.ProjectBrief{}}
@@ -137,7 +137,7 @@ func confirmsAsked() []struct {
 			chooseItem(m, 2)
 		}},
 		{"delete a task", func(m *Model) {
-			m.updateTaskOps(deletePlanMsg{task: task, plan: readmodel.DeletePlan{Name: task.Name, Subtasks: 3, Queued: 1}})
+			deletePlanMsg{task: task, plan: readmodel.DeletePlan{Name: task.Name, Subtasks: 3, Queued: 1}}.handle(m)
 		}},
 		{"delete a time entry", func(m *Model) {
 			m.showTimeEntries(task, readmodel.TimeEntries{Entries: []readmodel.TimeEntryView{{GID: "e1"}}})

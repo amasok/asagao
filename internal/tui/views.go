@@ -450,24 +450,19 @@ func fieldStrings(fs []fieldFilter) []string {
 	return out
 }
 
-// updateViews handles the messages of this file.
-func (m *Model) updateViews(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case viewsLoadedMsg:
-		return m.onViewsLoaded(msg), true
-	case viewGroupSetMsg:
-		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
-		}
-		if msg.project != m.currentProject() {
-			return nil, true
-		}
-		return m.loadTasks(), true
-	case viewSavedMsg:
-		return m.onViewSaved(msg), true
+func (msg viewsLoadedMsg) handle(m *Model) tea.Cmd { return m.onViewsLoaded(msg) }
+
+func (msg viewGroupSetMsg) handle(m *Model) tea.Cmd {
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 	}
-	return nil, false
+	if msg.project != m.currentProject() {
+		return nil
+	}
+	return m.loadTasks()
 }
+
+func (msg viewSavedMsg) handle(m *Model) tea.Cmd { return m.onViewSaved(msg) }
 
 func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 	if m.vw.loading == msg.project {

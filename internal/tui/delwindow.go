@@ -384,25 +384,31 @@ func (m *Model) runBulkDelete(del *bulkDelete, tasks []readmodel.TaskSummary) te
 	}
 }
 
-// updateBulkDelete handles the messages of this file and of the windows of the verbs.
-func (m *Model) updateVerbWindows(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case actLoadedMsg:
-		return m.onActLoaded(msg), true
-	case filterLoadedMsg:
-		m.onFilterLoaded(msg)
-	case fieldsOfMsg:
-		m.showFieldOf(msg)
-	case bulkDeleteMsg:
-		m.showBulkDelete(msg)
-	case bulkFollowersMsg:
-		m.showBulkFollowers(msg)
-	case localProjectsMsg:
-		m.showLocalProjects(msg)
-	case sendEditedMsg:
-		return m.onSendEdited(msg), true
-	default:
-		return nil, false
-	}
-	return nil, true
+// The messages of this file and of the windows of the verbs.
+
+func (msg actLoadedMsg) handle(m *Model) tea.Cmd { return m.onActLoaded(msg) }
+
+func (msg filterLoadedMsg) handle(m *Model) tea.Cmd {
+	m.onFilterLoaded(msg)
+	return nil
+}
+
+func (msg fieldsOfMsg) handle(m *Model) tea.Cmd {
+	m.showFieldOf(msg)
+	return nil
+}
+
+func (msg bulkDeleteMsg) handle(m *Model) tea.Cmd {
+	m.showBulkDelete(msg)
+	return nil
+}
+
+func (msg bulkFollowersMsg) handle(m *Model) tea.Cmd {
+	m.showBulkFollowers(msg)
+	return nil
+}
+
+func (msg localProjectsMsg) handle(m *Model) tea.Cmd {
+	m.showLocalProjects(msg)
+	return nil
 }

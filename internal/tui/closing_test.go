@@ -229,7 +229,7 @@ var backgroundUses = map[string]string{
 	"debounceDetail":        "waits before fetching",
 	"deskTick":              "waits for the next look",
 	"readRevs":              "reads two numbers",
-	"updateDesk":            "reads the approvals and the agents, every 2 seconds",
+	"onDeskTick":            "reads the approvals and the agents, every 2 seconds",
 	"findChatsGone":         "reads which conversations there are",
 	"askTick":               "waits for the next second",
 	"openProjectLater":      "waits before opening",

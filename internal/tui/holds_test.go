@@ -88,6 +88,7 @@ var heldFields = []heldField{
 	{"helpFrom", overlayHelp, holdUnderList, "me", func(m *Model) {
 		m.helpFrom, m.chatList.fromAsk, m.askView.draft = overlayChatList, true, "q"
 	}},
+	{"teams", 0, holdTeams, "e", func(m *Model) { m.teams = []teamChoiceMsg{{name: "n"}} }},
 	{"leftSaid", 0, holdLeftSaid, "e", func(m *Model) { m.leftSaid = true }},
 }
 
@@ -119,7 +120,7 @@ var viewFields = map[string]string{
 	"approvalView": `changes cut id kind lines linesKey listFP listState loadSeq loadedAt local err names now
 		outside people preview readAt results review sc showAgent table top`,
 	// (backAt, imagesOpen, lastInput: recent_input, whyNot)
-	"asked":      "at fresh seq",
+	"asked":      "at fresh out seq",
 	"arrive":     "askAt backAt imagesOpen lastInput movedAt notice readSeq scopesRead settleUntil",
 	"asanaState": "inbox inboxUnread outbox planOff planSeq syncState tmpl",
 	"askTurn":    "answer answeredBy at question seq took truncated",

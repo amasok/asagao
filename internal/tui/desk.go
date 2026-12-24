@@ -134,22 +134,22 @@ func (m *Model) settleOffline() tea.Cmd {
 	}
 }
 
-func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case deskTickMsg:
-		m.expireDeskNotice()
-		// (the approvals an agent queued meanwhile are counted too: approval.go; and the
-		// agents that watch and what was asked them: askwatch.go)
-		return tea.Batch(m.readRevs(), m.background(m.loadApprovals()), m.background(m.readAgents()), m.findChatsGone(), m.deskTick()), true
-	case revsMsg:
-		return m.onRevs(msg), true
-	case deskTargetMsg:
-		return m.goToDeskTarget(msg), true
-	case activitySideMsg: // (activityverbs.go)
-		m.onActivitySide(msg)
-		return nil, true
-	}
-	return nil, false
+func (deskTickMsg) handle(m *Model) tea.Cmd { return m.onDeskTick() }
+
+func (m *Model) onDeskTick() tea.Cmd {
+	m.expireDeskNotice()
+	// (the approvals an agent queued meanwhile are counted too: approval.go; and the
+	// agents that watch and what was asked them: askwatch.go)
+	return tea.Batch(m.readRevs(), m.background(m.loadApprovals()), m.background(m.readAgents()), m.findChatsGone(), m.deskTick())
+}
+
+func (msg revsMsg) handle(m *Model) tea.Cmd { return m.onRevs(msg) }
+
+func (msg deskTargetMsg) handle(m *Model) tea.Cmd { return m.goToDeskTarget(msg) }
+
+func (msg activitySideMsg) handle(m *Model) tea.Cmd { // (activityverbs.go)
+	m.onActivitySide(msg)
+	return nil
 }
 
 // onRevs takes the revisions just read: what another process changed is read again, the

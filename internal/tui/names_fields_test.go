@@ -2,9 +2,6 @@ package tui
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"maps"
 	"reflect"
 	"regexp"
@@ -271,7 +268,7 @@ func TestEveryNameNotPutOnOneLineIsKnown(t *testing.T) {
 	for _, msg := range lined {
 		isLined = append(isLined, reflect.TypeOf(msg).Name())
 	}
-	for _, msg := range allMsgs {
+	for _, msg := range everyMsg() {
 		name := reflect.TypeOf(msg).Name()
 		if slices.Contains(isLined, name) {
 			continue
@@ -313,12 +310,8 @@ var nameField = regexp.MustCompile(`(?i)\.\w*(name|title|label|header|tags|login
 // msgTypes are the names of the message types of the package.
 func msgTypes(t *testing.T) []string {
 	t.Helper()
-	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", func(f fs.FileInfo) bool { return !strings.HasSuffix(f.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out []string
-	for _, f := range pkgs["tui"].Files {
+	for _, f := range sources(t) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if ts, ok := n.(*ast.TypeSpec); ok && strings.HasSuffix(ts.Name.Name, "Msg") {
 				if _, iface := ts.Type.(*ast.InterfaceType); !iface {
@@ -335,8 +328,24 @@ func msgTypes(t *testing.T) []string {
 // lined are the messages whose names namesOnLine puts on one line.
 var lined = []tea.Msg{scopesLoadedMsg{}, tasksLoadedMsg{}, calendarLoadedMsg{}, groupFieldsMsg{}, detailLoadedMsg{}}
 
-// allMsgs are the messages of the package, each once (TestMessagesAreListed).
-var allMsgs = []tea.Msg{
+// outerMsgs are the messages that Update or the Closing take before the others' handle (or
+// that a command takes): they wrap another, or are not for the screen.
+var outerMsgs = []tea.Msg{
+	doneMsg{}, editorDoneMsg{}, hereMsg{}, imagesClosedMsg{}, openArrivedMsg{}, quietMsg{}, quitAskedMsg{}, remoteEventMsg{},
+}
+
+// everyMsg are the messages of the package.
+func everyMsg() []tea.Msg {
+	out := slices.Clone(outerMsgs)
+	for _, m := range allMsgs {
+		out = append(out, m)
+	}
+	return out
+}
+
+// allMsgs are the messages the Model takes, each once (TestMessagesAreListed). One without a
+// handle does not compile here.
+var allMsgs = []ownMsg{
 	actLoadedMsg{}, activitySideMsg{}, addPreviewMsg{}, agentsReadMsg{}, anchorDeleteAskMsg{},
 	anchorEditDoneMsg{}, anchorEditReadyMsg{}, anchorLoadedMsg{}, approvalApprovedMsg{},
 	approvalDiscardPreviewMsg{}, approvalDiscardedMsg{}, approvalPreparedMsg{}, approvalPreviewTickMsg{},
@@ -347,16 +356,16 @@ var allMsgs = []tea.Msg{
 	completedFetchedMsg{}, copyDoneMsg{}, deletePlanMsg{}, depCandidatesMsg{}, deskCopyAskMsg{}, deskDeleteAskMsg{},
 	deskGitHubChoicesMsg{}, deskGitHubPreviewMsg{}, deskGitHubSentMsg{}, deskPreviewMsg{}, deskRestoreAskMsg{},
 	deskTargetMsg{}, deskTeamsMsg{}, deskTickMsg{}, deskUndoAskMsg{}, detailDebounceMsg{}, detailFetchedMsg{},
-	detailLoadSoonMsg{}, detailLoadedMsg{}, doneMsg{}, editDoneMsg{}, editFieldsMsg{}, editReadyMsg{}, editorDoneMsg{},
+	detailLoadSoonMsg{}, detailLoadedMsg{}, editDoneMsg{}, editFieldsMsg{}, editReadyMsg{},
 	fieldPickerMsg{}, fieldSetMsg{}, fieldsOfMsg{}, filterLoadedMsg{}, followersMsg{}, githubFieldsMsg{},
 	githubFieldsQueuedMsg{}, githubItemFetchedMsg{}, githubPushAgainMsg{}, githubPushedMsg{}, goalDetailMsg{},
-	goalFilledMsg{}, goalListMsg{}, groupBySetMsg{}, groupFieldsMsg{}, hereMsg{}, imagesClosedMsg{}, imagesReadyMsg{},
+	goalFilledMsg{}, goalListMsg{}, groupBySetMsg{}, groupFieldsMsg{}, imagesReadyMsg{},
 	inlineLoadedMsg{}, keysUsedMsg{}, layoutLoadedMsg{}, linkAskMsg{}, linkProjectsMsg{}, localProjectsMsg{},
-	membersMsg{}, openArrivedMsg{}, outboxLoadedMsg{}, overviewAskedMsg{}, overviewLoadedMsg{}, overviewReadMsg{},
+	membersMsg{}, outboxLoadedMsg{}, overviewAskedMsg{}, overviewLoadedMsg{}, overviewReadMsg{},
 	overviewRestedMsg{}, parentCandidatesMsg{}, planLoadedMsg{}, projectDoneMsg{}, projectEditDoneMsg{},
 	projectEditReadyMsg{}, projectEditedMsg{}, projectFieldSetMsg{}, projectFieldsMsg{}, projectOpenTickMsg{},
 	projectOpenedMsg{}, projectTemplatesMsg{}, proposalEditorMsg{}, proposalsAppliedMsg{}, pullDetailsFetchedMsg{},
-	pullReviewsLoadedMsg{}, quietMsg{}, quitAskedMsg{}, relationToggledMsg{}, remoteEventMsg{}, remoteSearchMsg{},
+	pullReviewsLoadedMsg{}, relationToggledMsg{}, remoteSearchMsg{},
 	replyWaivedMsg{}, requestMadeMsg{}, resetAskMsg{}, resetDoneMsg{}, revsMsg{}, savedSearchesLoadedMsg{},
 	scopesLoadedMsg{}, sendEditedMsg{}, startTaskReadMsg{}, statusEditDoneMsg{}, statusEditReadyMsg{},
 	statusMsg(""), statusesLoadedMsg{}, syncDoneMsg{}, syncTickMsg{}, tagToggledMsg{}, tagsLoadedMsg{}, tagsManageMsg{},
@@ -367,11 +376,11 @@ var allMsgs = []tea.Msg{
 	writeDoneMsg{}, writeEditorDoneMsg{}, writeEditorReadyMsg{},
 }
 
-// Every message type is in allMsgs, so that the test of the names looks at it.
+// Every message type is in allMsgs or outerMsgs, so that the tests look at it.
 func TestMessagesAreListed(t *testing.T) {
 	t.Parallel()
 	var have []string
-	for _, m := range allMsgs {
+	for _, m := range everyMsg() {
 		have = append(have, reflect.TypeOf(m).Name())
 	}
 	slices.Sort(have)
@@ -379,7 +388,7 @@ func TestMessagesAreListed(t *testing.T) {
 		if i, ok := slices.BinarySearch(have, name); ok {
 			have = slices.Delete(have, i, i+1)
 		} else {
-			t.Errorf("%s is not in allMsgs: add it, and put the names it brings on one line (names.go)", name)
+			t.Errorf("%s is not in allMsgs (nor outerMsgs): add it, and put the names it brings on one line (names.go)", name)
 		}
 	}
 	if len(have) > 0 {
