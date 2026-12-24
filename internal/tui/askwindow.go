@@ -191,6 +191,9 @@ func (m *Model) tooLow() bool {
 		return false
 	}
 	m.bulkAsk, m.picker, m.act, m.waiting.ask = nil, nil, nil, nil
+	if m.wk != nil {
+		m.wk.ask = nil
+	}
 	m.status = tAskTooLow.In(m.lang)
 	return true
 }
