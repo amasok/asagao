@@ -262,7 +262,7 @@ func editEntryBodyTx(ctx context.Context, tx *sql.Tx, who context.Context, by ap
 		case objectKeys(op, touched) != nil:
 			keys = objectKeys(op, touched)
 		default:
-			keys = append(entryKeys(op), entryKeys(next)...)
+			keys = append(editKeys(op), editKeys(next)...)
 		}
 		if err := stackedLaterTx(ctx, tx, op, keys, nil); err != nil {
 			return err

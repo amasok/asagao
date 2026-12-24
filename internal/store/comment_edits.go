@@ -50,8 +50,7 @@ func init() {
 
 	e := entryEditor{
 		// (none: keys are compared by the task, where another comment's text is no change of
-		// this one's. Taking out and putting back compare the text, editKeys; a change of the
-		// text in an approval does not yet)
+		// this one's. Changing, taking out and putting back compare the text, editKeys)
 		keys:  func(Op) []string { return nil },
 		check: func(context.Context, *sql.Tx, *entryCheck, string) error { return nil },
 		// (applyEditTx shows it, once its base is saved)
