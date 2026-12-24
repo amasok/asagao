@@ -335,6 +335,36 @@ func TestSentFieldSettingIsNotWaitedFor(t *testing.T) {
 	}
 }
 
+// Asana's order of a section and of the subtasks wins over a place already sent.
+func TestPullWinsOverSentOrder(t *testing.T) {
+	s := textFieldStore(t)
+	ctx := context.Background()
+	in := []asana.Membership{{Project: &asana.Ref{GID: "p1"}, Section: &asana.Ref{GID: "s1"}}}
+	tasks := []asana.Task{{GID: "a", Name: "a", Memberships: in}, {GID: "b", Name: "b", Memberships: in},
+		{GID: "x", Name: "x", Parent: &asana.Ref{GID: "t3"}}, {GID: "y", Name: "y"}}
+	must(t, s.UpsertTasks(ctx, tasks))
+	must(t, s.SetSectionTaskOrder(ctx, "s1", []string{"a", "b"}))
+	must(t, s.SetSubtaskOrder(ctx, "t3", []string{"x"}))
+	sentThenFailed(t, s, func(ctx context.Context) error {
+		if err := s.MoveTaskAtLocal(ctx, "b", "p1", "s1", Position{Before: "a"}, testNow); err != nil {
+			return err
+		}
+		return s.SetParentLocal(ctx, "y", "t3", Position{Before: "x"}, testNow)
+	})
+	must(t, s.SetSectionTaskOrder(ctx, "s1", []string{"a", "b"}))
+	must(t, s.SetSubtaskOrder(ctx, "t3", []string{"x", "y"}))
+	for q, want := range map[string]string{
+		"SELECT group_concat(task_gid) FROM (SELECT task_gid FROM task_memberships WHERE task_gid IN ('a', 'b') ORDER BY position)": "a,b",
+		"SELECT group_concat(gid) FROM (SELECT gid FROM tasks WHERE gid IN ('x', 'y') ORDER BY subtask_position)":                   "x,y",
+	} {
+		var got string
+		must(t, s.db.QueryRow(q).Scan(&got))
+		if got != want {
+			t.Errorf("order = %s, want Asana's %s", got, want)
+		}
+	}
+}
+
 // Two marks of one notification keep their order while the first is not sent only.
 func TestSentMarkDoesNotHoldTheNext(t *testing.T) {
 	s := textFieldStore(t)
