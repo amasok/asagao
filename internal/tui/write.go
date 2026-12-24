@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
-	"github.com/amasok/asagao/internal/textdiff"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -66,12 +64,8 @@ type promptState struct {
 	ghTo, ghType string
 	// promptAnchorSubtask, promptAnchorComment: the Asana task (anchor.go)
 	anchorGID string
-	// promptAsk: what is asked about, as it was chosen when the prompt opened (tab switches
-	// its scope), and how many tasks each scope holds, counted once (ask.go)
-	ask       askTarget
-	askCounts map[app.AskScope]string
-	// promptProposalName: the number of the proposal renamed (proposals.go)
-	proposalN int
+	// promptAsk: what is asked about, as it was chosen when the prompt opened (ask.go)
+	ask askTarget
 	// promptCreate, promptSubtask in an Asana project or under an Asana task (Issue #151
 	// 段 2): tab switches between Asana (the default, every time) and the desk (local).
 	canLocal, local bool
@@ -199,7 +193,6 @@ const (
 	promptFieldAppend      // a text to append to a text custom field (fieldappend.go)
 	promptAsk              // a question to the agent of [agent] about a task (ask.go)
 	promptViewName         // the name of a new named view of the project (views.go)
-	promptProposalName     // the name of a proposal to make (proposals.go)
 
 	promptEnd // (not an input: past the last one, for the test that sorts them all, arrive.go composing)
 )
@@ -223,7 +216,7 @@ type (
 		gid     string // task to select afterwards
 		refresh string // task to fetch again from Asana (after dropping a local change)
 		err     error
-		unmark  []string // the marked tasks that are done with (verbs; askwindow.go)
+		unmark  []string // the marked tasks that are done with (askwindow.go)
 		failed  bool     // status says that nothing was saved (applyDeskEdit)
 		left    bool     // status names a file in which what was written was left (sayLeft)
 		// typed is the line of the add window that could not be made, typedIn the window it
@@ -530,8 +523,6 @@ func (m *Model) openPrompt(kind promptKind) {
 		m.prompt.id = m.windowSeq
 	case promptComment, promptAnchorComment:
 		m.prompt.area, m.prompt.followers = newArea(), -1
-	case promptAsk:
-		m.prompt.input.Placeholder = tPromptAskHint.F(m.lang, m.agentName())
 	}
 }
 
@@ -562,10 +553,6 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.prompt.mode == promptFieldAppend { // a space or a newline (Issue #187)
 			m.switchAppendSeparator()
-			return m, nil
-		}
-		if m.prompt.mode == promptAsk { // the scope: task → tree → project (Issue #262)
-			m.switchAskScope()
 			return m, nil
 		}
 	case "enter":
@@ -617,9 +604,6 @@ func (m *Model) handlePromptKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.linkPull(value)
 		case promptAsk:
 			return m, m.startAsk(m.prompt.ask, value)
-		case promptProposalName:
-			m.renameProposal(m.prompt.proposalN, value)
-			return m, nil
 		case promptViewName: // (as typed: a name with spaces around it is refused, not trimmed)
 			return m, m.saveNewView(m.prompt.input.Value())
 		case promptNewProject:
@@ -711,25 +695,8 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	cmd := m.commandFor(screenOutbox, key)
-	resolve := func(action app.ResolveAction) tea.Cmd {
-		op := m.unsentOp()
-		if op == nil {
-			return nil
-		}
-		if op.State == outbox.StateSending { // the keys do nothing while Push has it
-			m.status = tOutboxSending.In(m.lang)
-			return nil
-		}
-		conflict := op.State == outbox.StateConflict
-		if action == app.Retry || !conflict && action != app.Discard { // (nothing is lost, or it is refused)
-			return m.resolveShown(*op, action)
-		}
-		return m.askResolve(*op, action) // (done on y: unsent.go)
-	}
-	if m.verbs() {
-		if c, ok := m.handleUnsentVerbs(cmd); ok {
-			return m, c
-		}
+	if c, ok := m.handleUnsentKey(cmd); ok {
+		return m, c
 	}
 	switch cmd {
 	case "esc", "q", cmdCloseScreen:
@@ -743,14 +710,6 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup": // scroll, e.g. through the full text of dropped changes
 		d, _ := pageDelta(key, m.outboxHeight()/2, m.outboxHeight())
 		m.outboxView.top = max(0, m.outboxView.top+d)
-	case cmdKeepMine:
-		return m, resolve(app.KeepLocal)
-	case cmdTakeAsana:
-		return m, resolve(app.KeepRemote)
-	case cmdDiscard:
-		return m, resolve(app.Discard)
-	case cmdRetry:
-		return m, resolve(app.Retry)
 	}
 	return m, nil
 }
@@ -765,14 +724,14 @@ func (m *Model) discardStatus(ds []readmodel.Discard) string {
 }
 
 // actionKey is how to run action id with the user's key bindings: its first shortcut, or
-// the space menu key.
+// the way to it (menuPath).
 func (m *Model) actionKey(id string) string {
 	for _, a := range m.withBindings(m.actions()) {
 		if a.id == id {
 			if len(a.shortcut) > 0 {
 				return a.shortcut[0]
 			}
-			return a.menuPath(m.verbs())
+			return a.menuPath()
 		}
 	}
 	return "space"
@@ -782,7 +741,7 @@ func (m *Model) actionKey(id string) string {
 const recentDiscards = 20
 
 // outboxHeight is the number of overlay lines on screen (see View and pane).
-func (m *Model) outboxHeight() int { return max(1, max(3, m.height-m.headerHeight()-1)-3) }
+func (m *Model) outboxHeight() int { return max(1, max(3, m.height-headerHeight-1)-3) }
 
 // showOpCursor scrolls the overlay so that the selected entry is on screen, all its lines.
 func (m *Model) showOpCursor() {
@@ -798,16 +757,13 @@ func (m *Model) showOpCursor() {
 // outboxCursorLine is the overlay line of the selected entry and how many lines it takes
 // (see outboxLines; the overlay is the screen wide, renderOutbox).
 func (m *Model) outboxCursorLine() (line, n int) {
-	_, line, n = m.outboxLayout(max(10, m.width-4), nil)
+	_, line, n = m.outboxLayout(max(10, m.width-4), false)
 	return line, n
 }
 
 func (m *Model) renderOutbox(w, h int) string {
 	if m.wk != nil {
 		return m.renderWebKeys(w, h)
-	}
-	if m.apv.ask != nil && len(m.apv.askOutside) > 0 { // what discarding takes with it (Issue #294)
-		return m.pane(tApvDiscardWhat.In(m.lang), m.discardAskLines(m.apv.askOutside), w, h, true)
 	}
 	if m.apv.screen != nil {
 		return m.renderApprovalScreen(w, h)
@@ -821,7 +777,7 @@ func (m *Model) renderOutbox(w, h int) string {
 	panel := m.sendPanel(max(10, w-4)) // (what a sends first: unsentsend.go)
 	visible := max(1, h-3-len(panel))
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
-	if m.verbs() && !m.showApprovals() { // (board 6-3: no title; what asks first is said below)
+	if !m.showApprovals() { // (board 6-3: no title; what asks first is said below)
 		shown := slices.Clone(lines[m.outboxView.top:min(len(lines), m.outboxView.top+visible)])
 		for len(shown) < visible {
 			shown = append(shown, "")
@@ -832,11 +788,7 @@ func (m *Model) renderOutbox(w, h int) string {
 		}
 		return m.boxPane(shown, w, h, true)
 	}
-	title := tOutboxTitle
-	if m.showApprovals() {
-		title = tWaitTitle
-	}
-	return m.pane(title.In(m.lang), lines[m.outboxView.top:], w, h, true)
+	return m.pane(tWaitTitle.In(m.lang), lines[m.outboxView.top:], w, h, true)
 }
 
 // outboxLines are all the lines of the outbox overlay for an inner width.
@@ -845,43 +797,32 @@ func (m *Model) outboxLines(inner int) []string {
 		list, _ := m.approvalListLines(inner) // (its keys are in the footer)
 		return append([]string{m.waitingTabs(inner), m.waitingBand()}, list...)
 	}
-	lines, _, _ := m.outboxLayout(inner, textdiff.NewBudget(textdiff.ApprovalSteps))
+	lines, _, _ := m.outboxLayout(inner, true)
 	return lines
 }
 
 // outboxLayout are the lines of the section of unsent changes, inner wide (openspec
-// tui-charm design-3.md 1.1), with the line of the selected entry and how many it takes.
-// bud bounds the differences of the conflicting values; nil leaves them unmarked (the
-// lines are the same in number: to find the cursor's line).
-func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, cursor, n int) {
+// tui-charm design-3.md 1.1), with the line of the selected entry and how many it takes;
+// whole: with the dropped changes, which are below every entry.
+func (m *Model) outboxLayout(inner int, whole bool) (lines []string, cursor, n int) {
 	lines = append(lines, m.waitingTabs(inner), "")
 	if held := m.githubHeldShown(); held != "" {
 		lines = append(lines, m.st.errorText.Render(markGitHub+" "+held), "")
 	}
 	if len(m.outboxView.ops) == 0 {
 		lines = append(lines, tOutboxEmpty.In(m.lang))
-	} else if !m.verbs() { // (the header has them)
-		lines = append(lines, m.st.dim.Render(ansi.Truncate("  "+m.outboxCounts(), inner, "…")), "")
 	}
 	for i, op := range m.outboxView.ops {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		var item []string
-		if m.verbs() {
-			item = m.unsentLines(op, i == m.outboxView.cursor, inner)
-		} else {
-			item = m.opItemLines(op, i == m.outboxView.cursor, inner, bud)
-		}
+		item := m.unsentLines(op, i == m.outboxView.cursor, inner)
 		if i == m.outboxView.cursor {
 			cursor, n = len(lines), len(item)
 		}
 		lines = append(lines, item...)
 	}
-	if bud == nil { // (the dropped changes are below every entry)
-		return lines, cursor, n
-	}
-	if len(m.outboxView.discards) > 0 { // faint, no bar nor background
+	if whole && len(m.outboxView.discards) > 0 { // faint, no bar nor background
 		lines = append(lines, "", m.st.dim.Render(tOutboxDiscards.In(m.lang)))
 		for _, d := range m.outboxView.discards {
 			mark := ""
@@ -898,164 +839,6 @@ func (m *Model) outboxLayout(inner int, bud *textdiff.Budget) (lines []string, c
 		}
 	}
 	return lines, cursor, n
-}
-
-// outboxFooter are the keys of the section of unsent changes (design-3.md 1.1): s names
-// where the selected entry goes (Asana or GitHub).
-func (m *Model) outboxFooter() [][2]string {
-	l := m.lang
-	where := format.WhereAsana
-	if c := m.outboxView.cursor; c < len(m.outboxView.ops) && m.outboxView.ops[c].Place == outbox.PlaceGitHub {
-		where = format.WhereGitHub
-	}
-	hints := [][2]string{{"j/k", tFootMove.In(l)}, {"l", tFootOutboxMine.In(l)}, {"s", tFootOutboxTheirs.F(l, where)},
-		{"d", tFootOutboxCancel.In(l)}, {"R", tFootOutboxRetry.In(l)}}
-	return append(hints, [2]string{"tab", tFootWaitTabs.In(l)}, [2]string{"P", "passkey"}, [2]string{"esc", tFootClose.In(l)})
-}
-
-// outboxCounts is the line over the entries: "↑ 未送信 3 · 競合 1 · 失敗 1" (the unsent
-// count takes those being sent; the others only when there are some).
-func (m *Model) outboxCounts() string {
-	var unsent, conflict, failed int
-	for _, op := range m.outboxView.ops {
-		switch op.State {
-		case outbox.StateConflict:
-			conflict++
-		case outbox.StateFailed:
-			failed++
-		default:
-			unsent++
-		}
-	}
-	l := m.lang
-	parts := []string{format.OpStateLabel(l, outbox.StatePending) + " " + strconv.Itoa(unsent)}
-	if conflict > 0 {
-		parts = append(parts, format.OpStateLabel(l, outbox.StateConflict)+" "+strconv.Itoa(conflict))
-	}
-	if failed > 0 {
-		parts = append(parts, format.OpStateLabel(l, outbox.StateFailed)+" "+strconv.Itoa(failed))
-	}
-	return "↑ " + strings.Join(parts, " · ")
-}
-
-// opItemLines draws outbox entry op as an item inner wide (design-3.md 1.1): what it is
-// about (◇ before a change to GitHub) with its state's chip on the right; faint, what it
-// changes; then, in conflict, the values here and there with the keys that settle it, or
-// why it failed (in red, with R) or waits (faint). bud bounds the differences of the
-// values (nil: not marked).
-func (m *Model) opItemLines(op outbox.Op, selected bool, inner int, bud *textdiff.Budget) []string {
-	l := m.lang
-	cw := max(4, inner-2)
-	kind := chipMuted // unsent, being sent or checked: nothing to do
-	switch op.State {
-	case outbox.StateConflict:
-		kind = chipWarn
-	case outbox.StateFailed:
-		kind = chipDanger
-	}
-	chip := m.chip(format.OpLabel(l, op), kind)
-	what := format.DescribeChange(l, op)
-	name := op.TaskName
-	switch outbox.SubjectOf(op.Kind) {
-	case outbox.SubjectSection, outbox.SubjectTag, outbox.SubjectEnumOption: // (the change names it)
-	default:
-		if name == "" {
-			name = op.TaskGID
-		}
-	}
-	first, second := one(name), one(what)
-	if first == "" {
-		first, second = second, ""
-	}
-	if op.Place == outbox.PlaceGitHub { // a change to GitHub (Issue #106)
-		first = m.st.githubText.Render(markGitHub) + " " + first
-	}
-	rw := ansi.StringWidth(chip)
-	first = ansi.Truncate(first, max(1, cw-rw-1), "…")
-	lines := []string{first + strings.Repeat(" ", max(1, cw-ansi.StringWidth(first)-rw)) + chip}
-	if second != "" {
-		lines = append(lines, m.st.dim.Render(second))
-	}
-	if op.State == outbox.StateConflict {
-		lines = append(lines, m.conflictRows(op, cw, bud)...)
-	} else if _, text := format.OpNote(l, op); text != "" {
-		text = one(text)
-		if op.State == outbox.StateFailed {
-			key := m.st.dim.Render(tOutboxRetryKey.In(l))
-			text = ansi.Truncate(text, max(1, cw-ansi.StringWidth(key)-6), "…")
-			lines = append(lines, m.st.errorText.Render(text)+"      "+key)
-		} else { // e.g. being checked against Asana: nothing to do
-			lines = append(lines, m.st.dim.Render(text))
-		}
-	}
-	state := itemPlain
-	if selected {
-		state = itemSelected
-	}
-	return m.renderItem(lines, inner, state)
-}
-
-// conflictRows are the lines of op's conflicting values, cw wide: "こちら … Asana …" and
-// the keys that settle it on one line, or here and there each on its own line when they do
-// not fit. Values too wide for their line are shown from a little before where they first
-// differ (… before), so that the difference is on the screen; what is still too wide is cut,
-// as an item's lines are. A field is named when there are several.
-func (m *Model) conflictRows(op outbox.Op, cw int, bud *textdiff.Budget) []string {
-	l := m.lang
-	vs := format.ConflictValues(l, op) // (cut at format.ConflictValueMax runes)
-	// the marks of a difference without colors ({+…+}, [-…-]) take room the plain widths
-	// do not count: room for two of each (the same whether worked out or not, so that the
-	// lines are as many when the cursor's line is counted)
-	marksW := 0
-	if m.noColor {
-		marksW = 8
-	}
-	var out []string
-	keysShown := false
-	for _, v := range vs {
-		if v.Note != "" {
-			out = append(out, m.st.dim.Render(v.Note))
-			continue
-		}
-		// (invisible characters shown, so that values that differ do not look the same)
-		mine, theirs := visible(v.Mine), visible(v.Theirs)
-		prefix := ""
-		if len(vs) > 1 {
-			prefix = one(v.Label) + "  "
-		}
-		keys := ""
-		if !keysShown {
-			keys = m.st.dim.Render(tOutboxConflictKeys.F(l, v.Where))
-			keysShown = true
-		}
-		hereW := ansi.StringWidth(prefix+tOutboxHere.In(l)) + 1
-		thereW := ansi.StringWidth(v.Where) + 1
-		withKeys := func(s string, w int) string {
-			if keys != "" && w+6+ansi.StringWidth(keys) <= cw {
-				return s + "      " + keys
-			}
-			return s
-		}
-		plainW := ansi.StringWidth(m.emptyValue(mine)) + ansi.StringWidth(m.emptyValue(theirs)) + marksW
-		oneLine := hereW+3+thereW+plainW <= cw
-		indentW := ansi.StringWidth(prefix)
-		if !oneLine {
-			mine, theirs = aroundDifference(mine, theirs, cw-max(hereW, indentW+thereW)-marksW/2)
-		}
-		mineS, theirsS := m.emptyValue(mine), m.emptyValue(theirs)
-		if bud != nil {
-			mineS, theirsS = m.conflictLine(mine, theirs, bud)
-		}
-		here := m.st.dim.Render(tOutboxHere.In(l)) + " " + mineS
-		there := m.st.dim.Render(v.Where) + " " + theirsS
-		if oneLine {
-			out = append(out, withKeys(prefix+here+"   "+there, hereW+3+thereW+plainW))
-			continue
-		}
-		out = append(out, prefix+here, withKeys(strings.Repeat(" ", indentW)+there,
-			indentW+thereW+ansi.StringWidth(m.emptyValue(theirs))+marksW/2))
-	}
-	return out
 }
 
 // conflictContext is how many characters before where two values first differ

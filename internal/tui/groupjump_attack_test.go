@@ -22,6 +22,7 @@ func jumpNestedHarness(t *testing.T) *harness {
 	if !h.m.list.grouping.Nested() {
 		t.Fatalf("not nested: %+v", h.m.list.grouping)
 	}
+	h.key("v", "3") // (the timeline: ( and ) are its keys)
 	return h
 }
 
@@ -154,11 +155,20 @@ func TestJumpGroupInbox(t *testing.T) {
 	if len(starts) != 2 {
 		t.Fatalf("starts %v, rows %+v", starts, h.m.list.rows)
 	}
+	var heads []int
+	for i, r := range h.m.list.rows {
+		if groupHeader(r) {
+			heads = append(heads, i)
+		}
+	}
+	if len(heads) != 2 {
+		t.Fatalf("headings %v, rows %+v", heads, h.m.list.rows)
+	}
 	h.m.list.cursor = starts[0]
-	h.wantCursor(")", starts[1])
-	h.wantCursor(")", starts[1])
-	h.wantCursor("(", starts[0])
-	h.wantCursor("(", starts[0])
+	h.wantCursor("]", heads[1])
+	h.wantCursor("]", heads[1])
+	h.wantCursor("[", heads[0])
+	h.wantCursor("[", heads[0])
 	for _, s := range starts {
 		if h.m.list.rows[s].note || h.m.list.rows[s].notif == nil {
 			t.Fatalf("start %d is not a notification row: %+v", s, h.m.list.rows[s])
@@ -274,7 +284,7 @@ func TestNavKeysBoundToActionsWin(t *testing.T) {
 	st := manyTasksStore(t, 5)
 	h := projectHarness(t, st, nil)
 	h.m.deps.KeyBindings = map[string][]string{"complete": {"0"}, "add_task": {"$"}}
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -298,7 +308,7 @@ func TestBoardEndColumnsShrinkRow(t *testing.T) {
 	t.Parallel()
 	st := manyTasksStore(t, 6)
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -339,7 +349,7 @@ func TestBoardEndColumnEmpty(t *testing.T) {
 	// move every card out of the last column by emptying the first-level rows in place.
 	st := manyTasksStore(t, 3)
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	h.m.focus = paneList
 	cols := h.m.boardColumns()
 	h.m.board.col, h.m.board.row = 0, 2

@@ -66,9 +66,7 @@ func storyIndex(stories []readmodel.StoryView, gid string) int {
 // one someone else wrote) says why it is not rewritten instead of offering it.
 func (m *Model) openCommentActions(c readmodel.StoryView) tea.Cmd {
 	if !m.canDeleteComment(c) {
-		if m.verbs() { // (every comment can be chosen there)
-			m.status = tTalkNotYours.In(m.lang)
-		}
+		m.status = tTalkNotYours.In(m.lang)
 		return nil
 	}
 	l := m.lang

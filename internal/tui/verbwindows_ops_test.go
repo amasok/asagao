@@ -11,9 +11,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	asana "github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/domain/outbox"
-	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/settings"
 )
 
 // What the verbs of the second stage write (Issue #326, tasks.md 2.10): never to another
@@ -588,23 +585,5 @@ func (h *harness) openCalendar() {
 	h.run(h.m.loadCalendar())
 	if h.m.keyContext() != ctxCalendar {
 		h.t.Fatal("no calendar")
-	}
-}
-
-// --- classic ---
-
-// classic keeps s, m, d and o as they were: no window.
-func TestClassicHasNoVerbWindows(t *testing.T) {
-	t.Parallel()
-	h := verbsOn(t, verbStore(t), i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
-	for _, k := range []string{"s", "m", "d", "o", "[", "V", "x"} {
-		h.key(k)
-		if h.m.act != nil || h.m.secMove != nil {
-			t.Errorf("classic: %s opens a window of verbs", k)
-		}
-		h.key("esc")
-	}
-	if n := h.countOf(outbox.KindDeleteTask); n != 0 {
-		t.Errorf("classic: d deletes")
 	}
 }

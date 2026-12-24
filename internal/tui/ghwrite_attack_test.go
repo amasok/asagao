@@ -83,7 +83,7 @@ func TestAttackGitHubBulkLimit(t *testing.T) {
 	if n := len(h.m.markedTasks()); n != 51 {
 		t.Fatalf("marked %d, want 51", n)
 	}
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil {
 		t.Fatalf("no chooser (%s)", h.m.status)
 	}
@@ -97,7 +97,7 @@ func TestAttackGitHubBulkLimit(t *testing.T) {
 	if n := len(h.m.markedTasks()); n != 50 {
 		t.Fatalf("marked %d, want 50", n)
 	}
-	h.key("m")
+	h.key("m", "m")
 	h.m.picker.cursor = 1
 	h.key("enter")
 	if h.m.bulkAsk == nil {
@@ -152,25 +152,34 @@ func TestAttackReadOnlyProjectWritesNothing(t *testing.T) {
 	if n := len(h.m.list.marked); n != 0 {
 		t.Fatalf("marked %v", h.m.list.marked)
 	}
-	for _, ks := range [][]string{{"m"}, {"space", "$"}, {"$"}, {"x"}, {"d"}, {"space", "m"}} {
+	for _, ks := range [][]string{{"m", "m"}, {"m", "p"}, {"s", "1"}, {"s", "s"}, {"x"}, {"d"}} {
 		h.key(ks...)
 		if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.bulkAsk != nil {
 			t.Errorf("%v opened something (%s)", ks, h.m.status)
 			h.m.picker, h.m.bulkAsk = nil, nil
 			h.key("esc")
 		}
+		if h.m.act != nil {
+			h.key("q")
+		}
+	}
+	h.byName("edit_fields")
+	if h.m.picker != nil {
+		t.Errorf("edit_fields opened something (%s)", h.m.status)
+		h.key("esc")
 	}
 	h.m.selectInList("gh:PVTI_1")
 	task := *h.m.selectedTask()
-	h.key("v")
+	h.key("v", "v")
 	if h.m.boardActive() {
-		for _, k := range []string{"L", "H", "l", "L", "m"} {
-			h.key(k)
-		}
+		h.key("m", "m")
+		h.key("q")
+		h.key("l", "m", "m")
+		h.key("q")
 	}
 	h.key("esc", "esc")
 	if h.m.boardActive() {
-		h.key("v")
+		h.key("v", "v")
 	}
 	h.m.selectInList("gh:PVTI_1")
 	h.run(h.m.loadDetail("gh:PVTI_1"))
@@ -212,12 +221,12 @@ func TestAttackMixedSearchNeverMarksGitHub(t *testing.T) {
 			t.Errorf("GitHub's %s is marked", g)
 		}
 	}
-	for _, ks := range [][]string{{"x"}, {"space", "$"}, {"m"}} {
+	for _, ks := range [][]string{{"x"}, {"s", "x"}, {"s", "1"}, {"m", "m"}, {"m", "p"}} {
 		h.key(ks...)
 		if h.m.bulkAsk != nil {
 			h.key("y")
 		}
-		h.m.picker, h.m.bulkAsk = nil, nil
+		h.m.picker, h.m.bulkAsk, h.m.act = nil, nil, nil
 		h.m.prompt.mode = promptNone
 	}
 	for _, op := range h.ops() {
@@ -264,8 +273,8 @@ func TestAttackMarksDoNotFollowToAnotherProject(t *testing.T) {
 	for _, g := range h.m.markedTasks() {
 		t.Errorf("marked task survives a Project switch: %s", g.GID)
 	}
-	h.key("space", "$")
-	h.key("m")
+	h.byName("edit_fields")
+	h.key("m", "m")
 	if ops := h.ops(); len(ops) != 0 {
 		t.Errorf("entries %v", ops)
 	}
@@ -301,12 +310,12 @@ func TestAttackGitHubControlCharacters(t *testing.T) {
 	}
 	check("list")
 	h.m.selectInList("gh:PVTI_1")
-	h.key("m")
+	h.key("m", "m")
 	check("m chooser")
 	h.choose(h.m.picker.items[0].label)
 	check("after choosing")
 	h.markRows("gh:PVTI_0", "gh:PVTI_2")
-	h.key("space", "$")
+	h.byName("edit_fields")
 	check("$ chooser")
 	h.pickLabel("Note")
 	h.m.prompt.input.SetValue("a\x1b]52;c;aGk=\x07b\nc")
@@ -320,7 +329,7 @@ func TestAttackGitHubControlCharacters(t *testing.T) {
 	h.key("!")
 	check("outbox")
 	h.key("esc")
-	h.key("v")
+	h.key("v", "v")
 	check("board")
 }
 
@@ -336,7 +345,7 @@ func TestAttackGitHubTextValueRefused(t *testing.T) {
 		h := bigHarness(t, 2, true)
 		h.openGitHubProject("amasok/1")
 		h.m.selectInList("gh:PVTI_0")
-		h.key("space", "$")
+		h.byName("edit_fields")
 		if h.m.picker == nil {
 			t.Fatalf("%s: no chooser (%s)", name, h.m.status)
 		}
@@ -360,11 +369,11 @@ func TestAttackGitHubBulkClear(t *testing.T) {
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1", "gh:PVTI_3")
-	h.key("m")
+	h.key("m", "m")
 	h.choose("未設定")
-	q, _ := h.m.bulkFooter()
-	if !strings.Contains(q, "を消します") || !strings.Contains(q, "GitHub に 2 件") {
-		t.Errorf("question %q", q)
+	h.wantAsk("Status", 2, 0)
+	if s := h.screen(); !strings.Contains(s, "「Status」を未設定にしますか") || !strings.Contains(s, "GitHub に 2 件") {
+		t.Errorf("question:\n%s", s)
 	}
 	h.key("n")
 	if got := h.githubOps(); len(got) != 0 {
@@ -375,7 +384,7 @@ func TestAttackGitHubBulkClear(t *testing.T) {
 		// n clears the marks or not: re-mark
 		h.markRows("gh:PVTI_1", "gh:PVTI_3")
 	}
-	h.key("m")
+	h.key("m", "m")
 	h.choose("未設定")
 	h.key("y")
 	if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_1 F_S=<nil>", "PVTI_3 F_S=<nil>"}) {
@@ -383,12 +392,13 @@ func TestAttackGitHubBulkClear(t *testing.T) {
 	}
 }
 
-// H on the first column and L on the last do nothing (no entry, no panic).
+// A card moved to the column it is in, the first and the last, does nothing (no entry, no
+// panic).
 func TestAttackGitHubBoardEdges(t *testing.T) {
 	t.Parallel()
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("no board")
 	}
@@ -398,9 +408,9 @@ func TestAttackGitHubBoardEdges(t *testing.T) {
 			t.Fatal("no card PVTI_1")
 		}
 	}
-	h.key("H")
+	h.moveCardTo("Todo")
 	if got := h.githubOps(); len(got) != 0 {
-		t.Errorf("H on the first column queued %v", got)
+		t.Errorf("the column it is in queued %v", got)
 	}
 	for h.m.boardSelected() == nil || h.m.boardSelected().GID != "gh:PVTI_4" { // 未設定, the last
 		h.key("l")
@@ -408,12 +418,12 @@ func TestAttackGitHubBoardEdges(t *testing.T) {
 			t.Fatal("no card PVTI_4")
 		}
 	}
-	h.key("L")
+	h.moveCardTo("未設定")
 	if got := h.githubOps(); len(got) != 0 {
-		t.Errorf("L on the last column queued %v", got)
+		t.Errorf("the last column, where it is, queued %v", got)
 	}
-	// 未設定 → H goes to Done (the column before)
-	h.key("H")
+	// 未設定 → Done
+	h.moveCardTo("Done")
 	if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_4 F_S=O_D"}) {
 		t.Errorf("H from 未設定: %v (%s)", got, h.m.status)
 	}
@@ -465,7 +475,7 @@ func TestAttackGitHubMarkersAndNow(t *testing.T) {
 	h.key("esc", "esc")
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1", "gh:PVTI_2")
-	h.key("m")
+	h.key("m", "m")
 	for _, it := range h.m.picker.items {
 		if it.hint == "いま" {
 			t.Errorf("a bulk chooser says いま: %+v", it)
@@ -505,13 +515,13 @@ func TestAttackGitHubOutboxResolve(t *testing.T) {
 	if strings.Contains(s, "\x1b]52") {
 		t.Errorf("OSC 52 in the outbox")
 	}
-	h.key("R")
+	h.key("a")
 	h.run(h.m.loadOutbox())
 	ops := h.ops()
 	if len(ops) != 1 || ops[0].State != store.OpPending {
-		t.Errorf("after R: %+v (%s)", ops, h.m.status)
+		t.Errorf("after a: %+v (%s)", ops, h.m.status)
 	}
-	// a conflict with a hostile value: l keeps ours
+	// a conflict with a hostile value: a keeps ours
 	if err := st.MarkGitHubOpConflict(ctx, ops[0].ID, "O_D", map[string]any{"value": "O_P"}); err != nil {
 		t.Fatal(err)
 	}
@@ -519,9 +529,9 @@ func TestAttackGitHubOutboxResolve(t *testing.T) {
 	if raw := h.m.render(); strings.Contains(raw, "\x1b]52") {
 		t.Errorf("OSC 52 in the conflict line")
 	}
-	h.key("l", "y")
+	h.key("a", "y")
 	if ops := h.ops(); len(ops) != 1 || ops[0].State != store.OpPending {
-		t.Errorf("after l: %+v (%s)", ops, h.m.status)
+		t.Errorf("after a on a conflict: %+v (%s)", ops, h.m.status)
 	}
 	// d on a GitHub entry cancels it, and the cache goes back to GitHub's value
 	h.run(h.m.loadOutbox())

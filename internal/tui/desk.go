@@ -31,10 +31,8 @@ const DeskPollInterval = 2 * time.Second
 const (
 	// deskNoticeFor is how long the footer tells what another process changed.
 	deskNoticeFor = 5 * time.Second
-	// deskRecentAI: a change by an agent this recent is in the local color (the list, the
-	// header); deskHeaderAI: the header shows the last one at most this long after it.
+	// deskRecentAI: a change by an agent this recent is in the local color in the list.
 	deskRecentAI = 10 * time.Minute
-	deskHeaderAI = 24 * time.Hour
 	// deskWhoMinWidth: a list narrower than this (inside) leaves out who changed a task
 	// (the detail pane shows it).
 	deskWhoMinWidth = 40
@@ -212,7 +210,7 @@ func (m *Model) reloadDesk() tea.Cmd {
 // deskListShown reports whether the list may show something of the desk.
 func (m *Model) deskListShown() bool {
 	sc := m.currentScope()
-	if sc.local || sc.kind.deskOnly() || m.search.query != "" {
+	if sc.local || sc.kind.deskList() || m.search.query != "" {
 		return true
 	}
 	if sc.kind == scopeProject && sc.gh == nil { // an Asana project: local-only tasks may be placed in it
@@ -228,9 +226,8 @@ func (m *Model) deskListShown() bool {
 }
 
 // applyDesk takes what loadScopes read of the desk: its activity, and the revision it
-// was read at. It tells in the footer what other processes changed since it last looked
-// and marks the activity seen while 手元の動き is open.
-func (m *Model) applyDesk(msg scopesLoadedMsg) tea.Cmd {
+// was read at. It tells in the footer what other processes changed since it last looked.
+func (m *Model) applyDesk(msg scopesLoadedMsg) {
 	m.desk.on = msg.deskOn
 	m.desk.acts = msg.acts
 	m.desk.defaultName = msg.deskDefault
@@ -238,7 +235,6 @@ func (m *Model) applyDesk(msg scopesLoadedMsg) tea.Cmd {
 		m.desk.rev, m.desk.revKnown = msg.rev, true
 	}
 	m.noteDeskActivity()
-	return m.markDeskSeen()
 }
 
 // newestDeskActivity is the id of the newest activity row (0 for none).
@@ -349,19 +345,6 @@ func (m *Model) expireDeskNotice() {
 	m.desk.notice = ""
 }
 
-// markDeskSeen marks the activity seen while 手元の動き is open (kept with the layout). In
-// verbs only x does (markActivitySeen).
-func (m *Model) markDeskSeen() tea.Cmd {
-	if m.verbs() || m.currentScope().kind != scopeDeskActivity {
-		return nil
-	}
-	if newest := m.newestDeskActivity(); newest > m.desk.seen {
-		m.desk.seen = newest
-		return m.saveLayout()
-	}
-	return nil
-}
-
 // deskUnread is how many changes by agents are newer than what was seen in 手元の動き.
 func (m *Model) deskUnread() int {
 	n := 0
@@ -374,36 +357,6 @@ func (m *Model) deskUnread() int {
 		}
 	}
 	return n
-}
-
-// lastDeskAI is when an agent last changed the desk (zero for never, as kept).
-func (m *Model) lastDeskAI() time.Time {
-	for _, a := range m.desk.acts {
-		if desk.IsAI(a.By) {
-			at, _ := time.Parse(time.RFC3339Nano, a.At)
-			return at
-		}
-	}
-	return time.Time{}
-}
-
-// deskHeaderAI is the header's "⌂ AI 2分" (the last change by an agent): in the local
-// color within deskRecentAI, dim within deskHeaderAI, "" before that.
-func (m *Model) deskHeaderAI() string {
-	at := m.lastDeskAI()
-	if at.IsZero() {
-		return ""
-	}
-	now := m.deps.Now()
-	age := now.Sub(at)
-	text := markLocal + " AI " + shortAgo(m.lang, at, now)
-	switch {
-	case age < deskRecentAI:
-		return m.st.localText.Render(text)
-	case age < deskHeaderAI:
-		return m.st.dim.Render(text)
-	}
-	return ""
 }
 
 // shortAgo says how long ago at was, in a few columns of l: 今, 2分, 3時間, 昨日, 4日, 11/2.
@@ -868,34 +821,6 @@ func (m *Model) deskTaskRight(t *readmodel.TaskSummary, w int, cols *listCols) (
 		add(who, m.st.dim)
 	}
 	return strings.Join(parts, " "), width
-}
-
-// deskDetailHead is the top of the detail of a local-only task: that it stays on this
-// computer, who made and last changed it, and that it is being sent or looked for in
-// Asana (wrapped to w).
-func (m *Model) deskDetailHead(d *readmodel.TaskDetail, w int) string {
-	var b strings.Builder
-	l := m.lang
-	b.WriteString(m.st.localHead.Width(w).Render(markLocal+" "+tDeskOnlyHere.In(l)+" — "+tDeskNotSent.In(l)) + "\n")
-	now := m.deps.Now()
-	created, changed := tDeskCreatedBy.In(l), tDeskChangedBy.In(l)
-	labelW := max(ansi.StringWidth(created), ansi.StringWidth(changed))
-	line := func(label, by, at string) {
-		if by == "" {
-			return
-		}
-		text := format.DeskActor(l, by)
-		if at != "" {
-			text += " · " + commentTime(l, at, now)
-		}
-		b.WriteString(m.st.label.Render(padRight(label, labelW)) + " " + text + "\n")
-	}
-	line(created, d.CreatedBy, d.CreatedAt)
-	line(changed, d.ChangedBy, d.ChangedAt)
-	for _, s := range m.deskSendNotes(d) {
-		b.WriteString(m.st.dim.Width(w).Render(s) + "\n")
-	}
-	return b.String()
 }
 
 // deskSendNotes say that a local-only task is being sent, or may be there already.

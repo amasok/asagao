@@ -217,7 +217,6 @@ var backgroundUses = map[string]string{
 	"fetchPullDetails":      "fetches into the cache",
 	"followOverview":        "waits before fetching",
 	"askOverview":           "fetches into the cache",
-	"loadOverview":          "fetches into the cache",
 	"loadGoalList":          "fetches into the cache",
 	"loadGoalDetail":        "fetches into the cache",
 	"fillGoals":             "fetches into the cache",

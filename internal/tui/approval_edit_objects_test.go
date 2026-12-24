@@ -27,14 +27,14 @@ func TestApprovalEditNamesThePerson(t *testing.T) {
 	})
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter", "e")
-	e := h.m.apv.screen.edit
-	if e == nil {
-		t.Fatalf("no draft:\n%s", h.screen())
+	h.key("e")
+	h.tableOn("assignee")
+	if s := h.screen(); strings.Contains(s, "u2") {
+		t.Errorf("a gid is shown:\n%s", s)
 	}
 	line := ""
 	for _, l := range strings.Split(h.screen(), "\n") {
-		if strings.Contains(l, fieldLabel(h.m.lang, "assignee")) {
+		if line == "" && strings.Contains(l, tApvAssignee.In(h.m.lang)) {
 			line = l
 		}
 	}
@@ -54,7 +54,7 @@ func TestApprovalEditTagColorChosen(t *testing.T) {
 	})
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter", "e", "+")
+	h.key("e", "G", "enter")
 	pickTo(t, h, fieldLabel(h.m.lang, "color"))
 	h.key("enter") // the color added: its list opens
 	e := h.m.apv.screen.edit
@@ -62,7 +62,7 @@ func TestApprovalEditTagColorChosen(t *testing.T) {
 		t.Fatalf("pick = %+v", e.pick)
 	}
 	pickTo(t, h, "dark-blue")
-	h.key("enter", "s")
+	h.key("enter")
 	if p := entryPayload(t, st, 1); p["color"] != "dark-blue" || p["name"] != "とても急ぎ" {
 		t.Fatalf("payload = %+v", p)
 	}
@@ -87,7 +87,7 @@ func TestApprovalEditAddCreateCustomField(t *testing.T) {
 	})
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter", "e", "+")
+	h.key("e", "G", "enter")
 	pickTo(t, h, tApvPlusCustomField.In(h.m.lang))
 	h.key("enter")
 	pickTo(t, h, "優先度")
@@ -101,7 +101,6 @@ func TestApprovalEditAddCreateCustomField(t *testing.T) {
 	if !strings.Contains(h.screen(), "優先度") {
 		t.Errorf("the field is not named:\n%s", h.screen())
 	}
-	h.key("s")
 	cf, _ := entryPayload(t, st, 1)["custom_fields"].(map[string]any)
 	if cf["cf1"] != "o2" {
 		t.Fatalf("custom_fields = %+v", cf)

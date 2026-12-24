@@ -45,7 +45,7 @@ var (
 	tMovedAppend        = i18n.New("s でテキストの項目を選んで tab", "s, a text field, then tab")
 	tMovedMarkGroup     = i18n.New("見出しの上の V ([ で見出しへ)", "V on a heading ([ goes there)")
 	tMovedRenameSection = i18n.New("見出しの上の e ([ で見出しへ)", "e on a heading ([ goes there)")
-	tKeyMoved           = i18n.New("%s は %s に変わりました（元に戻す: [ui] keymap）", "%s is now %s (to go back: [ui] keymap)")
+	tKeyMoved           = i18n.New("%s は %s に変わりました", "%s is now %s")
 	tKeyLost            = i18n.New("「%s」は %s に割り当ててあるので、「%s」は space / から選んでください", "%q is bound to %s: choose %q with space /")
 )
 
@@ -78,9 +78,7 @@ var (
 	tCommentNotifyQ = i18n.New("フォロワーに通知が飛びます", "Notifies the followers")
 	tCommentLocal   = i18n.New("だれにも通知しません（Asana には送りません）", "Notifies no one (not sent to Asana)")
 	tCommentHint    = i18n.New("@ で名前を呼ぶ   shift+enter 改行   ctrl+e エディタ", "@ mentions someone   shift+enter newline   ctrl+e editor")
-	tCommentHintOld = i18n.New("@ で名前を呼ぶ   shift+enter 改行", "@ mentions someone   shift+enter newline")
 	tCommentHintLoc = i18n.New("shift+enter 改行   ctrl+e エディタ", "shift+enter newline   ctrl+e editor")
-	tCommentHintLo2 = i18n.New("shift+enter 改行", "shift+enter newline")
 	tEditKept       = i18n.New("エディタの内容は %s に残しました。", "What you wrote in the editor is kept in %s.")
 	tEscAgain       = i18n.New("もう一度 esc で捨てます", "Press esc again to discard")
 
@@ -117,8 +115,7 @@ var (
 	tHelpAsk      = i18n.New("頼む・決める", "Ask and decide")
 	tHelpWaiting  = i18n.New("待っているもので", "on what waits")
 	tHelpNoKey    = i18n.New("当たるキーがありません", "No key matches")
-	tHelpBefore   = i18n.New("今までのキー", "classic")
-	tHelpNow      = i18n.New("新しいキー", "verbs")
+	tHelpBefore   = i18n.New("今までのキー", "before")
 
 	tHelpMoves = i18n.New("移動: j k 上下 ・ h l たたむ / 開く ・ g G 端 ・ ctrl+d/u 半ページ ・ enter 開く ・ esc 戻る ・ tab 次のペイン ・ q 終了",
 		"Move: j k up / down · h l fold / open · g G ends · ctrl+d/u half a page · enter open · esc back · tab next pane · q quit")
@@ -126,7 +123,6 @@ var (
 	tHelpOwn          = i18n.New("[keys] で決めたキー", "Your keys ([keys])")
 	tHelpArrived      = i18n.New("届いた所を開く", "open what arrived")
 	tHelpSettingsFile = i18n.New("設定ファイル: %s", "Settings file: %s")
-	tHelpSettingsMap  = i18n.New(`[ui] keymap = "%s"   verbs（動詞ごとのキー）/ classic（今までのキー）`, `[ui] keymap = "%s"   verbs (a key per verb) / classic (the keys until now)`)
 	tHelpSettingsKeys = i18n.New(`[keys] complete = "D"   操作の名前 = キー（名前は asagao keys で見られます）`, `[keys] complete = "D"   an action's name = its key (asagao keys lists the names)`)
 	tHelpSettingsNote = i18n.New("書き換えたら、asagao を開き直すと効きます", "Open asagao again after changing it")
 )

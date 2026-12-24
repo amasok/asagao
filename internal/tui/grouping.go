@@ -117,10 +117,10 @@ func headerText(r row) string {
 	return r.indent() + markExpanded + " " + dotText(r.color) + lineName(r.header)
 }
 
-// headingText is headerText in the keymap in force: in verbs the count is always there
-// ("▾ 作業中  4", boards 2-1 and 8-4), and the group's color is not.
+// headingText is headerText of a group: the count is always there ("▾ 作業中  4", boards 2-1
+// and 8-4), and the group's color is not.
 func (m *Model) headingText(r row) string {
-	if !m.verbs() || r.key == "" {
+	if r.key == "" {
 		return headerText(r)
 	}
 	mark := markExpanded
@@ -130,11 +130,11 @@ func (m *Model) headingText(r row) string {
 	return fmt.Sprintf("%s%s %s  %d", r.indent(), mark, lineName(r.header), r.count)
 }
 
-// headingLine is r's header drawn w wide: in verbs its name in the accent and the count
-// faint (boards 1-1 and 1-3).
+// headingLine is r's header drawn w wide: its name in the accent and the count faint (boards
+// 1-1 and 1-3).
 func (m *Model) headingLine(r row, w int) string {
 	text := ansi.Truncate(m.headingText(r), w, "…")
-	if !m.verbs() || r.key == "" {
+	if r.key == "" {
 		return withDot(m.st.sectionHeader, text, r.color)
 	}
 	name := strings.TrimSuffix(text, fmt.Sprintf("  %d", r.count))

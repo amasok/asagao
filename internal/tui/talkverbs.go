@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
-// The conversation with the agent in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs
+// The conversation with the agent (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs
 // design-5.md 2 章, board 7-2): its turns on the left, the answer of the one open on the
 // right with how many proposals it has. A narrow terminal has them in one column. The
 // waiting screen, the limits and what is done are those of ask.go.
@@ -24,19 +24,16 @@ const (
 	talkWide       = 100 // the least width the two panes are side by side at
 )
 
-// chatScreen reports whether one of the agent's screens is shown (verbs): the conversation,
+// chatScreen reports whether one of the agent's screens is shown: the conversation,
 // its proposals or the list. A question asked there is waiting.ask, as over what waits.
 func (m *Model) chatScreen() bool {
-	return m.verbs() && (m.showing(overlayAsk) || m.showing(overlayProposals) || m.showing(overlayChatList))
+	return m.showing(overlayAsk) || m.showing(overlayProposals) || m.showing(overlayChatList)
 }
 
 // countChats counts the conversations for the tabs over the turns.
 func (m *Model) countChats() {
 	v := &m.askView
 	v.nTarget, v.nAll = 0, 0
-	if !m.verbs() {
-		return
-	}
 	all, err := m.deps.App.AgentChats(m.deps.Now).List(m.ctx, readmodel.AgentChatFilter{})
 	if err != nil { // (the numbers only: the conversation is shown all the same)
 		return
@@ -56,7 +53,7 @@ func (m *Model) countChats() {
 	}
 }
 
-// handleTalkKey takes the keys that only verbs has on the conversation's screen.
+// handleTalkKey takes the conversation's keys that are not of its phase (handleAskKey).
 func (m *Model) handleTalkKey(key string) (tea.Cmd, bool) {
 	v := &m.askView
 	switch key {

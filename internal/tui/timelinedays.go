@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// The timeline of verbs (Issue #326, openspec tui-verbs design-3.md 4 章, board 3-4): a date
+// How the timeline is drawn (Issue #326, openspec tui-verbs design-3.md 4 章, board 3-4): a date
 // over every day, bars in the color of their heading with who does the task on their right,
 // and today a dotted line. timeline.go lays its rows out.
 
@@ -27,10 +27,17 @@ const (
 // daysLayout is the layout inner wide: dayW columns a day (0: as wide as shows tlDays days,
 // each with its date).
 func daysLayout(inner, dayW int) tlLayout {
-	l := timelineLayout(inner, 1)
-	if l.ganttW == 0 {
+	l := tlLayout{nameW: inner}
+	nameW := clamp(inner*2/5, 10, 36)
+	ganttW := inner - nameW - tlGutterW - 1
+	if ganttW < 8 {
+		nameW = max(4, inner-tlGutterW-1-8)
+		ganttW = inner - nameW - tlGutterW - 1
+	}
+	if ganttW < 1 {
 		return l
 	}
+	l.nameW, l.ganttW = nameW, ganttW
 	if dayW <= 0 {
 		dayW = clamp(l.ganttW/tlDays, tlDateW, tlDateMaxW)
 	}
@@ -39,22 +46,14 @@ func daysLayout(inner, dayW int) tlLayout {
 	return l
 }
 
-// tlLayoutOf is the timeline's layout inner wide in the keymap in force.
-func (m *Model) tlLayoutOf(inner int) tlLayout {
-	if m.verbs() {
-		return daysLayout(inner, m.tl.dayW)
-	}
-	return timelineLayout(inner, m.tlDayWidth())
-}
-
-// tlShownDays is how many days the timeline of verbs shows, which [ and ] move by.
+// tlShownDays is how many days the timeline shows, which [ and ] move by.
 func (m *Model) tlShownDays() int {
 	w := m.width
 	if !m.narrow() {
 		side, _, _ := m.paneWidths()
 		w -= side
 	}
-	return max(1, m.tlLayoutOf(max(1, w-4)).days)
+	return max(1, daysLayout(max(1, w-4), m.tl.dayW).days)
 }
 
 // tlZoom makes a day narrower (dir -1) or wider: under the width of a date only Mondays

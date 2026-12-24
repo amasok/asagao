@@ -181,7 +181,7 @@ func (m *Model) deskNotes(t *readmodel.TaskSummary, faded bool, cols *listCols) 
 		}
 		out = append(out, st.Render(wait))
 	}
-	if m.verbs() && t.AwaitingReply && t.AwaitingReplyBy != "" { // (the chip 返事待ち: who asks, board 5-1)
+	if t.AwaitingReply && t.AwaitingReplyBy != "" { // (the chip 返事待ち: who asks, board 5-1)
 		out = append(out, m.st.dim.Render(format.DeskActor(m.lang, t.AwaitingReplyBy)))
 		if t.LocalComments > 0 {
 			out = append(out, m.st.dim.Render(tRowThread.F(m.lang, t.LocalComments)))
@@ -214,7 +214,7 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 		check = m.st.dim.Render(check)
 	case t.Completed:
 		name = m.st.done
-	case m.verbs(): // (the boards: ☐ is faint)
+	default: // (the boards: ☐ is faint)
 		check = m.st.dim.Render(check)
 	}
 	if t.Missing { // a reference whose Asana task is not found (Issue #313, design.md 6 章)
@@ -245,33 +245,24 @@ func (m *Model) taskName(t *readmodel.TaskSummary, depth int) (head string, name
 // marks and the first chip on the right; under the name, in muted words joined by " · ", the
 // other chips, the due date, where it is, the items shown (cols, a project's list), who
 // changed a local-only task, its states, its subtasks, its pull requests and where it is sent.
-// In verbs a narrow terminal leaves out what does not fit (fitRow).
+// A narrow terminal leaves out what does not fit (fitRow).
 func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today string, cols *listCols) []string {
-	on := m.verbs() && m.focus == paneList && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].task == t
+	on := m.focus == paneList && m.list.cursor >= 0 && m.list.cursor < len(m.list.rows) && m.list.rows[m.list.cursor].task == t
 	t = m.missingNamed(onelineTask(t))
 	var ghParts []string
-	if t.GitHub != nil { // an item of a GitHub Project: its kind and number before its title
-		item := *t
-		item.Name, ghParts = githubRowName(m.lang, t, cols)
-		if m.verbs() { // (board 8-4: which it is comes under its title; its iteration is said when chosen)
-			g := *t.GitHub
-			g.Fields = slices.DeleteFunc(slices.Clone(g.Fields), func(f readmodel.GitHubFieldValue) bool { return f.Type == ghmodel.FieldIteration })
-			plain := *t
-			plain.GitHub = &g
-			_, ghParts = githubRowName(m.lang, &plain, cols)
-			item.Name = t.Name
-			ghParts = append([]string{strings.TrimSpace(githubRef(m.lang, t.GitHub))}, ghParts...)
-		}
-		t = &item
+	if t.GitHub != nil { // an item of a GitHub Project (board 8-4: which it is comes under its title; its iteration is said when chosen)
+		g := *t.GitHub
+		g.Fields = slices.DeleteFunc(slices.Clone(g.Fields), func(f readmodel.GitHubFieldValue) bool { return f.Type == ghmodel.FieldIteration })
+		plain := *t
+		plain.GitHub = &g
+		_, ghParts = githubRowName(m.lang, &plain, cols)
+		ghParts = append([]string{strings.TrimSpace(githubRef(m.lang, t.GitHub))}, ghParts...)
 	}
 	dim := m.st.dim
 	head, nameStyle, faded := m.taskName(t, depth)
 	check, sending := taskCheck(t, depth)
-	pending, anchor := m.taskNameMarks(t)
+	pending, anchor := m.taskNameMarks(t) // (pending is said under the name: board 9-4)
 	marks := ""
-	if pending != "" && !m.verbs() { // (verbs says it under the name: board 9-4)
-		marks += " " + dim.Render(pending)
-	}
 	if anchor != "" {
 		marks += "  " + m.st.localText.Render(anchor)
 	}
@@ -318,7 +309,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	}
 	if cols == nil || shows(cols.items, cardItemDue) { // (a project's list: when it is shown)
 		due := shortDue(m.lang, t.DueOn, m.deps.Now())
-		if due == "" && m.verbs() && cols != nil && t.GitHub == nil && !t.Place.IsDesk() {
+		if due == "" && cols != nil && t.GitHub == nil && !t.Place.IsDesk() {
 			due = tDueNone.In(m.lang) // (board 2-1)
 		}
 		word(due, m.listDueStyle(t, today))
@@ -331,7 +322,7 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	}
 	rank = 1
 	if cols != nil {
-		put(m.colParts(t, cols, faded)...)
+		put(m.colParts(t)...)
 	}
 	rank = 2
 	put(m.deskNotes(t, faded, cols)...)
@@ -348,11 +339,11 @@ func (m *Model) taskItemLines(t *readmodel.TaskSummary, depth, w int, today stri
 	if sending {
 		word(m.sendingTo(t), dim)
 	}
-	if pending != "" && m.verbs() {
+	if pending != "" {
 		word(tRowUnsent.F(m.lang, pending), m.st.today)
 	}
 	indent := ansi.StringWidth(check) + 1
-	if m.verbs() && m.narrow() { // (board 9-4: no word is cut)
+	if m.narrow() { // (board 9-4: no word is cut)
 		parts = fitRow(parts, w-indent)
 	}
 	words := make([]string, len(parts))

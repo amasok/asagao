@@ -78,17 +78,17 @@ func lazySyncer(t *testing.T, st *store.Store) *sync.Syncer {
 func TestTUIUnfetchedProjectOffline(t *testing.T) {
 	st := lazyFixture(t)
 	h := newHarnessWith(t, st)
-	if !strings.Contains(h.screen(), unfetchedMark+"龍プロジェクト") {
+	if !strings.Contains(h.flat(), "龍プロジェクト  ◌") {
 		t.Fatalf("sidebar does not mark p9:\n%s", h.screen())
 	}
-	if strings.Contains(h.screen(), unfetchedMark+"新居プロジェクト") {
+	if strings.Contains(h.flat(), "新居プロジェクト  ◌") {
 		t.Fatal("a cached project is marked")
 	}
 	h.key("h", "G") // rests on p9 (the tick fires in the harness)
 	if h.m.currentProject() != "p9" {
 		t.Fatalf("current project %q", h.m.currentProject())
 	}
-	if !strings.Contains(h.screen(), "まだ取得していません") {
+	if !strings.Contains(h.screen(), "タスクはまだ取っていません") {
 		t.Fatalf("no note for the unfetched project:\n%s", h.screen())
 	}
 	if s, _ := st.ProjectTaskState(context.Background(), "p9"); s != readmodel.TasksWanted {
@@ -110,8 +110,9 @@ func TestTUIOpenProjectFetchesIncompleteThenCompleted(t *testing.T) {
 			t.Fatalf("%s not cached: %v", gid, err)
 		}
 	}
+	h.key("l") // (from its overview to its list)
 	scr := h.screen()
-	if !strings.Contains(scr, "龍の未完了") || strings.Contains(scr, "まだ取得していません") || strings.Contains(scr, unfetchedMark+"龍") {
+	if !strings.Contains(scr, "龍の未完了") || strings.Contains(scr, "まだ取得していません") || strings.Contains(scr, "◌") {
 		t.Fatalf("after the open:\n%s", scr)
 	}
 }

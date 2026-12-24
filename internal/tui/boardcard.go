@@ -55,8 +55,8 @@ func (m *Model) toggleBoardCards() tea.Cmd {
 }
 
 // cardRowKind is what a line of a card's content is, in the order they are left out when
-// the card is too high: fields, the tags' second line, the tags, assignee, the name's
-// second line (Issue #268 design 5 章).
+// the card is too high: the words' second line, the words, assignee, the name's second line
+// (Issue #268 design 5 章).
 type cardRowKind int
 
 const (
@@ -65,7 +65,6 @@ const (
 	cardRowWho
 	cardRowTags
 	cardRowTags2
-	cardRowFields
 )
 
 // spanRole is what a colored part of a card's name is.
@@ -95,17 +94,15 @@ type chip struct{ name, color string }
 type cardRow struct {
 	kind cardRowKind
 	text string
-	// due is the due date right-aligned at the end of a cardRowWho line ("" if none).
+	// due is the due date before the text of a cardRowWho line ("" if none; cardDueWho).
 	due string
-	// lead: due comes first and text after it, muted (cardDueWho)
-	lead bool
 	// spans are the colored parts of a name line's text, in order.
 	spans []span
-	// chips are a tag line's tags; more (on the last tag line) is how many are left out,
+	// chips are the tags in a column of the list (cardTags); more is how many are left out,
 	// shown as +n.
 	chips []chip
 	more  int
-	// words are a tag line's in verbs, instead of chips (itemwords.go)
+	// words are those of a line under who does it (cardWords)
 	words []styledWord
 }
 
@@ -148,42 +145,16 @@ func (m *Model) kindBorder(t *readmodel.TaskSummary) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(m.st.line)
 }
 
-// dueStyle is the color of t's due date (the same in the list and on the board, Issue #268
-// design 2 章): muted when done or being sent, red when past, orange today, green ahead.
-func (m *Model) dueStyle(t *readmodel.TaskSummary, today string) lipgloss.Style {
-	if m.verbs() { // (the same in the list and on the board: board 3-3)
-		return m.listDueStyle(t, today)
-	}
-	switch {
-	case t.Completed || t.SendingTo != "":
-		return m.st.dim
-	case t.DueOn != "" && t.DueOn < today:
-		return m.st.overdue
-	case t.DueOn == today:
-		return m.st.today
-	}
-	return m.st.due
-}
-
-// cardName is the plain text of a task's card's name: the check, ⌂ or ◆, the name and its
-// marks (not the fields' marks: they have their own line), with the parts to color.
+// cardName is the plain text of a task's card's name: ✓ when it is done (board 3-3: no box
+// before a name to do), ⌂ or ◆, the name and its marks (not the fields' marks: they have
+// their own line), with the parts to color.
 func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
-	check := "☐"
-	if t.Completed {
-		check = "☑"
-	}
-	if t.SendingTo != "" {
-		check = markSending
-	}
-	s := check + " "
-	if m.verbs() { // (board 3-3: no box before a name to do)
-		switch {
-		case t.SendingTo != "":
-		case t.Completed:
-			s = "✓ "
-		default:
-			s = ""
-		}
+	s := ""
+	switch {
+	case t.SendingTo != "":
+		s = markSending + " "
+	case t.Completed:
+		s = "✓ "
 	}
 	if m.moving(t, 0) { // (taskorder.go)
 		s = markMoving + " "
@@ -231,9 +202,6 @@ func (m *Model) cardName(t *readmodel.TaskSummary) (string, []span) {
 	}
 	if t.Pending && !t.Place.IsDesk() {
 		s += " " + markPending
-	}
-	if t.AwaitingApproval && !m.verbs() { // (a chip there: cardWords)
-		s += " " + markAwaiting
 	}
 	if t.MaybeInAsana || t.MaybeOnGitHub {
 		s += " " + tDeskMaybeCard.In(m.lang)
@@ -438,9 +406,9 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 		out = append(out, cardRow{kind: cardRowName, text: text, spans: clipSpans(spans, 0, len(text), 0)})
 		if rest != "" {
 			at := len(name) - len(rest)
-			indent := 2 // under the name, after the box
-			if m.verbs() && !t.Completed && t.SendingTo == "" {
-				indent = 0
+			indent := 0
+			if t.Completed || t.SendingTo != "" { // under the name, after the mark
+				indent = 2
 			}
 			cut := ansi.Truncate(rest, cw-indent, "…")
 			out = append(out, cardRow{kind: cardRowName2, text: strings.Repeat(" ", indent) + cut,
@@ -455,29 +423,10 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 	if shows(items, cardItemAssignee) {
 		who = cardWho(m.lang, t)
 	}
-	if m.verbs() {
-		if r, ok := m.cardDueWho(t, items, due, who, cw); ok {
-			out = append(out, r)
-		}
-	} else if who != "" || due != "" {
-		dueW := ansi.StringWidth(due)
-		switch {
-		case due == "":
-			out = append(out, cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw, "…")})
-		case who == "" || cw < dueW+3: // no room for both: the due date stays
-			out = append(out, cardRow{kind: cardRowWho, due: ansi.Truncate(due, cw, "…")})
-		default:
-			out = append(out, cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw-dueW-1, "…"), due: due})
-		}
+	if r, ok := m.cardDueWho(t, items, due, who, cw); ok {
+		out = append(out, r)
 	}
-	if m.verbs() {
-		out = append(out, m.cardWords(t, items, cw, cardTagLines)...)
-	} else if shows(items, cardItemTags) {
-		out = append(out, m.cardTags(t, cw, cardTagLines)...)
-	}
-	if f := m.cardFieldTextOf(t, items); f != "" && !m.verbs() {
-		out = append(out, cardRow{kind: cardRowFields, text: ansi.Truncate(f, cw, "…")})
-	}
+	out = append(out, m.cardWords(t, items, cw, cardTagLines)...)
 	for len(out)+2 > rows && len(out) > 1 {
 		last := out[len(out)-1]
 		out = out[:len(out)-1]
@@ -485,18 +434,14 @@ func (m *Model) cardRows(t *readmodel.TaskSummary, cw, rows int) []cardRow {
 		case cardRowName2: // the name in one line: cut where it ends
 			text := ansi.Truncate(name, cw, "…")
 			out[0].text, out[0].spans = text, clipSpans(spans, 0, keptLen(name, text), 0)
-		case cardRowTags2: // the tags in one line, +n counting the second's
-			if m.verbs() {
-				out[len(out)-1] = m.cardWords(t, items, cw, 1)[0]
-			} else {
-				out[len(out)-1] = m.cardTags(t, cw, 1)[0]
-			}
+		case cardRowTags2: // the words in one line
+			out[len(out)-1] = m.cardWords(t, items, cw, 1)[0]
 		}
 	}
 	return out
 }
 
-// cardDueWho is the line under the name on a card of verbs (board 3-3): the due date, then
+// cardDueWho is the line under the name on a card (board 3-3): the due date, then
 // who does it ("今日 · 佐藤 花子"), 未割り当て for nobody and 期日なし when there is neither.
 func (m *Model) cardDueWho(t *readmodel.TaskSummary, items []string, due, who string, cw int) (cardRow, bool) {
 	if who != "" {
@@ -508,7 +453,7 @@ func (m *Model) cardDueWho(t *readmodel.TaskSummary, items []string, due, who st
 		if t.GitHub != nil || !shows(items, cardItemDue) {
 			return cardRow{}, false
 		}
-		return cardRow{kind: cardRowWho, text: ansi.Truncate(tDueNone.In(m.lang), cw, "…"), lead: true}, true
+		return cardRow{kind: cardRowWho, text: ansi.Truncate(tDueNone.In(m.lang), cw, "…")}, true
 	}
 	due = ansi.Truncate(due, cw, "…")
 	if due != "" && who != "" {
@@ -518,7 +463,7 @@ func (m *Model) cardDueWho(t *readmodel.TaskSummary, items []string, due, who st
 			who = "" // no room for both: the due date stays
 		}
 	}
-	return cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw, "…"), due: due, lead: true}, true
+	return cardRow{kind: cardRowWho, text: ansi.Truncate(who, cw, "…"), due: due}, true
 }
 
 // cardHeight is the height of t's card cw wide in a column with rows lines: what cardBox
@@ -541,12 +486,16 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 		}
 	}
 	faded := t.SendingTo != "" || t.Completed
-	content, who := lipgloss.NewStyle(), m.st.who
+	content := lipgloss.NewStyle()
 	switch {
 	case t.SendingTo != "":
-		content, who = m.st.dim, m.st.dim
+		content = m.st.dim
 	case t.Completed:
-		content, who = m.st.done, m.st.dim
+		content = m.st.done
+	}
+	bg := m.st.itemBg // (board 3-3)
+	if selected && m.focus == paneList {
+		bg = m.st.itemSelBg
 	}
 	side := border.Render(vt)
 	lines := []string{border.Render(tl + strings.Repeat(hz, cw) + tr)}
@@ -555,32 +504,17 @@ func (m *Model) cardBox(t *readmodel.TaskSummary, iw, rows int, today string, se
 		switch r.kind {
 		case cardRowName, cardRowName2:
 			name := content
-			if selected && !faded && m.verbs() && m.focus == paneList {
+			if selected && !faded && m.focus == paneList {
 				name = m.st.headerScope
 			}
 			s = m.renderSpans(padRight(r.text, cw), r.spans, name, faded)
 		case cardRowTags, cardRowTags2:
-			s = m.renderChips(r, cw, faded)
-			if len(r.words) > 0 {
-				s = m.renderWords(r, cw, faded)
-			}
+			s = m.renderWords(r, cw, faded)
 		case cardRowWho:
 			pad := max(0, cw-ansi.StringWidth(r.text)-ansi.StringWidth(r.due))
-			s = who.Render(r.text) + strings.Repeat(" ", pad) + m.dueStyle(t, today).Render(r.due)
-			if r.lead {
-				s = m.dueStyle(t, today).Render(r.due) + m.st.dim.Render(r.text) + strings.Repeat(" ", pad)
-			}
-		default:
-			s = m.st.dim.Render(padRight(r.text, cw))
+			s = m.listDueStyle(t, today).Render(r.due) + m.st.dim.Render(r.text) + strings.Repeat(" ", pad)
 		}
-		if m.verbs() { // (board 3-3)
-			bg := m.st.itemBg
-			if selected && m.focus == paneList {
-				bg = m.st.itemSelBg
-			}
-			s = onBackground(s, bg)
-		}
-		lines = append(lines, side+s+side)
+		lines = append(lines, side+onBackground(s, bg)+side)
 	}
 	return append(lines, border.Render(bl+strings.Repeat(hz, cw)+br))
 }

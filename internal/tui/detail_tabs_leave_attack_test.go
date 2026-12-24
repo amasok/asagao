@@ -10,14 +10,16 @@ import (
 	"github.com/amasok/asagao/internal/settings"
 )
 
-// ; pressed on a task's detail, the task leaves the list while ⌂ is shown, then ; or esc
-// goes back: the detail gone back to must be that task's, not the next one's, and stay so.
+// The ⌂ of a task opened on its detail, the task leaves the list while ⌂ is shown, then esc
+// or q goes back: the detail gone back to must be that task's, not the next one's, and stay
+// so.
 func TestLocalScreenGoesBackToItsTask(t *testing.T) {
 	t.Parallel()
 	for _, from := range []string{"enter", "tab"} {
-		for _, back := range []string{";", "esc"} {
-			h, st := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{Now: (&clock{at: boardNow}).now})
-			h.key(from, ";")
+		for _, back := range []string{"q", "esc"} {
+			h, st := detailOn(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{Now: (&clock{at: boardNow}).now})
+			h.key(from)
+			h.byName("local_thread")
 			completeElsewhere(t, h, st)
 			before := len(h.ops())
 			h.key(back)
@@ -47,8 +49,6 @@ func TestLocalTabStaysWhenTheTaskLeavesTheList(t *testing.T) {
 		name, keymap string
 		keys         []string
 	}{
-		{"classic ;", settings.KeymapClassic, []string{";"}},
-		{"classic ]", settings.KeymapClassic, []string{"enter", "]", "]"}},
 		{"verbs ]", settings.KeymapVerbs, []string{"enter", "]", "]"}},
 		{"verbs beside the list", settings.KeymapVerbs, []string{"tab", "]", "]"}},
 	} {

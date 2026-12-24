@@ -14,16 +14,13 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The tab of the approvals in verbs (Issue #326, openspec tui-verbs design-4.md 3 章, board
-// 6-1): what decides on one (a, e, d), and how it is drawn. What may be approved is told by
-// the same checks as in classic (approvalsplit.go).
+// The tab of the approvals (Issue #326, openspec tui-verbs design-4.md 3 章, board 6-1):
+// what decides on one (a, e, d), and how it is drawn. What may be approved is told by the
+// checks of approvalsplit.go.
 
 // settleCursor notes that the cursor went on by itself to the approval it is on now: a and d
 // are not taken for confirmSettle, counted again once it is drawn.
 func (m *Model) settleCursor() {
-	if !m.verbs() {
-		return
-	}
 	m.waiting.settleAt, m.waiting.settleDraw = m.deps.Now(), m.cursorApprovalID()
 }
 
@@ -89,8 +86,8 @@ func (m *Model) pickAllApprovals() {
 // askTitle is a question asked in a window, which says its keys itself.
 func askTitle(s string) string { return strings.TrimSuffix(s, " y/n") }
 
-// askDiscardVerbs asks whether to discard ids, naming what goes with them.
-func (m *Model) askDiscardVerbs(ids []string, outside []readmodel.ApprovalOutside) {
+// confirmDiscard asks whether to discard ids, naming what goes with them.
+func (m *Model) confirmDiscard(ids []string, outside []readmodel.ApprovalOutside) {
 	if !m.showing(overlayWaiting) {
 		return
 	}
@@ -312,8 +309,8 @@ func (v *approvalView) plainEntry(e readmodel.ApprovalEntry) bool {
 	return true
 }
 
-// approvalVerbsFooter are the keys of the tab, or of the approval shown over it.
-func (m *Model) approvalVerbsFooter() [][2]string {
+// approvalFooter are the keys of the tab, or of the approval shown over it.
+func (m *Model) approvalFooter() [][2]string {
 	l := m.lang
 	help := [2]string{"?", tFootHelp.In(l)}
 	if m.narrow() {
@@ -358,9 +355,5 @@ func (m *Model) moreBelow(rest int) string {
 	if rest <= 0 {
 		return ""
 	}
-	t := tApvPreviewMore
-	if m.verbs() {
-		t = tApvMoreVerbs
-	}
-	return m.st.today.Render(ansi.Strip(t.F(m.lang, rest)))
+	return m.st.today.Render(ansi.Strip(tApvMoreVerbs.F(m.lang, rest)))
 }

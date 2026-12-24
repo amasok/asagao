@@ -147,7 +147,7 @@ func hintText(hints [][2]string) string {
 }
 
 // The danger of marks here (design-4.md 5 章): whatever is pressed with notifications marked,
-// nothing is written to the tasks they are about. In classic nothing is marked.
+// nothing is written to the tasks they are about.
 func TestInboxMarksNeverWriteTheTasks(t *testing.T) {
 	t.Parallel()
 	keys := []string{"s", "m", "d", "@", "a", "e", "t", "f", "g", "A", "T", "M", "P", "S", "C", "E", "D", "$", "+", "-", "=", "~", "^", "&",
@@ -169,12 +169,8 @@ func TestInboxMarksNeverWriteTheTasks(t *testing.T) {
 			if len(h.m.inboxMarks) == 0 {
 				h.key("*")
 			}
-			verbs := keymap == settings.KeymapVerbs
-			if marked := len(h.m.inboxMarks) > 0; marked != verbs || len(h.m.markedTasks()) != 0 || len(h.m.list.marked) != 0 {
+			if len(h.m.inboxMarks) == 0 || len(h.m.markedTasks()) != 0 || len(h.m.list.marked) != 0 {
 				t.Fatalf("before %s: marks %v, tasks %v", key, h.m.inboxMarks, h.m.markedTasks())
-			}
-			if !verbs && (key == "x" || key == "l") { // (the task under the cursor, and its subtasks listed: as before)
-				continue
 			}
 			h.key(key)
 			if h.m.act != nil && h.m.act.bulk {

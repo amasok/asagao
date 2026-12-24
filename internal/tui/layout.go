@@ -70,10 +70,10 @@ func (m *Model) detailPaneToggleable() bool {
 	return !m.zoom && !m.narrow() && !m.boardActive() && !m.timelineActive() && !m.calendarActive()
 }
 
-// detailWidthKeys reports whether the keys of the detail's width are its own here: in verbs
-// { and } are the columns' on the board and the days' on the timeline.
+// detailWidthKeys reports whether the keys of the detail's width are its own here: { and }
+// are the columns' on the board and the days' on the timeline.
 func (m *Model) detailWidthKeys() bool {
-	return !m.verbs() || m.zoom || !m.boardActive() && !m.timelineActive()
+	return m.zoom || !m.boardActive() && !m.timelineActive()
 }
 
 // detailHidden reports whether the detail pane next to the list is hidden now. Everything

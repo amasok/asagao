@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -269,41 +270,19 @@ func (m *Model) approveFromPreview() tea.Cmd {
 	}
 }
 
-// approvalFooter are the keys of the approvals' section (design-1.md 3.1): the footer
-// leaves out the last ones that do not fit.
-func (m *Model) approvalFooter() [][2]string {
-	if m.verbs() {
-		return m.approvalVerbsFooter()
-	}
-	l := m.lang
-	hints := [][2]string{{"a", tApvFootApprove.In(l)}, {"d", tApvFootDiscard.In(l)}, {"space", tApvFootPick.In(l)},
-		{"n", tApvFootLane.In(l)}}
-	if _, _, split := m.approvalSplitNow(); split {
-		hints = append(hints, [2]string{"J/K", tApvFootScroll.In(l)}, [2]string{"enter", tApvFootFull.In(l)})
-	} else {
-		hints = append(hints, [2]string{"enter", tApvFootShow.In(l)})
-	}
-	return append(hints, [2]string{"P", "passkey"}, [2]string{"tab", tFootWaitTabs.In(l)}, [2]string{"esc", tFootClose.In(l)})
-}
-
 // previewBodyHeight is how many lines of the preview scroll.
 func (m *Model) previewBodyHeight() int {
 	topH, _, _ := m.approvalSplitNow()
-	return max(1, m.outboxHeight()+3-topH+m.noBand()-m.previewFrame())
+	return max(1, m.outboxHeight()+3-topH+m.noBand()-previewFrame)
 }
 
-// previewFrame is how many lines of the pane below are not the preview's: the border, the
-// heading (verbs has it in the border) and the line of what is left below.
-func (m *Model) previewFrame() int {
-	if m.verbs() {
-		return 3
-	}
-	return 4
-}
+// previewFrame is how many lines of the pane below are not the preview's: the border and
+// the line of what is left below.
+const previewFrame = 3
 
-// noBand is 1 when the line of the filter by lane is left out (verbs, nothing filtered).
+// noBand is 1 when the line of the filter by lane is left out (nothing filtered).
 func (m *Model) noBand() int {
-	if m.verbs() && !m.apv.filter.on {
+	if !m.apv.filter.on {
 		return 1
 	}
 	return 0
@@ -333,13 +312,13 @@ func (m *Model) renderApprovalSplit(w, h, topH, per int) string {
 		if per == 3 && i > lt {
 			lines = append(lines, "")
 		}
-		lines = append(lines, m.approvalItemLines(items[i], i, inner, per)...)
+		lines = append(lines, m.approvalRowLines(items[i], i, inner, per)...)
 	}
 	return m.boxPane(lines, w, topH, true) + "\n" + m.renderApprovalPreview(w, h-topH)
 }
 
 // renderApprovalPreview draws what the approval under the cursor holds, in a pane w×h: the
-// same lines as its screen (approvalScreenLines), scrolled with J/K. Drawing it arms the
+// same lines as its screen (approvalScreenLines), scrolled with ctrl+d and ctrl+u. Drawing it arms the
 // approval the user chose (a approves it).
 func (m *Model) renderApprovalPreview(w, h int) string {
 	l := m.lang
@@ -349,14 +328,6 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 		it = m.apv.items[m.apv.cursor]
 	}
 	p := m.apv.previews[it.ID]
-	right := shortID(it.ID)
-	if m.previewReady(p) && !p.sent {
-		n := m.places(p)
-		right = tApvPlaces.N(l, n, n) + " · " + right
-	}
-	right = m.st.dim.Render(right)
-	head := ansi.Truncate(m.st.paneTitle.Render(tApvPreviewHead.F(l, one(it.Summary))), max(1, inner-ansi.StringWidth(right)-1), "…")
-	head += strings.Repeat(" ", max(1, inner-ansi.StringWidth(head)-ansi.StringWidth(right))) + right
 	var body []string
 	switch {
 	case p == nil || p.loading:
@@ -366,14 +337,14 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 	default:
 		body = m.viewLines(p, inner)
 	}
-	bodyH := max(1, h-m.previewFrame())
+	bodyH := max(1, h-previewFrame)
 	top := 0
 	if p != nil {
 		p.top = clamp(p.top, 0, max(0, len(body)-bodyH))
 		top = p.top
 	}
-	lines := append([]string{head}, body[top:min(len(body), top+bodyH)]...)
-	for len(lines) < bodyH+1 {
+	lines := slices.Clone(body[top:min(len(body), top+bodyH)])
+	for len(lines) < bodyH {
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.moreBelow(len(body)-(top+bodyH)))
@@ -383,10 +354,7 @@ func (m *Model) renderApprovalPreview(w, h int) string {
 			m.waiting.settleAt, m.waiting.settleDraw = m.deps.Now(), ""
 		}
 	}
-	if m.verbs() {
-		return m.previewBox(p, lines[1:], w, h)
-	}
-	return m.boxPane(lines, w, h, false)
+	return m.previewBox(p, lines, w, h)
 }
 
 // boxPane draws lines in a bordered box of exactly w×h, with no title line.

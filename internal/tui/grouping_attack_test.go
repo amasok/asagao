@@ -40,19 +40,24 @@ func TestAttackUnknownOptionColumnIsSkipped(t *testing.T) {
 		asana.Task{GID: "t8", Name: "完了のまま", CustomFields: atkEnumValue("c")})
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("作業ステータス")
-	h.key("v")
+	h.key("v", "v")
 	if got := h.columns(); !slices.Equal(got, []string{"未着手 *", "進行中 *", "完了 **", "zz *", "未設定 *"}) {
 		t.Fatalf("columns = %v", got)
 	}
 	h.m.selectInBoard("t3")
-	h.key("L") // 完了 -> (unknown: skipped) -> 未設定
+	h.key("m", "m")
+	// neither 完了 (disabled) nor the unknown one is offered
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"未着手", "進行中", "未設定"}) {
+		t.Fatalf("the values offered = %q", got)
+	}
+	h.pickLabel("未設定")
 	if v := h.fieldValue("t3", "cf"); v != nil {
 		t.Fatalf("t3 = %v, want cleared", v)
 	}
 	h.m.selectInBoard("t9")
-	h.key("H") // 完了 is disabled: lands on 進行中
+	h.moveCardTo("進行中")
 	if v := h.fieldValue("t9", "cf"); v != "b" {
-		t.Fatalf("t9 = %v, want b (disabled and unknown columns are skipped)", v)
+		t.Fatalf("t9 = %v, want b (out of the unknown column)", v)
 	}
 }
 
@@ -73,7 +78,7 @@ func TestAttackNoEnabledOptions(t *testing.T) {
 		if got := h.headers(); !slices.Equal(got, []string{"未設定"}) {
 			t.Fatalf("%s headers = %v", name, got)
 		}
-		h.key("v")
+		h.key("v", "v")
 		if got := h.columns(); !slices.Equal(got, []string{"未設定 ****"}) {
 			t.Fatalf("%s columns = %v", name, got)
 		}
@@ -81,7 +86,7 @@ func TestAttackNoEnabledOptions(t *testing.T) {
 		if n := len(h.ops()); n != 0 {
 			t.Fatalf("%d ops from H/L in a single column", n)
 		}
-		h.key("v")
+		h.key("v", "v")
 	}
 }
 
@@ -98,9 +103,15 @@ func TestAttackAssigneeNames(t *testing.T) {
 	if len(got) != 4 || got[0] != "u4" || got[1] != "Me" || got[2] != "Partner" || got[3] != "Partner" {
 		t.Fatalf("headers = %v", got)
 	}
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard("t7")
-	h.key("H") // u3 -> u2 (the other Partner)
+	h.key("m", "m") // u3 -> u2 (the other Partner)
+	i := slices.IndexFunc(h.m.picker.items, func(it pickerItem) bool { return it.value == "u2" })
+	if i < 0 {
+		t.Fatalf("the other Partner is not offered: %+v", h.m.picker.items)
+	}
+	h.m.picker.cursor = i
+	h.key("enter")
 	d, _ := st.GetTask(context.Background(), "t7")
 	if d.Assignee == nil || d.Assignee.GID != "u2" {
 		t.Fatalf("assignee = %+v", d.Assignee)
@@ -130,12 +141,12 @@ func TestAttackGroupNamesAreTermsafe(t *testing.T) {
 	}
 	h.chooseGroup("フィールド: F")
 	check("list/field")
-	h.key("v")
+	h.key("v", "v")
 	check("board/field")
-	h.key("v")
+	h.key("v", "v")
 	h.chooseGroup("担当者")
 	check("list/assignee")
-	h.key("v")
+	h.key("v", "v")
 	check("board/assignee")
 }
 
@@ -148,27 +159,19 @@ func TestAttackSectionKeysIgnoreFieldGroups(t *testing.T) {
 			h := projectHarness(t, st, nil)
 			h.chooseGroup(by)
 			if board {
-				h.key("v")
+				h.key("v", "v")
 			}
 			before := h.m.currentScope().sections
-			for _, k := range []string{"E", "K", "J", "H"} {
-				if board && k == "H" {
-					continue // moves a card on the board
-				}
-				if k == "E" {
-					h.key(k)
-				} else {
-					h.menu(k)
-				}
+			for _, k := range []string{"rename_section", "section_up", "section_down", "delete_section"} {
+				h.byName(k)
 				if h.m.prompt.mode == promptRenameSection {
 					t.Fatalf("%s board=%v: %s opened the rename prompt", by, board, k)
 				}
 				if h.m.picker != nil && h.m.picker.kind == pickDeleteSection {
 					t.Fatalf("%s board=%v: %s offered to delete a section", by, board, k)
 				}
-				h.key("esc")
 			}
-			h.menu("n")
+			h.byName("new_section")
 			if strings.Contains(h.m.prompt.input.Placeholder, "の後に追加") {
 				t.Fatalf("%s board=%v: n takes a group as a section: %q", by, board, h.m.prompt.input.Placeholder)
 			}
@@ -223,32 +226,34 @@ func TestAttackGroupingIsPerProjectAndNotInSearch(t *testing.T) {
 		t.Fatalf("unknown field gid should fall back: %+v", h.m.list.grouping)
 	}
 	h.chooseGroup("作業ステータス")
-	h.key("v")
+	h.key("v", "v")
 	h.key("/")
 	h.typeText("ソファ")
 	h.key("enter")
 	if h.m.boardActive() {
 		t.Fatal("board should not be active during a search")
 	}
-	if strings.Contains(h.screen(), "[グループ") {
+	if strings.Contains(h.screen(), "で分ける") {
 		t.Fatalf("grouping tag shown in a search:\n%s", h.screen())
 	}
 }
 
-// Pressing L several times quickly keeps the card and changes the value step by step.
+// Moving a card several times quickly keeps the cursor on it and leaves the last value.
 func TestAttackRepeatedMoves(t *testing.T) {
 	t.Parallel()
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("作業ステータス")
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard("t1")
-	h.key("L", "L", "H", "H", "H", "L", "L", "L", "L")
-	if h.selected() != "t1" {
-		t.Fatalf("cursor left the card: %q", h.selected())
+	for _, to := range []string{"進行中", "未設定", "進行中", "未着手", "進行中", "未設定"} {
+		h.moveCardTo(to)
+		if h.selected() != "t1" {
+			t.Fatalf("cursor left the card: %q", h.selected())
+		}
 	}
 	if v := h.fieldValue("t1", "cf"); v != nil {
-		t.Fatalf("value = %v, want cleared (at the last column)", v)
+		t.Fatalf("value = %v, want cleared", v)
 	}
 }
 
@@ -283,7 +288,7 @@ func TestAttackDetailRenameUsesOpenProjectSection(t *testing.T) {
 	h.chooseGroup("作業ステータス")
 	h.m.selectInBoard("t1")
 	h.key("enter")
-	h.key("E")
+	h.byName("rename_section")
 	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s1" {
 		t.Fatalf("mode %v rename %q status %q, want a rename of s1", h.m.prompt.mode, h.m.prompt.renameGID, h.m.status)
 	}
@@ -294,17 +299,12 @@ func TestAttackSectionKeysExplain(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	h.chooseGroup("担当者")
-	for _, k := range []string{"E", "n", "K", "J", "H"} {
+	for _, k := range []string{"rename_section", "new_section", "section_up", "section_down", "delete_section"} {
 		h.m.status = ""
-		if k == "E" {
-			h.key(k)
-		} else {
-			h.menu(k)
-		}
+		h.byName(k)
 		if !strings.Contains(h.m.status, "セクションでグループ分け") {
 			t.Fatalf("%s: status %q", k, h.m.status)
 		}
-		h.key("esc")
 	}
 }
 
@@ -317,7 +317,7 @@ func TestAttackSavedSearchRoundTrip(t *testing.T) {
 	h.chooseGroup("担当者")
 	h.m.list.saved = &readmodel.SavedSearch{Name: "x", Query: "契約"}
 	h.run(h.m.loadTasks())
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker != nil {
 		t.Fatal("| opened the chooser during a saved search")
 	}
@@ -343,11 +343,11 @@ func TestAttackOptionNameWithDot(t *testing.T) {
 	}
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("フィールド: F")
-	h.key("v")
+	h.key("v", "v")
 	if s := h.screen(); !strings.Contains(s, "● ● 本当の● (0)") && !strings.Contains(s, "● 本当の●") {
 		t.Fatalf("name lost:\n%s", s)
 	}
-	h.key("v")
+	h.key("v", "v")
 	if got := h.headers(); len(got) == 0 || !strings.Contains(got[0], "本当の●") {
 		t.Fatalf("headers %v", got)
 	}

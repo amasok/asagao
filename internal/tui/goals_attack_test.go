@@ -16,7 +16,7 @@ import (
 func TestAttackGoalsStaleAnswerDropped(t *testing.T) {
 	h := goalsHarness(t, goalsStore(t), func() time.Time { return testNow })
 	m := h.m
-	h.key(" ", "Q")
+	h.do("goals")
 	list := m.goals.list
 	h.key("enter") // detail of g1; loads (cache + fetch)
 	staleSeq := m.goals.seq
@@ -45,7 +45,8 @@ func TestAttackGoalsStaleAnswerDropped(t *testing.T) {
 func TestAttackGoalsCursorClampsWhenListShrinks(t *testing.T) {
 	h := goalsHarness(t, goalsStore(t), func() time.Time { return testNow })
 	m := h.m
-	h.key(" ", "Q", "G")
+	h.do("goals")
+	h.key("G")
 	if m.goals.cursor != 2 {
 		t.Fatalf("cursor = %d", m.goals.cursor)
 	}
@@ -65,13 +66,18 @@ func TestAttackGoalsCursorClampsWhenListShrinks(t *testing.T) {
 func TestAttackGoalsEmptyEverywhere(t *testing.T) {
 	st := overviewStore(t)
 	h := goalsHarness(t, st, func() time.Time { return testNow })
-	for _, ks := range [][]string{{" ", "Q"}, {" ", "l"}} {
-		h.key(ks...)
-		for _, k := range []string{"enter", "j", "k", "g", "G", "ctrl+d", "ctrl+u", "tab", "c", "l", "h", "tab", "c", "r"} {
+	for _, id := range []string{"goals", "portfolios"} {
+		h.do(id)
+		for _, k := range []string{"enter", "j", "k", "g", "G", "ctrl+d", "ctrl+u", "tab", "f", "l", "h", "tab", "f", "r", "o"} {
+			if !h.m.showing(overlayGoals) { // (h closes the list)
+				h.do(id)
+			}
 			h.key(k)
 			_ = h.screen()
 		}
-		h.key("esc", "esc")
+		for h.m.showing(overlayGoals) {
+			h.key("esc")
+		}
 	}
 }
 
@@ -79,7 +85,8 @@ func TestAttackGoalsEmptyEverywhere(t *testing.T) {
 func TestAttackGoalsFailedDetailEscapes(t *testing.T) {
 	h := goalsHarness(t, goalsStore(t), func() time.Time { return testNow })
 	m := h.m
-	h.key(" ", "Q", "enter")
+	h.do("goals")
+	h.key("enter")
 	h.send(goalDetailMsg{seq: m.goals.seq, fetched: true, err: context.DeadlineExceeded})
 	mustShow(t, h.screen(), "deadline")
 	h.key("esc")
@@ -97,7 +104,7 @@ func TestAttackGoalsTermsafeAndTinyWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := goalsHarness(t, st, func() time.Time { return testNow })
-	h.key(" ", "Q")
+	h.do("goals")
 	if raw := h.m.render(); strings.Contains(raw, "pwn\x07") || strings.Contains(raw, "\x1b]0") {
 		t.Fatalf("control sequence on screen: %q", raw)
 	}

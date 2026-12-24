@@ -14,8 +14,7 @@ import (
 func TestWebKeysAttackOpenFailureStopsTheServer(t *testing.T) {
 	f := newWKFixture(t, true)
 	f.m.deps.OpenLoopback = func(string) error { return errors.New("no display") }
-	f.key("!")
-	f.step(f.press("P"))
+	f.passkeys()
 	f.step(f.press("a"))
 	waitClosed(t, f.reg.closed)
 	if f.m.wk == nil || f.m.wk.reg != nil || f.creds.count() != 0 {
@@ -32,8 +31,7 @@ func TestWebKeysAttackOpenFailureStopsTheServer(t *testing.T) {
 // y before the key was received (still waiting) saves nothing; other keys are not y.
 func TestWebKeysAttackYBeforeTheKey(t *testing.T) {
 	f := newWKFixture(t, true)
-	f.key("!")
-	f.step(f.press("P"))
+	f.passkeys()
 	f.step(f.press("a"))
 	f.clock.add(webSettle)
 	for _, k := range []string{"y", "Y", "enter", " ", "a"} {
@@ -96,8 +94,7 @@ func TestWebKeysAttackYTwiceSavesOnce(t *testing.T) {
 // Messages of a screen closed (a stale registration) do not save or reopen anything.
 func TestWebKeysAttackStaleReceivedAfterClose(t *testing.T) {
 	f := newWKFixture(t, true)
-	f.key("!")
-	f.step(f.press("P"))
+	f.passkeys()
 	next := f.step(f.press("a")) // started: waits for the key
 	_, cmd := f.m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	f.step(cmd)

@@ -512,13 +512,13 @@ func (m *Model) askStart(tasks []readmodel.TaskSummary, start string) tea.Cmd {
 	}
 	l, date := m.lang, longDue(m.lang, start, "")
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskStart, l, date), done: counted(tBulkDidStart, l, date),
-		already: counted(tBulkAlreadyStart, l, date), apply: updateAll(app.TaskUpdate{Start: &start}),
+		apply: updateAll(app.TaskUpdate{Start: &start}),
 		title: tAskStart.F(l, m.dayNamed(start, "")), then: m.dayNamed(start, ""),
 		now: func(t readmodel.TaskSummary) string { return m.dayNamed(t.StartOn, "") }}
 	unchanged := tBulkAllStart.F(l, date)
 	if start == "" {
 		plan.title = tAskNoStart.In(l)
-		plan.question, plan.done, plan.already = counted(tBulkAskNoStart, l), counted(tBulkDidNoStart, l), counted(tBulkAlreadyNoStart, l)
+		plan.question, plan.done = counted(tBulkAskNoStart, l), counted(tBulkDidNoStart, l)
 		unchanged = tBulkAllNoStart.In(l)
 	}
 	return m.ask(plan, tasks, unchanged)
@@ -668,7 +668,7 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 		}
 	}
 	l := m.lang
-	plan := &bulkPlan{tasks: change, question: counted(tBulkAskTag, l, name), done: counted(tBulkDidTag, l, name), already: counted(tBulkAlreadyTagged, l)}
+	plan := &bulkPlan{tasks: change, question: counted(tBulkAskTag, l, name), done: counted(tBulkDidTag, l, name)}
 	say := func(on bool) string {
 		if on {
 			return tAskTagged.In(l)
@@ -680,7 +680,7 @@ func (m *Model) bulkTagAction(p *picker, item pickerItem) tea.Cmd {
 	unchanged := tBulkAllTagged.F(l, name)
 	if !on {
 		plan.title = tAskUntag.F(l, one(name))
-		plan.question, plan.done, plan.already = counted(tBulkAskUntag, l, name), counted(tBulkDidUntag, l, name), counted(tBulkAlreadyUntagged, l)
+		plan.question, plan.done = counted(tBulkAskUntag, l, name), counted(tBulkDidUntag, l, name)
 		unchanged = tBulkAllUntagged.F(l, name)
 	}
 	plan.apply = func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
@@ -818,14 +818,13 @@ func (m *Model) askField(tasks []readmodel.TaskSummary, f readmodel.CustomFieldV
 	}
 	name, display, l := termsafe.String(f.Name), termsafe.String(display), m.lang
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskField, l, name, display), done: counted(tBulkDidField, l, name, display),
-		already: counted(tBulkAlreadyField, l, display),
-		title:   tAskSet.F(l, one(name), one(display)), then: display,
+		title: tAskSet.F(l, one(name), one(display)), then: display,
 		now: func(t readmodel.TaskSummary) string { return fieldDisplay(l, t, f) }}
 	unchanged := tBulkAllField.F(l, name, display)
 	switch {
 	case isEmptyFieldValue(value):
 		plan.title, plan.then = tAskClear.F(l, one(name)), tNone.In(l)
-		plan.question, plan.done, plan.already = counted(tBulkAskUnset, l, name), counted(tBulkDidUnset, l, name), counted(tBulkAlreadyUnset, l)
+		plan.question, plan.done = counted(tBulkAskUnset, l, name), counted(tBulkDidUnset, l, name)
 		unchanged = tBulkAllUnset.F(l, name)
 	case f.Type == readmodel.CFMultiEnum:
 		plan.question, plan.done = counted(tBulkAskReplace, l, name, display), counted(tBulkDidReplace, l, name, display)

@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// ⌂ ローカルの動き in verbs (board 9-1, openspec tui-verbs design-5.md 5 章): items of two
+// ⌂ ローカルの動き (board 9-1, openspec tui-verbs design-5.md 5 章): items of two
 // lines by day, what changed beside them, and x that marks them seen (opening it does not).
 
 // who made the changes shown
@@ -57,9 +57,9 @@ type activitySideMsg struct {
 	ask  int
 }
 
-// activityListed reports whether the list is ⌂ ローカルの動き in verbs.
+// activityListed reports whether the list is ⌂ ローカルの動き.
 func (m *Model) activityListed() bool {
-	return m.verbs() && m.currentScope().kind == scopeDeskActivity && m.search.query == "" && m.list.saved == nil
+	return m.currentScope().kind == scopeDeskActivity && m.search.query == "" && m.list.saved == nil
 }
 
 // --- the rows ---
@@ -528,8 +528,8 @@ func (m *Model) activityHints() [][2]string {
 // screenKeyOf is the first key of command on screen s.
 func (m *Model) screenKeyOf(s screenID, command string) string {
 	for _, k := range screenKeys[s] {
-		if keys := k.keysIn(m.verbs()); k.command == command && len(keys) > 0 {
-			return keys[0]
+		if k.command == command {
+			return k.keys[0]
 		}
 	}
 	return ""

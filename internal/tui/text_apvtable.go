@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/asagao/internal/i18n"
 
-// The words of the approvals in verbs: their tab, what one holds over the whole screen and
+// The words of the approvals: their tab, what one holds over the whole screen and
 // the table that rewrites it (approvalverbs.go, approval_table.go).
 var (
 	tCmdPickAll = i18n.New("全部に印", "Mark all")

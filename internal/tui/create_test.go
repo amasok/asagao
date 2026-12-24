@@ -88,7 +88,7 @@ func TestCreateTaskInEmptyProjectGoesToFirstSection(t *testing.T) {
 	if got := h.m.selectedTask(); got != nil {
 		t.Fatalf("p2 should have no tasks: %+v", got)
 	}
-	h.key("a")
+	h.key("v", "2", "a") // (on the list, a on the section's header adds a section)
 	h.typeText("宿を取る")
 	h.key("enter")
 	want := map[string]any{"workspace": "w1", "name": "宿を取る", "project": "p2", "section": "s3"}

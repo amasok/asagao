@@ -73,11 +73,6 @@ func findHarness(t *testing.T, f *tuiFindAsana) (*harness, *store.Store) {
 	return h, st
 }
 
-func (h *harness) menu(key string) {
-	h.send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
-	h.key(key)
-}
-
 func TestSearchAsanaFromTheTUI(t *testing.T) {
 	f := &tuiFindAsana{}
 	h, _ := findHarness(t, f)
@@ -87,7 +82,7 @@ func TestSearchAsanaFromTheTUI(t *testing.T) {
 	if s := h.screen(); strings.Contains(s, "古い見積もり") {
 		t.Fatalf("not in the cache yet:\n%s", s)
 	}
-	h.menu("g")
+	h.byName("search_asana")
 	// (the status line then shows the selected task's detail fetch, which the fake refuses)
 	s := h.screen()
 	if !strings.Contains(s, "古い見積もり") || !strings.Contains(s, "Asana も") || h.m.search.remote.query != "見積" || h.m.search.remote.byName {
@@ -107,7 +102,7 @@ func TestSearchAsanaByNameWithoutTheSearchAPI(t *testing.T) {
 	h.key("/")
 	h.typeText("古い")
 	h.key("enter")
-	h.menu("g")
+	h.byName("search_asana")
 	if s := h.screen(); !strings.Contains(s, "古い見積もり") || !h.m.search.remote.byName {
 		t.Fatalf("typeahead result (remote %+v):\n%s", h.m.search.remote, s)
 	}
@@ -133,14 +128,14 @@ func TestSearchAsanaStatus(t *testing.T) {
 
 func TestSearchAsanaNeedsAQueryAndAConnection(t *testing.T) {
 	h := newHarness(t, 160, 30) // no syncer, no NewSyncer
-	h.menu("g")
+	h.byName("search_asana")
 	if s := h.screen(); !strings.Contains(s, "先に / で検索する語を入れてください") {
 		t.Fatalf("no query:\n%s", s)
 	}
 	h.key("/")
 	h.typeText("契約")
 	h.key("enter")
-	h.menu("g")
+	h.byName("search_asana")
 	if s := h.screen(); !strings.Contains(s, "オフラインのため Asana では探せません") || !strings.Contains(s, "ガスの契約") {
 		t.Fatalf("offline:\n%s", s)
 	}

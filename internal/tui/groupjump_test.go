@@ -16,10 +16,15 @@ func taskRow(name string) row {
 	return row{task: &readmodel.TaskSummary{GID: "g-" + name, Name: name}}
 }
 
-// listWith puts rows in the list with the cursor on cursor.
+// listWith puts rows in the timeline's list with the cursor on cursor (in the list, [ and ]
+// stop on the headings instead: headings.go).
 func listWith(t *testing.T, rows []row, cursor int) *harness {
 	t.Helper()
-	h := newHarness(t, 100, 30)
+	h := projectHarness(t, fixtureStore(t), nil)
+	h.key("v", "3")
+	if !h.m.timelineActive() {
+		t.Fatal("the timeline should be active")
+	}
 	h.m.list.rows, h.m.list.all = rows, rows
 	h.m.list.collapsed = nil
 	h.m.list.cursor, h.m.list.offset = cursor, 0
@@ -125,8 +130,8 @@ func TestJumpGroupNoGroups(t *testing.T) {
 // In the timeline, ( / ) move as in the list.
 func TestJumpGroupTimeline(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.key("v")
-	h.key("v")
+	h.key("v", "v")
+	h.key("v", "v")
 	if !h.m.timelineActive() {
 		t.Fatal("the timeline should be active")
 	}
@@ -144,7 +149,7 @@ func TestJumpGroupTimeline(t *testing.T) {
 func TestBoardEndColumns(t *testing.T) {
 	st := manyTasksStore(t, 5)
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -207,7 +212,7 @@ func TestNavHelpNewKeys(t *testing.T) {
 					t.Errorf("list: %q has no text", l[0])
 				}
 			}
-			h.key("v")
+			h.key("v", "v")
 			board := h.m.navHelp()
 			for _, k := range []string{"0 / $", "ctrl+f / ctrl+b", "ctrl+d / ctrl+u"} {
 				if !slices.Contains(keysOf(board), k) {
@@ -218,7 +223,7 @@ func TestNavHelpNewKeys(t *testing.T) {
 			if i := slices.Index(keysOf(board), "0 / $"); i >= 0 && board[i][1] != want {
 				t.Errorf("board: 0 / $ says %q, want %q", board[i][1], want)
 			}
-			h.key("v")
+			h.key("v", "v")
 			tl := h.m.navHelp()
 			for _, k := range []string{"ctrl+f / ctrl+b", "ctrl+d / ctrl+u", "( / )"} {
 				if !slices.Contains(keysOf(tl), k) {

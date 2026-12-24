@@ -5,21 +5,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// tabsChanged reports whether the views' tabs mark the chosen view changed (*).
-func (h *harness) tabsChanged() bool {
-	return strings.Contains(ansi.Strip(h.m.renderViewTabs()), "*")
-}
+// viewChanged reports whether the header marks the chosen view changed (*).
+func (h *harness) viewChanged() bool { return strings.HasSuffix(h.m.headView(), "*") }
 
 // overwriteChosen overwrites the chosen view with what is shown.
 func (h *harness) overwriteChosen() {
 	h.t.Helper()
-	h.key("`")
-	h.pickLabel("上書き")
+	i, _ := h.m.activeView()
+	if i < 0 {
+		h.t.Fatal("no view is chosen")
+	}
+	h.writeOverView(h.m.viewsHere()[i].saved.Name)
 }
 
 // A view's columns whose field the project lacks: the others are its flow, the missing one
@@ -41,7 +40,7 @@ func TestViewColumnsKeptOnOverwrite(t *testing.T) {
 	if got := h.m.shownItems(); !slices.Equal(got, []string{"tags", "due"}) {
 		t.Fatalf("shown %v", got)
 	}
-	if h.tabsChanged() {
+	if h.viewChanged() {
 		t.Fatal("the chosen view is marked changed")
 	}
 	h.chooseFilter(filterAll)
@@ -63,7 +62,7 @@ func TestViewColumnsAllMissing(t *testing.T) {
 	if vs := h.m.viewsHere(); vs[0].flow.Columns != nil {
 		t.Fatalf("flow %v", vs[0].flow.Columns)
 	}
-	if _, ok := h.m.viewItems(); ok || h.tabsChanged() {
+	if _, ok := h.m.viewItems(); ok || h.viewChanged() {
 		t.Fatalf("the view uses its columns / is changed")
 	}
 	h.run(h.m.overwriteView("列")) // (not offered unchanged: as an overwrite after another change)
@@ -80,16 +79,16 @@ func TestViewColumnsNoneNotKeptWithMissing(t *testing.T) {
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "列", Columns: []string{"due", "field:999"}})
 	h := viewsHarness(t, st, f)
 	h.key("1")
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("due")
 	h.key("enter")
 	if got := h.m.shownItems(); len(got) != 0 {
 		t.Fatalf("shown %v", got)
 	}
-	if !h.tabsChanged() {
+	if !h.viewChanged() {
 		t.Fatal("no *")
 	}
-	h.key("esc")
+	h.key("q")
 	h.overwriteChosen()
 	if got := loadedViews(t, f); !slices.Equal(got[0].Columns, []string{"field:999"}) {
 		t.Fatalf("after overwrite %v", got[0].Columns)
@@ -98,7 +97,7 @@ func TestViewColumnsNoneNotKeptWithMissing(t *testing.T) {
 
 // Choosing a view with columns: the cards show them; " changes the view's (a *, nothing
 // in the store), overwriting writes them; "プロジェクトの表示に従う" goes back to the
-// project's; the summary says "列 n".
+// project's.
 func TestViewColumnsChosenAndChanged(t *testing.T) {
 	t.Parallel()
 	st := viewsStore(t)
@@ -108,10 +107,7 @@ func TestViewColumnsChosenAndChanged(t *testing.T) {
 	if got := h.m.shownItems(); !slices.Equal(got, []string{"tags", "field:3001"}) {
 		t.Fatalf("shown %v", got)
 	}
-	if s := h.m.viewSummary(h.m.viewsHere()[0]); !strings.Contains(s, "列 2") {
-		t.Errorf("summary %q", s)
-	}
-	h.key(`"`)
+	h.key("v", "p")
 	if !strings.Contains(h.m.picker.title, "ビュー「列」") || !strings.Contains(h.m.picker.title, "選んだ項目 2") {
 		t.Errorf("title %q", h.m.picker.title)
 	}
@@ -124,28 +120,28 @@ func TestViewColumnsChosenAndChanged(t *testing.T) {
 	if got := h.m.shownItems(); !slices.Equal(got, []string{"tags", "due", "field:3001"}) {
 		t.Fatalf("shown %v", got)
 	}
-	if !h.tabsChanged() {
+	if !h.viewChanged() {
 		t.Fatal("no *")
 	}
 	if raw := storedCardFields(t, st, "1001"); raw != "" {
 		t.Fatalf("the project's choice written: %s", raw)
 	}
-	h.key("esc")
+	h.key("q")
 	h.overwriteChosen()
 	if got := loadedViews(t, f); !slices.Equal(got[0].Columns, []string{"tags", "due", "field:3001"}) {
 		t.Fatalf("after overwrite %v (%q)", got[0].Columns, h.m.status)
 	}
-	if h.tabsChanged() {
+	if h.viewChanged() {
 		t.Fatal("* after overwriting")
 	}
 	// follow the project: the default, a *
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField(cardFieldsFollowProject)
 	h.key("enter")
 	if got := h.m.shownItems(); !slices.Equal(got, cardItemWords) {
 		t.Fatalf("following the project: %v", got)
 	}
-	if !h.tabsChanged() {
+	if !h.viewChanged() {
 		t.Fatal("no * after following the project")
 	}
 	if labels := strings.Join(h.pickerLabels(), "\n"); !strings.Contains(labels, "このビューだけの表示にする") {
@@ -161,7 +157,7 @@ func TestViewColumnsViewFollowsProject(t *testing.T) {
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "全部", Status: "all"})
 	h := viewsHarness(t, st, f)
 	h.key("1")
-	h.key(`"`)
+	h.key("v", "p")
 	if !strings.Contains(h.m.picker.title, "はプロジェクトに従う") {
 		t.Errorf("title %q", h.m.picker.title)
 	}
@@ -170,18 +166,18 @@ func TestViewColumnsViewFollowsProject(t *testing.T) {
 	if raw := storedCardFields(t, st, "1001"); raw != storedChoice("assignee", "due") {
 		t.Fatalf("the project's choice %s", raw)
 	}
-	if h.tabsChanged() {
+	if h.viewChanged() {
 		t.Fatal("* for the project's choice")
 	}
 	h.cursorToCardField(cardFieldsOwnView)
 	h.key("enter")
-	if _, ok := h.m.viewItems(); !ok || !h.tabsChanged() {
+	if _, ok := h.m.viewItems(); !ok || !h.viewChanged() {
 		t.Fatal("the view has no choice of its own / no *")
 	}
 	if !strings.Contains(h.m.picker.title, "ビュー「全部」") {
 		t.Errorf("title %q", h.m.picker.title)
 	}
-	h.key("esc")
+	h.key("q")
 	h.overwriteChosen()
 	if got := loadedViews(t, f); !slices.Equal(got[0].Columns, []string{"assignee", "due"}) {
 		t.Fatalf("after overwrite %v", got[0].Columns)
@@ -200,7 +196,7 @@ func TestViewColumnsAutoMatchIsNotChosen(t *testing.T) {
 	if _, ok := h.m.chosenView(); ok {
 		t.Fatal("chosen")
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("due")
 	h.key("enter")
 	if raw := storedCardFields(t, st, "1001"); raw == "" {
@@ -253,7 +249,7 @@ func TestViewColumnsFullTakeOff(t *testing.T) {
 	vc.items = items
 	h.m.setViewCols(vc)
 	h.m.cardFieldsKnown.listed = false // (the fields are not known: none is left out)
-	h.key(`"`)
+	h.key("v", "p")
 	h.m.cardFieldsKnown.listed = false
 	h.m.refreshCardFields(h.m.picker)
 	h.cursorToCardField("due")
@@ -276,7 +272,7 @@ func TestViewColumnsSaveNew(t *testing.T) {
 	if len(got) != 2 || !slices.Equal(got[1].Columns, []string{"due"}) {
 		t.Fatalf("saved %+v", got)
 	}
-	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"due"}) || h.tabsChanged() {
+	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"due"}) || h.viewChanged() {
 		t.Fatalf("the new view: %v %v", items, ok)
 	}
 }
@@ -297,8 +293,8 @@ func TestViewColumnsPerProject(t *testing.T) {
 		t.Fatalf("B's view: %v %v", items, ok)
 	}
 	h.openProject("1001")
-	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"due"}) || h.tabsChanged() {
-		t.Fatalf("back in A: %v %v (changed %v)", items, ok, h.tabsChanged())
+	if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"due"}) || h.viewChanged() {
+		t.Fatalf("back in A: %v %v (changed %v)", items, ok, h.viewChanged())
 	}
 	h.chooseFilter(filterAll)
 	h.overwriteChosen()

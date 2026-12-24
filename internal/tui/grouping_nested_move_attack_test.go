@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/asana"
@@ -53,8 +52,6 @@ func (h *harness) dumpRows() string {
 	return b.String()
 }
 
-var ctrlV = tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
-
 // sectionOps are the section ops queued: none may name anything but a real section gid.
 func (h *harness) sectionOpGIDs() []string {
 	var out []string
@@ -67,11 +64,14 @@ func (h *harness) sectionOpGIDs() []string {
 	return out
 }
 
-// Sections first, the assignee second: every section key, on every row, on the section
+// sectionActions change the section under the cursor.
+var sectionActions = []string{"rename_section", "section_up", "section_down", "delete_section"}
+
+// Sections first, the assignee second: every section action, on every row, on the section
 // that is the cursor's parent, never on a child's key (<gid>|assignee:...).
 func TestAttackNestedSectionKeysNeverQueueChildKey(t *testing.T) {
 	t.Parallel()
-	for _, key := range []string{"E", "K", "J", "H", "n"} {
+	for _, key := range append(slices.Clone(sectionActions), "new_section") {
 		h := nestedHarness(t, "section,assignee")
 		for i, r := range h.m.list.rows {
 			if !r.selectable() {
@@ -79,7 +79,7 @@ func TestAttackNestedSectionKeysNeverQueueChildKey(t *testing.T) {
 			}
 			h.m.list.cursor = i
 			h.m.status = ""
-			h.menu(key)
+			h.byName(key)
 			if h.m.prompt.mode != promptNone {
 				if strings.Contains(h.m.prompt.renameGID, "|") || strings.Contains(h.m.prompt.newSectionAfter, "|") {
 					t.Fatalf("%s on row %d: prompt carries a child key %q %q", key, i, h.m.prompt.renameGID, h.m.prompt.newSectionAfter)
@@ -109,19 +109,19 @@ func TestAttackNestedSectionOnChildHeader(t *testing.T) {
 	h := nestedHarness(t, "section,assignee")
 	child := h.rowOfHeader("Partner", 1)
 	h.m.list.cursor = child
-	h.menu("E")
+	h.byName("rename_section")
 	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" {
 		t.Fatalf("E on a child header: mode %v gid %q status %q\n%s", h.m.prompt.mode, h.m.prompt.renameGID, h.m.status, h.dumpRows())
 	}
 	h.key("esc")
 	h.m.list.cursor = child
-	h.menu("H")
+	h.byName("delete_section")
 	if p := h.m.picker; p == nil || p.kind != pickDeleteSection || p.items[1].value != "s2" {
 		t.Fatalf("H on a child header: %+v status %q", p, h.m.status)
 	}
 	h.key("esc")
 	h.m.list.cursor = child
-	h.menu("n")
+	h.byName("new_section")
 	if h.m.prompt.mode != promptNewSection || h.m.prompt.newSectionAfter != "s2" {
 		t.Fatalf("n on a child header: mode %v after %q", h.m.prompt.mode, h.m.prompt.newSectionAfter)
 	}
@@ -147,9 +147,9 @@ func TestAttackNestedSectionKeysOnOtherAndMissing(t *testing.T) {
 		t.Fatalf("no rows for その他 / missing:\n%s", h.dumpRows())
 	}
 	for _, i := range targets {
-		for _, key := range []string{"E", "K", "J", "H"} {
+		for _, key := range sectionActions {
 			h.m.list.cursor = i
-			h.menu(key)
+			h.byName(key)
 			if h.m.prompt.mode != promptNone || h.m.picker != nil {
 				t.Fatalf("%s on row %d (%s) opened a prompt %v / picker %+v\n%s", key, i, h.m.list.rows[i].key, h.m.prompt.mode, h.m.picker, h.dumpRows())
 			}
@@ -168,9 +168,9 @@ func TestAttackNestedSectionSecondNeverWrites(t *testing.T) {
 		if !r.selectable() {
 			continue
 		}
-		for _, key := range []string{"E", "K", "J", "H"} {
+		for _, key := range sectionActions {
 			h.m.list.cursor = i
-			h.menu(key)
+			h.byName(key)
 			if h.m.prompt.mode != promptNone || h.m.picker != nil {
 				t.Fatalf("%s on row %d opened a prompt/picker", key, i)
 			}
@@ -186,7 +186,7 @@ func TestAttackOneAxisSectionKeysUnchanged(t *testing.T) {
 	t.Parallel()
 	h := nestedHarness(t, "section")
 	h.m.selectInList("t4")
-	h.menu("E")
+	h.byName("rename_section")
 	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" {
 		t.Fatalf("one axis E: %v %q", h.m.prompt.mode, h.m.prompt.renameGID)
 	}
@@ -194,7 +194,7 @@ func TestAttackOneAxisSectionKeysUnchanged(t *testing.T) {
 	// grouped by the assignee alone: sections do not apply
 	h2 := nestedHarness(t, "assignee")
 	h2.m.selectInList("t1")
-	h2.menu("E")
+	h2.byName("rename_section")
 	if h2.m.prompt.mode != promptNone || h2.m.status != tSectionsOnlyBySection.In(h2.m.lang) {
 		t.Fatalf("assignee alone: %v %q", h2.m.prompt.mode, h2.m.status)
 	}
@@ -206,14 +206,14 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 	t.Parallel()
 	h := nestedHarness(t, "assignee")
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
 		t.Fatalf("one axis m: %+v", h.m.picker)
 	}
-	h.key("esc")
+	h.key("esc", "esc") // the chooser, then the window it is in
 	h.m.list.cursor = 0
 	h.m.status = ""
-	h.key("m")
+	h.byName("move")
 	if h.m.picker != nil && h.m.picker.kind == pickGroupAxis {
 		t.Fatal("axis chooser in a one-axis list")
 	}
@@ -222,7 +222,7 @@ func TestAttackOneAxisMoveUnchanged(t *testing.T) {
 	}
 	hf := nestedHarness(t, "field:cf")
 	hf.m.selectInList("t1")
-	hf.key("m")
+	hf.key("m", "m")
 	if hf.m.picker == nil || hf.m.picker.kind != pickGroupValue {
 		t.Fatalf("field alone m: %+v", hf.m.picker)
 	}
@@ -235,14 +235,14 @@ func TestAttackNestedMoveChildHeader(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
 	child := h.rowOfHeader("進行中", 1)
 	h.m.list.cursor = child
-	h.key("m")
+	h.byName("move")
 	if h.m.picker != nil || h.m.status != tMoveNoTask.In(h.m.lang) {
 		t.Fatalf("no marks on a child header: picker %+v status %q", h.m.picker, h.m.status)
 	}
 	h.m.selectInList("t4")
 	h.key("V")
 	h.m.list.cursor = child
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("2 段目")
 	if h.m.picker == nil || len(h.m.picker.bulk) != 1 || h.m.picker.bulk[0].GID != "t4" {
 		t.Fatalf("marks on a header: %+v", h.m.picker)
@@ -272,7 +272,7 @@ func TestAttackNestedMoveMenuOnHeader(t *testing.T) {
 		t.Fatalf("move offered on a one-axis header: %v", h1.availableIDs())
 	}
 	// the board is not nested: no header, a card is selected
-	h.key("v")
+	h.key("v", "v")
 	if h.m.nestedList() {
 		t.Fatal("the board is not a nested list")
 	}
@@ -282,10 +282,10 @@ func TestAttackNestedMoveMenuOnHeader(t *testing.T) {
 func TestAttackNestedBoardWritesFirstAxis(t *testing.T) {
 	t.Parallel()
 	h := nestedHarness(t, "field:cf,assignee")
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard("t1")
 	before := h.assigneeOf("t1")
-	h.key("L")
+	h.moveCardTo("進行中")
 	if v := h.fieldValue("t1", "cf"); v == "a" {
 		t.Fatalf("the field was not moved: %v status %q", v, h.m.status)
 	}
@@ -293,9 +293,9 @@ func TestAttackNestedBoardWritesFirstAxis(t *testing.T) {
 		t.Fatalf("the assignee (second axis) changed: %q", h.assigneeOf("t1"))
 	}
 	h2 := nestedHarness(t, "assignee,field:cf")
-	h2.key("v")
+	h2.key("v", "v")
 	h2.m.selectInBoard("t1")
-	h2.key("L")
+	h2.moveCardTo("Partner")
 	if v := h2.fieldValue("t1", "cf"); v != "a" {
 		t.Fatalf("the board wrote the second axis (field): %v", v)
 	}
@@ -310,28 +310,28 @@ func TestAttackNestedMarkGroupLevels(t *testing.T) {
 	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.list.cursor = h.rowOfHeader("進行中", 1) // 進行中 of Me: t2
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t2") {
 		t.Fatalf("child header: %v", h.m.list.marked)
 	}
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if len(h.m.list.marked) != 0 {
 		t.Fatalf("not unmarked: %v", h.m.list.marked)
 	}
 	// Partner: t4 only; Me's are untouched
 	h.m.list.cursor = h.rowOfHeader("Partner", 0)
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t4") {
 		t.Fatalf("Partner: %v", h.m.list.marked)
 	}
 	// marking Me then, with t4 already marked: all of Me are marked, t4 stays
 	h.m.list.cursor = h.rowOfHeader("Me", 0)
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3", "t4") {
 		t.Fatalf("Me with t4: %v", h.m.list.marked)
 	}
 	// pressing on Me again unmarks Me's tasks only
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t4") {
 		t.Fatalf("unmark Me: %v", h.m.list.marked)
 	}
@@ -354,7 +354,7 @@ func TestAttackNestedMarkGroupCollapsed(t *testing.T) {
 	}
 	h.m.list.cursor = h.rowOfHeader("Me", 0)
 	h.m.status = ""
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if len(h.m.list.marked) != 0 {
 		t.Fatalf("a collapsed parent marked hidden tasks: %v", h.m.list.marked)
 	}
@@ -373,14 +373,14 @@ func TestAttackNestedMarkGroupCollapsedChild(t *testing.T) {
 		t.Fatalf("child not collapsed: %v", h.m.list.collapsed)
 	}
 	h.m.list.cursor = h.rowOfHeader("Me", 0)
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t1", "t3") {
 		t.Fatalf("Me with the 進行中 child collapsed (t2 hidden): %v", h.m.list.marked)
 	}
 	// on the collapsed child itself: nothing shown, nothing marked
 	h.m.list.marked = nil
 	h.m.list.cursor = h.rowOfHeader("進行中", 1)
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if len(h.m.list.marked) != 0 {
 		t.Fatalf("collapsed child marked: %v", h.m.list.marked)
 	}
@@ -416,13 +416,13 @@ func TestAttackOneAxisMarkGroupUnchanged(t *testing.T) {
 	t.Parallel()
 	h := nestedHarness(t, "assignee")
 	h.m.selectInList("t3")
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t1", "t2", "t3") {
 		t.Fatalf("Me: %v", h.m.list.marked)
 	}
-	h.send(ctrlV)
+	h.byName("mark_group")
 	h.m.selectInList("t4")
-	h.send(ctrlV)
+	h.byName("mark_group")
 	if !reflectKeys(h.m.list.marked, "t4") {
 		t.Fatalf("Partner: %v", h.m.list.marked)
 	}
@@ -434,14 +434,14 @@ func TestAttackNestedMovePendingFirstAxis(t *testing.T) {
 	t.Parallel()
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("1 段目")
 	h.pickLabel("Partner")
 	if len(h.ops()) != 1 {
 		t.Fatalf("assign queued %+v status %q", h.ops(), h.m.status)
 	}
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("2 段目")
 	h.pickLabel("進行中")
 	var fieldOps, otherOps int

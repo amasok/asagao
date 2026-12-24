@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Asking the agent in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 1 章, board
+// Asking the agent (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 1 章, board
 // 7-1): @ opens a window over what is shown, with the scope as tabs, four questions asked
 // often, one's own words, and going on with the last conversation. A letter only chooses its
 // row: enter asks. What is typed is the question's prompt (promptAsk), drawn in its row.
@@ -120,14 +120,14 @@ func (m *Model) askHere() tea.Cmd {
 	return m.openAskWindow(t, "")
 }
 
-// askWithoutTask reports whether @ works with no task under the cursor (verbs): on a
+// askWithoutTask reports whether @ works with no task under the cursor: on a
 // project of the sidebar, or a heading in the list of one.
 func (m *Model) askWithoutTask() bool {
 	if m.askReadyInSidebar() {
 		return true
 	}
 	sc := m.currentScope()
-	return m.verbs() && m.onHeading() && sc.kind == scopeProject && sc.project != "" && sc.gh == nil
+	return m.onHeading() && sc.kind == scopeProject && sc.project != "" && sc.gh == nil
 }
 
 // openAskWindow opens the window about t, with value typed ("": nothing is being typed). A

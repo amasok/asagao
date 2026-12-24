@@ -11,7 +11,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/agentask"
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -162,14 +164,27 @@ func (h *harness) deliver(ch chan tea.Msg) {
 	}
 }
 
-// openAsk opens the prompt of task name with space . and fails if it did not open.
+// openAsk opens the prompt about task name alone (@, tab, @) and fails if it did not open.
 func (h *harness) openAsk(name string) {
 	h.t.Helper()
 	h.selectTaskNamed(name)
-	h.space()
-	h.key(".")
-	if h.m.prompt.ask.task == "" {
-		h.t.Fatalf("space . did not open the prompt (%s):\n%s", h.m.status, h.screen())
+	h.key("@", "tab", "@")
+	if h.m.prompt.ask.task == "" || h.m.prompt.ask.scope != app.AskScopeTask {
+		h.t.Fatalf("@ tab @ did not open the prompt (%s):\n%s", h.m.status, h.screen())
+	}
+}
+
+// askOn opens the prompt of the next question of the conversation shown; of a new one when
+// that cannot be gone on with.
+func (h *harness) askOn() {
+	h.t.Helper()
+	h.key("@")
+	switch {
+	case h.m.prompt.mode == promptAsk: // (a question that failed is typed again at once)
+	case h.m.askWin != nil && h.m.askRows()[h.m.askWin.cursor].key == askGoOnKey:
+		h.key("enter")
+	default:
+		h.key("@")
 	}
 }
 
@@ -191,7 +206,7 @@ func TestAskFlowEnterWaitsEscStopsAndDropsTheAnswer(t *testing.T) {
 	f.ans = agentask.Answer{Text: "LATE ANSWER"}
 	h, _ := agentHarness(t, askerOf(f))
 	h.openAsk("ソファを買う")
-	if !strings.Contains(h.screen(), "エージェントに聞く") {
+	if !strings.Contains(h.screen(), tAskWin.In(i18n.Ja)) {
 		t.Errorf("no prompt:\n%s", h.screen())
 	}
 	ch := h.submit("what is this")
@@ -319,7 +334,7 @@ func TestAskDPlacesOnTheTaskAskedAboutAsAnAsanaTask(t *testing.T) {
 	}
 	close(f.release)
 	h.deliver(ch)
-	h.key("d")
+	h.key("m")
 	cs := h.threadCommentsOf("t1")
 	if len(cs) != 1 || cs[0].TextMD != "THE ANSWER" || cs[0].CreatedBy != desk.ByTUI {
 		t.Fatalf("thread of t1: %+v (%s)", cs, h.m.status)
@@ -377,7 +392,7 @@ func TestAskDPlacesOnALocalOnlyTask(t *testing.T) {
 	if !strings.Contains(f.lastText(), "ローカルの用事") {
 		t.Errorf("text:\n%s", f.lastText())
 	}
-	h.key("d")
+	h.key("m")
 	cs := h.localComments(local)
 	if len(cs) != 1 || !strings.Contains(cs[0].Text, "LOCAL ANSWER") {
 		t.Fatalf("thread: %+v (%s)", cs, h.m.status)
@@ -397,18 +412,18 @@ func TestAskLongAnswerIsConfirmedBeforeItIsPlaced(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: strings.Repeat("あ", desk.MaxTextLen+5)})
-	h.key("d")
-	if !h.m.askView.confirmCut || len(h.threadCommentsOf("t1")) != 0 {
-		t.Fatalf("not asked first: %+v", h.m.askView.confirmCut)
+	h.key("m")
+	if h.m.waiting.ask == nil || len(h.threadCommentsOf("t1")) != 0 {
+		t.Fatalf("not asked first: %+v", h.m.waiting.ask)
 	}
-	if !strings.Contains(h.screen(), "y/n") {
+	if !strings.Contains(h.screen(), tTalkCut.In(i18n.Ja)) {
 		t.Errorf("no question:\n%s", h.screen())
 	}
 	h.key("n")
-	if h.m.askView.confirmCut || len(h.threadCommentsOf("t1")) != 0 || h.m.askView.phase != askAnswered {
+	if h.m.waiting.ask != nil || len(h.threadCommentsOf("t1")) != 0 || h.m.askView.phase != askAnswered {
 		t.Fatal("n placed it or closed the screen")
 	}
-	h.key("d")
+	h.key("m")
 	h.key("y")
 	cs := h.threadCommentsOf("t1")
 	if len(cs) != 1 || len([]rune(cs[0].TextMD)) != desk.MaxTextLen {
@@ -420,8 +435,8 @@ func TestAskExactlyMaxTextLenIsNotCut(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: strings.Repeat("a", desk.MaxTextLen)})
-	h.key("d")
-	if h.m.askView.confirmCut {
+	h.key("m")
+	if h.m.waiting.ask != nil {
 		t.Fatal("asked to confirm an answer that fits")
 	}
 	if len(h.threadCommentsOf("t1")) != 1 {
@@ -433,15 +448,15 @@ func TestAskTruncatedAnswerIsConfirmed(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "half an ans", Truncated: true})
-	h.key("d")
-	if !h.m.askView.confirmCut || len(h.threadCommentsOf("t1")) != 0 {
+	h.key("m")
+	if h.m.waiting.ask == nil || len(h.threadCommentsOf("t1")) != 0 {
 		t.Fatal("a truncated answer was not confirmed")
 	}
-	h.key("x") // any key but y declines
+	h.key("x", "m") // (keys that answer nothing)
 	if len(h.threadCommentsOf("t1")) != 0 {
 		t.Fatal("placed on a key other than y")
 	}
-	h.key("d", "y")
+	h.key("y")
 	if len(h.threadCommentsOf("t1")) != 1 {
 		t.Fatalf("not placed after y (%s)", h.m.status)
 	}
@@ -460,12 +475,12 @@ func TestAskFailedAnswerCannotBePlaced(t *testing.T) {
 	if tn := h.m.askView.openTurn(); tn == nil || tn.err == nil || !strings.Contains(h.screen(), "agent exploded") {
 		t.Fatalf("the failure is not shown:\n%s", h.screen())
 	}
-	h.key("d")
-	if len(h.threadCommentsOf("t1")) != 0 || h.m.askView.confirmCut || !h.m.showing(overlayAsk) {
-		t.Error("d worked on a failed answer")
+	h.key("m")
+	if len(h.threadCommentsOf("t1")) != 0 || h.m.waiting.ask != nil || !h.m.showing(overlayAsk) {
+		t.Error("m worked on a failed answer")
 	}
-	if strings.Contains(h.screen(), "d ローカルの会話") {
-		t.Error("the failed screen offers d")
+	if strings.Contains(h.footer(), tFootPutLocal.In(i18n.Ja)) {
+		t.Error("the failed screen offers m")
 	}
 }
 
@@ -473,7 +488,7 @@ func TestAskEmptyAnswerCannotBePlaced(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: " \n\t "})
-	h.key("d")
+	h.key("m")
 	if len(h.threadCommentsOf("t1")) != 0 || !h.m.showing(overlayAsk) {
 		t.Errorf("an empty answer was placed (%s)", h.m.status)
 	}
@@ -492,7 +507,7 @@ func TestAskFailedPlaceKeepsTheAnswerScreen(t *testing.T) {
 	if _, err := ai.d.DeleteTask(context.Background(), local); err != nil { // another process deletes it
 		t.Fatal(err)
 	}
-	h.key("d")
+	h.key("m")
 	if !h.m.showing(overlayAsk) || h.m.askView.phase != askAnswered || h.m.askView.placing {
 		t.Fatalf("the answer screen is gone or stuck: %+v", h.m.askView)
 	}
@@ -513,9 +528,8 @@ func TestAskNoAgentSaysSo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, _ := agentHarness(t, a)
 			h.selectTaskNamed("ソファを買う")
-			h.space()
-			h.key(".")
-			if h.m.prompt.ask.task != "" || h.m.showing(overlayAsk) {
+			h.key("@")
+			if h.m.askWin != nil || h.m.prompt.ask.task != "" || h.m.showing(overlayAsk) {
 				t.Fatal("a prompt opened without an agent")
 			}
 			want := "[agent]"
@@ -622,7 +636,7 @@ func TestAskAgainReopensThePromptForTheSameTask(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "x"})
-	h.key("a")
+	h.askOn()
 	// (the conversation stays under the prompt: Esc there goes back to it; Issue #262)
 	if h.m.prompt.mode != promptAsk || h.m.prompt.ask.task != "t1" || h.m.prompt.ask.chat == "" {
 		t.Fatalf("a: %+v", h.m.prompt.ask.task)
@@ -639,9 +653,7 @@ func TestAskSecondQuestionAfterTheFirstIsDropped(t *testing.T) {
 	h.key("esc")
 	f.waitReturned(t)
 	// asked again at once: the first is out of the way (its goroutine returned)
-	h.selectTaskNamed("ソファを買う")
-	h.space()
-	h.key(".")
+	h.openAsk("ソファを買う")
 	second := h.submit("two")
 	f.waitStarted(t)
 	close(f.release)
@@ -659,7 +671,7 @@ func TestAskAnswerScrollKeysDoNotPanic(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: strings.Repeat("line\n\n", 200)})
-	for _, k := range []string{"j", "j", "k", "k", "k", "g", "space", "space", "q"} {
+	for _, k := range []string{"j", "j", "k", "k", "k", "g", "ctrl+f", "ctrl+f", "q"} {
 		h.key(k)
 		_ = h.screen()
 	}

@@ -18,15 +18,11 @@ func TestViewSaveNameCfAttack(t *testing.T) {
 		"bom":  string(rune(0xfeff)) + "ab",
 		"shy":  "a" + string(rune(0x00ad)) + "b",
 	} {
-		h.key("`")
-		h.pickLabel("新しいビューとして保存")
-		h.typeText(n)
-		h.key("enter")
+		h.saveViewAs(n)
 		if vs := loadedViews(t, f); len(vs) != 0 {
 			t.Errorf("%s: saved %+v (status %q)", label, vs, h.m.status)
 		}
-		h.key("esc")
-		h.key("esc")
+		h.key("esc", "q") // the name, then the window
 	}
 }
 
@@ -35,10 +31,7 @@ func TestViewSaveNameCfKeepsOther(t *testing.T) {
 	st := viewsStore(t)
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "ab", Mode: "board"})
 	h := viewsHarness(t, st, f)
-	h.key("`")
-	h.pickLabel("新しいビューとして保存")
-	h.typeText("a" + string(rune(0x200b)) + "b")
-	h.key("enter")
+	h.saveViewAs("a" + string(rune(0x200b)) + "b")
 	vs := loadedViews(t, f)
 	if len(vs) != 1 || vs[0].Name != "ab" || vs[0].Mode != "board" {
 		t.Fatalf("the file changed: %+v", vs)

@@ -243,7 +243,7 @@ func TestArriveWhileCommenting(t *testing.T) {
 	if !strings.Contains(h.footer(), "↪") {
 		t.Errorf("no mark: %q", h.footer())
 	}
-	h.key("esc")
+	h.key("esc", "esc") // (what is written is thrown away by the second)
 	if h.m.arrive.askFor == nil {
 		t.Fatal("not asked")
 	}
@@ -352,7 +352,7 @@ func TestArriveComposingTable(t *testing.T) {
 	writing := map[overlayKind]bool{
 		overlayNone: false, overlayMenu: false, overlayHelp: false, overlayWaiting: false, overlayStatuses: false,
 		overlayOverview: false, overlayGoals: false, overlayPullReviews: false,
-		overlayAsk: true, overlayChatList: false, overlayProposals: false,
+		overlayAsk: true, overlayChatList: false, overlayProposals: true,
 	}
 	h, _ := arriveHarness(t, viewsStore(t))
 	for k := overlayNone; k < overlayEnd; k++ {
@@ -386,24 +386,21 @@ func TestArriveComposingTable(t *testing.T) {
 func TestArriveComposingStates(t *testing.T) {
 	t.Parallel()
 	for name, set := range map[string]func(m *Model){
-		"search":       func(m *Model) { m.search.active = true },
-		"picker":       func(m *Model) { m.picker = &picker{kind: pickLocalAssignee, title: "担当"} },
-		"bulk ask":     func(m *Model) { m.bulkAsk = &bulkPlan{} },
-		"apv ask":      func(m *Model) { m.apv.ask = []string{tuiApvID} },
-		"apv asking":   func(m *Model) { m.apv.asking = true },
-		"apv picked":   func(m *Model) { m.apv.picked = map[string]bool{tuiApvID: true} },
-		"marked":       func(m *Model) { m.list.marked = map[string]bool{"501": true} },
-		"editor":       func(m *Model) { m.editorOpen = true },
-		"passkeys":     func(m *Model) { m.wk = &webKeys{} },
-		"ask overlay":  func(m *Model) { m.overlay = overlayAsk },
-		"proposals y":  func(m *Model) { m.overlay = overlayProposals; m.proposals.confirm = true },
-		"chat list y":  func(m *Model) { m.overlay = overlayChatList; m.chatList.confirm = true },
-		"anchor space": func(m *Model) { m.openAnchor("601", "t"); m.anchorView.space = true },
-		"approving":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{approving: true} },
-		"apv number":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{ask: "e"} },
-		"apv draft":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{edit: &apvEdit{}} },
-		"apv exclude":  func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{excludeAll: true} },
-		"apv busy":     func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{busy: true} },
+		"search":      func(m *Model) { m.search.active = true },
+		"picker":      func(m *Model) { m.picker = &picker{kind: pickLocalAssignee, title: "担当"} },
+		"bulk ask":    func(m *Model) { m.bulkAsk = &bulkPlan{} },
+		"apv ask":     func(m *Model) { m.overlay = overlayWaiting; m.waiting.ask = &waitAsk{} },
+		"apv asking":  func(m *Model) { m.apv.asking = true },
+		"apv picked":  func(m *Model) { m.apv.picked = map[string]bool{tuiApvID: true} },
+		"marked":      func(m *Model) { m.list.marked = map[string]bool{"501": true} },
+		"editor":      func(m *Model) { m.editorOpen = true },
+		"passkeys":    func(m *Model) { m.wk = &webKeys{} },
+		"ask overlay": func(m *Model) { m.overlay = overlayAsk },
+		"proposals":   func(m *Model) { m.overlay = overlayProposals },
+		"chat list y": func(m *Model) { m.overlay = overlayChatList; m.waiting.ask = &waitAsk{} },
+		"approving":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{approving: true} },
+		"apv draft":   func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{edit: &apvEdit{}} },
+		"apv busy":    func(m *Model) { m.overlay = overlayWaiting; m.apv.screen = &approvalView{busy: true} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

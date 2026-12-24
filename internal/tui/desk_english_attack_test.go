@@ -42,7 +42,7 @@ func openEnglish(t *testing.T) (*harness, string) {
 // English and say so in the status; the screens stay in 80x24.
 func TestAttackEnglishDeskDeleteAndRestore(t *testing.T) {
 	hs, task := openEnglish(t)
-	hs.key(" ", "Z")
+	hs.key("d")
 	onlyData(t, "delete task", hs.pickerText())
 	checkScreen(t, "delete task", hs.screen(), 80)
 	if s := hs.pickerText(); !strings.Contains(s, "Fix steps") || !strings.Contains(s, "1 subtask") {
@@ -52,23 +52,23 @@ func TestAttackEnglishDeskDeleteAndRestore(t *testing.T) {
 	if hs.m.picker != nil {
 		t.Fatal("cancel left a picker")
 	}
-	hs.key(" ", "Z")
+	hs.key("d")
 	hs.choose("Delete")
 	onlyData(t, "delete status", hs.m.status)
 	if !strings.Contains(hs.m.status, "Fix steps") {
 		t.Errorf("status %q", hs.m.status)
 	}
-	// 手元の動き: enter on the delete row puts it back
+	// 手元の動き: e on the delete row puts it back
 	hs.openDeskActivityScope()
 	hs.selectActivity(desk.ActionDeleteTask, 0)
-	hs.key("enter")
+	hs.key("e")
 	onlyData(t, "restore", hs.pickerText())
 	checkScreen(t, "restore", hs.screen(), 80)
 	hs.choose("Put back")
 	onlyData(t, "restored", hs.m.status)
 	// putting back what is back already
 	hs.selectActivity(desk.ActionDeleteTask, 0)
-	hs.key("enter")
+	hs.key("e")
 	if hs.m.picker != nil {
 		hs.choose("Put back")
 	}
@@ -81,10 +81,7 @@ func TestAttackEnglishDeskDeleteProject(t *testing.T) {
 	hs, _ := englishDesk(t, 80, 24)
 	hs.openDeskProject("Notes")
 	hs.m.focus = paneSidebar
-	hs.key("Z")
-	if hs.m.picker == nil {
-		hs.key(" ", "Z")
-	}
+	hs.key("d")
 	onlyData(t, "delete project", hs.pickerText())
 	checkScreen(t, "delete project", hs.screen(), 80)
 	if s := hs.pickerText(); !strings.Contains(s, "Notes") {
@@ -95,7 +92,7 @@ func TestAttackEnglishDeskDeleteProject(t *testing.T) {
 // A new project: where it goes, and the prompt's placeholder, in English.
 func TestAttackEnglishNewProject(t *testing.T) {
 	hs, _ := englishDesk(t, 80, 24)
-	hs.key(" ", "N")
+	hs.byName("new_project")
 	onlyData(t, "new project", hs.pickerText())
 	checkScreen(t, "new project", hs.screen(), 80)
 	hs.choose(markLocal + " Make it here")
@@ -109,7 +106,7 @@ func TestAttackEnglishNewProject(t *testing.T) {
 func TestAttackEnglishCopyAndMove(t *testing.T) {
 	hs, _ := englishDesk(t, 80, 24)
 	hs.m.selectInList("t1")
-	hs.key("~")
+	hs.key("m", "l")
 	onlyData(t, "copy", hs.pickerText())
 	checkScreen(t, "copy", hs.screen(), 80)
 	hs.choose("Copy it here (keep it in Asana)")
@@ -185,7 +182,7 @@ func TestAttackCopyAfterDefaultDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs.m.selectInList("t1")
-	hs.key("~")
+	hs.key("m", "l")
 	s := hs.pickerText()
 	if !strings.Contains(s, markLocal+" "+desk.DefaultProjectName(i18n.En)) {
 		t.Errorf("confirmation:\n%s", s)
@@ -250,7 +247,7 @@ func TestAttackEnglishSendToGitHub(t *testing.T) {
 	h.run(h.m.Init())
 	h.openDeskProject("Notes")
 	h.selectTaskNamed("Fix steps")
-	h.key("~")
+	h.key("m", "g")
 	step := func(name string) {
 		t.Helper()
 		onlyData(t, name, h.pickerText(), "見積もり", "新居プロジェクト")
@@ -273,7 +270,7 @@ func TestAttackEnglishSendToGitHub(t *testing.T) {
 	}
 	h.run(h.m.reloadShown())
 	h.selectTaskNamed("Fix steps")
-	h.key("~")
+	h.key("m", "g")
 	onlyData(t, "refusal", h.m.status)
 	checkScreen(t, "refusal", h.screen(), 80)
 	if h.m.picker != nil || h.m.status != tDeskSendingGitHub.In(i18n.En) {
@@ -288,7 +285,7 @@ func TestAttackEnglishSendFails(t *testing.T) {
 	hs.openDeskProject("Notes")
 	hs.selectTaskNamed("Fix steps")
 	task := hs.selected()
-	hs.key("~")
+	hs.key("m", "u")
 	hs.choose("Moving")
 	other := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	if _, err := other.d.Send(context.Background(), app.DeskSendInput{GID: task, Project: "p1"}, nil); err != nil {

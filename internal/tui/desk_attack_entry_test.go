@@ -325,7 +325,7 @@ func TestDeskAttackDeleteRestoreTwice(t *testing.T) {
 	// An agent deletes a task while the confirmation of its delete is open.
 	h.selectTaskNamed("来週の発表")
 	g := h.selected()
-	h.key(" ", "Z")
+	h.key("d")
 	if h.m.picker == nil {
 		t.Fatal("no confirmation")
 	}
@@ -347,7 +347,7 @@ func TestDeskAttackDeleteRestoreTwice(t *testing.T) {
 
 	h.key("g")
 	h.selectTaskNamed("#123 を直す手順")
-	h.key(" ", "Z")
+	h.key("d")
 	h.choose("消す")
 	_ = task
 	count := func() int {
@@ -366,7 +366,7 @@ func TestDeskAttackDeleteRestoreTwice(t *testing.T) {
 	h.openDeskActivity()
 	h.selectActivity(desk.ActionDeleteTask, 0)
 	for i := 0; i < 3; i++ {
-		h.key("enter")
+		h.key("e")
 		if h.m.picker != nil {
 			h.choose("戻す")
 		}

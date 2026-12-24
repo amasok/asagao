@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/asagao/internal/agentask"
 	"github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -44,19 +45,19 @@ func TestAskTabCyclesTheScopes(t *testing.T) {
 		got = append(got, h.m.prompt.ask.scope)
 		h.key("tab")
 	}
-	want := []app.AskScope{app.AskScopeTask, app.AskScopeTree, app.AskScopeProject, app.AskScopeTask}
+	want := []app.AskScope{app.AskScopeTask, app.AskScopeProject, app.AskScopeTree, app.AskScopeTask}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("tab went %v, want %v", got, want)
 	}
-	h.key("tab") // the project (after task, tree)
-	if p := h.m.prompt.input.Prompt; !strings.Contains(p, "プロジェクト ▸ 新居プロジェクト") || !strings.Contains(p, "件)") {
-		t.Errorf("the prompt does not say the project and its count: %q", p)
+	// (after the task alone, the project)
+	if s := h.screen(); !strings.Contains(s, "[プロジェクト全体]") || !strings.Contains(s, "タスク 4 件") {
+		t.Errorf("the window does not say the project and its count:\n%s", s)
 	}
 }
 
 func TestAskTabSkipsTheProjectOfATaskWithNone(t *testing.T) {
 	tn := askTaskTarget(readmodel.TaskSummary{GID: "t9", Name: "x"}, app.AskScopeTask)
-	if got := tn.scopes(); fmt.Sprint(got) != fmt.Sprint([]app.AskScope{app.AskScopeTask, app.AskScopeTree}) {
+	if got := tn.windowScopes(); fmt.Sprint(got) != fmt.Sprint([]app.AskScope{app.AskScopeTree, app.AskScopeTask}) {
 		t.Fatalf("scopes of a task without a project: %v", got)
 	}
 }
@@ -72,10 +73,9 @@ func TestAskFromTheSidebarIsTheProjectFixed(t *testing.T) {
 			h.m.scopeCursor = i
 		}
 	}
-	h.space()
-	h.key(".")
+	h.key("@", "@")
 	if h.m.prompt.mode != promptAsk || h.m.prompt.ask.scope != app.AskScopeProject || h.m.prompt.ask.project != "p1" {
-		t.Fatalf("space . in the sidebar: %+v (%s)", h.m.prompt.ask, h.m.status)
+		t.Fatalf("@ in the sidebar: %+v (%s)", h.m.prompt.ask, h.m.status)
 	}
 	h.key("tab")
 	if h.m.prompt.ask.scope != app.AskScopeProject {
@@ -89,8 +89,8 @@ func TestAskFromTheSidebarIsTheProjectFixed(t *testing.T) {
 	if len(cs) != 1 || cs[0].Scope != "project" || cs[0].TargetGID != "p1" {
 		t.Fatalf("kept: %+v", cs)
 	}
-	if strings.Contains(h.footer(), "d ") {
-		t.Errorf("d is offered for a project:\n%s", h.footer())
+	if strings.Contains(h.footer(), tFootPutLocal.In(i18n.Ja)) {
+		t.Errorf("m is offered for a project:\n%s", h.footer())
 	}
 }
 
@@ -102,9 +102,9 @@ func TestAskOnPassesTheTurnsSoFar(t *testing.T) {
 		t.Fatalf("the first turn was not kept: %+v", cs)
 	}
 	f.ans = agentask.Answer{Text: "SECOND-ANSWER"}
-	h.key("a")
-	if p := h.m.prompt.input.Prompt; !strings.Contains(p, "続けて聞く (2 回目)") {
-		t.Fatalf("a: the prompt is %q", p)
+	h.askOn()
+	if h.m.prompt.ask.turn != 2 || h.m.prompt.ask.chat == "" {
+		t.Fatalf("the window does not go on with it (turn %d):\n%s", h.m.prompt.ask.turn, h.screen())
 	}
 	h.key("tab") // (no effect going on)
 	if h.m.prompt.ask.scope != app.AskScopeTask {
@@ -119,9 +119,9 @@ func TestAskOnPassesTheTurnsSoFar(t *testing.T) {
 	if len(cs) != 1 || cs[0].Turns != 2 {
 		t.Fatalf("the second turn did not go on in the conversation: %+v", cs)
 	}
-	s := h.screen()
-	if !strings.Contains(s, "▸ 1 回目「summarize」") || !strings.Contains(s, "▾ 2 回目「and then」") || !strings.Contains(s, "SECOND-ANSWER") {
-		t.Fatalf("the screen does not fold the older turn:\n%s", s)
+	h.wantOnScreen("1 回目", "summarize", "2 回目", "and then", "SECOND-ANSWER")
+	if s := h.screen(); strings.Contains(s, "FIRST-ANSWER") {
+		t.Fatalf("the older turn is not folded:\n%s", s)
 	}
 }
 
@@ -130,7 +130,7 @@ func TestAskBracketsOpenTurnsAndDPutsTheOpenOne(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
 	f.ans = agentask.Answer{Text: "SECOND-ANSWER"}
-	h.key("a")
+	h.askOn()
 	h.askNext("and then")
 	h.key("[")
 	if h.m.askView.open != 0 || !strings.Contains(h.screen(), "FIRST-ANSWER") || strings.Contains(h.screen(), "SECOND-ANSWER") {
@@ -138,7 +138,7 @@ func TestAskBracketsOpenTurnsAndDPutsTheOpenOne(t *testing.T) {
 	}
 	h.key("[") // (stays on the first)
 	h.key("]", "[")
-	h.key("d")
+	h.key("m")
 	cs := h.threadCommentsOf("t1")
 	if len(cs) != 1 || !strings.Contains(cs[0].TextMD, "FIRST-ANSWER") {
 		t.Fatalf("d did not put the open turn's answer: %+v", cs)
@@ -150,21 +150,21 @@ func TestAskBracketThenDPutsTheSecondTurn(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
 	f.ans = agentask.Answer{Text: "SECOND-ANSWER"}
-	h.key("a")
+	h.askOn()
 	h.askNext("and then")
 	h.key("[", "]")
 	if h.m.askView.open != 1 {
 		t.Fatalf("] did not open the second turn: %d", h.m.askView.open)
 	}
-	h.key("d")
+	h.key("m")
 	cs := h.threadCommentsOf("t1")
 	if len(cs) != 1 || !strings.Contains(cs[0].TextMD, "SECOND-ANSWER") {
 		t.Fatalf("d did not put the second turn's answer: %+v", cs)
 	}
 }
 
-// A conversation deleted, or filled, elsewhere while it is shown: a starts a new one (the
-// question is not refused again and again), and says so (review M1).
+// A conversation deleted, or filled, elsewhere while it is shown: @ starts a new one (the
+// question is not refused again and again; review M1).
 func TestAskOnAConversationGoneOrFullElsewhereStartsANewOne(t *testing.T) {
 	for _, c := range []string{"gone", "full"} {
 		t.Run(c, func(t *testing.T) {
@@ -186,12 +186,12 @@ func TestAskOnAConversationGoneOrFullElsewhereStartsANewOne(t *testing.T) {
 				}
 			}
 			f.ans = agentask.Answer{Text: "SECOND-ANSWER"}
-			h.key("a")
+			h.askOn()
 			h.askNext("and then")
 			if tn := h.m.askView.openTurn(); tn == nil || tn.err != nil || tn.answer != "SECOND-ANSWER" {
 				t.Fatalf("a was refused: %+v\n%s", tn, h.screen())
 			}
-			if h.m.askView.chatID == "" || h.m.askView.chatID == old || !strings.Contains(h.m.status, "新しい会話に保存しました") {
+			if h.m.askView.chatID == "" || h.m.askView.chatID == old {
 				t.Fatalf("not a new conversation (%s → %s): %q", old, h.m.askView.chatID, h.m.status)
 			}
 			if strings.Contains(f.lastText(), "FIRST-ANSWER") {
@@ -211,7 +211,7 @@ func TestAskEscWhileAskingOnGoesBackToTheConversation(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
 	f.release = make(chan struct{}) // (the next question waits)
-	h.key("a")
+	h.askOn()
 	ch := h.submit("and then")
 	f.waitStarted(t)
 	h.key("esc")
@@ -233,9 +233,9 @@ func TestAskFailedTurnIsNotKept(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST-ANSWER"})
 	f.err = errors.New("agent exploded")
-	h.key("a")
+	h.askOn()
 	h.askNext("and then")
-	if !strings.Contains(h.screen(), "agent exploded") || !strings.Contains(h.footer(), "a もう一度聞く") {
+	if !strings.Contains(h.screen(), "agent exploded") || !strings.Contains(h.footer(), "@ もう一度聞く") {
 		t.Fatalf("the failure is not shown in its turn:\n%s", h.screen())
 	}
 	if cs := h.chats(readmodel.AgentChatFilter{}); len(cs) != 1 || cs[0].Turns != 1 {
@@ -244,7 +244,7 @@ func TestAskFailedTurnIsNotKept(t *testing.T) {
 	// a asks it again (the failed turn is not passed on)
 	f.err = nil
 	f.ans = agentask.Answer{Text: "AGAIN"}
-	h.key("a")
+	h.askOn()
 	if v := h.m.prompt.input.Value(); v != "and then" {
 		t.Errorf("a on the failed turn did not keep its question: %q", v)
 	}
@@ -277,7 +277,7 @@ func TestAskFullConversationHasNoA(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.seedChat("t1", "ソファを買う", readmodel.MaxAgentChatTurns)
-	h.menu(",")
+	h.do("agent_chats")
 	if !h.m.showing(overlayChatList) {
 		t.Fatalf("space , did not open the list:\n%s", h.screen())
 	}
@@ -285,16 +285,16 @@ func TestAskFullConversationHasNoA(t *testing.T) {
 	if !h.m.showing(overlayAsk) || len(h.m.askView.turns) != readmodel.MaxAgentChatTurns {
 		t.Fatalf("enter did not open the conversation: %+v", h.m.askView)
 	}
-	if strings.Contains(h.footer(), "a 続けて聞く") {
-		t.Errorf("a is offered on a full conversation:\n%s", h.footer())
+	if strings.Contains(h.footer(), "続けて聞く") {
+		t.Errorf("going on is offered on a full conversation:\n%s", h.footer())
 	}
-	h.key("a")
+	h.key("@", askGoOnKey, "enter")
 	if h.m.prompt.mode == promptAsk || !strings.Contains(h.m.status, "30 回まで") {
-		t.Errorf("a on a full conversation: %q", h.m.status)
+		t.Errorf("going on with a full conversation: %q", h.m.status)
 	}
-	h.key("n")
+	h.key("@")
 	if h.m.prompt.mode != promptAsk || h.m.prompt.ask.chat != "" {
-		t.Errorf("n did not open a new conversation's prompt: %+v", h.m.prompt.ask)
+		t.Errorf("@ did not open a new conversation's prompt: %+v", h.m.prompt.ask)
 	}
 }
 
@@ -326,25 +326,24 @@ func TestChatListThisOneOrAllAndDelete(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.seedChat("t2", "転居届を出す", 2)
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "X"})
-	h.key("l")
-	if !h.m.showing(overlayChatList) || len(h.m.chatList.items) != 1 || !strings.Contains(h.screen(), "この相手: 1 / 全部: 2") {
-		t.Fatalf("l: not this one's conversations:\n%s", h.screen())
+	h.key("tab")
+	if !h.m.showing(overlayChatList) || len(h.m.chatList.items) != 2 {
+		t.Fatalf("tab: not all the conversations:\n%s", h.screen())
 	}
 	h.key("tab")
-	if len(h.m.chatList.items) != 2 {
-		t.Fatalf("tab: %d conversations", len(h.m.chatList.items))
+	if len(h.m.chatList.items) != 1 {
+		t.Fatalf("tab tab: %d conversations, not this one's", len(h.m.chatList.items))
 	}
-	h.key("tab")
 	id := h.m.chatList.items[0].ID
-	h.key("x")
-	if !strings.Contains(h.screen(), "この会話 (1 回) を消しますか (y/n)") {
-		t.Fatalf("x did not ask:\n%s", h.screen())
+	h.key("d")
+	if h.m.waiting.ask == nil {
+		t.Fatalf("d did not ask:\n%s", h.screen())
 	}
 	h.key("n")
 	if len(h.chats(readmodel.AgentChatFilter{})) != 2 {
 		t.Fatal("n deleted it")
 	}
-	h.key("x", "y")
+	h.key("d", "y")
 	if cs := h.chats(readmodel.AgentChatFilter{}); len(cs) != 1 || cs[0].ID == id {
 		t.Fatalf("y did not delete it: %+v", cs)
 	}
@@ -361,17 +360,17 @@ func TestChatListFooterAndEnglish(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
 	h.seedChat("t1", "ソファを買う", 1)
-	h.menu(",")
+	h.do("agent_chats")
 	foot := h.footer()
-	for _, w := range []string{"enter 開く", "x 消す", "esc 閉じる"} {
+	for _, w := range []string{"enter 開く", "d 消す", "esc 閉じる"} {
 		if !strings.Contains(foot, w) {
 			t.Errorf("the footer lacks %q:\n%s", w, foot)
 		}
 	}
-	if strings.Contains(foot, "tab") || strings.Contains(foot, "space メニュー") {
-		t.Errorf("the menu's list offers tab or the task list's keys:\n%s", foot)
+	if strings.Contains(foot, "tab") || strings.Contains(foot, "space ほか") {
+		t.Errorf("the list opened from the space window offers tab or the task list's keys:\n%s", foot)
 	}
-	if !strings.Contains(h.screen(), "30 日使わない会話は消えます") {
-		t.Errorf("the list does not say conversations go:\n%s", h.screen())
+	if !strings.Contains(h.screen(), "このコンピューターだけに保存しています") {
+		t.Errorf("the list does not say where the conversations are:\n%s", h.screen())
 	}
 }

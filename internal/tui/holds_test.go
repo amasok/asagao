@@ -13,8 +13,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // What the user would lose (holds.go; openspec tui-quit design-state.md 1 章): every field
@@ -45,7 +43,6 @@ var heldFields = []heldField{
 	{"editorOpen", 0, holdEditor, "me", func(m *Model) { m.editorOpen = true }},
 	{"wk", 0, holdPasskeys, "me", func(m *Model) { m.wk = &webKeys{} }},
 	{"win.search", overlayMenu, holdMenuTyping, "me", func(m *Model) { m.win.search.typing = true }},
-	{"chatList.confirm", overlayChatList, holdChatList, "me", func(m *Model) { m.chatList.confirm = true }},
 	{"chatList.finding", overlayChatList, holdChatList, "me", func(m *Model) { m.chatList.finding = true }},
 	{"waiting.ask", overlayChatList, holdChatList, "me", func(m *Model) { m.waiting.ask = &waitAsk{} }},
 	{"waiting.ask", overlayWaiting, holdUnsentShown, "me", func(m *Model) { m.waiting.ask = &waitAsk{} }},
@@ -56,25 +53,15 @@ var heldFields = []heldField{
 	{"waiting.helpBack", overlayHelp, holdUnsentMarksOff, "e", func(m *Model) {
 		m.waiting.helpBack, m.waiting.picked = true, map[int64]bool{1: true}
 	}},
-	{"anchorView.space", 0, holdLocalSpace, "me", func(m *Model) {
-		m.openAnchor("601", "t")
-		m.anchorView.space = true
-	}},
 	{"list.marked", 0, holdMarks, "me", func(m *Model) { m.list.marked = map[string]bool{"501": true} }},
 	{"asanaState.inboxMarks", 0, holdMarks, "me", func(m *Model) { m.inboxMarks = map[string]bool{"1": true} }},
-	{"apv.ask", 0, holdDiscard, "me", func(m *Model) { m.apv.ask = []string{tuiApvID} }},
 	{"apv.asking", 0, holdDiscard, "me", func(m *Model) { m.apv.asking = true }},
 	{"apv.picked", 0, holdApprovalMarks, "me", func(m *Model) { m.apv.picked = map[string]bool{tuiApvID: true} }},
 	{"apv.queue", overlayWaiting, holdQueue, "e", func(m *Model) { m.apv.queue = []string{tuiApvID} }},
 	{"apv.screen", overlayHelp, holdApprovalOff, "e", func(m *Model) {
-		m.waiting.helpBack, m.apv.screen = true, &approvalView{ask: "e"}
+		m.waiting.helpBack, m.apv.screen = true, &approvalView{edit: &apvEdit{}}
 	}},
-	{"approvalView.ask", overlayWaiting, holdApproval, "me", func(m *Model) { m.apv.screen = &approvalView{ask: "e"} }},
 	{"approvalView.edit", overlayWaiting, holdApproval, "me", func(m *Model) { m.apv.screen = &approvalView{edit: &apvEdit{}} }},
-	{"approvalView.exclude", overlayWaiting, holdApproval, "me", func(m *Model) {
-		m.apv.screen = &approvalView{exclude: &readmodel.ExcludeRange{}}
-	}},
-	{"approvalView.excludeAll", overlayWaiting, holdApproval, "me", func(m *Model) { m.apv.screen = &approvalView{excludeAll: true} }},
 	{"approvalView.approving", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{approving: true} }},
 	{"approvalView.busy", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{busy: true} }},
 	{"approvalView.leftAt", overlayWaiting, holdQueue, "e", func(m *Model) { m.apv.screen = &approvalView{leftAt: "/x"} }},
@@ -82,15 +69,13 @@ var heldFields = []heldField{
 	{"helpFrom", overlayHelp, holdAskShown, "m", func(m *Model) { m.helpFrom = overlayAsk }},
 	{"helpFrom", overlayHelp, holdProposals, "m", func(m *Model) { m.helpFrom = overlayProposals }},
 	{"keysWin", 0, holdKeysNotice, "m", func(m *Model) { m.keysWin = true }},
-	{"proposals.confirm", overlayProposals, holdProposals, "me", func(m *Model) { m.proposals.confirm = true }},
-	{"proposals.picked", overlayProposals, holdProposalMarks, "e", func(m *Model) { m.proposals.picked = map[int]bool{1: true} }},
-	{"proposals.dropped", overlayProposals, holdProposalMarks, "e", func(m *Model) { m.proposals.dropped = map[int]bool{1: true} }},
-	{"proposals.names", overlayProposals, holdProposalMarks, "e", func(m *Model) { m.proposals.names = map[int]string{1: "n"} }},
+	{"overlay", overlayNone, holdProposals, "m", func(m *Model) { m.overlay = overlayProposals }},
+	{"proposals.picked", overlayNone, holdProposalMarks, "me", func(m *Model) { m.overlay, m.proposals.picked = overlayProposals, map[int]bool{1: true} }},
+	{"proposals.dropped", overlayNone, holdProposalMarks, "me", func(m *Model) { m.overlay, m.proposals.dropped = overlayProposals, map[int]bool{1: true} }},
 	{"rewritten", 0, holdRewritten, "e", func(m *Model) {
 		m.rewritten = map[proposalTurn]rewritten{{"c", 1}: {names: map[int]string{1: "n"}}}
 	}},
 	{"askView.draft", 0, holdConversation, "e", func(m *Model) { m.askView.draft = "q" }},
-	{"askView.confirmCut", 0, holdConversation, "e", func(m *Model) { m.askView.confirmCut = true }},
 	{"askView.turns", 0, holdConversation, "e", func(m *Model) { m.askView.turns = []askTurn{{}, {notKept: errors.New("x")}} }},
 	{"askTurn.err", 0, holdConversation, "e", func(m *Model) { m.askView.turns = []askTurn{{err: errors.New("x")}} }},
 	{"askTurn.notKept", 0, holdConversation, "e", func(m *Model) { m.askView.turns = []askTurn{{notKept: errors.New("x")}} }},
@@ -115,16 +100,16 @@ var busyFields = strings.Fields(`
 var viewFields = map[string]string{
 	// (status: what it says that is nowhere else is told by leftSaid, sayLeft)
 	"": `actSeq bulkDeskSkipped confirmAt copySeq ctx dark detailRatio focus ghView githubLoginSaid headLostAt
-		height hideDetail hideSidebar keysTold lang listZoom menuPage mode noColor opening scopeCursor scopes
+		height hideDetail hideSidebar keysTold lang listZoom mode noColor opening scopeCursor scopes
 		scopesSeq selectProjectAfter status width windowSeq zoom`,
 	"acts":       "asks onlyNew read rows side who",
 	"agents":     "closed last mine now seq shown", // (the requests themselves are in the store)
 	"anchorView": "back cursor data err follow found full gid loaded name off top want",
-	"apv": `all armed askOutside chosen cursor filter items listTop openPending pos previewAgain previewLoadSeq
+	"apv": `all armed chosen cursor filter items listTop openPending pos previewAgain previewLoadSeq
 		previewLoading previewSeq results section settleUntil total tracked want wantPending`,
-	// (typed: with ask; table: its values are the store's, but the one in edit)
+	// (table: its values are the store's, but the one in edit)
 	"approvalView": `changes cut failed id lines linesKey listFP listState loadSeq loadedAt loading local err names now
-		outside people preview readAt results review sc sent showAgent table then top typed`,
+		outside people preview readAt results review sc sent showAgent table top`,
 	// (backAt, imagesOpen, lastInput: recent_input, whyNot)
 	"arrive":     "askAt backAt imagesOpen lastInput movedAt notice readSeq scopesRead settleUntil",
 	"asanaState": "inbox inboxUnread outbox planOff planSeq syncState tmpl",
@@ -159,13 +144,12 @@ var viewFields = map[string]string{
 	"outboxView":   "acted cursor discards ops top who",
 	"ov":           "data project read seq shown waiting why",
 	"overviewView": "back data offset",
-	// (bodies: verbs only, where rewritten has them)
-	"proposals": "bodies cursor full fullOffset seq settledAt top tp",
+	// (bodies, names: rewritten has them)
+	"proposals": "bodies names cursor full fullOffset seq settledAt top tp",
 	"pullView":  "err id lines offset title",
 	"search":    "input query remote",
-	"st": `accent approval approvalColor bar border chipAsk chipAsked chipDanger chipDim chipFg chipFix chipGray
-		chipMark chipText chipUnsent chipWarn danger diffAddLine diffAddWord diffDelLine diffDelWord dim done due
-		errorText footer footerKey github githubHead githubText header headerFilter headerScope hintText itemBar
+	"st": `accent approval approvalColor bar border chipAsk chipAsked chipFg chipFix chipGray chipMark chipText
+		chipUnsent danger diffAddWord diffDelWord dim done due errorText footer footerKey githubHead githubText header headerFilter headerScope hintText itemBar
 		itemBg itemBlurBg itemSelBg keyCap label line lineFocus local localHead localText markBar markBg milestone
 		muted ok overdue paneTitle sectionHeader selected selectedBlur tag tlEven tlOdd tlSel today warn who
 		windowBg windowSel`,
@@ -354,12 +338,11 @@ func calls(n ast.Node) string {
 func TestLeftFilesAreSaidByLeft(t *testing.T) {
 	t.Parallel()
 	texts := []string{"tEditKept", "tProjectEditKept", "tDeskNotSavedKept", "tDeskSectionNotKept", "tUnsentKept",
-		"tPropBodyKept", "tEditEditorLeft", "tApvEditKept", "tApvKeptTable", "tEditUnreadable", "tDocUnreadable"}
+		"tPropBodyKept", "tEditEditorLeft", "tApvKeptTable", "tEditUnreadable", "tDocUnreadable"}
 	// These put it in a variable, or in the open window, first.
 	otherwise := map[string]string{
 		"applyWriteEditor/tEditKept":    "the notice of the window, open again (leftSaid is set too)",
 		"createFromDoc/tEditKept":       "in the leftError of what could not be created",
-		"onApvEditorDone/tApvEditKept":  "said by sayLeft right after",
 		"onApvEditorDone/tApvKeptTable": "said by sayLeft right after",
 		"errWords/tDeskNotSavedKept":    "only the words of a DeskNotSavedError, which sayErr looks for (leaves)",
 	}

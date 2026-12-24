@@ -18,19 +18,19 @@ func TestViewColumnsOtherProjectKept(t *testing.T) {
 	}{
 		{"delete", func(h *harness) { h.run(h.m.deleteView("X")) }},
 		{"follow the project", func(h *harness) {
-			h.key(`"`)
+			h.key("v", "p")
 			h.cursorToCardField(cardFieldsFollowProject)
-			h.key("enter", "esc")
+			h.key("enter", "q")
 		}},
 		{"own choice", func(h *harness) {
-			h.key("2", `"`)
+			h.key("2", "v", "p")
 			h.cursorToCardField(cardFieldsOwnView)
 			h.key("enter")
 			if _, ok := h.m.viewItems(); !ok {
 				h.t.Fatal("Z has no choice of its own")
 			}
 			h.cursorToCardField("tags")
-			h.key("enter", "esc")
+			h.key("enter", "q")
 		}},
 		{"save new", func(h *harness) { h.run(h.m.saveNewView("新")) }},
 	} {
@@ -59,8 +59,8 @@ func TestViewColumnsOtherProjectKept(t *testing.T) {
 				t.Fatalf("B's columns changed: %+v -> %+v", before, after)
 			}
 			h.openProject("1002")
-			if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"assignee"}) || h.tabsChanged() {
-				t.Fatalf("back in B: %v %v (changed %v)", items, ok, h.tabsChanged())
+			if items, ok := h.m.viewItems(); !ok || !slices.Equal(items, []string{"assignee"}) || h.viewChanged() {
+				t.Fatalf("back in B: %v %v (changed %v)", items, ok, h.viewChanged())
 			}
 		})
 	}

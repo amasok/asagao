@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -41,33 +39,6 @@ func (m *Model) openDuePickerFor(t readmodel.TaskSummary) {
 	p := &picker{kind: pickDue, title: tDueTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t, items: m.dateItems()}
 	p.cursor = markCurrent(m.lang, p.items, t.DueOn)
 	m.picker = p
-}
-
-// dueItems are the choices of the due date picker: common dates, "日付を入力…" (value "?")
-// and "期日なし" (value "").
-func dueItems(l i18n.Lang, now time.Time) []pickerItem {
-	day := func(d time.Time) string { return d.Format(time.DateOnly) }
-	label := func(name i18n.Text, d time.Time) string {
-		return padRight(name.In(l), 12) + fmt.Sprintf("%s(%s)", d.Format("1/2"), i18n.Weekday(l, d.Weekday()))
-	}
-	saturday := now.AddDate(0, 0, (int(time.Saturday)-int(now.Weekday())+7)%7)
-	monday := now.AddDate(0, 0, (int(time.Monday)-int(now.Weekday())+7)%7)
-	if monday.Format(time.DateOnly) == now.Format(time.DateOnly) {
-		monday = monday.AddDate(0, 0, 7)
-	}
-	options := []struct {
-		name i18n.Text
-		d    time.Time
-	}{
-		{tDueToday, now}, {tDueTomorrow, now.AddDate(0, 0, 1)}, {tDueDayAfter, now.AddDate(0, 0, 2)},
-		{tDueWeekend, saturday}, {tDueNextMonday, monday}, {tDueInWeek, now.AddDate(0, 0, 7)},
-		{tDueIn2Weeks, now.AddDate(0, 0, 14)}, {tDueInMonth, now.AddDate(0, 1, 0)},
-	}
-	var items []pickerItem
-	for _, o := range options {
-		items = append(items, pickerItem{label: label(o.name, o.d), value: day(o.d)})
-	}
-	return append(items, pickerItem{label: tDueType.In(l), value: "?"}, pickerItem{label: tDueNone.In(l), value: ""})
 }
 
 func (m *Model) setDue(t readmodel.TaskSummary, due string) tea.Cmd {
@@ -106,37 +77,6 @@ func (m *Model) submitDue(input string) tea.Cmd {
 }
 
 // --- list filter ---
-
-// openFilterPicker lists the two things f chooses (design.md 1 章): the status, and whose
-// tasks are shown where Asana's and the local-only ones mix (disabled elsewhere, with why).
-// The cursor is on the status now (below the first heading).
-func (m *Model) openFilterPicker() tea.Cmd {
-	l := m.lang
-	p := &picker{kind: pickFilter, title: tFilterPickTitle.In(l), cursor: 1 + int(m.list.filter)}
-	p.items = append(p.items, pickerItem{label: tFilterGroupStatus.In(l), header: true})
-	for f := range filterCount {
-		item := pickerItem{label: f.Label(l), value: filterValueStatus + fmt.Sprint(int(f))}
-		if f == m.list.filter {
-			item.hint = tCurrent.In(l)
-		}
-		p.items = append(p.items, item)
-	}
-	p.items = append(p.items, pickerItem{label: tFilterGroupWhere.In(l), header: true})
-	applies := m.whereApplies()
-	for w := range whereCount {
-		item := pickerItem{label: w.label(l), value: filterValueWhere + w.name()}
-		switch {
-		case !applies: // (why it cannot be chosen comes first: one hint)
-			item.disabled, item.hint = true, tWhereProjectsOnly.In(l)
-		case w == *m.whereOfList():
-			item.hint = tCurrent.In(l)
-		}
-		p.items = append(p.items, item)
-	}
-	p.items = append(p.items, m.deskFilterItems()...) // (Issue #296)
-	m.picker = p
-	return nil
-}
 
 // The prefixes of the values of f's chooser.
 const (

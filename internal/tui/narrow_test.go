@@ -41,7 +41,7 @@ func pickAt(t *testing.T, h *harness, v string) {
 func TestNarrowTagsToggleOpenAndMatch(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	h.key("h", "j", "j", "j", "j", "j", "l") // the project: everyone's tasks
-	h.key("T")
+	h.tagPicker()
 	pickAt(t, h, "g1") // #買い物: t1
 	if h.m.picker == nil {
 		t.Fatal("the chooser should stay open")
@@ -57,14 +57,14 @@ func TestNarrowTagsToggleOpenAndMatch(t *testing.T) {
 	if !strings.Contains(s, "タグで絞り込む (2 つ・いずれか)") || !strings.Contains(s, "[✓] #買い物") || !strings.Contains(s, "[✓] #手続き系") {
 		t.Fatalf("chooser:\n%s", s)
 	}
-	if !strings.Contains(s, "#買い物|#手続き系") {
+	if !strings.Contains(s, "#買い物 | #手続き系") {
 		t.Fatalf("header badge:\n%s", s)
 	}
 	pickAt(t, h, narrowMatch) // all of them: no task has both
 	if !h.m.list.tagsAll || len(listGIDs(h)) != 0 {
 		t.Fatalf("all: %v %v", h.m.list.tagsAll, listGIDs(h))
 	}
-	if s := h.screen(); !strings.Contains(s, "#買い物&#手続き系") || !strings.Contains(s, "(2 つ・すべて)") {
+	if s := h.screen(); !strings.Contains(s, "#買い物 & #手続き系") || !strings.Contains(s, "(2 つ・すべて)") {
 		t.Fatalf("all, header and title:\n%s", s)
 	}
 	pickAt(t, h, "g1") // off again: one tag left, all or any the same
@@ -87,7 +87,7 @@ func TestNarrowTagsToggleOpenAndMatch(t *testing.T) {
 func TestNarrowTagPickerChosenFirst(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.list.tagFilters = []namedGID{{gid: "g2", name: "手続き系"}}
-	h.key("T")
+	h.tagPicker()
 	var tags []string
 	for _, it := range h.m.picker.items {
 		if !strings.HasPrefix(it.value, "\x00") {
@@ -209,10 +209,10 @@ func TestNarrowFieldMatches(t *testing.T) {
 
 func TestNarrowFieldPickerToggles(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.showFieldFilterPicker([]readmodel.FieldOption{
+	h.m.showFieldFilterPickerOf([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優先度", Option: "高", Tasks: 2},
 		{FieldGID: "f1", FieldName: "優先度", Option: "中", Tasks: 1},
-	})
+	}, "")
 	p := h.m.picker
 	if p == nil || p.kind != pickFieldFilter || p.items[0].value != narrowClear {
 		t.Fatalf("chooser: %+v", p)

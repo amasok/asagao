@@ -13,7 +13,7 @@ import (
 func TestBulkDatePromptParseErrorForgetsTargets(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key(" ", "d", "G", "k", "enter") // 日付を入力…
+	h.key("s", "s", "G", "k", "enter") // 日付を入れる…
 	if h.m.prompt.mode != promptDue || len(h.m.prompt.bulkDue) != 2 {
 		t.Fatalf("should prompt for the marked tasks: mode=%d bulk=%d", h.m.prompt.mode, len(h.m.prompt.bulkDue))
 	}

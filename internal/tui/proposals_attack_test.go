@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -14,35 +15,24 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The attack side of the proposals' screen (Issue #262 stage 6).
+// The attack side of the proposals' screen (Issue #262 stage 6). What becomes of the editor's
+// file, and of an answer to a screen left meanwhile, is in askverbs_test.go and
+// askverbs_attack_test.go.
 
-// openRename opens e's prompt on the first proposal.
-func (h *harness) openRename() {
-	h.t.Helper()
-	h.key("p", "e")
-	if h.m.prompt.mode != promptProposalName {
-		h.t.Fatalf("e did not open the prompt (%s)", h.m.status)
-	}
-}
-
-// Esc on e's prompt leaves the name as it was and the screen open.
-func TestProposalsAttackRenameEscKeepsName(t *testing.T) {
+// An editor that failed leaves the proposal as it was and the screen open.
+func TestProposalsAttackRenameFailedKeepsName(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.openRename()
-	h.m.prompt.input.SetValue("")
-	h.typeText("捨てる名前")
-	h.key("esc")
+	h.m.deps.RunEditor = func(_ string, done func(error) tea.Msg) tea.Cmd {
+		return func() tea.Msg { return done(errors.New("exit status 1")) }
+	}
+	h.key("enter", "e")
 	if !h.m.showing(overlayProposals) {
-		t.Fatalf("esc on the prompt left the proposals (overlay %v)", h.m.overlay)
+		t.Fatalf("a failed editor left the proposals (overlay %v)", h.m.overlay)
 	}
-	if got := h.m.proposals.names; len(got) != 0 {
-		t.Errorf("a name was kept after esc: %v", got)
+	if v := h.m.proposals; len(v.names)+len(v.bodies) != 0 {
+		t.Errorf("something was kept: %v %v", v.names, v.bodies)
 	}
-	if strings.Contains(h.screen(), "捨てる名前") {
-		t.Errorf("the escaped name is shown")
-	}
-	// esc again goes back to the conversation, and the screen is gone with its names
 	h.key("esc")
 	if !h.m.showing(overlayAsk) || h.m.proposals.names != nil {
 		t.Errorf("esc did not close cleanly: overlay %v names %v", h.m.overlay, h.m.proposals.names)
@@ -53,43 +43,38 @@ func TestProposalsAttackRenameEscKeepsName(t *testing.T) {
 func TestProposalsAttackRenameEmptyOrControlOnly(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.openRename()
-	h.m.prompt.input.SetValue("")
 	h.key("enter")
-	h.key("e")
-	h.m.prompt.input.SetValue("\x1b\x07 ‮")
-	h.key("enter")
-	if got := h.m.proposals.names; len(got) != 0 {
-		t.Errorf("an empty/control-only name was taken: %v", got)
+	for _, doc := range []string{"", "\x1b\x07 \u202e", "\x1b\x07 \u202e\n\n本文"} {
+		h.rewrite(doc)
+		if got := h.m.proposals.names; len(got) != 0 {
+			t.Errorf("%q: an empty/control-only name was taken: %v", doc, got)
+		}
 	}
 	if !strings.Contains(h.screen(), "B 社に見積もりを頼む") {
 		t.Errorf("the name was lost:\n%s", h.screen())
 	}
 }
 
-// A hostile name (controls, bidi, newline, 500 characters) is cleaned and cut before it is
-// shown and before it is made.
+// A hostile name (controls, bidi, a carriage return) is cleaned before it is shown and before
+// it is made.
 func TestProposalsAttackRenameHostileName(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.openRename()
-	evil := "\x1b[31m赤\x1b]0;title\x07" + string(rune(0x202e)) + "次\r\n行" + strings.Repeat("あ", 500)
-	h.m.prompt.input.SetValue(evil)
 	h.key("enter")
+	h.rewrite("\x1b[31m赤\x1b]0;title\x07\u202e次\r行" + strings.Repeat("あ", 100) + "\n\n本文")
 	name := h.m.proposals.names[1]
 	if name == "" || utf8.RuneCountInString(name) > agentchat.MaxName {
-		t.Fatalf("name kept %d runes: %q", utf8.RuneCountInString(name), name)
+		t.Fatalf("name kept %d runes: %q (%s)", utf8.RuneCountInString(name), name, h.m.status)
 	}
-	if strings.ContainsAny(name, "\x1b\x07\r\n‮") {
+	if strings.ContainsAny(name, "\x1b\x07\r\n\u202e") {
 		t.Errorf("controls kept: %q", name)
 	}
 	for _, l := range strings.Split(h.m.render(), "\n") {
-		if strings.ContainsAny(ansi.Strip(l), "\x1b\x07‮") {
+		if strings.ContainsAny(ansi.Strip(l), "\x1b\x07\u202e") {
 			t.Fatalf("a control reached the screen: %q", l)
 		}
 	}
-	h.space()
-	h.key("enter", "y")
+	h.key("a", "y")
 	gids := deskGID.FindAllString(h.m.status, -1)
 	if len(gids) != 1 {
 		t.Fatalf("status %q", h.m.status)
@@ -98,35 +83,24 @@ func TestProposalsAttackRenameHostileName(t *testing.T) {
 	if err != nil || r.Task == nil {
 		t.Fatalf("%v", err)
 	}
-	if utf8.RuneCountInString(r.Task.Name) > agentchat.MaxName || strings.ContainsAny(r.Task.Name, "\x1b\x07\r\n‮") {
+	if utf8.RuneCountInString(r.Task.Name) > agentchat.MaxName || strings.ContainsAny(r.Task.Name, "\x1b\x07\r\n\u202e") {
 		t.Errorf("made as %q", r.Task.Name)
 	}
 }
 
-// A memo renamed keeps the rest of its text, and a very long name cannot take it over
-// MaxText.
-func TestProposalsAttackRenameMemoKeepsRestWithinLimit(t *testing.T) {
+// A memo's long first line is not cut to a name's length when it is made.
+func TestProposalsAttackRenameMemoKeepsAll(t *testing.T) {
 	t.Parallel()
-	rest := strings.Repeat("a", agentchat.MaxText-20)
-	ans := "x\n\n```asagao-proposals\n" +
-		`{"kind":"memo","text":"短い一行目\n` + rest + `"}` + "\n```\n"
-	h := proposalsHarness(t, ans)
-	h.key("p", "e")
-	h.m.prompt.input.SetValue(strings.Repeat("う", 600))
+	h := proposalsHarness(t, "x\n\n```asagao-proposals\n"+`{"kind":"memo","text":"短い一行目\n続き"}`+"\n```\n")
 	h.key("enter")
-	h.space()
-	h.key("enter", "y")
+	h.rewrite(strings.Repeat("う", 600) + "\n続き")
+	h.key("a", "y")
 	cs := h.threadCommentsOf("t1")
 	if len(cs) != 1 {
 		t.Fatalf("status %q comments %+v", h.m.status, cs)
 	}
-	body, _, _ := strings.Cut(cs[0].TextMD, "\n\n— ")
-	if n := utf8.RuneCountInString(body); n > agentchat.MaxText {
-		t.Errorf("the memo's text is %d runes (> %d)", n, agentchat.MaxText)
-	}
-	// the first line written is not cut to a name's length (only the memo, to MaxText)
-	if !strings.HasPrefix(cs[0].TextMD, strings.Repeat("う", 600)+"\n") {
-		t.Errorf("the first line is not the new one: %.60q", cs[0].TextMD)
+	if !strings.HasPrefix(cs[0].TextMD, strings.Repeat("う", 600)+"\n続き") {
+		t.Errorf("not what was written: %.60q", cs[0].TextMD)
 	}
 }
 
@@ -134,9 +108,11 @@ func TestProposalsAttackRenameMemoKeepsRestWithinLimit(t *testing.T) {
 func TestProposalsAttackRenameCrossedOpensNothing(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p", "j", "j", "e")
-	if h.m.prompt.mode == promptProposalName {
-		t.Errorf("e opened a prompt on a ✗ proposal")
+	opened := false
+	h.m.deps.RunEditor = func(string, func(error) tea.Msg) tea.Cmd { opened = true; return nil }
+	h.key("enter", "j", "j", "e")
+	if opened {
+		t.Errorf("e opened the editor on a ✗ proposal")
 	}
 }
 
@@ -144,52 +120,43 @@ func TestProposalsAttackRenameCrossedOpensNothing(t *testing.T) {
 func TestProposalsAttackKeysWhileApplying(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p")
-	h.space()
+	h.key("enter", "V")
 	h.m.proposals.applying = true
-	for _, k := range []string{"esc", "q", "y", "j", "k", "A", "e", "v", "p", "enter", "space"} {
-		switch k {
-		case "enter":
-			h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
-		case "space":
+	for _, k := range []string{"esc", "q", "y", "j", "k", "*", "V", "a", "d", "e", "enter", "space"} {
+		if k == "space" {
 			h.space()
-		default:
+		} else {
 			h.key(k)
 		}
-		if !h.m.showing(overlayProposals) || !h.m.proposals.applying || h.m.proposals.confirm || h.m.proposals.full ||
-			h.m.proposals.cursor != 0 || h.m.prompt.mode == promptProposalName {
-			t.Fatalf("key %q moved the screen while applying: %+v", k, h.m.proposals)
+		if v := h.m.proposals; !h.m.showing(overlayProposals) || !v.applying || h.m.waiting.ask != nil || v.full ||
+			v.cursor != 0 || len(v.dropped) != 0 {
+			t.Fatalf("key %q moved the screen while applying: %+v", k, v)
 		}
 	}
 	if got := h.pickedNs(); len(got) != 1 || got[0] != 1 {
 		t.Errorf("picked changed while applying: %v", got)
 	}
-	if f := h.footer(); strings.Contains(f, "enter") {
+	if f := h.footer(); strings.Contains(f, tPropAccept.In(i18n.Ja)) {
 		t.Errorf("the footer offers keys while applying: %s", f)
 	}
 }
 
-// Any key but y on the question is no: enter and Y do not make anything.
-func TestProposalsAttackConfirmOnlyY(t *testing.T) {
+// Keys that do not answer the question make nothing.
+func TestProposalsAttackConfirmOnlyItsKeys(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"enter", "Y", "esc", "q", "space"} {
+	for _, k := range []string{"n", "esc", "q", "space", "a", "V", "d"} {
 		h := proposalsHarness(t, proposalsAnswer)
-		h.key("p")
-		h.space()
-		h.key("enter")
-		switch k {
-		case "enter":
-			h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
-		case "space":
+		h.key("enter", "V", "a")
+		if h.m.waiting.ask == nil {
+			t.Fatal("a does not ask")
+		}
+		if k == "space" {
 			h.space()
-		default:
+		} else {
 			h.key(k)
 		}
 		if h.m.proposals.applying || len(h.threadCommentsOf("t1")) != 0 || strings.Contains(h.m.status, "作りました") {
 			t.Errorf("%q made something", k)
-		}
-		if h.m.proposals.confirm {
-			t.Errorf("%q left the question open", k)
 		}
 	}
 }
@@ -199,7 +166,7 @@ func TestProposalsAttackConfirmOnlyY(t *testing.T) {
 func TestProposalsAttackResultAfterClose(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p")
+	h.key("enter")
 	seq := h.m.proposals.seq
 	h.m.proposals.applying = true
 	h.key("esc") // ignored while applying; close it by the model
@@ -213,7 +180,7 @@ func TestProposalsAttackResultAfterClose(t *testing.T) {
 		t.Errorf("a late result changed the status: %q", h.m.status)
 	}
 	// a result of a screen that is not being made (a second delivery) is dropped too
-	h.key("p")
+	h.key("enter")
 	h.send(proposalsAppliedMsg{seq: h.m.proposals.seq, res: app.ApplyResult{Made: []app.ProposalMade{{N: 1, GID: "desk:bbbbbbbbbbbbbbbb"}}}})
 	if !h.m.showing(overlayProposals) || strings.Contains(h.m.status, "bbbb") {
 		t.Errorf("a result for a screen not applying was taken: overlay %v status %q", h.m.overlay, h.m.status)
@@ -230,8 +197,7 @@ func TestProposalsAttackResultAfterClose(t *testing.T) {
 func TestProposalsAttackApplyErrorLeavesScreen(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p")
-	h.space()
+	h.key("enter", "V")
 	h.m.proposals.applying = true
 	h.send(proposalsAppliedMsg{seq: h.m.proposals.seq, err: context.Canceled})
 	if !h.m.showing(overlayProposals) || h.m.proposals.applying {
@@ -251,9 +217,7 @@ func TestProposalsAttackApplyErrorLeavesScreen(t *testing.T) {
 func TestProposalsAttackChatDeletedBeforeY(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p")
-	h.space()
-	h.key("enter")
+	h.key("enter", "V", "a")
 	if err := storeOf(h.m).DeleteAgentChat(context.Background(), h.m.proposals.tp.Chat.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -274,54 +238,47 @@ func TestProposalsAttackChatDeletedBeforeY(t *testing.T) {
 func TestProposalsAttackMakeAgainTwice(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p")
-	h.space()
-	h.key("enter", "y")
+	h.key("enter", "V", "a", "y")
 	first := deskGID.FindAllString(h.m.status, -1)
-	h.key("p")
-	h.space()
-	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "もう作りました 1 件も") {
-		t.Fatalf("no again question:\n%s", s)
+	if !h.m.showing(overlayProposals) { // (the memo is left to make)
+		t.Fatalf("the screen closed with one left (overlay %v)", h.m.overlay)
 	}
+	h.key("V", "a")
+	h.wantOnScreen("もう作りました 1 件も")
 	h.key("y")
 	second := deskGID.FindAllString(h.m.status, -1)
 	if len(first) != 1 || len(second) != 1 || first[0] == second[0] {
 		t.Errorf("again: %v then %v (%q)", first, second, h.m.status)
 	}
-	h.key("p")
-	if s := h.screen(); !strings.Contains(s, "済") {
-		t.Errorf("no 済 after making twice:\n%s", s)
-	}
+	h.wantOnScreen("済")
 	if ops := h.ops(); len(ops) != 0 {
 		t.Errorf("outbox not empty: %+v", ops)
 	}
 }
 
-// A rename after the name was already made: the 済 mark still follows the original
-// proposal (the name written does not make it a new proposal).
+// A proposal made under another name is still marked made (the name written does not make it
+// a new proposal), once its screen is opened again too.
 func TestProposalsAttackRenamedStillMarkedMade(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.openRename()
-	h.m.prompt.input.SetValue("別の名前")
 	h.key("enter")
-	h.space()
-	h.key("enter", "y")
-	h.key("p")
-	s := h.screen()
-	if !strings.Contains(s, "B 社に見積もりを頼む  済") {
-		t.Errorf("the proposal made under another name lacks 済:\n%s", s)
+	h.rewrite("別の名前\n\n本文")
+	h.key("a", "y", "esc", "enter", "j") // (the cursor off it: its mark is 済 then)
+	for _, l := range strings.Split(h.screen(), "\n") {
+		if strings.Contains(l, "☐ 別の名前") && strings.Contains(l, "済") {
+			return
+		}
 	}
+	t.Errorf("the proposal made under another name lacks 済:\n%s", h.screen())
 }
 
 // A bulleted list's proposals can be picked all at once and made, and renamed.
 func TestProposalsAttackSourceListMakeAll(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, "やること:\n\n- 寸法を測る\n- 色を決める\n")
-	h.key("p", "A", "e")
-	h.m.prompt.input.SetValue("寸法をよく測る")
-	h.key("enter", "enter", "y")
+	h.key("enter", "*")
+	h.rewrite("寸法をよく測る")
+	h.key("a", "y")
 	gids := deskGID.FindAllString(h.m.status, -1)
 	if len(gids) != 2 {
 		t.Fatalf("status %q", h.m.status)
@@ -366,18 +323,17 @@ func TestProposalsAttackSmallTerminal(t *testing.T) {
 					}
 				}
 			}
-			h.key("p")
+			h.key("enter")
 			check("opened")
-			for _, k := range []string{"A", "j", "j", "j", "j", "j", "enter", "n", "v", "esc", "G"} {
+			for _, k := range []string{"*", "j", "j", "j", "j", "j", "a", "n", "enter", "esc", "G"} {
 				h.key(k)
 				check("after " + k)
 			}
-			h.key("g")
-			h.space()
+			h.key("g", "V")
 			h.m.status = ""
 			check("footer")
-			if f := h.footer(); !strings.Contains(f, "esc") {
-				t.Errorf("the footer lacks esc at 80 cols (%s): %q", lang, f)
+			if f := h.footer(); !strings.Contains(f, "a ") {
+				t.Errorf("the footer lacks a at 80 cols (%s): %q", lang, f)
 			}
 		})
 	}
@@ -389,11 +345,9 @@ func TestProposalsAttackConfirmFooterEnglish80(t *testing.T) {
 	h := proposalsHarness(t, proposalsAnswer)
 	h.m.lang = i18n.En
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-	h.key("p")
-	h.space()
-	h.key("enter")
+	h.key("enter", "V", "a")
 	f := h.footer()
-	if !strings.Contains(f, "y ") || !strings.Contains(f, "n ") {
+	if !strings.Contains(f, "y ") || !strings.Contains(f, "esc ") {
 		t.Errorf("footer of the question: %q", f)
 	}
 	if s := h.screen(); !strings.Contains(s, "Asana") {
@@ -401,11 +355,11 @@ func TestProposalsAttackConfirmFooterEnglish80(t *testing.T) {
 	}
 }
 
-// v on the full text with a huge offset (j held down) does not panic and scrolls back.
+// The full text with a huge offset (j held down) does not panic and scrolls back.
 func TestProposalsAttackFullScrollBounds(t *testing.T) {
 	t.Parallel()
 	h := proposalsHarness(t, proposalsAnswer)
-	h.key("p", "v")
+	h.key("enter", "enter")
 	for i := 0; i < 200; i++ {
 		h.key("j")
 	}
@@ -421,19 +375,5 @@ func TestProposalsAttackFullScrollBounds(t *testing.T) {
 	h.key("g", "esc")
 	if h.m.proposals.full {
 		t.Errorf("esc did not leave the full text")
-	}
-}
-
-// p when the turn's conversation is not kept (or no proposals) never opens the screen; and
-// the prompt's name for a number that is not on screen is ignored once the screen closed.
-func TestProposalsAttackRenameAfterClose(t *testing.T) {
-	t.Parallel()
-	h := proposalsHarness(t, proposalsAnswer)
-	h.openRename()
-	h.m.closeProposals() // the screen went while the prompt was open
-	h.m.prompt.input.SetValue("遅い名前")
-	h.key("enter") // must not panic
-	if h.m.proposals.names != nil {
-		t.Errorf("a name was kept on a closed screen: %v", h.m.proposals.names)
 	}
 }

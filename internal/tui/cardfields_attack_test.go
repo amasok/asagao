@@ -115,7 +115,7 @@ func TestCardFieldsAttackBrokenStoredValues(t *testing.T) {
 				t.Errorf("%s (lines=%v): rendered %s", name, lines, bad)
 			}
 		}
-		h.key(`"`)
+		h.key("v", "p")
 		if h.m.picker == nil {
 			t.Errorf("%s: no chooser: %s", name, h.m.status)
 			continue
@@ -153,7 +153,7 @@ func TestCardFieldsAttackHostileNamesAndValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	if err := st.SetCardFields(ctx, "p1", `{"fields":["201","202"]}`); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestCardFieldsAttackHostileNamesAndValues(t *testing.T) {
 			t.Errorf("lines=%v rendered %s", lines, bad)
 		}
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	for _, l := range h.pickerLabels() {
 		if strings.ContainsAny(l, "\x1b\x07\n\r") {
 			t.Errorf("picker label %q", l)
@@ -270,7 +270,7 @@ func TestCardFieldsAttackWriteError(t *testing.T) {
 	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
-	h.key(`"`)
+	h.key("v", "p")
 	if m.picker == nil {
 		t.Fatal("no chooser")
 	}
@@ -300,7 +300,7 @@ func TestCardFieldsAttackWriteError(t *testing.T) {
 func TestCardFieldsAttackChooserCursorAndRedraw(t *testing.T) {
 	t.Parallel()
 	h, _ := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("field:103")
 	h.key("enter") // chosen: the reset item appears above
 	p := h.m.picker
@@ -333,7 +333,7 @@ func TestCardFieldsAttackOtherProjectChooser(t *testing.T) {
 	t.Parallel()
 	h, st := cardFieldHarness(t)
 	m := h.m
-	h.key(`"`)
+	h.key("v", "p")
 	p := m.picker
 	p.project = "p2" // the chooser belongs to a project we are not in
 	h.m.pickCardField(p, pickerItem{value: "field:101"})
@@ -424,9 +424,9 @@ func TestCardFieldsAttackGitHubDueNotOffered(t *testing.T) {
 	t.Parallel()
 	h, _ := githubDateHarness(t)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	h.m.board.lines = false
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %s", h.m.status)
 	}
@@ -450,7 +450,7 @@ func TestCardFieldsAttackGitHubStoredDueField(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	h.m.board.lines = true
 	if s := h.screen(); !strings.Contains(s, "開始:2026-11-01") {
 		t.Errorf("one-line card lacks the field:\n%s", s)
@@ -466,8 +466,8 @@ func TestCardFieldsAttackGitHubNotFetched(t *testing.T) {
 		h.m.picker = nil
 	}
 	h.openGitHubProject("amasok/9") // a Project without permission: no fields in the store
-	h.key("v")
-	h.key(`"`)
+	h.key("v", "v")
+	h.key("v", "p")
 	if h.m.picker != nil {
 		for _, l := range h.pickerLabels() {
 			if strings.ContainsAny(l, "\x1b") {
@@ -521,7 +521,7 @@ func TestCardFieldsAttackOrderAndGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("field:102")
 	h.key("enter")
 	if got := storedCardFields(t, st, "p1"); got != storedChoice(withWords("103", "101", "102")...) {

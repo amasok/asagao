@@ -13,7 +13,7 @@ import (
 
 // The window that asks before a change to several tasks is made (Issue #326, board 4-3):
 // each task with its value now and then, what is sent, and what is left out. The change is
-// bulk.go's bulkPlan. In classic the y/n line stays under it, and only y answers it.
+// bulk.go's bulkPlan.
 
 const (
 	askRows     = 10 // the tasks shown; the others are counted
@@ -32,10 +32,8 @@ func (p *bulkPlan) askTitle() string {
 func (m *Model) renderBulkAsk(back string, bodyH int) string {
 	r := m.windowSize(confirmWidth, bodyH)
 	title, lines := m.bulkAskLines(r)
-	if m.verbs() { // (classic: the line at the bottom)
-		if room := r.maxH - 2; len(lines) > room {
-			lines = lines[len(lines)-room:]
-		}
+	if room := r.maxH - 2; len(lines) > room {
+		lines = lines[len(lines)-room:]
 	}
 	h := 0
 	if r.alone {
@@ -153,7 +151,7 @@ func (p *bulkPlan) askNotes(l i18n.Lang) []string {
 	return out
 }
 
-// bulkAskFooter are the hints of the confirmation (verbs).
+// bulkAskFooter are the hints of the confirmation.
 func (m *Model) bulkAskFooter() [][2]string {
 	back := tFootBack
 	if m.bulkAsk.back == nil && m.act == nil {
@@ -184,14 +182,9 @@ func (m *Model) askFits() bool {
 	return true
 }
 
-// tooLow drops the confirmation open when it cannot be read, and says so: any in verbs, in
-// classic the ones drawn as the same window (waiting.go).
+// tooLow drops the confirmation open when it cannot be read, and says so.
 func (m *Model) tooLow() bool {
-	ask := m.confirming()
-	if _, window := ask.(*waitAsk); !m.verbs() && !window {
-		return false
-	}
-	if m.height == 0 || ask == nil || m.askFits() {
+	if m.height == 0 || m.confirming() == nil || m.askFits() {
 		return false
 	}
 	m.bulkAsk, m.picker, m.act, m.waiting.ask = nil, nil, nil, nil
@@ -199,12 +192,9 @@ func (m *Model) tooLow() bool {
 	return true
 }
 
-// unmark takes the marks off what was changed (verbs): what could not be stays marked, to
+// unmark takes the marks off what was changed: what could not be stays marked, to
 // be tried again.
 func (m *Model) unmark(gids []string) {
-	if !m.verbs() {
-		return
-	}
 	for _, g := range gids {
 		delete(m.list.marked, g)
 	}

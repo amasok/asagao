@@ -12,27 +12,23 @@ import (
 )
 
 // Telling that the keys changed (Issue #326, openspec tui-verbs design.md 3.3): a window,
-// once, for those who used asagao before verbs was the default, and a line at every start
-// for those who went back to classic.
-
-// ClassicEnds is the version that takes no [ui] keymap = "classic" any more (verbs has been
-// the default since v0.20.0). The docs say it too.
-const ClassicEnds = "v0.22.0"
+// once, for those who used asagao before the keys by verb (v0.20.0), and a line at every
+// start for those whose settings still ask for the keys before them (gone since v0.22.0).
 
 var (
 	tKeysNoticeTitle  = i18n.New("キーが変わりました", "The keys have changed")
-	tKeysNoticeAll    = i18n.New(`全部は ? 。元に戻すには [ui] keymap = "classic"`, `All of them: ?   To go back: [ui] keymap = "classic"`)
+	tKeysNoticeAll    = i18n.New("全部は ?", "All of them: ?")
 	tKeysNoticeSet    = i18n.New("s s 期日 ・ s a 担当者 (前の @)", "s s due · s a assignee (was @)")
 	tKeysNoticeMove   = i18n.New("m m セクション ・ m u 上げる (~)", "m m section · m u send up (~)")
 	tKeysNoticeView   = i18n.New("v v 次の形", "v v next layout")
 	tKeysNoticeDrop   = i18n.New("消す", "Delete")
 	tKeysNoticeDelete = i18n.New("必ず確かめます", "always asks first")
 	tKeysNoticeAsk    = i18n.New("渡すのは enter を押したときだけ", "nothing is sent until enter")
-	tClassicEnds      = i18n.New("今までのキーは %s でなくなります（docs/tui.md）", "The classic keys go away in %s (docs/en/tui.md)")
+	tClassicGone      = i18n.New("前のキー (classic) はなくなりました。設定の [ui] keymap の行は消してかまいません", "The classic keys are gone: you can delete the [ui] keymap line of the settings")
 )
 
 // keysNoticeRows are the keys the window tells of: the key, its verb, and its commonest
-// ways with the classic key of each.
+// ways with the key each had before.
 var keysNoticeRows = []keysNoticeRow{
 	{"s", "change", tWinSet, tKeysNoticeSet},
 	{"m", "move_to", tWinMove, tKeysNoticeMove},
@@ -59,15 +55,16 @@ func (m *Model) keysNoticeShown() []keysNoticeRow {
 	return out
 }
 
-// ClassicNotice says when the keys of keymap go away ("" for verbs), in l.
+// ClassicNotice says, in l, that the keys keymap ([ui] keymap as written) asks for are gone
+// ("" when it does not ask for them).
 func ClassicNotice(l i18n.Lang, keymap string) string {
 	if keymap != settings.KeymapClassic {
 		return ""
 	}
-	return tClassicEnds.F(l, ClassicEnds)
+	return tClassicGone.In(l)
 }
 
-// keysUsedMsg is whether this computer's data is from before verbs was the default.
+// keysUsedMsg is whether this computer's data is from before the keys by verb.
 type keysUsedMsg struct {
 	before bool
 	err    error
@@ -75,7 +72,7 @@ type keysUsedMsg struct {
 
 // checkKeysNotice reads, when the notice was never shown nor settled, whether to show it.
 func (m *Model) checkKeysNotice() tea.Cmd {
-	if !m.verbs() || m.keysTold {
+	if m.keysTold {
 		return nil
 	}
 	q := m.deps.App.Query()
@@ -84,7 +81,7 @@ func (m *Model) checkKeysNotice() tea.Cmd {
 		if err != nil {
 			return keysUsedMsg{err: err}
 		}
-		if st.FirstSync != nil { // (first synced by a version whose default is verbs)
+		if st.FirstSync != nil { // (first synced by a version with these keys)
 			return keysUsedMsg{}
 		}
 		if st.LastSync != nil {
@@ -148,7 +145,7 @@ func (m *Model) renderKeysNotice(back string, bodyH int) string {
 			lines = append(lines, "   "+m.st.dim.Render(ansi.Truncate(x.notes.In(l), inner-3, "…")))
 		}
 	}
-	lines = append(lines[:min(len(lines), max(0, room))], foot...) // (how to go back stays)
+	lines = append(lines[:min(len(lines), max(0, room))], foot...) // (how to close it stays)
 	h := 0
 	if r.alone {
 		h = r.maxH

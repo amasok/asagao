@@ -50,9 +50,9 @@ func TestLinkAttackSendToggleAndIncludeLinks(t *testing.T) {
 			syncer, reqs := fakeTaskAsana(t, a.st)
 			goOnline(h.m, syncer)
 			a.inSidebar()
-			h.key("~")
+			h.key("m", "u")
 			if h.m.picker == nil {
-				t.Fatalf("~ in the sidebar: %q", h.m.status)
+				t.Fatalf("m u in the sidebar: %q", h.m.status)
 			}
 			if h.m.picker.title != "Asana に上げますか？" {
 				h.choose("開発") // the team
@@ -107,8 +107,10 @@ func TestLinkAttackSendToggleAndIncludeLinks(t *testing.T) {
 
 func TestLinkAttackSendWithoutLinksHasNoToggle(t *testing.T) {
 	st := fixtureStore(t)
+	if err := st.UpsertWorkspaces(context.Background(), []asana.Workspace{{GID: "w1", Name: "家"}}); err != nil {
+		t.Fatal(err)
+	}
 	h := deskHarness(t, st, 140, 40)
-	_ = h
 	memo, _ := deskNotes(t, st)
 	h.run(h.m.loadScopes())
 	for i, s := range h.m.scopes {
@@ -119,8 +121,8 @@ func TestLinkAttackSendWithoutLinksHasNoToggle(t *testing.T) {
 	}
 	syncer, _ := fakeTaskAsana(t, st)
 	goOnline(h.m, syncer)
-	h.key("~")
-	if h.m.picker != nil && strings.Contains(h.pickerText(), "参照") {
+	h.key("m", "u")
+	if h.m.picker == nil || strings.Contains(h.pickerText(), "参照") {
 		t.Errorf("a toggle for references where there are none:\n%s", h.pickerText())
 	}
 }
@@ -129,7 +131,7 @@ func TestLinkAttackDeleteProjectCountsAndRestoreSkips(t *testing.T) {
 	a := linkAttackHarness(t)
 	h := a.h
 	a.inSidebar()
-	h.key(" ", "Z")
+	h.key("d")
 	if h.m.picker == nil {
 		t.Fatalf("no confirmation: %q", h.m.status)
 	}
@@ -172,7 +174,7 @@ func TestLinkAttackDeleteProjectCountsAndRestoreSkips(t *testing.T) {
 		}
 		h.key("j")
 	}
-	h.key("enter")
+	h.key("e")
 	if h.m.picker == nil {
 		t.Fatalf("no restore confirmation:\n%s", h.screen())
 	}

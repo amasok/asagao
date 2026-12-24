@@ -75,7 +75,7 @@ func TestAttackNestedCursorAlwaysVisible(t *testing.T) {
 				st := bigNestedStore(t)
 				h := projectHarness(t, st, nil)
 				if tl {
-					h.key("v", "v")
+					h.key("v", "3")
 					if !h.m.timelineActive() {
 						t.Fatal("not on the timeline")
 					}
@@ -151,7 +151,7 @@ func TestAttackNestedPinnedParentIsRight(t *testing.T) {
 func TestAttackNestedTimelinePinsParent(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bigNestedStore(t), nil)
-	h.key("v", "v")
+	h.key("v", "3")
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 11})
 	p := slices.IndexFunc(h.m.list.rows, func(r row) bool { return r.parent && r.header == "Partner" })
 	if p < 3 {
@@ -521,12 +521,13 @@ func TestAttackSecondStepAfterNewFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("|")
+	h.key("v", "g")
 	h.key("esc")
 	if raw, _ := st.GroupBy(ctx, "p1"); raw != "assignee,field:cf" || h.m.picker != nil {
 		t.Fatalf("esc in the first step: %q, %+v", raw, h.m.picker)
 	}
-	h.key("|")
+	h.key("esc") // the window
+	h.key("v", "g")
 	h.pickLabel("フィールド: 作業ステータス") // the old second is the new first
 	got := h.pickerLabelHints()
 	if slices.ContainsFunc(got, func(s string) bool { return strings.HasPrefix(s, "フィールド: 作業ステータス|") }) {
@@ -539,7 +540,7 @@ func TestAttackSecondStepAfterNewFirst(t *testing.T) {
 	if raw, _ := st.GroupBy(ctx, "p1"); raw != "field:cf,assignee" {
 		t.Fatalf("stored %q", raw)
 	}
-	if s := h.screen(); !strings.Contains(s, "[グループ: 作業ステータス › 担当者]") {
+	if s := h.screen(); !strings.Contains(s, "作業ステータス › 担当者で分ける") {
 		t.Fatalf("status line:\n%s", s)
 	}
 	// choosing the first = the current one, and 分けない, makes it one stage

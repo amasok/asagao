@@ -38,9 +38,8 @@ func storyOps(t *testing.T, st *store.Store) []store.Op {
 	return ops
 }
 
-// enter on my own comment offers to rewrite it in the editor (with its Markdown) or to
-// delete it; a delete asks first, and "やめる" (the default) keeps it. Someone else's
-// comment offers nothing. Reactions are shown under each comment.
+// e on my own comment rewrites it in the editor (with its Markdown), d deletes it; a delete
+// asks first, and "やめる" (the default) keeps it. On someone else's neither does anything. Reactions are shown under each comment.
 func TestRewriteAndDeleteMyComment(t *testing.T) {
 	st := fixtureStore(t)
 	ctx := context.Background()
@@ -65,21 +64,17 @@ func TestRewriteAndDeleteMyComment(t *testing.T) {
 	h.key("l")
 	h.showTab(tabTalk)
 	s := h.screen()
-	if n := strings.Count(s, "enter で編集・削除"); n != 1 {
-		t.Errorf("%d comments offered for editing, want only mine:\n%s", n, s)
-	}
 	for _, want := range []string{"👍* 2", "🎉 1"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("reactions %q not shown:\n%s", want, s)
 		}
 	}
 
-	h.cursorTo(itemComment)
-	h.key("enter")
-	if h.m.picker == nil || h.m.picker.kind != pickItemAction {
-		t.Fatalf("no action list:\n%s", h.screen())
+	h.cursorTo(itemComment) // someone else's
+	if h.key("e", "d"); seen != "" || h.m.picker != nil || len(storyOps(t, st)) != 0 {
+		t.Fatalf("someone else's comment can be changed: %q\n%s", seen, h.screen())
 	}
-	h.key("enter") // 書き直す（エディタ）
+	h.key("j", "e")
 	if !strings.Contains(seen, "**元**の文") {
 		t.Fatalf("the editor did not get the comment as Markdown:\n%s", seen)
 	}
@@ -94,7 +89,7 @@ func TestRewriteAndDeleteMyComment(t *testing.T) {
 
 	// delete, but cancel at the confirmation
 	h.cursorTo(itemComment)
-	h.key("enter", "j", "enter")
+	h.key("j", "d")
 	if h.m.picker == nil || h.m.picker.kind != pickConfirmDel || !strings.Contains(h.screen(), "取り消せません") {
 		t.Fatalf("no confirmation:\n%s", h.screen())
 	}
@@ -103,12 +98,12 @@ func TestRewriteAndDeleteMyComment(t *testing.T) {
 		t.Fatalf("cancelling queued something (%d entries)", n)
 	}
 	h.cursorTo(itemComment)
-	h.key("enter", "j", "enter", "j", "enter")
+	h.key("j", "d", "j", "enter")
 	ops = storyOps(t, st)
 	if len(ops) != 2 || ops[1].Kind != store.OpDeleteStory {
 		t.Fatalf("outbox %+v", ops)
 	}
-	if s := h.screen(); strings.Contains(s, "新しい文") || strings.Contains(s, "enter で編集・削除") {
+	if s := h.screen(); strings.Contains(s, "新しい文") {
 		t.Errorf("the deleted comment is still shown:\n%s", s)
 	}
 }

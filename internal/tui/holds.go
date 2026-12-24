@@ -32,7 +32,6 @@ const (
 	holdPasskeys       = "the passkeys' screen"
 	holdMenuTyping     = "a name typed in the space window"
 	holdChatList       = "the conversations' search and question"
-	holdLocalSpace     = "the space window of what is local"
 	holdMarks          = "the marks of the tasks and the notifications"
 	holdDiscard        = "the question to discard approvals"
 	holdUnsentShown    = "a change not sent, on the screen"
@@ -68,11 +67,10 @@ var holds = []hold{
 	{holdPasskeys, true, true, func(m *Model) bool { return m.wk != nil }},
 	{holdMenuTyping, true, true, func(m *Model) bool { return m.showing(overlayMenu) && m.win.search.typing }},
 	{holdChatList, true, true, func(m *Model) bool {
-		return m.showing(overlayChatList) && (m.chatList.confirm || m.waiting.ask != nil || m.chatList.finding)
+		return m.showing(overlayChatList) && (m.waiting.ask != nil || m.chatList.finding)
 	}},
-	{holdLocalSpace, true, true, func(m *Model) bool { return m.localShown() && m.anchorView.space }},
 	{holdMarks, true, true, func(m *Model) bool { return m.markCount() > 0 }},
-	{holdDiscard, true, true, func(m *Model) bool { return m.apv.ask != nil || m.apv.asking }},
+	{holdDiscard, true, true, func(m *Model) bool { return m.apv.asking }},
 	{holdUnsentShown, true, true, func(m *Model) bool {
 		return m.showing(overlayWaiting) && (m.waiting.ask != nil || m.waiting.edit != nil)
 	}},
@@ -92,13 +90,12 @@ var holds = []hold{
 	}},
 	{holdKeysNotice, true, false, func(m *Model) bool { return m.keysWin }}, // (nothing written, but it is read first)
 	{holdProposals, true, false, func(m *Model) bool {
-		return m.showing(overlayProposals) && (m.proposals.confirm || m.verbs()) ||
-			m.showing(overlayHelp) && m.helpFrom == overlayProposals
+		return m.showing(overlayProposals) || m.showing(overlayHelp) && m.helpFrom == overlayProposals
 	}},
 	{holdProposalMarks, false, true, func(m *Model) bool {
 		v := &m.proposals
 		return (m.showing(overlayProposals) || m.showing(overlayHelp) && m.helpFrom == overlayProposals) &&
-			(v.confirm || anyOn(v.picked) || anyOn(v.dropped) || !m.verbs() && len(v.names) > 0) // (verbs: holdRewritten)
+			(anyOn(v.picked) || anyOn(v.dropped))
 	}},
 	{holdRewritten, false, true, func(m *Model) bool {
 		for _, w := range m.rewritten {
@@ -147,17 +144,13 @@ func (m *Model) unsaved() bool {
 // waitingUnderHelp: the help is open over what waits, which closing it goes back to.
 func (m *Model) waitingUnderHelp() bool { return m.showing(overlayHelp) && m.waiting.helpBack }
 
-// changing reports whether something of the approval is being changed or asked about: an
-// entry's number, its draft, what x takes out (Issue #294).
-func (v *approvalView) changing() bool {
-	return v != nil && (v.ask != "" || v.edit != nil || v.exclude != nil || v.excludeAll)
-}
+// changing reports whether something of the approval is being changed (Issue #294).
+func (v *approvalView) changing() bool { return v != nil && v.edit != nil }
 
 // unkept reports whether the conversation has something only the screen has: a question not
-// asked, an answer not kept, the question whether to put a cut answer; or the screen it was
-// asked from has.
+// asked, an answer not kept; or the screen it was asked from has.
 func (v *askScreen) unkept() bool {
-	if v.draft != "" || v.confirmCut {
+	if v.draft != "" {
 		return true
 	}
 	for i := range v.turns {

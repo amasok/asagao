@@ -132,7 +132,7 @@ func monkeyKey(r *rand.Rand) tea.Msg {
 func TestAttackClosingRandomKeys(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	screens := map[string]func(t *testing.T) *harness{
-		"classic": func(t *testing.T) *harness {
+		"arrive": func(t *testing.T) *harness {
 			h, _ := arriveHarness(t, viewsStore(t))
 			return h
 		},

@@ -33,14 +33,27 @@ func savedSearchFile(t *testing.T, ss ...readmodel.SavedSearch) config.SearchFil
 	return f
 }
 
-// space / lists the saved searches; choosing one shows what it finds (relative dates read
+// savedSearches opens the chooser of the saved searches: their row in the window of f.
+func (h *harness) savedSearches() {
+	h.t.Helper()
+	if h.m.act != nil { // (it stays after a choice)
+		h.key("esc")
+	}
+	h.byName("saved_search")
+	if h.m.act == nil {
+		h.t.Fatalf("no window of f: %q", h.m.status)
+	}
+	h.key("enter")
+}
+
+// The row lists the saved searches; choosing one shows what it finds (relative dates read
 // on today: testNow is 11-13), the header says so, and 解除 or the sidebar leaves it.
 func TestSavedSearchPicker(t *testing.T) {
 	h := savedSearchHarness(t, savedSearchFile(t,
 		readmodel.SavedSearch{Name: "今週", DueBefore: "+7d", DueAfter: "today"},
 		readmodel.SavedSearch{Name: "契約", Query: "契約"},
 	))
-	h.key("space", "/")
+	h.savedSearches()
 	p := h.m.picker
 	if p == nil || p.kind != pickSavedSearch || len(p.items) != 2 || p.items[0].label != "今週" {
 		t.Fatalf("picker: %+v\n%s", p, h.screen())
@@ -48,7 +61,7 @@ func TestSavedSearchPicker(t *testing.T) {
 	if !strings.Contains(h.screen(), "due_after=today due_before=+7d") {
 		t.Fatalf("the conditions are shown:\n%s", h.screen())
 	}
-	h.key("enter")
+	h.key("enter", "esc")
 	// mine, due 11-13..11-20: ソファ (11-20) and 電気 (11-13); not 転居届 (11-10)
 	got := h.visibleGIDs()
 	slices.Sort(got)
@@ -66,7 +79,7 @@ func TestSavedSearchPicker(t *testing.T) {
 	}
 
 	// Choosing another resets the filter; a query search finds everyone's.
-	h.key("space", "/")
+	h.savedSearches()
 	if h.m.picker.items[0].value != clearSavedSearch || h.m.picker.cursor != 1 {
 		t.Fatalf("解除 first, cursor on the current one: %+v", h.m.picker)
 	}
@@ -77,12 +90,14 @@ func TestSavedSearchPicker(t *testing.T) {
 		t.Fatalf("契約: %v (filter %v)", got, h.m.list.filter)
 	}
 
-	h.key("space", "/", "g", "enter") // 解除
+	h.savedSearches()
+	h.key("g", "enter") // 解除
 	if h.m.list.saved != nil || strings.Contains(h.screen(), "保存:") {
 		t.Fatalf("解除:\n%s", h.screen())
 	}
 
-	h.key("space", "/", "enter")
+	h.savedSearches()
+	h.key("enter")
 	if h.m.list.saved == nil {
 		t.Fatal("not shown")
 	}
@@ -93,7 +108,8 @@ func TestSavedSearchPicker(t *testing.T) {
 
 	// A project made or archived moves the sidebar too.
 	for _, msg := range []projectDoneMsg{{selectProject: "p1"}, {toMyTasks: true}} {
-		h.key("space", "/", "enter")
+		h.savedSearches()
+		h.key("enter")
 		if h.m.list.saved == nil {
 			t.Fatal("not shown")
 		}
@@ -108,8 +124,8 @@ func TestSavedSearchPicker(t *testing.T) {
 // a status without them, and no picker.
 func TestSavedSearchPickerFile(t *testing.T) {
 	h := savedSearchHarness(t, config.SearchFile{Path: filepath.Join(t.TempDir(), "searches.toml")})
-	h.key("space", "/")
-	if h.m.picker != nil || !strings.Contains(h.m.status, "保存した検索はありません") {
+	h.savedSearches()
+	if h.m.picker != nil || !strings.Contains(h.m.status, "保存した検索: ありません") {
 		t.Fatalf("no searches: %q %+v", h.m.status, h.m.picker)
 	}
 
@@ -118,14 +134,14 @@ func TestSavedSearchPickerFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	h = savedSearchHarness(t, config.SearchFile{Path: path})
-	h.key("space", "/")
+	h.savedSearches()
 	if h.m.picker != nil || h.m.status == "" || strings.ContainsAny(h.m.status, "\x1b\x07") {
 		t.Fatalf("broken file: %q %+v", h.m.status, h.m.picker)
 	}
 
 	// Without a search file at all (tests, or nothing wired) there is nothing to pick.
 	h = newHarness(t, 140, 30)
-	h.key("space", "/")
+	h.savedSearches()
 	if h.m.picker != nil {
 		t.Fatal("picker without a file")
 	}

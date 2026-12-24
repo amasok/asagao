@@ -88,7 +88,7 @@ const unsentFirstShown = 5
 // sendPanel are the lines under the list, inner wide: what goes first, and what is left for
 // the next sync. They take a third of the list's height at most.
 func (m *Model) sendPanel(inner int) []string {
-	if !m.verbs() || m.apv.section != sectionUnsent {
+	if m.apv.section != sectionUnsent {
 		return nil
 	}
 	p := m.sendPlan()

@@ -53,14 +53,6 @@ func hasDiffMark(s string) bool {
 	return false
 }
 
-// diffLabelWidth is the column of the fields' names: 8, or 6 in a narrow pane.
-func diffLabelWidth(inner int) int {
-	if inner < 90 {
-		return 6
-	}
-	return 8
-}
-
 // changeLines are the lines of the fields cs, none wider than inner.
 func (m *Model) changeLines(cs []fieldChange, inner int) []string {
 	out, _ := m.changeLinesCut(cs, inner)
@@ -70,10 +62,7 @@ func (m *Model) changeLines(cs []fieldChange, inner int) []string {
 // changeLinesCut is changeLines, and whether a changed line of a field was left out
 // (maxDiffRows): then not everything approved is shown.
 func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut bool) {
-	labelW := diffLabelWidth(inner)
-	if m.verbs() { // (優先度 beside its value when narrow too: board 6-1)
-		labelW = 8
-	}
+	const labelW = 8 // (優先度 beside its value when narrow too: board 6-1)
 	valW := max(8, inner-labelW)
 	indent := strings.Repeat(" ", labelW)
 	for _, c := range cs {
@@ -86,7 +75,7 @@ func (m *Model) changeLinesCut(cs []fieldChange, inner int) (out []string, cut b
 		if ansi.StringWidth(c.label) > labelW-2 { // a long name: on its own line
 			out = append(out, c.label)
 			prefix = indent
-		} else if m.verbs() { // (board 6-1)
+		} else { // (board 6-1)
 			prefix = m.st.dim.Render(prefix)
 		}
 		if s, ok := m.shortChange(c, valW); ok {
@@ -170,33 +159,6 @@ func (m *Model) spansText(text string, spans []textdiff.Span, op textdiff.Op, ma
 	return sb.String()
 }
 
-// conflictLine is a conflicting value here (mine) and there (theirs, in Asana or GitHub)
-// with their changed characters marked (openspec tui-charm design-3.md 1.1): mine's on
-// diffAddWord, theirs' on diffDelWord; without colors in {+…+} and [-…-], unless either
-// value holds such a mark (then neither is marked). The values are on one line and safe
-// for the terminal (format.ConflictValues); bud bounds the work, and a value too long for
-// it is marked whole. An empty value is shown as none and not marked.
-func (m *Model) conflictLine(mine, theirs string, bud *textdiff.Budget) (string, string) {
-	if mine == "" || theirs == "" || mine == theirs {
-		return m.emptyValue(mine), m.emptyValue(theirs)
-	}
-	var del, ins []textdiff.Span
-	if spans, ok := textdiff.CharsIn(bud, theirs, mine); ok {
-		for _, s := range spans {
-			switch s.Op {
-			case textdiff.Equal:
-				del, ins = append(del, s), append(ins, s)
-			case textdiff.Delete:
-				del = append(del, s)
-			case textdiff.Insert:
-				ins = append(ins, s)
-			}
-		}
-	}
-	marks := !hasDiffMark(mine) && !hasDiffMark(theirs)
-	return m.spansText(mine, ins, textdiff.Insert, marks, true), m.spansText(theirs, del, textdiff.Delete, marks, true)
-}
-
 // seg is a piece of a line of a difference: changed or not.
 type seg struct {
 	text    string
@@ -275,29 +237,20 @@ func (m *Model) diffRows(lines []textdiff.Line, valW int) (out []string, cut boo
 			continue
 		}
 		l := lines[i]
-		mark, base, word := "  ", m.st.dim, lipgloss.NewStyle()
+		// (board 6-1: the lines in red and green, their changed words marked too)
+		mark, base, word := "  ", lipgloss.NewStyle(), lipgloss.NewStyle()
 		open, cl := "", ""
 		switch l.Op {
 		case textdiff.Delete:
 			mark = "- "
-			base = lipgloss.NewStyle().Background(m.st.diffDelLine)
+			base = lipgloss.NewStyle().Foreground(m.st.danger)
 			word = lipgloss.NewStyle().Foreground(m.st.chipText).Background(m.st.diffDelWord)
 			open, cl = delOpen, delClose
 		case textdiff.Insert:
 			mark = "+ "
-			base = lipgloss.NewStyle().Background(m.st.diffAddLine)
+			base = lipgloss.NewStyle().Foreground(m.st.ok)
 			word = lipgloss.NewStyle().Foreground(m.st.chipText).Background(m.st.diffAddWord)
 			open, cl = insOpen, insClose
-		}
-		if m.verbs() { // (board 6-1: the lines in red and green, their changed words marked too)
-			switch l.Op {
-			case textdiff.Delete:
-				base = lipgloss.NewStyle().Foreground(m.st.danger)
-			case textdiff.Insert:
-				base = lipgloss.NewStyle().Foreground(m.st.ok)
-			default:
-				base = lipgloss.NewStyle()
-			}
 		}
 		segs := []seg{{text: l.Text}}
 		if l.Spans != nil {

@@ -58,7 +58,6 @@ func TestAttackCardTagsGeometry(t *testing.T) {
 	for _, noColor := range []bool{false, true} {
 		m.noColor = noColor
 		for name, task := range tagSets() {
-			nonEmpty := len(cardChips(task))
 			for cw := cardMinContent; cw <= 40; cw++ {
 				for rows := 3; rows <= 9; rows++ {
 					box := m.cardBox(task, cw+2, rows, cardToday, false)
@@ -69,21 +68,13 @@ func TestAttackCardTagsGeometry(t *testing.T) {
 					if len(box) > rows && rows >= 3 {
 						t.Fatalf("%s noColor=%v cw=%d rows=%d: %d lines", name, noColor, cw, rows, len(box))
 					}
-					shown, more := 0, 0
 					for _, r := range m.cardRows(task, cw, rows) {
 						if w := ansi.StringWidth(r.text) + ansi.StringWidth(r.due); w > cw {
 							t.Fatalf("%s cw=%d rows=%d: row %q is %d wide", name, cw, rows, r.text, w)
 						}
-						if r.kind == cardRowTags || r.kind == cardRowTags2 {
-							shown += len(r.chips)
-							more += r.more
-							if len(r.chips) == 0 {
-								t.Fatalf("%s cw=%d rows=%d: empty tag row %+v", name, cw, rows, r)
-							}
+						if (r.kind == cardRowTags || r.kind == cardRowTags2) && (len(r.words) == 0 || !strings.HasPrefix(r.text, "#")) {
+							t.Fatalf("%s cw=%d rows=%d: empty tag row %+v", name, cw, rows, r)
 						}
-					}
-					if nonEmpty > 0 && shown > 0 && shown+more != nonEmpty {
-						t.Fatalf("%s noColor=%v cw=%d rows=%d: %d shown + %d more != %d", name, noColor, cw, rows, shown, more, nonEmpty)
 					}
 					for _, l := range box {
 						onlySGR(t, l)
@@ -94,58 +85,14 @@ func TestAttackCardTagsGeometry(t *testing.T) {
 	}
 }
 
-// With 10 or more tags the +n has two digits: it is still counted in the width, and the
-// number is the number really left out.
-func TestAttackCardMoreDigits(t *testing.T) {
+// A tag with an empty name is left out: no # alone between the others.
+func TestAttackEmptyTagNames(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
-	for _, noColor := range []bool{false, true} {
-		m.noColor = noColor
-		for n := 8; n <= 130; n++ {
-			var tags []string
-			for i := 0; i < n; i++ {
-				tags = append(tags, "t")
-			}
-			task := &readmodel.TaskSummary{Name: "x", Tags: tags}
-			for cw := cardMinContent; cw <= 24; cw++ {
-				var shown, more int
-				for _, r := range m.cardRows(task, cw, 20) {
-					if r.kind == cardRowTags || r.kind == cardRowTags2 {
-						shown += len(r.chips)
-						if r.more > 0 {
-							more = r.more
-							if !strings.HasSuffix(r.text, fmt.Sprintf(" +%d", r.more)) {
-								t.Fatalf("n=%d cw=%d: %q", n, cw, r.text)
-							}
-						}
-						if ansi.StringWidth(r.text) > cw {
-							t.Fatalf("n=%d cw=%d noColor=%v: %q is wider", n, cw, noColor, r.text)
-						}
-					}
-				}
-				if shown > 0 && shown+more != n {
-					t.Fatalf("n=%d cw=%d noColor=%v: %d + %d", n, cw, noColor, shown, more)
-				}
-			}
-		}
-	}
-}
-
-// An empty name between the tags does not shift the colors: a color is the color of its
-// own tag, not of the one next to it.
-func TestAttackTagColorsKeepIndexOverEmptyNames(t *testing.T) {
-	t.Parallel()
-	_, m := cardModel(t)
-	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"", "aa", "", "bb"}, TagColors: []string{"red", "blue", "green", "yellow"}}
-	got := strings.Join(m.cardBox(task, 40, 20, cardToday, false), "\n")
-	blue, _ := optionHex("blue")
-	for _, want := range []string{chipStyle(blue, "#1a1a1a").Render(" aa "), chipStyle("#eec300", "#1a1a1a").Render(" bb ")} {
-		if !strings.Contains(got, want) {
-			t.Errorf("chip %q missing in %q", want, got)
-		}
-	}
-	if strings.Contains(got, chipStyle("#e8384f", "#1a1a1a").Render(" aa ")) {
-		t.Error("aa has the color of the empty tag before it")
+	task := &readmodel.TaskSummary{Name: "x", Tags: []string{"", "aa", "\n", "bb"}, TagColors: []string{"red", "blue", "green", "yellow"}}
+	got := strings.Join(boxText(m.cardBox(task, 40, 20, cardToday, false)), "\n")
+	if !strings.Contains(got, "│#aa #bb ") || strings.Count(got, "#") != 2 {
+		t.Errorf("tags:\n%s", got)
 	}
 }
 
@@ -174,6 +121,46 @@ func TestAttackWideTagNames(t *testing.T) {
 }
 
 func (k cardRowKind) String() string { return fmt.Sprintf("kind%d", int(k)) }
+
+// With 10 or more tags the +n of the list's chips has two digits: it is still counted in the
+// width, and the number is the number really left out.
+func TestAttackCardMoreDigits(t *testing.T) {
+	t.Parallel()
+	_, m := cardModel(t)
+	for _, noColor := range []bool{false, true} {
+		m.noColor = noColor
+		for n := 8; n <= 130; n++ {
+			var tags []string
+			for i := 0; i < n; i++ {
+				tags = append(tags, "t")
+			}
+			task := &readmodel.TaskSummary{Name: "x", Tags: tags}
+			for cw := cardMinContent; cw <= 24; cw++ {
+				for lines := 1; lines <= 2; lines++ {
+					var shown, more int
+					for _, r := range m.cardTags(task, cw, lines) {
+						shown += len(r.chips)
+						if r.more > 0 {
+							more = r.more
+							if !strings.HasSuffix(r.text, fmt.Sprintf(" +%d", r.more)) {
+								t.Fatalf("n=%d cw=%d: %q", n, cw, r.text)
+							}
+						}
+						if ansi.StringWidth(r.text) > cw {
+							t.Fatalf("n=%d cw=%d noColor=%v: %q is wider", n, cw, noColor, r.text)
+						}
+						if w := ansi.StringWidth(m.renderChips(r, cw, false)); w != cw {
+							t.Fatalf("n=%d cw=%d noColor=%v: drawn %d wide", n, cw, noColor, w)
+						}
+					}
+					if shown == 0 || shown+more != n {
+						t.Fatalf("n=%d cw=%d noColor=%v: %d + %d", n, cw, noColor, shown, more)
+					}
+				}
+			}
+		}
+	}
+}
 
 // Without colors a chip is #name (one wider than the name), so "#abc #def" (9) shares a
 // line in 9 columns, where colored chips (" abc " and " def ", 11) do not.
@@ -244,7 +231,7 @@ func TestAttackNameSpansOnlyOnMarks(t *testing.T) {
 							got := r.text[sp.start:sp.end]
 							switch sp.role {
 							case spanMilestone:
-								if got != markMilestone || sp.start != len("☐ ") || r.kind != cardRowName {
+								if got != markMilestone || sp.start != 0 || r.kind != cardRowName {
 									t.Fatalf("lang=%v task %d cw=%d rows=%d: milestone span %q at %d in %q", lang, ti, cw, rows, got, sp.start, r.text)
 								}
 							case spanLocal:
@@ -296,7 +283,7 @@ func TestAttackApprovalNameLooksLikeMark(t *testing.T) {
 	}
 	ms := &readmodel.TaskSummary{Name: "◆", ResourceSubtype: "milestone"}
 	name, spans = m.cardName(ms)
-	if len(spans) != 1 || spans[0].start != len("☐ ") || name[spans[0].start:spans[0].end] != "◆" {
+	if len(spans) != 1 || spans[0].start != 0 || name[spans[0].start:spans[0].end] != "◆" {
 		t.Errorf("milestone %q spans %+v", name, spans)
 	}
 }
@@ -325,20 +312,22 @@ func TestAttackEscapesFromAsana(t *testing.T) {
 	}
 }
 
-// A color name that is not in the table makes a gray chip; the name itself never reaches
-// the screen, not even as part of an SGR.
+// A choice whose color name is not in the table is muted; the color's name (and a tag's)
+// never reaches the screen, not even as part of an SGR.
 func TestAttackUnknownColorNameNotShown(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
 	for _, c := range []string{"plaid", "#ff0000", "rgb(1,2,3)", "red;1", "\x1b[41m", "RED ", "../../x", "38;2;1;2;3"} {
-		task := &readmodel.TaskSummary{Name: "n", Tags: []string{"tag"}, TagColors: []string{c}}
+		field := important("x", "value")
+		field.Color = c
+		task := &readmodel.TaskSummary{Name: "n", Tags: []string{"tag"}, TagColors: []string{c}, CustomFields: []readmodel.CustomFieldView{field}}
 		box := strings.Join(m.cardBox(task, 30, 20, cardToday, false), "\n")
 		trimmed := strings.TrimSpace(c)
 		if _, known := optionHex(c); known {
 			continue
 		}
-		if !strings.Contains(box, m.st.chipGray.Render(" tag ")) {
-			t.Errorf("color %q: not a gray chip: %q", c, box)
+		if !strings.Contains(box, m.st.who.Render("#tag")) || !strings.Contains(box, m.st.dim.Render("value")) {
+			t.Errorf("color %q: the tag and the choice not in their own colors: %q", c, box)
 		}
 		if trimmed != "" && strings.Contains(strings.ReplaceAll(box, "\x1b", ""), trimmed) {
 			t.Errorf("color %q shown in %q", c, box)

@@ -34,13 +34,11 @@ func monthStart(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
 }
 
-// calendarRange returns the first and last day shown (whole weeks, Sunday first).
+// calendarRange returns the first and last day shown (whole weeks, Monday first).
 func calendarRange(month time.Time) (time.Time, time.Time) {
 	first := monthStart(month)
-	start := first.AddDate(0, 0, -int(first.Weekday()))
 	last := first.AddDate(0, 1, -1)
-	end := last.AddDate(0, 0, 6-int(last.Weekday()))
-	return start, end
+	return first.AddDate(0, 0, -(int(first.Weekday())+6)%7), last.AddDate(0, 0, (7-int(last.Weekday()))%7)
 }
 
 func (m *Model) loadCalendar() tea.Cmd {
@@ -51,7 +49,7 @@ func (m *Model) loadCalendar() tea.Cmd {
 		m.cal.day = m.deps.Now()
 	}
 	month := monthStart(m.cal.day)
-	start, end := m.calendarRange(month)
+	start, end := calendarRange(month)
 	f := readmodel.TaskFilter{DueAfter: start.Format(time.DateOnly), DueBefore: end.Format(time.DateOnly)}
 	m.narrowing().apply(&f) // (outside a project: my tasks, set below)
 	switch m.list.filter {
@@ -205,13 +203,11 @@ func (m *Model) renderCalendar(w, h int) string {
 	if m.cal.day.IsZero() {
 		m.cal.day = m.deps.Now()
 	}
-	if m.verbs() { // (calendargrid.go)
-		if s, ok := m.renderCalendarGrid(w, h); ok {
-			return s
-		}
+	if s, ok := m.renderCalendarGrid(w, h); ok { // (calendargrid.go)
+		return s
 	}
 	month := monthStart(m.cal.day)
-	start, end := m.calendarRange(month)
+	start, end := calendarRange(month)
 	weeks := int(end.Sub(start).Hours()/24+1) / 7
 	inner := w - 4
 	l := m.lang
@@ -225,9 +221,6 @@ func (m *Model) renderCalendar(w, h int) string {
 	sc := m.currentScope()
 
 	var lines []string
-	if !m.verbs() { // (its keys are in the footer)
-		lines = append(lines, m.st.dim.Render(tCalHint.In(l)))
-	}
 	var head []string
 	for i := range 7 {
 		day := (start.Weekday() + time.Weekday(i)) % 7

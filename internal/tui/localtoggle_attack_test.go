@@ -54,7 +54,7 @@ func TestLocalToggleAttackLocalThenScopeMovesNeverQueues(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("ローカルのつもり")
 	for _, k := range []scopeKind{scopeMyTasks, scopeInbox, scopeRecent} {
 		i := h.scopeIndexWhere(func(s scope) bool { return s.kind == k })
@@ -93,7 +93,7 @@ func TestLocalToggleAttackLocalProjectThenAsanaScope(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
-	ai.project("メモ帳")
+	ai.task(desk.NewTask{ProjectGID: ai.project("メモ帳"), Name: "下書き"})
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("メモ帳")
 	h.key("a")
@@ -128,7 +128,7 @@ func TestLocalToggleAttackLocalChosenThenNoSwitchScope(t *testing.T) {
 	ai.project("メモ帳")
 	h := deskHarness(t, st, 160, 40)
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("ローカルのつもり")
 	i := h.scopeIndexWhere(func(s scope) bool { return s.kind == scopeProject && s.local })
 	if i < 0 {
@@ -147,7 +147,7 @@ func TestLocalToggleAttackDeskGoneAfterTab(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("ローカルのつもり")
 	h.m.desk.on = false
 	h.key("enter")
@@ -164,7 +164,7 @@ func TestLocalToggleAttackModeChangesAfterTab(t *testing.T) {
 	for _, name := range []string{"calendar", "search"} {
 		h, _, _, _ := placedHarness(t)
 		h.key("a")
-		h.key("tab")
+		h.addLocal()
 		h.typeText("ローカル " + name)
 		if name == "calendar" {
 			h.m.mode = viewCalendar
@@ -195,7 +195,7 @@ func TestLocalToggleAttackEscResetsChoice(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.key("esc")
 	h.key("a")
 	if h.m.prompt.local {
@@ -244,7 +244,7 @@ func TestLocalToggleAttackHostileDefaultName(t *testing.T) {
 					h.key("a")
 					for _, tab := range []bool{false, true} {
 						if tab {
-							h.key("tab")
+							h.addLocal()
 						}
 						raw := h.screen()
 						if strings.ContainsAny(raw, "\x00\x07\u009b\u0085  \x7f") {

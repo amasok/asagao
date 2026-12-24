@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	stdsync "sync"
 	"testing"
 	"time"
@@ -297,15 +296,9 @@ func TestTUISpaceReloadsPlanFromOtherProcessAttack(t *testing.T) {
 	h.run(m.Init())
 	h.key("h", "j", "j", "j", "j", "j", "l") // open p1 on t1
 
-	menuText := func() string {
-		s := strings.Join(menuScreens(t, h), "\n")
-		h.key("esc")
-		return s
-	}
-
 	// Initially no 402 -> sections and tags are offered.
-	if s := menuText(); !strings.Contains(s, "セクションを追加") || !strings.Contains(s, "タグの名前・色") {
-		t.Fatalf("initial menu missing items:\n%s", s)
+	if !h.offers("new_section") || !h.offers("manage_tags") {
+		t.Fatal("not offered at first")
 	}
 
 	// Other process writes 402 marks into sync_state.
@@ -313,8 +306,8 @@ func TestTUISpaceReloadsPlanFromOtherProcessAttack(t *testing.T) {
 	must(st2.RecordPlanRefusal(ctx, plan.Tags, "w1", now))
 
 	// Pressing space reloads plan from DB -> items disappear.
-	if s := menuText(); strings.Contains(s, "セクションを追加") || strings.Contains(s, "タグの名前・色") {
-		t.Fatalf("after other process wrote 402, space menu still offered them:\n%s", s)
+	if h.offers("new_section") || h.offers("manage_tags") {
+		t.Fatal("after other process wrote 402, the space window still offered them")
 	}
 	if h.m.planOK(plan.Sections) || h.m.planOK(plan.Tags) {
 		t.Fatal("planOK still true after other process wrote 402 and space was pressed")
@@ -326,8 +319,8 @@ func TestTUISpaceReloadsPlanFromOtherProcessAttack(t *testing.T) {
 	must(st2.ClearPlanRefusal(ctx, plan.Tags, "w1"))
 
 	// Pressing space reloads plan from DB -> items reappear!
-	if s := menuText(); !strings.Contains(s, "セクションを追加") || !strings.Contains(s, "タグの名前・色") {
-		t.Fatalf("after other process cleared 402, space menu still hid them:\n%s", s)
+	if !h.offers("new_section") || !h.offers("manage_tags") {
+		t.Fatal("after other process cleared 402, the space window still hid them")
 	}
 	if !h.m.planOK(plan.Sections) || !h.m.planOK(plan.Tags) {
 		t.Fatal("planOK still false after other process cleared 402 and space was pressed")

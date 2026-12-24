@@ -1,17 +1,12 @@
 package tui
 
 import (
-	"context"
-	"fmt"
-	"strings"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Who does a local-only task, and what waits on it (Issue #296, openspec/changes/
@@ -23,10 +18,9 @@ var (
 	tDeskAssigneeAgent = i18n.New("@AI", "@AI")
 	tDeskAgentsWait    = i18n.New("⧗AI %d", "⧗AI %d")
 
-	tWaitingAgentsScope = i18n.New("AI が待っている", "Agents waiting")
-	tWaitingAgentsNone  = i18n.New("AI が待っているタスクはありません", "No agent waits on your tasks")
-	tWaitingAgentsSep   = i18n.New("、", ", ")
-	tWaitingAgentsMore  = i18n.New("ほか %d", "+%d more")
+	tWaitingAgentsNone = i18n.New("AI が待っているタスクはありません", "No agent waits on your tasks")
+	tWaitingAgentsSep  = i18n.New("、", ", ")
+	tWaitingAgentsMore = i18n.New("ほか %d", "+%d more")
 
 	tLocalAssigneeTitle       = i18n.New("担当 (ローカル。Asana には送りません)", "Assignee (local; not sent to Asana)")
 	tLocalAssigneeBulkTitle   = i18n.NewN("%d 件の担当 (ローカル。Asana には送りません)", "Assignee of %d task (local; not sent to Asana)", "Assignee of %d tasks (local; not sent to Asana)")
@@ -37,56 +31,16 @@ var (
 	tLocalAssigneeSkippedHint = i18n.New(" (ローカルだけに印を付けて @ で変えられます)", " (mark only the local ones and press @ to change theirs)")
 )
 
-// markWaitingAgents begins the line under a task of ⌂ AI が待っている.
-const markWaitingAgents = "⧗"
-
 // deskAssigneeMinWidth: a list narrower than this (inside) keeps ⧗AI N only on a local-only
 // task's right; from it to deskWhoMinWidth, ⧗AI N and the assignee (design-tui.md 7.1).
 const deskAssigneeMinWidth = 24
 
-// waitingAgentsShown is how many of the agents' tasks waiting on a task ⌂ AI が待っている
-// names under it (design-tui.md 7.2).
+// waitingAgentsShown is how many of the agents' tasks waiting on a task the tab AI が待って
+// いる of what waits names (waiting.go, design-tui.md 7.2).
 const waitingAgentsShown = 2
 
-// waitingAgentRows are the rows of ⌂ AI が待っている: the user's incomplete local-only tasks
-// agents' tasks wait on, the most waited on first, each with the names of at most two of
-// those under it; a note when there is none (in l).
-func waitingAgentRows(ctx context.Context, l i18n.Lang, st *app.UseCases) ([]row, error) {
-	tasks, names, err := st.Query().WaitingAgentsList(ctx, waitingAgentsShown)
-	if err != nil {
-		return nil, err
-	}
-	if len(tasks) == 0 {
-		return []row{{header: tWaitingAgentsNone.In(l), note: true}}, nil
-	}
-	var rows []row
-	for i := range tasks {
-		t := &tasks[i]
-		rows = append(rows, row{task: t})
-		var ns []string
-		for _, n := range names[t.GID] {
-			ns = append(ns, desk.DepName(termsafe.String(n)))
-		}
-		if len(ns) == 0 {
-			continue
-		}
-		under := markWaitingAgents + " " + strings.Join(ns, tWaitingAgentsSep.In(l))
-		if more := t.WaitingAgents - len(ns); more > 0 {
-			under += " " + tWaitingAgentsMore.F(l, more)
-		}
-		rows = append(rows, row{under: under, note: true})
-	}
-	return rows, nil
-}
-
-// waitingAgentsListTitle is the title of ⌂ AI が待っている with its n tasks ("" in another
-// list).
-func (m *Model) waitingAgentsListTitle(n int) string {
-	if m.currentScope().kind != scopeDeskWaitingAgents {
-		return ""
-	}
-	return fmt.Sprintf("%s %s (%d)", markLocal, tWaitingAgentsScope.In(m.lang), n)
-}
+// markWaitingAgents begins the names of the agents' tasks that wait on a task.
+const markWaitingAgents = "⧗"
 
 // allDesk reports whether every one of tasks is a local-only task (and there is one).
 func allDesk(tasks []readmodel.TaskSummary) bool {
@@ -145,7 +99,7 @@ func (m *Model) handleLocalAssigneePicker(p *picker, item pickerItem) (tea.Cmd, 
 		}
 	}
 	return m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, item.label),
-		done: counted(tBulkDidAssign, l, item.label), already: counted(tBulkAlreadyAssigned, l, item.label), apply: updateAll(u),
+		done: counted(tBulkDidAssign, l, item.label), apply: updateAll(u),
 		title: tAskAssign.F(l, item.label), now: m.assigneeShown, then: item.label},
 		p.bulk, tBulkAllAssigned.F(l, item.label)), true
 }

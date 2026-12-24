@@ -53,9 +53,6 @@ func TestAttackLocalCommentNeverToAsana(t *testing.T) {
 		if len(h.ops()) != 0 {
 			t.Errorf("%s: queued %+v", keymap, h.ops())
 		}
-		if keymap == settings.KeymapClassic {
-			continue
-		}
 		edit = func(s string) string { return s + "\nエディタで足した\n" }
 		h.key("c", "tab")
 		h.typeText("内緒")
@@ -175,35 +172,6 @@ func TestAttackTinyTerminals(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-// classic: a comment window keeps esc (closes at once) and ctrl+e (end of the line, not the
-// editor), and the add window closes on enter.
-func TestAttackClassicWindowKeys(t *testing.T) {
-	t.Parallel()
-	ran := false
-	h := verbsHarness(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{RunEditor: func(string, func(error) tea.Msg) tea.Cmd {
-		ran = true
-		return nil
-	}})
-	h.key("c")
-	h.typeText("あい")
-	h.key("left")
-	h.send(ctrl('e'))
-	h.typeText("う")
-	if ran || h.m.prompt.area.Value() != "あいう" {
-		t.Errorf("ctrl+e: editor %v, %q", ran, h.m.prompt.area.Value())
-	}
-	h.key("esc")
-	if h.m.writing() {
-		t.Error("esc did not close at once")
-	}
-	h.key("a")
-	h.typeText("一件")
-	h.key("enter")
-	if h.m.writing() || len(h.ops()) != 1 {
-		t.Errorf("enter: writing %v, %d ops", h.m.writing(), len(h.ops()))
 	}
 }
 

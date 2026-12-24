@@ -14,8 +14,8 @@ import (
 
 func copyMenuOpen(h *harness) bool { return h.m.picker != nil && h.m.picker.kind == pickCopy }
 
-// y over every screen that owns the keys first (design.md 3.2) never opens the copy menu.
-func TestCopyAttackYOverOtherScreens(t *testing.T) {
+// o u over every screen that owns the keys first (design.md 3.2) copies nothing.
+func TestCopyAttackOOverOtherScreens(t *testing.T) {
 	t.Parallel()
 	overlays := map[string]overlayKind{
 		"help": overlayHelp, "outbox": overlayWaiting, "statuses": overlayStatuses, "overview": overlayOverview,
@@ -31,13 +31,13 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 			func() {
 				defer func() {
 					if r := recover(); r != nil {
-						t.Errorf("panic on y over %s: %v", name, r)
+						t.Errorf("panic on o u over %s: %v", name, r)
 					}
 				}()
-				h.key("y")
+				h.key("o", "u")
 			}()
 			if copyMenuOpen(h) || len(fc.texts()) != 0 {
-				t.Fatalf("y over %s opened the copy menu / copied", name)
+				t.Fatalf("o u over %s opened the copy menu / copied", name)
 			}
 		})
 	}
@@ -52,6 +52,10 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 		h.key("y")
 		if copyMenuOpen(h) || len(fc.texts()) != 0 {
 			t.Fatal("y on the ⌂ tab opened the copy menu / copied")
+		}
+		h.key("o", "g") // (the task's own)
+		if got := fc.texts(); len(got) != 1 || got[0] != copyTaskGID {
+			t.Fatalf("o g on the ⌂ tab copied %q", got)
 		}
 	})
 	t.Run("bulkAsk", func(t *testing.T) {
@@ -72,44 +76,45 @@ func TestCopyAttackYOverOtherScreens(t *testing.T) {
 		t.Parallel()
 		fc := &fakeCopy{name: "pbcopy"}
 		h := copyHarness(t, Deps{CopyText: fc.copy})
-		h.key("f")
+		h.key("s", "a")
 		if h.m.picker == nil {
-			t.Fatal("f opened no picker")
+			t.Fatal("s a opened no picker")
 		}
-		h.key("y")
-		if copyMenuOpen(h) {
-			t.Fatal("y inside another picker opened the copy menu")
+		h.key("o", "u")
+		if copyMenuOpen(h) || len(fc.texts()) != 0 {
+			t.Fatal("o u inside another picker opened the copy menu / copied")
 		}
 	})
 	t.Run("searchTyping", func(t *testing.T) {
 		t.Parallel()
 		h := copyHarness(t, Deps{})
-		h.key("/", "y")
-		if copyMenuOpen(h) || h.m.search.input.Value() != "y" {
-			t.Fatalf("y while typing a search: picker %v value %q", h.m.picker, h.m.search.input.Value())
+		h.key("/", "o")
+		if h.m.act != nil || h.m.search.input.Value() != "o" {
+			t.Fatalf("o while typing a search: picker %v value %q", h.m.picker, h.m.search.input.Value())
 		}
 	})
 	t.Run("promptTyping", func(t *testing.T) {
 		t.Parallel()
 		h := copyHarness(t, Deps{})
-		h.key("a", "y")
-		if copyMenuOpen(h) {
-			t.Fatal("y while typing a new task name opened the copy menu")
+		h.key("a", "o")
+		if h.m.act != nil || h.m.prompt.input.Value() != "o" {
+			t.Fatalf("o while typing a new task name: %q", h.m.prompt.input.Value())
 		}
 	})
 }
 
-// The menu inside the menu: y on the copy menu while a copy menu is open copies (does not nest).
-func TestCopyAttackSpaceMenuColon(t *testing.T) {
+// The window of space takes the keys: o there opens nothing over it.
+func TestCopyAttackSpaceWindowTakesO(t *testing.T) {
 	t.Parallel()
-	h := copyHarness(t, Deps{})
+	fc := &fakeCopy{name: "pbcopy"}
+	h := copyHarness(t, Deps{CopyText: fc.copy})
 	h.key(" ")
 	if !h.m.showing(overlayMenu) {
 		t.Fatal("space menu not open")
 	}
-	h.key("y") // y is not a menu key
-	if copyMenuOpen(h) {
-		t.Fatal("y in the space menu opened the copy menu")
+	h.key("o", "u") // o is not a key of it
+	if copyMenuOpen(h) || h.m.act != nil || len(fc.texts()) != 0 {
+		t.Fatal("o in the space window opened the window of o / copied")
 	}
 }
 
@@ -121,16 +126,15 @@ func TestCopyAttackDetailAndZoom(t *testing.T) {
 	if !h.m.inDetail() {
 		t.Skip("detail not focusable in the fixture")
 	}
-	h.key("y", "u")
+	h.key("o", "u")
 	if got := fc.texts(); len(got) != 1 || got[0] != copyTaskURL {
 		t.Fatalf("detail pane: %q", got)
 	}
-	h.key("esc")
-	h.key("z")
+	h.key("v", "f")
 	if !h.m.zoom {
 		t.Fatal("zoom did not open")
 	}
-	h.key("y", "m")
+	h.key("o", "l")
 	if got := fc.texts(); len(got) != 2 || !strings.HasSuffix(got[1], "("+copyTaskURL+")") {
 		t.Fatalf("zoom: %q", got)
 	}
@@ -141,13 +145,16 @@ func TestCopyAttackCalendarDayDoesNotOffer(t *testing.T) {
 	fc := &fakeCopy{name: "pbcopy"}
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	h.key("h", "g", "l")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.calendarActive() {
 		t.Fatalf("calendar not active")
 	}
-	h.key("y")
+	h.key("o", "u")
 	if copyMenuOpen(h) || len(fc.texts()) != 0 {
-		t.Fatal("y on a calendar day opened the copy menu")
+		t.Fatal("o u on a calendar day copied")
+	}
+	if h.m.act != nil {
+		h.key("esc")
 	}
 	if offered(h.m, "copy_link") {
 		t.Error("copy_link is offered on a calendar day")
@@ -155,14 +162,14 @@ func TestCopyAttackCalendarDayDoesNotOffer(t *testing.T) {
 	// the day's list (picker) then the task's detail: offered
 	h.key("enter")
 	if h.m.picker != nil && h.m.picker.kind == pickDayTask {
-		h.key("y")
-		if copyMenuOpen(h) {
-			t.Fatal("y inside the day-task picker opened the copy menu")
+		h.key("o", "u")
+		if len(fc.texts()) != 0 {
+			t.Fatal("o u inside the day-task picker copied")
 		}
 		h.key("enter")
-		h.key("y")
-		if !copyMenuOpen(h) {
-			t.Error("y in the detail opened from the calendar did not open the menu")
+		h.key("o", "g")
+		if len(fc.texts()) != 1 {
+			t.Error("o g in the detail opened from the calendar did not copy")
 		}
 	}
 }
@@ -173,15 +180,11 @@ func TestCopyAttackBoard(t *testing.T) {
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
 	h.m.deps.CopyText = fc.copy
-	h.key("v") // the board is the first view of a project
+	h.key("v", "v") // the board is the first view of a project
 	if !h.m.boardActive() {
 		t.Skipf("board is not the next view (mode %v)", h.m.mode)
 	}
-	h.key("y")
-	if !copyMenuOpen(h) {
-		t.Fatalf("y on a board card did not open the menu: %s", h.screen())
-	}
-	h.key("g")
+	h.key("o", "g")
 	if got := fc.texts(); len(got) != 1 || got[0] == "" {
 		t.Fatalf("copied %q", got)
 	}
@@ -196,7 +199,7 @@ func TestCopyAttackInboxAndRecent(t *testing.T) {
 		}
 		h.m.scopeCursor = i
 		h.m.focus = paneList
-		h.key("y") // must not panic whatever the list holds
+		h.key("o", "g") // must not panic whatever the list holds
 		h.key("esc")
 	}
 }
@@ -207,7 +210,8 @@ func TestCopyAttackMarkedTasksCopyOnlyTheCursor(t *testing.T) {
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	h.markRows("t2", "t3")
 	h.m.selectInList(copyTaskGID)
-	h.key("y", "g")
+	h.copyMenu()
+	h.key("g")
 	if got := fc.texts(); len(got) != 1 || got[0] != copyTaskGID {
 		t.Fatalf("with marks: copied %q", got)
 	}
@@ -219,11 +223,7 @@ func TestCopyAttackLocalTaskBeingSent(t *testing.T) {
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
 	tk.GID, tk.Place, tk.PermalinkURL, tk.SendingTo = "desk:3f9a0c1e7b2d4a68", localgid.PlaceDesk, "", "p1"
-	h.key("y")
-	if !copyMenuOpen(h) {
-		t.Fatalf("y on a local task being sent was refused: %q", h.m.status)
-	}
-	h.key("g")
+	h.key("o", "g")
 	if got := fc.texts(); len(got) != 1 || got[0] != "desk:3f9a0c1e7b2d4a68" {
 		t.Fatalf("copied %q", got)
 	}
@@ -236,7 +236,7 @@ func TestCopyAttackGitHubItems(t *testing.T) {
 	tk := h.m.selectedTask()
 	tk.GID, tk.Place, tk.PermalinkURL = "gh:PVTI_abc", localgid.PlaceGitHub, "https://github.com/o/r/issues/3"
 	tk.GitHub = &readmodel.GitHubItem{Type: "issue"}
-	h.key("y")
+	h.copyMenu()
 	if !copyMenuOpen(h) || h.m.picker.items[0].disabled {
 		t.Fatalf("issue item: %+v", h.m.picker)
 	}
@@ -246,7 +246,7 @@ func TestCopyAttackGitHubItems(t *testing.T) {
 	}
 	// an Asana URL on a GitHub item is refused
 	tk.PermalinkURL = copyTaskURL
-	h.key("y")
+	h.copyMenu()
 	if !h.m.picker.items[0].disabled {
 		t.Fatal("Asana URL accepted for a GitHub item")
 	}
@@ -255,7 +255,7 @@ func TestCopyAttackGitHubItems(t *testing.T) {
 	tk.GitHub = &readmodel.GitHubItem{Type: "draft"}
 	// (a draft's PermalinkURL is its Project's, which passes copyURLOK: app.itemURL)
 	tk.PermalinkURL = "https://github.com/orgs/o/projects/1"
-	h.key("y")
+	h.copyMenu()
 	if !copyMenuOpen(h) || !h.m.picker.items[0].disabled || !h.m.picker.items[1].disabled || h.m.picker.items[2].disabled {
 		t.Fatalf("draft item: %+v", h.m.picker)
 	}
@@ -412,7 +412,8 @@ func TestCopyAttackStatusHeadIsOneLine(t *testing.T) {
 	h := copyHarness(t, Deps{CopyText: fc.copy})
 	tk := h.m.selectedTask()
 	tk.Name = "x\x1b]52;c;QUJD\x07\ny\u202ez"
-	h.key("y", "m")
+	h.copyMenu()
+	h.key("m")
 	if strings.ContainsAny(h.m.status, "\x1b\x07\n\u202e") {
 		t.Fatalf("status has control characters: %q", h.m.status)
 	}
@@ -421,7 +422,7 @@ func TestCopyAttackStatusHeadIsOneLine(t *testing.T) {
 	}
 	// the menu's rows too
 	tk.Name = "n\x1b[2J\u202e"
-	h.key("y")
+	h.copyMenu()
 	for _, it := range h.m.picker.items {
 		if strings.ContainsAny(it.hint+it.label+h.m.picker.title, "\x1b\u202e") {
 			t.Fatalf("control in the menu: %q %q %q", it.hint, it.label, h.m.picker.title)

@@ -12,7 +12,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -35,10 +34,6 @@ type bulkPlan struct {
 	// ("3 件を完了にしました"). Both take the count, so that the question is said again
 	// when some tasks leave the list.
 	question, done func(n int) string
-	// already says that n tasks left out have the value already ("1 件はすでに完了"); nil
-	// when not said. skipped is that count.
-	already func(n int) string
-	skipped int
 	// deskSkipped is how many local-only tasks marked were left out (an Asana-only change).
 	deskSkipped int
 	// deskHint says how the local-only tasks left out can be changed ("" for nothing).
@@ -113,8 +108,8 @@ func (m *Model) markedTasks() []readmodel.TaskSummary {
 			continue
 		}
 		// a subtask opened under its parent may be listed by itself too: one task, and the
-		// reference when one of the rows is (verbs)
-		if i, ok := at[r.task.GID]; ok && m.verbs() {
+		// reference when one of the rows is
+		if i, ok := at[r.task.GID]; ok {
 			if r.task.Linked || r.task.Missing {
 				out[i] = *r.task
 			}
@@ -431,20 +426,16 @@ func (m *Model) ask(plan *bulkPlan, all []readmodel.TaskSummary, unchanged strin
 		return nil
 	}
 	plan.all = slices.Clone(all)
-	plan.skipped = len(all) - len(plan.tasks)
 	plan.deskSkipped, m.bulkDeskSkipped = m.bulkDeskSkipped, 0
 	m.bulkAsk = plan
 	return nil
 }
 
 func (m *Model) handleBulkKey(key string) (tea.Model, tea.Cmd) {
-	if key == "enter" && m.verbs() {
-		key = "y"
-	}
 	switch key {
-	case "y", "Y":
+	case "y", "Y", "enter":
 		plan := m.bulkAsk
-		m.bulkAsk, m.act = nil, nil // (classic: the marks stay, for the next change; esc unmarks)
+		m.bulkAsk, m.act = nil, nil
 		if t := m.selectedTask(); t != nil {
 			m.list.selectAfter = t.GID // the cursor stays on its task, wherever it moves to
 		}
@@ -461,46 +452,6 @@ func (m *Model) handleBulkKey(key string) (tea.Model, tea.Cmd) {
 		m.status = tCancelled.In(m.lang)
 	}
 	return m, nil // other keys: keep asking
-}
-
-// bulkFooter is the confirmation line while one is waiting.
-func (m *Model) bulkFooter() (string, bool) {
-	if m.bulkAsk == nil {
-		return "", false
-	}
-	p, l := m.bulkAsk, m.lang
-	s := p.question(len(p.tasks))
-	if p.skipped > 0 && p.already != nil {
-		s += tBulkNote.F(l, p.already(p.skipped))
-	}
-	if p.deskSkipped > 0 {
-		s += tBulkNote.F(l, tBulkDeskSkipped.N(l, p.deskSkipped, p.deskSkipped)+p.deskHint)
-	}
-	if p.note != "" {
-		s += tBulkNote.F(l, p.note)
-	}
-	if p.local {
-		return s + " (y/n)", true
-	}
-	return s + mixedNote(l, p.tasks) + " (y/n)", true
-}
-
-// mixedNote says, of a change to Asana's and local-only tasks together (Issue #151), how
-// many of each: what is sent and what is not.
-func mixedNote(l i18n.Lang, tasks []readmodel.TaskSummary) string {
-	local, asana := 0, 0
-	for _, t := range tasks {
-		switch {
-		case t.Place.IsDesk():
-			local++
-		case t.Place == localgid.PlaceAsana:
-			asana++
-		}
-	}
-	if local == 0 || asana == 0 || local+asana != len(tasks) {
-		return ""
-	}
-	return tBulkMixed.F(l, asana, local)
 }
 
 // runBulk writes the change to each task of plan, one by one; a task that fails does not
@@ -623,9 +574,9 @@ func (m *Model) bulkComplete(tasks []readmodel.TaskSummary) tea.Cmd {
 func (m *Model) completePlan(done bool) *bulkPlan {
 	l := m.lang
 	if done {
-		return &bulkPlan{question: counted(tBulkAskComplete, l), done: counted(tBulkDidComplete, l), already: counted(tBulkAlreadyComplete, l)}
+		return &bulkPlan{question: counted(tBulkAskComplete, l), done: counted(tBulkDidComplete, l)}
 	}
-	return &bulkPlan{question: counted(tBulkAskReopen, l), done: counted(tBulkDidReopen, l), already: counted(tBulkAlreadyOpen, l)}
+	return &bulkPlan{question: counted(tBulkAskReopen, l), done: counted(tBulkDidReopen, l)}
 }
 
 // updateAll applies u to each task with the task use case (as updateTask does).
@@ -723,7 +674,7 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 			}
 			d := m.deps.App.Desk(m.deps.Now)
 			plan := &bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name), local: true,
-				done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
+				done:  counted(tBulkDidMove, l, name),
 				title: tAskMove.F(l, one(name)), now: now, then: name,
 				apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 					mv := moveInLocalProject(d, m.sections(now))
@@ -737,7 +688,7 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 			return m.ask(plan, all, unchanged)
 		}
 		return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
-			done: counted(tBulkDidMove, l, name), already: counted(tBulkAlreadyIn, l, name),
+			done:  counted(tBulkDidMove, l, name),
 			title: tAskMove.F(l, one(name)), now: now, then: name,
 			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
 				sections := m.sections(now)
@@ -759,7 +710,7 @@ func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 		}
 		user := item.value
 		cmd := m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, label),
-			done: counted(tBulkDidAssign, l, label), already: counted(tBulkAlreadyAssigned, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user}),
+			done: counted(tBulkDidAssign, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user}),
 			title: tAskAssign.F(l, one(label)), now: m.assigneeShown, then: label},
 			p.bulk, tBulkAllAssigned.F(l, label))
 		if m.bulkAsk != nil && m.bulkAsk.deskSkipped > 0 { // (how to change theirs: Issue #296)
@@ -803,13 +754,13 @@ func (m *Model) askDue(tasks []readmodel.TaskSummary, due string) tea.Cmd {
 	}
 	l, date := m.lang, longDue(m.lang, due, "")
 	plan := &bulkPlan{tasks: change, question: counted(tBulkAskDue, l, date), done: counted(tBulkDidDue, l, date),
-		already: counted(tBulkAlreadyDue, l, date), apply: updateAll(app.TaskUpdate{Due: &due}),
+		apply: updateAll(app.TaskUpdate{Due: &due}),
 		title: tAskDue.F(l, m.dayNamed(due, "")), then: m.dayNamed(due, ""),
 		now: func(t readmodel.TaskSummary) string { return m.dayNamed(t.DueOn, t.DueAt) }}
 	unchanged := tBulkAllDue.F(l, date)
 	if due == "" {
 		plan.title = tAskNoDue.In(l)
-		plan.question, plan.done, plan.already = counted(tBulkAskNoDue, l), counted(tBulkDidNoDue, l), counted(tBulkAlreadyNoDue, l)
+		plan.question, plan.done = counted(tBulkAskNoDue, l), counted(tBulkDidNoDue, l)
 		unchanged = tBulkAllNoDue.In(l)
 	}
 	return m.ask(plan, tasks, unchanged)
@@ -853,8 +804,5 @@ func (m *Model) markGutter(t *readmodel.TaskSummary) (string, bool) {
 
 // picked is the mark of what is chosen of a list (board 4-1).
 func (m *Model) picked() string {
-	if m.verbs() {
-		return lipgloss.NewStyle().Foreground(m.st.bar).Render(markPicked)
-	}
-	return m.st.footerKey.Render(markPicked)
+	return lipgloss.NewStyle().Foreground(m.st.bar).Render(markPicked)
 }

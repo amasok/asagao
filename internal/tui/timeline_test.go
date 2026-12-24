@@ -49,7 +49,7 @@ func timelineStore(t *testing.T) *store.Store {
 func timelineHarness(t *testing.T) *harness {
 	t.Helper()
 	h := projectHarness(t, timelineStore(t), nil)
-	h.key("b", "v", "v")
+	h.key("v", "b", "3")
 	if !h.m.timelineActive() {
 		t.Fatalf("v v should open the timeline:\n%s", h.screen())
 	}
@@ -59,7 +59,7 @@ func timelineHarness(t *testing.T) *harness {
 // ganttOf returns the chart part of the screen line that shows name.
 func (h *harness) ganttOf(name string) string {
 	h.t.Helper()
-	l := timelineLayout(h.m.width-4, h.m.tlDayWidth())
+	l := daysLayout(h.m.width-4, h.m.tl.dayW)
 	start := 2 + l.nameW + tlGutterW + 1 // border and padding, names, 前/後, separator
 	for _, line := range strings.Split(h.screen(), "\n") {
 		if strings.Contains(line, name) {
@@ -72,7 +72,7 @@ func (h *harness) ganttOf(name string) string {
 
 func (h *harness) gutterOf(name string) string {
 	h.t.Helper()
-	l := timelineLayout(h.m.width-4, h.m.tlDayWidth())
+	l := daysLayout(h.m.width-4, h.m.tl.dayW)
 	start := 2 + l.nameW
 	for _, line := range strings.Split(h.screen(), "\n") {
 		if strings.Contains(line, name) {
@@ -105,41 +105,41 @@ func TestTimelineBars(t *testing.T) {
 	t.Parallel()
 	h := timelineHarness(t)
 	s := h.screen()
-	// The default range starts a week before today: 11/06, 2 columns a day.
-	for _, want := range []string{"[タイムライン]", "タイムライン 2026/11/6〜", "2026年11月", "12月", "▾ 家具", "▾ 手続き", "◆ 引っ越し完了"} {
+	// The default range starts three days before today: 11/10, 6 columns a day.
+	for _, want := range []string{"  タイムライン  ", " 11/10 11/11 11/12 11/13 ", "▾ 家具", "▾ 手続き", "引っ越し完了 ◆"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("timeline missing %q:\n%s", want, s)
 		}
 	}
-	if h.m.tlOrigin() != time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC) {
+	if h.m.tlOrigin() != time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC) {
 		t.Fatalf("origin = %v", h.m.tlOrigin())
 	}
-	col := func(day int) int { return (day - 6) * 2 } // November day -> column
+	col := func(day int) int { return (day - 10) * 6 } // November day -> column
 	cases := []struct {
 		name, want string
 	}{
-		// start 11/09 to due 11/18: 10 days
-		{"荷造り", strings.Repeat(" ", col(9)) + strings.Repeat("█", 20)},
-		// no start date: just the due date (overdue: still a bar)
-		{"転居届を出す", strings.Repeat(" ", col(10)) + "██"},
+		// start 11/09 (before the range: cut at the left edge) to due 11/18: 9 days
+		{"荷造り", strings.Repeat("█", 54)},
+		// no start date: just the due date (overdue: still a bar), and who does it
+		{"転居届を出す", "██████ Me"},
 		// a milestone is a ◆ on its due date
 		{"引っ越し完了", strings.Repeat(" ", col(25)) + "◆"},
 	}
 	for _, c := range cases {
-		got := h.ganttOf(c.name)
-		if !strings.HasPrefix(strings.ReplaceAll(got, "│", " "), c.want) {
+		got := strings.ReplaceAll(noToday(h.ganttOf(c.name)), "┆", " ")
+		if !strings.HasPrefix(got, c.want) {
 			t.Errorf("%s: chart = %q, want prefix %q", c.name, got, c.want)
 		}
-		if rest := strings.TrimPrefix(strings.ReplaceAll(got, "│", " "), c.want); strings.Trim(rest, " ") != "" {
+		if rest := strings.TrimPrefix(got, c.want); strings.Trim(rest, " ") != "" {
 			t.Errorf("%s: more than the bar: %q", c.name, got)
 		}
 	}
 	// today's line, on rows without a bar there
-	if got := h.ganttOf("ガスの契約"); ansi.Cut(got, col(13), col(13)+1) != "│" {
+	if got := h.ganttOf("ガスの契約"); ansi.Cut(got, col(13)+3, col(13)+4) != "┆" {
 		t.Errorf("today line missing: %q", got)
 	}
 	// no dates: nothing but the today line
-	if got := strings.Trim(strings.ReplaceAll(h.ganttOf("ガスの契約"), "│", ""), " "); got != "" {
+	if got := strings.Trim(strings.ReplaceAll(h.ganttOf("ガスの契約"), "┆", ""), " "); got != "" {
 		t.Errorf("a task without dates should have no bar: %q", got)
 	}
 	// beyond the range: an arrow on the right edge
@@ -151,36 +151,31 @@ func TestTimelineBars(t *testing.T) {
 func TestTimelineScrollAndScale(t *testing.T) {
 	t.Parallel()
 	h := timelineHarness(t)
-	origin := h.m.tlOrigin()
+	origin, days := h.m.tlOrigin(), h.m.tlShownDays()
 	h.key("]")
-	if got := h.m.tlOrigin(); !got.Equal(origin.AddDate(0, 0, 7)) {
-		t.Fatalf("] should scroll a week: %v", got)
-	}
-	// 荷造り (11/09-11/18) now starts before the range: cut at the left edge
-	if got := h.ganttOf("荷造り"); !strings.HasPrefix(got, strings.Repeat("█", 12)) {
-		t.Fatalf("a bar that started earlier should be cut: %q", got)
+	if got := h.m.tlOrigin(); !got.Equal(origin.AddDate(0, 0, days)) {
+		t.Fatalf("] should show the next days: %v", got)
 	}
 	h.key("[", "[")
-	if got := h.m.tlOrigin(); !got.Equal(origin.AddDate(0, 0, -7)) {
-		t.Fatalf("[ should scroll back a week: %v", got)
+	if got := h.m.tlOrigin(); !got.Equal(origin.AddDate(0, 0, -days)) {
+		t.Fatalf("[ should show the days before: %v", got)
 	}
 	h.key(".")
 	if got := h.m.tlOrigin(); !got.Equal(origin) {
 		t.Fatalf(". should go back to today: %v", got)
 	}
-	h.key("}")
-	if h.m.tlDayWidth() != 3 || !strings.HasPrefix(h.ganttOf("荷造り"), strings.Repeat(" ", 9)+strings.Repeat("█", 30)) {
-		t.Fatalf("} should widen a day to 3 columns: %d %q", h.m.tlDayWidth(), h.ganttOf("荷造り"))
-	}
-	h.key("}", "}", "}")
-	if h.m.tlDayWidth() != tlMaxDayW {
-		t.Fatalf("width should stop at %d: %d", tlMaxDayW, h.m.tlDayWidth())
+	h.key("{")
+	if h.m.tl.dayW != tlMaxDayW || !strings.HasPrefix(noToday(h.ganttOf("荷造り")), strings.Repeat("█", 9*tlMaxDayW)+" ") {
+		t.Fatalf("{ should narrow a day to %d columns: %d %q", tlMaxDayW, h.m.tl.dayW, h.ganttOf("荷造り"))
 	}
 	h.key("{", "{", "{", "{", "{", "{")
-	if h.m.tlDayWidth() != 1 || !strings.HasPrefix(h.ganttOf("荷造り"), "   "+strings.Repeat("█", 10)+" ") {
-		t.Fatalf("{ should narrow a day to 1 column: %d %q", h.m.tlDayWidth(), h.ganttOf("荷造り"))
+	if h.m.tl.dayW != 1 || !strings.HasPrefix(noToday(h.ganttOf("荷造り")), strings.Repeat("█", 9)+" ") {
+		t.Fatalf("{ should narrow a day to 1 column: %d %q", h.m.tl.dayW, h.ganttOf("荷造り"))
 	}
 }
+
+// noToday is a row's chart with today's line, where it is over a bar, as the bar.
+func noToday(chart string) string { return strings.ReplaceAll(chart, "█┆█", "███") }
 
 func TestTimelineFollowsSelection(t *testing.T) {
 	t.Parallel()
@@ -227,11 +222,10 @@ func TestTimelineSubtasksAndDetail(t *testing.T) {
 	h := timelineHarness(t)
 	h.selectTask("t7")
 	h.key("l") // expand
-	if !strings.Contains(h.screen(), "└ ☐ 段ボールを集める") {
+	if !strings.Contains(h.screen(), "└ 段ボールを集める") {
 		t.Fatalf("l should show the subtasks indented:\n%s", h.screen())
 	}
-	col := (11 - 6) * 2
-	if got := h.ganttOf("段ボールを集める"); !strings.HasPrefix(got, strings.Repeat(" ", col)+"██") {
+	if got := h.ganttOf("段ボールを集める"); !strings.HasPrefix(got, strings.Repeat(" ", (11-10)*6)+"██████ ") {
 		t.Fatalf("subtask bar: %q", got)
 	}
 	h.key("j")
@@ -268,18 +262,18 @@ func TestTimelineViewCycle(t *testing.T) {
 		board, timeline, calendar bool
 	}{{true, false, false}, {false, true, false}, {false, false, true}, {false, false, false}}
 	for i, s := range steps {
-		h.key("v")
+		h.key("v", "v")
 		if h.m.boardActive() != s.board || h.m.timelineActive() != s.timeline || h.m.calendarActive() != s.calendar {
 			t.Fatalf("v #%d: board=%v timeline=%v calendar=%v", i+1, h.m.boardActive(), h.m.timelineActive(), h.m.calendarActive())
 		}
 	}
 	// My Tasks has no timeline: list -> calendar -> list
 	h.key("h", "g", "l")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.calendarActive() || h.m.timelineActive() {
 		t.Fatal("v in My Tasks should open the calendar")
 	}
-	h.key("v")
+	h.key("v", "v")
 	if h.m.calendarActive() || h.m.timelineActive() || h.m.boardActive() {
 		t.Fatal("v should go back to the list")
 	}
@@ -296,7 +290,7 @@ func TestTimelineSmallScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("v", "v")
+	h.key("v", "3")
 	for _, w := range []int{1, 8, 20, 30, 45, 60, 79, 80, 100, 200} {
 		for _, ht := range []int{3, 6, 10, 30} {
 			h.send(teaSize(w, ht))
@@ -376,7 +370,7 @@ func TestTimelineMarks(t *testing.T) {
 	h := timelineHarness(t)
 	h.selectTask("t1")
 	h.key("V")
-	if !h.m.list.marked["t1"] || !strings.Contains(h.screen(), "● ☐ ソファを買う") {
+	if !h.m.list.marked["t1"] || !strings.Contains(h.screen(), "● ソファを買う") {
 		t.Fatalf("a marked task should show ●:\n%s", h.screen())
 	}
 	if got := h.ganttOf("ソファを買う"); !strings.Contains(got, "██") {

@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -53,11 +52,9 @@ type approvalUI struct {
 	queue   []string      // the approvals still to show after it (a on the list)
 	pos     int           // the screen's place in what a opened (1-based), and how many
 	total   int
-	ask     []string // the approvals asked to discard (y/n)
-	// askOutside is what discarding them takes with it that is not theirs (named before
-	// the question, Issue #294); asking is what is being read (d was pressed).
-	askOutside []readmodel.ApprovalOutside
-	asking     bool
+	// asking: d was pressed, and what it would take with it is being read (it is named before
+	// the question, Issue #294).
+	asking bool
 
 	// The section split in two (approvalsplit.go, openspec tui-charm design-1.md): the
 	// approvals above, what the one under the cursor holds below (its preview).
@@ -131,21 +128,15 @@ type approvalView struct {
 	// is shown, so a on the list does not approve it.
 	cut bool
 
-	// Changing it (approval_edit.go, Issue #294 段 3): then is e or x pressed on the list
-	// (done once it is read); ask is the key waiting for an entry's number (typed so far);
-	// edit the entry being changed; exclude what x takes out (asked y/n), excludeAll when
-	// that is every change (asked whether to discard it); busy while one is written;
+	// Changing it (approval_table.go, approval_edit.go, Issue #294 段 3): table is what it
+	// sends shown as the table that rewrites it; review: a in the table asked to see it before
+	// it is approved with a again; edit the entry being changed; busy while one is written;
 	// showAgent: v shows the agent's texts against the person's.
-	then, ask, typed string
-	// table: what it sends is shown as the table that rewrites it (verbs: approval_table.go);
-	// review: a in the table asked to see it before it is approved with a again.
-	table      *apvTable
-	review     bool
-	edit       *apvEdit
-	exclude    *readmodel.ExcludeRange
-	excludeAll bool
-	busy       bool
-	showAgent  bool
+	table     *apvTable
+	review    bool
+	edit      *apvEdit
+	busy      bool
+	showAgent bool
 }
 
 // viewChangeLines are changeLines of v's fields cs, marking v cut when a changed line was
@@ -369,10 +360,6 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.err != nil {
 			m.sayNoting(tApvError.F(m.lang, m.apvErrText(msg.err)))
 		}
-		if then := v.then; then != "" && msg.err == nil { // e or x pressed on the list
-			v.then = ""
-			return m.startSeqAsk(v, then), true
-		}
 		return nil, true
 	case approvalApprovedMsg:
 		return m.onApproved(msg), true
@@ -384,12 +371,7 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 			m.status = tApvError.F(m.lang, m.apvErrText(msg.err))
 			return nil, true
 		}
-		if m.verbs() {
-			m.askDiscardVerbs(msg.ids, msg.outside)
-			return nil, true
-		}
-		m.apv.ask, m.apv.askOutside = msg.ids, msg.outside
-		m.status = tApvDiscardAsk.N(m.lang, len(msg.ids), len(msg.ids))
+		m.confirmDiscard(msg.ids, msg.outside)
 		return nil, true
 	case approvalDiscardedMsg:
 		if msg.err != nil {
@@ -401,10 +383,8 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		for _, id := range msg.ids {
 			m.forgetPreview(id)
 		}
-		if m.verbs() { // (the next one is chosen once the list is read)
-			m.apv.openPending = true
-			m.settleCursor()
-		}
+		m.apv.openPending = true // (the next one is chosen once the list is read)
+		m.settleCursor()
 		return tea.Batch(m.reloadShown(), m.loadApprovals()), true
 	}
 	return nil, false
@@ -528,17 +508,6 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	if m.apv.asking {
 		return m, nil // (what d would discard is being read)
 	}
-	if ids := m.apv.ask; ids != nil {
-		shown := m.apv.askOutside
-		m.apv.ask, m.apv.askOutside = nil, nil
-		if key != "y" {
-			m.status = tApvKept.In(m.lang)
-			return m, nil
-		}
-		apv := m.approvals()
-		// nothing more than was shown goes with them (Issue #294)
-		return m, func() tea.Msg { return approvalDiscardedMsg{ids: ids, err: apv.DiscardShown(m.ctx, ids, shown)} }
-	}
 	if v := m.apv.screen; v != nil {
 		return m, m.handleApprovalScreenKey(v, key)
 	}
@@ -547,8 +516,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		m.status = moved
 		return m, nil
 	}
-	cmd := m.commandFor(screenApprovals, key)
-	switch cmd {
+	switch m.commandFor(screenApprovals, key) {
 	case "esc", "q", cmdCloseScreen:
 		m.leaveWaiting()
 	case cmdLane: // the filter by lane (approvallane.go)
@@ -561,14 +529,6 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		m.apv.cursor = clamp(m.apv.cursor+d, 0, max(0, len(m.apv.items)-1))
 		m.showApprovalCursor()
 		return m, m.chooseApproval()
-	case cmdPreviewDown, cmdPreviewUp:
-		if p := m.cursorPreview(); split && p != nil {
-			if cmd == cmdPreviewDown {
-				p.top++
-			} else {
-				p.top = max(0, p.top-1)
-			}
-		}
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		if split { // the preview below scrolls
 			if p := m.cursorPreview(); p != nil {
@@ -649,12 +609,9 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.askDiscard(ids)
-	case cmdEdit, cmdExclude: // the screen of the one under the cursor first: nothing changed unseen (approval_edit.go)
+	case cmdEdit: // the table of what the one under the cursor sends (approval_table.go)
 		if m.anyPicked() {
-			m.status = tApvOneOnly.In(m.lang)
-			if m.verbs() {
-				m.status = tApvOneMarked.In(m.lang)
-			}
+			m.status = tApvOneMarked.In(m.lang)
 			return m, nil
 		}
 		if m.apv.cursor >= len(m.apv.items) {
@@ -667,15 +624,8 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		}
 		m.apv.queue, m.apv.pos, m.apv.total = nil, 1, 1
 		open := m.openApproval(it.ID)
-		if m.verbs() { // (the table of what it sends: approval_table.go)
-			m.apv.want = ""
-			m.apv.screen.table = &apvTable{}
-			return m, open
-		}
-		m.apv.screen.then = "e" // (the keys of the screen it opens, handleApprovalScreenKey)
-		if cmd == cmdExclude {
-			m.apv.screen.then = "x"
-		}
+		m.apv.want = ""
+		m.apv.screen.table = &apvTable{}
 		return m, open
 	}
 	return m, nil
@@ -760,7 +710,7 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 		}
 		msg.sc, msg.err = apv.Prepare(m.ctx, msg.id)
 		msg.names, msg.people = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc)
-		if m.verbs() && !msg.preview {
+		if !msg.preview {
 			msg.now = m.asanaValues(st, msg.sc, msg.people)
 		}
 		msg.local = apv.LocalViews(m.ctx, msg.sc) // (Issue #296)
@@ -795,52 +745,21 @@ func (m *Model) asanaNames(st *app.UseCases, sc readmodel.ApprovalScreen) map[st
 }
 
 func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
-	if m.verbs() {
-		if v.table != nil {
-			return m.handleTableKey(v, key)
-		}
-		switch key {
-		case "e":
-			if changeable(v) {
-				v.table, v.review = &apvTable{}, false
-			}
-			return nil
-		case "x", "u":
-			m.status = tKeyMoved.F(m.lang, key, "e d")
-			return nil
-		case "J", "K":
-			m.status = tKeyMoved.F(m.lang, key, map[string]string{"J": "ctrl+d", "K": "ctrl+u"}[key])
-			return nil
-		case "space":
-			return nil
-		}
-	}
-	// changing it (approval_edit.go): the list of a change's fields, the number asked, y/n
-	switch {
-	case v.edit != nil:
-		return m.handleApprovalEditKey(v, key)
-	case v.ask != "":
-		return m.handleSeqAskKey(v, key)
-	case v.exclude != nil:
-		rng := *v.exclude
-		v.exclude = nil
-		if key != "y" {
-			m.status = tApvExcludeKept.In(m.lang)
-			return nil
-		}
-		return m.excludeNow(v, rng)
-	case v.excludeAll:
-		v.excludeAll = false
-		if key != "y" {
-			m.status = tApvExcludeKept.In(m.lang)
-			return nil
-		}
-		return m.discardWhole(v)
+	if v.table != nil {
+		return m.handleTableKey(v, key)
 	}
 	page := max(1, m.approvalBodyHeight()/2)
 	switch key {
-	case "e", "x", "u": // (u: put back what was taken out)
-		return m.startSeqAsk(v, key)
+	case "e": // the table that rewrites it (approval_table.go)
+		if changeable(v) {
+			v.table, v.review = &apvTable{}, false
+		}
+	case "x", "u": // (the keys before)
+		m.status = tKeyMoved.F(m.lang, key, "e d")
+	case "J":
+		m.status = tKeyMoved.F(m.lang, key, "ctrl+d")
+	case "K":
+		m.status = tKeyMoved.F(m.lang, key, "ctrl+u")
 	case "v": // the agent's texts against the person's
 		v.showAgent = !v.showAgent
 		v.forgetLines()
@@ -850,12 +769,10 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 	case "!":
 		m.apv.screen, m.apv.queue = nil, nil
 		m.closeOverlay(overlayWaiting)
-	case "j", "down", "J":
+	case "j", "down":
 		v.top++
-	case "k", "up", "K":
+	case "k", "up":
 		v.top = max(0, v.top-1)
-	case "space":
-		v.top += page
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "pgdown", "pgup":
 		d, _ := pageDelta(key, page, m.approvalBodyHeight())
 		v.top = max(0, v.top+d)
@@ -943,7 +860,7 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 	cmds = append(cmds, m.requestSync())
 	switch {
 	case !shown:
-		if m.verbs() && msg.preview {
+		if msg.preview {
 			cmds = append(cmds, m.nextApproval(msg.id))
 		}
 	case len(m.apv.queue) > 0:
@@ -955,9 +872,7 @@ func (m *Model) onApproved(msg approvalApprovedMsg) tea.Cmd {
 		m.status = status
 	default:
 		m.apv.screen = nil
-		if m.verbs() {
-			cmds = append(cmds, m.nextApproval(msg.id))
-		}
+		cmds = append(cmds, m.nextApproval(msg.id))
 	}
 	return tea.Batch(cmds...)
 }
@@ -979,17 +894,6 @@ func (m *Model) approvalStateWord(it readmodel.ApprovalItem) string {
 		return tApvStateDone.In(m.lang)
 	case buildFailed(it):
 		return tApvBuildChip.In(m.lang)
-	}
-	return ""
-}
-
-// awaitingMark is " ⏳" when an entry awaiting approval changes one of the fields keys of
-// the task d (readmodel.AwaitingKey), else "".
-func awaitingMark(d *readmodel.TaskDetail, keys ...string) string {
-	for _, k := range keys {
-		if _, ok := d.AwaitingFields[k]; ok {
-			return " " + markAwaiting
-		}
 	}
 	return ""
 }
@@ -1084,7 +988,7 @@ func (m *Model) approvalListLines(inner int) (lines []string, cursorLine int) {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, m.approvalItemLines(it, i, inner, 3)...)
+		lines = append(lines, m.approvalRowLines(it, i, inner, 3)...)
 	}
 	if len(m.apv.items) == 0 {
 		if m.apv.filter.on {
@@ -1096,84 +1000,7 @@ func (m *Model) approvalListLines(inner int) (lines []string, cursorLine int) {
 	return lines, cursorLine
 }
 
-// approvalItemLines draws approval it (the i-th) as an item inner wide (openspec tui-charm
-// design-1.md 1 章): per 3, its summary and, faint, who wrote it and when (and why it is
-// held or failed, in red); per 1, its summary alone. On the right: its state's chip, how
-// many fields it changes once read, and (per 1) its time. ● marks one chosen with space.
-func (m *Model) approvalItemLines(it readmodel.ApprovalItem, i, inner, per int) []string {
-	if m.verbs() {
-		return m.approvalRowLines(it, i, inner, per)
-	}
-	cw := max(4, inner-2)
-	var right []string
-	if w := m.approvalStateWord(it); w != "" {
-		switch it.State {
-		case approval.StateHeld, approval.StateFailed, approval.StateBuildFailed:
-			right = append(right, m.chip(w, chipDanger))
-		case approval.StateDone:
-			right = append(right, m.chip(tApvSentChip.In(m.lang), chipDim))
-		default:
-			right = append(right, m.chip(w, chipMuted))
-		}
-	}
-	if p := m.apv.previews[it.ID]; m.previewReady(p) && !p.sent {
-		n := m.places(p)
-		right = append(right, m.st.dim.Render(tApvPlaces.N(m.lang, n, n)))
-	}
-	when := shortTime(it.CreatedAt)
-	if per == 1 {
-		if f := strings.Fields(when); len(f) == 2 {
-			when = f[1] // the time of the day: the date is in the preview
-		}
-		right = append(right, m.st.dim.Render(tApvOps.N(m.lang, it.Ops, it.Ops)), m.st.dim.Render(when))
-	}
-	if it.Edited { // a person changed it (approval_edit.go)
-		right = append(right, m.st.today.Render("✎"))
-	}
-	r := strings.Join(right, m.st.dim.Render(" · "))
-	left := one(it.Summary)
-	if m.apv.picked[it.ID] {
-		left = m.st.footerKey.Render(markPicked) + " " + left
-	}
-	rw := ansi.StringWidth(r)
-	left = ansi.Truncate(left, max(1, cw-rw-1), "…")
-	first := left + strings.Repeat(" ", max(1, cw-ansi.StringWidth(left)-rw)) + r
-	lines := []string{first}
-	state := itemPlain
-	if i == m.apv.cursor {
-		state = itemSelected
-	}
-	if per == 1 {
-		if state == itemPlain {
-			state = itemBare
-		}
-		return m.renderItem(lines, inner, state)
-	}
-	by := one(it.CreatedBy)
-	if it.Lane != "" && approval.ValidLane(it.Lane) { // (its lane first, beside who wrote it: Issue #303)
-		by = one(it.Lane) + " · " + by
-	}
-	second := "  " + m.st.dim.Render(by+" · "+when+" · "+tApvOps.N(m.lang, it.Ops, it.Ops))
-	switch {
-	case buildFailed(it):
-		second += m.st.dim.Render(" · ") + m.st.errorText.Render(tApvStateBuild.In(m.lang))
-	case it.State == approval.StateHeld || it.State == approval.StateFailed:
-		why := one(it.Reason)
-		if it.SentOps > 0 { // what of it reached Asana before it stopped (design-batch.md 7 章)
-			why = tApvSentOf.F(m.lang, it.SentOps, it.Ops) + ": " + why
-		}
-		if why != "" {
-			second += m.st.dim.Render(" · ") + m.st.errorText.Render(why)
-		}
-	case it.State == approval.StateSending && it.Reason != "": // why its delete waits
-		second += m.st.dim.Render(" · " + one(it.Reason))
-	case it.RationaleHead != "" && m.height >= 30: // the reason's first line, faint
-		second += m.st.dim.Render(" · " + tApvWhyList.F(m.lang, one(it.RationaleHead)))
-	}
-	return m.renderItem(append(lines, second), inner, state)
-}
-
-// markPicked marks an approval chosen with space (the list's mark of a marked task).
+// markPicked marks an approval chosen with V (the list's mark of a marked task).
 const markPicked = "●"
 
 // showApprovalCursor scrolls the overlay so that the selected approval is on screen (when
@@ -1207,26 +1034,12 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 		body = []string{m.st.dim.Render(tApvReading.In(m.lang))}
 	case v.err != nil:
 		body = wrapLines(m.st.errorText.Render(tApvError.F(m.lang, m.apvErrText(v.err))), inner)
-	case v.edit != nil: // the list of a change's fields (approval_edit.go)
-		body = m.editLines(v, inner)
 	default:
 		body = m.viewLines(v, inner)
 	}
-	keys := tApvKeys.In(m.lang)
-	switch {
-	case v.sent:
-		keys = tApvSentKeys.In(m.lang)
-	case v.failed:
-		keys = tApvBuildKeys.In(m.lang)
-	case v.edit != nil:
-		keys = m.editKeys(v)
-	}
 	var warn []string
-	if v.cut && !v.loading && v.err == nil && v.edit == nil { // stays above what scrolls: it is never scrolled away
+	if v.cut && !v.loading && v.err == nil { // stays above what scrolls: it is never scrolled away
 		warn = wrapLines(m.st.errorText.Render(tApvCutWarn.F(m.lang, one(v.id))), inner)
-	}
-	if q := m.apvQuestion(v); q != "" { // what e or x asks, above what scrolls
-		warn = append(warn, wrapLines(m.st.today.Render(q), inner)...)
 	}
 	bodyH := max(1, h-3-2-len(warn))
 	v.top = clamp(v.top, 0, max(0, len(body)-bodyH))
@@ -1235,24 +1048,14 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	for len(lines) < len(warn)+bodyH {
 		lines = append(lines, "")
 	}
-	more := ""
-	if rest := len(body) - (v.top + bodyH); rest > 0 {
-		more = m.st.today.Render(tApvMore.F(m.lang, rest))
+	note := m.st.dim.Render(tApvTableNote.In(m.lang))
+	switch {
+	case v.sent || v.failed:
+		note = ""
+	case v.review && !v.loading && v.err == nil:
+		note = m.st.today.Render(tApvAgain.In(m.lang))
 	}
-	keys = m.st.dim.Render(keys)
-	if m.verbs() { // (the keys are in the footer)
-		keys = m.st.dim.Render(tApvTableNote.In(m.lang))
-		switch {
-		case v.sent || v.failed:
-			keys = ""
-		case v.review && !v.loading && v.err == nil:
-			keys = m.st.today.Render(tApvAgain.In(m.lang))
-		}
-		if rest := len(body) - (v.top + bodyH); rest > 0 {
-			more = m.moreBelow(rest)
-		}
-	}
-	lines = append(lines, more, keys)
+	lines = append(lines, m.moreBelow(len(body)-(v.top+bodyH)), note)
 	return m.pane(title, lines, w, h, true)
 }
 
@@ -1305,7 +1108,7 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 	l := m.lang
 	sc := v.sc
 	rec := sc.Approval
-	if v.preview && m.verbs() { // (board 6-1: approvalverbs.go)
+	if v.preview { // (board 6-1: approvalverbs.go)
 		return m.changesFirst(v, inner)
 	}
 	var out []string
@@ -1494,10 +1297,8 @@ func (m *Model) fieldChanges(v *approvalView, e readmodel.ApprovalEntry) []field
 		switch k {
 		case "html_notes", "html_text":
 			before, after = m.richText(e.Before[k]), m.richText(op.Payload[k])
-		case "due_on", "start_on":
-			if m.verbs() { // (12/22 (火), with the year when it is not this one)
-				before, after = m.dayValue(e.Before[k]), m.dayValue(op.Payload[k])
-			}
+		case "due_on", "start_on": // (12/22 (火), with the year when it is not this one)
+			before, after = m.dayValue(e.Before[k]), m.dayValue(op.Payload[k])
 		case "assignee", "workspace":
 			if before != "" {
 				before = m.personValue(v, e.Before[k])

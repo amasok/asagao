@@ -47,9 +47,6 @@ func TestDeskOthersCommentIsOnlyDeleted(t *testing.T) {
 	h.selectTaskNamed("進め方")
 	h.key("l")
 	h.showTab(tabTalk)
-	if s := h.screen(); strings.Count(s, "（enter で削除）") != 1 || strings.Count(s, "（enter で編集・削除）") != 1 {
-		t.Errorf("the hints:\n%s", s)
-	}
 
 	h.cursorToComment("承認します")
 	h.key("enter")
@@ -84,7 +81,7 @@ func TestDeskOthersCommentIsOnlyDeleted(t *testing.T) {
 	}
 	h.openDeskActivity()
 	h.selectActivity(desk.ActionDeleteComment, 0)
-	h.key("enter")
+	h.key("e")
 	h.choose("戻す")
 	d, err := st.DeskTask(ctx, task)
 	if err != nil || len(d.Stories) != 2 || d.Stories[1].CreatedBy.Name != "mcp:claude-code" { // (oldest first)
@@ -105,9 +102,6 @@ func TestDeskOthersCommentInEnglish(t *testing.T) {
 	h.selectTaskNamed("Ask")
 	h.key("l")
 	h.showTab(tabTalk)
-	if s := h.screen(); !strings.Contains(s, "(enter: delete)") {
-		t.Errorf("the hint:\n%s", s)
-	}
 	h.cursorTo(itemComment)
 	h.key("enter")
 	checkPicker(t, "another's comment", h)

@@ -14,8 +14,8 @@ import (
 )
 
 // The help (?, board 9-3 of Issue #326): what works on this screen first; tab turns to
-// every key (the ones until now and the ones of verbs, as actions() and screenKeys have
-// them) and to the marks and colors.
+// every key (with the one it was before, as actions() and screenKeys have them) and to the
+// marks and colors.
 
 type helpTab int
 
@@ -41,8 +41,7 @@ func (m *Model) openHelp() {
 	m.help, m.waiting.helpBack, m.helpFrom = helpState{}, false, overlayNone
 }
 
-// openHelpOver shows the help of one of the agent's screens (verbs), which closing it goes
-// back to.
+// openHelpOver shows the help of one of the agent's screens, which closing it goes back to.
 func (m *Model) openHelpOver(from overlayKind) {
 	m.openHelp()
 	m.helpFrom = from
@@ -139,7 +138,7 @@ func (m *Model) typeHelp(msg tea.KeyPressMsg) {
 
 // helpRoom is how many lines of the help are seen: the body without its frame, the tabs
 // and the blank below them.
-func (m *Model) helpRoom() int { return max(1, max(3, m.height-m.headerHeight()-1)-4) }
+func (m *Model) helpRoom() int { return max(1, max(3, m.height-headerHeight-1)-4) }
 
 func (m *Model) scrollHelp(d int) {
 	last := max(0, len(m.helpBody(m.width-4))-(m.helpRoom()-1))
@@ -190,10 +189,7 @@ func (m *Model) helpBody(w int) []string {
 	case helpMarks:
 		return m.helpMarkLines(w)
 	}
-	if m.verbs() {
-		return m.helpHereLines(w)
-	}
-	return m.helpLines(w + 4)
+	return m.helpHereLines(w)
 }
 
 // --- this screen ---
@@ -205,8 +201,7 @@ type helpRow struct {
 	label, note i18n.Text
 }
 
-// helpVerbs are the lines of this screen in verbs, in the board's order (9-3). A verb whose
-// window comes in a later stage is told with what its key does now.
+// helpVerbs are the lines of this screen, in the board's order (9-3).
 var helpVerbs = []struct {
 	title i18n.Text
 	rows  []helpRow
@@ -259,8 +254,7 @@ const (
 	helpMore      = ":more"
 )
 
-// helpHereLines are what works on this screen in verbs: the board's three columns and the
-// movement.
+// helpHereLines are what works on this screen: the board's three columns and the movement.
 func (m *Model) helpHereLines(w int) []string {
 	if s, ok := m.helpScreen(); ok {
 		return m.helpScreenLines(s, w)
@@ -288,7 +282,7 @@ func (m *Model) helpHereLines(w int) []string {
 		cols = append(cols, m.helpBlock(g.title.In(m.lang), rows, w))
 	}
 	lines := columnsEven(cols, w)
-	var own [][2]string // the keys the user gave ([keys]) to what is in a window of verbs
+	var own [][2]string // the keys the user gave ([keys]) to what is in a window
 	for _, a := range acts {
 		if h, ok := verbHomeOf(a.id); ok && len(h.keys.direct) == 0 && len(a.shortcut) > 0 {
 			own = append(own, [2]string{strings.Join(a.shortcut, " "), a.label})
@@ -300,7 +294,7 @@ func (m *Model) helpHereLines(w int) []string {
 	if activity { // (its own keys first: activityverbs.go)
 		var rows [][2]string
 		for _, k := range screenKeys[screenActivity] {
-			rows = append(rows, [2]string{strings.Join(k.verbs, " "), k.label.In(m.lang)})
+			rows = append(rows, [2]string{strings.Join(k.keys, " "), k.label.In(m.lang)})
 		}
 		rows = append(rows, [2]string{m.actionKey("narrow"), tCmdWhose.In(m.lang)})
 		lines = append(append(m.helpBlock(tScreenActs.In(m.lang), rows, w), ""), lines...)
@@ -338,8 +332,7 @@ func (m *Model) helpMoves(acts []action) string {
 func (m *Model) helpScreenLines(s screenID, w int) []string {
 	var rows [][2]string
 	for _, k := range screenKeys[s] {
-		keys := strings.Join(k.keysIn(m.verbs()), " ")
-		label := k.name(m.lang, m.verbs())
+		keys, label := strings.Join(k.keys, " "), k.label.In(m.lang)
 		if keys == "" {
 			continue
 		}
@@ -383,7 +376,7 @@ func (m *Model) helpRowKeys(ids []string, acts []action) string {
 	case cmdApprove, cmdEdit, cmdDiscard:
 		for _, k := range screenKeys[screenApprovals] {
 			if k.command == ids[0] {
-				return k.keysIn(m.verbs())[0]
+				return k.keys[0]
 			}
 		}
 		return ""
@@ -397,7 +390,7 @@ func (m *Model) helpRowKeys(ids []string, acts []action) string {
 			if len(a.shortcut) > 0 {
 				keys = append(keys, a.shortcut[0])
 			} else {
-				keys = append(keys, a.menuPath(m.verbs()))
+				keys = append(keys, a.menuPath())
 			}
 		}
 	}
@@ -460,11 +453,11 @@ func columnsEven(cols [][]string, w int) []string {
 
 // --- every key ---
 
-// helpKeyRow is a line of すべてのキー: the keys in force, what they do, and the keys in the
-// other set.
+// helpKeyRow is a line of すべてのキー: the keys in force, what they do, and the keys it had
+// before v0.20.0 ("": the same).
 type helpKeyRow struct {
-	now, label, other string
-	names             []string // what it is found by
+	now, label, before string
+	names              []string // what it is found by
 }
 
 // helpAllLines are every key, by the kind of what it does and by screen, those that have
@@ -474,7 +467,7 @@ func (m *Model) helpAllLines(w int) []string {
 	var groups []string // titles, in order
 	rows := map[string][]helpKeyRow{}
 	add := func(title string, r helpKeyRow) {
-		if q != "" && !slices.ContainsFunc(append(r.names, r.now, r.other, r.label), func(s string) bool { return strings.Contains(strings.ToLower(s), q) }) {
+		if q != "" && !slices.ContainsFunc(append(r.names, r.now, r.before, r.label), func(s string) bool { return strings.Contains(strings.ToLower(s), q) }) {
 			return
 		}
 		if _, ok := rows[title]; !ok {
@@ -490,17 +483,13 @@ func (m *Model) helpAllLines(w int) []string {
 				continue
 			}
 			seen[a.id] = true
-			add(groupTitle(m.lang, g), helpKeyRow{now: m.keysShown(a), label: a.label, other: m.otherKeys(a), names: names[a.id]})
+			add(groupTitle(m.lang, g), helpKeyRow{now: a.keysShown(), label: a.label, before: a.keysBefore(), names: names[a.id]})
 		}
 	}
 	for s := range screenEnd {
 		for _, k := range screenKeys[s] {
-			now, other := strings.Join(k.keysIn(m.verbs()), " "), strings.Join(k.keysIn(!m.verbs()), " ")
-			if now == other {
-				other = ""
-			}
-			add(screenTitles[s].In(m.lang), helpKeyRow{now: now, label: k.name(m.lang, m.verbs()), other: other,
-				names: []string{k.name(i18n.Ja, m.verbs()), k.name(i18n.En, m.verbs())}})
+			add(screenTitles[s].In(m.lang), helpKeyRow{now: strings.Join(k.keys, " "), label: k.label.In(m.lang), before: strings.Join(k.before, " "),
+				names: []string{k.label.In(i18n.Ja), k.label.In(i18n.En)}})
 		}
 	}
 	for _, r := range m.navHelp() {
@@ -514,17 +503,13 @@ func (m *Model) helpAllLines(w int) []string {
 	if len(groups) == 0 {
 		return append(out, m.st.dim.Render(tHelpNoKey.In(m.lang)))
 	}
-	otherSet := tHelpNow
-	if m.verbs() {
-		otherSet = tHelpBefore
-	}
 	kw, lw := 0, 0
 	for _, g := range groups {
 		for _, r := range rows[g] {
 			kw, lw = max(kw, ansi.StringWidth(r.now)), max(lw, ansi.StringWidth(r.label))
 		}
 	}
-	lw = min(lw, max(10, w-kw-2-30)) // (room for the other set's keys)
+	lw = min(lw, max(10, w-kw-2-30)) // (room for the keys before)
 	for i, g := range groups {
 		if i > 0 {
 			out = append(out, "")
@@ -532,11 +517,11 @@ func (m *Model) helpAllLines(w int) []string {
 		out = append(out, m.st.paneTitle.Render(g))
 		for _, r := range rows[g] {
 			s := r.label
-			if r.other != "" {
+			if r.before != "" {
 				if ansi.StringWidth(s) < lw {
 					s = padRight(s, lw)
 				}
-				s += "  " + m.st.dim.Render(otherSet.In(m.lang)+": "+r.other)
+				s += "  " + m.st.dim.Render(tHelpBefore.In(m.lang)+": "+r.before)
 			}
 			out = append(out, hang(m.keyCaps(r.now)+strings.Repeat(" ", kw-ansi.StringWidth(r.now))+"  ", s, w)...)
 		}
@@ -558,25 +543,16 @@ func hang(head, text string, w int) []string {
 	return lines
 }
 
-// otherKeys are a's keys in the set of keys not in force, "" when they are the same.
-func (m *Model) otherKeys(a action) string {
-	verbs := !m.verbs()
-	k := a.classic
-	if verbs {
-		k = a.verbs
+// keysBefore are the keys a had before v0.20.0, "" when they are the same or it had none.
+func (a action) keysBefore() string {
+	before := strings.Join(a.before.direct, " ")
+	if before == "" && a.before.menu != "" {
+		before = "space " + a.before.menu
 	}
-	b := action{id: a.id, shortcut: k.direct, group: k.group, key: k.menu}
-	other := ""
-	switch {
-	case len(b.shortcut) > 0:
-		other = strings.Join(b.shortcut, " ")
-	case b.key != "" || verbs:
-		other = b.menuPath(verbs)
-	}
-	if other == m.keysShown(a) {
+	if before == a.keysShown() {
 		return ""
 	}
-	return other
+	return before
 }
 
 // helpSettings says where the settings are and how to change the keys in them; asagao does
@@ -587,7 +563,6 @@ func (m *Model) helpSettings(w int) []string {
 	for _, s := range []string{
 		m.st.paneTitle.Render(tActKeySettings.In(l)),
 		tHelpSettingsFile.F(l, termsafe.String(m.deps.ConfigFile)),
-		tHelpSettingsMap.F(l, m.keymap()),
 		tHelpSettingsKeys.In(l),
 		m.st.dim.Render(tHelpSettingsNote.In(l)),
 	} {
@@ -602,7 +577,7 @@ func (m *Model) helpSettings(w int) []string {
 func (m *Model) helpMarkLines(w int) []string {
 	st := m.st
 	styles := map[string]lipgloss.Style{markLocal: st.localText, markGitHub: st.githubText, markPending: st.today, markAwaiting: st.today,
-		markReply: st.localText, markConflict: st.errorText, markFailed: st.errorText, markOffline: st.errorText, markSubtasks: st.dim,
+		markConflict: st.errorText, markFailed: st.errorText, markOffline: st.errorText, markSubtasks: st.dim,
 		markMilestone: lipgloss.NewStyle().Foreground(st.milestone), markPull: st.today}
 	kw := 0
 	for _, w := range markWords {

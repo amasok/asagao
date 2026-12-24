@@ -43,7 +43,23 @@ func TestAttackPickListNamesAreVisible(t *testing.T) {
 	noControl(t, "pick unfiltered", h.m.pickLines(e))
 	e.pick.plus = true
 	noControl(t, "plus", h.m.pickLines(e))
-	noControl(t, "edit", h.m.editLines(v, 80))
+	v.sc.Entries = []readmodel.ApprovalEntry{{Op: outbox.Op{Kind: outbox.KindUpdateTask, ApprovalSeq: 1, TaskGID: "t1", TaskName: evil,
+		Payload: map[string]any{"assignee": "u1"}}, Before: map[string]any{"assignee": "u2"}}}
+	v.people = map[string]string{"u1": evil, "u2": evil}
+	noControl(t, "choosing", tableDrawn(h, v))
+	e.pick, e.row = nil, nil
+	noControl(t, "the table", tableDrawn(h, v))
+}
+
+// tableDrawn are the lines of the table that rewrites v, with the frame below for each row.
+func tableDrawn(h *harness, v *approvalView) []string {
+	v.table = &apvTable{}
+	var out []string
+	for _, r := range h.m.tableRows(v) {
+		title, detail := h.m.tableDetail(v, r, 80)
+		out = append(append(out, h.m.tableRowLine(v, r, false, tableWidths(80), 80), title), detail...)
+	}
+	return out
 }
 
 // The filter is limited to 64 characters, control keys are not typed into it, and the

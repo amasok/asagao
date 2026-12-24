@@ -54,28 +54,28 @@ func TestLocalToggleGuideInAsanaProject(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル ") || !strings.Contains(ls[1], "新居プロジェクト › 家具") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  サブタスク   ⌂ ローカル ") || !strings.Contains(ls[1], "新居プロジェクト › 家具") {
 		t.Fatalf("a: %q", ls)
 	}
 	if !strings.Contains(h.footer(), "tab 作る場所") {
 		t.Errorf("the footer does not say tab: %q", h.footer())
 	}
 	h.typeText("x")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル ") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  サブタスク   ⌂ ローカル ") {
 		t.Errorf("typed: %q", ls)
 	}
-	h.key("tab")
-	if ls := h.addLines(); !strings.Contains(ls[0], "タスク  [⌂ ローカル]") || !strings.Contains(h.screen(), "Asana には送りません") {
+	h.addLocal()
+	if ls := h.addLines(); !strings.Contains(ls[0], "サブタスク  [⌂ ローカル]") || !strings.Contains(h.screen(), "Asana には送りません") {
 		t.Errorf("tab: %q", ls)
 	}
-	h.key("esc")
+	h.key("esc", "esc") // (typed: it asks once more)
 	h.m.lang = i18n.En
 	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[Task]  ⌂ Local ") || !strings.Contains(ls[1], "新居プロジェクト") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[Task]  Subtask   ⌂ Local ") || !strings.Contains(ls[1], "新居プロジェクト") {
 		t.Errorf("English: %q", ls)
 	}
-	h.key("tab")
-	if ls := h.addLines(); !strings.Contains(ls[0], "Task  [⌂ Local]") || !strings.Contains(h.screen(), "Not sent to Asana") {
+	h.addLocal()
+	if ls := h.addLines(); !strings.Contains(ls[0], "Subtask  [⌂ Local]") || !strings.Contains(h.screen(), "Not sent to Asana") {
 		t.Errorf("English tab: %q", ls)
 	}
 }
@@ -95,7 +95,7 @@ func TestLocalToggleMyTasksToDeskDefault(t *testing.T) {
 	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]") || !strings.Contains(ls[0], "⌂ ローカル") || strings.Contains(ls[1], "作業メモ") {
 		t.Fatalf("a: %q", ls)
 	}
-	h.key("tab")
+	h.addLocal()
 	if ls := h.addLines(); !strings.Contains(ls[1], "⌂ 作業メモ") {
 		t.Fatalf("tab: %q", ls)
 	}
@@ -117,11 +117,11 @@ func TestLocalToggleMyTasksToDeskDefault(t *testing.T) {
 	}
 
 	// The default is still Asana: no tab, or tab twice.
-	h.key("a")
+	h.key("esc", "a")
 	h.typeText("Asana のタスク")
-	h.key("enter")
+	h.key("enter", "esc")
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.key("tab")
 	h.typeText("Asana のタスク 2")
 	h.key("enter")
@@ -142,7 +142,7 @@ func TestLocalToggleDeskDefaultRenamed(t *testing.T) {
 	storefile.SetName(t, st.Path(), "desk_projects", g, "メモ\n帳\x1b[31m")
 	h := deskHarness(t, st, 160, 40)
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	place := h.addLines()[1]
 	if !strings.Contains(place, "⌂ メモ 帳") && !strings.Contains(place, "⌂ メモ帳") {
 		t.Errorf("place: %q", place)
@@ -169,7 +169,7 @@ func TestLocalToggleMyTasksCalendar(t *testing.T) {
 	}
 	h.m.cal.day = time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("年末の片付け")
 	h.key("enter")
 	ts := deskDefaultTasks(t, st, "作業メモ")
@@ -178,18 +178,15 @@ func TestLocalToggleMyTasksCalendar(t *testing.T) {
 	}
 }
 
-// The inbox and the recent changes switch too.
-func TestLocalToggleInboxAndRecent(t *testing.T) {
+// The recent changes switch too (nothing is added from the inbox: a archives there).
+func TestLocalToggleRecent(t *testing.T) {
 	t.Parallel()
-	for _, k := range []scopeKind{scopeInbox, scopeRecent} {
-		st := fixtureStore(t)
-		h := deskHarness(t, st, 160, 40)
-		h.m.scopes[h.m.scopeCursor].kind = k
-		h.key("a", "tab")
-		if ls := h.addLines(); !strings.Contains(ls[1], "⌂ 作業メモ") {
-			t.Errorf("%v: %q", k, ls)
-		}
-		h.key("esc")
+	h := deskHarness(t, fixtureStore(t), 160, 40)
+	h.m.scopes[h.m.scopeCursor].kind = scopeRecent
+	h.key("a")
+	h.addLocal()
+	if ls := h.addLines(); !strings.Contains(ls[1], "⌂ 作業メモ") {
+		t.Errorf("%q", ls)
 	}
 }
 
@@ -202,7 +199,7 @@ func TestLocalToggleProjectCalendarAndSearch(t *testing.T) {
 	h.m.cal.day = time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)
 	sel := h.selected()
 	h.key("a")
-	h.key("tab")
+	h.addLocal()
 	h.typeText("カレンダーから")
 	h.key("enter")
 	if !strings.Contains(h.m.status, "この画面には出ません") || h.selected() != sel || len(h.ops()) != 0 {
@@ -233,7 +230,7 @@ func TestLocalToggleProjectCalendarAndSearch(t *testing.T) {
 	if ls := h.addLines(); !strings.Contains(ls[0], "⌂ ローカル") {
 		t.Fatalf("a while searching: %q", ls)
 	}
-	h.key("tab")
+	h.addLocal()
 	h.typeText("検索から")
 	h.key("enter")
 	// (a search reads the local tasks too: shown if it matches; the selection stays)
@@ -242,22 +239,20 @@ func TestLocalToggleProjectCalendarAndSearch(t *testing.T) {
 	}
 }
 
-// A local project: the only tab is local, tab changes nothing.
+// A local project: every tab is local.
 func TestLocalToggleLocalProjectHead(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
-	ai.project("メモ帳")
+	ai.task(desk.NewTask{ProjectGID: ai.project("メモ帳"), Name: "下書き"})
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("メモ帳")
 	h.key("a")
-	before := h.screen()
-	if !strings.Contains(before, "[⌂ タスク] ") || strings.Contains(before, "tab 作る場所") || !strings.Contains(before, "Asana には送りません。") {
-		t.Errorf("a:\n%s", before)
-	}
-	h.key("tab")
-	if h.screen() != before {
-		t.Errorf("tab changed it:\n%s", h.screen())
+	for _, tabs := range []string{"[⌂ タスク] ⌂ サブタスク", "⌂ タスク [⌂ サブタスク]", "[⌂ タスク] ⌂ サブタスク"} {
+		if s := h.flat(); !strings.Contains(strings.ReplaceAll(s, "  ", " "), tabs) || !strings.Contains(s, "Asana には送りません") {
+			t.Errorf("no %q:\n%s", tabs, s)
+		}
+		h.key("tab")
 	}
 }
 
@@ -272,14 +267,12 @@ func TestLocalToggleNoDesk(t *testing.T) {
 		t.Errorf("a: %q", ls)
 	}
 	h.key("tab")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]") || strings.Contains(ls[0], "]  ⌂") || h.m.prompt.local {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]") || strings.Contains(ls[0], "⌂") || h.m.prompt.local {
 		t.Errorf("tab: %q", ls)
 	}
-	h.key("esc")
-	h.selectTaskNamed("ソファを買う")
-	h.key("S")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]") || strings.Contains(ls[0], "]  ⌂") {
-		t.Errorf("S: %q", ls)
+	h.key("tab")
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]") || h.m.prompt.local {
+		t.Errorf("tab tab: %q", ls)
 	}
 }
 
@@ -288,13 +281,13 @@ func TestLocalToggleSubtaskGuide(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := placedHarness(t)
 	h.selectTaskNamed("ソファを買う")
-	h.key("S")
+	h.byName("add_subtask")
 	if ls := h.addLines(); !strings.Contains(ls[0], "[サブタスク]  ⌂ ローカル") || !strings.Contains(ls[1], "ソファを買う") {
-		t.Errorf("S: %q", ls)
+		t.Errorf("add_subtask: %q", ls)
 	}
 	h.key("tab")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[⌂ ローカル]") || !strings.Contains(ls[1], "ソファを買う") {
-		t.Errorf("S, tab: %q", ls)
+	if ls := h.addLines(); !strings.Contains(ls[0], "[⌂ ローカル]") || !strings.Contains(ls[1], "新居プロジェクト › 家具") {
+		t.Errorf("add_subtask, tab: %q", ls)
 	}
 }
 
@@ -307,7 +300,7 @@ func TestLocalToggleNarrow(t *testing.T) {
 	h := deskHarness(t, st, 40, 30)
 	h.openScopeOf("p1")
 	h.key("a")
-	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  ⌂ ローカル") {
+	if ls := h.addLines(); !strings.Contains(ls[0], "[タスク]  サブタスク   ⌂ ローカル") {
 		t.Errorf("tabs %q", ls)
 	}
 	for _, l := range strings.Split(h.screen(), "\n") {
@@ -324,6 +317,7 @@ func TestLocalTogglePlaceChanged(t *testing.T) {
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
 	g := ai.project("消えるプロジェクト")
+	ai.task(desk.NewTask{ProjectGID: g, Name: "下書き"})
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("消えるプロジェクト")
 	h.key("a")
@@ -359,7 +353,7 @@ func TestLocalToggleTypedLocalNoPlace(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow)
-	ai.project("メモ帳")
+	ai.task(desk.NewTask{ProjectGID: ai.project("メモ帳"), Name: "下書き"})
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("メモ帳")
 	h.key("a")

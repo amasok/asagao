@@ -50,14 +50,10 @@ var (
 // The timeline (timeline.go): its marks of dependencies are in the help too (keymap.go).
 var (
 	tTlTitle     = i18n.New("タイムライン", "Timeline")
-	tTlFrom      = i18n.New(" %d/%d/%d〜", " %d/%d/%d-")
 	tTlBefore    = i18n.New("前", "B")
 	tTlAfter     = i18n.New("後", "A")
 	tTlWaiting   = i18n.New("待", "W")
 	tTlBothMarks = i18n.New("前 / 後", "B / A")
-	// Layouts of time.Format: the first day shown and the first day of each month.
-	tTlMonth     = i18n.New("1月", "Jan")
-	tTlYearMonth = i18n.New("2006年1月", "Jan 2006")
 )
 
 // Images and attachments (images.go, markdown.go, attachments.go).
@@ -111,7 +107,6 @@ var (
 	tMovedMy          = i18n.New("移動しました: %s → %s（マイタスク）", "Moved: %s → %s (My Tasks)")
 	tDueSet           = i18n.New("期日を %s にしました", "Set the due date to %s")
 	tDueCleared       = i18n.New("期日をなしにしました: %s", "Cleared the due date: %s")
-	tFilterPickTitle  = i18n.New("絞り込み", "Filter")
 	tTagsTitle        = i18n.New("タグ（%s）  enter / space で付け外し・esc で閉じる", "Tags (%s)  enter / space toggles · esc closes")
 	tTagNew           = i18n.New("＋ 新しいタグを作る…", "+ New tag...")
 	tTagAdded         = i18n.New("タグを付けました: #%s", "Added the tag: #%s")

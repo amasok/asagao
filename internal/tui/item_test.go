@@ -64,11 +64,11 @@ func TestRefillBackground(t *testing.T) {
 
 func TestChip(t *testing.T) {
 	h := newHarness(t, 100, 30)
-	if got := ansi.Strip(h.m.chip("保留", chipDanger)); got != " 保留 " {
+	if got := ansi.Strip(h.m.chip("保留", chipFix)); got != " 保留 " {
 		t.Errorf("chip = %q", got)
 	}
 	h.m.noColor = true
-	if got := h.m.chip("保留", chipDanger); got != "[保留]" {
+	if got := h.m.chip("保留", chipFix); got != "[保留]" {
 		t.Errorf("chip without colors = %q", got)
 	}
 }

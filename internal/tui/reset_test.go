@@ -109,7 +109,7 @@ func TestAccountChangedStatus(t *testing.T) {
 	_ = st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ローカル"}, testNow)
 	h.run(h.m.loadOutbox())
 	h.send(syncDoneMsg{err: fmt.Errorf("%w (other / me)", sync.ErrAccountChanged), at: testNow})
-	for _, want := range []string{"1 件", "ログインし直せば", "space I で初期化"} {
+	for _, want := range []string{"1 件", "ログインし直せば", "space i で初期化"} {
 		if !strings.Contains(h.m.status, want) {
 			t.Errorf("status missing %q: %q", want, h.m.status)
 		}

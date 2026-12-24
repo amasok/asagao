@@ -29,7 +29,7 @@ func TestPlacedFieldsAttackUnusableColumnNotATarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.chooseGroup("優先度")
-	h.key("v")
+	h.key("v", "v")
 	h.run(h.m.loadTasks())
 	h.m.selectInBoard(plan)
 	cols := h.m.boardColumns()
@@ -102,7 +102,7 @@ func TestPlacedFieldsAttackDollarOnLocalProject(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("下書き")
-	h.menu("$")
+	h.byName("edit_fields")
 	if h.m.picker != nil && h.m.picker.kind == pickEditFields {
 		t.Fatalf("$ opened the field list on a local project's task")
 	}
@@ -254,7 +254,7 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 	check("detail")
 	h.key("esc")
 	h.m.selectInList(plan)
-	h.menu("$")
+	h.byName("edit_fields")
 	check("field list")
 	for _, l := range h.pickerLabels() {
 		// (termsafe keeps a newline: the same for Asana's tasks, not new in 3b)
@@ -262,15 +262,16 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 			t.Errorf("label %q", l)
 		}
 	}
-	h.key("esc")
-	h.chooseGroup(name)
+	h.key("q")
+	h.m.picker = nil
+	h.chooseGroup(termsafe.String(bad))
 	check("list groups")
 	for _, hd := range h.headers() {
 		if strings.ContainsAny(hd, "\x1b\x07\n\r") {
 			t.Errorf("header %q", hd)
 		}
 	}
-	h.key("v")
+	h.key("v", "v")
 	check("board")
 	for _, c := range h.m.boardColumns() {
 		if strings.ContainsAny(c.Name, "\x1b\x07\n\r") {
@@ -298,19 +299,21 @@ func TestPlacedFieldsAttackSendingRefusesFieldKeys(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openScopeOf("p1")
 	h.chooseGroup("優先度")
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard(plan)
 	if tk := h.m.boardSelected(); tk == nil || tk.SendingTo == "" {
 		t.Fatalf("the task is not shown as sending: %+v", tk)
 	}
 	before := len(h.ops())
-	for _, k := range []string{"H", "L"} {
-		h.key(k)
-		if v := deskValue(t, st, plan, "pf1"); v != "hi" {
-			t.Errorf("%s changed the value: %v", k, v)
-		}
+	h.key("m", "m")
+	if h.m.picker != nil {
+		t.Errorf("m m offers the values: %v", h.pickerLabels())
 	}
-	h.menu("$")
+	h.key("q")
+	if v := deskValue(t, st, plan, "pf1"); v != "hi" {
+		t.Errorf("m m changed the value: %v", v)
+	}
+	h.byName("edit_fields")
 	if h.m.picker != nil && h.m.picker.kind == pickEditFields {
 		t.Errorf("$ opened on a task being sent")
 	}
@@ -324,7 +327,7 @@ func TestPlacedFieldsAttackMixedAssigneeOnlyAsana(t *testing.T) {
 	t.Parallel()
 	h, _, plan := placedFieldsHarness(t)
 	h.markRows("t1", plan)
-	h.menu("$")
+	h.byName("edit_fields")
 	if h.m.picker == nil {
 		t.Fatalf("no picker: %s", h.m.status)
 	}

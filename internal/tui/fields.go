@@ -261,23 +261,6 @@ type fieldPickerMsg struct {
 	err   error
 }
 
-// --- filter ---
-
-type fieldOptionsMsg struct {
-	options []readmodel.FieldOption
-	err     error
-}
-
-func (m *Model) openFieldFilterPicker() tea.Cmd {
-	st := m.deps.App
-	return func() tea.Msg {
-		opts, err := st.Query().ListFieldOptions(m.ctx)
-		return fieldOptionsMsg{options: opts, err: err}
-	}
-}
-
-// (the chooser of the field values: narrow.go)
-
 // updateFields handles the messages of this file.
 func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
@@ -311,13 +294,6 @@ func (m *Model) updateFields(msg tea.Msg) (tea.Cmd, bool) {
 		} else if msg.field.GID != "" && m.picker != nil && m.picker.kind == pickFieldMulti &&
 			!m.fieldSaving[fieldKey(msg.task.GID, msg.field.GID)] {
 			m.showFieldPicker(msg.task, msg.field)
-		}
-		return nil, true
-	case fieldOptionsMsg:
-		if msg.err != nil {
-			m.status = tFieldLoadError.F(m.lang, i18n.Message(m.lang, msg.err))
-		} else {
-			m.showFieldFilterPicker(msg.options)
 		}
 		return nil, true
 	}

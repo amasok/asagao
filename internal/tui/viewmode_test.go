@@ -8,7 +8,7 @@ import "testing"
 func TestViewModeKeptAcrossScopes(t *testing.T) {
 	h := projectHarness(t, timelineStore(t), nil)
 	project := h.m.scopeCursor
-	h.key("v")
+	h.key("v", "v")
 	if h.m.mode != viewBoard || !h.m.boardActive() {
 		t.Fatalf("v did not open the board: mode=%d", h.m.mode)
 	}
@@ -21,7 +21,7 @@ func TestViewModeKeptAcrossScopes(t *testing.T) {
 		t.Fatalf("back in the project: the board is gone (mode=%d)", h.m.mode)
 	}
 	h.key("h", "g", "l")
-	h.key("v")
+	h.key("v", "v")
 	if h.m.mode != viewCalendar || !h.m.calendarActive() || h.m.boardActive() || h.m.timelineActive() {
 		t.Fatalf("v in My Tasks from the board: mode=%d", h.m.mode)
 	}

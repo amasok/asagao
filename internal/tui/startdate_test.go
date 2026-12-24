@@ -33,7 +33,7 @@ func TestDetailStartDate(t *testing.T) {
 		t.Fatalf("no start date item:\n%s", h.screen())
 	}
 	h.key("enter")
-	if s := h.screen(); !strings.Contains(s, "開始日（") || !strings.Contains(s, "日付を入力…") || !strings.Contains(s, "開始日なし") {
+	if s := h.screen(); !strings.Contains(s, "開始日（") || !strings.Contains(s, "日付を入れる…") || !strings.Contains(s, "開始日なし") {
 		t.Fatalf("start chooser:\n%s", s)
 	}
 	h.key("g", "j", "enter") // 明日
@@ -90,7 +90,7 @@ func TestDetailStartDateHiddenByPlan(t *testing.T) {
 		h.key("j")
 	}
 	h.key("g")
-	if !strings.Contains(h.screen(), "2026/11/10(") { // written as the due date (#230)
+	if !strings.Contains(h.flat(), "開始日  11/10 (火)") { // written as the due date (#230)
 		t.Errorf("the start date is not shown:\n%s", h.screen())
 	}
 }
@@ -98,11 +98,18 @@ func TestDetailStartDateHiddenByPlan(t *testing.T) {
 // The start date set from the timeline (its detail) moves the start of the task's bar.
 func TestTimelineStartDate(t *testing.T) {
 	h := timelineHarness(t)
-	col := func(day int) int { return (day - 6) * 2 } // November day -> column
-	h.selectTask("t10")                               // 家具を運ぶ: due 11/21, no start date
-	if got := h.ganttOf("家具を運ぶ"); !strings.HasPrefix(strings.ReplaceAll(got, "│", " "), strings.Repeat(" ", col(21))+"██") {
-		t.Fatalf("before: %q", got)
+	col := func(day int) int { return daysBetween(h.m.tlOrigin(), time.Date(2026, 11, day, 0, 0, 0, 0, time.UTC)) }
+	bar := func(from, to int) { // November days
+		t.Helper()
+		w := daysLayout(h.m.width-4, h.m.tl.dayW).dayW
+		want := strings.Repeat(" ", col(from)*w) + strings.Repeat("█", (to-from+1)*w)
+		got := strings.ReplaceAll(noToday(h.ganttOf("家具を運ぶ")), "┆", " ")
+		if !strings.HasPrefix(got, want) || strings.Contains(strings.TrimPrefix(got, want), "█") {
+			t.Fatalf("%q, want %q", got, want)
+		}
 	}
+	h.selectTask("t10") // 家具を運ぶ: due 11/21, no start date
+	bar(21, 21)
 	h.key("enter")
 	h.key("g")
 	for range 30 {
@@ -119,9 +126,5 @@ func TestTimelineStartDate(t *testing.T) {
 	if !h.m.timelineActive() {
 		t.Fatalf("not back in the timeline:\n%s", h.screen())
 	}
-	want := strings.Repeat(" ", col(16)) + strings.Repeat("█", 12) // 11/16 to 11/21
-	got := strings.ReplaceAll(h.ganttOf("家具を運ぶ"), "│", " ")
-	if !strings.HasPrefix(got, want) || strings.Trim(strings.TrimPrefix(got, want), " ") != "" {
-		t.Fatalf("after: %q, want %q", got, want)
-	}
+	bar(16, 21)
 }

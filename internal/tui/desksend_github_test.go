@@ -47,7 +47,7 @@ func githubDeskHarnessRepos(t *testing.T, writable bool, repos []string) (*harne
 // 送る queues the issue and its Status, and the desk's list shows it being sent there.
 func TestDeskSendToGitHub(t *testing.T) {
 	h, task := githubDeskHarness(t, true)
-	h.key("~")
+	h.key("m", "g")
 	p := h.m.picker
 	if p == nil {
 		t.Fatalf("no picker: %q", h.m.status)
@@ -56,9 +56,8 @@ func TestDeskSendToGitHub(t *testing.T) {
 	for _, it := range p.items {
 		labels = append(labels, it.label)
 	}
-	asana, gh := slices.Index(labels, "Asana"), slices.Index(labels, markGitHub+" GitHub")
-	one := slices.Index(labels, markGitHub+" amasok/1 asagao")
-	if asana < 0 || gh < asana || one < gh || !p.items[gh].header || !p.items[asana].header || p.items[one].disabled ||
+	gh, one := slices.Index(labels, markGitHub+" GitHub"), slices.Index(labels, markGitHub+" amasok/1 asagao")
+	if gh < 0 || one < gh || !p.items[gh].header || p.items[one].disabled || slices.Contains(labels, "Asana") ||
 		slices.Contains(labels, "asagao") || strings.Contains(strings.Join(labels, "\n"), "amasok/9") {
 		t.Fatalf("destinations %q", labels)
 	}
@@ -103,7 +102,7 @@ func TestDeskSendToGitHub(t *testing.T) {
 	}
 	// Being sent: u and x say it is on its way to GitHub.
 	h.selectTaskNamed("#123 を直す手順")
-	h.key("~")
+	h.key("m", "g")
 	if h.m.picker != nil || h.m.status != tDeskSendingGitHub.In(i18n.Ja) {
 		t.Errorf("u while sent: %q", h.m.status)
 	}
@@ -112,7 +111,7 @@ func TestDeskSendToGitHub(t *testing.T) {
 // A draft (no repository asked without repos), with no Status; やめる queues nothing.
 func TestDeskSendToGitHubDraftAndCancel(t *testing.T) {
 	h, _ := githubDeskHarnessRepos(t, true, nil)
-	h.key("~")
+	h.key("m", "g")
 	h.choose(markGitHub + " amasok/1 asagao")
 	if s := h.pickerText(); strings.Contains(s, "Issue") {
 		t.Fatalf("the form asked without repos: %s", s)
@@ -125,7 +124,7 @@ func TestDeskSendToGitHubDraftAndCancel(t *testing.T) {
 	if n := len(h.ops()); n != 0 || h.m.picker != nil {
 		t.Fatalf("やめる queued %d", n)
 	}
-	h.key("~")
+	h.key("m", "g")
 	h.choose(markGitHub + " amasok/1 asagao")
 	h.choose("（付けない）")
 	h.choose("送る")
@@ -138,12 +137,18 @@ func TestDeskSendToGitHubDraftAndCancel(t *testing.T) {
 // A Project the viewer may not change is listed, not choosable, with why.
 func TestDeskSendToGitHubReadOnly(t *testing.T) {
 	h, _ := githubDeskHarness(t, false)
-	h.key("~")
-	p := h.m.picker
-	if p == nil {
-		t.Fatal("no picker")
+	h.key("m", "g")
+	if h.m.picker != nil || !strings.HasSuffix(h.m.status, tWinNoGitHub.In(i18n.Ja)) {
+		t.Errorf("m g with a Project that is only read: %+v (%q)", h.m.picker, h.m.status)
 	}
-	for _, it := range p.items {
+	for _, r := range h.m.actRows() {
+		if r.key == "g" && (r.act != nil || r.why == "") {
+			t.Errorf("the row g can be chosen: %+v", r)
+		}
+	}
+	h.key("q")
+	h.byName("send_to_asana") // (all the destinations: it is listed there, and says why)
+	for _, it := range h.m.picker.items {
 		if it.label == markGitHub+" amasok/1 asagao" {
 			if !it.disabled || it.hint != tDeskGitHubReadOnly.In(i18n.Ja) {
 				t.Errorf("read only %+v", it)

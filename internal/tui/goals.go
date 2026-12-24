@@ -42,7 +42,7 @@ type goalScreen struct {
 	// (a cached answer arriving later is older).
 	seq     int
 	fetched bool
-	extra   *goalExtra // verbs: what the tables show besides (goaltable.go)
+	extra   *goalExtra // what the tables show besides (goaltable.go)
 }
 
 // goalPage is a goal or a portfolio to come back to with esc.
@@ -94,7 +94,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 	g := &m.goals
 	g.seq++
 	g.fetched = false
-	seq, portfolios, current, tables := g.seq, g.portfolios, g.current, m.verbs()
+	seq, portfolios, current := g.seq, g.portfolios, g.current
 	uc, syncer, ctx := m.goalUseCases(), m.asana(), m.ctx
 	fetchedOf := m.cachedProjects()
 	load := func(fetched bool, ferr error) tea.Msg {
@@ -109,7 +109,7 @@ func (m *Model) loadGoalList(fetch bool) tea.Cmd {
 			}
 			msg.list, msg.err = uc.List(ctx, period)
 		}
-		if tables && msg.err == nil {
+		if msg.err == nil {
 			msg.extra = m.loadGoalExtra(ctx, msg.list, msg.pfs, fetchedOf)
 		}
 		return msg
@@ -187,7 +187,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 			}
 			return nil, true
 		}
-		at := m.goalUnderCursor() // (verbs: the rows under a goal or a portfolio come later)
+		at := m.goalUnderCursor() // (the rows under a goal or a portfolio come later)
 		g.list, g.pfs, g.pfsFetched, g.extra = msg.list, msg.pfs, msg.pfsAt, msg.extra
 		if msg.fetch != nil {
 			g.note = tGoalCached.F(m.lang, i18n.Message(m.lang, msg.fetch))
@@ -239,33 +239,18 @@ func (m *Model) goalRows() int {
 		return len(g.pf.Items)
 	case g.detailOpen():
 		return 0
-	case m.verbs():
-		return len(m.goalEntries())
-	case g.portfolios:
-		return len(g.pfs)
-	case g.list != nil:
-		return len(g.list.Goals)
 	}
-	return 0
+	return len(m.goalEntries())
 }
 
 func (m *Model) handleGoalKey(key string) (tea.Model, tea.Cmd) {
 	g := &m.goals
 	n := m.goalRows()
-	if m.verbs() {
-		switch key {
-		case "f": // (c of classic)
-			key = "c"
-		case "c":
-			return m, nil
-		case "o":
-			return m, m.openGoalPage()
-		case "?":
-			m.openHelp()
-			return m, nil
-		}
-	}
 	switch key {
+	case "o":
+		return m, m.openGoalPage()
+	case "?":
+		m.openHelp()
 	case "esc", "q", "backspace", "h", "left":
 		if len(g.stack) > 0 {
 			top := g.stack[len(g.stack)-1]
@@ -299,7 +284,7 @@ func (m *Model) handleGoalKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.openGoalScreen(other)
-	case "c":
+	case "f":
 		if g.detailOpen() || g.portfolios {
 			return m, nil
 		}
@@ -340,13 +325,9 @@ func (m *Model) openGoalRow() tea.Cmd {
 	case g.pf != nil:
 		it := g.pf.Items[g.cursor]
 		kind, gid, name = it.Type, it.GID, it.Name
-	case m.verbs():
+	default:
 		r := m.goalEntries()[g.cursor]
 		kind, gid, name = r.kind, r.gid, r.name
-	case g.portfolios:
-		kind, gid = "portfolio", g.pfs[g.cursor].GID
-	default:
-		kind, gid = "goal", g.list.Goals[g.cursor].GID
 	}
 	switch kind {
 	case "goal", "portfolio":
@@ -362,11 +343,8 @@ func (m *Model) openGoalRow() tea.Cmd {
 		for i, s := range m.scopes {
 			if s.kind == scopeProject && s.project == gid {
 				m.closeOverlay(overlayGoals)
-				cmd := m.moveScope(i - m.scopeCursor)
-				if m.verbs() { // (its overview, board 8-1; esc comes back here)
-					cmd = tea.Batch(cmd, m.openOverview())
-					m.overviewView.back = true
-				}
+				cmd := tea.Batch(m.moveScope(i-m.scopeCursor), m.openOverview()) // (board 8-1; esc comes back here)
+				m.overviewView.back = true
 				return cmd
 			}
 		}
@@ -405,7 +383,7 @@ func metricBar(l i18n.Lang, mt *readmodel.GoalMetric, width int) string {
 
 func (m *Model) renderGoals(w, h int) string {
 	g := &m.goals
-	if m.verbs() && !g.detailOpen() {
+	if !g.detailOpen() {
 		return m.renderGoalTable(w, h) // (goaltable.go)
 	}
 	var title string
@@ -498,73 +476,11 @@ func (m *Model) renderGoals(w, h int) string {
 			}
 			row(i, s)
 		}
-	case g.detailOpen():
+	default:
 		title = tGoalsLoading.In(l)
 		lines = append(lines, m.st.dim.Render(tGoalsBack.In(l)), "")
 		if g.note == "" {
 			lines = append(lines, m.st.dim.Render(tLoading.In(l)))
-		}
-	case g.portfolios:
-		title = tPortfoliosTitle.In(l)
-		help := tPortfoliosKeys.In(l)
-		if m.planOK(plan.Goals) {
-			help = tPortfoliosKeysTab.In(l)
-		}
-		lines = append(lines, m.st.dim.Render(help), "")
-		if len(g.pfs) == 0 && g.note == "" {
-			if g.pfsFetched == "" {
-				lines = append(lines, m.st.dim.Render(tFetchOnline.In(l)))
-			} else {
-				lines = append(lines, m.st.dim.Render(tPortfoliosNone.In(l)))
-			}
-		}
-		for i, p := range g.pfs {
-			s := ""
-			if p.Status != nil {
-				s = m.statusBadge(p.Status.StatusType) + " "
-			}
-			s += p.Name
-			if p.DueOn != "" {
-				s += m.st.dim.Render(tDueOn.F(l, p.DueOn))
-			}
-			row(i, s)
-		}
-	default:
-		title = tGoalsTitle.In(l)
-		if g.current {
-			title = tGoalsTitleCurrent.In(l)
-		}
-		help := tGoalsKeys.In(l)
-		if m.planOK(plan.Portfolios) {
-			help = tGoalsKeysTab.In(l)
-		}
-		lines = append(lines, m.st.dim.Render(help), "")
-		if g.list == nil {
-			if g.note == "" {
-				lines = append(lines, m.st.dim.Render(tLoading.In(l)))
-			}
-			break
-		}
-		if len(g.list.Goals) == 0 && g.note == "" {
-			if g.list.FetchedAt == "" {
-				lines = append(lines, m.st.dim.Render(tFetchOnline.In(l)))
-			} else {
-				lines = append(lines, m.st.dim.Render(tGoalsNone.In(l)))
-			}
-		}
-		barW := max(6, min(12, w/8))
-		for i, gl := range g.list.Goals {
-			s := m.goalBadge(gl.Status) + " " + gl.Name
-			if gl.Metric != nil {
-				s += "  " + m.st.dim.Render(metricBar(m.lang, gl.Metric, barW))
-			}
-			if gl.TimePeriod != nil {
-				s += m.st.dim.Render("  " + gl.TimePeriod.DisplayName)
-			}
-			if gl.Owner != nil {
-				s += m.st.dim.Render("  " + gl.Owner.Name)
-			}
-			row(i, s)
 		}
 	}
 	if g.note != "" {

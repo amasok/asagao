@@ -12,12 +12,9 @@ import (
 )
 
 // Projects whose tasks are fetched when they are opened (#54). The sidebar marks a project
-// whose tasks are not cached (unfetchedMark). Once the cursor rests on one, it is recorded
+// whose tasks are not cached (markUnfetched). Once the cursor rests on one, it is recorded
 // as a project to sync and, online, its incomplete tasks are fetched, then its completed
 // ones. Offline (or while another sync runs), the next sync fetches it.
-
-// unfetchedMark marks a project in the sidebar whose tasks are not cached yet.
-const unfetchedMark = markUnfetched + " "
 
 // openDelay is how long the cursor must rest on a project before it is fetched: moving
 // through the list fetches nothing.
@@ -44,7 +41,7 @@ type (
 // cursor rested on it for openDelay.
 func (m *Model) openProjectLater() tea.Cmd {
 	sc := m.currentScope()
-	if sc.kind != scopeProject || sc.fetched || m.overviewPaneShown() { // (verbs: with the overview, askOverview)
+	if sc.kind != scopeProject || sc.fetched || m.overviewPaneShown() { // (with the overview, askOverview)
 		return nil
 	}
 	gid := sc.project

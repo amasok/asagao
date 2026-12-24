@@ -104,7 +104,7 @@ func checkOneLineNames(t *testing.T, h *harness, height int) {
 		t.Errorf("%d lines on a terminal of %d\n%s", n, height, screen)
 	}
 	bodyH := h.m.bodyHeight()
-	if n := lipgloss.Height(h.m.renderScreen(bodyH, h.m.headerHeight())); n > bodyH {
+	if n := lipgloss.Height(h.m.renderScreen(bodyH, headerHeight)); n > bodyH {
 		t.Errorf("the screen is %d lines, with room for %d\n%s", n, bodyH, screen)
 	}
 	if row := brokenRow(screen); row != "" {
@@ -142,14 +142,14 @@ func TestNamesStayOnOneLine(t *testing.T) {
 		"list": func(*harness) {}, "my tasks": func(h *harness) { h.openMyTasks() },
 		"board": mode(viewBoard), "timeline": mode(viewTimeline),
 		"sidebar": func(h *harness) { h.m.focus = paneSidebar }, "detail": func(h *harness) { h.key("enter") },
-		"zoom": func(h *harness) { h.key("enter", "z") }, "group": func(h *harness) { h.key("|") },
-		"tags": func(h *harness) { h.key("#") }, "tag": func(h *harness) { h.key("#", "down", "enter") },
-		"move": func(h *harness) { h.key("m") }, "assign": func(h *harness) { h.key("a") }, "bulk": func(h *harness) { h.key("*", "x") },
-		"due": func(h *harness) { h.key("d") }, "outbox": func(h *harness) { h.key("!") }, "overview": func(h *harness) { h.key("O") },
-		"people": func(h *harness) { h.key("@") }, "delete": func(h *harness) { h.key("D") }, "comment": func(h *harness) { h.key("c") },
+		"zoom": func(h *harness) { h.key("enter", "v", "f") }, "group": func(h *harness) { h.key("v", "g") },
+		"tags": func(h *harness) { h.tagPicker() }, "tag": func(h *harness) { h.tagPicker(); h.key("down", "enter") },
+		"move": func(h *harness) { h.key("m", "m") }, "assign": func(h *harness) { h.key("s", "a") }, "bulk": func(h *harness) { h.key("*", "x") },
+		"due": func(h *harness) { h.key("s", "s") }, "outbox": func(h *harness) { h.key("!") }, "overview": func(h *harness) { h.do("overview") },
+		"people": func(h *harness) { h.key("f") }, "delete": func(h *harness) { h.key("d") }, "comment": func(h *harness) { h.key("c") },
 	} {
 		for size, w := range map[string]int{"wide": 160, "narrow": 80} {
-			t.Run("classic/"+name+"/"+size, func(t *testing.T) { check(t, settings.KeymapClassic, "2-1-"+name, open, w) })
+			t.Run("more/"+name+"/"+size, func(t *testing.T) { check(t, settings.KeymapVerbs, "2-1-"+name, open, w) })
 		}
 	}
 }
@@ -158,27 +158,21 @@ func TestNamesStayOnOneLine(t *testing.T) {
 // the terminal.
 func TestBulkQuestionStaysOnScreen(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		st := verbStore(t)
-		ai := newDeskWriter(t, st, "mcp:claude", boardNow.Add(-time.Hour))
-		memo := ai.project("計画")
-		s := ai.section(memo, "やること"+strings.Repeat("\n", 60)+brokenLine)
-		a := ai.task(desk.NewTask{ProjectGID: memo, SectionGID: s, Name: "一"})
-		ai.task(desk.NewTask{ProjectGID: memo, SectionGID: s, Name: "二"})
-		h := verbsOn(t, st, i18n.Ja, keymap, 100, 30, Deps{})
-		h.openDeskProject("計画")
-		h.m.selectInList(a)
-		checkOneLineNames(t, h, 30)
-		if keymap == settings.KeymapVerbs {
-			h.key("M", "x")
-		} else {
-			h.key("*", "x")
-		}
-		h.send(tea.WindowSizeMsg{Width: 100, Height: 30})
-		checkOneLineNames(t, h, 30)
-		if keymap == settings.KeymapClassic && (h.m.bulkAsk == nil || !strings.Contains(h.screen(), "(y/n)")) {
-			t.Errorf("the question is not on the screen (asked: %v)\n%s", h.m.bulkAsk != nil, h.screen())
-		}
+	st := verbStore(t)
+	ai := newDeskWriter(t, st, "mcp:claude", boardNow.Add(-time.Hour))
+	memo := ai.project("計画")
+	s := ai.section(memo, "やること"+strings.Repeat("\n", 60)+brokenLine)
+	a := ai.task(desk.NewTask{ProjectGID: memo, SectionGID: s, Name: "一"})
+	ai.task(desk.NewTask{ProjectGID: memo, SectionGID: s, Name: "二"})
+	h := verbsOn(t, st, i18n.Ja, settings.KeymapVerbs, 100, 30, Deps{})
+	h.openDeskProject("計画")
+	h.m.selectInList(a)
+	checkOneLineNames(t, h, 30)
+	h.key("*", "x")
+	h.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	checkOneLineNames(t, h, 30)
+	if h.m.bulkAsk == nil || !strings.Contains(h.screen(), "2 件を済みにしますか") {
+		t.Errorf("the question is not on the screen (asked: %v)\n%s", h.m.bulkAsk != nil, h.screen())
 	}
 }
 

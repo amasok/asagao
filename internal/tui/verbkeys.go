@@ -6,23 +6,21 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/settings"
 )
 
-// The two sets of keys ([ui] keymap, Issue #326): classic, the keys until now, and verbs,
-// one key per verb that means the same on every screen. actions() (keymap.go) writes each
-// action with its classic keys; verbHomes says where it is in verbs. The keys in force
-// (action.shortcut, group and key) are those of the TUI's set (actionsFor), with the
-// user's [keys] over them (withBindings).
+// One key per verb that means the same on every screen (Issue #326). actionTable (keymap.go)
+// writes each action with the keys it had before; verbHomes says where it is now. The keys
+// in force (action.shortcut, group and key) are those, with the user's [keys] over them
+// (withBindings).
 
-// keySet is how an action is reached in one set of keys.
+// keySet is how an action is reached.
 type keySet struct {
 	direct []string // the keys that work directly
 	group  string   // its group in the space menu ("": not in the menu, only found by name)
 	menu   string   // its key there ("": chosen with ↑↓ or by name)
 }
 
-// The groups of the space window of verbs besides groupTask, groupProject and groupOther.
+// The group of the space window besides groupTask, groupProject and groupOther.
 const groupGo = "go"
 
 // verbGroups are the groups of the space window in order, with the key that opens each.
@@ -41,22 +39,22 @@ func verbGroupTitle(l i18n.Lang, g string) string {
 	return tGroupRest.In(l)
 }
 
-// verbHome is where an action is in verbs, and its short name in the space window.
+// verbHome is where an action is, and its short name in the space window.
 type verbHome struct {
 	id    string
 	keys  keySet
 	label i18n.Text // (zero: the action's label)
-	// moved is where its classic direct key went, told when the key is pressed ("S は a の
+	// moved is where the direct key it had before went, told when the key is pressed ("S は a の
 	// あと tab に変わりました"); zero when the key still works or the action never had one.
 	moved i18n.Text
 	// path is the keys that reach it when it is neither direct nor in the space window's
 	// groups: those of the window it is in ("a tab"), or of the heading it is about ("[ e").
-	// Its classic direct keys tell it, unless moved says more.
+	// The direct keys it had before tell it, unless moved says more.
 	path string
 }
 
-// verbHomes are the actions whose keys are settled in verbs, in the order of the space
-// window (board 9-2). An action that is not here keeps its classic direct key.
+// verbHomes are the actions whose keys changed or are in the space window, in its order
+// (board 9-2). An action that is not here keeps the direct key of actionTable.
 var verbHomes = []verbHome{
 	{id: "duplicate", keys: keySet{group: groupTask, menu: "d"}, label: tVerbDuplicate},
 	{id: "time", keys: keySet{group: groupTask, menu: "h"}, label: tVerbTime},
@@ -167,43 +165,9 @@ func verbHomeOf(id string) (verbHome, bool) {
 	return verbHomes[i], true
 }
 
-// keymap is the TUI's set of keys: settings.KeymapVerbs or KeymapClassic.
-func (m *Model) keymap() string {
-	if m.deps.Keymap == settings.KeymapVerbs {
-		return settings.KeymapVerbs
-	}
-	return settings.KeymapClassic
-}
-
-// verbs reports whether the keys are those of verbs.
-func (m *Model) verbs() bool { return m.keymap() == settings.KeymapVerbs }
-
-// actionsFor is every action with its keys in both sets, those of keymap in force.
-func (m *Model) actionsFor(keymap string) []action {
-	acts := m.actionTable()
-	for i := range acts {
-		a := &acts[i]
-		a.classic = keySet{direct: a.shortcut, group: a.group, menu: a.key}
-		a.verbs = keySet{direct: a.classic.direct}
-		if h, ok := verbHomeOf(a.id); ok {
-			a.verbs = h.keys
-		}
-		if keymap == settings.KeymapVerbs {
-			a.shortcut, a.group, a.key = a.verbs.direct, a.verbs.group, a.verbs.menu
-			a.home = a.classic.group
-		} else {
-			a.home = a.group
-		}
-	}
-	return acts
-}
-
-// menuPath is how a is reached without a direct key: "space d" in classic, "space t d" in
-// verbs, else the keys of the window it is in, else "space /" (found by name).
-func (a action) menuPath(verbs bool) string {
-	if !verbs {
-		return "space " + a.key
-	}
+// menuPath is how a is reached without a direct key: "space t d", else the keys of the
+// window it is in, else "space /" (found by name).
+func (a action) menuPath() string {
 	if a.key == "" {
 		if h, ok := verbHomeOf(a.id); ok && h.path != "" {
 			return h.path
@@ -250,14 +214,10 @@ func (m *Model) takenBy(acts []action, a action, k string) (string, bool) {
 	return "", false
 }
 
-// LostKeys says, in l, which default keys of keymap the user's [keys] (bindings) gave to
-// another action, and where the action that had each is now. classic keeps them as before
-// (KeyConflicts), so it has none.
-func LostKeys(l i18n.Lang, keymap string, bindings map[string][]string) []string {
-	m := &Model{deps: Deps{KeyBindings: bindings, Keymap: keymap}, lang: l}
-	if !m.verbs() {
-		return nil
-	}
+// LostKeys says, in l, which default keys the user's [keys] (bindings) gave to another
+// action, and where the action that had each is now.
+func LostKeys(l i18n.Lang, bindings map[string][]string) []string {
+	m := &Model{deps: Deps{KeyBindings: bindings}, lang: l}
 	acts := m.actions()
 	for i, a := range acts {
 		if keys, ok := bindings[a.id]; ok {
@@ -279,18 +239,15 @@ func LostKeys(l i18n.Lang, keymap string, bindings map[string][]string) []string
 }
 
 // movedKey is what to say for key when it was the direct key of an action that is reached
-// another way in verbs ("" when it was not).
+// another way now ("" when it was not).
 func (m *Model) movedKey(key string) string {
-	if !m.verbs() {
-		return ""
-	}
 	ctx, said := m.keyContext(), ""
 	if (key == "(" || key == ")") && ctx == ctxList && !m.timelineActive() {
 		return tKeyMoved.F(m.lang, "( )", "[ ]")
 	}
 	for _, a := range m.actions() {
 		h, ok := verbHomeOf(a.id)
-		if !ok || h.wentTo(m.lang) == "" || a.ctx&ctx == 0 || !slices.Contains(a.classic.direct, key) || slices.Contains(h.keys.direct, key) {
+		if !ok || h.wentTo(m.lang) == "" || a.ctx&ctx == 0 || !slices.Contains(a.before.direct, key) || slices.Contains(h.keys.direct, key) {
 			continue
 		}
 		// of two that shared the key, the one that can be used here (~)
@@ -301,7 +258,7 @@ func (m *Model) movedKey(key string) string {
 	return said
 }
 
-// wentTo is where the classic direct keys of h went ("": nowhere).
+// wentTo is where the direct keys h had before went ("": nowhere).
 func (h verbHome) wentTo(l i18n.Lang) string {
 	if h.moved == (i18n.Text{}) {
 		return h.path
@@ -309,7 +266,7 @@ func (h verbHome) wentTo(l i18n.Lang) string {
 	return h.moved.In(l)
 }
 
-// --- actions of verbs only ---
+// --- actions of the space window ---
 
 // openKeySettings shows every key, headed by where the settings are and how to change them.
 func (m *Model) openKeySettings() tea.Cmd {
@@ -318,8 +275,8 @@ func (m *Model) openKeySettings() tea.Cmd {
 	return nil
 }
 
-// openPasskeys opens the passkeys' screen (P in the outbox overlay) from anywhere: over the
-// approvals, where esc goes back to.
+// openPasskeys opens the passkeys' screen from anywhere: over the approvals, where esc goes
+// back to.
 func (m *Model) openPasskeys() tea.Cmd {
 	return tea.Batch(m.openWaitingAt(sectionApprovals), m.openWebKeys())
 }
@@ -330,8 +287,7 @@ func (m *Model) hasProgress() bool {
 		slices.ContainsFunc(m.anchorScopes(), func(s scope) bool { return s.kind == scopeDeskProgress })
 }
 
-// goProgress opens 進み具合. In verbs the sidebar has its line only while it is open
-// (setProjects).
+// goProgress opens 進み具合. The sidebar has its line only while it is open (setProjects).
 func (m *Model) goProgress() tea.Cmd {
 	if m.scopeIndex(scopeDeskProgress) < 0 {
 		for _, s := range m.anchorScopes() {

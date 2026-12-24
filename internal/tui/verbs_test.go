@@ -20,8 +20,8 @@ import (
 	"github.com/amasok/asagao/internal/store"
 )
 
-// The first stage of the verbs keymap (Issue #326, openspec tui-verbs): the two sets of
-// keys, the space window, the help and the write windows.
+// The keys by verb (Issue #326, openspec tui-verbs): the keys, the space window, the help
+// and the write windows.
 
 func verbsJa(t *testing.T, w, h int) *harness {
 	t.Helper()
@@ -30,34 +30,31 @@ func verbsJa(t *testing.T, w, h int) *harness {
 
 // --- the keys ---
 
-// In both sets, no two actions that may be offered together have a key in common (but
-// those that share one on purpose), no two of a group of the space window, and no two
-// commands of a screen.
+// No two actions that may be offered together have a key in common (but those that share one
+// on purpose), no two of a group of the space window, and no two commands of a screen.
 func TestVerbKeysUnique(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		acts := (&Model{deps: Deps{Keymap: keymap}}).actions()
-		for i, a := range acts {
-			for _, b := range acts[i+1:] {
-				if a.ctx&b.ctx == 0 || a.needInbox != b.needInbox || sharesKeys(a.id, b.id) {
-					continue
-				}
-				for _, k := range a.shortcut {
-					if slices.Contains(b.shortcut, k) {
-						t.Errorf("%s: %s and %s are both %q", keymap, a.id, b.id, k)
-					}
+	acts := (&Model{}).actions()
+	for i, a := range acts {
+		for _, b := range acts[i+1:] {
+			if a.ctx&b.ctx == 0 || a.needInbox != b.needInbox || sharesKeys(a.id, b.id) {
+				continue
+			}
+			for _, k := range a.shortcut {
+				if slices.Contains(b.shortcut, k) {
+					t.Errorf("%s and %s are both %q", a.id, b.id, k)
 				}
 			}
 		}
-		for s := range screenEnd {
-			by := map[string]string{}
-			for _, k := range screenKeys[s] {
-				for _, key := range k.keysIn(keymap == settings.KeymapVerbs) {
-					if by[key] != "" {
-						t.Errorf("%s, screen %d: %s and %s are both %q", keymap, s, by[key], k.command, key)
-					}
-					by[key] = k.command
+	}
+	for s := range screenEnd {
+		by := map[string]string{}
+		for _, k := range screenKeys[s] {
+			for _, key := range k.keys {
+				if by[key] != "" {
+					t.Errorf("screen %d: %s and %s are both %q", s, by[key], k.command, key)
 				}
+				by[key] = k.command
 			}
 		}
 	}
@@ -70,7 +67,7 @@ func TestVerbKeysUnique(t *testing.T) {
 	}
 	seen := map[string]string{}
 	deletes := []string{"delete_task", "delete_anchored", "delete_local_project"} // (one at a time: ready)
-	for _, a := range (&Model{deps: Deps{Keymap: settings.KeymapVerbs}}).actions() {
+	for _, a := range acts {
 		if a.key == "" || slices.Contains(deletes[1:], a.id) {
 			continue
 		}
@@ -88,14 +85,14 @@ func TestVerbKeysUnique(t *testing.T) {
 	}
 }
 
-// keeps are the actions whose key is the same in both sets for good.
+// keeps are the actions whose key is the one they had before v0.20.0.
 var keeps = []string{"complete", "collapse", "collapse_all", "expand_all", "mark", "mark_all", "open_arrived"}
 
-// Every action has a place in verbs, its own (verbHomes) or the one it keeps, and is reached
-// there: by a key, in the space window, in a window, or by its name.
+// Every action has a place, its own (verbHomes) or the one it keeps, and is reached there:
+// by a key, in the space window, in a window, or by its name.
 func TestEveryOldKeyHasAHome(t *testing.T) {
 	t.Parallel()
-	for _, a := range (&Model{deps: Deps{Keymap: settings.KeymapVerbs}}).actions() {
+	for _, a := range (&Model{}).actions() {
 		h, home := verbHomeOf(a.id)
 		if home == slices.Contains(keeps, a.id) {
 			t.Errorf("%s: in verbHomes %v, keeps %v: want one of them", a.id, home, !home)
@@ -103,23 +100,23 @@ func TestEveryOldKeyHasAHome(t *testing.T) {
 		if len(a.shortcut) == 0 && a.key == "" && h.path == "" && a.id != "new_project" { // (a in the sidebar)
 			t.Errorf("%s: no key reaches it", a.id)
 		}
-		for _, k := range a.classic.direct {
+		for _, k := range a.before.direct {
 			if !slices.Contains(a.shortcut, k) && h.wentTo(i18n.Ja) == "" {
-				t.Errorf("%s: %q does nothing in verbs and does not say where it went", a.id, k)
+				t.Errorf("%s: %q does nothing and does not say where it went", a.id, k)
 			}
 		}
 	}
-	// the screens' commands have a key in verbs
+	// the screens' commands have a key
 	for s, keys := range screenKeys {
 		for _, k := range keys {
-			if len(k.keysIn(true)) == 0 && k.moved == "" {
-				t.Errorf("screen %d: %s has no key in verbs", s, k.command)
+			if len(k.keys) == 0 && k.moved == "" {
+				t.Errorf("screen %d: %s has no key", s, k.command)
 			}
 		}
 	}
 }
 
-// A key that verbs moved does nothing and says where it went.
+// A key that moved does nothing and says where it went.
 func TestMovedKeysSayWhere(t *testing.T) {
 	t.Parallel()
 	h := verbsJa(t, 160, 40)
@@ -158,7 +155,7 @@ func TestVerbsUserKeysWin(t *testing.T) {
 		if !slices.Equal(on, []string{c.id}) {
 			t.Errorf("%s = %q: the key does %v", c.id, c.key, on)
 		}
-		lost := LostKeys(i18n.Ja, settings.KeymapVerbs, b)
+		lost := LostKeys(i18n.Ja, b)
 		if c.loses == "" {
 			if len(lost) != 0 {
 				t.Errorf("%s = %q: says %q", c.id, c.key, lost)
@@ -196,53 +193,88 @@ func TestVerbsUserKeysWin(t *testing.T) {
 	}
 }
 
-// Every action can be bound, to a key any default uses, in both sets, and the TUI starts.
-func TestAnyBindingStartsInBothKeymaps(t *testing.T) {
+// Every action can be bound, to a key any default uses, and the action does it.
+func TestAnyBindingStarts(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		for _, id := range ActionIDs() {
-			for _, key := range []string{"a", "space", "?", "@", "ctrl+e"} {
-				b := map[string][]string{id: {key}}
-				m := &Model{deps: Deps{Keymap: keymap, KeyBindings: b}}
-				if acts := m.withBindings(m.actions()); len(acts) == 0 {
-					t.Fatalf("%s: %s = %q", keymap, id, key)
-				}
-				KeyConflicts(i18n.En, keymap, b)
-				LostKeys(i18n.En, keymap, b)
+	for _, id := range ActionIDs() {
+		for _, key := range []string{"a", "space", "?", "@", "ctrl+e"} {
+			b := map[string][]string{id: {key}}
+			m := &Model{deps: Deps{KeyBindings: b}}
+			acts := m.withBindings(m.actions())
+			if i := slices.IndexFunc(acts, func(a action) bool { return a.id == id }); i < 0 || !slices.Equal(acts[i].shortcut, []string{key}) {
+				t.Fatalf("%s = %q", id, key)
 			}
+			KeyConflicts(i18n.En, b)
+			LostKeys(i18n.En, b)
 		}
 	}
 }
 
-// classic is as before: its space menu, S, C, ctrl+e and esc.
-func TestClassicKeepsItsKeys(t *testing.T) {
+// oldKeys are the actions of the set of keys that went away in v0.22.0 (classic), with the
+// direct keys and the key of the space menu each had there, by the group of the menu it was
+// in. The list does not change: it is what someone who comes from an older version may
+// still press, look up in the docs, or have in [keys].
+var oldKeys = map[string][]struct{ id, direct, menu string }{groupTask: {
+	{"add_task", "a", "a"}, {"add_subtask", "S", "s"}, {"complete", "x", "x"}, {"edit", "e", "e"}, {"due", "", "d"},
+	{"assignee", "@", "u"}, {"tags", "", "t"}, {"manage_tags", "", "y"}, {"move", "m", "m"}, {"edit_fields", "", "$"},
+	{"append_field", "+", ""}, {"comment", "c", "c"}, {"comment_editor", "C", "C"}, {"like", "", "L"}, {"followers", "", "w"},
+	{"projects", "", "P"}, {"duplicate", "", "D"}, {"set_parent", "", "p"}, {"delete_task", "", "Z"}, {"local_thread", ";", ";"},
+	{"send_to_asana", "~", "^"}, {"copy_to_local", "~", "^"}, {"ask_agent", "", "."}, {"time", "", "h"}, {"attach", "", "A"},
+	{"images", "i", "i"}, {"browser", "o", "o"}, {"copy_link", "y", ":"},
+}, groupView: {
+	{"filter", "f", "f"}, {"tag_filter", "T", "T"}, {"search_asana", "", "g"}, {"saved_search", "", "/"}, {"field_filter", "", "F"},
+	{"assignee_filter", "", "%"}, {"view", "v", "v"}, {"zoom", "z", "z"}, {"views", "`", "`"}, {"group_by", "|", "|"},
+	{"board_cards", "'", "'"}, {"list_lines", "'", "'"}, {"card_fields", `"`, `"`}, {"collapse", "-", "-"}, {"collapse_all", "_", "_"},
+	{"expand_all", "+ =", "+"}, {"sidebar", "b", "b"}, {"wider", ">", ">"}, {"narrower", "<", "<"}, {"hide_detail", `\ ¥`, `\`},
+	{"list_zoom", "Z", ""}, {"mark", "V", "V"}, {"mark_down", "J shift+down", ""}, {"mark_up", "K shift+up", ""}, {"mark_group", "ctrl+v", "&"},
+	{"mark_all", "*", "*"}, {"inbox_read", "R", "R"}, {"inbox_read_all", "", "Y"},
+}, groupProject: {
+	{"rename_section", "E", "E"}, {"new_section", "", "n"}, {"section_up", "", "K"}, {"section_down", "", "J"}, {"delete_section", "", "H"},
+	{"new_project", "", "N"}, {"delete_local_project", "", "Z"}, {"task_from_template", "", "G"},
+	{"project_from_template", "", "B"}, {"duplicate_project", "", "S"}, {"overview", "", "O"}, {"statuses", "", "U"}, {"write_status", "", "W"},
+	{"project_fields", "", "#"}, {"members", "", "M"}, {"goals", "", "Q"}, {"portfolios", "", "l"}, {"archive", "", "X"},
+}, groupOther: {
+	{"delete_anchored", "", "Z"}, {"sync", "r", "r"}, {"reset", "", "I"}, {"outbox", "!", "!"}, {"open_arrived", "ctrl+o", ""}, {"agent_chats", "", ","}, {"help", "", "?"}, {"quit", "", "q"},
+}}
+
+// Everything the old keys did is still an action: found by its name in the space window
+// (and by a key, unless "space /" is said to be the way), its old direct key works still or
+// says where it went, and [keys] takes its name with any key it had.
+func TestOldActionsAreStillThere(t *testing.T) {
 	t.Parallel()
-	h := verbsHarness(t, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{})
-	if !strings.Contains(h.footer(), "space メニュー") || !strings.Contains(h.footer(), "x 完了") {
-		t.Errorf("footer %q", h.footer())
+	byName := map[string]string{} // id → how asagao keys says it is reached
+	for _, k := range DefaultKeys() {
+		byName[k.ID] = k.Keys
 	}
-	h.key(" ")
-	if s := h.screen(); !strings.Contains(s, "メニュー（キーを押す") || strings.Contains(s, "行き先") {
-		t.Errorf("space:\n%s", s)
+	h := verbsJa(t, 160, 40)
+	h.space()
+	h.key("/")
+	found := len(h.m.moreRows()) // (every action, with nothing typed)
+	if n := len(ActionIDs()); found != n {
+		t.Errorf("the space window finds %d of %d actions", found, n)
 	}
-	h.key("esc", "S")
-	if h.m.prompt.mode != promptSubtask {
-		t.Fatalf("S: mode %v", h.m.prompt.mode)
-	}
-	h.typeText("一つ")
-	h.key("enter")
-	if h.m.writing() {
-		t.Error("enter left the window open")
-	}
-	h.key("c")
-	h.typeText("書きかけ")
-	h.key("esc")
-	if h.m.writing() {
-		t.Error("esc asked before it closed")
-	}
-	h.key("esc", "esc", "esc")
-	if h.m.focus != paneList {
-		t.Errorf("esc went to pane %v", h.m.focus)
+	for _, old := range slices.Concat(oldKeys[groupTask], oldKeys[groupView], oldKeys[groupProject], oldKeys[groupOther]) {
+		if byName[old.id] == "" {
+			t.Errorf("%s: no way to it", old.id)
+			continue
+		}
+		a, _ := h.m.actionByID(old.id)
+		home, moved := verbHomeOf(old.id)
+		for _, key := range strings.Fields(old.direct) {
+			if !slices.Contains(a.shortcut, key) && (!moved || home.wentTo(i18n.Ja) == "") {
+				t.Errorf("%s: %q does nothing and does not say where it went", old.id, key)
+			}
+		}
+		for _, key := range append(strings.Fields(old.direct), old.menu) {
+			if key == "" {
+				continue
+			}
+			b := map[string][]string{old.id: {key}}
+			m := New(context.Background(), onStore(storeOf(h.m), Deps{Keymap: settings.KeymapClassic, KeyBindings: b, Lang: i18n.Ja}))
+			if got, _ := m.actionByID(old.id); !slices.Equal(got.shortcut, []string{key}) || !strings.Contains(m.status, tClassicGone.In(i18n.Ja)) {
+				t.Errorf("[keys] %s = %q: its keys %q, said %q", old.id, key, got.shortcut, m.status)
+			}
+		}
 	}
 }
 
@@ -635,33 +667,25 @@ func TestVerbsSpaceWindow(t *testing.T) {
 	}
 }
 
-// y right after a confirmation opened is dropped (0.4 seconds), in verbs only.
+// y right after a confirmation opened is dropped (0.4 seconds).
 func TestVerbsConfirmSettles(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		now := boardNow
-		h := verbsHarness(t, i18n.Ja, keymap, 160, 40, Deps{Now: func() time.Time { return now }})
-		if keymap == settings.KeymapVerbs {
-			h.key("d")
-		} else {
-			h.key(" ", "Z")
-		}
-		if h.m.confirming() == nil {
-			t.Fatalf("%s: nothing asked", keymap)
-		}
-		asked := h.m.confirming()
-		now = now.Add(100 * time.Millisecond)
-		h.key("enter")
-		if got := h.m.confirming() == asked; got != (keymap == settings.KeymapVerbs) {
-			t.Errorf("%s: enter after 0.1s: still asked %v", keymap, got)
-		}
-		if keymap == settings.KeymapVerbs {
-			now = now.Add(400 * time.Millisecond)
-			h.key("enter")
-			if h.m.confirming() == asked {
-				t.Error("enter after 0.5s did nothing")
-			}
-		}
+	now := boardNow
+	h := verbsHarness(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{Now: func() time.Time { return now }})
+	h.key("d")
+	asked := h.m.confirming()
+	if asked == nil {
+		t.Fatal("nothing asked")
+	}
+	now = now.Add(100 * time.Millisecond)
+	h.m.Update(keyEnter()) // (h.key lets the time pass first)
+	if h.m.confirming() != asked {
+		t.Error("enter after 0.1s answered it")
+	}
+	now = now.Add(400 * time.Millisecond)
+	h.key("enter")
+	if h.m.confirming() == asked {
+		t.Error("enter after 0.5s did nothing")
 	}
 }
 
@@ -688,7 +712,7 @@ func TestVerbsHelp(t *testing.T) {
 		t.Errorf("the marks:\n%s", s)
 	}
 	h.key("esc", " ", "k")
-	if s := h.screen(); !strings.Contains(s, "設定ファイル: /tmp/asagao/config.toml") || !strings.Contains(s, `keymap = "verbs"`) {
+	if s := h.screen(); !strings.Contains(s, "設定ファイル: /tmp/asagao/config.toml") || !strings.Contains(s, `[keys] complete = "D"`) || strings.Contains(s, "keymap") {
 		t.Errorf("space k:\n%s", s)
 	}
 }
@@ -719,16 +743,13 @@ func TestVerbsWindowsCutNothing(t *testing.T) {
 	}
 }
 
-// Offline, verbs says when the last sync was; classic's header is as before.
+// Offline, the header says when the last sync was.
 func TestVerbsHeaderSaysLastSync(t *testing.T) {
 	t.Parallel()
-	for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-		h := verbsHarness(t, i18n.Ja, keymap, 160, 40, Deps{})
-		h.m.syncState.last = time.Date(2026, 12, 22, 14, 20, 0, 0, time.Local)
-		head, _, _ := strings.Cut(h.screen(), "\n")
-		if got := strings.Contains(head, "○ オフライン  最後の同期 14:20"); got != (keymap == settings.KeymapVerbs) {
-			t.Errorf("%s: %q", keymap, head)
-		}
+	h := verbsJa(t, 160, 40)
+	h.m.syncState.last = time.Date(2026, 12, 22, 14, 20, 0, 0, time.Local)
+	if head, _, _ := strings.Cut(h.screen(), "\n"); !strings.Contains(head, "○ オフライン  最後の同期 14:20") {
+		t.Errorf("header %q", head)
 	}
 }
 
@@ -749,22 +770,18 @@ func TestHelpTellsEveryMark(t *testing.T) {
 
 // --- where it starts ---
 
-// --project, --task and asagao open land on the same place in both sets (board 9-5), and
-// what arrives while a window is written in waits.
-func TestVerbsStartsWhereClassicDoes(t *testing.T) {
+// Where --project, --task and asagao open land (board 9-5), and what arrives while a window
+// is written in waits.
+func TestVerbsStartsAt(t *testing.T) {
 	t.Parallel()
 	st := boardStore(t)
-	for _, start := range []StartAt{{}, {Project: "Web サイト改修"}, {Task: "phone"}} {
-		var got []string
-		for _, keymap := range []string{settings.KeymapVerbs, settings.KeymapClassic} {
-			d := onStore(st, Deps{Now: func() time.Time { return boardNow }, Keymap: keymap, Start: start})
-			h := &harness{t: t, m: New(context.Background(), d)}
-			h.send(tea.WindowSizeMsg{Width: 160, Height: 40})
-			h.run(h.m.Init())
-			got = append(got, fmt.Sprint(h.m.currentProject(), " ", h.selected(), " ", h.m.focus))
-		}
-		if got[0] != got[1] {
-			t.Errorf("%+v: verbs %q, classic %q", start, got[0], got[1])
+	for start, want := range map[StartAt]string{{}: " login 1", {Project: "Web サイト改修"}: "web login 1", {Task: "phone"}: "web phone 2"} {
+		d := onStore(st, Deps{Now: func() time.Time { return boardNow }, Keymap: settings.KeymapVerbs, Start: start})
+		h := &harness{t: t, m: New(context.Background(), d)}
+		h.send(tea.WindowSizeMsg{Width: 160, Height: 40})
+		h.run(h.m.Init())
+		if got := fmt.Sprint(h.m.currentProject(), " ", h.selected(), " ", h.m.focus); got != want {
+			t.Errorf("%+v: %q, want %q", start, got, want)
 		}
 	}
 	for name, keys := range map[string][]string{"a": {"a"}, "c": {"c"}, "find": {" ", "/"}} {

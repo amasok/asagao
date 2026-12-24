@@ -75,7 +75,7 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 		hs.openDeskProject("Notes")
 		s := hs.screen()
 		checkScreen(t, "list", s, w)
-		for _, want := range []string{markLocal + " Notes — not sent to Asana", "AI·2m"} {
+		for _, want := range []string{markLocal + " Notes", "2 tasks", "AI·2m"} {
 			if !strings.Contains(s, want) {
 				t.Errorf("the list lacks %q:\n%s", want, s)
 			}
@@ -100,8 +100,14 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 		hs.key("enter")
 		s := hs.screen()
 		checkScreen(t, "detail", s, w)
-		if !strings.Contains(s, "Local only") {
-			t.Errorf("the detail lacks its head:\n%s", s)
+		if !strings.Contains(s, "Subtasks 0/1") {
+			t.Errorf("the detail lacks its subtasks:\n%s", s)
+		}
+		wide, _ := englishDesk(t, 140, 30)
+		wide.openDeskProject("Notes")
+		wide.selectTaskNamed("Fix steps")
+		if s := wide.screen(); !strings.Contains(s, "Local only") || i18n.HasJapanese(s) {
+			t.Errorf("the pane of the detail lacks its head:\n%s", s)
 		}
 	})
 	t.Run("activity", func(t *testing.T) {
@@ -117,7 +123,7 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 		hs, _ := englishDesk(t, w, h)
 		hs.openDeskProject("Notes")
 		hs.selectTaskNamed("Fix steps")
-		hs.key("~")
+		hs.key("m", "u")
 		checkPicker(t, "where to", hs)
 		hs.choose("Moving")
 		checkPicker(t, "section", hs)
@@ -125,7 +131,7 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 		checkPicker(t, "send", hs)
 		checkScreen(t, "send", hs.screen(), w)
 		s := hs.pickerText()
-		for _, want := range []string{"Send it to Asana?", "\"Fix steps\" → Moving / Furniture", "Its 1 subtask is sent too. Its 1 comment stays here.",
+		for _, want := range []string{"Send it to Asana", "Moving › Furniture", "1 subtask", "1 comment",
 			tDeskSendVisible.In(i18n.En), "Send it with its 1 comment"} {
 			if !strings.Contains(s, want) {
 				t.Errorf("the confirmation lacks %q:\n%s", want, s)
@@ -135,17 +141,17 @@ func TestTUIEnglishDeskScreens(t *testing.T) {
 		if i18n.HasJapanese(hs.m.status) || !strings.HasPrefix(hs.m.status, "Sending to Asana: Fix steps → Moving") {
 			t.Errorf("status %q", hs.m.status)
 		}
-		hs.key("!")
+		hs.openTab(sectionUnsent)
 		s = hs.screen()
 		checkScreen(t, "outbox", s, w)
-		if !strings.Contains(s, tOutboxTitle.In(i18n.En)) || strings.Contains(s, tOutboxEmpty.In(i18n.En)) {
+		if !strings.Contains(s, "Fix steps") || strings.Contains(s, tOutboxEmpty.In(i18n.En)) {
 			t.Errorf("the outbox is not open with the send queued:\n%s", s)
 		}
 	})
 	t.Run("copy", func(t *testing.T) {
 		hs, _ := englishDesk(t, w, h)
 		hs.m.selectInList("t1")
-		hs.key("~")
+		hs.key("m", "l")
 		checkPicker(t, "copy", hs)
 		checkScreen(t, "copy", hs.screen(), w)
 		// no local project for copies yet: the one it makes, named in the display language
@@ -170,7 +176,7 @@ func TestDeskCopyNamesTheStoredProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs.m.selectInList("t1")
-	hs.key("~")
+	hs.key("m", "l")
 	if s := hs.pickerText(); !strings.Contains(s, markLocal+" "+name) || strings.Contains(s, "Work notes") {
 		t.Errorf("the confirmation does not name %q:\n%s", name, s)
 	}

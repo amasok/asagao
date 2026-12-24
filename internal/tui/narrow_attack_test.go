@@ -63,7 +63,7 @@ func TestNarrowAttackToggleDoesNotWriteIntoLoadsSlice(t *testing.T) {
 	pickAt(t, h, "g2")
 	pickAt(t, h, "g1")
 	pickAt(t, h, "g2")
-	h.m.showFieldFilterPicker([]readmodel.FieldOption{{FieldGID: "f1", FieldName: "n", Option: "b", Tasks: 1}})
+	h.m.showFieldFilterPickerOf([]readmodel.FieldOption{{FieldGID: "f1", FieldName: "n", Option: "b", Tasks: 1}}, "")
 	pickAt(t, h, fieldOptionValue(fieldFilter{field: "f1", fieldName: "n", value: "b"}))
 	h.m.showAssigneeFilterPicker(assigneeFilterMsg{users: []readmodel.UserRef{{GID: "u3", Name: "Q"}}, me: "me"})
 	pickAt(t, h, "u3")
@@ -82,7 +82,7 @@ func TestNarrowAttackToggleWhileLoading(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
-	h.key("T")
+	h.tagPicker()
 	p := h.m.picker
 	var cmds []tea.Cmd
 	for i := 0; i < 12; i++ {
@@ -105,7 +105,7 @@ func TestNarrowAttackStaleLoadIgnored(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
-	h.key("T")
+	h.tagPicker()
 	c1 := h.m.pickTagFilter(h.m.picker, pickerItem{value: "g1", name: "買い物"}) // t1 only
 	c2 := h.m.pickTagFilter(h.m.picker, pickerItem{value: "g1", name: "買い物"}) // off: all
 	m1, m2 := msgsOf(c1), msgsOf(c2)
@@ -161,7 +161,7 @@ func TestNarrowAttackMatchToggleFewTags(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
-	h.key("T")
+	h.tagPicker()
 	pickAt(t, h, narrowMatch)
 	pickAt(t, h, narrowMatch)
 	if h.m.list.tagsAll || len(listGIDs(h)) != 4 {
@@ -256,17 +256,18 @@ func TestNarrowAttackMyTasksAssignee(t *testing.T) {
 	if s := h.screen(); strings.Contains(s, "担当者で絞り込んでいます") {
 		t.Fatalf("the empty text on a non-empty list:\n%s", s)
 	}
-	// space % (the menu) does the same as calling it
-	h.key(" ", "%")
-	if h.m.picker != nil {
-		t.Fatal("% opened a chooser on My Tasks")
+	// the window of f says why instead of its people
+	h.key("f")
+	if s := h.screen(); !strings.Contains(s, tAssigneeFilterMine.In(h.m.lang)) {
+		t.Fatalf("f on My Tasks does not say why not:\n%s", s)
 	}
+	h.key("esc")
 	// back to the project: it applies again, and the picker shows it chosen
 	narrowOpenProject(h)
 	if got := listGIDs(h); !reflect.DeepEqual(got, []string{"t4"}) {
 		t.Fatalf("%v", got)
 	}
-	h.key(" ", "%")
+	h.run(h.m.openAssigneeFilterPicker())
 	if h.m.picker == nil || h.m.picker.kind != pickAssigneeFilter {
 		t.Fatalf("no chooser: %q", h.m.status)
 	}
@@ -382,7 +383,7 @@ func TestNarrowAttackDeleteTagByGID(t *testing.T) {
 func TestNarrowAttackCalendar(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.calendarActive() {
 		t.Fatal("no calendar")
 	}
@@ -412,10 +413,10 @@ func TestNarrowAttackCalendar(t *testing.T) {
 func TestNarrowAttackFieldValueWithNUL(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.showFieldFilterPicker([]readmodel.FieldOption{
+	h.m.showFieldFilterPickerOf([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優先度", Option: "高\x00x", Tasks: 1},
 		{FieldGID: "f1", FieldName: "優先度", Option: "低", Tasks: 1},
-	})
+	}, "")
 	for _, it := range h.m.picker.items {
 		if strings.HasPrefix(it.value, "\x00") {
 			continue
@@ -456,7 +457,7 @@ func TestNarrowAttackChosenTagGoneStaysOffable(t *testing.T) {
 	if got := listGIDs(h); len(got) != 0 {
 		t.Fatalf("%v", got)
 	}
-	h.key("T")
+	h.tagPicker()
 	pickAt(t, h, "gone")
 	if len(h.m.list.tagFilters) != 0 || len(listGIDs(h)) != 4 {
 		t.Fatalf("%v %v", h.m.list.tagFilters, listGIDs(h))

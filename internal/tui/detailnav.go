@@ -34,7 +34,7 @@ type detailState struct {
 	tab detailTab // the tab chosen (shownTab)
 	// queuedDrawn is the note of what waits to be sent, as 項目 was drawn with it (noteInFields)
 	queuedDrawn string
-	// drawnFields is the task whose 項目 was drawn last, in verbs ("": something else was)
+	// drawnFields is the task whose 項目 was drawn last ("": something else was)
 	drawnFields string
 	// bare: only the task's name is known (it is not read yet, or not in the cache): the ⌂
 	// tab alone is there (openAnchor)

@@ -50,21 +50,12 @@ func TestDeskWaitingAgentsExcludes(t *testing.T) {
 	me.task(desk.NewTask{ProjectGID: p, Name: "誰も待たない", Assignee: desk.AssigneeMe})
 
 	h := deskHarness(t, st, 140, 30)
-	found := false
-	for _, l := range h.sidebar() {
-		if strings.HasPrefix(l, "⌂ AI が待っている") {
-			found = strings.HasSuffix(strings.TrimSpace(l), "1")
-			if !found {
-				t.Errorf("count: %q", l)
-			}
-		}
+	if n := h.awaitingCount(); n != 1 {
+		t.Errorf("the header counts %d", n)
 	}
-	if !found {
-		t.Fatalf("no sidebar line: %q", h.sidebar())
-	}
-	h.openScopeKind(scopeDeskWaitingAgents)
+	h.openTab(sectionAgents)
 	s := h.screen()
-	if !strings.Contains(s, "数える") || !strings.Contains(s, "⧗ 待つ AI") {
+	if !strings.Contains(s, "[AI が待っている 1]") || !strings.Contains(s, "☐ 数える") || !strings.Contains(s, "⧗ 待つ AI") {
 		t.Errorf("the counted one is missing:\n%s", s)
 	}
 	for _, no := range []string{"完了済み", "待ちを終えた", "AI の前提", "人の前提", "誰も待たない"} {
@@ -81,23 +72,12 @@ func TestDeskFilterCannotBeChosenInMyTasks(t *testing.T) {
 	assigneeDesk(t, st)
 	h := deskHarness(t, st, 160, 30)
 	h.key("f")
-	if h.m.picker == nil {
-		t.Fatal("f opens no picker")
+	if h.m.act == nil {
+		t.Fatal("f opens no window")
 	}
-	for i := range h.m.picker.items {
-		it := h.m.picker.items[i]
-		if strings.HasPrefix(it.value, filterValueDeskAssignee) || strings.HasPrefix(it.value, filterValueDeskDeps) {
-			if !it.disabled {
-				t.Errorf("%q should be disabled in My Tasks", it.label)
-			}
-			h.m.picker.cursor = i
-			h.key("enter")
-			if h.m.list.deskAssignee != "" || h.m.list.deskDeps != "" {
-				t.Fatalf("enter on disabled %q set %q/%q", it.label, h.m.list.deskAssignee, h.m.list.deskDeps)
-			}
-			if h.m.picker == nil {
-				h.key("f")
-			}
+	for _, r := range h.m.actRows() {
+		if r.id == "desk" || r.id == "deps" {
+			t.Errorf("%q is offered in My Tasks", r.id)
 		}
 	}
 	// chosen in a project, then back to My Tasks: the list is not narrowed there
@@ -115,7 +95,7 @@ func TestDeskFilterCannotBeChosenInMyTasks(t *testing.T) {
 	for _, b := range h.m.deskFilterBadges() {
 		t.Errorf("badge %q shown in My Tasks", b)
 	}
-	if strings.Contains(h.screen(), "[@AI]") {
+	if strings.Contains(strings.Split(h.screen(), "\n")[0], "@AI") {
 		t.Errorf("the project's badge in My Tasks:\n%s", h.screen())
 	}
 }

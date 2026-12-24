@@ -36,13 +36,9 @@ func TestOverlaySlotIsExclusive(t *testing.T) {
 // panes (no menu left behind under it). Another key does not close it (Issue #232).
 func TestHelpFromMenuLeavesNoMenu(t *testing.T) {
 	h := newHarness(t, 100, 30)
-	h.key("space")
-	if !h.m.showing(overlayMenu) {
-		t.Fatal("space did not open the menu")
-	}
-	h.key("?")
+	h.byName("help")
 	if !h.m.showing(overlayHelp) {
-		t.Fatalf("? from the menu did not open the help: overlay = %d", h.m.overlay)
+		t.Fatalf("help from the menu did not open the help: overlay = %d", h.m.overlay)
 	}
 	h.key("x")
 	if !h.m.showing(overlayHelp) {
@@ -52,7 +48,7 @@ func TestHelpFromMenuLeavesNoMenu(t *testing.T) {
 	if h.m.overlay != overlayNone {
 		t.Fatalf("a key on the help left overlay %d", h.m.overlay)
 	}
-	if strings.Contains(h.screen(), "メニュー（") {
+	if strings.Contains(h.screen(), tMoreTitle.In(h.m.lang)) {
 		t.Fatalf("the menu is still drawn:\n%s", h.screen())
 	}
 }

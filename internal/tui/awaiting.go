@@ -1,77 +1,22 @@
 package tui
 
 import (
-	"context"
-	"fmt"
-	"strings"
-	"time"
-
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // The local conversations awaiting the user's reply (Issue #282, design 4 章): a local-only
-// task, or an Asana task's local thread, whose last counted comment is an agent's. The
-// sidebar's ⌂ 返事待ち lists them, the newest question first; the rows of the lists mark
-// them with ? (view.go, anchor.go).
+// task, or an Asana task's local thread, whose last counted comment is an agent's. The tab
+// 返事待ち of what waits lists them, the newest question first (waiting.go); the rows of the
+// lists mark them with a chip (item.go taskChips).
 
 // awaitingItem is a row of 返事待ち: the task (local-only or Asana's) and the agent's
 // comment it awaits a reply to.
 type awaitingItem struct {
 	task  readmodel.TaskSummary
 	reply readmodel.AwaitingReply
-}
-
-// awaitingRows are the rows of 返事待ち: each task, the newest question first, with the
-// head of the agent's comment under it; a note when there is none (in l).
-func awaitingRows(ctx context.Context, l i18n.Lang, st *app.UseCases) ([]row, error) {
-	items, err := awaitingItems(ctx, st) // (waiting.go)
-	if err != nil {
-		return nil, err
-	}
-	var rows []row
-	for i := range items {
-		it := &items[i]
-		rows = append(rows, row{awaiting: it})
-		if it.reply.Text != "" {
-			rows = append(rows, row{awaiting: it, awaitingText: true})
-		}
-	}
-	if len(rows) == 0 {
-		return []row{{header: tAwaitingNone.In(l), note: true}}, nil
-	}
-	return rows, nil
-}
-
-// awaitingListTitle is the title of 返事待ち ("" in another list).
-func (m *Model) awaitingListTitle() string {
-	if m.currentScope().kind != scopeDeskAwaiting {
-		return ""
-	}
-	n := 0
-	for _, r := range m.list.rows {
-		if r.awaiting != nil && !r.awaitingText {
-			n++
-		}
-	}
-	return fmt.Sprintf("%s %s (%d)", markLocal, tAwaitingScope.In(m.lang), n)
-}
-
-// selectedAwaitingRow is the row of 返事待ち under the cursor.
-func (m *Model) selectedAwaitingRow() *awaitingItem {
-	if m.list.cursor < 0 || m.list.cursor >= len(m.list.rows) {
-		return nil
-	}
-	if r := m.list.rows[m.list.cursor]; r.awaiting != nil && !r.awaitingText {
-		return r.awaiting
-	}
-	return nil
 }
 
 // openAwaiting is enter on a row of 返事待ち: a local-only task's detail, or the ; screen
@@ -106,53 +51,6 @@ func (m *Model) awaitingWhere(t readmodel.TaskSummary) string {
 	return project + " " + thread
 }
 
-// awaitingLines are the lines of a row of 返事待ち, w wide (openspec tui-charm design-3.md
-// 2 章): the task and the chip 返事待ち; faint under it, who asked and when, where the task
-// is and the head of the agent's comment (its own row, awaitingText, takes no line then).
-// One line in the one-line form (awaitingLine).
-func (m *Model) awaitingLines(r row, w int, oneLine bool) []string {
-	if oneLine {
-		return []string{m.awaitingLine(r, w)}
-	}
-	a := r.awaiting
-	kind := chipWarn
-	if m.verbs() {
-		kind = chipAsked
-	}
-	chip := m.chip(tChipReply.In(m.lang), kind)
-	cw := ansi.StringWidth(chip)
-	name := ansi.Truncate(desk.OneLine(a.task.Name), max(1, w-cw-1), "…")
-	first := name + strings.Repeat(" ", max(1, w-ansi.StringWidth(name)-cw)) + chip
-	who := format.ThreadWho(m.lang, a.reply.By)
-	if at, err := time.Parse(time.RFC3339Nano, a.reply.At); err == nil {
-		who += " " + shortAgo(m.lang, at, m.deps.Now())
-	}
-	parts := []string{who, m.awaitingWhere(a.task)}
-	if head := desk.OneLine(desk.CommentHead(a.reply.Text)); head != "" {
-		parts = append(parts, desk.TextBar+" "+head)
-	}
-	return []string{first, m.st.dim.Render(ansi.Truncate(strings.Join(parts, " · "), w, "…"))}
-}
-
-// awaitingLine draws a row of 返事待ち on one line: ?, the task, where it is, who asked
-// and when; or the line under it, the head of the agent's comment.
-func (m *Model) awaitingLine(r row, w int) string {
-	a := r.awaiting
-	if r.awaitingText {
-		head := desk.OneLine(desk.CommentHead(a.reply.Text))
-		return "  " + m.st.dim.Render(ansi.Truncate(desk.TextBar+" "+head, max(1, w-2), "…"))
-	}
-	who := format.ThreadWho(m.lang, a.reply.By)
-	if at, err := time.Parse(time.RFC3339Nano, a.reply.At); err == nil {
-		who += "·" + shortAgo(m.lang, at, m.deps.Now())
-	}
-	right := ansi.Truncate(m.awaitingWhere(a.task)+"  "+who, max(1, w*2/3), "…")
-	mark := markReply + " "
-	nameW := max(4, w-ansi.StringWidth(mark)-ansi.StringWidth(right)-1)
-	left := padRight(ansi.Truncate(desk.OneLine(a.task.Name), nameW, "…"), nameW)
-	return m.st.localText.Render(markReply) + " " + left + " " + m.st.dim.Render(right)
-}
-
 // awaitsReply reports whether the local conversation of task g awaits the user's reply,
 // as last read for the sidebar.
 func (m *Model) awaitsReply(g string) bool {
@@ -162,14 +60,4 @@ func (m *Model) awaitsReply(g string) bool {
 		}
 	}
 	return false
-}
-
-// awaitingAgo is "? AI·2分": a row's mark of a conversation awaiting the user's reply,
-// with when the agent's last comment was written (at, RFC 3339).
-func (m *Model) awaitingAgo(at string) string {
-	text := markReply + " AI"
-	if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
-		text += "·" + shortAgo(m.lang, t, m.deps.Now())
-	}
-	return text
 }
