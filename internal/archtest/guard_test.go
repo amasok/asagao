@@ -61,12 +61,30 @@ type testFile struct {
 }
 
 // testFiles reads every *_test.go file below root (whatever its build tags), by folder
-// relative to root. Folders that the go command leaves out (testdata, vendor, names
-// starting with . or _, such as .worktrees and .git) and other modules are skipped.
+// relative to root (walkGo).
 func testFiles(root string) (map[string][]testFile, error) {
 	out := map[string][]testFile{}
 	fset := token.NewFileSet()
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := walkGo(root, func(path, dir, name string) error {
+		if !strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		out[dir] = append(out[dir], testFile{name: name, f: f, constraint: constraintOf(name, f)})
+		return nil
+	})
+	return out, err
+}
+
+// walkGo calls visit with every Go file below root (whatever its build tags): its path, its
+// folder relative to root and its name. Folders that the go command leaves out (testdata,
+// vendor, names starting with . or _, such as .worktrees and .git) and other modules are
+// skipped.
+func walkGo(root string, visit func(path, dir, name string) error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -83,22 +101,15 @@ func testFiles(root string) (map[string][]testFile, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(name, "_test.go") || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+		if !strings.HasSuffix(name, ".go") || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 			return nil
-		}
-		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
-		if err != nil {
-			return err
 		}
 		rel, err := filepath.Rel(root, filepath.Dir(path))
 		if err != nil {
 			return err
 		}
-		rel = filepath.ToSlash(rel)
-		out[rel] = append(out[rel], testFile{name: name, f: f, constraint: constraintOf(name, f)})
-		return nil
+		return visit(path, filepath.ToSlash(rel), name)
 	})
-	return out, err
 }
 
 // knownOSArch are the GOOS and GOARCH values that, as the last parts of a file name

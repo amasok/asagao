@@ -66,6 +66,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/xdg` | 共通 | (d3 で `internal/config` の `ConfigDir`・`DataDir`・`CacheDir` の決まりを移した) | なし | ツールのフォルダの場所 (XDG)。環境変数とホームディレクトリだけを読む |
 | `internal/testguard` | テストの支え | (#53 で足した) | なし | テストの前に HOME と XDG のフォルダを一時フォルダに向ける。テストのあるパッケージは、どれも `TestMain` から `testguard.Main` (または `Run`) を呼ぶ。import してよいのはテストのファイルだけ (archtest で確かめる) |
 | `internal/testsupport/...` (`fakehttp`・`fakeasana`・`fakegithub`) | テストの支え | (#111 で足した) | なし | テストが話す偽のサービス。`fakehttp` は要求を記録して、テストが決めた応答を返す土台 (決めていない要求はテストを落とす)。`fakeasana` は Asana の REST、`fakegithub` は GitHub の GraphQL。標準ライブラリとほかのテストの支えだけを使う。import してよいのはテストのファイルだけ (archtest で確かめる) |
+| `internal/testsupport/poll` | テストの支え | (#381 で足した) | なし | 知らせてもらう手段が無いもの (別のプロセス・ファイル・store の中身) を、条件が真になるまで上限つきで見直す (`Until`)。テストで sleep してよいのはここだけ (ADR 0014、archtest で確かめる) |
 | `internal/tui` | 入り口 | 同じ | bubbletea、bubbles、lipgloss、glamour、x/ansi | 画面 |
 | `internal/mcpserver` | 入り口 | 同じ | MCP go-sdk、jsonschema-go (search_tasks の入力のスキーマ、#236)、x/sys (添付を開く)、x/text (macOS のファイル名の比較、#126) | MCP のツール |
 | `internal/webctl` | adapter | (#247 で足した) | x/sys (flock・ソケットの相手の uid) | `asagao web` のロック (`web.lock`)・`web open` が一度きりの URL をもらう UNIX ソケット (`web.sock`、0600、同じ uid だけ)・裏での起動 (`asagao web --serve`、`Setsid`)。フォルダは `$XDG_RUNTIME_DIR/asagao` か `$XDG_STATE_HOME/asagao` (0700、リンク・他人の持ち物を断る)。unix だけ |

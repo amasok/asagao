@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"runtime"
 	"slices"
 	"strings"
@@ -15,10 +16,97 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
+	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/poll"
+	"github.com/amasok/asagao/internal/wire"
 )
 
 // Attacks on wait_for_activity (Issue #361): many calls at once, a full table of watchers,
 // a store another process holds, the server's end while calls wait, a tool prefix.
+
+// toldStore is a store that tells of the writes of the server as a watcher, and refuses them
+// while refusal is set.
+type toldStore struct {
+	*store.Store
+	// began rings before each write, putFailed after a PutWatcher that failed.
+	began, putFailed bell
+
+	mu      stdsync.Mutex
+	refusal error
+}
+
+// toldServer is a watchServer on a toldStore.
+func toldServer(t *testing.T) (*Server, *toldStore) {
+	t.Helper()
+	s, st := watchServer(t)
+	told := &toldStore{Store: st}
+	s.App = wire.UseCases(told)
+	return s, told
+}
+
+func (s *toldStore) refuse(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refusal = err
+}
+
+func (s *toldStore) write(do func() error) error {
+	s.began.ring()
+	s.mu.Lock()
+	err := s.refusal
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return do()
+}
+
+func (s *toldStore) PutWatcher(ctx context.Context, w agentwatch.Watcher, now time.Time) error {
+	err := s.write(func() error { return s.Store.PutWatcher(ctx, w, now) })
+	if err != nil {
+		s.putFailed.ring()
+	}
+	return err
+}
+
+func (s *toldStore) BeatWatcher(ctx context.Context, id string, waiting int, takes bool, now time.Time) error {
+	return s.write(func() error { return s.Store.BeatWatcher(ctx, id, waiting, takes, now) })
+}
+
+// bell tells whoever waits for the next time that something happens.
+type bell struct {
+	mu stdsync.Mutex
+	c  chan struct{}
+}
+
+// next is closed when it happens the next time.
+func (b *bell) next() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.c == nil {
+		b.c = make(chan struct{})
+	}
+	return b.c
+}
+
+func (b *bell) ring() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.c != nil {
+		close(b.c)
+		b.c = nil
+	}
+}
+
+// await waits for told to be closed.
+func await(t *testing.T, what string, told <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-told:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("not within 30s: %s", what)
+	}
+}
 
 func stacksOf(part string) int {
 	buf := make([]byte, 1<<22)
@@ -57,12 +145,12 @@ func TestAttackWaitManyAtOnce(t *testing.T) {
 			t.Fatal("more than 4 wait")
 		}
 	}
-	eventually(t, "4 wait", func() bool { return watcherOf(t, st).Waiting == waitsAtOnce })
+	poll.Until(t, "4 wait", func() bool { return watcherOf(t, st).Waiting == waitsAtOnce })
 	cancel()
-	eventually(t, "none waits", func() bool { return watcherOf(t, st).Waiting == 0 })
-	eventually(t, "no goroutine waits", func() bool { return stacksOf("app.(*Activity).Wait(") == waiting })
+	poll.Until(t, "none waits", func() bool { return watcherOf(t, st).Waiting == 0 })
+	poll.Until(t, "no goroutine waits", func() bool { return stacksOf("app.(*Activity).Wait(") == waiting })
 	s.StopWatching()
-	eventually(t, "nothing records", func() bool { return stacksOf("(*Server).recordWatching(") == recording })
+	poll.Until(t, "nothing records", func() bool { return stacksOf("(*Server).recordWatching(") == recording })
 }
 
 // The server ends while calls begin, wait and are cancelled: no watcher is left (-race).
@@ -81,7 +169,7 @@ func TestAttackStopWatchingWithWaits(t *testing.T) {
 			}()
 		}
 		if i%2 == 0 {
-			eventually(t, "they wait", func() bool { return watcherOf(t, st).Waiting > 0 })
+			poll.Until(t, "they wait", func() bool { return watcherOf(t, st).Waiting > 0 })
 		}
 		wg.Add(1)
 		go func() { defer wg.Done(); s.StopWatching() }()
@@ -89,9 +177,20 @@ func TestAttackStopWatchingWithWaits(t *testing.T) {
 		cancel()
 		wg.Wait()
 		s.StopWatching()
+		// (CallTool returns when it is cancelled, before the server's side of it has ended)
+		poll.Until(t, "the cancelled calls ended", func() bool {
+			s.watch.mu.Lock()
+			defer s.watch.mu.Unlock()
+			return len(s.watch.waits) == 0
+		})
 		// a call that came after the end records nothing
 		mustCall(t, cs, "wait_for_activity", map[string]any{"wait_sec": 1, "cursor": "l99.a0"}, nil)
-		time.Sleep(20 * time.Millisecond)
+		s.watch.mu.Lock()
+		done := s.watch.done // (nil: no call waited before the end)
+		s.watch.mu.Unlock()
+		if done != nil {
+			await(t, "nothing writes any more", done)
+		}
 		if w := watcherOf(t, st); w.ID != "" && w.Waiting > 0 && agentwatch.StateOf(w, testNow) == agentwatch.Watching {
 			// (StopWatching returns after the first one only: the second may see the row)
 			t.Errorf("round %d: %+v", i, w)
@@ -101,7 +200,8 @@ func TestAttackStopWatchingWithWaits(t *testing.T) {
 
 // With 64 watchers there the wait still works; once one is gone the next beat records it.
 func TestAttackWaitWatchersFull(t *testing.T) {
-	s, st := watchServer(t)
+	s, told := toldServer(t)
+	st := told.Store
 	s.beatEvery = 10 * time.Millisecond
 	ctx := context.Background()
 	var ids []string
@@ -135,14 +235,16 @@ func TestAttackWaitWatchersFull(t *testing.T) {
 		t.Fatalf("%+v, %+v", out, mine())
 	}
 	startWait(t, cs, map[string]any{"wait_sec": 600})
-	time.Sleep(50 * time.Millisecond)
+	for range 2 { // (the first may be the call's before)
+		await(t, "the wait is refused a place", told.putFailed.next())
+	}
 	if mine() != nil {
 		t.Fatal("recorded over the limit")
 	}
 	if err := st.EndWatcher(ctx, ids[0], testNow); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "recorded once there is room", func() bool { w := mine(); return w != nil && w.Waiting == 1 })
+	poll.Until(t, "recorded once there is room", func() bool { w := mine(); return w != nil && w.Waiting == 1 })
 }
 
 // lockStore holds the store's write lock from another connection until the returned func.
@@ -163,7 +265,8 @@ func lockStore(t *testing.T, path string) (unlock func()) {
 // While another process holds the write lock, a wait ends on time and the server's end is
 // not held for long; the record is made once the lock is gone.
 func TestAttackWaitStoreLocked(t *testing.T) {
-	s, st := watchServer(t)
+	s, told := toldServer(t)
+	st := told.Store
 	s.beatEvery = 10 * time.Millisecond
 	cs := connectEn(t, s)
 	mustCall(t, cs, "wait_for_activity", map[string]any{"wait_sec": 0}, nil)
@@ -176,16 +279,16 @@ func TestAttackWaitStoreLocked(t *testing.T) {
 		t.Errorf("%s: %+v", d, out)
 	}
 	startWait(t, cs, map[string]any{"wait_sec": 600})
-	time.Sleep(100 * time.Millisecond)
+	await(t, "the first write gives up", told.putFailed.next())
 	if w := watcherOf(t, st); w.ID != "" {
 		t.Fatalf("written under the lock: %+v", w)
 	}
 	unlock()
-	eventually(t, "recorded after the lock", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "recorded after the lock", func() bool { return watcherOf(t, st).Waiting == 1 })
 
 	unlock = lockStore(t, st.Path())
 	defer unlock()
-	time.Sleep(50 * time.Millisecond) // a beat is being written
+	await(t, "a beat is being written", told.began.next())
 	start = time.Now()
 	s.StopWatching()
 	if d := time.Since(start); d > watchWriteFor+2*time.Second {
@@ -196,20 +299,20 @@ func TestAttackWaitStoreLocked(t *testing.T) {
 // What could not be written when a wait began (here what it is narrowed to) is written with
 // a later beat, not only the beat.
 func TestAttackWaitPutAgainAfterFailure(t *testing.T) {
-	s, st := watchServer(t)
+	s, told := toldServer(t)
+	st := told.Store
 	s.beatEvery = 10 * time.Millisecond
 	cs := connectEn(t, s)
 	stop, _ := startWait(t, cs, map[string]any{"wait_sec": 600})
-	eventually(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
+	poll.Until(t, "it waits", func() bool { return watcherOf(t, st).Waiting == 1 })
 	stop()
-	eventually(t, "it ended", func() bool { return watcherOf(t, st).Waiting == 0 })
-	unlock := lockStore(t, st.Path())
-	defer unlock()
+	poll.Until(t, "it ended", func() bool { return watcherOf(t, st).Waiting == 0 })
+	told.refuse(errors.New("the store is locked"))
+	failed := told.putFailed.next()
 	startWait(t, cs, map[string]any{"wait_sec": 600, "projects": []string{"p1"}})
-	// a beat may be under way when the call begins: both it and the first write give up
-	time.Sleep(2*watchWriteFor + 500*time.Millisecond)
-	unlock()
-	eventually(t, "what it narrows to is written", func() bool {
+	await(t, "the first write fails", failed)
+	told.refuse(nil)
+	poll.Until(t, "what it narrows to is written", func() bool {
 		return slices.Equal(watcherOf(t, st).Projects, []string{"p1"})
 	})
 }
@@ -233,7 +336,7 @@ func TestAttackWaitPrefixAndWatcherID(t *testing.T) {
 	}
 	call(map[string]any{"wait_sec": 1})
 	id := s.watcherID()
-	eventually(t, "it takes requests", func() bool { w := watcherOf(t, st); return w.ID == id && w.Takes })
+	poll.Until(t, "it takes requests", func() bool { w := watcherOf(t, st); return w.ID == id && w.Takes })
 	if _, _, err := s.App.WithDesk("tui", "").AgentRequests(func() time.Time { return testNow }).Create(context.Background(),
 		app.NewAgentRequest{Watcher: id, Task: "t1", Scope: app.AskScopeTask, TargetName: "SECRET-NAME", Question: "SECRET?"}); err != nil {
 		t.Fatal(err)

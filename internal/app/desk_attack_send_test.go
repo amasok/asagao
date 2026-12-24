@@ -477,29 +477,41 @@ func TestAttackSendProjectFromTwoConnections(t *testing.T) {
 	p := e.project("二重")
 	e.task(desk.NewTask{ProjectGID: p, Name: "二重の1"})
 	e.task(desk.NewTask{ProjectGID: p, Name: "二重の2"})
-	e.fake.release = make(chan struct{})
-	var wg gosync.WaitGroup
-	res := make([]error, 4)
-	for i := range res {
-		wg.Add(1)
+	held := make(chan struct{})
+	e.fake.release = held
+	release := gosync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
+	const n = 4
+	res := make(chan error, n)
+	for i := range n {
 		go func() {
-			defer wg.Done()
 			d := d1
 			if i%2 == 1 {
 				d = d2
 			}
-			_, res[i] = d.SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer)
+			_, err := d.SendProject(e.ctx, app.DeskSendProjectInput{GID: p}, e.syncer)
+			res <- err
 		}()
 	}
-	time.Sleep(300 * time.Millisecond)
-	close(e.fake.release)
-	wg.Wait()
+	// one of them waits for Asana; while it does, the others are told that it is in progress
+	for range n - 1 {
+		select {
+		case err := <-res:
+			if !errors.Is(err, app.ErrDeskProjectSending) {
+				t.Errorf("one of the others: %v", err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("more than one waits for Asana")
+		}
+	}
+	release()
+	e.must(<-res)
 	e.push(true)
 	if e.fake.projectPosts != 1 {
-		t.Fatalf("%d projects made (%v)", e.fake.projectPosts, res)
+		t.Fatalf("%d projects made", e.fake.projectPosts)
 	}
 	if len(e.fake.named("二重の1")) != 1 || len(e.fake.named("二重の2")) != 1 {
-		t.Fatalf("tasks made %d, %d (%v)", len(e.fake.named("二重の1")), len(e.fake.named("二重の2")), res)
+		t.Fatalf("tasks made %d, %d", len(e.fake.named("二重の1")), len(e.fake.named("二重の2")))
 	}
 }
 

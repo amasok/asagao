@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/amasok/asagao/internal/readmodel"
 )
@@ -117,12 +116,8 @@ func TestPushNowAttackCanceledContext(t *testing.T) {
 // Canceling the caller's context while pushing stops the push.
 func TestPushNowAttackCancelWhilePushing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &fakePusher{wait: true}
-	connect := func(context.Context) (Pusher, error) {
-		time.AfterFunc(10*time.Millisecond, cancel)
-		return p, nil
-	}
-	rep := newPushNow(&pushStore{}).Run(ctx, connect, PushTarget{})
+	defer cancel()
+	rep := newPushNow(&pushStore{}).Run(ctx, connectTo(&fakePusher{wait: true, began: cancel}), PushTarget{})
 	if rep.Outcome != PushOffline || !errors.Is(rep.Err, context.Canceled) {
 		t.Fatalf("%+v", rep)
 	}

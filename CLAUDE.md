@@ -37,7 +37,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/procid` | 前に見たプロセスがまだ動いているか (番号の使い回しとゾンビも見分ける)。`agent wait --parent` が使う (#372)。`--parent auto` のために、シェルを飛ばして呼び出し元を探す (`Caller`)。見るだけで、シグナルは送らず、相手の引数は読まず、名前はパッケージの外へ出さない |
 | `internal/agentask` | `[agent]` のエージェントにタスクについて質問する (#173)。設定のコマンドを新しいセッションで動かし、まとめた文章 (`app` の `AskText`) を標準入力に渡す。トークンの環境変数を外し、時間・大きさに上限、止めたらプロセスグループごと止める。入り口は `os/exec` でなくこれを使う (`archtest`) |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
-| `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`・`storefile`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う) と、移行済みの store をテストごとにコピーする `storefile` (新しいテストの store はこれで作る)。本番のコードからは import しない (`archtest`) |
+| `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`・`storefile`・`poll`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う) と、移行済みの store をテストごとにコピーする `storefile` (新しいテストの store はこれで作る)、条件が真になるまで上限つきで見直す `poll`。本番のコードからは import しない (`archtest`) |
 
 ## 確認コマンド
 
@@ -72,6 +72,7 @@ CI は PR のとき ubuntu で `go vet`・`go test -race`・govulncheck (依存�
   - 書き込むのは、確認のために作ったもの (前置き付きのプロジェクトとその中のもの、テンプレート・カスタムフィールド・ゴール・ポートフォリオ) だけ。ほかのユーザーのものや既存のものには触らない。作ったものは最後に消す。
   - 書き込みは無料プランで 150 回/分に収める。ふだんのトークン・keychain・`~/.config/asagao` には触らない。
 - **本物の `~/.local/share/asagao/store.db` を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。動かして確かめるときは `XDG_DATA_HOME` と `XDG_CONFIG_HOME` を一時ディレクトリに向ける。
+- **テストで固定の時間を待たない** (`time.Sleep`、短い `time.After`。ADR 0014、`archtest`)。終わった知らせを待つ・偽の相手を止めて放す・`testing/synctest` で時計を進める・後ろに目印の操作を流す。知らせてもらう手段が無いとき (別のプロセス・ファイルのロック・store の中身) だけ `internal/testsupport/poll` の `poll.Until` を使う。
 - **マイグレーション** は `internal/store/schema.go` の末尾に足す。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
 - **Asana から来た文字列は termsafe を通す。** 主な通り道は 3 つ: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer。新しく表示やエラーメッセージに出すときも通す。
 - **文書は日本語版 (`docs/*.md`・`README.ja.md`) が元。** 英語版のあるもの (`docs/en/` にあるもの全部と `README.md`) に当たる日本語版を変えたら、同じコミットで英語版も直す。

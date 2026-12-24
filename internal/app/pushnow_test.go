@@ -66,11 +66,15 @@ type fakePusher struct {
 	err    error
 	called bool
 	ctx    context.Context
-	wait   bool // wait until the context is done, as a push to a slow Asana would
+	wait   bool   // wait until the context is done, as a push to a slow Asana would
+	began  func() // called when the push has begun (it may be nil)
 }
 
 func (p *fakePusher) Push(ctx context.Context) (readmodel.PushResult, error) {
 	p.called, p.ctx = true, ctx
+	if p.began != nil {
+		p.began()
+	}
 	if p.wait {
 		<-ctx.Done()
 		return p.res, ctx.Err()

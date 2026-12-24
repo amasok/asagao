@@ -7,6 +7,7 @@ import (
 	stdsync "sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/gid"
@@ -298,46 +299,48 @@ func TestRemotePusherChecks(t *testing.T) {
 
 // Callers at the same time wait for one connection.
 func TestRemoteConnectsOnce(t *testing.T) {
-	release := make(chan struct{})
-	var calls atomic.Int32
-	f := &fakePort{}
-	r := NewRemote(RemoteConfig{LoginHelp: loginHelp, Connect: func(context.Context) (AsanaPort, error) {
-		calls.Add(1)
-		<-release
-		return f, nil
-	}})
-	var wg stdsync.WaitGroup
-	errs := make(chan error, 20)
-	for i := range 20 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			switch i % 4 {
-			case 0:
-				_, err := r.Sync(context.Background(), readmodel.SyncOptions{})
-				errs <- err
-			case 1:
-				errs <- r.Details(context.Background(), "1")
-			case 2:
-				errs <- r.Asana().FetchGoals(context.Background())
-			default:
-				_ = r.Online(gid.PlaceAsana)
-				errs <- r.Connect(context.Background(), gid.PlaceAsana)
-			}
-		}()
-	}
-	time.Sleep(20 * time.Millisecond)
-	close(release)
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Error(err)
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var calls atomic.Int32
+		f := &fakePort{}
+		r := NewRemote(RemoteConfig{LoginHelp: loginHelp, Connect: func(context.Context) (AsanaPort, error) {
+			calls.Add(1)
+			<-release
+			return f, nil
+		}})
+		var wg stdsync.WaitGroup
+		errs := make(chan error, 20)
+		for i := range 20 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				switch i % 4 {
+				case 0:
+					_, err := r.Sync(context.Background(), readmodel.SyncOptions{})
+					errs <- err
+				case 1:
+					errs <- r.Details(context.Background(), "1")
+				case 2:
+					errs <- r.Asana().FetchGoals(context.Background())
+				default:
+					_ = r.Online(gid.PlaceAsana)
+					errs <- r.Connect(context.Background(), gid.PlaceAsana)
+				}
+			}()
 		}
-	}
-	if calls.Load() != 1 {
-		t.Fatalf("connected %d times", calls.Load())
-	}
+		synctest.Wait() // all of them wait for the connection
+		close(release)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Error(err)
+			}
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("connected %d times", calls.Load())
+		}
+	})
 }
 
 // While a connection waits (for 1Password, say), Online answers at once, a caller leaves
@@ -345,64 +348,63 @@ func TestRemoteConnectsOnce(t *testing.T) {
 // first one left. A connection that never answers ends at the limit, and the next call
 // connects again.
 func TestRemoteConnectionWaits(t *testing.T) {
-	release := make(chan struct{})
-	var calls atomic.Int32
-	f := &fakePort{}
-	r := NewRemote(RemoteConfig{LoginHelp: loginHelp, Connect: func(ctx context.Context) (AsanaPort, error) {
-		if calls.Add(1) == 1 {
-			select {
-			case <-release:
-				return f, nil
-			case <-ctx.Done():
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var calls atomic.Int32
+		f := &fakePort{}
+		r := NewRemote(RemoteConfig{LoginHelp: loginHelp, Connect: func(ctx context.Context) (AsanaPort, error) {
+			if calls.Add(1) == 1 {
+				select {
+				case <-release:
+					return f, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return f, nil
+		}})
+
+		short, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		if err := r.Connect(short, gid.PlaceAsana); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Connect = %v, want its deadline", err)
+		}
+		if d := time.Since(start); d != 30*time.Millisecond {
+			t.Fatalf("the caller waited %v, not to its deadline", d)
+		}
+		start = time.Now()
+		if r.Online(gid.PlaceAsana) || time.Since(start) != 0 {
+			t.Fatalf("Online = true, or it waited for the connection (%v)", time.Since(start))
+		}
+
+		got := make(chan error, 1)
+		go func() { got <- r.Connect(context.Background(), gid.PlaceAsana) }()
+		synctest.Wait() // it waits for the connection
+		close(release)
+		if err := <-got; err != nil {
+			t.Fatalf("the caller that waited on: %v", err)
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("connected %d times, want one connection for both callers", calls.Load())
+		}
+
+		// a connection that never answers
+		var stuck atomic.Int32
+		r = NewRemote(RemoteConfig{ConnectLimit: 30 * time.Millisecond, Connect: func(ctx context.Context) (AsanaPort, error) {
+			if stuck.Add(1) == 1 {
+				<-ctx.Done()
 				return nil, ctx.Err()
 			}
+			return f, nil
+		}})
+		if err := r.Connect(context.Background(), gid.PlaceAsana); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Connect = %v, want the limit", err)
 		}
-		return f, nil
-	}})
-
-	short, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	if err := r.Connect(short, gid.PlaceAsana); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Connect = %v, want its deadline", err)
-	}
-	if d := time.Since(start); d > time.Second {
-		t.Fatalf("the caller waited %v past its deadline", d)
-	}
-	done := make(chan bool)
-	go func() { done <- r.Online(gid.PlaceAsana) }()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("Online waited for the connection")
-	}
-
-	got := make(chan error, 1)
-	go func() { got <- r.Connect(context.Background(), gid.PlaceAsana) }()
-	time.Sleep(20 * time.Millisecond)
-	close(release)
-	if err := <-got; err != nil {
-		t.Fatalf("the caller that waited on: %v", err)
-	}
-	if calls.Load() != 1 {
-		t.Fatalf("connected %d times, want one connection for both callers", calls.Load())
-	}
-
-	// a connection that never answers
-	var stuck atomic.Int32
-	r = NewRemote(RemoteConfig{ConnectLimit: 30 * time.Millisecond, Connect: func(ctx context.Context) (AsanaPort, error) {
-		if stuck.Add(1) == 1 {
-			<-ctx.Done()
-			return nil, ctx.Err()
+		if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil || stuck.Load() != 2 {
+			t.Fatalf("Connect = %v after %d connections, want a new one", err, stuck.Load())
 		}
-		return f, nil
-	}})
-	if err := r.Connect(context.Background(), gid.PlaceAsana); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Connect = %v, want the limit", err)
-	}
-	if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil || stuck.Load() != 2 {
-		t.Fatalf("Connect = %v after %d connections, want a new one", err, stuck.Load())
-	}
+	})
 }
 
 // A Remote that never connects fails every call with why, without a panic; its ports are
@@ -537,39 +539,41 @@ func TestRemoteStoppedCallerDoesNotConnect(t *testing.T) {
 
 // Close stops the connection being made and makes no more; one made already is kept.
 func TestRemoteClose(t *testing.T) {
-	stopped := make(chan struct{})
-	r := NewRemote(RemoteConfig{Connect: func(ctx context.Context) (AsanaPort, error) {
-		<-ctx.Done()
-		close(stopped)
-		return nil, ctx.Err()
-	}})
-	got := make(chan error, 1)
-	go func() { got <- r.Connect(context.Background(), gid.PlaceAsana) }()
-	time.Sleep(20 * time.Millisecond)
-	r.Close()
-	select {
-	case <-stopped:
-	case <-time.After(time.Second):
-		t.Fatal("Close did not stop the connection")
-	}
-	if err := <-got; !errors.Is(err, context.Canceled) {
-		t.Fatalf("the waiting caller: %v", err)
-	}
-	if err := r.Connect(context.Background(), gid.PlaceAsana); !errors.Is(err, ErrRemoteClosed) {
-		t.Fatalf("after Close: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		stopped := make(chan struct{})
+		r := NewRemote(RemoteConfig{Connect: func(ctx context.Context) (AsanaPort, error) {
+			<-ctx.Done()
+			close(stopped)
+			return nil, ctx.Err()
+		}})
+		got := make(chan error, 1)
+		go func() { got <- r.Connect(context.Background(), gid.PlaceAsana) }()
+		synctest.Wait() // it waits for the connection
+		r.Close()
+		select {
+		case <-stopped:
+		case <-time.After(time.Second): // (the bubble's clock: once nothing else can go on)
+			t.Fatal("Close did not stop the connection")
+		}
+		if err := <-got; !errors.Is(err, context.Canceled) {
+			t.Fatalf("the waiting caller: %v", err)
+		}
+		if err := r.Connect(context.Background(), gid.PlaceAsana); !errors.Is(err, ErrRemoteClosed) {
+			t.Fatalf("after Close: %v", err)
+		}
 
-	f := &fakePort{}
-	r = remoteWith(&dialer{ports: []AsanaPort{f}, errs: []error{nil}})
-	if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil {
-		t.Fatal(err)
-	}
-	r.Close()
-	if _, err := r.Sync(context.Background(), readmodel.SyncOptions{}); err != nil {
-		t.Fatalf("a connection made already was dropped: %v", err)
-	}
-	var nilRemote *Remote
-	nilRemote.Close()
+		f := &fakePort{}
+		r = remoteWith(&dialer{ports: []AsanaPort{f}, errs: []error{nil}})
+		if err := r.Connect(context.Background(), gid.PlaceAsana); err != nil {
+			t.Fatal(err)
+		}
+		r.Close()
+		if _, err := r.Sync(context.Background(), readmodel.SyncOptions{}); err != nil {
+			t.Fatalf("a connection made already was dropped: %v", err)
+		}
+		var nilRemote *Remote
+		nilRemote.Close()
+	})
 }
 
 // Online is set after a call that failed for another reason than a login problem (a 503):

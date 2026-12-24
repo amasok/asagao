@@ -31,6 +31,7 @@ func TestUploadOpenAttackFolderSwapRace(t *testing.T) {
 	path := filepath.Join(mustEval(allowed), "sub", "a.txt")
 
 	var stop atomic.Bool
+	var opens atomic.Int64 // begun
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -40,13 +41,17 @@ func TestUploadOpenAttackFolderSwapRace(t *testing.T) {
 				continue
 			}
 			_ = os.Symlink(secretDir, sub)
-			time.Sleep(20 * time.Microsecond)
+			// the symlink stays until the next Open begins, and goes away in the middle of it
+			for n := opens.Load(); opens.Load() == n && !stop.Load(); {
+				runtime.Gosched()
+			}
 			_ = os.Remove(sub)
 			_ = os.Rename(old, sub)
 		}
 	}()
 	opened := 0
 	for i := 0; i < 3000; i++ {
+		opens.Add(1)
 		f, err := p.Open(path)
 		if err != nil {
 			continue

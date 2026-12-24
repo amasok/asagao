@@ -40,8 +40,13 @@ const (
 func TestAttackWaitChainWhileWriting(t *testing.T) {
 	e := newWaitEnv(t)
 	e.a.Source = e.uc.Query() // (the fake counts without a lock)
+	// a look that found nothing is followed by one after the next row (or the last)
+	wrote := make(chan struct{}, 1)
 	e.a.Now, e.a.Sleep = time.Now, func(ctx context.Context, _ time.Duration) error {
-		time.Sleep(time.Millisecond)
+		select {
+		case <-wrote:
+		case <-ctx.Done():
+		}
 		return ctx.Err()
 	}
 	db := e.writer()
@@ -50,6 +55,7 @@ func TestAttackWaitChainWhileWriting(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer close(wrote)
 		for i := range n {
 			by := "tui"
 			if i%3 == 0 { // its own: left out
@@ -67,6 +73,10 @@ func TestAttackWaitChainWhileWriting(t *testing.T) {
 			if err := tx.Commit(); err != nil || err1 != nil || err2 != nil || err3 != nil {
 				t.Error(err, err1, err2, err3)
 				return
+			}
+			select {
+			case wrote <- struct{}{}:
+			default: // (told already)
 			}
 		}
 	}()
