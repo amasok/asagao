@@ -86,16 +86,7 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 			// the destination was where it was placed, and it has been moved since (Issue #157)
 			return fmt.Errorf("task %s: %w", root.GID, readmodel.ErrDeskPlaceChanged)
 		}
-		if isPlacedRoot(root) {
-			// placed on Asana (Issue #151 段 4): it goes with its subtasks, as it is shown
-			in.IncludeSubtasks = true
-		}
 		if err := checkSendTarget(in.Target); err != nil {
-			return err
-		}
-		// An Asana parent still "local:" (its create queued) is recorded by its Asana gid
-		// when that is known: the mapping may be pruned or reset before this send settles.
-		if in.Target.Parent, err = resolveLocal(w.ctx, w.tx, in.Target.Parent); err != nil {
 			return err
 		}
 		if root.MaybeInAsanaSince != "" {
@@ -108,28 +99,15 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 				return fmt.Errorf("task %s: %w", root.GID, readmodel.DeskMaybeError(root))
 			}
 		}
-		subs, err := deskDescendants(w.ctx, w.tx, root.GID)
+		shown, plan, leftOut, err := planSendTx(w.ctx, w.tx, root, in)
 		if err != nil {
 			return err
 		}
-		send := []readmodel.DeskTaskRow{root}
-		var leftOut []readmodel.DeskTaskRow
-		skip := map[string]bool{}
-		for _, sub := range subs {
-			switch {
-			case skip[sub.ParentGID]:
-				skip[sub.GID] = true
-			case !in.IncludeSubtasks:
-				skip[sub.GID] = true
-				if sub.ParentGID == root.GID && sub.SentTo == "" {
-					leftOut = append(leftOut, sub)
-				}
-			case sub.SentTo != "": // sent on its own before: a mark, or on its way
-				skip[sub.GID] = true
-			case sub.MaybeInAsanaSince != "":
+		send := shown.Tasks
+		in.Target = shown.Target
+		for _, sub := range send[1:] {
+			if sub.MaybeInAsanaSince != "" {
 				return fmt.Errorf("task %s: %w", sub.GID, readmodel.DeskMaybeError(sub))
-			default:
-				send = append(send, sub)
 			}
 		}
 		// an agent may not send a task the user must check (Issue #296, design.md 4.2):
@@ -137,9 +115,10 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 		if err := w.checkAgentWrites(send, desk.AgentWrite{Send: true}); err != nil {
 			return err
 		}
-		plan, err := planSendFields(w.ctx, w.tx, send, in.Target, in.WithSubtaskFields)
-		if err != nil {
-			return err
+		if in.Check != nil { // what was shown is what is queued: checked in this transaction
+			if err := in.Check(shown); err != nil {
+				return err
+			}
 		}
 		out.DroppedFields, out.SubtaskProjects = plan.dropped, plan.subProj
 		localOf := map[string]string{}
@@ -238,6 +217,90 @@ func (s *Store) DeskSendTask(ctx context.Context, in readmodel.DeskSend, by stri
 	return out, nil
 }
 
+// planSendTx is what sending root as in says sends, read from q: the one reading of it,
+// for the send itself and for what a confirmation shows. fields is how the custom fields go
+// (as plan says them), leftOut the subtasks a send without them leaves on the desk. A task
+// placed on Asana (Issue #151 段 4) goes with its subtasks, as it is shown.
+func planSendTx(ctx context.Context, q dbQuerier, root readmodel.DeskTaskRow, in readmodel.DeskSend) (plan readmodel.DeskSendPlan,
+	fields fieldPlan, leftOut []readmodel.DeskTaskRow, err error) {
+	plan.Target = in.Target
+	// An Asana parent still "local:" (its create queued) is recorded by its Asana gid
+	// when that is known: the mapping may be pruned or reset before this send settles.
+	if plan.Target.Parent, err = resolveLocal(ctx, q, in.Target.Parent); err != nil {
+		return plan, fields, nil, err
+	}
+	subs, err := deskDescendants(ctx, q, root.GID)
+	if err != nil {
+		return plan, fields, nil, err
+	}
+	withSubs := in.IncludeSubtasks || isPlacedRoot(root)
+	plan.Tasks = []readmodel.DeskTaskRow{root}
+	skip := map[string]bool{}
+	for _, sub := range subs {
+		switch {
+		case skip[sub.ParentGID]:
+			skip[sub.GID] = true
+		case !withSubs:
+			skip[sub.GID] = true
+			if sub.ParentGID == root.GID && sub.SentTo == "" {
+				leftOut = append(leftOut, sub)
+			}
+		case sub.SentTo != "": // sent on its own before: a mark, or on its way
+			skip[sub.GID] = true
+		default:
+			plan.Tasks = append(plan.Tasks, sub)
+		}
+	}
+	gids := taskGIDs(plan.Tasks)
+	cs, err := deskCommentsOf(ctx, q, gids)
+	if err != nil {
+		return plan, fields, nil, err
+	}
+	for _, c := range cs {
+		if c.SentTo == "" && c.MaybeInAsanaSince == "" { // (maybe added already: not twice)
+			plan.Comments = append(plan.Comments, c)
+		}
+	}
+	if fields, err = planSendFields(ctx, q, plan.Tasks, plan.Target, in.WithSubtaskFields); err != nil {
+		return plan, fields, nil, err
+	}
+	for _, t := range plan.Tasks {
+		for _, v := range fields.values[t.GID] {
+			plan.Fields = append(plan.Fields, readmodel.DeskSentField{TaskGID: t.GID, FieldGID: v.field, Field: v.name,
+				Display: v.display, Text: v.text, API: v.api})
+		}
+	}
+	plan.DroppedFields, plan.SubtaskProjects = fields.dropped, fields.subProj
+	plan.Deps, err = deskDepRows(ctx, q, gids)
+	return plan, fields, leftOut, err
+}
+
+// DeskPlanSends returns what each of ins would send (DeskSendTask), all as the desk is at
+// one moment. It refuses nothing the send would refuse but a task that is not there.
+func (s *Store) DeskPlanSends(ctx context.Context, ins ...readmodel.DeskSend) ([]readmodel.DeskSendPlan, error) {
+	var out []readmodel.DeskSendPlan
+	for _, in := range ins {
+		if err := checkDeskGID("task", in.TaskGID); err != nil {
+			return nil, err
+		}
+	}
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		for _, in := range ins {
+			root, err := deskTaskRow(ctx, tx, in.TaskGID)
+			if err != nil {
+				return err
+			}
+			p, _, _, err := planSendTx(ctx, tx, root, in)
+			if err != nil {
+				return err
+			}
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
+}
+
 // makeTopLevel makes subtask t a top-level task of its project's first section, last in
 // it, with its subtasks (a subtask left out of its parent's send stays on the desk).
 func (w *deskWrite) makeTopLevel(t readmodel.DeskTaskRow) error {
@@ -294,87 +357,69 @@ func previousSend(ctx context.Context, q dbQuerier, root readmodel.DeskTaskRow) 
 // DeskSendRows returns what sending local-only task g would send (for a dry run): it and,
 // with includeSubtasks, its subtasks not sent yet, and their comments not sent yet.
 func (s *Store) DeskSendRows(ctx context.Context, g string, includeSubtasks bool) (readmodel.DeskRows, error) {
-	var out readmodel.DeskRows
-	if err := checkDeskGID("task", g); err != nil {
-		return out, err
-	}
-	err := s.deskRead(ctx, func(tx *sql.Tx) error {
-		root, err := deskTaskRow(ctx, tx, g)
-		if err != nil {
-			return err
-		}
-		if isPlacedRoot(root) { // as DeskSendTask sends it: with its subtasks
-			includeSubtasks = true
-		}
-		out.Tasks = []readmodel.DeskTaskRow{root}
-		if includeSubtasks {
-			subs, err := deskDescendants(ctx, tx, g)
-			if err != nil {
-				return err
-			}
-			skip := map[string]bool{}
-			for _, sub := range subs {
-				if skip[sub.ParentGID] || sub.SentTo != "" {
-					skip[sub.GID] = true
-					continue
-				}
-				out.Tasks = append(out.Tasks, sub)
-			}
-		}
-		cs, err := deskCommentsOf(ctx, tx, taskGIDs(out.Tasks))
-		for _, c := range cs {
-			if c.SentTo == "" && c.MaybeInAsanaSince == "" {
-				out.Comments = append(out.Comments, c)
-			}
-		}
-		return err
-	})
-	return out, err
-}
-
-// DeskSendFields returns what of the local values of the tasks sending in.TaskGID would
-// send (DeskSendRows) would not go with them (for a dry run), and the projects subtasks
-// would be put in to have theirs.
-func (s *Store) DeskSendFields(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskDroppedField, []readmodel.DeskSubtaskProject, error) {
-	_, plan, err := s.deskSendFieldPlan(ctx, in)
-	return plan.dropped, plan.subProj, err
-}
-
-// DeskSentFieldTexts returns the texts of the custom fields that sending in.TaskGID would
-// send with its tasks, in their order (for a dry run; Issue #328).
-func (s *Store) DeskSentFieldTexts(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskSentFieldText, error) {
-	tasks, plan, err := s.deskSendFieldPlan(ctx, in)
-	var out []readmodel.DeskSentFieldText
-	for _, t := range tasks {
-		for _, v := range plan.values[t.GID] {
-			if v.text {
-				out = append(out, readmodel.DeskSentFieldText{Field: v.name, Text: v.display})
-			}
-		}
-	}
-	return out, err
-}
-
-// deskSendFieldPlan is the tasks sending in.TaskGID would send, and what of their local
-// values goes with them.
-func (s *Store) deskSendFieldPlan(ctx context.Context, in readmodel.DeskSend) ([]readmodel.DeskTaskRow, fieldPlan, error) {
-	var plan fieldPlan
-	rows, err := s.DeskSendRows(ctx, in.TaskGID, in.IncludeSubtasks)
+	ps, err := s.DeskPlanSends(ctx, readmodel.DeskSend{TaskGID: g, IncludeSubtasks: includeSubtasks})
 	if err != nil {
-		return nil, plan, err
+		return readmodel.DeskRows{}, err
 	}
-	err = s.deskRead(ctx, func(tx *sql.Tx) error {
-		target := in.Target
-		if target.Parent, err = resolveLocal(ctx, tx, target.Parent); err != nil {
-			return err
-		}
-		plan, err = planSendFields(ctx, tx, rows.Tasks, target, in.WithSubtaskFields)
-		return err
-	})
-	return rows.Tasks, plan, err
+	return readmodel.DeskRows{Tasks: ps[0].Tasks, Comments: ps[0].Comments}, nil
 }
 
 // --- projects ---
+
+// DeskPlanProjectSend returns what sending local project g would send, all as the desk is
+// at one moment.
+func (s *Store) DeskPlanProjectSend(ctx context.Context, g string) (readmodel.DeskProjectSendPlan, error) {
+	var out readmodel.DeskProjectSendPlan
+	if err := checkDeskGID("project", g); err != nil {
+		return out, err
+	}
+	err := s.deskRead(ctx, func(tx *sql.Tx) error {
+		p, err := deskProjectRow(ctx, tx, g)
+		if err != nil {
+			return err
+		}
+		out, err = planProjectSendTx(ctx, tx, p)
+		return err
+	})
+	return out, err
+}
+
+// planProjectSendTx is DeskPlanProjectSend of project p in q. Its tasks go to the Asana
+// project an earlier send made, when there is one (their Target).
+func planProjectSendTx(ctx context.Context, q dbQuerier, p readmodel.DeskProjectRow) (readmodel.DeskProjectSendPlan, error) {
+	out := readmodel.DeskProjectSendPlan{Name: p.Name}
+	var err error
+	if out.Sections, err = deskSections(ctx, q, p.GID); err != nil {
+		return out, err
+	}
+	roots, err := deskProjectToSend(ctx, q, p.GID)
+	if err != nil {
+		return out, err
+	}
+	var gids []string
+	for _, t := range roots {
+		sp, _, _, err := planSendTx(ctx, q, t, readmodel.DeskSend{TaskGID: t.GID,
+			Target: readmodel.DeskSendTarget{Project: p.SentTo}, IncludeSubtasks: true})
+		if err != nil {
+			return out, err
+		}
+		out.Tasks = append(out.Tasks, sp)
+		gids = append(gids, taskGIDs(sp.Tasks)...)
+	}
+	if out.Deps, err = deskDepRows(ctx, q, gids); err != nil {
+		return out, err
+	}
+	out.Links, err = deskProjectLinks(ctx, q, p.GID)
+	return out, err
+}
+
+// deskProjectToSend returns the top-level tasks of local project g still on the desk (not
+// sent, nor being sent, nor maybe in Asana; not a memo), in their order.
+func deskProjectToSend(ctx context.Context, q dbQuerier, g string) ([]readmodel.DeskTaskRow, error) {
+	return deskRows(ctx, q, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
+		WHERE t.project_gid = ? AND t.parent_gid = '' AND NOT `+sendIn("t", sendSending, sendDone, sendMaybe)+` AND t.memo_for = ''
+		ORDER BY COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.position, t.rowid`, g)
+}
 
 // DeskClaimProjectSend takes the right to create local project g in Asana (design.md 5 章
 // "手元のプロジェクトを上げる流れ" 1): a conditional update writes sending_since (now) when it
@@ -382,6 +427,14 @@ func (s *Store) deskSendFieldPlan(ctx context.Context, in readmodel.DeskSend) ([
 // being created by another call (InProgress: claimed less than desk.ProjectRetryAfter ago
 // and not looked for yet), or not known (Unknown: look for it since Since).
 func (s *Store) DeskClaimProjectSend(ctx context.Context, g string, by string, now time.Time) (readmodel.DeskProjectClaim, error) {
+	return s.DeskClaimProjectSendShown(ctx, g, nil, by, now)
+}
+
+// DeskClaimProjectSendShown is DeskClaimProjectSend that gives check (nil: none) what the
+// send sends, in the same transaction: an error refuses it, nothing taken. It is not asked
+// while another call is creating the project (InProgress).
+func (s *Store) DeskClaimProjectSendShown(ctx context.Context, g string, check func(readmodel.DeskProjectSendPlan) error,
+	by string, now time.Time) (readmodel.DeskProjectClaim, error) {
 	var out readmodel.DeskProjectClaim
 	if err := checkDeskGID("project", g); err != nil {
 		return out, err
@@ -392,10 +445,23 @@ func (s *Store) DeskClaimProjectSend(ctx context.Context, g string, by string, n
 			return err
 		}
 		out = readmodel.DeskProjectClaim{Name: p.Name, SentTo: p.SentTo, Checks: p.SendChecks}
+		shown := func() error {
+			if check == nil {
+				return nil
+			}
+			plan, err := planProjectSendTx(w.ctx, w.tx, p)
+			if err != nil {
+				return err
+			}
+			return check(plan)
+		}
 		if p.SentTo != "" {
-			return nil
+			return shown()
 		}
 		if p.SendingSince == "" {
+			if err := shown(); err != nil {
+				return err
+			}
 			claimed, err := claimSendTx(w.ctx, w.tx, deskRef(g), gid.PlaceAsana, "", "", "", w.at)
 			if err != nil || !claimed {
 				out.InProgress = true
@@ -411,10 +477,10 @@ func (s *Store) DeskClaimProjectSend(ctx context.Context, g string, by string, n
 		out.Since = since
 		if p.SendChecks == 0 && now.Sub(since) < desk.ProjectRetryAfter {
 			out.InProgress = true
-		} else {
-			out.Unknown = true
+			return nil
 		}
-		return nil
+		out.Unknown = true
+		return shown()
 	})
 	return out, err
 }
@@ -625,9 +691,7 @@ func (s *Store) DeskProjectSendRows(ctx context.Context, g string) (sections []r
 		if sections, err = deskSections(ctx, tx, g); err != nil {
 			return err
 		}
-		if toSend, err = deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumnsOf("t")+` FROM desk_tasks t
-			WHERE t.project_gid = ? AND t.parent_gid = '' AND NOT `+sendIn("t", sendSending, sendDone, sendMaybe)+` AND t.memo_for = ''
-			ORDER BY COALESCE((SELECT s.position FROM desk_sections s WHERE s.gid = t.section_gid), 0), t.position, t.rowid`, g); err != nil {
+		if toSend, err = deskProjectToSend(ctx, tx, g); err != nil {
 			return err
 		}
 		all, err = deskRows(ctx, tx, scanDeskTask, "SELECT "+deskTaskColumns+" FROM desk_tasks WHERE project_gid = ? AND memo_for = '' ORDER BY rowid", g)

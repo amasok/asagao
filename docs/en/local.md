@@ -291,6 +291,7 @@ A local task can have its own assignee (me, AI, not set), apart from Asana's ass
 4. Once sent, it leaves local. `moved` in the CLI's and MCP's results gives the Asana gid for each `desk:` gid.
 
 - When the name, the notes and so on have a word of the setting `[local] send_warn_words`, the confirmation says so in red, as in `! "internal" is in the notes`. `--dry-run` (`dry_run`) says so too. It only tells you; it does not stop the send. After "Edit, then send", it looks again ([Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)).
+- In the TUI, only what was read when the confirmation opened is sent. If an agent or another screen changed something of it (the name, the notes, the dates, the subtasks and so on) before you answered, nothing is sent, and the confirmation is shown again as it is now (with `! It changed, so nothing is sent yet` in red, and the words of `send_warn_words` looked for again). The comments are compared only when you choose to send them too. A task that changes while its project is being sent is not sent and stays local: sending the project again goes on with it.
 - Sending twice creates only one in Asana (the second time returns the result of the first).
 - Sending a local project works only online. asagao creates a project in Asana, creates sections with the same names, and sends the tasks one by one. If it stops partway, sending again continues from where it stopped. Comments, as with local tasks, are sent only when you choose "Send it with its N comments" in the confirmation.
 - Local comments are created in Asana as comments by you, at the time they are sent.
@@ -333,6 +334,7 @@ If you sync the Projects in the setting `[github] projects`, a local task can be
 
 - In the TUI, press `m g`, choose a Project, choose the kind (draft or Issue; asked only when there is `repos`) and the Status, and confirm. In the CLI, `task send <desk:…> --github-project <owner/number> [--issue-repo <owner/name>] [--status <name>]`; in MCP, `send_to_github` (a confirm token from `dry_run` is needed).
 - The notes become the body, and subtasks become a checklist at the end of the body. Comments are not sent; when sending is done, they move to the local memo `Notes on "<name>"`.
+- When it changed after the TUI's confirmation was shown, it is not sent, and the confirmation is shown again as it is now (as when sending to Asana).
 - When what is sent has a word of the setting `[local] send_warn_words`, the confirmation and `--dry-run` (`dry_run`) say so ([Choosing the words](setup.md#words-to-be-warned-about-before-sending-optional)).
 - While being sent, it stays local as `⇡ … → ◇ owner/number`. Once sent, it leaves local and becomes an Item in the Project.
 - Its linked PRs are not carried over (the confirmation and `--dry-run`/`dry_run` say how many). Once it is sent, those links are no longer shown.

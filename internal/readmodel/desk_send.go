@@ -59,8 +59,39 @@ type DeskDroppedField struct {
 	Reason   string `json:"reason"`
 }
 
-// DeskSentFieldText is the text of a custom field (Field: its name) sent with a task.
-type DeskSentFieldText struct{ Field, Text string }
+// DeskSentField is a local value of a custom field sent with its task: API as Asana takes
+// it, Display as it is shown (Text: the field is a text).
+type DeskSentField struct {
+	TaskGID, FieldGID, Field, Display string
+	Text                              bool
+	API                               any
+}
+
+// DeskSendPlan is what a send of a local-only task sends, read in one transaction: the
+// confirmation shows it, and the send is let through (DeskSend.Check) only while it is
+// what was shown. Tasks is the task and its subtasks that go; Comments those a send with
+// the comments sends; Deps the links any of the tasks is a side of (sent when both are).
+// A field added here, or to its rows, is to be told sent or not in app's fingerprint of
+// it (desk_send_shown.go), whose test fails until it is.
+type DeskSendPlan struct {
+	Target          DeskSendTarget
+	Tasks           []DeskTaskRow
+	Comments        []DeskCommentRow
+	Fields          []DeskSentField
+	DroppedFields   []DeskDroppedField
+	SubtaskProjects []DeskSubtaskProject
+	Deps            []DeskDepRow
+}
+
+// DeskProjectSendPlan is DeskSendPlan of a local project: its top-level tasks still to go,
+// each with its subtasks, and the Asana tasks listed in it by reference.
+type DeskProjectSendPlan struct {
+	Name     string
+	Sections []DeskSectionRow
+	Tasks    []DeskSendPlan
+	Links    []DeskLinkRow
+	Deps     []DeskDepRow // the links any of all its tasks is a side of
+}
 
 // DeskSubtaskProject is a project a subtask sent with its values is put in too (to have
 // them: with_subtask_fields).
@@ -89,6 +120,10 @@ type DeskSend struct {
 	// only while it is still placed there, read in the same transaction as the send, and
 	// refuses with ErrDeskPlaceChanged otherwise. nil: Target was given.
 	PlacedAt *DeskSendPlace
+	// Check (nil: none) is given what is sent in the transaction that queues it, before
+	// anything is written: an error refuses the send. It is not asked about a task sent
+	// before (Already).
+	Check func(DeskSendPlan) error `json:"-"`
 
 	TaskNotes func(md string) (html, plain string) `json:"-"`
 	// Comment converts a comment written by by (its desk_comments.created_by): an agent's

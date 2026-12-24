@@ -164,31 +164,28 @@ func (d *Desk) ProjectSendWarnWords(ctx context.Context, g string, comments bool
 	if err != nil {
 		return nil, nil, err
 	}
+	plan, err := st.DeskPlanProjectSend(ctx, g)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.projectWarnWords(plan, comments)
+}
+
+// projectWarnWords is ProjectSendWarnWords of what plan sends.
+func (d *Desk) projectWarnWords(plan readmodel.DeskProjectSendPlan, comments bool) (sent, onlyComments []WarnWord, err error) {
 	words, err := d.sendWarnWords()
 	if err != nil || len(words) == 0 {
 		return nil, nil, err
 	}
-	var texts, said []warnText
-	p, err := d.Store.DeskProject(ctx, g)
-	if err != nil {
-		return nil, nil, err
-	}
+	var said []warnText
 	// (its name also where an earlier send made it in Asana already: told again, no harm)
-	texts = append(texts, warnText{WarnInName, "", p.Name})
-	sections, tasks, _, err := st.DeskProjectSendRows(ctx, g)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, s := range sections {
+	texts := []warnText{{WarnInName, "", plan.Name}}
+	for _, s := range plan.Sections {
 		texts = append(texts, warnText{WarnInSection, s.Name, s.Name})
 	}
-	for _, t := range tasks {
-		rows, err := st.DeskSendRows(ctx, t.GID, true)
-		if err != nil {
-			return nil, nil, err
-		}
-		texts = append(texts, d.taskWarnTexts(rows.Tasks, true)...)
-		said = append(said, d.commentWarnTexts(rows.Comments, rows.Tasks, true)...)
+	for _, t := range plan.Tasks {
+		texts = append(texts, d.taskWarnTexts(t.Tasks, true)...)
+		said = append(said, d.commentWarnTexts(t.Comments, t.Tasks, true)...)
 	}
 	sent, onlyComments = d.warnWords(words, texts, said, comments)
 	return sent, onlyComments, nil

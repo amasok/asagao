@@ -79,7 +79,10 @@ var (
 	tDeskWarnComments = i18n.New("! コメントも上げると%sが入ります", "! With its comments, %s goes too")
 	tDeskWarnFields   = i18n.New("! サブタスクの値も送ると%sが入ります", "! With the values of its subtasks, %s goes too")
 	tDeskWarnAnd      = i18n.NewN("%s (ほか %d 語) ", "%s (and %d more word)", "%s (and %d more words)")
-	tDeskSendVisible  = i18n.New("上げると Asana のメンバーに見え、ローカルからは外れます。", "Once sent, the Asana members see it, and it leaves here.")
+	// tDeskSendChanged is the first red line of a confirmation asked again.
+	tDeskSendChanged = i18n.New("! 中身が変わったので、まだ送っていません。今の中身を確かめてください",
+		"! It changed, so nothing is sent yet. Check it as it is now")
+	tDeskSendVisible = i18n.New("上げると Asana のメンバーに見え、ローカルからは外れます。", "Once sent, the Asana members see it, and it leaves here.")
 	// tDeskDeleteKept's argument is where it can be put back (⌂ ローカルの動き).
 	tDeskDeleteKept    = i18n.New("Asana には残っていません。消したものは「%s」から戻せます", "It is not in Asana. What is deleted can be put back from \"%s\"")
 	tDeskTypeKept      = i18n.New("ローカルのタスクはタスクとマイルストーンだけを選べるので、type: は名前に残しました", "a local task can be a task or a milestone only, so type: was kept in its name")

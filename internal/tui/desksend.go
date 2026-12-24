@@ -67,6 +67,32 @@ type deskChoice struct {
 	// sends (warn), only in the comments it may send too (warnComments), and only in the
 	// values of a task's subtasks it may send too (warnFields)
 	warn, warnComments, warnFields []app.WarnWord
+	// What the confirmation shows, for the send to be let through only while it is that:
+	// a task's, a local project's. changed: it was not that any more, and is asked again.
+	shown        *app.DeskSendShown
+	projectShown *app.DeskProjectSendShown
+	changed      bool
+}
+
+// changedLines puts, over the red lines warn of a confirmation, that it is asked again as
+// what is sent changed since it was shown.
+func (c deskChoice) changedLines(l i18n.Lang, warn []string) []string {
+	if !c.changed {
+		return warn
+	}
+	return append([]string{tDeskSendChanged.In(l)}, warn...)
+}
+
+// askedAgain is what is left of a question about c read again once the user went elsewhere:
+// that nothing was sent, and why (nothing of one only read).
+func (c deskChoice) askedAgain(err error) tea.Msg {
+	switch {
+	case !c.changed:
+		return nil
+	case err == nil:
+		err = app.ErrDeskSendChanged
+	}
+	return writeDoneMsg{err: err}
 }
 
 // warnLines are the red lines of a confirmation on the words of [local] send_warn_words in
@@ -482,7 +508,16 @@ func (m *Model) deskDestChosen(c deskChoice, project, name string) tea.Cmd {
 // sendInput is what sending c (with or without the comments) asks of Desk.Send.
 func (c deskChoice) sendInput(comments, dry bool) app.DeskSendInput {
 	return app.DeskSendInput{GID: c.task.GID, Project: c.project, Section: c.section, MyTasks: c.myTasks,
-		IncludeSubtasks: true, IncludeComments: comments, DryRun: dry, WithSubtaskFields: c.withSubtaskFields}
+		IncludeSubtasks: true, IncludeComments: comments, DryRun: dry, WithSubtaskFields: c.withSubtaskFields, Shown: c.shown}
+}
+
+// placedAt reports whether target is where t, placed on Asana, is shown to be placed. (The
+// target of a parent just made there is its new gid.)
+func placedAt(t readmodel.TaskSummary, target readmodel.DeskSendTarget) bool {
+	if t.ParentGID != "" {
+		return target.Parent == t.ParentGID || target.Parent != "" && localgid.IsLocal(t.ParentGID)
+	}
+	return len(t.Memberships) > 0 && t.Memberships[0].ProjectGID == target.Project && t.Memberships[0].SectionGID == target.Section
 }
 
 // deskPreview reads what sending c would send, for the confirmation: and, when subtasks
@@ -490,39 +525,47 @@ func (c deskChoice) sendInput(comments, dry bool) app.DeskSendInput {
 func (m *Model) deskPreview(c deskChoice) tea.Cmd { return m.forHere(m.readDeskPreview(c)) }
 
 func (m *Model) readDeskPreview(c deskChoice) tea.Cmd {
-	d, join := m.deps.App.Desk(m.deps.Now), tDeskQuoteJoin.In(m.lang)
-	st, project := m.deps.App, c.project
-	if project == "" && c.placed && len(c.task.Memberships) > 0 {
-		project = c.task.Memberships[0].ProjectGID
-	}
+	d, l, st := m.deps.App.Desk(m.deps.Now), m.lang, m.deps.App
+	c.withSubtaskFields, c.shown = false, nil
 	return func() tea.Msg {
+		var p *app.DeskSendPreview
+		for try := 1; ; try++ {
+			if c.placed { // where it goes is where it is placed now, which the confirmation says
+				t, err := readTaskNow(m.ctx, st, c.task.GID)
+				if err != nil {
+					return deskPreviewMsg{c: c, err: err}
+				}
+				c.task = t.TaskSummary
+				if c.projectName = placedWhere(l, c.task); c.projectName == "" {
+					return deskPreviewMsg{c: c, err: app.ErrSendPlaceGone}
+				}
+			}
+			out, err := d.Send(m.ctx, c.sendInput(false, true), nil)
+			if err != nil {
+				return deskPreviewMsg{c: c, err: err}
+			}
+			if p = out.DryRun; p == nil || !c.placed || placedAt(c.task, p.Target) {
+				break
+			}
+			if try == 3 { // (moved between the two readings every time)
+				return deskPreviewMsg{c: c, err: readmodel.ErrDeskPlaceChanged}
+			}
+		}
 		members := 0
-		if project != "" {
-			if us, err := st.Query().ProjectMembers(m.ctx, project); err == nil { // (the cache: never waited for)
+		if p != nil {
+			c.shown = p.Shown
+			if us, err := st.Query().ProjectMembers(m.ctx, p.Target.Project); p.Target.Project != "" && err == nil { // (the cache: never waited for)
 				members = len(us)
 			}
-		}
-		out, err := d.Send(m.ctx, c.sendInput(false, true), nil)
-		if err == nil && out.DryRun != nil && out.DryRun.SubtaskFieldsKept > 0 {
-			with := c
-			with.withSubtaskFields = true
-			if all, err := d.Send(m.ctx, with.sendInput(false, true), nil); err == nil && all.DryRun != nil {
-				var names []string
-				for _, sp := range all.DryRun.SubtaskProjects {
-					if !slices.Contains(names, sp.ProjectName) {
-						names = append(names, sp.ProjectName)
-					}
-				}
-				c.subProjects = termsafe.String(strings.Join(names, join))
-				c.warnFields = nil
-				for _, w := range all.DryRun.WarnWords {
-					if !slices.ContainsFunc(out.DryRun.WarnWords, func(o app.WarnWord) bool { return o.Word == w.Word }) {
-						c.warnFields = append(c.warnFields, w)
-					}
+			var names []string
+			for _, sp := range p.FieldProjects {
+				if !slices.Contains(names, sp.ProjectName) {
+					names = append(names, sp.ProjectName)
 				}
 			}
+			c.subProjects, c.warnFields = termsafe.String(strings.Join(names, tDeskQuoteJoin.In(l))), p.FieldWarnWords
 		}
-		return deskPreviewMsg{c: c, preview: out.DryRun, members: members, err: err}
+		return deskPreviewMsg{c: c, preview: p, members: members}
 	}
 }
 
@@ -539,6 +582,9 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 	subs, comments := 0, 0
 	if p != nil {
 		subs, comments = max(0, len(p.Tasks)-1), len(p.Comments)
+		if len(p.Tasks) > 0 && p.Tasks[0].Name != "" { // (as it is sent: the list may be older)
+			c.task.Name = p.Tasks[0].Name
+		}
 	}
 	l := m.lang
 	var body []string
@@ -592,7 +638,7 @@ func (m *Model) showSendConfirm(c deskChoice, p *app.DeskSendPreview, members in
 	pk := newConfirm(l, tDeskSendAskTo.In(l), body, items...)
 	pk.edit, pk.rows, pk.foot = edit, m.sendRows(c, subs, comments, members), tDeskSendNotifies.In(l)
 	if p != nil {
-		pk.warn = warnLines(l, p.WarnWords, p.CommentWarnWords, c.warnFields)
+		pk.warn = c.changedLines(l, warnLines(l, p.WarnWords, p.CommentWarnWords, c.warnFields))
 	}
 	m.picker = pk
 }
@@ -642,16 +688,14 @@ func (m *Model) onSendEdited(msg sendEditedMsg) tea.Cmd {
 	if w, ok := msg.inner.(writeDoneMsg); ok && (w.err != nil || w.failed) {
 		return cmd
 	}
-	c, st, ctx, l := msg.c, m.deps.App, m.ctx, m.lang
+	c, st, ctx := msg.c, m.deps.App, m.ctx
+	c.changed = false // (the user changed it)
 	return tea.Batch(cmd, m.forHere(func() tea.Msg {
 		t, err := readTaskNow(ctx, st, c.task.GID)
 		if err != nil {
 			return deskPreviewMsg{c: c, err: err}
 		}
 		c.task = t.TaskSummary
-		if where := placedWhere(l, c.task); c.placed && where != "" {
-			c.projectName = where
-		}
 		return m.readDeskPreview(c)()
 	}))
 }
@@ -683,20 +727,32 @@ func droppedSummary(l i18n.Lang, fs []readmodel.DeskDroppedField) []string {
 }
 
 // deskSend sends c (and its comments with comments); the sync that follows the write
-// sends it right away when online.
+// sends it right away when online. When it is not what the confirmation showed any more,
+// nothing is sent, and the confirmation comes again with what it is now.
 func (m *Model) deskSend(c deskChoice, comments bool) tea.Cmd {
 	d, l := m.deps.App.Desk(m.deps.Now), m.lang
 	var check app.DeskChecker
 	if m.asana() != nil {
 		check = m.asana()
 	}
-	return func() tea.Msg {
-		if _, err := d.Send(m.ctx, c.sendInput(comments, false), check); err != nil {
+	return m.forHere(func() tea.Msg {
+		_, err := d.Send(m.ctx, c.sendInput(comments, false), check)
+		if errors.Is(err, app.ErrDeskSendChanged) {
+			c := c
+			c.changed = true
+			return m.readDeskPreview(c)()
+		}
+		if err != nil {
 			return writeDoneMsg{err: err}
 		}
 		return writeDoneMsg{status: tDeskSending.F(l, termsafe.String(c.task.Name), c.deskDestination())}
-	}
+	})
 }
+
+func (msg deskPreviewMsg) whenLeft() tea.Msg       { return msg.c.askedAgain(msg.err) }
+func (msg deskTeamsMsg) whenLeft() tea.Msg         { return msg.c.askedAgain(msg.err) }
+func (msg deskGitHubPreviewMsg) whenLeft() tea.Msg { return msg.c.askedAgain(msg.err) }
+func (msg deskGitHubSentMsg) whenLeft() tea.Msg    { return msg }
 
 // startDeskCopy is copy_to_local: the Asana task is fetched again when online (so that
 // it may be moved: what the cache lacks is not deleted with it), then the confirmation.
@@ -830,27 +886,25 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 		m.status = tDeskProjectOffline.In(m.lang)
 		return nil
 	}
-	c := deskChoice{local: sc.project, localName: sc.name}
+	return m.forHere(m.readProjectSend(deskChoice{local: sc.project, localName: sc.name}))
+}
+
+// readProjectSend reads what sending the local project of c would send, for the
+// confirmation, and the teams it may go to (not when it is asked again: the team is chosen).
+func (m *Model) readProjectSend(c deskChoice) tea.Cmd {
 	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
-	return m.forHere(func() tea.Msg {
-		tasks, err := st.Query().ListTasksWhere(m.ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: c.local}, Where: app.WhereLocal})
-		if err != nil {
-			return deskTeamsMsg{err: err}
-		}
+	return func() tea.Msg {
 		// (A read only: something of the project being sent is SendProject's to tell.)
-		comments, err := d.ProjectSendComments(m.ctx, c.local)
+		p, err := d.PreviewProjectSend(m.ctx, c.local)
 		if err != nil {
-			return deskTeamsMsg{err: err}
+			return deskTeamsMsg{c: c, err: err}
 		}
-		msg := deskTeamsMsg{c: c, tasks: len(tasks), comments: comments}
-		if msg.c.sendDeps, err = d.ProjectSendDeps(m.ctx, c.local); err != nil { // (Issue #296)
-			return deskTeamsMsg{err: err}
-		}
-		if msg.c.links, msg.c.linksFound, err = d.ProjectSendLinks(m.ctx, c.local); err != nil { // (Issue #313)
-			return deskTeamsMsg{err: err}
-		}
-		if msg.c.warn, msg.c.warnComments, err = d.ProjectSendWarnWords(m.ctx, c.local, false); err != nil { // (Issue #328)
-			return deskTeamsMsg{err: err}
+		c.localName, c.projectShown = p.Name, p.Shown
+		c.sendDeps, c.links, c.linksFound = p.Deps, p.Links, p.LinksFound // (Issue #296, #313)
+		c.warn, c.warnComments = p.WarnWords, p.CommentWarnWords          // (Issue #328)
+		msg := deskTeamsMsg{c: c, tasks: p.Tasks, comments: p.Comments}
+		if c.changed {
+			return msg
 		}
 		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
 		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
@@ -858,13 +912,17 @@ func (m *Model) startProjectSend(sc scope) tea.Cmd {
 			msg.teams, msg.err = st.Query().ListTeams(m.ctx)
 		}
 		return msg
-	})
+	}
 }
 
 func (m *Model) showProjectTeams(msg deskTeamsMsg) {
 	c := msg.c
 	c.task.NumSubtasks = msg.tasks // (how many tasks go: for the confirmation)
 	c.comments = msg.comments
+	if c.changed {
+		m.showProjectSendConfirm(c)
+		return
+	}
 	if msg.team != "" {
 		c.team = msg.team
 		m.showProjectSendConfirm(c)
@@ -919,11 +977,12 @@ func (m *Model) showProjectSendConfirm(c deskChoice) {
 	}
 	body = append(body, tDeskSendVisible.In(l))
 	m.picker = newConfirm(l, tDeskSendAsk.In(l), body, items...)
-	m.picker.warn = warnLines(l, c.warn, c.warnComments, nil)
+	m.picker.warn = c.changedLines(l, warnLines(l, c.warn, c.warnComments, nil))
 }
 
 // deskSendProject makes the Asana project and sends the tasks (the sync that follows
-// sends what was queued); how far it got is told ("3/12").
+// sends what was queued); how far it got is told ("3/12"). As deskSend, it asks again when
+// the project is not what was shown.
 func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 	syncer, ok := m.online()
 	if !ok {
@@ -931,8 +990,14 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 	}
 	d := m.deps.App.Desk(m.deps.Now)
 	name, key, l := termsafe.String(c.localName), m.actionKey("send_to_asana"), m.lang
-	return func() tea.Msg {
-		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments, IncludeLinks: c.includeLinks}, syncer)
+	return m.forHere(func() tea.Msg {
+		res, err := d.SendProject(m.ctx, app.DeskSendProjectInput{GID: c.local, Team: c.team, IncludeComments: comments, IncludeLinks: c.includeLinks,
+			Shown: c.projectShown}, syncer)
+		if errors.Is(err, app.ErrDeskSendChanged) {
+			c := c
+			c.changed = true
+			return m.readProjectSend(c)()
+		}
 		if err != nil && res.ProjectGID == "" {
 			return writeDoneMsg{err: err}
 		}
@@ -942,7 +1007,7 @@ func (m *Model) deskSendProject(c deskChoice, comments bool) tea.Cmd {
 			status += tDeskSendAgain.F(l, errText(l, err), key)
 		}
 		return writeDoneMsg{status: status}
-	}
+	})
 }
 
 // --- deleting and putting back ---

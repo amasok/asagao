@@ -345,8 +345,8 @@ func deskDependencyView(ctx context.Context, q dbQuerier, g string) (readmodel.D
 // task's Asana task (design-send.md 6.2): after their creates, in the same queue and
 // approval (saveOp). The payload's dependency is the other's "local:" gid until it is
 // made; the push resolves it. The links stay on the desk. It returns them, in the order
-// they were made.
-func (w *deskWrite) queueSentDeps(sentAs map[string]string, skip []readmodel.DeskDepRow, now time.Time) ([]readmodel.DeskDepRow, error) {
+// they were made; those skip (nil: none) says are left out.
+func (w *deskWrite) queueSentDeps(sentAs map[string]string, skip func(readmodel.DeskDepRow) bool, now time.Time) ([]readmodel.DeskDepRow, error) {
 	var gids []string
 	for g := range sentAs {
 		gids = append(gids, g)
@@ -363,10 +363,8 @@ func (w *deskWrite) queueSentDeps(sentAs map[string]string, skip []readmodel.Des
 		if !ok1 || !ok2 {
 			continue // one side only: kept on the desk
 		}
-		if slices.ContainsFunc(skip, func(k readmodel.DeskDepRow) bool {
-			return k.TaskGID == d.TaskGID && k.DependencyGID == d.DependencyGID
-		}) {
-			continue // queued already, by the send of their group
+		if skip != nil && skip(d) {
+			continue
 		}
 		name, err := taskName(w.ctx, w.tx, dep)
 		if err != nil {
@@ -393,6 +391,13 @@ func (w *deskWrite) queueSentDeps(sentAs map[string]string, skip []readmodel.Des
 // sends of the loop did not queue (queued: those within one task and its subtasks) are
 // queued here.
 func (s *Store) DeskQueueSentDeps(ctx context.Context, gids []string, queued []readmodel.DeskDepRow, by string, now time.Time) ([]readmodel.DeskDepRow, error) {
+	return s.DeskQueueShownDeps(ctx, gids, queued, nil, by, now)
+}
+
+// DeskQueueShownDeps is DeskQueueSentDeps of the links shown says were shown to the user
+// (nil: every one): the others stay on the desk.
+func (s *Store) DeskQueueShownDeps(ctx context.Context, gids []string, queued []readmodel.DeskDepRow, shown func(readmodel.DeskDepRow) bool,
+	by string, now time.Time) ([]readmodel.DeskDepRow, error) {
 	var out []readmodel.DeskDepRow
 	err := s.deskTx(ctx, by, now, func(w *deskWrite) error {
 		sentAs := map[string]string{}
@@ -412,8 +417,13 @@ func (s *Store) DeskQueueSentDeps(ctx context.Context, gids []string, queued []r
 				sentAs[g] = t.SentTo
 			}
 		}
+		skip := func(d readmodel.DeskDepRow) bool {
+			return shown != nil && !shown(d) || slices.ContainsFunc(queued, func(k readmodel.DeskDepRow) bool {
+				return k.TaskGID == d.TaskGID && k.DependencyGID == d.DependencyGID
+			}) // (queued already, by the send of their group)
+		}
 		var err error
-		out, err = w.queueSentDeps(sentAs, queued, now)
+		out, err = w.queueSentDeps(sentAs, skip, now)
 		return err
 	})
 	return out, err
