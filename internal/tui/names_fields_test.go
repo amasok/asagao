@@ -195,7 +195,7 @@ var drawnNames = map[string]string{
 	"TaskRef": "Name", "TaskSummary": "Name ParentName ProjectName Tags", "TaskTemplate": "Name", "TeamView": "Name",
 	"TemplateDate": "Name", "TimePeriodView": "DisplayName", "UserRef": "Name", "WarnWord": "Name",
 	"anchorChoice": "name", "approvalPreparedMsg": "people", "approvalView": "people", "apvEdit": "fieldNames labels",
-	"askTarget": "markedName projectName taskName", "briefDoc": "Title", "bulkDelete": "name", "copyTarget": "name",
+	"askTarget": "markedName projectName taskName", "briefDoc": "Title", "bulkDelete": "name",
 	"deskChoice": "localName projectName sectionName teamName", "deskGitHubChoice": "projectName", "fieldChange": "label",
 	"fieldFilter": "fieldName", "groupBySetMsg": "label", "linkAskMsg": "name", "missingValues": "tags", "namedGID": "name",
 	"overviewGroup": "name", "picker": "title", "pickerItem": "label name", "remoteEventMsg": "name", "taskDoc": "Name",
