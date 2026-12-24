@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	"github.com/amasok/asagao/internal/tuictl"
 )
 
@@ -181,6 +182,12 @@ func TestAttackQuitTheStoppedTUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = r.cmd.Process.Signal(syscall.SIGCONT) })
+	// It stops a moment after the signal was sent. Asked before that, it may decide to end in
+	// time and stop before it says so: it would then end once it goes on.
+	poll.Until(t, "the TUI does not answer", func() bool {
+		_, silent, err := tuictl.ListQuit(dir, runningStore())
+		return err == nil && len(silent) == 1
+	})
 	// (sent: the request waits in the socket)
 	if out := tuictl.Quit(list[0]); out.State != tuictl.StateKept || out.Reason != tuictl.ReasonNotAnswering {
 		t.Errorf("%+v", out)
