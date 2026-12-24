@@ -131,7 +131,17 @@ func TargetIsTask(k outbox.Kind) bool {
 	return !slices.Contains(notTask, k) && !strings.HasPrefix(string(k), "github.")
 }
 
-// TypeOf is the type of doc field f of an entry of kind k.
+// HasField reports whether an entry of kind k may have doc field f, whatever it holds now
+// (DocFields: those it holds): one of its kind's, or a custom field of a create.
+func HasField(k outbox.Kind, f string) bool {
+	if g, ok := strings.CutPrefix(f, CustomFieldPrefix); ok {
+		return k == outbox.KindCreateTask && g != ""
+	}
+	return slices.Contains(kindDoc[k], f)
+}
+
+// TypeOf is the type of doc field f of an entry of kind k. (One its kind does not have,
+// see HasField, is a text.)
 func TypeOf(k outbox.Kind, f string) FieldType {
 	switch {
 	case k == outbox.KindGitHubSetField && f == "value":
